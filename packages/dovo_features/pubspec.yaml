@@ -12,10 +12,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  flutter_riverpod: ^2.5.1
+  flutter_riverpod: ^3.5.0
   shared_preferences: ^2.2.3
-  desktop_drop: ^0.4.4
-  media_kit_video: ^1.2.4
   dovo_domain:
     path: ../dovo_domain
   dovo_player:

@@ -155,7 +155,7 @@ void main() {
       await env.library.recordPlayed(link);
       await tester.pumpWidget(libraryTestApp(
         env,
-        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenVideoPlaylist: (_) {}),
         textScale: textScale,
         overrides: [resumeFrameStoreProvider.overrideWithValue(store)],
       ));
@@ -233,7 +233,11 @@ void main() {
     tearDown(() => env.dispose());
 
     Future<LibraryController> controller() async {
-      final c = LibraryController(env.library, env.session, frames: store);
+      final container = ProviderContainer(
+        overrides: [...env.overrides, resumeFrameStoreProvider.overrideWithValue(store)],
+      );
+      addTearDown(container.dispose);
+      final c = container.read(libraryControllerProvider.notifier);
       await c.refresh();
       return c;
     }
@@ -243,7 +247,6 @@ void main() {
       await c.removeFromHistory(link);
       expect(store.lookup(link.pathOrUri), isNull);
       expect(store.lookup(file.pathOrUri), isNotNull);
-      c.dispose();
     });
 
     test('Clear Continue watching deletes every frame', () async {
@@ -251,18 +254,16 @@ void main() {
       await c.clearHistory();
       expect(store.lookup(link.pathOrUri), isNull);
       expect(store.lookup(file.pathOrUri), isNull);
-      c.dispose();
     });
 
     test('a refresh drops frames of items no longer in the history', () async {
       writeFrame('https://gone.example.com/old.mp4');
-      final c = await controller();
+      await controller();
       // retainOnly runs unawaited after the load.
       await Future<void>.delayed(const Duration(milliseconds: 50));
       expect(store.lookup('https://gone.example.com/old.mp4'), isNull);
       expect(store.lookup(link.pathOrUri), isNotNull);
       expect(store.lookup(file.pathOrUri), isNotNull);
-      c.dispose();
     });
 
     test('the Storage tool counts the frames folder as cache and clears it', () async {
@@ -283,11 +284,15 @@ void main() {
   test('without a store the cards and the controller work as before', () async {
     final env = await LibraryTestEnv.create();
     await env.library.recordPlayed(localMedia('/videos/a.mp4'));
-    final c = LibraryController(env.library, env.session);
+    final container = ProviderContainer(
+      overrides: [...env.overrides, resumeFrameStoreProvider.overrideWithValue(null)],
+    );
+    addTearDown(container.dispose);
+    final c = container.read(libraryControllerProvider.notifier);
     await c.refresh();
     await c.clearHistory();
-    expect(c.state.recent, isEmpty);
-    c.dispose();
+    expect(container.read(libraryControllerProvider).recent, isEmpty);
+    container.dispose();
     await env.dispose();
   });
 }

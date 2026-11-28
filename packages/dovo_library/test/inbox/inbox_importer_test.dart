@@ -96,6 +96,21 @@ void main() {
     expect(live(), isEmpty);
   });
 
+  test("an Open in Dovo batch is never imported; one its link never took goes when stale", () async {
+    inbox
+      ..addBatch('view', {'Look.pdf': bytesOf(1000, seed: 7)}, createdAt: t0.subtract(const Duration(minutes: 1)), openOnly: true)
+      ..addBatch('old', {'Old.pdf': bytesOf(1000, seed: 8)}, createdAt: t0.subtract(const Duration(hours: 25)), openOnly: true)
+      ..addBatch('save', {'Keep.pdf': bytesOf(1000, seed: 9)}, createdAt: t0);
+
+    final result = await importer().run();
+
+    expect(result.imported.map((e) => e.displayName), ['Keep.pdf'], reason: 'only the Save batch is kept');
+    expect(result.entriesByBatch.keys, ['save']);
+    expect(inbox.hasBatch('view'), isTrue, reason: 'left for the link that shows it');
+    expect(inbox.hasBatch('old'), isFalse, reason: 'stale: its link never came');
+    expect(result.staleDeleted, 1);
+  });
+
   test('no inbox on the platform: nothing runs', () async {
     inbox
       ..available = false

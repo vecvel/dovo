@@ -1,0 +1,340 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+
+import 'library_actions.dart';
+import 'library_format.dart';
+import 'library_providers.dart';
+import 'library_widgets.dart';
+import 'media_picker.dart';
+import 'open_link_dialog.dart';
+
+/// A video playlist: play/shuffle, add videos or links, reorder by dragging, rename and delete.
+class DovoVideoPlaylistScreen extends ConsumerStatefulWidget {
+  const DovoVideoPlaylistScreen({
+    super.key,
+    required this.name,
+    required this.onBack,
+    required this.onOpenPlayer,
+    required this.onRenamed,
+  });
+
+  final String name;
+  final VoidCallback onBack;
+  final VoidCallback onOpenPlayer;
+
+  /// Called with the new name after a rename so the route can be updated.
+  final ValueChanged<String> onRenamed;
+
+  @override
+  ConsumerState<DovoVideoPlaylistScreen> createState() => _DovoVideoPlaylistScreenState();
+}
+
+class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScreen> {
+  late String _name = widget.name;
+  List<MediaRef>? _lastItems;
+  List<MediaRef>? _optimisticOrder;
+  int _pendingMoves = 0;
+  bool _closing = false;
+  bool _busy = false;
+
+  @override
+  void didUpdateWidget(DovoVideoPlaylistScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.name != widget.name) _name = widget.name;
+  }
+
+  void _playFrom(List<MediaRef> items, int index, {bool shuffle = false}) {
+    if (!LibraryRepository.mediaExists(items[index])) {
+      DovoToast.show(
+        context,
+        "This file isn't available anymore. It may have been moved or deleted.",
+        kind: DovoToastKind.error,
+        icon: DovoIcons.error,
+      );
+      return;
+    }
+    final playable = [
+      for (var i = 0; i < items.length; i++)
+        if (i == index || LibraryRepository.mediaExists(items[i])) items[i],
+    ];
+    dovoPlayItems(ref, playable, startIndex: playable.indexOf(items[index]), shuffle: shuffle);
+    widget.onOpenPlayer();
+  }
+
+  void _playAll(List<MediaRef> items, {bool shuffle = false}) {
+    final playable = items.where(LibraryRepository.mediaExists).toList();
+    if (playable.isEmpty) {
+      DovoToast.show(
+        context,
+        "None of these videos are available. They may have been moved or deleted.",
+        kind: DovoToastKind.error,
+        icon: DovoIcons.error,
+      );
+      return;
+    }
+    dovoPlayItems(ref, playable, shuffle: shuffle);
+    widget.onOpenPlayer();
+  }
+
+  Future<void> _addVideos() async {
+    if (_busy) return;
+    _busy = true;
+    try {
+      final refs = await pickVideoRefs();
+      if (refs.isNotEmpty && mounted) await addToVideoPlaylistWithFeedback(context, ref, _name, refs);
+    } catch (e) {
+      if (mounted) showDovoError(context, e);
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<void> _addLink() async {
+    final media = await showDovoAddLinkDialog(context);
+    if (media != null && mounted) await addToVideoPlaylistWithFeedback(context, ref, _name, [media]);
+  }
+
+  Future<void> _rename() async {
+    final renamed = await promptRenameVideoPlaylist(context, ref, _name);
+    if (renamed == null || !mounted) return;
+    setState(() => _name = renamed);
+    widget.onRenamed(renamed);
+  }
+
+  Future<void> _delete() async {
+    final name = _name;
+    if (!await confirmDeleteVideoPlaylist(context, name) || !mounted) return;
+    setState(() => _closing = true);
+    await ref.read(libraryControllerProvider.notifier).deleteVideoPlaylist(name);
+    if (!mounted) return;
+    widget.onBack();
+  }
+
+  Future<void> _move(List<MediaRef> items, int from, int to) async {
+    if (to == from) return;
+    final reordered = List.of(items);
+    reordered.insert(to, reordered.removeAt(from));
+    setState(() {
+      _optimisticOrder = reordered;
+      _pendingMoves++;
+    });
+    try {
+      await ref.read(libraryControllerProvider.notifier).moveVideoPlaylistItem(_name, from, to);
+    } finally {
+      if (mounted) {
+        setState(() {
+          if (--_pendingMoves == 0) _optimisticOrder = null;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.watch(libraryControllerProvider.select((s) => s.recent));
+    final watched = ref.watch(videoPlaylistItemsProvider(_name));
+    if (watched != null) _lastItems = watched;
+    final items = _optimisticOrder ?? watched ?? (_closing ? _lastItems : null);
+
+    return DovoRefreshOnReturn(
+      onReturn: () => ref.read(libraryControllerProvider.notifier).refresh(),
+      child: Scaffold(
+        backgroundColor: DovoColors.background,
+        body: DovoLibraryFrame(
+          topBar: DovoLibraryTopBar(
+            title: _name,
+            subtitle: items == null ? 'Video Playlist' : 'Video Playlist · ${formatCount(items.length, 'video')}',
+            onBack: widget.onBack,
+            actions: [
+              if (items != null)
+                DovoMenuIconTrigger(
+                  icon: DovoIcons.more,
+                  tooltip: 'Video Playlist options',
+                  entries: [
+                    DovoMenuItem(label: 'Add videos', icon: DovoIcons.videos, onTap: _addVideos),
+                    DovoMenuItem(label: 'Add link', icon: DovoIcons.link, onTap: _addLink),
+                    const DovoMenuDivider(),
+                    DovoMenuItem(label: 'Rename', icon: DovoIcons.edit, onTap: _rename),
+                    DovoMenuItem(
+                      label: 'Delete Video Playlist',
+                      icon: DovoIcons.delete,
+                      destructive: true,
+                      onTap: _delete,
+                    ),
+                  ],
+                ),
+            ],
+          ),
+          body: items == null || items.isEmpty
+              // States that don't scroll sit below the frame's header (the body runs up under it).
+              ? SafeArea(bottom: false, child: _body(context, items))
+              : _body(context, items),
+        ),
+      ),
+    );
+  }
+
+  Widget _body(BuildContext context, List<MediaRef>? items) {
+    if (items == null) {
+      return DovoEmptyState(
+        icon: DovoIcons.videoPlaylistRemove,
+        title: 'Video Playlist not found',
+        message: 'It may have been renamed or deleted.',
+        actions: [DovoButton.secondary(label: 'Go back', icon: DovoIcons.back, onPressed: widget.onBack)],
+      );
+    }
+    if (items.isEmpty) {
+      return DovoEmptyState(
+        icon: DovoIcons.videoPlaylist,
+        title: 'This Video Playlist is empty',
+        message: 'Add videos from your device or paste a link to a stream.',
+        actions: [
+          DovoButton.primary(label: 'Add videos', icon: DovoIcons.videos, onPressed: _addVideos),
+          DovoButton.secondary(label: 'Add link', icon: DovoIcons.link, onPressed: _addLink),
+        ],
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final insets = dovoLibraryInsets(constraints.maxWidth);
+        return ReorderableListView.builder(
+          buildDefaultDragHandles: false,
+          padding: insets.copyWith(
+            top: MediaQuery.paddingOf(context).top + dovoInnerTopInset,
+            bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
+          ),
+          header: _VideoPlaylistHeader(
+            count: items.length,
+            onPlay: () => _playAll(items),
+            onShuffle: () => _playAll(items, shuffle: true),
+          ),
+          itemCount: items.length,
+          onReorderItem: (from, to) => _move(items, from, to),
+          proxyDecorator: (child, index, animation) => AnimatedBuilder(
+            animation: animation,
+            builder: (context, _) {
+              final t = Curves.easeOutCubic.transform(animation.value);
+              return Transform.scale(
+                scale: 1 + 0.02 * t,
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: DovoSurface(
+                    color: DovoColors.surfaceElevated,
+                    borderRadius: DovoRadius.mdAll,
+                    shadow: DovoShadow.soft,
+                    child: DovoGroupScope(corners: DovoRadius.mdAll, divided: false, child: _row(items, index)),
+                  ),
+                ),
+              );
+            },
+          ),
+          // One grouped card like the Home's Recents: rounded at the list's first and last rows,
+          // dividers between, each row hold-to-drag to reorder without a dedicated drag icon.
+          itemBuilder: (context, index) {
+            final corners = DovoGroupScope.cornersAt(index, items.length, radius: DovoRadius.controlAll);
+            return KeyedSubtree(
+              key: ValueKey(items[index].pathOrUri),
+              child: ReorderableDelayedDragStartListener(
+                index: index,
+                child: ClipRRect(
+                  borderRadius: corners,
+                  child: ColoredBox(
+                    color: DovoColors.surface,
+                    child: DovoGroupScope(corners: corners, divided: index > 0, child: _row(items, index)),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _row(List<MediaRef> items, int index) {
+    final media = items[index];
+    final exists = LibraryRepository.mediaExists(media);
+    return Consumer(
+      builder: (context, ref, _) {
+        final stored = ref.read(libraryControllerProvider.notifier).resumeInfoFor(media);
+        final resume = watchMediaResume(ref, media, exists: exists, stored: stored);
+        return DovoLibraryRow(
+          leading: DovoIconTile(mediaIcon(media)),
+          title: media.title,
+          titleMaxLines: 1,
+          badge: episodeLabel(media),
+          subtitle: mediaSubtitle(media, resume, exists: exists, fallback: parentFolderName(media.pathOrUri)),
+          dimmed: !exists,
+          onTap: () => _playFrom(items, index),
+          trailing: DovoMediaMoreButton(
+            progress: exists ? resume?.progressWithFallback(media.duration) : null,
+            entries: [
+              DovoMenuItem(
+                label: 'Play from here',
+                icon: DovoIcons.play,
+                enabled: exists,
+                onTap: () => _playFrom(items, index),
+              ),
+              const DovoMenuDivider(),
+              DovoMenuItem(
+                label: 'Remove from Video Playlist',
+                icon: DovoIcons.removeCircle,
+                destructive: true,
+                onTap: () => ref.read(libraryControllerProvider.notifier).removeFromVideoPlaylist(_name, index),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _VideoPlaylistHeader extends StatelessWidget {
+  const _VideoPlaylistHeader({
+    required this.count,
+    required this.onPlay,
+    required this.onShuffle,
+  });
+
+  final int count;
+  final VoidCallback onPlay;
+  final VoidCallback onShuffle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: DovoSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  DovoButtonBar(
+                    children: [
+                      DovoButton.primary(label: 'Play', icon: DovoIcons.play, onPressed: onPlay),
+                      DovoButton.secondary(
+                        label: 'Shuffle',
+                        icon: DovoIcons.shuffle,
+                        onPressed: count > 1 ? onShuffle : null,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

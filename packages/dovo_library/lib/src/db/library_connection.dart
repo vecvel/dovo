@@ -1,15 +1,15 @@
 // OWNER: HOM-17
 //
 // Opening `library.db` connections (ARCH v1.2 §5.3): the writer's read-write connection in WAL
-// mode and the UI isolate's read-only one. sqlite3 2.x opens the platform SQLite (V-S21: iOS and
-// macOS ship it; Android needs the app root to bundle one, see the HOM-17 report).
+// mode and the UI isolate's read-only one via dovo_sqlite (V-S21: OS SQLite on iOS/macOS/Windows/Linux,
+// public-domain NDK build on Android).
 
-import 'package:sqlite3/sqlite3.dart';
+import 'package:dovo_sqlite/dovo_sqlite.dart';
 
 /// Opens the read-write connection at [path] (created when missing), in WAL mode with a busy
 /// timeout. Throws [SqliteException] for a file that isn't a database.
 Database openLibraryWriteConnection(String path) {
-  final db = sqlite3.open(path);
+  final db = dovoSqlite.open(path);
   try {
     db.execute('PRAGMA busy_timeout = 5000');
     db.execute('PRAGMA journal_mode = WAL');
@@ -23,7 +23,7 @@ Database openLibraryWriteConnection(String path) {
 
 /// Opens a read-only connection at [path] for paged queries on the UI isolate.
 Database openLibraryReadConnection(String path) {
-  final db = sqlite3.open(path, mode: OpenMode.readOnly);
+  final db = dovoSqlite.open(path, mode: OpenMode.readOnly);
   try {
     db.execute('PRAGMA busy_timeout = 5000');
     db.execute('PRAGMA query_only = 1');

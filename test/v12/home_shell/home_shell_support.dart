@@ -11,7 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../library_test_utils.dart';
 
-/// A library with history, resume points, playlists and linked folders at fixed paths.
+/// A library with history, resume points, video playlists and linked folders at fixed paths.
 Future<void> seedFixedLibrary(LibraryTestEnv env) async {
   final history = <MediaRef>[
     for (var i = 1; i <= 8; i++) localRef('/Volumes/Media/Season 1/Show.S01E0$i.$longTitle.mkv'),
@@ -23,10 +23,10 @@ Future<void> seedFixedLibrary(LibraryTestEnv env) async {
   for (var i = 0; i < 4; i++) {
     await env.session.saveResumePosition(history[i].id, Duration(minutes: 5 + i * 7), const Duration(minutes: 52));
   }
-  for (final name in ['Weekend Anime Marathon With An Absurdly Long Playlist Name', 'Docs', 'Empty']) {
-    await env.library.createPlaylist(name);
+  for (final name in ['Weekend Anime Marathon With An Absurdly Long Video Playlist Name', 'Docs', 'Empty']) {
+    await env.library.createVideoPlaylist(name);
   }
-  await env.library.addToPlaylist('Docs', history.take(3).toList());
+  await env.library.addToVideoPlaylist('Docs', history.take(3).toList());
   await env.library.addFolder('/Volumes/Media/Movies');
   await env.library.addFolder('/Volumes/Media Drive With A Long Name/Collections/$longTitle');
 }

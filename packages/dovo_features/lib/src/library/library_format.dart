@@ -51,11 +51,15 @@ IconData mediaIcon(MediaRef media) {
   return scheme == 'http' || scheme == 'https' ? DovoIcons.web : DovoIcons.stream;
 }
 
-/// Secondary line for a media row: missing state, time left, host, length, then [fallback].
+/// Secondary line for a media row: missing state, time left, watched state, host, length, then [fallback].
 String mediaSubtitle(MediaRef media, ResumeInfo? resume, {required bool exists, required String fallback}) {
   if (!exists) return 'File not found';
   if (resume != null && resume.position > Duration.zero) {
-    if (resume.duration > Duration.zero) return '${formatShortDuration(resume.remaining)} left';
+    final total = resume.duration > Duration.zero ? resume.duration : media.duration;
+    if (total > Duration.zero) {
+      if (resume.position >= total) return 'Watched';
+      return '${formatShortDuration(total - resume.position)} left';
+    }
     return 'Resume from ${formatClock(resume.position)}';
   }
   final host = mediaHost(media);

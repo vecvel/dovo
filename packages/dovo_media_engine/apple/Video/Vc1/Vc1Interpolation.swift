@@ -5,6 +5,9 @@
 // chroma, each writing or averaging into the destination. Inner loops run eight samples at a time.
 
 import Foundation
+#if canImport(DovoMediaEngineKernels)
+import DovoMediaEngineKernels
+#endif
 
 /// A reference picture (or one field of it) as motion compensation sees it.
 struct Vc1RefView {

@@ -27,6 +27,7 @@ import 'dart:ui' show Locale, PlatformDispatcher;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show AddGeneratedCaptionTrack, EditCommand, EditRejection, ReplaceGeneratedCaptions;
 import 'package:dovo_platform/dovo_platform.dart' show PlatformBridge;
@@ -367,7 +368,7 @@ final class AutoCaptionsHost {
 final autoCaptionsHostProvider = Provider<AutoCaptionsHost>((ref) => const AutoCaptionsHost(), name: 'autoCaptionsHostProvider');
 
 /// The Auto captions state machine (ai.md §11.2).
-class AutoCaptionsController extends StateNotifier<AutoCaptionsState> {
+class AutoCaptionsController extends Notifier<AutoCaptionsState> {
   /// Creates the controller over [service] for the editor [editor] of [projectId].
   AutoCaptionsController({
     required this.projectId,
@@ -379,27 +380,104 @@ class AutoCaptionsController extends StateNotifier<AutoCaptionsState> {
     TasksController? Function()? tasks,
     void Function(bool busy)? onBusyChanged,
     DateTime Function()? clock,
-  })  : _service = service,
-        _editor = editor,
-        _prefs = prefs,
-        _timeline = timeline,
-        _host = host,
-        _tasks = tasks ?? (() => null),
-        _onBusyChanged = onBusyChanged,
-        _clock = clock ?? DateTime.now,
-        super(const AutoCaptionsState());
+  })  : _overrideFromRef = false,
+        _overrideService = service,
+        _overrideEditor = editor,
+        _overridePrefs = prefs,
+        _overrideTimeline = timeline,
+        _overrideHost = host,
+        _overrideTasks = tasks ?? (() => null),
+        _overrideOnBusyChanged = onBusyChanged,
+        _clock = clock ?? DateTime.now;
+
+  /// Provider factory for [projectId].
+  AutoCaptionsController.forProject(this.projectId)
+      : _overrideFromRef = true,
+        _overrideService = null,
+        _overrideEditor = null,
+        _overridePrefs = null,
+        _overrideTimeline = null,
+        _overrideHost = null,
+        _overrideTasks = null,
+        _overrideOnBusyChanged = null,
+        _clock = DateTime.now;
 
   /// The project.
   final ProjectId projectId;
+  final bool _overrideFromRef;
+  final TranscriptionService? _overrideService;
+  final EditorController? _overrideEditor;
+  final EditorPrefs? _overridePrefs;
+  final TimelineView Function()? _overrideTimeline;
+  final AutoCaptionsHost? _overrideHost;
+  final TasksController? Function()? _overrideTasks;
+  final void Function(bool busy)? _overrideOnBusyChanged;
 
-  final TranscriptionService _service;
-  final EditorController _editor;
-  final EditorPrefs _prefs;
-  final TimelineView Function() _timeline;
-  final AutoCaptionsHost _host;
-  final TasksController? Function() _tasks;
-  final void Function(bool busy)? _onBusyChanged;
+  late TranscriptionService _service = _overrideService!;
+  late EditorController _editor = _overrideEditor!;
+  late EditorPrefs _prefs = _overridePrefs!;
+  late TimelineView Function() _timeline = _overrideTimeline!;
+  late AutoCaptionsHost _host = _overrideHost!;
+  late TasksController? Function() _tasks = _overrideTasks!;
+  late void Function(bool busy)? _onBusyChanged = _overrideOnBusyChanged;
   final DateTime Function() _clock;
+
+  bool _attached = false;
+  bool _disposed = false;
+  AutoCaptionsState _localState = const AutoCaptionsState();
+
+  @override
+  AutoCaptionsState build() {
+    _attached = true;
+    if (_overrideFromRef) {
+      final session = ref.watch(editorSessionProvider(projectId));
+      final editor = ref.watch(editorControllerProvider(projectId).notifier);
+      final service = ref.watch(transcriptionServiceProvider);
+      final engine = ref.watch(editorEngineProvider);
+      KeepAliveLink? link;
+      _service = service;
+      _editor = editor;
+      _prefs = ref.watch(editorPrefsProvider);
+      _host = ref.watch(autoCaptionsHostProvider);
+      _timeline = () => DomainTimelineView(session.committedProject!, access: engine.access);
+      _tasks = () {
+        if (!session.isOpen) return null;
+        try {
+          return ref.read(tasksControllerProvider(projectId));
+        } on Object {
+          return null;
+        }
+      };
+      _onBusyChanged = (busy) {
+        if (busy) {
+          link ??= ref.keepAlive();
+        } else {
+          link?.close();
+          link = null;
+        }
+      };
+      void onAttached() {
+        if (!session.attached.value) editorClosed();
+      }
+
+      session.attached.addListener(onAttached);
+      ref.onDispose(() {
+        try {
+          session.attached.removeListener(onAttached);
+        } on Object catch (_) {}
+        dispose();
+      });
+    } else {
+      ref.onDispose(dispose);
+    }
+    return _localState;
+  }
+
+  @override
+  AutoCaptionsState get state => _attached ? super.state : _localState;
+
+  /// Whether the controller is still mounted.
+  bool get mounted => _attached ? ref.mounted : !_disposed;
 
   /// Shows a toast where the flow was opened (set by `AutoCaptionsSheet.show`).
   void Function(String message)? toaster;
@@ -444,8 +522,10 @@ class AutoCaptionsController extends StateNotifier<AutoCaptionsState> {
   }
 
   @override
+  @protected
   set state(AutoCaptionsState value) {
-    super.state = value;
+    _localState = value;
+    if (_attached) super.state = value;
     final busy = value.busy;
     if (busy != _wasBusy) {
       _wasBusy = busy;
@@ -715,7 +795,11 @@ class AutoCaptionsController extends StateNotifier<AutoCaptionsState> {
     if (state.stage != AutoCaptionsStage.consent) return;
     final request = this.request();
     state = state.copyWith(stage: AutoCaptionsStage.downloading, download: null, downloadResumed: false);
-    final handle = _task = _tasks()?.begin(EditorTaskKind.download, label: CaptionsStrings.downloadTask, onCancel: cancelDownload);
+    final handle = _task = _tasks()?.begin(
+      EditorTaskKind.download,
+      label: CaptionsStrings.downloadTask,
+      onCancel: _cancelDownloadFromTask,
+    );
     final done = Completer<TranscriptionFailure?>();
     var first = true;
     _downloadSub = _service.downloadModel(consent: consent).listen(
@@ -760,12 +844,29 @@ class AutoCaptionsController extends StateNotifier<AutoCaptionsState> {
 
   /// Cancels the download (the partial file is kept, so the next download resumes).
   void cancelDownload() {
-    if (state.stage != AutoCaptionsStage.downloading) return;
+    if (!_stopDownload()) return;
+    state = state.copyWith(stage: AutoCaptionsStage.configure, download: null);
+  }
+
+  bool _stopDownload() {
+    if (_localState.stage != AutoCaptionsStage.downloading) return false;
     unawaited(_service.cancelDownload().catchError((Object _) {}));
     unawaited(_downloadSub?.cancel());
     _downloadSub = null;
     _endTask(_task);
-    state = state.copyWith(stage: AutoCaptionsStage.configure, download: null);
+    return true;
+  }
+
+  void _cancelDownloadFromTask() {
+    if (!_stopDownload()) return;
+    // TasksController.dispose can cancel tasks inside ref.onDispose where reading or writing
+    // Notifier.state is forbidden; defer the UI state update past the lifecycle callback.
+    scheduleMicrotask(() {
+      if (!mounted || _disposed || _downloadSub != null) return;
+      if (_localState.stage == AutoCaptionsStage.downloading) {
+        state = _localState.copyWith(stage: AutoCaptionsStage.configure, download: null);
+      }
+    });
   }
 
   // -----------------------------------------------------------------------------------------------
@@ -785,7 +886,7 @@ class AutoCaptionsController extends StateNotifier<AutoCaptionsState> {
     _result = null;
     _jobStartedAt = _clock();
     state = state.copyWith(stage: AutoCaptionsStage.running, starting: false, progress: null, failure: null, summary: null);
-    _task = _tasks()?.begin(EditorTaskKind.captions, label: CaptionsStrings.jobTask, onCancel: cancel);
+    _task = _tasks()?.begin(EditorTaskKind.captions, label: CaptionsStrings.jobTask, onCancel: _cancelJobFromTask);
     _progressSub = job.progress.listen(_onProgress, onError: (Object _) {});
     unawaited(_await(job));
   }
@@ -863,9 +964,7 @@ class AutoCaptionsController extends StateNotifier<AutoCaptionsState> {
       case AutoCaptionsStage.downloading:
         cancelDownload();
       case AutoCaptionsStage.running || AutoCaptionsStage.needsLanguage || AutoCaptionsStage.waitingForExport:
-        final job = _job;
-        _endJob();
-        _result = null;
+        final job = _stopJob();
         state = state.copyWith(stage: AutoCaptionsStage.configure, progress: null);
         job?.cancel();
       case AutoCaptionsStage.consent:
@@ -873,6 +972,36 @@ class AutoCaptionsController extends StateNotifier<AutoCaptionsState> {
       default:
         break;
     }
+  }
+
+  TranscriptionJob? _stopJob() {
+    final job = _job;
+    _endJob();
+    _result = null;
+    return job;
+  }
+
+  void _cancelJobFromTask() {
+    if (_localState.stage == AutoCaptionsStage.downloading) {
+      _cancelDownloadFromTask();
+      return;
+    }
+    if (_localState.stage != AutoCaptionsStage.running &&
+        _localState.stage != AutoCaptionsStage.needsLanguage &&
+        _localState.stage != AutoCaptionsStage.waitingForExport) {
+      return;
+    }
+    final job = _stopJob();
+    job?.cancel();
+    scheduleMicrotask(() {
+      if (!mounted || _disposed || _job != null) return;
+      final stage = _localState.stage;
+      if (stage == AutoCaptionsStage.running ||
+          stage == AutoCaptionsStage.needsLanguage ||
+          stage == AutoCaptionsStage.waitingForExport) {
+        state = _localState.copyWith(stage: AutoCaptionsStage.configure, progress: null);
+      }
+    });
   }
 
   /// The editor closed (D-20): a job stops and keeps its checkpoint, a download stops and keeps
@@ -968,62 +1097,15 @@ class AutoCaptionsController extends StateNotifier<AutoCaptionsState> {
   /// The lane a regenerate run replaces (UX-38), if any.
   TrackId? get regenerateTrack => _regenerateTrack;
 
-  @override
+  /// Cancels any active downloads/jobs and releases resources.
   void dispose() {
+    if (_disposed) return;
+    _disposed = true;
     final job = _job;
     _endJob();
     job?.cancel();
     unawaited(_downloadSub?.cancel());
     _downloadSub = null;
     if (_wasBusy) _host.wakelock(false);
-    super.dispose();
   }
-}
-
-/// Builds the value of `autoCaptionsControllerProvider` for [id]. The provider stays alive while a
-/// download or job runs (closing the sheet only hides it); leaving the editor stops the job (D-20).
-AutoCaptionsController createAutoCaptionsController(Ref<Object?> ref, ProjectId id) {
-  final session = ref.watch(editorSessionProvider(id));
-  final editor = ref.watch(editorControllerProvider(id).notifier);
-  final service = ref.watch(transcriptionServiceProvider);
-  final engine = ref.watch(editorEngineProvider);
-  KeepAliveLink? link;
-  late final AutoCaptionsController controller;
-  controller = AutoCaptionsController(
-    projectId: id,
-    service: service,
-    editor: editor,
-    prefs: ref.watch(editorPrefsProvider),
-    host: ref.watch(autoCaptionsHostProvider),
-    timeline: () => DomainTimelineView(session.committedProject!, access: engine.access),
-    tasks: () {
-      if (!session.isOpen) return null;
-      try {
-        return ref.read(tasksControllerProvider(id));
-      } on Object {
-        return null;
-      }
-    },
-    onBusyChanged: (busy) {
-      if (busy) {
-        link ??= ref.keepAlive();
-      } else {
-        link?.close();
-        link = null;
-      }
-    },
-  );
-  void onAttached() {
-    if (!session.attached.value) controller.editorClosed();
-  }
-
-  session.attached.addListener(onAttached);
-  ref.onDispose(() {
-    try {
-      session.attached.removeListener(onAttached);
-    } on Object {
-      // The session's notifier was disposed first.
-    }
-  });
-  return controller;
 }

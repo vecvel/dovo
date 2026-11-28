@@ -8,7 +8,7 @@
 import 'dart:io';
 
 import 'package:dovo_library/testing.dart';
-import 'package:sqlite3/sqlite3.dart';
+import 'package:dovo_sqlite/dovo_sqlite.dart';
 import 'package:test/test.dart';
 
 import '../support/sqlite_open.dart';
@@ -55,7 +55,7 @@ void main() {
     var store = await openStore(root, clock);
     await importInto(store, 'a.txt');
     await store.close();
-    final db = sqlite3.open('$root/library.db');
+    final db = dovoSqlite.open('$root/library.db');
     db.execute("UPDATE meta SET value = '9' WHERE key = 'schema_version'");
     db.dispose();
     store = await openStore(root, clock);
@@ -76,7 +76,7 @@ void main() {
     final gone = await importInto(store, 'gone.txt');
     await store.close();
 
-    final db = sqlite3.open('$root/library.db');
+    final db = dovoSqlite.open('$root/library.db');
     db.execute('UPDATE folders SET parent_id = ? WHERE id = ?', [b.value, a.value]); // A ↔ B cycle
     db.execute('DELETE FROM folders WHERE id = ?', [lost.value]);
     db.dispose();

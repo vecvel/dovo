@@ -2,11 +2,11 @@
 // * the strip is Home · Videos · Photos · Documents (Documents follows its slice switch), with or
 //   without the editor, and the arrow keys walk the four tabs;
 // * every "See all" pushes its full screen: Folders (Home), Recent projects (Projects, with Manage
-//   in the top bar), the Playlists row (Playlists, with New in the top bar and Play / Shuffle /
+//   in the top bar), the Video playlists row (Video playlists, with New in the top bar and Play / Shuffle /
 //   Rename / Delete in each card's menu); Back pops them;
 // * Continue watching, with Clear, is on the Home tab;
 // * the Videos tab shows just the videos grid (owner 2026-11-22), like Photos and Documents: no
-//   Continue watching, Projects, Playlists or "All videos" header, with the editor wired and not,
+//   Continue watching, Projects, Video playlists or "All videos" header, with the editor wired and not,
 //   on mobile and desktop; the grid follows the Sort and filter order and keeps its empty state.
 //   The Edit hub's tests cover the projects row
 //   (test/v12/edit_hub/edit_hub_test.dart);
@@ -32,6 +32,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../library_test_utils.dart';
@@ -48,7 +49,7 @@ List<HomeProject> _projects(int count) => [
 
 class _Calls {
   final List<String> opened = [];
-  final List<String> playlists = [];
+  final List<String> videoPlaylists = [];
   int created = 0;
   int manage = 0;
   int player = 0;
@@ -66,7 +67,7 @@ Widget _home(
     DovoHomeScreen(
       onOpenPlayer: () => calls.player++,
       onOpenFolder: (_) {},
-      onOpenPlaylist: calls.playlists.add,
+      onOpenVideoPlaylist: calls.videoPlaylists.add,
       onOpenSettings: () {},
       callbacks: calls.callbacks(editor: editor),
       tabSlots: slots,
@@ -156,7 +157,7 @@ void main() {
         for (final tab in HomeTab.values) {
           expect(find.descendant(of: find.byKey(homeTabKey(tab)), matching: find.text(tab.label)), findsOneWidget);
         }
-        for (final gone in ['All', 'Playlists', 'Folders', 'Projects']) {
+        for (final gone in ['All', 'Video Playlists', 'Folders', 'Projects']) {
           expect(find.descendant(of: _strip, matching: find.text(gone)), findsNothing, reason: '$gone is no tab');
         }
         expect(_selected(tester), HomeTab.home);
@@ -218,7 +219,7 @@ void main() {
       final calls = _Calls();
       final env = await _pump(tester, _home(calls, slots: _editorSlots()), projects: 5);
       final section = find.byKey(const ValueKey('home-projects'));
-      expect(find.descendant(of: section, matching: find.text('Recent projects')), findsOneWidget);
+      expect(find.descendant(of: section, matching: find.text('Projects')), findsOneWidget);
       expect(find.descendant(of: section, matching: find.byType(HomeProjectCard)), findsNWidgets(2));
       expect(find.descendant(of: section, matching: find.text('Project 0')), findsOneWidget);
       expect(find.descendant(of: section, matching: find.text('Project 2')), findsNothing);
@@ -229,60 +230,106 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets('the Playlists row: its cards, and See all asks for the Playlists screen', (tester) async {
+    testWidgets("the Home's Video Playlists row: its cards, and See all asks for the Videos tab", (tester) async {
       final env = await LibraryTestEnv.create();
       await seedFixedLibrary(env);
-      final requested = <HomeDestination>[];
+      final requested = <HomeTab>[];
       await tester.pumpWidget(libraryTestApp(
         env,
-        NotificationListener<HomeDestinationRequestNotification>(
+        NotificationListener<HomeTabRequestNotification>(
           onNotification: (n) {
-            requested.add(n.destination);
+            requested.add(n.tab);
             return true;
           },
-          child: SingleChildScrollView(child: HomePlaylistsRow(onOpenPlayer: () {}, onOpenPlaylist: (_) {})),
+          child: SingleChildScrollView(child: HomeVideoPlaylistsRow(onOpenPlayer: () {}, onOpenVideoPlaylist: (_) {})),
         ),
       ));
       await pumpFrames(tester);
-      final row = find.byKey(const ValueKey('home-playlists-row'));
-      expect(find.descendant(of: row, matching: find.byType(HomePlaylistCard)), findsNWidgets(3));
-      await _tapKey(tester, 'home-playlists-see-all');
-      expect(requested, [HomeDestination.playlists]);
+      final row = find.byKey(const ValueKey('home-video-playlists-row'));
+      expect(find.descendant(of: row, matching: find.byType(HomeVideoPlaylistCard)), findsNWidgets(3));
+      await _tapKey(tester, 'home-video-playlists-see-all');
+      expect(requested, [HomeTab.videos]);
       await finishHome(tester, env);
     });
 
-    testWidgets('the Playlists screen: the cards, New in the top bar and the card menu', (tester) async {
-      final calls = _Calls();
-      final env = await _pump(tester, _home(calls));
-      // Asked for the way the Playlists row's See all does.
-      const HomeDestinationRequestNotification(HomeDestination.playlists).dispatch(tester.element(_strip));
-      await pumpFrames(tester, count: 8);
-      expect(tester.takeException(), isNull);
-      final screen = _screen(HomeDestination.playlists);
-      expect(screen, findsOneWidget);
-      expect(find.descendant(of: screen, matching: find.byKey(const ValueKey('home-playlists-grid'))), findsOneWidget);
-      expect(find.descendant(of: screen, matching: find.byType(HomePlaylistCard)), findsNWidgets(3));
-      expect(find.descendant(of: screen, matching: find.byKey(const ValueKey('home-playlists-new'))), findsOneWidget);
-      // Each card's menu: Play, Shuffle, Rename, Delete.
-      await tester.tap(find.descendant(
-        of: find.descendant(of: screen, matching: find.byKey(const ValueKey('home-playlist-Docs'))),
-        matching: find.tooltip('More'),
-      ));
+    testWidgets('the Videos tab: the Video Playlists head it with no header; rows open, menus act, New Video Playlist asks', (tester) async {
+      final env = await LibraryTestEnv.create();
+      await seedFixedLibrary(env);
+      final opened = <String>[];
+      var players = 0;
+      await tester.pumpWidget(libraryTestApp(env, VideosTab(onOpenPlayer: () => players++, onOpenVideoPlaylist: opened.add)));
+      await pumpFrames(tester);
+      final list = find.byKey(const ValueKey('videos-video-playlists'));
+      expect(list, findsOneWidget);
+      expect(find.text('Video Playlists'), findsNothing, reason: 'no header over the Video Playlists');
+      expect(find.descendant(of: list, matching: find.byKey(const ValueKey('videos-video-playlist-Docs'))), findsOneWidget);
+      expect(find.descendant(of: list, matching: find.byKey(const ValueKey('videos-video-playlists-new'))), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-video-playlists-see-all')), findsNothing, reason: 'no See all: the list is here');
+      expect(find.byKey(const ValueKey('videos-video-playlists-more')), findsNothing, reason: 'three Video Playlists fit the first page');
+      expect(find.text('All videos'), findsNothing, reason: 'the videos keep no header');
+      // A row's menu: Play, Shuffle, Rename, Delete.
+      await tester.tap(find.descendant(of: find.byKey(const ValueKey('videos-video-playlist-Docs')), matching: find.tooltip('More')));
       await pumpFrames(tester);
       for (final item in ['Play', 'Shuffle', 'Rename', 'Delete']) {
         expect(find.text(item), findsOneWidget, reason: item);
       }
       await tester.tap(find.text('Play'));
       await pumpFrames(tester);
-      expect(calls.player, 1);
-      // A card opens its playlist.
-      await tester.tap(find.descendant(of: screen, matching: find.text('Docs')));
+      expect(players, 1);
+      // A row opens its video playlist; New asks for a name.
+      await tester.tap(find.text('Docs'));
       await pumpFrames(tester);
-      expect(calls.playlists, ['Docs']);
-      // New in the top bar asks for a name.
-      await tester.tap(find.descendant(of: screen, matching: find.byKey(const ValueKey('home-playlists-new'))));
+      expect(opened, ['Docs']);
+      await _tapKey(tester, 'videos-video-playlists-new');
+      expect(find.text('New Video Playlist'), findsNWidgets(2), reason: 'the row and the prompt');
+      await finishHome(tester, env);
+    });
+
+    testWidgets('See more Video Playlists loads the next page; See less folds it back', (tester) async {
+      final env = await LibraryTestEnv.create();
+      await seedFixedLibrary(env);
+      await tester.pumpWidget(libraryTestApp(
+        env,
+        SingleChildScrollView(child: VideoPlaylistsList(onOpenPlayer: () {}, onOpenVideoPlaylist: (_) {}, pageSize: 2)),
+      ));
       await pumpFrames(tester);
-      expect(find.text('New playlist'), findsOneWidget);
+      List<String> rows() => [
+            for (final w in tester.widgetList<DovoListTile>(
+                find.descendant(of: find.byKey(const ValueKey('videos-video-playlists')), matching: find.byType(DovoListTile))))
+              w.title,
+          ];
+      expect(rows(), hasLength(4), reason: 'two Video Playlists, New Video Playlist, See more');
+      expect(rows().sublist(2), [VideoPlaylistsList.newVideoPlaylist, VideoPlaylistsList.seeMore]);
+      expect(tester.widget<DovoListTile>(find.byKey(const ValueKey('videos-video-playlists-new'))).subtitle,
+          VideoPlaylistsList.newVideoPlaylistSubtitle);
+      await _tapKey(tester, 'videos-video-playlists-more');
+      expect(rows(), hasLength(5), reason: 'all three Video Playlists, New Video Playlist, See less');
+      expect(rows().sublist(3), [VideoPlaylistsList.newVideoPlaylist, VideoPlaylistsList.seeLess]);
+      await _tapKey(tester, 'videos-video-playlists-less');
+      expect(rows(), hasLength(4), reason: 'back to the first page and See more');
+      expect(rows().last, VideoPlaylistsList.seeMore);
+      await finishHome(tester, env);
+    });
+
+    testWidgets('without the Video Playlist callback the Videos tab shows just the videos', (tester) async {
+      final env = await LibraryTestEnv.create();
+      await seedFixedLibrary(env);
+      await tester.pumpWidget(libraryTestApp(env, const VideosTab()));
+      await pumpFrames(tester);
+      expect(find.byKey(const ValueKey('videos-video-playlists')), findsNothing);
+      await finishHome(tester, env);
+    });
+
+    testWidgets('the + menu has no New Video Playlist: it is the Videos tab\'s own row', (tester) async {
+      final env = await _pump(tester, _home(_Calls(), slots: _editorSlots()));
+      for (final tab in [HomeTab.home, HomeTab.videos, HomeTab.photos]) {
+        await _tapTab(tester, tab);
+        await _tapKey(tester, 'home-import');
+        // Only the Videos tab's own row says New video playlist; the menu never does.
+        expect(find.text('New Video Playlist'), tab == HomeTab.videos ? findsOneWidget : findsNothing, reason: '$tab');
+        await tester.tapAt(const Offset(4, 400));
+        await pumpFrames(tester, count: 6);
+      }
       await finishHome(tester, env);
     });
   });
@@ -321,7 +368,7 @@ void main() {
       ('editor off', false, TargetPlatform.iOS),
       ('desktop (macOS) with the callbacks', true, TargetPlatform.macOS),
     ]) {
-      testWidgets('$label: just the videos grid, no Continue watching, Projects, Playlists or header', (tester) async {
+      testWidgets('$label: the Video Playlists list, then the videos grid; no Continue watching, Projects or header', (tester) async {
         final lib = await FixtureLibrary.open(tester);
         final names = ['Alpha.mp4', 'Beta.mp4', 'Gamma.mp4'];
         for (final name in names) {
@@ -351,14 +398,19 @@ void main() {
           'home-continue-watching',
           'home-projects-row',
           'home-projects-new-card',
-          'home-playlists-row',
+          'home-video-playlists-row',
           'videos-all-header',
         ]) {
           expect(inPage(find.byKey(ValueKey(key))), findsNothing, reason: key);
         }
         expect(inPage(find.byType(HomeProjectCard)), findsNothing);
-        expect(inPage(find.byType(HomePlaylistCard)), findsNothing);
-        for (final text in ['Continue watching', 'Projects', 'Playlists', 'All videos']) {
+        expect(inPage(find.byType(HomeVideoPlaylistCard)), findsNothing, reason: 'rows, not cards');
+        // The video playlists head the tab, above the grid (owner 2026-11-27).
+        final videoPlaylists = inPage(find.byKey(const ValueKey('videos-video-playlists')));
+        if (videoPlaylists.evaluate().isNotEmpty) {
+          expect(tester.getRect(videoPlaylists).bottom, lessThanOrEqualTo(tester.getRect(inPage(find.byType(LibraryVideoTile)).first).top));
+        }
+        for (final text in ['Continue watching', 'Projects', 'All videos']) {
           expect(inPage(find.text(text)), findsNothing, reason: text);
         }
         expect(tester.takeException(), isNull);
@@ -371,7 +423,7 @@ void main() {
       final env = await _pump(tester, _home(_Calls(), editor: false), seed: false);
       await _tapTab(tester, HomeTab.videos);
       expect(find.byKey(const ValueKey('videos-continue-watching')), findsNothing);
-      expect(find.byKey(const ValueKey('home-playlists-row')), findsNothing);
+      expect(find.byKey(const ValueKey('home-video-playlists-row')), findsNothing);
       expect(find.text('All videos'), findsNothing);
       expect(find.descendant(of: _page(HomeTab.videos), matching: find.text('Nothing here yet')), findsOneWidget);
       expect(find.descendant(of: _page(HomeTab.videos), matching: find.byType(LibraryVideoTile)), findsNothing);
@@ -403,7 +455,7 @@ void main() {
         (LibraryAllSort.size, ['Alpha.mp4', 'Beta.mp4', 'Gamma.mp4']),
         (LibraryAllSort.newest, ['Gamma.mp4', 'Alpha.mp4', 'Beta.mp4']),
       ]) {
-        container.read(homeTabOptionsProvider(HomeTab.videos).notifier).state = HomeTabOptions(sort: sort);
+        container.read(homeTabOptionsProvider(HomeTab.videos).notifier).set(HomeTabOptions(sort: sort));
         await pumpFrames(tester);
         expect(order(), expected, reason: '$sort');
       }
@@ -498,7 +550,7 @@ void main() {
         DovoHomeScreen(
           onOpenPlayer: () {},
           onOpenFolder: (_) {},
-          onOpenPlaylist: (_) {},
+          onOpenVideoPlaylist: (_) {},
           tabSlots: HomeTabSlots(
             all: (_) => const AllTab(),
             search: (_) => LibrarySearchField(hint: 'Search everything', onOpen: (_) {}),
@@ -545,7 +597,7 @@ void main() {
         DovoHomeScreen(
           onOpenPlayer: () {},
           onOpenFolder: (_) {},
-          onOpenPlaylist: (_) {},
+          onOpenVideoPlaylist: (_) {},
           tabSlots: HomeTabSlots(
             all: (_) => const AllTab(),
             search: (_) => LibrarySearchField(hint: 'Search everything', onOpen: (_) {}),

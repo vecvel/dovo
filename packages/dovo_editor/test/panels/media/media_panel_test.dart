@@ -9,7 +9,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart' show Override;
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meta/meta.dart' show isTestGroup;
 import 'package:dovo_editor/src/app/strings/media_strings.dart';

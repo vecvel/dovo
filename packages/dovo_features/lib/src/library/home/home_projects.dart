@@ -399,7 +399,7 @@ class HomeProjectsSection extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         DovoLibrarySectionHeader(
-          'Recent projects',
+          'Projects',
           prominent: true,
           action: DovoButton.text(
             key: const ValueKey('home-projects-see-all'),

@@ -1,0 +1,12 @@
+# Pure-Dart SQLite FFI bindings over each platform's OS SQLite (and Dovo's Android build).
+name: dovo_sqlite
+description: In-house zero-dependency SQLite FFI wrapper over OS SQLite libraries and Dovo's public-domain Android build.
+version: 1.0.0
+publish_to: 'none'
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+
+dev_dependencies:
+  lints: ^5.0.0
+  test: ^1.25.0

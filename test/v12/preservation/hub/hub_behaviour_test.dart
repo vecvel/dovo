@@ -11,7 +11,7 @@ import 'dart:io';
 
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_features/src/library/library_format.dart';
-import 'package:dovo_features/dovo_features.dart' show HomeMediaCard;
+import 'package:dovo_features/dovo_features.dart' show DovoProgressRing, HomeMediaCard;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -37,7 +37,7 @@ Future<void> _menu(WidgetTester tester, int row, String item) async {
 Future<void> _openLink(WidgetTester tester, String link) async {
   await tapQuickAction(tester, 'Open link');
   await tester.enterText(find.byType(EditableText), link);
-  await tester.tap(find.widgetWithText(DovoButton, 'Play'));
+  await tester.tap(find.widgetWithText(DovoButton, 'Open'));
   await pumpFrames(tester);
 }
 
@@ -62,12 +62,12 @@ Future<List<Object?>> _runScript(WidgetTester tester, Directory tree) async {
   await pumpFrames(tester);
   record('now playing');
 
-  // P-2: Add to playlist… and Remove from history.
-  await _menu(tester, 3, 'Add to playlist…');
+  // P-2: Add to video playlist… and Remove from history.
+  await _menu(tester, 3, 'Add to Video Playlist…');
   await tester.tap(find.text('Empty').last);
   await pumpFrames(tester);
   await tester.pump(const Duration(seconds: 3));
-  log.add(['playlist Empty', env.library.getPlaylist('Empty')]);
+  log.add(['Video Playlist Empty', env.library.getVideoPlaylist('Empty')]);
   await _menu(tester, 4, 'Remove from history');
   log.add(['history', env.library.getRecentlyPlayed()]);
 
@@ -120,7 +120,7 @@ void main() {
     }
     expect(step('open file')[2], [history[7]]);
     expect(step('open folder')[3], [joinPath([tree.path, 'Season 1'])]);
-    expect(step('playlist Empty')[1], [history[3]]);
+    expect(step('Video Playlist Empty')[1], [history[3]]);
     expect(step('history')[1], isNot(contains(history[4])));
     expect(step('history')[1], hasLength(9));
     expect(step('folders')[1], [joinPath([tree.path, 'Season 1'])]);
@@ -145,20 +145,23 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets('P-2: progress bars, resume points and episode badges', (tester) async {
+    testWidgets('P-2: progress rings on 3-dots, resume points and episode badges', (tester) async {
       final env = await pumpHub(tester, tree: tree);
-      final rows = tester.widgetList<HomeMediaCard>(
-        find.descendant(of: continueWatchingRows, matching: find.byType(HomeMediaCard)),
-      ).toList();
+      final cards = find.descendant(of: continueWatchingRows, matching: find.byType(HomeMediaCard));
+      final rows = tester.widgetList<HomeMediaCard>(cards).toList();
+      final rings = tester
+          .widgetList<DovoProgressRing>(find.descendant(of: cards, matching: find.byType(DovoProgressRing)))
+          .toList();
       expect(rows, hasLength(6));
+      expect(rings, hasLength(6));
       expect([for (final r in rows) r.badge], ['S01E01', 'S01E02', 'S01E03', 'S01E04', 'S01E05', 'S01E06']);
       for (var i = 0; i < 4; i++) {
         final position = Duration(minutes: 5 + i * 7);
-        expect(rows[i].progress, closeTo(position.inSeconds / (52 * 60), 1e-9), reason: 'row $i');
+        expect(rings[i].progress, closeTo(position.inSeconds / (52 * 60), 1e-9), reason: 'row $i');
         expect(rows[i].subtitle, '${formatShortDuration(const Duration(minutes: 52) - position)} left');
         expect(rows[i].duration, '52:00', reason: 'row $i');
       }
-      expect(rows[4].progress ?? 0, 0);
+      expect(rings[4].progress ?? 0, 0);
       await finishHome(tester, env);
     });
 
@@ -180,13 +183,13 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets('P-2: the item menu lists Play, Add to playlist…, Remove from history', (tester) async {
+    testWidgets('P-2: the item menu lists Play, Add to Video Playlist…, Remove from history', (tester) async {
       final env = await pumpHub(tester, tree: tree);
       await tester.ensureVisible(recentMenu(0));
       await tester.pump();
       await tester.tap(recentMenu(0));
       await pumpFrames(tester);
-      for (final item in ['Play', 'Add to playlist…', 'Remove from history']) {
+      for (final item in ['Play', 'Add to Video Playlist…', 'Remove from history']) {
         expect(find.text(item), findsOneWidget, reason: item);
       }
       await tester.tap(find.text('Remove from history'));
@@ -238,9 +241,9 @@ void main() {
       final ys = [for (final label in ['Open file', 'Open folder', 'Open link']) tester.getCenter(find.text(label)).dy];
       expect(ys[0], lessThan(ys[1]));
       expect(ys[1], lessThan(ys[2]));
-      for (final label in ['New playlist', 'Add folder']) {
-        expect(find.text(label), findsOneWidget, reason: label);
-      }
+      // Add folder follows; New video playlist is on the Videos tab's menu (owner 2026-11-27).
+      expect(find.text('Add folder'), findsOneWidget);
+      expect(find.text('New Video Playlist'), findsNothing);
       await tester.tapAt(Offset.zero);
       await pumpFrames(tester);
       await finishHome(tester, env);
@@ -257,9 +260,9 @@ void main() {
         final before = at[i - 1].dy < at[i].dy || (at[i - 1].dy == at[i].dy && at[i - 1].dx < at[i].dx);
         expect(before, isTrue, reason: 'quick action $i is out of order');
       }
-      // Empty sections are hidden (the tab strip's Playlists pill is not a section).
+      // Empty sections are hidden (the tab strip's Video playlists pill is not a section).
       expect(find.byKey(const ValueKey('home-continue-watching')), findsNothing);
-      expect(find.byKey(const ValueKey('home-playlists')), findsNothing);
+      expect(find.byKey(const ValueKey('home-video-playlists')), findsNothing);
       await finishHome(tester, env);
     });
 
@@ -286,9 +289,9 @@ void main() {
 
       await tapQuickAction(tester, 'Open link');
       await tester.enterText(find.byType(EditableText), 'ftp://files.example.com/movie.mp4');
-      await tester.tap(find.widgetWithText(DovoButton, 'Play'));
+      await tester.tap(find.widgetWithText(DovoButton, 'Open'));
       await pumpFrames(tester);
-      expect(find.text(MediaUrl.validationError('ftp://files.example.com/movie.mp4')!), findsOneWidget);
+      expect(find.text(MediaUrl.linkValidationError('ftp://files.example.com/movie.mp4')!), findsOneWidget);
       expect(calls.playerOpens, hubProtocolLinks.length);
       await finishHome(tester, env);
     });

@@ -1,6 +1,6 @@
 // OWNER: HOM-05
 // EXTENDED: Home four tabs (DESIGN_SYSTEM §10.2–10.4: Home · Videos · Photos · Documents; the
-// Projects, Playlists and Folders lists are full screens opened from "See all"; every file is the
+// Projects, Video playlists and Folders lists are full screens opened from "See all"; every file is the
 // filter's "Show: All" view)
 //
 // The tabs of the Files & Media Home (ARCH v1.2 V2-101, HOM plan §5, D-86 updated by D-98a), the
@@ -11,7 +11,7 @@
 // * Tabs: `Videos`, `Documents` (HOM-18, `tabs/*.dart`); `Photos` (HOM-10).
 // * The "Show: All" view of the filter (every file): HOM-18's `All` grid.
 // * Screens ([HomeDestination]): `Folders` (HOM-18), `Projects` (the editor's project list,
-//   INT-105, only where the editor runs) and `Playlists` (the shell's own).
+//   INT-105, only where the editor runs) and `VideoPlaylists` (the shell's own).
 // * Overview slots: the Recent photos tray (HOM-09), the Favourites row (HOM-19), Recent projects
 //   and Documents.
 // * The selection bar over every tab and screen (HOM-12).
@@ -25,10 +25,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// A tab of the Files & Media Home, in strip order.
 enum HomeTab {
-  /// The Overview: Continue watching, playlists, folders and the additive slots.
+  /// The Overview: Continue watching, video playlists, folders and the additive slots.
   home('Home'),
 
-  /// Videos: Continue watching, Projects, Playlists and every video.
+  /// Videos: Continue watching, Projects, Video playlists and every video.
   videos('Videos'),
 
   /// Photos only (the square grid).
@@ -47,9 +47,6 @@ enum HomeTab {
 enum HomeDestination {
   /// The editor's projects (the Videos tab's Projects row, the Home's Recent projects).
   projects('Projects'),
-
-  /// The playlist manager (the Videos tab's Playlists row).
-  playlists('Playlists'),
 
   /// Dovo folders and linked folders (the Home's Folders section).
   folders('Folders');
@@ -88,7 +85,14 @@ class HomeTabRequestNotification extends Notification {
 
 /// A tab a screen outside the Home asked it to show (Storage's Manage): the Home selects it when
 /// visible and sets this back to null.
-final homeTabRequestProvider = StateProvider<HomeTab?>((ref) => null);
+final homeTabRequestProvider = NotifierProvider<_HomeTabRequestNotifier, HomeTab?>(_HomeTabRequestNotifier.new);
+
+class _HomeTabRequestNotifier extends Notifier<HomeTab?> {
+  @override
+  HomeTab? build() => null;
+
+  void set(HomeTab? value) => state = value;
+}
 
 /// Asks the Home shell to push the full screen [destination] (a section's "See all", a folder
 /// hit in search, a favourite folder). `DovoHomeScreen` pushes it and stops the notification.
@@ -183,10 +187,9 @@ class HomeTabSlots {
         HomeTab.documents => documents,
       };
 
-  /// The body slot of the screen [destination], or null (the shell builds Playlists itself).
+  /// The body slot of the screen [destination], or null (the shell builds Video playlists itself).
   HomeSlotBuilder? screenOf(HomeDestination destination) => switch (destination) {
         HomeDestination.projects => projects,
         HomeDestination.folders => folders,
-        HomeDestination.playlists => null,
       };
 }

@@ -1,7 +1,7 @@
 // OWNER: HOM-12
 //
 // BUILD_PLAN HOM-12, widget half: the multi-select bar shows the right groups for photos-only,
-// videos-only, mixed and document selections; montage, batch edit, play and add to playlist
+// videos-only, mixed and document selections; montage, batch edit, play and add to video playlist
 // receive the items in selection order; "Play all" skips photos with a notice (V2-V4); clear,
 // Escape and back leave selection mode; drag-select, tap-to-toggle and select all in a group; the
 // bar inside the Home shell; and ARCH §1.4: no overflow at 280–1280 px ×
@@ -18,6 +18,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../library_test_utils.dart';
@@ -156,12 +157,12 @@ void main() {
 
     await _select(tester, [video(1), video(2), video(3)]);
     expect(find.text('3 selected'), findsOneWidget);
-    expect(_visibleActions(tester), ['montage', 'play', 'add-to-playlist']);
-    expect(find.text('Add to playlist'), findsOneWidget);
+    expect(_visibleActions(tester), ['montage', 'play', 'add-to-video-playlist']);
+    expect(find.text('Add to Video Playlist'), findsOneWidget);
 
     await _select(tester, [photo(1), video(1)]);
-    expect(_visibleActions(tester), ['montage', 'play', 'add-to-playlist']);
-    expect(find.text('Add videos to playlist'), findsOneWidget);
+    expect(_visibleActions(tester), ['montage', 'play', 'add-to-video-playlist']);
+    expect(find.text('Add videos to Video Playlist'), findsOneWidget);
 
     await _select(tester, [document(1)]);
     expect(find.text('1 selected'), findsOneWidget);
@@ -181,7 +182,7 @@ void main() {
       overrides: [selectionActionGroupsProvider.overrideWithValue(const [mediaSelectionGroup, _files])],
     ));
     await _select(tester, [video(1)]);
-    expect(_visibleActions(tester), ['montage', 'play', 'add-to-playlist', 'share', 'move', 'copy', 'fav', 'save', 'delete']);
+    expect(_visibleActions(tester), ['montage', 'play', 'add-to-video-playlist', 'share', 'move', 'copy', 'fav', 'save', 'delete']);
     await _select(tester, [document(1)]);
     expect(find.byKey(const ValueKey('selection-group-files')), findsOneWidget);
     expect(_visibleActions(tester), ['share', 'move', 'copy', 'fav', 'save', 'delete']);
@@ -192,7 +193,7 @@ void main() {
     useSurface(tester, librarySurfaces[4]);
     await tester.pumpWidget(_harness(env, callbacks: _recording([], []), platform: TargetPlatform.macOS));
     await _select(tester, [photo(1), video(1)]);
-    expect(_visibleActions(tester), ['play', 'add-to-playlist']);
+    expect(_visibleActions(tester), ['play', 'add-to-video-playlist']);
     await _select(tester, [photo(1)]);
     expect(_visibleActions(tester), isEmpty);
     await finish(tester);
@@ -255,19 +256,19 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('Add to playlist adds the selected videos in selection order', (tester) async {
+  testWidgets('Add to Video Playlist adds the selected videos in selection order', (tester) async {
     useSurface(tester, librarySurfaces[2]);
-    await env.library.createPlaylist('Trip');
+    await env.library.createVideoPlaylist('Trip');
     await tester.pumpWidget(_harness(env));
     await tester.pump();
 
     await _select(tester, [video(2), photo(1), video(1)]);
-    await _tapAction(tester, 'add-to-playlist');
+    await _tapAction(tester, 'add-to-video-playlist');
     await tester.pumpAndSettle();
-    expect(find.text('Add 2 videos to playlist'), findsOneWidget);
+    expect(find.text('Add 2 videos to Video Playlist'), findsOneWidget);
     await tester.tap(find.text('Trip'));
     await tester.pumpAndSettle();
-    expect([for (final r in env.library.getPlaylist('Trip')) r.id], ['fe_video2', 'fe_video1']);
+    expect([for (final r in env.library.getVideoPlaylist('Trip')) r.id], ['fe_video2', 'fe_video1']);
     expect(_container(tester).read(homeSelectionProvider).isEmpty, isTrue);
     await finish(tester);
   });
@@ -355,7 +356,7 @@ void main() {
       DovoHomeScreen(
         onOpenPlayer: () {},
         onOpenFolder: (_) {},
-        onOpenPlaylist: (_) {},
+        onOpenVideoPlaylist: (_) {},
         callbacks: _recording(montage, []),
         tabSlots: HomeTabSlots(selectionBar: (context) => const HomeSelectionBar()),
       ),
@@ -390,7 +391,7 @@ void main() {
       final bar = tester.getRect(find.byKey(const ValueKey('home-selection-bar')));
       expect(bar.left >= 0 && bar.right <= surface.size.width, isTrue, reason: '$surface');
       expect(bar.bottom <= surface.size.height - surface.padding.bottom, isTrue, reason: '$surface');
-      for (final key in ['selection-clear', 'selection-action-montage', 'selection-action-play', 'selection-action-add-to-playlist']) {
+      for (final key in ['selection-clear', 'selection-action-montage', 'selection-action-play', 'selection-action-add-to-video-playlist']) {
         final size = tester.getSize(find.byKey(ValueKey(key)));
         expect(size.height >= 44 && size.width >= 44, isTrue, reason: '$key $size $surface');
       }

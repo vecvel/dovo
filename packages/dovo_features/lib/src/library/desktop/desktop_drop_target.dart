@@ -7,8 +7,8 @@
 
 import 'dart:io' show FileSystemEntity;
 
+import 'package:dovo_platform/dovo_platform.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
-import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/widgets.dart';
 
 /// Dropped [paths] split into folders and files by [isDirectory]; paths that cannot be stat'ed
@@ -84,11 +84,11 @@ class DesktopFolderDropTargetState extends State<DesktopFolderDropTarget> {
 
   @override
   Widget build(BuildContext context) {
-    return DropTarget(
+    return DovoDropTarget(
       enable: widget.enabled,
       onDragEntered: (_) => _setDragging(true),
       onDragExited: (_) => _setDragging(false),
-      onDragDone: (details) => handleDrop([for (final f in details.files) f.path]),
+      onDragDone: handleDrop,
       child: Stack(
         children: [
           widget.child,

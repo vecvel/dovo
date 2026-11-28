@@ -29,7 +29,7 @@ class PrivacySettingsSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final answer = ref.watch(speedConsentProvider);
-    final value = answer.valueOrNull;
+    final value = answer.value;
     final allowed = value?.isAccepted ?? false;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -6,6 +6,9 @@
 // 8-point column), the second pass eight columns at a time in SIMD.
 
 import Foundation
+#if canImport(DovoMediaEngineKernels)
+import DovoMediaEngineKernels
+#endif
 
 enum Vc1Transform {
   typealias Row8 = SIMD8<Int32>

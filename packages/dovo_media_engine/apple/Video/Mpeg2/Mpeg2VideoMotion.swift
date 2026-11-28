@@ -7,6 +7,9 @@
 // read out of bounds.
 
 import Foundation
+#if canImport(DovoMediaEngineKernels)
+import DovoMediaEngineKernels
+#endif
 
 /// A decoded picture: planar 8-bit Y'CbCr sized in whole macroblocks (frame lines; a field is
 /// every other line).

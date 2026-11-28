@@ -34,7 +34,8 @@ abstract final class DovoRowMetrics {
   static const double trailingGap = 8;
 
   /// The leading picture or icon tile: 28 pt beside one line, 40 pt beside two.
-  static double leadingSize({required bool twoLine}) => twoLine ? 40 : 28;
+  static double leadingSize({required bool twoLine}) =>
+      twoLine ? DovoControlSizes.md : DovoControlSizes.compactLogo;
 
   /// The row's end padding for [trailing]: [inset] less the part of its target past what it draws.
   static double endInset(BuildContext context, Widget? trailing) => switch (trailing) {
@@ -70,7 +71,7 @@ class DovoRowChevron extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      const DovoIcon(DovoIcons.chevronRight, size: 20, color: DovoColors.chevron);
+      const DovoIcon(DovoIcons.chevronRight, size: DovoIconSizes.lg, color: DovoColors.chevron);
 }
 
 /// The frame of a list row: [leading] in its square slot, [content] (the texts) and [trailing],

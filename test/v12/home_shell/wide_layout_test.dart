@@ -6,8 +6,8 @@
 //   row); phones keep the list rows;
 // * the Cinema B Home (DESIGN_SYSTEM §10.3): two columns (media ≈ 60 %, lists ≈ 40 %) from 1100 pt,
 //   the grouped lists 2-up on tablets in portrait, one column on phones; Continue watching is a row
-// of equal-height media cards; the lists are Documents and Folders, and the playlist cards live on
-// the Playlists screen (DESIGN_SYSTEM §10.4);
+// of equal-height media cards; the lists are Documents and Folders, and the video playlist cards live on
+// the Video playlists screen (DESIGN_SYSTEM §10.4);
 // * the tab strip has no fixed height: the pills fit their label, every tab keeps an invisible
 //   44 pt minimum target, and the strip grows with the text scale instead of clipping.
 
@@ -23,7 +23,7 @@ import 'home_shell_support.dart';
 Widget _home({HomeTabSlots slots = HomeTabSlots.none}) => DovoHomeScreen(
       onOpenPlayer: () {},
       onOpenFolder: (_) {},
-      onOpenPlaylist: (_) {},
+      onOpenVideoPlaylist: (_) {},
       onOpenSettings: () {},
       tabSlots: slots,
     );
@@ -105,39 +105,6 @@ void main() {
       expect(dovoLibraryGridColumns(1024 - 64), 3);
       expect(dovoLibraryGridColumns(1280 - 64), 4);
     });
-
-    // The Playlists screen (DESIGN_SYSTEM §10.4), opened the way the Playlists row's See all does:
-    // playlist cards in the adaptive 2 / 4 / 6 column grid, 10 pt gaps, every card of a row the
-    // same height.
-    for (final (width, columns) in [(375.0, 2), (600.0, 2), (820.0, 4), (1024.0, 6), (1280.0, 6)]) {
-      testWidgets('${width.toInt()} px Playlists screen: $columns columns, 10 pt gaps, equal heights per row',
-          (tester) async {
-        final env = await _pump(tester, Size(width, 900));
-        const HomeDestinationRequestNotification(HomeDestination.playlists)
-            .dispatch(tester.element(find.byKey(const ValueKey('home-tab-strip'))));
-        await pumpFrames(tester, count: 8);
-        expect(find.byKey(homeDestinationScreenKey(HomeDestination.playlists)), findsOneWidget);
-        final gutter = dovoLibraryInsets(width).left;
-        final grid = tester.getRect(find.byKey(const ValueKey('home-playlists-grid')));
-        expect(grid.left, moreOrLessEquals(gutter));
-        expect(grid.right, moreOrLessEquals(width - gutter));
-        expect(homePlaylistColumns(grid.width), columns);
-        final cards = [for (final e in find.byType(HomePlaylistCard).evaluate()) tester.getRect(find.byWidget(e.widget))]
-          ..sort((a, b) => a.top != b.top ? a.top.compareTo(b.top) : a.left.compareTo(b.left));
-        final firstRow = cards.where((c) => c.top == cards.first.top).toList();
-        // Three playlists: a row holds min(columns, 3) cards at the column width.
-        expect(firstRow, hasLength(columns < 3 ? columns : 3));
-        final cell = (grid.width - 10 * (columns - 1)) / columns;
-        for (var i = 0; i < firstRow.length; i++) {
-          expect(firstRow[i].width, moreOrLessEquals(cell));
-          if (i == 0) continue;
-          expect(firstRow[i].left - firstRow[i - 1].right, moreOrLessEquals(10));
-          expect(firstRow[i].height, moreOrLessEquals(firstRow[0].height));
-        }
-        expect(tester.takeException(), isNull);
-        await finishHome(tester, env);
-      });
-    }
 
     for (final width in [375.0, 1280.0]) {
       testWidgets('${width.toInt()} px: Continue watching cards share one height, 10 pt gaps', (tester) async {

@@ -21,7 +21,7 @@ class DovoIconButton extends StatelessWidget implements DovoEdgeBleed {
     required this.icon,
     required this.onPressed,
     this.variant = DovoIconButtonVariant.plain,
-    this.size = 40,
+    this.size = DovoControlSizes.md,
     this.iconSize,
     this.color,
     this.tooltip,
@@ -44,11 +44,11 @@ class DovoIconButton extends StatelessWidget implements DovoEdgeBleed {
     bool accent = false,
   })  : variant = DovoIconButtonVariant.toolbar,
         size = toolbarSize,
-        iconSize = 17,
+        iconSize = DovoIconSizes.toolbar,
         color = accent ? DovoColors.primaryLight : null;
 
   /// Visual diameter of [DovoIconButton.toolbar].
-  static const double toolbarSize = 34;
+  static const double toolbarSize = DovoControlSizes.toolbar;
 
   final IconData icon;
   final VoidCallback? onPressed;

@@ -6,17 +6,17 @@
 // * Batch edit photos: photos only → `HomeCallbacks.onBatchEditPhotos` (editor platforms).
 // * Play all: queues the videos as `MediaRef`s in selection order; photos join the queue only
 //   where the player shows them (V2-V4), otherwise they are skipped with a notice.
-// * Add to playlist: the selected videos (playlists hold videos only).
+// * Add to video playlist: the selected videos (video playlists hold videos only).
 //
 // A selection holding documents gets no media group: documents can't go on a timeline, into the
-// player or into a playlist; HOM-22's file group serves them. Every callback receives the items
+// player or into a video playlist; HOM-22's file group serves them. Every callback receives the items
 // in the order the user picked them.
 
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
-import '../add_to_playlist_sheet.dart';
+import '../add_to_video_playlist_sheet.dart';
 import '../library_actions.dart';
 import 'selection_actions.dart';
 import 'selection_model.dart';
@@ -64,10 +64,10 @@ SelectionActionGroup? mediaSelectionGroup(SelectionActionContext context) {
       ),
     if (mix != SelectionMix.photos)
       SelectionAction(
-        id: 'add-to-playlist',
-        label: mix == SelectionMix.media ? 'Add videos to playlist' : 'Add to playlist',
-        icon: DovoIcons.playlistAdd,
-        onInvoke: _addToPlaylist,
+        id: 'add-to-video-playlist',
+        label: mix == SelectionMix.media ? 'Add videos to Video Playlist' : 'Add to Video Playlist',
+        icon: DovoIcons.videoPlaylistAdd,
+        onInvoke: _addToVideoPlaylist,
       ),
   ];
   if (actions.isEmpty) return null;
@@ -133,9 +133,9 @@ void _playAll(SelectionInvocation inv) {
   inv.action.onOpenPlayer?.call();
 }
 
-Future<void> _addToPlaylist(SelectionInvocation inv) async {
+Future<void> _addToVideoPlaylist(SelectionInvocation inv) async {
   final refs = [for (final v in inv.selection.videos) v.toMediaRef()];
   if (refs.isEmpty) return;
-  await showDovoAddToPlaylistSheet(inv.context, refs);
+  await showDovoAddToVideoPlaylistSheet(inv.context, refs);
   if (inv.context.mounted) inv.clearSelection();
 }

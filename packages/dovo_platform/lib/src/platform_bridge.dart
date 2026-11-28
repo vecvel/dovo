@@ -1,63 +1,71 @@
 import 'dart:io';
-import 'package:file_selector/file_selector.dart';
+
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
-import 'package:window_manager/window_manager.dart';
 
 class PlatformBridge {
+  static const MethodChannel _windowChannel = MethodChannel('dovo/platform_window');
+  static const MethodChannel _filesChannel = MethodChannel('dovo/platform_files');
+  static const EventChannel _deviceOrientationChannel = EventChannel('dovo/device_orientation');
+
+  static final Set<ValueChanged<bool>> _fullscreenListeners = <ValueChanged<bool>>{};
+  static bool _windowHandlerInstalled = false;
+
   static bool get isDesktop =>
       !kIsWeb && (Platform.isMacOS || Platform.isWindows || Platform.isLinux);
   static bool get isMobile => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
-  /// Initialize window manager on desktop platforms
-  static Future<void> initializeWindow() async {
-    if (isDesktop) {
-      try {
-        await windowManager.ensureInitialized();
-        const windowOptions = WindowOptions(
-          size: Size(1120, 700),
-          minimumSize: Size(480, 320),
-          center: true,
-          backgroundColor: Colors.transparent,
-          skipTaskbar: false,
-          titleBarStyle: TitleBarStyle.hidden,
-          title: 'Dovo',
-        );
-        await windowManager.waitUntilReadyToShow(windowOptions, () async {
-          await windowManager.show();
-          await windowManager.focus();
-        });
-      } catch (e) {
-        debugPrint('[PlatformBridge] Window manager setup: $e');
+  static void _ensureWindowHandler() {
+    if (_windowHandlerInstalled) return;
+    _windowHandlerInstalled = true;
+    _windowChannel.setMethodCallHandler((call) async {
+      if (call.method == 'onFullscreenChanged') {
+        final fullscreen = call.arguments == true;
+        for (final listener in List<ValueChanged<bool>>.of(_fullscreenListeners)) {
+          listener(fullscreen);
+        }
       }
+      return null;
+    });
+  }
+
+  /// Initialize window manager on desktop platforms.
+  static Future<void> initializeWindow() async {
+    if (!isDesktop) return;
+    _ensureWindowHandler();
+    try {
+      await _windowChannel.invokeMethod<void>('ensureInitialized', <String, Object?>{
+        'width': 1120.0,
+        'height': 700.0,
+        'minWidth': 480.0,
+        'minHeight': 320.0,
+        'center': true,
+        'hiddenTitleBar': true,
+        'title': 'Dovo',
+      });
+      await _windowChannel.invokeMethod<void>('showAndFocus');
+    } catch (e) {
+      debugPrint('[PlatformBridge] Window setup: $e');
     }
   }
 
-  /// Toggle Fullscreen
+  /// Toggle Fullscreen.
   static Future<void> setFullscreen(bool fullscreen) async {
-    if (isDesktop) {
-      try {
-        await windowManager.setFullScreen(fullscreen);
-      } catch (_) {}
-    }
+    if (!isDesktop) return;
+    try {
+      await _windowChannel.invokeMethod<void>('setFullScreen', fullscreen);
+    } catch (_) {}
   }
 
   /// Reports fullscreen changes, including ones made through the OS (e.g. the macOS green
   /// button). Returns a function that stops listening.
   static VoidCallback listenFullscreen(ValueChanged<bool> onChanged) {
     if (!isDesktop) return () {};
-    final listener = _FullscreenListener(onChanged);
-    try {
-      windowManager.addListener(listener);
-    } catch (_) {
-      return () {};
-    }
-    return () => windowManager.removeListener(listener);
+    _ensureWindowHandler();
+    _fullscreenListeners.add(onChanged);
+    return () => _fullscreenListeners.remove(onChanged);
   }
-
-  static const EventChannel _deviceOrientationChannel = EventChannel('dovo/device_orientation');
 
   /// How the phone is physically held, as the interface orientation that would show it upright.
   /// iOS only (the Runner's AppDelegate provides it); stays silent while the rotation lock is on.
@@ -73,16 +81,60 @@ class PlatformBridge {
       .where((orientation) => orientation != null)
       .cast<DeviceOrientation>();
 
-  /// Toggle Always on Top
+  /// Toggle Always on Top.
   static Future<void> setAlwaysOnTop(bool alwaysOnTop) async {
-    if (isDesktop) {
-      try {
-        await windowManager.setAlwaysOnTop(alwaysOnTop);
-      } catch (_) {}
+    if (!isDesktop) return;
+    try {
+      await _windowChannel.invokeMethod<void>('setAlwaysOnTop', alwaysOnTop);
+    } catch (_) {}
+  }
+
+  /// Begin an OS window drag from the custom title bar.
+  static Future<void> startWindowDrag() async {
+    if (!isDesktop) return;
+    try {
+      await _windowChannel.invokeMethod<void>('startDragging');
+    } catch (_) {}
+  }
+
+  static Future<void> minimizeWindow() async {
+    if (!isDesktop) return;
+    try {
+      await _windowChannel.invokeMethod<void>('minimize');
+    } catch (_) {}
+  }
+
+  static Future<bool> isWindowMaximized() async {
+    if (!isDesktop) return false;
+    try {
+      return await _windowChannel.invokeMethod<bool>('isMaximized') ?? false;
+    } catch (_) {
+      return false;
     }
   }
 
-  /// Prevent OS from sleeping while video is playing
+  static Future<void> maximizeWindow() async {
+    if (!isDesktop) return;
+    try {
+      await _windowChannel.invokeMethod<void>('maximize');
+    } catch (_) {}
+  }
+
+  static Future<void> unmaximizeWindow() async {
+    if (!isDesktop) return;
+    try {
+      await _windowChannel.invokeMethod<void>('unmaximize');
+    } catch (_) {}
+  }
+
+  static Future<void> closeWindow() async {
+    if (!isDesktop) return;
+    try {
+      await _windowChannel.invokeMethod<void>('close');
+    } catch (_) {}
+  }
+
+  /// Prevent OS from sleeping while video is playing.
   static Future<void> setSleepInhibited(bool inhibit) async {
     try {
       if (inhibit) {
@@ -145,20 +197,65 @@ class PlatformBridge {
   /// Folder picking is only available on desktop; mobile pickers can't grant folder access.
   static bool get supportsDirectoryPicking => isDesktop;
 
+  /// Picks one or more local files using Dovo's native file dialog; empty when cancelled.
+  static Future<List<String>> pickOpenFiles({
+    String label = 'All files',
+    List<String> extensions = const <String>[],
+    List<String> mimeTypes = const <String>[],
+    List<String> uniformTypeIdentifiers = const <String>[],
+    bool multiple = true,
+  }) async {
+    final paths = await _filesChannel.invokeListMethod<String>('openFiles', <String, Object?>{
+      'label': label,
+      'extensions': extensions,
+      'mimeTypes': mimeTypes,
+      'uniformTypeIdentifiers': uniformTypeIdentifiers,
+      'multiple': multiple,
+    });
+    return paths ?? const <String>[];
+  }
+
+  /// Picks one local file; null when cancelled.
+  static Future<String?> pickOpenFile({
+    String label = 'All files',
+    List<String> extensions = const <String>[],
+    List<String> mimeTypes = const <String>[],
+    List<String> uniformTypeIdentifiers = const <String>[],
+  }) async {
+    final paths = await pickOpenFiles(
+      label: label,
+      extensions: extensions,
+      mimeTypes: mimeTypes,
+      uniformTypeIdentifiers: uniformTypeIdentifiers,
+      multiple: false,
+    );
+    return paths.isEmpty ? null : paths.first;
+  }
+
+  /// Picks a destination path in a native Save dialog (desktop only); null when cancelled.
+  static Future<String?> pickSaveFile({String? suggestedName}) async {
+    if (!isDesktop) return null;
+    try {
+      return await _filesChannel.invokeMethod<String>('getSaveLocation', <String, Object?>{
+        'suggestedName': suggestedName,
+      });
+    } on MissingPluginException {
+      return null;
+    } on UnimplementedError {
+      return null;
+    }
+  }
+
   /// Open single or multiple video files using native file picker.
   ///
   /// Returns an empty list when cancelled. On iOS/Android the paths are temporary copies
   /// inside the app container; persist them via `LibraryStorage.importPickedFiles`.
-  static Future<List<String>> pickVideoFiles() async {
-    const typeGroup = XTypeGroup(
-      label: 'Videos',
-      extensions: videoExtensions,
-      mimeTypes: <String>['video/*'],
-      uniformTypeIdentifiers: _videoTypeIdentifiers,
-    );
-    final files = await openFiles(acceptedTypeGroups: const <XTypeGroup>[typeGroup]);
-    return files.map((f) => f.path).toList();
-  }
+  static Future<List<String>> pickVideoFiles() => pickOpenFiles(
+        label: 'Videos',
+        extensions: videoExtensions,
+        mimeTypes: const <String>['video/*'],
+        uniformTypeIdentifiers: _videoTypeIdentifiers,
+      );
 
   /// Extensions Media info inspects: videos, audio, photos and documents.
   static const List<String> inspectableExtensions = <String>[
@@ -172,18 +269,19 @@ class PlatformBridge {
 
   /// Picks one file of any type Media info inspects; null when cancelled. Desktop fallback for
   /// platforms without the native document picker.
-  static Future<String?> pickInspectableFile() async {
-    const typeGroup = XTypeGroup(label: 'Videos, audio, photos and documents', extensions: inspectableExtensions);
-    final file = await openFile(acceptedTypeGroups: const <XTypeGroup>[typeGroup]);
-    return file?.path;
-  }
+  static Future<String?> pickInspectableFile() => pickOpenFile(
+        label: 'Videos, audio, photos and documents',
+        extensions: inspectableExtensions,
+      );
 
   /// Pick single directory for folder playback / library scanning.
   /// Returns null when cancelled or when [supportsDirectoryPicking] is false.
   static Future<String?> pickDirectory() async {
     if (!supportsDirectoryPicking) return null;
     try {
-      return await getDirectoryPath();
+      return await _filesChannel.invokeMethod<String>('getDirectoryPath');
+    } on MissingPluginException {
+      return null;
     } on UnimplementedError {
       return null;
     }
@@ -191,34 +289,19 @@ class PlatformBridge {
 
   /// Pick subtitle file; null when cancelled or (on iOS) when a non-subtitle file is chosen.
   static Future<String?> pickSubtitleFile() async {
-    final file = await openFile(acceptedTypeGroups: <XTypeGroup>[_subtitleTypeGroup()]);
-    if (file == null) return null;
+    final path = !kIsWeb && Platform.isIOS
+        ? await pickOpenFile(
+            label: 'Subtitles',
+            uniformTypeIdentifiers: const <String>['public.data'],
+          )
+        : !kIsWeb && Platform.isAndroid
+            ? await pickOpenFile(label: 'Subtitles')
+            : await pickOpenFile(label: 'Subtitles', extensions: subtitleExtensions);
+    if (path == null) return null;
     if (!kIsWeb && Platform.isIOS) {
-      final name = file.path.toLowerCase();
+      final name = path.toLowerCase();
       if (!subtitleExtensions.any((ext) => name.endsWith('.$ext'))) return null;
     }
-    return file.path;
+    return path;
   }
-
-  // Most subtitle formats have no system UTI/MIME type: iOS gets public.data (filtered above),
-  // Android gets any file because its picker may rename unknown extensions and mpv probes content.
-  static XTypeGroup _subtitleTypeGroup() {
-    if (!kIsWeb && Platform.isIOS) {
-      return const XTypeGroup(label: 'Subtitles', uniformTypeIdentifiers: <String>['public.data']);
-    }
-    if (!kIsWeb && Platform.isAndroid) return const XTypeGroup(label: 'Subtitles');
-    return const XTypeGroup(label: 'Subtitles', extensions: subtitleExtensions);
-  }
-}
-
-class _FullscreenListener with WindowListener {
-  _FullscreenListener(this.onChanged);
-
-  final ValueChanged<bool> onChanged;
-
-  @override
-  void onWindowEnterFullScreen() => onChanged(true);
-
-  @override
-  void onWindowLeaveFullScreen() => onChanged(false);
 }

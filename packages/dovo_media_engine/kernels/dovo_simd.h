@@ -12,5 +12,6 @@
 #include "dovo_simd_vc1.h"
 #include "dovo_simd_audio.h"
 #include "dovo_simd_idct.h"
+#include "dovo_crc32.h"
 
 #endif

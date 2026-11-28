@@ -20,7 +20,7 @@
 // * The timeline drop target builds its commands with `insertCommand` and previews them with the
 //   session's `dryRun`, so what the ghost shows is what the drop commits.
 
-import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderListenable;
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
 import 'package:dovo_editor_core/store.dart' show ImportedMedia, ImportOutcome, MediaPoolService;

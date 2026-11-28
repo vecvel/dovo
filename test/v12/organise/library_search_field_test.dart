@@ -14,6 +14,7 @@ import 'package:dovo_features/src/library/search/library_search_field.dart';
 import 'package:dovo_features/src/library/search/name_search_controller.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 

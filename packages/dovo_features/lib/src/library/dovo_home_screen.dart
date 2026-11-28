@@ -1,27 +1,24 @@
 // EXTENDED: HOM-05 (Files & Media Home tab shell; ARCH v1.2 V2-101, V2-32)
 // EXTENDED: UI pivot (DESIGN_SYSTEM §10: Cinema B Home structure)
 // EXTENDED: Home four tabs (DESIGN_SYSTEM §10.2–10.4: Home · Videos · Photos · Documents; See all
-// pushes the Projects, Playlists and Folders screens; the filter's "Show: All" lists every file)
+// pushes the Projects, Video playlists and Folders screens; the filter's "Show: All" lists every file)
 //
 // [DovoHomeScreen] builds the §10 Home. The top bar holds the logo tile, the "Dovo" large
 // title and the round toolbar buttons (Import on phones; Video editor, Import and Settings on
 // tablets and desktops); on phones the editor and settings move to the bottom tab bar (§10.5).
 // The Home sections follow §10.3: Now Playing, Continue watching (16:9 media cards), Recent
-// photos, Projects, Playlists, Folders and Documents. Empty sections are hidden; when everything
+// photos, Projects, Video playlists, Folders and Documents. Empty sections are hidden; when everything
 // is empty one empty state offers Open file / Open folder / Open link. Wide layouts split the
 // sections into two columns, tablets in portrait put the grouped lists 2-up.
 //
 // The header, the search row and a tab strip (Home · Videos · Photos · Documents) sit in the top
-// bar and a tab host shows one tab: `Home` holds Continue watching, Playlists, Recent photos,
+// bar and a tab host shows one tab: `Home` holds Continue watching, Video playlists, Recent photos,
 // Recent projects, Documents and Folders; `Videos` holds every video; the other tabs come from
-// [HomeTabSlots]. A section's "See all" pushes the Projects, Playlists or Folders screen
+// [HomeTabSlots]. A section's "See all" pushes the Projects, Video playlists or Folders screen
 // ([HomeDestination]); the filter's "Show: All" swaps the tab for the view of every file.
 
 import 'dart:async';
-import 'dart:io';
-import 'dart:math' as math;
 
-import 'package:dovo_library/dovo_library.dart' show incomingLocalPath;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/rendering.dart';
@@ -32,24 +29,23 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../controllers/providers.dart';
 import '../flags.dart';
+import '../links/link_open.dart' show openAnyLink;
 import '../share/wifi_share.dart';
+import '../share/wifi_share_nearby.dart' show openNearbyShare;
 import '../share/wifi_share_sheets.dart';
 import '../player/dovo_player_actions.dart';
 import '../player/link_save.dart' show linkSaveControllerProvider, linkSaveMenuEntries;
 import '../player/resume_frames.dart';
 import '../shell/dovo_tab_shell.dart';
-import 'add_to_playlist_sheet.dart';
+import 'add_to_video_playlist_sheet.dart';
 import 'filters/sort_filter_sheet.dart';
 import 'home/home_callbacks.dart';
 import 'home/home_chrome.dart';
 import 'home/home_content.dart';
 import 'home/home_destination_screen.dart';
-import 'home/home_grid.dart';
 import 'home/home_media_card.dart';
 import 'home/home_resume_frame.dart';
-import 'thumbs/library_thumbnail.dart';
-import 'thumbs/thumb_key.dart' show ThumbSourceKind;
-import 'home/home_playlists.dart';
+import 'home/home_video_playlists.dart';
 import 'home/home_projects.dart';
 import 'home/home_tab_host.dart';
 import 'home/leading_space_trim.dart';
@@ -69,11 +65,11 @@ import 'tabs/videos_tab.dart';
 
 export 'home/home_callbacks.dart' show HomeCallbacks, HomeCallbacksScope;
 export 'home/home_chrome.dart'
-    show HomeChromeLabels, HomePhoneTabBar, HomeTopBar, homeIsCompact;
+    show HomeChromeLabels, HomePhoneTabBar, HomeTopBar, HomeWifiShareButton, homeIsCompact;
 export 'home/home_content.dart' show homeHasFilesContentProvider;
 export 'home/home_destination_screen.dart' show HomeDestinationScreen, homeDestinationScreenKey;
 export 'home/home_grid.dart' show HomeCardGrid, homeAdaptiveColumns, homeCardGridGap;
-export 'home/home_playlists.dart' show HomePlaylistActions, HomePlaylistCard, HomePlaylistsRow, homePlaylistColumns;
+export 'home/home_video_playlists.dart' show HomeVideoPlaylistActions, HomeVideoPlaylistCard, HomeVideoPlaylistsRow, VideoPlaylistsList;
 export 'home/home_projects.dart'
     show
         HomeProject,
@@ -124,13 +120,13 @@ const double homeTwoColumnMinWidth = 1100;
 const double homeTwoUpListsMinWidth = 600 - 2 * DovoSpacing.xl;
 
 
-/// Start screen: now playing, continue watching, recent photos, playlists, folders and documents.
+/// Start screen: now playing, continue watching, recent photos, video playlists, folders and documents.
 class DovoHomeScreen extends ConsumerStatefulWidget {
   const DovoHomeScreen({
     super.key,
     required this.onOpenPlayer,
     required this.onOpenFolder,
-    required this.onOpenPlaylist,
+    required this.onOpenVideoPlaylist,
     this.onOpenSettings,
     this.onOpenMore,
     this.onOpenEditor,
@@ -141,7 +137,7 @@ class DovoHomeScreen extends ConsumerStatefulWidget {
 
   final VoidCallback onOpenPlayer;
   final ValueChanged<String> onOpenFolder;
-  final ValueChanged<String> onOpenPlaylist;
+  final ValueChanged<String> onOpenVideoPlaylist;
 
   /// Shows a settings button at the end of the top bar when set (tablets and desktops; on phones
   /// the tab bar's More opens it when [onOpenMore] is null).
@@ -196,7 +192,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
     if (tab == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      ref.read(homeTabRequestProvider.notifier).state = null;
+      ref.read(homeTabRequestProvider.notifier).set(null);
       if (_visibleTabs().contains(tab)) _selectTab(tab);
     });
   }
@@ -276,21 +272,40 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
         await _library.addFolder(path);
       });
 
+  /// Open link: a video or stream plays, a photo or document opens in its viewer (§3B).
   Future<void> _openLink() async {
-    final media = await showDovoOpenLinkDialog(context);
-    if (media != null && mounted) _play([media]);
+    final link = await showDovoOpenLinkDialog(context);
+    if (link == null || !mounted) return;
+    await openAnyLink(context, ref.read, link, play: (media) {
+      if (mounted) _play([media]);
+    });
   }
 
-  /// Nearby on Wi-Fi (S11): joins a share, plays it and watches together with its host.
+  /// Nearby on Wi-Fi (S11): joins a share; one video plays and watches together with its host,
+  /// anything else (photos, documents, a set) opens in the share's own screen.
   Future<void> _openNearby() async {
     final joined = await showNearbySharesSheet(context);
     if (joined == null || !mounted) return;
     final join = joined.join;
+    if (!join.isSingleVideo) {
+      return openNearbyShare(context, join, host: joined.host, onOpenPlayer: widget.onOpenPlayer);
+    }
     _play([
-      MediaRef(id: join.playUrl, title: join.title, pathOrUri: join.playUrl, isRemote: true, duration: join.duration),
+      MediaRef(
+        id: join.playUrl,
+        title: join.title,
+        pathOrUri: join.playUrl,
+        isRemote: true,
+        duration: join.duration,
+        recordHistory: false,
+      ),
     ]);
     unawaited(ref.read(watchTogetherProvider.notifier).start(join, host: joined.host));
-    DovoToast.show(context, 'Watching together with ${joined.host}', icon: DovoIcons.network);
+    DovoToast.show(
+      context,
+      join.watchTogether ? 'Watching together with ${joined.host}' : 'Playing from ${joined.host}',
+      icon: DovoIcons.network,
+    );
   }
 
   void _playRecent(LibraryRecentItem item) {
@@ -319,17 +334,6 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
     await _library.clearHistory();
     if (mounted) setState(() => _showAllRecent = false);
   }
-
-  /// New, Play, Shuffle, Rename and Delete of a playlist (shared with the Videos tab's row and the
-  /// Playlists screen).
-  HomePlaylistActions get _playlists => HomePlaylistActions(
-        context,
-        ref,
-        onOpenPlayer: widget.onOpenPlayer,
-        onOpenPlaylist: widget.onOpenPlaylist,
-      );
-
-  Future<void> _newPlaylist() => _playlists.create();
 
   Future<void> _playFolder(LibraryFolder folder) async {
     final listing = await LibraryRepository.browseDirectory(folder.path);
@@ -368,9 +372,8 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
         _QuickAction('Open link', _openLink, icon: DovoIcons.link),
       ];
 
-  /// The Import (+) menu: import into the library (Files Home), the quick actions, then New
-  /// playlist and Add folder, so every 1.1 entry point stays one menu away when its section is
-  /// hidden.
+  /// The Import (+) menu: import into the library (Files Home), the quick actions, then Add folder.
+  /// New video playlist is the Videos tab's own row (owner 2026-11-27).
   List<DovoMenuEntry> _importEntries({required bool canImport}) => [
         if (canImport) ...[
           DovoMenuItem(
@@ -385,30 +388,38 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
         // S11: watch what someone shares on this Wi-Fi.
         if (FeatureFlags.wifiShareEnabled && ref.read(wifiSharePortProvider) != null)
           DovoMenuItem(label: WifiShareLabels.nearby, icon: DovoIcons.network, onTap: _openNearby),
-        const DovoMenuDivider(),
-        DovoMenuItem(label: 'New playlist', icon: DovoIcons.playlistAdd, onTap: _newPlaylist),
+        if (canPickFolders) const DovoMenuDivider(),
         if (canPickFolders) DovoMenuItem(label: 'Add folder', icon: DovoIcons.folderAdd, onTap: _addFolder),
       ];
 
-  /// The top bar's round buttons: Import only on phones; Video editor, Import and Settings on
-  /// tablets and desktops.
-  List<Widget> _topBarActions({required bool compact, required bool canImport}) => [
-        if (!compact && widget.onOpenEditor != null)
-          DovoIconButton.toolbar(
-            icon: DovoIcons.editVideo,
-            tooltip: HomeChromeLabels.editor,
-            semanticLabel: HomeChromeLabels.editorSemantics,
-            onPressed: widget.onOpenEditor,
-          ),
-        HomeImportButton(entries: _importEntries(canImport: canImport)),
-        if (!compact && widget.onOpenSettings != null)
-          DovoIconButton.toolbar(
-            icon: DovoIcons.settings,
-            tooltip: HomeChromeLabels.settings,
-            semanticLabel: HomeChromeLabels.settings,
-            onPressed: widget.onOpenSettings,
-          ),
-      ];
+  /// The top bar's round buttons: active Wi-Fi share (when live) and Import on phones;
+  /// Video editor, active Wi-Fi share, Import and Settings on tablets and desktops.
+  List<Widget> _topBarActions({required bool compact, required bool canImport}) {
+    final sharingActive = FeatureFlags.wifiShareEnabled &&
+        ref.watch(wifiShareProvider.select((s) => s.active));
+    return [
+      if (!compact && widget.onOpenEditor != null)
+        DovoIconButton.toolbar(
+          icon: DovoIcons.editVideo,
+          tooltip: HomeChromeLabels.editor,
+          semanticLabel: HomeChromeLabels.editorSemantics,
+          onPressed: widget.onOpenEditor,
+        ),
+      if (sharingActive)
+        HomeWifiShareButton(
+          tooltip: WifiShareLabels.activeSharing,
+          onPressed: () => unawaited(openActiveWifiShareSheet(context)),
+        ),
+      HomeImportButton(entries: _importEntries(canImport: canImport)),
+      if (!compact && widget.onOpenSettings != null)
+        DovoIconButton.toolbar(
+          icon: DovoIcons.settings,
+          tooltip: HomeChromeLabels.settings,
+          semanticLabel: HomeChromeLabels.settings,
+          onPressed: widget.onOpenSettings,
+        ),
+    ];
+  }
 
   Widget _topBar(BuildContext context, {required bool compact}) => HomeTopBar(
         key: const ValueKey('home-top-bar'),
@@ -510,10 +521,10 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
   /// Lays the sections out for [width]: one column on phones, the grouped lists 2-up on tablets
   /// in portrait, and two columns (media ≈ 60 %, lists ≈ 40 %) from [homeTwoColumnMinWidth].
   ///
-  /// The sections are Continue watching, Recents, Playlists, Recent photos, Favourites, Recent
-  /// projects, Documents and Folders (with "See all" opening the Folders and Playlists screens).
+  /// The sections are Continue watching, Recents, Video playlists, Recent photos, Favourites, Recent
+  /// projects, Documents and Folders (with "See all" opening the Folders and Video playlists screens).
   ///
-  /// The one empty state shows only when every content type is empty: the history, playlists and
+  /// The one empty state shows only when every content type is empty: the history, video playlists and
   /// linked folders and ([filesContent], see [homeHasFilesContentProvider]) the library's videos,
   /// photos, documents, Dovo folders and projects.
   ///
@@ -526,17 +537,17 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
     required bool leading,
   }) {
     final slots = widget.tabSlots;
-    final empty = state.recent.isEmpty && state.playlists.isEmpty && state.roots.isEmpty && !filesContent;
+    final empty = state.recent.isEmpty && state.videoPlaylists.isEmpty && state.roots.isEmpty && !filesContent;
     final media = <Widget>[
       if (empty) _HomeEmptyState(actions: _quickActions),
       if (_recentSection(state.recent) case final recent?) recent,
       // Recents right under Continue watching (owner 2026-11-23).
       if (slots.recents case final recents?)
         KeyedSubtree(key: const ValueKey('home-slot-recents'), child: Builder(builder: recents)),
-      // The Files Home's Playlists row (owner 2026-11-22: the Videos tab shows just the videos,
-      // so the playlists sit here, after Continue watching; See all opens the Playlists screen).
-      if (state.playlists.isNotEmpty)
-        HomePlaylistsRow(onOpenPlayer: widget.onOpenPlayer, onOpenPlaylist: widget.onOpenPlaylist),
+      // The Files Home's Video playlists row (owner 2026-11-22: the Videos tab shows just the videos,
+      // so the video playlists sit here, after Continue watching; See all opens the Video playlists screen).
+      if (state.videoPlaylists.isNotEmpty)
+        HomeVideoPlaylistsRow(onOpenPlayer: widget.onOpenPlayer, onOpenVideoPlaylist: widget.onOpenVideoPlaylist),
       if (slots.recentPhotos case final tray?)
         KeyedSubtree(key: const ValueKey('home-slot-recent-photos'), child: Builder(builder: tray)),
       if (slots.favourites case final favourites?)
@@ -597,7 +608,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
   /// Shows [tab]; picking a tab closes an open search.
   void _selectTab(HomeTab tab) {
     if (_showAll) {
-      ref.read(homeSearchOpenProvider.notifier).state = false;
+      ref.read(homeSearchOpenProvider.notifier).set(false);
     } else if (tab == _tab) {
       return;
     }
@@ -633,29 +644,14 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
     );
   }
 
-  /// The top bar actions of the screen [destination]: New (Playlists, once there is one) and
-  /// Manage (Projects).
+  /// The top bar actions of the screen [destination]: Manage (Projects).
   List<Widget> _destinationActions(HomeDestination destination) => switch (destination) {
-        HomeDestination.playlists => [
-            Consumer(
-              builder: (context, ref, _) {
-                final none = ref.watch(libraryControllerProvider.select((s) => s.playlists.isEmpty));
-                if (none) return const SizedBox.shrink();
-                return DovoButton.text(
-                  key: const ValueKey('home-playlists-new'),
-                  label: 'New',
-                  size: DovoButtonSize.sm,
-                  onPressed: _newPlaylist,
-                );
-              },
-            ),
-          ],
         HomeDestination.projects => const [HomeProjectsManageButton()],
         HomeDestination.folders => const [],
       };
 
   /// The body of the screen [destination]: the supplied body, else the shell's own (the
-  /// Playlists cards, the 1.1 Folders section, the project grid or the Open projects pane).
+  /// Video playlists cards, the 1.1 Folders section, the project grid or the Open projects pane).
   Widget _destinationBody(BuildContext context, HomeDestination destination) {
     if (widget.tabSlots.screenOf(destination) case final body?) return body(context);
     if (destination == HomeDestination.projects) {
@@ -685,10 +681,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
             final state = ref.watch(libraryControllerProvider);
             final sections = !state.hasLoaded
                 ? const <Widget>[]
-                : switch (destination) {
-                    HomeDestination.playlists => [_playlistScreenSection(state.playlists)],
-                    _ => [LeadingSpaceTrim.toFirstText(fallback: DovoSpacing.section, child: _folderSection(state.roots)!)],
-                  };
+                : [LeadingSpaceTrim.toFirstText(fallback: DovoSpacing.section, child: _folderSection(state.roots)!)];
             return CustomScrollView(
               key: PageStorageKey('home-screen-scroll-${destination.name}'),
               slivers: [
@@ -845,7 +838,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
   Widget _tabPage(BuildContext context, HomeTab tab) {
     final body = widget.tabSlots.bodyOf(tab);
     if (body != null) return body(context);
-    if (tab == HomeTab.videos) return const VideosTab();
+    if (tab == HomeTab.videos) return VideosTab(onOpenPlayer: widget.onOpenPlayer, onOpenVideoPlaylist: widget.onOpenVideoPlaylist);
     return LayoutBuilder(
       builder: (context, constraints) {
         final insets = dovoLibraryInsets(constraints.maxWidth);
@@ -939,63 +932,48 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
   /// The video's own frame for a Continue watching card (owner 2026-11-23), like the Videos tab: the
   /// thumbnail service reads local files (MKV included, through libmpv). Streams and missing files
   /// keep the plain placeholder.
-  Widget? _libraryThumbnail(LibraryRecentItem item) {
-    final media = item.media;
-    if (media.isRemote || !item.exists) return null;
-    final path = incomingLocalPath(media.pathOrUri);
-    if (path == null) return null;
-    DateTime modified;
-    try {
-      modified = File(path).lastModifiedSync();
-    } on Object {
-      return null;
-    }
-    return LibraryThumbnail(
-      itemId: 'recent:$path',
-      source: path,
-      modifiedAt: modified,
-      kind: ThumbSourceKind.media,
-      placeholder: HomeMediaPlaceholder(icon: mediaIcon(media)),
-    );
-  }
+  Widget? _libraryThumbnail(LibraryRecentItem item) =>
+      item.exists ? homeLocalMediaThumbnail(item.media, idPrefix: 'recent') : null;
 
   Widget _recentCard(LibraryRecentItem item, ResumeFrameStore? frames) {
     final media = item.media;
     final thumbnail = _recentThumbnail(item, frames);
-    final resumeLength = item.resume?.duration ?? Duration.zero;
-    final length = resumeLength > Duration.zero ? resumeLength : media.duration;
-    return HomeMediaCard(
-      icon: mediaIcon(media),
-      thumbnail: thumbnail,
-      // With a thumbnail, no play triangle on top, like the Videos tab (it would also sit on the
-      // placeholder icon until the frame is ready).
-      showPlay: thumbnail == null,
-      title: media.title,
-      badge: episodeLabel(media),
-      subtitle: mediaSubtitle(media, item.resume, exists: item.exists, fallback: parentFolderName(media.pathOrUri)),
-      duration: length > Duration.zero ? formatClock(length) : null,
-      progress: item.exists ? item.progress : null,
-      dimmed: !item.exists,
-      onTap: () => _playRecent(item),
-      // LNK-02: only a link's own ⋯ button follows its save (offered, running, done); a progress
-      // event never rebuilds the Home.
-      trailing: media.isRemote
-          ? Consumer(builder: (context, ref, _) {
-              ref.watch(linkSaveControllerProvider.select((saves) => saves[media.pathOrUri]));
-              return _recentMenu(item, linkSaveMenuEntries(context, ref, media));
-            })
-          : _recentMenu(item, const []),
+    return Consumer(
+      builder: (context, ref, _) {
+        final resume = watchMediaResume(ref, media, exists: item.exists, stored: item.resume);
+        final resumeLength = resume?.duration ?? Duration.zero;
+        final length = resumeLength > Duration.zero ? resumeLength : media.duration;
+        final progress = item.exists ? resume?.progressWithFallback(media.duration) : null;
+        return HomeMediaCard(
+          icon: mediaIcon(media),
+          thumbnail: thumbnail,
+          // With a thumbnail, no play triangle on top, like the Videos tab (it would also sit on the
+          // placeholder icon until the frame is ready).
+          showPlay: thumbnail == null,
+          title: media.title,
+          badge: episodeLabel(media),
+          subtitle: mediaSubtitle(media, resume, exists: item.exists, fallback: parentFolderName(media.pathOrUri)),
+          duration: length > Duration.zero ? formatClock(length) : null,
+          dimmed: !item.exists,
+          onTap: () => _playRecent(item),
+          // LNK-02: only a link's own ⋯ button follows its save (offered, running, done); a progress
+          // event never rebuilds the Home.
+          trailing: media.isRemote
+              ? Consumer(builder: (context, ref, _) {
+                  ref.watch(linkSaveControllerProvider.select((saves) => saves[media.pathOrUri]));
+                  return _recentMenu(item, linkSaveMenuEntries(context, ref, media), progress: progress);
+                })
+              : _recentMenu(item, const [], progress: progress),
+        );
+      },
     );
   }
 
   /// A Continue watching card's ⋯ button; [linkEntries] are the link-save rows (LNK-02).
-  Widget _recentMenu(LibraryRecentItem item, List<DovoMenuEntry> linkEntries) {
+  Widget _recentMenu(LibraryRecentItem item, List<DovoMenuEntry> linkEntries, {double? progress}) {
     final media = item.media;
-    return DovoMenuIconTrigger(
-      icon: DovoIcons.more,
-      tooltip: 'More',
-      size: 32,
-      iconSize: 18,
+    return DovoMediaMoreButton(
+      progress: progress,
       entries: [
         DovoMenuItem(
           label: 'Play',
@@ -1004,9 +982,9 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
           onTap: () => _playRecent(item),
         ),
         DovoMenuItem(
-          label: 'Add to playlist…',
-          icon: DovoIcons.playlistAdd,
-          onTap: () => showDovoAddToPlaylistSheet(context, [media]),
+          label: 'Add to Video Playlist…',
+          icon: DovoIcons.videoPlaylistAdd,
+          onTap: () => showDovoAddToVideoPlaylistSheet(context, [media]),
         ),
         // LNK-02: a direct video link: "Save to Dovo", or "Saving… N %" and "Cancel saving".
         ...linkEntries,
@@ -1019,33 +997,6 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
         ),
       ],
     );
-  }
-
-  /// The empty state of the Playlists section and screen: New playlist.
-  Widget _playlistsEmpty() => DovoInlineEmpty(
-        icon: DovoIcons.playlist,
-        title: 'No playlists yet',
-        message: 'Collect videos and links to play them in order.',
-        action: DovoButton.secondary(
-          label: 'New playlist',
-          icon: DovoIcons.add,
-          size: DovoButtonSize.sm,
-          onPressed: _newPlaylist,
-        ),
-      );
-
-  /// The Playlists screen's body (§10.4): playlist cards (a 2×2 mosaic, the name and the count)
-  /// in the adaptive grid; the empty state when there are none. New sits in the screen's top bar.
-  Widget _playlistScreenSection(List<PlaylistSummary> playlists) {
-    if (playlists.isEmpty) return _section(key: const ValueKey('home-playlists'), [_playlistsEmpty()]);
-    final actions = _playlists;
-    return _section(key: const ValueKey('home-playlists'), [
-      HomeCardGrid(
-        key: const ValueKey('home-playlists-grid'),
-        columnsFor: homePlaylistColumns,
-        children: [for (final playlist in playlists) actions.card(playlist)],
-      ),
-    ]);
   }
 
   /// Folders as a grouped list with Add in the header (with [seeAll], the Files Home's `Home`
@@ -1210,7 +1161,7 @@ class _NowPlayingCard extends ConsumerWidget {
                         ? DovoIcons.error
                         : (playing ? DovoIcons.equalizer : mediaIcon(media)),
                     color: isError ? DovoColors.error : DovoColors.textPrimary,
-                    size: 44,
+                    size: DovoControlSizes.tap,
                   ),
                   const SizedBox(width: DovoSpacing.md),
                   Expanded(
@@ -1251,7 +1202,7 @@ class _NowPlayingCard extends ConsumerWidget {
                     DovoIconButton(
                       icon: DovoIcons.refresh,
                       variant: DovoIconButtonVariant.filled,
-                      size: 40,
+                      size: DovoControlSizes.md,
                       tooltip: 'Retry',
                       onPressed: () => ref.read(playerControllerProvider.notifier).openMedia(media),
                     )
@@ -1259,18 +1210,19 @@ class _NowPlayingCard extends ConsumerWidget {
                     DovoIconButton(
                       icon: playing ? DovoIcons.pause : DovoIcons.play,
                       variant: DovoIconButtonVariant.primary,
-                      size: 40,
+                      size: DovoControlSizes.md,
                       tooltip: playing ? 'Pause' : 'Play',
                       onPressed: () => ref.read(playerControllerProvider.notifier).togglePlay(),
                     ),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: DovoSpacing.xs),
                   // The playback position rings the close button (owner 2026-11-25).
-                  _ProgressRing(
+                  DovoProgressRing(
                     progress: isError ? 0 : progress,
+                    showTrackWhenZero: true,
                     child: DovoIconButton(
                       icon: DovoIcons.close,
                       variant: DovoIconButtonVariant.plain,
-                      size: 40,
+                      size: DovoControlSizes.md,
                       tooltip: 'Clear',
                       onPressed: () => ref.read(queueControllerProvider.notifier).clear(),
                     ),
@@ -1283,52 +1235,6 @@ class _NowPlayingCard extends ConsumerWidget {
       ),
     );
   }
-}
-
-/// A thin circular progress track around [child] (a 40 pt button), filled clockwise from the top.
-class _ProgressRing extends StatelessWidget {
-  const _ProgressRing({required this.progress, required this.child});
-
-  final double progress;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return CustomPaint(
-      foregroundPainter: _RingPainter(progress.clamp(0.0, 1.0)),
-      child: child,
-    );
-  }
-}
-
-class _RingPainter extends CustomPainter {
-  _RingPainter(this.progress);
-
-  final double progress;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    // The ring's outer edge is the 40 pt circle of the play button beside it; the button's 44 pt
-    // touch area around it stays invisible.
-    const stroke = 2.0;
-    const diameter = 40.0;
-    final ring = Rect.fromCircle(center: size.center(Offset.zero), radius: (diameter - stroke) / 2);
-    final track = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
-      ..color = DovoColors.textPrimary.withValues(alpha: 0.14);
-    canvas.drawOval(ring, track);
-    if (progress <= 0) return;
-    final arc = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
-      ..strokeCap = StrokeCap.round
-      ..color = DovoColors.primaryLight;
-    canvas.drawArc(ring, -math.pi / 2, 2 * math.pi * progress, false, arc);
-  }
-
-  @override
-  bool shouldRepaint(_RingPainter old) => old.progress != progress;
 }
 
 class _QuickAction {
@@ -1357,7 +1263,11 @@ class _HomeEmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const DovoIconTile(DovoIcons.videos, size: 48, iconSize: 24),
+            const DovoIconTile(
+              DovoIcons.videos,
+              size: DovoControlSizes.lg,
+              iconSize: DovoIconSizes.xxl,
+            ),
             const SizedBox(height: DovoSpacing.md),
             Semantics(
               header: true,

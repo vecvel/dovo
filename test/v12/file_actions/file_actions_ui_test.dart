@@ -22,6 +22,7 @@ import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../library_test_utils.dart';
@@ -214,7 +215,7 @@ void main() {
     await _select(tester, [_itemOf(photo), _itemOf(video)]);
     expect(_actions(tester), [
       'play',
-      'add-to-playlist',
+      'add-to-video-playlist',
       'file-share',
       'file-move-to',
       'file-copy-to',

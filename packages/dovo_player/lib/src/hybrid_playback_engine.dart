@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart';
 
 import 'av_player_engine.dart';
 import 'engine_route.dart';
-import 'mpv_playback_engine.dart';
 import 'playback_engine.dart';
 
 /// The iOS player: Apple's AVPlayer for what iOS plays itself (hardware decoding, Picture in
@@ -35,13 +34,13 @@ import 'playback_engine.dart';
 /// - Picture in Picture is AVPlayer's; on libmpv the calls do nothing.
 class HybridPlaybackEngine implements PlaybackEngine {
   HybridPlaybackEngine({
-    PlaybackEngine Function()? createMpv,
+    required PlaybackEngine Function() createMpv,
     AvPlayerHost? avHost,
     SidecarSubtitleLookup? sidecarLookup,
     this.canPlayTimeout = const Duration(seconds: 6),
     this.handoffLoadTimeout = const Duration(seconds: 8),
     this.nativeEngine = false,
-  })  : _createMpv = createMpv ?? (() => MpvPlaybackEngine()),
+  })  : _createMpv = createMpv,
         _avHost = avHost ?? PigeonAvPlayerHost.instance,
         _sidecarLookup = sidecarLookup ?? findSidecarSubtitles;
 

@@ -18,6 +18,7 @@ import 'package:dovo_features/src/library/tabs/documents_tab.dart' show document
 import 'package:dovo_features/src/library/library_widgets.dart' show dovoLibraryInsets;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../library_test_utils.dart';
@@ -34,7 +35,7 @@ List<HomeProject> _projects(int count) => [
 List<Override> _photoOverrides(List<PhotoGridItem> photos) => [
       dovoPhotoItemsProvider.overrideWithValue(photos),
       systemPhotoLibraryProvider.overrideWithValue(null),
-      systemPhotosControllerProvider.overrideWith((ref) => SystemPhotosController(library: null, platform: null)),
+      systemPhotosControllerProvider.overrideWith(() => SystemPhotosController(library: null, platform: null)),
       desktopRootResolverProvider.overrideWithValue(null),
     ];
 
@@ -47,7 +48,7 @@ Widget _home({
   final home = DovoHomeScreen(
     onOpenPlayer: () {},
     onOpenFolder: (_) {},
-    onOpenPlaylist: (_) {},
+    onOpenVideoPlaylist: (_) {},
     onOpenSettings: () {},
     callbacks: callbacks,
     tabSlots: slots,
@@ -184,7 +185,7 @@ void main() {
         overrides: projects(8),
       );
       expect(find.byKey(const ValueKey('home-projects')), findsOneWidget);
-      expect(find.descendant(of: find.byKey(const ValueKey('home-projects')), matching: find.text('Recent projects')),
+      expect(find.descendant(of: find.byKey(const ValueKey('home-projects')), matching: find.text('Projects')),
           findsOneWidget);
       expect(find.byKey(const ValueKey('home-projects-see-all')), findsOneWidget);
       expect(homeProjectsOverviewLimit, 2);
@@ -225,9 +226,8 @@ void main() {
   group('§10.4 grid columns at 320 / 820 / 1280 pt', () {
     double content(double window) => window - dovoLibraryInsets(window).horizontal;
 
-    test('All, Videos and Playlists: 2 / 4 / 6; Projects: 2 / 4 / 7', () {
+    test('All and Videos: 2 / 4 / 6; Projects: 2 / 4 / 7', () {
       expect([for (final w in [320.0, 820.0, 1280.0]) homeAdaptiveColumns(content(w))], [2, 4, 6]);
-      expect([for (final w in [320.0, 820.0, 1280.0]) homePlaylistColumns(content(w))], [2, 4, 6]);
       // Projects follow the editor's Projects screen grid (160 pt cards, 12 pt gaps, 2–8 columns).
       expect([for (final w in [320.0, 820.0, 1280.0]) homeProjectColumns(content(w))], [2, 4, 7]);
     });

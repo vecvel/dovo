@@ -17,7 +17,7 @@
 //   application-support directory (ARCH v1.2 §5.2), with the native backup flag on `imports/`
 //   (HOM-02), and runs the Recently deleted sweep daily while the app is in the foreground;
 // * opens the thumbnail cache under the cache directory (HOM-04) and trims it on memory pressure;
-// * installs the import picker and copier (HOM-20; `file_selector` on Windows and Linux), the
+// * installs the import picker and copier (HOM-20; `DovoPlatform.files` on Windows and Linux), the
 //   named-sort store (HOM-19), the file group of the selection bar (HOM-22), the photo viewer's
 //   share hook (HOM-11 over HOM-22's port) and, on Windows and Linux, the save-dialog file-out port;
 // * fills the Home's slots (DESIGN_SYSTEM §10.2–10.4: tabs Home · Videos · Photos · Documents):
@@ -47,18 +47,20 @@ import 'dart:io';
 
 import 'package:dovo_data/dovo_data.dart' show AppStorage, LibraryRepository;
 import 'package:dovo_domain/dovo_domain.dart' show MediaRef;
-import 'package:dovo_player/dovo_player.dart' show MpvFrameGrabber, MpvFrameGrabberSurface, PigeonAvPlayerHost;
+import 'package:dovo_player/dovo_player.dart' show PigeonAvPlayerHost;
+import 'package:dovo_player_mpv/dovo_player_mpv.dart' show MpvFrameGrabber, MpvFrameGrabberSurface;
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/files_home.dart';
+import 'package:dovo_features/share.dart' show WifiShareLabels, shareOnWifi, wifiShareOffered, wifiSharePortProvider, wifiShareSelectionGroup;
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_library_native/dovo_library_native.dart' show NativeBackupFlags, NativeThumbnails;
+import 'package:dovo_platform/dovo_platform.dart' show PlatformBridge;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
-import 'package:file_selector/file_selector.dart' as file_selector;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sqlite3_flutter_libs/sqlite3_flutter_libs.dart' show applyWorkaroundToOpenSqlite3OnOldAndroidVersions;
 
 import 'documents_wiring.dart';
 import 'pdf_tools_wiring.dart' show photoMakePdfHandler;
@@ -288,8 +290,8 @@ Future<FilesHomeRuntime> filesHomeOverrides({
       ? null
       : DesktopFileOut(
           platform: fileOutPlatformOf(target),
-          pickSaveFile: (name) async => (await file_selector.getSaveLocation(suggestedName: name))?.path,
-          pickSaveDirectory: () => file_selector.getDirectoryPath(),
+          pickSaveFile: (name) => PlatformBridge.pickSaveFile(suggestedName: name),
+          pickSaveDirectory: () => PlatformBridge.pickDirectory(),
           openWithDefaultApp: openWithDesktopDefaultApp,
         );
 
@@ -301,7 +303,7 @@ Future<FilesHomeRuntime> filesHomeOverrides({
     importStagingDirectoryProvider.overrideWithValue(dirs.importStaging),
     importPickerProvider.overrideWithValue(native
         ? NativeImportPicker(stagingDirectory: dirs.importStaging)
-        : CallbackImportPicker(() async => [for (final f in await file_selector.openFiles()) f.path])),
+        : CallbackImportPicker(() => PlatformBridge.pickOpenFiles())),
     if (native) importExtraCopiersProvider.overrideWithValue([NativeImportCopier()]),
     if (desktopOut != null) fileOutPortProvider.overrideWithValue(desktopOut),
     // The file group gains "Merge into PDF" (PDFs and photos only) once S4's merge handler is wired
@@ -310,6 +312,8 @@ Future<FilesHomeRuntime> filesHomeOverrides({
           mediaSelectionGroup,
           // Photos straight from the device's library: Import to Dovo and Share (owner 2026-11-23).
           deviceSelectionGroup,
+          // S11: the whole selection as one Share on Wi-Fi (DOVO_WIFI_SHARE, where the server exists).
+          if (ref.watch(wifiSharePortProvider) != null) wifiShareSelectionGroup,
           if (ref.watch(mergeIntoPdfHandlerProvider) != null) fileSelectionGroupMerging else fileSelectionGroup,
         ]),
     photoViewerHooksProvider.overrideWith((ref) {
@@ -327,18 +331,16 @@ Future<FilesHomeRuntime> filesHomeOverrides({
   return FilesHomeRuntime._(store, thumbnails, overrides, observers);
 }
 
-/// Opens `library.db` with the SQLite that sqlite3_flutter_libs bundles (D-7, ARCH v1.2 V-S21).
-/// On Android the library is first loaded from Java where old versions can't dlopen it from Dart;
-/// this runs here, on the main isolate, before the store spawns its writer isolate, and does
-/// nothing on the other platforms.
-Future<LibraryStore> _openStore(String root, BackupFlagPort backup) async {
-  await applyWorkaroundToOpenSqlite3OnOldAndroidVersions();
+/// Opens `library.db` via `dovo_library` (`dovo_sqlite` uses the OS SQLite on iOS/macOS/Windows/Linux
+/// and Dovo's public-domain NDK build on Android, minSdk 24).
+Future<LibraryStore> _openStore(String root, BackupFlagPort backup) {
   return LibraryStore.open(root: root, backup: backup);
 }
 
-/// The app's one libmpv frame grabber (MKV and other thumbnails AVFoundation can't make). Its
-/// surface is mounted under the Home ([MpvFrameGrabberSurface]), which stays under every route.
-final MpvFrameGrabber appFrameGrabber = MpvFrameGrabber();
+/// The app's one libmpv frame grabber (MKV and other thumbnails AVFoundation can't make). Unused
+/// and unallocated on iOS, where thumbnails use Dovo's native engine.
+MpvFrameGrabber? _appFrameGrabber;
+MpvFrameGrabber get appFrameGrabber => _appFrameGrabber ??= MpvFrameGrabber();
 
 /// Video frames from Dovo's native engine (its own readers and decoders) for files AVFoundation
 /// can't read: iOS, where libmpv is not in the app.
@@ -528,7 +530,7 @@ Future<void> showLibraryEntryFileMenu(BuildContext context, WidgetRef ref, FileE
 Widget appHomeScreen({
   required VoidCallback onOpenPlayer,
   required ValueChanged<String> onOpenFolder,
-  required ValueChanged<String> onOpenPlaylist,
+  required ValueChanged<String> onOpenVideoPlaylist,
   VoidCallback? onOpenSettings,
   VoidCallback? onOpenMore,
   VoidCallback? onOpenEditor,
@@ -539,7 +541,7 @@ Widget appHomeScreen({
   return FilesHome(
     onOpenPlayer: onOpenPlayer,
     onOpenFolder: onOpenFolder,
-    onOpenPlaylist: onOpenPlaylist,
+    onOpenVideoPlaylist: onOpenVideoPlaylist,
     onOpenSettings: onOpenSettings,
     onOpenMore: onOpenMore,
     onOpenEditor: onOpenEditor,
@@ -559,7 +561,7 @@ class FilesHome extends StatefulWidget {
     super.key,
     required this.onOpenPlayer,
     required this.onOpenFolder,
-    required this.onOpenPlaylist,
+    required this.onOpenVideoPlaylist,
     this.onOpenSettings,
     this.onOpenMore,
     this.onOpenEditor,
@@ -574,8 +576,8 @@ class FilesHome extends StatefulWidget {
   /// Opens the 1.1 folder browser at a path.
   final ValueChanged<String> onOpenFolder;
 
-  /// Opens a playlist.
-  final ValueChanged<String> onOpenPlaylist;
+  /// Opens a video playlist.
+  final ValueChanged<String> onOpenVideoPlaylist;
 
   /// Opens Settings.
   final VoidCallback? onOpenSettings;
@@ -617,8 +619,22 @@ class FilesHomeState extends State<FilesHome> {
   void _openEntry(BuildContext context, WidgetRef ref, FileEntry entry) =>
       unawaited(openLibraryEntry(context, ref, entry, onOpenPlayer: widget.onOpenPlayer));
 
+  /// A linked-folder document has no file menu in the viewer, so its Share on Wi-Fi (S11) sits in
+  /// the bar beside Info.
   void _openLinkedDocument(BuildContext context, WidgetRef ref, DocumentItem document) =>
-      unawaited(openDocumentViewer(context, ref.read, viewerFileOfLinked(document)));
+      unawaited(openDocumentViewer(context, ref.read, viewerFileOfLinked(document), extraActions: [
+        if (wifiShareOffered(ref))
+          Builder(
+            key: const ValueKey('viewer-wifi-share'),
+            builder: (context) => DovoIconButton(
+              icon: DovoIcons.network,
+              size: 44,
+              onPressed: () => unawaited(shareOnWifi(context, ref, [document])),
+              semanticLabel: WifiShareLabels.share,
+              tooltip: WifiShareLabels.share,
+            ),
+          ),
+      ]));
 
   void _openPhotos(BuildContext context, List<PhotoGridItem> photos, int index) =>
       unawaited(openPhotoViewer(context, photos, index));
@@ -727,22 +743,21 @@ class FilesHomeState extends State<FilesHome> {
           // The Overview's Documents section (§10.3 #6); dropped with the Documents tab in S2.
           documentsOverview: _consumer((context, ref) => HomeDocumentsSection(onOpenEntry: (e) => _openEntry(context, ref, e))),
           favourites: _consumer((context, ref) => FavouritesRow(onOpen: (item) => _openFavourite(context, ref, item))),
-          // Recents sits right under Continue watching and leaves out the videos already there
-          // (owner 2026-11-23).
-          recents: _consumer((context, ref) {
-            final store = ref.watch(libraryStoreProvider);
-            final watching = {for (final r in ref.watch(libraryControllerProvider).recent) r.media.pathOrUri};
-            return RecentFilesSection(
-              onOpen: (e) => _openEntry(context, ref, e),
-              exclude: store == null
-                  ? null
-                  : (e) => e.kind == FileKind.video && watching.contains(store.paths.entryFile(e.id, e.displayName)),
-            );
-          }),
+          // Recents sits right under Continue watching: files (videos too), projects and
+          // video playlists, newest first (owner 2026-11-27).
+          recents: _consumer((context, ref) => RecentFilesSection(
+                onOpen: (e) => _openEntry(context, ref, e),
+                onOpenVideoPlaylist: widget.onOpenVideoPlaylist,
+              )),
           selectionBar: (context) => HomeSelectionBar(onOpenPlayer: widget.onOpenPlayer),
         ),
         all: _consumer((context, ref) => AllTab(onOpenEntry: (e) => _openEntry(context, ref, e), actions: _rowActions(context, ref))),
-        videos: _consumer((context, ref) => VideosTab(onOpenEntry: (e) => _openEntry(context, ref, e), actions: _rowActions(context, ref))),
+        videos: _consumer((context, ref) => VideosTab(
+              onOpenEntry: (e) => _openEntry(context, ref, e),
+              actions: _rowActions(context, ref),
+              onOpenPlayer: widget.onOpenPlayer,
+              onOpenVideoPlaylist: widget.onOpenVideoPlaylist,
+            )),
         folders: _consumer((context, ref) => FoldersTab(
               onOpenFolder: widget.onOpenFolder,
               onOpenEntry: (e) => _openEntry(context, ref, e),
@@ -758,7 +773,7 @@ class FilesHomeState extends State<FilesHome> {
       child: _withFrameGrabber(DovoHomeScreen(
         onOpenPlayer: widget.onOpenPlayer,
         onOpenFolder: widget.onOpenFolder,
-        onOpenPlaylist: widget.onOpenPlaylist,
+        onOpenVideoPlaylist: widget.onOpenVideoPlaylist,
         onOpenSettings: widget.onOpenSettings,
         onOpenMore: widget.onOpenMore,
         onOpenEditor: widget.onOpenEditor,

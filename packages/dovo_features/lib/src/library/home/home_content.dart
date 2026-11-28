@@ -1,4 +1,4 @@
-// Whether the Files & Media Home holds anything beyond the watch history, playlists and linked
+// Whether the Files & Media Home holds anything beyond the watch history, video playlists and linked
 // folders (DESIGN_SYSTEM §10.3: "If everything is empty, Home shows one empty state"): photos,
 // videos and documents of the Dovo library, the opted-in system and desktop photos, the documents
 // of linked folders, Dovo folders and the editor's projects. Any one of them hides the empty state,

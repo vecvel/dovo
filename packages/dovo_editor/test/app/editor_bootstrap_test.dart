@@ -10,6 +10,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/app/editor_availability.dart';
 import 'package:dovo_editor/src/app/editor_bootstrap.dart';
@@ -284,8 +285,14 @@ void main() {
         final c = containerOf(await create(platform: platform, noEngine: noEngine, onOpenProjects: (_) {}));
         expect(c.read(editorRuntimeProvider), isNull);
         expect(c.read(storageContributorsProvider), isEmpty);
-        expect(() => c.read(projectRepositoryProvider), throwsA(isA<EditorNotConfiguredError>()));
-        expect(() => c.read(editorEngineProvider), throwsA(isA<EditorNotConfiguredError>()));
+        expect(
+          () => c.read(projectRepositoryProvider),
+          throwsA(isA<ProviderException>().having((e) => e.exception, 'exception', isA<EditorNotConfiguredError>())),
+        );
+        expect(
+          () => c.read(editorEngineProvider),
+          throwsA(isA<ProviderException>().having((e) => e.exception, 'exception', isA<EditorNotConfiguredError>())),
+        );
         expect(engine.log.calls, isEmpty, reason: 'a hidden editor never touches the engine');
       });
     }

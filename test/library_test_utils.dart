@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dovo_data/dovo_data.dart';
@@ -85,6 +86,22 @@ void useSurface(WidgetTester tester, TestSurface surface) {
   addTearDown(tester.view.reset);
 }
 
+/// Combines [overrides] using last-write-wins per provider (Riverpod 3 asserts on duplicates).
+List<Override> mergeTestOverrides(Iterable<Override> overrides) {
+  final seen = <Object, int>{};
+  final out = <Override>[];
+  for (final override in overrides) {
+    final idx = seen[override.origin];
+    if (idx != null) {
+      out[idx] = override;
+    } else {
+      seen[override.origin] = out.length;
+      out.add(override);
+    }
+  }
+  return out;
+}
+
 Widget libraryTestApp(
   LibraryTestEnv env,
   Widget home, {
@@ -93,7 +110,7 @@ Widget libraryTestApp(
   List<Override> overrides = const [],
 }) {
   return ProviderScope(
-    overrides: [...env.overrides, ...overrides],
+    overrides: mergeTestOverrides([...env.overrides, ...overrides]),
     child: MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: DovoTheme.darkTheme.copyWith(platform: platform),
@@ -117,7 +134,7 @@ MediaRef localRef(String path) => LibraryRepository.mediaRefForFile(path);
 
 MediaRef remoteRef(String url) => MediaUrl.tryParse(url)!;
 
-/// History, resume points, playlists and folders full of very long names.
+/// History, resume points, video playlists and folders full of very long names.
 Future<void> seedLibrary(LibraryTestEnv env, {required String existingDir}) async {
   final history = <MediaRef>[
     for (var i = 1; i <= 9; i++)
@@ -135,12 +152,12 @@ Future<void> seedLibrary(LibraryTestEnv env, {required String existingDir}) asyn
       const Duration(minutes: 52),
     );
   }
-  for (final name in ['Weekend Anime Marathon With An Absurdly Long Playlist Name That Never Ends', 'Docs', 'Empty']) {
-    await env.library.createPlaylist(name);
+  for (final name in ['Weekend Anime Marathon With An Absurdly Long Video Playlist Name That Never Ends', 'Docs', 'Empty']) {
+    await env.library.createVideoPlaylist(name);
   }
-  await env.library.addToPlaylist('Docs', history.take(4).toList());
-  await env.library.addToPlaylist(
-    'Weekend Anime Marathon With An Absurdly Long Playlist Name That Never Ends',
+  await env.library.addToVideoPlaylist('Docs', history.take(4).toList());
+  await env.library.addToVideoPlaylist(
+    'Weekend Anime Marathon With An Absurdly Long Video Playlist Name That Never Ends',
     history,
   );
   await env.library.addFolder(existingDir);

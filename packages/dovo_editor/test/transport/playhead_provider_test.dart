@@ -160,15 +160,15 @@ void main() {
       container.listen(transportProvider(w.id), (a, b) {}),
     ];
     await w.settle();
-    expect(container.exists(playheadProvider(w.id)), isTrue);
+    expect(container.read(playheadProvider(w.id).exists), isTrue);
     await container.read(editorControllerProvider(w.id).notifier).close();
     await w.settle();
     for (final s in subscriptions) {
       s.close();
     }
     await w.settle();
-    expect(container.exists(playheadProvider(w.id)), isFalse);
-    expect(container.exists(transportProvider(w.id)), isFalse);
+    expect(container.read(playheadProvider(w.id).exists), isFalse);
+    expect(container.read(transportProvider(w.id).exists), isFalse);
   });
 
   test('providers stay alive while the editor is open even when no widget watches them', () async {

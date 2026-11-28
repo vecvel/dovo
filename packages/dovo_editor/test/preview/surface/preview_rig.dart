@@ -7,6 +7,7 @@
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/app/editor_providers.dart';
 import 'package:dovo_editor/src/editor/editor_scope.dart';
@@ -86,24 +87,11 @@ class ForcibleEditorController extends EditorController {
     super.compilers,
   });
 
+  /// Provider factory for [id].
+  ForcibleEditorController.forProject(super.id) : super.forProject();
+
   /// Replaces the state.
   void force(EditorState next) => state = next;
-}
-
-/// Builds [ForcibleEditorController]s like `createEditorController`.
-ForcibleEditorController createForcibleController(Ref<Object?> ref, ProjectId id) {
-  final session = ref.watch(editorSessionProvider(id));
-  final link = ref.keepAlive();
-  final c = ForcibleEditorController(
-    id: id,
-    session: session,
-    repository: ref.read(projectRepositoryProvider),
-    engine: ref.read(editorEngineProvider),
-    prefs: ref.read(editorPrefsProvider),
-    compilers: ref.read(planCompilerPortProvider),
-  );
-  c.onReleased = link.close;
-  return c;
 }
 
 /// The preview region at 384×216 (scale 0.2 of the 1920×1080 canvas).
@@ -176,7 +164,7 @@ class PreviewRig {
         previewTextureBuilderProvider.overrideWithValue((context, id) => FakeTexturePlaceholder(textureId: id)),
         previewWakelockProvider.overrideWithValue(wakelock.call),
         planCompilerPortProvider.overrideWithValue(ResolvingPlanCompilerPort((_, p) => resolverFor(p))),
-        if (forcible) editorControllerProvider.overrideWith(createForcibleController),
+        if (forcible) editorControllerProvider.overrideWith2(ForcibleEditorController.forProject),
         ...overrides,
       ],
     );

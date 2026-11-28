@@ -211,7 +211,7 @@ Widget _app(
         if (store != null) libraryStoreProvider.overrideWithValue(store),
         if (photos != null) dovoPhotoItemsProvider.overrideWithValue(photos),
         systemPhotoLibraryProvider.overrideWithValue(system),
-        systemPhotosControllerProvider.overrideWith((ref) => SystemPhotosController(library: system, platform: system == null ? null : SystemPhotoPlatform.photoKit)),
+        systemPhotosControllerProvider.overrideWith(() => SystemPhotosController(library: system, platform: system == null ? null : SystemPhotoPlatform.photoKit)),
         desktopRootResolverProvider.overrideWithValue(null),
         photosTabClockProvider.overrideWithValue(() => _now),
         if (prefs != null) sortPreferenceStoreProvider.overrideWithValue(prefs),

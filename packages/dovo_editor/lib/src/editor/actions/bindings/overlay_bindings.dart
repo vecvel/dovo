@@ -18,7 +18,7 @@
 //   the move are joined into that entry. Disabled at the frontmost / backmost overlay lane, and on
 //   locked lanes, with a reason.
 
-import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderListenable;
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:flutter/foundation.dart' show immutable;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';

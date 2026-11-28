@@ -11,12 +11,13 @@ void main() {
     for (final libmpv in ['mpv', 'FFmpeg', 'libass', 'FriBidi', 'HarfBuzz']) {
       expect(names, isNot(contains(libmpv)), reason: 'libmpv is not in the iOS app');
     }
-    expect(names, containsAll(['whisper.cpp and ggml', 'dav1d', 'SQLite']));
+    expect(names, isNot(contains('SQLite')), reason: 'iOS uses the OS SQLite');
+    expect(names, containsAll(['whisper.cpp and ggml', 'dav1d']));
   });
 
   test('Android keeps its own notices', () {
     final names = bundledNoticesFor(TargetPlatform.android).map((n) => n.name).toSet();
-    expect(names, containsAll(['AndroidX Media3', 'PdfBox-Android', 'Bouncy Castle', 'mpv']));
+    expect(names, containsAll(['AndroidX Media3', 'PdfBox-Android', 'Bouncy Castle', 'mpv', 'SQLite']));
   });
 
   test('package licences of other platforms are left out', () {

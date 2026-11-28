@@ -52,7 +52,7 @@ final class InboxFile {
 @immutable
 final class InboxBatch {
   /// A batch.
-  const InboxBatch({required this.batchId, required this.createdAt, required this.complete, this.targetFolder, this.files = const []});
+  const InboxBatch({required this.batchId, required this.createdAt, required this.complete, this.targetFolder, this.openOnly = false, this.files = const []});
 
   /// The directory name.
   final String batchId;
@@ -65,6 +65,10 @@ final class InboxBatch {
 
   /// The Dovo folder picked in the extension, or null for `Imported`.
   final FolderId? targetFolder;
+
+  /// "Open in Dovo": the app shows the files from a link (`dovo://open-shared?…&mode=view`) and
+  /// never imports them; [InboxImporter] leaves the batch to that link and deletes it when stale.
+  final bool openOnly;
 
   /// The files, in share order (empty while incomplete).
   final List<InboxFile> files;

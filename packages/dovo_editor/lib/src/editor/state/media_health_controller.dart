@@ -123,7 +123,7 @@ final class MediaHealthState {
 }
 
 /// Subscribes to a project's availability reports and publishes the result (see the file header).
-class MediaHealthController extends StateNotifier<MediaHealthState> {
+class MediaHealthController extends Notifier<MediaHealthState> {
   /// Creates the controller. [source] opens a fresh availability stream (the real service checks
   /// when it is listened to); [publish] receives the [MediaHealth] after every change.
   /// [onAvailabilityChanged] runs when a report changes the availability of any asset (the plan
@@ -132,14 +132,85 @@ class MediaHealthController extends StateNotifier<MediaHealthState> {
     required Stream<MediaAvailabilityReport> Function() source,
     required ValueChanged<MediaHealth> publish,
     VoidCallback? onAvailabilityChanged,
-  })  : _source = source,
-        _publish = publish,
-        _onAvailabilityChanged = onAvailabilityChanged,
-        super(MediaHealthState.unknown);
+  })  : id = null,
+        _overrideSource = source,
+        _overridePublish = publish,
+        _overrideOnAvailabilityChanged = onAvailabilityChanged;
 
-  final Stream<MediaAvailabilityReport> Function() _source;
-  final ValueChanged<MediaHealth> _publish;
-  final VoidCallback? _onAvailabilityChanged;
+  /// Provider factory for [id].
+  MediaHealthController.forProject(ProjectId this.id)
+      : _overrideSource = null,
+        _overridePublish = null,
+        _overrideOnAvailabilityChanged = null;
+
+  /// Project id when mounted from [mediaHealthControllerProvider].
+  final ProjectId? id;
+  final Stream<MediaAvailabilityReport> Function()? _overrideSource;
+  final ValueChanged<MediaHealth>? _overridePublish;
+  final VoidCallback? _overrideOnAvailabilityChanged;
+
+  late Stream<MediaAvailabilityReport> Function() _source = _overrideSource!;
+  late ValueChanged<MediaHealth> _publish = _overridePublish!;
+  late VoidCallback? _onAvailabilityChanged = _overrideOnAvailabilityChanged;
+
+  bool _attached = false;
+  bool _disposed = false;
+  MediaHealthState _localState = MediaHealthState.unknown;
+
+  @override
+  MediaHealthState build() {
+    _attached = true;
+    final projectId = id;
+    if (projectId != null) {
+      final session = ref.watch(editorSessionProvider(projectId));
+      final pool = ref.watch(mediaPoolServiceProvider);
+      final editor = ref.read(editorControllerProvider(projectId).notifier);
+      _source = () => _watch(pool, session);
+      _publish = editor.setMediaHealth;
+      _onAvailabilityChanged = editor.mediaAvailabilityChanged;
+
+      void attachment() {
+        if (session.attached.value) {
+          start(session.committedProject);
+        } else {
+          stop();
+        }
+      }
+
+      session.attached.addListener(attachment);
+      ref.onDispose(() {
+        session.attached.removeListener(attachment);
+        dispose();
+      });
+      ref.listen<EditProject?>(
+        editorControllerProvider(projectId).select((s) => s.project),
+        (_, project) {
+          if (session.attached.value) projectChanged(project);
+        },
+      );
+      if (session.attached.value) {
+        unawaited(Future.microtask(() {
+          if (mounted) start(session.committedProject);
+        }));
+      }
+    } else {
+      ref.onDispose(dispose);
+    }
+    return _localState;
+  }
+
+  @override
+  MediaHealthState get state => _attached ? super.state : _localState;
+
+  @override
+  @protected
+  set state(MediaHealthState value) {
+    _localState = value;
+    if (_attached) super.state = value;
+  }
+
+  /// Whether the controller is still mounted.
+  bool get mounted => _attached ? ref.mounted : !_disposed;
   StreamSubscription<MediaAvailabilityReport>? _subscription;
   EditProject? _project;
   Object? _usedTimeline;
@@ -224,50 +295,20 @@ class MediaHealthController extends StateNotifier<MediaHealthState> {
     state = state.copyWith(dismissedCount: 0);
   }
 
-  @override
+  /// Stops watching availability reports.
   void dispose() {
+    if (_disposed) return;
+    _disposed = true;
     stop();
-    super.dispose();
   }
 }
 
 /// The media health of [id]: started by the widget that shows the banner, stopped when the editor
 /// closes (the session detaches).
-final mediaHealthControllerProvider = StateNotifierProvider.autoDispose.family<MediaHealthController, MediaHealthState, ProjectId>(
-  (ref, id) => createMediaHealthController(ref, id),
+final mediaHealthControllerProvider = NotifierProvider.autoDispose.family<MediaHealthController, MediaHealthState, ProjectId>(
+  MediaHealthController.forProject,
   name: 'mediaHealthControllerProvider',
 );
-
-/// Builds the value of [mediaHealthControllerProvider] for [id].
-MediaHealthController createMediaHealthController(Ref<Object?> ref, ProjectId id) {
-  final session = ref.watch(editorSessionProvider(id));
-  final pool = ref.watch(mediaPoolServiceProvider);
-  final editor = ref.read(editorControllerProvider(id).notifier);
-  final controller = MediaHealthController(
-    source: () => _watch(pool, session),
-    publish: editor.setMediaHealth,
-    onAvailabilityChanged: editor.mediaAvailabilityChanged,
-  );
-
-  void attachment() {
-    if (session.attached.value) {
-      controller.start(session.committedProject);
-    } else {
-      controller.stop();
-    }
-  }
-
-  session.attached.addListener(attachment);
-  ref.onDispose(() => session.attached.removeListener(attachment));
-  ref.listen<EditProject?>(
-    editorControllerProvider(id).select((s) => s.project),
-    (_, project) {
-      if (session.attached.value) controller.projectChanged(project);
-    },
-  );
-  attachment();
-  return controller;
-}
 
 Stream<MediaAvailabilityReport> _watch(MediaPoolService pool, EditorSession session) {
   final edit = session.editOrNull;

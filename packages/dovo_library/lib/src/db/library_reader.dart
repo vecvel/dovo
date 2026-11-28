@@ -6,11 +6,12 @@
 // the `include…Trashed` dumps (V2-08); they still count toward storage. The store opens a read-only
 // connection for this on the UI isolate (≤ 2 ms per 200-row page, §10).
 
-import 'package:sqlite3/sqlite3.dart';
+import 'package:dovo_sqlite/dovo_sqlite.dart';
 
 import '../model/file_entry.dart';
 import '../model/file_kind.dart';
 import '../model/ids.dart';
+import '../organise/recent_item.dart';
 import '../refs/ref_holder.dart';
 import 'library_folder.dart';
 import 'row_codec.dart';
@@ -344,6 +345,27 @@ final class LibraryReader {
   List<FileEntry> allEntries({bool includeTrashed = false}) => [
         for (final row in db.select('SELECT $_entryColumns FROM entries ${includeTrashed ? '' : 'WHERE trashed_at IS NULL '}ORDER BY id'))
           entryFromRow(row),
+      ];
+
+  /// The live entries opened most recently (at most 50), newest first, with when.
+  List<RecentFileOpen<FileEntry>> recentOpens() => [
+        for (final row in db.select(
+          'SELECT ${_entryColumns.split(', ').map((c) => 'e.$c').join(', ')}, r.opened_at AS recent_opened_at '
+          'FROM recents r JOIN entries e ON e.id = r.entry_id '
+          'WHERE e.trashed_at IS NULL ORDER BY r.opened_at DESC, r.entry_id',
+        ))
+          RecentFileOpen(entryFromRow(row), timeOrNull(row['recent_opened_at']) ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true)),
+      ];
+
+  /// The projects and video playlists opened most recently (at most 50), newest first.
+  List<RecentItem> recentItems() => [
+        for (final row in db.select('SELECT kind, ref, opened_at FROM recent_items ORDER BY opened_at DESC, item_key'))
+          if (RecentItemKind.values.asNameMap()[row['kind'] as String] case final kind?)
+            RecentItem(
+              kind: kind,
+              ref: row['ref'] as String,
+              openedAt: timeOrNull(row['opened_at']) ?? DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+            ),
       ];
 
   /// The live entries opened most recently (at most 50), newest first.

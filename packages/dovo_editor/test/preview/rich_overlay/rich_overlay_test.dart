@@ -378,14 +378,14 @@ void main() {
       expect(identical(painter().project, shown), isTrue);
       final calls = rig.engine.calls.length;
       final entries = rig.editor.session.historyEntries.length;
-      rig.container.read(previewGhostProjectProvider(rig.id).notifier).state = ghost;
+      rig.container.read(previewGhostProjectProvider(rig.id).notifier).set(ghost);
       await tester.pump();
       expect(identical(painter().project, ghost), isTrue, reason: 'the overlay paints the ghost');
       expect(identical(rig.state.project, shown), isTrue, reason: 'EditorState never sees it');
       expect(rig.editor.session.historyEntries.length, entries);
       await rig.settle();
       expect(rig.engine.calls.length, calls, reason: 'nothing reaches PlanSync or the engine');
-      rig.container.read(previewGhostProjectProvider(rig.id).notifier).state = null;
+      rig.container.read(previewGhostProjectProvider(rig.id).notifier).set(null);
       await tester.pump();
       expect(identical(painter().project, shown), isTrue);
     });

@@ -9,6 +9,7 @@ import 'package:dovo_editor/dovo_editor.dart'
     show ProjectHealth, ProjectSummary, ProjectsStrings, projectRepositoryProvider;
 import 'package:dovo_features/dovo_features.dart' show HomeProject, homeProjectsProvider;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 
 /// The editor's project summaries as the repository lists them (live).
 final editorProjectSummariesProvider = StreamProvider<List<ProjectSummary>>(
@@ -43,6 +44,6 @@ List<HomeProject> homeProjectsOf(List<ProjectSummary> summaries) {
 /// The overrides that feed the Home's Projects section and tab from the editor's store.
 List<Override> homeProjectsOverrides() => [
       homeProjectsProvider.overrideWith(
-        (ref) => homeProjectsOf(ref.watch(editorProjectSummariesProvider).valueOrNull ?? const []),
+        (ref) => homeProjectsOf(ref.watch(editorProjectSummariesProvider).value ?? const []),
       ),
     ];

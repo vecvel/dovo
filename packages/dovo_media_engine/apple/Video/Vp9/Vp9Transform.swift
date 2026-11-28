@@ -9,6 +9,9 @@
 // 16-bit samples.
 
 import Foundation
+#if canImport(DovoMediaEngineKernels)
+import DovoMediaEngineKernels
+#endif
 
 enum Vp9InverseTransform {
   /// Adds the inverse transform of the transposed coefficients `coefT` (column-major n x n) to the

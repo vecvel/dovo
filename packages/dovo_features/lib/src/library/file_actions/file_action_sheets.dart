@@ -10,11 +10,16 @@
 // Dovo folder picker of Copy to… and Move to…, and the File info sheet (type, size, dates,
 // page count, dimensions or duration, where it came from).
 
+import 'dart:async';
+
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../share/wifi_share_entries.dart' show wifiShareOffered;
+import '../../share/wifi_share_items.dart' show wifiShareKindOf;
+import '../../share/wifi_share_sheets.dart' show WifiShareLabels, shareOnWifi;
 import '../../tools/dovo_media_info_screen.dart' show openMediaInfo;
 import 'file_action_providers.dart';
 import 'file_action_runner.dart';
@@ -57,22 +62,55 @@ Future<void> showFileActionsMenu(BuildContext context, WidgetRef ref, MediaItem 
         canRewrap: ref.watch(mediaRewrapPortProvider) != null,
       );
       final favourite = ref.watch(libraryFileActionsProvider)?.liveEntry(item.id)?.isFavourite ?? false;
+      void pick(FileAction action) => Navigator.of(sheetContext).pop(action);
+      Widget row(FileAction action) => DovoListTile(
+            key: ValueKey(fileActionId(action)),
+            dense: true,
+            leading: DovoIconTile(
+              fileActionIcon(action, favourite: favourite),
+              color: action == FileAction.delete ? DovoColors.errorLight : DovoColors.primaryLight,
+            ),
+            title: fileActionLabel(action, capabilities: port?.capabilities, favourite: favourite),
+            destructive: action == FileAction.delete,
+            borderRadius: BorderRadius.zero,
+            onTap: () => pick(action),
+          );
+      // Grouped cards (owner 2026-11-27): sharing and Favourite, the type's tools, the file, Delete.
+      // The sheet scrolls when the cards are taller than its cap.
+      final canWifiShare = wifiShareOffered(ref) && wifiShareKindOf(item) != null;
+      final groups = [
+        for (final group in _actionGroups)
+          [
+            for (final a in group)
+              if (actions.contains(a)) a
+          ],
+      ].where((g) => g.isNotEmpty).toList();
+      Widget wifiShareRow() => DovoListTile(
+            key: const ValueKey('file-action-wifi-share'),
+            dense: true,
+            leading: const DovoIconTile(DovoIcons.network, color: DovoColors.primaryLight),
+            title: WifiShareLabels.share,
+            borderRadius: BorderRadius.zero,
+            onTap: () {
+              Navigator.of(sheetContext).pop();
+              unawaited(shareOnWifi(context, ref, [item]));
+            },
+          );
       return SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final action in actions)
-              DovoListTile(
-                key: ValueKey(fileActionId(action)),
-                leading: DovoIconTile(
-                  fileActionIcon(action, favourite: favourite),
-                  color: action == FileAction.delete ? DovoColors.errorLight : DovoColors.primaryLight,
-                ),
-                title: fileActionLabel(action, capabilities: port?.capabilities, favourite: favourite),
-                destructive: action == FileAction.delete,
-                onTap: () => Navigator.of(sheetContext).pop(action),
+            for (final (i, group) in groups.indexed) ...[
+              if (i > 0) const SizedBox(height: DovoSpacing.md),
+              DovoGroupedList(
+                children: [
+                  for (final action in group) row(action),
+                  if (i == 0 && canWifiShare) wifiShareRow(),
+                ],
               ),
+            ],
+            if (groups.isEmpty && canWifiShare) DovoGroupedList(children: [wifiShareRow()]),
           ],
         ),
       );
@@ -82,9 +120,25 @@ Future<void> showFileActionsMenu(BuildContext context, WidgetRef ref, MediaItem 
   await runFileAction(context, ref, chosen, [item], anchor: where);
 }
 
+/// The file menu's cards, in order: sharing and Favourite, the type's tools, the file, Delete.
+const _actionGroups = [
+  [FileAction.share, FileAction.openIn, FileAction.saveOut, FileAction.favourite],
+  [
+    FileAction.organisePages,
+    FileAction.mergeWith,
+    FileAction.signPdf,
+    FileAction.compressPdf,
+    FileAction.saveToPhotos,
+    FileAction.saveAsMp4
+  ],
+  [FileAction.rename, FileAction.moveTo, FileAction.copyTo, FileAction.info],
+  [FileAction.delete],
+];
+
 /// Shows the Dovo folders and resolves to the one picked (null when dismissed). [current]
 /// marks the folder the items are in (Move to… can't pick it).
-Future<FolderChoice?> showFolderPicker(BuildContext context, List<FolderChoice> choices, {required String title, FolderId? current}) =>
+Future<FolderChoice?> showFolderPicker(BuildContext context, List<FolderChoice> choices,
+        {required String title, FolderId? current}) =>
     showDovoSheet<FolderChoice>(
       context,
       title: title,
@@ -145,7 +199,8 @@ List<(String, String)> fileInfoRows(FileInfo info) => [
       if (info.sizeBytes case final size?) ('Size', _bytes(size)),
       if (info.width != null && info.height != null) ('Dimensions', '${info.width} × ${info.height}'),
       if (info.duration case final d? when d > Duration.zero) ('Duration', _duration(d)),
-      if (info.frameRate case final fps?) ('Frame rate', '${fps.toStringAsFixed(fps.truncateToDouble() == fps ? 0 : 2)} fps'),
+      if (info.frameRate case final fps?)
+        ('Frame rate', '${fps.toStringAsFixed(fps.truncateToDouble() == fps ? 0 : 2)} fps'),
       if (info.pageCount case final pages?) ('Pages', '$pages'),
       if (info.camera case final camera?) ('Camera', camera),
       if (info.takenAt case final taken?) ('Taken', _date(taken)),
@@ -214,4 +269,3 @@ Future<void> showFileInfoSheet(BuildContext context, WidgetRef ref, MediaItem it
     ),
   );
 }
-

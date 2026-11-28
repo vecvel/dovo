@@ -52,7 +52,7 @@ void main() {
       'characters',
       'collection',
       'meta',
-      'sqlite3',
+      'dovo_sqlite',
       'dovo_library',
     })));
     expect(_section(pubspec, 'dev_dependencies'), {'lints', 'test'});

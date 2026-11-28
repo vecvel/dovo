@@ -3,7 +3,7 @@
 // Shared fixtures of the hub preservation tests (BUILD_PLAN HOM-06; FILES_MEDIA_HOME_PLAN P-1,
 // P-2, P-3, P-7): a library whose Continue watching rows exist on disk (so taps play, progress
 // bars and episode badges show) with fixed file names, a pump helper for the Home, the finders of
-// the hub sections in the `Home` tab, and a fake of the file_selector channel for Open file / Open
+// the hub sections in the `Home` tab, and a fake of the dovo/platform_files channel for Open file / Open
 // folder.
 
 import 'dart:io';
@@ -57,7 +57,7 @@ List<MediaRef> hubHistory(Directory tree) => [
     ];
 
 /// History of ten (eight episodes on disk, a stream, a missing file), resume points on the first
-/// four, and the playlists `Docs` and `Empty`.
+/// four, and the video playlists `Docs` and `Empty`.
 Future<void> seedHub(LibraryTestEnv env, Directory tree) async {
   final history = hubHistory(tree);
   for (final media in history.reversed) {
@@ -67,21 +67,21 @@ Future<void> seedHub(LibraryTestEnv env, Directory tree) async {
     await env.session.saveResumePosition(history[i].id, Duration(minutes: 5 + i * 7), const Duration(minutes: 52));
   }
   for (final name in ['Docs', 'Empty']) {
-    await env.library.createPlaylist(name);
+    await env.library.createVideoPlaylist(name);
   }
-  await env.library.addToPlaylist('Docs', history.take(2).toList());
+  await env.library.addToVideoPlaylist('Docs', history.take(2).toList());
 }
 
 /// Counts what the Home hands to its required callbacks.
 class HubCalls {
   int playerOpens = 0;
   final List<String> folders = [];
-  final List<String> playlists = [];
+  final List<String> videoPlaylists = [];
 
   DovoHomeScreen home({HomeTabSlots tabSlots = HomeTabSlots.none}) => DovoHomeScreen(
         onOpenPlayer: () => playerOpens++,
         onOpenFolder: folders.add,
-        onOpenPlaylist: playlists.add,
+        onOpenVideoPlaylist: videoPlaylists.add,
         onOpenSettings: () {},
         onOpenEditor: () {},
         tabSlots: tabSlots,
@@ -171,16 +171,15 @@ Finder get showAllButton => find
 Finder recentMenu(int index) =>
     find.descendant(of: continueWatchingRows, matching: find.tooltip('More')).at(index);
 
-/// Answers the file_selector method channel: `openFile` returns [files], `getDirectoryPath`
-/// returns [directory]. Cleared at the end of the test.
+/// Answers the `dovo/platform_files` method channel: `openFiles` returns [files],
+/// `getDirectoryPath` returns [directory]. Cleared at the end of the test.
 void fakeFileSelector({List<String> files = const [], String? directory}) {
-  const channel = MethodChannel('plugins.flutter.io/file_selector');
+  const channel = MethodChannel('dovo/platform_files');
   final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   messenger.setMockMethodCallHandler(channel, (call) async {
     return switch (call.method) {
-      // MethodChannelFileSelector.openFiles sends `openFile` with multiple: true.
-      'openFile' when (call.arguments as Map?)?['multiple'] == true => files,
-      'openFile' => files.isEmpty ? null : files.first,
+      'openFiles' when (call.arguments as Map?)?['multiple'] == false =>
+        files.isEmpty ? const <String>[] : <String>[files.first],
       'openFiles' => files,
       'getDirectoryPath' => directory,
       _ => null,

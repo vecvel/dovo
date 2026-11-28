@@ -214,6 +214,7 @@ String importedFromLabel(SourceHint hint) => switch (hint) {
       SourceHint.linkedFolder => 'Linked folder',
       SourceHint.editorExport => 'Editor export',
       SourceHint.player => 'Player',
+      SourceHint.wifiShare => 'Nearby on Wi-Fi',
       SourceHint.unknown => 'Unknown',
     };
 

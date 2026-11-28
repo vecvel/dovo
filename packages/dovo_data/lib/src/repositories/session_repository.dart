@@ -76,16 +76,26 @@ class SessionRepository {
     return moved;
   }
 
-  /// Save playback resume position (and the known duration) for media ID
-  Future<void> saveResumePosition(String mediaId, Duration position, Duration duration) async {
-    // If within last 15s or 98% completed, clear resume (consider finished)
-    if (duration > Duration.zero && (duration - position < const Duration(seconds: 15) || position.inMilliseconds / duration.inMilliseconds > 0.98)) {
-      await clearResumePosition(mediaId);
+  /// Minimum watched time before recording a resume point.
+  static const Duration minResumePosition = Duration(seconds: 1);
+
+  /// Saves playback progress (or completion when [completed] or at EOF) for media ID.
+  ///
+  /// Finished items store `position == duration` so [getResumeInfo] reports `1.0` completed for
+  /// playlists/folders while [getResumePosition] returns `null` so replaying starts from `0:00`.
+  Future<void> saveResumePosition(
+    String mediaId,
+    Duration position,
+    Duration duration, {
+    bool completed = false,
+  }) async {
+    if ((completed || _isAtTrueEnd(position, duration)) && duration > Duration.zero) {
+      await _prefs.setInt('$_kResumePrefix$mediaId', duration.inMilliseconds);
+      await _prefs.setInt('$_kResumeDurationPrefix$mediaId', duration.inMilliseconds);
       return;
     }
 
-    // Only save if played at least 5s
-    if (position.inSeconds >= 5) {
+    if (position >= minResumePosition) {
       await _prefs.setInt('$_kResumePrefix$mediaId', position.inMilliseconds);
       if (duration > Duration.zero) {
         await _prefs.setInt('$_kResumeDurationPrefix$mediaId', duration.inMilliseconds);
@@ -93,12 +103,22 @@ class SessionRepository {
     }
   }
 
-  /// Retrieve saved resume position
+  static bool _isAtTrueEnd(Duration position, Duration duration) {
+    if (duration <= Duration.zero) return false;
+    if (position >= duration) return true;
+    final remaining = duration - position;
+    return remaining <= const Duration(seconds: 1) &&
+        position.inMilliseconds / duration.inMilliseconds >= 0.995;
+  }
+
+  /// Retrieve saved resume position (null if never saved or already completed).
   Duration? getResumePosition(String mediaId, Duration duration) {
     final ms = _prefs.getInt('$_kResumePrefix$mediaId');
     if (ms == null) return null;
     final pos = Duration(milliseconds: ms);
-    if (duration > Duration.zero && pos >= duration) return null;
+    final storedDurationMs = _prefs.getInt('$_kResumeDurationPrefix$mediaId') ?? 0;
+    final total = duration > Duration.zero ? duration : Duration(milliseconds: storedDurationMs);
+    if (total > Duration.zero && pos >= total) return null;
     return pos;
   }
 

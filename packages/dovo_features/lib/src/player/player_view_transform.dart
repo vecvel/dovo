@@ -50,8 +50,11 @@ class PlayerViewState {
   String toString() => 'PlayerViewState(scale: ${scale.toStringAsFixed(2)}, offset: $offset, turns: $quarterTurns)';
 }
 
-class PlayerViewController extends StateNotifier<PlayerViewState> {
-  PlayerViewController() : super(const PlayerViewState());
+class PlayerViewController extends Notifier<PlayerViewState> {
+  @override
+  PlayerViewState build() => const PlayerViewState();
+
+  bool get isMounted => ref.mounted;
 
   void setZoom(double scale, Offset offset) => state = state.copyWith(scale: scale, offset: offset);
 
@@ -63,7 +66,7 @@ class PlayerViewController extends StateNotifier<PlayerViewState> {
   void reset() => state = const PlayerViewState();
 }
 
-final playerViewProvider = StateNotifierProvider<PlayerViewController, PlayerViewState>((ref) => PlayerViewController());
+final playerViewProvider = NotifierProvider<PlayerViewController, PlayerViewState>(PlayerViewController.new);
 
 /// Width over height of the playing video as the viewport fits it, or null when unknown or when an
 /// aspect override already stretches it over the whole screen.

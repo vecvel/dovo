@@ -1,6 +1,7 @@
-// "Open in Dovo" from the iOS Share Extension: the extension saves the items into the inbox and
-// opens `dovo://open-shared?batch=<id>`; the app opens the batch's first item once the inbox import
-// kept it in the library, whichever of the link and the import run comes first.
+// The iOS Share Extension's links. "Save to Dovo" saves the items into the inbox and opens
+// `dovo://open-shared?batch=<id>`; the app opens the batch's first item once the inbox import kept
+// it in the library, whichever of the link and the import run comes first. "Open in Dovo" opens
+// `dovo://open-shared?batch=<id>&mode=view`: shown, never imported.
 
 import 'package:dovo/wiring/shared_open_wiring.dart';
 import 'package:dovo_library/dovo_library.dart';
@@ -32,6 +33,13 @@ void main() {
     expect(sharedOpenBatchOf('dovo://https://example.com/a.mp4'), isNull);
     expect(sharedOpenBatchOf('/var/mobile/clip.mov'), isNull);
     expect(sharedOpenBatchOf('https://open-shared?batch=x'), isNull);
+  });
+
+  test('Open in Dovo names its batch only as a view link', () {
+    expect(sharedViewBatchOf('dovo://open-shared?batch=1700-ab&mode=view'), '1700-ab');
+    expect(sharedOpenBatchOf('dovo://open-shared?batch=1700-ab&mode=view'), isNull, reason: 'never waits for an import');
+    expect(sharedViewBatchOf('dovo://open-shared?batch=1700-ab'), isNull, reason: 'Save to Dovo imports');
+    expect(sharedViewBatchOf('dovo://open-shared?mode=view'), isNull);
   });
 
   test('a link that comes first opens the first item of its batch when the run imports it', () {

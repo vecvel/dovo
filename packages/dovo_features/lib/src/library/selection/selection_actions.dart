@@ -75,7 +75,7 @@ final class SelectionAction {
   /// An action; [id] names it in keys and tests.
   const SelectionAction({required this.id, required this.label, required this.icon, required this.onInvoke, this.semanticLabel});
 
-  /// A stable id (`montage`, `batch-edit`, `play`, `add-to-playlist`, …).
+  /// A stable id (`montage`, `batch-edit`, `play`, `add-to-videoVideoPlaylist`, …).
   final String id;
 
   /// The visible label.
@@ -121,7 +121,7 @@ final selectionActionGroupsProvider = Provider<List<SelectionGroupBuilder>>((ref
 ///
 /// V2-V4 answer (HOM-12, 2026-10-22, run on this Mac against the app's bundled
 /// media_kit_libs_macos_video 1.1.4 libmpv with `vo=null`, `image-display-duration=1`): a JPEG
-/// in a playlist opens through mpv's `mf` demuxer with the `mjpeg` decoder and lasts exactly
+/// in a video playlist opens through mpv's `mf` demuxer with the `mjpeg` decoder and lasts exactly
 /// `image-display-duration`; PNG, TIFF, GIF and BMP are demuxed but fail with "no decoders",
 /// and HEIC doesn't open at all. media_kit_libs_ios_video 1.1.4 is the same libmpv-darwin build
 /// (its Avcodec carries the same `mjpeg` decoder strings and no PNG decoder), so iOS gives the

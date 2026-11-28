@@ -171,7 +171,7 @@ final class CloseOutcome {
 }
 
 /// The editor's mutation and lifecycle API (ARCH §17.3, ux.md §16.3).
-class EditorController extends StateNotifier<EditorState> implements EditorShellDelegate {
+class EditorController extends Notifier<EditorState> implements EditorShellDelegate {
   /// Creates the controller of project [id]; nothing happens until [open].
   EditorController({
     required this.id,
@@ -186,12 +186,13 @@ class EditorController extends StateNotifier<EditorState> implements EditorShell
     DateTime Function()? clock,
     Duration flushTimeout = const Duration(seconds: 3),
     Duration Function()? flushTimeoutOf,
-  })  : _flushTimeoutOf = flushTimeoutOf ?? (() => flushTimeout),
-        _session = session,
-        _repository = repository,
-        _engine = engine,
-        _prefs = prefs,
-        _compilers = compilers ?? ResolvingPlanCompilerPort.offline,
+  })  : _overrideFromRef = false,
+        _flushTimeoutOf = flushTimeoutOf ?? (() => flushTimeout),
+        _overrideSession = session,
+        _overrideRepository = repository,
+        _overrideEngine = engine,
+        _overridePrefs = prefs,
+        _overrideCompilers = compilers ?? ResolvingPlanCompilerPort.offline,
         _frames = frames,
         _planSyncFactory = planSyncFactory ??
             ((s, compile) => PlanSync(
@@ -201,13 +202,38 @@ class EditorController extends StateNotifier<EditorState> implements EditorShell
                   clock: FramePlanSyncClock(frames),
                 )),
         _ids = ids,
-        _clock = clock,
-        super(const EditorState.opening()) {
-    addListener(_syncShell, fireImmediately: false);
+        _clock = clock;
+
+  /// Provider factory for [id].
+  EditorController.forProject(this.id, {PlanSyncFactory? planSyncFactory})
+      : _overrideFromRef = true,
+        _overrideSession = null,
+        _overrideRepository = null,
+        _overrideEngine = null,
+        _overridePrefs = null,
+        _overrideCompilers = null,
+        _frames = EditorFrameScheduler.binding,
+        _planSyncFactory = planSyncFactory ??
+            ((s, compile) => PlanSync(
+                  s,
+                  compile: compile,
+                  transientInterval: FramePlanSyncClock.frameInterval,
+                  clock: FramePlanSyncClock(EditorFrameScheduler.binding),
+                )),
+        _ids = null,
+        _clock = null {
+    _flushTimeoutOf = () => EditorLifecycle.defaultFlushTimeout;
   }
 
   /// Project id.
   final ProjectId id;
+
+  final bool _overrideFromRef;
+  final EditorSession? _overrideSession;
+  final ProjectRepository? _overrideRepository;
+  final EditorEngine? _overrideEngine;
+  final EditorPrefs? _overridePrefs;
+  final PlanCompilerPort? _overrideCompilers;
 
   /// Longest flush on close (ux.md §4.7).
   ///
@@ -215,17 +241,94 @@ class EditorController extends StateNotifier<EditorState> implements EditorShell
   /// read the device tier (that read starts the engine capabilities probe before the editor
   /// opens; UX-14/15 keeps engine calls empty until open), and the tier is never stale.
   Duration get flushTimeout => _flushTimeoutOf();
-  final Duration Function() _flushTimeoutOf;
+  late Duration Function() _flushTimeoutOf;
 
-  final EditorSession _session;
-  final ProjectRepository _repository;
-  final EditorEngine _engine;
-  final EditorPrefs? _prefs;
-  final PlanCompilerPort _compilers;
+  late EditorSession _session = _overrideSession!;
+  late ProjectRepository _repository = _overrideRepository!;
+  late EditorEngine _engine = _overrideEngine!;
+  late EditorPrefs? _prefs = _overridePrefs;
+  late PlanCompilerPort _compilers = _overrideCompilers!;
   final EditorFrameScheduler _frames;
   final PlanSyncFactory _planSyncFactory;
   final IdGenerator? _ids;
   final DateTime Function()? _clock;
+
+  bool _attached = false;
+  bool _disposed = false;
+  EditorState _localState = const EditorState.opening();
+  final List<void Function(EditorState)> _stateListeners = [];
+
+  @override
+  EditorState build() {
+    _attached = true;
+    if (_overrideFromRef) {
+      final session = ref.watch(editorSessionProvider(id));
+      final link = ref.keepAlive();
+      _session = session;
+      _repository = ref.read(projectRepositoryProvider);
+      _engine = ref.read(editorEngineProvider);
+      _prefs = ref.read(editorPrefsProvider);
+      _compilers = ref.read(planCompilerPortProvider);
+      _flushTimeoutOf = () {
+        try {
+          return EditorLifecycle.flushTimeoutFor(ref.read(editorTierDefaultsProvider).tier);
+        } on Object {
+          return EditorLifecycle.defaultFlushTimeout;
+        }
+      };
+      onReleased = link.close;
+
+      var disposed = false;
+      void startTasks() {
+        if (disposed || !session.isOpen) return;
+        try {
+          ref.container.read(tasksControllerProvider(id));
+        } on Object catch (e) {
+          debugPrint('[EditorController] Could not start the background tasks: ${e.runtimeType}');
+        }
+      }
+
+      void onAttached() {
+        if (session.attached.value) scheduleMicrotask(startTasks);
+      }
+
+      session.attached.addListener(onAttached);
+      ref.onDispose(() {
+        disposed = true;
+        try {
+          session.attached.removeListener(onAttached);
+        } on Object catch (_) {}
+        dispose();
+      });
+    } else {
+      ref.onDispose(dispose);
+    }
+    return _localState;
+  }
+
+  @override
+  EditorState get state => _attached ? super.state : _localState;
+
+  @override
+  @protected
+  set state(EditorState value) {
+    _localState = value;
+    if (_attached) super.state = value;
+    _syncShell(value);
+    for (final listener in List<void Function(EditorState)>.of(_stateListeners)) {
+      listener(value);
+    }
+  }
+
+  /// Whether the controller is still mounted.
+  bool get mounted => _attached ? ref.mounted : !_disposed;
+
+  /// Subscribes to state emissions (compatibility with [TasksController] and tests).
+  VoidCallback addListener(void Function(EditorState state) listener, {bool fireImmediately = true}) {
+    _stateListeners.add(listener);
+    if (fireImmediately) listener(state);
+    return () => _stateListeners.remove(listener);
+  }
 
   final StreamController<EditorEvent> _events = StreamController<EditorEvent>.broadcast();
   final ValueNotifier<EditorShellStatus> _shell = ValueNotifier<EditorShellStatus>(EditorShellStatus.opening);
@@ -297,6 +400,10 @@ class EditorController extends StateNotifier<EditorState> implements EditorShell
       _released = false;
     }
     _closeRequested = false;
+    // Defer past synchronous callers such as State.initState (Riverpod 3 forbids modifying a
+    // Notifier's state while the widget tree is building).
+    await Future<void>.value();
+    if (!mounted || _closeRequested) return;
     final gen = ++_openGen;
     try {
       await _open(initialPlayhead, gen);
@@ -1256,7 +1363,9 @@ class EditorController extends StateNotifier<EditorState> implements EditorShell
     final edit = _session.editOrNull;
     if (edit == null) return;
     edit.updateView(update);
-    _requestAutosave();
+    // View flushes can run inside a child provider's ref.onCancel callback; scheduling
+    // autosave in a microtask avoids synchronous state updates during Riverpod teardown.
+    scheduleMicrotask(_requestAutosave);
   }
 
   /// Media health from UX-40's media health controller.
@@ -1376,8 +1485,10 @@ class EditorController extends StateNotifier<EditorState> implements EditorShell
     }());
   }
 
-  @override
+  /// Releases the editor session and subscriptions.
   void dispose() {
+    if (_disposed) return;
+    _disposed = true;
     _closeRequested = true;
     final tx = _tx;
     _tx = null;
@@ -1390,10 +1501,10 @@ class EditorController extends StateNotifier<EditorState> implements EditorShell
       unawaited(sub.cancel());
     }
     _subscriptions.clear();
+    _stateListeners.clear();
     unawaited(_events.close());
     _shell.dispose();
     _release();
-    super.dispose();
   }
 }
 
@@ -1533,61 +1644,4 @@ final class _ClosedTransaction implements EditTransaction {
 
   @override
   void cancel() {}
-}
-
-/// Builds the value of `editorControllerProvider` for [id]: keeps the provider alive until
-/// `close()` completes (ARCH §17.3).
-EditorController createEditorController(Ref<Object?> ref, ProjectId id) {
-  final session = ref.watch(editorSessionProvider(id));
-  final link = ref.keepAlive();
-  final controller = EditorController(
-    id: id,
-    session: session,
-    repository: ref.read(projectRepositoryProvider),
-    engine: ref.read(editorEngineProvider),
-    prefs: ref.read(editorPrefsProvider),
-    compilers: ref.read(planCompilerPortProvider),
-    // FIX-M1 (QA-02 M-1): the same tier-aware bound the shell waits for (longer on low/minimal).
-    // Read lazily (on the first flush / close), never while the controller is built.
-    flushTimeoutOf: () {
-      try {
-        return EditorLifecycle.flushTimeoutFor(ref.read(editorTierDefaultsProvider).tier);
-      } on Object {
-        return EditorLifecycle.defaultFlushTimeout;
-      }
-    },
-  );
-  controller.onReleased = link.close;
-
-  // Background jobs resume on open (FIX-JOB-RESUME, QA-05 D3, ARCH §15): pending reverse, freeze
-  // and proxy jobs (a process death or a close mid-job) are re-queued by the Tasks controller,
-  // which nothing else may read until the user touches a clip. Read it once the session attaches;
-  // it keeps itself alive until the session detaches.
-  var disposed = false;
-  void startTasks() {
-    if (disposed || !session.isOpen) return;
-    try {
-      // Through the container: the Tasks controller watches this provider, so reading it through
-      // this provider's own ref would be a circular dependency.
-      ref.container.read(tasksControllerProvider(id));
-    } on Object catch (e) {
-      debugPrint('[EditorController] Could not start the background tasks: ${e.runtimeType}');
-    }
-  }
-
-  void onAttached() {
-    // After the listeners of this notification (the state follows the attach in the same turn).
-    if (session.attached.value) scheduleMicrotask(startTasks);
-  }
-
-  session.attached.addListener(onAttached);
-  ref.onDispose(() {
-    disposed = true;
-    try {
-      session.attached.removeListener(onAttached);
-    } on Object catch (_) {
-      // The session's notifier was disposed first.
-    }
-  });
-  return controller;
 }

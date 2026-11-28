@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
 
+import '../controllers/providers.dart';
 import '../player/resume_frames.dart';
 
 /// A history entry with its saved resume point and whether its file is still reachable.
@@ -18,7 +19,7 @@ class LibraryRecentItem {
   /// False when a local file has been moved or deleted; remote links are always true.
   final bool exists;
 
-  double get progress => resume?.progress ?? 0;
+  double get progress => resume?.progressWithFallback(media.duration) ?? 0;
 
   @override
   bool operator ==(Object other) =>
@@ -33,16 +34,16 @@ class LibraryRecentItem {
 class LibraryState {
   const LibraryState({
     this.recent = const [],
-    this.playlists = const [],
+    this.videoPlaylists = const [],
     this.roots = const [],
     this.isLoading = false,
     this.hasLoaded = false,
     this.error,
-    this.playlistRevision = 0,
+    this.videoPlaylistRevision = 0,
   });
 
   final List<LibraryRecentItem> recent;
-  final List<PlaylistSummary> playlists;
+  final List<VideoPlaylistSummary> videoPlaylists;
 
   /// The device folder (mobile only) first, then the user's folders.
   final List<LibraryFolder> roots;
@@ -52,8 +53,8 @@ class LibraryState {
   final bool hasLoaded;
   final String? error;
 
-  /// Bumped whenever playlist contents may have changed, so item lists recompute.
-  final int playlistRevision;
+  /// Bumped whenever video playlist contents may have changed, so item lists recompute.
+  final int videoPlaylistRevision;
 
   LibraryFolder? get deviceFolder {
     for (final root in roots) {
@@ -66,64 +67,72 @@ class LibraryState {
 
   LibraryState copyWith({
     List<LibraryRecentItem>? recent,
-    List<PlaylistSummary>? playlists,
+    List<VideoPlaylistSummary>? videoPlaylists,
     List<LibraryFolder>? roots,
     bool? isLoading,
     bool? hasLoaded,
     String? Function()? error,
-    int? playlistRevision,
+    int? videoPlaylistRevision,
   }) {
     return LibraryState(
       recent: recent ?? this.recent,
-      playlists: playlists ?? this.playlists,
+      videoPlaylists: videoPlaylists ?? this.videoPlaylists,
       roots: roots ?? this.roots,
       isLoading: isLoading ?? this.isLoading,
       hasLoaded: hasLoaded ?? this.hasLoaded,
       error: error != null ? error() : this.error,
-      playlistRevision: playlistRevision ?? this.playlistRevision,
+      videoPlaylistRevision: videoPlaylistRevision ?? this.videoPlaylistRevision,
     );
   }
 }
 
-/// Home/library state: continue-watching history, playlists and library folders.
+/// Home/library state: continue-watching history, video playlists and library folders.
 ///
-/// Playlist mutations rethrow [PlaylistException]; its message is safe to show to the user.
-class LibraryController extends StateNotifier<LibraryState> {
+/// Video playlist mutations rethrow [VideoPlaylistException]; its message is safe to show to the user.
+class LibraryController extends Notifier<LibraryState> {
   /// [frames] (LNK-01) are the resume frames of the Continue watching items: they go with their
   /// item (remove, clear, and items that dropped out of the history at the next refresh).
-  LibraryController(this._repo, this._session, {ResumeFrameStore? frames})
-      : _frames = frames,
-        super(const LibraryState(isLoading: true)) {
-    refresh();
-  }
+  LibraryController([this._overrideRepo, this._overrideSession, this._overrideFrames]);
 
-  final LibraryRepository _repo;
-  final SessionRepository _session;
-  final ResumeFrameStore? _frames;
+  final LibraryRepository? _overrideRepo;
+  final SessionRepository? _overrideSession;
+  final ResumeFrameStore? _overrideFrames;
+
+  late final LibraryRepository _repo = _overrideRepo ?? ref.watch(libraryRepositoryProvider);
+  late final SessionRepository _session = _overrideSession ?? ref.watch(sessionRepositoryProvider);
+  late final ResumeFrameStore? _frames = _overrideFrames ?? ref.watch(resumeFrameStoreProvider);
   int _refreshToken = 0;
+
+  @override
+  LibraryState build() {
+    unawaited(Future.microtask(() {
+      if (ref.mounted && _refreshToken == 0) return refresh();
+    }));
+    return const LibraryState(isLoading: true);
+  }
 
   Future<void> refresh() async {
     final token = ++_refreshToken;
     state = state.copyWith(isLoading: true);
     try {
       final recent = _loadRecent();
-      final playlists = _repo.getPlaylistSummaries();
+      final videoPlaylists = _repo.getVideoPlaylistSummaries();
       final roots = await _repo.getLibraryRoots();
-      if (!mounted || token != _refreshToken) return;
+      if (!ref.mounted || token != _refreshToken) return;
       // LNK-01: frames of items no longer in Continue watching (e.g. past the history limit).
       unawaited(_frames?.retainOnly([for (final item in recent) item.media.pathOrUri]));
       state = state.copyWith(
         recent: recent,
-        playlists: playlists,
+        videoPlaylists: videoPlaylists,
         roots: roots,
         isLoading: false,
         hasLoaded: true,
         error: () => null,
-        playlistRevision: state.playlistRevision + 1,
+        videoPlaylistRevision: state.videoPlaylistRevision + 1,
       );
     } catch (e) {
       debugPrint('[LibraryController] refresh failed: $e');
-      if (!mounted || token != _refreshToken) return;
+      if (!ref.mounted || token != _refreshToken) return;
       state = state.copyWith(
         isLoading: false,
         hasLoaded: true,
@@ -132,18 +141,27 @@ class LibraryController extends StateNotifier<LibraryState> {
     }
   }
 
-  ResumeInfo? resumeInfoFor(MediaRef media) => _session.getResumeInfo(media.id);
+  ResumeInfo? resumeInfoFor(MediaRef media) {
+    final key = canonicalMediaKey(media);
+    if (key != media.id) {
+      return _session.getResumeInfo(key) ?? _session.getResumeInfo(media.id);
+    }
+    return _session.getResumeInfo(media.id);
+  }
 
-  String? validatePlaylistName(String name, {String? renaming}) =>
-      _repo.validatePlaylistName(name, renaming: renaming);
+  String? validateVideoPlaylistName(String name, {String? renaming}) =>
+      _repo.validateVideoPlaylistName(name, renaming: renaming);
 
-  bool hasPlaylist(String name) => _repo.getSavedPlaylistNames().contains(name);
+  bool hasVideoPlaylist(String name) => _repo.getSavedVideoPlaylistNames().contains(name);
 
-  List<MediaRef> playlistItems(String name) => _repo.getPlaylist(name);
+  List<MediaRef> videoPlaylistItems(String name) => _repo.getVideoPlaylist(name);
 
   Future<void> removeFromHistory(MediaRef media) async {
     await _repo.removeFromHistory(media.pathOrUri);
     await _session.clearResumePosition(media.id);
+    if (media.pathOrUri.isNotEmpty && media.id != media.pathOrUri) {
+      await _session.clearResumePosition(media.pathOrUri);
+    }
     await _frames?.remove(media.pathOrUri);
     _reloadRecent();
   }
@@ -154,44 +172,47 @@ class LibraryController extends StateNotifier<LibraryState> {
     await _repo.clearHistory();
     for (final media in cleared) {
       await _session.clearResumePosition(media.id);
+      if (media.pathOrUri.isNotEmpty && media.id != media.pathOrUri) {
+        await _session.clearResumePosition(media.pathOrUri);
+      }
     }
     await _frames?.removeAll([for (final media in cleared) media.pathOrUri]);
     _reloadRecent();
   }
 
-  Future<String> createPlaylist(String name) async {
-    final created = await _repo.createPlaylist(name);
-    _reloadPlaylists();
+  Future<String> createVideoPlaylist(String name) async {
+    final created = await _repo.createVideoPlaylist(name);
+    _reloadVideoPlaylists();
     return created;
   }
 
-  Future<String> renamePlaylist(String oldName, String newName) async {
-    final renamed = await _repo.renamePlaylist(oldName, newName);
-    _reloadPlaylists();
+  Future<String> renameVideoPlaylist(String oldName, String newName) async {
+    final renamed = await _repo.renameVideoPlaylist(oldName, newName);
+    _reloadVideoPlaylists();
     return renamed;
   }
 
-  Future<void> deletePlaylist(String name) async {
-    await _repo.deletePlaylist(name);
-    _reloadPlaylists();
+  Future<void> deleteVideoPlaylist(String name) async {
+    await _repo.deleteVideoPlaylist(name);
+    _reloadVideoPlaylists();
   }
 
-  /// Returns how many items were added (items already in the playlist are skipped).
-  Future<int> addToPlaylist(String name, List<MediaRef> items) async {
-    final added = await _repo.addToPlaylist(name, items);
-    _reloadPlaylists();
+  /// Returns how many items were added (items already in the video playlist are skipped).
+  Future<int> addToVideoPlaylist(String name, List<MediaRef> items) async {
+    final added = await _repo.addToVideoPlaylist(name, items);
+    _reloadVideoPlaylists();
     return added;
   }
 
-  Future<void> removeFromPlaylist(String name, int index) async {
-    await _repo.removeFromPlaylist(name, index);
-    _reloadPlaylists();
+  Future<void> removeFromVideoPlaylist(String name, int index) async {
+    await _repo.removeFromVideoPlaylist(name, index);
+    _reloadVideoPlaylists();
   }
 
   /// Moves the item at [from] so it ends up at index [to].
-  Future<void> movePlaylistItem(String name, int from, int to) async {
-    await _repo.movePlaylistItem(name, from, to);
-    _reloadPlaylists();
+  Future<void> moveVideoPlaylistItem(String name, int from, int to) async {
+    await _repo.moveVideoPlaylistItem(name, from, to);
+    _reloadVideoPlaylists();
   }
 
   Future<LibraryFolder> addFolder(String path) async {
@@ -210,25 +231,25 @@ class LibraryController extends StateNotifier<LibraryState> {
         for (final media in _repo.getRecentlyPlayed())
           LibraryRecentItem(
             media: media,
-            resume: _session.getResumeInfo(media.id),
+            resume: resumeInfoFor(media),
             exists: LibraryRepository.mediaExists(media),
           ),
       ];
 
   void _reloadRecent() {
-    if (mounted) state = state.copyWith(recent: _loadRecent());
+    if (ref.mounted) state = state.copyWith(recent: _loadRecent());
   }
 
-  void _reloadPlaylists() {
-    if (!mounted) return;
+  void _reloadVideoPlaylists() {
+    if (!ref.mounted) return;
     state = state.copyWith(
-      playlists: _repo.getPlaylistSummaries(),
-      playlistRevision: state.playlistRevision + 1,
+      videoPlaylists: _repo.getVideoPlaylistSummaries(),
+      videoPlaylistRevision: state.videoPlaylistRevision + 1,
     );
   }
 
   Future<void> _reloadRoots() async {
     final roots = await _repo.getLibraryRoots();
-    if (mounted) state = state.copyWith(roots: roots);
+    if (ref.mounted) state = state.copyWith(roots: roots);
   }
 }

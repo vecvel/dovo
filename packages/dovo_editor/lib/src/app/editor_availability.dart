@@ -191,4 +191,4 @@ final editorDeviceSupportProvider = FutureProvider<EditorSupport>((ref) async {
   } on Object {
     return const EditorUnsupported(UnsupportedReasons.engineNotAvailable);
   }
-});
+}, retry: (_, __) => null);

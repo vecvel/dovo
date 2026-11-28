@@ -46,15 +46,16 @@ void main() {
     expect(find.text('Open file'), findsOneWidget);
     expect(find.text('Open folder'), findsOneWidget);
     expect(find.text('Open link'), findsOneWidget);
-    // An empty library shows one empty state (DESIGN_SYSTEM §10.3): the empty Playlists and Folders
-    // sections are hidden, and New playlist / Add folder sit in the top bar's Import (+) menu.
+    // An empty library shows one empty state (DESIGN_SYSTEM §10.3): the empty Video playlists and Folders
+    // sections are hidden, and Add folder sits in the top bar's Import (+) menu (New video playlist sits
+    // there on the Videos tab).
     expect(find.byKey(const ValueKey('home-empty-state')), findsOneWidget);
-    expect(find.text('Playlists'), findsNothing);
+    expect(find.text('Video Playlists'), findsNothing);
     expect(find.text('Folders'), findsNothing);
     expect(find.text('Continue watching'), findsNothing);
     await tester.tap(find.tooltip(HomeChromeLabels.import));
     await pumpFrames(tester);
-    expect(find.text('New playlist'), findsOneWidget);
+    expect(find.text('New Video Playlist'), findsNothing);
     expect(find.text('Add folder'), findsOneWidget);
     await tester.tapAt(Offset.zero);
     await pumpFrames(tester);
@@ -75,16 +76,16 @@ void main() {
       matching: find.byType(EditableText),
     );
     await tester.enterText(field, 'not a url');
-    await tester.tap(find.widgetWithText(DovoButton, 'Play'));
+    await tester.tap(find.widgetWithText(DovoButton, 'Open'));
     await pumpFrames(tester);
-    final error = MediaUrl.validationError('not a url')!;
+    final error = MediaUrl.linkValidationError('not a url')!;
     expect(find.text(error), findsOneWidget);
     expect(find.byType(DovoPlayerScreen), findsNothing);
 
     await tester.enterText(field, url);
     await pumpFrames(tester);
     expect(find.text(error), findsNothing, reason: 'the error re-checks live after the first submit');
-    await tester.tap(find.widgetWithText(DovoButton, 'Play'));
+    await tester.tap(find.widgetWithText(DovoButton, 'Open'));
     await pumpFrames(tester);
 
     expect(find.byType(DovoPlayerScreen), findsOneWidget);

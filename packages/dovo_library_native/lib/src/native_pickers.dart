@@ -120,7 +120,7 @@ PickedItem pickedItemFromMessage(PickedItemMsg m) => PickedItem(
 
 /// The system pickers and the streamed copy over the plugin's Pigeon surface. Every call throws
 /// [LibraryNativeException]; `notSupportedOnDevice` where a platform has no such picker (Windows
-/// and Linux use the app's `file_selector` instead).
+/// and Linux use `DovoPlatform.files` instead).
 final class NativePickers {
   /// The pickers of the default engine; tests pass a mock [binaryMessenger] and an [events] hub.
   NativePickers({BinaryMessenger? binaryMessenger, String messageChannelSuffix = '', LibraryEventHub? events})

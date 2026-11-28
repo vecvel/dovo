@@ -163,11 +163,11 @@ class DovoButton extends StatelessWidget implements DovoEdgeBleed {
 
   ({double height, double hPad, double fontSize, double iconSize, double gap, BorderRadius radius}) get _metrics =>
       switch (size) {
-        DovoButtonSize.sm => (height: 32.0, hPad: 12.0, fontSize: 13.0, iconSize: 16.0, gap: 6.0, radius: DovoRadius.thumbAll),
-        DovoButtonSize.md => (height: 40.0, hPad: 16.0, fontSize: 15.0, iconSize: 18.0, gap: 8.0, radius: DovoRadius.controlAll),
-        DovoButtonSize.lg => (height: 48.0, hPad: 20.0, fontSize: 15.0, iconSize: 20.0, gap: 8.0, radius: DovoRadius.controlAll),
+        DovoButtonSize.sm => (height: DovoControlSizes.compact, hPad: 12.0, fontSize: 13.0, iconSize: DovoIconSizes.sm, gap: 6.0, radius: DovoRadius.thumbAll),
+        DovoButtonSize.md => (height: DovoControlSizes.md, hPad: 16.0, fontSize: 15.0, iconSize: DovoIconSizes.md, gap: 8.0, radius: DovoRadius.controlAll),
+        DovoButtonSize.lg => (height: DovoControlSizes.lg, hPad: 20.0, fontSize: 15.0, iconSize: DovoIconSizes.lg, gap: 8.0, radius: DovoRadius.controlAll),
         DovoButtonSize.field =>
-          (height: DovoSpacing.controlHeight, hPad: 16.0, fontSize: 15.0, iconSize: 18.0, gap: 8.0, radius: DovoRadius.controlAll),
+          (height: DovoSpacing.controlHeight, hPad: 16.0, fontSize: 15.0, iconSize: DovoIconSizes.md, gap: 8.0, radius: DovoRadius.controlAll),
       };
 
   @override

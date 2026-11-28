@@ -47,7 +47,7 @@ void main() {
   group('SourceHint', () {
     test('codes round-trip; unknown codes decode to unknown', () {
       expect(SourceHint.values.map((s) => s.code),
-          ['photos', 'files', 'openWith', 'shareExtension', 'linkedFolder', 'editorExport', 'player', 'unknown']);
+          ['photos', 'files', 'openWith', 'shareExtension', 'linkedFolder', 'editorExport', 'player', 'wifiShare', 'unknown']);
       for (final s in SourceHint.values) {
         expect(SourceHint.decode(s.code), s);
       }

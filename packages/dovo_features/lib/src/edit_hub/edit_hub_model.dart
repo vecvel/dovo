@@ -23,52 +23,58 @@ const int editHubRecentLimit = 10;
 /// A photo tool of the hub.
 enum EditHubPhotoTool {
   /// The photo viewer's Save rotated copy.
-  rotateCopy('Rotate photo', DovoIcons.rotateRight),
+  rotateCopy('Rotate photo', 'Save a turned copy', DovoIcons.rotateRight),
 
   /// HOM-28's merge of photos as pages.
-  mergeIntoPdf('Photos to PDF', DovoIcons.pdf),
+  mergeIntoPdf('Photos to PDF', 'Make one PDF from photos', DovoIcons.pdf),
 
   /// The photo editor (S8; hidden until `editHubPhotoEditorEnabled`).
-  editPhoto('Edit photo', DovoIcons.editPhoto);
+  editPhoto('Edit photo', 'Crop, adjust and filter', DovoIcons.editPhoto);
 
-  const EditHubPhotoTool(this.label, this.icon);
+  const EditHubPhotoTool(this.label, this.subtitle, this.icon);
 
-  /// The tile's label.
+  /// The row's title.
   final String label;
 
-  /// The tile's glyph.
+  /// The row's line under the title: what the tool does.
+  final String subtitle;
+
+  /// The row's glyph.
   final IconData icon;
 
-  /// The tile's key.
+  /// The row's key.
   ValueKey<String> get key => ValueKey('edit-hub-photo-$name');
 }
 
 /// A PDF tool of the hub (S4).
 enum EditHubDocumentTool {
   /// Merge PDFs (HOM-28).
-  merge('Merge PDFs', DovoIcons.merge),
+  merge('Merge PDFs', 'Join PDFs into one', DovoIcons.merge),
 
   /// Organise pages (HOM-28).
-  organise('Organise pages', DovoIcons.grid),
+  organise('Organise pages', 'Reorder, rotate and remove pages', DovoIcons.grid),
 
   /// Annotate (HOM-29).
-  annotate('Annotate', DovoIcons.annotate),
+  annotate('Annotate', 'Highlight, draw and add notes', DovoIcons.annotate),
 
   /// Sign (HOM-30).
-  sign('Sign', DovoIcons.sign),
+  sign('Sign', 'Add your signature to a PDF', DovoIcons.sign),
 
   /// Compress (HOM-31).
-  compress('Compress', DovoIcons.compress);
+  compress('Compress', 'Make a PDF smaller', DovoIcons.compress);
 
-  const EditHubDocumentTool(this.label, this.icon);
+  const EditHubDocumentTool(this.label, this.subtitle, this.icon);
 
-  /// The tile's label.
+  /// The row's title.
   final String label;
 
-  /// The tile's glyph.
+  /// The row's line under the title: what the tool does.
+  final String subtitle;
+
+  /// The row's glyph.
   final IconData icon;
 
-  /// The tile's key.
+  /// The row's key.
   ValueKey<String> get key => ValueKey('edit-hub-document-$name');
 }
 

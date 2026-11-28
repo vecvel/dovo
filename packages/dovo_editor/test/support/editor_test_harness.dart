@@ -12,6 +12,7 @@
 import 'package:material_ui/material_ui.dart' show MaterialApp;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/app/editor_prefs.dart';
 import 'package:dovo_editor/src/app/editor_providers.dart';
@@ -23,6 +24,22 @@ import 'package:dovo_transcription/testing.dart';
 import 'fake_media_pool_service.dart';
 import 'fake_project_repository.dart';
 import 'surface_matrix.dart';
+
+/// Combines [overrides] using last-write-wins per provider (Riverpod 3 asserts on duplicates).
+List<Override> mergeEditorOverrides(Iterable<Override> overrides) {
+  final seen = <Object, int>{};
+  final out = <Override>[];
+  for (final override in overrides) {
+    final idx = seen[override.origin];
+    if (idx != null) {
+      out[idx] = override;
+    } else {
+      seen[override.origin] = out.length;
+      out.add(override);
+    }
+  }
+  return out;
+}
 
 /// Fakes for every root provider plus helpers to pump editor surfaces.
 class EditorTestHarness {
@@ -66,14 +83,14 @@ class EditorTestHarness {
   int openProjectsRequests = 0;
 
   /// The root overrides (ARCH §17.3) followed by [extraOverrides].
-  List<Override> get overrides => [
+  List<Override> get overrides => mergeEditorOverrides([
         editorEngineProvider.overrideWithValue(engine),
         projectRepositoryProvider.overrideWithValue(repository),
         mediaPoolServiceProvider.overrideWithValue(mediaPool),
         transcriptionServiceProvider.overrideWithValue(transcription),
         editorPrefsProvider.overrideWithValue(prefs),
         ...extraOverrides,
-      ];
+      ]);
 
   /// A container with [overrides] for unit tests of providers and controllers; disposed at the end
   /// of the test.
@@ -85,7 +102,7 @@ class EditorTestHarness {
 
   /// [home] inside the harness' ProviderScope and a dark Dovo app for [surface].
   Widget app(Widget home, {EditorSurface surface = SurfaceMatrix.phone}) =>
-      ProviderScope(overrides: overrides, child: surfaceApp(surface, home));
+      ProviderScope(key: ObjectKey(this), overrides: overrides, child: surfaceApp(surface, home));
 
   /// Sizes the view for [surface] and pumps [home] in the harness.
   Future<void> pumpApp(WidgetTester tester, Widget home, {EditorSurface surface = SurfaceMatrix.phone}) async {

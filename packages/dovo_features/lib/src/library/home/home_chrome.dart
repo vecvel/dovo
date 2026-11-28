@@ -67,7 +67,10 @@ class HomeTopBar extends StatelessWidget {
       height: homeTopBarRowHeight(context),
       child: Row(
         children: [
-          DovoLogo(key: const ValueKey('home-title-logo'), size: compact ? 28 : 32),
+          DovoLogo(
+            key: const ValueKey('home-title-logo'),
+            size: compact ? DovoControlSizes.compactLogo : DovoControlSizes.compact,
+          ),
           const SizedBox(width: DovoSpacing.sm),
           Expanded(
             child: Semantics(
@@ -92,8 +95,137 @@ class HomeTopBar extends StatelessWidget {
   }
 }
 
+/// Animated Wi-Fi broadcast button shown left of [HomeImportButton] while a Wi-Fi share is active.
+/// Drawn bare (no circle background) with waves sweeping bottom-to-top from [DovoColors.surfaceElevated]
+/// into [DovoColors.primaryLight].
+class HomeWifiShareButton extends StatefulWidget {
+  const HomeWifiShareButton({
+    super.key,
+    required this.onPressed,
+    this.tooltip = 'Sharing on Wi-Fi',
+  });
+
+  final VoidCallback onPressed;
+  final String tooltip;
+
+  @override
+  State<HomeWifiShareButton> createState() => _HomeWifiShareButtonState();
+}
+
+class _HomeWifiShareButtonState extends State<HomeWifiShareButton> with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1500),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pulse.stop();
+      _pulse.value = 0;
+    } else if (!_pulse.isAnimating) {
+      _pulse.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hit = context.isTouchPlatform ? math.max(DovoIconButton.toolbarSize, DovoSpacing.minTapTarget) : DovoIconButton.toolbarSize;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return DovoPressable.builder(
+      key: const ValueKey('home-wifi-share'),
+      onTap: widget.onPressed,
+      tooltip: widget.tooltip,
+      semanticLabel: widget.tooltip,
+      builder: (context, state) => SizedBox(
+        width: hit,
+        height: hit,
+        child: Center(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: state.focused ? Border.fromBorderSide(DovoBorders.focus) : null,
+            ),
+            child: SizedBox.square(
+              dimension: DovoIconButton.toolbarSize,
+              child: Center(
+                child: SizedBox.square(
+                  dimension: DovoIconSizes.lg,
+                  child: CustomPaint(
+                    painter: _WifiWavePainter(animation: _pulse, reduceMotion: reduceMotion),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WifiWavePainter extends CustomPainter {
+  _WifiWavePainter({required this.animation, required this.reduceMotion}) : super(repaint: animation);
+
+  final Animation<double> animation;
+  final bool reduceMotion;
+
+  static final DovoIconDrawing _drawing = DovoIcons.network.drawing;
+  static final List<Path> _strokeWaves = () {
+    final arcPaths = [
+      for (final metric in DovoIconPainter.pathsOf(_drawing)[0].computeMetrics()) metric.extractPath(0, metric.length),
+    ]..sort((a, b) => b.getBounds().bottom.compareTo(a.getBounds().bottom));
+    return arcPaths;
+  }();
+  static final Path _dotPath = DovoIconPainter.pathsOf(_drawing)[1];
+
+  Color _colorForLevel(int level) {
+    if (reduceMotion) return DovoColors.primaryLight;
+    final t = animation.value;
+    final fadeOut = t <= 0.68 ? 1.0 : ((0.94 - t) / 0.26).clamp(0.0, 1.0);
+    final riseStart = level * 0.12;
+    final rise = ((t - riseStart) / 0.20).clamp(0.0, 1.0);
+    final intensity = rise * fadeOut;
+    return Color.lerp(DovoColors.surfaceElevated, DovoColors.primaryLight, intensity)!;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final scale = math.min(size.width, size.height) / 24;
+    canvas.save();
+    canvas.translate((size.width - 24 * scale) / 2, (size.height - 24 * scale) / 2);
+    canvas.scale(scale);
+
+    canvas.drawPath(_dotPath, Paint()..isAntiAlias = true..color = _colorForLevel(0));
+
+    final strokeWidth = _drawing.paths[0].width;
+    for (var i = 0; i < _strokeWaves.length; i++) {
+      final paint = Paint()
+        ..isAntiAlias = true
+        ..color = _colorForLevel(i + 1)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = strokeWidth
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+      canvas.drawPath(_strokeWaves[i], paint);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_WifiWavePainter old) => old.animation != animation || old.reduceMotion != reduceMotion;
+}
+
 /// The Import (+) toolbar circle: an accent glyph that opens [entries] (Open file, Open folder,
-/// Open link, New playlist, Add folder and, with the Files Home, Import to Dovo…).
+/// Open link, New video playlist, Add folder and, with the Files Home, Import to Dovo…).
 class HomeImportButton extends StatelessWidget {
   /// The button; [entries] are the menu's rows.
   const HomeImportButton({super.key, required this.entries});
@@ -362,10 +494,13 @@ class _TabBarButton extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (item.glyph case final glyph?)
-                DovoTabGlyph(glyph, size: 22, color: color)
+                DovoTabGlyph(glyph, size: DovoIconSizes.xl, color: color)
               else
                 // The 20 pt icons sit in a 22 pt slot, so every item's label shares one baseline.
-                SizedBox.square(dimension: 22, child: Center(child: DovoIcon(item.icon, size: 20, color: color))),
+                SizedBox.square(
+                  dimension: DovoIconSizes.xl,
+                  child: Center(child: DovoIcon(item.icon, size: DovoIconSizes.lg, color: color)),
+                ),
               const SizedBox(height: 2),
               Text(
                 item.label,

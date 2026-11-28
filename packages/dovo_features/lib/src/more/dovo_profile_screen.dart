@@ -332,7 +332,7 @@ class _DovoProfileScreenState extends ConsumerState<DovoProfileScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Clearing removes your profile from this device. Your videos, history and playlists are not '
+                    'Clearing removes your profile from this device. Your videos, history and Video Playlists are not '
                     'affected.',
                     style: DovoTextStyles.caption.copyWith(fontSize: 13, height: 1.35),
                   ),

@@ -101,6 +101,6 @@ final class EditorTierDefaults {
 
 /// The tier defaults of this device ([EditorTierDefaults.fallback] until capabilities are known).
 final editorTierDefaultsProvider = Provider<EditorTierDefaults>((ref) {
-  final caps = ref.watch(editorCapabilitiesProvider).valueOrNull;
+  final caps = ref.watch(editorCapabilitiesProvider).value;
   return caps == null ? EditorTierDefaults.fallback : EditorTierDefaults.of(caps);
 }, name: 'editorTierDefaultsProvider');

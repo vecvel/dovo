@@ -200,26 +200,47 @@ class SystemPhotosState {
 }
 
 /// Lists the system photo library for the Photos tab.
-class SystemPhotosController extends StateNotifier<SystemPhotosState> {
+class SystemPhotosController extends Notifier<SystemPhotosState> {
   /// A controller over [library] on [platform]; a null [library] or [platform] keeps it empty
   /// and unavailable.
   SystemPhotosController({
-    required this.library,
+    required SystemPhotoLibrary? library,
     required SystemPhotoPlatform? platform,
     this.pageSize = 200,
     this.detailBatchSize = 48,
   })  : assert(pageSize > 0 && pageSize <= 500),
         assert(detailBatchSize > 0),
-        super(SystemPhotosState(platform: library == null ? null : platform));
+        _overrideLibrary = library,
+        _overridePlatform = platform,
+        _fromRef = false;
+
+  SystemPhotosController._fromRef()
+      : _overrideLibrary = null,
+        _overridePlatform = null,
+        _fromRef = true,
+        pageSize = 200,
+        detailBatchSize = 48;
+
+  final SystemPhotoLibrary? _overrideLibrary;
+  final SystemPhotoPlatform? _overridePlatform;
+  final bool _fromRef;
 
   /// The native library, or null where there is none.
-  final SystemPhotoLibrary? library;
+  late final SystemPhotoLibrary? library =
+      _fromRef ? ref.watch(systemPhotoLibraryProvider) : _overrideLibrary;
 
   /// Assets per page (the platform caps it at 500).
   final int pageSize;
 
   /// Assets per `fetchAssets` call when filling cheap page records.
   final int detailBatchSize;
+
+  @override
+  SystemPhotosState build() {
+    ref.onDispose(_disposeController);
+    final p = _fromRef ? systemPhotoPlatformFor(defaultTargetPlatform) : _overridePlatform;
+    return SystemPhotosState(platform: library == null ? null : p);
+  }
 
   /// Filled items by id, with the modification time they were filled at (reused by reloads
   /// while the asset is unmodified).
@@ -243,9 +264,9 @@ class SystemPhotosController extends StateNotifier<SystemPhotosState> {
     if (lib == null || _platform == null) return;
     try {
       final status = await lib.authorizationStatus();
-      if (mounted) state = state.copyWith(authorization: status, clearError: true);
+      if (ref.mounted) state = state.copyWith(authorization: status, clearError: true);
     } on LibraryNativeException catch (e) {
-      if (mounted) state = state.copyWith(error: e.code);
+      if (ref.mounted) state = state.copyWith(error: e.code);
     }
   }
 
@@ -257,7 +278,7 @@ class SystemPhotosController extends StateNotifier<SystemPhotosState> {
     try {
       var status = await lib.authorizationStatus();
       if (status == PhotoLibraryAuthorization.notDetermined) status = await lib.requestAuthorization();
-      if (!mounted) return status;
+      if (!ref.mounted) return status;
       state = state.copyWith(authorization: status, opened: true, clearError: true);
       if (!status.canRead) {
         state = state.copyWith(items: const [], totalCount: 0);
@@ -267,7 +288,7 @@ class SystemPhotosController extends StateNotifier<SystemPhotosState> {
       await reload();
       return status;
     } on LibraryNativeException catch (e) {
-      if (mounted) state = state.copyWith(error: e.code, opened: true);
+      if (ref.mounted) state = state.copyWith(error: e.code, opened: true);
       return state.authorization;
     }
   }
@@ -311,7 +332,7 @@ class SystemPhotosController extends StateNotifier<SystemPhotosState> {
         limit: pageSize,
         changeToken: state.changeToken,
       );
-      if (!mounted || epoch != _epoch) return;
+      if (!ref.mounted || epoch != _epoch) return;
       if (page.tokenStale) {
         state = state.copyWith(loading: false);
         unawaited(reload());
@@ -326,7 +347,7 @@ class SystemPhotosController extends StateNotifier<SystemPhotosState> {
       );
       _queueDetails(page.assets, platform);
     } on LibraryNativeException catch (e) {
-      if (mounted && epoch == _epoch) state = state.copyWith(loading: false, error: e.code);
+      if (ref.mounted && epoch == _epoch) state = state.copyWith(loading: false, error: e.code);
     }
   }
 
@@ -358,7 +379,7 @@ class SystemPhotosController extends StateNotifier<SystemPhotosState> {
             limit: pageSize,
             changeToken: token,
           );
-          if (!mounted || epoch != _epoch) return;
+          if (!ref.mounted || epoch != _epoch) return;
           if (page.tokenStale) {
             stale = true;
             break;
@@ -378,12 +399,12 @@ class SystemPhotosController extends StateNotifier<SystemPhotosState> {
       state = state.copyWith(items: items, totalCount: total, changeToken: token, loading: false, clearError: true);
       _queueDetails(assets, platform);
     } on LibraryNativeException catch (e) {
-      if (mounted && epoch == _epoch) state = state.copyWith(loading: false, error: e.code);
+      if (ref.mounted && epoch == _epoch) state = state.copyWith(loading: false, error: e.code);
     }
   }
 
   void _onChange(SystemPhotoChange change) {
-    if (!mounted || !state.opened) return;
+    if (!ref.mounted || !state.opened) return;
     final shifts = !change.incremental || change.inserted.isNotEmpty || change.removed.isNotEmpty || change.changeToken != state.changeToken;
     if (shifts) {
       unawaited(reload());
@@ -399,16 +420,16 @@ class SystemPhotosController extends StateNotifier<SystemPhotosState> {
     final epoch = _epoch;
     try {
       final fresh = {for (final item in _items(await lib.fetchAssets(ids), platform)) item.id: item};
-      if (!mounted || epoch != _epoch || fresh.isEmpty) return;
+      if (!ref.mounted || epoch != _epoch || fresh.isEmpty) return;
       _filled.addAll(fresh);
       state = state.copyWith(items: [for (final item in state.items) fresh[item.id] ?? item]);
     } on LibraryNativeException catch (e) {
-      if (mounted) state = state.copyWith(error: e.code);
+      if (ref.mounted) state = state.copyWith(error: e.code);
     }
   }
 
   void _onAuthorization(PhotoLibraryAuthorization status) {
-    if (!mounted) return;
+    if (!ref.mounted) return;
     state = state.copyWith(authorization: status);
     if (status.canRead) {
       unawaited(reload());
@@ -428,7 +449,7 @@ class SystemPhotosController extends StateNotifier<SystemPhotosState> {
       await lib.presentLimitedLibraryPicker();
       await reload();
     } on LibraryNativeException catch (e) {
-      if (mounted && e.code != LibraryNativeErrorCode.cancelled) state = state.copyWith(error: e.code);
+      if (ref.mounted && e.code != LibraryNativeErrorCode.cancelled) state = state.copyWith(error: e.code);
     }
   }
 
@@ -480,7 +501,7 @@ class SystemPhotosController extends StateNotifier<SystemPhotosState> {
     final lib = library;
     final platform = _platform;
     if (lib == null || platform == null) return;
-    while (mounted && _pendingDetails.isNotEmpty) {
+    while (ref.mounted && _pendingDetails.isNotEmpty) {
       final epoch = _epoch;
       final take = _pendingDetails.length < detailBatchSize ? _pendingDetails.length : detailBatchSize;
       final ids = _pendingDetails.sublist(0, take);
@@ -492,7 +513,7 @@ class SystemPhotosController extends StateNotifier<SystemPhotosState> {
         // The cells keep their cheap records; a later reload queues them again.
         continue;
       }
-      if (!mounted) return;
+      if (!ref.mounted) return;
       if (epoch != _epoch) continue;
       final fresh = <ItemId, MediaItem>{};
       for (final a in assets) {
@@ -508,14 +529,12 @@ class SystemPhotosController extends StateNotifier<SystemPhotosState> {
     }
   }
 
-  @override
-  void dispose() {
+  void _disposeController() {
     _epoch++;
     _pendingDetails.clear();
     unawaited(_changes?.cancel());
     unawaited(_authorizations?.cancel());
     if (_observing) unawaited(library?.stopObserving().catchError((Object _) {}));
-    super.dispose();
   }
 }
 
@@ -527,9 +546,6 @@ final systemPhotoLibraryProvider = Provider<SystemPhotoLibrary?>((ref) {
 
 /// The system photos of the Photos tab. Call `SystemPhotosController.open` when the tab's system
 /// view first shows, `loadMore` near the end of the grid.
-final systemPhotosControllerProvider = StateNotifierProvider<SystemPhotosController, SystemPhotosState>(
-  (ref) => SystemPhotosController(
-    library: ref.watch(systemPhotoLibraryProvider),
-    platform: systemPhotoPlatformFor(defaultTargetPlatform),
-  ),
+final systemPhotosControllerProvider = NotifierProvider<SystemPhotosController, SystemPhotosState>(
+  SystemPhotosController._fromRef,
 );

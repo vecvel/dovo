@@ -20,7 +20,7 @@ bool get canPickFolders => PlatformBridge.supportsDirectoryPicking;
 /// Lets the user pick videos and returns playable refs; empty when cancelled.
 ///
 /// On iOS/Android the picked temporary copies are moved into the app's Documents/Imported
-/// folder first so history and playlists keep working. Throws [MediaPickerException].
+/// folder first so history and video playlists keep working. Throws [MediaPickerException].
 Future<List<MediaRef>> pickVideoRefs({LibraryStorage? storage}) async {
   final List<String> picked;
   try {

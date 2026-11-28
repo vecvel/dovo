@@ -347,13 +347,13 @@ void main() {
     final env = await LibraryTestEnv.create();
     await tester.pumpWidget(libraryTestApp(
       env,
-      DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenPlaylist: (_) {}),
+      DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenVideoPlaylist: (_) {}),
     ));
     await pumpFrames(tester);
     HomeTab? selected() => tester.widget<HomeTabStrip>(find.byKey(const ValueKey('home-tab-strip'))).selected;
     expect(selected(), HomeTab.home);
     final container = ProviderScope.containerOf(tester.element(find.byType(DovoHomeScreen)));
-    container.read(homeTabRequestProvider.notifier).state = HomeTab.photos;
+    container.read(homeTabRequestProvider.notifier).set(HomeTab.photos);
     await pumpFrames(tester);
     expect(selected(), HomeTab.photos);
     expect(container.read(homeTabRequestProvider), isNull);

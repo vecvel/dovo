@@ -3,33 +3,52 @@ import 'package:flutter/services.dart';
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
-/// Asks for a stream or video link; resolves to the parsed remote ref, or null when cancelled.
-Future<MediaRef?> showDovoOpenLinkDialog(
-  BuildContext context, {
-  String title = 'Open link',
-  String confirmLabel = 'Play',
-  IconData confirmIcon = DovoIcons.play,
-}) {
-  return showDovoDialog<MediaRef>(
-    context,
-    builder: (context) => _DovoOpenLinkDialog(
-      title: title,
-      confirmLabel: confirmLabel,
-      confirmIcon: confirmIcon,
-    ),
-  );
-}
+/// Asks for a link of any kind (a video, a stream, a photo or a document); resolves to the parsed
+/// ref ([MediaUrl.tryParseLink]), or null when cancelled. `openAnyLink` opens it.
+Future<MediaRef?> showDovoOpenLinkDialog(BuildContext context) => showDovoDialog<MediaRef>(
+      context,
+      builder: (context) => const _DovoOpenLinkDialog(
+        title: 'Open link',
+        message: 'Paste the address of a video, stream, photo or document: HTTP(S), HLS, DASH, RTSP, RTMP and more.',
+        hint: 'https://example.com/file',
+        confirmLabel: 'Open',
+        confirmIcon: DovoIcons.openExternal,
+        anyKind: true,
+      ),
+    );
+
+/// Asks for a stream or video link to add to a video playlist; resolves to the parsed playable ref
+/// ([MediaUrl.tryParse]), or null when cancelled.
+Future<MediaRef?> showDovoAddLinkDialog(BuildContext context) => showDovoDialog<MediaRef>(
+      context,
+      builder: (context) => const _DovoOpenLinkDialog(
+        title: 'Add link',
+        message: 'Paste the address of a video or live stream: HTTP(S), HLS, DASH, RTSP, RTMP and more.',
+        hint: 'https://example.com/video.mp4',
+        confirmLabel: 'Add',
+        confirmIcon: DovoIcons.add,
+        anyKind: false,
+      ),
+    );
 
 class _DovoOpenLinkDialog extends StatefulWidget {
   const _DovoOpenLinkDialog({
     required this.title,
+    required this.message,
+    required this.hint,
     required this.confirmLabel,
     required this.confirmIcon,
+    required this.anyKind,
   });
 
   final String title;
+  final String message;
+  final String hint;
   final String confirmLabel;
   final IconData confirmIcon;
+
+  /// Any link ([MediaUrl.tryParseLink]) rather than a playable one ([MediaUrl.tryParse]).
+  final bool anyKind;
 
   @override
   State<_DovoOpenLinkDialog> createState() => _DovoOpenLinkDialogState();
@@ -57,14 +76,18 @@ class _DovoOpenLinkDialogState extends State<_DovoOpenLinkDialog> {
     super.dispose();
   }
 
+  String? _validate(String text) => widget.anyKind ? MediaUrl.linkValidationError(text) : MediaUrl.validationError(text);
+
+  MediaRef? _parse(String text) => widget.anyKind ? MediaUrl.tryParseLink(text) : MediaUrl.tryParse(text);
+
   void _onChanged(String _) {
     if (!_attempted) return;
-    setState(() => _error = MediaUrl.validationError(_controller.text));
+    setState(() => _error = _validate(_controller.text));
   }
 
   void _submit() {
-    final error = MediaUrl.validationError(_controller.text);
-    final media = error == null ? MediaUrl.tryParse(_controller.text) : null;
+    final error = _validate(_controller.text);
+    final media = error == null ? _parse(_controller.text) : null;
     if (media == null) {
       setState(() {
         _attempted = true;
@@ -92,14 +115,14 @@ class _DovoOpenLinkDialogState extends State<_DovoOpenLinkDialog> {
     return DovoDialog(
       icon: DovoIcons.link,
       title: widget.title,
-      message: 'Paste the address of a video or live stream: HTTP(S), HLS, DASH, RTSP, RTMP and more.',
+      message: widget.message,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           DovoTextField(
             controller: _controller,
-            hint: 'https://example.com/video.mp4',
+            hint: widget.hint,
             prefixIcon: DovoIcons.link,
             errorText: _error,
             autofocus: true,

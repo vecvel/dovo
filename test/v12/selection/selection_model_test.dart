@@ -11,6 +11,7 @@ import 'package:dovo_features/src/library/home/home_callbacks.dart';
 import 'package:dovo_features/src/library/selection/selection_bar.dart';
 import 'package:dovo_library/dovo_library.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'selection_fixtures.dart';
@@ -30,50 +31,62 @@ List<String> actionIds(HomeSelection selection,
 
 void main() {
   group('HomeSelectionController', () {
+    HomeSelectionController controller(ProviderContainer container) => container.read(homeSelectionProvider.notifier);
+    HomeSelection readState(ProviderContainer container) => container.read(homeSelectionProvider);
+    ProviderContainer mount() {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      return container;
+    }
+
     test('toggle keeps pick order and drops on second tap', () {
-      final c = HomeSelectionController();
+      final container = mount();
+      final c = controller(container);
       c.toggle(video(3));
       c.toggle(photo(1));
       c.toggle(video(2));
-      expect(ids(c.state.items), ['fe_video3', 'fe_photo1', 'fe_video2']);
+      expect(ids(readState(container).items), ['fe_video3', 'fe_photo1', 'fe_video2']);
       c.toggle(photo(1));
-      expect(ids(c.state.items), ['fe_video3', 'fe_video2']);
+      expect(ids(readState(container).items), ['fe_video3', 'fe_video2']);
       c.toggle(photo(1));
-      expect(ids(c.state.items), ['fe_video3', 'fe_video2', 'fe_photo1']);
-      expect(c.state.orderOf(photo(1)), 3);
-      expect(c.state.orderOf(photo(9)), isNull);
+      expect(ids(readState(container).items), ['fe_video3', 'fe_video2', 'fe_photo1']);
+      expect(readState(container).orderOf(photo(1)), 3);
+      expect(readState(container).orderOf(photo(9)), isNull);
     });
 
     test('items compare by id, so the same file from two tabs is one entry', () {
-      final c = HomeSelectionController();
+      final container = mount();
+      final c = controller(container);
       c.select(photo(1));
       c.select(photo(1, uri: '/elsewhere.jpg'));
-      expect(c.state.length, 1);
+      expect(readState(container).length, 1);
       expect(HomeSelection.of([photo(1), photo(2), photo(1)]).length, 2);
     });
 
     test('select all in a group appends the missing ones, then deselects all', () {
-      final c = HomeSelectionController();
+      final container = mount();
+      final c = controller(container);
       c.select(photo(2));
       final groupItems = [photo(1), photo(2), photo(3)];
       c.toggleAll(groupItems);
-      expect(ids(c.state.items), ['fe_photo2', 'fe_photo1', 'fe_photo3']);
-      expect(c.state.containsAll(groupItems), isTrue);
+      expect(ids(readState(container).items), ['fe_photo2', 'fe_photo1', 'fe_photo3']);
+      expect(readState(container).containsAll(groupItems), isTrue);
       c.select(video(1));
       c.toggleAll(groupItems);
-      expect(ids(c.state.items), ['fe_video1']);
+      expect(ids(readState(container).items), ['fe_video1']);
       c.toggleAll(const []);
-      expect(ids(c.state.items), ['fe_video1']);
+      expect(ids(readState(container).items), ['fe_video1']);
     });
 
     test('removeIds drops vanished items; clear leaves selection mode', () {
-      final c = HomeSelectionController()
+      final container = mount();
+      final c = controller(container)
         ..select(photo(1))
         ..select(video(1));
       c.removeIds({photo(1).id});
-      expect(ids(c.state.items), ['fe_video1']);
+      expect(ids(readState(container).items), ['fe_video1']);
       c.clear();
-      expect(c.state.isActive, isFalse);
+      expect(readState(container).isActive, isFalse);
     });
 
     test('toString never prints names or paths', () {
@@ -128,12 +141,12 @@ void main() {
       expect(actionIds(HomeSelection.of([photo(1)]), photos: true), ['media/montage', 'media/batch-edit', 'media/play']);
     });
 
-    test('videos only: montage, play, add to playlist', () {
-      expect(actionIds(HomeSelection.of([video(1), video(2)])), ['media/montage', 'media/play', 'media/add-to-playlist']);
+    test('videos only: montage, play, add to Video Playlist', () {
+      expect(actionIds(HomeSelection.of([video(1), video(2)])), ['media/montage', 'media/play', 'media/add-to-video-playlist']);
     });
 
-    test('mixed photos and videos: montage, play, add to playlist; no batch edit', () {
-      expect(actionIds(HomeSelection.of([photo(1), video(1)])), ['media/montage', 'media/play', 'media/add-to-playlist']);
+    test('mixed photos and videos: montage, play, add to Video Playlist; no batch edit', () {
+      expect(actionIds(HomeSelection.of([photo(1), video(1)])), ['media/montage', 'media/play', 'media/add-to-video-playlist']);
     });
 
     test('documents (alone or mixed) get no media group', () {
@@ -143,7 +156,7 @@ void main() {
 
     test('editor actions are hidden on desktop and when their callback is null', () {
       for (final p in [TargetPlatform.macOS, TargetPlatform.windows, TargetPlatform.linux]) {
-        expect(actionIds(HomeSelection.of([photo(1), video(1)]), platform: p), ['media/play', 'media/add-to-playlist']);
+        expect(actionIds(HomeSelection.of([photo(1), video(1)]), platform: p), ['media/play', 'media/add-to-video-playlist']);
         expect(actionIds(HomeSelection.of([photo(1)]), platform: p), isEmpty);
       }
       expect(actionIds(HomeSelection.of([photo(1)]), platform: TargetPlatform.android), ['media/montage', 'media/batch-edit']);

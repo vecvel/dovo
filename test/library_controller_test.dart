@@ -38,14 +38,24 @@ void main() {
     session = SessionRepository(prefs);
   });
 
-  Future<LibraryController> loaded() async {
-    final controller = LibraryController(repo, session);
-    addTearDown(controller.dispose);
-    await controller.refresh();
-    return controller;
+  ({ProviderContainer container, LibraryController controller}) mount() {
+    final c = ProviderContainer(overrides: [
+      libraryRepositoryProvider.overrideWithValue(repo),
+      sessionRepositoryProvider.overrideWithValue(session),
+      resumeFrameStoreProvider.overrideWithValue(null),
+    ]);
+    c.listen(libraryControllerProvider, (_, __) {});
+    addTearDown(c.dispose);
+    return (container: c, controller: c.read(libraryControllerProvider.notifier));
   }
 
-  test('loads history with resume points and missing-file flags, playlists and folders', () async {
+  Future<({ProviderContainer container, LibraryController controller})> loaded() async {
+    final m = mount();
+    await m.controller.refresh();
+    return m;
+  }
+
+  test('loads history with resume points and missing-file flags, Video Playlists and folders', () async {
     final local = _ref(existing);
     final missing = _ref('/nowhere/gone.mp4');
     final remote = _ref('https://example.com/live.m3u8', remote: true);
@@ -53,17 +63,17 @@ void main() {
       await repo.recordPlayed(item);
     }
     await session.saveResumePosition(local.id, const Duration(minutes: 10), const Duration(minutes: 40));
-    await repo.createPlaylist('Mix');
-    await repo.addToPlaylist('Mix', [local, remote]);
+    await repo.createVideoPlaylist('Mix');
+    await repo.addToVideoPlaylist('Mix', [local, remote]);
     await repo.addFolder(media.path);
 
-    final controller = LibraryController(repo, session);
-    addTearDown(controller.dispose);
-    expect(controller.state.isLoading, isTrue);
-    expect(controller.state.hasLoaded, isFalse);
+    final m = mount();
+    final controller = m.controller;
+    expect(m.container.read(libraryControllerProvider).isLoading, isTrue);
+    expect(m.container.read(libraryControllerProvider).hasLoaded, isFalse);
     await controller.refresh();
 
-    final state = controller.state;
+    final state = m.container.read(libraryControllerProvider);
     expect(state.hasLoaded, isTrue);
     expect(state.isLoading, isFalse);
     expect(state.error, isNull);
@@ -73,7 +83,7 @@ void main() {
     expect(state.recent[1].exists, isTrue, reason: 'links are always playable');
     expect(state.recent[2].exists, isFalse);
     expect(state.recent[2].resume, isNull);
-    expect(state.playlists, [const PlaylistSummary(name: 'Mix', itemCount: 2)]);
+    expect(state.videoPlaylists, [const VideoPlaylistSummary(name: 'Mix', itemCount: 2)]);
     expect(state.roots.single.path, media.path);
     expect(state.deviceFolder, isNull);
     expect(state.userFolders.single.path, media.path);
@@ -86,63 +96,66 @@ void main() {
     await repo.recordPlayed(b);
     await session.saveResumePosition(a.id, const Duration(minutes: 1), const Duration(minutes: 9));
     await session.saveResumePosition(b.id, const Duration(minutes: 2), const Duration(minutes: 9));
-    final controller = await loaded();
+    final m = await loaded();
 
-    await controller.removeFromHistory(b);
-    expect(controller.state.recent.map((r) => r.media), [a]);
+    await m.controller.removeFromHistory(b);
+    expect(m.container.read(libraryControllerProvider).recent.map((r) => r.media), [a]);
     expect(session.getResumeInfo(b.id), isNull);
     expect(session.getResumeInfo(a.id), isNotNull);
 
-    await controller.clearHistory();
-    expect(controller.state.recent, isEmpty);
+    await m.controller.clearHistory();
+    expect(m.container.read(libraryControllerProvider).recent, isEmpty);
     expect(repo.getRecentlyPlayed(), isEmpty);
     expect(session.getResumeInfo(a.id), isNull);
   });
 
-  test('playlist actions update summaries and bump the revision', () async {
-    final controller = await loaded();
-    final start = controller.state.playlistRevision;
+  test('Video Playlist actions update summaries and bump the revision', () async {
+    final m = await loaded();
+    final controller = m.controller;
+    final start = m.container.read(libraryControllerProvider).videoPlaylistRevision;
 
-    expect(await controller.createPlaylist('  Weekend  '), 'Weekend');
-    expect(controller.state.playlists, [const PlaylistSummary(name: 'Weekend', itemCount: 0)]);
-    expect(controller.state.playlistRevision, greaterThan(start));
+    expect(await controller.createVideoPlaylist('  Weekend  '), 'Weekend');
+    expect(m.container.read(libraryControllerProvider).videoPlaylists, [const VideoPlaylistSummary(name: 'Weekend', itemCount: 0)]);
+    expect(m.container.read(libraryControllerProvider).videoPlaylistRevision, greaterThan(start));
 
-    expect(await controller.addToPlaylist('Weekend', [_ref('/1.mkv'), _ref('/2.mkv'), _ref('/3.mkv')]), 3);
-    expect(await controller.addToPlaylist('Weekend', [_ref('/1.mkv')]), 0);
-    expect(controller.state.playlists.single.itemCount, 3);
+    expect(await controller.addToVideoPlaylist('Weekend', [_ref('/1.mkv'), _ref('/2.mkv'), _ref('/3.mkv')]), 3);
+    expect(await controller.addToVideoPlaylist('Weekend', [_ref('/1.mkv')]), 0);
+    expect(m.container.read(libraryControllerProvider).videoPlaylists.single.itemCount, 3);
 
-    await controller.movePlaylistItem('Weekend', 0, 2);
-    expect(controller.playlistItems('Weekend').map((m) => m.pathOrUri), ['/2.mkv', '/3.mkv', '/1.mkv']);
+    await controller.moveVideoPlaylistItem('Weekend', 0, 2);
+    expect(controller.videoPlaylistItems('Weekend').map((m) => m.pathOrUri), ['/2.mkv', '/3.mkv', '/1.mkv']);
 
-    await controller.removeFromPlaylist('Weekend', 1);
-    expect(controller.playlistItems('Weekend').map((m) => m.pathOrUri), ['/2.mkv', '/1.mkv']);
+    await controller.removeFromVideoPlaylist('Weekend', 1);
+    expect(controller.videoPlaylistItems('Weekend').map((m) => m.pathOrUri), ['/2.mkv', '/1.mkv']);
 
-    expect(await controller.renamePlaylist('Weekend', 'Late Night'), 'Late Night');
-    expect(controller.hasPlaylist('Weekend'), isFalse);
-    expect(controller.state.playlists, [const PlaylistSummary(name: 'Late Night', itemCount: 2)]);
+    expect(await controller.renameVideoPlaylist('Weekend', 'Late Night'), 'Late Night');
+    expect(controller.hasVideoPlaylist('Weekend'), isFalse);
+    expect(m.container.read(libraryControllerProvider).videoPlaylists, [const VideoPlaylistSummary(name: 'Late Night', itemCount: 2)]);
 
-    await controller.deletePlaylist('Late Night');
-    expect(controller.state.playlists, isEmpty);
+    await controller.deleteVideoPlaylist('Late Night');
+    expect(m.container.read(libraryControllerProvider).videoPlaylists, isEmpty);
   });
 
-  test('invalid playlist names surface PlaylistException messages', () async {
-    final controller = await loaded();
-    await controller.createPlaylist('Movies');
-    expect(controller.validatePlaylistName('movies'), contains('already used'));
-    expect(controller.validatePlaylistName('MOVIES', renaming: 'Movies'), isNull);
-    await expectLater(controller.createPlaylist('MOVIES'), throwsA(isA<PlaylistException>()));
-    await expectLater(controller.addToPlaylist('Missing', [_ref('/a.mkv')]), throwsA(isA<PlaylistException>()));
-    expect(controller.state.playlists, hasLength(1));
+  test('invalid Video Playlist names surface VideoPlaylistException messages', () async {
+    final m = await loaded();
+    final controller = m.controller;
+    await controller.createVideoPlaylist('Movies');
+    expect(controller.validateVideoPlaylistName('movies'), contains('already used'));
+    expect(controller.validateVideoPlaylistName('MOVIES', renaming: 'Movies'), isNull);
+    await expectLater(controller.createVideoPlaylist('MOVIES'), throwsA(isA<VideoPlaylistException>()));
+    await expectLater(controller.addToVideoPlaylist('Missing', [_ref('/a.mkv')]), throwsA(isA<VideoPlaylistException>()));
+    expect(m.container.read(libraryControllerProvider).videoPlaylists, hasLength(1));
   });
 
   test('folders are added once and removed from the library only', () async {
-    final controller = await loaded();
+    final m = await loaded();
+    final controller = m.controller;
     final folder = await controller.addFolder(media.path);
     await controller.addFolder(media.path);
-    expect(controller.state.roots, [folder]);
+    expect(m.container.read(libraryControllerProvider).roots, [folder]);
 
     await controller.removeFolder(media.path);
-    expect(controller.state.roots, isEmpty);
+    expect(m.container.read(libraryControllerProvider).roots, isEmpty);
     expect(File(existing).existsSync(), isTrue);
   });
 
@@ -151,19 +164,19 @@ void main() {
     addTearDown(() => documents.deleteSync(recursive: true));
     repo = LibraryRepository(prefs, storage: LibraryStorage(isMobile: true, documentsDirectory: () async => documents));
     await repo.addFolder(media.path);
-    final controller = await loaded();
+    final m = await loaded();
 
-    expect(controller.state.roots.map((r) => r.path), [documents.path, media.path]);
-    expect(controller.state.deviceFolder?.label, LibraryRepository.deviceFolderLabel);
-    expect(controller.state.userFolders.map((r) => r.path), [media.path]);
+    expect(m.container.read(libraryControllerProvider).roots.map((r) => r.path), [documents.path, media.path]);
+    expect(m.container.read(libraryControllerProvider).deviceFolder?.label, LibraryRepository.deviceFolderLabel);
+    expect(m.container.read(libraryControllerProvider).userFolders.map((r) => r.path), [media.path]);
   });
 
   test('a later refresh reflects changes made outside the controller', () async {
-    final controller = await loaded();
-    expect(controller.state.recent, isEmpty);
+    final m = await loaded();
+    expect(m.container.read(libraryControllerProvider).recent, isEmpty);
     await repo.recordPlayed(_ref(existing));
-    await controller.refresh();
-    expect(controller.state.recent.single.media.pathOrUri, existing);
+    await m.controller.refresh();
+    expect(m.container.read(libraryControllerProvider).recent.single.media.pathOrUri, existing);
   });
 
   group('providers', () {
@@ -176,20 +189,20 @@ void main() {
       return c;
     }
 
-    test('playlistItemsProvider follows the playlist and is null when it does not exist', () async {
-      await repo.createPlaylist('Mix');
-      await repo.addToPlaylist('Mix', [_ref('/a.mkv'), _ref('/b.mkv')]);
+    test('videoPlaylistItemsProvider follows the Video Playlist and is null when it does not exist', () async {
+      await repo.createVideoPlaylist('Mix');
+      await repo.addToVideoPlaylist('Mix', [_ref('/a.mkv'), _ref('/b.mkv')]);
       final c = container();
-      final sub = c.listen(playlistItemsProvider('Mix'), (_, __) {});
+      final sub = c.listen(videoPlaylistItemsProvider('Mix'), (_, __) {});
       addTearDown(sub.close);
 
       expect(sub.read()!.map((m) => m.pathOrUri), ['/a.mkv', '/b.mkv']);
-      expect(c.read(playlistItemsProvider('Nope')), isNull);
+      expect(c.read(videoPlaylistItemsProvider('Nope')), isNull);
 
-      await c.read(libraryControllerProvider.notifier).movePlaylistItem('Mix', 1, 0);
+      await c.read(libraryControllerProvider.notifier).moveVideoPlaylistItem('Mix', 1, 0);
       expect(sub.read()!.map((m) => m.pathOrUri), ['/b.mkv', '/a.mkv']);
 
-      await c.read(libraryControllerProvider.notifier).deletePlaylist('Mix');
+      await c.read(libraryControllerProvider.notifier).deleteVideoPlaylist('Mix');
       expect(sub.read(), isNull);
     });
 

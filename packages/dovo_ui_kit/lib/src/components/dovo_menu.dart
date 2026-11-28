@@ -746,7 +746,7 @@ class DovoMenuIconTrigger extends StatelessWidget implements DovoEdgeBleed {
     this.selected = false,
     this.enabled = true,
     this.color,
-    this.size = 40,
+    this.size = DovoControlSizes.md,
     this.iconSize,
     this.variant = DovoIconButtonVariant.plain,
     this.menuWidth = 220,

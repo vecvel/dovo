@@ -5,6 +5,7 @@
 // capabilities provider reads the engine; the per-project families are keyed by ProjectId.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
@@ -23,7 +24,15 @@ void main() {
       'editorPrefsProvider': editorPrefsProvider,
     };
     roots.forEach((name, provider) {
-      expect(() => c.read(provider), throwsA(isA<EditorNotConfiguredError>().having((e) => e.provider, 'provider', name)), reason: name);
+      expect(
+        () => c.read(provider),
+        throwsA(isA<ProviderException>().having(
+          (e) => e.exception,
+          'exception',
+          isA<EditorNotConfiguredError>().having((e) => e.provider, 'provider', name),
+        )),
+        reason: name,
+      );
     });
   });
 

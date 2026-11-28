@@ -3,7 +3,7 @@
 // The multi-select model of the Files & Media Home (ARCH v1.2 V2-107, D-92; BUILD_PLAN HOM-12).
 // One selection spans every tab: an item picked in Photos stays picked in All or Videos, so a
 // montage can mix sources. The selection keeps the order the user picked items in — every action
-// of the bar (montage, batch edit, play, add to playlist, HOM-22's file actions) receives the items
+// of the bar (montage, batch edit, play, add to video playlist, HOM-22's file actions) receives the items
 // in that order. Items compare by id (V2-09), so the same file reached from two tabs is one entry.
 
 import 'dart:collection';
@@ -150,9 +150,9 @@ final class HomeSelection {
 }
 
 /// The Home's selection: tap to toggle, select all in a group, drag-select ([DragSelectSession]).
-class HomeSelectionController extends StateNotifier<HomeSelection> {
-  /// An empty selection.
-  HomeSelectionController() : super(HomeSelection.empty);
+class HomeSelectionController extends Notifier<HomeSelection> {
+  @override
+  HomeSelection build() => HomeSelection.empty;
 
   /// Selects [item] when it isn't selected, otherwise deselects it.
   void toggle(MediaItem item) => state = state.contains(item) ? state.removing(item) : state.adding(item);
@@ -185,7 +185,7 @@ class HomeSelectionController extends StateNotifier<HomeSelection> {
 
 /// The Home's one selection across every tab.
 final homeSelectionProvider =
-    StateNotifierProvider<HomeSelectionController, HomeSelection>((ref) => HomeSelectionController());
+    NotifierProvider<HomeSelectionController, HomeSelection>(HomeSelectionController.new);
 
 /// One drag-select gesture over an ordered run of items (a grid or a list).
 ///

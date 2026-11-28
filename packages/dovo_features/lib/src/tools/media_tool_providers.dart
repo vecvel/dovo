@@ -60,7 +60,7 @@ const List<String> mediaInfoFileTypes = [
 const List<String> mediaInfoFileMimeTypes = ['video/*', 'audio/*', 'image/*', 'application/*', 'text/*'];
 
 /// The platform pickers: the system photo and document pickers where the native plugin has them,
-/// the `file_selector` picker on Windows and Linux.
+/// the `DovoPlatform.files` picker on Windows and Linux.
 class PlatformMediaInfoPicker extends MediaInfoPicker {
   PlatformMediaInfoPicker({NativePickers? pickers, String? stagingDirectory})
       : _pickers = pickers ?? NativePickers(),
