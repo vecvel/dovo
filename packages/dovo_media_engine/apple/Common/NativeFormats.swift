@@ -350,18 +350,11 @@ enum NativeFormats {
       let rate = t.sampleRate, count = t.channels
       return Audio(decoderFactory: { DtsDecoder(sampleRate: rate, channels: count) }, passthrough: nil,
                    sampleRate: rate, framesPerPacket: 0, isAac: false, delayNs: 0)
-    case "A_PCM/INT/LIT", "A_PCM/INT/BIG", "A_PCM/FLOAT/IEEE", "A_PCM/FLOAT/IEEE/BE":
-      // Linear PCM (AVI, ASF, Blu-ray LPCM, WAV / AIFF / CAF): converted to Float32 by Dovo's own decoder.
-      let rate = t.sampleRate, count = t.channels, bits = t.bitDepth ?? 16
-      let big = t.codecId.hasSuffix("/BIG") || t.codecId.hasSuffix("/BE"), float = t.codecId.hasPrefix("A_PCM/FLOAT")
-      let make = { LinearPcmDecoder(sampleRate: rate, channels: count, bits: bits, bigEndian: big, isFloat: float) }
-      guard make() != nil else { return nil }
-      return Audio(decoderFactory: make, passthrough: nil, sampleRate: rate, framesPerPacket: 0, isAac: false, delayNs: 0)
-    case "A_PCM/ALAW", "A_PCM/MULAW":
-      let rate = t.sampleRate, count = t.channels, aLaw = t.codecId == "A_PCM/ALAW"
-      let make = { G711Decoder(sampleRate: rate, channels: count, aLaw: aLaw) }
-      guard make() != nil else { return nil }
-      return Audio(decoderFactory: make, passthrough: nil, sampleRate: rate, framesPerPacket: 0, isAac: false, delayNs: 0)
+    case "A_PCM/INT/LIT", "A_PCM/INT/BIG", "A_PCM/FLOAT/IEEE", "A_PCM/FLOAT/IEEE/BE",
+         "A_PCM/ALAW", "A_PCM/MULAW":
+      guard let probe = CoreAudioDecoder(track: t) else { return nil }
+      return Audio(decoderFactory: { CoreAudioDecoder(track: t) }, passthrough: nil,
+                   sampleRate: probe.sampleRate, framesPerPacket: 0, isAac: false, delayNs: 0)
     case "A_VORBIS":
       // Dovo's own Vorbis decoder (the three header packets are Xiph-laced in CodecPrivate).
       guard let config = t.codecPrivate, let probe = VorbisDecoder(codecPrivate: config) else { return nil }

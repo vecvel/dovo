@@ -1,0 +1,55 @@
+//! Portable software audio decoders outputting interleaved `f32` PCM with CoreAudio-compatible
+//! speaker labels.
+
+pub mod mdct;
+pub mod mpeg;
+pub mod pcm;
+pub mod speakers;
+
+use crate::media::Track;
+
+/// Common interface implemented by all Rust software audio decoders.
+pub trait AudioDecoder: Send {
+    fn sample_rate(&self) -> f64;
+    fn channels(&self) -> usize;
+    /// Speaker positions (`speakers::*`, matching Apple `NativeSpeaker.rawValue`) of the interleaved output.
+    fn speakers(&self) -> &[u32];
+    fn pre_roll_ns(&self) -> i64 {
+        0
+    }
+    /// Decodes one compressed packet, returning interleaved `f32` samples (`frames * channels`).
+    fn decode(&mut self, packet: &[u8]) -> Option<&[f32]>;
+    /// Flushes any trailing buffered frames at stream end.
+    fn drain(&mut self) -> Option<&[f32]> {
+        None
+    }
+    /// Clears decoder state across a seek.
+    fn reset(&mut self);
+}
+
+/// Opens a Rust software audio decoder for `track`, or `None` when handled elsewhere (e.g. hardware AudioToolbox).
+pub fn open(track: &Track) -> Option<Box<dyn AudioDecoder>> {
+    if track.unsupported_encoding {
+        return None;
+    }
+    match track.codec_id.as_str() {
+        "A_PCM/INT/LIT" | "A_PCM/INT/BIG" | "A_PCM/FLOAT/IEEE" | "A_PCM/FLOAT/IEEE/BE" => {
+            let big = track.codec_id.ends_with("/BIG") || track.codec_id.ends_with("/BE");
+            let is_float = track.codec_id.starts_with("A_PCM/FLOAT");
+            let bits = track.bit_depth.unwrap_or(16);
+            pcm::LinearPcmDecoder::new(track.sample_rate, track.channels, bits, big, is_float)
+                .map(|d| Box::new(d) as Box<dyn AudioDecoder>)
+        }
+        "A_PCM/ALAW" | "A_PCM/MULAW" => {
+            let a_law = track.codec_id == "A_PCM/ALAW";
+            pcm::G711Decoder::new(track.sample_rate, track.channels, a_law)
+                .map(|d| Box::new(d) as Box<dyn AudioDecoder>)
+        }
+        "A_MPEG/L1" | "A_MPEG/L2" => {
+            let ch = if track.channels > 0 { track.channels } else { 2 };
+            mpeg::MpegAudioLayer12Decoder::new(track.sample_rate, ch)
+                .map(|d| Box::new(d) as Box<dyn AudioDecoder>)
+        }
+        _ => None,
+    }
+}

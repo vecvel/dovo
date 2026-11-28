@@ -291,6 +291,34 @@ int32_t dovo_format_changes_audio(const DovoFormatChanges *changes, size_t index
                                   int64_t *out_track_number, DovoTrack *out);
 void dovo_format_changes_free(DovoFormatChanges *changes);
 
+/// Software audio decoder outputting interleaved float32 PCM.
+typedef struct DovoAudioDecoder DovoAudioDecoder;
+
+/// Opens a Rust software audio decoder for the given codec and stream parameters, or NULL when
+/// unsupported. `codec_private` may be NULL (`codec_private_len == 0`); `bit_depth` is `DOVO_NONE`
+/// when absent.
+DovoAudioDecoder *dovo_audio_decoder_open(const uint8_t *codec_id, size_t codec_id_len,
+                                          const uint8_t *codec_private, size_t codec_private_len,
+                                          double sample_rate, int64_t channels,
+                                          int64_t bit_depth, int64_t codec_delay_ns);
+
+double dovo_audio_decoder_sample_rate(const DovoAudioDecoder *decoder);
+int32_t dovo_audio_decoder_channels(const DovoAudioDecoder *decoder);
+/// Copies CoreAudio `AudioChannelLabel` speaker values into `out[0..cap]`; returns total count.
+int32_t dovo_audio_decoder_speakers(const DovoAudioDecoder *decoder, uint32_t *out, int32_t cap);
+int64_t dovo_audio_decoder_pre_roll_ns(const DovoAudioDecoder *decoder);
+
+/// Decodes one compressed packet, returning interleaved float32 PCM (`*out_frames * channels` floats)
+/// valid until the next call on `decoder`, or NULL when nothing is produced.
+const float *dovo_audio_decoder_decode(DovoAudioDecoder *decoder, const uint8_t *data, size_t len,
+                                       size_t *out_frames);
+
+/// Drains buffered trailing frames at stream end, or NULL when empty.
+const float *dovo_audio_decoder_drain(DovoAudioDecoder *decoder, size_t *out_frames);
+
+void dovo_audio_decoder_reset(DovoAudioDecoder *decoder);
+void dovo_audio_decoder_free(DovoAudioDecoder *decoder);
+
 #ifdef __cplusplus
 }
 #endif

@@ -136,7 +136,8 @@ enum RobustDecoders {
     switch t.codecId {
     case "A_MPEG/L1", "A_MPEG/L2":
       guard t.sampleRate > 0 else { return nil }
-      return MpegAudioLayer12Decoder(sampleRate: t.sampleRate, channels: t.channels > 0 ? t.channels : 2).map { ($0, true) }
+      return CoreAudioDecoder(codecId: t.codecId, codecPrivate: nil, sampleRate: t.sampleRate,
+                              channels: t.channels > 0 ? t.channels : 2, bitDepth: nil, codecDelayNs: 0).map { ($0, true) }
     default:
       guard let format = NativeFormats.audio(t), let decoder = format.makeDecoder() else { return nil }
       let core = (decoder as? NativeAudioConcealer)?.inner ?? decoder

@@ -5,6 +5,7 @@
 
 pub mod codec;
 pub mod containers;
+pub mod decoders;
 pub mod ffi;
 pub mod io;
 pub mod kernels;

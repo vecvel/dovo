@@ -1012,6 +1012,211 @@ pub unsafe extern "C" fn dovo_format_changes_free(changes: *mut DovoFormatChange
     }
 }
 
+// MARK: - Audio Decoders
+
+pub struct DovoAudioDecoder {
+    inner: Box<dyn crate::decoders::audio::AudioDecoder>,
+    last_out: Vec<f32>,
+    failed: bool,
+}
+
+/// # Safety
+/// `codec_id` must point to `codec_id_len` valid bytes; `codec_private` may be NULL if `codec_private_len == 0`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_audio_decoder_open(
+    codec_id: *const u8,
+    codec_id_len: usize,
+    codec_private: *const u8,
+    codec_private_len: usize,
+    sample_rate: f64,
+    channels: i64,
+    bit_depth: i64,
+    codec_delay_ns: i64,
+) -> *mut DovoAudioDecoder {
+    if codec_id.is_null() || codec_id_len == 0 {
+        return ptr::null_mut();
+    }
+    let cid = unsafe { std::slice::from_raw_parts(codec_id, codec_id_len) }.to_vec();
+    let priv_bytes = if !codec_private.is_null() && codec_private_len > 0 {
+        Some(unsafe { std::slice::from_raw_parts(codec_private, codec_private_len) }.to_vec())
+    } else {
+        None
+    };
+    guard(ptr::null_mut(), move || {
+        let Ok(codec_str) = String::from_utf8(cid) else {
+            return ptr::null_mut();
+        };
+        let track = Track {
+            codec_id: codec_str,
+            codec_private: priv_bytes,
+            sample_rate,
+            channels,
+            bit_depth: (bit_depth != NONE).then_some(bit_depth),
+            codec_delay_ns,
+            ..Default::default()
+        };
+        let Some(inner) = crate::decoders::audio::open(&track) else {
+            return ptr::null_mut();
+        };
+        Box::into_raw(Box::new(DovoAudioDecoder { inner, last_out: Vec::new(), failed: false }))
+    })
+}
+
+/// # Safety
+/// `decoder` must be valid from `dovo_audio_decoder_open`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_audio_decoder_sample_rate(decoder: *const DovoAudioDecoder) -> f64 {
+    if decoder.is_null() {
+        return 0.0;
+    }
+    unsafe { &*decoder }.inner.sample_rate()
+}
+
+/// # Safety
+/// `decoder` must be valid from `dovo_audio_decoder_open`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_audio_decoder_channels(decoder: *const DovoAudioDecoder) -> i32 {
+    if decoder.is_null() {
+        return 0;
+    }
+    unsafe { &*decoder }.inner.channels() as i32
+}
+
+/// # Safety
+/// `decoder` must be valid; `out` may be NULL if `cap == 0`, else must hold `cap` `uint32_t` elements.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_audio_decoder_speakers(
+    decoder: *const DovoAudioDecoder,
+    out: *mut u32,
+    cap: i32,
+) -> i32 {
+    if decoder.is_null() {
+        return 0;
+    }
+    let sp = unsafe { &*decoder }.inner.speakers();
+    let total = sp.len() as i32;
+    if !out.is_null() && cap > 0 {
+        let n = sp.len().min(cap as usize);
+        unsafe { ptr::copy_nonoverlapping(sp.as_ptr(), out, n) };
+    }
+    total
+}
+
+/// # Safety
+/// `decoder` must be valid from `dovo_audio_decoder_open`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_audio_decoder_pre_roll_ns(decoder: *const DovoAudioDecoder) -> i64 {
+    if decoder.is_null() {
+        return 0;
+    }
+    unsafe { &*decoder }.inner.pre_roll_ns()
+}
+
+/// # Safety
+/// `decoder`, `data` (or `len == 0`), and `out_frames` must be valid.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_audio_decoder_decode(
+    decoder: *mut DovoAudioDecoder,
+    data: *const u8,
+    len: usize,
+    out_frames: *mut usize,
+) -> *const f32 {
+    if !out_frames.is_null() {
+        unsafe { *out_frames = 0 };
+    }
+    if decoder.is_null() || out_frames.is_null() || (len > 0 && data.is_null()) {
+        return ptr::null();
+    }
+    let d = unsafe { &mut *decoder };
+    if d.failed {
+        return ptr::null();
+    }
+    let pkt = if len > 0 { unsafe { std::slice::from_raw_parts(data, len) } } else { &[] };
+    let before = dovo_core_faults();
+    d.failed = true;
+    let ptr_out = guard(ptr::null(), || {
+        d.last_out.clear();
+        if let Some(samples) = d.inner.decode(pkt) {
+            d.last_out.extend_from_slice(samples);
+        }
+        let ch = d.inner.channels().max(1);
+        let frames = d.last_out.len() / ch;
+        if frames > 0 {
+            d.last_out.truncate(frames * ch);
+            unsafe { *out_frames = frames };
+            return d.last_out.as_ptr();
+        }
+        ptr::null()
+    });
+    if dovo_core_faults() == before {
+        d.failed = false;
+    }
+    ptr_out
+}
+
+/// # Safety
+/// `decoder` and `out_frames` must be valid.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_audio_decoder_drain(
+    decoder: *mut DovoAudioDecoder,
+    out_frames: *mut usize,
+) -> *const f32 {
+    if !out_frames.is_null() {
+        unsafe { *out_frames = 0 };
+    }
+    if decoder.is_null() || out_frames.is_null() {
+        return ptr::null();
+    }
+    let d = unsafe { &mut *decoder };
+    if d.failed {
+        return ptr::null();
+    }
+    let before = dovo_core_faults();
+    d.failed = true;
+    let ptr_out = guard(ptr::null(), || {
+        d.last_out.clear();
+        if let Some(samples) = d.inner.drain() {
+            d.last_out.extend_from_slice(samples);
+        }
+        let ch = d.inner.channels().max(1);
+        let frames = d.last_out.len() / ch;
+        if frames > 0 {
+            d.last_out.truncate(frames * ch);
+            unsafe { *out_frames = frames };
+            return d.last_out.as_ptr();
+        }
+        ptr::null()
+    });
+    if dovo_core_faults() == before {
+        d.failed = false;
+    }
+    ptr_out
+}
+
+/// # Safety
+/// `decoder` must be valid from `dovo_audio_decoder_open`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_audio_decoder_reset(decoder: *mut DovoAudioDecoder) {
+    if decoder.is_null() {
+        return;
+    }
+    let d = unsafe { &mut *decoder };
+    if d.failed {
+        return;
+    }
+    d.last_out.clear();
+    guard((), || d.inner.reset());
+}
+
+/// # Safety
+/// `decoder` from `dovo_audio_decoder_open`, released once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_audio_decoder_free(decoder: *mut DovoAudioDecoder) {
+    if !decoder.is_null() {
+        drop(unsafe { Box::from_raw(decoder) });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
