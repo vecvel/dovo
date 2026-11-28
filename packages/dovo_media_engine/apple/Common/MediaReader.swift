@@ -243,10 +243,13 @@ enum MediaReaders {
     case .flv: return CoreMediaReader.open(source, container: .flv, extension: ext, reopen: reopen)
     case .ogg: return CoreMediaReader.open(source, container: .ogg, extension: ext, reopen: reopen)
     case .asf: return CoreMediaReader.open(source, container: .asf, extension: ext, reopen: reopen)
-    case .mp4: return Mp4Demuxer(source: source)
-    case .mxf: return MxfDemuxer(source: source)
+    case .mp4: return CoreMediaReader.open(source, container: .mp4, extension: ext, reopen: reopen)
+    case .mxf: return CoreMediaReader.open(source, container: .mxf, extension: ext, reopen: reopen)
     case .wtv: return CoreMediaReader.open(source, container: .wtv, extension: ext, reopen: reopen)
-    case .elementary, .audioFile: return ElementaryStreams.open(source, extension: ext, reopen: reopen)
+    case .elementary:
+      return CoreMediaReader.open(source, container: .elementary, extension: ext, reopen: reopen)
+    case .audioFile:
+      return CoreMediaReader.open(source, container: .audioFile, extension: ext, reopen: reopen)
     case .realMedia: return CoreMediaReader.open(source, container: .realMedia, extension: ext, reopen: reopen)
     case nil:
       // A transport stream that starts mid-packet resyncs inside the reader.
@@ -258,9 +261,9 @@ enum MediaReaders {
         return CoreMediaReader.open(source, container: .mpegPs, extension: ext, reopen: reopen)
       }
       // MXF with a run-in before its header partition.
-      if ext == "mxf" { return MxfDemuxer(source: source) }
+      if ext == "mxf" { return CoreMediaReader.open(source, container: .mxf, extension: ext, reopen: reopen) }
       // Raw streams and plain audio files have no common signature: each format checks its own.
-      return ElementaryStreams.open(source, extension: ext, reopen: reopen)
+      return CoreMediaReader.open(source, container: .elementary, extension: ext, reopen: reopen)
     }
   }
 
@@ -275,7 +278,7 @@ enum MediaReaders {
     if at(0, Array("OggS".utf8)) { return .ogg }
     if at(0, [0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11, 0xA6, 0xD9, 0x00, 0xAA, 0x00, 0x62, 0xCE, 0x6C]) { return .asf }
     if at(0, [0x00, 0x00, 0x01, 0xBA]) { return .mpegPs }
-    if at(0, MxfDemuxer.partitionPrefix) { return .mxf }
+    if at(0, [0x06, 0x0E, 0x2B, 0x34, 0x02, 0x05, 0x01, 0x01, 0x0D, 0x01, 0x02, 0x01, 0x01, 0x02]) { return .mxf }
     if at(0, [0xB7, 0xD8, 0x00, 0x20, 0x37, 0x49, 0xDA, 0x11, 0xA6, 0x4E, 0x00, 0x07, 0xE9, 0x5E, 0xAD, 0x8D]) { return .wtv }
     if ["RIFF", "RF64", "BW64"].contains(where: { at(0, Array($0.utf8)) }), at(8, Array("WAVE".utf8)) { return .audioFile }
     if at(0, Array("FORM".utf8)), at(8, Array("AIFF".utf8)) || at(8, Array("AIFC".utf8)) { return .audioFile }

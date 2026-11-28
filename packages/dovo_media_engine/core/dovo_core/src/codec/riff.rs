@@ -13,6 +13,23 @@ use crate::media::{Track, TrackKind};
 
 pub const VFW_CODEC_ID: &str = "V_MS/VFW/FOURCC";
 
+/// A 40-byte `BITMAPINFOHEADER` with `extra` appended, for raw VFW tracks (`RCV`, ...).
+pub fn vfw_header(four_cc: &[u8; 4], width: i64, height: i64, extra: &[u8]) -> Vec<u8> {
+    let total = 40 + extra.len();
+    let mut b = vec![0u8; total];
+    let put32 = |buf: &mut [u8], at: usize, v: u32| {
+        buf[at..at + 4].copy_from_slice(&v.to_le_bytes());
+    };
+    put32(&mut b, 0, total as u32);
+    put32(&mut b, 4, width as u32);
+    put32(&mut b, 8, height as u32);
+    b[12] = 1;
+    b[14] = 24;
+    b[16..20].copy_from_slice(four_cc);
+    b[40..].copy_from_slice(extra);
+    b
+}
+
 /// How a video track's frames are stored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NalFraming {

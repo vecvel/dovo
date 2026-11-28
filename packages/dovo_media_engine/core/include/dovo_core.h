@@ -199,6 +199,8 @@ enum {
   DOVO_CAP_CHAPTERS = 16,
   /// dovo_reader_disc_info exposes disc medium name and byte size.
   DOVO_CAP_DISC_INFO = 32,
+  /// dovo_reader_format_changes exposes configuration change points from container tables.
+  DOVO_CAP_FORMAT_CHANGE_INDEX = 64,
 };
 
 /// Result status from dovo_disc_open_*.
@@ -268,6 +270,26 @@ void dovo_times_free(DovoTimes times);
 
 /// Releases a packet list array the core handed out.
 void dovo_packets_free(DovoPacketList packets);
+
+/// Format changes from a reader's tables (CAP_FORMAT_CHANGE_INDEX).
+typedef struct DovoFormatChanges DovoFormatChanges;
+
+/// Queries table-derived format changes for `video_track` and `audio_tracks[0..audio_count]`:
+/// NULL when none, unsupported, or on fault. Release non-NULL handles with dovo_format_changes_free.
+DovoFormatChanges *dovo_reader_format_changes(DovoReader *reader, int64_t video_track,
+                                              const int64_t *audio_tracks, size_t audio_count);
+
+size_t dovo_format_changes_count(const DovoFormatChanges *changes);
+int64_t dovo_format_changes_ns(const DovoFormatChanges *changes, size_t index);
+/// Copies the video configuration at `index` into `*out` (1, or 0 when unchanged).
+/// Borrowed fields remain valid until `changes` is freed.
+int32_t dovo_format_changes_video(const DovoFormatChanges *changes, size_t index, DovoTrack *out);
+size_t dovo_format_changes_audio_count(const DovoFormatChanges *changes, size_t index);
+/// Copies audio configuration `audio_index` at `index` into `*out` (1, or 0 when out of range).
+/// Borrowed fields remain valid until `changes` is freed.
+int32_t dovo_format_changes_audio(const DovoFormatChanges *changes, size_t index, size_t audio_index,
+                                  int64_t *out_track_number, DovoTrack *out);
+void dovo_format_changes_free(DovoFormatChanges *changes);
 
 #ifdef __cplusplus
 }

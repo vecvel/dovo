@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, Once};
 
 use crate::containers;
 use crate::io::{ByteSource, FileSource, Source, in_bounds};
-use crate::media::{Container, Packet, Reader, Track};
+use crate::media::{Container, FormatChange, Packet, Reader, Track};
 
 pub const NONE: i64 = i64::MIN;
 
@@ -899,6 +899,116 @@ pub unsafe extern "C" fn dovo_times_free(times: DovoTimes) {
 pub unsafe extern "C" fn dovo_buffer_free(buffer: DovoBuffer) {
     if !buffer.ptr.is_null() && buffer.cap > 0 {
         drop(unsafe { Vec::from_raw_parts(buffer.ptr, buffer.len, buffer.cap) });
+    }
+}
+
+pub struct DovoFormatChanges(Vec<FormatChange>);
+
+/// # Safety
+/// `reader` must be valid; `audio_tracks` must be NULL or valid for `audio_count` items.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_reader_format_changes(
+    reader: *mut DovoReader,
+    video_track: i64,
+    audio_tracks: *const i64,
+    audio_count: usize,
+) -> *mut DovoFormatChanges {
+    let r = unsafe { &mut *reader };
+    if r.failed {
+        return ptr::null_mut();
+    }
+    let audio = if audio_tracks.is_null() || audio_count == 0 {
+        &[]
+    } else {
+        unsafe { std::slice::from_raw_parts(audio_tracks, audio_count) }
+    };
+    let Some(list) = guard(None, || Some(r.reader.format_changes(video_track, audio))) else {
+        r.failed = true;
+        return ptr::null_mut();
+    };
+    if list.is_empty() {
+        return ptr::null_mut();
+    }
+    Box::into_raw(Box::new(DovoFormatChanges(list)))
+}
+
+/// # Safety
+/// `changes` must be NULL or from `dovo_reader_format_changes`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_format_changes_count(changes: *const DovoFormatChanges) -> usize {
+    if changes.is_null() {
+        return 0;
+    }
+    unsafe { &*changes }.0.len()
+}
+
+/// # Safety
+/// `changes` must be valid and `index < count`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_format_changes_ns(changes: *const DovoFormatChanges, index: usize) -> i64 {
+    if changes.is_null() {
+        return 0;
+    }
+    unsafe { &*changes }.0.get(index).map_or(0, |c| c.ns)
+}
+
+/// # Safety
+/// `changes` and `out` must be valid.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_format_changes_video(
+    changes: *const DovoFormatChanges,
+    index: usize,
+    out: *mut DovoTrack,
+) -> i32 {
+    if changes.is_null() || out.is_null() {
+        return 0;
+    }
+    let Some(track) = unsafe { &*changes }.0.get(index).and_then(|c| c.video.as_ref()) else {
+        return 0;
+    };
+    unsafe { out.write(DovoTrack::of(track)) };
+    1
+}
+
+/// # Safety
+/// `changes` must be valid.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_format_changes_audio_count(changes: *const DovoFormatChanges, index: usize) -> usize {
+    if changes.is_null() {
+        return 0;
+    }
+    unsafe { &*changes }.0.get(index).map_or(0, |c| c.audio.len())
+}
+
+/// # Safety
+/// `changes`, `out_track_number`, and `out` must be valid.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_format_changes_audio(
+    changes: *const DovoFormatChanges,
+    index: usize,
+    audio_index: usize,
+    out_track_number: *mut i64,
+    out: *mut DovoTrack,
+) -> i32 {
+    if changes.is_null() || out_track_number.is_null() || out.is_null() {
+        return 0;
+    }
+    let Some((num, track)) = unsafe { &*changes }.0.get(index).and_then(|c| c.audio.get(audio_index)) else {
+        return 0;
+    };
+    unsafe {
+        *out_track_number = *num;
+        out.write(DovoTrack::of(track));
+    }
+    1
+}
+
+/// # Safety
+/// `changes` from `dovo_reader_format_changes`, released once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_format_changes_free(changes: *mut DovoFormatChanges) {
+    if !changes.is_null() {
+        drop(unsafe { Box::from_raw(changes) });
     }
 }
 

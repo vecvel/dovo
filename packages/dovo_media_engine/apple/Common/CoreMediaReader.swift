@@ -74,6 +74,9 @@ class CoreMediaReader: MediaReader {
     if capabilities & UInt32(DOVO_CAP_MATROSKA_CUES) != 0 {
       return CoreMatroskaReader(handle: handle, container: container)
     }
+    if capabilities & UInt32(DOVO_CAP_FORMAT_CHANGE_INDEX) != 0 {
+      return CoreMp4MediaReader(handle: handle, container: container)
+    }
     if capabilities & UInt32(DOVO_CAP_KEYFRAME_INDEX) != 0 {
       return CoreIndexedMediaReader(handle: handle, container: container)
     }
@@ -288,6 +291,21 @@ class CoreMediaReader: MediaReader {
 /// A core reader that knows its keyframes without reading the file (FLV's metadata index, AVI's
 /// idx1, ASF's simple index, Matroska's cues).
 class CoreIndexedMediaReader: CoreMediaReader, MediaKeyframeIndex {
+  fileprivate func applyTrackFilter(_ filter: Set<Int>?) {
+    if let filter {
+      let ids = filter.map(Int64.init)
+      ids.withUnsafeBufferPointer { buf in
+        var sentinel: Int64 = 0
+        withUnsafePointer(to: &sentinel) { fallback in
+          dovo_reader_set_track_filter(handle, buf.baseAddress ?? fallback, buf.count)
+        }
+      }
+    } else {
+      dovo_reader_set_track_filter(handle, nil, 0)
+    }
+    checkFaults()
+  }
+
   func keyframeTimesNs(track: Int) -> [Int64] {
     var times = DovoTimes()
     guard dovo_reader_keyframe_times(handle, Int64(track), &times) == 1 else {
@@ -300,23 +318,49 @@ class CoreIndexedMediaReader: CoreMediaReader, MediaKeyframeIndex {
   }
 }
 
+/// MP4 / QuickTime core reader with keyframe index, track filter, and table-derived format changes.
+final class CoreMp4MediaReader: CoreIndexedMediaReader, MediaTrackFiltering, MediaFormatChangeIndex {
+  var trackFilter: Set<Int>? {
+    didSet { applyTrackFilter(trackFilter) }
+  }
+
+  func formatChanges(videoTrack: Int, audioTracks: [Int]) -> [NativeHlsPeriodStart] {
+    let audioIds = audioTracks.map(Int64.init)
+    let changes: OpaquePointer? = audioIds.withUnsafeBufferPointer { buf in
+      dovo_reader_format_changes(handle, Int64(videoTrack), buf.baseAddress, buf.count)
+    }
+    guard let changes else {
+      checkFaults()
+      return []
+    }
+    defer { dovo_format_changes_free(changes) }
+    let count = dovo_format_changes_count(changes)
+    var out: [NativeHlsPeriodStart] = []
+    out.reserveCapacity(count)
+    for i in 0..<count {
+      let ns = dovo_format_changes_ns(changes, i)
+      var cVideo = DovoTrack()
+      let video = dovo_format_changes_video(changes, i, &cVideo) == 1 ? CoreMediaReader.track(cVideo) : nil
+      let aCount = dovo_format_changes_audio_count(changes, i)
+      var audio: [Int: MediaTrack] = [:]
+      audio.reserveCapacity(aCount)
+      for a in 0..<aCount {
+        var trackNum: Int64 = 0
+        var cAudio = DovoTrack()
+        if dovo_format_changes_audio(changes, i, a, &trackNum, &cAudio) == 1 {
+          audio[Int(trackNum)] = CoreMediaReader.track(cAudio)
+        }
+      }
+      out.append(NativeHlsPeriodStart(ns: ns, video: video, audio: audio))
+    }
+    return out
+  }
+}
+
 /// Matroska / WebM core reader with cue cluster lookups and track-filtered reads.
 final class CoreMatroskaReader: CoreIndexedMediaReader, MediaTrackFiltering {
   var trackFilter: Set<Int>? {
-    didSet {
-      if let filter = trackFilter {
-        let ids = filter.map(Int64.init)
-        ids.withUnsafeBufferPointer { buf in
-          var sentinel: Int64 = 0
-          withUnsafePointer(to: &sentinel) { fallback in
-            dovo_reader_set_track_filter(handle, buf.baseAddress ?? fallback, buf.count)
-          }
-        }
-      } else {
-        dovo_reader_set_track_filter(handle, nil, 0)
-      }
-      checkFaults()
-    }
+    didSet { applyTrackFilter(trackFilter) }
   }
 
   func cueTimesNs(track: Int) -> [Int64] { keyframeTimesNs(track: track) }

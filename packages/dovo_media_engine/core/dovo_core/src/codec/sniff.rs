@@ -144,3 +144,50 @@ pub fn mpeg_sequence(b: &[u8]) -> Option<MpegSequence> {
     let rate = if rate_code > 0 && rate_code < RATES.len() { Some(RATES[rate_code]) } else { None };
     Some(MpegSequence { width, height, rate, mpeg2, display_width, header: b[at - 3..end].to_vec() })
 }
+
+/// The sequence header (with its extensions) of an MPEG-1/2 track's `codec_private`, for
+/// keyframes that carry none.
+pub fn mpeg_sequence_header(track: &crate::media::Track) -> Option<Vec<u8>> {
+    if !matches!(track.codec_id.as_str(), "V_MPEG1" | "V_MPEG2") {
+        return None;
+    }
+    let config = track.codec_private.as_deref()?;
+    let mut start: Option<usize> = None;
+    let mut i = 0usize;
+    while i + 3 < config.len() {
+        if config[i] == 0 && config[i + 1] == 0 && config[i + 2] == 1 {
+            let code = config[i + 3];
+            if start.is_none() && code == 0xB3 {
+                start = Some(i);
+            } else if let Some(s) = start {
+                if code == 0x00 || code == 0xB8 {
+                    return Some(config[s..i].to_vec());
+                }
+            }
+            i += 3;
+        } else {
+            i += 1;
+        }
+    }
+    start.map(|s| config[s..].to_vec())
+}
+
+/// `data` with `header` prepended unless its first start code is already a sequence header.
+pub fn with_mpeg_sequence_header(data: Vec<u8>, header: &[u8]) -> Vec<u8> {
+    let mut carries = false;
+    let mut i = 0usize;
+    while i + 3 < data.len().min(64) {
+        if data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 1 {
+            carries = data[i + 3] == 0xB3;
+            break;
+        }
+        i += 1;
+    }
+    if carries {
+        return data;
+    }
+    let mut out = Vec::with_capacity(header.len() + data.len());
+    out.extend_from_slice(header);
+    out.extend_from_slice(&data);
+    out
+}

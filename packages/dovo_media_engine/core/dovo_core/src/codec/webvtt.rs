@@ -33,7 +33,7 @@ fn trim_ws(s: &str) -> &str {
     s.trim_matches(|c: char| c == ' ' || c.is_whitespace())
 }
 
-fn colour_rgb(raw: &str) -> Option<u32> {
+pub fn colour_rgb(raw: &str) -> Option<u32> {
     let s = trim_ws(raw).to_ascii_lowercase();
     let s = s.trim_matches(|c| c == '"' || c == '\'');
     if let Some(v) = named_colour(s) {
@@ -73,7 +73,7 @@ fn colour_rgb(raw: &str) -> Option<u32> {
     None
 }
 
-fn colour_ass(rgb: u32) -> String {
+pub fn colour_ass(rgb: u32) -> String {
     format!("&H{:02X}{:02X}{:02X}&", rgb & 0xFF, (rgb >> 8) & 0xFF, (rgb >> 16) & 0xFF)
 }
 

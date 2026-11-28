@@ -9,6 +9,7 @@ pub mod inflate;
 pub mod latm;
 pub mod lzo;
 pub mod m4v;
+pub mod mp4_text;
 pub mod nal;
 pub mod opus;
 pub mod order;

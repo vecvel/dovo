@@ -231,6 +231,11 @@ pub trait Reader: Send {
     fn scan_keyframes(&mut self, _video_track: i64, _progress: &mut dyn FnMut(i64, bool) -> bool) -> Option<KeyframeScan> {
         None
     }
+
+    /// Table-derived configuration change points (CAP_FORMAT_CHANGE_INDEX).
+    fn format_changes(&mut self, _video_track: i64, _audio_tracks: &[i64]) -> Vec<FormatChange> {
+        Vec::new()
+    }
 }
 
 /// Keyframe presentation times, configuration change points, and end timestamp (ns).
@@ -239,6 +244,14 @@ pub struct KeyframeScan {
     pub keys: Vec<i64>,
     pub changes: Vec<i64>,
     pub end_ns: i64,
+}
+
+/// Where a file's configuration changes from its container tables, and what it changes to.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FormatChange {
+    pub ns: i64,
+    pub video: Option<Track>,
+    pub audio: Vec<(i64, Track)>,
 }
 
 /// The reader knows its keyframes without reading the file (Reader::keyframe_times_ns).
@@ -253,3 +266,5 @@ pub const CAP_KEYFRAME_SCAN: u32 = 8;
 pub const CAP_CHAPTERS: u32 = 16;
 /// The reader exposes disc name and byte size (Reader::disc_info).
 pub const CAP_DISC_INFO: u32 = 32;
+/// The reader knows configuration change points from its tables (Reader::format_changes).
+pub const CAP_FORMAT_CHANGE_INDEX: u32 = 64;
