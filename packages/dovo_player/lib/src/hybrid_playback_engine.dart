@@ -72,6 +72,7 @@ class HybridPlaybackEngine implements PlaybackEngine {
 
   final StreamController<PlayerSnapshot> _snapshotController = StreamController<PlayerSnapshot>.broadcast();
   final StreamController<PlayerError> _errorController = StreamController<PlayerError>.broadcast();
+  final StreamController<void> _pipRestoreController = StreamController<void>.broadcast();
   final ValueNotifier<int?> _textureId = ValueNotifier<int?>(null);
   ValueListenable<int?>? _textureSource;
   PlayerSnapshot _current = const PlayerSnapshot();
@@ -130,6 +131,9 @@ class HybridPlaybackEngine implements PlaybackEngine {
   @override
   Stream<PlayerError> get errors => _errorController.stream;
 
+  @override
+  Stream<void> get pipRestoreRequests => _pipRestoreController.stream;
+
   bool get _onAv => _active != null && identical(_active, _av);
 
   /// The fallback engine is libmpv, or (iOS without libmpv) a native-engine [AvPlayerEngine], whose
@@ -159,6 +163,9 @@ class HybridPlaybackEngine implements PlaybackEngine {
         _wire(engine);
         _subscriptions.add(engine.fallbacks.listen((_) {
           if (identical(_active, engine)) unawaited(_handOffToMpv());
+        }));
+        _subscriptions.add(engine.pipRestoreRequests.listen((_) {
+          if (!_pipRestoreController.isClosed) _pipRestoreController.add(null);
         }));
         await engine.initialize(config: _config);
         return engine;
@@ -699,6 +706,7 @@ class HybridPlaybackEngine implements PlaybackEngine {
     }
     await _snapshotController.close();
     await _errorController.close();
+    await _pipRestoreController.close();
     _textureId.dispose();
   }
 

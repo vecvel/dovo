@@ -28,13 +28,31 @@ public struct NativePlayerTrack: Hashable {
   public var selected: Bool
   public var title: String?
   public var language: String?
+  public var languageName: String?
+  public var channelLayout: String?
+  public var isForced: Bool?
+  public var characteristics: [String]?
 
-  public init(id: String, kind: String, selected: Bool, title: String? = nil, language: String? = nil) {
+  public init(
+    id: String,
+    kind: String,
+    selected: Bool,
+    title: String? = nil,
+    language: String? = nil,
+    languageName: String? = nil,
+    channelLayout: String? = nil,
+    isForced: Bool? = nil,
+    characteristics: [String]? = nil
+  ) {
     self.id = id
     self.kind = kind
     self.selected = selected
     self.title = title
     self.language = language
+    self.languageName = languageName
+    self.channelLayout = channelLayout
+    self.isForced = isForced
+    self.characteristics = characteristics
   }
 }
 

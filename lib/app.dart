@@ -25,6 +25,9 @@ class DovoApp extends ConsumerStatefulWidget {
 class _DovoAppState extends ConsumerState<DovoApp> {
   late final GoRouter _router = createAppRouter();
   StreamSubscription<String>? _mediaSub;
+  StreamSubscription<void>? _pipRestoreSub;
+  StreamSubscription<PlayerSnapshot>? _pipCloseSub;
+  bool _wasPipOutsidePlayer = false;
   String? _lastOpenedMedia;
   DateTime? _lastOpenedAt;
 
@@ -32,12 +35,34 @@ class _DovoAppState extends ConsumerState<DovoApp> {
   void initState() {
     super.initState();
     _mediaSub = IncomingMediaBridge.onMediaOpened.listen(_handleIncomingMedia);
+    final engine = ref.read(playbackEngineProvider);
+    _pipRestoreSub = engine.pipRestoreRequests.listen((_) {
+      if (!mounted) return;
+      final uri = _router.routerDelegate.currentConfiguration.uri.toString();
+      if (uri != '/player') _router.push('/player');
+    });
+    _pipCloseSub = engine.snapshots.listen((snapshot) {
+      if (!mounted) return;
+      final uri = _router.routerDelegate.currentConfiguration.uri.toString();
+      if (uri == '/player') {
+        _wasPipOutsidePlayer = false;
+        return;
+      }
+      if (_wasPipOutsidePlayer && !snapshot.pipActive) {
+        _wasPipOutsidePlayer = false;
+        unawaited(ref.read(playerControllerProvider.notifier).saveResumePoint(position: snapshot.position));
+        return;
+      }
+      _wasPipOutsidePlayer = snapshot.pipActive;
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkInitialMedia());
   }
 
   @override
   void dispose() {
     _mediaSub?.cancel();
+    _pipRestoreSub?.cancel();
+    _pipCloseSub?.cancel();
     _router.dispose();
     super.dispose();
   }

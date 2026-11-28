@@ -245,18 +245,48 @@ final class AirPlayRoutePickerFactory: NSObject, FlutterPlatformViewFactory {
 }
 
 final class AirPlayRoutePickerView: NSObject, FlutterPlatformView {
+  private static let visualSize: CGFloat = 26
+
+  private final class HitAreaView: UIView {
+    private weak var picker: AVRoutePickerView?
+
+    init(frame: CGRect, picker: AVRoutePickerView) {
+      self.picker = picker
+      super.init(frame: frame)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+      guard bounds.contains(point), let picker else { return nil }
+      let center = CGPoint(x: picker.bounds.midX, y: picker.bounds.midY)
+      return picker.hitTest(center, with: event) ?? picker
+    }
+  }
+
+  private let container: HitAreaView
   private let picker: AVRoutePickerView
 
   init(frame: CGRect, arguments: [String: Any]) {
-    picker = AVRoutePickerView(frame: frame)
+    picker = AVRoutePickerView(frame: CGRect(x: 0, y: 0, width: Self.visualSize, height: Self.visualSize))
+    container = HitAreaView(frame: frame, picker: picker)
     super.init()
     picker.backgroundColor = .clear
+    picker.translatesAutoresizingMaskIntoConstraints = false
     picker.prioritizesVideoDevices = true
     picker.tintColor = AirPlayRoutePickerView.color(arguments["tint"]) ?? .white
     picker.activeTintColor = AirPlayRoutePickerView.color(arguments["activeTint"]) ?? .systemRed
+    container.backgroundColor = .clear
+    container.addSubview(picker)
+    NSLayoutConstraint.activate([
+      picker.centerXAnchor.constraint(equalTo: container.centerXAnchor),
+      picker.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+      picker.widthAnchor.constraint(equalToConstant: Self.visualSize),
+      picker.heightAnchor.constraint(equalToConstant: Self.visualSize),
+    ])
   }
 
-  func view() -> UIView { picker }
+  func view() -> UIView { container }
 
   private static func color(_ value: Any?) -> UIColor? {
     guard let argb = (value as? NSNumber)?.uint32Value else { return nil }

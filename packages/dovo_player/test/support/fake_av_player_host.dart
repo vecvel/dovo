@@ -18,6 +18,7 @@ final class FakeAvPlayerHost implements AvPlayerHost {
   Completer<void>? canPlayGate;
   final List<AvOpenRequest> opened = [];
   final StreamController<AvStateMsg> _states = StreamController<AvStateMsg>.broadcast();
+  final StreamController<int> _pipRestores = StreamController<int>.broadcast();
   int _nextId = 7;
   int? lastId;
 
@@ -33,6 +34,13 @@ final class FakeAvPlayerHost implements AvPlayerHost {
 
   @override
   Stream<AvStateMsg> get states => _states.stream;
+
+  @override
+  Stream<int> get pipRestores => _pipRestores.stream;
+
+  void pushRestorePip([int? playerId]) {
+    _pipRestores.add(playerId ?? lastId!);
+  }
 
   /// Pushes a native state for the last created player and lets listeners run.
   Future<void> push({

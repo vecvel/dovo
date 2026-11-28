@@ -678,8 +678,14 @@ public final class NativeAirPlayCast: NSObject {
     }
     let tracks = base.tracks.map { t -> NativePlayerTrack in
       switch t.kind {
-      case "audio": return NativePlayerTrack(id: t.id, kind: t.kind, selected: t.id == "a\(selectedAudio ?? -1)", title: t.title, language: t.language)
-      case "subtitle": return NativePlayerTrack(id: t.id, kind: t.kind, selected: t.id == selectedSubtitle, title: t.title, language: t.language)
+      case "audio":
+        var copy = t
+        copy.selected = t.id == "a\(selectedAudio ?? -1)"
+        return copy
+      case "subtitle":
+        var copy = t
+        copy.selected = t.id == selectedSubtitle
+        return copy
       default: return t
       }
     }

@@ -203,25 +203,44 @@ class PlayerBrightness extends Notifier<double?> {
   final PlayerSystemPort? _overridePort;
   late final PlayerSystemPort _port = _overridePort ?? ref.watch(playerSystemPortProvider);
   double? _original;
+  int _token = 0;
 
   @override
   double? build() => null;
 
   bool get supported => _port.supportsBrightness;
 
+  /// Reads the live system brightness without marking the session as having overridden it.
+  Future<double?> readSystemBrightness() => _port.brightness();
+
   /// The current level, read from the screen the first time.
   Future<double> current() async {
     final known = state;
     if (known != null) return known;
-    final read = await _port.brightness() ?? 0.5;
-    _original ??= read;
-    if (ref.mounted) state = read;
+    return (await _port.brightness()) ?? 0.5;
+  }
+
+  /// Snapshots the live system brightness while the session hasn't overridden it yet.
+  Future<double?> refreshBaseline() async {
+    if (state != null) return state;
+    final token = ++_token;
+    final read = await _port.brightness();
+    if (_token != token) return null;
+    if (state == null && read != null) _original = read;
     return read;
   }
 
   Future<void> set(double value) async {
     final v = value.clamp(0.0, 1.0);
-    _original ??= state ?? await _port.brightness();
+    final token = ++_token;
+    if (_original == null && state == null) {
+      final read = await _port.brightness();
+      if (_token != token) return;
+      _original ??= read;
+    } else {
+      _original ??= state;
+    }
+    if (_token != token) return;
     if (ref.mounted) state = v;
     await _port.setBrightness(v);
   }
@@ -229,11 +248,16 @@ class PlayerBrightness extends Notifier<double?> {
   /// Puts the screen back to where it was before the player changed it. The screen is asked at
   /// once; the level is cleared only after an await, because the player restores while its tree
   /// unmounts, when a provider must not change (on iOS the gesture surface has read the level).
-  Future<void> restore() async {
+  Future<double?> restore() async {
+    final token = ++_token;
     final original = _original;
     _original = null;
-    await (original == null ? Future<void>.value() : _port.setBrightness(original));
+    if (original != null) {
+      await _port.setBrightness(original);
+      if (_token != token) return original;
+    }
     if (ref.mounted) state = null;
+    return original;
   }
 }
 
@@ -241,7 +265,7 @@ final playerBrightnessProvider = NotifierProvider<PlayerBrightness, double?>(Pla
 
 // ---- Gestures
 
-enum _Mode { none, undecided, scrub, brightness, volume, pinch }
+enum _Mode { idle, undecided, scrub, brightness, volume, multiTouch }
 
 /// Movement, in logical pixels, before a one-finger swipe picks its axis.
 const double playerSwipeDecideDistance = 10;
@@ -277,7 +301,7 @@ class PlayerGestureSurface extends ConsumerStatefulWidget {
 class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with SingleTickerProviderStateMixin {
   static const Duration _hudLinger = Duration(milliseconds: 700);
 
-  _Mode _mode = _Mode.none;
+  _Mode _mode = _Mode.idle;
   Size _size = Size.zero;
   Offset _startLocal = Offset.zero;
 
@@ -292,10 +316,17 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
   Duration? _pinchStartStamp;
   Duration? _pinchLastStamp;
   double _pinchFrom = 1;
+  bool _pinchActive = false;
   bool _edgeStart = false;
 
   Duration _scrubFrom = Duration.zero;
-  Duration _scrubTarget = Duration.zero;
+  Duration? _scrubTarget;
+  bool _brightnessAdjustedBeforeDrag = false;
+  double _brightnessBeforeDrag = 0.5;
+  double _volumeBeforeDrag = 100;
+  bool _mutedBeforeDrag = false;
+  bool _volumeChangedInDrag = false;
+  bool _mutedChangedInDrag = false;
   double _levelFrom = 0;
   double _levelMax = 1;
   double _level = 0;
@@ -315,7 +346,9 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
     _settle = AnimationController(vsync: this, duration: DovoMotion.normal)..addListener(_onSettleTick);
     final brightness = ref.read(playerBrightnessProvider.notifier);
     if (brightness.supported) {
-      unawaited(brightness.current().then((v) => _brightnessCache = v).catchError((Object _) => 0.5));
+      unawaited(brightness.readSystemBrightness().then((v) {
+        if (mounted && v != null) _brightnessCache = v;
+      }).catchError((Object _) => null));
     }
   }
 
@@ -378,6 +411,41 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
 
   // ---- scale callbacks (one finger is a scale gesture with one pointer)
 
+  void _refreshBrightnessIfUnset() {
+    if (ref.read(playerBrightnessProvider) != null) return;
+    final brightness = ref.read(playerBrightnessProvider.notifier);
+    if (!brightness.supported) return;
+    unawaited(brightness.refreshBaseline().then((v) {
+      if (mounted && v != null) _brightnessCache = v;
+    }).catchError((Object _) => null));
+  }
+
+  void _enterMultiTouch() {
+    if (_mode == _Mode.scrub || _mode == _Mode.brightness || _mode == _Mode.volume) {
+      _rollbackOneFinger();
+    }
+    _mode = _Mode.multiTouch;
+  }
+
+  void _handlePointerRemoved({required bool cancelled}) {
+    _pointers = math.max(0, _pointers - 1);
+    if (_pointers > 0) return;
+    if (_mode == _Mode.multiTouch) {
+      if (_pinchActive) {
+        _pinchClock.stop();
+        _settlePinch();
+        _pinchActive = false;
+      }
+      _mode = _Mode.idle;
+      return;
+    }
+    if (!cancelled) return;
+    if (_mode == _Mode.scrub || _mode == _Mode.brightness || _mode == _Mode.volume) {
+      _rollbackOneFinger();
+    }
+    _mode = _Mode.idle;
+  }
+
   void _onScaleStart(ScaleStartDetails d) {
     // A pinch that just lost a finger is settling.
     if (d.pointerCount >= 2 || !_settle.isAnimating) _settle.stop();
@@ -385,22 +453,20 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
     _startScale = view.scale;
     _startOffset = view.offset;
     _startFocal = _fromCentre(d.localFocalPoint);
-    if (d.pointerCount >= 2) {
-      if (_mode != _Mode.pinch) {
-        _cancelOneFinger();
-        _pinchClock
-          ..reset()
-          ..start();
-        _pinchStartStamp = d.sourceTimeStamp;
-        _pinchLastStamp = null;
-        _pinchFrom = view.scale;
-        widget.onGestureStart?.call();
+    if (d.pointerCount >= 2 || _pointers >= 2 || _mode == _Mode.multiTouch) {
+      if (d.pointerCount >= 2) {
+        _enterMultiTouch();
+        if (!_pinchActive) {
+          _pinchClock
+            ..reset()
+            ..start();
+          _pinchStartStamp = d.sourceTimeStamp;
+          _pinchLastStamp = null;
+          _pinchFrom = view.scale;
+          _pinchActive = true;
+          widget.onGestureStart?.call();
+        }
       }
-      _mode = _Mode.pinch;
-      return;
-    }
-    if (_mode == _Mode.pinch) {
-      _mode = _Mode.none;
       return;
     }
     _startLocal = _downLocal;
@@ -412,7 +478,7 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
 
   void _onScaleUpdate(ScaleUpdateDetails d) {
     switch (_mode) {
-      case _Mode.pinch:
+      case _Mode.multiTouch:
         if (d.pointerCount < 2) return;
         _pinchLastStamp = d.sourceTimeStamp ?? _pinchLastStamp;
         final aspect = _aspect;
@@ -429,27 +495,36 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
         _view.setZoom(scale, offset);
         _showHud(ZoomHud(_zoomLabel(scale, playerFillScale(_size, aspect, turns))));
       case _Mode.undecided:
+        if (_pointers > 1) {
+          _enterMultiTouch();
+          return;
+        }
         final moved = d.localFocalPoint - _startLocal;
         if (moved.distance < playerSwipeDecideDistance || _edgeStart) return;
         _decide(moved);
         _applyOneFinger(moved);
       case _Mode.scrub || _Mode.brightness || _Mode.volume:
+        if (_pointers > 1) {
+          _enterMultiTouch();
+          return;
+        }
         _applyOneFinger(d.localFocalPoint - _startLocal);
-      case _Mode.none:
+      case _Mode.idle:
         break;
     }
   }
 
   void _decide(Offset moved) {
-    // Mouse drags on desktop keep their old meaning (none); a trackpad pinch still zooms.
+    if (_pointers > 1 || _mode != _Mode.undecided) return;
+    // Mouse drags on desktop keep their old meaning (idle); a trackpad pinch still zooms.
     if (!context.isTouchPlatform) {
-      _mode = _Mode.none;
+      _mode = _Mode.idle;
       return;
     }
     final player = ref.read(playerControllerProvider);
     if (moved.dx.abs() > moved.dy.abs()) {
       if (player.duration <= Duration.zero) {
-        _mode = _Mode.none;
+        _mode = _Mode.idle;
         return;
       }
       _mode = _Mode.scrub;
@@ -458,15 +533,23 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
     } else if (_startLocal.dx < _size.width / 2) {
       final brightness = ref.read(playerBrightnessProvider.notifier);
       if (!brightness.supported) {
-        _mode = _Mode.none;
+        _mode = _Mode.idle;
         return;
       }
+      final currentOverride = ref.read(playerBrightnessProvider);
+      _brightnessAdjustedBeforeDrag = currentOverride != null;
+      _brightnessBeforeDrag = currentOverride ?? _brightnessCache ?? 0.5;
+      if (!_brightnessAdjustedBeforeDrag) _refreshBrightnessIfUnset();
       _mode = _Mode.brightness;
-      _levelFrom = ref.read(playerBrightnessProvider) ?? _brightnessCache ?? 0.5;
+      _levelFrom = _brightnessBeforeDrag;
       _levelMax = 1;
     } else {
       _mode = _Mode.volume;
       final volume = player.muted ? 0.0 : player.volume;
+      _volumeBeforeDrag = player.volume;
+      _mutedBeforeDrag = player.muted;
+      _volumeChangedInDrag = false;
+      _mutedChangedInDrag = false;
       _levelMax = math.max(100.0, volume) / 100;
       _levelFrom = volume / 100;
     }
@@ -474,6 +557,7 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
   }
 
   void _applyOneFinger(Offset moved) {
+    if (_pointers > 1 || (_mode != _Mode.scrub && _mode != _Mode.brightness && _mode != _Mode.volume)) return;
     switch (_mode) {
       case _Mode.scrub:
         final duration = ref.read(playerControllerProvider).duration;
@@ -495,7 +579,11 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
           _showHud(LevelHud(LevelKind.brightness, _level));
         } else {
           final engine = ref.read(playbackEngineProvider);
-          if (ref.read(playerControllerProvider).muted && _level > 0) unawaited(engine.setMuted(false));
+          if (ref.read(playerControllerProvider).muted && _level > 0) {
+            _mutedChangedInDrag = true;
+            unawaited(engine.setMuted(false));
+          }
+          _volumeChangedInDrag = true;
           unawaited(engine.setVolume(_level * 100));
           _showHud(LevelHud(LevelKind.volume, _level / math.max(1.0, _levelMax)));
         }
@@ -504,45 +592,73 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
     }
   }
 
-  void _cancelOneFinger() {
-    if (_mode == _Mode.scrub || _mode == _Mode.brightness || _mode == _Mode.volume) widget.hud.value = null;
+  void _rollbackOneFinger() {
+    switch (_mode) {
+      case _Mode.brightness:
+        final brightness = ref.read(playerBrightnessProvider.notifier);
+        if (_brightnessAdjustedBeforeDrag) {
+          _brightnessCache = _brightnessBeforeDrag;
+          unawaited(brightness.set(_brightnessBeforeDrag));
+        } else {
+          unawaited(brightness.restore().then((original) {
+            if (mounted && original != null) _brightnessCache = original;
+          }));
+        }
+      case _Mode.volume:
+        final engine = ref.read(playbackEngineProvider);
+        if (_volumeChangedInDrag) unawaited(engine.setVolume(_volumeBeforeDrag));
+        if (_mutedChangedInDrag) unawaited(engine.setMuted(_mutedBeforeDrag));
+        _volumeChangedInDrag = false;
+        _mutedChangedInDrag = false;
+      case _Mode.scrub:
+        _scrubTarget = null;
+      default:
+        break;
+    }
+    _hudTimer?.cancel();
+    widget.hud.value = null;
   }
 
   void _onScaleEnd(ScaleEndDetails d) {
-    if (d.pointerCount > 0) {
-      // A finger was added or lifted mid-gesture; the recognizer restarts with the new count. A
-      // pinch settles as soon as it is no longer two fingers.
-      if (_mode == _Mode.pinch) {
-        if (d.pointerCount < 2) {
-          _pinchClock.stop();
-          _settlePinch();
-          _mode = _Mode.none;
-        }
-        return;
-      }
-      if (_mode == _Mode.scrub || _mode == _Mode.brightness || _mode == _Mode.volume) {
-        _finishOneFinger(commit: false);
+    if (d.pointerCount > 0 || _pointers > 0) {
+      // A finger was added or lifted mid-gesture; settle the pinch zoom once down to < 2 fingers,
+      // while staying in multiTouch until every finger lifts.
+      if (_mode == _Mode.multiTouch && _pinchActive && d.pointerCount < 2) {
+        _pinchClock.stop();
+        _settlePinch();
+        _pinchActive = false;
       }
       return;
     }
     switch (_mode) {
-      case _Mode.pinch:
-        _pinchClock.stop();
-        _settlePinch();
+      case _Mode.multiTouch:
+        if (_pinchActive) {
+          _pinchClock.stop();
+          _settlePinch();
+          _pinchActive = false;
+        }
+        _mode = _Mode.idle;
       case _Mode.scrub || _Mode.brightness || _Mode.volume:
         _finishOneFinger(commit: true);
-      case _Mode.undecided || _Mode.none:
-        break;
+      case _Mode.undecided || _Mode.idle:
+        _mode = _Mode.idle;
     }
-    _mode = _Mode.none;
   }
 
   void _finishOneFinger({required bool commit}) {
+    if (_pointers > 1 || (_mode != _Mode.scrub && _mode != _Mode.brightness && _mode != _Mode.volume)) {
+      _scrubTarget = null;
+      return;
+    }
     final mode = _mode;
-    _mode = _Mode.none;
+    _mode = _Mode.idle;
     switch (mode) {
       case _Mode.scrub:
-        if (commit) unawaited(ref.read(playerControllerProvider.notifier).seek(_scrubTarget, mode: SeekMode.exact));
+        final target = _scrubTarget;
+        _scrubTarget = null;
+        if (commit && target != null) {
+          unawaited(ref.read(playerControllerProvider.notifier).seek(target, mode: SeekMode.exact));
+        }
         HapticFeedback.selectionClick();
       case _Mode.volume:
         unawaited(ref.read(playerControllerProvider.notifier).setVolume(_level * 100));
@@ -585,10 +701,16 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
       _size = constraints.biggest;
       return Listener(
         onPointerDown: (event) {
-          if (_pointers++ == 0) _downLocal = event.localPosition;
+          final prev = _pointers;
+          _pointers++;
+          if (prev == 0 && _mode == _Mode.idle) {
+            _downLocal = event.localPosition;
+            _refreshBrightnessIfUnset();
+          }
+          if (_pointers >= 2) _enterMultiTouch();
         },
-        onPointerUp: (_) => _pointers = math.max(0, _pointers - 1),
-        onPointerCancel: (_) => _pointers = math.max(0, _pointers - 1),
+        onPointerUp: (_) => _handlePointerRemoved(cancelled: false),
+        onPointerCancel: (_) => _handlePointerRemoved(cancelled: true),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapUp: (details) => widget.onTapUp(details.localPosition, constraints.maxWidth),

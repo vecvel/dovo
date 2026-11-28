@@ -475,11 +475,8 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
                   ? const SizedBox.shrink()
                   : Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: Text(
+                      child: DovoMarqueeText(
                         title,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
                         style: DovoTextStyles.headline,
                       ),
                     ),
@@ -763,7 +760,7 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
         if (tracks.subtitleTracks.isNotEmpty) const DovoMenuDivider(),
         for (final track in tracks.subtitleTracks)
           DovoMenuItem(
-            label: track.displayName,
+            label: tracks.trackLabel(track),
             selected: track.id == selectedId,
             onTap: () => playerCtrl.setSubtitleTrack(track.id),
           ),
@@ -779,7 +776,7 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
           ),
           for (final track in secondCandidates)
             DovoMenuItem(
-              label: track.displayName,
+              label: tracks.trackLabel(track),
               selected: track.id == secondId,
               onTap: () => playerCtrl.setSecondarySubtitleTrack(track.id),
             ),
@@ -805,7 +802,7 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
         const DovoMenuHeader('Audio track'),
         for (final track in tracks.audioTracks)
           DovoMenuItem(
-            label: track.displayName,
+            label: tracks.trackLabel(track),
             selected: track.id == tracks.selectedAudioTrackId,
             onTap: () => playerCtrl.setAudioTrack(track.id),
           ),
@@ -881,7 +878,7 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
                 placeholder: 'Auto',
                 options: [
                   const DovoOption(value: 'no', label: 'Off'),
-                  for (final track in tracks.subtitleTracks) DovoOption(value: track.id, label: track.displayName),
+                  for (final track in tracks.subtitleTracks) DovoOption(value: track.id, label: tracks.trackLabel(track)),
                 ],
                 onChanged: playerCtrl.setSubtitleTrack,
               ),
@@ -902,7 +899,7 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
                   placeholder: 'Default',
                   enabled: tracks.audioTracks.length > 1,
                   options: [
-                    for (final track in tracks.audioTracks) DovoOption(value: track.id, label: track.displayName),
+                    for (final track in tracks.audioTracks) DovoOption(value: track.id, label: tracks.trackLabel(track)),
                   ],
                   onChanged: playerCtrl.setAudioTrack,
                 ),

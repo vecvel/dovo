@@ -14,6 +14,9 @@ abstract interface class AvPlayerHost {
   /// Every native player's state pushes ([AvStateMsg.playerId] tells them apart).
   Stream<AvStateMsg> get states;
 
+  /// PiP restore requests ([playerId] asked to bring its Flutter player UI back).
+  Stream<int> get pipRestores;
+
   /// With [nativeFallback], an MP4 / MOV AVFoundation refuses gets the native engine's answer.
   Future<AvCanPlayResult> canPlay(String url, {bool nativeFallback = false});
   Future<int> create();
@@ -59,19 +62,32 @@ final class PigeonAvPlayerHost implements AvPlayerHost, AvPlayerFlutterApi {
   final BinaryMessenger? _messenger;
   final AvPlayerHostApi _api;
   final StreamController<AvStateMsg> _states = StreamController<AvStateMsg>.broadcast();
+  final StreamController<int> _pipRestores = StreamController<int>.broadcast();
   bool _listening = false;
+
+  void _ensureListening() {
+    if (_listening) return;
+    _listening = true;
+    AvPlayerFlutterApi.setUp(this, binaryMessenger: _messenger);
+  }
 
   @override
   Stream<AvStateMsg> get states {
-    if (!_listening) {
-      _listening = true;
-      AvPlayerFlutterApi.setUp(this, binaryMessenger: _messenger);
-    }
+    _ensureListening();
     return _states.stream;
   }
 
   @override
+  Stream<int> get pipRestores {
+    _ensureListening();
+    return _pipRestores.stream;
+  }
+
+  @override
   void onState(AvStateMsg state) => _states.add(state);
+
+  @override
+  void onRestorePip(int playerId) => _pipRestores.add(playerId);
 
   final Map<String, void Function(double fraction)> _rewrapProgress = {};
 
@@ -213,9 +229,11 @@ class AvPlayerEngine implements PlaybackEngine {
   final StreamController<PlayerSnapshot> _snapshotController = StreamController<PlayerSnapshot>.broadcast();
   final StreamController<PlayerError> _errorController = StreamController<PlayerError>.broadcast();
   final StreamController<AvFallback> _fallbackController = StreamController<AvFallback>.broadcast();
+  final StreamController<void> _pipRestoreController = StreamController<void>.broadcast();
   final ValueNotifier<int?> _textureId = ValueNotifier<int?>(null);
 
   StreamSubscription<AvStateMsg>? _stateSub;
+  StreamSubscription<int>? _pipRestoreSub;
   Future<int?>? _creating;
   int? _playerId;
   bool _disposed = false;
@@ -297,6 +315,9 @@ class AvPlayerEngine implements PlaybackEngine {
   Stream<PlayerError> get errors => _errorController.stream;
 
   @override
+  Stream<void> get pipRestoreRequests => _pipRestoreController.stream;
+
+  @override
   Future<void> initialize({EngineConfig config = EngineConfig.defaultDesktop}) async {
     await _ensurePlayer();
     _emit(_snapshot);
@@ -309,6 +330,9 @@ class AvPlayerEngine implements PlaybackEngine {
 
   Future<int?> _create() async {
     _stateSub ??= host.states.listen(_onState);
+    _pipRestoreSub ??= host.pipRestores.listen((id) {
+      if (id == _playerId && !_pipRestoreController.isClosed) _pipRestoreController.add(null);
+    });
     try {
       final id = await host.create();
       if (_disposed) {
@@ -832,12 +856,15 @@ class AvPlayerEngine implements PlaybackEngine {
     _clearAbLoop();
     await _stateSub?.cancel();
     _stateSub = null;
+    await _pipRestoreSub?.cancel();
+    _pipRestoreSub = null;
     final id = _playerId;
     _playerId = null;
     if (id != null) await _call(() => host.dispose(id));
     await _snapshotController.close();
     await _errorController.close();
     await _fallbackController.close();
+    await _pipRestoreController.close();
     _textureId.dispose();
   }
 
@@ -910,6 +937,10 @@ TrackSelection mapAvTracks(List<AvTrackMsg> tracks, {int width = 0, int height =
         type: type,
         title: t.title,
         language: t.language,
+        languageName: t.languageName,
+        channelLayout: t.channelLayout,
+        isForced: t.isForced ?? false,
+        characteristics: t.characteristics ?? const [],
         width: type == TrackType.video && width > 0 ? width : null,
         height: type == TrackType.video && height > 0 ? height : null,
       );

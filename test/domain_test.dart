@@ -47,12 +47,35 @@ void main() {
     });
   });
 
-  test('track labels are human-readable when a track has no title or language', () {
+  test('track labels prefer resolved language over container site titles and disambiguate duplicates', () {
     expect(const MediaTrack(id: '2', type: TrackType.audio).displayName, 'Audio 2');
     expect(const MediaTrack(id: '3', type: TrackType.subtitle).displayName, 'Subtitle 3');
     expect(const MediaTrack(id: 'auto', type: TrackType.subtitle).displayName, 'Auto');
     expect(const MediaTrack(id: 'no', type: TrackType.audio).displayName, 'Off');
     expect(const MediaTrack(id: '1', type: TrackType.audio, language: 'eng').displayName, 'ENG');
+
+    const tracks = TrackSelection(
+      audioTracks: [
+        MediaTrack(id: 'a1', type: TrackType.audio, title: 'HDHub4u.Ag', language: 'hin', languageName: 'Hindi', channelLayout: '5.1'),
+        MediaTrack(id: 'a2', type: TrackType.audio, title: 'HDHub4u.Ag', language: 'tam', languageName: 'Tamil', channelLayout: 'Stereo'),
+        MediaTrack(id: 'a3', type: TrackType.audio, title: 'Commentary', language: 'hin', languageName: 'Hindi', channelLayout: 'Stereo'),
+        MediaTrack(id: 'a4', type: TrackType.audio, title: 'Release', language: 'hin', languageName: 'Hindi', channelLayout: 'Stereo'),
+        MediaTrack(id: 'a5', type: TrackType.audio, title: 'Director Audio', language: 'und'),
+      ],
+      subtitleTracks: [
+        MediaTrack(id: 's1', type: TrackType.subtitle, title: 'HDHub4u.Ag', language: 'eng', languageName: 'English'),
+        MediaTrack(id: 's2', type: TrackType.subtitle, title: 'HDHub4u.Ag', language: 'eng', languageName: 'English', isForced: true),
+        MediaTrack(id: 's3', type: TrackType.subtitle, title: 'Signs & Songs', language: 'mul'),
+      ],
+    );
+    expect(tracks.trackLabel(tracks.audioTracks[0]), 'Hindi · 5.1');
+    expect(tracks.trackLabel(tracks.audioTracks[1]), 'Tamil');
+    expect(tracks.trackLabel(tracks.audioTracks[2]), 'Hindi · Stereo');
+    expect(tracks.trackLabel(tracks.audioTracks[3]), 'Hindi · Stereo 2');
+    expect(tracks.trackLabel(tracks.audioTracks[4]), 'Director Audio');
+    expect(tracks.trackLabel(tracks.subtitleTracks[0]), 'English');
+    expect(tracks.trackLabel(tracks.subtitleTracks[1]), 'English · Forced');
+    expect(tracks.trackLabel(tracks.subtitleTracks[2]), 'Signs & Songs');
   });
 
   test('subtitles use Figtree, including styles saved while the default was Inter', () {

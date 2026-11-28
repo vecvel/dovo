@@ -129,7 +129,8 @@ class DovoSheetHeader extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    maxLines: subtitle == null ? 2 : 1,
+                    maxLines: 1,
+                    softWrap: false,
                     overflow: TextOverflow.ellipsis,
                     style: DovoTextStyles.sheetTitle,
                   ),

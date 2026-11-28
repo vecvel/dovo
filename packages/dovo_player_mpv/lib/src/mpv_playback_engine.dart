@@ -94,6 +94,9 @@ class MpvPlaybackEngine implements PlaybackEngine {
   Stream<PlayerError> get errors => _errorController.stream;
 
   @override
+  Stream<void> get pipRestoreRequests => const Stream.empty();
+
+  @override
   Future<void> initialize({EngineConfig config = EngineConfig.defaultDesktop}) async {
     mk.MediaKit.ensureInitialized();
 
@@ -288,7 +291,71 @@ class MpvPlaybackEngine implements PlaybackEngine {
     }
   }
 
+  static const MethodChannel _systemChannel = MethodChannel('dovo/player_system');
+  static final Map<String, String?> _androidLanguageCache = {};
+  static const Set<String> _noLanguageCodes = {'und', 'mul', 'zxx', 'mis'};
+  mk.Tracks? _lastMkTracks;
+
+  static String? _mpvChannelLayout(int? ch) => switch (ch) {
+        null || <= 0 => null,
+        1 => 'Mono',
+        2 => 'Stereo',
+        3 => '2.1',
+        6 => '5.1',
+        7 => '6.1',
+        8 => '7.1',
+        10 => '5.1.4',
+        12 => '7.1.4',
+        _ => '$ch channels',
+      };
+
+  static String? _normalizedLangKey(String? code) {
+    final trimmed = code?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    final primary = trimmed.split(RegExp(r'[-_]')).first.toLowerCase();
+    if (_noLanguageCodes.contains(primary)) return null;
+    return trimmed;
+  }
+
+  String? _cachedLanguageName(String? code) {
+    if (!Platform.isAndroid) return null;
+    final key = _normalizedLangKey(code);
+    if (key == null) return null;
+    return _androidLanguageCache[key];
+  }
+
+  void _resolveAndroidLanguages(mk.Tracks mkTracks) {
+    if (!Platform.isAndroid) return;
+    final missing = <String>{};
+    for (final t in [...mkTracks.audio, ...mkTracks.subtitle]) {
+      final key = _normalizedLangKey(t.language);
+      if (key != null && !_androidLanguageCache.containsKey(key)) missing.add(key);
+    }
+    if (missing.isEmpty) return;
+    unawaited(_fetchAndroidLanguages(missing.toList()));
+  }
+
+  Future<void> _fetchAndroidLanguages(List<String> codes) async {
+    try {
+      final resolved = await _systemChannel.invokeMapMethod<String, String>(
+        'resolveLanguages',
+        {'codes': codes},
+      );
+      for (final c in codes) {
+        final name = resolved?[c]?.trim();
+        _androidLanguageCache[c] = (name == null || name.isEmpty) ? null : name;
+      }
+      if (!_isDisposed && _lastMkTracks != null) _mapTracks(_lastMkTracks!);
+    } catch (_) {
+      for (final c in codes) {
+        _androidLanguageCache.putIfAbsent(c, () => null);
+      }
+    }
+  }
+
   void _mapTracks(mk.Tracks mkTracks) {
+    _lastMkTracks = mkTracks;
+    _resolveAndroidLanguages(mkTracks);
     final videoTracks = mkTracks.video
         .where((t) => _isRealTrackId(t.id))
         .map((t) => MediaTrack(
@@ -306,15 +373,20 @@ class MpvPlaybackEngine implements PlaybackEngine {
 
     final audioTracks = mkTracks.audio
         .where((t) => _isRealTrackId(t.id))
-        .map((t) => MediaTrack(
-              id: t.id,
-              type: TrackType.audio,
-              title: t.title,
-              language: t.language,
-              codec: t.codec,
-              channels: int.tryParse(t.channels?.toString() ?? ''),
-              bitrate: t.bitrate,
-            ))
+        .map((t) {
+          final ch = int.tryParse(t.channels?.toString() ?? '');
+          return MediaTrack(
+            id: t.id,
+            type: TrackType.audio,
+            title: t.title,
+            language: t.language,
+            languageName: _cachedLanguageName(t.language),
+            channelLayout: _mpvChannelLayout(ch),
+            codec: t.codec,
+            channels: ch,
+            bitrate: t.bitrate,
+          );
+        })
         .toList();
 
     final subtitleTracks = mkTracks.subtitle
@@ -324,6 +396,7 @@ class MpvPlaybackEngine implements PlaybackEngine {
               type: TrackType.subtitle,
               title: t.title,
               language: t.language,
+              languageName: _cachedLanguageName(t.language),
               codec: t.codec,
             ))
         .toList();

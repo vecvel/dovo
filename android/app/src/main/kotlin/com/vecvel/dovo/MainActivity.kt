@@ -11,9 +11,11 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Locale
 
 class MainActivity : FlutterActivity() {
     private val channelName = "dovo/media_intent"
+    private val playerSystemChannelName = "dovo/player_system"
     private var methodChannel: MethodChannel? = null
     private var pendingMedia: String? = null
 
@@ -31,6 +33,33 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, playerSystemChannelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "resolveLanguages" -> {
+                        val codes = (call.argument<List<String>>("codes") ?: emptyList())
+                        val out = HashMap<String, String>()
+                        val current = Locale.getDefault()
+                        for (raw in codes) {
+                            val tag = raw.trim().replace('_', '-')
+                            val primary = tag.substringBefore('-').lowercase()
+                            if (primary.isEmpty() || primary in setOf("und", "mul", "zxx", "mis")) continue
+                            var display = Locale.forLanguageTag(tag).getDisplayName(current).trim()
+                            if (display.isEmpty() || display.equals(tag, ignoreCase = true)) {
+                                display = Locale(primary).getDisplayLanguage(current).trim()
+                            }
+                            if (display.isNotEmpty() &&
+                                !display.equals(tag, ignoreCase = true) &&
+                                !display.equals(primary, ignoreCase = true)
+                            ) {
+                                out[raw] = display
+                            }
+                        }
+                        result.success(out)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         pendingMedia?.let {
             channel.invokeMethod("onOpenMedia", it)
         }

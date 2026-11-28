@@ -493,10 +493,21 @@ void main() {
     });
   });
 
-  group('leaving the player (PLS-02)', () {
-    testWidgets('ends Picture in Picture and pauses, so no window plays on without its screen', (tester) async {
+  group('leaving the player (in-app PiP)', () {
+    testWidgets('keeps Picture in Picture playing when leaving while PiP is active', (tester) async {
       final h = await _pump(tester);
       await _play(tester, h.engine, pipPossible: true, pipActive: true);
+      h.engine.pictureInPictureCalls.clear();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      expect(h.engine.pictureInPictureCalls, isEmpty);
+      expect(h.engine.currentSnapshot.status, PlaybackStatus.playing);
+      await h.engine.dispose();
+    });
+
+    testWidgets('ends Picture in Picture and pauses when leaving while PiP is inactive', (tester) async {
+      final h = await _pump(tester);
+      await _play(tester, h.engine, pipPossible: true, pipActive: false);
       h.engine.pictureInPictureCalls.clear();
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();

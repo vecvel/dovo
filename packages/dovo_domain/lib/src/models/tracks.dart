@@ -8,10 +8,15 @@ enum TrackType {
 
 @immutable
 class MediaTrack {
+  static const Set<String> _noLanguageCodes = {'und', 'mul', 'zxx', 'mis'};
+
   final String id;
   final TrackType type;
   final String? title;
   final String? language;
+  final String? languageName;
+  final String? channelLayout;
+  final List<String> characteristics;
   final String? codec;
   final bool isDefault;
   final bool isForced;
@@ -26,6 +31,9 @@ class MediaTrack {
     required this.type,
     this.title,
     this.language,
+    this.languageName,
+    this.channelLayout,
+    this.characteristics = const [],
     this.codec,
     this.isDefault = false,
     this.isForced = false,
@@ -36,11 +44,60 @@ class MediaTrack {
     this.bitrate,
   });
 
+  /// Valid ISO-639 / BCP-47 language tag (null when empty or `und`/`mul`/`zxx`/`mis`).
+  String? get validLanguage {
+    final raw = language?.trim();
+    if (raw == null || raw.isEmpty) return null;
+    final primary = raw.split(RegExp(r'[-_]')).first.toLowerCase();
+    if (_noLanguageCodes.contains(primary)) return null;
+    return raw;
+  }
+
+  /// Dynamic OS-localized language name when supplied, else uppercased [validLanguage].
+  String? get resolvedLanguageLabel {
+    final localized = languageName?.trim();
+    if (localized != null && localized.isNotEmpty) return localized;
+    final code = validLanguage;
+    return code?.toUpperCase();
+  }
+
+  List<String> get nonTitleQualifiers {
+    final out = <String>[];
+    if (type == TrackType.audio) {
+      final layout = channelLayout?.trim();
+      if (layout != null && layout.isNotEmpty) {
+        out.add(layout);
+      } else if (channels case final ch? when ch > 0) {
+        out.add(switch (ch) {
+          1 => 'Mono',
+          2 => 'Stereo',
+          6 => '5.1',
+          7 => '6.1',
+          8 => '7.1',
+          _ => '$ch channels',
+        });
+      }
+    } else if (type == TrackType.subtitle && isForced) {
+      out.add('Forced');
+    }
+    for (final c in characteristics) {
+      final trimmed = c.trim();
+      if (trimmed.isNotEmpty && !out.contains(trimmed)) out.add(trimmed);
+    }
+    return out;
+  }
+
   String get displayName {
-    if (title != null && title!.isNotEmpty) return title!;
-    if (language != null && language!.isNotEmpty) return language!.toUpperCase();
     if (id == 'auto') return 'Auto';
     if (id == 'no') return 'Off';
+    if (type != TrackType.video) {
+      final lang = resolvedLanguageLabel;
+      if (lang != null) return lang;
+    }
+    final cleanTitle = title?.trim();
+    if (cleanTitle != null && cleanTitle.isNotEmpty) return cleanTitle;
+    final lang = resolvedLanguageLabel;
+    if (lang != null) return lang;
     final kind = switch (type) {
       TrackType.video => 'Video',
       TrackType.audio => 'Audio',
@@ -116,6 +173,57 @@ class TrackSelection {
           ? this.selectedSecondarySubtitleTrackId
           : selectedSecondarySubtitleTrackId as String?,
     );
+  }
+
+  /// Display label for [track], disambiguating sibling tracks of the same language using
+  /// non-title signals (channel layout, forced flag, accessibility traits) and numbering (`Hindi 2`)
+  /// when tracks are still identical.
+  String trackLabel(MediaTrack track) {
+    final siblings = switch (track.type) {
+      TrackType.audio => audioTracks,
+      TrackType.subtitle => subtitleTracks,
+      TrackType.video => videoTracks,
+    };
+    if (siblings.isEmpty) return track.displayName;
+    final labels = _groupLabels(siblings);
+    final idx = siblings.indexWhere((t) => t.id == track.id);
+    return idx >= 0 ? labels[idx] : track.displayName;
+  }
+
+  static List<String> _groupLabels(List<MediaTrack> tracks) {
+    final bases = [for (final t in tracks) t.displayName];
+    final counts = <String, int>{};
+    for (final base in bases) {
+      counts[base] = (counts[base] ?? 0) + 1;
+    }
+
+    final qualified = <String>[];
+    for (var i = 0; i < tracks.length; i++) {
+      final base = bases[i];
+      final track = tracks[i];
+      if ((counts[base] ?? 0) > 1 && track.resolvedLanguageLabel != null) {
+        final qualifiers = track.nonTitleQualifiers;
+        qualified.add(qualifiers.isEmpty ? base : '$base · ${qualifiers.join(' · ')}');
+      } else {
+        qualified.add(base);
+      }
+    }
+
+    final used = <String>{};
+    final out = <String>[];
+    for (final raw in qualified) {
+      var candidate = raw;
+      if (used.contains(candidate)) {
+        var n = 2;
+        while (used.contains('$raw $n')) {
+          n++;
+        }
+        candidate = '$raw $n';
+      }
+      used.add(candidate);
+      out.add(candidate);
+    }
+    return out;
   }
 }
 
