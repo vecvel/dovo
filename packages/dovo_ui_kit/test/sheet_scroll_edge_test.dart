@@ -180,4 +180,83 @@ void main() {
     );
     expect(tester.getTopLeft(sheetBox).dy, closeTo(62 + DovoSpacing.xs, 1.0));
   });
+
+  testWidgets('sheet inside nested tab-bar Navigator stays below Dynamic Island (both root and nested)', (tester) async {
+    tester.view.physicalSize = const Size(402, 874);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 62, bottom: _indicator);
+    tester.view.viewPadding = const FakeViewPadding(top: 62, bottom: _indicator);
+    addTearDown(tester.view.reset);
+
+    late BuildContext nestedContext;
+    await tester.pumpWidget(MaterialApp(
+      theme: DovoTheme.darkTheme,
+      home: Scaffold(
+        bottomNavigationBar: const SizedBox(height: 83),
+        body: Navigator(
+          onGenerateRoute: (_) => MaterialPageRoute<void>(
+            builder: (context) {
+              nestedContext = context;
+              return const SizedBox.expand();
+            },
+          ),
+        ),
+      ),
+    ));
+
+    // Nested Navigator explicitly requested: height derives from constraints (791), not size.height (874).
+    showDovoSheet<void>(
+      nestedContext,
+      title: 'Nested',
+      useRootNavigator: false,
+      maxHeightFactor: 1.0,
+      builder: (_) => ConstrainedBox(constraints: const BoxConstraints(minHeight: 1200), child: const Text('Nested body')),
+    );
+    await tester.pumpAndSettle();
+    final nestedRect = tester.getRect(find.ancestor(of: find.byType(DovoSheetHeader), matching: find.byType(ClipRSuperellipse)).first);
+    expect(nestedRect.top, closeTo(62 + DovoSpacing.xs, 1.0));
+    expect(nestedRect.bottom, closeTo(874 - 83, 1.0));
+    await tester.tap(find.byIcon(DovoIcons.close));
+    await tester.pumpAndSettle();
+
+    // Default (root Navigator): spans over the tab bar down to screen bottom and clears the island.
+    showDovoSheet<void>(
+      nestedContext,
+      title: 'Root',
+      maxHeightFactor: 1.0,
+      builder: (_) => ConstrainedBox(constraints: const BoxConstraints(minHeight: 1200), child: const Text('Root body')),
+    );
+    await tester.pumpAndSettle();
+    final rootRect = tester.getRect(find.ancestor(of: find.byType(DovoSheetHeader), matching: find.byType(ClipRSuperellipse)).first);
+    expect(rootRect.top, closeTo(62 + DovoSpacing.xs, 1.0));
+    expect(rootRect.bottom, closeTo(874, 1.0));
+  });
+
+  testWidgets('sheet still clears Dynamic Island when ancestor stripped MediaQuery.padding.top', (tester) async {
+    tester.view.physicalSize = const Size(402, 874);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 62, bottom: _indicator);
+    tester.view.viewPadding = const FakeViewPadding(top: 62, bottom: _indicator);
+    addTearDown(tester.view.reset);
+
+    late BuildContext strippedContext;
+    await tester.pumpWidget(MaterialApp(
+      theme: DovoTheme.darkTheme,
+      builder: (context, child) => MediaQuery.removePadding(context: context, removeTop: true, child: child!),
+      home: Builder(builder: (context) {
+        strippedContext = context;
+        return const SizedBox.expand();
+      }),
+    ));
+
+    showDovoSheet<void>(
+      strippedContext,
+      title: 'Stripped',
+      maxHeightFactor: 1.0,
+      builder: (_) => ConstrainedBox(constraints: const BoxConstraints(minHeight: 1200), child: const Text('Stripped body')),
+    );
+    await tester.pumpAndSettle();
+    final rect = tester.getRect(find.ancestor(of: find.byType(DovoSheetHeader), matching: find.byType(ClipRSuperellipse)).first);
+    expect(rect.top, closeTo(62 + DovoSpacing.xs, 1.0));
+  });
 }
