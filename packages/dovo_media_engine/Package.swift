@@ -32,7 +32,8 @@ let package = Package(
         .target(
             name: "DovoMediaEngine",
             dependencies: [
-                "DovoMediaEngineKernels"
+                "DovoMediaEngineKernels",
+                "DovoCore",
             ] + (hasDav1d ? ["Dav1d"] : []),
             path: "apple",
             resources: [
@@ -49,5 +50,6 @@ let package = Package(
                 .linkedFramework("VideoToolbox"),
             ]
         ),
+        .binaryTarget(name: "DovoCore", path: "Frameworks/DovoCore.xcframework"),
     ] + (hasDav1d ? [.binaryTarget(name: "Dav1d", path: dav1dBinary)] : [])
 )

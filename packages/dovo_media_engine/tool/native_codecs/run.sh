@@ -26,7 +26,7 @@ bridge="$out.bridge.h"
 printf '#include "%s"\n#include "%s"\n' "$kernels/dovo_simd.h" "$core/include/dovo_core.h" > "$bridge"
 sources=$(find "$src" -name "*.swift" -print0 | xargs -0 grep -L "^import UIKit\|^import AVKit\|^import Flutter" | grep -v "/NativeSubtitles.swift$" | grep -v "/NativeAirPlayCast.swift$")
 # shellcheck disable=SC2086
-xcrun swiftc -O -enforce-exclusivity=unchecked $DOVO_HARNESS_FLAGS -import-objc-header "$bridge" -o "$out" \
+xcrun swiftc -O -enforce-exclusivity=unchecked $DOVO_HARNESS_FLAGS -I "$core/include" -import-objc-header "$bridge" -o "$out" \
   "$here"/*.swift "$here"/simd/*.swift $sources "$target/release/libdovo_core.a" 2> "$out.log" \
   || { grep -v warning "$out.log"; exit 1; }
 [ -n "$DOVO_HARNESS_BUILD_ONLY" ] && exit 0

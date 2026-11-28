@@ -7,6 +7,9 @@
 // is read through callbacks into the Swift source. Nothing is logged (rule 30).
 
 import Foundation
+#if canImport(DovoCore)
+import DovoCore
+#endif
 
 /// A reader of the engine core.
 class CoreMediaReader: MediaReader {

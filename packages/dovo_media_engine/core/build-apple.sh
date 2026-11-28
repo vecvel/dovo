@@ -30,8 +30,8 @@ mkdir -p "$sim"
 xcrun lipo -create "target/aarch64-apple-ios-sim/release/$lib" "target/x86_64-apple-ios/release/$lib" -output "$sim/$lib"
 rm -rf "$out"
 xcrun xcodebuild -create-xcframework \
-  -library "target/aarch64-apple-ios/release/$lib" \
-  -library "$sim/$lib" \
-  -library "target/aarch64-apple-darwin/release/$lib" \
+  -library "target/aarch64-apple-ios/release/$lib" -headers "$here/include" \
+  -library "$sim/$lib" -headers "$here/include" \
+  -library "target/aarch64-apple-darwin/release/$lib" -headers "$here/include" \
   -output "$out" > /dev/null
 echo "built $out"
