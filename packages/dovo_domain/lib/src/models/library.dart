@@ -92,6 +92,10 @@ class VideoPlaylistSummary {
   int get hashCode => Object.hash(name, itemCount);
 }
 
+/// Canonical persistence key for [media] across Videos, Folders, Continue watching, and Video Playlists.
+String canonicalMediaKey(MediaRef media) =>
+    media.pathOrUri.isNotEmpty ? media.pathOrUri : media.id;
+
 @immutable
 class ResumeInfo {
   final Duration position;
@@ -101,10 +105,17 @@ class ResumeInfo {
 
   const ResumeInfo({required this.position, this.duration = Duration.zero});
 
+  /// Whether playback completed cleanly ([position] reached [duration]).
+  bool get isCompleted => duration > Duration.zero && position >= duration;
+
   /// Watched fraction in [0, 1]; 0 when the duration is unknown.
-  double get progress {
-    if (duration <= Duration.zero) return 0;
-    return (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0);
+  double get progress => progressWithFallback();
+
+  /// Watched fraction in [0, 1] using [duration] or [fallbackDuration]; 0 when still unknown.
+  double progressWithFallback([Duration fallbackDuration = Duration.zero]) {
+    final total = duration > Duration.zero ? duration : fallbackDuration;
+    if (total <= Duration.zero) return 0;
+    return (position.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0);
   }
 
   Duration get remaining => duration > position ? duration - position : Duration.zero;

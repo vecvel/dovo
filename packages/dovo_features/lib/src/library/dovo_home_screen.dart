@@ -938,29 +938,34 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
   Widget _recentCard(LibraryRecentItem item, ResumeFrameStore? frames) {
     final media = item.media;
     final thumbnail = _recentThumbnail(item, frames);
-    final resumeLength = item.resume?.duration ?? Duration.zero;
-    final length = resumeLength > Duration.zero ? resumeLength : media.duration;
-    final progress = item.exists ? item.progress : null;
-    return HomeMediaCard(
-      icon: mediaIcon(media),
-      thumbnail: thumbnail,
-      // With a thumbnail, no play triangle on top, like the Videos tab (it would also sit on the
-      // placeholder icon until the frame is ready).
-      showPlay: thumbnail == null,
-      title: media.title,
-      badge: episodeLabel(media),
-      subtitle: mediaSubtitle(media, item.resume, exists: item.exists, fallback: parentFolderName(media.pathOrUri)),
-      duration: length > Duration.zero ? formatClock(length) : null,
-      dimmed: !item.exists,
-      onTap: () => _playRecent(item),
-      // LNK-02: only a link's own ⋯ button follows its save (offered, running, done); a progress
-      // event never rebuilds the Home.
-      trailing: media.isRemote
-          ? Consumer(builder: (context, ref, _) {
-              ref.watch(linkSaveControllerProvider.select((saves) => saves[media.pathOrUri]));
-              return _recentMenu(item, linkSaveMenuEntries(context, ref, media), progress: progress);
-            })
-          : _recentMenu(item, const [], progress: progress),
+    return Consumer(
+      builder: (context, ref, _) {
+        final resume = watchMediaResume(ref, media, exists: item.exists, stored: item.resume);
+        final resumeLength = resume?.duration ?? Duration.zero;
+        final length = resumeLength > Duration.zero ? resumeLength : media.duration;
+        final progress = item.exists ? resume?.progressWithFallback(media.duration) : null;
+        return HomeMediaCard(
+          icon: mediaIcon(media),
+          thumbnail: thumbnail,
+          // With a thumbnail, no play triangle on top, like the Videos tab (it would also sit on the
+          // placeholder icon until the frame is ready).
+          showPlay: thumbnail == null,
+          title: media.title,
+          badge: episodeLabel(media),
+          subtitle: mediaSubtitle(media, resume, exists: item.exists, fallback: parentFolderName(media.pathOrUri)),
+          duration: length > Duration.zero ? formatClock(length) : null,
+          dimmed: !item.exists,
+          onTap: () => _playRecent(item),
+          // LNK-02: only a link's own ⋯ button follows its save (offered, running, done); a progress
+          // event never rebuilds the Home.
+          trailing: media.isRemote
+              ? Consumer(builder: (context, ref, _) {
+                  ref.watch(linkSaveControllerProvider.select((saves) => saves[media.pathOrUri]));
+                  return _recentMenu(item, linkSaveMenuEntries(context, ref, media), progress: progress);
+                })
+              : _recentMenu(item, const [], progress: progress),
+        );
+      },
     );
   }
 

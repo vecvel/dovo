@@ -702,6 +702,42 @@ void main() {
       await _finish(tester, env);
     });
 
+    testWidgets('playlist rings reflect live playback at 1s and keep a 100% Watched ring on completion',
+        (tester) async {
+      useSurface(tester, librarySurfaces[2]);
+      final env = await videoPlaylistEnv();
+      final item = env.library.getVideoPlaylist('Mix').first;
+      await tester.pumpWidget(libraryTestApp(
+        env,
+        DovoVideoPlaylistScreen(name: 'Mix', onBack: () {}, onOpenPlayer: () {}, onRenamed: (_) {}),
+      ));
+      await pumpFrames(tester);
+
+      final container = ProviderScope.containerOf(tester.element(find.byType(DovoVideoPlaylistScreen)));
+      await container.read(playerControllerProvider.notifier).openMedia(item);
+      env.engine.emitMockSnapshot(const PlayerSnapshot(
+        status: PlaybackStatus.playing,
+        position: Duration(seconds: 2),
+        duration: Duration(seconds: 100),
+      ));
+      await pumpFrames(tester, count: 2);
+
+      var rings = tester.widgetList<DovoProgressRing>(find.byType(DovoProgressRing)).toList();
+      expect(rings.first.progress, closeTo(0.02, 1e-6));
+
+      env.engine.emitMockSnapshot(const PlayerSnapshot(
+        status: PlaybackStatus.ended,
+        position: Duration(seconds: 100),
+        duration: Duration(seconds: 100),
+      ));
+      await pumpFrames(tester, count: 3);
+
+      rings = tester.widgetList<DovoProgressRing>(find.byType(DovoProgressRing)).toList();
+      expect(rings.first.progress, 1.0);
+      expect(find.text('Watched'), findsOneWidget);
+      await _finish(tester, env);
+    });
+
     testWidgets('Home Video Playlist mosaic shows video thumbnails and playlist icon fallbacks when under 4 items',
         (tester) async {
       useSurface(tester, librarySurfaces[2]);

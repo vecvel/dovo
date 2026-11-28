@@ -253,40 +253,45 @@ class _DovoFolderScreenState extends ConsumerState<DovoFolderScreen> {
 
   Widget _mediaRow(List<MediaRef> media, int index) {
     final item = media[index];
-    final resume = ref.read(libraryControllerProvider.notifier).resumeInfoFor(item);
-    return DovoLibraryRow(
-      leading: const DovoIconTile(DovoIcons.video),
-      title: item.title,
-      titleMaxLines: 2,
-      badge: episodeLabel(item),
-      subtitle: mediaSubtitle(item, resume, exists: true, fallback: fileExtensionLabel(item.pathOrUri)),
-      onTap: () => _play(media, startIndex: index),
-      trailing: DovoMediaMoreButton(
-        progress: resume?.progress,
-        entries: [
-          DovoMenuItem(
-            label: 'Play',
-            icon: DovoIcons.play,
-            onTap: () => _play(media, startIndex: index),
+    return Consumer(
+      builder: (context, ref, _) {
+        final stored = ref.read(libraryControllerProvider.notifier).resumeInfoFor(item);
+        final resume = watchMediaResume(ref, item, stored: stored);
+        return DovoLibraryRow(
+          leading: const DovoIconTile(DovoIcons.video),
+          title: item.title,
+          titleMaxLines: 2,
+          badge: episodeLabel(item),
+          subtitle: mediaSubtitle(item, resume, exists: true, fallback: fileExtensionLabel(item.pathOrUri)),
+          onTap: () => _play(media, startIndex: index),
+          trailing: DovoMediaMoreButton(
+            progress: resume?.progressWithFallback(item.duration),
+            entries: [
+              DovoMenuItem(
+                label: 'Play',
+                icon: DovoIcons.play,
+                onTap: () => _play(media, startIndex: index),
+              ),
+              DovoMenuItem(
+                label: 'Play next',
+                icon: DovoIcons.playNext,
+                onTap: () => _playNext(item),
+              ),
+              DovoMenuItem(
+                label: 'Add to queue',
+                icon: DovoIcons.addToQueue,
+                onTap: () => _addToQueue(item),
+              ),
+              const DovoMenuDivider(),
+              DovoMenuItem(
+                label: 'Add to Video Playlist…',
+                icon: DovoIcons.videoPlaylistAdd,
+                onTap: () => showDovoAddToVideoPlaylistSheet(context, [item]),
+              ),
+            ],
           ),
-          DovoMenuItem(
-            label: 'Play next',
-            icon: DovoIcons.playNext,
-            onTap: () => _playNext(item),
-          ),
-          DovoMenuItem(
-            label: 'Add to queue',
-            icon: DovoIcons.addToQueue,
-            onTap: () => _addToQueue(item),
-          ),
-          const DovoMenuDivider(),
-          DovoMenuItem(
-            label: 'Add to Video Playlist…',
-            icon: DovoIcons.videoPlaylistAdd,
-            onTap: () => showDovoAddToVideoPlaylistSheet(context, [item]),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 

@@ -225,8 +225,9 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
       if (_view.isMounted) _view.reset();
       if (_wifiShare.isMounted) _wifiShare.detachWatchTogether();
     });
-    // Leaving the player ends Picture in Picture and pauses (no window left playing a video whose
-    // screen is gone). The engine may already be shut down when the whole app tears down.
+    // Leaving the player ends Picture in Picture, saves the resume point and pauses (no window
+    // left playing a video whose screen is gone).
+    _playerCtrl.saveResumePoint(position: _latest?.position).ignore();
     _engine.stopPictureInPicture().ignore();
     _playerCtrl.pause().ignore();
     // Library screens have no fullscreen control, so never leave the window stuck in it.
@@ -405,8 +406,10 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
       onTimeout: () {},
     );
     if (!mounted) return;
-    // Continue watching is refreshed while Home is still covered, so its card already shows the
-    // new frame when Home appears (bounded so Back never waits long).
+    // Continue watching is flushed and refreshed while Home is still covered, so its card already
+    // shows the latest progress and frame when Home appears (bounded so Back never waits long).
+    await _playerCtrl.saveResumePoint().timeout(const Duration(milliseconds: 300), onTimeout: () {}).catchError((Object _) {});
+    if (!mounted) return;
     await _libraryRefresh().timeout(const Duration(milliseconds: 400), onTimeout: () {}).catchError((Object _) {});
     if (!mounted) return;
     // Back ends Picture in Picture too: playback pauses with the player screen (see dispose).

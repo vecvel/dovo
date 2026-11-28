@@ -204,15 +204,17 @@ class DovoProgressRing extends StatelessWidget implements DovoEdgeBleed {
   @override
   Widget build(BuildContext context) {
     final value = (progress ?? 0).clamp(0.0, 1.0);
-    if (!showTrackWhenZero && value <= 0) return child;
-    final painted = CustomPaint(
-      foregroundPainter: _RingPainter(value, diameter: diameter, strokeWidth: strokeWidth),
-      child: child,
-    );
-    if (showTrackWhenZero || value <= 0) return painted;
+    final active = _active;
+    // Keep a fixed widget tree shape around [child] so transitioning between 0 and >0 progress
+    // while playback ticks does not remount stateful descendants such as DovoMenuAnchor.
     return Semantics(
-      label: '${(value * 100).round()}% watched',
-      child: painted,
+      label: !showTrackWhenZero && value > 0 ? '${(value * 100).round()}% watched' : null,
+      child: CustomPaint(
+        foregroundPainter: active
+            ? _RingPainter(value, diameter: diameter, strokeWidth: strokeWidth)
+            : null,
+        child: child,
+      ),
     );
   }
 }

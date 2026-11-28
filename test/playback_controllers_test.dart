@@ -428,4 +428,41 @@ void main() {
     expect(env.session.getResumePosition(path, Duration.zero), const Duration(minutes: 6));
     expect(env.session.getResumeInfo('fe_shared1'), isNull);
   });
+
+  test('PlayerController saves on pause/seek immediately, preserves near-end, and removes completed from Continue watching while keeping 100% for playlists',
+      () async {
+    const path = '/videos/series_ep1.mp4';
+    const media = MediaRef(id: path, title: 'series_ep1.mp4', pathOrUri: path, duration: Duration(minutes: 10));
+    await env.library.createVideoPlaylist('Series');
+    await env.library.addToVideoPlaylist('Series', [media]);
+    final lib = container.read(libraryControllerProvider.notifier);
+    await lib.refresh();
+
+    await player().openMedia(media);
+    await _flush();
+    engine.emitMockSnapshot(_snapshot(PlaybackStatus.playing, const Duration(seconds: 2)));
+    await _flush();
+    await player().pause();
+    await _flush();
+
+    expect(env.session.getResumeInfo(path)?.position, const Duration(seconds: 2));
+
+    // A few seconds before the end must still keep the resume point & progress ring.
+    engine.emitMockSnapshot(_snapshot(PlaybackStatus.playing, const Duration(minutes: 9, seconds: 55)));
+    await _flush();
+    await player().pause();
+    await _flush();
+    expect(env.session.getResumeInfo(path)?.position, const Duration(minutes: 9, seconds: 55));
+    expect(env.session.getResumeInfo(path)?.isCompleted, isFalse);
+
+    // Reaching real EOF removes the item from Continue watching while keeping 1.0 watched state in playlists.
+    await endPlayback();
+    await _flush();
+    expect(env.library.getRecentlyPlayed().map((m) => m.pathOrUri), isNot(contains(path)));
+    expect(container.read(libraryControllerProvider).recent.map((r) => r.media.pathOrUri), isNot(contains(path)));
+    final stored = lib.resumeInfoFor(media)!;
+    expect(stored.isCompleted, isTrue);
+    expect(stored.progress, 1.0);
+    expect(env.session.getResumePosition(path, media.duration), isNull);
+  });
 }

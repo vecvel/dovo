@@ -258,35 +258,39 @@ class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScree
   Widget _row(List<MediaRef> items, int index) {
     final media = items[index];
     final exists = LibraryRepository.mediaExists(media);
-    final resume = ref.read(libraryControllerProvider.notifier).resumeInfoFor(media);
-    final row = DovoLibraryRow(
-      leading: DovoIconTile(mediaIcon(media)),
-      title: media.title,
-      titleMaxLines: 1,
-      badge: episodeLabel(media),
-      subtitle: mediaSubtitle(media, resume, exists: exists, fallback: parentFolderName(media.pathOrUri)),
-      dimmed: !exists,
-      onTap: () => _playFrom(items, index),
-      trailing: DovoMediaMoreButton(
-        progress: exists ? resume?.progress : null,
-        entries: [
-          DovoMenuItem(
-            label: 'Play from here',
-            icon: DovoIcons.play,
-            enabled: exists,
-            onTap: () => _playFrom(items, index),
+    return Consumer(
+      builder: (context, ref, _) {
+        final stored = ref.read(libraryControllerProvider.notifier).resumeInfoFor(media);
+        final resume = watchMediaResume(ref, media, exists: exists, stored: stored);
+        return DovoLibraryRow(
+          leading: DovoIconTile(mediaIcon(media)),
+          title: media.title,
+          titleMaxLines: 1,
+          badge: episodeLabel(media),
+          subtitle: mediaSubtitle(media, resume, exists: exists, fallback: parentFolderName(media.pathOrUri)),
+          dimmed: !exists,
+          onTap: () => _playFrom(items, index),
+          trailing: DovoMediaMoreButton(
+            progress: exists ? resume?.progressWithFallback(media.duration) : null,
+            entries: [
+              DovoMenuItem(
+                label: 'Play from here',
+                icon: DovoIcons.play,
+                enabled: exists,
+                onTap: () => _playFrom(items, index),
+              ),
+              const DovoMenuDivider(),
+              DovoMenuItem(
+                label: 'Remove from Video Playlist',
+                icon: DovoIcons.removeCircle,
+                destructive: true,
+                onTap: () => ref.read(libraryControllerProvider.notifier).removeFromVideoPlaylist(_name, index),
+              ),
+            ],
           ),
-          const DovoMenuDivider(),
-          DovoMenuItem(
-            label: 'Remove from Video Playlist',
-            icon: DovoIcons.removeCircle,
-            destructive: true,
-            onTap: () => ref.read(libraryControllerProvider.notifier).removeFromVideoPlaylist(_name, index),
-          ),
-        ],
-      ),
+        );
+      },
     );
-    return row;
   }
 }
 

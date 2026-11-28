@@ -19,7 +19,7 @@ class LibraryRecentItem {
   /// False when a local file has been moved or deleted; remote links are always true.
   final bool exists;
 
-  double get progress => resume?.progress ?? 0;
+  double get progress => resume?.progressWithFallback(media.duration) ?? 0;
 
   @override
   bool operator ==(Object other) =>
@@ -142,8 +142,9 @@ class LibraryController extends Notifier<LibraryState> {
   }
 
   ResumeInfo? resumeInfoFor(MediaRef media) {
-    if (media.pathOrUri.isNotEmpty && media.id != media.pathOrUri) {
-      return _session.getResumeInfo(media.pathOrUri) ?? _session.getResumeInfo(media.id);
+    final key = canonicalMediaKey(media);
+    if (key != media.id) {
+      return _session.getResumeInfo(key) ?? _session.getResumeInfo(media.id);
     }
     return _session.getResumeInfo(media.id);
   }
