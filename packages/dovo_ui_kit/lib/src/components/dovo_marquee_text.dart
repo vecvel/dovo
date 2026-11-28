@@ -1,14 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Single-line text that smoothly pans horizontally with soft edge fades when wider than its
-/// container (like Netflix/tvOS media titles), staying completely static when it fits.
+import '../theme/dovo_theme.dart';
+import '../theme/dovo_tokens.dart';
+
+/// Single-line text that smoothly pans horizontally with transparent edge fades when wider than
+/// its container (like Netflix/tvOS media titles), staying completely static when it fits.
 class DovoMarqueeText extends StatefulWidget {
   const DovoMarqueeText(
     this.text, {
     super.key,
     this.style,
     this.velocity = 36,
-    this.fadeWidth = 14,
+    this.fadeWidth = DovoSpacing.sm,
   });
 
   final String text;
@@ -125,6 +128,9 @@ class _DovoMarqueeTextState extends State<DovoMarqueeText> with SingleTickerProv
               final fadeLeft = frame.offset > 1;
               final fadeRight = frame.offset < travel - 1;
 
+              final solid = DovoColors.maskOpaque.withValues(alpha: frame.opacity);
+              final needsMask = fadeLeft || fadeRight || frame.opacity < 1;
+
               Widget content = Transform.translate(
                 offset: Offset(-frame.offset, 0),
                 child: OverflowBox(
@@ -136,22 +142,22 @@ class _DovoMarqueeTextState extends State<DovoMarqueeText> with SingleTickerProv
                   child: child,
                 ),
               );
-              if (fadeLeft || fadeRight) {
+              if (needsMask) {
                 content = ShaderMask(
-                  blendMode: BlendMode.dstIn,
+                  blendMode: BlendMode.modulate,
                   shaderCallback: (bounds) => LinearGradient(
                     colors: [
-                      if (fadeLeft) Colors.transparent else Colors.white,
-                      Colors.white,
-                      Colors.white,
-                      if (fadeRight) Colors.transparent else Colors.white,
+                      if (fadeLeft) DovoColors.maskTransparent else solid,
+                      solid,
+                      solid,
+                      if (fadeRight) DovoColors.maskTransparent else solid,
                     ],
                     stops: [0, fadeFraction, 1 - fadeFraction, 1],
                   ).createShader(bounds),
                   child: content,
                 );
               }
-              return Opacity(opacity: frame.opacity, child: content);
+              return content;
             },
             child: line,
           ),

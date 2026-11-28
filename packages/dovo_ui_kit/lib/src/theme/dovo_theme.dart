@@ -142,6 +142,10 @@ abstract final class DovoColors {
 
   static const Color textPrimary = Color(0xFFFFFFFF);
 
+  /// Alpha-mask endpoints (white RGB, 100% / 0% alpha) for edge fades on shaders.
+  static const Color maskOpaque = Color(0xFFFFFFFF);
+  static const Color maskTransparent = Color(0x00FFFFFF);
+
   /// Metadata, idle tab labels, counts.
   static const Color textSecondary = Color(0xFF9A9A9A);
 

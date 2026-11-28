@@ -474,7 +474,7 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
               child: title == null
                   ? const SizedBox.shrink()
                   : Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.xxs),
                       child: DovoMarqueeText(
                         title,
                         style: DovoTextStyles.headline,
