@@ -50,7 +50,7 @@ bool librarySearchOptionsChanged(LibraryAllKey options) => options != libraryAll
 void setLibrarySearchOptions(WidgetRef ref, LibraryAllKey options) {
   final previous = ref.read(libraryAllOptionsProvider);
   if (previous == options) return;
-  ref.read(libraryAllOptionsProvider.notifier).state = options;
+  ref.read(libraryAllOptionsProvider.notifier).set(options);
   if (previous.type != options.type) {
     unawaited(ref.read(nameSearchControllerProvider.notifier).setKinds(options.type.kinds));
   }

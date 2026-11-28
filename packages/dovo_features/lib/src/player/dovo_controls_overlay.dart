@@ -1054,7 +1054,7 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
           showChevron: true,
           onTap: () => closeThen(() => unawaited(showWifiShareSheet(overlayContext, this.ref, media))),
         ),
-      if (together.joined)
+      if (together.join?.watchTogether == true)
         DovoSwitchRow(
           key: const ValueKey('player-sheet-watch-together'),
           leading: const DovoIconTile(DovoIcons.network),

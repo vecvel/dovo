@@ -27,7 +27,7 @@
 //   badge and the Tasks sheet. When the editor closes the jobs are cancelled quietly (the assets
 //   stay pending and resume on the next open).
 // * **Resume on open** (FIX-JOB-RESUME, QA-05 D3, ARCH §15 "jobs are re-queued automatically"):
-//   `createEditorController` reads `tasksControllerProvider(id)` as soon as the session attaches,
+//   `EditorController.forProject` reads `tasksControllerProvider(id)` as soon as the session attaches,
 //   so pending reverse, freeze and proxy jobs left by a process death or a close mid-job start
 //   again without any user action. A controller that outlived a close (something still listened)
 //   is suspended; when the same project attaches again it [TasksController.resume]s and re-queues
@@ -46,6 +46,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:dovo_editor_core/eval.dart' show MediaClipTimeMap;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart'
@@ -706,7 +707,7 @@ class TasksController {
 
 /// Builds the value of `tasksControllerProvider` for [id]: alive while the editor is open, then
 /// suspended and released when the session detaches; resumed when it attaches again while alive.
-TasksController createTasksController(Ref<Object?> ref, ProjectId id) {
+TasksController createTasksController(Ref ref, ProjectId id) {
   final session = ref.watch(editorSessionProvider(id));
   final editor = ref.watch(editorControllerProvider(id).notifier);
   final runtime = ref.watch(editorRuntimeProvider);

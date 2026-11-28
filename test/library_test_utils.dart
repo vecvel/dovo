@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dovo_data/dovo_data.dart';
@@ -85,6 +86,22 @@ void useSurface(WidgetTester tester, TestSurface surface) {
   addTearDown(tester.view.reset);
 }
 
+/// Combines [overrides] using last-write-wins per provider (Riverpod 3 asserts on duplicates).
+List<Override> mergeTestOverrides(Iterable<Override> overrides) {
+  final seen = <Object, int>{};
+  final out = <Override>[];
+  for (final override in overrides) {
+    final idx = seen[override.origin];
+    if (idx != null) {
+      out[idx] = override;
+    } else {
+      seen[override.origin] = out.length;
+      out.add(override);
+    }
+  }
+  return out;
+}
+
 Widget libraryTestApp(
   LibraryTestEnv env,
   Widget home, {
@@ -93,7 +110,7 @@ Widget libraryTestApp(
   List<Override> overrides = const [],
 }) {
   return ProviderScope(
-    overrides: [...env.overrides, ...overrides],
+    overrides: mergeTestOverrides([...env.overrides, ...overrides]),
     child: MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: DovoTheme.darkTheme.copyWith(platform: platform),

@@ -5,6 +5,7 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor_engine_api/testing.dart';
@@ -141,7 +142,10 @@ void main() {
       // A container without the engine override: the root provider throws EditorNotConfiguredError.
       final bare = ProviderContainer();
       addTearDown(bare.dispose);
-      expect(() => bare.read(editorEngineProvider), throwsA(isA<EditorNotConfiguredError>()));
+      expect(
+        () => bare.read(editorEngineProvider),
+        throwsA(isA<ProviderException>().having((e) => e.exception, 'exception', isA<EditorNotConfiguredError>())),
+      );
       expect(await bare.read(editorDeviceSupportProvider.future), const EditorUnsupported(UnsupportedReasons.engineNotAvailable));
       expect(await c.read(editorDeviceSupportProvider.future), const EditorSupported());
     });

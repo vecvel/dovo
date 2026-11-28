@@ -23,14 +23,16 @@ import 'wifi_share_items.dart';
 /// Labels of Share on Wi-Fi.
 abstract final class WifiShareLabels {
   static const share = 'Share on Wi-Fi';
+  static const activeSharing = 'Sharing on Wi-Fi';
   static const nearby = 'Nearby on Wi-Fi';
   static const stop = 'Stop sharing';
   static const noNetwork = 'Connect to Wi-Fi to share.';
   static const howTo = 'People on this Wi-Fi can scan the code or open the link in a browser. '
-      'Nearby Dovo devices find this share under Nearby on Wi-Fi. Keep Dovo open while you share.';
+      'Nearby Dovo devices find this share under Nearby on Wi-Fi. Keep Dovo open while you share; '
+      'brief app switches keep it live.';
   static const nearbyOff = 'People on this Wi-Fi can scan the code or open the link in a browser. To let nearby '
       'Dovo devices find this share, allow Local Network for Dovo in the Settings app. Keep Dovo open while '
-      'you share.';
+      'you share; brief app switches keep it live.';
   static const control = 'Let viewers pause and seek';
   static const controlDetail = 'Everyone watching together follows what they do';
   static const nobody = 'No one is watching yet.';
@@ -38,6 +40,20 @@ abstract final class WifiShareLabels {
   static const looking = 'Looking for shares on this Wi-Fi…';
   static const lookingDetail = 'Ask the person sharing to choose Share on Wi-Fi in Dovo.';
   static const nothing = "These items aren't on this device, so they can't be shared.";
+}
+
+bool _wifiShareSheetOpening = false;
+bool _wifiShareSheetOpen = false;
+
+/// Opens [WifiShareSheet] unless a share sheet is already open, preventing stacked duplicates.
+Future<void> openActiveWifiShareSheet(BuildContext context) async {
+  if (_wifiShareSheetOpening || _wifiShareSheetOpen || !context.mounted) return;
+  _wifiShareSheetOpening = true;
+  try {
+    await showDovoSheet<void>(context, title: WifiShareLabels.share, builder: (_) => const WifiShareSheet());
+  } finally {
+    _wifiShareSheetOpening = false;
+  }
 }
 
 /// Starts sharing [media] from the player (unless it is already shared) and opens the share sheet.
@@ -48,21 +64,31 @@ Future<void> showWifiShareSheet(BuildContext context, WidgetRef ref, MediaRef me
     if (!context.mounted) return;
     if (!started) return _noNetwork(context);
   }
-  if (!context.mounted) return;
-  await showDovoSheet<void>(context, title: WifiShareLabels.share, builder: (_) => const WifiShareSheet());
+  await openActiveWifiShareSheet(context);
 }
 
 /// Shares [items] (a photo, an album, a document, a selection; in this order) as one share and
 /// opens the share sheet. [title] names the share (default: one item's name, else what it holds).
 Future<void> shareOnWifi(BuildContext context, WidgetRef ref, List<MediaItem> items, {String? title}) async {
   if (items.isEmpty) return;
+  final keys = wifiShareSourceKeysOf(items);
+  final current = ref.read(wifiShareProvider);
+  if (current.active && !current.watchTogether && current.matchesSources(keys)) {
+    await openActiveWifiShareSheet(context);
+    return;
+  }
   final resolved = await resolveWifiShareItemsWith(ref, items);
   if (!context.mounted) return;
   if (resolved.items.isEmpty) {
     DovoToast.show(context, WifiShareLabels.nothing, kind: DovoToastKind.error, icon: DovoIcons.networkOff);
     return;
   }
-  final started = await ref.read(wifiShareProvider.notifier).startItems(resolved.items, title: title, scratch: resolved.scratch);
+  final started = await ref.read(wifiShareProvider.notifier).startItems(
+        resolved.items,
+        title: title,
+        scratch: resolved.scratch,
+        sourceKeys: keys,
+      );
   if (!context.mounted) return;
   if (!started) return _noNetwork(context);
   if (resolved.skipped > 0) {
@@ -70,7 +96,7 @@ Future<void> shareOnWifi(BuildContext context, WidgetRef ref, List<MediaItem> it
     DovoToast.show(context, n == 1 ? "1 item isn't shared: it isn't on this device or is audio" : "$n items aren't shared: they aren't on this device or are audio",
         icon: DovoIcons.info);
   }
-  await showDovoSheet<void>(context, title: WifiShareLabels.share, builder: (_) => const WifiShareSheet());
+  await openActiveWifiShareSheet(context);
 }
 
 void _noNetwork(BuildContext context) =>
@@ -87,6 +113,18 @@ class WifiShareSheet extends ConsumerStatefulWidget {
 class _WifiShareSheetState extends ConsumerState<WifiShareSheet> {
   Future<Uint8List?>? _qr;
   String? _qrFor;
+
+  @override
+  void initState() {
+    super.initState();
+    _wifiShareSheetOpen = true;
+  }
+
+  @override
+  void dispose() {
+    _wifiShareSheetOpen = false;
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -126,7 +164,7 @@ class _WifiShareSheetState extends ConsumerState<WifiShareSheet> {
                   builder: (context, snapshot) => SizedBox.square(
                     dimension: 184,
                     child: snapshot.data == null
-                        ? const Center(child: DovoSpinner(size: 24))
+                        ? const Center(child: DovoSpinner(size: DovoIconSizes.xxl))
                         : ClipRRect(
                             borderRadius: DovoRadius.smAll,
                             child: Image.memory(snapshot.data!, key: const ValueKey('wifi-share-qr'),
@@ -169,6 +207,30 @@ class _WifiShareSheetState extends ConsumerState<WifiShareSheet> {
               ],
             ),
           ],
+          DovoLibrarySectionHeader('Shared files (${share.items.length})'),
+          DovoGroupedList(
+            children: [
+              for (final item in share.items)
+                DovoListTile(
+                  key: ValueKey('wifi-share-item-${item.path}'),
+                  dense: true,
+                  leading: DovoIconTile(
+                    switch (item.kind) {
+                      SharedKind.video => DovoIcons.video,
+                      SharedKind.photo => DovoIcons.photo,
+                      SharedKind.document => DovoIcons.document,
+                    },
+                  ),
+                  title: item.name,
+                  subtitle: switch (item.kind) {
+                    SharedKind.video when item.duration > Duration.zero => 'Video · ${_shareDuration(item.duration)}',
+                    SharedKind.video => 'Video',
+                    SharedKind.photo => 'Photo',
+                    SharedKind.document => 'Document',
+                  },
+                ),
+            ],
+          ),
           DovoLibrarySectionHeader(share.watchTogether ? 'Watching' : 'Connected'),
           if (share.viewers.isEmpty)
             Padding(
@@ -212,9 +274,13 @@ class _WifiShareSheetState extends ConsumerState<WifiShareSheet> {
 }
 
 /// Asks the host's person about each join request while a share is on. Mount it once under the
-/// app's navigator ([navigatorContext] gives a context for the dialog).
+/// app's navigator ([navigatorContext] gives a context for the confirmation dialog).
 class WifiShareJoinPrompts extends ConsumerStatefulWidget {
-  const WifiShareJoinPrompts({super.key, required this.navigatorContext, required this.child});
+  const WifiShareJoinPrompts({
+    super.key,
+    required this.navigatorContext,
+    required this.child,
+  });
 
   final BuildContext? Function() navigatorContext;
   final Widget child;
@@ -269,6 +335,16 @@ class _WifiShareJoinPromptsState extends ConsumerState<WifiShareJoinPrompts> {
   Widget build(BuildContext context) => widget.child;
 }
 
+String _shareDuration(Duration d) {
+  final total = d.inSeconds;
+  final h = total ~/ 3600;
+  final m = (total % 3600) ~/ 60;
+  final s = total % 60;
+  final mm = h > 0 ? m.toString().padLeft(2, '0') : '$m';
+  final ss = s.toString().padLeft(2, '0');
+  return h > 0 ? '$h:$mm:$ss' : '$mm:$ss';
+}
+
 /// The result of joining from the Nearby sheet.
 typedef NearbyJoin = ({WifiShareJoin join, String host});
 
@@ -311,7 +387,7 @@ class _NearbySharesSheetState extends ConsumerState<NearbySharesSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            DovoSpinner(size: 24),
+            DovoSpinner(size: DovoIconSizes.xxl),
             SizedBox(height: DovoSpacing.md),
             Text(WifiShareLabels.looking, key: ValueKey('nearby-looking'), style: DovoTextStyles.body),
             SizedBox(height: DovoSpacing.xs),
@@ -333,7 +409,7 @@ class _NearbySharesSheetState extends ConsumerState<NearbySharesSheet> {
             }),
             title: share.host,
             subtitle: _asking == share.id ? 'Asking ${share.host}…' : _subtitle(share),
-            trailing: _asking == share.id ? const DovoSpinner(size: 18) : null,
+            trailing: _asking == share.id ? const DovoSpinner(size: DovoIconSizes.md) : null,
             showChevron: _asking != share.id,
             onTap: _asking == null ? () => unawaited(_join(share)) : null,
           ),

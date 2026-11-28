@@ -16,9 +16,11 @@ import 'package:dovo_features/src/library/files/library_store_providers.dart';
 import 'package:dovo_features/src/library/import/import_providers.dart';
 import 'package:dovo_features/src/library/selection/selection_bar.dart';
 import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../library_test_utils.dart';
 
@@ -30,6 +32,7 @@ class _FakePort implements WifiSharePort {
   int hostMs = 10000;
   List<WifiShareItem> shared = const [];
   String? sharedTitle;
+  bool lastWatchTogether = false;
 
   /// Download answers by URL: the bytes, or a failure.
   final bodies = <String, List<int>>{};
@@ -46,12 +49,17 @@ class _FakePort implements WifiSharePort {
     required String title,
     required String hostName,
     required bool viewerControl,
+    bool watchTogether = false,
   }) async {
     shared = items;
     sharedTitle = title;
-    calls.add('start ${items.map((i) => i.path).join(',')} $hostName');
+    lastWatchTogether = watchTogether;
+    calls.add('start ${items.map((i) => i.path).join(',')} $hostName watch=$watchTogether');
     return link;
   }
+
+  @override
+  Future<void> setWatchTogether(bool active) async => calls.add('setWatchTogether $active');
 
   @override
   Future<void> download(String url, String destination, {void Function(int, int?)? onProgress, bool Function()? cancelled}) async {
@@ -109,6 +117,7 @@ const _videoJoin = WifiShareJoin(
   base: 'http://h/t/',
   title: 'A',
   host: 'Asha',
+  watchTogether: true,
   items: [SharedItem(index: 0, name: 'a.mkv', kind: SharedKind.video, file: 'i/0/a.mkv', duration: Duration(minutes: 5))],
 );
 
@@ -241,6 +250,60 @@ void main() {
       await controller.stop();
       expect(container.read(wifiShareProvider).active, isFalse);
       expect(port.calls, contains('stop'));
+    });
+
+    test('reuses an active file share for identical items or source keys without restarting', () async {
+      final controller = container.read(wifiShareProvider.notifier);
+      final firstScratch = Directory.systemTemp.createTempSync('wifi_share_reuse_1');
+      final secondScratch = Directory.systemTemp.createTempSync('wifi_share_reuse_2');
+      const items = [
+        WifiShareItem(path: '/v/clip.mkv', name: 'clip.mkv', kind: SharedKind.video, duration: Duration(seconds: 30)),
+      ];
+      const keys = ['lib:item-1'];
+
+      expect(await controller.startItems(items, scratch: firstScratch, sourceKeys: keys), isTrue);
+      expect(port.lastWatchTogether, isFalse);
+      expect(container.read(wifiShareProvider).watchTogether, isFalse);
+
+      expect(await controller.startItems(items, scratch: secondScratch, sourceKeys: keys), isTrue);
+      expect(port.calls.where((c) => c.startsWith('start ')), hasLength(1));
+      expect(secondScratch.existsSync(), isFalse);
+      expect(firstScratch.existsSync(), isTrue);
+
+      await controller.stop();
+      expect(firstScratch.existsSync(), isFalse);
+    });
+
+    test('host stopping the player turns Watch together off while keeping the files shared', () async {
+      final controller = container.read(wifiShareProvider.notifier);
+      final media = localRef('/v/movie.mkv');
+      await container.read(playerControllerProvider.notifier).openMedia(media);
+      expect(await controller.start(media), isTrue);
+      expect(port.lastWatchTogether, isTrue);
+
+      await container.read(playerControllerProvider.notifier).stopAndClear();
+      await _flush();
+
+      final share = container.read(wifiShareProvider);
+      expect(share.active, isTrue);
+      expect(share.watchTogether, isFalse);
+      expect(port.calls, contains('setWatchTogether false'));
+    });
+
+    test('MediaRef with recordHistory false does not load resume or save playback history', () async {
+      final media = localRef('/v/ephemeral.mkv');
+      await env.session.saveResumePosition(media.id, const Duration(minutes: 2), const Duration(minutes: 10));
+      final ephemeral = media.copyWith(recordHistory: false);
+
+      await container.read(playerControllerProvider.notifier).openMedia(ephemeral);
+      await _flush();
+      expect(container.read(playerControllerProvider).position, Duration.zero);
+      expect(env.engine.currentSnapshot.position, Duration.zero);
+      await container.read(playerControllerProvider.notifier).stop();
+      await _flush();
+
+      expect(env.library.getRecentlyPlayed(), isEmpty);
+      expect(env.session.getResumePosition(ephemeral.id, const Duration(minutes: 10)), const Duration(minutes: 2));
     });
   });
 
@@ -380,6 +443,23 @@ void main() {
       expect(state.following, isFalse);
       expect(state.connected, isFalse);
     });
+
+    test('joining a video shared without Watch together stays joined without following or pausing', () async {
+      const staticVideoJoin = WifiShareJoin(
+        base: 'http://h/t/',
+        title: 'B',
+        host: 'Asha',
+        watchTogether: false,
+        items: [SharedItem(index: 0, name: 'b.mkv', kind: SharedKind.video, file: 'i/0/b.mkv', duration: Duration(minutes: 4))],
+      );
+      final controller = container.read(watchTogetherProvider.notifier);
+      await controller.start(staticVideoJoin, host: 'Asha');
+      await _flush();
+      final state = container.read(watchTogetherProvider);
+      expect(state.joined, isTrue);
+      expect(state.following, isFalse);
+      expect(port.follow$.hasListener, isFalse);
+    });
   });
 
   group('selection bar', () {
@@ -499,6 +579,82 @@ void main() {
       expect(rig.read(shareSavesProvider), isEmpty);
       expect(store.reader.allEntries(), isEmpty);
       expect(port.downloads, [first]);
+    });
+  });
+
+  group('share sheet & top-bar Wi-Fi button', () {
+    testWidgets('Library shows active Wi-Fi button left of Import without pill or duplicate sheets', (tester) async {
+      FeatureFlags.debugWifiShareOverride = true;
+      addTearDown(() => FeatureFlags.debugWifiShareOverride = null);
+      final navKey = GlobalKey<NavigatorState>();
+      late WidgetRef capturedRef;
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            ...env.overrides,
+            wifiSharePortProvider.overrideWithValue(port),
+          ],
+          child: MaterialApp(
+            navigatorKey: navKey,
+            theme: DovoTheme.darkTheme,
+            builder: (context, child) => WifiShareJoinPrompts(
+              navigatorContext: () => navKey.currentContext,
+              child: child!,
+            ),
+            home: Consumer(builder: (context, ref, _) {
+              capturedRef = ref;
+              return DovoHomeScreen(
+                onOpenPlayer: () {},
+                onOpenFolder: (_) {},
+                onOpenVideoPlaylist: (_) {},
+              );
+            }),
+          ),
+        ),
+      );
+      await pumpFrames(tester);
+
+      expect(find.byKey(const ValueKey('home-wifi-share')), findsNothing);
+      expect(find.byKey(const ValueKey('wifi-share-active-pill')), findsNothing);
+
+      final started = await capturedRef.read(wifiShareProvider.notifier).startItems(const [
+        WifiShareItem(path: '/v/Movie.mkv', name: 'Movie.mkv', kind: SharedKind.video, duration: Duration(minutes: 2, seconds: 5)),
+        WifiShareItem(path: '/p/Still.jpg', name: 'Still.jpg', kind: SharedKind.photo),
+      ]);
+      expect(started, isTrue);
+      await pumpFrames(tester);
+
+      final wifiBtn = find.byKey(const ValueKey('home-wifi-share'));
+      final importBtn = find.byKey(const ValueKey('home-import'));
+      expect(wifiBtn, findsOneWidget);
+      expect(importBtn, findsOneWidget);
+      expect(tester.getTopLeft(wifiBtn).dx, lessThan(tester.getTopLeft(importBtn).dx));
+      expect(find.byKey(const ValueKey('wifi-share-active-pill')), findsNothing);
+
+      await tester.tap(wifiBtn);
+      await pumpFrames(tester);
+
+      expect(find.byType(WifiShareSheet), findsOneWidget);
+      expect(find.text('Shared files (2)'), findsOneWidget);
+      expect(find.byKey(const ValueKey('wifi-share-item-/v/Movie.mkv')), findsOneWidget);
+      expect(find.byKey(const ValueKey('wifi-share-item-/p/Still.jpg')), findsOneWidget);
+      expect(find.text('Video · 2:05'), findsOneWidget);
+
+      // Re-invoking while already open must not stack a duplicate share sheet.
+      unawaited(openActiveWifiShareSheet(navKey.currentContext!));
+      await pumpFrames(tester);
+      expect(find.byType(WifiShareSheet), findsOneWidget);
+
+      final stopBtn = find.byKey(const ValueKey('wifi-share-stop'));
+      await tester.ensureVisible(stopBtn);
+      await pumpFrames(tester);
+      await tester.tap(stopBtn);
+      await pumpFrames(tester);
+
+      expect(capturedRef.read(wifiShareProvider).active, isFalse);
+      expect(find.byType(WifiShareSheet), findsNothing);
+      expect(find.byKey(const ValueKey('home-wifi-share')), findsNothing);
     });
   });
 }

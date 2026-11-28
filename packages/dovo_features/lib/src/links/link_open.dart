@@ -23,6 +23,7 @@ import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../library/filters/entry_widgets.dart' show formatFileSize;
@@ -242,7 +243,7 @@ Future<bool> openSharedFiles(BuildContext context, LinkReader read, List<LinkFil
       final file = f.docKind != null ? f : LinkFile(path: f.path, name: f.name, url: f.url, mimeType: f.mimeType, sizeBytes: f.sizeBytes, docKind: kinds.first.docKind);
       await _openDocument(context, read, file, saves: saves);
     } else {
-      play(LibraryRepository.mediaRefForFile(files.first.path));
+      play(LibraryRepository.mediaRefForFile(files.first.path).copyWith(recordHistory: false));
       return false;
     }
   } finally {

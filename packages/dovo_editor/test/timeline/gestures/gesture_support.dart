@@ -168,7 +168,7 @@ Future<TimelineRig> pumpTimeline(
       editorPrefsProvider.overrideWithValue(prefs),
       editorEngineProvider.overrideWithValue(rig.engine),
       editorSessionProvider.overrideWith((ref, id) => rig.session),
-      editorControllerProvider.overrideWith((ref, id) => rig.controller),
+      editorControllerProvider.overrideWith2((id) => rig.controller),
       if (basicOnly) interactionProvider.overrideWith((ref, id) => throw UnsupportedError('no interaction slot in this rig')),
     ],
     child: surfaceApp(surface, EditorScope(projectId: id, child: (wrap ?? (w) => w)(TimelineView(interaction: interaction)))),

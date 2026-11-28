@@ -129,7 +129,14 @@ const LibraryAllKey libraryAllDefaultOptions = (sort: LibraryAllSort.newest, typ
 
 /// The All tab's current sort and type, set from the open search's Sort and filter
 /// (`setLibrarySearchOptions`).
-final libraryAllOptionsProvider = StateProvider<LibraryAllKey>((ref) => libraryAllDefaultOptions);
+final libraryAllOptionsProvider = NotifierProvider<_LibraryAllOptionsNotifier, LibraryAllKey>(_LibraryAllOptionsNotifier.new);
+
+class _LibraryAllOptionsNotifier extends Notifier<LibraryAllKey> {
+  @override
+  LibraryAllKey build() => libraryAllDefaultOptions;
+
+  void set(LibraryAllKey value) => state = value;
+}
 
 /// The entries of the All tab for a sort and type (empty without a store). Newest of every type
 /// is exactly the `All` filter list.

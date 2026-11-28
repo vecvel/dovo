@@ -32,6 +32,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../library_test_utils.dart';
@@ -454,7 +455,7 @@ void main() {
         (LibraryAllSort.size, ['Alpha.mp4', 'Beta.mp4', 'Gamma.mp4']),
         (LibraryAllSort.newest, ['Gamma.mp4', 'Alpha.mp4', 'Beta.mp4']),
       ]) {
-        container.read(homeTabOptionsProvider(HomeTab.videos).notifier).state = HomeTabOptions(sort: sort);
+        container.read(homeTabOptionsProvider(HomeTab.videos).notifier).set(HomeTabOptions(sort: sort));
         await pumpFrames(tester);
         expect(order(), expected, reason: '$sort');
       }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -110,19 +111,26 @@ class _DovoAppState extends ConsumerState<DovoApp> {
     }
 
     // Local file path
-    String localPath = pathOrUrl;
-    if (PlatformBridge.isMobile) {
+    final storage = ref.read(libraryRepositoryProvider).storage;
+    var localPath = pathOrUrl;
+    var recordHistory = true;
+    if (storage.isMobile) {
       try {
-        final imported = await LibraryStorage().importPickedFiles([localPath]);
+        final imported = await storage.importPickedFiles([localPath]);
         if (imported.isNotEmpty) {
           localPath = imported.first;
         }
       } catch (e) {
         debugPrint('[DovoApp] LibraryStorage import error: $e');
       }
+      // Files outside Dovo's Documents folder opened via iOS Files / "Open in Dovo"
+      // lose security-scoped access after restart, so omit them from Continue Watching.
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
+        recordHistory = await storage.isInDeviceDirectory(localPath);
+      }
     }
 
-    return LibraryRepository.mediaRefForFile(localPath);
+    return LibraryRepository.mediaRefForFile(localPath).copyWith(recordHistory: recordHistory);
   }
 
   @override
@@ -142,7 +150,10 @@ class _DovoAppState extends ConsumerState<DovoApp> {
         );
         // Share on Wi-Fi (S11): the host's person allows or declines each nearby join.
         if (!FeatureFlags.wifiShareEnabled) return content;
-        return WifiShareJoinPrompts(navigatorContext: () => appNavigatorKey.currentContext, child: content);
+        return WifiShareJoinPrompts(
+          navigatorContext: () => appNavigatorKey.currentContext,
+          child: content,
+        );
       },
     );
   }

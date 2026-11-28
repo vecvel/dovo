@@ -24,6 +24,9 @@ class LibraryRepository {
 
   LibraryRepository(this._prefs, {LibraryStorage? storage}) : _storage = storage ?? LibraryStorage();
 
+  /// Storage backing on-device file imports and path rebasing.
+  LibraryStorage get storage => _storage;
+
   /// See [LibraryStorage.resolveStoredPath].
   String resolveStoredPath(String path) => _storage.resolveStoredPath(path);
 

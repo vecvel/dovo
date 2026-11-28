@@ -7,6 +7,9 @@
 // filter applied block by block. Chroma blocks follow the last luma block of each macroblock.
 
 import Foundation
+#if canImport(DovoMediaEngineKernels)
+import DovoMediaEngineKernels
+#endif
 
 /// The X8 code tables, built once.
 final class Vc1IntraX8Codes {

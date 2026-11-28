@@ -18,7 +18,7 @@ import 'package:dovo_data/dovo_data.dart' show AppStorage;
 import 'package:dovo_downloads/dovo_downloads.dart';
 import 'package:dovo_features/player_actions.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 
 /// [LinkDownloadPort] over the dovo_downloads plugin.
 final class NativeLinkDownloadPort implements LinkDownloadPort {

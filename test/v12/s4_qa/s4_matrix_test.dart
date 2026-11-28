@@ -432,7 +432,7 @@ Future<_App> _pumpApp(WidgetTester tester, double textScale, {bool outline = tru
         openThumbnails: (_) async => throw const FileSystemException('no thumbnails in tests'),
         observeLifecycle: false,
       )))!;
-  final container = ProviderContainer(overrides: [
+  final container = ProviderContainer(overrides: mergeTestOverrides([
     ...env.overrides,
     ...runtime.overrides,
     pdfToolsEngineProvider.overrideWithValue(PdfToolsEngine(documents: pdfs, tools: tools, annotate: annotate)),
@@ -447,7 +447,7 @@ Future<_App> _pumpApp(WidgetTester tester, double textScale, {bool outline = tru
           },
           probes: FunctionProbes({ViewerKind.pdf: pdfViewerProbe(pdfs)}),
         )),
-  ]);
+  ]));
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const DovoApp()));

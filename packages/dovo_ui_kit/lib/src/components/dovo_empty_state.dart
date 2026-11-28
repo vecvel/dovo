@@ -35,11 +35,11 @@ class DovoEmptyState extends StatelessWidget {
           children: [
             // §8: a 48 pt neutral icon tile, never a coloured square.
             Container(
-              width: 48,
-              height: 48,
+              width: DovoControlSizes.lg,
+              height: DovoControlSizes.lg,
               alignment: Alignment.center,
               decoration: DovoDepth.iconTile(borderRadius: DovoRadius.controlAll),
-              child: DovoIcon(icon, size: 24, color: iconColor),
+              child: DovoIcon(icon, size: DovoIconSizes.xxl, color: iconColor),
             ),
             const SizedBox(height: 16),
             Text(

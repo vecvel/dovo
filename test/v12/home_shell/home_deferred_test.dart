@@ -18,6 +18,7 @@ import 'package:dovo_features/src/library/tabs/documents_tab.dart' show document
 import 'package:dovo_features/src/library/library_widgets.dart' show dovoLibraryInsets;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../library_test_utils.dart';
@@ -34,7 +35,7 @@ List<HomeProject> _projects(int count) => [
 List<Override> _photoOverrides(List<PhotoGridItem> photos) => [
       dovoPhotoItemsProvider.overrideWithValue(photos),
       systemPhotoLibraryProvider.overrideWithValue(null),
-      systemPhotosControllerProvider.overrideWith((ref) => SystemPhotosController(library: null, platform: null)),
+      systemPhotosControllerProvider.overrideWith(() => SystemPhotosController(library: null, platform: null)),
       desktopRootResolverProvider.overrideWithValue(null),
     ];
 

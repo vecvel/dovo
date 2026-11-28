@@ -17,7 +17,7 @@
 //   application-support directory (ARCH v1.2 §5.2), with the native backup flag on `imports/`
 //   (HOM-02), and runs the Recently deleted sweep daily while the app is in the foreground;
 // * opens the thumbnail cache under the cache directory (HOM-04) and trims it on memory pressure;
-// * installs the import picker and copier (HOM-20; `file_selector` on Windows and Linux), the
+// * installs the import picker and copier (HOM-20; `DovoPlatform.files` on Windows and Linux), the
 //   named-sort store (HOM-19), the file group of the selection bar (HOM-22), the photo viewer's
 //   share hook (HOM-11 over HOM-22's port) and, on Windows and Linux, the save-dialog file-out port;
 // * fills the Home's slots (DESIGN_SYSTEM §10.2–10.4: tabs Home · Videos · Photos · Documents):
@@ -47,19 +47,20 @@ import 'dart:io';
 
 import 'package:dovo_data/dovo_data.dart' show AppStorage, LibraryRepository;
 import 'package:dovo_domain/dovo_domain.dart' show MediaRef;
-import 'package:dovo_player/dovo_player.dart' show MpvFrameGrabber, MpvFrameGrabberSurface, PigeonAvPlayerHost;
+import 'package:dovo_player/dovo_player.dart' show PigeonAvPlayerHost;
+import 'package:dovo_player_mpv/dovo_player_mpv.dart' show MpvFrameGrabber, MpvFrameGrabberSurface;
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/files_home.dart';
 import 'package:dovo_features/share.dart' show WifiShareLabels, shareOnWifi, wifiShareOffered, wifiSharePortProvider, wifiShareSelectionGroup;
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_library_native/dovo_library_native.dart' show NativeBackupFlags, NativeThumbnails;
+import 'package:dovo_platform/dovo_platform.dart' show PlatformBridge;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
-import 'package:file_selector/file_selector.dart' as file_selector;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sqlite3_flutter_libs/sqlite3_flutter_libs.dart' show applyWorkaroundToOpenSqlite3OnOldAndroidVersions;
 
 import 'documents_wiring.dart';
 import 'pdf_tools_wiring.dart' show photoMakePdfHandler;
@@ -289,8 +290,8 @@ Future<FilesHomeRuntime> filesHomeOverrides({
       ? null
       : DesktopFileOut(
           platform: fileOutPlatformOf(target),
-          pickSaveFile: (name) async => (await file_selector.getSaveLocation(suggestedName: name))?.path,
-          pickSaveDirectory: () => file_selector.getDirectoryPath(),
+          pickSaveFile: (name) => PlatformBridge.pickSaveFile(suggestedName: name),
+          pickSaveDirectory: () => PlatformBridge.pickDirectory(),
           openWithDefaultApp: openWithDesktopDefaultApp,
         );
 
@@ -302,7 +303,7 @@ Future<FilesHomeRuntime> filesHomeOverrides({
     importStagingDirectoryProvider.overrideWithValue(dirs.importStaging),
     importPickerProvider.overrideWithValue(native
         ? NativeImportPicker(stagingDirectory: dirs.importStaging)
-        : CallbackImportPicker(() async => [for (final f in await file_selector.openFiles()) f.path])),
+        : CallbackImportPicker(() => PlatformBridge.pickOpenFiles())),
     if (native) importExtraCopiersProvider.overrideWithValue([NativeImportCopier()]),
     if (desktopOut != null) fileOutPortProvider.overrideWithValue(desktopOut),
     // The file group gains "Merge into PDF" (PDFs and photos only) once S4's merge handler is wired
@@ -330,18 +331,16 @@ Future<FilesHomeRuntime> filesHomeOverrides({
   return FilesHomeRuntime._(store, thumbnails, overrides, observers);
 }
 
-/// Opens `library.db` with the SQLite that sqlite3_flutter_libs bundles (D-7, ARCH v1.2 V-S21).
-/// On Android the library is first loaded from Java where old versions can't dlopen it from Dart;
-/// this runs here, on the main isolate, before the store spawns its writer isolate, and does
-/// nothing on the other platforms.
-Future<LibraryStore> _openStore(String root, BackupFlagPort backup) async {
-  await applyWorkaroundToOpenSqlite3OnOldAndroidVersions();
+/// Opens `library.db` via `dovo_library` (`dovo_sqlite` uses the OS SQLite on iOS/macOS/Windows/Linux
+/// and Dovo's public-domain NDK build on Android, minSdk 24).
+Future<LibraryStore> _openStore(String root, BackupFlagPort backup) {
   return LibraryStore.open(root: root, backup: backup);
 }
 
-/// The app's one libmpv frame grabber (MKV and other thumbnails AVFoundation can't make). Its
-/// surface is mounted under the Home ([MpvFrameGrabberSurface]), which stays under every route.
-final MpvFrameGrabber appFrameGrabber = MpvFrameGrabber();
+/// The app's one libmpv frame grabber (MKV and other thumbnails AVFoundation can't make). Unused
+/// and unallocated on iOS, where thumbnails use Dovo's native engine.
+MpvFrameGrabber? _appFrameGrabber;
+MpvFrameGrabber get appFrameGrabber => _appFrameGrabber ??= MpvFrameGrabber();
 
 /// Video frames from Dovo's native engine (its own readers and decoders) for files AVFoundation
 /// can't read: iOS, where libmpv is not in the app.

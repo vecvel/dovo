@@ -13,6 +13,9 @@
 // sample one eight-lane dot product, each vertical output row one vector pass over the columns.
 
 import Foundation
+#if canImport(DovoMediaEngineKernels)
+import DovoMediaEngineKernels
+#endif
 
 private let subpelFilterTable = Vp9Tables.subpelFilters.permanentCopy()
 

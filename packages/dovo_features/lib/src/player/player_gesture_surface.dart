@@ -198,11 +198,15 @@ class PlayerHudLayer extends StatelessWidget {
 
 /// The screen brightness while the player is open: remembers what it was before the first swipe
 /// and puts it back when the player closes or the app goes to the background.
-class PlayerBrightness extends StateNotifier<double?> {
-  PlayerBrightness(this._port) : super(null);
+class PlayerBrightness extends Notifier<double?> {
+  PlayerBrightness([this._overridePort]);
 
-  final PlayerSystemPort _port;
+  final PlayerSystemPort? _overridePort;
+  late final PlayerSystemPort _port = _overridePort ?? ref.watch(playerSystemPortProvider);
   double? _original;
+
+  @override
+  double? build() => null;
 
   bool get supported => _port.supportsBrightness;
 
@@ -212,14 +216,14 @@ class PlayerBrightness extends StateNotifier<double?> {
     if (known != null) return known;
     final read = await _port.brightness() ?? 0.5;
     _original ??= read;
-    if (mounted) state = read;
+    if (ref.mounted) state = read;
     return read;
   }
 
   Future<void> set(double value) async {
     final v = value.clamp(0.0, 1.0);
     _original ??= state ?? await _port.brightness();
-    if (mounted) state = v;
+    if (ref.mounted) state = v;
     await _port.setBrightness(v);
   }
 
@@ -230,13 +234,11 @@ class PlayerBrightness extends StateNotifier<double?> {
     final original = _original;
     _original = null;
     await (original == null ? Future<void>.value() : _port.setBrightness(original));
-    if (mounted) state = null;
+    if (ref.mounted) state = null;
   }
 }
 
-final playerBrightnessProvider = StateNotifierProvider<PlayerBrightness, double?>((ref) {
-  return PlayerBrightness(ref.watch(playerSystemPortProvider));
-});
+final playerBrightnessProvider = NotifierProvider<PlayerBrightness, double?>(PlayerBrightness.new);
 
 // ---- Gestures
 

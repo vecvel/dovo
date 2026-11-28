@@ -6,7 +6,7 @@
 // * [NativeFileOut]: iOS, macOS and Android over dovo_library_native (Save to Files / Save to
 //   Downloads, Save to Photos add-only, the share sheet, Open in another app). The platform makes
 //   the temporary read-only copies and writes create-new only.
-// * [DesktopFileOut]: Windows and Linux. The app root passes its `file_selector` save dialog and
+// * [DesktopFileOut]: Windows and Linux. The app root passes its `DovoPlatform.files` save dialog and
 //   default-app launcher (the features package doesn't depend on either); the copy is created new
 //   (`Name (2).ext` when the chosen name is taken) and the library file is only read.
 //

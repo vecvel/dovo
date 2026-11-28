@@ -36,6 +36,7 @@ import 'package:dovo_platform/dovo_platform.dart' show IncomingMediaBridge;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../library_test_utils.dart';
@@ -160,7 +161,7 @@ Future<_App> _pumpApp(WidgetTester tester, {double textScale = 1.0, _Inbox? inbo
         openThumbnails: (_) async => throw const FileSystemException('no thumbnails in tests'),
         observeLifecycle: false,
       )))!;
-  final container = ProviderContainer(overrides: [
+  final container = ProviderContainer(overrides: mergeTestOverrides([
     ...env.overrides,
     ...runtime.overrides,
     documentViewerSetupProvider.overrideWithValue(_fakeViewers),
@@ -171,7 +172,7 @@ Future<_App> _pumpApp(WidgetTester tester, {double textScale = 1.0, _Inbox? inbo
       inboxStagingDirectoryProvider.overrideWithValue('${Directory.systemTemp.path}/s3-inbox-staging-test'),
     ],
     ...overrides,
-  ]);
+  ]));
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const DovoApp()));

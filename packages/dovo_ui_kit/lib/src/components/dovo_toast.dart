@@ -220,11 +220,11 @@ class _DovoToastViewState extends State<_DovoToastView> with SingleTickerProvide
                   shadow: DovoShadow.card,
                   padding: EdgeInsets.only(left: 16, right: widget.actionLabel == null ? 16 : 4, top: 4, bottom: 4),
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 40),
+                    constraints: const BoxConstraints(minHeight: DovoControlSizes.md),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        DovoIcon(widget.icon ?? defaultIcon, size: 18, color: accent),
+                        DovoIcon(widget.icon ?? defaultIcon, size: DovoIconSizes.md, color: accent),
                         const SizedBox(width: 10),
                         Flexible(
                           child: Padding(

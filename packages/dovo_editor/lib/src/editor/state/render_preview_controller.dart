@@ -1022,7 +1022,7 @@ final renderPreviewControllerProvider = Provider.autoDispose.family<RenderPrevie
     power: engine.background,
     store: store,
     tier: defaults.renderTier,
-    budget: renderBudgetOf(ref.read(editorCapabilitiesProvider).valueOrNull),
+    budget: renderBudgetOf(ref.read(editorCapabilitiesProvider).value),
     setting: () => ref.read(editorTierDefaultsProvider).effectiveRenderPreview(prefs),
     // The engine holds the plan PlanSync acknowledged last while no patch or plan is in flight.
     engineHolds: (plan) {
@@ -1034,7 +1034,7 @@ final renderPreviewControllerProvider = Provider.autoDispose.family<RenderPrevie
   // Capabilities (tier and budget) may arrive after the controller.
   ref.listen<EditorTierDefaults>(editorTierDefaultsProvider, (_, next) {
     controller
-      ..configure(tier: next.renderTier, budget: renderBudgetOf(ref.read(editorCapabilitiesProvider).valueOrNull))
+      ..configure(tier: next.renderTier, budget: renderBudgetOf(ref.read(editorCapabilitiesProvider).value))
       ..settingChanged();
   });
 

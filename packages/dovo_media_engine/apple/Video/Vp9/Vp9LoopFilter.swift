@@ -10,6 +10,9 @@
 // selecting between the narrow, 8-wide and 16-wide results per lane.
 
 import Foundation
+#if canImport(DovoMediaEngineKernels)
+import DovoMediaEngineKernels
+#endif
 
 struct Vp9LoopFilterLevels {
   /// LvlLookup[segment][ref][mode type] (8.8.1), flattened [8][4][2].

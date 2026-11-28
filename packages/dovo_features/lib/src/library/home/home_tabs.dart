@@ -85,7 +85,14 @@ class HomeTabRequestNotification extends Notification {
 
 /// A tab a screen outside the Home asked it to show (Storage's Manage): the Home selects it when
 /// visible and sets this back to null.
-final homeTabRequestProvider = StateProvider<HomeTab?>((ref) => null);
+final homeTabRequestProvider = NotifierProvider<_HomeTabRequestNotifier, HomeTab?>(_HomeTabRequestNotifier.new);
+
+class _HomeTabRequestNotifier extends Notifier<HomeTab?> {
+  @override
+  HomeTab? build() => null;
+
+  void set(HomeTab? value) => state = value;
+}
 
 /// Asks the Home shell to push the full screen [destination] (a section's "See all", a folder
 /// hit in search, a favourite folder). `DovoHomeScreen` pushes it and stops the notification.

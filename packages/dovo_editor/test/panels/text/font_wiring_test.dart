@@ -21,6 +21,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/app/editor_availability.dart';
 import 'package:dovo_editor/src/app/editor_bootstrap.dart';

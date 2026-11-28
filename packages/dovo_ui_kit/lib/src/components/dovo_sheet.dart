@@ -145,8 +145,8 @@ class DovoSheetHeader extends StatelessWidget {
             DovoIconButton(
               key: closeKey,
               icon: DovoIcons.close,
-              size: 30,
-              iconSize: 17,
+              size: DovoControlSizes.sheetClose,
+              iconSize: DovoIconSizes.toolbar,
               variant: DovoIconButtonVariant.toolbar,
               tooltip: 'Close',
               semanticLabel: closeSemanticLabel,
@@ -318,7 +318,7 @@ class _DovoSheetState extends State<_DovoSheet> with SingleTickerProviderStateMi
       0.0,
       math.min(
         media.size.height * widget.maxHeightFactor,
-        media.size.height - keyboard - media.padding.top - 8,
+        media.size.height - keyboard - media.padding.top - DovoSpacing.md,
       ),
     );
     // The home indicator's space sits inside the content (it scrolls with it) instead of as a

@@ -11,7 +11,7 @@ import 'dart:io';
 
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_features/src/library/library_format.dart';
-import 'package:dovo_features/dovo_features.dart' show HomeMediaCard;
+import 'package:dovo_features/dovo_features.dart' show DovoProgressRing, HomeMediaCard;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -145,20 +145,23 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets('P-2: progress bars, resume points and episode badges', (tester) async {
+    testWidgets('P-2: progress rings on 3-dots, resume points and episode badges', (tester) async {
       final env = await pumpHub(tester, tree: tree);
-      final rows = tester.widgetList<HomeMediaCard>(
-        find.descendant(of: continueWatchingRows, matching: find.byType(HomeMediaCard)),
-      ).toList();
+      final cards = find.descendant(of: continueWatchingRows, matching: find.byType(HomeMediaCard));
+      final rows = tester.widgetList<HomeMediaCard>(cards).toList();
+      final rings = tester
+          .widgetList<DovoProgressRing>(find.descendant(of: cards, matching: find.byType(DovoProgressRing)))
+          .toList();
       expect(rows, hasLength(6));
+      expect(rings, hasLength(6));
       expect([for (final r in rows) r.badge], ['S01E01', 'S01E02', 'S01E03', 'S01E04', 'S01E05', 'S01E06']);
       for (var i = 0; i < 4; i++) {
         final position = Duration(minutes: 5 + i * 7);
-        expect(rows[i].progress, closeTo(position.inSeconds / (52 * 60), 1e-9), reason: 'row $i');
+        expect(rings[i].progress, closeTo(position.inSeconds / (52 * 60), 1e-9), reason: 'row $i');
         expect(rows[i].subtitle, '${formatShortDuration(const Duration(minutes: 52) - position)} left');
         expect(rows[i].duration, '52:00', reason: 'row $i');
       }
-      expect(rows[4].progress ?? 0, 0);
+      expect(rings[4].progress ?? 0, 0);
       await finishHome(tester, env);
     });
 

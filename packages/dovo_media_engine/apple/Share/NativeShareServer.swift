@@ -22,6 +22,7 @@
 // owns the state; file reads, previews and packager answers run on a concurrent queue. Nothing is
 // logged (rule 30).
 
+import CommonCrypto
 import Foundation
 import Network
 import Security
@@ -56,14 +57,17 @@ public final class NativeShareServer {
   public struct Content {
     let title: String
     let items: [Item]
+    /// True only when sharing a single video actively playing in the host's player.
+    let watchTogether: Bool
 
-    public init(title: String, items: [Item]) {
+    public init(title: String, items: [Item], watchTogether: Bool = false) {
       self.title = title
       self.items = items
+      self.watchTogether = watchTogether
     }
 
-    /// One video: viewers can watch it together with the host.
-    var watchable: Bool { items.count == 1 && items[0].kind == .video }
+    /// One video actively playing on the host: viewers can watch it together.
+    var watchable: Bool { watchTogether && items.count == 1 && items[0].kind == .video }
 
     /// The share's kind for Bonjour and joins: the kind of a single item, else "set".
     var kind: String { items.count == 1 ? items[0].kind.rawValue : "set" }
@@ -99,13 +103,15 @@ public final class NativeShareServer {
   private let work = DispatchQueue(label: "dovo.share.work", qos: .userInitiated, attributes: .concurrent)
   private var listener: NWListener?
   private var connections: [ObjectIdentifier: NWConnection] = [:]
-  private(set) var linkToken = NativeShareServer.randomToken()
+  private(set) var linkToken: String
+  private let preferredPort: UInt16
   /// This share's id in its Bonjour record (so this device's own Nearby list leaves it out).
   public let shareId = String(NativeShareServer.randomToken().prefix(12))
   private var viewers: [String: Viewer] = [:] // by viewer token
   private var eventClients: [ObjectIdentifier: (connection: NWConnection, token: String)] = [:]
   private var pendingJoins: [String: (connection: NWConnection, name: String, keepAlive: Bool)] = [:]
   private var base: URL?
+  private var watchTogetherActive: Bool
   private var allowControl = false
   private var playback: [String: Any] = ["playing": false, "position": 0, "rate": 1.0, "seq": 0]
   private var heartbeat: DispatchSourceTimer?
@@ -120,7 +126,11 @@ public final class NativeShareServer {
 
   public init(content: Content, hostName: String) {
     self.content = content
+    self.watchTogetherActive = content.watchable
     self.hostName = String(hostName.prefix(60))
+    let (stableToken, stablePort) = Self.stableIdentity(for: content.items)
+    self.linkToken = stableToken
+    self.preferredPort = stablePort
     files = content.items.map { item in
       let attributes = try? FileManager.default.attributesOfItem(atPath: item.fileURL.path)
       let size = (attributes?[.size] as? NSNumber)?.intValue ?? 0
@@ -142,7 +152,8 @@ public final class NativeShareServer {
   /// port, without the Bonjour record when that was the cause, so the link and QR code keep
   /// working. A new port reaches the app as a `link` event.
   public func start(_ completion: @escaping (URL?) -> Void) {
-    queue.async { self.open(port: .any, advertise: true, first: completion) }
+    let initialPort = NWEndpoint.Port(rawValue: preferredPort) ?? .any
+    queue.async { self.open(port: initialPort, advertise: true, first: completion) }
     let timer = DispatchSource.makeTimerSource(queue: queue)
     timer.schedule(deadline: .now() + 5, repeating: 5)
     timer.setEventHandler { [weak self] in self?.broadcast(": keep-alive\n\n") }
@@ -186,6 +197,7 @@ public final class NativeShareServer {
       txt["k"] = content.kind
       txt["n"] = String(content.items.count)
       if content.watchable { txt["d"] = String(content.items[0].durationMs) }
+      txt["w"] = watchTogetherActive ? "1" : "0"
       listener.service = NWListener.Service(name: hostName.isEmpty ? "Dovo" : hostName, type: Self.serviceType,
                                             domain: nil, txtRecord: txt)
     }
@@ -212,8 +224,11 @@ public final class NativeShareServer {
         listener.cancel()
         // A Bonjour failure (no local network access for advertising): the link still works.
         if case .dns = error, self.advertising {
-          self.open(port: self.port ?? .any, advertise: false, first: first)
+          self.open(port: self.port ?? port, advertise: false, first: first)
           self.emit(["type": "nearbyUnavailable"])
+        } else if port != .any, first != nil {
+          // Preferred port was busy or rejected: retry immediately on any free port.
+          self.open(port: .any, advertise: self.advertising, first: first)
         } else if let done = first {
           first = nil
           DispatchQueue.main.async { done(nil) }
@@ -270,7 +285,8 @@ public final class NativeShareServer {
       self.publishViewers()
       var body = self.summary()
       body["base"] = "\(base.absoluteString)\(token)/"
-      if self.content.watchable {
+      body["watch"] = self.watchTogetherActive
+      if self.content.items.count == 1 && self.content.items[0].kind == .video {
         body["file"] = self.files[0].path(0)
         body["durationMs"] = self.content.items[0].durationMs
       }
@@ -295,6 +311,17 @@ public final class NativeShareServer {
   public func setViewerControl(_ allowed: Bool) {
     queue.async {
       self.allowControl = allowed
+      self.broadcastState()
+    }
+  }
+
+  /// Turns Watch together on or off while keeping the file share running (e.g. when the host exits
+  /// the player).
+  public func setWatchTogether(_ active: Bool) {
+    queue.async {
+      let next = active && self.content.items.count == 1 && self.content.items[0].kind == .video
+      guard next != self.watchTogetherActive else { return }
+      self.watchTogetherActive = next
       self.broadcastState()
     }
   }
@@ -445,7 +472,7 @@ public final class NativeShareServer {
     switch (request.method, rest.first ?? "") {
     case ("GET", "info"):
       var info = summary()
-      info["watch"] = content.watchable
+      info["watch"] = watchTogetherActive
       info["control"] = allowControl
       info["viewer"] = viewer.name
       info["timelineOffset"] = Double(NativeHlsTimeline.offsetNs) / 1e9
@@ -456,7 +483,7 @@ public final class NativeShareServer {
       startEvents(connection, token: token)
     case ("POST", "request"):
       let message = Self.json(body) ?? [:]
-      if allowControl, content.watchable, let action = message["action"] as? String, ["play", "pause", "seek"].contains(action) {
+      if allowControl, watchTogetherActive, let action = message["action"] as? String, ["play", "pause", "seek"].contains(action) {
         emit(["type": "viewerRequest", "action": action, "position": message["position"] as? Int ?? -1, "viewer": viewer.name])
         send(connection, status: 204, headers: [:], body: nil, keepAlive: keepAlive)
       } else {
@@ -694,6 +721,7 @@ public final class NativeShareServer {
     var state = playback
     state["at"] = nowMs()
     state["control"] = allowControl
+    state["watch"] = watchTogetherActive
     let data = (try? JSONSerialization.data(withJSONObject: state)) ?? Data("{}".utf8)
     return "event: state\ndata: \(String(decoding: data, as: UTF8.self))\n\n"
   }
@@ -765,6 +793,33 @@ public final class NativeShareServer {
       bytes = (0..<16).map { _ in UInt8.random(in: 0...255) }
     }
     return bytes.map { String(format: "%02x", $0) }.joined()
+  }
+
+  /// Derives a sticky 128-bit link token and preferred port from a persisted per-device secret
+  /// and the shared items' paths/names so re-sharing the same file(s) keeps the same URL.
+  private static func stableIdentity(for items: [Item]) -> (token: String, port: UInt16) {
+    let key = "dovo.share.secret"
+    let defaults = UserDefaults.standard
+    let secret: String
+    if let existing = defaults.string(forKey: key), existing.count >= 32 {
+      secret = existing
+    } else {
+      secret = randomToken()
+      defaults.set(secret, forKey: key)
+    }
+    var material = secret
+    for item in items {
+      material += "\n\(item.kind.rawValue):\(item.name):\(item.fileURL.path)"
+    }
+    let data = Data(material.utf8)
+    var digest = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
+    data.withUnsafeBytes { raw in
+      _ = CC_SHA256(raw.baseAddress, CC_LONG(data.count), &digest)
+    }
+    let token = digest.prefix(16).map { String(format: "%02x", $0) }.joined()
+    let rawPort = UInt16(digest[16]) << 8 | UInt16(digest[17])
+    let port = UInt16(49152 + Int(rawPort % 15000))
+    return (token, port)
   }
 
   /// [name] as one percent-encoded path component.

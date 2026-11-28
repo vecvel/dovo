@@ -667,7 +667,7 @@ class TimelineInteractionSlotController extends TimelineInteractionController im
 
 /// Builds the value of `interactionProvider` for [id]: the controller over the project's editor
 /// controller, viewport and playhead, disposed with the provider (the timeline unmounted).
-TimelineInteractionController createInteractionController(Ref<Object?> ref, ProjectId id) {
+TimelineInteractionController createInteractionController(Ref ref, ProjectId id) {
   final controller = ref.watch(editorControllerProvider(id).notifier);
   final viewport = ref.watch(viewportProvider(id));
   final playhead = ref.watch(playheadProvider(id));

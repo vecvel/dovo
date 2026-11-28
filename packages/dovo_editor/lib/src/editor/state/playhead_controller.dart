@@ -597,7 +597,7 @@ class PlayheadController extends ChangeNotifier implements ValueListenable<TimeU
 /// (attached when the editor opens, replaced by "Restart preview", detached on close) and writes
 /// the settled position to the project's view state. Kept alive until the editor has closed.
 /// [ticker] and [clock] are for tests (a test overrides `playheadProvider` and passes manual ones).
-PlayheadController createPlayheadController(Ref<Object?> ref, ProjectId id, {PlayheadTicker? ticker, PlayheadClock? clock}) {
+PlayheadController createPlayheadController(Ref ref, ProjectId id, {PlayheadTicker? ticker, PlayheadClock? clock}) {
   final session = ref.watch(editorSessionProvider(id));
   final editor = ref.watch(editorControllerProvider(id).notifier);
   final project = session.committedProject;

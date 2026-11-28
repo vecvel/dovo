@@ -134,6 +134,7 @@ class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScree
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(libraryControllerProvider.select((s) => s.recent));
     final watched = ref.watch(videoPlaylistItemsProvider(_name));
     if (watched != null) _lastItems = watched;
     final items = _optimisticOrder ?? watched ?? (_closing ? _lastItems : null);
@@ -232,16 +233,19 @@ class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScree
             },
           ),
           // One grouped card like the Home's Recents: rounded at the list's first and last rows,
-          // dividers between, each row its own piece so drag-to-reorder still works.
+          // dividers between, each row hold-to-drag to reorder without a dedicated drag icon.
           itemBuilder: (context, index) {
             final corners = DovoGroupScope.cornersAt(index, items.length, radius: DovoRadius.controlAll);
             return KeyedSubtree(
               key: ValueKey(items[index].pathOrUri),
-              child: ClipRRect(
-                borderRadius: corners,
-                child: ColoredBox(
-                  color: DovoColors.surface,
-                  child: DovoGroupScope(corners: corners, divided: index > 0, child: _row(items, index)),
+              child: ReorderableDelayedDragStartListener(
+                index: index,
+                child: ClipRRect(
+                  borderRadius: corners,
+                  child: ColoredBox(
+                    color: DovoColors.surface,
+                    child: DovoGroupScope(corners: corners, divided: index > 0, child: _row(items, index)),
+                  ),
                 ),
               ),
             );
@@ -258,44 +262,26 @@ class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScree
     final row = DovoLibraryRow(
       leading: DovoIconTile(mediaIcon(media)),
       title: media.title,
-      titleMaxLines: 2,
+      titleMaxLines: 1,
       badge: episodeLabel(media),
       subtitle: mediaSubtitle(media, resume, exists: exists, fallback: parentFolderName(media.pathOrUri)),
-      progress: exists ? resume?.progress : null,
       dimmed: !exists,
       onTap: () => _playFrom(items, index),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          DovoMenuIconTrigger(
-            icon: DovoIcons.more,
-            tooltip: 'More',
-            entries: [
-              DovoMenuItem(
-                label: 'Play from here',
-                icon: DovoIcons.play,
-                enabled: exists,
-                onTap: () => _playFrom(items, index),
-              ),
-              const DovoMenuDivider(),
-              DovoMenuItem(
-                label: 'Remove from Video Playlist',
-                icon: DovoIcons.removeCircle,
-                destructive: true,
-                onTap: () => ref.read(libraryControllerProvider.notifier).removeFromVideoPlaylist(_name, index),
-              ),
-            ],
+      trailing: DovoMediaMoreButton(
+        progress: exists ? resume?.progress : null,
+        entries: [
+          DovoMenuItem(
+            label: 'Play from here',
+            icon: DovoIcons.play,
+            enabled: exists,
+            onTap: () => _playFrom(items, index),
           ),
-          ReorderableDragStartListener(
-            index: index,
-            child: const Tooltip(
-              message: 'Drag to reorder',
-              child: SizedBox(
-                width: 36,
-                height: 44,
-                child: DovoIcon(DovoIcons.dragHandle, size: 20, color: DovoColors.textMuted),
-              ),
-            ),
+          const DovoMenuDivider(),
+          DovoMenuItem(
+            label: 'Remove from Video Playlist',
+            icon: DovoIcons.removeCircle,
+            destructive: true,
+            onTap: () => ref.read(libraryControllerProvider.notifier).removeFromVideoPlaylist(_name, index),
           ),
         ],
       ),

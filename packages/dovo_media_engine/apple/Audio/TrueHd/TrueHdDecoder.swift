@@ -11,6 +11,9 @@
 
 import CoreMedia
 import Foundation
+#if canImport(DovoMediaEngineKernels)
+import DovoMediaEngineKernels
+#endif
 
 final class TrueHdDecoder: NativePcmDecoder {
   private(set) var sampleRate: Double = 48000

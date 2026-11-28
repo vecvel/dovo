@@ -11,6 +11,7 @@ import 'package:dovo_features/src/library/desktop/desktop_sidebar.dart';
 import 'package:dovo_features/src/library/sources/desktop_photos_source.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Joins path parts with the host separator (the root package has no `path` dependency).
@@ -57,11 +58,22 @@ void main() {
 
     tearDown(() => tmp.deleteSync(recursive: true));
 
+    (ProviderContainer, DesktopPhotosController) mount(DesktopRootResolver? r) {
+      final container = ProviderContainer(
+        overrides: [
+          desktopPhotosControllerProvider.overrideWith(
+            () => DesktopPhotosController(resolver: r, useOverrideResolver: true),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      return (container, container.read(desktopPhotosControllerProvider.notifier));
+    }
+
     test('discovers Pictures and drives, scans them, lists photos newest first', () async {
-      final c = DesktopPhotosController(resolver: resolver);
-      addTearDown(c.dispose);
+      final (container, c) = mount(resolver);
       await c.refresh();
-      final s = c.state;
+      final s = container.read(desktopPhotosControllerProvider);
       expect(s.scanning, isFalse);
       expect(s.roots.map((r) => (r.root.kind, r.root.label)), [
         (DesktopRootKind.pictures, 'Pictures'),
@@ -70,53 +82,49 @@ void main() {
       expect(s.roots.every((r) => r.scanned && r.available), isTrue);
       expect(s.photos.map((i) => i.name), ['new.png', 'IMG_1.JPG', 'old.jpg']);
       c.select(s.roots.last.root.id);
-      expect(c.state.photos.map((i) => i.name), ['IMG_1.JPG']);
+      expect(container.read(desktopPhotosControllerProvider).photos.map((i) => i.name), ['IMG_1.JPG']);
     });
 
     test('a pulled drive disappears on refresh without errors and its selection is cleared', () async {
-      final c = DesktopPhotosController(resolver: resolver);
-      addTearDown(c.dispose);
+      final (container, c) = mount(resolver);
       await c.refresh();
-      c.select(c.state.rootsOf(DesktopRootKind.volume).single.root.id);
+      c.select(container.read(desktopPhotosControllerProvider).rootsOf(DesktopRootKind.volume).single.root.id);
       Directory(_join(base, 'Volumes', 'Card')).deleteSync(recursive: true);
       await c.refresh();
-      expect(c.state.rootsOf(DesktopRootKind.volume), isEmpty);
-      expect(c.state.selectedRootId, isNull);
-      expect(c.state.photos.map((i) => i.name), ['new.png', 'old.jpg']);
+      expect(container.read(desktopPhotosControllerProvider).rootsOf(DesktopRootKind.volume), isEmpty);
+      expect(container.read(desktopPhotosControllerProvider).selectedRootId, isNull);
+      expect(container.read(desktopPhotosControllerProvider).photos.map((i) => i.name), ['new.png', 'old.jpg']);
     });
 
     test('dropped folders become roots once; removing one drops its photos', () async {
       write('extra/a/shot.heic', DateTime(2023));
-      final c = DesktopPhotosController(resolver: resolver);
-      addTearDown(c.dispose);
+      final (container, c) = mount(resolver);
       await c.refresh();
       expect(await c.addFolder(_join(base, 'extra')), isTrue);
       expect(await c.addFolder(_join(base, 'extra')), isFalse, reason: 'already a root');
       expect(await c.addFolder(_join(base, 'missing')), isFalse);
       expect(await c.addFolder(_join(base, 'home', 'Pictures', 'new.png')), isFalse, reason: 'a file is not a folder');
-      final added = c.state.rootsOf(DesktopRootKind.custom).single;
+      final added = container.read(desktopPhotosControllerProvider).rootsOf(DesktopRootKind.custom).single;
       expect(added.root.label, 'extra');
       expect(added.photos.single.name, 'shot.heic');
       await c.refresh();
-      expect(c.state.rootsOf(DesktopRootKind.custom), hasLength(1), reason: 'kept across refreshes');
+      expect(container.read(desktopPhotosControllerProvider).rootsOf(DesktopRootKind.custom), hasLength(1), reason: 'kept across refreshes');
       await c.removeFolder(added.root.id);
-      expect(c.state.rootsOf(DesktopRootKind.custom), isEmpty);
-      expect(c.state.photos.map((i) => i.name), isNot(contains('shot.heic')));
+      expect(container.read(desktopPhotosControllerProvider).rootsOf(DesktopRootKind.custom), isEmpty);
+      expect(container.read(desktopPhotosControllerProvider).photos.map((i) => i.name), isNot(contains('shot.heic')));
     });
 
     test('overlapping refreshes fold into one more run', () async {
-      final c = DesktopPhotosController(resolver: resolver);
-      addTearDown(c.dispose);
+      final (container, c) = mount(resolver);
       await Future.wait([c.refresh(), c.refresh(), c.refresh()]);
-      expect(c.state.roots, hasLength(2));
-      expect(c.state.scanning, isFalse);
+      expect(container.read(desktopPhotosControllerProvider).roots, hasLength(2));
+      expect(container.read(desktopPhotosControllerProvider).scanning, isFalse);
     });
 
     test('no resolver (iOS, Android): stays empty', () async {
-      final c = DesktopPhotosController(resolver: null);
-      addTearDown(c.dispose);
+      final (container, c) = mount(null);
       await c.refresh();
-      expect(c.state.roots, isEmpty);
+      expect(container.read(desktopPhotosControllerProvider).roots, isEmpty);
       expect(await c.addFolder(base), isFalse);
     });
   });

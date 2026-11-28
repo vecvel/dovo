@@ -46,6 +46,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:path/path.dart' as p;
 import 'package:dovo_data/dovo_data.dart' show AppStorage, LibraryStorage;
 import 'package:dovo_editor_core/model.dart' show ProjectId;
@@ -106,6 +107,7 @@ final class EditorRuntime {
   EditorRuntime._({
     required this.engine,
     required this.roots,
+    required this.fs,
     required this.prefs,
     required this.capabilities,
     required this.pool,
@@ -125,6 +127,9 @@ final class EditorRuntime {
 
   /// App roots.
   final StoreRoots roots;
+
+  /// File system backing the runtime stores.
+  final StoreFs fs;
 
   /// Editor preferences.
   final EditorPrefs prefs;
@@ -292,7 +297,7 @@ abstract final class EditorBootstrap {
         listenToLifecycle: listenToLifecycle,
         gcStartDelay: gcStartDelay,
       );
-      return overridesFor(runtime, onOpenProjects: onOpenProjects);
+      return overridesFor(runtime, onOpenProjects: onOpenProjects, fs: fs);
     } on Object catch (e, st) {
       debugPrint('[EditorBootstrap] Editor wiring failed: $e\n$st');
       return unavailable();
@@ -378,6 +383,7 @@ abstract final class EditorBootstrap {
     final runtime = EditorRuntime._(
       engine: engine,
       roots: roots,
+      fs: fs,
       prefs: prefs,
       capabilities: capabilities,
       pool: pool,
@@ -413,9 +419,14 @@ abstract final class EditorBootstrap {
     return runtime;
   }
 
-  /// The `ProviderScope` overrides of [runtime]. With [onOpenProjects] the editor's Settings ›
-  /// Storage contributors are listed (ARCH §17.10).
-  static List<Override> overridesFor(EditorRuntime runtime, {void Function(BuildContext context)? onOpenProjects}) {
+  /// The `ProviderScope` overrides of [runtime]. With [onOpenProjects] (and
+  /// [includeStorageContributors]) the editor's Settings › Storage contributors are listed (ARCH §17.10).
+  static List<Override> overridesFor(
+    EditorRuntime runtime, {
+    void Function(BuildContext context)? onOpenProjects,
+    bool includeStorageContributors = true,
+    StoreFs? fs,
+  }) {
     final caps = runtime.capabilities;
     final repository = runtime.repository;
     final engine = runtime.engine;
@@ -428,34 +439,36 @@ abstract final class EditorBootstrap {
       planCompilerPortProvider.overrideWithValue(runtime.compiler),
       renderPreviewStoreProvider.overrideWithValue(runtime.renderPreview),
       if (caps != null) editorCapabilitiesProvider.overrideWith((ref) async => caps),
-      ...richSubtitleOverrides(runtime), // EXTENDED: S5-W
-      storageContributorsProvider.overrideWithValue(
-        onOpenProjects == null
-            ? const <StorageContributor>[]
-            : EditorStorageContributor.all(
-                repository: repository,
-                cache: EditorCacheCleaner(
-                  roots: runtime.roots,
-                  trimEngine: () => engine.trimCaches(CacheTrimLevel.clearAll),
+      ...richSubtitleOverrides(runtime, fs: fs ?? runtime.fs), // EXTENDED: S5-W
+      if (includeStorageContributors)
+        storageContributorsProvider.overrideWithValue(
+          onOpenProjects == null
+              ? const <StorageContributor>[]
+              : EditorStorageContributor.all(
+                  repository: repository,
+                  cache: EditorCacheCleaner(
+                    roots: runtime.roots,
+                    trimEngine: () => engine.trimCaches(CacheTrimLevel.clearAll),
+                  ),
+                  cacheUse: editorCacheUseOf(openProjects: () => repository.openIds, exporter: engine.exporter),
+                  onOpenProjects: onOpenProjects,
+                  exports: runtime.exportSweeper,
                 ),
-                cacheUse: editorCacheUseOf(openProjects: () => repository.openIds, exporter: engine.exporter),
-                onOpenProjects: onOpenProjects,
-                exports: runtime.exportSweeper,
-              ),
-      ),
+        ),
     ];
   }
 
   /// The rich subtitles' stores over [runtime]'s roots (S5-W): the imported-font library and the
   /// caption preset store, both app-level (shared by every project). Empty with
   /// `DOVO_AUTO_CAPTIONS` off. [fs] is a test seam; the app uses the local file system.
-  static List<Override> richSubtitleOverrides(EditorRuntime runtime, {StoreFs fs = const LocalStoreFs()}) {
+  static List<Override> richSubtitleOverrides(EditorRuntime runtime, {StoreFs? fs}) {
     if (!EditorFlags.autoCaptionsEnabled) return const <Override>[];
     final roots = runtime.roots;
-    final deleter = OwnedFileDeleter(roots, fs: fs);
+    final effectiveFs = fs ?? runtime.fs;
+    final deleter = OwnedFileDeleter(roots, fs: effectiveFs);
     return [
-      fontLibraryProvider.overrideWithValue(FileFontLibraryStore(roots: roots, deleter: deleter, fs: fs)),
-      subtitlePresetStoreProvider.overrideWithValue(FilePresetStore(roots: roots, deleter: deleter, fs: fs)),
+      fontLibraryProvider.overrideWithValue(FileFontLibraryStore(roots: roots, deleter: deleter, fs: effectiveFs)),
+      subtitlePresetStoreProvider.overrideWithValue(FilePresetStore(roots: roots, deleter: deleter, fs: effectiveFs)),
     ];
   }
 

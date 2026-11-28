@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_player/dovo_player.dart';
+import 'package:dovo_player_mpv/dovo_player_mpv.dart';
 
 void main() {
   group('op_engine FakePlaybackEngine Tests', () {

@@ -6,7 +6,7 @@
 // the `include…Trashed` dumps (V2-08); they still count toward storage. The store opens a read-only
 // connection for this on the UI isolate (≤ 2 ms per 200-row page, §10).
 
-import 'package:sqlite3/sqlite3.dart';
+import 'package:dovo_sqlite/dovo_sqlite.dart';
 
 import '../model/file_entry.dart';
 import '../model/file_kind.dart';

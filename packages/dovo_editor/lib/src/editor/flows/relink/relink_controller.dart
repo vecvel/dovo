@@ -20,7 +20,7 @@
 // * "Remove clips that use it" and "Replace with other media…" are one history entry each as well.
 //
 // `relinkControllerProvider(id)` (declared by UX-01) builds this controller through
-// [createRelinkController]; it lives while the sheet is open.
+// [RelinkController.forProject]; it lives while the sheet is open.
 
 import 'dart:async';
 import 'dart:convert' show base64;
@@ -376,7 +376,7 @@ EditCommand? relinkAdjustment(EditProject base, EditProject relinked, Set<MediaI
 }
 
 /// Relinks missing media (ux.md §13.2).
-class RelinkController extends StateNotifier<RelinkState> {
+class RelinkController extends Notifier<RelinkState> {
   /// Creates the controller over the open [session] and its [editor]. [pickFiles] shows the system
   /// picker; [onRefreshHealth] re-checks availability after a change.
   RelinkController({
@@ -385,18 +385,68 @@ class RelinkController extends StateNotifier<RelinkState> {
     required EditorController editor,
     required Future<List<PickedMedia>> Function(MediaPickRequest request) pickFiles,
     required VoidCallback onRefreshHealth,
-  })  : _session = session,
-        _pool = pool,
-        _editor = editor,
-        _pickFiles = pickFiles,
-        _refreshHealth = onRefreshHealth,
-        super(RelinkState());
+  })  : id = null,
+        _overrideSession = session,
+        _overridePool = pool,
+        _overrideEditor = editor,
+        _overridePickFiles = pickFiles,
+        _overrideRefreshHealth = onRefreshHealth;
 
-  final EditorSession _session;
-  final MediaPoolService _pool;
-  final EditorController _editor;
-  final Future<List<PickedMedia>> Function(MediaPickRequest request) _pickFiles;
-  final VoidCallback _refreshHealth;
+  /// Provider factory for [id].
+  RelinkController.forProject(ProjectId this.id)
+      : _overrideSession = null,
+        _overridePool = null,
+        _overrideEditor = null,
+        _overridePickFiles = null,
+        _overrideRefreshHealth = null;
+
+  /// Project id when mounted from [relinkControllerProvider].
+  final ProjectId? id;
+  final EditorSession? _overrideSession;
+  final MediaPoolService? _overridePool;
+  final EditorController? _overrideEditor;
+  final Future<List<PickedMedia>> Function(MediaPickRequest request)? _overridePickFiles;
+  final VoidCallback? _overrideRefreshHealth;
+
+  late EditorSession _session = _overrideSession!;
+  late MediaPoolService _pool = _overridePool!;
+  late EditorController _editor = _overrideEditor!;
+  late Future<List<PickedMedia>> Function(MediaPickRequest request) _pickFiles = _overridePickFiles!;
+  late VoidCallback _refreshHealth = _overrideRefreshHealth!;
+
+  bool _attached = false;
+  RelinkState _localState = RelinkState();
+
+  @override
+  RelinkState build() {
+    _attached = true;
+    final projectId = id;
+    var initial = _localState;
+    if (projectId != null) {
+      _session = ref.watch(editorSessionProvider(projectId));
+      final health = ref.read(mediaHealthControllerProvider(projectId).notifier);
+      _pool = ref.watch(mediaPoolServiceProvider);
+      _editor = ref.read(editorControllerProvider(projectId).notifier);
+      _pickFiles = ref.read(editorEngineProvider).picker.pick;
+      _refreshHealth = health.refresh;
+      ref.listen<MediaHealthState>(mediaHealthControllerProvider(projectId), (_, next) => onHealth(next));
+      initial = _localState = _applyHealth(ref.read(mediaHealthControllerProvider(projectId)), initial);
+    }
+    return initial;
+  }
+
+  @override
+  RelinkState get state => _attached ? super.state : _localState;
+
+  @override
+  @protected
+  set state(RelinkState value) {
+    _localState = value;
+    if (_attached) super.state = value;
+  }
+
+  /// Whether the controller is still mounted.
+  bool get mounted => _attached ? ref.mounted : true;
 
   /// A token so a late check of a pick that was replaced meanwhile is dropped.
   final Map<MediaId, int> _checkTokens = {};
@@ -411,15 +461,20 @@ class RelinkController extends StateNotifier<RelinkState> {
   /// kept.
   void onHealth(MediaHealthState health) {
     if (!mounted) return;
+    final next = _applyHealth(health, state);
+    if (!identical(next, state)) state = next;
+  }
+
+  RelinkState _applyHealth(MediaHealthState health, RelinkState current) {
     final project = _session.committedProject;
-    if (project == null) return;
+    if (project == null) return current;
     final usage = <MediaId, int>{};
     for (final t in project.tracks) {
       for (final i in t.items) {
         if (i is MediaClip) usage[i.media] = (usage[i.media] ?? 0) + 1;
       }
     }
-    final previous = {for (final r in state.rows) r.asset.id: r};
+    final previous = {for (final r in current.rows) r.asset.id: r};
     final rows = <RelinkRow>[];
     for (final id in health.offline) {
       final asset = project.pool[id];
@@ -435,7 +490,7 @@ class RelinkController extends StateNotifier<RelinkState> {
       if (byUse != 0) return byUse;
       return a.asset.displayName.toLowerCase().compareTo(b.asset.displayName.toLowerCase());
     });
-    state = state.copyWith(rows: rows, checked: health.checked);
+    return current.copyWith(rows: rows, checked: health.checked);
   }
 
   void _replaceRow(MediaId id, RelinkRow Function(RelinkRow row) update) {
@@ -761,20 +816,4 @@ class RelinkController extends StateNotifier<RelinkState> {
   void dismissFailure() {
     if (mounted && state.failure != null) state = state.copyWith(failure: null);
   }
-}
-
-/// Builds the value of `relinkControllerProvider` for [id]: the controller watches the media health
-/// of the project (and so starts it) and rebuilds its rows after every report.
-RelinkController createRelinkController(Ref<Object?> ref, ProjectId id) {
-  final session = ref.watch(editorSessionProvider(id));
-  final health = ref.read(mediaHealthControllerProvider(id).notifier);
-  final controller = RelinkController(
-    session: session,
-    pool: ref.watch(mediaPoolServiceProvider),
-    editor: ref.read(editorControllerProvider(id).notifier),
-    pickFiles: ref.read(editorEngineProvider).picker.pick,
-    onRefreshHealth: health.refresh,
-  );
-  ref.listen<MediaHealthState>(mediaHealthControllerProvider(id), (_, next) => controller.onHealth(next), fireImmediately: true);
-  return controller;
 }

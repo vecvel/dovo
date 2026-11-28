@@ -104,7 +104,7 @@ Future<void> _back(WidgetTester tester) async {
 /// Opens the search (what focusing the search field does): every file shows while the query is
 /// empty.
 Future<void> _showAll(WidgetTester tester) async {
-  ProviderScope.containerOf(tester.element(find.byType(DovoHomeScreen))).read(homeSearchOpenProvider.notifier).state = true;
+  ProviderScope.containerOf(tester.element(find.byType(DovoHomeScreen))).read(homeSearchOpenProvider.notifier).set(true);
   await pumpFrames(tester, count: 6);
 }
 

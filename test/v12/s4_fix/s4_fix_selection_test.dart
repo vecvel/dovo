@@ -71,7 +71,7 @@ final class _App {
 
   /// The All page: every file, shown while the Home's search is open with an empty query.
   Future<void> showAll() async {
-    container.read(homeSearchOpenProvider.notifier).state = true;
+    container.read(homeSearchOpenProvider.notifier).set(true);
     await settle(frames: 12);
     expect(find.byKey(const PageStorageKey('library-all-tab')), findsOneWidget, reason: 'the All page');
   }
@@ -135,12 +135,12 @@ Future<_App> _pumpApp(WidgetTester tester) async {
         observeLifecycle: false,
       )))!;
   final merged = <List<String>>[];
-  final container = ProviderContainer(overrides: [
+  final container = ProviderContainer(overrides: mergeTestOverrides([
     ...env.overrides,
     ...runtime.overrides,
     // The S4 merge handler (HOM-28) as a recorder: the bar offers Merge into PDF once it exists.
     mergeIntoPdfHandlerProvider.overrideWithValue((context, items) async => merged.add([for (final i in items) i.name])),
-  ]);
+  ]));
   await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const DovoApp()));
   await pumpFrames(tester);
   return _App(tester, env, container, lib, entries, tmp, merged);

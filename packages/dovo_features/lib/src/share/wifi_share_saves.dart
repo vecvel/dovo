@@ -89,15 +89,24 @@ final class ShareSavesSummary {
 }
 
 /// The saves of this device (one at a time, in the order asked).
-class ShareSavesController extends StateNotifier<Map<String, ShareSave>> {
-  ShareSavesController(this._port, this._ref) : super(const {});
+class ShareSavesController extends Notifier<Map<String, ShareSave>> {
+  ShareSavesController([this._overridePort, this._hasOverridePort = false]);
 
-  final WifiSharePort? _port;
-  final Ref _ref;
+  final WifiSharePort? _overridePort;
+  final bool _hasOverridePort;
+  late final WifiSharePort? _port =
+      _hasOverridePort ? _overridePort : ref.watch(wifiSharePortProvider);
   final _queue = <({String url, SharedItem item})>[];
   final _cancelled = <String>{};
   final _done = StreamController<ShareSave>.broadcast();
   bool _running = false;
+  bool _disposed = false;
+
+  @override
+  Map<String, ShareSave> build() {
+    ref.onDispose(_disposeController);
+    return const {};
+  }
 
   /// Each save as it finishes (saved or failed).
   Stream<ShareSave> get finished => _done.stream;
@@ -150,7 +159,7 @@ class ShareSavesController extends StateNotifier<Map<String, ShareSave>> {
     if (_running) return;
     _running = true;
     try {
-      while (_queue.isNotEmpty && mounted) {
+      while (_queue.isNotEmpty && !_disposed && ref.mounted) {
         final job = _queue.removeAt(0);
         await _run(job.url, job.item);
       }
@@ -160,24 +169,24 @@ class ShareSavesController extends StateNotifier<Map<String, ShareSave>> {
   }
 
   void _update(String key, ShareSave Function(ShareSave) change) {
-    if (!mounted) return;
+    if (!ref.mounted) return;
     final save = state[key];
     if (save != null) state = {...state, key: change(save)};
   }
 
   Future<void> _run(String url, SharedItem item) async {
     final port = _port;
-    final imports = _ref.read(importServiceProvider);
+    final imports = ref.read(importServiceProvider);
     if (port == null || imports == null) return _fail(url, WifiShareDownloadFailure.disk);
     _update(url, (s) => s.copyWith(status: ShareSaveStatus.saving));
-    final root = _ref.read(wifiShareSavesDirectoryProvider) ?? '${Directory.systemTemp.path}/dovo_wifi_share_saves';
+    final root = ref.read(wifiShareSavesDirectoryProvider) ?? '${Directory.systemTemp.path}/dovo_wifi_share_saves';
     final folder = Directory('$root/${_folderOf(url)}');
     final name = _safeName(item.name);
     final path = '${folder.path}/$name';
     var lastTick = DateTime.fromMillisecondsSinceEpoch(0);
     try {
       await folder.create(recursive: true);
-      await port.download(url, path, cancelled: () => _cancelled.contains(url) || !mounted, onProgress: (received, total) {
+      await port.download(url, path, cancelled: () => _disposed || _cancelled.contains(url) || !ref.mounted, onProgress: (received, total) {
         final now = DateTime.now();
         if (now.difference(lastTick) < const Duration(milliseconds: 200) && received != total) return;
         lastTick = now;
@@ -185,7 +194,7 @@ class ShareSavesController extends StateNotifier<Map<String, ShareSave>> {
       });
     } on WifiShareDownloadException catch (e) {
       if (e.reason == WifiShareDownloadFailure.cancelled) {
-        if (mounted) state = {...state}..remove(url);
+        if (ref.mounted) state = {...state}..remove(url);
         await _deleteQuietly(folder);
         return;
       }
@@ -201,7 +210,7 @@ class ShareSavesController extends StateNotifier<Map<String, ShareSave>> {
       ));
       final ok = result.state == ImportItemState.done || result.state == ImportItemState.skipped;
       if (!ok) return _fail(url, WifiShareDownloadFailure.disk);
-      if (!mounted) return;
+      if (!ref.mounted) return;
       _update(url, (s) => s.copyWith(status: ShareSaveStatus.saved, received: s.total ?? s.received));
       if (state[url] case final save?) _done.add(save);
     } on Object {
@@ -212,16 +221,15 @@ class ShareSavesController extends StateNotifier<Map<String, ShareSave>> {
   }
 
   void _fail(String url, WifiShareDownloadFailure reason) {
-    if (!mounted) return;
+    if (!ref.mounted) return;
     _update(url, (s) => s.copyWith(status: ShareSaveStatus.failed, failure: reason));
     if (state[url] case final save?) _done.add(save);
   }
 
-  @override
-  void dispose() {
-    _cancelled.addAll(state.keys);
+  void _disposeController() {
+    _disposed = true;
+    _queue.clear();
     unawaited(_done.close());
-    super.dispose();
   }
 }
 
@@ -244,8 +252,8 @@ Future<void> _deleteQuietly(Directory dir) async {
 }
 
 /// This device's saves from Nearby on Wi-Fi (one queue for every joined share).
-final shareSavesProvider = StateNotifierProvider<ShareSavesController, Map<String, ShareSave>>(
-  (ref) => ShareSavesController(ref.watch(wifiSharePortProvider), ref),
+final shareSavesProvider = NotifierProvider<ShareSavesController, Map<String, ShareSave>>(
+  ShareSavesController.new,
 );
 
 /// Fetches items of a joined share into a temporary folder to open them in Dovo's viewers; the

@@ -25,15 +25,19 @@ export 'package:dovo_library/dovo_library.dart'
 final libraryStoreProvider = Provider<LibraryStore?>((ref) => null);
 
 /// Counts the writes since the store opened (0 without a store).
-final libraryRevisionProvider = StreamProvider<int>((ref) async* {
+final libraryRevisionProvider = StreamProvider<int>((ref) {
   final store = ref.watch(libraryStoreProvider);
+  if (store == null) return Stream<int>.value(0);
+  return _revisionStream(store);
+});
+
+Stream<int> _revisionStream(LibraryStore store) async* {
   var revision = 0;
   yield revision;
-  if (store == null) return;
   await for (final _ in store.changes) {
     yield ++revision;
   }
-});
+}
 
 /// Library sizes for Settings › Library storage (null without a store).
 final libraryStorageUsageProvider = Provider<LibraryStorageUsage?>((ref) {

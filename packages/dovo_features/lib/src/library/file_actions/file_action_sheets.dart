@@ -10,11 +10,16 @@
 // Dovo folder picker of Copy to… and Move to…, and the File info sheet (type, size, dates,
 // page count, dimensions or duration, where it came from).
 
+import 'dart:async';
+
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../share/wifi_share_entries.dart' show wifiShareOffered;
+import '../../share/wifi_share_items.dart' show wifiShareKindOf;
+import '../../share/wifi_share_sheets.dart' show WifiShareLabels, shareOnWifi;
 import '../../tools/dovo_media_info_screen.dart' show openMediaInfo;
 import 'file_action_providers.dart';
 import 'file_action_runner.dart';
@@ -72,6 +77,7 @@ Future<void> showFileActionsMenu(BuildContext context, WidgetRef ref, MediaItem 
           );
       // Grouped cards (owner 2026-11-27): sharing and Favourite, the type's tools, the file, Delete.
       // The sheet scrolls when the cards are taller than its cap.
+      final canWifiShare = wifiShareOffered(ref) && wifiShareKindOf(item) != null;
       final groups = [
         for (final group in _actionGroups)
           [
@@ -79,6 +85,17 @@ Future<void> showFileActionsMenu(BuildContext context, WidgetRef ref, MediaItem 
               if (actions.contains(a)) a
           ],
       ].where((g) => g.isNotEmpty).toList();
+      Widget wifiShareRow() => DovoListTile(
+            key: const ValueKey('file-action-wifi-share'),
+            dense: true,
+            leading: const DovoIconTile(DovoIcons.network, color: DovoColors.primaryLight),
+            title: WifiShareLabels.share,
+            borderRadius: BorderRadius.zero,
+            onTap: () {
+              Navigator.of(sheetContext).pop();
+              unawaited(shareOnWifi(context, ref, [item]));
+            },
+          );
       return SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -86,8 +103,14 @@ Future<void> showFileActionsMenu(BuildContext context, WidgetRef ref, MediaItem 
           children: [
             for (final (i, group) in groups.indexed) ...[
               if (i > 0) const SizedBox(height: DovoSpacing.md),
-              DovoGroupedList(children: [for (final action in group) row(action)]),
+              DovoGroupedList(
+                children: [
+                  for (final action in group) row(action),
+                  if (i == 0 && canWifiShare) wifiShareRow(),
+                ],
+              ),
             ],
+            if (groups.isEmpty && canWifiShare) DovoGroupedList(children: [wifiShareRow()]),
           ],
         ),
       );

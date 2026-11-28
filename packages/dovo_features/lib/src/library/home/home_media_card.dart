@@ -2,9 +2,8 @@
 // horizontal row of 16:9 cards, and the same cards as a grid once expanded with Show all.
 //
 // A card is a `surface` card, radius 14, padding 5, holding a 16:9 thumbnail at radius 10 with a
-// play triangle over a real frame, an optional episode badge, a duration badge and a 3 pt progress
-// bar; under it a one-line title, a footnote line and the item's menu. Cards in a row share one
-// height.
+// play triangle over a real frame, an optional episode badge and a duration badge; under it a
+// one-line title, a footnote line and the item's menu. Cards in a row share one height.
 
 import 'dart:math' as math;
 
@@ -23,7 +22,6 @@ class HomeMediaCard extends StatelessWidget {
     this.subtitle,
     this.badge,
     this.duration,
-    this.progress,
     this.dimmed = false,
     this.onTap,
     this.trailing,
@@ -47,9 +45,6 @@ class HomeMediaCard extends StatelessWidget {
   /// The length label on the thumbnail (`52:00`), or null.
   final String? duration;
 
-  /// Watched fraction (0–1); no bar at 0 or null.
-  final double? progress;
-
   /// A missing file: the thumbnail fades and the footnote takes the error colour.
   final bool dimmed;
 
@@ -70,7 +65,6 @@ class HomeMediaCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final showProgress = (progress ?? 0) > 0;
     final frame = AspectRatio(
       aspectRatio: 16 / 9,
       // Flush with the card's top edges and unrounded (owner 2026-11-25): the card's own corners
@@ -87,20 +81,10 @@ class HomeMediaCard extends StatelessWidget {
             // without a frame the placeholder's own video icon already says what it is, and a
             // second triangle on top of it collided with its frame.
             if (!dimmed && showPlay && thumbnail != null)
-              const Center(child: DovoIcon(DovoIcons.play, size: 22, color: DovoColors.textPrimary)),
+              const Center(child: DovoIcon(DovoIcons.play, size: DovoIconSizes.xl, color: DovoColors.textPrimary)),
             if (badge case final badge?) PositionedDirectional(top: 6, start: 6, child: _ThumbLabel(badge)),
             if (duration case final duration?)
-              PositionedDirectional(
-                  bottom: 6 + (showProgress ? _ThumbProgress.height : 0), end: 6, child: _ThumbLabel(duration)),
-            // The progress runs edge to edge on the seam between the picture and the details
-            // (owner 2026-11-26), as video apps show it.
-            if (showProgress)
-              PositionedDirectional(
-                start: 0,
-                end: 0,
-                bottom: 0,
-                child: _ThumbProgress(progress: progress!.clamp(0.0, 1.0)),
-              ),
+              PositionedDirectional(bottom: 6, end: 6, child: _ThumbLabel(duration)),
           ],
         ),
       ),
@@ -169,18 +153,21 @@ class HomeMediaCard extends StatelessWidget {
   }
 }
 
-/// The neutral thumbnail placeholder (§2.5): a `#1C1C1E` tile with a centred 20 pt type glyph.
+/// The neutral thumbnail placeholder (§2.5): a `#1C1C1E` tile with a centred type glyph.
 class HomeMediaPlaceholder extends StatelessWidget {
-  /// A placeholder showing [icon].
-  const HomeMediaPlaceholder({super.key, required this.icon});
+  /// A placeholder showing [icon] at [iconSize] (defaults to [DovoIconSizes.lg], 20 pt).
+  const HomeMediaPlaceholder({super.key, required this.icon, this.iconSize = DovoIconSizes.lg});
 
   /// The type glyph.
   final IconData icon;
 
+  /// The glyph size.
+  final double iconSize;
+
   @override
   Widget build(BuildContext context) => ColoredBox(
         color: DovoColors.mediaPlaceholder,
-        child: Center(child: DovoIcon(icon, size: 20, color: DovoColors.textSecondary)),
+        child: Center(child: DovoIcon(icon, size: iconSize, color: DovoColors.textSecondary)),
       );
 }
 
@@ -211,32 +198,6 @@ class _ThumbLabel extends StatelessWidget {
           shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.all(Radius.circular(5))),
         ),
         child: Text(text, maxLines: 1, style: DovoTextStyles.captionStrong.copyWith(fontSize: 11, height: 1.3)),
-      );
-}
-
-/// The watched part along the thumbnail's bottom edge: `primary` over the track, square ends, flush
-/// with the seam between the picture and the details.
-class _ThumbProgress extends StatelessWidget {
-  const _ThumbProgress({required this.progress});
-
-  final double progress;
-
-  /// The line's thickness.
-  static const double height = 3;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-        label: '${(progress * 100).round()}% watched',
-        child: Container(
-          height: height,
-          color: DovoColors.trackBackground,
-          alignment: AlignmentDirectional.centerStart,
-          child: FractionallySizedBox(
-            widthFactor: progress,
-            heightFactor: 1,
-            child: const ColoredBox(color: DovoColors.primary),
-          ),
-        ),
       );
 }
 

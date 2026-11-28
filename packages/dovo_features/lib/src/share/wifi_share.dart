@@ -30,7 +30,11 @@ abstract class WifiSharePort {
     required String title,
     required String hostName,
     required bool viewerControl,
+    bool watchTogether = false,
   });
+
+  /// Enables or disables Watch together on the running share while keeping files shared.
+  Future<void> setWatchTogether(bool active) async {}
 
   /// Downloads [url] (a shared item) to [destination], resuming a part an earlier try left;
   /// [onProgress] gets the bytes so far and the total; [cancelled] is asked as it goes. Throws
@@ -94,7 +98,13 @@ class WifiShareDownloadException implements Exception {
 
 /// What an allowed join returns: the viewer's base URL and the shared items.
 class WifiShareJoin {
-  const WifiShareJoin({required this.base, required this.title, required this.items, this.host = ''});
+  const WifiShareJoin({
+    required this.base,
+    required this.title,
+    required this.items,
+    this.host = '',
+    this.watchTogether = false,
+  });
 
   /// The viewer's own base URL (ends in "/").
   final String base;
@@ -104,7 +114,10 @@ class WifiShareJoin {
   final String host;
   final List<SharedItem> items;
 
-  /// One shared video: it plays, and Watch together follows the host.
+  /// Whether the host is actively playing this single video in Watch together mode.
+  final bool watchTogether;
+
+  /// One shared video: it plays directly in Dovo's player.
   bool get isSingleVideo => items.length == 1 && items.single.kind == SharedKind.video;
 
   /// The URL the player opens for a single video.
@@ -122,7 +135,13 @@ class WifiShareJoin {
         if (SharedItem.fromMap(raw) case final item?) item,
     ];
     if (items.isEmpty) return null;
-    return WifiShareJoin(base: base, title: map?['title'] as String? ?? '', host: map?['host'] as String? ?? '', items: items);
+    return WifiShareJoin(
+      base: base,
+      title: map?['title'] as String? ?? '',
+      host: map?['host'] as String? ?? '',
+      items: items,
+      watchTogether: map?['watch'] == true,
+    );
   }
 }
 
@@ -176,7 +195,7 @@ final wifiSharePortProvider = Provider<WifiSharePort?>((ref) => null);
 
 /// The name shares and joins show for this device: the profile's name, else "iPhone".
 final wifiShareDeviceNameProvider = Provider<String>((ref) {
-  final name = ref.watch(profileProvider).valueOrNull?.name.trim() ?? '';
+  final name = ref.watch(profileProvider).value?.name.trim() ?? '';
   return name.isEmpty ? 'iPhone' : name;
 });
 
@@ -191,6 +210,7 @@ class WifiShareState {
     this.title,
     this.media,
     this.items = const [],
+    this.sourceKeys = const [],
     this.viewers = const [],
     this.viewerControl = false,
     this.starting = false,
@@ -206,6 +226,10 @@ class WifiShareState {
 
   /// The shared files.
   final List<WifiShareItem> items;
+
+  /// Stable source keys of the library items that started this share (used to reuse the active
+  /// share when the user taps Share on Wi-Fi on the same selection/photo/document again).
+  final List<String> sourceKeys;
   final List<ShareViewer> viewers;
   final bool viewerControl;
   final bool starting;
@@ -220,18 +244,38 @@ class WifiShareState {
   /// One video that plays here: viewers can watch it together.
   bool get watchTogether => media != null;
 
+  /// Whether this share already serves the exact same [other] items in order.
+  bool matchesItems(List<WifiShareItem> other) {
+    if (items.length != other.length) return false;
+    for (var i = 0; i < items.length; i++) {
+      if (items[i] != other[i]) return false;
+    }
+    return true;
+  }
+
+  /// Whether this share already serves the exact same [keys] in order.
+  bool matchesSources(List<String> keys) {
+    if (sourceKeys.isEmpty || sourceKeys.length != keys.length) return false;
+    for (var i = 0; i < sourceKeys.length; i++) {
+      if (sourceKeys[i] != keys[i]) return false;
+    }
+    return true;
+  }
+
   WifiShareState copyWith({
     String? link,
     List<ShareViewer>? viewers,
     bool? viewerControl,
     bool? starting,
     bool? nearbyAvailable,
+    bool clearMedia = false,
   }) =>
       WifiShareState(
         link: link ?? this.link,
         title: title,
-        media: media,
+        media: clearMedia ? null : media,
         items: items,
+        sourceKeys: sourceKeys,
         viewers: viewers ?? this.viewers,
         viewerControl: viewerControl ?? this.viewerControl,
         starting: starting ?? this.starting,
@@ -241,13 +285,13 @@ class WifiShareState {
 
 /// Shares files with people on the same Wi-Fi; a video shared from the player keeps them in step
 /// with it (Watch together).
-class WifiShareController extends StateNotifier<WifiShareState> {
-  WifiShareController(this._port, this._ref) : super(const WifiShareState()) {
-    _events = _port?.events.listen(_onEvent);
-  }
+class WifiShareController extends Notifier<WifiShareState> {
+  WifiShareController([this._overridePort, this._hasOverridePort = false]);
 
-  final WifiSharePort? _port;
-  final Ref _ref;
+  final WifiSharePort? _overridePort;
+  final bool _hasOverridePort;
+  late final WifiSharePort? _port =
+      _hasOverridePort ? _overridePort : ref.watch(wifiSharePortProvider);
   StreamSubscription<Map<String, Object?>>? _events;
   ProviderSubscription<PlayerState>? _player;
   Timer? _tick;
@@ -257,6 +301,18 @@ class WifiShareController extends StateNotifier<WifiShareState> {
   double? _lastSpeed;
   Duration _lastPosition = Duration.zero;
   Directory? _scratch;
+  bool _activeShare = false;
+
+  @override
+  WifiShareState build() {
+    unawaited(_events?.cancel());
+    _events = _port?.events.listen(_onEvent);
+    ref.onDispose(_disposeController);
+    return const WifiShareState();
+  }
+
+  /// Whether the controller's provider is still mounted.
+  bool get isMounted => ref.mounted;
 
   /// Join requests as they arrive (the app asks its person to allow or decline).
   Stream<ShareJoinRequest> get joinRequests => _requests.stream;
@@ -271,55 +327,87 @@ class WifiShareController extends StateNotifier<WifiShareState> {
   bool canShare(MediaRef? media) => _port != null && media != null && !media.isRemote;
 
   /// Starts sharing [media] from the player; false when there is no local network (or it can't
-  /// be shared).
+  /// be shared). Reuses the active share if it already shares [media].
   Future<bool> start(MediaRef media) async {
     if (media.isRemote) return false;
+    if (state.active && state.watchTogether && state.media?.pathOrUri == media.pathOrUri) {
+      return true;
+    }
     final started = await _start([WifiShareItem.ofMedia(media)], title: media.title, media: media);
     if (started) _followPlayer();
     return started;
   }
 
   /// Starts sharing [items] as [title]; [scratch] (copies made for the share) is deleted when the
-  /// share stops. False when there is no local network.
-  Future<bool> startItems(List<WifiShareItem> items, {String? title, Directory? scratch}) async {
-    final started = await _start(items, title: title ?? wifiShareTitleOf(items), scratch: scratch);
+  /// share stops. Reuses the active share when [items] (or [sourceKeys]) already match it.
+  Future<bool> startItems(
+    List<WifiShareItem> items, {
+    String? title,
+    Directory? scratch,
+    List<String> sourceKeys = const [],
+  }) async {
+    if (state.active && !state.watchTogether && (state.matchesSources(sourceKeys) || state.matchesItems(items))) {
+      await _deleteQuietly(scratch);
+      return true;
+    }
+    final started = await _start(items, title: title ?? wifiShareTitleOf(items), scratch: scratch, sourceKeys: sourceKeys);
     if (!started) await _deleteQuietly(scratch);
     return started;
   }
 
-  Future<bool> _start(List<WifiShareItem> items, {required String title, MediaRef? media, Directory? scratch}) async {
+  Future<bool> _start(
+    List<WifiShareItem> items, {
+    required String title,
+    MediaRef? media,
+    Directory? scratch,
+    List<String> sourceKeys = const [],
+  }) async {
     final port = _port;
     if (port == null || items.isEmpty) return false;
     if (state.active) await stop();
-    state = WifiShareState(starting: true, media: media, items: items, title: title, viewerControl: state.viewerControl);
+    state = WifiShareState(
+      starting: true,
+      media: media,
+      items: items,
+      sourceKeys: sourceKeys,
+      title: title,
+      viewerControl: state.viewerControl,
+    );
     final link = await port.start(
       items: items,
       title: title,
-      hostName: _ref.read(wifiShareDeviceNameProvider),
+      hostName: ref.read(wifiShareDeviceNameProvider),
       viewerControl: state.viewerControl,
+      watchTogether: media != null,
     );
-    if (!mounted) return false;
+    if (!ref.mounted) return false;
     if (link == null) {
       state = WifiShareState(viewerControl: state.viewerControl);
       return false;
     }
     _scratch = scratch;
+    _activeShare = true;
     state = state.copyWith(link: link, starting: false);
     return true;
   }
 
   /// Stops sharing: viewers lose access and the share leaves the network.
   Future<void> stop() async {
-    _player?.close();
-    _player = null;
-    _tick?.cancel();
-    _tick = null;
+    _activeShare = false;
+    _stopFollowing();
     final control = state.viewerControl;
     state = WifiShareState(viewerControl: control);
     await _port?.stop();
     final scratch = _scratch;
     _scratch = null;
     await _deleteQuietly(scratch);
+  }
+
+  void _stopFollowing() {
+    _player?.close();
+    _player = null;
+    _tick?.cancel();
+    _tick = null;
   }
 
   static Future<void> _deleteQuietly(Directory? dir) async {
@@ -341,15 +429,29 @@ class WifiShareController extends StateNotifier<WifiShareState> {
       _port?.answerJoin(request.id, allow: allow) ?? Future.value();
 
   /// Sends the player's state on every change of play/pause, speed or a jump, and every 2 s.
+  /// If the host stops playing or switches away from the shared video, Watch together turns off
+  /// cleanly while keeping the file share alive so viewers aren't frozen.
+  /// Ends Watch together (for instance when the host leaves the player) while keeping shared files online.
+  void detachWatchTogether() {
+    if (!state.active || !state.watchTogether) return;
+    _stopFollowing();
+    state = state.copyWith(clearMedia: true);
+    unawaited(_port?.setWatchTogether(false));
+  }
+
   void _followPlayer() {
-    final player = _ref.read(playerControllerProvider.notifier);
-    _push(_ref.read(playerControllerProvider), player);
-    _player = _ref.listen<PlayerState>(playerControllerProvider, (previous, next) {
+    final player = ref.read(playerControllerProvider.notifier);
+    _push(ref.read(playerControllerProvider), player);
+    _player = ref.listen<PlayerState>(playerControllerProvider, (previous, next) {
+      if (state.active && state.watchTogether && next.currentMediaRef?.pathOrUri != state.media?.pathOrUri) {
+        detachWatchTogether();
+        return;
+      }
       final jumped = (next.position - _lastPosition).abs() > const Duration(seconds: 2);
       if (next.status != _lastStatus || next.speed != _lastSpeed || jumped) _push(next, player);
       _lastPosition = next.position;
     });
-    _tick = Timer.periodic(const Duration(seconds: 2), (_) => _push(_ref.read(playerControllerProvider), player));
+    _tick = Timer.periodic(const Duration(seconds: 2), (_) => _push(ref.read(playerControllerProvider), player));
   }
 
   void _push(PlayerState s, PlayerController player) {
@@ -387,7 +489,7 @@ class WifiShareController extends StateNotifier<WifiShareState> {
         ]);
       case 'viewerRequest':
         if (!state.active || !state.viewerControl || !state.watchTogether) return;
-        final player = _ref.read(playerControllerProvider.notifier);
+        final player = ref.read(playerControllerProvider.notifier);
         switch (event['action']) {
           case 'play':
             unawaited(player.play());
@@ -400,22 +502,23 @@ class WifiShareController extends StateNotifier<WifiShareState> {
     }
   }
 
-  @override
-  void dispose() {
+  void _disposeController() {
     unawaited(_events?.cancel());
     _player?.close();
     _tick?.cancel();
     unawaited(_requests.close());
     unawaited(_expired.close());
-    if (state.active) unawaited(_port?.stop());
+    if (_activeShare) {
+      _activeShare = false;
+      unawaited(_port?.stop());
+    }
     unawaited(_deleteQuietly(_scratch));
-    super.dispose();
   }
 }
 
 /// The share in progress (one per app).
-final wifiShareProvider = StateNotifierProvider<WifiShareController, WifiShareState>(
-  (ref) => WifiShareController(ref.watch(wifiSharePortProvider), ref),
+final wifiShareProvider = NotifierProvider<WifiShareController, WifiShareState>(
+  WifiShareController.new,
 );
 
 // ---------------------------------------------------------------------------------------------
@@ -423,43 +526,49 @@ final wifiShareProvider = StateNotifierProvider<WifiShareController, WifiShareSt
 // ---------------------------------------------------------------------------------------------
 
 /// The shares on the network while something shows the Nearby list.
-class NearbySharesController extends StateNotifier<List<NearbyShare>> {
-  NearbySharesController(this._port) : super(const []) {
-    final port = _port;
-    if (port == null) return;
-    _events = port.events.listen((event) {
-      if (event['type'] != 'nearby') return;
-      final list = event['shares'];
-      if (list is! List) return;
-      state = [
-        for (final s in list.whereType<Map>())
-          NearbyShare(
-            id: s['id'] as String? ?? '',
-            host: s['host'] as String? ?? '',
-            title: s['title'] as String? ?? '',
-            duration: Duration(milliseconds: (s['durationMs'] as num?)?.toInt() ?? 0),
-            kind: SharedKind.parse(s['kind']),
-            count: (s['count'] as num?)?.toInt() ?? 1,
-          ),
-      ];
-    });
-    unawaited(port.startBrowsing());
-  }
+class NearbySharesController extends Notifier<List<NearbyShare>> {
+  NearbySharesController([this._overridePort, this._hasOverridePort = false]);
 
-  final WifiSharePort? _port;
+  final WifiSharePort? _overridePort;
+  final bool _hasOverridePort;
+  late final WifiSharePort? _port =
+      _hasOverridePort ? _overridePort : ref.watch(wifiSharePortProvider);
   StreamSubscription<Map<String, Object?>>? _events;
 
   @override
-  void dispose() {
-    unawaited(_events?.cancel());
-    unawaited(_port?.stopBrowsing());
-    super.dispose();
+  List<NearbyShare> build() {
+    ref.onDispose(() {
+      unawaited(_events?.cancel());
+      unawaited(_port?.stopBrowsing());
+    });
+    final port = _port;
+    if (port != null) {
+      unawaited(_events?.cancel());
+      _events = port.events.listen((event) {
+        if (event['type'] != 'nearby' || !ref.mounted) return;
+        final list = event['shares'];
+        if (list is! List) return;
+        state = [
+          for (final s in list.whereType<Map>())
+            NearbyShare(
+              id: s['id'] as String? ?? '',
+              host: s['host'] as String? ?? '',
+              title: s['title'] as String? ?? '',
+              duration: Duration(milliseconds: (s['durationMs'] as num?)?.toInt() ?? 0),
+              kind: SharedKind.parse(s['kind']),
+              count: (s['count'] as num?)?.toInt() ?? 1,
+            ),
+        ];
+      });
+      unawaited(port.startBrowsing());
+    }
+    return const [];
   }
 }
 
 /// The Nearby list (browses only while watched).
-final nearbySharesProvider = StateNotifierProvider.autoDispose<NearbySharesController, List<NearbyShare>>(
-  (ref) => NearbySharesController(ref.watch(wifiSharePortProvider)),
+final nearbySharesProvider = NotifierProvider.autoDispose<NearbySharesController, List<NearbyShare>>(
+  NearbySharesController.new,
 );
 
 // ---------------------------------------------------------------------------------------------
@@ -486,33 +595,51 @@ class WatchTogetherState {
 
 /// Keeps this player in step with the host: same position (within [tolerance]), play/pause and
 /// speed, from the host's events and clock.
-class WatchTogetherController extends StateNotifier<WatchTogetherState> {
-  WatchTogetherController(this._port, this._ref) : super(const WatchTogetherState());
+class WatchTogetherController extends Notifier<WatchTogetherState> {
+  WatchTogetherController([this._overridePort, this._hasOverridePort = false]);
 
   /// How far the player may drift before it seeks to the host.
   static const tolerance = Duration(milliseconds: 400);
 
-  final WifiSharePort? _port;
-  final Ref _ref;
+  final WifiSharePort? _overridePort;
+  final bool _hasOverridePort;
+  late final WifiSharePort? _port =
+      _hasOverridePort ? _overridePort : ref.watch(wifiSharePortProvider);
   StreamSubscription<Map<String, Object?>>? _events;
   ProviderSubscription<PlayerState>? _player;
   Timer? _tick;
   Timer? _clockTimer;
   final _clock = Stopwatch()..start();
   int _offsetMs = 0;
+
+  @override
+  WatchTogetherState build() {
+    ref.onDispose(_disposeController);
+    return const WatchTogetherState();
+  }
   Map<String, Object?>? _last;
   DateTime _applyUntil = DateTime.fromMillisecondsSinceEpoch(0);
 
-  /// Starts following the share joined as [join] from [host].
+  /// Starts following the share joined as [join] from [host]. When [join.watchTogether] is false
+  /// (a standalone video shared from Home/Files rather than an active player), keeps the share
+  /// joined for Save to Dovo without subscribing to Watch together or pausing/seeking playback.
   Future<void> start(WifiShareJoin join, {required String host}) async {
     final port = _port;
     if (port == null) return;
     await leave();
+    if (!join.watchTogether) {
+      state = WatchTogetherState(host: host, join: join);
+      return;
+    }
     state = WatchTogetherState(host: host, join: join, following: true);
     await _syncClock();
     _clockTimer = Timer.periodic(const Duration(seconds: 30), (_) => unawaited(_syncClock()));
     _events = port.follow(join.base).listen(
       (event) {
+        if (event['watch'] == false) {
+          unawaited(_endFollowKeepJoin());
+          return;
+        }
         _last = event;
         state = WatchTogetherState(
           host: state.host,
@@ -527,7 +654,23 @@ class WatchTogetherController extends StateNotifier<WatchTogetherState> {
       onDone: _disconnected,
     );
     _tick = Timer.periodic(const Duration(seconds: 1), (_) => _apply());
-    _player = _ref.listen<PlayerState>(playerControllerProvider, _onPlayer);
+    _player = ref.listen<PlayerState>(playerControllerProvider, _onPlayer);
+  }
+
+  Future<void> _endFollowKeepJoin() async {
+    await _events?.cancel();
+    _events = null;
+    _player?.close();
+    _player = null;
+    _tick?.cancel();
+    _clockTimer?.cancel();
+    _last = null;
+    if (!ref.mounted || !state.joined) return;
+    final join = state.join!;
+    state = WatchTogetherState(
+      host: state.host,
+      join: WifiShareJoin(base: join.base, title: join.title, host: join.host, items: join.items, watchTogether: false),
+    );
   }
 
   /// Follows the host again after watching alone.
@@ -592,8 +735,8 @@ class WatchTogetherController extends StateNotifier<WatchTogetherState> {
   void _apply() {
     final s = _last;
     if (s == null || !state.following) return;
-    final player = _ref.read(playerControllerProvider.notifier);
-    final current = _ref.read(playerControllerProvider);
+    final player = ref.read(playerControllerProvider.notifier);
+    final current = ref.read(playerControllerProvider);
     final target = hostPosition();
     if (target == null) return;
     _applyUntil = DateTime.now().add(const Duration(milliseconds: 600));
@@ -623,21 +766,19 @@ class WatchTogetherController extends StateNotifier<WatchTogetherState> {
   }
 
   void _disconnected() {
-    if (!mounted || !state.joined) return;
+    if (!ref.mounted || !state.joined) return;
     state = WatchTogetherState(host: state.host, join: state.join, following: false, connected: false, control: state.control);
   }
 
-  @override
-  void dispose() {
+  void _disposeController() {
     unawaited(_events?.cancel());
     _player?.close();
     _tick?.cancel();
     _clockTimer?.cancel();
-    super.dispose();
   }
 }
 
 /// Watch together for this device (one joined share at a time).
-final watchTogetherProvider = StateNotifierProvider<WatchTogetherController, WatchTogetherState>(
-  (ref) => WatchTogetherController(ref.watch(wifiSharePortProvider), ref),
+final watchTogetherProvider = NotifierProvider<WatchTogetherController, WatchTogetherState>(
+  WatchTogetherController.new,
 );

@@ -18,7 +18,7 @@ import 'package:dovo_features/flags.dart';
 import 'package:dovo_features/share.dart';
 import 'package:dovo_documents/dovo_documents.dart' show ViewerFile;
 import 'package:dovo_library/dovo_library.dart' show classify;
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 
 import 'documents_wiring.dart' show documentTypeOf, openDocumentViewer;
 
@@ -73,12 +73,14 @@ class ChannelWifiSharePort implements WifiSharePort {
     required String title,
     required String hostName,
     required bool viewerControl,
+    bool watchTogether = false,
   }) async {
     final result = await _channel.startShare(
       items: [for (final item in items) item.toMap()],
       title: title,
       hostName: hostName,
       viewerControl: viewerControl,
+      watchTogether: watchTogether,
     );
     return result?['link'] as String?;
   }
@@ -117,6 +119,9 @@ class ChannelWifiSharePort implements WifiSharePort {
 
   @override
   Future<void> setViewerControl(bool allowed) => _channel.setViewerControl(allowed);
+
+  @override
+  Future<void> setWatchTogether(bool active) => _channel.setWatchTogether(active);
 
   @override
   Future<void> startBrowsing() => _channel.startBrowsing();

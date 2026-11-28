@@ -108,7 +108,7 @@ class RecentPhotos {
 /// opt-in (Q-N8), the newest photos of the whole system library and the desktop Pictures folders.
 final recentPhotosProvider = Provider.autoDispose.family<RecentPhotos, int>((ref, limit) {
   final dovo = ref.watch(dovoPhotoItemsProvider);
-  final system = ref.watch(recentSystemPhotosProvider(limit)).valueOrNull ?? RecentSystemPhotos.none;
+  final system = ref.watch(recentSystemPhotosProvider(limit)).value ?? RecentSystemPhotos.none;
   final desktop = ref.watch(desktopPhotoItemsProvider);
   final items = mergeNewestFirst(mergeNewestFirst(dovo, system.items), desktop);
   return RecentPhotos(items, dovo.length + system.totalCount + desktop.length);

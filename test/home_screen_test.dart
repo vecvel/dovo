@@ -4,13 +4,16 @@
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_player/dovo_player.dart';
 import 'package:dovo_features/chrome.dart' show DovoLibraryTopBar;
 import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/library/thumbs/library_thumbnail.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import 'library_test_utils.dart';
@@ -619,7 +622,7 @@ void main() {
 
     List<String> titles(LibraryTestEnv env) => env.library.getVideoPlaylist('Mix').map((m) => m.title).toList();
 
-    testWidgets('drag handle reorders the Video Playlist', (tester) async {
+    testWidgets('hold and drag reorders the Video Playlist without a drag handle icon', (tester) async {
       useSurface(tester, librarySurfaces[2]);
       final env = await videoPlaylistEnv();
       final before = titles(env);
@@ -629,12 +632,14 @@ void main() {
       ));
       await pumpFrames(tester);
 
-      final handles = find.byIcon(DovoIcons.dragHandle);
-      final rowHeight = tester.getCenter(handles.at(1)).dy - tester.getCenter(handles.at(0)).dy;
-      final gesture = await tester.startGesture(tester.getCenter(handles.first));
-      await tester.pump();
+      expect(find.byIcon(DovoIcons.dragHandle), findsNothing);
+      final firstRow = find.text(before[0]);
+      final secondRow = find.text(before[1]);
+      final rowHeight = tester.getCenter(secondRow).dy - tester.getCenter(firstRow).dy;
+      final gesture = await tester.startGesture(tester.getCenter(firstRow));
+      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
       for (var i = 0; i < 8; i++) {
-        await gesture.moveBy(Offset(0, rowHeight * 0.2));
+        await gesture.moveBy(Offset(0, rowHeight * 0.25));
         await tester.pump(const Duration(milliseconds: 16));
       }
       await gesture.up();
@@ -642,6 +647,80 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(titles(env), [before[1], before[2], before[0], before[3]]);
+      await _finish(tester, env);
+    });
+
+    testWidgets('watched videos in playlists and folders show progress ring on 3-dots instead of progress bar',
+        (tester) async {
+      useSurface(tester, librarySurfaces[2]);
+      final env = await videoPlaylistEnv();
+      final item = localRef(joinPath([tree.path, 'Movie 1 - $longTitle.mp4']));
+      await env.session.saveResumePosition(
+        item.id,
+        const Duration(minutes: 15),
+        const Duration(minutes: 60),
+      );
+      await env.library.addFolder(tree.path);
+
+      await tester.pumpWidget(libraryTestApp(
+        env,
+        DovoVideoPlaylistScreen(name: 'Mix', onBack: () {}, onOpenPlayer: () {}, onRenamed: (_) {}),
+      ));
+      await pumpFrames(tester);
+
+      final titleText = tester.widget<Text>(find.text('Movie 1 - $longTitle.mp4'));
+      expect(titleText.maxLines, 1);
+
+      final playlistRings = tester.widgetList<DovoProgressRing>(find.byType(DovoProgressRing)).toList();
+      expect(playlistRings.where((r) => (r.progress ?? 0) > 0).map((r) => r.progress), [closeTo(0.25, 1e-6)]);
+      expect(playlistRings.first.diameter, DovoSpacing.xxl);
+      expect(
+        tester
+            .widget<DovoIconButton>(
+              find.descendant(of: find.byType(DovoProgressRing).first, matching: find.byType(DovoIconButton)),
+            )
+            .size,
+        DovoSpacing.xxl,
+      );
+
+      await tester.pumpWidget(libraryTestApp(
+        env,
+        DovoFolderScreen(
+          path: tree.path,
+          onBack: () {},
+          onOpenFolder: (_) {},
+          onOpenPlayer: () {},
+        ),
+      ));
+      for (var i = 0; i < 20 && find.text('Movie 1 - $longTitle.mp4').evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+        await pumpFrames(tester);
+      }
+
+      final folderRings = tester.widgetList<DovoProgressRing>(find.byType(DovoProgressRing)).toList();
+      expect(folderRings.where((r) => (r.progress ?? 0) > 0).map((r) => r.progress), [closeTo(0.25, 1e-6)]);
+      await _finish(tester, env);
+    });
+
+    testWidgets('Home Video Playlist mosaic shows video thumbnails and playlist icon fallbacks when under 4 items',
+        (tester) async {
+      useSurface(tester, librarySurfaces[2]);
+      final env = await LibraryTestEnv.create();
+      final m1 = localRef(joinPath([tree.path, 'Movie 1 - $longTitle.mp4']));
+      final m2 = localRef(joinPath([tree.path, 'Movie 2 - $longTitle.mp4']));
+      await env.library.createVideoPlaylist('Short Mix');
+      await env.library.addToVideoPlaylist('Short Mix', [m1, m2]);
+
+      await tester.pumpWidget(libraryTestApp(
+        env,
+        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenVideoPlaylist: (_) {}),
+      ));
+      await pumpFrames(tester);
+
+      final card = find.byKey(const ValueKey('home-video-playlist-Short Mix'));
+      expect(card, findsOneWidget);
+      expect(find.descendant(of: card, matching: find.byType(LibraryThumbnail)), findsNWidgets(2));
+      expect(find.descendant(of: card, matching: find.byIcon(DovoIcons.videoPlaylist)), findsNWidgets(4));
       await _finish(tester, env);
     });
 

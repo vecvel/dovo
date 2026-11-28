@@ -62,7 +62,7 @@ List<String> homeTabFilterLabels(WidgetRef ref, HomeTab tab) {
 /// Turns every filter of [tab] off (its sort stays).
 void clearHomeTabFilters(WidgetRef ref, HomeTab tab) {
   final options = ref.read(homeTabOptionsProvider(tab));
-  ref.read(homeTabOptionsProvider(tab).notifier).state = options.withoutFilters();
+  ref.read(homeTabOptionsProvider(tab).notifier).set(options.withoutFilters());
   if (tab == HomeTab.photos && ref.read(effectivePhotoAlbumProvider) is! AllPhotosSelection) {
     selectPhotoAlbum(ref, PhotoAlbumSelection.all);
   }
@@ -80,7 +80,7 @@ String? _albumLabel(WidgetRef ref) {
       }
       return 'Album';
     case SystemAlbumSelection(:final albumId):
-      for (final album in ref.watch(systemPhotoAlbumsProvider).valueOrNull ?? const <SystemPhotoAlbum>[]) {
+      for (final album in ref.watch(systemPhotoAlbumsProvider).value ?? const <SystemPhotoAlbum>[]) {
         if (album.albumId == albumId) return album.title;
       }
       return 'Album';
@@ -187,7 +187,7 @@ class HomeSortFilterSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final options = ref.watch(homeTabOptionsProvider(tab));
-    void set(HomeTabOptions next) => ref.read(homeTabOptionsProvider(tab).notifier).state = next;
+    void set(HomeTabOptions next) => ref.read(homeTabOptionsProvider(tab).notifier).set(next);
     final filtered = homeTabFilterLabels(ref, tab).isNotEmpty;
     return Column(
       key: HomeSortFilterLabels.sheet,
@@ -268,7 +268,7 @@ class HomeSortFilterSheet extends ConsumerWidget {
   List<Widget> _photoFilters(WidgetRef ref, HomeTabOptions options, ValueChanged<HomeTabOptions> set) {
     final album = ref.watch(effectivePhotoAlbumProvider);
     final folders = ref.watch(dovoPhotoFoldersProvider);
-    final albums = ref.watch(systemPhotoAlbumsProvider).valueOrNull ?? const <SystemPhotoAlbum>[];
+    final albums = ref.watch(systemPhotoAlbumsProvider).value ?? const <SystemPhotoAlbum>[];
     final years = ref.watch(photosYearsProvider);
     void pick(PhotoAlbumSelection selection) => selectPhotoAlbum(ref, selection);
     return [

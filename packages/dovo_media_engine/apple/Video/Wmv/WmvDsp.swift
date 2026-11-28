@@ -7,6 +7,9 @@
 // the 8×8 IEEE 1180 transform, output) is shared with the MPEG-4 Part 2 decoder.
 
 import Foundation
+#if canImport(DovoMediaEngineKernels)
+import DovoMediaEngineKernels
+#endif
 
 enum WmvIdct {
   private static let w0 = 2048, w1 = 2841, w2 = 2676, w3 = 2408, w5 = 1609, w6 = 1108, w7 = 565

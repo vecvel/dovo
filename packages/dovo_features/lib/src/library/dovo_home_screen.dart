@@ -18,10 +18,7 @@
 // ([HomeDestination]); the filter's "Show: All" swaps the tab for the view of every file.
 
 import 'dart:async';
-import 'dart:io';
-import 'dart:math' as math;
 
-import 'package:dovo_library/dovo_library.dart' show incomingLocalPath;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/rendering.dart';
@@ -48,8 +45,6 @@ import 'home/home_content.dart';
 import 'home/home_destination_screen.dart';
 import 'home/home_media_card.dart';
 import 'home/home_resume_frame.dart';
-import 'thumbs/library_thumbnail.dart';
-import 'thumbs/thumb_key.dart' show ThumbSourceKind;
 import 'home/home_video_playlists.dart';
 import 'home/home_projects.dart';
 import 'home/home_tab_host.dart';
@@ -70,7 +65,7 @@ import 'tabs/videos_tab.dart';
 
 export 'home/home_callbacks.dart' show HomeCallbacks, HomeCallbacksScope;
 export 'home/home_chrome.dart'
-    show HomeChromeLabels, HomePhoneTabBar, HomeTopBar, homeIsCompact;
+    show HomeChromeLabels, HomePhoneTabBar, HomeTopBar, HomeWifiShareButton, homeIsCompact;
 export 'home/home_content.dart' show homeHasFilesContentProvider;
 export 'home/home_destination_screen.dart' show HomeDestinationScreen, homeDestinationScreenKey;
 export 'home/home_grid.dart' show HomeCardGrid, homeAdaptiveColumns, homeCardGridGap;
@@ -197,7 +192,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
     if (tab == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      ref.read(homeTabRequestProvider.notifier).state = null;
+      ref.read(homeTabRequestProvider.notifier).set(null);
       if (_visibleTabs().contains(tab)) _selectTab(tab);
     });
   }
@@ -296,10 +291,21 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
       return openNearbyShare(context, join, host: joined.host, onOpenPlayer: widget.onOpenPlayer);
     }
     _play([
-      MediaRef(id: join.playUrl, title: join.title, pathOrUri: join.playUrl, isRemote: true, duration: join.duration),
+      MediaRef(
+        id: join.playUrl,
+        title: join.title,
+        pathOrUri: join.playUrl,
+        isRemote: true,
+        duration: join.duration,
+        recordHistory: false,
+      ),
     ]);
     unawaited(ref.read(watchTogetherProvider.notifier).start(join, host: joined.host));
-    DovoToast.show(context, 'Watching together with ${joined.host}', icon: DovoIcons.network);
+    DovoToast.show(
+      context,
+      join.watchTogether ? 'Watching together with ${joined.host}' : 'Playing from ${joined.host}',
+      icon: DovoIcons.network,
+    );
   }
 
   void _playRecent(LibraryRecentItem item) {
@@ -386,25 +392,34 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
         if (canPickFolders) DovoMenuItem(label: 'Add folder', icon: DovoIcons.folderAdd, onTap: _addFolder),
       ];
 
-  /// The top bar's round buttons: Import only on phones; Video editor, Import and Settings on
-  /// tablets and desktops.
-  List<Widget> _topBarActions({required bool compact, required bool canImport}) => [
-        if (!compact && widget.onOpenEditor != null)
-          DovoIconButton.toolbar(
-            icon: DovoIcons.editVideo,
-            tooltip: HomeChromeLabels.editor,
-            semanticLabel: HomeChromeLabels.editorSemantics,
-            onPressed: widget.onOpenEditor,
-          ),
-        HomeImportButton(entries: _importEntries(canImport: canImport)),
-        if (!compact && widget.onOpenSettings != null)
-          DovoIconButton.toolbar(
-            icon: DovoIcons.settings,
-            tooltip: HomeChromeLabels.settings,
-            semanticLabel: HomeChromeLabels.settings,
-            onPressed: widget.onOpenSettings,
-          ),
-      ];
+  /// The top bar's round buttons: active Wi-Fi share (when live) and Import on phones;
+  /// Video editor, active Wi-Fi share, Import and Settings on tablets and desktops.
+  List<Widget> _topBarActions({required bool compact, required bool canImport}) {
+    final sharingActive = FeatureFlags.wifiShareEnabled &&
+        ref.watch(wifiShareProvider.select((s) => s.active));
+    return [
+      if (!compact && widget.onOpenEditor != null)
+        DovoIconButton.toolbar(
+          icon: DovoIcons.editVideo,
+          tooltip: HomeChromeLabels.editor,
+          semanticLabel: HomeChromeLabels.editorSemantics,
+          onPressed: widget.onOpenEditor,
+        ),
+      if (sharingActive)
+        HomeWifiShareButton(
+          tooltip: WifiShareLabels.activeSharing,
+          onPressed: () => unawaited(openActiveWifiShareSheet(context)),
+        ),
+      HomeImportButton(entries: _importEntries(canImport: canImport)),
+      if (!compact && widget.onOpenSettings != null)
+        DovoIconButton.toolbar(
+          icon: DovoIcons.settings,
+          tooltip: HomeChromeLabels.settings,
+          semanticLabel: HomeChromeLabels.settings,
+          onPressed: widget.onOpenSettings,
+        ),
+    ];
+  }
 
   Widget _topBar(BuildContext context, {required bool compact}) => HomeTopBar(
         key: const ValueKey('home-top-bar'),
@@ -593,7 +608,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
   /// Shows [tab]; picking a tab closes an open search.
   void _selectTab(HomeTab tab) {
     if (_showAll) {
-      ref.read(homeSearchOpenProvider.notifier).state = false;
+      ref.read(homeSearchOpenProvider.notifier).set(false);
     } else if (tab == _tab) {
       return;
     }
@@ -917,31 +932,15 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
   /// The video's own frame for a Continue watching card (owner 2026-11-23), like the Videos tab: the
   /// thumbnail service reads local files (MKV included, through libmpv). Streams and missing files
   /// keep the plain placeholder.
-  Widget? _libraryThumbnail(LibraryRecentItem item) {
-    final media = item.media;
-    if (media.isRemote || !item.exists) return null;
-    final path = incomingLocalPath(media.pathOrUri);
-    if (path == null) return null;
-    DateTime modified;
-    try {
-      modified = File(path).lastModifiedSync();
-    } on Object {
-      return null;
-    }
-    return LibraryThumbnail(
-      itemId: 'recent:$path',
-      source: path,
-      modifiedAt: modified,
-      kind: ThumbSourceKind.media,
-      placeholder: HomeMediaPlaceholder(icon: mediaIcon(media)),
-    );
-  }
+  Widget? _libraryThumbnail(LibraryRecentItem item) =>
+      item.exists ? homeLocalMediaThumbnail(item.media, idPrefix: 'recent') : null;
 
   Widget _recentCard(LibraryRecentItem item, ResumeFrameStore? frames) {
     final media = item.media;
     final thumbnail = _recentThumbnail(item, frames);
     final resumeLength = item.resume?.duration ?? Duration.zero;
     final length = resumeLength > Duration.zero ? resumeLength : media.duration;
+    final progress = item.exists ? item.progress : null;
     return HomeMediaCard(
       icon: mediaIcon(media),
       thumbnail: thumbnail,
@@ -952,7 +951,6 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
       badge: episodeLabel(media),
       subtitle: mediaSubtitle(media, item.resume, exists: item.exists, fallback: parentFolderName(media.pathOrUri)),
       duration: length > Duration.zero ? formatClock(length) : null,
-      progress: item.exists ? item.progress : null,
       dimmed: !item.exists,
       onTap: () => _playRecent(item),
       // LNK-02: only a link's own ⋯ button follows its save (offered, running, done); a progress
@@ -960,20 +958,17 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
       trailing: media.isRemote
           ? Consumer(builder: (context, ref, _) {
               ref.watch(linkSaveControllerProvider.select((saves) => saves[media.pathOrUri]));
-              return _recentMenu(item, linkSaveMenuEntries(context, ref, media));
+              return _recentMenu(item, linkSaveMenuEntries(context, ref, media), progress: progress);
             })
-          : _recentMenu(item, const []),
+          : _recentMenu(item, const [], progress: progress),
     );
   }
 
   /// A Continue watching card's ⋯ button; [linkEntries] are the link-save rows (LNK-02).
-  Widget _recentMenu(LibraryRecentItem item, List<DovoMenuEntry> linkEntries) {
+  Widget _recentMenu(LibraryRecentItem item, List<DovoMenuEntry> linkEntries, {double? progress}) {
     final media = item.media;
-    return DovoMenuIconTrigger(
-      icon: DovoIcons.more,
-      tooltip: 'More',
-      size: 32,
-      iconSize: 18,
+    return DovoMediaMoreButton(
+      progress: progress,
       entries: [
         DovoMenuItem(
           label: 'Play',
@@ -1161,7 +1156,7 @@ class _NowPlayingCard extends ConsumerWidget {
                         ? DovoIcons.error
                         : (playing ? DovoIcons.equalizer : mediaIcon(media)),
                     color: isError ? DovoColors.error : DovoColors.textPrimary,
-                    size: 44,
+                    size: DovoControlSizes.tap,
                   ),
                   const SizedBox(width: DovoSpacing.md),
                   Expanded(
@@ -1202,7 +1197,7 @@ class _NowPlayingCard extends ConsumerWidget {
                     DovoIconButton(
                       icon: DovoIcons.refresh,
                       variant: DovoIconButtonVariant.filled,
-                      size: 40,
+                      size: DovoControlSizes.md,
                       tooltip: 'Retry',
                       onPressed: () => ref.read(playerControllerProvider.notifier).openMedia(media),
                     )
@@ -1210,18 +1205,19 @@ class _NowPlayingCard extends ConsumerWidget {
                     DovoIconButton(
                       icon: playing ? DovoIcons.pause : DovoIcons.play,
                       variant: DovoIconButtonVariant.primary,
-                      size: 40,
+                      size: DovoControlSizes.md,
                       tooltip: playing ? 'Pause' : 'Play',
                       onPressed: () => ref.read(playerControllerProvider.notifier).togglePlay(),
                     ),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: DovoSpacing.xs),
                   // The playback position rings the close button (owner 2026-11-25).
-                  _ProgressRing(
+                  DovoProgressRing(
                     progress: isError ? 0 : progress,
+                    showTrackWhenZero: true,
                     child: DovoIconButton(
                       icon: DovoIcons.close,
                       variant: DovoIconButtonVariant.plain,
-                      size: 40,
+                      size: DovoControlSizes.md,
                       tooltip: 'Clear',
                       onPressed: () => ref.read(queueControllerProvider.notifier).clear(),
                     ),
@@ -1234,52 +1230,6 @@ class _NowPlayingCard extends ConsumerWidget {
       ),
     );
   }
-}
-
-/// A thin circular progress track around [child] (a 40 pt button), filled clockwise from the top.
-class _ProgressRing extends StatelessWidget {
-  const _ProgressRing({required this.progress, required this.child});
-
-  final double progress;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return CustomPaint(
-      foregroundPainter: _RingPainter(progress.clamp(0.0, 1.0)),
-      child: child,
-    );
-  }
-}
-
-class _RingPainter extends CustomPainter {
-  _RingPainter(this.progress);
-
-  final double progress;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    // The ring's outer edge is the 40 pt circle of the play button beside it; the button's 44 pt
-    // touch area around it stays invisible.
-    const stroke = 2.0;
-    const diameter = 40.0;
-    final ring = Rect.fromCircle(center: size.center(Offset.zero), radius: (diameter - stroke) / 2);
-    final track = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
-      ..color = DovoColors.textPrimary.withValues(alpha: 0.14);
-    canvas.drawOval(ring, track);
-    if (progress <= 0) return;
-    final arc = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
-      ..strokeCap = StrokeCap.round
-      ..color = DovoColors.primaryLight;
-    canvas.drawArc(ring, -math.pi / 2, 2 * math.pi * progress, false, arc);
-  }
-
-  @override
-  bool shouldRepaint(_RingPainter old) => old.progress != progress;
 }
 
 class _QuickAction {
@@ -1308,7 +1258,11 @@ class _HomeEmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const DovoIconTile(DovoIcons.videos, size: 48, iconSize: 24),
+            const DovoIconTile(
+              DovoIcons.videos,
+              size: DovoControlSizes.lg,
+              iconSize: DovoIconSizes.xxl,
+            ),
             const SizedBox(height: DovoSpacing.md),
             Semantics(
               header: true,

@@ -118,7 +118,14 @@ class _FontPickerState extends State<FontPicker> {
 
   FontCatalog get _catalog => widget.catalog ?? FontCatalog.instance;
 
-  static bool _hasScope(BuildContext context) => context.getElementForInheritedWidgetOfExactType<UncontrolledProviderScope>() != null;
+  static bool _hasScope(BuildContext context) {
+    try {
+      ProviderScope.containerOf(context, listen: false);
+      return true;
+    } on Object {
+      return false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

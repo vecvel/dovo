@@ -11,7 +11,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  flutter_riverpod: ^2.5.1
+  flutter_riverpod: ^3.5.0
   go_router: ^18.1.4
   shared_preferences: ^2.2.3
 
@@ -20,6 +20,8 @@ dependencies:
     path: packages/dovo_domain
   dovo_player:
     path: packages/dovo_player
+  dovo_player_mpv:
+    path: packages/dovo_player_mpv
   dovo_data:
     path: packages/dovo_data
   dovo_ui_kit:
@@ -56,10 +58,12 @@ dependencies:
   # links on iOS (URLSession background session, NWPathMonitor); only lib/wiring/ imports it (rule D).
   dovo_downloads:
     path: packages/dovo_downloads
-  # SQLite for library.db (D-7, ARCH v1.2 V-S21): the pure-Dart dovo_library and dovo_search
-  # use `sqlite3` 2.x, which loads a native libsqlite3 that Android apps can't take from the OS. The
-  # app bundles it here (0.5.x is the line for sqlite3 2.x; 0.6 is end-of-life for sqlite3 3.x).
-  sqlite3_flutter_libs: ^0.5.42
+  # Pure-Dart SQLite FFI bindings over each platform's OS SQLite (and Dovo's Android build).
+  dovo_sqlite:
+    path: packages/dovo_sqlite
+  # Android-only native SQLite compiled from official public-domain amalgamation (FTS5 + 16 KB aligned).
+  dovo_sqlite_android:
+    path: packages/dovo_sqlite_android
 
   # Native libraries for media_kit (the app must carry these; dovo_player and dovo_features
   # depend on media_kit and media_kit_video themselves).
@@ -72,7 +76,6 @@ dependencies:
   media_kit_libs_linux: ^1.2.1
 
   # Platform & Hardware Integration
-  file_selector: ^0.9.4
   material_ui: ^1.11.1
 
 dev_dependencies:
@@ -83,7 +86,16 @@ dev_dependencies:
   # Test fakes of the editor (FakeEditorEngine, MemoryStoreFs) for the route tests.
   dovo_editor_core:
     path: packages/dovo_editor_core
-  flutter_lints: ^3.0.0
+  flutter_lints: ^6.0.0
+
+dependency_overrides:
+  # media_kit_video 2.0.1 on pub.dev predates its upstream Swift Package Manager manifest; pin to
+  # upstream main until an official pub.dev release ships Package.swift.
+  media_kit_video:
+    git:
+      url: https://github.com/media-kit/media-kit.git
+      path: media_kit_video
+      ref: 16ea5564266ae7e6a53df62c6cff4ba69e9288d9
 
 flutter:
   uses-material-design: true

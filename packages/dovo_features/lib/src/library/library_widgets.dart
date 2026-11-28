@@ -170,42 +170,125 @@ Widget dovoLibrarySliverGroup({
   );
 }
 
-/// Thin rounded watched-progress bar.
-class DovoProgressLine extends StatelessWidget {
-  const DovoProgressLine({
+/// Thin circular progress track around [child], filled clockwise from the top.
+///
+/// When [showTrackWhenZero] is false (the default for video ⋯ buttons), zero/null progress renders
+/// [child] without a ring. `_NowPlayingCard` sets [showTrackWhenZero] true to keep the subtle ring.
+class DovoProgressRing extends StatelessWidget implements DovoEdgeBleed {
+  const DovoProgressRing({
     super.key,
     required this.progress,
-    this.height = 3,
-    this.color = DovoColors.primary,
+    required this.child,
+    this.diameter = DovoControlSizes.md,
+    this.strokeWidth = DovoBorders.strokeWidth,
+    this.showTrackWhenZero = false,
   });
 
-  final double progress;
-  final double height;
-  final Color color;
+  final double? progress;
+  final Widget child;
+  final double diameter;
+  final double strokeWidth;
+  final bool showTrackWhenZero;
+
+  bool get _active => showTrackWhenZero || (progress ?? 0) > 0;
+
+  @override
+  double edgeBleed(BuildContext context) {
+    if (_active) return DovoRowMetrics.targetBleed(context, diameter);
+    return switch (child) {
+      final DovoEdgeBleed control => control.edgeBleed(context),
+      _ => 0,
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
-    final value = progress.clamp(0.0, 1.0);
-    final radius = BorderRadius.circular(height);
+    final value = (progress ?? 0).clamp(0.0, 1.0);
+    if (!showTrackWhenZero && value <= 0) return child;
+    final painted = CustomPaint(
+      foregroundPainter: _RingPainter(value, diameter: diameter, strokeWidth: strokeWidth),
+      child: child,
+    );
+    if (showTrackWhenZero || value <= 0) return painted;
     return Semantics(
       label: '${(value * 100).round()}% watched',
-      child: Container(
-        height: height,
-        decoration: BoxDecoration(color: DovoColors.trackBackground, borderRadius: radius),
-        alignment: AlignmentDirectional.centerStart,
-        child: FractionallySizedBox(
-          widthFactor: value,
-          heightFactor: 1,
-          child: DecoratedBox(decoration: BoxDecoration(color: color, borderRadius: radius)),
-        ),
-      ),
+      child: painted,
     );
   }
 }
 
+class _RingPainter extends CustomPainter {
+  _RingPainter(this.progress, {required this.diameter, required this.strokeWidth});
+
+  final double progress;
+  final double diameter;
+  final double strokeWidth;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ring = Rect.fromCircle(
+      center: size.center(Offset.zero),
+      radius: (diameter - strokeWidth) / 2,
+    );
+    final track = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..color = DovoColors.textPrimary.withValues(alpha: 0.14);
+    canvas.drawOval(ring, track);
+    if (progress <= 0) return;
+    final arc = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round
+      ..color = DovoColors.primaryLight;
+    canvas.drawArc(ring, -math.pi / 2, 2 * math.pi * progress, false, arc);
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter old) =>
+      old.progress != progress || old.diameter != diameter || old.strokeWidth != strokeWidth;
+}
+
+/// A compact 3-dots menu trigger (`32` pt) with an optional watched [progress] ring around it.
+///
+/// Keeping the button's visual circle equal to the ring's diameter (`DovoSpacing.xxl`) ensures the
+/// open/active fill stays inside the progress ring across Home, playlists and folders.
+class DovoMediaMoreButton extends StatelessWidget implements DovoEdgeBleed {
+  const DovoMediaMoreButton({
+    super.key,
+    required this.entries,
+    this.progress,
+    this.tooltip = 'More',
+  });
+
+  static const double _size = DovoControlSizes.compact;
+  static const double _iconSize = DovoIconSizes.md;
+
+  final List<DovoMenuEntry> entries;
+  final double? progress;
+  final String tooltip;
+
+  DovoProgressRing get _ring => DovoProgressRing(
+        progress: progress,
+        diameter: _size,
+        child: DovoMenuIconTrigger(
+          icon: DovoIcons.more,
+          tooltip: tooltip,
+          size: _size,
+          iconSize: _iconSize,
+          entries: entries,
+        ),
+      );
+
+  @override
+  double edgeBleed(BuildContext context) => _ring.edgeBleed(context);
+
+  @override
+  Widget build(BuildContext context) => _ring;
+}
+
 /// A grouped-list row for media, folders and video playlists (§8): a neutral icon tile, a 17 pt title,
-/// a footnote line with an optional episode badge, an optional progress bar and a compact trailing
-/// control.
+/// a footnote line with an optional episode badge and a compact trailing control.
 class DovoLibraryRow extends StatelessWidget {
   const DovoLibraryRow({
     super.key,
@@ -214,7 +297,6 @@ class DovoLibraryRow extends StatelessWidget {
     this.leading,
     this.trailing,
     this.badge,
-    this.progress,
     this.onTap,
     this.dimmed = false,
     this.highlighted = false,
@@ -228,7 +310,6 @@ class DovoLibraryRow extends StatelessWidget {
   final Widget? leading;
   final Widget? trailing;
   final String? badge;
-  final double? progress;
   final VoidCallback? onTap;
 
   /// Fades the leading tile and mutes the title (e.g. a missing file); the subtitle switches to the
@@ -243,7 +324,6 @@ class DovoLibraryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final showProgress = (progress ?? 0) > 0;
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -281,10 +361,6 @@ class DovoLibraryRow extends StatelessWidget {
                 ),
             ],
           ),
-        ],
-        if (showProgress) ...[
-          const SizedBox(height: DovoSpacing.sm),
-          DovoProgressLine(progress: progress!),
         ],
       ],
     );
@@ -1103,7 +1179,7 @@ class DovoLibraryTopBar extends StatelessWidget {
               if (onBack != null)
                 DovoIconButton(
                   icon: DovoIcons.back,
-                  iconSize: 18,
+                  iconSize: DovoIconSizes.md,
                   tooltip: 'Back',
                   onPressed: onBack,
                 )

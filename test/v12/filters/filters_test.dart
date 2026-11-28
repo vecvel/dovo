@@ -50,8 +50,8 @@ Set<String> _shownRows(WidgetTester tester, Map<String, FileEntry> entries) => {
 
 /// Sets the Documents type of the Home's Sort and filter sheet (what its Type chips do).
 Future<void> _setDocumentKind(WidgetTester tester, DocumentKind? kind) async {
-  ProviderScope.containerOf(tester.element(find.byType(DocumentsTab))).read(homeTabOptionsProvider(HomeTab.documents).notifier).state =
-      HomeTabOptions(documentKind: kind);
+  ProviderScope.containerOf(tester.element(find.byType(DocumentsTab))).read(homeTabOptionsProvider(HomeTab.documents).notifier).set(
+      HomeTabOptions(documentKind: kind));
   await pumpFrames(tester);
 }
 

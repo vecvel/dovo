@@ -18,7 +18,7 @@ import 'dart:async';
 import 'dart:isolate';
 import 'dart:math';
 
-import 'package:sqlite3/sqlite3.dart';
+import 'package:dovo_sqlite/dovo_sqlite.dart';
 
 import '../db/library_connection.dart';
 import '../db/library_reader.dart';

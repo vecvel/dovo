@@ -100,7 +100,7 @@ const Set<String> exportBlockingWarnings = {'softwareEncoder', 'layersVsResoluti
 const String precomposeWarning = 'layersVsResolution';
 
 /// Pre-checks, settings, progress and handoff of an export (ARCH §14.1).
-class ExportController extends StateNotifier<ExportUiState> {
+class ExportController extends Notifier<ExportUiState> {
   /// Creates the controller. [editorState] reads the editor's state (media health, background
   /// tasks), [listenEditor] subscribes to it while the controller waits for background jobs and
   /// [host] supplies the router's navigation callbacks.
@@ -114,25 +114,82 @@ class ExportController extends StateNotifier<ExportUiState> {
     VoidCallback Function(void Function(EditorState state) listener)? listenEditor,
     ExportHost Function()? host,
     ExportUiState initial = const ExportUiIdle(),
-  })  : _session = session,
-        _engine = engine,
-        _prefs = prefs,
-        _environment = environment,
-        _editorState = editorState,
-        _listenEditor = listenEditor,
-        _host = host,
-        super(initial);
+  })  : _overrideFromRef = false,
+        _overrideSession = session,
+        _overrideEngine = engine,
+        _overridePrefs = prefs,
+        _overrideEnvironment = environment,
+        _overrideEditorState = editorState,
+        _overrideListenEditor = listenEditor,
+        _overrideHost = host,
+        _localState = initial;
+
+  /// Provider factory for [id].
+  ExportController.forProject(this.id)
+      : _overrideFromRef = true,
+        _overrideSession = null,
+        _overrideEngine = null,
+        _overridePrefs = null,
+        _overrideEnvironment = null,
+        _overrideEditorState = null,
+        _overrideListenEditor = null,
+        _overrideHost = null,
+        _localState = const ExportUiIdle();
 
   /// The project.
   final ProjectId id;
+  final bool _overrideFromRef;
+  final EditorSession? _overrideSession;
+  final EditorEngine? _overrideEngine;
+  final EditorPrefs? _overridePrefs;
+  final ExportEnvironment Function()? _overrideEnvironment;
+  final EditorState Function()? _overrideEditorState;
+  final VoidCallback Function(void Function(EditorState state) listener)? _overrideListenEditor;
+  final ExportHost Function()? _overrideHost;
 
-  final EditorSession _session;
-  final EditorEngine _engine;
-  final EditorPrefs _prefs;
-  final ExportEnvironment Function() _environment;
-  final EditorState Function() _editorState;
-  final VoidCallback Function(void Function(EditorState state) listener)? _listenEditor;
-  final ExportHost Function()? _host;
+  late EditorSession _session = _overrideSession!;
+  late EditorEngine _engine = _overrideEngine!;
+  late EditorPrefs _prefs = _overridePrefs!;
+  late ExportEnvironment Function() _environment = _overrideEnvironment!;
+  late EditorState Function() _editorState = _overrideEditorState!;
+  late VoidCallback Function(void Function(EditorState state) listener)? _listenEditor = _overrideListenEditor;
+  late ExportHost Function()? _host = _overrideHost;
+
+  bool _attached = false;
+  bool _disposed = false;
+  ExportUiState _localState;
+
+  @override
+  ExportUiState build() {
+    _attached = true;
+    if (_overrideFromRef) {
+      _session = ref.watch(editorSessionProvider(id));
+      _engine = ref.read(editorEngineProvider);
+      _prefs = ref.read(editorPrefsProvider);
+      _environment = () => ref.read(exportEnvironmentProvider);
+      _editorState = () => ref.read(editorControllerProvider(id));
+      _host = () => ref.read(exportHostProvider);
+      _listenEditor = (listener) {
+        final sub = ref.container.listen<EditorState>(editorControllerProvider(id), (_, next) => listener(next));
+        return sub.close;
+      };
+    }
+    ref.onDispose(dispose);
+    return _localState;
+  }
+
+  @override
+  ExportUiState get state => _attached ? super.state : _localState;
+
+  @override
+  @protected
+  set state(ExportUiState value) {
+    _localState = value;
+    if (_attached) super.state = value;
+  }
+
+  /// Whether the controller is still mounted.
+  bool get mounted => _attached ? ref.mounted : !_disposed;
 
   ExportEnvironment? _env;
   ExportEnvironment get _e => _env ??= _environment();
@@ -1291,11 +1348,13 @@ class ExportController extends StateNotifier<ExportUiState> {
     }
   }
 
-  @override
+  /// Cancels active export work and cleans up temporary outputs.
   void dispose() {
+    if (_disposed) return;
+    _disposed = true;
     _stopListeningEditor();
     unawaited(_progressSub?.cancel());
-    final s = state;
+    final s = _localState;
     final env = _env;
     if (_wakelockOn && env != null) {
       _wakelockOn = false;
@@ -1310,7 +1369,6 @@ class ExportController extends StateNotifier<ExportUiState> {
       unawaited(_disposeCleanup(env, s));
     }
     env?.outputLeases?.release(this);
-    super.dispose();
   }
 
   Future<void> _disposeCleanup(ExportEnvironment env, ExportUiCompleted s) async {
@@ -1329,25 +1387,6 @@ class _Blocking {
 
   final PlanRequirements requirements;
   final bool empty;
-}
-
-/// Builds the value of `exportControllerProvider` for [id]. The controller reads the open session,
-/// the engine and the prefs; the environment (storage roots, deleter, writer, pre-pass) comes from
-/// [exportEnvironmentProvider] when it is first needed.
-ExportController createExportController(Ref<Object?> ref, ProjectId id) {
-  return ExportController(
-    id: id,
-    session: ref.watch(editorSessionProvider(id)),
-    engine: ref.read(editorEngineProvider),
-    prefs: ref.read(editorPrefsProvider),
-    environment: () => ref.read(exportEnvironmentProvider),
-    editorState: () => ref.read(editorControllerProvider(id)),
-    host: () => ref.read(exportHostProvider),
-    listenEditor: (listener) {
-      final sub = ref.container.listen<EditorState>(editorControllerProvider(id), (_, next) => listener(next));
-      return sub.close;
-    },
-  );
 }
 
 /// Whether [state] is an export in progress that must not be dismissed (D-24: non-dismissible).

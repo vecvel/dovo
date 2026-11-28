@@ -16,6 +16,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/editor/preview/text_overlay_painter.dart';
 import 'package:dovo_editor/src/editor/text/font_catalog.dart';
@@ -123,8 +124,9 @@ void main() {
     await tester.runAsync(() async {
       await loadContentFigtree();
       final w = FontWorld();
-      final controller = FontLibraryController(store: w.store);
-      addTearDown(controller.dispose);
+      final container = ProviderContainer(overrides: [fontLibraryStoreOrNullProvider.overrideWithValue(w.store)]);
+      addTearDown(container.dispose);
+      final controller = container.read(fontLibraryControllerProvider.notifier);
       await controller.whenReady;
 
       final bytes = fontFixture('BebasNeue-Regular.ttf');

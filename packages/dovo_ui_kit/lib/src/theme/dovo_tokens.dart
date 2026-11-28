@@ -122,6 +122,9 @@ abstract final class DovoBorders {
 
   /// Keyboard focus ring width (2 pt).
   static const double focusWidth = 2;
+
+  /// Ring and outline stroke width (`2` pt).
+  static const double strokeWidth = focusWidth;
   static const BorderSide hairline = BorderSide(color: DovoColors.hairline, width: width);
   static const BorderSide subtle = BorderSide(color: DovoColors.hairlineSubtle, width: width);
 
@@ -171,6 +174,66 @@ abstract final class DovoSpacing {
 
   /// Symmetric horizontal padding of [pageGutter] at [width].
   static EdgeInsets pageInsets(double width) => EdgeInsets.symmetric(horizontal: pageGutter(width));
+}
+
+/// Centralized glyph sizes for `DovoIcon` and `DovoSpinner`.
+abstract final class DovoIconSizes {
+  /// Compact status/format badge glyph (`11` pt).
+  static const double xxs = 11;
+
+  /// Micro badge glyph (`14` pt).
+  static const double xs = 14;
+
+  /// Filter chip glyph (`15` pt).
+  static const double compact = 15;
+
+  /// Small button/badge glyph (`16` pt).
+  static const double sm = 16;
+
+  /// Toolbar round button and sheet close glyph (`17` pt).
+  static const double toolbar = 17;
+
+  /// Compact circle menu, medium button, and toast glyph (`18` pt).
+  static const double md = 18;
+
+  /// Standard list row, chevron, and default `DovoIconButton` glyph (`20` pt).
+  static const double lg = 20;
+
+  /// Feature action, card play overlay, and tab bar glyph (`22` pt).
+  static const double xl = 22;
+
+  /// Empty-state tile, primary action card, and loading spinner glyph (`24` pt).
+  static const double xxl = 24;
+
+  /// Large viewer placeholder glyph (`40` pt).
+  static const double empty = 40;
+}
+
+/// Centralized control circle, tile, and button diameters/heights.
+abstract final class DovoControlSizes {
+  /// Compact top-bar logo and single-line row leading (`28` pt).
+  static const double compactLogo = 28;
+
+  /// Centered full-pane spinner (`28` pt).
+  static const double spinner = 28;
+
+  /// Sheet header close circle (`30` pt).
+  static const double sheetClose = 30;
+
+  /// Compact icon button, progress ring, and small button height (`32` pt).
+  static const double compact = DovoSpacing.xxl;
+
+  /// Round top-bar toolbar circle (`34` pt).
+  static const double toolbar = 34;
+
+  /// Standard icon button, ring, two-line row leading, and medium button height (`40` pt).
+  static const double md = 40;
+
+  /// Touch target and field-row height (`44` pt).
+  static const double tap = DovoSpacing.minTapTarget;
+
+  /// Large button height and empty-state icon tile (`48` pt).
+  static const double lg = 48;
 }
 
 abstract final class DovoBreakpoints {

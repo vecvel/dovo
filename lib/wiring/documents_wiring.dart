@@ -55,6 +55,7 @@ import 'package:dovo_platform/dovo_platform.dart' show IncomingMediaBridge;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 
 import 'edit_hub_wiring.dart' show editHubOverrides;
 import 'pdf_tools_wiring.dart' show pdfToolsOverrides, withPdfTools;
@@ -416,7 +417,7 @@ List<Override> _compressOverrides(TargetPlatform platform, {PdfDocuments? pdf, P
     }),
     pdfCompressEngineProvider.overrideWithValue(engine ?? PlatformPdfCompressEngine()),
     compressPdfHandlerProvider.overrideWith((ref) {
-      final caps = ref.watch(pdfCapabilitiesProvider).valueOrNull;
+      final caps = ref.watch(pdfCapabilitiesProvider).value;
       return caps != null && caps.tools.contains(PdfTool.compress) ? compressPdfHandler(ref.read) : null;
     }),
   ];
@@ -569,7 +570,7 @@ List<Override> documentsOverrides({
     // §3B: documents fetched from a link open in the same viewers.
     linkDocumentOpenerProvider.overrideWithValue(openLinkDocument),
     ..._compressOverrides(platform, pdf: pdf, engine: compressEngine),
-    linkedDocumentsProvider.overrideWith((ref) => ref.watch(linkedDocumentScanProvider).valueOrNull ?? const <DocumentItem>[]),
+    linkedDocumentsProvider.overrideWith((ref) => ref.watch(linkedDocumentScanProvider).value ?? const <DocumentItem>[]),
     if (appGroup != null) ...[
       inboxPortProvider.overrideWithValue(NativeInboxPort(appGroup)),
       inboxChangesProvider.overrideWithValue(appGroup.changes),
@@ -684,7 +685,7 @@ void installIncomingDocumentOpen(GlobalKey<NavigatorState> navigator, {required 
 void requestSharedOpen(String batch, ProviderContainer? scope, void Function(FileEntry entry) open) {
   final ready = sharedOpenRequests.request(batch);
   if (ready != null) return open(ready);
-  if (scope != null && scope.exists(inboxAutoImportProvider)) {
+  if (scope != null && scope.read(inboxAutoImportProvider.exists)) {
     unawaited(scope.read(inboxAutoImportProvider)?.runNow());
   }
 }

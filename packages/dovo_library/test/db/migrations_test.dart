@@ -6,7 +6,7 @@
 // unknown kind strings (1.3.0 `savedCode`).
 
 import 'package:dovo_library/dovo_library.dart';
-import 'package:sqlite3/sqlite3.dart';
+import 'package:dovo_sqlite/dovo_sqlite.dart';
 import 'package:test/test.dart';
 
 import '../support/sqlite_open.dart';
@@ -14,7 +14,7 @@ import '../support/sqlite_open.dart';
 void main() {
   setUpAll(useHostSqlite);
   late Database db;
-  setUp(() => db = sqlite3.openInMemory());
+  setUp(() => db = dovoSqlite.openInMemory());
   tearDown(() => db.dispose());
 
   test('an empty database is created at schema v1 with every table and index of §5.3', () {

@@ -23,6 +23,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show ApplySubtitlePreset;
 import 'package:dovo_editor_core/store.dart';
@@ -199,15 +200,26 @@ final class PresetsState {
 }
 
 /// The user presets over a [PresetStore] (file header).
-class PresetsController extends StateNotifier<PresetsState> {
+class PresetsController extends Notifier<PresetsState> {
   /// Creates the controller over [store] (null: unavailable) and reads the presets.
   PresetsController({PresetStore? store})
-      : _store = store,
-        super(store == null ? PresetsState.unavailable : const PresetsState(available: true)) {
-    if (store != null) unawaited(refresh());
-  }
+      : _overrideStore = store,
+        _fromRef = false;
 
-  final PresetStore? _store;
+  PresetsController._fromRef()
+      : _overrideStore = null,
+        _fromRef = true;
+
+  final PresetStore? _overrideStore;
+  final bool _fromRef;
+
+  late final PresetStore? _store = _fromRef ? ref.watch(presetStoreOrNullProvider) : _overrideStore;
+
+  @override
+  PresetsState build() {
+    if (_store != null) unawaited(Future.microtask(refresh));
+    return _store == null ? PresetsState.unavailable : const PresetsState(available: true);
+  }
 
   /// Reads the user presets again.
   Future<void> refresh() async {
@@ -215,9 +227,9 @@ class PresetsController extends StateNotifier<PresetsState> {
     if (s == null) return;
     try {
       final list = await s.list();
-      if (mounted) state = state.copyWith(ready: true, presets: list, error: false);
+      if (ref.mounted) state = state.copyWith(ready: true, presets: list, error: false);
     } on Object {
-      if (mounted) state = state.copyWith(ready: true, error: true);
+      if (ref.mounted) state = state.copyWith(ready: true, error: true);
     }
   }
 
@@ -266,6 +278,8 @@ final presetStoreOrNullProvider = Provider<PresetStore?>((ref) {
     return ref.watch(subtitlePresetStoreProvider);
   } on EditorNotConfiguredError {
     // AIS-37 wires the provider; until then a wired runtime gets a store over its roots.
+  } on ProviderException catch (e) {
+    if (e.exception is! EditorNotConfiguredError) rethrow;
   }
   final runtime = ref.watch(editorRuntimeProvider);
   if (runtime == null) return null;
@@ -273,7 +287,7 @@ final presetStoreOrNullProvider = Provider<PresetStore?>((ref) {
 }, name: 'presetStoreOrNullProvider');
 
 /// The app-level presets controller.
-final presetsControllerProvider = StateNotifierProvider<PresetsController, PresetsState>(
-  (ref) => PresetsController(store: ref.watch(presetStoreOrNullProvider)),
+final presetsControllerProvider = NotifierProvider<PresetsController, PresetsState>(
+  PresetsController._fromRef,
   name: 'presetsControllerProvider',
 );

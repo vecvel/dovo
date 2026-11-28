@@ -35,6 +35,7 @@ import 'package:dovo_pdf/dovo_pdf.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../library_test_utils.dart';
@@ -236,7 +237,7 @@ void main() {
               openThumbnails: (_) async => throw const FileSystemException('no thumbnails in tests'),
               observeLifecycle: false,
             )))!;
-        final real = ProviderContainer(overrides: [...env.overrides, ...runtime.overrides]);
+        final real = ProviderContainer(overrides: mergeTestOverrides([...env.overrides, ...runtime.overrides]));
         final native = c.tools != null;
         final hasEngine = real.read(pdfToolsEngineProvider) != null;
         final hasCompress = real.read(pdfCompressEngineProvider) != null;
@@ -261,10 +262,10 @@ void main() {
             return SingleChildScrollView(child: appSettingsSectionsFor(const SettingsSections()).privacy!(context));
           }),
           lib: lib,
-          overrides: [
+          overrides: mergeTestOverrides([
             ...runtime.overrides,
             ..._fakeLeaves(c, engine: hasEngine, compress: hasCompress, store: realStore != null),
-          ],
+          ]),
         ));
         await tester.runAsync(() async {
           await container.read(pdfToolsSupportedProvider.future);

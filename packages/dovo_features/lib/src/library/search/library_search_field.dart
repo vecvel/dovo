@@ -76,12 +76,12 @@ class _LibrarySearchFieldState extends ConsumerState<LibrarySearchField> {
 
   /// Focusing the field opens the search (an empty query lists every file on the Home).
   void _onFocus() {
-    if (_focus.hasFocus && !ref.read(homeSearchOpenProvider)) ref.read(homeSearchOpenProvider.notifier).state = true;
+    if (_focus.hasFocus && !ref.read(homeSearchOpenProvider)) ref.read(homeSearchOpenProvider.notifier).set(true);
   }
 
   /// Close: clears the query, drops the keyboard and closes the search.
   void _close() {
-    ref.read(homeSearchOpenProvider.notifier).state = false;
+    ref.read(homeSearchOpenProvider.notifier).set(false);
   }
 
   /// The search closed: the query, the keyboard and its sort and filter go.

@@ -1,0 +1,1 @@
+../../../../Classes/Platform/BackgroundGuard.swift

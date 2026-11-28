@@ -1,0 +1,1 @@
+../../../../Classes/Platform/Permissions.swift

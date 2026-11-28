@@ -65,6 +65,7 @@ struct PdfAnnotateShownItem {
   let bounds: CGRect
   let rects: [CGRect]
   let strokes: [[CGPoint]]
+  let colorArgb: UInt32
   let lineWidth: CGFloat
   let annotations: [PDFAnnotation]
 }
@@ -102,6 +103,8 @@ final class PdfAnnotateSession: NSObject {
   private var scrollPan: UIPanGestureRecognizer?
   private var pinch: UIPinchGestureRecognizer?
   private var pinchStart: CGFloat = 1
+  private var scaleObserver: NSObjectProtocol?
+  private var inkOverlayProviderObj: AnyObject?
   #else
   private var click: NSClickGestureRecognizer?
   private var stampPan: NSPanGestureRecognizer?
@@ -127,6 +130,9 @@ final class PdfAnnotateSession: NSObject {
       uninstallInput()
       installInput()
     }
+    #if os(iOS)
+    ensureInkOverlayProvider()
+    #endif
     updateInkTool()
   }
 
@@ -137,6 +143,9 @@ final class PdfAnnotateSession: NSObject {
     drag = nil
     show([], selectedId: nil)
     uninstallInput()
+    #if os(iOS)
+    removeInkOverlayProvider()
+    #endif
   }
 
   // -------------------------------------------------------------------------------------------
@@ -153,7 +162,12 @@ final class PdfAnnotateSession: NSObject {
     drag = nil
     shown = []
     self.selectedId = selectedId
-    guard let document = pdfView.document else { return }
+    guard let document = pdfView.document else {
+      #if os(iOS)
+      syncInkOverlays()
+      #endif
+      return
+    }
     for item in items {
       if let built = build(item, in: document) {
         shown.append(built)
@@ -172,6 +186,9 @@ final class PdfAnnotateSession: NSObject {
       selectionMarker = (page, marker)
       if input == .place, item.kind == nil { addHandle(for: item, on: page) }
     }
+    #if os(iOS)
+    syncInkOverlays()
+    #endif
     clearLiveInk()
   }
 
@@ -270,7 +287,7 @@ final class PdfAnnotateSession: NSObject {
     }
     shown[drag.index] = PdfAnnotateShownItem(
       id: item.id, pageIndex: item.pageIndex, kind: item.kind, bounds: drag.current, rects: item.rects, strokes: item.strokes,
-      lineWidth: item.lineWidth, annotations: item.annotations)
+      colorArgb: item.colorArgb, lineWidth: item.lineWidth, annotations: item.annotations)
     onMoved?(item.id, item.pageIndex, drag.current)
   }
 
@@ -279,13 +296,24 @@ final class PdfAnnotateSession: NSObject {
 
   private func build(_ item: PdfAnnotateItemMsg, in document: PDFDocument) -> PdfAnnotateShownItem? {
     if let m = item.annotation, let spec = try? PdfAnnotator.spec(m),
-       spec.pageIndex >= 0, spec.pageIndex < document.pageCount, let page = document.page(at: spec.pageIndex),
-       let annotation = try? PdfAnnotateCore.makeAnnotation(spec, on: page) {
-      annotation.isReadOnly = true
-      page.addAnnotation(annotation)
-      return PdfAnnotateShownItem(
-        id: item.id, pageIndex: spec.pageIndex, kind: spec.kind, bounds: PdfAnnotateGeometry.fromKit(annotation.bounds, page),
-        rects: spec.rects, strokes: spec.strokes, lineWidth: spec.lineWidth, annotations: [annotation])
+       spec.pageIndex >= 0, spec.pageIndex < document.pageCount, let page = document.page(at: spec.pageIndex) {
+      #if os(iOS)
+      if #available(iOS 16.0, *), spec.kind == .ink {
+        guard (try? PdfAnnotateCore.validate(spec, pageCount: document.pageCount)) != nil else { return nil }
+        return PdfAnnotateShownItem(
+          id: item.id, pageIndex: spec.pageIndex, kind: spec.kind,
+          bounds: PdfAnnotateCore.inkBounds(spec.strokes, lineWidth: spec.lineWidth),
+          rects: spec.rects, strokes: spec.strokes, colorArgb: spec.colorArgb, lineWidth: spec.lineWidth, annotations: [])
+      }
+      #endif
+      if let annotation = try? PdfAnnotateCore.makeAnnotation(spec, on: page) {
+        annotation.isReadOnly = true
+        page.addAnnotation(annotation)
+        return PdfAnnotateShownItem(
+          id: item.id, pageIndex: spec.pageIndex, kind: spec.kind, bounds: PdfAnnotateGeometry.fromKit(annotation.bounds, page),
+          rects: spec.rects, strokes: spec.strokes, colorArgb: spec.colorArgb, lineWidth: spec.lineWidth, annotations: [annotation])
+      }
+      return nil
     }
     if let m = item.stamp, let spec = try? PdfAnnotator.stamp(m),
        spec.pageIndex >= 0, spec.pageIndex < document.pageCount, let page = document.page(at: spec.pageIndex),
@@ -303,7 +331,7 @@ final class PdfAnnotateSession: NSObject {
       annotation.isReadOnly = true
       page.addAnnotation(annotation)
       return PdfAnnotateShownItem(
-        id: item.id, pageIndex: spec.pageIndex, kind: nil, bounds: spec.rect, rects: [], strokes: [], lineWidth: 0, annotations: [annotation])
+        id: item.id, pageIndex: spec.pageIndex, kind: nil, bounds: spec.rect, rects: [], strokes: [], colorArgb: 0, lineWidth: 0, annotations: [annotation])
     }
     return nil
   }
@@ -510,6 +538,40 @@ final class PdfAnnotateSession: NSObject {
     committedStrokes = 0
     clearingCanvas = false
   }
+
+  private func ensureInkOverlayProvider() {
+    guard #available(iOS 16.0, *), inkOverlayProviderObj == nil else { return }
+    let provider = PdfInkOverlayProvider(pdfView: pdfView)
+    inkOverlayProviderObj = provider
+    pdfView.pageOverlayViewProvider = provider
+    scaleObserver = NotificationCenter.default.addObserver(forName: .PDFViewScaleChanged, object: pdfView, queue: .main) { [weak self] _ in
+      self?.syncInkOverlays()
+    }
+  }
+
+  private func syncInkOverlays() {
+    guard #available(iOS 16.0, *), let provider = inkOverlayProviderObj as? PdfInkOverlayProvider else { return }
+    var byPage: [Int: [PdfAnnotateShownItem]] = [:]
+    for item in shown where item.kind == .ink {
+      byPage[item.pageIndex, default: []].append(item)
+    }
+    provider.update(byPage: byPage)
+  }
+
+  private func removeInkOverlayProvider() {
+    if let scaleObserver {
+      NotificationCenter.default.removeObserver(scaleObserver)
+      self.scaleObserver = nil
+    }
+    guard #available(iOS 16.0, *) else { return }
+    if let provider = inkOverlayProviderObj as? PdfInkOverlayProvider {
+      provider.clearAll()
+    }
+    if pdfView.pageOverlayViewProvider === inkOverlayProviderObj {
+      pdfView.pageOverlayViewProvider = nil
+    }
+    inkOverlayProviderObj = nil
+  }
   #endif
 
   // -------------------------------------------------------------------------------------------
@@ -611,7 +673,7 @@ extension PdfAnnotateSession: PKCanvasViewDelegate {
     }
     for stroke in strokes[committedStrokes...] {
       var points: [CGPoint] = []
-      for p in stroke.path.interpolatedPoints(by: .distance(1.5)) {
+      for p in stroke.path.interpolatedPoints(by: .distance(0.75)) {
         points.append(pdfView.convert(p.location.applying(stroke.transform), from: canvasView))
       }
       if points.isEmpty, let first = stroke.path.first {
@@ -620,6 +682,134 @@ extension PdfAnnotateSession: PKCanvasViewDelegate {
       if !points.isEmpty { commitStroke(points) }
     }
     committedStrokes = strokes.count
+  }
+}
+
+/// Renders committed ink annotations at native Retina vector resolution (`CAShapeLayer`) per page
+/// via `PDFPageOverlayViewProvider` so strokes stay crisp after lifting Pencil/finger.
+@available(iOS 16.0, *)
+private final class PdfInkOverlayProvider: NSObject, PDFPageOverlayViewProvider {
+  weak var pdfView: PDFView?
+  private var itemsByPage: [Int: [PdfAnnotateShownItem]] = [:]
+  private var overlays: [Int: PdfPageInkOverlayView] = [:]
+
+  init(pdfView: PDFView) {
+    self.pdfView = pdfView
+  }
+
+  func update(byPage: [Int: [PdfAnnotateShownItem]]) {
+    itemsByPage = byPage
+    guard let document = pdfView?.document else { return }
+    for (index, overlay) in overlays {
+      if let page = document.page(at: index) {
+        overlay.update(items: itemsByPage[index] ?? [], page: page, scaleFactor: pdfView?.scaleFactor ?? 1)
+      }
+    }
+  }
+
+  func clearAll() {
+    itemsByPage = [:]
+    for overlay in overlays.values { overlay.clear() }
+    overlays.removeAll()
+  }
+
+  func pdfView(_ view: PDFView, overlayViewFor page: PDFPage) -> UIView? {
+    guard let index = view.document?.index(for: page), index != NSNotFound else { return nil }
+    let overlay = overlays[index] ?? PdfPageInkOverlayView()
+    overlays[index] = overlay
+    overlay.update(items: itemsByPage[index] ?? [], page: page, scaleFactor: view.scaleFactor)
+    return overlay
+  }
+
+  func pdfView(_ pdfView: PDFView, willEndDisplayingOverlayView overlayView: UIView, for page: PDFPage) {
+    guard let index = pdfView.document?.index(for: page), index != NSNotFound else { return }
+    if overlays[index] === overlayView {
+      overlays.removeValue(forKey: index)
+    }
+  }
+}
+
+@available(iOS 16.0, *)
+private final class PdfPageInkOverlayView: UIView {
+  private var items: [PdfAnnotateShownItem] = []
+  private weak var page: PDFPage?
+  private var scaleFactor: CGFloat = 1
+  private var shapeLayers: [CAShapeLayer] = []
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    isUserInteractionEnabled = false
+    backgroundColor = .clear
+    isOpaque = false
+  }
+
+  required init?(coder: NSCoder) { nil }
+
+  func update(items: [PdfAnnotateShownItem], page: PDFPage, scaleFactor: CGFloat) {
+    self.items = items
+    self.page = page
+    self.scaleFactor = scaleFactor
+    rebuildLayers()
+  }
+
+  func clear() {
+    items = []
+    for l in shapeLayers { l.removeFromSuperlayer() }
+    shapeLayers.removeAll()
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    rebuildLayers()
+  }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    rebuildLayers()
+  }
+
+  private func rebuildLayers() {
+    for l in shapeLayers { l.removeFromSuperlayer() }
+    shapeLayers.removeAll()
+    guard let page, bounds.width > 0, bounds.height > 0 else { return }
+    let crop = page.bounds(for: .cropBox)
+    guard crop.width > 0, crop.height > 0 else { return }
+    let rotation = PdfReader.normalizedRotation(page.rotation)
+    let quarter = rotation == 90 || rotation == 270
+    let dispW = quarter ? crop.height : crop.width
+    let dispH = quarter ? crop.width : crop.height
+    let sx = bounds.width / dispW
+    let sy = bounds.height / dispH
+    let renderScale = (window?.screen.scale ?? UIScreen.main.scale) * max(scaleFactor, 1)
+
+    func toOverlay(_ p: CGPoint) -> CGPoint {
+      let d: CGPoint
+      switch rotation {
+      case 90: d = CGPoint(x: p.y, y: p.x)
+      case 180: d = CGPoint(x: crop.width - p.x, y: p.y)
+      case 270: d = CGPoint(x: crop.height - p.y, y: crop.width - p.x)
+      default: d = CGPoint(x: p.x, y: crop.height - p.y)
+      }
+      return CGPoint(x: d.x * sx, y: d.y * sy)
+    }
+
+    for item in items where item.kind == .ink {
+      let cgPath = CGMutablePath()
+      for stroke in item.strokes where !stroke.isEmpty {
+        PdfAnnotateCore.appendSmoothInk(stroke.map(toOverlay), relativeTo: .zero, to: cgPath)
+      }
+      let shape = CAShapeLayer()
+      shape.frame = bounds
+      shape.contentsScale = renderScale
+      shape.path = cgPath
+      shape.fillColor = nil
+      shape.strokeColor = PdfAnnotateCore.color(item.colorArgb).cgColor
+      shape.lineWidth = item.lineWidth * ((sx + sy) / 2)
+      shape.lineCap = .round
+      shape.lineJoin = .round
+      layer.addSublayer(shape)
+      shapeLayers.append(shape)
+    }
   }
 }
 #endif

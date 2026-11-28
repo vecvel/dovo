@@ -111,7 +111,7 @@ class _ImportSheetState extends ConsumerState<ImportSheet> {
     final service = ref.watch(importServiceProvider);
     final picker = ref.watch(importPickerProvider);
     ref.watch(libraryRevisionProvider);
-    final items = ref.watch(importItemsProvider).valueOrNull ?? const <ImportItem>[];
+    final items = ref.watch(importItemsProvider).value ?? const <ImportItem>[];
 
     if (store == null || service == null) {
       return const Padding(

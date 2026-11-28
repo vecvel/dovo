@@ -85,10 +85,10 @@ void main() {
     env = await LibraryTestEnv.create();
     engine = _RecordingEngine();
     await engine.initialize();
-    container = ProviderContainer(overrides: [
+    container = ProviderContainer(overrides: mergeTestOverrides([
       ...env.overrides,
       playbackEngineProvider.overrideWithValue(engine),
-    ]);
+    ]));
   });
 
   tearDown(() async {
@@ -214,10 +214,10 @@ void main() {
       await engine.dispose();
       final next = _RecordingEngine();
       await next.initialize();
-      final restarted = ProviderContainer(overrides: [
+      final restarted = ProviderContainer(overrides: mergeTestOverrides([
         ...env.overrides,
         playbackEngineProvider.overrideWithValue(next),
-      ]);
+      ]));
       container = restarted;
       engine = next;
       restarted.read(playerControllerProvider.notifier);
@@ -395,5 +395,37 @@ void main() {
     expect(env.session.getVideoTransform(copy).zoom, 1.5);
     expect(env.session.getVideoTransform(link).isNormal, isTrue, reason: 'nothing stays keyed to the link');
     expect(env.session.getResumePosition(link, Duration.zero), isNull);
+  });
+
+  test('PlayerController and LibraryController share resume progress between Videos paths and entry-id playlist refs',
+      () async {
+    const path = '/videos/shared.mp4';
+    const fileRef = MediaRef(id: path, title: 'shared.mp4', pathOrUri: path);
+    const playlistEntryRef = MediaRef(id: 'fe_shared1', title: 'shared.mp4', pathOrUri: path);
+
+    await player().openMedia(fileRef);
+    await _flush();
+    engine.emitMockSnapshot(_snapshot(PlaybackStatus.playing, const Duration(minutes: 4)));
+    await _flush();
+    player().saveResumePoint();
+
+    // Playing via path updates the canonical resume key so a playlist item referencing the same
+    // file reads the exact same progress even if it carried an entry id.
+    final lib = container.read(libraryControllerProvider.notifier);
+    expect(lib.resumeInfoFor(fileRef)?.position, const Duration(minutes: 4));
+    expect(lib.resumeInfoFor(playlistEntryRef)?.position, const Duration(minutes: 4));
+
+    // Legacy progress stored under the entry id is migrated seamlessly when opened from a playlist.
+    await player().stop();
+    await _flush();
+    await env.session.clearResumePosition(path);
+    await env.session.saveResumePosition('fe_shared1', const Duration(minutes: 6), const Duration(minutes: 10));
+    expect(lib.resumeInfoFor(playlistEntryRef)?.position, const Duration(minutes: 6));
+
+    engine.calls.clear();
+    await player().openMedia(playlistEntryRef);
+    await _flush();
+    expect(env.session.getResumePosition(path, Duration.zero), const Duration(minutes: 6));
+    expect(env.session.getResumeInfo('fe_shared1'), isNull);
   });
 }

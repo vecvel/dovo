@@ -199,7 +199,7 @@ TimeUs? _initialPlayheadOf(GoRouterState state) {
 
 /// Goes back to the Home and shows its [tab] (Storage's Manage).
 void openHomeTab(BuildContext context, HomeTab tab) {
-  ProviderScope.containerOf(context, listen: false).read(homeTabRequestProvider.notifier).state = tab;
+  ProviderScope.containerOf(context, listen: false).read(homeTabRequestProvider.notifier).set(tab);
   context.go('/');
 }
 

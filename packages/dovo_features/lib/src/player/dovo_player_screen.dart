@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -15,6 +14,7 @@ import '../controllers/providers.dart';
 import '../diagnostics/dovo_diagnostics_overlay.dart';
 import '../queue/dovo_queue_sheet.dart';
 import '../settings/dovo_settings_panel.dart';
+import '../share/wifi_share.dart' show WifiShareController, wifiShareProvider;
 import 'dovo_controls_overlay.dart';
 import 'dovo_player_actions.dart';
 import 'dovo_video_viewport.dart';
@@ -148,6 +148,7 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
   late final PlayerBrightness _brightness;
   late final PlayerViewController _view;
   late final PlayerSleepTimer _sleep;
+  late final WifiShareController _wifiShare;
   StreamSubscription<RemoteCommand>? _remote;
 
   /// The video track to bring back when the app returns after playing on in the background.
@@ -182,6 +183,7 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     _brightness = ref.read(playerBrightnessProvider.notifier);
     _view = ref.read(playerViewProvider.notifier);
     _sleep = ref.read(playerSleepTimerProvider.notifier);
+    _wifiShare = ref.read(wifiShareProvider.notifier);
     // LNK-02: a link saved into Dovo while it plays keeps its frame under the saved copy.
     _frames = ResumeFrameCapturer(
       engine: _engine,
@@ -219,8 +221,9 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     // exit below.
     scheduleMicrotask(() {
       // The whole scope may be gone when the app (or a test) tears down.
-      if (_sleep.mounted && _sleep.isOn) _sleep.choose(0);
-      if (_view.mounted) _view.reset();
+      if (_sleep.isMounted && _sleep.isOn) _sleep.choose(0);
+      if (_view.isMounted) _view.reset();
+      if (_wifiShare.isMounted) _wifiShare.detachWatchTogether();
     });
     // Leaving the player ends Picture in Picture and pauses (no window left playing a video whose
     // screen is gone). The engine may already be shut down when the whole app tears down.
@@ -520,14 +523,14 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     _playerCtrl.setAudioTrack(ids[(current + 1) % ids.length]);
   }
 
-  Future<void> _onDragDone(DropDoneDetails details) async {
+  Future<void> _onDragDone(List<String> paths) async {
     setState(() => _isDraggingFile = false);
     final refs = <MediaRef>[];
-    for (final file in details.files) {
-      if (await FileSystemEntity.isDirectory(file.path)) {
-        refs.addAll(await LibraryRepository.scanDirectory(file.path));
+    for (final path in paths) {
+      if (await FileSystemEntity.isDirectory(path)) {
+        refs.addAll(await LibraryRepository.scanDirectory(path));
       } else {
-        refs.add(LibraryRepository.mediaRefForFile(file.path));
+        refs.add(LibraryRepository.mediaRefForFile(path));
       }
     }
     if (refs.isNotEmpty) {
@@ -557,7 +560,7 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     final topInset = titleBarVisible ? DovoTitleBar.height : 0.0;
     final canEdit = widget.onEditVideo != null && playerCanEditVideo(state);
 
-    return DropTarget(
+    return DovoDropTarget(
       onDragEntered: _isLocked ? null : (_) => setState(() => _isDraggingFile = true),
       onDragExited: _isLocked ? null : (_) => setState(() => _isDraggingFile = false),
       onDragDone: _isLocked ? null : _onDragDone,

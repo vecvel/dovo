@@ -66,13 +66,15 @@ class EditorClipboard {
 }
 
 /// Holds the in-app clipboard of the running app.
-class EditorClipboardController extends StateNotifier<EditorClipboard?> {
+class EditorClipboardController extends Notifier<EditorClipboard?> {
   /// Creates an empty clipboard; [systemText] receives cue text for the system clipboard.
   EditorClipboardController({void Function(String text)? systemText})
-      : _systemText = systemText ?? _toSystemClipboard,
-        super(null);
+      : _systemText = systemText ?? _toSystemClipboard;
 
   final void Function(String text) _systemText;
+
+  @override
+  EditorClipboard? build() => null;
 
   /// The contents, or null when nothing was copied.
   EditorClipboard? get contents => state;
@@ -99,7 +101,7 @@ class EditorClipboardController extends StateNotifier<EditorClipboard?> {
 }
 
 /// The app-level in-app clipboard (ux.md §14.4).
-final editorClipboardProvider = StateNotifierProvider<EditorClipboardController, EditorClipboard?>(
-  (ref) => EditorClipboardController(),
+final editorClipboardProvider = NotifierProvider<EditorClipboardController, EditorClipboard?>(
+  EditorClipboardController.new,
   name: 'editorClipboardProvider',
 );

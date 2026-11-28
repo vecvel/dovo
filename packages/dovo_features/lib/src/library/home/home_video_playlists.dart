@@ -15,6 +15,7 @@ import '../library_format.dart';
 import '../library_providers.dart';
 import '../library_widgets.dart';
 import 'home_media_card.dart';
+import 'home_resume_frame.dart';
 import 'home_tabs.dart';
 
 /// The video playlist actions of the Home and its Videos tab: New, Play, Shuffle, Rename and Delete,
@@ -224,7 +225,7 @@ class _VideoPlaylistsListState extends ConsumerState<VideoPlaylistsList> {
             key: const ValueKey('videos-video-playlists-more'),
             title: VideoPlaylistsList.seeMore,
             borderRadius: BorderRadius.zero,
-            trailing: const DovoIcon(DovoIcons.chevronDown, size: 20, color: DovoColors.chevron),
+            trailing: const DovoIcon(DovoIcons.chevronDown, size: DovoIconSizes.lg, color: DovoColors.chevron),
             onTap: () => setState(() => _shown += widget.pageSize),
           )
         else if (videoPlaylists.length > widget.pageSize)
@@ -232,7 +233,7 @@ class _VideoPlaylistsListState extends ConsumerState<VideoPlaylistsList> {
             key: const ValueKey('videos-video-playlists-less'),
             title: VideoPlaylistsList.seeLess,
             borderRadius: BorderRadius.zero,
-            trailing: const DovoIcon(DovoIcons.chevronUp, size: 20, color: DovoColors.chevron),
+            trailing: const DovoIcon(DovoIcons.chevronUp, size: DovoIconSizes.lg, color: DovoColors.chevron),
             onTap: () => setState(() => _shown = widget.pageSize),
           ),
       ],
@@ -285,28 +286,46 @@ class HomeVideoPlaylistCard extends StatelessWidget {
   }
 }
 
-/// A 2×2 mosaic of neutral item tiles with 2 pt gaps; missing cells stay placeholder grey.
+/// A 2×2 mosaic of available video thumbnails; cells past [items.length] or without an available
+/// local file fall back to the video playlist icon placeholder.
 class _Mosaic extends StatelessWidget {
   const _Mosaic({required this.items});
 
   final List<MediaRef> items;
 
+  static const _fallback = HomeMediaPlaceholder(
+    icon: DovoIcons.videoPlaylist,
+    iconSize: DovoIconSizes.md,
+  );
+
   @override
   Widget build(BuildContext context) {
-    Widget cell(int i) => i < items.length
-        ? HomeMediaPlaceholder(icon: mediaIcon(items[i]))
-        : const ColoredBox(color: DovoColors.mediaPlaceholder);
+    Widget cell(int i) {
+      if (i >= items.length) return _fallback;
+      return homeLocalMediaThumbnail(
+            items[i],
+            idPrefix: 'playlist',
+            fallbackIcon: DovoIcons.videoPlaylist,
+            fallbackIconSize: DovoIconSizes.md,
+          ) ??
+          _fallback;
+    }
+
     Widget row(int first) => Expanded(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [Expanded(child: cell(first)), const SizedBox(width: 2), Expanded(child: cell(first + 1))],
+            children: [
+              Expanded(child: cell(first)),
+              const SizedBox(width: DovoSpacing.xxs),
+              Expanded(child: cell(first + 1)),
+            ],
           ),
         );
     return ColoredBox(
       color: DovoColors.surface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [row(0), const SizedBox(height: 2), row(2)],
+        children: [row(0), const SizedBox(height: DovoSpacing.xxs), row(2)],
       ),
     );
   }

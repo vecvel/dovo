@@ -100,6 +100,13 @@ SharedKind? wifiShareKindOf(MediaItem item) => switch (item) {
       VideoMediaItem() => item.mimeType.startsWith('audio/') ? null : SharedKind.video,
     };
 
+/// Stable source keys of [items] that can be shared (used to detect when the user taps
+/// Share on Wi-Fi again for the exact same items without re-copying device assets or restarting).
+List<String> wifiShareSourceKeysOf(List<MediaItem> items) => [
+      for (final item in items)
+        if (wifiShareKindOf(item) != null) '${item.id.value}|${item.uri}',
+    ];
+
 /// The files of [items] (selection order) for a share, and what was left out.
 @immutable
 final class ResolvedWifiShare {

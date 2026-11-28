@@ -17,30 +17,27 @@ final libraryRepositoryProvider = Provider<LibraryRepository>((ref) {
   throw UnimplementedError('libraryRepositoryProvider must be initialized');
 });
 
-final playerControllerProvider =
-    StateNotifierProvider<PlayerController, PlayerState>((ref) {
-  final engine = ref.watch(playbackEngineProvider);
-  final sessionRepo = ref.watch(sessionRepositoryProvider);
-  final libraryRepo = ref.watch(libraryRepositoryProvider);
-  return PlayerController(engine, sessionRepo, libraryRepo, ref);
-});
+final playerControllerProvider = NotifierProvider<PlayerController, PlayerState>(
+  PlayerController.new,
+);
 
-final queueControllerProvider =
-    StateNotifierProvider<QueueController, QueueState>((ref) {
-  final playerCtrl = ref.watch(playerControllerProvider.notifier);
-  final libraryRepo = ref.watch(libraryRepositoryProvider);
-  return QueueController(playerCtrl, libraryRepo);
-});
+final queueControllerProvider = NotifierProvider<QueueController, QueueState>(
+  QueueController.new,
+);
 
 /// How far, in seconds, a double tap on the left or right of the video seeks.
-final doubleTapSeekProvider = StateNotifierProvider<DoubleTapSeekController, int>((ref) {
-  return DoubleTapSeekController(ref.watch(sessionRepositoryProvider));
-});
+final doubleTapSeekProvider = NotifierProvider<DoubleTapSeekController, int>(
+  DoubleTapSeekController.new,
+);
 
-class DoubleTapSeekController extends StateNotifier<int> {
-  DoubleTapSeekController(this._sessionRepo) : super(_sessionRepo.getDoubleTapSeekSeconds());
+class DoubleTapSeekController extends Notifier<int> {
+  DoubleTapSeekController([this._overrideSessionRepo]);
 
-  final SessionRepository _sessionRepo;
+  final SessionRepository? _overrideSessionRepo;
+  late final SessionRepository _sessionRepo = _overrideSessionRepo ?? ref.watch(sessionRepositoryProvider);
+
+  @override
+  int build() => _sessionRepo.getDoubleTapSeekSeconds();
 
   Future<void> set(int seconds) async {
     if (seconds <= 0 || seconds == state) return;

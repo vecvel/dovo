@@ -4,13 +4,20 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
 import 'player_controller.dart';
+import 'providers.dart';
 
-class QueueController extends StateNotifier<QueueState> {
-  final PlayerController _playerCtrl;
-  final LibraryRepository libraryRepo;
+class QueueController extends Notifier<QueueState> {
+  QueueController([this._overridePlayerCtrl, this._overrideLibraryRepo]);
+
+  final PlayerController? _overridePlayerCtrl;
+  final LibraryRepository? _overrideLibraryRepo;
+
+  late final PlayerController _playerCtrl = _overridePlayerCtrl ?? ref.read(playerControllerProvider.notifier);
+  late final LibraryRepository libraryRepo = _overrideLibraryRepo ?? ref.read(libraryRepositoryProvider);
   int _consecutiveFailures = 0;
 
-  QueueController(this._playerCtrl, this.libraryRepo) : super(const QueueState());
+  @override
+  QueueState build() => const QueueState();
 
   Future<void> playFrom(List<MediaRef> items, {int startIndex = 0}) async {
     if (items.isEmpty) return;

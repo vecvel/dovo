@@ -1559,8 +1559,9 @@ abstract final class DovoIcons {
       DovoIconPath.stroke('M16.6 7.4C16 5.6 14.2 4.5 12 4.5c-2.7 0-4.5 1.4-4.5 3.4 0 1.5.9 2.5 2.8 3.1M4 12h16M8 16.6c.5 1.8 2.3 2.9 4.4 2.9 2.7 0 4.6-1.4 4.6-3.5 0-.8-.3-1.5-.8-2'),
     ]),
     0xE138: DovoIconDrawing('eraser', [
-      DovoIconPath.stroke('M10.7 20 4.5 13.8a1.8 1.8 0 0 1 0-2.6l7.2-7.2a1.8 1.8 0 0 1 2.6 0l5.2 5.2a1.8 1.8 0 0 1 0 2.6L13.2 18.1M8.4 7.4l8.2 8.2'),
-      DovoIconPath.stroke('M8 20.5h12'),
+      DovoIconPath.stroke('M9.4 20 4.3 14.9a1.8 1.8 0 0 1 0-2.6l7.6-7.6a1.8 1.8 0 0 1 2.6 0l5.2 5.2a1.8 1.8 0 0 1 0 2.6L12.2 20z'),
+      DovoIconPath.stroke('M8.3 8.3 16.1 16.1'),
+      DovoIconPath.stroke('M12.2 20H19.5'),
     ]),
     0xE139: DovoIconDrawing('select', [
       DovoIconPath.stroke('M5.5 4.5l13 6-6 2-2 6zM12.5 12.5l6 6'),

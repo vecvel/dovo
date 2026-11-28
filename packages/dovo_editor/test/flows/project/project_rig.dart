@@ -11,6 +11,7 @@
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/app/editor_providers.dart';
 import 'package:dovo_editor/src/editor/actions/editor_action_registry.dart';
@@ -22,7 +23,6 @@ import 'package:dovo_editor/src/editor/inspector/inspector_host.dart';
 import 'package:dovo_editor/src/editor/layout/editor_layout.dart';
 import 'package:dovo_editor/src/editor/state/editor_controller.dart';
 import 'package:dovo_editor/src/editor/state/editor_state.dart';
-import 'package:dovo_editor/src/editor/state/plan_compiler_port.dart';
 import 'package:dovo_editor/src/editor/state/playhead_controller.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show EditSession;
@@ -207,25 +207,16 @@ class ProjectRig {
       repository: repo,
       overrides: [
         playheadProvider.overrideWith((ref, pid) => createPlayheadController(ref, pid, ticker: ticker, clock: () => Duration.zero)),
-        editorControllerProvider.overrideWith((ref, pid) {
-          final session = ref.watch(editorSessionProvider(pid));
-          final link = ref.keepAlive();
-          final controller = EditorController(
-            id: pid,
-            session: session,
-            repository: ref.read(projectRepositoryProvider),
-            engine: ref.read(editorEngineProvider),
-            prefs: ref.read(editorPrefsProvider),
-            compilers: ref.read(planCompilerPortProvider),
+        editorControllerProvider.overrideWith2(
+          (pid) => EditorController.forProject(
+            pid,
             planSyncFactory: (preview, compile) {
               final sync = CountingPlanSync(preview, compile: compile);
               rig.syncs.add(sync);
               return sync;
             },
-          );
-          controller.onReleased = link.close;
-          return controller;
-        }),
+          ),
+        ),
         ...overrides,
       ],
     );

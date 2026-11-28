@@ -9,7 +9,7 @@
 
 import 'package:material_ui/material_ui.dart' show Scaffold;
 import 'package:flutter/widgets.dart' hide AspectRatio;
-import 'package:flutter_riverpod/flutter_riverpod.dart' show Override;
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/editor/flows/import_media_sheet.dart';
 import 'package:dovo_editor/src/projects/new_project_sheet.dart';

@@ -150,9 +150,9 @@ final class HomeSelection {
 }
 
 /// The Home's selection: tap to toggle, select all in a group, drag-select ([DragSelectSession]).
-class HomeSelectionController extends StateNotifier<HomeSelection> {
-  /// An empty selection.
-  HomeSelectionController() : super(HomeSelection.empty);
+class HomeSelectionController extends Notifier<HomeSelection> {
+  @override
+  HomeSelection build() => HomeSelection.empty;
 
   /// Selects [item] when it isn't selected, otherwise deselects it.
   void toggle(MediaItem item) => state = state.contains(item) ? state.removing(item) : state.adding(item);
@@ -185,7 +185,7 @@ class HomeSelectionController extends StateNotifier<HomeSelection> {
 
 /// The Home's one selection across every tab.
 final homeSelectionProvider =
-    StateNotifierProvider<HomeSelectionController, HomeSelection>((ref) => HomeSelectionController());
+    NotifierProvider<HomeSelectionController, HomeSelection>(HomeSelectionController.new);
 
 /// One drag-select gesture over an ordered run of items (a grid or a list).
 ///

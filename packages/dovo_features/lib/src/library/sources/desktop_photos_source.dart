@@ -112,17 +112,27 @@ class DesktopPhotosState {
 }
 
 /// Discovers and scans the desktop photo roots.
-class DesktopPhotosController extends StateNotifier<DesktopPhotosState> {
+class DesktopPhotosController extends Notifier<DesktopPhotosState> {
   /// A controller over [resolver] and [scanner]; null [resolver] (not a desktop) keeps it empty.
-  DesktopPhotosController({required this.resolver, DesktopScanner? scanner})
-      : scanner = scanner ?? DesktopScanner(fs: resolver?.fs ?? const IoDesktopFs(), pathContext: resolver?.platform.pathContext),
-        super(const DesktopPhotosState());
+  DesktopPhotosController({DesktopRootResolver? resolver, bool useOverrideResolver = false, DesktopScanner? scanner})
+      : _overrideResolver = resolver,
+        _useOverrideResolver = useOverrideResolver,
+        _overrideScanner = scanner;
+
+  final DesktopRootResolver? _overrideResolver;
+  final bool _useOverrideResolver;
+  final DesktopScanner? _overrideScanner;
 
   /// Finds the Pictures folders and volumes; null on platforms without a desktop scan.
-  final DesktopRootResolver? resolver;
+  late final DesktopRootResolver? resolver =
+      _useOverrideResolver ? _overrideResolver : ref.watch(desktopRootResolverProvider);
 
   /// Walks each root read-only.
-  final DesktopScanner scanner;
+  late final DesktopScanner scanner = _overrideScanner ??
+      DesktopScanner(fs: resolver?.fs ?? const IoDesktopFs(), pathContext: resolver?.platform.pathContext);
+
+  @override
+  DesktopPhotosState build() => const DesktopPhotosState();
 
   final Map<String, DesktopScanCache> _caches = {};
   final List<DesktopRoot> _customRoots = [];
@@ -145,12 +155,12 @@ class DesktopPhotosController extends StateNotifier<DesktopPhotosState> {
     do {
       _again = false;
       await _refreshOnce();
-    } while (_again && mounted);
+    } while (_again && ref.mounted);
   }
 
   Future<void> _refreshOnce() async {
     final resolver = this.resolver;
-    if (resolver == null || !mounted) return;
+    if (resolver == null || !ref.mounted) return;
     state = state.copyWith(scanning: true);
     final discovered = await resolver.discover();
     final paths = {for (final r in discovered) r.path};
@@ -161,7 +171,7 @@ class DesktopPhotosController extends StateNotifier<DesktopPhotosState> {
     ];
     final previous = {for (final s in state.roots) s.root.id: s};
     // Show the current root list at once (a pulled drive disappears now), then fill in scans.
-    if (!mounted) return;
+    if (!ref.mounted) return;
     state = state.copyWith(
       roots: [for (final r in roots) previous[r.id] ?? DesktopRootStatus(root: r)],
       clearSelection: state.selectedRootId != null && !roots.any((r) => r.id == state.selectedRootId),
@@ -169,7 +179,7 @@ class DesktopPhotosController extends StateNotifier<DesktopPhotosState> {
     _caches.removeWhere((id, _) => !roots.any((r) => r.id == id));
     for (final root in roots) {
       final result = await scanner.scan(root, previous: _caches[root.id]);
-      if (!mounted) return;
+      if (!ref.mounted) return;
       _caches[root.id] = result.cache;
       state = state.copyWith(roots: [
         for (final s in state.roots)
@@ -178,7 +188,7 @@ class DesktopPhotosController extends StateNotifier<DesktopPhotosState> {
               : s,
       ]);
     }
-    if (mounted) state = state.copyWith(scanning: false);
+    if (ref.mounted) state = state.copyWith(scanning: false);
   }
 
   /// Adds the folder at [path] (dropped on the sidebar) as a root and scans it. Returns false when
@@ -200,7 +210,7 @@ class DesktopPhotosController extends StateNotifier<DesktopPhotosState> {
   Future<void> removeFolder(String rootId) async {
     final before = _customRoots.length;
     _customRoots.removeWhere((r) => r.id == rootId);
-    if (_customRoots.length == before || !mounted) return;
+    if (_customRoots.length == before || !ref.mounted) return;
     _caches.remove(rootId);
     state = state.copyWith(
       roots: [
@@ -230,6 +240,6 @@ final desktopRootResolverProvider = Provider<DesktopRootResolver?>((ref) {
 
 /// The desktop photos of the Photos tab and the sidebar shortcuts. Call
 /// `DesktopPhotosController.refresh` when the tab first shows and when the window regains focus.
-final desktopPhotosControllerProvider = StateNotifierProvider<DesktopPhotosController, DesktopPhotosState>(
-  (ref) => DesktopPhotosController(resolver: ref.watch(desktopRootResolverProvider)),
+final desktopPhotosControllerProvider = NotifierProvider<DesktopPhotosController, DesktopPhotosState>(
+  DesktopPhotosController.new,
 );

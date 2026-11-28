@@ -4,6 +4,9 @@
 // and the in-loop deblocking filter (8.6) on samples.
 
 import Foundation
+#if canImport(DovoMediaEngineKernels)
+import DovoMediaEngineKernels
+#endif
 
 enum Vc1Filters {
   // MARK: Overlap smoothing

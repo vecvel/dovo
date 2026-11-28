@@ -24,7 +24,7 @@ void main() {
     final rig = ControllerRig(repository: repo, id: empty.id);
     final container = ProviderContainer(overrides: [
       editorSessionProvider.overrideWith((ref, id) => rig.session),
-      editorControllerProvider.overrideWith((ref, id) => rig.controller),
+      editorControllerProvider.overrideWith2((id) => rig.controller),
     ]);
     addTearDown(container.dispose);
 

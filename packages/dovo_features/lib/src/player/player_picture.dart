@@ -5,28 +5,26 @@
 import 'dart:math' as math;
 
 import 'package:dovo_domain/dovo_domain.dart';
-import 'package:dovo_player/dovo_player.dart';
+import 'package:dovo_player/dovo_player.dart' show isNeutralVideoAdjust;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Whether the viewport draws the color adjustments over libmpv's picture (true where libmpv's own
-/// output has no video equalizer). Never on iOS: there the native engine adjusts the pictures
-/// itself (libmpv is not in the iOS app). Tests override it.
-final playerViewportDrawsColorsProvider =
-    Provider<bool>((ref) => !_isIOS && !MpvPlaybackEngine.appliesVideoAdjust);
+/// Whether the viewport draws the color adjustments over a fallback picture when its own output
+/// lacks a video equalizer. Never on iOS (the native engine adjusts pictures itself); tests override
+/// it.
+final playerViewportDrawsColorsProvider = Provider<bool>((ref) => false);
 
-/// Whether the viewport hides media_kit's Flutter subtitle view because libmpv draws the
-/// subtitles itself in the player's style (see [MpvPlaybackEngine.drawsSubtitles]). Tests override it.
-final playerEngineDrawsSubtitlesProvider = Provider<bool>((ref) => MpvPlaybackEngine.drawsSubtitles);
+/// Whether the active fallback engine draws subtitles itself in the player's style (Android's
+/// libass lacks system fonts so Flutter draws them there). Tests override it.
+final playerEngineDrawsSubtitlesProvider =
+    Provider<bool>((ref) => kIsWeb || defaultTargetPlatform != TargetPlatform.android);
 
-/// Whether the engine can do night mode and loudness normalization (the bundled libmpv lacks the
-/// dynamics filters on macOS; on iOS the native engine has its own); Settings offers them only
-/// then. Tests override it.
-final playerAudioDynamicsProvider = Provider<bool>((ref) => _isIOS || MpvPlaybackEngine.supportsAudioDynamics);
-
-bool get _isIOS => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+/// Whether the engine supports night mode and loudness normalization (the bundled libmpv lacks the
+/// dynamics filters on macOS; on iOS the native engine has its own). Tests override it.
+final playerAudioDynamicsProvider =
+    Provider<bool>((ref) => kIsWeb || defaultTargetPlatform != TargetPlatform.macOS);
 
 /// A 4×5 color matrix (Flutter's [ColorFilter.matrix] layout, offsets on a 0–255 scale) for
 /// [adjust], following libmpv's controls (each -100…100): hue turns the colors up to ±180°,

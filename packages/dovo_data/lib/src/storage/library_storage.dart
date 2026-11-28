@@ -48,6 +48,13 @@ class LibraryStorage {
     return dir;
   }
 
+  /// Whether [path] lives inside the app's persistent [deviceDirectory] on mobile.
+  Future<bool> isInDeviceDirectory(String path) async {
+    final docs = await deviceDirectory();
+    if (docs == null) return false;
+    return p.isWithin(_canonical(docs.path), _canonical(path));
+  }
+
   /// Moves picked temporary files into `<Documents>/Imported` on iOS/Android and returns
   /// the new paths in the same order. Never throws: a file that can't be moved keeps its
   /// original path. On desktop the input is returned unchanged.

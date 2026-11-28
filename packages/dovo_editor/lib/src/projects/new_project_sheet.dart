@@ -308,7 +308,7 @@ class _NewProjectSheetState extends ConsumerState<NewProjectSheet> {
   }
 
   bool get _allow2160 {
-    final caps = ref.read(editorCapabilitiesProvider).valueOrNull;
+    final caps = ref.read(editorCapabilitiesProvider).value;
     return caps != null && caps.maxExportSize.shortestSide >= 2160;
   }
 

@@ -13,7 +13,7 @@ import 'package:dovo_features/media_rewrap.dart';
 // ignore: implementation_imports
 import 'package:dovo_features/flags.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 
 /// [MediaRewrapPort] over dovo_player's [MediaRewrapper].
 final class NativeMediaRewrapPort implements MediaRewrapPort {

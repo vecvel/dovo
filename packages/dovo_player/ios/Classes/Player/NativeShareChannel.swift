@@ -18,6 +18,8 @@ final class NativeShareChannel: NSObject, FlutterStreamHandler {
   private var server: NativeShareServer?
   private let browser = NativeShareBrowser()
   private var foreground: NSObjectProtocol?
+  private var background: NSObjectProtocol?
+  private var bgTask: UIBackgroundTaskIdentifier = .invalid
 
   /// While a share is on the phone doesn't lock by itself (a locked phone stops serving).
   private var sharing = false {
@@ -39,10 +41,16 @@ final class NativeShareChannel: NSObject, FlutterStreamHandler {
     super.init()
     methods.setMethodCallHandler { [weak self] call, result in self?.handle(call, result) }
     events.setStreamHandler(self)
-    // A share survives a trip to the background: the listener opens again on return.
+    // Keep the share server alive briefly across app switches (e.g. copying the link to another
+    // app or opening Safari), and revive it on return if iOS suspended it.
     foreground = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification,
                                                         object: nil, queue: .main) { [weak self] _ in
+      self?.endBackgroundTask()
       self?.server?.revive()
+    }
+    background = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification,
+                                                        object: nil, queue: .main) { [weak self] _ in
+      self?.beginBackgroundTask()
     }
     browser.onChange = { [weak self] shares in
       self?.send(["type": "nearby", "shares": shares.map {
@@ -52,8 +60,24 @@ final class NativeShareChannel: NSObject, FlutterStreamHandler {
     }
   }
 
+  private func beginBackgroundTask() {
+    guard sharing, bgTask == .invalid else { return }
+    bgTask = UIApplication.shared.beginBackgroundTask(withName: "dovo.wifi.share") { [weak self] in
+      self?.endBackgroundTask()
+    }
+  }
+
+  private func endBackgroundTask() {
+    guard bgTask != .invalid else { return }
+    let task = bgTask
+    bgTask = .invalid
+    UIApplication.shared.endBackgroundTask(task)
+  }
+
   private func teardown() {
     if let foreground { NotificationCenter.default.removeObserver(foreground) }
+    if let background { NotificationCenter.default.removeObserver(background) }
+    endBackgroundTask()
     server?.stop()
     server = nil
     sharing = false
@@ -86,7 +110,8 @@ final class NativeShareChannel: NSObject, FlutterStreamHandler {
       }
       guard !items.isEmpty else { return result(FlutterError(code: "args", message: nil, details: nil)) }
       server?.stop()
-      let content = NativeShareServer.Content(title: args["title"] as? String ?? "", items: items)
+      let watchTogether = args["watchTogether"] as? Bool ?? false
+      let content = NativeShareServer.Content(title: args["title"] as? String ?? "", items: items, watchTogether: watchTogether)
       let made = NativeShareServer(content: content, hostName: args["hostName"] as? String ?? UIDevice.current.name)
       made.onEvent = { [weak self] event in self?.send(event) }
       made.setViewerControl(args["viewerControl"] as? Bool ?? false)
@@ -107,11 +132,15 @@ final class NativeShareChannel: NSObject, FlutterStreamHandler {
       server?.stop()
       server = nil
       sharing = false
+      endBackgroundTask()
       browser.ownShareId = nil
       result(nil)
     case "updatePlayback":
       server?.updatePlayback(playing: args["playing"] as? Bool ?? false, positionMs: args["positionMs"] as? Int ?? 0,
                              rate: args["rate"] as? Double ?? 1)
+      result(nil)
+    case "setWatchTogether":
+      server?.setWatchTogether(args["active"] as? Bool ?? false)
       result(nil)
     case "answerJoin":
       if let id = args["id"] as? String { server?.answerJoin(id, allow: args["allow"] as? Bool ?? false) }

@@ -5,7 +5,7 @@
 // newer than this build opens read-only (the v1.1 D-12 rule applied to the library). Each step and
 // its version bump run in one transaction.
 
-import 'package:sqlite3/sqlite3.dart';
+import 'package:dovo_sqlite/dovo_sqlite.dart';
 
 import 'library_schema.dart';
 

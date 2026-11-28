@@ -14,7 +14,7 @@ import '../files/library_store_providers.dart';
 import 'import_pickers.dart';
 
 /// The picker of the import sheet; the app root overrides it ([NativeImportPicker] on iOS, macOS
-/// and Android; [CallbackImportPicker] over `file_selector` on Windows and Linux). Null: the
+/// and Android; [CallbackImportPicker] over `DovoPlatform.files` on Windows and Linux). Null: the
 /// sheet's source buttons are disabled.
 final importPickerProvider = Provider<ImportPicker?>((ref) => null);
 

@@ -26,7 +26,7 @@
 //   ready, `ExportSheet.showIfPending` looks at `activeJobs()` once: a running export shows its
 //   progress, a resumable one "Resume export", an interrupted one or one that finished while away
 //   its one-shot notice (consumed when the sheet closes). Background media jobs (reverse, freeze,
-//   proxies) are re-queued by the session itself (`createEditorController`).
+//   proxies) are re-queued by the session itself (`EditorController.forProject`).
 // * Navigation callbacks come from the router (INT-02): `onClose` leaves the editor after the
 //   close flush, `onOpenProjects` is "Go to Projects" (null hides it).
 
@@ -36,6 +36,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart' show Scaffold;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:dovo_editor_core/model.dart' show ProjectId, TimeUs;
 import 'package:dovo_editor_core/store.dart' show ProjectRepository, ProjectSummary, StoreFailure, StoreFailureKind;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
@@ -80,7 +81,7 @@ final editorShellProvider = Provider.autoDispose.family<EditorShellDelegate, Pro
   name: 'editorShellProvider',
 );
 
-Object? _controllerOrNull(Ref<Object?> ref, ProjectId id) {
+Object? _controllerOrNull(Ref ref, ProjectId id) {
   try {
     return ref.watch(editorControllerProvider(id).notifier);
     // The placeholder factory (D-33) throws until UX-08 lands; any other failure propagates.

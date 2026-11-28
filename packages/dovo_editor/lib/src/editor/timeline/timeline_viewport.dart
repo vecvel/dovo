@@ -794,7 +794,7 @@ class TimelineViewportController extends ChangeNotifier {
 /// It is not kept alive on its own: zoom and scroll live in the project's ViewState, so the view is
 /// written there when the last listener goes away and restored (`restore`) by the timeline when a
 /// new controller is created.
-TimelineViewportController createViewportController(Ref<Object?> ref, ProjectId id) {
+TimelineViewportController createViewportController(Ref ref, ProjectId id) {
   final prefs = ref.read(editorPrefsProvider);
   PlayheadFollowMode deviceDefault() =>
       TimelineViewportController.defaultModeFor(defaultTargetPlatform, centerPlayheadOnTouch: prefs.centerPlayheadOnTouch);

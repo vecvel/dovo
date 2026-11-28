@@ -3,7 +3,7 @@
 // The import sheet's pickers and the native copier (BUILD_PLAN HOM-20, ARCH v1.2 §5.6): picker
 // results become import sources (only files inside the staging directory are staged copies, so a
 // user's original is never deleted), a cancelled pick is empty, an unsupported picker is reported,
-// the desktop picker wraps file_selector paths, and a platform URI is imported end to end through
+// the desktop picker wraps DovoPlatform.files paths, and a platform URI is imported end to end through
 // the plugin's streamed copy (resumable offset, progress, error mapping, grant release).
 //
 // The root package reaches dovo_library and dovo_library_native through dovo_features.

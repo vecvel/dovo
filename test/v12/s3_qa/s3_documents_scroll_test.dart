@@ -82,8 +82,8 @@ void main() {
     position.jumpTo(0);
     await tester.pump();
     // (The Home's Sort and filter sheet sets the type.)
-    ProviderScope.containerOf(tester.element(find.byType(DocumentsTab))).read(homeTabOptionsProvider(HomeTab.documents).notifier).state =
-        const HomeTabOptions(documentKind: DocumentKind.pdf);
+    ProviderScope.containerOf(tester.element(find.byType(DocumentsTab))).read(homeTabOptionsProvider(HomeTab.documents).notifier).set(
+        const HomeTabOptions(documentKind: DocumentKind.pdf));
     await pumpFrames(tester);
     final pdfPosition = tester.state<ScrollableState>(find.descendant(
       of: find.byKey(const PageStorageKey('library-documents-tab')),

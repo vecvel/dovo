@@ -73,7 +73,14 @@ class _StorageCache {
   final Map<String, StorageContributorUsage> contributors;
 }
 
-final _storageCacheProvider = StateProvider<_StorageCache>((ref) => const _StorageCache());
+final _storageCacheProvider = NotifierProvider<_StorageCacheNotifier, _StorageCache>(_StorageCacheNotifier.new);
+
+class _StorageCacheNotifier extends Notifier<_StorageCache> {
+  @override
+  _StorageCache build() => const _StorageCache();
+
+  void set(_StorageCache value) => state = value;
+}
 
 /// One row of the screen.
 class _Row {
@@ -148,8 +155,8 @@ class _DovoStorageScreenState extends ConsumerState<DovoStorageScreen> {
   }
 
   void _remember() {
-    ref.read(_storageCacheProvider.notifier).state =
-        _StorageCache(usage: _usage, inventory: _inventory, contributors: Map.of(_contributorUsage));
+    ref.read(_storageCacheProvider.notifier).set(
+        _StorageCache(usage: _usage, inventory: _inventory, contributors: Map.of(_contributorUsage)));
   }
 
   void _cancelContributors() {

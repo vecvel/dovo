@@ -826,7 +826,13 @@ final class FileProjectRepository implements ProjectRepository {
     final w = _writer;
     if (w != null) await (await w).close();
     for (final c in [..._listeners]) {
-      await c.close();
+      // A paused subscriber (for example Riverpod 3 pausing an unlistened StreamProvider) never
+      // drains `await c.close()`, so avoid deadlocking repository disposal on it.
+      if (c.isPaused) {
+        unawaited(c.close());
+      } else {
+        await c.close();
+      }
     }
   }
 

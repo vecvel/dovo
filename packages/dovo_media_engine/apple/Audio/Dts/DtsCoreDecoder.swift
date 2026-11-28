@@ -10,6 +10,9 @@
 
 import CoreMedia
 import Foundation
+#if canImport(DovoMediaEngineKernels)
+import DovoMediaEngineKernels
+#endif
 
 /// A DTS prefix code, decoded with one 16-bit peek and a walk down a flat binary tree.
 struct DtsHuffman {

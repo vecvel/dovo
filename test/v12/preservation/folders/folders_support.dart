@@ -7,7 +7,7 @@
 // `Clip 10`), a phone "device storage" folder, the places the Folders section lives (the `Home`
 // tab and the Folders screen), pump
 // helpers for the Home, the folder screen and the whole app (for drag-and-drop and `dovo://`
-// links), and a fake of the desktop_drop channel that delivers a drop the way the native side does.
+// links), and a fake of the dovo/platform_drop channel that delivers a drop the way the native side does.
 
 import 'dart:io';
 
@@ -347,15 +347,15 @@ MediaRef? playerMedia(WidgetTester tester) {
   return ProviderScope.containerOf(tester.element(player)).read(playerControllerProvider).currentMediaRef;
 }
 
-/// Delivers a drag of [paths] entering at [at] and dropping there, exactly as the desktop_drop
-/// native side sends it (`entered`, then `performOperation`), then lets the disk reads finish.
+/// Delivers a drag of [paths] entering at [at] and dropping there, matching `dovo/platform_drop`
+/// (`entered`, then `dropped`), then lets the disk reads finish.
 Future<void> dropPaths(WidgetTester tester, List<String> paths, {Offset at = const Offset(640, 400)}) async {
   const codec = StandardMethodCodec();
   final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   Future<void> send(String method, Object arguments) =>
-      messenger.handlePlatformMessage('desktop_drop', codec.encodeMethodCall(MethodCall(method, arguments)), (_) {});
+      messenger.handlePlatformMessage('dovo/platform_drop', codec.encodeMethodCall(MethodCall(method, arguments)), (_) {});
   await send('entered', [at.dx, at.dy]);
   await tester.pump();
-  await send('performOperation', paths);
+  await send('dropped', {'x': at.dx, 'y': at.dy, 'paths': paths});
   await settleDisk(tester, ms: 250);
 }

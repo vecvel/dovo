@@ -9,10 +9,42 @@
 
 import 'dart:io';
 
+import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_library/dovo_library.dart' show incomingLocalPath;
+import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoIconSizes;
 import 'package:flutter/widgets.dart';
 
 import '../../player/resume_frames.dart';
+import '../library_format.dart' show mediaIcon;
+import '../thumbs/library_thumbnail.dart';
+import '../thumbs/thumb_key.dart' show ThumbSourceKind;
 import 'home_media_card.dart' show HomeMediaPlaceholder;
+
+/// Builds a [LibraryThumbnail] for an available local [media] item, or null for remote links and
+/// missing files. Used by Continue Watching cards and Video Playlist mosaic cells.
+Widget? homeLocalMediaThumbnail(
+  MediaRef media, {
+  required String idPrefix,
+  IconData? fallbackIcon,
+  double fallbackIconSize = DovoIconSizes.lg,
+}) {
+  if (media.isRemote) return null;
+  final path = incomingLocalPath(media.pathOrUri);
+  if (path == null) return null;
+  DateTime modified;
+  try {
+    modified = File(path).lastModifiedSync();
+  } on Object {
+    return null;
+  }
+  return LibraryThumbnail(
+    itemId: '$idPrefix:$path',
+    source: path,
+    modifiedAt: modified,
+    kind: ThumbSourceKind.media,
+    placeholder: HomeMediaPlaceholder(icon: fallbackIcon ?? mediaIcon(media), iconSize: fallbackIconSize),
+  );
+}
 
 /// The picture of a Continue watching card: the resume [frame] when there is one (links too),
 /// else [library] (the library thumbnail of a local file), else null (the card draws the

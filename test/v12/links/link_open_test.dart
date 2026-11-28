@@ -352,5 +352,29 @@ void main() {
       await tester.pumpAndSettle();
       await finish(tester);
     });
+
+    testWidgets('openSharedFiles plays video without recording Continue Watching history', (tester) async {
+      final played = <MediaRef>[];
+      await tester.pumpWidget(ProviderScope(
+        child: MaterialApp(
+          home: Consumer(
+            builder: (context, ref, _) => TextButton(
+              onPressed: () => openSharedFiles(
+                context,
+                ref.read,
+                const [LinkFile(path: '/tmp/shared/clip.mp4', name: 'clip.mp4', url: '/tmp/shared/clip.mp4', mimeType: 'video/mp4')],
+                play: played.add,
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('open'));
+      await tester.pump();
+      expect(played, hasLength(1));
+      expect(played.single.pathOrUri, '/tmp/shared/clip.mp4');
+      expect(played.single.recordHistory, isFalse);
+    });
   });
 }

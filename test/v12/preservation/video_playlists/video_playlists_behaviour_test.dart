@@ -13,6 +13,7 @@ import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_features/dovo_features.dart' show HomeMediaCard;
 import 'package:dovo_features/src/library/library_widgets.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:material_ui/material_ui.dart' hide RepeatMode;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -349,13 +350,14 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets('P-4: drag the handle to reorder; the order is stored', (tester) async {
+    testWidgets('P-4: hold and drag a row to reorder; the order is stored', (tester) async {
       final env = await pumpVideoPlaylistScreen(tester, tree: tree);
       expect(titles(tester), [for (final m in trip) m.title]);
-      final handle = find.byIcon(DovoIcons.dragHandle).first;
-      final rowHeight = tester.getSize(find.byType(DovoLibraryRow).first).height;
-      final gesture = await tester.startGesture(tester.getCenter(handle));
-      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.byIcon(DovoIcons.dragHandle), findsNothing);
+      final firstRow = find.byType(DovoLibraryRow).first;
+      final rowHeight = tester.getSize(firstRow).height;
+      final gesture = await tester.startGesture(tester.getCenter(firstRow));
+      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
       // Two rows down: the first row takes the third place (equal rows put 2.5 on a boundary).
       for (var i = 0; i < 8; i++) {
         await gesture.moveBy(Offset(0, rowHeight * 0.25));

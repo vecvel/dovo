@@ -29,6 +29,7 @@ import 'package:dovo_library_native/dovo_library_native.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../library_test_utils.dart';
@@ -130,7 +131,7 @@ List<Override> _overrides({List<PhotoGridItem> photos = const [], SystemPhotoLib
       dovoPhotoItemsProvider.overrideWithValue(photos),
       systemPhotoLibraryProvider.overrideWithValue(system),
       systemPhotosControllerProvider.overrideWith(
-        (ref) => SystemPhotosController(library: system, platform: system == null ? null : SystemPhotoPlatform.photoKit),
+        () => SystemPhotosController(library: system, platform: system == null ? null : SystemPhotoPlatform.photoKit),
       ),
       desktopRootResolverProvider.overrideWithValue(null),
       if (prefs != null) sortPreferenceStoreProvider.overrideWithValue(prefs),

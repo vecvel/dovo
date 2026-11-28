@@ -9,6 +9,7 @@
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_player/dovo_player.dart';
+import 'package:dovo_player_mpv/dovo_player_mpv.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/player/player_native_state.dart';
 import 'package:dovo_features/src/player/player_options.dart'
@@ -363,12 +364,15 @@ void main() {
     test('a saved "off" reaches the engine once loaded', () async {
       SharedPreferences.setMockInitialValues({playerAutoPipKey: false});
       final sent = <bool>[];
-      final autoPip = PlayerAutoPip(apply: (on) async => sent.add(on));
+      final container = ProviderContainer(
+        overrides: [playerAutoPipProvider.overrideWith(() => PlayerAutoPip(apply: (on) async => sent.add(on)))],
+      );
+      addTearDown(container.dispose);
+      container.listen(playerAutoPipProvider, (_, __) {});
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
-      expect(autoPip.state, isFalse);
+      expect(container.read(playerAutoPipProvider), isFalse);
       expect(sent, [false]);
-      autoPip.dispose();
     });
   });
 
@@ -514,16 +518,16 @@ void main() {
 
     test('the native state follows the snapshots and ignores position ticks', () async {
       final engine = _HybridFake();
-      final notifier = PlayerNativeStateNotifier(engine);
+      final container = ProviderContainer(overrides: [playbackEngineProvider.overrideWithValue(engine)]);
       final seen = <PlayerNativeState>[];
-      notifier.addListener(seen.add, fireImmediately: false);
+      container.listen<PlayerNativeState>(playerNativeStateProvider, (_, next) => seen.add(next));
       engine.emitMockSnapshot(const PlayerSnapshot(engineKind: PlaybackEngineKind.avPlayer, pipPossible: true));
       engine.emitMockSnapshot(const PlayerSnapshot(
           engineKind: PlaybackEngineKind.avPlayer, pipPossible: true, position: Duration(seconds: 1)));
       await Future<void>.delayed(Duration.zero);
       expect(seen, [const PlayerNativeState(engineKind: PlaybackEngineKind.avPlayer, pipPossible: true)]);
-      expect(notifier.state.offersPip, isTrue);
-      notifier.dispose();
+      expect(container.read(playerNativeStateProvider).offersPip, isTrue);
+      container.dispose();
       await engine.dispose();
     });
   });

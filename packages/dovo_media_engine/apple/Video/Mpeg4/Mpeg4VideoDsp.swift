@@ -14,6 +14,9 @@
 
 import CoreVideo
 import Foundation
+#if canImport(DovoMediaEngineKernels)
+import DovoMediaEngineKernels
+#endif
 
 /// One plane with [border] replicated samples on every side.
 struct M4vPlane {

@@ -29,6 +29,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:dovo_editor_core/formats.dart' show FontScript;
 import 'package:dovo_editor_core/model.dart' show EditProject, ProjectId;
 import 'package:dovo_editor_core/store.dart';
@@ -303,22 +304,37 @@ final class FontLibraryState {
 }
 
 /// The library controller (file header).
-class FontLibraryController extends StateNotifier<FontLibraryState> {
+class FontLibraryController extends Notifier<FontLibraryState> {
   /// Creates a controller over [store] (null: the library is unavailable), registering fonts through
   /// [register].
   FontLibraryController({FontLibraryStore? store, FontBytesRegistrar register = registerFontWithEngine})
-      : _store = store,
-        _register = register,
-        super(store == null ? FontLibraryState.unavailable : const FontLibraryState(available: true)) {
-    final s = store;
-    if (s == null) return;
-    _loader = FontLoader(read: s.readFontBytes, register: register)..addListener(_syncLoads);
-    unawaited(refresh());
-  }
+      : _overrideStore = store,
+        _overrideRegister = register,
+        _fromRef = false;
 
-  final FontLibraryStore? _store;
-  final FontBytesRegistrar _register;
+  FontLibraryController._fromRef()
+      : _overrideStore = null,
+        _overrideRegister = null,
+        _fromRef = true;
+
+  final FontLibraryStore? _overrideStore;
+  final FontBytesRegistrar? _overrideRegister;
+  final bool _fromRef;
+  late final FontLibraryStore? _store = _fromRef ? ref.watch(fontLibraryStoreOrNullProvider) : _overrideStore;
+  late final FontBytesRegistrar _register =
+      _fromRef ? ref.watch(fontRegistrarProvider) : (_overrideRegister ?? registerFontWithEngine);
   FontLoader? _loader;
+
+  @override
+  FontLibraryState build() {
+    ref.onDispose(_disposeController);
+    final s = _store;
+    if (s != null && _loader == null) {
+      _loader = FontLoader(read: s.readFontBytes, register: _register)..addListener(_syncLoads);
+      unawaited(Future.microtask(refresh));
+    }
+    return s == null ? FontLibraryState.unavailable : const FontLibraryState(available: true);
+  }
 
   /// The store, or null when unavailable.
   FontLibraryStore? get store => _store;
@@ -328,7 +344,7 @@ class FontLibraryController extends StateNotifier<FontLibraryState> {
 
   void _syncLoads() {
     final l = _loader;
-    if (l == null || !mounted) return;
+    if (l == null || !ref.mounted) return;
     final loading = {
       for (final f in state.fonts)
         if (l.stateOf(f.id) == FontLoadState.loading) f.id,
@@ -342,9 +358,9 @@ class FontLibraryController extends StateNotifier<FontLibraryState> {
     if (s == null) return;
     try {
       final fonts = await s.list();
-      if (mounted) state = state.copyWith(ready: true, fonts: fonts, error: false);
+      if (ref.mounted) state = state.copyWith(ready: true, fonts: fonts, error: false);
     } on Object {
-      if (mounted) state = state.copyWith(ready: true, error: true);
+      if (ref.mounted) state = state.copyWith(ready: true, error: true);
     }
   }
 
@@ -450,12 +466,11 @@ class FontLibraryController extends StateNotifier<FontLibraryState> {
     }
   }
 
-  @override
-  void dispose() {
+  void _disposeController() {
     _loader
       ?..removeListener(_syncLoads)
       ..dispose();
-    super.dispose();
+    _loader = null;
   }
 }
 
@@ -469,6 +484,8 @@ final fontLibraryStoreOrNullProvider = Provider<FontLibraryStore?>((ref) {
     return ref.watch(fontLibraryProvider);
   } on EditorNotConfiguredError {
     // AIS-37 wires the provider; until then a wired runtime gets a store over its roots.
+  } on ProviderException catch (e) {
+    if (e.exception is! EditorNotConfiguredError) rethrow;
   }
   final runtime = ref.watch(editorRuntimeProvider);
   if (runtime == null) return null;
@@ -476,8 +493,8 @@ final fontLibraryStoreOrNullProvider = Provider<FontLibraryStore?>((ref) {
 }, name: 'fontLibraryStoreOrNullProvider');
 
 /// The app-level font library controller.
-final fontLibraryControllerProvider = StateNotifierProvider<FontLibraryController, FontLibraryState>(
-  (ref) => FontLibraryController(store: ref.watch(fontLibraryStoreOrNullProvider), register: ref.watch(fontRegistrarProvider)),
+final fontLibraryControllerProvider = NotifierProvider<FontLibraryController, FontLibraryState>(
+  FontLibraryController._fromRef,
   name: 'fontLibraryControllerProvider',
 );
 
@@ -492,6 +509,9 @@ final fontPicksProvider = Provider<FontPicks?>((ref) {
   try {
     return FontPicks(ref.watch(editorPrefsProvider));
   } on EditorNotConfiguredError {
+    return null;
+  } on ProviderException catch (e) {
+    if (e.exception is! EditorNotConfiguredError) rethrow;
     return null;
   }
 }, name: 'fontPicksProvider');

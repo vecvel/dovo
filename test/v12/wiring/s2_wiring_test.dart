@@ -41,6 +41,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:dovo_features/src/library/selection/device_actions.dart' show deviceSelectionGroup;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -170,7 +171,7 @@ void main() {
       await app.dispose();
     });
 
-    testWidgets('Windows and Linux get the file_selector picker and the save-dialog port, no share', (tester) async {
+    testWidgets('Windows and Linux get the DovoPlatform.files picker and the save-dialog port, no share', (tester) async {
       useSurface(tester, const TestSurface(Size(1280, 800), 1.0));
       final app = await _pumpApp(tester, platform: TargetPlatform.linux);
       final c = app.container;

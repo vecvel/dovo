@@ -794,7 +794,7 @@ final thumbnailCacheProvider = Provider.autoDispose.family<ThumbnailCache, Proje
   (ref, id) {
     final engine = ref.watch(editorEngineProvider);
     final session = ref.watch(editorSessionProvider(id));
-    final low = ref.read(editorCapabilitiesProvider).valueOrNull?.lowMemoryDevice ?? false;
+    final low = ref.read(editorCapabilitiesProvider).value?.lowMemoryDevice ?? false;
     final cache = ThumbnailCache(source: engine.thumbnails, resolve: sessionThumbnailResolver(session), lowMemoryDevice: low);
     final signals = engine.signals.listen((signal) {
       if (signal is MemoryWarningSignal) cache.onMemoryPressure();

@@ -14,15 +14,15 @@
 //   | Provider                         | Factory                          | Owner |
 //   |----------------------------------|----------------------------------|-------|
 //   | editorSessionProvider            | createEditorSession              | UX-08 |
-//   | editorControllerProvider         | createEditorController           | UX-08 |
+//   | editorControllerProvider         | EditorController.forProject      | UX-08 |
 //   | playheadProvider                 | createPlayheadController         | UX-14 |
 //   | transportProvider                | createTransportController        | UX-14 |
 //   | viewportProvider                 | createViewportController         | UX-09 |
 //   | interactionProvider              | createInteractionController      | UX-13 |
 //   | timelineSnapshotProvider         | buildTimelineSnapshot            | UX-10 |
-//   | exportControllerProvider         | createExportController           | UX-39 |
-//   | autoCaptionsControllerProvider   | createAutoCaptionsController     | UX-37 |
-//   | relinkControllerProvider         | createRelinkController           | UX-40 |
+//   | exportControllerProvider         | ExportController.forProject      | UX-39 |
+//   | autoCaptionsControllerProvider   | AutoCaptionsController.forProject| UX-37 |
+//   | relinkControllerProvider         | RelinkController.forProject      | UX-40 |
 //
 // App-level providers that are not in ARCH §17.3 (projects controller, launcher, clipboard,
 // caches) are declared by their owners in their own files.
@@ -109,6 +109,7 @@ final editorPrefsProvider = Provider<EditorPrefs>(
 /// See ARCH §17.3, §12.5.
 final editorCapabilitiesProvider = FutureProvider<EditorCapabilities>(
   (ref) => ref.watch(editorEngineProvider).capabilities(),
+  retry: (_, __) => null,
   name: 'editorCapabilitiesProvider',
 );
 
@@ -155,8 +156,8 @@ final editorSessionProvider = Provider.autoDispose.family<EditorSession, Project
 /// The editor controller and its `EditorState`.
 ///
 /// See ARCH §17.3.
-final editorControllerProvider = StateNotifierProvider.autoDispose.family<EditorController, EditorState, ProjectId>(
-  (ref, id) => createEditorController(ref, id),
+final editorControllerProvider = NotifierProvider.autoDispose.family<EditorController, EditorState, ProjectId>(
+  EditorController.forProject,
   name: 'editorControllerProvider',
 );
 
@@ -204,23 +205,23 @@ final timelineSnapshotProvider = Provider.autoDispose.family<TimelineSnapshot, P
 /// The export flow.
 ///
 /// See ARCH §17.3, §14.1.
-final exportControllerProvider = StateNotifierProvider.autoDispose.family<ExportController, ExportUiState, ProjectId>(
-  (ref, id) => createExportController(ref, id),
+final exportControllerProvider = NotifierProvider.autoDispose.family<ExportController, ExportUiState, ProjectId>(
+  ExportController.forProject,
   name: 'exportControllerProvider',
 );
 
 /// The Auto captions flow.
 ///
 /// See ARCH §17.3, §16.
-final autoCaptionsControllerProvider = StateNotifierProvider.autoDispose.family<AutoCaptionsController, AutoCaptionsState, ProjectId>(
-  (ref, id) => createAutoCaptionsController(ref, id),
+final autoCaptionsControllerProvider = NotifierProvider.autoDispose.family<AutoCaptionsController, AutoCaptionsState, ProjectId>(
+  AutoCaptionsController.forProject,
   name: 'autoCaptionsControllerProvider',
 );
 
 /// The relink flow.
 ///
 /// See ARCH §17.3, §9.3.
-final relinkControllerProvider = StateNotifierProvider.autoDispose.family<RelinkController, RelinkState, ProjectId>(
-  (ref, id) => createRelinkController(ref, id),
+final relinkControllerProvider = NotifierProvider.autoDispose.family<RelinkController, RelinkState, ProjectId>(
+  RelinkController.forProject,
   name: 'relinkControllerProvider',
 );
