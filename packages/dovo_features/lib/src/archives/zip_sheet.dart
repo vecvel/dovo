@@ -5,11 +5,13 @@ import 'package:dovo_data/dovo_data.dart' show VideoPlaylistException;
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../library/file_actions/file_action_providers.dart';
+import '../controllers/providers.dart' show dovoOpenPlayerProvider;
 import '../library/files/library_store_providers.dart';
 import '../library/filters/entry_widgets.dart' show formatFileSize;
 import '../library/import/import_providers.dart';
@@ -42,6 +44,7 @@ Future<bool> openArchiveInspector(
   ZipInspection? initialInspection,
   VoidCallback? onDownloadRemoteArchive,
   VoidCallback? onProxyReleased,
+  VoidCallback? onOpenPlayer,
 }) async {
   assert(localFile != null || remoteUri != null);
   final resolvedName = archiveName ??
@@ -65,6 +68,7 @@ Future<bool> openArchiveInspector(
       initialInspection: initialInspection,
       onDownloadRemoteArchive: onDownloadRemoteArchive,
       onProxyReleased: onProxyReleased,
+      onOpenPlayer: onOpenPlayer,
     ),
   );
   return retained == true;
@@ -82,6 +86,7 @@ class _ArchiveInspectorSheet extends ConsumerStatefulWidget {
     required this.initialInspection,
     required this.onDownloadRemoteArchive,
     required this.onProxyReleased,
+    required this.onOpenPlayer,
   });
 
   final File? localFile;
@@ -94,6 +99,7 @@ class _ArchiveInspectorSheet extends ConsumerStatefulWidget {
   final ZipInspection? initialInspection;
   final VoidCallback? onDownloadRemoteArchive;
   final VoidCallback? onProxyReleased;
+  final VoidCallback? onOpenPlayer;
 
   @override
   ConsumerState<_ArchiveInspectorSheet> createState() =>
@@ -184,14 +190,27 @@ class _ArchiveInspectorSheetState extends ConsumerState<_ArchiveInspectorSheet> 
     setState(() => _busy = true);
     try {
       final groupKey = 'archive_${DateTime.now().microsecondsSinceEpoch}';
-      final refs = await ZipStreamProxy.instance.registerMediaSequence(
-        source,
-        info.orderedVideos,
-        archiveTitle: widget.archiveName,
-        groupKey: groupKey,
-        ownSource: true,
-        onRelease: widget.onProxyReleased,
-      );
+      final List<MediaRef> refs;
+      if (info.orderedVideos.length > 1 && defaultTargetPlatform == TargetPlatform.iOS) {
+        final merged = await ZipStreamProxy.instance.registerMergedStream(
+          source,
+          info.orderedVideos,
+          archiveTitle: widget.archiveName,
+          groupKey: groupKey,
+          ownSource: true,
+          onRelease: widget.onProxyReleased,
+        );
+        refs = [merged];
+      } else {
+        refs = await ZipStreamProxy.instance.registerMediaSequence(
+          source,
+          info.orderedVideos,
+          archiveTitle: widget.archiveName,
+          groupKey: groupKey,
+          ownSource: true,
+          onRelease: widget.onProxyReleased,
+        );
+      }
       _sourceHandedToProxy = true;
       if (widget.targetVideoPlaylist != null && refs.isNotEmpty) {
         await addToVideoPlaylistWithFeedback(
@@ -202,8 +221,10 @@ class _ArchiveInspectorSheetState extends ConsumerState<_ArchiveInspectorSheet> 
         );
       }
       if (!mounted) return;
+      final openPlayer = widget.onOpenPlayer ?? ref.read(dovoOpenPlayerProvider);
       Navigator.of(context).pop(true);
       dovoPlayItems(ref, refs);
+      openPlayer?.call();
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
@@ -348,9 +369,17 @@ class _ArchiveInspectorSheetState extends ConsumerState<_ArchiveInspectorSheet> 
       onProgress: (p) {
         if (mounted) setState(() => _progress = p);
       },
+      isCancelled: () => _cancelled,
     );
 
     if (!mounted) return;
+    if (result.cancelled || _cancelled) {
+      setState(() {
+        _busy = false;
+        _progress = null;
+      });
+      return;
+    }
     ref.read(libraryControllerProvider.notifier).refresh();
 
     final entry = result.mergedEntry;
@@ -484,7 +513,10 @@ class _ArchiveInspectorSheetState extends ConsumerState<_ArchiveInspectorSheet> 
           const SizedBox(height: 16),
           DovoButton.secondary(
             label: 'Cancel',
-            onPressed: () => setState(() => _cancelled = true),
+            onPressed: () {
+              setState(() => _cancelled = true);
+              unawaited(ref.read(videoMergePortProvider)?.cancelMerge());
+            },
           ),
         ],
       );

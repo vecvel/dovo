@@ -137,6 +137,7 @@ final class ZipExtractor {
             source,
             entry,
             stagedFile,
+            isCancelled: isCancelled,
             onChunkWritten: (delta) {
               processedBytes += delta;
               onProgress?.call(
@@ -225,7 +226,7 @@ final class ZipExtractor {
   /// Extracts or streams [videos] in order, merges them into one `.mp4` via
   /// [mergePort], imports the resulting single `.mp4` into [imports], and
   /// cleans up all temporary files (and the archive if [deleteArchiveAfter]).
-  static Future<({FileEntry? mergedEntry, bool deletedArchive, String? error})>
+  static Future<({FileEntry? mergedEntry, bool deletedArchive, bool cancelled, String? error})>
       mergeVideosToLibrary({
     required ZipByteSource source,
     required List<ZipEntryInfo> videos,
@@ -237,9 +238,10 @@ final class ZipExtractor {
     File? localArchiveFile,
     Future<void> Function()? onDeleteArchive,
     void Function(ZipExtractProgress progress)? onProgress,
+    bool Function()? isCancelled,
   }) async {
     if (videos.isEmpty) {
-      return (mergedEntry: null, deletedArchive: false, error: 'No videos found.');
+      return (mergedEntry: null, deletedArchive: false, cancelled: false, error: 'No videos found.');
     }
 
     final baseTitle = archiveTitle.replaceAll(RegExp(r'\.(zip|cbz)$', caseSensitive: false), '');
@@ -249,7 +251,12 @@ final class ZipExtractor {
     final extractedPaths = <String>[];
     final groupKey = 'merge_${DateTime.now().microsecondsSinceEpoch}';
 
+    ({FileEntry? mergedEntry, bool deletedArchive, bool cancelled, String? error}) cancelledOutcome() =>
+        (mergedEntry: null, deletedArchive: false, cancelled: true, error: null);
+
     try {
+      if (isCancelled?.call() ?? false) return cancelledOutcome();
+
       // Fast zero-temp-extract path when all videos are Stored (Method 0):
       // AVURLAsset can read directly from our loopback proxy!
       List<String>? inputUris;
@@ -263,6 +270,8 @@ final class ZipExtractor {
         );
         inputUris = [for (final r in refs) r.pathOrUri];
       }
+
+      if (isCancelled?.call() ?? false) return cancelledOutcome();
 
       if (inputUris != null) {
         final directResult = await mergePort.mergeToMp4(
@@ -279,6 +288,9 @@ final class ZipExtractor {
           ),
         );
         await ZipStreamProxy.instance.releaseGroup(groupKey);
+        if (directResult.cancelled || (isCancelled?.call() ?? false)) {
+          return cancelledOutcome();
+        }
         if (directResult.ok) {
           return await _commitMergedOutput(
             outputPath: outputPath,
@@ -296,11 +308,13 @@ final class ZipExtractor {
       // merge is unsupported on the host platform.
       var processed = 0;
       for (var i = 0; i < videos.length; i++) {
+        if (isCancelled?.call() ?? false) return cancelledOutcome();
         final video = videos[i];
         if (!video.canExtractNatively) {
           return (
             mergedEntry: null,
             deletedArchive: false,
+            cancelled: false,
             error: 'Unsupported compression (${video.compressionMethod}) in ${video.fileName}',
           );
         }
@@ -309,6 +323,7 @@ final class ZipExtractor {
           source,
           video,
           outFile,
+          isCancelled: isCancelled,
           onChunkWritten: (delta) {
             processed += delta;
             onProgress?.call(
@@ -322,6 +337,7 @@ final class ZipExtractor {
             );
           },
         );
+        if (isCancelled?.call() ?? false) return cancelledOutcome();
         extractedPaths.add(outFile.path);
       }
 
@@ -346,10 +362,14 @@ final class ZipExtractor {
         if (await f.exists()) await f.delete().catchError((_) => f);
       }
 
+      if (mergeResult.cancelled || (isCancelled?.call() ?? false)) {
+        return cancelledOutcome();
+      }
       if (!mergeResult.ok) {
         return (
           mergedEntry: null,
           deletedArchive: false,
+          cancelled: false,
           error: mergeResult.error ?? 'Could not merge videos.',
         );
       }
@@ -363,6 +383,8 @@ final class ZipExtractor {
         localArchiveFile: localArchiveFile,
         onDeleteArchive: onDeleteArchive,
       );
+    } on _ExtractCancelledException {
+      return cancelledOutcome();
     } finally {
       await ZipStreamProxy.instance.releaseGroup(groupKey);
       if (await tempDir.exists()) {
@@ -371,7 +393,7 @@ final class ZipExtractor {
     }
   }
 
-  static Future<({FileEntry? mergedEntry, bool deletedArchive, String? error})>
+  static Future<({FileEntry? mergedEntry, bool deletedArchive, bool cancelled, String? error})>
       _commitMergedOutput({
     required String outputPath,
     required String displayName,
@@ -400,6 +422,7 @@ final class ZipExtractor {
       return (
         mergedEntry: null,
         deletedArchive: false,
+        cancelled: false,
         error: result.failure?.name ?? 'Failed to import merged MP4',
       );
     }
@@ -413,7 +436,7 @@ final class ZipExtractor {
         deletedArchive = true;
       }
     }
-    return (mergedEntry: resolved, deletedArchive: deletedArchive, error: null);
+    return (mergedEntry: resolved, deletedArchive: deletedArchive, cancelled: false, error: null);
   }
 
   /// Streams one entry (`Method 0` or raw `Method 8` Deflate) out of [source]
@@ -423,7 +446,9 @@ final class ZipExtractor {
     ZipEntryInfo entry,
     File destination, {
     void Function(int uncompressedBytesDelta)? onChunkWritten,
+    bool Function()? isCancelled,
   }) async {
+    if (isCancelled?.call() ?? false) throw const _ExtractCancelledException();
     if (!entry.canExtractNatively) {
       throw ZipInspectException(
         entry.isEncrypted
@@ -435,11 +460,16 @@ final class ZipExtractor {
     await destination.parent.create(recursive: true);
     final sink = destination.openWrite();
     final crc = _RunningCrc32();
+    var cancelled = false;
 
     try {
       if (entry.compressionMethod == 0) {
         await for (final chunk
             in source.streamRange(dataOffset, entry.compressedSize)) {
+          if (isCancelled?.call() ?? false) {
+            cancelled = true;
+            break;
+          }
           crc.add(chunk);
           sink.add(chunk);
           onChunkWritten?.call(chunk.length);
@@ -448,6 +478,10 @@ final class ZipExtractor {
         final filter = RawZLibFilter.inflateFilter(raw: true);
         await for (final compressedChunk
             in source.streamRange(dataOffset, entry.compressedSize)) {
+          if (isCancelled?.call() ?? false) {
+            cancelled = true;
+            break;
+          }
           filter.process(compressedChunk, 0, compressedChunk.length);
           List<int>? out;
           while ((out = filter.processed(flush: false)) != null) {
@@ -458,19 +492,27 @@ final class ZipExtractor {
             onChunkWritten?.call(bytes.length);
           }
         }
-        List<int>? tail;
-        while ((tail = filter.processed(end: true)) != null) {
-          if (tail!.isEmpty) break;
-          final bytes = tail is Uint8List ? tail : Uint8List.fromList(tail);
-          crc.add(bytes);
-          sink.add(bytes);
-          onChunkWritten?.call(bytes.length);
+        if (!cancelled) {
+          List<int>? tail;
+          while ((tail = filter.processed(end: true)) != null) {
+            if (tail!.isEmpty) break;
+            final bytes = tail is Uint8List ? tail : Uint8List.fromList(tail);
+            crc.add(bytes);
+            sink.add(bytes);
+            onChunkWritten?.call(bytes.length);
+          }
         }
       }
-      await sink.flush();
+      if (!cancelled) {
+        await sink.flush();
+      }
     } finally {
       await sink.close();
+      if (cancelled && await destination.exists()) {
+        await destination.delete().catchError((_) => destination);
+      }
     }
+    if (cancelled) throw const _ExtractCancelledException();
 
     if (entry.crc32 != 0 && crc.value != entry.crc32) {
       if (await destination.exists()) {
@@ -486,6 +528,10 @@ final class ZipExtractor {
     final cleaned = p.basename(name).replaceAll(RegExp(r'[^a-zA-Z0-9._ -]'), '_');
     return cleaned.isEmpty ? 'file' : cleaned;
   }
+}
+
+final class _ExtractCancelledException implements Exception {
+  const _ExtractCancelledException();
 }
 
 final class _RunningCrc32 {

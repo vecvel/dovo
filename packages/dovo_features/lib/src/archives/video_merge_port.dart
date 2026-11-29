@@ -26,6 +26,9 @@ abstract interface class VideoMergePort {
     String outputPath, {
     void Function(double progress)? onProgress,
   });
+
+  /// Requests cancellation of the currently active merge, if any.
+  Future<void> cancelMerge();
 }
 
 /// Default method-channel implementation backed by native AVFoundation on Apple
@@ -58,11 +61,25 @@ final class MethodChannelVideoMergePort implements VideoMergePort {
         error: 'Could not merge videos into MP4.',
       );
     } on PlatformException catch (e) {
+      if (e.code == 'MERGE_CANCELLED') {
+        return const VideoMergeResult.failed(cancelled: true);
+      }
       return VideoMergeResult.failed(error: e.message ?? e.code);
     } on MissingPluginException {
       return const VideoMergeResult.failed(
         error: 'Video merging is not available on this platform.',
       );
+    }
+  }
+
+  @override
+  Future<void> cancelMerge() async {
+    try {
+      await _channel.invokeMethod<void>('cancelMerge');
+    } on MissingPluginException {
+      // Ignored on platforms without native video merge plugin.
+    } on PlatformException {
+      // Ignored during teardown/cancellation.
     }
   }
 }

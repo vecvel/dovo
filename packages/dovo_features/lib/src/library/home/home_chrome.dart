@@ -319,28 +319,6 @@ class _DownloadPulsePainter extends CustomPainter {
       canvas.drawArc(ringRect, start, math.pi * 0.75, false, arcPaint);
     }
 
-    // Animated downward arrow inside the progress ring.
-    final t = reduceMotion ? 0.5 : animation.value;
-    final dy = reduceMotion ? 0.0 : (math.sin(t * math.pi * 2) * 1.4);
-    final arrowPaint = Paint()
-      ..color = Color.lerp(
-        _trackColor,
-        DovoColors.primaryLight,
-        reduceMotion ? 1.0 : (0.65 + 0.35 * math.sin(t * math.pi * 2).abs()),
-      )!
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    final arrow = Path()
-      ..moveTo(12, 7.5 + dy)
-      ..lineTo(12, 15.0 + dy)
-      ..moveTo(8.5, 12.0 + dy)
-      ..lineTo(12, 15.5 + dy)
-      ..lineTo(15.5, 12.0 + dy);
-    canvas.drawPath(arrow, arrowPaint);
-
     canvas.restore();
   }
 

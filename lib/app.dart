@@ -7,7 +7,13 @@ import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/flags.dart';
-import 'package:dovo_features/links.dart' show incomingLinkOf, openAnyLink, openSharedBatchForViewing, unwrapDovoLink;
+import 'package:dovo_features/links.dart'
+    show
+        backgroundDownloadsProvider,
+        incomingLinkOf,
+        openAnyLink,
+        openSharedBatchForViewing,
+        unwrapDovoLink;
 import 'package:dovo_features/share.dart' show WifiShareJoinPrompts;
 import 'package:dovo_platform/dovo_platform.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
@@ -35,6 +41,7 @@ class _DovoAppState extends ConsumerState<DovoApp> {
   void initState() {
     super.initState();
     _mediaSub = IncomingMediaBridge.onMediaOpened.listen(_handleIncomingMedia);
+    ref.read(backgroundDownloadsProvider.notifier).onExternalOpen = _openExternalDownload;
     final engine = ref.read(playbackEngineProvider);
     _pipRestoreSub = engine.pipRestoreRequests.listen((_) {
       if (!mounted) return;
@@ -74,7 +81,24 @@ class _DovoAppState extends ConsumerState<DovoApp> {
     }
   }
 
+  void _openExternalDownload(String id) {
+    if (!mounted) return;
+    final overlay = contextInsideOverlay(appNavigatorKey);
+    if (overlay == null) return;
+    unawaited(
+      ref.read(backgroundDownloadsProvider.notifier).openExternalSurface(
+            overlay,
+            downloadId: id,
+          ),
+    );
+  }
+
   Future<void> _handleIncomingMedia(String raw) async {
+    final parsedUri = Uri.tryParse(raw.trim());
+    if (parsedUri != null && parsedUri.scheme == 'dovo' && parsedUri.host == 'downloads') {
+      _openExternalDownload(parsedUri.queryParameters['id'] ?? '');
+      return;
+    }
     final now = DateTime.now();
     if (_lastOpenedMedia == raw &&
         _lastOpenedAt != null &&

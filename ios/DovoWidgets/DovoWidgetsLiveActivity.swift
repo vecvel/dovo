@@ -75,6 +75,7 @@ struct DownloadLiveActivityWidget: Widget {
         downloadId: context.attributes.downloadId,
         state: context.state
       )
+      .widgetURL(URL(string: "dovo://downloads?id=\(context.attributes.downloadId)"))
       .activityBackgroundTint(Color(red: 0.09, green: 0.09, blue: 0.11).opacity(0.92))
       .activitySystemActionForegroundColor(.white)
     } dynamicIsland: { context in
@@ -123,24 +124,27 @@ struct DownloadLiveActivityWidget: Widget {
         }
       } compactLeading: {
         StatusGlyph(status: context.state.status)
+          .frame(width: 18, height: 18)
       } compactTrailing: {
         if context.state.status == .completed {
           Image(systemName: "checkmark")
-            .font(.caption2.weight(.bold))
+            .font(.system(size: 11, weight: .bold))
             .foregroundStyle(.green)
+            .frame(width: 18, height: 18)
         } else if let frac = context.state.progressFraction {
-          Gauge(value: frac) {
-            EmptyView()
-          }
-          .gaugeStyle(.accessoryCircularCapacity)
-          .tint(Color(red: 0.90, green: 0.22, blue: 0.21))
+          CompactProgressRing(fraction: frac)
+            .frame(width: 18, height: 18)
         } else {
           ProgressView()
-            .controlSize(.mini)
+            .tint(Color(red: 0.90, green: 0.22, blue: 0.21))
+            .scaleEffect(0.75)
+            .frame(width: 18, height: 18)
         }
       } minimal: {
         StatusGlyph(status: context.state.status)
+          .frame(width: 18, height: 18)
       }
+      .widgetURL(URL(string: "dovo://downloads?id=\(context.attributes.downloadId)"))
       .keylineTint(Color(red: 0.90, green: 0.22, blue: 0.21))
     }
   }
@@ -221,6 +225,27 @@ private struct ActionButtonsRow: View {
       }
       .buttonStyle(.borderedProminent)
     }
+  }
+}
+
+@available(iOS 16.1, *)
+private struct CompactProgressRing: View {
+  let fraction: Double
+
+  var body: some View {
+    let clamped = min(max(fraction, 0.02), 1.0)
+    ZStack {
+      Circle()
+        .stroke(Color.white.opacity(0.24), lineWidth: 2.2)
+      Circle()
+        .trim(from: 0, to: CGFloat(clamped))
+        .stroke(
+          Color(red: 0.90, green: 0.22, blue: 0.21),
+          style: StrokeStyle(lineWidth: 2.2, lineCap: .round)
+        )
+        .rotationEffect(.degrees(-90))
+    }
+    .padding(1)
   }
 }
 

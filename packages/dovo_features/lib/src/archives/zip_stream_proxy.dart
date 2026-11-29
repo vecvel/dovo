@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert' show jsonEncode, utf8;
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -33,6 +34,7 @@ final class ZipStreamProxy {
   Future<HttpServer>? _starting;
   int _nextId = 1;
   final Map<String, _RegisteredZipEntry> _entries = {};
+  final Map<String, ({String groupKey, List<int> bytes})> _manifests = {};
   final Map<String, Set<ZipByteSource>> _ownedSourcesByGroup = {};
   final Map<String, List<void Function()>> _releaseCallbacksByGroup = {};
 
@@ -121,15 +123,73 @@ final class ZipStreamProxy {
           id: 'zip:${key}_$i',
           title: title,
           pathOrUri: uri.toString(),
+          isRemote: true,
+          recordHistory: false,
         ),
       );
     }
     return refs;
   }
 
+  /// Registers [entries] and builds one `.dovomerge` virtual-sequence manifest
+  /// URL for seamless continuous playback without extracting the archive.
+  Future<MediaRef> registerMergedStream(
+    ZipByteSource source,
+    List<ZipEntryInfo> entries, {
+    required String archiveTitle,
+    String? groupKey,
+    bool ownSource = true,
+    void Function()? onRelease,
+  }) async {
+    final key = groupKey ?? 'group_${_nextId}';
+    if (entries.length == 1) {
+      final refs = await registerMediaSequence(
+        source,
+        entries,
+        archiveTitle: archiveTitle,
+        groupKey: key,
+        ownSource: ownSource,
+        onRelease: onRelease,
+      );
+      return refs.single;
+    }
+    if (onRelease != null) {
+      (_releaseCallbacksByGroup[key] ??= []).add(onRelease);
+    }
+    final items = <Map<String, String>>[];
+    for (final entry in entries) {
+      final uri = await registerEntry(
+        source,
+        entry,
+        groupKey: key,
+        ownSource: ownSource,
+      );
+      items.add({
+        'url': uri.toString(),
+        'title': _stripExt(entry.fileName),
+      });
+    }
+    final server = await _ensureStarted();
+    final manifestId = 'm${_nextId++}';
+    final cleanTitle = _stripExt(archiveTitle);
+    _manifests[manifestId] = (
+      groupKey: key,
+      bytes: utf8.encode(jsonEncode({'title': cleanTitle, 'items': items})),
+    );
+    final safeFile = Uri.encodeComponent('$cleanTitle.dovomerge');
+    return MediaRef(
+      id: 'zip_merged:$key',
+      title: cleanTitle,
+      pathOrUri: 'http://127.0.0.1:${server.port}/merged/$manifestId/$safeFile',
+      isRemote: true,
+      recordHistory: false,
+    );
+  }
+
   /// Releases all registered entries and owned [ZipByteSource]s for [groupKey].
   Future<void> releaseGroup(String groupKey) async {
     _entries.removeWhere((_, v) => v.groupKey == groupKey);
+    _manifests.removeWhere((_, v) => v.groupKey == groupKey);
     final sources = _ownedSourcesByGroup.remove(groupKey);
     if (sources != null) {
       for (final s in sources) {
@@ -166,6 +226,24 @@ final class ZipStreamProxy {
       }
 
       final segments = request.uri.pathSegments;
+      if (segments.length >= 2 && segments[0] == 'merged') {
+        final manifest = _manifests[segments[1]];
+        if (manifest == null) {
+          request.response.statusCode = HttpStatus.notFound;
+          await request.response.close();
+          return;
+        }
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..headers.set(HttpHeaders.contentTypeHeader, 'application/json')
+          ..headers.set('Cache-Control', 'no-store')
+          ..headers.contentLength = manifest.bytes.length;
+        if (request.method != 'HEAD') {
+          request.response.add(manifest.bytes);
+        }
+        await request.response.close();
+        return;
+      }
       if (segments.length < 2 || segments[0] != 'entry') {
         request.response.statusCode = HttpStatus.notFound;
         await request.response.close();
@@ -251,8 +329,11 @@ final class ZipStreamProxy {
         return;
       }
 
-      await for (final chunk
-          in record.source.streamRange(record.dataOffset + start, length)) {
+      await for (final chunk in record.source.streamRange(
+        record.dataOffset + start,
+        length,
+        chunkSize: math.min(length, 2 * 1024 * 1024),
+      )) {
         res.add(chunk);
       }
       await res.close();

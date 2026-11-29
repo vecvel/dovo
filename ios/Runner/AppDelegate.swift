@@ -324,9 +324,28 @@ final class DeviceOrientationStreamHandler: NSObject, FlutterStreamHandler {
 /// Concatenates compatible video clips into one MP4 using AVFoundation
 /// passthrough composition (falling back to re-encoding only when tracks differ).
 private enum VideoMergeBridge {
+  private static let lock = NSLock()
+  private static var cancelled = false
+  private static var activeSession: AVAssetExportSession?
+
+  private static func isCancelled() -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return cancelled
+  }
+
   static func attach(messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(name: "dovo/video_merge", binaryMessenger: messenger)
     channel.setMethodCallHandler { call, result in
+      if call.method == "cancelMerge" {
+        lock.lock()
+        cancelled = true
+        let session = activeSession
+        lock.unlock()
+        session?.cancelExport()
+        result(nil)
+        return
+      }
       guard call.method == "mergeVideos",
             let args = call.arguments as? [String: Any],
             let inputs = args["inputs"] as? [String],
@@ -335,10 +354,15 @@ private enum VideoMergeBridge {
         result(FlutterError(code: "INVALID_ARGS", message: "Expected >= 2 video inputs", details: nil))
         return
       }
+      lock.lock()
+      cancelled = false
+      lock.unlock()
       DispatchQueue.global(qos: .userInitiated).async {
-        merge(inputs: inputs, outputPath: outputPath) { success, error in
+        merge(inputs: inputs, outputPath: outputPath) { success, isCancel, error in
           DispatchQueue.main.async {
-            if let error = error {
+            if isCancel {
+              result(FlutterError(code: "MERGE_CANCELLED", message: "Cancelled", details: nil))
+            } else if let error = error {
               result(FlutterError(code: "MERGE_FAILED", message: error, details: nil))
             } else {
               result(success)
@@ -352,14 +376,14 @@ private enum VideoMergeBridge {
   private static func merge(
     inputs: [String],
     outputPath: String,
-    completion: @escaping (Bool, String?) -> Void
+    completion: @escaping (Bool, Bool, String?) -> Void
   ) {
     let composition = AVMutableComposition()
     guard let videoTrack = composition.addMutableTrack(
       withMediaType: .video,
       preferredTrackID: kCMPersistentTrackID_Invalid
     ) else {
-      completion(false, "Unable to allocate video track")
+      completion(false, false, "Unable to allocate video track")
       return
     }
     var audioTrack: AVMutableCompositionTrack?
@@ -367,16 +391,24 @@ private enum VideoMergeBridge {
     var firstPreferredTransform: CGAffineTransform?
 
     for path in inputs {
+      if isCancelled() {
+        completion(false, true, nil)
+        return
+      }
       let url = path.contains("://") ? (URL(string: path) ?? URL(fileURLWithPath: path)) : URL(fileURLWithPath: path)
       let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
       let duration = asset.duration
       guard duration.isValid, CMTimeCompare(duration, .zero) > 0 else {
-        completion(false, "Invalid duration for \(url.lastPathComponent)")
+        if isCancelled() {
+          completion(false, true, nil)
+        } else {
+          completion(false, false, "Invalid duration for \(url.lastPathComponent)")
+        }
         return
       }
       let timeRange = CMTimeRange(start: .zero, duration: duration)
       guard let srcVideo = asset.tracks(withMediaType: .video).first else {
-        completion(false, "No video track in \(url.lastPathComponent)")
+        completion(false, false, "No video track in \(url.lastPathComponent)")
         return
       }
       if firstPreferredTransform == nil {
@@ -394,10 +426,15 @@ private enum VideoMergeBridge {
           try audioTrack?.insertTimeRange(timeRange, of: srcAudio, at: cursor)
         }
       } catch {
-        completion(false, error.localizedDescription)
+        completion(false, isCancelled(), error.localizedDescription)
         return
       }
       cursor = CMTimeAdd(cursor, duration)
+    }
+
+    if isCancelled() {
+      completion(false, true, nil)
+      return
     }
 
     if let t = firstPreferredTransform {
@@ -408,21 +445,47 @@ private enum VideoMergeBridge {
     try? FileManager.default.removeItem(at: outputUrl)
 
     func runExport(preset: String, allowFallback: Bool) {
+      if isCancelled() {
+        try? FileManager.default.removeItem(at: outputUrl)
+        completion(false, true, nil)
+        return
+      }
       guard let session = AVAssetExportSession(asset: composition, presetName: preset) else {
-        completion(false, "Cannot create AVAssetExportSession")
+        completion(false, false, "Cannot create AVAssetExportSession")
+        return
+      }
+      lock.lock()
+      activeSession = session
+      let cancelledNow = cancelled
+      lock.unlock()
+      if cancelledNow {
+        session.cancelExport()
+        try? FileManager.default.removeItem(at: outputUrl)
+        lock.lock()
+        activeSession = nil
+        lock.unlock()
+        completion(false, true, nil)
         return
       }
       session.outputURL = outputUrl
       session.outputFileType = .mp4
       session.shouldOptimizeForNetworkUse = true
       session.exportAsynchronously {
-        if session.status == .completed {
-          completion(true, nil)
+        lock.lock()
+        activeSession = nil
+        let didCancel = cancelled || session.status == .cancelled
+        lock.unlock()
+        if didCancel {
+          try? FileManager.default.removeItem(at: outputUrl)
+          completion(false, true, nil)
+        } else if session.status == .completed {
+          completion(true, false, nil)
         } else if allowFallback {
           try? FileManager.default.removeItem(at: outputUrl)
           runExport(preset: AVAssetExportPresetHighestQuality, allowFallback: false)
         } else {
-          completion(false, session.error?.localizedDescription ?? "Export failed")
+          try? FileManager.default.removeItem(at: outputUrl)
+          completion(false, false, session.error?.localizedDescription ?? "Export failed")
         }
       }
     }

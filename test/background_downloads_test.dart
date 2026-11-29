@@ -159,4 +159,114 @@ void main() {
     expect(opened.single.name, 'manual.pdf');
     expect(container.read(backgroundDownloadsProvider), isEmpty);
   });
+
+  testWidgets('openRequests / external open reopens active progress dialog or opens completed viewer',
+      (tester) async {
+    final cacheDir = Directory.systemTemp.createTempSync('dovo_bg_ext_');
+    addTearDown(() {
+      if (cacheDir.existsSync()) cacheDir.deleteSync(recursive: true);
+    });
+
+    final fetcher = _ControllableFetcher();
+    final opened = <LinkFile>[];
+    final openController = StreamController<String>.broadcast();
+    addTearDown(openController.close);
+
+    final platform = _FakeExternalPlatformPort(openController.stream);
+    final container = ProviderContainer(overrides: [
+      linkProbeProvider.overrideWithValue(_StaticProbe()),
+      linkFetcherProvider.overrideWithValue(fetcher),
+      linkCacheDirectoryProvider.overrideWithValue(cacheDir.path),
+      backgroundDownloadPlatformProvider.overrideWithValue(platform),
+      linkDocumentOpenerProvider.overrideWithValue((context, read, file, {saveAction}) async {
+        opened.add(file);
+      }),
+    ]);
+    addTearDown(container.dispose);
+
+    late BuildContext hostContext;
+    late WidgetRef hostRef;
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: Scaffold(
+            body: Consumer(
+              builder: (context, ref, _) {
+                hostContext = context;
+                hostRef = ref;
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+
+    container.read(backgroundDownloadsProvider.notifier).onExternalOpen = (id) {
+      unawaited(container.read(backgroundDownloadsProvider.notifier).openExternalSurface(
+            hostContext,
+            downloadId: id,
+          ));
+    };
+
+    final openFuture = openAnyLink(
+      hostContext,
+      hostRef.read,
+      const MediaRef(
+        id: 'https://example.com/guide.pdf',
+        title: 'guide.pdf',
+        pathOrUri: 'https://example.com/guide.pdf',
+        isRemote: true,
+      ),
+      play: (_) {},
+    );
+
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pump();
+    await tester.tap(find.text('In background'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const ValueKey('link-progress')), findsNothing);
+
+    final activeId = container.read(backgroundDownloadsProvider).single.id;
+    // Tapping Live Activity / Dynamic Island while downloading reopens the progress dialog.
+    openController.add(activeId);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const ValueKey('link-progress')), findsOneWidget);
+
+    await tester.tap(find.text('In background'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byKey(const ValueKey('link-progress')), findsNothing);
+
+    // Finish download, then tap completion notification -> opens viewer directly.
+    fetcher.destination.writeAsBytesSync([0x25, 0x50, 0x44, 0x46]);
+    fetcher.task.completer.complete(fetcher.destination);
+    await openFuture;
+    await tester.pump();
+
+    openController.add(activeId);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(opened, hasLength(1));
+    expect(opened.single.name, 'guide.pdf');
+  });
+}
+
+final class _FakeExternalPlatformPort implements BackgroundDownloadPlatformPort {
+  _FakeExternalPlatformPort(this.openRequests);
+
+  @override
+  final Stream<String> openRequests;
+
+  @override
+  Stream<String> get cancelRequests => const Stream.empty();
+
+  @override
+  Future<void> beginActivity({required String id, required String title, int? totalBytes}) async {}
+
+  @override
+  Future<void> updateActivity({required String id, required String title, required int receivedBytes, int? totalBytes}) async {}
+
+  @override
+  Future<void> endActivity({required String id, required String title, String? destinationPath, bool completed = false, bool failed = false, bool cancelled = false}) async {}
 }

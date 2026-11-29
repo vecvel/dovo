@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -84,6 +85,8 @@ int _crc32(List<int> data) {
 
 final class _FakeMergePort implements VideoMergePort {
   List<String>? lastInputs;
+  bool cancelCalled = false;
+  Completer<void>? gate;
 
   @override
   Future<VideoMergeResult> mergeToMp4(
@@ -92,8 +95,22 @@ final class _FakeMergePort implements VideoMergePort {
     void Function(double progress)? onProgress,
   }) async {
     lastInputs = inputPathOrUris;
+    if (gate != null) {
+      await gate!.future;
+      if (cancelCalled) {
+        return const VideoMergeResult.failed(cancelled: true);
+      }
+    }
     await File(outputPath).writeAsBytes(utf8.encode('merged-mp4-bytes'));
     return VideoMergeResult.done(outputPath);
+  }
+
+  @override
+  Future<void> cancelMerge() async {
+    cancelCalled = true;
+    if (gate != null && !gate!.isCompleted) {
+      gate!.complete();
+    }
   }
 }
 
@@ -226,5 +243,99 @@ void main() {
     expect(outcome.deletedArchive, isTrue);
     expect(mergePort.lastInputs, hasLength(2));
     expect(mergePort.lastInputs!.first, startsWith('http://127.0.0.1:'));
+  });
+
+  test('ZipStreamProxy.registerMergedStream serves .dovomerge manifest with remote non-history MediaRef',
+      () async {
+    final zip = _makeZip([
+      (name: 'Season/Ep02.mkv', data: utf8.encode('video-two'), deflate: false),
+      (name: 'Season/Ep01.mkv', data: utf8.encode('video-one'), deflate: false),
+    ]);
+    final source = MemoryZipByteSource(zip);
+    final info = await ZipInspector.inspect(source, archiveName: 'Show.zip');
+    var released = 0;
+    final ref = await ZipStreamProxy.instance.registerMergedStream(
+      source,
+      info.orderedVideos,
+      archiveTitle: 'Show.zip',
+      groupKey: 'merged_test',
+      ownSource: true,
+      onRelease: () => released++,
+    );
+
+    expect(ref.isRemote, isTrue);
+    expect(ref.recordHistory, isFalse);
+    expect(ref.pathOrUri, endsWith('.dovomerge'));
+
+    final client = HttpClient();
+    addTearDown(() => client.close(force: true));
+    final req = await client.getUrl(Uri.parse(ref.pathOrUri));
+    final res = await req.close();
+    expect(res.statusCode, HttpStatus.ok);
+    final body = await utf8.decodeStream(res);
+    final manifest = jsonDecode(body) as Map<String, dynamic>;
+    final items = (manifest['items'] as List).cast<Map<String, dynamic>>();
+    expect(items.map((e) => e['title']), ['Ep01', 'Ep02']);
+    expect(items.every((e) => (e['url'] as String).startsWith('http://127.0.0.1:')), isTrue);
+
+    await ZipStreamProxy.instance.releaseGroup('merged_test');
+    expect(released, 1);
+
+    final reqAfter = await client.getUrl(Uri.parse(ref.pathOrUri));
+    final resAfter = await reqAfter.close();
+    expect(resAfter.statusCode, HttpStatus.notFound);
+    await resAfter.drain<void>();
+  });
+
+  test('ZipExtractor.mergeVideosToLibrary cancels mid-merge without deleting archive or importing',
+      () async {
+    final tmp = await Directory.systemTemp.createTemp('dovo_zip_cancel_');
+    addTearDown(() => tmp.delete(recursive: true));
+
+    final store = await LibraryStore.open(
+      root: p.join(tmp.path, 'lib'),
+      background: false,
+    );
+    addTearDown(store.close);
+    final imports = ImportService(store: store);
+    addTearDown(imports.dispose);
+
+    final archiveFile = File(p.join(tmp.path, 'clips.zip'));
+    await archiveFile.writeAsBytes(
+      _makeZip([
+        (name: 'ep1.mp4', data: utf8.encode('clip-one'), deflate: false),
+        (name: 'ep2.mp4', data: utf8.encode('clip-two'), deflate: false),
+      ]),
+    );
+
+    final mergePort = _FakeMergePort()..gate = Completer<void>();
+    var cancelled = false;
+    final source = LocalFileZipByteSource(archiveFile);
+    final info = await ZipInspector.inspect(source, archiveName: 'clips.zip');
+
+    final future = ZipExtractor.mergeVideosToLibrary(
+      source: source,
+      videos: info.orderedVideos,
+      archiveTitle: 'clips.zip',
+      imports: imports,
+      mergePort: mergePort,
+      deleteArchiveAfter: true,
+      localArchiveFile: archiveFile,
+      isCancelled: () => cancelled,
+    );
+
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    cancelled = true;
+    await mergePort.cancelMerge();
+
+    final outcome = await future;
+    await source.close();
+
+    expect(outcome.cancelled, isTrue);
+    expect(outcome.mergedEntry, isNull);
+    expect(outcome.deletedArchive, isFalse);
+    expect(outcome.error, isNull);
+    expect(archiveFile.existsSync(), isTrue);
+    expect(store.reader.allEntries(), isEmpty);
   });
 }

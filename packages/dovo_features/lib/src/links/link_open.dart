@@ -780,9 +780,9 @@ final class _LinkProgress {
     ));
   }
 
-  /// Re-opens the progress dialog from the Library header button.
+  /// Re-opens the progress dialog from the Library header button or Dynamic Island/notification tap.
   void reopen(BuildContext targetContext) {
-    if (_cancelled.isCompleted || !targetContext.mounted) return;
+    if (_cancelled.isCompleted || !_closed || !targetContext.mounted) return;
     _timer?.cancel();
     _closed = false;
     state.value = state.value.copyWith(closed: false);

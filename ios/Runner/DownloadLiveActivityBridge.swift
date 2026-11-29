@@ -7,7 +7,7 @@ import ActivityKit
 /// Bridges download progress & completion notifications from `dovo_downloads`
 /// into iOS Dynamic Island & Lock Screen Live Activities + completion alerts,
 /// and relays Cancel / Open taps from the Lock Screen via App Group Darwin IPC.
-final class DownloadLiveActivityBridge: NSObject {
+final class DownloadLiveActivityBridge: NSObject, UNUserNotificationCenterDelegate {
   static let shared = DownloadLiveActivityBridge()
 
   private static let eventNotification = Notification.Name("DovoLiveActivityEvent")
@@ -31,6 +31,7 @@ final class DownloadLiveActivityBridge: NSObject {
     started = true
     lock.unlock()
 
+    UNUserNotificationCenter.current().delegate = self
     NotificationCenter.default.addObserver(
       self,
       selector: #selector(handleDownloadEvent(_:)),
@@ -237,6 +238,7 @@ final class DownloadLiveActivityBridge: NSObject {
     content.title = title
     content.body = "Download complete"
     content.sound = .default
+    content.userInfo = ["downloadId": id]
     if #available(iOS 15.0, *) {
       content.interruptionLevel = .timeSensitive
     }
@@ -246,5 +248,45 @@ final class DownloadLiveActivityBridge: NSObject {
       trigger: nil
     )
     UNUserNotificationCenter.current().add(request) { _ in }
+  }
+
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    willPresent notification: UNNotification,
+    withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    if #available(iOS 14.0, *) {
+      completionHandler([.banner, .sound])
+    } else {
+      completionHandler([.alert, .sound])
+    }
+  }
+
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping () -> Void
+  ) {
+    let userInfo = response.notification.request.content.userInfo
+    var downloadId = userInfo["downloadId"] as? String
+    if downloadId == nil {
+      let ident = response.notification.request.identifier
+      let prefix = "dovo.download."
+      if ident.hasPrefix(prefix) {
+        downloadId = String(ident.dropFirst(prefix.count))
+      }
+    }
+    if let id = downloadId,
+       let deepLink = URL(string: "dovo://downloads?id=\(id)") {
+      DispatchQueue.main.async {
+        AppDelegate.handleIncomingUrl(deepLink)
+        NotificationCenter.default.post(
+          name: DownloadLiveActivityBridge.commandNotification,
+          object: nil,
+          userInfo: ["action": "open", "id": id]
+        )
+      }
+    }
+    completionHandler()
   }
 }

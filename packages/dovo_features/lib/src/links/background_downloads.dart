@@ -120,6 +120,10 @@ class BackgroundDownloadsController
   final Map<String, Directory> _ownedCacheDirs = {};
   final Map<String, DateTime> _lastActivityPush = {};
 
+  /// Callback installed by the root app shell to present a download surface
+  /// when the user taps a Lock Screen / Dynamic Island Live Activity or notification.
+  void Function(String id)? onExternalOpen;
+
   StreamSubscription<String>? _cancelSub;
   StreamSubscription<String>? _openSub;
 
@@ -343,7 +347,56 @@ class BackgroundDownloadsController
   }
 
   void _handleExternalOpen(String id) {
-    // Handled via foreground navigator context or completed list when app opens.
+    onExternalOpen?.call(id);
+  }
+
+  static bool _downloadsSheetOpen = false;
+
+  /// Presents either the specific download's active dialog / completed viewer, or
+  /// the unified Downloads sheet when multiple transfers exist or [downloadId] is empty.
+  Future<void> openExternalSurface(
+    BuildContext context, {
+    String? downloadId,
+  }) async {
+    if (!context.mounted) return;
+    if (downloadId != null && downloadId.isNotEmpty) {
+      final idx = state.indexWhere((e) => e.id == downloadId);
+      if (idx >= 0) {
+        final entry = state[idx];
+        if (entry.isActive && _reopenCallbacks.containsKey(entry.id)) {
+          reopenDialog(entry.id);
+          return;
+        }
+        if (entry.canOpen) {
+          await openCompleted(context, entry.id);
+          return;
+        }
+      }
+    }
+    await openFromHeader(context);
+  }
+
+  /// Opens either the active single-task dialog or the unified Downloads sheet.
+  Future<void> openFromHeader(BuildContext context) async {
+    final saves = ref.read(linkSaveControllerProvider);
+    if (state.length == 1 &&
+        state.single.isActive &&
+        saves.isEmpty &&
+        _reopenCallbacks.containsKey(state.single.id)) {
+      reopenDialog(state.single.id);
+      return;
+    }
+    if (_downloadsSheetOpen || !context.mounted) return;
+    _downloadsSheetOpen = true;
+    try {
+      await showDovoSheet<void>(
+        context,
+        title: 'Downloads',
+        builder: (ctx) => const _BackgroundDownloadsSheet(),
+      );
+    } finally {
+      _downloadsSheetOpen = false;
+    }
   }
 }
 
@@ -356,22 +409,8 @@ final hasHeaderDownloadsProvider = Provider<bool>((ref) {
 
 /// Opens either the active single-task dialog or the unified Downloads sheet
 /// showing Open-link downloads and Save-to-Dovo transfers with Cancel & Open.
-Future<void> openDownloadsFromHeader(BuildContext context, WidgetRef ref) async {
-  final bg = ref.read(backgroundDownloadsProvider);
-  final saves = ref.read(linkSaveControllerProvider);
-  if (bg.length == 1 &&
-      bg.single.isActive &&
-      saves.isEmpty &&
-      ref.read(backgroundDownloadsProvider.notifier)._reopenCallbacks.containsKey(bg.single.id)) {
-    ref.read(backgroundDownloadsProvider.notifier).reopenDialog(bg.single.id);
-    return;
-  }
-  await showDovoSheet<void>(
-    context,
-    title: 'Downloads',
-    builder: (ctx) => const _BackgroundDownloadsSheet(),
-  );
-}
+Future<void> openDownloadsFromHeader(BuildContext context, WidgetRef ref) =>
+    ref.read(backgroundDownloadsProvider.notifier).openFromHeader(context);
 
 class _BackgroundDownloadsSheet extends ConsumerWidget {
   const _BackgroundDownloadsSheet();
