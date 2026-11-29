@@ -385,6 +385,8 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
     children(e.dataStart, end) { entry in
       guard entry.id == Id.trackEntry, let entryEnd = entry.end else { return }
       var t = MediaTrack()
+      // Matroska spec default: TrackEntry omits Language (0x22B59C) when it is English.
+      t.language = "eng"
       var bcp47: String?
       children(entry.dataStart, entryEnd) { c in
         switch c.id {
@@ -408,7 +410,10 @@ final class MkvDemuxer: MediaReader, MediaTrackFiltering {
         }
       }
       if let bcp47, !bcp47.isEmpty { t.language = bcp47 }
-      if t.language == "und" { t.language = nil }
+      if let primary = t.language?.split(whereSeparator: { $0 == "-" || $0 == "_" }).first?.lowercased(),
+         ["und", "mul", "zxx", "mis"].contains(primary) {
+        t.language = nil
+      }
       // Opus without a CodecDelay element: the OpusHead's pre-skip is the delay (RFC 7845 §4.2),
       // counted from the track's first block (see open).
       if t.codecId == "A_OPUS", t.codecDelayNs == 0, let head = t.codecPrivate, head.count >= 19,

@@ -103,7 +103,7 @@ class MediaTrack {
       TrackType.audio => 'Audio',
       TrackType.subtitle => 'Subtitle',
     };
-    return '$kind $id';
+    return int.tryParse(id) != null ? '$kind $id' : kind;
   }
 
   @override

@@ -50,6 +50,7 @@ void main() {
   test('track labels prefer resolved language over container site titles and disambiguate duplicates', () {
     expect(const MediaTrack(id: '2', type: TrackType.audio).displayName, 'Audio 2');
     expect(const MediaTrack(id: '3', type: TrackType.subtitle).displayName, 'Subtitle 3');
+    expect(const MediaTrack(id: 's6', type: TrackType.subtitle).displayName, 'Subtitle');
     expect(const MediaTrack(id: 'auto', type: TrackType.subtitle).displayName, 'Auto');
     expect(const MediaTrack(id: 'no', type: TrackType.audio).displayName, 'Off');
     expect(const MediaTrack(id: '1', type: TrackType.audio, language: 'eng').displayName, 'ENG');
