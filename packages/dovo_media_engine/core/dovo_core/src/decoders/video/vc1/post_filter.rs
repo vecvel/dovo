@@ -294,7 +294,7 @@ impl Vc1Context {
                     let tt_n = ((tt_mb >> (4 * n_blk)) & 0xF) as i32;
                     let splits_cols = tt_n == tt::T4X8 || tt_n == tt::T4X4;
                     if splits_cols { unsafe { Self::filter_field_edge(blk.offset(4), dc.stride as isize, false, 4, q) }; }
-                    if !last_col { unsafe { Self::filter_field_edge(blk.offset(8), dc.stride as isize, false, 8, q) }; }
+                    if !last_col { unsafe { Self::filter_field_edge(blk.offset(8), dc.stride as isize, false, 4, q) }; }
                 }
             }
         }

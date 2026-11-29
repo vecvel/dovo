@@ -311,7 +311,7 @@ lock-screen controls, on the same engine and the same audio session as video.
       the iOS bridge only converts its Pigeon messages to them, so the engine builds with no Flutter.
 - [x] One Flutter player package, `dovo_player` (was `dovo_engine`, then `dovo_playback` plus the
       separate iOS plugin): the Dart API and engines, the Pigeon contract and the iOS bridge.
-- [ ] **Core in Rust (owner 2026-11-27)**: set up the crate (`core/`, a C interface, an Apple
+- [x] **Core in Rust (owner 2026-11-27)**: set up the crate (`core/`, a C interface, an Apple
       xcframework and an Android build, the harness calling it), then move the Swift core one
       area at a time, each bit-exact against the Swift it replaces (harness, corpus, fuzz):
       container readers first, then the audio decoders, then the video decoders (their hot loops
@@ -334,8 +334,18 @@ lock-screen controls, on the same engine and the same audio session as video.
             mutations over 10 AVI/ASF/WMA/WMV/WTV seeds: 0 finds after ASF payload-slice fix);
             `AviDemuxer.swift`, `AsfDemuxer.swift`, `WtvDemuxer.swift`, `DirectShowFormats.swift`
             removed.
-      - [ ] MP4, elementary streams, MXF.
-      - [ ] Audio decoders, then video decoders.
+      - [x] MP4, elementary streams, MXF readers in Rust (`Mp4Demuxer.swift`, `MxfDemuxer.swift`,
+            `ElementaryStreamReader.swift` removed).
+      - [x] Audio decoders (PCM/G.711, MPEG L1/L2, RealAudio Cook/ATRAC3/14.4/28.8/Sipro, Vorbis,
+            WMA 7/8/Pro/Lossless/Voice, Opus, TrueHD/MLP, DTS Core/XCH/XXCH/XBR/X96/XLL/UHD) and
+            software video decoders (MPEG-1/2, Theora/VP3, MPEG-4 Part 2/H.263/FLV1, MJPEG,
+            RealVideo 1.0–4.0, VP8, VP9 profiles 0–3, WMV 7/8 & MS-MPEG-4 v1–v3, VC-1/WMV3/X8) in
+            Rust with C FFI (`DovoVideoDecoder`) and `CoreVideoDecoder.swift`; all 12 replaced Swift
+            decoder folders removed. Verified 2026-11-29: `cargo clippy -- -D warnings` 0 warnings,
+            46/46 unit tests, `selfcheck` passed, `regress.sh` 19/19 passed, full 1 512-file
+            `corpus.py` sweep 0 crashes / 0 hangs / 60 MB peak (226/226 VP9, 28/28 VP8, 8/8 VC-1,
+            15/15 WMV2, 3/3 TrueHD, 35/35 Opus, 21/21 Vorbis, 2/2 VP3, plus SA10143, ilaced_twomv,
+            480i30 WVC1, glitch-ffvc1, and vc1.cmplx bit-exact).
 - [ ] `dovo_media_engine/android/` (Kotlin + JNI) over the core and `dovo_player/android/`, the
       Kotlin side of the same Pigeon contract; the Android libmpv fallback leaves format by format
       (Android lane).

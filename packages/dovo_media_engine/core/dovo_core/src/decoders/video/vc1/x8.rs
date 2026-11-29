@@ -588,7 +588,7 @@ impl Vc1Context {
         if chroma == 0 {
             let o = st.orient;
             st.prediction[st.bx * 2 + (st.by & 1)] =
-                ((n << 2) + usize::from(o == 4) + usize::from(o == 8)) as u8;
+                ((n << 2) + usize::from(o == 4) + if o == 8 { 2 } else { 0 }) as u8;
         }
 
         if st.loop_filter {

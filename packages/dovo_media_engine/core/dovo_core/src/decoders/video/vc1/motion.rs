@@ -373,7 +373,7 @@ impl Vc1Context {
     pub fn mc_four_mv_luma(&mut self, n: usize, dir: usize, avg: bool) {
         let field_mv = self.fcm == Vc1FrameCoding::Frame
             && self.blk_field_mv[self.block_index(self.mb_x as isize, self.mb_y as isize, n)] != 0;
-        let mx = self.cur_mv[dir][n][0];
+        let mut mx = self.cur_mv[dir][n][0];
         let mut my = self.cur_mv[dir][n][1];
         let parity = if self.field_mode() { self.ref_field_type[dir] } else { 0 };
         if self.field_mode() && self.cur_field_type != parity {
@@ -384,21 +384,17 @@ impl Vc1Context {
             let qx = (self.mb_x * 16) as i32 + (mx >> 2);
             let qy = (self.mb_y * 8) as i32 + (my >> 3);
             let field_height = (self.height >> 1) as i32;
-            let mx_ref = &mut self.cur_mv[dir][n][0];
             if qx < -17 {
-                *mx_ref -= 4 * (qx + 17);
+                mx -= 4 * (qx + 17);
             } else if qx > self.width as i32 {
-                *mx_ref -= 4 * (qx - self.width as i32);
+                mx -= 4 * (qx - self.width as i32);
             }
-            let my_ref = &mut self.cur_mv[dir][n][1];
             if qy < -18 {
-                *my_ref -= 8 * (qy + 18);
+                my -= 8 * (qy + 18);
             } else if qy > field_height + 1 {
-                *my_ref -= 8 * (qy - field_height - 1);
+                my -= 8 * (qy - field_height - 1);
             }
         }
-        let mx = self.cur_mv[dir][n][0];
-        let my = self.cur_mv[dir][n][1];
         let d = self.destination(0);
         let mut sx: isize = (self.mb_x * 16 + (n & 1) * 8) as isize + (mx >> 2) as isize;
         let sy_base: isize = if field_mv {

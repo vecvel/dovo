@@ -238,7 +238,7 @@ impl Vc1Context {
         if symbol < 0 { return false; }
         let table = tables::FRAME_MB_MODES[usize::from(self.four_mv_switch)];
         if symbol as usize >= table.len() { return false; }
-        let (mb_type, has_cbp, has_mv, is_field_tx) = table[symbol as usize];
+        let (mb_type, is_field_tx, has_mv, has_cbp) = table[symbol as usize];
         match mb_type {
             tables::FrameMbType::FourMvField | tables::FrameMbType::TwoMvField => self.set_field_mv(true),
             _ => self.set_field_mv(false),
@@ -379,7 +379,7 @@ impl Vc1Context {
             self.tt_bits[mbi] = 0;
             return true;
         }
-        let (_, has_cbp, has_mv, is_field_tx) = table[symbol];
+        let (_, is_field_tx, has_mv, has_cbp) = table[symbol];
         let mut cbp = 0i32;
         if has_cbp {
             cbp = match self.read_interlaced_cbp() { Some(c) => c, None => return false };
