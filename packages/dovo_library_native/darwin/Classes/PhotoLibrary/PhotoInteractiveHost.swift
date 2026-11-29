@@ -193,6 +193,7 @@ final class DovoLivePhotoViewFactory: NSObject, FlutterPlatformViewFactory {
 
 private final class DovoRotatableContainerView: UIView {
   let contentView: UIView
+  var onDidMoveToWindow: (() -> Void)?
   var quarterTurns: Int = 0 {
     didSet { setNeedsLayout() }
   }
@@ -207,6 +208,13 @@ private final class DovoRotatableContainerView: UIView {
 
   required init?(coder: NSCoder) {
     fatalError("init(coder:) not supported")
+  }
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    if window != nil {
+      onDidMoveToWindow?()
+    }
   }
 
   override func layoutSubviews() {
@@ -231,6 +239,7 @@ private final class DovoLivePhotoPlatformView: NSObject, FlutterPlatformView, PH
   private var requestId: PHImageRequestID = PHInvalidImageRequestID
   private var quarterTurns: Int = 0
   private var autoPlay: Bool = true
+  private var pendingAutoPlay: Bool = false
   private var disposed = false
 
   init(frame: CGRect, viewId: Int64, args: [String: Any]?, messenger: FlutterBinaryMessenger) {
@@ -251,6 +260,9 @@ private final class DovoLivePhotoPlatformView: NSObject, FlutterPlatformView, PH
     autoPlay = (args?["autoPlay"] as? Bool) ?? true
     quarterTurns = ((args?["quarterTurns"] as? Int ?? 0) % 4 + 4) % 4
     container.quarterTurns = quarterTurns
+    container.onDidMoveToWindow = { [weak self] in
+      self?.startPendingPlaybackIfAttached()
+    }
 
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self, !self.disposed else {
@@ -305,6 +317,15 @@ private final class DovoLivePhotoPlatformView: NSObject, FlutterPlatformView, PH
     livePhotoView.delegate = nil
   }
 
+  private func startPendingPlaybackIfAttached() {
+    guard !disposed, pendingAutoPlay, livePhotoView.window != nil, livePhotoView.livePhoto != nil else { return }
+    pendingAutoPlay = false
+    DispatchQueue.main.async { [weak self] in
+      guard let self, !self.disposed, self.livePhotoView.window != nil else { return }
+      self.livePhotoView.startPlayback(with: .full)
+    }
+  }
+
   private func loadLivePhoto(localIdentifier: String) {
     guard !disposed else { return }
     guard let asset = dovoFetchAsset(localIdentifier) else {
@@ -337,7 +358,11 @@ private final class DovoLivePhotoPlatformView: NSObject, FlutterPlatformView, PH
           if !isDegraded {
             self.channel.invokeMethod("onReady", arguments: nil)
             if self.autoPlay {
-              self.livePhotoView.startPlayback(with: .full)
+              if self.livePhotoView.window != nil {
+                self.livePhotoView.startPlayback(with: .full)
+              } else {
+                self.pendingAutoPlay = true
+              }
             }
           }
         } else if !isDegraded {

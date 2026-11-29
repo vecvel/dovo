@@ -285,4 +285,63 @@ void main() {
     await lib.close(tester);
     await env.dispose();
   });
+
+  testWidgets('LIVE badge has no yellow underline and play triangle starts slideshow immediately beside LIVE',
+      variant: iosVariant, (tester) async {
+    useSurface(tester, librarySurfaces[2]);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform_views, (call) async => null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(ocrChannel, (call) async => true);
+
+    final env = await LibraryTestEnv.create();
+    final photos = [
+      systemPhoto('LIVE-10/L0/001', live: true),
+      systemPhoto('STILL-11/L0/001', live: false),
+      systemPhoto('STILL-12/L0/001', live: false),
+    ];
+    await tester.pumpWidget(_app(env, _launcher(photos)));
+    await _open(tester, 0);
+
+    // LIVE badge text must explicitly suppress Flutter's fallback yellow double underline.
+    final liveText = tester.widget<Text>(find.descendant(
+      of: find.byKey(const ValueKey('photo-viewer-live')),
+      matching: find.text('LIVE'),
+    ));
+    expect(liveText.style?.decoration, TextDecoration.none);
+    final defaultStyle = DefaultTextStyle.of(tester.element(find.byKey(const ValueKey('photo-viewer-live')))).style;
+    expect(defaultStyle.decoration, TextDecoration.none);
+
+    // LIVE badge and play triangle do not overlap and both have >= 44px hit height.
+    final liveRect = tester.getRect(find.byKey(const ValueKey('photo-viewer-live')));
+    final playRect = tester.getRect(find.byKey(const ValueKey('photo-viewer-slideshow')));
+    expect(liveRect.right, lessThanOrEqualTo(playRect.left));
+    expect(liveRect.height, greaterThanOrEqualTo(44));
+    expect(playRect.height, greaterThanOrEqualTo(44));
+
+    // Tapping LIVE toggles Live Photo playback on and off cleanly.
+    await tester.tap(find.byKey(const ValueKey('photo-viewer-live')));
+    await tester.pumpAndSettle();
+    expect(_viewer(tester).playingLivePhoto, isTrue);
+
+    // Tapping the play triangle even while Live Photo is active stops Live Photo and starts Slideshow immediately.
+    await tester.tap(find.byKey(const ValueKey('photo-viewer-slideshow')));
+    await tester.pump();
+    expect(_viewer(tester).playingLivePhoto, isFalse);
+    expect(_viewer(tester).slideshowPlaying, isTrue);
+    expect(find.byKey(const ValueKey('photo-viewer-slideshow-pill')), findsOneWidget);
+    expect(find.text('Slideshow · 1 of 3 · Tap to stop'), findsOneWidget);
+
+    // Slideshow advances automatically and stops on tap.
+    await tester.pump(photoViewerSlideshowInterval);
+    expect(_viewer(tester).index, 1);
+    expect(find.text('Slideshow · 2 of 3 · Tap to stop'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('photo-viewer-slideshow-view')));
+    await tester.pumpAndSettle();
+    expect(_viewer(tester).slideshowPlaying, isFalse);
+    expect(_viewer(tester).chromeVisible, isTrue);
+
+    await tester.pumpWidget(const SizedBox());
+    await env.dispose();
+  });
 }
