@@ -4,12 +4,12 @@
 // * empty: the tray draws nothing (no header, no list);
 // * few: one tile per photo, newest first; a tap opens the viewer callback with the whole list at
 //   that index; See all calls `onSeeAll`, or bubbles a HomeTabRequestNotification for Photos;
-// * many: at most `recentPhotosTrayLimit` tiles plus a "+N See all" tile, scrollable sideways;
+// * many: at most `photosTrayLimit` tiles in the horizontal carousel without a duplicate trailing
+//   See all tile (the Photos header's See all handles overflow);
 // * the system library joins only after the "Show my photo library" opt-in, never asks for access
 //   before it, and is loaded by the tray once opted in;
 // * it sits in the Overview below Continue watching;
-// * the matrix 280–1280 px × text scale 0.85–1.35: no overflow, targets ≥ 44 px, semantics
-//   labels, computed contrast ≥ 4.5:1 on the See all tile.
+// * the matrix 280–1280 px × text scale 0.85–1.35: no overflow, targets ≥ 44 px, semantics labels.
 
 // The root package reaches dovo_library(_native) through dovo_features.
 // ignore_for_file: depend_on_referenced_packages
@@ -18,7 +18,7 @@ import 'dart:async';
 
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/library/home/home_tab_host.dart';
-import 'package:dovo_features/src/library/home/recent_photos_tray.dart';
+import 'package:dovo_features/src/library/home/photos_tray.dart';
 import 'package:dovo_features/src/library/library_widgets.dart';
 import 'package:dovo_features/src/library/organise/organise_providers.dart';
 import 'package:dovo_features/src/library/photos/photo_grid_item.dart';
@@ -173,15 +173,15 @@ Future<LibraryTestEnv> _pump(
   return env;
 }
 
-Finder _tiles() => find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('recent-photo-'));
+Finder _tiles() => find.byWidgetPredicate((w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('photo-tray-'));
 
 void main() {
   testWidgets('empty: the tray draws nothing', (tester) async {
-    final env = await _pump(tester, const RecentPhotosTray());
-    expect(find.byKey(const ValueKey('recent-photos-tray')), findsNothing);
-    expect(find.byKey(const ValueKey('recent-photos-hidden'), skipOffstage: false), findsOneWidget);
+    final env = await _pump(tester, const PhotosTray());
+    expect(find.byKey(const ValueKey('photos-tray')), findsNothing);
+    expect(find.byKey(const ValueKey('photos-tray-hidden'), skipOffstage: false), findsOneWidget);
     expect(find.text('Photos'), findsNothing);
-    expect(tester.getSize(find.byKey(const ValueKey('recent-photos-hidden'), skipOffstage: false)).height, 0);
+    expect(tester.getSize(find.byKey(const ValueKey('photos-tray-hidden'), skipOffstage: false)).height, 0);
     await finishHome(tester, env);
   });
 
@@ -191,57 +191,47 @@ void main() {
     final photos = synthetic(3);
     final env = await _pump(
       tester,
-      RecentPhotosTray(onOpenPhoto: (list, i) => opened.add((list.length, i, list[i].id.value)), onSeeAll: () => seeAll++),
+      PhotosTray(onOpenPhoto: (list, i) => opened.add((list.length, i, list[i].id.value)), onSeeAll: () => seeAll++),
       photos: photos,
     );
-    expect(find.byKey(const ValueKey('recent-photos-tray')), findsOneWidget);
+    expect(find.byKey(const ValueKey('photos-tray')), findsOneWidget);
     expect(find.text('Photos'), findsOneWidget);
     expect(_tiles(), findsNWidgets(3));
-    expect(find.byKey(const ValueKey('recent-photos-more')), findsNothing);
+    expect(find.text('See all'), findsOneWidget);
     // Newest first, left to right.
-    final xs = [for (final p in photos) tester.getTopLeft(find.byKey(ValueKey('recent-photo-${p.id.value}'))).dx];
+    final xs = [for (final p in photos) tester.getTopLeft(find.byKey(ValueKey('photo-tray-${p.id.value}'))).dx];
     expect(xs[0], lessThan(xs[1]));
     expect(xs[1], lessThan(xs[2]));
-    await tester.tap(find.byKey(ValueKey('recent-photo-${photos[1].id.value}')));
+    await tester.tap(find.byKey(ValueKey('photo-tray-${photos[1].id.value}')));
     await tester.pump();
     expect(opened, [(3, 1, photos[1].id.value)]);
-    await tester.tap(find.byKey(const ValueKey('recent-photos-see-all')));
+    await tester.tap(find.byKey(const ValueKey('photos-tray-see-all')));
     await tester.pump();
     expect(seeAll, 1);
     await finishHome(tester, env);
   });
 
-  testWidgets('many: the limit, a "+N See all" tile, sideways scrolling and the whole list to the viewer', (tester) async {
+  testWidgets('many: caps carousel at photosTrayLimit without duplicate trailing See all tile', (tester) async {
     final opened = <(int, int)>[];
-    var seeAll = 0;
     final photos = synthetic(50);
     final env = await _pump(
       tester,
-      RecentPhotosTray(onOpenPhoto: (list, i) => opened.add((list.length, i)), onSeeAll: () => seeAll++),
+      PhotosTray(onOpenPhoto: (list, i) => opened.add((list.length, i)), onSeeAll: () {}),
       photos: photos,
     );
-    final list = find.descendant(of: find.byKey(const ValueKey('recent-photos-tray')), matching: find.byType(Scrollable)).first;
+    final list = find.descendant(of: find.byKey(const ValueKey('photos-tray')), matching: find.byType(Scrollable)).first;
     // Lazily built: only the visible tiles exist.
-    expect(_tiles().evaluate().length, lessThan(recentPhotosTrayLimit));
-    await tester.tap(find.byKey(ValueKey('recent-photo-${photos[0].id.value}')));
+    expect(_tiles().evaluate().length, lessThan(photosTrayLimit));
+    await tester.tap(find.byKey(ValueKey('photo-tray-${photos[0].id.value}')));
     await tester.pump();
     expect(opened, [(50, 0)]);
-    await tester.scrollUntilVisible(find.byKey(const ValueKey('recent-photos-more')), 200, scrollable: list);
+    await tester.scrollUntilVisible(find.byKey(ValueKey('photo-tray-${photos[photosTrayLimit - 1].id.value}')), 200, scrollable: list);
     await pumpFrames(tester, count: 2);
-    expect(find.text('+${50 - recentPhotosTrayLimit}'), findsOneWidget);
-    expect(find.byKey(ValueKey('recent-photo-${photos[recentPhotosTrayLimit - 1].id.value}')), findsOneWidget);
-    expect(find.byKey(ValueKey('recent-photo-${photos[recentPhotosTrayLimit].id.value}')), findsNothing);
-    expect(find.bySemanticsLabel('See all photos, ${50 - recentPhotosTrayLimit} more'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('recent-photos-more')));
-    await tester.pump();
-    expect(seeAll, 1);
-    await finishHome(tester, env);
-  });
-
-  testWidgets('exactly the limit shows no "See all" tile', (tester) async {
-    final env = await _pump(tester, const RecentPhotosTray(limit: 4), photos: synthetic(4));
-    expect(_tiles(), findsNWidgets(4));
-    expect(find.byKey(const ValueKey('recent-photos-more')), findsNothing);
+    expect(find.byKey(ValueKey('photo-tray-${photos[photosTrayLimit - 1].id.value}')), findsOneWidget);
+    expect(find.byKey(ValueKey('photo-tray-${photos[photosTrayLimit].id.value}')), findsNothing);
+    // Only the header "See all" exists; no trailing "+N See all" tile.
+    expect(find.text('See all'), findsOneWidget);
+    expect(find.text('+${50 - photosTrayLimit}'), findsNothing);
     await finishHome(tester, env);
   });
 
@@ -254,11 +244,11 @@ void main() {
           requests.add(n.tab);
           return true;
         },
-        child: const RecentPhotosTray(),
+        child: const PhotosTray(),
       ),
       photos: synthetic(2),
     );
-    await tester.tap(find.byKey(const ValueKey('recent-photos-see-all')));
+    await tester.tap(find.byKey(const ValueKey('photos-tray-see-all')));
     await tester.pump();
     expect(requests, [HomeTab.photos]);
     await finishHome(tester, env);
@@ -267,7 +257,7 @@ void main() {
   testWidgets('the system library joins only after the opt-in (Q-N8); no access asked before', (tester) async {
     final fake = _FakeLibrary([_asset('A', DateTime(2026, 10, 22, 19)), _asset('B', DateTime(2020, 1, 1))]);
     final dovo = synthetic(2, from: DateTime(2026, 10, 22, 18));
-    var env = await _pump(tester, const RecentPhotosTray(), photos: dovo, system: fake);
+    var env = await _pump(tester, const PhotosTray(), photos: dovo, system: fake);
     expect(_tiles(), findsNWidgets(2));
     expect(fake.requests, 0);
     expect(fake.fetches, 0);
@@ -275,10 +265,9 @@ void main() {
 
     final prefs = InMemorySortPreferenceStore();
     await prefs.write(photosShowSystemLibraryKey, 'true');
-    // Opting in on the Photos tab granted the access (V2-103).
     fake.status = PhotoLibraryAuthorization.authorized;
     final opened = <List<PhotoGridItem>>[];
-    env = await _pump(tester, RecentPhotosTray(onOpenPhoto: (list, _) => opened.add(list)), photos: dovo, system: fake, prefs: prefs);
+    env = await _pump(tester, PhotosTray(onOpenPhoto: (list, _) => opened.add(list)), photos: dovo, system: fake, prefs: prefs);
     await pumpFrames(tester, count: 3);
     expect(_tiles(), findsNWidgets(4));
     expect(fake.fetches, greaterThan(0));
@@ -294,18 +283,16 @@ void main() {
 
   for (final status in [PhotoLibraryAuthorization.notDetermined, PhotoLibraryAuthorization.denied]) {
     testWidgets('a stored opt-in with access ${status.name} lists no system photos and asks nothing', (tester) async {
-      // The stored opt-in can disagree with the OS: a backup restored on a new device, reset
-      // privacy settings, or the app killed during the first prompt.
       final fake = _FakeLibrary([_asset('A', DateTime(2026, 10, 22, 19))])..status = status;
       final prefs = InMemorySortPreferenceStore();
       await prefs.write(photosShowSystemLibraryKey, 'true');
-      final env = await _pump(tester, const RecentPhotosTray(), photos: synthetic(2, from: DateTime(2026, 10, 22, 18)), system: fake, prefs: prefs);
+      final env = await _pump(tester, const PhotosTray(), photos: synthetic(2, from: DateTime(2026, 10, 22, 18)), system: fake, prefs: prefs);
       await pumpFrames(tester, count: 3);
       expect(fake.requests, 0);
       expect(fake.fetches, 0);
       expect(_tiles(), findsNWidgets(2));
       expect(find.bySemanticsLabel(RegExp(r'^Photo IMG_A\.HEIC, ')), findsNothing);
-      final container = ProviderScope.containerOf(tester.element(find.byType(RecentPhotosTray)));
+      final container = ProviderScope.containerOf(tester.element(find.byType(PhotosTray)));
       expect(container.read(systemPhotosControllerProvider).opened, isFalse);
       await finishHome(tester, env);
     });
@@ -321,37 +308,21 @@ void main() {
     final prefs = InMemorySortPreferenceStore();
     await prefs.write(photosShowSystemLibraryKey, 'true');
     final dovo = synthetic(1, from: DateTime(2026, 10, 22, 18));
-    final env = await _pump(tester, const RecentPhotosTray(), photos: dovo, system: fake, prefs: prefs);
+    final env = await _pump(tester, const PhotosTray(), photos: dovo, system: fake, prefs: prefs);
     await pumpFrames(tester, count: 3);
     expect(_tiles(), findsNWidgets(4));
 
-    // The Photos tab's album chip (photos_tab.dart `_selectAlbum`) narrows the shared controller.
-    final container = ProviderScope.containerOf(tester.element(find.byType(RecentPhotosTray)));
+    final container = ProviderScope.containerOf(tester.element(find.byType(PhotosTray)));
     await container.read(systemPhotosControllerProvider.notifier).setFilter(SystemPhotoFilter.photos, albumId: 'old');
     await pumpFrames(tester, count: 3);
     expect(container.read(systemPhotosControllerProvider).items.map((i) => i.name), ['IMG_C.HEIC']);
     expect(tester.takeException(), isNull);
 
-    // The tray still shows the newest photos of the whole library, newest first.
     expect(_tiles(), findsNWidgets(4));
     expect(find.bySemanticsLabel(RegExp(r'^Photo IMG_A\.HEIC, ')), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp(r'^Photo IMG_B\.HEIC, ')), findsOneWidget);
     final first = tester.widget(_tiles().first).key! as ValueKey<String>;
-    expect(first.value, 'recent-photo-${systemItemId(_asset('A', DateTime(2026)), SystemPhotoPlatform.photoKit).value}');
-    await finishHome(tester, env);
-  });
-
-  testWidgets('the "+N" tile counts the whole system library, not only the fetched page', (tester) async {
-    final fake = _FakeLibrary([for (var i = 0; i < 9; i++) _asset('S$i', DateTime(2026, 10, 22, 12).subtract(Duration(hours: i)))])
-      ..status = PhotoLibraryAuthorization.authorized;
-    final prefs = InMemorySortPreferenceStore();
-    await prefs.write(photosShowSystemLibraryKey, 'true');
-    final env = await _pump(tester, const RecentPhotosTray(limit: 4), photos: synthetic(2, from: DateTime(2020)), system: fake, prefs: prefs);
-    await pumpFrames(tester, count: 3);
-    final list = find.descendant(of: find.byKey(const ValueKey('recent-photos-tray')), matching: find.byType(Scrollable)).first;
-    await tester.scrollUntilVisible(find.byKey(const ValueKey('recent-photos-more')), 200, scrollable: list);
-    await pumpFrames(tester, count: 2);
-    expect(find.text('+${9 + 2 - 4}'), findsOneWidget);
+    expect(first.value, 'photo-tray-${systemItemId(_asset('A', DateTime(2026)), SystemPhotoPlatform.photoKit).value}');
     await finishHome(tester, env);
   });
 
@@ -360,7 +331,7 @@ void main() {
           onOpenPlayer: () {},
           onOpenFolder: (_) {},
           onOpenVideoPlaylist: (_) {},
-          tabSlots: HomeTabSlots(recentPhotos: (_) => const RecentPhotosTray()),
+          tabSlots: HomeTabSlots(photosTray: (_) => const PhotosTray()),
         );
 
     Future<LibraryTestEnv> pumpHome(WidgetTester tester) async {
@@ -375,94 +346,73 @@ void main() {
 
     testWidgets('the tray sits below Continue watching, above Folders', (tester) async {
       final env = await pumpHome(tester);
-      expect(find.byKey(const ValueKey('recent-photos-tray')), findsOneWidget);
+      expect(find.byKey(const ValueKey('photos-tray')), findsOneWidget);
       double y(String text) => tester
           .getTopLeft(find.descendant(of: find.byKey(const ValueKey('home-tab-page-home')), matching: find.text(text)).first)
           .dy;
       expect(y('Continue watching'), lessThan(y('Photos')));
-      // The Files Home's Home tab keeps the grouped lists below (Folders; the video playlists moved to the
-      // Videos tab, DESIGN_SYSTEM §10.3).
       expect(y('Photos'), lessThan(y('Folders')));
       await finishHome(tester, env);
     });
 
-    // The shell itself answers the tray's tab request: no listener wraps the Home here.
-    for (final (name, tray, key) in [
-      ('See all', const RecentPhotosTray(), 'recent-photos-see-all'),
-      ('"+N See all"', const RecentPhotosTray(limit: 4), 'recent-photos-more'),
-    ]) {
-      testWidgets('$name with no onSeeAll opens the Photos tab of the real Home', (tester) async {
-        useSurface(tester, const TestSurface(Size(402, 2400), 1.0));
-        final env = await LibraryTestEnv.create();
-        await seedFixedLibrary(env);
-        await tester.pumpWidget(libraryTestApp(
-          env,
-          DovoHomeScreen(
-            onOpenPlayer: () {},
-            onOpenFolder: (_) {},
-            onOpenVideoPlaylist: (_) {},
-            tabSlots: HomeTabSlots(
-              recentPhotos: (_) => tray,
-              photos: (_) => const SizedBox.expand(key: ValueKey('photos-tab-body')),
-            ),
+    testWidgets('See all with no onSeeAll opens the Photos tab of the real Home', (tester) async {
+      useSurface(tester, const TestSurface(Size(402, 2400), 1.0));
+      final env = await LibraryTestEnv.create();
+      await seedFixedLibrary(env);
+      await tester.pumpWidget(libraryTestApp(
+        env,
+        DovoHomeScreen(
+          onOpenPlayer: () {},
+          onOpenFolder: (_) {},
+          onOpenVideoPlaylist: (_) {},
+          tabSlots: HomeTabSlots(
+            photosTray: (_) => const PhotosTray(),
+            photos: (_) => const SizedBox.expand(key: ValueKey('photos-tab-body')),
           ),
-          overrides: _overrides(photos: synthetic(6)),
-        ));
-        await pumpFrames(tester);
-        expect(tester.widget<HomeTabHost>(find.byType(HomeTabHost)).selected, HomeTab.home);
-        expect(find.byKey(const ValueKey('photos-tab-body')), findsNothing);
-        // The "+N" tile trails the lazily built carousel: scroll it in sideways first.
-        await tester.ensureVisible(find.byKey(const ValueKey('recent-photos-tray')));
-        final list = find.descendant(of: find.byKey(const ValueKey('recent-photos-tray')), matching: find.byType(Scrollable)).first;
-        if (key == 'recent-photos-more') await tester.scrollUntilVisible(find.byKey(ValueKey(key)), 200, scrollable: list);
-        await pumpFrames(tester, count: 2);
-        await tester.tap(find.byKey(ValueKey(key)));
-        await pumpFrames(tester);
-        expect(tester.takeException(), isNull);
-        expect(tester.widget<HomeTabHost>(find.byType(HomeTabHost)).selected, HomeTab.photos);
-        // The host builds a page only once it is shown, so the Photos body exists only now.
-        expect(find.byKey(const ValueKey('photos-tab-body')), findsOneWidget);
-        await finishHome(tester, env);
-      });
-    }
+        ),
+        overrides: _overrides(photos: synthetic(6)),
+      ));
+      await pumpFrames(tester);
+      expect(tester.widget<HomeTabHost>(find.byType(HomeTabHost)).selected, HomeTab.home);
+      expect(find.byKey(const ValueKey('photos-tab-body')), findsNothing);
+      await tester.ensureVisible(find.byKey(const ValueKey('photos-tray')));
+      await pumpFrames(tester, count: 2);
+      await tester.tap(find.byKey(const ValueKey('photos-tray-see-all')));
+      await pumpFrames(tester);
+      expect(tester.takeException(), isNull);
+      expect(tester.widget<HomeTabHost>(find.byType(HomeTabHost)).selected, HomeTab.photos);
+      expect(find.byKey(const ValueKey('photos-tab-body')), findsOneWidget);
+      await finishHome(tester, env);
+    });
   });
 
   test('tile extent: 4 cells fill a phone strip, 8 a tablet one (3 pt gaps), never under 64 px', () {
-    expect(recentPhotosVisibleCells(370), 4);
-    expect(recentPhotosVisibleCells(720), 8);
-    expect(recentPhotosTileExtent(370), closeTo((370 - 3 * 3) / 4, 0.01));
-    expect(recentPhotosTileExtent(720), closeTo((720 - 7 * 3) / 8, 0.01));
-    expect(recentPhotosTileExtent(1200), closeTo((1200 - 7 * 3) / 8, 0.01));
-    expect(recentPhotosTileExtent(200), 64);
-    expect(recentPhotosTileExtent(double.infinity), 88);
-  });
-
-  test('the See all tile text has computed contrast >= 4.5:1', () {
-    const fill = DovoColors.surfaceElevated;
-    expect(DovoColors.contrastRatio(DovoColors.foregroundOn(fill), fill), greaterThanOrEqualTo(4.5));
+    expect(photosTrayVisibleCells(370), 4);
+    expect(photosTrayVisibleCells(720), 8);
+    expect(photosTrayTileExtent(370), closeTo((370 - 3 * 3) / 4, 0.01));
+    expect(photosTrayTileExtent(720), closeTo((720 - 7 * 3) / 8, 0.01));
+    expect(photosTrayTileExtent(1200), closeTo((1200 - 7 * 3) / 8, 0.01));
+    expect(photosTrayTileExtent(200), 64);
+    expect(photosTrayTileExtent(double.infinity), 88);
   });
 
   group('matrix 280–1280 px × text scale 0.85–1.35', () {
     for (final surface in homeShellSurfaces) {
       testWidgets('${surface.size.width.toInt()}×${surface.size.height.toInt()} @${surface.textScale}', (tester) async {
         final handle = tester.ensureSemantics();
-        final env = await _pump(tester, RecentPhotosTray(onOpenPhoto: (_, __) {}, onSeeAll: () {}), photos: synthetic(30), surface: surface);
+        final env = await _pump(tester, PhotosTray(onOpenPhoto: (_, __) {}, onSeeAll: () {}), photos: synthetic(30), surface: surface);
         expect(tester.takeException(), isNull);
-        final tray = tester.getRect(find.byKey(const ValueKey('recent-photos-tray')));
+        final tray = tester.getRect(find.byKey(const ValueKey('photos-tray')));
         expect(tray.width, lessThanOrEqualTo(surface.size.width));
         for (final tile in _tiles().evaluate()) {
           final size = tester.getSize(find.byWidget(tile.widget));
           expect(size.width, greaterThanOrEqualTo(44));
           expect(size.height, greaterThanOrEqualTo(44));
         }
-        final seeAll = tester.getSize(find.byKey(const ValueKey('recent-photos-see-all')));
+        final seeAll = tester.getSize(find.byKey(const ValueKey('photos-tray-see-all')));
         expect(seeAll.height, greaterThanOrEqualTo(44));
         expect(seeAll.width, greaterThanOrEqualTo(44));
         expect(find.bySemanticsLabel(RegExp(r'^Photo IMG_0\.jpg, ')), findsOneWidget);
-        final list = find.descendant(of: find.byKey(const ValueKey('recent-photos-tray')), matching: find.byType(Scrollable)).first;
-        await tester.scrollUntilVisible(find.byKey(const ValueKey('recent-photos-more')), 300, scrollable: list);
-        await pumpFrames(tester, count: 2);
-        expect(tester.takeException(), isNull);
         handle.dispose();
         await finishHome(tester, env);
       });

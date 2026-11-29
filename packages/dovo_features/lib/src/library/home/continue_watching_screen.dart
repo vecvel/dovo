@@ -1,0 +1,662 @@
+import 'dart:async';
+
+import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_library/dovo_library.dart' show FileAction;
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData, LogicalKeyboardKey;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../controllers/providers.dart';
+import '../../player/link_save.dart' show linkSaveControllerProvider, linkSaveMenuEntries;
+import '../../player/resume_frames.dart';
+import '../../share/wifi_share_entries.dart' show wifiShareOffered;
+import '../../share/wifi_share_items.dart' show wifiShareKindOf;
+import '../../share/wifi_share_sheets.dart' show WifiShareLabels, shareOnWifi;
+import '../add_to_video_playlist_sheet.dart';
+import '../file_actions/file_action_providers.dart' show fileOutPortProvider;
+import '../file_actions/file_action_runner.dart' show anchorOf, runFileAction;
+import '../file_actions/file_action_sheets.dart' show showFileActionsMenu, showFileInfoSheet;
+import '../file_actions/library_entry_media_item.dart'
+    show localVideoItemOfMedia, mediaItemOfLibraryEntry, resolveFileEntryForMedia;
+import '../files/library_store_providers.dart' show libraryRevisionProvider, libraryStoreProvider;
+import '../filters/entry_widgets.dart' show LibrarySelectedFrame;
+import '../library_actions.dart' show dovoPlayItems, showDovoSuccess;
+import '../library_controller.dart' show LibraryRecentItem;
+import '../library_format.dart';
+import '../library_providers.dart';
+import '../library_widgets.dart';
+import '../selection/selection_bar.dart' show selectionCountLabel;
+import '../selection/selection_gestures.dart' show SelectionCheckMark;
+import 'home_destination_screen.dart';
+import 'home_grid.dart' show homeAdaptiveColumns, homeSliverCardGrid;
+import 'home_media_card.dart';
+import 'home_resume_frame.dart';
+import 'home_tab_host.dart' show homeTabTopInset;
+
+/// Plays [item] via [onPlay] or shows a missing-file toast.
+void playContinueWatchingItem(
+  BuildContext context,
+  LibraryRecentItem item,
+  ValueChanged<List<MediaRef>> onPlay,
+) {
+  if (!item.exists) {
+    DovoToast.show(
+      context,
+      "This file isn't available anymore. It may have been moved or deleted.",
+      kind: DovoToastKind.error,
+      icon: DovoIcons.error,
+    );
+    return;
+  }
+  onPlay([item.media]);
+}
+
+/// Asks for confirmation and clears Continue watching history cleanly without deleting library
+/// or playlist watch progress.
+Future<bool> confirmClearContinueWatching(BuildContext context, WidgetRef ref) async {
+  final confirmed = await showDovoConfirm(
+    context,
+    title: 'Clear Continue watching',
+    message: 'Continue watching will be cleared. Your watch progress inside Library and Video Playlists stays.',
+    confirmLabel: 'Clear',
+    destructive: true,
+    icon: DovoIcons.history,
+  );
+  if (!confirmed) return false;
+  await ref.read(libraryControllerProvider.notifier).clearHistory();
+  return true;
+}
+
+/// One Continue watching media card shared between Home overview and the Continue watching screen.
+class ContinueWatchingCard extends ConsumerWidget {
+  /// Builds a card for [item]. In selection mode ([selecting]), tapping invokes [onToggleSelect]
+  /// and trailing shows [SelectionCheckMark].
+  const ContinueWatchingCard({
+    super.key,
+    required this.item,
+    required this.frames,
+    required this.onPlay,
+    required this.onOpenPlayer,
+    this.selecting = false,
+    this.selectionOrder,
+    this.onToggleSelect,
+    this.onLongPressSelect,
+  });
+
+  final LibraryRecentItem item;
+  final ResumeFrameStore? frames;
+  final ValueChanged<List<MediaRef>> onPlay;
+  final VoidCallback onOpenPlayer;
+  final bool selecting;
+  final int? selectionOrder;
+  final VoidCallback? onToggleSelect;
+  final VoidCallback? onLongPressSelect;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final media = item.media;
+    final thumbnail = homeRecentPicture(
+      frame: frames?.lookup(media.pathOrUri),
+      library: item.exists ? homeLocalMediaThumbnail(media, idPrefix: 'recent') : null,
+      icon: mediaIcon(media),
+    );
+    final resume = watchMediaResume(ref, media, exists: item.exists, stored: item.resume);
+    final resumeLength = resume?.duration ?? Duration.zero;
+    final length = resumeLength > Duration.zero ? resumeLength : media.duration;
+    final progress = item.exists ? resume?.progressWithFallback(media.duration) : null;
+    final picture = selectionOrder == null
+        ? thumbnail
+        : Stack(
+            fit: StackFit.expand,
+            children: [
+              if (thumbnail != null) thumbnail else HomeMediaPlaceholder(icon: mediaIcon(media)),
+              const LibrarySelectedFrame(),
+            ],
+          );
+
+    final card = HomeMediaCard(
+      icon: mediaIcon(media),
+      thumbnail: picture,
+      // With a thumbnail, no play triangle on top, like the Videos tab (it would also sit on the
+      // placeholder icon until the frame is ready).
+      showPlay: thumbnail == null && selectionOrder == null,
+      title: media.title,
+      badge: episodeLabel(media),
+      subtitle: mediaSubtitle(media, resume, exists: item.exists, fallback: parentFolderName(media.pathOrUri)),
+      duration: length > Duration.zero ? formatClock(length) : null,
+      dimmed: !item.exists,
+      onTap: selecting ? onToggleSelect : () => playContinueWatchingItem(context, item, onPlay),
+      trailing: selecting
+          ? SizedBox(width: 40, height: 40, child: Center(child: SelectionCheckMark(order: selectionOrder)))
+          : _ContinueWatchingCardMenu(
+              item: item,
+              progress: progress,
+              onPlay: onPlay,
+              onOpenPlayer: onOpenPlayer,
+            ),
+    );
+
+    if (!selecting && onLongPressSelect != null) {
+      return GestureDetector(
+        onLongPress: onLongPressSelect,
+        child: card,
+      );
+    }
+    return card;
+  }
+}
+
+class _ContinueWatchingCardMenu extends ConsumerWidget {
+  const _ContinueWatchingCardMenu({
+    required this.item,
+    required this.progress,
+    required this.onPlay,
+    required this.onOpenPlayer,
+  });
+
+  final LibraryRecentItem item;
+  final double? progress;
+  final ValueChanged<List<MediaRef>> onPlay;
+  final VoidCallback onOpenPlayer;
+
+  Future<void> _enqueueNext(BuildContext context, WidgetRef ref, MediaRef media) async {
+    if (!ref.read(queueControllerProvider).hasCurrent) {
+      dovoPlayItems(ref, [media]);
+      onOpenPlayer();
+      return;
+    }
+    await ref.read(queueControllerProvider.notifier).playNext(media);
+    if (context.mounted) showDovoSuccess(context, 'Playing next');
+  }
+
+  Future<void> _enqueueLast(BuildContext context, WidgetRef ref, MediaRef media) async {
+    if (!ref.read(queueControllerProvider).hasCurrent) {
+      dovoPlayItems(ref, [media]);
+      onOpenPlayer();
+      return;
+    }
+    await ref.read(queueControllerProvider.notifier).addToQueue([media]);
+    if (context.mounted) showDovoSuccess(context, 'Added to queue');
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rawMedia = item.media;
+    final store = ref.watch(libraryStoreProvider);
+    if (store != null) ref.watch(libraryRevisionProvider);
+    final repo = ref.watch(libraryRepositoryProvider);
+    final entry = resolveFileEntryForMedia(store, repo, rawMedia);
+    final liveEntry = entry != null && !entry.isTrashed ? entry : null;
+    final media = (liveEntry != null && store != null)
+        ? (() {
+            final livePath = store.paths.entryFile(liveEntry.id, liveEntry.displayName);
+            final resolved = LibraryRepository.mediaRefForFile(livePath);
+            return rawMedia.duration == Duration.zero ? resolved : resolved.copyWith(duration: rawMedia.duration);
+          })()
+        : rawMedia;
+    final fileItem = liveEntry != null && store != null
+        ? mediaItemOfLibraryEntry(liveEntry, store.paths.entryFile(liveEntry.id, liveEntry.displayName))
+        : (!media.isRemote && item.exists ? localVideoItemOfMedia(media) : null);
+    final port = ref.watch(fileOutPortProvider);
+    final canWifiShare = fileItem != null && wifiShareOffered(ref) && wifiShareKindOf(fileItem) != null;
+    final linkEntries = media.isRemote
+        ? (() {
+            ref.watch(linkSaveControllerProvider.select((saves) => saves[media.pathOrUri]));
+            return linkSaveMenuEntries(context, ref, media);
+          })()
+        : const <DovoMenuEntry>[];
+
+    return Builder(
+      builder: (rowContext) => DovoMediaMoreButton(
+        progress: progress,
+        entries: [
+          DovoMenuItem(
+            label: 'Play',
+            icon: DovoIcons.play,
+            enabled: item.exists,
+            onTap: () => playContinueWatchingItem(context, item, onPlay),
+          ),
+          DovoMenuItem(
+            label: 'Play next',
+            icon: DovoIcons.playNext,
+            enabled: item.exists,
+            onTap: () => unawaited(_enqueueNext(context, ref, media)),
+          ),
+          DovoMenuItem(
+            label: 'Add to queue',
+            icon: DovoIcons.addToQueue,
+            enabled: item.exists,
+            onTap: () => unawaited(_enqueueLast(context, ref, media)),
+          ),
+          DovoMenuItem(
+            label: 'Add to Video Playlist…',
+            icon: DovoIcons.videoPlaylistAdd,
+            onTap: () => showDovoAddToVideoPlaylistSheet(context, [media]),
+          ),
+          if (progress != null && progress! > 0)
+            DovoMenuItem(
+              label: 'Clear watch progress',
+              icon: DovoIcons.replay,
+              onTap: () => ref.read(libraryControllerProvider.notifier).clearWatchProgress(rawMedia),
+            ),
+          const DovoMenuDivider(),
+          if (liveEntry != null && fileItem != null) ...[
+            DovoMenuItem(
+              label: liveEntry.isFavourite ? 'Remove from favourites' : 'Add to favourites',
+              icon: liveEntry.isFavourite ? DovoIcons.favouriteFilled : DovoIcons.favourite,
+              onTap: () => unawaited(runFileAction(context, ref, FileAction.favourite, [fileItem])),
+            ),
+            if (canWifiShare)
+              DovoMenuItem(
+                label: WifiShareLabels.share,
+                icon: DovoIcons.network,
+                onTap: () => unawaited(shareOnWifi(context, ref, [fileItem])),
+              ),
+            DovoMenuItem(
+              label: 'File info',
+              icon: DovoIcons.info,
+              onTap: () => unawaited(showFileInfoSheet(context, ref, fileItem)),
+            ),
+            DovoMenuItem(
+              label: 'More actions…',
+              icon: DovoIcons.more,
+              onTap: () => unawaited(showFileActionsMenu(context, ref, fileItem, anchor: anchorOf(rowContext))),
+            ),
+          ] else if (fileItem != null) ...[
+            if (canWifiShare)
+              DovoMenuItem(
+                label: WifiShareLabels.share,
+                icon: DovoIcons.network,
+                onTap: () => unawaited(shareOnWifi(context, ref, [fileItem])),
+              ),
+            DovoMenuItem(
+              label: 'File info',
+              icon: DovoIcons.info,
+              onTap: () => unawaited(showFileInfoSheet(context, ref, fileItem)),
+            ),
+            if (port != null && port.capabilities.canShare)
+              DovoMenuItem(
+                label: 'Share',
+                icon: DovoIcons.share,
+                onTap: () => unawaited(runFileAction(context, ref, FileAction.share, [fileItem], anchor: anchorOf(rowContext))),
+              ),
+          ] else if (media.isRemote) ...[
+            ...linkEntries,
+            DovoMenuItem(
+              label: 'Copy link',
+              icon: DovoIcons.copy,
+              onTap: () async {
+                await Clipboard.setData(ClipboardData(text: media.pathOrUri));
+                if (context.mounted) showDovoSuccess(context, 'Link copied');
+              },
+            ),
+          ],
+          const DovoMenuDivider(),
+          DovoMenuItem(
+            label: 'Remove from history',
+            icon: DovoIcons.removeCircle,
+            destructive: true,
+            onTap: () => ref.read(libraryControllerProvider.notifier).removeFromHistory(rawMedia),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Full-screen Continue watching list pushed from Home -> Continue watching -> See all.
+/// Supports browsing all entries in a grid, clearing all history, or multi-select removal.
+class ContinueWatchingBody extends ConsumerStatefulWidget {
+  const ContinueWatchingBody({
+    super.key,
+    required this.onPlay,
+    required this.onOpenPlayer,
+  });
+
+  final ValueChanged<List<MediaRef>> onPlay;
+  final VoidCallback onOpenPlayer;
+
+  @override
+  ConsumerState<ContinueWatchingBody> createState() => _ContinueWatchingBodyState();
+}
+
+class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
+  bool _selecting = false;
+  final List<String> _selectedKeys = [];
+  String? _lastTopBarSignature;
+
+  void _enterSelection([String? initialKey]) {
+    setState(() {
+      _selecting = true;
+      _selectedKeys.clear();
+      if (initialKey != null) _selectedKeys.add(initialKey);
+    });
+  }
+
+  void _exitSelection() {
+    if (!_selecting && _selectedKeys.isEmpty) return;
+    setState(() {
+      _selecting = false;
+      _selectedKeys.clear();
+    });
+  }
+
+  void _toggleSelected(String key) {
+    setState(() {
+      if (!_selectedKeys.remove(key)) _selectedKeys.add(key);
+    });
+  }
+
+  void _toggleSelectAll(List<LibraryRecentItem> recent) {
+    final allKeys = [for (final item in recent) item.media.pathOrUri];
+    setState(() {
+      if (_selectedKeys.length == allKeys.length) {
+        _selectedKeys.clear();
+      } else {
+        _selectedKeys
+          ..clear()
+          ..addAll(allKeys);
+      }
+    });
+  }
+
+  Future<void> _clearAll() async {
+    await confirmClearContinueWatching(context, ref);
+  }
+
+  Future<void> _removeSelected(List<LibraryRecentItem> recent) async {
+    if (_selectedKeys.isEmpty) return;
+    final selectedSet = _selectedKeys.toSet();
+    final toRemove = [
+      for (final item in recent)
+        if (selectedSet.contains(item.media.pathOrUri)) item.media,
+    ];
+    if (toRemove.isEmpty) return;
+    final count = toRemove.length;
+    await ref.read(libraryControllerProvider.notifier).removeMultipleFromHistory(toRemove);
+    if (!mounted) return;
+    _exitSelection();
+    showDovoSuccess(
+      context,
+      count == 1 ? 'Removed from Continue watching' : 'Removed $count items from Continue watching',
+    );
+  }
+
+  void _syncTopBar(ValueNotifier<HomeDestinationTopBarData?>? scope, String signature, HomeDestinationTopBarData data) {
+    if (scope == null || _lastTopBarSignature == signature) return;
+    _lastTopBarSignature = signature;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _lastTopBarSignature != signature) return;
+      scope.value = data;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final recent = ref.watch(libraryControllerProvider.select((s) => s.recent));
+    final frames = ref.watch(resumeFrameStoreProvider);
+    final activeKeys = {for (final item in recent) item.media.pathOrUri};
+    _selectedKeys.removeWhere((k) => !activeKeys.contains(k));
+    if (_selecting && recent.isEmpty) {
+      _selecting = false;
+      _selectedKeys.clear();
+    }
+
+    final topBarScope = HomeDestinationTopBarScope.maybeOf(context);
+    final subtitle = _selecting
+        ? (_selectedKeys.isEmpty ? 'Select items' : selectionCountLabel(_selectedKeys.length))
+        : (recent.isEmpty ? 'Your watch history' : formatCount(recent.length, 'item'));
+    final selectingAll = recent.isNotEmpty && _selectedKeys.length == recent.length;
+    _syncTopBar(
+      topBarScope,
+      'cw|$_selecting|${recent.length}|${_selectedKeys.length}',
+      HomeDestinationTopBarData(
+        title: 'Continue watching',
+        subtitle: subtitle,
+        onBack: _selecting ? _exitSelection : null,
+        actions: _selecting && recent.isNotEmpty
+            ? [
+                DovoButton.text(
+                  key: const ValueKey('continue-watching-select-all'),
+                  label: selectingAll ? 'Deselect all' : 'Select all',
+                  size: DovoButtonSize.sm,
+                  onPressed: () => _toggleSelectAll(recent),
+                ),
+                DovoButton.text(
+                  key: const ValueKey('continue-watching-select-done'),
+                  label: 'Done',
+                  size: DovoButtonSize.sm,
+                  onPressed: _exitSelection,
+                ),
+              ]
+            : recent.isNotEmpty
+                ? [
+                    DovoMenuIconTrigger(
+                      key: const ValueKey('continue-watching-top-menu'),
+                      icon: DovoIcons.more,
+                      tooltip: 'Continue watching options',
+                      entries: [
+                        DovoMenuItem(
+                          label: 'Select',
+                          icon: DovoIcons.selectAll,
+                          onTap: () => _enterSelection(),
+                        ),
+                        DovoMenuItem(
+                          label: 'Clear all',
+                          icon: DovoIcons.delete,
+                          destructive: true,
+                          onTap: () => unawaited(_clearAll()),
+                        ),
+                      ],
+                    ),
+                  ]
+                : const [],
+      ),
+    );
+
+    final body = recent.isEmpty
+        ? LayoutBuilder(
+            builder: (context, constraints) {
+              final insets = dovoLibraryInsets(constraints.maxWidth);
+              return CustomScrollView(
+                key: const PageStorageKey('continue-watching-empty'),
+                slivers: [
+                  const DovoFrameTopInsetSliver(),
+                  SliverPadding(
+                    padding: insets.copyWith(
+                      top: homeTabTopInset,
+                      bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
+                    ),
+                    sliver: const SliverToBoxAdapter(
+                      child: DovoInlineEmpty(
+                        icon: DovoIcons.history,
+                        title: 'Nothing in Continue watching',
+                        message: 'Videos and audio you play appear here so you can pick up where you left off.',
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          )
+        : LayoutBuilder(
+            builder: (context, constraints) {
+              final insets = dovoLibraryInsets(constraints.maxWidth);
+              final padding = insets.copyWith(
+                top: homeTabTopInset,
+                bottom: MediaQuery.paddingOf(context).bottom + (_selecting ? 140.0 : DovoSpacing.xxl),
+              );
+              final width = constraints.maxWidth - padding.horizontal;
+              Widget buildGrid(int columns) => homeSliverCardGrid(
+                    key: const ValueKey('continue-watching-grid'),
+                    columns: columns,
+                    width: width,
+                    extent: homeMediaCardExtent,
+                    itemCount: recent.length,
+                    itemBuilder: (context, index) {
+                      final item = recent[index];
+                      final key = item.media.pathOrUri;
+                      final selectedIndex = _selecting ? _selectedKeys.indexOf(key) : -1;
+                      final order = selectedIndex >= 0 ? selectedIndex + 1 : null;
+                      return ContinueWatchingCard(
+                        key: ValueKey('continue-watching-item-$key'),
+                        item: item,
+                        frames: frames,
+                        onPlay: widget.onPlay,
+                        onOpenPlayer: widget.onOpenPlayer,
+                        selecting: _selecting,
+                        selectionOrder: order,
+                        onToggleSelect: () => _toggleSelected(key),
+                        onLongPressSelect: () => _enterSelection(key),
+                      );
+                    },
+                  );
+              final columns = homeAdaptiveColumns(width);
+              return CustomScrollView(
+                key: const PageStorageKey('continue-watching-scroll'),
+                slivers: [
+                  const DovoFrameTopInsetSliver(),
+                  SliverPadding(
+                    padding: padding,
+                    sliver: frames == null
+                        ? buildGrid(columns)
+                        : ValueListenableBuilder<int>(
+                            valueListenable: frames.changes,
+                            builder: (context, _, __) => buildGrid(columns),
+                          ),
+                  ),
+                ],
+              );
+            },
+          );
+
+    return PopScope(
+      canPop: !_selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _selecting) _exitSelection();
+      },
+      child: CallbackShortcuts(
+        bindings: {
+          if (_selecting) const SingleActivator(LogicalKeyboardKey.escape): _exitSelection,
+        },
+        child: Stack(
+          children: [
+            Positioned.fill(child: body),
+            if (_selecting && recent.isNotEmpty)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: _ContinueWatchingSelectionBar(
+                  selectedCount: _selectedKeys.length,
+                  onClear: _exitSelection,
+                  onRemove: () => unawaited(_removeSelected(recent)),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ContinueWatchingSelectionBar extends StatelessWidget {
+  const _ContinueWatchingSelectionBar({
+    required this.selectedCount,
+    required this.onClear,
+    required this.onRemove,
+  });
+
+  final int selectedCount;
+  final VoidCallback onClear;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasSelection = selectedCount > 0;
+    return DovoBottomChrome(
+      child: Semantics(
+        container: true,
+        explicitChildNodes: true,
+        label: 'Continue watching selection',
+        child: DovoKeyboardSkirt(
+          color: DovoColors.surface,
+          child: DecoratedBox(
+            key: const ValueKey('continue-watching-selection-bar'),
+            decoration: const BoxDecoration(
+              color: DovoColors.surface,
+              border: Border(top: BorderSide(color: DovoColors.hairline, width: DovoBorders.width)),
+            ),
+            child: SafeArea(
+              top: false,
+              left: false,
+              right: false,
+              child: Padding(
+                padding: EdgeInsets.only(
+                  top: DovoSpacing.xs,
+                  bottom: hasSelection ? DovoSpacing.md : DovoSpacing.xs,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.xs),
+                      child: Row(
+                        children: [
+                          DovoIconButton(
+                            key: const ValueKey('continue-watching-selection-clear'),
+                            icon: DovoIcons.close,
+                            semanticLabel: 'Cancel selection',
+                            tooltip: 'Cancel selection',
+                            onPressed: onClear,
+                          ),
+                          const SizedBox(width: DovoSpacing.xs),
+                          Expanded(
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                selectedCount == 0 ? 'Tap items to select' : selectionCountLabel(selectedCount),
+                                key: const ValueKey('continue-watching-selection-count'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: DovoTextStyles.label.copyWith(
+                                  color: DovoColors.foregroundOn(DovoColors.surface),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (hasSelection)
+                      SingleChildScrollView(
+                        key: const ValueKey('continue-watching-selection-actions'),
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.md),
+                        child: Row(
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.xxs),
+                              child: DovoButton.secondary(
+                                key: const ValueKey('continue-watching-selection-remove'),
+                                label: 'Remove',
+                                icon: DovoIcons.delete,
+                                onPressed: onRemove,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

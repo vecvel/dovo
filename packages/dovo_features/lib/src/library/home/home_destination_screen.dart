@@ -17,6 +17,7 @@ ValueKey<String> homeDestinationScreenKey(HomeDestination destination) => ValueK
 
 /// The top bar's subtitle of the screen [destination]: what it is for.
 String homeDestinationSubtitle(HomeDestination destination) => switch (destination) {
+      HomeDestination.continueWatching => 'Your watch history',
       HomeDestination.projects => 'Your video projects',
       HomeDestination.folders => canPickFolders ? 'Your folders and linked folders' : 'Your folders',
     };

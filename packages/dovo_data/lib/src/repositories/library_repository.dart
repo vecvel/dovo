@@ -365,10 +365,15 @@ class LibraryRepository {
     await _writeHistory(recents);
   }
 
-  Future<void> removeFromHistory(String pathOrUri) async {
+  Future<void> removeFromHistory(String pathOrUri) => removeMultipleFromHistory([pathOrUri]);
+
+  /// Removes all matching [pathOrUris] from watch history in a single write.
+  Future<void> removeMultipleFromHistory(Iterable<String> pathOrUris) async {
+    final targets = pathOrUris.toSet();
+    if (targets.isEmpty) return;
     final recents = getRecentlyPlayed();
     final before = recents.length;
-    recents.removeWhere((r) => r.pathOrUri == pathOrUri);
+    recents.removeWhere((r) => targets.contains(r.pathOrUri));
     if (recents.length != before) await _writeHistory(recents);
   }
 

@@ -9,15 +9,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../filters/filter_providers.dart';
 import '../filters/library_filters.dart';
 import 'home_projects.dart';
-import 'recent_photos_tray.dart';
+import 'photos_tray.dart';
 
 /// True when the Files Home has any content of its own: a Dovo entry of any kind (video,
-/// photo, document, audio, other), a recent system or desktop photo, a linked-folder document, a
+/// photo, document, audio, other), a system or desktop photo, a linked-folder document, a
 /// Dovo folder or an editor project. Reads cheap counts only (one COUNT per library revision).
 final homeHasFilesContentProvider = Provider.autoDispose<bool>((ref) {
   if (!ref.watch(libraryFilterEntriesProvider((filter: LibraryFilter.all, subFilter: null))).isEmpty) return true;
   if (ref.watch(libraryChildFoldersProvider(null)).isNotEmpty) return true;
   if (ref.watch(homeProjectsProvider).isNotEmpty) return true;
   if (ref.watch(linkedDocumentsProvider).isNotEmpty) return true;
-  return ref.watch(recentPhotosProvider(recentPhotosTrayLimit)).items.isNotEmpty;
+  return ref.watch(photosTrayProvider(photosTrayLimit)).isNotEmpty;
 }, name: 'homeHasFilesContentProvider');

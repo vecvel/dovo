@@ -94,7 +94,7 @@ HomeTabSlots libraryFilterTabSlots({
       documents: showDocuments ? documents ?? base.documents : null,
       folders: folders ?? base.folders,
       projects: base.projects,
-      recentPhotos: base.recentPhotos,
+      photosTray: base.photosTray,
       recents: base.recents,
       favourites: base.favourites,
       selectionBar: base.selectionBar,

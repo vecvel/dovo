@@ -14,7 +14,7 @@ export 'src/library/filters/entry_widgets.dart' show LibraryEntryActions;
 export 'src/library/filters/filter_providers.dart' show linkedDocumentsProvider;
 export 'src/library/filters/library_filters.dart';
 export 'src/library/home/home_documents_section.dart';
-export 'src/library/home/recent_photos_tray.dart';
+export 'src/library/home/photos_tray.dart';
 export 'src/library/import/device_import.dart';
 export 'src/library/import/import_pickers.dart';
 export 'src/library/import/import_providers.dart';

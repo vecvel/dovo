@@ -711,7 +711,7 @@ class FilesHomeState extends State<FilesHome> {
                 onOpen: (hit) => _openHit(context, ref, hit),
               )),
           // See all bubbles a tab request up to the shell (HOM-09, HOM-05).
-          recentPhotos: _consumer((context, ref) => RecentPhotosTray(
+          photosTray: _consumer((context, ref) => PhotosTray(
                 key: const ValueKey('s2-overview-library'),
                 onOpenPhoto: (photos, index) => _openPhotos(context, photos, index),
               )),

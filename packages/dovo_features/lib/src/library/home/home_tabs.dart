@@ -45,7 +45,10 @@ enum HomeTab {
 
 /// A full screen of the Files & Media Home, pushed on the navigator by a section's "See all".
 enum HomeDestination {
-  /// The editor's projects (the Videos tab's Projects row, the Home's Recent projects).
+  /// Continue watching history (the Home's Continue watching section).
+  continueWatching('Continue watching'),
+
+  /// The editor's projects (the Videos tab's Projects row, the Home's Projects section).
   projects('Projects'),
 
   /// Dovo folders and linked folders (the Home's Folders section).
@@ -120,7 +123,7 @@ class HomeTabSlots {
     this.documents,
     this.folders,
     this.projects,
-    this.recentPhotos,
+    this.photosTray,
     this.recents,
     this.favourites,
     this.selectionBar,
@@ -152,13 +155,13 @@ class HomeTabSlots {
   /// opens projects by id, else a pane that calls `onOpenProjects`.
   final HomeSlotBuilder? projects;
 
-  /// The Recent photos tray of the Overview (HOM-09), below Continue watching.
-  final HomeSlotBuilder? recentPhotos;
+  /// The Photos tray of the Overview (HOM-09), below Continue watching.
+  final HomeSlotBuilder? photosTray;
 
   /// The Recents section of the Overview: right under Continue watching (owner 2026-11-23).
   final HomeSlotBuilder? recents;
 
-  /// The Favourites row of the Overview (HOM-19), below the Recent photos tray.
+  /// The Favourites row of the Overview (HOM-19), below the Photos tray.
   final HomeSlotBuilder? favourites;
 
   /// The multi-select bar drawn over the bottom of every tab and screen (HOM-12).
@@ -187,8 +190,9 @@ class HomeTabSlots {
         HomeTab.documents => documents,
       };
 
-  /// The body slot of the screen [destination], or null (the shell builds Video playlists itself).
+  /// The body slot of the screen [destination], or null (the shell builds Continue watching / Projects itself).
   HomeSlotBuilder? screenOf(HomeDestination destination) => switch (destination) {
+        HomeDestination.continueWatching => null,
         HomeDestination.projects => projects,
         HomeDestination.folders => folders,
       };
