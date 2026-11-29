@@ -277,7 +277,16 @@ class _DovoMenuAnchorState extends State<DovoMenuAnchor> with SingleTickerProvid
                     },
                     child: FocusScope(
                       node: _menuScope,
-                      child: _DovoMenuPanel(entries: widget.entries, onSelected: _close),
+                      // OverlayPortal children stay in the anchor's element ancestry: absorb the
+                      // menu's own scroll notifications so scrolling a long menu never drives an
+                      // enclosing page's collapsible header (e.g. DovoLibraryFrame).
+                      child: NotificationListener<ScrollNotification>(
+                        onNotification: (_) => true,
+                        child: NotificationListener<ScrollMetricsNotification>(
+                          onNotification: (_) => true,
+                          child: _DovoMenuPanel(entries: widget.entries, onSelected: _close),
+                        ),
+                      ),
                     ),
                   ),
                 ),

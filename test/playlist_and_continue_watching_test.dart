@@ -450,4 +450,45 @@ void main() {
     await _closeStore(tester, seeded.root, seeded.store);
     await env.dispose();
   });
+
+  testWidgets('Scrolling inside a Continue watching 3-dot popover does not collapse the Home header', (tester) async {
+    useSurface(tester, const TestSurface(Size(375, 667), 1.2, padding: EdgeInsets.only(top: 47, bottom: 34)));
+    final env = await LibraryTestEnv.create();
+    final seeded = await _seedStoreVideos(tester, 1);
+    final wifiPort = _FakeWifiPort();
+    await env.library.recordPlayed(LibraryRepository.mediaRefForFile(seeded.paths[0]));
+
+    await tester.pumpWidget(
+      libraryTestApp(
+        env,
+        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenVideoPlaylist: (_) {}),
+        overrides: [
+          libraryStoreProvider.overrideWithValue(seeded.store),
+          wifiSharePortProvider.overrideWithValue(wifiPort),
+        ],
+      ),
+    );
+    await pumpFrames(tester);
+
+    final headerTopBefore = tester.getTopLeft(find.text('Dovo')).dy;
+
+    final moreButton = find.descendant(
+      of: find.byKey(const ValueKey('home-continue-watching')),
+      matching: find.byType(DovoMediaMoreButton),
+    );
+    await tester.tap(moreButton.first);
+    await pumpFrames(tester);
+
+    // Drag vertically inside the menu popover to scroll it.
+    await tester.drag(find.text('Add to Video Playlist…'), const Offset(0, -180));
+    await pumpFrames(tester);
+
+    final headerTopAfter = tester.getTopLeft(find.text('Dovo')).dy;
+    expect(headerTopAfter, closeTo(headerTopBefore, 0.5));
+
+    await tester.pumpWidget(const SizedBox());
+    await wifiPort.dispose();
+    await _closeStore(tester, seeded.root, seeded.store);
+    await env.dispose();
+  });
 }
