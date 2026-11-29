@@ -56,6 +56,19 @@ final class FoldersRecentlyDeleted extends FoldersTabLocation {
   const FoldersRecentlyDeleted();
 }
 
+/// Optional deep-link location requested when opening `HomeDestination.folders`.
+/// Consumed and cleared by [FoldersTab] in `initState`.
+final foldersTabInitialLocationProvider = NotifierProvider<_FoldersLocationNotifier, FoldersTabLocation?>(
+  _FoldersLocationNotifier.new,
+);
+
+class _FoldersLocationNotifier extends Notifier<FoldersTabLocation?> {
+  @override
+  FoldersTabLocation? build() => null;
+
+  void set(FoldersTabLocation? value) => state = value;
+}
+
 /// The Folders tab.
 class FoldersTab extends ConsumerStatefulWidget {
   /// The tab; [onOpenFolder] opens the 1.1 browser at a linked folder's path, [onOpenEntry] a
@@ -80,6 +93,18 @@ class FoldersTab extends ConsumerStatefulWidget {
 
 class _FoldersTabState extends ConsumerState<FoldersTab> {
   FoldersTabLocation _at = const FoldersRoot();
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = ref.read(foldersTabInitialLocationProvider);
+    if (initial != null) {
+      _at = initial;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ref.read(foldersTabInitialLocationProvider.notifier).set(null);
+      });
+    }
+  }
 
   // Grid columns of the current width (set each layout; 1 keeps the list rows).
   /// The content width (the entries' card grid sizes its cells from it).

@@ -211,6 +211,8 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
   await app.tab(HomeTab.home);
   final seeAll = find.byKey(const ValueKey('home-folders-see-all'));
   if (seeAll.evaluate().isNotEmpty) {
+    await tester.ensureVisible(seeAll.first);
+    await pumpFrames(tester, count: 4);
     await app.tapKey('home-folders-see-all');
   } else {
     const HomeDestinationRequestNotification(HomeDestination.folders)

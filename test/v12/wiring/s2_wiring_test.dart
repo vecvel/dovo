@@ -326,6 +326,45 @@ void main() {
       await app.dispose();
     });
 
+    testWidgets('Home exposes Dovo Folders section + See all and Recently deleted without linked desktop folders', (tester) async {
+      useSurface(tester, const TestSurface(Size(390, 1400), 1.0));
+      late FolderId trips;
+      final app = await _pumpApp(tester, seed: (lib) async {
+        await _seedMixed(lib, tester);
+        trips = (await tester.runAsync(() => lib.store.write((w, now) => w.createFolder('Trips', now: now))))!;
+      });
+
+      final homeFolders = find.byKey(const ValueKey('home-folders'));
+      expect(homeFolders, findsOneWidget);
+      expect(find.descendant(of: homeFolders, matching: find.text('Imported')), findsOneWidget);
+      expect(find.descendant(of: homeFolders, matching: find.text('Trips')), findsOneWidget);
+      expect(find.descendant(of: homeFolders, matching: find.byKey(const ValueKey('recently-deleted-row'))), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-folders-see-all')), findsOneWidget);
+
+      // Tapping a Dovo folder on Home opens FoldersTab directly inside that folder.
+      final tripsRow = find.descendant(of: homeFolders, matching: find.byKey(ValueKey('dovo-folder-${trips.value}')));
+      await tester.ensureVisible(tripsRow);
+      await tester.pump();
+      await tester.tap(tripsRow);
+      await pumpFrames(tester, count: 8);
+      expect(find.byKey(homeDestinationScreenKey(HomeDestination.folders)), findsOneWidget);
+      expect(find.byKey(const ValueKey('folder-breadcrumbs')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('folders-up')).last);
+      await pumpFrames(tester, count: 8);
+      await tester.tap(find.tooltip('Back').last);
+      await pumpFrames(tester, count: 8);
+
+      // Tapping See all on Home opens FoldersTab root.
+      final seeAll = find.byKey(const ValueKey('home-folders-see-all'));
+      await tester.ensureVisible(seeAll);
+      await tester.pump();
+      await tester.tap(seeAll);
+      await pumpFrames(tester, count: 8);
+      expect(find.byKey(homeDestinationScreenKey(HomeDestination.folders)), findsOneWidget);
+      expect(find.byKey(const ValueKey('folders-new-root')), findsOneWidget);
+      await app.dispose();
+    });
+
     testWidgets('a tab request (See all) switches the tab and a folder request pushes the Folders screen, '
         'without re-mounting the Home', (tester) async {
       useSurface(tester, const TestSurface(Size(390, 844), 1.0));

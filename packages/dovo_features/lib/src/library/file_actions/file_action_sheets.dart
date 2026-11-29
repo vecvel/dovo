@@ -148,62 +148,87 @@ Future<FolderChoice?> showFolderPicker(
     showDovoSheet<FolderChoice>(
       context,
       title: title,
-      builder: (context) {
-        var liveChoices = choices;
-        return StatefulBuilder(
-          builder: (sheetContext, setSheetState) {
-            if (liveChoices.isEmpty && onCreateFolder == null) {
-              return const DovoEmptyState(icon: DovoIcons.folderOff, title: 'No folders yet');
-            }
-            return Column(
-              key: const ValueKey('file-folder-picker'),
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (onCreateFolder != null) ...[
-                  DovoGroupedList(
-                    children: [
-                      DovoListTile(
-                        key: const ValueKey('file-folder-new'),
-                        leading: const DovoIconTile(DovoIcons.folderAdd),
-                        title: 'New folder',
-                        semanticLabel: 'Create new folder',
-                        onTap: () async {
-                          final updated = await onCreateFolder(sheetContext);
-                          if (updated != null && sheetContext.mounted) {
-                            setSheetState(() => liveChoices = updated);
-                          }
-                        },
-                      ),
-                    ],
-                  ),
-                  if (liveChoices.isNotEmpty) const SizedBox(height: DovoSpacing.md),
-                ],
-                if (liveChoices.isNotEmpty)
-                  DovoGroupedList(
-                    children: [
-                      for (final c in liveChoices)
-                        Padding(
-                          padding: EdgeInsets.only(left: DovoSpacing.md * c.depth.clamp(0, 4)),
-                          child: DovoListTile(
-                            key: ValueKey('file-folder-${c.id.value}'),
-                            leading: const DovoIconTile(DovoIcons.folder),
-                            title: c.name,
-                            subtitle: c.depth > 0 ? c.path.sublist(0, c.path.length - 1).join(' › ') : null,
-                            semanticLabel: c.label,
-                            enabled: c.id != current,
-                            selected: c.id == current,
-                            onTap: c.id == current ? null : () => Navigator.of(sheetContext).pop(c),
-                          ),
-                        ),
-                    ],
-                  ),
-              ],
-            );
-          },
-        );
-      },
+      builder: (_) => _FolderPickerSheet(
+        initialChoices: choices,
+        current: current,
+        onCreateFolder: onCreateFolder,
+      ),
     );
+
+class _FolderPickerSheet extends StatefulWidget {
+  const _FolderPickerSheet({
+    required this.initialChoices,
+    this.current,
+    this.onCreateFolder,
+  });
+
+  final List<FolderChoice> initialChoices;
+  final FolderId? current;
+  final Future<List<FolderChoice>?> Function(BuildContext sheetContext)? onCreateFolder;
+
+  @override
+  State<_FolderPickerSheet> createState() => _FolderPickerSheetState();
+}
+
+class _FolderPickerSheetState extends State<_FolderPickerSheet> {
+  late List<FolderChoice> _choices = List.of(widget.initialChoices);
+
+  Future<void> _createFolder() async {
+    final create = widget.onCreateFolder;
+    if (create == null) return;
+    final updated = await create(context);
+    if (updated != null && mounted) {
+      setState(() => _choices = List.of(updated));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_choices.isEmpty && widget.onCreateFolder == null) {
+      return const DovoEmptyState(icon: DovoIcons.folderOff, title: 'No folders yet');
+    }
+    return Column(
+      key: const ValueKey('file-folder-picker'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.onCreateFolder != null) ...[
+          DovoGroupedList(
+            children: [
+              DovoListTile(
+                key: const ValueKey('file-folder-new'),
+                leading: const DovoIconTile(DovoIcons.folderAdd),
+                title: 'New folder',
+                semanticLabel: 'Create new folder',
+                onTap: _createFolder,
+              ),
+            ],
+          ),
+          if (_choices.isNotEmpty) const SizedBox(height: DovoSpacing.md),
+        ],
+        if (_choices.isNotEmpty)
+          DovoGroupedList(
+            children: [
+              for (final c in _choices)
+                Padding(
+                  padding: EdgeInsets.only(left: DovoSpacing.md * c.depth.clamp(0, 4)),
+                  child: DovoListTile(
+                    key: ValueKey('file-folder-${c.id.value}'),
+                    leading: const DovoIconTile(DovoIcons.folder),
+                    title: c.name,
+                    subtitle: c.depth > 0 ? c.path.sublist(0, c.path.length - 1).join(' › ') : null,
+                    semanticLabel: c.label,
+                    enabled: c.id != widget.current,
+                    selected: c.id == widget.current,
+                    onTap: c.id == widget.current ? null : () => Navigator.of(context).pop(c),
+                  ),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+}
 
 String _bytes(int n) {
   if (n < 1024) return '$n B';

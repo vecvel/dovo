@@ -26,7 +26,8 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
-import 'package:dovo_library/dovo_library.dart' show FileAction;
+import 'package:dovo_library/dovo_library.dart' show FileAction, LibraryStorageUsage;
+import 'package:dovo_library/dovo_library.dart' as lib show LibraryFolder;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../controllers/providers.dart';
@@ -49,8 +50,13 @@ import 'file_actions/file_action_runner.dart' show anchorOf, runFileAction;
 import 'file_actions/file_action_sheets.dart' show showFileActionsMenu, showFileInfoSheet;
 import 'file_actions/library_entry_media_item.dart'
     show localVideoItemOfMedia, mediaItemOfLibraryEntry, resolveFileEntryForMedia;
-import 'files/library_store_providers.dart' show libraryRevisionProvider, libraryStoreProvider;
+import 'files/library_store_providers.dart'
+    show libraryRevisionProvider, libraryStorageUsageProvider, libraryStoreProvider, recentlyDeletedProvider;
+import 'filters/filter_providers.dart' show libraryChildFoldersProvider;
 import 'filters/sort_filter_sheet.dart';
+import 'folders/folder_actions.dart' show DovoFolderActions;
+import 'folders/folder_widgets.dart' show DovoFolderRow, RecentlyDeletedEntryRow;
+import 'tabs/folders_tab.dart' show FoldersInFolder, FoldersRecentlyDeleted, FoldersTabLocation, foldersTabInitialLocationProvider;
 import 'home/home_callbacks.dart';
 import 'home/home_chrome.dart';
 import 'home/home_content.dart';
@@ -581,6 +587,10 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
     required bool leading,
   }) {
     final slots = widget.tabSlots;
+    final hasFoldersSlot = slots.folders != null;
+    final dovoFolders = hasFoldersSlot ? ref.watch(libraryChildFoldersProvider(null)) : const <lib.LibraryFolder>[];
+    final trashCount = hasFoldersSlot ? ref.watch(recentlyDeletedProvider).length : 0;
+    final usage = hasFoldersSlot ? (ref.watch(libraryStorageUsageProvider) ?? LibraryStorageUsage.empty) : LibraryStorageUsage.empty;
     final empty = state.recent.isEmpty && state.videoPlaylists.isEmpty && state.roots.isEmpty && !filesContent;
     final media = <Widget>[
       if (empty) _HomeEmptyState(actions: _quickActions),
@@ -603,7 +613,15 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
       if (slots.showDocuments)
         if (slots.documentsOverview case final documents?)
           KeyedSubtree(key: const ValueKey('home-slot-documents'), child: Builder(builder: documents)),
-      if (_folderSection(state.roots, hideEmpty: true, seeAll: true) case final folders?) folders,
+      if (_folderSection(
+        state.roots,
+        dovoFolders: dovoFolders,
+        trashCount: trashCount,
+        usage: usage,
+        hideEmpty: true,
+        seeAll: true,
+      ) case final folders?)
+        folders,
     ];
     final layout = _overviewColumns(media, lists, width: width);
     // Every section opens with the app's section rhythm above its header (DovoSpacing.section).
@@ -669,8 +687,11 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
       );
 
   /// Pushes the full screen [destination] (a section's "See all").
-  void _openDestination(HomeDestination destination) {
+  void _openDestination(HomeDestination destination, {FoldersTabLocation? folderLocation}) {
     if (destination == HomeDestination.projects && !_projectsShown) return;
+    if (destination == HomeDestination.folders) {
+      ref.read(foldersTabInitialLocationProvider.notifier).set(folderLocation);
+    }
     Navigator.of(context, rootNavigator: true).push<void>(
       MaterialPageRoute<void>(
         settings: RouteSettings(name: 'home-${destination.name}'),
@@ -1159,8 +1180,19 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
   /// Folders as a grouped list with Add in the header (with [seeAll], the Files Home's `Home`
   /// tab: "See all", which opens the Folders screen; Add folder stays in the Import menu). Empty:
   /// hidden on Home ([hideEmpty]), an empty state with Add folder on the Folders screen.
-  Widget? _folderSection(List<LibraryFolder> roots, {bool hideEmpty = false, bool seeAll = false}) {
-    if (roots.isEmpty && hideEmpty) return null;
+  Widget? _folderSection(
+    List<LibraryFolder> roots, {
+    List<lib.LibraryFolder> dovoFolders = const [],
+    int trashCount = 0,
+    LibraryStorageUsage usage = LibraryStorageUsage.empty,
+    bool hideEmpty = false,
+    bool seeAll = false,
+  }) {
+    final hasAny = roots.isNotEmpty || dovoFolders.isNotEmpty || trashCount > 0;
+    if (!hasAny && hideEmpty) return null;
+    final store = dovoFolders.isNotEmpty || trashCount > 0 ? ref.read(libraryStoreProvider) : null;
+    final writable = store != null && !store.readOnly;
+    final folderActions = writable ? DovoFolderActions(context, ref) : null;
     return _section(key: const ValueKey('home-folders'), [
       DovoLibrarySectionHeader(
         'Folders',
@@ -1176,7 +1208,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
                 ? DovoButton.text(label: 'Add', size: DovoButtonSize.sm, onPressed: _addFolder)
                 : null,
       ),
-      if (roots.isEmpty)
+      if (!hasAny)
         DovoInlineEmpty(
           icon: DovoIcons.folderVideo,
           title: 'No folders yet',
@@ -1193,7 +1225,23 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
               : null,
         )
       else
-        DovoLibraryCardGrid(children: [for (final folder in roots) _folderRow(folder)]),
+        DovoLibraryCardGrid(children: [
+          for (final f in dovoFolders)
+            DovoFolderRow(
+              folder: f,
+              onOpen: () => _openDestination(HomeDestination.folders, folderLocation: FoldersInFolder(f.id)),
+              onRename: folderActions == null ? null : () => folderActions.renameFolder(f),
+              onMove: folderActions == null ? null : () => folderActions.moveFolder(f),
+              onDelete: folderActions == null ? null : () => folderActions.deleteFolder(f),
+            ),
+          if (dovoFolders.isNotEmpty || trashCount > 0)
+            RecentlyDeletedEntryRow(
+              itemCount: trashCount,
+              usage: usage,
+              onOpen: () => _openDestination(HomeDestination.folders, folderLocation: const FoldersRecentlyDeleted()),
+            ),
+          for (final folder in roots) _folderRow(folder),
+        ]),
     ]);
   }
 
