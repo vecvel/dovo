@@ -424,10 +424,9 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
       and `--obfuscate`; keep the symbol files out of the repo (they decode crash stacks). Usually
       15–25 % off the 17 MB Dart code (about 3–4 MB), and the code is harder to reverse-engineer.
       Update the phone-build command in the notes and memory.
-- [ ] **Use the iPhone's own SQLite** instead of the bundled copy (`sqlite3_flutter_libs` stays for
-      Android only; `sqlite3` 2.x opens the system library on iOS): −1.1 MB and Apple's fixes for
-      free. Check first that the system SQLite has every feature `dovo_library` and `dovo_search`
-      use (FTS5, JSON functions) on the oldest iOS we support.
+- [x] **Use the iPhone's own SQLite** instead of the bundled copy (done: `sqlite3_flutter_libs`
+      removed, replaced by pure-Dart `dovo_sqlite` opening iOS system `libsqlite3`, with
+      `dovo_sqlite_android` for Android).
 - [x] **Remove the 1.1 Home and `DOVO_FILES_HOME`** (owner decision 2026-11-26; done on branch
       `remove-home-1-1`): the 1.1 Home
       path in `dovo_home_screen.dart`, every `filesHomeEnabled` check (about 40), the flag-off
@@ -474,9 +473,10 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
 
 ### 7.5 Size budget: about 75–85 MB through 1.3 (owner 2026-11-26)
 
-Today 63.6 MB (app bundle, clean release build). Everything planned through 1.3 would reach about
-100–110 MB as planned: remaining engine work +3–5, S6 +27–28 (the stock sherpa-onnx runtime alone
-+26), S7 +1–2, S8 +3–5, S9 +1–3, S10 +1–2, S11 Share on Wi-Fi +1–3, 1.3 camera/scan/OCR/QR +2–4. The owner's budget is
+Today 63.6 MB (app bundle, clean release build; S11 Share on Wi-Fi and iOS system SQLite already
+landed). Remaining planned work through 1.3 would reach about 100–110 MB without mitigations:
+remaining engine work +3–5, S6 +27–28 (the stock sherpa-onnx runtime alone +26), S7 +1–2, S8 +3–5,
+S9 +1–3, S10 +1–2, 1.3 camera/scan/OCR/QR +2–4. The owner's budget is
 **about 75–85 MB**. How we stay inside it:
 
 - [ ] **Speaker labels on Core ML instead of the bundled sherpa-onnx runtime on iOS** (saves about
@@ -487,8 +487,8 @@ Today 63.6 MB (app bundle, clean release build). Everything planned through 1.3 
       a tolerance). Go: AIS-45 uses Core ML on iOS and the `sherpa_onnx` package leaves the iOS
       build; Android keeps its own path (its feature-module plan). No-go: report the size and
       what failed before S6 goes on. The models still download after consent, never bundled.
-- [ ] **The quick wins in 7.1**: Dart symbols stripped (`--split-debug-info`, `--obfuscate`),
-      the system SQLite on iOS, the engine build flags (together about −5–7 MB).
+- [ ] **The remaining quick wins in 7.1**: Dart symbols stripped (`--split-debug-info`, `--obfuscate`)
+      and the engine build flags (system SQLite on iOS is already done).
 - [ ] **Models stay downloads after consent** (speech, speakers, beauty): never in the bundle.
 - [ ] **Cleanup every round** (AGENTS.md): replaced code, assets and dependencies leave in the
       same change.
