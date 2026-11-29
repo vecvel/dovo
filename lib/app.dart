@@ -138,10 +138,10 @@ class _DovoAppState extends ConsumerState<DovoApp> {
     // Local file path
     final storage = ref.read(libraryRepositoryProvider).storage;
     var recordHistory = true;
-    // Files outside Dovo's Documents folder opened via iOS Files / "Open in Dovo"
+    // Files outside Dovo's managed support directory opened via iOS Files / "Open in Dovo"
     // lose security-scoped access after restart, so omit them from Continue Watching.
     if (storage.isMobile && !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
-      recordHistory = await storage.isInDeviceDirectory(pathOrUrl);
+      recordHistory = await storage.isPersistentPath(pathOrUrl);
     }
 
     return LibraryRepository.mediaRefForFile(pathOrUrl).copyWith(recordHistory: recordHistory);

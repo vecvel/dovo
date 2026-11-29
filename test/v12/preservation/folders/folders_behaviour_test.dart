@@ -36,8 +36,8 @@ List<Object?> _queue(QueueState q) => [q.items, q.currentIndex, q.isShuffled];
 
 /// The Home's Folders section script for [host]; returns what reached the callbacks, the player,
 /// the library and the disk.
-Future<List<Object?>> _homeScript(WidgetTester tester, Directory tree, Directory device, FoldersHost host) async {
-  final env = await createFoldersEnv(device: device);
+Future<List<Object?>> _homeScript(WidgetTester tester, Directory tree, Directory support, FoldersHost host) async {
+  final env = await createFoldersEnv(support: support);
   await seedFolderRoots(env, tree);
   final calls = FolderCalls();
   await pumpFoldersHome(tester, env, host: host, calls: calls);
@@ -45,32 +45,13 @@ Future<List<Object?>> _homeScript(WidgetTester tester, Directory tree, Directory
   QueueState queue() => queueOf(tester, DovoHomeScreen);
   void record(String step) => log.add([step, calls.playerOpens, List.of(calls.folders), _queue(queue())]);
 
-  await scrollToFolders(tester, host, foldersGroup(host, LibraryRepository.deviceFolderLabel));
-  log.add(['rows', rowTitles(tester, foldersGroup(host, LibraryRepository.deviceFolderLabel))]);
-  log.add([
-    'device hint',
-    find
-        .descendant(of: foldersScope(host), matching: find.text('Files app › On My iPhone › Dovo'))
-        .evaluate()
-        .length,
-  ]);
+  await scrollToFolders(tester, host, foldersGroup(host, mediaRootLabel));
+  log.add(['rows', rowTitles(tester, foldersGroup(host, mediaRootLabel))]);
   log.add(['subtitles', find.descendant(of: foldersScope(host), matching: find.text(tree.path)).evaluate().length]);
 
-  // P-5: the device storage root and a user folder open the folder screen.
-  await tester.tap(folderRow(host, LibraryRepository.deviceFolderLabel));
-  await pumpFrames(tester);
-  record('tap device');
   await tester.tap(folderRow(host, mediaRootLabel));
   await pumpFrames(tester);
   record('tap media');
-  // The device root has no menu: it can't be removed.
-  log.add([
-    'device menu',
-    find
-        .descendant(of: folderRow(host, LibraryRepository.deviceFolderLabel), matching: find.tooltip('More'))
-        .evaluate()
-        .length
-  ]);
 
   // P-5: the folder menu.
   await _menu(tester, host, mediaRootLabel, 'Open');
@@ -102,7 +83,7 @@ Future<List<Object?>> _homeScript(WidgetTester tester, Directory tree, Directory
     'on disk',
     Directory(joinPath([tree.path, _onlyFolders, 'Season 1'])).existsSync()
   ]);
-  log.add(['rows after remove', rowTitles(tester, foldersGroup(host, LibraryRepository.deviceFolderLabel))]);
+  log.add(['rows after remove', rowTitles(tester, foldersGroup(host, mediaRootLabel))]);
 
   expect(tester.takeException(), isNull);
   await finishHome(tester, env);
@@ -206,22 +187,20 @@ Future<List<Object?>> _crumbScript(WidgetTester tester, Directory tree) async {
   return log;
 }
 
-/// The device storage root's folder screen, empty and with videos.
-Future<List<Object?>> _deviceScript(WidgetTester tester, Directory device) async {
+/// An empty folder screen vs one with videos.
+Future<List<Object?>> _folderEmptyVsFilledScript(WidgetTester tester, Directory folder) async {
   final log = <Object?>[];
-  final empty = Directory.systemTemp.createTempSync('dovo_device_empty_');
+  final empty = Directory.systemTemp.createTempSync('dovo_folder_empty_');
   addTearDown(() => empty.deleteSync(recursive: true));
-  for (final dir in [empty, device]) {
-    final env = await createFoldersEnv(device: dir);
+  for (final dir in [empty, folder]) {
+    final env = await createFoldersEnv(support: dir);
     final screenLog = FolderScreenLog();
     await pumpFolderScreen(tester, env, path: dir.path, log: screenLog);
     log.add([
       'title',
-      find.text(LibraryRepository.deviceFolderLabel).evaluate().length,
-      find.text('No videos on this device yet').evaluate().length,
-      find.textContaining('On My iPhone › Dovo').evaluate().length,
+      find.text('No videos here').evaluate().length,
     ]);
-    if (dir == device) {
+    if (dir == folder) {
       log.add(['videos', rowTitles(tester, find.byType(DovoFolderScreen))]);
       await tester.tap(find.widgetWithText(DovoButton, 'Play all'));
       await pumpFrames(tester);
@@ -303,7 +282,7 @@ void main() {
     device.deleteSync(recursive: true);
   });
 
-  testWidgets('Home folders: device root, user folders and the folder menu, the same in every host', (tester) async {
+  testWidgets('Home folders: user folders and the folder menu, the same in every host', (tester) async {
     final off = await _homeScript(tester, tree, device, FoldersHost.homeTab);
     for (final host in [FoldersHost.foldersScreen, FoldersHost.linkedFolders]) {
       expect(await _homeScript(tester, tree, device, host), off, reason: host.label);
@@ -313,29 +292,21 @@ void main() {
     List<Object?> step(String name) => off.cast<List<Object?>>().firstWhere((e) => e.first == name);
     expect(step('rows'), [
       'rows',
-      [LibraryRepository.deviceFolderLabel, mediaRootLabel, _onlyFolders]
+      [mediaRootLabel, _onlyFolders]
     ]);
-    expect(step('device hint'), ['device hint', 1]);
     expect(step('subtitles'), ['subtitles', 1]);
-    expect(step('tap device'), [
-      'tap device',
-      0,
-      [device.path],
-      _queue(QueueState.empty)
-    ]);
     expect(step('tap media'), [
       'tap media',
       0,
-      [device.path, tree.path],
+      [tree.path],
       _queue(QueueState.empty)
     ]);
-    expect(step('device menu'), ['device menu', 0]);
-    expect(step('menu open')[2], [device.path, tree.path, tree.path]);
+    expect(step('menu open')[2], [tree.path, tree.path]);
     final rootRefs = refsIn(tree, const [], rootVideos);
     expect(step('menu play all'), [
       'menu play all',
       1,
-      [device.path, tree.path, tree.path],
+      [tree.path, tree.path],
       [rootRefs, 0, false],
     ]);
     expect(step('play all without direct videos')[1], 1);
@@ -353,7 +324,7 @@ void main() {
     expect(step('on disk'), ['on disk', true]);
     expect(step('rows after remove'), [
       'rows after remove',
-      [LibraryRepository.deviceFolderLabel, mediaRootLabel]
+      [mediaRootLabel]
     ]);
   });
 
@@ -447,12 +418,12 @@ void main() {
     ]);
   });
 
-  testWidgets('device storage root: empty hint and its videos', (tester) async {
-    final off = await _deviceScript(tester, device);
+  testWidgets('folder screen: empty hint and its videos', (tester) async {
+    final off = await _folderEmptyVsFilledScript(tester, device);
     final refs = refsIn(device, const [], deviceVideos);
     expect(off, [
-      ['title', 1, 1, 1],
-      ['title', 1, 0, 0],
+      ['title', 1],
+      ['title', 0],
       ['videos', deviceVideos],
       ['play all', 1, refs],
     ]);

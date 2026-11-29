@@ -3,6 +3,7 @@
 /// document viewer. Entry point: `package:dovo_features/links.dart`.
 library;
 
+export 'src/links/background_downloads.dart';
 export 'src/links/link_fetch.dart';
 export 'src/links/link_open.dart';
 export 'src/links/link_resolver.dart';

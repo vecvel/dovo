@@ -283,7 +283,7 @@ class _DovoStorageScreenState extends ConsumerState<DovoStorageScreen> {
         icon: DovoIcons.history,
         failure: "Couldn't clear the watch history.",
         action: () async {
-          await ref.read(libraryControllerProvider.notifier).clearHistory();
+          await ref.read(libraryControllerProvider.notifier).clearHistory(clearResume: true);
         },
       );
 
@@ -294,20 +294,19 @@ class _DovoStorageScreenState extends ConsumerState<DovoStorageScreen> {
         icon: DovoIcons.clock,
         failure: "Couldn't clear the resume points.",
         action: () async {
-          final session = ref.read(sessionRepositoryProvider);
+          final library = ref.read(libraryControllerProvider.notifier);
           for (final item in media) {
-            await session.clearResumePosition(item.id);
+            await library.clearWatchProgress(item);
           }
-          await ref.read(libraryControllerProvider.notifier).refresh();
+          await library.refresh();
         },
       );
 
   Future<void> _clearCache() => _confirmThen(
         title: 'Clear temporary files',
-        // Only phones and tablets copy picked videos; computers open them where they are.
         message: context.isTouchPlatform
-            ? 'Temporary files Dovo made, such as copies of picked videos and leftovers of PDF tools, '
-                'will be deleted. Your videos and library stay.'
+            ? 'Temporary files Dovo made, such as leftovers of PDF tools, will be deleted. '
+                'Your videos and library stay.'
             : 'Temporary files Dovo made will be deleted. Your videos and library stay.',
         icon: DovoIcons.clean,
         destructive: false,

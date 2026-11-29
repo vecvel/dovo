@@ -138,7 +138,6 @@ void main() {
       final added = await repo.addFolder('${tmp.path}/Movies/../Movies/');
       expect(added.path, join(tmp.path, 'Movies'));
       expect(added.label, 'Movies');
-      expect(added.isDevice, isFalse);
       expect(added.addedAt, isNotNull);
 
       final again = await repo.addFolder(join(tmp.path, 'Movies'), label: 'Other');
@@ -161,30 +160,20 @@ void main() {
       expect(repo.getFolders().single.label, 'films');
     });
 
-    test('device folder is only present on mobile and is listed first', () async {
+    test('getLibraryRoots returns only user-added folders on both desktop and mobile', () async {
       final desktop = await _repo();
-      expect(await desktop.getDeviceFolder(), isNull);
+      expect(await desktop.getLibraryRoots(), isEmpty);
 
-      final tmp = await Directory.systemTemp.createTemp('dovo_device_');
+      final tmp = await Directory.systemTemp.createTemp('dovo_mobile_roots_');
       addTearDown(() => tmp.delete(recursive: true));
-      final docs = Directory(join(tmp.path, 'Documents'));
       final prefs = await SharedPreferences.getInstance();
       final mobile = LibraryRepository(
         prefs,
-        storage: LibraryStorage(isMobile: true, documentsDirectory: () async => docs),
+        storage: LibraryStorage(isMobile: true, supportDirectory: () async => tmp),
       );
+      expect(await mobile.getLibraryRoots(), isEmpty);
       await mobile.addFolder('/media/films');
-
-      final device = (await mobile.getDeviceFolder())!;
-      expect(device.isDevice, isTrue);
-      expect(device.path, docs.path);
-      expect(device.label, LibraryRepository.deviceFolderLabel);
-      expect(docs.existsSync(), isTrue);
-
-      final roots = await mobile.getLibraryRoots();
-      expect(roots.map((f) => f.isDevice), [true, false]);
-      await mobile.removeFolder(docs.path);
-      expect((await mobile.getLibraryRoots()).first.isDevice, isTrue);
+      expect((await mobile.getLibraryRoots()).map((f) => f.label), ['films']);
     });
   });
 

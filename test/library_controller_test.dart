@@ -85,11 +85,10 @@ void main() {
     expect(state.recent[2].resume, isNull);
     expect(state.videoPlaylists, [const VideoPlaylistSummary(name: 'Mix', itemCount: 2)]);
     expect(state.roots.single.path, media.path);
-    expect(state.deviceFolder, isNull);
     expect(state.userFolders.single.path, media.path);
   });
 
-  test('removeFromHistory also forgets the resume point; clearHistory forgets all of them', () async {
+  test('removeFromHistory & clearHistory keep per-video watch progress; clearWatchProgress clears it', () async {
     final a = _ref('/a.mkv');
     final b = _ref('/b.mkv');
     await repo.recordPlayed(a);
@@ -100,13 +99,21 @@ void main() {
 
     await m.controller.removeFromHistory(b);
     expect(m.container.read(libraryControllerProvider).recent.map((r) => r.media), [a]);
-    expect(session.getResumeInfo(b.id), isNull);
+    expect(session.getResumeInfo(b.id), isNotNull);
     expect(session.getResumeInfo(a.id), isNotNull);
 
     await m.controller.clearHistory();
     expect(m.container.read(libraryControllerProvider).recent, isEmpty);
     expect(repo.getRecentlyPlayed(), isEmpty);
+    expect(session.getResumeInfo(a.id), isNotNull);
+    expect(session.getResumeInfo(b.id), isNotNull);
+
+    await m.controller.clearWatchProgress(a);
     expect(session.getResumeInfo(a.id), isNull);
+
+    await repo.recordPlayed(b);
+    await m.controller.clearHistory(clearResume: true);
+    expect(session.getResumeInfo(b.id), isNull);
   });
 
   test('Video Playlist actions update summaries and bump the revision', () async {
@@ -159,15 +166,14 @@ void main() {
     expect(File(existing).existsSync(), isTrue);
   });
 
-  test('on mobile the device folder is the first, non-removable root', () async {
-    final documents = Directory.systemTemp.createTempSync('dovo_documents_');
-    addTearDown(() => documents.deleteSync(recursive: true));
-    repo = LibraryRepository(prefs, storage: LibraryStorage(isMobile: true, documentsDirectory: () async => documents));
+  test('on mobile there is no On This Device folder; only user folders remain', () async {
+    final support = Directory.systemTemp.createTempSync('dovo_support_');
+    addTearDown(() => support.deleteSync(recursive: true));
+    repo = LibraryRepository(prefs, storage: LibraryStorage(isMobile: true, supportDirectory: () async => support));
     await repo.addFolder(media.path);
     final m = await loaded();
 
-    expect(m.container.read(libraryControllerProvider).roots.map((r) => r.path), [documents.path, media.path]);
-    expect(m.container.read(libraryControllerProvider).deviceFolder?.label, LibraryRepository.deviceFolderLabel);
+    expect(m.container.read(libraryControllerProvider).roots.map((r) => r.path), [media.path]);
     expect(m.container.read(libraryControllerProvider).userFolders.map((r) => r.path), [media.path]);
   });
 

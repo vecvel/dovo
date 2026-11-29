@@ -192,7 +192,7 @@ void main() {
       await tester.tap(find.text('Remove from history'));
       await pumpFrames(tester);
       expect(env.library.getRecentlyPlayed(), isNot(contains(history[0])));
-      expect(env.session.getResumeInfo(history[0].id), isNull);
+      expect(env.session.getResumeInfo(history[0].id), isNotNull);
       expect(find.text('Show all 9'), findsOneWidget);
       await finishHome(tester, env);
     });
@@ -210,7 +210,7 @@ void main() {
       await tester.tap(find.widgetWithText(DovoButton, 'Clear').last);
       await pumpFrames(tester);
       expect(env.library.getRecentlyPlayed(), isEmpty);
-      expect(env.session.getResumeInfo(history[0].id), isNull);
+      expect(env.session.getResumeInfo(history[0].id), isNotNull);
       expect(find.text('Continue watching'), findsNothing);
       await finishHome(tester, env);
     });

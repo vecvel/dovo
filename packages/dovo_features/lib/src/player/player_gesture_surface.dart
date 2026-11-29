@@ -17,6 +17,7 @@ import 'dart:math' as math;
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -308,16 +309,26 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
   /// Where the first finger touched down: the recognizer only starts after some movement, and the
   /// swipes measure from the touch itself so the picture follows the finger exactly.
   Offset _downLocal = Offset.zero;
-  int _pointers = 0;
+  final Map<int, Offset> _activePointers = {};
   Offset _startFocal = Offset.zero;
   double _startScale = 1;
+  double _scaleAnchor = 1;
   Offset _startOffset = Offset.zero;
+  Offset _panAnchorCentroid = Offset.zero;
+  double _panCarryPx = 0;
+  double _panMaxSegmentPx = 0;
+  double _pinchAnchorSpan = 0;
+  int _lastMultiPointerCount = 0;
+  bool _zoomUnlocked = false;
+  bool _needsUnlockReanchor = false;
   final Stopwatch _pinchClock = Stopwatch();
   Duration? _pinchStartStamp;
   Duration? _pinchLastStamp;
   double _pinchFrom = 1;
   bool _pinchActive = false;
   bool _edgeStart = false;
+
+  int get _pointers => _activePointers.length;
 
   Duration _scrubFrom = Duration.zero;
   Duration? _scrubTarget;
@@ -427,16 +438,103 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
     _mode = _Mode.multiTouch;
   }
 
-  void _handlePointerRemoved({required bool cancelled}) {
-    _pointers = math.max(0, _pointers - 1);
-    if (_pointers > 0) return;
-    if (_mode == _Mode.multiTouch) {
-      if (_pinchActive) {
-        _pinchClock.stop();
-        _settlePinch();
-        _pinchActive = false;
-      }
+  Offset _centroidOfActivePointers() {
+    var sum = Offset.zero;
+    for (final p in _activePointers.values) {
+      sum += p;
+    }
+    return sum / _activePointers.length.toDouble();
+  }
+
+  double _spanOfActivePointers(Offset centroid) {
+    var sum = 0.0;
+    for (final p in _activePointers.values) {
+      sum += (p - centroid).distance;
+    }
+    return sum / _activePointers.length;
+  }
+
+  void _syncPointerTrack({required bool enteredMultiTouch}) {
+    if (_pointers < 2) {
+      _pinchAnchorSpan = 0;
+      return;
+    }
+    final centroid = _centroidOfActivePointers();
+    final span = _spanOfActivePointers(centroid);
+    if (enteredMultiTouch) {
+      _panCarryPx = 0;
+      _panMaxSegmentPx = 0;
+      _panAnchorCentroid = centroid;
+      _pinchAnchorSpan = span;
+      _zoomUnlocked = ref.read(playerViewProvider).scale <= 1.01;
+      _needsUnlockReanchor = false;
+    } else {
+      // Preserve panning already travelled before the pointer count changed (2<->3+), and
+      // reset the pinch span baseline cleanly so an added/removed finger creates zero span spike.
+      _panCarryPx += _panMaxSegmentPx;
+      _panMaxSegmentPx = 0;
+      _panAnchorCentroid = centroid;
+      _pinchAnchorSpan = span;
+    }
+  }
+
+  void _trackMultiTouchMove() {
+    if (_pointers < 2) return;
+    final centroid = _centroidOfActivePointers();
+    final span = _spanOfActivePointers(centroid);
+    final segPan = (centroid - _panAnchorCentroid).distance;
+    if (segPan > _panMaxSegmentPx) _panMaxSegmentPx = segPan;
+    if (_zoomUnlocked || _pinchAnchorSpan <= 0 || span <= 0) return;
+
+    final panPx = _panCarryPx + _panMaxSegmentPx;
+    final pinchPx = span * (math.log(span / _pinchAnchorSpan)).abs();
+    final touchSlop = MediaQuery.maybeGestureSettingsOf(context)?.touchSlop ?? kTouchSlop;
+    if (pinchPx > panPx && pinchPx > touchSlop) {
+      _zoomUnlocked = true;
+      _needsUnlockReanchor = true;
+    }
+  }
+
+  void _reanchorMultiTouch({
+    required Offset localFocalPoint,
+    required double scale,
+    required int pointerCount,
+  }) {
+    final view = ref.read(playerViewProvider);
+    _startScale = view.scale;
+    _startOffset = view.offset;
+    _startFocal = _fromCentre(localFocalPoint);
+    _scaleAnchor = scale > 0 ? scale : 1.0;
+    _lastMultiPointerCount = pointerCount;
+    _needsUnlockReanchor = false;
+  }
+
+  void _finishMultiTouch({required bool allReleased}) {
+    if (_pinchActive) {
+      _pinchClock.stop();
+      _settlePinch();
+      _pinchActive = false;
+    }
+    _zoomUnlocked = false;
+    _needsUnlockReanchor = false;
+    if (allReleased) {
+      _lastMultiPointerCount = 0;
+      _pinchAnchorSpan = 0;
       _mode = _Mode.idle;
+    } else {
+      _lastMultiPointerCount = _pointers;
+    }
+  }
+
+  void _handlePointerRemoved(int pointer, {required bool cancelled}) {
+    final prev = _pointers;
+    _activePointers.remove(pointer);
+    if (_pointers > 0) {
+      if (prev >= 2 && _pointers >= 2) _syncPointerTrack(enteredMultiTouch: false);
+      return;
+    }
+    if (_mode == _Mode.multiTouch) {
+      _finishMultiTouch(allReleased: true);
       return;
     }
     if (!cancelled) return;
@@ -450,9 +548,11 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
     // A pinch that just lost a finger is settling.
     if (d.pointerCount >= 2 || !_settle.isAnimating) _settle.stop();
     final view = ref.read(playerViewProvider);
-    _startScale = view.scale;
-    _startOffset = view.offset;
-    _startFocal = _fromCentre(d.localFocalPoint);
+    _reanchorMultiTouch(
+      localFocalPoint: d.localFocalPoint,
+      scale: 1.0,
+      pointerCount: d.pointerCount,
+    );
     if (d.pointerCount >= 2 || _pointers >= 2 || _mode == _Mode.multiTouch) {
       if (d.pointerCount >= 2) {
         _enterMultiTouch();
@@ -480,10 +580,45 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
     switch (_mode) {
       case _Mode.multiTouch:
         if (d.pointerCount < 2) return;
+        final safeScale = d.scale > 0 ? d.scale : 1.0;
+        if (d.pointerCount != _lastMultiPointerCount) {
+          // Pointer count changed (1->2 takeover or 2<->3+ fingers joining/leaving): re-anchor
+          // so Flutter's centroid/span shift doesn't jump zoom or pan.
+          _reanchorMultiTouch(
+            localFocalPoint: d.localFocalPoint,
+            scale: safeScale,
+            pointerCount: d.pointerCount,
+          );
+          if (!_pinchActive) {
+            _pinchClock
+              ..reset()
+              ..start();
+            _pinchStartStamp = d.sourceTimeStamp;
+            _pinchLastStamp = null;
+            _pinchFrom = _startScale;
+            _pinchActive = true;
+            widget.onGestureStart?.call();
+          }
+          return;
+        }
         _pinchLastStamp = d.sourceTimeStamp ?? _pinchLastStamp;
+        if (_needsUnlockReanchor) {
+          _reanchorMultiTouch(
+            localFocalPoint: d.localFocalPoint,
+            scale: safeScale,
+            pointerCount: d.pointerCount,
+          );
+          _pinchClock
+            ..reset()
+            ..start();
+          _pinchStartStamp = d.sourceTimeStamp;
+          _pinchFrom = _startScale;
+        }
+
         final aspect = _aspect;
         final turns = ref.read(playerViewProvider).quarterTurns;
-        final scale = (_startScale * d.scale).clamp(0.6, playerMaxZoom);
+        final relativeScale = _scaleAnchor > 0 ? safeScale / _scaleAnchor : 1.0;
+        final scale = _zoomUnlocked ? (_startScale * relativeScale).clamp(0.6, playerMaxZoom) : _startScale;
         var offset = playerZoomOffset(
           startFocal: _startFocal,
           focal: _fromCentre(d.localFocalPoint),
@@ -493,7 +628,7 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
         );
         offset = scale <= 1 ? Offset.zero : clampPlayerPan(offset, scale, _size, aspect, turns);
         _view.setZoom(scale, offset);
-        _showHud(ZoomHud(_zoomLabel(scale, playerFillScale(_size, aspect, turns))));
+        if (_zoomUnlocked) _showHud(ZoomHud(_zoomLabel(scale, playerFillScale(_size, aspect, turns))));
       case _Mode.undecided:
         if (_pointers > 1) {
           _enterMultiTouch();
@@ -624,20 +759,13 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
       // A finger was added or lifted mid-gesture; settle the pinch zoom once down to < 2 fingers,
       // while staying in multiTouch until every finger lifts.
       if (_mode == _Mode.multiTouch && _pinchActive && d.pointerCount < 2) {
-        _pinchClock.stop();
-        _settlePinch();
-        _pinchActive = false;
+        _finishMultiTouch(allReleased: false);
       }
       return;
     }
     switch (_mode) {
       case _Mode.multiTouch:
-        if (_pinchActive) {
-          _pinchClock.stop();
-          _settlePinch();
-          _pinchActive = false;
-        }
-        _mode = _Mode.idle;
+        _finishMultiTouch(allReleased: true);
       case _Mode.scrub || _Mode.brightness || _Mode.volume:
         _finishOneFinger(commit: true);
       case _Mode.undecided || _Mode.idle:
@@ -676,6 +804,7 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
   }
 
   void _settlePinch() {
+    if (!_zoomUnlocked) return;
     final view = ref.read(playerViewProvider);
     final aspect = _aspect;
     final fill = playerFillScale(_size, aspect, view.quarterTurns);
@@ -702,15 +831,24 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
       return Listener(
         onPointerDown: (event) {
           final prev = _pointers;
-          _pointers++;
+          _activePointers[event.pointer] = event.localPosition;
           if (prev == 0 && _mode == _Mode.idle) {
             _downLocal = event.localPosition;
             _refreshBrightnessIfUnset();
           }
-          if (_pointers >= 2) _enterMultiTouch();
+          if (_pointers >= 2) {
+            _syncPointerTrack(enteredMultiTouch: prev < 2);
+            _enterMultiTouch();
+          }
         },
-        onPointerUp: (_) => _handlePointerRemoved(cancelled: false),
-        onPointerCancel: (_) => _handlePointerRemoved(cancelled: true),
+        onPointerMove: (event) {
+          if (_activePointers.containsKey(event.pointer)) {
+            _activePointers[event.pointer] = event.localPosition;
+            _trackMultiTouchMove();
+          }
+        },
+        onPointerUp: (event) => _handlePointerRemoved(event.pointer, cancelled: false),
+        onPointerCancel: (event) => _handlePointerRemoved(event.pointer, cancelled: true),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapUp: (details) => widget.onTapUp(details.localPosition, constraints.maxWidth),

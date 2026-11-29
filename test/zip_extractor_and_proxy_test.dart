@@ -1,0 +1,230 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_library/dovo_library.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+
+Uint8List _makeZip(
+  List<({String name, List<int> data, bool deflate})> files,
+) {
+  final localChunks = <int>[];
+  final cdRecords = <List<int>>[];
+
+  for (final file in files) {
+    final nameBytes = utf8.encode(file.name);
+    final rawPayload = Uint8List.fromList(file.data);
+    final payload = file.deflate
+        ? Uint8List.fromList(ZLibEncoder(raw: true).convert(rawPayload))
+        : rawPayload;
+    final method = file.deflate ? 8 : 0;
+    const flags = 0x0800;
+    final localOffset = localChunks.length;
+    final crc = _crc32(rawPayload);
+
+    final lfh = ByteData(30);
+    lfh.setUint32(0, 0x04034b50, Endian.little);
+    lfh.setUint16(4, 20, Endian.little);
+    lfh.setUint16(6, flags, Endian.little);
+    lfh.setUint16(8, method, Endian.little);
+    lfh.setUint32(14, crc, Endian.little);
+    lfh.setUint32(18, payload.length, Endian.little);
+    lfh.setUint32(22, rawPayload.length, Endian.little);
+    lfh.setUint16(26, nameBytes.length, Endian.little);
+
+    localChunks
+      ..addAll(lfh.buffer.asUint8List())
+      ..addAll(nameBytes)
+      ..addAll(payload);
+
+    final cd = ByteData(46);
+    cd.setUint32(0, 0x02014b50, Endian.little);
+    cd.setUint16(4, 20, Endian.little);
+    cd.setUint16(6, 20, Endian.little);
+    cd.setUint16(8, flags, Endian.little);
+    cd.setUint16(10, method, Endian.little);
+    cd.setUint32(16, crc, Endian.little);
+    cd.setUint32(20, payload.length, Endian.little);
+    cd.setUint32(24, rawPayload.length, Endian.little);
+    cd.setUint16(28, nameBytes.length, Endian.little);
+    cd.setUint32(42, localOffset, Endian.little);
+
+    cdRecords.add([...cd.buffer.asUint8List(), ...nameBytes]);
+  }
+
+  final cdOffset = localChunks.length;
+  final cdBytes = [for (final r in cdRecords) ...r];
+  final eocd = ByteData(22);
+  eocd.setUint32(0, 0x06054b50, Endian.little);
+  eocd.setUint16(8, cdRecords.length, Endian.little);
+  eocd.setUint16(10, cdRecords.length, Endian.little);
+  eocd.setUint32(12, cdBytes.length, Endian.little);
+  eocd.setUint32(16, cdOffset, Endian.little);
+
+  return Uint8List.fromList([
+    ...localChunks,
+    ...cdBytes,
+    ...eocd.buffer.asUint8List(),
+  ]);
+}
+
+int _crc32(List<int> data) {
+  var crc = 0xffffffff;
+  for (final byte in data) {
+    crc ^= byte;
+    for (var i = 0; i < 8; i++) {
+      final mask = -(crc & 1);
+      crc = (crc >>> 1) ^ (0xedb88320 & mask);
+    }
+  }
+  return (~crc) & 0xffffffff;
+}
+
+final class _FakeMergePort implements VideoMergePort {
+  List<String>? lastInputs;
+
+  @override
+  Future<VideoMergeResult> mergeToMp4(
+    List<String> inputPathOrUris,
+    String outputPath, {
+    void Function(double progress)? onProgress,
+  }) async {
+    lastInputs = inputPathOrUris;
+    await File(outputPath).writeAsBytes(utf8.encode('merged-mp4-bytes'));
+    return VideoMergeResult.done(outputPath);
+  }
+}
+
+void main() {
+  test('ZipStreamProxy serves HTTP Range requests for stored entries without extracting', () async {
+    final payload = List<int>.generate(4096, (i) => i & 0xff);
+    final zip = _makeZip([
+      (name: 'part1.mp4', data: payload, deflate: false),
+    ]);
+    final source = MemoryZipByteSource(zip);
+    final info = await ZipInspector.inspect(source, archiveName: 'pack.zip');
+    final refs = await ZipStreamProxy.instance.registerMediaSequence(
+      source,
+      info.orderedVideos,
+      archiveTitle: 'pack.zip',
+      groupKey: 'test_proxy',
+      ownSource: true,
+    );
+    addTearDown(() => ZipStreamProxy.instance.releaseGroup('test_proxy'));
+
+    final client = HttpClient();
+    addTearDown(() => client.close(force: true));
+
+    final req = await client.getUrl(Uri.parse(refs.single.pathOrUri));
+    req.headers.set(HttpHeaders.rangeHeader, 'bytes=100-199');
+    final res = await req.close();
+    expect(res.statusCode, HttpStatus.partialContent);
+    expect(res.headers.value(HttpHeaders.contentRangeHeader), 'bytes 100-199/4096');
+    final body = await res.fold<List<int>>([], (a, b) => a..addAll(b));
+    expect(body, payload.sublist(100, 200));
+  });
+
+  test('ZipExtractor extracts stored & deflated entries, deduplicates, and deletes archive', () async {
+    final tmp = await Directory.systemTemp.createTemp('dovo_zip_ext_test_');
+    addTearDown(() => tmp.delete(recursive: true));
+
+    final store = await LibraryStore.open(
+      root: p.join(tmp.path, 'lib'),
+      background: false,
+    );
+    addTearDown(store.close);
+    final imports = ImportService(store: store);
+    addTearDown(imports.dispose);
+
+    final archiveFile = File(p.join(tmp.path, 'mixed.zip'));
+    final videoBytes = utf8.encode('fake-mp4-payload-12345');
+    final pdfBytes = utf8.encode('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n');
+    await archiveFile.writeAsBytes(
+      _makeZip([
+        (name: 'clip.mp4', data: videoBytes, deflate: false),
+        (name: 'doc.pdf', data: pdfBytes, deflate: true),
+      ]),
+    );
+
+    final source1 = LocalFileZipByteSource(archiveFile);
+    final info = await ZipInspector.inspect(source1, archiveName: 'mixed.zip');
+
+    // First extract keeping archive so we can verify dedup on second run.
+    final first = await ZipExtractor.extractToLibrary(
+      source: source1,
+      entries: info.entries,
+      imports: imports,
+      deleteArchiveAfter: false,
+      localArchiveFile: archiveFile,
+    );
+    await source1.close();
+
+    expect(first.ok, isTrue);
+    expect(first.importedEntries.length, 2);
+    expect(first.deletedArchive, isFalse);
+    expect(archiveFile.existsSync(), isTrue);
+
+    // Second extract with deleteArchiveAfter = true: zero duplicate library rows,
+    // archive gets deleted.
+    final source2 = LocalFileZipByteSource(archiveFile);
+    final second = await ZipExtractor.extractToLibrary(
+      source: source2,
+      entries: info.entries,
+      imports: imports,
+      deleteArchiveAfter: true,
+      localArchiveFile: archiveFile,
+    );
+    await source2.close();
+
+    expect(second.importedEntries, isEmpty);
+    expect(second.dedupedEntries.length, 2);
+    expect(second.deletedArchive, isTrue);
+    expect(archiveFile.existsSync(), isFalse);
+    expect(store.reader.allEntries().length, 2);
+  });
+
+  test('ZipExtractor merges stored videos via proxy URIs into one library MP4', () async {
+    final tmp = await Directory.systemTemp.createTemp('dovo_zip_merge_test_');
+    addTearDown(() => tmp.delete(recursive: true));
+
+    final store = await LibraryStore.open(
+      root: p.join(tmp.path, 'lib'),
+      background: false,
+    );
+    addTearDown(store.close);
+    final imports = ImportService(store: store);
+    addTearDown(imports.dispose);
+
+    final archiveFile = File(p.join(tmp.path, 'clips.zip'));
+    await archiveFile.writeAsBytes(
+      _makeZip([
+        (name: 'part1.mp4', data: utf8.encode('clip-one'), deflate: false),
+        (name: 'part2.mp4', data: utf8.encode('clip-two'), deflate: false),
+      ]),
+    );
+
+    final mergePort = _FakeMergePort();
+    final source = LocalFileZipByteSource(archiveFile);
+    final info = await ZipInspector.inspect(source, archiveName: 'clips.zip');
+
+    final outcome = await ZipExtractor.mergeVideosToLibrary(
+      source: source,
+      videos: info.orderedVideos,
+      archiveTitle: 'clips.zip',
+      imports: imports,
+      mergePort: mergePort,
+      deleteArchiveAfter: true,
+      localArchiveFile: archiveFile,
+    );
+    await source.close();
+
+    expect(outcome.error, isNull);
+    expect(outcome.mergedEntry, isNotNull);
+    expect(outcome.mergedEntry!.displayName, 'clips (Merged).mp4');
+    expect(outcome.deletedArchive, isTrue);
+    expect(mergePort.lastInputs, hasLength(2));
+    expect(mergePort.lastInputs!.first, startsWith('http://127.0.0.1:'));
+  });
+}

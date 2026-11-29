@@ -1,5 +1,10 @@
 library dovo_features;
 
+export 'src/archives/video_merge_port.dart';
+export 'src/archives/zip_extractor.dart';
+export 'src/archives/zip_inspector.dart';
+export 'src/archives/zip_sheet.dart';
+export 'src/archives/zip_stream_proxy.dart';
 export 'src/controllers/player_controller.dart';
 export 'src/controllers/providers.dart';
 export 'src/controllers/queue_controller.dart';

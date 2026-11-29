@@ -29,6 +29,8 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../controllers/providers.dart';
 import '../flags.dart';
+import '../links/background_downloads.dart'
+    show BackgroundDownloadEntry, backgroundDownloadsProvider, hasHeaderDownloadsProvider, openDownloadsFromHeader;
 import '../links/link_open.dart' show openAnyLink, openPickedFiles;
 import '../share/wifi_share.dart';
 import '../share/wifi_share_nearby.dart' show openNearbyShare;
@@ -65,7 +67,13 @@ import 'tabs/videos_tab.dart';
 
 export 'home/home_callbacks.dart' show HomeCallbacks, HomeCallbacksScope;
 export 'home/home_chrome.dart'
-    show HomeChromeLabels, HomePhoneTabBar, HomeTopBar, HomeWifiShareButton, homeIsCompact;
+    show
+        HomeChromeLabels,
+        HomeDownloadingButton,
+        HomePhoneTabBar,
+        HomeTopBar,
+        HomeWifiShareButton,
+        homeIsCompact;
 export 'home/home_content.dart' show homeHasFilesContentProvider;
 export 'home/home_destination_screen.dart' show HomeDestinationScreen, homeDestinationScreenKey;
 export 'home/home_grid.dart' show HomeCardGrid, homeAdaptiveColumns, homeCardGridGap;
@@ -319,7 +327,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
     final confirmed = await showDovoConfirm(
       context,
       title: 'Clear Continue watching',
-      message: 'Your watch history and resume points will be cleared. Your files stay on disk.',
+      message: 'Continue watching will be cleared. Your watch progress inside Library and Video Playlists stays.',
       confirmLabel: 'Clear',
       destructive: true,
       icon: DovoIcons.history,
@@ -385,11 +393,14 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
         if (canPickFolders) DovoMenuItem(label: 'Add folder', icon: DovoIcons.folderAdd, onTap: _addFolder),
       ];
 
-  /// The top bar's round buttons: active Wi-Fi share (when live) and Import on phones;
-  /// Video editor, active Wi-Fi share, Import and Settings on tablets and desktops.
+  /// The top bar's round buttons: active downloads, active Wi-Fi share (when live), and Import
+  /// on phones; Video editor, active downloads, active Wi-Fi share, Import and Settings on tablets
+  /// and desktops.
   List<Widget> _topBarActions({required bool compact, required bool canImport}) {
     final sharingActive = FeatureFlags.wifiShareEnabled &&
         ref.watch(wifiShareProvider.select((s) => s.active));
+    final showDownloads = ref.watch(hasHeaderDownloadsProvider);
+    final downloadProgress = showDownloads ? _aggregateDownloadProgress() : null;
     return [
       if (!compact && widget.onOpenEditor != null)
         DovoIconButton.toolbar(
@@ -397,6 +408,11 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
           tooltip: HomeChromeLabels.editor,
           semanticLabel: HomeChromeLabels.editorSemantics,
           onPressed: widget.onOpenEditor,
+        ),
+      if (showDownloads)
+        HomeDownloadingButton(
+          progress: downloadProgress,
+          onPressed: () => unawaited(openDownloadsFromHeader(context, ref)),
         ),
       if (sharingActive)
         HomeWifiShareButton(
@@ -412,6 +428,31 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
           onPressed: widget.onOpenSettings,
         ),
     ];
+  }
+
+  double? _aggregateDownloadProgress() {
+    final bg = ref.watch(backgroundDownloadsProvider);
+    final saves = ref.watch(linkSaveControllerProvider);
+    var received = 0;
+    var total = 0;
+    var known = false;
+    for (final BackgroundDownloadEntry entry in bg) {
+      if (!entry.isActive) continue;
+      if (entry.totalBytes != null && entry.totalBytes! > 0) {
+        known = true;
+        received += entry.receivedBytes;
+        total += entry.totalBytes!;
+      }
+    }
+    for (final save in saves.values) {
+      if (save.totalBytes != null && save.totalBytes! > 0) {
+        known = true;
+        received += save.receivedBytes;
+        total += save.totalBytes!;
+      }
+    }
+    if (!known || total <= 0) return null;
+    return (received / total).clamp(0.0, 1.0);
   }
 
   Widget _topBar(BuildContext context, {required bool compact}) => HomeTopBar(
@@ -981,6 +1022,12 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
         ),
         // LNK-02: a direct video link: "Save to Dovo", or "Saving… N %" and "Cancel saving".
         ...linkEntries,
+        if (progress != null && progress > 0)
+          DovoMenuItem(
+            label: 'Clear watch progress',
+            icon: DovoIcons.replay,
+            onTap: () => _library.clearWatchProgress(media),
+          ),
         const DovoMenuDivider(),
         DovoMenuItem(
           label: 'Remove from history',
@@ -1034,18 +1081,6 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
   }
 
   Widget _folderRow(LibraryFolder folder) {
-    if (folder.isDevice) {
-      return DovoLibraryRow(
-        leading: const DovoIconTile(DovoIcons.device),
-        title: folder.label,
-        subtitle: Theme.of(context).platform == TargetPlatform.iOS
-            ? 'Files app › ${LibraryStorage.iosFilesLocation(tablet: LibraryStorage.isTabletWidth(MediaQuery.sizeOf(context).shortestSide))}'
-            : 'Device storage',
-        subtitleMaxLines: 2,
-        onTap: () => widget.onOpenFolder(folder.path),
-        trailing: const DovoRowChevron(),
-      );
-    }
     return DovoLibraryRow(
       leading: const DovoIconTile(DovoIcons.folderVideo),
       title: folder.label,

@@ -224,6 +224,169 @@ class _WifiWavePainter extends CustomPainter {
   bool shouldRepaint(_WifiWavePainter old) => old.animation != animation || old.reduceMotion != reduceMotion;
 }
 
+/// Animated download button shown left of [HomeWifiShareButton] while downloads
+/// run in the background or wait to be opened.
+class HomeDownloadingButton extends StatefulWidget {
+  const HomeDownloadingButton({
+    super.key,
+    required this.onPressed,
+    this.progress,
+    this.tooltip = 'Downloads',
+  });
+
+  final VoidCallback onPressed;
+  final double? progress;
+  final String tooltip;
+
+  @override
+  State<HomeDownloadingButton> createState() => _HomeDownloadingButtonState();
+}
+
+class _HomeDownloadingButtonState extends State<HomeDownloadingButton>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1400),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pulse.stop();
+      _pulse.value = 0;
+    } else if (!_pulse.isAnimating) {
+      _pulse.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hit = context.isTouchPlatform
+        ? math.max(DovoIconButton.toolbarSize, DovoSpacing.minTapTarget)
+        : DovoIconButton.toolbarSize;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return DovoPressable.builder(
+      key: const ValueKey('home-downloading'),
+      onTap: widget.onPressed,
+      tooltip: widget.tooltip,
+      semanticLabel: widget.tooltip,
+      builder: (context, state) => SizedBox(
+        width: hit,
+        height: hit,
+        child: Center(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: state.focused
+                  ? Border.fromBorderSide(DovoBorders.focus)
+                  : null,
+            ),
+            child: SizedBox.square(
+              dimension: DovoIconButton.toolbarSize,
+              child: Center(
+                child: SizedBox.square(
+                  dimension: DovoIconSizes.lg,
+                  child: CustomPaint(
+                    painter: _DownloadPulsePainter(
+                      animation: _pulse,
+                      progress: widget.progress,
+                      reduceMotion: reduceMotion,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DownloadPulsePainter extends CustomPainter {
+  _DownloadPulsePainter({
+    required this.animation,
+    required this.progress,
+    required this.reduceMotion,
+  }) : super(repaint: animation);
+
+  final Animation<double> animation;
+  final double? progress;
+  final bool reduceMotion;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final scale = math.min(size.width, size.height) / 24;
+    canvas.save();
+    canvas.translate(
+      (size.width - 24 * scale) / 2,
+      (size.height - 24 * scale) / 2,
+    );
+    canvas.scale(scale);
+
+    final trackPaint = Paint()
+      ..color = DovoColors.surfaceElevated
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round;
+
+    const ringRect = Rect.fromLTWH(2, 2, 20, 20);
+    canvas.drawArc(ringRect, 0, math.pi * 2, false, trackPaint);
+
+    final arcPaint = Paint()
+      ..color = DovoColors.primaryLight
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round;
+
+    if (progress != null) {
+      final sweep = (progress!.clamp(0.04, 1.0)) * math.pi * 2;
+      canvas.drawArc(ringRect, -math.pi / 2, sweep, false, arcPaint);
+    } else {
+      final start = -math.pi / 2 + (reduceMotion ? 0 : animation.value * math.pi * 2);
+      canvas.drawArc(ringRect, start, math.pi * 0.75, false, arcPaint);
+    }
+
+    // Animated downward arrow inside the progress ring.
+    final t = reduceMotion ? 0.5 : animation.value;
+    final dy = reduceMotion ? 0.0 : (math.sin(t * math.pi * 2) * 1.4);
+    final arrowPaint = Paint()
+      ..color = Color.lerp(
+        DovoColors.surfaceElevated,
+        DovoColors.primaryLight,
+        reduceMotion ? 1.0 : (0.55 + 0.45 * math.sin(t * math.pi * 2).abs()),
+      )!
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final arrow = Path()
+      ..moveTo(12, 7.5 + dy)
+      ..lineTo(12, 15.0 + dy)
+      ..moveTo(8.5, 12.0 + dy)
+      ..lineTo(12, 15.5 + dy)
+      ..lineTo(15.5, 12.0 + dy);
+    canvas.drawPath(arrow, arrowPaint);
+
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_DownloadPulsePainter old) =>
+      old.animation != animation ||
+      old.progress != progress ||
+      old.reduceMotion != reduceMotion;
+}
+
 /// The Import (+) toolbar circle: an accent glyph that opens [entries] (Open file, Open link,
 /// New video playlist, Add folder and, with the Files Home, Import to Dovo…).
 class HomeImportButton extends StatelessWidget {

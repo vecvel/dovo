@@ -313,9 +313,9 @@ final exportEnvironmentProvider = Provider<ExportEnvironment>((ref) {
 @immutable
 final class ExportHost {
   /// Creates the host.
-  const ExportHost({this.onPlay, this.onFreeUpSpace, this.onOpenSettings});
+  const ExportHost({this.onPlay, this.onFreeUpSpace, this.onOpenSettings, this.onKeepCopy});
 
-  /// Plays the exported file in the player (the kept copy in `Documents/Exports`, else the export).
+  /// Plays the exported file in the player (the kept copy in Dovo, else the export).
   final FutureOr<void> Function(String path)? onPlay;
 
   /// Opens Settings › Storage.
@@ -323,6 +323,9 @@ final class ExportHost {
 
   /// Opens the system settings of the app (permissions).
   final FutureOr<void> Function()? onOpenSettings;
+
+  /// Imports a kept copy into Dovo's unified library and returns the stored file path.
+  final Future<String?> Function(String sourcePath, String fileName)? onKeepCopy;
 }
 
 /// The router's [ExportHost]; no callbacks by default.

@@ -26,11 +26,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../archives/zip_sheet.dart';
 import '../library/filters/entry_widgets.dart' show formatFileSize;
 import '../library/import/import_providers.dart';
 import '../library/photo_viewer/photo_viewer_entry.dart' show photoMimeTypeOf;
 import '../library/photo_viewer/photo_viewer_screen.dart';
 import '../library/photos/photo_grid_item.dart';
+import 'background_downloads.dart';
 import 'link_fetch.dart';
 import 'link_resolver.dart';
 
@@ -107,8 +109,8 @@ Future<void> openAnyLink(BuildContext context, LinkReader read, MediaRef link, {
   if (!link.isRemote) return _openLocal(context, read, link, play: play);
   final uri = Uri.tryParse(link.pathOrUri);
   if (uri == null) return;
+  final rootNav = Navigator.of(context, rootNavigator: true);
   final progress = _LinkProgress(context)..start();
-  Directory? folder;
   try {
     final resolution = await progress.guard(resolveLink(uri, probe: read(linkProbeProvider)));
     if (resolution == null || !context.mounted) return;
@@ -120,47 +122,189 @@ Future<void> openAnyLink(BuildContext context, LinkReader read, MediaRef link, {
         progress.close();
         if (context.mounted && await _showProblem(context, resolution)) play(link);
       case LinkKind.image || LinkKind.document:
-        final dir = folder = newLinkCacheFolder(read(linkCacheDirectoryProvider));
-        final name = resolution.fileName ?? 'Download';
-        progress.downloading(name, resolution.sizeBytes);
-        final task = read(linkFetcherProvider).start(uri, File('${dir.path}/$name'), onProgress: progress.update);
-        progress.onCancel = task.cancel;
-        final File? fetched;
-        try {
-          fetched = await progress.guard(task.done);
-        } on LinkFetchCancelled {
-          return;
-        } on LinkFetchException catch (e) {
+        final resolvedUri = resolution.finalUri ?? uri;
+        final isZipArchive = resolution.kind == LinkKind.document &&
+            (resolution.mimeType == 'application/zip' ||
+                (resolution.fileName?.toLowerCase().endsWith('.zip') ?? false) ||
+                (resolution.fileName?.toLowerCase().endsWith('.cbz') ?? false));
+        if (isZipArchive) {
           progress.close();
-          if (context.mounted) {
-            DovoToast.show(context, linkDownloadFailedMessage(e.statusCode), kind: DovoToastKind.error, icon: DovoIcons.error);
-          }
+          if (!context.mounted) return;
+          await openArchiveInspector(
+            context,
+            remoteUri: resolvedUri,
+            archiveName: resolution.fileName,
+            onDownloadRemoteArchive: () {
+              final downloadCtx = rootNav.mounted ? rootNav.context : context;
+              if (!downloadCtx.mounted) return;
+              final dlProgress = _LinkProgress(downloadCtx)..start();
+              unawaited(_downloadAndOpenLinkFile(
+                downloadCtx,
+                rootNav,
+                read,
+                dlProgress,
+                link: link,
+                uri: resolvedUri,
+                resolution: resolution,
+              ));
+            },
+          );
           return;
         }
-        progress.close();
-        if (fetched == null || !context.mounted) return;
-        final file = LinkFile(
-          path: fetched.path,
-          name: name,
-          url: link.pathOrUri,
-          mimeType: resolution.mimeType,
-          docKind: resolution.docKind,
-          sizeBytes: fetched.lengthSync(),
+        await _downloadAndOpenLinkFile(
+          context,
+          rootNav,
+          read,
+          progress,
+          link: link,
+          uri: resolvedUri,
+          resolution: resolution,
         );
-        final saves = _Saves();
-        try {
-          if (resolution.kind == LinkKind.image) {
-            await _openImage(context, read, file, saves: saves);
-          } else {
-            await _openDocument(context, read, file, saves: saves);
-          }
-        } finally {
-          await saves.settled();
-        }
     }
   } finally {
     progress.close();
-    if (folder != null) deleteLinkCacheFolder(folder);
+  }
+}
+
+Future<void> _downloadAndOpenLinkFile(
+  BuildContext context,
+  NavigatorState rootNav,
+  LinkReader read,
+  _LinkProgress progress, {
+  required MediaRef link,
+  required Uri uri,
+  required LinkResolution resolution,
+}) async {
+  final dir = newLinkCacheFolder(read(linkCacheDirectoryProvider));
+  final name = resolution.fileName ?? 'Download';
+  final bgCtrl = read(backgroundDownloadsProvider.notifier);
+  final bgId = 'link_${DateTime.now().microsecondsSinceEpoch}';
+  var sentToBackground = false;
+  var latestReceived = 0;
+  int? latestTotal = resolution.sizeBytes;
+
+  progress.downloading(name, resolution.sizeBytes);
+  final task = read(linkFetcherProvider).start(
+    uri,
+    File('${dir.path}/$name'),
+    onProgress: (received, total) {
+      latestReceived = received;
+      latestTotal = total ?? latestTotal;
+      progress.update(received, total);
+      if (sentToBackground) {
+        bgCtrl.updateProgress(bgId, received, total);
+      }
+    },
+  );
+  progress.onCancel = () {
+    task.cancel();
+    if (sentToBackground) bgCtrl.cancel(bgId);
+  };
+  progress.onBackground = () {
+    if (sentToBackground) {
+      progress.closeDialog();
+      return;
+    }
+    sentToBackground = true;
+    progress.closeDialog();
+    bgCtrl.track(
+      id: bgId,
+      title: name,
+      receivedBytes: latestReceived,
+      totalBytes: latestTotal,
+      onCancel: task.cancel,
+      onReopenDialog: () {
+        final ctx = rootNav.mounted ? rootNav.context : context;
+        if (ctx.mounted) progress.reopen(ctx);
+      },
+      ownedCacheFolder: dir,
+    );
+  };
+
+  try {
+    final File? fetched;
+    try {
+      fetched = await progress.guard(task.done);
+    } on LinkFetchCancelled {
+      if (sentToBackground) bgCtrl.dismiss(bgId);
+      return;
+    } on LinkFetchException catch (e) {
+      progress.close();
+      final msg = linkDownloadFailedMessage(e.statusCode);
+      if (sentToBackground) {
+        bgCtrl.markFailed(bgId, msg);
+      }
+      final toastCtx = context.mounted ? context : (rootNav.mounted ? rootNav.context : null);
+      if (toastCtx != null && toastCtx.mounted) {
+        DovoToast.show(toastCtx, msg, kind: DovoToastKind.error, icon: DovoIcons.error);
+      }
+      return;
+    }
+    progress.close();
+    if (fetched == null) return;
+
+    final file = LinkFile(
+      path: fetched.path,
+      name: name,
+      url: link.pathOrUri,
+      mimeType: resolution.mimeType,
+      docKind: resolution.docKind,
+      sizeBytes: fetched.lengthSync(),
+    );
+
+    if (sentToBackground) {
+      bgCtrl.markCompleted(
+        bgId,
+        localPath: fetched.path,
+        onOpen: (openCtx) => _presentDownloadedLinkFile(
+          openCtx,
+          read,
+          file,
+          kind: resolution.kind,
+        ),
+      );
+      final toastCtx = context.mounted ? context : (rootNav.mounted ? rootNav.context : null);
+      if (toastCtx != null && toastCtx.mounted) {
+        DovoToast.show(
+          toastCtx,
+          'Downloaded $name',
+          kind: DovoToastKind.success,
+          icon: DovoIcons.checkCircle,
+        );
+      }
+      return;
+    }
+
+    if (!context.mounted) return;
+    await _presentDownloadedLinkFile(
+      context,
+      read,
+      file,
+      kind: resolution.kind,
+    );
+  } finally {
+    progress.close();
+    if (!sentToBackground) {
+      deleteLinkCacheFolder(dir);
+    }
+  }
+}
+
+Future<void> _presentDownloadedLinkFile(
+  BuildContext context,
+  LinkReader read,
+  LinkFile file, {
+  required LinkKind kind,
+}) async {
+  final saves = _Saves();
+  try {
+    if (kind == LinkKind.image) {
+      await _openImage(context, read, file, saves: saves);
+    } else {
+      await _openDocument(context, read, file, saves: saves);
+    }
+  } finally {
+    await saves.settled();
   }
 }
 
@@ -252,10 +396,10 @@ Future<bool> openSharedFiles(BuildContext context, LinkReader read, List<LinkFil
   return true;
 }
 
-/// Opens local files picked via Open file directly without copying into `<Documents>/Imported`:
+/// Opens local files picked via Open file directly without copying:
 /// photos open in the photo viewer and documents in the document viewer (each with Save to Dovo);
-/// videos and audio go to [play] (omitting transient mobile temp copies from Continue Watching
-/// unless already inside Dovo's Documents folder).
+/// videos and audio go to [play] (omitting transient mobile picker copies from Continue Watching
+/// unless already inside Dovo's managed library folder).
 Future<bool> openPickedFiles(
   BuildContext context,
   LinkReader read,
@@ -275,7 +419,7 @@ Future<bool> openPickedFiles(
   final refs = <MediaRef>[
     for (final p in paths)
       LibraryRepository.mediaRefForFile(p).copyWith(
-        recordHistory: !store.isMobile || await store.isInDeviceDirectory(p),
+        recordHistory: await store.isPersistentPath(p),
       ),
   ];
   play(refs);
@@ -389,7 +533,8 @@ final class _ProgressState {
       );
 }
 
-/// The check and download of one link: a dialog after [linkProgressDelay], with Cancel.
+/// The check and download of one link: a dialog after [linkProgressDelay], with Cancel
+/// and In background once downloading begins.
 final class _LinkProgress {
   _LinkProgress(this.context);
 
@@ -399,18 +544,43 @@ final class _LinkProgress {
 
   /// Stops the running download on Cancel.
   VoidCallback? onCancel;
+
+  /// Moves the dialog into background mode without cancelling the download.
+  VoidCallback? onBackground;
+
   Timer? _timer;
   bool _closed = false;
 
-  void start() => _timer = Timer(linkProgressDelay, _show);
+  void start() => _timer = Timer(linkProgressDelay, () => _show(context));
 
-  void _show() {
-    if (_closed || !context.mounted) return;
+  void _show(BuildContext targetContext) {
+    if (_closed || !targetContext.mounted) return;
     unawaited(showDovoDialog<void>(
-      context,
+      targetContext,
       barrierDismissible: false,
-      builder: (_) => _LinkProgressDialog(state: state, onCancel: cancel),
+      builder: (_) => _LinkProgressDialog(
+        state: state,
+        onCancel: cancel,
+        onBackground: onBackground,
+      ),
     ));
+  }
+
+  /// Re-opens the progress dialog from the Library header button.
+  void reopen(BuildContext targetContext) {
+    if (_cancelled.isCompleted || !targetContext.mounted) return;
+    _timer?.cancel();
+    _closed = false;
+    state.value = state.value.copyWith(closed: false);
+    _show(targetContext);
+  }
+
+  /// Hides the dialog while keeping the underlying download running.
+  void closeDialog() {
+    if (_closed) return;
+    _closed = true;
+    _timer?.cancel();
+    state.value = state.value.copyWith(closed: true);
   }
 
   /// [work]'s result, or null once Cancel is tapped.
@@ -420,11 +590,11 @@ final class _LinkProgress {
   }
 
   void downloading(String name, int? total) {
-    if (!_closed) state.value = state.value.copyWith(name: name, total: total, downloading: true);
+    state.value = state.value.copyWith(name: name, total: total, downloading: true);
   }
 
   void update(int received, int? total) {
-    if (!_closed) state.value = state.value.copyWith(received: received, total: total);
+    state.value = state.value.copyWith(received: received, total: total);
   }
 
   void cancel() {
@@ -435,21 +605,21 @@ final class _LinkProgress {
   }
 
   /// Closes the dialog (if it showed); it pops itself on the change.
-  void close() {
-    if (_closed) return;
-    _closed = true;
-    _timer?.cancel();
-    state.value = state.value.copyWith(closed: true);
-  }
+  void close() => closeDialog();
 }
 
 const Object _cancelledMarker = Object();
 
 class _LinkProgressDialog extends StatefulWidget {
-  const _LinkProgressDialog({required this.state, required this.onCancel});
+  const _LinkProgressDialog({
+    required this.state,
+    required this.onCancel,
+    this.onBackground,
+  });
 
   final ValueListenable<_ProgressState> state;
   final VoidCallback onCancel;
+  final VoidCallback? onBackground;
 
   @override
   State<_LinkProgressDialog> createState() => _LinkProgressDialogState();
@@ -515,7 +685,11 @@ class _LinkProgressDialogState extends State<_LinkProgressDialog> {
             ],
           ],
         ),
-        actions: [DovoButton.secondary(label: 'Cancel', onPressed: widget.onCancel)],
+        actions: [
+          DovoButton.secondary(label: 'Cancel', onPressed: widget.onCancel),
+          if (s.downloading && widget.onBackground != null)
+            DovoButton.primary(label: 'In background', onPressed: widget.onBackground),
+        ],
       ),
     );
   }

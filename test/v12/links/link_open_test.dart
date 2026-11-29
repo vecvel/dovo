@@ -380,7 +380,7 @@ void main() {
 
     testWidgets('openPickedFiles routes documents directly and plays videos without copying into Imported', (tester) async {
       final docsDir = Directory('${cache.path}/docs')..createSync();
-      final storage = LibraryStorage(isMobile: true, documentsDirectory: () async => docsDir);
+      final storage = LibraryStorage(isMobile: true, supportDirectory: () async => docsDir);
       final clipA = File('${cache.path}/a.mp4')..writeAsBytesSync(const [1, 2]);
       final clipB = File('${cache.path}/b.mkv')..writeAsBytesSync(const [3, 4]);
       final doc = File('${cache.path}/report.pdf')..writeAsBytesSync(const [0x25, 0x50, 0x44, 0x46]);

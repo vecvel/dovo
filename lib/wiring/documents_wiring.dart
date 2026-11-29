@@ -182,6 +182,18 @@ Future<void> openDocumentViewer(
   PdfViewerStartTool? startWith,
   List<Widget> extraActions = const [],
 }) {
+  if (startWith == null && _isInspectableArchive(file)) {
+    final store = read(libraryStoreProvider);
+    final entryId = file.id == null ? null : EntryId.tryParse(file.id!.value);
+    final entry = entryId == null ? null : store?.reader.entry(entryId);
+    return openArchiveInspector(
+      context,
+      localFile: File(file.path),
+      archiveName: file.displayName,
+      libraryEntryId: entryId,
+      targetFolder: entry?.folderId,
+    );
+  }
   final setup = read(documentViewerSetupProvider);
   final fileOut = read(fileOutPortProvider);
   final record = read(recordLibraryOpenProvider);
@@ -216,6 +228,15 @@ Future<void> openDocumentViewer(
     ),
     transitionsBuilder: (context, animation, _, child) => FadeTransition(opacity: animation, child: child),
   ));
+}
+
+bool _isInspectableArchive(ViewerFile file) {
+  final lower = file.path.toLowerCase();
+  final nameLower = file.displayName.toLowerCase();
+  return lower.endsWith('.zip') ||
+      lower.endsWith('.cbz') ||
+      nameLower.endsWith('.zip') ||
+      nameLower.endsWith('.cbz');
 }
 
 /// The viewer file of a document fetched from a link (§3B: Open any link).

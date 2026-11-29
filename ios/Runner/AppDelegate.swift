@@ -14,6 +14,7 @@ import UIKit
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    DownloadLiveActivityBridge.shared.startObserving()
     if let url = launchOptions?[.url] as? URL {
       AppDelegate.handleIncomingUrl(url)
     }
@@ -71,6 +72,9 @@ import UIKit
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DovoPlayerSystem") {
       PlayerSystemBridge.shared.attach(messenger: registrar.messenger())
       registrar.register(AirPlayRoutePickerFactory(), withId: "dovo/airplay_route_picker")
+    }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DovoVideoMerge") {
+      VideoMergeBridge.attach(messenger: registrar.messenger())
     }
   }
 }
@@ -314,5 +318,115 @@ final class DeviceOrientationStreamHandler: NSObject, FlutterStreamHandler {
     if let name = name {
       sink?(name)
     }
+  }
+}
+
+/// Concatenates compatible video clips into one MP4 using AVFoundation
+/// passthrough composition (falling back to re-encoding only when tracks differ).
+private enum VideoMergeBridge {
+  static func attach(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "dovo/video_merge", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "mergeVideos",
+            let args = call.arguments as? [String: Any],
+            let inputs = args["inputs"] as? [String],
+            let outputPath = args["outputPath"] as? String,
+            inputs.count >= 2 else {
+        result(FlutterError(code: "INVALID_ARGS", message: "Expected >= 2 video inputs", details: nil))
+        return
+      }
+      DispatchQueue.global(qos: .userInitiated).async {
+        merge(inputs: inputs, outputPath: outputPath) { success, error in
+          DispatchQueue.main.async {
+            if let error = error {
+              result(FlutterError(code: "MERGE_FAILED", message: error, details: nil))
+            } else {
+              result(success)
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private static func merge(
+    inputs: [String],
+    outputPath: String,
+    completion: @escaping (Bool, String?) -> Void
+  ) {
+    let composition = AVMutableComposition()
+    guard let videoTrack = composition.addMutableTrack(
+      withMediaType: .video,
+      preferredTrackID: kCMPersistentTrackID_Invalid
+    ) else {
+      completion(false, "Unable to allocate video track")
+      return
+    }
+    var audioTrack: AVMutableCompositionTrack?
+    var cursor = CMTime.zero
+    var firstPreferredTransform: CGAffineTransform?
+
+    for path in inputs {
+      let url = path.contains("://") ? (URL(string: path) ?? URL(fileURLWithPath: path)) : URL(fileURLWithPath: path)
+      let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+      let duration = asset.duration
+      guard duration.isValid, CMTimeCompare(duration, .zero) > 0 else {
+        completion(false, "Invalid duration for \(url.lastPathComponent)")
+        return
+      }
+      let timeRange = CMTimeRange(start: .zero, duration: duration)
+      guard let srcVideo = asset.tracks(withMediaType: .video).first else {
+        completion(false, "No video track in \(url.lastPathComponent)")
+        return
+      }
+      if firstPreferredTransform == nil {
+        firstPreferredTransform = srcVideo.preferredTransform
+      }
+      do {
+        try videoTrack.insertTimeRange(timeRange, of: srcVideo, at: cursor)
+        if let srcAudio = asset.tracks(withMediaType: .audio).first {
+          if audioTrack == nil {
+            audioTrack = composition.addMutableTrack(
+              withMediaType: .audio,
+              preferredTrackID: kCMPersistentTrackID_Invalid
+            )
+          }
+          try audioTrack?.insertTimeRange(timeRange, of: srcAudio, at: cursor)
+        }
+      } catch {
+        completion(false, error.localizedDescription)
+        return
+      }
+      cursor = CMTimeAdd(cursor, duration)
+    }
+
+    if let t = firstPreferredTransform {
+      videoTrack.preferredTransform = t
+    }
+
+    let outputUrl = URL(fileURLWithPath: outputPath)
+    try? FileManager.default.removeItem(at: outputUrl)
+
+    func runExport(preset: String, allowFallback: Bool) {
+      guard let session = AVAssetExportSession(asset: composition, presetName: preset) else {
+        completion(false, "Cannot create AVAssetExportSession")
+        return
+      }
+      session.outputURL = outputUrl
+      session.outputFileType = .mp4
+      session.shouldOptimizeForNetworkUse = true
+      session.exportAsynchronously {
+        if session.status == .completed {
+          completion(true, nil)
+        } else if allowFallback {
+          try? FileManager.default.removeItem(at: outputUrl)
+          runExport(preset: AVAssetExportPresetHighestQuality, allowFallback: false)
+        } else {
+          completion(false, session.error?.localizedDescription ?? "Export failed")
+        }
+      }
+    }
+
+    runExport(preset: AVAssetExportPresetPassthrough, allowFallback: true)
   }
 }

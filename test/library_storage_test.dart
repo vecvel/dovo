@@ -7,73 +7,33 @@ String join(String a, String b, [String? c]) => [a, b, if (c != null) c].join(Pl
 void main() {
   late Directory sandbox;
   late Directory container;
-  late Directory docs;
+  late Directory support;
   late Directory inbox;
 
   setUp(() async {
     sandbox = await Directory.systemTemp.createTemp('dovo_storage_');
     container = Directory(join(sandbox.path, 'container'))..createSync();
-    docs = Directory(join(container.path, 'Documents'));
+    support = Directory(join(container.path, 'Library', 'Application Support'))..createSync(recursive: true);
     inbox = Directory(join(container.path, 'tmp', 'com.dovo-Inbox'))..createSync(recursive: true);
   });
 
   tearDown(() => sandbox.delete(recursive: true));
 
-  LibraryStorage mobile() => LibraryStorage(isMobile: true, documentsDirectory: () async => docs);
+  LibraryStorage mobile() => LibraryStorage(isMobile: true, supportDirectory: () async => support);
 
-  File picked(String name, String content) => File(join(inbox.path, name))..writeAsStringSync(content);
-
-  test('desktop returns picked paths untouched', () async {
-    final file = picked('a.mkv', 'aaa');
-    final result = await LibraryStorage(isMobile: false).importPickedFiles([file.path]);
-    expect(result, [file.path]);
-    expect(file.existsSync(), isTrue);
-    expect(await LibraryStorage(isMobile: false).deviceDirectory(), isNull);
+  test('desktop considers all local paths persistent', () async {
+    final file = File(join(inbox.path, 'a.mkv'))..writeAsStringSync('aaa');
+    expect(await LibraryStorage(isMobile: false).isPersistentPath(file.path), isTrue);
   });
 
-  test('mobile moves temporary picks into Documents/Imported with unique names', () async {
-    final first = picked('Movie.mkv', 'first');
-    final [movedFirst] = await mobile().importPickedFiles([first.path]);
-    expect(movedFirst, join(docs.path, LibraryStorage.importFolderName, 'Movie.mkv'));
-    expect(first.existsSync(), isFalse);
-    expect(File(movedFirst).readAsStringSync(), 'first');
+  test('mobile marks only files inside managed support directory as persistent', () async {
+    final transient = File(join(inbox.path, 'pick.mkv'))..writeAsStringSync('pick');
+    final managed = File([support.path, 'dovo', 'library', 'imports', 'movie.mkv'].join(Platform.pathSeparator))
+      ..createSync(recursive: true)
+      ..writeAsStringSync('movie');
 
-    final second = picked('Movie.mkv', 'second!');
-    final third = picked('Other.mp4', 'other');
-    final result = await mobile().importPickedFiles([second.path, third.path]);
-    expect(result, [
-      join(docs.path, 'Imported', 'Movie (2).mkv'),
-      join(docs.path, 'Imported', 'Other.mp4'),
-    ]);
-    expect(File(result.first).readAsStringSync(), 'second!');
-  });
-
-  test('re-picking an already imported file reuses it instead of duplicating', () async {
-    final [imported] = await mobile().importPickedFiles([picked('Clip.mp4', 'same bytes').path]);
-    final again = picked('Clip.mp4', 'same bytes');
-    final [reused] = await mobile().importPickedFiles([again.path]);
-    expect(reused, imported);
-    expect(again.existsSync(), isFalse);
-    expect(Directory(join(docs.path, 'Imported')).listSync(), hasLength(1));
-  });
-
-  test('never moves files outside the app container or already in Documents', () async {
-    final outside = File(join(sandbox.path, 'user.mkv'))..writeAsStringSync('user');
-    docs.createSync();
-    final inDocs = File(join(docs.path, 'dropped.mkv'))..writeAsStringSync('dropped');
-    final missing = join(inbox.path, 'gone.mkv');
-
-    final result = await mobile().importPickedFiles([outside.path, inDocs.path, missing]);
-    expect(result, [outside.path, inDocs.path, missing]);
-    expect(outside.existsSync(), isTrue);
-    expect(inDocs.existsSync(), isTrue);
-  });
-
-  test('device directory is Documents on mobile and is created when missing', () async {
-    expect(docs.existsSync(), isFalse);
-    final dir = await mobile().deviceDirectory();
-    expect(dir!.path, docs.path);
-    expect(docs.existsSync(), isTrue);
+    expect(await mobile().isPersistentPath(transient.path), isFalse);
+    expect(await mobile().isPersistentPath(managed.path), isTrue);
   });
 
   test('rebases stored paths from an old iOS container onto the current one', () {
@@ -84,14 +44,14 @@ void main() {
       containerPath: '/private/var/mobile/Containers/Data/Application/$newId/tmp',
     );
     expect(
-      storage.resolveStoredPath('/var/mobile/Containers/Data/Application/$oldId/Documents/Imported/a.mkv'),
-      '/var/mobile/Containers/Data/Application/$newId/Documents/Imported/a.mkv',
+      storage.resolveStoredPath('/var/mobile/Containers/Data/Application/$oldId/Library/Application Support/a.mkv'),
+      '/var/mobile/Containers/Data/Application/$newId/Library/Application Support/a.mkv',
     );
     expect(
-      storage.resolveStoredPath('/private/var/mobile/Containers/Data/Application/$oldId/Documents/a.mkv'),
-      '/private/var/mobile/Containers/Data/Application/$newId/Documents/a.mkv',
+      storage.resolveStoredPath('/private/var/mobile/Containers/Data/Application/$oldId/Library/Application Support/b.mkv'),
+      '/private/var/mobile/Containers/Data/Application/$newId/Library/Application Support/b.mkv',
     );
-    const current = '/private/var/mobile/Containers/Data/Application/$newId/Documents/b.mkv';
+    const current = '/private/var/mobile/Containers/Data/Application/$newId/Library/Application Support/c.mkv';
     expect(storage.resolveStoredPath(current), current);
     expect(storage.resolveStoredPath('/Volumes/Media/c.mkv'), '/Volumes/Media/c.mkv');
 

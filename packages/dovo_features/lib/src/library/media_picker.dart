@@ -28,13 +28,10 @@ Future<List<String>> pickOpenPaths() async {
   }
 }
 
-/// Lets the user pick videos and returns playable refs; empty when cancelled.
-///
-/// When [persist] is true on iOS/Android, picked temporary copies are moved into the app's
-/// Documents/Imported folder first so saved video playlists keep working. When [persist] is false,
-/// transient mobile copies omit Continue Watching history unless already inside Documents.
-/// Throws [MediaPickerException].
-Future<List<MediaRef>> pickVideoRefs({LibraryStorage? storage, bool persist = true}) async {
+/// Lets the user pick videos and returns playable refs directly without copying into Documents.
+/// Transient mobile picker copies omit Continue Watching history unless already inside Dovo's
+/// managed storage. Throws [MediaPickerException].
+Future<List<MediaRef>> pickVideoRefs({LibraryStorage? storage}) async {
   final List<String> picked;
   try {
     picked = await PlatformBridge.pickVideoFiles();
@@ -44,14 +41,10 @@ Future<List<MediaRef>> pickVideoRefs({LibraryStorage? storage, bool persist = tr
   }
   if (picked.isEmpty) return const [];
   final store = storage ?? LibraryStorage();
-  if (persist) {
-    final paths = await store.importPickedFiles(picked);
-    return paths.map(LibraryRepository.mediaRefForFile).toList();
-  }
   return [
     for (final p in picked)
       LibraryRepository.mediaRefForFile(p).copyWith(
-        recordHistory: !store.isMobile || await store.isInDeviceDirectory(p),
+        recordHistory: await store.isPersistentPath(p),
       ),
   ];
 }

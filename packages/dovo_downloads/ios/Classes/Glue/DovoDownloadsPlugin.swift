@@ -40,8 +40,26 @@ public final class DovoDownloadsPlugin: NSObject, FlutterPlugin, FlutterStreamHa
     let events = FlutterEventChannel(name: "dovo_downloads/events", binaryMessenger: registrar.messenger())
     events.setStreamHandler(instance)
     registrar.addApplicationDelegate(instance)
+    NotificationCenter.default.addObserver(
+      instance,
+      selector: #selector(handleLiveActivityCommand(_:)),
+      name: Notification.Name("DovoLiveActivityCommand"),
+      object: nil
+    )
     // Reconnect to the background session now, so downloads of an earlier run report here.
     _ = instance.core
+  }
+
+  @objc private func handleLiveActivityCommand(_ notification: Notification) {
+    guard let info = notification.userInfo,
+          let action = info["action"] as? String,
+          let id = info["id"] as? String else { return }
+    if action == "cancel" {
+      core.cancel(id: id)
+    }
+    DispatchQueue.main.async { [weak self] in
+      self?.sink?(["type": "action", "action": action, "id": id])
+    }
   }
 
   // MARK: - Events
@@ -88,7 +106,8 @@ public final class DovoDownloadsPlugin: NSObject, FlutterPlugin, FlutterStreamHa
         result(FlutterError(code: "badArguments", message: "start needs an id, an http(s) link and an absolute destination", details: nil))
         return
       }
-      core.start(id: id, url: url, destination: dest) { DispatchQueue.main.async { result(nil) } }
+      let title = args["title"] as? String
+      core.start(id: id, url: url, destination: dest, title: title) { DispatchQueue.main.async { result(nil) } }
     case "cancel":
       guard let id = args["id"] as? String else {
         result(FlutterError(code: "badArguments", message: "cancel needs an id", details: nil))
@@ -97,6 +116,38 @@ public final class DovoDownloadsPlugin: NSObject, FlutterPlugin, FlutterStreamHa
       core.cancel(id: id) { DispatchQueue.main.async { result(nil) } }
     case "active":
       core.active { ids in DispatchQueue.main.async { result(ids) } }
+    case "beginActivity", "updateActivity":
+      guard let id = args["id"] as? String else { return result(nil) }
+      let phase = call.method == "beginActivity" ? "begin" : "progress"
+      NotificationCenter.default.post(
+        name: Notification.Name("DovoLiveActivityEvent"),
+        object: nil,
+        userInfo: [
+          "phase": phase,
+          "id": id,
+          "title": args["title"] as? String ?? "Download",
+          "received": (args["received"] as? NSNumber)?.int64Value ?? 0,
+          "total": (args["total"] as? NSNumber)?.int64Value ?? -1,
+        ]
+      )
+      result(nil)
+    case "endActivity":
+      guard let id = args["id"] as? String else { return result(nil) }
+      let completed = (args["completed"] as? Bool) == true
+      let cancelled = (args["cancelled"] as? Bool) == true
+      let phase = cancelled ? "cancelled" : (completed ? "completed" : "failed")
+      NotificationCenter.default.post(
+        name: Notification.Name("DovoLiveActivityEvent"),
+        object: nil,
+        userInfo: [
+          "phase": phase,
+          "id": id,
+          "title": args["title"] as? String ?? "Download",
+          "received": 0,
+          "total": -1,
+        ]
+      )
+      result(nil)
     default:
       result(FlutterMethodNotImplemented)
     }

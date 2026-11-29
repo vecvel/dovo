@@ -45,7 +45,7 @@ class LibraryState {
   final List<LibraryRecentItem> recent;
   final List<VideoPlaylistSummary> videoPlaylists;
 
-  /// The device folder (mobile only) first, then the user's folders.
+  /// The user's linked folders.
   final List<LibraryFolder> roots;
   final bool isLoading;
 
@@ -56,14 +56,7 @@ class LibraryState {
   /// Bumped whenever video playlist contents may have changed, so item lists recompute.
   final int videoPlaylistRevision;
 
-  LibraryFolder? get deviceFolder {
-    for (final root in roots) {
-      if (root.isDevice) return root;
-    }
-    return null;
-  }
-
-  List<LibraryFolder> get userFolders => [for (final root in roots) if (!root.isDevice) root];
+  List<LibraryFolder> get userFolders => roots;
 
   LibraryState copyWith({
     List<LibraryRecentItem>? recent,
@@ -156,28 +149,57 @@ class LibraryController extends Notifier<LibraryState> {
 
   List<MediaRef> videoPlaylistItems(String name) => _repo.getVideoPlaylist(name);
 
-  Future<void> removeFromHistory(MediaRef media) async {
-    await _repo.removeFromHistory(media.pathOrUri);
-    await _session.clearResumePosition(media.id);
-    if (media.pathOrUri.isNotEmpty && media.id != media.pathOrUri) {
-      await _session.clearResumePosition(media.pathOrUri);
+  Future<void> _clearSessionResumeKeys(MediaRef media) async {
+    final keys = <String>{
+      canonicalMediaKey(media),
+      if (media.id.isNotEmpty) media.id,
+      if (media.pathOrUri.isNotEmpty) media.pathOrUri,
+    };
+    for (final key in keys) {
+      await _session.clearResumePosition(key);
     }
+  }
+
+  /// Removes [media] from Home's Continue watching list. By default keeps saved per-video watch
+  /// progress intact for Playlists and Library; pass [clearResume] true to wipe that too.
+  Future<void> removeFromHistory(MediaRef media, {bool clearResume = false}) async {
+    await _repo.removeFromHistory(media.pathOrUri);
+    if (clearResume) await _clearSessionResumeKeys(media);
     await _frames?.remove(media.pathOrUri);
     _reloadRecent();
   }
 
-  /// Clears history and the resume points of the cleared entries.
-  Future<void> clearHistory() async {
+  /// Clears Home's Continue watching list. By default keeps saved per-video watch progress intact
+  /// for Playlists and Library; pass [clearResume] true (e.g. Storage & history) to wipe both.
+  Future<void> clearHistory({bool clearResume = false}) async {
     final cleared = _repo.getRecentlyPlayed();
     await _repo.clearHistory();
-    for (final media in cleared) {
-      await _session.clearResumePosition(media.id);
-      if (media.pathOrUri.isNotEmpty && media.id != media.pathOrUri) {
-        await _session.clearResumePosition(media.pathOrUri);
+    if (clearResume) {
+      for (final media in cleared) {
+        await _clearSessionResumeKeys(media);
       }
     }
     await _frames?.removeAll([for (final media in cleared) media.pathOrUri]);
     _reloadRecent();
+  }
+
+  /// Clears the saved watch progress / seek resume position of [media] across Playlists, Library,
+  /// and Continue watching without deleting the file or removing it from history.
+  Future<void> clearWatchProgress(MediaRef media) async {
+    await _clearSessionResumeKeys(media);
+    await _frames?.remove(media.pathOrUri);
+    if (ref.mounted && ref.read(playerControllerProvider.exists)) {
+      try {
+        await ref.read(playerControllerProvider.notifier).clearLiveResume(media);
+      } on Object {
+        // Ignore when player controller is not ready or mocked out in unit tests.
+      }
+    }
+    if (!ref.mounted) return;
+    state = state.copyWith(
+      recent: _loadRecent(),
+      videoPlaylistRevision: state.videoPlaylistRevision + 1,
+    );
   }
 
   Future<String> createVideoPlaylist(String name) async {
@@ -213,6 +235,13 @@ class LibraryController extends Notifier<LibraryState> {
   Future<void> moveVideoPlaylistItem(String name, int from, int to) async {
     await _repo.moveVideoPlaylistItem(name, from, to);
     _reloadVideoPlaylists();
+  }
+
+  /// Replaces [oldPathOrUri] with [replacement] across all saved Video Playlists without duplicating.
+  Future<void> replaceInVideoPlaylists(String oldPathOrUri, MediaRef replacement) async {
+    if (await _repo.replaceInVideoPlaylists(oldPathOrUri, replacement) > 0) {
+      _reloadVideoPlaylists();
+    }
   }
 
   Future<LibraryFolder> addFolder(String path) async {

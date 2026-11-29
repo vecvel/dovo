@@ -222,7 +222,7 @@ abstract final class ExportStrings {
   static const String keepCopy = 'Keep a copy in Dovo';
 
   /// Keep a copy subtitle.
-  static const String keepCopyHint = 'Shows up in On This Device, where you can play it.';
+  static const String keepCopyHint = 'Saves a copy to your Dovo library, where you can play it.';
 
   /// The Export button.
   static const String exportButton = 'Export';

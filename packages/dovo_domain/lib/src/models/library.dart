@@ -1,21 +1,17 @@
 import 'package:meta/meta.dart';
 import 'media_source.dart';
 
-/// A library root: a user-granted folder, or the app's own on-device folder on mobile.
+/// A library root: a user-granted folder on desktop.
 @immutable
 class LibraryFolder {
   final String path;
   final String label;
   final DateTime? addedAt;
 
-  /// True for the app's Documents folder on iOS/Android; always present and not removable.
-  final bool isDevice;
-
   const LibraryFolder({
     required this.path,
     required this.label,
     this.addedAt,
-    this.isDevice = false,
   });
 
   @override
@@ -24,11 +20,10 @@ class LibraryFolder {
       other is LibraryFolder &&
           path == other.path &&
           label == other.label &&
-          addedAt == other.addedAt &&
-          isDevice == other.isDevice;
+          addedAt == other.addedAt;
 
   @override
-  int get hashCode => Object.hash(path, label, addedAt, isDevice);
+  int get hashCode => Object.hash(path, label, addedAt);
 }
 
 @immutable

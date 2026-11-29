@@ -125,10 +125,9 @@ List<MediaRef> refsIn(Directory root, List<String> parts, List<String> names) =>
       for (final name in names) localRef(joinPath([root.path, ...parts, name])),
     ];
 
-/// A library with mobile storage over [device] (so the device root shows first) when [device] is
-/// set, desktop storage otherwise.
-Future<LibraryTestEnv> createFoldersEnv({Directory? device}) => LibraryTestEnv.create(
-      storage: device == null ? null : LibraryStorage(isMobile: true, documentsDirectory: () async => device),
+/// Creates mobile or desktop storage over a temp folder.
+Future<LibraryTestEnv> createFoldersEnv({Directory? support}) => LibraryTestEnv.create(
+      storage: support == null ? null : LibraryStorage(isMobile: true, supportDirectory: () async => support),
     );
 
 /// Adds the tree root as [mediaRootLabel] and its `Only Folders` subfolder as a second root.

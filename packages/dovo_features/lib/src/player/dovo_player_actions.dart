@@ -48,7 +48,7 @@ bool playerHasMedia(PlayerState state) =>
 Future<void> openVideoFiles(BuildContext context, WidgetRef ref, {bool append = false}) async {
   final List<MediaRef> refs;
   try {
-    refs = await pickVideoRefs(persist: false);
+    refs = await pickVideoRefs();
   } on MediaPickerException catch (e) {
     if (context.mounted) {
       showPlayerToast(context, e.message, kind: DovoToastKind.error);
