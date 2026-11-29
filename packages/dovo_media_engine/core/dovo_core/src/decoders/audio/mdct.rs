@@ -63,6 +63,12 @@ impl Mdct {
         })
     }
 
+    /// Computes unscaled DCT-IV of `input[0..self.half]` and returns `&self.work[0..self.half]`.
+    pub fn dct4_slice(&mut self, input: &[f32]) -> &[f32] {
+        self.dct4(input);
+        &self.work[..self.half]
+    }
+
     /// Computes unscaled DCT-IV of `input[0..self.half]` into `self.work[0..self.half]`,
     /// scaled by `1` such that `u[n] = sum_k x[k] * cos(pi/M * (n + 0.5) * (k + 0.5))`.
     fn dct4(&mut self, input: &[f32]) {

@@ -337,18 +337,17 @@ enum NativeFormats {
                    sampleRate: probe.sampleRate, framesPerPacket: probe.framesPerPacket,
                    isAac: false, delayNs: t.codecDelayNs)
     case "A_TRUEHD", "A_MLP":
-      // Dovo's own decoder (the speaker layout comes from the stream's first major sync).
+      // TrueHD and MLP are decoded in Rust (the speaker layout comes from the stream's first major sync).
       guard t.sampleRate > 0, t.channels > 0 else { return nil }
-      let rate = t.sampleRate, count = t.channels
-      return Audio(decoderFactory: { TrueHdDecoder(sampleRate: rate, channels: count) }, passthrough: nil,
+      let rate = t.sampleRate
+      return Audio(decoderFactory: { CoreAudioDecoder(track: t) }, passthrough: nil,
                    sampleRate: rate, framesPerPacket: 0, isAac: false, delayNs: 0)
     case "A_DTS":
-      // Dovo's own DTS decoder: the core, DTS-HD Master Audio through its XLL extension, and
-      // DTS-UHD (DTS:X Profile 2/3), recognized by its sync word.
-      guard t.sampleRate > 0, t.channels > 0 else { return nil }
-      let rate = t.sampleRate, count = t.channels
-      return Audio(decoderFactory: { DtsDecoder(sampleRate: rate, channels: count) }, passthrough: nil,
-                   sampleRate: rate, framesPerPacket: 0, isAac: false, delayNs: 0)
+      // Dovo's own DTS decoder in Rust: the core, DTS-HD Master Audio through its XLL extension,
+      // and DTS-UHD (DTS:X Profile 2/3), recognized by its sync word.
+      guard let probe = CoreAudioDecoder(track: t) else { return nil }
+      return Audio(decoderFactory: { CoreAudioDecoder(track: t) }, passthrough: nil,
+                   sampleRate: probe.sampleRate, framesPerPacket: 0, isAac: false, delayNs: 0)
     case "A_PCM/INT/LIT", "A_PCM/INT/BIG", "A_PCM/FLOAT/IEEE", "A_PCM/FLOAT/IEEE/BE",
          "A_PCM/ALAW", "A_PCM/MULAW":
       guard let probe = CoreAudioDecoder(track: t) else { return nil }

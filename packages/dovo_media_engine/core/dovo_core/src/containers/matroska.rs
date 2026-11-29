@@ -501,7 +501,11 @@ impl MatroskaReader {
                 continue;
             }
             let Some(entry_end) = entry.end() else { continue };
-            let mut t = Track::default();
+            let mut t = Track {
+                // Matroska spec default: TrackEntry omits Language (0x22B59C) when it is English.
+                language: Some("eng".to_string()),
+                ..Track::default()
+            };
             let mut bcp47: Option<String> = None;
             for c in self.children(entry.data_start, entry_end) {
                 match c.id {
@@ -536,8 +540,15 @@ impl MatroskaReader {
                     t.language = Some(bcp);
                 }
             }
-            if t.language.as_deref() == Some("und") {
-                t.language = None;
+            if let Some(primary) = t
+                .language
+                .as_deref()
+                .and_then(|s| s.split(['-', '_']).next())
+                .map(str::to_ascii_lowercase)
+            {
+                if matches!(primary.as_str(), "und" | "mul" | "zxx" | "mis") {
+                    t.language = None;
+                }
             }
             if t.codec_id == "A_OPUS" && t.codec_delay_ns == 0 {
                 if let Some(head) = t.codec_private.as_deref() {

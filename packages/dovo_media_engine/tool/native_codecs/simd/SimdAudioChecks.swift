@@ -8,109 +8,27 @@ import Foundation
 
 func simdAudioChecks() -> [SimdCheck] {
   [
-    SimdCheck(name: "dts.dct32") { simdDtsDct(bands: 32) },
-    SimdCheck(name: "dts.dct64") { simdDtsDct(bands: 64) },
-    SimdCheck(name: "dts.synthesis32") { simdDtsSynthesis(bands: 32) },
-    SimdCheck(name: "dts.synthesis64") { simdDtsSynthesis(bands: 64) },
-    SimdCheck(name: "dts.lfe64") { simdDtsLfe(factor: 64) },
-    SimdCheck(name: "dts.lfe128") { simdDtsLfe(factor: 128) },
     SimdCheck(name: "truehd.filter") { simdTrueHdFilter() },
     SimdCheck(name: "truehd.channels") { simdTrueHdChannels() },
   ] + simdAudioDecoderChecks()
 }
 
-/// One band input: quiet, 24-bit, full 32-bit or all zero, with some saturated bands.
-private func simdDtsInput(_ r: inout SimdRandom, _ x: UnsafeMutablePointer<Int32>, _ n: Int) {
-  let kind = r.int(0, 5)
-  for i in 0..<n {
-    switch kind {
-    case 0: x[i] = 0
-    case 1: x[i] = Int32(r.int(-4096, 4096))
-    case 2: x[i] = Int32(r.edgy(-8_388_608, 8_388_607))
-    case 3: x[i] = Int32(r.edgy(Int(Int32.min), Int(Int32.max)))
-    case 4: x[i] = r.bool() ? 8_388_607 : -8_388_608
-    default: x[i] = Int32(r.int(-300_000, 300_000))
+private func trueHdPredictReference(_ x: UnsafeMutablePointer<Int32>, count: Int, firState: inout [Int32], firCoeff: [Int32],
+                                    firOrder: Int, iirState: inout [Int32], iirCoeff: [Int32], iirOrder: Int, shift: Int,
+                                    mask: Int32) {
+  for i in 0..<count {
+    var accum: Int64 = 0
+    for k in 0..<firOrder { accum += Int64(firState[k]) * Int64(firCoeff[k]) }
+    for k in 0..<iirOrder { accum += Int64(iirState[k]) * Int64(iirCoeff[k]) }
+    let predicted = Int32(truncatingIfNeeded: accum >> Int64(shift))
+    let result = (predicted &+ x[i]) & mask
+    for k in stride(from: 7, to: 0, by: -1) {
+      firState[k] = firState[k - 1]
+      iirState[k] = iirState[k - 1]
     }
-  }
-}
-
-private func simdDtsDct(bands n: Int) -> Bool {
-  var r = SimdRandom(UInt64(n))
-  let input = UnsafeMutablePointer<Int32>.allocate(capacity: 64)
-  let a = UnsafeMutablePointer<Int32>.allocate(capacity: 64), b = UnsafeMutablePointer<Int32>.allocate(capacity: 64)
-  defer { input.deallocate(); a.deallocate(); b.deallocate() }
-  for trial in 0..<20000 {
-    simdDtsInput(&r, input, n)
-    if n == 32 { DtsDct.half32(input, b) } else { DtsDct.half64(input, b) }
-    dovo_dts_half_dct(Int32(n), input, a, DtsDct.kernelTables)
-    guard SimdHarness.same("dts.dct\(n)", a, b, n, "trial \(trial)") else { return false }
-  }
-  SimdHarness.bench("dts half DCT \(n)", iterations: 20000, reference: {
-    if n == 32 { DtsDct.half32(input, b) } else { DtsDct.half64(input, b) }
-  }, kernel: {
-    dovo_dts_half_dct(Int32(n), input, a, DtsDct.kernelTables)
-  })
-  return true
-}
-
-private func simdDtsSynthesis(bands n: Int) -> Bool {
-  var r = SimdRandom(UInt64(100 + n))
-  let windows = n == 32 ? [DtsTables.qmfPerfect, DtsTables.qmfNonPerfect] : [DtsTables.qmf64]
-  let input = UnsafeMutablePointer<Int32>.allocate(capacity: 64)
-  let a = UnsafeMutablePointer<Int32>.allocate(capacity: 64), b = UnsafeMutablePointer<Int32>.allocate(capacity: 64)
-  defer { input.deallocate(); a.deallocate(); b.deallocate() }
-  let saved = NativeSimd.enabled
-  defer { NativeSimd.enabled = saved }
-  for window in windows {
-    let w = window.permanentCopy()
-    // Two filter banks on identical state; 3000 steps wrap the history ring many times.
-    var kernel = DtsSynthesis(bands: n), reference = kernel
-    for step in 0..<3000 {
-      simdDtsInput(&r, input, n)
-      let copy = UnsafeMutablePointer<Int32>.allocate(capacity: 64)
-      copy.update(from: input, count: 64)
-      reference.runReference(input, window: w, out: b)
-      NativeSimd.enabled = true
-      kernel.run(copy, window: w, out: a)
-      copy.deallocate()
-      guard SimdHarness.same("dts.synthesis\(n)", a, b, n, "step \(step)") else { return false }
-    }
-  }
-  let w = windows[0].permanentCopy()
-  var bank = DtsSynthesis(bands: n)
-  SimdHarness.bench("dts synthesis \(n) (DCT + QMF)", iterations: 20000, reference: {
-    bank.runReference(input, window: w, out: b)
-  }, kernel: {
-    NativeSimd.enabled = true
-    bank.run(input, window: w, out: a)
-  })
-  return true
-}
-
-/// The LFE interpolator on random 24-bit input (edge values included) against the Swift reference.
-private func simdDtsLfe(factor: Int) -> Bool {
-  var r = SimdRandom(UInt64(900 + factor))
-  let filter = factor == 64 ? DtsTables.lfe : DtsTables.lfe128
-  let history = DtsCoreDecoder.lfeHistory, decimated = 16 * 32 / factor * 2
-  let input = UnsafeMutablePointer<Int32>.allocate(capacity: history + decimated)
-  let a = UnsafeMutablePointer<Int32>.allocate(capacity: decimated * factor)
-  let b = UnsafeMutablePointer<Int32>.allocate(capacity: decimated * factor)
-  defer { input.deallocate(); a.deallocate(); b.deallocate() }
-  return filter.withUnsafeBufferPointer { f in
-    for trial in 0..<2000 {
-      for i in 0..<(history + decimated) { input[i] = Int32(r.edgy(-8_388_608, 8_388_607)) }
-      dovo_dts_lfe_interpolate(input, Int32(history), Int32(decimated), f.baseAddress!, Int32(factor), a)
-      DtsCoreDecoder.interpolateLfeReference(input, history: history, decimated: decimated, filter: f.baseAddress!,
-                                             factor: factor, out: b)
-      guard SimdHarness.same("dts.lfe\(factor)", a, b, decimated * factor, "trial \(trial)") else { return false }
-    }
-    SimdHarness.bench("dts LFE interpolation x\(factor)", iterations: 20000, reference: {
-      DtsCoreDecoder.interpolateLfeReference(input, history: history, decimated: decimated, filter: f.baseAddress!,
-                                             factor: factor, out: b)
-    }, kernel: {
-      dovo_dts_lfe_interpolate(input, Int32(history), Int32(decimated), f.baseAddress!, Int32(factor), a)
-    })
-    return true
+    firState[0] = result
+    iirState[0] = result &- predicted
+    x[i] = result
   }
 }
 
@@ -144,8 +62,8 @@ private func simdTrueHdFilter() -> Bool {
       b[i] = a[i]
     }
     var fs = firState, iS = iirState
-    TrueHdDecoder.predictReference(b, count: count, firState: &firState, firCoeff: firCoeff, firOrder: firOrder,
-                                   iirState: &iirState, iirCoeff: iirCoeff, iirOrder: iirOrder, shift: shift, mask: mask)
+    trueHdPredictReference(b, count: count, firState: &firState, firCoeff: firCoeff, firOrder: firOrder,
+                           iirState: &iirState, iirCoeff: iirCoeff, iirOrder: iirOrder, shift: shift, mask: mask)
     dovo_truehd_filter(a, Int32(count), &fs, firCoeff, Int32(firOrder), &iS, iirCoeff, Int32(iirOrder), Int32(shift), mask)
     guard SimdHarness.same("truehd.filter samples", a, b, count, "trial \(trial)"),
           fs == firState, iS == iirState else {
@@ -162,8 +80,8 @@ private func simdTrueHdFilter() -> Bool {
   let coeff: [Int32] = [3000, -2000, 1500, -800, 400, -200, 100, -50]
   for i in 0..<160 { b[i] = Int32(r.int(-70_000, 70_000)) }
   SimdHarness.bench("truehd filter (fir 8 + iir 4, 160)", iterations: 20000, reference: {
-    TrueHdDecoder.predictReference(b, count: 160, firState: &fs, firCoeff: coeff, firOrder: 8, iirState: &iS,
-                                   iirCoeff: coeff, iirOrder: 4, shift: 14, mask: -1)
+    trueHdPredictReference(b, count: 160, firState: &fs, firCoeff: coeff, firOrder: 8, iirState: &iS,
+                           iirCoeff: coeff, iirOrder: 4, shift: 14, mask: -1)
   }, kernel: {
     dovo_truehd_filter(b, 160, &fs, coeff, 8, &iS, coeff, 4, 14, -1)
   })
@@ -192,40 +110,28 @@ private func simdPcm(_ sample: CMSampleBuffer?) -> Data {
   return bytes
 }
 
-private func simdDecodeDts(_ data: Data, lossless: Bool) -> Data {
-  var offset = 0
-  var decoder: NativePcmDecoder?
+private func simdDecodeWithReader(_ data: Data, ext: String) -> Data {
+  let url = FileManager.default.temporaryDirectory.appendingPathComponent("simd_tmp_\(UUID().uuidString).\(ext)")
+  guard (try? data.write(to: url)) != nil else { return Data() }
+  defer { try? FileManager.default.removeItem(at: url) }
+  guard let reader = MediaReaders.open(url),
+        let track = reader.tracks.first(where: { $0.kind == .audio }),
+        let decoder = CoreAudioDecoder(track: track) else { return Data() }
   var out = Data()
-  while offset + 16 <= data.count {
-    guard let header = DtsCoreHeader.parse(data.subdata(in: offset..<min(data.count, offset + 32))) else { break }
-    if decoder == nil {
-      decoder = lossless ? DtsDecoder(sampleRate: Double(header.sampleRate), channels: 8)
-        : DtsCoreDecoder(sampleRate: Double(header.sampleRate), channels: 6)
-    }
-    var end = min(data.count, offset + header.frameSize)
-    let ext = DtsExtensionSubstream.parse(data.subdata(in: end..<min(data.count, end + 65536)), at: 0)
-    if lossless, let ext { end += ext.size }
-    out.append(simdPcm(decoder?.decode(data.subdata(in: offset..<end), ptsNs: 0)))
-    offset = end
-    if !lossless, let ext { offset += ext.size }
+  while let p = reader.nextPacket() {
+    guard p.track == track.number else { continue }
+    out.append(simdPcm(decoder.decode(p.data, ptsNs: p.ptsNs)))
   }
   return out
 }
 
+private func simdDecodeDts(_ data: Data, lossless: Bool) -> Data {
+  _ = lossless
+  return simdDecodeWithReader(data, ext: "dtshd")
+}
+
 private func simdDecodeTrueHd(_ data: Data) -> Data {
-  var offset = 0, substreams = 0
-  var decoder: TrueHdDecoder?
-  var out = Data()
-  while offset < data.count {
-    guard let unit = TrueHdAccessUnit.parse(data, at: offset, substreams: substreams) else { break }
-    if let m = unit.major {
-      substreams = m.substreams
-      if decoder == nil { decoder = TrueHdDecoder(major: m) }
-    }
-    out.append(simdPcm(decoder?.decode(data.subdata(in: offset..<(offset + unit.length)), ptsNs: 0)))
-    offset += unit.length
-  }
-  return out
+  return simdDecodeWithReader(data, ext: "thd")
 }
 
 private func simdDecoderFiles(_ files: [String], decode: (Data) -> Data) -> Bool {
@@ -308,10 +214,10 @@ private func simdTrueHdChannels() -> Bool {
       let q = p + j * 32
       var fs = Array(UnsafeBufferPointer(start: q, count: 8)), iS = Array(UnsafeBufferPointer(start: q + 16, count: 8))
       let (fo, io, sh, m) = orders[j]
-      TrueHdDecoder.predictReference(b + j * count, count: count, firState: &fs,
-                                     firCoeff: Array(UnsafeBufferPointer(start: q + 8, count: 8)), firOrder: fo,
-                                     iirState: &iS, iirCoeff: Array(UnsafeBufferPointer(start: q + 24, count: 8)),
-                                     iirOrder: io, shift: sh, mask: m)
+      trueHdPredictReference(b + j * count, count: count, firState: &fs,
+                             firCoeff: Array(UnsafeBufferPointer(start: q + 8, count: 8)), firOrder: fo,
+                             iirState: &iS, iirCoeff: Array(UnsafeBufferPointer(start: q + 24, count: 8)),
+                             iirOrder: io, shift: sh, mask: m)
       states.append((fs, iS))
     }
     dovo_truehd_filter_channels(&channels, Int32(n), Int32(count))
@@ -337,16 +243,16 @@ private func simdTrueHdChannels() -> Bool {
   var fs = [Int32](repeating: 0, count: 8), iS = fs
   SimdHarness.bench("truehd 6 ch x 160 side by side", iterations: 5000, reference: {
     for j in 0..<6 {
-      TrueHdDecoder.predictReference(b + j * 160, count: 160, firState: &fs, firCoeff: coeff, firOrder: 8, iirState: &iS,
-                                     iirCoeff: coeff, iirOrder: 4, shift: 14, mask: -1)
+      trueHdPredictReference(b + j * 160, count: 160, firState: &fs, firCoeff: coeff, firOrder: 8, iirState: &iS,
+                             iirCoeff: coeff, iirOrder: 4, shift: 14, mask: -1)
     }
   }, kernel: {
     dovo_truehd_filter_channels(&six, 6, 160)
   })
   SimdHarness.bench("truehd 6 ch x 160 one-channel kernel", iterations: 5000, reference: {
     for j in 0..<6 {
-      TrueHdDecoder.predictReference(b + j * 160, count: 160, firState: &fs, firCoeff: coeff, firOrder: 8, iirState: &iS,
-                                     iirCoeff: coeff, iirOrder: 4, shift: 14, mask: -1)
+      trueHdPredictReference(b + j * 160, count: 160, firState: &fs, firCoeff: coeff, firOrder: 8, iirState: &iS,
+                             iirCoeff: coeff, iirOrder: 4, shift: 14, mask: -1)
     }
   }, kernel: {
     for j in 0..<6 { dovo_truehd_filter(b + j * 160, 160, &fs, coeff, 8, &iS, coeff, 4, 14, -1) }

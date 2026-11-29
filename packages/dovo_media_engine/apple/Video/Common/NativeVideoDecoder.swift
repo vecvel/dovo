@@ -61,23 +61,20 @@ enum NativeVideoDecoders {
   typealias Factory = (MediaTrack) -> NativeVideoDecoder?
 
   static let factories: [String: Factory] = [
-    "V_MPEG2": { Mpeg2VideoDecoder(track: $0) },
-    "V_MPEG1": { Mpeg2VideoDecoder(track: $0) },
-    "V_THEORA": { TheoraDecoder(track: $0) },
-    "V_QUICKTIME/VP31": { TheoraDecoder.vp31(track: $0, width: $0.width, height: $0.height) },
-    "V_VP8": { Vp8Decoder(track: $0) },
-    "V_VP9": { Vp9Decoder(track: $0) },
+    "V_MPEG2": { CoreVideoDecoder(track: $0) },
+    "V_MPEG1": { CoreVideoDecoder(track: $0) },
+    "V_THEORA": { CoreVideoDecoder(track: $0) },
+    "V_QUICKTIME/VP31": { CoreVideoDecoder(track: $0) },
+    "V_VP8": { CoreVideoDecoder(track: $0) },
+    "V_VP9": { CoreVideoDecoder(track: $0) },
     VfwBitmapHeader.codecId: VfwVideoDecoders.make,
-    "V_MPEG4/ISO/ASP": { Mpeg4VisualDecoder(track: $0) },
-    "V_MPEG4/ISO/SP": { Mpeg4VisualDecoder(track: $0) },
-    "V_MPEG4/ISO/AP": { Mpeg4VisualDecoder(track: $0) },
-    "V_H263": { Mpeg4VideoDecoder(syntax: .h263, config: nil, defaultDurationNs: $0.defaultDurationNs) },
-    "V_FLV1": { Mpeg4VideoDecoder(syntax: .flash, config: nil, defaultDurationNs: $0.defaultDurationNs) },
-    "V_MJPEG": { MotionJpegDecoder(track: $0) },
-    // VC-1 Advanced profile elementary streams (MPEG-2 TS, MP4 `vc-1`, MXF): in-band sequence and
-    // entry-point headers, the configuration record's when the container has one.
-    "V_VC1": { Vc1Decoder(advanced: true, extraData: $0.codecPrivate ?? Data(), width: $0.width, height: $0.height,
-                          frameDurationNs: $0.defaultDurationNs) },
+    "V_MPEG4/ISO/ASP": { CoreVideoDecoder(track: $0) },
+    "V_MPEG4/ISO/SP": { CoreVideoDecoder(track: $0) },
+    "V_MPEG4/ISO/AP": { CoreVideoDecoder(track: $0) },
+    "V_H263": { CoreVideoDecoder(track: $0) },
+    "V_FLV1": { CoreVideoDecoder(track: $0) },
+    "V_MJPEG": { CoreVideoDecoder(track: $0) },
+    "V_VC1": { CoreVideoDecoder(track: $0) },
   ]
 
   /// A software decoder for [track], or nil when there is none (the hardware path or libmpv plays it).

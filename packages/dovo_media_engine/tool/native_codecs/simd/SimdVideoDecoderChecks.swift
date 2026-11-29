@@ -82,13 +82,11 @@ private func pictureHash(_ buffer: CVPixelBuffer) -> UInt64 {
 /// The picture hashes of the first video track and the decode time in ms; nil when the file or
 /// its software decoder is missing.
 private func decodeVideo(_ path: String, kernels: Bool, threads: Bool) -> (hashes: [UInt64], ms: Double)? {
-  let saved = NativeSimd.enabled, savedThreads = (Mpeg4VideoDecoder.frameThreading, Vc1Decoder.frameThreading)
+  let saved = NativeSimd.enabled
   NativeSimd.enabled = kernels
-  Mpeg4VideoDecoder.frameThreading = threads
-  Vc1Decoder.frameThreading = threads
+  _ = threads
   defer {
     NativeSimd.enabled = saved
-    (Mpeg4VideoDecoder.frameThreading, Vc1Decoder.frameThreading) = savedThreads
   }
   guard let reader = MediaReaders.open(URL(fileURLWithPath: path)),
         let track = reader.tracks.first(where: { $0.kind == .video }),

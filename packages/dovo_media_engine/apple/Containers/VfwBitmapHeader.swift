@@ -74,23 +74,25 @@ enum VfwVideoDecoders {
   typealias Factory = (VfwBitmapHeader, MediaTrack) -> NativeVideoDecoder?
 
   static let factories: [String: Factory] = {
+    let rust: Factory = { _, track in CoreVideoDecoder(track: track) }
     var all: [String: Factory] = [
-      "WMV3": Vc1Decoder.make,
-      "WMVP": Vc1Decoder.make,
-      "WVC1": Vc1Decoder.make,
-      "WMVA": Vc1Decoder.make,
-      "WVP2": Vc1Decoder.make,
-      "VP31": { TheoraDecoder.vp31(track: $1, width: $0.width, height: abs($0.height)) },
-      "I263": { Mpeg4VideoDecoder(syntax: .i263, config: nil, defaultDurationNs: $1.defaultDurationNs,
-                                  size: ($0.width, abs($0.height))) },
+      "WMV3": rust,
+      "WMVP": rust,
+      "WVC1": rust,
+      "WMVA": rust,
+      "WVP2": rust,
+      "VP31": rust,
+      "I263": rust,
     ]
     // H.263 (versions 1 and 2) under the FourCCs capture and conferencing codecs gave it.
     for tag in ["H263", "X263", "T263", "L263", "M263", "U263", "S263", "VX1K"] {
-      all[tag] = { Mpeg4VideoDecoder(syntax: .h263, config: nil, defaultDurationNs: $1.defaultDurationNs,
-                                     size: ($0.width, abs($0.height))) }
+      all[tag] = rust
     }
     // Windows Media Video 7 / 8 and MS-MPEG-4 v1-v3 under all their FourCCs.
-    for tag in WmvDecoder.fourCCs.keys { all[tag] = { WmvDecoder.make(track: $1) } }
+    for tag in ["MPG4", "MP41", "MP42", "DIV2", "MP43", "DIV3", "MPG3", "DIV4", "DIV5", "DIV6",
+                "DVX3", "AP41", "COL0", "COL1", "WMV1", "WMV2", "GXVE"] {
+      all[tag] = rust
+    }
     return all
   }()
 

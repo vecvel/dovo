@@ -126,11 +126,7 @@ enum VfwFamilyDecoders {
 
   static func make(_ track: MediaTrack) -> NativeVideoDecoder? {
     guard let t = resolved(track) else { return nil }
-    switch t.codecId {
-    case "V_MPEG4/ISO/ASP": return Mpeg4VisualDecoder(track: t)
-    case "V_MJPEG": return MotionJpegDecoder(track: t)
-    default: return Mpeg4VideoDecoder(syntax: .h263, config: nil, defaultDurationNs: t.defaultDurationNs)
-    }
+    return CoreVideoDecoder(track: t)
   }
 
   /// Whether one of the decoders takes [track].

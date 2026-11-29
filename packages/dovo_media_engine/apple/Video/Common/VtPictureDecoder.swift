@@ -60,10 +60,18 @@ final class VtPictureDecoder {
 }
 
 /// MPEG-4 Part 2 through VideoToolbox where the device decodes the stream's (Simple profile)
-/// tools, else Dovo's own decoder; a session that fails hands over to Dovo's decoder.
+/// tools, else Dovo's Rust core decoder; a session that fails hands over to the core decoder.
 final class Mpeg4VisualDecoder: NativeVideoDecoder {
+  struct VolHeader {
+    var width = 0
+    var height = 0
+    var parWidth = 1
+    var parHeight = 1
+    var isSimpleProfile = false
+  }
+
   private var hardware: VtPictureDecoder?
-  private let software: Mpeg4VideoDecoder
+  private let software: CoreVideoDecoder?
   private let durationNs: Int64?
   private(set) var width: Int
   private(set) var height: Int
@@ -72,8 +80,7 @@ final class Mpeg4VisualDecoder: NativeVideoDecoder {
     durationNs = track.defaultDurationNs
     width = track.width
     height = track.height
-    software = Mpeg4VideoDecoder(syntax: .mpeg4, config: track.codecPrivate, defaultDurationNs: track.defaultDurationNs,
-                                fourCC: track.fourCC)
+    software = CoreVideoDecoder(track: track)
     guard let config = track.codecPrivate, let vol = Self.layer(config), vol.isSimpleProfile,
           VTIsHardwareDecodeSupported(kCMVideoCodecType_MPEG4Video),
           let format = VtPictureDecoder.format(kCMVideoCodecType_MPEG4Video, width: vol.width, height: vol.height,
@@ -83,18 +90,81 @@ final class Mpeg4VisualDecoder: NativeVideoDecoder {
     height = vol.height
   }
 
-  /// The video object layer of a decoder configuration.
-  static func layer(_ config: Data) -> M4vVol? {
-    let buffer = M4vPacketBuffer()
-    buffer.load(config)
-    var verid = 1
-    for at in buffer.startCodes() where at < buffer.count {
-      var r = M4vBitReader(buffer, from: at + 1)
-      switch buffer.bytes[at] {
-      case 0xB5 where r.flag(): verid = r.read(4)
-      case 0x20...0x2F: return M4vVol.parse(&r, visualVerid: verid)
+  /// Minimal video_object_layer() parser for width, height, PAR, and Simple Profile check.
+  static func layer(_ config: Data) -> VolHeader? {
+    let bytes = [UInt8](config)
+    var i = 0
+    while i + 3 < bytes.count {
+      guard bytes[i] == 0, bytes[i + 1] == 0, bytes[i + 2] == 1 else { i += 1; continue }
+      let code = bytes[i + 3]
+      i += 4
+      guard (0x20...0x2F).contains(code) else { continue }
+      var bitPos = i * 8
+      func read(_ n: Int) -> Int {
+        var v = 0
+        for _ in 0..<n {
+          let b = bitPos >> 3
+          let bit = b < bytes.count ? Int((bytes[b] >> (7 - (bitPos & 7))) & 1) : 0
+          v = (v << 1) | bit
+          bitPos += 1
+        }
+        return v
+      }
+      _ = read(1) // random_accessible_vol
+      let objectType = read(8)
+      var verid = 1
+      if read(1) != 0 { verid = read(4); _ = read(3) }
+      var parW = 1, parH = 1
+      switch read(4) {
+      case 2: (parW, parH) = (12, 11)
+      case 3: (parW, parH) = (10, 11)
+      case 4: (parW, parH) = (16, 11)
+      case 5: (parW, parH) = (40, 33)
+      case 15: parW = max(read(8), 1); parH = max(read(8), 1)
       default: break
       }
+      var lowDelay = false
+      if read(1) != 0 {
+        _ = read(2)
+        lowDelay = read(1) != 0
+        if read(1) != 0 { _ = read(15 + 1 + 15 + 1 + 15 + 1 + 3 + 11 + 1 + 15 + 1) }
+      }
+      let shape = read(2)
+      if shape == 3, verid != 1 { _ = read(4) }
+      _ = read(1)
+      let timeRes = read(16)
+      _ = read(1)
+      var bits = 1
+      while (1 << bits) < timeRes { bits += 1 }
+      if read(1) != 0 { _ = read(bits) }
+      if shape == 2 { return nil }
+      var w = 0, h = 0
+      if shape == 0 {
+        _ = read(1); w = read(13); _ = read(1); h = read(13); _ = read(1)
+      }
+      let interlaced = read(1) != 0
+      _ = read(1)
+      let sprite = read(verid == 1 ? 1 : 2)
+      if sprite != 0 {
+        if sprite != 2 { _ = read(13 + 1 + 13 + 1 + 13 + 1 + 13 + 1) }
+        _ = read(6 + 2 + 1)
+        if sprite != 2 { _ = read(1) }
+      }
+      if verid != 1, shape != 0 { _ = read(1) }
+      if read(1) != 0 { _ = read(8) }
+      if shape == 3 { _ = read(3) }
+      let mpegQuant = read(1) != 0
+      if mpegQuant {
+        func skipMatrix() { for _ in 0..<64 { if read(8) == 0 { break } } }
+        if read(1) != 0 { skipMatrix() }
+        if read(1) != 0 { skipMatrix() }
+        if shape == 3 { return nil }
+      }
+      let quarterSample = verid != 1 ? read(1) != 0 : false
+      let noComplexity = read(1) != 0
+      let simple = objectType == 1 && !interlaced && sprite == 0 && !mpegQuant && !quarterSample && lowDelay && noComplexity
+      guard bitPos <= bytes.count * 8 else { return nil }
+      return VolHeader(width: w, height: h, parWidth: parW, parHeight: parH, isSimpleProfile: simple)
     }
     return nil
   }
@@ -126,6 +196,7 @@ final class Mpeg4VisualDecoder: NativeVideoDecoder {
       }
       self.hardware = nil
     }
+    guard let software else { return [] }
     let pictures = software.decode(packet, ptsNs: ptsNs, dtsNs: dtsNs, keyframe: keyframe)
     if software.width > 0 {
       width = software.width
@@ -134,7 +205,7 @@ final class Mpeg4VisualDecoder: NativeVideoDecoder {
     return pictures
   }
 
-  func flush() -> [NativePicture] { hardware == nil ? software.flush() : [] }
+  func flush() -> [NativePicture] { hardware == nil ? (software?.flush() ?? []) : [] }
 
-  func reset() { software.reset() }
+  func reset() { software?.reset() }
 }

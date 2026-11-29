@@ -35,7 +35,7 @@ struct SimdCheck {
 }
 
 enum SimdHarness {
-  static var groups: [[SimdCheck]] { [simdVp9Checks(), simdVc1Checks(), simdAudioChecks(), simdMpeg2Checks(), simdVideoDecoderChecks()] }
+  static var groups: [[SimdCheck]] { [simdAudioChecks(), simdVideoDecoderChecks()] }
 
   /// Runs every check whose name contains `filter` (all when nil); returns whether all passed.
   static func runAll(filter: String?) -> Bool {

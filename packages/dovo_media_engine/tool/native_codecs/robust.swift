@@ -125,7 +125,7 @@ enum RobustDecoders {
   static func video(_ t: MediaTrack) -> NativeVideoDecoder? {
     switch t.codecId {
     case "V_MPEG4/ISO/ASP", "V_MPEG4/ISO/SP", "V_MPEG4/ISO/AP":
-      return Mpeg4VideoDecoder(syntax: .mpeg4, config: t.codecPrivate, defaultDurationNs: t.defaultDurationNs)
+      return CoreVideoDecoder(track: t)
     default:
       return NativeVideoDecoders.handles(t) ? NativeVideoDecoders.make(for: t) : nil
     }

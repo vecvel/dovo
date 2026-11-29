@@ -322,6 +322,76 @@ const float *dovo_audio_decoder_drain(DovoAudioDecoder *decoder, size_t *out_fra
 void dovo_audio_decoder_reset(DovoAudioDecoder *decoder);
 void dovo_audio_decoder_free(DovoAudioDecoder *decoder);
 
+/// Interlaced field order of a decoded video picture.
+enum {
+  DOVO_FIELD_PROGRESSIVE = 0,
+  DOVO_FIELD_TOP_FIRST = 1,
+  DOVO_FIELD_BOTTOM_FIRST = 2,
+};
+
+/// Chroma siting of a decoded video picture.
+enum {
+  DOVO_CHROMA_SITING_LEFT = 0,
+  DOVO_CHROMA_SITING_CENTER = 1,
+  DOVO_CHROMA_SITING_TOP_LEFT = 2,
+};
+
+/// One decoded video picture in top-down planar YCbCr or G/B/R format.
+/// Plane pointers are valid until the next decode, flush, reset, or free call on the decoder.
+/// When `is_u16` is non-zero, `y`, `cb`, `cr` point to `uint16_t` samples and strides count
+/// `uint16_t` elements; otherwise they point to `uint8_t` bytes and strides count bytes.
+typedef struct DovoVideoPicture {
+  int64_t pts_ns;
+  int64_t duration_ns;
+  int64_t colour_primaries;
+  int64_t colour_transfer;
+  int64_t colour_matrix;
+  const void *y;
+  const void *cb;
+  const void *cr;
+  size_t y_stride;
+  size_t c_stride;
+  size_t width;
+  size_t height;
+  uint32_t sar_h;
+  uint32_t sar_v;
+  uint8_t bit_depth;
+  uint8_t is_u16;
+  uint8_t chroma_shift_x;
+  uint8_t chroma_shift_y;
+  uint8_t is_rgb;
+  uint8_t field_order;
+  uint8_t repeat_first_field;
+  uint8_t full_range;
+  uint8_t chroma_siting;
+} DovoVideoPicture;
+
+/// Software video decoder outputting top-down planar pictures.
+typedef struct DovoVideoDecoder DovoVideoDecoder;
+
+/// Opens a Rust software video decoder for `track`, or NULL when unsupported.
+DovoVideoDecoder *dovo_video_decoder_open(const DovoTrack *track);
+
+size_t dovo_video_decoder_width(const DovoVideoDecoder *decoder);
+size_t dovo_video_decoder_height(const DovoVideoDecoder *decoder);
+
+/// Decodes one compressed packet (`dts_ns` is `DOVO_NONE` when absent), returning the number of
+/// pictures ready to read via `dovo_video_decoder_picture`.
+size_t dovo_video_decoder_decode(DovoVideoDecoder *decoder, const uint8_t *data, size_t len,
+                                 int64_t pts_ns, int64_t dts_ns, uint8_t keyframe);
+
+/// Flushes buffered pictures at stream end, returning the number of pictures ready to read via
+/// `dovo_video_decoder_picture`.
+size_t dovo_video_decoder_flush(DovoVideoDecoder *decoder);
+
+/// Copies picture `index` from the last `decode` or `flush` call into `*out`: 1, or 0 when out
+/// of range or on failure. Plane pointers remain valid until the next call on `decoder`.
+int32_t dovo_video_decoder_picture(const DovoVideoDecoder *decoder, size_t index,
+                                   DovoVideoPicture *out);
+
+void dovo_video_decoder_reset(DovoVideoDecoder *decoder);
+void dovo_video_decoder_free(DovoVideoDecoder *decoder);
+
 #ifdef __cplusplus
 }
 #endif

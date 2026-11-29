@@ -2,12 +2,14 @@
 //! speaker labels.
 
 pub mod bits;
+pub mod dts;
 pub mod mdct;
 pub mod mpeg;
 pub mod opus;
 pub mod pcm;
 pub mod real;
 pub mod speakers;
+pub mod truehd;
 pub mod vorbis;
 pub mod wma;
 
@@ -77,6 +79,20 @@ pub fn open(track: &Track) -> Option<Box<dyn AudioDecoder>> {
             track.channels.max(0) as usize,
         )
         .map(|d| Box::new(d) as Box<dyn AudioDecoder>),
+        "A_TRUEHD" | "A_MLP" => {
+            truehd::TrueHdDecoder::new(track.sample_rate, track.channels.max(0) as usize)
+                .map(|d| Box::new(d) as Box<dyn AudioDecoder>)
+        }
+        "A_DTS" => dts::DtsDecoder::new(track.sample_rate, track.channels.max(0) as usize)
+            .map(|d| Box::new(d) as Box<dyn AudioDecoder>),
+        "A_DTS/UHD" => track
+            .codec_private
+            .as_deref()
+            .and_then(dts::uhd::DtsUhdDecoder::from_config)
+            .or_else(|| {
+                dts::uhd::DtsUhdDecoder::new(track.sample_rate, track.channels.max(0) as usize)
+            })
+            .map(|d| Box::new(d) as Box<dyn AudioDecoder>),
         _ => None,
     }
 }

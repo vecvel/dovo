@@ -8,8 +8,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Once};
 
 use crate::containers;
+use crate::decoders::video::{PicturePlanes, VideoDecoder, VideoPicture};
 use crate::io::{ByteSource, FileSource, Source, in_bounds};
-use crate::media::{Container, FormatChange, Packet, Reader, Track};
+use crate::media::{Colour, Container, FormatChange, Packet, Reader, Track, TrackKind};
 
 pub const NONE: i64 = i64::MIN;
 
@@ -149,6 +150,74 @@ impl DovoTrack {
             dolby_vision_type: t.dolby_vision.as_ref().map_or(DovoBytes::ABSENT, |d| DovoBytes::of(d.0.as_bytes())),
             dolby_vision_record: t.dolby_vision.as_ref().map_or(DovoBytes::ABSENT, |d| DovoBytes::of(&d.1)),
         }
+    }
+
+    unsafe fn to_track(&self) -> Option<Track> {
+        let bytes = |b: DovoBytes| -> Option<Vec<u8>> {
+            if b.ptr.is_null() {
+                None
+            } else if b.len == 0 {
+                Some(Vec::new())
+            } else {
+                Some(unsafe { std::slice::from_raw_parts(b.ptr, b.len) }.to_vec())
+            }
+        };
+        let utf8 = |b: DovoBytes| -> Option<String> {
+            bytes(b).and_then(|v| String::from_utf8(v).ok())
+        };
+        let codec_id = utf8(self.codec_id).filter(|s| !s.is_empty())?;
+        let opt = |v: i64| (v != NONE).then_some(v);
+        let kind = match self.kind {
+            1 => TrackKind::Video,
+            2 => TrackKind::Audio,
+            17 => TrackKind::Subtitle,
+            _ => TrackKind::Other,
+        };
+        let mastering = if !self.mastering.is_null() && self.mastering_len > 0 {
+            Some(unsafe { std::slice::from_raw_parts(self.mastering, self.mastering_len) }.to_vec())
+        } else {
+            None
+        };
+        let dolby_vision = match (utf8(self.dolby_vision_type), bytes(self.dolby_vision_record)) {
+            (Some(t), Some(r)) => Some((t, r)),
+            _ => None,
+        };
+        Some(Track {
+            number: self.number,
+            kind,
+            codec_id,
+            codec_private: bytes(self.codec_private),
+            four_cc: utf8(self.four_cc),
+            language: utf8(self.language),
+            name: utf8(self.name),
+            is_default: self.is_default != 0,
+            is_forced: self.is_forced != 0,
+            is_enabled: self.is_enabled != 0,
+            default_duration_ns: opt(self.default_duration_ns),
+            width: self.width,
+            height: self.height,
+            display_width: opt(self.display_width),
+            display_height: opt(self.display_height),
+            interlaced: self.interlaced,
+            field_order: self.field_order,
+            sample_rate: self.sample_rate,
+            output_sample_rate: (!self.output_sample_rate.is_nan()).then_some(self.output_sample_rate),
+            channels: self.channels,
+            bit_depth: opt(self.bit_depth),
+            stripped_header: bytes(self.stripped_header),
+            unsupported_encoding: self.unsupported_encoding != 0,
+            codec_delay_ns: self.codec_delay_ns,
+            colour: Colour {
+                matrix: opt(self.colour_matrix),
+                transfer: opt(self.colour_transfer),
+                primaries: opt(self.colour_primaries),
+                full_range: self.full_range != 0,
+                max_cll: opt(self.max_cll),
+                max_fall: opt(self.max_fall),
+                mastering,
+            },
+            dolby_vision,
+        })
     }
 }
 
@@ -1245,6 +1314,248 @@ pub unsafe extern "C" fn dovo_audio_decoder_free(decoder: *mut DovoAudioDecoder)
     }
 }
 
+// MARK: - Video Decoders
+
+#[repr(C)]
+pub struct DovoVideoPicture {
+    pub pts_ns: i64,
+    pub duration_ns: i64,
+    pub colour_primaries: i64,
+    pub colour_transfer: i64,
+    pub colour_matrix: i64,
+    pub y: *const c_void,
+    pub cb: *const c_void,
+    pub cr: *const c_void,
+    pub y_stride: usize,
+    pub c_stride: usize,
+    pub width: usize,
+    pub height: usize,
+    pub sar_h: u32,
+    pub sar_v: u32,
+    pub bit_depth: u8,
+    pub is_u16: u8,
+    pub chroma_shift_x: u8,
+    pub chroma_shift_y: u8,
+    pub is_rgb: u8,
+    pub field_order: u8,
+    pub repeat_first_field: u8,
+    pub full_range: u8,
+    pub chroma_siting: u8,
+}
+
+impl DovoVideoPicture {
+    fn of(p: &VideoPicture) -> DovoVideoPicture {
+        let (y, cb, cr, y_stride, c_stride, is_u16) = match &p.planes {
+            PicturePlanes::U8 { y, cb, cr, y_stride, c_stride } => (
+                if y.is_empty() { ptr::null() } else { y.as_ptr() as *const c_void },
+                if cb.is_empty() { ptr::null() } else { cb.as_ptr() as *const c_void },
+                if cr.is_empty() { ptr::null() } else { cr.as_ptr() as *const c_void },
+                *y_stride,
+                *c_stride,
+                0u8,
+            ),
+            PicturePlanes::U16 { y, cb, cr, y_stride, c_stride } => (
+                if y.is_empty() { ptr::null() } else { y.as_ptr() as *const c_void },
+                if cb.is_empty() { ptr::null() } else { cb.as_ptr() as *const c_void },
+                if cr.is_empty() { ptr::null() } else { cr.as_ptr() as *const c_void },
+                *y_stride,
+                *c_stride,
+                1u8,
+            ),
+        };
+        let (sar_h, sar_v) = p.sar.unwrap_or((0, 0));
+        DovoVideoPicture {
+            pts_ns: p.pts_ns,
+            duration_ns: p.duration_ns.unwrap_or(NONE),
+            colour_primaries: p.colour.primaries.map_or(NONE, i64::from),
+            colour_transfer: p.colour.transfer.map_or(NONE, i64::from),
+            colour_matrix: p.colour.matrix.map_or(NONE, i64::from),
+            y,
+            cb,
+            cr,
+            y_stride,
+            c_stride,
+            width: p.width,
+            height: p.height,
+            sar_h,
+            sar_v,
+            bit_depth: p.bit_depth,
+            is_u16,
+            chroma_shift_x: p.chroma_shift_x,
+            chroma_shift_y: p.chroma_shift_y,
+            is_rgb: p.is_rgb as u8,
+            field_order: p.field_order as u8,
+            repeat_first_field: p.repeat_first_field as u8,
+            full_range: p.colour.full_range as u8,
+            chroma_siting: p.chroma_siting as u8,
+        }
+    }
+}
+
+pub struct DovoVideoDecoder {
+    inner: Box<dyn VideoDecoder>,
+    last_out: Vec<VideoPicture>,
+    failed: bool,
+}
+
+/// # Safety
+/// `track` must be valid for the duration of the call; borrowed buffers are copied if retained.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_video_decoder_open(track: *const DovoTrack) -> *mut DovoVideoDecoder {
+    if track.is_null() {
+        return ptr::null_mut();
+    }
+    let Some(rust_track) = (unsafe { (*track).to_track() }) else {
+        return ptr::null_mut();
+    };
+    guard(ptr::null_mut(), move || {
+        let Some(inner) = crate::decoders::video::open(&rust_track) else {
+            return ptr::null_mut();
+        };
+        Box::into_raw(Box::new(DovoVideoDecoder {
+            inner,
+            last_out: Vec::new(),
+            failed: false,
+        }))
+    })
+}
+
+/// # Safety
+/// `decoder` must be valid from `dovo_video_decoder_open`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_video_decoder_width(decoder: *const DovoVideoDecoder) -> usize {
+    if decoder.is_null() {
+        return 0;
+    }
+    let d = unsafe { &*decoder };
+    if d.failed {
+        return 0;
+    }
+    guard(0, || d.inner.width())
+}
+
+/// # Safety
+/// `decoder` must be valid from `dovo_video_decoder_open`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_video_decoder_height(decoder: *const DovoVideoDecoder) -> usize {
+    if decoder.is_null() {
+        return 0;
+    }
+    let d = unsafe { &*decoder };
+    if d.failed {
+        return 0;
+    }
+    guard(0, || d.inner.height())
+}
+
+/// # Safety
+/// `decoder` and `data` (or `len == 0`) must be valid.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_video_decoder_decode(
+    decoder: *mut DovoVideoDecoder,
+    data: *const u8,
+    len: usize,
+    pts_ns: i64,
+    dts_ns: i64,
+    keyframe: u8,
+) -> usize {
+    if decoder.is_null() || (len > 0 && data.is_null()) {
+        return 0;
+    }
+    let d = unsafe { &mut *decoder };
+    if d.failed {
+        return 0;
+    }
+    let pkt = if len > 0 { unsafe { std::slice::from_raw_parts(data, len) } } else { &[] };
+    let dts = (dts_ns != NONE).then_some(dts_ns);
+    let before = dovo_core_faults();
+    d.failed = true;
+    let count = guard(0, || {
+        d.last_out.clear();
+        d.last_out = d.inner.decode(pkt, pts_ns, dts, keyframe != 0);
+        d.last_out.len()
+    });
+    if dovo_core_faults() == before {
+        d.failed = false;
+    }
+    count
+}
+
+/// # Safety
+/// `decoder` must be valid from `dovo_video_decoder_open`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_video_decoder_flush(decoder: *mut DovoVideoDecoder) -> usize {
+    if decoder.is_null() {
+        return 0;
+    }
+    let d = unsafe { &mut *decoder };
+    if d.failed {
+        return 0;
+    }
+    let before = dovo_core_faults();
+    d.failed = true;
+    let count = guard(0, || {
+        d.last_out.clear();
+        d.last_out = d.inner.flush();
+        d.last_out.len()
+    });
+    if dovo_core_faults() == before {
+        d.failed = false;
+    }
+    count
+}
+
+/// # Safety
+/// `decoder` and `out` must be valid.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_video_decoder_picture(
+    decoder: *const DovoVideoDecoder,
+    index: usize,
+    out: *mut DovoVideoPicture,
+) -> i32 {
+    if decoder.is_null() || out.is_null() {
+        return 0;
+    }
+    let d = unsafe { &*decoder };
+    if d.failed {
+        return 0;
+    }
+    let Some(pic) = d.last_out.get(index) else {
+        return 0;
+    };
+    unsafe { out.write(DovoVideoPicture::of(pic)) };
+    1
+}
+
+/// # Safety
+/// `decoder` must be valid from `dovo_video_decoder_open`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_video_decoder_reset(decoder: *mut DovoVideoDecoder) {
+    if decoder.is_null() {
+        return;
+    }
+    let d = unsafe { &mut *decoder };
+    if d.failed {
+        return;
+    }
+    d.last_out.clear();
+    let before = dovo_core_faults();
+    d.failed = true;
+    guard((), || d.inner.reset());
+    if dovo_core_faults() == before {
+        d.failed = false;
+    }
+}
+
+/// # Safety
+/// `decoder` from `dovo_video_decoder_open`, released once.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_video_decoder_free(decoder: *mut DovoVideoDecoder) {
+    if !decoder.is_null() {
+        drop(unsafe { Box::from_raw(decoder) });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1260,6 +1571,10 @@ mod tests {
         assert_eq!(offset_of!(DovoTrack, codec_id), 16);
         assert_eq!(offset_of!(DovoPacket, keyframe), 64);
         assert_eq!(offset_of!(DovoSource, size), 8.max(word));
+        assert_eq!(offset_of!(DovoVideoPicture, y), 40);
+        assert_eq!(offset_of!(DovoVideoPicture, y_stride), 40 + 3 * word);
+        assert_eq!(offset_of!(DovoVideoPicture, sar_h), 40 + 7 * word);
+        assert_eq!(offset_of!(DovoVideoPicture, bit_depth), 40 + 7 * word + 8);
     }
 
     #[test]

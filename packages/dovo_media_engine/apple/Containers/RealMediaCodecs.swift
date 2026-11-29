@@ -17,9 +17,9 @@ import Foundation
 enum RealMediaCodecs {
   /// The software video decoders, by codec id (merged into NativeVideoDecoders).
   static let video: [String: NativeVideoDecoders.Factory] = [
-    "V_REAL/RV10": { RealVideo12Decoder(track: $0) },
-    "V_REAL/RV20": { RealVideo12Decoder(track: $0) },
-    "V_REAL/RV30": { RealVideo34Decoder(track: $0) },
-    "V_REAL/RV40": { RealVideo34Decoder(track: $0) },
+    "V_REAL/RV10": { CoreVideoDecoder(track: $0) },
+    "V_REAL/RV20": { CoreVideoDecoder(track: $0) },
+    "V_REAL/RV30": { CoreVideoDecoder(track: $0) },
+    "V_REAL/RV40": { CoreVideoDecoder(track: $0) },
   ]
 }
