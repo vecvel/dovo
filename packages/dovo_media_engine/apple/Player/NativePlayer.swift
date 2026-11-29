@@ -1736,7 +1736,6 @@ extension NativePlayer: AVPictureInPictureControllerDelegate {
     restoringFromPip = true
     resumeAfterPipRestore = isPlaying || wantsPlay
     if surface != nil && surfaceInWindow {
-      onRestorePip()
       completionHandler(true)
       return
     }

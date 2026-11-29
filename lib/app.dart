@@ -45,13 +45,11 @@ class _DovoAppState extends ConsumerState<DovoApp> {
     final engine = ref.read(playbackEngineProvider);
     _pipRestoreSub = engine.pipRestoreRequests.listen((_) {
       if (!mounted) return;
-      final uri = _router.routerDelegate.currentConfiguration.uri.toString();
-      if (uri != '/player') _router.push('/player');
+      pushPlayerIfNeeded(_router);
     });
     _pipCloseSub = engine.snapshots.listen((snapshot) {
       if (!mounted) return;
-      final uri = _router.routerDelegate.currentConfiguration.uri.toString();
-      if (uri == '/player') {
+      if (isRouterOnPlayer(_router)) {
         _wasPipOutsidePlayer = false;
         return;
       }
@@ -140,10 +138,7 @@ class _DovoAppState extends ConsumerState<DovoApp> {
     if (!mounted) return;
     await ref.read(queueControllerProvider.notifier).playFrom([media]);
     if (!mounted) return;
-    final uri = _router.routerDelegate.currentConfiguration.uri.toString();
-    if (uri != '/player') {
-      _router.push('/player');
-    }
+    pushPlayerIfNeeded(_router);
   }
 
   /// A local file (a path, a `file://` link, or a `dovo://` link wrapping a path).
