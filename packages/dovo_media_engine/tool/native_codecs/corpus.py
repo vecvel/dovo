@@ -153,8 +153,10 @@ def parse(lines):
 def planes(name, w, h):
     """Luma and chroma plane sizes of a planar layout name (yuv420p, yuv422p16le...)."""
     sub = name[3:6]
-    # Chroma: full width for 4:4:4 and 4:4:0, half height for 4:2:0 and 4:4:0.
-    cw, ch = (w if sub in ("444", "440") else (w + 1) // 2), ((h + 1) // 2 if sub in ("420", "440") else h)
+    # Chroma: full width for 4:4:4 and 4:4:0, quarter width for 4:1:1 and 4:1:0, else half;
+    # quarter height for 4:1:0, half height for 4:2:0 and 4:4:0, else full.
+    cw = w if sub in ("444", "440") else ((w + 3) // 4 if sub in ("411", "410") else (w + 1) // 2)
+    ch = (h + 3) // 4 if sub == "410" else ((h + 1) // 2 if sub in ("420", "440") else h)
     return sub, cw, ch
 
 

@@ -378,6 +378,13 @@ enum NativeFormats {
                    sampleRate: probe.sampleRate, framesPerPacket: probe.framesPerPacket, isAac: false, delayNs: 0)
     case let id where id.hasPrefix("A_REAL/"):
       return nil
+    case "A_AMR/NB", "A_AMR/WB", "A_QUICKTIME/samr", "A_QUICKTIME/sawb",
+         "A_APE", "A_TTA1",
+         "A_DSD/LSBF", "A_DSD/MSBF", "A_DSD/MSBF/INTERLEAVED", "A_DST",
+         "A_BINK", "A_SMACKER":
+      guard let probe = CoreAudioDecoder(track: t) else { return nil }
+      return Audio(decoderFactory: { CoreAudioDecoder(track: t) }, passthrough: nil,
+                   sampleRate: probe.sampleRate, framesPerPacket: probe.framesPerPacket, isAac: false, delayNs: 0)
     default:
       return nil
     }

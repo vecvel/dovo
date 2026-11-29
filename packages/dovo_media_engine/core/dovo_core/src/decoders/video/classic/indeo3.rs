@@ -887,10 +887,10 @@ impl FrameCodec for Indeo3Decoder {
         payload = payload.min(size - 16);
         let h = io::u16_le(packet, header + 12) as usize;
         let w = io::u16_le(packet, header + 14) as usize;
-        if w != self.width || h != self.height {
-            if (w & 3) != 0 || (h & 3) != 0 || !self.allocate(w, h) {
-                return None;
-            }
+        if (w != self.width || h != self.height)
+            && ((w & 3) != 0 || (h & 3) != 0 || !self.allocate(w, h))
+        {
+            return None;
         }
         // Offsets are stored in Y, V, U order.
         let offsets = [

@@ -403,7 +403,8 @@ impl AviReader {
             }
             let (Some(tens), Some(ones)) = (digit(id[0]), digit(id[1])) else { continue };
             let index = tens * 10 + ones;
-            if index >= self.streams.len() || &id[0..2] == b"ix" {
+            // `##pc` palette changes are not video frames (decoders keep the header's palette).
+            if index >= self.streams.len() || &id[0..2] == b"ix" || &id[2..4] == b"pc" {
                 continue;
             }
             return Some(Chunk { stream_index: index, header_offset: header, data_offset: data_start, size: size as usize, resynced });

@@ -69,6 +69,7 @@ impl CinepakDecoder {
         })
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn decode_strip(
         &mut self,
         b: &[u8],

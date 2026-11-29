@@ -72,6 +72,7 @@ pub trait VideoDecoder: Send {
     fn reset(&mut self);
 }
 
+pub mod classic;
 pub mod mjpeg;
 pub mod mpeg2;
 pub mod mpeg4;
@@ -101,7 +102,8 @@ pub fn open(track: &crate::media::Track) -> Option<Box<dyn VideoDecoder>> {
         "V_MS/VFW/FOURCC" => vc1::open(track)
             .or_else(|| wmv::open(track))
             .or_else(|| theora::open(track))
+            .or_else(|| classic::open(track))
             .or_else(|| mpeg4::Mpeg4Decoder::open(track)),
-        _ => None,
+        _ => classic::open(track),
     }
 }

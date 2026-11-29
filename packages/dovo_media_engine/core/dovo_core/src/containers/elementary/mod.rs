@@ -495,8 +495,29 @@ impl Reader for ElementaryStreamReader {
 pub fn open(source: Source, ext: &str) -> Option<Box<dyn Reader>> {
     let head_len = source.size().min(4096) as usize;
     let head = source.read(0, head_len)?;
+    if let Some(reader) = crate::containers::bink::BinkReader::open(source.clone(), ext) {
+        return Some(Box::new(reader));
+    }
+    if let Some(reader) = crate::containers::smacker::SmackerReader::open(source.clone(), ext) {
+        return Some(Box::new(reader));
+    }
+    if let Some(reader) = crate::decoders::audio::amr::open_reader(source.clone(), ext) {
+        return Some(reader);
+    }
+    if let Some(reader) = crate::decoders::audio::ape::open_reader(source.clone(), ext) {
+        return Some(reader);
+    }
+    if let Some(reader) = crate::decoders::audio::tta::open_reader(source.clone(), ext) {
+        return Some(reader);
+    }
+    if let Some(reader) = crate::decoders::audio::dsd::open_reader(source.clone(), ext) {
+        return Some(reader);
+    }
     if let Some(reader) = pcm_files::open(source.clone(), &head) {
         return Some(reader);
+    }
+    if let Some(reader) = crate::containers::dv::DvReader::open(source.clone(), ext) {
+        return Some(Box::new(reader));
     }
     if let Some(reader) = video::open(source.clone(), &head, ext) {
         return Some(reader);

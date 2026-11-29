@@ -2160,6 +2160,10 @@ fn parse_video_entry(fourcc: [u8; 4], entry: &[u8], m: &mut Track, tkhd_w: i64, 
         }
         _ => m.codec_id = format!("V_QUICKTIME/{}", fourcc_string(fourcc)),
     }
+    // Classic QuickTime codecs read the full sample description (depth, colour table, child atoms).
+    if m.codec_id.starts_with("V_QUICKTIME/") && m.codec_private.is_none() {
+        m.codec_private = Some(entry.to_vec());
+    }
 
     for bx in boxes {
         match &bx.kind.to_be_bytes() {

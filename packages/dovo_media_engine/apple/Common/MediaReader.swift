@@ -189,7 +189,9 @@ enum MediaReaders {
     // MXF, Windows recordings, raw video streams and the audio formats AVPlayer doesn't play.
     "mxf", "wtv", "dvr-ms", "h264", "264", "avc", "h265", "hevc", "265", "vvc", "266", "ivf", "obu", "y4m", "m2v", "mpv",
     "vc1", "rcv", "h263", "263",
+    "dv", "dif", "bik", "bk2", "smk",
     "dts", "dtshd", "mlp", "thd", "w64", "rf64", "bw64",
+    "amr", "awb", "ape", "tta", "dsf", "dff",
     "rm", "rmvb", "ra",
   ]
 
@@ -287,7 +289,8 @@ enum MediaReaders {
     if ["RIFF", "RF64", "BW64"].contains(where: { at(0, Array($0.utf8)) }), at(8, Array("WAVE".utf8)) { return .audioFile }
     if at(0, Array("FORM".utf8)), at(8, Array("AIFF".utf8)) || at(8, Array("AIFC".utf8)) { return .audioFile }
     if at(0, Array("caff".utf8)) || at(0, Array("riff".utf8)) { return .audioFile }
-    if ["fLaC", "DKIF", "YUV4MPEG2 "].contains(where: { at(0, Array($0.utf8)) }) { return .elementary }
+    if ["fLaC", "DKIF", "YUV4MPEG2 ", "BIK", "KB2", "SMK2", "SMK4", "#!AMR", "MAC ", "TTA1", "DSD "].contains(where: { at(0, Array($0.utf8)) }) { return .elementary }
+    if at(0, Array("FRM8".utf8)), at(12, Array("DSD ".utf8)) { return .elementary }
     if at(0, Array(".RMF".utf8)) || at(0, Array(".RMP".utf8)) || at(0, [0x2E, 0x72, 0x61, 0xFD]) { return .realMedia }
     // ISO base media / QuickTime: a known box type in the first box header.
     if head.count >= 8, ["ftyp", "moov", "mdat", "free", "wide", "skip", "pnot", "styp", "sidx"].contains(where: { at(4, Array($0.utf8)) }) {

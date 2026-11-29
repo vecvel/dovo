@@ -4,10 +4,23 @@
 //! descriptions, Matroska `V_FFV1` / `V_QUICKTIME`, and native DV / Bink / Smacker track IDs)
 //! into a uniform `ClassicVideoConfig`.
 
+pub mod apple;
+pub mod bink;
+pub mod cinepak;
+pub mod dv;
+pub mod ffv1;
 pub mod frame;
+pub mod huffyuv;
 pub mod idct;
+pub mod indeo3;
+pub mod magicyuv;
+pub mod microsoft;
+pub mod smacker;
 pub mod support;
+pub mod svq1;
 pub mod tables;
+pub mod utvideo;
+pub mod vc3;
 
 use crate::codec::riff::VFW_CODEC_ID;
 use crate::decoders::video::{FieldOrder, VideoColour, VideoDecoder};
@@ -227,10 +240,40 @@ pub fn parse_config(track: &Track) -> Option<ClassicVideoConfig> {
 }
 
 /// Opens a classic/pro/game video decoder for `track`.
-///
-/// Codec implementations are wired here once added.
-pub fn open(_track: &Track) -> Option<Box<dyn VideoDecoder>> {
-    None
+/// Opens a classic, archival, pro, or game video decoder for `track`.
+pub fn open(track: &Track) -> Option<Box<dyn VideoDecoder>> {
+    let config = parse_config(track)?;
+    let codec: Box<dyn frame::FrameCodec> = match config.codec {
+        ClassicVideoCodec::Cinepak => Box::new(cinepak::CinepakDecoder::new(&config)?),
+        ClassicVideoCodec::Indeo3 => Box::new(indeo3::Indeo3Decoder::new(&config)?),
+        ClassicVideoCodec::MsVideo1 => Box::new(microsoft::MsVideo1Decoder::new(&config)?),
+        ClassicVideoCodec::MsRle => Box::new(microsoft::MsRleDecoder::new(&config)?),
+        ClassicVideoCodec::QtRle => Box::new(apple::QtRleDecoder::new(&config)?),
+        ClassicVideoCodec::Smc => Box::new(apple::SmcDecoder::new(&config)?),
+        ClassicVideoCodec::Rpza => Box::new(apple::RpzaDecoder::new(&config)?),
+        ClassicVideoCodec::Svq1 => Box::new(svq1::Svq1Decoder::new(&config)?),
+        ClassicVideoCodec::Dv => Box::new(dv::DvDecoder::new(&config)?),
+        ClassicVideoCodec::Dnxhd => Box::new(vc3::Vc3Decoder::new(&config)?),
+        ClassicVideoCodec::Ffv1 => Box::new(ffv1::Ffv1Decoder::new(&config)?),
+        ClassicVideoCodec::Huffyuv => Box::new(huffyuv::HuffYuvDecoder::new(&config, false)?),
+        ClassicVideoCodec::Ffvhuff => Box::new(huffyuv::HuffYuvDecoder::new(&config, true)?),
+        ClassicVideoCodec::UtVideo => Box::new(utvideo::UtVideoDecoder::new(&config)?),
+        ClassicVideoCodec::MagicYuv => Box::new(magicyuv::MagicYuvDecoder::new(&config)?),
+        ClassicVideoCodec::Bink => Box::new(bink::BinkVideoDecoder::new(&config)?),
+        ClassicVideoCodec::Smacker => Box::new(smacker::SmackerVideoDecoder::new(&config)?),
+        ClassicVideoCodec::Indeo4 | ClassicVideoCodec::Indeo5 | ClassicVideoCodec::Svq3 => {
+            return None;
+        }
+    };
+    Some(Box::new(frame::FrameCodecDecoder::new(
+        codec,
+        config.width,
+        config.height,
+        config.default_duration_ns,
+        config.colour,
+        config.sar,
+        config.field_order,
+    )))
 }
 
 fn compute_sar(track: &Track, width: usize, height: usize) -> Option<(u32, u32)> {

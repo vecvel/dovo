@@ -241,14 +241,17 @@ pub fn riff_video(d: &[u8]) -> Option<RiffVideo> {
         height: (io::u32_le(d, 8) as i32).unsigned_abs() as i64,
         ..Default::default()
     };
-    let four_cc = io::four_cc(io::u32_le(d, 16));
+    let compression = io::u32_le(d, 16);
+    let four_cc = io::four_cc(compression);
     let upper = four_cc.to_ascii_uppercase();
     t.four_cc = Some(upper.clone());
     let extra = &d[40..];
     let codec = match upper.as_str() {
         "H264" | "AVC1" | "V264" => Some(NalCodec::H264),
         "HEVC" | "HEV1" | "HVC1" | "H265" => Some(NalCodec::Hevc),
-        tag if is_vfw_decoder_tag(tag) => {
+        tag if is_vfw_decoder_tag(tag)
+            || crate::decoders::video::classic::handles_vfw_compression(compression) =>
+        {
             t.codec_id = VFW_CODEC_ID.to_string();
             t.codec_private = Some(d.to_vec());
             None

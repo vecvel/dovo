@@ -1,15 +1,21 @@
 //! Portable software audio decoders outputting interleaved `f32` PCM with CoreAudio-compatible
 //! speaker labels.
 
+pub mod amr;
+pub mod ape;
+pub mod bink;
 pub mod bits;
+pub mod dsd;
 pub mod dts;
 pub mod mdct;
 pub mod mpeg;
 pub mod opus;
 pub mod pcm;
 pub mod real;
+pub mod smacker;
 pub mod speakers;
 pub mod truehd;
+pub mod tta;
 pub mod vorbis;
 pub mod wma;
 
@@ -93,6 +99,12 @@ pub fn open(track: &Track) -> Option<Box<dyn AudioDecoder>> {
                 dts::uhd::DtsUhdDecoder::new(track.sample_rate, track.channels.max(0) as usize)
             })
             .map(|d| Box::new(d) as Box<dyn AudioDecoder>),
+        "A_AMR/NB" | "A_AMR/WB" | "A_QUICKTIME/samr" | "A_QUICKTIME/sawb" => amr::open(track),
+        "A_APE" => ape::open(track),
+        "A_TTA1" => tta::open(track),
+        "A_DSD/LSBF" | "A_DSD/MSBF" | "A_DSD/MSBF/INTERLEAVED" | "A_DST" => dsd::open(track),
+        "A_BINK" => bink::open(track),
+        "A_SMACKER" => smacker::open(track),
         _ => None,
     }
 }

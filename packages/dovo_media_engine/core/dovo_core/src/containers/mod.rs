@@ -2,7 +2,9 @@
 
 pub mod asf;
 pub mod avi;
+pub mod bink;
 pub mod disc;
+pub mod dv;
 pub mod elementary;
 pub mod flv;
 pub mod matroska;
@@ -12,6 +14,7 @@ pub mod mpeg_ts;
 pub mod mxf;
 pub mod ogg;
 pub mod real_media;
+pub mod smacker;
 pub mod wtv;
 
 use crate::io::Source;

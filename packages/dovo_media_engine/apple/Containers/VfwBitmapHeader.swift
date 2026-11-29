@@ -93,6 +93,11 @@ enum VfwVideoDecoders {
                 "DVX3", "AP41", "COL0", "COL1", "WMV1", "WMV2", "GXVE"] {
       all[tag] = rust
     }
+    // Classic, archival lossless, and broadcast/pro codecs (Cinepak, Indeo 3, MS Video 1,
+    // MS RLE, Apple QTRLE/SMC/RPZA, SVQ1, DV, VC-3/DNxHD, FFV1, HuffYUV, Ut Video, MagicYUV).
+    for tag in NativeVideoDecoders.classicQuickTimeTags {
+      all[tag] = rust
+    }
     return all
   }()
 
@@ -103,11 +108,12 @@ enum VfwVideoDecoders {
     guard let header = VfwBitmapHeader.of(track), abs(header.width) <= maxSide, abs(header.height) <= maxSide,
           abs(track.width) <= maxSide, abs(track.height) <= maxSide else { return nil }
     if let factory = factories[header.fourCC] { return factory(header, track) }
+    if header.compression == 1 || header.compression == 2 { return CoreVideoDecoder(track: track) }
     return VfwFamilyDecoders.make(track)
   }
 
   static func handles(_ track: MediaTrack) -> Bool {
     guard let header = VfwBitmapHeader.of(track) else { return false }
-    return factories[header.fourCC] != nil || VfwFamilyDecoders.handles(track)
+    return factories[header.fourCC] != nil || header.compression == 1 || header.compression == 2 || VfwFamilyDecoders.handles(track)
   }
 }

@@ -75,14 +75,41 @@ enum NativeVideoDecoders {
     "V_FLV1": { CoreVideoDecoder(track: $0) },
     "V_MJPEG": { CoreVideoDecoder(track: $0) },
     "V_VC1": { CoreVideoDecoder(track: $0) },
+    "V_FFV1": { CoreVideoDecoder(track: $0) },
+    "V_DV": { CoreVideoDecoder(track: $0) },
+    "V_BINK": { CoreVideoDecoder(track: $0) },
+    "V_SMACKER": { CoreVideoDecoder(track: $0) },
   ]
+
+  /// Upper-cased QuickTime sample-entry FourCCs handled by the Rust classic/pro/lossless decoders.
+  static let classicQuickTimeTags: Set<String> = [
+    "CVID", "IV31", "IV32", "MSVC", "CRAM", "WHAM", "MRLE", "WRLE",
+    "RLE ", "SMC ", "RPZA", "AZPR", "SVQ1", "SVQI",
+    "DVSD", "DVHD", "DVSL", "DV25", "DV50", "DVH1", "CDVC", "CDVH", "CDV5",
+    "DVC ", "DVCS", "DVIS", "PDVC", "SL25", "SLDV", "DVCP", "DVPP", "DV5N",
+    "DV5P", "DVH2", "DVH3", "DVH4", "DVH5", "DVH6", "DVHQ", "DVHP", "DV1N",
+    "DV1P", "AVDV", "AVD1", "AVDN", "AVDH",
+    "FFV1", "HFYU", "FFVH",
+    "ULRA", "ULRG", "ULY0", "ULY2", "ULY4", "ULH0", "ULH2", "ULH4", "UQY0",
+    "UQY2", "UQY4", "UQRG", "UQRA", "UMY2", "UMH2", "UMY4", "UMH4", "UMRG", "UMRA",
+    "MAGY", "M8RG", "M8RA", "M8G0", "M8Y0", "M8Y2", "M8Y4", "M8YA", "M0RG",
+    "M0RA", "M0G0", "M0Y0", "M0Y2", "M0Y4", "M2RG", "M2RA",
+  ]
+
+  private static func isClassicQuickTime(_ track: MediaTrack) -> Bool {
+    guard track.codecId.hasPrefix("V_QUICKTIME/") else { return false }
+    let tag = String(track.codecId.dropFirst("V_QUICKTIME/".count)).uppercased()
+    return classicQuickTimeTags.contains(tag)
+  }
 
   /// A software decoder for [track], or nil when there is none (the hardware path or libmpv plays it).
   static func make(for track: MediaTrack) -> NativeVideoDecoder? {
     #if canImport(Dav1d)
     if track.codecId == "V_AV1" { return Dav1dVideoDecoder(track: track) }
     #endif
-    return (factories[track.codecId] ?? RealMediaCodecs.video[track.codecId])?(track)
+    if let decoder = (factories[track.codecId] ?? RealMediaCodecs.video[track.codecId])?(track) { return decoder }
+    if isClassicQuickTime(track) { return CoreVideoDecoder(track: track) }
+    return nil
   }
 
   /// Whether [track] has a software decoder.
@@ -93,6 +120,7 @@ enum NativeVideoDecoders {
     // Encrypted or otherwise unreadable frames decode to noise.
     guard !track.unsupportedEncoding else { return false }
     if RealMediaCodecs.video[track.codecId] != nil { return true }
+    if isClassicQuickTime(track) { return true }
     guard factories[track.codecId] != nil else { return false }
     // VFW tracks carry many FourCCs; only those with a decoder count.
     return track.codecId != VfwBitmapHeader.codecId || VfwVideoDecoders.handles(track)
