@@ -264,13 +264,13 @@ impl MpegAudioLayer12Decoder {
         let mut alloc = [[0usize; 32]; 2];
         for sb in 0..32 {
             if sb < bound {
-                for ch in 0..nch {
-                    alloc[ch][sb] = r.read(4);
+                for ch_alloc in &mut alloc[..nch] {
+                    ch_alloc[sb] = r.read(4);
                 }
             } else {
                 let a = r.read(4);
-                for ch in 0..nch {
-                    alloc[ch][sb] = a;
+                for ch_alloc in &mut alloc[..nch] {
+                    ch_alloc[sb] = a;
                 }
             }
         }
@@ -290,8 +290,8 @@ impl MpegAudioLayer12Decoder {
                     }
                 } else {
                     let val = sample1(r, alloc[0][sb]);
-                    for ch in 0..nch {
-                        self.granule[ch][sb] = val * scale[ch][sb];
+                    for (g, s) in self.granule[..nch].iter_mut().zip(&scale[..nch]) {
+                        g[sb] = val * s[sb];
                     }
                 }
             }
@@ -318,15 +318,15 @@ impl MpegAudioLayer12Decoder {
                 _ => 2,
             };
             if sb < bound {
-                for ch in 0..nch {
+                for ch_alloc in &mut alloc[..nch] {
                     let code = r.read(bits);
-                    alloc[ch][sb] = if code == 0 { -1 } else { alloc_table[sb][code - 1] as i32 };
+                    ch_alloc[sb] = if code == 0 { -1 } else { alloc_table[sb][code - 1] as i32 };
                 }
             } else {
                 let code = r.read(bits);
                 let cls = if code == 0 { -1 } else { alloc_table[sb][code - 1] as i32 };
-                for ch in 0..nch {
-                    alloc[ch][sb] = cls;
+                for ch_alloc in &mut alloc[..nch] {
+                    ch_alloc[sb] = cls;
                 }
             }
         }
@@ -394,8 +394,8 @@ impl MpegAudioLayer12Decoder {
                         }
                     }
                     let s = scale[ch][sb][part];
-                    for k in 0..3 {
-                        self.granule[ch][k * 32 + sb] = triple[k] * s;
+                    for (k, &t) in triple.iter().enumerate() {
+                        self.granule[ch][k * 32 + sb] = t * s;
                     }
                 }
             }

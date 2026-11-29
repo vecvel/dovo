@@ -1,5 +1,5 @@
 //! Precomputed numeric and Huffman tables for WMA 7/8, WMA 9 Pro, and WMA 9 Voice.
-#![allow(clippy::excessive_precision)]
+#![allow(clippy::approx_constant)]
 
 pub const WMA_COEF_0_CODES: &[u32] = &[
     600, 61, 0, 5, 8, 8, 12, 27, 31, 21, 36, 50, 58, 38, 44, 47,

@@ -469,11 +469,10 @@ impl Mp4Reader {
                     }
                 }
                 FOURCC_SIDX => {
-                    if fragment_index.is_empty() && full_len < (16 << 20) {
-                        if let Some(full) = source.read(h.start, full_len) {
+                    if fragment_index.is_empty() && full_len < (16 << 20)
+                        && let Some(full) = source.read(h.start, full_len) {
                             read_sidx(source.as_ref(), &full, h.end, 0, &mut fragment_index, &mut duration_ns);
                         }
-                    }
                 }
                 _ => {}
             }
@@ -627,8 +626,8 @@ impl Mp4Reader {
         }
 
         for b in BoxIter::new(moov_body) {
-            if b.kind == FOURCC_TRAK {
-                if let Some(mut t) = parse_track(b.body, movie_scale, self.is_quicktime, self.source.as_ref()) {
+            if b.kind == FOURCC_TRAK
+                && let Some(mut t) = parse_track(b.body, movie_scale, self.is_quicktime, self.source.as_ref()) {
                     if let Some(&(desc, dd, ds, df)) = trex_defaults.get(&t.id) {
                         t.default_desc = desc;
                         t.default_duration = dd;
@@ -637,7 +636,6 @@ impl Mp4Reader {
                     }
                     self.reading.push(t);
                 }
-            }
         }
 
         (!self.reading.is_empty()).then_some(())
@@ -658,17 +656,15 @@ impl Mp4Reader {
                         _ => FrameKind::Ac3,
                     };
                     let lim = (t.sizes[0] as usize).min(1 << 20);
-                    if lim > 0 {
-                        if let Some(data) = self.source.read(t.offsets[0], lim) {
-                            if let Some(h) = audio_frames::frame_header(kind, &data) {
+                    if lim > 0
+                        && let Some(data) = self.source.read(t.offsets[0], lim)
+                            && let Some(h) = audio_frames::frame_header(kind, &data) {
                                 m.sample_rate = h.sample_rate;
                                 m.channels = h.channels;
                                 if kind == FrameKind::Mpeg {
                                     m.codec_id = h.codec_id;
                                 }
                             }
-                        }
-                    }
                 }
                 "A_TRUEHD" => {
                     for k in 0..t.count().min(64) {
@@ -676,13 +672,12 @@ impl Mp4Reader {
                         if lim < 32 {
                             continue;
                         }
-                        if let Some(data) = self.source.read(t.offsets[k], lim) {
-                            if let Some(major) = TrueHdMajorSync::parse(&data, 4) {
+                        if let Some(data) = self.source.read(t.offsets[k], lim)
+                            && let Some(major) = TrueHdMajorSync::parse(&data, 4) {
                                 m.sample_rate = major.sample_rate as f64;
                                 m.channels = major.best_channels().min(8);
                                 break;
                             }
-                        }
                     }
                 }
                 nal::H264_ID | nal::HEVC_ID => {
@@ -715,8 +710,8 @@ impl Mp4Reader {
                                     }
                                 }
                             }
-                            if m.colour.primaries.is_none() {
-                                if let Some(info) = SequenceInfo::from_record(&m.codec_id, m.codec_private.as_deref()) {
+                            if m.colour.primaries.is_none()
+                                && let Some(info) = SequenceInfo::from_record(&m.codec_id, m.codec_private.as_deref()) {
                                     let mut shaped = m.clone();
                                     info.apply(&mut shaped);
                                     m.colour = shaped.colour;
@@ -725,7 +720,6 @@ impl Mp4Reader {
                                         m.display_height = shaped.display_height;
                                     }
                                 }
-                            }
                             let mut sigs = StreamSignals::default();
                             sigs.scan_frame(&data, length_size, codec, true);
                             sigs.apply(&mut m);
@@ -741,11 +735,10 @@ impl Mp4Reader {
                     let delta = t.dts[k + 1] - t.dts[k];
                     *counts.entry(delta).or_insert(0) += 1;
                 }
-                if let Some((&delta, _)) = counts.iter().max_by_key(|&(_, &c)| c) {
-                    if delta > 0 {
+                if let Some((&delta, _)) = counts.iter().max_by_key(|&(_, &c)| c)
+                    && delta > 0 {
                         m.default_duration_ns = Some(t.ns(delta));
                     }
-                }
             }
 
             t.descriptions[0].track = m;
@@ -774,20 +767,18 @@ impl Mp4Reader {
                 d.track.is_default = def;
             }
         }
-        if !video_seen {
-            if let Some(t) = self.reading.iter_mut().find(|t| t.kind == TrackKind::Video) {
+        if !video_seen
+            && let Some(t) = self.reading.iter_mut().find(|t| t.kind == TrackKind::Video) {
                 for d in &mut t.descriptions {
                     d.track.is_default = true;
                 }
             }
-        }
-        if !audio_seen {
-            if let Some(t) = self.reading.iter_mut().find(|t| t.kind == TrackKind::Audio) {
+        if !audio_seen
+            && let Some(t) = self.reading.iter_mut().find(|t| t.kind == TrackKind::Audio) {
                 for d in &mut t.descriptions {
                     d.track.is_default = true;
                 }
             }
-        }
     }
 
     fn load_fragment(&mut self) -> bool {
@@ -800,8 +791,8 @@ impl Mp4Reader {
             };
             let full_len = (h.end - h.start).max(0) as usize;
             if h.kind == FOURCC_MOOF {
-                if full_len < (64 << 20) {
-                    if let Some(data) = self.source.read(at, full_len) {
+                if full_len < (64 << 20)
+                    && let Some(data) = self.source.read(at, full_len) {
                         for t in &mut self.reading {
                             t.clear_samples();
                         }
@@ -809,7 +800,6 @@ impl Mp4Reader {
                         self.next_box = h.end;
                         return true;
                     }
-                }
                 return false;
             }
             if h.end <= at {
@@ -842,8 +832,8 @@ impl Mp4Reader {
                     break;
                 };
                 let full_len = (h.end - h.start).max(0) as usize;
-                if h.kind == FOURCC_MOOF && full_len < (64 << 20) {
-                    if let Some(data) = self.source.read(at, full_len) {
+                if h.kind == FOURCC_MOOF && full_len < (64 << 20)
+                    && let Some(data) = self.source.read(at, full_len) {
                         let spans = parse_fragment(&data, at, false, &mut self.reading);
                         if let Some(&(first_dec, last_dec)) = spans.get(&main_id) {
                             let t = &self.reading[main_i];
@@ -851,7 +841,6 @@ impl Mp4Reader {
                             self.duration_ns = self.duration_ns.max(t.timeline_ns(last_dec));
                         }
                     }
-                }
                 if h.end <= at {
                     break;
                 }
@@ -860,21 +849,18 @@ impl Mp4Reader {
         }
         self.fragment_index.sort_by_key(|x| x.1);
 
-        if self.duration_ns == 0 {
-            if let Some(&(last_off, _)) = self.fragment_index.last() {
-                if let Some(h) = read_box_from_source(self.source.as_ref(), last_off, self.file_size) {
+        if self.duration_ns == 0
+            && let Some(&(last_off, _)) = self.fragment_index.last()
+                && let Some(h) = read_box_from_source(self.source.as_ref(), last_off, self.file_size) {
                     let full_len = (h.end - h.start).max(0) as usize;
-                    if h.kind == FOURCC_MOOF && full_len < (64 << 20) {
-                        if let Some(data) = self.source.read(last_off, full_len) {
+                    if h.kind == FOURCC_MOOF && full_len < (64 << 20)
+                        && let Some(data) = self.source.read(last_off, full_len) {
                             let spans = parse_fragment(&data, last_off, false, &mut self.reading);
                             if let Some(&(_, last_dec)) = spans.get(&main_id) {
                                 self.duration_ns = self.reading[main_i].timeline_ns(last_dec);
                             }
                         }
-                    }
                 }
-            }
-        }
     }
 
     fn skip_after_seek(&mut self, track_idx: usize, i: usize) -> bool {
@@ -882,11 +868,10 @@ impl Mp4Reader {
         let is_def_vid = t.kind == TrackKind::Video
             && t.descriptions.first().is_some_and(|d| d.track.is_default);
         if is_def_vid {
-            if let Some(floor) = self.seek_video_offset {
-                if t.offsets[i] < floor {
+            if let Some(floor) = self.seek_video_offset
+                && t.offsets[i] < floor {
                     return true;
                 }
-            }
             if self.await_video_sync {
                 if !t.is_sync(i) {
                     return true;
@@ -956,7 +941,7 @@ impl Mp4Reader {
 
         if is_text {
             let fmt = t.descriptions[0].text_format;
-            let tx3g_def = t.descriptions[0].tx3g_defaults.clone();
+            let tx3g_def = t.descriptions[0].tx3g_defaults;
             let tid = t.id;
             match fmt {
                 TextFormat::Tx3g => {
@@ -1153,18 +1138,18 @@ impl Reader for Mp4Reader {
             best
         };
 
-        let mut starts: HashMap<i64, (Option<Track>, Vec<(i64, Track)>)> = HashMap::new();
+        type TrackStarts = HashMap<i64, (Option<Track>, Vec<(i64, Track)>)>;
+        let mut starts: TrackStarts = HashMap::new();
         if !v.desc_index.is_empty() {
             let mut last = v.desc_index[0] as usize;
             let limit = v.desc_index.len().min(v.count());
             for i in 1..limit {
                 let d = v.desc_index[i] as usize;
-                if d != last && d < v.descriptions.len() {
-                    if let Some(at) = keyframe_at_or_after(v.pts_ns(i)) {
+                if d != last && d < v.descriptions.len()
+                    && let Some(at) = keyframe_at_or_after(v.pts_ns(i)) {
                         let entry = starts.entry(at).or_insert_with(|| (None, Vec::new()));
                         entry.0 = Some(v.descriptions[d].track.clone());
                     }
-                }
                 last = d;
             }
         }
@@ -1177,12 +1162,11 @@ impl Reader for Mp4Reader {
             let limit = a.desc_index.len().min(a.count());
             for i in 1..limit {
                 let d = a.desc_index[i] as usize;
-                if d != last && d < a.descriptions.len() {
-                    if let Some(at) = keyframe_at_or_after(a.pts_ns(i)) {
+                if d != last && d < a.descriptions.len()
+                    && let Some(at) = keyframe_at_or_after(a.pts_ns(i)) {
                         let entry = starts.entry(at).or_insert_with(|| (None, Vec::new()));
                         entry.1.push((aid, a.descriptions[d].track.clone()));
                     }
-                }
                 last = d;
             }
         }
@@ -1266,11 +1250,10 @@ impl Reader for Mp4Reader {
             let mut best: Option<usize> = None;
             let mut best_offset = i64::MAX;
             for (ti, t) in self.reading.iter().enumerate() {
-                if let Some(f) = &self.filter {
-                    if !f.contains(&t.id) {
+                if let Some(f) = &self.filter
+                    && !f.contains(&t.id) {
                         continue;
                     }
-                }
                 if t.next < t.count() && t.offsets[t.next] < best_offset {
                     best_offset = t.offsets[t.next];
                     best = Some(ti);
@@ -1312,7 +1295,7 @@ fn unpack_moov(raw_full_or_body: &[u8]) -> Option<Vec<u8>> {
             }
             let cmvd = cmvd_body?;
             let stated = io::u32_be(cmvd, 0) as usize;
-            if stated < 8 || stated >= (64 << 20) || cmvd.len() <= 10 {
+            if !(8..(64 << 20)).contains(&stated) || cmvd.len() <= 10 {
                 return None;
             }
             let out = inflate_zlib(&cmvd[4..], stated)?;
@@ -1408,11 +1391,10 @@ fn read_sidx(
         let ref_size = (r & 0x7FFF_FFFF) as i64;
         let dur = io::u32_be(b, i + 4) as i64;
         if (r & 0x8000_0000) != 0 {
-            if ref_size > 0 && ref_size < (16 << 20) {
-                if let Some(sub) = source.read(offset, ref_size as usize) {
+            if ref_size > 0 && ref_size < (16 << 20)
+                && let Some(sub) = source.read(offset, ref_size as usize) {
                     read_sidx(source, &sub, offset + ref_size, depth + 1, fragment_index, duration_ns);
                 }
-            }
         } else {
             fragment_index.push((offset, mul_div_i64(time, 1_000_000_000, timescale)));
         }
@@ -1501,8 +1483,8 @@ fn parse_track(trak_body: &[u8], movie_scale: i64, is_quicktime: bool, source: &
         }
     }
 
-    if let Some(hdlr) = BoxIter::new(mdia.body).find(|b| b.kind == FOURCC_HDLR) {
-        if hdlr.body.len() >= 12 {
+    if let Some(hdlr) = BoxIter::new(mdia.body).find(|b| b.kind == FOURCC_HDLR)
+        && hdlr.body.len() >= 12 {
             t.kind = match &hdlr.body[8..12] {
                 b"vide" => TrackKind::Video,
                 b"soun" => TrackKind::Audio,
@@ -1510,15 +1492,14 @@ fn parse_track(trak_body: &[u8], movie_scale: i64, is_quicktime: bool, source: &
                 _ => TrackKind::Other,
             };
         }
-    }
 
     parse_edits(trak_body, &mut t, movie_scale);
 
     let minf = BoxIter::new(mdia.body).find(|b| b.kind == FOURCC_MINF)?;
     let stbl = BoxIter::new(minf.body).find(|b| b.kind == FOURCC_STBL)?;
 
-    if let Some(stsd) = BoxIter::new(stbl.body).find(|b| b.kind == FOURCC_STSD) {
-        if stsd.body.len() >= 8 {
+    if let Some(stsd) = BoxIter::new(stbl.body).find(|b| b.kind == FOURCC_STSD)
+        && stsd.body.len() >= 8 {
             for entry in BoxIter::new(&stsd.body[8..]) {
                 let mut m = Track {
                     number: t.id,
@@ -1562,7 +1543,6 @@ fn parse_track(trak_body: &[u8], movie_scale: i64, is_quicktime: bool, source: &
                 t.descriptions.push(SampleDesc { track: m, text_format, tx3g_defaults });
             }
         }
-    }
 
     if t.descriptions.is_empty() {
         return Some(t);
@@ -1651,15 +1631,14 @@ fn apply_edits(t: &mut TrackState, movie_scale: i64) {
             let to = e.media_time.saturating_add(length).min(media_end);
             if to > e.media_time {
                 let slack = (t.timescale / scale).max(1);
-                if let Some(last) = windows.last_mut() {
-                    if (e.media_time - last.2).abs() <= slack
+                if let Some(last) = windows.last_mut()
+                    && (e.media_time - last.2).abs() <= slack
                         && (at - (last.0 + last.2 - last.1)).abs() <= slack
                     {
                         last.2 = to;
                         at = next_at;
                         continue;
                     }
-                }
                 windows.push((at, e.media_time, to));
             }
         }
@@ -1892,13 +1871,12 @@ fn parse_sample_table(stbl_body: &[u8], t: &mut TrackState, source: &dyn ByteSou
     }
 
     if let Some((fixed, frames)) = fixed_sz {
-        if !t.is_pcm && fixed == 1 {
-            if let Some(packet) = t.framed_sound {
+        if !t.is_pcm && fixed == 1
+            && let Some(packet) = t.framed_sound {
                 let delta = stts.first().map_or(1, |x| x.1).max(1);
                 group_packets(t, frames, packet, &chunk_offsets, &stsc, delta, file_size);
                 return;
             }
-        }
         if t.is_pcm {
             let delta = stts.first().map_or(1, |x| x.1).max(1);
             group_pcm(t, frames, fixed, &chunk_offsets, &stsc, delta, file_size);
@@ -2286,11 +2264,10 @@ fn parse_audio_entry(fourcc: [u8; 4], entry: &[u8], m: &mut Track, t: &mut Track
         if let Some(b) = boxes.iter().find(|b| b.kind == k) {
             return Some(b.body);
         }
-        if let Some(wb) = wave_body {
-            if let Some(b) = BoxIter::new(wb).find(|b| b.kind == k) {
+        if let Some(wb) = wave_body
+            && let Some(b) = BoxIter::new(wb).find(|b| b.kind == k) {
                 return Some(b.body);
             }
-        }
         None
     };
 
@@ -2323,14 +2300,13 @@ fn parse_audio_entry(fourcc: [u8; 4], entry: &[u8], m: &mut Track, t: &mut Track
         b".mp3" | b"ms\x00\x55" | b"mp3 " => m.codec_id = "A_MPEG/L3".to_string(),
         b"ac-3" => {
             m.codec_id = "A_AC3".to_string();
-            if let Some(d) = box_of(b"dac3") {
-                if d.len() >= 3 {
+            if let Some(d) = box_of(b"dac3")
+                && d.len() >= 3 {
                     let v = ((d[0] as u32) << 16) | ((d[1] as u32) << 8) | d[2] as u32;
                     let acmod = ((v >> 11) & 7) as usize;
                     let lfe = ((v >> 10) & 1) as i64;
                     m.channels = [2i64, 1, 2, 3, 3, 4, 4, 5][acmod] + lfe;
                 }
-            }
         }
         b"ec-3" => m.codec_id = "A_EAC3".to_string(),
         b"dtsc" | b"dtsh" | b"dtsl" | b"dtse" => m.codec_id = "A_DTS".to_string(),
@@ -2343,20 +2319,19 @@ fn parse_audio_entry(fourcc: [u8; 4], entry: &[u8], m: &mut Track, t: &mut Track
         b"mlpa" => m.codec_id = "A_TRUEHD".to_string(),
         b"fLaC" => {
             m.codec_id = "A_FLAC".to_string();
-            if let Some(dfla) = box_of(b"dfLa") {
-                if dfla.len() > 4 {
+            if let Some(dfla) = box_of(b"dfLa")
+                && dfla.len() > 4 {
                     let mut p = Vec::with_capacity(dfla.len());
                     p.extend_from_slice(b"fLaC");
                     p.extend_from_slice(&dfla[4..]);
                     m.codec_private = Some(p);
                 }
-            }
         }
         b"Opus" => {
             m.codec_id = "A_OPUS".to_string();
             m.sample_rate = 48_000.0;
-            if let Some(d) = box_of(b"dOps") {
-                if d.len() >= 11 {
+            if let Some(d) = box_of(b"dOps")
+                && d.len() >= 11 {
                     let mut head = Vec::with_capacity(8 + d.len());
                     head.extend_from_slice(b"OpusHead");
                     head.push(1);
@@ -2372,7 +2347,6 @@ fn parse_audio_entry(fourcc: [u8; 4], entry: &[u8], m: &mut Track, t: &mut Track
                         m.codec_delay_ns = pre_skip * 1_000_000_000 / 48_000;
                     }
                 }
-            }
         }
         b"alac" => {
             m.codec_id = "A_ALAC".to_string();
@@ -2382,8 +2356,8 @@ fn parse_audio_entry(fourcc: [u8; 4], entry: &[u8], m: &mut Track, t: &mut Track
                 wrapped.extend_from_slice(b"alac");
                 wrapped.extend_from_slice(alac);
                 m.codec_private = Some(wrapped);
-            } else if let Some(wb) = wave_body {
-                if wb.len() >= 24 && matches!(wb[5], 16 | 20 | 24 | 32) && io::u32_be(wb, 0) > 0 {
+            } else if let Some(wb) = wave_body
+                && wb.len() >= 24 && matches!(wb[5], 16 | 20 | 24 | 32) && io::u32_be(wb, 0) > 0 {
                     let mut wrapped = Vec::with_capacity(36);
                     wrapped.extend_from_slice(&[0, 0, 0, 36]);
                     wrapped.extend_from_slice(b"alac");
@@ -2391,17 +2365,15 @@ fn parse_audio_entry(fourcc: [u8; 4], entry: &[u8], m: &mut Track, t: &mut Track
                     wrapped.extend_from_slice(&wb[..24]);
                     m.codec_private = Some(wrapped);
                 }
-            }
         }
         b"ipcm" | b"fpcm" => {
             t.is_pcm = true;
             let mut little = false;
-            if let Some(pcm_c) = box_of(b"pcmC") {
-                if pcm_c.len() >= 6 {
+            if let Some(pcm_c) = box_of(b"pcmC")
+                && pcm_c.len() >= 6 {
                     little = (pcm_c[4] & 1) != 0;
                     m.bit_depth = Some(pcm_c[5] as i64);
                 }
-            }
             m.codec_id = if &fourcc == b"fpcm" {
                 if little { "A_PCM/FLOAT/IEEE" } else { "A_PCM/FLOAT/IEEE/BE" }
             } else if little {
@@ -2463,7 +2435,7 @@ fn parse_audio_entry(fourcc: [u8; 4], entry: &[u8], m: &mut Track, t: &mut Track
             }
         }
         b"wma " | b"owma" => {
-            if let Some(wfex) = box_of(b"wfex").and_then(|w| riff_audio(w)).map(|(t, _)| t) {
+            if let Some(wfex) = box_of(b"wfex").and_then(riff_audio).map(|(t, _)| t) {
                 m.codec_id = wfex.codec_id;
                 m.codec_private = wfex.codec_private;
                 m.sample_rate = wfex.sample_rate;
@@ -2619,15 +2591,14 @@ fn parse_fragment(b: &[u8], start: i64, fill: bool, reading: &mut [TrackState]) 
         }
 
         let mut decode = reading[ti].decode_end;
-        if let Some(tfdt) = BoxIter::new(traf.body).find(|x| x.kind == FOURCC_TFDT) {
-            if tfdt.body.len() >= 8 {
+        if let Some(tfdt) = BoxIter::new(traf.body).find(|x| x.kind == FOURCC_TFDT)
+            && tfdt.body.len() >= 8 {
                 if tfdt.body[0] == 1 && tfdt.body.len() >= 12 {
                     decode = u64_clamped(tfdt.body, 4);
                 } else {
                     decode = io::u32_be(tfdt.body, 4) as i64;
                 }
             }
-        }
         let first_decode = decode;
         let mut data_offset = base;
 
@@ -2658,11 +2629,9 @@ fn parse_fragment(b: &[u8], start: i64, fill: bool, reading: &mut [TrackState]) 
                 .count()
                 * 4;
             let stated = io::u32_be(td, 4) as usize;
-            let count = if entry_sz == 0 {
-                stated.min(1 << 20)
-            } else {
-                stated.min((td.len() - p) / entry_sz)
-            };
+            let count = (td.len() - p)
+                .checked_div(entry_sz)
+                .map_or(stated.min(1 << 20), |max| stated.min(max));
 
             let t = &mut reading[ti];
             for k in 0..count {

@@ -60,13 +60,13 @@ pub fn decompress(input: &[u8], limit: usize) -> Option<Vec<u8>> {
 
     loop {
         let t = byte(&mut ip)?;
-        let trailing;
-        if t >= 64 {
+        
+        let trailing = if t >= 64 {
             let next = byte(&mut ip)?;
             if !copy(&mut out, 1 + ((t >> 2) & 7) + (next << 3), (t >> 5) + 1) {
                 return None;
             }
-            trailing = t & 3;
+            t & 3
         } else if t >= 32 {
             let mut length = t & 31;
             if length == 0 {
@@ -78,7 +78,7 @@ pub fn decompress(input: &[u8], limit: usize) -> Option<Vec<u8>> {
             if !copy(&mut out, 1 + (d >> 2), length + 2) {
                 return None;
             }
-            trailing = d & 3;
+            d & 3
         } else if t >= 16 {
             let mut length = t & 7;
             if length == 0 {
@@ -94,7 +94,7 @@ pub fn decompress(input: &[u8], limit: usize) -> Option<Vec<u8>> {
             if !copy(&mut out, distance + 16384, length + 2) {
                 return None;
             }
-            trailing = d & 3;
+            d & 3
         } else if state == 0 {
             let mut length = t;
             if length == 0 {
@@ -112,8 +112,8 @@ pub fn decompress(input: &[u8], limit: usize) -> Option<Vec<u8>> {
             if !copy(&mut out, dist, len) {
                 return None;
             }
-            trailing = t & 3;
-        }
+            t & 3
+        };
         if !literals(&mut ip, &mut out, trailing) {
             return None;
         }

@@ -1,5 +1,5 @@
 //! Precomputed numeric and Huffman tables for RealAudio decoders.
-#![allow(clippy::excessive_precision)]
+#![allow(clippy::approx_constant, clippy::excessive_precision)]
 
 // MARK: - Cook
 pub const COOK_CATEGORY_BITS: &[i32] = &[

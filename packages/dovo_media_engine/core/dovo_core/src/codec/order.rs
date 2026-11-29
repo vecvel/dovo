@@ -228,7 +228,7 @@ impl PictureOrderCounter {
                 }
                 NalCodec::Hevc => {
                     let t = ((header >> 1) & 0x3F) as i64;
-                    if !(t <= 21 && (t < 10 || t >= 16) && u.len() > 3) {
+                    if !(t <= 21 && !(10..16).contains(&t) && u.len() > 3) {
                         continue;
                     }
                     // A later slice segment of the picture: the first one carries the count.

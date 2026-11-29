@@ -141,13 +141,11 @@ pub fn stream(major: &[u8], subtype: &[u8], format_type: &[u8], format: &[u8]) -
                 video.track.default_duration_ns = Some(per_frame * 100);
             }
         }
-        if video.track.codec_id == "V_MPEG2" {
-            if let Some(seq) = sequence.filter(|s| s.len() > 12) {
-                if sniff::mpeg_sequence(seq).is_some_and(|s| s.mpeg2) {
+        if video.track.codec_id == "V_MPEG2"
+            && let Some(seq) = sequence.filter(|s| s.len() > 12)
+                && sniff::mpeg_sequence(seq).is_some_and(|s| s.mpeg2) {
                     video.track.codec_private = Some(seq.to_vec());
                 }
-            }
-        }
         return Some(DirectShowStream::Video(video));
     }
     if major == MPEG2_PES_TYPE && sub == DVB_SUBTITLE_SUBTYPE {

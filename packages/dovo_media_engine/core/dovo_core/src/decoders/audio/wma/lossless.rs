@@ -855,8 +855,8 @@ impl WmaLosslessDecoder {
         let range = 1i32 << (self.bits_per_sample - 1);
         let mut pred = vec![0i32; n];
         for i in 0..count {
-            for ch in 0..n {
-                pred[ch] = 0;
+            for (ch, pred_ch) in pred.iter_mut().enumerate().take(n) {
+                *pred_ch = 0;
                 if !self.is_channel_coded[ch] {
                     continue;
                 }
@@ -874,11 +874,11 @@ impl WmaLosslessDecoder {
                 }
                 p = p.wrapping_add((1u32 << self.mclms_scaling) as i32 >> 1);
                 p >>= self.mclms_scaling;
-                pred[ch] = p;
+                *pred_ch = p;
                 self.residues[ch][i] = self.residues[ch][i].wrapping_add(p);
             }
-            for ch in 0..n {
-                let error = self.residues[ch][i].wrapping_sub(pred[ch]);
+            for (ch, &pred_ch) in pred.iter().enumerate().take(n) {
+                let error = self.residues[ch][i].wrapping_sub(pred_ch);
                 if error > 0 {
                     for k in 0..(order * n) {
                         let idx = k + ch * order * n;

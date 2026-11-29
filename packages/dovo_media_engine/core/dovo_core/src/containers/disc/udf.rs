@@ -53,13 +53,16 @@ struct LogicalVolume {
 
 const SECTOR: i64 = 2048;
 
+type DirCache = BTreeMap<String, Vec<(Node, DiscEntry)>>;
+type EntryCache = BTreeMap<String, Option<Entry>>;
+
 pub struct DiscUdf {
     total_bytes: i64,
     source: Source,
     block_size: i64,
     partitions: Vec<Partition>,
     root_icb: Address,
-    state: Mutex<(BTreeMap<String, Vec<(Node, DiscEntry)>>, BTreeMap<String, Option<Entry>>)>,
+    state: Mutex<(DirCache, EntryCache)>,
 }
 
 impl DiscUdf {
@@ -217,12 +220,11 @@ impl DiscUdf {
                     let mirror = u32le(m, 44)? as i64;
                     let mut file: Option<Entry> = None;
                     for location in [main, mirror] {
-                        if let Some(e) = self.read_entry(Address { block: location, partition: physical }, 0) {
-                            if e.embedded.is_none() {
+                        if let Some(e) = self.read_entry(Address { block: location, partition: physical }, 0)
+                            && e.embedded.is_none() {
                                 file = Some(e);
                                 break;
                             }
-                        }
                     }
                     let file = file?;
                     let part = Partition::Metadata { physical, file: file.extents, size: file.size };
@@ -396,13 +398,11 @@ impl DiscUdf {
     }
 
     fn short_ad_address(&self, block: i64, length: i64, icb: Address, is_directory: bool) -> Address {
-        if !is_directory {
-            if let Some(Partition::Metadata { physical, size, .. }) = self.partitions.get(icb.partition) {
-                if block * self.block_size + length > *size {
+        if !is_directory
+            && let Some(Partition::Metadata { physical, size, .. }) = self.partitions.get(icb.partition)
+                && block * self.block_size + length > *size {
                     return Address { block, partition: *physical };
                 }
-            }
-        }
         Address { block, partition: icb.partition }
     }
 

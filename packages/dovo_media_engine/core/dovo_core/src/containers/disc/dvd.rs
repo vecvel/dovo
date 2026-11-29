@@ -50,11 +50,10 @@ impl DvdDiscReader {
         }
         let mut reader = MpegPsReader::open(source).ok_or(DiscError::NoTitle)?;
         let stem = format!("VTS_{main_set:02}_0");
-        if let Some(ifo) = read_small(files, &format!("{folder}/{stem}.IFO")).or_else(|| read_small(files, &format!("{folder}/{stem}.BUP"))) {
-            if let Some(palette) = MpegPsReader::disc_palette_ifo(&ifo) {
+        if let Some(ifo) = read_small(files, &format!("{folder}/{stem}.IFO")).or_else(|| read_small(files, &format!("{folder}/{stem}.BUP")))
+            && let Some(palette) = MpegPsReader::disc_palette_ifo(&ifo) {
                 reader.use_disc_palette(&palette);
             }
-        }
         Ok(reader)
     }
 

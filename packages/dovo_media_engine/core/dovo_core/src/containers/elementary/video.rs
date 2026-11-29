@@ -24,21 +24,18 @@ pub fn open(source: Source, h: &[u8], ext: &str) -> Option<Box<dyn Reader>> {
     if h.starts_with(b"YUV4MPEG2 ") {
         return y4m_open(source, h);
     }
-    if ext == "obu" || Av1Obus::looks_like_stream(h) {
-        if let Some(reader) = av1_obu_open(source.clone()) {
+    if (ext == "obu" || Av1Obus::looks_like_stream(h))
+        && let Some(reader) = av1_obu_open(source.clone()) {
             return Some(reader);
         }
-    }
-    if let Some(rcv) = rcv_header(h) {
-        if ext == "rcv" || rcv.timed {
+    if let Some(rcv) = rcv_header(h)
+        && (ext == "rcv" || rcv.timed) {
             return rcv_open(source, &rcv);
         }
-    }
-    if ext == "vc1" || vc1_looks_like(h) {
-        if let Some(reader) = vc1_open(source.clone()) {
+    if (ext == "vc1" || vc1_looks_like(h))
+        && let Some(reader) = vc1_open(source.clone()) {
             return Some(reader);
         }
-    }
     if let Some(codec) = detect_start_code(h, ext) {
         return start_code_open(source, codec);
     }
@@ -339,11 +336,10 @@ impl Framer for StartCodeFramer {
                     first_structure = structure;
                 }
             }
-            if let Some(sec) = second_field {
-                if p <= sec {
+            if let Some(sec) = second_field
+                && p <= sec {
                     r = Role::Inside;
                 }
-            }
             if saw_picture && !matches!(r, Role::Inside) {
                 let next = if matches!(r, Role::Picture) { Some((p, info.clone())) } else { self.upcoming_slice(p) };
                 if let (Some(first), None, Some(next_slice)) = (first_field, second_field, next) {
@@ -732,22 +728,19 @@ fn ivf_open(source: Source, h: &[u8]) -> Option<Box<dyn Reader>> {
         }
     };
     track.default_duration_ns = Some(clamped_i64(scale_ns));
-    if track.codec_id == "V_AV1" && header_size + 12 <= source.size() {
-        if let Some(sz_bytes) = source.read(header_size, 4) {
+    if track.codec_id == "V_AV1" && header_size + 12 <= source.size()
+        && let Some(sz_bytes) = source.read(header_size, 4) {
             let sz = io::u32_le(&sz_bytes, 0) as i64;
-            if sz > 0 {
-                if let Some(first) = source.read(header_size + 12, sz.min(source.size() - header_size - 12) as usize) {
-                    if let Some(seq) = Av1Obus::sequence_header(&first) {
+            if sz > 0
+                && let Some(first) = source.read(header_size + 12, sz.min(source.size() - header_size - 12) as usize)
+                    && let Some(seq) = Av1Obus::sequence_header(&first) {
                         track.codec_private = Some(seq.av1c);
                         if track.width == 0 {
                             track.width = seq.width;
                             track.height = seq.height;
                         }
                     }
-                }
-            }
         }
-    }
     let (read_source, pass_source) = shared_sources(source.clone());
     let framer = Box::new(IvfFramer { bytes: ForwardBytes::new(read_source.clone()), header_size, scale_ns, key_test, offset: header_size, index: 0 });
     let index = Arc::new(SeekIndex::new(400_000_000));
@@ -1124,23 +1117,19 @@ fn y4m_open(source: Source, h: &[u8]) -> Option<Box<dyn Reader>> {
             'W' => width = value.parse().unwrap_or(0),
             'H' => height = value.parse().unwrap_or(0),
             'F' => {
-                if let Some((a, b)) = value.split_once(':') {
-                    if let (Ok(num), Ok(den)) = (a.parse::<f64>(), b.parse::<f64>()) {
-                        if den > 0.0 {
+                if let Some((a, b)) = value.split_once(':')
+                    && let (Ok(num), Ok(den)) = (a.parse::<f64>(), b.parse::<f64>())
+                        && den > 0.0 {
                             rate = Some(num / den);
                         }
-                    }
-                }
             }
             'C' => colour = value.to_string(),
             'A' => {
-                if let Some((a, b)) = value.split_once(':') {
-                    if let (Ok(num), Ok(den)) = (a.parse::<i64>(), b.parse::<i64>()) {
-                        if num > 0 && den > 0 {
+                if let Some((a, b)) = value.split_once(':')
+                    && let (Ok(num), Ok(den)) = (a.parse::<i64>(), b.parse::<i64>())
+                        && num > 0 && den > 0 {
                             aspect = Some((num, den));
                         }
-                    }
-                }
             }
             'I' => interlace = value.to_string(),
             _ => {}
@@ -1180,12 +1169,11 @@ fn y4m_open(source: Source, h: &[u8]) -> Option<Box<dyn Reader>> {
         default_duration_ns: Some(fns),
         ..Default::default()
     };
-    if let Some((n, d)) = aspect {
-        if n != d {
+    if let Some((n, d)) = aspect
+        && n != d {
             track.display_width = Some(width * n / d);
             track.display_height = Some(height);
         }
-    }
     let start = newline as i64 + 1;
     let line_len = 6i64;
     let stride = frame_bytes + line_len;

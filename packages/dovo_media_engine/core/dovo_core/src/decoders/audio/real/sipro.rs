@@ -186,6 +186,7 @@ impl SiproDecoder {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn interpolate(
         buffer: &mut [f32],
         out_at: usize,
@@ -299,8 +300,7 @@ impl SiproDecoder {
         let mut first_lag = 0i32;
         let mut impulse = [0.0f32; 58];
         let synth = 16usize;
-        for i in 0..subframes {
-            let a = &predictors[i];
+        for (i, a) in predictors.iter().enumerate().take(subframes) {
             let mut index = q.pitch[i] as i32;
             if i == 0 || (i == 2 && self.mode == Mode::K50) {
                 index = if index < 197 { index + 59 } else { 3 * index - 335 };
@@ -346,17 +346,16 @@ impl SiproDecoder {
             let mut pitch_gain = SIPRO_GAINS[2 * gain_index];
             self.past_pitch_gain = pitch_gain;
             let mut gain_code = self.fixed_gain(SIPRO_GAINS[2 * gain_index + 1], average);
-            for k in 0..48 {
-                self.excitation_buffer[excitation + k] =
-                    pitch_gain * self.excitation_buffer[excitation + k] + gain_code * fixed[k];
+            for (dst, &f) in self.excitation_buffer[excitation..excitation + 48].iter_mut().zip(fixed.iter()) {
+                *dst = pitch_gain * *dst + gain_code * f;
             }
-            pitch_gain *= 0.5 * pitch_gain;
+            pitch_gain = pitch_gain * (0.5 * pitch_gain);
             pitch_gain = pitch_gain.min(0.4);
             self.gain_memory = 0.7 * self.gain_memory + 0.3 * pitch_gain;
             self.gain_memory = self.gain_memory.min(pitch_gain);
             gain_code *= self.gain_memory;
-            for k in 0..48 {
-                fixed[k] = self.excitation_buffer[excitation + k] - gain_code * fixed[k];
+            for (dst, &exc) in fixed.iter_mut().zip(self.excitation_buffer[excitation..excitation + 48].iter()) {
+                *dst = exc - gain_code * *dst;
             }
             if self.mode == Mode::K50 {
                 self.postfilter(a, &mut fixed);
@@ -380,11 +379,11 @@ impl SiproDecoder {
             self.postfilter_synthesis.copy_within(frame_size..frame_size + 10, 0);
         }
         self.excitation_buffer.copy_within((excitation - 154)..excitation, 0);
-        for n in 0..frame_size {
-            let tmp = 0.939805806 * self.synth_buffer[synth + n]
-                - (-1.93307352) * self.high_pass[0]
-                - 0.935891986 * self.high_pass[1];
-            out[n] = tmp + (-1.99997) * self.high_pass[0] + self.high_pass[1];
+        for (dst, &s) in out[..frame_size].iter_mut().zip(self.synth_buffer[synth..synth + frame_size].iter()) {
+            let tmp = 0.939_805_8 * s
+                - (-1.933_073_5) * self.high_pass[0]
+                - 0.935_892 * self.high_pass[1];
+            *dst = tmp + (-1.99997) * self.high_pass[0] + self.high_pass[1];
             self.high_pass[1] = self.high_pass[0];
             self.high_pass[0] = tmp;
         }
@@ -394,15 +393,15 @@ impl SiproDecoder {
         let mut list = Vec::with_capacity(6);
         match self.mode {
             Mode::K65 => {
-                for i in 0..3 {
-                    list.push((3 * (p[i] & 0xF) + i, if (p[i] & 0x10) != 0 { -1.0 } else { 1.0 }));
+                for (i, &pi) in p.iter().enumerate().take(3) {
+                    list.push((3 * (pi & 0xF) + i, if (pi & 0x10) != 0 { -1.0 } else { 1.0 }));
                 }
             }
             Mode::K85 => {
-                for i in 0..3 {
-                    let x0 = 3 * ((p[i] >> 4) & 0xF) + i;
-                    let x1 = 3 * (p[i] & 0xF) + i;
-                    let y0 = if (p[i] & 0x100) != 0 { -1.0f32 } else { 1.0f32 };
+                for (i, &pi) in p.iter().enumerate().take(3) {
+                    let x0 = 3 * ((pi >> 4) & 0xF) + i;
+                    let x1 = 3 * (pi & 0xF) + i;
+                    let y0 = if (pi & 0x100) != 0 { -1.0f32 } else { 1.0f32 };
                     list.push((x0, y0));
                     list.push((x1, if x1 < x0 { -y0 } else { y0 }));
                 }
@@ -429,8 +428,8 @@ impl SiproDecoder {
 
     fn fixed_gain(&mut self, correction: f32, average: f32) -> f32 {
         let mut predicted = 0.0f32;
-        for k in 0..4 {
-            predicted += SIPRO_ENERGY_PREDICTION[k] * self.energy_history[k];
+        for (&pred, &hist) in SIPRO_ENERGY_PREDICTION.iter().zip(self.energy_history.iter()) {
+            predicted += pred * hist;
         }
         let mean = (34.0 - 15.0 / (0.05 * 10.0f64.ln() / 2.0f64.ln())) as f32;
         let denom = (if average != 0.0 { average } else { 1.0 }).sqrt();
@@ -592,9 +591,8 @@ impl SiproDecoder {
             let gain_code = correction * predicted;
             self.energy_history[1] = self.energy_history[0];
             self.energy_history[0] = 20.0 * correction.log10();
-            for k in 0..80 {
-                self.excitation_buffer[excitation + sub + k] =
-                    pitch_factor * self.excitation_buffer[excitation + sub + k] + gain_code * fixed[k];
+            for (dst, &f) in self.excitation_buffer[excitation + sub..excitation + sub + 80].iter_mut().zip(fixed.iter()) {
+                *dst = pitch_factor * *dst + gain_code * f;
             }
             let mut exc = [0.0f32; 80];
             exc.copy_from_slice(&self.excitation_buffer[excitation + sub..excitation + sub + 80]);
@@ -607,8 +605,8 @@ impl SiproDecoder {
     }
 
     fn wide_postfilter(&mut self, out: &mut [f32], synth: usize) {
-        for i in 0..16 {
-            self.filter_memories[0][i] = self.iir_memory[i] * POW05[i];
+        for ((dst, &mem), &p05) in self.filter_memories[0].iter_mut().zip(self.iir_memory.iter()).zip(POW05.iter()) {
+            *dst = mem * p05;
         }
         let mut faded = [0.0f32; 46];
         faded[..16].copy_from_slice(&self.pre_emphasis_memory);

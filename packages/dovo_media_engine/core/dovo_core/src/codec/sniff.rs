@@ -159,11 +159,10 @@ pub fn mpeg_sequence_header(track: &crate::media::Track) -> Option<Vec<u8>> {
             let code = config[i + 3];
             if start.is_none() && code == 0xB3 {
                 start = Some(i);
-            } else if let Some(s) = start {
-                if code == 0x00 || code == 0xB8 {
+            } else if let Some(s) = start
+                && (code == 0x00 || code == 0xB8) {
                     return Some(config[s..i].to_vec());
                 }
-            }
             i += 3;
         } else {
             i += 1;

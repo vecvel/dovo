@@ -19,9 +19,9 @@ impl Huffman {
             }
         }
         let mut left = 1i32;
-        for bits in 1..=15 {
+        for &count in &counts[1..=15] {
             left <<= 1;
-            left -= counts[bits] as i32;
+            left -= count as i32;
             if left < 0 {
                 return None;
             }

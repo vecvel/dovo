@@ -276,13 +276,11 @@ impl RealAudioHeader {
             }
         } else if matches!(h.four_cc.as_str(), "cook" | "atrc" | "sipr" | "raac" | "racp") {
             r.skip(if version == 5 { 4 } else { 3 });
-            if let Some(length) = r.u32() {
-                if length > 0 && length < (1 << 20) {
-                    if let Some(bytes) = r.bytes(length as usize) {
+            if let Some(length) = r.u32()
+                && length > 0 && length < (1 << 20)
+                    && let Some(bytes) = r.bytes(length as usize) {
                         h.config = if h.four_cc.starts_with("ra") { bytes[1..].to_vec() } else { bytes.to_vec() };
                     }
-                }
-            }
         }
         h.length = r.offset.min(d.len());
         (h.channels > 0 && h.sample_rate > 0 && h.is_valid()).then_some(h)
@@ -299,7 +297,7 @@ impl RealAudioHeader {
             "genr" => {
                 self.sub_packet_size > 0
                     && self.sub_packet_size <= self.frame_size
-                    && self.frame_size % self.sub_packet_size == 0
+                    && self.frame_size.is_multiple_of(self.sub_packet_size)
                     && self.sub_packet_height > 0
             }
             "sipr" => self.codec_frame_size() > 0 && self.frame_size > 0 && self.sub_packet_height > 0,
@@ -415,7 +413,7 @@ impl RealAudioDeinterleaver {
             "genr" => {
                 let size = self.header.sub_packet_size;
                 for x in 0..(w / size) {
-                    put(x * size, size * (h * x + ((h + 1) / 2) * (y & 1) + (y >> 1)), size);
+                    put(x * size, size * (h * x + h.div_ceil(2) * (y & 1) + (y >> 1)), size);
                 }
             }
             _ => put(0, y * w, w),

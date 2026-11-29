@@ -11,13 +11,13 @@ fn kind(data_type: u8) -> Option<FrameKind> {
         1 | 21 => Some(FrameKind::Ac3),
         4 | 5 | 8 | 9 => Some(FrameKind::Mpeg),
         7 => Some(FrameKind::Adts),
-        11 | 12 | 13 => Some(FrameKind::Dts),
+        11..=13 => Some(FrameKind::Dts),
         _ => None,
     }
 }
 
 fn first_burst(source: &Source, start: i64, size: i64) -> Option<(i64, u8)> {
-    let count = size.min(65536).max(0) as usize;
+    let count = size.clamp(0, 65536) as usize;
     let b = source.read(start, count)?;
     let mut i = 0usize;
     while i + 8 <= b.len() {
@@ -140,7 +140,7 @@ impl Framer for Iec61937Framer {
             }
             let data_type = w[0] & 0x1F;
             let length = (w[2] as usize) | ((w[3] as usize) << 8);
-            let payload = if data_type == 21 { length } else { (length + 7) / 8 };
+            let payload = if data_type == 21 { length } else { length.div_ceil(8) };
             let size = 8 + ((payload + 1) & !1);
             self.offset = at + 8;
             if kind(data_type).is_none() || payload == 0 || io::add(at, size as i64) > self.end {

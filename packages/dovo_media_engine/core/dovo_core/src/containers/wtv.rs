@@ -219,11 +219,10 @@ impl WtvReader {
         let mut probe = (at + 7) & !7;
         let limit = self.timeline.size().min(io::add(at, 8 << 20));
         while probe + 32 <= limit {
-            if let Some(c) = self.chunk_at(probe) {
-                if c.guid == DATA_CHUNK || c.guid == TIMESTAMP_CHUNK || c.guid == STREAM_CHUNK {
+            if let Some(c) = self.chunk_at(probe)
+                && (c.guid == DATA_CHUNK || c.guid == TIMESTAMP_CHUNK || c.guid == STREAM_CHUNK) {
                     return Some(c);
                 }
-            }
             probe += 8;
         }
         None
@@ -239,13 +238,11 @@ impl WtvReader {
             if c.guid == DESCRIPTOR_CHUNK || c.guid == STREAM_CHUNK {
                 self.describe(&c);
             } else if c.guid == LANGUAGE_CHUNK {
-                if let Some(s) = self.streams.get_mut(&c.stream) {
-                    if let Some(l) = self.timeline.read(c.payload() + 12, 3) {
-                        if l.len() == 3 && l.iter().all(|b| b.is_ascii_alphabetic()) {
+                if let Some(s) = self.streams.get_mut(&c.stream)
+                    && let Some(l) = self.timeline.read(c.payload() + 12, 3)
+                        && l.len() == 3 && l.iter().all(|b| b.is_ascii_alphabetic()) {
                             s.track.language = Some(String::from_utf8_lossy(&l).to_ascii_lowercase());
                         }
-                    }
-                }
             } else if c.guid == TIMESTAMP_CHUNK && self.epoch.is_none() && self.streams.contains_key(&c.stream) {
                 if let Some(t) = self.timeline.read(c.payload() + 8, 8) {
                     let v = io::u64_le(&t, 0) as i64;
@@ -255,9 +252,9 @@ impl WtvReader {
                 }
             } else if c.guid == DATA_CHUNK && self.streams.contains_key(&c.stream) {
                 if let Some(s) = self.streams.get_mut(&c.stream) {
-                    if let Some(codec) = s.framing.and_then(|f| f.codec()) {
-                        if s.track.codec_private.is_none() {
-                            if let Some(data) = self.timeline.read(c.payload(), c.length - 32) {
+                    if let Some(codec) = s.framing.and_then(|f| f.codec())
+                        && s.track.codec_private.is_none()
+                            && let Some(data) = self.timeline.read(c.payload(), c.length - 32) {
                                 let mut sets = ParameterSets::new(codec);
                                 sets.collect(&data, &nal::annexb_units(&data));
                                 if let (Some(record), Some(info)) = (sets.record(), sets.info()) {
@@ -267,11 +264,9 @@ impl WtvReader {
                                     s.track.default_duration_ns = rate.or(s.track.default_duration_ns);
                                 }
                             }
-                        }
-                    }
-                    if s.track.codec_id.starts_with("V_MPEG") && s.track.codec_private.is_none() {
-                        if let Some(data) = self.timeline.read(c.payload(), c.length - 32) {
-                            if let Some(seq) = sniff::mpeg_sequence(&data) {
+                    if s.track.codec_id.starts_with("V_MPEG") && s.track.codec_private.is_none()
+                        && let Some(data) = self.timeline.read(c.payload(), c.length - 32)
+                            && let Some(seq) = sniff::mpeg_sequence(&data) {
                                 s.track.codec_private = Some(seq.header);
                                 s.track.width = seq.width;
                                 s.track.height = seq.height;
@@ -283,8 +278,6 @@ impl WtvReader {
                                     s.track.display_height = Some(seq.height);
                                 }
                             }
-                        }
-                    }
                 }
                 let mut has_video = false;
                 let mut all_videos_ready = true;
@@ -386,27 +379,24 @@ impl WtvReader {
     }
 
     fn estimate_duration(&self) -> i64 {
-        if let Some(&(time, _)) = self.index.last() {
-            if time > 0 {
+        if let Some(&(time, _)) = self.index.last()
+            && time > 0 {
                 return time.wrapping_mul(100);
             }
-        }
         let size = self.timeline.size();
         let mut at = (size - (4 << 20)).max(0) & !7;
         let mut latest: Option<i64> = None;
         while at + 32 <= size {
             let Some(c) = self.chunk_from(at) else { break };
-            if c.guid == TIMESTAMP_CHUNK {
-                if let Some(t) = self.timeline.read(c.payload() + 8, 8) {
+            if c.guid == TIMESTAMP_CHUNK
+                && let Some(t) = self.timeline.read(c.payload() + 8, 8) {
                     let v = io::u64_le(&t, 0) as i64;
-                    if v != -1 {
-                        if let Some(epoch) = self.epoch {
+                    if v != -1
+                        && let Some(epoch) = self.epoch {
                             let delta = v.wrapping_sub(epoch);
                             latest = Some(latest.map_or(delta, |m| m.max(delta)));
                         }
-                    }
                 }
-            }
             at = c.next();
         }
         latest.unwrap_or(0).wrapping_mul(100)
@@ -499,14 +489,13 @@ impl WtvReader {
         let mut p = at;
         for _ in 0..4096 {
             let c = self.chunk_from(p)?;
-            if c.guid == TIMESTAMP_CHUNK {
-                if let Some(t) = self.timeline.read(c.payload() + 8, 8) {
+            if c.guid == TIMESTAMP_CHUNK
+                && let Some(t) = self.timeline.read(c.payload() + 8, 8) {
                     let v = io::u64_le(&t, 0) as i64;
                     if v != -1 {
                         return Some(v.wrapping_sub(self.epoch.unwrap_or(v)));
                     }
                 }
-            }
             p = c.next();
         }
         None
@@ -609,12 +598,11 @@ impl Reader for WtvReader {
                     }
                     self.stamps.insert(c.stream, if v == -1 { None } else { Some(v.wrapping_sub(self.epoch.unwrap_or(v))) });
                 }
-            } else if c.guid == DATA_CHUNK && c.length > 32 && self.streams.contains_key(&c.stream) {
-                if let Some(data) = self.timeline.read(c.payload(), c.length - 32) {
+            } else if c.guid == DATA_CHUNK && c.length > 32 && self.streams.contains_key(&c.stream)
+                && let Some(data) = self.timeline.read(c.payload(), c.length - 32) {
                     let pts = self.stamps.remove(&c.stream).flatten().map(|t| t.wrapping_mul(100));
                     self.deliver(c.stream, &data, pts);
                 }
-            }
         }
         let p = std::mem::take(&mut self.pending[self.pending_head]);
         self.pending_head += 1;

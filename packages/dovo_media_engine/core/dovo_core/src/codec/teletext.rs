@@ -195,11 +195,10 @@ fn character(code: u8, charset: usize) -> char {
     if code == 0x7F {
         return '■';
     }
-    if charset < NATIONAL_SUBSETS.len() {
-        if let Some(k) = NATIONAL_POSITIONS.iter().position(|&p| p == code) {
+    if charset < NATIONAL_SUBSETS.len()
+        && let Some(k) = NATIONAL_POSITIONS.iter().position(|&p| p == code) {
             return NATIONAL_SUBSETS[charset].chars().nth(k).unwrap_or(' ');
         }
-    }
     code as char
 }
 
@@ -245,7 +244,7 @@ fn text(rows: &[Vec<u8>], charset: usize) -> String {
                     skip_next = true;
                     pending_space = true;
                 }
-                0x00..=0x1F => pending_space = true,
+                0x08 | 0x09 | 0x0C | 0x0E..=0x1F => pending_space = true,
                 _ => {
                     if !open {
                         continue;
@@ -280,14 +279,8 @@ fn tables() -> &'static ([u8; 256], [u8; 256]) {
     static TABLES: OnceLock<([u8; 256], [u8; 256])> = OnceLock::new();
     TABLES.get_or_init(|| {
         let mut reversed = [0u8; 256];
-        for v in 0..256usize {
-            let mut r = 0u8;
-            for k in 0..8 {
-                if v & (1 << k) != 0 {
-                    r |= 0x80 >> k;
-                }
-            }
-            reversed[v] = r;
+        for (v, slot) in reversed.iter_mut().enumerate() {
+            *slot = (v as u8).reverse_bits();
         }
         let encode = |d: usize| -> usize {
             let (d1, d2, d3, d4) = (d & 1, (d >> 1) & 1, (d >> 2) & 1, (d >> 3) & 1);
@@ -299,9 +292,9 @@ fn tables() -> &'static ([u8; 256], [u8; 256]) {
         };
         let codes: Vec<usize> = (0..16).map(encode).collect();
         let mut hamming = [0xFFu8; 256];
-        for byte in 0..256usize {
+        for (byte, slot) in hamming.iter_mut().enumerate() {
             if let Some(value) = codes.iter().position(|&c| (byte ^ c).count_ones() <= 1) {
-                hamming[byte] = value as u8;
+                *slot = value as u8;
             }
         }
         (reversed, hamming)

@@ -55,8 +55,8 @@ impl RealAudio144Decoder {
         );
         gains[2] = self.interpolate(&mut block_coefs[2], 3, false, energy);
         gains[3] = Self::rescale(self.reflection_rms[0], energy);
-        for i in 0..10 {
-            block_coefs[3][i] = self.coefficients[0][i] as i16;
+        for (dst, &src) in block_coefs[3].iter_mut().zip(self.coefficients[0].iter()) {
+            *dst = src as i16;
         }
         for b in 0..4 {
             let adaptive = r.read(7) as usize;
@@ -163,16 +163,16 @@ impl RealAudio144Decoder {
 
     fn interpolate(&self, out: &mut [i16; 10], weight: i32, fallback_to_old: bool, energy: i32) -> i32 {
         let b = 4 - weight;
-        for i in 0..10 {
-            out[i] = ((weight.wrapping_mul(self.coefficients[0][i]).wrapping_add(b.wrapping_mul(self.coefficients[1][i]))) >> 2)
+        for (dst, (&c0, &c1)) in out.iter_mut().zip(self.coefficients[0].iter().zip(self.coefficients[1].iter())) {
+            *dst = ((weight.wrapping_mul(c0).wrapping_add(b.wrapping_mul(c1))) >> 2)
                 as i16;
         }
         if let Some(refl) = Self::reflections(out) {
             return Self::rescale(Self::rms(&refl), energy);
         }
         let k = usize::from(fallback_to_old);
-        for i in 0..10 {
-            out[i] = self.coefficients[k][i] as i16;
+        for (dst, &src) in out.iter_mut().zip(self.coefficients[k].iter()) {
+            *dst = src as i16;
         }
         Self::rescale(self.reflection_rms[k], energy)
     }
@@ -191,8 +191,8 @@ impl RealAudio144Decoder {
         if adaptive > 0 {
             let lag = adaptive + 19;
             let start = HISTORY - lag;
-            for j in 0..40 {
-                repeated[j] = self.excitation[start + (j % lag)];
+            for (j, dst) in repeated.iter_mut().enumerate() {
+                *dst = self.excitation[start + (j % lag)];
             }
             let mut energy: u32 = 0;
             for &v in &repeated {

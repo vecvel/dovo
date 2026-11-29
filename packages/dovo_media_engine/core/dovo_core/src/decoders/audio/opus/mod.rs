@@ -288,7 +288,7 @@ impl ParsedPacket {
                 sizes.push(s as usize);
             }
         } else {
-            if last_size > 1275 || last_size < 0 {
+            if !(0..=1275).contains(&last_size) {
                 return None;
             }
             sizes.push(last_size as usize);
@@ -370,8 +370,8 @@ impl OpusElementaryDecoder {
     fn smooth_fade(channels: usize, in1: &[f32], in2: &[f32], out: &mut [f32]) {
         let window = tables::CELT_WINDOW;
         for c in 0..channels {
-            for i in 0..120 {
-                let w = window[i] * window[i];
+            for (i, &win) in window.iter().enumerate().take(120) {
+                let w = win * win;
                 let idx = i * channels + c;
                 out[idx] = w * in2[idx] + (1.0 - w) * in1[idx];
             }
@@ -381,8 +381,8 @@ impl OpusElementaryDecoder {
     fn smooth_fade_in_place(channels: usize, in1: &[f32], out: &mut [f32]) {
         let window = tables::CELT_WINDOW;
         for c in 0..channels {
-            for i in 0..120 {
-                let w = window[i] * window[i];
+            for (i, &win) in window.iter().enumerate().take(120) {
+                let w = win * win;
                 let idx = i * channels + c;
                 out[idx] = w * out[idx] + (1.0 - w) * in1[idx];
             }
@@ -518,9 +518,9 @@ impl OpusElementaryDecoder {
         let mut redundancy = false;
         let mut redundancy_bytes = 0usize;
         let mut celt_to_silk = false;
-        if mode != Mode::Celt && data.is_some() {
-            if let Some(ref mut r) = rd {
-                if r.tell() + 17 + if mode == Mode::Hybrid { 20 } else { 0 } <= (8 * len) as isize {
+        if mode != Mode::Celt && data.is_some()
+            && let Some(ref mut r) = rd
+                && r.tell() + 17 + if mode == Mode::Hybrid { 20 } else { 0 } <= (8 * len) as isize {
                     redundancy = if mode == Mode::Hybrid { r.bit(12) } else { true };
                     if redundancy {
                         celt_to_silk = r.bit(1);
@@ -541,8 +541,6 @@ impl OpusElementaryDecoder {
                         }
                     }
                 }
-            }
-        }
         if mode != Mode::Celt {
             start_band = 17;
         }
@@ -559,8 +557,8 @@ impl OpusElementaryDecoder {
         }
         self.celt.stream_channels = self.stream_channels;
         let mut redundant_range = 0u32;
-        if redundancy && celt_to_silk {
-            if let Some(pkt) = data {
+        if redundancy && celt_to_silk
+            && let Some(pkt) = data {
                 self.celt.start_band = 0;
                 let _ = self.celt.decode(
                     Some(&pkt[len..len + redundancy_bytes]),
@@ -570,7 +568,6 @@ impl OpusElementaryDecoder {
                 );
                 redundant_range = self.celt.rng;
             }
-        }
         self.celt.start_band = start_band;
         let mut celt_ok = true;
         if mode != Mode::Silk {
@@ -590,12 +587,15 @@ impl OpusElementaryDecoder {
             }
         }
         if mode != Mode::Celt {
-            for i in 0..(frame_size * self.channels) {
-                pcm[i] += (1.0 / 32768.0) * (self.silk_pcm[i] as f32);
+            for (p, &s) in pcm[..frame_size * self.channels]
+                .iter_mut()
+                .zip(&self.silk_pcm[..frame_size * self.channels])
+            {
+                *p += (1.0 / 32768.0) * (s as f32);
             }
         }
-        if redundancy && !celt_to_silk {
-            if let Some(pkt) = data {
+        if redundancy && !celt_to_silk
+            && let Some(pkt) = data {
                 self.celt.reset();
                 self.celt.start_band = 0;
                 let _ = self.celt.decode(
@@ -616,7 +616,6 @@ impl OpusElementaryDecoder {
                 );
                 pcm[at..at + 120 * chs].copy_from_slice(&faded[..120 * chs]);
             }
-        }
         if redundancy && celt_to_silk && (self.prev_mode != Mode::Silk || self.prev_redundancy) {
             let chs = self.channels;
             pcm[..120 * chs].copy_from_slice(&self.redundant[..120 * chs]);
@@ -632,7 +631,7 @@ impl OpusElementaryDecoder {
             }
         }
         if self.gain_q8 != 0 {
-            let gain = celt_exp2(6.48814081e-4 * self.gain_q8 as f32);
+            let gain = celt_exp2(6.488_141e-4 * self.gain_q8 as f32);
             for slot in &mut pcm[..frame_size * self.channels] {
                 *slot *= gain;
             }
@@ -651,7 +650,7 @@ impl OpusElementaryDecoder {
     pub fn decode_packet(&mut self, data: Option<&[u8]>, lost_frames: usize, pcm: &mut [f32]) -> Option<usize> {
         let Some(pkt) = data.filter(|d| !d.is_empty()) else {
             let mut done = 0usize;
-            let total = (lost_frames - (lost_frames % 120)).max(120).min(MAX_FRAMES);
+            let total = (lost_frames - (lost_frames % 120)).clamp(120, MAX_FRAMES);
             while done < total {
                 let n = self.decode_frame(None, &mut pcm[done * self.channels..], total - done);
                 if n <= 0 {
@@ -816,8 +815,8 @@ impl OpusMultistreamDecoder {
             } else {
                 let idx = index as usize;
                 let src = &self.stream_pcm[self.head.coupled + idx - 2 * self.head.coupled];
-                for i in 0..frames {
-                    self.pcm[i * out_ch + c] = src[i];
+                for (i, &s) in src.iter().enumerate().take(frames) {
+                    self.pcm[i * out_ch + c] = s;
                 }
             }
         }

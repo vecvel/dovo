@@ -23,6 +23,7 @@ impl VorbisFloorState {
     }
 }
 
+#[allow(clippy::large_enum_variant)]
 pub enum VorbisFloor {
     Zero(VorbisFloor0),
     One(VorbisFloor1),

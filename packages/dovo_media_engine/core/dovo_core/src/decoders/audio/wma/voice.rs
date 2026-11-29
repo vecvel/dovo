@@ -329,7 +329,7 @@ impl WmaVoiceDecoder {
 
         let noise_divisors: [(u32, u32); 9] = std::array::from_fn(|k| {
             let d = (5 * k + 6) as u64;
-            let reciprocal = ((1u64 << 32) + d - 1) / d;
+            let reciprocal = (1u64 << 32).div_ceil(d);
             ((49995 / d) as u32, ((49995 % d).wrapping_mul(reciprocal)) as u32)
         });
 
@@ -589,8 +589,8 @@ impl WmaVoiceDecoder {
             let step = q.scale[q.first_stage + k];
             let base = PI * q.base_pi[q.first_stage + k];
             let entry = start + index * q.count;
-            for m in 0..q.count {
-                out[m] += base + step * (q.table[entry + m] as f64);
+            for (dst, &val) in out[..q.count].iter_mut().zip(q.table[entry..entry + q.count].iter()) {
+                *dst += base + step * (val as f64);
             }
             start += (1usize << width) * q.count;
         }
@@ -733,11 +733,10 @@ impl WmaVoiceDecoder {
             Fixed::Silence => {
                 self.silence_gain = tables::WMAVOICE_SILENCE_GAIN[gb.int(8)];
             }
-            Fixed::WindowPulses => {
-                if !self.decode_window_positions(gb) {
+            Fixed::WindowPulses
+                if !self.decode_window_positions(gb) => {
                     return false;
                 }
-            }
             _ => {}
         }
 
@@ -939,7 +938,7 @@ impl WmaVoiceDecoder {
         let correction = tables::WMAVOICE_FIXED_GAIN_LOG[gain_index];
         let fixed_gain = (prediction as f64 - 5.2409161640 + correction as f64).exp() as f32;
         let adaptive_gain = tables::WMAVOICE_ADAPTIVE_GAIN[gain_index];
-        let error = correction.clamp(-2.9957322736, 1.6094379124);
+        let error = correction.clamp(-2.995_732_3, 1.609_438);
         let weight = 8 >> ft.log2_blocks;
         for i in (weight..6).rev() {
             self.gain_errors[i] = self.gain_errors[i - weight];
@@ -1282,7 +1281,7 @@ impl WmaVoiceDecoder {
             let (mut m0, mut m1) = self.dc_memory;
             for i in 0..size {
                 let s = self.superframe[out_off + i];
-                let v = 0.93980580475 * s - (-1.9330735188) * m0 - 0.93589198496 * m1;
+                let v = 0.939_805_8 * s - (-1.933_073_5) * m0 - 0.935_892 * m1;
                 self.superframe[out_off + i] = v + (-1.99997) * m0 + m1;
                 m1 = m0;
                 m0 = v;

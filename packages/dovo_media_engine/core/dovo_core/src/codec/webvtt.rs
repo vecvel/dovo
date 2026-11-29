@@ -43,7 +43,7 @@ pub fn colour_rgb(raw: &str) -> Option<u32> {
         let hex = s.strip_prefix('#').unwrap_or(s);
         let v = u32::from_str_radix(hex, 16).ok()?;
         return match hex.len() {
-            3 => Some(((v >> 8) & 0xF) * 0x110000 | ((v >> 4) & 0xF) * 0x1100 | (v & 0xF) * 0x11),
+            3 => Some((((v >> 8) & 0xF) * 0x110000) | (((v >> 4) & 0xF) * 0x1100) | ((v & 0xF) * 0x11)),
             6 => Some(v),
             8 => Some(v >> 8),
             _ => None,
@@ -413,7 +413,7 @@ pub fn vtt_text(payload: &str, settings: &str) -> String {
     let mut line_value: Option<String> = None;
     let mut position_value: Option<String> = None;
     let mut align: Option<String> = None;
-    for setting in settings.split(|c| c == ' ' || c == '\t' || c == '\n') {
+    for setting in settings.split([' ', '\t', '\n']) {
         if setting.is_empty() {
             continue;
         }

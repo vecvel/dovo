@@ -80,11 +80,10 @@ pub fn annexb_units(bytes: &[u8]) -> Vec<Range<usize>> {
             i += 1;
         }
     }
-    if let Some(s) = start {
-        if s < n {
+    if let Some(s) = start
+        && s < n {
             out.push(s..trimmed(bytes, s, n));
         }
-    }
     out.retain(|r| !r.is_empty());
     out
 }
@@ -111,29 +110,29 @@ pub fn access_units(bytes: &[u8], units: &[Range<usize>], codec: NalCodec) -> Ve
         }
         let first = bytes[r.start];
         let t = codec.unit_type(first);
-        let begins;
-        match codec {
+        
+        let begins = match codec {
             NalCodec::H264 => {
-                begins = match t {
+                match t {
                     9 => i > start,
                     6 | 7 | 8 | 14..=18 => slices,
                     1 | 5 => slices && bytes[r.start + 1] & 0x80 != 0,
                     _ => false,
-                };
+                }
             }
             NalCodec::Hevc => {
                 let layer = ((first & 1) as i64) << 5 | (bytes[r.start + 1] >> 3) as i64;
                 if layer != 0 {
                     continue;
                 }
-                begins = match t {
+                match t {
                     35 => i > start,
                     32 | 33 | 34 | 39 | 41..=44 | 48..=55 => slices,
                     0..=31 => slices && bytes[r.start + 2] & 0x80 != 0,
                     _ => false,
-                };
+                }
             }
-        }
+        };
         if begins && i > start {
             groups.push(start..i);
             start = i;
@@ -345,11 +344,10 @@ impl SequenceInfo {
             track.display_width = Some((self.width as f64 * self.sar_width as f64 / self.sar_height as f64).round() as i64);
             track.display_height = Some(self.height);
         }
-        if let Some(rate) = self.frame_rate {
-            if rate > 1.0 && rate < 300.0 && track.default_duration_ns.is_none() {
+        if let Some(rate) = self.frame_rate
+            && rate > 1.0 && rate < 300.0 && track.default_duration_ns.is_none() {
                 track.default_duration_ns = Some((1_000_000_000.0 / rate) as i64);
             }
-        }
         let c = &self.colour;
         if c.primaries.is_some() || c.transfer.is_some() || c.matrix.is_some() || c.full_range {
             track.colour.primaries = c.primaries;
@@ -440,8 +438,8 @@ impl SequenceInfo {
 
     /// The VUI fields both codecs share up to the timing information (Annex E).
     fn vui(&mut self, b: &mut BitReader, hevc: bool) {
-        if b.flag() {
-            if let Some(idc) = b.read(8) {
+        if b.flag()
+            && let Some(idc) = b.read(8) {
                 if idc == 255 {
                     self.sar_width = b.read(16).unwrap_or(1);
                     self.sar_height = b.read(16).unwrap_or(1);
@@ -449,7 +447,6 @@ impl SequenceInfo {
                     (self.sar_width, self.sar_height) = SAR_TABLE[idc as usize];
                 }
             }
-        }
         if b.flag() {
             b.skip(1);
         }

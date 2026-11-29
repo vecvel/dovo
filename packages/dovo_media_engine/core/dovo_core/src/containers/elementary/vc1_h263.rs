@@ -44,12 +44,11 @@ impl Vc1SequenceHeader {
             }
             if r.flag() {
                 if !r.flag() {
-                    if let (Some(nr), Some(dr)) = (r.read(8), r.read(4)) {
-                        if (1..=7).contains(&nr) && (1..=2).contains(&dr) {
+                    if let (Some(nr), Some(dr)) = (r.read(8), r.read(4))
+                        && (1..=7).contains(&nr) && (1..=2).contains(&dr) {
                             const NUMERATORS: [f64; 7] = [24.0, 25.0, 30.0, 50.0, 60.0, 48.0, 72.0];
                             rate = Some(NUMERATORS[(nr - 1) as usize] * 1000.0 / if dr == 1 { 1000.0 } else { 1001.0 });
                         }
-                    }
                 } else if let Some(exp) = r.read(16) {
                     rate = Some((exp + 1) as f64 / 32.0);
                 }
@@ -82,8 +81,7 @@ impl Framer for Vc1Framer {
         let mut saw_frame = false;
         let mut key = false;
         let mut end = size;
-        loop {
-            let Some(code) = self.bytes.u8(p + 3) else { break };
+        while let Some(code) = self.bytes.u8(p + 3) {
             match code {
                 0x0D => {
                     if saw_frame {
@@ -157,12 +155,11 @@ pub fn vc1_open(source: Source) -> Option<Box<dyn Reader>> {
         codec_private: Some(b[seq_at..config_end].to_vec()),
         ..Default::default()
     };
-    if let (Some(dw), Some(dh)) = (seq.display_width, seq.display_height) {
-        if (dw != seq.width || dh != seq.height) && dh > 0 {
+    if let (Some(dw), Some(dh)) = (seq.display_width, seq.display_height)
+        && (dw != seq.width || dh != seq.height) && dh > 0 {
             track.display_width = Some((dw as f64 * seq.height as f64 / dh as f64).round() as i64);
             track.display_height = Some(seq.height);
         }
-    }
     let fns = frame_ns(seq.rate, seq.width, seq.height);
     track.default_duration_ns = Some(fns);
     ElementaryStreamReader::from_framer(source, track, move |s| {
@@ -232,11 +229,10 @@ impl Framer for RcvFramer {
             return None;
         }
         let mut ns = io::mul(self.index, self.frame_ns.unwrap_or(40_000_000));
-        if self.frame_ns.is_none() && self.timed {
-            if let Some(ms) = self.bytes.u32le(at + 4) {
+        if self.frame_ns.is_none() && self.timed
+            && let Some(ms) = self.bytes.u32le(at + 4) {
                 ns = io::mul(ms as i64, 1_000_000);
             }
-        }
         let point = SeekPoint { offset: at, ns, index: self.index, aux: 0 };
         self.offset += header + size as i64;
         self.index += 1;
@@ -353,12 +349,11 @@ impl H263PictureHeader {
         let ty = r.read(3)?;
         r.skip(6);
         let (mut width, mut height) = (None, None);
-        if ufep == 1 {
-            if let Some(sz) = size(source_format) {
+        if ufep == 1
+            && let Some(sz) = size(source_format) {
                 width = Some(sz.0);
                 height = Some(sz.1);
             }
-        }
         if r.read(1) == Some(1) {
             r.skip(2);
         }
@@ -376,13 +371,11 @@ impl H263PictureHeader {
             }
         }
         let mut clock = None;
-        if custom_clock {
-            if let (Some(conv), Some(div)) = (r.read(1), r.read(7)) {
-                if div > 0 {
+        if custom_clock
+            && let (Some(conv), Some(div)) = (r.read(1), r.read(7))
+                && div > 0 {
                     clock = Some(1_800_000.0 / (div as f64 * if conv == 1 { 1001.0 } else { 1000.0 }));
                 }
-            }
-        }
         Some(H263PictureHeader { temporal_reference: tr, intra: ty == 0, width, height, clock })
     }
 }

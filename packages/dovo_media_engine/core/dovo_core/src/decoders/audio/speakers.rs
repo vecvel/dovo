@@ -258,9 +258,9 @@ pub mod ambisonics {
         for (s, dir_opt) in ATMOS_714_DIRECTIONS.iter().enumerate() {
             let Some((az, el)) = *dir_opt else { continue };
             let y = harmonics(used, az, el);
-            for n in 0..=used {
+            for (n, &w) in weights.iter().enumerate().take(used + 1) {
                 for k in (n * n)..((n + 1) * (n + 1)) {
-                    m[k * outputs + s] = ((2 * n + 1) as f64 * weights[n] * y[k] / loudspeakers) as f32;
+                    m[k * outputs + s] = ((2 * n + 1) as f64 * w * y[k] / loudspeakers) as f32;
                 }
             }
         }

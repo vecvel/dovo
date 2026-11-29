@@ -113,8 +113,7 @@ impl Atrac3Decoder {
     pub fn new(header: &RealAudioHeader) -> Option<Self> {
         let config = &header.config;
         let count = usize::try_from(header.channels).ok()?;
-        if count < 1
-            || count > 8
+        if !(1..=8).contains(&count)
             || header.sample_rate <= 0
             || header.sub_packet_size == 0
             || header.sub_packet_size > 4096
@@ -398,8 +397,8 @@ impl Atrac3Decoder {
                     return -1;
                 };
                 let scale = st.scale_factors[scales[i]] * ATRAC3_STEP_SCALE[selectors[i]];
-                for k in 0..(last - first) {
-                    u.spectrum[first + k] = m[k] as f32 * scale;
+                for (dst, &mantissa) in u.spectrum[first..last].iter_mut().zip(m.iter()) {
+                    *dst = mantissa as f32 * scale;
                 }
             } else {
                 u.spectrum[first..last].fill(0.0);

@@ -355,10 +355,9 @@ impl MpegTsReader {
             }
             bytes = &bytes[1 + pointer..];
             self.sections.insert(h.pid, bytes.to_vec());
-        } else if let Some(existing) = self.sections.get_mut(&h.pid) {
-            existing.extend_from_slice(bytes);
         } else {
-            return None;
+            let existing = self.sections.get_mut(&h.pid)?;
+            existing.extend_from_slice(bytes);
         }
         let s = self.sections.get(&h.pid)?;
         if s.len() < 3 {
@@ -470,14 +469,13 @@ impl MpegTsReader {
                     t.codec_private = Some(head);
                 }
                 Payload::DvbSubtitle => {
-                    if let Some((_, body)) = Self::descriptor_tags(descriptors).into_iter().find(|(tag, _)| *tag == 0x59) {
-                        if body.len() >= 8 {
+                    if let Some((_, body)) = Self::descriptor_tags(descriptors).into_iter().find(|(tag, _)| *tag == 0x59)
+                        && body.len() >= 8 {
                             if let Some(lang) = Self::language_code(&body[0..3]) {
                                 t.language = Some(lang);
                             }
                             t.codec_private = Some(vec![body[4], body[5], body[6], body[7], body[3]]);
                         }
-                    }
                     t.is_default = false;
                 }
                 Payload::Teletext(pages) => {
@@ -724,13 +722,11 @@ impl MpegTsReader {
             let start = pts + offset_samples * 1_000_000_000 / 48000;
             if !s.opus_held.is_empty() {
                 let held_samples: i64 = s.opus_held.iter().map(|h| h.1).sum();
-                if self.probing && offset_samples == 0 {
-                    if let (Some(raw), Some(&first)) = (s.pts, s.probe_times.first()) {
-                        if first == raw {
+                if self.probing && offset_samples == 0
+                    && let (Some(raw), Some(&first)) = (s.pts, s.probe_times.first())
+                        && first == raw {
                             s.probe_times[0] = raw - held_samples * 15 / 8;
                         }
-                    }
-                }
                 let mut t = start - held_samples * 1_000_000_000 / 48000;
                 let held = std::mem::take(&mut s.opus_held);
                 for h in held {
@@ -769,12 +765,11 @@ impl MpegTsReader {
 
     fn program_table(&mut self, table: &[u8], pid: i64) {
         if pid == 0 {
-            if let Some(pmt) = Self::parse_pat(table) {
-                if pmt != self.pmt_pid {
+            if let Some(pmt) = Self::parse_pat(table)
+                && pmt != self.pmt_pid {
                     self.pmt_pid = pmt;
                     self.pmt_identity = -1;
                 }
-            }
             return;
         }
         if self.probing {
@@ -796,13 +791,11 @@ impl MpegTsReader {
         let mut old = std::mem::take(&mut self.streams);
         let mut next: BTreeMap<i64, Stream> = BTreeMap::new();
         for e in entries {
-            if let Some(s) = old.get(&e.pid) {
-                if s.declared_codec == e.track.codec_id {
-                    if let Some(taken) = old.remove(&e.pid) {
+            if let Some(s) = old.get(&e.pid)
+                && s.declared_codec == e.track.codec_id
+                    && let Some(taken) = old.remove(&e.pid) {
                         next.insert(e.pid, taken);
                     }
-                }
-            }
         }
         let mut freed: BTreeMap<TrackKind, VecDeque<Track>> = BTreeMap::new();
         for (_, mut s) in old {
@@ -923,11 +916,10 @@ impl MpegTsReader {
                         sig.apply(&mut t);
                     }
                 }
-                Payload::Framed(_) | Payload::Latm | Payload::TrueHd | Payload::BlurayPcm => {
-                    if !s.seen {
+                Payload::Framed(_) | Payload::Latm | Payload::TrueHd | Payload::BlurayPcm
+                    if !s.seen => {
                         continue;
                     }
-                }
                 _ => {}
             }
             s.track = t.clone();
@@ -941,11 +933,10 @@ impl MpegTsReader {
             TrackKind::Other => 3,
         };
         list.sort_by_key(|t| (order(t.kind), t.number));
-        if !list.iter().any(|t| t.kind == TrackKind::Audio && t.is_default) {
-            if let Some(first) = list.iter_mut().find(|t| t.kind == TrackKind::Audio) {
+        if !list.iter().any(|t| t.kind == TrackKind::Audio && t.is_default)
+            && let Some(first) = list.iter_mut().find(|t| t.kind == TrackKind::Audio) {
                 first.is_default = true;
             }
-        }
         self.tracks = list;
     }
 
@@ -1030,20 +1021,18 @@ impl MpegTsReader {
                             if let Some(next) = Self::parse_pat(&table) {
                                 tail_pmt = next;
                             }
-                        } else if let Some((identity, entries)) = self.pmt_entries(&table) {
-                            if identity != self.pmt_identity {
+                        } else if let Some((identity, entries)) = self.pmt_entries(&table)
+                            && identity != self.pmt_identity {
                                 self.note_later_programme(&entries);
                             }
-                        }
                     }
                     continue;
                 }
-                if h.start {
-                    if let Some((pts, _)) = Self::pes_times(&p[h.payload_start..h.payload_end]) {
+                if h.start
+                    && let Some((pts, _)) = Self::pes_times(&p[h.payload_start..h.payload_end]) {
                         let t = self.ns(pts);
                         times.entry(h.pid).and_modify(|m| *m = (*m).max(t)).or_insert(t);
                     }
-                }
             }
             let pids: BTreeSet<i64> = self.track_pids.values().flat_map(|s| s.iter().copied()).collect();
             last = times.into_iter().filter(|(k, _)| pids.contains(k)).map(|(_, v)| v).max();
@@ -1159,8 +1148,8 @@ impl MpegTsReader {
         if end <= s.payload_start {
             return;
         }
-        if self.probing {
-            if let Some(pts) = s.pts {
+        if self.probing
+            && let Some(pts) = s.pts {
                 if s.probe_times.len() < 24 {
                     s.probe_times.push(pts);
                 }
@@ -1169,7 +1158,6 @@ impl MpegTsReader {
                 }
                 self.probe_last = Some((self.position, pts));
             }
-        }
         let payload = s.pes[s.payload_start..end].to_vec();
         match s.payload.clone() {
             Payload::Video(_) => {
@@ -1226,16 +1214,15 @@ impl MpegTsReader {
             Payload::BlurayPcm => self.emit_bluray_pcm(s, &payload),
             Payload::Pgs => self.gather_pgs(s, &payload),
             Payload::DvbSubtitle => {
-                if !self.probing {
-                    if let Some(pts) = s.pts {
+                if !self.probing
+                    && let Some(pts) = s.pts {
                         let p = self.ns(pts);
                         self.emit(Packet { track: s.track.number, pts_ns: p, duration_ns: None, keyframe: true, data: payload, ..Default::default() });
                     }
-                }
             }
             Payload::Teletext(_) => {
-                if !self.probing {
-                    if let Some(pts) = s.pts {
+                if !self.probing
+                    && let Some(pts) = s.pts {
                         let p = self.ns(pts);
                         let pages = s.teletext.as_mut().map(|tt| tt.decode(&payload, p)).unwrap_or_default();
                         for page in pages {
@@ -1249,7 +1236,6 @@ impl MpegTsReader {
                             });
                         }
                     }
-                }
             }
             Payload::OtherVideo => {
                 if !s.au.is_empty() && ((s.pts.is_none() && !Self::starts_picture(&payload)) || Self::awaits_second_field(&s.au, &payload)) {
@@ -1373,9 +1359,9 @@ impl MpegTsReader {
     ) -> Option<Packet> {
         let keyframe = nal::is_keyframe(bytes, units, codec);
         if s.track.codec_private.is_none() {
-            if let Some(params) = &mut s.params {
-                if params.collect(bytes, units) {
-                    if let Some(record) = params.record() {
+            if let Some(params) = &mut s.params
+                && params.collect(bytes, units)
+                    && let Some(record) = params.record() {
                         s.track.codec_private = Some(record);
                         if let Some(info) = params.info() {
                             info.apply(&mut s.track);
@@ -1384,21 +1370,16 @@ impl MpegTsReader {
                             Self::announce(s);
                         }
                     }
-                }
-            }
-            } else if !self.probing && keyframe {
-            if let Some((record, info)) = ParameterSets::change(bytes, units, codec, s.track.codec_private.as_deref()) {
+            } else if !self.probing && keyframe
+            && let Some((record, info)) = ParameterSets::change(bytes, units, codec, s.track.codec_private.as_deref()) {
                 s.track = s.track.reconfigured(record, &info);
                 s.format = Some(s.track.clone());
             }
-        }
-        if self.probing {
-            if let Some(sig) = &mut s.signals {
-                if !sig.saw_keyframe {
+        if self.probing
+            && let Some(sig) = &mut s.signals
+                && !sig.saw_keyframe {
                     sig.scan(bytes, units, codec, keyframe);
                 }
-            }
-        }
         if self.probing || s.track.codec_private.is_none() {
             return None;
         }
@@ -1462,7 +1443,7 @@ impl MpegTsReader {
 
     fn drain_latm(&mut self, s: &mut Stream) {
         let mut out = Vec::new();
-        while let Some(frame) = s.latm.as_mut().and_then(|l| l.next()) {
+        while let Some(frame) = s.latm.as_mut().and_then(|l| l.next_frame()) {
             if !s.seen {
                 s.seen = true;
                 s.track.sample_rate = frame.sample_rate;
@@ -1592,14 +1573,13 @@ impl MpegTsReader {
             if s.pgs_pts.is_some() {
                 s.pgs_set.extend_from_slice(&payload[i..end]);
             }
-            if ty == 0x80 {
-                if let Some(pts) = s.pgs_pts {
+            if ty == 0x80
+                && let Some(pts) = s.pgs_pts {
                     let pts_ns = self.ns(pts);
                     let data = std::mem::take(&mut s.pgs_set);
                     s.pgs_pts = None;
                     self.emit(Packet { track: s.track.number, pts_ns, duration_ns: None, keyframe: true, data, ..Default::default() });
                 }
-            }
             i = end;
         }
     }
@@ -1627,17 +1607,15 @@ impl MpegTsReader {
         self.flushed = false;
         self.sections.clear();
         let mut program = self.programs.iter().rfind(|p| p.0 <= offset).cloned().or_else(|| self.programs.first().cloned());
-        if offset > self.programs.last().map_or(0, |p| p.0) {
-            if let Some((id, entries)) = self.programme_ahead(offset) {
+        if offset > self.programs.last().map_or(0, |p| p.0)
+            && let Some((id, entries)) = self.programme_ahead(offset) {
                 program = Some((offset, id, entries));
             }
-        }
-        if let Some((_, identity, entries)) = program {
-            if identity != self.pmt_identity {
+        if let Some((_, identity, entries)) = program
+            && identity != self.pmt_identity {
                 self.pmt_identity = identity;
                 self.switch_program(&entries, false);
             }
-        }
         self.position = offset;
         self.chunk.clear();
         self.sections.clear();
@@ -1667,11 +1645,10 @@ impl MpegTsReader {
                 }
                 continue;
             }
-            if let Some((id, entries)) = self.pmt_entries(&table) {
-                if !entries.is_empty() {
+            if let Some((id, entries)) = self.pmt_entries(&table)
+                && !entries.is_empty() {
                     return Some((id, entries));
                 }
-            }
         }
         None
     }
@@ -1746,8 +1723,8 @@ impl MpegTsReader {
                 continue;
             }
             let payload = &p[h.payload_start..h.payload_end];
-            if h.start {
-                if let Some((pts, _)) = Self::pes_times(payload) {
+            if h.start
+                && let Some((pts, _)) = Self::pes_times(payload) {
                     decide(&candidate, &mut decided, &prefix, &mut best);
                     let t = self.ns(pts);
                     if t > target {
@@ -1757,7 +1734,6 @@ impl MpegTsReader {
                     prefix.clear();
                     decided = false;
                 }
-            }
             if !decided {
                 prefix.extend_from_slice(payload);
                 if prefix.len() >= 16 * 1024 {
@@ -1808,6 +1784,7 @@ impl MpegTsReader {
         let mut skipped = 0i64;
         let mut flags_lie = false;
 
+        #[allow(clippy::too_many_arguments)]
         fn decide_unit(
             unit: &mut Option<(i64, Vec<u8>, bool)>,
             codec: Option<NalCodec>,
@@ -1888,11 +1865,10 @@ impl MpegTsReader {
             }
             if u.0 > keys.last().copied().unwrap_or(i64::MIN) {
                 keys.push(u.0);
-                if let Some(last) = last_params.as_ref() {
-                    if !params.is_empty() && &params != last {
+                if let Some(last) = last_params.as_ref()
+                    && !params.is_empty() && &params != last {
                         *pending_change = true;
                     }
-                }
                 let change = *pending_change && keys.len() > 1;
                 if change {
                     changes.push(u.0);
@@ -1982,8 +1958,8 @@ impl MpegTsReader {
                                 );
                             }
                         }
-                    } else if let Some(u) = &mut unit {
-                        if h.has_payload() {
+                    } else if let Some(u) = &mut unit
+                        && h.has_payload() {
                             u.1.extend_from_slice(&pkt[h.payload_start..h.payload_end]);
                             let full = u.1.len() >= 16 * 1024;
                             decide_unit(
@@ -2002,25 +1978,21 @@ impl MpegTsReader {
                                 progress,
                             );
                         }
-                    }
-                } else if pid == 0 || pid == pat_pmt {
-                    if h.has_payload() {
-                        if let Some(table) = self.section(&h, &pkt) {
+                } else if (pid == 0 || pid == pat_pmt)
+                    && h.has_payload()
+                        && let Some(table) = self.section(&h, &pkt) {
                             if pid == 0 {
                                 if let Some(next) = Self::parse_pat(&table) {
                                     pat_pmt = next;
                                 }
-                            } else if let Some((id, entries)) = self.pmt_entries(&table) {
-                                if !entries.is_empty() && id != identity {
+                            } else if let Some((id, entries)) = self.pmt_entries(&table)
+                                && !entries.is_empty() && id != identity {
                                     identity = id;
                                     adopt(&entries, &mut video_pid, &mut codec);
                                     unit = None;
                                     pending_change = true;
                                 }
-                            }
                         }
-                    }
-                }
                 i += step;
                 if stop {
                     break;

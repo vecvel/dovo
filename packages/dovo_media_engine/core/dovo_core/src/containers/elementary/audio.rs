@@ -22,15 +22,13 @@ pub fn open(source: Source, _head: &[u8], ext: &str) -> Option<Box<dyn Reader>> 
     if let Some(dtshd) = DtsHdFile::parse(&source, start) {
         start = dtshd.stream_start;
         end = dtshd.stream_end;
-        if let Some(format) = dtshd.substream_only {
-            if let Some(probe) = source.read(start, 16) {
-                if probe.starts_with(&[0x64, 0x58, 0x20, 0x25]) {
+        if let Some(format) = dtshd.substream_only
+            && let Some(probe) = source.read(start, 16)
+                && probe.starts_with(&[0x64, 0x58, 0x20, 0x25]) {
                     return header_audio_open(source, format, start, end);
                 }
-            }
-        }
     }
-    let probe_len = (end - start).min(256 * 1024).max(0) as usize;
+    let probe_len = (end - start).clamp(0, 256 * 1024) as usize;
     let bytes = source.read(start, probe_len)?;
     if let Some(thd) = truehd_open(source.clone(), &bytes, start, end) {
         return Some(thd);
@@ -54,11 +52,10 @@ pub fn open(source: Source, _head: &[u8], ext: &str) -> Option<Box<dyn Reader>> 
 fn first_frame(kind: FrameKind, b: &[u8], wanted: usize) -> Option<usize> {
     let limit = b.len().min(65536);
     for i in 0..limit {
-        if matches!(audio_frames::header(kind, b, i), Parse::Frame(_)) && run(kind, b, i, wanted) {
-            if kind != FrameKind::Mpeg || (b[i + 2] >> 4) != 0 || run(kind, b, i, 4 * wanted) {
+        if matches!(audio_frames::header(kind, b, i), Parse::Frame(_)) && run(kind, b, i, wanted)
+            && (kind != FrameKind::Mpeg || (b[i + 2] >> 4) != 0 || run(kind, b, i, 4 * wanted)) {
                 return Some(i);
             }
-        }
     }
     None
 }
@@ -103,24 +100,20 @@ fn id3_end(source: &Source) -> i64 {
 
 fn tag_start(source: &Source, after: i64) -> i64 {
     let mut end = source.size();
-    if end - after > 128 {
-        if let Some(t) = source.read(end - 128, 3) {
-            if t == b"TAG" {
+    if end - after > 128
+        && let Some(t) = source.read(end - 128, 3)
+            && t == b"TAG" {
                 end -= 128;
             }
-        }
-    }
-    if end - after > 32 {
-        if let Some(f) = source.read(end - 32, 32) {
-            if f.starts_with(b"APETAGEX") {
+    if end - after > 32
+        && let Some(f) = source.read(end - 32, 32)
+            && f.starts_with(b"APETAGEX") {
                 let size = io::u32_le(&f, 12) as i64;
                 let header = if io::u32_le(&f, 20) & 0x8000_0000 != 0 { 32 } else { 0 };
                 if io::add(size, header) <= end - after {
                     end -= size + header;
                 }
             }
-        }
-    }
     end
 }
 
@@ -153,8 +146,8 @@ impl DtsHdFile {
             match &b[0..8] {
                 b"STRMDATA" => stream = Some((payload, payload + size)),
                 b"AUPR-HDR" => {
-                    if size >= 19 {
-                        if let Some(a) = source.read(payload, 19) {
+                    if size >= 19
+                        && let Some(a) = source.read(payload, 19) {
                             let rate = ((a[3] as usize) << 16) | ((a[4] as usize) << 8) | (a[5] as usize);
                             let samples = ((a[10] as i64) << 8) | (a[11] as i64);
                             let mask = ((a[17] as u32) << 8) | (a[18] as u32);
@@ -163,7 +156,6 @@ impl DtsHdFile {
                                 format = Some(FrameKind::DtsSubstream { sample_rate: rate as f64, channels, samples });
                             }
                         }
-                    }
                 }
                 _ => {}
             }
@@ -198,7 +190,7 @@ impl HeaderAudioFramer {
     }
 
     fn frame_at(&mut self, at: i64) -> Option<(FrameHeader, usize)> {
-        let win_len = (self.end - at).min(32 * 1024).max(0) as usize;
+        let win_len = (self.end - at).clamp(0, 32 * 1024) as usize;
         let mut window = self.bytes.bytes(at, win_len).to_vec();
         if at + window.len() as i64 >= self.end {
             window.resize(window.len() + 32, 0);
@@ -237,8 +229,8 @@ impl Framer for HeaderAudioFramer {
         let mut skipped = 0i64;
         while self.offset < self.end {
             let at = self.offset;
-            if let Some((h, length)) = self.frame_at(at) {
-                if !self.resync || at + length as i64 >= self.end || self.frame_at(at + length as i64).is_some() {
+            if let Some((h, length)) = self.frame_at(at)
+                && (!self.resync || at + length as i64 >= self.end || self.frame_at(at + length as i64).is_some()) {
                     self.resync = false;
                     if !h.independent {
                         self.offset += length as i64;
@@ -251,7 +243,6 @@ impl Framer for HeaderAudioFramer {
                     self.samples += h.samples;
                     return Some(Frame { offset: at, size: length, ns, duration_ns, key: true, point, strip: h.strip });
                 }
-            }
             self.resync = true;
             self.offset += 1;
             skipped += 1;
@@ -264,7 +255,7 @@ impl Framer for HeaderAudioFramer {
 }
 
 fn header_audio_open(source: Source, kind: FrameKind, start: i64, end: i64) -> Option<Box<dyn Reader>> {
-    let head = source.read(start, (end - start).min(64 * 1024).max(0) as usize)?;
+    let head = source.read(start, (end - start).clamp(0, 64 * 1024) as usize)?;
     let h = match audio_frames::header(kind, &head, 0) {
         Parse::Frame(h) => h,
         _ => return None,
@@ -295,8 +286,8 @@ fn header_audio_open(source: Source, kind: FrameKind, start: i64, end: i64) -> O
     let mut frames: Option<i64> = None;
     let mut toc: Option<Vec<u8>> = None;
     let mut padding_samples = 0i64;
-    if kind == FrameKind::Mpeg {
-        if let Some(vbr) = Mp3InfoFrame::parse(&head, &h) {
+    if kind == FrameKind::Mpeg
+        && let Some(vbr) = Mp3InfoFrame::parse(&head, &h) {
             data_start = start + h.length as i64;
             frames = vbr.frames;
             toc = vbr.toc;
@@ -305,7 +296,6 @@ fn header_audio_open(source: Source, kind: FrameKind, start: i64, end: i64) -> O
                 padding_samples = (vbr.padding.unwrap_or(0) - 529).max(0);
             }
         }
-    }
     let (read_source, pass_source) = shared_sources(source.clone());
     let framer = Box::new(HeaderAudioFramer::new(read_source.clone(), kind, data_start, end));
     let frame_ns = h.duration_ns();
@@ -373,7 +363,7 @@ fn constant_frames(source: &Source, kind: FrameKind, start: i64, end: i64, first
     if kind == FrameKind::Adts {
         return false;
     }
-    let Some(raw) = source.read(start, (end - start).min(256 * 1024).max(0) as usize) else {
+    let Some(raw) = source.read(start, (end - start).clamp(0, 256 * 1024) as usize) else {
         return false;
     };
     let mut at = 0usize;
@@ -409,16 +399,14 @@ impl Packetizer for PaddedAudioPacketizer {
             return Vec::new();
         };
         let mut p = Packet { track, pts_ns: frame.ns, duration_ns: Some(frame.duration_ns), keyframe: true, data, ..Default::default() };
-        if self.padding_samples > 0 {
-            if let Some(total) = self.total_samples {
-                if self.sample_rate > 0.0 {
+        if self.padding_samples > 0
+            && let Some(total) = self.total_samples
+                && self.sample_rate > 0.0 {
                     let samples_here = clamped_i64((frame.duration_ns as f64 * self.sample_rate / 1e9).round());
                     if io::add(frame.point.index, samples_here) >= total {
                         p.discard_padding_ns = clamped_i64(self.padding_samples as f64 * 1e9 / self.sample_rate);
                     }
                 }
-            }
-        }
         vec![p]
     }
 }
@@ -459,7 +447,7 @@ impl Mp3InfoFrame {
             }
             if at + 24 <= b.len() && b[at..at + 4].iter().all(|c| c.is_ascii_alphabetic()) {
                 let d = at + 21;
-                info.delay = Some((((b[d] as i64) << 4) | ((b[d + 1] >> 4) as i64)) as i64);
+                info.delay = Some(((b[d] as i64) << 4) | ((b[d + 1] >> 4) as i64));
                 info.padding = Some((((b[d + 1] & 0x0F) as i64) << 8) | (b[d + 2] as i64));
             }
             return Some(info);
@@ -483,9 +471,9 @@ impl Mp3InfoFrame {
                     p += size;
                 }
             }
-            if table.len() > 2 {
-                if let Some(&total) = table.last() {
-                    if total > 0 {
+            if table.len() > 2
+                && let Some(&total) = table.last()
+                    && total > 0 {
                         info.toc = Some(
                             (0..100)
                                 .map(|slot| {
@@ -497,8 +485,6 @@ impl Mp3InfoFrame {
                                 .collect(),
                         );
                     }
-                }
-            }
             return Some(info);
         }
         None
@@ -797,8 +783,8 @@ fn flac_open(source: Source, start: i64) -> Option<Box<dyn Reader>> {
         if length > file_size - at - 4 {
             return None;
         }
-        if kind == 0 || kind == 3 {
-            if let Some(s) = source.read(at + 4, length as usize) {
+        if (kind == 0 || kind == 3)
+            && let Some(s) = source.read(at + 4, length as usize) {
                 if kind == 0 {
                     info = Some(s);
                 } else {
@@ -813,13 +799,11 @@ fn flac_open(source: Source, start: i64) -> Option<Box<dyn Reader>> {
                     }
                 }
             }
-        }
-        if kind != 1 && kind != 6 && length < (1 << 20) {
-            if let Some(mut block) = source.read(at, 4 + length as usize) {
+        if kind != 1 && kind != 6 && length < (1 << 20)
+            && let Some(mut block) = source.read(at, 4 + length as usize) {
                 block[0] &= 0x7F;
                 config.extend_from_slice(&block);
             }
-        }
         at += 4 + length;
         if last {
             break;
@@ -830,7 +814,7 @@ fn flac_open(source: Source, start: i64) -> Option<Box<dyn Reader>> {
         return None;
     }
     let max_block = (((s[2] as i64) << 8) | s[3] as i64).max(1);
-    let rate = (((s[10] as i64) << 12) | ((s[11] as i64) << 4) | ((s[12] >> 4) as i64)) as i64;
+    let rate = ((s[10] as i64) << 12) | ((s[11] as i64) << 4) | ((s[12] >> 4) as i64);
     let channels = (((s[12] >> 1) & 7) + 1) as i64;
     let bits = ((((s[12] & 1) << 4) | (s[13] >> 4)) + 1) as i64;
     let total = (((s[13] & 0x0F) as i64) << 32) | io::u32_be(&s, 14) as i64;

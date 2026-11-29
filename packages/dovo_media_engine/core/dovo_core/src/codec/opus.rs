@@ -156,7 +156,7 @@ pub fn parse_packet(p: &[u8], self_delimited: bool) -> Option<(i64, usize)> {
     }
     let mut at = pos as isize;
     for &s in &sizes {
-        if s < 0 || s > 1275 {
+        if !(0..=1275).contains(&s) {
             return None;
         }
         at += s;

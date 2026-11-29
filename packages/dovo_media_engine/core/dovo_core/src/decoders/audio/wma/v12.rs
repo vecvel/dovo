@@ -639,9 +639,9 @@ impl WmaDecoder {
         let n = self.coefs_end[bsize] - self.coefs_start;
         let mut coef_count = [n, n];
 
-        if self.use_noise_coding {
-            if let Some(ref gain_vlc) = self.gain_vlc {
-                for c in 0..self.channels {
+        if self.use_noise_coding
+            && let Some(ref gain_vlc) = self.gain_vlc {
+                for (c, coef_cnt) in coef_count.iter_mut().enumerate().take(self.channels) {
                     if !self.channel_coded[c] {
                         continue;
                     }
@@ -649,7 +649,7 @@ impl WmaDecoder {
                         let flag = gb.bit();
                         self.high_band_coded[c][i] = flag;
                         if flag {
-                            coef_count[c] = coef_count[c].saturating_sub(self.exponent_high_bands[bsize][i]);
+                            *coef_cnt = coef_cnt.saturating_sub(self.exponent_high_bands[bsize][i]);
                         }
                     }
                 }
@@ -675,7 +675,6 @@ impl WmaDecoder {
                     }
                 }
             }
-        }
 
         if self.block_len_bits == self.frame_len_bits || gb.bit() {
             for c in 0..self.channels {
@@ -699,11 +698,11 @@ impl WmaDecoder {
             }
         }
 
-        for c in 0..self.channels {
+        for (c, &coef_cnt) in coef_count.iter().enumerate().take(self.channels) {
             if self.channel_coded[c] {
                 let t = if c == 1 && self.ms_stereo { 1 } else { 0 };
                 self.coefs1[c][..self.block_len].fill(0.0);
-                if !self.decode_run_level(gb, t, c, coef_count[c], coef_bits) {
+                if !self.decode_run_level(gb, t, c, coef_cnt, coef_bits) {
                     return false;
                 }
             }
@@ -716,9 +715,9 @@ impl WmaDecoder {
         if self.version == 1 {
             norm *= ((self.block_len / 2) as f32).sqrt();
         }
-        for c in 0..self.channels {
+        for (c, &coef_cnt) in coef_count.iter().enumerate().take(self.channels) {
             if self.channel_coded[c] {
-                self.reconstruct(c, bsize, total_gain, norm, coef_count[c]);
+                self.reconstruct(c, bsize, total_gain, norm, coef_cnt);
             }
         }
 
@@ -883,8 +882,8 @@ impl WmaDecoder {
                 p *= w - lsp[j];
                 j += 2;
             }
-            p *= p * (2.0 - w);
-            q *= q * (2.0 + w);
+            p = p * (p * (2.0 - w));
+            q = q * (q * (2.0 + w));
             let v = 1.0 / (p + q).sqrt().sqrt();
             max_value = max_value.max(v);
             self.exponents[c][i] = v;

@@ -412,12 +412,11 @@ impl FlvReader {
                     None => true,
                     Some(k) => (self.states.get(&n).is_some_and(|s| s.aac) && k.codec_private.is_none()) || k.sample_rate == 0.0,
                 };
-                if needs {
-                    if let Some(t) = self.audio_track(&data, &unit, n) {
+                if needs
+                    && let Some(t) = self.audio_track(&data, &unit, n) {
                         discovered = discovered || known.is_none();
                         found.insert(n, t);
                     }
-                }
             }
         }
         *quiet_tags = if discovered { 0 } else { *quiet_tags + 1 };
@@ -468,23 +467,19 @@ impl FlvReader {
             }
         }
         self.states.insert(n, TrackState { aac: false, pending: None });
-        if let Some(record) = &t.codec_private {
-            if let Some(codec) = NalCodec::of(&t.codec_id) {
-                if let Some(info) = record_sequence_info(record, codec) {
+        if let Some(record) = &t.codec_private
+            && let Some(codec) = NalCodec::of(&t.codec_id)
+                && let Some(info) = record_sequence_info(record, codec) {
                     info.apply(&mut t);
                 }
-            }
-        }
-        if t.width == 0 && n == VIDEO_TRACK {
-            if let Some(size) = self.metadata_size {
+        if t.width == 0 && n == VIDEO_TRACK
+            && let Some(size) = self.metadata_size {
                 (t.width, t.height) = size;
             }
-        }
-        if let Some(rate) = self.metadata_frame_rate {
-            if rate > 0.0 && t.default_duration_ns.is_none() {
+        if let Some(rate) = self.metadata_frame_rate
+            && rate > 0.0 && t.default_duration_ns.is_none() {
                 t.default_duration_ns = Some(io::ns(1_000_000_000.0 / rate));
             }
-        }
         Some(t)
     }
 
@@ -511,54 +506,49 @@ impl FlvReader {
                 "Opus" => {
                     t.codec_id = "A_OPUS".into();
                     t.codec_private = start.clone();
-                    if let Some(head) = &start {
-                        if head.len() >= 19 {
+                    if let Some(head) = &start
+                        && head.len() >= 19 {
                             t.channels = head[9] as i64;
                             t.sample_rate = 48000.0;
                             t.codec_delay_ns = io::u16_le(head, 10) as i64 * 1_000_000_000 / 48000;
                         }
-                    }
                 }
                 "fLaC" => {
                     t.codec_id = "A_FLAC".into();
                     // The sequence start is the STREAMINFO block's body (or the signature and the
                     // block): the track keeps the signature and the block, as Matroska does.
                     let mut config = start.clone();
-                    if let Some(s) = &start {
-                        if s.len() == 34 {
+                    if let Some(s) = &start
+                        && s.len() == 34 {
                             let mut c = b"fLaC".to_vec();
                             c.extend_from_slice(&[0x80, 0, 0, 34]);
                             c.extend_from_slice(s);
                             config = Some(c);
                         }
-                    }
                     t.codec_private = config.clone();
-                    if let Some(s) = &config {
-                        if s.len() >= 42 && s.starts_with(b"fLaC") {
+                    if let Some(s) = &config
+                        && s.len() >= 42 && s.starts_with(b"fLaC") {
                             let info = &s[8..42];
                             t.sample_rate = ((info[10] as i64) << 12 | (info[11] as i64) << 4 | (info[12] >> 4) as i64) as f64;
                             t.channels = ((info[12] >> 1) & 7) as i64 + 1;
                             t.bit_depth = Some(((info[12] & 1) << 4 | info[13] >> 4) as i64 + 1);
                         }
-                    }
                 }
                 "ac-3" | "ec-3" => {
                     t.codec_id = if four_cc == "ac-3" { "A_AC3" } else { "A_EAC3" }.into();
-                    if unit.packet_type == 1 {
-                        if let Some(h) = audio_header(FrameKind::Ac3, &d[unit.payload.clone()]) {
+                    if unit.packet_type == 1
+                        && let Some(h) = audio_header(FrameKind::Ac3, &d[unit.payload.clone()]) {
                             t.sample_rate = h.sample_rate;
                             t.channels = h.channels;
                         }
-                    }
                 }
                 ".mp3" => {
                     t.codec_id = "A_MPEG/L3".into();
-                    if unit.packet_type == 1 {
-                        if let Some(h) = audio_header(FrameKind::Mpeg, &d[unit.payload.clone()]) {
+                    if unit.packet_type == 1
+                        && let Some(h) = audio_header(FrameKind::Mpeg, &d[unit.payload.clone()]) {
                             t.sample_rate = h.sample_rate;
                             t.channels = h.channels;
                         }
-                    }
                 }
                 _ => t.codec_id = format!("A_FLV/{four_cc}"),
             }
@@ -577,11 +567,10 @@ impl FlvReader {
                     if d.len() > 2 && d[1] == 0 {
                         t.codec_private = Some(d[2..].to_vec());
                         // The tag's channel flag is fixed for AAC (stereo): the config tells.
-                        if let Some(info) = aac::asc_info(&d[2..]) {
-                            if info.channels > 0 {
+                        if let Some(info) = aac::asc_info(&d[2..])
+                            && info.channels > 0 {
                                 t.channels = info.channels;
                             }
-                        }
                     }
                 }
                 2 | 14 => {
@@ -612,21 +601,19 @@ impl FlvReader {
             return;
         }
         let Some(Amf0::Object(fields)) = r.value() else { return };
-        if let Some(Amf0::Number(seconds)) = fields.get("duration") {
-            if *seconds > 0.0 {
+        if let Some(Amf0::Number(seconds)) = fields.get("duration")
+            && *seconds > 0.0 {
                 self.duration_ns = io::ns(seconds * 1_000_000_000.0);
             }
-        }
-        if let (Some(Amf0::Number(w)), Some(Amf0::Number(h))) = (fields.get("width"), fields.get("height")) {
-            if *w > 0.0 && *h > 0.0 {
+        if let (Some(Amf0::Number(w)), Some(Amf0::Number(h))) = (fields.get("width"), fields.get("height"))
+            && *w > 0.0 && *h > 0.0 {
                 self.metadata_size = Some((io::int(*w), io::int(*h)));
             }
-        }
         if let Some(Amf0::Number(rate)) = fields.get("framerate") {
             self.metadata_frame_rate = Some(*rate);
         }
-        if let Some(Amf0::Object(index)) = fields.get("keyframes") {
-            if let (Some(Amf0::Array(times)), Some(Amf0::Array(positions))) = (index.get("times"), index.get("filepositions")) {
+        if let Some(Amf0::Object(index)) = fields.get("keyframes")
+            && let (Some(Amf0::Array(times)), Some(Amf0::Array(positions))) = (index.get("times"), index.get("filepositions")) {
                 for (t, p) in times.iter().zip(positions.iter()) {
                     let (Amf0::Number(seconds), Amf0::Number(offset)) = (t, p) else { continue };
                     if *offset <= 0.0 {
@@ -637,7 +624,6 @@ impl FlvReader {
                 self.keyframes.sort_by_key(|k| k.0);
                 self.keyframes_scanned = !self.keyframes.is_empty();
             }
-        }
     }
 
     /// The last tag's time, found through the trailing PreviousTagSize.
@@ -766,14 +752,13 @@ impl FlvReader {
         let has_video = self.tracks.iter().any(|t| t.kind == TrackKind::Video);
         self.cursor.seek(self.first_tag);
         while let Some(tag) = self.read_tag() {
-            if tag.kind == 9 || (!has_video && tag.kind == 8) {
-                if let Some(first) = self.cursor.peek(1).map(|b| b[0]) {
+            if (tag.kind == 9 || (!has_video && tag.kind == 8))
+                && let Some(first) = self.cursor.peek(1).map(|b| b[0]) {
                     let frame = if first & 0x80 != 0 { (first >> 4) & 7 } else { first >> 4 };
                     if tag.kind == 8 || frame == 1 {
                         self.keyframes.push((tag.time_ms * 1_000_000, tag.offset));
                     }
                 }
-            }
             self.skip_past(&tag);
         }
     }
@@ -858,8 +843,8 @@ impl Reader for FlvReader {
             return Some(p);
         }
         while let Some(tag) = self.read_tag() {
-            if tag.size > 0 && (tag.kind == 8 || tag.kind == 9) {
-                if let Some(data) = self.cursor.read(tag.size) {
+            if tag.size > 0 && (tag.kind == 8 || tag.kind == 9)
+                && let Some(data) = self.cursor.read(tag.size) {
                     let video = tag.kind == 9;
                     for unit in units(&data, video) {
                         let n = number(video, unit.track_id);
@@ -870,7 +855,6 @@ impl Reader for FlvReader {
                         }
                     }
                 }
-            }
             self.skip_past(&tag);
             if let Some(p) = self.queued.pop_front() {
                 return Some(p);

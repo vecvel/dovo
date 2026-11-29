@@ -53,11 +53,10 @@ fn wave(source: Source, sixty_four: bool) -> Option<Box<dyn Reader>> {
             fmt = source.read(at + 8, size.clamp(0, 4096) as usize);
         } else if id == b"data" {
             data_start = Some(at + 8);
-            if size == 0xFFFF_FFFF {
-                if let Some(d64) = ds64_data {
+            if size == 0xFFFF_FFFF
+                && let Some(d64) = ds64_data {
                     size = d64;
                 }
-            }
             if size == 0 || size == 0xFFFF_FFFF || size > file_size - at - 8 {
                 size = file_size - at - 8;
             }
@@ -80,11 +79,10 @@ fn wave(source: Source, sixty_four: bool) -> Option<Box<dyn Reader>> {
         return None;
     }
     let (track, framing) = riff::riff_audio(&fmt)?;
-    if track.codec_id == "A_PCM/INT/LIT" && track.channels == 2 && track.bit_depth == Some(16) {
-        if let Some(spdif) = iec61937::open(source.clone(), data_start, data_size, track.sample_rate) {
+    if track.codec_id == "A_PCM/INT/LIT" && track.channels == 2 && track.bit_depth == Some(16)
+        && let Some(spdif) = iec61937::open(source.clone(), data_start, data_size, track.sample_rate) {
             return Some(spdif);
         }
-    }
     let block_align = if fmt.len() >= 14 { io::u16_le(&fmt, 12) as i64 } else { 0 };
     build_reader(source, track, framing, data_start, data_size, block_align)
 }
@@ -147,7 +145,7 @@ fn aiff(source: Source, compressed: bool) -> Option<Box<dyn Reader>> {
                     ..Default::default()
                 };
                 let bits = io::u16_be(&c, 6) as i64;
-                let mut kind = [b'N', b'O', b'N', b'E'];
+                let mut kind = *b"NONE";
                 if compressed && c.len() >= 22 {
                     kind.copy_from_slice(&c[18..22]);
                 }
@@ -182,13 +180,12 @@ fn aiff(source: Source, compressed: bool) -> Option<Box<dyn Reader>> {
                 bytes_per_frame = io::mul(t.channels, (t.bit_depth.unwrap_or(bits) + 7) / 8);
                 track = Some(t);
             }
-        } else if id == b"SSND" && size >= 8 {
-            if let Some(body) = source.read(at + 8, 8) {
+        } else if id == b"SSND" && size >= 8
+            && let Some(body) = source.read(at + 8, 8) {
                 let offset = io::u32_be(&body, 0) as i64;
                 data_start = Some(io::add(at + 16, offset));
                 data_size = size - 8 - offset;
             }
-        }
         at = io::add(at, 8 + size + (size & 1));
     }
     let mut t = track?;
@@ -316,7 +313,7 @@ fn caf(source: Source) -> Option<Box<dyn Reader>> {
         }
     }
     if let Some(table) = packet_table.filter(|p| p.len() >= 24) {
-        let count = (io::u64_be(&table, 0) as i64).min(50_000_000).max(0) as usize;
+        let count = (io::u64_be(&table, 0) as i64).clamp(0, 50_000_000) as usize;
         let priming = io::u32_be(&table, 16) as i64;
         let remainder = io::u32_be(&table, 20) as i64;
         let mut sizes = Vec::new();
@@ -346,7 +343,7 @@ fn caf(source: Source) -> Option<Box<dyn Reader>> {
     if bytes_per_packet == 0 || frames_per_packet == 0 {
         return None;
     }
-    let count = (data_size / bytes_per_packet as i64).min(50_000_000).max(0) as usize;
+    let count = (data_size / bytes_per_packet as i64).clamp(0, 50_000_000) as usize;
     table_reader(source, t, data_start, vec![bytes_per_packet; count], vec![frames_per_packet; count], 0)
 }
 
@@ -409,8 +406,8 @@ fn build_reader(source: Source, mut t: Track, framing: Option<FrameKind>, start:
     if let Some(kind) = framing {
         let mut framer = HeaderAudioFramer::new(source.clone(), kind, start, io::add(start, size));
         let first = framer.next_frame()?;
-        if let Some(header) = source.read(first.offset, first.size.min(64 * 1024)) {
-            if let Parse::Frame(h) = audio_frames::header(kind, &header, 0) {
+        if let Some(header) = source.read(first.offset, first.size.min(64 * 1024))
+            && let Parse::Frame(h) = audio_frames::header(kind, &header, 0) {
                 t.sample_rate = h.sample_rate;
                 t.channels = h.channels;
                 t.codec_id = h.codec_id;
@@ -418,7 +415,6 @@ fn build_reader(source: Source, mut t: Track, framing: Option<FrameKind>, start:
                     t.codec_private = h.config;
                 }
             }
-        }
         framer.restart(SeekPoint::start());
         let index = Arc::new(SeekIndex::new(400_000_000));
         let duration = index.build_now(Box::new(HeaderAudioFramer::new(source.clone(), kind, start, io::add(start, size))));

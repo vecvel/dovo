@@ -67,7 +67,7 @@ impl LatmFramer {
         self.split();
     }
 
-    pub fn next(&mut self) -> Option<LatmFrame> {
+    pub fn next_frame(&mut self) -> Option<LatmFrame> {
         self.ready.pop_front()
     }
 
@@ -414,12 +414,12 @@ mod tests {
 
         let mut f = LatmFramer::new();
         f.push(&loas, Some(100_000));
-        let frame = f.next().unwrap();
+        let frame = f.next_frame().unwrap();
         assert_eq!(frame.data, vec![0xaa, 0xbb, 0xcc]);
         assert_eq!(frame.config, vec![0x11, 0x90]);
         assert_eq!(frame.sample_rate, 48000.0);
         assert_eq!(frame.channels, 2);
         assert_eq!(frame.pts_ns, Some(100_000));
-        assert!(f.next().is_none());
+        assert!(f.next_frame().is_none());
     }
 }

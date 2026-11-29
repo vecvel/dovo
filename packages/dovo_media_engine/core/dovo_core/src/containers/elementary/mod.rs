@@ -32,11 +32,10 @@ pub fn clamped_i64(v: f64) -> i64 {
 
 /// Frame length for a rate, defaulting to 29.97 for 480-line pictures and 25 otherwise.
 pub fn frame_ns(rate: Option<f64>, _width: i64, height: i64) -> i64 {
-    if let Some(r) = rate {
-        if r > 1.0 && r < 1000.0 {
+    if let Some(r) = rate
+        && r > 1.0 && r < 1000.0 {
             return (1e9 / r).round() as i64;
         }
-    }
     if height == 480 || height == 486 { 33_366_667 } else { 40_000_000 }
 }
 
@@ -199,8 +198,8 @@ impl SeekIndex {
                 if cancelled.load(Ordering::Relaxed) {
                     return;
                 }
-                if frame.key {
-                    if let Ok(mut state) = inner.0.lock() {
+                if frame.key
+                    && let Ok(mut state) = inner.0.lock() {
                         if let Some(&last) = state.points.last() {
                             if frame.point.offset > last.offset && frame.point.ns >= io::add(last.ns, spacing_ns) {
                                 state.points.push(frame.point);
@@ -209,15 +208,13 @@ impl SeekIndex {
                             state.points.push(frame.point);
                         }
                     }
-                }
                 last_ns = last_ns.max(io::add(frame.ns, frame.duration_ns));
                 count += 1;
-                if count & 63 == 0 {
-                    if let Ok(mut state) = inner.0.lock() {
+                if count & 63 == 0
+                    && let Ok(mut state) = inner.0.lock() {
                         state.reached_ns = state.reached_ns.max(frame.ns);
                         inner.1.notify_all();
                     }
-                }
             }
             if let Ok(mut state) = inner.0.lock() {
                 state.complete = true;

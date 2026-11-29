@@ -1,4 +1,5 @@
 //! CELT inverse MDCT and pitch post-filter (RFC 6716 section 4.3.7).
+#![allow(clippy::approx_constant)]
 
 use super::tables;
 
@@ -19,13 +20,13 @@ const BIT_REVERSE: [&[i32]; 4] = [
 const MDCT_OFFSETS: [usize; 4] = [0, 960, 1440, 1680];
 
 const COMB_GAINS: [(f32, f32, f32); 3] = [
-    (0.3066406250, 0.2170410156, 0.1296386719),
-    (0.4638671875, 0.2680664062, 0.0),
-    (0.7998046875, 0.1000976562, 0.0),
+    (0.306_640_63, 0.217_041_02, 0.129_638_67),
+    (0.463_867_2, 0.268_066_4, 0.0),
+    (0.799_804_7, 0.100_097_656, 0.0),
 ];
 
 fn butterfly2(f: &mut [f32], n: usize) {
-    let tw = 0.7071067812f32;
+    let tw = 0.707_106_77_f32;
     for k in 0..n {
         let o = &mut f[k * 16..k * 16 + 16];
         let mut tr = o[8];

@@ -155,8 +155,8 @@ impl RiffVideo {
             }
             Some(Sniffed::Mpeg4 { config }) => {
                 t.codec_id = "V_MPEG4/ISO/ASP".to_string();
-                if let Some(config) = config {
-                    if let Some(vol) = m4v::Vol::first_in(&config) {
+                if let Some(config) = config
+                    && let Some(vol) = m4v::Vol::first_in(&config) {
                         t.codec_private = Some(config);
                         if vol.width > 0 && vol.height > 0 {
                             t.width = vol.width;
@@ -167,7 +167,6 @@ impl RiffVideo {
                             t.display_height = Some(t.height);
                         }
                     }
-                }
                 RiffVideo { track: t, framing: NalFraming::Opaque, params: None, sniffed: true }
             }
             Some(Sniffed::H263) => {

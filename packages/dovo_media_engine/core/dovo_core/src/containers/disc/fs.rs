@@ -174,7 +174,7 @@ impl ByteSource for ExtentSource {
         let mut lo = 0usize;
         let mut hi = self.starts.len() - 1;
         while lo < hi {
-            let mid = (lo + hi + 1) / 2;
+            let mid = (lo + hi).div_ceil(2);
             if self.starts[mid] <= offset {
                 lo = mid;
             } else {
@@ -305,16 +305,14 @@ impl DiscLocation {
             return None;
         }
         let name = path.file_name().and_then(|s| s.to_str()).map(|s| s.to_ascii_uppercase()).unwrap_or_default();
-        if name == "BDMV" || name == "VIDEO_TS" {
-            if let Some(parent) = path.parent() {
-                if let Some(found) = Self::locate(
+        if (name == "BDMV" || name == "VIDEO_TS")
+            && let Some(parent) = path.parent()
+                && let Some(found) = Self::locate(
                     Arc::new(FolderDiscFileSystem::new(parent.to_path_buf())),
                     parent.to_string_lossy().into_owned(),
                 ) {
                     return Some(found);
                 }
-            }
-        }
         Self::locate(Arc::new(FolderDiscFileSystem::new(path.to_path_buf())), path.to_string_lossy().into_owned())
     }
 

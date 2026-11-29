@@ -283,7 +283,7 @@ impl Vlc {
     pub fn from_pairs(pairs: &[i32], offset: i32, bits: usize) -> Self {
         let mut lengths = Vec::with_capacity(pairs.len() / 2);
         let mut symbols = Vec::with_capacity(pairs.len() / 2);
-        for chunk in pairs.chunks_exact(2) {
+        for chunk in pairs.as_chunks::<2>().0 {
             symbols.push(chunk[0]);
             lengths.push(chunk[1] as u8);
         }

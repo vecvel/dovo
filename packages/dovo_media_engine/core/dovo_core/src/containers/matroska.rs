@@ -401,17 +401,13 @@ impl MatroskaReader {
             }
             offset = end;
         }
-        if self.tracks.is_empty() {
-            if let Some(fc) = self.first_cluster {
-                if let Some(at) = self.tracks_offset.or_else(|| self.find_tracks(fc)) {
-                    if let Some(e) = self.element(at) {
-                        if e.id == id::TRACKS {
+        if self.tracks.is_empty()
+            && let Some(fc) = self.first_cluster
+                && let Some(at) = self.tracks_offset.or_else(|| self.find_tracks(fc))
+                    && let Some(e) = self.element(at)
+                        && e.id == id::TRACKS {
                             self.parse_tracks(e);
                         }
-                    }
-                }
-            }
-        }
         if self.first_cluster.is_none() || self.tracks.is_empty() {
             return false;
         }
@@ -434,11 +430,10 @@ impl MatroskaReader {
             }
         }
         for t in &mut self.tracks {
-            if let Some(&start) = first.get(&t.number) {
-                if start > 0 && start <= t.codec_delay_ns + 1_000_000 {
+            if let Some(&start) = first.get(&t.number)
+                && start > 0 && start <= t.codec_delay_ns + 1_000_000 {
                     t.codec_delay_ns += start;
                 }
-            }
         }
         self.pending.clear();
         for interleave in self.real_audio.values_mut() {
@@ -535,32 +530,27 @@ impl MatroskaReader {
                     _ => {}
                 }
             }
-            if let Some(bcp) = bcp47 {
-                if !bcp.is_empty() {
+            if let Some(bcp) = bcp47
+                && !bcp.is_empty() {
                     t.language = Some(bcp);
                 }
-            }
             if let Some(primary) = t
                 .language
                 .as_deref()
                 .and_then(|s| s.split(['-', '_']).next())
                 .map(str::to_ascii_lowercase)
-            {
-                if matches!(primary.as_str(), "und" | "mul" | "zxx" | "mis") {
+                && matches!(primary.as_str(), "und" | "mul" | "zxx" | "mis") {
                     t.language = None;
                 }
-            }
-            if t.codec_id == "A_OPUS" && t.codec_delay_ns == 0 {
-                if let Some(head) = t.codec_private.as_deref() {
-                    if head.len() >= 19 && head.starts_with(b"OpusHead") {
+            if t.codec_id == "A_OPUS" && t.codec_delay_ns == 0
+                && let Some(head) = t.codec_private.as_deref()
+                    && head.len() >= 19 && head.starts_with(b"OpusHead") {
                         let pre_skip = io::u16_le(head, 10) as i64;
                         if pre_skip > 0 {
                             t.codec_delay_ns = pre_skip * 1_000_000_000 / 48000;
                             self.pre_skip_from_head.insert(t.number);
                         }
                     }
-                }
-            }
             if let Some(scope) = self.pending_deflate_scope.take() {
                 if (scope & 1) != 0 {
                     if self.pending_lzo {
@@ -569,8 +559,8 @@ impl MatroskaReader {
                         self.deflated.insert(t.number);
                     }
                 }
-                if (scope & 2) != 0 {
-                    if let Some(config) = t.codec_private.as_deref() {
+                if (scope & 2) != 0
+                    && let Some(config) = t.codec_private.as_deref() {
                         let plain = if self.pending_lzo {
                             lzo::decompress(config, 64 << 20)
                         } else {
@@ -582,7 +572,6 @@ impl MatroskaReader {
                             t.unsupported_encoding = true;
                         }
                     }
-                }
             }
             if t.kind == TrackKind::Audio && matches!(t.codec_id.as_str(), "A_REAL/COOK" | "A_REAL/ATRC" | "A_REAL/SIPR" | "A_REAL/28_8")
             {
@@ -663,13 +652,11 @@ impl MatroskaReader {
         ];
         if bytes.iter().all(|b| b.is_ascii()) {
             let four_cc: String = bytes.iter().map(|&b| b as char).collect();
-            if four_cc == "dvcC" || four_cc == "dvvC" {
-                if let Some(extra) = extra {
-                    if extra.len() >= 4 {
+            if (four_cc == "dvcC" || four_cc == "dvvC")
+                && let Some(extra) = extra
+                    && extra.len() >= 4 {
                         t.dolby_vision = Some((four_cc, extra));
                     }
-                }
-            }
         }
     }
 
@@ -689,20 +676,18 @@ impl MatroskaReader {
                     id::FILE_NAME => name = self.string(c),
                     id::FILE_MIME_TYPE => mime = self.string(c),
                     id::FILE_DATA => {
-                        if let Some(size) = c.size {
-                            if (0..32 * 1024 * 1024).contains(&size) {
+                        if let Some(size) = c.size
+                            && (0..32 * 1024 * 1024).contains(&size) {
                                 data = self.source.read(c.data_start, size as usize);
                             }
-                        }
                     }
                     _ => {}
                 }
             }
-            if let Some(data) = data {
-                if Self::is_font(&name, &mime) {
+            if let Some(data) = data
+                && Self::is_font(&name, &mime) {
                     out.push(Attachment { name, mime, data });
                 }
-            }
         }
         out
     }
@@ -817,14 +802,12 @@ impl MatroskaReader {
             return;
         }
         self.cues_loaded = true;
-        if let Some(cues_offset) = self.cues_offset {
-            if let Some(e) = self.element(cues_offset) {
-                if e.id == id::CUES {
+        if let Some(cues_offset) = self.cues_offset
+            && let Some(e) = self.element(cues_offset)
+                && e.id == id::CUES {
                     self.parse_cues(e);
                     return;
                 }
-            }
-        }
         let mut offset = self.first_cluster.unwrap_or(self.segment_start);
         let mut steps = 0usize;
         while offset < self.segment_end && steps < 200_000 {
@@ -955,11 +938,10 @@ impl MatroskaReader {
             }
             if let Some(found) = chunk.windows(4).position(|w| w == MARKER) {
                 let candidate = at + found as i64;
-                if let Some(e) = self.element(candidate) {
-                    if e.size.is_none_or(|s| s > 0) {
+                if let Some(e) = self.element(candidate)
+                    && e.size.is_none_or(|s| s > 0) {
                         return Some(candidate);
                     }
-                }
                 at = candidate + 1;
             } else {
                 at += (count.saturating_sub(3)).max(1) as i64;
@@ -1000,11 +982,10 @@ impl MatroskaReader {
                 _ => {}
             }
         }
-        if let Some(block) = block {
-            if let Some(size) = block.size {
+        if let Some(block) = block
+            && let Some(size) = block.size {
                 self.read_block(block.data_start, size, false, Some(!referenced), duration_ticks, discard_padding_ns, additional);
             }
-        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1019,7 +1000,7 @@ impl MatroskaReader {
         additional: Option<Vec<u8>>,
     ) {
         if let Some(filter) = &self.track_filter {
-            let Some(head) = self.source.read(start, size.min(8).max(0) as usize) else { return };
+            let Some(head) = self.source.read(start, size.clamp(0, 8) as usize) else { return };
             let Some(&first) = head.first() else { return };
             let mut length = 1usize;
             let mut mask = 0x80u8;
@@ -1171,11 +1152,10 @@ impl MatroskaReader {
                 if discard_padding_ns > 0 {
                     packet.discard_padding_ns = discard_padding_ns;
                 }
-                if frame_count == 1 {
-                    if let Some(stated) = block_duration_ns {
+                if frame_count == 1
+                    && let Some(stated) = block_duration_ns {
                         packet.stated_duration = Some((stated, 2 * self.timestamp_scale));
                     }
-                }
             }
             self.pending.push_back(packet);
         }
@@ -1221,13 +1201,11 @@ impl Reader for MatroskaReader {
 
     fn attachments(&self) -> &[Attachment] {
         self.attachments_cell.get_or_init(|| {
-            if let Some(offset) = self.attachments_offset {
-                if let Some(e) = self.element(offset) {
-                    if e.id == id::ATTACHMENTS {
+            if let Some(offset) = self.attachments_offset
+                && let Some(e) = self.element(offset)
+                    && e.id == id::ATTACHMENTS {
                         return self.parse_attachments(e);
                     }
-                }
-            }
             Vec::new()
         })
     }
@@ -1255,11 +1233,10 @@ impl Reader for MatroskaReader {
             return Some(p);
         }
         while self.position < self.segment_end {
-            if let Some(end) = self.cluster_end {
-                if self.position >= end {
+            if let Some(end) = self.cluster_end
+                && self.position >= end {
                     self.cluster_end = None;
                 }
-            }
             let e = match self.element(self.position) {
                 Some(e) if self.is_plausible(e) => e,
                 _ => {

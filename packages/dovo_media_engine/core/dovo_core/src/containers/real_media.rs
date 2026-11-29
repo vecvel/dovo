@@ -308,10 +308,10 @@ impl RealMediaReader {
                 self.cursor.skip(4);
             }
             let entry_size = if version == 0 { 14 } else { 18 };
-            if self.streams.contains_key(&stream) && count > 0 {
-                if let Some(bytes_needed) = count.checked_mul(entry_size) {
-                    if (bytes_needed as i64) <= self.cursor.remaining() {
-                        if let Some(body) = self.cursor.read(bytes_needed) {
+            if self.streams.contains_key(&stream) && count > 0
+                && let Some(bytes_needed) = count.checked_mul(entry_size)
+                    && (bytes_needed as i64) <= self.cursor.remaining()
+                        && let Some(body) = self.cursor.read(bytes_needed) {
                             let mut list: Vec<(i64, i64)> = Vec::with_capacity(count);
                             for k in 0..count {
                                 let e = k * entry_size;
@@ -334,9 +334,6 @@ impl RealMediaReader {
                                 self.keyframes.insert(stream, list);
                             }
                         }
-                    }
-                }
-            }
             if next <= offset {
                 return;
             }
@@ -638,7 +635,7 @@ impl RealMediaReader {
             let height = a.sub_packet_height.max(1) as i64;
             let block = row_index / height;
             let frame_size = a.codec_frame_size();
-            let frames_per_block = if frame_size > 0 { (a.frame_size * a.sub_packet_height / frame_size) as i64 } else { 0 };
+            let frames_per_block = (a.frame_size * a.sub_packet_height).checked_div(frame_size).unwrap_or(0) as i64;
             let first = (row_index % height) == 0;
             let time_ms = io::mul(block * frames_per_block, a.frame_duration_ns()) / 1_000_000;
             self.audio(&row, time_ms, first, 0, a);
@@ -661,17 +658,16 @@ impl RealMediaReader {
         self.cursor.seek(self.data_start);
         let mut found: BTreeMap<i64, Vec<(i64, i64)>> = BTreeMap::new();
         while let Some(h) = self.next_header() {
-            if h.keyframe {
-                if let Some(s) = self.streams.get(&h.stream) {
+            if h.keyframe
+                && let Some(s) = self.streams.get(&h.stream) {
                     let mut starts = true;
-                    if s.track.kind == TrackKind::Video {
-                        if let Some(b) = self.cursor.peek(h.header_length + 2) {
+                    if s.track.kind == TrackKind::Video
+                        && let Some(b) = self.cursor.peek(h.header_length + 2) {
                             let first = b[h.header_length];
                             if (first & 0x40) == 0 {
                                 starts = (b[h.header_length + 1] & 0x7F) == 1;
                             }
                         }
-                    }
                     if starts {
                         let ns = h.time_ms * 1_000_000;
                         let list = found.entry(h.stream).or_default();
@@ -680,7 +676,6 @@ impl RealMediaReader {
                         }
                     }
                 }
-            }
             self.cursor.seek(h.offset + h.length as i64);
         }
         for (stream, list) in found {
@@ -711,7 +706,7 @@ impl Reader for RealMediaReader {
             let frame_ns = a.frame_duration_ns().max(1);
             if a.is_block_interleaved() {
                 let frame_size = a.codec_frame_size();
-                let frames_per_block = if frame_size > 0 { (a.frame_size * a.sub_packet_height / frame_size).max(1) } else { 1 };
+                let frames_per_block = (a.frame_size * a.sub_packet_height).checked_div(frame_size).unwrap_or(1).max(1);
                 let block = ns.max(0) / io::mul(frame_ns, frames_per_block as i64).max(1);
                 let byte_offset = io::mul(block, (a.frame_size * a.sub_packet_height) as i64);
                 self.cursor.seek(self.data_end.min(io::add(self.data_start, byte_offset)));

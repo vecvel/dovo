@@ -123,7 +123,7 @@ pub fn tx3g(b: &[u8], defaults: Option<&Tx3gDefaults>) -> String {
 
 fn decode_utf16(bytes: &[u8], big_endian: bool) -> String {
     let units: Vec<u16> = bytes
-        .chunks_exact(2)
+        .as_chunks::<2>().0.iter()
         .map(|c| if big_endian { u16::from_be_bytes([c[0], c[1]]) } else { u16::from_le_bytes([c[0], c[1]]) })
         .collect();
     String::from_utf16_lossy(&units)
@@ -641,11 +641,10 @@ impl<'a> TtmlReader<'a> {
             ("t", if self.tick_rate > 0.0 { 1.0 / self.tick_rate } else { 1.0 }),
         ];
         for (suffix, scale) in units {
-            if let Some(num) = s.strip_suffix(suffix) {
-                if let Ok(v) = num.parse::<f64>() {
+            if let Some(num) = s.strip_suffix(suffix)
+                && let Ok(v) = num.parse::<f64>() {
                     return Some((v * scale * 1e9) as i64);
                 }
-            }
         }
         s.parse::<f64>().ok().map(|v| (v * 1e9) as i64)
     }
@@ -654,11 +653,10 @@ impl<'a> TtmlReader<'a> {
         let mut style = inherited.clone();
         let region_attr = e.attribute("region");
         let region = region_attr.or(inherited_region);
-        if region_attr.is_some() {
-            if let Some(r) = region.and_then(|id| self.regions.get(id)) {
+        if region_attr.is_some()
+            && let Some(r) = region.and_then(|id| self.regions.get(id)) {
                 style.merge(r);
             }
-        }
         for r in Self::refs(e) {
             style.merge(&self.resolve(&r, 0));
         }
@@ -745,12 +743,11 @@ impl<'a> TtmlReader<'a> {
             if text.is_empty() {
                 continue;
             }
-            if let Some(last) = cues.last_mut() {
-                if last.end_ns == start && last.text == text {
+            if let Some(last) = cues.last_mut()
+                && last.end_ns == start && last.text == text {
                     last.end_ns = stop;
                     continue;
                 }
-            }
             cues.push(TtmlCue { start_ns: start, end_ns: stop, text });
         }
     }
@@ -772,11 +769,10 @@ impl<'a> TtmlReader<'a> {
             if r.style.underline == Some(true) {
                 tags.push_str("\\u1");
             }
-            if let Some(c) = r.style.colour {
-                if c != 0xFF_FFFF {
+            if let Some(c) = r.style.colour
+                && c != 0xFF_FFFF {
                     tags.push_str(&format!("\\c{}", webvtt::colour_ass(c)));
                 }
-            }
             let last = lines.last_mut().unwrap();
             if !tags.is_empty() {
                 last.push('{');

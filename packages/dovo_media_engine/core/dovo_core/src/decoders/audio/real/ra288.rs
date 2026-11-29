@@ -54,8 +54,8 @@ impl RealAudio288Decoder {
         energy = energy.max(5.0 / ((1u32 << 24) as f32));
         self.gains.copy_within(29..38, 28);
         self.gains[37] = (10.0 * (energy as f64).log10()) as f32 + (10.0 * (((1u32 << 24) as f64) / 5.0).log10() - 32.0) as f32;
-        for n in 0..5 {
-            let mut v = excitation[n];
+        for (n, &exc) in excitation.iter().enumerate() {
+            let mut v = exc;
             for i in 1..=36 {
                 v -= self.speech_lpc[i - 1] * self.speech[106 + n - i];
             }
@@ -63,6 +63,7 @@ impl RealAudio288Decoder {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn update(
         history: &mut [f32],
         recursive: &mut [f32],

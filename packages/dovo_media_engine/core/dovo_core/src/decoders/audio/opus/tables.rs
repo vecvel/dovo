@@ -1,4 +1,5 @@
 //! Normative Opus (RFC 6716 / RFC 8251) tables.
+#![allow(clippy::approx_constant)]
 
 pub const SILK_TYPE_OFFSET_VAD: &[u8] = &[
     232, 158, 10, 0,

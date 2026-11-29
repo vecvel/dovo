@@ -184,14 +184,14 @@ impl Mdct {
         self.dct4(input);
         let m = self.half;
         let q = m / 2;
-        for i in 0..q {
-            output[i] = self.work[q + i] * scale;
+        for (out, &w) in output[..q].iter_mut().zip(&self.work[q..q + q]) {
+            *out = w * scale;
         }
-        for i in 0..m {
-            output[q + i] = -self.work[m - 1 - i] * scale;
+        for (out, &w) in output[q..q + m].iter_mut().zip(self.work[..m].iter().rev()) {
+            *out = -w * scale;
         }
-        for i in 0..q {
-            output[m + q + i] = -self.work[i] * scale;
+        for (out, &w) in output[m + q..m + q + q].iter_mut().zip(&self.work[..q]) {
+            *out = -w * scale;
         }
     }
 
@@ -199,8 +199,8 @@ impl Mdct {
     pub fn inverse_half(&mut self, input: &[f32], output: &mut [f32], scale: f32) {
         self.dct4(input);
         let m = self.half;
-        for i in 0..m {
-            output[i] = -self.work[m - 1 - i] * scale;
+        for (out, &w) in output[..m].iter_mut().zip(self.work[..m].iter().rev()) {
+            *out = -w * scale;
         }
     }
 

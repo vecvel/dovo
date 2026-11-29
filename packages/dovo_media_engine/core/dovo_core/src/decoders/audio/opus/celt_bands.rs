@@ -1,5 +1,6 @@
 //! CELT band energy, bit allocation, PVQ shape decoding, stereo coupling, and anti-collapse
 //! (RFC 6716 sections 4.3.2 to 4.3.6).
+#![allow(clippy::approx_constant)]
 
 use super::range::OpusRangeDecoder;
 use super::tables;
@@ -23,13 +24,13 @@ const SMALL_ENERGY: [u8; 3] = [2, 1, 0];
 
 #[inline]
 pub fn celt_exp2(x: f32) -> f32 {
-    if !(x >= -50.0) {
+    if matches!(x.partial_cmp(&-50.0), None | Some(std::cmp::Ordering::Less)) {
         return 0.0;
     }
     let whole = x.min(64.0).floor() as i32;
     let fraction = x - whole as f32;
-    let r = 0.99992522f32
-        + fraction * (0.69583354f32 + fraction * (0.22606716f32 + 0.078024523f32 * fraction));
+    let r = 0.999_925_2_f32
+        + fraction * (0.69583354f32 + fraction * (0.22606716f32 + 0.078_024_52_f32 * fraction));
     let bits = (r.to_bits().wrapping_add((whole as u32) << 23)) & 0x7FFF_FFFF;
     f32::from_bits(bits)
 }
@@ -221,6 +222,7 @@ pub fn fine_energy(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn finalise_energy(
     rd: &mut OpusRangeDecoder<'_>,
     old: &mut [f32],
@@ -500,10 +502,10 @@ impl CeltAllocation {
                 if (c as isize) * eb > (bits[j] >> 3) {
                     eb = (bits[j] >> stereo) >> 3;
                 }
-                eb = eb.min(8).max(0);
+                eb = eb.clamp(0, 8);
                 fine_quant[j] = eb as usize;
                 fine_priority[j] = usize::from(eb * (den << 3) >= bits[j] + offset);
-                bits[j] -= (c as isize) * eb << 3;
+                bits[j] -= ((c as isize) * eb) << 3;
             } else {
                 excess = (bit - ((c as isize) << 3)).max(0);
                 bits[j] = bit - excess;
@@ -686,7 +688,7 @@ impl<'a, 'b> CeltBandDecoder<'a, 'b> {
             x[p + stride] = c * x2 + s * x1;
             x[p] = c * x1 + ms * x2;
         }
-        if len >= 2 * stride + 1 {
+        if len > 2 * stride {
             for p in (0..=(len - 2 * stride - 1)).rev() {
                 let x1 = x[p];
                 let x2 = x[p + stride];
@@ -703,7 +705,7 @@ impl<'a, 'b> CeltBandDecoder<'a, 'b> {
         let factor = SPREAD_FACTOR[self.spread - 1];
         let gain = length as f32 / (length + factor * k) as f32;
         let theta = 0.5 * (gain * gain);
-        let half_pi = 0.5 * 3.141592653f32;
+        let half_pi = 0.5 * 3.141_592_7_f32;
         let c = ((half_pi * theta) as f64).cos() as f32;
         let s = ((half_pi * (1.0 - theta)) as f64).cos() as f32;
         let mut stride2 = 0usize;
@@ -817,6 +819,7 @@ impl<'a, 'b> CeltBandDecoder<'a, 'b> {
         ((qn + 1) >> 1) << 1
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn theta(
         &mut self,
         n: usize,
@@ -1065,12 +1068,11 @@ impl<'a, 'b> CeltBandDecoder<'a, 'b> {
         let _ = use_scratch;
         let recombine = tf.max(0) as usize;
         let mut copied_to_scratch = false;
-        if let Some(source) = lowband_in {
-            if recombine != 0 || ((n_b & 1) == 0 && tf < 0) || blocks > 1 {
+        if let Some(source) = lowband_in
+            && (recombine != 0 || ((n_b & 1) == 0 && tf < 0) || blocks > 1) {
                 self.scratch[..n].copy_from_slice(&source[..n]);
                 copied_to_scratch = true;
             }
-        }
         for k in 0..recombine {
             if copied_to_scratch {
                 Self::haar(&mut self.scratch[..n], n >> k, 1 << k);
@@ -1368,7 +1370,7 @@ impl<'a, 'b> CeltBandDecoder<'a, 'b> {
             }
             self.remaining_bits = total_bits - tell - 1;
             let mut b = 0isize;
-            if i + 1 <= alloc.coded_bands {
+            if i < alloc.coded_bands {
                 let current_balance = balance / 3.min(alloc.coded_bands - i) as isize;
                 b = (alloc.pulses[i] + current_balance)
                     .min(self.remaining_bits + 1)
@@ -1616,7 +1618,7 @@ pub fn apply_anti_collapse(
             let ediff = (log_e[ch * 21 + i] - p1.min(p2)).max(0.0);
             let mut r = 2.0 * celt_exp2(-ediff);
             if lm == 3 {
-                r *= 1.41421356;
+                r *= 1.414_213_5;
             }
             r = thresh.min(r) * sqrt1;
             let band_off = ch * size + ((e[i] as usize) << lm);

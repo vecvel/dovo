@@ -612,12 +612,11 @@ impl OggReader {
                 .filter(|s| s.codec != Codec::Other)
                 .min_by_key(|s| (if s.track.kind == TrackKind::Video { 0 } else { 1 }, s.serial));
             let mut length = 0i64;
-            if let Some(main) = main {
-                if let Some(&g) = last.get(&main.serial) {
+            if let Some(main) = main
+                && let Some(&g) = last.get(&main.serial) {
                     let delay = if main.codec == Codec::Opus { main.track.codec_delay_ns } else { 0 };
                     length = io::add(main.ns(g), -delay).max(0);
                 }
-            }
             let start_ns = list.last().map_or(0, |l| io::add(l.start_ns, l.duration_ns));
             list.push(Link { start, end, start_ns, duration_ns: length });
         };
@@ -681,12 +680,11 @@ impl OggReader {
             let was_default = self.active_tracks.get(&number).map_or(s.track.is_default, |t| t.is_default);
             s.track.number = number;
             s.track.is_default = was_default;
-            if let Some(active) = self.active_tracks.get(&number) {
-                if Self::differs(active, &s.track) {
+            if let Some(active) = self.active_tracks.get(&number)
+                && Self::differs(active, &s.track) {
                     s.format = Some(s.track.clone());
                     self.active_tracks.insert(number, s.track.clone());
                 }
-            }
         }
     }
 
@@ -809,12 +807,11 @@ impl Reader for OggReader {
             target -= 80_000_000;
         }
         let mut offset = self.bisect(target, main_serial);
-        if main_codec == Codec::Theora && keyframe_shift > 0 {
-            if let Some((granule, _)) = self.granule_after(offset, main_serial) {
+        if main_codec == Codec::Theora && keyframe_shift > 0
+            && let Some((granule, _)) = self.granule_after(offset, main_serial) {
                 let keyframe = granule >> keyframe_shift.clamp(0, 62);
                 offset = self.bisect(io::mul(keyframe, frame_ns), main_serial);
             }
-        }
         self.reset_reading();
         self.cursor.seek(offset);
         self.search_page = true;

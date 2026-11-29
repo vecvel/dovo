@@ -490,8 +490,8 @@ impl SilkChannel {
         let s0 = rd.icdf(&cb.stage1_icdf[(self.info.signal_type >> 1) * 32..], 8);
         self.info.lsf[0] = s0 as isize;
         let (tbls, _) = cb.unpack(s0);
-        for i in 0..cb.order {
-            let mut v = rd.icdf(&cb.stage2_icdf[tbls[i]..], 8) as isize;
+        for (i, &tbl) in tbls.iter().enumerate().take(cb.order) {
+            let mut v = rd.icdf(&cb.stage2_icdf[tbl..], 8) as isize;
             if v == 0 {
                 v -= rd.icdf(tables::SILK_NLSF_EXTENSION, 8) as isize;
             } else if v == 8 {
@@ -582,9 +582,9 @@ impl SilkChannel {
                 sums[i] = rd.icdf(&tables::SILK_PULSE_COUNTS[9 * 18 + extra..], 8);
             }
         }
-        for i in 0..blocks {
-            if sums[i] > 0 {
-                Self::shell_split(rd, &mut self.pulses[16 * i..16 * (i + 1)], 16, sums[i]);
+        for (i, &sum) in sums.iter().enumerate().take(blocks) {
+            if sum > 0 {
+                Self::shell_split(rd, &mut self.pulses[16 * i..16 * (i + 1)], 16, sum);
             } else {
                 self.pulses[16 * i..16 * (i + 1)].fill(0);
             }
@@ -731,8 +731,10 @@ impl SilkChannel {
     }
 
     fn decode_parameters(&mut self, cond_coding: usize) -> SilkFrameParameters {
-        let mut p = SilkFrameParameters::default();
-        p.gains_q16 = self.dequant_gains(cond_coding == CODE_CONDITIONALLY);
+        let mut p = SilkFrameParameters {
+            gains_q16: self.dequant_gains(cond_coding == CODE_CONDITIONALLY),
+            ..SilkFrameParameters::default()
+        };
         let lsf = self.decode_lsf();
         p.lpc_q12[1] = lpc_from_lsf(&lsf, self.lpc_order);
         if self.first_frame_after_reset {
@@ -866,7 +868,7 @@ impl SilkChannel {
                             silk_shift_left(silk_mul_wb(inv_gain_q31, p.ltp_scale_q14), 2);
                     }
                     for i in 0..(lag + 2) {
-                        if ltp_index >= i + 1 && self.ltp_memory >= i + 1 {
+                        if ltp_index > i && self.ltp_memory > i {
                             self.ltp_state_q15[ltp_index - i - 1] = silk_mul_wb(
                                 inv_gain_q31,
                                 self.ltp_state[self.ltp_memory - i - 1] as i32,
@@ -875,7 +877,7 @@ impl SilkChannel {
                     }
                 } else if gain_adjust != (1i32 << 16) {
                     for i in 0..(lag + 2) {
-                        if ltp_index >= i + 1 {
+                        if ltp_index > i {
                             self.ltp_state_q15[ltp_index - i - 1] =
                                 silk_mul_ww(gain_adjust, self.ltp_state_q15[ltp_index - i - 1]);
                         }
@@ -886,8 +888,7 @@ impl SilkChannel {
                 let b2 = p.ltp_q14[k * 5 + 2];
                 let b3 = p.ltp_q14[k * 5 + 3];
                 let b4 = p.ltp_q14[k * 5 + 4];
-                let mut at = ltp_index - lag + 2;
-                for i in 0..self.subframe_length {
+                for (at, i) in (ltp_index - lag + 2..).zip(0..self.subframe_length) {
                     let mut prediction = 2i32;
                     if at >= 4 {
                         prediction = silk_mla_wb(prediction, self.ltp_state_q15[at], b0);
@@ -896,7 +897,6 @@ impl SilkChannel {
                         prediction = silk_mla_wb(prediction, self.ltp_state_q15[at - 3], b3);
                         prediction = silk_mla_wb(prediction, self.ltp_state_q15[at - 4], b4);
                     }
-                    at += 1;
                     self.residual[i] =
                         self.excitation[exc_at + i].wrapping_add(silk_shift_left(prediction, 1));
                     self.ltp_state_q15[ltp_index] = silk_shift_left(self.residual[i], 1);
@@ -906,8 +906,8 @@ impl SilkChannel {
             let out_off = k * self.subframe_length;
             for i in 0..self.subframe_length {
                 let mut prediction = (order >> 1) as i32;
-                for j in 0..order {
-                    prediction = silk_mla_wb(prediction, self.lpc_work[16 + i - 1 - j], a[j]);
+                for (j, &aj) in a.iter().enumerate().take(order) {
+                    prediction = silk_mla_wb(prediction, self.lpc_work[16 + i - 1 - j], aj);
                 }
                 let src = if use_res {
                     self.residual[i]
@@ -1050,8 +1050,7 @@ impl SilkChannel {
             }
         }
         for _ in 0..self.subframes {
-            let mut at = ltp_index - lag + 2;
-            for _ in 0..self.subframe_length {
+            for at in (ltp_index - lag + 2..).take(self.subframe_length) {
                 let mut prediction = 2i32;
                 if at >= 4 {
                     prediction = silk_mla_wb(prediction, s_ltp_q14[at], b[0]);
@@ -1060,7 +1059,6 @@ impl SilkChannel {
                     prediction = silk_mla_wb(prediction, s_ltp_q14[at - 3], b[3]);
                     prediction = silk_mla_wb(prediction, s_ltp_q14[at - 4], b[4]);
                 }
-                at += 1;
                 seed = silk_random(seed);
                 let index = ((seed >> 25) & 127) as usize;
                 s_ltp_q14[ltp_index] = silk_shift_left(
@@ -1538,5 +1536,11 @@ impl OpusSilkDecoder {
             self.prev_decode_only_middle = decode_only_middle;
         }
         produced
+    }
+}
+
+impl Default for OpusSilkDecoder {
+    fn default() -> Self {
+        Self::new()
     }
 }

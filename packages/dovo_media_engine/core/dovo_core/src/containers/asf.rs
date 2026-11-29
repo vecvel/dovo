@@ -34,6 +34,7 @@ struct ProbeState {
     signals: StreamSignals,
 }
 
+#[derive(Default)]
 struct HeldFrame {
     data: Vec<u8>,
     keyframe: bool,
@@ -186,18 +187,15 @@ impl AsfReader {
             if r.encrypted {
                 s.track.unsupported_encoding = true;
             }
-            if let Some(&idx) = r.language_indexes.get(&s.number) {
-                if let Some(lang) = r.languages.get(idx) {
-                    if !lang.is_empty() {
+            if let Some(&idx) = r.language_indexes.get(&s.number)
+                && let Some(lang) = r.languages.get(idx)
+                    && !lang.is_empty() {
                         s.track.language = Some(lang.clone());
                     }
-                }
-            }
-            if s.track.kind == TrackKind::Video && s.track.default_duration_ns.is_none() {
-                if let Some(&frame) = r.frame_ns.get(&s.number) {
+            if s.track.kind == TrackKind::Video && s.track.default_duration_ns.is_none()
+                && let Some(&frame) = r.frame_ns.get(&s.number) {
                     s.track.default_duration_ns = Some(frame);
                 }
-            }
         }
         r.find_parameter_sets();
         let mut audio_seen = false;
@@ -396,8 +394,8 @@ impl AsfReader {
                 }
             } else if id == SIMPLE_INDEX_GUID && size >= 56 {
                 let read_len = (size - 24).min(64 << 20).min(file_size - (at + 24)) as usize;
-                if let Some(body) = self.cursor.source.read(at + 24, read_len) {
-                    if body.len() >= 32 {
+                if let Some(body) = self.cursor.source.read(at + 24, read_len)
+                    && body.len() >= 32 {
                         let interval = io::mul(io::i64_le(&body, 16), 100);
                         let count = (io::u32_le(&body, 28) as usize).min((body.len() - 32) / 6);
                         let mut packets = Vec::with_capacity(count);
@@ -408,7 +406,6 @@ impl AsfReader {
                             self.simple_index = Some(SimpleIndex { interval_ns: interval, packets });
                         }
                     }
-                }
             }
             if size < 24 {
                 break;
@@ -462,11 +459,10 @@ impl AsfReader {
                 probe.signals.apply(&mut video.track);
                 let mut sorted = probe.times_ms.clone();
                 sorted.sort_unstable();
-                if video.track.default_duration_ns.is_none() {
-                    if let Some(step) = sorted.windows(2).map(|w| w[1] - w[0]).filter(|&d| d > 0).min() {
+                if video.track.default_duration_ns.is_none()
+                    && let Some(step) = sorted.windows(2).map(|w| w[1] - w[0]).filter(|&d| d > 0).min() {
                         video.track.default_duration_ns = Some(io::mul(step, 1_000_000));
                     }
-                }
                 let falls = probe.pocs.windows(2).any(|w| w[0] != i64::MIN && w[1] != i64::MIN && w[1] < w[0]);
                 let rising = probe.times_ms.windows(2).all(|w| w[1] >= w[0]);
                 if falls && rising {
@@ -676,8 +672,8 @@ impl AsfReader {
                 if let Some(v) = &s.video {
                     s.video = Some(v.redetected(data));
                 }
-                if s.probe.is_none() {
-                    if let Some(codec) = s.video.as_ref().and_then(|v| v.framing.codec()) {
+                if s.probe.is_none()
+                    && let Some(codec) = s.video.as_ref().and_then(|v| v.framing.codec()) {
                         s.probe = Some(ProbeState {
                             counter: PictureOrderCounter::with_record(codec, s.video.as_ref().and_then(|v| v.track.codec_private.as_deref())),
                             pocs: Vec::new(),
@@ -685,24 +681,21 @@ impl AsfReader {
                             signals: StreamSignals::default(),
                         });
                     }
-                }
             }
             let Some(v) = &mut s.video else { return };
             let framing = v.framing;
             let Some((codec, units)) = framing.units(data) else { return };
-            if matches!(framing, NalFraming::AnnexB(_)) {
-                if let Some(params) = &mut v.params {
+            if matches!(framing, NalFraming::AnnexB(_))
+                && let Some(params) = &mut v.params {
                     params.collect(data, &units);
                 }
-            }
-            if let Some(probe) = &mut s.probe {
-                if probe.pocs.len() < 48 || !probe.signals.saw_keyframe {
+            if let Some(probe) = &mut s.probe
+                && (probe.pocs.len() < 48 || !probe.signals.saw_keyframe) {
                     let picture = probe.counter.picture(data, &units);
                     probe.pocs.push(picture.map_or(i64::MIN, |p| if p.restarts { i64::MIN } else { p.poc }));
                     probe.times_ms.push(time_ms);
                     probe.signals.scan(data, &units, codec, nal::is_keyframe(data, &units, codec));
                 }
-            }
             return;
         }
 
@@ -719,8 +712,8 @@ impl AsfReader {
                 }
                 s.await_keyframe = false;
             }
-            if keyframe {
-                if let NalFraming::AnnexB(codec) = framing {
+            if keyframe
+                && let NalFraming::AnnexB(codec) = framing {
                     let units = nal::length_prefixed_units(&out, 4);
                     if let Some((record, info)) = nal::ParameterSets::change(&out, &units, codec, s.track.codec_private.as_deref()) {
                         s.track = s.track.reconfigured(record, &info);
@@ -730,7 +723,6 @@ impl AsfReader {
                         s.format = Some(Box::new(s.track.clone()));
                     }
                 }
-            }
             let format = s.format.take();
             if s.reorder.is_none() {
                 self.pending.push(Packet {
@@ -890,11 +882,6 @@ impl AsfReader {
     }
 }
 
-impl Default for HeldFrame {
-    fn default() -> HeldFrame {
-        HeldFrame { data: Vec::new(), keyframe: false, format: None }
-    }
-}
 
 impl Reader for AsfReader {
     fn container(&self) -> Container {
@@ -954,14 +941,13 @@ impl Reader for AsfReader {
         let video_num = video_track
             .and_then(|vt| self.streams.contains_key(&vt).then_some(vt))
             .or_else(|| self.streams.values().find(|s| s.track.kind == TrackKind::Video).map(|s| s.number));
-        if let Some(index) = &self.simple_index {
-            if video_num.is_some() {
+        if let Some(index) = &self.simple_index
+            && video_num.is_some() {
                 let target_idx = (io::add(ns, io::mul(self.preroll_ms, 1_000_000)) / index.interval_ns).max(0) as usize;
                 let entry = target_idx.min(index.packets.len() - 1);
                 self.next_packet_index = (index.packets[entry] as i64).min(self.packet_count - 1);
                 return;
             }
-        }
         let target_ms = ns / 1_000_000 + self.preroll_ms;
         let (mut lo, mut hi) = (0i64, self.packet_count);
         while hi - lo > 1 {

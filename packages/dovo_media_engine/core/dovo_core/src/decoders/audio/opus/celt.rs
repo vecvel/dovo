@@ -11,7 +11,7 @@ use super::tables;
 const BUFFER_SIZE: usize = 2048;
 const OVERLAP: usize = 120;
 const LPC_ORDER: usize = 24;
-const PREEMPHASIS: f32 = 0.85000610;
+const PREEMPHASIS: f32 = 0.850_006_1;
 const MAX_PERIOD: usize = 1024;
 const PITCH_LAG_MAX: usize = 720;
 const PITCH_LAG_MIN: usize = 100;
@@ -191,8 +191,8 @@ impl OpusCeltDecoder {
                 m,
                 silence,
             );
-            for i in 0..n {
-                self.freq[i] = 0.5 * self.freq[i] + 0.5 * second[i];
+            for (f, &s) in self.freq[..n].iter_mut().zip(&second[..n]) {
+                *f = 0.5 * *f + 0.5 * s;
             }
             for b in 0..blocks {
                 inverse_mdct(
@@ -532,8 +532,8 @@ impl OpusCeltDecoder {
                     j += 1;
                 }
                 let mut lpc_memory = [0.0f32; LPC_ORDER];
-                for i in 0..LPC_ORDER {
-                    lpc_memory[i] = self.memory[ch][BUFFER_SIZE - n - 1 - i];
+                for (i, mem) in lpc_memory.iter_mut().enumerate() {
+                    *mem = self.memory[ch][BUFFER_SIZE - n - 1 - i];
                 }
                 Self::iir(
                     &mut self.memory[ch][BUFFER_SIZE - n..],
@@ -546,7 +546,7 @@ impl OpusCeltDecoder {
                     let tmp = self.memory[ch][BUFFER_SIZE - n + i];
                     s2 += tmp * tmp;
                 }
-                if !(s1 > 0.2 * s2) {
+                if s1.partial_cmp(&(0.2 * s2)) != Some(std::cmp::Ordering::Greater) {
                     self.memory[ch][BUFFER_SIZE - n..BUFFER_SIZE - n + extrapolation_length]
                         .fill(0.0);
                 } else if s1 < s2 {
@@ -594,7 +594,7 @@ impl OpusCeltDecoder {
         let mut budget = (rd.storage * 8) as isize;
         let mut tell = rd.tell();
         let mut logp = if transient { 2 } else { 4 };
-        let select_reserve = lm > 0 && tell + logp as isize + 1 <= budget;
+        let select_reserve = lm > 0 && tell + (logp as isize) < budget;
         if select_reserve {
             budget -= 1;
         }

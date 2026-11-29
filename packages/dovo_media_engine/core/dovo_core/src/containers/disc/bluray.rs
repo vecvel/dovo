@@ -97,28 +97,25 @@ impl BluRayDisc {
                     continue;
                 }
                 let name: String = e.name.chars().take(5).collect();
-                if let Some(data) = read_small(files, &format!("{dir}/{}", e.name)) {
-                    if let Some(p) = BdPlaylist::parse(&data) {
+                if let Some(data) = read_small(files, &format!("{dir}/{}", e.name))
+                    && let Some(p) = BdPlaylist::parse(&data) {
                         playlists.insert(name, p);
                     }
-                }
             }
         }
 
         let mut hinted = BTreeSet::new();
-        if let (Some(idx_data), Some(obj_data)) = (read_small(files, "BDMV/index.bdmv"), read_small(files, "BDMV/MovieObject.bdmv")) {
-            if let (Some(idx), Some(objs)) = (BdIndex::parse(&idx_data), BdMovieObjects::parse(&obj_data)) {
+        if let (Some(idx_data), Some(obj_data)) = (read_small(files, "BDMV/index.bdmv"), read_small(files, "BDMV/MovieObject.bdmv"))
+            && let (Some(idx), Some(objs)) = (BdIndex::parse(&idx_data), BdMovieObjects::parse(&obj_data)) {
                 for obj in std::iter::once(&idx.first_play).chain(idx.titles.iter()) {
-                    if let BdObjectKind::Hdmv(id) = obj {
-                        if let Some(pls) = objs.playlists.get(*id as usize) {
+                    if let BdObjectKind::Hdmv(id) = obj
+                        && let Some(pls) = objs.playlists.get(*id as usize) {
                             for &number in pls {
                                 hinted.insert(format!("{number:05}"));
                             }
                         }
-                    }
                 }
             }
-        }
 
         let (order, duplicates) = Self::choose(&playlists, &hinted);
         let titles: Vec<BluRayTitle> = order
@@ -147,11 +144,10 @@ impl BluRayDisc {
             names,
             clip_infos: Mutex::new(BTreeMap::new()),
         };
-        if let Some(first_clip) = disc.playlists.get(&disc.titles[0].playlist).and_then(|p| p.items.first()).map(|i| i.clip()) {
-            if disc.is_encrypted(first_clip) {
+        if let Some(first_clip) = disc.playlists.get(&disc.titles[0].playlist).and_then(|p| p.items.first()).map(|i| i.clip())
+            && disc.is_encrypted(first_clip) {
                 return Err(DiscError::Encrypted);
             }
-        }
         Ok(disc)
     }
 
@@ -346,11 +342,10 @@ impl BluRayPlaylistReader {
                 marks.push(ns);
             }
         }
-        if let Some(&first) = marks.first() {
-            if first > 0 && first < 1_000_000_000 {
+        if let Some(&first) = marks.first()
+            && first > 0 && first < 1_000_000_000 {
                 marks[0] = 0;
             }
-        }
         let chapters: Vec<Chapter> = marks.into_iter().map(|start_ns| Chapter { start_ns, title: None }).collect();
 
         let mut reader = BluRayPlaylistReader {
@@ -491,7 +486,7 @@ impl BluRayPlaylistReader {
                             let mut lo = 0usize;
                             let mut hi = points.len() - 1;
                             while lo < hi {
-                                let mid = (lo + hi + 1) / 2;
+                                let mid = (lo + hi).div_ceil(2);
                                 if Self::signed_delta(points[mid].pts, target) <= 0 {
                                     lo = mid;
                                 } else {
@@ -522,15 +517,13 @@ impl BluRayPlaylistReader {
         self.from_seek = offset_ns.is_some();
         if prev_clip.as_deref() != Some(item_clip.as_str()) || offset_ns.is_some() {
             for t in r_tracks {
-                if self.offered.contains_key(&t.number) || self.offered.is_empty() {
-                    if let Some(c) = self.current.get(&t.number) {
-                        if !Self::same_configuration(c, &t) {
+                if (self.offered.contains_key(&t.number) || self.offered.is_empty())
+                    && let Some(c) = self.current.get(&t.number)
+                        && !Self::same_configuration(c, &t) {
                             self.announce.insert(t.number);
                             let d = self.dressed(t.clone());
                             self.current.insert(t.number, d);
                         }
-                    }
-                }
             }
         }
         true
@@ -590,12 +583,11 @@ impl Reader for BluRayPlaylistReader {
                 if tracked && in_item >= self.lengths[self.index] + 500_000_000 {
                     self.passed.insert(p.track);
                 }
-                if !self.seen.is_empty() && self.seen.is_subset(&self.passed) {
-                    if !(self.index + 1 < self.playlist.items.len() && self.enter(self.index + 1, None)) {
+                if !self.seen.is_empty() && self.seen.is_subset(&self.passed)
+                    && !(self.index + 1 < self.playlist.items.len() && self.enter(self.index + 1, None)) {
                         self.has_active = false;
                         return None;
                     }
-                }
                 continue;
             }
             if in_item < 0 && !(self.from_seek && kind == TrackKind::Video) {

@@ -190,11 +190,10 @@ impl MpegPsReader {
         r.probing = false;
         r.read_duration();
         r.rewind(start);
-        if let Some(path) = source.file_path() {
-            if let Some(palette) = Self::disc_palette_for_vob(path) {
+        if let Some(path) = source.file_path()
+            && let Some(palette) = Self::disc_palette_for_vob(path) {
                 r.use_disc_palette(&palette);
             }
-        }
         Some(r)
     }
 
@@ -247,11 +246,10 @@ impl MpegPsReader {
                 }
                 0xBB..=0xFF => {
                     let length = ((head[4] as usize) << 8) | head[5] as usize;
-                    if id == 0xBC {
-                        if let Some(map) = self.cursor.peek(6 + length) {
+                    if id == 0xBC
+                        && let Some(map) = self.cursor.peek(6 + length) {
                             self.read_stream_map(&map);
                         }
-                    }
                     self.cursor.skip(6 + length as i64);
                 }
                 _ => {
@@ -362,7 +360,7 @@ impl MpegPsReader {
     fn follow_pack_clock(&mut self) {
         if let Some(previous) = self.previous_pack_clock {
             let step = Self::signed_delta(self.last_pack_clock, previous);
-            if step < -9000 || step > 180_000 {
+            if !(-9000..=180_000).contains(&step) {
                 self.clock_offset += previous + 3600 - self.last_pack_clock;
             }
         }
@@ -442,15 +440,14 @@ impl MpegPsReader {
                     None
                 }
             };
-            if let Some((codec, gathered)) = needs {
-                if let Some(mut s) = self.streams.remove(&k) {
+            if let Some((codec, gathered)) = needs
+                && let Some(mut s) = self.streams.remove(&k) {
                     self.describe(&mut s, codec, &gathered);
                     if s.track.width > 0 {
                         s.seen = true;
                     }
                     self.streams.insert(k, s);
                 }
-            }
         }
         let firsts: Vec<i64> = self.streams.values().filter_map(|s| s.probe_times.first().copied()).collect();
         if let Some(&reference) = firsts.first() {
@@ -548,13 +545,11 @@ impl MpegPsReader {
             }
         }
         let mut s = self.streams.remove(&key).unwrap();
-        if self.probing {
-            if let Some(pts) = pts {
-                if s.probe_times.len() < 24 {
+        if self.probing
+            && let Some(pts) = pts
+                && s.probe_times.len() < 24 {
                     s.probe_times.push(pts);
                 }
-            }
-        }
         match s.kind {
             StreamKind::Video(_) => {
                 let aus = s.assembler.as_mut().map(|a| a.push(payload, pts, dts)).unwrap_or_default();
@@ -796,7 +791,7 @@ impl MpegPsReader {
     fn drain_latm(&mut self, s: &mut Stream) {
         let mut out = Vec::new();
         if let Some(latm) = &mut s.latm {
-            while let Some(frame) = latm.next() {
+            while let Some(frame) = latm.next_frame() {
                 if !s.seen {
                     s.seen = true;
                     s.track.codec_id = "A_AAC".to_string();
@@ -942,11 +937,10 @@ impl MpegPsReader {
         let folder = path.parent()?;
         for ext in ["IFO", "ifo", "BUP", "bup"] {
             let cand = folder.join(format!("{stem}.{ext}"));
-            if let Ok(bytes) = std::fs::read(&cand) {
-                if let Some(palette) = Self::disc_palette_ifo(&bytes) {
+            if let Ok(bytes) = std::fs::read(&cand)
+                && let Some(palette) = Self::disc_palette_ifo(&bytes) {
                     return Some(palette);
                 }
-            }
         }
         None
     }
@@ -1265,7 +1259,7 @@ impl PsVideoAssembler {
                 }
                 AssemblerCodec::H264 => {
                     let ty = code & 0x1F;
-                    if matches!(ty, 6 | 7 | 8 | 9) {
+                    if matches!(ty, 6..=9) {
                         boundary = true;
                     }
                     if matches!(ty, 1 | 2 | 5) {
@@ -1306,8 +1300,8 @@ impl PsVideoAssembler {
             i += 3;
         }
         self.scan_from = i;
-        if let Some(s) = self.au_start {
-            if s > (1 << 16) {
+        if let Some(s) = self.au_start
+            && s > (1 << 16) {
                 self.buffer.drain(..s);
                 self.scan_from -= s;
                 for m in &mut self.marks {
@@ -1315,7 +1309,6 @@ impl PsVideoAssembler {
                 }
                 self.au_start = Some(0);
             }
-        }
         out
     }
 

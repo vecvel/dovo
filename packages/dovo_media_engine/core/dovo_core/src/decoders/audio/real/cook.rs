@@ -288,8 +288,7 @@ impl CookDecoder {
             }
         }
         let mut offset = 0usize;
-        for i in 0..n_groups {
-            let sz = sizes[i];
+        for (i, &sz) in sizes.iter().enumerate().take(n_groups) {
             self.groups[i].size = sz;
             if offset + sz > frame.len() || !self.decode_group(i, &frame[offset..offset + sz]) {
                 return false;

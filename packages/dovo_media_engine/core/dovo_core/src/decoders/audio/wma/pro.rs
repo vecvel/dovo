@@ -716,7 +716,7 @@ impl WmaProDecoder {
             let mut quant_step = ((90 * self.bits_per_sample) >> 4) as i32;
             self.transmit_num_vec_coeffs = gb.bit();
             if self.transmit_num_vec_coeffs {
-                let bits = floor_log2((len + 3) / 4) + 1;
+                let bits = floor_log2(len.div_ceil(4)) + 1;
                 for i in 0..self.channel_indexes.len() {
                     let c = self.channel_indexes[i];
                     let n = gb.int(bits) << 2;
@@ -785,14 +785,14 @@ impl WmaProDecoder {
                 let ch = &self.chans[c];
                 let coeff_pos = ch.coeffs;
                 let sf = &ch.saved_scale_factors[ch.current];
-                for b in 0..self.num_bands {
+                for (b, &sf_b) in sf.iter().enumerate().take(self.num_bands) {
                     let start = self.sfb_offsets[self.table_idx][b];
                     let end = self.sfb_offsets[self.table_idx][b + 1].min(len);
                     if end <= start {
                         continue;
                     }
                     let exponent =
-                        ch.quant_step - (ch.max_scale_factor - sf[b]) * ch.scale_factor_step;
+                        ch.quant_step - (ch.max_scale_factor - sf_b) * ch.scale_factor_step;
                     let quant = 10.0f64.powf(exponent as f64 / 20.0) as f32;
                     for y in start..end {
                         self.tmp[y] = self.out[c][coeff_pos + y] * quant;
@@ -972,19 +972,19 @@ impl WmaProDecoder {
                         for k in 0..n {
                             data[k] = self.out[g.members[k]][starts[k] + y];
                         }
-                        for k in 0..n {
+                        for (k, &start_k) in starts.iter().enumerate().take(n) {
                             let mut sum = 0.0f32;
-                            for m in 0..n {
-                                sum += data[m] * g.matrix[k * n + m];
+                            for (m, &data_m) in data.iter().enumerate().take(n) {
+                                sum += data_m * g.matrix[k * n + m];
                             }
-                            self.out[g.members[k]][starts[k] + y] = sum;
+                            self.out[g.members[k]][start_k + y] = sum;
                         }
                     }
                 } else if self.channels == 2 {
                     let v = 181.0 / 128.0;
-                    for k in 0..n.min(2) {
+                    for (k, &start_k) in starts.iter().enumerate().take(n.min(2)) {
                         for y in start..end {
-                            self.out[g.members[k]][starts[k] + y] *= v;
+                            self.out[g.members[k]][start_k + y] *= v;
                         }
                     }
                 }
@@ -999,8 +999,8 @@ impl WmaProDecoder {
             ch.current = if ch.scale_factor_idx == 0 { 1 } else { 0 };
             if ch.reuse_sf {
                 let map = &self.sf_offsets[self.table_idx][ch.table_idx];
-                for b in 0..self.num_bands {
-                    ch.saved_scale_factors[ch.current][b] = ch.saved_scale_factors[ch.scale_factor_idx][map[b]];
+                for (b, &mapped_b) in map.iter().enumerate().take(self.num_bands) {
+                    ch.saved_scale_factors[ch.current][b] = ch.saved_scale_factors[ch.scale_factor_idx][mapped_b];
                 }
             }
             if ch.cur_subframe == 0 || gb.bit() {

@@ -42,7 +42,7 @@ impl MpegPictureClock {
                     self.gop_base = Some(decode_index);
                 }
                 if data[i + 3] == 0x00 {
-                    let reference = (((data[i + 4] as i64) << 2) | ((data[i + 5] >> 6) as i64)) as i64;
+                    let reference = ((data[i + 4] as i64) << 2) | ((data[i + 5] >> 6) as i64);
                     return self.gop_base.map(|base| base + reference);
                 }
                 i += 3;
@@ -197,8 +197,8 @@ impl MxfReader {
             }
             r.seek_index = Some(index);
         }
-        if r.duration_ns == 0 {
-            if let Some(a_idx) = r.anchor {
+        if r.duration_ns == 0
+            && let Some(a_idx) = r.anchor {
                 let fns = r.all[a_idx].frame_ns();
                 if !r.entries.is_empty() {
                     r.duration_ns = io::mul(r.entries.len() as i64, fns);
@@ -208,7 +208,6 @@ impl MxfReader {
                     r.duration_ns = end;
                 }
             }
-        }
         r.position = r.first_essence;
         Some(r)
     }
@@ -286,12 +285,12 @@ impl MxfReader {
         let mut offsets = Vec::new();
         let run_in = header;
         let file_size = self.source.size();
-        if file_size > 20 {
-            if let Some(tail) = self.source.read(file_size - 4, 4) {
+        if file_size > 20
+            && let Some(tail) = self.source.read(file_size - 4, 4) {
                 let length = io::u32_be(&tail, 0) as i64;
-                if length > 20 && length < file_size {
-                    if let Some(k) = self.klv(file_size - length) {
-                        if k.key[13] == 0x11 {
+                if length > 20 && length < file_size
+                    && let Some(k) = self.klv(file_size - length)
+                        && k.key[13] == 0x11 {
                             let body = self.bytes.bytes(k.value_start, k.length.min(1 << 20) as usize);
                             let mut i = 0usize;
                             while i + 16 <= body.len() {
@@ -300,12 +299,9 @@ impl MxfReader {
                                 i += 12;
                             }
                         }
-                    }
-                }
             }
-        }
-        if offsets.is_empty() {
-            if let Some((_, footer)) = self.partition(header) {
+        if offsets.is_empty()
+            && let Some((_, footer)) = self.partition(header) {
                 offsets.push(header);
                 let mut at = if footer > 0 { io::add(run_in, footer) } else { 0 };
                 let mut hops = 0usize;
@@ -326,7 +322,6 @@ impl MxfReader {
                     at = next;
                 }
             }
-        }
         if offsets.is_empty() {
             offsets.push(header);
         }
@@ -380,8 +375,8 @@ impl MxfReader {
                 if let Some(value) = self.source.read(k.value_start, k.length as usize) {
                     labels = Self::primer(&value);
                 }
-            } else if k.key[4] == 0x02 && k.key[5] == 0x53 && k.length < (16 << 20) {
-                if let Some(v) = self.source.read(k.value_start, k.length as usize) {
+            } else if k.key[4] == 0x02 && k.key[5] == 0x53 && k.length < (16 << 20)
+                && let Some(v) = self.source.read(k.value_start, k.length as usize) {
                     let mut items = BTreeMap::new();
                     let mut dynamic = HashMap::new();
                     let mut i = 0usize;
@@ -392,11 +387,10 @@ impl MxfReader {
                             break;
                         }
                         let val = v[i + 4..i + 4 + length].to_vec();
-                        if tag >= 0x8000 {
-                            if let Some(&label) = labels.get(&tag) {
+                        if tag >= 0x8000
+                            && let Some(&label) = labels.get(&tag) {
                                 dynamic.insert(label, val.clone());
                             }
-                        }
                         items.insert(tag, val);
                         i += 4 + length;
                     }
@@ -409,7 +403,6 @@ impl MxfReader {
                         sets.insert(id, LocalSet { key: k.key, items, dynamic: HashMap::new() });
                     }
                 }
-            }
             cursor = k.end();
         }
         sets
@@ -521,28 +514,25 @@ impl MxfReader {
             m.kind = TrackKind::Video;
             m.width = Self::u32_val(d.items.get(&0x3203)).unwrap_or(0) as i64;
             m.height = Self::u32_val(d.items.get(&0x3202)).unwrap_or(0) as i64;
-            if let Some(&layout) = d.items.get(&0x320C).and_then(|v| v.first()) {
-                if layout == 1 || layout == 4 {
+            if let Some(&layout) = d.items.get(&0x320C).and_then(|v| v.first())
+                && (layout == 1 || layout == 4) {
                     m.height *= 2;
                 }
-            }
-            if let Some(aspect) = Self::rational(d.items.get(&0x320E)) {
-                if aspect > 0.0 && m.height > 0 {
+            if let Some(aspect) = Self::rational(d.items.get(&0x320E))
+                && aspect > 0.0 && m.height > 0 {
                     let dw = (m.height as f64 * aspect).round() as i64;
                     if (dw - m.width).abs() > 2 {
                         m.display_width = Some(dw);
                         m.display_height = Some(m.height);
                     }
                 }
-            }
             if Self::matches(picture, &[0x04, 0x01, 0x02, 0x02, 0x01, 0x20]) {
                 m.codec_id = "V_MPEG4/ISO/ASP".to_string();
                 codec = MxfCodec::Mpeg4;
-                if let Some(config) = d.dynamic.get(&MPEG4_CONFIG_LABEL) {
-                    if !config.is_empty() {
+                if let Some(config) = d.dynamic.get(&MPEG4_CONFIG_LABEL)
+                    && !config.is_empty() {
                         m.codec_private = Some(config.clone());
                     }
-                }
             } else if Self::matches(picture, &[0x04, 0x01, 0x02, 0x02, 0x01, 0x31])
                 || Self::matches(picture, &[0x04, 0x01, 0x02, 0x02, 0x01, 0x32])
                 || Self::matches(container, &[0x0D, 0x01, 0x03, 0x01, 0x02, 0x10])
@@ -618,11 +608,10 @@ impl MxfReader {
                 m.codec_id = "A_PCM/INT/LIT".to_string();
             }
         }
-        if let Some(dur) = Self::u64_val(d.items.get(&0x3002)).filter(|&v| v > 0 && v < (1 << 40)).or(duration) {
-            if dur > 0 && dur < (1 << 40) {
+        if let Some(dur) = Self::u64_val(d.items.get(&0x3002)).filter(|&v| v > 0 && v < (1 << 40)).or(duration)
+            && dur > 0 && dur < (1 << 40) {
                 self.duration_ns = self.duration_ns.max(clamped_i64(dur as f64 * 1e9 / edit_rate));
             }
-        }
         let mut t = MxfTrack {
             media: m,
             number: track_number,
@@ -662,9 +651,9 @@ impl MxfReader {
             hops += 1;
             if Self::is_essence(&k.key) {
                 let num = Self::track_number(&k.key);
-                if waiting.contains(&num) {
-                    if let Some(&idx) = self.by_number.get(&num) {
-                        if let Some(b) = self.source.read(k.value_start, k.length.min(8 << 20) as usize) {
+                if waiting.contains(&num)
+                    && let Some(&idx) = self.by_number.get(&num)
+                        && let Some(b) = self.source.read(k.value_start, k.length.min(8 << 20) as usize) {
                             waiting.remove(&num);
                             let t = &mut self.all[idx];
                             match t.codec {
@@ -708,8 +697,6 @@ impl MxfReader {
                                 MxfCodec::Other => {}
                             }
                         }
-                    }
-                }
             }
             at = k.end();
         }
@@ -763,11 +750,10 @@ impl MxfReader {
                 });
             }
         }
-        if let Some(d) = segments.first().and_then(|s| Self::u64_val(s.1.items.get(&0x3F0D))).filter(|&v| v > 0) {
-            if self.entries.len() == d as usize + 1 {
+        if let Some(d) = segments.first().and_then(|s| Self::u64_val(s.1.items.get(&0x3F0D))).filter(|&v| v > 0)
+            && self.entries.len() == d as usize + 1 {
                 self.entries.pop();
             }
-        }
         if self.entries.is_empty() {
             return;
         }
@@ -853,11 +839,10 @@ impl MxfReader {
         };
         let samples_per_unit = ((rate / edit_rate).ceil() as i64).max(1);
         let mut start = k.value_start;
-        if let Some(resume) = self.resume_inside {
-            if resume > k.value_start && resume < k.end() && block_align > 0 {
+        if let Some(resume) = self.resume_inside
+            && resume > k.value_start && resume < k.end() && block_align > 0 {
                 start = k.value_start + ((resume - k.value_start) / block_align) * block_align;
             }
-        }
         let unit_bytes = block_align.max(1).saturating_mul(samples_per_unit);
         let ten_seconds = block_align.max(1).saturating_mul(rate.clamp(0.0, 1e8) as i64).saturating_mul(10);
         let chunk = if aes3 || k.length <= ten_seconds { k.length } else { unit_bytes };
@@ -935,11 +920,10 @@ impl MxfReader {
                 } else if let Some(shown) = t.clock.presentation(&payload, stored) {
                     pts = io::mul(shown, fns);
                 }
-                if !t.saw_first {
-                    if let Some(hdr) = sniff::mpeg_sequence_header(&t.media) {
+                if !t.saw_first
+                    && let Some(hdr) = sniff::mpeg_sequence_header(&t.media) {
                         payload = sniff::with_mpeg_sequence_header(payload, &hdr);
                     }
-                }
             }
             MxfCodec::Mpeg4 => {
                 key = false;
@@ -983,7 +967,7 @@ impl MxfReader {
 
     fn pictures(data: &[u8], codec: MxfCodec, record: Option<&[u8]>) -> Vec<Range<usize>> {
         if codec == MxfCodec::Other {
-            return vec![0..data.len()];
+            return std::iter::once(0..data.len()).collect();
         }
         let mut fields = H264Fields::new(if codec == MxfCodec::H264 { record } else { None });
         let mut cuts = vec![0usize];

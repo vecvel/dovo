@@ -99,17 +99,15 @@ impl StreamSignals {
     /// Fills what the container left out of `track`: mastering display, light levels and, for an
     /// HEVC stream with an RPU and no Dolby Vision record, a record made from what the stream shows.
     pub fn apply(&self, track: &mut Track) {
-        if track.colour.mastering.is_none() {
-            if let Some(m) = &self.mastering {
+        if track.colour.mastering.is_none()
+            && let Some(m) = &self.mastering {
                 track.colour.mastering = Some(m.clone());
             }
-        }
-        if track.colour.max_cll.is_none() && track.colour.max_fall.is_none() {
-            if let (Some(cll), Some(fall)) = (self.max_cll, self.max_fall) {
+        if track.colour.max_cll.is_none() && track.colour.max_fall.is_none()
+            && let (Some(cll), Some(fall)) = (self.max_cll, self.max_fall) {
                 track.colour.max_cll = Some(cll);
                 track.colour.max_fall = Some(fall);
             }
-        }
         if track.dolby_vision.is_none() && self.dolby_vision_rpu && !self.dolby_vision_enhancement && track.codec_id == nal::HEVC_ID {
             track.dolby_vision = Some(dolby_vision_record_for(track));
         }

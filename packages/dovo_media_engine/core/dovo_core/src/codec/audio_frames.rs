@@ -439,11 +439,10 @@ impl FrameSplitter {
                 mark_offset = at;
                 self.marks.pop_front();
             }
-            if let Some(at) = pts {
-                if self.byte_rate > 0.0 {
+            if let Some(at) = pts
+                && self.byte_rate > 0.0 {
                     pts = Some(at + ((offset - mark_offset) as f64 * 1e9 / self.byte_rate).round() as i64);
                 }
-            }
             let frame_start = self.start + h.strip;
             let data = all[frame_start..end].to_vec();
             self.start = end;

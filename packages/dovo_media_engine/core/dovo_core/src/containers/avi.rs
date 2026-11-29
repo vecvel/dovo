@@ -155,11 +155,10 @@ impl AviReader {
                 r.duration_ns = r.duration_ns.max(s.ns(s.length) - s.ns(0));
             }
         }
-        if let Some(video) = r.streams.iter().find(|s| s.is_video) {
-            if total_frames > video.length {
+        if let Some(video) = r.streams.iter().find(|s| s.is_video)
+            && total_frames > video.length {
                 r.duration_ns = r.duration_ns.max(video.ns(total_frames) - video.ns(0));
             }
-        }
         if r.duration_ns == 0 && micros_per_frame > 0 {
             r.duration_ns = io::mul(io::mul(total_frames, micros_per_frame), 1000);
         }
@@ -180,27 +179,22 @@ impl AviReader {
             let data_start = self.cursor.position();
             if &id == b"avih" {
                 let take = size.clamp(0, 56) as usize;
-                if let Some(d) = self.cursor.read(take) {
-                    if d.len() >= 20 {
+                if let Some(d) = self.cursor.read(take)
+                    && d.len() >= 20 {
                         *micros_per_frame = io::u32_le(&d, 0) as i64;
                         *total_frames = io::u32_le(&d, 16) as i64;
                     }
-                }
-            } else if &id == b"LIST" {
-                if let Some(kind) = self.cursor.read(4) {
+            } else if &id == b"LIST"
+                && let Some(kind) = self.cursor.read(4) {
                     if &kind == b"strl" {
                         self.read_stream_list(io::add(data_start, size));
-                    } else if &kind == b"odml" {
-                        if let Some((dmlh, _)) = self.chunk_header() {
-                            if &dmlh == b"dmlh" {
-                                if let Some(total) = self.cursor.u32le() {
+                    } else if &kind == b"odml"
+                        && let Some((dmlh, _)) = self.chunk_header()
+                            && &dmlh == b"dmlh"
+                                && let Some(total) = self.cursor.u32le() {
                                     *total_frames = (*total_frames).max(total as i64);
                                 }
-                            }
-                        }
-                    }
                 }
-            }
             self.cursor.seek(io::add(io::add(data_start, size), size & 1));
         }
     }
@@ -238,11 +232,10 @@ impl AviReader {
                     if let Some((track, framing)) = riff::riff_audio(&d) {
                         s.track = track;
                         s.splitter = framing.map(FrameSplitter::new);
-                        if s.sample_size > 0 && s.rate > 0 {
-                            if let Some(sp) = &mut s.splitter {
+                        if s.sample_size > 0 && s.rate > 0
+                            && let Some(sp) = &mut s.splitter {
                                 sp.byte_rate = s.sample_size as f64 * s.rate as f64 / s.scale as f64;
                             }
-                        }
                     }
                 }
                 b"strn" => {
@@ -312,11 +305,10 @@ impl AviReader {
             let need_collect = waiting(s);
             let Some(v) = &mut s.video else { continue };
             let Some((codec, units)) = v.framing.units(&data) else { continue };
-            if need_collect {
-                if let Some(params) = &mut v.params {
+            if need_collect
+                && let Some(params) = &mut v.params {
                     params.collect(&data, &units);
                 }
-            }
             if let Some(sig) = &mut s.signals {
                 sig.scan(&data, &units, codec, nal::is_keyframe(&data, &units, codec));
             }
@@ -370,11 +362,10 @@ impl AviReader {
                             if next + 8 > file_size {
                                 return Some(start);
                             }
-                            if let Some(h) = self.cursor.source.read(next, 4) {
-                                if Self::plausible(&h) {
+                            if let Some(h) = self.cursor.source.read(next, 4)
+                                && Self::plausible(&h) {
                                     return Some(start);
                                 }
-                            }
                         }
                     }
                 }
@@ -673,7 +664,7 @@ impl AviReader {
                 let s = &self.streams[chunk.stream_index];
                 if s.is_video {
                     if let Some(head) = self.cursor.source.read(chunk.data_offset, chunk.size.min(4096)) {
-                        s.video.as_ref().and_then(|v| v.framing.is_keyframe(&head)).unwrap_or_else(|| s.offsets.is_empty())
+                        s.video.as_ref().and_then(|v| v.framing.is_keyframe(&head)).unwrap_or(s.offsets.is_empty())
                     } else {
                         true
                     }
