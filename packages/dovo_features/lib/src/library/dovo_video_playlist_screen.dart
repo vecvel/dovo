@@ -11,6 +11,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import '../archives/zip_sheet.dart';
 import '../controllers/providers.dart';
 import '../player/link_save.dart' show isSaveableLink, linkSaveControllerProvider, linkSaveMenuEntries, saveLinkToDovo;
+import '../player/resume_frames.dart';
 import '../share/wifi_share_entries.dart' show wifiShareOffered;
 import '../share/wifi_share_items.dart' show wifiShareKindOf;
 import '../share/wifi_share_sheets.dart' show WifiShareLabels, shareOnWifi;
@@ -19,6 +20,7 @@ import 'file_actions/file_action_runner.dart' show anchorOf, runFileAction;
 import 'file_actions/file_action_sheets.dart' show showFileActionsMenu, showFileInfoSheet;
 import 'file_actions/library_entry_media_item.dart' show localVideoItemOfMedia, mediaItemOfLibraryEntry, resolveFileEntryForMedia;
 import 'files/library_store_providers.dart';
+import 'home/home_resume_frame.dart' show homeLocalMediaThumbnail;
 import 'import/import_providers.dart';
 import 'library_actions.dart';
 import 'library_format.dart';
@@ -366,8 +368,22 @@ class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScree
         final port = ref.watch(fileOutPortProvider);
         final canWifiShare = fileItem != null && wifiShareOffered(ref) && wifiShareKindOf(fileItem) != null;
 
+        final thumb = homeLocalMediaThumbnail(
+          media,
+          idPrefix: 'playlist',
+          fallbackIcon: mediaIcon(media),
+          fallbackIconSize: DovoIconSizes.lg,
+          entryId: liveEntry?.id.value,
+          modifiedAt: liveEntry?.modifiedAt,
+          resumeFrame: ref.watch(resumeFrameStoreProvider)?.lookup(media.pathOrUri),
+        );
         return DovoLibraryRow(
-          leading: DovoIconTile(mediaIcon(media)),
+          leading: thumb == null
+              ? DovoIconTile(mediaIcon(media))
+              : SizedBox.square(
+                  dimension: 40,
+                  child: ClipRRect(borderRadius: DovoRadius.smAll, child: thumb),
+                ),
           title: media.title,
           titleMaxLines: 1,
           badge: episodeLabel(media),

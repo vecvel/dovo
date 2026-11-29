@@ -730,6 +730,37 @@ void main() {
       await _finish(tester, env);
     });
 
+    testWidgets('Home Video Playlist mosaic shows +3 badge on 4th thumb for 7-item playlist and playlist screen shows thumbnails',
+        (tester) async {
+      useSurface(tester, librarySurfaces[2]);
+      final env = await LibraryTestEnv.create();
+      final refs = <MediaRef>[
+        for (var i = 1; i <= 7; i++)
+          localRef(joinPath([tree.path, 'Season 1', 'Show.S01E0$i.$longTitle.mkv'])),
+      ];
+      await env.library.createVideoPlaylist('Seven Mix');
+      await env.library.addToVideoPlaylist('Seven Mix', refs);
+
+      await tester.pumpWidget(libraryTestApp(
+        env,
+        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenVideoPlaylist: (_) {}),
+      ));
+      await pumpFrames(tester);
+
+      final card = find.byKey(const ValueKey('home-video-playlist-Seven Mix'));
+      expect(card, findsOneWidget);
+      expect(find.descendant(of: card, matching: find.byType(LibraryThumbnail)), findsNWidgets(4));
+      expect(find.descendant(of: card, matching: find.text('+3')), findsOneWidget);
+
+      await tester.pumpWidget(libraryTestApp(
+        env,
+        DovoVideoPlaylistScreen(name: 'Seven Mix', onBack: () {}, onOpenPlayer: () {}, onRenamed: (_) {}),
+      ));
+      await pumpFrames(tester);
+      expect(find.byType(LibraryThumbnail), findsWidgets);
+      await _finish(tester, env);
+    });
+
     testWidgets('row menu removes an item; rename and delete go through the top bar menu', (tester) async {
       useSurface(tester, librarySurfaces[2]);
       final env = await videoPlaylistEnv();

@@ -20,29 +20,49 @@ import '../thumbs/library_thumbnail.dart';
 import '../thumbs/thumb_key.dart' show ThumbSourceKind;
 import 'home_media_card.dart' show HomeMediaPlaceholder;
 
-/// Builds a [LibraryThumbnail] for an available local [media] item, or null for remote links and
-/// missing files. Used by Continue Watching cards and Video Playlist mosaic cells.
+/// Builds a [LibraryThumbnail] (or [HomeResumeFrame] for remote links) for a
+/// [media] item when an image source is available, else null. When [entryId]
+/// is supplied (e.g. resolved from `LibraryStore`), reuses the Library's cached
+/// thumbnail rather than creating a separate cache entry.
 Widget? homeLocalMediaThumbnail(
   MediaRef media, {
   required String idPrefix,
   IconData? fallbackIcon,
   double fallbackIconSize = DovoIconSizes.lg,
+  String? entryId,
+  DateTime? modifiedAt,
+  ResumeFrame? resumeFrame,
 }) {
-  if (media.isRemote) return null;
+  final icon = fallbackIcon ?? mediaIcon(media);
+  if (media.isRemote) {
+    if (resumeFrame == null) return null;
+    return HomeResumeFrame(
+      key: ValueKey('$idPrefix-frame-${media.pathOrUri}'),
+      frame: resumeFrame,
+      fallback: HomeMediaPlaceholder(icon: icon, iconSize: fallbackIconSize),
+    );
+  }
   final path = incomingLocalPath(media.pathOrUri);
   if (path == null) return null;
-  DateTime modified;
-  try {
-    modified = File(path).lastModifiedSync();
-  } on Object {
-    return null;
+  DateTime? resolvedModified = modifiedAt;
+  if (resolvedModified == null) {
+    try {
+      resolvedModified = File(path).lastModifiedSync();
+    } on Object {
+      if (resumeFrame == null) return null;
+      return HomeResumeFrame(
+        key: ValueKey('$idPrefix-frame-$path'),
+        frame: resumeFrame,
+        fallback: HomeMediaPlaceholder(icon: icon, iconSize: fallbackIconSize),
+      );
+    }
   }
   return LibraryThumbnail(
-    itemId: '$idPrefix:$path',
+    itemId: entryId ?? '$idPrefix:$path',
     source: path,
-    modifiedAt: modified,
+    modifiedAt: resolvedModified,
     kind: ThumbSourceKind.media,
-    placeholder: HomeMediaPlaceholder(icon: fallbackIcon ?? mediaIcon(media), iconSize: fallbackIconSize),
+    placeholder: HomeMediaPlaceholder(icon: icon, iconSize: fallbackIconSize),
   );
 }
 
