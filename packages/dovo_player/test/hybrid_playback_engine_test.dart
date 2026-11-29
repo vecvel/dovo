@@ -875,6 +875,25 @@ void main() {
     expect(done, isTrue);
   });
 
+  test('pause while canPlay routing is in flight prevents late autoplay after open', () async {
+    final host = FakeAvPlayerHost()..canPlayGate = Completer<void>();
+    final mpv = _RecordingMpv();
+    final engine = HybridPlaybackEngine(createMpv: () => mpv, avHost: host, nativeEngine: true);
+    addTearDown(engine.dispose);
+    await engine.initialize();
+
+    final opening = engine.open(MediaSource.network('http://127.0.0.1:9999/merged/m1/show.dovomerge'));
+    await pumpEvents();
+    await engine.pause();
+
+    host.canPlayGate!.complete();
+    await opening;
+
+    expect(host.opened, hasLength(1));
+    expect(host.opened.single.autoplay, isFalse);
+    expect(host.calls, contains('pause'));
+  });
+
   test('neutral checks', () {
     expect(isNeutralVideoAdjust(VideoAdjust.normal), isTrue);
     expect(isNeutralVideoAdjust(const VideoAdjust(gamma: 1)), isFalse);

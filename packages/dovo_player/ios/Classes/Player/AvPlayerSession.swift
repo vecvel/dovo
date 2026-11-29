@@ -333,8 +333,13 @@ final class AvPlayerSession: NSObject {
     player.setAutoPip(autoPip)
     native = player
     if let surface { player.attach(surface, gravity: gravity) }
-    let ok = await player.open(NativePlayerOpenRequest(request), url: url)
-    guard gen == generation, !disposed, native === player else { return }
+    var openReq = NativePlayerOpenRequest(request)
+    openReq.autoplay = wantsPlay
+    let ok = await player.open(openReq, url: url)
+    guard gen == generation, !disposed, native === player else {
+      player.dispose()
+      return
+    }
     if !ok {
       let failure = player.openFailure
       player.dispose()
@@ -344,6 +349,9 @@ final class AvPlayerSession: NSObject {
       if let failure { return fail(AvMappedError(code: .other, message: failure.message)) }
       fail(.unsupported("native: not playable"))
       return
+    }
+    if !wantsPlay {
+      player.pause()
     }
     pushNow()
     airPlayRouteChanged() // already on an AirPlay route

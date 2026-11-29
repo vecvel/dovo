@@ -82,7 +82,7 @@ struct DownloadLiveActivityWidget: Widget {
       DynamicIsland {
         DynamicIslandExpandedRegion(.leading) {
           HStack(spacing: 8) {
-            StatusGlyph(status: context.state.status)
+            LockScreenRingBadge(state: context.state, size: 22, showPercent: false)
             Text(context.attributes.fileName)
               .font(.subheadline.weight(.semibold))
               .foregroundStyle(.white)
@@ -93,7 +93,7 @@ struct DownloadLiveActivityWidget: Widget {
           if let frac = context.state.progressFraction, context.state.status == .downloading {
             Text("\(Int((frac * 100).rounded()))%")
               .font(.subheadline.monospacedDigit().weight(.semibold))
-              .foregroundStyle(Color(red: 0.90, green: 0.22, blue: 0.21))
+              .foregroundStyle(.white)
           } else if context.state.status == .completed {
             Image(systemName: "checkmark.circle.fill")
               .foregroundStyle(.green)
@@ -123,8 +123,7 @@ struct DownloadLiveActivityWidget: Widget {
           }
         }
       } compactLeading: {
-        StatusGlyph(status: context.state.status)
-          .frame(width: 18, height: 18)
+        CompactLeadingPercent(state: context.state)
       } compactTrailing: {
         if context.state.status == .completed {
           Image(systemName: "checkmark")
@@ -141,8 +140,20 @@ struct DownloadLiveActivityWidget: Widget {
             .frame(width: 18, height: 18)
         }
       } minimal: {
-        StatusGlyph(status: context.state.status)
-          .frame(width: 18, height: 18)
+        if context.state.status == .completed {
+          Image(systemName: "checkmark")
+            .font(.system(size: 11, weight: .bold))
+            .foregroundStyle(.green)
+            .frame(width: 18, height: 18)
+        } else if let frac = context.state.progressFraction {
+          CompactProgressRing(fraction: frac)
+            .frame(width: 18, height: 18)
+        } else {
+          ProgressView()
+            .tint(Color(red: 0.90, green: 0.22, blue: 0.21))
+            .scaleEffect(0.75)
+            .frame(width: 18, height: 18)
+        }
       }
       .widgetURL(URL(string: "dovo://downloads?id=\(context.attributes.downloadId)"))
       .keylineTint(Color(red: 0.90, green: 0.22, blue: 0.21))
@@ -159,32 +170,17 @@ private struct LockScreenDownloadView: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 10) {
-        StatusGlyph(status: state.status)
+        LockScreenRingBadge(state: state, size: 32, showPercent: true)
         VStack(alignment: .leading, spacing: 2) {
           Text(fileName)
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(.white)
             .lineLimit(1)
           Text(statusLabel)
-            .font(.caption)
+            .font(.caption.monospacedDigit())
             .foregroundStyle(.white.opacity(0.72))
         }
         Spacer()
-        if let frac = state.progressFraction, state.status == .downloading {
-          Text("\(Int((frac * 100).rounded()))%")
-            .font(.callout.monospacedDigit().weight(.semibold))
-            .foregroundStyle(.white)
-        }
-      }
-
-      if state.status == .downloading {
-        if let frac = state.progressFraction {
-          ProgressView(value: frac)
-            .tint(Color(red: 0.90, green: 0.22, blue: 0.21))
-        } else {
-          ProgressView()
-            .tint(Color(red: 0.90, green: 0.22, blue: 0.21))
-        }
       }
 
       ActionButtonsRow(downloadId: downloadId, status: state.status)
@@ -250,31 +246,87 @@ private struct CompactProgressRing: View {
 }
 
 @available(iOS 16.1, *)
-private struct StatusGlyph: View {
-  let status: DownloadActivityAttributes.ContentState.Status
+private struct CompactLeadingPercent: View {
+  let state: DownloadActivityAttributes.ContentState
 
   var body: some View {
-    Image(systemName: iconName)
-      .font(.system(size: 14, weight: .semibold))
-      .foregroundStyle(color)
+    Group {
+      switch state.status {
+      case .downloading:
+        if let frac = state.progressFraction {
+          Text("\(Int((frac * 100).rounded()))%")
+            .font(.system(size: 12, weight: .semibold).monospacedDigit())
+            .foregroundStyle(.white)
+        } else {
+          Text("…")
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(.white)
+        }
+      case .completed:
+        Text("Done")
+          .font(.system(size: 11, weight: .semibold))
+          .foregroundStyle(.green)
+      case .failed:
+        Image(systemName: "exclamationmark.triangle.fill")
+          .font(.system(size: 12, weight: .semibold))
+          .foregroundStyle(.orange)
+      case .cancelled:
+        Image(systemName: "xmark.circle.fill")
+          .font(.system(size: 12, weight: .semibold))
+          .foregroundStyle(.secondary)
+      }
+    }
+    .lineLimit(1)
+    .minimumScaleFactor(0.8)
+  }
+}
+
+@available(iOS 16.1, *)
+private struct LockScreenRingBadge: View {
+  let state: DownloadActivityAttributes.ContentState
+  let size: CGFloat
+  let showPercent: Bool
+
+  var body: some View {
+    ZStack {
+      switch state.status {
+      case .downloading:
+        let frac = min(max(state.progressFraction ?? 0.02, 0.02), 1.0)
+        Circle()
+          .stroke(Color.white.opacity(0.20), lineWidth: lineWidth)
+        Circle()
+          .trim(from: 0, to: CGFloat(frac))
+          .stroke(
+            Color(red: 0.90, green: 0.22, blue: 0.21),
+            style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
+          )
+          .rotationEffect(.degrees(-90))
+        if showPercent, let raw = state.progressFraction {
+          Text("\(Int((raw * 100).rounded()))")
+            .font(.system(size: size * 0.29, weight: .bold).monospacedDigit())
+            .foregroundStyle(.white)
+        }
+      case .completed:
+        Circle()
+          .stroke(Color.green, lineWidth: lineWidth)
+        Image(systemName: "checkmark")
+          .font(.system(size: size * 0.42, weight: .bold))
+          .foregroundStyle(.white)
+      case .failed:
+        Image(systemName: "exclamationmark.triangle.fill")
+          .font(.system(size: size * 0.56, weight: .semibold))
+          .foregroundStyle(.orange)
+      case .cancelled:
+        Image(systemName: "xmark.circle.fill")
+          .font(.system(size: size * 0.56, weight: .semibold))
+          .foregroundStyle(.secondary)
+      }
+    }
+    .frame(width: size, height: size)
   }
 
-  private var iconName: String {
-    switch status {
-    case .downloading: return "arrow.down.circle.fill"
-    case .completed: return "checkmark.circle.fill"
-    case .failed: return "exclamationmark.triangle.fill"
-    case .cancelled: return "xmark.circle.fill"
-    }
-  }
-
-  private var color: Color {
-    switch status {
-    case .downloading: return Color(red: 0.90, green: 0.22, blue: 0.21)
-    case .completed: return .green
-    case .failed: return .orange
-    case .cancelled: return .secondary
-    }
+  private var lineWidth: CGFloat {
+    max(2.2, size * 0.1)
   }
 }
 

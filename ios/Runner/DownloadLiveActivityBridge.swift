@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import UserNotifications
 #if canImport(ActivityKit)
 import ActivityKit
@@ -233,12 +234,61 @@ final class DownloadLiveActivityBridge: NSObject, UNUserNotificationCenterDelega
     }
   }
 
+  private func makeRingCompleteBadgeAttachment(id: String) -> UNNotificationAttachment? {
+    let size = CGSize(width: 96, height: 96)
+    let renderer = UIGraphicsImageRenderer(size: size)
+    let image = renderer.image { _ in
+      let rect = CGRect(origin: .zero, size: size)
+      UIColor(red: 0.12, green: 0.12, blue: 0.15, alpha: 1.0).setFill()
+      UIBezierPath(roundedRect: rect, cornerRadius: 24).fill()
+
+      let center = CGPoint(x: size.width / 2.0, y: size.height / 2.0)
+      let ring = UIBezierPath(
+        arcCenter: center,
+        radius: size.width * 0.31,
+        startAngle: -.pi / 2.0,
+        endAngle: 1.5 * .pi,
+        clockwise: true
+      )
+      ring.lineWidth = 7.5
+      ring.lineCapStyle = .round
+      UIColor.systemGreen.setStroke()
+      ring.stroke()
+
+      let scale = size.width / 36.0
+      func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * scale, y: y * scale) }
+      let check = UIBezierPath()
+      check.move(to: pt(13.5, 18.2))
+      check.addLine(to: pt(16.5, 21.2))
+      check.addLine(to: pt(22.5, 15.2))
+      check.lineWidth = 6.4
+      check.lineCapStyle = .round
+      check.lineJoinStyle = .round
+      UIColor.white.setStroke()
+      check.stroke()
+    }
+    guard let png = image.pngData() else { return nil }
+    let safeId = id.replacingOccurrences(of: "[^A-Za-z0-9_-]", with: "_", options: .regularExpression)
+    let fileURL = FileManager.default.temporaryDirectory
+      .appendingPathComponent("dovo_dl_badge_\(safeId)_\(Int(Date().timeIntervalSince1970)).png")
+    do {
+      try png.write(to: fileURL, options: .atomic)
+      return try UNNotificationAttachment(identifier: "dovo-download-badge", url: fileURL, options: nil)
+    } catch {
+      try? FileManager.default.removeItem(at: fileURL)
+      return nil
+    }
+  }
+
   private func postCompletionNotification(id: String, title: String) {
     let content = UNMutableNotificationContent()
     content.title = title
     content.body = "Download complete"
     content.sound = .default
     content.userInfo = ["downloadId": id]
+    if let badge = makeRingCompleteBadgeAttachment(id: id) {
+      content.attachments = [badge]
+    }
     if #available(iOS 15.0, *) {
       content.interruptionLevel = .timeSensitive
     }

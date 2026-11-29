@@ -105,6 +105,7 @@ class HybridPlaybackEngine implements PlaybackEngine {
   // The open file.
   Duration? _openStartAt;
   int _openGen = 0;
+  bool _playIntent = false;
 
   /// The [_openGen] of the file the active engine has. While it differs from [_openGen], a new
   /// [open] is still routing: no handoff then (that open picks the engine itself).
@@ -296,6 +297,7 @@ class HybridPlaybackEngine implements PlaybackEngine {
   @override
   Future<void> open(MediaSource source, {Duration? startAt}) async {
     final gen = ++_openGen;
+    _playIntent = true;
     _openStartAt = startAt ?? source.startAt;
     _userSubtitle = false;
     _clearCarry();
@@ -332,7 +334,12 @@ class HybridPlaybackEngine implements PlaybackEngine {
     await _sync(engine);
     if (gen != _openGen || _disposed) return;
     _activeGen = gen;
-    await engine.open(source, startAt: startAt);
+    final openFuture = engine.open(source, startAt: startAt);
+    if (!_playIntent) await engine.pause();
+    await openFuture;
+    if (gen == _openGen && !_disposed && !_playIntent) {
+      await engine.pause();
+    }
   }
 
   // ---- Handoff to libmpv
@@ -481,15 +488,24 @@ class HybridPlaybackEngine implements PlaybackEngine {
 
   @override
   Future<void> stop() async {
+    _openGen++;
+    _playIntent = false;
     _clearCarry();
-    await (await _settled())?.stop();
+    await _av?.stop();
+    await _mpv?.stop();
   }
 
   @override
-  Future<void> play() async => (await _settled())?.play();
+  Future<void> play() async {
+    _playIntent = true;
+    await (await _settled())?.play();
+  }
 
   @override
-  Future<void> pause() async => (await _settled())?.pause();
+  Future<void> pause() async {
+    _playIntent = false;
+    await (await _settled())?.pause();
+  }
 
   @override
   Future<void> playOrPause() async => (await _settled())?.playOrPause();
