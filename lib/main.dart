@@ -30,7 +30,8 @@ import 'package:dovo_transcription/dovo_transcription.dart'
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:dovo_whisper/dovo_whisper.dart';
 import 'app.dart';
-import 'router/app_router.dart' show appExportHost, appNavigatorKey, openPrivacyPolicy, openProjects;
+import 'router/app_router.dart'
+    show appExportHost, appNavigatorKey, openPrivacyPolicy, openProjects, pushPlayerIfNeeded;
 import 'wiring/documents_wiring.dart' show contextInsideOverlay, installIncomingDocumentOpen;
 import 'wiring/files_home_wiring.dart' show filesHomeOverrides, openLibraryEntryWith;
 import 'wiring/link_save_wiring.dart' show linkSaveOverrides;
@@ -77,7 +78,7 @@ Future<void> main([List<String> args = const []]) async {
       context,
       read,
       entry,
-      onOpenPlayer: () => unawaited(GoRouter.of(context).push('/player')),
+      onOpenPlayer: () => pushPlayerIfNeeded(GoRouter.of(context)),
     ),
   );
 
@@ -87,7 +88,7 @@ Future<void> main([List<String> args = const []]) async {
         playbackEngineProvider.overrideWithValue(engine),
         dovoOpenPlayerProvider.overrideWithValue(() {
           final ctx = contextInsideOverlay(appNavigatorKey) ?? appNavigatorKey.currentContext;
-          if (ctx != null) unawaited(GoRouter.of(ctx).push('/player'));
+          if (ctx != null) pushPlayerIfNeeded(GoRouter.of(ctx));
         }),
         ...playerOverrides(),
         sessionRepositoryProvider.overrideWithValue(sessionRepo),

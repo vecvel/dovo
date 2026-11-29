@@ -64,6 +64,22 @@ String editorLocation(ProjectId id, {TimeUs? initialPlayhead}) {
   return initialPlayhead == null ? path : '$path?t=$initialPlayhead';
 }
 
+/// Whether `/player` is already the topmost route on [router]. Inspects the
+/// last route match rather than `currentConfiguration.uri`, because imperative
+/// `push('/player')` keeps `uri` on the underlying route.
+bool isRouterOnPlayer(GoRouter router) {
+  final matches = router.routerDelegate.currentConfiguration;
+  if (matches.isEmpty) return false;
+  return matches.last.matchedLocation == '/player';
+}
+
+/// Pushes `/player` on [router] unless `/player` is already on top of the stack.
+void pushPlayerIfNeeded(GoRouter router) {
+  if (!isRouterOnPlayer(router)) {
+    unawaited(router.push('/player'));
+  }
+}
+
 /// Opens the Projects screen (Home edit button, Settings › Storage "Open projects").
 void openProjects(BuildContext context) => context.push(projectsLocation);
 

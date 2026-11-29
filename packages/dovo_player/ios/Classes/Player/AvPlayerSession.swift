@@ -1503,7 +1503,6 @@ extension AvPlayerSession: AVPictureInPictureControllerDelegate {
     restoringFromPip = true
     resumeAfterPipRestore = (player.rate != 0) || wantsPlay
     if surface?.window != nil {
-      sink?.restorePip(playerId: playerId, onFailure: {})
       completionHandler(true)
       return
     }
