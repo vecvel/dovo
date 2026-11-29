@@ -34,6 +34,7 @@ final class ZipStreamProxy {
   int _nextId = 1;
   final Map<String, _RegisteredZipEntry> _entries = {};
   final Map<String, Set<ZipByteSource>> _ownedSourcesByGroup = {};
+  final Map<String, List<void Function()>> _releaseCallbacksByGroup = {};
 
   Future<HttpServer> _ensureStarted() async {
     final running = _server;
@@ -96,8 +97,12 @@ final class ZipStreamProxy {
     required String archiveTitle,
     String? groupKey,
     bool ownSource = true,
+    void Function()? onRelease,
   }) async {
     final key = groupKey ?? 'group_${_nextId}';
+    if (onRelease != null) {
+      (_releaseCallbacksByGroup[key] ??= []).add(onRelease);
+    }
     final refs = <MediaRef>[];
     final total = entries.length;
     for (var i = 0; i < total; i++) {
@@ -129,6 +134,12 @@ final class ZipStreamProxy {
     if (sources != null) {
       for (final s in sources) {
         await s.close();
+      }
+    }
+    final callbacks = _releaseCallbacksByGroup.remove(groupKey);
+    if (callbacks != null) {
+      for (final cb in callbacks) {
+        cb();
       }
     }
   }

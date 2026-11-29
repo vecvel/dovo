@@ -10,7 +10,9 @@
 // ignore_for_file: depend_on_referenced_packages
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dovo/app.dart';
 import 'package:dovo_data/dovo_data.dart' show LibraryStorage;
@@ -103,7 +105,40 @@ class _FakeDocuments {
   void close() => _open.complete();
 }
 
+class _RealHttpOverrides extends HttpOverrides {}
+
 const _png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13];
+
+Uint8List _testVideoZip(String name, List<int> data) {
+  final nameBytes = utf8.encode(name);
+  final lfh = ByteData(30)
+    ..setUint32(0, 0x04034b50, Endian.little)
+    ..setUint16(4, 20, Endian.little)
+    ..setUint16(6, 0x0800, Endian.little)
+    ..setUint32(18, data.length, Endian.little)
+    ..setUint32(22, data.length, Endian.little)
+    ..setUint16(26, nameBytes.length, Endian.little);
+  final local = [...lfh.buffer.asUint8List(), ...nameBytes, ...data];
+
+  final cd = ByteData(46)
+    ..setUint32(0, 0x02014b50, Endian.little)
+    ..setUint16(4, 20, Endian.little)
+    ..setUint16(6, 20, Endian.little)
+    ..setUint16(8, 0x0800, Endian.little)
+    ..setUint32(20, data.length, Endian.little)
+    ..setUint32(24, data.length, Endian.little)
+    ..setUint16(28, nameBytes.length, Endian.little);
+  final cdBytes = [...cd.buffer.asUint8List(), ...nameBytes];
+
+  final eocd = ByteData(22)
+    ..setUint32(0, 0x06054b50, Endian.little)
+    ..setUint16(8, 1, Endian.little)
+    ..setUint16(10, 1, Endian.little)
+    ..setUint32(12, cdBytes.length, Endian.little)
+    ..setUint32(16, local.length, Endian.little);
+
+  return Uint8List.fromList([...local, ...cdBytes, ...eocd.buffer.asUint8List()]);
+}
 
 void main() {
   late Directory cache;
@@ -221,6 +256,104 @@ void main() {
       expect(cacheFolders(), isEmpty);
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
+    });
+
+    testWidgets('a range-supported ZIP verifies inside dialog and opens Archive Inspector sheet directly', (tester) async {
+      final zipBytes = _testVideoZip('sample.mp4', List<int>.filled(4096, 0x41));
+      late HttpServer server;
+      await tester.runAsync(() async {
+        server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        server.listen((req) async {
+          if (req.uri.path == '/bundle.zip') {
+            req.response.statusCode = HttpStatus.found;
+            req.response.headers.set(HttpHeaders.locationHeader, '/cdn/bundle.zip');
+            await req.response.close();
+            return;
+          }
+          final range = req.headers.value(HttpHeaders.rangeHeader);
+          if (range != null && range.startsWith('bytes=')) {
+            final parts = range.substring(6).split('-');
+            final start = int.parse(parts[0]);
+            final end = int.parse(parts[1]);
+            final slice = zipBytes.sublist(start, end + 1);
+            req.response.statusCode = HttpStatus.partialContent;
+            req.response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
+            req.response.headers.set(HttpHeaders.contentRangeHeader, 'bytes $start-$end/${zipBytes.length}');
+            req.response.headers.contentLength = slice.length;
+            req.response.add(slice);
+          } else {
+            req.response.statusCode = HttpStatus.ok;
+            req.response.headers.contentLength = zipBytes.length;
+            req.response.add(zipBytes);
+          }
+          await req.response.close();
+        });
+      });
+      addTearDown(() => tester.runAsync(() => server.close(force: true)));
+
+      final fetcher = _FakeFetcher(bytes: zipBytes);
+      await HttpOverrides.runWithHttpOverrides(
+        () async {
+          await pumpOpener(
+            tester,
+            'http://127.0.0.1:${server.port}/bundle.zip',
+            probe: _FakeProbe(type: 'application/zip'),
+            fetcher: fetcher,
+          );
+          for (var i = 0; i < 10 && find.text('sample.mp4').evaluate().isEmpty; i++) {
+            await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+            await pumpFrames(tester, count: 3);
+          }
+        },
+        _RealHttpOverrides(),
+      );
+
+      expect(fetcher.destinations, isEmpty);
+      expect(find.text('sample.mp4'), findsOneWidget);
+      expect(find.text('Play without extracting'), findsOneWidget);
+      await tester.tap(find.byIcon(DovoIcons.close));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a ZIP without range support falls back seamlessly to download then opens Archive Inspector', (tester) async {
+      final zipBytes = _testVideoZip('downloaded_clip.mp4', List<int>.filled(4096, 0x42));
+      late HttpServer server;
+      await tester.runAsync(() async {
+        server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        server.listen((req) async {
+          // Ignores Range and returns 200 OK instead of 206 Partial Content.
+          req.response.statusCode = HttpStatus.ok;
+          req.response.headers.contentLength = zipBytes.length;
+          req.response.add(zipBytes);
+          await req.response.close();
+        });
+      });
+      addTearDown(() => tester.runAsync(() => server.close(force: true)));
+
+      final fetcher = _FakeFetcher(bytes: zipBytes);
+      await HttpOverrides.runWithHttpOverrides(
+        () async {
+          await pumpOpener(
+            tester,
+            'http://127.0.0.1:${server.port}/fallback.zip',
+            probe: _FakeProbe(type: 'application/zip'),
+            fetcher: fetcher,
+          );
+          for (var i = 0; i < 10 && find.text('downloaded_clip.mp4').evaluate().isEmpty; i++) {
+            await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+            await pumpFrames(tester, count: 3);
+          }
+        },
+        _RealHttpOverrides(),
+      );
+
+      expect(fetcher.destinations, hasLength(1));
+      expect(find.text('End of Central Directory not found'), findsNothing);
+      expect(find.text('downloaded_clip.mp4'), findsOneWidget);
+      expect(find.text('Play without extracting'), findsOneWidget);
+      await tester.tap(find.byIcon(DovoIcons.close));
+      await tester.pumpAndSettle();
+      expect(cacheFolders(), isEmpty);
     });
   });
 

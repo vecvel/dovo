@@ -138,13 +138,15 @@ final class LocalFileZipByteSource extends ZipByteSource {
   }
 }
 
-/// Remote HTTP/HTTPS [ZipByteSource] using `HEAD` + `Range: bytes=start-end`.
+/// Remote HTTP/HTTPS [ZipByteSource] using explicit `Range: bytes=start-end`
+/// with manual redirect tracking and `autoUncompress = false` so binary byte
+/// offsets match the remote container verbatim.
 final class HttpRangeZipByteSource extends ZipByteSource {
   HttpRangeZipByteSource(
     this.uri, {
     HttpClient? client,
     Map<String, String> headers = const {},
-  })  : _client = client ?? HttpClient(),
+  })  : _client = (client ?? HttpClient())..autoUncompress = false,
         _ownsClient = client == null,
         _headers = headers;
 
@@ -153,28 +155,64 @@ final class HttpRangeZipByteSource extends ZipByteSource {
   final bool _ownsClient;
   final Map<String, String> _headers;
 
+  Uri? _resolvedUri;
   int? _length;
   bool _probed = false;
   bool _closed = false;
 
-  void _applyHeaders(HttpClientRequest req) {
-    _headers.forEach(req.headers.set);
+  static const int _maxRedirects = 8;
+  static const Duration _requestTimeout = Duration(seconds: 12);
+
+  Future<HttpClientResponse> _getWithRange(String rangeHeader) async {
+    var current = _resolvedUri ?? uri;
+    for (var hop = 0; hop <= _maxRedirects; hop++) {
+      final req = await _client.getUrl(current).timeout(_requestTimeout);
+      req.followRedirects = false;
+      _headers.forEach(req.headers.set);
+      req.headers.set(HttpHeaders.userAgentHeader, 'Dovo/1.2');
+      req.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
+      req.headers.set(HttpHeaders.rangeHeader, rangeHeader);
+      final res = await req.close().timeout(_requestTimeout);
+      if (_isRedirect(res.statusCode)) {
+        final location = res.headers.value(HttpHeaders.locationHeader);
+        await res.drain<void>();
+        if (location == null || location.isEmpty) {
+          throw const ZipInspectException(
+            'Redirect without Location header',
+            rangeUnsupported: true,
+          );
+        }
+        current = current.resolve(location);
+        _resolvedUri = current;
+        continue;
+      }
+      _resolvedUri = current;
+      return res;
+    }
+    throw const ZipInspectException('Too many redirects', rangeUnsupported: true);
+  }
+
+  static bool _isRedirect(int status) =>
+      status == HttpStatus.movedPermanently ||
+      status == HttpStatus.found ||
+      status == HttpStatus.seeOther ||
+      status == HttpStatus.temporaryRedirect ||
+      status == 308;
+
+  Future<void> _abortResponse(HttpClientResponse res) async {
+    final sub = res.listen((_) {}, onError: (_) {});
+    await sub.cancel().catchError((_) {});
   }
 
   Future<void> _probe() async {
     if (_probed) return;
     if (_closed) throw const ZipInspectException('Remote source closed');
 
-    // Try a 1-byte Range request first: it simultaneously tells us whether
-    // `Range` works (206 Content-Range: bytes 0-0/TOTAL) even on servers
-    // that reject or strip headers on HEAD.
-    final req = await _client.getUrl(uri);
-    _applyHeaders(req);
-    req.headers.set(HttpHeaders.rangeHeader, 'bytes=0-0');
-    final res = await req.close();
-    await res.drain<void>();
-
+    // Probe a 1-byte Range request following redirects so we see whether the
+    // final endpoint supports byte ranges and reports exact total size.
+    final res = await _getWithRange('bytes=0-0');
     if (res.statusCode == HttpStatus.partialContent) {
+      await _abortResponse(res);
       final total = _parseTotalFromContentRange(
         res.headers.value(HttpHeaders.contentRangeHeader),
       );
@@ -183,13 +221,18 @@ final class HttpRangeZipByteSource extends ZipByteSource {
         _probed = true;
         return;
       }
+    } else {
+      // Cancel immediately without draining full 200 OK archive payloads.
+      await _abortResponse(res);
     }
 
     if (res.statusCode >= 400) {
-      throw ZipInspectException('Remote server returned HTTP ${res.statusCode}');
+      throw ZipInspectException(
+        'Remote server returned HTTP ${res.statusCode}',
+        rangeUnsupported: true,
+      );
     }
 
-    // Fallback check: server returned 200 OK instead of 206.
     throw const ZipInspectException(
       'Remote server does not support byte-range reads',
       rangeUnsupported: true,
@@ -219,30 +262,29 @@ final class HttpRangeZipByteSource extends ZipByteSource {
       return Uint8List(0);
     }
     final end = math.min(total - 1, offset + byteCount - 1);
-    final req = await _client.getUrl(uri);
-    _applyHeaders(req);
-    req.headers.set(HttpHeaders.rangeHeader, 'bytes=$offset-$end');
-    final res = await req.close();
-    if (res.statusCode != HttpStatus.partialContent &&
-        res.statusCode != HttpStatus.ok) {
-      await res.drain<void>();
+    final expectedLength = end - offset + 1;
+    final res = await _getWithRange('bytes=$offset-$end');
+    if (res.statusCode != HttpStatus.partialContent) {
+      await _abortResponse(res);
       throw ZipInspectException(
-        'HTTP range request failed with status ${res.statusCode}',
-        rangeUnsupported: res.statusCode == HttpStatus.requestedRangeNotSatisfiable,
+        'HTTP range request returned status ${res.statusCode}',
+        rangeUnsupported: true,
       );
     }
     final builder = BytesBuilder(copy: false);
-    await for (final chunk in res) {
+    await for (final chunk in res.timeout(_requestTimeout)) {
       builder.add(chunk);
     }
-    var bytes = builder.takeBytes();
-    // If server ignored Range with 200 OK unexpectedly, guard properly.
-    if (res.statusCode == HttpStatus.ok && bytes.length > end - offset + 1) {
-      if (offset >= bytes.length) return Uint8List(0);
-      final sliceEnd = math.min(bytes.length, end + 1);
-      bytes = Uint8List.sublistView(bytes, offset, sliceEnd);
+    final bytes = builder.takeBytes();
+    if (bytes.length < expectedLength) {
+      throw const ZipInspectException(
+        'Incomplete byte-range response from server',
+        rangeUnsupported: true,
+      );
     }
-    return bytes;
+    return bytes.length == expectedLength
+        ? bytes
+        : Uint8List.sublistView(bytes, 0, expectedLength);
   }
 
   @override

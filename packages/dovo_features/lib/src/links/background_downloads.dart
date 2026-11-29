@@ -115,7 +115,7 @@ class BackgroundDownloadsController
     extends Notifier<List<BackgroundDownloadEntry>> {
   final Map<String, VoidCallback> _cancelCallbacks = {};
   final Map<String, VoidCallback> _reopenCallbacks = {};
-  final Map<String, Future<void> Function(BuildContext context)> _openCompleted =
+  final Map<String, Future<bool?> Function(BuildContext context)> _openCompleted =
       {};
   final Map<String, Directory> _ownedCacheDirs = {};
   final Map<String, DateTime> _lastActivityPush = {};
@@ -214,7 +214,7 @@ class BackgroundDownloadsController
   void markCompleted(
     String id, {
     required String localPath,
-    required Future<void> Function(BuildContext context) onOpen,
+    required Future<bool?> Function(BuildContext context) onOpen,
   }) {
     _cancelCallbacks.remove(id);
     _reopenCallbacks.remove(id);
@@ -314,10 +314,11 @@ class BackgroundDownloadsController
       if (dir != null) deleteLinkCacheFolder(dir);
       return;
     }
+    var retain = false;
     try {
-      await handler(context);
+      retain = (await handler(context)) == true;
     } finally {
-      if (dir != null) deleteLinkCacheFolder(dir);
+      if (!retain && dir != null) deleteLinkCacheFolder(dir);
     }
   }
 

@@ -26,6 +26,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../archives/zip_inspector.dart';
 import '../archives/zip_sheet.dart';
 import '../library/filters/entry_widgets.dart' show formatFileSize;
 import '../library/import/import_providers.dart';
@@ -123,33 +124,58 @@ Future<void> openAnyLink(BuildContext context, LinkReader read, MediaRef link, {
         if (context.mounted && await _showProblem(context, resolution)) play(link);
       case LinkKind.image || LinkKind.document:
         final resolvedUri = resolution.finalUri ?? uri;
+        final lowerName = (resolution.fileName ?? '').toLowerCase();
         final isZipArchive = resolution.kind == LinkKind.document &&
             (resolution.mimeType == 'application/zip' ||
-                (resolution.fileName?.toLowerCase().endsWith('.zip') ?? false) ||
-                (resolution.fileName?.toLowerCase().endsWith('.cbz') ?? false));
+                lowerName.endsWith('.zip') ||
+                lowerName.endsWith('.cbz'));
         if (isZipArchive) {
-          progress.close();
-          if (!context.mounted) return;
-          await openArchiveInspector(
-            context,
-            remoteUri: resolvedUri,
-            archiveName: resolution.fileName,
-            onDownloadRemoteArchive: () {
-              final downloadCtx = rootNav.mounted ? rootNav.context : context;
-              if (!downloadCtx.mounted) return;
-              final dlProgress = _LinkProgress(downloadCtx)..start();
-              unawaited(_downloadAndOpenLinkFile(
-                downloadCtx,
-                rootNav,
-                read,
-                dlProgress,
-                link: link,
-                uri: resolvedUri,
-                resolution: resolution,
-              ));
-            },
-          );
-          return;
+          final name = resolution.fileName ?? 'Archive.zip';
+          progress.checkingArchive(name);
+          final remoteSource = HttpRangeZipByteSource(resolvedUri);
+          var handedToSheet = false;
+          progress.onCancel = () => unawaited(remoteSource.close());
+          try {
+            final inspection = await progress.guard(
+              ZipInspector.inspect(remoteSource, archiveName: name),
+            );
+            if (!context.mounted) return;
+            if (inspection != null && inspection.entries.isNotEmpty) {
+              handedToSheet = true;
+              progress.close();
+              await openArchiveInspector(
+                context,
+                remoteUri: resolvedUri,
+                archiveName: name,
+                initialSource: remoteSource,
+                initialInspection: inspection,
+                onDownloadRemoteArchive: () {
+                  final downloadCtx = rootNav.mounted ? rootNav.context : context;
+                  if (!downloadCtx.mounted) return;
+                  final dlProgress = _LinkProgress(downloadCtx)..start();
+                  unawaited(_downloadAndOpenLinkFile(
+                    downloadCtx,
+                    rootNav,
+                    read,
+                    dlProgress,
+                    link: link,
+                    uri: resolvedUri,
+                    resolution: resolution,
+                  ));
+                },
+              );
+              return;
+            }
+          } catch (_) {
+            // Range unsupported, CDN altered bytes, redirect issue, or non-standard ZIP:
+            // fall straight into downloading in the exact same dialog cleanly.
+          } finally {
+            progress.onCancel = null;
+            if (!handedToSheet) {
+              await remoteSource.close();
+            }
+          }
+          if (progress.isCancelled || !context.mounted) return;
         }
         await _downloadAndOpenLinkFile(
           context,
@@ -180,6 +206,7 @@ Future<void> _downloadAndOpenLinkFile(
   final bgCtrl = read(backgroundDownloadsProvider.notifier);
   final bgId = 'link_${DateTime.now().microsecondsSinceEpoch}';
   var sentToBackground = false;
+  var retainCacheForPlayback = false;
   var latestReceived = 0;
   int? latestTotal = resolution.sizeBytes;
 
@@ -261,6 +288,7 @@ Future<void> _downloadAndOpenLinkFile(
           read,
           file,
           kind: resolution.kind,
+          ownedCacheDir: dir,
         ),
       );
       final toastCtx = context.mounted ? context : (rootNav.mounted ? rootNav.context : null);
@@ -276,33 +304,46 @@ Future<void> _downloadAndOpenLinkFile(
     }
 
     if (!context.mounted) return;
-    await _presentDownloadedLinkFile(
+    retainCacheForPlayback = await _presentDownloadedLinkFile(
       context,
       read,
       file,
       kind: resolution.kind,
+      ownedCacheDir: dir,
     );
   } finally {
     progress.close();
-    if (!sentToBackground) {
+    if (!sentToBackground && !retainCacheForPlayback) {
       deleteLinkCacheFolder(dir);
     }
   }
 }
 
-Future<void> _presentDownloadedLinkFile(
+Future<bool> _presentDownloadedLinkFile(
   BuildContext context,
   LinkReader read,
   LinkFile file, {
   required LinkKind kind,
+  Directory? ownedCacheDir,
 }) async {
   final saves = _Saves();
   try {
     if (kind == LinkKind.image) {
       await _openImage(context, read, file, saves: saves);
-    } else {
-      await _openDocument(context, read, file, saves: saves);
+      return false;
     }
+    final lower = file.name.toLowerCase();
+    if (lower.endsWith('.zip') || lower.endsWith('.cbz') || file.mimeType == 'application/zip') {
+      return await openArchiveInspector(
+        context,
+        localFile: File(file.path),
+        archiveName: file.name,
+        onProxyReleased:
+            ownedCacheDir != null ? () => deleteLinkCacheFolder(ownedCacheDir) : null,
+      );
+    }
+    await _openDocument(context, read, file, saves: saves);
+    return false;
   } finally {
     await saves.settled();
   }
@@ -514,21 +555,38 @@ Future<bool> _showProblem(BuildContext context, LinkResolution resolution) async
 
 @immutable
 final class _ProgressState {
-  const _ProgressState({this.name, this.received = 0, this.total, this.downloading = false, this.closed = false});
+  const _ProgressState({
+    this.name,
+    this.received = 0,
+    this.total,
+    this.downloading = false,
+    this.checkingArchive = false,
+    this.closed = false,
+  });
 
   final String? name;
   final int received;
   final int? total;
   final bool downloading;
+  final bool checkingArchive;
   final bool closed;
 
   double? get fraction => !downloading || total == null || total! <= 0 ? null : (received / total!).clamp(0.0, 1.0);
 
-  _ProgressState copyWith({String? name, int? received, int? total, bool? downloading, bool? closed}) => _ProgressState(
+  _ProgressState copyWith({
+    String? name,
+    int? received,
+    int? total,
+    bool? downloading,
+    bool? checkingArchive,
+    bool? closed,
+  }) =>
+      _ProgressState(
         name: name ?? this.name,
         received: received ?? this.received,
         total: total ?? this.total,
         downloading: downloading ?? this.downloading,
+        checkingArchive: checkingArchive ?? this.checkingArchive,
         closed: closed ?? this.closed,
       );
 }
@@ -589,8 +647,14 @@ final class _LinkProgress {
     return identical(result, _cancelledMarker) ? null : result as T;
   }
 
+  bool get isCancelled => _cancelled.isCompleted;
+
+  void checkingArchive(String name) {
+    state.value = state.value.copyWith(name: name, checkingArchive: true, downloading: false);
+  }
+
   void downloading(String name, int? total) {
-    state.value = state.value.copyWith(name: name, total: total, downloading: true);
+    state.value = state.value.copyWith(name: name, total: total, checkingArchive: false, downloading: true);
   }
 
   void update(int received, int? total) {
@@ -672,8 +736,12 @@ class _LinkProgressDialogState extends State<_LinkProgressDialog> {
       child: DovoDialog(
         key: const ValueKey('link-progress'),
         icon: s.downloading ? DovoIcons.download : DovoIcons.link,
-        title: s.downloading ? 'Downloading' : 'Opening link',
-        message: s.downloading ? s.name : 'Checking what this link is…',
+        title: s.downloading
+            ? 'Downloading'
+            : (s.checkingArchive ? 'Inspecting archive' : 'Opening link'),
+        message: s.downloading
+            ? s.name
+            : (s.checkingArchive ? 'Checking ${s.name ?? 'archive'} contents…' : 'Checking what this link is…'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

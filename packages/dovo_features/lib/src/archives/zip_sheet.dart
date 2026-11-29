@@ -30,7 +30,7 @@ import 'zip_stream_proxy.dart';
 /// - Map videos directly into a Video Playlist
 /// - Extract mixed archives mapped automatically by type (Videos, Photos,
 ///   Documents, Audio) with option to delete or keep the archive afterwards.
-Future<void> openArchiveInspector(
+Future<bool> openArchiveInspector(
   BuildContext context, {
   File? localFile,
   Uri? remoteUri,
@@ -38,8 +38,11 @@ Future<void> openArchiveInspector(
   EntryId? libraryEntryId,
   FolderId? targetFolder,
   String? targetVideoPlaylist,
+  ZipByteSource? initialSource,
+  ZipInspection? initialInspection,
   VoidCallback? onDownloadRemoteArchive,
-}) {
+  VoidCallback? onProxyReleased,
+}) async {
   assert(localFile != null || remoteUri != null);
   final resolvedName = archiveName ??
       (localFile != null
@@ -48,7 +51,7 @@ Future<void> openArchiveInspector(
               ? Uri.decodeComponent(remoteUri.pathSegments.last)
               : 'Archive.zip'));
 
-  return showDovoSheet<void>(
+  final retained = await showDovoSheet<bool>(
     context,
     title: resolvedName,
     builder: (sheetCtx) => _ArchiveInspectorSheet(
@@ -58,9 +61,13 @@ Future<void> openArchiveInspector(
       libraryEntryId: libraryEntryId,
       targetFolder: targetFolder,
       targetVideoPlaylist: targetVideoPlaylist,
+      initialSource: initialSource,
+      initialInspection: initialInspection,
       onDownloadRemoteArchive: onDownloadRemoteArchive,
+      onProxyReleased: onProxyReleased,
     ),
   );
+  return retained == true;
 }
 
 class _ArchiveInspectorSheet extends ConsumerStatefulWidget {
@@ -71,7 +78,10 @@ class _ArchiveInspectorSheet extends ConsumerStatefulWidget {
     required this.libraryEntryId,
     required this.targetFolder,
     required this.targetVideoPlaylist,
+    required this.initialSource,
+    required this.initialInspection,
     required this.onDownloadRemoteArchive,
+    required this.onProxyReleased,
   });
 
   final File? localFile;
@@ -80,7 +90,10 @@ class _ArchiveInspectorSheet extends ConsumerStatefulWidget {
   final EntryId? libraryEntryId;
   final FolderId? targetFolder;
   final String? targetVideoPlaylist;
+  final ZipByteSource? initialSource;
+  final ZipInspection? initialInspection;
   final VoidCallback? onDownloadRemoteArchive;
+  final VoidCallback? onProxyReleased;
 
   @override
   ConsumerState<_ArchiveInspectorSheet> createState() =>
@@ -103,7 +116,13 @@ class _ArchiveInspectorSheetState extends ConsumerState<_ArchiveInspectorSheet> 
   @override
   void initState() {
     super.initState();
-    unawaited(_inspect());
+    if (widget.initialSource != null && widget.initialInspection != null) {
+      _source = widget.initialSource;
+      _inspection = widget.initialInspection;
+      _loading = false;
+    } else {
+      unawaited(_inspect());
+    }
   }
 
   @override
@@ -171,6 +190,7 @@ class _ArchiveInspectorSheetState extends ConsumerState<_ArchiveInspectorSheet> 
         archiveTitle: widget.archiveName,
         groupKey: groupKey,
         ownSource: true,
+        onRelease: widget.onProxyReleased,
       );
       _sourceHandedToProxy = true;
       if (widget.targetVideoPlaylist != null && refs.isNotEmpty) {
@@ -182,7 +202,7 @@ class _ArchiveInspectorSheetState extends ConsumerState<_ArchiveInspectorSheet> 
         );
       }
       if (!mounted) return;
-      Navigator.of(context).pop();
+      Navigator.of(context).pop(true);
       dovoPlayItems(ref, refs);
     } catch (e) {
       if (!mounted) return;
