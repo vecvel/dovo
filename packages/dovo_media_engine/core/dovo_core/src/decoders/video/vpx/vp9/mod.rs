@@ -662,8 +662,10 @@ impl Vp9Decoder {
     }
 
     fn loop_filter_levels(&self, h: &Header) -> Vp9LoopFilterLevels {
-        let mut out = Vp9LoopFilterLevels::default();
-        out.sharpness = h.sharpness;
+        let mut out = Vp9LoopFilterLevels {
+            levels: [0; 64],
+            sharpness: h.sharpness,
+        };
         let shift = h.filter_level >> 5;
         for s in 0..8 {
             let mut lvl_seg = h.filter_level;
@@ -913,7 +915,7 @@ impl Vp9Decoder {
         let mut references: [Option<Vp9Reference<'_, P>>; 3] = [None, None, None];
         self.f.reference_available = [false; 3];
         if !self.f.frame_is_intra {
-            for i in 0..3 {
+            for (i, ref_out) in references.iter_mut().enumerate() {
                 let Some(slot) = &self.ref_slots[h.ref_idx[i]] else {
                     continue;
                 };
@@ -930,7 +932,7 @@ impl Vp9Decoder {
                 {
                     continue;
                 }
-                references[i] = Some(Vp9Reference {
+                *ref_out = Some(Vp9Reference {
                     picture: ref_pic,
                     width: ref_pic.width,
                     height: ref_pic.height,
@@ -1177,8 +1179,7 @@ impl Vp9Decoder {
                 }
             } else if k == tile_cols {
                 let rec = unsafe { rec_cells[thread].get_mut() };
-                for col in 0..sb_cols {
-                    let t = tile_of_column[col];
+                for (col, &t) in tile_of_column.iter().enumerate() {
                     progress.wait(parsed + g * tile_cols + t, col - (col_start[t] >> 3) + 1);
                     if g > 0 {
                         progress.wait(built + g - 1, (col + 2).min(sb_cols));
@@ -1198,8 +1199,8 @@ impl Vp9Decoder {
                 any_corrupt = true;
             }
             if f.counts_enabled {
-                for i in 0..count::SIZE {
-                    counts[i] = counts[i].wrapping_add(w.state.counts[i]);
+                for (dst, &src) in counts.iter_mut().zip(w.state.counts.iter()) {
+                    *dst = dst.wrapping_add(src);
                 }
             }
         }

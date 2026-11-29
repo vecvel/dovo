@@ -90,6 +90,9 @@ static PARETO_FULL: LazyLock<[u8; 256 * 8]> = LazyLock::new(|| {
 
 impl<'a> Vp9TileWorker<'a> {
     /// Parsing half of `residual()` (6.4.21).
+    ///
+    /// # Safety
+    /// Caller must ensure `sb_coefficients` and `sb_transforms` have capacity for this superblock.
     pub unsafe fn parse_residual(&mut self) {
         let bsize = self.mi_size.max(c::BLOCK_8X8);
         let f = self.f;

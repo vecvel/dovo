@@ -15,6 +15,12 @@ pub struct Vp9Reconstructor<P: VpxSample> {
     edges: [P; 512],
 }
 
+impl<P: VpxSample> Default for Vp9Reconstructor<P> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<P: VpxSample> Vp9Reconstructor<P> {
     pub fn new() -> Self {
         Self {
@@ -271,17 +277,19 @@ unsafe fn reconstruct_tx<P: VpxSample>(
 ) {
     let tx_type = record.tx_type as usize;
     let eob = record.eob as usize;
-    inverse_transform_add(
-        coefficients,
-        tx_sz,
-        tx_type,
-        eob,
-        record.max_row as usize,
-        f.lossless,
-        f.bit_depth,
-        pl.ptr(x as isize, y as isize),
-        pl.stride,
-    );
+    unsafe {
+        inverse_transform_add(
+            coefficients,
+            tx_sz,
+            tx_type,
+            eob,
+            record.max_row as usize,
+            f.lossless,
+            f.bit_depth,
+            pl.ptr(x as isize, y as isize),
+            pl.stride,
+        );
+    }
     let area = 16usize << (tx_sz << 1);
     unsafe {
         if eob * 4 >= area {
@@ -293,8 +301,8 @@ unsafe fn reconstruct_tx<P: VpxSample>(
                 tx_sz * 3 + if tx_type == c::DCT_ADST { 1 } else if tx_type == c::ADST_DCT { 2 } else { 0 }
             };
             let transposed = &SCAN_SETS[scan_index].transposed;
-            for c_idx in 0..eob {
-                *coefficients.add(transposed[c_idx] as usize) = 0;
+            for &t_idx in &transposed[..eob] {
+                *coefficients.add(t_idx as usize) = 0;
             }
         }
     }

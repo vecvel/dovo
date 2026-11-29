@@ -12,6 +12,7 @@ pub struct Vp8EdgeParams {
     pub hev_threshold: i32,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn prepare_loop_filter(
     filter_levels: &mut [i32; 80],
     filter_params: &mut [Vp8EdgeParams; 64],
@@ -133,8 +134,8 @@ impl EdgeLanes {
                     }
                 } else {
                     let a = q.offset(k * stride);
-                    for i in 0..16 {
-                        dst[i] = *a.add(i) as i16;
+                    for (i, d) in dst.iter_mut().enumerate() {
+                        *d = *a.add(i) as i16;
                     }
                 }
             };
@@ -190,8 +191,8 @@ impl EdgeLanes {
                     }
                 } else {
                     let a = q.offset(k * stride);
-                    for i in 0..16 {
-                        *a.add(i) = src[i] as u8;
+                    for (i, &s) in src.iter().enumerate() {
+                        *a.add(i) = s as u8;
                     }
                 }
             };

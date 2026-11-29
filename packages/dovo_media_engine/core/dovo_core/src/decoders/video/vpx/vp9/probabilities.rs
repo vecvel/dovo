@@ -40,7 +40,7 @@ pub mod prob {
 pub static DEFAULT_PROBS: LazyLock<[u8; prob::SIZE]> = LazyLock::new(|| {
     let mut p = [0u8; prob::SIZE];
     for ctx in 0..2 {
-        p[prob::TX8 + ctx] = t::DEFAULT_TX_PROBS[(1 * 2 + ctx) * 3];
+        p[prob::TX8 + ctx] = t::DEFAULT_TX_PROBS[(2 + ctx) * 3];
         for j in 0..2 {
             p[prob::TX16 + ctx * 2 + j] = t::DEFAULT_TX_PROBS[(2 * 2 + ctx) * 3 + j];
         }

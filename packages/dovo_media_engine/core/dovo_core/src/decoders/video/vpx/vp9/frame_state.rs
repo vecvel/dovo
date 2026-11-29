@@ -63,6 +63,12 @@ pub struct Vp9BlockStore {
     pub block_counts: Vec<i32>,
 }
 
+impl Default for Vp9BlockStore {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Vp9BlockStore {
     pub const BLOCKS_PER_SUPERBLOCK: usize = 64;
 
@@ -160,6 +166,12 @@ pub struct Vp9FrameState {
     pub above_nonzero: [Vec<u8>; 3],
     pub above_partition: Vec<u8>,
     pub above_seg_pred: Vec<u8>,
+}
+
+impl Default for Vp9FrameState {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Vp9FrameState {

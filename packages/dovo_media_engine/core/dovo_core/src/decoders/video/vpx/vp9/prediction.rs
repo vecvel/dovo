@@ -15,6 +15,9 @@ fn round_q4(v: isize) -> isize {
     (v + if v < 0 { -2 } else { 2 }) / 4
 }
 
+/// # Safety
+/// Caller must ensure `pl`, `sub_modes`, and `x`/`y` bounds fit within the allocated frame.
+#[allow(clippy::too_many_arguments)]
 pub unsafe fn predict_intra<P: VpxSample>(
     f: &Vp9FrameState,
     plane_idx: usize,
@@ -103,6 +106,9 @@ pub unsafe fn predict_intra<P: VpxSample>(
     }
 }
 
+/// # Safety
+/// Caller must ensure `pl`, `references`, `block_mvs`, and scratch slices cover the block.
+#[allow(clippy::too_many_arguments)]
 pub unsafe fn predict_inter<P: VpxSample>(
     f: &Vp9FrameState,
     references: &[Option<Vp9Reference<'_, P>>; 3],
@@ -257,6 +263,7 @@ pub unsafe fn predict_inter<P: VpxSample>(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 unsafe fn intra_predict_block<P: VpxSample>(
     mode: u8,
     log2: usize,
@@ -441,6 +448,7 @@ unsafe fn avg3<P: VpxSample>(a: *const P, count: usize, out: *mut P) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 unsafe fn unscaled_filter<P: VpxSample>(
     ref_plane: VpxPlane<P>,
     last_x: isize,
@@ -520,6 +528,7 @@ unsafe fn unscaled_filter<P: VpxSample>(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 unsafe fn scaled_filter<P: VpxSample>(
     ref_plane: VpxPlane<P>,
     last_x: isize,
@@ -550,7 +559,7 @@ unsafe fn scaled_filter<P: VpxSample>(
             let s: *const P = if in_place {
                 source.offset(first_x)
             } else {
-                let span = (last_read - first_x + 1).min(504).max(0) as usize;
+                let span = (last_read - first_x + 1).clamp(0, 504) as usize;
                 for c in 0..span {
                     *row.add(c) = *source.offset((first_x + c as isize).clamp(0, last_x));
                 }

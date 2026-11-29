@@ -224,6 +224,7 @@ unsafe fn add_block(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 unsafe fn predict_inter(
     view: &Vp8FrameView<'_, '_>,
     mb: &Vp8MacroblockInfo,
@@ -271,7 +272,7 @@ unsafe fn predict_inter(
             inter_predict(v_dst, view.picture.v().stride, ref_pic.v, x0 >> 1, y0 >> 1, 8, 8, cmv, filters);
         } else {
             let mvs = std::slice::from_raw_parts(view.sub_mvs.add(index * 16), 16);
-            for b in 0..16 {
+            for (b, &mv) in mvs.iter().enumerate() {
                 let bx = ((b & 3) * 4) as isize;
                 let by = ((b >> 2) * 4) as isize;
                 inter_predict(
@@ -282,7 +283,7 @@ unsafe fn predict_inter(
                     y0 + by,
                     4,
                     4,
-                    mvs[b],
+                    mv,
                     filters,
                 );
             }
@@ -329,6 +330,7 @@ unsafe fn predict_inter(
 // MARK: Tokens (13)
 
 #[inline(always)]
+#[allow(clippy::too_many_arguments)]
 fn decode_tokens(
     bool: &mut BoolDecoder<'_>,
     left: &mut [u8],
@@ -494,10 +496,10 @@ fn extra(bool: &mut BoolDecoder<'_>, probs: &[u8]) -> i32 {
 fn inverse_walsh(coeffs: &mut [i16]) {
     let mut t = [0i32; 16];
     for k in 0..4 {
-        let i0 = coeffs[384 + 4 * k] as i32;
-        let i1 = coeffs[384 + 4 * k + 1] as i32;
-        let i2 = coeffs[384 + 4 * k + 2] as i32;
-        let i3 = coeffs[384 + 4 * k + 3] as i32;
+        let i0 = coeffs[384 + k] as i32;
+        let i1 = coeffs[384 + 4 + k] as i32;
+        let i2 = coeffs[384 + 8 + k] as i32;
+        let i3 = coeffs[384 + 12 + k] as i32;
         let a1 = i0.wrapping_add(i3);
         let b1 = i1.wrapping_add(i2);
         let c1 = i1.wrapping_sub(i2);
@@ -768,6 +770,7 @@ unsafe fn intra_subblock(dst: *mut u8, stride: isize, sub_mode: i8, above_right:
 
 // MARK: Inter prediction (18.3)
 
+#[allow(clippy::too_many_arguments)]
 unsafe fn inter_predict(
     dst: *mut u8,
     dst_stride: isize,
@@ -819,6 +822,7 @@ unsafe fn inter_predict(
 }
 
 #[inline(always)]
+#[allow(clippy::too_many_arguments)]
 unsafe fn inter_filter(
     dst: *mut u8,
     dst_stride: isize,
@@ -870,6 +874,7 @@ unsafe fn inter_filter(
 }
 
 #[inline(always)]
+#[allow(clippy::too_many_arguments)]
 unsafe fn sixtap_pass(
     dst: *mut u8,
     dst_stride: isize,

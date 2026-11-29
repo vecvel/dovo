@@ -3,7 +3,10 @@
 use crate::decoders::video::vpx::picture::VpxSample;
 use super::constants as c;
 
-pub fn inverse_transform_add<P: VpxSample>(
+/// # Safety
+/// Caller must ensure `coef_t` and `dst` point to valid buffers for `tx_size` with `stride`.
+#[allow(clippy::too_many_arguments)]
+pub unsafe fn inverse_transform_add<P: VpxSample>(
     coef_t: *const i32,
     tx_size: usize,
     tx_type: usize,

@@ -80,6 +80,12 @@ pub struct Vp9TileParserState {
     pub token_cache: [u8; 1024],
 }
 
+impl Default for Vp9TileParserState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Vp9TileParserState {
     pub fn new() -> Self {
         Self {

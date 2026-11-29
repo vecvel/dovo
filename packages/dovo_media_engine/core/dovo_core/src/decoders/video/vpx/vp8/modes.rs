@@ -160,8 +160,8 @@ impl<'a> ModeContext<'a> {
     ) {
         let y_mode = bool.tree(&tables::Y_MODE_TREE, &self.y_mode_probs) as i8;
         if y_mode == mode::B_PRED {
-            for b in 0..16 {
-                block_modes[b] = bool.tree(&tables::B_MODE_TREE, &tables::DEFAULT_B_MODE_PROBS) as i8;
+            for slot in block_modes.iter_mut() {
+                *slot = bool.tree(&tables::B_MODE_TREE, &tables::DEFAULT_B_MODE_PROBS) as i8;
             }
         } else {
             block_modes.fill(Self::implied_b_mode(y_mode));

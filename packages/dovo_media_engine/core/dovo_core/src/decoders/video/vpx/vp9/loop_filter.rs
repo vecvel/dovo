@@ -25,6 +25,12 @@ pub struct Vp9LoopFilter {
     limits: [(i32, i32, i32); 64],
 }
 
+impl Default for Vp9LoopFilter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Vp9LoopFilter {
     pub fn new() -> Self {
         Self {

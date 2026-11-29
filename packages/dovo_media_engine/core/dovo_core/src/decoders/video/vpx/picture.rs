@@ -18,6 +18,8 @@ pub trait VpxSample: Copy + Default + Send + Sync + PartialEq + Eq + 'static {
         c_stride: usize,
     ) -> PicturePlanes;
 
+    /// # Safety
+    /// Caller must ensure `coef_t` and `dst` point to valid buffers for `tx_size` with `stride`.
     unsafe fn vp9_itx_add(
         coef_t: *const i32,
         tx_size: i32,
@@ -27,8 +29,15 @@ pub trait VpxSample: Copy + Default + Send + Sync + PartialEq + Eq + 'static {
         stride: isize,
         max_value: i32,
     );
+    /// # Safety
+    /// Caller must ensure `coef_t` holds 16 elements and `dst` points to a valid 4x4 block.
     unsafe fn vp9_iwht_add(coef_t: *const i32, dst: *mut Self, stride: isize, max_value: i32);
+    /// # Safety
+    /// Caller must ensure `dst` points to a valid `n`x`n` block with `stride`.
     unsafe fn vp9_add_dc(dst: *mut Self, stride: isize, n: i32, value: i32, max_value: i32);
+    /// # Safety
+    /// Caller must ensure `q0` has valid 4-sample margins along `across` and `size` rows/cols along `along`.
+    #[allow(clippy::too_many_arguments)]
     unsafe fn vp9_lf_edge(
         q0: *mut Self,
         across: isize,
@@ -39,6 +48,9 @@ pub trait VpxSample: Copy + Default + Send + Sync + PartialEq + Eq + 'static {
         thresh: i32,
         bit_depth: i32,
     );
+    /// # Safety
+    /// Caller must ensure `src` (with 3-tap margins), `dst`, and `k` (8 taps) point to valid memory.
+    #[allow(clippy::too_many_arguments)]
     unsafe fn vp9_mc8(
         src: *const Self,
         tap: isize,
@@ -50,6 +62,8 @@ pub trait VpxSample: Copy + Default + Send + Sync + PartialEq + Eq + 'static {
         k: *const i16,
         max_value: i32,
     );
+    /// # Safety
+    /// Caller must ensure `s`, `kernels`, and `out` (`w` samples) point to valid memory.
     unsafe fn vp9_scaled_row(
         s: *const Self,
         start_x: i32,
@@ -59,6 +73,8 @@ pub trait VpxSample: Copy + Default + Send + Sync + PartialEq + Eq + 'static {
         out: *mut Self,
         max_value: i32,
     );
+    /// # Safety
+    /// Caller must ensure `a`, `b`, and `dst` point to at least `count` valid samples.
     unsafe fn vp9_avg(a: *const Self, b: *const Self, dst: *mut Self, count: i32);
 }
 
