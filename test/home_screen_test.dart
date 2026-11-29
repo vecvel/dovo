@@ -205,6 +205,8 @@ void main() {
       await tester.tap(find.tooltip('More').first);
       await pumpFrames(tester);
       expect(find.text('Add to Video Playlist…'), findsOneWidget);
+      await tester.ensureVisible(find.text('Remove from history'));
+      await tester.pump();
       await tester.tap(find.text('Remove from history'));
       await pumpFrames(tester);
 

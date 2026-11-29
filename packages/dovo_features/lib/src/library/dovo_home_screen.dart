@@ -22,9 +22,11 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_library/dovo_library.dart' show FileAction;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../controllers/providers.dart';
@@ -33,6 +35,8 @@ import '../links/background_downloads.dart'
     show BackgroundDownloadEntry, backgroundDownloadsProvider, hasHeaderDownloadsProvider, openDownloadsFromHeader;
 import '../links/link_open.dart' show openAnyLink, openPickedFiles;
 import '../share/wifi_share.dart';
+import '../share/wifi_share_entries.dart' show wifiShareOffered;
+import '../share/wifi_share_items.dart' show wifiShareKindOf;
 import '../share/wifi_share_nearby.dart' show openNearbyShare;
 import '../share/wifi_share_sheets.dart';
 import '../player/dovo_player_actions.dart';
@@ -40,6 +44,12 @@ import '../player/link_save.dart' show linkSaveControllerProvider, linkSaveMenuE
 import '../player/resume_frames.dart';
 import '../shell/dovo_tab_shell.dart';
 import 'add_to_video_playlist_sheet.dart';
+import 'file_actions/file_action_providers.dart' show fileOutPortProvider;
+import 'file_actions/file_action_runner.dart' show anchorOf, runFileAction;
+import 'file_actions/file_action_sheets.dart' show showFileActionsMenu, showFileInfoSheet;
+import 'file_actions/library_entry_media_item.dart'
+    show localVideoItemOfMedia, mediaItemOfLibraryEntry, resolveFileEntryForMedia;
+import 'files/library_store_providers.dart' show libraryRevisionProvider, libraryStoreProvider;
 import 'filters/sort_filter_sheet.dart';
 import 'home/home_callbacks.dart';
 import 'home/home_chrome.dart';
@@ -1003,39 +1013,146 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
     );
   }
 
+  Future<void> _enqueueRecentNext(MediaRef media) async {
+    if (!ref.read(queueControllerProvider).hasCurrent) {
+      dovoPlayItems(ref, [media]);
+      widget.onOpenPlayer();
+      return;
+    }
+    await ref.read(queueControllerProvider.notifier).playNext(media);
+    if (mounted) showDovoSuccess(context, 'Playing next');
+  }
+
+  Future<void> _enqueueRecentLast(MediaRef media) async {
+    if (!ref.read(queueControllerProvider).hasCurrent) {
+      dovoPlayItems(ref, [media]);
+      widget.onOpenPlayer();
+      return;
+    }
+    await ref.read(queueControllerProvider.notifier).addToQueue([media]);
+    if (mounted) showDovoSuccess(context, 'Added to queue');
+  }
+
   /// A Continue watching card's ⋯ button; [linkEntries] are the link-save rows (LNK-02).
   Widget _recentMenu(LibraryRecentItem item, List<DovoMenuEntry> linkEntries, {double? progress}) {
-    final media = item.media;
-    return DovoMediaMoreButton(
-      progress: progress,
-      entries: [
-        DovoMenuItem(
-          label: 'Play',
-          icon: DovoIcons.play,
-          enabled: item.exists,
-          onTap: () => _playRecent(item),
-        ),
-        DovoMenuItem(
-          label: 'Add to Video Playlist…',
-          icon: DovoIcons.videoPlaylistAdd,
-          onTap: () => showDovoAddToVideoPlaylistSheet(context, [media]),
-        ),
-        // LNK-02: a direct video link: "Save to Dovo", or "Saving… N %" and "Cancel saving".
-        ...linkEntries,
-        if (progress != null && progress > 0)
-          DovoMenuItem(
-            label: 'Clear watch progress',
-            icon: DovoIcons.replay,
-            onTap: () => _library.clearWatchProgress(media),
-          ),
-        const DovoMenuDivider(),
-        DovoMenuItem(
-          label: 'Remove from history',
-          icon: DovoIcons.removeCircle,
-          destructive: true,
-          onTap: () => _library.removeFromHistory(media),
-        ),
-      ],
+    final rawMedia = item.media;
+    return Consumer(
+      builder: (rowContext, ref, _) {
+        final store = ref.watch(libraryStoreProvider);
+        if (store != null) ref.watch(libraryRevisionProvider);
+        final repo = ref.watch(libraryRepositoryProvider);
+        final entry = resolveFileEntryForMedia(store, repo, rawMedia);
+        final liveEntry = entry != null && !entry.isTrashed ? entry : null;
+        final media = (liveEntry != null && store != null)
+            ? (() {
+                final livePath = store.paths.entryFile(liveEntry.id, liveEntry.displayName);
+                final resolved = LibraryRepository.mediaRefForFile(livePath);
+                return rawMedia.duration == Duration.zero
+                    ? resolved
+                    : resolved.copyWith(duration: rawMedia.duration);
+              })()
+            : rawMedia;
+        final fileItem = liveEntry != null && store != null
+            ? mediaItemOfLibraryEntry(liveEntry, store.paths.entryFile(liveEntry.id, liveEntry.displayName))
+            : (!media.isRemote && item.exists ? localVideoItemOfMedia(media) : null);
+        final port = ref.watch(fileOutPortProvider);
+        final canWifiShare = fileItem != null && wifiShareOffered(ref) && wifiShareKindOf(fileItem) != null;
+
+        return DovoMediaMoreButton(
+          progress: progress,
+          entries: [
+            DovoMenuItem(
+              label: 'Play',
+              icon: DovoIcons.play,
+              enabled: item.exists,
+              onTap: () => _playRecent(item),
+            ),
+            DovoMenuItem(
+              label: 'Play next',
+              icon: DovoIcons.playNext,
+              enabled: item.exists,
+              onTap: () => unawaited(_enqueueRecentNext(media)),
+            ),
+            DovoMenuItem(
+              label: 'Add to queue',
+              icon: DovoIcons.addToQueue,
+              enabled: item.exists,
+              onTap: () => unawaited(_enqueueRecentLast(media)),
+            ),
+            DovoMenuItem(
+              label: 'Add to Video Playlist…',
+              icon: DovoIcons.videoPlaylistAdd,
+              onTap: () => showDovoAddToVideoPlaylistSheet(context, [media]),
+            ),
+            if (progress != null && progress > 0)
+              DovoMenuItem(
+                label: 'Clear watch progress',
+                icon: DovoIcons.replay,
+                onTap: () => _library.clearWatchProgress(rawMedia),
+              ),
+            const DovoMenuDivider(),
+            if (liveEntry != null && fileItem != null) ...[
+              DovoMenuItem(
+                label: liveEntry.isFavourite ? 'Remove from favourites' : 'Add to favourites',
+                icon: liveEntry.isFavourite ? DovoIcons.favouriteFilled : DovoIcons.favourite,
+                onTap: () => unawaited(runFileAction(context, ref, FileAction.favourite, [fileItem])),
+              ),
+              if (canWifiShare)
+                DovoMenuItem(
+                  label: WifiShareLabels.share,
+                  icon: DovoIcons.network,
+                  onTap: () => unawaited(shareOnWifi(context, ref, [fileItem])),
+                ),
+              DovoMenuItem(
+                label: 'File info',
+                icon: DovoIcons.info,
+                onTap: () => unawaited(showFileInfoSheet(context, ref, fileItem)),
+              ),
+              DovoMenuItem(
+                label: 'More actions…',
+                icon: DovoIcons.more,
+                onTap: () => unawaited(showFileActionsMenu(context, ref, fileItem, anchor: anchorOf(rowContext))),
+              ),
+            ] else if (fileItem != null) ...[
+              if (canWifiShare)
+                DovoMenuItem(
+                  label: WifiShareLabels.share,
+                  icon: DovoIcons.network,
+                  onTap: () => unawaited(shareOnWifi(context, ref, [fileItem])),
+                ),
+              DovoMenuItem(
+                label: 'File info',
+                icon: DovoIcons.info,
+                onTap: () => unawaited(showFileInfoSheet(context, ref, fileItem)),
+              ),
+              if (port != null && port.capabilities.canShare)
+                DovoMenuItem(
+                  label: 'Share',
+                  icon: DovoIcons.share,
+                  onTap: () => unawaited(runFileAction(context, ref, FileAction.share, [fileItem], anchor: anchorOf(rowContext))),
+                ),
+            ] else if (media.isRemote) ...[
+              // LNK-02: a direct video link: "Save to Dovo", or "Saving… N %" and "Cancel saving".
+              ...linkEntries,
+              DovoMenuItem(
+                label: 'Copy link',
+                icon: DovoIcons.copy,
+                onTap: () async {
+                  await Clipboard.setData(ClipboardData(text: media.pathOrUri));
+                  if (mounted) showDovoSuccess(context, 'Link copied');
+                },
+              ),
+            ],
+            const DovoMenuDivider(),
+            DovoMenuItem(
+              label: 'Remove from history',
+              icon: DovoIcons.removeCircle,
+              destructive: true,
+              onTap: () => _library.removeFromHistory(rawMedia),
+            ),
+          ],
+        );
+      },
     );
   }
 
