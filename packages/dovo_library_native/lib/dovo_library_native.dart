@@ -11,6 +11,7 @@ export 'src/native_inbox.dart';
 export 'src/native_incoming.dart';
 export 'src/native_media_info.dart';
 export 'src/native_open_in.dart';
+export 'src/native_photo_interactive.dart';
 export 'src/native_photo_library.dart';
 export 'src/native_pickers.dart';
 export 'src/native_quick_look.dart';

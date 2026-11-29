@@ -26,9 +26,11 @@ let package = Package(
                 .linkedFramework("ImageIO"),
                 .linkedFramework("PDFKit"),
                 .linkedFramework("Photos"),
+                .linkedFramework("Vision"),
                 .linkedFramework("UniformTypeIdentifiers"),
                 .linkedFramework("PhotosUI", .when(platforms: [.iOS])),
                 .linkedFramework("UIKit", .when(platforms: [.iOS])),
+                .linkedFramework("VisionKit", .when(platforms: [.iOS])),
                 .linkedFramework("Cocoa", .when(platforms: [.macOS])),
             ]
         )

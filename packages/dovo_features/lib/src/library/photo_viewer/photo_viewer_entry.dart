@@ -137,6 +137,21 @@ final class PhotoViewerEntry {
   /// The entry id of a Dovo photo, else null.
   EntryId? get entryId => item.origin == PhotoOrigin.dovo ? EntryId.tryParse(item.id.value) : null;
 
+  /// The Apple Photos `PHAsset.localIdentifier` for a system Photos asset, else null.
+  String? get applePhotosLocalIdentifier {
+    final source = item.thumbSource;
+    if (source.startsWith('ph:') && source.length > 3) return source.substring(3);
+    final raw = item.id.value;
+    if (raw.startsWith('ph:') && raw.length > 3) return raw.substring(3);
+    return null;
+  }
+
+  /// Whether this photo can play natively as an Apple Live Photo.
+  bool get canPlayLivePhoto => isLivePhoto && applePhotosLocalIdentifier != null;
+
+  /// Whether this photo has a readable source for native on-device OCR / Live Text.
+  bool get canRecognizeText => filePath != null || applePhotosLocalIdentifier != null;
+
   /// Whether the full-resolution layer can be decoded in Dart on [platform].
   bool canDecodeFullResolution(TargetPlatform platform) =>
       filePath != null && !isRaw && dartDecodablePhoto(filePath!, platform);
