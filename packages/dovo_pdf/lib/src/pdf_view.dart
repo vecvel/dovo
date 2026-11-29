@@ -20,6 +20,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -354,6 +355,7 @@ class PdfView extends StatelessWidget {
     this.displayMode = PdfDisplayMode.continuous,
     this.onCreated,
     this.platform,
+    this.interactive = true,
     this.semanticLabel = 'Document pages',
   });
 
@@ -372,6 +374,10 @@ class PdfView extends StatelessWidget {
   /// Overrides [defaultTargetPlatform] (tests).
   final TargetPlatform? platform;
 
+  /// Whether the native view accepts pointer events (also disabled automatically while a modal
+  /// route covers this view so dialogs and sheets over it stay clickable on iOS).
+  final bool interactive;
+
   /// What screen readers announce.
   final String semanticLabel;
 
@@ -383,26 +389,37 @@ class PdfView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final active = interactive && (ModalRoute.of(context)?.isCurrent ?? true);
     final Widget view;
     switch (platform ?? defaultTargetPlatform) {
       case TargetPlatform.iOS:
-        view = UiKitView(
-          viewType: pdfViewType,
-          creationParams: _params,
-          creationParamsCodec: const StandardMessageCodec(),
-          gestureRecognizers: _gestures,
-          onPlatformViewCreated: (id) => onCreated?.call(PlatformPdfViewController(id)),
+        view = IgnorePointer(
+          ignoring: !active,
+          child: UiKitView(
+            viewType: pdfViewType,
+            creationParams: _params,
+            creationParamsCodec: const StandardMessageCodec(),
+            hitTestBehavior: active ? PlatformViewHitTestBehavior.opaque : PlatformViewHitTestBehavior.transparent,
+            gestureRecognizers: active ? _gestures : const <Factory<OneSequenceGestureRecognizer>>{},
+            onPlatformViewCreated: (id) => onCreated?.call(PlatformPdfViewController(id)),
+          ),
         );
       case TargetPlatform.macOS:
-        view = AppKitView(
-          viewType: pdfViewType,
-          creationParams: _params,
-          creationParamsCodec: const StandardMessageCodec(),
-          gestureRecognizers: _gestures,
-          onPlatformViewCreated: (id) => onCreated?.call(PlatformPdfViewController(id)),
+        view = IgnorePointer(
+          ignoring: !active,
+          child: AppKitView(
+            viewType: pdfViewType,
+            creationParams: _params,
+            creationParamsCodec: const StandardMessageCodec(),
+            gestureRecognizers: active ? _gestures : const <Factory<OneSequenceGestureRecognizer>>{},
+            onPlatformViewCreated: (id) => onCreated?.call(PlatformPdfViewController(id)),
+          ),
         );
       case TargetPlatform.android:
-        view = PdfTextureView(document: document, initialPage: initialPage, displayMode: displayMode, onCreated: onCreated);
+        view = IgnorePointer(
+          ignoring: !active,
+          child: PdfTextureView(document: document, initialPage: initialPage, displayMode: displayMode, onCreated: onCreated),
+        );
       case TargetPlatform.fuchsia:
       case TargetPlatform.linux:
       case TargetPlatform.windows:

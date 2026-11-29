@@ -431,6 +431,31 @@ class PlayerController extends Notifier<PlayerState> {
     );
   }
 
+  /// Resets the live resume state if [media] is currently loaded, so clearing watch progress takes
+  /// effect immediately without leaving a stale held position or re-saving on close.
+  Future<void> clearLiveResume(MediaRef media) async {
+    final current = state.currentMediaRef;
+    if (current == null || canonicalMediaKey(current) != canonicalMediaKey(media)) return;
+    _heldPosition = null;
+    _lastPosition = Duration.zero;
+    _zeroExplained = true;
+    if (state.status == PlaybackStatus.ended) {
+      await _engine.stop();
+      state = state.copyWith(
+        currentMediaRef: null,
+        currentSource: null,
+        status: PlaybackStatus.idle,
+        position: Duration.zero,
+        duration: Duration.zero,
+      );
+      return;
+    }
+    state = state.copyWith(position: Duration.zero);
+    if (state.status == PlaybackStatus.paused) {
+      await _engine.seek(Duration.zero);
+    }
+  }
+
   Future<void> seek(Duration pos, {SeekMode mode = SeekMode.keyframe}) {
     _seekingTo(pos);
     _lastPosition = pos;

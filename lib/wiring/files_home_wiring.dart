@@ -451,33 +451,8 @@ SettingsSections appSettingsSectionsFor(SettingsSections base) {
 
 /// [entry] as the [MediaItem] the selection, the file menu and the viewer take; [path] is its
 /// library file.
-MediaItem mediaItemOfEntry(FileEntry entry, String path) => switch (entry.kind) {
-      FileKind.photo => PhotoMediaItem(
-          id: entry.id,
-          uri: path,
-          name: entry.displayName,
-          modifiedAt: entry.modifiedAt,
-          mimeType: photoMimeTypeOf(entry.displayName),
-          sizeBytes: entry.sizeBytes,
-        ),
-      FileKind.video => VideoMediaItem(
-          id: entry.id,
-          uri: path,
-          name: entry.displayName,
-          modifiedAt: entry.modifiedAt,
-          mimeType: MediaRefBridge.videoMimeTypeFor(path),
-          sizeBytes: entry.sizeBytes,
-        ),
-      _ => DocumentItem(
-          id: entry.id,
-          uri: path,
-          name: entry.displayName,
-          modifiedAt: entry.modifiedAt,
-          mimeType: 'application/octet-stream',
-          sizeBytes: entry.sizeBytes,
-          docKind: entry.docKind ?? DocumentKind.other,
-        ),
-    };
+MediaItem mediaItemOfEntry(FileEntry entry, String path) =>
+    mediaItemOfLibraryEntry(entry, path, photoMime: photoMimeTypeOf);
 
 MediaRef _fileRef(String path) => LibraryRepository.mediaRefForFile(path);
 

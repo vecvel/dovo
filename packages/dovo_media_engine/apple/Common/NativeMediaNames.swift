@@ -104,6 +104,22 @@ public enum NativeMediaNames {
     }
   }
 
+  private static let noLanguageCodes: Set<String> = ["und", "mul", "zxx", "mis"]
+
+  /// Dynamic OS-localized language name for an ISO-639 / BCP-47 tag (nil when missing or
+  /// undetermined like `und`, `mul`, `zxx`, `mis`).
+  public static func localizedLanguage(_ code: String?) -> String? {
+    guard let raw = code?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
+    let primary = raw.split(whereSeparator: { $0 == "-" || $0 == "_" }).first?.lowercased() ?? raw.lowercased()
+    if noLanguageCodes.contains(primary) { return nil }
+    let canonical = Locale.canonicalLanguageIdentifier(from: raw).replacingOccurrences(of: "_", with: "-")
+    let name = Locale.current.localizedString(forIdentifier: canonical)
+      ?? Locale.current.localizedString(forLanguageCode: canonical)
+      ?? Locale.current.localizedString(forLanguageCode: primary)
+    let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    return trimmed.isEmpty ? nil : trimmed
+  }
+
   // MARK: Colour (ISO/IEC 23091-2 code points)
 
   public static func matrix(_ code: Int?) -> String? {

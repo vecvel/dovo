@@ -20,6 +20,7 @@ export 'src/components/dovo_icon_button.dart';
 export 'src/components/dovo_list_tile.dart';
 export 'src/components/dovo_row_layout.dart';
 export 'src/components/dovo_logo.dart';
+export 'src/components/dovo_marquee_text.dart';
 export 'src/components/dovo_menu.dart';
 export 'src/components/dovo_number_field.dart';
 export 'src/components/dovo_pressable.dart';

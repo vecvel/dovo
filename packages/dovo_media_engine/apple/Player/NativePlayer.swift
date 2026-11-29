@@ -71,6 +71,7 @@ public extension NativeProbe {
 
 public final class NativePlayer: NSObject {
   private let onChange: () -> Void
+  private let onRestorePip: () -> Void
 
   // Main-thread state.
   private var plan: NativeProbe.Plan?
@@ -106,6 +107,7 @@ public final class NativePlayer: NSObject {
   private var pipObservation: NSKeyValueObservation?
   private var pipActive = false
   private var pipStarting = false
+  private var restoringFromPip = false
   private var autoPip = true
   private var videoSuspended = false
   private var tick: Timer?
@@ -192,8 +194,13 @@ public final class NativePlayer: NSObject {
 
   /// [settings] are the session's (they outlive one file: what the user set before or between
   /// files applies to the next one).
-  public init(settings: NativePlayerSettings = NativePlayerSettings(), onChange: @escaping () -> Void) {
+  public init(
+    settings: NativePlayerSettings = NativePlayerSettings(),
+    onChange: @escaping () -> Void,
+    onRestorePip: @escaping () -> Void = {}
+  ) {
     self.onChange = onChange
+    self.onRestorePip = onRestorePip
     self.settings = settings
     super.init()
     displayLayer.videoGravity = .resizeAspect
@@ -915,13 +922,27 @@ public final class NativePlayer: NSObject {
                             language: video.language))
     }
     for (track, _) in plan.audios {
-      out.append(NativePlayerTrack(id: "a\(track.number)", kind: "audio", selected: track.number == selectedAudio,
-                            title: track.name, language: track.language))
+      out.append(NativePlayerTrack(
+        id: "a\(track.number)",
+        kind: "audio",
+        selected: track.number == selectedAudio,
+        title: track.name,
+        language: track.language,
+        languageName: NativeMediaNames.localizedLanguage(track.language),
+        channelLayout: NativeMediaNames.channels(track.channels)
+      ))
     }
     let selected = subtitles?.selectedId
     for track in subtitles?.tracks ?? [] {
-      out.append(NativePlayerTrack(id: track.id, kind: "subtitle", selected: track.id == selected, title: track.title,
-                            language: track.language))
+      out.append(NativePlayerTrack(
+        id: track.id,
+        kind: "subtitle",
+        selected: track.id == selected,
+        title: track.title,
+        language: track.language,
+        languageName: NativeMediaNames.localizedLanguage(track.language),
+        isForced: track.isForced ? true : nil
+      ))
     }
     return out
   }
@@ -1627,7 +1648,12 @@ extension NativePlayer: AVPictureInPictureControllerDelegate {
   public func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
     pipStarting = false
     pipActive = false
-    if surface == nil { dropPip() }
+    let wasRestoring = restoringFromPip
+    restoringFromPip = false
+    if surface == nil {
+      dropPip()
+      if !wasRestoring { pause() }
+    }
     onChange()
   }
 
@@ -1635,6 +1661,8 @@ extension NativePlayer: AVPictureInPictureControllerDelegate {
     _ controller: AVPictureInPictureController,
     restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void
   ) {
+    restoringFromPip = true
+    onRestorePip()
     completionHandler(true)
   }
 }

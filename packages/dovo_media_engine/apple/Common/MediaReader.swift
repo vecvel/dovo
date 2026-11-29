@@ -185,6 +185,7 @@ enum MediaReaders {
   static let extensions: Set<String> = [
     "mkv", "webm", "ts", "m2ts", "mts", "m2t", "tsv", "avi", "flv", "ogg", "ogv", "oga", "opus", "asf", "wmv", "wma",
     "mpg", "mpeg", "vob", "m2p",
+    "dovomerge",
     // MXF, Windows recordings, raw video streams and the audio formats AVPlayer doesn't play.
     "mxf", "wtv", "dvr-ms", "h264", "264", "avc", "h265", "hevc", "265", "vvc", "266", "ivf", "obu", "y4m", "m2v", "mpv",
     "vc1", "rcv", "h263", "263",
@@ -223,6 +224,9 @@ enum MediaReaders {
   /// The reader for [url]; nil when no reader knows it, a DiscError when it is a disc that can't
   /// play (encrypted, no title).
   static func openChecked(_ url: URL) throws -> MediaReader? {
+    if url.pathExtension.lowercased() == "dovomerge" {
+      return ArchiveSequenceReader.openManifest(at: url)
+    }
     if CoreMediaReader.isDiscCandidate(url) {
       return try CoreMediaReader.openDisc(url)
     }

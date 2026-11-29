@@ -5,11 +5,16 @@
 // and "See more video playlists" loading more ([VideoPlaylistsList]). [HomeVideoPlaylistActions] holds the
 // video playlist actions both share: New, Play, Shuffle, Rename and Delete.
 
+import 'package:dovo_data/dovo_data.dart' show LibraryRepository;
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../controllers/providers.dart';
+import '../../player/resume_frames.dart';
+import '../file_actions/library_entry_media_item.dart' show resolveFileEntryForMedia;
+import '../files/library_store_providers.dart';
 import '../library_actions.dart';
 import '../library_format.dart';
 import '../library_providers.dart';
@@ -41,8 +46,24 @@ class HomeVideoPlaylistActions {
   static String subtitle(VideoPlaylistSummary videoPlaylist) =>
       videoPlaylist.itemCount == 0 ? 'No videos yet' : formatCount(videoPlaylist.itemCount, 'video');
 
-  /// The items of video playlist [name], in order.
-  List<MediaRef> items(String name) => ref.read(libraryControllerProvider.notifier).videoPlaylistItems(name);
+  /// The items of video playlist [name], in order, with live Dovo library
+  /// paths resolved where entries have been moved or renamed.
+  List<MediaRef> items(String name) {
+    final raw = ref.read(libraryControllerProvider.notifier).videoPlaylistItems(name);
+    final store = ref.read(libraryStoreProvider);
+    if (store == null || raw.isEmpty) return raw;
+    final repo = ref.read(libraryRepositoryProvider);
+    return [
+      for (final item in raw)
+        () {
+          final entry = resolveFileEntryForMedia(store, repo, item);
+          if (entry == null || entry.isTrashed) return item;
+          final livePath = store.paths.entryFile(entry.id, entry.displayName);
+          if (livePath == item.pathOrUri && item.id == entry.id.value) return item;
+          return item.copyWith(id: entry.id.value, title: entry.displayName, pathOrUri: livePath);
+        }(),
+    ];
+  }
 
   /// Asks for a name, creates the video playlist and opens it.
   Future<void> create() async {
@@ -102,14 +123,25 @@ class HomeVideoPlaylistActions {
         ],
       );
 
-  /// The card of [videoVideoPlaylist] with its menu.
-  Widget card(VideoPlaylistSummary videoPlaylist) => HomeVideoPlaylistCard(
-        name: videoPlaylist.name,
-        subtitle: subtitle(videoPlaylist),
-        items: items(videoPlaylist.name),
-        onOpen: () => onOpenVideoPlaylist(videoPlaylist.name),
-        trailing: menu(videoPlaylist),
-      );
+  /// The card of [videoPlaylist] with its menu.
+  Widget card(VideoPlaylistSummary videoPlaylist) {
+    final store = ref.watch(libraryStoreProvider);
+    if (store != null) ref.watch(libraryRevisionProvider);
+    final frames = ref.watch(resumeFrameStoreProvider);
+    final resolvedItems = items(videoPlaylist.name);
+    return HomeVideoPlaylistCard(
+      name: videoPlaylist.name,
+      subtitle: subtitle(videoPlaylist),
+      items: resolvedItems,
+      totalCount: videoPlaylist.itemCount > resolvedItems.length
+          ? videoPlaylist.itemCount
+          : resolvedItems.length,
+      libraryStore: store,
+      resumeFrames: frames,
+      onOpen: () => onOpenVideoPlaylist(videoPlaylist.name),
+      trailing: menu(videoPlaylist),
+    );
+  }
 }
 
 /// The Home's Video playlists section: video playlist cards in one horizontal row, with "See all" opening the
@@ -242,14 +274,17 @@ class _VideoPlaylistsListState extends ConsumerState<VideoPlaylistsList> {
 }
 
 /// One video playlist card.
-class HomeVideoPlaylistCard extends StatelessWidget {
-  /// The card of video playlist [name] holding [items] ([count] in all); [onOpen] opens it, [trailing]
-  /// is its More menu.
+class HomeVideoPlaylistCard extends ConsumerWidget {
+  /// The card of video playlist [name] holding [items] ([totalCount] in all);
+  /// [onOpen] opens it, [trailing] is its More menu.
   const HomeVideoPlaylistCard({
     super.key,
     required this.name,
     required this.subtitle,
     required this.items,
+    this.totalCount,
+    this.libraryStore,
+    this.resumeFrames,
     this.onOpen,
     this.trailing,
   });
@@ -260,8 +295,14 @@ class HomeVideoPlaylistCard extends StatelessWidget {
   /// The count line ("4 videos", "No videos yet").
   final String subtitle;
 
-  /// The first items (up to four are drawn in the mosaic).
+  /// The items (up to four are drawn in the mosaic).
   final List<MediaRef> items;
+
+  /// Total items in the playlist; when > 4, draws a `+N` badge over the 4th thumbnail.
+  final int? totalCount;
+
+  final LibraryStore? libraryStore;
+  final ResumeFrameStore? resumeFrames;
 
   /// Opens the video playlist.
   final VoidCallback? onOpen;
@@ -270,7 +311,12 @@ class HomeVideoPlaylistCard extends StatelessWidget {
   final Widget? trailing;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final store = libraryStore ?? ref.watch(libraryStoreProvider);
+    final repo = ref.watch(libraryRepositoryProvider);
+    final frames = resumeFrames ?? ref.watch(resumeFrameStoreProvider);
+    final count = totalCount ?? items.length;
+    final extra = count > 4 ? count - 4 : 0;
     return KeyedSubtree(
       key: ValueKey('home-video-playlist-$name'),
       child: HomeMediaCard(
@@ -278,7 +324,15 @@ class HomeVideoPlaylistCard extends StatelessWidget {
         subtitle: subtitle,
         icon: DovoIcons.videoPlaylist,
         showPlay: false,
-        thumbnail: items.isEmpty ? null : _Mosaic(items: items.take(4).toList()),
+        thumbnail: items.isEmpty
+            ? null
+            : _Mosaic(
+                items: items.take(4).toList(),
+                extraCount: extra,
+                store: store,
+                repo: repo,
+                frames: frames,
+              ),
         onTap: onOpen,
         trailing: trailing,
       ),
@@ -286,12 +340,50 @@ class HomeVideoPlaylistCard extends StatelessWidget {
   }
 }
 
+Widget? _thumbnailForPlaylistItem(
+  MediaRef media, {
+  LibraryStore? store,
+  LibraryRepository? repo,
+  ResumeFrameStore? frames,
+  double fallbackIconSize = DovoIconSizes.md,
+}) {
+  final entry = (store != null && repo != null) ? resolveFileEntryForMedia(store, repo, media) : null;
+  final liveEntry = entry != null && !entry.isTrashed ? entry : null;
+  final resolved = liveEntry != null && store != null
+      ? media.copyWith(
+          id: liveEntry.id.value,
+          title: liveEntry.displayName,
+          pathOrUri: store.paths.entryFile(liveEntry.id, liveEntry.displayName),
+        )
+      : media;
+  return homeLocalMediaThumbnail(
+    resolved,
+    idPrefix: 'playlist',
+    fallbackIcon: DovoIcons.videoPlaylist,
+    fallbackIconSize: fallbackIconSize,
+    entryId: liveEntry?.id.value,
+    modifiedAt: liveEntry?.modifiedAt,
+    resumeFrame: frames?.lookup(resolved.pathOrUri) ?? frames?.lookup(media.pathOrUri),
+  );
+}
+
 /// A 2×2 mosaic of available video thumbnails; cells past [items.length] or without an available
-/// local file fall back to the video playlist icon placeholder.
+/// local file fall back to the video playlist icon placeholder. When [extraCount] > 0, the 4th
+/// tile carries a `+N` overlay (e.g. `+3` for 7 total items).
 class _Mosaic extends StatelessWidget {
-  const _Mosaic({required this.items});
+  const _Mosaic({
+    required this.items,
+    required this.extraCount,
+    this.store,
+    this.repo,
+    this.frames,
+  });
 
   final List<MediaRef> items;
+  final int extraCount;
+  final LibraryStore? store;
+  final LibraryRepository? repo;
+  final ResumeFrameStore? frames;
 
   static const _fallback = HomeMediaPlaceholder(
     icon: DovoIcons.videoPlaylist,
@@ -302,13 +394,32 @@ class _Mosaic extends StatelessWidget {
   Widget build(BuildContext context) {
     Widget cell(int i) {
       if (i >= items.length) return _fallback;
-      return homeLocalMediaThumbnail(
+      final thumb = _thumbnailForPlaylistItem(
             items[i],
-            idPrefix: 'playlist',
-            fallbackIcon: DovoIcons.videoPlaylist,
+            store: store,
+            repo: repo,
+            frames: frames,
             fallbackIconSize: DovoIconSizes.md,
           ) ??
           _fallback;
+      if (i == 3 && extraCount > 0) {
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            thumb,
+            ColoredBox(
+              color: const Color(0x99000000),
+              child: Center(
+                child: Text(
+                  '+$extraCount',
+                  style: DovoTextStyles.rowTitle.copyWith(color: const Color(0xFFFFFFFF)),
+                ),
+              ),
+            ),
+          ],
+        );
+      }
+      return thumb;
     }
 
     Widget row(int first) => Expanded(

@@ -8,7 +8,7 @@
 // the files. Linked-folder files offer no rename, move or delete anywhere. Kit components only,
 // ≥ 44 px targets, semantics labels, ellipsised text (ARCH §1.4).
 
-import 'package:dovo_data/dovo_data.dart' as data;
+import 'package:dovo_data/dovo_data.dart' as data show LibraryRepository;
 import 'package:dovo_domain/dovo_domain.dart' as domain show LibraryFolder, MediaRef;
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
@@ -303,7 +303,7 @@ class _LinkedFoldersGroupState extends ConsumerState<LinkedFoldersGroup> {
             title: 'No folders yet',
             message: canPickFolders
                 ? 'Add a folder to browse its videos here. Nothing is copied or moved.'
-                : 'Use Open file to add videos from your device.',
+                : 'Use Import to Dovo to add files from your device.',
             action: canPickFolders
                 ? DovoButton.secondary(label: 'Add folder', icon: DovoIcons.folderAdd, size: DovoButtonSize.sm, onPressed: _addFolder)
                 : null,
@@ -317,18 +317,6 @@ class _LinkedFoldersGroupState extends ConsumerState<LinkedFoldersGroup> {
   }
 
   Widget _row(domain.LibraryFolder folder) {
-    if (folder.isDevice) {
-      return DovoLibraryRow(
-        leading: const DovoIconTile(DovoIcons.device),
-        title: folder.label,
-        subtitle: Theme.of(context).platform == TargetPlatform.iOS
-            ? 'Files app › ${data.LibraryStorage.iosFilesLocation(tablet: data.LibraryStorage.isTabletWidth(MediaQuery.sizeOf(context).shortestSide))}'
-            : 'Device storage',
-        subtitleMaxLines: 2,
-        onTap: () => widget.onOpenFolder(folder.path),
-        trailing: const DovoRowChevron(),
-      );
-    }
     return DovoLibraryRow(
       leading: const DovoIconTile(DovoIcons.folderVideo),
       title: folder.label,

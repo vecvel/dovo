@@ -44,6 +44,9 @@ class FakePlaybackEngine implements PlaybackEngine {
   Stream<PlayerError> get errors => _errorController.stream;
 
   @override
+  Stream<void> get pipRestoreRequests => const Stream.empty();
+
+  @override
   Future<void> initialize({EngineConfig config = EngineConfig.defaultDesktop}) async {
     emitMockSnapshot(const PlayerSnapshot());
   }

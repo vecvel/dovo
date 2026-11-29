@@ -17,10 +17,20 @@ class MediaPickerException implements Exception {
 /// Whether [pickFolderPath] can show a folder picker on this platform (desktop only).
 bool get canPickFolders => PlatformBridge.supportsDirectoryPicking;
 
-/// Lets the user pick videos and returns playable refs; empty when cancelled.
-///
-/// On iOS/Android the picked temporary copies are moved into the app's Documents/Imported
-/// folder first so history and video playlists keep working. Throws [MediaPickerException].
+/// Lets the user pick files of any supported kind and returns their paths; empty when cancelled.
+/// Does not copy files into the app container. Throws [MediaPickerException].
+Future<List<String>> pickOpenPaths() async {
+  try {
+    return await PlatformBridge.pickOpenFiles();
+  } catch (e) {
+    debugPrint('[MediaPicker] pickOpenFiles failed: $e');
+    throw MediaPickerException("Couldn't open the selected files. Please try again.", cause: e);
+  }
+}
+
+/// Lets the user pick videos and returns playable refs directly without copying into Documents.
+/// Transient mobile picker copies omit Continue Watching history unless already inside Dovo's
+/// managed storage. Throws [MediaPickerException].
 Future<List<MediaRef>> pickVideoRefs({LibraryStorage? storage}) async {
   final List<String> picked;
   try {
@@ -30,8 +40,13 @@ Future<List<MediaRef>> pickVideoRefs({LibraryStorage? storage}) async {
     throw MediaPickerException("Couldn't open the selected videos. Please try again.", cause: e);
   }
   if (picked.isEmpty) return const [];
-  final paths = await (storage ?? LibraryStorage()).importPickedFiles(picked);
-  return paths.map(LibraryRepository.mediaRefForFile).toList();
+  final store = storage ?? LibraryStorage();
+  return [
+    for (final p in picked)
+      LibraryRepository.mediaRefForFile(p).copyWith(
+        recordHistory: await store.isPersistentPath(p),
+      ),
+  ];
 }
 
 /// Lets the user pick a folder; null when cancelled or unsupported (see [canPickFolders]).

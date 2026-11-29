@@ -999,8 +999,18 @@ class ExportController extends Notifier<ExportUiState> {
     String? keptName;
     String? playable;
     var failed = false;
+    final hostKeep = _host?.call().onKeepCopy;
+    Future<String> copyFile(String src, String name) async {
+      if (hostKeep != null) {
+        final imported = await hostKeep(src, name);
+        if (imported != null) return imported;
+        throw StateError('library import unavailable');
+      }
+      return _e.documentsWriter.keepCopy(src, fileName: name);
+    }
+
     try {
-      final kept = await _e.documentsWriter.keepCopy(completed.result.path, fileName: completed.fileName);
+      final kept = await copyFile(completed.result.path, completed.fileName);
       keptName = p.basename(kept);
       playable = kept;
     } on Object catch (e) {
@@ -1009,7 +1019,7 @@ class ExportController extends Notifier<ExportUiState> {
     }
     for (final side in sides) {
       try {
-        await _e.documentsWriter.keepCopy(side.path, fileName: side.name);
+        await copyFile(side.path, side.name);
       } on Object catch (e) {
         debugPrint('[Export] Keep a caption copy failed: ${e.runtimeType}');
       }

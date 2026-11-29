@@ -608,6 +608,13 @@ final class LibraryWriter {
     );
   }
 
+  /// Permanently removes [entries] immediately (e.g. deleting an extracted archive
+  /// when the user chooses to free storage right away).
+  PurgeResult purgeEntries(List<EntryId> entries) {
+    _writable();
+    return _purge(entries: entries, folders: const []);
+  }
+
   PurgeResult _purge({required List<EntryId> entries, required List<FolderId> folders}) {
     if (entries.isEmpty && folders.isEmpty) return const PurgeResult(entries: 0, folders: 0);
     for (final id in entries) {

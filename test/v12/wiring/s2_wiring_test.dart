@@ -284,7 +284,7 @@ void main() {
       await app.tab(HomeTab.home);
       expect(s2DocumentsShown, isFalse, reason: "HOM-18's package default");
       expect(s3DocumentsShown, isTrue);
-      // The top bar holds Import (+) (Open file / folder / link and Import to Dovo…) and, under
+      // The top bar holds Import (+) (Open file / link and Import to Dovo…) and, under
       // the title, the search field (DESIGN_SYSTEM §10.1); the Home tab has nothing to sort, so
       // its Sort and filter button is hidden.
       expect(find.byKey(const ValueKey('home-import')), findsOneWidget);
@@ -293,8 +293,8 @@ void main() {
       expect(find.byKey(const ValueKey('home-filter')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('home-import')));
       await pumpFrames(tester);
-      // (The empty library also shows Open file / folder / link in its one empty state.)
-      for (final label in [HomeChromeLabels.importToLibrary, 'Open file', 'Open folder', 'Open link']) {
+      // (The empty library also shows Open file / link in its one empty state.)
+      for (final label in [HomeChromeLabels.importToLibrary, 'Open file', 'Open link']) {
         expect(find.text(label), findsWidgets, reason: label);
       }
       await tester.tapAt(Offset.zero);

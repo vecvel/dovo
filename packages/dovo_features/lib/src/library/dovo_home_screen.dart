@@ -8,7 +8,7 @@
 // tablets and desktops); on phones the editor and settings move to the bottom tab bar (§10.5).
 // The Home sections follow §10.3: Now Playing, Continue watching (16:9 media cards), Recent
 // photos, Projects, Video playlists, Folders and Documents. Empty sections are hidden; when everything
-// is empty one empty state offers Open file / Open folder / Open link. Wide layouts split the
+// is empty one empty state offers Open file / Open link. Wide layouts split the
 // sections into two columns, tablets in portrait put the grouped lists 2-up.
 //
 // The header, the search row and a tab strip (Home · Videos · Photos · Documents) sit in the top
@@ -29,7 +29,9 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../controllers/providers.dart';
 import '../flags.dart';
-import '../links/link_open.dart' show openAnyLink;
+import '../links/background_downloads.dart'
+    show BackgroundDownloadEntry, backgroundDownloadsProvider, hasHeaderDownloadsProvider, openDownloadsFromHeader;
+import '../links/link_open.dart' show openAnyLink, openPickedFiles;
 import '../share/wifi_share.dart';
 import '../share/wifi_share_nearby.dart' show openNearbyShare;
 import '../share/wifi_share_sheets.dart';
@@ -65,7 +67,13 @@ import 'tabs/videos_tab.dart';
 
 export 'home/home_callbacks.dart' show HomeCallbacks, HomeCallbacksScope;
 export 'home/home_chrome.dart'
-    show HomeChromeLabels, HomePhoneTabBar, HomeTopBar, HomeWifiShareButton, homeIsCompact;
+    show
+        HomeChromeLabels,
+        HomeDownloadingButton,
+        HomePhoneTabBar,
+        HomeTopBar,
+        HomeWifiShareButton,
+        homeIsCompact;
 export 'home/home_content.dart' show homeHasFilesContentProvider;
 export 'home/home_destination_screen.dart' show HomeDestinationScreen, homeDestinationScreenKey;
 export 'home/home_grid.dart' show HomeCardGrid, homeAdaptiveColumns, homeCardGridGap;
@@ -248,21 +256,15 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
   }
 
   Future<void> _openFile() => _guarded(() async {
-        final refs = await pickVideoRefs();
-        if (refs.isNotEmpty && mounted) _play(refs);
-      });
-
-  Future<void> _openFolder() => _guarded(() async {
-        if (canPickFolders) {
-          final path = await pickFolderPath();
-          if (path == null || !mounted) return;
-          final folder = await _library.addFolder(path);
-          if (mounted) widget.onOpenFolder(folder.path);
-          return;
-        }
-        final device =
-            ref.read(libraryControllerProvider).deviceFolder ?? await ref.read(libraryRepositoryProvider).getDeviceFolder();
-        if (device != null && mounted) widget.onOpenFolder(device.path);
+        final paths = await pickOpenPaths();
+        if (paths.isEmpty || !mounted) return;
+        await openPickedFiles(
+          context,
+          ref.read,
+          paths,
+          play: _play,
+          storage: ref.read(libraryRepositoryProvider).storage,
+        );
       });
 
   Future<void> _addFolder() => _guarded(() async {
@@ -325,7 +327,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
     final confirmed = await showDovoConfirm(
       context,
       title: 'Clear Continue watching',
-      message: 'Your watch history and resume points will be cleared. Your files stay on disk.',
+      message: 'Continue watching will be cleared. Your watch progress inside Library and Video Playlists stays.',
       confirmLabel: 'Clear',
       destructive: true,
       icon: DovoIcons.history,
@@ -368,7 +370,6 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
   /// The quick actions: the empty state's buttons and the Import menu's first rows.
   List<_QuickAction> get _quickActions => [
         _QuickAction('Open file', _openFile, icon: DovoIcons.file),
-        _QuickAction('Open folder', _openFolder, icon: DovoIcons.folderOpen),
         _QuickAction('Open link', _openLink, icon: DovoIcons.link),
       ];
 
@@ -392,11 +393,14 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
         if (canPickFolders) DovoMenuItem(label: 'Add folder', icon: DovoIcons.folderAdd, onTap: _addFolder),
       ];
 
-  /// The top bar's round buttons: active Wi-Fi share (when live) and Import on phones;
-  /// Video editor, active Wi-Fi share, Import and Settings on tablets and desktops.
+  /// The top bar's round buttons: active downloads, active Wi-Fi share (when live), and Import
+  /// on phones; Video editor, active downloads, active Wi-Fi share, Import and Settings on tablets
+  /// and desktops.
   List<Widget> _topBarActions({required bool compact, required bool canImport}) {
     final sharingActive = FeatureFlags.wifiShareEnabled &&
         ref.watch(wifiShareProvider.select((s) => s.active));
+    final showDownloads = ref.watch(hasHeaderDownloadsProvider);
+    final downloadProgress = showDownloads ? _aggregateDownloadProgress() : null;
     return [
       if (!compact && widget.onOpenEditor != null)
         DovoIconButton.toolbar(
@@ -404,6 +408,11 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
           tooltip: HomeChromeLabels.editor,
           semanticLabel: HomeChromeLabels.editorSemantics,
           onPressed: widget.onOpenEditor,
+        ),
+      if (showDownloads)
+        HomeDownloadingButton(
+          progress: downloadProgress,
+          onPressed: () => unawaited(openDownloadsFromHeader(context, ref)),
         ),
       if (sharingActive)
         HomeWifiShareButton(
@@ -419,6 +428,31 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
           onPressed: widget.onOpenSettings,
         ),
     ];
+  }
+
+  double? _aggregateDownloadProgress() {
+    final bg = ref.watch(backgroundDownloadsProvider);
+    final saves = ref.watch(linkSaveControllerProvider);
+    var received = 0;
+    var total = 0;
+    var known = false;
+    for (final BackgroundDownloadEntry entry in bg) {
+      if (!entry.isActive) continue;
+      if (entry.totalBytes != null && entry.totalBytes! > 0) {
+        known = true;
+        received += entry.receivedBytes;
+        total += entry.totalBytes!;
+      }
+    }
+    for (final save in saves.values) {
+      if (save.totalBytes != null && save.totalBytes! > 0) {
+        known = true;
+        received += save.receivedBytes;
+        total += save.totalBytes!;
+      }
+    }
+    if (!known || total <= 0) return null;
+    return (received / total).clamp(0.0, 1.0);
   }
 
   Widget _topBar(BuildContext context, {required bool compact}) => HomeTopBar(
@@ -988,6 +1022,12 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
         ),
         // LNK-02: a direct video link: "Save to Dovo", or "Saving… N %" and "Cancel saving".
         ...linkEntries,
+        if (progress != null && progress > 0)
+          DovoMenuItem(
+            label: 'Clear watch progress',
+            icon: DovoIcons.replay,
+            onTap: () => _library.clearWatchProgress(media),
+          ),
         const DovoMenuDivider(),
         DovoMenuItem(
           label: 'Remove from history',
@@ -1025,7 +1065,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
           title: 'No folders yet',
           message: canPickFolders
               ? 'Add a folder to browse its videos here. Nothing is copied or moved.'
-              : 'Use Open file to add videos from your device.',
+              : 'Use Import to Dovo to add files from your device.',
           action: canPickFolders
               ? DovoButton.secondary(
                   label: 'Add folder',
@@ -1041,18 +1081,6 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
   }
 
   Widget _folderRow(LibraryFolder folder) {
-    if (folder.isDevice) {
-      return DovoLibraryRow(
-        leading: const DovoIconTile(DovoIcons.device),
-        title: folder.label,
-        subtitle: Theme.of(context).platform == TargetPlatform.iOS
-            ? 'Files app › ${LibraryStorage.iosFilesLocation(tablet: LibraryStorage.isTabletWidth(MediaQuery.sizeOf(context).shortestSide))}'
-            : 'Device storage',
-        subtitleMaxLines: 2,
-        onTap: () => widget.onOpenFolder(folder.path),
-        trailing: const DovoRowChevron(),
-      );
-    }
     return DovoLibraryRow(
       leading: const DovoIconTile(DovoIcons.folderVideo),
       title: folder.label,
@@ -1279,7 +1307,7 @@ class _HomeEmptyState extends StatelessWidget {
             ),
             const SizedBox(height: DovoSpacing.xs),
             Text(
-              'Open a video, a folder or a link to start watching.',
+              'Open a file or a link to get started.',
               textAlign: TextAlign.center,
               style: DovoTextStyles.subhead,
             ),

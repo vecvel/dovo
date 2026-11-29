@@ -99,10 +99,13 @@ class TruncationNotice extends StatelessWidget {
 /// The round "View options" button that opens [entries].
 class ViewerOptionsButton extends StatelessWidget {
   /// A menu button with [entries].
-  const ViewerOptionsButton({super.key, required this.entries});
+  const ViewerOptionsButton({super.key, required this.entries, this.onMenuOpenChanged});
 
   /// The menu.
   final List<DovoMenuEntry> entries;
+
+  /// Notifies when the options menu opens or closes.
+  final ValueChanged<bool>? onMenuOpenChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -111,6 +114,8 @@ class ViewerOptionsButton extends StatelessWidget {
     return DovoMenuAnchor(
       width: 240,
       alignment: DovoMenuAlignment.end,
+      onOpen: onMenuOpenChanged == null ? null : () => onMenuOpenChanged!(true),
+      onClose: onMenuOpenChanged == null ? null : () => onMenuOpenChanged!(false),
       entries: [
         ...entries,
         if (fileActions != null) ...[

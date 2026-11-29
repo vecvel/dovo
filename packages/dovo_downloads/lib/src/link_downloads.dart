@@ -141,6 +141,11 @@ sealed class LinkDownloadEvent {
         return LinkDownloadFailed(id, LinkDownloadFailure.decode(raw['reason']), statusCode: status is int && status > 0 ? status : null);
       case 'cancelled':
         return LinkDownloadCancelled(id);
+      case 'action':
+        final action = raw['action'];
+        if (action == 'cancel' || action == 'open') {
+          return LinkDownloadExternalAction(id, action as String);
+        }
     }
     return null;
   }
@@ -188,7 +193,16 @@ final class LinkDownloadCancelled extends LinkDownloadEvent {
   const LinkDownloadCancelled(super.id);
 }
 
-/// The plugin: background downloads of links on iOS.
+/// User tapped Cancel or Open directly on the Dynamic Island / Lock Screen / Notification.
+final class LinkDownloadExternalAction extends LinkDownloadEvent {
+  /// External [action] (`'cancel'` or `'open'`) for download [id].
+  const LinkDownloadExternalAction(super.id, this.action);
+
+  /// `'cancel'` or `'open'`.
+  final String action;
+}
+
+/// The plugin: background downloads of links on iOS & Android.
 final class DovoDownloads {
   /// The plugin over its channels ([methods] and [events] are test seams).
   DovoDownloads({MethodChannel? methods, EventChannel? events})
@@ -199,8 +213,11 @@ final class DovoDownloads {
   final EventChannel _eventChannel;
   Stream<LinkDownloadEvent>? _events;
 
-  /// Whether this platform has the native side (iOS).
-  static bool get isSupported => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+  /// Whether this platform has the native side (iOS or Android).
+  static bool get isSupported =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.android);
 
   /// Sends a HEAD request for [url] (10 s timeout). Never throws: an unreachable server is status 0.
   Future<LinkHeadResult> head(String url) async {
@@ -226,8 +243,68 @@ final class DovoDownloads {
 
   /// Starts (or resumes, with the resume data of an earlier failure) downloading [url] into
   /// [destinationPath] as download [id]. Events of [id] arrive on [events].
-  Future<void> start({required String id, required String url, required String destinationPath}) =>
-      _methods.invokeMethod<void>('start', {'id': id, 'url': url, 'destination': destinationPath});
+  Future<void> start({
+    required String id,
+    required String url,
+    required String destinationPath,
+    String? title,
+  }) =>
+      _methods.invokeMethod<void>('start', {
+        'id': id,
+        'url': url,
+        'destination': destinationPath,
+        if (title != null && title.isNotEmpty) 'title': title,
+      });
+
+  /// Mirrors a Dart-driven download's Live Activity (iOS) / Foreground notification (Android).
+  Future<void> beginActivity({required String id, required String title, int? totalBytes}) =>
+      _invokeIgnoreMissing('beginActivity', {
+        'id': id,
+        'title': title,
+        'total': totalBytes ?? -1,
+      });
+
+  /// Updates progress on the Live Activity / Foreground notification for [id].
+  Future<void> updateActivity({
+    required String id,
+    required String title,
+    required int receivedBytes,
+    int? totalBytes,
+  }) =>
+      _invokeIgnoreMissing('updateActivity', {
+        'id': id,
+        'title': title,
+        'received': receivedBytes,
+        'total': totalBytes ?? -1,
+      });
+
+  /// Ends or completes the Live Activity / Foreground notification for [id].
+  Future<void> endActivity({
+    required String id,
+    required String title,
+    String? destinationPath,
+    bool completed = false,
+    bool failed = false,
+    bool cancelled = false,
+  }) =>
+      _invokeIgnoreMissing('endActivity', {
+        'id': id,
+        'title': title,
+        if (destinationPath != null) 'destination': destinationPath,
+        'completed': completed,
+        'failed': failed,
+        'cancelled': cancelled,
+      });
+
+  Future<void> _invokeIgnoreMissing(String method, Map<String, Object?> args) async {
+    try {
+      await _methods.invokeMethod<void>(method, args);
+    } on MissingPluginException {
+      // Tests and desktop stubs omit Live Activity / foreground notifications.
+    } on PlatformException {
+      // Never fail a download over a Live Activity update error.
+    }
+  }
 
   /// Cancels download [id] and drops its partial data. Nothing happens for an unknown id.
   Future<void> cancel(String id) => _methods.invokeMethod<void>('cancel', {'id': id});

@@ -308,11 +308,17 @@ public final class NativeHlsPackager {
     self.index = index
     videoInits = videos.map { $0.initSegment() }
     audioInits = periodAudios.map { $0.mapValues { $0.initSegment() } }
-    let audioEntries: [NameEntry] = audios.map { NameEntry(key: "\($0.track.number)", title: $0.track.name, language: $0.track.language) }
+    let audioEntries: [NameEntry] = audios.map {
+      NameEntry(key: "\($0.track.number)", title: $0.track.name, language: $0.track.language,
+                qualifier: NativeMediaNames.channels($0.track.channels))
+    }
     audioNames = Self.names(audioEntries, fallback: "Audio").reduce(into: [Int: String]()) { $0[Int($1.key) ?? 0] = $1.value }
     let textIds = Set(texts.map(\.id))
-    let subtitleEntries: [NameEntry] = texts.map { NameEntry(key: $0.id, title: $0.title, language: $0.language) }
-      + burns.filter { !textIds.contains($0.id) }.map { NameEntry(key: $0.id, title: $0.title, language: $0.language) }
+    let subtitleEntries: [NameEntry] = texts.map {
+      NameEntry(key: $0.id, title: $0.title, language: $0.language, qualifier: $0.isForced ? "Forced" : nil)
+    } + burns.filter { !textIds.contains($0.id) }.map {
+      NameEntry(key: $0.id, title: $0.title, language: $0.language, qualifier: nil)
+    }
     subtitleNames = Self.names(subtitleEntries, fallback: "Subtitles")
     work.sync { self.reader = reader }
 
@@ -728,20 +734,42 @@ public final class NativeHlsPackager {
     let key: String
     let title: String?
     let language: String?
+    let qualifier: String?
   }
 
-  /// Readable, unique NAMEs by key: the title, else the language, else [fallback] and a number.
+  /// Readable, unique NAMEs by key: resolved language first (disambiguated by non-title signals
+  /// or numbering when repeated), else title, else [fallback] and a number.
   private static func names(_ tracks: [NameEntry], fallback: String) -> [String: String] {
+    var baseNames: [String] = []
+    var baseCounts: [String: Int] = [:]
+    for (i, track) in tracks.enumerated() {
+      let base: String
+      if let localized = NativeMediaNames.localizedLanguage(track.language) {
+        base = localized
+      } else if let langCode = language(track.language)?.uppercased(), !langCode.isEmpty {
+        base = langCode
+      } else if let title = track.title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
+        base = title
+      } else {
+        base = "\(fallback) \(i + 1)"
+      }
+      baseNames.append(base)
+      baseCounts[base, default: 0] += 1
+    }
+
     var out: [String: String] = [:]
     var used: Set<String> = []
     for (i, track) in tracks.enumerated() {
-      var name = track.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-      if name.isEmpty, let code = language(track.language) {
-        name = Locale.current.localizedString(forLanguageCode: code) ?? code
+      var name = baseNames[i]
+      if (baseCounts[name] ?? 0) > 1, let q = track.qualifier, !q.isEmpty {
+        name = "\(name) · \(q)"
       }
-      if name.isEmpty { name = "\(fallback) \(i + 1)" }
       name = name.replacingOccurrences(of: "\"", with: "'").replacingOccurrences(of: "\n", with: " ")
-      if used.contains(name) { name += " \(i + 1)" }
+      if used.contains(name) {
+        var n = 2
+        while used.contains("\(name) \(n)") { n += 1 }
+        name = "\(name) \(n)"
+      }
       used.insert(name)
       out[track.key] = name
     }

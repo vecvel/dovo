@@ -44,7 +44,7 @@ void main() {
 
     expect(find.byType(DovoHomeScreen), findsOneWidget);
     expect(find.text('Open file'), findsOneWidget);
-    expect(find.text('Open folder'), findsOneWidget);
+    expect(find.text('Open folder'), findsNothing);
     expect(find.text('Open link'), findsOneWidget);
     // An empty library shows one empty state (DESIGN_SYSTEM §10.3): the empty Video playlists and Folders
     // sections are hidden, and Add folder sits in the top bar's Import (+) menu (New video playlist sits

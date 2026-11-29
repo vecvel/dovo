@@ -22,6 +22,7 @@ import DovoMediaEngine
 /// Where a session's states go (the plugin forwards them to AvPlayerFlutterApi).
 protocol AvStateSink: AnyObject {
   func send(_ state: AvStateMsg)
+  func restorePip(playerId: Int64)
 }
 
 /// A view whose backing layer is an AVPlayerLayer (the surface platform view's view).
@@ -189,6 +190,7 @@ final class AvPlayerSession: NSObject {
   private var pipObservation: NSKeyValueObservation?
   private var pipActive = false
   private var pipStarting = false
+  private var restoringFromPip = false
   private var autoPip = true
   private var gravity: AVLayerVideoGravity = .resizeAspect
   private var layerDetachedForBackground = false
@@ -232,6 +234,7 @@ final class AvPlayerSession: NSObject {
   func open(_ request: AvOpenRequest) async {
     generation += 1
     let gen = generation
+    if pipActive || pipStarting { stopPip() }
     resetItem()
     wantsPlay = request.autoplay
     pendingSeekMs = (request.startMs ?? 0) > 0 ? request.startMs : nil
@@ -319,7 +322,14 @@ final class AvPlayerSession: NSObject {
   private func openNative(_ request: AvOpenRequest, url: URL, generation gen: Int) async {
     // The AVPlayerLayer stays idle under the native layer; only the native PiP source counts.
     dropPipController()
-    let player = NativePlayer(settings: nativeSettings) { [weak self] in self?.scheduleState() }
+    let player = NativePlayer(
+      settings: nativeSettings,
+      onChange: { [weak self] in self?.scheduleState() },
+      onRestorePip: { [weak self] in
+        guard let self else { return }
+        self.sink?.restorePip(playerId: self.playerId)
+      }
+    )
     player.setAutoPip(autoPip)
     native = player
     if let surface { player.attach(surface, gravity: gravity) }
@@ -422,7 +432,10 @@ final class AvPlayerSession: NSObject {
         nativeOnMain { self?.scheduleState() }
       },
       player.observe(\.isExternalPlaybackActive, options: [.new]) { [weak self] _, _ in
-        nativeOnMain { self?.scheduleState() }
+        nativeOnMain {
+          self?.rebuildTracks()
+          self?.scheduleState()
+        }
       },
       player.observe(\.status, options: [.new]) { [weak self] player, _ in
         nativeOnMain {
@@ -450,6 +463,13 @@ final class AvPlayerSession: NSObject {
         // While playing the 250 ms tick carries the buffer; paused, report it as it grows.
         nativeOnMain {
           guard let self, self.player.timeControlStatus != .playing else { return }
+          self.scheduleState()
+        }
+      },
+      item.observe(\.tracks, options: [.new]) { [weak self, weak item] _, _ in
+        nativeOnMain {
+          guard let self, let item, item === self.item else { return }
+          self.rebuildTracks()
           self.scheduleState()
         }
       },
@@ -737,23 +757,38 @@ final class AvPlayerSession: NSObject {
   /// index in its group; audio without a group lists the asset's audio tracks.
   private func rebuildTracks() {
     guard let item else {
+      audibleGroup = nil
+      legibleGroup = nil
       tracks = []
       return
     }
     let asset = item.asset
+    audibleGroup = asset.mediaSelectionGroup(forMediaCharacteristic: .audible)
+    legibleGroup = asset.mediaSelectionGroup(forMediaCharacteristic: .legible)
     var out: [AvTrackMsg] = []
     for (i, _) in asset.tracks(withMediaType: .video).enumerated() {
       out.append(AvTrackMsg(id: "\(i)", kind: "video", selected: i == 0, title: nil, language: nil))
     }
+    let assetAudioTracks = asset.tracks(withMediaType: .audio)
     let selection = item.currentMediaSelection
     if let group = audibleGroup {
       let chosen = selection.selectedMediaOption(in: group)
+      let matchAssetTracks = group.options.count == assetAudioTracks.count
       for (i, option) in group.options.enumerated() {
-        out.append(Self.track(option, id: i, kind: "audio", selected: option == chosen))
+        let assetTrack = matchAssetTracks ? assetAudioTracks[i] : nil
+        out.append(Self.track(option, id: i, kind: "audio", selected: option == chosen, assetTrack: assetTrack))
       }
     } else {
-      for (i, _) in asset.tracks(withMediaType: .audio).enumerated() {
-        out.append(AvTrackMsg(id: "\(i)", kind: "audio", selected: i == 0, title: nil, language: nil))
+      let itemAudioTracks = item.tracks.filter { $0.assetTrack?.mediaType == .audio }
+      if !itemAudioTracks.isEmpty {
+        let hasEnabled = itemAudioTracks.contains(where: \.isEnabled)
+        for (i, itemTrack) in itemAudioTracks.enumerated() {
+          out.append(Self.fallbackAudioTrack(itemTrack.assetTrack, id: i, selected: hasEnabled ? itemTrack.isEnabled : i == 0))
+        }
+      } else {
+        for (i, assetTrack) in assetAudioTracks.enumerated() {
+          out.append(Self.fallbackAudioTrack(assetTrack, id: i, selected: i == 0))
+        }
       }
     }
     if let group = legibleGroup {
@@ -765,10 +800,59 @@ final class AvPlayerSession: NSObject {
     tracks = out
   }
 
-  private static func track(_ option: AVMediaSelectionOption, id: Int, kind: String, selected: Bool) -> AvTrackMsg {
+  private static func audioChannelLayout(_ track: AVAssetTrack?) -> String? {
+    guard let desc = track?.formatDescriptions.first else { return nil }
+    let audioFormat = desc as! CMAudioFormatDescription
+    guard let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(audioFormat)?.pointee else { return nil }
+    return NativeMediaNames.channels(Int(asbd.mChannelsPerFrame))
+  }
+
+  private static func track(_ option: AVMediaSelectionOption, id: Int, kind: String, selected: Bool,
+                            assetTrack: AVAssetTrack? = nil) -> AvTrackMsg {
     let language = option.extendedLanguageTag ?? option.locale?.identifier
     let title = option.displayName.isEmpty ? nil : option.displayName
-    return AvTrackMsg(id: "\(id)", kind: kind, selected: selected, title: title, language: language)
+    let isForced = kind == "subtitle" && option.hasMediaCharacteristic(.containsOnlyForcedSubtitles)
+    var chars: [String] = []
+    if kind == "audio", option.hasMediaCharacteristic(.describesVideoForAccessibility) {
+      chars.append("Audio Description")
+    }
+    if kind == "subtitle",
+       option.hasMediaCharacteristic(.describesMusicAndSoundForAccessibility)
+        || option.hasMediaCharacteristic(.transcribesSpokenDialogForAccessibility) {
+      chars.append("SDH")
+    }
+    return AvTrackMsg(
+      id: "\(id)",
+      kind: kind,
+      selected: selected,
+      title: title,
+      language: language,
+      languageName: NativeMediaNames.localizedLanguage(language),
+      channelLayout: kind == "audio" ? audioChannelLayout(assetTrack) : nil,
+      isForced: isForced ? true : nil,
+      characteristics: chars.isEmpty ? nil : chars
+    )
+  }
+
+  private static func fallbackAudioTrack(_ track: AVAssetTrack?, id: Int, selected: Bool) -> AvTrackMsg {
+    let language = track?.extendedLanguageTag ?? track?.languageCode
+    let metaTitle = track.flatMap {
+      AVMetadataItem.metadataItems(from: $0.commonMetadata, filteredByIdentifier: .commonIdentifierTitle)
+        .first?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    let localized = NativeMediaNames.localizedLanguage(language)
+    let title = (metaTitle?.isEmpty == false ? metaTitle : nil) ?? localized
+    return AvTrackMsg(
+      id: "\(id)",
+      kind: "audio",
+      selected: selected,
+      title: title,
+      language: language,
+      languageName: localized,
+      channelLayout: audioChannelLayout(track),
+      isForced: nil,
+      characteristics: nil
+    )
   }
 
   /// Selects track [trackId] of [kind] through its media-selection group; a null subtitle id
@@ -777,18 +861,26 @@ final class AvPlayerSession: NSObject {
     if let cast { return cast.selectTrack(kind: kind, trackId: trackId) }
     if let native { return native.selectTrack(kind: kind, trackId: trackId) }
     guard let item else { return }
+    rebuildTracks()
     let group: AVMediaSelectionGroup?
     switch kind {
     case "audio": group = audibleGroup
     case "subtitle": group = legibleGroup
     default: return
     }
-    guard let group else { return }
-    if let trackId {
-      guard let index = Int(trackId), group.options.indices.contains(index) else { return }
-      item.select(group.options[index], in: group)
-    } else if kind == "subtitle" {
-      if group.allowsEmptySelection { item.select(nil, in: group) }
+    if let group {
+      if let trackId {
+        guard let index = Int(trackId), group.options.indices.contains(index) else { return }
+        item.select(group.options[index], in: group)
+      } else if kind == "subtitle" {
+        if group.allowsEmptySelection { item.select(nil, in: group) }
+      } else {
+        return
+      }
+    } else if kind == "audio", let trackId, let index = Int(trackId) {
+      let audioTracks = item.tracks.filter { $0.assetTrack?.mediaType == .audio }
+      guard audioTracks.indices.contains(index) else { return }
+      for (i, t) in audioTracks.enumerated() { t.isEnabled = (i == index) }
     } else {
       return
     }
@@ -1298,6 +1390,8 @@ extension AvPlayerSession: AVPictureInPictureControllerDelegate {
   func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
     pipStarting = false
     pipActive = false
+    let wasRestoring = restoringFromPip
+    restoringFromPip = false
     // The surface that started PiP may have gone (or been replaced) meanwhile.
     if let layer = surface?.playerLayer {
       if controller.playerLayer !== layer {
@@ -1307,6 +1401,7 @@ extension AvPlayerSession: AVPictureInPictureControllerDelegate {
     } else {
       controller.playerLayer.player = nil
       dropPipController()
+      if !wasRestoring { pause() }
     }
     pushNow()
   }
@@ -1315,7 +1410,8 @@ extension AvPlayerSession: AVPictureInPictureControllerDelegate {
     _ controller: AVPictureInPictureController,
     restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void
   ) {
-    // The player screen is Flutter's; there is nothing to restore natively.
+    restoringFromPip = true
+    sink?.restorePip(playerId: playerId)
     completionHandler(true)
   }
 }

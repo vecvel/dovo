@@ -156,4 +156,71 @@ void main() {
       expect(tester.getTopLeft(find.text('Sort by')).dy - line(tester), closeTo(12, 0.5));
     });
   });
+
+  testWidgets('sheet inner MediaQuery clears top padding and max height keeps sm gap below status bar', (tester) async {
+    final context = await _pumpHost(tester);
+    double? innerTop;
+    showDovoSheet<void>(
+      context,
+      title: 'Move to',
+      maxHeightFactor: 1.0,
+      builder: (sheetContext) {
+        innerTop = MediaQuery.paddingOf(sheetContext).top;
+        return ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 1200),
+          child: const Text('First item'),
+        );
+      },
+    );
+    await tester.pumpAndSettle();
+    expect(innerTop, 0);
+    // 874 - top(62) - DovoSpacing.sm(8) = 804 -> outer sheet container sits at y = 70.
+    final sheetBox = find.byWidgetPredicate(
+      (w) => w is ConstrainedBox && w.constraints.maxHeight == 874 - 62 - DovoSpacing.sm,
+    );
+    expect(tester.getTopLeft(sheetBox).dy, closeTo(62 + DovoSpacing.sm, 1.0));
+  });
+
+  testWidgets('sheet in nested navigator above bottom bar stays below status bar on any viewport height', (tester) async {
+    tester.view.physicalSize = const Size(402, 874);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 62, bottom: _indicator);
+    tester.view.viewPadding = const FakeViewPadding(top: 62, bottom: _indicator);
+    addTearDown(tester.view.reset);
+
+    late BuildContext innerContext;
+    await tester.pumpWidget(MaterialApp(
+      theme: DovoTheme.darkTheme,
+      home: Scaffold(
+        bottomNavigationBar: const SizedBox(height: 83),
+        body: Navigator(
+          onGenerateRoute: (_) => PageRouteBuilder<void>(
+            pageBuilder: (context, _, __) {
+              innerContext = context;
+              return const SizedBox.expand();
+            },
+          ),
+        ),
+      ),
+    ));
+
+    showDovoSheet<void>(
+      innerContext,
+      title: 'Actions',
+      maxHeightFactor: 1.0,
+      builder: (_) => ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 1200),
+        child: const Text('Row'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Available height above bottom bar is 874 - 83 = 791; top still stops at 62 + sm(8) = 70.
+    final sheetBox = find.byWidgetPredicate(
+      (w) => w is ConstrainedBox && w.constraints.maxHeight == 791 - 62 - DovoSpacing.sm,
+    );
+    expect(sheetBox, findsOneWidget);
+    expect(tester.getTopLeft(sheetBox).dy, closeTo(62 + DovoSpacing.sm, 1.0));
+    expect(tester.getBottomLeft(sheetBox).dy, closeTo(791, 1.0));
+  });
 }

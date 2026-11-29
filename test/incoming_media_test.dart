@@ -158,14 +158,14 @@ void main() {
       await _tearDown(tester, engine);
     });
 
-    testWidgets('iOS external file outside Documents plays without recording Continue Watching history', (tester) async {
+    testWidgets('iOS external file outside managed library plays without recording Continue Watching history', (tester) async {
       final containerRoot = Directory.systemTemp.createTempSync('dovo_ios_container_');
-      final docs = Directory('${containerRoot.path}/Documents')..createSync();
+      final support = Directory('${containerRoot.path}/Library/Application Support')..createSync(recursive: true);
       final externalRoot = Directory.systemTemp.createTempSync('dovo_ios_ext_');
       final externalFile = File('${externalRoot.path}/movie.mp4')..createSync(recursive: true);
-      final storage = LibraryStorage(isMobile: true, documentsDirectory: () async => docs);
+      final storage = LibraryStorage(isMobile: true, supportDirectory: () async => support);
 
-      expect(await tester.runAsync(() => storage.isInDeviceDirectory(externalFile.path)), isFalse);
+      expect(await tester.runAsync(() => storage.isPersistentPath(externalFile.path)), isFalse);
 
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       FakePlaybackEngine? engine;
@@ -190,18 +190,18 @@ void main() {
       }
     });
 
-    testWidgets('iOS file inside Documents plays and keeps Continue Watching history', (tester) async {
+    testWidgets('iOS file inside managed library plays and keeps Continue Watching history', (tester) async {
       final root = Directory.systemTemp.createTempSync('dovo_ios_doc_');
-      final docs = Directory('${root.path}/Documents')..createSync();
-      final docFile = File('${docs.path}/Saved/episode.mp4')..createSync(recursive: true);
-      final storage = LibraryStorage(isMobile: true, documentsDirectory: () async => docs);
+      final support = Directory('${root.path}/Library/Application Support')..createSync(recursive: true);
+      final libFile = File('${support.path}/dovo/library/imports/episode.mp4')..createSync(recursive: true);
+      final storage = LibraryStorage(isMobile: true, supportDirectory: () async => support);
 
-      expect(await tester.runAsync(() => storage.isInDeviceDirectory(docFile.path)), isTrue);
+      expect(await tester.runAsync(() => storage.isPersistentPath(libFile.path)), isTrue);
 
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
       FakePlaybackEngine? engine;
       try {
-        IncomingMediaBridge.mockInitialMedia = Uri.file(docFile.path).toString();
+        IncomingMediaBridge.mockInitialMedia = Uri.file(libFile.path).toString();
         engine = await _pumpApp(tester, storage: storage);
         await _pumpWithRealIo(tester);
 
@@ -210,9 +210,9 @@ void main() {
 
         final container = ProviderScope.containerOf(tester.element(find.byType(DovoPlayerScreen)));
         final currentRef = container.read(playerControllerProvider).currentMediaRef;
-        expect(currentRef?.pathOrUri, docFile.path);
+        expect(currentRef?.pathOrUri, libFile.path);
         expect(currentRef?.recordHistory, isTrue);
-        expect(container.read(libraryRepositoryProvider).getRecentlyPlayed().map((e) => e.pathOrUri), [docFile.path]);
+        expect(container.read(libraryRepositoryProvider).getRecentlyPlayed().map((e) => e.pathOrUri), [libFile.path]);
       } finally {
         debugDefaultTargetPlatformOverride = null;
         if (engine != null) await _tearDown(tester, engine);

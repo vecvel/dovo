@@ -72,6 +72,7 @@ final class PdfViewController: NSObject {
 
   #if os(iOS)
   private let container: PdfContainerView
+  private var inkOverlayProvider: AnyObject?
   #else
   private weak var container: PdfContainerView?
   #endif
@@ -104,6 +105,13 @@ final class PdfViewController: NSObject {
     container.addSubview(pdfView)
     pdfView.autoScales = true
     pdfView.displaysPageBreaks = true
+    #if os(iOS)
+    if #available(iOS 16.0, *) {
+      let provider = PdfInkOverlayProvider(pdfView: pdfView)
+      inkOverlayProvider = provider
+      pdfView.pageOverlayViewProvider = provider
+    }
+    #endif
     pdfView.document = document
     apply(mode)
     if page > 0, page < document.pageCount, let target = document.page(at: page) {

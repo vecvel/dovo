@@ -3,7 +3,7 @@
 // Shared fixtures of the hub preservation tests (BUILD_PLAN HOM-06; FILES_MEDIA_HOME_PLAN P-1,
 // P-2, P-3, P-7): a library whose Continue watching rows exist on disk (so taps play, progress
 // bars and episode badges show) with fixed file names, a pump helper for the Home, the finders of
-// the hub sections in the `Home` tab, and a fake of the dovo/platform_files channel for Open file / Open
+// the hub sections in the `Home` tab, and a fake of the dovo/platform_files channel for Open file.
 // folder.
 
 import 'dart:io';
@@ -159,7 +159,7 @@ Finder get continueWatchingRows => find
     )
     .first;
 
-/// P-1: the empty Home's one empty state (Open file / Open folder / Open link).
+/// P-1: the empty Home's one empty state (Open file / Open link).
 Finder get homeEmptyState => find.byKey(const ValueKey('home-empty-state'));
 
 /// The Show all N / Show less button.

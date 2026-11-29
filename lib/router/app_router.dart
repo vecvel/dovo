@@ -15,8 +15,8 @@ import 'package:dovo_data/dovo_data.dart' show LibraryRepository;
 import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/edit_hub.dart' show EditHubScreen;
-import 'package:dovo_features/files_home.dart' show libraryOrganiserProvider;
-import 'package:dovo_library/dovo_library.dart' show RecentItem, RecentItemKind;
+import 'package:dovo_features/files_home.dart' show importServiceProvider, libraryOrganiserProvider, libraryStoreProvider;
+import 'package:dovo_library/dovo_library.dart' show DuplicatePolicy, ImportSource, RecentItem, RecentItemKind, SourceHint;
 import 'package:dovo_features/licenses.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoToast, DovoToastKind;
 
@@ -87,8 +87,28 @@ void openPrivacyPolicy() {
 }
 
 /// The export flow's navigation (ux.md §11): Play in Dovo plays the file in the player, Free up
-/// space opens Settings › Storage. There is no app-settings opener, so that button stays hidden.
-const ExportHost appExportHost = ExportHost(onPlay: _playExport, onFreeUpSpace: _openStorage);
+/// space opens Settings › Storage, and Keep copy imports directly into Dovo Library.
+const ExportHost appExportHost = ExportHost(
+  onPlay: _playExport,
+  onFreeUpSpace: _openStorage,
+  onKeepCopy: _keepExportCopy,
+);
+
+Future<String?> _keepExportCopy(String sourcePath, String fileName) async {
+  final context = _rootContext;
+  if (context == null) return null;
+  final container = ProviderScope.containerOf(context, listen: false);
+  final imports = container.read(importServiceProvider);
+  final store = container.read(libraryStoreProvider);
+  if (imports == null || store == null) return null;
+  final item = await imports.result(imports.enqueue(
+    ImportSource.file(sourcePath, displayName: fileName, sourceHint: SourceHint.editorExport),
+    duplicates: DuplicatePolicy.keepBoth,
+  ));
+  final entry = item.entry ?? item.duplicateOf;
+  if (entry == null) return null;
+  return store.paths.entryFile(entry.id, entry.displayName);
+}
 
 Future<void> _playExport(String path) async {
   final context = _rootContext;

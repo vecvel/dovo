@@ -91,20 +91,26 @@ final class HttpByteSource: MediaByteSource {
   // Progressive mode (no range support).
   private var progressive: ProgressiveDownload?
 
-  init?(url: URL) {
+  convenience init?(url: URL) {
+    self.init(url: url, prefetch: true)
+  }
+
+  init?(url: URL, prefetch: Bool) {
     self.url = url
     headers = HttpLinkHeaders.headers(for: url)
-    guard let first = fetchSync(0, Self.firstChunk) else { return nil }
+    guard let first = fetchSync(0, prefetch ? Self.firstChunk : 64 << 10) else { return nil }
     switch first {
     case .ranged(let data, let total):
       size = total
       lock.lock()
       insert(0, data)
       lock.unlock()
-      // The tail, where indexes often live, in parallel with the reader parsing the head.
-      let tailStart = max(Self.align(total - Self.maxChunk), Int64(data.count))
-      if tailStart < total { startFetch(tailStart, total - tailStart) }
-      scheduleAhead(from: Int64(data.count))
+      if prefetch {
+        // The tail, where indexes often live, in parallel with the reader parsing the head.
+        let tailStart = max(Self.align(total - Self.maxChunk), Int64(data.count))
+        if tailStart < total { startFetch(tailStart, total - tailStart) }
+        scheduleAhead(from: Int64(data.count))
+      }
     case .whole(let download):
       progressive = download
       size = download.expectedSize

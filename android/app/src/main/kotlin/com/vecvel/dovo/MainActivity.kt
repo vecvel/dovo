@@ -3,6 +3,10 @@ package com.vecvel.dovo
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMuxer
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
@@ -11,9 +15,12 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.ByteBuffer
+import java.util.Locale
 
 class MainActivity : FlutterActivity() {
     private val channelName = "dovo/media_intent"
+    private val playerSystemChannelName = "dovo/player_system"
     private var methodChannel: MethodChannel? = null
     private var pendingMedia: String? = null
 
@@ -31,6 +38,56 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, playerSystemChannelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "resolveLanguages" -> {
+                        val codes = (call.argument<List<String>>("codes") ?: emptyList())
+                        val out = HashMap<String, String>()
+                        val current = Locale.getDefault()
+                        for (raw in codes) {
+                            val tag = raw.trim().replace('_', '-')
+                            val primary = tag.substringBefore('-').lowercase()
+                            if (primary.isEmpty() || primary in setOf("und", "mul", "zxx", "mis")) continue
+                            var display = Locale.forLanguageTag(tag).getDisplayName(current).trim()
+                            if (display.isEmpty() || display.equals(tag, ignoreCase = true)) {
+                                display = Locale(primary).getDisplayLanguage(current).trim()
+                            }
+                            if (display.isNotEmpty() &&
+                                !display.equals(tag, ignoreCase = true) &&
+                                !display.equals(primary, ignoreCase = true)
+                            ) {
+                                out[raw] = display
+                            }
+                        }
+                        result.success(out)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dovo/video_merge")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "mergeVideos") {
+                    val inputs = call.argument<List<String>>("inputs") ?: emptyList()
+                    val outputPath = call.argument<String>("outputPath")
+                    if (inputs.size < 2 || outputPath.isNullOrBlank()) {
+                        result.error("INVALID_ARGS", "Expected >= 2 video inputs", null)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        try {
+                            mergeVideosAndroid(inputs, outputPath)
+                            runOnUiThread { result.success(true) }
+                        } catch (e: Exception) {
+                            runOnUiThread {
+                                result.error("MERGE_FAILED", e.message ?: "Merge failed", null)
+                            }
+                        }
+                    }.start()
+                } else {
+                    result.notImplemented()
+                }
+            }
         pendingMedia?.let {
             channel.invokeMethod("onOpenMedia", it)
         }
@@ -163,6 +220,89 @@ class MainActivity : FlutterActivity() {
         } catch (e: Exception) {
             e.printStackTrace()
             null
+        }
+    }
+
+    private fun mergeVideosAndroid(inputs: List<String>, outputPath: String) {
+        val outFile = File(outputPath)
+        outFile.parentFile?.mkdirs()
+        if (outFile.exists()) outFile.delete()
+
+        val muxer = MediaMuxer(outputPath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        var muxerStarted = false
+        var outVideoTrack = -1
+        var outAudioTrack = -1
+        var timeOffsetUs = 0L
+        val buffer = ByteBuffer.allocate(2 * 1024 * 1024)
+        val bufferInfo = MediaCodec.BufferInfo()
+
+        try {
+            for (input in inputs) {
+                val extractor = MediaExtractor()
+                try {
+                    extractor.setDataSource(input)
+                    var srcVideoTrack = -1
+                    var srcAudioTrack = -1
+                    for (i in 0 until extractor.trackCount) {
+                        val fmt = extractor.getTrackFormat(i)
+                        val mime = fmt.getString(MediaFormat.KEY_MIME) ?: continue
+                        if (mime.startsWith("video/") && srcVideoTrack == -1) {
+                            srcVideoTrack = i
+                            if (!muxerStarted) {
+                                outVideoTrack = muxer.addTrack(fmt)
+                            }
+                        } else if (mime.startsWith("audio/") && srcAudioTrack == -1) {
+                            srcAudioTrack = i
+                            if (!muxerStarted) {
+                                outAudioTrack = muxer.addTrack(fmt)
+                            }
+                        }
+                    }
+                    if (!muxerStarted) {
+                        if (outVideoTrack < 0) {
+                            throw IllegalStateException("No video track found in $input")
+                        }
+                        muxer.start()
+                        muxerStarted = true
+                    }
+
+                    if (srcVideoTrack >= 0) extractor.selectTrack(srcVideoTrack)
+                    if (srcAudioTrack >= 0 && outAudioTrack >= 0) extractor.selectTrack(srcAudioTrack)
+
+                    var maxSampleTimeUs = 0L
+                    while (true) {
+                        bufferInfo.offset = 0
+                        bufferInfo.size = extractor.readSampleData(buffer, 0)
+                        if (bufferInfo.size < 0) break
+
+                        val sampleTime = extractor.sampleTime
+                        if (sampleTime > maxSampleTimeUs) maxSampleTimeUs = sampleTime
+                        bufferInfo.presentationTimeUs = timeOffsetUs + sampleTime
+                        bufferInfo.flags = extractor.sampleFlags
+
+                        val track = extractor.sampleTrackIndex
+                        val targetTrack = when (track) {
+                            srcVideoTrack -> outVideoTrack
+                            srcAudioTrack -> outAudioTrack
+                            else -> -1
+                        }
+                        if (targetTrack >= 0) {
+                            muxer.writeSampleData(targetTrack, buffer, bufferInfo)
+                        }
+                        extractor.advance()
+                    }
+                    timeOffsetUs += maxSampleTimeUs + 33_333L
+                } finally {
+                    extractor.release()
+                }
+            }
+        } finally {
+            if (muxerStarted) {
+                try {
+                    muxer.stop()
+                } catch (_: Exception) {}
+            }
+            muxer.release()
         }
     }
 }

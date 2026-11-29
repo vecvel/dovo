@@ -1731,9 +1731,9 @@ abstract final class DovoIcons {
       DovoIconPath.fill('M13.3 11.5h4.4a1.3 1.3 0 0 1 1.3 1.3v2.9a1.3 1.3 0 0 1 -1.3 1.3h-4.4a1.3 1.3 0 0 1 -1.3 -1.3v-2.9a1.3 1.3 0 0 1 1.3 -1.3z'),
     ]),
     0xE20A: DovoIconDrawing('airplay', [
-      DovoIconPath.stroke('M7 18H5.5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h13a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H17'),
-      DovoIconPath.fill('M12 14.2 15.8 19.5H8.2z'),
-      DovoIconPath.stroke('M12 14.2 15.8 19.5H8.2z'),
+      DovoIconPath.stroke('M6.3 17.8H5.6A2.8 2.8 0 0 1 2.8 15V7A2.8 2.8 0 0 1 5.6 4.2h12.8A2.8 2.8 0 0 1 21.2 7v8a2.8 2.8 0 0 1-2.8 2.8H17.7'),
+      DovoIconPath.fill('M12 14.6 15.4 19.8H8.6z'),
+      DovoIconPath.stroke('M12 14.6 15.4 19.8H8.6z'),
     ]),
     0xE20B: DovoIconDrawing('brightnessLow', [
       DovoIconPath.stroke('M8.4 12a3.6 3.6 0 1 0 7.2 0a3.6 3.6 0 1 0 -7.2 0z'),

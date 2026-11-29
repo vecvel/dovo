@@ -12,11 +12,11 @@
 //
 // - select: PDFKit's own scrolling, zoom and text selection; a tap reports the session item
 //   under it (or none) so Dart can select or deselect it.
-// - ink: iOS draws with PencilKit (`PKCanvasView` over the pages, its colours fixed to the light
-//   appearance so ink isn't inverted in dark mode): Apple Pencil and a finger draw, two fingers
-//   scroll and zoom; when the system prefers Pencil-only drawing a finger scrolls instead. macOS
-//   draws with the mouse or trackpad on an overlay; scrolling and magnifying pass through. Each
-//   finished stroke goes to Dart in page space and stays on screen until the next preview.
+// - ink: iOS draws live smoothed `CAShapeLayer` strokes over the pages (matching the committed
+//   page overlay's exact colour and width); two fingers scroll and zoom, and when the system prefers
+//   Pencil-only drawing a finger scrolls instead. macOS draws with the mouse or trackpad on an
+//   overlay; scrolling and magnifying pass through. Each finished stroke goes to Dart in page space
+//   and stays on screen until the next preview.
 // - text and erase: a tap reports its page point and the item under it.
 //
 // Pre-existing annotations of the file are shown by PDFKit as they are and never touched. All
@@ -26,7 +26,6 @@ import Foundation
 import PDFKit
 
 #if os(iOS)
-import PencilKit
 import UIKit
 #elseif os(macOS)
 import AppKit
@@ -97,9 +96,7 @@ final class PdfAnnotateSession: NSObject {
   #if os(iOS)
   private var tap: UITapGestureRecognizer?
   private var stampPan: UIPanGestureRecognizer?
-  private var canvas: PKCanvasView?
-  private var committedStrokes = 0
-  private var clearingCanvas = false
+  private var inkView: PdfTouchInkView?
   private var scrollPan: UIPanGestureRecognizer?
   private var pinch: UIPinchGestureRecognizer?
   private var pinchStart: CGFloat = 1
@@ -298,7 +295,9 @@ final class PdfAnnotateSession: NSObject {
     if let m = item.annotation, let spec = try? PdfAnnotator.spec(m),
        spec.pageIndex >= 0, spec.pageIndex < document.pageCount, let page = document.page(at: spec.pageIndex) {
       #if os(iOS)
-      if #available(iOS 16.0, *), spec.kind == .ink {
+      if #available(iOS 16.0, *), spec.kind == .ink,
+         let provider = inkOverlayProviderObj as? PdfInkOverlayProvider,
+         provider.hasAttachedOverlay(for: spec.pageIndex) {
         guard (try? PdfAnnotateCore.validate(spec, pageCount: document.pageCount)) != nil else { return nil }
         return PdfAnnotateShownItem(
           id: item.id, pageIndex: spec.pageIndex, kind: spec.kind,
@@ -415,11 +414,10 @@ final class PdfAnnotateSession: NSObject {
     stampPan = nil
     scrollView?.panGestureRecognizer.isEnabled = true
     removeHandle()
-    canvas?.removeFromSuperview()
-    canvas = nil
+    inkView?.removeFromSuperview()
+    inkView = nil
     scrollPan = nil
     pinch = nil
-    committedStrokes = 0
   }
 
   @objc private func tapped(_ recognizer: UITapGestureRecognizer) {
@@ -454,53 +452,46 @@ final class PdfAnnotateSession: NSObject {
 
   private func installCanvas() {
     guard let container else { return }
-    let canvas = PKCanvasView(frame: pdfView.frame)
-    canvas.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-    canvas.backgroundColor = .clear
-    canvas.isOpaque = false
-    canvas.isScrollEnabled = false
-    // PencilKit adapts ink to dark mode; the pages are white, so keep the colours as chosen.
-    canvas.overrideUserInterfaceStyle = .light
-    canvas.drawingPolicy = PdfAnnotateSession.prefersPencilOnly ? .pencilOnly : .anyInput
-    canvas.delegate = self
-    canvas.accessibilityLabel = "Drawing area"
-    container.addSubview(canvas)
-    self.canvas = canvas
-    committedStrokes = 0
+    let pencilOnly = PdfAnnotateSession.prefersPencilOnly
+    let overlay = PdfTouchInkView(frame: container.bounds)
+    overlay.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    overlay.pdfView = pdfView
+    overlay.pencilOnly = pencilOnly
+    overlay.onStroke = { [weak self] points in self?.commitStroke(points) }
+    container.addSubview(overlay)
+    container.bringSubviewToFront(overlay)
+    inkView = overlay
 
     // Scrolling and zooming pass to the PDF view: two fingers, or one finger when a Pencil draws.
     let pan = UIPanGestureRecognizer(target: self, action: #selector(scrolled(_:)))
-    if canvas.drawingPolicy == .pencilOnly {
+    if pencilOnly {
       pan.minimumNumberOfTouches = 1
       pan.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
     } else {
       pan.minimumNumberOfTouches = 2
     }
     pan.delegate = self
-    canvas.addGestureRecognizer(pan)
+    overlay.addGestureRecognizer(pan)
     let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched(_:)))
     pinch.delegate = self
-    canvas.addGestureRecognizer(pinch)
+    overlay.addGestureRecognizer(pinch)
     scrollPan = pan
     self.pinch = pinch
     updateInkTool()
   }
 
   private func updateInkTool() {
-    guard let canvas else { return }
-    let width = inkWidth * max(pdfView.scaleFactor, 0.1)
-    canvas.tool = PKInkingTool(.pen, color: PdfAnnotateCore.color(inkColor), width: width)
+    inkView?.color = PdfAnnotateCore.color(inkColor).cgColor
+    inkView?.lineWidth = inkWidth * max(pdfView.scaleFactor, 0.1)
   }
 
   private var scrollView: UIScrollView? {
     pdfView.documentView?.superview as? UIScrollView ?? pdfView.subviews.compactMap { $0 as? UIScrollView }.first
   }
 
-  /// Drops a stroke PencilKit started for the first finger of a two-finger gesture.
+  /// Drops an active stroke started for the first finger of a two-finger gesture.
   private func cancelLiveStroke() {
-    guard let canvas else { return }
-    canvas.drawingGestureRecognizer.isEnabled = false
-    canvas.drawingGestureRecognizer.isEnabled = true
+    inkView?.cancelLive()
   }
 
   @objc private func scrolled(_ recognizer: UIPanGestureRecognizer) {
@@ -532,27 +523,50 @@ final class PdfAnnotateSession: NSObject {
   }
 
   private func clearLiveInk() {
-    guard let canvas, !canvas.drawing.strokes.isEmpty else { return }
-    clearingCanvas = true
-    canvas.drawing = PKDrawing()
-    committedStrokes = 0
-    clearingCanvas = false
+    inkView?.clear()
   }
 
   private func ensureInkOverlayProvider() {
     guard #available(iOS 16.0, *), inkOverlayProviderObj == nil else { return }
-    let provider = PdfInkOverlayProvider(pdfView: pdfView)
+    let provider: PdfInkOverlayProvider
+    if let existing = pdfView.pageOverlayViewProvider as? PdfInkOverlayProvider {
+      provider = existing
+    } else {
+      provider = PdfInkOverlayProvider(pdfView: pdfView)
+      pdfView.pageOverlayViewProvider = provider
+    }
+    provider.onOverlayAttached = { [weak self] pageIndex in
+      self?.overlayAttached(pageIndex: pageIndex)
+    }
     inkOverlayProviderObj = provider
-    pdfView.pageOverlayViewProvider = provider
     scaleObserver = NotificationCenter.default.addObserver(forName: .PDFViewScaleChanged, object: pdfView, queue: .main) { [weak self] _ in
+      self?.updateInkTool()
       self?.syncInkOverlays()
     }
+  }
+
+  /// Drops any fallback PDFAnnotation ink once a page's native vector overlay attaches, so strokes
+  /// are drawn once at Retina resolution.
+  private func overlayAttached(pageIndex: Int) {
+    guard #available(iOS 16.0, *),
+          let provider = inkOverlayProviderObj as? PdfInkOverlayProvider,
+          provider.hasAttachedOverlay(for: pageIndex) else { return }
+    var removed = false
+    for i in shown.indices where shown[i].pageIndex == pageIndex && shown[i].kind == .ink && !shown[i].annotations.isEmpty {
+      for a in shown[i].annotations { a.page?.removeAnnotation(a) }
+      let item = shown[i]
+      shown[i] = PdfAnnotateShownItem(
+        id: item.id, pageIndex: item.pageIndex, kind: item.kind, bounds: item.bounds, rects: item.rects,
+        strokes: item.strokes, colorArgb: item.colorArgb, lineWidth: item.lineWidth, annotations: [])
+      removed = true
+    }
+    if removed { syncInkOverlays() }
   }
 
   private func syncInkOverlays() {
     guard #available(iOS 16.0, *), let provider = inkOverlayProviderObj as? PdfInkOverlayProvider else { return }
     var byPage: [Int: [PdfAnnotateShownItem]] = [:]
-    for item in shown where item.kind == .ink {
+    for item in shown where item.kind == .ink && item.annotations.isEmpty {
       byPage[item.pageIndex, default: []].append(item)
     }
     provider.update(byPage: byPage)
@@ -565,10 +579,8 @@ final class PdfAnnotateSession: NSObject {
     }
     guard #available(iOS 16.0, *) else { return }
     if let provider = inkOverlayProviderObj as? PdfInkOverlayProvider {
+      provider.onOverlayAttached = nil
       provider.clearAll()
-    }
-    if pdfView.pageOverlayViewProvider === inkOverlayProviderObj {
-      pdfView.pageOverlayViewProvider = nil
     }
     inkOverlayProviderObj = nil
   }
@@ -663,38 +675,141 @@ extension PdfAnnotateSession: UIGestureRecognizerDelegate {
   }
 }
 
-extension PdfAnnotateSession: PKCanvasViewDelegate {
-  func canvasViewDrawingDidChange(_ canvasView: PKCanvasView) {
-    guard !clearingCanvas else { return }
-    let strokes = canvasView.drawing.strokes
-    guard strokes.count > committedStrokes else {
-      committedStrokes = strokes.count
+/// The iOS live ink overlay: renders the active stroke at the exact chosen colour and width
+/// (matching [PdfPageInkOverlayView]), while multi-finger scroll and pinch pass through.
+private final class PdfTouchInkView: UIView {
+  weak var pdfView: PDFView?
+  var pencilOnly = false
+  var onStroke: (([CGPoint]) -> Void)?
+  var color: CGColor = UIColor(red: 0.9, green: 0.22, blue: 0.21, alpha: 1).cgColor {
+    didSet {
+      strokes.strokeColor = color
+      live.strokeColor = color
+    }
+  }
+  var lineWidth: CGFloat = 2 {
+    didSet {
+      live.lineWidth = lineWidth
+      strokes.lineWidth = lineWidth
+    }
+  }
+
+  private let live = CAShapeLayer()
+  private let strokes = CAShapeLayer()
+  private var activeTouch: UITouch?
+  private var points: [CGPoint] = []
+  private var committed = CGMutablePath()
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    backgroundColor = .clear
+    isOpaque = false
+    isMultipleTouchEnabled = true
+    accessibilityLabel = "Drawing area"
+    let scale = UIScreen.main.scale
+    for l in [strokes, live] {
+      l.fillColor = nil
+      l.lineCap = .round
+      l.lineJoin = .round
+      l.lineWidth = lineWidth
+      l.strokeColor = color
+      l.contentsScale = scale
+      layer.addSublayer(l)
+    }
+  }
+
+  required init?(coder: NSCoder) { nil }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    live.frame = bounds
+    strokes.frame = bounds
+  }
+
+  override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+    let activeCount = event?.allTouches?.filter { $0.phase != .ended && $0.phase != .cancelled }.count ?? touches.count
+    if activeCount > 1 {
+      cancelLive()
       return
     }
-    for stroke in strokes[committedStrokes...] {
-      var points: [CGPoint] = []
-      for p in stroke.path.interpolatedPoints(by: .distance(0.75)) {
-        points.append(pdfView.convert(p.location.applying(stroke.transform), from: canvasView))
-      }
-      if points.isEmpty, let first = stroke.path.first {
-        points.append(pdfView.convert(first.location.applying(stroke.transform), from: canvasView))
-      }
-      if !points.isEmpty { commitStroke(points) }
+    guard activeTouch == nil, let touch = touches.first else { return }
+    if pencilOnly && touch.type != .pencil { return }
+    activeTouch = touch
+    points = [touch.location(in: self)]
+    redrawLive()
+  }
+
+  override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+    let activeCount = event?.allTouches?.filter { $0.phase != .ended && $0.phase != .cancelled }.count ?? touches.count
+    if activeCount > 1 {
+      cancelLive()
+      return
     }
-    committedStrokes = strokes.count
+    guard let activeTouch, touches.contains(activeTouch) else { return }
+    let coalesced = event?.coalescedTouches(for: activeTouch) ?? [activeTouch]
+    for sample in coalesced {
+      points.append(sample.location(in: self))
+    }
+    redrawLive()
+  }
+
+  override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+    guard let activeTouch, touches.contains(activeTouch) else { return }
+    points.append(activeTouch.location(in: self))
+    let finished = points
+    self.activeTouch = nil
+    points = []
+    live.path = nil
+    guard !finished.isEmpty else { return }
+    // Keep the finished stroke visible at exact width until the page overlay updates.
+    PdfAnnotateCore.appendSmoothInk(finished, relativeTo: .zero, to: committed)
+    strokes.path = committed
+    strokes.lineWidth = lineWidth
+    guard let pdfView else { return }
+    onStroke?(finished.map { pdfView.convert($0, from: self) })
+  }
+
+  override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+    if let activeTouch, touches.contains(activeTouch) {
+      cancelLive()
+    }
+  }
+
+  func cancelLive() {
+    activeTouch = nil
+    points = []
+    live.path = nil
+  }
+
+  func clear() {
+    committed = CGMutablePath()
+    strokes.path = nil
+  }
+
+  private func redrawLive() {
+    let path = CGMutablePath()
+    PdfAnnotateCore.appendSmoothInk(points, relativeTo: .zero, to: path)
+    live.lineWidth = lineWidth
+    live.path = path
   }
 }
 
 /// Renders committed ink annotations at native Retina vector resolution (`CAShapeLayer`) per page
 /// via `PDFPageOverlayViewProvider` so strokes stay crisp after lifting Pencil/finger.
 @available(iOS 16.0, *)
-private final class PdfInkOverlayProvider: NSObject, PDFPageOverlayViewProvider {
+final class PdfInkOverlayProvider: NSObject, PDFPageOverlayViewProvider {
   weak var pdfView: PDFView?
+  var onOverlayAttached: ((Int) -> Void)?
   private var itemsByPage: [Int: [PdfAnnotateShownItem]] = [:]
   private var overlays: [Int: PdfPageInkOverlayView] = [:]
 
   init(pdfView: PDFView) {
     self.pdfView = pdfView
+  }
+
+  func hasAttachedOverlay(for pageIndex: Int) -> Bool {
+    guard let overlay = overlays[pageIndex] else { return false }
+    return overlay.window != nil && overlay.bounds.width > 0 && overlay.bounds.height > 0
   }
 
   func update(byPage: [Int: [PdfAnnotateShownItem]]) {
@@ -710,13 +825,13 @@ private final class PdfInkOverlayProvider: NSObject, PDFPageOverlayViewProvider 
   func clearAll() {
     itemsByPage = [:]
     for overlay in overlays.values { overlay.clear() }
-    overlays.removeAll()
   }
 
   func pdfView(_ view: PDFView, overlayViewFor page: PDFPage) -> UIView? {
     guard let index = view.document?.index(for: page), index != NSNotFound else { return nil }
     let overlay = overlays[index] ?? PdfPageInkOverlayView()
     overlays[index] = overlay
+    overlay.onAttached = { [weak self] in self?.onOverlayAttached?(index) }
     overlay.update(items: itemsByPage[index] ?? [], page: page, scaleFactor: view.scaleFactor)
     return overlay
   }
@@ -735,6 +850,7 @@ private final class PdfPageInkOverlayView: UIView {
   private weak var page: PDFPage?
   private var scaleFactor: CGFloat = 1
   private var shapeLayers: [CAShapeLayer] = []
+  var onAttached: (() -> Void)?
 
   override init(frame: CGRect) {
     super.init(frame: frame)
@@ -761,11 +877,13 @@ private final class PdfPageInkOverlayView: UIView {
   override func layoutSubviews() {
     super.layoutSubviews()
     rebuildLayers()
+    if window != nil && bounds.width > 0 && bounds.height > 0 { onAttached?() }
   }
 
   override func didMoveToWindow() {
     super.didMoveToWindow()
     rebuildLayers()
+    if window != nil && bounds.width > 0 && bounds.height > 0 { onAttached?() }
   }
 
   private func rebuildLayers() {

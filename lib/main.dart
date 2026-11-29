@@ -31,7 +31,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:dovo_whisper/dovo_whisper.dart';
 import 'app.dart';
 import 'router/app_router.dart' show appExportHost, appNavigatorKey, openPrivacyPolicy, openProjects;
-import 'wiring/documents_wiring.dart' show installIncomingDocumentOpen;
+import 'wiring/documents_wiring.dart' show contextInsideOverlay, installIncomingDocumentOpen;
 import 'wiring/files_home_wiring.dart' show filesHomeOverrides, openLibraryEntryWith;
 import 'wiring/link_save_wiring.dart' show linkSaveOverrides;
 import 'wiring/media_rewrap_wiring.dart';
@@ -85,6 +85,10 @@ Future<void> main([List<String> args = const []]) async {
     ProviderScope(
       overrides: [
         playbackEngineProvider.overrideWithValue(engine),
+        dovoOpenPlayerProvider.overrideWithValue(() {
+          final ctx = contextInsideOverlay(appNavigatorKey) ?? appNavigatorKey.currentContext;
+          if (ctx != null) unawaited(GoRouter.of(ctx).push('/player'));
+        }),
         ...playerOverrides(),
         sessionRepositoryProvider.overrideWithValue(sessionRepo),
         libraryRepositoryProvider.overrideWithValue(libraryRepo),

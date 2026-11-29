@@ -15,6 +15,8 @@
 
 import 'dart:collection';
 
+import 'package:dovo_data/dovo_data.dart' show LibraryRepository;
+import 'package:dovo_domain/dovo_domain.dart' show MediaRef;
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/rendering.dart';
@@ -26,6 +28,7 @@ import '../badges/media_badges.dart';
 import '../files/library_store_providers.dart';
 import '../home/home_media_card.dart';
 import '../library_format.dart';
+import '../library_providers.dart' show libraryControllerProvider, watchMediaResume;
 import '../library_widgets.dart';
 import '../organise/organise_widgets.dart';
 import '../selection/selection_gestures.dart';
@@ -465,7 +468,27 @@ class LibraryVideoTile extends ConsumerWidget {
     );
     final item = actions.mediaOf?.call(entry);
     final selection = _selectionOf(ref, item);
-    final menu = libraryEntryMenu(entry, withOpen);
+    final store = ref.watch(libraryStoreProvider);
+    final MediaRef? videoRef =
+        store == null ? null : LibraryRepository.mediaRefForFile(store.paths.entryFile(entry.id, entry.displayName));
+    double? progress;
+    if (videoRef != null && ref.read(libraryControllerProvider.exists)) {
+      ref.watch(libraryControllerProvider.select((s) => (s.videoPlaylistRevision, s.recent)));
+      final stored = ref.read(libraryControllerProvider.notifier).resumeInfoFor(videoRef);
+      final resume = watchMediaResume(ref, videoRef, stored: stored);
+      final durationFallback = meta?.duration ?? Duration.zero;
+      final value = resume?.progressWithFallback(durationFallback);
+      if (value != null && value > 0) progress = value;
+    }
+    final menu = <DovoMenuEntry>[
+      ...libraryEntryMenu(entry, withOpen),
+      if (videoRef != null && progress != null && progress > 0)
+        DovoMenuItem(
+          label: 'Clear watch progress',
+          icon: DovoIcons.replay,
+          onTap: () => ref.read(libraryControllerProvider.notifier).clearWatchProgress(videoRef),
+        ),
+    ];
     final label = spoken.isEmpty ? 'Video ${entry.displayName}' : 'Video ${entry.displayName}, $spoken';
     return KeyedSubtree(
       key: ValueKey('library-video-${entry.id.value}'),
@@ -486,7 +509,11 @@ class LibraryVideoTile extends ConsumerWidget {
         onTap: _entryTap(ref, entry, withOpen, item),
         trailing: selection.active
             ? _selectionMark(selection)
-            : (menu.isEmpty ? null : DovoMenuIconTrigger(icon: DovoIcons.more, tooltip: 'More', entries: menu)),
+            : (menu.isEmpty
+                ? null
+                : (progress != null
+                    ? DovoMediaMoreButton(progress: progress, entries: menu)
+                    : DovoMenuIconTrigger(icon: DovoIcons.more, tooltip: 'More', entries: menu))),
       ),
     );
   }

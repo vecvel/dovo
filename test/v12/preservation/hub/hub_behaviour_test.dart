@@ -77,13 +77,11 @@ Future<List<Object?>> _runScript(WidgetTester tester, Directory tree) async {
     record('link $link');
   }
 
-  // P-3: Open file and Open folder (host is desktop: the folder picker is shown).
+  // P-3: Open file.
   final picked = joinPath([tree.path, 'Season 1', 'Show.S01E08.$longTitle.mkv']);
-  fakeFileSelector(files: [picked], directory: joinPath([tree.path, 'Season 1']));
+  fakeFileSelector(files: [picked]);
   await tapQuickAction(tester, 'Open file');
   record('open file');
-  await tapQuickAction(tester, 'Open folder');
-  record('open folder');
   log.add(['folders', env.library.getFolders().map((f) => f.path).toList()]);
 
   // P-2: Clear history.
@@ -119,11 +117,10 @@ void main() {
       expect(step('link $link')[2], [MediaUrl.tryParse(link)!], reason: link);
     }
     expect(step('open file')[2], [history[7]]);
-    expect(step('open folder')[3], [joinPath([tree.path, 'Season 1'])]);
     expect(step('Video Playlist Empty')[1], [history[3]]);
     expect(step('history')[1], isNot(contains(history[4])));
     expect(step('history')[1], hasLength(9));
-    expect(step('folders')[1], [joinPath([tree.path, 'Season 1'])]);
+    expect(step('folders')[1], <String>[]);
     expect(step('cleared'), ['cleared', <MediaRef>[], 0]);
   });
 
@@ -195,7 +192,7 @@ void main() {
       await tester.tap(find.text('Remove from history'));
       await pumpFrames(tester);
       expect(env.library.getRecentlyPlayed(), isNot(contains(history[0])));
-      expect(env.session.getResumeInfo(history[0].id), isNull);
+      expect(env.session.getResumeInfo(history[0].id), isNotNull);
       expect(find.text('Show all 9'), findsOneWidget);
       await finishHome(tester, env);
     });
@@ -213,7 +210,7 @@ void main() {
       await tester.tap(find.widgetWithText(DovoButton, 'Clear').last);
       await pumpFrames(tester);
       expect(env.library.getRecentlyPlayed(), isEmpty);
-      expect(env.session.getResumeInfo(history[0].id), isNull);
+      expect(env.session.getResumeInfo(history[0].id), isNotNull);
       expect(find.text('Continue watching'), findsNothing);
       await finishHome(tester, env);
     });
@@ -232,15 +229,15 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets('P-3: the three quick actions keep 1.1 order: Import menu rows, empty-state buttons', (tester) async {
+    testWidgets('P-3: the quick actions keep order: Import menu rows, empty-state buttons', (tester) async {
       var env = await pumpHub(tester, tree: tree);
       // With content the quick actions are the first rows of the top bar's Import (+) menu.
       expect(quickActions, findsNothing);
       await tester.tap(importButton);
       await pumpFrames(tester);
-      final ys = [for (final label in ['Open file', 'Open folder', 'Open link']) tester.getCenter(find.text(label)).dy];
+      final ys = [for (final label in ['Open file', 'Open link']) tester.getCenter(find.text(label)).dy];
       expect(ys[0], lessThan(ys[1]));
-      expect(ys[1], lessThan(ys[2]));
+      expect(find.text('Open folder'), findsNothing);
       // Add folder follows; New video playlist is on the Videos tab's menu (owner 2026-11-27).
       expect(find.text('Add folder'), findsOneWidget);
       expect(find.text('New Video Playlist'), findsNothing);
@@ -251,9 +248,10 @@ void main() {
       // An empty Home shows them as one empty state's buttons, in the same order.
       env = await pumpHub(tester, tree: tree, seed: false);
       expect(homeEmptyState, findsOneWidget);
+      expect(find.text('Open folder'), findsNothing);
       // In reading order: side by side when they fit, else stacked.
       final at = [
-        for (final label in ['Open file', 'Open folder', 'Open link'])
+        for (final label in ['Open file', 'Open link'])
           tester.getCenter(find.descendant(of: quickActions, matching: find.text(label))),
       ];
       for (var i = 1; i < at.length; i++) {
@@ -266,12 +264,11 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets('P-3: a cancelled Open file or Open folder does nothing', (tester) async {
+    testWidgets('P-3: a cancelled Open file does nothing', (tester) async {
       final calls = HubCalls();
       final env = await pumpHub(tester, tree: tree, calls: calls);
       fakeFileSelector();
       await tapQuickAction(tester, 'Open file');
-      await tapQuickAction(tester, 'Open folder');
       expect(calls.playerOpens, 0);
       expect(calls.folders, isEmpty);
       expect(hubQueue(tester), isEmpty);

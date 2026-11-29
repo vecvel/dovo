@@ -48,7 +48,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:path/path.dart' as p;
-import 'package:dovo_data/dovo_data.dart' show AppStorage, LibraryStorage;
+import 'package:dovo_data/dovo_data.dart' show AppStorage;
 import 'package:dovo_editor_core/model.dart' show ProjectId;
 import 'package:dovo_editor_core/render_cache.dart' show RenderCacheIndex;
 import 'package:dovo_editor_core/store.dart';
@@ -216,19 +216,12 @@ abstract final class EditorBootstrap {
   /// How long after wiring the first export sweep runs (FIX-QA05-D8-2; off the startup path).
   static const Duration exportSweepDelay = Duration(seconds: 20);
 
-  /// The app roots on this device: Application Support and Caches (dovo_data `AppStorage`) and the
-  /// "On This Device" Documents folder (ARCH §8.1).
+  /// The app roots on this device: Application Support and Caches (dovo_data `AppStorage`).
   static Future<StoreRoots> defaultRoots() async {
     await AppStorage.initialize();
     final support = AppStorage.appDataDirectory.path;
     final cache = AppStorage.cacheDirectory.path;
-    String? documents;
-    try {
-      documents = (await LibraryStorage().deviceDirectory())?.path;
-    } on Object catch (e) {
-      debugPrint('[EditorBootstrap] Documents folder unavailable: ${e.runtimeType}');
-    }
-    return StoreRoots(support: support, cache: cache, documents: documents ?? p.join(support, 'Documents'));
+    return StoreRoots(support: support, cache: cache, documents: p.join(support, 'Documents'));
   }
 
   /// The engine's directories under [roots] (ARCH §12.1).

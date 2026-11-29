@@ -1,6 +1,9 @@
 // Stats › Copy report names what plays without its location: a link by its host only, a file by
 // its name only. Nothing that reaches the clipboard carries a URL, a folder path or a query.
 
+import 'dart:io';
+
+import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
@@ -114,5 +117,34 @@ void main() {
     _expectNoLocation(copied!);
     // Let the toast go.
     await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('Diagnostics sheet shows full file info rows before stream stats', (tester) async {
+    final env = await LibraryTestEnv.create();
+    addTearDown(env.dispose);
+    final dir = Directory.systemTemp.createTempSync('dovo_diag_test_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/Very.Long.Release.File.Name.2026.1080p.WEB-DL.mkv')
+      ..writeAsBytesSync(List<int>.filled(2048, 0));
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: env.overrides,
+        child: MaterialApp(
+          theme: DovoTheme.darkTheme,
+          home: const Scaffold(body: SingleChildScrollView(child: DovoDiagnosticsOverlay())),
+        ),
+      ),
+    );
+    final container = ProviderScope.containerOf(tester.element(find.byType(DovoDiagnosticsOverlay)));
+    await container.read(playerControllerProvider.notifier).openMedia(LibraryRepository.mediaRefForFile(file.path));
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('Name'), findsOneWidget);
+    expect(find.text('Very.Long.Release.File.Name.2026.1080p.WEB-DL.mkv'), findsOneWidget);
+    expect(find.text('Size'), findsOneWidget);
+    expect(find.text('Modified'), findsOneWidget);
+    expect(find.text('Container'), findsOneWidget);
+    expect(find.text('Buffered'), findsOneWidget);
   });
 }

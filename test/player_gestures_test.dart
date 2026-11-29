@@ -281,16 +281,54 @@ void main() {
     await h.engine.dispose();
   });
 
-  testWidgets('one finger pans a zoomed video instead of scrubbing', (tester) async {
+  testWidgets('two fingers pan a zoomed video while one finger keeps scrubbing, brightness and volume', (tester) async {
     final h = await _pump(tester);
     await _open(tester, h);
+    await _hideControls(tester);
     final container = _container(tester);
     await _pinch(tester, spreadTo: 120, over: const Duration(milliseconds: 900));
     expect(container.read(playerViewProvider).isZoomed, isTrue);
-    await tester.dragFrom(const Offset(437, 201), const Offset(120, 0));
+
+    // Two fingers drag together: pans without changing playback position.
+    final a = await tester.createGesture(pointer: 21);
+    final b = await tester.createGesture(pointer: 22);
+    await a.down(const Offset(400, 200), timeStamp: Duration.zero);
+    await b.down(const Offset(470, 200), timeStamp: Duration.zero);
+    await tester.pump();
+    for (var i = 1; i <= 5; i++) {
+      final stamp = Duration(milliseconds: i * 32);
+      await a.moveBy(const Offset(24, 0), timeStamp: stamp);
+      await b.moveBy(const Offset(24, 0), timeStamp: stamp);
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await a.up(timeStamp: const Duration(milliseconds: 192));
+    await b.up(timeStamp: const Duration(milliseconds: 192));
     await _settle(tester);
     expect(container.read(playerViewProvider).offset.dx, greaterThan(0));
     expect(container.read(playerControllerProvider).position, const Duration(minutes: 1));
+
+    // One finger on a zoomed video still scrubs, adjusts volume (right) and brightness (left).
+    final right = await tester.startGesture(const Offset(700, 300));
+    for (var i = 0; i < 6; i++) {
+      await right.moveBy(const Offset(0, -18));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await right.up();
+    await _settle(tester);
+    expect(container.read(playerControllerProvider).volume, greaterThan(80));
+
+    final left = await tester.startGesture(const Offset(150, 300));
+    for (var i = 0; i < 6; i++) {
+      await left.moveBy(const Offset(0, -18));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await left.up();
+    await _settle(tester);
+    expect(h.port.brightnessValue, greaterThan(0.4));
+
+    await tester.dragFrom(const Offset(300, 200), const Offset(120, 0));
+    await _settle(tester);
+    expect(container.read(playerControllerProvider).position, greaterThan(const Duration(minutes: 1)));
     await h.engine.dispose();
   });
 
@@ -609,6 +647,206 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.comma);
     await _settle(tester);
     expect(_container(tester).read(playerControllerProvider).position, const Duration(minutes: 1));
+    await h.engine.dispose();
+  });
+
+  testWidgets('multi-touch rolls back staggered brightness, volume (muted) and scrub unconditionally', (tester) async {
+    final h = await _pump(tester);
+    await _open(tester, h);
+    await _hideControls(tester);
+    final container = _container(tester);
+
+    // System brightness changed mid-session before any player brightness drag.
+    h.port.brightnessValue = 0.72;
+
+    // Staggered touch-down on brightness side (> 10 px), then 2nd finger lands after > 300 ms.
+    final b1 = await tester.createGesture(pointer: 31);
+    await b1.down(const Offset(150, 300));
+    await tester.pump(const Duration(milliseconds: 16));
+    await b1.moveBy(const Offset(0, -60));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byKey(const ValueKey('player-hud-brightness')), findsOneWidget);
+    expect(h.port.brightnessValue, greaterThan(0.72 - 0.5));
+
+    final b2 = await tester.createGesture(pointer: 32);
+    await b2.down(const Offset(260, 300));
+    await _settle(tester, frames: 3);
+    expect(h.port.brightnessValue, closeTo(0.72, 0.001));
+    expect(container.read(playerBrightnessProvider), isNull);
+    expect(find.byKey(const ValueKey('player-hud-brightness')), findsNothing);
+    await b1.up();
+    await b2.up();
+    await _settle(tester);
+
+    // Staggered touch-down on volume side starting muted -> unmuted during 1-finger drag -> restored on 2nd finger.
+    await container.read(playerControllerProvider.notifier).toggleMute();
+    await _settle(tester);
+    final v1 = await tester.createGesture(pointer: 33);
+    await v1.down(const Offset(700, 300));
+    await tester.pump(const Duration(milliseconds: 16));
+    await v1.moveBy(const Offset(0, -60));
+    await tester.pump(const Duration(milliseconds: 32));
+    expect(find.byKey(const ValueKey('player-hud-volume')), findsOneWidget);
+    expect(container.read(playerControllerProvider).muted, isFalse);
+
+    final v2 = await tester.createGesture(pointer: 34);
+    await v2.down(const Offset(600, 300));
+    await _settle(tester, frames: 3);
+    expect(container.read(playerControllerProvider).volume, 80);
+    expect(container.read(playerControllerProvider).muted, isTrue);
+    expect(find.byKey(const ValueKey('player-hud-volume')), findsNothing);
+    await v1.up();
+    await v2.up();
+    await _settle(tester);
+
+    // Staggered touch-down on scrub -> 2nd finger lands -> no seek after lifting.
+    final s1 = await tester.createGesture(pointer: 35);
+    await s1.down(const Offset(300, 200));
+    await tester.pump(const Duration(milliseconds: 16));
+    await s1.moveBy(const Offset(80, 0));
+    await tester.pump(const Duration(milliseconds: 32));
+    expect(find.byKey(const ValueKey('player-hud-scrub')), findsOneWidget);
+    final s2 = await tester.createGesture(pointer: 36);
+    await s2.down(const Offset(420, 200));
+    await _settle(tester, frames: 3);
+    expect(find.byKey(const ValueKey('player-hud-scrub')), findsNothing);
+    await s1.up();
+    await s2.up();
+    await _settle(tester);
+    expect(container.read(playerControllerProvider).position, const Duration(minutes: 1));
+    await h.engine.dispose();
+  });
+
+  testWidgets('multi-touch locks out staggered lifts, 3+ fingers and cancel, and unlocks once all lift', (tester) async {
+    final h = await _pump(tester);
+    await _open(tester, h);
+    await _hideControls(tester);
+    final container = _container(tester);
+
+    // Three fingers touch and pinch, then lift two sequentially while dragging the last remaining finger.
+    final p1 = await tester.createGesture(pointer: 41);
+    final p2 = await tester.createGesture(pointer: 42);
+    final p3 = await tester.createGesture(pointer: 43);
+    await p1.down(const Offset(400, 200));
+    await p2.down(const Offset(480, 200));
+    await p3.down(const Offset(520, 220));
+    await tester.pump(const Duration(milliseconds: 16));
+    await p2.moveBy(const Offset(40, 0));
+    await tester.pump(const Duration(milliseconds: 16));
+    await p3.up();
+    await p2.up();
+    await tester.pump(const Duration(milliseconds: 16));
+    for (var i = 0; i < 6; i++) {
+      await p1.moveBy(const Offset(40, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(find.byKey(const ValueKey('player-hud-scrub')), findsNothing);
+    expect(container.read(playerControllerProvider).position, const Duration(minutes: 1));
+    await p1.up();
+    await _settle(tester);
+
+    // Cancel clears the multiTouch state at 0 pointers so the next 1-finger swipe works immediately.
+    final c1 = await tester.createGesture(pointer: 44);
+    final c2 = await tester.createGesture(pointer: 45);
+    await c1.down(const Offset(300, 200));
+    await c2.down(const Offset(360, 200));
+    await tester.pump(const Duration(milliseconds: 16));
+    await c1.cancel();
+    await c2.cancel();
+    await _settle(tester);
+
+    final after = await tester.startGesture(const Offset(300, 200));
+    for (var i = 0; i < 6; i++) {
+      await after.moveBy(const Offset(40, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(find.byKey(const ValueKey('player-hud-scrub')), findsOneWidget);
+    await after.up();
+    await _settle(tester);
+    expect(container.read(playerControllerProvider).position, greaterThan(const Duration(minutes: 1)));
+    await h.engine.dispose();
+  });
+
+  testWidgets('panning while zoomed with minor finger drift or a 3rd finger preserves exact zoom without HUD flicker',
+      (tester) async {
+    final h = await _pump(tester);
+    await _open(tester, h);
+    await _hideControls(tester);
+    final container = _container(tester);
+
+    // Slow pinch past 2x, then let HUD linger timer expire.
+    await _pinch(tester, spreadTo: 150, over: const Duration(milliseconds: 900));
+    await _settle(tester, frames: 60);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    final initialScale = container.read(playerViewProvider).scale;
+    expect(initialScale, greaterThan(2.0));
+    expect(find.byKey(const ValueKey('player-hud-zoom')), findsNothing);
+
+    // Quick two-finger pan with slight spread drift (< pan distance): scale stays locked, no ZoomHud, no flick-snap.
+    final f1 = await tester.createGesture(pointer: 51);
+    final f2 = await tester.createGesture(pointer: 52);
+    await f1.down(const Offset(360, 200), timeStamp: Duration.zero);
+    await f2.down(const Offset(460, 200), timeStamp: Duration.zero);
+    await tester.pump();
+    for (var i = 1; i <= 4; i++) {
+      final stamp = Duration(milliseconds: i * 20);
+      await f1.moveBy(const Offset(25, 0), timeStamp: stamp);
+      await f2.moveBy(const Offset(23, 0), timeStamp: stamp); // 8px total spread drift across 100px pan
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(find.byKey(const ValueKey('player-hud-zoom')), findsNothing);
+    expect(container.read(playerViewProvider).scale, initialScale);
+    expect(container.read(playerViewProvider).offset.dx, greaterThan(0));
+
+    // A 3rd finger joins mid-pan and keeps panning: re-anchors cleanly with zero scale change or ZoomHud.
+    final f3 = await tester.createGesture(pointer: 53);
+    await f3.down(const Offset(520, 260), timeStamp: const Duration(milliseconds: 90));
+    await tester.pump(const Duration(milliseconds: 16));
+    for (var i = 1; i <= 3; i++) {
+      final stamp = Duration(milliseconds: 100 + i * 20);
+      await f1.moveBy(const Offset(-20, 0), timeStamp: stamp);
+      await f2.moveBy(const Offset(-20, 0), timeStamp: stamp);
+      await f3.moveBy(const Offset(-20, 0), timeStamp: stamp);
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(container.read(playerViewProvider).scale, initialScale);
+    expect(find.byKey(const ValueKey('player-hud-zoom')), findsNothing);
+
+    await f1.up(timeStamp: const Duration(milliseconds: 170));
+    await f2.up(timeStamp: const Duration(milliseconds: 170));
+    await f3.up(timeStamp: const Duration(milliseconds: 170));
+    await _settle(tester);
+    expect(container.read(playerViewProvider).scale, initialScale);
+    await h.engine.dispose();
+  });
+
+  testWidgets('intentional pinch while zoomed breaks the dominance latch and scales without jumping', (tester) async {
+    final h = await _pump(tester);
+    await _open(tester, h);
+    await _hideControls(tester);
+    final container = _container(tester);
+
+    await _pinch(tester, spreadTo: 130, over: const Duration(milliseconds: 900));
+    final initialScale = container.read(playerViewProvider).scale;
+    expect(initialScale, greaterThan(1.5));
+
+    // Deliberate pinch out from 2.0x (pinchPx > panPx and > touchSlop) unlocks zoom smoothly.
+    final p1 = await tester.createGesture(pointer: 61);
+    final p2 = await tester.createGesture(pointer: 62);
+    await p1.down(const Offset(390, 200), timeStamp: Duration.zero);
+    await p2.down(const Offset(470, 200), timeStamp: Duration.zero);
+    await tester.pump();
+    for (var i = 1; i <= 8; i++) {
+      final stamp = Duration(milliseconds: i * 80);
+      await p1.moveBy(const Offset(-10, 0), timeStamp: stamp);
+      await p2.moveBy(const Offset(10, 0), timeStamp: stamp);
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await p1.up(timeStamp: const Duration(milliseconds: 700));
+    await p2.up(timeStamp: const Duration(milliseconds: 700));
+    await _settle(tester);
+    expect(container.read(playerViewProvider).scale, greaterThan(initialScale + 0.5));
     await h.engine.dispose();
   });
 }

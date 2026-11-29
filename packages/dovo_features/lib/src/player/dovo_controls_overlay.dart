@@ -473,15 +473,11 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
             Expanded(
               child: title == null
                   ? const SizedBox.shrink()
-                  : Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: Text(
-                        title,
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                        style: DovoTextStyles.headline,
-                      ),
+                  : DovoMarqueeText(
+                      title,
+                      style: DovoTextStyles.headline,
+                      leftBleed: widget.onBack != null ? DovoSpacing.lg : 0,
+                      rightBleed: hasMedia ? DovoSpacing.sm : 0,
                     ),
             ),
             if (hasMedia) ...[
@@ -503,10 +499,8 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
                   semanticLabel: native.pipActive ? 'Exit Picture in Picture' : 'Picture in Picture',
                   onPressed: () => unawaited(_togglePictureInPicture(native)),
                 ),
-              if (showAvAirPlay)
-                const AirPlayButton(key: ValueKey('player-airplay-video'), tint: DovoColors.textPrimary)
-              else if (showAudioAirPlay)
-                const PlayerAirPlayButton(),
+              if (showAvAirPlay || showAudioAirPlay)
+                _buildAirPlayButton(native, showAvAirPlay: showAvAirPlay),
               DovoIconButton(
                 icon: DovoIcons.unlock,
                 iconSize: 20,
@@ -524,6 +518,29 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
           ],
         );
       }),
+    );
+  }
+
+  static const double _systemPickerHitOpacity = 0.02;
+
+  Widget _buildAirPlayButton(PlayerNativeState native, {required bool showAvAirPlay}) {
+    final usesSystemPicker = showAvAirPlay || defaultTargetPlatform == TargetPlatform.iOS;
+    final picker = showAvAirPlay
+        ? const AirPlayButton(key: ValueKey('player-airplay-video'), tint: DovoColors.textPrimary)
+        : const PlayerAirPlayButton();
+    if (!usesSystemPicker) return picker;
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        Opacity(opacity: _systemPickerHitOpacity, child: picker),
+        IgnorePointer(
+          child: DovoIcon(
+            DovoIcons.airplay,
+            size: DovoIconSizes.lg,
+            color: native.airPlayActive ? DovoColors.primaryLight : DovoColors.textPrimary,
+          ),
+        ),
+      ],
     );
   }
 
@@ -763,7 +780,7 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
         if (tracks.subtitleTracks.isNotEmpty) const DovoMenuDivider(),
         for (final track in tracks.subtitleTracks)
           DovoMenuItem(
-            label: track.displayName,
+            label: tracks.trackLabel(track),
             selected: track.id == selectedId,
             onTap: () => playerCtrl.setSubtitleTrack(track.id),
           ),
@@ -779,7 +796,7 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
           ),
           for (final track in secondCandidates)
             DovoMenuItem(
-              label: track.displayName,
+              label: tracks.trackLabel(track),
               selected: track.id == secondId,
               onTap: () => playerCtrl.setSecondarySubtitleTrack(track.id),
             ),
@@ -805,7 +822,7 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
         const DovoMenuHeader('Audio track'),
         for (final track in tracks.audioTracks)
           DovoMenuItem(
-            label: track.displayName,
+            label: tracks.trackLabel(track),
             selected: track.id == tracks.selectedAudioTrackId,
             onTap: () => playerCtrl.setAudioTrack(track.id),
           ),
@@ -881,7 +898,7 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
                 placeholder: 'Auto',
                 options: [
                   const DovoOption(value: 'no', label: 'Off'),
-                  for (final track in tracks.subtitleTracks) DovoOption(value: track.id, label: track.displayName),
+                  for (final track in tracks.subtitleTracks) DovoOption(value: track.id, label: tracks.trackLabel(track)),
                 ],
                 onChanged: playerCtrl.setSubtitleTrack,
               ),
@@ -902,7 +919,7 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
                   placeholder: 'Default',
                   enabled: tracks.audioTracks.length > 1,
                   options: [
-                    for (final track in tracks.audioTracks) DovoOption(value: track.id, label: track.displayName),
+                    for (final track in tracks.audioTracks) DovoOption(value: track.id, label: tracks.trackLabel(track)),
                   ],
                   onChanged: playerCtrl.setAudioTrack,
                 ),

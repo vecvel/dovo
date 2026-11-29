@@ -555,6 +555,14 @@ struct AvTrackMsg: Hashable, CustomStringConvertible {
   var selected: Bool
   var title: String? = nil
   var language: String? = nil
+  /// Dynamic OS-localized display name for [language] (null when missing/und/mul/zxx/mis).
+  var languageName: String? = nil
+  /// Audio channel layout qualifier (`5.1`, `Stereo`, `Mono`).
+  var channelLayout: String? = nil
+  /// Forced subtitle track.
+  var isForced: Bool? = nil
+  /// Non-title accessibility qualifiers (`Audio Description`, `SDH`).
+  var characteristics: [String]? = nil
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
@@ -564,13 +572,21 @@ struct AvTrackMsg: Hashable, CustomStringConvertible {
     let selected = pigeonVar_list[2] as! Bool
     let title: String? = nilOrValue(pigeonVar_list[3])
     let language: String? = nilOrValue(pigeonVar_list[4])
+    let languageName: String? = nilOrValue(pigeonVar_list[5])
+    let channelLayout: String? = nilOrValue(pigeonVar_list[6])
+    let isForced: Bool? = nilOrValue(pigeonVar_list[7])
+    let characteristics: [String]? = nilOrValue(pigeonVar_list[8])
 
     return AvTrackMsg(
       id: id,
       kind: kind,
       selected: selected,
       title: title,
-      language: language
+      language: language,
+      languageName: languageName,
+      channelLayout: channelLayout,
+      isForced: isForced,
+      characteristics: characteristics
     )
   }
   func toList() -> [Any?] {
@@ -580,13 +596,17 @@ struct AvTrackMsg: Hashable, CustomStringConvertible {
       selected,
       title,
       language,
+      languageName,
+      channelLayout,
+      isForced,
+      characteristics,
     ]
   }
   static func == (lhs: AvTrackMsg, rhs: AvTrackMsg) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return AvPlayerApiPigeonInternal.deepEquals(lhs.id, rhs.id) && AvPlayerApiPigeonInternal.deepEquals(lhs.kind, rhs.kind) && AvPlayerApiPigeonInternal.deepEquals(lhs.selected, rhs.selected) && AvPlayerApiPigeonInternal.deepEquals(lhs.title, rhs.title) && AvPlayerApiPigeonInternal.deepEquals(lhs.language, rhs.language)
+    return AvPlayerApiPigeonInternal.deepEquals(lhs.id, rhs.id) && AvPlayerApiPigeonInternal.deepEquals(lhs.kind, rhs.kind) && AvPlayerApiPigeonInternal.deepEquals(lhs.selected, rhs.selected) && AvPlayerApiPigeonInternal.deepEquals(lhs.title, rhs.title) && AvPlayerApiPigeonInternal.deepEquals(lhs.language, rhs.language) && AvPlayerApiPigeonInternal.deepEquals(lhs.languageName, rhs.languageName) && AvPlayerApiPigeonInternal.deepEquals(lhs.channelLayout, rhs.channelLayout) && AvPlayerApiPigeonInternal.deepEquals(lhs.isForced, rhs.isForced) && AvPlayerApiPigeonInternal.deepEquals(lhs.characteristics, rhs.characteristics)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -596,10 +616,14 @@ struct AvTrackMsg: Hashable, CustomStringConvertible {
     AvPlayerApiPigeonInternal.deepHash(value: selected, hasher: &hasher)
     AvPlayerApiPigeonInternal.deepHash(value: title, hasher: &hasher)
     AvPlayerApiPigeonInternal.deepHash(value: language, hasher: &hasher)
+    AvPlayerApiPigeonInternal.deepHash(value: languageName, hasher: &hasher)
+    AvPlayerApiPigeonInternal.deepHash(value: channelLayout, hasher: &hasher)
+    AvPlayerApiPigeonInternal.deepHash(value: isForced, hasher: &hasher)
+    AvPlayerApiPigeonInternal.deepHash(value: characteristics, hasher: &hasher)
   }
 
   public var description: String {
-    return "AvTrackMsg(id: \(String(describing: id)), kind: \(String(describing: kind)), selected: \(String(describing: selected)), title: \(String(describing: title)), language: \(String(describing: language)))"
+    return "AvTrackMsg(id: \(String(describing: id)), kind: \(String(describing: kind)), selected: \(String(describing: selected)), title: \(String(describing: title)), language: \(String(describing: language)), languageName: \(String(describing: languageName)), channelLayout: \(String(describing: channelLayout)), isForced: \(String(describing: isForced)), characteristics: \(String(describing: characteristics)))"
   }
 }
 
@@ -1691,6 +1715,8 @@ class AvPlayerHostApiSetup {
 /// Generated protocol from Pigeon that represents Flutter messages that can be called from Swift.
 protocol AvPlayerFlutterApiProtocol {
   @MainActor func onState(state stateArg: AvStateMsg) async throws
+  /// Picture in Picture was asked to return to the player UI (the user tapped restore).
+  @MainActor func onRestorePip(playerId playerIdArg: Int64) async throws
   /// A rewrap job's progress, 0–1.
   @MainActor func onRewrapProgress(jobId jobIdArg: String, fraction fractionArg: Double) async throws
 }
@@ -1709,6 +1735,27 @@ class AvPlayerFlutterApi: AvPlayerFlutterApiProtocol {
       let channelName: String = "dev.flutter.pigeon.dovo_player.AvPlayerFlutterApi.onState\(messageChannelSuffix)"
       let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
       channel.sendMessage([stateArg] as [Any?]) { response in
+        guard let listResponse = response as? [Any?] else {
+          continuation.resume(throwing: createConnectionError(withChannelName: channelName))
+          return
+        }
+        if listResponse.count > 1 {
+          let code: String = listResponse[0] as! String
+          let message: String? = nilOrValue(listResponse[1])
+          let details: String? = nilOrValue(listResponse[2])
+          continuation.resume(throwing: PigeonError(code: code, message: message, details: details))
+        } else {
+          continuation.resume()
+        }
+      }
+    }
+  }
+  /// Picture in Picture was asked to return to the player UI (the user tapped restore).
+  @MainActor func onRestorePip(playerId playerIdArg: Int64) async throws {
+    return try await withCheckedThrowingContinuation { continuation in
+      let channelName: String = "dev.flutter.pigeon.dovo_player.AvPlayerFlutterApi.onRestorePip\(messageChannelSuffix)"
+      let channel = FlutterBasicMessageChannel(name: channelName, binaryMessenger: binaryMessenger, codec: codec)
+      channel.sendMessage([playerIdArg] as [Any?]) { response in
         guard let listResponse = response as? [Any?] else {
           continuation.resume(throwing: createConnectionError(withChannelName: channelName))
           return

@@ -599,6 +599,7 @@ final class LinkSaveController extends Notifier<Map<String, LinkSaveProgress>> {
       session: session,
       moveResumeFrame: ref.read(resumeFrameStoreProvider)?.move,
     );
+    await _repo.replaceInVideoPlaylists(link.pathOrUri, saved);
     // A link still playing (or opened again later) now stores its resume point, per-file values,
     // history duration and frame under the saved copy, so Continue watching keeps following it.
     if (player != null && player.ref.mounted) {
@@ -817,8 +818,14 @@ Future<LinkSaveResult> saveLinkToDovo(BuildContext context, WidgetRef ref, Media
 /// The Continue watching card's ⋯ entries for a link: "Save to Dovo", or "Saving… N %" with
 /// "Cancel saving"; none when the option is hidden.
 /// Links whose length was never known (possible live streams) are not offered.
-List<DovoMenuEntry> linkSaveMenuEntries(BuildContext context, WidgetRef ref, MediaRef media) {
-  final availability = ref.read(linkSaveControllerProvider.notifier).cardAvailability(media);
+List<DovoMenuEntry> linkSaveMenuEntries(
+  BuildContext context,
+  WidgetRef ref,
+  MediaRef media, {
+  bool requireKnownLength = true,
+}) {
+  final controller = ref.read(linkSaveControllerProvider.notifier);
+  final availability = requireKnownLength ? controller.cardAvailability(media) : controller.availability(media);
   return switch (availability) {
     LinkSaveHidden() => const [],
     LinkSaveOffered() => [

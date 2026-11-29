@@ -205,6 +205,8 @@ class _PdfViewerState extends State<PdfViewer> {
   PdfSignSession? _signSession;
   bool _signBusy = false;
   bool _startToolDone = false;
+  bool _closing = false;
+  bool _menuOpen = false;
 
   @override
   void initState() {
@@ -509,27 +511,41 @@ class _PdfViewerState extends State<PdfViewer> {
     );
   }
 
-  Future<void> _leaveAnnotate() async {
-    if (_annotateBusy) return;
-    if (!await _confirmDiscardAnnotations() || !mounted) return;
-    _endAnnotate();
-  }
-
   /// The viewer's back button and the system back: unsaved annotations ask first.
   Future<void> _close() async {
-    if (_annotating) {
-      if (_annotateBusy || !await _confirmDiscardAnnotations() || !mounted) return;
-      _endAnnotate();
+    if (_closing) return;
+    _closing = true;
+    var waitForRebuild = false;
+    try {
+      if (_annotating) {
+        if (_annotateBusy || !await _confirmDiscardAnnotations() || !mounted) return;
+        _endAnnotate();
+        waitForRebuild = true;
+      }
+      if (_signing) {
+        if (_signBusy || !await _confirmDiscardSignatures() || !mounted) return;
+        _endSign();
+        waitForRebuild = true;
+      }
+    } finally {
+      _closing = false;
     }
-    if (_signing) {
-      if (_signBusy || !await _confirmDiscardSignatures() || !mounted) return;
-      _endSign();
+    void finishClose() {
+      if (!mounted) return;
+      final close = widget.onClose;
+      if (close != null) {
+        close();
+      } else {
+        unawaited(Navigator.of(context).maybePop());
+      }
     }
-    final close = widget.onClose;
-    if (close != null) {
-      close();
-    } else if (mounted) {
-      await Navigator.of(context).maybePop();
+
+    if (waitForRebuild) {
+      // Wait for PopScope to rebuild with canPop: true before widget.onClose calls maybePop(),
+      // otherwise ModalRoute still sees the previous canPop: false and loops into _close().
+      WidgetsBinding.instance.addPostFrameCallback((_) => finishClose());
+    } else {
+      finishClose();
     }
   }
 
@@ -599,7 +615,7 @@ class _PdfViewerState extends State<PdfViewer> {
     return DocumentTopBar(
       title: 'Annotate',
       subtitle: widget.file.displayName,
-      onClose: () => unawaited(_leaveAnnotate()),
+      onClose: () => unawaited(_close()),
       actions: [
         DovoIconButton(
           key: const ValueKey('pdf-annotate-undo'),
@@ -745,12 +761,6 @@ class _PdfViewerState extends State<PdfViewer> {
     );
   }
 
-  Future<void> _leaveSign() async {
-    if (_signBusy) return;
-    if (!await _confirmDiscardSignatures() || !mounted) return;
-    _endSign();
-  }
-
   bool _choosingSignature = false;
 
   Future<void> _newSignature(PdfToolsEnvironment tools) async {
@@ -819,7 +829,7 @@ class _PdfViewerState extends State<PdfViewer> {
     return DocumentTopBar(
       title: 'Sign',
       subtitle: widget.file.displayName,
-      onClose: () => unawaited(_leaveSign()),
+      onClose: () => unawaited(_close()),
       actions: [
         DovoIconButton(
           key: const ValueKey('pdf-sign-undo'),
@@ -1024,7 +1034,13 @@ class _PdfViewerState extends State<PdfViewer> {
           onClose: widget.onClose == null ? null : () => unawaited(_close()),
           actions: [
             for (final a in actions.take(fit)) a.button(),
-            ViewerOptionsButton(key: _menuKey, entries: _menu(tools, moved: actions.sublist(fit))),
+            ViewerOptionsButton(
+              key: _menuKey,
+              entries: _menu(tools, moved: actions.sublist(fit)),
+              onMenuOpenChanged: (open) {
+                if (mounted && _menuOpen != open) setState(() => _menuOpen = open);
+              },
+            ),
           ],
         );
       },
@@ -1064,8 +1080,11 @@ class _PdfViewerState extends State<PdfViewer> {
         ],
       );
     }
-    final build = widget.viewBuilder ?? (context, d, onCreated) => PdfView(document: d, onCreated: onCreated);
-    final view = KeyedSubtree(key: ValueKey('pdf-view-${doc.handle}'), child: build(context, doc, _onCreated));
+    final build = widget.viewBuilder ?? (context, d, onCreated) => PdfView(document: d, onCreated: onCreated, interactive: !_menuOpen);
+    final view = IgnorePointer(
+      ignoring: _menuOpen,
+      child: KeyedSubtree(key: ValueKey('pdf-view-${doc.handle}'), child: build(context, doc, _onCreated)),
+    );
     final annotate = _annotateModel;
     final tools = PdfToolsScope.maybeOf(context);
     // The view keeps its place in the tree when annotate mode adds the toolbar under it, so the

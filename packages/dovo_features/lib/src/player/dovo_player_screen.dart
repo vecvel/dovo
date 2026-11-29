@@ -165,6 +165,9 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
   /// LNK-01: saves the frame on screen for Continue watching on pause, on leaving and on hide.
   late final ResumeFrameCapturer _frames;
 
+  /// Whether Picture in Picture is currently active on the underlying engine.
+  bool _pipActive = false;
+
   /// The latest player state, for the capture on leaving (no `ref` reads in [dispose]).
   PlayerState? _latest;
 
@@ -194,7 +197,7 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     _libraryRefresh = ref.read(libraryControllerProvider.notifier).refresh;
     // HYB-03: follow the hybrid engine from the start (PiP and AirPlay state) and send it the saved
     // "Picture in Picture automatically" choice before the first file plays.
-    ref.read(playerNativeStateProvider);
+    _pipActive = ref.read(playerNativeStateProvider).pipActive;
     ref.read(playerAutoPipProvider);
     // The saved "Play in background" loads now, not on the first hide (it would read the default).
     ref.read(playerBackgroundAudioProvider);
@@ -216,7 +219,7 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     _stopFullscreenSync();
     _remote?.cancel();
     unawaited(_brightness.restore());
-    unawaited(_system.deactivate());
+    if (!_pipActive) unawaited(_system.deactivate());
     // The sleep timer and the view-only state end with the player; deferred like the fullscreen
     // exit below.
     scheduleMicrotask(() {
@@ -225,11 +228,12 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
       if (_view.isMounted) _view.reset();
       if (_wifiShare.isMounted) _wifiShare.detachWatchTogether();
     });
-    // Leaving the player ends Picture in Picture, saves the resume point and pauses (no window
-    // left playing a video whose screen is gone).
+    // Save the resume point; keep PiP and its playback alive across in-app navigation when PiP is active.
     _playerCtrl.saveResumePoint(position: _latest?.position).ignore();
-    _engine.stopPictureInPicture().ignore();
-    _playerCtrl.pause().ignore();
+    if (!_pipActive) {
+      _engine.stopPictureInPicture().ignore();
+      _playerCtrl.pause().ignore();
+    }
     // Library screens have no fullscreen control, so never leave the window stuck in it.
     // Deferred: listeners can't rebuild while the tree is being torn down.
     scheduleMicrotask(() => _playerCtrl.exitFullscreen().ignore());
@@ -412,9 +416,13 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     if (!mounted) return;
     await _libraryRefresh().timeout(const Duration(milliseconds: 400), onTimeout: () {}).catchError((Object _) {});
     if (!mounted) return;
-    // Back ends Picture in Picture too: playback pauses with the player screen (see dispose).
-    unawaited(_engine.stopPictureInPicture());
-    unawaited(_playerCtrl.pause());
+    final pipActive = _pipActive || ref.read(playerNativeStateProvider).pipActive;
+    _pipActive = pipActive;
+    // Keep Picture in Picture playing across in-app navigation when PiP is active; otherwise pause and stop PiP.
+    if (!pipActive) {
+      unawaited(_engine.stopPictureInPicture());
+      unawaited(_playerCtrl.pause());
+    }
     unawaited(_playerCtrl.exitFullscreen());
     // Upright right away, not when the closing route is finally disposed.
     if (_isMobilePlatform) unawaited(PlayerOrientation.release(this));
@@ -554,6 +562,7 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
       // Zoom and rotation are per video.
       if (previous != next) _view.reset();
     });
+    ref.listen<PlayerNativeState>(playerNativeStateProvider, (_, next) => _pipActive = next.pipActive);
     ref.listen<PlayerError?>(playerControllerProvider.select((s) => s.error), (_, error) {
       if (error == null) return;
       showPlayerToast(context, playerErrorMessage(error), kind: playerErrorToastKind(error));
