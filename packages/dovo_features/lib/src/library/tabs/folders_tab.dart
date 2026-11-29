@@ -112,10 +112,6 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
     }
   }
 
-  // Grid columns of the current width (set each layout; 1 keeps the list rows).
-  /// The content width (the entries' card grid sizes its cells from it).
-  double _contentWidth = 0;
-
   void _go(FoldersTabLocation to) => setState(() {
         if (to is FoldersRoot) _directEntry = null;
         _at = to;
@@ -163,11 +159,6 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
       at = const FoldersRoot();
     }
     if (at is FoldersRecentlyDeleted && store == null) at = const FoldersRoot();
-    final slivers = switch (at) {
-      FoldersRoot() => _root(store, hostedInScreen: hostedInScreen, hasRoots: hasRoots, topBarScope: topBarScope),
-      FoldersInFolder(:final id) => _folder(store!, id, hostedInScreen: hostedInScreen, topBarScope: topBarScope),
-      FoldersRecentlyDeleted() => _trash(store!, hostedInScreen: hostedInScreen, topBarScope: topBarScope),
-    };
     return PopScope(
       canPop: !hostedInScreen || at is FoldersRoot || _isSameLocation(at, _directEntry),
       onPopInvokedWithResult: (didPop, _) {
@@ -183,7 +174,19 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
         builder: (context, constraints) {
           final insets = dovoLibraryInsets(constraints.maxWidth);
           final padding = insets.copyWith(top: homeTabTopInset, bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl);
-          _contentWidth = constraints.maxWidth - padding.horizontal;
+          final contentWidth = constraints.maxWidth - padding.horizontal;
+          // Build inside LayoutBuilder so grid cells get the actual laid-out width on frame 1.
+          final slivers = switch (at) {
+            FoldersRoot() => _root(store, hostedInScreen: hostedInScreen, hasRoots: hasRoots, topBarScope: topBarScope),
+            FoldersInFolder(:final id) => _folder(
+                store!,
+                id,
+                contentWidth: contentWidth,
+                hostedInScreen: hostedInScreen,
+                topBarScope: topBarScope,
+              ),
+            FoldersRecentlyDeleted() => _trash(store!, hostedInScreen: hostedInScreen, topBarScope: topBarScope),
+          };
           return CustomScrollView(
             key: PageStorageKey('folders-tab-${switch (at) {
               FoldersRoot() => 'root',
@@ -279,6 +282,7 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
   List<Widget> _folder(
     LibraryStore store,
     FolderId id, {
+    required double contentWidth,
     required bool hostedInScreen,
     ValueNotifier<HomeDestinationTopBarData?>? topBarScope,
   }) {
@@ -323,12 +327,13 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
       ),
     );
     return [
-      SliverToBoxAdapter(
-        child: Padding(
-          padding: EdgeInsets.only(bottom: hostedInScreen ? DovoSpacing.md : 0),
-          child: FolderBreadcrumbs(path: path, onSelect: _openFolder),
+      if (!hostedInScreen || path.length > 1)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.only(bottom: hostedInScreen ? DovoSpacing.md : 0),
+            child: FolderBreadcrumbs(path: path, onSelect: _openFolder),
+          ),
         ),
-      ),
       if (!hostedInScreen) ...[
         SliverToBoxAdapter(
           child: Row(
@@ -395,8 +400,8 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
       if (entries.length > 0)
         homeSliverCardGrid(
           key: const ValueKey('folders-entries-grid'),
-          columns: homeAdaptiveColumns(_contentWidth),
-          width: _contentWidth,
+          columns: homeAdaptiveColumns(contentWidth),
+          width: contentWidth,
           extent: homeMediaCardExtent,
           itemCount: entries.length,
           itemBuilder: (context, i) {

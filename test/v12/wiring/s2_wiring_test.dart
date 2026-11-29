@@ -332,9 +332,13 @@ void main() {
       media_picker.canPickFoldersOverride = false;
       addTearDown(() => media_picker.canPickFoldersOverride = null);
       late FolderId trips;
+      late FolderId japan;
+      late FileEntry photoInTrips;
       final app = await _pumpApp(tester, seed: (lib) async {
         await _seedMixed(lib, tester);
         trips = (await tester.runAsync(() => lib.store.write((w, now) => w.createFolder('Trips', now: now))))!;
+        japan = (await tester.runAsync(() => lib.store.write((w, now) => w.createFolder('Japan', parent: trips, now: now))))!;
+        photoInTrips = await lib.add(tester, 'Kyoto.jpg', folder: trips);
       });
 
       final homeFolders = find.byKey(const ValueKey('home-folders'));
@@ -344,7 +348,8 @@ void main() {
       expect(find.descendant(of: homeFolders, matching: find.byKey(const ValueKey('recently-deleted-row'))), findsOneWidget);
       expect(find.byKey(const ValueKey('home-folders-see-all')), findsOneWidget);
 
-      // Tapping a Dovo folder on Home opens FoldersTab directly inside that folder with a single titlebar.
+      // Tapping a Dovo folder on Home opens FoldersTab directly inside that folder with a single titlebar,
+      // no redundant top-level breadcrumbs, and properly sized 16:9 + text cards on frame 1.
       final tripsRow = find.descendant(of: homeFolders, matching: find.byKey(ValueKey('dovo-folder-${trips.value}')));
       await tester.ensureVisible(tripsRow);
       await tester.pump();
@@ -355,8 +360,21 @@ void main() {
       expect(find.descendant(of: screen, matching: find.tooltip('Back')), findsOneWidget);
       final topBar = find.byKey(const ValueKey('home-screen-top-bar-folders'));
       expect(find.descendant(of: topBar, matching: find.text('Trips')), findsOneWidget);
+      expect(find.byKey(const ValueKey('folder-breadcrumbs')), findsNothing);
+      final cardFinder = find.byKey(ValueKey('library-entry-${photoInTrips.id.value}'));
+      expect(cardFinder, findsOneWidget);
+      expect(tester.getSize(cardFinder).height, greaterThan(120));
+
+      // Entering a nested subfolder shows breadcrumbs cleanly.
+      await tester.tap(find.byKey(ValueKey('dovo-folder-${japan.value}')));
+      await pumpFrames(tester, count: 8);
+      expect(find.descendant(of: topBar, matching: find.text('Japan')), findsOneWidget);
       expect(find.byKey(const ValueKey('folder-breadcrumbs')), findsOneWidget);
-      // Tapping Back pops straight back to Home in one tap.
+      await tester.tap(find.byKey(const ValueKey('folders-up')));
+      await pumpFrames(tester, count: 8);
+      expect(find.descendant(of: topBar, matching: find.text('Trips')), findsOneWidget);
+
+      // Tapping Back at direct-entry root pops straight back to Home in one tap.
       await tester.tap(find.byKey(const ValueKey('folders-up')));
       await pumpFrames(tester, count: 8);
       expect(screen, findsNothing);

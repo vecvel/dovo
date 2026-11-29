@@ -105,11 +105,14 @@ class FolderBreadcrumbs extends StatelessWidget {
     return Semantics(
       container: true,
       label: 'Folder path',
-      child: SingleChildScrollView(
-        key: const ValueKey('folder-breadcrumbs'),
-        scrollDirection: Axis.horizontal,
-        reverse: true,
-        child: Row(mainAxisSize: MainAxisSize.min, children: crumbs),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: SingleChildScrollView(
+          key: const ValueKey('folder-breadcrumbs'),
+          scrollDirection: Axis.horizontal,
+          reverse: true,
+          child: Row(mainAxisSize: MainAxisSize.min, children: crumbs),
+        ),
       ),
     );
   }

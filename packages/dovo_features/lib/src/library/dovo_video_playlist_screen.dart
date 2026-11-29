@@ -897,24 +897,27 @@ class _PlaylistSelectionBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DovoBottomChrome(
-      child: SafeArea(
-        top: false,
-        left: false,
-        right: false,
-        child: Semantics(
-          container: true,
-          explicitChildNodes: true,
-          label: 'Video Playlist selection',
-          child: DovoKeyboardSkirt(
-            color: DovoColors.surface,
-            child: DecoratedBox(
-              key: const ValueKey('playlist-selection-bar'),
-              decoration: const BoxDecoration(
-                color: DovoColors.surface,
-                border: Border(top: BorderSide(color: DovoColors.hairline, width: DovoBorders.width)),
-              ),
+      child: Semantics(
+        container: true,
+        explicitChildNodes: true,
+        label: 'Video Playlist selection',
+        child: DovoKeyboardSkirt(
+          color: DovoColors.surface,
+          child: DecoratedBox(
+            key: const ValueKey('playlist-selection-bar'),
+            decoration: const BoxDecoration(
+              color: DovoColors.surface,
+              border: Border(top: BorderSide(color: DovoColors.hairline, width: DovoBorders.width)),
+            ),
+            child: SafeArea(
+              top: false,
+              left: false,
+              right: false,
               child: Padding(
-                padding: const EdgeInsets.only(top: DovoSpacing.xs, bottom: DovoSpacing.md),
+                padding: EdgeInsets.only(
+                  top: DovoSpacing.xs,
+                  bottom: actions.isEmpty ? DovoSpacing.xs : DovoSpacing.md,
+                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,

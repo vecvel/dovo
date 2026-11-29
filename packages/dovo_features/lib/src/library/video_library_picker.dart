@@ -253,21 +253,18 @@ class _VideoLibraryPickerBodyState extends ConsumerState<_VideoLibraryPickerBody
                   child: DovoButton.ghost(
                     label: 'Import…',
                     icon: DovoIcons.import,
-                    size: DovoButtonSize.sm,
                     onPressed: _importNew,
                   ),
                 ),
               const Spacer(),
               DovoButton.secondary(
                 label: _quickAddedPaths.isNotEmpty ? 'Done' : 'Cancel',
-                size: DovoButtonSize.sm,
                 onPressed: () => Navigator.of(context).pop(const <MediaRef>[]),
               ),
-              const SizedBox(width: DovoSpacing.xs),
+              const SizedBox(width: DovoSpacing.sm),
               DovoButton.primary(
                 key: const ValueKey('video-picker-confirm-add'),
                 label: _selectedPaths.isEmpty ? 'Add' : 'Add ${_selectedPaths.length}',
-                size: DovoButtonSize.sm,
                 onPressed: _selectedPaths.isEmpty
                     ? null
                     : () {
