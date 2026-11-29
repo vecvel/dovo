@@ -16,6 +16,9 @@ final class FakeAvPlayerHost implements AvPlayerHost {
 
   /// When set, [canPlay] waits for it (an AVFoundation probe still running).
   Completer<void>? canPlayGate;
+
+  /// When set, [open] waits for it (native reader / container open still running).
+  Completer<void>? openGate;
   final List<AvOpenRequest> opened = [];
   final StreamController<AvStateMsg> _states = StreamController<AvStateMsg>.broadcast();
   final StreamController<int> _pipRestores = StreamController<int>.broadcast();
@@ -105,6 +108,8 @@ final class FakeAvPlayerHost implements AvPlayerHost {
     calls.add('open');
     opened.add(request);
     rate = request.rate;
+    final gate = openGate;
+    if (gate != null) await gate.future;
   }
 
   @override

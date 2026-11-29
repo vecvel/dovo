@@ -361,6 +361,10 @@ class PlayerController extends Notifier<PlayerState> {
       startAt: resumePos,
     );
     if (token != _openToken) return;
+    if (_pauseRequested) {
+      await _engine.pause();
+      if (token != _openToken) return;
+    }
 
     // Per-file preferences; defaults too, since mpv keeps the previous file's values.
     await _engine.setSubtitleDelay(_sessionRepo.getSubtitleDelay(stored.id));

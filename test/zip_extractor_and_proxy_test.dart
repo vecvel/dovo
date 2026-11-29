@@ -338,4 +338,81 @@ void main() {
     expect(archiveFile.existsSync(), isTrue);
     expect(store.reader.allEntries(), isEmpty);
   });
+
+  test('ZipStreamProxy.registerMergedStream resolves header offsets lazily on first GET (zero upfront reads)',
+      () async {
+    final tmp = await Directory.systemTemp.createTemp('dovo_lazy_proxy_');
+    addTearDown(() async {
+      await ZipStreamProxy.instance.dispose();
+      await tmp.delete(recursive: true);
+    });
+
+    final ep1 = utf8.encode('EPISODE_ONE_DATA');
+    final ep2 = utf8.encode('EPISODE_TWO_DATA');
+    final archiveFile = File(p.join(tmp.path, 'lazy.zip'));
+    archiveFile.writeAsBytesSync(
+      _makeZip([
+        (name: 'S01E01.mkv', data: ep1, deflate: false),
+        (name: 'S01E02.mkv', data: ep2, deflate: false),
+      ]),
+    );
+
+    final inner = LocalFileZipByteSource(archiveFile);
+    final counting = _CountingZipSource(inner);
+    final info = await ZipInspector.inspect(counting, archiveName: 'lazy.zip');
+    counting.rangeReads = 0;
+
+    final merged = await ZipStreamProxy.instance.registerMergedStream(
+      counting,
+      info.orderedVideos,
+      archiveTitle: 'lazy.zip',
+      groupKey: 'lazy_group',
+      ownSource: true,
+    );
+
+    // Registering N episodes for merged playback performs 0 upfront Range reads.
+    expect(counting.rangeReads, 0);
+    expect(merged.pathOrUri, endsWith('.dovomerge'));
+
+    final client = HttpClient();
+    addTearDown(client.close);
+    final mReq = await client.getUrl(Uri.parse(merged.pathOrUri));
+    final mRes = await mReq.close();
+    final manifest = jsonDecode(await mRes.transform(utf8.decoder).join()) as Map<String, dynamic>;
+    final ep1Url = (manifest['items'] as List).first['url'] as String;
+
+    final eReq = await client.getUrl(Uri.parse(ep1Url));
+    final eRes = await eReq.close();
+    final body = await eRes.fold<List<int>>(<int>[], (acc, chunk) => acc..addAll(chunk));
+    expect(body, ep1);
+    expect(counting.rangeReads, greaterThan(0));
+  });
+}
+
+final class _CountingZipSource extends ZipByteSource {
+  _CountingZipSource(this._inner);
+  final ZipByteSource _inner;
+  int rangeReads = 0;
+
+  @override
+  Future<int> get length => _inner.length;
+
+  @override
+  Future<Uint8List> readRange(int offset, int byteCount) {
+    rangeReads++;
+    return _inner.readRange(offset, byteCount);
+  }
+
+  @override
+  Stream<Uint8List> streamRange(
+    int offset,
+    int byteCount, {
+    int chunkSize = 256 * 1024,
+  }) {
+    rangeReads++;
+    return _inner.streamRange(offset, byteCount, chunkSize: chunkSize);
+  }
+
+  @override
+  Future<void> close() => _inner.close();
 }

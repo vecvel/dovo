@@ -22,16 +22,13 @@ import DovoMediaEngine
 /// Where a session's states go (the plugin forwards them to AvPlayerFlutterApi).
 protocol AvStateSink: AnyObject {
   func send(_ state: AvStateMsg)
-  func restorePip(playerId: Int64)
+  func restorePip(playerId: Int64, onFailure: @escaping () -> Void)
 }
 
-/// A view whose backing layer is an AVPlayerLayer (the surface platform view's view).
+/// Host view for the session's persistent AVPlayerLayer or NativePlayer's display layer.
 final class AvPlayerLayerView: UIView, NativeVideoSurface {
-  override class var layerClass: AnyClass { AVPlayerLayer.self }
-
-  // The layer class is fixed above, so the cast always succeeds.
-  // swiftlint:disable:next force_cast
-  var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+  /// The session's persistent AVPlayerLayer while attached to this host view.
+  private var avLayer: AVPlayerLayer?
 
   /// Called when the view enters or leaves a window (Flutter adds a platform view to its window
   /// only once a frame composites it, after the view was created).
@@ -40,6 +37,28 @@ final class AvPlayerLayerView: UIView, NativeVideoSurface {
   override func didMoveToWindow() {
     super.didMoveToWindow()
     onWindowChange?()
+  }
+
+  func showAvLayer(_ layer: AVPlayerLayer) {
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    if avLayer !== layer {
+      avLayer?.removeFromSuperlayer()
+      avLayer = layer
+      layer.frame = bounds
+      self.layer.insertSublayer(layer, at: 0)
+    } else if layer.superlayer !== self.layer {
+      layer.frame = bounds
+      self.layer.insertSublayer(layer, at: 0)
+    }
+    CATransaction.commit()
+    setNeedsLayout()
+  }
+
+  func hideAvLayer(_ layer: AVPlayerLayer) {
+    guard avLayer === layer else { return }
+    layer.removeFromSuperlayer()
+    avLayer = nil
   }
 
   // MARK: Native engine (docs/v1.2/player/NATIVE_ENGINE.md)
@@ -147,6 +166,7 @@ final class AvPlayerLayerView: UIView, NativeVideoSurface {
     super.layoutSubviews()
     CATransaction.begin()
     CATransaction.setDisableActions(true)
+    avLayer?.frame = bounds
     nativeLayer?.frame = bounds
     subtitleLayer.frame = nativeVideoRect
     secondarySubtitleLayer.frame = nativeVideoRect
@@ -157,6 +177,9 @@ final class AvPlayerLayerView: UIView, NativeVideoSurface {
 final class AvPlayerSession: NSObject {
   let playerId: Int64
   let player = AVPlayer()
+  /// Persistent AVPlayerLayer owned by this session so Picture in Picture keeps the exact same
+  /// layer across in-app screen transitions and morphs seamlessly back into `/player` on restore.
+  private let playerLayer: AVPlayerLayer
   private weak var sink: AvStateSink?
 
   // The current item and what Dart asked of it.
@@ -191,6 +214,8 @@ final class AvPlayerSession: NSObject {
   private var pipActive = false
   private var pipStarting = false
   private var restoringFromPip = false
+  private var pipRestoreCompletion: ((Bool) -> Void)?
+  private var resumeAfterPipRestore = false
   private var autoPip = true
   private var gravity: AVLayerVideoGravity = .resizeAspect
   private var layerDetachedForBackground = false
@@ -215,7 +240,10 @@ final class AvPlayerSession: NSObject {
   init(playerId: Int64, sink: AvStateSink?) {
     self.playerId = playerId
     self.sink = sink
+    self.playerLayer = AVPlayerLayer(player: player)
     super.init()
+    playerLayer.backgroundColor = UIColor.black.cgColor
+    playerLayer.videoGravity = gravity
     player.automaticallyWaitsToMinimizeStalling = true
     player.preventsDisplaySleepDuringVideoPlayback = true
     player.allowsExternalPlayback = true
@@ -320,30 +348,42 @@ final class AvPlayerSession: NSObject {
   /// hands it to libmpv.
   @MainActor
   private func openNative(_ request: AvOpenRequest, url: URL, generation gen: Int) async {
-    // The AVPlayerLayer stays idle under the native layer; only the native PiP source counts.
+    // The AVPlayerLayer stays hidden while the native layer owns the surface and PiP.
+    finishPipRestore(false)
     dropPipController()
+    surface?.hideAvLayer(playerLayer)
     let player = NativePlayer(
       settings: nativeSettings,
       onChange: { [weak self] in self?.scheduleState() },
       onRestorePip: { [weak self] in
         guard let self else { return }
-        self.sink?.restorePip(playerId: self.playerId)
+        self.sink?.restorePip(playerId: self.playerId) { [weak self] in
+          self?.finishPipRestore(false)
+        }
       }
     )
     player.setAutoPip(autoPip)
     native = player
-    if let surface { player.attach(surface, gravity: gravity) }
-    let ok = await player.open(NativePlayerOpenRequest(request), url: url)
-    guard gen == generation, !disposed, native === player else { return }
+    if let surface { player.attach(surface, gravity: gravity, inWindow: surface.window != nil) }
+    var openReq = NativePlayerOpenRequest(request)
+    openReq.autoplay = wantsPlay
+    let ok = await player.open(openReq, url: url)
+    guard gen == generation, !disposed, native === player else {
+      player.dispose()
+      return
+    }
     if !ok {
       let failure = player.openFailure
       player.dispose()
       native = nil
-      if let layer = surface?.playerLayer { makePipController(for: layer) }
+      if let view = surface { relinkAvPlayer(view) }
       if failure == .encrypted { return fail(AvMappedError(code: .encrypted, message: DiscError.encrypted.message)) }
       if let failure { return fail(AvMappedError(code: .other, message: failure.message)) }
       fail(.unsupported("native: not playable"))
       return
+    }
+    if !wantsPlay {
+      player.pause()
     }
     pushNow()
     airPlayRouteChanged() // already on an AirPlay route
@@ -611,6 +651,7 @@ final class AvPlayerSession: NSObject {
   }
 
   func pause() {
+    resumeAfterPipRestore = false
     if let cast { return cast.pause() }
     if let native { return native.pause() }
     wantsPlay = false
@@ -733,6 +774,8 @@ final class AvPlayerSession: NSObject {
   func stop() {
     generation += 1
     wantsPlay = false
+    finishPipRestore(false)
+    resumeAfterPipRestore = false
     player.pause()
     resetItem()
     pushNow()
@@ -970,63 +1013,105 @@ final class AvPlayerSession: NSObject {
 
   // MARK: - Surface and Picture in Picture
 
-  /// Shows the player in [view]'s layer with [gravityName] and makes it Picture in Picture's
-  /// source (the newest surface wins).
+  /// Shows the player in [view] with [gravityName] using the session's persistent layer so Picture
+  /// in Picture stays attached to the exact same layer across in-app screen transitions.
   func attach(_ view: AvPlayerLayerView, gravityName: String) {
     gravity = Self.gravity(gravityName)
+    surface = view
+    view.onWindowChange = { [weak self, weak view] in
+      guard let self, let view else { return }
+      self.surfaceWindowChanged(view)
+    }
     if let native {
-      surface = view
-      view.playerLayer.videoGravity = gravity
-      native.attach(view, gravity: gravity)
+      native.attach(view, gravity: gravity, inWindow: view.window != nil)
+      if view.window != nil { native.surfaceDidEnterWindow() }
       scheduleState()
       return
     }
-    surface = view
     layerDetachedForBackground = false
-    view.playerLayer.videoGravity = gravity
-    view.playerLayer.player = player
-    view.onWindowChange = { [weak self, weak view] in
-      guard let self, let view else { return }
-      self.surfaceWindowChanged(view)
-    }
-    if !(pipActive || pipStarting) { makePipController(for: view.playerLayer) }
+    playerLayer.videoGravity = gravity
+    if playerLayer.player !== player { playerLayer.player = player }
+    view.showAvLayer(playerLayer)
+    if !(pipActive || pipStarting) { makePipController() }
+    if view.window != nil { completePendingPipRestoreIfReady() }
     scheduleState()
   }
 
-  /// Connects AVPlayer to [view]'s layer (after a native-engine file let the surface go), with the
-  /// window handler and the Picture in Picture controller a plain attach sets up.
+  /// Connects AVPlayer's persistent layer to [view] (after a native-engine file let the surface
+  /// go), with the window handler and Picture in Picture controller.
   private func relinkAvPlayer(_ view: AvPlayerLayerView) {
-    view.playerLayer.videoGravity = gravity
-    if !layerDetachedForBackground { view.playerLayer.player = player }
+    playerLayer.videoGravity = gravity
+    if !layerDetachedForBackground, playerLayer.player !== player { playerLayer.player = player }
+    view.showAvLayer(playerLayer)
     view.onWindowChange = { [weak self, weak view] in
       guard let self, let view else { return }
       self.surfaceWindowChanged(view)
     }
-    if !(pipActive || pipStarting) { makePipController(for: view.playerLayer) }
+    if !(pipActive || pipStarting) { makePipController() }
+    if view.window != nil { completePendingPipRestoreIfReady() }
   }
 
-  /// [view] entered or left a window. The controller made when Flutter created the view (before it
-  /// was in a window) is made again if it never became possible; PiP needs the layer on screen.
+  /// [view] entered or left a window. Flutter adds a platform view to its window on the first
+  /// composited frame after `attach`; complete any pending PiP restore at that exact moment so
+  /// AVKit morphs directly into the live window layer without pausing.
   private func surfaceWindowChanged(_ view: AvPlayerLayerView) {
-    guard surface === view, !(pipActive || pipStarting) else { return }
-    if view.window != nil, pipController?.isPictureInPicturePossible != true {
-      makePipController(for: view.playerLayer, fresh: true)
+    guard surface === view else { return }
+    if let native {
+      if view.window != nil {
+        native.surfaceDidEnterWindow()
+      } else {
+        native.surfaceDidLeaveWindow()
+      }
+      scheduleState()
+      return
+    }
+    if view.window != nil {
+      completePendingPipRestoreIfReady()
+      if !(pipActive || pipStarting), pipController?.isPictureInPicturePossible != true {
+        makePipController(fresh: true)
+      }
     }
     scheduleState()
   }
 
-  /// [view] left the screen: the player lives on. Picture in Picture keeps its layer while active.
+  private func completePendingPipRestoreIfReady() {
+    guard surface?.window != nil else { return }
+    if pipRestoreCompletion != nil {
+      surface?.layoutIfNeeded()
+      finishPipRestore(true)
+    }
+    if resumeAfterPipRestore, !(pipActive || pipStarting) {
+      resumeAfterPipRestore = false
+      if player.rate == 0, !ended {
+        startPlayback()
+      }
+    }
+  }
+
+  func finishPipRestore(_ restored: Bool) {
+    if let native {
+      native.finishPipRestore(restored)
+    }
+    guard let completion = pipRestoreCompletion else { return }
+    pipRestoreCompletion = nil
+    if !restored {
+      restoringFromPip = false
+      resumeAfterPipRestore = false
+    }
+    completion(restored)
+  }
+
+  /// [view] left the screen: the player lives on. Picture in Picture keeps the persistent layer
+  /// attached to AVPlayer while active.
   func detach(_ view: AvPlayerLayerView) {
     native?.detach(view)
     view.onWindowChange = nil
     if surface === view || surface == nil {
       surface = nil
-      if !(pipActive || pipStarting) {
+      if native == nil && !(pipActive || pipStarting) {
+        view.hideAvLayer(playerLayer)
         dropPipController()
-        view.playerLayer.player = nil
       }
-    } else if pipController?.playerLayer !== view.playerLayer {
-      view.playerLayer.player = nil
     }
     scheduleState()
   }
@@ -1034,10 +1119,9 @@ final class AvPlayerSession: NSObject {
   func setGravity(_ name: String) {
     gravity = Self.gravity(name)
     native?.setGravity(gravity)
-    guard let layer = surface?.playerLayer else { return }
     CATransaction.begin()
     CATransaction.setDisableActions(true)
-    layer.videoGravity = gravity
+    playerLayer.videoGravity = gravity
     CATransaction.commit()
   }
 
@@ -1049,14 +1133,14 @@ final class AvPlayerSession: NSObject {
     }
   }
 
-  /// Makes [layer] Picture in Picture's source; [fresh] replaces a controller of the same layer.
-  private func makePipController(for layer: AVPlayerLayer, fresh: Bool = false) {
+  /// Makes [playerLayer] Picture in Picture's source; [fresh] replaces an existing controller.
+  private func makePipController(fresh: Bool = false) {
     guard AVPictureInPictureController.isPictureInPictureSupported() else { return }
-    if !fresh, pipController?.playerLayer === layer { return }
+    if !fresh, pipController?.playerLayer === playerLayer { return }
     dropPipController()
     // PiP is possible only under the playback category; have it before the controller exists.
     NativeAudioSessionGate.configure()
-    guard let controller = AVPictureInPictureController(playerLayer: layer) else { return }
+    guard let controller = AVPictureInPictureController(playerLayer: playerLayer) else { return }
     controller.delegate = self
     controller.canStartPictureInPictureAutomaticallyFromInline = autoPip
     pipObservation = controller.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { [weak self] _, _ in
@@ -1065,10 +1149,10 @@ final class AvPlayerSession: NSObject {
     pipController = controller
   }
 
-  /// A controller for the current surface if there is none (e.g. dropped with an earlier surface).
+  /// A controller for the persistent layer if there is none (e.g. dropped after leaving the screen).
   private func ensurePipController() {
-    guard let layer = surface?.playerLayer, !(pipActive || pipStarting) else { return }
-    if pipController == nil { makePipController(for: layer) }
+    guard surface != nil, !(pipActive || pipStarting) else { return }
+    if pipController == nil { makePipController() }
   }
 
   /// Once per item, a moment after playback starts: a controller that still can't start PiP while
@@ -1079,10 +1163,10 @@ final class AvPlayerSession: NSObject {
     DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
       guard let self, !self.disposed, gen == self.generation, self.pipRebuiltFor != gen else { return }
       guard self.player.timeControlStatus == .playing, !(self.pipActive || self.pipStarting) else { return }
-      guard let layer = self.surface?.playerLayer, self.surface?.window != nil, layer.player === self.player else { return }
+      guard self.surface?.window != nil, self.playerLayer.player === self.player else { return }
       guard self.pipController?.isPictureInPicturePossible != true else { return }
       self.pipRebuiltFor = gen
-      self.makePipController(for: layer, fresh: true)
+      self.makePipController(fresh: true)
       self.scheduleState()
     }
   }
@@ -1097,7 +1181,7 @@ final class AvPlayerSession: NSObject {
   func startPip() {
     // While cast, the held native layer shows the "Playing on" card and its PiP drives the TV.
     if let native { return native.startPip() }
-    guard !(pipActive || pipStarting), let layer = surface?.playerLayer else { return }
+    guard !(pipActive || pipStarting), surface != nil else { return }
     NativeAudioSessionGate.activate()
     if layerDetachedForBackground { enteringForeground() }
     ensurePipController()
@@ -1107,7 +1191,7 @@ final class AvPlayerSession: NSObject {
     }
     // Not possible yet (another app's PiP, or a controller that never became possible): make it
     // again and keep trying for a few seconds.
-    makePipController(for: layer, fresh: true)
+    makePipController(fresh: true)
     retryPipStart(generation: generation, attempt: 0)
   }
 
@@ -1152,7 +1236,7 @@ final class AvPlayerSession: NSObject {
   /// layer lets go so the sound plays on (Apple QA1668). Dart pauses if background play is off.
   private func enteredBackground() {
     guard native == nil else { return }
-    guard let layer = surface?.playerLayer, layer.player != nil else { return }
+    guard surface != nil, playerLayer.player != nil else { return }
     guard player.rate != 0, !(pipActive || pipStarting) else { return }
     if autoPip, pipController?.isPictureInPicturePossible == true {
       awaitAutomaticPip()
@@ -1179,24 +1263,24 @@ final class AvPlayerSession: NSObject {
       guard let self, !self.disposed, gen == self.generation else { return }
       guard !(self.pipActive || self.pipStarting),
             UIApplication.shared.applicationState == .background,
-            self.surface?.playerLayer.player != nil else { return }
+            self.playerLayer.player != nil else { return }
       self.detachForBackground()
       if self.wantsPlay { self.startPlayback() }
       self.scheduleState()
     }
   }
 
-  /// Lets the surface's layer go so the player keeps playing in the background (sound only).
+  /// Lets the persistent layer go so the player keeps playing in the background (sound only).
   private func detachForBackground() {
-    guard let layer = surface?.playerLayer, layer.player != nil else { return }
-    layer.player = nil
+    guard playerLayer.player != nil else { return }
+    playerLayer.player = nil
     layerDetachedForBackground = true
   }
 
   private func enteringForeground() {
     guard layerDetachedForBackground else { return }
     layerDetachedForBackground = false
-    surface?.playerLayer.player = player
+    playerLayer.player = player
   }
 
   // MARK: - State
@@ -1338,6 +1422,8 @@ final class AvPlayerSession: NSObject {
   /// Stops everything and lets go of the player (no state after this).
   func dispose() {
     guard !disposed else { return }
+    finishPipRestore(false)
+    resumeAfterPipRestore = false
     cast?.cancel()
     cast = nil
     native?.dispose()
@@ -1348,7 +1434,8 @@ final class AvPlayerSession: NSObject {
     disposed = true
     if pipActive || pipStarting { pipController?.stopPictureInPicture() }
     dropPipController()
-    surface?.playerLayer.player = nil
+    surface?.hideAvLayer(playerLayer)
+    playerLayer.player = nil
     surface = nil
     for o in playerObservations { o.invalidate() }
     playerObservations = []
@@ -1392,16 +1479,19 @@ extension AvPlayerSession: AVPictureInPictureControllerDelegate {
     pipActive = false
     let wasRestoring = restoringFromPip
     restoringFromPip = false
-    // The surface that started PiP may have gone (or been replaced) meanwhile.
-    if let layer = surface?.playerLayer {
-      if controller.playerLayer !== layer {
-        controller.playerLayer.player = nil
-        makePipController(for: layer)
+    if surface == nil {
+      playerLayer.removeFromSuperlayer()
+      dropPipController()
+      if !wasRestoring {
+        resumeAfterPipRestore = false
+        pause()
       }
     } else {
-      controller.playerLayer.player = nil
-      dropPipController()
-      if !wasRestoring { pause() }
+      if wasRestoring && resumeAfterPipRestore && player.rate == 0 && !ended {
+        startPlayback()
+      }
+      resumeAfterPipRestore = false
+      if pipController == nil { makePipController() }
     }
     pushNow()
   }
@@ -1411,8 +1501,17 @@ extension AvPlayerSession: AVPictureInPictureControllerDelegate {
     restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void
   ) {
     restoringFromPip = true
-    sink?.restorePip(playerId: playerId)
-    completionHandler(true)
+    resumeAfterPipRestore = (player.rate != 0) || wantsPlay
+    if surface?.window != nil {
+      sink?.restorePip(playerId: playerId, onFailure: {})
+      completionHandler(true)
+      return
+    }
+    finishPipRestore(false)
+    pipRestoreCompletion = completionHandler
+    sink?.restorePip(playerId: playerId) { [weak self] in
+      self?.finishPipRestore(false)
+    }
   }
 }
 

@@ -12,14 +12,27 @@ final class _RegisteredZipEntry {
   _RegisteredZipEntry({
     required this.source,
     required this.entry,
-    required this.dataOffset,
     required this.groupKey,
-  });
+  }) : dataOffset = entry.dataOffset;
 
   final ZipByteSource source;
   final ZipEntryInfo entry;
-  final int dataOffset;
   final String? groupKey;
+  int? dataOffset;
+  Future<int>? _resolvingOffset;
+
+  Future<int> resolveDataOffset() {
+    final existing = dataOffset;
+    if (existing != null) return Future<int>.value(existing);
+    final pending = _resolvingOffset;
+    if (pending != null) return pending;
+    final work = ZipInspector.resolveDataOffset(source, entry).then((offset) {
+      dataOffset = offset;
+      return offset;
+    }).whenComplete(() => _resolvingOffset = null);
+    _resolvingOffset = work;
+    return work;
+  }
 }
 
 /// Loopback HTTP range server allowing AVPlayer and libmpv to stream & seek
@@ -63,7 +76,9 @@ final class ZipStreamProxy {
 
   /// Registers [entry] from [source] and returns a seekable loopback HTTP URI.
   ///
-  /// When [ownSource] is true, releasing [groupKey] closes [source].
+  /// When [ownSource] is true, releasing [groupKey] closes [source]. Local header
+  /// offsets are resolved lazily on first GET so multi-episode queues and
+  /// `.dovomerge` manifests start instantaneously.
   Future<Uri> registerEntry(
     ZipByteSource source,
     ZipEntryInfo entry, {
@@ -75,13 +90,11 @@ final class ZipStreamProxy {
         'Cannot stream compressed entry "${entry.fileName}" directly',
       );
     }
-    final dataOffset = await ZipInspector.resolveDataOffset(source, entry);
     final server = await _ensureStarted();
     final id = 'z${_nextId++}';
     _entries[id] = _RegisteredZipEntry(
       source: source,
-      entry: entry.copyWith(dataOffset: dataOffset),
-      dataOffset: dataOffset,
+      entry: entry,
       groupKey: groupKey,
     );
     if (ownSource && groupKey != null) {
@@ -329,8 +342,9 @@ final class ZipStreamProxy {
         return;
       }
 
+      final dataOffset = await record.resolveDataOffset();
       await for (final chunk in record.source.streamRange(
-        record.dataOffset + start,
+        dataOffset + start,
         length,
         chunkSize: math.min(length, 2 * 1024 * 1024),
       )) {

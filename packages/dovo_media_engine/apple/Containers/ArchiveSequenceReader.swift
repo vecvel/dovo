@@ -24,8 +24,22 @@ final class ArchiveSequenceReader: MediaReader, MediaChapterProviding, MediaTrac
 
   let container: MediaContainer
   private(set) var tracks: [MediaTrack] = []
-  private(set) var durationNs: Int64 = 0
-  private(set) var chapters: [MediaChapter] = []
+  private let timelineLock = NSLock()
+  private var _durationNs: Int64 = 0
+  private var _chapters: [MediaChapter] = []
+  private var isDisposed = false
+
+  var durationNs: Int64 {
+    timelineLock.lock()
+    defer { timelineLock.unlock() }
+    return _durationNs
+  }
+
+  var chapters: [MediaChapter] {
+    timelineLock.lock()
+    defer { timelineLock.unlock() }
+    return _chapters
+  }
 
   private let clips: [Clip]
   private var starts: [Int64] = []
@@ -42,6 +56,17 @@ final class ArchiveSequenceReader: MediaReader, MediaChapterProviding, MediaTrac
   private var filteredTrackNumbers: Set<Int>?
 
   static func openManifest(at url: URL) -> ArchiveSequenceReader? {
+    guard let clips = parseManifest(at: url) else { return nil }
+    return ArchiveSequenceReader(clips: clips, probeOnly: false)
+  }
+
+  /// Lightweight probe path: inspects only clip 0 without blocking on remaining segments.
+  static func openForProbe(at url: URL) -> ArchiveSequenceReader? {
+    guard let clips = parseManifest(at: url) else { return nil }
+    return ArchiveSequenceReader(clips: clips, probeOnly: true)
+  }
+
+  private static func parseManifest(at url: URL) -> [Clip]? {
     guard let data = fetchManifestData(url),
           let decoded = try? JSONDecoder().decode(Manifest.self, from: data),
           !decoded.items.isEmpty else {
@@ -53,7 +78,7 @@ final class ArchiveSequenceReader: MediaReader, MediaChapterProviding, MediaTrac
       return Clip(url: parsed, title: (label?.isEmpty == false ? label! : parsed.lastPathComponent))
     }
     guard clips.count == decoded.items.count, !clips.isEmpty else { return nil }
-    return ArchiveSequenceReader(clips: clips)
+    return clips
   }
 
   private static func fetchManifestData(_ url: URL) -> Data? {
@@ -75,11 +100,11 @@ final class ArchiveSequenceReader: MediaReader, MediaChapterProviding, MediaTrac
     return out
   }
 
-  init?(clips: [Clip]) {
+  init?(clips: [Clip], probeOnly: Bool = false) {
     guard !clips.isEmpty else { return nil }
     self.clips = clips
 
-    guard let first = Self.openClip(clips[0].url, prefetch: true) else {
+    guard let first = Self.openClip(clips[0].url, prefetch: !probeOnly) else {
       return nil
     }
     self.container = first.reader.container
@@ -91,56 +116,107 @@ final class ArchiveSequenceReader: MediaReader, MediaChapterProviding, MediaTrac
     var durations = Array<Int64>(repeating: 0, count: clips.count)
     durations[0] = max(0, first.reader.durationNs)
 
-    if clips.count > 1 {
-      let group = DispatchGroup()
-      let lock = NSLock()
-      let gate = DispatchSemaphore(value: 4)
-      for idx in 1..<clips.count {
-        group.enter()
-        DispatchQueue.global(qos: .userInitiated).async {
-          gate.wait()
-          defer {
-            gate.signal()
-            group.leave()
-          }
-          if let probed = Self.openClip(clips[idx].url, prefetch: false) {
-            let d = max(0, probed.reader.durationNs)
-            Self.closeSource(probed.source)
-            lock.lock()
-            durations[idx] = d
-            lock.unlock()
-          }
-        }
-      }
-      _ = group.wait(timeout: .now() + 8)
-    }
+    Self.buildTimeline(
+      clips: clips,
+      durations: durations,
+      starts: &self.starts,
+      lengths: &self.lengths,
+      durationNs: &self._durationNs,
+      chapters: &self._chapters
+    )
 
-    // Fall back to clip 0's average duration for any clip whose header duration wasn't available.
-    let fallbackDur = durations[0] > 0 ? durations[0] : 1_000_000_000
-    var starts: [Int64] = []
-    var lengths: [Int64] = []
-    var chapters: [MediaChapter] = []
-    var cursor: Int64 = 0
-    for idx in 0..<clips.count {
-      let len = durations[idx] > 0 ? durations[idx] : fallbackDur
-      starts.append(cursor)
-      lengths.append(len)
-      chapters.append(MediaChapter(startNs: cursor, title: clips[idx].title))
-      cursor += len
+    if probeOnly {
+      Self.closeSource(first.source)
+      return
     }
-    self.starts = starts
-    self.lengths = lengths
-    self.durationNs = cursor
-    self.chapters = chapters
 
     self.activeIndex = 0
     self.activeSource = first.source
     self.activeReader = first.reader
     self.trackMap = Self.buildTrackMap(clipTracks: first.reader.tracks, canonical: self.tracks)
     first.reader.seek(toNs: 0, videoTrack: nil)
+
+    if clips.count > 1 {
+      let gate = DispatchSemaphore(value: 4)
+      let group = DispatchGroup()
+      let durLock = NSLock()
+      var probedDurations = durations
+      for idx in 1..<clips.count {
+        group.enter()
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+          gate.wait()
+          defer {
+            gate.signal()
+            group.leave()
+          }
+          guard let self else { return }
+          self.timelineLock.lock()
+          let cancelled = self.isDisposed
+          self.timelineLock.unlock()
+          if cancelled { return }
+
+          if let probed = Self.openClip(clips[idx].url, prefetch: false) {
+            let d = max(0, probed.reader.durationNs)
+            Self.closeSource(probed.source)
+            durLock.lock()
+            probedDurations[idx] = d
+            durLock.unlock()
+          }
+        }
+      }
+      group.notify(queue: DispatchQueue.global(qos: .utility)) { [weak self] in
+        guard let self else { return }
+        durLock.lock()
+        let finalDurations = probedDurations
+        durLock.unlock()
+        self.timelineLock.lock()
+        defer { self.timelineLock.unlock() }
+        guard !self.isDisposed else { return }
+        Self.buildTimeline(
+          clips: self.clips,
+          durations: finalDurations,
+          starts: &self.starts,
+          lengths: &self.lengths,
+          durationNs: &self._durationNs,
+          chapters: &self._chapters
+        )
+      }
+    }
+  }
+
+  private static func buildTimeline(
+    clips: [Clip],
+    durations: [Int64],
+    starts: inout [Int64],
+    lengths: inout [Int64],
+    durationNs: inout Int64,
+    chapters: inout [MediaChapter]
+  ) {
+    let fallbackDur = durations[0] > 0 ? durations[0] : 1_000_000_000
+    var newStarts: [Int64] = []
+    var newLengths: [Int64] = []
+    var newChapters: [MediaChapter] = []
+    newStarts.reserveCapacity(clips.count)
+    newLengths.reserveCapacity(clips.count)
+    newChapters.reserveCapacity(clips.count)
+    var cursor: Int64 = 0
+    for idx in 0..<clips.count {
+      let len = durations[idx] > 0 ? durations[idx] : fallbackDur
+      newStarts.append(cursor)
+      newLengths.append(len)
+      newChapters.append(MediaChapter(startNs: cursor, title: clips[idx].title))
+      cursor += len
+    }
+    starts = newStarts
+    lengths = newLengths
+    durationNs = cursor
+    chapters = newChapters
   }
 
   deinit {
+    timelineLock.lock()
+    isDisposed = true
+    timelineLock.unlock()
     Self.closeSource(activeSource)
   }
 
@@ -259,9 +335,19 @@ final class ArchiveSequenceReader: MediaReader, MediaChapterProviding, MediaTrac
   }
 
   func seek(toNs ns: Int64, videoTrack: Int?) {
-    let clamped = max(0, min(ns, max(0, durationNs - 1)))
-    let idx = starts.lastIndex(where: { $0 <= clamped }) ?? 0
-    _ = switchToClip(idx, localSeekNs: clamped - starts[idx], videoTrack: videoTrack)
+    timelineLock.lock()
+    let total = _durationNs
+    let snapshotStarts = starts
+    timelineLock.unlock()
+    let clamped = max(0, min(ns, max(0, total - 1)))
+    let idx = snapshotStarts.lastIndex(where: { $0 <= clamped }) ?? 0
+    _ = switchToClip(idx, localSeekNs: clamped - snapshotStarts[idx], videoTrack: videoTrack)
+  }
+
+  private func startOffset(for index: Int) -> Int64 {
+    timelineLock.lock()
+    defer { timelineLock.unlock() }
+    return index < starts.count ? starts[index] : 0
   }
 
   func nextPacket() -> MediaPacket? {
@@ -271,7 +357,7 @@ final class ArchiveSequenceReader: MediaReader, MediaChapterProviding, MediaTrac
         if let wanted = filteredTrackNumbers, !wanted.contains(mappedTrack) {
           continue
         }
-        let baseNs = starts[activeIndex]
+        let baseNs = startOffset(for: activeIndex)
         let pts = baseNs + max(0, packet.ptsNs)
         let dts = packet.dtsNs.map { baseNs + max(0, $0) }
         var fmt = packet.format

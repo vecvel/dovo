@@ -251,6 +251,7 @@ class AvPlayerEngine implements PlaybackEngine {
   // Per file.
   MediaSource? _source;
   String _rawStatus = 'idle';
+  int _openSeq = 0;
   bool _playIntent = false;
   bool _sawPlaying = false;
   bool _loaded = false;
@@ -351,7 +352,7 @@ class AvPlayerEngine implements PlaybackEngine {
 
   @override
   Future<void> open(MediaSource source, {Duration? startAt}) async {
-    final id = await _ensurePlayer();
+    final openSeq = ++_openSeq;
     _source = source;
     _rawStatus = 'loading';
     _playIntent = true;
@@ -374,6 +375,8 @@ class AvPlayerEngine implements PlaybackEngine {
       pipPossible: false,
       stats: DiagnosticsStats.empty,
     ));
+    final id = await _ensurePlayer();
+    if (_disposed || openSeq != _openSeq) return;
     if (id == null) {
       _fail('other', 'no native player');
       return;
@@ -386,7 +389,7 @@ class AvPlayerEngine implements PlaybackEngine {
         AvOpenRequest(
           url: url,
           isLocalFile: url.startsWith('file:'),
-          autoplay: true,
+          autoplay: _playIntent,
           volume: _avVolume,
           muted: _muted,
           rate: _speed,
@@ -397,6 +400,9 @@ class AvPlayerEngine implements PlaybackEngine {
           headers: forceNative ? source.httpHeaders : null,
         ),
       );
+      if (!_disposed && openSeq == _openSeq && !_playIntent) {
+        await _call(() => host.pause(id));
+      }
     } on PlatformException catch (e) {
       _fail(e.code, e.message);
     } catch (e) {
@@ -580,6 +586,7 @@ class AvPlayerEngine implements PlaybackEngine {
 
   @override
   Future<void> stop() async {
+    _openSeq++;
     _playIntent = false;
     _clearAbLoop();
     _pendingSeek = null;

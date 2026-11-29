@@ -20,8 +20,6 @@ final class AvPlayerSurfaceView: NSObject, FlutterPlatformView {
     super.init()
     layerView.backgroundColor = .black
     layerView.isUserInteractionEnabled = false
-    layerView.playerLayer.backgroundColor = UIColor.black.cgColor
-    layerView.playerLayer.videoGravity = AvPlayerSession.gravity(gravity)
     session?.attach(layerView, gravityName: gravity)
   }
 
