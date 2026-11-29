@@ -114,6 +114,9 @@ public final class NativePlayer: NSObject {
   private var pipActive = false
   private var pipStarting = false
   private var restoringFromPip = false
+  private var surfaceInWindow = false
+  private var pipRestoreCompletion: ((Bool) -> Void)?
+  private var resumeAfterPipRestore = false
   private var autoPip = true
   private var videoSuspended = false
   private var tick: Timer?
@@ -694,6 +697,9 @@ public final class NativePlayer: NSObject {
   }
 
   public func pause() {
+    if !restoringFromPip {
+      resumeAfterPipRestore = false
+    }
     pausedBeforeReady = true
     wantsPlay = false
     stalled = false
@@ -1081,15 +1087,45 @@ public final class NativePlayer: NSObject {
 
   // MARK: - Surface and Picture in Picture
 
-  public func attach(_ view: NativeVideoSurface, gravity value: AVLayerVideoGravity) {
+  public func attach(_ view: NativeVideoSurface, gravity value: AVLayerVideoGravity, inWindow: Bool = false) {
     displayLayer.videoGravity = value
     surface = view
+    surfaceInWindow = inWindow
     view.nativeGravity = value
     view.nativePictureSize = pictureSize
     view.showNative(displayLayer)
     if !(pipActive || pipStarting) { makePip() }
     updateSubtitle(force: true)
+    if inWindow { surfaceDidEnterWindow() }
     onChange()
+  }
+
+  public func surfaceDidEnterWindow() {
+    guard surface != nil else { return }
+    surfaceInWindow = true
+    if pipRestoreCompletion != nil {
+      finishPipRestore(true)
+    }
+    if resumeAfterPipRestore, !(pipActive || pipStarting) {
+      resumeAfterPipRestore = false
+      if !isPlaying, !ended {
+        play()
+      }
+    }
+  }
+
+  public func surfaceDidLeaveWindow() {
+    surfaceInWindow = false
+  }
+
+  public func finishPipRestore(_ restored: Bool) {
+    guard let completion = pipRestoreCompletion else { return }
+    pipRestoreCompletion = nil
+    if !restored {
+      restoringFromPip = false
+      resumeAfterPipRestore = false
+    }
+    completion(restored)
   }
 
   public func detach(_ view: NativeVideoSurface) {
@@ -1100,6 +1136,7 @@ public final class NativePlayer: NSObject {
       dropPip()
     }
     surface = nil
+    surfaceInWindow = false
     onChange()
   }
 
@@ -1605,6 +1642,8 @@ public final class NativePlayer: NSObject {
     if let decodeFailureObserver { NotificationCenter.default.removeObserver(decodeFailureObserver) }
     guard !disposed else { return }
     disposed = true
+    finishPipRestore(false)
+    resumeAfterPipRestore = false
     pausedBeforeReady = true
     timelineReader = nil
     subtitleIndex?.cancel()
@@ -1676,7 +1715,16 @@ extension NativePlayer: AVPictureInPictureControllerDelegate {
     restoringFromPip = false
     if surface == nil {
       dropPip()
-      if !wasRestoring { pause() }
+      if !wasRestoring {
+        resumeAfterPipRestore = false
+        pause()
+      }
+    } else {
+      if wasRestoring && resumeAfterPipRestore && !isPlaying && !ended {
+        play()
+      }
+      resumeAfterPipRestore = false
+      if pip == nil { makePip() }
     }
     onChange()
   }
@@ -1686,14 +1734,22 @@ extension NativePlayer: AVPictureInPictureControllerDelegate {
     restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void
   ) {
     restoringFromPip = true
+    resumeAfterPipRestore = isPlaying || wantsPlay
+    if surface != nil && surfaceInWindow {
+      onRestorePip()
+      completionHandler(true)
+      return
+    }
+    finishPipRestore(false)
+    pipRestoreCompletion = completionHandler
     onRestorePip()
-    completionHandler(true)
   }
 }
 
 extension NativePlayer: AVPictureInPictureSampleBufferPlaybackDelegate {
   public func pictureInPictureController(_ controller: AVPictureInPictureController, setPlaying playing: Bool) {
     if let remote = castRemote { return playing ? remote.play() : remote.pause() }
+    if !playing && restoringFromPip { return }
     if playing { play() } else { pause() }
   }
 

@@ -894,6 +894,35 @@ void main() {
     expect(host.calls, contains('pause'));
   });
 
+  test('pipRestoreRequests forwards restore events from fallback native engine after handoff', () async {
+    final avHost = FakeAvPlayerHost();
+    final nativeHost = FakeAvPlayerHost();
+    final engine = HybridPlaybackEngine(
+      createMpv: () => AvPlayerEngine(host: nativeHost, nativeEngine: true, forceNative: true),
+      avHost: avHost,
+      nativeEngine: true,
+    );
+    addTearDown(engine.dispose);
+    await engine.initialize();
+
+    var restores = 0;
+    final sub = engine.pipRestoreRequests.listen((_) => restores++);
+    addTearDown(sub.cancel);
+
+    // Open an RTSP / fallback stream routed straight to the fallback native engine.
+    await engine.open(MediaSource.network('rtsp://example.com/live/stream'));
+    await nativeHost.push(status: 'playing', pipActive: true);
+
+    nativeHost.pushRestorePip();
+    await pumpEvents();
+    expect(restores, 1);
+
+    // An inactive engine's restore signal must not fire while another engine is active.
+    avHost.pushRestorePip(999);
+    await pumpEvents();
+    expect(restores, 1);
+  });
+
   test('neutral checks', () {
     expect(isNeutralVideoAdjust(VideoAdjust.normal), isTrue);
     expect(isNeutralVideoAdjust(const VideoAdjust(gamma: 1)), isFalse);

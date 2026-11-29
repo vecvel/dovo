@@ -165,9 +165,6 @@ class HybridPlaybackEngine implements PlaybackEngine {
         _subscriptions.add(engine.fallbacks.listen((_) {
           if (identical(_active, engine)) unawaited(_handOffToMpv());
         }));
-        _subscriptions.add(engine.pipRestoreRequests.listen((_) {
-          if (!_pipRestoreController.isClosed) _pipRestoreController.add(null);
-        }));
         await engine.initialize(config: _config);
         return engine;
       }();
@@ -176,6 +173,9 @@ class HybridPlaybackEngine implements PlaybackEngine {
     _subscriptions.add(engine.snapshots.listen((s) => _onSnapshot(engine, s)));
     _subscriptions.add(engine.errors.listen((e) {
       if (identical(engine, _active) && !_errorController.isClosed) _errorController.add(e);
+    }));
+    _subscriptions.add(engine.pipRestoreRequests.listen((_) {
+      if (identical(engine, _active) && !_pipRestoreController.isClosed) _pipRestoreController.add(null);
     }));
   }
 
