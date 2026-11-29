@@ -657,17 +657,33 @@ fn spatial_predict(mode: usize, s: &[u8; 48], dst: *mut u8, stride: usize) {
             let mut top = [[0i32; 8]; 2];
             for i in 0..8usize {
                 let a = px(A2 + 7 - i as isize) << 4;
-                for j in 0..8usize {
+                for (j, slot) in left[0].iter_mut().enumerate() {
                     let p = i.abs_diff(j);
-                    left[p & 1][j] += a >> (p >> 1);
+                    if (p & 1) == 0 {
+                        *slot += a >> (p >> 1);
+                    }
+                }
+                for (j, slot) in left[1].iter_mut().enumerate() {
+                    let p = i.abs_diff(j);
+                    if (p & 1) != 0 {
+                        *slot += a >> (p >> 1);
+                    }
                 }
             }
             for i in 0..12usize {
                 let a = px(A4 + i as isize) << 4;
                 let from = if i < 8 { 0 } else if i < 10 { 5 } else { 7 };
-                for j in from..8usize {
+                for (j, slot) in top[0].iter_mut().enumerate().skip(from) {
                     let p = i.abs_diff(j);
-                    top[p & 1][j] += a >> (p >> 1);
+                    if (p & 1) == 0 {
+                        *slot += a >> (p >> 1);
+                    }
+                }
+                for (j, slot) in top[1].iter_mut().enumerate().skip(from) {
+                    let p = i.abs_diff(j);
+                    if (p & 1) != 0 {
+                        *slot += a >> (p >> 1);
+                    }
                 }
             }
             for i in 0..8 {
@@ -788,8 +804,8 @@ fn j_filter(ptr: *mut u8, step: isize, along: isize, quant: i32) {
         for i in 0..8isize {
             let q = ptr.offset(i * along);
             let mut p = [0i32; 10];
-            for k in 0..10 {
-                p[k] = *q.offset((k as isize - 5) * step) as i32;
+            for (k, slot) in p.iter_mut().enumerate() {
+                *slot = *q.offset((k as isize - 5) * step) as i32;
             }
             let mut t = i32::from((p[1] - p[2]).abs() <= ql)
                 + i32::from((p[2] - p[3]).abs() <= ql)

@@ -59,11 +59,12 @@ impl<'a> WmvBitReader<'a> {
             return 0;
         }
         let byte = self.position >> 3;
-        if byte >= (self.end_bit >> 3) + 8 {
+        if byte >= self.bytes.len() || byte >= (self.end_bit >> 3) + 8 {
             return 0;
         }
         let mut raw = [0u8; 8];
-        raw.copy_from_slice(&self.bytes[byte..byte + 8]);
+        let avail = (self.bytes.len() - byte).min(8);
+        raw[..avail].copy_from_slice(&self.bytes[byte..byte + avail]);
         let word = u64::from_be_bytes(raw);
         ((word << (self.position & 7)) >> (64 - n)) as u32
     }

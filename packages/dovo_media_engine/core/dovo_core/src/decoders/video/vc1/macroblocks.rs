@@ -247,7 +247,7 @@ impl Vc1Context {
                 self.seq.overlap && (self.pq >= 9 || condover == 1 || (condover == 2 && overflag)),
             );
             self.mb_intra_bits[mbi] = 0x3F;
-            self.cbp_bits[mbi] = 0xFFFF_FF;
+            self.cbp_bits[mbi] = 0x00FF_FFFF;
             self.tt_bits[mbi] = 0;
             return self.decode_intra_blocks(cbp, quant, false, true, ft, true);
         }
@@ -259,7 +259,7 @@ impl Vc1Context {
         self.qscale[mbi] = self.pq as u8;
         self.overlap_mb[mbi] = u8::from(self.seq.overlap && self.pq >= 9);
         self.mb_intra_bits[mbi] = 0x3F;
-        self.cbp_bits[mbi] = 0xFFFF_FF;
+        self.cbp_bits[mbi] = 0x00FF_FFFF;
         self.tt_bits[mbi] = 0;
         let quant = Vc1Quant { value: self.pq, explicit: false };
         self.decode_intra_blocks(cbp, quant, true, true, false, true)
@@ -317,7 +317,7 @@ impl Vc1Context {
                     }
                     self.mb_intra_bits[mbi] = 0x3F;
                     if !self.decode_intra_blocks(cbp, quant, false, false, false, true) { return false; }
-                    block_cbp = 0xFFFF_FF;
+                    block_cbp = 0x00FF_FFFF;
                     intra_bits = 0x3F;
                     self.store_direct([0, 0], None, true, false);
                 } else {
@@ -387,7 +387,9 @@ impl Vc1Context {
                 let t = self.mc_four_mv_chroma(0, &[is_intra[0], is_intra[1], is_intra[2], is_intra[3]]);
                 let v = t.unwrap_or([0, 0]);
                 self.store_direct(v, None, t.is_none(), false);
-                for n in 0..6usize { if is_intra[n] { intra_bits |= 1u8 << n; } }
+                for (n, &intra) in is_intra.iter().enumerate() {
+                    if intra { intra_bits |= 1u8 << n; }
+                }
                 self.mb_intra_bits[mbi] = intra_bits;
                 if intra_count == 0 && !coded_inter {
                     self.qscale[mbi] = self.pq as u8;
@@ -395,8 +397,8 @@ impl Vc1Context {
                     let quant = self.macroblock_quant();
                     self.qscale[mbi] = quant.value as u8;
                     let mut intra_pred = false;
-                    for n in 0..6usize {
-                        if is_intra[n] {
+                    for (n, &intra) in is_intra.iter().enumerate() {
+                        if intra {
                             let nb = self.intra_neighbours(n);
                             if nb.0 || nb.1 { intra_pred = true; break; }
                         }
@@ -494,7 +496,7 @@ impl Vc1Context {
             return true;
         }
         let mut cbp = 0i32;
-        let mut quant = Vc1Quant { value: self.pq, explicit: false };
+        let quant: Vc1Quant;
         if direct {
             let Some(cbp_vlc) = self.cbp_vlc else { return false };
             cbp = self.bits.vlc(cbp_vlc);

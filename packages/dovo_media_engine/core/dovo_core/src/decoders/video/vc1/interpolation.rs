@@ -37,6 +37,8 @@ impl Vc1RefView {
         }
     }
 
+    /// # Safety
+    /// Caller must ensure `self.base` is valid for the picture dimensions and borders.
     #[inline]
     pub unsafe fn line(&self, r: isize) -> (*const u8, Option<*const u8>) {
         let mut row = r;
@@ -87,6 +89,9 @@ pub struct Vc1Interpolation;
 
 impl Vc1Interpolation {
     /// Returns `(ptr, stride)` to a `w x h` window starting at `(x, y)`.
+    ///
+    /// # Safety
+    /// Caller must ensure `ref_view.base` is valid for the picture dimensions and borders.
     #[inline]
     pub unsafe fn window(
         ref_view: &Vc1RefView,
@@ -137,6 +142,9 @@ impl Vc1Interpolation {
         (out_ptr as *const u8, os as isize)
     }
 
+    /// # Safety
+    /// Caller must ensure `src` and `dst` are valid for `size × size` luma interpolation.
+    #[allow(clippy::too_many_arguments)]
     #[inline]
     pub unsafe fn bicubic(
         dst: *mut u8,
@@ -164,6 +172,9 @@ impl Vc1Interpolation {
         }
     }
 
+    /// # Safety
+    /// Caller must ensure `src` and `dst` are valid for `size × size` half-pel interpolation.
+    #[allow(clippy::too_many_arguments)]
     #[inline]
     pub unsafe fn half_pel(
         dst: *mut u8,
@@ -191,6 +202,9 @@ impl Vc1Interpolation {
         }
     }
 
+    /// # Safety
+    /// Caller must ensure `src` and `dst` are valid for `w × h` chroma interpolation.
+    #[allow(clippy::too_many_arguments)]
     #[inline]
     pub unsafe fn chroma(
         dst: *mut u8,

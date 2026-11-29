@@ -93,7 +93,7 @@ impl Vc1Context {
                 }
             }
             3 | 4 => {
-                if height % 3 == 0 && width % 3 != 0 {
+                if height.is_multiple_of(3) && !width.is_multiple_of(3) {
                     let mut y = 0;
                     while y < height {
                         let mut x = width & 1;
@@ -488,8 +488,8 @@ impl Vc1Context {
     }
 
     pub fn multires_size(&self, respic: i32) -> (usize, usize) {
-        let mut x = 16 * ((self.seq.coded_width + 15) / 16);
-        let mut y = 16 * ((self.seq.coded_height + 15) / 16);
+        let mut x = 16 * self.seq.coded_width.div_ceil(16);
+        let mut y = 16 * self.seq.coded_height.div_ceil(16);
         if (respic & 1) != 0 {
             x = (x / 2 + 15) & !15;
         }

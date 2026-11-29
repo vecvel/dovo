@@ -146,6 +146,7 @@ impl Vc1Context {
         (left, top, top_left)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn decode_intra_block(
         &mut self,
         block_offset: usize,
@@ -346,9 +347,9 @@ impl Vc1Context {
                 }
             }
             if use_pred {
-                for k in 1..8 {
+                for (k, &pv) in pred_vals.iter().enumerate().skip(1) {
                     let p = block_offset + k * step;
-                    self.blocks[p] = (self.blocks[p] as i32 + pred_vals[k]) as i16;
+                    self.blocks[p] = (self.blocks[p] as i32 + pv) as i16;
                 }
             }
             {
@@ -399,6 +400,8 @@ impl Vc1Context {
         true
     }
 
+    /// # Safety
+    /// Caller must ensure `block` points to 64 `i16` values and `dst` has `h` rows of `w` bytes at `stride`.
     #[inline]
     pub unsafe fn add_residual(
         &self,
@@ -472,6 +475,8 @@ impl Vc1Context {
         }
     }
 
+    /// # Safety
+    /// Caller must ensure `block` points to 64 `i16` values.
     #[inline]
     pub unsafe fn inverse_intra(&self, block: *mut i16) {
         unsafe {
@@ -483,6 +488,8 @@ impl Vc1Context {
         }
     }
 
+    /// # Safety
+    /// Caller must ensure `dst` is valid for an 8x8 block at `stride`.
     pub unsafe fn decode_inter_block(
         &mut self,
         block_offset: usize,

@@ -72,10 +72,6 @@ impl WmvPlane {
         }
     }
 
-    pub fn fill_grey(&mut self) {
-        self.storage.fill(128);
-    }
-
     /// Extracts the top-left `visible_w` x `visible_h` region as a tight buffer.
     pub fn crop_tight(&self, visible_w: usize, visible_h: usize) -> Vec<u8> {
         let w = visible_w.min(self.width);
@@ -96,8 +92,6 @@ pub struct WmvFrame {
     pub y: WmvPlane,
     pub cb: WmvPlane,
     pub cr: WmvPlane,
-    pub width: usize,
-    pub height: usize,
 }
 
 impl WmvFrame {
@@ -106,8 +100,6 @@ impl WmvFrame {
             y: WmvPlane::new(width, height, LUMA_BORDER),
             cb: WmvPlane::new(width / 2, height / 2, CHROMA_BORDER),
             cr: WmvPlane::new(width / 2, height / 2, CHROMA_BORDER),
-            width,
-            height,
         }
     }
 
@@ -115,12 +107,6 @@ impl WmvFrame {
         self.y.extend_edges(visible_width, visible_height);
         self.cb.extend_edges(visible_width.div_ceil(2), visible_height.div_ceil(2));
         self.cr.extend_edges(visible_width.div_ceil(2), visible_height.div_ceil(2));
-    }
-
-    pub fn fill_grey(&mut self) {
-        self.y.fill_grey();
-        self.cb.fill_grey();
-        self.cr.fill_grey();
     }
 }
 
@@ -163,6 +149,7 @@ impl WmvDsp {
         unsafe { dovo_wmv_add4x8(block.as_mut_ptr(), dst, stride as isize) }
     }
 
+    #[allow(clippy::too_many_arguments)]
     #[inline]
     pub fn half_pel(
         src: *const u8,

@@ -685,17 +685,25 @@ impl Vc1Context {
                 let mut top = [[0i32; 8]; 2];
                 for i in 0..8 {
                     let a = s(AREA2 + 7 - i) << 4;
-                    for j in 0..8 {
+                    for (j, col) in left[0].iter_mut().enumerate() {
                         let p = i.abs_diff(j);
-                        left[p & 1][j] += a >> (p >> 1);
+                        if (p & 1) == 0 { *col += a >> (p >> 1); }
+                    }
+                    for (j, col) in left[1].iter_mut().enumerate() {
+                        let p = i.abs_diff(j);
+                        if (p & 1) != 0 { *col += a >> (p >> 1); }
                     }
                 }
                 for i in 0..12 {
                     let a = s(AREA4 + i) << 4;
                     let first = if i < 8 { 0 } else if i < 10 { 5 } else { 7 };
-                    for j in first..8 {
+                    for (j, col) in top[0].iter_mut().enumerate().skip(first) {
                         let p = i.abs_diff(j);
-                        top[p & 1][j] += a >> (p >> 1);
+                        if (p & 1) == 0 { *col += a >> (p >> 1); }
+                    }
+                    for (j, col) in top[1].iter_mut().enumerate().skip(first) {
+                        let p = i.abs_diff(j);
+                        if (p & 1) != 0 { *col += a >> (p >> 1); }
                     }
                 }
                 for i in 0..8 {

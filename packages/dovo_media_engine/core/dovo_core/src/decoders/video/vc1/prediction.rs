@@ -578,9 +578,9 @@ impl Vc1Context {
             }
         }
 
-        let above = self.block_index(self.mb_x as isize, self.mb_y as isize, 0) - 2 * wrap;
         if n == 0 || n == 1 || cur_field {
             if !self.first_slice_line {
+                let above = self.block_index(self.mb_x as isize, self.mb_y as isize, 0) - 2 * wrap;
                 if !mb_is_intra(self, mbi - self.mb_stride) {
                     b_valid = true;
                     let mut n_adj = n | 2;
@@ -734,20 +734,21 @@ impl Vc1Context {
         if self.bmv_type == Vc1BType::Direct {
             let mut f = 0usize;
             let mut v = [[0i32; 2]; 2];
-            if let Some(anchor) = self.bwd.as_ref() {
-                if anchor.mb_width == self.mb_width && self.mb_y < anchor.mb_height {
-                    let field_index = usize::from(self.second_field);
-                    let i = anchor.direct_index(field_index, self.mb_y * self.mb_width + self.mb_x);
-                    if (anchor.direct_flags[i] & 1) == 0 {
-                        let co = anchor.direct_mv[i * 2];
-                        for (d, vd) in v.iter_mut().enumerate() {
-                            *vd = [
-                                vc1_scale_mv(co[0] as i32, self.bfraction, d == 1, self.quarter_sample),
-                                vc1_scale_mv(co[1] as i32, self.bfraction, d == 1, self.quarter_sample),
-                            ];
-                        }
-                        f = usize::from((anchor.direct_flags[i] & 2) != 0);
+            if let Some(anchor) = self.bwd.as_ref()
+                && anchor.mb_width == self.mb_width
+                && self.mb_y < anchor.mb_height
+            {
+                let field_index = usize::from(self.second_field);
+                let i = anchor.direct_index(field_index, self.mb_y * self.mb_width + self.mb_x);
+                if (anchor.direct_flags[i] & 1) == 0 {
+                    let co = anchor.direct_mv[i * 2];
+                    for (d, vd) in v.iter_mut().enumerate() {
+                        *vd = [
+                            vc1_scale_mv(co[0] as i32, self.bfraction, d == 1, self.quarter_sample),
+                            vc1_scale_mv(co[1] as i32, self.bfraction, d == 1, self.quarter_sample),
+                        ];
                     }
+                    f = usize::from((anchor.direct_flags[i] & 2) != 0);
                 }
             }
             self.ref_field_type[0] = self.cur_field_type ^ f;

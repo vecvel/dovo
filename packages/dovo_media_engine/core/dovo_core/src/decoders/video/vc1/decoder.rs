@@ -443,8 +443,9 @@ impl Vc1Decoder {
             self.need_keyframe = false;
         }
         let last_ok = self.usable(&self.last_anchor);
+        let prev_ok = self.usable(&self.prev_anchor);
         if is_b && !self.ctx.is_bi {
-            if !last_ok {
+            if !(prev_ok || self.ctx.fcm == Vc1FrameCoding::Field) || !last_ok {
                 self.timestamps.drop_exact(pts_ns);
                 return;
             }
@@ -480,16 +481,13 @@ impl Vc1Decoder {
         }
         self.ctx.cur = picture;
         self.start_field();
-        let ok = body(&mut self.ctx);
-        if ok {
-            self.ctx.finish_picture();
-        }
+        let _ = body(&mut self.ctx);
+        self.ctx.finish_picture();
         self.ctx.fwd = None;
         self.ctx.bwd = None;
-        let mut picture = std::mem::replace(&mut self.ctx.cur, Vc1Picture::new(0, 0, 0, 0));
-        let pts = self.timestamps.pop_min();
-        picture.pts_ns = pts;
+        let picture = std::mem::replace(&mut self.ctx.cur, Vc1Picture::new(0, 0, 0, 0));
         if is_b {
+            let pts = self.timestamps.pop_min();
             if let Some(vp) = self.render_picture(&picture, pts, None) {
                 out.push(vp);
             }
@@ -501,7 +499,7 @@ impl Vc1Decoder {
 
     fn push_anchor(&mut self, picture: Vc1Picture, out: &mut Vec<VideoPicture>) {
         if let Some(held) = self.held_anchor.take() {
-            let held_pts = held.pts_ns;
+            let held_pts = self.timestamps.pop_min();
             if let Some(vp) = self.render_picture(&held, held_pts, None) {
                 out.push(vp);
             }
@@ -520,7 +518,6 @@ impl Vc1Decoder {
             picture.copy_as_skipped(&anchor);
             picture.repeat_frames = self.ctx.rptfrm;
             picture.repeat_field = self.ctx.rff;
-            picture.pts_ns = self.timestamps.pop_min();
             self.push_anchor(picture, out);
         } else {
             self.timestamps.drop_exact(pts_ns);
@@ -636,13 +633,13 @@ impl Vc1Decoder {
         let luma_map: Option<Vec<u8>> = if picture.range_reduced {
             Some(
                 (0..256)
-                    .map(|i| (((i as i32 - 128) << 1) + 128).clamp(0, 255) as u8)
+                    .map(|i| (((i - 128) << 1) + 128).clamp(0, 255) as u8)
                     .collect(),
             )
         } else {
             picture.range_map_y.map(|y| {
                 (0..256)
-                    .map(|i| ((((i as i32 - 128) * (y + 9) + 4) >> 3) + 128).clamp(0, 255) as u8)
+                    .map(|i| ((((i - 128) * (y + 9) + 4) >> 3) + 128).clamp(0, 255) as u8)
                     .collect()
             })
         };
@@ -651,7 +648,7 @@ impl Vc1Decoder {
         } else {
             picture.range_map_uv.map(|uv| {
                 (0..256)
-                    .map(|i| ((((i as i32 - 128) * (uv + 9) + 4) >> 3) + 128).clamp(0, 255) as u8)
+                    .map(|i| ((((i - 128) * (uv + 9) + 4) >> 3) + 128).clamp(0, 255) as u8)
                     .collect()
             })
         };
@@ -700,6 +697,7 @@ impl Vc1Decoder {
         Some(vp)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn frame_to_video_picture(
         &self,
         frame: &super::picture::Vc1Frame,
@@ -801,7 +799,7 @@ impl VideoDecoder for Vc1Decoder {
     fn flush(&mut self) -> Vec<VideoPicture> {
         let mut out = Vec::new();
         if let Some(held) = self.held_anchor.take() {
-            let pts = held.pts_ns;
+            let pts = self.timestamps.pop_min();
             if let Some(vp) = self.render_picture(&held, pts, None) {
                 out.push(vp);
             }
@@ -821,5 +819,29 @@ impl VideoDecoder for Vc1Decoder {
         self.ctx.cur = Vc1Picture::new(0, 0, 0, 0);
         self.timestamps.clear();
         self.need_keyframe = true;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bit_reader_decode_012_210() {
+        let mut buf = Vc1PacketBuffer::new();
+        // 0 -> 0, 10 -> 1, 11 -> 2 | 1 -> 0, 01 -> 1, 00 -> 2 => 0b0_10_11_1_01_00 = 0x5d, 0x00
+        buf.load(&[0b0101_1101, 0b0000_0000]);
+        assert_eq!(buf.decode012(), 0);
+        assert_eq!(buf.decode012(), 1);
+        assert_eq!(buf.decode012(), 2);
+        assert_eq!(buf.decode210(), 0);
+        assert_eq!(buf.decode210(), 1);
+        assert_eq!(buf.decode210(), 2);
+    }
+
+    #[test]
+    fn reject_oversized_dimensions() {
+        assert!(Vc1Decoder::new(true, false, &[], 8193, 144, None).is_none());
+        assert!(Vc1Decoder::new(false, false, &[0, 0, 0, 0], 0, 144, None).is_none());
     }
 }

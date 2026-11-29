@@ -16,7 +16,7 @@ impl Vc1Context {
     /// Applies any pending intensity-compensation operations (signalled in the picture header)
     /// to the forward reference or to the current frame's first field.
     pub fn apply_pending_intensity(&mut self) {
-        let ops: Vec<_> = self.pending_intensity.drain(..).collect();
+        let ops: Vec<_> = std::mem::take(&mut self.pending_intensity);
         for op in ops {
             let pic = if op.target == Vc1IntensityTarget::Forward {
                 self.fwd.as_mut()
@@ -34,17 +34,17 @@ impl Vc1Context {
     pub fn prepare_reference_maps(&mut self) {
         let down: [u8; 256] = {
             let mut t = [0u8; 256];
-            for i in 0..256usize {
+            for (i, slot) in t.iter_mut().enumerate() {
                 let v = ((i as i32 - 128) >> 1) + 128;
-                t[i] = v.clamp(0, 255) as u8;
+                *slot = v.clamp(0, 255) as u8;
             }
             t
         };
         let up: [u8; 256] = {
             let mut t = [0u8; 256];
-            for i in 0..256usize {
+            for (i, slot) in t.iter_mut().enumerate() {
                 let v = ((i as i32 - 128) << 1) + 128;
-                t[i] = v.clamp(0, 255) as u8;
+                *slot = v.clamp(0, 255) as u8;
             }
             t
         };
@@ -159,6 +159,10 @@ impl Vc1Context {
 
     /// Predicts a luma block from `ref_view` at integer sample position `(x,y)` with quarter-pel
     /// fractions `(fx,fy)`.  When `mspel` is set uses bicubic; otherwise halfpel.
+    ///
+    /// # Safety
+    /// Caller must ensure `dst` is valid for `size × size` bytes at `dst_stride`.
+    #[allow(clippy::too_many_arguments)]
     pub unsafe fn predict_luma(
         &mut self,
         ref_view: Vc1RefView,
@@ -209,6 +213,10 @@ impl Vc1Context {
     }
 
     /// Predicts a `w × h` chroma block.
+    ///
+    /// # Safety
+    /// Caller must ensure `dst` is valid for `w × h` bytes at `dst_stride`.
+    #[allow(clippy::too_many_arguments)]
     pub unsafe fn predict_chroma(
         &mut self,
         ref_view: Vc1RefView,

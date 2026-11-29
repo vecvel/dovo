@@ -86,7 +86,7 @@ impl Vc1Sprites {
                 _ => bits.skip(30 * count),
             }
             let count2 = bits.read(16);
-            if count2 > 10 || count2 < 0 {
+            if !(0..=10).contains(&count2) {
                 return None;
             }
             bits.skip(30 * count2);

@@ -343,10 +343,12 @@ impl WmvDecoder {
             matrix: track.colour.matrix.map(|v| v as i32),
             full_range: track.colour.full_range,
         };
-        if let (Some(dw), Some(dh)) = (track.display_width, track.display_height) {
-            if dw > 0 && dh > 0 && dw * (height) != dh * (width) {
-                dec.sar = reduced_sar((dw * height) as u64, (dh * width) as u64);
-            }
+        if let (Some(dw), Some(dh)) = (track.display_width, track.display_height)
+            && dw > 0
+            && dh > 0
+            && dw * height != dh * width
+        {
+            dec.sar = reduced_sar((dw * height) as u64, (dh * width) as u64);
         }
         Some(dec)
     }
@@ -1468,15 +1470,15 @@ impl WmvDecoder {
             }
         }
 
-        if ac_pred {
-            if let Some(source) = if from_top { ic } else { ia } {
-                let p = source * 16;
-                for i in 1..8 {
-                    let at = if from_top { i } else { i * 8 };
-                    let p_idx = p + if from_top { i } else { 7 + i };
-                    let sum = self.blocks[blk_base + at] as i32 + self.pred[p_idx];
-                    self.blocks[blk_base + at] = sum.clamp(i16::MIN as i32, i16::MAX as i32) as i16;
-                }
+        if ac_pred
+            && let Some(source) = if from_top { ic } else { ia }
+        {
+            let p = source * 16;
+            for i in 1..8 {
+                let at = if from_top { i } else { i * 8 };
+                let p_idx = p + if from_top { i } else { 7 + i };
+                let sum = self.blocks[blk_base + at] as i32 + self.pred[p_idx];
+                self.blocks[blk_base + at] = sum.clamp(i16::MIN as i32, i16::MAX as i32) as i16;
             }
         }
         for i in 1..8 {
@@ -1733,7 +1735,7 @@ mod tests {
     fn empty_and_invalid_packets_before_keyframe_are_safe() {
         let mut t = Track::default();
         t.codec_id = riff::VFW_CODEC_ID.to_string();
-        t.codec_private = Some(riff::vfw_header(b"WMV2", 64, 64, &[0x00, 0x00, 0x00, 0x01]));
+        t.codec_private = Some(riff::vfw_header(b"WMV2", 64, 64, &[0x00, 0x00, 0x01, 0x00]));
         let mut dec = WmvDecoder::from_track(&t).unwrap();
         assert!(dec.decode(&[], 0, None, false).is_empty());
         assert!(dec.decode(&[0xFF, 0x00], 40_000_000, None, false).is_empty());

@@ -7,6 +7,8 @@ use crate::kernels::{
 pub struct Vc1Transform;
 
 impl Vc1Transform {
+    /// # Safety
+    /// Caller must ensure `block` points to 64 `i16` values.
     #[inline]
     pub unsafe fn inverse8x8(block: *mut i16) {
         unsafe {
@@ -14,6 +16,8 @@ impl Vc1Transform {
         }
     }
 
+    /// # Safety
+    /// Caller must ensure `block` points to 64 `i16` values.
     #[inline]
     pub unsafe fn inverse8x4(block: *mut i16) {
         unsafe {
@@ -21,6 +25,8 @@ impl Vc1Transform {
         }
     }
 
+    /// # Safety
+    /// Caller must ensure `block` points to 64 `i16` values.
     #[inline]
     pub unsafe fn inverse4x8(block: *mut i16) {
         unsafe {
@@ -28,6 +34,8 @@ impl Vc1Transform {
         }
     }
 
+    /// # Safety
+    /// Caller must ensure `block` points to 64 `i16` values.
     #[inline]
     pub unsafe fn inverse4x4(block: *mut i16) {
         unsafe {
@@ -55,6 +63,8 @@ impl Vc1Transform {
         (17i32.wrapping_mul((17i32.wrapping_mul(dc).wrapping_add(4)) >> 3).wrapping_add(64)) >> 7
     }
 
+    /// # Safety
+    /// Caller must ensure `block` and `dst` are valid for `w × h` residual addition at `stride`.
     #[inline]
     pub unsafe fn add(block: *const i16, dst: *mut u8, stride: usize, w: i32, h: i32) {
         unsafe {
@@ -62,6 +72,8 @@ impl Vc1Transform {
         }
     }
 
+    /// # Safety
+    /// Caller must ensure `dst` is valid for `w × h` bytes at `stride`.
     #[inline]
     pub unsafe fn add_constant(value: i32, dst: *mut u8, stride: usize, w: i32, h: i32) {
         unsafe {
@@ -69,6 +81,8 @@ impl Vc1Transform {
         }
     }
 
+    /// # Safety
+    /// Caller must ensure `block` and `dst` are valid for an 8x8 block at `block_stride` and `stride`.
     #[inline]
     pub unsafe fn put(
         block: *const i16,
@@ -299,6 +313,8 @@ impl Vc1LegacyTransform {
         }
     }
 
+    /// # Safety
+    /// Caller must ensure `block` points to 64 `i16` values.
     #[inline]
     pub unsafe fn inverse8x8(block: *mut i16) {
         unsafe {
@@ -306,6 +322,8 @@ impl Vc1LegacyTransform {
         }
     }
 
+    /// # Safety
+    /// Caller must ensure `block` and `dst` are valid for `w × h` residual addition at `stride`.
     pub unsafe fn add(block: *mut i16, dst: *mut u8, stride: usize, w: i32, h: i32) {
         unsafe {
             if w == 8 && h == 8 {

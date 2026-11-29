@@ -70,7 +70,7 @@ impl Vc1Context {
         self.qscale[mbi] = quant.value as u8;
         self.field_tx[mbi] = u8::from(ft);
         self.mb_intra_bits[mbi] = 0x3F;
-        self.cbp_bits[mbi] = 0xFFFF_FF;
+        self.cbp_bits[mbi] = 0x00FF_FFFF;
         self.tt_bits[mbi] = 0;
         self.overlap_mb[mbi] = u8::from(self.seq.overlap && self.pq >= 9 && self.pict_type == Vc1PictureType::P);
         for n in 0..4usize {
@@ -99,17 +99,16 @@ impl Vc1Context {
         self.mark_inter_blocks();
         self.mb_intra_bits[mbi] = 0;
         self.overlap_mb[mbi] = 0;
-        let coeffs: bool;
-        if mode <= 5 {
+        let coeffs = if mode <= 5 {
             let (mut dx, mut dy, mut pred_flag) = (0, 0, 0);
             if mode & 1 != 0 { (dx, dy, pred_flag) = self.read_mv_data_interlaced(); }
             self.predict_mv(0, dx, dy, true, pred_flag, 0);
             self.mc_one_mv(0, false);
-            coeffs = mode & 2 == 0;
             let v0 = [self.cur_mv[0][0][0], self.cur_mv[0][0][1]];
             let bxy = self.block_index(self.mb_x as isize, self.mb_y as isize, 0);
             let opposite = self.mv_field[0][bxy] != 0;
             self.store_direct(v0, None, false, opposite);
+            mode & 2 == 0
         } else {
             let fv = match self.four_mv_vlc { Some(v) => v, None => return false };
             let pattern = self.bits.vlc(fv);
@@ -123,8 +122,8 @@ impl Vc1Context {
             self.mc_four_mv_chroma(0, &[false; 4]);
             let (tx, ty, dom) = self.dominant_luma_mv(0);
             self.store_direct([tx, ty], None, false, dom > 2);
-            coeffs = mode & 1 != 0;
-        }
+            mode & 1 != 0
+        };
         let mut cbp = 0i32;
         if coeffs {
             cbp = match self.read_interlaced_cbp() { Some(c) => c, None => return false };
@@ -149,8 +148,7 @@ impl Vc1Context {
         let mut dmv_x = [0i32; 2];
         let mut dmv_y = [0i32; 2];
         let mut pred_flag = [0i32; 2];
-        let coeffs: bool;
-        if mode <= 5 {
+        let coeffs = if mode <= 5 {
             let mut interp_mvp = false;
             if forward {
                 self.bmv_type = Vc1BType::Forward;
@@ -178,7 +176,7 @@ impl Vc1Context {
             } else {
                 self.mc_one_mv(if self.bmv_type == Vc1BType::Backward { 1 } else { 0 }, false);
             }
-            coeffs = mode & 2 == 0;
+            mode & 2 == 0
         } else {
             if forward { self.bmv_type = Vc1BType::Forward; } else { self.bmv_type = Vc1BType::Backward; }
             let fv = match self.four_mv_vlc { Some(v) => v, None => return false };
@@ -195,8 +193,8 @@ impl Vc1Context {
                 self.mc_four_mv_luma(n, dir, false);
             }
             self.mc_four_mv_chroma(dir, &[false; 4]);
-            coeffs = mode & 1 != 0;
-        }
+            mode & 1 != 0
+        };
         let mut cbp = 0i32;
         if coeffs {
             cbp = match self.read_interlaced_cbp() { Some(c) => c, None => return false };

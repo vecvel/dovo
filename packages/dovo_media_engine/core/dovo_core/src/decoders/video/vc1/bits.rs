@@ -152,14 +152,13 @@ impl Vc1PacketBuffer {
         }
     }
 
+    /// Reads 0 for `1`, 1 for `01`, 2 for `00`.
     #[inline]
     pub fn decode210(&mut self) -> i32 {
-        if self.bit() == 0 {
-            2
-        } else if self.bit() == 0 {
-            1
-        } else {
+        if self.bit() == 1 {
             0
+        } else {
+            2 - self.bit()
         }
     }
 
@@ -310,14 +309,13 @@ impl<'a> Vc1BitReader<'a> {
     }
 
     /// Reads 2 for `0`, 1 for `10`, 0 for `11`.
+    /// Reads 0 for `1`, 1 for `01`, 2 for `00`.
     #[inline]
     pub fn decode210(&mut self) -> i32 {
-        if self.bit() == 0 {
-            2
-        } else if self.bit() == 0 {
-            1
-        } else {
+        if self.bit() == 1 {
             0
+        } else {
+            2 - self.bit()
         }
     }
 
