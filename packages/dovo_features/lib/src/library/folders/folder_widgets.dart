@@ -284,6 +284,8 @@ class _LinkedFoldersGroupState extends ConsumerState<LinkedFoldersGroup> {
   Widget build(BuildContext context) {
     final state = ref.watch(libraryControllerProvider);
     final roots = state.roots;
+    // Linked folders are a desktop feature: hide the section on mobile unless roots already exist.
+    if (!canPickFolders && roots.isEmpty) return const SizedBox.shrink();
     return Column(
       key: const ValueKey('linked-folders-group'),
       crossAxisAlignment: CrossAxisAlignment.stretch,

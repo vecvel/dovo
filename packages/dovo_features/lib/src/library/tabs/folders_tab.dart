@@ -24,11 +24,14 @@ import '../filters/entry_widgets.dart';
 import '../filters/filter_providers.dart';
 import '../folders/folder_actions.dart';
 import '../folders/folder_widgets.dart';
+import '../home/home_destination_screen.dart';
 import '../home/home_grid.dart';
 import '../home/home_media_card.dart';
 import '../home/home_tab_host.dart' show homeTabTopInset;
 import '../library_format.dart';
+import '../library_providers.dart' show libraryControllerProvider;
 import '../library_widgets.dart';
+import '../media_picker.dart' show canPickFolders;
 
 /// Where the Folders tab is: the root, a Dovo folder, or Recently deleted.
 sealed class FoldersTabLocation {
@@ -93,6 +96,8 @@ class FoldersTab extends ConsumerStatefulWidget {
 
 class _FoldersTabState extends ConsumerState<FoldersTab> {
   FoldersTabLocation _at = const FoldersRoot();
+  FoldersTabLocation? _directEntry;
+  String? _lastTopBarSignature;
 
   @override
   void initState() {
@@ -100,6 +105,7 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
     final initial = ref.read(foldersTabInitialLocationProvider);
     if (initial != null) {
       _at = initial;
+      _directEntry = initial;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) ref.read(foldersTabInitialLocationProvider.notifier).set(null);
       });
@@ -110,69 +116,141 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
   /// The content width (the entries' card grid sizes its cells from it).
   double _contentWidth = 0;
 
-  void _go(FoldersTabLocation to) => setState(() => _at = to);
+  void _go(FoldersTabLocation to) => setState(() {
+        if (to is FoldersRoot) _directEntry = null;
+        _at = to;
+      });
 
   void _openFolder(FolderId? id) => _go(id == null ? const FoldersRoot() : FoldersInFolder(id));
+
+  bool _isSameLocation(FoldersTabLocation a, FoldersTabLocation? b) => switch ((a, b)) {
+        (FoldersRoot(), FoldersRoot()) => true,
+        (FoldersInFolder(id: final aId), FoldersInFolder(id: final bId)) => aId == bId,
+        (FoldersRecentlyDeleted(), FoldersRecentlyDeleted()) => true,
+        _ => false,
+      };
+
+  void _backFrom(FoldersTabLocation current, {FolderId? parentId}) {
+    if (_isSameLocation(current, _directEntry)) {
+      Navigator.of(context).maybePop();
+    } else if (parentId != null) {
+      _openFolder(parentId);
+    } else {
+      _go(const FoldersRoot());
+    }
+  }
+
+  void _syncTopBar(ValueNotifier<HomeDestinationTopBarData?>? scope, String signature, HomeDestinationTopBarData data) {
+    if (scope == null || _lastTopBarSignature == signature) return;
+    _lastTopBarSignature = signature;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _lastTopBarSignature != signature) return;
+      scope.value = data;
+    });
+  }
 
   DovoFolderActions get _actions => DovoFolderActions(context, ref);
 
   @override
   Widget build(BuildContext context) {
     final store = ref.watch(libraryStoreProvider);
+    final hasRoots = ref.watch(libraryControllerProvider.select((s) => s.roots.isNotEmpty));
+    final topBarScope = HomeDestinationTopBarScope.maybeOf(context);
+    final hostedInScreen = topBarScope != null;
     var at = _at;
     // A folder that went to Recently deleted (here or elsewhere) drops back to the root.
     if (at is FoldersInFolder && (store == null || ref.watch(libraryFolderPathProvider(at.id)).isEmpty)) {
       at = const FoldersRoot();
     }
     if (at is FoldersRecentlyDeleted && store == null) at = const FoldersRoot();
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final insets = dovoLibraryInsets(constraints.maxWidth);
-        final padding = insets.copyWith(top: homeTabTopInset, bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl);
-        _contentWidth = constraints.maxWidth - padding.horizontal;
-        final slivers = switch (at) {
-          FoldersRoot() => _root(store),
-          FoldersInFolder(:final id) => _folder(store!, id),
-          FoldersRecentlyDeleted() => _trash(store!),
-        };
-        return CustomScrollView(
-          key: PageStorageKey('folders-tab-${switch (at) {
-            FoldersRoot() => 'root',
-            FoldersInFolder(:final id) => id.value,
-            FoldersRecentlyDeleted() => 'trash',
-          }}'),
-          slivers: [for (final s in slivers) SliverPadding(padding: padding.copyWith(top: 0, bottom: 0), sliver: s)]
-            // The frame's header overlays the page's top.
-            ..insert(0, DovoFrameTopInsetSliver(extra: padding.top))
-            ..add(SliverToBoxAdapter(child: SizedBox(height: padding.bottom))),
-        );
+    final slivers = switch (at) {
+      FoldersRoot() => _root(store, hostedInScreen: hostedInScreen, hasRoots: hasRoots, topBarScope: topBarScope),
+      FoldersInFolder(:final id) => _folder(store!, id, hostedInScreen: hostedInScreen, topBarScope: topBarScope),
+      FoldersRecentlyDeleted() => _trash(store!, hostedInScreen: hostedInScreen, topBarScope: topBarScope),
+    };
+    return PopScope(
+      canPop: !hostedInScreen || at is FoldersRoot || _isSameLocation(at, _directEntry),
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (at is FoldersInFolder) {
+          final path = ref.read(libraryFolderPathProvider(at.id));
+          _openFolder(path.isEmpty ? null : path.last.parentId);
+        } else {
+          _go(const FoldersRoot());
+        }
       },
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final insets = dovoLibraryInsets(constraints.maxWidth);
+          final padding = insets.copyWith(top: homeTabTopInset, bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl);
+          _contentWidth = constraints.maxWidth - padding.horizontal;
+          return CustomScrollView(
+            key: PageStorageKey('folders-tab-${switch (at) {
+              FoldersRoot() => 'root',
+              FoldersInFolder(:final id) => id.value,
+              FoldersRecentlyDeleted() => 'trash',
+            }}'),
+            slivers: [for (final s in slivers) SliverPadding(padding: padding.copyWith(top: 0, bottom: 0), sliver: s)]
+              // The frame's header overlays the page's top.
+              ..insert(0, DovoFrameTopInsetSliver(extra: padding.top))
+              ..add(SliverToBoxAdapter(child: SizedBox(height: padding.bottom))),
+          );
+        },
+      ),
     );
   }
 
   // ---- Root: both groups ----
 
-  List<Widget> _root(LibraryStore? store) {
+  List<Widget> _root(
+    LibraryStore? store, {
+    required bool hostedInScreen,
+    required bool hasRoots,
+    ValueNotifier<HomeDestinationTopBarData?>? topBarScope,
+  }) {
+    final linkedVisible = canPickFolders || hasRoots;
+    final canCreateInTopBar = store != null && !store.readOnly && !linkedVisible;
+    _syncTopBar(
+      topBarScope,
+      'root|$linkedVisible|$canCreateInTopBar',
+      HomeDestinationTopBarData(
+        title: 'Folders',
+        subtitle: linkedVisible ? 'Your folders and linked folders' : 'Your folders',
+        actions: canCreateInTopBar
+            ? [
+                DovoIconButton(
+                  key: const ValueKey('folders-new-root'),
+                  icon: DovoIcons.folderAdd,
+                  variant: DovoIconButtonVariant.tonal,
+                  size: 44,
+                  tooltip: 'New folder',
+                  onPressed: () => _actions.createFolder(null),
+                ),
+              ]
+            : const [],
+      ),
+    );
     return [
       if (store != null) ...[
-        SliverToBoxAdapter(
-          child: DovoLibrarySectionHeader(
-            'Dovo folders',
-            prominent: true,
-            topSpacing: 0,
-            action: store.readOnly
-                ? null
-                : DovoButton.text(
-                    key: const ValueKey('folders-new-root'),
-                    label: 'New folder',
-                    size: DovoButtonSize.sm,
-                    onPressed: () => _actions.createFolder(null),
-                  ),
+        if (!hostedInScreen || linkedVisible)
+          SliverToBoxAdapter(
+            child: DovoLibrarySectionHeader(
+              'Dovo folders',
+              prominent: true,
+              topSpacing: 0,
+              action: store.readOnly
+                  ? null
+                  : DovoButton.text(
+                      key: const ValueKey('folders-new-root'),
+                      label: 'New folder',
+                      size: DovoButtonSize.sm,
+                      onPressed: () => _actions.createFolder(null),
+                    ),
+            ),
           ),
-        ),
         SliverToBoxAdapter(child: _dovoRootGroup()),
       ],
-      SliverToBoxAdapter(child: LinkedFoldersGroup(onOpenFolder: widget.onOpenFolder, onOpenPlayer: widget.onOpenPlayer)),
+      if (linkedVisible) SliverToBoxAdapter(child: LinkedFoldersGroup(onOpenFolder: widget.onOpenFolder, onOpenPlayer: widget.onOpenPlayer)),
     ];
   }
 
@@ -198,7 +276,12 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
 
   // ---- Inside a Dovo folder ----
 
-  List<Widget> _folder(LibraryStore store, FolderId id) {
+  List<Widget> _folder(
+    LibraryStore store,
+    FolderId id, {
+    required bool hostedInScreen,
+    ValueNotifier<HomeDestinationTopBarData?>? topBarScope,
+  }) {
     final path = ref.watch(libraryFolderPathProvider(id));
     final folder = path.last;
     final subfolders = ref.watch(libraryChildFoldersProvider(id));
@@ -215,44 +298,75 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
       if (subfolders.isNotEmpty) formatCount(subfolders.length, 'folder'),
       formatCount(entries.length, 'file'),
     ].join(' · ');
-    return [
-      SliverToBoxAdapter(child: FolderBreadcrumbs(path: path, onSelect: _openFolder)),
-      SliverToBoxAdapter(
-        child: Row(
-          children: [
-            DovoIconButton(
-              key: const ValueKey('folders-up'),
-              icon: DovoIcons.back,
-              variant: DovoIconButtonVariant.plain,
-              size: 44,
-              tooltip: 'Back',
-              onPressed: () => _openFolder(folder.parentId),
-            ),
-            const SizedBox(width: DovoSpacing.xs),
-            Expanded(
-              child: Semantics(
-                header: true,
-                child: Text(folder.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: DovoTextStyles.title),
-              ),
-            ),
-            if (writable)
-              DovoIconButton(
-                key: const ValueKey('folders-new-here'),
-                icon: DovoIcons.folderAdd,
-                variant: DovoIconButtonVariant.tonal,
-                size: 44,
-                tooltip: 'New folder',
-                onPressed: () => _actions.createFolder(id),
-              ),
-          ],
-        ),
+    final location = FoldersInFolder(id);
+    final isDirect = _isSameLocation(location, _directEntry);
+    _syncTopBar(
+      topBarScope,
+      'folder|${id.value}|${folder.name}|$summary|$writable|$isDirect|${folder.parentId?.value}',
+      HomeDestinationTopBarData(
+        title: folder.name,
+        subtitle: summary,
+        backKey: const ValueKey('folders-up'),
+        onBack: () => _backFrom(location, parentId: folder.parentId),
+        actions: writable
+            ? [
+                DovoIconButton(
+                  key: const ValueKey('folders-new-here'),
+                  icon: DovoIcons.folderAdd,
+                  variant: DovoIconButtonVariant.tonal,
+                  size: 44,
+                  tooltip: 'New folder',
+                  onPressed: () => _actions.createFolder(id),
+                ),
+              ]
+            : const [],
       ),
+    );
+    return [
       SliverToBoxAdapter(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(4, DovoSpacing.xs, 0, DovoSpacing.md),
-          child: Text(summary, maxLines: 1, overflow: TextOverflow.ellipsis, style: DovoTextStyles.caption),
+          padding: EdgeInsets.only(bottom: hostedInScreen ? DovoSpacing.md : 0),
+          child: FolderBreadcrumbs(path: path, onSelect: _openFolder),
         ),
       ),
+      if (!hostedInScreen) ...[
+        SliverToBoxAdapter(
+          child: Row(
+            children: [
+              DovoIconButton(
+                key: const ValueKey('folders-up'),
+                icon: DovoIcons.back,
+                variant: DovoIconButtonVariant.plain,
+                size: 44,
+                tooltip: 'Back',
+                onPressed: () => _openFolder(folder.parentId),
+              ),
+              const SizedBox(width: DovoSpacing.xs),
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(folder.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: DovoTextStyles.title),
+                ),
+              ),
+              if (writable)
+                DovoIconButton(
+                  key: const ValueKey('folders-new-here'),
+                  icon: DovoIcons.folderAdd,
+                  variant: DovoIconButtonVariant.tonal,
+                  size: 44,
+                  tooltip: 'New folder',
+                  onPressed: () => _actions.createFolder(id),
+                ),
+            ],
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(4, DovoSpacing.xs, 0, DovoSpacing.md),
+            child: Text(summary, maxLines: 1, overflow: TextOverflow.ellipsis, style: DovoTextStyles.caption),
+          ),
+        ),
+      ],
       if (subfolders.isEmpty && entries.isEmpty)
         const SliverToBoxAdapter(
           child: DovoInlineEmpty(
@@ -296,7 +410,11 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
 
   // ---- Recently deleted ----
 
-  List<Widget> _trash(LibraryStore store) {
+  List<Widget> _trash(
+    LibraryStore store, {
+    required bool hostedInScreen,
+    ValueNotifier<HomeDestinationTopBarData?>? topBarScope,
+  }) {
     final items = ref.watch(recentlyDeletedProvider);
     final usage = ref.watch(libraryStorageUsageProvider) ?? LibraryStorageUsage.empty;
     final now = store.now();
@@ -304,41 +422,65 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
     final summary = items.isEmpty
         ? 'Nothing here'
         : '${formatCount(items.length, 'item')} · ${formatFileSize(usage.trashedBytes)} · kept for 30 days';
+    const location = FoldersRecentlyDeleted();
+    final isDirect = _isSameLocation(location, _directEntry);
+    _syncTopBar(
+      topBarScope,
+      'trash|${items.length}|$summary|$writable|$isDirect',
+      HomeDestinationTopBarData(
+        title: 'Recently deleted',
+        subtitle: summary,
+        backKey: const ValueKey('folders-up'),
+        onBack: () => _backFrom(location),
+        actions: writable && items.isNotEmpty
+            ? [
+                DovoButton.ghost(
+                  key: const ValueKey('recently-deleted-empty-now'),
+                  label: 'Empty now',
+                  size: DovoButtonSize.sm,
+                  onPressed: _actions.emptyNow,
+                ),
+              ]
+            : const [],
+      ),
+    );
     return [
-      SliverToBoxAdapter(
-        child: Row(
-          children: [
-            DovoIconButton(
-              key: const ValueKey('folders-up'),
-              icon: DovoIcons.back,
-              variant: DovoIconButtonVariant.plain,
-              size: 44,
-              tooltip: 'Back',
-              onPressed: () => _go(const FoldersRoot()),
-            ),
-            const SizedBox(width: DovoSpacing.xs),
-            Expanded(
-              child: Semantics(
-                header: true,
-                child: Text('Recently deleted', maxLines: 1, overflow: TextOverflow.ellipsis, style: DovoTextStyles.title),
+      if (!hostedInScreen) ...[
+        SliverToBoxAdapter(
+          child: Row(
+            children: [
+              DovoIconButton(
+                key: const ValueKey('folders-up'),
+                icon: DovoIcons.back,
+                variant: DovoIconButtonVariant.plain,
+                size: 44,
+                tooltip: 'Back',
+                onPressed: () => _go(const FoldersRoot()),
               ),
-            ),
-            if (writable && items.isNotEmpty)
-              DovoButton.ghost(
-                key: const ValueKey('recently-deleted-empty-now'),
-                label: 'Empty now',
-                size: DovoButtonSize.sm,
-                onPressed: _actions.emptyNow,
+              const SizedBox(width: DovoSpacing.xs),
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text('Recently deleted', maxLines: 1, overflow: TextOverflow.ellipsis, style: DovoTextStyles.title),
+                ),
               ),
-          ],
+              if (writable && items.isNotEmpty)
+                DovoButton.ghost(
+                  key: const ValueKey('recently-deleted-empty-now'),
+                  label: 'Empty now',
+                  size: DovoButtonSize.sm,
+                  onPressed: _actions.emptyNow,
+                ),
+            ],
+          ),
         ),
-      ),
-      SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(4, DovoSpacing.xs, 0, DovoSpacing.md),
-          child: Text(summary, maxLines: 2, overflow: TextOverflow.ellipsis, style: DovoTextStyles.caption),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(4, DovoSpacing.xs, 0, DovoSpacing.md),
+            child: Text(summary, maxLines: 2, overflow: TextOverflow.ellipsis, style: DovoTextStyles.caption),
+          ),
         ),
-      ),
+      ],
       if (items.isEmpty)
         const SliverToBoxAdapter(
           child: DovoInlineEmpty(

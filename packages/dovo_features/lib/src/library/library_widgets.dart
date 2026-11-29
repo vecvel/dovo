@@ -1156,12 +1156,14 @@ class DovoLibraryTopBar extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.onBack,
+    this.backKey,
     this.actions = const [],
   });
 
   final String title;
   final String? subtitle;
   final VoidCallback? onBack;
+  final Key? backKey;
   final List<Widget> actions;
 
   @override
@@ -1180,6 +1182,7 @@ class DovoLibraryTopBar extends StatelessWidget {
             children: [
               if (onBack != null)
                 DovoIconButton(
+                  key: backKey,
                   icon: DovoIcons.back,
                   iconSize: DovoIconSizes.md,
                   tooltip: 'Back',

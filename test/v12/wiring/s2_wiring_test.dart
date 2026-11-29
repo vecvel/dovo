@@ -27,6 +27,7 @@ import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/library/desktop/desktop_drop_target.dart';
 import 'package:dovo_features/src/library/file_actions/file_actions.dart';
 import 'package:dovo_features/src/library/files/library_store_providers.dart';
+import 'package:dovo_features/src/library/media_picker.dart' as media_picker;
 import 'package:dovo_features/src/library/home/home_tab_host.dart' show HomeTabHost;
 import 'package:dovo_features/src/library/import/import_pickers.dart';
 import 'package:dovo_features/src/library/import/import_providers.dart';
@@ -328,6 +329,8 @@ void main() {
 
     testWidgets('Home exposes Dovo Folders section + See all and Recently deleted without linked desktop folders', (tester) async {
       useSurface(tester, const TestSurface(Size(390, 1400), 1.0));
+      media_picker.canPickFoldersOverride = false;
+      addTearDown(() => media_picker.canPickFoldersOverride = null);
       late FolderId trips;
       final app = await _pumpApp(tester, seed: (lib) async {
         await _seedMixed(lib, tester);
@@ -341,27 +344,48 @@ void main() {
       expect(find.descendant(of: homeFolders, matching: find.byKey(const ValueKey('recently-deleted-row'))), findsOneWidget);
       expect(find.byKey(const ValueKey('home-folders-see-all')), findsOneWidget);
 
-      // Tapping a Dovo folder on Home opens FoldersTab directly inside that folder.
+      // Tapping a Dovo folder on Home opens FoldersTab directly inside that folder with a single titlebar.
       final tripsRow = find.descendant(of: homeFolders, matching: find.byKey(ValueKey('dovo-folder-${trips.value}')));
       await tester.ensureVisible(tripsRow);
       await tester.pump();
       await tester.tap(tripsRow);
       await pumpFrames(tester, count: 8);
-      expect(find.byKey(homeDestinationScreenKey(HomeDestination.folders)), findsOneWidget);
+      final screen = find.byKey(homeDestinationScreenKey(HomeDestination.folders));
+      expect(screen, findsOneWidget);
+      expect(find.descendant(of: screen, matching: find.tooltip('Back')), findsOneWidget);
+      final topBar = find.byKey(const ValueKey('home-screen-top-bar-folders'));
+      expect(find.descendant(of: topBar, matching: find.text('Trips')), findsOneWidget);
       expect(find.byKey(const ValueKey('folder-breadcrumbs')), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('folders-up')).last);
+      // Tapping Back pops straight back to Home in one tap.
+      await tester.tap(find.byKey(const ValueKey('folders-up')));
       await pumpFrames(tester, count: 8);
-      await tester.tap(find.tooltip('Back').last);
-      await pumpFrames(tester, count: 8);
+      expect(screen, findsNothing);
 
-      // Tapping See all on Home opens FoldersTab root.
+      // Tapping See all on Home opens FoldersTab root without Linked folders on mobile.
       final seeAll = find.byKey(const ValueKey('home-folders-see-all'));
       await tester.ensureVisible(seeAll);
       await tester.pump();
       await tester.tap(seeAll);
       await pumpFrames(tester, count: 8);
-      expect(find.byKey(homeDestinationScreenKey(HomeDestination.folders)), findsOneWidget);
+      expect(screen, findsOneWidget);
+      expect(find.text('Linked folders'), findsNothing);
+      expect(find.descendant(of: topBar, matching: find.text('Your folders')), findsOneWidget);
       expect(find.byKey(const ValueKey('folders-new-root')), findsOneWidget);
+
+      // Entering a folder from Folders root updates the single titlebar instead of nesting a second Back bar.
+      await tester.tap(find.byKey(ValueKey('dovo-folder-${trips.value}')));
+      await pumpFrames(tester, count: 8);
+      expect(find.descendant(of: screen, matching: find.tooltip('Back')), findsOneWidget);
+      expect(find.descendant(of: topBar, matching: find.text('Trips')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('folders-up')));
+      await pumpFrames(tester, count: 8);
+      expect(find.descendant(of: topBar, matching: find.text('Folders')), findsOneWidget);
+
+      // Entering Recently deleted also uses one single titlebar.
+      await tester.tap(find.byKey(const ValueKey('recently-deleted-row')));
+      await pumpFrames(tester, count: 8);
+      expect(find.descendant(of: screen, matching: find.tooltip('Back')), findsOneWidget);
+      expect(find.descendant(of: topBar, matching: find.text('Recently deleted')), findsOneWidget);
       await app.dispose();
     });
 
