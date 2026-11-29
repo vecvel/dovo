@@ -160,7 +160,13 @@ void main() {
       ? Directory('${cache.path}/links').listSync()
       : const [];
 
-  Future<void> pumpOpener(WidgetTester tester, String link, {required LinkProbe probe, LinkFetcher? fetcher}) async {
+  Future<void> pumpOpener(
+    WidgetTester tester,
+    String link, {
+    required LinkProbe probe,
+    LinkFetcher? fetcher,
+    String? targetVideoPlaylist,
+  }) async {
     useSurface(tester, librarySurfaces[2]);
     final env = await LibraryTestEnv.create();
     await tester.pumpWidget(libraryTestApp(
@@ -169,7 +175,13 @@ void main() {
         builder: (context, ref, _) => Center(
           child: GestureDetector(
             key: const ValueKey('open'),
-            onTap: () => openAnyLink(context, ref.read, MediaUrl.tryParseLink(link)!, play: played.add),
+            onTap: () => openAnyLink(
+              context,
+              ref.read,
+              MediaUrl.tryParseLink(link)!,
+              play: played.add,
+              targetVideoPlaylist: targetVideoPlaylist,
+            ),
             child: const SizedBox(width: 80, height: 40, child: Text('open')),
           ),
         ),
@@ -355,6 +367,73 @@ void main() {
       await tester.pumpAndSettle();
       expect(cacheFolders(), isEmpty);
     });
+
+    testWidgets('playlist mode rejects photos, documents, audio, and archives without videos without opening them',
+        (tester) async {
+      final fetcher = _FakeFetcher(bytes: const [1, 2, 3]);
+      await pumpOpener(
+        tester,
+        'https://example.com/photo',
+        probe: _FakeProbe(type: 'image/jpeg', head: const [0xFF, 0xD8, 0xFF]),
+        fetcher: fetcher,
+        targetVideoPlaylist: 'Mix',
+      );
+      expect(find.text("Can't add to Video Playlist"), findsOneWidget);
+      expect(find.textContaining('photo'), findsWidgets);
+      expect(fetcher.destinations, isEmpty);
+      expect(played, isEmpty);
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      await pumpOpener(
+        tester,
+        'https://example.com/manual',
+        probe: _FakeProbe(type: 'application/pdf'),
+        fetcher: fetcher,
+        targetVideoPlaylist: 'Mix',
+      );
+      expect(find.text("Can't add to Video Playlist"), findsOneWidget);
+      expect(find.textContaining('document'), findsWidgets);
+      expect(fetcher.destinations, isEmpty);
+      expect(documents.opened, isEmpty);
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      final docZip = _testVideoZip('notes.pdf', List<int>.filled(512, 0x25));
+      late HttpServer server;
+      await tester.runAsync(() async {
+        server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        server.listen((req) async {
+          req.response.statusCode = HttpStatus.ok;
+          req.response.headers.contentLength = docZip.length;
+          req.response.add(docZip);
+          await req.response.close();
+        });
+      });
+      addTearDown(() => tester.runAsync(() => server.close(force: true)));
+
+      await HttpOverrides.runWithHttpOverrides(
+        () async {
+          await pumpOpener(
+            tester,
+            'http://127.0.0.1:${server.port}/docs.zip',
+            probe: _FakeProbe(type: 'application/zip'),
+            fetcher: _FakeFetcher(bytes: docZip),
+            targetVideoPlaylist: 'Mix',
+          );
+          for (var i = 0; i < 10 && find.text("Can't add to Video Playlist").evaluate().isEmpty; i++) {
+            await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+            await pumpFrames(tester, count: 3);
+          }
+        },
+        _RealHttpOverrides(),
+      );
+      expect(find.text("Can't add to Video Playlist"), findsOneWidget);
+      expect(find.textContaining("doesn't contain any playable videos"), findsOneWidget);
+      expect(cacheFolders(), isEmpty);
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+    });
   });
 
   group('progress', () {
@@ -381,6 +460,32 @@ void main() {
       expect(find.byKey(const ValueKey('link-progress')), findsNothing);
       expect(documents.opened, isEmpty);
       expect(cacheFolders(), isEmpty);
+    });
+
+    testWidgets('shows In background even when probe exceeds progress delay before download begins',
+        (tester) async {
+      final probeWait = Completer<void>();
+      final fetcher = _FakeFetcher(hang: true);
+      await pumpOpener(
+        tester,
+        'https://example.com/slow.pdf',
+        probe: _FakeProbe(type: 'application/pdf', wait: probeWait),
+        fetcher: fetcher,
+      );
+      // Allow the 300ms dialog timer to fire while still in "Opening link" (before download sets onBackground).
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Opening link'), findsOneWidget);
+      expect(find.widgetWithText(DovoButton, 'In background'), findsNothing);
+
+      probeWait.complete();
+      await pumpFrames(tester, count: 4);
+      expect(find.text('Downloading'), findsOneWidget);
+      expect(find.widgetWithText(DovoButton, 'In background'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(DovoButton, 'In background'));
+      await pumpFrames(tester, count: 4);
+      expect(find.byKey(const ValueKey('link-progress')), findsNothing);
+      expect(fetcher.last!.cancelled, isFalse);
     });
   });
 

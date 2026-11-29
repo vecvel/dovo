@@ -170,4 +170,18 @@ void main() {
     expect(inspection.audio.single.kind, FileKind.audio);
     expect(totalSent, lessThanOrEqualTo(zipBytes.length));
   });
+
+  test('inspects ZIP when EOCD is followed by trailing zero padding', () async {
+    final baseZip = _buildTestZip([
+      (name: 'ep01.mkv', data: utf8.encode('mkv-stream'), deflate: false, encrypted: false),
+    ]);
+    final paddedZip = Uint8List.fromList([...baseZip, 0, 0, 0, 0]);
+    final source = MemoryZipByteSource(paddedZip);
+    addTearDown(source.close);
+
+    final inspection = await ZipInspector.inspect(source, archiveName: 'padded.zip');
+    expect(inspection.onlyVideos, isTrue);
+    expect(inspection.allVideosStored, isTrue);
+    expect(inspection.orderedVideos.single.fileName, 'ep01.mkv');
+  });
 }

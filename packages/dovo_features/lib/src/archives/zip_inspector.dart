@@ -490,13 +490,13 @@ final class ZipInspector {
     var tailSize = math.min(totalLength, _quickTailBytes);
     var tailOffset = totalLength - tailSize;
     var tail = await source.readRange(tailOffset, tailSize);
-    var eocdRel = _findEocdOffset(tail);
+    var eocdRel = _findEocdOffset(tail, tailOffset: tailOffset);
 
     if (eocdRel < 0 && tailSize < math.min(totalLength, _maxTailBytes)) {
       tailSize = math.min(totalLength, _maxTailBytes);
       tailOffset = totalLength - tailSize;
       tail = await source.readRange(tailOffset, tailSize);
-      eocdRel = _findEocdOffset(tail);
+      eocdRel = _findEocdOffset(tail, tailOffset: tailOffset);
     }
     if (eocdRel < 0) {
       throw const ZipInspectException('End of Central Directory not found');
@@ -588,14 +588,40 @@ final class ZipInspector {
     return builder.takeBytes();
   }
 
-  static int _findEocdOffset(Uint8List tail) {
+  static int _findEocdOffset(Uint8List tail, {required int tailOffset}) {
     final view = ByteData.sublistView(tail);
+    // Pass 1: exact standard EOCD ending flush with EOF.
     for (var i = tail.length - 22; i >= 0; i--) {
       if (view.getUint32(i, Endian.little) == _eocdSignature) {
         final commentLen = view.getUint16(i + 20, Endian.little);
         if (i + 22 + commentLen == tail.length) {
           return i;
         }
+      }
+    }
+    // Pass 2: tolerate trailing zero-padding bytes after EOCD (seen in some
+    // multipart/CDN uploads) if Central Directory bounds or ZIP64 locator align.
+    for (var i = tail.length - 22; i >= 0; i--) {
+      if (view.getUint32(i, Endian.little) != _eocdSignature) continue;
+      final commentLen = view.getUint16(i + 20, Endian.little);
+      final eocdEnd = i + 22 + commentLen;
+      if (eocdEnd >= tail.length) continue;
+      var trailingAllZero = true;
+      for (var k = eocdEnd; k < tail.length; k++) {
+        if (tail[k] != 0) {
+          trailingAllZero = false;
+          break;
+        }
+      }
+      if (!trailingAllZero) continue;
+      final eocdAbsOffset = tailOffset + i;
+      final cdSize = view.getUint32(i + 12, Endian.little);
+      final cdOffset = view.getUint32(i + 16, Endian.little);
+      final hasZip64Locator = i >= 20 &&
+          view.getUint32(i - 20, Endian.little) == _zip64LocatorSignature;
+      final validStandardCd = cdOffset + cdSize <= eocdAbsOffset;
+      if (hasZip64Locator || validStandardCd) {
+        return i;
       }
     }
     return -1;

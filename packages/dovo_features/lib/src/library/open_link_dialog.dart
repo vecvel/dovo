@@ -29,11 +29,6 @@ Future<MediaRef?> showDovoOpenLinkDialog(BuildContext context) async =>
     ))
         ?.media;
 
-/// Asks for a stream or video link to add to a video playlist; resolves to the parsed playable ref
-/// ([MediaUrl.tryParse]), or null when cancelled.
-Future<MediaRef?> showDovoAddLinkDialog(BuildContext context) async =>
-    (await showDovoAddLinkOptionsDialog(context, offerSaveToDovo: false))?.media;
-
 /// Asks for a stream or video link (or archive link) to add to a video playlist, optionally
 /// letting the user choose to download & save a local copy into Dovo Library.
 Future<DovoAddLinkChoice?> showDovoAddLinkOptionsDialog(

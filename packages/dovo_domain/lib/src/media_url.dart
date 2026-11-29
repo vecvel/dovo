@@ -18,13 +18,6 @@ class MediaUrl {
 
   static const archiveExtensions = {'zip', 'rar', 'tar', 'gz', '7z', 'bz2', 'cbz'};
 
-  /// True when [uri]'s final segment ends with a known archive extension.
-  static bool isArchiveUri(Uri uri) {
-    final seg = uri.pathSegments.where((s) => s.isNotEmpty).lastOrNull;
-    if (seg == null || !seg.contains('.')) return false;
-    return archiveExtensions.contains(seg.split('.').last.toLowerCase());
-  }
-
   static const _unsupportedExtensions = {
     'html', 'htm', 'php', 'asp', 'aspx', 'jsp',
     'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'json', 'xml',

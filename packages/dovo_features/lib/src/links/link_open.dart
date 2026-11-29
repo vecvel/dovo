@@ -106,8 +106,25 @@ MediaRef? incomingLinkOf(String raw) {
 
 /// Opens [link] (a ref from [MediaUrl.tryParseLink]) in the viewer for its kind. Videos, audio
 /// and streams go to [play] (as the 1.1 link path did).
-Future<void> openAnyLink(BuildContext context, LinkReader read, MediaRef link, {required void Function(MediaRef media) play}) async {
-  if (!link.isRemote) return _openLocal(context, read, link, play: play);
+///
+/// When [targetVideoPlaylist] is non-null, verifies that the link resolves to a playable video or a
+/// video-containing ZIP archive instead of opening photos, documents, or non-video archives.
+Future<void> openAnyLink(
+  BuildContext context,
+  LinkReader read,
+  MediaRef link, {
+  required void Function(MediaRef media) play,
+  String? targetVideoPlaylist,
+}) async {
+  if (!link.isRemote) {
+    return _openLocal(
+      context,
+      read,
+      link,
+      play: play,
+      targetVideoPlaylist: targetVideoPlaylist,
+    );
+  }
   final uri = Uri.tryParse(link.pathOrUri);
   if (uri == null) return;
   final rootNav = Navigator.of(context, rootNavigator: true);
@@ -116,12 +133,26 @@ Future<void> openAnyLink(BuildContext context, LinkReader read, MediaRef link, {
     final resolution = await progress.guard(resolveLink(uri, probe: read(linkProbeProvider)));
     if (resolution == null || !context.mounted) return;
     switch (resolution.kind) {
-      case LinkKind.video || LinkKind.audio:
+      case LinkKind.video:
         progress.close();
+        play(link);
+      case LinkKind.audio:
+        progress.close();
+        if (targetVideoPlaylist != null) {
+          if (context.mounted) {
+            await _showNotPlayableForPlaylist(
+              context,
+              message: 'This link is audio only. A Video Playlist only plays videos and streams.',
+            );
+          }
+          return;
+        }
         play(link);
       case LinkKind.unknown:
         progress.close();
-        if (context.mounted && await _showProblem(context, resolution)) play(link);
+        if (context.mounted && await _showProblem(context, resolution, playlistMode: targetVideoPlaylist != null)) {
+          play(link);
+        }
       case LinkKind.image || LinkKind.document:
         final resolvedUri = resolution.finalUri ?? uri;
         final lowerName = (resolution.fileName ?? '').toLowerCase();
@@ -129,6 +160,18 @@ Future<void> openAnyLink(BuildContext context, LinkReader read, MediaRef link, {
             (resolution.mimeType == 'application/zip' ||
                 lowerName.endsWith('.zip') ||
                 lowerName.endsWith('.cbz'));
+        if (targetVideoPlaylist != null && !isZipArchive) {
+          progress.close();
+          if (context.mounted) {
+            await _showNotPlayableForPlaylist(
+              context,
+              message: resolution.kind == LinkKind.image
+                  ? 'This link is a photo. Video Playlists only play videos and streams, not photos or documents.'
+                  : 'This link is a document. Video Playlists only play videos and streams, not photos or documents.',
+            );
+          }
+          return;
+        }
         if (isZipArchive) {
           final name = resolution.fileName ?? 'Archive.zip';
           progress.checkingArchive(name);
@@ -140,31 +183,45 @@ Future<void> openAnyLink(BuildContext context, LinkReader read, MediaRef link, {
               ZipInspector.inspect(remoteSource, archiveName: name),
             );
             if (!context.mounted) return;
-            if (inspection != null && inspection.entries.isNotEmpty) {
-              handedToSheet = true;
-              progress.close();
-              await openArchiveInspector(
-                context,
-                remoteUri: resolvedUri,
-                archiveName: name,
-                initialSource: remoteSource,
-                initialInspection: inspection,
-                onDownloadRemoteArchive: () {
-                  final downloadCtx = rootNav.mounted ? rootNav.context : context;
-                  if (!downloadCtx.mounted) return;
-                  final dlProgress = _LinkProgress(downloadCtx)..start();
-                  unawaited(_downloadAndOpenLinkFile(
-                    downloadCtx,
-                    rootNav,
-                    read,
-                    dlProgress,
-                    link: link,
-                    uri: resolvedUri,
-                    resolution: resolution,
-                  ));
-                },
-              );
-              return;
+            if (inspection != null) {
+              if (targetVideoPlaylist != null && !inspection.hasVideos) {
+                progress.close();
+                if (context.mounted) {
+                  await _showNotPlayableForPlaylist(
+                    context,
+                    message: "This archive doesn't contain any playable videos. Video Playlists only play videos, not documents or photos.",
+                  );
+                }
+                return;
+              }
+              if (inspection.entries.isNotEmpty) {
+                handedToSheet = true;
+                progress.close();
+                await openArchiveInspector(
+                  context,
+                  remoteUri: resolvedUri,
+                  archiveName: name,
+                  targetVideoPlaylist: targetVideoPlaylist,
+                  initialSource: remoteSource,
+                  initialInspection: inspection,
+                  onDownloadRemoteArchive: () {
+                    final downloadCtx = rootNav.mounted ? rootNav.context : context;
+                    if (!downloadCtx.mounted) return;
+                    final dlProgress = _LinkProgress(downloadCtx)..start();
+                    unawaited(_downloadAndOpenLinkFile(
+                      downloadCtx,
+                      rootNav,
+                      read,
+                      dlProgress,
+                      link: link,
+                      uri: resolvedUri,
+                      resolution: resolution,
+                      targetVideoPlaylist: targetVideoPlaylist,
+                    ));
+                  },
+                );
+                return;
+              }
             }
           } catch (_) {
             // Range unsupported, CDN altered bytes, redirect issue, or non-standard ZIP:
@@ -185,6 +242,7 @@ Future<void> openAnyLink(BuildContext context, LinkReader read, MediaRef link, {
           link: link,
           uri: resolvedUri,
           resolution: resolution,
+          targetVideoPlaylist: targetVideoPlaylist,
         );
     }
   } finally {
@@ -200,6 +258,7 @@ Future<void> _downloadAndOpenLinkFile(
   required MediaRef link,
   required Uri uri,
   required LinkResolution resolution,
+  String? targetVideoPlaylist,
 }) async {
   final dir = newLinkCacheFolder(read(linkCacheDirectoryProvider));
   final name = resolution.fileName ?? 'Download';
@@ -210,7 +269,6 @@ Future<void> _downloadAndOpenLinkFile(
   var latestReceived = 0;
   int? latestTotal = resolution.sizeBytes;
 
-  progress.downloading(name, resolution.sizeBytes);
   final task = read(linkFetcherProvider).start(
     uri,
     File('${dir.path}/$name'),
@@ -247,6 +305,7 @@ Future<void> _downloadAndOpenLinkFile(
       ownedCacheFolder: dir,
     );
   };
+  progress.downloading(name, resolution.sizeBytes, canBackground: true);
 
   try {
     final File? fetched;
@@ -289,6 +348,7 @@ Future<void> _downloadAndOpenLinkFile(
           file,
           kind: resolution.kind,
           ownedCacheDir: dir,
+          targetVideoPlaylist: targetVideoPlaylist,
         ),
       );
       final toastCtx = context.mounted ? context : (rootNav.mounted ? rootNav.context : null);
@@ -310,6 +370,7 @@ Future<void> _downloadAndOpenLinkFile(
       file,
       kind: resolution.kind,
       ownedCacheDir: dir,
+      targetVideoPlaylist: targetVideoPlaylist,
     );
   } finally {
     progress.close();
@@ -325,22 +386,74 @@ Future<bool> _presentDownloadedLinkFile(
   LinkFile file, {
   required LinkKind kind,
   Directory? ownedCacheDir,
+  String? targetVideoPlaylist,
 }) async {
   final saves = _Saves();
   try {
     if (kind == LinkKind.image) {
+      if (targetVideoPlaylist != null) {
+        await _showNotPlayableForPlaylist(
+          context,
+          message: 'This link is a photo. Video Playlists only play videos and streams, not photos or documents.',
+        );
+        return false;
+      }
       await _openImage(context, read, file, saves: saves);
       return false;
     }
     final lower = file.name.toLowerCase();
     if (lower.endsWith('.zip') || lower.endsWith('.cbz') || file.mimeType == 'application/zip') {
-      return await openArchiveInspector(
+      final localFile = File(file.path);
+      final localSource = LocalFileZipByteSource(localFile);
+      ZipInspection? localInspection;
+      var handedToSheet = false;
+      try {
+        localInspection = await ZipInspector.inspect(localSource, archiveName: file.name);
+        if (!context.mounted) return false;
+        if (targetVideoPlaylist != null && !localInspection.hasVideos) {
+          await localSource.close();
+          if (ownedCacheDir != null) deleteLinkCacheFolder(ownedCacheDir);
+          await _showNotPlayableForPlaylist(
+            context,
+            message: "This archive doesn't contain any playable videos. Video Playlists only play videos, not documents or photos.",
+          );
+          return false;
+        }
+        handedToSheet = true;
+        return await openArchiveInspector(
+          context,
+          localFile: localFile,
+          archiveName: file.name,
+          targetVideoPlaylist: targetVideoPlaylist,
+          initialSource: localSource,
+          initialInspection: localInspection,
+          onProxyReleased:
+              ownedCacheDir != null ? () => deleteLinkCacheFolder(ownedCacheDir) : null,
+        );
+      } catch (_) {
+        if (handedToSheet) rethrow;
+        // Fall through to sheet error state if inspection fails unexpectedly.
+        if (!context.mounted) return false;
+        return await openArchiveInspector(
+          context,
+          localFile: localFile,
+          archiveName: file.name,
+          targetVideoPlaylist: targetVideoPlaylist,
+          onProxyReleased:
+              ownedCacheDir != null ? () => deleteLinkCacheFolder(ownedCacheDir) : null,
+        );
+      } finally {
+        if (!handedToSheet) {
+          await localSource.close();
+        }
+      }
+    }
+    if (targetVideoPlaylist != null) {
+      await _showNotPlayableForPlaylist(
         context,
-        localFile: File(file.path),
-        archiveName: file.name,
-        onProxyReleased:
-            ownedCacheDir != null ? () => deleteLinkCacheFolder(ownedCacheDir) : null,
+        message: 'This link is a document. Video Playlists only play videos and streams, not photos or documents.',
       );
+      return false;
     }
     await _openDocument(context, read, file, saves: saves);
     return false;
@@ -350,10 +463,23 @@ Future<bool> _presentDownloadedLinkFile(
 }
 
 /// A `file://` link from the dialog: a photo or document opens in its viewer, the rest plays.
-Future<void> _openLocal(BuildContext context, LinkReader read, MediaRef link, {required void Function(MediaRef media) play}) async {
+Future<void> _openLocal(
+  BuildContext context,
+  LinkReader read,
+  MediaRef link, {
+  required void Function(MediaRef media) play,
+  String? targetVideoPlaylist,
+}) async {
   final c = classify(fileName: link.pathOrUri);
   final viewable = c.decidedBy == ClassifiedBy.extension && (c.kind == FileKind.photo || c.kind == FileKind.document);
   if (!viewable) return play(link);
+  if (targetVideoPlaylist != null) {
+    await _showNotPlayableForPlaylist(
+      context,
+      message: 'This file is a ${c.kind == FileKind.photo ? 'photo' : 'document'}. Video Playlists only play videos and streams.',
+    );
+    return;
+  }
   final file = LinkFile(path: link.pathOrUri, name: link.title, url: link.pathOrUri, docKind: c.docKind);
   if (c.kind == FileKind.photo) return _openImage(context, read, file);
   return _openDocument(context, read, file);
@@ -529,25 +655,51 @@ final class _Saves {
 }
 
 /// Asks what to do with a link nothing opens; true to try it in the player anyway (offered when
-/// the link could not be checked or its type is unknown, since the player reads more stream kinds).
-Future<bool> _showProblem(BuildContext context, LinkResolution resolution) async {
-  final tryPlayer = resolution.problem == LinkProblem.unreachable || resolution.problem == LinkProblem.unsupported;
+/// the link could not be checked, or in open-link mode when its type is unknown).
+Future<bool> _showProblem(
+  BuildContext context,
+  LinkResolution resolution, {
+  bool playlistMode = false,
+}) async {
+  final tryPlayer = resolution.problem == LinkProblem.unreachable ||
+      (!playlistMode && resolution.problem == LinkProblem.unsupported);
   final choice = await showDovoDialog<bool>(
     context,
     builder: (context) => DovoDialog(
       key: const ValueKey('link-problem'),
       icon: DovoIcons.linkOff,
-      title: "Can't open this link",
+      title: playlistMode ? "Can't add to Video Playlist" : "Can't open this link",
       message: resolution.message,
       actions: [
         if (tryPlayer)
-          DovoButton.secondary(label: 'Play anyway', icon: DovoIcons.play, onPressed: () => Navigator.of(context).pop(true)),
+          DovoButton.secondary(
+            label: playlistMode ? 'Add anyway' : 'Play anyway',
+            icon: playlistMode ? DovoIcons.add : DovoIcons.play,
+            onPressed: () => Navigator.of(context).pop(true),
+          ),
         DovoButton.primary(label: 'OK', onPressed: () => Navigator.of(context).pop(false)),
       ],
     ),
   );
   return choice == true;
 }
+
+Future<void> _showNotPlayableForPlaylist(
+  BuildContext context, {
+  required String message,
+}) =>
+    showDovoDialog<void>(
+      context,
+      builder: (context) => DovoDialog(
+        key: const ValueKey('link-problem'),
+        icon: DovoIcons.linkOff,
+        title: "Can't add to Video Playlist",
+        message: message,
+        actions: [
+          DovoButton.primary(label: 'OK', onPressed: () => Navigator.of(context).pop()),
+        ],
+      ),
+    );
 
 // ---------------------------------------------------------------------------------------------
 // Progress.
@@ -560,6 +712,7 @@ final class _ProgressState {
     this.received = 0,
     this.total,
     this.downloading = false,
+    this.canBackground = false,
     this.checkingArchive = false,
     this.closed = false,
   });
@@ -568,6 +721,7 @@ final class _ProgressState {
   final int received;
   final int? total;
   final bool downloading;
+  final bool canBackground;
   final bool checkingArchive;
   final bool closed;
 
@@ -578,6 +732,7 @@ final class _ProgressState {
     int? received,
     int? total,
     bool? downloading,
+    bool? canBackground,
     bool? checkingArchive,
     bool? closed,
   }) =>
@@ -586,6 +741,7 @@ final class _ProgressState {
         received: received ?? this.received,
         total: total ?? this.total,
         downloading: downloading ?? this.downloading,
+        canBackground: canBackground ?? this.canBackground,
         checkingArchive: checkingArchive ?? this.checkingArchive,
         closed: closed ?? this.closed,
       );
@@ -619,7 +775,7 @@ final class _LinkProgress {
       builder: (_) => _LinkProgressDialog(
         state: state,
         onCancel: cancel,
-        onBackground: onBackground,
+        onBackground: () => onBackground?.call(),
       ),
     ));
   }
@@ -650,11 +806,22 @@ final class _LinkProgress {
   bool get isCancelled => _cancelled.isCompleted;
 
   void checkingArchive(String name) {
-    state.value = state.value.copyWith(name: name, checkingArchive: true, downloading: false);
+    state.value = state.value.copyWith(
+      name: name,
+      checkingArchive: true,
+      downloading: false,
+      canBackground: false,
+    );
   }
 
-  void downloading(String name, int? total) {
-    state.value = state.value.copyWith(name: name, total: total, checkingArchive: false, downloading: true);
+  void downloading(String name, int? total, {bool canBackground = false}) {
+    state.value = state.value.copyWith(
+      name: name,
+      total: total,
+      checkingArchive: false,
+      downloading: true,
+      canBackground: canBackground,
+    );
   }
 
   void update(int received, int? total) {
@@ -755,7 +922,7 @@ class _LinkProgressDialogState extends State<_LinkProgressDialog> {
         ),
         actions: [
           DovoButton.secondary(label: 'Cancel', onPressed: widget.onCancel),
-          if (s.downloading && widget.onBackground != null)
+          if (s.downloading && s.canBackground && widget.onBackground != null)
             DovoButton.primary(label: 'In background', onPressed: widget.onBackground),
         ],
       ),

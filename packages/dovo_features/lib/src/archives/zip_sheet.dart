@@ -241,7 +241,7 @@ class _ArchiveInspectorSheetState extends ConsumerState<_ArchiveInspectorSheet> 
       );
     });
 
-    final entriesToExtract = makeVideoPlaylist && info.onlyVideos
+    final entriesToExtract = widget.targetVideoPlaylist != null || (makeVideoPlaylist && info.onlyVideos)
         ? info.orderedVideos
         : info.entries;
 
@@ -541,7 +541,12 @@ class _ArchiveInspectorSheetState extends ConsumerState<_ArchiveInspectorSheet> 
           style: DovoTextStyles.bodySecondary,
         ),
         const SizedBox(height: 12),
-        if (info.hasEncrypted) ...[
+        if (widget.targetVideoPlaylist != null && !info.hasVideos) ...[
+          const Text(
+            'This archive has no playable videos. Video Playlists only play videos, not documents or photos.',
+            style: DovoTextStyles.bodySecondary,
+          ),
+        ] else if (info.hasEncrypted) ...[
           const Text(
             'Password-protected archives cannot be extracted inside Dovo yet.',
             style: DovoTextStyles.caption,
@@ -616,11 +621,16 @@ class _ArchiveInspectorSheetState extends ConsumerState<_ArchiveInspectorSheet> 
             ),
             const SizedBox(height: 8),
           ],
-          if (info.onlyVideos && importsAvailable) ...[
+          if (widget.targetVideoPlaylist != null) ...[
+            if (importsAvailable && info.hasVideos) ...[
+              DovoButton.secondary(
+                label: 'Extract & add to "${widget.targetVideoPlaylist}"',
+                onPressed: () => _extractToLibrary(makeVideoPlaylist: true),
+              ),
+            ],
+          ] else if (info.onlyVideos && importsAvailable) ...[
             DovoButton.secondary(
-              label: widget.targetVideoPlaylist != null
-                  ? 'Extract & add to "${widget.targetVideoPlaylist}"'
-                  : 'Make Video Playlist from ${info.videos.length} videos',
+              label: 'Make Video Playlist from ${info.videos.length} videos',
               onPressed: () => _extractToLibrary(makeVideoPlaylist: true),
             ),
             const SizedBox(height: 8),

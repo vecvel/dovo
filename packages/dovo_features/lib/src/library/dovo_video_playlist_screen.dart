@@ -8,8 +8,8 @@ import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
-import '../archives/zip_sheet.dart';
 import '../controllers/providers.dart';
+import '../links/link_open.dart' show openAnyLink;
 import '../player/link_save.dart' show isSaveableLink, linkSaveControllerProvider, linkSaveMenuEntries, saveLinkToDovo;
 import '../player/resume_frames.dart';
 import '../share/wifi_share_entries.dart' show wifiShareOffered;
@@ -142,20 +142,28 @@ class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScree
     final choice = await showDovoAddLinkOptionsDialog(context, offerSaveToDovo: canSave);
     if (choice == null || !mounted) return;
     final resolved = _resolveItem(choice.media);
-    final parsed = Uri.tryParse(resolved.pathOrUri);
-    if (parsed != null && MediaUrl.isArchiveUri(parsed)) {
-      unawaited(openArchiveInspector(
-        context,
-        remoteUri: parsed,
-        archiveName: resolved.title,
-        targetVideoPlaylist: _name,
-      ));
-      return;
-    }
-    await addToVideoPlaylistWithFeedback(context, ref, _name, [resolved]);
-    if (!mounted || !choice.saveToDovo || !resolved.isRemote) return;
-    if (isSaveableLink(resolved.pathOrUri, allowInsecure: savePort?.allowsInsecureLinks ?? true)) {
-      unawaited(saveLinkToDovo(context, ref, resolved));
+    await openAnyLink(
+      context,
+      ref.read,
+      resolved,
+      targetVideoPlaylist: _name,
+      play: (verifiedMedia) => unawaited(_commitVerifiedPlaylistLink(
+        verifiedMedia,
+        saveToDovo: choice.saveToDovo,
+        allowsInsecure: savePort?.allowsInsecureLinks ?? true,
+      )),
+    );
+  }
+
+  Future<void> _commitVerifiedPlaylistLink(
+    MediaRef media, {
+    required bool saveToDovo,
+    required bool allowsInsecure,
+  }) async {
+    await addToVideoPlaylistWithFeedback(context, ref, _name, [media]);
+    if (!mounted || !saveToDovo || !media.isRemote) return;
+    if (isSaveableLink(media.pathOrUri, allowInsecure: allowsInsecure)) {
+      unawaited(saveLinkToDovo(context, ref, media));
     } else {
       DovoToast.show(
         context,
