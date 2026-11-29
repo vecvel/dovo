@@ -142,56 +142,6 @@ class HomeVideoPlaylistActions {
       trailing: menu(videoPlaylist),
     );
   }
-
-  /// Leading 40×40 thumbnail preview for a playlist row in [VideoPlaylistsList].
-  Widget leadingThumb(VideoPlaylistSummary videoPlaylist) {
-    final store = ref.watch(libraryStoreProvider);
-    if (store != null) ref.watch(libraryRevisionProvider);
-    final frames = ref.watch(resumeFrameStoreProvider);
-    final resolvedItems = items(videoPlaylist.name);
-    final firstThumb = resolvedItems.isEmpty
-        ? null
-        : _thumbnailForPlaylistItem(
-            resolvedItems.first,
-            store: store,
-            repo: ref.read(libraryRepositoryProvider),
-            frames: frames,
-            fallbackIconSize: DovoIconSizes.lg,
-          );
-    if (firstThumb == null) return const DovoIconTile(DovoIcons.videoPlaylist);
-    return SizedBox.square(
-      dimension: 40,
-      child: ClipRRect(
-        borderRadius: DovoRadius.smAll,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            firstThumb,
-            if (videoPlaylist.itemCount > 1)
-              Positioned(
-                right: 2,
-                bottom: 2,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                  decoration: BoxDecoration(
-                    color: const Color(0xAA000000),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    '${videoPlaylist.itemCount}',
-                    style: DovoTextStyles.captionStrong.copyWith(
-                      fontSize: 10,
-                      height: 1.1,
-                      color: const Color(0xFFFFFFFF),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 /// The Home's Video playlists section: video playlist cards in one horizontal row, with "See all" opening the
@@ -286,7 +236,7 @@ class _VideoPlaylistsListState extends ConsumerState<VideoPlaylistsList> {
         for (final videoPlaylist in videoPlaylists.take(_shown))
           DovoListTile(
             key: ValueKey('videos-video-playlist-${videoPlaylist.name}'),
-            leading: actions.leadingThumb(videoPlaylist),
+            leading: const DovoIconTile(DovoIcons.videoPlaylist),
             title: videoPlaylist.name,
             subtitle: HomeVideoPlaylistActions.subtitle(videoPlaylist),
             borderRadius: BorderRadius.zero,
