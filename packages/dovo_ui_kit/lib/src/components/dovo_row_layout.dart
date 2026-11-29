@@ -352,7 +352,18 @@ class _RenderSheetTopGap extends RenderProxyBox {
       final paints = node is RenderDecoratedBox || node is RenderPhysicalModel || node is RenderPhysicalShape ||
           node is RenderParagraph || node is RenderImage || node is RenderCustomPaint || node is RenderEditable ||
           node is RenderClipRRect || node is RenderClipRSuperellipse;
-      final background = node is RenderBox && node.size.height >= child.size.height - 0.5 && node is! RenderParagraph;
+      bool isPlainFill(RenderObject n) {
+        if (n is! RenderDecoratedBox) return false;
+        final d = n.decoration;
+        return d is BoxDecoration &&
+            d.border == null &&
+            d.borderRadius == null &&
+            d.boxShadow == null &&
+            d.shape == BoxShape.rectangle;
+      }
+
+      final background =
+          node is RenderBox && node.size.height >= child.size.height - 0.5 && node is! RenderParagraph && isPlainFill(node);
       if (paints && !background) return (top: topOf(node), headerOnly: false);
       ({double top, bool headerOnly})? found;
       node.visitChildren((c) => found ??= visit(c, depth + 1));

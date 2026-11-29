@@ -136,47 +136,73 @@ const _actionGroups = [
 ];
 
 /// Shows the Dovo folders and resolves to the one picked (null when dismissed). [current]
-/// marks the folder the items are in (Move to… can't pick it).
-Future<FolderChoice?> showFolderPicker(BuildContext context, List<FolderChoice> choices,
-        {required String title, FolderId? current}) =>
+/// marks the folder the items are in (Move to… can't pick it). When [onCreateFolder] is provided,
+/// offers a "New folder" row and rebuilds the list with the returned choices.
+Future<FolderChoice?> showFolderPicker(
+  BuildContext context,
+  List<FolderChoice> choices, {
+  required String title,
+  FolderId? current,
+  Future<List<FolderChoice>?> Function(BuildContext sheetContext)? onCreateFolder,
+}) =>
     showDovoSheet<FolderChoice>(
       context,
       title: title,
-      builder: (sheetContext) => choices.isEmpty
-          ? const DovoEmptyState(icon: DovoIcons.folderOff, title: 'No folders yet')
-          : Column(
+      builder: (context) {
+        var liveChoices = choices;
+        return StatefulBuilder(
+          builder: (sheetContext, setSheetState) {
+            if (liveChoices.isEmpty && onCreateFolder == null) {
+              return const DovoEmptyState(icon: DovoIcons.folderOff, title: 'No folders yet');
+            }
+            return Column(
               key: const ValueKey('file-folder-picker'),
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (current != null && choices.every((c) => c.id == current))
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: DovoSpacing.sm),
-                    child: Text(
-                      'Create another folder in Folders to move this here.',
-                      style: DovoTextStyles.footnote.copyWith(color: DovoColors.textSecondary),
-                    ),
-                  ),
-                DovoGroupedList(
-                  children: [
-                    for (final c in choices)
-                      Padding(
-                        padding: EdgeInsets.only(left: DovoSpacing.md * c.depth.clamp(0, 4)),
-                        child: DovoListTile(
-                          key: ValueKey('file-folder-${c.id.value}'),
-                          leading: const DovoIconTile(DovoIcons.folder),
-                          title: c.name,
-                          subtitle: c.depth > 0 ? c.path.sublist(0, c.path.length - 1).join(' › ') : null,
-                          semanticLabel: c.label,
-                          enabled: c.id != current,
-                          selected: c.id == current,
-                          onTap: c.id == current ? null : () => Navigator.of(sheetContext).pop(c),
-                        ),
+                if (onCreateFolder != null) ...[
+                  DovoGroupedList(
+                    children: [
+                      DovoListTile(
+                        key: const ValueKey('file-folder-new'),
+                        leading: const DovoIconTile(DovoIcons.folderAdd),
+                        title: 'New folder',
+                        semanticLabel: 'Create new folder',
+                        onTap: () async {
+                          final updated = await onCreateFolder(sheetContext);
+                          if (updated != null && sheetContext.mounted) {
+                            setSheetState(() => liveChoices = updated);
+                          }
+                        },
                       ),
-                  ],
-                ),
+                    ],
+                  ),
+                  if (liveChoices.isNotEmpty) const SizedBox(height: DovoSpacing.md),
+                ],
+                if (liveChoices.isNotEmpty)
+                  DovoGroupedList(
+                    children: [
+                      for (final c in liveChoices)
+                        Padding(
+                          padding: EdgeInsets.only(left: DovoSpacing.md * c.depth.clamp(0, 4)),
+                          child: DovoListTile(
+                            key: ValueKey('file-folder-${c.id.value}'),
+                            leading: const DovoIconTile(DovoIcons.folder),
+                            title: c.name,
+                            subtitle: c.depth > 0 ? c.path.sublist(0, c.path.length - 1).join(' › ') : null,
+                            semanticLabel: c.label,
+                            enabled: c.id != current,
+                            selected: c.id == current,
+                            onTap: c.id == current ? null : () => Navigator.of(sheetContext).pop(c),
+                          ),
+                        ),
+                    ],
+                  ),
               ],
-            ),
+            );
+          },
+        );
+      },
     );
 
 String _bytes(int n) {

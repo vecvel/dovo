@@ -172,6 +172,7 @@ void main() {
 
     await _menu(tester, row, 'Move to…');
     expect(find.byKey(const ValueKey('folder-pick-top')), findsNothing);
+    expect(find.byKey(const ValueKey('folder-pick-new')), findsOneWidget);
     await tester.tap(find.byKey(ValueKey('folder-pick-${other.value}')));
     await tester.pumpAndSettle();
     expect(lib.store.reader.entry(file.id)!.folderId, other);

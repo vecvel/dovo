@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../files/library_store_providers.dart';
+import '../folders/folder_actions.dart' show promptAndCreateDovoFolder;
 import 'import_pickers.dart';
 import 'import_providers.dart';
 
@@ -99,7 +100,7 @@ class _ImportSheetState extends ConsumerState<ImportSheet> {
   Future<void> _chooseFolder(LibraryStore store) async {
     final chosen = await showDovoSheet<_FolderChoice>(
       context,
-      title: 'Save to',
+      title: 'Library folder',
       builder: (_) => _FolderChooser(store: store, selected: _target),
     );
     if (chosen != null && mounted) setState(() => _target = chosen.id);
@@ -131,16 +132,19 @@ class _ImportSheetState extends ConsumerState<ImportSheet> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text('Imports are copies. Your originals are never changed.', style: DovoTextStyles.bodySecondary),
+        const Text(
+          'Imports are copies stored in your Dovo library (Videos, Photos & Documents). Your originals are never changed.',
+          style: DovoTextStyles.bodySecondary,
+        ),
         const SizedBox(height: 12),
         DovoSurface(
           child: DovoListTile(
             key: const ValueKey('import-target'),
             leading: const DovoIconTile(DovoIcons.folder),
             title: targetName,
-            subtitle: 'Save to',
+            subtitle: 'Library folder',
             showChevron: true,
-            semanticLabel: 'Save to $targetName. Change folder',
+            semanticLabel: 'Library folder $targetName. Change folder',
             onTap: () => _chooseFolder(store),
           ),
         ),
@@ -300,16 +304,30 @@ final class _FolderChoice {
   final FolderId? id;
 }
 
-/// The live Dovo folders, `Imported` first, nested folders indented.
-class _FolderChooser extends StatelessWidget {
+/// The live Dovo folders, `Imported` first, nested folders indented, with inline folder creation.
+class _FolderChooser extends StatefulWidget {
   const _FolderChooser({required this.store, required this.selected});
 
   final LibraryStore store;
   final FolderId? selected;
 
   @override
+  State<_FolderChooser> createState() => _FolderChooserState();
+}
+
+class _FolderChooserState extends State<_FolderChooser> {
+  late FolderId? _selected = widget.selected;
+
+  Future<void> _createFolder() async {
+    final created = await promptAndCreateDovoFolder(context, widget.store);
+    if (created != null && mounted) {
+      setState(() => _selected = created);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final reader = store.reader;
+    final reader = widget.store.reader;
     final imported = reader.systemFolder(FolderSystemRole.imported);
     final rows = <(LibraryFolder, int)>[];
     void walk(FolderId? parent, int depth) {
@@ -325,7 +343,7 @@ class _FolderChooser extends StatelessWidget {
     Widget tile(LibraryFolder? f, int depth) {
       final name = f?.name ?? imported?.name ?? 'Imported';
       final id = f?.id;
-      final isSelected = f == null ? (selected == null || selected == imported?.id) : f.id == selected;
+      final isSelected = f == null ? (_selected == null || _selected == imported?.id) : f.id == _selected;
       return DovoListTile(
         key: ValueKey('import-folder-${id?.value ?? 'imported'}'),
         padding: EdgeInsetsDirectional.only(start: 12 + 16.0 * (depth > 4 ? 4 : depth), end: 12),
@@ -333,17 +351,38 @@ class _FolderChooser extends StatelessWidget {
         title: name,
         borderRadius: BorderRadius.zero,
         trailing: isSelected ? const DovoIcon(DovoIcons.check, size: 20, color: DovoColors.primaryLight) : null,
-        semanticLabel: isSelected ? 'Save to $name, selected' : 'Save to $name',
+        semanticLabel: isSelected ? 'Library folder $name, selected' : 'Library folder $name',
         onTap: () => Navigator.of(context).pop(_FolderChoice(id)),
       );
     }
 
     // One grouped card with separators and a check on the chosen folder (owner 2026-11-23).
-    return DovoGroupedList(
+    return Column(
       key: const ValueKey('import-folder-chooser'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        tile(null, 0),
-        for (final (f, depth) in rows) tile(f, depth),
+        if (!widget.store.readOnly) ...[
+          DovoGroupedList(
+            children: [
+              DovoListTile(
+                key: const ValueKey('import-folder-new'),
+                leading: const DovoIconTile(DovoIcons.folderAdd),
+                title: 'New folder',
+                borderRadius: BorderRadius.zero,
+                semanticLabel: 'Create new folder',
+                onTap: _createFolder,
+              ),
+            ],
+          ),
+          const SizedBox(height: DovoSpacing.md),
+        ],
+        DovoGroupedList(
+          children: [
+            tile(null, 0),
+            for (final (f, depth) in rows) tile(f, depth),
+          ],
+        ),
       ],
     );
   }

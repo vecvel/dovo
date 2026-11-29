@@ -236,15 +236,49 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('import-target')));
     await pumpFrames(tester);
     expect(find.byKey(const ValueKey('import-folder-chooser')), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('^Save to Contracts')), findsOneWidget, reason: 'nested folders are listed');
+    expect(find.bySemanticsLabel(RegExp('^Library folder Contracts')), findsOneWidget, reason: 'nested folders are listed');
     await tester.tap(find.byKey(ValueKey('import-folder-${work.value}')));
     await pumpFrames(tester);
     expect(find.byKey(const ValueKey('import-folder-chooser')), findsNothing);
-    expect(find.bySemanticsLabel(RegExp(r'^Save to Work\. Change folder')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'^Library folder Work\. Change folder')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('import-from-files')));
     await pumpFrames(tester, count: 2);
     await lib.settle(tester);
     expect(lib.service.items.single.entry!.folderId, work);
+    expect(tester.takeException(), isNull);
+    await lib.close(tester);
+    await env.dispose();
+  });
+
+  testWidgets('creating a new folder inside the import chooser selects and imports into it', (tester) async {
+    useSurface(tester, librarySurfaces[2]);
+    final env = await LibraryTestEnv.create();
+    final lib = await _Lib.open(tester);
+    final picker = _FakePicker([lib.file('Receipt.pdf', 400)]);
+    await tester.pumpWidget(_app(
+      env,
+      Builder(builder: (context) => DovoButton(key: const ValueKey('open'), label: 'Open', onPressed: () => showImportSheet(context))),
+      lib: lib,
+      picker: picker,
+    ));
+    await tester.tap(find.byKey(const ValueKey('open')));
+    await pumpFrames(tester);
+    await tester.tap(find.byKey(const ValueKey('import-target')));
+    await pumpFrames(tester);
+    expect(find.byKey(const ValueKey('import-folder-new')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('import-folder-new')));
+    await pumpFrames(tester);
+    await tester.enterText(find.byType(EditableText), 'Taxes');
+    await tester.tap(find.descendant(of: find.byType(DovoDialog), matching: find.text('Create')));
+    await pumpFrames(tester);
+    final taxes = lib.store.reader.childFolders(null).firstWhere((f) => f.name == 'Taxes');
+    await tester.tap(find.byKey(ValueKey('import-folder-${taxes.id.value}')));
+    await pumpFrames(tester);
+    expect(find.bySemanticsLabel(RegExp(r'^Library folder Taxes\. Change folder')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('import-from-files')));
+    await pumpFrames(tester, count: 2);
+    await lib.settle(tester);
+    expect(lib.service.items.single.entry!.folderId, taxes.id);
     expect(tester.takeException(), isNull);
     await lib.close(tester);
     await env.dispose();
@@ -318,7 +352,7 @@ void main() {
           expect(find.byKey(const ValueKey('import-cancel-d')), findsNothing, reason: 'finished rows have no cancel');
           expect(find.bySemanticsLabel(RegExp(r'^Cancel import of ')), findsNWidgets(4));
           expect(find.bySemanticsLabel(RegExp(r'\. 1\.2 GB of 2\.1 GB$')), findsOneWidget);
-          expect(find.bySemanticsLabel(RegExp(r'^Save to .*\. Change folder')), findsOneWidget);
+          expect(find.bySemanticsLabel(RegExp(r'^Library folder .*\. Change folder')), findsOneWidget);
           await lib.close(tester);
           await env.dispose();
         });

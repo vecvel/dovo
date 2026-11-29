@@ -46,6 +46,34 @@ final class FolderPick {
   final FolderId? id;
 }
 
+/// Prompts for a folder name and creates a folder in [store] under [parent] (top level when null).
+/// Returns the created [FolderId], or null when cancelled or refused.
+Future<FolderId?> promptAndCreateDovoFolder(
+  BuildContext context,
+  LibraryStore store, {
+  FolderId? parent,
+}) async {
+  if (store.readOnly) return null;
+  final name = await showDovoPrompt(
+    context,
+    title: 'New folder',
+    hint: 'Folder name',
+    confirmLabel: 'Create',
+    prefixIcon: DovoIcons.folderAdd,
+    validator: validateLibraryName,
+  );
+  if (name == null) return null;
+  final trimmed = name.trim();
+  try {
+    return await store.write((w, now) => w.createFolder(trimmed, parent: parent, now: now));
+  } on LibraryWriteException catch (e) {
+    if (context.mounted) {
+      DovoToast.show(context, libraryWriteErrorMessage(e.error), kind: DovoToastKind.error, icon: DovoIcons.error);
+    }
+    return null;
+  }
+}
+
 /// Runs the Dovo folder operations against the store in [ref].
 final class DovoFolderActions {
   /// Actions for the widget at [context] reading the store through [ref].
@@ -78,17 +106,9 @@ final class DovoFolderActions {
 
   /// Asks for a name and creates a folder in [parent] (the top level when null).
   Future<FolderId?> createFolder(FolderId? parent) async {
-    final name = await showDovoPrompt(
-      context,
-      title: 'New folder',
-      hint: 'Folder name',
-      confirmLabel: 'Create',
-      prefixIcon: DovoIcons.folderAdd,
-      validator: validateLibraryName,
-    );
-    if (name == null) return null;
-    final trimmed = name.trim();
-    return _write((w, now) => w.createFolder(trimmed, parent: parent, now: now));
+    final store = _store;
+    if (store == null) return null;
+    return promptAndCreateDovoFolder(context, store, parent: parent);
   }
 
   /// Asks for a new name for [folder].
@@ -221,44 +241,64 @@ Future<FolderPick?> showFolderPicker(
   required bool allowTopLevel,
   required Set<FolderId> excluded,
 }) {
-  final rows = <(LibraryFolder, int)>[];
-  void walk(FolderId? parent, int depth) {
-    for (final f in store.reader.childFolders(parent)) {
-      if (excluded.contains(f.id)) continue;
-      rows.add((f, depth));
-      walk(f.id, depth + 1);
+  List<(LibraryFolder, int)> buildRows() {
+    final rows = <(LibraryFolder, int)>[];
+    void walk(FolderId? parent, int depth) {
+      for (final f in store.reader.childFolders(parent)) {
+        if (excluded.contains(f.id)) continue;
+        rows.add((f, depth));
+        walk(f.id, depth + 1);
+      }
     }
+
+    walk(null, 0);
+    return rows;
   }
 
-  walk(null, 0);
   return showDovoSheet<FolderPick>(
     context,
     title: title,
-    builder: (context) => ListView(
-      padding: EdgeInsets.zero,
-      shrinkWrap: true,
-      children: [
-        if (allowTopLevel)
-          _PickRow(
-            key: const ValueKey('folder-pick-top'),
-            label: 'Top level',
-            depth: 0,
-            icon: DovoIcons.home,
-            onTap: () => Navigator.of(context).pop(const FolderPick(null)),
-          ),
-        for (final (folder, depth) in rows)
-          _PickRow(
-            key: ValueKey('folder-pick-${folder.id.value}'),
-            label: folder.name,
-            depth: depth,
-            onTap: () => Navigator.of(context).pop(FolderPick(folder.id)),
-          ),
-        if (rows.isEmpty && !allowTopLevel)
-          const Padding(
-            padding: EdgeInsets.all(DovoSpacing.lg),
-            child: Text('Create a folder first.', style: DovoTextStyles.caption),
-          ),
-      ],
+    builder: (context) => StatefulBuilder(
+      builder: (sheetContext, setSheetState) {
+        final rows = buildRows();
+        return ListView(
+          padding: EdgeInsets.zero,
+          shrinkWrap: true,
+          children: [
+            if (!store.readOnly)
+              _PickRow(
+                key: const ValueKey('folder-pick-new'),
+                label: 'New folder',
+                depth: 0,
+                icon: DovoIcons.folderAdd,
+                onTap: () async {
+                  final created = await promptAndCreateDovoFolder(sheetContext, store);
+                  if (created != null && sheetContext.mounted) setSheetState(() {});
+                },
+              ),
+            if (allowTopLevel)
+              _PickRow(
+                key: const ValueKey('folder-pick-top'),
+                label: 'Top level',
+                depth: 0,
+                icon: DovoIcons.home,
+                onTap: () => Navigator.of(sheetContext).pop(const FolderPick(null)),
+              ),
+            for (final (folder, depth) in rows)
+              _PickRow(
+                key: ValueKey('folder-pick-${folder.id.value}'),
+                label: folder.name,
+                depth: depth,
+                onTap: () => Navigator.of(sheetContext).pop(FolderPick(folder.id)),
+              ),
+            if (rows.isEmpty && !allowTopLevel && store.readOnly)
+              const Padding(
+                padding: EdgeInsets.all(DovoSpacing.lg),
+                child: Text('No folders available.', style: DovoTextStyles.caption),
+              ),
+          ],
+        );
+      },
     ),
   );
 }

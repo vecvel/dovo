@@ -155,6 +155,42 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.getTopLeft(find.text('Sort by')).dy - line(tester), closeTo(12, 0.5));
     });
+
+    testWidgets('a grouped card or surface card sits 12 pt under the line, never attached to it', (tester) async {
+      final context = await _pumpHost(tester);
+      showDovoSheet<void>(
+        context,
+        title: 'Copy to',
+        builder: (_) => const DovoGroupedList(
+          key: ValueKey('grouped-card'),
+          children: [
+            DovoListTile(
+              title: 'Imported',
+              leading: DovoIconTile(DovoIcons.folder),
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.byKey(const ValueKey('grouped-card'))).dy - line(tester), closeTo(12, 0.5));
+    });
+
+    testWidgets('a DovoSurface card alone in a sheet sits 12 pt under the line', (tester) async {
+      final context = await _pumpHost(tester);
+      showDovoSheet<void>(
+        context,
+        title: 'Save to',
+        builder: (_) => const DovoSurface(
+          key: ValueKey('surface-card'),
+          child: DovoListTile(
+            title: 'Imported',
+            leading: DovoIconTile(DovoIcons.folder),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.byKey(const ValueKey('surface-card'))).dy - line(tester), closeTo(12, 0.5));
+    });
   });
 
   testWidgets('sheet inner MediaQuery clears top padding and max height keeps sm gap below status bar', (tester) async {
