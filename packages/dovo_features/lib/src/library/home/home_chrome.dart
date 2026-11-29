@@ -95,27 +95,34 @@ class HomeTopBar extends StatelessWidget {
   }
 }
 
-/// Animated Wi-Fi broadcast button shown left of [HomeImportButton] while a Wi-Fi share is active.
-/// Drawn bare (no circle background) with waves sweeping bottom-to-top from [DovoColors.surfaceElevated]
-/// into [DovoColors.primaryLight].
-class HomeWifiShareButton extends StatefulWidget {
-  const HomeWifiShareButton({
+/// Shared raised toolbar circle button (`DovoIconButton.toolbarCustom`) driving
+/// a cyclic pulse painter while honouring reduced-motion accessibility.
+class _AnimatedToolbarCircleButton extends StatefulWidget {
+  const _AnimatedToolbarCircleButton({
     super.key,
     required this.onPressed,
-    this.tooltip = 'Sharing on Wi-Fi',
+    required this.tooltip,
+    required this.duration,
+    required this.painterBuilder,
   });
 
   final VoidCallback onPressed;
   final String tooltip;
+  final Duration duration;
+  final CustomPainter Function(Animation<double> animation, bool reduceMotion)
+      painterBuilder;
 
   @override
-  State<HomeWifiShareButton> createState() => _HomeWifiShareButtonState();
+  State<_AnimatedToolbarCircleButton> createState() =>
+      _AnimatedToolbarCircleButtonState();
 }
 
-class _HomeWifiShareButtonState extends State<HomeWifiShareButton> with SingleTickerProviderStateMixin {
+class _AnimatedToolbarCircleButtonState
+    extends State<_AnimatedToolbarCircleButton>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _pulse = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1500),
+    duration: widget.duration,
   );
 
   @override
@@ -137,42 +144,49 @@ class _HomeWifiShareButtonState extends State<HomeWifiShareButton> with SingleTi
 
   @override
   Widget build(BuildContext context) {
-    final hit = context.isTouchPlatform ? math.max(DovoIconButton.toolbarSize, DovoSpacing.minTapTarget) : DovoIconButton.toolbarSize;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    return DovoPressable.builder(
-      key: const ValueKey('home-wifi-share'),
-      onTap: widget.onPressed,
+    return DovoIconButton.toolbarCustom(
+      onPressed: widget.onPressed,
       tooltip: widget.tooltip,
       semanticLabel: widget.tooltip,
-      builder: (context, state) => SizedBox(
-        width: hit,
-        height: hit,
-        child: Center(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: state.focused ? Border.fromBorderSide(DovoBorders.focus) : null,
-            ),
-            child: SizedBox.square(
-              dimension: DovoIconButton.toolbarSize,
-              child: Center(
-                child: SizedBox.square(
-                  dimension: DovoIconSizes.lg,
-                  child: CustomPaint(
-                    painter: _WifiWavePainter(animation: _pulse, reduceMotion: reduceMotion),
-                  ),
-                ),
-              ),
-            ),
-          ),
+      glyph: SizedBox.square(
+        dimension: DovoIconSizes.toolbar,
+        child: CustomPaint(
+          painter: widget.painterBuilder(_pulse, reduceMotion),
         ),
       ),
     );
   }
 }
 
+/// Animated Wi-Fi broadcast button shown left of [HomeImportButton] inside a
+/// matching raised toolbar circle while a Wi-Fi share is active.
+class HomeWifiShareButton extends StatelessWidget {
+  const HomeWifiShareButton({
+    super.key,
+    required this.onPressed,
+    this.tooltip = 'Sharing on Wi-Fi',
+  });
+
+  final VoidCallback onPressed;
+  final String tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    return _AnimatedToolbarCircleButton(
+      key: const ValueKey('home-wifi-share'),
+      onPressed: onPressed,
+      tooltip: tooltip,
+      duration: const Duration(milliseconds: 1500),
+      painterBuilder: (animation, reduceMotion) =>
+          _WifiWavePainter(animation: animation, reduceMotion: reduceMotion),
+    );
+  }
+}
+
 class _WifiWavePainter extends CustomPainter {
-  _WifiWavePainter({required this.animation, required this.reduceMotion}) : super(repaint: animation);
+  _WifiWavePainter({required this.animation, required this.reduceMotion})
+      : super(repaint: animation);
 
   final Animation<double> animation;
   final bool reduceMotion;
@@ -180,11 +194,14 @@ class _WifiWavePainter extends CustomPainter {
   static final DovoIconDrawing _drawing = DovoIcons.network.drawing;
   static final List<Path> _strokeWaves = () {
     final arcPaths = [
-      for (final metric in DovoIconPainter.pathsOf(_drawing)[0].computeMetrics()) metric.extractPath(0, metric.length),
+      for (final metric in DovoIconPainter.pathsOf(_drawing)[0].computeMetrics())
+        metric.extractPath(0, metric.length),
     ]..sort((a, b) => b.getBounds().bottom.compareTo(a.getBounds().bottom));
     return arcPaths;
   }();
   static final Path _dotPath = DovoIconPainter.pathsOf(_drawing)[1];
+
+  static final Color _restColor = DovoColors.primaryLight.withValues(alpha: 0.25);
 
   Color _colorForLevel(int level) {
     if (reduceMotion) return DovoColors.primaryLight;
@@ -193,7 +210,7 @@ class _WifiWavePainter extends CustomPainter {
     final riseStart = level * 0.12;
     final rise = ((t - riseStart) / 0.20).clamp(0.0, 1.0);
     final intensity = rise * fadeOut;
-    return Color.lerp(DovoColors.surfaceElevated, DovoColors.primaryLight, intensity)!;
+    return Color.lerp(_restColor, DovoColors.primaryLight, intensity)!;
   }
 
   @override
@@ -221,12 +238,13 @@ class _WifiWavePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_WifiWavePainter old) => old.animation != animation || old.reduceMotion != reduceMotion;
+  bool shouldRepaint(_WifiWavePainter old) =>
+      old.animation != animation || old.reduceMotion != reduceMotion;
 }
 
-/// Animated download button shown left of [HomeWifiShareButton] while downloads
-/// run in the background or wait to be opened.
-class HomeDownloadingButton extends StatefulWidget {
+/// Animated download button shown left of [HomeWifiShareButton] / [HomeImportButton]
+/// inside a matching raised toolbar circle while downloads run in the background.
+class HomeDownloadingButton extends StatelessWidget {
   const HomeDownloadingButton({
     super.key,
     required this.onPressed,
@@ -239,72 +257,16 @@ class HomeDownloadingButton extends StatefulWidget {
   final String tooltip;
 
   @override
-  State<HomeDownloadingButton> createState() => _HomeDownloadingButtonState();
-}
-
-class _HomeDownloadingButtonState extends State<HomeDownloadingButton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1400),
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _pulse.stop();
-      _pulse.value = 0;
-    } else if (!_pulse.isAnimating) {
-      _pulse.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _pulse.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final hit = context.isTouchPlatform
-        ? math.max(DovoIconButton.toolbarSize, DovoSpacing.minTapTarget)
-        : DovoIconButton.toolbarSize;
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    return DovoPressable.builder(
+    return _AnimatedToolbarCircleButton(
       key: const ValueKey('home-downloading'),
-      onTap: widget.onPressed,
-      tooltip: widget.tooltip,
-      semanticLabel: widget.tooltip,
-      builder: (context, state) => SizedBox(
-        width: hit,
-        height: hit,
-        child: Center(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: state.focused
-                  ? Border.fromBorderSide(DovoBorders.focus)
-                  : null,
-            ),
-            child: SizedBox.square(
-              dimension: DovoIconButton.toolbarSize,
-              child: Center(
-                child: SizedBox.square(
-                  dimension: DovoIconSizes.lg,
-                  child: CustomPaint(
-                    painter: _DownloadPulsePainter(
-                      animation: _pulse,
-                      progress: widget.progress,
-                      reduceMotion: reduceMotion,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
+      onPressed: onPressed,
+      tooltip: tooltip,
+      duration: const Duration(milliseconds: 1400),
+      painterBuilder: (animation, reduceMotion) => _DownloadPulsePainter(
+        animation: animation,
+        progress: progress,
+        reduceMotion: reduceMotion,
       ),
     );
   }
@@ -321,6 +283,8 @@ class _DownloadPulsePainter extends CustomPainter {
   final double? progress;
   final bool reduceMotion;
 
+  static final Color _trackColor = DovoColors.primaryLight.withValues(alpha: 0.25);
+
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
@@ -333,7 +297,7 @@ class _DownloadPulsePainter extends CustomPainter {
     canvas.scale(scale);
 
     final trackPaint = Paint()
-      ..color = DovoColors.surfaceElevated
+      ..color = _trackColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.0
       ..strokeCap = StrokeCap.round;
@@ -360,9 +324,9 @@ class _DownloadPulsePainter extends CustomPainter {
     final dy = reduceMotion ? 0.0 : (math.sin(t * math.pi * 2) * 1.4);
     final arrowPaint = Paint()
       ..color = Color.lerp(
-        DovoColors.surfaceElevated,
+        _trackColor,
         DovoColors.primaryLight,
-        reduceMotion ? 1.0 : (0.55 + 0.45 * math.sin(t * math.pi * 2).abs()),
+        reduceMotion ? 1.0 : (0.65 + 0.35 * math.sin(t * math.pi * 2).abs()),
       )!
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.0
