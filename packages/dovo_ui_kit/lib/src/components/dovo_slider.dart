@@ -19,6 +19,7 @@ class DovoSlider extends StatefulWidget {
     this.onChangeEnd,
     this.axis = Axis.horizontal,
     this.origin,
+    this.markerValue,
     this.activeColor = DovoColors.primary,
     this.inactiveColor = DovoColors.trackBackground,
     this.thumbColor = Colors.white,
@@ -43,6 +44,9 @@ class DovoSlider extends StatefulWidget {
 
   /// Value the active fill starts from (defaults to [min]); e.g. 0 for a -12…12 EQ band.
   final double? origin;
+
+  /// Optional tick mark along the track (e.g. 100 % boundary on a 0–300 % volume slider).
+  final double? markerValue;
   final Color activeColor;
   final Color inactiveColor;
   final Color thumbColor;
@@ -173,6 +177,7 @@ class _DovoSliderState extends State<DovoSlider> {
       key: _paintKey,
       fraction: _fractionOf(widget.value),
       originFraction: _fractionOf(widget.origin ?? widget.min),
+      markerFraction: widget.markerValue == null ? null : _fractionOf(widget.markerValue!),
       axis: widget.axis,
       reversed: rtl,
       activeColor: active,
@@ -249,6 +254,7 @@ class _DovoSliderPaint extends LeafRenderObjectWidget {
     super.key,
     required this.fraction,
     required this.originFraction,
+    this.markerFraction,
     required this.axis,
     required this.reversed,
     required this.activeColor,
@@ -262,6 +268,7 @@ class _DovoSliderPaint extends LeafRenderObjectWidget {
 
   final double fraction;
   final double originFraction;
+  final double? markerFraction;
   final Axis axis;
   final bool reversed;
   final Color activeColor;
@@ -360,6 +367,19 @@ class _RenderDovoSlider extends RenderBox {
     canvas.drawRRect(segment(point(0), point(1)), Paint()..color = c.inactiveColor);
     if ((c.fraction - c.originFraction).abs() > 0.0001) {
       canvas.drawRRect(segment(point(c.originFraction), point(c.fraction)), Paint()..color = c.activeColor);
+    }
+    if (c.markerFraction != null) {
+      final mark = point(c.markerFraction!);
+      final tickPaint = Paint()
+        ..color = Colors.white.withValues(alpha: 0.42)
+        ..strokeWidth = 1.5
+        ..strokeCap = StrokeCap.round;
+      final halfTick = track / 2 + 2.5;
+      if (_horizontal) {
+        canvas.drawLine(Offset(mark.dx, mark.dy - halfTick), Offset(mark.dx, mark.dy + halfTick), tickPaint);
+      } else {
+        canvas.drawLine(Offset(mark.dx - halfTick, mark.dy), Offset(mark.dx + halfTick, mark.dy), tickPaint);
+      }
     }
 
     final center = point(c.fraction);

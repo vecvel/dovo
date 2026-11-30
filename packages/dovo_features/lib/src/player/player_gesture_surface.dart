@@ -26,6 +26,7 @@ import '../controllers/providers.dart';
 import 'dovo_player_actions.dart';
 import 'player_system_port.dart';
 import 'player_view_transform.dart';
+import 'player_volume_controller.dart';
 
 // ---- HUD
 
@@ -44,11 +45,56 @@ class ScrubHud extends PlayerHud {
 
 enum LevelKind { brightness, volume }
 
-/// A brightness or volume level, 0–1.
+/// A brightness (0–1) or volume (0–3, where 1 = 100 % OS max and >1 = boost) level.
 class LevelHud extends PlayerHud {
   const LevelHud(this.kind, this.value);
   final LevelKind kind;
   final double value;
+}
+
+/// Height of the tactile detent plateau at 100 % on the vertical volume scrub gesture.
+const double playerVolumeDetentPx = 22.0;
+
+/// Maps a starting volume (0–300 %) to its position along the piecewise vertical scrub track:
+/// `[0, travelBase]` for 0–100 %, `[travelBase, travelBase + detentPx]` for the 100 % notch,
+/// and `[travelBase + detentPx, travelBase + detentPx + travelBoost]` for 100–300 % boost.
+double volumeScrubTrackPosition({
+  required double volumePercent,
+  required double travelBase,
+  required double travelBoost,
+  double detentPx = playerVolumeDetentPx,
+}) {
+  final v = volumePercent.clamp(0.0, playerVolumeMax);
+  if (v <= playerVolumeUnity) {
+    return (v / playerVolumeUnity) * travelBase;
+  }
+  return travelBase + detentPx + ((v - playerVolumeUnity) / (playerVolumeMax - playerVolumeUnity)) * travelBoost;
+}
+
+/// Inverse of [volumeScrubTrackPosition]: maps a vertical scrub position back to 0–300 %,
+/// reporting whether the finger is resting inside the 100 % detent notch.
+({double percent, bool inDetent}) volumeFromScrubTrackPosition({
+  required double position,
+  required double travelBase,
+  required double travelBoost,
+  double detentPx = playerVolumeDetentPx,
+}) {
+  final total = travelBase + detentPx + travelBoost;
+  final p = position.clamp(0.0, total);
+  if (p <= travelBase) {
+    return (percent: (p / travelBase) * playerVolumeUnity, inDetent: false);
+  }
+  if (p <= travelBase + detentPx) {
+    return (percent: playerVolumeUnity, inDetent: true);
+  }
+  final boostFraction = (p - travelBase - detentPx) / travelBoost;
+  return (
+    percent: (playerVolumeUnity + boostFraction * (playerVolumeMax - playerVolumeUnity)).clamp(
+      playerVolumeUnity,
+      playerVolumeMax,
+    ),
+    inDetent: false,
+  );
 }
 
 /// The zoom, as "Fit", "Fill" or "2.4×".
@@ -126,45 +172,77 @@ class PlayerHudLayer extends StatelessWidget {
                 maxLines: 1, style: textStyle.copyWith(fontSize: 12.5, color: DovoColors.textSecondary)),
           ],
         ),
-      LevelHud(:final kind, :final value) => Row(
-          key: ValueKey('player-hud-${kind.name}'),
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            DovoIcon(
-              kind == LevelKind.brightness
-                  ? (value < 0.34 ? DovoIcons.brightnessLow : DovoIcons.brightnessHigh)
-                  : (value <= 0
-                      ? DovoIcons.volumeMuted
-                      : value < 0.5
-                          ? DovoIcons.volumeLow
-                          : DovoIcons.volumeHigh),
-              size: 18,
-              color: DovoColors.textPrimary,
-            ),
-            const SizedBox(width: 10),
-            SizedBox(
-              width: 96,
-              height: 4,
-              child: ClipRRect(
-                borderRadius: const BorderRadius.all(Radius.circular(2)),
-                child: Stack(fit: StackFit.expand, children: [
-                  const ColoredBox(color: DovoColors.trackBackground),
-                  FractionallySizedBox(
-                    alignment: Alignment.centerLeft,
-                    widthFactor: value.clamp(0.0, 1.0),
-                    child: const ColoredBox(color: DovoColors.textPrimary),
-                  ),
-                ]),
+      LevelHud(:final kind, :final value) => () {
+          final isVolume = kind == LevelKind.volume;
+          final isBoosted = isVolume && value > 1.005;
+          final accent = isBoosted ? DovoColors.boostBand : DovoColors.textPrimary;
+          final fillFactor = isVolume ? (value / 3.0).clamp(0.0, 1.0) : value.clamp(0.0, 1.0);
+          return Row(
+            key: ValueKey('player-hud-${kind.name}'),
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DovoIcon(
+                kind == LevelKind.brightness
+                    ? (value < 0.34 ? DovoIcons.brightnessLow : DovoIcons.brightnessHigh)
+                    : (value <= 0
+                        ? DovoIcons.volumeMuted
+                        : value < 0.5
+                            ? DovoIcons.volumeLow
+                            : DovoIcons.volumeHigh),
+                size: 18,
+                color: accent,
               ),
-            ),
-            const SizedBox(width: 10),
-            SizedBox(
-              width: 36,
-              child: Text('${(value * 100).round()}%',
-                  maxLines: 1, textAlign: TextAlign.end, style: textStyle.copyWith(fontSize: 12.5)),
-            ),
-          ],
-        ),
+              const SizedBox(width: 10),
+              SizedBox(
+                width: isVolume ? 108 : 96,
+                height: 6,
+                child: Stack(
+                  alignment: Alignment.centerLeft,
+                  children: [
+                    Positioned.fill(
+                      top: 1,
+                      bottom: 1,
+                      child: ClipRRect(
+                        borderRadius: const BorderRadius.all(Radius.circular(2)),
+                        child: Stack(fit: StackFit.expand, children: [
+                          const ColoredBox(color: DovoColors.trackBackground),
+                          FractionallySizedBox(
+                            alignment: Alignment.centerLeft,
+                            widthFactor: fillFactor,
+                            child: ColoredBox(color: accent),
+                          ),
+                        ]),
+                      ),
+                    ),
+                    if (isVolume)
+                      Positioned(
+                        left: 35.25,
+                        top: 0,
+                        bottom: 0,
+                        child: Container(
+                          width: 1.5,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.55),
+                            borderRadius: const BorderRadius.all(Radius.circular(1)),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              SizedBox(
+                width: isVolume ? 44 : 36,
+                child: Text(
+                  '${(value * 100).round()}%',
+                  maxLines: 1,
+                  textAlign: TextAlign.end,
+                  style: textStyle.copyWith(fontSize: 12.5, color: accent),
+                ),
+              ),
+            ],
+          );
+        }(),
       ZoomHud(:final label) => Row(
           key: const ValueKey('player-hud-zoom'),
           mainAxisSize: MainAxisSize.min,
@@ -334,14 +412,13 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
   Duration? _scrubTarget;
   bool _brightnessAdjustedBeforeDrag = false;
   double _brightnessBeforeDrag = 0.5;
-  double _volumeBeforeDrag = 100;
-  bool _mutedBeforeDrag = false;
-  bool _volumeChangedInDrag = false;
-  bool _mutedChangedInDrag = false;
+  PlayerVolumeSnapshot? _volumeSnapshot;
+  double _volumeStartTrackPx = 0;
+  bool _volumeInDetent = false;
   double _levelFrom = 0;
-  double _levelMax = 1;
   double _level = 0;
   double? _brightnessCache;
+  StreamSubscription<double>? _externalVolumeSub;
 
   Timer? _hudTimer;
   late final AnimationController _settle;
@@ -361,10 +438,15 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
         if (mounted && v != null) _brightnessCache = v;
       }).catchError((Object _) => null));
     }
+    _externalVolumeSub = ref.read(playerVolumeProvider.notifier).externalVolumeEvents.listen((vol) {
+      if (!mounted || _mode == _Mode.volume) return;
+      _showHud(LevelHud(LevelKind.volume, vol / 100.0), linger: true);
+    });
   }
 
   @override
   void dispose() {
+    _externalVolumeSub?.cancel();
     _hudTimer?.cancel();
     _settle.dispose();
     super.dispose();
@@ -677,16 +759,21 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
       if (!_brightnessAdjustedBeforeDrag) _refreshBrightnessIfUnset();
       _mode = _Mode.brightness;
       _levelFrom = _brightnessBeforeDrag;
-      _levelMax = 1;
     } else {
       _mode = _Mode.volume;
-      final volume = player.muted ? 0.0 : player.volume;
-      _volumeBeforeDrag = player.volume;
-      _mutedBeforeDrag = player.muted;
-      _volumeChangedInDrag = false;
-      _mutedChangedInDrag = false;
-      _levelMax = math.max(100.0, volume) / 100;
-      _levelFrom = volume / 100;
+      final volCtrl = ref.read(playerVolumeProvider.notifier);
+      final volState = ref.read(playerVolumeProvider);
+      volCtrl.beginDrag();
+      _volumeSnapshot = volCtrl.captureSnapshot();
+      final startVol = volState.effectiveVolume;
+      final travel = math.max(120.0, _size.height * 0.45);
+      _volumeStartTrackPx = volumeScrubTrackPosition(
+        volumePercent: startVol,
+        travelBase: travel,
+        travelBoost: travel,
+      );
+      _volumeInDetent = false;
+      _level = startVol / 100.0;
     }
     widget.onGestureStart?.call();
   }
@@ -704,24 +791,26 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
         if (target > duration) target = duration;
         _scrubTarget = target;
         _showHud(ScrubHud(target: target, duration: duration, delta: target - _scrubFrom));
-      case _Mode.brightness || _Mode.volume:
+      case _Mode.brightness:
         final travel = _size.height * 0.6;
-        final range = _mode == _Mode.volume ? _levelMax : 1.0;
-        _level = (_levelFrom - moved.dy / (travel <= 0 ? 1 : travel) * range).clamp(0.0, range);
-        if (_mode == _Mode.brightness) {
-          _brightnessCache = _level;
-          unawaited(ref.read(playerBrightnessProvider.notifier).set(_level));
-          _showHud(LevelHud(LevelKind.brightness, _level));
-        } else {
-          final engine = ref.read(playbackEngineProvider);
-          if (ref.read(playerControllerProvider).muted && _level > 0) {
-            _mutedChangedInDrag = true;
-            unawaited(engine.setMuted(false));
-          }
-          _volumeChangedInDrag = true;
-          unawaited(engine.setVolume(_level * 100));
-          _showHud(LevelHud(LevelKind.volume, _level / math.max(1.0, _levelMax)));
+        _level = (_levelFrom - moved.dy / (travel <= 0 ? 1 : travel)).clamp(0.0, 1.0);
+        _brightnessCache = _level;
+        unawaited(ref.read(playerBrightnessProvider.notifier).set(_level));
+        _showHud(LevelHud(LevelKind.brightness, _level));
+      case _Mode.volume:
+        final travel = math.max(120.0, _size.height * 0.45);
+        final mapped = volumeFromScrubTrackPosition(
+          position: _volumeStartTrackPx - moved.dy,
+          travelBase: travel,
+          travelBoost: travel,
+        );
+        if (mapped.inDetent && !_volumeInDetent) {
+          HapticFeedback.selectionClick();
         }
+        _volumeInDetent = mapped.inDetent;
+        _level = mapped.percent / 100.0;
+        unawaited(ref.read(playerVolumeProvider.notifier).setVolume(mapped.percent, fromDrag: true));
+        _showHud(LevelHud(LevelKind.volume, _level));
       default:
         break;
     }
@@ -740,11 +829,13 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
           }));
         }
       case _Mode.volume:
-        final engine = ref.read(playbackEngineProvider);
-        if (_volumeChangedInDrag) unawaited(engine.setVolume(_volumeBeforeDrag));
-        if (_mutedChangedInDrag) unawaited(engine.setMuted(_mutedBeforeDrag));
-        _volumeChangedInDrag = false;
-        _mutedChangedInDrag = false;
+        final snapshot = _volumeSnapshot;
+        _volumeSnapshot = null;
+        if (snapshot != null) {
+          unawaited(ref.read(playerVolumeProvider.notifier).restoreSnapshot(snapshot));
+        } else {
+          ref.read(playerVolumeProvider.notifier).endDrag();
+        }
       case _Mode.scrub:
         _scrubTarget = null;
       default:
@@ -789,7 +880,8 @@ class PlayerGestureSurfaceState extends ConsumerState<PlayerGestureSurface> with
         }
         HapticFeedback.selectionClick();
       case _Mode.volume:
-        unawaited(ref.read(playerControllerProvider.notifier).setVolume(_level * 100));
+        _volumeSnapshot = null;
+        ref.read(playerVolumeProvider.notifier).endDrag();
       default:
         break;
     }

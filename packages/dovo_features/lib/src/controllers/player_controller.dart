@@ -6,6 +6,7 @@ import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_player/dovo_player.dart';
 import 'package:dovo_platform/dovo_platform.dart';
 import '../library/library_providers.dart' show libraryControllerProvider;
+import '../player/player_system_port.dart' show playerSystemPortProvider;
 import '../player/resume_frames.dart' show resumeFrameStoreProvider;
 import 'providers.dart';
 
@@ -118,8 +119,10 @@ class PlayerController extends Notifier<PlayerState> {
     _snapshotSub = _engine.snapshots.listen(_handleSnapshot);
     _errorSub = _engine.errors.listen(_handleError);
 
-    // Initial global settings
-    final vol = _sessionRepo.getGlobalVolume();
+    // Initial global settings: on mobile OS media volume owns 0–100 %, so start the engine at
+    // unity (100 %) and never blast a saved boost or attenuate hardware volume at launch.
+    final usesSystemVolume = ref.read(playerSystemPortProvider).supportsSystemVolume;
+    final vol = usesSystemVolume ? 100.0 : _sessionRepo.getGlobalVolume();
     final speed = _sessionRepo.getGlobalSpeed();
     _engine.setVolume(vol);
     _engine.setSpeed(speed);

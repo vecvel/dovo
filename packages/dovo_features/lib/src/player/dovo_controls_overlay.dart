@@ -23,6 +23,7 @@ import 'player_options.dart';
 import 'player_sheets.dart';
 import 'player_system_port.dart';
 import 'player_view_transform.dart';
+import 'player_volume_controller.dart';
 
 enum TimeDisplayMode {
   currentAndTotal,
@@ -669,11 +670,19 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
         if (shown.contains(_BarItem.volume))
           Padding(
             padding: const EdgeInsets.only(left: 4),
-            child: DovoVolumeSlider(
-              volume: state.volume,
-              muted: state.muted,
-              onVolumeChanged: playerCtrl.setVolume,
-              onToggleMute: playerCtrl.toggleMute,
+            child: Consumer(
+              builder: (context, ref, _) {
+                final vol = ref.watch(playerVolumeProvider);
+                final volCtrl = ref.read(playerVolumeProvider.notifier);
+                return DovoVolumeSlider(
+                  volume: vol.volume,
+                  muted: vol.muted,
+                  onChangeStart: volCtrl.beginDrag,
+                  onChangeEnd: volCtrl.endDrag,
+                  onVolumeChanged: (v) => unawaited(volCtrl.setVolume(v, fromDrag: true)),
+                  onToggleMute: () => unawaited(volCtrl.toggleMute()),
+                );
+              },
             ),
           ),
         Expanded(
@@ -836,6 +845,8 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
     Widget builder(BuildContext sheetContext) => Consumer(
         builder: (context, ref, _) {
           final state = ref.watch(playerControllerProvider);
+          final vol = ref.watch(playerVolumeProvider);
+          final volCtrl = ref.read(playerVolumeProvider.notifier);
           final queue = ref.watch(queueControllerProvider);
           final playerCtrl = ref.read(playerControllerProvider.notifier);
           final queueCtrl = ref.read(queueControllerProvider.notifier);
@@ -879,10 +890,12 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
               ],
               const _SheetLabel('Volume'),
               _SheetVolumeRow(
-                volume: state.volume,
-                muted: state.muted,
-                onChanged: playerCtrl.setVolume,
-                onToggleMute: playerCtrl.toggleMute,
+                volume: vol.volume,
+                muted: vol.muted,
+                onChangeStart: volCtrl.beginDrag,
+                onChangeEnd: volCtrl.endDrag,
+                onChanged: (v) => unawaited(volCtrl.setVolume(v, fromDrag: true)),
+                onToggleMute: () => unawaited(volCtrl.toggleMute()),
               ),
               const _SheetLabel('Speed'),
               DovoSegmentedControl<double>(
@@ -1224,12 +1237,16 @@ class _SheetVolumeRow extends StatelessWidget {
     required this.muted,
     required this.onChanged,
     required this.onToggleMute,
+    this.onChangeStart,
+    this.onChangeEnd,
   });
 
   final double volume;
   final bool muted;
   final ValueChanged<double> onChanged;
   final VoidCallback onToggleMute;
+  final VoidCallback? onChangeStart;
+  final VoidCallback? onChangeEnd;
 
   @override
   Widget build(BuildContext context) {
@@ -1255,9 +1272,12 @@ class _SheetVolumeRow extends StatelessWidget {
             value: effective,
             min: 0,
             max: 300,
+            markerValue: 100,
             activeColor: accent,
             semanticLabel: 'Volume',
             semanticFormatter: (v) => '${v.round()}%',
+            onChangeStart: onChangeStart == null ? null : (_) => onChangeStart!(),
+            onChangeEnd: onChangeEnd == null ? null : (_) => onChangeEnd!(),
             onChanged: onChanged,
           ),
         ),

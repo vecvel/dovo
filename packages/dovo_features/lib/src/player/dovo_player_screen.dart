@@ -24,6 +24,7 @@ import 'player_options.dart';
 import 'player_sheets.dart';
 import 'player_system_port.dart';
 import 'player_view_transform.dart';
+import 'player_volume_controller.dart';
 import '../library/home/home_resume_frame.dart' show ResumeFrameImage;
 import '../library/library_providers.dart' show libraryControllerProvider;
 import 'resume_frames.dart';
@@ -201,7 +202,9 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     ref.read(playerAutoPipProvider);
     // The saved "Play in background" loads now, not on the first hide (it would read the default).
     ref.read(playerBackgroundAudioProvider);
-    unawaited(_system.activate());
+    unawaited(_system.activate().then((_) {
+      if (mounted) unawaited(ref.read(playerVolumeProvider.notifier).refreshSystemVolume());
+    }));
     _remote = _system.commands.listen(_onRemoteCommand);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _syncNowPlaying(ref.read(playerControllerProvider));
@@ -310,6 +313,7 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     _hidden = false;
     _pipWatch?.cancel();
     _pipWatch = null;
+    unawaited(ref.read(playerVolumeProvider.notifier).refreshSystemVolume());
     final track = _videoTrackBeforeHide;
     _videoTrackBeforeHide = null;
     if (track != null) {
@@ -587,9 +591,11 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
             PlayPauseIntent: CallbackAction<PlayPauseIntent>(onInvoke: (_) => _playerCtrl.togglePlay()),
             SeekIntent: CallbackAction<SeekIntent>(onInvoke: (intent) => _playerCtrl.seekBy(intent.delta)),
             VolumeDeltaIntent: CallbackAction<VolumeDeltaIntent>(
-              onInvoke: (intent) => _playerCtrl.setVolumeDelta(intent.delta),
+              onInvoke: (intent) => ref.read(playerVolumeProvider.notifier).setVolumeDelta(intent.delta),
             ),
-            ToggleMuteIntent: CallbackAction<ToggleMuteIntent>(onInvoke: (_) => _playerCtrl.toggleMute()),
+            ToggleMuteIntent: CallbackAction<ToggleMuteIntent>(
+              onInvoke: (_) => ref.read(playerVolumeProvider.notifier).toggleMute(),
+            ),
             ToggleFullscreenIntent: CallbackAction<ToggleFullscreenIntent>(
               onInvoke: (_) => _playerCtrl.toggleFullscreen(),
             ),

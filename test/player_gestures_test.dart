@@ -17,6 +17,7 @@ import 'package:dovo_features/src/player/player_gesture_surface.dart';
 import 'package:dovo_features/src/player/player_options.dart';
 import 'package:dovo_features/src/player/player_system_port.dart';
 import 'package:dovo_features/src/player/player_view_transform.dart';
+import 'package:dovo_features/src/player/player_volume_controller.dart';
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/services.dart';
@@ -27,18 +28,27 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 
 class _FakeSystemPort implements PlayerSystemPort {
+  _FakeSystemPort({this.supportsSystemVolumeValue = false});
+
+  final bool supportsSystemVolumeValue;
   double brightnessValue = 0.4;
+  double systemVolumeValue = 0.5;
   final List<double> brightnessSets = [];
+  final List<double> systemVolumeSets = [];
   final List<NowPlayingInfo> nowPlaying = [];
   int activations = 0;
   int deactivations = 0;
   final StreamController<RemoteCommand> remote = StreamController<RemoteCommand>.broadcast();
+  final StreamController<double> systemVolumeStream = StreamController<double>.broadcast();
 
   @override
   bool get supportsBrightness => true;
 
   @override
   bool get supportsBackgroundAudio => true;
+
+  @override
+  bool get supportsSystemVolume => supportsSystemVolumeValue;
 
   @override
   Future<double?> brightness() async => brightnessValue;
@@ -48,6 +58,18 @@ class _FakeSystemPort implements PlayerSystemPort {
     brightnessValue = value;
     brightnessSets.add(value);
   }
+
+  @override
+  Future<double?> systemVolume() async => supportsSystemVolumeValue ? systemVolumeValue : null;
+
+  @override
+  Future<void> setSystemVolume(double value) async {
+    systemVolumeValue = value;
+    systemVolumeSets.add(value);
+  }
+
+  @override
+  Stream<double> get systemVolumes => systemVolumeStream.stream;
 
   @override
   Future<void> activate() async => activations++;
@@ -102,12 +124,17 @@ const PlayerSnapshot _video = PlayerSnapshot(
   ),
 );
 
-Future<_Harness> _pump(WidgetTester tester, {Size size = _landscape, bool home = true}) async {
+Future<_Harness> _pump(
+  WidgetTester tester, {
+  Size size = _landscape,
+  bool home = true,
+  bool supportsSystemVolume = false,
+}) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
   final engine = FakePlaybackEngine();
   await engine.initialize();
-  final port = _FakeSystemPort();
+  final port = _FakeSystemPort(supportsSystemVolumeValue: supportsSystemVolume);
   final fileOut = _FakeFileOut();
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
@@ -847,6 +874,45 @@ void main() {
     await p2.up(timeStamp: const Duration(milliseconds: 700));
     await _settle(tester);
     expect(container.read(playerViewProvider).scale, greaterThan(initialScale + 0.5));
+    await h.engine.dispose();
+  });
+
+  testWidgets('mobile right-side swipe drives OS 0-100%, crosses detent into boost >100%, and syncs hardware buttons',
+      (tester) async {
+    final h = await _pump(tester, supportsSystemVolume: true);
+    await _open(tester, h);
+    await _hideControls(tester);
+    final container = _container(tester);
+
+    // Starts synced with live OS volume (50 %).
+    expect(container.read(playerVolumeProvider).volume, closeTo(50.0, 0.5));
+
+    // Swipe up across 100 % detent into boost band.
+    final right = await tester.startGesture(const Offset(700, 320));
+    for (var i = 0; i < 12; i++) {
+      await right.moveBy(const Offset(0, -18));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(find.byKey(const ValueKey('player-hud-volume')), findsOneWidget);
+    await right.up();
+    await _settle(tester);
+
+    expect(h.port.systemVolumeValue, closeTo(1.0, 0.01));
+    expect(container.read(playerVolumeProvider).volume, greaterThan(120));
+    expect(container.read(playerControllerProvider).volume, greaterThan(120));
+
+    // Wait past the HUD linger + echo window, then simulate physical Volume Down press.
+    await tester.pump(const Duration(milliseconds: 900));
+    h.port.systemVolumeStream.add(0.65);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.byKey(const ValueKey('player-hud-volume')), findsOneWidget);
+    expect(find.text('65%'), findsOneWidget);
+    expect(container.read(playerVolumeProvider).volume, closeTo(65.0, 0.5));
+    expect(container.read(playerControllerProvider).volume, closeTo(100.0, 0.5));
+
+    await tester.pumpWidget(const SizedBox());
     await h.engine.dispose();
   });
 }

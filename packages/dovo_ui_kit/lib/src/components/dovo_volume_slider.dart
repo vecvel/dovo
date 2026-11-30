@@ -11,6 +11,8 @@ class DovoVolumeSlider extends StatelessWidget {
   final bool muted;
   final ValueChanged<double> onVolumeChanged;
   final VoidCallback onToggleMute;
+  final VoidCallback? onChangeStart;
+  final VoidCallback? onChangeEnd;
 
   const DovoVolumeSlider({
     super.key,
@@ -18,6 +20,8 @@ class DovoVolumeSlider extends StatelessWidget {
     required this.muted,
     required this.onVolumeChanged,
     required this.onToggleMute,
+    this.onChangeStart,
+    this.onChangeEnd,
   });
 
   static const double _sliderWidth = 96;
@@ -50,9 +54,12 @@ class DovoVolumeSlider extends StatelessWidget {
       value: effectiveVol,
       min: 0,
       max: 300,
+      markerValue: 100,
       activeColor: accent,
       semanticLabel: 'Volume',
       semanticFormatter: (v) => '${v.round()}%',
+      onChangeStart: onChangeStart == null ? null : (_) => onChangeStart!(),
+      onChangeEnd: onChangeEnd == null ? null : (_) => onChangeEnd!(),
       onChanged: onVolumeChanged,
     );
 

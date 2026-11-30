@@ -88,6 +88,8 @@ final class PlayerSystemBridge: NSObject {
 
   private var channel: FlutterMethodChannel?
   private var commandTargets: [(MPRemoteCommand, Any)] = []
+  private var volumeView: MPVolumeView?
+  private var volumeObservation: NSKeyValueObservation?
 
   func attach(messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(name: "dovo/player_system", binaryMessenger: messenger)
@@ -95,6 +97,12 @@ final class PlayerSystemBridge: NSObject {
       self?.handle(call, result: result)
     }
     self.channel = channel
+  }
+
+  private var activeWindow: UIWindow? {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+    return scene?.windows.first { $0.isKeyWindow } ?? scene?.windows.first
   }
 
   private var screen: UIScreen {
@@ -112,6 +120,13 @@ final class PlayerSystemBridge: NSObject {
         screen.brightness = CGFloat(min(max(value, 0), 1))
       }
       result(nil)
+    case "getSystemVolume":
+      result(Double(AVAudioSession.sharedInstance().outputVolume))
+    case "setSystemVolume":
+      if let value = args["value"] as? Double {
+        setSystemVolume(value)
+      }
+      result(nil)
     case "activate":
       activate()
       result(nil)
@@ -126,6 +141,55 @@ final class PlayerSystemBridge: NSObject {
     }
   }
 
+  private func ensureVolumeView() -> MPVolumeView {
+    if let existing = volumeView {
+      if existing.superview == nil, let window = activeWindow {
+        window.addSubview(existing)
+        existing.layoutIfNeeded()
+      }
+      return existing
+    }
+    let view = MPVolumeView(frame: CGRect(x: -2000, y: -2000, width: 1, height: 1))
+    view.alpha = 0.01
+    view.isUserInteractionEnabled = false
+    view.isHidden = false
+    if let window = activeWindow {
+      window.addSubview(view)
+      view.layoutIfNeeded()
+    }
+    volumeView = view
+    return view
+  }
+
+  private func installSystemVolumeBridge() {
+    _ = ensureVolumeView()
+    if volumeObservation == nil {
+      let session = AVAudioSession.sharedInstance()
+      volumeObservation = session.observe(\.outputVolume, options: [.new]) { [weak self] _, change in
+        guard let value = change.newValue else { return }
+        DispatchQueue.main.async {
+          self?.channel?.invokeMethod("systemVolumeChanged", arguments: ["value": Double(value)])
+        }
+      }
+    }
+  }
+
+  private func uninstallSystemVolumeBridge() {
+    volumeObservation?.invalidate()
+    volumeObservation = nil
+    volumeView?.removeFromSuperview()
+    volumeView = nil
+  }
+
+  private func setSystemVolume(_ value: Double) {
+    let clamped = Float(min(max(value, 0), 1))
+    let view = ensureVolumeView()
+    if let slider = view.subviews.first(where: { $0 is UISlider }) as? UISlider {
+      slider.setValue(clamped, animated: false)
+      slider.sendActions(for: .valueChanged)
+    }
+  }
+
   private func activate() {
     let session = AVAudioSession.sharedInstance()
     do {
@@ -134,10 +198,12 @@ final class PlayerSystemBridge: NSObject {
     } catch {
       // Playback still works on the previous category; the silent switch then mutes it.
     }
+    installSystemVolumeBridge()
     registerCommands()
   }
 
   private func deactivate() {
+    uninstallSystemVolumeBridge()
     unregisterCommands()
     MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     cachedArtwork = nil
