@@ -177,7 +177,7 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
           final contentWidth = constraints.maxWidth - padding.horizontal;
           // Build inside LayoutBuilder so grid cells get the actual laid-out width on frame 1.
           final slivers = switch (at) {
-            FoldersRoot() => _root(store, hostedInScreen: hostedInScreen, hasRoots: hasRoots, topBarScope: topBarScope),
+            FoldersRoot() => _root(store, contentWidth: contentWidth, hostedInScreen: hostedInScreen, hasRoots: hasRoots, topBarScope: topBarScope),
             FoldersInFolder(:final id) => _folder(
                 store!,
                 id,
@@ -207,12 +207,22 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
 
   List<Widget> _root(
     LibraryStore? store, {
+    required double contentWidth,
     required bool hostedInScreen,
     required bool hasRoots,
     ValueNotifier<HomeDestinationTopBarData?>? topBarScope,
   }) {
     final linkedVisible = canPickFolders || hasRoots;
     final canCreateInTopBar = store != null && !store.readOnly && !linkedVisible;
+    final rootEntries = store == null ? LibraryEntryPages.empty() : ref.watch(libraryRootEntriesProvider);
+    final writable = store != null && !store.readOnly;
+    final entryActions = LibraryEntryActions(
+      onOpen: widget.onOpenEntry,
+      onRename: writable ? _actions.renameEntry : null,
+      onMove: writable ? _actions.moveEntry : null,
+      onDelete: writable ? _actions.deleteEntry : null,
+      onMore: widget.onMoreEntry,
+    );
     _syncTopBar(
       topBarScope,
       'root|$linkedVisible|$canCreateInTopBar',
@@ -252,6 +262,21 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
             ),
           ),
         SliverToBoxAdapter(child: _dovoRootGroup()),
+        if (rootEntries.length > 0) ...[
+          const SliverToBoxAdapter(child: DovoLibrarySectionHeader('Unfiled')),
+          homeSliverCardGrid(
+            key: const ValueKey('folders-root-entries-grid'),
+            columns: homeAdaptiveColumns(contentWidth),
+            width: contentWidth,
+            extent: homeMediaCardExtent,
+            itemCount: rootEntries.length,
+            itemBuilder: (context, i) {
+              final entry = rootEntries.at(i);
+              if (entry == null) return const SizedBox.shrink();
+              return LibraryEntryCard(entry: entry, actions: entryActions);
+            },
+          ),
+        ],
       ],
       if (linkedVisible) SliverToBoxAdapter(child: LinkedFoldersGroup(onOpenFolder: widget.onOpenFolder, onOpenPlayer: widget.onOpenPlayer)),
     ];

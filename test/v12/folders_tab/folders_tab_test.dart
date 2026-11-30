@@ -60,14 +60,8 @@ void main() {
     final reader = lib.store.reader;
     expect(find.text('Dovo folders'), findsOneWidget);
     expect(find.text('Linked folders'), findsOneWidget);
-    // `Imported` is a system folder: Open only.
-    final imported = reader.systemFolder(FolderSystemRole.imported)!;
-    await tester.tap(find.descendant(of: _folderRow(imported.id), matching: find.tooltip('More')));
-    await tester.pumpAndSettle();
-    expect(find.text('Rename…'), findsNothing);
-    expect(find.text('Delete'), findsNothing);
-    await tester.tapAt(const Offset(5, 5));
-    await tester.pumpAndSettle();
+    // Fresh library starts with no hardcoded folders.
+    expect(reader.childFolders(null), isEmpty);
 
     await tester.tap(find.byKey(const ValueKey('folders-new-root')));
     await tester.pumpAndSettle();
@@ -171,7 +165,7 @@ void main() {
     expect(find.descendant(of: row, matching: find.text('Roadmap.pdf')), findsOneWidget);
 
     await _menu(tester, row, 'Move to…');
-    expect(find.byKey(const ValueKey('folder-pick-top')), findsNothing);
+    expect(find.byKey(const ValueKey('folder-pick-top')), findsOneWidget);
     expect(find.byKey(const ValueKey('folder-pick-new')), findsOneWidget);
     await tester.tap(find.byKey(ValueKey('folder-pick-${other.value}')));
     await tester.pumpAndSettle();

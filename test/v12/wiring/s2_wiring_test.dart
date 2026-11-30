@@ -343,7 +343,6 @@ void main() {
 
       final homeFolders = find.byKey(const ValueKey('home-folders'));
       expect(homeFolders, findsOneWidget);
-      expect(find.descendant(of: homeFolders, matching: find.text('Imported')), findsOneWidget);
       expect(find.descendant(of: homeFolders, matching: find.text('Trips')), findsOneWidget);
       expect(find.descendant(of: homeFolders, matching: find.byKey(const ValueKey('recently-deleted-row'))), findsOneWidget);
       expect(find.byKey(const ValueKey('home-folders-see-all')), findsOneWidget);

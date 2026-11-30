@@ -1,7 +1,7 @@
 // The device group of the multi-select bar (owner 2026-11-23): photos and videos shown straight
 // from the device's library (PhotoKit `ph:`, MediaStore `ms:`) are not Dovo files, so the file
 // group offers them nothing. This group gives them "Import to Dovo" (a copy of each original goes
-// through the import pipeline into Imported) and "Share" (a temporary copy of each original goes to
+// through the import pipeline into the Library root) and "Share" (a temporary copy of each original goes to
 // the share sheet). Originals only in iCloud, or ones the platform refuses, are skipped and counted.
 // Nothing here logs names, ids or paths (rule 30).
 

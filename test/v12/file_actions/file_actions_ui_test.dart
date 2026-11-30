@@ -303,7 +303,6 @@ void main() {
 
     await _select(tester, [_itemOf(a)]);
     await _tapAction(tester, 'file-copy-to');
-    final imported = lib.store.reader.systemFolder(FolderSystemRole.imported)!;
     // The top card in the picker sits 12 pt below the header separator line, never attached to it.
     final headerLineY = tester.getBottomLeft(
       find.descendant(of: find.byType(DovoSheetHeader).last, matching: find.byType(DovoBarEdge)),
@@ -312,11 +311,11 @@ void main() {
       find.descendant(of: find.byKey(const ValueKey('file-folder-picker')), matching: find.byType(DovoGroupedList)).first,
     ).dy;
     expect(firstCardY - headerLineY, closeTo(12, 0.5));
-    await tester.tap(find.byKey(ValueKey('file-folder-${imported.id.value}')));
+    await tester.tap(find.byKey(const ValueKey('file-folder-library')));
     await _settle(tester);
     final copies = lib.store.reader.allEntries().where((e) => e.displayName == 'A.jpg').toList();
     expect(copies, hasLength(2));
-    expect(copies.map((e) => e.folderId), containsAll([trips, imported.id]));
+    expect(copies.map((e) => e.folderId), containsAll([trips, null]));
     await lib.close(tester);
   });
 

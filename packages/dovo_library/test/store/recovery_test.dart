@@ -46,7 +46,6 @@ void main() {
     expect(entries.map((e) => (e.id, e.displayName)), [(a.id, 'beach.jpg'), (b.id, 'notes.pdf')], reason: 'ids survive for editor refs');
     expect(entries.first.kind, FileKind.photo);
     expect(entries.last.subKind, 'pdf');
-    expect(store.reader.systemFolder(FolderSystemRole.imported), isNotNull);
     expect(await store.checkInvariants(), isEmpty);
     await store.close();
   });
@@ -95,7 +94,7 @@ void main() {
     expect(report.recovered, 1);
     expect(store.reader.entry(orphan)!.displayName, 'found.mov');
     final moved = store.reader.entry(inLost.id)!;
-    expect(moved.folderId, store.reader.systemFolder(FolderSystemRole.imported)!.id);
+    expect(moved.folderId, isNull);
     expect(moved.displayName, 'x (2).txt');
     expect(store.reader.folder(a)!.parentId == null || store.reader.folder(b)!.parentId == null, isTrue);
     expect(File('${store.paths.importsDir}/stray.part').existsSync(), isFalse);

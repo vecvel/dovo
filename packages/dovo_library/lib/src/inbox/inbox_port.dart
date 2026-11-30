@@ -63,7 +63,7 @@ final class InboxBatch {
   /// True once `manifest.json` exists: every file of [files] was copied completely.
   final bool complete;
 
-  /// The Dovo folder picked in the extension, or null for `Imported`.
+  /// The Dovo folder picked in the extension, or null for the Library root.
   final FolderId? targetFolder;
 
   /// "Open in Dovo": the app shows the files from a link (`dovo://open-shared?…&mode=view`) and

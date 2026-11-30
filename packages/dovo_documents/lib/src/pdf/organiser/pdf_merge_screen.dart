@@ -4,7 +4,7 @@
 // list in merge order, reordered by their drag handles (or "Move up" / "Move down" for screen
 // readers and keyboards), removable, with "Add files" (the app's picker of library PDFs and
 // photos) and Merge. Encrypted PDFs ask for their password first. The result is a new file
-// (`Report (merged).pdf`) next to the first Dovo folder input, or in `Imported`; the inputs are
+// (`Report (merged).pdf`) next to the first Dovo folder input, or at Library root; the inputs are
 // only read. Kit components only (rule 31), targets ≥ 44 px, no hover or press tints.
 
 import 'dart:async';

@@ -53,7 +53,7 @@ final class NativeInboxBatch {
   /// True once `manifest.json` exists.
   final bool complete;
 
-  /// The Dovo folder (`fd_…`) picked in the extension, or null for Imported.
+  /// The Dovo folder (`fd_…`) picked in the extension, or null for Library root.
   final String? targetFolderId;
 
   /// "Open in Dovo": the app shows the files and never imports them.

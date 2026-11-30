@@ -22,8 +22,8 @@ import '../library_providers.dart';
 import '../library_widgets.dart';
 import '../media_picker.dart';
 
-/// One Dovo folder: tap opens it; the menu renames, moves and deletes (not for `Imported` and
-/// `Recovered`, which the store keeps).
+/// One Dovo folder: tap opens it; the menu renames, moves and deletes (not for system-managed
+/// folders such as `Recovered`).
 class DovoFolderRow extends StatelessWidget {
   /// The row of [folder].
   const DovoFolderRow({

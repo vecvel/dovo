@@ -2,7 +2,7 @@
 //
 // Principal class of the Share Extension "Share → Dovo" (Info.plist NSExtensionPrincipalClass;
 // ARCH v1.2 §5.6, HOM plan §8.2). A compact sheet sized to its content: one row per shared item
-// (thumbnail, name, size), the folder as one small row (default "Imported"), a plain status line and
+// (thumbnail, name, size), the folder as one small row (default "Library"), a plain status line and
 // two actions:
 //
 // * Open in Dovo (primary): only opens. The items go into the App Group inbox as an open-only batch
@@ -54,7 +54,7 @@ final class ShareViewController: UIViewController, UIGestureRecognizerDelegate {
 
   private var providers: [NSItemProvider] = []
   private var states: [ItemState] = []
-  private var folders: [SnapshotFolder] = FolderSnapshot.importedOnly
+  private var folders: [SnapshotFolder] = FolderSnapshot.libraryOnly
   private var writer: InboxWriter?
   private var copyingDone = false
   private var pending: Action?

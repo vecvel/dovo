@@ -135,14 +135,16 @@ const _actionGroups = [
   [FileAction.delete],
 ];
 
-/// Shows the Dovo folders and resolves to the one picked (null when dismissed). [current]
-/// marks the folder the items are in (Move to… can't pick it). When [onCreateFolder] is provided,
-/// offers a "New folder" row and rebuilds the list with the returned choices.
+/// Shows the Library root and live Dovo folders and resolves to the one picked (null when
+/// dismissed). When [hasCurrent] is true (or [current] is non-null), marks the destination the
+/// items are already in (Move to… can't pick it). When [onCreateFolder] is provided, offers a
+/// "New folder" row and rebuilds the list with the returned choices.
 Future<FolderChoice?> showFolderPicker(
   BuildContext context,
   List<FolderChoice> choices, {
   required String title,
   FolderId? current,
+  bool? hasCurrent,
   Future<List<FolderChoice>?> Function(BuildContext sheetContext)? onCreateFolder,
 }) =>
     showDovoSheet<FolderChoice>(
@@ -150,6 +152,7 @@ Future<FolderChoice?> showFolderPicker(
       title: title,
       builder: (_) => _FolderPickerSheet(
         initialChoices: choices,
+        hasCurrent: hasCurrent ?? current != null,
         current: current,
         onCreateFolder: onCreateFolder,
       ),
@@ -158,11 +161,13 @@ Future<FolderChoice?> showFolderPicker(
 class _FolderPickerSheet extends StatefulWidget {
   const _FolderPickerSheet({
     required this.initialChoices,
+    required this.hasCurrent,
     this.current,
     this.onCreateFolder,
   });
 
   final List<FolderChoice> initialChoices;
+  final bool hasCurrent;
   final FolderId? current;
   final Future<List<FolderChoice>?> Function(BuildContext sheetContext)? onCreateFolder;
 
@@ -213,14 +218,14 @@ class _FolderPickerSheetState extends State<_FolderPickerSheet> {
                 Padding(
                   padding: EdgeInsets.only(left: DovoSpacing.md * c.depth.clamp(0, 4)),
                   child: DovoListTile(
-                    key: ValueKey('file-folder-${c.id.value}'),
-                    leading: const DovoIconTile(DovoIcons.folder),
+                    key: ValueKey('file-folder-${c.id?.value ?? 'library'}'),
+                    leading: DovoIconTile(c.id == null ? DovoIcons.home : DovoIcons.folder),
                     title: c.name,
                     subtitle: c.depth > 0 ? c.path.sublist(0, c.path.length - 1).join(' › ') : null,
                     semanticLabel: c.label,
-                    enabled: c.id != widget.current,
-                    selected: c.id == widget.current,
-                    onTap: c.id == widget.current ? null : () => Navigator.of(context).pop(c),
+                    enabled: !(widget.hasCurrent && c.id == widget.current),
+                    selected: widget.hasCurrent && c.id == widget.current,
+                    onTap: widget.hasCurrent && c.id == widget.current ? null : () => Navigator.of(context).pop(c),
                   ),
                 ),
             ],

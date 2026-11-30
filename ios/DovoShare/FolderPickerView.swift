@@ -1,10 +1,10 @@
 // OWNER: HOM-21 (the file was a placeholder of INT-104, which created the DovoShare target)
 //
-// The extension's folder choice (default "Imported", the app's folder for shared and opened
-// files), reading the folder-list snapshot the app writes into the App Group
+// The extension's folder choice (default "Library", the app's top-level library root for shared
+// and opened files), reading the folder-list snapshot the app writes into the App Group
 // (`folder-snapshot.json`, dovo_library's folder_snapshot.dart), never library.db (ARCH v1.2
-// §5.6). Without a readable snapshot (the app never ran with the Files & Media Home) it offers
-// "Imported" only, which the app resolves to its Imported folder.
+// §5.6). Without a readable snapshot it offers "Library" only, which the app resolves to the
+// Library root (`folder_id = NULL`).
 //
 // The snapshot model is Foundation-only, so the plugin's XCTests parse snapshots on macOS. The
 // UIKit part is the share sheet's style (Cinema B: black, the app's red, its radii, the system
@@ -14,11 +14,13 @@ import Foundation
 
 /// One folder of the snapshot.
 struct SnapshotFolder: Equatable {
-  /// `fd_…`, or nil for the "Imported" fallback (no snapshot).
+  /// `fd_…`, or nil for the Library root.
   var id: String?
   var name: String
   var depth: Int
-  var isImported: Bool
+
+  /// True for the top-level Library root.
+  var isLibrary: Bool { id == nil }
 }
 
 /// The folder list the app wrote.
@@ -26,34 +28,35 @@ enum FolderSnapshot {
   static let fileName = "folder-snapshot.json"
   static let format = "dovo.folderSnapshot"
 
-  /// The fallback when no snapshot can be read: the app's Imported folder.
-  static let importedOnly = [SnapshotFolder(id: nil, name: "Imported", depth: 0, isImported: true)]
+  /// The Library root entry, always offered first (and the fallback when no snapshot can be read).
+  static let libraryOnly = [SnapshotFolder(id: nil, name: "Library", depth: 0)]
 
-  /// The folders of [data]; [importedOnly] when it is missing, malformed or of a newer schema.
+  /// The folders of [data], always starting with the Library root; [libraryOnly] when missing,
+  /// malformed or of a newer schema.
   static func parse(_ data: Data?) -> [SnapshotFolder] {
     guard let data = data,
           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
           json["format"] as? String == format,
           let schema = (json["schema"] as? NSNumber)?.intValue, schema == 1,
-          let list = json["folders"] as? [[String: Any]] else { return importedOnly }
-    var out: [SnapshotFolder] = []
+          let list = json["folders"] as? [[String: Any]] else { return libraryOnly }
+    var out: [SnapshotFolder] = libraryOnly
     for f in list {
       guard let id = f["id"] as? String, id.hasPrefix("fd_"), let name = f["name"] as? String, !name.isEmpty else { continue }
       let depth = max(0, min(12, (f["depth"] as? NSNumber)?.intValue ?? 0))
-      out.append(SnapshotFolder(id: id, name: name, depth: depth, isImported: (f["imported"] as? Bool) ?? false))
+      out.append(SnapshotFolder(id: id, name: name, depth: depth))
     }
-    return out.contains(where: { $0.isImported }) ? out : importedOnly + out
+    return out
   }
 
   /// The snapshot in the App Group [groupRoot].
   static func load(groupRoot: URL?) -> [SnapshotFolder] {
-    guard let root = groupRoot else { return importedOnly }
+    guard let root = groupRoot else { return libraryOnly }
     return parse(try? Data(contentsOf: root.appendingPathComponent(fileName)))
   }
 
-  /// The row selected first: the Imported folder.
+  /// The row selected first: the Library root.
   static func defaultIndex(_ folders: [SnapshotFolder]) -> Int {
-    folders.firstIndex(where: { $0.isImported }) ?? 0
+    folders.firstIndex(where: { $0.isLibrary }) ?? 0
   }
 
   /// The name of the folder holding `folders[index]` (the nearest shallower folder before it in the
@@ -198,7 +201,7 @@ final class FolderPickerView: UIView {
     return UIAction(
       title: folder.name,
       subtitle: FolderSnapshot.parentName(of: index, in: folders).map { "In \($0)" },
-      image: UIImage(systemName: folder.isImported ? "tray.and.arrow.down" : "folder"),
+      image: UIImage(systemName: folder.isLibrary ? "house" : "folder"),
       state: index == selectedIndex ? .on : .off
     ) { [weak self] _ in self?.select(index) }
   }

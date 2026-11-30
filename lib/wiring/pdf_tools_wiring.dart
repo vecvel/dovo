@@ -21,7 +21,7 @@
 // * the multi-select bar's "Merge into PDF" for PDFs and photos ([mergeIntoPdfHandlerProvider]).
 //
 // Results are imported as new files through the one import path (next to the original, or in
-// `Imported` for linked files); Replace only rewrites a Dovo folder file, through the
+// Library root for linked files); Replace only rewrites a Dovo folder file, through the
 // library's writer. Nothing here logs a name or a path (ARCH v1.2 rule 30).
 
 // The Files & Media Home surfaces are reached through their own entry files under lib/src/

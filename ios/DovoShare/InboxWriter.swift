@@ -80,7 +80,7 @@ final class InboxWriter {
 
   let groupRoot: URL
   let batchId: String
-  /// The folder the batch lands in (nil: `Imported`); the share sheet may change it until [finish].
+  /// The folder the batch lands in (nil: Library root); the share sheet may change it until [finish].
   var targetFolderId: String?
   /// True for "Open in Dovo": the app shows the items and never imports the batch.
   var openOnly = false
@@ -90,7 +90,7 @@ final class InboxWriter {
   private var started = false
   private var done = false
 
-  /// A batch for [targetFolderId] (nil: `Imported`) under [groupRoot].
+  /// A batch for [targetFolderId] (nil: Library root) under [groupRoot].
   init(groupRoot: URL, targetFolderId: String?, createdAt: Date = Date(), batchId: String? = nil) {
     self.groupRoot = groupRoot
     self.targetFolderId = targetFolderId

@@ -131,7 +131,7 @@ void main() {
     expect(call.outPaths.single, startsWith('/staging/'));
     expect(sink.saved.single.$1, call.outPaths);
     expect(sink.saved.single.$2, ['Report (edited).pdf']);
-    expect(sink.saved.single.$3, isNull, reason: 'a linked file is saved into Imported');
+    expect(sink.saved.single.$3, isNull, reason: 'a linked file is saved at Library root');
     expect(sink.replaced, isEmpty);
     expect(closed.single?.displayName, 'Report (edited).pdf');
   });

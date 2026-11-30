@@ -15,17 +15,16 @@ import '../support/sqlite_open.dart';
 import 'store_harness.dart';
 
 final class _F {
-  _F(this.parent, this.name, {this.system = false});
+  _F(this.parent, this.name);
   FolderId? parent;
   String name;
-  final bool system;
   DateTime? trashedAt, expiresAt;
   bool get live => trashedAt == null;
 }
 
 final class _E {
   _E(this.folder, this.name);
-  FolderId folder;
+  FolderId? folder;
   String name;
   bool fav = false;
   DateTime? trashedAt, expiresAt, openedAt;
@@ -35,9 +34,8 @@ final class _E {
 final class _Model {
   final Map<FolderId, _F> folders = {};
   final Map<EntryId, _E> entries = {};
-  late FolderId imported;
 
-  Set<String> entryNames(FolderId folder, {EntryId? except}) => {
+  Set<String> entryNames(FolderId? folder, {EntryId? except}) => {
         for (final MapEntry(:key, :value) in entries.entries)
           if (value.live && value.folder == folder && key != except) value.name.toLowerCase(),
       };
@@ -52,29 +50,31 @@ final class _Model {
   List<FolderId> subtree(FolderId root, {DateTime? trashedAt}) {
     final out = [root];
     for (var i = 0; i < out.length; i++) {
-      for (final MapEntry(:key, :value) in folders.entries) {
-        if (value.parent == out[i] && (trashedAt == null || value.trashedAt == trashedAt) && !out.contains(key)) out.add(key);
-      }
+      final children = [
+        for (final MapEntry(:key, :value) in folders.entries)
+          if (value.parent == out[i] && (trashedAt == null || value.trashedAt == trashedAt) && !out.contains(key)) key,
+      ]..sort((a, b) => a.value.compareTo(b.value));
+      out.addAll(children);
     }
     return out;
   }
 
-  FolderId restoreFolderFor(FolderId folder) {
-    FolderId? next = folder;
+  FolderId? restoreFolderFor(FolderId? folder) {
+    var next = folder;
     while (next != null) {
       final f = folders[next];
       if (f == null) break;
       if (f.live) return next;
       next = f.parent;
     }
-    return imported;
+    return null;
   }
 
   FolderId? restoreParentFor(FolderId? parent) {
     var next = parent;
     while (next != null) {
       final f = folders[next];
-      if (f == null) return imported;
+      if (f == null) return null;
       if (f.live) return next;
       next = f.parent;
     }
@@ -90,8 +90,7 @@ Future<void> _runSequence(int seed) async {
   final root = tempRoot();
   final clock = FakeLibraryClock(t0);
   final store = await openStore(root, clock, seed: seed);
-  final m = _Model()..imported = store.reader.systemFolder(FolderSystemRole.imported)!.id;
-  m.folders[m.imported] = _F(null, 'Imported', system: true);
+  final m = _Model();
 
   T pick<T>(List<T> list) => list[rnd.nextInt(list.length)];
   FolderId? anyFolderOrNull() => m.folders.isEmpty || rnd.nextInt(5) == 0 ? null : pick(m.folders.keys.toList());
@@ -153,15 +152,16 @@ Future<void> _runSequence(int seed) async {
         final name = pick(_folderNames);
         final f = m.folders[id]!;
         what = 'renameFolder';
-        if (await attempt(() => store.write((w, now) => w.renameFolder(id, name, now: now)), valid: f.live && !f.system, what: what)) {
+        if (await attempt(() => store.write((w, now) => w.renameFolder(id, name, now: now)), valid: f.live, what: what)) {
           f.name = uniqueName(name, m.folderNames(f.parent, except: id), splitExtension: false);
         }
       case 3:
+        if (m.folders.isEmpty) break;
         final id = pick(m.folders.keys.toList());
         final target = anyFolderOrNull();
         final f = m.folders[id]!;
         what = 'moveFolder';
-        final valid = f.live && !f.system && m.isLiveFolder(target) && (target == null || !m.subtree(id).contains(target));
+        final valid = f.live && m.isLiveFolder(target) && (target == null || !m.subtree(id).contains(target));
         if (await attempt(() => store.write((w, now) => w.moveFolder(id, target, now: now)), valid: valid, what: what) && f.parent != target) {
           f.name = uniqueName(f.name, m.folderNames(target, except: id), splitExtension: false);
           f.parent = target;
@@ -170,11 +170,10 @@ Future<void> _runSequence(int seed) async {
         final name = pick(_fileNames);
         final target = rnd.nextBool() ? null : anyFolderOrNull();
         what = 'import';
-        final dest = target ?? m.imported;
-        final valid = m.isLiveFolder(dest);
+        final valid = m.isLiveFolder(target);
         FileEntry? e;
         if (await attempt(() async => e = await importInto(store, name, folder: target), valid: valid, what: what)) {
-          m.entries[e!.id] = _E(dest, uniqueName(name, m.entryNames(dest)));
+          m.entries[e!.id] = _E(target, uniqueName(name, m.entryNames(target)));
         }
       case 7:
         if (m.entries.isEmpty) break;
@@ -188,7 +187,7 @@ Future<void> _runSequence(int seed) async {
       case 8:
         if (m.entries.isEmpty) break;
         final id = pick(m.entries.keys.toList());
-        final target = pick(m.folders.keys.toList());
+        final target = anyFolderOrNull();
         final e = m.entries[id]!;
         what = 'moveEntries';
         if (await attempt(() => store.write((w, now) => w.moveEntries([id], target, now: now)), valid: e.live && m.isLiveFolder(target), what: what) &&
@@ -216,10 +215,11 @@ Future<void> _runSequence(int seed) async {
           }
         }
       case 10:
+        if (m.folders.isEmpty) break;
         final id = pick(m.folders.keys.toList());
         final f = m.folders[id]!;
         what = 'trashFolder';
-        if (await attempt(() => store.write((w, now) => w.trashFolder(id, now: now)), valid: f.live && !f.system, what: what)) {
+        if (await attempt(() => store.write((w, now) => w.trashFolder(id, now: now)), valid: f.live, what: what)) {
           for (final sub in m.subtree(id)) {
             final s = m.folders[sub]!;
             if (s.live) {
@@ -261,19 +261,25 @@ Future<void> _runSequence(int seed) async {
           for (final sub in m.subtree(fid, trashedAt: t)) {
             final s = m.folders[sub]!;
             if (s.trashedAt == t) {
+              final subParent = sub == fid ? parent : s.parent;
               s
+                ..name = uniqueName(s.name, m.folderNames(subParent, except: sub), splitExtension: false)
+                ..parent = subParent
                 ..trashedAt = null
                 ..expiresAt = null;
             }
-            for (final e in m.entries.values.where((e) => e.folder == sub && e.trashedAt == t)) {
+            final subEntries = [
+              for (final MapEntry(:key, :value) in m.entries.entries)
+                if (value.folder == sub && value.trashedAt == t) key,
+            ]..sort((a, b) => a.value.compareTo(b.value));
+            for (final eid in subEntries) {
+              final e = m.entries[eid]!;
               e
+                ..name = uniqueName(e.name, m.entryNames(sub))
                 ..trashedAt = null
                 ..expiresAt = null;
             }
           }
-          f
-            ..name = uniqueName(f.name, m.folderNames(parent, except: fid), splitExtension: false)
-            ..parent = parent;
         }
       case 12:
         final days = rnd.nextInt(20) - 3;

@@ -1,6 +1,6 @@
 // OWNER: HOM-20
 //
-// BUILD_PLAN HOM-20 UI: the import sheet with its folder choice (default `Imported`) and progress
+// BUILD_PLAN HOM-20 UI: the import sheet with its folder choice (default `Library`) and progress
 // rows. Without a library store it offers nothing; From Files imports
 // copies and the rows end as Imported; "Already in Dovo: keep both or skip?" is answered on the
 // row; a queued import is cancelled from its row; another folder is chosen in the folder sheet;
@@ -122,7 +122,7 @@ void main() {
     await env.dispose();
   });
 
-  testWidgets('From Files imports copies into Imported and the rows end as Imported', (tester) async {
+  testWidgets('From Files imports copies into Library and the rows end as Imported', (tester) async {
     useSurface(tester, librarySurfaces[2]);
     final env = await LibraryTestEnv.create();
     final lib = await _Lib.open(tester);
@@ -131,7 +131,7 @@ void main() {
     final picker = _FakePicker([a, b]);
     await tester.pumpWidget(_app(env, const ImportSheet(), lib: lib, picker: picker));
     await pumpFrames(tester);
-    expect(find.text('Imported'), findsOneWidget, reason: 'the default folder');
+    expect(find.text('Library'), findsOneWidget, reason: 'the default destination');
     expect(find.bySemanticsLabel(RegExp('^Import from Files')), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('^Import from Photos')), findsOneWidget);
 
@@ -143,8 +143,7 @@ void main() {
     expect(lib.service.items.map((i) => i.state), [ImportItemState.done, ImportItemState.done]);
     expect(find.bySemanticsLabel('Quarterly Report.pdf. Imported'), findsOneWidget);
     expect(find.bySemanticsLabel('Holiday.mov. Imported'), findsOneWidget);
-    final imported = lib.store.reader.systemFolder(FolderSystemRole.imported)!.id;
-    expect(lib.service.items.every((i) => i.entry!.folderId == imported), isTrue);
+    expect(lib.service.items.every((i) => i.entry!.folderId == null), isTrue);
     expect(File(a).existsSync() && File(b).existsSync(), isTrue, reason: 'originals stay');
 
     await tester.tap(find.byKey(const ValueKey('import-clear-finished')));

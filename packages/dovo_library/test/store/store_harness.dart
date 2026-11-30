@@ -30,7 +30,7 @@ Future<LibraryStore> openStore(String root, FakeLibraryClock clock, {LibraryFaul
   return store;
 }
 
-/// Imports [bytes] as [name] into [folder] (Imported when null) through a part file.
+/// Imports [bytes] as [name] into [folder] (Library root when null) through a part file.
 FileEntry importBytes(LibraryWriter w, DateTime now, String name, List<int> bytes, {FolderId? folder}) {
   final job = w.beginImport(target: folder, bytesTotal: bytes.length, now: now);
   final part = w.fs.openPart(job.id);

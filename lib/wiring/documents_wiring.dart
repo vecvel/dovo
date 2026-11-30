@@ -22,10 +22,10 @@
 //   the native viewers registered for this platform: PDFKit (iOS, macOS; HOM-24) or `PdfRenderer`
 //   (Android; HOM-25) behind their probes, and Quick Look with editing disabled (iOS, macOS;
 //   HOM-26). Text and CSV fall back to the in-app viewers, everything else to the file card;
-// * Open with Dovo (HOM-21): incoming photos and documents are imported into `Imported` and
+// * Open with Dovo (HOM-21): incoming photos and documents are imported into Library root and
 //   opened in their viewer; videos, streams and `dovo://` links keep the 1.1 play path (P-7);
 // * Android Open with / Share to Dovo (HOM-21A, INT-104): the plugin's incoming batches are
-//   imported into `Imported`; a VIEW opens its entry, a share shows the Share Extension's toast;
+//   imported into Library root; a VIEW opens its entry, a share shows the Share Extension's toast;
 // * the iOS Share Extension inbox (HOM-21, INT-104): the App Group port, its change events and an
 //   app-owned staging folder; the importer runs on start, on every foreground and when the
 //   extension finishes a batch, and keeps the folder-list snapshot the extension's picker reads.
@@ -366,7 +366,7 @@ final pdfCapabilitiesProvider = FutureProvider<PdfCapabilities>((ref) async => P
 final pdfCompressEngineProvider = Provider<PdfCompressEngine?>((ref) => null);
 
 /// Saves the compressed file at [tempPath] as a NEW library file named [fileName] in [folder]
-/// (`Imported` when null) through the import path (G-H6: the original is never modified; a name
+/// (Library root when null) through the import path (G-H6: the original is never modified; a name
 /// clash gets " (2)"). The temporary file is the import's staged copy, deleted after the commit.
 /// Resolves to the entry's name.
 Future<String> saveCompressedPdf(ProviderRead read, {required String tempPath, required String fileName, FolderId? folder}) async {
@@ -649,7 +649,7 @@ void configureSystemOpenInCopyRoots() {
 }
 
 /// Installs HOM-21's interceptor on [IncomingMediaBridge]: photos and documents another app opens
-/// with Dovo are imported into `Imported` and shown by [openEntry] on the root navigator of
+/// with Dovo are imported into Library root and shown by [openEntry] on the root navigator of
 /// [navigator]; a video asks whether to play it or keep a copy first; streams and dovo:// links
 /// play as before.
 void installIncomingDocumentOpen(GlobalKey<NavigatorState> navigator, {required IncomingEntryOpener openEntry}) {

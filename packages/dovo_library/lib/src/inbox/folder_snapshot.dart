@@ -3,11 +3,10 @@
 // The folder-list snapshot the Share Extension's folder picker reads (ARCH v1.2 §5.6): the
 // extension never opens library.db, so the app writes the live Dovo folders into the App Group
 // as a small JSON file on launch, on every foreground and after folder changes. Format
-// (`dovo.folderSnapshot`, schema 1), folders in tree order (parents before their children,
-// `Imported` first, then by name):
+// (`dovo.folderSnapshot`, schema 1), folders in tree order (parents before their children, by name):
 //
 //   {"format":"dovo.folderSnapshot","schema":1,"writtenAt":<ms>,
-//    "folders":[{"id":"fd_…","name":"…","parentId":"fd_…"|null,"depth":0,"imported":true}, …]}
+//    "folders":[{"id":"fd_…","name":"…","parentId":"fd_…"|null,"depth":0}, …]}
 //
 // The snapshot holds folder names only (no file names, no paths) and stays on the device.
 
@@ -42,8 +41,6 @@ Map<String, Object?> folderSnapshotJson(Iterable<LibraryFolder> folders, {requir
     (children[f.parentId] ??= []).add(f);
   }
   int order(LibraryFolder a, LibraryFolder b) {
-    final ai = a.systemRole == FolderSystemRole.imported, bi = b.systemRole == FolderSystemRole.imported;
-    if (ai != bi) return ai ? -1 : 1;
     final byName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
     return byName != 0 ? byName : a.id.value.compareTo(b.id.value);
   }
@@ -62,7 +59,6 @@ Map<String, Object?> folderSnapshotJson(Iterable<LibraryFolder> folders, {requir
         'name': f.name,
         'parentId': f.parentId?.value,
         'depth': depth,
-        'imported': f.systemRole == FolderSystemRole.imported,
       });
       walk(f.id, depth + 1);
     }

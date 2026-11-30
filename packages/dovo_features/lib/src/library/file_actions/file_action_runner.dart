@@ -293,11 +293,13 @@ Future<bool> _library(BuildContext context, WidgetRef ref, LibraryFileActions ac
       final move = action == FileAction.moveTo;
       final entries = actions.liveEntries(ids);
       final folders = {for (final e in entries) e.folderId};
+      final hasSingleFolder = move && folders.length == 1;
       final choice = await showFolderPicker(
         context,
         actions.folderChoices(),
         title: move ? 'Move to' : 'Copy to',
-        current: move && folders.length == 1 ? folders.first : null,
+        hasCurrent: hasSingleFolder,
+        current: hasSingleFolder ? folders.first : null,
         onCreateFolder: actions.store.readOnly
             ? null
             : (sheetContext) async {

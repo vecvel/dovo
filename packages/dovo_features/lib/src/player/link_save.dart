@@ -4,7 +4,7 @@
 // saved, when the option is hidden (links that can't be saved, items already in Dovo, a save
 // already running), and the flow: a HEAD request for the size, a question first on mobile data,
 // a background download through [LinkDownloadPort] (the app root adapts dovo_downloads; null
-// elsewhere, so nothing is offered), the import into Imported (`stagedCopy`, duplicates skipped),
+// elsewhere, so nothing is offered), the import into Library root (`stagedCopy`, duplicates skipped),
 // and afterwards the Continue watching item points at the saved file with its resume point and
 // resume frame. Saves still running when the app was killed are imported on the next start.
 //
@@ -423,7 +423,7 @@ final class LinkSaveController extends Notifier<Map<String, LinkSaveProgress>> {
     return availability(media, isLive: !known);
   }
 
-  /// Saves [media] (a link) into Imported. [confirmMobileData] asks first on mobile data;
+  /// Saves [media] (a link) into Library root. [confirmMobileData] asks first on mobile data;
   /// [onStarted] runs once the download started.
   Future<LinkSaveResult> save(MediaRef media, {required ConfirmMobileData confirmMobileData, LinkSaveStarted? onStarted}) async {
     final p = port;

@@ -3,7 +3,7 @@
 // Download while sharing, on the receiving Dovo (docs/v1.2/player/ENGINE_TODO.md §3B): saving a
 // shared video, photo or document (or a whole set: Download all) into the library. Saves run one at
 // a time through the port's resumable download (a dropped connection continues where it stopped),
-// keep the file's own name, and land in the library like any import (Imported, duplicates kept,
+// keep the file's own name, and land in the library like any import (Library root, duplicates kept,
 // source "Nearby on Wi-Fi"). The same downloads fetch items to open them in Dovo's viewers
 // ([WifiShareFetcher]).
 //

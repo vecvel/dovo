@@ -450,7 +450,7 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
   }
 
   /// Saves a new file showing the current turn, next to the original (Dovo photos) or in
-  /// Imported; the original never changes.
+  /// Library root; the original never changes.
   Future<void> saveRotatedCopy(PhotoViewerEntry entry) async {
     final imports = ref.read(importServiceProvider);
     final turns = quarterTurnsOf(entry.id);

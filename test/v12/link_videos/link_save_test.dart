@@ -231,7 +231,7 @@ void main() {
       expect(r.kind, LinkSaveResultKind.saved);
       expect(r.entry!.displayName, 'Trip.mp4');
       expect(r.entry!.sourceHint, SourceHint.player);
-      expect(r.entry!.folderId, rig.store.reader.systemFolder(FolderSystemRole.imported)!.id);
+      expect(r.entry!.folderId, isNull);
       expect(File(rig.port.started.single.dest).existsSync(), isFalse, reason: 'the staged download is gone');
       expect(rig.env.library.pendingLinkSaves(), isEmpty);
       expect(rig.controller.availability(media), isA<LinkSaveHidden>(), reason: 'already in Dovo');

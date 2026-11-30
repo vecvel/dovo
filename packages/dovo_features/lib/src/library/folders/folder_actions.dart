@@ -157,14 +157,14 @@ final class DovoFolderActions {
     await _write((w, now) => w.moveFolder(id, target, now: now));
   }
 
-  /// Asks where [entry] goes and moves it there.
+  /// Asks where [entry] goes and moves it there (including the Library root).
   Future<void> moveEntry(FileEntry entry) async {
     final store = _store;
     if (store == null) return;
-    final pick = await showFolderPicker(context, store, title: 'Move to', allowTopLevel: false, excluded: const {});
-    final target = pick?.id;
-    if (target == null || target == entry.folderId) return;
+    final pick = await showFolderPicker(context, store, title: 'Move to', allowTopLevel: true, excluded: const {});
+    if (pick == null || pick.id == entry.folderId) return;
     final id = entry.id;
+    final target = pick.id;
     await _write((w, now) => w.moveEntries([id], target, now: now));
   }
 
@@ -202,7 +202,7 @@ final class DovoFolderActions {
     await _write((w, now) => w.trashEntries([id], now: now));
   }
 
-  /// Restores [item] to its folder (or `Imported` when that folder is gone).
+  /// Restores [item] to its folder (or the Library root when that folder is gone).
   Future<void> restore(TrashedItem item) async {
     final id = item.id;
     final store = _store;
@@ -232,8 +232,8 @@ final class DovoFolderActions {
 
 /// Shows the live Dovo folders as a tree and returns the one picked (null when cancelled).
 ///
-/// [allowTopLevel] offers "Top level" (folders only; files always live in a folder); [excluded]
-/// folders (the moved folder's subtree) are not offered.
+/// [allowTopLevel] offers "Library" (top level); [excluded] folders (the moved folder's subtree)
+/// are not offered.
 Future<FolderPick?> showFolderPicker(
   BuildContext context,
   LibraryStore store, {
@@ -279,7 +279,7 @@ Future<FolderPick?> showFolderPicker(
             if (allowTopLevel)
               _PickRow(
                 key: const ValueKey('folder-pick-top'),
-                label: 'Top level',
+                label: 'Library',
                 depth: 0,
                 icon: DovoIcons.home,
                 onTap: () => Navigator.of(sheetContext).pop(const FolderPick(null)),

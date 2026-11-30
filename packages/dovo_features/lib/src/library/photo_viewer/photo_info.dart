@@ -295,11 +295,11 @@ Future<PhotoInfo> loadPhotoInfo(
       final reader = store?.reader;
       final e = id == null ? null : reader?.entry(id);
       final meta = id == null ? null : reader?.meta(id);
-      final folder = e == null ? null : reader?.folder(e.folderId);
+      final folder = e?.folderId == null ? null : reader?.folder(e!.folderId!);
       return PhotoInfo(
         name: e?.displayName ?? item.name,
         source: PhotoInfoSource.dovoFolder,
-        folderName: folder?.name,
+        folderName: folder?.name ?? 'Library',
         importedFrom: e?.sourceHint,
         takenAt: meta?.takenAt ?? exif?.takenAt,
         addedAt: e?.addedAt,

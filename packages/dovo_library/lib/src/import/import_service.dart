@@ -116,7 +116,7 @@ final class ImportItem {
   /// Where it is.
   final ImportItemState state;
 
-  /// The folder asked for (null: `Imported`).
+  /// The folder asked for (null: the Library root).
   final FolderId? targetFolder;
 
   /// The `import_jobs` id once the job started.
@@ -240,7 +240,7 @@ final class ImportService {
   /// Adds an import hook (thumbnails, index).
   void addHook(ImportHook hook) => _hooks.add(hook);
 
-  /// Queues [source] for [target] (`Imported` when null); returns the item id.
+  /// Queues [source] for [target] (the Library root when null); returns the item id.
   String enqueue(ImportSource source, {FolderId? target, DuplicatePolicy duplicates = DuplicatePolicy.ask}) {
     if (_disposed) throw StateError('import service is disposed');
     final id = 'imp_${++_next}';

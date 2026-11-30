@@ -172,7 +172,7 @@ final class InboxImporter {
     try {
       await port.writeFolderSnapshot(buildFolderSnapshot(imports.store.reader, now: _clock()));
     } on Object {
-      // The extension keeps the previous snapshot (or offers Imported only).
+      // The extension keeps the previous snapshot (or offers Library only).
     }
   }
 

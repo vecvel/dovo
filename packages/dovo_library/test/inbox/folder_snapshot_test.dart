@@ -1,8 +1,8 @@
 // OWNER: HOM-21
 //
 // The folder-list snapshot the Share Extension's picker reads (ARCH v1.2 §5.6): live folders only,
-// in tree order with `Imported` first, depths and parents for indentation, the format and schema
-// the extension checks, and nothing but folder names.
+// in tree order, depths and parents for indentation, the format and schema the extension checks,
+// and nothing but folder names.
 
 import 'dart:convert';
 
@@ -15,7 +15,7 @@ import '../support/sqlite_open.dart';
 void main() {
   setUpAll(useHostSqlite);
 
-  test('live folders in tree order with Imported first; trashed folders and their children left out', () async {
+  test('live folders in tree order; trashed folders and their children left out', () async {
     final store = await openStore(tempDir('hom21_snap_').path);
     final work = await store.write((w, now) => w.createFolder('work', now: now));
     await store.write((w, now) => w.createFolder('Taxes', parent: work, now: now));
@@ -31,15 +31,12 @@ void main() {
     expect(json['writtenAt'], t0.millisecondsSinceEpoch);
     final folders = (json['folders']! as List).cast<Map<String, Object?>>();
     final names = [for (final f in folders) f['name']];
-    expect(names.first, 'Imported');
-    expect(folders.first['imported'], isTrue);
-    expect(names, containsAllInOrder(['Imported', 'Archive', 'work', 'Taxes']));
+    expect(names, ['Archive', 'work', 'Taxes']);
     expect(names, isNot(contains('Old')));
     expect(names, isNot(contains('Inside old')));
     final taxes = folders.firstWhere((f) => f['name'] == 'Taxes');
     expect(taxes['depth'], 1);
     expect(taxes['parentId'], work.value);
-    expect(taxes['imported'], isFalse);
     expect(folders.firstWhere((f) => f['name'] == 'work')['parentId'], isNull);
   });
 

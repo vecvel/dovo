@@ -165,7 +165,7 @@ void main() {
           key: ValueKey('grouped-card'),
           children: [
             DovoListTile(
-              title: 'Imported',
+              title: 'Library',
               leading: DovoIconTile(DovoIcons.folder),
             ),
           ],
@@ -183,7 +183,7 @@ void main() {
         builder: (_) => const DovoSurface(
           key: ValueKey('surface-card'),
           child: DovoListTile(
-            title: 'Imported',
+            title: 'Library',
             leading: DovoIconTile(DovoIcons.folder),
           ),
         ),
