@@ -1124,12 +1124,12 @@ class _LiveTextTopBar extends StatelessWidget {
       ),
       if (canCopyAll) ...[
         const SizedBox(width: DovoSpacing.xs),
-        DovoButton(
+        DovoIconButton.toolbar(
           key: const ValueKey('photo-viewer-live-text-copy'),
-          label: 'Copy all',
           icon: DovoIcons.copy,
-          size: DovoButtonSize.sm,
-          variant: DovoButtonVariant.secondary,
+          accent: true,
+          tooltip: 'Copy all',
+          semanticLabel: 'Copy all',
           onPressed: onCopyAll,
         ),
       ],

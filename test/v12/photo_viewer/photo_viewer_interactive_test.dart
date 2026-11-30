@@ -235,10 +235,13 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Touch and hold text to select'), findsOneWidget);
-    expect(find.byKey(const ValueKey('photo-viewer-live-text-copy')), findsOneWidget);
+    final copyAllBtn = find.byKey(const ValueKey('photo-viewer-live-text-copy'));
+    expect(copyAllBtn, findsOneWidget);
+    expect(find.text('Copy all'), findsNothing);
+    expect(find.descendant(of: copyAllBtn, matching: find.byIcon(DovoIcons.copy)), findsOneWidget);
 
-    // Tap Copy all -> writes transcript to clipboard and shows toast.
-    await tester.tap(find.byKey(const ValueKey('photo-viewer-live-text-copy')));
+    // Tap Copy icon -> writes transcript to clipboard and shows toast.
+    await tester.tap(copyAllBtn);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     expect(copiedText, 'Invoice #42\nTotal 99');
