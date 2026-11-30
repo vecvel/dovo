@@ -11,10 +11,12 @@ pub mod matroska;
 pub mod mp4;
 pub mod mpeg_ps;
 pub mod mpeg_ts;
+pub mod musepack;
 pub mod mxf;
 pub mod ogg;
 pub mod real_media;
 pub mod smacker;
+pub mod wavpack;
 pub mod wtv;
 
 use crate::io::Source;

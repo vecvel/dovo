@@ -9,6 +9,7 @@ pub mod dsd;
 pub mod dts;
 pub mod mdct;
 pub mod mpeg;
+pub mod musepack;
 pub mod opus;
 pub mod pcm;
 pub mod real;
@@ -17,6 +18,7 @@ pub mod speakers;
 pub mod truehd;
 pub mod tta;
 pub mod vorbis;
+pub mod wavpack;
 pub mod wma;
 
 use crate::media::Track;
@@ -102,6 +104,8 @@ pub fn open(track: &Track) -> Option<Box<dyn AudioDecoder>> {
         "A_AMR/NB" | "A_AMR/WB" | "A_QUICKTIME/samr" | "A_QUICKTIME/sawb" => amr::open(track),
         "A_APE" => ape::open(track),
         "A_TTA1" => tta::open(track),
+        "A_WAVPACK4" => wavpack::open(track),
+        "A_MPC" | "A_MPC8" => musepack::open(track),
         "A_DSD/LSBF" | "A_DSD/MSBF" | "A_DSD/MSBF/INTERLEAVED" | "A_DST" => dsd::open(track),
         "A_BINK" => bink::open(track),
         "A_SMACKER" => smacker::open(track),

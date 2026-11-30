@@ -510,6 +510,12 @@ pub fn open(source: Source, ext: &str) -> Option<Box<dyn Reader>> {
     if let Some(reader) = crate::decoders::audio::tta::open_reader(source.clone(), ext) {
         return Some(reader);
     }
+    if let Some(reader) = crate::containers::wavpack::WavPackReader::open(source.clone()) {
+        return Some(Box::new(reader));
+    }
+    if let Some(reader) = crate::containers::musepack::MusepackReader::open(source.clone()) {
+        return Some(Box::new(reader));
+    }
     if let Some(reader) = crate::decoders::audio::dsd::open_reader(source.clone(), ext) {
         return Some(reader);
     }

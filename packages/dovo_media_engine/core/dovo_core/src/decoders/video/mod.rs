@@ -72,6 +72,7 @@ pub trait VideoDecoder: Send {
     fn reset(&mut self);
 }
 
+pub mod cineform;
 pub mod classic;
 pub mod mjpeg;
 pub mod mpeg2;
@@ -99,11 +100,13 @@ pub fn open(track: &crate::media::Track) -> Option<Box<dyn VideoDecoder>> {
         "V_REAL/RV10" | "V_REAL/RV20" | "V_REAL/RVTR" | "V_REAL/RV30" | "V_REAL/RV40" => {
             real::open(track)
         }
+        "V_CINEFORM" | "V_CFHD" | "V_QUICKTIME/CFHD" => cineform::open(track),
         "V_MS/VFW/FOURCC" => vc1::open(track)
             .or_else(|| wmv::open(track))
             .or_else(|| theora::open(track))
+            .or_else(|| cineform::open(track))
             .or_else(|| classic::open(track))
             .or_else(|| mpeg4::Mpeg4Decoder::open(track)),
-        _ => classic::open(track),
+        _ => classic::open(track).or_else(|| cineform::open(track)),
     }
 }
