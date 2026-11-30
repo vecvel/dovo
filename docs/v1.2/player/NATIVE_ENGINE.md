@@ -1074,8 +1074,7 @@ the platform's callbacks; the buffered cursor and the saturating integer helpers
 `media` (tracks, packets, attachments, chapters, the `Reader` trait), `codec` (parsing the readers
 share: bit readers, H.264 / HEVC parameter sets and SPS fields, in-stream HDR signalling and Dolby
 Vision records, audio frame headers and the frame splitter, AAC configs, picture order counts and
-presentation order, MPEG-4 VOL headers, the first-frame codec sniffer), `containers` (one module per
-reader) and `ffi` (the C interface). The SIMD kernels stay C in `kernels/`: `build.rs` builds them
+presentation order, MPEG-4 VOL headers, the first-frame codec sniffer), `containers` (one module per reader, including standalone `.wv` WavPack and `.mpc` Musepack SV7/SV8), `decoders` (portable software audio decoders including WavPack `A_WAVPACK4` and Musepack `A_MPC`/`A_MPC8`, plus software video decoders including CineForm `CFHD` / SMPTE ST 2073) and `ffi` (the C interface). The SIMD kernels stay C in `kernels/`: `build.rs` builds them
 into the same library with the `cc` crate, so the Rust decoders call them through FFI and the Swift
 decoders still waiting to move link them from there. On 32-bit ARM the kernels take their plain C
 path (their NEON code uses AArch64-only intrinsics, now guarded by `__aarch64__`).
