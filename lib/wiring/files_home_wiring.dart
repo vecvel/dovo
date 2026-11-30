@@ -738,6 +738,7 @@ class FilesHomeState extends State<FilesHome> {
               onOpenEntry: (e) => _openEntry(context, ref, e),
               onOpenPlayer: widget.onOpenPlayer,
               onMoreEntry: (e) => unawaited(showLibraryEntryFileMenu(context, ref, e)),
+              mediaOf: (e) => _itemOf(ref, e),
             )),
       );
 

@@ -664,7 +664,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
             key: homeDestinationScreenKey(destination),
             destination: destination,
             actions: _destinationActions(destination),
-            selectionBar: widget.tabSlots.selectionBar,
+            selectionBar: destination == HomeDestination.continueWatching ? null : widget.tabSlots.selectionBar,
             body: Builder(builder: (context) => _destinationBody(context, destination)),
           ),
         ),

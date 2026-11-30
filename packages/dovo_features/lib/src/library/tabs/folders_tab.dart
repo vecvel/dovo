@@ -14,8 +14,11 @@
 // Without a store (before the app opened it, or when it could not) only the linked group
 // shows. Where it is in the tree stays across tab switches (HOM-05's host keeps the page alive).
 
+import 'dart:async';
+
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -32,6 +35,7 @@ import '../library_format.dart';
 import '../library_providers.dart' show libraryControllerProvider;
 import '../library_widgets.dart';
 import '../media_picker.dart' show canPickFolders;
+import '../selection/selection_bar.dart' show homeSelectionProvider, selectionCountLabel;
 
 /// Where the Folders tab is: the root, a Dovo folder, or Recently deleted.
 sealed class FoldersTabLocation {
@@ -75,8 +79,16 @@ class _FoldersLocationNotifier extends Notifier<FoldersTabLocation?> {
 /// The Folders tab.
 class FoldersTab extends ConsumerStatefulWidget {
   /// The tab; [onOpenFolder] opens the 1.1 browser at a linked folder's path, [onOpenEntry] a
-  /// Dovo file in its viewer, [onOpenPlayer] the player after a linked folder's Play all.
-  const FoldersTab({super.key, required this.onOpenFolder, this.onOpenEntry, this.onOpenPlayer, this.onMoreEntry});
+  /// Dovo file in its viewer, [onOpenPlayer] the player after a linked folder's Play all,
+  /// [mediaOf] turns a Dovo entry into a multi-select item for the Home selection bar.
+  const FoldersTab({
+    super.key,
+    required this.onOpenFolder,
+    this.onOpenEntry,
+    this.onOpenPlayer,
+    this.onMoreEntry,
+    this.mediaOf,
+  });
 
   /// Opens the 1.1 folder browser (linked folders).
   final ValueChanged<String> onOpenFolder;
@@ -90,6 +102,9 @@ class FoldersTab extends ConsumerStatefulWidget {
   /// A Dovo file row's "More actions…" (the host's file menu, FIX-S3Q-1); null hides it.
   final ValueChanged<FileEntry>? onMoreEntry;
 
+  /// Turns a Dovo entry into a selection item (enables file multi-select inside folders).
+  final MediaItem? Function(FileEntry entry)? mediaOf;
+
   @override
   ConsumerState<FoldersTab> createState() => _FoldersTabState();
 }
@@ -98,6 +113,10 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
   FoldersTabLocation _at = const FoldersRoot();
   FoldersTabLocation? _directEntry;
   String? _lastTopBarSignature;
+  String? _lastBottomBarSignature;
+  ValueNotifier<WidgetBuilder?>? _bottomBarScope;
+  bool _selecting = false;
+  final List<FolderId> _selectedFolders = [];
 
   @override
   void initState() {
@@ -112,12 +131,112 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
     }
   }
 
+  @override
+  void dispose() {
+    final scope = _bottomBarScope;
+    if (scope != null && scope.value != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => scope.value = null);
+    }
+    super.dispose();
+  }
+
   void _go(FoldersTabLocation to) => setState(() {
         if (to is FoldersRoot) _directEntry = null;
         _at = to;
+        _selecting = false;
+        _selectedFolders.clear();
       });
 
   void _openFolder(FolderId? id) => _go(id == null ? const FoldersRoot() : FoldersInFolder(id));
+
+  void _enterSelection() {
+    if (_selecting) return;
+    setState(() => _selecting = true);
+  }
+
+  void _startFolderSelection(FolderId id) {
+    setState(() {
+      _selecting = true;
+      if (!_selectedFolders.contains(id)) _selectedFolders.add(id);
+    });
+  }
+
+  void _toggleFolder(FolderId id) {
+    setState(() {
+      if (!_selectedFolders.remove(id)) _selectedFolders.add(id);
+    });
+  }
+
+  void _exitSelection() {
+    ref.read(homeSelectionProvider.notifier).clear();
+    if (!_selecting && _selectedFolders.isEmpty) return;
+    setState(() {
+      _selecting = false;
+      _selectedFolders.clear();
+    });
+  }
+
+  List<MediaItem> _entryItemsOf(LibraryEntryPages entries) {
+    final mediaOf = widget.mediaOf;
+    if (mediaOf == null || entries.isEmpty) return const [];
+    final out = <MediaItem>[];
+    for (var i = 0; i < entries.length; i++) {
+      final e = entries.at(i);
+      if (e == null) continue;
+      final item = mediaOf(e);
+      if (item != null) out.add(item);
+    }
+    return out;
+  }
+
+  bool _allSelected(List<LibraryFolder> selectableFolders, LibraryEntryPages entries) {
+    final homeSelection = ref.read(homeSelectionProvider);
+    final items = _entryItemsOf(entries);
+    if (selectableFolders.isEmpty && items.isEmpty) return false;
+    final allFolders = selectableFolders.every((f) => _selectedFolders.contains(f.id));
+    final allFiles = items.isEmpty || homeSelection.containsAll(items);
+    return allFolders && allFiles;
+  }
+
+  void _toggleSelectAll(List<LibraryFolder> selectableFolders, LibraryEntryPages entries) {
+    final items = _entryItemsOf(entries);
+    if (selectableFolders.isEmpty && items.isEmpty) return;
+    final controller = ref.read(homeSelectionProvider.notifier);
+    if (_allSelected(selectableFolders, entries)) {
+      if (items.isNotEmpty) controller.removeIds({for (final i in items) i.id});
+      setState(() {
+        _selecting = true;
+        _selectedFolders.clear();
+      });
+    } else {
+      if (items.isNotEmpty) {
+        final next = ref.read(homeSelectionProvider).addingAll(items);
+        controller.replace(next);
+      }
+      setState(() {
+        _selecting = true;
+        _selectedFolders
+          ..clear()
+          ..addAll(selectableFolders.map((f) => f.id));
+      });
+    }
+  }
+
+  Future<void> _moveSelected(List<LibraryFolder> liveFolders) async {
+    final byId = {for (final f in liveFolders) f.id: f};
+    final folders = [for (final id in _selectedFolders) if (byId[id] case final f?) f];
+    final entries = [for (final item in ref.read(homeSelectionProvider).items) if (item.id.asEntry case final eid?) eid];
+    final moved = await _actions.moveMultiple(folders: folders, entries: entries);
+    if (mounted && moved) _exitSelection();
+  }
+
+  Future<void> _deleteSelected(List<LibraryFolder> liveFolders) async {
+    final byId = {for (final f in liveFolders) f.id: f};
+    final folders = [for (final id in _selectedFolders) if (byId[id] case final f?) f];
+    final entries = [for (final item in ref.read(homeSelectionProvider).items) if (item.id.asEntry case final eid?) eid];
+    final deleted = await _actions.deleteMultiple(folders: folders, entries: entries);
+    if (mounted && deleted) _exitSelection();
+  }
 
   bool _isSameLocation(FoldersTabLocation a, FoldersTabLocation? b) => switch ((a, b)) {
         (FoldersRoot(), FoldersRoot()) => true,
@@ -145,13 +264,25 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
     });
   }
 
+  void _syncBottomBar(ValueNotifier<WidgetBuilder?>? scope, String signature, WidgetBuilder? builder) {
+    _bottomBarScope = scope;
+    if (scope == null || _lastBottomBarSignature == signature) return;
+    _lastBottomBarSignature = signature;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _lastBottomBarSignature != signature) return;
+      scope.value = builder;
+    });
+  }
+
   DovoFolderActions get _actions => DovoFolderActions(context, ref);
 
   @override
   Widget build(BuildContext context) {
     final store = ref.watch(libraryStoreProvider);
     final hasRoots = ref.watch(libraryControllerProvider.select((s) => s.roots.isNotEmpty));
+    final homeSelection = ref.watch(homeSelectionProvider);
     final topBarScope = HomeDestinationTopBarScope.maybeOf(context);
+    final bottomBarScope = HomeDestinationBottomBarScope.maybeOf(context);
     final hostedInScreen = topBarScope != null;
     var at = _at;
     // A folder that went to Recently deleted (here or elsewhere) drops back to the root.
@@ -159,10 +290,55 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
       at = const FoldersRoot();
     }
     if (at is FoldersRecentlyDeleted && store == null) at = const FoldersRoot();
+
+    final liveFolders = switch (at) {
+      FoldersRoot() when store != null => ref.watch(libraryChildFoldersProvider(null)),
+      FoldersInFolder(:final id) when store != null => ref.watch(libraryChildFoldersProvider(id)),
+      _ => const <LibraryFolder>[],
+    };
+    final selectableFolders = [for (final f in liveFolders) if (!f.isSystem) f];
+    final selectableFolderIds = {for (final f in selectableFolders) f.id};
+    _selectedFolders.removeWhere((id) => !selectableFolderIds.contains(id));
+
+    final activeEntries = switch (at) {
+      FoldersRoot() when store != null => ref.watch(libraryRootEntriesProvider),
+      FoldersInFolder(:final id) when store != null => ref.watch(libraryFolderEntriesProvider(id)),
+      _ => LibraryEntryPages.empty(),
+    };
+    if (at is FoldersRecentlyDeleted) {
+      _selecting = false;
+      _selectedFolders.clear();
+    }
+
+    final writable = store != null && !store.readOnly;
+    final selectionActive = at is! FoldersRecentlyDeleted &&
+        (_selecting || _selectedFolders.isNotEmpty || (widget.mediaOf != null && homeSelection.isActive));
+    final totalSelected = _selectedFolders.length + homeSelection.length;
+    final useFolderBar = selectionActive && (_selectedFolders.isNotEmpty || homeSelection.isEmpty);
+    final folderBar = useFolderBar
+        ? _FoldersSelectionBar(
+            selectedCount: totalSelected,
+            writable: writable,
+            onClear: _exitSelection,
+            onMove: () => unawaited(_moveSelected(selectableFolders)),
+            onDelete: () => unawaited(_deleteSelected(selectableFolders)),
+          )
+        : null;
+    _syncBottomBar(
+      bottomBarScope,
+      useFolderBar ? 'folder-bar|$totalSelected|$writable' : 'default',
+      folderBar == null ? null : (_) => folderBar,
+    );
+
+    final showStandaloneBar = bottomBarScope == null && folderBar != null;
     return PopScope(
-      canPop: !hostedInScreen || at is FoldersRoot || _isSameLocation(at, _directEntry),
+      canPop: !selectionActive && (!hostedInScreen || at is FoldersRoot || _isSameLocation(at, _directEntry)),
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
+        if (selectionActive) {
+          _exitSelection();
+          return;
+        }
         if (at is FoldersInFolder) {
           final path = ref.read(libraryFolderPathProvider(at.id));
           _openFolder(path.isEmpty ? null : path.last.parentId);
@@ -170,35 +346,80 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
           _go(const FoldersRoot());
         }
       },
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final insets = dovoLibraryInsets(constraints.maxWidth);
-          final padding = insets.copyWith(top: homeTabTopInset, bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl);
-          final contentWidth = constraints.maxWidth - padding.horizontal;
-          // Build inside LayoutBuilder so grid cells get the actual laid-out width on frame 1.
-          final slivers = switch (at) {
-            FoldersRoot() => _root(store, contentWidth: contentWidth, hostedInScreen: hostedInScreen, hasRoots: hasRoots, topBarScope: topBarScope),
-            FoldersInFolder(:final id) => _folder(
-                store!,
-                id,
-                contentWidth: contentWidth,
-                hostedInScreen: hostedInScreen,
-                topBarScope: topBarScope,
-              ),
-            FoldersRecentlyDeleted() => _trash(store!, hostedInScreen: hostedInScreen, topBarScope: topBarScope),
-          };
-          return CustomScrollView(
-            key: PageStorageKey('folders-tab-${switch (at) {
-              FoldersRoot() => 'root',
-              FoldersInFolder(:final id) => id.value,
-              FoldersRecentlyDeleted() => 'trash',
-            }}'),
-            slivers: [for (final s in slivers) SliverPadding(padding: padding.copyWith(top: 0, bottom: 0), sliver: s)]
-              // The frame's header overlays the page's top.
-              ..insert(0, DovoFrameTopInsetSliver(extra: padding.top))
-              ..add(SliverToBoxAdapter(child: SizedBox(height: padding.bottom))),
-          );
+      child: CallbackShortcuts(
+        bindings: {
+          if (selectionActive) const SingleActivator(LogicalKeyboardKey.escape): _exitSelection,
         },
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final insets = dovoLibraryInsets(constraints.maxWidth);
+                  final extraBottom = showStandaloneBar ? 120.0 : 0.0;
+                  final padding = insets.copyWith(
+                    top: homeTabTopInset,
+                    bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl + extraBottom,
+                  );
+                  final contentWidth = constraints.maxWidth - padding.horizontal;
+                  // Build inside LayoutBuilder so grid cells get the actual laid-out width on frame 1.
+                  final slivers = switch (at) {
+                    FoldersRoot() => _root(
+                        store,
+                        folders: liveFolders,
+                        selectableFolders: selectableFolders,
+                        rootEntries: activeEntries,
+                        contentWidth: contentWidth,
+                        hostedInScreen: hostedInScreen,
+                        hasRoots: hasRoots,
+                        selectionActive: selectionActive,
+                        totalSelected: totalSelected,
+                        fileSelectionCount: homeSelection.length,
+                        topBarScope: topBarScope,
+                      ),
+                    FoldersInFolder(:final id) => _folder(
+                        store!,
+                        id,
+                        subfolders: liveFolders,
+                        selectableFolders: selectableFolders,
+                        entries: activeEntries,
+                        contentWidth: contentWidth,
+                        hostedInScreen: hostedInScreen,
+                        selectionActive: selectionActive,
+                        totalSelected: totalSelected,
+                        fileSelectionCount: homeSelection.length,
+                        topBarScope: topBarScope,
+                      ),
+                    FoldersRecentlyDeleted() => _trash(store!, hostedInScreen: hostedInScreen, topBarScope: topBarScope),
+                  };
+                  final scroll = CustomScrollView(
+                    key: PageStorageKey('folders-tab-${switch (at) {
+                      FoldersRoot() => 'root',
+                      FoldersInFolder(:final id) => id.value,
+                      FoldersRecentlyDeleted() => 'trash',
+                    }}'),
+                    slivers: [for (final s in slivers) SliverPadding(padding: padding.copyWith(top: 0, bottom: 0), sliver: s)]
+                      // The frame's header overlays the page's top.
+                      ..insert(0, DovoFrameTopInsetSliver(extra: padding.top))
+                      ..add(SliverToBoxAdapter(child: SizedBox(height: padding.bottom))),
+                  );
+                  return LibraryEntrySelectionRegion(
+                    entries: activeEntries,
+                    mediaOf: widget.mediaOf,
+                    child: scroll,
+                  );
+                },
+              ),
+            ),
+            if (showStandaloneBar)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: folderBar,
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -207,40 +428,75 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
 
   List<Widget> _root(
     LibraryStore? store, {
+    required List<LibraryFolder> folders,
+    required List<LibraryFolder> selectableFolders,
+    required LibraryEntryPages rootEntries,
     required double contentWidth,
     required bool hostedInScreen,
     required bool hasRoots,
+    required bool selectionActive,
+    required int totalSelected,
+    required int fileSelectionCount,
     ValueNotifier<HomeDestinationTopBarData?>? topBarScope,
   }) {
     final linkedVisible = canPickFolders || hasRoots;
-    final canCreateInTopBar = store != null && !store.readOnly && !linkedVisible;
-    final rootEntries = store == null ? LibraryEntryPages.empty() : ref.watch(libraryRootEntriesProvider);
     final writable = store != null && !store.readOnly;
+    final canCreateInTopBar = writable && !linkedVisible;
+    final hasSelectable = selectableFolders.isNotEmpty || (widget.mediaOf != null && rootEntries.length > 0);
+    final allSelected = selectionActive && _allSelected(selectableFolders, rootEntries);
     final entryActions = LibraryEntryActions(
       onOpen: widget.onOpenEntry,
       onRename: writable ? _actions.renameEntry : null,
       onMove: writable ? _actions.moveEntry : null,
       onDelete: writable ? _actions.deleteEntry : null,
       onMore: widget.onMoreEntry,
+      mediaOf: widget.mediaOf,
     );
     _syncTopBar(
       topBarScope,
-      'root|$linkedVisible|$canCreateInTopBar',
+      'root|$linkedVisible|$canCreateInTopBar|$hasSelectable|$selectionActive|$totalSelected|$allSelected',
       HomeDestinationTopBarData(
         title: 'Folders',
-        subtitle: linkedVisible ? 'Your folders and linked folders' : 'Your folders',
-        actions: canCreateInTopBar
+        subtitle: selectionActive
+            ? (totalSelected == 0 ? 'Select items' : selectionCountLabel(totalSelected))
+            : (linkedVisible ? 'Your folders and linked folders' : 'Your folders'),
+        onBack: selectionActive ? _exitSelection : null,
+        actions: selectionActive
             ? [
-                DovoIconButton(
-                  key: const ValueKey('folders-new-root'),
-                  icon: DovoIcons.folderAdd,
-                  variant: DovoIconButtonVariant.tonal,
-                  size: 44,
-                  tooltip: 'New folder',
-                  onPressed: () => _actions.createFolder(null),
+                if (hasSelectable)
+                  DovoButton.text(
+                    key: const ValueKey('folders-select-all'),
+                    label: allSelected ? 'Deselect all' : 'Select all',
+                    size: DovoButtonSize.sm,
+                    onPressed: () => _toggleSelectAll(selectableFolders, rootEntries),
+                  ),
+                DovoButton.text(
+                  key: const ValueKey('folders-select-done'),
+                  label: 'Done',
+                  size: DovoButtonSize.sm,
+                  onPressed: _exitSelection,
                 ),
               ]
-            : const [],
+            : [
+                if (writable && hasSelectable)
+                  DovoIconButton(
+                    key: const ValueKey('folders-select'),
+                    icon: DovoIcons.selectAll,
+                    variant: DovoIconButtonVariant.tonal,
+                    size: 44,
+                    tooltip: 'Select',
+                    onPressed: _enterSelection,
+                  ),
+                if (canCreateInTopBar)
+                  DovoIconButton(
+                    key: const ValueKey('folders-new-root'),
+                    icon: DovoIcons.folderAdd,
+                    variant: DovoIconButtonVariant.tonal,
+                    size: 44,
+                    tooltip: 'New folder',
+                    onPressed: () => _actions.createFolder(null),
+                  ),
+              ],
       ),
     );
     return [
@@ -251,7 +507,7 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
               'Dovo folders',
               prominent: true,
               topSpacing: 0,
-              action: store.readOnly
+              action: store.readOnly || selectionActive
                   ? null
                   : DovoButton.text(
                       key: const ValueKey('folders-new-root'),
@@ -261,7 +517,14 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
                     ),
             ),
           ),
-        SliverToBoxAdapter(child: _dovoRootGroup()),
+        SliverToBoxAdapter(
+          child: _dovoRootGroup(
+            folders: folders,
+            writable: writable,
+            selectionActive: selectionActive,
+            fileSelectionCount: fileSelectionCount,
+          ),
+        ),
         if (rootEntries.length > 0) ...[
           const SliverToBoxAdapter(child: DovoLibrarySectionHeader('Unfiled')),
           homeSliverCardGrid(
@@ -273,7 +536,10 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
             itemBuilder: (context, i) {
               final entry = rootEntries.at(i);
               if (entry == null) return const SizedBox.shrink();
-              return LibraryEntryCard(entry: entry, actions: entryActions);
+              return libraryEntrySlot(
+                i,
+                LibraryEntryCard(entry: entry, actions: entryActions, selecting: selectionActive),
+              );
             },
           ),
         ],
@@ -282,46 +548,76 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
     ];
   }
 
-  Widget _dovoRootGroup() {
-    final folders = ref.watch(libraryChildFoldersProvider(null));
+  Widget _dovoRootGroup({
+    required List<LibraryFolder> folders,
+    required bool writable,
+    required bool selectionActive,
+    required int fileSelectionCount,
+  }) {
     final trash = ref.watch(recentlyDeletedProvider);
     final usage = ref.watch(libraryStorageUsageProvider) ?? LibraryStorageUsage.empty;
     return DovoLibraryCardGrid(
       children: [
-        for (final folder in folders) _folderRow(folder),
+        for (final folder in folders)
+          _folderRow(
+            folder,
+            writable: writable,
+            selectionActive: selectionActive,
+            fileSelectionCount: fileSelectionCount,
+          ),
         RecentlyDeletedEntryRow(itemCount: trash.length, usage: usage, onOpen: () => _go(const FoldersRecentlyDeleted())),
       ],
     );
   }
 
-  Widget _folderRow(LibraryFolder folder) => DovoFolderRow(
-        folder: folder,
-        onOpen: () => _openFolder(folder.id),
-        onRename: () => _actions.renameFolder(folder),
-        onMove: () => _actions.moveFolder(folder),
-        onDelete: () => _actions.deleteFolder(folder),
-      );
+  Widget _folderRow(
+    LibraryFolder folder, {
+    required bool writable,
+    required bool selectionActive,
+    required int fileSelectionCount,
+  }) {
+    final folderIdx = _selectedFolders.indexOf(folder.id);
+    final order = folderIdx >= 0 ? fileSelectionCount + folderIdx + 1 : null;
+    return DovoFolderRow(
+      folder: folder,
+      onOpen: () => _openFolder(folder.id),
+      onRename: writable ? () => _actions.renameFolder(folder) : null,
+      onMove: writable ? () => _actions.moveFolder(folder) : null,
+      onDelete: writable ? () => _actions.deleteFolder(folder) : null,
+      selecting: selectionActive,
+      selectionOrder: order,
+      onToggleSelect: writable && !folder.isSystem ? () => _toggleFolder(folder.id) : null,
+      onLongPressSelect: writable && !folder.isSystem ? () => _startFolderSelection(folder.id) : null,
+    );
+  }
 
   // ---- Inside a Dovo folder ----
 
   List<Widget> _folder(
     LibraryStore store,
     FolderId id, {
+    required List<LibraryFolder> subfolders,
+    required List<LibraryFolder> selectableFolders,
+    required LibraryEntryPages entries,
     required double contentWidth,
     required bool hostedInScreen,
+    required bool selectionActive,
+    required int totalSelected,
+    required int fileSelectionCount,
     ValueNotifier<HomeDestinationTopBarData?>? topBarScope,
   }) {
     final path = ref.watch(libraryFolderPathProvider(id));
     final folder = path.last;
-    final subfolders = ref.watch(libraryChildFoldersProvider(id));
-    final entries = ref.watch(libraryFolderEntriesProvider(id));
     final writable = !store.readOnly;
+    final hasSelectable = selectableFolders.isNotEmpty || (widget.mediaOf != null && entries.length > 0);
+    final allSelected = selectionActive && _allSelected(selectableFolders, entries);
     final entryActions = LibraryEntryActions(
       onOpen: widget.onOpenEntry,
       onRename: writable ? _actions.renameEntry : null,
       onMove: writable ? _actions.moveEntry : null,
       onDelete: writable ? _actions.deleteEntry : null,
       onMore: widget.onMoreEntry,
+      mediaOf: widget.mediaOf,
     );
     final summary = [
       if (subfolders.isNotEmpty) formatCount(subfolders.length, 'folder'),
@@ -331,24 +627,50 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
     final isDirect = _isSameLocation(location, _directEntry);
     _syncTopBar(
       topBarScope,
-      'folder|${id.value}|${folder.name}|$summary|$writable|$isDirect|${folder.parentId?.value}',
+      'folder|${id.value}|${folder.name}|$summary|$writable|$isDirect|${folder.parentId?.value}|$hasSelectable|$selectionActive|$totalSelected|$allSelected',
       HomeDestinationTopBarData(
         title: folder.name,
-        subtitle: summary,
+        subtitle: selectionActive
+            ? (totalSelected == 0 ? 'Select items' : selectionCountLabel(totalSelected))
+            : summary,
         backKey: const ValueKey('folders-up'),
-        onBack: () => _backFrom(location, parentId: folder.parentId),
-        actions: writable
+        onBack: selectionActive ? _exitSelection : () => _backFrom(location, parentId: folder.parentId),
+        actions: selectionActive
             ? [
-                DovoIconButton(
-                  key: const ValueKey('folders-new-here'),
-                  icon: DovoIcons.folderAdd,
-                  variant: DovoIconButtonVariant.tonal,
-                  size: 44,
-                  tooltip: 'New folder',
-                  onPressed: () => _actions.createFolder(id),
+                if (hasSelectable)
+                  DovoButton.text(
+                    key: const ValueKey('folders-select-all'),
+                    label: allSelected ? 'Deselect all' : 'Select all',
+                    size: DovoButtonSize.sm,
+                    onPressed: () => _toggleSelectAll(selectableFolders, entries),
+                  ),
+                DovoButton.text(
+                  key: const ValueKey('folders-select-done'),
+                  label: 'Done',
+                  size: DovoButtonSize.sm,
+                  onPressed: _exitSelection,
                 ),
               ]
-            : const [],
+            : [
+                if (writable && hasSelectable)
+                  DovoIconButton(
+                    key: const ValueKey('folders-select'),
+                    icon: DovoIcons.selectAll,
+                    variant: DovoIconButtonVariant.tonal,
+                    size: 44,
+                    tooltip: 'Select',
+                    onPressed: _enterSelection,
+                  ),
+                if (writable)
+                  DovoIconButton(
+                    key: const ValueKey('folders-new-here'),
+                    icon: DovoIcons.folderAdd,
+                    variant: DovoIconButtonVariant.tonal,
+                    size: 44,
+                    tooltip: 'New folder',
+                    onPressed: () => _actions.createFolder(id),
+                  ),
+              ],
       ),
     );
     return [
@@ -369,7 +691,7 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
                 variant: DovoIconButtonVariant.plain,
                 size: 44,
                 tooltip: 'Back',
-                onPressed: () => _openFolder(folder.parentId),
+                onPressed: selectionActive ? _exitSelection : () => _openFolder(folder.parentId),
               ),
               const SizedBox(width: DovoSpacing.xs),
               Expanded(
@@ -378,7 +700,7 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
                   child: Text(folder.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: DovoTextStyles.title),
                 ),
               ),
-              if (writable)
+              if (writable && !selectionActive)
                 DovoIconButton(
                   key: const ValueKey('folders-new-here'),
                   icon: DovoIcons.folderAdd,
@@ -393,7 +715,12 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(4, DovoSpacing.xs, 0, DovoSpacing.md),
-            child: Text(summary, maxLines: 1, overflow: TextOverflow.ellipsis, style: DovoTextStyles.caption),
+            child: Text(
+              selectionActive ? (totalSelected == 0 ? 'Select items' : selectionCountLabel(totalSelected)) : summary,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: DovoTextStyles.caption,
+            ),
           ),
         ),
       ],
@@ -410,12 +737,11 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
           child: DovoLibraryCardGrid(
             children: [
               for (final sub in subfolders)
-                DovoFolderRow(
-                  folder: sub,
-                  onOpen: () => _openFolder(sub.id),
-                  onRename: writable ? () => _actions.renameFolder(sub) : null,
-                  onMove: writable ? () => _actions.moveFolder(sub) : null,
-                  onDelete: writable ? () => _actions.deleteFolder(sub) : null,
+                _folderRow(
+                  sub,
+                  writable: writable,
+                  selectionActive: selectionActive,
+                  fileSelectionCount: fileSelectionCount,
                 ),
             ],
           ),
@@ -432,7 +758,10 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
           itemBuilder: (context, i) {
             final entry = entries.at(i);
             if (entry == null) return const SizedBox.shrink();
-            return LibraryEntryCard(entry: entry, actions: entryActions);
+            return libraryEntrySlot(
+              i,
+              LibraryEntryCard(entry: entry, actions: entryActions, selecting: selectionActive),
+            );
           },
         ),
     ];
@@ -529,5 +858,119 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
           ),
         ),
     ];
+  }
+}
+
+class _FoldersSelectionBar extends StatelessWidget {
+  const _FoldersSelectionBar({
+    required this.selectedCount,
+    required this.writable,
+    required this.onClear,
+    required this.onMove,
+    required this.onDelete,
+  });
+
+  final int selectedCount;
+  final bool writable;
+  final VoidCallback onClear;
+  final VoidCallback onMove;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasSelection = selectedCount > 0 && writable;
+    return DovoBottomChrome(
+      child: Semantics(
+        container: true,
+        explicitChildNodes: true,
+        label: 'Folders selection',
+        child: DovoKeyboardSkirt(
+          color: DovoColors.surface,
+          child: DecoratedBox(
+            key: const ValueKey('folders-selection-bar'),
+            decoration: const BoxDecoration(
+              color: DovoColors.surface,
+              border: Border(top: BorderSide(color: DovoColors.hairline, width: DovoBorders.width)),
+            ),
+            child: SafeArea(
+              top: false,
+              left: false,
+              right: false,
+              child: Padding(
+                padding: EdgeInsets.only(
+                  top: DovoSpacing.xs,
+                  bottom: hasSelection ? DovoSpacing.md : DovoSpacing.sm,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.xs),
+                      child: Row(
+                        children: [
+                          DovoIconButton(
+                            key: const ValueKey('folders-selection-clear'),
+                            icon: DovoIcons.close,
+                            semanticLabel: 'Cancel selection',
+                            tooltip: 'Cancel selection',
+                            onPressed: onClear,
+                          ),
+                          const SizedBox(width: DovoSpacing.xs),
+                          Expanded(
+                            child: Semantics(
+                              liveRegion: true,
+                              child: Text(
+                                selectedCount == 0 ? 'Tap items to select' : selectionCountLabel(selectedCount),
+                                key: const ValueKey('folders-selection-count'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: DovoTextStyles.label.copyWith(
+                                  color: DovoColors.foregroundOn(DovoColors.surface),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (hasSelection) ...[
+                      const SizedBox(height: DovoSpacing.xs),
+                      SingleChildScrollView(
+                        key: const ValueKey('folders-selection-actions'),
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.md),
+                        child: Row(
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.xxs),
+                              child: DovoButton.secondary(
+                                key: const ValueKey('folders-selection-move'),
+                                label: 'Move to…',
+                                icon: DovoIcons.move,
+                                onPressed: onMove,
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.xxs),
+                              child: DovoButton.destructive(
+                                key: const ValueKey('folders-selection-delete'),
+                                label: 'Delete',
+                                icon: DovoIcons.delete,
+                                onPressed: onDelete,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

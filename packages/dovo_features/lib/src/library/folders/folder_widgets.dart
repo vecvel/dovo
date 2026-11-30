@@ -21,9 +21,11 @@ import '../library_format.dart';
 import '../library_providers.dart';
 import '../library_widgets.dart';
 import '../media_picker.dart';
+import '../selection/selection_gestures.dart' show SelectionCheckMark;
 
 /// One Dovo folder: tap opens it; the menu renames, moves and deletes (not for system-managed
-/// folders such as `Recovered`).
+/// folders such as `Recovered`). When [selecting] is true, tapping toggles selection instead of
+/// opening and the trailing menu becomes a selection check mark.
 class DovoFolderRow extends StatelessWidget {
   /// The row of [folder].
   const DovoFolderRow({
@@ -34,6 +36,10 @@ class DovoFolderRow extends StatelessWidget {
     this.onMove,
     this.onDelete,
     this.subtitle,
+    this.selecting = false,
+    this.selectionOrder,
+    this.onToggleSelect,
+    this.onLongPressSelect,
   });
 
   /// The folder.
@@ -50,30 +56,55 @@ class DovoFolderRow extends StatelessWidget {
   /// The line under the name.
   final String? subtitle;
 
+  /// Whether multi-select mode is active in the enclosing folder view.
+  final bool selecting;
+
+  /// 1-based pick order when selected, or null.
+  final int? selectionOrder;
+
+  /// Toggles this folder while [selecting] is true.
+  final VoidCallback? onToggleSelect;
+
+  /// Starts selection mode on this folder on long press.
+  final VoidCallback? onLongPressSelect;
+
   @override
   Widget build(BuildContext context) {
     final editable = !folder.isSystem;
+    final selectable = editable && onToggleSelect != null;
+    final selected = selectionOrder != null;
+    final label = selected ? 'Folder ${folder.name}, selected $selectionOrder' : 'Folder ${folder.name}';
     return KeyedSubtree(
       key: ValueKey('dovo-folder-${folder.id.value}'),
       child: DovoLibraryRow(
         leading: const DovoIconTile(DovoIcons.folder),
         title: folder.name,
         subtitle: subtitle ?? (folder.isSystem ? 'Dovo folder · kept by Dovo' : 'Dovo folder'),
-        semanticLabel: 'Folder ${folder.name}',
-        onTap: onOpen,
-        trailing: DovoMenuIconTrigger(
-          icon: DovoIcons.more,
-          tooltip: 'More',
-          entries: [
-            DovoMenuItem(label: 'Open', icon: DovoIcons.folderOpen, onTap: onOpen),
-            if (editable && onRename != null) DovoMenuItem(label: 'Rename…', icon: DovoIcons.edit, onTap: onRename),
-            if (editable && onMove != null) DovoMenuItem(label: 'Move to…', icon: DovoIcons.move, onTap: onMove),
-            if (editable && onDelete != null) ...[
-              const DovoMenuDivider(),
-              DovoMenuItem(label: 'Delete', icon: DovoIcons.delete, destructive: true, onTap: onDelete),
-            ],
-          ],
-        ),
+        semanticLabel: label,
+        highlighted: selected,
+        onTap: selecting ? (selectable ? onToggleSelect : null) : onOpen,
+        onLongPress: !selecting && editable ? onLongPressSelect : null,
+        trailing: selecting
+            ? (selectable
+                ? SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: Center(child: SelectionCheckMark(order: selectionOrder)),
+                  )
+                : null)
+            : DovoMenuIconTrigger(
+                icon: DovoIcons.more,
+                tooltip: 'More',
+                entries: [
+                  DovoMenuItem(label: 'Open', icon: DovoIcons.folderOpen, onTap: onOpen),
+                  if (editable && onRename != null) DovoMenuItem(label: 'Rename…', icon: DovoIcons.edit, onTap: onRename),
+                  if (editable && onMove != null) DovoMenuItem(label: 'Move to…', icon: DovoIcons.move, onTap: onMove),
+                  if (editable && onDelete != null) ...[
+                    const DovoMenuDivider(),
+                    DovoMenuItem(label: 'Delete', icon: DovoIcons.delete, destructive: true, onTap: onDelete),
+                  ],
+                ],
+              ),
       ),
     );
   }

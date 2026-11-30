@@ -4,6 +4,7 @@ import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_library/dovo_library.dart' show FileAction;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData, LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -326,6 +327,14 @@ class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
   bool _selecting = false;
   final List<String> _selectedKeys = [];
   String? _lastTopBarSignature;
+  double _selectionBarHeight = 0;
+
+  void _onSelectionBarSize(Size size) {
+    if ((size.height - _selectionBarHeight).abs() < 0.5) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _selectionBarHeight = size.height);
+    });
+  }
 
   void _enterSelection([String? initialKey]) {
     setState(() {
@@ -484,9 +493,11 @@ class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
         : LayoutBuilder(
             builder: (context, constraints) {
               final insets = dovoLibraryInsets(constraints.maxWidth);
+              final safeBottom = MediaQuery.paddingOf(context).bottom;
+              final effectiveBottom = _selecting && _selectionBarHeight > safeBottom ? _selectionBarHeight : safeBottom;
               final padding = insets.copyWith(
                 top: homeTabTopInset,
-                bottom: MediaQuery.paddingOf(context).bottom + (_selecting ? 140.0 : DovoSpacing.xxl),
+                bottom: effectiveBottom + DovoSpacing.xxl,
               );
               final width = constraints.maxWidth - padding.horizontal;
               Widget buildGrid(int columns) => homeSliverCardGrid(
@@ -549,10 +560,13 @@ class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
                 left: 0,
                 right: 0,
                 bottom: 0,
-                child: _ContinueWatchingSelectionBar(
-                  selectedCount: _selectedKeys.length,
-                  onClear: _exitSelection,
-                  onRemove: () => unawaited(_removeSelected(recent)),
+                child: _ContinueWatchingBarSizeReporter(
+                  onSize: _onSelectionBarSize,
+                  child: _ContinueWatchingSelectionBar(
+                    selectedCount: _selectedKeys.length,
+                    onClear: _exitSelection,
+                    onRemove: () => unawaited(_removeSelected(recent)),
+                  ),
                 ),
               ),
           ],
@@ -596,7 +610,7 @@ class _ContinueWatchingSelectionBar extends StatelessWidget {
               child: Padding(
                 padding: EdgeInsets.only(
                   top: DovoSpacing.xs,
-                  bottom: hasSelection ? DovoSpacing.md : DovoSpacing.xs,
+                  bottom: hasSelection ? DovoSpacing.md : DovoSpacing.sm,
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -631,7 +645,8 @@ class _ContinueWatchingSelectionBar extends StatelessWidget {
                         ],
                       ),
                     ),
-                    if (hasSelection)
+                    if (hasSelection) ...[
+                      const SizedBox(height: DovoSpacing.xs),
                       SingleChildScrollView(
                         key: const ValueKey('continue-watching-selection-actions'),
                         scrollDirection: Axis.horizontal,
@@ -640,16 +655,17 @@ class _ContinueWatchingSelectionBar extends StatelessWidget {
                           children: [
                             Padding(
                               padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.xxs),
-                              child: DovoButton.secondary(
+                              child: DovoButton.destructive(
                                 key: const ValueKey('continue-watching-selection-remove'),
                                 label: 'Remove',
-                                icon: DovoIcons.delete,
+                                icon: DovoIcons.removeCircle,
                                 onPressed: onRemove,
                               ),
                             ),
                           ],
                         ),
                       ),
+                    ],
                   ],
                 ),
               ),
@@ -658,5 +674,34 @@ class _ContinueWatchingSelectionBar extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+class _ContinueWatchingBarSizeReporter extends SingleChildRenderObjectWidget {
+  const _ContinueWatchingBarSizeReporter({required this.onSize, super.child});
+
+  final ValueChanged<Size> onSize;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderContinueWatchingBarSizeReporter(onSize);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderContinueWatchingBarSizeReporter renderObject) =>
+      renderObject.onSize = onSize;
+}
+
+class _RenderContinueWatchingBarSizeReporter extends RenderProxyBox {
+  _RenderContinueWatchingBarSizeReporter(this.onSize);
+
+  ValueChanged<Size> onSize;
+  Size? _last;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    if (_last != size) {
+      _last = size;
+      onSize(size);
+    }
   }
 }

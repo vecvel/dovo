@@ -215,6 +215,89 @@ final class DovoFolderActions {
     }
   }
 
+  /// Asks where [folders] and [entries] go and moves them together (subtrees of any moved folder
+  /// are excluded so cycles cannot be picked). Returns true when a move ran.
+  Future<bool> moveMultiple({
+    required List<LibraryFolder> folders,
+    required List<EntryId> entries,
+  }) async {
+    final store = _store;
+    if (store == null || (folders.isEmpty && entries.isEmpty)) return false;
+    final excluded = <FolderId>{
+      for (final f in folders) ...store.reader.subtreeFolderIds(f.id),
+    };
+    final pick = await showFolderPicker(
+      context,
+      store,
+      title: 'Move to',
+      allowTopLevel: true,
+      excluded: excluded,
+    );
+    if (pick == null) return false;
+    final target = pick.id;
+    final folderIds = [for (final f in folders) if (f.parentId != target) f.id];
+    final entryIds = List<EntryId>.of(entries);
+    if (folderIds.isEmpty && entryIds.isEmpty) return true;
+    final ok = await _write((w, now) {
+      for (final id in folderIds) {
+        w.moveFolder(id, target, now: now);
+      }
+      if (entryIds.isNotEmpty) {
+        w.moveEntries(entryIds, target, now: now);
+      }
+      return true;
+    });
+    return ok ?? false;
+  }
+
+  /// Asks once, then moves [folders] (with their contents) and [entries] to Recently deleted.
+  /// Returns true when confirmed and trashed.
+  Future<bool> deleteMultiple({
+    required List<LibraryFolder> folders,
+    required List<EntryId> entries,
+  }) async {
+    final total = folders.length + entries.length;
+    if (total == 0) return false;
+    final String title;
+    final String message;
+    if (folders.length == 1 && entries.isEmpty) {
+      title = 'Delete folder';
+      message = '"${folders.single.name}" and everything in it move to Recently deleted for 30 days.';
+    } else if (entries.isEmpty) {
+      title = 'Delete ${folders.length} folders';
+      message = 'These ${folders.length} folders and everything in them move to Recently deleted for 30 days.';
+    } else if (folders.isEmpty) {
+      title = total == 1 ? 'Delete file' : 'Delete $total files';
+      message = total == 1
+          ? 'This file moves to Recently deleted for 30 days.'
+          : 'These $total files move to Recently deleted for 30 days.';
+    } else {
+      title = 'Delete $total items';
+      message = 'These $total items (and everything inside selected folders) move to Recently deleted for 30 days.';
+    }
+    final ok = await showDovoConfirm(
+      context,
+      title: title,
+      message: message,
+      confirmLabel: 'Delete',
+      destructive: true,
+      icon: DovoIcons.delete,
+    );
+    if (!ok) return false;
+    final folderIds = [for (final f in folders) f.id];
+    final entryIds = List<EntryId>.of(entries);
+    return await _write((w, now) {
+          for (final id in folderIds) {
+            w.trashFolder(id, now: now);
+          }
+          if (entryIds.isNotEmpty) {
+            w.trashEntries(entryIds, now: now);
+          }
+          return true;
+        }) ??
+        false;
+  }
+
   /// Asks, then removes everything in Recently deleted for good.
   Future<void> emptyNow() async {
     final ok = await showDovoConfirm(

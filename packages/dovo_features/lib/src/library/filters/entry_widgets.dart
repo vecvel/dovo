@@ -331,14 +331,18 @@ class LibraryEntryThumb extends ConsumerWidget {
 /// thumbnail (a media card for photos and videos, a document tile for the rest), the name, the
 /// size · date line and the same menu, key and spoken label as [LibraryEntryRow].
 class LibraryEntryCard extends ConsumerWidget {
-  /// The card of [entry]; [actions] decide the menu.
-  const LibraryEntryCard({super.key, required this.entry, this.actions = LibraryEntryActions.none});
+  /// The card of [entry]; [actions] decide the menu. Set [selecting] to keep cards in selection
+  /// mode even when the enclosing view has only folders selected (or 0 items selected yet).
+  const LibraryEntryCard({super.key, required this.entry, this.actions = LibraryEntryActions.none, this.selecting = false});
 
   /// The entry.
   final FileEntry entry;
 
   /// The menu's actions.
   final LibraryEntryActions actions;
+
+  /// Whether the enclosing view is in selection mode.
+  final bool selecting;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -347,6 +351,10 @@ class LibraryEntryCard extends ConsumerWidget {
     final menu = libraryEntryMenu(entry, actions);
     final item = actions.mediaOf?.call(entry);
     final selection = _selectionOf(ref, item);
+    final active = selection.active || (selecting && item != null);
+    final VoidCallback? tap = selecting && item != null
+        ? () => ref.read(homeSelectionProvider.notifier).toggle(item)
+        : _entryTap(ref, entry, actions, item);
     return KeyedSubtree(
       key: ValueKey('library-entry-${entry.id.value}'),
       child: HomeMediaCard(
@@ -358,9 +366,9 @@ class LibraryEntryCard extends ConsumerWidget {
             ? LibraryEntryThumb(entry: entry)
             : Stack(fit: StackFit.expand, children: [LibraryEntryThumb(entry: entry), const LibrarySelectedFrame()]),
         semanticLabel: _selectedLabel('${organiseKindLabel(entry.kind)} ${entry.displayName}, $subtitle', selection),
-        onTap: _entryTap(ref, entry, actions, item),
-        trailing: selection.active
-            ? _selectionMark(selection)
+        onTap: tap,
+        trailing: active
+            ? _selectionMark((active: true, order: selection.order))
             : (menu.isEmpty ? null : DovoMenuIconTrigger(icon: DovoIcons.more, tooltip: 'More', entries: menu)),
       ),
     );

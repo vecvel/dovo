@@ -182,6 +182,87 @@ void main() {
     await _done(tester, env, lib);
   });
 
+  testWidgets('multi-select moves and deletes subfolders and files together', (tester) async {
+    useSurface(tester, const TestSurface(Size(1280, 1600), 1.0));
+    final env = await LibraryTestEnv.create();
+    final lib = await FixtureLibrary.open(tester);
+    final root = await lib.folder(tester, 'Projects');
+    final dest = await lib.folder(tester, 'Archive');
+    final subA = await lib.folder(tester, 'Sub A', parent: root);
+    final subAChild = await lib.folder(tester, 'Deep', parent: subA);
+    final subB = await lib.folder(tester, 'Sub B', parent: root);
+    final doc = await lib.add(tester, 'Spec.pdf', folder: root);
+
+    await tester.pumpWidget(
+      filtersApp(
+        env,
+        FoldersTab(
+          onOpenFolder: (_) {},
+          mediaOf: (e) => DocumentItem(
+            id: e.id,
+            uri: lib.store.paths.entryFile(e.id, e.displayName),
+            name: e.displayName,
+            modifiedAt: e.modifiedAt,
+            mimeType: 'application/pdf',
+            docKind: DocumentKind.pdf,
+          ),
+        ),
+        lib: lib,
+      ),
+    );
+    await pumpFrames(tester);
+
+    await tester.tap(_folderRow(root));
+    await tester.pumpAndSettle();
+
+    // Long-press Sub A to start multi-select, then tap Sub B and Spec.pdf.
+    await tester.longPress(_folderRow(subA));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('folders-selection-bar')), findsOneWidget);
+    expect(find.byKey(const ValueKey('folders-selection-count')), findsOneWidget);
+    await tester.tap(_folderRow(subB));
+    await tester.tap(find.byKey(ValueKey('library-entry-${doc.id.value}')));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: find.byKey(const ValueKey('folders-selection-bar')), matching: find.text('3 selected')),
+      findsOneWidget,
+    );
+
+    // Move all 3 into Archive; selected folders and their subtrees are excluded from the picker.
+    await tester.tap(find.byKey(const ValueKey('folders-selection-move')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(ValueKey('folder-pick-${subA.value}')), findsNothing);
+    expect(find.byKey(ValueKey('folder-pick-${subAChild.value}')), findsNothing);
+    expect(find.byKey(ValueKey('folder-pick-${subB.value}')), findsNothing);
+    await tester.tap(find.byKey(ValueKey('folder-pick-${dest.value}')));
+    await tester.pumpAndSettle();
+
+    expect(lib.store.reader.folder(subA)!.parentId, dest);
+    expect(lib.store.reader.folder(subB)!.parentId, dest);
+    expect(lib.store.reader.entry(doc.id)!.folderId, dest);
+    expect(find.byKey(const ValueKey('folders-selection-bar')), findsNothing);
+
+    // Navigate into Archive, multi-select both subfolders and Delete together.
+    await tester.tap(find.byKey(const ValueKey('folders-up')));
+    await tester.pumpAndSettle();
+    await tester.tap(_folderRow(dest));
+    await tester.pumpAndSettle();
+    await tester.longPress(_folderRow(subA));
+    await tester.pumpAndSettle();
+    await tester.tap(_folderRow(subB));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('folders-selection-delete')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete').last);
+    await tester.pumpAndSettle();
+
+    expect(lib.store.reader.folder(subA)!.isTrashed, isTrue);
+    expect(lib.store.reader.folder(subB)!.isTrashed, isTrue);
+    expect(lib.store.reader.entry(doc.id)!.isTrashed, isFalse);
+    expect(await lib.store.checkInvariants(), isEmpty);
+    await _done(tester, env, lib);
+  });
+
   testWidgets('Recently deleted: days left with a fake clock, Restore, Empty now', (tester) async {
     final start = DateTime.utc(2026, 10, 1, 12);
     useSurface(tester, const TestSurface(Size(1280, 1600), 1.0));

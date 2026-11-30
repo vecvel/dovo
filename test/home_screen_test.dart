@@ -935,6 +935,9 @@ void main() {
       await tester.pumpAndSettle();
 
       // Multi-select mode: Select -> pick 2 items -> Remove removes both while keeping resume info.
+      // Verify bottom safe area (e.g. iPhone Home Indicator) is preserved and not stripped by Scaffold.
+      tester.view.padding = const FakeViewPadding(bottom: 34.0);
+      addTearDown(tester.view.resetPadding);
       await tester.tap(find.byKey(const ValueKey('continue-watching-top-menu')));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Select').last);
@@ -944,6 +947,9 @@ void main() {
       await tester.tap(find.byKey(ValueKey('continue-watching-item-${seeded[0].pathOrUri}')));
       await tester.tap(find.byKey(ValueKey('continue-watching-item-${seeded[1].pathOrUri}')));
       await tester.pumpAndSettle();
+      final removeBottom = tester.getBottomLeft(find.byKey(const ValueKey('continue-watching-selection-remove'))).dy;
+      final barBottom = tester.getBottomLeft(find.byKey(const ValueKey('continue-watching-selection-bar'))).dy;
+      expect(barBottom - removeBottom, greaterThanOrEqualTo(34.0 + DovoSpacing.md));
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('continue-watching-selection-bar')),
