@@ -372,13 +372,13 @@ void main() {
     await tester.pump();
     expect(_viewer(tester).playingLivePhoto, isFalse);
     expect(_viewer(tester).slideshowPlaying, isTrue);
-    expect(find.byKey(const ValueKey('photo-viewer-slideshow-pill')), findsOneWidget);
-    expect(find.text('Slideshow · 1 of 3 · Tap to stop'), findsOneWidget);
+    expect(find.byKey(const ValueKey('photo-viewer-slideshow-pill')), findsNothing);
+    expect(find.byKey(ValueKey('photo-viewer-slide-${photos[0].id.value}')), findsOneWidget);
 
     // Slideshow advances automatically and stops on tap.
     await tester.pump(photoViewerSlideshowInterval);
     expect(_viewer(tester).index, 1);
-    expect(find.text('Slideshow · 2 of 3 · Tap to stop'), findsOneWidget);
+    expect(find.byKey(ValueKey('photo-viewer-slide-${photos[1].id.value}')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('photo-viewer-slideshow-view')));
     await tester.pumpAndSettle();
     expect(_viewer(tester).slideshowPlaying, isFalse);

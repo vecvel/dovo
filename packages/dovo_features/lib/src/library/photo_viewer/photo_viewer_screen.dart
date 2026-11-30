@@ -873,7 +873,6 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
             if (_slideshow)
               _Slideshow(
                 item: current,
-                position: '${_index + 1} of ${_photos.length}',
                 quarterTurns: quarterTurnsOf(current.id),
                 onStop: stopSlideshow,
               ),
@@ -1141,13 +1140,11 @@ class _LiveTextTopBar extends StatelessWidget {
 class _Slideshow extends StatelessWidget {
   const _Slideshow({
     required this.item,
-    required this.position,
     required this.quarterTurns,
     required this.onStop,
   });
 
   final PhotoGridItem item;
-  final String position;
   final int quarterTurns;
   final VoidCallback onStop;
 
@@ -1163,59 +1160,24 @@ class _Slideshow extends StatelessWidget {
         onTap: onStop,
         child: ColoredBox(
           color: photoViewerBackground,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              AnimatedSwitcher(
-                duration: disable ? Duration.zero : photoViewerSlideshowFade,
-                switchInCurve: Curves.easeInOut,
-                switchOutCurve: Curves.easeInOut,
-                layoutBuilder: (current, previous) =>
-                    Stack(fit: StackFit.expand, children: [...previous, if (current != null) current]),
-                child: RotatedBox(
-                  key: ValueKey('photo-viewer-slide-${item.id.value}'),
-                  quarterTurns: quarterTurns,
-                  child: LibraryThumbnail(
-                    itemId: item.id.value,
-                    source: item.thumbSource,
-                    modifiedAt: item.modifiedAt,
-                    sizeClass: ThumbSizeClass.l,
-                    fit: BoxFit.contain,
-                    placeholder: const SizedBox.shrink(),
-                  ),
-                ),
+          child: AnimatedSwitcher(
+            duration: disable ? Duration.zero : photoViewerSlideshowFade,
+            switchInCurve: Curves.easeInOut,
+            switchOutCurve: Curves.easeInOut,
+            layoutBuilder: (current, previous) =>
+                Stack(fit: StackFit.expand, children: [...previous, if (current != null) current]),
+            child: RotatedBox(
+              key: ValueKey('photo-viewer-slide-${item.id.value}'),
+              quarterTurns: quarterTurns,
+              child: LibraryThumbnail(
+                itemId: item.id.value,
+                source: item.thumbSource,
+                modifiedAt: item.modifiedAt,
+                sizeClass: ThumbSizeClass.l,
+                fit: BoxFit.contain,
+                placeholder: const SizedBox.shrink(),
               ),
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: SafeArea(
-                  top: false,
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: DovoSpacing.md),
-                    child: Center(
-                      child: Container(
-                        key: const ValueKey('photo-viewer-slideshow-pill'),
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        decoration: const BoxDecoration(
-                          color: photoViewerBarColor,
-                          borderRadius: BorderRadius.all(Radius.circular(999)),
-                        ),
-                        child: Text(
-                          'Slideshow · $position · Tap to stop',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: DovoTextStyles.caption.copyWith(
-                            color: DovoColors.textPrimary,
-                            decoration: TextDecoration.none,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
