@@ -149,11 +149,6 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
 
   void _openFolder(FolderId? id) => _go(id == null ? const FoldersRoot() : FoldersInFolder(id));
 
-  void _enterSelection() {
-    if (_selecting) return;
-    setState(() => _selecting = true);
-  }
-
   void _startFolderSelection(FolderId id) {
     setState(() {
       _selecting = true;
@@ -477,26 +472,18 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
                   onPressed: _exitSelection,
                 ),
               ]
-            : [
-                if (writable && hasSelectable)
-                  DovoIconButton(
-                    key: const ValueKey('folders-select'),
-                    icon: DovoIcons.selectAll,
-                    variant: DovoIconButtonVariant.tonal,
-                    size: 44,
-                    tooltip: 'Select',
-                    onPressed: _enterSelection,
-                  ),
-                if (canCreateInTopBar)
-                  DovoIconButton(
-                    key: const ValueKey('folders-new-root'),
-                    icon: DovoIcons.folderAdd,
-                    variant: DovoIconButtonVariant.tonal,
-                    size: 44,
-                    tooltip: 'New folder',
-                    onPressed: () => _actions.createFolder(null),
-                  ),
-              ],
+            : canCreateInTopBar
+                ? [
+                    DovoIconButton(
+                      key: const ValueKey('folders-new-root'),
+                      icon: DovoIcons.folderAdd,
+                      variant: DovoIconButtonVariant.tonal,
+                      size: 44,
+                      tooltip: 'New folder',
+                      onPressed: () => _actions.createFolder(null),
+                    ),
+                  ]
+                : const [],
       ),
     );
     return [
@@ -651,26 +638,18 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
                   onPressed: _exitSelection,
                 ),
               ]
-            : [
-                if (writable && hasSelectable)
-                  DovoIconButton(
-                    key: const ValueKey('folders-select'),
-                    icon: DovoIcons.selectAll,
-                    variant: DovoIconButtonVariant.tonal,
-                    size: 44,
-                    tooltip: 'Select',
-                    onPressed: _enterSelection,
-                  ),
-                if (writable)
-                  DovoIconButton(
-                    key: const ValueKey('folders-new-here'),
-                    icon: DovoIcons.folderAdd,
-                    variant: DovoIconButtonVariant.tonal,
-                    size: 44,
-                    tooltip: 'New folder',
-                    onPressed: () => _actions.createFolder(id),
-                  ),
-              ],
+            : writable
+                ? [
+                    DovoIconButton(
+                      key: const ValueKey('folders-new-here'),
+                      icon: DovoIcons.folderAdd,
+                      variant: DovoIconButtonVariant.tonal,
+                      size: 44,
+                      tooltip: 'New folder',
+                      onPressed: () => _actions.createFolder(id),
+                    ),
+                  ]
+                : const [],
       ),
     );
     return [
