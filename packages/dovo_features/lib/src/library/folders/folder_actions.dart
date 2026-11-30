@@ -281,7 +281,6 @@ Future<FolderPick?> showFolderPicker(
                 key: const ValueKey('folder-pick-top'),
                 label: 'Library',
                 depth: 0,
-                icon: DovoIcons.home,
                 onTap: () => Navigator.of(sheetContext).pop(const FolderPick(null)),
               ),
             for (final (folder, depth) in rows)

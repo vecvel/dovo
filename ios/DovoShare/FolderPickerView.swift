@@ -201,7 +201,7 @@ final class FolderPickerView: UIView {
     return UIAction(
       title: folder.name,
       subtitle: FolderSnapshot.parentName(of: index, in: folders).map { "In \($0)" },
-      image: UIImage(systemName: folder.isLibrary ? "house" : "folder"),
+      image: UIImage(systemName: "folder"),
       state: index == selectedIndex ? .on : .off
     ) { [weak self] _ in self?.select(index) }
   }

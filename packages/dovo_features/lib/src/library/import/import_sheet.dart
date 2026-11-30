@@ -345,7 +345,7 @@ class _FolderChooserState extends State<_FolderChooser> {
       return DovoListTile(
         key: ValueKey('import-folder-${id?.value ?? 'library'}'),
         padding: EdgeInsetsDirectional.only(start: 12 + 16.0 * (depth > 4 ? 4 : depth), end: 12),
-        leading: DovoIconTile(f == null ? DovoIcons.home : DovoIcons.folder),
+        leading: const DovoIconTile(DovoIcons.folder),
         title: name,
         borderRadius: BorderRadius.zero,
         trailing: isSelected ? const DovoIcon(DovoIcons.check, size: 20, color: DovoColors.primaryLight) : null,

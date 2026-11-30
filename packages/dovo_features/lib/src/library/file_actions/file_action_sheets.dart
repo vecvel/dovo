@@ -219,7 +219,7 @@ class _FolderPickerSheetState extends State<_FolderPickerSheet> {
                   padding: EdgeInsets.only(left: DovoSpacing.md * c.depth.clamp(0, 4)),
                   child: DovoListTile(
                     key: ValueKey('file-folder-${c.id?.value ?? 'library'}'),
-                    leading: DovoIconTile(c.id == null ? DovoIcons.home : DovoIcons.folder),
+                    leading: const DovoIconTile(DovoIcons.folder),
                     title: c.name,
                     subtitle: c.depth > 0 ? c.path.sublist(0, c.path.length - 1).join(' › ') : null,
                     semanticLabel: c.label,
