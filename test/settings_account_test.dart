@@ -539,8 +539,14 @@ void main() {
       await pumpFrames(tester);
       expect(find.text('Dovo'), findsOneWidget);
       expect(find.text('Version $dovoAppVersion (build $dovoBuildNumber)'), findsOneWidget);
+      expect(find.textContaining('media, documents and camera'), findsOneWidget);
+      expect(find.text('Rules for using Dovo'), findsOneWidget);
       expect(find.text('Open-source licenses'), findsNothing);
       expect(find.textContaining('Flutter'), findsNothing);
+
+      final privacyTile = tester.getSize(find.byType(DovoIconTile).at(0));
+      final termsTile = tester.getSize(find.byType(DovoIconTile).at(1));
+      expect(termsTile, privacyTile);
 
       await _tapVisible(tester, find.text('Privacy Policy'));
       await _tapVisible(tester, find.text('Terms of Use'));

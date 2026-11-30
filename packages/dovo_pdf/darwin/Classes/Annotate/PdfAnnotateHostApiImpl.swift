@@ -76,8 +76,7 @@ final class PdfAnnotateHostApiImpl: PdfAnnotateHostApi {
 
   func selectionLines(viewId: Int64) throws -> [PdfPageRectsMsg] {
     let controller = try view(viewId)
-    let session = controller.annotate ?? PdfAnnotateSession(pdfView: controller.pdfView)
-    return session.selectionLines().map { line in
+    return controller.effectiveSelectionLines().map { line in
       PdfPageRectsMsg(
         pageIndex: Int64(line.pageIndex),
         rects: line.rects.map { PdfRectMsg(x: Double($0.minX), y: Double($0.minY), width: Double($0.width), height: Double($0.height)) })

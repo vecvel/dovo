@@ -62,6 +62,16 @@ enum PdfAnnotationKind: Int, CaseIterable {
     case .note: return .text
     }
   }
+
+  /// The PDFKit markup type for text markup annotations.
+  var markupType: PDFMarkupType? {
+    switch self {
+    case .highlight: return .highlight
+    case .underline: return .underline
+    case .strikeOut: return .strikeOut
+    default: return nil
+    }
+  }
 }
 
 /// One annotation to add, in Pigeon page space.
@@ -199,6 +209,9 @@ enum PdfAnnotateCore {
       let rects = spec.rects.map { PdfAnnotateGeometry.toKit($0, page) }
       let bounds = rects.dropFirst().reduce(rects[0]) { $0.union($1) }
       let annotation = PDFAnnotation(bounds: bounds, forType: spec.kind.subtype, withProperties: nil)
+      if let markupType = spec.kind.markupType {
+        annotation.markupType = markupType
+      }
       annotation.quadrilateralPoints = quadrilaterals(rects, relativeTo: bounds.origin)
       annotation.color = color
       return annotation

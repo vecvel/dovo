@@ -63,6 +63,7 @@ class DovoAboutScreen extends ConsumerWidget {
                     SettingsNavRow(
                       icon: DovoIcons.legal,
                       title: 'Terms of Use',
+                      subtitle: 'Rules for using Dovo',
                       onTap: onOpenTerms,
                     ),
                     if (onOpenLicenses case final open?)
@@ -125,9 +126,10 @@ class _Identity extends StatelessWidget {
         ),
         const SizedBox(height: DovoSpacing.lg),
         Text(
-          'A fast video player for the files on your device and the streams you open. Dovo plays '
-          'almost any format, remembers where you left off, and keeps your library, history and '
-          'settings on your device.',
+          'One private home on your device for your media, documents and camera. Dovo plays '
+          'almost any video or audio format, lets you view, annotate and sign PDFs and documents, '
+          'and captures scans and media — keeping your library, history and settings on your '
+          'device.',
           style: DovoTextStyles.bodySecondary.copyWith(height: 1.5),
         ),
       ],

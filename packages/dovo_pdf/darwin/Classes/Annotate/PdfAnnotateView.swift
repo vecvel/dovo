@@ -122,6 +122,11 @@ final class PdfAnnotateSession: NSObject {
   func apply(input: PdfAnnotateInput, color: UInt32, width: CGFloat) {
     inkColor = color
     inkWidth = max(0.5, min(width, 100))
+    #if os(iOS)
+    if #available(iOS 16.0, *) {
+      pdfView.isInMarkupMode = false
+    }
+    #endif
     if input != self.input || !installed {
       self.input = input
       uninstallInput()
@@ -150,16 +155,27 @@ final class PdfAnnotateSession: NSObject {
 
   /// Replaces the preview with [items] (any that can't be built are skipped).
   func show(_ items: [PdfAnnotateItemMsg], selectedId: String?) {
+    var touchedPages = Set<PDFPage>()
     for item in shown {
-      for annotation in item.annotations { annotation.page?.removeAnnotation(annotation) }
+      for annotation in item.annotations {
+        if let page = annotation.page {
+          touchedPages.insert(page)
+          page.removeAnnotation(annotation)
+        }
+      }
     }
-    if let marker = selectionMarker { marker.page.removeAnnotation(marker.annotation) }
+    if let marker = selectionMarker {
+      touchedPages.insert(marker.page)
+      marker.page.removeAnnotation(marker.annotation)
+    }
     selectionMarker = nil
+    if let handle { touchedPages.insert(handle.page) }
     removeHandle()
     drag = nil
     shown = []
     self.selectedId = selectedId
     guard let document = pdfView.document else {
+      for page in touchedPages { pdfView.annotationsChanged(on: page) }
       #if os(iOS)
       syncInkOverlays()
       #endif
@@ -168,6 +184,9 @@ final class PdfAnnotateSession: NSObject {
     for item in items {
       if let built = build(item, in: document) {
         shown.append(built)
+        if !built.annotations.isEmpty, let page = document.page(at: built.pageIndex) {
+          touchedPages.insert(page)
+        }
       }
     }
     if let selectedId, let item = shown.first(where: { $0.id == selectedId }), let page = document.page(at: item.pageIndex) {
@@ -181,7 +200,11 @@ final class PdfAnnotateSession: NSObject {
       marker.isReadOnly = true
       page.addAnnotation(marker)
       selectionMarker = (page, marker)
+      touchedPages.insert(page)
       if input == .place, item.kind == nil { addHandle(for: item, on: page) }
+    }
+    for page in touchedPages {
+      pdfView.annotationsChanged(on: page)
     }
     #if os(iOS)
     syncInkOverlays()
@@ -346,7 +369,7 @@ final class PdfAnnotateSession: NSObject {
 
   /// The view's text selection as lines per page (Pigeon page space).
   func selectionLines() -> [(pageIndex: Int, rects: [CGRect])] {
-    guard let selection = pdfView.currentSelection, let document = pdfView.document, !(selection.string ?? "").isEmpty else { return [] }
+    guard let selection = pdfView.currentSelection, let document = pdfView.document else { return [] }
     return PdfAnnotateCore.lineRects(selection, in: document)
   }
 
@@ -361,7 +384,9 @@ final class PdfAnnotateSession: NSObject {
 
   private func handleTap(at viewPoint: CGPoint) {
     guard input != .ink, let (index, _, point) = pagePoint(viewPoint, nearest: false) else { return }
-    onTap?(index, point, hit(pageIndex: index, point: point))
+    let itemId = hit(pageIndex: index, point: point)
+    if input == .select && itemId == nil && selectedId == nil { return }
+    onTap?(index, point, itemId)
   }
 
   /// Sends a stroke drawn at [viewPoints] (PDF view coordinates) to Dart, on the page of its
@@ -393,6 +418,8 @@ final class PdfAnnotateSession: NSObject {
     } else {
       let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
       tap.cancelsTouchesInView = false
+      tap.delaysTouchesBegan = false
+      tap.delaysTouchesEnded = false
       tap.delegate = self
       pdfView.addGestureRecognizer(tap)
       self.tap = tap
@@ -661,6 +688,13 @@ final class PdfAnnotateSession: NSObject {
 
 #if os(iOS)
 extension PdfAnnotateSession: UIGestureRecognizerDelegate {
+  func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+    if g === tap, input == .select, shown.isEmpty, selectedId == nil {
+      return false
+    }
+    return true
+  }
+
   func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
     true
   }
@@ -855,21 +889,28 @@ private final class PdfPageInkOverlayView: UIView {
   override init(frame: CGRect) {
     super.init(frame: frame)
     isUserInteractionEnabled = false
+    isHidden = true
     backgroundColor = .clear
     isOpaque = false
   }
 
   required init?(coder: NSCoder) { nil }
 
+  override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { false }
+
+  override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { nil }
+
   func update(items: [PdfAnnotateShownItem], page: PDFPage, scaleFactor: CGFloat) {
     self.items = items
     self.page = page
     self.scaleFactor = scaleFactor
+    isHidden = items.isEmpty
     rebuildLayers()
   }
 
   func clear() {
     items = []
+    isHidden = true
     for l in shapeLayers { l.removeFromSuperlayer() }
     shapeLayers.removeAll()
   }

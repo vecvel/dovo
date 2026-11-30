@@ -75,7 +75,15 @@ public final class DovoPdfPlugin: NSObject, FlutterPlugin {
     #endif
     let plugin = DovoPdfPlugin(messenger: messenger)
     plugin.setUpChannels(messenger, attach: true)
+    #if os(iOS)
+    registrar.register(
+      plugin.makeViewFactory(),
+      withId: PdfViewFactory.viewType,
+      gestureRecognizersBlockingPolicy: FlutterPlatformViewGestureRecognizersBlockingPolicyWaitUntilTouchesEnded
+    )
+    #else
     registrar.register(plugin.makeViewFactory(), withId: PdfViewFactory.viewType)
+    #endif
     registrar.publish(plugin)
   }
 
