@@ -407,9 +407,66 @@ final class DovoLiveTextViewFactory: NSObject, FlutterPlatformViewFactory {
   }
 }
 
-private final class DovoLiveTextPlatformView: NSObject, FlutterPlatformView {
-  private let container: UIView
-  private let imageView: UIImageView
+private final class DovoLiveTextScrollContainerView: UIView {
+  let scrollView = UIScrollView()
+  let imageView = UIImageView()
+
+  override init(frame: CGRect) {
+    super.init(frame: frame)
+    backgroundColor = .black
+    clipsToBounds = true
+
+    scrollView.backgroundColor = .black
+    scrollView.minimumZoomScale = 1.0
+    scrollView.maximumZoomScale = 4.0
+    scrollView.bouncesZoom = true
+    scrollView.showsHorizontalScrollIndicator = false
+    scrollView.showsVerticalScrollIndicator = false
+    scrollView.contentInsetAdjustmentBehavior = .never
+    addSubview(scrollView)
+
+    imageView.contentMode = .scaleAspectFit
+    imageView.isUserInteractionEnabled = true
+    imageView.backgroundColor = .black
+    scrollView.addSubview(imageView)
+  }
+
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) has not been implemented")
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    let targetSize = bounds.size
+    guard targetSize.width > 0, targetSize.height > 0 else { return }
+    let sizeChanged = scrollView.bounds.size != targetSize
+    scrollView.frame = bounds
+    if sizeChanged || scrollView.zoomScale <= 1.001 {
+      scrollView.setZoomScale(1.0, animated: false)
+      imageView.frame = CGRect(origin: .zero, size: targetSize)
+      scrollView.contentSize = targetSize
+      scrollView.contentInset = .zero
+    } else {
+      centerImageView()
+    }
+  }
+
+  func centerImageView() {
+    let boundsSize = scrollView.bounds.size
+    let contentSize = scrollView.contentSize
+    let horizontalInset = max((boundsSize.width - contentSize.width) / 2.0, 0)
+    let verticalInset = max((boundsSize.height - contentSize.height) / 2.0, 0)
+    scrollView.contentInset = UIEdgeInsets(
+      top: verticalInset,
+      left: horizontalInset,
+      bottom: verticalInset,
+      right: horizontalInset
+    )
+  }
+}
+
+private final class DovoLiveTextPlatformView: NSObject, FlutterPlatformView, UIScrollViewDelegate {
+  private let container: DovoLiveTextScrollContainerView
   private let channel: FlutterMethodChannel
   private var disposed = false
   #if canImport(VisionKit)
@@ -417,22 +474,13 @@ private final class DovoLiveTextPlatformView: NSObject, FlutterPlatformView {
   #endif
 
   init(frame: CGRect, viewId: Int64, args: [String: Any]?, messenger: FlutterBinaryMessenger) {
-    container = UIView(frame: frame)
-    container.backgroundColor = .black
-    container.clipsToBounds = true
-
-    imageView = UIImageView(frame: container.bounds)
-    imageView.contentMode = .scaleAspectFit
-    imageView.isUserInteractionEnabled = true
-    imageView.backgroundColor = .black
-    imageView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-    container.addSubview(imageView)
-
+    container = DovoLiveTextScrollContainerView(frame: frame)
     channel = FlutterMethodChannel(
       name: "\(DovoLiveTextViewFactory.viewType)_\(viewId)",
       binaryMessenger: messenger
     )
     super.init()
+    container.scrollView.delegate = self
 
     channel.setMethodCallHandler { [weak self] call, result in
       if call.method == "dispose" {
@@ -455,7 +503,7 @@ private final class DovoLiveTextPlatformView: NSObject, FlutterPlatformView {
           self.channel.invokeMethod("onAnalysisReady", arguments: ["hasText": false, "transcript": ""])
           return
         }
-        self.imageView.image = image
+        self.container.imageView.image = image
         Task { @MainActor [weak self] in
           guard let self, !self.disposed else { return }
           self.attachLiveText(for: image)
@@ -471,11 +519,20 @@ private final class DovoLiveTextPlatformView: NSObject, FlutterPlatformView {
   private func teardown() {
     if disposed { return }
     disposed = true
+    container.scrollView.delegate = nil
     channel.setMethodCallHandler(nil)
     #if canImport(VisionKit)
     analysisTask?.cancel()
     analysisTask = nil
     #endif
+  }
+
+  func viewForZooming(in scrollView: UIScrollView) -> UIView? {
+    container.imageView
+  }
+
+  func scrollViewDidZoom(_ scrollView: UIScrollView) {
+    container.centerImageView()
   }
 
   @MainActor
@@ -484,8 +541,8 @@ private final class DovoLiveTextPlatformView: NSObject, FlutterPlatformView {
     if #available(iOS 16.0, *), ImageAnalyzer.isSupported {
       let interaction = ImageAnalysisInteraction()
       interaction.preferredInteractionTypes = [.textSelection, .dataDetectors]
-      interaction.isSupplementaryInterfaceHidden = false
-      imageView.addInteraction(interaction)
+      interaction.isSupplementaryInterfaceHidden = true
+      container.imageView.addInteraction(interaction)
 
       analysisTask = Task { [weak self] in
         let analyzer = ImageAnalyzer()

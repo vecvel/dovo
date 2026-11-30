@@ -886,6 +886,10 @@ abstract final class DovoIcons {
   /// Ripple editing (later clips close the gap): two clips on a track with an arrow pulling the
   /// second one left.
   static const DovoIconData ripple = DovoIconData(IconData(0xE464, fontFamily: _f));
+
+  /// Recognise and select text in a photo (Live Text): four rounded corner brackets framing
+  /// three horizontal text lines.
+  static const DovoIconData liveText = DovoIconData(IconData(0xE465, fontFamily: _f));
   static const List<DovoIconData> values = [
     video,
     videos,
@@ -1166,6 +1170,7 @@ abstract final class DovoIcons {
     rename,
     flag,
     ripple,
+    liveText,
   ];
 
   /// The drawing of each icon, by code point.
@@ -2389,6 +2394,10 @@ abstract final class DovoIcons {
     0xE464: DovoIconDrawing('ripple', [
       DovoIconPath.stroke('M5 13.5h3a1.5 1.5 0 0 1 1.5 1.5v2.5A1.5 1.5 0 0 1 8 19H5a1.5 1.5 0 0 1-1.5-1.5V15A1.5 1.5 0 0 1 5 13.5zM13.5 13.5H19a1.5 1.5 0 0 1 1.5 1.5v2.5A1.5 1.5 0 0 1 19 19h-5.5a1.5 1.5 0 0 1-1.5-1.5V15a1.5 1.5 0 0 1 1.5-1.5z'),
       DovoIconPath.stroke('M19 7.5H9M12 4.5l-3 3 3 3'),
+    ]),
+    0xE465: DovoIconDrawing('liveText', [
+      DovoIconPath.stroke('M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M4 15.5V18a2 2 0 0 0 2 2h2.5M15.5 20H18a2 2 0 0 0 2-2v-2.5'),
+      DovoIconPath.stroke('M7.5 8.8h9M7.5 12h9M7.5 15.2h5.5'),
     ]),
   };
 }

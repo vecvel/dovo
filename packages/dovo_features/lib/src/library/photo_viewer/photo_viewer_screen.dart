@@ -146,6 +146,9 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
   bool _liveTextScanning = false;
   bool? _liveTextHasText;
   String _liveTextTranscript = '';
+  final Map<(ItemId, int), bool> _ocrHasText = {};
+  final Map<(ItemId, int), String?> _ocrTextCache = {};
+  final Set<(ItemId, int)> _ocrProbing = {};
   final Map<ItemId, int> _turns = {};
   bool _slideshow = false;
   Timer? _slideshowTimer;
@@ -204,8 +207,42 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
 
   Future<void> _checkLiveTextSupport() async {
     final supported = await ref.read(photoOcrProvider).isLiveTextSupported();
-    if (!mounted || supported == _liveTextSupported) return;
-    setState(() => _liveTextSupported = supported);
+    if (!mounted) return;
+    if (supported != _liveTextSupported) {
+      setState(() => _liveTextSupported = supported);
+    }
+    if (supported) unawaited(_probeCurrentPhotoText());
+  }
+
+  bool _hasTextInCurrent(PhotoViewerEntry entry) {
+    if (!_liveTextSupported || !entry.canRecognizeText) return false;
+    return _ocrHasText[(entry.id, quarterTurnsOf(entry.id))] == true;
+  }
+
+  Future<void> _probeCurrentPhotoText() async {
+    if (!mounted || !_liveTextSupported) return;
+    final item = _current;
+    if (item == null) return;
+    final entry = _entryOf(item);
+    if (!entry.canRecognizeText) return;
+    final key = (item.id, quarterTurnsOf(item.id));
+    if (_ocrHasText.containsKey(key) || !_ocrProbing.add(key)) return;
+    try {
+      final text = await ref.read(photoOcrProvider).recognizeText(
+            filePath: entry.filePath,
+            localIdentifier: entry.applePhotosLocalIdentifier,
+            quarterTurns: key.$2,
+          );
+      final cleaned = text?.trim();
+      final hasText = cleaned != null && cleaned.isNotEmpty;
+      _ocrTextCache[key] = hasText ? cleaned : null;
+      _ocrHasText[key] = hasText;
+    } catch (_) {
+      _ocrHasText[key] = false;
+    } finally {
+      _ocrProbing.remove(key);
+    }
+    if (mounted) setState(() {});
   }
 
   @override
@@ -247,6 +284,7 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
     });
     if (previous != null) _zoomKeys[previous.id]?.currentState?.reset();
     _record();
+    unawaited(_probeCurrentPhotoText());
   }
 
   /// Shows photo [i] (keyboard and tests).
@@ -295,6 +333,7 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
       _zoomed = false;
       _playingLivePhoto = false;
     });
+    unawaited(_probeCurrentPhotoText());
   }
 
   // ---- Live Photos & Live Text (native iOS)
@@ -353,6 +392,15 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
 
   void _onLiveTextReady({required bool hasText, required String transcript}) {
     if (!mounted || !_liveTextActive) return;
+    final item = _current;
+    if (item != null) {
+      final key = (item.id, quarterTurnsOf(item.id));
+      final cleaned = transcript.trim();
+      _ocrHasText[key] = hasText;
+      if (cleaned.isNotEmpty) {
+        _ocrTextCache.putIfAbsent(key, () => cleaned);
+      }
+    }
     setState(() {
       _liveTextScanning = false;
       _liveTextHasText = hasText;
@@ -375,17 +423,25 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
     if (_busy || !entry.canRecognizeText) return;
     _busy = true;
     try {
-      final text = await ref.read(photoOcrProvider).recognizeText(
-            filePath: entry.filePath,
-            localIdentifier: entry.applePhotosLocalIdentifier,
-            quarterTurns: quarterTurnsOf(entry.id),
-          );
+      final key = (entry.id, quarterTurnsOf(entry.id));
+      final cached = _ocrTextCache.containsKey(key) ? _ocrTextCache[key] : null;
+      final text = cached ??
+          await ref.read(photoOcrProvider).recognizeText(
+                filePath: entry.filePath,
+                localIdentifier: entry.applePhotosLocalIdentifier,
+                quarterTurns: key.$2,
+              );
       if (!mounted) return;
-      if (text == null || text.trim().isEmpty) {
+      final trimmed = text?.trim() ?? '';
+      if (trimmed.isEmpty) {
+        _ocrHasText[key] = false;
+        _ocrTextCache[key] = null;
         DovoToast.show(context, 'No text found in this photo');
         return;
       }
-      await Clipboard.setData(ClipboardData(text: text.trim()));
+      _ocrHasText[key] = true;
+      _ocrTextCache[key] = trimmed;
+      await Clipboard.setData(ClipboardData(text: trimmed));
       if (!mounted) return;
       DovoToast.show(context, 'Copied text', kind: DovoToastKind.success, icon: DovoIcons.copy);
     } finally {
@@ -430,12 +486,12 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
     final canPhotos = dovo && port != null && port.capabilities.canSaveToPhotos;
     final canRotatedCopy = quarterTurnsOf(entry.id) != 0 && entry.filePath != null && ref.read(importServiceProvider) != null;
     final makePdf = dovo && entry.filePath != null ? ref.read(photoViewerHooksProvider).makePdf : null;
-    final canLiveText = _liveTextSupported && entry.canRecognizeText;
+    final canLiveText = _hasTextInCurrent(entry);
     return [
       if (canLiveText)
         DovoMenuItem(
           label: 'Select text',
-          icon: DovoIcons.textTool,
+          icon: DovoIcons.liveText,
           subtitle: 'Highlight and copy text in this photo',
           onTap: startLiveText,
         ),
@@ -665,7 +721,7 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
     final favourite = actions.contains(PhotoViewerAction.favourite) && ref.watch(isFavouriteProvider(current.id));
 
     final canPlayLive = entry.canPlayLivePhoto && platform == TargetPlatform.iOS;
-    final canLiveText = _liveTextSupported && entry.canRecognizeText;
+    final canLiveText = _hasTextInCurrent(entry);
 
     final pages = PageView.builder(
       key: const ValueKey('photo-viewer-pages'),
@@ -785,12 +841,32 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
                 key: const ValueKey('photo-viewer-live-text-overlay'),
                 child: ColoredBox(
                   color: photoViewerBackground,
-                  child: NativeLiveTextView(
-                    key: ValueKey('photo-viewer-live-text-view-${current.id.value}-${quarterTurnsOf(current.id)}'),
-                    filePath: entry.filePath,
-                    localIdentifier: liveLocalId,
-                    quarterTurns: quarterTurnsOf(current.id),
-                    onAnalysisReady: _onLiveTextReady,
+                  child: Column(
+                    children: [
+                      _Bar(
+                        visible: true,
+                        top: true,
+                        child: _LiveTextTopBar(
+                          scanning: _liveTextScanning,
+                          hasText: _liveTextHasText,
+                          canCopyAll: _liveTextTranscript.trim().isNotEmpty,
+                          onDone: stopLiveText,
+                          onCopyAll: () => unawaited(_copyLiveText()),
+                        ),
+                      ),
+                      Expanded(
+                        child: SafeArea(
+                          top: false,
+                          child: NativeLiveTextView(
+                            key: ValueKey('photo-viewer-live-text-view-${current.id.value}-${quarterTurnsOf(current.id)}'),
+                            filePath: entry.filePath,
+                            localIdentifier: liveLocalId,
+                            quarterTurns: quarterTurnsOf(current.id),
+                            onAnalysisReady: _onLiveTextReady,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -801,35 +877,28 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
                 quarterTurns: quarterTurnsOf(current.id),
                 onStop: stopSlideshow,
               ),
-            Positioned(
-              left: 0,
-              right: 0,
-              top: 0,
-              child: _Bar(
-                visible: _liveTextActive || _chrome,
-                top: true,
-                child: _liveTextActive
-                    ? _LiveTextTopBar(
-                        scanning: _liveTextScanning,
-                        hasText: _liveTextHasText,
-                        canCopyAll: _liveTextTranscript.trim().isNotEmpty,
-                        onDone: stopLiveText,
-                        onCopyAll: () => unawaited(_copyLiveText()),
-                      )
-                    : _TopBar(
-                        name: current.name,
-                        position: '${_index + 1} of ${_photos.length}',
-                        isLive: entry.isLivePhoto,
-                        livePlaying: _playingLivePhoto,
-                        onToggleLive: canPlayLive
-                            ? () => _playingLivePhoto ? stopLivePhoto() : playLivePhoto(entry)
-                            : null,
-                        onClose: _close,
-                        onSlideshow: _photos.length > 1 ? startSlideshow : null,
-                        menu: menu,
-                      ),
+            if (!_liveTextActive)
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                child: _Bar(
+                  visible: _chrome,
+                  top: true,
+                  child: _TopBar(
+                    name: current.name,
+                    position: '${_index + 1} of ${_photos.length}',
+                    isLive: entry.isLivePhoto,
+                    livePlaying: _playingLivePhoto,
+                    onToggleLive: canPlayLive
+                        ? () => _playingLivePhoto ? stopLivePhoto() : playLivePhoto(entry)
+                        : null,
+                    onClose: _close,
+                    onSlideshow: _photos.length > 1 ? startSlideshow : null,
+                    menu: menu,
+                  ),
+                ),
               ),
-            ),
             if (!_liveTextActive)
               Positioned(
                 left: 0,
@@ -1199,7 +1268,7 @@ class _Toolbar extends StatelessWidget {
           Flexible(
             child: DovoIconButton(
               key: const ValueKey('photo-viewer-live-text'),
-              icon: DovoIcons.textTool,
+              icon: DovoIcons.liveText,
               size: DovoSpacing.minTapTarget,
               tooltip: 'Live Text',
               onPressed: onLiveText,

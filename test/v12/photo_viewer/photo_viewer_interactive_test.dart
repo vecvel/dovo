@@ -11,6 +11,7 @@ import 'package:dovo_features/src/library/photos/photo_grid_item.dart';
 import 'package:dovo_features/src/library/sources/system_photos_source.dart';
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_library_native/dovo_library_native.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -205,11 +206,12 @@ void main() {
     await tester.pumpWidget(_app(env, _launcher(photos)));
     await _open(tester, 0);
 
-    // Live Text button appears in top bar.
+    // Live Text scanning icon appears in toolbar only once OCR finds text.
     final liveTextBtn = find.byKey(const ValueKey('photo-viewer-live-text'));
     expect(liveTextBtn, findsOneWidget);
+    expect(find.descendant(of: liveTextBtn, matching: find.byIcon(DovoIcons.liveText)), findsOneWidget);
 
-    // Tap Live Text -> mounts NativeLiveTextView, locks swipe, hides toolbar.
+    // Tap Live Text -> mounts bounded NativeLiveTextView below header, locks swipe, hides toolbar.
     await tester.tap(liveTextBtn);
     await tester.pumpAndSettle();
     expect(_viewer(tester).liveTextActive, isTrue);
@@ -217,6 +219,9 @@ void main() {
     expect(find.byKey(const ValueKey('photo-viewer-live-text-overlay')), findsOneWidget);
     expect(find.byKey(const ValueKey('photo-viewer-toolbar')), findsNothing);
     expect(find.text('Scanning photo…'), findsOneWidget);
+    final headerDoneRect = tester.getRect(find.byKey(const ValueKey('photo-viewer-live-text-done')));
+    final nativeViewRect = tester.getRect(find.byType(NativeLiveTextView));
+    expect(nativeViewRect.top, greaterThanOrEqualTo(headerDoneRect.bottom));
     expect(createdViews, hasLength(1));
     expect(createdViews.single.$2, NativeLiveTextView.viewType);
     expect(createdViews.single.$3['localIdentifier'], 'DOC-1/L0/001');
@@ -261,9 +266,44 @@ void main() {
     await env.dispose();
   });
 
+  testWidgets('Live Text button stays hidden when photo has no recognized text', variant: iosVariant, (tester) async {
+    useSurface(tester, librarySurfaces[2]);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(ocrChannel, (call) async {
+      return switch (call.method) {
+        'isLiveTextSupported' => true,
+        'recognizeText' => null,
+        _ => null,
+      };
+    });
+
+    final env = await LibraryTestEnv.create();
+    final lib = await ViewerLib.open(tester);
+    await lib.addPhoto(tester, 'landscape.jpg', DateTime(2026, 10, 2));
+    final photos = dovoItems(lib.store);
+    await tester.pumpWidget(_app(env, _launcher(photos), store: lib.store));
+    await _open(tester, 0);
+
+    expect(find.byKey(const ValueKey('photo-viewer-live-text')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('photo-viewer-more')));
+    await tester.pumpAndSettle();
+    expect(find.text('Select text'), findsNothing);
+    expect(find.text('Copy text'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await lib.close(tester);
+    await env.dispose();
+  });
+
   testWidgets('narrow 280px layout with Live Photo + Live Text + Slideshow + More has no overflow', variant: iosVariant, (tester) async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(ocrChannel, (call) async => call.method == 'isLiveTextSupported');
+        .setMockMethodCallHandler(ocrChannel, (call) async {
+      return switch (call.method) {
+        'isLiveTextSupported' => true,
+        'recognizeText' => 'Receipt',
+        _ => null,
+      };
+    });
 
     final env = await LibraryTestEnv.create();
     final lib = await ViewerLib.open(tester);
