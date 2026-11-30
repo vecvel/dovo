@@ -54,7 +54,6 @@ class DovoVolumeSlider extends StatelessWidget {
       value: effectiveVol,
       min: 0,
       max: 300,
-      markerValue: 100,
       activeColor: accent,
       semanticLabel: 'Volume',
       semanticFormatter: (v) => '${v.round()}%',

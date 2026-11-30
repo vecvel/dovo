@@ -195,39 +195,17 @@ class PlayerHudLayer extends StatelessWidget {
               const SizedBox(width: 10),
               SizedBox(
                 width: isVolume ? 108 : 96,
-                height: 6,
-                child: Stack(
-                  alignment: Alignment.centerLeft,
-                  children: [
-                    Positioned.fill(
-                      top: 1,
-                      bottom: 1,
-                      child: ClipRRect(
-                        borderRadius: const BorderRadius.all(Radius.circular(2)),
-                        child: Stack(fit: StackFit.expand, children: [
-                          const ColoredBox(color: DovoColors.trackBackground),
-                          FractionallySizedBox(
-                            alignment: Alignment.centerLeft,
-                            widthFactor: fillFactor,
-                            child: ColoredBox(color: accent),
-                          ),
-                        ]),
-                      ),
+                height: 4,
+                child: ClipRRect(
+                  borderRadius: const BorderRadius.all(Radius.circular(2)),
+                  child: Stack(fit: StackFit.expand, children: [
+                    const ColoredBox(color: DovoColors.trackBackground),
+                    FractionallySizedBox(
+                      alignment: Alignment.centerLeft,
+                      widthFactor: fillFactor,
+                      child: ColoredBox(color: accent),
                     ),
-                    if (isVolume)
-                      Positioned(
-                        left: 35.25,
-                        top: 0,
-                        bottom: 0,
-                        child: Container(
-                          width: 1.5,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.55),
-                            borderRadius: const BorderRadius.all(Radius.circular(1)),
-                          ),
-                        ),
-                      ),
-                  ],
+                  ]),
                 ),
               ),
               const SizedBox(width: 10),

@@ -1272,7 +1272,6 @@ class _SheetVolumeRow extends StatelessWidget {
             value: effective,
             min: 0,
             max: 300,
-            markerValue: 100,
             activeColor: accent,
             semanticLabel: 'Volume',
             semanticFormatter: (v) => '${v.round()}%',
