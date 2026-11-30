@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
-import 'package:dovo_library/dovo_library.dart' show FileAction;
+import 'package:dovo_library/dovo_library.dart' show FileAction, MediaItem;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData, LogicalKeyboardKey;
@@ -375,14 +375,72 @@ class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
     await confirmClearContinueWatching(context, ref);
   }
 
+  List<LibraryRecentItem> _selectedItemsInOrder(List<LibraryRecentItem> recent) {
+    if (_selectedKeys.isEmpty) return const [];
+    final byKey = {for (final item in recent) item.media.pathOrUri: item};
+    return [for (final key in _selectedKeys) if (byKey[key] case final item?) item];
+  }
+
+  MediaRef _resolveMedia(MediaRef raw) {
+    final store = ref.read(libraryStoreProvider);
+    final repo = ref.read(libraryRepositoryProvider);
+    final entry = resolveFileEntryForMedia(store, repo, raw);
+    if (entry != null && !entry.isTrashed && store != null) {
+      final resolved = LibraryRepository.mediaRefForFile(store.paths.entryFile(entry.id, entry.displayName));
+      return raw.duration == Duration.zero ? resolved : resolved.copyWith(duration: raw.duration);
+    }
+    return raw;
+  }
+
+  Future<void> _enqueueSelectedNext(List<MediaRef> playable) async {
+    if (playable.isEmpty) return;
+    if (!ref.read(queueControllerProvider).hasCurrent) {
+      dovoPlayItems(ref, playable);
+      _exitSelection();
+      widget.onOpenPlayer();
+      return;
+    }
+    final queue = ref.read(queueControllerProvider.notifier);
+    for (final m in playable.reversed) {
+      await queue.playNext(m);
+    }
+    if (!mounted) return;
+    _exitSelection();
+    showDovoSuccess(context, playable.length == 1 ? 'Playing next' : 'Playing ${playable.length} items next');
+  }
+
+  Future<void> _enqueueSelectedLast(List<MediaRef> playable) async {
+    if (playable.isEmpty) return;
+    if (!ref.read(queueControllerProvider).hasCurrent) {
+      dovoPlayItems(ref, playable);
+      _exitSelection();
+      widget.onOpenPlayer();
+      return;
+    }
+    await ref.read(queueControllerProvider.notifier).addToQueue(playable);
+    if (!mounted) return;
+    _exitSelection();
+    showDovoSuccess(context, playable.length == 1 ? 'Added to queue' : 'Added ${playable.length} items to queue');
+  }
+
+  Future<void> _clearProgressSelected(List<MediaRef> items) async {
+    if (items.isEmpty) return;
+    final ctrl = ref.read(libraryControllerProvider.notifier);
+    for (final media in items) {
+      await ctrl.clearWatchProgress(media);
+    }
+    if (!mounted) return;
+    _exitSelection();
+    showDovoSuccess(
+      context,
+      items.length == 1 ? 'Watch progress cleared' : 'Cleared watch progress for ${items.length} items',
+    );
+  }
+
   Future<void> _removeSelected(List<LibraryRecentItem> recent) async {
-    if (_selectedKeys.isEmpty) return;
-    final selectedSet = _selectedKeys.toSet();
-    final toRemove = [
-      for (final item in recent)
-        if (selectedSet.contains(item.media.pathOrUri)) item.media,
-    ];
-    if (toRemove.isEmpty) return;
+    final selected = _selectedItemsInOrder(recent);
+    if (selected.isEmpty) return;
+    final toRemove = [for (final item in selected) item.media];
     final count = toRemove.length;
     await ref.read(libraryControllerProvider.notifier).removeMultipleFromHistory(toRemove);
     if (!mounted) return;
@@ -391,6 +449,165 @@ class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
       context,
       count == 1 ? 'Removed from Continue watching' : 'Removed $count items from Continue watching',
     );
+  }
+
+  List<List<_ContinueWatchingBarAction>> _selectionGroups(
+    BuildContext context,
+    List<LibraryRecentItem> recent,
+  ) {
+    final selected = _selectedItemsInOrder(recent);
+    if (selected.isEmpty) return const [];
+
+    final store = ref.watch(libraryStoreProvider);
+    if (store != null) ref.watch(libraryRevisionProvider);
+    final repo = ref.read(libraryRepositoryProvider);
+    final port = ref.watch(fileOutPortProvider);
+    final offerWifi = wifiShareOffered(ref);
+
+    final resolvedAll = <MediaRef>[];
+    final playable = <MediaRef>[];
+    final withProgress = <MediaRef>[];
+    final localFileItems = <MediaItem>[];
+    final libraryFileItems = <MediaItem>[];
+    final wifiItems = <MediaItem>[];
+    var allFavourite = true;
+
+    for (final item in selected) {
+      final raw = item.media;
+      final resolved = _resolveMedia(raw);
+      resolvedAll.add(resolved);
+      if (item.exists) playable.add(resolved);
+      final progress = item.resume?.progressWithFallback(raw.duration);
+      if (progress != null && progress > 0) withProgress.add(raw);
+
+      final entry = resolveFileEntryForMedia(store, repo, raw);
+      final liveEntry = entry != null && !entry.isTrashed ? entry : null;
+      MediaItem? fileItem;
+      if (liveEntry != null && store != null) {
+        fileItem = mediaItemOfLibraryEntry(liveEntry, store.paths.entryFile(liveEntry.id, liveEntry.displayName));
+        libraryFileItems.add(fileItem);
+        localFileItems.add(fileItem);
+        if (!liveEntry.isFavourite) allFavourite = false;
+      } else if (!resolved.isRemote && item.exists) {
+        fileItem = localVideoItemOfMedia(resolved);
+        localFileItems.add(fileItem);
+      }
+      if (offerWifi && fileItem != null && wifiShareKindOf(fileItem) != null) {
+        wifiItems.add(fileItem);
+      }
+    }
+
+    final playbackGroup = <_ContinueWatchingBarAction>[
+      if (playable.isNotEmpty) ...[
+        _ContinueWatchingBarAction(
+          id: 'play',
+          label: 'Play',
+          icon: DovoIcons.play,
+          onPressed: () {
+            widget.onPlay(playable);
+            _exitSelection();
+          },
+        ),
+        _ContinueWatchingBarAction(
+          id: 'play-next',
+          label: 'Play next',
+          icon: DovoIcons.playNext,
+          onPressed: () => unawaited(_enqueueSelectedNext(playable)),
+        ),
+        _ContinueWatchingBarAction(
+          id: 'queue',
+          label: 'Add to queue',
+          icon: DovoIcons.addToQueue,
+          onPressed: () => unawaited(_enqueueSelectedLast(playable)),
+        ),
+      ],
+      _ContinueWatchingBarAction(
+        id: 'playlist',
+        label: 'Add to playlist…',
+        icon: DovoIcons.videoPlaylistAdd,
+        onPressed: () {
+          unawaited(showDovoAddToVideoPlaylistSheet(context, resolvedAll));
+          _exitSelection();
+        },
+      ),
+      if (withProgress.isNotEmpty)
+        _ContinueWatchingBarAction(
+          id: 'clear-progress',
+          label: 'Clear progress',
+          icon: DovoIcons.replay,
+          onPressed: () => unawaited(_clearProgressSelected(withProgress)),
+        ),
+    ];
+
+    final writableLibrary = libraryFileItems.isNotEmpty && store != null && !store.readOnly;
+    final fileGroup = <_ContinueWatchingBarAction>[
+      if (wifiItems.isNotEmpty)
+        _ContinueWatchingBarAction(
+          id: 'wifi-share',
+          label: WifiShareLabels.share,
+          icon: DovoIcons.network,
+          onPressed: () {
+            unawaited(shareOnWifi(context, ref, wifiItems, title: 'Continue watching'));
+            _exitSelection();
+          },
+        ),
+      if (port != null && port.capabilities.canShare && localFileItems.isNotEmpty)
+        _ContinueWatchingBarAction(
+          id: 'share',
+          label: 'Share',
+          icon: DovoIcons.share,
+          onPressed: () {
+            unawaited(runFileAction(context, ref, FileAction.share, localFileItems, anchor: anchorOf(context)));
+            _exitSelection();
+          },
+        ),
+      if (libraryFileItems.isNotEmpty)
+        _ContinueWatchingBarAction(
+          id: 'favourite',
+          label: allFavourite ? 'Unfavourite' : 'Favourite',
+          icon: allFavourite ? DovoIcons.favouriteFilled : DovoIcons.favourite,
+          onPressed: () {
+            unawaited(runFileAction(context, ref, FileAction.favourite, libraryFileItems));
+            _exitSelection();
+          },
+        ),
+      if (writableLibrary) ...[
+        _ContinueWatchingBarAction(
+          id: 'move',
+          label: 'Move to…',
+          icon: DovoIcons.move,
+          onPressed: () {
+            unawaited(runFileAction(context, ref, FileAction.moveTo, libraryFileItems));
+            _exitSelection();
+          },
+        ),
+        _ContinueWatchingBarAction(
+          id: 'copy',
+          label: 'Copy to…',
+          icon: DovoIcons.copy,
+          onPressed: () {
+            unawaited(runFileAction(context, ref, FileAction.copyTo, libraryFileItems));
+            _exitSelection();
+          },
+        ),
+      ],
+    ];
+
+    final historyGroup = <_ContinueWatchingBarAction>[
+      _ContinueWatchingBarAction(
+        id: 'remove',
+        key: const ValueKey('continue-watching-selection-remove'),
+        label: 'Remove',
+        icon: DovoIcons.removeCircle,
+        onPressed: () => unawaited(_removeSelected(recent)),
+      ),
+    ];
+
+    return [
+      if (playbackGroup.isNotEmpty) playbackGroup,
+      if (fileGroup.isNotEmpty) fileGroup,
+      historyGroup,
+    ];
   }
 
   void _syncTopBar(ValueNotifier<HomeDestinationTopBarData?>? scope, String signature, HomeDestinationTopBarData data) {
@@ -565,7 +782,7 @@ class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
                   child: _ContinueWatchingSelectionBar(
                     selectedCount: _selectedKeys.length,
                     onClear: _exitSelection,
-                    onRemove: () => unawaited(_removeSelected(recent)),
+                    groups: _selectionGroups(context, recent),
                   ),
                 ),
               ),
@@ -576,20 +793,36 @@ class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
   }
 }
 
+final class _ContinueWatchingBarAction {
+  const _ContinueWatchingBarAction({
+    required this.id,
+    this.key,
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+  });
+
+  final String id;
+  final Key? key;
+  final String label;
+  final DovoIconData icon;
+  final VoidCallback onPressed;
+}
+
 class _ContinueWatchingSelectionBar extends StatelessWidget {
   const _ContinueWatchingSelectionBar({
     required this.selectedCount,
     required this.onClear,
-    required this.onRemove,
+    required this.groups,
   });
 
   final int selectedCount;
   final VoidCallback onClear;
-  final VoidCallback onRemove;
+  final List<List<_ContinueWatchingBarAction>> groups;
 
   @override
   Widget build(BuildContext context) {
-    final hasSelection = selectedCount > 0;
+    final hasActions = groups.isNotEmpty;
     return DovoBottomChrome(
       child: Semantics(
         container: true,
@@ -610,7 +843,7 @@ class _ContinueWatchingSelectionBar extends StatelessWidget {
               child: Padding(
                 padding: EdgeInsets.only(
                   top: DovoSpacing.xs,
-                  bottom: hasSelection ? DovoSpacing.md : DovoSpacing.sm,
+                  bottom: hasActions ? DovoSpacing.md : DovoSpacing.sm,
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -645,7 +878,7 @@ class _ContinueWatchingSelectionBar extends StatelessWidget {
                         ],
                       ),
                     ),
-                    if (hasSelection) ...[
+                    if (hasActions) ...[
                       const SizedBox(height: DovoSpacing.xs),
                       SingleChildScrollView(
                         key: const ValueKey('continue-watching-selection-actions'),
@@ -653,15 +886,25 @@ class _ContinueWatchingSelectionBar extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.md),
                         child: Row(
                           children: [
-                            Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.xxs),
-                              child: DovoButton.destructive(
-                                key: const ValueKey('continue-watching-selection-remove'),
-                                label: 'Remove',
-                                icon: DovoIcons.removeCircle,
-                                onPressed: onRemove,
-                              ),
-                            ),
+                            for (final (i, group) in groups.indexed) ...[
+                              if (i > 0)
+                                Container(
+                                  width: 1,
+                                  height: 24,
+                                  margin: const EdgeInsets.symmetric(horizontal: DovoSpacing.xs),
+                                  color: DovoColors.border,
+                                ),
+                              for (final action in group)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.xxs),
+                                  child: DovoButton.secondary(
+                                    key: action.key ?? ValueKey('continue-watching-selection-${action.id}'),
+                                    label: action.label,
+                                    icon: action.icon,
+                                    onPressed: action.onPressed,
+                                  ),
+                                ),
+                            ],
                           ],
                         ),
                       ),

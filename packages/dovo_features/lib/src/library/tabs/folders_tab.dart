@@ -932,7 +932,7 @@ class _FoldersSelectionBar extends StatelessWidget {
                             ),
                             Padding(
                               padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.xxs),
-                              child: DovoButton.destructive(
+                              child: DovoButton.secondary(
                                 key: const ValueKey('folders-selection-delete'),
                                 label: 'Delete',
                                 icon: DovoIcons.delete,

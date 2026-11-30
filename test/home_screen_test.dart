@@ -957,7 +957,12 @@ void main() {
         ),
         findsOneWidget,
       );
-      await tester.tap(find.byKey(const ValueKey('continue-watching-selection-remove')));
+      expect(find.byKey(const ValueKey('continue-watching-selection-play')), findsOneWidget);
+      expect(find.byKey(const ValueKey('continue-watching-selection-clear-progress')), findsOneWidget);
+      final removeBtn = find.byKey(const ValueKey('continue-watching-selection-remove'));
+      await tester.ensureVisible(removeBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(removeBtn);
       await tester.pumpAndSettle();
       final remaining = env.library.getRecentlyPlayed();
       expect(remaining.length, seeded.length - 2);
