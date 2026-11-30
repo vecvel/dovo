@@ -1,4 +1,6 @@
-library dovo_data;
+/// Data layer: media inspection, network probes, library/profile/session repositories, scanning
+/// and storage helpers. Entry point: `package:dovo_data/dovo_data.dart`.
+library;
 
 export 'src/media/document_inspector.dart';
 export 'src/media/media_inspector.dart';

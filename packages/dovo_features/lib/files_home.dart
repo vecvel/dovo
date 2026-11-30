@@ -5,7 +5,7 @@
 ///
 /// `dovo_features` never imports the app or editor packages; the app overrides the providers and
 /// connects the handlers exported here.
-library dovo_features_files_home;
+library;
 
 export 'src/library/desktop/desktop_sidebar.dart' show DesktopPhotoSidebarPane;
 export 'src/library/file_actions/file_actions.dart';

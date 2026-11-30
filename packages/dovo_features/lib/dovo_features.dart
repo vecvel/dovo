@@ -1,4 +1,6 @@
-library dovo_features;
+/// Feature screens, controllers, archives, player UI, settings and tools. Entry point:
+/// `package:dovo_features/dovo_features.dart`.
+library;
 
 export 'src/archives/video_merge_port.dart';
 export 'src/archives/zip_extractor.dart';

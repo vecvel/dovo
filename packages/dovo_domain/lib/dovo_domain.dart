@@ -1,4 +1,6 @@
-library dovo_domain;
+/// Core domain models for media sources, playback state, queue, profiles and library items.
+/// Entry point: `package:dovo_domain/dovo_domain.dart`.
+library;
 
 export 'src/media_url.dart';
 export 'src/models/audio_filter.dart';
