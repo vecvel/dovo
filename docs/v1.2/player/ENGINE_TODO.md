@@ -19,7 +19,7 @@ decode bit-exact (details in NATIVE_ENGINE.md, "Known gaps").
 
 | Branch | Done | Open |
 |---|---|---|
-| `formats-video` | Ported to Rust `dovo_core` (2026-11-29/30) and verified against oracles: Cinepak, MS Video-1/RLE, Apple classics (RLE, SMC, RPZA), DV (DV25/DV50/DVCPRO HD), Indeo 3, SVQ1, DNxHD/HR (VC-3), CineForm (`CFHD`, SMPTE ST 2073: 23/23 frames exact across YUV 4:2:2 10-bit, RGB/RGBA 12-bit, Bayer, interlaced), FFV1, HuffYUV/FFVHUFF, Ut Video, MagicYUV, Bink video & audio (portable FFT/DCT-III), Smacker video & audio, plus DV/Bink/Smacker readers; 0 warnings, wired into Swift routing | Indeo 4/5, SVQ3 |
+| `formats-video` | Ported to Rust `dovo_core` (2026-11-29–12-01) and verified against oracles: Cinepak, MS Video-1/RLE, Apple classics (RLE, SMC, RPZA), DV (DV25/DV50/DVCPRO HD), Indeo 3, Indeo 4 (`IV41`, 100/100 exact), Indeo 5 (`IV50`, 133/133 exact), SVQ1, SVQ3 (`SVQ3`, 1308/1308 exact + odd-height + watermarked streams with mathematically accurate 2-px diagonal B-frame chroma averaging), DNxHD/HR (VC-3), CineForm (`CFHD`, SMPTE ST 2073: 23/23 frames exact across YUV 4:2:2 10-bit, RGB/RGBA 12-bit, Bayer, interlaced), FFV1, HuffYUV/FFVHUFF, Ut Video, MagicYUV, Bink video & audio (portable FFT/DCT-III), Smacker video & audio, plus DV/Bink/Smacker readers; 0 warnings, wired into Swift routing | — |
 | `robustness` (now `step3-robustness`, ready to merge 2026-11-26) | Done: v1.2-wip merged in; concealment finished and checked on damaged clips of every software video decoder (recovery at the next keyframe, no more garbage than the reference); the four triage finds (TrueHD decode, MP4 init, Ogg granule times, Matroska element walk) reproduced on the old baseline and kept as regressions; every later find fixed and kept in `tool/native_codecs/regress/` (MXF, Wave64, RealAudio seek, VP8 and VC-1 damaged sizes, MJPEG gigapixel frames, MP4 chunk runs, H.264/HEVC order-count widths, a chained-Ogg loop, CAF chunk sizes, IVF index times); damaged AVI and Ogg play on past the damage; corpus 851 files, 0 crash / hang / memory, 67 MB peak; nine fuzz rounds of up to 348 000 mutations (the last, on the final build, found nothing); ASan pass (one VC-1 read before an array, fixed); MPEG-2 field pictures, WMA Pro, WMA end frames, `dovi-p7.ts` last frame fixed; DTS in Matroska bit-exact | ~~Reader parity left in the corpus~~ (closed on `step3-readers`: 0 mismatches, 15 documented by design). VC-1, MS-MPEG-4 v3, VP9 4:4:0/12-bit and MJPEG fields belong to the video-decoder branch |
 | `formats-audio` | Ported to Rust `dovo_core` (2026-11-29/30) and verified against oracles: AMR-NB & AMR-WB (3GPP fixed-point) + `.amr`/`.awb` reader, Monkey's Audio v3.80–3.99 (19/19 exact) + `.ape` reader, TTA1 (2/2 exact) + `.tta` reader, WavPack v4/v5 (32/32 exact across lossless/hybrid/float/5.1/7.1/MKV/DSD64) + `.wv` reader, Musepack SV7 & SV8 (10/10 verified at 73–88 dB SNR, gapless + `ST` seek table) + `.mpc` reader, DSD (DSF/DSDIFF/DST with portable two-stage Kaiser FIR decimation); 0 warnings, wired into Swift routing | AC-4, MPEG-H (section 1) |
 
@@ -210,10 +210,10 @@ yet**. Resume each one by building the harness first, then continuing the list b
       and verified in Rust `dovo_core` (2026-11-30); AC-4 and MPEG-H remain open (section 1).
 - [x] `formats-real`: RealMedia reader and every decoder (RV10–RV40, Cook, ATRAC3, Sipro,
       RealAudio 14.4/28.8), RealAudio in Matroska; merged 2026-11-26.
-- [ ] `formats-video`: Cinepak, MS Video-1/RLE, the Apple classics, DV, Indeo 3, SVQ1,
-      DNxHD/HR, CineForm (`CFHD`, SMPTE ST 2073), FFV1, HuffYUV, Ut Video, MagicYUV, Bink and
-      Smacker are built and verified in Rust `dovo_core` (2026-11-30); Indeo 4/5 and SVQ3 remain
-      open.
+- [x] `formats-video`: Cinepak, MS Video-1/RLE, the Apple classics, DV, Indeo 3, Indeo 4/5 (`IV41`/`IV50`),
+      SVQ1, SVQ3, DNxHD/HR, CineForm (`CFHD`, SMPTE ST 2073), FFV1, HuffYUV, Ut Video, MagicYUV, Bink
+      and Smacker are built and verified in Rust `dovo_core` (2026-11-30/12-01), closing all
+      `formats-video` decoders.
 - [x] `formats-containers`: everything in the brief written and harness-checked against
       the reference prober (see NATIVE_ENGINE.md, "Containers, raw streams and subtitle files"). DVR-MS has
       no sample yet; the device pass is still to do.
@@ -346,13 +346,14 @@ lock-screen controls, on the same engine and the same audio session as video.
             `corpus.py` sweep 0 crashes / 0 hangs / 60 MB peak (226/226 VP9, 28/28 VP8, 8/8 VC-1,
             15/15 WMV2, 3/3 TrueHD, 35/35 Opus, 21/21 Vorbis, 2/2 VP3, plus SA10143, ilaced_twomv,
             480i30 WVC1, glitch-ffvc1, and vc1.cmplx bit-exact).
-      - [x] Additional audio & video decoders in Rust `dovo_core` (2026-11-29/30): AMR-NB/WB,
+      - [x] Additional audio & video decoders in Rust `dovo_core` (2026-11-29–12-01): AMR-NB/WB,
             Monkey's Audio v3.80–3.99, TTA1, DSD/DST, WavPack v4/v5 (`.wv` + MKV + DSD64, 32/32
             bit-exact), Musepack SV7/SV8 (`.mpc`, 10/10 at 73–88 dB SNR), Cinepak, MS Video-1/RLE,
-            Apple RLE/SMC/RPZA, DV, Indeo 3, SVQ1, DNxHD/HR (VC-3), CineForm (`CFHD`, 23/23 frames
-            bit-exact), FFV1, HuffYUV/FFVHUFF, Ut Video, MagicYUV, Bink, Smacker; 144/144 `dovo_core`
-            unit tests passing, 0 warnings, rebuilt into `DovoCore.xcframework` and wired into Swift.
-            Remaining open decoders: Indeo 4/5, SVQ3, AC-4, MPEG-H.
+            Apple RLE/SMC/RPZA, DV, Indeo 3, Indeo 4/5 (`IV41` 100/100 & `IV50` 133/133 exact),
+            SVQ1, SVQ3 (`SVQ3` 1308/1308 exact + odd-height/watermark), DNxHD/HR (VC-3), CineForm
+            (`CFHD`, 23/23 frames bit-exact), FFV1, HuffYUV/FFVHUFF, Ut Video, MagicYUV, Bink,
+            Smacker; 163/163 workspace tests passing, 0 warnings in new decoders, rebuilt into
+            `DovoCore.xcframework` and wired into Swift. Remaining open decoders: AC-4, MPEG-H.
 - [ ] `dovo_media_engine/android/` (Kotlin + JNI) over the core and `dovo_player/android/`, the
       Kotlin side of the same Pigeon contract; the Android libmpv fallback leaves format by format
       (Android lane).

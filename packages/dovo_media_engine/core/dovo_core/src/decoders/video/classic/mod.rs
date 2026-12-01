@@ -142,6 +142,14 @@ pub fn parse_config(track: &Track) -> Option<ClassicVideoConfig> {
                  extra: Vec<u8>,
                  palette: Option<Vec<u32>>| {
         let sar = compute_sar(track, width, height);
+        let mut frame_colour = colour;
+        if codec == ClassicVideoCodec::Svq3
+            && track.colour.primaries.is_none()
+            && track.colour.transfer.is_none()
+            && track.colour.matrix.is_none()
+        {
+            frame_colour.full_range = true;
+        }
         ClassicVideoConfig {
             codec,
             tag,
@@ -151,7 +159,7 @@ pub fn parse_config(track: &Track) -> Option<ClassicVideoConfig> {
             extra,
             palette,
             default_duration_ns: track.default_duration_ns,
-            colour,
+            colour: frame_colour,
             sar,
             field_order,
         }
@@ -261,9 +269,9 @@ pub fn open(track: &Track) -> Option<Box<dyn VideoDecoder>> {
         ClassicVideoCodec::MagicYuv => Box::new(magicyuv::MagicYuvDecoder::new(&config)?),
         ClassicVideoCodec::Bink => Box::new(bink::BinkVideoDecoder::new(&config)?),
         ClassicVideoCodec::Smacker => Box::new(smacker::SmackerVideoDecoder::new(&config)?),
-        ClassicVideoCodec::Indeo4 | ClassicVideoCodec::Indeo5 | ClassicVideoCodec::Svq3 => {
-            return None;
-        }
+        ClassicVideoCodec::Indeo4 => Box::new(crate::decoders::video::indeo45::Indeo4Decoder::new(&config)?),
+        ClassicVideoCodec::Indeo5 => Box::new(crate::decoders::video::indeo45::Indeo5Decoder::new(&config)?),
+        ClassicVideoCodec::Svq3 => Box::new(crate::decoders::video::svq3::Svq3Decoder::new(&config)?),
     };
     Some(Box::new(frame::FrameCodecDecoder::new(
         codec,

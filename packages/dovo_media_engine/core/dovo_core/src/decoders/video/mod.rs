@@ -74,10 +74,12 @@ pub trait VideoDecoder: Send {
 
 pub mod cineform;
 pub mod classic;
+pub mod indeo45;
 pub mod mjpeg;
 pub mod mpeg2;
 pub mod mpeg4;
 pub mod real;
+pub mod svq3;
 pub mod theora;
 pub mod vc1;
 pub mod vpx;

@@ -85,8 +85,8 @@ enum NativeVideoDecoders {
 
   /// Upper-cased QuickTime sample-entry FourCCs handled by the Rust classic/pro/lossless decoders.
   static let classicQuickTimeTags: Set<String> = [
-    "CVID", "IV31", "IV32", "MSVC", "CRAM", "WHAM", "MRLE", "WRLE",
-    "RLE ", "SMC ", "RPZA", "AZPR", "SVQ1", "SVQI",
+    "CVID", "IV31", "IV32", "IV41", "IV50", "MSVC", "CRAM", "WHAM", "MRLE", "WRLE",
+    "RLE ", "SMC ", "RPZA", "AZPR", "SVQ1", "SVQI", "SVQ3",
     "DVSD", "DVHD", "DVSL", "DV25", "DV50", "DVH1", "CDVC", "CDVH", "CDV5",
     "DVC ", "DVCS", "DVIS", "PDVC", "SL25", "SLDV", "DVCP", "DVPP", "DV5N",
     "DV5P", "DVH2", "DVH3", "DVH4", "DVH5", "DVH6", "DVHQ", "DVHP", "DV1N",
