@@ -122,6 +122,27 @@ pub fn decode_file(path: &std::path::Path) -> Decoded {
     out
 }
 
+/// The decode through the integer output (`decode_i32`, every packet, no cuts) as fractions of
+/// full scale, or None for decoders without one.
+pub fn decode_file_i32(path: &std::path::Path) -> Option<Decoded> {
+    let (track, packets) = packets(path);
+    let mut d = super::open(&track)?;
+    let bits = d.integer_bits()?;
+    let scale = 1.0 / (1u64 << (bits - 1)) as f64;
+    let mut out = Decoded { rate: d.sample_rate(), channels: 0, speakers: Vec::new(), pcm: Vec::new() };
+    for (_, data) in &packets {
+        if let Some(s) = d.decode_i32(data) {
+            out.pcm.extend(s.iter().map(|&v| (v as f64 * scale) as f32));
+        }
+    }
+    if let Some(s) = d.drain_i32() {
+        out.pcm.extend(s.iter().map(|&v| (v as f64 * scale) as f32));
+    }
+    out.channels = d.channels();
+    out.speakers = d.speakers().to_vec();
+    Some(out)
+}
+
 /// The audio track's packets of `path` (pts, data) and the track.
 fn packets(path: &std::path::Path) -> (crate::media::Track, Vec<(i64, Vec<u8>)>) {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
@@ -204,7 +225,6 @@ pub fn dump(path: &std::path::Path, decoded: &Decoded) {
 /// A reference decode stored as raw interleaved little-endian samples.
 pub enum RefFormat {
     S16,
-    S24,
     S32,
     F32,
 }
@@ -213,16 +233,11 @@ pub enum RefFormat {
 pub fn read_reference(path: &std::path::Path, format: RefFormat) -> Vec<f32> {
     let bytes = std::fs::read(path).expect("read reference");
     match format {
-        RefFormat::S16 => bytes.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]]) as f32 / 32768.0).collect(),
-        RefFormat::S24 => bytes
-            .chunks_exact(3)
-            .map(|c| (i32::from_le_bytes([0, c[0], c[1], c[2]]) >> 8) as f32 / 8_388_608.0)
-            .collect(),
-        RefFormat::S32 => bytes
-            .chunks_exact(4)
-            .map(|c| i32::from_le_bytes([c[0], c[1], c[2], c[3]]) as f32 / 2_147_483_648.0)
-            .collect(),
-        RefFormat::F32 => bytes.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect(),
+        RefFormat::S16 => bytes.as_chunks::<2>().0.iter().map(|c| i16::from_le_bytes(*c) as f32 / 32768.0).collect(),
+        RefFormat::S32 => {
+            bytes.as_chunks::<4>().0.iter().map(|c| i32::from_le_bytes(*c) as f32 / 2_147_483_648.0).collect()
+        }
+        RefFormat::F32 => bytes.as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)).collect(),
     }
 }
 
@@ -352,7 +367,6 @@ pub fn assert_snr(name: &str, ours: &Decoded, reference: &[f32], layout: &[u32],
 pub fn generated(rel: &str, format: RefFormat) -> (Vec<f32>, Vec<u32>) {
     let ext = match format {
         RefFormat::S16 => "s16",
-        RefFormat::S24 => "s24",
         RefFormat::S32 => "s32",
         RefFormat::F32 => "f32",
     };
@@ -382,6 +396,9 @@ mod cases {
         let ours = decode_file(&path);
         let (reference, layout) = generated(rel, RefFormat::S32);
         assert_bit_exact(rel, &ours, &reference, &layout, bits);
+        if let Some(ints) = decode_file_i32(&path) {
+            assert_bit_exact(&format!("{rel} (integer output)"), &ints, &reference, &layout, bits);
+        }
         eprintln!("{rel}: {} frames bit-exact", ours.frames());
     }
 
@@ -609,10 +626,21 @@ mod cases {
         }
     }
 
+    /// Musepack against the other decoder, which keeps the synthesis filter's 481-sample delay
+    /// at the start and whole frames at the end; the original decoder (and ours) removes both, so
+    /// the stream decodes to its stated length (the source's, as its lossless copy shows).
     #[test]
     fn musepack_matches_reference() {
+        const DELAY: usize = 481;
         for v in ["7", "8"] {
-            lossy_s16(&format!("audio/musepack/inside-mp{v}.mpc"), &format!("audio/musepack/inside-mp{v}.pcm"), &["FL", "FR"], 70.0);
+            let rel = format!("audio/musepack/inside-mp{v}.mpc");
+            let Some(path) = media(&rel) else { return };
+            let ours = decode_file(&path);
+            let source = decode_file(&media("audio/tta/inside.tta").unwrap());
+            assert_eq!(ours.frames(), source.frames(), "{rel}: gapless length");
+            let (reference, layout) = generated(&rel, RefFormat::F32);
+            let start = DELAY * ours.channels;
+            assert_snr(&rel, &ours, &reference[start..start + ours.pcm.len()], &layout, 70.0);
         }
     }
 

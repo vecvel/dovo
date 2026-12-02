@@ -46,6 +46,8 @@ REFERENCES = [
     ("fate-suite/wmapro/Beethovens_9th-1_small.wma", "f32"),
     ("fate-suite/wmapro/latin_192_mulitchannel_cut.wma", "f32"),
     ("real/mc_sich_at3_132_small.wav", "f32"),
+    ("audio/musepack/inside-mp7.mpc", "f32"),
+    ("audio/musepack/inside-mp8.mpc", "f32"),
 ]
 for name in ["luckynight-mac380-c2000", "luckynight-mac392b2-c4000", "luckynight-mac399-c2000",
              "sh3-mac397-c2000", "ticket1675-mac399-c5000", "NoLegacy-cut"]:
