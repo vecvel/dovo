@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Audio reference decodes and the DTS / TrueHD end-to-end bit-exact gate.
 
-    bitexact.py refs --media <test-media folder> [--force]
+    bitexact.py refs --media <test-media folder> [--force] [--only <text>] [--decoder <binary>]
         Writes the reference decodes the core's `cargo test` reference cases read
         (DOVO_TEST_MEDIA=<folder> cargo test): refs/<file>.<s32|f32> beside a .layout file naming
         the channels in order. Lossless streams decode to the same integers in every correct decoder,
         so any decoder that passes its own conformance suite serves; lossy streams without a stored
-        reference decode are written as float.
+        reference decode are written as float. --only limits the run to streams whose path contains
+        the text; --decoder names the comparison decoder binary (default: the one on the PATH).
 
     bitexact.py gate --harness <binary> --media <test-media folder>
         Runs the harness's decode of each DTS / TrueHD stream through the platform layer and compares
@@ -57,6 +58,17 @@ for name in ["16bit-partial", "24bit-partial", "32bit_int-partial", "8bit-partia
              "vhigh-partial", "panslab_sample_5.1_16bit-partial", "panslab_sample_7.1_16bit-partial",
              "eva_2.22_6.1_16bit-partial", "mono_float-partial", "32bit_float-partial"]:
     REFERENCES.append((f"audio/wavpack/{name}.wv", "f32" if "float" in name else "s32"))
+# ATRAC3 clips encoded from synthetic signals (tools/make-atrac3-clips.sh in the media folder).
+for name in ["mono_052.at3", "mono_066.at3", "stereo_diff_066_js.at3", "stereo_diff_105.at3",
+             "stereo_diff_132.at3", "stereo_pan_066_js.at3", "stereo_same_066_js.at3",
+             "stereo_diff_066_js.rm", "stereo_diff_094_js.rm", "stereo_diff_105.rm", "stereo_diff_132.rm",
+             "stereo_diff_146.rm", "stereo_same_132.rm", "stereo_diff_066_js.oma", "stereo_diff_132.oma",
+             "stereo_pan_066_js.oma"]:
+    REFERENCES.append((f"atrac3/{name}", "f32"))
+
+# Streams whose reference decode needs a newer comparison decoder than the rest: ATRAC3 from release
+# 8.1 on (earlier releases leave out the last coded subband when it starts on a band edge).
+NEWER_DECODER = {("atrac3/", "real/mc_sich_at3_"): (8, 1)}
 
 DTS_GATE = ["fate-suite/dts/dts_es.dts", "fate-suite/dts/master_audio_7.1_24bit.dts"] + [
     r for r, _ in REFERENCES if r.startswith("fate-suite/dts/dcadec-suite/")]
@@ -143,9 +155,22 @@ def vorbis_oracle(tmp):
     return exe
 
 
-def write_refs(media, force):
+def decoder_version(decoder):
+    """The comparison decoder's release as a tuple; development builds count as newest."""
+    words = subprocess.run([decoder, "-version"], capture_output=True, text=True).stdout.split()
+    version = words[2] if len(words) > 2 else ""
+    try:
+        return tuple(int(p) for p in version.split("-")[0].split("."))
+    except ValueError:
+        return (999,)
+
+
+def write_refs(media, force, only, decoder):
     oracle = None
+    version = decoder_version(decoder)
     for rel in VORBIS:
+        if only and only not in rel:
+            continue
         src = os.path.join(media, rel)
         dst = os.path.join(media, "refs", rel + ".f32")
         if not os.path.exists(src) or (os.path.exists(dst) and not force):
@@ -160,6 +185,8 @@ def write_refs(media, force):
             f.write(" ".join(names) + "\n")
         print(f"{rel}: wrote {os.path.getsize(dst)} bytes")
     for rel, fmt in REFERENCES:
+        if only and only not in rel:
+            continue
         src = os.path.join(media, rel)
         if not os.path.exists(src):
             print(f"{rel}: missing", file=sys.stderr)
@@ -167,8 +194,13 @@ def write_refs(media, force):
         dst = os.path.join(media, "refs", rel + "." + fmt)
         if os.path.exists(dst) and not force:
             continue
+        needed = next((v for prefixes, v in NEWER_DECODER.items() if rel.startswith(prefixes)), ())
+        if version < needed:
+            print(f"{rel}: needs comparison decoder {'.'.join(map(str, needed))} or later (--decoder)",
+                  file=sys.stderr)
+            continue
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-flags", "+bitexact", "-i", src, "-map", "0:a:0",
+        subprocess.run([decoder, "-v", "error", "-y", "-flags", "+bitexact", "-i", src, "-map", "0:a:0",
                         "-f", fmt + "le", dst], check=True)
         with open(dst[: -len(fmt)] + "layout", "w") as f:
             f.write(" ".join(layout_names(src)) + "\n")
@@ -249,12 +281,14 @@ def main():
     r = sub.add_parser("refs")
     r.add_argument("--media", required=True)
     r.add_argument("--force", action="store_true")
+    r.add_argument("--only")
+    r.add_argument("--decoder", default="ffmpeg")
     g = sub.add_parser("gate")
     g.add_argument("--harness", required=True)
     g.add_argument("--media", required=True)
     args = ap.parse_args()
     if args.command == "refs":
-        write_refs(args.media, args.force)
+        write_refs(args.media, args.force, args.only, args.decoder)
     elif not gate(args.harness, args.media):
         sys.exit(1)
 

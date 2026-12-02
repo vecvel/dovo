@@ -44,7 +44,8 @@ fn container_for(ext: &str) -> Container {
         "rm" | "ra" | "rmvb" => Container::RealMedia,
         "ts" | "m2ts" => Container::MpegTs,
         "mp4" | "m4a" | "mov" => Container::Mp4,
-        "avi" | "wav" => Container::Avi,
+        "avi" => Container::Avi,
+        "wav" | "at3" => Container::AudioFile,
         _ => Container::Elementary,
     }
 }
@@ -55,11 +56,7 @@ fn container_for(ext: &str) -> Container {
 pub fn decode_file(path: &std::path::Path) -> Decoded {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     let source = Arc::new(FileSource::open(path).expect("open media"));
-    let mut container = container_for(&ext);
-    if ext == "wav" {
-        container = Container::AudioFile;
-    }
-    let mut reader = containers::open(source, container, &ext)
+    let mut reader = containers::open(source, container_for(&ext), &ext)
         .or_else(|| containers::open(Arc::new(FileSource::open(path).unwrap()), Container::Elementary, &ext))
         .unwrap_or_else(|| panic!("no reader for {}", path.display()));
     let track = reader
@@ -159,7 +156,8 @@ fn packets(path: &std::path::Path) -> (crate::media::Track, Vec<(i64, Vec<u8>)>)
 
 /// Asserts that after a seek (a reset decoder fed from a later packet) the output lands at the
 /// same times as decoding from the start: for seek points through the stream, the decoded audio
-/// once decodable again lines up with the from-start decode with no offset.
+/// once decodable again (past the decoder's pre-roll) lines up with the from-start decode with no
+/// offset.
 pub fn assert_seek_aligned(rel: &str) {
     let Some(path) = media(rel) else { return };
     let (track, packets) = packets(&path);
@@ -187,7 +185,9 @@ pub fn assert_seek_aligned(rel: &str) {
     for step in 1..4 {
         let from = packets.len() * step / 4;
         let resumed = decode(from);
-        for (pts, s) in resumed.iter().take(3) {
+        // The player decodes the decoder's pre-roll before the seek target without playing it.
+        let decodable = resumed.first().map_or(0, |(pts, _)| pts + probe.pre_roll_ns());
+        for (pts, s) in resumed.iter().filter(|(pts, _)| *pts >= decodable).take(3) {
             let at = index(*pts) - start;
             let frames = (s.len() / channels) as i64;
             let mut best = (f64::MIN, 0i64);
@@ -548,61 +548,6 @@ mod cases {
         }
     }
 
-    /// ATRAC3 in a WAVE file (the conformance samples' wrapping): the stream's frames straight
-    /// into the decoder, configured from the format chunk.
-    fn decode_atrac3_wav(path: &std::path::Path) -> Decoded {
-        use crate::codec::real_audio::RealAudioHeader;
-        let bytes = std::fs::read(path).unwrap();
-        let (mut fmt, mut data) = (None, None);
-        let mut at = 12;
-        while at + 8 <= bytes.len() {
-            let size = u32::from_le_bytes(bytes[at + 4..at + 8].try_into().unwrap()) as usize;
-            let body = &bytes[at + 8..(at + 8 + size).min(bytes.len())];
-            match &bytes[at..at + 4] {
-                b"fmt " => fmt = Some(body),
-                b"data" => data = Some(body),
-                _ => {}
-            }
-            at += 8 + size + (size & 1);
-        }
-        let (fmt, data) = (fmt.unwrap(), data.unwrap());
-        let le16 = |o: usize| u16::from_le_bytes([fmt[o], fmt[o + 1]]) as usize;
-        let channels = le16(2);
-        let rate = u32::from_le_bytes(fmt[4..8].try_into().unwrap()) as i64;
-        let block = le16(12);
-        let joint = le16(18 + 6) != 0;
-        let samples = (1024 * channels) as u16;
-        let mode: u16 = if joint { 0x12 } else { 2 };
-        let mut config = vec![0, 0, 0, 4];
-        config.extend_from_slice(&samples.to_be_bytes());
-        config.extend_from_slice(&0x88Eu16.to_be_bytes());
-        config.extend_from_slice(&mode.to_be_bytes());
-        let header = RealAudioHeader {
-            version: 5,
-            four_cc: "atrc".into(),
-            interleaver: "genr".into(),
-            flavor: 0,
-            coded_frame_size: block,
-            sub_packet_height: 1,
-            frame_size: block,
-            sub_packet_size: block,
-            sample_rate: rate,
-            sample_bits: 16,
-            channels: channels as i64,
-            config,
-            length: 0,
-        };
-        let mut decoder = super::super::real::atrac3::Atrac3Decoder::new(&header).expect("ATRAC3 header");
-        let mut out = Decoded { rate: rate as f64, channels, speakers: decoder.speakers().to_vec(), pcm: Vec::new() };
-        for frame in data.chunks_exact(block) {
-            if let Some(pcm) = decoder.decode(frame) {
-                out.pcm.extend_from_slice(pcm);
-            }
-        }
-        dump(path, &out);
-        out
-    }
-
     #[test]
     fn atrac3_matches_reference() {
         for (name, reference) in [
@@ -612,7 +557,7 @@ mod cases {
         ] {
             let rel = format!("real/{name}.wav");
             let Some(path) = media(&rel) else { return };
-            let ours = decode_atrac3_wav(&path);
+            let ours = decode_file(&path);
             match reference {
                 Some(r) => {
                     let theirs = read_reference(&media(&format!("real/{r}")).unwrap(), RefFormat::S16);
@@ -623,6 +568,40 @@ mod cases {
                     assert_snr(&rel, &ours, &theirs, &labels(&["FL", "FR"]), 70.0);
                 }
             }
+        }
+    }
+
+    /// ATRAC3 clips from an open encoder fed synthetic signals, read the way the player reads them:
+    /// RIFF (`.at3`, unscrambled frames), RealMedia (scrambled frames) and OMA, mono and stereo,
+    /// joint stereo, 52 to 146 kbps. Same length and channel layout as the reference decode, and
+    /// after a seek the output lands where the from-start decode has it. The references come from
+    /// a comparison decoder that transforms the last coded subband's lines even when that subband
+    /// starts on a band edge, as the conformance references above do (bitexact.py refs checks
+    /// its release).
+    #[test]
+    fn atrac3_encoder_clips_match_reference() {
+        for name in [
+            "mono_052.at3",
+            "mono_066.at3",
+            "stereo_diff_066_js.at3",
+            "stereo_diff_105.at3",
+            "stereo_diff_132.at3",
+            "stereo_pan_066_js.at3",
+            "stereo_same_066_js.at3",
+            "stereo_diff_066_js.rm",
+            "stereo_diff_094_js.rm",
+            "stereo_diff_105.rm",
+            "stereo_diff_132.rm",
+            "stereo_diff_146.rm",
+            "stereo_same_132.rm",
+            "stereo_diff_066_js.oma",
+            "stereo_diff_132.oma",
+            "stereo_pan_066_js.oma",
+        ] {
+            lossy(&format!("atrac3/{name}"), 70.0);
+        }
+        for rel in ["atrac3/stereo_diff_132.at3", "atrac3/stereo_diff_066_js.rm", "atrac3/stereo_pan_066_js.oma"] {
+            assert_seek_aligned(rel);
         }
     }
 
