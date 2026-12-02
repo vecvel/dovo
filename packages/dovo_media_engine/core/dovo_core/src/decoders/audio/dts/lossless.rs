@@ -3,7 +3,7 @@
 
 use crate::decoders::audio::bits::MsbBits;
 use crate::decoders::audio::dts::core::fixed;
-use crate::decoders::audio::dts::framing::dts_speaker_mask;
+use crate::decoders::audio::dts::framing::{dts_crc, dts_speaker_mask};
 use crate::decoders::audio::dts::substream::LosslessComponent;
 use crate::decoders::audio::dts::tables;
 use crate::decoders::audio::dts::uhd_metadata::bits_align;
@@ -351,7 +351,11 @@ impl DtsLosslessDecoder {
         let header_size = b.int(8) + 1;
         let frame_size_bits = b.int(5) + 1;
         let frame_size = b.int(frame_size_bits) + 1;
-        if frame_size > limit || offset + frame_size > bytes.len() {
+        if frame_size > limit
+            || offset + frame_size > bytes.len()
+            || header_size > frame_size
+            || !dts_crc::valid(bytes, offset + 4, offset + header_size)
+        {
             return None;
         }
         let mut layout = XllLayout {
@@ -381,6 +385,9 @@ impl DtsLosslessDecoder {
             let start = b.position;
             let (set, size) =
                 Self::parse_channel_set(&mut b, layout, hierarchy_channels, one_to_one, false)?;
+            if !dts_crc::valid_bits(bytes, start, start + size * 8) {
+                return None;
+            }
             if set.hierarchical {
                 hierarchy_channels += set.channels;
             }
@@ -400,6 +407,7 @@ impl DtsLosslessDecoder {
         }
 
         let band_count = sets.iter().map(|s| s.band_count).max().unwrap_or(1);
+        let navi = b.position;
         let mut sizes = vec![0usize; band_count * layout.segments * layout.set_count];
         for band in 0..band_count {
             for seg in 0..layout.segments {
@@ -412,7 +420,10 @@ impl DtsLosslessDecoder {
             }
         }
         bits_align(&mut b);
-        b.skip(16); // NAVI CRC
+        b.skip(16);
+        if !dts_crc::valid_bits(bytes, navi, b.position) {
+            return None;
+        }
 
         let mut out: Vec<DtsLosslessChannelSet> = sets
             .iter()
@@ -1280,6 +1291,8 @@ impl DtsLosslessDecoder {
 pub struct DtsLosslessSmoothing {
     buffer: Vec<u8>,
     delay: usize,
+    /// A lossless frame failed to decode (a failed check, damaged data) since the last ask.
+    failed: bool,
 }
 
 impl DtsLosslessSmoothing {
@@ -1288,6 +1301,11 @@ impl DtsLosslessSmoothing {
     pub fn reset(&mut self) {
         self.buffer.clear();
         self.delay = 0;
+    }
+
+    /// Whether a lossless frame failed to decode since the last call.
+    pub fn take_failure(&mut self) -> bool {
+        std::mem::take(&mut self.failed)
     }
 
     pub fn frame(
@@ -1317,6 +1335,7 @@ impl DtsLosslessSmoothing {
             }
             let Some(frame) = decoder.decode(&self.buffer, 0, self.buffer.len(), one_to_one) else {
                 self.reset();
+                self.failed = true;
                 return None;
             };
             if frame.size > self.buffer.len() {
@@ -1351,7 +1370,10 @@ impl DtsLosslessSmoothing {
                 return None;
             }
         }
-        let frame = decoder.decode(packet, start, size, one_to_one)?;
+        let Some(frame) = decoder.decode(packet, start, size, one_to_one) else {
+            self.failed = true;
+            return None;
+        };
         if frame.size > size {
             return None;
         }
