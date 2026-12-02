@@ -7,6 +7,7 @@ pub mod ra288;
 pub mod sipro;
 pub mod tables;
 
+pub use super::bits::{LsbBits, MsbBits};
 use super::AudioDecoder;
 use crate::codec::real_audio::RealAudioHeader;
 use crate::media::Track;
@@ -23,86 +24,6 @@ pub fn open(track: &Track) -> Option<Box<dyn AudioDecoder>> {
         "A_REAL/28_8" => ra288::RealAudio288Decoder::new(&header).map(|d| Box::new(d) as Box<dyn AudioDecoder>),
         "A_REAL/SIPR" => sipro::SiproDecoder::new(&header).map(|d| Box::new(d) as Box<dyn AudioDecoder>),
         _ => None,
-    }
-}
-
-/// Big-endian (MSB-first) bit reader over a byte slice; reads past the end as zeros.
-pub struct MsbBits<'a> {
-    bytes: &'a [u8],
-    pub pos: usize,
-}
-
-impl<'a> MsbBits<'a> {
-    #[inline]
-    pub fn new(bytes: &'a [u8]) -> Self {
-        Self { bytes, pos: 0 }
-    }
-
-    #[inline]
-    pub fn bits_left(&self) -> isize {
-        (self.bytes.len() * 8) as isize - self.pos as isize
-    }
-
-    #[inline]
-    pub fn read(&mut self, n: usize) -> u32 {
-        if n == 0 {
-            return 0;
-        }
-        let mut v = 0u32;
-        for _ in 0..n {
-            let byte = self.pos >> 3;
-            let b = if byte < self.bytes.len() {
-                ((self.bytes[byte] >> (7 - (self.pos & 7))) & 1) as u32
-            } else {
-                0
-            };
-            v = (v << 1) | b;
-            self.pos += 1;
-        }
-        v
-    }
-
-    #[inline]
-    pub fn read_signed(&mut self, n: usize) -> i32 {
-        let raw = self.read(n);
-        if n == 0 || n >= 32 {
-            raw as i32
-        } else {
-            let unused = 32 - n;
-            ((raw << unused) as i32) >> unused
-        }
-    }
-
-    #[inline]
-    pub fn bit(&mut self) -> bool {
-        self.read(1) == 1
-    }
-}
-
-/// Little-endian (LSB-first per byte) bit reader for RealAudio 2.0 and Sipro.
-pub struct LsbBits<'a> {
-    bytes: &'a [u8],
-    pub pos: usize,
-}
-
-impl<'a> LsbBits<'a> {
-    #[inline]
-    pub fn new(bytes: &'a [u8]) -> Self {
-        Self { bytes, pos: 0 }
-    }
-
-    #[inline]
-    pub fn read(&mut self, n: usize) -> usize {
-        let mut value = 0usize;
-        for k in 0..n {
-            let at = self.pos + k;
-            let byte = at >> 3;
-            if byte < self.bytes.len() && ((self.bytes[byte] >> (at & 7)) & 1) != 0 {
-                value |= 1 << k;
-            }
-        }
-        self.pos += n;
-        value
     }
 }
 

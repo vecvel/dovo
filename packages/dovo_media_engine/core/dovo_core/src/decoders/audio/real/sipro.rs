@@ -668,20 +668,20 @@ impl AudioDecoder for SiproDecoder {
             for f in 0..l.frames {
                 let mut q = Parameters::default();
                 if l.predictor_bits > 0 {
-                    q.predictor = r.read(l.predictor_bits);
+                    q.predictor = r.int(l.predictor_bits);
                 }
                 for i in 0..5 {
-                    q.lsf[i] = r.read(l.lsf_bits[i]);
+                    q.lsf[i] = r.int(l.lsf_bits[i]);
                 }
                 for i in 0..l.subframes {
-                    q.pitch[i] = r.read(l.pitch_bits[i]);
+                    q.pitch[i] = r.int(l.pitch_bits[i]);
                     if l.pitch_gain_bits > 0 {
-                        q.pitch_gain[i] = r.read(l.pitch_gain_bits);
+                        q.pitch_gain[i] = r.int(l.pitch_gain_bits);
                     }
                     for j in 0..l.pulse_bits.len() {
-                        q.pulses[i][j] = r.read(l.pulse_bits[j]);
+                        q.pulses[i][j] = r.int(l.pulse_bits[j]);
                     }
-                    q.gain[i] = r.read(l.gain_bits);
+                    q.gain[i] = r.int(l.gain_bits);
                 }
                 let base = (p * l.frames + f) * per_frame;
                 if self.mode == Mode::Wide {

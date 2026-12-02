@@ -62,6 +62,11 @@ impl<'a> LsbBits<'a> {
     }
 
     #[inline]
+    pub fn int(&mut self, n: usize) -> usize {
+        self.read(n) as usize
+    }
+
+    #[inline]
     pub fn bit(&mut self) -> bool {
         self.read(1) == 1
     }
@@ -72,7 +77,7 @@ impl<'a> LsbBits<'a> {
     }
 }
 
-/// Most-significant-bit-first reader (WMA).
+/// Most-significant-bit-first reader (WMA, RealAudio, MPEG audio, Musepack).
 pub struct MsbBits<'a> {
     data: &'a [u8],
     pub limit: usize,
