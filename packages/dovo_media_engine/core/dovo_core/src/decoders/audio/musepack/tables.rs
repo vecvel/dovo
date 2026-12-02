@@ -1,171 +1,39 @@
-//! Bitstream reader, Huffman codebooks, combinadic/truncated-binary coders, and requantization
-//! tables for Musepack SV7 and SV8.
+//! Huffman codebooks, the combinadic coder, and requantization tables for Musepack SV7 and SV8.
 
 use std::sync::OnceLock;
+
+use crate::decoders::audio::bits::MsbBits;
 
 /// Number of bits used for first-level Huffman lookup tables.
 const LUT_BITS: usize = 8;
 const LUT_SIZE: usize = 1 << LUT_BITS;
 
-/// MSB-first bounds-checked bit reader over a byte slice.
-///
-/// Reading past the end yields zero bits and sets `exhausted` without panicking.
-#[derive(Clone, Copy)]
-pub struct BitCursor<'a> {
-    data: &'a [u8],
-    bit_pos: usize,
-    bit_limit: usize,
+/// Decodes a `k`-of-`n` combinadic bitmask (`1 <= k <= n/2`, `n <= 32`).
+#[inline]
+pub fn read_enum(bits: &mut MsbBits<'_>, mut k: usize, mut n: usize) -> u32 {
+    if k == 0 || n == 0 || k > 16 || n > 32 || k > n {
+        return 0;
+    }
+    let cnk = binomials();
+    let mut code = bits.truncated_binary(cnk[k - 1][n] as usize) as u32;
+    let mut mask = 0u32;
+    while k > 0 && n > 0 {
+        n -= 1;
+        let c = cnk[k - 1][n];
+        if code >= c {
+            mask |= 1u32 << n;
+            code -= c;
+            k -= 1;
+        }
+    }
+    mask
 }
 
-impl<'a> BitCursor<'a> {
-    #[inline]
-    pub fn new(data: &'a [u8], bit_offset: usize) -> Self {
-        let bit_limit = data.len() * 8;
-        Self { data, bit_pos: bit_offset.min(bit_limit), bit_limit }
-    }
-
-    #[inline]
-    pub fn bit_pos(&self) -> usize {
-        self.bit_pos
-    }
-
-    #[inline]
-    pub fn bits_remaining(&self) -> usize {
-        self.bit_limit.saturating_sub(self.bit_pos)
-    }
-
-    #[inline]
-    pub fn overrun(&self) -> bool {
-        self.bit_pos > self.bit_limit
-    }
-
-    /// Peeks the next 16 bits MSB-first (zero-padded past end of buffer).
-    #[inline]
-    pub fn peek16(&self) -> u16 {
-        let byte_idx = self.bit_pos >> 3;
-        let bit_in_byte = self.bit_pos & 7;
-        let b0 = self.data.get(byte_idx).copied().unwrap_or(0) as u32;
-        let b1 = self.data.get(byte_idx + 1).copied().unwrap_or(0) as u32;
-        let b2 = self.data.get(byte_idx + 2).copied().unwrap_or(0) as u32;
-        let combined = (b0 << 16) | (b1 << 8) | b2;
-        ((combined >> (8 - bit_in_byte)) & 0xFFFF) as u16
-    }
-
-    /// Peeks `n` bits (`0..=32`) MSB-first without advancing.
-    #[inline]
-    pub fn peek(&self, n: usize) -> u32 {
-        if n == 0 {
-            return 0;
-        }
-        let byte_idx = self.bit_pos >> 3;
-        let shift = self.bit_pos & 7;
-        let w = if byte_idx + 8 <= self.data.len() {
-            let mut buf = [0u8; 8];
-            buf.copy_from_slice(&self.data[byte_idx..byte_idx + 8]);
-            u64::from_be_bytes(buf)
-        } else {
-            let mut acc = 0u64;
-            for i in 0..8 {
-                let b = self.data.get(byte_idx + i).copied().unwrap_or(0);
-                acc = (acc << 8) | b as u64;
-            }
-            acc
-        };
-        ((w << shift) >> (64 - n)) as u32
-    }
-
-    /// Reads `n` bits (`0..=32`) MSB-first.
-    #[inline]
-    pub fn read(&mut self, n: usize) -> u32 {
-        let v = self.peek(n);
-        self.bit_pos = self.bit_pos.saturating_add(n);
-        v
-    }
-
-    #[inline]
-    pub fn read_bit(&mut self) -> bool {
-        self.read(1) != 0
-    }
-
-    #[inline]
-    pub fn skip(&mut self, n: usize) {
-        self.bit_pos = self.bit_pos.saturating_add(n);
-    }
-
-    /// Decodes a Golomb-Rice unsigned integer with parameter `k` (`0..=24`):
-    /// unary leading zeros terminated by a `1` bit, followed by `k` raw bits.
-    pub fn read_golomb(&mut self, k: usize) -> Option<u32> {
-        let mut q = 0u32;
-        while self.bit_pos < self.bit_limit {
-            if self.read_bit() {
-                let rem = if k > 0 { self.read(k) } else { 0 };
-                return q.checked_shl(k as u32).map(|hi| hi | rem);
-            }
-            q = q.checked_add(1)?;
-            if q > 65_536 {
-                return None;
-            }
-        }
-        None
-    }
-
-    /// Decodes a truncated binary integer in `0..=max_val` (`max_val <= 32`).
-    #[inline]
-    pub fn read_log(&mut self, max_val: usize) -> usize {
-        if max_val == 0 {
-            return 0;
-        }
-        let outcomes = (max_val + 1) as u32;
-        let bits = (32 - (outcomes - 1).leading_zeros()) as usize;
-        let cutoff = ((1u32 << bits) - outcomes) as usize;
-        let mut val = if bits > 1 { self.read(bits - 1) as usize } else { 0 };
-        if val >= cutoff {
-            val = ((val << 1) | self.read(1) as usize) - cutoff;
-        }
-        val
-    }
-
-    /// Decodes a `k`-of-`n` combinadic bitmask (`1 <= k <= n/2`, `n <= 32`).
-    #[inline]
-    pub fn read_enum(&mut self, mut k: usize, mut n: usize) -> u32 {
-        if k == 0 || n == 0 || k > 16 || n > 32 || k > n {
-            return 0;
-        }
-        let ct = comb_tables();
-        let bits = ct.bits[k - 1][n - 1] as usize;
-        let cutoff = ct.lost[k - 1][n - 1];
-        let mut code = if bits > 1 { self.read(bits - 1) } else { 0 };
-        if code >= cutoff {
-            code = ((code << 1) | self.read(1)).wrapping_sub(cutoff);
-        }
-        let mut mask = 0u32;
-        while k > 0 && n > 0 {
-            n -= 1;
-            let c = ct.cnk[k - 1][n];
-            if code >= c {
-                mask |= 1u32 << n;
-                code -= c;
-                k -= 1;
-            }
-        }
-        mask
-    }
-}
-
-/// Binomial coefficients and truncated binary coding parameters for combinadic decoding.
-struct CombTables {
-    /// `cnk[k - 1][n] = C(n, k)` for `k in 1..=16`, `n in 0..32`.
-    cnk: [[u32; 32]; 16],
-    /// `bits[k - 1][n - 1] = ceil(log2(C(n, k)))` for `n in 1..=32`.
-    bits: [[u8; 32]; 16],
-    /// `lost[k - 1][n - 1] = 2^bits - C(n, k)`.
-    lost: [[u32; 32]; 16],
-}
-
-fn comb_tables() -> &'static CombTables {
-    static COMB: OnceLock<CombTables> = OnceLock::new();
-    COMB.get_or_init(|| {
-        // Build Pascal's triangle up to n = 32, k = 16.
+/// `binomials()[k - 1][n] = C(n, k)` for `k in 1..=16`, `n in 0..=32`.
+fn binomials() -> &'static [[u32; 33]; 16] {
+    static CNK: OnceLock<[[u32; 33]; 16]> = OnceLock::new();
+    CNK.get_or_init(|| {
+        // Pascal's triangle up to n = 32, k = 16.
         let mut p = [[0u64; 17]; 33];
         for n in 0..=32 {
             p[n][0] = 1;
@@ -173,26 +41,13 @@ fn comb_tables() -> &'static CombTables {
                 p[n][k] = p[n - 1][k - 1] + p[n - 1][k];
             }
         }
-        let mut cnk = [[0u32; 32]; 16];
-        let mut bits = [[0u8; 32]; 16];
-        let mut lost = [[0u32; 32]; 16];
+        let mut cnk = [[0u32; 33]; 16];
         for k in 1..=16 {
-            for n in 0..32 {
+            for n in 0..=32 {
                 cnk[k - 1][n] = p[n][k] as u32;
             }
-            for n in k..=32 {
-                let m = p[n][k];
-                if m <= 1 {
-                    bits[k - 1][n - 1] = 0;
-                    lost[k - 1][n - 1] = 0;
-                } else {
-                    let b = (64 - (m - 1).leading_zeros()) as u8;
-                    bits[k - 1][n - 1] = b;
-                    lost[k - 1][n - 1] = ((1u64 << b) - m) as u32;
-                }
-            }
         }
-        CombTables { cnk, bits, lost }
+        cnk
     })
 }
 
@@ -241,8 +96,8 @@ impl DirectHuff {
     }
 
     #[inline]
-    pub fn decode(&self, bits: &mut BitCursor<'_>) -> i32 {
-        let code = bits.peek16();
+    pub fn decode(&self, bits: &mut MsbBits<'_>) -> i32 {
+        let code = bits.peek(16) as u16;
         let slot = self.lut[(code >> (16 - LUT_BITS)) as usize];
         if slot.len != 0 {
             bits.skip(slot.len as usize);
@@ -287,8 +142,8 @@ impl CanonicalHuff {
     }
 
     #[inline]
-    pub fn decode(&self, bits: &mut BitCursor<'_>) -> i8 {
-        let code = bits.peek16();
+    pub fn decode(&self, bits: &mut MsbBits<'_>) -> i8 {
+        let code = bits.peek(16) as u16;
         let slot = self.lut[(code >> (16 - LUT_BITS)) as usize];
         if slot.len != 0 {
             bits.skip(slot.len as usize);

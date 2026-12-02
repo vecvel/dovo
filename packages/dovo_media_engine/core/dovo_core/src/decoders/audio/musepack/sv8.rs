@@ -6,7 +6,9 @@ use crate::io;
 
 use super::sv7::SAMPLE_RATES;
 use super::synth::{FRAME_SAMPLES, NoiseGen, PolyphaseSynth, SUBBANDS, SUBBAND_SAMPLES, SYNTH_DELAY};
-use super::tables::{BitCursor, QUANT_OFFSET, requantize_pair, sv8_tables};
+use crate::decoders::audio::bits::MsbBits;
+
+use super::tables::{QUANT_OFFSET, read_enum, requantize_pair, sv8_tables};
 
 /// Maximum supported SV8 channel count (standard WAVE layouts 1..=8).
 pub const MAX_SV8_CHANNELS: usize = 8;
@@ -237,7 +239,7 @@ impl Sv8State {
         let frames_per_block = self.header.frames_per_packet();
         let ch = self.header.channels;
         let total_samples = self.header.samples;
-        let mut bits = BitCursor::new(packet, 0);
+        let mut bits = MsbBits::new(packet);
         let mut decoded_any = false;
 
         for frame_idx in 0..frames_per_block {
@@ -252,15 +254,15 @@ impl Sv8State {
             };
 
             if frame_idx > 0 {
-                if bits.bits_remaining() == 0 {
+                if bits.bits_left() <= 0 {
                     break;
                 }
-                if total_samples == 0 && bits.bits_remaining() <= 7 {
+                if total_samples == 0 && bits.bits_left() <= 7 {
                     break;
                 }
             }
 
-            let start_pos = bits.bit_pos();
+            let start_pos = bits.position;
             let is_keyframe = frame_idx == 0;
 
             let mut frame_ok = true;
@@ -272,7 +274,7 @@ impl Sv8State {
                     self.header.max_band,
                     self.header.ms,
                     is_keyframe,
-                ) || bits.overrun()
+                ) || bits.exhausted()
                 {
                     frame_ok = false;
                     break;
@@ -321,7 +323,7 @@ impl Sv8State {
                     .extend_from_slice(&self.frame_pcm[skip * ch..valid * ch]);
             }
 
-            if bits.bit_pos() == start_pos {
+            if bits.position == start_pos {
                 break;
             }
         }
@@ -336,7 +338,7 @@ impl Sv8State {
 
 fn decode_sv8_pair(
     pair: &mut PairState,
-    bits: &mut BitCursor<'_>,
+    bits: &mut MsbBits<'_>,
     noise: &mut NoiseGen,
     max_band: usize,
     ms_enabled: bool,
@@ -346,7 +348,7 @@ fn decode_sv8_pair(
 
     // 1. Active subband count (`0..=max_band + 1`).
     let max_used = if is_keyframe {
-        bits.read_log(max_band + 1)
+        bits.truncated_binary(max_band + 2)
     } else {
         let mut m = pair.last_max_band + t.bands.decode(bits) as i32;
         if m > 32 {
@@ -399,9 +401,9 @@ fn decode_sv8_pair(
                     tot += 1;
                 }
             }
-            let cnt = bits.read_log(tot);
+            let cnt = bits.truncated_binary(tot + 1);
             let mut mask = if cnt != 0 && cnt != tot {
-                bits.read_enum(cnt.min(tot - cnt), tot)
+                read_enum(bits, cnt.min(tot - cnt), tot)
             } else {
                 0
             };
@@ -426,7 +428,7 @@ fn decode_sv8_pair(
         pair.res_r[n] = 0;
         pair.ms_flag[n] = false;
     }
-    if bits.overrun() {
+    if bits.exhausted() {
         return false;
     }
 
@@ -454,7 +456,7 @@ fn decode_sv8_pair(
             (false, false) => {}
         }
     }
-    if bits.overrun() {
+    if bits.exhausted() {
         return false;
     }
 
@@ -467,7 +469,7 @@ fn decode_sv8_pair(
             decode_sv8_scf(bits, &mut pair.scf_r[n], &mut pair.dscf_flag_r[n], pair.scfi_r[n]);
         }
     }
-    if bits.overrun() {
+    if bits.exhausted() {
         return false;
     }
 
@@ -479,7 +481,7 @@ fn decode_sv8_pair(
         if !decode_sv8_samples(bits, pair.res_r[n], &mut pair.q_r[n], noise) {
             return false;
         }
-        if bits.overrun() {
+        if bits.exhausted() {
             return false;
         }
     }
@@ -489,7 +491,7 @@ fn decode_sv8_pair(
 
 #[inline]
 fn decode_sv8_scf(
-    bits: &mut BitCursor<'_>,
+    bits: &mut MsbBits<'_>,
     scf: &mut [i32; 3],
     first_in_block: &mut bool,
     scfi: i32,
@@ -519,7 +521,7 @@ fn decode_sv8_scf(
 }
 
 fn decode_sv8_samples(
-    bits: &mut BitCursor<'_>,
+    bits: &mut MsbBits<'_>,
     res: i32,
     q: &mut [i32; SUBBAND_SAMPLES],
     noise: &mut NoiseGen,
@@ -540,7 +542,7 @@ fn decode_sv8_samples(
                 let base = half * 18;
                 let cnt = (t.q1.decode(bits) as u8 as usize).min(18);
                 let mut mask = if cnt > 0 && cnt < 18 {
-                    bits.read_enum(cnt.min(18 - cnt), 18)
+                    read_enum(bits, cnt.min(18 - cnt), 18)
                 } else {
                     0
                 };

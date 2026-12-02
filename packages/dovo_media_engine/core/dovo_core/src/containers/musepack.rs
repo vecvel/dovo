@@ -7,7 +7,7 @@
 use crate::decoders::audio::musepack::sv7::Sv7Header;
 use crate::decoders::audio::musepack::sv8::{Sv8Header, read_varint};
 use crate::decoders::audio::musepack::synth::{FRAME_SAMPLES, SYNTH_DELAY};
-use crate::decoders::audio::musepack::tables::BitCursor;
+use crate::decoders::audio::bits::MsbBits;
 use crate::io::{self, Cursor, Source};
 use crate::media::{Container, Packet, Reader, Track, TrackKind};
 
@@ -543,7 +543,7 @@ fn parse_sv8_seek_table(
     header_pos: i64,
     _block_pwr: usize,
 ) -> Option<(Vec<i64>, usize)> {
-    let (count_u64, mut pos) = read_varint(body)?;
+    let (count_u64, pos) = read_varint(body)?;
     if count_u64 == 0 {
         return None;
     }
@@ -552,20 +552,19 @@ fn parse_sv8_seek_table(
         return None;
     }
 
-    // `seek_pwr_delta` is stored in the top 4 bits of `body[pos]`, followed immediately
-    // by byte-unaligned varints? Wait: in SV8 ST format, `writeBits(e, seek_pwr, 4)` is
-    // followed by 8-bit aligned varints via `writeBits(e, tmp[i], 8)` on the bitstream!
-    let mut bits = BitCursor::new(body, pos * 8);
+    // A 4-bit stride exponent, then two varints of 8-bit groups and Golomb-coded offset deltas,
+    // all packed without byte alignment.
+    let mut bits = MsbBits::with_bounds(body, None, pos * 8);
     let seek_pwr_delta = bits.read(4) as usize;
     if seek_pwr_delta > 15 {
         return None;
     }
     let stride_blocks = 1usize << seek_pwr_delta;
 
-    let read_bit_varint = |r: &mut BitCursor<'_>| -> Option<u64> {
+    let read_bit_varint = |r: &mut MsbBits<'_>| -> Option<u64> {
         let mut val = 0u64;
         for i in 0..10 {
-            if r.bits_remaining() < 8 {
+            if r.bits_left() < 8 {
                 return None;
             }
             if i == 9 && (val >> 57) != 0 {
@@ -593,7 +592,7 @@ fn parse_sv8_seek_table(
     let mut prev2 = off0;
     let mut prev1 = off1;
     for _ in 2..count {
-        let code = bits.read_golomb(12)?;
+        let code = read_golomb(&mut bits, 12)?;
         let mag = (code >> 1) as i64;
         let diff = if (code & 1) != 0 { -mag } else { mag };
         let next_off = prev1.checked_mul(2)?.checked_sub(prev2)?.checked_add(diff)?;
@@ -604,8 +603,23 @@ fn parse_sv8_seek_table(
         prev2 = prev1;
         prev1 = next_off;
     }
-    let _ = &mut pos;
     Some((table, stride_blocks))
+}
+
+/// Reads a Golomb-Rice value with parameter `k` (`0..=24`): unary zeros ended by a 1, then `k` raw bits.
+fn read_golomb(bits: &mut MsbBits<'_>, k: usize) -> Option<u32> {
+    let mut q = 0u32;
+    while bits.bits_left() > 0 {
+        if bits.bit() {
+            let rem = if k > 0 { bits.read(k) } else { 0 };
+            return q.checked_shl(k as u32).map(|hi| hi | rem);
+        }
+        q = q.checked_add(1)?;
+        if q > 65_536 {
+            return None;
+        }
+    }
+    None
 }
 
 /// Scans an SV7 32-bit little-endian word stream to index all frame bit offsets.

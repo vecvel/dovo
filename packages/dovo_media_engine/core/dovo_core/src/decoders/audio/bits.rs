@@ -172,6 +172,22 @@ impl<'a> MsbBits<'a> {
         self.read(1) == 1
     }
 
+    /// Reads a truncated binary code for one of `count` values (`count <= 2^32`); 0 when `count <= 1`.
+    #[inline]
+    pub fn truncated_binary(&mut self, count: usize) -> usize {
+        if count <= 1 {
+            return 0;
+        }
+        let width = (usize::BITS - (count - 1).leading_zeros()) as usize;
+        let short = (1usize << width) - count;
+        let value = self.int(width - 1);
+        if value >= short {
+            ((value << 1) | self.int(1)) - short
+        } else {
+            value
+        }
+    }
+
     #[inline]
     pub fn skip(&mut self, n: usize) {
         self.position += n;
