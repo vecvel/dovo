@@ -151,14 +151,6 @@ pub mod dts_uhd_mask {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[allow(dead_code)]
-pub enum DtsUhdPresentationSelection {
-    DefaultPresentation,
-    Selectable(usize),
-    Objects(Vec<usize>),
-}
-
 #[derive(Clone, Copy, Debug)]
 pub struct DtsUhdAudioChunk {
     pub index: usize,
@@ -190,7 +182,6 @@ pub struct DtsUhdFrame {
     pub explicit_list_present: usize,
     pub explicit_lists: Vec<usize>,
     pub selectable: Vec<bool>,
-    pub selection: DtsUhdPresentationSelection,
     pub interactivity_limits: bool,
     pub smoothing: Option<DtsUhdSmoothingParams>,
 }
@@ -204,9 +195,7 @@ struct ChunkReg {
 }
 
 pub struct DtsUhdToc {
-    pub requested_selection: DtsUhdPresentationSelection,
     synced: bool,
-    selection: DtsUhdPresentationSelection,
     full_channel_mix: bool,
     clock_rate: usize,
     sample_rate: usize,
@@ -236,9 +225,7 @@ impl DtsUhdToc {
 
     pub fn new() -> Self {
         Self {
-            requested_selection: DtsUhdPresentationSelection::DefaultPresentation,
             synced: false,
-            selection: DtsUhdPresentationSelection::DefaultPresentation,
             full_channel_mix: false,
             clock_rate: 48000,
             sample_rate: 48000,
@@ -317,7 +304,6 @@ impl DtsUhdToc {
             } else {
                 bits_var_len(&mut b, &[0, 2, 4, 5], true) + 1
             };
-            self.selection = self.requested_selection.clone();
             self.synced = true;
         }
         self.read_presentations(&mut b, sync);
@@ -359,7 +345,6 @@ impl DtsUhdToc {
             explicit_list_present: self.explicit_list_present,
             explicit_lists: self.explicit_lists.clone(),
             selectable: self.selectable.clone(),
-            selection: self.selection.clone(),
             interactivity_limits: self.interactivity_limits,
             smoothing,
         })
@@ -373,12 +358,8 @@ impl DtsUhdToc {
             self.presentation_mask = 0;
             self.explicit_list_present = 0;
         }
-        let (desired, all) = match self.selection {
-            DtsUhdPresentationSelection::DefaultPresentation => (0usize, false),
-            DtsUhdPresentationSelection::Selectable(n) => (n, false),
-            DtsUhdPresentationSelection::Objects(_) => (0usize, true),
-        };
-        let mut counter = 0usize;
+        // The default presentation plays: the first selectable one.
+        let mut default_found = false;
         for p in 0..self.presentations {
             if sync {
                 self.selectable[p] = if self.full_channel_mix { true } else { b.bit() };
@@ -398,7 +379,8 @@ impl DtsUhdToc {
                 }
                 self.list_present_by_presentation[p] = flags;
             }
-            let save = counter == desired;
+            let save = !default_found;
+            default_found = true;
             for u in 0..p {
                 let mut value = 0usize;
                 let mut update = true;
@@ -412,25 +394,13 @@ impl DtsUhdToc {
                     self.explicit_lists[u] = value;
                 }
             }
-            if sync && (save || all) {
+            if sync && save {
                 self.presentation_mask = dependencies | (1usize << p);
                 self.explicit_list_present = self.list_present_by_presentation[p];
             }
-            counter += 1;
         }
-        if sync {
-            if all {
-                self.presentation_mask = (1usize << self.presentations) - 1;
-                self.explicit_list_present = 0;
-                self.explicit_lists.fill(0);
-            } else if self.presentation_mask == 0 {
-                if self.presentations == 1 && !self.selectable[0] {
-                    self.presentation_mask = 1;
-                } else if desired > 0 {
-                    self.selection = DtsUhdPresentationSelection::DefaultPresentation;
-                    self.presentation_mask = 1;
-                }
-            }
+        if sync && self.presentation_mask == 0 && self.presentations == 1 && !self.selectable[0] {
+            self.presentation_mask = 1;
         }
     }
 
@@ -1362,11 +1332,6 @@ impl DtsUhdMetadata {
             self.by_index.clear();
         }
         let mut b = MsbBits::new(bytes);
-        let wanted = match &frame.selection {
-            DtsUhdPresentationSelection::Objects(list) => Some(list.as_slice()),
-            _ => None,
-        };
-        let mut matched = HashSet::<usize>::new();
         for &(offset, size, crc) in &frame.metadata_chunks {
             if size == 0 || offset + size > bytes.len() {
                 continue;
@@ -1393,19 +1358,7 @@ impl DtsUhdMetadata {
             } else {
                 vec![256]
             };
-            let explicit_list = if let Some(w) = wanted {
-                let mut mask = 0usize;
-                for (n, &id) in ids.iter().enumerate() {
-                    if w.contains(&id) && !matched.contains(&id) {
-                        matched.insert(id);
-                        mask |= 1usize << n;
-                    }
-                }
-                if mask == 0 {
-                    continue;
-                }
-                Some(mask)
-            } else if presentation < frame.explicit_lists.len()
+            let explicit_list = if presentation < frame.explicit_lists.len()
                 && presentation < usize::BITS as usize
                 && ((frame.explicit_list_present >> presentation) & 1) == 1
             {
