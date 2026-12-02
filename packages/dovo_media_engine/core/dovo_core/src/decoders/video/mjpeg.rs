@@ -392,6 +392,10 @@ impl JpegHuff {
                 code += 1;
                 k += 1;
             }
+            // Over-subscribed lengths (codes past `si` bits, or the all-ones code) make no table.
+            if code >= 1 << si {
+                return None;
+            }
             code <<= 1;
             si += 1;
         }
@@ -1480,5 +1484,23 @@ mod tests {
         };
         let mut dec = MjpegDecoder::new(&track);
         let _ = dec.decode(&packet, 0, None, true);
+    }
+
+    /// A Huffman table with nine 1-bit codes is over-subscribed: no table, no frame, no panic
+    /// (fuzz regression).
+    #[test]
+    fn over_subscribed_huffman_table_is_rejected() {
+        let packet: [u8; 60] = [
+            0xff, 0xd8, 0xff, 0xc4, 0x00, 0x38, 0x00, 0x09, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x16, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x02, 0x03, 0x01, 0x01,
+            0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x8c, 0x02, 0xe5, 0x73,
+            0xb1, 0xa5, 0x06, 0x02, 0xff, 0xd9, 0xb1, 0xa5, 0x06, 0x02, 0xff, 0xd9,
+        ];
+        let mut counts = [0u8; 16];
+        counts.copy_from_slice(&packet[7..23]);
+        assert!(JpegHuff::from_counts(&counts, &packet[23..56]).is_none());
+        let track = Track { kind: TrackKind::Video, codec_id: "V_MJPEG".to_string(), ..Default::default() };
+        let mut dec = MjpegDecoder::new(&track);
+        assert!(dec.decode(&packet, 0, None, true).is_empty());
     }
 }
