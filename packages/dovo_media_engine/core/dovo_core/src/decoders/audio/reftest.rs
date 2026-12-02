@@ -458,16 +458,45 @@ mod cases {
         }
     }
 
+    /// A stream whose data ends inside its last frame: we decode `frames`, every sample the data
+    /// holds, bit-exact. The reference decodes that last frame to its end from bits past the data,
+    /// so it runs on (less than a frame) with noise that swings to full scale, far above the music
+    /// just before it.
+    fn lossless_cut(rel: &str, bits: u32, frames: usize, frame_len: usize) {
+        let Some(path) = media(rel) else { return };
+        let ours = decode_file(&path);
+        let (reference, layout) = generated(rel, RefFormat::S32);
+        let channels = layout.len();
+        if ours.frames() != frames || reference.len() < frames * channels {
+            fail(format!("{rel}: frames ours {} want {frames} (reference {})", ours.frames(), reference.len() / channels));
+            return;
+        }
+        let (kept, past) = reference.split_at(frames * channels);
+        assert_bit_exact(rel, &ours, kept, &layout, bits);
+        if let Some(ints) = decode_file_i32(&path) {
+            assert_bit_exact(&format!("{rel} (integer output)"), &ints, kept, &layout, bits);
+        }
+        let peak = |s: &[f32]| s.iter().fold(0f32, |m, v| m.max(v.abs()));
+        let before = peak(&kept[kept.len() - frame_len * channels..]);
+        if past.len() > frame_len * channels || peak(past) < 0.99 || before > 0.3 {
+            fail(format!("{rel}: the reference's {} frames past the data peak at {} (before: {before})", past.len() / channels, peak(past)));
+        }
+        eprintln!("{rel}: {frames} frames bit-exact, the data ends there");
+    }
+
     #[test]
     fn wma_lossless_matches_reference_bit_exact() {
-        for rel in [
-            "fate-suite/lossless-audio/luckynight-partial.wma",
-            "fate-suite/lossless-audio/master_audio_2.0_24bit.wma",
-            "fate-suite/lossless-audio/g2_24bit.wma",
-            "fate-suite/lossless-audio/Mega_Weird_Audio_Test_24bit.wma",
-        ] {
+        for rel in ["fate-suite/lossless-audio/master_audio_2.0_24bit.wma", "fate-suite/lossless-audio/g2_24bit.wma"] {
             lossless(rel, 24);
         }
+        // The file is the first 1 MiB of a longer one: it ends 147 bytes into ASF packet 78 (of
+        // 491), whose payload starts with the last 2376 bits of frame 209; 937 of them are there,
+        // which decode the frame's first 1881 samples.
+        lossless_cut("fate-suite/lossless-audio/luckynight-partial.wma", 24, 209 * 2048 + 1881, 2048);
+        // Two WMA packets whose last frame goes on into a third that the file lacks: its first
+        // channel's residues run past the end of the data and its second's start there, so (the
+        // channels being decorrelated) none of its samples decode.
+        lossless_cut("fate-suite/lossless-audio/Mega_Weird_Audio_Test_24bit.wma", 24, 8 * 2048, 2048);
     }
 
     #[test]

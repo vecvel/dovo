@@ -109,6 +109,9 @@ pub struct WmaLosslessDecoder {
     packet_sequence: usize,
     packet_loss: bool,
     parsed_all_subframes: bool,
+    /// The first sample of the current subframe coded with bits past the end of the frame's data
+    /// (a stream cut inside a frame): the samples before it decode exactly, the rest cannot.
+    cut: usize,
     channel_indexes: Vec<usize>,
     frame_samples: Vec<Vec<i32>>,
     written: Vec<usize>,
@@ -205,6 +208,7 @@ impl WmaLosslessDecoder {
             packet_sequence: 0,
             packet_loss: true,
             parsed_all_subframes: false,
+            cut: usize::MAX,
             channel_indexes: Vec::with_capacity(count),
             frame_samples: vec![vec![0; 1usize << 14]; count],
             written: vec![0; count],
@@ -332,11 +336,20 @@ impl WmaLosslessDecoder {
             self.written[c] = 0;
         }
         while !self.parsed_all_subframes {
-            let decoded = self.chans[0].decoded_samples;
-            if !self.decode_subframe(&mut gb) || gb.exhausted() {
+            let offset = self.chans[..self.channels].iter().map(|c| c.decoded_samples).min().unwrap_or(0);
+            self.cut = usize::MAX;
+            let decoded = self.decode_subframe(&mut gb);
+            if !decoded || gb.exhausted() {
+                // Output up to the first sample a channel lacks: a subframe that failed wrote
+                // nothing, one cut short by the end of the data is exact up to its first sample
+                // coded past the end (every filter is causal).
+                let mut valid = self.written[..self.channels].iter().copied().min().unwrap_or(0);
+                if decoded {
+                    valid = valid.min(offset.saturating_add(self.cut));
+                }
                 self.gb_pos = gb.position;
                 self.packet_loss = true;
-                self.emit(decoded.min(frame_length));
+                self.emit(valid.min(frame_length));
                 return false;
             }
         }
@@ -547,6 +560,9 @@ impl WmaLosslessDecoder {
             return false;
         }
         let padding = if gb.bit() { gb.int(5) } else { 0 };
+        if gb.exhausted() {
+            self.cut = 0;
+        }
 
         if raw_pcm {
             if self.bits_per_sample <= padding {
@@ -556,6 +572,9 @@ impl WmaLosslessDecoder {
             for c in 0..self.channels {
                 for j in 0..len {
                     self.residues[c][j] = gb.read_signed(bits);
+                    if gb.exhausted() {
+                        self.cut = self.cut.min(j);
+                    }
                 }
             }
         } else {
@@ -781,13 +800,18 @@ impl WmaLosslessDecoder {
             self.residues[c][0] = gb.read_signed(bits);
             i = 1;
         }
+        if gb.exhausted() {
+            self.cut = 0;
+        }
         let shift = self.movave_scaling as u32;
         while i < count {
             let mut quotient = 0u32;
             while gb.bit() {
                 quotient = quotient.wrapping_add(1);
                 if gb.bits_left() <= 0 {
-                    return false;
+                    // Ones up to the end of the data: the code runs past it (no later bit is set).
+                    self.cut = self.cut.min(i);
+                    break;
                 }
             }
             if quotient >= 32 {
@@ -806,6 +830,9 @@ impl WmaLosslessDecoder {
                 .wrapping_sub(self.ave_sum[c] >> shift);
             residue = (residue >> 1) ^ 0u32.wrapping_sub(residue & 1);
             self.residues[c][i] = residue as i32;
+            if gb.exhausted() {
+                self.cut = self.cut.min(i);
+            }
             i += 1;
         }
         true
