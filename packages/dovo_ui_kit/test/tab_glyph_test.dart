@@ -7,7 +7,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 const _background = Color(0xFF000000);
 
-/// The two tab glyphs, selected (primaryLight) and idle (tabIdle), at the tab bar's 22 pt.
+/// The three tab glyphs, selected and idle, at the tab bar's 24 pt and large.
 Widget _sheet() => Directionality(
       textDirection: TextDirection.ltr,
       child: Center(
@@ -20,20 +20,20 @@ Widget _sheet() => Directionality(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  for (final color in const [DovoColors.primaryLight, DovoColors.tabIdle])
+                  for (final selected in const [true, false])
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         for (final kind in DovoTabGlyphKind.values)
                           Padding(
                             padding: const EdgeInsets.all(4),
-                            child: DovoTabGlyph(kind, size: 22, color: color),
+                            child: DovoTabGlyph(kind, size: 24, selected: selected),
                           ),
                         // A large copy to check the shapes.
                         for (final kind in DovoTabGlyphKind.values)
                           Padding(
                             padding: const EdgeInsets.all(4),
-                            child: DovoTabGlyph(kind, size: 72, color: color),
+                            child: DovoTabGlyph(kind, size: 72, selected: selected),
                           ),
                       ],
                     ),
@@ -55,27 +55,27 @@ Future<ui.Image> _capture(WidgetTester tester, Widget child, double size) async 
   return (await tester.runAsync(() => boundary.toImage()))!;
 }
 
-Future<int> _alphaAt(WidgetTester tester, ui.Image image, Offset grid, double size) async {
+/// The RGBA pixel under [grid] (a point on the 24 pt grid).
+Future<List<int>> _pixelAt(WidgetTester tester, ui.Image image, Offset grid, double size) async {
   final data = (await tester.runAsync(() => image.toByteData()))!;
   final x = (grid.dx * size / 24).floor();
   final y = (grid.dy * size / 24).floor();
-  return data.getUint8((y * image.width + x) * 4 + 3);
+  final i = (y * image.width + x) * 4;
+  return [for (var c = 0; c < 4; c++) data.getUint8(i + c)];
 }
 
 void main() {
   testWidgets('the named constructors pick the kind', (tester) async {
     expect(const DovoTabGlyph.library().kind, DovoTabGlyphKind.library);
     expect(const DovoTabGlyph.edit().kind, DovoTabGlyphKind.edit);
+    expect(const DovoTabGlyph.more().kind, DovoTabGlyphKind.more);
   });
 
-  testWidgets('sizes like an Icon and takes the IconTheme colour and size', (tester) async {
+  testWidgets('sizes like an Icon from the IconTheme and passes selected to the painter', (tester) async {
     await tester.pumpWidget(const Directionality(
       textDirection: TextDirection.ltr,
       child: Center(
-        child: IconTheme(
-          data: IconThemeData(size: 20, color: DovoColors.tabIdle),
-          child: DovoTabGlyph.edit(),
-        ),
+        child: IconTheme(data: IconThemeData(size: 20), child: DovoTabGlyph.edit(selected: true)),
       ),
     ));
     expect(tester.getSize(find.byType(DovoTabGlyph)), const Size(20, 20));
@@ -84,7 +84,7 @@ void main() {
           find.descendant(of: find.byType(DovoTabGlyph), matching: find.byType(CustomPaint)),
         )
         .painter! as DovoTabGlyphPainter;
-    expect(painter.color, DovoColors.tabIdle);
+    expect((painter.kind, painter.selected), (DovoTabGlyphKind.edit, true));
   });
 
   testWidgets('is decorative unless labelled', (tester) async {
@@ -102,25 +102,32 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('the fold and the mark are filled and the gap around the mark is cut out', (tester) async {
+  testWidgets('solid gradient shapes with a white mark; red when selected, grey when idle', (tester) async {
     const size = 96.0;
-    final library = await _capture(tester, const DovoTabGlyph.library(color: DovoColors.primaryLight), size);
-    // Inside the fold, inside the play triangle, the page stroke on the left; nothing at the centre.
-    expect(await _alphaAt(tester, library, const Offset(15, 6), size), 255);
-    expect(await _alphaAt(tester, library, const Offset(16, 17.6), size), 255);
-    expect(await _alphaAt(tester, library, const Offset(5, 12), size), greaterThan(200));
-    expect(await _alphaAt(tester, library, const Offset(10, 12), size), 0);
-    // The edge's stroke would reach 18.5,11.4 with its round cap; the gap around the triangle is clear.
-    expect(await _alphaAt(tester, library, const Offset(12.6, 21), size), 0);
+    bool isRed(List<int> p) => p[3] == 255 && p[0] > p[1] + 80 && p[0] > p[2] + 80;
+    bool isGrey(List<int> p) => p[3] == 255 && (p[0] - p[1]).abs() < 6 && (p[1] - p[2]).abs() < 6 && p[0] < 230;
+    bool isWhite(List<int> p) => p[3] == 255 && p.take(3).every((c) => c > 245);
 
-    final edit = await _capture(tester, const DovoTabGlyph.edit(color: DovoColors.primaryLight), size);
-    expect(await _alphaAt(tester, edit, const Offset(15, 6), size), 255);
-    // The pencil's centre and its tip (rotated 45° about 17.5,17.5) are filled.
-    expect(await _alphaAt(tester, edit, const Offset(17.5, 17.5), size), 255);
-    expect(await _alphaAt(tester, edit, const Offset(14.4, 20.4), size), 255);
-    expect(await _alphaAt(tester, edit, const Offset(10, 12), size), 0);
-    library.dispose();
-    edit.dispose();
+    for (final kind in DovoTabGlyphKind.values) {
+      for (final selected in const [true, false]) {
+        final image = await _capture(tester, DovoTabGlyph(kind, selected: selected), size);
+        final reason = '$kind selected: $selected';
+        // The body (left middle of the page or disc) is filled in the gradient.
+        final body = await _pixelAt(tester, image, const Offset(5.5, 12), size);
+        expect(selected ? isRed(body) : isGrey(body), isTrue, reason: '$reason body $body');
+        // Outside the shape (the bottom left corner) is clear.
+        expect((await _pixelAt(tester, image, const Offset(1, 23), size))[3], 0, reason: reason);
+        // The mark is white.
+        final markPoint = switch (kind) {
+          DovoTabGlyphKind.library => const Offset(11.5, 13.2),
+          DovoTabGlyphKind.edit => const Offset(12, 13),
+          DovoTabGlyphKind.more => const Offset(12, 12),
+        };
+        final mark = await _pixelAt(tester, image, markPoint, size);
+        expect(isWhite(mark), isTrue, reason: '$reason mark $mark');
+        image.dispose();
+      }
+    }
   });
 
   testWidgets('selected and idle glyphs (golden)', (tester) async {

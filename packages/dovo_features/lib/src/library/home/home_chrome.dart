@@ -510,7 +510,7 @@ class HomeTabBarItem {
   /// The 20 pt icon (used when [glyph] is null).
   final IconData? icon;
 
-  /// The kit's 22 pt tab glyph (Library, Edit), drawn in the item's state colour.
+  /// The kit's tab glyph (Library, Edit, More), in the brand gradient when [selected].
   final DovoTabGlyphKind? glyph;
 
   /// Opens the destination.
@@ -529,8 +529,8 @@ class HomeTabBarItem {
   final Key? key;
 }
 
-/// The phone tab bar (§8, §10.5): `surface` at 92 % with a 7 % top hairline, 22 pt glyph slots and
-/// 11 pt labels; the selected item is `primaryLight`, idle items `tabIdle`.
+/// The phone tab bar (§8, §10.5): `surface` at 92 % with a 7 % top hairline, [glyphSize] glyph slots
+/// and 11 pt labels; the selected item's label is `primaryLight`, idle labels `tabIdle`.
 class HomePhoneTabBar extends StatelessWidget {
   /// A bar of [items].
   const HomePhoneTabBar({super.key, required this.items});
@@ -540,6 +540,9 @@ class HomePhoneTabBar extends StatelessWidget {
 
   /// The bar's height above the bottom safe area.
   static const double height = 50;
+
+  /// The tab glyphs' slot (the chunky gradient glyphs, owner 2026-12-02).
+  static const double glyphSize = 24;
 
   @override
   Widget build(BuildContext context) {
@@ -599,11 +602,11 @@ class _TabBarButton extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               if (item.glyph case final glyph?)
-                DovoTabGlyph(glyph, size: DovoIconSizes.xl, color: color)
+                DovoTabGlyph(glyph, size: HomePhoneTabBar.glyphSize, selected: item.selected)
               else
-                // The 20 pt icons sit in a 22 pt slot, so every item's label shares one baseline.
+                // The 20 pt icons sit in the glyphs' slot, so every item's label shares one baseline.
                 SizedBox.square(
-                  dimension: DovoIconSizes.xl,
+                  dimension: HomePhoneTabBar.glyphSize,
                   child: Center(child: DovoIcon(item.icon, size: DovoIconSizes.lg, color: color)),
                 ),
               const SizedBox(height: 2),

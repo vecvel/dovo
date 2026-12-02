@@ -441,7 +441,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
       );
 
   /// The phone tab bar (compact widths only): Library · Edit · AI Studio · More, or null when it
-  /// would hold Library alone. Library and Edit use the kit's tab glyphs.
+  /// would hold Library alone. Library, Edit and More use the kit's tab glyphs.
   ///
   /// Under a [DovoPhoneTabShell] (the app's tab roots) the shell draws the bar instead.
   Widget? _phoneTabBar(BuildContext context, {required bool compact}) {
@@ -474,14 +474,14 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
         HomeTabBarItem(
           key: const ValueKey('home-tabbar-more'),
           label: 'More',
-          icon: DovoIcons.more,
+          glyph: DovoTabGlyphKind.more,
           onTap: openMore,
         )
       else if (widget.onOpenSettings case final openSettings?)
         HomeTabBarItem(
           key: const ValueKey('home-tabbar-more'),
           label: 'More',
-          icon: DovoIcons.more,
+          glyph: DovoTabGlyphKind.more,
           tooltip: HomeChromeLabels.settings,
           semanticLabel: 'More: ${HomeChromeLabels.settings}',
           onTap: openSettings,
