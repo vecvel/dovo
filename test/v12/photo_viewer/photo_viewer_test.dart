@@ -393,7 +393,7 @@ void main() {
     await _open(tester, 1);
     await tester.tap(find.byKey(const ValueKey('photo-viewer-info')));
     await tester.pumpAndSettle();
-    expect(find.text('Dovo folder · Imported'), findsOneWidget);
+    expect(find.text('Dovo folder · Library'), findsOneWidget, reason: 'imports land in the Library root');
     expect(find.text('Photos'), findsOneWidget);
     expect(find.text('2.05 KB'), findsOneWidget);
     expect(find.text('HEIC · Live Photo'), findsOneWidget);

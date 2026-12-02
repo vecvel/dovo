@@ -255,15 +255,9 @@ void main() {
     expect(_viewer(tester).swipeLocked, isFalse);
     expect(find.byKey(const ValueKey('photo-viewer-toolbar')), findsOneWidget);
 
-    // Menu also provides quick "Copy text" OCR action.
-    await tester.tap(find.byKey(const ValueKey('photo-viewer-more')));
-    await tester.pumpAndSettle();
-    expect(find.text('Select text'), findsOneWidget);
-    expect(find.text('Copy text'), findsOneWidget);
-    await tester.tap(find.text('Copy text'));
-    await tester.pumpAndSettle();
-    expect(copiedText, 'Menu OCR Copy');
-    await _drain(tester);
+    // Selecting and copying text live on the toolbar's text button only (owner 2026-12-03): this
+    // photo's ⋯ menu held nothing else, so the button is gone.
+    expect(find.byKey(const ValueKey('photo-viewer-more')), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
     await env.dispose();
