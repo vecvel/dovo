@@ -230,18 +230,7 @@ impl OpusCeltDecoder {
         let window = tables::CELT_WINDOW;
         let at = BUFFER_SIZE - n;
         for c in 0..self.channels {
-            comb_filter_copy(
-                &mut etmp,
-                &self.memory[c],
-                at,
-                self.post_period_old,
-                self.post_period,
-                OVERLAP,
-                -self.post_gain_old,
-                -self.post_gain,
-                self.post_tapset_old,
-                self.post_tapset,
-            );
+            comb_filter_copy(&mut etmp, &self.memory[c], at, self.post_period, OVERLAP, -self.post_gain, self.post_tapset);
             for i in 0..(OVERLAP / 2) {
                 self.memory[c][at + i] =
                     window[i] * etmp[OVERLAP - 1 - i] + window[OVERLAP - i - 1] * etmp[i];

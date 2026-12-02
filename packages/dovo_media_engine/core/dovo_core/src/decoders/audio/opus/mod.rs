@@ -11,7 +11,6 @@ pub mod tables;
 
 use self::celt::OpusCeltDecoder;
 use self::celt_bands::celt_exp2;
-use self::celt_transform::comb_filter_copy;
 use self::range::OpusRangeDecoder;
 use self::silk::OpusSilkDecoder;
 use crate::decoders::audio::speakers::{self, ambisonics, ChannelMatrix};
@@ -643,7 +642,6 @@ impl OpusElementaryDecoder {
         };
         self.prev_mode = mode;
         self.prev_redundancy = redundancy && !celt_to_silk;
-        let _ = comb_filter_copy; // helper resides cleanly in celt_transform
         if celt_ok { audio_size as isize } else { -1 }
     }
 
