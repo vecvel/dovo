@@ -58,6 +58,35 @@ Keep the app small: remove old, dead and deprecated code as part of the work, no
 - Every agent round ends with a cleanup pass over what it touched, and reports what it removed and
   the size it saved when that is measurable (app size, cache size).
 
+## Rust core correctness (standing rule from the owner, 2026-12-02)
+
+Applies to every reader and decoder in `packages/dovo_media_engine/core/dovo_core`.
+
+- Write each reader and decoder from its specification. Where none is public, the original decoder's
+  behaviour is the specification. No special cases added only to pass a byte comparison.
+- References, in order: official conformance streams; the original/reference decoder; any other decoder.
+- Bit-exact, never relaxed:
+  - Readers: packet boundaries, extradata, keyframe flags, PTS/DTS, seek points, stream/HDR/channel
+    metadata.
+  - Lossless and fixed-point codecs: syntax, VLC/entropy tables, dequantisation, integer transforms,
+    MV prediction and reference-frame reconstruction, matched to the decoder the encoder targets,
+    even where it departs from the paper spec (otherwise prediction drifts).
+  - Float codecs (MDCT/QMF/SBR/DRC): the spec's conformance bounds; exact gapless priming/padding,
+    channel layout and loudness metadata.
+- On a mismatch, find the root cause first:
+  1. Our bug: fix the maths, parsing or state.
+  2. A proven reference bug in output nothing predicts from (display post-processing, audio output,
+     metadata): keep the correct result, add a unit test proving it, keep bit-exact checks everywhere
+     else, bound the delta (video ≥ 50 dB PSNR, audio ≥ 70 dB SNR) and explain why in the test.
+  3. Real-world encoder quirks: handle them at the parser boundary, never inside DSP kernels.
+- Robustness: validate sizes and ranges once at parse time; inner loops use plain, branch-free
+  arithmetic inside those bounds (wrap or clamp only where the spec says). Bounded allocations,
+  no panics, `catch_unwind` at every FFI entry. On damaged input, resync at the next decodable point.
+- Seeking: once the stream is decodable again, output matches decoding from the start.
+  Output must not depend on thread count.
+- Proof per reader/decoder: conformance or reference tests, a fuzz target, and real-time speed and
+  memory measured on the iPhone. No dead code.
+
 ## Local-only state
 
 - `.freebuff/` holds machine-local Freebuff state (e.g. `project-id`); it is
