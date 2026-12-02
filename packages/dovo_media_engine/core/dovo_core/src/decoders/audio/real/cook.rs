@@ -323,56 +323,40 @@ impl CookDecoder {
         true
     }
 
-    fn unscramble(&mut self, bytes: &[u8]) {
-        self.unscrambled.resize(bytes.len(), 0);
-        for (k, &b) in bytes.iter().enumerate() {
-            self.unscrambled[k] = b ^ SCRAMBLE[k & 3];
-        }
-    }
-
     fn decode_group(&mut self, g_idx: usize, data: &[u8]) -> bool {
-        let halves = self.groups[g_idx].halves;
-        let size = self.groups[g_idx].size;
-        let joint = self.groups[g_idx].joint;
-        let g_channels = self.groups[g_idx].channels;
-        let channel_bits = if halves { size * 8 / 2 } else { size * 8 };
+        let g = &self.groups[g_idx];
+        let (joint, channels) = (g.joint, g.channels);
+        // Two independently coded channels split the group's bytes (and bit budget) in halves.
+        let bits = if g.halves { g.size * 4 } else { g.size * 8 };
+        let part = bits / 8;
         self.coefficients[0].fill(0.0);
         self.coefficients[1].fill(0.0);
-
-        let first_len = (channel_bits / 8).min(data.len());
-        self.unscramble(&data[..first_len]);
-        let buf = std::mem::take(&mut self.unscrambled);
-        let ok = {
-            let mut reader = MsbBits::new(&buf);
-            Self::read_gains(&mut reader, 0, &mut self.groups[g_idx]);
-            if joint {
-                self.decode_joint(&mut reader, g_idx, channel_bits)
-            } else if !self.decode_channel(&mut reader, g_idx, channel_bits, 0) {
-                false
-            } else if g_channels == 2 {
-                let half = size / 2;
-                let end = data.len().min(half + channel_bits / 8);
-                if half > end {
-                    false
-                } else {
-                    let second_bytes: Vec<u8> = data[half..end]
-                        .iter()
-                        .enumerate()
-                        .map(|(k, &b)| b ^ SCRAMBLE[k & 3])
-                        .collect();
-                    let mut second = MsbBits::new(&second_bytes);
-                    Self::read_gains(&mut second, 1, &mut self.groups[g_idx]);
-                    self.decode_channel(&mut second, g_idx, channel_bits, 1)
-                }
+        let mut buf = std::mem::take(&mut self.unscrambled);
+        let mut ok = true;
+        for c in 0..if joint { 1 } else { channels } {
+            let Some(bytes) = data.get(c * part..(c + 1) * part) else {
+                ok = false;
+                break;
+            };
+            buf.clear();
+            buf.extend(bytes.iter().enumerate().map(|(k, &b)| b ^ SCRAMBLE[k & 3]));
+            let mut r = MsbBits::new(&buf);
+            Self::read_gains(&mut r, c, &mut self.groups[g_idx]);
+            ok = if joint {
+                self.decode_joint(&mut r, g_idx, bits)
             } else {
-                true
+                let g = &self.groups[g_idx];
+                decode_spectrum(g, self.samples, &mut self.noise, &mut r, bits, &mut self.coefficients[c])
+            };
+            if !ok {
+                break;
             }
-        };
+        }
         self.unscrambled = buf;
         if !ok {
             return false;
         }
-        for c in 0..g_channels {
+        for c in 0..channels {
             self.synthesize(c, g_idx, if joint { 0 } else { c });
         }
         true
@@ -406,16 +390,14 @@ impl CookDecoder {
         let mut coupling = [0usize; 20];
         let first = COOK_COUPLING_BAND[joint_start] as usize;
         let last = COOK_COUPLING_BAND[subbands - 1] as usize;
+        // The coding flag is present even when no band is coupled (`joint_start == subbands`).
+        let coded = r.bit();
         if first <= last {
-            let coded = r.bit();
             for slot in &mut coupling[first..=last] {
                 if coded {
                     let Some(v) = self.groups[g_idx].coupling.as_ref().and_then(|c| c.read(r)) else {
                         return false;
                     };
-                    if v < 0 {
-                        return false;
-                    }
                     *slot = v as usize;
                 } else {
                     let v = r.read(coupling_bits) as usize;
@@ -426,12 +408,9 @@ impl CookDecoder {
                 }
             }
         }
-        self.joint_buf.fill(0.0);
-        let mut jb = self.joint_buf;
-        if !self.decode_spectrum(r, g_idx, bits, &mut jb) {
+        if !decode_spectrum(&self.groups[g_idx], self.samples, &mut self.noise, r, bits, &mut self.joint_buf) {
             return false;
         }
-        self.joint_buf = jb;
         for band in 0..joint_start {
             for j in 0..BAND_SIZE {
                 self.coefficients[0][band * BAND_SIZE + j] = self.joint_buf[band * 2 * BAND_SIZE + j];
@@ -451,205 +430,6 @@ impl CookDecoder {
             }
         }
         true
-    }
-
-    fn decode_channel(&mut self, r: &mut MsbBits<'_>, g_idx: usize, bits: usize, c: usize) -> bool {
-        let mut buf = self.coefficients[c];
-        let ok = self.decode_spectrum(r, g_idx, bits, &mut buf);
-        self.coefficients[c] = buf;
-        ok
-    }
-
-    fn decode_spectrum(&mut self, r: &mut MsbBits<'_>, g_idx: usize, bits: usize, out: &mut [f32; 1060]) -> bool {
-        let total = self.groups[g_idx].total_subbands;
-        let joint_start = self.groups[g_idx].joint_start;
-        let vector_bits = self.groups[g_idx].vector_bits;
-        let codes = cook_codes();
-
-        let mut quant = [0i32; 53];
-        quant[0] = r.read(6) as i32 - 6;
-        for i in 1..total {
-            let mut table = i;
-            if i >= joint_start * 2 {
-                table -= joint_start;
-            } else {
-                table = (table / 2).max(1);
-            }
-            table = table.min(13);
-            let Some(step) = codes.envelope[table - 1].read(r) else {
-                return false;
-            };
-            quant[i] = quant[i - 1] + step - 12;
-            if quant[i].abs() > 63 {
-                return false;
-            }
-        }
-
-        let vectors = r.read(vector_bits) as usize;
-        let mut category = [0usize; 53];
-        let mut order = [0usize; 128];
-        let slots = 1usize << vector_bits;
-        let bits_left = bits as isize - r.position as isize;
-        self.allocate(total, slots, &quant[..total], bits_left, &mut category[..total], &mut order[..slots]);
-        for &band in &order[..vectors.min(slots)] {
-            category[band] += 1;
-            if category[band] >= COOK_NOISE_LEVEL.len() {
-                category[band] -= 1;
-            }
-        }
-        if category[..total].iter().any(|&c| c > 7) {
-            return false;
-        }
-
-        let mut index = [0usize; BAND_SIZE];
-        let mut sign = [false; BAND_SIZE];
-        let mut exhausted = false;
-        for band in 0..total {
-            let mut cat = category[band];
-            if exhausted {
-                cat = 7;
-            }
-            if cat < 7 && !Self::read_vectors(r, cat, bits, &mut index, &mut sign) {
-                exhausted = true;
-                cat = 7;
-            }
-            if cat >= 7 {
-                index.fill(0);
-                sign.fill(false);
-            }
-            let scale = 2.0f64.powf(quant[band] as f64 / 2.0) as f32;
-            let base = band * BAND_SIZE;
-            for j in 0..BAND_SIZE {
-                let v = if index[j] != 0 {
-                    let val = COOK_CENTROIDS[cat][index[j]];
-                    if sign[j] { -val } else { val }
-                } else {
-                    let val = COOK_NOISE_LEVEL[cat];
-                    if self.noise.negative() { -val } else { val }
-                };
-                out[base + j] = v * scale;
-            }
-        }
-        true
-    }
-
-    fn read_vectors(
-        r: &mut MsbBits<'_>,
-        cat: usize,
-        bits: usize,
-        index: &mut [usize; BAND_SIZE],
-        sign: &mut [bool; BAND_SIZE],
-    ) -> bool {
-        let codes = cook_codes();
-        let per = COOK_VALUES_PER_VECTOR[cat] as usize;
-        let radix = COOK_LARGEST_INDEX[cat] as usize + 1;
-        let count = COOK_VECTORS_PER_BAND[cat] as usize;
-        let mut complete = true;
-        for i in 0..count {
-            let mut value = codes.vector[cat].read(r).unwrap_or(0) as usize;
-            if r.position > bits {
-                value = 0;
-                complete = false;
-            }
-            for j in (0..per).rev() {
-                index[per * i + j] = value % radix;
-                value /= radix;
-            }
-            for j in 0..per {
-                if index[per * i + j] != 0 {
-                    if r.position < bits {
-                        sign[per * i + j] = r.bit();
-                    } else {
-                        complete = false;
-                        sign[per * i + j] = false;
-                    }
-                } else {
-                    sign[per * i + j] = false;
-                }
-            }
-        }
-        complete
-    }
-
-    fn allocate(
-        &self,
-        total: usize,
-        slots: usize,
-        quant: &[i32],
-        available: isize,
-        category: &mut [usize],
-        order: &mut [usize],
-    ) {
-        let mut budget = available as i32;
-        if budget > self.samples as i32 {
-            budget = self.samples as i32 + (budget - self.samples as i32) * 5 / 8;
-        }
-        let clip = |v: i32| -> usize { v.clamp(0, 7) as usize };
-        let mut offset = -32i32;
-        let mut step = 32i32;
-        while step > 0 {
-            let mut used = 0i32;
-            for &q in quant.iter().take(total) {
-                used += COOK_CATEGORY_BITS[clip((step - q + offset) / 2)];
-            }
-            if used >= budget - 32 {
-                offset += step;
-            }
-            step /= 2;
-        }
-        let mut up = [0usize; 53];
-        let mut down = [0usize; 53];
-        let mut used = 0i32;
-        for i in 0..total {
-            let c = clip((offset - quant[i]) / 2);
-            used += COOK_CATEGORY_BITS[c];
-            up[i] = c;
-            down[i] = c;
-        }
-        let mut high = used;
-        let mut low = used;
-        let mut queue = [0usize; 256];
-        let mut tail = slots;
-        let mut head = slots;
-        for _ in 1..slots {
-            if high + low > 2 * budget {
-                let mut best = -999_999i32;
-                let mut pick = None;
-                for i in 0..total {
-                    if up[i] < 7 {
-                        let v = -2 * up[i] as i32 - quant[i] + offset;
-                        if v >= best {
-                            best = v;
-                            pick = Some(i);
-                        }
-                    }
-                }
-                let Some(pick) = pick else { break };
-                queue[tail] = pick;
-                tail += 1;
-                high -= COOK_CATEGORY_BITS[up[pick]] - COOK_CATEGORY_BITS[up[pick] + 1];
-                up[pick] += 1;
-            } else {
-                let mut best = 999_999i32;
-                let mut pick = None;
-                for i in 0..total {
-                    if down[i] > 0 {
-                        let v = -2 * down[i] as i32 - quant[i] + offset;
-                        if v < best {
-                            best = v;
-                            pick = Some(i);
-                        }
-                    }
-                }
-                let Some(pick) = pick else { break };
-                head -= 1;
-                queue[head] = pick;
-                low -= COOK_CATEGORY_BITS[down[pick]] - COOK_CATEGORY_BITS[down[pick] - 1];
-                down[pick] -= 1;
-            }
-        }
-        category[..total].copy_from_slice(&down[..total]);
-        order[..(slots - 1)].copy_from_slice(&queue[head..head + slots - 1]);
     }
 
     fn synthesize(&mut self, c: usize, g_idx: usize, profile: usize) {
@@ -733,4 +513,205 @@ impl AudioDecoder for CookDecoder {
             g.last_gains = [[0; 9]; 2];
         }
     }
+}
+
+/// Decodes one coded spectrum (envelope, bit allocation, vectors, noise fill) of `g` into `out`,
+/// reading at most `bits` bits.
+fn decode_spectrum(
+    g: &Group,
+    samples: usize,
+    noise: &mut NoiseSigns,
+    r: &mut MsbBits<'_>,
+    bits: usize,
+    out: &mut [f32; 1060],
+) -> bool {
+    let total = g.total_subbands;
+    let joint_start = g.joint_start;
+    let vector_bits = g.vector_bits;
+    let codes = cook_codes();
+
+    let mut quant = [0i32; 53];
+    quant[0] = r.read(6) as i32 - 6;
+    for i in 1..total {
+        let mut table = i;
+        if i >= joint_start * 2 {
+            table -= joint_start;
+        } else {
+            table = (table / 2).max(1);
+        }
+        table = table.min(13);
+        let Some(step) = codes.envelope[table - 1].read(r) else {
+            return false;
+        };
+        quant[i] = quant[i - 1] + step - 12;
+        if quant[i].abs() > 63 {
+            return false;
+        }
+    }
+
+    let vectors = r.read(vector_bits) as usize;
+    let mut category = [0usize; 53];
+    let mut order = [0usize; 128];
+    let slots = 1usize << vector_bits;
+    let bits_left = bits as isize - r.position as isize;
+    allocate(samples, total, slots, &quant[..total], bits_left, &mut category[..total], &mut order[..slots]);
+    for &band in &order[..vectors.min(slots)] {
+        category[band] += 1;
+        if category[band] >= COOK_NOISE_LEVEL.len() {
+            category[band] -= 1;
+        }
+    }
+    if category[..total].iter().any(|&c| c > 7) {
+        return false;
+    }
+
+    let mut index = [0usize; BAND_SIZE];
+    let mut sign = [false; BAND_SIZE];
+    let mut exhausted = false;
+    for band in 0..total {
+        let mut cat = category[band];
+        if exhausted {
+            cat = 7;
+        }
+        if cat < 7 && !read_vectors(r, cat, bits, &mut index, &mut sign) {
+            exhausted = true;
+            cat = 7;
+        }
+        if cat >= 7 {
+            index.fill(0);
+            sign.fill(false);
+        }
+        let scale = 2.0f64.powf(quant[band] as f64 / 2.0) as f32;
+        let base = band * BAND_SIZE;
+        for j in 0..BAND_SIZE {
+            let v = if index[j] != 0 {
+                let val = COOK_CENTROIDS[cat][index[j]];
+                if sign[j] { -val } else { val }
+            } else {
+                let val = COOK_NOISE_LEVEL[cat];
+                if noise.negative() { -val } else { val }
+            };
+            out[base + j] = v * scale;
+        }
+    }
+    true
+}
+
+fn read_vectors(
+    r: &mut MsbBits<'_>,
+    cat: usize,
+    bits: usize,
+    index: &mut [usize; BAND_SIZE],
+    sign: &mut [bool; BAND_SIZE],
+) -> bool {
+    let codes = cook_codes();
+    let per = COOK_VALUES_PER_VECTOR[cat] as usize;
+    let radix = COOK_LARGEST_INDEX[cat] as usize + 1;
+    let count = COOK_VECTORS_PER_BAND[cat] as usize;
+    let mut complete = true;
+    for i in 0..count {
+        let mut value = codes.vector[cat].read(r).unwrap_or(0) as usize;
+        if r.position > bits {
+            value = 0;
+            complete = false;
+        }
+        for j in (0..per).rev() {
+            index[per * i + j] = value % radix;
+            value /= radix;
+        }
+        for j in 0..per {
+            if index[per * i + j] != 0 {
+                if r.position < bits {
+                    sign[per * i + j] = r.bit();
+                } else {
+                    complete = false;
+                    sign[per * i + j] = false;
+                }
+            } else {
+                sign[per * i + j] = false;
+            }
+        }
+    }
+    complete
+}
+
+fn allocate(
+    samples: usize,
+    total: usize,
+    slots: usize,
+    quant: &[i32],
+    available: isize,
+    category: &mut [usize],
+    order: &mut [usize],
+) {
+    let mut budget = available as i32;
+    if budget > samples as i32 {
+        budget = samples as i32 + (budget - samples as i32) * 5 / 8;
+    }
+    let clip = |v: i32| -> usize { v.clamp(0, 7) as usize };
+    let mut offset = -32i32;
+    let mut step = 32i32;
+    while step > 0 {
+        let mut used = 0i32;
+        for &q in quant.iter().take(total) {
+            used += COOK_CATEGORY_BITS[clip((step - q + offset) / 2)];
+        }
+        if used >= budget - 32 {
+            offset += step;
+        }
+        step /= 2;
+    }
+    let mut up = [0usize; 53];
+    let mut down = [0usize; 53];
+    let mut used = 0i32;
+    for i in 0..total {
+        let c = clip((offset - quant[i]) / 2);
+        used += COOK_CATEGORY_BITS[c];
+        up[i] = c;
+        down[i] = c;
+    }
+    let mut high = used;
+    let mut low = used;
+    let mut queue = [0usize; 256];
+    let mut tail = slots;
+    let mut head = slots;
+    for _ in 1..slots {
+        if high + low > 2 * budget {
+            let mut best = -999_999i32;
+            let mut pick = None;
+            for i in 0..total {
+                if up[i] < 7 {
+                    let v = -2 * up[i] as i32 - quant[i] + offset;
+                    if v >= best {
+                        best = v;
+                        pick = Some(i);
+                    }
+                }
+            }
+            let Some(pick) = pick else { break };
+            queue[tail] = pick;
+            tail += 1;
+            high -= COOK_CATEGORY_BITS[up[pick]] - COOK_CATEGORY_BITS[up[pick] + 1];
+            up[pick] += 1;
+        } else {
+            let mut best = 999_999i32;
+            let mut pick = None;
+            for i in 0..total {
+                if down[i] > 0 {
+                    let v = -2 * down[i] as i32 - quant[i] + offset;
+                    if v < best {
+                        best = v;
+                        pick = Some(i);
+                    }
+                }
+            }
+            let Some(pick) = pick else { break };
+            head -= 1;
+            queue[head] = pick;
+            low -= COOK_CATEGORY_BITS[down[pick]] - COOK_CATEGORY_BITS[down[pick] - 1];
+            down[pick] -= 1;
+        }
+    }
+    category[..total].copy_from_slice(&down[..total]);
+    order[..(slots - 1)].copy_from_slice(&queue[head..head + slots - 1]);
 }
