@@ -46,7 +46,8 @@ pub trait AudioDecoder: Send {
     fn pre_roll_ns(&self) -> i64 {
         0
     }
-    /// Adjusts an input packet timestamp when packets are laced or buffered across packets.
+    /// The time of the output the last `decode` returned (`frames` per channel), given that
+    /// packet's time: differs where packets are laced or frames are buffered across packets.
     fn output_pts_ns(&mut self, input_pts_ns: i64, _frames: usize) -> i64 {
         input_pts_ns
     }
@@ -112,10 +113,7 @@ pub fn open(track: &Track) -> Option<Box<dyn AudioDecoder>> {
             .as_deref()
             .and_then(vorbis::VorbisDecoder::from_codec_private)
             .map(|d| Box::new(d) as Box<dyn AudioDecoder>),
-        "A_MS/ACM" => track
-            .codec_private
-            .as_deref()
-            .and_then(wma::open_wave_format),
+        "A_MS/ACM" => track.codec_private.as_deref().and_then(open_wave_format),
         "A_OPUS" => opus::OpusMultistreamDecoder::from_track(
             track.codec_private.as_deref(),
             track.channels.max(0) as usize,
@@ -145,4 +143,12 @@ pub fn open(track: &Track) -> Option<Box<dyn AudioDecoder>> {
         "A_SMACKER" => smacker::open(track),
         _ => None,
     }
+}
+
+/// An `A_MS/ACM` track's decoder, chosen by its WAVEFORMATEX's format tag.
+fn open_wave_format(fmt: &[u8]) -> Option<Box<dyn AudioDecoder>> {
+    if fmt.len() >= 2 && crate::io::u16_le(fmt, 0) == crate::codec::riff::ATRAC3_TAG {
+        return real::atrac3::Atrac3Decoder::from_wave_format(fmt).map(|d| Box::new(d) as Box<dyn AudioDecoder>);
+    }
+    wma::open_wave_format(fmt)
 }

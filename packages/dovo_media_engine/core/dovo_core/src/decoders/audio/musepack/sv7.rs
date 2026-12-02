@@ -3,7 +3,9 @@
 use crate::io;
 
 use super::synth::{FRAME_SAMPLES, NoiseGen, PolyphaseSynth, SUBBANDS, SUBBAND_SAMPLES, SYNTH_DELAY};
-use super::tables::{BitCursor, QUANT_OFFSET, SV7_RAW_BITS, requantize_pair, sv7_tables};
+use crate::decoders::audio::bits::MsbBits;
+
+use super::tables::{QUANT_OFFSET, SV7_RAW_BITS, requantize_pair, sv7_tables};
 
 /// Supported Musepack sample rates indexed by the 2-bit header code.
 pub const SAMPLE_RATES: [u32; 4] = [44_100, 48_000, 37_800, 32_000];
@@ -226,15 +228,15 @@ impl Sv7State {
             off += 4;
         }
 
-        let mut bits = BitCursor::new(&swapped, bit_offset);
-        let ok = self.decode_bitstream(&mut bits) && !bits.overrun();
+        let mut bits = MsbBits::with_bounds(&swapped, None, bit_offset.min(swapped.len() * 8));
+        let ok = self.decode_bitstream(&mut bits) && !bits.exhausted();
         let trailing_lfs = if ok
             && self.header.true_gapless
             && self.header.frames > 0
             && self.header.last_frame_samples == 0
             && self.decoded_samples + FRAME_SAMPLES as u64
                 == (self.header.frames as u64) * (FRAME_SAMPLES as u64)
-            && bits.bits_remaining() >= 11
+            && bits.bits_left() >= 11
         {
             Some(bits.read(11) as usize)
         } else {
@@ -289,7 +291,7 @@ impl Sv7State {
         Some(&self.frame_pcm[..valid * self.channels])
     }
 
-    fn decode_bitstream(&mut self, bits: &mut BitCursor<'_>) -> bool {
+    fn decode_bitstream(&mut self, bits: &mut MsbBits<'_>) -> bool {
         let t = sv7_tables();
         let max_band = self.header.max_band;
         let ms_enabled = self.header.ms;
@@ -299,7 +301,7 @@ impl Sv7State {
         self.res_l[0] = bits.read(4) as i32;
         self.res_r[0] = bits.read(4) as i32;
         if self.res_l[0] != 0 || self.res_r[0] != 0 {
-            self.ms_flag[0] = ms_enabled && bits.read_bit();
+            self.ms_flag[0] = ms_enabled && bits.bit();
             max_used = 1;
         } else {
             self.ms_flag[0] = false;
@@ -319,13 +321,13 @@ impl Sv7State {
                 bits.read(4) as i32
             };
             if self.res_l[n] != 0 || self.res_r[n] != 0 {
-                self.ms_flag[n] = ms_enabled && bits.read_bit();
+                self.ms_flag[n] = ms_enabled && bits.bit();
                 max_used = n + 1;
             } else {
                 self.ms_flag[n] = false;
             }
         }
-        if bits.overrun() {
+        if bits.exhausted() {
             return false;
         }
 
@@ -338,7 +340,7 @@ impl Sv7State {
                 self.scfi_r[n] = t.scfi.decode(bits);
             }
         }
-        if bits.overrun() {
+        if bits.exhausted() {
             return false;
         }
 
@@ -353,7 +355,7 @@ impl Sv7State {
                     return false;
                 }
         }
-        if bits.overrun() {
+        if bits.exhausted() {
             return false;
         }
 
@@ -365,7 +367,7 @@ impl Sv7State {
             if !decode_sv7_samples(bits, self.res_r[n], &mut self.q_r[n], &mut self.noise) {
                 return false;
             }
-            if bits.overrun() {
+            if bits.exhausted() {
                 return false;
             }
         }
@@ -374,13 +376,13 @@ impl Sv7State {
 }
 
 #[inline]
-fn read_sv7_dscf(bits: &mut BitCursor<'_>, prev: i32) -> i32 {
+fn read_sv7_dscf(bits: &mut MsbBits<'_>, prev: i32) -> i32 {
     let idx = sv7_tables().dscf.decode(bits);
     if idx != 8 { prev + idx } else { bits.read(6) as i32 }
 }
 
 #[inline]
-fn decode_sv7_scf(bits: &mut BitCursor<'_>, scf: &mut [i32; 3], scfi: i32) -> bool {
+fn decode_sv7_scf(bits: &mut MsbBits<'_>, scf: &mut [i32; 3], scfi: i32) -> bool {
     match scfi {
         1 => {
             scf[0] = read_sv7_dscf(bits, scf[2]);
@@ -413,7 +415,7 @@ fn decode_sv7_scf(bits: &mut BitCursor<'_>, scf: &mut [i32; 3], scfi: i32) -> bo
 }
 
 fn decode_sv7_samples(
-    bits: &mut BitCursor<'_>,
+    bits: &mut MsbBits<'_>,
     res: i32,
     q: &mut [i32; SUBBAND_SAMPLES],
     noise: &mut NoiseGen,

@@ -33,6 +33,29 @@ pub fn open(track: &Track) -> Option<Box<dyn AudioDecoder>> {
     AmrDecoder::new(wideband, channels).map(|d| Box::new(d) as Box<dyn AudioDecoder>)
 }
 
+/// Reads MSB-first fields from a frame's parameter bits, held one bit per byte in parameter order
+/// after unpacking from storage order (not a packed bitstream); zeros past the end.
+pub(crate) struct ParamBits<'a> {
+    bits: &'a [u8],
+    at: usize,
+}
+
+impl<'a> ParamBits<'a> {
+    pub(crate) fn new(bits: &'a [u8]) -> Self {
+        Self { bits, at: 0 }
+    }
+
+    pub(crate) fn read(&mut self, n: usize) -> i16 {
+        let mut v = 0i16;
+        for _ in 0..n {
+            let b = self.bits.get(self.at).map_or(0, |&b| b as i16);
+            v = (v << 1) | b;
+            self.at += 1;
+        }
+        v
+    }
+}
+
 /// Opens a container reader for raw `.amr` / `.awb` storage files.
 pub fn open_reader(source: Source, ext: &str) -> Option<Box<dyn Reader>> {
     reader::open_reader(source, ext)
@@ -189,14 +212,9 @@ impl AmrFrameDecoder {
 
     /// Reads fields of `widths` bits MSB-first from parameter bits into `dst`.
     fn read_fields(&self, widths: &[i16], dst: &mut [i16; 60]) -> usize {
-        let mut at = 0usize;
-        for (i, &w) in widths.iter().enumerate() {
-            let mut v = 0i16;
-            for _ in 0..w {
-                v = (v << 1) | self.bits[at] as i16;
-                at += 1;
-            }
-            dst[i] = v;
+        let mut r = ParamBits::new(&self.bits);
+        for (slot, &w) in dst.iter_mut().zip(widths) {
+            *slot = r.read(w as usize);
         }
         widths.len()
     }

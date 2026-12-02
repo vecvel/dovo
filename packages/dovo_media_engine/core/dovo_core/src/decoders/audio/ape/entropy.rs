@@ -6,6 +6,7 @@
 //!   (`k - 1` raw bits for 3.90–3.98, pivot division for 3.99).
 
 use super::tables::{CUMULATIVE_BEFORE_398, CUMULATIVE_FROM_398};
+use crate::decoders::audio::bits::MsbBits;
 
 /// A frame's little-endian 32-bit words byte-swapped into coding order, with zero tail padding.
 pub struct ApeFrameBytes {
@@ -69,6 +70,11 @@ impl ApeFrameBytes {
     fn slice(&self) -> &[u8] {
         &self.buf[..self.count + Self::PADDING]
     }
+
+    /// An MSB-first reader over the coded data (streams before 3.90), starting at `bit`.
+    pub fn bits(&self, bit: usize) -> MsbBits<'_> {
+        MsbBits::with_bounds(self.slice(), Some(self.count * 8), bit)
+    }
 }
 
 impl Default for ApeFrameBytes {
@@ -77,81 +83,25 @@ impl Default for ApeFrameBytes {
     }
 }
 
-/// MSB-first bit reader over `ApeFrameBytes` (streams before 3.90).
-pub struct ApeBitReader<'a> {
-    buf: &'a [u8],
-    limit: isize,
-    last_load: usize,
-    position: usize,
-}
-
-impl<'a> ApeBitReader<'a> {
-    pub fn new(bytes: &'a ApeFrameBytes, bit: usize) -> Self {
-        let count = bytes.count();
-        Self {
-            buf: bytes.slice(),
-            limit: (count * 8) as isize,
-            last_load: count + ApeFrameBytes::PADDING - 8,
-            position: bit,
+/// Counts zeros up to and consuming a terminating 1 bit, bounded by the coded data's end.
+#[inline]
+fn unary(r: &mut MsbBits<'_>) -> u32 {
+    let room = r.bits_left();
+    let mut count: isize = 0;
+    while count < room {
+        let zeros = r.peek(32).leading_zeros() as isize;
+        if count + zeros >= room {
+            r.skip((room - count) as usize);
+            return room as u32;
         }
-    }
-
-    #[inline]
-    pub fn bits_left(&self) -> isize {
-        self.limit - self.position as isize
-    }
-
-    /// The next 32 bits without advancing (zeros past the buffer).
-    #[inline]
-    pub fn peek32(&self) -> u32 {
-        let byte = self.position >> 3;
-        if byte > self.last_load {
-            return 0;
+        if zeros < 32 {
+            r.skip((zeros + 1) as usize);
+            return (count + zeros) as u32;
         }
-        let w = u64::from_be_bytes([
-            self.buf[byte],
-            self.buf[byte + 1],
-            self.buf[byte + 2],
-            self.buf[byte + 3],
-            self.buf[byte + 4],
-            self.buf[byte + 5],
-            self.buf[byte + 6],
-            self.buf[byte + 7],
-        ]);
-        ((w << (self.position & 7)) >> 32) as u32
+        r.skip(32);
+        count += 32;
     }
-
-    /// Reads `n` bits (0..=32).
-    #[inline]
-    pub fn read(&mut self, n: usize) -> u32 {
-        if n == 0 || n > 32 {
-            return 0;
-        }
-        let v = self.peek32() >> (32 - n);
-        self.position += n;
-        v
-    }
-
-    /// Counts leading zeros up to and consuming a terminating 1 bit, bounded by the data end.
-    #[inline]
-    pub fn unary(&mut self) -> u32 {
-        let room = self.bits_left();
-        let mut count: isize = 0;
-        while count < room {
-            let zeros = self.peek32().leading_zeros() as isize;
-            if count + zeros >= room {
-                self.position += (room - count) as usize;
-                return room as u32;
-            }
-            if zeros < 32 {
-                self.position += (zeros + 1) as usize;
-                return (count + zeros) as u32;
-            }
-            self.position += 32;
-            count += 32;
-        }
-        count.max(0) as u32
-    }
+    count.max(0) as u32
 }
 
 /// 32-bit range decoder used by Monkey's Audio streams from 3.90 onward.
@@ -303,7 +253,7 @@ impl Default for ApeRiceTracker {
 /// Entropy state for one frame (retained across runs within a 3.93+ frame).
 pub struct ApeEntropy<'a> {
     version: u16,
-    bits: ApeBitReader<'a>,
+    bits: MsbBits<'a>,
     range: ApeRangeReader<'a>,
     first: ApeRiceTracker,
     second: ApeRiceTracker,
@@ -311,7 +261,7 @@ pub struct ApeEntropy<'a> {
 }
 
 impl<'a> ApeEntropy<'a> {
-    pub fn new(version: u16, bits: ApeBitReader<'a>, range: ApeRangeReader<'a>) -> Self {
+    pub fn new(version: u16, bits: MsbBits<'a>, range: ApeRangeReader<'a>) -> Self {
         Self {
             version,
             bits,
@@ -492,12 +442,12 @@ impl<'a> ApeEntropy<'a> {
     /// 3.86–3.89 value: unary quotient, `k` raw bits, then single-step `k` update.
     #[inline]
     fn step_value(
-        r: &mut ApeBitReader<'_>,
+        r: &mut MsbBits<'_>,
         rice: &mut ApeRiceTracker,
         widen: bool,
         failed: &mut bool,
     ) -> i32 {
-        let mut q = r.unary();
+        let mut q = unary(r);
         if widen && q >= 16 {
             rice.k = rice.k.wrapping_add(4 * (q / 16));
             q %= 16;
@@ -524,8 +474,8 @@ impl<'a> ApeEntropy<'a> {
 
     /// Pre-3.86 code: unary quotient and `k` raw bits.
     #[inline]
-    fn code(r: &mut ApeBitReader<'_>, k: u32) -> u32 {
-        let q = r.unary();
+    fn code(r: &mut MsbBits<'_>, k: u32) -> u32 {
+        let q = unary(r);
         if k > 0 {
             q.wrapping_shl(k) | r.read(k as usize)
         } else {

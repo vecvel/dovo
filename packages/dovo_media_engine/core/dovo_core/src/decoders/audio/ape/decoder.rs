@@ -1,6 +1,6 @@
 //! Monkey's Audio (`A_APE`) software audio decoder outputting interleaved `f32` PCM.
 
-use super::entropy::{ApeBitReader, ApeEntropy, ApeFrameBytes, ApeRangeReader};
+use super::entropy::{ApeEntropy, ApeFrameBytes, ApeRangeReader};
 use super::prediction::{ApeAdaptiveStage, ApeModernPredictor, old_frame};
 use super::reader::ApeStreamInfo;
 use super::tables::FILTER_STAGES;
@@ -116,9 +116,9 @@ impl ApeDecoder {
             // The range coder's first byte carries nothing.
             let mut range = ApeRangeReader::new(&self.bytes, at + 1);
             range.begin();
-            ApeEntropy::new(self.version, ApeBitReader::new(&self.bytes, 0), range)
+            ApeEntropy::new(self.version, self.bytes.bits(0), range)
         } else {
-            let mut bits = ApeBitReader::new(&self.bytes, first_bit);
+            let mut bits = self.bytes.bits(first_bit);
             let crc = bits.read(32);
             if self.version > 3820 && (crc & 0x8000_0000) != 0 {
                 flags = bits.read(32);

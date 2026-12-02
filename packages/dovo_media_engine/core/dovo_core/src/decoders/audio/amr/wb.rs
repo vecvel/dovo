@@ -6,6 +6,7 @@
 //! double precision, followed by de-emphasis, a 50 Hz high-pass, 5/4 resampling to 16 kHz, and
 //! synthesis of the 6.4-7 kHz high band.
 
+use super::ParamBits;
 use super::fixed::*;
 use super::wb_tables as t;
 
@@ -72,27 +73,6 @@ impl ComfortNoise {
             dither: false,
             vad_history: 0,
         }
-    }
-}
-
-struct BitReader<'a> {
-    bits: &'a [u8],
-    at: usize,
-}
-
-impl<'a> BitReader<'a> {
-    fn new(bits: &'a [u8]) -> Self {
-        Self { bits, at: 0 }
-    }
-
-    fn read(&mut self, n: usize) -> i16 {
-        let mut v = 0i16;
-        for _ in 0..n {
-            let b = if self.at < self.bits.len() { self.bits[self.at] as i16 } else { 0 };
-            v = (v << 1) | b;
-            self.at += 1;
-        }
-        v
     }
 }
 
@@ -276,7 +256,7 @@ impl AmrWbSpeechDecoder {
         bits: &[u8],
         out: &mut [i16; FRAME_LENGTH],
     ) {
-        let mut reader = BitReader::new(bits);
+        let mut reader = ParamBits::new(bits);
         out.fill(0);
         let nbits = MODE_BITS[mode.min(8)];
         let state = self.receive_state(kind);
@@ -1150,7 +1130,7 @@ impl AmrWbSpeechDecoder {
         state: AmrSynthesisState,
         excitation: &mut [i16; CORE],
         isf: &mut [i16; ORDER],
-        reader: &mut BitReader<'_>,
+        reader: &mut ParamBits<'_>,
     ) {
         if self.cn.hangover_added && self.cn.sid_frame {
             let mut at = self.cn.history_at + 1;
@@ -1465,7 +1445,7 @@ fn predict_long_term(exc: &mut [i16], start: usize, lag: i16, lag_frac: i16) {
     }
 }
 
-fn read_codebook(r: &mut BitReader<'_>, nbits: usize) -> [i16; SUBFRAME] {
+fn read_codebook(r: &mut ParamBits<'_>, nbits: usize) -> [i16; SUBFRAME] {
     let mut code = [0i16; SUBFRAME];
     if nbits <= 132 {
         let index = r.read(12) as usize;

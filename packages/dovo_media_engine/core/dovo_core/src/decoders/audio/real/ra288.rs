@@ -144,17 +144,19 @@ impl AudioDecoder for RealAudio288Decoder {
     fn frames_per_packet(&self) -> usize {
         160
     }
+    /// Decodes the packet's frames; an empty packet is one lost frame (its bytes never arrived),
+    /// concealed by running the synthesis on silence, so the filters ring down and keep adapting.
     fn decode(&mut self, packet: &[u8]) -> Option<&[f32]> {
-        let frames = packet.len() / FRAME_BYTES;
+        let lost = packet.is_empty();
+        let frames = if lost { 1 } else { packet.len() / FRAME_BYTES };
         if frames == 0 {
             return None;
         }
         self.pcm_out.resize(frames * 160, 0.0);
         for f in 0..frames {
-            let mut r = LsbBits::new(&packet[f * FRAME_BYTES..(f + 1) * FRAME_BYTES]);
+            let mut r = LsbBits::new(if lost { &[] } else { &packet[f * FRAME_BYTES..(f + 1) * FRAME_BYTES] });
             for i in 0..32 {
-                let level = R288_GAIN[r.int(3)];
-                let shape = r.int(6 + (i & 1));
+                let (level, shape) = if lost { (0.0, 0) } else { (R288_GAIN[r.int(3)], r.int(6 + (i & 1))) };
                 self.vector(level, shape);
                 self.pcm_out[f * 160 + i * 5..f * 160 + i * 5 + 5].copy_from_slice(&self.speech[106..111]);
                 if (i & 7) == 3 {
@@ -192,5 +194,41 @@ impl AudioDecoder for RealAudio288Decoder {
         self.gains = [0.0; 38];
         self.gain_recursive = [0.0; 11];
         self.gain_lpc = [0.0; 10];
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A lost frame (an empty packet) is one frame of the synthesis ringing down.
+    #[test]
+    fn lost_frames_are_concealed() {
+        let header = RealAudioHeader {
+            version: 4,
+            four_cc: "28_8".into(),
+            interleaver: "Int4".into(),
+            flavor: 0,
+            coded_frame_size: FRAME_BYTES,
+            sub_packet_height: 12,
+            frame_size: 228,
+            sub_packet_size: 0,
+            sample_rate: 8000,
+            sample_bits: 16,
+            channels: 1,
+            config: Vec::new(),
+            length: 0,
+        };
+        let mut d = RealAudio288Decoder::new(&header).unwrap();
+        let frame: Vec<u8> = (0..FRAME_BYTES).map(|k| (k * 53 + 7) as u8).collect();
+        for _ in 0..10 {
+            d.decode(&frame).unwrap();
+        }
+        for _ in 0..10 {
+            let out = d.decode(&[]).unwrap();
+            assert_eq!(out.len(), 160);
+            assert!(out.iter().all(|v| v.is_finite()));
+        }
+        assert_eq!(d.decode(&frame).unwrap().len(), 160);
     }
 }

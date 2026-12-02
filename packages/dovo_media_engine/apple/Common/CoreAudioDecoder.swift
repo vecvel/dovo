@@ -122,7 +122,7 @@ final class CoreAudioDecoder: NativePcmDecoder {
   }
 
   /// The integer PCM of one packet, bit-exact for lossless codecs: interleaved Int32 with each
-  /// sample's top bit at bit 31, and its channel count. Nil when the packet decodes to nothing or
+  /// sample's top bit at bit 31, and its channel count ([outputFormat] follows its layout). Nil when the packet decodes to nothing or
   /// the decoder has no integer output ([integerBits]); decode a stream through this or
   /// [decode], not both.
   func decodeIntegers(_ packet: Data) -> (samples: [Int32], channels: Int)? {
@@ -131,13 +131,36 @@ final class CoreAudioDecoder: NativePcmDecoder {
       dovo_audio_decoder_decode_i32(handle, raw.bindMemory(to: UInt8.self).baseAddress, packet.count, &frames, &ch)
     }
     guard let ptr, frames > 0, ch > 0 else { return nil }
+    _ = formatMatches(bufferChannels: ch)
     return (Array(UnsafeBufferPointer(start: ptr, count: frames * ch)), ch)
+  }
+
+  /// Dynamic range compression profiles of [setLoudness].
+  enum DynamicRange: Int32 {
+    case low = 0
+    case medium = 1
+    case high = 2
+  }
+
+  /// The programme loudness (LKFS) the stream's metadata states (DTS:X), once decoding has read
+  /// it; nil when it states none.
+  var statedLoudness: Double? {
+    let lkfs = dovo_audio_decoder_stated_loudness(handle)
+    return lkfs.isNaN ? nil : lkfs
+  }
+
+  /// Normalises the loudness to `targetLkfs` and compresses the dynamic range with `dynamicRange`,
+  /// driven by the stream's loudness metadata for codecs that carry it; nil turns each off (the
+  /// default: the stream as mastered).
+  func setLoudness(targetLkfs: Double?, dynamicRange: DynamicRange?) {
+    dovo_audio_decoder_set_loudness(handle, targetLkfs ?? .nan, dynamicRange?.rawValue ?? -1)
   }
 
   /// [drain] for [decodeIntegers].
   func drainIntegers() -> (samples: [Int32], channels: Int)? {
     var frames = 0, ch = 0
     guard let ptr = dovo_audio_decoder_drain_i32(handle, &frames, &ch), frames > 0, ch > 0 else { return nil }
+    _ = formatMatches(bufferChannels: ch)
     return (Array(UnsafeBufferPointer(start: ptr, count: frames * ch)), ch)
   }
 }

@@ -1133,17 +1133,8 @@ impl MatroskaReader {
             }
             let pts = io::add(base_pts, io::mul(i as i64, frame_ns.unwrap_or(0)));
             if let Some(interleave) = self.real_audio.get_mut(&number) {
-                let ns = interleave.header.frame_duration_ns();
-                for (fdata, ftime) in interleave.add(&data, pts, false) {
-                    self.pending.push_back(Packet {
-                        track: number,
-                        pts_ns: ftime,
-                        duration_ns: (ns > 0).then_some(ns),
-                        keyframe: true,
-                        data: fdata,
-                        ..Default::default()
-                    });
-                }
+                let frames = interleave.add(&data, pts, false);
+                self.pending.extend(real_audio_packets(number, interleave, frames));
                 continue;
             }
             let duration = if frame_count == 1 { block_duration_ns.or(frame_ns) } else { frame_ns };
@@ -1184,6 +1175,68 @@ impl MatroskaReader {
         }
         Some((value, length))
     }
+
+    /// The next packet read from the clusters; None at the end of the data.
+    fn read_packet(&mut self) -> Option<Packet> {
+        if let Some(p) = self.pending.pop_front() {
+            return Some(p);
+        }
+        while self.position < self.segment_end {
+            if let Some(end) = self.cluster_end
+                && self.position >= end {
+                    self.cluster_end = None;
+                }
+            let e = match self.element(self.position) {
+                Some(e) if self.is_plausible(e) => e,
+                _ => {
+                    let next = self.next_cluster(self.position)?;
+                    self.segment_end = self.source.size();
+                    self.cluster_end = None;
+                    self.position = next;
+                    continue;
+                }
+            };
+            match e.id {
+                id::CLUSTER => {
+                    self.cluster_timestamp = 0;
+                    self.cluster_end = e.end().map(|x| x.min(self.source.size()));
+                    self.position = e.data_start;
+                    continue;
+                }
+                id::CLUSTER_TIMESTAMP => self.cluster_timestamp = self.uint(e) as i64,
+                id::SIMPLE_BLOCK => {
+                    if let Some(size) = e.size {
+                        self.read_block(e.data_start, size, true, None, None, 0, None);
+                    }
+                }
+                id::BLOCK_GROUP => self.read_block_group(e),
+                _ => {}
+            }
+            let end = e.end()?;
+            self.position = end;
+            if let Some(p) = self.pending.pop_front() {
+                return Some(p);
+            }
+        }
+        None
+    }
+}
+
+/// A RealAudio deinterleaver's frames (an empty one: lost) as packets of track `number`.
+fn real_audio_packets(
+    number: i64,
+    interleave: &RealAudioDeinterleaver,
+    frames: Vec<(Vec<u8>, i64)>,
+) -> impl Iterator<Item = Packet> + use<> {
+    let ns = interleave.header.frame_duration_ns();
+    frames.into_iter().map(move |(data, pts_ns)| Packet {
+        track: number,
+        pts_ns,
+        duration_ns: (ns > 0).then_some(ns),
+        keyframe: true,
+        data,
+        ..Default::default()
+    })
 }
 
 impl Reader for MatroskaReader {
@@ -1229,47 +1282,19 @@ impl Reader for MatroskaReader {
     }
 
     fn next_packet(&mut self) -> Option<Packet> {
-        if let Some(p) = self.pending.pop_front() {
-            return Some(p);
-        }
-        while self.position < self.segment_end {
-            if let Some(end) = self.cluster_end
-                && self.position >= end {
-                    self.cluster_end = None;
+        self.read_packet().or_else(|| {
+            // At the end: RealAudio interleave blocks left incomplete (a flushed deinterleaver
+            // holds nothing, so later calls end here too).
+            let mut numbers: Vec<i64> = self.real_audio.keys().copied().collect();
+            numbers.sort_unstable();
+            for number in numbers {
+                if let Some(interleave) = self.real_audio.get_mut(&number) {
+                    let frames = interleave.flush();
+                    self.pending.extend(real_audio_packets(number, interleave, frames));
                 }
-            let e = match self.element(self.position) {
-                Some(e) if self.is_plausible(e) => e,
-                _ => {
-                    let next = self.next_cluster(self.position)?;
-                    self.segment_end = self.source.size();
-                    self.cluster_end = None;
-                    self.position = next;
-                    continue;
-                }
-            };
-            match e.id {
-                id::CLUSTER => {
-                    self.cluster_timestamp = 0;
-                    self.cluster_end = e.end().map(|x| x.min(self.source.size()));
-                    self.position = e.data_start;
-                    continue;
-                }
-                id::CLUSTER_TIMESTAMP => self.cluster_timestamp = self.uint(e) as i64,
-                id::SIMPLE_BLOCK => {
-                    if let Some(size) = e.size {
-                        self.read_block(e.data_start, size, true, None, None, 0, None);
-                    }
-                }
-                id::BLOCK_GROUP => self.read_block_group(e),
-                _ => {}
             }
-            let end = e.end()?;
-            self.position = end;
-            if let Some(p) = self.pending.pop_front() {
-                return Some(p);
-            }
-        }
-        None
+            self.pending.pop_front()
+        })
     }
 
     fn capabilities(&self) -> u32 {
