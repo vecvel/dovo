@@ -138,8 +138,9 @@ const List<BundledLicenseNotice> dovoBundledNotices = [
         'tables from it (the H.263 version 2 tables of RealVideo 2.0, RealVideo 1.0\'s DC code, the coded block '
         'pattern, coefficient, intra mode and macroblock type codes of RealVideo 3.0/4.0, and their deblocking '
         'tables), and Dovo\'s Cook, ATRAC3, RealAudio 14.4, RealAudio 28.8 and Sipro decoders use its number '
-        'tables (codebooks, quantizer, gain and window tables); these decoders were written with reference to '
-        'FFmpeg\'s RealMedia decoders. FFmpeg (https://ffmpeg.org) is licensed under the LGPLv2.1; its source '
+        'tables (codebooks, quantizer, gain and window tables, and Cook\'s noise-fill sign sequence); these '
+        'decoders were written with reference to FFmpeg\'s RealMedia decoders. FFmpeg (https://ffmpeg.org) is '
+        'licensed under the LGPLv2.1; its source '
         'can be downloaded at https://ffmpeg.org/download.html. The source of Dovo\'s files derived from it is '
         'available on request.\n\n'
         'Copyright © the FFmpeg developers.\n\n$_lgplTerms',
