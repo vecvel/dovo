@@ -540,7 +540,10 @@ mod cases {
 
     #[test]
     fn real_audio_matches_reference() {
-        lossy_s16("real/ra_cook.rm", "real/ra_cook.pcm", &["FL", "FR"], 70.0);
+        // Cook's noise fill follows the reference's sign sequence, so the whole decode (noise
+        // floor included) lands within one LSB of the reference: held at 100 dB, not the float
+        // bound, so a drift in the noise signs or allocation shows.
+        lossy_s16("real/ra_cook.rm", "real/ra_cook.pcm", &["FL", "FR"], 100.0);
         lossy_s16("real/ra_288.rm", "real/ra_288.pcm", &["FC"], 70.0);
         lossy_s16("real/ra4_288.ra", "real/ra4_288.pcm", &["FC"], 70.0);
         for rate in ["16k", "5k0", "6k5", "8k5"] {
@@ -695,6 +698,7 @@ mod cases {
             "fate-suite/wmapro/Beethovens_9th-1_small.wma",
             "fate-suite/lossless-audio/master_audio_2.0_24bit.wma",
             "fate-suite/vorbis/moog_small.ogg",
+            "real/ra_cook.rm",
         ] {
             assert_seek_aligned(rel);
         }
