@@ -77,9 +77,11 @@ pub mod classic;
 #[cfg(test)]
 pub(crate) mod conformance;
 pub mod indeo45;
+pub mod intrax8;
 pub mod mjpeg;
 pub mod mpeg2;
 pub mod mpeg4;
+pub mod msb;
 pub mod real;
 pub mod svq3;
 pub mod theora;
