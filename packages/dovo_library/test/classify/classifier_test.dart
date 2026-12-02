@@ -107,7 +107,7 @@ void main() {
       for (final ext in ['mxf', 'wtv', 'dvr-ms', 'h264', '264', 'hevc', 'vvc', 'ivf', 'obu', 'y4m', 'm2v', 'vc1', 'rcv', 'h263', 'dv', 'bk2']) {
         expect(classify(fileName: 'clip.$ext').kind, FileKind.video, reason: ext);
       }
-      for (final ext in ['ac3', 'eac3', 'dts', 'thd', 'mlp', 'caf', 'w64', 'rf64', 'aifc', 'amr', 'awb', 'ape', 'wv']) {
+      for (final ext in ['ac3', 'eac3', 'dts', 'thd', 'mlp', 'caf', 'w64', 'rf64', 'aifc', 'amr', 'awb', 'ape', 'wv', 'at3', 'oma', 'aa3']) {
         expect(classify(fileName: 'song.$ext').kind, FileKind.audio, reason: ext);
       }
     });

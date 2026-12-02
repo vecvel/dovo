@@ -179,12 +179,14 @@ const List<TypeRow> typeTable = [
       'com.real.realaudio',
       'com.vecvel.dovo.raw-audio',
       'com.vecvel.dovo.lossless-audio',
+      'com.vecvel.dovo.atrac-audio',
     },
     mimes: {'application/ogg'},
     mimePrefixes: {'audio/'},
     extensions: {
       'mp3', 'm4a', 'aac', 'wav', 'aif', 'aiff', 'flac', 'ogg', 'oga', 'opus', 'wma', 'aifc', 'caf', 'w64', 'rf64', //
-      'ac3', 'eac3', 'ec3', 'dts', 'mlp', 'thd', 'ra', 'amr', 'awb', 'ape', 'wv', 'tta', 'mpc', 'dsf', 'dff',
+      'ac3', 'eac3', 'ec3', 'dts', 'mlp', 'thd', 'ra', 'amr', 'awb', 'ape', 'wv', 'tta', 'mpc', 'dsf', 'dff', //
+      'at3', 'oma', 'aa3',
     },
   ),
   TypeRow(
