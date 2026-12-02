@@ -1,0 +1,683 @@
+# Fuzz targets for dovo_core's readers and decoders (cargo-fuzz, nightly). Its own workspace, so
+# the core's stable build and tests never see it. See README.md.
+[package]
+name = "dovo_core_fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+members = ["."]
+
+[dependencies]
+dovo_core = { path = "../dovo_core" }
+libfuzzer-sys = { version = "0.4", optional = true }
+
+[features]
+default = ["libfuzzer-sys"]
+
+[profile.release]
+debug = 1
+overflow-checks = true
+panic = "unwind"
+
+# Targets (gen-targets.sh)
+
+[[bin]]
+name = "audio_amr"
+path = "fuzz_targets/audio_amr.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "audio_ape"
+path = "fuzz_targets/audio_ape.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "audio_atrac3"
+path = "fuzz_targets/audio_atrac3.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "audio_bink"
+path = "fuzz_targets/audio_bink.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "audio_cook"
+path = "fuzz_targets/audio_cook.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "audio_dsd"
+path = "fuzz_targets/audio_dsd.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "audio_dts"
+path = "fuzz_targets/audio_dts.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "audio_dts_uhd"
+path = "fuzz_targets/audio_dts_uhd.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "audio_mpeg12"
+path = "fuzz_targets/audio_mpeg12.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "audio_musepack"
+path = "fuzz_targets/audio_musepack.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "audio_opus"
+path = "fuzz_targets/audio_opus.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "audio_pcm"
+path = "fuzz_targets/audio_pcm.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "audio_ra144"
+path = "fuzz_targets/audio_ra144.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "audio_ra288"
+path = "fuzz_targets/audio_ra288.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "audio_sipro"
+path = "fuzz_targets/audio_sipro.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "audio_smacker"
+path = "fuzz_targets/audio_smacker.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "audio_truehd"
+path = "fuzz_targets/audio_truehd.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "audio_tta"
+path = "fuzz_targets/audio_tta.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "audio_vorbis"
+path = "fuzz_targets/audio_vorbis.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "audio_wavpack"
+path = "fuzz_targets/audio_wavpack.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "audio_wma"
+path = "fuzz_targets/audio_wma.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "audio_wmalossless"
+path = "fuzz_targets/audio_wmalossless.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "audio_wmapro"
+path = "fuzz_targets/audio_wmapro.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "audio_wmavoice"
+path = "fuzz_targets/audio_wmavoice.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reader_amr"
+path = "fuzz_targets/reader_amr.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reader_ape"
+path = "fuzz_targets/reader_ape.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reader_asf"
+path = "fuzz_targets/reader_asf.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reader_avi"
+path = "fuzz_targets/reader_avi.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reader_bink"
+path = "fuzz_targets/reader_bink.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reader_dsd"
+path = "fuzz_targets/reader_dsd.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reader_dv"
+path = "fuzz_targets/reader_dv.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reader_elementary"
+path = "fuzz_targets/reader_elementary.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reader_elementary_audio"
+path = "fuzz_targets/reader_elementary_audio.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reader_elementary_video"
+path = "fuzz_targets/reader_elementary_video.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reader_flv"
+path = "fuzz_targets/reader_flv.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reader_matroska"
+path = "fuzz_targets/reader_matroska.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reader_mp4"
+path = "fuzz_targets/reader_mp4.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reader_mpeg_ps"
+path = "fuzz_targets/reader_mpeg_ps.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reader_mpeg_ts"
+path = "fuzz_targets/reader_mpeg_ts.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reader_musepack"
+path = "fuzz_targets/reader_musepack.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reader_mxf"
+path = "fuzz_targets/reader_mxf.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reader_ogg"
+path = "fuzz_targets/reader_ogg.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reader_pcm_files"
+path = "fuzz_targets/reader_pcm_files.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reader_real_media"
+path = "fuzz_targets/reader_real_media.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reader_smacker"
+path = "fuzz_targets/reader_smacker.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reader_tta"
+path = "fuzz_targets/reader_tta.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reader_wavpack"
+path = "fuzz_targets/reader_wavpack.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reader_wtv"
+path = "fuzz_targets/reader_wtv.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_bink"
+path = "fuzz_targets/video_bink.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_cineform"
+path = "fuzz_targets/video_cineform.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_cinepak"
+path = "fuzz_targets/video_cinepak.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_dnxhd"
+path = "fuzz_targets/video_dnxhd.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_dv"
+path = "fuzz_targets/video_dv.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_ffv1"
+path = "fuzz_targets/video_ffv1.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_flv1"
+path = "fuzz_targets/video_flv1.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_h263"
+path = "fuzz_targets/video_h263.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_huffyuv"
+path = "fuzz_targets/video_huffyuv.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_indeo3"
+path = "fuzz_targets/video_indeo3.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_indeo4"
+path = "fuzz_targets/video_indeo4.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_indeo5"
+path = "fuzz_targets/video_indeo5.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_magicyuv"
+path = "fuzz_targets/video_magicyuv.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_mjpeg"
+path = "fuzz_targets/video_mjpeg.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_mpeg2"
+path = "fuzz_targets/video_mpeg2.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_mpeg4"
+path = "fuzz_targets/video_mpeg4.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_msmpeg4"
+path = "fuzz_targets/video_msmpeg4.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_msrle"
+path = "fuzz_targets/video_msrle.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_msvideo1"
+path = "fuzz_targets/video_msvideo1.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_qtrle"
+path = "fuzz_targets/video_qtrle.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_rpza"
+path = "fuzz_targets/video_rpza.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_rv12"
+path = "fuzz_targets/video_rv12.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_rv34"
+path = "fuzz_targets/video_rv34.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_smacker"
+path = "fuzz_targets/video_smacker.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_smc"
+path = "fuzz_targets/video_smc.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_svq1"
+path = "fuzz_targets/video_svq1.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_svq3"
+path = "fuzz_targets/video_svq3.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_theora"
+path = "fuzz_targets/video_theora.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_utvideo"
+path = "fuzz_targets/video_utvideo.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_vc1"
+path = "fuzz_targets/video_vc1.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_vp31"
+path = "fuzz_targets/video_vp31.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_vp8"
+path = "fuzz_targets/video_vp8.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_vp9"
+path = "fuzz_targets/video_vp9.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "video_wmv"
+path = "fuzz_targets/video_wmv.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
