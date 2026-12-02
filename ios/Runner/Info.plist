@@ -156,6 +156,7 @@
 				<string>com.real.realaudio</string>
 				<string>com.vecvel.dovo.raw-audio</string>
 				<string>com.vecvel.dovo.lossless-audio</string>
+				<string>com.vecvel.dovo.atrac-audio</string>
 			</array>
 		</dict>
 	</array>
@@ -665,6 +666,30 @@
 					<string>audio/x-musepack</string>
 					<string>audio/x-dsf</string>
 					<string>audio/x-dff</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.audio</string>
+				<string>public.audiovisual-content</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>ATRAC Audio</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.vecvel.dovo.atrac-audio</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>at3</string>
+					<string>oma</string>
+					<string>aa3</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>audio/x-oma</string>
 				</array>
 			</dict>
 		</dict>

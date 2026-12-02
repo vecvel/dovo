@@ -63,7 +63,7 @@ const Set<String> mediaInfoAvExtensions = {
   '3g2', 'm2t', 'vob', 'asf', 'mxf', 'wtv', 'dvr-ms', 'dv', 'rm', 'rmvb', 'bik', 'bk2', 'smk', 'h264', '264', 'avc',
   'h265', 'hevc', '265', 'vvc', '266', 'ivf', 'obu', 'y4m', 'm2v', 'mpv', 'vc1', 'rcv', 'h263', '263',
   'oga', 'aifc', 'w64', 'rf64', 'ac3', 'eac3', 'ec3', 'dts', 'mlp', 'thd', 'ra', 'amr', 'awb', 'ape', 'wv', 'tta',
-  'mpc', 'dsf', 'dff',
+  'mpc', 'dsf', 'dff', 'at3', 'oma', 'aa3',
 };
 
 /// Photo extensions read by the photo reader.
