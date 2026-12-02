@@ -1,12 +1,9 @@
 // OWNER: NAT-07
 //
-// H.264 and HEVC bitstream helpers for the container readers (docs/v1.2/player/NATIVE_ENGINE.md,
-// step 5a): Annex B start-code streams (MPEG-TS, AVI, ASF) become the length-prefixed frames Apple's
-// decoders take, and the avcC / hvcC configuration records are built from the stream's parameter
-// sets (ISO/IEC 14496-15). The sequence parameter sets give the picture size, sample aspect, frame
-// rate and colour (ITU-T H.264 §7.3.2.1 and Annex E; ITU-T H.265 §7.3.2.2 and Annex E). Picture
-// order counts live in VideoPresentationOrder.swift, in-stream HDR signalling in
-// VideoStreamSignals.swift.
+// H.264 and HEVC bitstream helpers of the Swift layer (the readers are in the engine core): the NAL
+// units of length-prefixed frames, the parameter sets of avcC / hvcC configuration records
+// (ISO/IEC 14496-15), and what their sequence parameter set says about the picture (ITU-T H.264
+// §7.3.2.1 and Annex E; ITU-T H.265 §7.3.2.2 and Annex E).
 
 import Foundation
 
@@ -43,117 +40,9 @@ enum NalCodec {
   var codecId: String { self == .h264 ? "V_MPEG4/ISO/AVC" : "V_MPEGH/ISO/HEVC" }
 
   func type(_ header: UInt8) -> Int { self == .h264 ? Int(header & 0x1F) : Int((header >> 1) & 0x3F) }
-
-  /// Whether the NAL unit [u] of [bytes] belongs to the base layer (HEVC's other layers: multiview,
-  /// frame packing as two layers, scalable; they share the base's access units and sets ids).
-  func isBaseLayer(_ bytes: UnsafeRawBufferPointer, _ u: Range<Int>) -> Bool {
-    self == .h264 || u.count < 2 || (bytes[u.lowerBound] & 1) << 5 | bytes[u.lowerBound + 1] >> 3 == 0
-  }
-
-  /// Access unit delimiters and filler data: dropped from rewritten frames.
-  func isDroppable(_ type: Int) -> Bool { self == .h264 ? (type == 9 || type == 12) : (type == 35 || type == 38) }
 }
 
 enum AnnexB {
-  /// The NAL units of a start-code stream, as ranges of [bytes] (start codes and trailing zero
-  /// bytes excluded).
-  static func units(_ bytes: UnsafeRawBufferPointer) -> [Range<Int>] {
-    var out: [Range<Int>] = []
-    let n = bytes.count
-    var i = 0
-    var start = -1
-    while i + 2 < n {
-      if bytes[i + 2] > 1 {
-        i += 3
-        continue
-      }
-      if bytes[i] == 0, bytes[i + 1] == 0, bytes[i + 2] == 1 {
-        if start >= 0 { out.append(start..<trimmed(bytes, start, i)) }
-        start = i + 3
-        i += 3
-      } else {
-        i += 1
-      }
-    }
-    if start >= 0, start < n { out.append(start..<trimmed(bytes, start, n)) }
-    return out.filter { !$0.isEmpty }
-  }
-
-  private static func trimmed(_ bytes: UnsafeRawBufferPointer, _ start: Int, _ end: Int) -> Int {
-    var e = end
-    while e > start, bytes[e - 1] == 0 { e -= 1 }
-    return e
-  }
-
-  /// [units] split into access units: a PES may carry more than one picture (the last PES of a
-  /// file often does), and a decoder takes one per sample. An access unit starts at a delimiter, at
-  /// a parameter set, SEI or other leading unit that follows a picture's slices, or at the first
-  /// slice of a new picture (first_mb_in_slice 0, first_slice_segment_in_pic_flag 1) after slices.
-  /// Units of other layers (nuh_layer_id > 0) stay with their picture.
-  static func accessUnits(_ bytes: UnsafeRawBufferPointer, _ units: [Range<Int>], codec: NalCodec) -> [ArraySlice<Range<Int>>] {
-    var groups: [ArraySlice<Range<Int>>] = []
-    var start = 0
-    var slices = false
-    for (i, r) in units.enumerated() where r.count >= (codec == .h264 ? 2 : 3) {
-      let first = bytes[r.lowerBound]
-      let type = codec.type(first)
-      var begins = false
-      switch codec {
-      case .h264:
-        switch type {
-        case 9: begins = i > start
-        case 6, 7, 8, 14...18: begins = slices
-        case 1, 5: begins = slices && bytes[r.lowerBound + 1] & 0x80 != 0
-        default: break
-        }
-      case .hevc:
-        let layer = Int(first & 1) << 5 | Int(bytes[r.lowerBound + 1] >> 3)
-        guard layer == 0 else { continue }
-        switch type {
-        case 35: begins = i > start
-        case 32, 33, 34, 39, 41...44, 48...55: begins = slices
-        case 0...31: begins = slices && bytes[r.lowerBound + 2] & 0x80 != 0
-        default: break
-        }
-      }
-      if begins, i > start {
-        groups.append(units[start..<i])
-        start = i
-        slices = false
-      }
-      let isSlice = codec == .h264 ? (type == 1 || type == 5) : type <= 31
-      if isSlice { slices = true }
-    }
-    if start < units.count { groups.append(units[start...]) }
-    return groups
-  }
-
-  /// Whether [bytes] starts with a start code (Annex B) rather than a NAL length.
-  static func hasStartCode(_ bytes: UnsafeRawBufferPointer) -> Bool {
-    guard bytes.count >= 4 else { return false }
-    return bytes[0] == 0 && bytes[1] == 0 && (bytes[2] == 1 || (bytes[2] == 0 && bytes[3] == 1))
-  }
-
-  /// [units] of [bytes] as 4-byte length-prefixed NAL units, without delimiters and filler.
-  static func lengthPrefixed(_ bytes: UnsafeRawBufferPointer, _ units: [Range<Int>], codec: NalCodec) -> Data {
-    var total = 0
-    for u in units where !codec.isDroppable(codec.type(bytes[u.lowerBound])) { total += 4 + u.count }
-    var out = Data(count: total)
-    out.withUnsafeMutableBytes { (dst: UnsafeMutableRawBufferPointer) in
-      var at = 0
-      for u in units where !codec.isDroppable(codec.type(bytes[u.lowerBound])) {
-        let n = u.count
-        dst[at] = UInt8(truncatingIfNeeded: n >> 24)
-        dst[at + 1] = UInt8(truncatingIfNeeded: n >> 16)
-        dst[at + 2] = UInt8(truncatingIfNeeded: n >> 8)
-        dst[at + 3] = UInt8(truncatingIfNeeded: n)
-        dst.baseAddress!.advanced(by: at + 4).copyMemory(from: bytes.baseAddress!.advanced(by: u.lowerBound), byteCount: n)
-        at += 4 + n
-      }
-    }
-    return out
-  }
-
   /// The NAL units of a length-prefixed frame ([lengthSize] bytes per length); a unit cut short by
   /// the end of [bytes] (a frame's first bytes only) ends there.
   static func lengthPrefixedUnits(_ bytes: UnsafeRawBufferPointer, lengthSize: Int) -> [Range<Int>] {
@@ -213,25 +102,6 @@ struct VideoSequenceInfo {
   var temporalIdNesting = false
   /// profile_space … general_level_idc: 12 bytes, as hvcC stores them.
   var hevcProfileTierLevel: [UInt8] = []
-
-  /// Applies the sample aspect to [track] (display size) and the frame rate to its frame length.
-  func apply(to track: inout MediaTrack) {
-    track.width = width
-    track.height = height
-    if sarWidth > 0, sarHeight > 0, sarWidth != sarHeight {
-      track.displayWidth = Int((Double(width) * Double(sarWidth) / Double(sarHeight)).rounded())
-      track.displayHeight = height
-    }
-    if let frameRate, frameRate > 1, frameRate < 300, track.defaultDurationNs == nil {
-      track.defaultDurationNs = Int64(1_000_000_000 / frameRate)
-    }
-    if colour.primaries != nil || colour.transfer != nil || colour.matrix != nil || colour.fullRange {
-      track.colour.primaries = colour.primaries
-      track.colour.transfer = colour.transfer
-      track.colour.matrix = colour.matrix
-      track.colour.fullRange = colour.fullRange
-    }
-  }
 
   private static let sarTable: [(Int, Int)] = [
     (0, 0), (1, 1), (12, 11), (10, 11), (16, 11), (40, 33), (24, 11), (20, 11), (32, 11), (80, 33), (18, 11),
@@ -344,36 +214,6 @@ struct VideoSequenceInfo {
     }
   }
 
-  /// The SPS of an avcC / hvcC record.
-  static func firstSps(inRecord record: Data, codec: NalCodec) -> VideoSequenceInfo? {
-    let r = [UInt8](record)
-    switch codec {
-    case .h264:
-      guard r.count > 8, r[5] & 0x1F > 0 else { return nil }
-      let length = Int(r[6]) << 8 | Int(r[7])
-      guard 8 + length <= r.count else { return nil }
-      return h264(Array(r[8..<(8 + length)]))
-    case .hevc:
-      guard r.count > 23 else { return nil }
-      var i = 23
-      for _ in 0..<Int(r[22]) {
-        guard i + 3 <= r.count else { return nil }
-        let type = Int(r[i] & 0x3F)
-        let count = Int(r[i + 1]) << 8 | Int(r[i + 2])
-        i += 3
-        for _ in 0..<count {
-          guard i + 2 <= r.count else { return nil }
-          let length = Int(r[i]) << 8 | Int(r[i + 1])
-          i += 2
-          guard i + length <= r.count else { return nil }
-          if type == 33 { return hevc(Array(r[i..<(i + length)])) }
-          i += length
-        }
-      }
-      return nil
-    }
-  }
-
   // MARK: HEVC
 
   /// An HEVC SPS NAL unit (2-byte header included).
@@ -481,182 +321,48 @@ struct VideoSequenceInfo {
   }
 }
 
-/// Collects a stream's parameter sets and builds its configuration record.
-struct VideoParameterSets {
-  let codec: NalCodec
-  private(set) var vps: [[UInt8]] = []
-  private(set) var sps: [[UInt8]] = []
-  private(set) var pps: [[UInt8]] = []
-
-  init(codec: NalCodec) { self.codec = codec }
-
-  var isComplete: Bool { !sps.isEmpty && !pps.isEmpty && (codec == .h264 || !vps.isEmpty) }
-
-  /// Takes the parameter sets among [units] of [bytes]; true when something new arrived.
-  @discardableResult
-  mutating func collect(_ bytes: UnsafeRawBufferPointer, _ units: [Range<Int>]) -> Bool {
-    var changed = false
-    for u in units where codec.isBaseLayer(bytes, u) {
-      let type = codec.type(bytes[u.lowerBound])
-      let nal = [UInt8](bytes[u])
-      switch (codec, type) {
-      case (.h264, 7), (.hevc, 33): changed = Self.add(nal, to: &sps) || changed
-      case (.h264, 8), (.hevc, 34): changed = Self.add(nal, to: &pps) || changed
-      case (.hevc, 32): changed = Self.add(nal, to: &vps) || changed
-      default: break
+/// The parameter set NAL units of an avcC / hvcC record (ISO/IEC 14496-15).
+enum ConfigRecords {
+  static func parameterSets(_ record: Data, codec: NalCodec) -> [[UInt8]] {
+    let r = [UInt8](record)
+    var out: [[UInt8]] = []
+    func take(_ i: inout Int) -> Bool {
+      guard i + 2 <= r.count else { return false }
+      let length = Int(r[i]) << 8 | Int(r[i + 1])
+      i += 2
+      guard length > 0, i + length <= r.count else { return false }
+      out.append(Array(r[i..<(i + length)]))
+      i += length
+      return true
+    }
+    switch codec {
+    case .h264:
+      guard r.count > 6, r[0] == 1 else { return [] }
+      var i = 6
+      for _ in 0..<Int(r[5] & 0x1F) where !take(&i) { return out }
+      guard i < r.count else { return out }
+      let pps = Int(r[i])
+      i += 1
+      for _ in 0..<pps where !take(&i) { return out }
+    case .hevc:
+      guard r.count > 23, r[0] == 1 else { return [] }
+      var i = 23
+      for _ in 0..<Int(r[22]) {
+        guard i + 3 <= r.count else { return out }
+        let count = Int(r[i + 1]) << 8 | Int(r[i + 2])
+        i += 3
+        for _ in 0..<count where !take(&i) { return out }
       }
     }
-    return changed
-  }
-
-  private static func add(_ nal: [UInt8], to list: inout [[UInt8]]) -> Bool {
-    guard nal.count < 65536, !list.contains(nal), list.count < 16 else { return false }
-    list.append(nal)
-    return true
-  }
-
-  /// What the first SPS says.
-  var info: VideoSequenceInfo? {
-    guard let first = sps.first else { return nil }
-    return codec == .h264 ? VideoSequenceInfo.h264(first) : VideoSequenceInfo.hevc(first)
-  }
-
-  /// A new configuration when the access unit made of [units] carries a sequence parameter set
-  /// that [current] (the track's avcC / hvcC) doesn't hold, with its own complete parameter sets:
-  /// the record and what its SPS says (a mid-stream resolution or format change). Repeated sets
-  /// cost one comparison.
-  static func change(_ bytes: UnsafeRawBufferPointer, _ units: [Range<Int>], codec: NalCodec,
-                     current: Data?) -> (record: Data, info: VideoSequenceInfo)? {
-    let spsType = codec == .h264 ? 7 : 33
-    guard let sps = units.first(where: { codec.type(bytes[$0.lowerBound]) == spsType && codec.isBaseLayer(bytes, $0) })
-    else { return nil }
-    let known = current.map { ConfigRecords.parameterSets($0, codec: codec) } ?? []
-    let nal = [UInt8](bytes[sps])
-    guard !known.contains(nal) else { return nil }
-    var fresh = VideoParameterSets(codec: codec)
-    fresh.collect(bytes, units)
-    guard let record = fresh.record(), let info = fresh.info else { return nil }
-    return (record, info)
-  }
-
-  /// The avcC or hvcC record for the collected sets.
-  func record() -> Data? {
-    guard isComplete, let info else { return nil }
-    return codec == .h264 ? avcC(info) : hvcC(info)
-  }
-
-  private func avcC(_ info: VideoSequenceInfo) -> Data {
-    let first = sps[0]
-    var out: [UInt8] = [1, first[1], first[2], first[3], 0xFF, 0xE0 | UInt8(sps.count)]
-    for s in sps { out += [UInt8(s.count >> 8), UInt8(s.count & 0xFF)] + s }
-    out.append(UInt8(pps.count))
-    for p in pps { out += [UInt8(p.count >> 8), UInt8(p.count & 0xFF)] + p }
-    if [100, 110, 122, 144].contains(info.profile) {
-      out += [0xFC | UInt8(info.chromaFormat & 3), 0xF8 | UInt8((info.bitDepthLuma - 8) & 7),
-              0xF8 | UInt8((info.bitDepthChroma - 8) & 7), 0]
-    }
-    return Data(out)
-  }
-
-  private func hvcC(_ info: VideoSequenceInfo) -> Data? {
-    guard info.hevcProfileTierLevel.count == 12 else { return nil }
-    var out: [UInt8] = [1]
-    out += info.hevcProfileTierLevel
-    out += [0xF0, 0x00, 0xFC, 0xFC | UInt8(info.chromaFormat & 3), 0xF8 | UInt8((info.bitDepthLuma - 8) & 7),
-            0xF8 | UInt8((info.bitDepthChroma - 8) & 7), 0, 0]
-    out.append(UInt8((info.maxSubLayers & 7) << 3) | (info.temporalIdNesting ? 0x04 : 0) | 0x03)
-    out.append(3)
-    for (type, list) in [(32, vps), (33, sps), (34, pps)] {
-      out.append(0x80 | UInt8(type))
-      out += [UInt8(list.count >> 8), UInt8(list.count & 0xFF)]
-      for nal in list { out += [UInt8(nal.count >> 8), UInt8(nal.count & 0xFF)] + nal }
-    }
-    return Data(out)
-  }
-}
-
-/// Field pictures of H.264 (PAFF): a slice header's field_pic_flag, bottom_field_flag and
-/// frame_num, read with the sequence parameter set. Two fields with one frame number and opposite
-/// parities make one frame, which containers store as one sample.
-struct H264Fields {
-  struct Field {
-    let frameNum: Int
-    let bottom: Bool
-
-    /// Whether this field completes the frame [first] began.
-    func pairs(with first: Field) -> Bool { frameNum == first.frameNum && bottom != first.bottom }
-  }
-
-  private var log2MaxFrameNum = 0
-  private var frameMbsOnly = true
-  private var separateColourPlane = false
-  private var known = false
-
-  init(record: Data?) {
-    guard let record else { return }
-    for nal in ConfigRecords.parameterSets(record, codec: .h264) where nal.first.map({ Int($0 & 0x1F) }) == 7 { addSps(nal) }
-  }
-
-  /// Takes a sequence parameter set (NAL header byte first).
-  mutating func addSps(_ nal: [UInt8]) {
-    guard let info = VideoSequenceInfo.h264(nal) else { return }
-    log2MaxFrameNum = info.log2MaxFrameNum
-    frameMbsOnly = info.frameMbsOnly
-    separateColourPlane = info.separateColourPlane
-    known = true
-  }
-
-  /// The field a slice (NAL header byte first) belongs to; nil for a frame picture or before a
-  /// sequence parameter set.
-  func field(_ slice: ArraySlice<UInt8>) -> Field? {
-    guard known, !frameMbsOnly, slice.count > 1 else { return nil }
-    var b = BitReader(AnnexB.rbsp(slice.dropFirst().prefix(32)))
-    guard b.ue() != nil, b.ue() != nil, b.ue() != nil else { return nil }
-    if separateColourPlane { b.skip(2) }
-    guard let frameNum = b.read(log2MaxFrameNum), b.read(1) == 1, let bottom = b.read(1) else { return nil }
-    return Field(frameNum: frameNum, bottom: bottom == 1)
+    return out
   }
 }
 
 enum VideoFrames {
-  /// Whether a frame with these NAL units decodes on its own: an IDR / IRAP picture, or an H.264
-  /// picture whose first slice is intra-coded (broadcast and disc streams with open GOPs).
-  static func isKeyframe(_ bytes: UnsafeRawBufferPointer, _ units: [Range<Int>], codec: NalCodec) -> Bool {
-    for u in units where codec.isBaseLayer(bytes, u) {
-      let type = codec.type(bytes[u.lowerBound])
-      switch codec {
-      case .h264:
-        if type == 5 { return true }
-        if type == 1 || type == 2, u.count > 1 {
-          var b = BitReader(AnnexB.rbsp(bytes[(u.lowerBound + 1)..<min(u.upperBound, u.lowerBound + 16)]))
-          _ = b.ue()
-          if let sliceType = b.ue() { return sliceType % 5 == 2 || sliceType % 5 == 4 }
-          return false
-        }
-      case .hevc:
-        if (16...23).contains(type) { return true }
-        if type < 16 { return false }
-      }
-    }
-    return false
-  }
-
   /// The length-size of an avcC / hvcC record (1, 2 or 4).
   static func lengthSize(_ record: Data, codec: NalCodec) -> Int {
     let index = codec == .h264 ? 4 : 21
     guard record.count > index else { return 4 }
     return Int(record[record.startIndex + index] & 3) + 1
-  }
-}
-
-extension MediaTrack {
-  /// This video track with a new avcC / hvcC configuration and the picture its SPS describes.
-  func reconfigured(record: Data, info: VideoSequenceInfo) -> MediaTrack {
-    var t = self
-    t.codecPrivate = record
-    t.displayWidth = nil
-    t.displayHeight = nil
-    info.apply(to: &t)
-    return t
   }
 }

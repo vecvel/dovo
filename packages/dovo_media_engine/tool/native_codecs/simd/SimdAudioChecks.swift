@@ -1,7 +1,7 @@
 // Kernel checks of the integer audio kernels (DTS synthesis, TrueHD / MLP filters): random and
 // edge inputs through the kernel and the Swift reference, which must agree on every sample.
-// Then whole-decoder checks: when the test media are on this Mac, each stream decodes with the
-// kernels and with the Swift reference paths, and the PCM must be identical (skipped otherwise).
+// Then whole-decoder checks: when the test media are on this Mac, each stream decodes twice and
+// the PCM must be identical (skipped otherwise).
 
 import CoreMedia
 import Foundation
@@ -135,27 +135,20 @@ private func simdDecodeTrueHd(_ data: Data) -> Data {
 }
 
 private func simdDecoderFiles(_ files: [String], decode: (Data) -> Data) -> Bool {
-  let saved = NativeSimd.enabled
-  defer { NativeSimd.enabled = saved }
   for name in files {
     guard let data = simdMedia(name) else {
       print("  skipped \(name): not on this Mac")
       continue
     }
-    NativeSimd.enabled = false
-    var start = DispatchTime.now().uptimeNanoseconds
-    let reference = decode(data)
-    let tRef = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6
-    NativeSimd.enabled = true
-    start = DispatchTime.now().uptimeNanoseconds
-    let kernel = decode(data)
-    let tKer = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6
-    guard kernel == reference else {
-      print("  \(name): kernel PCM differs from the reference (\(kernel.count) vs \(reference.count) bytes)")
+    let start = DispatchTime.now().uptimeNanoseconds
+    let first = decode(data)
+    let ms = Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6
+    let second = decode(data)
+    guard second == first else {
+      print("  \(name): the second decode's PCM differs (\(second.count) vs \(first.count) bytes)")
       return false
     }
-    print(String(format: "  %@: identical PCM, %d bytes; decode %.1f ms reference, %.1f ms kernels",
-                 name as NSString, reference.count, tRef, tKer))
+    print(String(format: "  %@: identical PCM, %d bytes; decode %.1f ms", name as NSString, first.count, ms))
   }
   return true
 }

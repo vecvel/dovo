@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+use crate::codec::access::{LeadingFilter, Picture, StartCodeVideo};
 use crate::codec::audio_frames::{self, FrameHeader, FrameKind, FrameSplitter, Parse};
 use crate::codec::latm::LatmFramer;
 use crate::codec::nal::{self, NalCodec, ParameterSets};
@@ -24,7 +25,7 @@ const PRIVATE_CODEC: &str = "A_PRIVATE";
 #[derive(Clone)]
 enum Payload {
     Video(NalCodec),
-    OtherVideo,
+    OtherVideo(StartCodeVideo),
     Framed(FrameKind),
     Latm,
     TrueHd,
@@ -76,6 +77,10 @@ struct Stream {
     changed_frames: i64,
     opus_next_ns: Option<i64>,
     opus_held: Vec<(Vec<u8>, i64, i64)>,
+    /// Video pictures passed on since reading started or jumped.
+    leading: LeadingFilter,
+    /// VC-1: the INTERLACE flag of the last sequence header.
+    interlace: bool,
 }
 
 impl Stream {
@@ -123,10 +128,13 @@ impl Stream {
             changed_frames: 0,
             opus_next_ns: None,
             opus_held: Vec::new(),
+            leading: LeadingFilter::default(),
+            interlace: false,
         }
     }
 
     fn reset(&mut self) {
+        self.leading.jumped();
         self.opus_next_ns = None;
         self.opus_held.clear();
         self.pes.clear();
@@ -593,11 +601,11 @@ impl MpegTsReader {
         match ty {
             0x1B => Some((Payload::Video(NalCodec::H264), TrackKind::Video, nal::H264_ID)),
             0x24 => Some((Payload::Video(NalCodec::Hevc), TrackKind::Video, nal::HEVC_ID)),
-            0x01 => Some((Payload::OtherVideo, TrackKind::Video, "V_MPEG1")),
-            0x02 => Some((Payload::OtherVideo, TrackKind::Video, "V_MPEG2")),
-            0x10 => Some((Payload::OtherVideo, TrackKind::Video, "V_MPEG4/ISO/ASP")),
-            0xEA => Some((Payload::OtherVideo, TrackKind::Video, "V_VC1")),
-            0x33 => Some((Payload::OtherVideo, TrackKind::Video, "V_VVC")),
+            0x01 => Some((Payload::OtherVideo(StartCodeVideo::Mpeg12), TrackKind::Video, "V_MPEG1")),
+            0x02 => Some((Payload::OtherVideo(StartCodeVideo::Mpeg12), TrackKind::Video, "V_MPEG2")),
+            0x10 => Some((Payload::OtherVideo(StartCodeVideo::Mpeg4), TrackKind::Video, "V_MPEG4/ISO/ASP")),
+            0xEA => Some((Payload::OtherVideo(StartCodeVideo::Vc1), TrackKind::Video, "V_VC1")),
+            0x33 => Some((Payload::OtherVideo(StartCodeVideo::Vvc), TrackKind::Video, "V_VVC")),
             0x03 | 0x04 => Some((Payload::Framed(FrameKind::Mpeg), TrackKind::Audio, "A_MPEG/L3")),
             0x0F => Some((Payload::Framed(FrameKind::Adts), TrackKind::Audio, "A_AAC")),
             0x11 => Some((Payload::Latm, TrackKind::Audio, "A_AAC")),
@@ -1237,7 +1245,7 @@ impl MpegTsReader {
                         }
                     }
             }
-            Payload::OtherVideo => {
+            Payload::OtherVideo(_) => {
                 if !s.au.is_empty() && ((s.pts.is_none() && !Self::starts_picture(&payload)) || Self::awaits_second_field(&s.au, &payload)) {
                     s.au.extend_from_slice(&payload);
                 } else {
@@ -1261,11 +1269,10 @@ impl MpegTsReader {
                 if !self.probing {
                     Self::announce(s);
                 }
-                let keyframe = Self::has_sequence_header(&payload);
                 let pts_ns = self.ns(pts);
                 let dts_ns = s.dts.map(|d| self.ns(d));
                 let format = if self.probing { None } else { s.take_format() };
-                self.emit(Packet { track: s.track.number, pts_ns, duration_ns: None, keyframe, data: payload, dts_ns, format, ..Default::default() });
+                self.emit(Packet { track: s.track.number, pts_ns, duration_ns: None, keyframe: true, data: payload, dts_ns, format, ..Default::default() });
             }
         }
     }
@@ -1286,13 +1293,21 @@ impl MpegTsReader {
         if !self.probing {
             Self::announce(s);
         }
-        let keyframe = Self::has_sequence_header(&s.au);
+        let picture = match s.payload {
+            Payload::OtherVideo(format) => format.picture(&s.au, &mut s.interlace),
+            _ => Picture::Unknown,
+        };
+        let shown = !self.probing && s.leading.keep(picture, au_pts_ns);
         let dts_ns = if s.au_pts.is_none() { Some(pts) } else { s.au_dts.map(|d| self.ns(d)) };
         let format = if self.probing { None } else { s.take_format() };
         let data = std::mem::take(&mut s.au);
-        self.emit(Packet { track: s.track.number, pts_ns: pts, duration_ns: None, keyframe, data, dts_ns, format, ..Default::default() });
         s.au_pts = None;
         s.au_dts = None;
+        if self.probing || shown {
+            self.emit(Packet { track: s.track.number, pts_ns: pts, duration_ns: None, keyframe: picture.is_keyframe(), data, dts_ns, format, ..Default::default() });
+        } else if format.is_some() {
+            s.format = format.map(|f| *f);
+        }
     }
 
     fn starts_picture(b: &[u8]) -> bool {
@@ -1316,14 +1331,6 @@ impl MpegTsReader {
             }
         }
         fields % 2 == 1
-    }
-
-    fn has_sequence_header(b: &[u8]) -> bool {
-        if b.len() < 4 {
-            return false;
-        }
-        let n = (b.len() - 3).min(512);
-        (0..n).any(|i| b[i] == 0 && b[i + 1] == 0 && b[i + 2] == 1 && (b[i + 3] == 0xB3 || b[i + 3] == 0x0F))
     }
 
     fn emit_video(&mut self, s: &mut Stream) {
@@ -1357,7 +1364,8 @@ impl MpegTsReader {
         timed: bool,
         frame_ns: i64,
     ) -> Option<Packet> {
-        let keyframe = nal::is_keyframe(bytes, units, codec);
+        let picture = nal::picture(bytes, units, codec);
+        let keyframe = picture.is_keyframe();
         if s.track.codec_private.is_none() {
             if let Some(params) = &mut s.params
                 && params.collect(bytes, units)
@@ -1384,6 +1392,9 @@ impl MpegTsReader {
             return None;
         }
         let own_pts = if timed { s.au_pts.map(|p| self.ns(p)) } else { None };
+        if !s.leading.keep(picture, own_pts) {
+            return None;
+        }
         let pts = own_pts.unwrap_or_else(|| s.latest_video_ns.map_or(0, |l| l + frame_ns));
         s.last_video_ns = Some(pts);
         s.latest_video_ns = Some(s.latest_video_ns.map_or(pts, |l| l.max(pts)));
@@ -1593,7 +1604,7 @@ impl MpegTsReader {
             self.emit_video(s);
             s.au.clear();
         }
-        if matches!(s.payload, Payload::OtherVideo) {
+        if matches!(s.payload, Payload::OtherVideo(_)) {
             self.emit_other_video(s, None);
         }
         self.drain_audio(s, true);
@@ -1678,39 +1689,50 @@ impl MpegTsReader {
         None
     }
 
-    fn last_keyframe(&mut self, from: i64, target: i64, pids: &BTreeSet<i64>) -> Option<i64> {
-        let mut codecs: BTreeMap<i64, NalCodec> = BTreeMap::new();
+    /// The positions of the last random-access picture and of the last unsignalled intra picture
+    /// at or before `target` from `from` on, for the video among `pids`.
+    fn last_keyframe(&mut self, from: i64, target: i64, pids: &BTreeSet<i64>) -> (Option<i64>, Option<i64>) {
+        let mut formats: BTreeMap<i64, (Payload, bool)> = BTreeMap::new();
         for &pid in pids {
-            if let Some(Payload::Video(codec)) = self.pid_payloads.get(&pid) {
-                codecs.insert(pid, *codec);
+            if let Some(p @ (Payload::Video(_) | Payload::OtherVideo(_))) = self.pid_payloads.get(&pid) {
+                let interlace = self.streams.get(&pid).is_some_and(|s| s.interlace);
+                formats.insert(pid, (p.clone(), interlace));
             }
         }
-        if codecs.is_empty() {
-            return None;
+        if formats.is_empty() {
+            return (None, None);
         }
         self.position = from;
         self.jumped(from);
         self.chunk.clear();
         let mut best: Option<i64> = None;
-        let mut candidate: Option<(i64, i64, NalCodec)> = None;
+        let mut intra: Option<i64> = None;
+        let mut candidate: Option<(i64, i64, i64)> = None;
         let mut prefix: Vec<u8> = Vec::new();
         let mut decided = true;
         let limit = from + 256 * 1024 * 1024;
 
-        let decide = |candidate: &Option<(i64, i64, NalCodec)>, decided: &mut bool, prefix: &[u8], best: &mut Option<i64>| {
-            let Some(c) = candidate else { return };
+        let decide = |formats: &mut BTreeMap<i64, (Payload, bool)>, candidate: &Option<(i64, i64, i64)>, decided: &mut bool, prefix: &[u8], best: &mut Option<i64>, intra: &mut Option<i64>| {
+            let Some((at, t, pid)) = *candidate else { return };
             if *decided {
                 return;
             }
             *decided = true;
             let start = if prefix.len() > 9 { 9 + prefix[8] as usize } else { prefix.len() };
-            if start >= prefix.len() {
+            if start >= prefix.len() || t > target {
                 return;
             }
             let body = &prefix[start..];
-            let units = nal::annexb_units(body);
-            if nal::is_keyframe(body, &units, c.2) && c.1 <= target {
-                *best = Some(c.0);
+            let Some((payload, interlace)) = formats.get_mut(&pid) else { return };
+            let picture = match payload {
+                Payload::Video(codec) => nal::picture(body, &nal::annexb_units(body), *codec),
+                Payload::OtherVideo(format) => format.picture(body, interlace),
+                _ => Picture::Unknown,
+            };
+            match picture {
+                Picture::RandomAccess { .. } => *best = Some(at),
+                Picture::Intra => *intra = Some(at),
+                _ => {}
             }
         };
 
@@ -1718,31 +1740,30 @@ impl MpegTsReader {
             let at = self.position;
             let Some(p) = self.next_packet_raw() else { break };
             let h = Self::header(&p);
-            let Some(&codec) = codecs.get(&h.pid) else { continue };
-            if !h.has_payload() {
+            if !formats.contains_key(&h.pid) || !h.has_payload() {
                 continue;
             }
             let payload = &p[h.payload_start..h.payload_end];
             if h.start
                 && let Some((pts, _)) = Self::pes_times(payload) {
-                    decide(&candidate, &mut decided, &prefix, &mut best);
+                    decide(&mut formats, &candidate, &mut decided, &prefix, &mut best, &mut intra);
                     let t = self.ns(pts);
                     if t > target {
                         break;
                     }
-                    candidate = Some((at, t, codec));
+                    candidate = Some((at, t, h.pid));
                     prefix.clear();
                     decided = false;
                 }
             if !decided {
                 prefix.extend_from_slice(payload);
                 if prefix.len() >= 16 * 1024 {
-                    decide(&candidate, &mut decided, &prefix, &mut best);
+                    decide(&mut formats, &candidate, &mut decided, &prefix, &mut best, &mut intra);
                 }
             }
         }
-        decide(&candidate, &mut decided, &prefix, &mut best);
-        best
+        decide(&mut formats, &candidate, &mut decided, &prefix, &mut best, &mut intra);
+        (best, intra)
     }
 
     fn keyframe_pass(
@@ -1752,14 +1773,12 @@ impl MpegTsReader {
         progress: &mut dyn FnMut(i64, bool) -> bool,
     ) -> Option<(KeyframeScan, bool)> {
         let mut video_pid = -1i64;
-        let mut codec: Option<NalCodec> = None;
-        let adopt = |entries: &[Entry], video_pid: &mut i64, codec: &mut Option<NalCodec>| {
+        let mut codec: Option<Payload> = None;
+        let mut interlace = false;
+        let adopt = |entries: &[Entry], video_pid: &mut i64, codec: &mut Option<Payload>| {
             if let Some(e) = entries.iter().find(|e| e.track.kind == TrackKind::Video) {
                 *video_pid = e.pid;
-                *codec = match e.payload {
-                    Payload::Video(c) => Some(c),
-                    _ => None,
-                };
+                *codec = Some(e.payload.clone());
             }
         };
         if let Some(first) = self.programs.first() {
@@ -1787,7 +1806,8 @@ impl MpegTsReader {
         #[allow(clippy::too_many_arguments)]
         fn decide_unit(
             unit: &mut Option<(i64, Vec<u8>, bool)>,
-            codec: Option<NalCodec>,
+            codec: &Option<Payload>,
+            interlace: &mut bool,
             final_unit: bool,
             use_flags: bool,
             flagged_keys: &mut i64,
@@ -1805,49 +1825,39 @@ impl MpegTsReader {
             let mut params: Vec<u8> = Vec::new();
             let mut decided = final_unit;
             let bytes = &u.1;
-            if let Some(c) = codec {
-                let units = nal::annexb_units(bytes);
-                let vcl = units.iter().find(|r| {
-                    let t = c.unit_type(bytes[r.start]);
-                    if c == NalCodec::H264 { (1..=5).contains(&t) } else { t < 32 }
-                });
-                if vcl.is_some_and(|r| r.len() >= 16) || final_unit {
-                    decided = true;
-                }
-                if !decided {
-                    return;
-                }
-                key = nal::is_keyframe(bytes, &units, c);
-                for r in &units {
-                    let t = c.unit_type(bytes[r.start]);
-                    if (c == NalCodec::H264 && (t == 7 || t == 8)) || (c == NalCodec::Hevc && (32..=34).contains(&t)) {
-                        params.extend_from_slice(&bytes[r.clone()]);
+            match codec {
+                Some(Payload::Video(c)) => {
+                    let c = *c;
+                    let units = nal::annexb_units(bytes);
+                    let vcl = units.iter().find(|r| {
+                        let t = c.unit_type(bytes[r.start]);
+                        if c == NalCodec::H264 { (1..=5).contains(&t) } else { t < 32 }
+                    });
+                    if vcl.is_some_and(|r| r.len() >= 16) || final_unit {
+                        decided = true;
                     }
-                }
-            } else {
-                let n = bytes.len();
-                let mut picture = false;
-                let mut i = 0;
-                while i + 3 < n {
-                    if bytes[i] == 0 && bytes[i + 1] == 0 && bytes[i + 2] == 1 {
-                        let code = bytes[i + 3];
-                        if code == 0xB3 || code == 0x0F {
-                            key = true;
-                            params = bytes[i + 4..n.min(i + 12)].to_vec();
-                        }
-                        if code == 0x00 || code == 0x0D {
-                            picture = true;
-                            break;
+                    if !decided {
+                        return;
+                    }
+                    key = nal::is_keyframe(bytes, &units, c);
+                    for r in &units {
+                        let t = c.unit_type(bytes[r.start]);
+                        if (c == NalCodec::H264 && (t == 7 || t == 8)) || (c == NalCodec::Hevc && (32..=34).contains(&t)) {
+                            params.extend_from_slice(&bytes[r.clone()]);
                         }
                     }
-                    i += 1;
                 }
-                if picture || n >= 512 {
-                    decided = true;
+                Some(Payload::OtherVideo(format)) => {
+                    let picture = format.picture(bytes, interlace);
+                    if picture == Picture::Unknown && !final_unit {
+                        return;
+                    }
+                    key = picture.is_keyframe();
+                    if let Some(header) = format.sequence_header(bytes) {
+                        params = header.to_vec();
+                    }
                 }
-                if !decided {
-                    return;
-                }
+                _ => {}
             }
             let u = unit.take().unwrap();
             if !key {
@@ -1911,7 +1921,8 @@ impl MpegTsReader {
                     if h.start {
                         decide_unit(
                             &mut unit,
-                            codec,
+                            &codec,
+                            &mut interlace,
                             true,
                             use_flags,
                             &mut flagged_keys,
@@ -1943,7 +1954,8 @@ impl MpegTsReader {
                                 unit = Some((t, prefix, rai));
                                 decide_unit(
                                     &mut unit,
-                                    codec,
+                                    &codec,
+                                    &mut interlace,
                                     false,
                                     use_flags,
                                     &mut flagged_keys,
@@ -1964,7 +1976,8 @@ impl MpegTsReader {
                             let full = u.1.len() >= 16 * 1024;
                             decide_unit(
                                 &mut unit,
-                                codec,
+                                &codec,
+                                &mut interlace,
                                 full,
                                 use_flags,
                                 &mut flagged_keys,
@@ -2006,7 +2019,8 @@ impl MpegTsReader {
         if !stop {
             decide_unit(
                 &mut unit,
-                codec,
+                &codec,
+                &mut interlace,
                 true,
                 use_flags,
                 &mut flagged_keys,
@@ -2113,18 +2127,21 @@ impl Reader for MpegTsReader {
         }
         let bytes_per_second = span as f64 / (self.duration_ns as f64 / 1_000_000_000.0);
         let mut back = (bytes_per_second * 3.0).max(1_048_576.0) as i64;
+        let mut intra = None;
         for _ in 0..5 {
             let from = self.aligned(lo - back);
-            if let Some(key) = self.last_keyframe(from, target_ns, &pids) {
+            let (key, unsignalled) = self.last_keyframe(from, target_ns, &pids);
+            if let Some(key) = key {
                 self.rewind(key);
                 return;
             }
+            intra = intra.or(unsignalled);
             if from == self.first_packet {
                 break;
             }
             back *= 2;
         }
-        let a = self.aligned(lo);
+        let a = intra.unwrap_or_else(|| self.aligned(lo));
         self.rewind(a);
     }
 

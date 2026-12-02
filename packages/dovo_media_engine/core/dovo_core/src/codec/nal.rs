@@ -5,6 +5,7 @@
 
 use std::ops::Range;
 
+use super::access::Picture;
 use super::bits::BitReader;
 use crate::media::{Colour, Track};
 
@@ -147,11 +148,6 @@ pub fn access_units(bytes: &[u8], units: &[Range<usize>], codec: NalCodec) -> Ve
         groups.push(start..units.len());
     }
     groups
-}
-
-/// Whether `bytes` starts with a start code (Annex B) rather than a NAL length.
-pub fn has_start_code(bytes: &[u8]) -> bool {
-    bytes.len() >= 4 && bytes[0] == 0 && bytes[1] == 0 && (bytes[2] == 1 || (bytes[2] == 0 && bytes[3] == 1))
 }
 
 /// `units` of `bytes` as 4-byte length-prefixed NAL units, without delimiters and filler.
@@ -853,40 +849,94 @@ impl H264Fields {
     }
 }
 
-/// Whether a frame with these NAL units decodes on its own: an IDR / IRAP picture, or an H.264
-/// picture whose first slice is intra-coded.
+/// Whether decoding can start at the frame made of these NAL units: an H.264 IDR picture or an
+/// intra picture with a recovery point SEI that recovers there exactly (§D.2.8), or an HEVC IRAP
+/// picture.
 pub fn is_keyframe(bytes: &[u8], units: &[Range<usize>], codec: NalCodec) -> bool {
+    picture(bytes, units, codec).is_keyframe()
+}
+
+/// What the frame made of these NAL units means to a reader starting somewhere other than the
+/// first frame. H.264: IDR pictures are closed random-access points, an intra picture with a
+/// recovery point SEI (recovery_frame_cnt 0, exact_match_flag 1) an open one with its
+/// broken_link_flag; other pictures are read by their first slice's type. HEVC (§7.4.2.2): IDR
+/// pictures are closed random-access points, CRA open ones and BLA ones with a broken link;
+/// RASL pictures lead and predict from before, RADL pictures lead and decode.
+pub fn picture(bytes: &[u8], units: &[Range<usize>], codec: NalCodec) -> Picture {
+    let mut recovered: Option<bool> = None;
     for u in units {
         if !codec.is_base_layer(bytes, u) {
             continue;
         }
         let t = codec.unit_type(bytes[u.start]);
         match codec {
-            NalCodec::H264 => {
-                if t == 5 {
-                    return true;
+            NalCodec::H264 => match t {
+                5 => return Picture::RandomAccess { closed: true, broken_link: false },
+                6 if u.len() > 1 => {
+                    if let Some(broken_link) = recovery_point(&rbsp(&bytes[u.start + 1..u.end])) {
+                        recovered = Some(broken_link);
+                    }
                 }
-                if (t == 1 || t == 2) && u.len() > 1 {
+                1 | 2 if u.len() > 1 => {
                     let data = rbsp(&bytes[u.start + 1..u.end.min(u.start + 16)]);
                     let mut b = BitReader::new(&data);
                     let _ = b.ue();
-                    return match b.ue() {
-                        Some(slice_type) => slice_type % 5 == 2 || slice_type % 5 == 4,
-                        None => false,
+                    return match b.ue().map(|t| t % 5) {
+                        Some(2 | 4) => match recovered {
+                            Some(broken_link) => Picture::RandomAccess { closed: false, broken_link },
+                            None => Picture::Intra,
+                        },
+                        Some(1) => Picture::Bidirectional,
+                        Some(_) => Picture::Inter,
+                        None => Picture::Unknown,
                     };
                 }
-            }
-            NalCodec::Hevc => {
-                if (16..=23).contains(&t) {
-                    return true;
-                }
-                if t < 16 {
-                    return false;
-                }
-            }
+                _ => {}
+            },
+            NalCodec::Hevc => match t {
+                16..=18 => return Picture::RandomAccess { closed: false, broken_link: true },
+                19 | 20 => return Picture::RandomAccess { closed: true, broken_link: false },
+                21..=23 => return Picture::RandomAccess { closed: false, broken_link: false },
+                8 | 9 => return Picture::Bidirectional,
+                6 | 7 => return Picture::Contained,
+                0..=15 => return Picture::Inter,
+                _ => {}
+            },
         }
     }
-    false
+    Picture::Unknown
+}
+
+/// The broken_link_flag of an H.264 recovery point SEI message in the SEI payload `p` that makes
+/// its picture an exact random-access point (recovery_frame_cnt 0, exact_match_flag 1).
+fn recovery_point(p: &[u8]) -> Option<bool> {
+    let mut i = 0usize;
+    while i + 1 < p.len() {
+        let mut kind = 0usize;
+        while i < p.len() && p[i] == 0xFF {
+            kind += 255;
+            i += 1;
+        }
+        kind += *p.get(i)? as usize;
+        i += 1;
+        let mut size = 0usize;
+        while i < p.len() && p[i] == 0xFF {
+            size += 255;
+            i += 1;
+        }
+        size += *p.get(i)? as usize;
+        i += 1;
+        let body = p.get(i..i + size)?;
+        if kind == 6 {
+            let mut b = BitReader::new(body);
+            let count = b.ue()?;
+            let exact = b.read(1)? == 1;
+            let broken_link = b.read(1)? == 1;
+            return (count == 0 && exact).then_some(broken_link);
+        }
+        i += size;
+    }
+    None
 }
 
 /// The length-size of an avcC / hvcC record (1, 2 or 4).
@@ -907,5 +957,59 @@ impl Track {
         t.display_height = None;
         info.apply(&mut t);
         t
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn picture_of(nals: &[&[u8]], codec: NalCodec) -> Picture {
+        let bytes: Vec<u8> = nals.iter().flat_map(|n| [&[0u8, 0, 1][..], n].concat()).collect();
+        picture(&bytes, &annexb_units(&bytes), codec)
+    }
+
+    // first_mb_in_slice 0, then slice_type 7 (I), 5 (P) or 6 (B).
+    const I_SLICE: &[u8] = &[0x21, 0x88, 0x80];
+    const P_SLICE: &[u8] = &[0x21, 0x98, 0x80];
+    const B_SLICE: &[u8] = &[0x01, 0x9C, 0x80];
+
+    /// A recovery point SEI: recovery_frame_cnt (0 or 1), exact_match_flag, broken_link_flag.
+    fn recovery_sei(count_one: bool, exact: bool, broken: bool) -> Vec<u8> {
+        // ue(0) is "1", ue(1) is "010"; then the two flags, changing_slice_group_idc 00, stop bit.
+        let mut bits: Vec<u8> = if count_one { vec![0, 1, 0] } else { vec![1] };
+        bits.extend([exact as u8, broken as u8, 0, 0, 1]);
+        bits.resize(bits.len().div_ceil(8) * 8, 0);
+        let body: Vec<u8> = bits.chunks(8).map(|c| c.iter().fold(0u8, |a, &b| a << 1 | b)).collect();
+        [vec![0x06, 0x06, body.len() as u8], body, vec![0x80]].concat()
+    }
+
+    #[test]
+    fn h264_keyframes_are_idr_or_exact_recovery_points() {
+        assert_eq!(picture_of(&[&[0x65, 0x88, 0x80]], NalCodec::H264), Picture::RandomAccess { closed: true, broken_link: false });
+        // An I slice alone is no keyframe (the old rule called it one).
+        assert_eq!(picture_of(&[I_SLICE], NalCodec::H264), Picture::Intra);
+        let bytes = [0, 0, 1, 0x21, 0x88, 0x80];
+        assert!(!is_keyframe(&bytes, &annexb_units(&bytes), NalCodec::H264));
+        let sei = recovery_sei(false, true, false);
+        assert_eq!(picture_of(&[&sei, I_SLICE], NalCodec::H264), Picture::RandomAccess { closed: false, broken_link: false });
+        let sei = recovery_sei(false, true, true);
+        assert_eq!(picture_of(&[&sei, I_SLICE], NalCodec::H264), Picture::RandomAccess { closed: false, broken_link: true });
+        // Recovery later, or only approximately: not a point to start from.
+        assert_eq!(picture_of(&[&recovery_sei(true, true, false), I_SLICE], NalCodec::H264), Picture::Intra);
+        assert_eq!(picture_of(&[&recovery_sei(false, false, false), I_SLICE], NalCodec::H264), Picture::Intra);
+        assert_eq!(picture_of(&[P_SLICE], NalCodec::H264), Picture::Inter);
+        assert_eq!(picture_of(&[B_SLICE], NalCodec::H264), Picture::Bidirectional);
+    }
+
+    #[test]
+    fn hevc_pictures_follow_their_nal_types() {
+        let nal = |t: u8| vec![t << 1, 0x01, 0x80];
+        assert_eq!(picture_of(&[&nal(19)], NalCodec::Hevc), Picture::RandomAccess { closed: true, broken_link: false });
+        assert_eq!(picture_of(&[&nal(21)], NalCodec::Hevc), Picture::RandomAccess { closed: false, broken_link: false });
+        assert_eq!(picture_of(&[&nal(16)], NalCodec::Hevc), Picture::RandomAccess { closed: false, broken_link: true });
+        assert_eq!(picture_of(&[&nal(8)], NalCodec::Hevc), Picture::Bidirectional);
+        assert_eq!(picture_of(&[&nal(7)], NalCodec::Hevc), Picture::Contained);
+        assert_eq!(picture_of(&[&nal(32), &nal(1)], NalCodec::Hevc), Picture::Inter);
     }
 }

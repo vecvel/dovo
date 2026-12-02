@@ -217,32 +217,8 @@ impl Cursor {
         Some(self.buffer[..count].to_vec())
     }
 
-    pub fn u8(&mut self) -> Option<u8> {
-        self.read(1).map(|d| d[0])
-    }
-
-    pub fn u16le(&mut self) -> Option<u16> {
-        self.read(2).map(|d| u16::from_le_bytes([d[0], d[1]]))
-    }
-
     pub fn u32le(&mut self) -> Option<u32> {
         self.read(4).map(|d| u32_le(&d, 0))
-    }
-
-    pub fn u64le(&mut self) -> Option<u64> {
-        self.read(8).map(|d| u64_le(&d, 0))
-    }
-
-    pub fn u16be(&mut self) -> Option<u16> {
-        self.read(2).map(|d| u16::from_be_bytes([d[0], d[1]]))
-    }
-
-    pub fn u24be(&mut self) -> Option<u32> {
-        self.read(3).map(|d| be(&d, 0, 3))
-    }
-
-    pub fn u32be(&mut self) -> Option<u32> {
-        self.read(4).map(|d| be(&d, 0, 4))
     }
 }
 
@@ -367,7 +343,7 @@ mod tests {
         assert_eq!(c.read(10).unwrap(), bytes[..10]);
         c.seek(60);
         assert_eq!(c.read(10).unwrap(), bytes[60..70]);
-        assert_eq!(c.u32be().unwrap(), be(&bytes, 70, 4));
+        assert_eq!(c.u32le().unwrap(), u32_le(&bytes, 70));
         c.seek(4990);
         assert!(c.read(11).is_none());
         assert_eq!(c.read(10).unwrap(), bytes[4990..]);

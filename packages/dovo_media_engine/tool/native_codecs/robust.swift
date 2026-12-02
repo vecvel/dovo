@@ -346,7 +346,7 @@ func robustProbe(_ options: RobustOptions) {
       }
     case .other: break
     }
-    emit("track \(t.number) kind=\(t.kind) codec=\(t.codecId.replacingOccurrences(of: " ", with: "_")) fourcc=\(VfwBitmapHeader.of(t)?.fourCC ?? "-") "
+    emit("track \(t.number) kind=\(t.kind) codec=\(t.codecId.replacingOccurrences(of: " ", with: "_")) fourcc=\(t.fourCC ?? "-") "
       + "size=\(t.width)x\(t.height) rate=\(Int(t.sampleRate)) ch=\(t.channels) config=\(t.codecPrivate?.count ?? 0) decoder=\(how)")
   }
 

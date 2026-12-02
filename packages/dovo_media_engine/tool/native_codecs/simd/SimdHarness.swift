@@ -73,9 +73,7 @@ enum SimdHarness {
       }
       return best / Double(iterations)
     }
-    let saved = NativeSimd.enabled
     let r = time(reference), k = time(kernel)
-    NativeSimd.enabled = saved
     let ratio = r / max(k, 0.001)
     print(String(format: "  bench %-34@ reference %9.1f ns  kernel %9.1f ns  x%.2f", name as NSString, r, k, ratio))
   }
