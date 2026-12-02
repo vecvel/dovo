@@ -1,6 +1,6 @@
 //! WMA 7 (0x0160) and WMA 8 (0x0161) software decoder.
 
-use super::format::{WmaCodec, WmaFormat};
+use super::format::{PacketClock, WmaCodec, WmaFormat};
 use super::tables;
 use crate::decoders::audio::bits::{MsbBits, Vlc};
 use crate::decoders::audio::mdct::Mdct;
@@ -78,6 +78,7 @@ pub struct WmaDecoder {
     last_superframe_len: usize,
     last_bit_offset: usize,
 
+    clock: PacketClock,
     pcm: Vec<f32>,
     pcm_frames: usize,
     priming_frames: usize,
@@ -334,6 +335,8 @@ impl WmaDecoder {
             last_superframe: vec![0; MAX_SUPERFRAME + 16],
             last_superframe_len: 0,
             last_bit_offset: 0,
+            // The original encoder's packet times count in the two frames that prime the decoder.
+            clock: PacketClock::new(frame_len, f.sample_rate as f64, 0, DELAY_FRAMES),
             pcm: Vec::new(),
             pcm_frames: 0,
             priming_frames: DELAY_FRAMES,
@@ -426,10 +429,15 @@ impl WmaDecoder {
         let mut gb = MsbBits::new(buf);
         if self.use_bit_reservoir {
             gb.skip(4);
+            // The frames that start in this superframe: all but the last decode here, after the one
+            // the previous superframe began (when its data is there).
+            let starting = gb.int(4) as isize;
             let pending_adj = if self.last_superframe_len == 0 { 1 } else { 0 };
-            let raw_frames = gb.int(4) as isize - pending_adj;
-            let mut frames = raw_frames;
+            let mut frames = starting - pending_adj;
             if frames <= 0 {
+                if starting > 0 {
+                    self.clock.own_frames_start();
+                }
                 if frames != 0
                     || gb.bits_left() <= 8
                     || self.last_superframe_len + size - 1 > MAX_SUPERFRAME
@@ -471,6 +479,7 @@ impl WmaDecoder {
                 }
                 frames -= 1;
             }
+            self.clock.own_frames_start();
             let start = bit_offset + 4 + 4 + self.byte_offset_bits + 3;
             if start >= MAX_SUPERFRAME * 8 || start > size * 8 {
                 return false;
@@ -498,10 +507,12 @@ impl WmaDecoder {
             }
             return true;
         }
+        self.clock.own_frames_start();
         self.decode_frame(&mut gb)
     }
 
     fn decode_frame(&mut self, gb: &mut MsbBits<'_>) -> bool {
+        self.clock.frame();
         self.block_pos = 0;
         loop {
             match self.decode_block(gb) {
@@ -513,15 +524,16 @@ impl WmaDecoder {
                 _ => return false,
             }
         }
-        let emit = self.priming_frames == 0;
+        let primed = self.priming_frames == 0;
+        if !primed {
+            self.priming_frames -= 1;
+        }
+        let emit = primed && self.clock.output(0);
         if emit {
             let needed = (self.pcm_frames + self.frame_len) * self.channels;
             if self.pcm.len() < needed {
                 self.pcm.resize(needed, 0.0);
             }
-        } else {
-            // Priming carries no time of its own: the packet's time is its output's.
-            self.priming_frames -= 1;
         }
         for c in 0..self.channels {
             if emit {
@@ -1001,18 +1013,23 @@ impl AudioDecoder for WmaDecoder {
                 as i64
     }
 
+    fn output_pts_ns(&mut self, input_pts_ns: i64, frames: usize) -> i64 {
+        self.clock.output_pts_ns(input_pts_ns, frames)
+    }
 
     fn decode(&mut self, packet: &[u8]) -> Option<&[f32]> {
         self.pcm_frames = 0;
+        self.clock.begin();
         let mut offset = 0usize;
         while offset + self.block_align <= packet.len() {
             let mark = self.pcm_frames;
             if !self.decode_superframe(&packet[offset..offset + self.block_align]) {
                 self.last_superframe_len = 0;
-                self.pcm_frames = mark;
+                self.pcm_frames = if self.clock.failed() { 0 } else { mark };
             }
             offset += self.block_align;
         }
+        self.clock.end(self.pcm_frames);
         if self.pcm_frames == 0 {
             return None;
         }
@@ -1040,6 +1057,7 @@ impl AudioDecoder for WmaDecoder {
     }
 
     fn reset(&mut self) {
+        self.clock.reset();
         self.last_superframe_len = 0;
         self.last_bit_offset = 0;
         self.reset_block_lengths = true;

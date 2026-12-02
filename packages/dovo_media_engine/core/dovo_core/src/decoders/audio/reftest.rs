@@ -159,14 +159,16 @@ fn packets(path: &std::path::Path) -> (crate::media::Track, Vec<(i64, Vec<u8>)>)
 
 /// Asserts that after a seek (a reset decoder fed from a later packet) the output lands at the
 /// same times as decoding from the start: for seek points through the stream, the decoded audio
-/// once decodable again lines up with the from-start decode with no offset.
-pub fn assert_seek_aligned(rel: &str) {
+/// once decodable again lines up with the from-start decode, within `slack_ms` (0: to the sample),
+/// and with `exact` holds the same samples. The from-start decode's own times must be gapless to
+/// the same precision.
+pub fn assert_seek_aligned(rel: &str, slack_ms: f64, exact: bool) {
     let Some(path) = media(rel) else { return };
     let (track, packets) = packets(&path);
-    let decode = |from: usize| -> Vec<(i64, Vec<f32>)> {
+    let decode = |from: usize, count: usize| -> Vec<(i64, Vec<f32>)> {
         let mut d = super::open(&track).unwrap();
         let mut out = Vec::new();
-        for (pts, data) in &packets[from..] {
+        for (pts, data) in packets[from..].iter().take(count) {
             if let Some(s) = d.decode(data).map(<[f32]>::to_vec) {
                 let frames = s.len() / d.channels();
                 out.push((d.output_pts_ns(*pts, frames), s));
@@ -174,30 +176,46 @@ pub fn assert_seek_aligned(rel: &str) {
         }
         out
     };
-    let full = decode(0);
+    let full = decode(0, usize::MAX);
     let probe = super::open(&track).unwrap();
     let (rate, channels) = (probe.sample_rate(), probe.channels());
     let index = |ns: i64| (ns as f64 * rate / 1e9).round() as i64;
+    let slack = (slack_ms * rate / 1000.0).ceil() as i64;
     // The from-start decode, gapless: sample n sits at the first output's time plus n samples.
     let start = index(full[0].0);
-    let timeline: Vec<f32> = full.iter().flat_map(|(_, s)| s.iter().copied()).collect();
-    // Container times are only as precise as their muxer made them (ASF: whole milliseconds,
-    // stamped up to two off).
-    let slack = (2.0 * rate / 1000.0).ceil() as i64;
+    let mut timeline: Vec<f32> = Vec::new();
+    for (pts, s) in &full {
+        let (at, want) = (index(*pts) - start, (timeline.len() / channels) as i64);
+        if (at - want).abs() > slack {
+            fail(format!("{rel}: decoding from the start, output at {pts} ns lands {} samples off", at - want));
+            break;
+        }
+        timeline.extend_from_slice(s);
+    }
     for step in 1..4 {
         let from = packets.len() * step / 4;
-        let resumed = decode(from);
+        let resumed = decode(from, 8);
         // Silent output (lost frames concealed from a fresh decoder) has nothing to align.
         for (pts, s) in resumed.iter().filter(|(_, s)| s.iter().any(|&v| v != 0.0)).take(3) {
             let at = index(*pts) - start;
             let frames = (s.len() / channels) as i64;
+            let window = |base: i64| {
+                (base >= 0 && ((base + frames) as usize) * channels <= timeline.len())
+                    .then(|| &timeline[base as usize * channels..(base + frames) as usize * channels])
+            };
+            let same = window(at).is_some_and(|r| r == &s[..]);
+            if exact && !same {
+                fail(format!("{rel}: after a seek to packet {from}, output at {pts} ns differs from the decode from the start"));
+                break;
+            }
+            if same {
+                continue;
+            }
+            // Where the samples differ, the best-correlated position (within a quarter second).
+            let reach = (2 * frames).min((rate / 4.0) as i64);
             let mut best = (f64::MIN, 0i64);
-            for lag in -2 * frames..=2 * frames {
-                let base = at + lag;
-                if base < 0 || ((base + frames) as usize) * channels > timeline.len() {
-                    continue;
-                }
-                let reference = &timeline[base as usize * channels..(base + frames) as usize * channels];
+            for lag in -reach..=reach {
+                let Some(reference) = window(at + lag) else { continue };
                 let dot: f64 = reference.iter().zip(s).map(|(a, b)| *a as f64 * *b as f64).sum();
                 let energy: f64 = reference.iter().map(|a| (*a as f64).powi(2)).sum::<f64>().max(1e-12);
                 let score = dot / energy.sqrt();
@@ -459,16 +477,45 @@ mod cases {
         }
     }
 
+    /// A stream whose data ends inside its last frame: we decode `frames`, every sample the data
+    /// holds, bit-exact. The reference decodes that last frame to its end from bits past the data,
+    /// so it runs on (less than a frame) with noise that swings to full scale, far above the music
+    /// just before it.
+    fn lossless_cut(rel: &str, bits: u32, frames: usize, frame_len: usize) {
+        let Some(path) = media(rel) else { return };
+        let ours = decode_file(&path);
+        let (reference, layout) = generated(rel, RefFormat::S32);
+        let channels = layout.len();
+        if ours.frames() != frames || reference.len() < frames * channels {
+            fail(format!("{rel}: frames ours {} want {frames} (reference {})", ours.frames(), reference.len() / channels));
+            return;
+        }
+        let (kept, past) = reference.split_at(frames * channels);
+        assert_bit_exact(rel, &ours, kept, &layout, bits);
+        if let Some(ints) = decode_file_i32(&path) {
+            assert_bit_exact(&format!("{rel} (integer output)"), &ints, kept, &layout, bits);
+        }
+        let peak = |s: &[f32]| s.iter().fold(0f32, |m, v| m.max(v.abs()));
+        let before = peak(&kept[kept.len() - frame_len * channels..]);
+        if past.len() > frame_len * channels || peak(past) < 0.99 || before > 0.3 {
+            fail(format!("{rel}: the reference's {} frames past the data peak at {} (before: {before})", past.len() / channels, peak(past)));
+        }
+        eprintln!("{rel}: {frames} frames bit-exact, the data ends there");
+    }
+
     #[test]
     fn wma_lossless_matches_reference_bit_exact() {
-        for rel in [
-            "fate-suite/lossless-audio/luckynight-partial.wma",
-            "fate-suite/lossless-audio/master_audio_2.0_24bit.wma",
-            "fate-suite/lossless-audio/g2_24bit.wma",
-            "fate-suite/lossless-audio/Mega_Weird_Audio_Test_24bit.wma",
-        ] {
+        for rel in ["fate-suite/lossless-audio/master_audio_2.0_24bit.wma", "fate-suite/lossless-audio/g2_24bit.wma"] {
             lossless(rel, 24);
         }
+        // The file is the first 1 MiB of a longer one: it ends 147 bytes into ASF packet 78 (of
+        // 491), whose payload starts with the last 2376 bits of frame 209; 937 of them are there,
+        // which decode the frame's first 1881 samples.
+        lossless_cut("fate-suite/lossless-audio/luckynight-partial.wma", 24, 209 * 2048 + 1881, 2048);
+        // Two WMA packets whose last frame goes on into a third that the file lacks: its first
+        // channel's residues run past the end of the data and its second's start there, so (the
+        // channels being decorrelated) none of its samples decode.
+        lossless_cut("fate-suite/lossless-audio/Mega_Weird_Audio_Test_24bit.wma", 24, 8 * 2048, 2048);
     }
 
     #[test]
@@ -674,17 +721,27 @@ mod cases {
 
     #[test]
     fn seeking_lands_output_at_the_same_times() {
-        for rel in [
-            "seeds/wmv2_wmav2.wmv",
-            "samples-ffmpeg/wmv2/britannica.wmv",
-            "fate-suite/wmapro/Beethovens_9th-1_small.wma",
-            "fate-suite/lossless-audio/master_audio_2.0_24bit.wma",
-            "fate-suite/vorbis/moog_small.ogg",
-            "real/ra_cook.rm",
+        // The WMA decoders place the first output after a seek on the stream's frame grid, so it
+        // lands to the sample, and decode the same samples once primed; except where WMA 1/2 fill
+        // bands with noise, from a generator whose position the stream doesn't carry (here
+        // britannica), where only the times match.
+        for (rel, exact) in [
+            ("seeds/wmv1_wmav1.asf", true),
+            ("seeds/wmv2_wmav2.wmv", true),
+            ("samples-ffmpeg/wmv2/britannica.wmv", false),
+            ("fate-suite/wmapro/Beethovens_9th-1_small.wma", true),
+            ("fate-suite/wmapro/latin_192_mulitchannel_cut.wma", true),
+            ("fate-suite/lossless-audio/master_audio_2.0_24bit.wma", true),
+            ("fate-suite/lossless-audio/g2_24bit.wma", true),
+            ("fate-suite/lossless-audio/luckynight-partial.wma", true),
         ] {
-            assert_seek_aligned(rel);
+            assert_seek_aligned(rel, 0.0, exact);
         }
+        assert_seek_aligned("fate-suite/vorbis/moog_small.ogg", 0.0, false);
+        // RealMedia times are whole milliseconds.
+        assert_seek_aligned("real/ra_cook.rm", 2.0, false);
     }
+
 
     /// The `_ref.pcm` files are the original decoder's s16 output. Measured here: 19.2 / 18.7 /
     /// 20.9 dB (another, reverse-engineered decoder: 13.5 / 17.7 / 20.8 dB; ours matched it at

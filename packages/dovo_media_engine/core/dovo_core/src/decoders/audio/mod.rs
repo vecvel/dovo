@@ -46,7 +46,8 @@ pub trait AudioDecoder: Send {
     fn pre_roll_ns(&self) -> i64 {
         0
     }
-    /// Adjusts an input packet timestamp when packets are laced or buffered across packets.
+    /// The time of the output the last `decode` returned (`frames` per channel), given that
+    /// packet's time: differs where packets are laced or frames are buffered across packets.
     fn output_pts_ns(&mut self, input_pts_ns: i64, _frames: usize) -> i64 {
         input_pts_ns
     }
