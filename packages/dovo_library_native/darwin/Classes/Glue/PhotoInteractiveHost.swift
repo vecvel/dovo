@@ -1,3 +1,5 @@
+// OWNER: HOM-11
+//
 // Native iOS Live Photo playback (PHLivePhotoView) and Live Text / OCR
 // (VisionKit ImageAnalysisInteraction on iOS 16+ and Vision VNRecognizeTextRequest).
 // System frameworks only, zero extra bundle size, read-only access to local files and Photos.

@@ -1,7 +1,7 @@
 // OWNER: HOM-08
 //
-// BUILD_PLAN HOM-08 acceptance ("goldens as HOM-06"): the Folders section (P-5: header, the
-// device storage root and user-added folder rows) matches its goldens in the `Home` tab (rows
+// BUILD_PLAN HOM-08 acceptance ("goldens as HOM-06"): the Folders section (P-5: header and the
+// user-added folder rows) matches its goldens in the `Home` tab (rows
 // only: its header has "See all", DESIGN_SYSTEM §10.3) and on the Folders screen's own section;
 // HOM-18's real Folders body on that screen (it titles the group "Linked folders", HOM plan §5.2)
 // draws the same rows; the folder screen (breadcrumbs, Play all, Shuffle, naturally sorted rows)
@@ -98,11 +98,10 @@ void _expectSameRows(Uint8List on, Uint8List off, {required String reason}) {
 /// The Home's Folders section for [host] at [width]; returns its raw pixels per section.
 Future<Map<String, Uint8List>> _captureHome(
   WidgetTester tester,
-  Directory device,
   double width,
   FoldersHost host,
 ) async {
-  final env = await createFoldersEnv(device: device);
+  final env = await createFoldersEnv();
   await seedGoldenRoots(env);
   await pumpFoldersHome(tester, env, host: host, surface: _surface(width));
   final sections = <String, Finder>{
@@ -161,28 +160,25 @@ Future<void> _captureFolder(WidgetTester tester, Directory tree, double width) a
 
 void main() {
   late Directory tree;
-  late Directory device;
 
   setUpAll(() {
     tree = createFolderTree();
-    device = createDeviceFolder();
   });
   tearDownAll(() {
     tree.deleteSync(recursive: true);
-    device.deleteSync(recursive: true);
   });
 
   for (final width in _widths) {
     for (final host in [FoldersHost.homeTab, FoldersHost.foldersScreen]) {
       testWidgets('${host.label}: the Folders section matches its goldens at ${width.toInt()} px', (tester) async {
-        await _captureHome(tester, device, width, host);
+        await _captureHome(tester, width, host);
       });
     }
 
     testWidgets('${FoldersHost.linkedFolders.label}: the rows equal the Folders screen\'s at ${width.toInt()} px',
         (tester) async {
-      final shell = await _captureHome(tester, device, width, FoldersHost.foldersScreen);
-      final linked = await _captureHome(tester, device, width, FoldersHost.linkedFolders);
+      final shell = await _captureHome(tester, width, FoldersHost.foldersScreen);
+      final linked = await _captureHome(tester, width, FoldersHost.linkedFolders);
       _expectSameRows(linked['folders_rows']!, shell['folders_rows']!, reason: 'Linked folders rows differ');
     });
 
