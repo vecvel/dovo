@@ -53,6 +53,7 @@ import 'home/home_callbacks.dart';
 import 'home/home_chrome.dart';
 import 'home/home_content.dart';
 import 'home/home_destination_screen.dart';
+import 'home/home_empty.dart';
 import 'home/home_media_card.dart';
 import 'home/home_video_playlists.dart';
 import 'home/home_projects.dart';
@@ -346,7 +347,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
 
   // ---- Chrome (§10.1, §10.5) ----
 
-  /// The quick actions: the empty state's buttons and the Import menu's first rows.
+  /// The quick actions: the Import menu's first rows.
   List<_QuickAction> get _quickActions => [
         _QuickAction('Open file', _openFile, icon: DovoIcons.file),
         _QuickAction('Open link', _openLink, icon: DovoIcons.link),
@@ -556,7 +557,12 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
     final usage = hasFoldersSlot ? (ref.watch(libraryStorageUsageProvider) ?? LibraryStorageUsage.empty) : LibraryStorageUsage.empty;
     final empty = state.recent.isEmpty && state.videoPlaylists.isEmpty && state.roots.isEmpty && !filesContent;
     final media = <Widget>[
-      if (empty) _HomeEmptyState(actions: _quickActions),
+      if (empty)
+        const Padding(
+          key: ValueKey('home-empty-state'),
+          padding: EdgeInsets.only(top: DovoSpacing.xl),
+          child: LibraryEmptyCard(kind: LibraryEmptyKind.home),
+        ),
       if (_recentSection(state.recent) case final recent?) recent,
       // Recents right under Continue watching (owner 2026-11-23).
       if (slots.recents case final recents?)
@@ -737,111 +743,115 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
     final search = widget.tabSlots.search;
     final showAll = search != null && ref.watch(homeSearchOpenProvider);
     final sortable = !showAll && homeTabSortable(selected);
-    return HomeCallbacksScope(
-      callbacks: widget.callbacks,
-      // A page, slot or the search row asks for a tab (See all of the Recent photos tray) or a
-      // screen (See all of Folders, a folder hit in search). Tabs are selected here and the
-      // request keeps bubbling to any app shell above (false); screens are pushed here (true).
-      child: NotificationListener<HomeDestinationRequestNotification>(
-        onNotification: (request) {
-          _openDestination(request.destination);
-          return true;
-        },
-        child: NotificationListener<HomeTabRequestNotification>(
+    return HomeOpenActionsScope(
+      onOpenFile: _openFile,
+      onOpenLink: _openLink,
+      child: HomeCallbacksScope(
+        callbacks: widget.callbacks,
+        // A page, slot or the search row asks for a tab (See all of the Recent photos tray) or a
+        // screen (See all of Folders, a folder hit in search). Tabs are selected here and the
+        // request keeps bubbling to any app shell above (false); screens are pushed here (true).
+        child: NotificationListener<HomeDestinationRequestNotification>(
           onNotification: (request) {
-            if (_visibleTabs().contains(request.tab)) _selectTab(request.tab);
-            return false;
+            _openDestination(request.destination);
+            return true;
           },
-          child: DovoRefreshOnReturn(
-            onReturn: () => _library.refresh(),
-            child: Scaffold(
-              backgroundColor: DovoColors.background,
-              bottomNavigationBar: _phoneTabBar(context, compact: compact),
-              body: DovoLibraryFrame(
-                // The theme's divider under the tab strip, only once a tab's page scrolls under it
-                // (owner 2026-11-23; the pages sit in a horizontal pager, so one level deeper).
-                separatorAtRest: false,
-                scrolledSeparatorColor: homeTabStripSeparatorColor,
-                separatorWidth: homeTabStripSeparatorWidth,
-                scrollDepth: 2,
-                // Each tab page (and the search's every-file view) keeps its own scroll position.
-                contentKey: (selected, showAll),
-                topBar: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final insets = dovoLibraryInsets(constraints.maxWidth);
-                    return Column(
-                      key: const ValueKey('home-files-top-bar'),
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Padding(
-                          padding: insets.copyWith(top: DovoSpacing.md),
-                          child: _topBar(context, compact: compact),
-                        ),
-                        if (search != null)
+          child: NotificationListener<HomeTabRequestNotification>(
+            onNotification: (request) {
+              if (_visibleTabs().contains(request.tab)) _selectTab(request.tab);
+              return false;
+            },
+            child: DovoRefreshOnReturn(
+              onReturn: () => _library.refresh(),
+              child: Scaffold(
+                backgroundColor: DovoColors.background,
+                bottomNavigationBar: _phoneTabBar(context, compact: compact),
+                body: DovoLibraryFrame(
+                  // The theme's divider under the tab strip, only once a tab's page scrolls under it
+                  // (owner 2026-11-23; the pages sit in a horizontal pager, so one level deeper).
+                  separatorAtRest: false,
+                  scrolledSeparatorColor: homeTabStripSeparatorColor,
+                  separatorWidth: homeTabStripSeparatorWidth,
+                  scrollDepth: 2,
+                  // Each tab page (and the search's every-file view) keeps its own scroll position.
+                  contentKey: (selected, showAll),
+                  topBar: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final insets = dovoLibraryInsets(constraints.maxWidth);
+                      return Column(
+                        key: const ValueKey('home-files-top-bar'),
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
                           Padding(
                             padding: insets.copyWith(top: DovoSpacing.md),
-                            child: HomeSearchRow(
-                              search: KeyedSubtree(key: const ValueKey('home-slot-search'), child: Builder(builder: search)),
-                              // Sort and filter for the current tab; the Home tab has nothing to
-                              // sort. An open search shows its own Close and Sort and filter in
-                              // the field's row (LibrarySearchField), so its hits span the row.
-                              actions: [
-                                if (sortable) HomeSortFilterButton(key: ValueKey('home-filter-${selected.name}'), tab: selected),
-                              ],
-                            ),
+                            child: _topBar(context, compact: compact),
                           ),
-                        const SizedBox(height: DovoSpacing.xs),
-                        HomeTabStrip(
-                          key: const ValueKey('home-tab-strip'),
-                          tabs: tabs,
-                          selected: showAll ? null : selected,
-                          onSelected: _selectTab,
-                          padding: insets,
-                        ),
-                        // The one "Filtered: …" capsule of the current tab, part of the header
-                        // so the pages scroll under it like under the strip.
-                        _FilterCapsuleSlot(tab: sortable ? selected : null),
-                      ],
-                    );
-                  },
-                ),
-                body: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: Builder(
-                        builder: (context) {
-                          final host = HomeTabHost(
+                          if (search != null)
+                            Padding(
+                              padding: insets.copyWith(top: DovoSpacing.md),
+                              child: HomeSearchRow(
+                                search: KeyedSubtree(key: const ValueKey('home-slot-search'), child: Builder(builder: search)),
+                                // Sort and filter for the current tab; the Home tab has nothing to
+                                // sort. An open search shows its own Close and Sort and filter in
+                                // the field's row (LibrarySearchField), so its hits span the row.
+                                actions: [
+                                  if (sortable) HomeSortFilterButton(key: ValueKey('home-filter-${selected.name}'), tab: selected),
+                                ],
+                              ),
+                            ),
+                          const SizedBox(height: DovoSpacing.xs),
+                          HomeTabStrip(
+                            key: const ValueKey('home-tab-strip'),
                             tabs: tabs,
-                            selected: selected,
-                            showAll: showAll,
-                            pageBuilder: _tabPage,
-                            allPageBuilder: _allPageBody,
-                          );
-                          final barHeight = selectionBar == null ? 0.0 : _selectionBarHeight;
-                          // Always wrapped (same tree shape) so the tab pages keep their state when
-                          // the bar appears. The bar already includes the bottom safe area, so it
-                          // replaces that inset rather than adding to it.
-                          final media = MediaQuery.of(context);
-                          final bottom = barHeight > media.padding.bottom ? barHeight : media.padding.bottom;
-                          return MediaQuery(
-                            data: media.copyWith(padding: media.padding.copyWith(bottom: bottom)),
-                            child: host,
-                          );
-                        },
-                      ),
-                    ),
-                    if (selectionBar != null)
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        child: _SizeReporter(
-                          onSize: _onSelectionBarSize,
-                          child: KeyedSubtree(key: const ValueKey('home-slot-selection-bar'), child: Builder(builder: selectionBar)),
+                            selected: showAll ? null : selected,
+                            onSelected: _selectTab,
+                            padding: insets,
+                          ),
+                          // The one "Filtered: …" capsule of the current tab, part of the header
+                          // so the pages scroll under it like under the strip.
+                          _FilterCapsuleSlot(tab: sortable ? selected : null),
+                        ],
+                      );
+                    },
+                  ),
+                  body: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: Builder(
+                          builder: (context) {
+                            final host = HomeTabHost(
+                              tabs: tabs,
+                              selected: selected,
+                              showAll: showAll,
+                              pageBuilder: _tabPage,
+                              allPageBuilder: _allPageBody,
+                            );
+                            final barHeight = selectionBar == null ? 0.0 : _selectionBarHeight;
+                            // Always wrapped (same tree shape) so the tab pages keep their state when
+                            // the bar appears. The bar already includes the bottom safe area, so it
+                            // replaces that inset rather than adding to it.
+                            final media = MediaQuery.of(context);
+                            final bottom = barHeight > media.padding.bottom ? barHeight : media.padding.bottom;
+                            return MediaQuery(
+                              data: media.copyWith(padding: media.padding.copyWith(bottom: bottom)),
+                              child: host,
+                            );
+                          },
                         ),
                       ),
-                  ],
+                      if (selectionBar != null)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: _SizeReporter(
+                            onSize: _onSelectionBarSize,
+                            child: KeyedSubtree(key: const ValueKey('home-slot-selection-bar'), child: Builder(builder: selectionBar)),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1209,104 +1219,6 @@ class _QuickAction {
   final String label;
   final VoidCallback onTap;
   final IconData icon;
-}
-
-/// The one empty state of an empty Home (§8, §10.3): a neutral icon tile, a title, a line of body
-/// text and the three quick actions.
-class _HomeEmptyState extends StatelessWidget {
-  const _HomeEmptyState({required this.actions});
-
-  final List<_QuickAction> actions;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      key: const ValueKey('home-empty-state'),
-      padding: const EdgeInsets.only(top: DovoSpacing.xl),
-      child: Container(
-        decoration: DovoDepth.card(),
-        padding: const EdgeInsets.all(DovoSpacing.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const DovoIconTile(
-              DovoIcons.videos,
-              size: DovoControlSizes.lg,
-              iconSize: DovoIconSizes.xxl,
-            ),
-            const SizedBox(height: DovoSpacing.md),
-            Semantics(
-              header: true,
-              child: Text(
-                'Nothing here yet',
-                textAlign: TextAlign.center,
-                style: DovoTextStyles.rowTitle,
-              ),
-            ),
-            const SizedBox(height: DovoSpacing.xs),
-            Text(
-              'Open a file or a link to get started.',
-              textAlign: TextAlign.center,
-              style: DovoTextStyles.subhead,
-            ),
-            const SizedBox(height: DovoSpacing.lg),
-            _QuickActions(actions: actions),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The quick actions as equal secondary buttons: one row when the labels fit, else stacked.
-class _QuickActions extends StatelessWidget {
-  const _QuickActions({required this.actions});
-
-  final List<_QuickAction> actions;
-
-  static const _gap = DovoSpacing.sm;
-  static const _minButtonWidth = 132.0;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-        final buttons = [
-          for (final action in actions)
-            DovoButton.secondary(
-              label: action.label,
-              icon: action.icon,
-              expand: true,
-              onPressed: action.onTap,
-            ),
-        ];
-        final fits = constraints.maxWidth >= actions.length * _minButtonWidth * scale + (actions.length - 1) * _gap;
-        if (fits) {
-          return IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var i = 0; i < buttons.length; i++) ...[
-                  if (i > 0) const SizedBox(width: _gap),
-                  Expanded(child: buttons[i]),
-                ],
-              ],
-            ),
-          );
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var i = 0; i < buttons.length; i++) ...[
-              if (i > 0) const SizedBox(height: _gap),
-              buttons[i],
-            ],
-          ],
-        );
-      },
-    );
-  }
 }
 
 /// The "Filtered: …" capsule of [tab] (null: none), page-inset, above the tab pages; nothing

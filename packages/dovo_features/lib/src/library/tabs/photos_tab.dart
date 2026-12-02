@@ -28,6 +28,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../filters/home_tab_options.dart';
+import '../home/home_empty.dart';
 import '../home/home_tab_host.dart' show homeTabTopInset;
 import '../home/home_tabs.dart';
 import '../library_widgets.dart' show DovoFrameTopInsetSliver, DovoLibraryFrameScope;
@@ -271,9 +272,9 @@ class _PhotosTabState extends ConsumerState<PhotosTab> {
             if (model.isEmpty)
               SliverToBoxAdapter(
                 child: Center(
-                  child: DovoEmptyState(
+                  child: LibraryEmptyCard(
                     key: const ValueKey('photos-empty'),
-                    icon: DovoIcons.photos,
+                    kind: LibraryEmptyKind.photos,
                     title: album is AllPhotosSelection ? 'No photos yet' : 'No photos here',
                     message: album is AllPhotosSelection
                         ? (libraryAvailable && !optIn

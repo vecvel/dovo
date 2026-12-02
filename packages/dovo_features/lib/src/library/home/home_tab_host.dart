@@ -13,6 +13,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../library_widgets.dart';
+import 'home_empty.dart';
 import 'home_tabs.dart';
 
 /// The distance from the tab strip's bottom edge (its hairline) to the first content of every
@@ -134,19 +135,12 @@ class HomeEmptyTabPane extends StatelessWidget {
     return DovoFrameScrollView(
       padding: padding,
       children: [
-        DovoInlineEmpty(
-          icon: switch (tab) {
-            HomeTab.photos => DovoIcons.photos,
-            HomeTab.videos => DovoIcons.videos,
-            HomeTab.documents => DovoIcons.document,
-            _ => DovoIcons.grid,
-          },
-          title: 'Nothing here yet',
-          message: switch (tab) {
-            HomeTab.photos => 'Photos you add to Dovo show up here.',
-            HomeTab.videos => 'Videos you add to Dovo show up here.',
-            HomeTab.documents => 'Documents you add to Dovo show up here.',
-            _ => 'Files you add to Dovo show up here.',
+        LibraryEmptyCard(
+          kind: switch (tab) {
+            HomeTab.photos => LibraryEmptyKind.photos,
+            HomeTab.videos => LibraryEmptyKind.videos,
+            HomeTab.documents => LibraryEmptyKind.documents,
+            _ => LibraryEmptyKind.home,
           },
         ),
       ],

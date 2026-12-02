@@ -7,7 +7,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import '../library_test_utils.dart';
 import '../tooltip_finder.dart';
 
-const _editorTooltip = 'Video editor';
+const _editorTooltip = 'Editor';
 const _settingsTooltip = 'Settings';
 
 Future<LibraryTestEnv> _pumpHome(
@@ -75,8 +75,8 @@ void main() {
     expect(button.variant, DovoIconButtonVariant.toolbar);
     expect(button.size, DovoIconButton.toolbarSize);
     expect(button.tooltip, _editorTooltip);
-    expect(button.semanticLabel, 'Open video editor');
-    expect(find.bySemanticsLabel('Open video editor'), findsOneWidget);
+    expect(button.semanticLabel, 'Open editor');
+    expect(find.bySemanticsLabel('Open editor'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await _finish(tester, env);
   });
@@ -100,7 +100,7 @@ void main() {
     expect(find.descendant(of: _tabBar, matching: find.text('Editor')), findsOneWidget);
     expect(find.descendant(of: _tabBar, matching: find.text('Edit')), findsNothing);
     expect(find.bySemanticsLabel('Editor'), findsOneWidget);
-    expect(find.bySemanticsLabel('Open video editor'), findsNothing);
+    expect(find.bySemanticsLabel('Open editor'), findsNothing);
     final glyphs = tester.widgetList<DovoTabGlyph>(find.descendant(of: _tabBar, matching: find.byType(DovoTabGlyph)));
     expect([for (final g in glyphs) (g.kind, g.selected)], [
       (DovoTabGlyphKind.library, true),

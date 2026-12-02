@@ -119,9 +119,12 @@ void main() {
         expect((await _pixelAt(tester, image, const Offset(1, 23), size))[3], 0, reason: reason);
         switch (kind) {
           case DovoTabGlyphKind.library:
-            // The folder's tab rises above the body on the left, not on the right.
-            expect(coloured(await _pixelAt(tester, image, const Offset(6, 4.2), size)), isTrue, reason: reason);
-            expect((await _pixelAt(tester, image, const Offset(18, 3.6), size))[3], 0, reason: reason);
+            // Four tiles with a clear gap between them.
+            for (final centre in const [Offset(7, 7.5), Offset(17, 7.5), Offset(7, 16.5), Offset(17, 16.5)]) {
+              expect(coloured(await _pixelAt(tester, image, centre, size)), isTrue, reason: '$reason tile $centre');
+            }
+            expect((await _pixelAt(tester, image, const Offset(12, 7.5), size))[3], 0, reason: reason);
+            expect((await _pixelAt(tester, image, const Offset(7, 12), size))[3], 0, reason: reason);
           case DovoTabGlyphKind.edit:
             // The pen (at its pivot) is filled; the gap before it is clear, and so is the page's
             // bottom right corner beyond it (nothing of the page shows past the pen).

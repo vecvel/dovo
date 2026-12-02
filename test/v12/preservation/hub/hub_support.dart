@@ -10,6 +10,7 @@ import 'dart:io';
 
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoEmptyCard;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -128,7 +129,8 @@ Finder get nowPlayingCard => _private('_NowPlayingCard');
 
 /// P-3: the quick actions: the empty Home's buttons (with content they are the first rows of the
 /// top bar's Import menu, see [tapQuickAction]).
-Finder get quickActions => _private('_QuickActions');
+/// The empty Home's buttons sit on its empty card (owner 2026-12-02).
+Finder get quickActions => find.byType(DovoEmptyCard);
 
 /// The top bar's Import (+) button.
 Finder get importButton => find.tooltip('Import');
