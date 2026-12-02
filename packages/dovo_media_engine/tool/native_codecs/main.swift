@@ -42,6 +42,8 @@ func fail(_ message: String) -> Never {
 }
 
 let args = CommandLine.arguments
+// A fault in the engine core (a trap the app survives by ending that reader) fails every mode.
+CoreMediaReader.onFault = { fail("core fault: \($0)") }
 // The SIMD kernel checks (tool/native_codecs/simd): `simd [name]`, no file.
 if args.count >= 2 && args[1] == "simd" {
   exit(SimdHarness.runAll(filter: args.count >= 3 ? args[2] : nil) ? 0 : 1)
@@ -54,63 +56,27 @@ guard args.count >= 3 else { fail("usage: native_codecs dts|thd|mkvaudio|rewrap|
 // Modes that read the file through a reader don't load it whole.
 let data: Data = {
   if ["mkvaudio", "rewrap", "hls", "hlsserve", "selfcheck", "demux", "bdinfo", "bdmake", "audiopcm", "videoyuv",
-      "videoraw", "packets", "probe", "fuzz", "mutate", "replay", "shareserve"].contains(args[1]) { return Data() }
+      "videoraw", "packets", "probe", "readdump", "fuzz", "mutate", "replay", "shareserve"].contains(args[1]) { return Data() }
   guard let bytes = FileManager.default.contents(atPath: args[2]) else { fail("can't read the file") }
   return bytes
 }()
 
 switch args[1] {
 case "dts":
-  var offset = 0, frames = 0, hd = 0, xll = 0, xllSynced = 0
-  var first: DtsCoreHeader?
-  while offset < data.count {
-    guard let h = DtsCoreHeader.parse(data.subdata(in: offset..<min(offset + 64, data.count))) else {
-      fail("no core frame at byte \(offset) (frame \(frames))")
-    }
-    first = first ?? h
-    frames += 1
-    var next = offset + h.frameSize
-    if let ss = DtsExtensionSubstream.parse(data, at: next) {
-      hd += 1
-      for asset in ss.assets {
-        guard let l = asset.lossless else { continue }
-        xll += 1
-        let o = l.range.offset + (l.buffering?.syncOffset ?? 0)
-        if o + 4 <= data.count, data[o] == 0x41, data[o + 1] == 0xA2, data[o + 2] == 0x95, data[o + 3] == 0x47 { xllSynced += 1 }
-        if frames == 1 { print("asset core=\(asset.core.map { "\($0.size)" } ?? "-") xll=\(l.range.size) buffering=\(l.buffering.map { "\($0)" } ?? "-")") }
-      }
-      next += ss.size
-    }
-    offset = next
-  }
-  guard let h = first else { fail("empty") }
-  print("dts frames=\(frames) rate=\(h.sampleRate) samples=\(h.samples) amode=\(h.amode) lfe=\(h.lfe) "
-    + "channels=\(DtsCoreHeader.amodeChannels[h.amode] + (h.lfe ? 1 : 0)) bits=\(h.sourceBits) ext=\(h.extensionId.map(String.init) ?? "-") "
-    + "hd=\(hd) xll=\(xll) synced=\(xllSynced) end=\(offset == data.count)")
+  guard let reader = MediaReaders.open(URL(fileURLWithPath: args[2])),
+        let track = reader.tracks.first(where: { $0.kind == .audio }) else { fail("no dts track") }
+  var frames = 0
+  while let p = reader.nextPacket() { if p.track == track.number { frames += 1 } }
+  print("dts frames=\(frames) rate=\(Int(track.sampleRate)) channels=\(track.channels) codec=\(track.codecId)")
 case "thd":
-  var offset = 0, units = 0, majors = 0, substreams = 0
-  var major: TrueHdMajorSync?
-  while offset < data.count {
-    guard let unit = TrueHdAccessUnit.parse(data, at: offset, substreams: substreams) else {
-      fail("no access unit at byte \(offset) (unit \(units))")
-    }
-    if let m = unit.major {
-      majors += 1
-      major = major ?? m
-      substreams = m.substreams
-    }
-    guard let last = unit.substreamEnds.last, unit.dataOffset + last <= unit.length else {
-      fail("substream directory overruns unit \(units)")
-    }
-    units += 1
-    offset += unit.length
-  }
-  guard let m = major else { fail("no major sync") }
-  print("thd units=\(units) majors=\(majors) rate=\(m.sampleRate) substreams=\(m.substreams) "
-    + "ch6=\(m.speakers6.count) ch8=\(m.speakers8.count) best=\(m.bestSpeakers.map { "\($0)" }.joined(separator: ",")) end=\(offset == data.count)")
+  guard let reader = MediaReaders.open(URL(fileURLWithPath: args[2])),
+        let track = reader.tracks.first(where: { $0.kind == .audio }) else { fail("no truehd track") }
+  var units = 0
+  while let p = reader.nextPacket() { if p.track == track.number { units += 1 } }
+  print("thd units=\(units) rate=\(Int(track.sampleRate)) channels=\(track.channels) codec=\(track.codecId)")
 case "mkvaudio":
   // Every audio track of a Matroska file through NativeFormats and its decoder.
-  guard let demuxer = MkvDemuxer(url: URL(fileURLWithPath: args[2])) else { fail("not matroska") }
+  guard let demuxer = MediaReaders.open(URL(fileURLWithPath: args[2])), demuxer.container == .matroska else { fail("not matroska") }
   for track in demuxer.tracks where track.kind == .audio {
     guard let format = NativeFormats.audio(track) else {
       print("track \(track.number) \(track.codecId): not supported")
@@ -132,92 +98,45 @@ case "mkvaudio":
     print("track \(track.number) \(track.codecId): decoded rate=\(decoder.sampleRate) ch=\(decoder.channels) layout=\(tag) packets=\(packets) frames=\(frames) empty=\(empty)")
   }
 case "thdpcm":
-  // Decodes a raw TrueHD stream to signed 32-bit little-endian PCM (24 bits << 8, like the
-  // reference decoders write it) for a byte-for-byte comparison.
-  guard args.count == 4 || true, CommandLine.arguments.count >= 4 else { fail("usage: thdpcm in.thd out.s32") }
-  var offset = 0, substreams = 0
-  var decoder: TrueHdDecoder?
+  guard CommandLine.arguments.count >= 4 else { fail("usage: thdpcm in.thd out.s32") }
+  guard let reader = MediaReaders.open(URL(fileURLWithPath: args[2])),
+        let track = reader.tracks.first(where: { $0.kind == .audio }),
+        let decoder = CoreAudioDecoder(track: track), decoder.integerBits != nil else { fail("cannot open truehd") }
+  // The decoder's integer output: the samples themselves, bit for bit.
   var out = Data()
   var units = 0
-  while offset < data.count {
-    guard let unit = TrueHdAccessUnit.parse(data, at: offset, substreams: substreams) else { break }
-    if let m = unit.major {
-      substreams = m.substreams
-      if decoder == nil { decoder = TrueHdDecoder(major: m) }
-    }
-    if let decoder, let sample = decoder.decode(data.subdata(in: offset..<(offset + unit.length)), ptsNs: 0),
-       let block = CMSampleBufferGetDataBuffer(sample) {
-      let length = CMBlockBufferGetDataLength(block)
-      var floats = [Float](repeating: 0, count: length / 4)
-      _ = floats.withUnsafeMutableBytes { CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: length, destination: $0.baseAddress!) }
-      for f in floats {
-        var v = Int32((f * 8_388_608).rounded()) << 8
-        withUnsafeBytes(of: &v) { out.append(contentsOf: $0) }
-      }
-    }
-    units += 1
-    offset += unit.length
+  func append(_ pcm: (samples: [Int32], channels: Int)?) {
+    pcm?.samples.withUnsafeBytes { out.append(contentsOf: $0) }
   }
+  while let p = reader.nextPacket() {
+    guard p.track == track.number else { continue }
+    append(decoder.decodeIntegers(p.data))
+    units += 1
+  }
+  append(decoder.drainIntegers())
   try! out.write(to: URL(fileURLWithPath: CommandLine.arguments[3]))
-  print("thdpcm units=\(units) channels=\(decoder?.channels ?? 0) bytes=\(out.count)")
+  print("thdpcm units=\(units) channels=\(decoder.channels) bytes=\(out.count)")
 case "dtspcm":
-  // Decodes a raw DTS stream (core frames back to back) to interleaved float32 little-endian PCM.
   guard CommandLine.arguments.count >= 4 else { fail("usage: dtspcm in.dts out.f32") }
-  var offset = 0, frames = 0
-  var decoder: NativePcmDecoder?
+  guard let reader = MediaReaders.open(URL(fileURLWithPath: args[2])),
+        let track = reader.tracks.first(where: { $0.kind == .audio }),
+        let decoder = CoreAudioDecoder(track: track) else { fail("cannot open dts") }
+  var frames = 0
   var out = Data()
   let started = Date()
-  let lossless = CommandLine.arguments.count > 4 && CommandLine.arguments[4] == "hd"
-  while offset + 16 <= data.count {
-    guard let header = DtsCoreHeader.parse(data.subdata(in: offset..<min(data.count, offset + 32))) else { break }
-    if decoder == nil {
-      decoder = lossless ? DtsDecoder(sampleRate: Double(header.sampleRate), channels: 8)
-        : DtsCoreDecoder(sampleRate: Double(header.sampleRate), channels: 6)
-    }
-    var end = min(data.count, offset + header.frameSize)
-    // Parse the substream from a bounded slice (a whole-file copy per frame would dominate the timing).
-    let window = data.subdata(in: end..<min(data.count, end + 65536))
-    let ext = DtsExtensionSubstream.parse(window, at: 0)
-    if lossless, let ext { end += ext.size }
-    if let decoder, let sample = decoder.decode(data.subdata(in: offset..<end), ptsNs: 0),
+  while let p = reader.nextPacket() {
+    guard p.track == track.number else { continue }
+    if let sample = decoder.decode(p.data, ptsNs: p.ptsNs),
        let block = CMSampleBufferGetDataBuffer(sample) {
       let length = CMBlockBufferGetDataLength(block)
       var bytes = Data(count: length)
       _ = bytes.withUnsafeMutableBytes { CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: length, destination: $0.baseAddress!) }
       out.append(bytes)
-    } else {
-      print("frame \(frames) failed")
-      out.append(Data(count: header.samples * (decoder?.channels ?? 6) * 4))
     }
     frames += 1
-    offset = end
-    // A DTS-HD stream follows each core frame with its extension substream.
-    if !lossless, let ext { offset += ext.size }
   }
   try! out.write(to: URL(fileURLWithPath: CommandLine.arguments[3]))
-  print("dtspcm frames=\(frames) channels=\(decoder?.channels ?? 0) rate=\(decoder?.sampleRate ?? 0) bytes=\(out.count) in \(String(format: "%.3f", Date().timeIntervalSince(started)))s")
-case "xll":
-  // Prints the XLL structure of frame N (default 100) of a raw DTS-HD stream.
-  let wanted = CommandLine.arguments.count > 3 ? Int(CommandLine.arguments[3]) ?? 100 : 100
-  var offset = 0, frame = 0
-  while offset + 16 <= data.count, let h = DtsCoreHeader.parse(data.subdata(in: offset..<min(data.count, offset + 32))) {
-    let next = offset + h.frameSize
-    guard let ext = DtsExtensionSubstream.parse(data, at: next) else { fail("no substream") }
-    if frame == wanted, let l = ext.assets.first?.lossless {
-      let x = l.range.offset
-      print("xll at \(x) size \(l.range.size) head \(data[x..<x+24].map { String(format: "%02x", $0) }.joined())")
-      if let r = DtsLosslessDecoder().decode(data, at: x, limit: l.range.size) {
-        print("frameSize \(r.size) heights=\(r.heightsPresent)/\(r.heights != nil)")
-        for s in r.sets {
-          let widths = (0..<s.channelCount).map { s.lsbWidth(band: 0, channel: $0) }
-          print("set ch=\(s.channelCount) pos=\(s.positions) res=\(s.residual) bits=\(s.pcmBits)/\(s.storageBits) fs=\(s.sampleRate) bands=\(s.bands.count) primary=\(s.primary) hier=\(s.hierarchical) dmx=\(s.downmixEmbedded) hierOfs=\(s.hierarchyOffset) lsb=\(widths) coeffs=\(s.downmixCoefficients)")
-        }
-      } else { print("decode failed") }
-      break
-    }
-    offset = next + ext.size
-    frame += 1
-  }
+  print("dtspcm frames=\(frames) channels=\(decoder.channels) rate=\(decoder.sampleRate) bytes=\(out.count) in \(String(format: "%.3f", Date().timeIntervalSince(started)))s")
 case "demux":
   // Any container through its reader: tracks, then per track the packet count, keyframes, first
   // and last time; with a third argument (seconds), a seek there first.
@@ -353,6 +272,8 @@ case "shareserve":
     server.updatePlayback(playing: true, positionMs: 0, rate: 1)
   }
   dispatchMain()
+case "readdump":
+  ReaderDump.run(RobustOptions(Array(args.dropFirst(2))))
 case "probe":
   robustProbe(RobustOptions(Array(args.dropFirst(2))))
 case "fuzz", "mutate":
@@ -909,7 +830,7 @@ enum SelfCheck {
     let styled = dir.appendingPathComponent("styled.mkv")
     writeMatroska([(1, 90, "Default,,0,0,0,,Long line"), (70, 3, "Default,,0,0,0,,{\\pos(10,10)}Placed")], to: styled)
 
-    guard let reader = MediaReaders.open(plain) as? MkvDemuxer else { return check(false, "the synthetic Matroska file opens") }
+    guard let reader = MediaReaders.open(plain) as? CoreMatroskaReader else { return check(false, "the synthetic Matroska file opens") }
     guard let index = NativeSubtitleIndex.start(url: plain, tracks: reader.tracks) else {
       return check(false, "an SSA/ASS track gets an event index")
     }

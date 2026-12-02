@@ -10,6 +10,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/app/editor_providers.dart';
 import 'package:dovo_editor/src/app/strings/edit_strings.dart';
@@ -362,7 +363,11 @@ void main() {
 
   test('EditorClipboard: cue text, empty payloads are ignored', () {
     final texts = <String>[];
-    final c = EditorClipboardController(systemText: texts.add);
+    final container = ProviderContainer(
+      overrides: [editorClipboardProvider.overrideWith(() => EditorClipboardController(systemText: texts.add))],
+    );
+    addTearDown(container.dispose);
+    final c = container.read(editorClipboardProvider.notifier);
     final project = interactionProject();
     c.put(copyItems(project, const {}));
     expect(c.hasContent, isFalse);

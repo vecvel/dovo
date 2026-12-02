@@ -16,10 +16,12 @@ class MediaUrl {
     '3g2', 'mts', 'vob', 'asf', 'mxf', 'wtv', 'dvr-ms', 'rm', 'rmvb', 'mp3', 'aac', 'flac', 'ogg', 'opus', 'wav',
   };
 
+  static const archiveExtensions = {'zip', 'rar', 'tar', 'gz', '7z', 'bz2', 'cbz'};
+
   static const _unsupportedExtensions = {
     'html', 'htm', 'php', 'asp', 'aspx', 'jsp',
     'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'json', 'xml',
-    'zip', 'rar', 'tar', 'gz', '7z', 'bz2', 'iso', 'exe', 'apk', 'dmg', 'pkg', 'deb', 'rpm',
+    'iso', 'exe', 'apk', 'dmg', 'pkg', 'deb', 'rpm',
     'jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'ico', 'bmp', 'tiff', 'tif', 'avif',
     'css', 'js',
   };
@@ -38,20 +40,22 @@ class MediaUrl {
   /// http(s)/HLS/DASH/RTSP/RTMP/MMS/SRT/UDP/RTP links become remote refs keyed by
   /// the normalized URL; `file://` links become local refs keyed by the file path.
   /// A bare host such as `example.com/video.mp4` is treated as `https://`.
-  static MediaRef? tryParse(String input) => _parse(input, anyKind: false).ref;
+  static MediaRef? tryParse(String input, {bool allowArchives = false}) =>
+      _parse(input, anyKind: false, allowArchives: allowArchives).ref;
 
   /// A user-facing message explaining why [input] can't be played, or null when it can.
-  static String? validationError(String input) => _parse(input, anyKind: false).error;
+  static String? validationError(String input, {bool allowArchives = false}) =>
+      _parse(input, anyKind: false, allowArchives: allowArchives).error;
 
   /// [tryParse] for a link of any kind (Open link): photo, document and web links are accepted
   /// too, so the link's content can decide where it opens. Every link [tryParse] accepts gives the
   /// same ref here.
-  static MediaRef? tryParseLink(String input) => _parse(input, anyKind: true).ref;
+  static MediaRef? tryParseLink(String input) => _parse(input, anyKind: true, allowArchives: true).ref;
 
   /// A user-facing message explaining why [input] is not a link Dovo can open, or null.
-  static String? linkValidationError(String input) => _parse(input, anyKind: true).error;
+  static String? linkValidationError(String input) => _parse(input, anyKind: true, allowArchives: true).error;
 
-  static _ParseResult _parse(String input, {required bool anyKind}) {
+  static _ParseResult _parse(String input, {required bool anyKind, bool allowArchives = false}) {
     final text = input.trim();
     if (text.isEmpty) return _ParseResult.error(anyKind ? 'Paste or type a link.' : 'Paste or type a video link.');
     if (_lineBreaks.hasMatch(text)) return const _ParseResult.error('Enter one link at a time.');
@@ -89,7 +93,9 @@ class MediaUrl {
       final looksLikeHost = host == 'localhost' || host.contains('.') || host.contains(':');
       if (!looksLikeHost) return const _ParseResult.error(_invalidMessage);
       final lastLabel = host.split('.').last.toLowerCase();
-      final fileLike = _mediaExtensions.contains(lastLabel) || (anyKind && _unsupportedExtensions.contains(lastLabel));
+      final fileLike = _mediaExtensions.contains(lastLabel) ||
+          (allowArchives && archiveExtensions.contains(lastLabel)) ||
+          (anyKind && _unsupportedExtensions.contains(lastLabel));
       if (uri.pathSegments.every((s) => s.isEmpty) && fileLike) {
         return _ParseResult.error(anyKind
             ? 'That looks like a file name. Enter the full link, like https://example.com/file.pdf'
@@ -100,7 +106,7 @@ class MediaUrl {
     final lastSegment = uri.pathSegments.where((s) => s.isNotEmpty).lastOrNull;
     if (!anyKind && lastSegment != null && lastSegment.contains('.')) {
       final ext = lastSegment.split('.').last.toLowerCase();
-      if (_unsupportedExtensions.contains(ext)) {
+      if (_unsupportedExtensions.contains(ext) || (!allowArchives && archiveExtensions.contains(ext))) {
         return _ParseResult.error(
             'This link points to an unsupported file format (.$ext). Enter a link to a video or stream.');
       }
@@ -121,7 +127,7 @@ class MediaUrl {
     if (name == null) return const _ParseResult.error(_invalidMessage);
     if (!anyKind && name.contains('.')) {
       final ext = name.split('.').last.toLowerCase();
-      if (_unsupportedExtensions.contains(ext)) {
+      if (_unsupportedExtensions.contains(ext) || archiveExtensions.contains(ext)) {
         return _ParseResult.error(
             'This file format (.$ext) is unsupported. Choose a video or audio file.');
       }

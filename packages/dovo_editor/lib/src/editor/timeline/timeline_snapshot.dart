@@ -847,14 +847,17 @@ final class _SnapshotInput {
   int get hashCode => Object.hash(identityHashCode(project), inTransaction, media, laneHeight);
 }
 
-final Expando<TimelineSnapshotBuilder> _builders = Expando('TimelineSnapshotBuilder');
+final _snapshotBuilderProvider = Provider.autoDispose.family<TimelineSnapshotBuilder, ProjectId>(
+  (ref, id) => TimelineSnapshotBuilder(),
+  name: '_snapshotBuilderProvider',
+);
 
 /// Builds the value of `timelineSnapshotProvider` for [id]: the snapshot of the committed project
 /// (the working copy of an open transaction is not shown; ghosts are), rebuilt incrementally on
 /// every commit, media-health change and lane-height change. [TimelineSnapshot.empty] until the
 /// project is open.
-TimelineSnapshot buildTimelineSnapshot(Ref<Object?> ref, ProjectId id) {
-  final builder = _builders[ref] ??= TimelineSnapshotBuilder();
+TimelineSnapshot buildTimelineSnapshot(Ref ref, ProjectId id) {
+  final builder = ref.watch(_snapshotBuilderProvider(id));
   final input = ref.watch(editorControllerProvider(id).select(_SnapshotInput.of));
   var project = input.project;
   if (input.inTransaction) {

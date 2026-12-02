@@ -53,7 +53,7 @@ void main() {
       'crypto',
       'meta',
       'path',
-      'sqlite3',
+      'dovo_sqlite',
       'dovo_domain',
     });
     expect(_section(pubspec, 'dev_dependencies'), {'lints', 'test'});

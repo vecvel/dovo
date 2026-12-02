@@ -3,14 +3,13 @@
 // Shared fixtures of the hub preservation tests (BUILD_PLAN HOM-06; FILES_MEDIA_HOME_PLAN P-1,
 // P-2, P-3, P-7): a library whose Continue watching rows exist on disk (so taps play, progress
 // bars and episode badges show) with fixed file names, a pump helper for the Home, the finders of
-// the hub sections in the `Home` tab, and a fake of the file_selector channel for Open file / Open
+// the hub sections in the `Home` tab, and a fake of the dovo/platform_files channel for Open file.
 // folder.
 
 import 'dart:io';
 
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -107,7 +106,7 @@ Future<LibraryTestEnv> pumpHub(
 }
 
 ProviderContainer hubContainer(WidgetTester tester) =>
-    ProviderScope.containerOf(tester.element(find.byType(DovoHomeScreen)));
+    ProviderScope.containerOf(tester.element(find.byType(DovoHomeScreen, skipOffstage: false)));
 
 /// The queue the player was handed last.
 List<MediaRef> hubQueue(WidgetTester tester) => hubContainer(tester).read(queueControllerProvider).items;
@@ -155,32 +154,26 @@ Finder get continueWatchingHeader =>
 Finder get continueWatchingRows => find
     .ancestor(
       of: find.textContaining('Show.S01E01'),
-      matching: find.byWidgetPredicate((w) => w is HomeMediaCardRow || w is HomeMediaCardGrid),
+      matching: find.byType(HomeMediaCardRow),
     )
     .first;
 
-/// P-1: the empty Home's one empty state (Open file / Open folder / Open link).
+/// P-1: the empty Home's one empty state (Open file / Open link).
 Finder get homeEmptyState => find.byKey(const ValueKey('home-empty-state'));
-
-/// The Show all N / Show less button.
-Finder get showAllButton => find
-    .ancestor(of: find.textContaining(RegExp(r'^Show (all \d+|less)$')), matching: find.byType(DovoButton))
-    .first;
 
 /// The `More` menu trigger of the Continue watching row [index].
 Finder recentMenu(int index) =>
     find.descendant(of: continueWatchingRows, matching: find.tooltip('More')).at(index);
 
-/// Answers the file_selector method channel: `openFile` returns [files], `getDirectoryPath`
-/// returns [directory]. Cleared at the end of the test.
+/// Answers the `dovo/platform_files` method channel: `openFiles` returns [files],
+/// `getDirectoryPath` returns [directory]. Cleared at the end of the test.
 void fakeFileSelector({List<String> files = const [], String? directory}) {
-  const channel = MethodChannel('plugins.flutter.io/file_selector');
+  const channel = MethodChannel('dovo/platform_files');
   final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   messenger.setMockMethodCallHandler(channel, (call) async {
     return switch (call.method) {
-      // MethodChannelFileSelector.openFiles sends `openFile` with multiple: true.
-      'openFile' when (call.arguments as Map?)?['multiple'] == true => files,
-      'openFile' => files.isEmpty ? null : files.first,
+      'openFiles' when (call.arguments as Map?)?['multiple'] == false =>
+        files.isEmpty ? const <String>[] : <String>[files.first],
       'openFiles' => files,
       'getDirectoryPath' => directory,
       _ => null,

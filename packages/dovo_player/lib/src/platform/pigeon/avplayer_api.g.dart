@@ -516,6 +516,10 @@ class AvTrackMsg {
     required this.selected,
     this.title,
     this.language,
+    this.languageName,
+    this.channelLayout,
+    this.isForced,
+    this.characteristics,
   });
 
   /// Stable within the item: the media-selection option index as a string.
@@ -530,6 +534,18 @@ class AvTrackMsg {
 
   String? language;
 
+  /// Dynamic OS-localized display name for [language] (null when missing/und/mul/zxx/mis).
+  String? languageName;
+
+  /// Audio channel layout qualifier (`5.1`, `Stereo`, `Mono`).
+  String? channelLayout;
+
+  /// Forced subtitle track.
+  bool? isForced;
+
+  /// Non-title accessibility qualifiers (`Audio Description`, `SDH`).
+  List<String>? characteristics;
+
   List<Object?> _toList() {
     return <Object?>[
       id,
@@ -537,6 +553,10 @@ class AvTrackMsg {
       selected,
       title,
       language,
+      languageName,
+      channelLayout,
+      isForced,
+      characteristics,
     ];
   }
 
@@ -551,6 +571,10 @@ class AvTrackMsg {
       selected: result[2]! as bool,
       title: result[3] as String?,
       language: result[4] as String?,
+      languageName: result[5] as String?,
+      channelLayout: result[6] as String?,
+      isForced: result[7] as bool?,
+      characteristics: (result[8] as List<Object?>?)?.cast<String>(),
     );
   }
 
@@ -563,7 +587,7 @@ class AvTrackMsg {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(id, other.id) && _deepEquals(kind, other.kind) && _deepEquals(selected, other.selected) && _deepEquals(title, other.title) && _deepEquals(language, other.language);
+    return _deepEquals(id, other.id) && _deepEquals(kind, other.kind) && _deepEquals(selected, other.selected) && _deepEquals(title, other.title) && _deepEquals(language, other.language) && _deepEquals(languageName, other.languageName) && _deepEquals(channelLayout, other.channelLayout) && _deepEquals(isForced, other.isForced) && _deepEquals(characteristics, other.characteristics);
   }
 
   @override
@@ -572,7 +596,7 @@ class AvTrackMsg {
 
   @override
   String toString() {
-    return 'AvTrackMsg(id: $id, kind: $kind, selected: $selected, title: $title, language: $language)';
+    return 'AvTrackMsg(id: $id, kind: $kind, selected: $selected, title: $title, language: $language, languageName: $languageName, channelLayout: $channelLayout, isForced: $isForced, characteristics: $characteristics)';
   }
 }
 
@@ -1688,6 +1712,9 @@ abstract class AvPlayerFlutterApi {
 
   void onState(AvStateMsg state);
 
+  /// Picture in Picture was asked to return to the player UI (the user tapped restore).
+  void onRestorePip(int playerId);
+
   /// A rewrap job's progress, 0–1.
   void onRewrapProgress(String jobId, double fraction);
 
@@ -1709,6 +1736,27 @@ abstract class AvPlayerFlutterApi {
           final AvStateMsg arg_state = args[0]! as AvStateMsg;
           try {
             api.onState(arg_state);
+            return wrapResponse(empty: true);
+          } on PlatformException catch (e) {
+            return wrapResponse(error: e);
+          }          catch (e) {
+            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          }
+        });
+      }
+    }
+    {
+      final pigeonVar_channel = BasicMessageChannel<Object?>(
+          'dev.flutter.pigeon.dovo_player.AvPlayerFlutterApi.onRestorePip$messageChannelSuffix', pigeonChannelCodec,
+          binaryMessenger: binaryMessenger);
+      if (api == null) {
+        pigeonVar_channel.setMessageHandler(null);
+      } else {
+        pigeonVar_channel.setMessageHandler((Object? message) async {
+          final List<Object?> args = message! as List<Object?>;
+          final int arg_playerId = args[0]! as int;
+          try {
+            api.onRestorePip(arg_playerId);
             return wrapResponse(empty: true);
           } on PlatformException catch (e) {
             return wrapResponse(error: e);

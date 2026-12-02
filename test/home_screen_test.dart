@@ -4,13 +4,16 @@
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_player/dovo_player.dart';
 import 'package:dovo_features/chrome.dart' show DovoLibraryTopBar;
 import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/library/thumbs/library_thumbnail.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import 'library_test_utils.dart';
@@ -32,14 +35,11 @@ Future<void> _scrollThrough(WidgetTester tester) async {
   expect(tester.takeException(), isNull);
 }
 
-Future<void> _tapShowAll(WidgetTester tester) async {
-  final showAll = find.textContaining('Show all');
-  await tester.scrollUntilVisible(showAll, 300, scrollable: find.byType(Scrollable).first);
-  await tester.ensureVisible(showAll);
-  await tester.pump();
-  await tester.tap(showAll);
-  await pumpFrames(tester);
-  expect(find.text('Show less'), findsOneWidget);
+Future<void> _openContinueWatching(WidgetTester tester) async {
+  final seeAll = find.byKey(const ValueKey('home-continue-watching-see-all'));
+  await tester.tap(seeAll);
+  await tester.pumpAndSettle();
+  expect(find.byKey(homeDestinationScreenKey(HomeDestination.continueWatching)), findsOneWidget);
 }
 
 /// The [DovoIcon] showing [icon] inside the nearest [within] around [text]: by default the
@@ -105,7 +105,18 @@ void main() {
         expect(find.tooltip(HomeChromeLabels.import), findsOneWidget);
         expect(find.text('Continue watching'), findsOneWidget);
 
-        await _tapShowAll(tester);
+        await _openContinueWatching(tester);
+        await _scrollThrough(tester);
+        final cwScroll = find.descendant(
+          of: find.byKey(
+            homeDestinationScreenKey(HomeDestination.continueWatching),
+          ),
+          matching: find.byType(Scrollable),
+        ).first;
+        await tester.drag(cwScroll, const Offset(0, 2000));
+        await tester.pumpAndSettle();
+        await tester.tap(find.tooltip('Back'));
+        await tester.pumpAndSettle();
         await _scrollThrough(tester);
         expect(find.text('Folders'), findsOneWidget);
         await _finish(tester, env);
@@ -202,14 +213,16 @@ void main() {
       await tester.tap(find.tooltip('More').first);
       await pumpFrames(tester);
       expect(find.text('Add to Video Playlist…'), findsOneWidget);
+      await tester.ensureVisible(find.text('Remove from history'));
+      await tester.pump();
       await tester.tap(find.text('Remove from history'));
       await pumpFrames(tester);
 
       expect(tester.takeException(), isNull);
       expect(env.library.getRecentlyPlayed().map((m) => m.pathOrUri), isNot(contains(first.pathOrUri)));
-      expect(env.session.getResumeInfo(first.id), isNull);
-      await tester.scrollUntilVisible(find.text('Show all 10'), 300, scrollable: find.byType(Scrollable).first);
-      expect(find.text('Show all 10'), findsOneWidget);
+      // Removing from Continue watching keeps per-video watch progress intact.
+      expect(env.session.getResumeInfo(first.id), isNotNull);
+      expect(find.byKey(const ValueKey('home-continue-watching-see-all')), findsOneWidget);
       await _finish(tester, env);
     });
 
@@ -222,8 +235,12 @@ void main() {
         DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenVideoPlaylist: (_) {}),
       ));
       await pumpFrames(tester);
-      await _tapShowAll(tester);
-      await tester.scrollUntilVisible(find.text('File not found'), 300, scrollable: find.byType(Scrollable).first);
+      await _openContinueWatching(tester);
+      final screenScroll = find.descendant(
+        of: find.byKey(homeDestinationScreenKey(HomeDestination.continueWatching)),
+        matching: find.byType(Scrollable),
+      ).first;
+      await tester.scrollUntilVisible(find.text('File not found'), 300, scrollable: screenScroll);
       final subtitle = find.text('File not found');
       expect(subtitle, findsOneWidget);
       double opacityOf(Finder finder) {
@@ -353,12 +370,12 @@ void main() {
       await _finish(tester, env);
     });
 
-    testWidgets('mobile shows the device folder first with a Files app hint', (tester) async {
+    testWidgets('mobile hides On This Device and shows user-linked folders cleanly', (tester) async {
       useSurface(tester, librarySurfaces[2]);
-      final documents = Directory.systemTemp.createTempSync('dovo_documents_');
-      addTearDown(() => documents.deleteSync(recursive: true));
+      final support = Directory.systemTemp.createTempSync('dovo_support_');
+      addTearDown(() => support.deleteSync(recursive: true));
       final env = await LibraryTestEnv.create(
-        storage: LibraryStorage(isMobile: true, documentsDirectory: () async => documents),
+        storage: LibraryStorage(isMobile: true, supportDirectory: () async => support),
       );
       await env.library.addFolder(tree.path);
       String? opened;
@@ -372,17 +389,13 @@ void main() {
       await pumpFrames(tester);
       await _scrollThrough(tester);
 
-      expect(find.text(LibraryRepository.deviceFolderLabel), findsOneWidget);
-      expect(find.text('Files app › On My iPhone › Dovo'), findsOneWidget);
-      final deviceTop = tester.getTopLeft(find.text(LibraryRepository.deviceFolderLabel)).dy;
-      final userTop = tester.getTopLeft(find.text(tree.path)).dy;
-      expect(deviceTop, lessThan(userTop));
-      expect(_iconIn(LibraryRepository.deviceFolderLabel, DovoIcons.device), findsOneWidget);
+      expect(find.text('On This Device'), findsNothing);
+      expect(find.text('Files app › On My iPhone › Dovo'), findsNothing);
       expect(_iconIn(tree.path, DovoIcons.folderVideo), findsOneWidget);
 
-      await tester.tap(find.text(LibraryRepository.deviceFolderLabel));
+      await tester.tap(find.text(tree.path));
       await tester.pump();
-      expect(opened, documents.path);
+      expect(opened, tree.path);
       await _finish(tester, env);
     });
   });
@@ -399,17 +412,20 @@ void main() {
       await pumpFrames(tester);
       expect(
         find.descendant(
-          of: find.ancestor(of: find.text('Open folder'), matching: find.byType(DovoPressable)).first,
-          matching: find.byWidgetPredicate((w) => w is DovoIcon && w.icon == DovoIcons.folderOpen),
+          of: find.ancestor(of: find.text('Open file'), matching: find.byType(DovoPressable)).first,
+          matching: find.byWidgetPredicate((w) => w is DovoIcon && w.icon == DovoIcons.file),
         ),
         findsOneWidget,
       );
+      expect(find.text('Open folder'), findsNothing);
       // The empty Home hides the empty Folders section; Add folder is a row of the Import menu.
       expect(find.text('No folders yet'), findsNothing);
       await tester.tap(find.tooltip(HomeChromeLabels.import));
       await pumpFrames(tester);
       expect(_iconIn('Add folder', DovoIcons.folderAdd), findsOneWidget);
-      expect(_iconIn('Open folder', DovoIcons.folderOpen), findsWidgets);
+      expect(_iconIn('Open file', DovoIcons.file), findsWidgets);
+      expect(_iconIn('Open link', DovoIcons.link), findsWidgets);
+      expect(find.text('Open folder'), findsNothing);
       expect(tester.takeException(), isNull);
       await _finish(tester, env);
     });
@@ -547,62 +563,22 @@ void main() {
       await _finish(tester, env);
     });
 
-    testWidgets('on an iPad the device folder hints say On My iPad (QA-01 follow-up)', (tester) async {
-      useSurface(tester, const TestSurface(Size(1024, 1366), 1.0, padding: EdgeInsets.only(top: 24)));
-      final documents = Directory.systemTemp.createTempSync('dovo_documents_');
-      addTearDown(() => documents.deleteSync(recursive: true));
-      final env = await LibraryTestEnv.create(
-        storage: LibraryStorage(isMobile: true, documentsDirectory: () async => documents),
-      );
-      await tester.runAsync(() async {
-        await tester.pumpWidget(libraryTestApp(
-          env,
-          DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenVideoPlaylist: (_) {}),
-        ));
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-      });
-      await pumpFrames(tester);
-      await _scrollThrough(tester);
-      expect(find.text('Files app › On My iPad › Dovo'), findsOneWidget);
-      expect(find.textContaining('On My iPhone'), findsNothing);
-      await _finish(tester, env);
-
-      final folderEnv = await LibraryTestEnv.create(
-        storage: LibraryStorage(isMobile: true, documentsDirectory: () async => documents),
-      );
-      await tester.runAsync(() async {
-        await tester.pumpWidget(libraryTestApp(
-          folderEnv,
-          DovoFolderScreen(path: documents.path, onBack: () {}, onOpenFolder: (_) {}, onOpenPlayer: () {}),
-        ));
-        await Future<void>.delayed(const Duration(milliseconds: 200));
-      });
-      await pumpFrames(tester);
-      expect(find.text('No videos on this device yet'), findsOneWidget);
-      expect(find.textContaining('On My iPad › Dovo'), findsOneWidget);
-      expect(find.textContaining('On My iPhone'), findsNothing);
-      await _finish(tester, folderEnv);
-    });
-
-    testWidgets('an empty device folder explains how to add videos', (tester) async {
+    testWidgets('empty folder shows No videos here message cleanly', (tester) async {
       useSurface(tester, librarySurfaces[2]);
-      final documents = Directory.systemTemp.createTempSync('dovo_documents_');
-      addTearDown(() => documents.deleteSync(recursive: true));
-      final env = await LibraryTestEnv.create(
-        storage: LibraryStorage(isMobile: true, documentsDirectory: () async => documents),
-      );
+      final emptyDir = Directory.systemTemp.createTempSync('dovo_empty_folder_');
+      addTearDown(() => emptyDir.deleteSync(recursive: true));
+      final env = await LibraryTestEnv.create();
       await tester.runAsync(() async {
         await tester.pumpWidget(libraryTestApp(
           env,
-          DovoFolderScreen(path: documents.path, onBack: () {}, onOpenFolder: (_) {}, onOpenPlayer: () {}),
+          DovoFolderScreen(path: emptyDir.path, onBack: () {}, onOpenFolder: (_) {}, onOpenPlayer: () {}),
         ));
         await Future<void>.delayed(const Duration(milliseconds: 200));
       });
       await pumpFrames(tester);
-      expect(find.text(LibraryRepository.deviceFolderLabel), findsOneWidget);
-      expect(find.text('No videos on this device yet'), findsOneWidget);
-      expect(_iconIn('No videos on this device yet', DovoIcons.device, within: DovoEmptyState), findsOneWidget);
-      expect(find.textContaining('On My iPhone › Dovo'), findsOneWidget);
+      expect(find.text('No videos here'), findsOneWidget);
+      expect(find.text('This folder has no videos or subfolders.'), findsOneWidget);
+      expect(find.textContaining('On My iPhone › Dovo'), findsNothing);
       await _finish(tester, env);
     });
   });
@@ -619,7 +595,7 @@ void main() {
 
     List<String> titles(LibraryTestEnv env) => env.library.getVideoPlaylist('Mix').map((m) => m.title).toList();
 
-    testWidgets('drag handle reorders the Video Playlist', (tester) async {
+    testWidgets('hold and drag reorders the Video Playlist without a drag handle icon', (tester) async {
       useSurface(tester, librarySurfaces[2]);
       final env = await videoPlaylistEnv();
       final before = titles(env);
@@ -629,12 +605,14 @@ void main() {
       ));
       await pumpFrames(tester);
 
-      final handles = find.byIcon(DovoIcons.dragHandle);
-      final rowHeight = tester.getCenter(handles.at(1)).dy - tester.getCenter(handles.at(0)).dy;
-      final gesture = await tester.startGesture(tester.getCenter(handles.first));
-      await tester.pump();
+      expect(find.byIcon(DovoIcons.dragHandle), findsNothing);
+      final firstRow = find.text(before[0]);
+      final secondRow = find.text(before[1]);
+      final rowHeight = tester.getCenter(secondRow).dy - tester.getCenter(firstRow).dy;
+      final gesture = await tester.startGesture(tester.getCenter(firstRow));
+      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
       for (var i = 0; i < 8; i++) {
-        await gesture.moveBy(Offset(0, rowHeight * 0.2));
+        await gesture.moveBy(Offset(0, rowHeight * 0.25));
         await tester.pump(const Duration(milliseconds: 16));
       }
       await gesture.up();
@@ -642,6 +620,157 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(titles(env), [before[1], before[2], before[0], before[3]]);
+      await _finish(tester, env);
+    });
+
+    testWidgets('watched videos in playlists and folders show progress ring on 3-dots instead of progress bar',
+        (tester) async {
+      useSurface(tester, librarySurfaces[2]);
+      final env = await videoPlaylistEnv();
+      final item = localRef(joinPath([tree.path, 'Movie 1 - $longTitle.mp4']));
+      await env.session.saveResumePosition(
+        item.id,
+        const Duration(minutes: 15),
+        const Duration(minutes: 60),
+      );
+      await env.library.addFolder(tree.path);
+
+      await tester.pumpWidget(libraryTestApp(
+        env,
+        DovoVideoPlaylistScreen(name: 'Mix', onBack: () {}, onOpenPlayer: () {}, onRenamed: (_) {}),
+      ));
+      await pumpFrames(tester);
+
+      final titleText = tester.widget<Text>(find.text('Movie 1 - $longTitle.mp4'));
+      expect(titleText.maxLines, 1);
+
+      final playlistRings = tester.widgetList<DovoProgressRing>(find.byType(DovoProgressRing)).toList();
+      expect(playlistRings.where((r) => (r.progress ?? 0) > 0).map((r) => r.progress), [closeTo(0.25, 1e-6)]);
+      expect(playlistRings.first.diameter, DovoSpacing.xxl);
+      expect(
+        tester
+            .widget<DovoIconButton>(
+              find.descendant(of: find.byType(DovoProgressRing).first, matching: find.byType(DovoIconButton)),
+            )
+            .size,
+        DovoSpacing.xxl,
+      );
+
+      await tester.pumpWidget(libraryTestApp(
+        env,
+        DovoFolderScreen(
+          path: tree.path,
+          onBack: () {},
+          onOpenFolder: (_) {},
+          onOpenPlayer: () {},
+        ),
+      ));
+      for (var i = 0; i < 20 && find.text('Movie 1 - $longTitle.mp4').evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+        await pumpFrames(tester);
+      }
+
+      final folderRings = tester.widgetList<DovoProgressRing>(find.byType(DovoProgressRing)).toList();
+      expect(folderRings.where((r) => (r.progress ?? 0) > 0).map((r) => r.progress), [closeTo(0.25, 1e-6)]);
+      await _finish(tester, env);
+    });
+
+    testWidgets('playlist rings reflect live playback at 1s and keep a 100% Watched ring on completion',
+        (tester) async {
+      useSurface(tester, librarySurfaces[2]);
+      final env = await videoPlaylistEnv();
+      final item = env.library.getVideoPlaylist('Mix').first;
+      await tester.pumpWidget(libraryTestApp(
+        env,
+        DovoVideoPlaylistScreen(name: 'Mix', onBack: () {}, onOpenPlayer: () {}, onRenamed: (_) {}),
+      ));
+      await pumpFrames(tester);
+
+      final container = ProviderScope.containerOf(tester.element(find.byType(DovoVideoPlaylistScreen)));
+      await container.read(playerControllerProvider.notifier).openMedia(item);
+      env.engine.emitMockSnapshot(const PlayerSnapshot(
+        status: PlaybackStatus.playing,
+        position: Duration(seconds: 2),
+        duration: Duration(seconds: 100),
+      ));
+      await pumpFrames(tester, count: 2);
+
+      var rings = tester.widgetList<DovoProgressRing>(find.byType(DovoProgressRing)).toList();
+      expect(rings.first.progress, closeTo(0.02, 1e-6));
+
+      env.engine.emitMockSnapshot(const PlayerSnapshot(
+        status: PlaybackStatus.ended,
+        position: Duration(seconds: 100),
+        duration: Duration(seconds: 100),
+      ));
+      await pumpFrames(tester, count: 3);
+
+      rings = tester.widgetList<DovoProgressRing>(find.byType(DovoProgressRing)).toList();
+      expect(rings.first.progress, 1.0);
+      expect(find.text('Watched'), findsOneWidget);
+
+      // Clearing watch progress from the row menu clears the ring cleanly.
+      await tester.tap(find.tooltip('More').first);
+      await pumpFrames(tester);
+      expect(find.text('Clear watch progress'), findsOneWidget);
+      await tester.tap(find.text('Clear watch progress'));
+      await pumpFrames(tester);
+      rings = tester.widgetList<DovoProgressRing>(find.byType(DovoProgressRing)).toList();
+      expect(rings.first.progress ?? 0, 0);
+      expect(find.text('Watched'), findsNothing);
+      await _finish(tester, env);
+    });
+
+    testWidgets('Home Video Playlist mosaic shows video thumbnails and playlist icon fallbacks when under 4 items',
+        (tester) async {
+      useSurface(tester, librarySurfaces[2]);
+      final env = await LibraryTestEnv.create();
+      final m1 = localRef(joinPath([tree.path, 'Movie 1 - $longTitle.mp4']));
+      final m2 = localRef(joinPath([tree.path, 'Movie 2 - $longTitle.mp4']));
+      await env.library.createVideoPlaylist('Short Mix');
+      await env.library.addToVideoPlaylist('Short Mix', [m1, m2]);
+
+      await tester.pumpWidget(libraryTestApp(
+        env,
+        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenVideoPlaylist: (_) {}),
+      ));
+      await pumpFrames(tester);
+
+      final card = find.byKey(const ValueKey('home-video-playlist-Short Mix'));
+      expect(card, findsOneWidget);
+      expect(find.descendant(of: card, matching: find.byType(LibraryThumbnail)), findsNWidgets(2));
+      expect(find.descendant(of: card, matching: find.byIcon(DovoIcons.videoPlaylist)), findsNWidgets(4));
+      await _finish(tester, env);
+    });
+
+    testWidgets('Home Video Playlist mosaic shows +3 badge on 4th thumb for 7-item playlist and playlist screen shows thumbnails',
+        (tester) async {
+      useSurface(tester, librarySurfaces[2]);
+      final env = await LibraryTestEnv.create();
+      final refs = <MediaRef>[
+        for (var i = 1; i <= 7; i++)
+          localRef(joinPath([tree.path, 'Season 1', 'Show.S01E0$i.$longTitle.mkv'])),
+      ];
+      await env.library.createVideoPlaylist('Seven Mix');
+      await env.library.addToVideoPlaylist('Seven Mix', refs);
+
+      await tester.pumpWidget(libraryTestApp(
+        env,
+        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenVideoPlaylist: (_) {}),
+      ));
+      await pumpFrames(tester);
+
+      final card = find.byKey(const ValueKey('home-video-playlist-Seven Mix'));
+      expect(card, findsOneWidget);
+      expect(find.descendant(of: card, matching: find.byType(LibraryThumbnail)), findsNWidgets(4));
+      expect(find.descendant(of: card, matching: find.text('+3')), findsOneWidget);
+
+      await tester.pumpWidget(libraryTestApp(
+        env,
+        DovoVideoPlaylistScreen(name: 'Seven Mix', onBack: () {}, onOpenPlayer: () {}, onRenamed: (_) {}),
+      ));
+      await pumpFrames(tester);
+      expect(find.byType(LibraryThumbnail), findsWidgets);
       await _finish(tester, env);
     });
 
@@ -781,26 +910,101 @@ void main() {
       await _finish(tester, env);
     });
 
-    testWidgets('Show all N expands Continue watching and Show less collapses it (HOM-06, P-2)', (tester) async {
+    testWidgets('See all opens Continue watching screen with multi-select Remove and Clear all', (tester) async {
       useSurface(tester, librarySurfaces[2]);
       final env = await LibraryTestEnv.create();
       await seedLibrary(env, existingDir: tree.path);
+      final seeded = env.library.getRecentlyPlayed();
       await tester.pumpWidget(libraryTestApp(
         env,
         DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenVideoPlaylist: (_) {}),
       ));
       await pumpFrames(tester);
       expect(find.textContaining('Missing Movie'), findsNothing);
-      await _tapShowAll(tester);
-      await tester.scrollUntilVisible(find.textContaining('Missing Movie'), 300, scrollable: find.byType(Scrollable).first);
+
+      // Home caps preview at 6 without a bottom Show all / Show less button.
+      expect(find.textContaining('Show all'), findsNothing);
+      expect(find.text('Show less'), findsNothing);
+      await _openContinueWatching(tester);
+
+      final screen = find.byKey(homeDestinationScreenKey(HomeDestination.continueWatching));
+      final screenScroll = find.descendant(of: screen, matching: find.byType(Scrollable)).first;
+      await tester.scrollUntilVisible(find.textContaining('Missing Movie'), 300, scrollable: screenScroll);
       expect(find.textContaining('Missing Movie'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('Show less'), 300, scrollable: find.byType(Scrollable).first);
-      // scrollUntilVisible jumps without a frame; lay out the new offset before tapping.
-      await tester.pump();
-      await tester.tap(find.text('Show less'));
-      await pumpFrames(tester);
-      expect(find.text('Show all 11'), findsOneWidget);
-      expect(find.textContaining('Missing Movie'), findsNothing);
+      await tester.drag(screenScroll, const Offset(0, 800));
+      await tester.pumpAndSettle();
+
+      // Multi-select mode: Select -> pick 2 items -> Remove removes both while keeping resume info.
+      // Verify bottom safe area (e.g. iPhone Home Indicator) is preserved and not stripped by Scaffold.
+      tester.view.padding = const FakeViewPadding(bottom: 34.0);
+      addTearDown(tester.view.resetPadding);
+      await tester.tap(find.byKey(const ValueKey('continue-watching-top-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Select').last);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('continue-watching-selection-bar')), findsOneWidget);
+      expect(find.text('Tap items to select'), findsOneWidget);
+      await tester.tap(find.byKey(ValueKey('continue-watching-item-${seeded[0].pathOrUri}')));
+      await tester.tap(find.byKey(ValueKey('continue-watching-item-${seeded[1].pathOrUri}')));
+      await tester.pumpAndSettle();
+      final removeBottom = tester.getBottomLeft(find.byKey(const ValueKey('continue-watching-selection-remove'))).dy;
+      final barBottom = tester.getBottomLeft(find.byKey(const ValueKey('continue-watching-selection-bar'))).dy;
+      expect(barBottom - removeBottom, greaterThanOrEqualTo(34.0 + DovoSpacing.md));
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('continue-watching-selection-bar')),
+          matching: find.text('2 selected'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('continue-watching-selection-play')), findsOneWidget);
+      expect(find.byKey(const ValueKey('continue-watching-selection-clear-progress')), findsOneWidget);
+      final removeBtn = find.byKey(const ValueKey('continue-watching-selection-remove'));
+      await tester.ensureVisible(removeBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(removeBtn);
+      await tester.pumpAndSettle();
+      final remaining = env.library.getRecentlyPlayed();
+      expect(remaining.length, seeded.length - 2);
+      expect(remaining.map((m) => m.pathOrUri), isNot(contains(seeded[0].pathOrUri)));
+      expect(remaining.map((m) => m.pathOrUri), isNot(contains(seeded[1].pathOrUri)));
+      expect(env.session.getResumeInfo(seeded[0].id), isNotNull);
+
+      // Select all -> Deselect all -> Cancel selection.
+      await tester.tap(find.byKey(const ValueKey('continue-watching-top-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Select').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('continue-watching-select-all')));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('continue-watching-selection-bar')),
+          matching: find.text('${remaining.length} selected'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('continue-watching-select-all')));
+      await tester.pumpAndSettle();
+      expect(find.text('Tap items to select'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('continue-watching-select-done')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('continue-watching-selection-bar')), findsNothing);
+
+      // Clear all empties Continue watching and shows empty state.
+      await tester.tap(find.byKey(const ValueKey('continue-watching-top-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Clear all').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(DovoButton, 'Clear').last);
+      await tester.pumpAndSettle();
+      expect(env.library.getRecentlyPlayed(), isEmpty);
+      expect(find.text('Nothing in Continue watching'), findsOneWidget);
+
+      await tester.tap(find.descendant(of: screen, matching: find.tooltip('Back')));
+      await tester.pumpAndSettle();
+      expect(screen, findsNothing);
+      expect(find.text('Continue watching'), findsNothing);
       await _finish(tester, env);
     });
 

@@ -8,7 +8,7 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderListenable;
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/editor/actions/editor_action_registry.dart';
 import 'package:dovo_editor/src/editor/actions/shortcuts_sheet.dart';

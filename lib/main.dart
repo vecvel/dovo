@@ -8,6 +8,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dovo_data/dovo_data.dart';
@@ -29,12 +30,13 @@ import 'package:dovo_transcription/dovo_transcription.dart'
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:dovo_whisper/dovo_whisper.dart';
 import 'app.dart';
-import 'router/app_router.dart' show appExportHost, appNavigatorKey, openPrivacyPolicy, openProjects;
-import 'wiring/documents_wiring.dart' show installIncomingDocumentOpen;
+import 'router/app_router.dart'
+    show appExportHost, appNavigatorKey, openPrivacyPolicy, openProjects, pushPlayerIfNeeded;
+import 'wiring/documents_wiring.dart' show contextInsideOverlay, installIncomingDocumentOpen;
 import 'wiring/files_home_wiring.dart' show filesHomeOverrides, openLibraryEntryWith;
 import 'wiring/link_save_wiring.dart' show linkSaveOverrides;
 import 'wiring/media_rewrap_wiring.dart';
-import 'wiring/player_wiring.dart' show createPlaybackEngine;
+import 'wiring/player_wiring.dart' show createPlaybackEngine, playerOverrides;
 import 'wiring/projects_wiring.dart' show homeProjectsOverrides;
 import 'wiring/share_wiring.dart' show wifiShareOverrides;
 
@@ -76,7 +78,7 @@ Future<void> main([List<String> args = const []]) async {
       context,
       read,
       entry,
-      onOpenPlayer: () => unawaited(GoRouter.of(context).push('/player')),
+      onOpenPlayer: () => pushPlayerIfNeeded(GoRouter.of(context)),
     ),
   );
 
@@ -84,6 +86,11 @@ Future<void> main([List<String> args = const []]) async {
     ProviderScope(
       overrides: [
         playbackEngineProvider.overrideWithValue(engine),
+        dovoOpenPlayerProvider.overrideWithValue(() {
+          final ctx = contextInsideOverlay(appNavigatorKey) ?? appNavigatorKey.currentContext;
+          if (ctx != null) pushPlayerIfNeeded(GoRouter.of(ctx));
+        }),
+        ...playerOverrides(),
         sessionRepositoryProvider.overrideWithValue(sessionRepo),
         libraryRepositoryProvider.overrideWithValue(libraryRepo),
         ...editorOverrides,
@@ -118,11 +125,15 @@ Future<List<Override>> _editorOverrides() async {
   }
 }
 
-/// Every editor override of a wired [runtime]: INT-02's `EditorBootstrap.overridesFor`, then (later
-/// overrides win) the Auto captions service [transcription] (null when Auto captions are off), the consent view's privacy link, the export host and
+/// Every editor override of a wired [runtime]: INT-02's `EditorBootstrap.overridesFor`, then
+/// the Auto captions service [transcription] (null when Auto captions are off), the consent view's privacy link, the export host and
 /// the Settings › Storage rows including "Speech model" (ARCH §17.10).
-List<Override> editorAppOverrides(EditorRuntime runtime, {TranscriptionService? transcription}) => [
-      ...EditorBootstrap.overridesFor(runtime, onOpenProjects: openProjects),
+List<Override> editorAppOverrides(
+  EditorRuntime runtime, {
+  TranscriptionService? transcription,
+}) =>
+    [
+      ...EditorBootstrap.overridesFor(runtime, includeStorageContributors: false),
       ...EditorAppWiring.overrides(
         runtime: runtime,
         transcription: transcription,

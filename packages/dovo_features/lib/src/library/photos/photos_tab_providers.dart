@@ -80,7 +80,7 @@ List<PhotoGridItem> readDovoPhotos(LibraryStore store, {List<PhotoGridItem>? pre
       thumbSource: store.paths.entryFile(id, name),
       width: row['width'] as int? ?? 0,
       height: row['height'] as int? ?? 0,
-      folderId: FolderId.parse(row['folder_id'] as String),
+      folderId: switch (row['folder_id']) { final String f => FolderId.parse(f), _ => null },
       isFavourite: row['is_favourite'] == 1,
       badges: MediaBadges.ofMeta(FileKind.photo, meta),
       sizeBytes: row['size_bytes'] as int? ?? 0,
@@ -98,7 +98,7 @@ List<PhotoGridItem> readDovoPhotos(LibraryStore store, {List<PhotoGridItem>? pre
 final dovoPhotoFoldersProvider = Provider<List<LibraryFolder>>((ref) {
   final store = ref.watch(libraryStoreProvider);
   if (store == null) return const [];
-  final ids = {for (final p in ref.watch(dovoPhotoItemsProvider)) p.folderId};
+  final ids = {for (final p in ref.watch(dovoPhotoItemsProvider)) if (p.folderId case final id?) id};
   final folders = [
     for (final f in store.reader.allFolders())
       if (ids.contains(f.id)) f,
@@ -111,12 +111,17 @@ const photosShowSystemLibraryKey = 'photos.showSystemLibrary';
 
 /// "Show my photo library" (Q-N8): false until the user turns it on. Kept in the app's key-value
 /// preferences (the store the app root installs for named sorts).
-class PhotosLibraryOptIn extends StateNotifier<bool> {
+class PhotosLibraryOptIn extends Notifier<bool> {
   /// The opt-in read from [store].
-  PhotosLibraryOptIn(this.store) : super(store.read(photosShowSystemLibraryKey) == 'true');
+  PhotosLibraryOptIn([this._overrideStore]);
+
+  final SortPreferenceStore? _overrideStore;
 
   /// Where it is kept.
-  final SortPreferenceStore store;
+  late final SortPreferenceStore store = _overrideStore ?? ref.watch(sortPreferenceStoreProvider);
+
+  @override
+  bool build() => store.read(photosShowSystemLibraryKey) == 'true';
 
   /// Turns it on or off.
   Future<void> set(bool on) async {
@@ -126,9 +131,7 @@ class PhotosLibraryOptIn extends StateNotifier<bool> {
 }
 
 /// The opt-in.
-final photosLibraryOptInProvider = StateNotifierProvider<PhotosLibraryOptIn, bool>(
-  (ref) => PhotosLibraryOptIn(ref.watch(sortPreferenceStoreProvider)),
-);
+final photosLibraryOptInProvider = NotifierProvider<PhotosLibraryOptIn, bool>(PhotosLibraryOptIn.new);
 
 /// True where there is a library to opt in to: a system photo library or desktop Pictures folders.
 final photosSystemLibraryAvailableProvider = Provider<bool>((ref) {
@@ -221,9 +224,9 @@ final class PhotosTabView {
 
 /// The Photos tab's memory: density and album (which rebuild the grid) and the scroll offset
 /// (which doesn't).
-class PhotosTabMemory extends StateNotifier<PhotosTabView> {
-  /// Fresh memory.
-  PhotosTabMemory() : super(const PhotosTabView());
+class PhotosTabMemory extends Notifier<PhotosTabView> {
+  @override
+  PhotosTabView build() => const PhotosTabView();
 
   /// The last scroll offset of the grid.
   double scrollOffset = 0;
@@ -243,7 +246,7 @@ class PhotosTabMemory extends StateNotifier<PhotosTabView> {
 }
 
 /// The tab's memory, alive as long as the app.
-final photosTabMemoryProvider = StateNotifierProvider<PhotosTabMemory, PhotosTabView>((ref) => PhotosTabMemory());
+final photosTabMemoryProvider = NotifierProvider<PhotosTabMemory, PhotosTabView>(PhotosTabMemory.new);
 
 /// The loaded system photos as grid items (empty until opted in and readable).
 final systemPhotoItemsProvider = Provider<List<PhotoGridItem>>((ref) {

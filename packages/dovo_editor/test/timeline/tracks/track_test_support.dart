@@ -176,7 +176,7 @@ Future<TrackRig> pumpTrackRig(
       editorPrefsProvider.overrideWithValue(EditorPrefs.memory()),
       editorEngineProvider.overrideWithValue(rig.engine),
       editorSessionProvider.overrideWith((ref, id) => rig.session),
-      editorControllerProvider.overrideWith((ref, id) => rig.controller),
+      editorControllerProvider.overrideWith2((id) => rig.controller),
       if (bindings != null) editorActionBindingsProvider.overrideWithValue(bindings),
     ],
     child: surfaceApp(surface, EditorScope(projectId: id, child: builder(id))),

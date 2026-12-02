@@ -9,6 +9,7 @@
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_ai_studio/dovo_ai_studio.dart';
 import 'package:dovo_editor/dovo_editor.dart';
@@ -200,8 +201,14 @@ void main() {
       final c = ProviderContainer();
       addTearDown(c.dispose);
       expect(c.read(aiStudioServiceProvider), const AiStudioOff());
-      expect(() => c.read(fontLibraryProvider), throwsA(isA<EditorNotConfiguredError>()));
-      expect(() => c.read(subtitlePresetStoreProvider), throwsA(isA<EditorNotConfiguredError>()));
+      expect(
+        () => c.read(fontLibraryProvider),
+        throwsA(isA<ProviderException>().having((e) => e.exception, 'exception', isA<EditorNotConfiguredError>())),
+      );
+      expect(
+        () => c.read(subtitlePresetStoreProvider),
+        throwsA(isA<ProviderException>().having((e) => e.exception, 'exception', isA<EditorNotConfiguredError>())),
+      );
     });
 
     test('SubtitlesPanelSection gains transcript, review and cue after the 1.1 sections', () {

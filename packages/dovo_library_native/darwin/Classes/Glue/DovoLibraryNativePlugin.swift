@@ -40,6 +40,9 @@ public final class DovoLibraryNativePlugin: NSObject, FlutterPlugin {
   private let incoming: IncomingHostApiImpl
   private let backupFlags: BackupFlagHostApiImpl
   private var mediaInfo: MediaInfoChannel?
+  #if os(iOS)
+  private var photoOcr: PhotoOcrChannel?
+  #endif
 
   init(messenger: FlutterBinaryMessenger) {
     context = LibraryPluginContext(messenger: messenger, events: LibraryEventHub())
@@ -71,11 +74,17 @@ public final class DovoLibraryNativePlugin: NSObject, FlutterPlugin {
     if attach { LibraryEventsStreamHandler.register(with: messenger, streamHandler: context.events) }
     mediaInfo?.detach()
     mediaInfo = attach ? MediaInfoChannel(messenger: messenger) : nil
+    #if os(iOS)
+    photoOcr?.detach()
+    photoOcr = attach ? PhotoOcrChannel(messenger: messenger) : nil
+    #endif
   }
 
   public static func register(with registrar: FlutterPluginRegistrar) {
     #if os(iOS)
     let messenger = registrar.messenger()
+    registrar.register(DovoLivePhotoViewFactory(messenger: messenger), withId: DovoLivePhotoViewFactory.viewType)
+    registrar.register(DovoLiveTextViewFactory(messenger: messenger), withId: DovoLiveTextViewFactory.viewType)
     #else
     let messenger = registrar.messenger
     #endif

@@ -202,7 +202,7 @@ class _CanvasPanelState extends ConsumerState<CanvasPanel> {
     final id = EditorScope.idOf(context);
     final view = ref.watch(editorControllerProvider(id).select(CanvasPanelView.of));
     final editor = ref.read(editorControllerProvider(id).notifier);
-    final maxExport = editor.session.capabilities?.maxExportSize ?? ref.watch(editorCapabilitiesProvider).valueOrNull?.maxExportSize;
+    final maxExport = editor.session.capabilities?.maxExportSize ?? ref.watch(editorCapabilitiesProvider).value?.maxExportSize;
     final settings = view.settings;
     final enabled = view.editable;
     final canvas = settings.canvas;

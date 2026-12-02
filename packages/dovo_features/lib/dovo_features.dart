@@ -1,5 +1,12 @@
-library dovo_features;
+/// Feature screens, controllers, archives, player UI, settings and tools. Entry point:
+/// `package:dovo_features/dovo_features.dart`.
+library;
 
+export 'src/archives/video_merge_port.dart';
+export 'src/archives/zip_extractor.dart';
+export 'src/archives/zip_inspector.dart';
+export 'src/archives/zip_sheet.dart';
+export 'src/archives/zip_stream_proxy.dart';
 export 'src/controllers/player_controller.dart';
 export 'src/controllers/providers.dart';
 export 'src/controllers/queue_controller.dart';
@@ -7,6 +14,7 @@ export 'src/diagnostics/dovo_diagnostics_overlay.dart';
 export 'src/library/add_to_video_playlist_sheet.dart';
 export 'src/library/library_controller.dart';
 export 'src/library/library_providers.dart';
+export 'src/library/library_widgets.dart' show DovoProgressRing;
 export 'src/library/media_picker.dart';
 export 'src/library/open_link_dialog.dart';
 export 'src/library/dovo_folder_screen.dart';
@@ -23,6 +31,7 @@ export 'src/more/dovo_settings_screen.dart';
 export 'src/player/dovo_controls_overlay.dart';
 export 'src/player/player_sheets.dart';
 export 'src/player/player_picture.dart';
+export 'src/player/player_subtitle_layer.dart' show PlayerMpvPicture, playerDrawsSubtitlesOverColors;
 export 'src/player/dovo_player_actions.dart' show PlayerOrientation;
 export 'src/player/dovo_player_screen.dart';
 export 'src/player/dovo_video_viewport.dart';

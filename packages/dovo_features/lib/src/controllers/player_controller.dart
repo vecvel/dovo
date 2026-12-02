@@ -5,21 +5,38 @@ import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_player/dovo_player.dart';
 import 'package:dovo_platform/dovo_platform.dart';
+import '../library/library_providers.dart' show libraryControllerProvider;
+import '../player/player_system_port.dart' show playerSystemPortProvider;
+import '../player/resume_frames.dart' show resumeFrameStoreProvider;
 import 'providers.dart';
 
-class PlayerController extends StateNotifier<PlayerState> {
-  final PlaybackEngine _engine;
-  final SessionRepository _sessionRepo;
-  final LibraryRepository _libraryRepo;
-  final Ref _ref;
+class PlayerController extends Notifier<PlayerState> {
+  PlayerController([
+    this._overrideEngine,
+    this._overrideSessionRepo,
+    this._overrideLibraryRepo,
+  ]);
+
+  final PlaybackEngine? _overrideEngine;
+  final SessionRepository? _overrideSessionRepo;
+  final LibraryRepository? _overrideLibraryRepo;
+
+  late final PlaybackEngine _engine = _overrideEngine ?? ref.watch(playbackEngineProvider);
+  late final SessionRepository _sessionRepo = _overrideSessionRepo ?? ref.watch(sessionRepositoryProvider);
+  late final LibraryRepository _libraryRepo = _overrideLibraryRepo ?? ref.watch(libraryRepositoryProvider);
 
   StreamSubscription<PlayerSnapshot>? _snapshotSub;
   StreamSubscription<PlayerError>? _errorSub;
   Timer? _resumeSaveTimer;
+  Timer? _seekSaveTimer;
+  Future<void>? _inFlightResumeSave;
   HwdecMode _hwdecMode = HwdecMode.autoSafe;
   bool _awaitingHistoryDuration = false;
   bool _reportedNoAudio = false;
   bool _playedSinceOpen = false;
+  MediaRef? _lastMediaRef;
+  Duration _lastPosition = Duration.zero;
+  Duration _lastDuration = Duration.zero;
 
   /// Bumped by every [openMedia]; continuations of a superseded open bail out.
   int _openToken = 0;
@@ -70,8 +87,15 @@ class PlayerController extends StateNotifier<PlayerState> {
   }
 
   /// The media whose per-file values, history entry and resume frame stand for [media]: its saved
-  /// copy ([adoptSavedCopy]), else [media] itself.
-  MediaRef storageRefFor(MediaRef media) => _savedCopies[media.pathOrUri] ?? media;
+  /// copy ([adoptSavedCopy]), else [media] normalized so local/link items share one canonical
+  /// [MediaRef.pathOrUri] key across Videos, Folders, Continue watching, and Video Playlists.
+  MediaRef storageRefFor(MediaRef media) {
+    final target = _savedCopies[media.pathOrUri] ?? media;
+    if (target.pathOrUri.isNotEmpty && target.id != target.pathOrUri) {
+      return target.copyWith(id: target.pathOrUri);
+    }
+    return target;
+  }
 
   /// [storageRefFor] of the open media, or null.
   MediaRef? get _storedMedia {
@@ -84,17 +108,21 @@ class PlayerController extends StateNotifier<PlayerState> {
   /// handoff and resume points use this.
   Duration get currentPosition => _heldPosition ?? state.position;
 
-  PlayerController(this._engine, this._sessionRepo, this._libraryRepo, this._ref)
-      : super(const PlayerState()) {
+  @override
+  PlayerState build() {
+    ref.onDispose(_disposeController);
     _init();
+    return const PlayerState();
   }
 
   void _init() {
     _snapshotSub = _engine.snapshots.listen(_handleSnapshot);
     _errorSub = _engine.errors.listen(_handleError);
 
-    // Initial global settings
-    final vol = _sessionRepo.getGlobalVolume();
+    // Initial global settings: on mobile OS media volume owns 0–100 %, so start the engine at
+    // unity (100 %) and never blast a saved boost or attenuate hardware volume at launch.
+    final usesSystemVolume = ref.read(playerSystemPortProvider).supportsSystemVolume;
+    final vol = usesSystemVolume ? 100.0 : _sessionRepo.getGlobalVolume();
     final speed = _sessionRepo.getGlobalSpeed();
     _engine.setVolume(vol);
     _engine.setSpeed(speed);
@@ -133,6 +161,8 @@ class PlayerController extends StateNotifier<PlayerState> {
       PlatformBridge.setSleepInhibited(false);
     }
 
+    _lastPosition = s.position;
+    _lastDuration = s.duration;
     state = state.copyWith(
       status: nextStatus,
       position: s.position,
@@ -154,10 +184,10 @@ class PlayerController extends StateNotifier<PlayerState> {
     );
     _syncHistoryDuration();
 
-    // Position updates keep arriving at EOF; advance the queue once.
+    // Position updates keep arriving at EOF; record completion and advance the queue once.
     if (s.status == PlaybackStatus.ended && !wasEnded) {
-      _saveCurrentResume();
-      _ref.read(queueControllerProvider.notifier).onPlaybackEnded();
+      unawaited(_handlePlaybackEnded());
+      ref.read(queueControllerProvider.notifier).onPlaybackEnded();
     }
   }
 
@@ -223,23 +253,81 @@ class PlayerController extends StateNotifier<PlayerState> {
   void _syncHistoryDuration() {
     final media = _storedMedia;
     final duration = state.duration;
-    if (!_awaitingHistoryDuration || !_mediaLoaded || media == null || duration <= Duration.zero) return;
+    if (!_awaitingHistoryDuration || !_mediaLoaded || media == null || !media.recordHistory || duration <= Duration.zero) {
+      return;
+    }
     _awaitingHistoryDuration = false;
     _libraryRepo.updateHistoryDuration(media.pathOrUri, duration);
   }
 
+  Future<void> _persistResume({
+    MediaRef? media,
+    Duration? position,
+    Duration? duration,
+    bool completed = false,
+  }) {
+    final target = media ?? _lastMediaRef;
+    final total = duration ?? _lastDuration;
+    if (target == null || !target.recordHistory || !_mediaLoaded || total <= Duration.zero) {
+      return _inFlightResumeSave ?? Future.value();
+    }
+    final stored = storageRefFor(target);
+    final pos = position ?? (_heldPosition ?? _lastPosition);
+    final future = _sessionRepo.saveResumePosition(
+      stored.id,
+      pos,
+      total,
+      completed: completed,
+    );
+    _inFlightResumeSave = future;
+    future.whenComplete(() {
+      if (identical(_inFlightResumeSave, future)) _inFlightResumeSave = null;
+    });
+    return future;
+  }
+
   void _saveCurrentResume() {
-    final ref = _storedMedia;
-    if (ref != null && _mediaLoaded && state.duration > Duration.zero) {
-      _sessionRepo.saveResumePosition(ref.id, currentPosition, state.duration);
+    unawaited(_persistResume());
+  }
+
+  void _scheduleSeekSave() {
+    _seekSaveTimer?.cancel();
+    _seekSaveTimer = Timer(const Duration(milliseconds: 250), _saveCurrentResume);
+  }
+
+  Future<void> _handlePlaybackEnded() async {
+    _seekSaveTimer?.cancel();
+    _seekSaveTimer = null;
+    final media = _lastMediaRef;
+    final total = _lastDuration;
+    if (media == null || !media.recordHistory || !_mediaLoaded || total <= Duration.zero) {
+      return;
+    }
+    final stored = storageRefFor(media);
+    final repeatOne = ref.mounted && ref.read(queueControllerProvider).repeatMode == RepeatMode.one;
+    await _persistResume(media: media, position: total, duration: total, completed: true);
+    if (!repeatOne) {
+      await _libraryRepo.removeFromHistory(stored.pathOrUri);
+      if (ref.mounted) {
+        await ref.read(resumeFrameStoreProvider)?.remove(stored.pathOrUri);
+      }
+    }
+    if (ref.mounted && ref.read(libraryControllerProvider.exists)) {
+      await ref.read(libraryControllerProvider.notifier).refresh();
     }
   }
 
-  /// Saves the current resume point now, e.g. before the app is backgrounded.
-  void saveResumePoint() => _saveCurrentResume();
+  /// Flushes and awaits the current resume point (e.g. before backgrounding or leaving the player).
+  Future<void> saveResumePoint({Duration? position}) {
+    _seekSaveTimer?.cancel();
+    _seekSaveTimer = null;
+    return _persistResume(position: position);
+  }
 
   Future<void> openMedia(MediaRef media, {Duration? startAt}) async {
     final token = ++_openToken;
+    _seekSaveTimer?.cancel();
+    _seekSaveTimer = null;
     _flushSettingsSaves();
     _saveCurrentResume();
     _positionMayReset();
@@ -248,6 +336,9 @@ class PlayerController extends StateNotifier<PlayerState> {
     _sawLoadSinceOpen = false;
     _mediaLoaded = false;
     _awaitingHistoryDuration = false;
+    _lastMediaRef = media;
+    _lastPosition = Duration.zero;
+    _lastDuration = Duration.zero;
 
     state = state.copyWith(
       currentMediaRef: media,
@@ -262,13 +353,21 @@ class PlayerController extends StateNotifier<PlayerState> {
 
     // Check for saved resume position if startAt is null
     final stored = storageRefFor(media);
-    final resumePos = startAt ?? _sessionRepo.getResumePosition(stored.id, media.duration);
+    if (media.recordHistory && media.id != stored.id && _sessionRepo.getResumeInfo(stored.id) == null) {
+      await _sessionRepo.moveMediaValues(media.id, stored.id);
+      if (token != _openToken) return;
+    }
+    final resumePos = startAt ?? (media.recordHistory ? _sessionRepo.getResumePosition(stored.id, media.duration) : null);
 
     await _engine.open(
       state.currentSource!,
       startAt: resumePos,
     );
     if (token != _openToken) return;
+    if (_pauseRequested) {
+      await _engine.pause();
+      if (token != _openToken) return;
+    }
 
     // Per-file preferences; defaults too, since mpv keeps the previous file's values.
     await _engine.setSubtitleDelay(_sessionRepo.getSubtitleDelay(stored.id));
@@ -279,10 +378,12 @@ class PlayerController extends StateNotifier<PlayerState> {
 
     // Sidecar subtitles (file.srt, Subs/file.en.srt) are loaded by mpv's sub-auto.
 
-    await _libraryRepo.recordPlayed(stored);
-    if (token != _openToken) return;
-    _awaitingHistoryDuration = true;
-    _syncHistoryDuration();
+    if (stored.recordHistory) {
+      await _libraryRepo.recordPlayed(stored);
+      if (token != _openToken) return;
+      _awaitingHistoryDuration = true;
+      _syncHistoryDuration();
+    }
   }
 
   Future<void> togglePlay() {
@@ -305,6 +406,9 @@ class PlayerController extends StateNotifier<PlayerState> {
 
   Future<void> pause() {
     _pauseRequested = true;
+    _seekSaveTimer?.cancel();
+    _seekSaveTimer = null;
+    _saveCurrentResume();
     return _engine.pause();
   }
 
@@ -315,7 +419,12 @@ class PlayerController extends StateNotifier<PlayerState> {
 
   Future<void> stopAndClear() async {
     _openToken++;
+    _seekSaveTimer?.cancel();
+    _seekSaveTimer = null;
     _saveCurrentResume();
+    _lastMediaRef = null;
+    _lastPosition = Duration.zero;
+    _lastDuration = Duration.zero;
     _positionMayReset();
     await _engine.stop();
     PlatformBridge.setSleepInhibited(false);
@@ -329,8 +438,35 @@ class PlayerController extends StateNotifier<PlayerState> {
     );
   }
 
+  /// Resets the live resume state if [media] is currently loaded, so clearing watch progress takes
+  /// effect immediately without leaving a stale held position or re-saving on close.
+  Future<void> clearLiveResume(MediaRef media) async {
+    final current = state.currentMediaRef;
+    if (current == null || canonicalMediaKey(current) != canonicalMediaKey(media)) return;
+    _heldPosition = null;
+    _lastPosition = Duration.zero;
+    _zeroExplained = true;
+    if (state.status == PlaybackStatus.ended) {
+      await _engine.stop();
+      state = state.copyWith(
+        currentMediaRef: null,
+        currentSource: null,
+        status: PlaybackStatus.idle,
+        position: Duration.zero,
+        duration: Duration.zero,
+      );
+      return;
+    }
+    state = state.copyWith(position: Duration.zero);
+    if (state.status == PlaybackStatus.paused) {
+      await _engine.seek(Duration.zero);
+    }
+  }
+
   Future<void> seek(Duration pos, {SeekMode mode = SeekMode.keyframe}) {
     _seekingTo(pos);
+    _lastPosition = pos;
+    _scheduleSeekSave();
     return _engine.seek(pos, mode: mode);
   }
 
@@ -346,6 +482,7 @@ class PlayerController extends StateNotifier<PlayerState> {
     } else {
       _seekingTo(currentPosition + _nearStart * 2);
     }
+    _scheduleSeekSave();
     return _engine.frameStep(direction);
   }
 
@@ -516,13 +653,13 @@ class PlayerController extends StateNotifier<PlayerState> {
     if (drift > const Duration(milliseconds: 40)) await seek(token.position, mode: SeekMode.exact);
   }
 
-  @override
-  void dispose() {
+  void _disposeController() {
     _flushSettingsSaves();
+    _seekSaveTimer?.cancel();
     _resumeSaveTimer?.cancel();
+    _saveCurrentResume();
     _snapshotSub?.cancel();
     _errorSub?.cancel();
-    super.dispose();
   }
 }
 

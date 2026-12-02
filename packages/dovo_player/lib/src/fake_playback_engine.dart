@@ -44,6 +44,9 @@ class FakePlaybackEngine implements PlaybackEngine {
   Stream<PlayerError> get errors => _errorController.stream;
 
   @override
+  Stream<void> get pipRestoreRequests => const Stream.empty();
+
+  @override
   Future<void> initialize({EngineConfig config = EngineConfig.defaultDesktop}) async {
     emitMockSnapshot(const PlayerSnapshot());
   }
@@ -58,10 +61,14 @@ class FakePlaybackEngine implements PlaybackEngine {
       duration: Duration.zero,
       cacheEnd: Duration.zero,
     ));
+    final initialPos = startAt ?? Duration.zero;
+    final mockDuration = initialPos >= const Duration(minutes: 10)
+        ? initialPos + const Duration(minutes: 10)
+        : const Duration(minutes: 10);
     emitMockSnapshot(_currentSnapshot = PlayerSnapshot(
       status: PlaybackStatus.playing,
-      position: startAt ?? Duration.zero,
-      duration: const Duration(minutes: 10),
+      position: initialPos,
+      duration: mockDuration,
       cacheEnd: const Duration(minutes: 4),
       speed: 1.0,
       volume: 100.0,

@@ -151,7 +151,17 @@ class AvSubtitleStyleMsg {
 
 /// One audio, subtitle (legible) or video track.
 class AvTrackMsg {
-  AvTrackMsg({required this.id, required this.kind, required this.selected, this.title, this.language});
+  AvTrackMsg({
+    required this.id,
+    required this.kind,
+    required this.selected,
+    this.title,
+    this.language,
+    this.languageName,
+    this.channelLayout,
+    this.isForced,
+    this.characteristics,
+  });
 
   /// Stable within the item: the media-selection option index as a string.
   String id;
@@ -161,6 +171,18 @@ class AvTrackMsg {
   bool selected;
   String? title;
   String? language;
+
+  /// Dynamic OS-localized display name for [language] (null when missing/und/mul/zxx/mis).
+  String? languageName;
+
+  /// Audio channel layout qualifier (`5.1`, `Stereo`, `Mono`).
+  String? channelLayout;
+
+  /// Forced subtitle track.
+  bool? isForced;
+
+  /// Non-title accessibility qualifiers (`Audio Description`, `SDH`).
+  List<String>? characteristics;
 }
 
 /// The whole state of one native player.
@@ -386,6 +408,9 @@ abstract class AvPlayerHostApi {
 @FlutterApi()
 abstract class AvPlayerFlutterApi {
   void onState(AvStateMsg state);
+
+  /// Picture in Picture was asked to return to the player UI (the user tapped restore).
+  void onRestorePip(int playerId);
 
   /// A rewrap job's progress, 0–1.
   void onRewrapProgress(String jobId, double fraction);

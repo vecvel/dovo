@@ -51,6 +51,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show MaterialApp;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
@@ -189,10 +190,7 @@ final class _App {
         startGc: false,
         listenToLifecycle: false,
       );
-      editor = [
-        ...editorAppOverrides(runtime, transcription: richSubtitles ? FakeTranscriptionService() : null),
-        ...EditorBootstrap.richSubtitleOverrides(runtime, fs: fs),
-      ];
+      editor = editorAppOverrides(runtime, transcription: richSubtitles ? FakeTranscriptionService() : null);
     } else {
       editor = EditorBootstrap.unavailable();
     }
@@ -238,8 +236,14 @@ void main() {
       expect(EditorBootstrap.richSubtitleOverrides(root.runtime), isEmpty);
       final c = ProviderContainer(overrides: root.overrides);
       addTearDown(c.dispose);
-      expect(() => c.read(fontLibraryProvider), throwsA(isA<EditorNotConfiguredError>()));
-      expect(() => c.read(subtitlePresetStoreProvider), throwsA(isA<EditorNotConfiguredError>()));
+      expect(
+        () => c.read(fontLibraryProvider),
+        throwsA(isA<ProviderException>().having((e) => e.exception, 'exception', isA<EditorNotConfiguredError>())),
+      );
+      expect(
+        () => c.read(subtitlePresetStoreProvider),
+        throwsA(isA<ProviderException>().having((e) => e.exception, 'exception', isA<EditorNotConfiguredError>())),
+      );
       expect(c.read(fontLibraryStoreOrNullProvider), isNull);
       expect(c.read(presetStoreOrNullProvider), isNull);
       expect(c.read(fontLibraryControllerProvider).available, isFalse);
@@ -415,8 +419,14 @@ void main() {
         try {
           expect(app.runtime, isNull);
           expect(app.container.read(editorRuntimeProvider), isNull);
-          expect(() => app.container.read(fontLibraryProvider), throwsA(isA<EditorNotConfiguredError>()));
-          expect(() => app.container.read(subtitlePresetStoreProvider), throwsA(isA<EditorNotConfiguredError>()));
+          expect(
+            () => app.container.read(fontLibraryProvider),
+            throwsA(isA<ProviderException>().having((e) => e.exception, 'exception', isA<EditorNotConfiguredError>())),
+          );
+          expect(
+            () => app.container.read(subtitlePresetStoreProvider),
+            throwsA(isA<ProviderException>().having((e) => e.exception, 'exception', isA<EditorNotConfiguredError>())),
+          );
           expect(app.container.read(fontLibraryControllerProvider).available, isFalse);
           expect(app.container.read(presetsControllerProvider).available, isFalse);
           expect(tester.takeException(), isNull);

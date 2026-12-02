@@ -66,7 +66,7 @@ void main() {
     expect(stagedFiles(), isEmpty, reason: 'staged copies are deleted after the commit');
   });
 
-  test('without a picked folder, or with one deleted meanwhile, files land in Imported', () async {
+  test('without a picked folder, or with one deleted meanwhile, files land at the Library root', () async {
     final gone = await store.write((w, now) => w.createFolder('Gone', now: now));
     await store.write((w, now) => w.trashFolder(gone, now: now));
     inbox
@@ -75,8 +75,7 @@ void main() {
 
     final result = await importer().run();
 
-    final imported = store.reader.systemFolder(FolderSystemRole.imported)!.id;
-    expect(result.imported.map((e) => e.folderId), [imported, imported]);
+    expect(result.imported.map((e) => e.folderId), [null, null]);
     expect(result.imported.map((e) => e.displayName), ['a.pdf', 'b.pdf'], reason: 'batches in creation order');
   });
 

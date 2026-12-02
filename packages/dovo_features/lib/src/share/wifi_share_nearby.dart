@@ -39,7 +39,7 @@ Future<void> openNearbyShare(BuildContext context, WifiShareJoin join, {required
       builder: (_) => NearbyShareScreen(join: join, host: host, onOpenPlayer: onOpenPlayer, openFirst: join.items.length == 1),
     ));
 
-/// A remote video of [join] as the player's item.
+/// A remote video of [join] as the player's item (ephemeral LAN URL: never saved to history).
 MediaRef sharedVideoRef(WifiShareJoin join, SharedItem item) {
   final url = item.url(join.base);
   final dot = item.name.lastIndexOf('.');
@@ -49,6 +49,7 @@ MediaRef sharedVideoRef(WifiShareJoin join, SharedItem item) {
     pathOrUri: url,
     isRemote: true,
     duration: item.duration,
+    recordHistory: false,
   );
 }
 

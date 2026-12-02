@@ -15,6 +15,7 @@ import 'package:dovo_features/src/library/sources/system_photos_source.dart';
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_library_native/dovo_library_native.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 SystemPhotoAsset _asset(String id, {SystemAssetKind kind = SystemAssetKind.photo, int t = 0, bool favorite = false}) => SystemPhotoAsset(
@@ -206,95 +207,103 @@ void main() {
   });
 
   group('SystemPhotosController', () {
+    (ProviderContainer, SystemPhotosController) mount(SystemPhotoLibrary? lib, SystemPhotoPlatform? platform) {
+      final container = ProviderContainer(
+        overrides: [systemPhotosControllerProvider.overrideWith(() => SystemPhotosController(library: lib, platform: platform))],
+      );
+      addTearDown(container.dispose);
+      return (container, container.read(systemPhotosControllerProvider.notifier));
+    }
+
     test('no library on this platform: unavailable, nothing asked', () async {
-      final c = SystemPhotosController(library: null, platform: null);
-      expect(c.state.available, isFalse);
+      final (container, c) = mount(null, null);
+      expect(container.read(systemPhotosControllerProvider).available, isFalse);
       expect(await c.open(), PhotoLibraryAuthorization.notDetermined);
-      expect(c.state.items, isEmpty);
-      c.dispose();
+      expect(container.read(systemPhotosControllerProvider).items, isEmpty);
+      container.dispose();
     });
 
     test('access is asked only when the system view opens, then the first page loads', () async {
       final lib = FakePhotoLibrary(_library(450));
-      final c = SystemPhotosController(library: lib, platform: SystemPhotoPlatform.photoKit);
+      final (container, c) = mount(lib, SystemPhotoPlatform.photoKit);
       await c.refreshAuthorization();
       expect(lib.requests, 0, reason: 'reading the status never prompts');
-      expect(c.state.authorization, PhotoLibraryAuthorization.notDetermined);
+      expect(container.read(systemPhotosControllerProvider).authorization, PhotoLibraryAuthorization.notDetermined);
       expect(await c.open(), PhotoLibraryAuthorization.authorized);
       expect(lib.requests, 1);
       expect(lib.startCalls, 1);
-      expect(c.state.items, hasLength(200));
-      expect(c.state.totalCount, 450);
-      expect(c.state.complete, isFalse);
-      expect(c.state.items.first.id, PhotoKitId.of('A450/L0/001'), reason: 'newest first');
-      expect(c.state.videos, isNotEmpty);
-      expect(c.state.photos, isNotEmpty);
+      expect(container.read(systemPhotosControllerProvider).items, hasLength(200));
+      expect(container.read(systemPhotosControllerProvider).totalCount, 450);
+      expect(container.read(systemPhotosControllerProvider).complete, isFalse);
+      expect(container.read(systemPhotosControllerProvider).items.first.id, PhotoKitId.of('A450/L0/001'), reason: 'newest first');
+      expect(container.read(systemPhotosControllerProvider).videos, isNotEmpty);
+      expect(container.read(systemPhotosControllerProvider).photos, isNotEmpty);
       await c.loadMore();
       await c.loadMore();
-      expect(c.state.items, hasLength(450));
-      expect(c.state.complete, isTrue);
-      expect(c.state.items.map((i) => i.id).toSet(), hasLength(450), reason: 'no asset twice');
+      expect(container.read(systemPhotosControllerProvider).items, hasLength(450));
+      expect(container.read(systemPhotosControllerProvider).complete, isTrue);
+      expect(container.read(systemPhotosControllerProvider).items.map((i) => i.id).toSet(), hasLength(450), reason: 'no asset twice');
       final calls = lib.pageCalls;
       await c.loadMore();
       expect(lib.pageCalls, calls, reason: 'nothing left to load');
       await c.open();
       expect(lib.requests, 1, reason: 'asked once');
-      c.dispose();
+      container.dispose();
       expect(lib.stopCalls, 1);
     });
 
     test('denied access shows no items and never pages; settings can be opened', () async {
       final lib = FakePhotoLibrary(_library(10), grant: PhotoLibraryAuthorization.denied);
-      final c = SystemPhotosController(library: lib, platform: SystemPhotoPlatform.photoKit);
+      final (container, c) = mount(lib, SystemPhotoPlatform.photoKit);
       expect(await c.open(), PhotoLibraryAuthorization.denied);
-      expect(c.state.items, isEmpty);
+      expect(container.read(systemPhotosControllerProvider).items, isEmpty);
       expect(lib.pageCalls, 0);
       expect(lib.startCalls, 0, reason: 'no observer without access');
       expect(await c.openSettings(), isTrue);
-      c.dispose();
+      container.dispose();
     });
 
     test('limited access lists the selection and can manage it', () async {
       final lib = FakePhotoLibrary(_library(3), status: PhotoLibraryAuthorization.limited);
-      final c = SystemPhotosController(library: lib, platform: SystemPhotoPlatform.photoKit);
+      final (container, c) = mount(lib, SystemPhotoPlatform.photoKit);
       expect(await c.open(), PhotoLibraryAuthorization.limited);
-      expect(c.state.limited, isTrue);
-      expect(c.state.items, hasLength(3));
+      expect(container.read(systemPhotosControllerProvider).limited, isTrue);
+      expect(container.read(systemPhotosControllerProvider).items, hasLength(3));
       lib.mutate(_library(5));
       await c.manageLimitedSelection();
       expect(lib.pickerCalls, 1);
-      expect(c.state.items, hasLength(5));
-      c.dispose();
+      expect(container.read(systemPhotosControllerProvider).items, hasLength(5));
+      container.dispose();
     });
 
     test('an insert or delete event reloads the loaded window from the new snapshot', () async {
       final lib = FakePhotoLibrary(_library(300), status: PhotoLibraryAuthorization.authorized);
-      final c = SystemPhotosController(library: lib, platform: SystemPhotoPlatform.photoKit);
+      final (container, c) = mount(lib, SystemPhotoPlatform.photoKit);
       await c.open();
       await c.loadMore();
-      expect(c.state.items, hasLength(300));
-      final before = c.state.changeToken;
+      expect(container.read(systemPhotosControllerProvider).items, hasLength(300));
+      final before = container.read(systemPhotosControllerProvider).changeToken;
 
       lib.mutate([_asset('NEW/L0/001', t: 999), ...lib.assets]);
       lib.changeEvents.add(SystemPhotoChange(changeToken: lib.token, incremental: true, inserted: const ['NEW/L0/001']));
       await pumpEventQueue();
-      expect(c.state.items.first.id, PhotoKitId.of('NEW/L0/001'));
-      expect(c.state.items, hasLength(301));
-      expect(c.state.totalCount, 301);
-      expect(c.state.changeToken, isNot(before));
+      expect(container.read(systemPhotosControllerProvider).items.first.id, PhotoKitId.of('NEW/L0/001'));
+      expect(container.read(systemPhotosControllerProvider).items, hasLength(301));
+      expect(container.read(systemPhotosControllerProvider).totalCount, 301);
+      expect(container.read(systemPhotosControllerProvider).changeToken, isNot(before));
 
       final victim = lib.assets[10].localIdentifier;
       lib.mutate([for (final a in lib.assets) if (a.localIdentifier != victim) a]);
       lib.changeEvents.add(SystemPhotoChange(changeToken: lib.token, incremental: true, removed: [victim]));
       await pumpEventQueue();
-      expect(c.state.items.any((i) => i.id == PhotoKitId.of(victim)), isFalse);
-      expect(c.state.totalCount, 300);
-      c.dispose();
+      expect(container.read(systemPhotosControllerProvider).items.any((i) => i.id == PhotoKitId.of(victim)), isFalse);
+      expect(container.read(systemPhotosControllerProvider).totalCount, 300);
+      container.dispose();
     });
 
     test('a non-incremental change reloads; an in-place change refreshes cells and keeps paging', () async {
       final lib = FakePhotoLibrary(_library(5), status: PhotoLibraryAuthorization.authorized);
-      final c = SystemPhotosController(library: lib, platform: SystemPhotoPlatform.photoKit);
+      final (container, c) = mount(lib, SystemPhotoPlatform.photoKit);
       await c.open();
       final calls = lib.pageCalls;
       final id = lib.assets[2].localIdentifier;
@@ -302,63 +311,63 @@ void main() {
       lib.changeEvents.add(SystemPhotoChange(changeToken: lib.token, incremental: true, changed: [id]));
       await pumpEventQueue();
       expect(lib.pageCalls, calls, reason: 'same token: no reload');
-      expect(c.state.items[2].name, 'EDITED.HEIC');
+      expect(container.read(systemPhotosControllerProvider).items[2].name, 'EDITED.HEIC');
 
       lib.mutate(_library(2));
       lib.changeEvents.add(SystemPhotoChange(changeToken: lib.token, incremental: false));
       await pumpEventQueue();
-      expect(c.state.items, hasLength(2));
-      c.dispose();
+      expect(container.read(systemPhotosControllerProvider).items, hasLength(2));
+      container.dispose();
     });
 
     test('a stale token while paging restarts from the new snapshot', () async {
       final lib = FakePhotoLibrary(_library(450), status: PhotoLibraryAuthorization.authorized);
-      final c = SystemPhotosController(library: lib, platform: SystemPhotoPlatform.photoKit);
+      final (container, c) = mount(lib, SystemPhotoPlatform.photoKit);
       await c.open();
       lib.mutate(_library(451));
       await c.loadMore();
       await pumpEventQueue();
-      expect(c.state.changeToken, lib.token);
-      expect(c.state.totalCount, 451);
-      expect(c.state.items.first.id, PhotoKitId.of('A451/L0/001'));
-      expect(c.state.items.map((i) => i.id).toSet().length, c.state.items.length);
-      c.dispose();
+      expect(container.read(systemPhotosControllerProvider).changeToken, lib.token);
+      expect(container.read(systemPhotosControllerProvider).totalCount, 451);
+      expect(container.read(systemPhotosControllerProvider).items.first.id, PhotoKitId.of('A451/L0/001'));
+      expect(container.read(systemPhotosControllerProvider).items.map((i) => i.id).toSet().length, container.read(systemPhotosControllerProvider).items.length);
+      container.dispose();
     });
 
     test('revoked access clears the items; regained access reloads', () async {
       final lib = FakePhotoLibrary(_library(4), status: PhotoLibraryAuthorization.authorized);
-      final c = SystemPhotosController(library: lib, platform: SystemPhotoPlatform.photoKit);
+      final (container, c) = mount(lib, SystemPhotoPlatform.photoKit);
       await c.open();
       lib.status = PhotoLibraryAuthorization.denied;
       lib.authEvents.add(PhotoLibraryAuthorization.denied);
       await pumpEventQueue();
-      expect(c.state.items, isEmpty);
+      expect(container.read(systemPhotosControllerProvider).items, isEmpty);
       lib.status = PhotoLibraryAuthorization.limited;
       lib.authEvents.add(PhotoLibraryAuthorization.limited);
       await pumpEventQueue();
-      expect(c.state.items, hasLength(4));
-      c.dispose();
+      expect(container.read(systemPhotosControllerProvider).items, hasLength(4));
+      container.dispose();
     });
 
     test('filters list photos or videos only', () async {
       final lib = FakePhotoLibrary(_library(20), status: PhotoLibraryAuthorization.authorized);
-      final c = SystemPhotosController(library: lib, platform: SystemPhotoPlatform.photoKit);
+      final (container, c) = mount(lib, SystemPhotoPlatform.photoKit);
       await c.open();
       await c.setFilter(SystemPhotoFilter.videos);
-      expect(c.state.items, everyElement(isA<VideoMediaItem>()));
-      expect(c.state.items, hasLength(4));
+      expect(container.read(systemPhotosControllerProvider).items, everyElement(isA<VideoMediaItem>()));
+      expect(container.read(systemPhotosControllerProvider).items, hasLength(4));
       await c.setFilter(SystemPhotoFilter.photos);
-      expect(c.state.items, everyElement(isA<PhotoMediaItem>()));
-      c.dispose();
+      expect(container.read(systemPhotosControllerProvider).items, everyElement(isA<PhotoMediaItem>()));
+      container.dispose();
     });
 
     test('a missing native side marks the source unavailable', () async {
       final lib = FakePhotoLibrary(_library(1))..failWith = const LibraryNativeException(LibraryNativeErrorCode.notSupportedOnDevice, 'x');
-      final c = SystemPhotosController(library: lib, platform: SystemPhotoPlatform.mediaStore);
+      final (container, c) = mount(lib, SystemPhotoPlatform.mediaStore);
       await c.open();
-      expect(c.state.available, isFalse);
-      expect(c.state.error, LibraryNativeErrorCode.notSupportedOnDevice);
-      c.dispose();
+      expect(container.read(systemPhotosControllerProvider).available, isFalse);
+      expect(container.read(systemPhotosControllerProvider).error, LibraryNativeErrorCode.notSupportedOnDevice);
+      container.dispose();
     });
   });
 }

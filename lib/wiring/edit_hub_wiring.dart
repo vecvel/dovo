@@ -15,6 +15,7 @@ import 'package:dovo_features/edit_hub.dart';
 import 'package:dovo_pdf/dovo_pdf.dart' show PdfTool, canOrganise;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 
 import 'device_pick_wiring.dart' show devicePickSources;
 import 'documents_wiring.dart' show ProviderRead, openDocumentViewer, pdfCapabilitiesProvider, viewerFileOfEntry;
@@ -24,8 +25,8 @@ import 'pdf_tools_wiring.dart' show pdfToolsEnvironmentProvider, pdfToolsSupport
 /// The Edit hub's overrides of the app root.
 List<Override> editHubOverrides() => [
       editHubPdfSupportProvider.overrideWith((ref) {
-        final caps = ref.watch(pdfCapabilitiesProvider).valueOrNull?.tools ?? const <PdfTool>{};
-        final supported = ref.watch(pdfToolsSupportedProvider).valueOrNull ?? const <PdfTool>{};
+        final caps = ref.watch(pdfCapabilitiesProvider).value?.tools ?? const <PdfTool>{};
+        final supported = ref.watch(pdfToolsSupportedProvider).value ?? const <PdfTool>{};
         final environment = ref.watch(pdfToolsEnvironmentProvider);
         final tools = caps.intersection(supported);
         return EditHubPdfSupport(

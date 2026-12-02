@@ -231,7 +231,7 @@ void main() {
       expect(r.kind, LinkSaveResultKind.saved);
       expect(r.entry!.displayName, 'Trip.mp4');
       expect(r.entry!.sourceHint, SourceHint.player);
-      expect(r.entry!.folderId, rig.store.reader.systemFolder(FolderSystemRole.imported)!.id);
+      expect(r.entry!.folderId, isNull);
       expect(File(rig.port.started.single.dest).existsSync(), isFalse, reason: 'the staged download is gone');
       expect(rig.env.library.pendingLinkSaves(), isEmpty);
       expect(rig.controller.availability(media), isA<LinkSaveHidden>(), reason: 'already in Dovo');
@@ -588,12 +588,13 @@ void main() {
       }
     });
 
-    test('overrides only on iOS, with the staging folder under Application Support', () async {
+    test('overrides on iOS and Android, with the staging folder under Application Support', () async {
       final support = Directory.systemTemp.createTempSync('lnk02_support_');
       addTearDown(() => support.deleteSync(recursive: true));
-      expect(await linkSaveOverrides(platform: TargetPlatform.android, supportDirectory: support.path), isEmpty);
+      expect(await linkSaveOverrides(platform: TargetPlatform.macOS, supportDirectory: support.path), isEmpty);
+      expect(await linkSaveOverrides(platform: TargetPlatform.android, supportDirectory: support.path), hasLength(2));
       final overrides = await linkSaveOverrides(platform: TargetPlatform.iOS, supportDirectory: support.path);
-      expect(overrides, hasLength(1));
+      expect(overrides, hasLength(2));
       expect(Directory(linkSaveStagingIn(support.path)).existsSync(), isTrue);
       expect(linkSaveStagingIn('/s'), '/s/dovo/link_saves/files');
     });

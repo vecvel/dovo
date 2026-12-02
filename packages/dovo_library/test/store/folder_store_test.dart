@@ -2,7 +2,7 @@
 //
 // The folder store and Recently deleted (BUILD_PLAN HOM-17 acceptance; ARCH v1.2 V2-06, V2-08,
 // §5.2–§5.4): folder tree with cycle check, atomic import, rename, move, copy, favourites, recents,
-// refs, restore to the original folder / nearest live ancestor / Imported, the 30-day sweep with a
+// refs, restore to the original folder / nearest live ancestor / Library root, the 30-day sweep with a
 // fake clock (also moved backwards), Empty now, days left, storage use and backup classes.
 
 import 'dart:io';
@@ -30,25 +30,22 @@ void main() {
     addTearDown(() => store.close());
   });
 
-  FolderId imported() => store.reader.systemFolder(FolderSystemRole.imported)!.id;
-
   group('layout and open', () {
-    test('creates library.db, files/, imports/ and the Imported folder', () async {
+    test('creates library.db, files/, imports/ with no hardcoded default folder', () async {
       expect(File('$root/library.db').existsSync(), isTrue);
       expect(Directory('$root/files').existsSync(), isTrue);
       expect(Directory('$root/imports').existsSync(), isTrue);
       expect(store.openReport.outcome, MigrationOutcome.created);
       expect(store.openReport.violations, isEmpty);
-      expect(store.reader.childFolders(null).map((f) => f.name), ['Imported']);
+      expect(store.reader.childFolders(null), isEmpty);
       expect(await store.checkInvariants(), isEmpty);
     });
 
-    test('a second open is up to date and keeps the same Imported folder', () async {
-      final id = imported();
+    test('a second open is up to date', () async {
       await store.close();
       store = await openStore(root, clock);
       expect(store.openReport.outcome, MigrationOutcome.upToDate);
-      expect(imported(), id);
+      expect(store.reader.childFolders(null), isEmpty);
     });
 
     test('the root follows ARCH §5.2 per platform', () {
@@ -112,7 +109,7 @@ void main() {
     });
 
     test('system folders refuse rename, move and delete', () async {
-      final id = imported();
+      final id = await store.write((w, now) => w.systemFolder(FolderSystemRole.recovered, now));
       for (final op in <LibraryWrite<Object?>>[
         (w, now) => w.renameFolder(id, 'X', now: now),
         (w, now) => w.moveFolder(id, null, now: now),
@@ -135,7 +132,7 @@ void main() {
     test('import copies into files/<id>/<name>, dedupes names and leaves no part file', () async {
       final a = await importInto(store, 'Report.pdf');
       final b = await importInto(store, 'report.pdf');
-      expect(a.folderId, imported());
+      expect(a.folderId, isNull);
       expect(a.kind, FileKind.document);
       expect(a.subKind, 'pdf');
       expect(b.displayName, 'report (2).pdf');
@@ -170,7 +167,7 @@ void main() {
         throwsA(isA<LibraryWriteException>().having((e) => e.error, 'error', LibraryWriteError.trashed)),
       );
       final row = store.reader.entry(a2.id)!;
-      expect(row.folderId, imported());
+      expect(row.folderId, isNull);
       expect(row.displayName, 'a.txt');
       expect(store.fsNames(a2.id), ['a.txt']);
       expect(File(store.paths.entryFile(a2.id, row.displayName)).existsSync(), isTrue);
@@ -184,7 +181,7 @@ void main() {
       await store.write((w, now) => w.setEntryFavourite(photo.id, true));
       expect(store.reader.entriesPage(const EntryQuery(kinds: {FileKind.photo})).map((e) => e.id), [photo.id]);
       expect(store.reader.entriesPage(const EntryQuery(favouritesOnly: true)).single.id, photo.id);
-      expect(store.reader.countEntries(EntryQuery(folderId: imported())), 3);
+      expect(store.reader.countEntries(const EntryQuery(rootOnly: true)), 3);
       expect(store.reader.entriesPage(const EntryQuery(sort: EntrySortKey.name, descending: false)).map((e) => e.displayName),
           ['beach.jpg', 'clip.mp4', 'notes.txt']);
     });
@@ -255,7 +252,7 @@ void main() {
       final rows = store.reader.recentlyDeleted();
       expect(rows.map((r) => r.id), [a, early.id]);
       expect(rows.first.itemCount, 2);
-      expect(store.reader.childFolders(null).map((f) => f.name), ['Imported']);
+      expect(store.reader.childFolders(null), isEmpty);
 
       await store.write((w, now) => w.restore(a, now: now));
       expect(store.reader.folder(a)!.isTrashed, isFalse);
@@ -266,18 +263,18 @@ void main() {
       expect(await store.checkInvariants(), isEmpty);
     });
 
-    test('restore into a vanished folder lands in Imported', () async {
+    test('restore into a vanished folder lands at the Library root', () async {
       final a = await store.write((w, now) => w.createFolder('A', now: now));
       final e = await importInto(store, 'e.txt', folder: a);
       await store.write((w, now) => w.trashFolder(a, now: now));
-      // The folder is still trashed: its entry restores to Imported (no live ancestor).
-      expect(await store.write((w, now) => w.restore(e.id, now: now)), imported());
+      // The folder is still trashed: its entry restores to the Library root (no live ancestor).
+      expect(await store.write((w, now) => w.restore(e.id, now: now)), isNull);
       // And when the folder row is gone entirely.
       final b = await store.write((w, now) => w.createFolder('B', now: now));
       final f = await importInto(store, 'e.txt', folder: b);
       await store.write((w, now) => w.trashEntries([f.id], now: now));
       await store.write((w, _) => w.db.execute('DELETE FROM folders WHERE id = ?', [b.value]));
-      expect(await store.write((w, now) => w.restore(f.id, now: now)), imported());
+      expect(await store.write((w, now) => w.restore(f.id, now: now)), isNull);
       expect(store.reader.entry(f.id)!.displayName, 'e (2).txt');
       expect(File(store.paths.entryFile(f.id, 'e (2).txt')).existsSync(), isTrue);
     });

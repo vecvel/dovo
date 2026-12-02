@@ -139,7 +139,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(projectsControllerProvider);
-    final support = ref.watch(editorDeviceSupportProvider).valueOrNull;
+    final support = ref.watch(editorDeviceSupportProvider).value;
     final unsupported = support is EditorUnsupported ? support : null;
     _markFirstPaint(state);
     final showNew = unsupported == null && state.projects.hasValue;

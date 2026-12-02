@@ -9,6 +9,7 @@
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_player/dovo_player.dart';
+import 'package:dovo_player_mpv/dovo_player_mpv.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/player/player_native_state.dart';
 import 'package:dovo_features/src/player/player_options.dart'
@@ -49,10 +50,22 @@ class _BackgroundPort implements PlayerSystemPort {
   bool get supportsBackgroundAudio => true;
 
   @override
+  bool get supportsSystemVolume => false;
+
+  @override
   Future<double?> brightness() async => null;
 
   @override
   Future<void> setBrightness(double value) async {}
+
+  @override
+  Future<double?> systemVolume() async => null;
+
+  @override
+  Future<void> setSystemVolume(double value) async {}
+
+  @override
+  Stream<double> get systemVolumes => const Stream.empty();
 
   @override
   Future<void> activate() async {}
@@ -363,12 +376,15 @@ void main() {
     test('a saved "off" reaches the engine once loaded', () async {
       SharedPreferences.setMockInitialValues({playerAutoPipKey: false});
       final sent = <bool>[];
-      final autoPip = PlayerAutoPip(apply: (on) async => sent.add(on));
+      final container = ProviderContainer(
+        overrides: [playerAutoPipProvider.overrideWith(() => PlayerAutoPip(apply: (on) async => sent.add(on)))],
+      );
+      addTearDown(container.dispose);
+      container.listen(playerAutoPipProvider, (_, __) {});
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
-      expect(autoPip.state, isFalse);
+      expect(container.read(playerAutoPipProvider), isFalse);
       expect(sent, [false]);
-      autoPip.dispose();
     });
   });
 
@@ -489,10 +505,21 @@ void main() {
     });
   });
 
-  group('leaving the player (PLS-02)', () {
-    testWidgets('ends Picture in Picture and pauses, so no window plays on without its screen', (tester) async {
+  group('leaving the player (in-app PiP)', () {
+    testWidgets('keeps Picture in Picture playing when leaving while PiP is active', (tester) async {
       final h = await _pump(tester);
       await _play(tester, h.engine, pipPossible: true, pipActive: true);
+      h.engine.pictureInPictureCalls.clear();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      expect(h.engine.pictureInPictureCalls, isEmpty);
+      expect(h.engine.currentSnapshot.status, PlaybackStatus.playing);
+      await h.engine.dispose();
+    });
+
+    testWidgets('ends Picture in Picture and pauses when leaving while PiP is inactive', (tester) async {
+      final h = await _pump(tester);
+      await _play(tester, h.engine, pipPossible: true, pipActive: false);
       h.engine.pictureInPictureCalls.clear();
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
@@ -514,16 +541,16 @@ void main() {
 
     test('the native state follows the snapshots and ignores position ticks', () async {
       final engine = _HybridFake();
-      final notifier = PlayerNativeStateNotifier(engine);
+      final container = ProviderContainer(overrides: [playbackEngineProvider.overrideWithValue(engine)]);
       final seen = <PlayerNativeState>[];
-      notifier.addListener(seen.add, fireImmediately: false);
+      container.listen<PlayerNativeState>(playerNativeStateProvider, (_, next) => seen.add(next));
       engine.emitMockSnapshot(const PlayerSnapshot(engineKind: PlaybackEngineKind.avPlayer, pipPossible: true));
       engine.emitMockSnapshot(const PlayerSnapshot(
           engineKind: PlaybackEngineKind.avPlayer, pipPossible: true, position: Duration(seconds: 1)));
       await Future<void>.delayed(Duration.zero);
       expect(seen, [const PlayerNativeState(engineKind: PlaybackEngineKind.avPlayer, pipPossible: true)]);
-      expect(notifier.state.offersPip, isTrue);
-      notifier.dispose();
+      expect(container.read(playerNativeStateProvider).offersPip, isTrue);
+      container.dispose();
       await engine.dispose();
     });
   });

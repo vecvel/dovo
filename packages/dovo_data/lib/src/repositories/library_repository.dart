@@ -24,6 +24,9 @@ class LibraryRepository {
 
   LibraryRepository(this._prefs, {LibraryStorage? storage}) : _storage = storage ?? LibraryStorage();
 
+  /// Storage backing on-device file imports and path rebasing.
+  LibraryStorage get storage => _storage;
+
   /// See [LibraryStorage.resolveStoredPath].
   String resolveStoredPath(String path) => _storage.resolveStoredPath(path);
 
@@ -39,8 +42,6 @@ class LibraryRepository {
   static const _historyLimit = 50;
   static const _maxVideoPlaylistNameLength = 100;
   static const _countedSubfolderLimit = 64;
-
-  static const deviceFolderLabel = 'On This Device';
 
   static const Set<String> videoExtensions = {
     '.mkv', '.mp4', '.m4v', '.mov', '.avi', '.webm', '.ts', '.m2ts', '.mts',
@@ -140,18 +141,8 @@ class LibraryRepository {
     if (kept.length != folders.length) await _writeFolders(kept);
   }
 
-  /// The app's Documents folder as a non-removable library root on iOS/Android; null on desktop.
-  Future<LibraryFolder?> getDeviceFolder() async {
-    final dir = await _storage.deviceDirectory();
-    if (dir == null) return null;
-    return LibraryFolder(path: dir.path, label: deviceFolderLabel, isDevice: true);
-  }
-
-  /// The device folder (mobile only) followed by the user-added roots.
-  Future<List<LibraryFolder>> getLibraryRoots() async {
-    final device = await getDeviceFolder();
-    return [if (device != null) device, ...getFolders()];
-  }
+  /// User-added library roots, in the order they were added.
+  Future<List<LibraryFolder>> getLibraryRoots() async => getFolders();
 
   /// One level of [path]: naturally sorted subfolders and video files, hidden/system
   /// entries skipped. Never throws; unreadable folders return a listing with [DirectoryListing.error].
@@ -320,6 +311,28 @@ class LibraryRepository {
           VideoPlaylistSummary(name: name, itemCount: getVideoPlaylist(name).length),
       ];
 
+  /// Replaces every playlist entry matching [oldPathOrUri] with [replacement] (dropping
+  /// duplicates if [replacement] is already present in that playlist). Returns how many playlists changed.
+  Future<int> replaceInVideoPlaylists(String oldPathOrUri, MediaRef replacement) async {
+    if (oldPathOrUri == replacement.pathOrUri) return 0;
+    var updatedCount = 0;
+    for (final name in getSavedVideoPlaylistNames()) {
+      final items = getVideoPlaylist(name);
+      if (!items.any((m) => m.pathOrUri == oldPathOrUri)) continue;
+      final seen = <String>{};
+      final next = <MediaRef>[];
+      for (final item in items) {
+        final mapped = item.pathOrUri == oldPathOrUri
+            ? (item.duration == Duration.zero ? replacement : replacement.copyWith(duration: item.duration))
+            : item;
+        if (seen.add(mapped.pathOrUri)) next.add(mapped);
+      }
+      await saveVideoPlaylist(name, next);
+      updatedCount++;
+    }
+    return updatedCount;
+  }
+
   /// Deletes the video playlist only; its media files are untouched.
   Future<void> deleteVideoPlaylist(String name) async {
     final names = getSavedVideoPlaylistNames()..remove(name);
@@ -352,10 +365,15 @@ class LibraryRepository {
     await _writeHistory(recents);
   }
 
-  Future<void> removeFromHistory(String pathOrUri) async {
+  Future<void> removeFromHistory(String pathOrUri) => removeMultipleFromHistory([pathOrUri]);
+
+  /// Removes all matching [pathOrUris] from watch history in a single write.
+  Future<void> removeMultipleFromHistory(Iterable<String> pathOrUris) async {
+    final targets = pathOrUris.toSet();
+    if (targets.isEmpty) return;
     final recents = getRecentlyPlayed();
     final before = recents.length;
-    recents.removeWhere((r) => r.pathOrUri == pathOrUri);
+    recents.removeWhere((r) => targets.contains(r.pathOrUri));
     if (recents.length != before) await _writeHistory(recents);
   }
 

@@ -117,7 +117,20 @@ final class HomeTabOptions {
 }
 
 /// The options of each tab, kept for the app's lifetime.
-final homeTabOptionsProvider = StateProvider.family<HomeTabOptions, HomeTab>((ref, tab) => const HomeTabOptions());
+final homeTabOptionsProvider = NotifierProvider.family<_HomeTabOptionsNotifier, HomeTabOptions, HomeTab>(
+  _HomeTabOptionsNotifier.new,
+);
+
+class _HomeTabOptionsNotifier extends Notifier<HomeTabOptions> {
+  _HomeTabOptionsNotifier(this.tab);
+
+  final HomeTab tab;
+
+  @override
+  HomeTabOptions build() => const HomeTabOptions();
+
+  void set(HomeTabOptions value) => state = value;
+}
 
 /// The Dovo videos for [options]: its sort, Favourites, Unwatched and length (empty without a
 /// store). The default options are exactly the `Videos` filter list.

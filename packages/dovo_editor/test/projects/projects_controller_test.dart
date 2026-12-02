@@ -14,12 +14,24 @@ import 'package:dovo_editor_core/store.dart';
 import '../support/support.dart';
 import 'projects_test_support.dart';
 
-ProjectsController _controller(ProjectsRepository repo, {EditorPrefs? prefs}) {
-  final c = ProjectsController(repo, prefs ?? EditorPrefs.memory());
-  addTearDown(() {
-    if (c.mounted) c.dispose();
-  });
-  return c;
+({ProviderContainer container, ProjectsController controller}) _mountController(
+  ProjectsRepository repo, {
+  EditorPrefs? prefs,
+  bool autoDisposeTearDown = true,
+}) {
+  final container = ProviderContainer(
+    overrides: [
+      projectsControllerProvider.overrideWith(() => ProjectsController(repo, prefs ?? EditorPrefs.memory())),
+    ],
+  );
+  final sub = container.listen(projectsControllerProvider, (_, __) {});
+  if (autoDisposeTearDown) {
+    addTearDown(() {
+      sub.close();
+      container.dispose();
+    });
+  }
+  return (container: container, controller: container.read(projectsControllerProvider.notifier));
 }
 
 List<String> _names(ProjectsState s) => [for (final p in s.visible) p.name];
@@ -30,21 +42,21 @@ void main() {
       final repo = ProjectsRepository()
         ..add(projectNamed('Old', updatedAt: DateTime.utc(2026, 10, 1)))
         ..add(projectNamed('New', updatedAt: DateTime.utc(2026, 10, 8)));
-      final c = _controller(repo);
-      expect(c.state.projects.isLoading, isTrue);
+      final m = _mountController(repo);
+      expect(m.container.read(projectsControllerProvider).projects.isLoading, isTrue);
       await pumpEventQueue();
-      expect(_names(c.state), ['New', 'Old']);
-      expect(c.state.count, 2);
+      expect(_names(m.container.read(projectsControllerProvider)), ['New', 'Old']);
+      expect(m.container.read(projectsControllerProvider).count, 2);
       expect(repo.calls, contains('recoverable'));
     });
 
     test('follows repository changes', () async {
       final repo = ProjectsRepository()..add(projectNamed('A'));
-      final c = _controller(repo);
+      final m = _mountController(repo);
       await pumpEventQueue();
       repo.add(projectNamed('B', updatedAt: DateTime.utc(2026, 10, 9)));
       await pumpEventQueue();
-      expect(_names(c.state), ['B', 'A']);
+      expect(_names(m.container.read(projectsControllerProvider)), ['B', 'A']);
     });
 
     test('sort by name is case-insensitive, remembered, and restored on the next start', () async {
@@ -53,17 +65,17 @@ void main() {
         ..add(projectNamed('beach', updatedAt: DateTime.utc(2026, 10, 1)))
         ..add(projectNamed('Alps', updatedAt: DateTime.utc(2026, 10, 2)))
         ..add(projectNamed('City', updatedAt: DateTime.utc(2026, 10, 3)));
-      final c = _controller(repo, prefs: prefs);
+      final m = _mountController(repo, prefs: prefs);
       await pumpEventQueue();
-      expect(_names(c.state), ['City', 'Alps', 'beach']);
-      c.setSort(ProjectSort.name);
-      expect(_names(c.state), ['Alps', 'beach', 'City']);
+      expect(_names(m.container.read(projectsControllerProvider)), ['City', 'Alps', 'beach']);
+      m.controller.setSort(ProjectSort.name);
+      expect(_names(m.container.read(projectsControllerProvider)), ['Alps', 'beach', 'City']);
       await pumpEventQueue();
       expect(prefs.projectsSort, ProjectSortPreference.name);
 
-      final again = _controller(repo, prefs: prefs);
+      final again = _mountController(repo, prefs: prefs);
       await pumpEventQueue();
-      expect(again.state.sort, ProjectSort.name);
+      expect(again.container.read(projectsControllerProvider).sort, ProjectSort.name);
     });
 
     test('search matches names case-insensitively and is offered above 8 projects', () async {
@@ -71,40 +83,40 @@ void main() {
       for (var i = 1; i <= 8; i++) {
         repo.add(projectNamed('Clip $i', updatedAt: DateTime.utc(2026, 10, i)));
       }
-      final c = _controller(repo);
+      final m = _mountController(repo);
       await pumpEventQueue();
-      expect(c.state.searchable, isFalse);
+      expect(m.container.read(projectsControllerProvider).searchable, isFalse);
       repo.add(projectNamed('Goa Trip', updatedAt: DateTime.utc(2026, 10, 9)));
       await pumpEventQueue();
-      expect(c.state.searchable, isTrue);
-      c.setQuery('  goa ');
-      expect(_names(c.state), ['Goa Trip']);
-      c.setQuery('nothing');
-      expect(c.state.visible, isEmpty);
-      expect(c.state.count, 9);
+      expect(m.container.read(projectsControllerProvider).searchable, isTrue);
+      m.controller.setQuery('  goa ');
+      expect(_names(m.container.read(projectsControllerProvider)), ['Goa Trip']);
+      m.controller.setQuery('nothing');
+      expect(m.container.read(projectsControllerProvider).visible, isEmpty);
+      expect(m.container.read(projectsControllerProvider).count, 9);
     });
 
     test('a listing failure is an error state that refresh recovers from', () async {
       final repo = ProjectsRepository()
         ..failListing = const StoreFailure(StoreFailureKind.io)
         ..add(projectNamed('A'));
-      final c = _controller(repo);
+      final m = _mountController(repo);
       await pumpEventQueue();
-      expect(c.state.projects.hasError, isTrue);
-      await c.refresh();
+      expect(m.container.read(projectsControllerProvider).projects.hasError, isTrue);
+      await m.controller.refresh();
       await pumpEventQueue();
-      expect(_names(c.state), ['A']);
+      expect(_names(m.container.read(projectsControllerProvider)), ['A']);
     });
 
     test('totalBytes adds what each project owns, leaving out pending deletions', () async {
       final repo = ProjectsRepository();
       final a = repo.add(projectNamed('A'), const SummaryExtras(bytes: 1000));
       repo.add(projectNamed('B'), const SummaryExtras(bytes: 500));
-      final c = _controller(repo);
+      final m = _mountController(repo);
       await pumpEventQueue();
-      expect(c.state.totalBytes, 1500);
-      c.requestDelete(a);
-      expect(c.state.totalBytes, 500);
+      expect(m.container.read(projectsControllerProvider).totalBytes, 1500);
+      m.controller.requestDelete(a);
+      expect(m.container.read(projectsControllerProvider).totalBytes, 500);
     });
   });
 
@@ -112,44 +124,44 @@ void main() {
     test('rename trims and validates 1–80 characters before calling the repository', () async {
       final repo = ProjectsRepository();
       final id = repo.add(projectNamed('Trip'));
-      final c = _controller(repo);
+      final m = _mountController(repo);
       await pumpEventQueue();
-      await c.rename(id, '  Goa  ');
+      await m.controller.rename(id, '  Goa  ');
       await pumpEventQueue();
-      expect(c.summaryOf(id)!.name, 'Goa');
-      await expectLater(c.rename(id, '   '), throwsA(isA<ProjectInvalidNameFailure>()));
-      await expectLater(c.rename(id, 'x' * 81), throwsA(isA<ProjectInvalidNameFailure>()));
+      expect(m.container.read(projectsControllerProvider).summaryOf(id)!.name, 'Goa');
+      await expectLater(m.controller.rename(id, '   '), throwsA(isA<ProjectInvalidNameFailure>()));
+      await expectLater(m.controller.rename(id, 'x' * 81), throwsA(isA<ProjectInvalidNameFailure>()));
       expect(repo.calls.where((call) => call.startsWith('rename')), hasLength(1));
     });
 
     test('repository errors become typed failures', () async {
       final repo = ProjectsRepository();
       final id = repo.add(projectNamed('Open one'));
-      final c = _controller(repo);
+      final m = _mountController(repo);
       repo.failNext['rename'] = const StoreFailure(StoreFailureKind.busy);
-      await expectLater(c.rename(id, 'New'), throwsA(isA<ProjectBusyFailure>()));
+      await expectLater(m.controller.rename(id, 'New'), throwsA(isA<ProjectBusyFailure>()));
       repo.failNext['duplicate'] = const StoreFailure(StoreFailureKind.diskFull);
-      await expectLater(c.duplicate(id), throwsA(isA<ProjectDiskFullFailure>()));
-      await expectLater(c.duplicate(ProjectId('pr_missing')), throwsA(isA<ProjectNotFoundFailure>()));
+      await expectLater(m.controller.duplicate(id), throwsA(isA<ProjectDiskFullFailure>()));
+      await expectLater(m.controller.duplicate(ProjectId('pr_missing')), throwsA(isA<ProjectNotFoundFailure>()));
       repo.failNext['create'] = ArgumentError('name');
-      await expectLater(c.create(const EmptyProjectSpec(name: '')), throwsA(isA<ProjectInvalidNameFailure>()));
+      await expectLater(m.controller.create(const EmptyProjectSpec(name: '')), throwsA(isA<ProjectInvalidNameFailure>()));
     });
 
     test('duplicate names copies "<name> copy", then "<name> copy 2"', () async {
       final repo = ProjectsRepository();
       final id = repo.add(projectNamed('Reel'));
-      final c = _controller(repo);
-      final first = await c.duplicate(id);
-      final second = await c.duplicate(id);
+      final m = _mountController(repo);
+      final first = await m.controller.duplicate(id);
+      final second = await m.controller.duplicate(id);
       await pumpEventQueue();
-      expect(c.summaryOf(first)!.name, 'Reel copy');
-      expect(c.summaryOf(second)!.name, 'Reel copy 2');
+      expect(m.container.read(projectsControllerProvider).summaryOf(first)!.name, 'Reel copy');
+      expect(m.container.read(projectsControllerProvider).summaryOf(second)!.name, 'Reel copy 2');
     });
 
     test('create returns the new project', () async {
       final repo = ProjectsRepository();
-      final c = _controller(repo);
-      final id = await c.create(const EmptyProjectSpec(name: 'Fresh'));
+      final m = _mountController(repo);
+      final id = await m.controller.create(const EmptyProjectSpec(name: 'Fresh'));
       expect(repo.projects[id]!.name, 'Fresh');
     });
   });
@@ -160,18 +172,18 @@ void main() {
         final repo = ProjectsRepository();
         final id = repo.add(projectNamed('Gone'));
         repo.add(projectNamed('Kept'));
-        final c = ProjectsController(repo, EditorPrefs.memory());
+        final m = _mountController(repo, autoDisposeTearDown: false);
         async.flushMicrotasks();
-        c.requestDelete(id);
-        expect(_names(c.state), ['Kept']);
-        expect(c.state.pendingDelete, {id});
+        m.controller.requestDelete(id);
+        expect(_names(m.container.read(projectsControllerProvider)), ['Kept']);
+        expect(m.container.read(projectsControllerProvider).pendingDelete, {id});
         async.elapse(projectUndoWindow - const Duration(milliseconds: 1));
         expect(repo.calls, isNot(contains('delete:$id')));
         async.elapse(const Duration(milliseconds: 2));
         expect(repo.calls, contains('delete:$id'));
         expect(repo.projects.containsKey(id), isFalse);
-        expect(c.state.pendingDelete, isEmpty);
-        c.dispose();
+        expect(m.container.read(projectsControllerProvider).pendingDelete, isEmpty);
+        m.container.dispose();
       });
     });
 
@@ -179,15 +191,15 @@ void main() {
       fakeAsync((async) {
         final repo = ProjectsRepository();
         final id = repo.add(projectNamed('Back'));
-        final c = ProjectsController(repo, EditorPrefs.memory());
+        final m = _mountController(repo, autoDisposeTearDown: false);
         async.flushMicrotasks();
-        c.requestDelete(id);
+        m.controller.requestDelete(id);
         async.elapse(const Duration(seconds: 2));
-        c.undoLatestDelete();
-        expect(_names(c.state), ['Back']);
+        m.controller.undoLatestDelete();
+        expect(_names(m.container.read(projectsControllerProvider)), ['Back']);
         async.elapse(const Duration(seconds: 10));
         expect(repo.calls, isNot(contains('delete:$id')));
-        c.dispose();
+        m.container.dispose();
       });
     });
 
@@ -196,39 +208,38 @@ void main() {
         final repo = ProjectsRepository();
         final a = repo.add(projectNamed('A'));
         final b = repo.add(projectNamed('B'));
-        final c = ProjectsController(repo, EditorPrefs.memory());
+        final m = _mountController(repo, autoDisposeTearDown: false);
         async.flushMicrotasks();
-        c
+        m.controller
           ..requestDelete(a)
           ..requestDelete(b)
           ..undoLatestDelete();
-        expect(c.state.pendingDelete, {a});
+        expect(m.container.read(projectsControllerProvider).pendingDelete, {a});
         async.elapse(projectUndoWindow);
         expect(repo.calls, contains('delete:$a'));
         expect(repo.calls, isNot(contains('delete:$b')));
-        c.dispose();
+        m.container.dispose();
       });
     });
 
     test('commitPendingDeletes deletes now (app hidden)', () async {
       final repo = ProjectsRepository();
       final id = repo.add(projectNamed('Now'));
-      final c = _controller(repo);
+      final m = _mountController(repo);
       await pumpEventQueue();
-      c.requestDelete(id);
-      await c.commitPendingDeletes();
+      m.controller.requestDelete(id);
+      await m.controller.commitPendingDeletes();
       expect(repo.projects.containsKey(id), isFalse);
-      expect(c.state.pendingDelete, isEmpty);
+      expect(m.container.read(projectsControllerProvider).pendingDelete, isEmpty);
     });
 
     test('disposing the controller still deletes what was not undone', () async {
       final repo = ProjectsRepository();
       final id = repo.add(projectNamed('Leaving'));
-      final c = ProjectsController(repo, EditorPrefs.memory());
+      final m = _mountController(repo, autoDisposeTearDown: false);
       await pumpEventQueue();
-      c
-        ..requestDelete(id)
-        ..dispose();
+      m.controller.requestDelete(id);
+      m.container.dispose();
       await pumpEventQueue();
       expect(repo.projects.containsKey(id), isFalse);
     });
@@ -236,15 +247,15 @@ void main() {
     test('a failed deletion brings the card back and reports why', () async {
       final repo = ProjectsRepository();
       final id = repo.add(projectNamed('Open'));
-      final c = _controller(repo);
+      final m = _mountController(repo);
       await pumpEventQueue();
       final notices = <ProjectsNotice>[];
-      final sub = c.notices.listen(notices.add);
+      final sub = m.controller.notices.listen(notices.add);
       repo.failNext['delete'] = const StoreFailure(StoreFailureKind.busy);
-      c.requestDelete(id);
-      await c.commitPendingDeletes();
+      m.controller.requestDelete(id);
+      await m.controller.commitPendingDeletes();
       await pumpEventQueue();
-      expect(_names(c.state), ['Open']);
+      expect(_names(m.container.read(projectsControllerProvider)), ['Open']);
       expect(notices.single.failure, isA<ProjectBusyFailure>());
       expect(notices.single.text, 'Couldn\'t delete "Open". Close it in the editor, then try again.');
       await sub.cancel();
@@ -276,26 +287,26 @@ void main() {
       final repo = ProjectsRepository();
       final id = repo.add(projectNamed('Crashed'));
       repo.recoverableSessions.add(sessionOf(id, 'Crashed'));
-      final c = _controller(repo);
+      final m = _mountController(repo);
       await pumpEventQueue();
-      expect(c.state.recoverable, hasLength(1));
-      expect(c.state.summaryOf(id)!.hasRecovery, isTrue);
-      final restored = await c.restore(c.state.recoverable.single);
+      expect(m.container.read(projectsControllerProvider).recoverable, hasLength(1));
+      expect(m.container.read(projectsControllerProvider).summaryOf(id)!.hasRecovery, isTrue);
+      final restored = await m.controller.restore(m.container.read(projectsControllerProvider).recoverable.single);
       expect(restored, id);
       expect(repo.calls, containsAllInOrder(['restore:$id', 'close:$id']));
       expect(repo.openProjects, isEmpty);
-      expect(c.state.recoverable, isEmpty);
+      expect(m.container.read(projectsControllerProvider).recoverable, isEmpty);
     });
 
     test('discard deletes the journal and refreshes the list', () async {
       final repo = ProjectsRepository();
       final id = repo.add(projectNamed('Crashed'));
       repo.recoverableSessions.add(sessionOf(id, 'Crashed'));
-      final c = _controller(repo);
+      final m = _mountController(repo);
       await pumpEventQueue();
-      await c.discard(c.state.recoverable.single);
+      await m.controller.discard(m.container.read(projectsControllerProvider).recoverable.single);
       expect(repo.calls, contains('discard:$id'));
-      expect(c.state.recoverable, isEmpty);
+      expect(m.container.read(projectsControllerProvider).recoverable, isEmpty);
     });
   });
 

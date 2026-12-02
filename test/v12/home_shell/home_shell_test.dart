@@ -104,7 +104,7 @@ Future<void> _back(WidgetTester tester) async {
 /// Opens the search (what focusing the search field does): every file shows while the query is
 /// empty.
 Future<void> _showAll(WidgetTester tester) async {
-  ProviderScope.containerOf(tester.element(find.byType(DovoHomeScreen))).read(homeSearchOpenProvider.notifier).state = true;
+  ProviderScope.containerOf(tester.element(find.byType(DovoHomeScreen))).read(homeSearchOpenProvider.notifier).set(true);
   await pumpFrames(tester, count: 6);
 }
 
@@ -130,7 +130,7 @@ void main() {
         tester,
         _home(
           slots: HomeTabSlots(
-            recentPhotos: (_) => const SizedBox(height: 40, child: Text('TRAY')),
+            photosTray: (_) => const SizedBox(height: 40, child: Text('TRAY')),
             favourites: (_) => const SizedBox(height: 40, child: Text('FAVS')),
           ),
         ),
@@ -453,7 +453,7 @@ void main() {
       expect(visibleHomeTabs(), _libraryTabs);
       expect(visibleHomeTabs(showDocuments: false), [HomeTab.home, HomeTab.videos, HomeTab.photos]);
       expect(HomeTab.values, _libraryTabs, reason: 'four tabs (DESIGN_SYSTEM §10.2)');
-      expect(HomeDestination.values.map((d) => d.label), ['Projects', 'Folders']);
+      expect(HomeDestination.values.map((d) => d.label), ['Continue watching', 'Projects', 'Folders']);
       expect(homeProjectsShown(platform: TargetPlatform.iOS, projectsAvailable: true), isTrue);
       expect(homeProjectsShown(platform: TargetPlatform.android, projectsAvailable: false), isFalse);
       expect(homeProjectsShown(platform: TargetPlatform.macOS, projectsAvailable: true), isFalse);
@@ -564,7 +564,7 @@ void main() {
             callbacks: HomeCallbacks(onOpenProjects: () {}),
             onOpenEditor: () {},
             slots: HomeTabSlots(
-              recentPhotos: (_) => const SizedBox(height: 96),
+              photosTray: (_) => const SizedBox(height: 96),
               favourites: (_) => const SizedBox(height: 96),
             ),
           ),

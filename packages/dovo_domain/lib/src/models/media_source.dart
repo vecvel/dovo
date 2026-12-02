@@ -67,6 +67,8 @@ class MediaRef {
   final String? posterPath;
   final int seasonNumber;
   final int episodeNumber;
+  /// Whether playing this item records a Continue watching history entry and resume point.
+  final bool recordHistory;
 
   const MediaRef({
     required this.id,
@@ -84,6 +86,7 @@ class MediaRef {
     this.posterPath,
     this.seasonNumber = 0,
     this.episodeNumber = 0,
+    this.recordHistory = true,
   });
 
   MediaRef copyWith({
@@ -102,6 +105,7 @@ class MediaRef {
     String? posterPath,
     int? seasonNumber,
     int? episodeNumber,
+    bool? recordHistory,
   }) {
     return MediaRef(
       id: id ?? this.id,
@@ -119,6 +123,7 @@ class MediaRef {
       posterPath: posterPath ?? this.posterPath,
       seasonNumber: seasonNumber ?? this.seasonNumber,
       episodeNumber: episodeNumber ?? this.episodeNumber,
+      recordHistory: recordHistory ?? this.recordHistory,
     );
   }
 

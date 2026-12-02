@@ -1,0 +1,1 @@
+../../../../Classes/QuickLook/QuickLookCore.swift

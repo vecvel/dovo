@@ -68,30 +68,35 @@ class PlayerNativeState {
 
 /// Follows the engine's snapshots and keeps only the [PlayerNativeState] part, so the widgets that
 /// read it rebuild only when it changes (not on every position tick).
-class PlayerNativeStateNotifier extends StateNotifier<PlayerNativeState> {
-  PlayerNativeStateNotifier(PlaybackEngine engine) : super(_initial(engine)) {
+class PlayerNativeStateNotifier extends Notifier<PlayerNativeState> {
+  PlayerNativeStateNotifier([this._overrideEngine]);
+
+  final PlaybackEngine? _overrideEngine;
+  StreamSubscription<PlayerSnapshot>? _sub;
+
+  @override
+  PlayerNativeState build() {
+    final PlaybackEngine engine = _overrideEngine ?? ref.watch(playbackEngineProvider);
+    unawaited(_sub?.cancel());
     _sub = engine.snapshots.listen((snapshot) {
       final next = PlayerNativeState.of(snapshot);
-      if (mounted && next != state) state = next;
+      if (ref.mounted && next != state) state = next;
     });
+    ref.onDispose(() {
+      unawaited(_sub?.cancel());
+      _sub = null;
+    });
+    return _initial(engine);
   }
-
-  StreamSubscription<PlayerSnapshot>? _sub;
 
   // Before the first snapshot: the engine's video handle tells which engine has the file.
   static PlayerNativeState _initial(PlaybackEngine engine) => engine.videoController is AvVideoHandle
       ? const PlayerNativeState(engineKind: PlaybackEngineKind.avPlayer)
       : const PlayerNativeState();
-
-  @override
-  void dispose() {
-    unawaited(_sub?.cancel());
-    super.dispose();
-  }
 }
 
-final playerNativeStateProvider = StateNotifierProvider<PlayerNativeStateNotifier, PlayerNativeState>(
-  (ref) => PlayerNativeStateNotifier(ref.watch(playbackEngineProvider)),
+final playerNativeStateProvider = NotifierProvider<PlayerNativeStateNotifier, PlayerNativeState>(
+  PlayerNativeStateNotifier.new,
 );
 
 /// How long the player screen waits, after the app went to the background while AVPlayer played

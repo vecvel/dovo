@@ -1,21 +1,17 @@
 import 'package:meta/meta.dart';
 import 'media_source.dart';
 
-/// A library root: a user-granted folder, or the app's own on-device folder on mobile.
+/// A library root: a user-granted folder on desktop.
 @immutable
 class LibraryFolder {
   final String path;
   final String label;
   final DateTime? addedAt;
 
-  /// True for the app's Documents folder on iOS/Android; always present and not removable.
-  final bool isDevice;
-
   const LibraryFolder({
     required this.path,
     required this.label,
     this.addedAt,
-    this.isDevice = false,
   });
 
   @override
@@ -24,11 +20,10 @@ class LibraryFolder {
       other is LibraryFolder &&
           path == other.path &&
           label == other.label &&
-          addedAt == other.addedAt &&
-          isDevice == other.isDevice;
+          addedAt == other.addedAt;
 
   @override
-  int get hashCode => Object.hash(path, label, addedAt, isDevice);
+  int get hashCode => Object.hash(path, label, addedAt);
 }
 
 @immutable
@@ -92,6 +87,10 @@ class VideoPlaylistSummary {
   int get hashCode => Object.hash(name, itemCount);
 }
 
+/// Canonical persistence key for [media] across Videos, Folders, Continue watching, and Video Playlists.
+String canonicalMediaKey(MediaRef media) =>
+    media.pathOrUri.isNotEmpty ? media.pathOrUri : media.id;
+
 @immutable
 class ResumeInfo {
   final Duration position;
@@ -101,10 +100,17 @@ class ResumeInfo {
 
   const ResumeInfo({required this.position, this.duration = Duration.zero});
 
+  /// Whether playback completed cleanly ([position] reached [duration]).
+  bool get isCompleted => duration > Duration.zero && position >= duration;
+
   /// Watched fraction in [0, 1]; 0 when the duration is unknown.
-  double get progress {
-    if (duration <= Duration.zero) return 0;
-    return (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0);
+  double get progress => progressWithFallback();
+
+  /// Watched fraction in [0, 1] using [duration] or [fallbackDuration]; 0 when still unknown.
+  double progressWithFallback([Duration fallbackDuration = Duration.zero]) {
+    final total = duration > Duration.zero ? duration : fallbackDuration;
+    if (total <= Duration.zero) return 0;
+    return (position.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0);
   }
 
   Duration get remaining => duration > position ? duration - position : Duration.zero;

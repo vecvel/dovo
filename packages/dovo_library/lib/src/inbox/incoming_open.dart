@@ -3,7 +3,7 @@
 // "Open with Dovo" (ARCH v1.2 §5.6, V2-116, P-7, P-8): what the app does with a file or link
 // another app (or Finder, or the command line) hands it. Videos, audio, streams, `dovo://`
 // links and anything unrecognised keep the 1.1 path and play at once; photos and documents are
-// imported into `Imported` (a copy, `sourceHint = openWith`; the source is never changed, rule 27)
+// imported into the Library root (a copy, `sourceHint = openWith`; the source is never changed, rule 27)
 // and opened in their viewer. Opening the same file again opens the entry already in the library
 // instead of adding a copy.
 //
@@ -24,7 +24,7 @@ enum IncomingRoute {
   /// The player, as in 1.1 (videos, audio, streams, `dovo://`, anything unrecognised).
   play,
 
-  /// Import into `Imported`, then open in the viewer (photos and documents).
+  /// Import into the Library root, then open in the viewer (photos and documents).
   importAndView,
 }
 
@@ -88,7 +88,7 @@ final class IncomingOpenImporter {
 
   static bool _never(String _) => false;
 
-  /// Imports [raw] into `Imported` and returns the entry to open; null when [raw] is not a photo
+  /// Imports [raw] into the Library root and returns the entry to open; null when [raw] is not a photo
   /// or a document ([routeIncoming] says play).
   Future<IncomingImport?> importForViewing(String raw) async {
     if (routeIncoming(raw) != IncomingRoute.importAndView) return null;

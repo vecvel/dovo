@@ -3,7 +3,7 @@
 // The pickers of the import sheet (ARCH v1.2 §5.6, HOM plan §8.2): [ImportPicker] turns a system
 // pick into [ImportSource]s for the import service. [NativeImportPicker] uses the native plugin
 // (iOS and macOS: PHPicker, UIDocumentPicker, NSOpenPanel; Android: Photo Picker and SAF, HOM-20A);
-// [CallbackImportPicker] wraps the app root's desktop `file_selector` call on Windows and Linux.
+// [CallbackImportPicker] wraps the app root's `DovoPlatform.files` call on Windows and Linux.
 // [NativeImportCopier] copies platform URIs (content URIs, security-scoped URLs) through the
 // plugin's streamed copy. Only files inside the app's staging directory are marked as staged
 // copies, so the import never deletes a user's original. Nothing is logged (rule 30).
@@ -114,8 +114,8 @@ final class NativeImportPicker implements ImportPicker {
       _guard(() => _pickers.pickDocuments(allowMultiple: allowMultiple, utis: utis, mimeTypes: mimeTypes, stagingDirectory: stagingDirectory));
 }
 
-/// A desktop picker over a callback returning chosen paths (the app root passes `file_selector`'s
-/// `openFiles`). Desktop has no photo picker.
+/// A desktop picker over a callback returning chosen paths (the app root passes `DovoPlatform.files`'s
+/// open dialog). Desktop has no photo picker.
 final class CallbackImportPicker implements ImportPicker {
   /// A picker calling [openFiles].
   const CallbackImportPicker(this.openFiles);

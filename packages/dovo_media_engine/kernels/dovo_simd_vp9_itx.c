@@ -10,7 +10,7 @@
 
 #include <string.h>
 
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
 #include <arm_neon.h>
 typedef int32x4_t V;
 #define DOVO_V(x) vdupq_n_s32(x)
@@ -22,7 +22,7 @@ typedef int32_t V __attribute__((vector_size(16)));
 #include "dovo_vp9_butterflies.inc"
 
 static inline V load4(const int32_t *p) {
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
   return vld1q_s32(p);
 #else
   V v;
@@ -61,7 +61,7 @@ static inline void transform(V *t, int log2, int adst) {
 
 // Four lane vectors (lane k of a[j] = row k, column j) stored as four rows of out.
 static inline void transposeStore(const V *a, int32_t *out, int n) {
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
   const int32x4_t t0 = vtrn1q_s32(a[0], a[1]), t1 = vtrn2q_s32(a[0], a[1]);
   const int32x4_t t2 = vtrn1q_s32(a[2], a[3]), t3 = vtrn2q_s32(a[2], a[3]);
   vst1q_s32(out, vreinterpretq_s32_s64(vtrn1q_s64(vreinterpretq_s64_s32(t0), vreinterpretq_s64_s32(t2))));
@@ -76,7 +76,7 @@ static inline void transposeStore(const V *a, int32_t *out, int n) {
 
 // Four samples of row += r, clamped to 0...255 (r added with 32-bit wrap, as the reference).
 static inline void addRow4(uint8_t *row, V r) {
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
   uint32_t word;
   memcpy(&word, row, 4);
   const uint16x4_t wide = vget_low_u16(vmovl_u8(vreinterpret_u8_u32(vdup_n_u32(word))));
@@ -94,7 +94,7 @@ static inline void addRow4(uint8_t *row, V r) {
 #endif
 }
 
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
 
 // MARK: - Eight 16-bit lanes
 
@@ -175,7 +175,7 @@ void dovo_vp9_itx_add_u8(const int32_t *coefT, int txSize, int txType, int maxRo
   const int log2 = txSize + 2, n = 1 << log2;
   const int rowAdst = txType == 2 || txType == 3;
   const int colAdst = txType == 1 || txType == 3;
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
   if (log2 == 3 && itx16(coefT, rowAdst, colAdst, maxRow, dst, stride)) return;
 #endif
   int32_t tmp[32 * 32] __attribute__((aligned(16)));
@@ -249,7 +249,7 @@ void dovo_vp9_iwht_add_u16(const int32_t *coefT, uint16_t *dst, ptrdiff_t stride
 }
 
 void dovo_vp9_add_dc_u8(uint8_t *dst, ptrdiff_t stride, int n, int value) {
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
   // value + sample (0...255) wraps only above INT32_MAX - 255; that case takes the lane path.
   if (value <= INT32_MAX - 255) {
     const int up = value > 0;
@@ -285,7 +285,7 @@ void dovo_vp9_add_dc_u8(uint8_t *dst, ptrdiff_t stride, int n, int value) {
 }
 
 void dovo_vp9_add_dc_u16(uint16_t *dst, ptrdiff_t stride, int n, int value, int maxValue) {
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
   const int32x4_t add = vdupq_n_s32(value), hi = vdupq_n_s32(maxValue), zero = vdupq_n_s32(0);
   for (int i = 0; i < n; i++) {
     uint16_t *row = dst + i * stride;

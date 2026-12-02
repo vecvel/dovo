@@ -3,9 +3,20 @@ import 'package:flutter/services.dart';
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
+/// Result of [showDovoAddLinkOptionsDialog]: the parsed [media] and whether the user opted to
+/// download & save an offline copy to their Dovo library.
+@immutable
+class DovoAddLinkChoice {
+  const DovoAddLinkChoice({required this.media, this.saveToDovo = false});
+
+  final MediaRef media;
+  final bool saveToDovo;
+}
+
 /// Asks for a link of any kind (a video, a stream, a photo or a document); resolves to the parsed
 /// ref ([MediaUrl.tryParseLink]), or null when cancelled. `openAnyLink` opens it.
-Future<MediaRef?> showDovoOpenLinkDialog(BuildContext context) => showDovoDialog<MediaRef>(
+Future<MediaRef?> showDovoOpenLinkDialog(BuildContext context) async =>
+    (await showDovoDialog<DovoAddLinkChoice>(
       context,
       builder: (context) => const _DovoOpenLinkDialog(
         title: 'Open link',
@@ -15,19 +26,25 @@ Future<MediaRef?> showDovoOpenLinkDialog(BuildContext context) => showDovoDialog
         confirmIcon: DovoIcons.openExternal,
         anyKind: true,
       ),
-    );
+    ))
+        ?.media;
 
-/// Asks for a stream or video link to add to a video playlist; resolves to the parsed playable ref
-/// ([MediaUrl.tryParse]), or null when cancelled.
-Future<MediaRef?> showDovoAddLinkDialog(BuildContext context) => showDovoDialog<MediaRef>(
+/// Asks for a stream or video link (or archive link) to add to a video playlist, optionally
+/// letting the user choose to download & save a local copy into Dovo Library.
+Future<DovoAddLinkChoice?> showDovoAddLinkOptionsDialog(
+  BuildContext context, {
+  bool offerSaveToDovo = true,
+}) =>
+    showDovoDialog<DovoAddLinkChoice>(
       context,
-      builder: (context) => const _DovoOpenLinkDialog(
+      builder: (context) => _DovoOpenLinkDialog(
         title: 'Add link',
-        message: 'Paste the address of a video or live stream: HTTP(S), HLS, DASH, RTSP, RTMP and more.',
+        message: 'Paste the address of a video, live stream, or archive: HTTP(S), HLS, DASH, RTSP, RTMP and more.',
         hint: 'https://example.com/video.mp4',
         confirmLabel: 'Add',
         confirmIcon: DovoIcons.add,
         anyKind: false,
+        offerSaveToDovo: offerSaveToDovo,
       ),
     );
 
@@ -39,6 +56,7 @@ class _DovoOpenLinkDialog extends StatefulWidget {
     required this.confirmLabel,
     required this.confirmIcon,
     required this.anyKind,
+    this.offerSaveToDovo = false,
   });
 
   final String title;
@@ -49,6 +67,7 @@ class _DovoOpenLinkDialog extends StatefulWidget {
 
   /// Any link ([MediaUrl.tryParseLink]) rather than a playable one ([MediaUrl.tryParse]).
   final bool anyKind;
+  final bool offerSaveToDovo;
 
   @override
   State<_DovoOpenLinkDialog> createState() => _DovoOpenLinkDialogState();
@@ -61,6 +80,7 @@ class _DovoOpenLinkDialogState extends State<_DovoOpenLinkDialog> {
 
   /// Whether the clipboard holds text (Paste is off when it doesn't).
   bool _canPaste = false;
+  bool _saveToDovo = false;
 
   @override
   void initState() {
@@ -76,9 +96,11 @@ class _DovoOpenLinkDialogState extends State<_DovoOpenLinkDialog> {
     super.dispose();
   }
 
-  String? _validate(String text) => widget.anyKind ? MediaUrl.linkValidationError(text) : MediaUrl.validationError(text);
+  String? _validate(String text) =>
+      widget.anyKind ? MediaUrl.linkValidationError(text) : MediaUrl.validationError(text, allowArchives: true);
 
-  MediaRef? _parse(String text) => widget.anyKind ? MediaUrl.tryParseLink(text) : MediaUrl.tryParse(text);
+  MediaRef? _parse(String text) =>
+      widget.anyKind ? MediaUrl.tryParseLink(text) : MediaUrl.tryParse(text, allowArchives: true);
 
   void _onChanged(String _) {
     if (!_attempted) return;
@@ -95,7 +117,7 @@ class _DovoOpenLinkDialogState extends State<_DovoOpenLinkDialog> {
       });
       return;
     }
-    Navigator.of(context).pop(media);
+    Navigator.of(context).pop(DovoAddLinkChoice(media: media, saveToDovo: widget.offerSaveToDovo && _saveToDovo));
   }
 
   Future<void> _paste() async {
@@ -144,6 +166,16 @@ class _DovoOpenLinkDialogState extends State<_DovoOpenLinkDialog> {
               onPressed: _canPaste ? _paste : null,
             ),
           ),
+          if (widget.offerSaveToDovo) ...[
+            const SizedBox(height: DovoSpacing.sm),
+            DovoSwitchRow(
+              title: 'Save to Dovo',
+              subtitle: 'Download into your library and link to this playlist',
+              value: _saveToDovo,
+              dense: true,
+              onChanged: (v) => setState(() => _saveToDovo = v),
+            ),
+          ],
         ],
       ),
       actions: [

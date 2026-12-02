@@ -51,7 +51,7 @@ enum NativeFormats {
     case "S_HDMV/PGS": return .pgs
     case "S_VOBSUB": return .vobsub
     case "S_DVBSUB": return .dvb
-    case TeletextSubtitleDecoder.codecId: return .teletext
+    case "S_TELETEXT": return .teletext
     default: return nil
     }
   }
@@ -331,49 +331,33 @@ enum NativeFormats {
       cookies = info.cookies
       passthrough = false
     case "A_OPUS":
-      // Dovo's own Opus decoder for every mapping family: mono / stereo (family 0), multichannel
-      // (RFC 7845 families 1 and 255) and ambisonics (RFC 8486 families 2 and 3).
-      guard let head = t.codecPrivate.flatMap(OpusHead.init) ?? OpusHead(channels: t.channels),
-            OpusMultistreamDecoder(head: head) != nil else { return nil }
-      return Audio(decoderFactory: { OpusMultistreamDecoder(head: head) }, passthrough: nil, sampleRate: 48000,
-                   framesPerPacket: 960, isAac: false, delayNs: t.codecDelayNs)
+      // Opus across all mapping families (0, 1, 255, and ambisonics 2/3) is decoded in Rust.
+      guard let probe = CoreAudioDecoder(track: t) else { return nil }
+      return Audio(decoderFactory: { CoreAudioDecoder(track: t) }, passthrough: nil,
+                   sampleRate: probe.sampleRate, framesPerPacket: probe.framesPerPacket,
+                   isAac: false, delayNs: t.codecDelayNs)
     case "A_TRUEHD", "A_MLP":
-      // Dovo's own decoder (the speaker layout comes from the stream's first major sync).
+      // TrueHD and MLP are decoded in Rust (the speaker layout comes from the stream's first major sync).
       guard t.sampleRate > 0, t.channels > 0 else { return nil }
-      let rate = t.sampleRate, count = t.channels
-      return Audio(decoderFactory: { TrueHdDecoder(sampleRate: rate, channels: count) }, passthrough: nil,
+      let rate = t.sampleRate
+      return Audio(decoderFactory: { CoreAudioDecoder(track: t) }, passthrough: nil,
                    sampleRate: rate, framesPerPacket: 0, isAac: false, delayNs: 0)
     case "A_DTS":
-      // Dovo's own DTS decoder: the core, DTS-HD Master Audio through its XLL extension, and
-      // DTS-UHD (DTS:X Profile 2/3), recognized by its sync word.
-      guard t.sampleRate > 0, t.channels > 0 else { return nil }
-      let rate = t.sampleRate, count = t.channels
-      return Audio(decoderFactory: { DtsDecoder(sampleRate: rate, channels: count) }, passthrough: nil,
-                   sampleRate: rate, framesPerPacket: 0, isAac: false, delayNs: 0)
-    case "A_PCM/INT/LIT", "A_PCM/INT/BIG", "A_PCM/FLOAT/IEEE", "A_PCM/FLOAT/IEEE/BE":
-      // Linear PCM (AVI, ASF, Blu-ray LPCM, WAV / AIFF / CAF): converted to Float32 by Dovo's own decoder.
-      let rate = t.sampleRate, count = t.channels, bits = t.bitDepth ?? 16
-      let big = t.codecId.hasSuffix("/BIG") || t.codecId.hasSuffix("/BE"), float = t.codecId.hasPrefix("A_PCM/FLOAT")
-      let make = { LinearPcmDecoder(sampleRate: rate, channels: count, bits: bits, bigEndian: big, isFloat: float) }
-      guard make() != nil else { return nil }
-      return Audio(decoderFactory: make, passthrough: nil, sampleRate: rate, framesPerPacket: 0, isAac: false, delayNs: 0)
-    case "A_PCM/ALAW", "A_PCM/MULAW":
-      let rate = t.sampleRate, count = t.channels, aLaw = t.codecId == "A_PCM/ALAW"
-      let make = { G711Decoder(sampleRate: rate, channels: count, aLaw: aLaw) }
-      guard make() != nil else { return nil }
-      return Audio(decoderFactory: make, passthrough: nil, sampleRate: rate, framesPerPacket: 0, isAac: false, delayNs: 0)
-    case "A_VORBIS":
-      // Dovo's own Vorbis decoder (the three header packets are Xiph-laced in CodecPrivate).
-      guard let config = t.codecPrivate, let probe = VorbisDecoder(codecPrivate: config) else { return nil }
-      return Audio(decoderFactory: { VorbisDecoder(codecPrivate: config) }, passthrough: nil,
+      // Dovo's own DTS decoder in Rust: the core, DTS-HD Master Audio through its XLL extension,
+      // and DTS-UHD (DTS:X Profile 2/3), recognized by its sync word.
+      guard let probe = CoreAudioDecoder(track: t) else { return nil }
+      return Audio(decoderFactory: { CoreAudioDecoder(track: t) }, passthrough: nil,
                    sampleRate: probe.sampleRate, framesPerPacket: 0, isAac: false, delayNs: 0)
-    case "A_MS/ACM":
-      // A WAVEFORMATEX in CodecPrivate: WMA 7/8, Pro and Lossless by format tag go to Dovo's own
-      // decoders; any other ACM format stays with libmpv.
-      guard let config = t.codecPrivate, let format = WmaFormat(waveFormat: config),
-            let probe = format.makeDecoder() else { return nil }
-      return Audio(decoderFactory: { format.makeDecoder() }, passthrough: nil, sampleRate: probe.sampleRate,
-                   framesPerPacket: 0, isAac: false, delayNs: 0)
+    case "A_PCM/INT/LIT", "A_PCM/INT/BIG", "A_PCM/FLOAT/IEEE", "A_PCM/FLOAT/IEEE/BE",
+         "A_PCM/ALAW", "A_PCM/MULAW":
+      guard let probe = CoreAudioDecoder(track: t) else { return nil }
+      return Audio(decoderFactory: { CoreAudioDecoder(track: t) }, passthrough: nil,
+                   sampleRate: probe.sampleRate, framesPerPacket: 0, isAac: false, delayNs: 0)
+    case "A_VORBIS", "A_MS/ACM":
+      // Vorbis and WMA 7/8/Pro/Lossless/Voice are decoded in Rust; any other ACM tag stays with libmpv.
+      guard let probe = CoreAudioDecoder(track: t) else { return nil }
+      return Audio(decoderFactory: { CoreAudioDecoder(track: t) }, passthrough: nil,
+                   sampleRate: probe.sampleRate, framesPerPacket: 0, isAac: false, delayNs: 0)
     case "A_MPEG/L1", "A_MPEG/L2":
       // MPEG audio layers I and II: AudioToolbox where the system decodes them, else Dovo's own.
       guard t.sampleRate > 0 else { return nil }
@@ -388,9 +372,19 @@ enum NativeFormats {
       asbd.mFormatID = kAudioFormatAppleLossless
       cookies = [config]
       passthrough = false
+    case "A_REAL/COOK", "A_REAL/ATRC", "A_REAL/14_4", "A_REAL/28_8", "A_REAL/SIPR":
+      guard let probe = CoreAudioDecoder(track: t) else { return nil }
+      return Audio(decoderFactory: { CoreAudioDecoder(track: t) }, passthrough: nil,
+                   sampleRate: probe.sampleRate, framesPerPacket: probe.framesPerPacket, isAac: false, delayNs: 0)
     case let id where id.hasPrefix("A_REAL/"):
-      // RealAudio: Dovo's own decoders (RealMediaCodecs).
-      return RealMediaCodecs.audio(t)
+      return nil
+    case "A_AMR/NB", "A_AMR/WB", "A_QUICKTIME/samr", "A_QUICKTIME/sawb",
+         "A_APE", "A_TTA1", "A_WAVPACK4", "A_MPC", "A_MPC8",
+         "A_DSD/LSBF", "A_DSD/MSBF", "A_DSD/MSBF/INTERLEAVED", "A_DST",
+         "A_BINK", "A_SMACKER":
+      guard let probe = CoreAudioDecoder(track: t) else { return nil }
+      return Audio(decoderFactory: { CoreAudioDecoder(track: t) }, passthrough: nil,
+                   sampleRate: probe.sampleRate, framesPerPacket: probe.framesPerPacket, isAac: false, delayNs: 0)
     default:
       return nil
     }

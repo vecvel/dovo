@@ -8,7 +8,7 @@
 import 'dart:io';
 
 import 'package:dovo_library/testing.dart';
-import 'package:sqlite3/sqlite3.dart';
+import 'package:dovo_sqlite/dovo_sqlite.dart';
 import 'package:test/test.dart';
 
 import '../support/sqlite_open.dart';
@@ -46,7 +46,6 @@ void main() {
     expect(entries.map((e) => (e.id, e.displayName)), [(a.id, 'beach.jpg'), (b.id, 'notes.pdf')], reason: 'ids survive for editor refs');
     expect(entries.first.kind, FileKind.photo);
     expect(entries.last.subKind, 'pdf');
-    expect(store.reader.systemFolder(FolderSystemRole.imported), isNotNull);
     expect(await store.checkInvariants(), isEmpty);
     await store.close();
   });
@@ -55,7 +54,7 @@ void main() {
     var store = await openStore(root, clock);
     await importInto(store, 'a.txt');
     await store.close();
-    final db = sqlite3.open('$root/library.db');
+    final db = dovoSqlite.open('$root/library.db');
     db.execute("UPDATE meta SET value = '9' WHERE key = 'schema_version'");
     db.dispose();
     store = await openStore(root, clock);
@@ -76,7 +75,7 @@ void main() {
     final gone = await importInto(store, 'gone.txt');
     await store.close();
 
-    final db = sqlite3.open('$root/library.db');
+    final db = dovoSqlite.open('$root/library.db');
     db.execute('UPDATE folders SET parent_id = ? WHERE id = ?', [b.value, a.value]); // A ↔ B cycle
     db.execute('DELETE FROM folders WHERE id = ?', [lost.value]);
     db.dispose();
@@ -95,7 +94,7 @@ void main() {
     expect(report.recovered, 1);
     expect(store.reader.entry(orphan)!.displayName, 'found.mov');
     final moved = store.reader.entry(inLost.id)!;
-    expect(moved.folderId, store.reader.systemFolder(FolderSystemRole.imported)!.id);
+    expect(moved.folderId, isNull);
     expect(moved.displayName, 'x (2).txt');
     expect(store.reader.folder(a)!.parentId == null || store.reader.folder(b)!.parentId == null, isTrue);
     expect(File('${store.paths.importsDir}/stray.part').existsSync(), isFalse);

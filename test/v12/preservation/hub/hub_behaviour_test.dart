@@ -11,12 +11,14 @@ import 'dart:io';
 
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_features/src/library/library_format.dart';
-import 'package:dovo_features/dovo_features.dart' show HomeMediaCard;
+import 'package:dovo_features/dovo_features.dart'
+    show DovoProgressRing, HomeDestination, HomeMediaCard, homeDestinationScreenKey;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../library_test_utils.dart';
+import '../../../tooltip_finder.dart';
 import 'hub_support.dart';
 
 Future<void> _scrollTo(WidgetTester tester, Finder finder) async {
@@ -77,21 +79,25 @@ Future<List<Object?>> _runScript(WidgetTester tester, Directory tree) async {
     record('link $link');
   }
 
-  // P-3: Open file and Open folder (host is desktop: the folder picker is shown).
+  // P-3: Open file.
   final picked = joinPath([tree.path, 'Season 1', 'Show.S01E08.$longTitle.mkv']);
-  fakeFileSelector(files: [picked], directory: joinPath([tree.path, 'Season 1']));
+  fakeFileSelector(files: [picked]);
   await tapQuickAction(tester, 'Open file');
   record('open file');
-  await tapQuickAction(tester, 'Open folder');
-  record('open folder');
   log.add(['folders', env.library.getFolders().map((f) => f.path).toList()]);
 
-  // P-2: Clear history.
-  await _scrollTo(tester, find.text('Clear'));
-  await tester.tap(find.widgetWithText(DovoButton, 'Clear'));
-  await pumpFrames(tester);
+  // P-2: Clear history via Continue watching screen.
+  await _scrollTo(tester, find.byKey(const ValueKey('home-continue-watching-see-all')));
+  await tester.tap(find.byKey(const ValueKey('home-continue-watching-see-all')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('continue-watching-top-menu')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Clear all').last);
+  await tester.pumpAndSettle();
   await tester.tap(find.widgetWithText(DovoButton, 'Clear').last);
-  await pumpFrames(tester);
+  await tester.pumpAndSettle();
+  await tester.tap(find.tooltip('Back'));
+  await tester.pumpAndSettle();
   log.add(['cleared', env.library.getRecentlyPlayed(), find.text('Continue watching').evaluate().length]);
 
   expect(tester.takeException(), isNull);
@@ -119,11 +125,10 @@ void main() {
       expect(step('link $link')[2], [MediaUrl.tryParse(link)!], reason: link);
     }
     expect(step('open file')[2], [history[7]]);
-    expect(step('open folder')[3], [joinPath([tree.path, 'Season 1'])]);
     expect(step('Video Playlist Empty')[1], [history[3]]);
     expect(step('history')[1], isNot(contains(history[4])));
     expect(step('history')[1], hasLength(9));
-    expect(step('folders')[1], [joinPath([tree.path, 'Season 1'])]);
+    expect(step('folders')[1], <String>[]);
     expect(step('cleared'), ['cleared', <MediaRef>[], 0]);
   });
 
@@ -145,37 +150,44 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets('P-2: progress bars, resume points and episode badges', (tester) async {
+    testWidgets('P-2: progress rings on 3-dots, resume points and episode badges', (tester) async {
       final env = await pumpHub(tester, tree: tree);
-      final rows = tester.widgetList<HomeMediaCard>(
-        find.descendant(of: continueWatchingRows, matching: find.byType(HomeMediaCard)),
-      ).toList();
+      final cards = find.descendant(of: continueWatchingRows, matching: find.byType(HomeMediaCard));
+      final rows = tester.widgetList<HomeMediaCard>(cards).toList();
+      final rings = tester
+          .widgetList<DovoProgressRing>(find.descendant(of: cards, matching: find.byType(DovoProgressRing)))
+          .toList();
       expect(rows, hasLength(6));
+      expect(rings, hasLength(6));
       expect([for (final r in rows) r.badge], ['S01E01', 'S01E02', 'S01E03', 'S01E04', 'S01E05', 'S01E06']);
       for (var i = 0; i < 4; i++) {
         final position = Duration(minutes: 5 + i * 7);
-        expect(rows[i].progress, closeTo(position.inSeconds / (52 * 60), 1e-9), reason: 'row $i');
+        expect(rings[i].progress, closeTo(position.inSeconds / (52 * 60), 1e-9), reason: 'row $i');
         expect(rows[i].subtitle, '${formatShortDuration(const Duration(minutes: 52) - position)} left');
         expect(rows[i].duration, '52:00', reason: 'row $i');
       }
-      expect(rows[4].progress ?? 0, 0);
+      expect(rings[4].progress ?? 0, 0);
       await finishHome(tester, env);
     });
 
-    testWidgets('P-2: Show all N expands to every entry and Show less collapses', (tester) async {
+    testWidgets('P-2: See all opens Continue watching screen with all entries and Back returns to Home', (tester) async {
       final env = await pumpHub(tester, tree: tree);
       Iterable<Element> rows() =>
           find.descendant(of: continueWatchingRows, matching: find.byType(HomeMediaCard)).evaluate();
-      expect(find.text('Show all 10'), findsOneWidget);
+      expect(find.textContaining('Show all'), findsNothing);
       expect(rows(), hasLength(6));
-      await _scrollTo(tester, find.text('Show all 10'));
-      await tester.tap(find.text('Show all 10'));
-      await pumpFrames(tester);
-      expect(rows(), hasLength(10));
+      await tester.tap(find.byKey(const ValueKey('home-continue-watching-see-all')));
+      await tester.pumpAndSettle();
+      final screen = find.byKey(homeDestinationScreenKey(HomeDestination.continueWatching));
+      expect(screen, findsOneWidget);
+      final screenScroll = find.descendant(of: screen, matching: find.byType(Scrollable)).first;
+      await tester.scrollUntilVisible(find.text('File not found'), 300, scrollable: screenScroll);
       expect(find.text('File not found'), findsOneWidget);
-      await _scrollTo(tester, find.text('Show less'));
-      await tester.tap(find.text('Show less'));
-      await pumpFrames(tester);
+      await tester.drag(screenScroll, const Offset(0, 800));
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: screen, matching: find.tooltip('Back')));
+      await tester.pumpAndSettle();
+      expect(screen, findsNothing);
       expect(rows(), hasLength(6));
       await finishHome(tester, env);
     });
@@ -192,25 +204,33 @@ void main() {
       await tester.tap(find.text('Remove from history'));
       await pumpFrames(tester);
       expect(env.library.getRecentlyPlayed(), isNot(contains(history[0])));
-      expect(env.session.getResumeInfo(history[0].id), isNull);
-      expect(find.text('Show all 9'), findsOneWidget);
+      expect(env.session.getResumeInfo(history[0].id), isNotNull);
+      expect(find.byKey(const ValueKey('home-continue-watching-see-all')), findsOneWidget);
       await finishHome(tester, env);
     });
 
-    testWidgets('P-2: Clear asks first; Cancel keeps the history, Clear empties it', (tester) async {
+    testWidgets('P-2: Clear all asks first; Cancel keeps the history, Clear empties it', (tester) async {
       final env = await pumpHub(tester, tree: tree);
-      await tester.tap(find.widgetWithText(DovoButton, 'Clear'));
-      await pumpFrames(tester);
+      await tester.tap(find.byKey(const ValueKey('home-continue-watching-see-all')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('continue-watching-top-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Clear all').last);
+      await tester.pumpAndSettle();
       expect(find.text('Clear Continue watching'), findsOneWidget);
       await tester.tap(find.widgetWithText(DovoButton, 'Cancel'));
-      await pumpFrames(tester);
+      await tester.pumpAndSettle();
       expect(env.library.getRecentlyPlayed(), hasLength(10));
-      await tester.tap(find.widgetWithText(DovoButton, 'Clear'));
-      await pumpFrames(tester);
+      await tester.tap(find.byKey(const ValueKey('continue-watching-top-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Clear all').last);
+      await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(DovoButton, 'Clear').last);
-      await pumpFrames(tester);
+      await tester.pumpAndSettle();
       expect(env.library.getRecentlyPlayed(), isEmpty);
-      expect(env.session.getResumeInfo(history[0].id), isNull);
+      expect(env.session.getResumeInfo(history[0].id), isNotNull);
+      await tester.tap(find.tooltip('Back'));
+      await tester.pumpAndSettle();
       expect(find.text('Continue watching'), findsNothing);
       await finishHome(tester, env);
     });
@@ -218,9 +238,11 @@ void main() {
     testWidgets('P-2: a missing file shows a toast instead of playing', (tester) async {
       final calls = HubCalls();
       final env = await pumpHub(tester, tree: tree, calls: calls);
-      await tester.tap(find.text('Show all 10'));
+      await tester.tap(find.byKey(const ValueKey('home-continue-watching-see-all')));
       await pumpFrames(tester);
-      await _scrollTo(tester, find.textContaining('Missing Movie'));
+      final screen = find.byKey(homeDestinationScreenKey(HomeDestination.continueWatching));
+      final screenScroll = find.descendant(of: screen, matching: find.byType(Scrollable)).first;
+      await tester.scrollUntilVisible(find.textContaining('Missing Movie'), 300, scrollable: screenScroll);
       await tester.tap(find.textContaining('Missing Movie'));
       await pumpFrames(tester);
       expect(find.textContaining("isn't available anymore"), findsOneWidget);
@@ -229,15 +251,15 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets('P-3: the three quick actions keep 1.1 order: Import menu rows, empty-state buttons', (tester) async {
+    testWidgets('P-3: the quick actions keep order: Import menu rows, empty-state buttons', (tester) async {
       var env = await pumpHub(tester, tree: tree);
       // With content the quick actions are the first rows of the top bar's Import (+) menu.
       expect(quickActions, findsNothing);
       await tester.tap(importButton);
       await pumpFrames(tester);
-      final ys = [for (final label in ['Open file', 'Open folder', 'Open link']) tester.getCenter(find.text(label)).dy];
+      final ys = [for (final label in ['Open file', 'Open link']) tester.getCenter(find.text(label)).dy];
       expect(ys[0], lessThan(ys[1]));
-      expect(ys[1], lessThan(ys[2]));
+      expect(find.text('Open folder'), findsNothing);
       // Add folder follows; New video playlist is on the Videos tab's menu (owner 2026-11-27).
       expect(find.text('Add folder'), findsOneWidget);
       expect(find.text('New Video Playlist'), findsNothing);
@@ -248,9 +270,10 @@ void main() {
       // An empty Home shows them as one empty state's buttons, in the same order.
       env = await pumpHub(tester, tree: tree, seed: false);
       expect(homeEmptyState, findsOneWidget);
+      expect(find.text('Open folder'), findsNothing);
       // In reading order: side by side when they fit, else stacked.
       final at = [
-        for (final label in ['Open file', 'Open folder', 'Open link'])
+        for (final label in ['Open file', 'Open link'])
           tester.getCenter(find.descendant(of: quickActions, matching: find.text(label))),
       ];
       for (var i = 1; i < at.length; i++) {
@@ -263,12 +286,11 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets('P-3: a cancelled Open file or Open folder does nothing', (tester) async {
+    testWidgets('P-3: a cancelled Open file does nothing', (tester) async {
       final calls = HubCalls();
       final env = await pumpHub(tester, tree: tree, calls: calls);
       fakeFileSelector();
       await tapQuickAction(tester, 'Open file');
-      await tapQuickAction(tester, 'Open folder');
       expect(calls.playerOpens, 0);
       expect(calls.folders, isEmpty);
       expect(hubQueue(tester), isEmpty);

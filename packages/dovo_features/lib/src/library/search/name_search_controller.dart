@@ -138,13 +138,7 @@ final class NameSearchState {
 }
 
 /// Drives the search field.
-final class NameSearchController extends StateNotifier<NameSearchState> {
-  /// A controller over [_ref]'s providers.
-  NameSearchController(this._ref) : super(const NameSearchState()) {
-    _scheduleDovo();
-  }
-
-  final Ref _ref;
+final class NameSearchController extends Notifier<NameSearchState> {
   int _seq = 0;
   int _linkedWalk = 0;
 
@@ -157,7 +151,20 @@ final class NameSearchController extends StateNotifier<NameSearchState> {
   /// Most hits asked for.
   static const int limit = 100;
 
-  NameIndex get _index => _ref.read(nameSearchIndexProvider);
+  NameIndex get _index => ref.read(nameSearchIndexProvider);
+
+  @override
+  NameSearchState build() {
+    ref.listen(libraryRevisionProvider, (_, __) => libraryChanged());
+    ref.listen(libraryStoreProvider, (_, __) => libraryChanged());
+    ref.listen<List<LibraryFolder>>(
+      libraryControllerProvider.select((s) => s.roots),
+      (_, roots) => unawaited(linkedRootsChanged(roots)),
+      fireImmediately: true,
+    );
+    unawaited(Future.microtask(_scheduleDovo));
+    return const NameSearchState();
+  }
 
   /// Marks the Dovo folders changed and re-reads them in the background; a query on screen is
   /// re-run once a changed snapshot is swapped in.
@@ -174,14 +181,14 @@ final class NameSearchController extends StateNotifier<NameSearchState> {
   }
 
   void _scheduleDovo() {
-    if (_dovoLoad != null || !mounted) return;
+    if (_dovoLoad != null || !ref.mounted) return;
     _dovoLoad = _loadDovo().whenComplete(() => _dovoLoad = null);
   }
 
   Future<void> _loadDovo() async {
-    while (_dovoDirty && mounted) {
+    while (_dovoDirty && ref.mounted) {
       _dovoDirty = false;
-      final store = _ref.read(libraryStoreProvider);
+      final store = ref.read(libraryStoreProvider);
       if (store == null) {
         _dovoStore = null;
         _dovoFingerprint = null;
@@ -193,14 +200,14 @@ final class NameSearchController extends StateNotifier<NameSearchState> {
       }
       final DovoSearchSnapshot snapshot;
       try {
-        snapshot = await _ref.read(dovoSearchLoaderProvider)(store, unlessFingerprint: identical(store, _dovoStore) ? _dovoFingerprint : null);
+        snapshot = await ref.read(dovoSearchLoaderProvider)(store, unlessFingerprint: identical(store, _dovoStore) ? _dovoFingerprint : null);
       } on Object {
         // A store closing under the read: the next write or store change reads again.
         continue;
       }
-      if (!mounted) return;
+      if (!ref.mounted) return;
       // The store changed while reading: its change set the dirty flag, so the loop reads again.
-      if (!identical(_ref.read(libraryStoreProvider), store)) continue;
+      if (!identical(ref.read(libraryStoreProvider), store)) continue;
       _dovoStore = store;
       _dovoFingerprint = snapshot.fingerprint;
       final source = snapshot.source;
@@ -213,8 +220,8 @@ final class NameSearchController extends StateNotifier<NameSearchState> {
   /// Re-walks the linked folders [roots] in the background; a query on screen is re-run after.
   Future<void> linkedRootsChanged(List<LibraryFolder> roots) async {
     final walk = ++_linkedWalk;
-    final items = await walkLinkedFolders(roots, _ref.read(linkedSearchBrowserProvider));
-    if (!mounted || walk != _linkedWalk) return;
+    final items = await walkLinkedFolders(roots, ref.read(linkedSearchBrowserProvider));
+    if (!ref.mounted || walk != _linkedWalk) return;
     _index.replaceSource(linkedSearchSourceId, items);
     if (state.active) await _run();
   }
@@ -247,25 +254,17 @@ final class NameSearchController extends StateNotifier<NameSearchState> {
     final query = SearchQuery(current.query, limit: limit, kinds: current.kinds, includeFolders: current.kinds == null);
     SearchResults results;
     try {
-      results = await _ref.read(searchBackendProvider).search(query);
+      results = await ref.read(searchBackendProvider).search(query);
     } on Object {
       // An index that fails answers with the name search (ARCH §7.6: the fallback).
-      results = await _ref.read(nameSearchBackendProvider).search(query);
+      results = await ref.read(nameSearchBackendProvider).search(query);
     }
-    if (!mounted || seq != _seq) return;
+    if (!ref.mounted || seq != _seq) return;
     state = NameSearchState(query: current.query, kinds: current.kinds, results: results);
   }
 }
 
 /// The search field's controller; it follows library writes and linked-root changes.
-final nameSearchControllerProvider = StateNotifierProvider.autoDispose<NameSearchController, NameSearchState>((ref) {
-  final controller = NameSearchController(ref);
-  ref.listen(libraryRevisionProvider, (_, __) => controller.libraryChanged());
-  ref.listen(libraryStoreProvider, (_, __) => controller.libraryChanged());
-  ref.listen<List<LibraryFolder>>(
-    libraryControllerProvider.select((s) => s.roots),
-    (_, roots) => unawaited(controller.linkedRootsChanged(roots)),
-    fireImmediately: true,
-  );
-  return controller;
-});
+final nameSearchControllerProvider = NotifierProvider.autoDispose<NameSearchController, NameSearchState>(
+  NameSearchController.new,
+);

@@ -162,6 +162,43 @@ enum ShareChecks {
           "zip whole and from the middle")
     let forbidden = get(URL(string: "../\(String(repeating: "0", count: 32))/info", relativeTo: base)!)
     check(forbidden.status == 403, "an unknown token is refused")
+
+    // Sticky link identity: starting a second server for identical items reuses the link token.
+    server.stop()
+    let secondServer = NativeShareServer(content: .init(title: "Harness set", items: items), hostName: "Harness")
+    var secondLink: URL?
+    var secondStarted = false
+    secondServer.start { secondLink = $0; secondStarted = true }
+    spin { secondStarted }
+    if let secondLink {
+      defer { secondServer.stop() }
+      check(secondLink.pathComponents == link.pathComponents, "sticky share reuses path token")
+    }
+
+    // Watch Together gating: explicit watchTogether=true sets info.watch=true, and setWatchTogether(false) clears it.
+    let videoItem = NativeShareServer.Item(fileURL: urls[0], name: "clip.mp4", kind: .video, durationMs: 12_000)
+    let watchServer = NativeShareServer(
+      content: .init(title: "Watch test", items: [videoItem], watchTogether: true),
+      hostName: "Harness"
+    )
+    var watchLink: URL?
+    var watchStarted = false
+    watchServer.start { watchLink = $0; watchStarted = true }
+    spin { watchStarted }
+    if let watchLink,
+       let watchSession = json(post(watchLink.appendingPathComponent("session"), ["name": "Check"])),
+       let watchToken = watchSession["token"] as? String {
+      defer { watchServer.stop() }
+      let watchBase = URL(string: watchLink.absoluteString.replacingOccurrences(of: "/\(watchLink.lastPathComponent)/", with: "/\(watchToken)/"))!
+      let onInfo = json(get(watchBase.appendingPathComponent("info")).body)
+      check(onInfo?["watch"] as? Bool == true, "watchTogether=true sets info.watch=true")
+      watchServer.setWatchTogether(false)
+      let offInfo = json(get(watchBase.appendingPathComponent("info")).body)
+      check(offInfo?["watch"] as? Bool == false, "setWatchTogether(false) updates info.watch=false")
+    } else {
+      watchServer.stop()
+      check(false, "watchTogether session")
+    }
   }
 
   /// Runs the main run loop (the server answers its start there) until [condition] or 5 s.

@@ -15,7 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
 #include <arm_neon.h>
 #endif
 
@@ -87,7 +87,7 @@ __attribute__((unused)) static void row4Exact(int16_t *row) {
   row[3] = (int16_t)(uint16_t)(uint64_t)((k0 - k1) >> 11);
 }
 
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
 
 // MARK: - NEON transform halves
 
@@ -253,7 +253,7 @@ void dovo_wmv_add4x8(int16_t *b, uint8_t *dst, ptrdiff_t stride) {
 
 // MARK: - mspel motion
 
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
 
 // (9 (b + c) - (a + d) + 8) >> 4, clamped, for eight samples.
 static inline uint8x8_t tap4(uint8x8_t a, uint8x8_t b, uint8x8_t c, uint8x8_t d) {
@@ -364,7 +364,7 @@ static void wmvEdgeScalar(uint8_t *p, ptrdiff_t step, ptrdiff_t along, int s) {
   }
 }
 
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
 
 // Division by 2^n rounding towards zero (as C and Swift divide).
 static inline int16x8_t divPow2(int16x8_t v, int n) {
@@ -480,7 +480,7 @@ static void x8EdgeScalar(uint8_t *p, ptrdiff_t a, ptrdiff_t along, int quant) {
   }
 }
 
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
 
 static inline int16x8_t w16(uint8x8_t v) { return vreinterpretq_s16_u16(vmovl_u8(v)); }
 

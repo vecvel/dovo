@@ -3,7 +3,7 @@
 ///
 /// `dovo_features` never imports editor packages; this file only re-exports widgets that
 /// already live here.
-library dovo_features_chrome;
+library;
 
 export 'src/library/library_widgets.dart'
     show

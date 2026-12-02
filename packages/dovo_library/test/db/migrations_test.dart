@@ -6,7 +6,7 @@
 // unknown kind strings (1.3.0 `savedCode`).
 
 import 'package:dovo_library/dovo_library.dart';
-import 'package:sqlite3/sqlite3.dart';
+import 'package:dovo_sqlite/dovo_sqlite.dart';
 import 'package:test/test.dart';
 
 import '../support/sqlite_open.dart';
@@ -14,7 +14,7 @@ import '../support/sqlite_open.dart';
 void main() {
   setUpAll(useHostSqlite);
   late Database db;
-  setUp(() => db = sqlite3.openInMemory());
+  setUp(() => db = dovoSqlite.openInMemory());
   tearDown(() => db.dispose());
 
   test('an empty database is created at schema v1 with every table and index of §5.3', () {
@@ -69,7 +69,7 @@ void main() {
   test('rows map losslessly, unknown kinds included', () {
     migrateLibrary(db);
     final folder = FolderId.random();
-    db.execute("INSERT INTO folders(id, name, created_at, modified_at, system_role) VALUES (?, 'Imported', 1, 2, 'imported')", [folder.value]);
+    db.execute("INSERT INTO folders(id, name, created_at, modified_at, system_role) VALUES (?, 'Recovered', 1, 2, 'recovered')", [folder.value]);
     final entry = EntryId.random();
     db.execute(
       'INSERT INTO entries(id, folder_id, display_name, kind, size_bytes, added_at, modified_at, source_hint, is_favourite) '
@@ -85,7 +85,7 @@ void main() {
     final meta = reader.meta(entry)!;
     expect((meta.width, meta.duration, meta.flags & EntryMeta.flagLive), (4000, const Duration(milliseconds: 1500), EntryMeta.flagLive));
     final f = reader.folder(folder)!;
-    expect((f.systemRole, f.isSystem, f.createdAt.millisecondsSinceEpoch), (FolderSystemRole.imported, true, 1));
+    expect((f.systemRole, f.isSystem, f.createdAt.millisecondsSinceEpoch), (FolderSystemRole.recovered, true, 1));
   });
 
   test('days left rounds up and never goes negative', () {

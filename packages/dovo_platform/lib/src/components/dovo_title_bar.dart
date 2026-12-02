@@ -1,8 +1,11 @@
 import 'dart:io';
-import 'package:flutter/foundation.dart';
+
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoIcon, DovoIcons;
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:window_manager/window_manager.dart';
+
+import '../platform_bridge.dart';
 
 // dovo_platform does not depend on the design system, so its colors mirror the Dovo tokens.
 const Color _background = Color(0xFF07080C);
@@ -47,7 +50,7 @@ class DovoTitleBar extends StatelessWidget {
       child: Stack(
         children: [
           const Positioned.fill(
-            child: DragToMoveArea(
+            child: _DovoDragToMoveArea(
               child: SizedBox.expand(),
             ),
           ),
@@ -88,28 +91,59 @@ class DovoTitleBar extends StatelessWidget {
                 _TitleBarButton(
                   icon: DovoIcons.windowMinimize,
                   tooltip: 'Minimize',
-                  onPressed: () => windowManager.minimize(),
+                  onPressed: PlatformBridge.minimizeWindow,
                 ),
                 _TitleBarButton(
                   icon: DovoIcons.windowMaximize,
                   tooltip: 'Maximize',
                   onPressed: () async {
-                    if (await windowManager.isMaximized()) {
-                      windowManager.unmaximize();
+                    if (await PlatformBridge.isWindowMaximized()) {
+                      await PlatformBridge.unmaximizeWindow();
                     } else {
-                      windowManager.maximize();
+                      await PlatformBridge.maximizeWindow();
                     }
                   },
                 ),
                 _TitleBarButton(
                   icon: DovoIcons.close,
                   tooltip: 'Close',
-                  onPressed: () => windowManager.close(),
+                  onPressed: PlatformBridge.closeWindow,
                 ),
               ],
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _DovoDragToMoveArea extends StatelessWidget {
+  const _DovoDragToMoveArea({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (event) {
+        if (event.buttons == kPrimaryMouseButton) {
+          PlatformBridge.startWindowDrag();
+        }
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onDoubleTap: () async {
+          if (Platform.isWindows || Platform.isLinux) {
+            if (await PlatformBridge.isWindowMaximized()) {
+              await PlatformBridge.unmaximizeWindow();
+            } else {
+              await PlatformBridge.maximizeWindow();
+            }
+          }
+        },
+        child: child,
       ),
     );
   }

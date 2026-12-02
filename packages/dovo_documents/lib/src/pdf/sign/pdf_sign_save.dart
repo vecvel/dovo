@@ -3,7 +3,7 @@
 // Saving a sign session (HOM plan §8.5, G-H6): the placed signatures are burned into the page
 // content by the annotate engine (`save(stamps:, burnIn: true)`: text stays text, the pages' own
 // annotations, boxes and rotation stay, no Stamp annotation is left) into a staged NEW file
-// "<name> (signed).pdf", which the HOM-28 result sink imports next to the original (`Imported` for
+// "<name> (signed).pdf", which the HOM-28 result sink imports next to the original (Library root for
 // linked and incoming files). "Replace" is offered only for a file in a Dovo folder. An
 // encrypted source is opened with its password and the signed copy is encrypted with it. Progress
 // with Cancel; a cancelled save leaves nothing behind. Nothing here logs a name, a path or a

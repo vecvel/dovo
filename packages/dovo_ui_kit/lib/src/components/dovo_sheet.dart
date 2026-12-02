@@ -129,7 +129,8 @@ class DovoSheetHeader extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    maxLines: subtitle == null ? 2 : 1,
+                    maxLines: 1,
+                    softWrap: false,
                     overflow: TextOverflow.ellipsis,
                     style: DovoTextStyles.sheetTitle,
                   ),
@@ -145,8 +146,8 @@ class DovoSheetHeader extends StatelessWidget {
             DovoIconButton(
               key: closeKey,
               icon: DovoIcons.close,
-              size: 30,
-              iconSize: 17,
+              size: DovoControlSizes.sheetClose,
+              iconSize: DovoIconSizes.toolbar,
               variant: DovoIconButtonVariant.toolbar,
               tooltip: 'Close',
               semanticLabel: closeSemanticLabel,
@@ -314,158 +315,171 @@ class _DovoSheetState extends State<_DovoSheet> with SingleTickerProviderStateMi
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final keyboard = media.viewInsets.bottom;
-    final maxHeight = math.max(
-      0.0,
-      math.min(
-        media.size.height * widget.maxHeightFactor,
-        media.size.height - keyboard - media.padding.top - 8,
-      ),
-    );
     // The home indicator's space sits inside the content (it scrolls with it) instead of as a
     // fixed band under it; none while the keyboard lifts the sheet.
     final bottomInset = keyboard > 0 ? 0.0 : math.max(media.padding.bottom, media.viewPadding.bottom);
-    // A portrait phone sheet spans the screen; from 600 px it spans the screen minus the page
-    // gutters. A phone in landscape gets a centred sheet at most [landscapePhoneMaxWidth] wide, as on
-    // iOS, so it never runs under the Dynamic Island or the notch even where a full-screen page (the
-    // player) has removed the safe-area padding (owner 2026-11-23). The content only takes the part
-    // of a side inset the sheet still reaches.
-    final screenWidth = media.size.width;
-    final landscapePhone = media.size.shortestSide < 600 && media.size.width > media.size.height;
-    final insetLeft = math.max(media.padding.left, media.viewPadding.left);
-    final insetRight = math.max(media.padding.right, media.viewPadding.right);
-    final double sheetWidth;
-    if (landscapePhone) {
-      final clear = math.max(DovoSpacing.pageGutter(screenWidth), math.max(insetLeft, insetRight));
-      sheetWidth = math.max(0.0, math.min(landscapePhoneMaxWidth, screenWidth - 2 * clear));
-    } else {
-      sheetWidth = math.max(0.0, screenWidth - 2 * (screenWidth < 600 ? 0.0 : DovoSpacing.pageGutter(screenWidth)));
-    }
-    final sideGap = (screenWidth - sheetWidth) / 2;
-    final sideInsets = EdgeInsets.only(
-      left: math.max(0.0, insetLeft - sideGap),
-      right: math.max(0.0, insetRight - sideGap),
-    );
+    final view = View.maybeOf(context);
+    final viewTop = view == null ? 0.0 : view.viewPadding.top / view.devicePixelRatio;
+    final topPadding = math.max(viewTop, math.max(media.padding.top, media.viewPadding.top));
+    final overlayTop =
+        (Overlay.maybeOf(context)?.context.findRenderObject() as RenderBox?)?.localToGlobal(Offset.zero).dy ?? 0.0;
+    final topInset = math.max(0.0, topPadding - overlayTop);
 
-    // The keyboard's rounded corners show this surface, not what lies under it.
-    final sheet = DovoKeyboardSkirt(
-      color: DovoColors.surface,
-      child: DecoratedBox(
-      key: _sheetKey,
-      // §8 bottom sheet: surface, continuous top radius 24, hairline depth.
-      decoration: ShapeDecoration(
-        color: DovoColors.surface,
-        shape: DovoDepth.shape(DovoRadius.sheetTop),
-        shadows: DovoShadows.card,
-      ),
-      position: DecorationPosition.background,
-      child: DecoratedBox(
-        position: DecorationPosition.foreground,
-        decoration: ShapeDecoration(shape: DovoDepth.border(borderRadius: DovoRadius.sheetTop)),
-        child: ClipRSuperellipse(
-          borderRadius: DovoRadius.sheetTop,
-          child: MediaQuery(
-            // The content reads the bottom inset (dovoSheetBottomInset) and puts it in its own
-            // scroll padding; the sides are the sheet's.
-            data: media.copyWith(
-              padding: media.padding.copyWith(left: 0, right: 0, bottom: bottomInset),
-              viewPadding: media.viewPadding.copyWith(left: 0, right: 0, bottom: bottomInset),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final availableHeight = constraints.maxHeight.isFinite ? constraints.maxHeight : media.size.height;
+        final availableWidth = constraints.maxWidth.isFinite ? constraints.maxWidth : media.size.width;
+        final maxHeight = math.max(
+          0.0,
+          math.min(
+            availableHeight * widget.maxHeightFactor,
+            availableHeight - keyboard - topInset - DovoSpacing.sm,
+          ),
+        );
+        // A portrait phone sheet spans the screen; from 600 px it spans the screen minus the page
+        // gutters. A phone in landscape gets a centred sheet at most [landscapePhoneMaxWidth] wide, as on
+        // iOS, so it never runs under the Dynamic Island or the notch even where a full-screen page (the
+        // player) has removed the safe-area padding (owner 2026-11-23). The content only takes the part
+        // of a side inset the sheet still reaches.
+        final screenWidth = availableWidth;
+        final landscapePhone = media.size.shortestSide < 600 && media.size.width > media.size.height;
+        final insetLeft = math.max(media.padding.left, media.viewPadding.left);
+        final insetRight = math.max(media.padding.right, media.viewPadding.right);
+        final double sheetWidth;
+        if (landscapePhone) {
+          final clear = math.max(DovoSpacing.pageGutter(screenWidth), math.max(insetLeft, insetRight));
+          sheetWidth = math.max(0.0, math.min(landscapePhoneMaxWidth, screenWidth - 2 * clear));
+        } else {
+          sheetWidth = math.max(0.0, screenWidth - 2 * (screenWidth < 600 ? 0.0 : DovoSpacing.pageGutter(screenWidth)));
+        }
+        final sideGap = (screenWidth - sheetWidth) / 2;
+        final sideInsets = EdgeInsets.only(
+          left: math.max(0.0, insetLeft - sideGap),
+          right: math.max(0.0, insetRight - sideGap),
+        );
+
+        // The keyboard's rounded corners show this surface, not what lies under it.
+        final sheet = DovoKeyboardSkirt(
+          color: DovoColors.surface,
+          child: DecoratedBox(
+            key: _sheetKey,
+            // §8 bottom sheet: surface, continuous top radius 24, hairline depth.
+            decoration: ShapeDecoration(
+              color: DovoColors.surface,
+              shape: DovoDepth.shape(DovoRadius.sheetTop),
+              shadows: DovoShadows.card,
             ),
-            child: SafeArea(
-              top: false,
-              bottom: false,
-              minimum: sideInsets,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (widget.showDragHandle)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8, bottom: 4),
-                      child: Center(
-                        child: Container(
-                          width: 36,
-                          height: 5,
-                          // Grabber: 36 x 5, white 30 %.
-                          decoration: BoxDecoration(
-                            color: const Color(0x4DFFFFFF),
-                            borderRadius: BorderRadius.circular(2.5),
+            position: DecorationPosition.background,
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: ShapeDecoration(shape: DovoDepth.border(borderRadius: DovoRadius.sheetTop)),
+              child: ClipRSuperellipse(
+                borderRadius: DovoRadius.sheetTop,
+                child: MediaQuery(
+                  // The content reads the bottom inset (dovoSheetBottomInset) and puts it in its own
+                  // scroll padding; the sides are the sheet's.
+                  data: media.copyWith(
+                    padding: media.padding.copyWith(top: 0, left: 0, right: 0, bottom: bottomInset),
+                    viewPadding: media.viewPadding.copyWith(top: 0, left: 0, right: 0, bottom: bottomInset),
+                  ),
+                  child: SafeArea(
+                    top: false,
+                    bottom: false,
+                    minimum: sideInsets,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (widget.showDragHandle)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8, bottom: 4),
+                            child: Center(
+                              child: Container(
+                                width: 36,
+                                height: 5,
+                                // Grabber: 36 x 5, white 30 %.
+                                decoration: BoxDecoration(
+                                  color: const Color(0x4DFFFFFF),
+                                  borderRadius: BorderRadius.circular(2.5),
+                                ),
+                              ),
+                            ),
+                          )
+                        else
+                          const SizedBox(height: 8),
+                        if (widget.title case final title?) DovoSheetHeader(title: title),
+                        Flexible(
+                          child: Builder(
+                            builder: (context) {
+                              // The gap under the last row: the padding's bottom or the home
+                              // indicator's space, whichever is larger (not their sum).
+                              final padding = widget.padding.resolve(Directionality.of(context));
+                              final bottom = math.max(padding.bottom, bottomInset);
+                              // Under a header line the content starts 12 pt down, measured to what it
+                              // draws first (DovoSheetTopGap); without a header the padding's top stays.
+                              final titled = widget.title != null;
+                              Widget content(Widget child) => titled ? DovoSheetTopGap(child: child) : child;
+                              if (widget.isScrollControlled) {
+                                return SingleChildScrollView(
+                                  padding: padding.copyWith(bottom: bottom, top: titled ? 0 : padding.top),
+                                  // Rows outside a card line up with the sheet's other content.
+                                  child: content(DovoRowBleed(
+                                      padding: math.min(padding.left, padding.right),
+                                      child: Builder(builder: widget.builder))),
+                                );
+                              }
+                              // The content scrolls itself and keeps `bottom` in its own scroll
+                              // padding (dovoSheetBottomInset), so nothing is fixed under it.
+                              final inner = MediaQuery.of(context);
+                              return Padding(
+                                padding: padding.copyWith(bottom: 0, top: titled ? 0 : padding.top),
+                                child: MediaQuery(
+                                  data: inner.copyWith(padding: inner.padding.copyWith(bottom: bottom)),
+                                  child: content(DovoRowBleed(
+                                      padding: math.min(padding.left, padding.right),
+                                      child: Builder(builder: widget.builder))),
+                                ),
+                              );
+                            },
                           ),
                         ),
-                      ),
-                    )
-                  else
-                    const SizedBox(height: 8),
-                  if (widget.title case final title?) DovoSheetHeader(title: title),
-                  Flexible(
-                    child: Builder(
-                      builder: (context) {
-                        // The gap under the last row: the padding's bottom or the home
-                        // indicator's space, whichever is larger (not their sum).
-                        final padding = widget.padding.resolve(Directionality.of(context));
-                        final bottom = math.max(padding.bottom, bottomInset);
-                        // Under a header line the content starts 12 pt down, measured to what it
-                        // draws first (DovoSheetTopGap); without a header the padding's top stays.
-                        final titled = widget.title != null;
-                        Widget content(Widget child) => titled ? DovoSheetTopGap(child: child) : child;
-                        if (widget.isScrollControlled) {
-                          return SingleChildScrollView(
-                            padding: padding.copyWith(bottom: bottom, top: titled ? 0 : padding.top),
-                            // Rows outside a card line up with the sheet's other content.
-                            child: content(DovoRowBleed(
-                                padding: math.min(padding.left, padding.right),
-                                child: Builder(builder: widget.builder))),
-                          );
-                        }
-                        // The content scrolls itself and keeps `bottom` in its own scroll
-                        // padding (dovoSheetBottomInset), so nothing is fixed under it.
-                        final inner = MediaQuery.of(context);
-                        return Padding(
-                          padding: padding.copyWith(bottom: 0, top: titled ? 0 : padding.top),
-                          child: MediaQuery(
-                            data: inner.copyWith(padding: inner.padding.copyWith(bottom: bottom)),
-                            child: content(DovoRowBleed(
-                                padding: math.min(padding.left, padding.right),
-                                child: Builder(builder: widget.builder))),
-                          ),
-                        );
-                      },
+                      ],
                     ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    ),
-    );
-
-    return dovoOverlayScope(
-      context,
-      Align(
-        alignment: Alignment.bottomCenter,
-        child: Padding(
-          padding: EdgeInsets.only(bottom: keyboard),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: sheetWidth, maxHeight: maxHeight),
-            child: FadeTransition(
-              opacity: _fade,
-              child: SlideTransition(
-                position: _slide,
-                child: ValueListenableBuilder<double>(
-                  valueListenable: _drag,
-                  builder: (context, drag, child) => Transform.translate(offset: Offset(0, drag), child: child),
-                  child: GestureDetector(
-                    onVerticalDragUpdate: _onDragUpdate,
-                    onVerticalDragEnd: _onDragEnd,
-                    child: sheet,
                   ),
                 ),
               ),
             ),
           ),
-        ),
-      ),
+        );
+
+        return dovoOverlayScope(
+          context,
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: Padding(
+              padding: EdgeInsets.only(bottom: keyboard),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: sheetWidth, maxHeight: maxHeight),
+                child: FadeTransition(
+                  opacity: _fade,
+                  child: SlideTransition(
+                    position: _slide,
+                    child: ValueListenableBuilder<double>(
+                      valueListenable: _drag,
+                      builder: (context, drag, child) => Transform.translate(offset: Offset(0, drag), child: child),
+                      child: GestureDetector(
+                        onVerticalDragUpdate: _onDragUpdate,
+                        onVerticalDragEnd: _onDragEnd,
+                        child: sheet,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

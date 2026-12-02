@@ -17,6 +17,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:dovo/app.dart';
@@ -91,7 +92,7 @@ Future<WiredApp> pumpWiredApp(
   } else {
     editor = EditorBootstrap.unavailable();
   }
-  final container = ProviderContainer(overrides: [
+  final container = ProviderContainer(overrides: mergeTestOverrides([
     ...env.overrides,
     ...editor,
     if (runtime != null)
@@ -107,7 +108,7 @@ Future<WiredApp> pumpWiredApp(
             fileSize: (_) async => 1000,
             playerOrigin: (path, name) async => FromPlayerOrigin(quickHash: 'q' * 40, sizeBytes: 1000, displayName: name),
           )),
-  ]);
+  ]));
   await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const DovoApp()));
   await pumpFrames(tester);
   return WiredApp(tester, env, container, fake, fs, runtime);

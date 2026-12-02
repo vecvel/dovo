@@ -14,10 +14,6 @@ protocol MediaKeyframeIndex: AnyObject {
   func keyframeTimesNs(track: Int) -> [Int64]
 }
 
-extension MkvDemuxer: MediaKeyframeIndex {
-  func keyframeTimesNs(track: Int) -> [Int64] { cueTimesNs(track: track) }
-}
-
 /// One cue of a subtitle file next to the video, its text in SSA/ASS form (SRT files are read into
 /// that form too).
 struct NativeHlsCue {

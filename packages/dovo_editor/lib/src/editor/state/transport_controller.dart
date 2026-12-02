@@ -315,7 +315,7 @@ class TransportController {
 }
 
 /// Builds the value of `transportProvider` for [id]. Kept alive until the editor has closed.
-TransportController createTransportController(Ref<Object?> ref, ProjectId id) {
+TransportController createTransportController(Ref ref, ProjectId id) {
   final playhead = ref.watch(playheadProvider(id));
   final session = ref.watch(editorSessionProvider(id));
   final controller = TransportController(playhead: playhead, project: () => session.committedProject);

@@ -4,7 +4,7 @@
 //
 // Saving an annotate session (HOM plan §8.5, G-H6): the annotations are written by the engine as
 // real PDF annotations into a staged NEW file "<name> (annotated).pdf", which the HOM-28 result
-// sink imports next to the original (its Dovo folder; `Imported` for linked and incoming files).
+// sink imports next to the original (its Dovo folder; Library root for linked and incoming files).
 // "Replace" is offered only for a file in a Dovo folder (`canReplacePdf`) and renames the
 // finished file over the entry's file. The original's bytes are never modified. The save runs off
 // the UI thread with progress and Cancel (`runPdfTool`); a cancelled save leaves nothing behind.

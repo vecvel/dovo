@@ -10,6 +10,7 @@
 
 import 'dart:convert';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/editor/state/presets_controller.dart';
 import 'package:dovo_editor/src/editor/text/font_library_controller.dart' show FontLibraryState;
@@ -39,11 +40,14 @@ LibraryFont _font(String sha) => LibraryFont(
       importedAt: DateTime.utc(2026, 11, 22),
     );
 
-Future<PresetsController> _ready(PresetStore? store) async {
-  final c = PresetsController(store: store);
-  addTearDown(c.dispose);
+Future<({ProviderContainer container, PresetsController controller})> _ready(PresetStore? store) async {
+  final container = ProviderContainer(
+    overrides: [presetStoreOrNullProvider.overrideWithValue(store)],
+  );
+  addTearDown(container.dispose);
+  final c = container.read(presetsControllerProvider.notifier);
   await c.refresh();
-  return c;
+  return (container: container, controller: c);
 }
 
 void main() {
@@ -75,26 +79,27 @@ void main() {
         SetSubtitlePosition(Tr.t, const CustomSubtitlePosition(0.4)),
       ]);
       final values = SubtitlePresetValues.of(laneData(a));
-      final controllerA = await _ready(world.store());
-      final saved = await controllerA.save('  Story   time ', values);
+      final mA = await _ready(world.store());
+      final saved = await mA.controller.save('  Story   time ', values);
       expect(saved.status, PresetOpStatus.done);
       expect(saved.preset!.name, 'Story time');
-      expect(controllerA.state.presets, [saved.preset]);
+      expect(mA.container.read(presetsControllerProvider).presets, [saved.preset]);
       expect(world.hasFile, isTrue);
 
       // Project B, after the app restarted: a new store instance reads the same file.
-      final controllerB = await _ready(world.store());
-      final preset = controllerB.state.byId(saved.preset!.id)!;
+      final mB = await _ready(world.store());
+      final preset = mB.container.read(presetsControllerProvider).byId(saved.preset!.id)!;
       final b = applied(_project('pr_b'), [applyPresetCommand(Tr.t, preset)]);
       final data = laneData(b);
       expect(SubtitlePresetValues.of(data), values);
       expect(data.presetRef, SubtitlePresetRef(id: preset.id, builtIn: false, revision: 1));
-      expect(TrackPresetStatus.of(data, controllerB.state.presets).modified, isFalse);
+      expect(TrackPresetStatus.of(data, mB.container.read(presetsControllerProvider).presets).modified, isFalse);
     });
 
     test('deleting or updating a preset leaves tracks that used it unchanged', () async {
       final world = PresetsWorld();
-      final c = await _ready(world.store());
+      final m = await _ready(world.store());
+      final c = m.controller;
       const values = SubtitlePresetValues(style: SubtitleStyle(fontSizePt: 64, bold: true), position: SubtitlePosition.top);
       final preset = (await c.save('Big top', values)).preset!;
       final project = applied(_project('pr_a'), [applyPresetCommand(Tr.t, preset)]);
@@ -103,15 +108,15 @@ void main() {
       final updated = await c.update(preset.id, const SubtitlePresetValues(style: SubtitleStyle(fontSizePt: 30)));
       expect(updated.preset!.revision, 2);
       expect(laneData(project), before, reason: 'the track copied the values');
-      final stale = TrackPresetStatus.of(before, c.state.presets);
+      final stale = TrackPresetStatus.of(before, m.container.read(presetsControllerProvider).presets);
       expect(stale.newerRevision, isTrue);
       expect(stale.modified, isFalse, reason: 'older revisions are not compared');
 
       expect((await c.delete(preset.id)).status, PresetOpStatus.done);
-      expect(c.state.presets, isEmpty);
+      expect(m.container.read(presetsControllerProvider).presets, isEmpty);
       expect(laneData(project), before);
       expect(SubtitlePresetValues.of(laneData(project)), values);
-      final gone = TrackPresetStatus.of(before, c.state.presets);
+      final gone = TrackPresetStatus.of(before, m.container.read(presetsControllerProvider).presets);
       expect(gone.ref, preset.ref);
       expect(gone.preset, isNull);
       expect(gone.modified, isFalse);
@@ -169,39 +174,42 @@ void main() {
 
   group('controller', () {
     test('without a store: built-ins only, every change is unavailable', () async {
-      final c = await _ready(null);
-      expect(c.state, PresetsState.unavailable);
+      final m = await _ready(null);
+      final c = m.controller;
+      expect(m.container.read(presetsControllerProvider), PresetsState.unavailable);
       expect((await c.save('Name', const SubtitlePresetValues())).status, PresetOpStatus.unavailable);
       expect((await c.duplicate(BuiltInSubtitlePresets.cinema.id)).status, PresetOpStatus.unavailable);
     });
 
     test('names: trimmed, 1–60 characters', () async {
-      final c = await _ready(PresetsWorld().store());
+      final m = await _ready(PresetsWorld().store());
+      final c = m.controller;
       expect((await c.save('   ', const SubtitlePresetValues())).status, PresetOpStatus.invalidName);
       expect((await c.save('x' * 61, const SubtitlePresetValues())).status, PresetOpStatus.invalidName);
       final ok = await c.save('Fine', const SubtitlePresetValues());
       expect((await c.rename(ok.preset!.id, '')).status, PresetOpStatus.invalidName);
       expect((await c.rename(ok.preset!.id, ' Better ')).preset!.name, 'Better');
-      expect(c.state.presets.single.name, 'Better');
+      expect(m.container.read(presetsControllerProvider).presets.single.name, 'Better');
     });
 
     test('duplicating a built-in makes an editable copy', () async {
-      final c = await _ready(PresetsWorld().store());
-      final copy = (await c.duplicate(BuiltInSubtitlePresets.tiktokBold.id)).preset!;
+      final m = await _ready(PresetsWorld().store());
+      final copy = (await m.controller.duplicate(BuiltInSubtitlePresets.tiktokBold.id)).preset!;
       expect(copy.builtIn, isFalse);
       expect(copy.name, 'TikTok bold copy');
       expect(copy.values, BuiltInSubtitlePresets.tiktokBold.values);
-      expect(c.state.presets, [copy]);
+      expect(m.container.read(presetsControllerProvider).presets, [copy]);
     });
 
     test('the 100-preset limit', () async {
-      final c = await _ready(PresetsWorld().store());
+      final m = await _ready(PresetsWorld().store());
+      final c = m.controller;
       for (var i = 0; i < maxUserSubtitlePresets; i++) {
         expect((await c.save('P$i', const SubtitlePresetValues())).status, PresetOpStatus.done);
       }
       expect((await c.save('One more', const SubtitlePresetValues())).status, PresetOpStatus.limitReached);
       expect((await c.duplicate(BuiltInSubtitlePresets.minimal.id)).status, PresetOpStatus.limitReached);
-      expect(c.state.presets, hasLength(maxUserSubtitlePresets));
+      expect(m.container.read(presetsControllerProvider).presets, hasLength(maxUserSubtitlePresets));
     });
 
     test('a file from a newer version is read but never written', () async {
@@ -212,20 +220,21 @@ void main() {
         FilePresetStore.pathOf(presetRoots),
         utf8.encode(jsonEncode({'format': FilePresetStore.format, 'schema': 9, 'presets': [kept]})),
       );
-      final c = await _ready(world.store());
-      expect(c.state.presets.single.name, 'Kept');
+      final m = await _ready(world.store());
+      final c = m.controller;
+      expect(m.container.read(presetsControllerProvider).presets.single.name, 'Kept');
       expect((await c.save('New', const SubtitlePresetValues())).status, PresetOpStatus.readOnly);
-      expect((await c.delete(c.state.presets.single.id)).status, PresetOpStatus.readOnly);
+      expect((await c.delete(m.container.read(presetsControllerProvider).presets.single.id)).status, PresetOpStatus.readOnly);
     });
 
     test('a failing read reports an error state; retry recovers', () async {
       final store = _FlakyStore(PresetsWorld().store());
-      final c = await _ready(store);
-      expect(c.state.error, isTrue);
-      expect(c.state.ready, isTrue);
+      final m = await _ready(store);
+      expect(m.container.read(presetsControllerProvider).error, isTrue);
+      expect(m.container.read(presetsControllerProvider).ready, isTrue);
       store.fail = false;
-      await c.refresh();
-      expect(c.state.error, isFalse);
+      await m.controller.refresh();
+      expect(m.container.read(presetsControllerProvider).error, isFalse);
     });
   });
 }

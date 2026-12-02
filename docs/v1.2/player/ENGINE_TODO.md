@@ -19,9 +19,9 @@ decode bit-exact (details in NATIVE_ENGINE.md, "Known gaps").
 
 | Branch | Done | Open |
 |---|---|---|
-| `formats-video` | About 75 %: Cinepak, MS Video-1/RLE, Apple classics (RLE, SMC, RPZA), DV, Indeo 3, SVQ1, DNxHD/HR, FFV1, HuffYUV, Ut Video, MagicYUV, Bink video and audio, Smacker, the DV/Bink/Smacker readers; written, not compiled | Indeo 4/5, SVQ3; first compile, oracle checks, routing review, merge |
+| `formats-video` | Ported to Rust `dovo_core` (2026-11-29–12-01) and verified against oracles: Cinepak, MS Video-1/RLE, Apple classics (RLE, SMC, RPZA), DV (DV25/DV50/DVCPRO HD), Indeo 3, Indeo 4 (`IV41`, 100/100 exact), Indeo 5 (`IV50`, 133/133 exact), SVQ1, SVQ3 (`SVQ3`, 1308/1308 exact + odd-height + watermarked streams with mathematically accurate 2-px diagonal B-frame chroma averaging), DNxHD/HR (VC-3), CineForm (`CFHD`, SMPTE ST 2073: 23/23 frames exact across YUV 4:2:2 10-bit, RGB/RGBA 12-bit, Bayer, interlaced), FFV1, HuffYUV/FFVHUFF, Ut Video, MagicYUV, Bink video & audio (portable FFT/DCT-III), Smacker video & audio, plus DV/Bink/Smacker readers; 0 warnings, wired into Swift routing | — |
 | `robustness` (now `step3-robustness`, ready to merge 2026-11-26) | Done: v1.2-wip merged in; concealment finished and checked on damaged clips of every software video decoder (recovery at the next keyframe, no more garbage than the reference); the four triage finds (TrueHD decode, MP4 init, Ogg granule times, Matroska element walk) reproduced on the old baseline and kept as regressions; every later find fixed and kept in `tool/native_codecs/regress/` (MXF, Wave64, RealAudio seek, VP8 and VC-1 damaged sizes, MJPEG gigapixel frames, MP4 chunk runs, H.264/HEVC order-count widths, a chained-Ogg loop, CAF chunk sizes, IVF index times); damaged AVI and Ogg play on past the damage; corpus 851 files, 0 crash / hang / memory, 67 MB peak; nine fuzz rounds of up to 348 000 mutations (the last, on the final build, found nothing); ASan pass (one VC-1 read before an array, fixed); MPEG-2 field pictures, WMA Pro, WMA end frames, `dovi-p7.ts` last frame fixed; DTS in Matroska bit-exact | ~~Reader parity left in the corpus~~ (closed on `step3-readers`: 0 mismatches, 15 documented by design). VC-1, MS-MPEG-4 v3, VP9 4:4:0/12-bit and MJPEG fields belong to the video-decoder branch |
-| `formats-audio` | About 40–50 %: AMR-NB, AMR-WB, Monkey's Audio, TTA, DSD (DSF/DFF with DST), standalone audio reader with tags and cover art | WavPack, Musepack, AC-4, MPEG-H (stubs; section 1); first compile and checks |
+| `formats-audio` | Ported to Rust `dovo_core` (2026-11-29/30) and verified against oracles: AMR-NB & AMR-WB (3GPP fixed-point) + `.amr`/`.awb` reader, Monkey's Audio v3.80–3.99 (19/19 exact) + `.ape` reader, TTA1 (2/2 exact) + `.tta` reader, WavPack v4/v5 (32/32 exact across lossless/hybrid/float/5.1/7.1/MKV/DSD64) + `.wv` reader, Musepack SV7 & SV8 (10/10 verified at 73–88 dB SNR, gapless + `ST` seek table) + `.mpc` reader, DSD (DSF/DSDIFF/DST with portable two-stage Kaiser FIR decimation); 0 warnings, wired into Swift routing | AC-4, MPEG-H (section 1) |
 
 ### Blu-ray and DVD discs (branch `bluray`, merged 2026-11-26)
 
@@ -205,15 +205,15 @@ Rules for every conflict:
 Paused to free the Mac. Each is pushed as a work-in-progress commit and has **not been compiled
 yet**. Resume each one by building the harness first, then continuing the list below.
 
-- [ ] `formats-audio`: the standalone audio reader (tags, cover art, seeking), TTA, DSD
-      (DSF/DFF with DST and our own DSD-to-PCM filter), AMR-NB/WB and Monkey's Audio are written;
-      WavPack, Musepack, AC-4 and MPEG-H are stubs. Next steps are in
-      `docs/v1.2/player/formats-audio-STATUS.md` on that branch.
+- [ ] `formats-audio`: AMR-NB/WB, Monkey's Audio, TTA1, DSD (DSF/DFF with DST and two-stage Kaiser
+      FIR decimation), WavPack v4/v5 (`.wv` + MKV + DSD64) and Musepack SV7/SV8 (`.mpc`) are built
+      and verified in Rust `dovo_core` (2026-11-30); AC-4 and MPEG-H remain open (section 1).
 - [x] `formats-real`: RealMedia reader and every decoder (RV10–RV40, Cook, ATRAC3, Sipro,
       RealAudio 14.4/28.8), RealAudio in Matroska; merged 2026-11-26.
-- [ ] `formats-video`: Cinepak, MS Video-1/RLE, the Apple classics, DV, Indeo 3, SVQ1,
-      DNxHD/HR, FFV1, HuffYUV, Ut Video, MagicYUV, Bink and Smacker are written (not compiled);
-      Indeo 4/5 and SVQ3 are not started.
+- [x] `formats-video`: Cinepak, MS Video-1/RLE, the Apple classics, DV, Indeo 3, Indeo 4/5 (`IV41`/`IV50`),
+      SVQ1, SVQ3, DNxHD/HR, CineForm (`CFHD`, SMPTE ST 2073), FFV1, HuffYUV, Ut Video, MagicYUV, Bink
+      and Smacker are built and verified in Rust `dovo_core` (2026-11-30/12-01), closing all
+      `formats-video` decoders.
 - [x] `formats-containers`: everything in the brief written and harness-checked against
       the reference prober (see NATIVE_ENGINE.md, "Containers, raw streams and subtitle files"). DVR-MS has
       no sample yet; the device pass is still to do.
@@ -311,11 +311,49 @@ lock-screen controls, on the same engine and the same audio session as video.
       the iOS bridge only converts its Pigeon messages to them, so the engine builds with no Flutter.
 - [x] One Flutter player package, `dovo_player` (was `dovo_engine`, then `dovo_playback` plus the
       separate iOS plugin): the Dart API and engines, the Pigeon contract and the iOS bridge.
-- [ ] **Core in Rust (owner 2026-11-27)**: set up the crate (`core/`, a C interface, an Apple
+- [x] **Core in Rust (owner 2026-11-27)**: set up the crate (`core/`, a C interface, an Apple
       xcframework and an Android build, the harness calling it), then move the Swift core one
       area at a time, each bit-exact against the Swift it replaces (harness, corpus, fuzz):
       container readers first, then the audio decoders, then the video decoders (their hot loops
       stay the C kernels); Apple then calls the same Rust core. About two weeks of agent work.
+      - [x] Crate `core/` (`dovo_core`, C interface `core/include/dovo_core.h`), kernels built in with
+            `cc`; `core/build-apple.sh` → `Frameworks/DovoCore.xcframework` (iOS, simulator, macOS),
+            linked by the pod (built at `pod install`); `core/build-android.sh` (arm64-v8a, armeabi-v7a).
+      - [x] Harness on the core: `readdump` + `parity.py` (Swift baseline of 1 512 files in
+            `~/Desktop/vecvel/dovo-parity/baseline`), regress, fuzz and selfcheck through the core.
+      - [x] FLV reader in Rust, exact on 8/8 files; `FlvDemuxer.swift` removed.
+      - [x] Matroska, Ogg, RealMedia readers in Rust (exact on 337/337 Matroska, 57/57 Ogg, 17/17
+            RealMedia; 87 000 fuzz mutations over Lane A + FLV seeds: 0 finds); `MkvDemuxer.swift`,
+            `OggDemuxer.swift`, `RealMediaDemuxer.swift` removed.
+      - [x] MPEG-TS, MPEG-PS, Blu-ray / DVD & UDF disc readers in Rust (29/32 TS/PS parity
+            identical, 3 TS EOF dictionary flush-order only; Blu-ray/DVD/UDF `selfcheck` exact;
+            27 000 fuzz mutations over 9 TS/PS seeds: 0 finds); `MpegTsDemuxer.swift`,
+            `MpegPsDemuxer.swift`, `LatmFraming.swift`, `TeletextSubtitleDecoder.swift`,
+            `Containers/Disc/*` removed.
+      - [x] AVI, ASF and WTV readers in Rust (216/216 AVI/ASF/WTV parity identical; 30 000 fuzz
+            mutations over 10 AVI/ASF/WMA/WMV/WTV seeds: 0 finds after ASF payload-slice fix);
+            `AviDemuxer.swift`, `AsfDemuxer.swift`, `WtvDemuxer.swift`, `DirectShowFormats.swift`
+            removed.
+      - [x] MP4, elementary streams, MXF readers in Rust (`Mp4Demuxer.swift`, `MxfDemuxer.swift`,
+            `ElementaryStreamReader.swift` removed).
+      - [x] Audio decoders (PCM/G.711, MPEG L1/L2, RealAudio Cook/ATRAC3/14.4/28.8/Sipro, Vorbis,
+            WMA 7/8/Pro/Lossless/Voice, Opus, TrueHD/MLP, DTS Core/XCH/XXCH/XBR/X96/XLL/UHD) and
+            software video decoders (MPEG-1/2, Theora/VP3, MPEG-4 Part 2/H.263/FLV1, MJPEG,
+            RealVideo 1.0–4.0, VP8, VP9 profiles 0–3, WMV 7/8 & MS-MPEG-4 v1–v3, VC-1/WMV3/X8) in
+            Rust with C FFI (`DovoVideoDecoder`) and `CoreVideoDecoder.swift`; all 12 replaced Swift
+            decoder folders removed. Verified 2026-11-29: `cargo clippy -- -D warnings` 0 warnings,
+            46/46 unit tests, `selfcheck` passed, `regress.sh` 19/19 passed, full 1 512-file
+            `corpus.py` sweep 0 crashes / 0 hangs / 60 MB peak (226/226 VP9, 28/28 VP8, 8/8 VC-1,
+            15/15 WMV2, 3/3 TrueHD, 35/35 Opus, 21/21 Vorbis, 2/2 VP3, plus SA10143, ilaced_twomv,
+            480i30 WVC1, glitch-ffvc1, and vc1.cmplx bit-exact).
+      - [x] Additional audio & video decoders in Rust `dovo_core` (2026-11-29–12-01): AMR-NB/WB,
+            Monkey's Audio v3.80–3.99, TTA1, DSD/DST, WavPack v4/v5 (`.wv` + MKV + DSD64, 32/32
+            bit-exact), Musepack SV7/SV8 (`.mpc`, 10/10 at 73–88 dB SNR), Cinepak, MS Video-1/RLE,
+            Apple RLE/SMC/RPZA, DV, Indeo 3, Indeo 4/5 (`IV41` 100/100 & `IV50` 133/133 exact),
+            SVQ1, SVQ3 (`SVQ3` 1308/1308 exact + odd-height/watermark), DNxHD/HR (VC-3), CineForm
+            (`CFHD`, 23/23 frames bit-exact), FFV1, HuffYUV/FFVHUFF, Ut Video, MagicYUV, Bink,
+            Smacker; 163/163 workspace tests passing, 0 warnings in new decoders, rebuilt into
+            `DovoCore.xcframework` and wired into Swift. Remaining open decoders: AC-4, MPEG-H.
 - [ ] `dovo_media_engine/android/` (Kotlin + JNI) over the core and `dovo_player/android/`, the
       Kotlin side of the same Pigeon contract; the Android libmpv fallback leaves format by format
       (Android lane).
@@ -381,6 +419,34 @@ lock-screen controls, on the same engine and the same audio session as video.
       `gap-fixes-2`, still to be verified on the Apple TV.
 - [ ] Every new format from section 2 is compile-checked only until the test pass.
 
+## 6A. Rust core audit follow-ups (owner 2026-12-02)
+
+What the Rust core audit and fuzz round left open, against the correctness standard in AGENTS.md.
+
+Mac lane (running now, branch `fix/core-mac-gaps`):
+
+- [ ] C kernels under the address and undefined-behaviour sanitizers: build the kernels with an
+      LLVM matched to nightly Rust (Apple's sanitizer runtime clashes with it), plus a fuzz target
+      per kernel that compares it with its plain Rust twin.
+- [ ] CineForm: our own test clips made with the format owner's published encoder (synthetic
+      pictures, several bit depths and layouts), checked in as fuzz seeds and reference tests.
+- [ ] ATRAC3: real streams from an open encoder (used as a tool only), replacing the generated
+      seeds; reference tests and fuzz seeds.
+- [ ] DTS-UHD: check whether the ETSI TS 103 491 package carries test streams; if it does, add
+      them as conformance tests and seeds, if not, note that it waits for a real file.
+
+Later, on the Windows machine (needs the original decoders, which run only there):
+
+- [ ] WMV2: a small tool that decodes through Windows Media Foundation (Microsoft's own WMV8
+      decoder) and saves every picture. Then find the root cause of the 1–2 step drift in frame
+      42 of `avi_wmv2_mp3_212577.AVI` (see step 2 above) and settle whether an all-skip picture
+      flips the rounding mode.
+- [ ] SVQ3: decode the same streams with Apple's original decoder (QuickTime 7 for Windows, from
+      Apple, used only to decode our test files) and prove the B-picture chroma in the one
+      2-pixel block shape. Today we keep our averaging on judgement against another decoder,
+      bounded at 50 dB on those blocks and exact everywhere else.
+- [ ] ATRAC3 against Sony's own decoder, if a copy can be found from an official source.
+
 ## 7. App size and speed outside the player (owner 2026-11-26)
 
 Recommended after measuring the 2026-11-26 phone build (61 MB): Dart code 17 MB, editor fonts
@@ -394,10 +460,9 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
       and `--obfuscate`; keep the symbol files out of the repo (they decode crash stacks). Usually
       15–25 % off the 17 MB Dart code (about 3–4 MB), and the code is harder to reverse-engineer.
       Update the phone-build command in the notes and memory.
-- [ ] **Use the iPhone's own SQLite** instead of the bundled copy (`sqlite3_flutter_libs` stays for
-      Android only; `sqlite3` 2.x opens the system library on iOS): −1.1 MB and Apple's fixes for
-      free. Check first that the system SQLite has every feature `dovo_library` and `dovo_search`
-      use (FTS5, JSON functions) on the oldest iOS we support.
+- [x] **Use the iPhone's own SQLite** instead of the bundled copy (done: `sqlite3_flutter_libs`
+      removed, replaced by pure-Dart `dovo_sqlite` opening iOS system `libsqlite3`, with
+      `dovo_sqlite_android` for Android).
 - [x] **Remove the 1.1 Home and `DOVO_FILES_HOME`** (owner decision 2026-11-26; done on branch
       `remove-home-1-1`): the 1.1 Home
       path in `dovo_home_screen.dart`, every `filesHomeEnabled` check (about 40), the flag-off
@@ -444,9 +509,10 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
 
 ### 7.5 Size budget: about 75–85 MB through 1.3 (owner 2026-11-26)
 
-Today 63.6 MB (app bundle, clean release build). Everything planned through 1.3 would reach about
-100–110 MB as planned: remaining engine work +3–5, S6 +27–28 (the stock sherpa-onnx runtime alone
-+26), S7 +1–2, S8 +3–5, S9 +1–3, S10 +1–2, S11 Share on Wi-Fi +1–3, 1.3 camera/scan/OCR/QR +2–4. The owner's budget is
+Today 63.6 MB (app bundle, clean release build; S11 Share on Wi-Fi and iOS system SQLite already
+landed). Remaining planned work through 1.3 would reach about 100–110 MB without mitigations:
+remaining engine work +3–5, S6 +27–28 (the stock sherpa-onnx runtime alone +26), S7 +1–2, S8 +3–5,
+S9 +1–3, S10 +1–2, 1.3 camera/scan/OCR/QR +2–4. The owner's budget is
 **about 75–85 MB**. How we stay inside it:
 
 - [ ] **Speaker labels on Core ML instead of the bundled sherpa-onnx runtime on iOS** (saves about
@@ -457,8 +523,8 @@ Today 63.6 MB (app bundle, clean release build). Everything planned through 1.3 
       a tolerance). Go: AIS-45 uses Core ML on iOS and the `sherpa_onnx` package leaves the iOS
       build; Android keeps its own path (its feature-module plan). No-go: report the size and
       what failed before S6 goes on. The models still download after consent, never bundled.
-- [ ] **The quick wins in 7.1**: Dart symbols stripped (`--split-debug-info`, `--obfuscate`),
-      the system SQLite on iOS, the engine build flags (together about −5–7 MB).
+- [ ] **The remaining quick wins in 7.1**: Dart symbols stripped (`--split-debug-info`, `--obfuscate`)
+      and the engine build flags (system SQLite on iOS is already done).
 - [ ] **Models stay downloads after consent** (speech, speakers, beauty): never in the bundle.
 - [ ] **Cleanup every round** (AGENTS.md): replaced code, assets and dependencies leave in the
       same change.

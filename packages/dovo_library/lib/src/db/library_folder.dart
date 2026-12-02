@@ -1,8 +1,9 @@
 // OWNER: HOM-17
 //
 // LibraryFolder, one `folders` row (ARCH v1.2 §5.3), and EntryMeta, one `entry_meta` row. Folder
-// membership is a column (V2-06), so a folder is pure database state; `Imported` and `Recovered` are
-// system folders the store always keeps.
+// membership is a column (V2-06), so a folder is pure database state; unfiled entries live at the
+// Library root (`entries.folder_id IS NULL`), and `Recovered` is created lazily only when disk
+// reconciliation adopts orphan files without a database row.
 
 import 'package:meta/meta.dart';
 
@@ -10,9 +11,6 @@ import '../model/ids.dart';
 
 /// The role of a system folder (`folders.system_role`).
 enum FolderSystemRole {
-  /// `Imported`: the default import target and the restore target of last resort (V2-08).
-  imported('imported', 'Imported'),
-
   /// `Recovered`: files found without a database row (rebuild-from-files, ARCH §5.3).
   recovered('recovered', 'Recovered');
 
@@ -87,7 +85,7 @@ final class LibraryFolder {
   /// True while in Recently deleted.
   bool get isTrashed => trashedAt != null;
 
-  /// True for `Imported` and `Recovered`, which can't be renamed, moved or deleted.
+  /// True for system-managed folders (such as `Recovered`), which can't be renamed, moved or deleted.
   bool get isSystem => systemRole != null;
 
   @override

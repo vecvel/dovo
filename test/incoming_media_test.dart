@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,7 +16,15 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import 'library_test_utils.dart';
 
-Future<FakePlaybackEngine> _pumpApp(WidgetTester tester) async {
+Future<void> _pumpWithRealIo(WidgetTester tester) async {
+  for (var i = 0; i < 30 && find.byType(DovoPlayerScreen).evaluate().isEmpty; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+    await pumpFrames(tester, count: 3);
+  }
+  await pumpFrames(tester, count: 5);
+}
+
+Future<FakePlaybackEngine> _pumpApp(WidgetTester tester, {LibraryStorage? storage}) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
   final engine = FakePlaybackEngine();
@@ -24,7 +35,7 @@ Future<FakePlaybackEngine> _pumpApp(WidgetTester tester) async {
         playbackEngineProvider.overrideWithValue(engine),
         sessionRepositoryProvider.overrideWithValue(SessionRepository(prefs)),
         libraryRepositoryProvider.overrideWithValue(
-          LibraryRepository(prefs, storage: LibraryStorage(isMobile: false)),
+          LibraryRepository(prefs, storage: storage ?? LibraryStorage(isMobile: false)),
         ),
       ],
       child: const DovoApp(),
@@ -145,6 +156,68 @@ void main() {
       expect(container.read(playerControllerProvider).currentMediaRef?.pathOrUri, runtimeUrl);
 
       await _tearDown(tester, engine);
+    });
+
+    testWidgets('iOS external file outside managed library plays without recording Continue Watching history', (tester) async {
+      final containerRoot = Directory.systemTemp.createTempSync('dovo_ios_container_');
+      final support = Directory('${containerRoot.path}/Library/Application Support')..createSync(recursive: true);
+      final externalRoot = Directory.systemTemp.createTempSync('dovo_ios_ext_');
+      final externalFile = File('${externalRoot.path}/movie.mp4')..createSync(recursive: true);
+      final storage = LibraryStorage(isMobile: true, supportDirectory: () async => support);
+
+      expect(await tester.runAsync(() => storage.isPersistentPath(externalFile.path)), isFalse);
+
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      FakePlaybackEngine? engine;
+      try {
+        IncomingMediaBridge.mockInitialMedia = Uri.file(externalFile.path).toString();
+        engine = await _pumpApp(tester, storage: storage);
+        await _pumpWithRealIo(tester);
+
+        expect(find.byType(DovoPlayerScreen), findsOneWidget);
+        expect(engine.currentSnapshot.status, PlaybackStatus.playing);
+
+        final container = ProviderScope.containerOf(tester.element(find.byType(DovoPlayerScreen)));
+        final currentRef = container.read(playerControllerProvider).currentMediaRef;
+        expect(currentRef?.pathOrUri, externalFile.path);
+        expect(currentRef?.recordHistory, isFalse);
+        expect(container.read(libraryRepositoryProvider).getRecentlyPlayed(), isEmpty);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+        if (engine != null) await _tearDown(tester, engine);
+        containerRoot.deleteSync(recursive: true);
+        externalRoot.deleteSync(recursive: true);
+      }
+    });
+
+    testWidgets('iOS file inside managed library plays and keeps Continue Watching history', (tester) async {
+      final root = Directory.systemTemp.createTempSync('dovo_ios_doc_');
+      final support = Directory('${root.path}/Library/Application Support')..createSync(recursive: true);
+      final libFile = File('${support.path}/dovo/library/imports/episode.mp4')..createSync(recursive: true);
+      final storage = LibraryStorage(isMobile: true, supportDirectory: () async => support);
+
+      expect(await tester.runAsync(() => storage.isPersistentPath(libFile.path)), isTrue);
+
+      debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      FakePlaybackEngine? engine;
+      try {
+        IncomingMediaBridge.mockInitialMedia = Uri.file(libFile.path).toString();
+        engine = await _pumpApp(tester, storage: storage);
+        await _pumpWithRealIo(tester);
+
+        expect(find.byType(DovoPlayerScreen), findsOneWidget);
+        expect(engine.currentSnapshot.status, PlaybackStatus.playing);
+
+        final container = ProviderScope.containerOf(tester.element(find.byType(DovoPlayerScreen)));
+        final currentRef = container.read(playerControllerProvider).currentMediaRef;
+        expect(currentRef?.pathOrUri, libFile.path);
+        expect(currentRef?.recordHistory, isTrue);
+        expect(container.read(libraryRepositoryProvider).getRecentlyPlayed().map((e) => e.pathOrUri), [libFile.path]);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+        if (engine != null) await _tearDown(tester, engine);
+        root.deleteSync(recursive: true);
+      }
     });
   });
 }

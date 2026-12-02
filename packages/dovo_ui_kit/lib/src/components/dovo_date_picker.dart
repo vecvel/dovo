@@ -299,7 +299,7 @@ class DovoDateWheelsState extends State<DovoDateWheels> {
             shaderCallback: (bounds) => const LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0x00FFFFFF), Color(0xFFFFFFFF), Color(0xFFFFFFFF), Color(0x00FFFFFF)],
+              colors: [DovoColors.maskTransparent, DovoColors.maskOpaque, DovoColors.maskOpaque, DovoColors.maskTransparent],
               stops: [0, 0.32, 0.68, 1],
             ).createShader(bounds),
             child: LayoutBuilder(

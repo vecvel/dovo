@@ -22,7 +22,7 @@ import 'package:dovo_editor/src/editor/wiring/action_bindings.dart' show mergeEd
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoButton;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 
 import 'presets_rig.dart';
 

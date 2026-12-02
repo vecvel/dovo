@@ -1,6 +1,6 @@
 // OWNER: HOM-21
 //
-// Open with Dovo (ARCH v1.2 §5.6, P-7, P-8): photos and documents are imported into Imported
+// Open with Dovo (ARCH v1.2 §5.6, P-7, P-8): photos and documents are imported into Library root
 // (`sourceHint = openWith`) and opened; videos, audio, streams and `dovo://` links keep the 1.1
 // play path; the source is only read unless it is a copy the system made for the app; opening the
 // same file twice opens the entry already there.
@@ -45,7 +45,7 @@ void main() {
       addTearDown(imports.dispose);
     });
 
-    test('a PDF opened with Dovo lands in Imported, untouched at its source', () async {
+    test('a PDF opened with Dovo lands at the Library root, untouched at its source', () async {
       final bytes = bytesOf(50 * 1024);
       final file = sourceFile(src, 'Lease.pdf', bytes);
       final before = file.statSync();
@@ -56,7 +56,7 @@ void main() {
       expect(entry.displayName, 'Lease.pdf');
       expect(entry.kind, FileKind.document);
       expect(entry.sourceHint, SourceHint.openWith);
-      expect(entry.folderId, store.reader.systemFolder(FolderSystemRole.imported)!.id);
+      expect(entry.folderId, isNull);
       expect(file.readAsBytesSync(), bytes);
       expect(file.statSync().modified, before.modified);
     });

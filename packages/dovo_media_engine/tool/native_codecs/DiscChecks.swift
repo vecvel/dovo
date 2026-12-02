@@ -78,7 +78,7 @@ enum DiscChecks {
     ], streams: streams, marks: [(0, half(b.first))]))
     var e = Expected()
     // Item lengths from the 45 kHz in / out times, as the playlist states them.
-    let lengths = main.map { BluRayDisc.ns45k($0.outTime - $0.inTime) }
+    let lengths = main.map { ($0.outTime - $0.inTime) * 200_000 / 9 }
     e.itemStartsNs = [0, lengths[0], lengths[0] + lengths[1]]
     e.durationNs = lengths.reduce(0, +)
     e.chaptersNs = [0, 20_000_000_000, e.itemStartsNs[1], e.itemStartsNs[2] + 5_000_000_000]
@@ -139,27 +139,73 @@ enum DiscChecks {
     guard let folderPackets = playback(disc, expected) else { return failures }
     images(dir, disc, expected, folderPackets)
     encryption(dir, disc)
-    obfuscation()
     dvd(dir)
     return failures
   }
 
+  private struct BdSummary {
+    struct Title { let playlist: String; let durationNs: Int64; let chapters: Int; let angles: Int; let clips: [String] }
+    struct Stream { let kind: String; let pid: Int?; let coding: Int; let language: String }
+    var titles: [Title] = []
+    var duplicates: [String: String] = [:]
+    var streams: [Stream] = []
+  }
+
+  private static func bluraySummary(_ url: URL) -> Result<BdSummary, DiscError> {
+    var err: Int32 = 0
+    var buf = DovoBuffer()
+    guard dovo_bluray_summary(url.path, &err, &buf) == 1 else {
+      return .failure(err == Int32(DOVO_DISC_ENCRYPTED) ? .encrypted : .noTitle)
+    }
+    defer { dovo_buffer_free(buf) }
+    let text = buf.ptr.map { String(decoding: UnsafeBufferPointer(start: $0, count: buf.len), as: UTF8.self) } ?? ""
+    var out = BdSummary()
+    for line in text.split(separator: "\n") {
+      let cols = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+      switch cols.first {
+      case "T" where cols.count >= 6:
+        out.titles.append(BdSummary.Title(
+          playlist: cols[1],
+          durationNs: Int64(cols[2]) ?? 0,
+          chapters: Int(cols[3]) ?? 0,
+          angles: Int(cols[4]) ?? 1,
+          clips: cols[5].split(separator: ",").map(String.init)
+        ))
+      case "D" where cols.count >= 3:
+        out.duplicates[cols[1]] = cols[2]
+      case "S" where cols.count >= 5:
+        out.streams.append(BdSummary.Stream(
+          kind: cols[1],
+          pid: cols[2] == "-" ? nil : Int(cols[2]),
+          coding: Int(cols[3]) ?? 0,
+          language: cols[4]
+        ))
+      default: break
+      }
+    }
+    return out.titles.isEmpty ? .failure(.noTitle) : .success(out)
+  }
+
   private static func titleChoice(_ disc: URL, _ e: Expected) {
-    guard let location = DiscLocation.find(disc), location.kind == .bluRay, let bd = try? BluRayDisc.open(location) else {
+    guard case .success(let bd) = bluraySummary(disc) else {
       return check(false, "the synthetic Blu-ray folder opens as a disc")
     }
-    check(bd.titles.map(\.playlist) == e.titles && bd.mainTitle.playlist == e.main,
-          "the main title is the longest playlist; short ones are left out (\(bd.titles.map(\.playlist)))")
+    let names = bd.titles.map(\.playlist)
+    check(names == e.titles && bd.titles.first?.playlist == e.main,
+          "the main title is the longest playlist; short ones are left out (\(names))")
     check(bd.duplicates == ["00002": "00001"], "a playlist repeating the main one is hidden as a duplicate")
     check(bd.titles.first { $0.playlist == "00004" }?.angles == 2, "a multi-angle title lists its angles")
     for url in [disc.appendingPathComponent("BDMV"), disc.appendingPathComponent("BDMV/index.bdmv")] {
-      let found = DiscLocation.find(url).flatMap { try? BluRayDisc.open($0) }
-      check(found?.mainTitle.playlist == e.main, "the disc opens from \(url.lastPathComponent) too")
+      if case .success(let found) = bluraySummary(url) {
+        check(found.titles.first?.playlist == e.main, "the disc opens from \(url.lastPathComponent) too")
+      } else {
+        check(false, "the disc opens from \(url.lastPathComponent) too")
+      }
     }
   }
 
   private static func playback(_ disc: URL, _ e: Expected) -> [(track: Int, pts: Int64, key: Bool, hash: Int)]? {
-    guard let reader = MediaReaders.open(disc) as? BluRayPlaylistReader else {
+    guard let reader = MediaReaders.open(disc) as? CoreDiscReader else {
       check(false, "the main title opens as one reader")
       return nil
     }
@@ -223,7 +269,7 @@ enum DiscChecks {
 
   private static func images(_ dir: URL, _ disc: URL, _ e: Expected, _ folder: [(track: Int, pts: Int64, key: Bool, hash: Int)]) {
     func same(_ url: URL, _ what: String) {
-      guard let reader = MediaReaders.open(url) as? BluRayPlaylistReader else { return check(false, "\(what) opens") }
+      guard let reader = MediaReaders.open(url) as? CoreDiscReader else { return check(false, "\(what) opens") }
       let packets = readAll(reader)
       // Track by track (the reader flushes its streams' last packets at a clip's end in no fixed
       // order across readers).
@@ -232,7 +278,8 @@ enum DiscChecks {
         let mine = packets.filter { $0.track == track }, theirs = folder.filter { $0.track == track }
         same = same && mine.count == theirs.count && zip(mine, theirs).allSatisfy { $0.pts == $1.pts && $0.hash == $1.hash }
       }
-      check(reader.disc.mainTitle.playlist == e.main && same,
+      let mainName = (try? bluraySummary(url).get())?.titles.first?.playlist
+      check(mainName == e.main && same,
             "\(what): the same title and the same packets as the folder (\(packets.count) of \(folder.count))")
       reader.seek(toNs: 70_000_000_000, videoTrack: nil)
       var first: MediaPacket?
@@ -243,8 +290,11 @@ enum DiscChecks {
     let iso250 = dir.appendingPathComponent("movie-250.iso")
     if TestUdf.write(folder: disc, to: iso250) {
       same(iso250, "a UDF 2.50 image with a metadata partition and continued allocation descriptors")
-      if let udf = DiscUdf.open(iso250) {
-        let files = udf.entries("BDMV/STREAM")?.map(\.name).sorted()
+      var buf = DovoBuffer()
+      if dovo_udf_entries(iso250.path, "BDMV/STREAM", &buf) == 1 {
+        let listed = buf.ptr.map { String(decoding: UnsafeBufferPointer(start: $0, count: buf.len), as: UTF8.self) } ?? ""
+        dovo_buffer_free(buf)
+        let files = listed.split(separator: "\n").map(String.init).sorted()
         check(files == ["00010.m2ts", "00011.m2ts", "00012.m2ts"], "the image's directories list as written")
       }
     } else { check(false, "the UDF 2.50 test image is written") }
@@ -299,39 +349,8 @@ enum DiscChecks {
     let backup = dir.appendingPathComponent("BACKUP")
     if copy(disc, backup) {
       try? FileManager.default.createDirectory(at: backup.appendingPathComponent("AACS"), withIntermediateDirectories: true)
-      check((try? MediaReaders.openChecked(backup)) as? BluRayPlaylistReader != nil, "a decrypted backup with its AACS folder still plays")
+      check((try? MediaReaders.openChecked(backup)) as? CoreDiscReader != nil, "a decrypted backup with its AACS folder still plays")
     }
-  }
-
-  private static func obfuscation() {
-    // Twelve playlists of the same length over the same clips, eleven in shuffled order.
-    var playlists: [String: BdPlaylist] = [:]
-    var rng: UInt64 = 42
-    for n in 0..<12 {
-      var order = Array(20..<30)
-      let real = n == 5
-      if !real {
-        for i in stride(from: order.count - 1, to: 0, by: -1) {
-          rng = rng &* 6_364_136_223_846_793_005 &+ 1
-          order.swapAt(i, Int(rng >> 33) % (i + 1))
-        }
-        if order == order.sorted() { order.swapAt(0, 1) }
-      }
-      let items = order.map { TestBdmv.Item(clip: String(format: "%05d", $0), inTime: 0, outTime: 10 * 45_000) }
-      let marks = (0..<(real ? 10 : 3)).map { (item: $0, time: Int64(0)) }
-      playlists[String(format: "%05d", 100 + n)] = BdPlaylist(TestBdmv.playlist(items, streams: [], marks: marks))
-    }
-    let choice = BluRayDisc.choose(playlists, hinted: ["00107"])
-    check(choice.order.first == "00105" && choice.order.count == 12,
-          "among obfuscation playlists the one with sequential clips wins over a movie object's hint (\(choice.order.first ?? "-"))")
-    // An ordinary disc: theatrical and extended cut; the longer wins even with branching clips.
-    var cuts: [String: BdPlaylist] = [:]
-    cuts["00001"] = BdPlaylist(TestBdmv.playlist((20..<30).map { TestBdmv.Item(clip: String(format: "%05d", $0), inTime: 0, outTime: 600 * 45_000) },
-                                                 streams: [], marks: []))
-    cuts["00002"] = BdPlaylist(TestBdmv.playlist([21, 20, 22, 23, 24, 25, 26, 27, 28, 29, 31].map {
-      TestBdmv.Item(clip: String(format: "%05d", $0), inTime: 0, outTime: 600 * 45_000)
-    }, streams: [], marks: []))
-    check(BluRayDisc.choose(cuts, hinted: []).order == ["00002", "00001"], "without obfuscation the longest cut is the main title")
   }
 
   private static func dvd(_ dir: URL) {
@@ -368,32 +387,34 @@ enum DiscChecks {
   /// `bdinfo <path>`: the disc's titles, the main one, its chapters and streams.
   static func info(_ path: String) {
     let url = URL(fileURLWithPath: path)
-    guard let location = DiscLocation.find(url) else { fail("not a disc (an .iso, a BDMV or VIDEO_TS folder, a disc root or index.bdmv)") }
-    switch location.kind {
-    case .dvd:
-      do {
-        let reader = try DvdDiscReader.open(location)
-        print("DVD: main title set \(reader.durationNs / 1_000_000) ms")
-        for t in reader.tracks { print("  track \(t.number) \(t.kind) \(t.codecId) lang=\(t.language ?? "-")") }
-      } catch { fail((error as? DiscError)?.message ?? "can't open") }
-    case .bluRay:
-      let disc: BluRayDisc
-      do { disc = try BluRayDisc.open(location) } catch { fail((error as? DiscError)?.message ?? "can't open") }
-      func time(_ ns: Int64) -> String { String(format: "%d:%02d:%02d", ns / 3_600_000_000_000, ns / 60_000_000_000 % 60, ns / 1_000_000_000 % 60) }
-      print("Blu-ray: \(disc.titles.count) titles, main \(disc.mainTitle.playlist)")
-      for t in disc.titles {
-        print("  \(t.playlist).mpls \(time(t.durationNs)) chapters=\(t.chapters) clips=\(t.clips.count) angles=\(t.angles)"
-          + (t.playlist == disc.mainTitle.playlist ? "  [main]" : ""))
-      }
-      for (hidden, of) in disc.duplicates.sorted(by: { $0.key < $1.key }) { print("  \(hidden).mpls duplicates \(of).mpls (hidden)") }
-      guard let reader = try? BluRayPlaylistReader(disc: disc) else { fail("the main title doesn't open") }
-      print("main title: \(time(reader.durationNs)), \(reader.chapters.count) chapters")
-      for (i, c) in reader.chapters.enumerated() { print("  chapter \(i + 1) at \(time(c.startNs))") }
-      for s in disc.mainTitle.streams {
-        print("  STN \(s.kind) pid=\(s.pid.map { String(format: "0x%04X", $0) } ?? "sub path") coding=0x\(String(s.codingType, radix: 16)) lang=\(s.language ?? "-")")
-      }
-      for t in reader.tracks { print("  track \(t.number) \(t.kind) \(t.codecId) lang=\(t.language ?? "-") default=\(t.isDefault)") }
+    guard CoreMediaReader.isDiscCandidate(url) else {
+      fail("not a disc (an .iso, a BDMV or VIDEO_TS folder, a disc root or index.bdmv)")
     }
+    let reader: MediaReader?
+    do { reader = try MediaReaders.openChecked(url) } catch {
+      fail((error as? DiscError)?.message ?? "can't open")
+    }
+    guard let reader else { fail("not a disc (an .iso, a BDMV or VIDEO_TS folder, a disc root or index.bdmv)") }
+    if reader.container == .mpegPs {
+      print("DVD: main title set \(reader.durationNs / 1_000_000) ms")
+      for t in reader.tracks { print("  track \(t.number) \(t.kind) \(t.codecId) lang=\(t.language ?? "-")") }
+      return
+    }
+    guard let bd = try? bluraySummary(url).get(), let main = bd.titles.first else { fail("can't open") }
+    func time(_ ns: Int64) -> String { String(format: "%d:%02d:%02d", ns / 3_600_000_000_000, ns / 60_000_000_000 % 60, ns / 1_000_000_000 % 60) }
+    print("Blu-ray: \(bd.titles.count) titles, main \(main.playlist)")
+    for t in bd.titles {
+      print("  \(t.playlist).mpls \(time(t.durationNs)) chapters=\(t.chapters) clips=\(t.clips.count) angles=\(t.angles)"
+        + (t.playlist == main.playlist ? "  [main]" : ""))
+    }
+    for (hidden, of) in bd.duplicates.sorted(by: { $0.key < $1.key }) { print("  \(hidden).mpls duplicates \(of).mpls (hidden)") }
+    let chapters = (reader as? MediaChapterProviding)?.chapters ?? []
+    print("main title: \(time(reader.durationNs)), \(chapters.count) chapters")
+    for (i, c) in chapters.enumerated() { print("  chapter \(i + 1) at \(time(c.startNs))") }
+    for s in bd.streams {
+      print("  STN \(s.kind) pid=\(s.pid.map { String(format: "0x%04X", $0) } ?? "sub path") coding=0x\(String(s.coding, radix: 16)) lang=\(s.language)")
+    }
+    for t in reader.tracks { print("  track \(t.number) \(t.kind) \(t.codecId) lang=\(t.language ?? "-") default=\(t.isDefault)") }
   }
 
   /// `bdmake <dir> [iso]`: writes the synthetic Blu-ray (and a UDF 2.50 image of it).

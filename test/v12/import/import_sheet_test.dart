@@ -1,6 +1,6 @@
 // OWNER: HOM-20
 //
-// BUILD_PLAN HOM-20 UI: the import sheet with its folder choice (default `Imported`) and progress
+// BUILD_PLAN HOM-20 UI: the import sheet with its folder choice (default `Library`) and progress
 // rows. Without a library store it offers nothing; From Files imports
 // copies and the rows end as Imported; "Already in Dovo: keep both or skip?" is answered on the
 // row; a queued import is cancelled from its row; another folder is chosen in the folder sheet;
@@ -20,7 +20,7 @@ import 'package:dovo_features/src/library/import/import_sheet.dart';
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../library_test_utils.dart';
@@ -122,7 +122,7 @@ void main() {
     await env.dispose();
   });
 
-  testWidgets('From Files imports copies into Imported and the rows end as Imported', (tester) async {
+  testWidgets('From Files imports copies into Library and the rows end as Imported', (tester) async {
     useSurface(tester, librarySurfaces[2]);
     final env = await LibraryTestEnv.create();
     final lib = await _Lib.open(tester);
@@ -131,7 +131,7 @@ void main() {
     final picker = _FakePicker([a, b]);
     await tester.pumpWidget(_app(env, const ImportSheet(), lib: lib, picker: picker));
     await pumpFrames(tester);
-    expect(find.text('Imported'), findsOneWidget, reason: 'the default folder');
+    expect(find.text('Library'), findsOneWidget, reason: 'the default destination');
     expect(find.bySemanticsLabel(RegExp('^Import from Files')), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('^Import from Photos')), findsOneWidget);
 
@@ -143,8 +143,7 @@ void main() {
     expect(lib.service.items.map((i) => i.state), [ImportItemState.done, ImportItemState.done]);
     expect(find.bySemanticsLabel('Quarterly Report.pdf. Imported'), findsOneWidget);
     expect(find.bySemanticsLabel('Holiday.mov. Imported'), findsOneWidget);
-    final imported = lib.store.reader.systemFolder(FolderSystemRole.imported)!.id;
-    expect(lib.service.items.every((i) => i.entry!.folderId == imported), isTrue);
+    expect(lib.service.items.every((i) => i.entry!.folderId == null), isTrue);
     expect(File(a).existsSync() && File(b).existsSync(), isTrue, reason: 'originals stay');
 
     await tester.tap(find.byKey(const ValueKey('import-clear-finished')));
@@ -236,15 +235,49 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('import-target')));
     await pumpFrames(tester);
     expect(find.byKey(const ValueKey('import-folder-chooser')), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('^Save to Contracts')), findsOneWidget, reason: 'nested folders are listed');
+    expect(find.bySemanticsLabel(RegExp('^Library folder Contracts')), findsOneWidget, reason: 'nested folders are listed');
     await tester.tap(find.byKey(ValueKey('import-folder-${work.value}')));
     await pumpFrames(tester);
     expect(find.byKey(const ValueKey('import-folder-chooser')), findsNothing);
-    expect(find.bySemanticsLabel(RegExp(r'^Save to Work\. Change folder')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'^Library folder Work\. Change folder')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('import-from-files')));
     await pumpFrames(tester, count: 2);
     await lib.settle(tester);
     expect(lib.service.items.single.entry!.folderId, work);
+    expect(tester.takeException(), isNull);
+    await lib.close(tester);
+    await env.dispose();
+  });
+
+  testWidgets('creating a new folder inside the import chooser selects and imports into it', (tester) async {
+    useSurface(tester, librarySurfaces[2]);
+    final env = await LibraryTestEnv.create();
+    final lib = await _Lib.open(tester);
+    final picker = _FakePicker([lib.file('Receipt.pdf', 400)]);
+    await tester.pumpWidget(_app(
+      env,
+      Builder(builder: (context) => DovoButton(key: const ValueKey('open'), label: 'Open', onPressed: () => showImportSheet(context))),
+      lib: lib,
+      picker: picker,
+    ));
+    await tester.tap(find.byKey(const ValueKey('open')));
+    await pumpFrames(tester);
+    await tester.tap(find.byKey(const ValueKey('import-target')));
+    await pumpFrames(tester);
+    expect(find.byKey(const ValueKey('import-folder-new')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('import-folder-new')));
+    await pumpFrames(tester);
+    await tester.enterText(find.byType(EditableText), 'Taxes');
+    await tester.tap(find.descendant(of: find.byType(DovoDialog), matching: find.text('Create')));
+    await pumpFrames(tester);
+    final taxes = lib.store.reader.childFolders(null).firstWhere((f) => f.name == 'Taxes');
+    await tester.tap(find.byKey(ValueKey('import-folder-${taxes.id.value}')));
+    await pumpFrames(tester);
+    expect(find.bySemanticsLabel(RegExp(r'^Library folder Taxes\. Change folder')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('import-from-files')));
+    await pumpFrames(tester, count: 2);
+    await lib.settle(tester);
+    expect(lib.service.items.single.entry!.folderId, taxes.id);
     expect(tester.takeException(), isNull);
     await lib.close(tester);
     await env.dispose();
@@ -318,7 +351,7 @@ void main() {
           expect(find.byKey(const ValueKey('import-cancel-d')), findsNothing, reason: 'finished rows have no cancel');
           expect(find.bySemanticsLabel(RegExp(r'^Cancel import of ')), findsNWidgets(4));
           expect(find.bySemanticsLabel(RegExp(r'\. 1\.2 GB of 2\.1 GB$')), findsOneWidget);
-          expect(find.bySemanticsLabel(RegExp(r'^Save to .*\. Change folder')), findsOneWidget);
+          expect(find.bySemanticsLabel(RegExp(r'^Library folder .*\. Change folder')), findsOneWidget);
           await lib.close(tester);
           await env.dispose();
         });

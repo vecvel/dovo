@@ -68,7 +68,14 @@ final libraryOrganiserProvider = Provider<LibraryOrganiser?>((ref) {
 });
 
 /// Bumped after a named sort changes (Dovo folder sorts tick [libraryRevisionProvider]).
-final _namedSortRevisionProvider = StateProvider<int>((ref) => 0);
+final _namedSortRevisionProvider = NotifierProvider<_NamedSortRevisionNotifier, int>(_NamedSortRevisionNotifier.new);
+
+class _NamedSortRevisionNotifier extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void increment() => state++;
+}
 
 /// The Favourites list: starred folders, then starred files (empty without a store).
 final favouritesProvider = Provider<List<FavouriteItem>>((ref) {
@@ -162,7 +169,7 @@ final class LibrarySortMemory {
         await _ref.read(libraryOrganiserProvider)?.setSort(scope, sort);
       case NamedSortScope():
         await _ref.read(sortPreferenceStoreProvider).write(scope.preferenceKey, sort.encode());
-        _ref.read(_namedSortRevisionProvider.notifier).state++;
+        _ref.read(_namedSortRevisionProvider.notifier).increment();
     }
   }
 }

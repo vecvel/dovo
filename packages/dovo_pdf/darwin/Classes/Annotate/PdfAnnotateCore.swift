@@ -62,6 +62,16 @@ enum PdfAnnotationKind: Int, CaseIterable {
     case .note: return .text
     }
   }
+
+  /// The PDFKit markup type for text markup annotations.
+  var markupType: PDFMarkupType? {
+    switch self {
+    case .highlight: return .highlight
+    case .underline: return .underline
+    case .strikeOut: return .strikeOut
+    default: return nil
+    }
+  }
 }
 
 /// One annotation to add, in Pigeon page space.
@@ -199,16 +209,15 @@ enum PdfAnnotateCore {
       let rects = spec.rects.map { PdfAnnotateGeometry.toKit($0, page) }
       let bounds = rects.dropFirst().reduce(rects[0]) { $0.union($1) }
       let annotation = PDFAnnotation(bounds: bounds, forType: spec.kind.subtype, withProperties: nil)
+      if let markupType = spec.kind.markupType {
+        annotation.markupType = markupType
+      }
       annotation.quadrilateralPoints = quadrilaterals(rects, relativeTo: bounds.origin)
       annotation.color = color
       return annotation
     case .ink:
       let strokes = spec.strokes.map { $0.map { PdfAnnotateGeometry.toKit($0, page) } }
-      let pad = max(spec.lineWidth, 1)
-      let all = strokes.flatMap { $0 }
-      var bounds = CGRect(origin: all[0], size: .zero)
-      for p in all { bounds = bounds.union(CGRect(origin: p, size: .zero)) }
-      bounds = bounds.insetBy(dx: -pad, dy: -pad)
+      let bounds = inkBounds(strokes, lineWidth: spec.lineWidth)
       let annotation = PDFAnnotation(bounds: bounds, forType: .ink, withProperties: nil)
       for stroke in strokes {
         annotation.add(path(stroke, relativeTo: bounds.origin))
@@ -265,9 +274,39 @@ enum PdfAnnotateCore {
     return out
   }
 
-  static func path(_ points: [CGPoint], relativeTo origin: CGPoint) -> PdfAnnotatePath {
-    let path = PdfAnnotatePath()
+  /// Tight bounding box covering all points of [strokes] padded for [lineWidth].
+  static func inkBounds(_ strokes: [[CGPoint]], lineWidth: CGFloat) -> CGRect {
+    let pad = max(lineWidth, 1)
+    let all = strokes.flatMap { $0 }
+    guard let first = all.first else { return .zero }
+    var bounds = CGRect(origin: first, size: .zero)
+    for p in all.dropFirst() { bounds = bounds.union(CGRect(origin: p, size: .zero)) }
+    return bounds.insetBy(dx: -pad, dy: -pad)
+  }
+
+  /// Appends smoothed quadratic midpoint Bézier ink segments for [points] (relative to [origin]) into [cgPath].
+  static func appendSmoothInk(_ points: [CGPoint], relativeTo origin: CGPoint, to cgPath: CGMutablePath) {
+    guard !points.isEmpty else { return }
     let shifted = points.map { CGPoint(x: $0.x - origin.x, y: $0.y - origin.y) }
+    cgPath.move(to: shifted[0])
+    if shifted.count == 1 {
+      cgPath.addLine(to: shifted[0])
+      return
+    }
+    if shifted.count == 2 {
+      cgPath.addLine(to: shifted[1])
+      return
+    }
+    for i in 1..<(shifted.count - 1) {
+      let mid = CGPoint(x: (shifted[i].x + shifted[i + 1].x) / 2, y: (shifted[i].y + shifted[i + 1].y) / 2)
+      cgPath.addQuadCurve(to: mid, control: shifted[i])
+    }
+    cgPath.addLine(to: shifted[shifted.count - 1])
+  }
+
+  static func path(_ points: [CGPoint], relativeTo origin: CGPoint) -> PdfAnnotatePath {
+    let shifted = points.map { CGPoint(x: $0.x - origin.x, y: $0.y - origin.y) }
+    let path = PdfAnnotatePath()
     path.move(to: shifted[0])
     if shifted.count == 1 {
       // A dot: a zero-length segment, drawn with round caps.
@@ -276,12 +315,28 @@ enum PdfAnnotateCore {
       #else
       path.line(to: shifted[0])
       #endif
-    }
-    for p in shifted.dropFirst() {
+    } else if shifted.count == 2 {
       #if os(iOS)
-      path.addLine(to: p)
+      path.addLine(to: shifted[1])
       #else
-      path.line(to: p)
+      path.line(to: shifted[1])
+      #endif
+    } else {
+      for i in 1..<(shifted.count - 1) {
+        let mid = CGPoint(x: (shifted[i].x + shifted[i + 1].x) / 2, y: (shifted[i].y + shifted[i + 1].y) / 2)
+        #if os(iOS)
+        path.addQuadCurve(to: mid, controlPoint: shifted[i])
+        #else
+        let prev = path.currentPoint
+        let c1 = CGPoint(x: prev.x + 2.0 / 3.0 * (shifted[i].x - prev.x), y: prev.y + 2.0 / 3.0 * (shifted[i].y - prev.y))
+        let c2 = CGPoint(x: mid.x + 2.0 / 3.0 * (shifted[i].x - mid.x), y: mid.y + 2.0 / 3.0 * (shifted[i].y - mid.y))
+        path.curve(to: mid, controlPoint1: c1, controlPoint2: c2)
+        #endif
+      }
+      #if os(iOS)
+      path.addLine(to: shifted[shifted.count - 1])
+      #else
+      path.line(to: shifted[shifted.count - 1])
       #endif
     }
     path.lineCapStyle = .round

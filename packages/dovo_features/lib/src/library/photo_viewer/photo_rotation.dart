@@ -217,7 +217,7 @@ enum RotatedCopyOutcome {
 }
 
 /// Saves a copy of [entry] turned [quarterTurns] clockwise through [imports]: next to the original
-/// (a Dovo photo) or in Imported, a name clash keeping both; the original never changes.
+/// (a Dovo photo) or at the Library root, a name clash keeping both; the original never changes.
 Future<RotatedCopyOutcome> saveRotatedCopyOf(ImportService imports, PhotoViewerEntry entry, int quarterTurns) async {
   try {
     final copy = await buildRotatedCopy(entry, quarterTurns);

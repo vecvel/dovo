@@ -27,6 +27,7 @@ import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/library/desktop/desktop_drop_target.dart';
 import 'package:dovo_features/src/library/file_actions/file_actions.dart';
 import 'package:dovo_features/src/library/files/library_store_providers.dart';
+import 'package:dovo_features/src/library/media_picker.dart' as media_picker;
 import 'package:dovo_features/src/library/home/home_tab_host.dart' show HomeTabHost;
 import 'package:dovo_features/src/library/import/import_pickers.dart';
 import 'package:dovo_features/src/library/import/import_providers.dart';
@@ -41,6 +42,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:dovo_features/src/library/selection/device_actions.dart' show deviceSelectionGroup;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -170,7 +172,7 @@ void main() {
       await app.dispose();
     });
 
-    testWidgets('Windows and Linux get the file_selector picker and the save-dialog port, no share', (tester) async {
+    testWidgets('Windows and Linux get the DovoPlatform.files picker and the save-dialog port, no share', (tester) async {
       useSurface(tester, const TestSurface(Size(1280, 800), 1.0));
       final app = await _pumpApp(tester, platform: TargetPlatform.linux);
       final c = app.container;
@@ -283,7 +285,7 @@ void main() {
       await app.tab(HomeTab.home);
       expect(s2DocumentsShown, isFalse, reason: "HOM-18's package default");
       expect(s3DocumentsShown, isTrue);
-      // The top bar holds Import (+) (Open file / folder / link and Import to Dovo…) and, under
+      // The top bar holds Import (+) (Open file / link and Import to Dovo…) and, under
       // the title, the search field (DESIGN_SYSTEM §10.1); the Home tab has nothing to sort, so
       // its Sort and filter button is hidden.
       expect(find.byKey(const ValueKey('home-import')), findsOneWidget);
@@ -292,8 +294,8 @@ void main() {
       expect(find.byKey(const ValueKey('home-filter')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('home-import')));
       await pumpFrames(tester);
-      // (The empty library also shows Open file / folder / link in its one empty state.)
-      for (final label in [HomeChromeLabels.importToLibrary, 'Open file', 'Open folder', 'Open link']) {
+      // (The empty library also shows Open file / link in its one empty state.)
+      for (final label in [HomeChromeLabels.importToLibrary, 'Open file', 'Open link']) {
         expect(find.text(label), findsWidgets, reason: label);
       }
       await tester.tapAt(Offset.zero);
@@ -322,6 +324,85 @@ void main() {
       expect(find.byKey(homeDestinationScreenKey(HomeDestination.folders)), findsOneWidget);
       expect(find.text('Dovo folders'), findsWidgets);
       expect(find.textContaining('Recently deleted'), findsWidgets);
+      await app.dispose();
+    });
+
+    testWidgets('Home exposes Dovo Folders section + See all and Recently deleted without linked desktop folders', (tester) async {
+      useSurface(tester, const TestSurface(Size(390, 1400), 1.0));
+      media_picker.canPickFoldersOverride = false;
+      addTearDown(() => media_picker.canPickFoldersOverride = null);
+      late FolderId trips;
+      late FolderId japan;
+      late FileEntry photoInTrips;
+      final app = await _pumpApp(tester, seed: (lib) async {
+        await _seedMixed(lib, tester);
+        trips = (await tester.runAsync(() => lib.store.write((w, now) => w.createFolder('Trips', now: now))))!;
+        japan = (await tester.runAsync(() => lib.store.write((w, now) => w.createFolder('Japan', parent: trips, now: now))))!;
+        photoInTrips = await lib.add(tester, 'Kyoto.jpg', folder: trips);
+      });
+
+      final homeFolders = find.byKey(const ValueKey('home-folders'));
+      expect(homeFolders, findsOneWidget);
+      expect(find.descendant(of: homeFolders, matching: find.text('Trips')), findsOneWidget);
+      expect(find.descendant(of: homeFolders, matching: find.byKey(const ValueKey('recently-deleted-row'))), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-folders-see-all')), findsOneWidget);
+
+      // Tapping a Dovo folder on Home opens FoldersTab directly inside that folder with a single titlebar,
+      // no redundant top-level breadcrumbs, and properly sized 16:9 + text cards on frame 1.
+      final tripsRow = find.descendant(of: homeFolders, matching: find.byKey(ValueKey('dovo-folder-${trips.value}')));
+      await tester.ensureVisible(tripsRow);
+      await tester.pump();
+      await tester.tap(tripsRow);
+      await pumpFrames(tester, count: 8);
+      final screen = find.byKey(homeDestinationScreenKey(HomeDestination.folders));
+      expect(screen, findsOneWidget);
+      expect(find.descendant(of: screen, matching: find.tooltip('Back')), findsOneWidget);
+      final topBar = find.byKey(const ValueKey('home-screen-top-bar-folders'));
+      expect(find.descendant(of: topBar, matching: find.text('Trips')), findsOneWidget);
+      expect(find.byKey(const ValueKey('folder-breadcrumbs')), findsNothing);
+      final cardFinder = find.byKey(ValueKey('library-entry-${photoInTrips.id.value}'));
+      expect(cardFinder, findsOneWidget);
+      expect(tester.getSize(cardFinder).height, greaterThan(120));
+
+      // Entering a nested subfolder shows breadcrumbs cleanly.
+      await tester.tap(find.byKey(ValueKey('dovo-folder-${japan.value}')));
+      await pumpFrames(tester, count: 8);
+      expect(find.descendant(of: topBar, matching: find.text('Japan')), findsOneWidget);
+      expect(find.byKey(const ValueKey('folder-breadcrumbs')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('folders-up')));
+      await pumpFrames(tester, count: 8);
+      expect(find.descendant(of: topBar, matching: find.text('Trips')), findsOneWidget);
+
+      // Tapping Back at direct-entry root pops straight back to Home in one tap.
+      await tester.tap(find.byKey(const ValueKey('folders-up')));
+      await pumpFrames(tester, count: 8);
+      expect(screen, findsNothing);
+
+      // Tapping See all on Home opens FoldersTab root without Linked folders on mobile.
+      final seeAll = find.byKey(const ValueKey('home-folders-see-all'));
+      await tester.ensureVisible(seeAll);
+      await tester.pump();
+      await tester.tap(seeAll);
+      await pumpFrames(tester, count: 8);
+      expect(screen, findsOneWidget);
+      expect(find.text('Linked folders'), findsNothing);
+      expect(find.descendant(of: topBar, matching: find.text('Your folders')), findsOneWidget);
+      expect(find.byKey(const ValueKey('folders-new-root')), findsOneWidget);
+
+      // Entering a folder from Folders root updates the single titlebar instead of nesting a second Back bar.
+      await tester.tap(find.byKey(ValueKey('dovo-folder-${trips.value}')));
+      await pumpFrames(tester, count: 8);
+      expect(find.descendant(of: screen, matching: find.tooltip('Back')), findsOneWidget);
+      expect(find.descendant(of: topBar, matching: find.text('Trips')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('folders-up')));
+      await pumpFrames(tester, count: 8);
+      expect(find.descendant(of: topBar, matching: find.text('Folders')), findsOneWidget);
+
+      // Entering Recently deleted also uses one single titlebar.
+      await tester.tap(find.byKey(const ValueKey('recently-deleted-row')));
+      await pumpFrames(tester, count: 8);
+      expect(find.descendant(of: screen, matching: find.tooltip('Back')), findsOneWidget);
+      expect(find.descendant(of: topBar, matching: find.text('Recently deleted')), findsOneWidget);
       await app.dispose();
     });
 

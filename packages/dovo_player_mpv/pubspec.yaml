@@ -1,0 +1,23 @@
+name: dovo_player_mpv
+description: libmpv playback engine, frame grabber and video surface for Dovo on Android, macOS, Windows and Linux.
+version: 1.0.0
+publish_to: 'none'
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+  flutter: ">=3.22.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  dovo_domain:
+    path: ../dovo_domain
+  dovo_player:
+    path: ../dovo_player
+  media_kit: ^1.1.10
+  media_kit_video: ^1.2.4
+  path_provider: ^2.1.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

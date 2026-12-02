@@ -111,6 +111,12 @@ final class Kernels {
     }
 
     static func metallibURL() throws -> URL {
+        #if SWIFT_PACKAGE
+            if let url = Bundle.module.url(forResource: metallibName, withExtension: "metallib", subdirectory: "Prebuilt")
+                ?? Bundle.module.url(forResource: metallibName, withExtension: "metallib") {
+                return url
+            }
+        #endif
         guard let bundle = resourceBundle() else { throw LoadError.bundleMissing }
         guard let url = bundle.url(forResource: metallibName, withExtension: "metallib") else {
             throw LoadError.metallibMissing(bundle.bundlePath)

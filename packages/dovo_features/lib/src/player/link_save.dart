@@ -4,7 +4,7 @@
 // saved, when the option is hidden (links that can't be saved, items already in Dovo, a save
 // already running), and the flow: a HEAD request for the size, a question first on mobile data,
 // a background download through [LinkDownloadPort] (the app root adapts dovo_downloads; null
-// elsewhere, so nothing is offered), the import into Imported (`stagedCopy`, duplicates skipped),
+// elsewhere, so nothing is offered), the import into Library root (`stagedCopy`, duplicates skipped),
 // and afterwards the Continue watching item points at the saved file with its resume point and
 // resume frame. Saves still running when the app was killed are imported on the next start.
 //
@@ -367,25 +367,33 @@ typedef ConfirmMobileData = Future<bool> Function(int? sizeBytes);
 typedef LinkSaveStarted = void Function(String url);
 
 /// Runs link saves and knows which are in flight (state: link -> progress).
-final class LinkSaveController extends StateNotifier<Map<String, LinkSaveProgress>> {
-  /// A controller over [_ref]'s providers and [port] (null: nothing is offered).
-  LinkSaveController(this._ref, this.port) : super(const {}) {
-    final p = port;
-    if (p == null) return;
-    _sub = p.events.listen(_onEvent, onError: (Object _) {});
-    unawaited(_resumePending());
-  }
+final class LinkSaveController extends Notifier<Map<String, LinkSaveProgress>> {
+  LinkSaveController([this._overridePort, this._hasOverridePort = false]);
 
-  final Ref _ref;
+  final LinkDownloadPort? _overridePort;
+  final bool _hasOverridePort;
 
   /// The native side.
-  final LinkDownloadPort? port;
+  late final LinkDownloadPort? port =
+      _hasOverridePort ? _overridePort : ref.watch(linkDownloadPortProvider);
 
   StreamSubscription<LinkSaveEvent>? _sub;
   final Map<String, Completer<LinkSaveEvent>> _waiting = {};
   final Map<String, String> _urlOfId = {};
 
-  LibraryRepository get _repo => _ref.read(libraryRepositoryProvider);
+  @override
+  Map<String, LinkSaveProgress> build() {
+    ref.onDispose(_disposeController);
+    final p = port;
+    if (p != null) {
+      unawaited(_sub?.cancel());
+      _sub = p.events.listen(_onEvent, onError: (Object _) {});
+      unawaited(Future.microtask(_resumePending));
+    }
+    return const {};
+  }
+
+  LibraryRepository get _repo => ref.read(libraryRepositoryProvider);
 
   /// What a menu offers for [media]. [hasHeaders] and [isLive] come from the player when it knows.
   LinkSaveAvailability availability(MediaRef media, {bool hasHeaders = false, bool isLive = false}) {
@@ -393,11 +401,11 @@ final class LinkSaveController extends StateNotifier<Map<String, LinkSaveProgres
     if (p == null || !media.isRemote) return const LinkSaveHidden();
     final running = state[media.pathOrUri];
     if (running != null) return LinkSaveRunning(running);
-    if (_ref.read(importServiceProvider) == null) return const LinkSaveHidden();
+    if (ref.read(importServiceProvider) == null) return const LinkSaveHidden();
     if (!isSaveableLink(media.pathOrUri, hasHeaders: hasHeaders, isLive: isLive, allowInsecure: p.allowsInsecureLinks)) {
       return const LinkSaveHidden();
     }
-    if (mediaAlreadyInDovo(media, repo: _repo, store: _ref.read(libraryStoreProvider))) return const LinkSaveHidden();
+    if (mediaAlreadyInDovo(media, repo: _repo, store: ref.read(libraryStoreProvider))) return const LinkSaveHidden();
     return const LinkSaveOffered();
   }
 
@@ -408,18 +416,18 @@ final class LinkSaveController extends StateNotifier<Map<String, LinkSaveProgres
     if (state.containsKey(media.pathOrUri)) return availability(media);
     final bool known;
     try {
-      known = linkLengthKnown(media, _ref.read(sessionRepositoryProvider));
+      known = linkLengthKnown(media, ref.read(sessionRepositoryProvider));
     } on Object {
       return const LinkSaveHidden();
     }
     return availability(media, isLive: !known);
   }
 
-  /// Saves [media] (a link) into Imported. [confirmMobileData] asks first on mobile data;
+  /// Saves [media] (a link) into Library root. [confirmMobileData] asks first on mobile data;
   /// [onStarted] runs once the download started.
   Future<LinkSaveResult> save(MediaRef media, {required ConfirmMobileData confirmMobileData, LinkSaveStarted? onStarted}) async {
     final p = port;
-    final imports = _ref.read(importServiceProvider);
+    final imports = ref.read(importServiceProvider);
     final url = media.pathOrUri;
     final name = linkFileName(url);
     if (p == null || imports == null || !media.isRemote || name == null) return const LinkSaveResult(LinkSaveResultKind.unavailable);
@@ -427,7 +435,7 @@ final class LinkSaveController extends StateNotifier<Map<String, LinkSaveProgres
       return const LinkSaveResult(LinkSaveResultKind.failed, failure: LinkSaveFailure.insecure);
     }
     if (state.containsKey(url)) return const LinkSaveResult(LinkSaveResultKind.unavailable);
-    if (mediaAlreadyInDovo(media, repo: _repo, store: _ref.read(libraryStoreProvider))) {
+    if (mediaAlreadyInDovo(media, repo: _repo, store: ref.read(libraryStoreProvider))) {
       return LinkSaveResult(LinkSaveResultKind.alreadySaved, entry: _savedEntry(url));
     }
 
@@ -448,7 +456,7 @@ final class LinkSaveController extends StateNotifier<Map<String, LinkSaveProgres
       if (net.expensive || net.constrained) {
         if (!await confirmMobileData(head.sizeBytes)) return const LinkSaveResult(LinkSaveResultKind.declined);
       }
-      if (!mounted) return const LinkSaveResult(LinkSaveResultKind.cancelled);
+      if (!ref.mounted) return const LinkSaveResult(LinkSaveResultKind.cancelled);
       if (!state.containsKey(url)) return const LinkSaveResult(LinkSaveResultKind.cancelled);
 
       final dest = _destination(p, id, name);
@@ -474,7 +482,7 @@ final class LinkSaveController extends StateNotifier<Map<String, LinkSaveProgres
     } finally {
       _waiting.remove(id);
       _urlOfId.remove(id);
-      if (mounted) state = {...state}..remove(url);
+      if (ref.mounted) state = {...state}..remove(url);
     }
   }
 
@@ -495,19 +503,17 @@ final class LinkSaveController extends StateNotifier<Map<String, LinkSaveProgres
     }
   }
 
-  @override
-  void dispose() {
+  void _disposeController() {
     unawaited(_sub?.cancel());
     for (final MapEntry(key: id, value: w) in _waiting.entries) {
       if (!w.isCompleted) w.complete(LinkSaveCancelledEvent(id));
     }
-    super.dispose();
   }
 
   void _onEvent(LinkSaveEvent event) {
     final url = _urlOfId[event.id];
     if (event is LinkSaveProgressEvent) {
-      if (url == null || !mounted || !state.containsKey(url)) return;
+      if (url == null || !ref.mounted || !state.containsKey(url)) return;
       state = {
         ...state,
         url: LinkSaveProgress(id: event.id, receivedBytes: event.receivedBytes, totalBytes: event.totalBytes ?? state[url]!.totalBytes),
@@ -533,12 +539,12 @@ final class LinkSaveController extends StateNotifier<Map<String, LinkSaveProgres
   FileEntry? _savedEntry(String pathOrUri) {
     final recorded = _repo.savedEntryIdFor(pathOrUri);
     final id = recorded == null ? null : EntryId.tryParse(recorded);
-    return id == null ? null : _ref.read(libraryStoreProvider)?.reader.entry(id);
+    return id == null ? null : ref.read(libraryStoreProvider)?.reader.entry(id);
   }
 
   /// Imports the finished download at [path] for [media] and points Continue watching at it.
   Future<LinkSaveResult> _importDownloaded(String id, MediaRef media, String path, String name) async {
-    final imports = _ref.read(importServiceProvider);
+    final imports = ref.read(importServiceProvider);
     if (imports == null) return _dropPending(id, path, const LinkSaveResult(LinkSaveResultKind.failed, failure: LinkSaveFailure.import));
     ImportItem item;
     try {
@@ -570,16 +576,16 @@ final class LinkSaveController extends StateNotifier<Map<String, LinkSaveProgres
   /// Points the Continue watching item of [link] at the Dovo copy [entry], with the resume point
   /// (and the other per-file values) and the resume frame moved to it.
   Future<void> _repointContinueWatching(MediaRef link, FileEntry entry) async {
-    final store = _ref.read(libraryStoreProvider);
+    final store = ref.read(libraryStoreProvider);
     if (store == null) return;
     final saved = LibraryRepository.mediaRefForFile(store.paths.entryFile(entry.id, entry.displayName));
-    final session = _ref.read(sessionRepositoryProvider);
+    final session = ref.read(sessionRepositoryProvider);
     PlayerController? player;
     var playing = false;
     try {
-      final controller = _ref.read(playerControllerProvider.notifier);
+      final controller = ref.read(playerControllerProvider.notifier);
       player = controller;
-      playing = _ref.read(playerControllerProvider).currentMediaRef?.pathOrUri == link.pathOrUri;
+      playing = ref.read(playerControllerProvider).currentMediaRef?.pathOrUri == link.pathOrUri;
       // The latest position of a link still playing goes with it.
       if (playing) controller.saveResumePoint();
     } on Object {
@@ -591,21 +597,22 @@ final class LinkSaveController extends StateNotifier<Map<String, LinkSaveProgres
       to: saved,
       library: _repo,
       session: session,
-      moveResumeFrame: _ref.read(resumeFrameStoreProvider)?.move,
+      moveResumeFrame: ref.read(resumeFrameStoreProvider)?.move,
     );
+    await _repo.replaceInVideoPlaylists(link.pathOrUri, saved);
     // A link still playing (or opened again later) now stores its resume point, per-file values,
     // history duration and frame under the saved copy, so Continue watching keeps following it.
-    if (player != null && player.mounted) {
+    if (player != null && player.ref.mounted) {
       player.adoptSavedCopy(link, saved);
       if (playing) {
         // A periodic save that landed under the link during the move goes along too; then the
         // current position is written under the copy.
         await session.moveMediaValues(link.id, saved.id);
-        if (player.mounted) player.saveResumePoint();
+        if (player.ref.mounted) player.saveResumePoint();
       }
     }
     try {
-      unawaited(_ref.read(libraryControllerProvider.notifier).refresh());
+      unawaited(ref.read(libraryControllerProvider.notifier).refresh());
     } on Object {
       // No library controller yet: the Home reads the history when it opens.
     }
@@ -633,7 +640,7 @@ final class LinkSaveController extends StateNotifier<Map<String, LinkSaveProgres
       final url = record['url'];
       final dest = record['dest'];
       final name = url == null ? null : linkFileName(url);
-      if (!mounted) return;
+      if (!ref.mounted) return;
       if (url == null || dest == null || name == null) {
         await _repo.setPendingLinkSave(id, null);
         continue;
@@ -665,7 +672,7 @@ final class LinkSaveController extends StateNotifier<Map<String, LinkSaveProgres
     } finally {
       _waiting.remove(id);
       _urlOfId.remove(id);
-      if (mounted) state = {...state}..remove(url);
+      if (ref.mounted) state = {...state}..remove(url);
     }
   }
 
@@ -704,8 +711,8 @@ Future<bool> repointContinueWatchingItem({
 }
 
 /// The link saves; reads [linkDownloadPortProvider].
-final linkSaveControllerProvider = StateNotifierProvider<LinkSaveController, Map<String, LinkSaveProgress>>(
-  (ref) => LinkSaveController(ref, ref.watch(linkDownloadPortProvider)),
+final linkSaveControllerProvider = NotifierProvider<LinkSaveController, Map<String, LinkSaveProgress>>(
+  LinkSaveController.new,
 );
 
 // ---------------------------------------------------------------------------------------------
@@ -773,7 +780,10 @@ Future<LinkSaveResult> saveLinkToDovo(BuildContext context, WidgetRef ref, Media
     if (progress != null) live.value = progress.label;
   }
 
-  final sub = ref.read(linkSaveControllerProvider.notifier).addListener((_) => onProgress(), fireImmediately: false);
+  final sub = ref.listenManual<Map<String, LinkSaveProgress>>(
+    linkSaveControllerProvider,
+    (_, __) => onProgress(),
+  );
   try {
     final result = await controller.save(
       media,
@@ -800,7 +810,7 @@ Future<LinkSaveResult> saveLinkToDovo(BuildContext context, WidgetRef ref, Media
     if (linkSaveMessage(result) case (final message, final kind)) toast(message, kind);
     return result;
   } finally {
-    sub();
+    sub.close();
     live.dispose();
   }
 }
@@ -808,8 +818,14 @@ Future<LinkSaveResult> saveLinkToDovo(BuildContext context, WidgetRef ref, Media
 /// The Continue watching card's ⋯ entries for a link: "Save to Dovo", or "Saving… N %" with
 /// "Cancel saving"; none when the option is hidden.
 /// Links whose length was never known (possible live streams) are not offered.
-List<DovoMenuEntry> linkSaveMenuEntries(BuildContext context, WidgetRef ref, MediaRef media) {
-  final availability = ref.read(linkSaveControllerProvider.notifier).cardAvailability(media);
+List<DovoMenuEntry> linkSaveMenuEntries(
+  BuildContext context,
+  WidgetRef ref,
+  MediaRef media, {
+  bool requireKnownLength = true,
+}) {
+  final controller = ref.read(linkSaveControllerProvider.notifier);
+  final availability = requireKnownLength ? controller.cardAvailability(media) : controller.availability(media);
   return switch (availability) {
     LinkSaveHidden() => const [],
     LinkSaveOffered() => [

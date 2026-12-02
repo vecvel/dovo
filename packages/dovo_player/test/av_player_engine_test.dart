@@ -319,6 +319,21 @@ void main() {
     expect(host.calls.sublist(host.calls.length - 2), ['pause', 'step:-1']);
   });
 
+  test('pause while open is in flight clears playIntent and pauses after open returns', () async {
+    await setUpEngine();
+    host.openGate = Completer<void>();
+    final opening = engine.open(MediaSource.network('http://127.0.0.1:9999/merged/m1/show.dovomerge'));
+    await pumpEvents();
+    await engine.pause();
+    expect(engine.playIntent, isFalse);
+
+    host.openGate!.complete();
+    await opening;
+
+    expect(engine.playIntent, isFalse);
+    expect(host.calls.last, 'pause');
+  });
+
   test('dispose releases the native player and closes the streams', () async {
     await setUpEngine();
     final id = host.lastId!;

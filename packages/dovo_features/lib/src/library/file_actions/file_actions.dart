@@ -13,3 +13,4 @@ export 'file_action_providers.dart';
 export 'file_action_runner.dart';
 export 'file_action_sheets.dart';
 export 'file_out_ports.dart';
+export 'library_entry_media_item.dart' show localVideoItemOfMedia, mediaItemOfLibraryEntry, resolveFileEntryForMedia;

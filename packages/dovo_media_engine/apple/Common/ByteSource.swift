@@ -29,6 +29,8 @@ enum ByteSources {
 /// A local file read by offset, with a read-ahead window.
 final class FileByteSource: MediaByteSource {
   let size: Int64
+  /// The file's path (the engine core opens local files itself).
+  let path: String
   private let fd: Int32
   private var window = Data()
   private var windowStart: Int64 = 0
@@ -43,6 +45,7 @@ final class FileByteSource: MediaByteSource {
       return nil
     }
     self.fd = fd
+    path = url.path
     size = Int64(info.st_size)
   }
 

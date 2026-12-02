@@ -165,7 +165,7 @@ void main() {
     expect(engine.mode?.input, PdfAnnotateInput.erase);
     expect(find.text('Tap a mark to remove it'), findsOneWidget);
 
-    // Leaving without marks asks nothing and ends the viewer's mode.
+    // Leaving without marks asks nothing, ends the mode and closes the viewer.
     await tester.tap(find.bySemanticsLabel('Back'));
     await tester.pumpAndSettle();
     expect(find.text('Discard annotations?'), findsNothing);
@@ -173,7 +173,7 @@ void main() {
     expect(engine.mode, isNull);
     expect(_key('pdf-annotate-toolbar'), findsNothing);
     expect(_key('pdf-viewer-annotate'), findsOneWidget);
-    expect(closed, 0);
+    expect(closed, 1);
   });
 
   testWidgets('ink strokes become marks with undo and redo; the preview follows', (tester) async {
@@ -424,7 +424,7 @@ void main() {
     expect(closed, 1, reason: 'the viewer closes after discarding');
     expect(engine.mode, isNull);
 
-    // The bar's close with marks, discarded: back to plain viewing.
+    // The bar's back with marks, discarded: ends the mode and closes the viewer.
     await open(tester, KeyedSubtree(key: UniqueKey(), child: viewer(_linked, annotate: engine)));
     await enter(tester);
     await tap(tester, 'pdf-annotate-tool-pen');
@@ -434,8 +434,71 @@ void main() {
     await tester.tap(find.text('Discard'));
     await tester.pumpAndSettle();
     expect(_key('pdf-annotate-toolbar'), findsNothing);
-    expect(_key('pdf-viewer-annotate'), findsOneWidget);
-    expect(closed, 1);
+    expect(engine.mode, isNull);
+    expect(closed, 2);
+  });
+
+  testWidgets('discarding via Navigator.maybePop exits cleanly without PopScope loop', (tester) async {
+    await tester.pumpWidget(MediaQuery(
+      data: const MediaQueryData(size: Size(390, 844)),
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: WidgetsApp(
+          color: DovoColors.background,
+          pageRouteBuilder: <T>(RouteSettings settings, WidgetBuilder builder) =>
+              PageRouteBuilder<T>(settings: settings, pageBuilder: (c, _, __) => builder(c)),
+          home: Builder(
+            builder: (homeContext) => DovoButton.primary(
+              label: 'Open PDF',
+              onPressed: () {
+                Navigator.of(homeContext).push(PageRouteBuilder<void>(
+                  pageBuilder: (routeContext, _, __) => PdfToolsScope(
+                    environment: PdfToolsEnvironment(
+                      documents: docs,
+                      tools: FakePdfPageTools(tools: const {}),
+                      sink: sink,
+                      annotate: engine,
+                    ),
+                    child: PdfViewer(
+                      file: _linked,
+                      documents: docs,
+                      onClose: () => Navigator.of(routeContext).maybePop(),
+                      viewBuilder: (context, d, onCreated) => FakeNativeView(
+                        controller: current ??= FakePdfViewController(d.pageCount),
+                        onCreated: onCreated,
+                      ),
+                    ),
+                  ),
+                ));
+              },
+            ),
+          ),
+        ),
+      ),
+    ));
+
+    await tester.tap(find.text('Open PDF'));
+    await tester.pumpAndSettle();
+    await enter(tester);
+    await tap(tester, 'pdf-annotate-tool-pen');
+    await emit(tester, stroke);
+
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Discard annotations?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PdfViewer), findsOneWidget);
+    expect(_key('pdf-annotate-toolbar'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Discard annotations?'), findsOneWidget);
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PdfViewer), findsNothing);
+    expect(find.text('Open PDF'), findsOneWidget);
+    expect(engine.mode, isNull);
   });
 
   testWidgets('a viewer that refuses annotate mode leaves it with a calm message', (tester) async {

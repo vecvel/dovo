@@ -5,4 +5,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// True while the Home's search is open.
-final homeSearchOpenProvider = StateProvider<bool>((ref) => false);
+final homeSearchOpenProvider = NotifierProvider<_HomeSearchOpenNotifier, bool>(_HomeSearchOpenNotifier.new);
+
+class _HomeSearchOpenNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void set(bool value) => state = value;
+}

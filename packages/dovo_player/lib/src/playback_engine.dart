@@ -129,6 +129,7 @@ abstract interface class PlaybackEngine {
   // Observation
   Stream<PlayerSnapshot> get snapshots;
   Stream<PlayerError> get errors;
+  Stream<void> get pipRestoreRequests;
   ValueListenable<int?> get textureId;
   dynamic get videoController;
 }

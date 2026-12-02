@@ -12,7 +12,7 @@
 import 'dart:io';
 
 import 'package:dovo_library/testing.dart';
-import 'package:sqlite3/sqlite3.dart';
+import 'package:dovo_sqlite/dovo_sqlite.dart';
 import 'package:test/test.dart';
 
 import '../support/sqlite_open.dart';
@@ -60,7 +60,7 @@ void main() {
 /// True when a new connection can take SQLite's exclusive lock on [path], i.e. no other
 /// connection has the (WAL-mode) database open.
 bool _lastConnection(String path) {
-  final db = sqlite3.open(path);
+  final db = dovoSqlite.open(path);
   try {
     db.execute('PRAGMA locking_mode = EXCLUSIVE');
     db.execute('BEGIN EXCLUSIVE');

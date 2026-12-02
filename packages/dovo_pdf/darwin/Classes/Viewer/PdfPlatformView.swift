@@ -70,8 +70,19 @@ final class PdfViewController: NSObject {
   /// The annotate mode (HOM-29), or nil while plain viewing.
   var annotate: PdfAnnotateSession?
 
+  /// Recent non-empty text selection cached so tapping a Flutter toolbar button (Highlight,
+  /// Underline, Strike through, Copy) outside the UiKitView still succeeds if UIKit clears
+  /// `pdfView.currentSelection` when focus leaves the platform view.
+  private var cachedSelectionText: String?
+  private var cachedSelectionLines: [(pageIndex: Int, rects: [CGRect])] = []
+  private var cachedSelectionAt: Date?
+  private var pendingSelectionClear: DispatchWorkItem?
+  private static let selectionCacheGraceSeconds: TimeInterval = 2.0
+  private static let selectionClearDebounceSeconds: TimeInterval = 0.25
+
   #if os(iOS)
   private let container: PdfContainerView
+  private var inkOverlayProvider: AnyObject?
   #else
   private weak var container: PdfContainerView?
   #endif
@@ -90,6 +101,7 @@ final class PdfViewController: NSObject {
     let background = PdfNativeColor(red: 0x07 / 255.0, green: 0x08 / 255.0, blue: 0x0C / 255.0, alpha: 1)
     #if os(iOS)
     pdfView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    pdfView.isUserInteractionEnabled = true
     container.backgroundColor = background
     pdfView.backgroundColor = background
     pdfView.pageShadowsEnabled = false
@@ -104,6 +116,14 @@ final class PdfViewController: NSObject {
     container.addSubview(pdfView)
     pdfView.autoScales = true
     pdfView.displaysPageBreaks = true
+    #if os(iOS)
+    if #available(iOS 16.0, *) {
+      pdfView.isInMarkupMode = false
+      let provider = PdfInkOverlayProvider(pdfView: pdfView)
+      inkOverlayProvider = provider
+      pdfView.pageOverlayViewProvider = provider
+    }
+    #endif
     pdfView.document = document
     apply(mode)
     if page > 0, page < document.pageCount, let target = document.page(at: page) {
@@ -113,16 +133,19 @@ final class PdfViewController: NSObject {
     for (name, kind) in [
       (Notification.Name.PDFViewPageChanged, PdfEventKindMsg.viewPageChanged),
       (.PDFViewScaleChanged, .viewScaleChanged),
-      (.PDFViewSelectionChanged, .viewSelectionChanged),
     ] {
       observers.append(center.addObserver(forName: name, object: pdfView, queue: .main) { [weak self] _ in
         self?.emit(kind)
       })
     }
+    observers.append(center.addObserver(forName: .PDFViewSelectionChanged, object: pdfView, queue: .main) { [weak self] _ in
+      self?.handleSelectionChanged()
+    })
     registry?.add(self)
   }
 
   deinit {
+    pendingSelectionClear?.cancel()
     annotate?.end()
     observers.forEach(NotificationCenter.default.removeObserver)
     registry?.remove(viewId)
@@ -137,6 +160,82 @@ final class PdfViewController: NSObject {
     events?.emit(PdfEventMsg(kind: kind, viewState: state()))
   }
 
+  private func liveSelectionLines() -> [(pageIndex: Int, rects: [CGRect])] {
+    guard let selection = pdfView.currentSelection, let document = pdfView.document else { return [] }
+    return PdfAnnotateCore.lineRects(selection, in: document)
+  }
+
+  private func liveSelectedText() -> String? {
+    guard let text = pdfView.currentSelection?.string, !text.isEmpty else { return nil }
+    return text
+  }
+
+  private func hasLiveSelection() -> Bool {
+    if liveSelectedText() != nil { return true }
+    return !liveSelectionLines().isEmpty
+  }
+
+  private func hasRecentCachedSelection() -> Bool {
+    guard let at = cachedSelectionAt,
+          Date().timeIntervalSince(at) <= PdfViewController.selectionCacheGraceSeconds else {
+      return false
+    }
+    return cachedSelectionText != nil || !cachedSelectionLines.isEmpty
+  }
+
+  private func snapshotLiveSelection() {
+    let text = liveSelectedText()
+    let lines = liveSelectionLines()
+    if text != nil || !lines.isEmpty {
+      cachedSelectionText = text
+      cachedSelectionLines = lines
+      cachedSelectionAt = Date()
+    }
+  }
+
+  private func dropCachedSelection() {
+    pendingSelectionClear?.cancel()
+    pendingSelectionClear = nil
+    cachedSelectionText = nil
+    cachedSelectionLines = []
+    cachedSelectionAt = nil
+  }
+
+  private func handleSelectionChanged() {
+    if hasLiveSelection() {
+      pendingSelectionClear?.cancel()
+      pendingSelectionClear = nil
+      snapshotLiveSelection()
+      emit(.viewSelectionChanged)
+      return
+    }
+    // PDFKit on iOS can clear `currentSelection` the moment a tap lands on a Flutter toolbar
+    // button outside the UiKitView; keep `hasSelection` alive briefly so the tap completes.
+    if hasRecentCachedSelection() {
+      if pendingSelectionClear == nil {
+        let work = DispatchWorkItem { [weak self] in
+          guard let self else { return }
+          self.pendingSelectionClear = nil
+          if self.hasLiveSelection() {
+            self.snapshotLiveSelection()
+          }
+          self.emit(.viewSelectionChanged)
+        }
+        pendingSelectionClear = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + PdfViewController.selectionClearDebounceSeconds, execute: work)
+      }
+      return
+    }
+    // Re-check on the next runloop tick in case PDFKit populated `currentSelection` right after
+    // posting the notification.
+    emit(.viewSelectionChanged)
+    DispatchQueue.main.async { [weak self] in
+      guard let self, self.hasLiveSelection() else { return }
+      self.snapshotLiveSelection()
+      self.emit(.viewSelectionChanged)
+    }
+  }
+
   func state() -> PdfViewStateMsg {
     let doc = pdfView.document
     var index = 0
@@ -144,7 +243,9 @@ final class PdfViewController: NSObject {
       let i = doc.index(for: page)
       if i != NSNotFound { index = i }
     }
-    let selected = pdfView.currentSelection.map { !($0.string ?? "").isEmpty } ?? false
+    let live = hasLiveSelection()
+    if live { snapshotLiveSelection() }
+    let selected = live || (pendingSelectionClear != nil && hasRecentCachedSelection())
     return PdfViewStateMsg(
       viewId: viewId, pageIndex: Int64(index), pageCount: Int64(doc?.pageCount ?? 0),
       scale: Double(pdfView.scaleFactor), minScale: Double(pdfView.minScaleFactor), maxScale: Double(pdfView.maxScaleFactor),
@@ -199,8 +300,24 @@ final class PdfViewController: NSObject {
   }
 
   func selectedText() -> String? {
-    guard let text = pdfView.currentSelection?.string, !text.isEmpty else { return nil }
-    return text
+    if let text = liveSelectedText() {
+      snapshotLiveSelection()
+      return text
+    }
+    if hasRecentCachedSelection() { return cachedSelectionText }
+    return nil
+  }
+
+  /// Selection line rects for markup: prefers the live PDFKit selection and falls back to the
+  /// recently cached selection when a tap on the Flutter toolbar cleared focus first.
+  func effectiveSelectionLines() -> [(pageIndex: Int, rects: [CGRect])] {
+    let live = liveSelectionLines()
+    if !live.isEmpty {
+      snapshotLiveSelection()
+      return live
+    }
+    if hasRecentCachedSelection() { return cachedSelectionLines }
+    return []
   }
 
   /// Copies the selection; false without one or when the file forbids copying.
@@ -216,7 +333,9 @@ final class PdfViewController: NSObject {
   }
 
   func clearSelection() {
+    dropCachedSelection()
     pdfView.clearSelection()
+    emit(.viewSelectionChanged)
   }
 }
 

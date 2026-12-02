@@ -5,18 +5,16 @@
 //
 // 1. no cycles in `folders`;
 // 2. a live folder's parent is a live folder (or the top level);
-// 3. a live entry's folder exists and is live; a trashed row has both `trashed_at` and `expires_at`;
+// 3. a live entry's folder (when set) exists and is live; a trashed row has both `trashed_at` and `expires_at`;
 // 4. `files/<id>/<display_name>` exists for every entry (missing → the entry is unavailable);
 // 5. no stray directories under `files/` (no row, purge-staged) and no part file without a job;
 // 6. no import job is left half-committed;
-// 7. exactly one live `Imported` system folder;
-// 8. Recents holds at most 50 rows, each an existing entry;
-// 9. live names are unique (case-insensitively) among the live entries of a folder and among the
-//    live subfolders of a parent.
+// 7. Recents holds at most 50 rows, each an existing entry;
+// 8. live names are unique (case-insensitively) among the live entries of a folder (and at the
+//    Library root) and among the live subfolders of a parent.
 //
 // Violations name ids and rule numbers only, never names or paths (rule 30).
 
-import '../db/library_folder.dart';
 import '../db/library_reader.dart';
 import '../db/library_schema.dart';
 import '../model/ids.dart';
@@ -50,7 +48,7 @@ List<String> checkLibraryInvariants(LibraryReader reader, LibraryFs fs, {Set<Ent
 
   // 3 and 4.
   for (final e in entries) {
-    if (!e.isTrashed) {
+    if (!e.isTrashed && e.folderId != null) {
       final folder = folders[e.folderId];
       if (folder == null || folder.isTrashed) out.add('3: live entry ${e.id.value} has no live folder');
     }
@@ -76,27 +74,24 @@ List<String> checkLibraryInvariants(LibraryReader reader, LibraryFs fs, {Set<Ent
   }
 
   // 7.
-  final imported = folders.values.where((f) => f.systemRole == FolderSystemRole.imported && !f.isTrashed).length;
-  if (imported != 1) out.add('7: $imported live Imported folders');
-
-  // 8.
   final recents = reader.db.select('SELECT entry_id FROM recents');
-  if (recents.length > recentsCap) out.add('8: ${recents.length} recents');
+  if (recents.length > recentsCap) out.add('7: ${recents.length} recents');
   for (final r in recents) {
-    if (!entryIds.contains(r['entry_id'])) out.add('8: recent ${r['entry_id']} has no entry');
+    if (!entryIds.contains(r['entry_id'])) out.add('7: recent ${r['entry_id']} has no entry');
   }
 
-  // 9.
+  // 8.
   final entryNames = <String, Set<String>>{};
   for (final e in entries.where((e) => !e.isTrashed)) {
-    if (!(entryNames[e.folderId.value] ??= {}).add(e.displayName.toLowerCase())) {
-      out.add('9: duplicate entry name in folder ${e.folderId.value}');
+    final key = e.folderId?.value ?? '';
+    if (!(entryNames[key] ??= {}).add(e.displayName.toLowerCase())) {
+      out.add('8: duplicate entry name in ${e.folderId?.value ?? 'the Library root'}');
     }
   }
   final folderNames = <String, Set<String>>{};
   for (final f in folders.values.where((f) => !f.isTrashed)) {
     if (!(folderNames[f.parentId?.value ?? ''] ??= {}).add(f.name.toLowerCase())) {
-      out.add('9: duplicate folder name under ${f.parentId?.value ?? 'the top level'}');
+      out.add('8: duplicate folder name under ${f.parentId?.value ?? 'the top level'}');
     }
   }
   return out;

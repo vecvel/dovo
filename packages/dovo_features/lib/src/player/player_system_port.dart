@@ -115,10 +115,22 @@ abstract class PlayerSystemPort {
   /// Whether the background playback option applies (phones with a playback audio session).
   bool get supportsBackgroundAudio;
 
+  /// Whether 0–100 % volume maps to the device's OS media volume (phones).
+  bool get supportsSystemVolume;
+
   /// 0–1, or null when unknown.
   Future<double?> brightness();
 
   Future<void> setBrightness(double value);
+
+  /// Current OS media volume, 0–1, or null when unknown/unsupported.
+  Future<double?> systemVolume();
+
+  /// Sets the OS media volume silently, 0–1.
+  Future<void> setSystemVolume(double value);
+
+  /// External OS media volume updates (physical Volume Up/Down buttons), 0–1.
+  Stream<double> get systemVolumes;
 
   /// Playback audio session plus the remote commands; the player calls it when it opens.
   Future<void> activate();
@@ -131,7 +143,7 @@ abstract class PlayerSystemPort {
   Stream<RemoteCommand> get commands;
 }
 
-/// Off iOS (and in tests): nothing to drive.
+/// Off mobile (and in tests): nothing to drive.
 class NoopPlayerSystemPort implements PlayerSystemPort {
   const NoopPlayerSystemPort();
 
@@ -142,10 +154,22 @@ class NoopPlayerSystemPort implements PlayerSystemPort {
   bool get supportsBackgroundAudio => false;
 
   @override
+  bool get supportsSystemVolume => false;
+
+  @override
   Future<double?> brightness() async => null;
 
   @override
   Future<void> setBrightness(double value) async {}
+
+  @override
+  Future<double?> systemVolume() async => null;
+
+  @override
+  Future<void> setSystemVolume(double value) async {}
+
+  @override
+  Stream<double> get systemVolumes => const Stream.empty();
 
   @override
   Future<void> activate() async {}
@@ -160,26 +184,45 @@ class NoopPlayerSystemPort implements PlayerSystemPort {
   Stream<RemoteCommand> get commands => const Stream.empty();
 }
 
-/// The iOS channel.
+/// The mobile system channel (`dovo/player_system` on iOS and Android).
 class ChannelPlayerSystemPort implements PlayerSystemPort {
-  ChannelPlayerSystemPort({MethodChannel? channel}) : _channel = channel ?? const MethodChannel('dovo/player_system') {
+  ChannelPlayerSystemPort({
+    MethodChannel? channel,
+    this.supportsBrightness = true,
+    this.supportsBackgroundAudio = true,
+    this.supportsSystemVolume = true,
+  }) : _channel = channel ?? const MethodChannel('dovo/player_system') {
     _channel.setMethodCallHandler(_onCall);
   }
 
   final MethodChannel _channel;
   final StreamController<RemoteCommand> _commands = StreamController<RemoteCommand>.broadcast();
+  final StreamController<double> _systemVolumes = StreamController<double>.broadcast();
 
   @override
-  bool get supportsBrightness => true;
+  final bool supportsBrightness;
 
   @override
-  bool get supportsBackgroundAudio => true;
+  final bool supportsBackgroundAudio;
+
+  @override
+  final bool supportsSystemVolume;
 
   Future<dynamic> _onCall(MethodCall call) async {
-    if (call.method != 'remoteCommand') return null;
-    final args = (call.arguments as Map?)?.cast<String, Object?>() ?? const {};
-    final command = parseRemoteCommand(args);
-    if (command != null) _commands.add(command);
+    if (call.method == 'remoteCommand') {
+      final args = (call.arguments as Map?)?.cast<String, Object?>() ?? const {};
+      final command = parseRemoteCommand(args);
+      if (command != null) _commands.add(command);
+      return null;
+    }
+    if (call.method == 'systemVolumeChanged') {
+      final args = (call.arguments as Map?)?.cast<String, Object?>() ?? const {};
+      final value = (args['value'] as num?)?.toDouble();
+      if (value != null && !value.isNaN) {
+        _systemVolumes.add(value.clamp(0.0, 1.0));
+      }
+      return null;
+    }
     return null;
   }
 
@@ -198,6 +241,15 @@ class ChannelPlayerSystemPort implements PlayerSystemPort {
 
   @override
   Future<void> setBrightness(double value) => _invoke<void>('setBrightness', {'value': value.clamp(0.0, 1.0)});
+
+  @override
+  Future<double?> systemVolume() async => (await _invoke<num>('getSystemVolume'))?.toDouble().clamp(0.0, 1.0);
+
+  @override
+  Future<void> setSystemVolume(double value) => _invoke<void>('setSystemVolume', {'value': value.clamp(0.0, 1.0)});
+
+  @override
+  Stream<double> get systemVolumes => _systemVolumes.stream;
 
   @override
   Future<void> activate() => _invoke<void>('activate');
@@ -230,8 +282,22 @@ RemoteCommand? parseRemoteCommand(Map<String, Object?> args) {
 bool get _isFlutterTest => !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
 
 final playerSystemPortProvider = Provider<PlayerSystemPort>((ref) {
-  if (kIsWeb || _isFlutterTest || defaultTargetPlatform != TargetPlatform.iOS) return const NoopPlayerSystemPort();
-  return ChannelPlayerSystemPort();
+  if (kIsWeb || _isFlutterTest) return const NoopPlayerSystemPort();
+  if (defaultTargetPlatform == TargetPlatform.iOS) {
+    return ChannelPlayerSystemPort(
+      supportsBrightness: true,
+      supportsBackgroundAudio: true,
+      supportsSystemVolume: true,
+    );
+  }
+  if (defaultTargetPlatform == TargetPlatform.android) {
+    return ChannelPlayerSystemPort(
+      supportsBrightness: false,
+      supportsBackgroundAudio: false,
+      supportsSystemVolume: true,
+    );
+  }
+  return const NoopPlayerSystemPort();
 });
 
 /// Whether the top bar shows the AirPlay route button (an `AVRoutePickerView` platform view).

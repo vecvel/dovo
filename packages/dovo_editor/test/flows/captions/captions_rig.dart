@@ -169,6 +169,9 @@ class CaptionsRig {
 
   ProviderContainer? _container;
 
+  /// The open provider container (after [open]).
+  ProviderContainer get container => _container!;
+
   /// A container with the editor opened and, unless [keepController] is false, the flow's
   /// controller kept alive by a listener.
   Future<ProviderContainer> open({bool keepController = true}) async {

@@ -8,6 +8,7 @@
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/app/editor_availability.dart';
 import 'package:dovo_editor/src/app/flags_v12.dart';
@@ -136,7 +137,7 @@ void main() {
         await pumpFrames(tester);
         expect(tester.takeException(), isNull);
         // The empty Home's actions are there.
-        for (final label in ['Open file', 'Open folder', 'Open link']) {
+        for (final label in ['Open file', 'Open link']) {
           expect(find.text(label), findsWidgets, reason: label);
         }
         // No flagged 1.2.0 entry shows: no photo or montage entry, no beauty, no AI search.

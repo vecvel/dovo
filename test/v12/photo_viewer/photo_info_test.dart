@@ -144,7 +144,7 @@ void main() {
       final item = dovoItems(lib.store).single;
       final info = (await tester.runAsync(() => loadPhotoInfo(item, store: lib.store)))!;
       expect(info.source, PhotoInfoSource.dovoFolder);
-      expect(info.folderName, 'Imported');
+      expect(info.folderName, 'Library');
       expect(info.sizeBytes, 2048);
       expect(info.importedFrom, SourceHint.photos);
       expect(info.cameraModel, 'iPhone 16');

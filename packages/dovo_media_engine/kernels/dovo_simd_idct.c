@@ -18,7 +18,7 @@
 
 enum { C1 = 22725, C2 = 21407, C3 = 19266, C4 = 16383, C5 = 12873, C6 = 8867, C7 = 4520 };
 
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
 #include <arm_neon.h>
 
 // The eight butterfly sums of one pass for four lines: x[k] holds input k of each line.
@@ -84,12 +84,6 @@ static inline void transform(const int16_t *block, int16x8_t *out) {
   for (int k = 0; k < 8; k++) out[k] = vshrq_n_s16(vcombine_s16(vshrn_n_s32(sl[k], 16), vshrn_n_s32(sh[k], 16)), 4);
 }
 
-void dovo_idct8(int16_t *block) {
-  int16x8_t out[8];
-  transform(block, out);
-  for (int k = 0; k < 8; k++) vst1q_s16(block + k * 8, out[k]);
-}
-
 void dovo_idct8_store(int16_t *block, uint8_t *dst, ptrdiff_t stride, int add) {
   int16x8_t out[8];
   transform(block, out);
@@ -138,12 +132,6 @@ static void transform(const int16_t *block, int16_t *out) {
     sums1(x, 0, s);
     for (int k = 0; k < 8; k++) out[k * 8 + c] = (int16_t)((int16_t)(s[k] >> 16) >> 4);
   }
-}
-
-void dovo_idct8(int16_t *block) {
-  int16_t out[64];
-  transform(block, out);
-  for (int i = 0; i < 64; i++) block[i] = out[i];
 }
 
 void dovo_idct8_store(int16_t *block, uint8_t *dst, ptrdiff_t stride, int add) {

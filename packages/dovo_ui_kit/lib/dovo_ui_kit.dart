@@ -1,4 +1,6 @@
-library dovo_ui_kit;
+/// Shared Dovo design tokens, theme, icons and UI kit components. Entry point:
+/// `package:dovo_ui_kit/dovo_ui_kit.dart`.
+library;
 
 export 'src/components/dovo_badge.dart';
 export 'src/components/dovo_card_body.dart';
@@ -20,6 +22,7 @@ export 'src/components/dovo_icon_button.dart';
 export 'src/components/dovo_list_tile.dart';
 export 'src/components/dovo_row_layout.dart';
 export 'src/components/dovo_logo.dart';
+export 'src/components/dovo_marquee_text.dart';
 export 'src/components/dovo_menu.dart';
 export 'src/components/dovo_number_field.dart';
 export 'src/components/dovo_pressable.dart';

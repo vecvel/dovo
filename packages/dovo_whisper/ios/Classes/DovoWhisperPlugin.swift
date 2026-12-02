@@ -8,6 +8,9 @@
 
 import Flutter
 import UIKit
+#if SWIFT_PACKAGE
+import dovo_whisper_shim
+#endif
 
 public final class DovoWhisperPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
   static let methodChannelName = "dovo_whisper/device"
@@ -20,6 +23,10 @@ public final class DovoWhisperPlugin: NSObject, FlutterPlugin, FlutterStreamHand
   private var nextTaskId = 1
 
   public static func register(with registrar: FlutterPluginRegistrar) {
+    #if SWIFT_PACKAGE
+    // Ensure the statically linked C++ ABI shim stays in the binary for Dart DynamicLibrary.process().
+    _ = dv_abi_version()
+    #endif
     let instance = DovoWhisperPlugin()
     let methods = FlutterMethodChannel(name: methodChannelName, binaryMessenger: registrar.messenger())
     registrar.addMethodCallDelegate(instance, channel: methods)

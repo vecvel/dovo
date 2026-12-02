@@ -153,7 +153,7 @@ class ProjectsState {
 
   /// Projects not waiting to be deleted, in repository order.
   List<ProjectSummary> get kept => [
-        for (final s in projects.valueOrNull ?? const <ProjectSummary>[])
+        for (final s in projects.value ?? const <ProjectSummary>[])
           if (!pendingDelete.contains(s.id)) s,
       ];
 
@@ -192,7 +192,7 @@ class ProjectsState {
 
   /// The summary of [id] (including pending deletions), or null.
   ProjectSummary? summaryOf(ProjectId id) {
-    for (final s in projects.valueOrNull ?? const <ProjectSummary>[]) {
+    for (final s in projects.value ?? const <ProjectSummary>[]) {
       if (s.id == id) return s;
     }
     return null;
@@ -216,19 +216,27 @@ class ProjectsState {
 }
 
 /// Projects list, sort, search and actions (ux.md §5.4).
-class ProjectsController extends StateNotifier<ProjectsState> {
+class ProjectsController extends Notifier<ProjectsState> {
   /// Creates the controller over [repository] and [prefs] and starts watching the project list.
   /// [undoWindow] is how long a deleted project can be brought back.
-  ProjectsController(this._repo, this._prefs, {this.undoWindow = projectUndoWindow}) : super(ProjectsState(sort: _prefs.projectsSort)) {
-    _watch();
-    unawaited(_loadRecoverable());
-  }
+  ProjectsController([this._overrideRepo, this._overridePrefs, this.undoWindow = projectUndoWindow]);
 
-  final ProjectRepository _repo;
-  final EditorPrefs _prefs;
+  final ProjectRepository? _overrideRepo;
+  final EditorPrefs? _overridePrefs;
+
+  late final ProjectRepository _repo = _overrideRepo ?? ref.watch(projectRepositoryProvider);
+  late final EditorPrefs _prefs = _overridePrefs ?? ref.watch(editorPrefsProvider);
 
   /// How long a deleted project can be brought back.
   final Duration undoWindow;
+
+  @override
+  ProjectsState build() {
+    ref.onDispose(_disposeController);
+    _watch();
+    unawaited(_loadRecoverable());
+    return ProjectsState(sort: _prefs.projectsSort);
+  }
 
   StreamSubscription<List<ProjectSummary>>? _summaries;
   final Map<ProjectId, Timer> _deleteTimers = {};
@@ -245,12 +253,12 @@ class ProjectsController extends StateNotifier<ProjectsState> {
     unawaited(_summaries?.cancel());
     _summaries = _repo.watchSummaries().listen(
       (list) {
-        if (!mounted) return;
+        if (!ref.mounted) return;
         state = state.copyWith(projects: AsyncValue.data(List.unmodifiable(list)));
       },
       onError: (Object e, StackTrace st) {
         debugPrint('[Projects] Listing failed: ${e.runtimeType}');
-        if (mounted) state = state.copyWith(projects: AsyncValue<List<ProjectSummary>>.error(e, st));
+        if (ref.mounted) state = state.copyWith(projects: AsyncValue<List<ProjectSummary>>.error(e, st));
       },
     );
   }
@@ -258,7 +266,7 @@ class ProjectsController extends StateNotifier<ProjectsState> {
   Future<void> _loadRecoverable() async {
     try {
       final sessions = await _repo.recoverable();
-      if (mounted) state = state.copyWith(recoverable: List.unmodifiable(sessions));
+      if (ref.mounted) state = state.copyWith(recoverable: List.unmodifiable(sessions));
     } on Object catch (e) {
       debugPrint('[Projects] Recovery check failed: ${e.runtimeType}');
     }
@@ -336,7 +344,7 @@ class ProjectsController extends StateNotifier<ProjectsState> {
         _notices.add(ProjectsNotice(action: 'delete', projectName: name, failure: failure));
       }
     } finally {
-      if (mounted) state = state.copyWith(pendingDelete: {...state.pendingDelete}..remove(id));
+      if (ref.mounted) state = state.copyWith(pendingDelete: {...state.pendingDelete}..remove(id));
     }
   }
 
@@ -368,8 +376,7 @@ class ProjectsController extends StateNotifier<ProjectsState> {
     state = state.copyWith(query: query);
   }
 
-  @override
-  void dispose() {
+  void _disposeController() {
     unawaited(_summaries?.cancel());
     // Deletions the user did not undo still happen.
     final ids = _deleteTimers.keys.toList();
@@ -383,12 +390,11 @@ class ProjectsController extends StateNotifier<ProjectsState> {
       }));
     }
     unawaited(_notices.close());
-    super.dispose();
   }
 }
 
 /// The Projects screen controller (autoDispose: pending deletions are committed on dispose).
-final projectsControllerProvider = StateNotifierProvider.autoDispose<ProjectsController, ProjectsState>(
-  (ref) => ProjectsController(ref.watch(projectRepositoryProvider), ref.watch(editorPrefsProvider)),
+final projectsControllerProvider = NotifierProvider.autoDispose<ProjectsController, ProjectsState>(
+  ProjectsController.new,
   name: 'projectsControllerProvider',
 );

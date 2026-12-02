@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart';
 
 import 'av_player_engine.dart';
 import 'engine_route.dart';
-import 'mpv_playback_engine.dart';
 import 'playback_engine.dart';
 
 /// The iOS player: Apple's AVPlayer for what iOS plays itself (hardware decoding, Picture in
@@ -35,13 +34,13 @@ import 'playback_engine.dart';
 /// - Picture in Picture is AVPlayer's; on libmpv the calls do nothing.
 class HybridPlaybackEngine implements PlaybackEngine {
   HybridPlaybackEngine({
-    PlaybackEngine Function()? createMpv,
+    required PlaybackEngine Function() createMpv,
     AvPlayerHost? avHost,
     SidecarSubtitleLookup? sidecarLookup,
     this.canPlayTimeout = const Duration(seconds: 6),
     this.handoffLoadTimeout = const Duration(seconds: 8),
     this.nativeEngine = false,
-  })  : _createMpv = createMpv ?? (() => MpvPlaybackEngine()),
+  })  : _createMpv = createMpv,
         _avHost = avHost ?? PigeonAvPlayerHost.instance,
         _sidecarLookup = sidecarLookup ?? findSidecarSubtitles;
 
@@ -73,6 +72,7 @@ class HybridPlaybackEngine implements PlaybackEngine {
 
   final StreamController<PlayerSnapshot> _snapshotController = StreamController<PlayerSnapshot>.broadcast();
   final StreamController<PlayerError> _errorController = StreamController<PlayerError>.broadcast();
+  final StreamController<void> _pipRestoreController = StreamController<void>.broadcast();
   final ValueNotifier<int?> _textureId = ValueNotifier<int?>(null);
   ValueListenable<int?>? _textureSource;
   PlayerSnapshot _current = const PlayerSnapshot();
@@ -105,6 +105,7 @@ class HybridPlaybackEngine implements PlaybackEngine {
   // The open file.
   Duration? _openStartAt;
   int _openGen = 0;
+  bool _playIntent = false;
 
   /// The [_openGen] of the file the active engine has. While it differs from [_openGen], a new
   /// [open] is still routing: no handoff then (that open picks the engine itself).
@@ -130,6 +131,9 @@ class HybridPlaybackEngine implements PlaybackEngine {
 
   @override
   Stream<PlayerError> get errors => _errorController.stream;
+
+  @override
+  Stream<void> get pipRestoreRequests => _pipRestoreController.stream;
 
   bool get _onAv => _active != null && identical(_active, _av);
 
@@ -169,6 +173,9 @@ class HybridPlaybackEngine implements PlaybackEngine {
     _subscriptions.add(engine.snapshots.listen((s) => _onSnapshot(engine, s)));
     _subscriptions.add(engine.errors.listen((e) {
       if (identical(engine, _active) && !_errorController.isClosed) _errorController.add(e);
+    }));
+    _subscriptions.add(engine.pipRestoreRequests.listen((_) {
+      if (identical(engine, _active) && !_pipRestoreController.isClosed) _pipRestoreController.add(null);
     }));
   }
 
@@ -290,6 +297,7 @@ class HybridPlaybackEngine implements PlaybackEngine {
   @override
   Future<void> open(MediaSource source, {Duration? startAt}) async {
     final gen = ++_openGen;
+    _playIntent = true;
     _openStartAt = startAt ?? source.startAt;
     _userSubtitle = false;
     _clearCarry();
@@ -326,7 +334,12 @@ class HybridPlaybackEngine implements PlaybackEngine {
     await _sync(engine);
     if (gen != _openGen || _disposed) return;
     _activeGen = gen;
-    await engine.open(source, startAt: startAt);
+    final openFuture = engine.open(source, startAt: startAt);
+    if (!_playIntent) await engine.pause();
+    await openFuture;
+    if (gen == _openGen && !_disposed && !_playIntent) {
+      await engine.pause();
+    }
   }
 
   // ---- Handoff to libmpv
@@ -475,15 +488,24 @@ class HybridPlaybackEngine implements PlaybackEngine {
 
   @override
   Future<void> stop() async {
+    _openGen++;
+    _playIntent = false;
     _clearCarry();
-    await (await _settled())?.stop();
+    await _av?.stop();
+    await _mpv?.stop();
   }
 
   @override
-  Future<void> play() async => (await _settled())?.play();
+  Future<void> play() async {
+    _playIntent = true;
+    await (await _settled())?.play();
+  }
 
   @override
-  Future<void> pause() async => (await _settled())?.pause();
+  Future<void> pause() async {
+    _playIntent = false;
+    await (await _settled())?.pause();
+  }
 
   @override
   Future<void> playOrPause() async => (await _settled())?.playOrPause();
@@ -700,6 +722,7 @@ class HybridPlaybackEngine implements PlaybackEngine {
     }
     await _snapshotController.close();
     await _errorController.close();
+    await _pipRestoreController.close();
     _textureId.dispose();
   }
 

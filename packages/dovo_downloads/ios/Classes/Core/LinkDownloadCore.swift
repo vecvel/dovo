@@ -52,6 +52,18 @@ public enum LinkDownloadEvent: Equatable {
 struct LinkTaskInfo: Codable, Equatable {
   let id: String
   let dest: String
+  let title: String?
+
+  init(id: String, dest: String, title: String? = nil) {
+    self.id = id
+    self.dest = dest
+    self.title = title
+  }
+
+  var resolvedTitle: String {
+    if let t = title, !t.isEmpty { return t }
+    return URL(fileURLWithPath: dest).lastPathComponent
+  }
 
   var encoded: String? {
     guard let data = try? JSONEncoder().encode(self) else { return nil }
@@ -110,7 +122,7 @@ public final class LinkDownloadCore: NSObject, URLSessionDownloadDelegate {
 
   /// Starts [url] into [destination] as [id], from the saved resume data when there is some. A
   /// download of [id] that is already running is left alone.
-  public func start(id: String, url: URL, destination: String, completion: @escaping () -> Void = {}) {
+  public func start(id: String, url: URL, destination: String, title: String? = nil, completion: @escaping () -> Void = {}) {
     session.getAllTasks { [weak self] tasks in
       guard let self = self else { return }
       let running = tasks.contains { task in
@@ -129,7 +141,13 @@ public final class LinkDownloadCore: NSObject, URLSessionDownloadDelegate {
       } else {
         task = self.session.downloadTask(with: url)
       }
-      task.taskDescription = LinkTaskInfo(id: id, dest: destination).encoded
+      let info = LinkTaskInfo(id: id, dest: destination, title: title)
+      task.taskDescription = info.encoded
+      NotificationCenter.default.post(
+        name: Notification.Name("DovoLiveActivityEvent"),
+        object: nil,
+        userInfo: ["phase": "begin", "id": id, "title": info.resolvedTitle, "received": 0, "total": -1]
+      )
       task.resume()
       completion()
     }
@@ -241,6 +259,17 @@ public final class LinkDownloadCore: NSObject, URLSessionDownloadDelegate {
     lock.unlock()
     guard due else { return }
     let total = totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite : -1
+    NotificationCenter.default.post(
+      name: Notification.Name("DovoLiveActivityEvent"),
+      object: nil,
+      userInfo: [
+        "phase": "progress",
+        "id": info.id,
+        "title": info.resolvedTitle,
+        "received": totalBytesWritten,
+        "total": total,
+      ]
+    )
     sink(.progress(id: info.id, received: totalBytesWritten, total: total))
   }
 
@@ -285,23 +314,42 @@ public final class LinkDownloadCore: NSObject, URLSessionDownloadDelegate {
         && ns.userInfo[NSURLSessionDownloadTaskResumeData] == nil) {
         removeResumeData(id: info.id)
         try? FileManager.default.removeItem(atPath: info.dest)
+        postActivity(phase: "cancelled", info: info, received: 0, total: -1)
         sink(.cancelled(id: info.id))
         return
       }
       if let data = ns.userInfo[NSURLSessionDownloadTaskResumeData] as? Data {
         saveResumeData(data, id: info.id)
       }
+      postActivity(phase: "failed", info: info, received: 0, total: -1)
       sink(.failed(id: info.id, reason: LinkDownloadCore.reason(for: error), status: 0))
       return
     }
     let event = outcome ?? .failed(id: info.id, reason: "unknown", status: 0)
     if case .done = event {
       removeResumeData(id: info.id)
+      let bytes = (try? FileManager.default.attributesOfItem(atPath: info.dest)[.size] as? Int64) ?? 0
+      postActivity(phase: "completed", info: info, received: bytes, total: bytes)
     } else {
       removeResumeData(id: info.id)
       try? FileManager.default.removeItem(atPath: info.dest)
+      postActivity(phase: "failed", info: info, received: 0, total: -1)
     }
     sink(event)
+  }
+
+  private func postActivity(phase: String, info: LinkTaskInfo, received: Int64, total: Int64) {
+    NotificationCenter.default.post(
+      name: Notification.Name("DovoLiveActivityEvent"),
+      object: nil,
+      userInfo: [
+        "phase": phase,
+        "id": info.id,
+        "title": info.resolvedTitle,
+        "received": received,
+        "total": total,
+      ]
+    )
   }
 
   public func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {

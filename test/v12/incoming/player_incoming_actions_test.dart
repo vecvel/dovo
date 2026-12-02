@@ -100,7 +100,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('Open with Dovo', () {
-    test('a PDF is imported into Imported and opened; a video goes to the player', () async {
+    test('a PDF is imported into Library root and opened; a video goes to the player', () async {
       final lib = await _Lib.open();
       addTearDown(lib.close);
       final opened = <FileEntry>[];
@@ -110,7 +110,7 @@ void main() {
       expect(await intercept(Uri.file(pdf).toString()), isTrue);
       expect(opened.single.displayName, 'Lease.pdf');
       expect(opened.single.sourceHint, SourceHint.openWith);
-      expect(opened.single.folderId, lib.store.reader.systemFolder(FolderSystemRole.imported)!.id);
+      expect(opened.single.folderId, isNull);
       expect(File(pdf).existsSync(), isTrue, reason: "the user's file is only read");
 
       expect(await intercept(lib.file('Holiday.mov', 3000)), isFalse, reason: 'videos play at once (P-7)');

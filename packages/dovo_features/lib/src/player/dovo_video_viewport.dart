@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:media_kit_video/media_kit_video.dart' as mkv;
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_player/dovo_player.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
@@ -8,7 +7,6 @@ import '../controllers/providers.dart';
 import 'dovo_player_actions.dart';
 import 'player_native_state.dart';
 import 'player_picture.dart';
-import 'player_subtitle_layer.dart';
 import 'player_view_transform.dart';
 
 class DovoVideoViewport extends ConsumerWidget {
@@ -53,36 +51,21 @@ class DovoVideoViewport extends ConsumerWidget {
     final engineDrawsSubtitles = ref.watch(playerEngineDrawsSubtitlesProvider);
     final fit = ratio != null ? BoxFit.fill : _boxFit(transform.aspectOverride);
     Widget video = switch (videoCtrl) {
-      final mkv.VideoController controller => PlayerMpvPicture(
-          key: const ValueKey('player-mpv-picture'),
-          // libmpv's software output (iOS) has no color controls: the colors are drawn here, and
-          // while they are tinted the subtitles are drawn above them (libass would tint them too).
-          adjust: drawsColors ? state.adjust : VideoAdjust.normal,
-          drawsSubtitles: playerDrawsSubtitlesOverColors(
-            viewportDrawsColors: drawsColors,
-            engineDrawsSubtitles: engineDrawsSubtitles,
-            adjust: state.adjust,
-            tracks: state.tracks,
-          ),
-          subtitleStyle: state.subtitleStyle,
-          fit: fit,
-          subtitles: controller.player.stream.subtitle,
-          initialSubtitles: controller.player.state.subtitle,
-          videoRect: controller.rect,
-          child: _mpvVideo(
-            controller,
-            fit: fit,
-            drawsColors: drawsColors,
-            engineDrawsSubtitles: engineDrawsSubtitles,
-          ),
-        ),
       // AVPlayer (iOS): iOS composes the player's own layer; the aspect override is its gravity.
-      // Color adjustments move the file to libmpv (the hybrid engine), so none apply here.
       final AvVideoHandle handle => AvPlayerSurface(
           key: const ValueKey('player-av-surface'),
           playerId: handle.playerId,
           gravity: avGravityFor(transform),
         ),
+      final Object controller => ref.watch(playerMpvVideoRendererProvider)?.call(
+            context,
+            controller,
+            fit: fit,
+            drawsColors: drawsColors,
+            engineDrawsSubtitles: engineDrawsSubtitles,
+            state: state,
+          ) ??
+          const SizedBox.shrink(),
       _ => const SizedBox.shrink(),
     };
     // The wrappers are always there so a ratio, turning or zooming never remounts the video surface.
@@ -117,34 +100,20 @@ class DovoVideoViewport extends ConsumerWidget {
   }
 }
 
-/// What libmpv's picture paints around the frame. Where the viewport draws the colors the bars are
-/// left transparent (the viewport's black shows through), so the color filter tints only the
-/// picture: the filter's alpha row is the identity, so transparent stays transparent.
-@visibleForTesting
-Color playerMpvFill({required bool drawsColors}) => drawsColors ? const Color(0x00000000) : const Color(0xFF000000);
-
-/// media_kit's own Flutter subtitle view under libmpv's picture: shown only where libmpv doesn't
-/// draw the subtitles in the player's style itself ([engineDrawsSubtitles]); both would show every
-/// line twice, and the Flutter view ignores the style.
-@visibleForTesting
-mkv.SubtitleViewConfiguration playerSubtitleView({required bool engineDrawsSubtitles}) =>
-    engineDrawsSubtitles ? _noSubtitleView : const mkv.SubtitleViewConfiguration();
-
-mkv.Video _mpvVideo(
-  mkv.VideoController controller, {
+/// Renders a non-AVPlayer fallback video controller (injected from app wiring on platforms that
+/// bundle libmpv; left null on iOS).
+typedef MpvVideoRenderer = Widget Function(
+  BuildContext context,
+  Object controller, {
   required BoxFit fit,
   required bool drawsColors,
   required bool engineDrawsSubtitles,
-}) =>
-    mkv.Video(
-      controller: controller,
-      controls: mkv.NoVideoControls,
-      fit: fit,
-      fill: playerMpvFill(drawsColors: drawsColors),
-      subtitleViewConfiguration: playerSubtitleView(engineDrawsSubtitles: engineDrawsSubtitles),
-    );
+  required PlayerState state,
+});
 
-const mkv.SubtitleViewConfiguration _noSubtitleView = mkv.SubtitleViewConfiguration(visible: false);
+/// Optional builder for the libmpv video widget; non-iOS app wiring overrides this with
+/// `dovo_player_mpv`.
+final playerMpvVideoRendererProvider = Provider<MpvVideoRenderer?>((ref) => null);
 
 /// Over the viewport while the picture plays somewhere else: "Playing on {device}" with the
 /// AirPlay icon while on AirPlay, "Playing in Picture in Picture" while the PiP window shows it.

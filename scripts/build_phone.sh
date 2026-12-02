@@ -13,12 +13,9 @@ cd "$(git rev-parse --show-toplevel)"
 
 rm -rf build/ios
 flutter pub get
-LANG=en_US.UTF-8 pod install --project-directory=ios
 flutter build ios --release \
   --dart-define=DOVO_NATIVE_ENGINE=true \
   --dart-define=DOVO_EDITOR=true \
   --dart-define=DOVO_AUTO_CAPTIONS=true \
   --dart-define=DOVO_WIFI_SHARE=true
-# pod install rewrites the lock with this machine's resolution; the repo keeps its own.
-git checkout -- ios/Podfile.lock 2>/dev/null || true
 xcrun devicectl device install app --device "$device" build/ios/iphoneos/Runner.app

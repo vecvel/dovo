@@ -16,7 +16,17 @@ extension AvCanPlayResult {
 
 extension AvTrackMsg {
   init(_ v: NativePlayerTrack) {
-    self.init(id: v.id, kind: v.kind, selected: v.selected, title: v.title, language: v.language)
+    self.init(
+      id: v.id,
+      kind: v.kind,
+      selected: v.selected,
+      title: v.title,
+      language: v.language,
+      languageName: v.languageName,
+      channelLayout: v.channelLayout,
+      isForced: v.isForced,
+      characteristics: v.characteristics
+    )
   }
 }
 

@@ -261,7 +261,7 @@ class PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
   Widget build(BuildContext context) {
     final slots = ref.watch(photoScreenSlotsProvider);
     final panels = ref.watch(photoToolPanelsProvider);
-    final caps = ref.watch(editorCapabilitiesProvider).valueOrNull;
+    final caps = ref.watch(editorCapabilitiesProvider).value;
     final tools = PhotoToolGate.of(caps).visibleTools(panels);
     final tool = _tool != null && tools.contains(_tool) ? _tool : null;
     final compareOverlay = slots.compareOverlay;

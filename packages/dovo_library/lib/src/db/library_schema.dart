@@ -17,7 +17,7 @@ const List<String> librarySchemaV1 = [
   'CREATE TABLE folders(id TEXT PRIMARY KEY, parent_id TEXT NULL REFERENCES folders, name TEXT NOT NULL, '
       'created_at INT NOT NULL, modified_at INT NOT NULL, is_favourite INT NOT NULL DEFAULT 0, sort_mode TEXT, '
       'sort_desc INT NOT NULL DEFAULT 0, system_role TEXT NULL, trashed_at INT NULL, expires_at INT NULL)',
-  'CREATE TABLE entries(id TEXT PRIMARY KEY, folder_id TEXT NOT NULL REFERENCES folders, display_name TEXT NOT NULL, '
+  'CREATE TABLE entries(id TEXT PRIMARY KEY, folder_id TEXT NULL REFERENCES folders, display_name TEXT NOT NULL, '
       'kind TEXT NOT NULL, sub_kind TEXT, mime TEXT, uti TEXT, ext TEXT, size_bytes INT NOT NULL, quick_hash TEXT, '
       'content_sha256 TEXT NULL, added_at INT NOT NULL, modified_at INT NOT NULL, last_opened_at INT NULL, '
       'is_favourite INT NOT NULL DEFAULT 0, source_hint TEXT NOT NULL, trashed_at INT NULL, expires_at INT NULL, '

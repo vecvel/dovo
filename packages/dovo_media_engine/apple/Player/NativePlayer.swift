@@ -46,7 +46,11 @@ public extension NativeProbe {
       DispatchQueue.global(qos: .userInitiated).async {
         let opened: MediaReader?
         do {
-          opened = try MediaReaders.openChecked(url)
+          if url.pathExtension.lowercased() == "dovomerge" {
+            opened = ArchiveSequenceReader.openForProbe(at: url)
+          } else {
+            opened = try MediaReaders.openChecked(url)
+          }
         } catch {
           let reason = (error as? DiscError)?.message ?? "not readable"
           continuation.resume(returning: NativePlayerCanPlay(playable: false, hasVideo: true, hasAudio: true, reason: "native: \(reason)"))
@@ -71,6 +75,7 @@ public extension NativeProbe {
 
 public final class NativePlayer: NSObject {
   private let onChange: () -> Void
+  private let onRestorePip: () -> Void
 
   // Main-thread state.
   private var plan: NativeProbe.Plan?
@@ -95,6 +100,8 @@ public final class NativePlayer: NSObject {
   private var stalled = false
   private var startedOnce = false
   private var wantsPlay = false
+  private var pausedBeforeReady = false
+  private weak var timelineReader: ArchiveSequenceReader?
   private var errorCode: String?
   private var errorMessage: String?
   private var desiredRate: Float = 1
@@ -106,6 +113,10 @@ public final class NativePlayer: NSObject {
   private var pipObservation: NSKeyValueObservation?
   private var pipActive = false
   private var pipStarting = false
+  private var restoringFromPip = false
+  private var surfaceInWindow = false
+  private var pipRestoreCompletion: ((Bool) -> Void)?
+  private var resumeAfterPipRestore = false
   private var autoPip = true
   private var videoSuspended = false
   private var tick: Timer?
@@ -192,8 +203,13 @@ public final class NativePlayer: NSObject {
 
   /// [settings] are the session's (they outlive one file: what the user set before or between
   /// files applies to the next one).
-  public init(settings: NativePlayerSettings = NativePlayerSettings(), onChange: @escaping () -> Void) {
+  public init(
+    settings: NativePlayerSettings = NativePlayerSettings(),
+    onChange: @escaping () -> Void,
+    onRestorePip: @escaping () -> Void = {}
+  ) {
     self.onChange = onChange
+    self.onRestorePip = onRestorePip
     self.settings = settings
     super.init()
     displayLayer.videoGravity = .resizeAspect
@@ -213,6 +229,8 @@ public final class NativePlayer: NSObject {
   @MainActor
   public func open(_ request: NativePlayerOpenRequest, url: URL) async -> Bool {
     self.url = url
+    pausedBeforeReady = false
+    wantsPlay = request.autoplay
     loading = true
     onChange()
     let failure = DiscFailureBox()
@@ -281,6 +299,7 @@ public final class NativePlayer: NSObject {
     // then shows an event that started long before it.
     subtitleIndex = NativeSubtitleIndex.start(url: url, tracks: demuxer.tracks)
     if let subtitleIndex { subtitles.adopt(subtitleIndex) }
+    timelineReader = demuxer as? ArchiveSequenceReader
     durationNs = demuxer.durationNs
     pictureSize = plan.video.map(NativeFormats.displaySize) ?? .zero
     surface?.nativePictureSize = pictureSize
@@ -319,7 +338,11 @@ public final class NativePlayer: NSObject {
     opened = true
     startTick()
     let token = beginPreroll()
-    if request.autoplay { play() }
+    if wantsPlay && !pausedBeforeReady && !disposed {
+      play()
+    } else {
+      wantsPlay = false
+    }
     onChange()
     if prerolling { Task { @MainActor in await self.endPreroll(token, atNs: startNs) } }
     return true
@@ -605,7 +628,7 @@ public final class NativePlayer: NSObject {
     guard let url, !url.isFileURL, let subtitles, let track = subtitles.textTrackNeedingLookback,
           let videoTrack = plan?.video?.number else { return }
     DispatchQueue.global(qos: .utility).async { [weak self] in
-      guard let mkv = MediaReaders.open(url) as? MkvDemuxer else { return }
+      guard let mkv = MediaReaders.open(url) as? CoreMatroskaReader else { return }
       let clusters = mkv.cueClusters(track: videoTrack, fromNs: target - 60_000_000_000, toNs: target)
       guard let last = clusters.last else { return }
       let budget: Int64 = 16 * 1024 * 1024
@@ -649,6 +672,7 @@ public final class NativePlayer: NSObject {
   }
 
   public func play() {
+    pausedBeforeReady = false
     wantsPlay = true
     guard opened, errorCode == nil else { return }
     NativeAudioSessionGate.activate()
@@ -673,6 +697,10 @@ public final class NativePlayer: NSObject {
   }
 
   public func pause() {
+    if !restoringFromPip {
+      resumeAfterPipRestore = false
+    }
+    pausedBeforeReady = true
     wantsPlay = false
     stalled = false
     synchronizer.rate = 0
@@ -915,13 +943,27 @@ public final class NativePlayer: NSObject {
                             language: video.language))
     }
     for (track, _) in plan.audios {
-      out.append(NativePlayerTrack(id: "a\(track.number)", kind: "audio", selected: track.number == selectedAudio,
-                            title: track.name, language: track.language))
+      out.append(NativePlayerTrack(
+        id: "a\(track.number)",
+        kind: "audio",
+        selected: track.number == selectedAudio,
+        title: track.name,
+        language: track.language,
+        languageName: NativeMediaNames.localizedLanguage(track.language),
+        channelLayout: NativeMediaNames.channels(track.channels)
+      ))
     }
     let selected = subtitles?.selectedId
     for track in subtitles?.tracks ?? [] {
-      out.append(NativePlayerTrack(id: track.id, kind: "subtitle", selected: track.id == selected, title: track.title,
-                            language: track.language))
+      out.append(NativePlayerTrack(
+        id: track.id,
+        kind: "subtitle",
+        selected: track.id == selected,
+        title: track.title,
+        language: track.language,
+        languageName: NativeMediaNames.localizedLanguage(track.language),
+        isForced: track.isForced ? true : nil
+      ))
     }
     return out
   }
@@ -938,6 +980,13 @@ public final class NativePlayer: NSObject {
   private func onTick() {
     guard opened, !disposed, !castHeld else { return }
     tickCount += 1
+    if let seq = timelineReader, seq.durationNs != durationNs {
+      durationNs = seq.durationNs
+      chapterMsgs = seq.chapters.map {
+        NativePlayerChapter(startMs: $0.startNs / 1_000_000, title: $0.title)
+      }
+      onChange()
+    }
     if frameLink == nil { updateSubtitle(force: false) }
     if NativeTrace.on, tickCount % 10 == 0 {
       NativeTrace.log("tick clock=\(currentNs / 1_000_000)ms rate=\(synchronizer.rate) layer=\(displayLayer.status.rawValue) "
@@ -1038,15 +1087,45 @@ public final class NativePlayer: NSObject {
 
   // MARK: - Surface and Picture in Picture
 
-  public func attach(_ view: NativeVideoSurface, gravity value: AVLayerVideoGravity) {
+  public func attach(_ view: NativeVideoSurface, gravity value: AVLayerVideoGravity, inWindow: Bool = false) {
     displayLayer.videoGravity = value
     surface = view
+    surfaceInWindow = inWindow
     view.nativeGravity = value
     view.nativePictureSize = pictureSize
     view.showNative(displayLayer)
     if !(pipActive || pipStarting) { makePip() }
     updateSubtitle(force: true)
+    if inWindow { surfaceDidEnterWindow() }
     onChange()
+  }
+
+  public func surfaceDidEnterWindow() {
+    guard surface != nil else { return }
+    surfaceInWindow = true
+    if pipRestoreCompletion != nil {
+      finishPipRestore(true)
+    }
+    if resumeAfterPipRestore, !(pipActive || pipStarting) {
+      resumeAfterPipRestore = false
+      if !isPlaying, !ended {
+        play()
+      }
+    }
+  }
+
+  public func surfaceDidLeaveWindow() {
+    surfaceInWindow = false
+  }
+
+  public func finishPipRestore(_ restored: Bool) {
+    guard let completion = pipRestoreCompletion else { return }
+    pipRestoreCompletion = nil
+    if !restored {
+      restoringFromPip = false
+      resumeAfterPipRestore = false
+    }
+    completion(restored)
   }
 
   public func detach(_ view: NativeVideoSurface) {
@@ -1057,6 +1136,7 @@ public final class NativePlayer: NSObject {
       dropPip()
     }
     surface = nil
+    surfaceInWindow = false
     onChange()
   }
 
@@ -1562,6 +1642,10 @@ public final class NativePlayer: NSObject {
     if let decodeFailureObserver { NotificationCenter.default.removeObserver(decodeFailureObserver) }
     guard !disposed else { return }
     disposed = true
+    finishPipRestore(false)
+    resumeAfterPipRestore = false
+    pausedBeforeReady = true
+    timelineReader = nil
     subtitleIndex?.cancel()
     wantsPlay = false
     tick?.invalidate()
@@ -1627,7 +1711,21 @@ extension NativePlayer: AVPictureInPictureControllerDelegate {
   public func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
     pipStarting = false
     pipActive = false
-    if surface == nil { dropPip() }
+    let wasRestoring = restoringFromPip
+    restoringFromPip = false
+    if surface == nil {
+      dropPip()
+      if !wasRestoring {
+        resumeAfterPipRestore = false
+        pause()
+      }
+    } else {
+      if wasRestoring && resumeAfterPipRestore && !isPlaying && !ended {
+        play()
+      }
+      resumeAfterPipRestore = false
+      if pip == nil { makePip() }
+    }
     onChange()
   }
 
@@ -1635,13 +1733,22 @@ extension NativePlayer: AVPictureInPictureControllerDelegate {
     _ controller: AVPictureInPictureController,
     restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void
   ) {
-    completionHandler(true)
+    restoringFromPip = true
+    resumeAfterPipRestore = isPlaying || wantsPlay
+    if surface != nil && surfaceInWindow {
+      completionHandler(true)
+      return
+    }
+    finishPipRestore(false)
+    pipRestoreCompletion = completionHandler
+    onRestorePip()
   }
 }
 
 extension NativePlayer: AVPictureInPictureSampleBufferPlaybackDelegate {
   public func pictureInPictureController(_ controller: AVPictureInPictureController, setPlaying playing: Bool) {
     if let remote = castRemote { return playing ? remote.play() : remote.pause() }
+    if !playing && restoringFromPip { return }
     if playing { play() } else { pause() }
   }
 

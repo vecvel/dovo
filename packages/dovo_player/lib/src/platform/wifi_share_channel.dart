@@ -26,12 +26,14 @@ class AvWifiShareChannel {
     required String title,
     required String hostName,
     bool viewerControl = false,
+    bool watchTogether = false,
   }) =>
       _methods.invokeMapMethod<String, Object?>('startShare', {
         'items': items,
         'title': title,
         'hostName': hostName,
         'viewerControl': viewerControl,
+        'watchTogether': watchTogether,
       });
 
   /// Stops the share: the server, its viewers and the Bonjour record go.
@@ -40,6 +42,9 @@ class AvWifiShareChannel {
   /// The host's playback for viewers who watch together.
   Future<void> updatePlayback({required bool playing, required int positionMs, required double rate}) =>
       _methods.invokeMethod<void>('updatePlayback', {'playing': playing, 'positionMs': positionMs, 'rate': rate});
+
+  /// Enables or disables Watch together while keeping the share alive.
+  Future<void> setWatchTogether(bool active) => _methods.invokeMethod<void>('setWatchTogether', {'active': active});
 
   /// The host's answer to join request [id].
   Future<void> answerJoin(String id, {required bool allow}) =>

@@ -955,12 +955,12 @@ final v12DependencyRules = <DependencyRule>[
   DependencyRule(
     '20',
     'dovo_library',
-    'dovo_library is pure Dart (dovo_domain, sqlite3, meta, collection, crypto, path; dart:io only in lib/src/{store,import,inbox,actions,db,desktop}/)',
+    'dovo_library is pure Dart (dovo_domain, dovo_sqlite, meta, collection, crypto, path; dart:io only in lib/src/{store,import,inbox,actions,db,desktop}/)',
     (repo, pkg, report) {
-      const allowed = {'dovo_domain', 'sqlite3', 'meta', 'collection', 'crypto', 'path'};
+      const allowed = {'dovo_domain', 'dovo_sqlite', 'meta', 'collection', 'crypto', 'path'};
       const ioDirs = ['store', 'import', 'inbox', 'actions', 'db', 'desktop'];
       _onlyAllowed(pkg, allowed, report, 'rule 20');
-      _pureDevDependencies(pkg, const {'dovo_domain'}, report, 'rule 20');
+      _pureDevDependencies(pkg, const {'dovo_domain', 'dovo_sqlite'}, report, 'rule 20');
       for (final file in pkg.dartFiles) {
         final inLib = file.packagePath.startsWith('lib/');
         final ioAllowed = ioDirs.any((d) => file.packagePath.startsWith('lib/src/$d/'));
@@ -1014,11 +1014,11 @@ final v12DependencyRules = <DependencyRule>[
   DependencyRule(
     '24',
     'dovo_search',
-    'dovo_search is pure Dart (dovo_library, dovo_ai, sqlite3, meta, collection, characters)',
+    'dovo_search is pure Dart (dovo_library, dovo_ai, dovo_sqlite, meta, collection, characters)',
     (repo, pkg, report) {
-      const allowed = {'dovo_library', 'dovo_ai', 'sqlite3', 'meta', 'collection', 'characters'};
+      const allowed = {'dovo_library', 'dovo_ai', 'dovo_sqlite', 'meta', 'collection', 'characters'};
       _onlyAllowed(pkg, allowed, report, 'rule 24');
-      _pureDevDependencies(pkg, const {'dovo_library', 'dovo_ai'}, report, 'rule 24');
+      _pureDevDependencies(pkg, const {'dovo_library', 'dovo_ai', 'dovo_sqlite'}, report, 'rule 24');
       for (final file in pkg.dartFiles.where((f) => !f.packagePath.startsWith('lib/'))) {
         for (final uri in file.uris) {
           final p = packageOf(uri);

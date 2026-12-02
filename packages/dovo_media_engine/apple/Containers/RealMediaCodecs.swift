@@ -17,28 +17,9 @@ import Foundation
 enum RealMediaCodecs {
   /// The software video decoders, by codec id (merged into NativeVideoDecoders).
   static let video: [String: NativeVideoDecoders.Factory] = [
-    "V_REAL/RV10": { RealVideo12Decoder(track: $0) },
-    "V_REAL/RV20": { RealVideo12Decoder(track: $0) },
-    "V_REAL/RV30": { RealVideo34Decoder(track: $0) },
-    "V_REAL/RV40": { RealVideo34Decoder(track: $0) },
+    "V_REAL/RV10": { CoreVideoDecoder(track: $0) },
+    "V_REAL/RV20": { CoreVideoDecoder(track: $0) },
+    "V_REAL/RV30": { CoreVideoDecoder(track: $0) },
+    "V_REAL/RV40": { CoreVideoDecoder(track: $0) },
   ]
-
-  /// How a RealAudio track plays: through one of Dovo's decoders, to PCM.
-  static func audio(_ t: MediaTrack) -> NativeFormats.Audio? {
-    guard let config = t.codecPrivate, let header = RealAudioHeader.parse(config) ?? RealAudioHeader.parse(config, standalone: true) else {
-      return nil
-    }
-    let make: () -> NativePcmDecoder?
-    switch t.codecId {
-    case "A_REAL/COOK": make = { CookDecoder(header: header) }
-    case "A_REAL/ATRC": make = { Atrac3Decoder(header: header) }
-    case "A_REAL/14_4": make = { RealAudio144Decoder(header: header) }
-    case "A_REAL/28_8": make = { RealAudio288Decoder(header: header) }
-    case "A_REAL/SIPR": make = { SiproDecoder(header: header) }
-    default: return nil
-    }
-    guard let probe = make() else { return nil }
-    return NativeFormats.Audio(decoderFactory: make, passthrough: nil, sampleRate: probe.sampleRate,
-                               framesPerPacket: header.samplesPerFrame, isAac: false, delayNs: 0)
-  }
 }

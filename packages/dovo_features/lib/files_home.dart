@@ -5,7 +5,7 @@
 ///
 /// `dovo_features` never imports the app or editor packages; the app overrides the providers and
 /// connects the handlers exported here.
-library dovo_features_files_home;
+library;
 
 export 'src/library/desktop/desktop_sidebar.dart' show DesktopPhotoSidebarPane;
 export 'src/library/file_actions/file_actions.dart';
@@ -14,7 +14,7 @@ export 'src/library/filters/entry_widgets.dart' show LibraryEntryActions;
 export 'src/library/filters/filter_providers.dart' show linkedDocumentsProvider;
 export 'src/library/filters/library_filters.dart';
 export 'src/library/home/home_documents_section.dart';
-export 'src/library/home/recent_photos_tray.dart';
+export 'src/library/home/photos_tray.dart';
 export 'src/library/import/device_import.dart';
 export 'src/library/import/import_pickers.dart';
 export 'src/library/import/import_providers.dart';

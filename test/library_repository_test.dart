@@ -138,7 +138,6 @@ void main() {
       final added = await repo.addFolder('${tmp.path}/Movies/../Movies/');
       expect(added.path, join(tmp.path, 'Movies'));
       expect(added.label, 'Movies');
-      expect(added.isDevice, isFalse);
       expect(added.addedAt, isNotNull);
 
       final again = await repo.addFolder(join(tmp.path, 'Movies'), label: 'Other');
@@ -161,30 +160,20 @@ void main() {
       expect(repo.getFolders().single.label, 'films');
     });
 
-    test('device folder is only present on mobile and is listed first', () async {
+    test('getLibraryRoots returns only user-added folders on both desktop and mobile', () async {
       final desktop = await _repo();
-      expect(await desktop.getDeviceFolder(), isNull);
+      expect(await desktop.getLibraryRoots(), isEmpty);
 
-      final tmp = await Directory.systemTemp.createTemp('dovo_device_');
+      final tmp = await Directory.systemTemp.createTemp('dovo_mobile_roots_');
       addTearDown(() => tmp.delete(recursive: true));
-      final docs = Directory(join(tmp.path, 'Documents'));
       final prefs = await SharedPreferences.getInstance();
       final mobile = LibraryRepository(
         prefs,
-        storage: LibraryStorage(isMobile: true, documentsDirectory: () async => docs),
+        storage: LibraryStorage(isMobile: true, supportDirectory: () async => tmp),
       );
+      expect(await mobile.getLibraryRoots(), isEmpty);
       await mobile.addFolder('/media/films');
-
-      final device = (await mobile.getDeviceFolder())!;
-      expect(device.isDevice, isTrue);
-      expect(device.path, docs.path);
-      expect(device.label, LibraryRepository.deviceFolderLabel);
-      expect(docs.existsSync(), isTrue);
-
-      final roots = await mobile.getLibraryRoots();
-      expect(roots.map((f) => f.isDevice), [true, false]);
-      await mobile.removeFolder(docs.path);
-      expect((await mobile.getLibraryRoots()).first.isDevice, isTrue);
+      expect((await mobile.getLibraryRoots()).map((f) => f.label), ['films']);
     });
   });
 
@@ -250,8 +239,30 @@ void main() {
       expect(info.remaining, const Duration(minutes: 30));
       expect(session.getResumePosition('/a.mkv', Duration.zero), const Duration(minutes: 10));
 
+      await session.saveResumePosition('/a.mkv', const Duration(milliseconds: 500), const Duration(minutes: 40));
+      expect(session.getResumeInfo('/a.mkv'), isNotNull, reason: '< 1s leaves prior resume intact');
+
+      await session.saveResumePosition('/fresh.mkv', const Duration(milliseconds: 800), const Duration(minutes: 40));
+      expect(session.getResumeInfo('/fresh.mkv'), isNull, reason: 'under 1s is not recorded');
+
+      await session.saveResumePosition('/fresh.mkv', const Duration(seconds: 2), const Duration(seconds: 12));
+      expect(session.getResumeInfo('/fresh.mkv')!.progress, closeTo(2 / 12, 1e-9));
+
+      // Preserves near-end progress even with only a few seconds remaining.
       await session.saveResumePosition('/a.mkv', const Duration(minutes: 39, seconds: 55), const Duration(minutes: 40));
-      expect(session.getResumeInfo('/a.mkv'), isNull);
+      final nearEnd = session.getResumeInfo('/a.mkv')!;
+      expect(nearEnd.position, const Duration(minutes: 39, seconds: 55));
+      expect(nearEnd.isCompleted, isFalse);
+      expect(nearEnd.progress, closeTo(2395 / 2400, 1e-6));
+      expect(session.getResumePosition('/a.mkv', Duration.zero), const Duration(minutes: 39, seconds: 55));
+
+      // At true completion, progress stays 1.0 (for playlists/folders) while resume position is null (replays from 0:00).
+      await session.saveResumePosition('/a.mkv', const Duration(minutes: 40), const Duration(minutes: 40), completed: true);
+      final done = session.getResumeInfo('/a.mkv')!;
+      expect(done.isCompleted, isTrue);
+      expect(done.progress, 1.0);
+      expect(session.getResumePosition('/a.mkv', const Duration(minutes: 40)), isNull);
+      expect(session.getResumePosition('/a.mkv', Duration.zero), isNull);
     });
   });
 

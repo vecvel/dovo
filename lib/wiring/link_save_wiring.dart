@@ -16,14 +16,16 @@ import 'dart:io' show Directory, Platform;
 
 import 'package:dovo_data/dovo_data.dart' show AppStorage;
 import 'package:dovo_downloads/dovo_downloads.dart';
+import 'package:dovo_features/links.dart' show BackgroundDownloadPlatformPort, backgroundDownloadPlatformProvider;
 import 'package:dovo_features/player_actions.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 
 /// [LinkDownloadPort] over the dovo_downloads plugin.
 final class NativeLinkDownloadPort implements LinkDownloadPort {
   /// A port whose downloads land in [stagingDirectory]; [plugin] is a test seam.
-  NativeLinkDownloadPort({required this.stagingDirectory, DovoDownloads? plugin}) : plugin = plugin ?? DovoDownloads();
+  NativeLinkDownloadPort({required this.stagingDirectory, this.allowsInsecureLinks = false, DovoDownloads? plugin})
+      : plugin = plugin ?? DovoDownloads();
 
   /// The plugin.
   final DovoDownloads plugin;
@@ -31,10 +33,8 @@ final class NativeLinkDownloadPort implements LinkDownloadPort {
   @override
   final String stagingDirectory;
 
-  /// App Transport Security blocks plain http (Info.plist has no exceptions), so only https
-  /// links are offered.
   @override
-  bool get allowsInsecureLinks => false;
+  final bool allowsInsecureLinks;
 
   Stream<LinkSaveEvent>? _events;
 
@@ -70,6 +70,7 @@ final class NativeLinkDownloadPort implements LinkDownloadPort {
         LinkDownloadFailed(:final id, :final reason, :final statusCode) =>
           LinkSaveFailedEvent(id, failureOf(reason), statusCode: statusCode),
         LinkDownloadCancelled(:final id) => LinkSaveCancelledEvent(id),
+        LinkDownloadExternalAction(:final id) => LinkSaveCancelledEvent(id),
       };
 
   /// The dovo_features failure for a plugin failure.
@@ -82,17 +83,74 @@ final class NativeLinkDownloadPort implements LinkDownloadPort {
       };
 }
 
+final class _NativeBackgroundDownloadPlatformPort
+    implements BackgroundDownloadPlatformPort {
+  _NativeBackgroundDownloadPlatformPort(this._plugin);
+
+  final DovoDownloads _plugin;
+
+  @override
+  Future<void> beginActivity({
+    required String id,
+    required String title,
+    int? totalBytes,
+  }) =>
+      _plugin.beginActivity(id: id, title: title, totalBytes: totalBytes);
+
+  @override
+  Future<void> updateActivity({
+    required String id,
+    required String title,
+    required int receivedBytes,
+    int? totalBytes,
+  }) =>
+      _plugin.updateActivity(
+        id: id,
+        title: title,
+        receivedBytes: receivedBytes,
+        totalBytes: totalBytes,
+      );
+
+  @override
+  Future<void> endActivity({
+    required String id,
+    required String title,
+    String? destinationPath,
+    bool completed = false,
+    bool failed = false,
+    bool cancelled = false,
+  }) =>
+      _plugin.endActivity(
+        id: id,
+        title: title,
+        destinationPath: destinationPath,
+        completed: completed,
+        failed: failed,
+        cancelled: cancelled,
+      );
+
+  @override
+  Stream<String> get cancelRequests => _plugin.events
+      .where((e) => e is LinkDownloadExternalAction && e.action == 'cancel')
+      .map((e) => e.id);
+
+  @override
+  Stream<String> get openRequests => _plugin.events
+      .where((e) => e is LinkDownloadExternalAction && e.action == 'open')
+      .map((e) => e.id);
+}
+
 /// The staging directory under the application-support directory [support].
 String linkSaveStagingIn(String support) {
   final sep = Platform.pathSeparator;
   return '$support${sep}dovo${sep}link_saves${sep}files';
 }
 
-/// The link-save overrides: on iOS ([platform], default this device) the native port; nothing
-/// elsewhere. [supportDirectory] is a test seam (default: the app's support directory).
+/// The link-save overrides: on iOS & Android ([platform], default this device) the native ports;
+/// nothing elsewhere. [supportDirectory] is a test seam (default: the app's support directory).
 Future<List<Override>> linkSaveOverrides({TargetPlatform? platform, String? supportDirectory, DovoDownloads? plugin}) async {
   final target = platform ?? defaultTargetPlatform;
-  if (kIsWeb || target != TargetPlatform.iOS) return const [];
+  if (kIsWeb || (target != TargetPlatform.iOS && target != TargetPlatform.android)) return const [];
   String support;
   if (supportDirectory != null) {
     support = supportDirectory;
@@ -110,5 +168,17 @@ Future<List<Override>> linkSaveOverrides({TargetPlatform? platform, String? supp
   } on Object {
     return const [];
   }
-  return [linkDownloadPortProvider.overrideWithValue(NativeLinkDownloadPort(stagingDirectory: staging, plugin: plugin))];
+  final resolvedPlugin = plugin ?? DovoDownloads();
+  return [
+    linkDownloadPortProvider.overrideWithValue(
+      NativeLinkDownloadPort(
+        stagingDirectory: staging,
+        allowsInsecureLinks: target == TargetPlatform.android,
+        plugin: resolvedPlugin,
+      ),
+    ),
+    backgroundDownloadPlatformProvider.overrideWithValue(
+      _NativeBackgroundDownloadPlatformPort(resolvedPlugin),
+    ),
+  ];
 }

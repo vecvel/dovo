@@ -89,8 +89,11 @@ Future<bool> restoreUnsavedChanges(WidgetRef ref, ProjectId id, RecoverableSessi
     if (e is Error) rethrow;
     debugPrint('[Recovery] Restore failed: ${e.runtimeType}');
   } finally {
-    // A fresh controller opens whatever the store has now.
-    ref.invalidate(editorControllerProvider(id));
+    // Reopen cleanly on whatever the store has now (in Riverpod 3, invalidate reuses the
+    // Notifier instance after ref.onDispose, so reopen the active controller directly).
+    if (ref.context.mounted) {
+      await editor.open();
+    }
   }
   return restored;
 }

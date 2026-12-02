@@ -764,14 +764,14 @@ void main() {
       final c = container.read(editorControllerProvider(id).notifier);
       expect(container.read(editorSessionProvider(id)), same(c.session));
       await Future<void>.delayed(Duration.zero);
-      expect(container.exists(editorControllerProvider(id)), isTrue, reason: 'keepAlive while open');
+      expect(container.read(editorControllerProvider(id).exists), isTrue, reason: 'keepAlive while open');
       await c.open();
       expect(c.state.phase, EditorPhase.ready);
       expect(container.read(editorControllerProvider(id)).project!.name, 'Provider');
       await c.close();
       await Future<void>.delayed(Duration.zero);
       await Future<void>.delayed(Duration.zero);
-      expect(container.exists(editorControllerProvider(id)), isFalse);
+      expect(container.read(editorControllerProvider(id).exists), isFalse);
       expect(h.repository.calls, contains('close:$id'));
     });
 

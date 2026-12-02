@@ -339,13 +339,13 @@ Future<_App> _pumpApp(WidgetTester tester, double textScale) async {
         openThumbnails: (_) async => throw const FileSystemException('no thumbnails in tests'),
         observeLifecycle: false,
       )))!;
-  final container = ProviderContainer(overrides: [
+  final container = ProviderContainer(overrides: mergeTestOverrides([
     ...env.overrides,
     ...runtime.overrides,
     documentViewerSetupProvider.overrideWithValue(_viewers()),
     linkedDocumentWalkerProvider.overrideWithValue((_) async => [linked]),
     linkedDocumentsProvider.overrideWithValue([linked]),
-  ]);
+  ]));
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const DovoApp()));

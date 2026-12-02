@@ -48,8 +48,21 @@ final previewTextEngineProvider = Provider<TextLayoutEngine>((ref) {
 /// The review panel's ghost preview of a suggestion for a project (AIS-16, AI_STUDIO_PLAN U8): when
 /// set, the text overlay paints this project instead of the shown one. Overlay-only: it never
 /// reaches EditorState, history or PlanSync. Set it back to null to end the preview.
-final previewGhostProjectProvider =
-    StateProvider.autoDispose.family<EditProject?, ProjectId>((ref, id) => null, name: 'previewGhostProjectProvider');
+final previewGhostProjectProvider = NotifierProvider.autoDispose.family<_PreviewGhostProjectNotifier, EditProject?, ProjectId>(
+  _PreviewGhostProjectNotifier.new,
+  name: 'previewGhostProjectProvider',
+);
+
+class _PreviewGhostProjectNotifier extends Notifier<EditProject?> {
+  _PreviewGhostProjectNotifier(this.id);
+
+  final ProjectId id;
+
+  @override
+  EditProject? build() => null;
+
+  void set(EditProject? value) => state = value;
+}
 
 /// Text items and subtitle cues over the preview (D-05).
 class TextOverlayLayer extends ConsumerStatefulWidget {

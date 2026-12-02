@@ -53,10 +53,10 @@ class DovoPrimaryActionCard extends StatelessWidget {
         child: Row(
           children: [
             SizedBox.square(
-              dimension: 40,
+              dimension: DovoControlSizes.md,
               child: DecoratedBox(
                 decoration: const ShapeDecoration(color: Color(0x33FFFFFF), shape: CircleBorder()),
-                child: DovoIcon(icon, size: 24, color: DovoColors.textPrimary),
+                child: DovoIcon(icon, size: DovoIconSizes.xxl, color: DovoColors.textPrimary),
               ),
             ),
             const SizedBox(width: DovoSpacing.md),
@@ -81,7 +81,7 @@ class DovoPrimaryActionCard extends StatelessWidget {
                 ],
               ),
             ),
-            const DovoIcon(DovoIcons.chevronRight, size: 22, color: Color(0xD9FFFFFF)),
+            const DovoIcon(DovoIcons.chevronRight, size: DovoIconSizes.xl, color: Color(0xD9FFFFFF)),
           ],
         ),
       ),

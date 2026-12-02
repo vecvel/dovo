@@ -75,6 +75,17 @@ final class AvPlayerHostApiImpl: NSObject, AvPlayerHostApi, AvStateSink {
     Task { @MainActor in try? await api.onState(state: state) }
   }
 
+  func restorePip(playerId: Int64, onFailure: @escaping () -> Void) {
+    let api = flutterApi
+    Task { @MainActor in
+      do {
+        try await api.onRestorePip(playerId: playerId)
+      } catch {
+        onFailure()
+      }
+    }
+  }
+
   // MARK: AvPlayerHostApi
 
   @MainActor

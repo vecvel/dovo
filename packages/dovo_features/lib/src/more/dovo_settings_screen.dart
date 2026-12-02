@@ -262,7 +262,7 @@ class ProfileCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final profile = ref.watch(profileProvider).valueOrNull ?? UserProfile.empty;
+    final profile = ref.watch(profileProvider).value ?? UserProfile.empty;
     final empty = profile.isEmpty;
     final name = profile.name.isNotEmpty ? profile.name : null;
     final detail = profile.email.isNotEmpty ? profile.email : (profile.phone.isNotEmpty ? profile.phone : null);

@@ -11,7 +11,7 @@
 
 #include <string.h>
 
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
 #include <arm_neon.h>
 
 static inline uint32_t load32(const void *p) {

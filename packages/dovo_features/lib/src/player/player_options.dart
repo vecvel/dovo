@@ -109,22 +109,29 @@ String? sleepTimerStatus(SleepTimerState state, DateTime now) {
   }
 }
 
-class PlayerSleepTimer extends StateNotifier<SleepTimerState> {
-  PlayerSleepTimer(this._ref, {DateTime Function()? clock})
-      : _clock = clock ?? DateTime.now,
-        super(SleepTimerState.off);
+class PlayerSleepTimer extends Notifier<SleepTimerState> {
+  PlayerSleepTimer({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
 
-  final Ref _ref;
   final DateTime Function() _clock;
   Timer? _timer;
 
+  @override
+  SleepTimerState build() {
+    ref.listen<bool>(playerControllerProvider.select((s) => s.isEnded), (_, ended) {
+      if (ended) videoEnded();
+    });
+    ref.onDispose(() => _timer?.cancel());
+    return SleepTimerState.off;
+  }
+
   bool get isOn => state.isOn;
+  bool get isMounted => ref.mounted;
 
   /// Applies a [sleepTimerChoices] value.
   void choose(int choice) {
     _timer?.cancel();
     _timer = null;
-    final queueCtrl = _ref.read(queueControllerProvider.notifier);
+    final queueCtrl = ref.read(queueControllerProvider.notifier);
     if (state.kind == SleepTimerKind.endOfVideo && choice != -1) queueCtrl.setStopAfterCurrent(false);
     if (choice == 0) {
       state = SleepTimerState.off;
@@ -140,8 +147,9 @@ class PlayerSleepTimer extends StateNotifier<SleepTimerState> {
 
   void _fire() {
     _timer = null;
+    if (!ref.mounted) return;
     state = SleepTimerState.off;
-    unawaited(_ref.read(playerControllerProvider.notifier).pause());
+    unawaited(ref.read(playerControllerProvider.notifier).pause());
   }
 
   /// The video ended while "end of video" was set: the queue stopped there; the timer is done.
@@ -149,42 +157,33 @@ class PlayerSleepTimer extends StateNotifier<SleepTimerState> {
     if (state.kind != SleepTimerKind.endOfVideo) return;
     state = SleepTimerState.off;
   }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
 }
 
-final playerSleepTimerProvider = StateNotifierProvider<PlayerSleepTimer, SleepTimerState>((ref) {
-  final timer = PlayerSleepTimer(ref);
-  ref.listen<bool>(playerControllerProvider.select((s) => s.isEnded), (_, ended) {
-    if (ended) timer.videoEnded();
-  });
-  return timer;
-});
+final playerSleepTimerProvider = NotifierProvider<PlayerSleepTimer, SleepTimerState>(PlayerSleepTimer.new);
 
 // ---- Background playback
 
 const String playerBackgroundAudioKey = 'dovo.player.backgroundAudio';
 
 /// Keeps the sound playing when the app goes to the background, on by default (off: the player pauses).
-class PlayerBackgroundAudio extends StateNotifier<bool> {
+class PlayerBackgroundAudio extends Notifier<bool> {
   PlayerBackgroundAudio({Future<SharedPreferences> Function()? prefs})
-      : _prefs = prefs ?? SharedPreferences.getInstance,
-        super(true) {
-    unawaited(_load());
-  }
+      : _prefs = prefs ?? SharedPreferences.getInstance;
 
   final Future<SharedPreferences> Function() _prefs;
   bool _touched = false;
+
+  @override
+  bool build() {
+    unawaited(_load());
+    return true;
+  }
 
   Future<void> _load() async {
     try {
       // On unless the user turned it off (owner 2026-11-23: leaving the app keeps the sound).
       final saved = (await _prefs()).getBool(playerBackgroundAudioKey) ?? true;
-      if (mounted && !_touched) state = saved;
+      if (ref.mounted && !_touched) state = saved;
     } on Object {
       // No preferences (a test without mocks): stays on.
     }
@@ -201,7 +200,7 @@ class PlayerBackgroundAudio extends StateNotifier<bool> {
   }
 }
 
-final playerBackgroundAudioProvider = StateNotifierProvider<PlayerBackgroundAudio, bool>((ref) => PlayerBackgroundAudio());
+final playerBackgroundAudioProvider = NotifierProvider<PlayerBackgroundAudio, bool>(PlayerBackgroundAudio.new);
 
 // ---- Picture in Picture automatically (HYB-03)
 
@@ -210,17 +209,22 @@ const String playerAutoPipKey = 'dovo.player.autoPip';
 /// Starts Picture in Picture by itself when the app goes to the background while a video plays on
 /// AVPlayer (iOS hybrid player). On by default; the choice goes to the engine at once and again
 /// once the saved one has loaded.
-class PlayerAutoPip extends StateNotifier<bool> {
-  PlayerAutoPip({required Future<void> Function(bool on) apply, Future<SharedPreferences> Function()? prefs})
-      : _apply = apply,
-        _prefs = prefs ?? SharedPreferences.getInstance,
-        super(true) {
-    unawaited(_load());
-  }
+class PlayerAutoPip extends Notifier<bool> {
+  PlayerAutoPip({Future<void> Function(bool on)? apply, Future<SharedPreferences> Function()? prefs})
+      : _overrideApply = apply,
+        _prefs = prefs ?? SharedPreferences.getInstance;
 
-  final Future<void> Function(bool on) _apply;
+  final Future<void> Function(bool on)? _overrideApply;
+  late Future<void> Function(bool on) _apply;
   final Future<SharedPreferences> Function() _prefs;
   bool _touched = false;
+
+  @override
+  bool build() {
+    _apply = _overrideApply ?? ref.watch(playbackEngineProvider).setAutoPictureInPicture;
+    unawaited(_load());
+    return true;
+  }
 
   Future<void> _load() async {
     var saved = true;
@@ -229,7 +233,7 @@ class PlayerAutoPip extends StateNotifier<bool> {
     } on Object {
       // No preferences (a test without mocks): stays on.
     }
-    if (!mounted || _touched) return;
+    if (!ref.mounted || _touched) return;
     state = saved;
     await _send(saved);
   }
@@ -254,10 +258,7 @@ class PlayerAutoPip extends StateNotifier<bool> {
   }
 }
 
-final playerAutoPipProvider = StateNotifierProvider<PlayerAutoPip, bool>((ref) {
-  final engine = ref.watch(playbackEngineProvider);
-  return PlayerAutoPip(apply: engine.setAutoPictureInPicture);
-});
+final playerAutoPipProvider = NotifierProvider<PlayerAutoPip, bool>(PlayerAutoPip.new);
 
 // ---- Save frame
 

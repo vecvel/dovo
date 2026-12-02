@@ -28,10 +28,22 @@ class _Port implements PlayerSystemPort {
   bool get supportsBackgroundAudio => true;
 
   @override
+  bool get supportsSystemVolume => false;
+
+  @override
   Future<double?> brightness() async => null;
 
   @override
   Future<void> setBrightness(double value) async {}
+
+  @override
+  Future<double?> systemVolume() async => null;
+
+  @override
+  Future<void> setSystemVolume(double value) async {}
+
+  @override
+  Stream<double> get systemVolumes => const Stream.empty();
 
   @override
   Future<void> activate() async {}

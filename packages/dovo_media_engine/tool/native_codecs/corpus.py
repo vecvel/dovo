@@ -44,7 +44,8 @@ CLAIMED_CODECS = set(CODECS.values()) | {
     "vc1", "wmv3", "wmv1", "wmv2", "msmpeg4v3", "aac_latm", "wmav1", "wmav2", "wmapro", "wmalossless",
     "wmavoice", "dvd_subtitle", "ssa",
 }
-# Decoders meant to match the reference sample for sample / pixel for pixel.
+# Decoders meant to match the reference sample for sample / pixel for pixel: any differing sample
+# or picture count is a mismatch.
 EXACT_AUDIO = {"dts", "truehd", "wmalossless", "flac", "alac", "opus"}
 EXACT_VIDEO = {"vp8", "vp9", "theora", "vc1", "wmv3"}
 
@@ -153,8 +154,10 @@ def parse(lines):
 def planes(name, w, h):
     """Luma and chroma plane sizes of a planar layout name (yuv420p, yuv422p16le...)."""
     sub = name[3:6]
-    # Chroma: full width for 4:4:4 and 4:4:0, half height for 4:2:0 and 4:4:0.
-    cw, ch = (w if sub in ("444", "440") else (w + 1) // 2), ((h + 1) // 2 if sub in ("420", "440") else h)
+    # Chroma: full width for 4:4:4 and 4:4:0, quarter width for 4:1:1 and 4:1:0, else half;
+    # quarter height for 4:1:0, half height for 4:2:0 and 4:4:0, else full.
+    cw = w if sub in ("444", "440") else ((w + 3) // 4 if sub in ("411", "410") else (w + 1) // 2)
+    ch = (h + 3) // 4 if sub == "410" else ((h + 1) // 2 if sub in ("420", "440") else h)
     return sub, cw, ch
 
 
@@ -391,7 +394,8 @@ def check_file(args, path):
                     ref_frames = oracle_frames(target, index)
                     if ref_frames is not None and frames != ref_frames:
                         text = f"{label} frames {frames} vs {ref_frames}"
-                        (problems if abs(frames - ref_frames) > max(2, ref_frames // 50) else notes).append(text)
+                        drift = abs(frames - ref_frames) > max(2, ref_frames // 50)
+                        (problems if drift or name in EXACT_VIDEO else notes).append(text)
                     if int(v.get("backwards", 0)):
                         notes.append(f"{label} {v['backwards']} pictures out of order")
                     layout = v.get("layout", "-")
@@ -399,8 +403,8 @@ def check_file(args, path):
                         q = psnr_video(target, index, layout, os.path.join(dump, f"v{number}.yuv"), int(v["dumped"]))
                         if q:
                             text = f"{label} " + ("exact" if q["exact"] else f"psnr {q['mean']:.1f}/{q['min']:.1f}dB") + f" over {q['frames']}"
-                            floor = 60 if name in EXACT_VIDEO else 30
-                            (problems if q["mean"] < floor else notes).append(text)
+                            wrong = not q["exact"] if name in EXACT_VIDEO else q["mean"] < 30
+                            (problems if wrong else notes).append(text)
                 if kind == "audio" and number in info["audio"]:
                     a = info["audio"][number]
                     own = a.get("own") == "true"

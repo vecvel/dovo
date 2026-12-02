@@ -36,6 +36,7 @@ import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_pdf/dovo_pdf.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -246,7 +247,7 @@ void main() {
       VoidCallback? onSeeAllProjects,
     }) async {
       useSurface(tester, const TestSurface(Size(390, 844), 1.0));
-      final container = ProviderContainer(overrides: [
+      final container = ProviderContainer(overrides: mergeTestOverrides([
         ...env.overrides,
         libraryStoreProvider.overrideWithValue(lib.store),
         importStagingDirectoryProvider.overrideWithValue(staging.path),
@@ -254,7 +255,7 @@ void main() {
         homeProjectsClockProvider.overrideWithValue(() => lib.now),
         ...editHubOverrides(),
         ...overrides,
-      ]);
+      ]));
       addTearDown(container.dispose);
       await tester.pumpWidget(UncontrolledProviderScope(
         container: container,
@@ -328,14 +329,17 @@ void main() {
       final newCard = find.descendant(of: video, matching: find.byKey(EditHubKeys.newProject));
       expect(newCard, findsOneWidget);
       expect(find.byType(HomeProjectCard), findsNothing, reason: 'no horizontal card row any more');
+      await tester.tap(newCard);
+      await tester.pump();
+      expect(created, 1);
+      final list = find.descendant(of: find.byKey(const PageStorageKey('edit-hub-list-home')), matching: find.byType(Scrollable)).first;
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('edit-hub-recent-project-p2')), 200, scrollable: list);
+      await pumpFrames(tester, count: 2);
       final rows = [for (var i = 0; i < 3; i++) find.descendant(of: recent, matching: find.byKey(ValueKey('edit-hub-recent-project-p$i')))];
       for (final r in rows) {
         expect(r, findsOneWidget);
       }
       expect(tester.getTopLeft(rows[0]).dy, lessThan(tester.getTopLeft(rows[1]).dy));
-      await tester.tap(newCard);
-      await tester.pump();
-      expect(created, 1);
       await tester.ensureVisible(rows[1]);
       await pumpFrames(tester);
       await tester.tap(rows[1]);

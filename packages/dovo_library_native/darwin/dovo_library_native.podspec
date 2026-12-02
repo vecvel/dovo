@@ -20,10 +20,11 @@ Pod::Spec.new do |s|
   s.osx.dependency 'FlutterMacOS'
   s.ios.deployment_target = '15.0'
   s.osx.deployment_target = '10.15'
-  s.frameworks       = 'Photos', 'ImageIO', 'PDFKit'
+  s.frameworks       = 'Photos', 'ImageIO', 'PDFKit', 'Vision'
   s.ios.frameworks   = 'PhotosUI', 'UIKit'
   s.osx.frameworks   = 'Cocoa'
   s.weak_frameworks  = 'UniformTypeIdentifiers'
+  s.ios.weak_frameworks = 'VisionKit'
   s.swift_version    = '5.0'
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES' }
   # Required-reason API declaration (file timestamps, C617.1) in its own resource bundle (FIX-S2R-1).

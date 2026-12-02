@@ -13,6 +13,7 @@ export 'src/link_downloads.dart'
         DovoDownloads,
         LinkDownloadCancelled,
         LinkDownloadEvent,
+        LinkDownloadExternalAction,
         LinkDownloadFailed,
         LinkDownloadFailure,
         LinkDownloadFinished,

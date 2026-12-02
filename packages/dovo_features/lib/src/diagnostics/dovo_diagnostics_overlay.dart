@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,11 +8,12 @@ import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import '../controllers/providers.dart';
 import '../player/dovo_player_actions.dart';
+import '../tools/media_tool_format.dart';
 
 /// "Stats for Nerds", the body of the player's stats bottom sheet (the sheet gives the title,
-/// close button, scroll and safe areas). Live: only the rows rebuild as the stats tick, so the
-/// sheet's scroll position and layout stay put.
-class DovoDiagnosticsOverlay extends ConsumerWidget {
+/// close button, scroll and safe areas). General file rows appear first above the live stream and
+/// codec metrics. Live: only the rows rebuild as the stats tick, so scroll position stays put.
+class DovoDiagnosticsOverlay extends ConsumerStatefulWidget {
   const DovoDiagnosticsOverlay({super.key});
 
   static const String _unknown = '—';
@@ -48,7 +52,36 @@ class DovoDiagnosticsOverlay extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DovoDiagnosticsOverlay> createState() => _DovoDiagnosticsOverlayState();
+}
+
+class _DovoDiagnosticsOverlayState extends ConsumerState<DovoDiagnosticsOverlay> {
+  String? _statPath;
+  FileStat? _fileStat;
+
+  void _ensureFileStat(MediaSource? source) {
+    final path = _localFilePath(source);
+    if (path == _statPath) return;
+    _statPath = path;
+    _fileStat = null;
+    if (path == null || kIsWeb) return;
+    try {
+      final stat = File(path).statSync();
+      if (stat.type != FileSystemEntityType.notFound) _fileStat = stat;
+    } on FileSystemException {
+      _fileStat = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final source = ref.watch(playerControllerProvider.select((s) => s.currentSource));
+    final media = ref.watch(playerControllerProvider.select((s) => s.currentMediaRef));
+    final duration = ref.watch(playerControllerProvider.select((s) => s.duration));
+    _ensureFileStat(source);
+
+    final generalRows = _generalRows(source: source, media: media, duration: duration, stat: _fileStat);
+
     void copyReport() {
       Clipboard.setData(ClipboardData(text: diagnosticsReport(ref.read(playerControllerProvider))));
       showPlayerToast(context, 'Diagnostics copied to clipboard', kind: DovoToastKind.success);
@@ -58,13 +91,18 @@ class DovoDiagnosticsOverlay extends ConsumerWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (generalRows.isNotEmpty) ...[
+          for (final (label, value, maxLines) in generalRows)
+            _StatRow(label: label, value: value, valueMaxLines: maxLines),
+          const Divider(height: DovoSpacing.md, thickness: 1, color: DovoColors.border),
+        ],
         Consumer(
           builder: (context, ref, _) {
             final stats = ref.watch(playerControllerProvider.select((s) => s.stats));
             return Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [for (final (label, value) in _rows(stats)) _StatRow(label: label, value: value)],
+              children: [for (final (label, value) in DovoDiagnosticsOverlay._rows(stats)) _StatRow(label: label, value: value)],
             );
           },
         ),
@@ -79,6 +117,64 @@ class DovoDiagnosticsOverlay extends ConsumerWidget {
       ],
     );
   }
+}
+
+List<(String, String, int)> _generalRows({
+  required MediaSource? source,
+  required MediaRef? media,
+  required Duration duration,
+  required FileStat? stat,
+}) {
+  final fileName = _fullFileName(source, media);
+  final host = _linkHost(source);
+  final totalDuration = duration > Duration.zero ? duration : (media?.duration ?? Duration.zero);
+  return <(String, String, int)>[
+    if (fileName != null) ('Name', fileName, 6),
+    if (host != null) ('Host', host, 1),
+    if (stat != null && stat.size >= 0) ('Size', '${formatDataSize(stat.size)} (${formatThousands(stat.size)} bytes)', 1),
+    if (stat != null && stat.size >= 0) ('Modified', formatDateTime(stat.modified), 1),
+    if (totalDuration > Duration.zero) ('Duration', formatPlaybackDuration(totalDuration), 1),
+  ];
+}
+
+String? _localFilePath(MediaSource? source) {
+  if (source == null) return null;
+  final raw = source.uri.trim();
+  if (raw.isEmpty) return null;
+  final uri = Uri.tryParse(raw);
+  final scheme = (_linkScheme.firstMatch(raw)?.group(1) ?? uri?.scheme ?? '').toLowerCase();
+  if (scheme.length > 1 && scheme != 'file') return null;
+  if (scheme == 'file' && uri != null) {
+    try {
+      return uri.toFilePath();
+    } on UnsupportedError {
+      return uri.path;
+    }
+  }
+  return raw;
+}
+
+String? _linkHost(MediaSource? source) {
+  if (source == null) return null;
+  final raw = source.uri.trim();
+  final uri = Uri.tryParse(raw);
+  final scheme = (_linkScheme.firstMatch(raw)?.group(1) ?? uri?.scheme ?? '').toLowerCase();
+  if (scheme.length <= 1 || scheme == 'file' || scheme == 'content') return null;
+  final host = uri?.host.toLowerCase() ?? '';
+  return host.isEmpty ? null : host;
+}
+
+String? _fullFileName(MediaSource? source, MediaRef? media) {
+  if (source != null) {
+    final label = diagnosticsMediaLabel(source);
+    const fileSuffix = ' (file)';
+    if (label.endsWith(fileSuffix)) {
+      final name = label.substring(0, label.length - fileSuffix.length);
+      if (name != DovoDiagnosticsOverlay._unknown && name.isNotEmpty) return name;
+    }
+  }
+  final title = media?.title.trim() ?? '';
+  return title.isEmpty ? null : title;
 }
 
 /// The text Stats › Copy report puts on the clipboard: the stats rows and what plays, named
@@ -132,16 +228,18 @@ String diagnosticsMediaLabel(MediaSource? source) {
 final RegExp _linkScheme = RegExp(r'^([a-zA-Z][a-zA-Z0-9+.-]+)://');
 
 class _StatRow extends StatelessWidget {
-  const _StatRow({required this.label, required this.value});
+  const _StatRow({required this.label, required this.value, this.valueMaxLines = 1});
 
   final String label;
   final String value;
+  final int valueMaxLines;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 140),
@@ -151,7 +249,7 @@ class _StatRow extends StatelessWidget {
           Expanded(
             child: Text(
               value,
-              maxLines: 1,
+              maxLines: valueMaxLines,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.end,
               style: const TextStyle(

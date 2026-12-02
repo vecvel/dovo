@@ -96,7 +96,9 @@ void main() {
           .allMatches(body.substring(0, body.indexOf('const MediaRef(')))) m[1]!,
     };
     expect(declared, isNotEmpty);
-    expect(_fields.keys.toSet(), declared);
+    // recordHistory is per play (false for temporary copies and archive streams); library items are
+    // stored files, so the bridge always gives the default (true) and does not carry it.
+    expect(_fields.keys.toSet(), declared.difference(const {'recordHistory'}));
   });
 
   test('fromMediaRef maps fields and the 1.2.0 extras', () {

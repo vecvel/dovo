@@ -12,6 +12,9 @@
 // for later requests. Nothing is logged (rule 30).
 
 import Foundation
+#if canImport(DovoMediaEngineKernels)
+import DovoMediaEngineKernels
+#endif
 
 final class NativeShareZip {
   /// One file in the archive.

@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:dovo_data/dovo_data.dart' show LibraryStorage;
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
@@ -68,11 +67,12 @@ class _DovoFolderScreenState extends ConsumerState<DovoFolderScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.watch(libraryControllerProvider.select((s) => s.recent));
     final listingAsync = ref.watch(folderListingProvider(widget.path));
     final roots = ref.watch(libraryControllerProvider.select((s) => s.roots));
     final root = _rootFor(widget.path, roots);
     final isRoot = root != null && _samePath(root.path, widget.path);
-    final listing = listingAsync.valueOrNull;
+    final listing = listingAsync.value;
 
     return DovoRefreshOnReturn(
       onReturn: _reload,
@@ -100,7 +100,7 @@ class _DovoFolderScreenState extends ConsumerState<DovoFolderScreen> {
                 actions: [_tryAgainButton()],
               ),
             ),
-            data: (listing) => _body(context, listing, root, isDevice: isRoot && root.isDevice),
+            data: (listing) => _body(context, listing, root),
           ),
         ),
       ),
@@ -110,7 +110,7 @@ class _DovoFolderScreenState extends ConsumerState<DovoFolderScreen> {
   Widget _tryAgainButton() =>
       DovoButton.secondary(label: 'Try again', icon: DovoIcons.refresh, onPressed: _reload);
 
-  Widget _body(BuildContext context, DirectoryListing listing, LibraryFolder? root, {required bool isDevice}) {
+  Widget _body(BuildContext context, DirectoryListing listing, LibraryFolder? root) {
     if (listing.hasError) {
       return SafeArea(
         bottom: false,
@@ -127,9 +127,9 @@ class _DovoFolderScreenState extends ConsumerState<DovoFolderScreen> {
       return SafeArea(
         bottom: false,
         child: DovoEmptyState(
-          icon: isDevice ? DovoIcons.device : DovoIcons.folderOpen,
-          title: isDevice ? 'No videos on this device yet' : 'No videos here',
-          message: _emptyMessage(context, isDevice: isDevice),
+          icon: DovoIcons.folderOpen,
+          title: 'No videos here',
+          message: 'This folder has no videos or subfolders.',
           actions: [
             DovoButton.secondary(label: 'Refresh', icon: DovoIcons.refresh, onPressed: _reload),
           ],
@@ -160,7 +160,7 @@ class _DovoFolderScreenState extends ConsumerState<DovoFolderScreen> {
                     if (crumbs.length > 1) ...[
                       _Breadcrumbs(
                         crumbs: crumbs,
-                        rootIcon: root?.isDevice == true ? DovoIcons.device : DovoIcons.folderVideo,
+                        rootIcon: DovoIcons.folderVideo,
                         onTap: widget.onJumpToFolder ?? widget.onOpenFolder,
                       ),
                       const SizedBox(height: DovoSpacing.md),
@@ -252,54 +252,54 @@ class _DovoFolderScreenState extends ConsumerState<DovoFolderScreen> {
 
   Widget _mediaRow(List<MediaRef> media, int index) {
     final item = media[index];
-    final resume = ref.read(libraryControllerProvider.notifier).resumeInfoFor(item);
-    return DovoLibraryRow(
-      leading: const DovoIconTile(DovoIcons.video),
-      title: item.title,
-      titleMaxLines: 2,
-      badge: episodeLabel(item),
-      subtitle: mediaSubtitle(item, resume, exists: true, fallback: fileExtensionLabel(item.pathOrUri)),
-      progress: resume?.progress,
-      onTap: () => _play(media, startIndex: index),
-      trailing: DovoMenuIconTrigger(
-        icon: DovoIcons.more,
-        tooltip: 'More',
-        entries: [
-          DovoMenuItem(
-            label: 'Play',
-            icon: DovoIcons.play,
-            onTap: () => _play(media, startIndex: index),
+    return Consumer(
+      builder: (context, ref, _) {
+        final stored = ref.read(libraryControllerProvider.notifier).resumeInfoFor(item);
+        final resume = watchMediaResume(ref, item, stored: stored);
+        return DovoLibraryRow(
+          leading: const DovoIconTile(DovoIcons.video),
+          title: item.title,
+          titleMaxLines: 2,
+          badge: episodeLabel(item),
+          subtitle: mediaSubtitle(item, resume, exists: true, fallback: fileExtensionLabel(item.pathOrUri)),
+          onTap: () => _play(media, startIndex: index),
+          trailing: DovoMediaMoreButton(
+            progress: resume?.progressWithFallback(item.duration),
+            entries: [
+              DovoMenuItem(
+                label: 'Play',
+                icon: DovoIcons.play,
+                onTap: () => _play(media, startIndex: index),
+              ),
+              DovoMenuItem(
+                label: 'Play next',
+                icon: DovoIcons.playNext,
+                onTap: () => _playNext(item),
+              ),
+              DovoMenuItem(
+                label: 'Add to queue',
+                icon: DovoIcons.addToQueue,
+                onTap: () => _addToQueue(item),
+              ),
+              if (resume != null && resume.progressWithFallback(item.duration) > 0)
+                DovoMenuItem(
+                  label: 'Clear watch progress',
+                  icon: DovoIcons.replay,
+                  onTap: () => ref.read(libraryControllerProvider.notifier).clearWatchProgress(item),
+                ),
+              const DovoMenuDivider(),
+              DovoMenuItem(
+                label: 'Add to Video Playlist…',
+                icon: DovoIcons.videoPlaylistAdd,
+                onTap: () => showDovoAddToVideoPlaylistSheet(context, [item]),
+              ),
+            ],
           ),
-          DovoMenuItem(
-            label: 'Play next',
-            icon: DovoIcons.playNext,
-            onTap: () => _playNext(item),
-          ),
-          DovoMenuItem(
-            label: 'Add to queue',
-            icon: DovoIcons.addToQueue,
-            onTap: () => _addToQueue(item),
-          ),
-          const DovoMenuDivider(),
-          DovoMenuItem(
-            label: 'Add to Video Playlist…',
-            icon: DovoIcons.videoPlaylistAdd,
-            onTap: () => showDovoAddToVideoPlaylistSheet(context, [item]),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
-  String _emptyMessage(BuildContext context, {required bool isDevice}) {
-    if (!isDevice) return 'This folder has no videos or subfolders.';
-    if (Theme.of(context).platform == TargetPlatform.iOS) {
-      final location = LibraryStorage.iosFilesLocation(tablet: LibraryStorage.isTabletWidth(MediaQuery.sizeOf(context).shortestSide));
-      return 'In the Files app, copy videos to $location. '
-          'On a Mac, you can also drag them into Dovo with Finder file sharing.';
-    }
-    return 'Videos you open with Open file are kept here, ready to play again.';
-  }
 }
 
 String _summary(DirectoryListing listing) {

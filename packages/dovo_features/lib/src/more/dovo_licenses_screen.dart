@@ -291,9 +291,10 @@ const List<BundledLicenseNotice> dovoBundledNotices = [
     usedFor: 'Video editor on Android: preview and export',
     text: 'Copyright © The Android Open Source Project. https://github.com/androidx/media\n\n$_apacheTerms',
   ),
-  // D-7: the app bundles SQLite through sqlite3_flutter_libs (whose own MIT licence reaches the page
-  // through LicenseRegistry with the other Dart packages).
+  // SQLite: Android bundles public-domain SQLite 3.54.1 compiled in dovo_sqlite_android; iOS,
+  // macOS, Windows, and Linux use the OS SQLite directly.
   BundledLicenseNotice(
+    platforms: {TargetPlatform.android},
     name: 'SQLite',
     licence: 'Public domain',
     usedFor: 'Library: Dovo folders and files',

@@ -43,17 +43,21 @@ enum NativeSharePage {
   * { box-sizing:border-box; }
   html, body { margin:0; min-height:100%; background:var(--bg); color:var(--text);
     font:16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-  body { display:flex; flex-direction:column; min-height:100vh; min-height:100dvh; }
-  header { display:flex; align-items:center; gap:12px; padding:16px 16px 0; width:100%; max-width:1132px; margin:0 auto; }
+  body { display:flex; flex-direction:column; min-height:100vh; min-height:100dvh; overflow-y:auto; }
+  header { flex:none; display:flex; align-items:center; gap:12px; padding:max(16px, env(safe-area-inset-top)) 16px 0;
+    width:100%; max-width:1132px; margin:0 auto; }
   .logo { width:32px; height:32px; flex:none; display:block; }
   .heading { flex:1; min-width:0; }
   h1 { font-size:18px; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .sub { color:var(--muted); font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  main { flex:1; display:flex; flex-direction:column; width:100%; max-width:1132px; margin:0 auto; padding:16px; }
-  #watch { flex:1; display:flex; flex-direction:column; justify-content:center; }
-  video { width:100%; max-height:calc(100dvh - 180px); aspect-ratio:16/9; object-fit:contain; background:#000;
+  main { flex:1; min-height:0; display:flex; flex-direction:column; width:100%; max-width:1132px; margin:0 auto;
+    padding:12px 16px max(16px, env(safe-area-inset-bottom)); }
+  #watch { flex:1; min-height:0; display:flex; flex-direction:column; justify-content:center; gap:12px; }
+  .video-stage { position:relative; flex:1 1 auto; min-height:220px; max-height:calc(100dvh - 170px); width:100%;
+    display:flex; align-items:center; justify-content:center; background:#000; border-radius:12px; overflow:hidden; }
+  .video-stage video { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; background:#000;
     border-radius:12px; display:block; }
-  .bar { display:flex; align-items:center; gap:12px; margin-top:12px; padding:12px; background:var(--surface);
+  .bar { flex:none; display:flex; align-items:center; gap:12px; padding:12px; background:var(--surface);
     border:1px solid var(--line); border-radius:12px; flex-wrap:wrap; }
   .status { color:var(--muted); font-size:14px; flex:1; min-width:160px; }
   label.toggle { display:flex; align-items:center; gap:8px; cursor:pointer; user-select:none; }
@@ -79,14 +83,15 @@ enum NativeSharePage {
   .list .tile .pic { width:56px; height:56px; flex:none; aspect-ratio:auto; }
   .list .tile .badge { display:none; }
   .list .tile .text { flex:1; padding:8px 12px; }
-  .viewer { position:fixed; inset:0; background:#000; display:flex; flex-direction:column; z-index:5; }
-  .vbar { display:flex; align-items:center; gap:8px; padding:10px 12px; background:var(--surface);
+  .viewer { position:fixed; inset:0; height:100vh; height:100dvh; background:#000; display:flex; flex-direction:column;
+    z-index:5; overflow:hidden; padding-top:env(safe-area-inset-top); padding-bottom:env(safe-area-inset-bottom); }
+  .vbar { flex:none; display:flex; align-items:center; gap:8px; padding:10px 12px; background:var(--surface);
     border-bottom:1px solid var(--line); }
   .vbar .name { flex:1; font-size:15px; font-weight:600; }
-  .stage { flex:1; min-height:0; display:grid; place-items:center; position:relative; }
-  .stage img, .stage video { max-width:100%; max-height:100%; width:auto; height:auto; object-fit:contain;
-    border-radius:0; aspect-ratio:auto; }
-  .stage video { width:100%; height:100%; }
+  .stage { flex:1; min-height:0; position:relative; overflow:hidden; display:flex; align-items:center;
+    justify-content:center; background:#000; }
+  .stage img, .stage video { position:absolute; inset:0; width:100%; height:100%; max-width:100%; max-height:100%;
+    object-fit:contain; border-radius:0; display:block; margin:auto; }
   .stage iframe { width:100%; height:100%; border:0; background:#fff; }
   .stage .card { margin:16px; }
   .nav { position:absolute; top:50%; transform:translateY(-50%); width:44px; height:64px; padding:0;
@@ -107,7 +112,7 @@ enum NativeSharePage {
   <div class="heading"><h1 id="title">{{TITLE}}</h1><div class="sub" id="sub"></div></div></header>
 <main>
   <section id="watch" class="hidden">
-    <video id="video" controls playsinline></video>
+    <div class="video-stage"><video id="video" controls playsinline></video></div>
     <div class="bar">
       <span class="status" id="status">Connecting…</span>
       <label class="toggle"><input type="checkbox" id="together" checked> Watch together</label>
@@ -169,7 +174,7 @@ enum NativeSharePage {
     base = link.replace(/[^/]+\/$/, '') + session.token + '/';
     info = await getJson(base + 'info');
     $('sub').textContent = summary(info.items) + ' · Shared by ' + info.host;
-    if (info.watch) return watch(info.items[0]);
+    if (info.items.length === 1 && info.items[0].kind === 'video') return watch(info.items[0], !!info.watch);
     showSet();
   }
 
@@ -189,16 +194,26 @@ enum NativeSharePage {
   const extOf = (name) => (name.match(/\.([^.]+)$/) || [, ''])[1].toUpperCase().slice(0, 5);
   const save = (item) => base + item.file + '?dl=1';
 
-  // ---- One video: Watch together ----
+  // ---- One video: Watch together (optional, only when host is playing) ----
 
-  function watch(item) {
-    const video = $('video'), statusEl = $('status'), together = $('together');
+  function watch(item, followHost) {
+    const video = $('video'), statusEl = $('status'), together = $('together'), toggleLabel = together.parentElement;
     const say = (text) => { statusEl.textContent = text; };
-    let clockOffset = 0, lastState = null, control = !!info.control, applying = 0;
+    let clockOffset = 0, lastState = null, control = !!info.control, activeWatch = !!followHost, applying = 0;
+    let events = null, clockTimer = 0, applyTimer = 0;
     $('watch').classList.remove('hidden');
     $('saveVideo').href = save(item);
-    say('Shared by ' + info.host);
-    play(video, item).then((ok) => { if (ok) return syncClock().then(follow); }).catch(() => say(ended));
+    together.checked = activeWatch;
+    toggleLabel.classList.toggle('hidden', !activeWatch);
+    say(activeWatch ? 'Shared by ' + info.host : 'Ready to play · Shared by ' + info.host);
+    video.addEventListener('error', () => {
+      say('This browser cannot stream this video format. Tap Download to save and open it.');
+    });
+    play(video, item).then((ok) => {
+      if (!ok) return;
+      if (!activeWatch) { video.play().catch(() => {}); return; }
+      return syncClock().then(follow);
+    }).catch(() => say(ended));
 
     async function syncClock() {
       let best = null;
@@ -211,17 +226,31 @@ enum NativeSharePage {
       clockOffset = best ? best.offset : 0;
     }
 
+    function stopFollow() {
+      if (events) { events.close(); events = null; }
+      clearInterval(clockTimer);
+      clearInterval(applyTimer);
+    }
+
     function follow() {
-      const events = new EventSource(base + 'events');
+      events = new EventSource(base + 'events');
       events.addEventListener('state', (e) => {
         lastState = JSON.parse(e.data);
         control = !!lastState.control;
+        if (lastState.watch === false) {
+          activeWatch = false;
+          together.checked = false;
+          toggleLabel.classList.add('hidden');
+          stopFollow();
+          say('Shared by ' + info.host);
+          return;
+        }
         apply();
       });
       events.onerror = () => say('Reconnecting…');
       events.onopen = () => say('Shared by ' + info.host);
-      setInterval(() => { syncClock().catch(() => {}); }, 30000);
-      setInterval(apply, 1000);
+      clockTimer = setInterval(() => { syncClock().catch(() => {}); }, 30000);
+      applyTimer = setInterval(apply, 1000);
     }
 
     function hostPosition(s) {
@@ -231,7 +260,7 @@ enum NativeSharePage {
     }
 
     function apply() {
-      if (!together.checked || !lastState || video.readyState < 1) return;
+      if (!activeWatch || !together.checked || !lastState || video.readyState < 1) return;
       const s = lastState, target = hostPosition(s);
       applying++;
       if (Math.abs(video.currentTime - target) > 0.4) video.currentTime = target;
@@ -242,7 +271,7 @@ enum NativeSharePage {
     }
 
     function userAction(action) {
-      if (applying > 0 || !together.checked || !lastState) return;
+      if (!activeWatch || applying > 0 || !together.checked || !lastState) return;
       if (control) {
         fetch(base + 'request', { method: 'POST',
           body: JSON.stringify({ action, position: Math.round(video.currentTime * 1000) }) }).catch(() => {});
@@ -254,7 +283,7 @@ enum NativeSharePage {
     video.addEventListener('pause', () => userAction('pause'));
     video.addEventListener('play', () => userAction('play'));
     video.addEventListener('seeked', () => userAction('seek'));
-    together.addEventListener('change', () => { if (together.checked) { say('Shared by ' + info.host); apply(); } });
+    together.addEventListener('change', () => { if (activeWatch && together.checked) { say('Shared by ' + info.host); apply(); } });
   }
 
   // ---- A set: grid or list, a viewer, play in order ----
@@ -369,7 +398,25 @@ enum NativeSharePage {
 
   async function play(video, item) {
     const hls = base + item.hls;
-    if (video.canPlayType('application/vnd.apple.mpegurl')) { video.src = hls; return true; }
+    if (video.canPlayType('application/vnd.apple.mpegurl')) {
+      try {
+        const res = await fetch(hls, { method: 'HEAD' });
+        if (!res.ok) throw new Error(res.status);
+      } catch (_) {
+        const fallback = document.createElement('div');
+        fallback.className = 'card';
+        const p = document.createElement('p');
+        p.textContent = 'This browser cannot play this video stream. Download the file to open it on this device.';
+        const a = document.createElement('a');
+        a.className = 'btn primary'; a.href = save(item); a.download = '';
+        a.textContent = 'Download' + (item.size ? ' · ' + size(item.size) : '');
+        fallback.append(p, a);
+        video.replaceWith(fallback);
+        return false;
+      }
+      video.src = hls;
+      return true;
+    }
     if (window.ManagedMediaSource || window.MediaSource) return playWithMediaSource(video, hls, info.timelineOffset || 0);
     video.replaceWith(Object.assign(document.createElement('p'), { textContent: 'This browser can’t play the stream. Try Safari or Chrome, or download the video.' }));
     return false;

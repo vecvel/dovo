@@ -7,7 +7,7 @@
 
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart' hide AspectRatio;
-import 'package:flutter_riverpod/flutter_riverpod.dart' show Override;
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/app/strings/project_strings.dart';
 import 'package:dovo_editor/src/editor/actions/bindings/project_bindings.dart';

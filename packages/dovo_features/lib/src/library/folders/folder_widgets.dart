@@ -8,7 +8,7 @@
 // the files. Linked-folder files offer no rename, move or delete anywhere. Kit components only,
 // ≥ 44 px targets, semantics labels, ellipsised text (ARCH §1.4).
 
-import 'package:dovo_data/dovo_data.dart' as data;
+import 'package:dovo_data/dovo_data.dart' as data show LibraryRepository;
 import 'package:dovo_domain/dovo_domain.dart' as domain show LibraryFolder, MediaRef;
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
@@ -21,9 +21,11 @@ import '../library_format.dart';
 import '../library_providers.dart';
 import '../library_widgets.dart';
 import '../media_picker.dart';
+import '../selection/selection_gestures.dart' show SelectionCheckMark;
 
-/// One Dovo folder: tap opens it; the menu renames, moves and deletes (not for `Imported` and
-/// `Recovered`, which the store keeps).
+/// One Dovo folder: tap opens it; the menu renames, moves and deletes (not for system-managed
+/// folders such as `Recovered`). When [selecting] is true, tapping toggles selection instead of
+/// opening and the trailing menu becomes a selection check mark.
 class DovoFolderRow extends StatelessWidget {
   /// The row of [folder].
   const DovoFolderRow({
@@ -34,6 +36,10 @@ class DovoFolderRow extends StatelessWidget {
     this.onMove,
     this.onDelete,
     this.subtitle,
+    this.selecting = false,
+    this.selectionOrder,
+    this.onToggleSelect,
+    this.onLongPressSelect,
   });
 
   /// The folder.
@@ -50,30 +56,55 @@ class DovoFolderRow extends StatelessWidget {
   /// The line under the name.
   final String? subtitle;
 
+  /// Whether multi-select mode is active in the enclosing folder view.
+  final bool selecting;
+
+  /// 1-based pick order when selected, or null.
+  final int? selectionOrder;
+
+  /// Toggles this folder while [selecting] is true.
+  final VoidCallback? onToggleSelect;
+
+  /// Starts selection mode on this folder on long press.
+  final VoidCallback? onLongPressSelect;
+
   @override
   Widget build(BuildContext context) {
     final editable = !folder.isSystem;
+    final selectable = editable && onToggleSelect != null;
+    final selected = selectionOrder != null;
+    final label = selected ? 'Folder ${folder.name}, selected $selectionOrder' : 'Folder ${folder.name}';
     return KeyedSubtree(
       key: ValueKey('dovo-folder-${folder.id.value}'),
       child: DovoLibraryRow(
         leading: const DovoIconTile(DovoIcons.folder),
         title: folder.name,
         subtitle: subtitle ?? (folder.isSystem ? 'Dovo folder · kept by Dovo' : 'Dovo folder'),
-        semanticLabel: 'Folder ${folder.name}',
-        onTap: onOpen,
-        trailing: DovoMenuIconTrigger(
-          icon: DovoIcons.more,
-          tooltip: 'More',
-          entries: [
-            DovoMenuItem(label: 'Open', icon: DovoIcons.folderOpen, onTap: onOpen),
-            if (editable && onRename != null) DovoMenuItem(label: 'Rename…', icon: DovoIcons.edit, onTap: onRename),
-            if (editable && onMove != null) DovoMenuItem(label: 'Move to…', icon: DovoIcons.move, onTap: onMove),
-            if (editable && onDelete != null) ...[
-              const DovoMenuDivider(),
-              DovoMenuItem(label: 'Delete', icon: DovoIcons.delete, destructive: true, onTap: onDelete),
-            ],
-          ],
-        ),
+        semanticLabel: label,
+        highlighted: selected,
+        onTap: selecting ? (selectable ? onToggleSelect : null) : onOpen,
+        onLongPress: !selecting && editable ? onLongPressSelect : null,
+        trailing: selecting
+            ? (selectable
+                ? SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: Center(child: SelectionCheckMark(order: selectionOrder)),
+                  )
+                : null)
+            : DovoMenuIconTrigger(
+                icon: DovoIcons.more,
+                tooltip: 'More',
+                entries: [
+                  DovoMenuItem(label: 'Open', icon: DovoIcons.folderOpen, onTap: onOpen),
+                  if (editable && onRename != null) DovoMenuItem(label: 'Rename…', icon: DovoIcons.edit, onTap: onRename),
+                  if (editable && onMove != null) DovoMenuItem(label: 'Move to…', icon: DovoIcons.move, onTap: onMove),
+                  if (editable && onDelete != null) ...[
+                    const DovoMenuDivider(),
+                    DovoMenuItem(label: 'Delete', icon: DovoIcons.delete, destructive: true, onTap: onDelete),
+                  ],
+                ],
+              ),
       ),
     );
   }
@@ -105,11 +136,14 @@ class FolderBreadcrumbs extends StatelessWidget {
     return Semantics(
       container: true,
       label: 'Folder path',
-      child: SingleChildScrollView(
-        key: const ValueKey('folder-breadcrumbs'),
-        scrollDirection: Axis.horizontal,
-        reverse: true,
-        child: Row(mainAxisSize: MainAxisSize.min, children: crumbs),
+      child: Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: SingleChildScrollView(
+          key: const ValueKey('folder-breadcrumbs'),
+          scrollDirection: Axis.horizontal,
+          reverse: true,
+          child: Row(mainAxisSize: MainAxisSize.min, children: crumbs),
+        ),
       ),
     );
   }
@@ -284,6 +318,8 @@ class _LinkedFoldersGroupState extends ConsumerState<LinkedFoldersGroup> {
   Widget build(BuildContext context) {
     final state = ref.watch(libraryControllerProvider);
     final roots = state.roots;
+    // Linked folders are a desktop feature: hide the section on mobile unless roots already exist.
+    if (!canPickFolders && roots.isEmpty) return const SizedBox.shrink();
     return Column(
       key: const ValueKey('linked-folders-group'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -303,7 +339,7 @@ class _LinkedFoldersGroupState extends ConsumerState<LinkedFoldersGroup> {
             title: 'No folders yet',
             message: canPickFolders
                 ? 'Add a folder to browse its videos here. Nothing is copied or moved.'
-                : 'Use Open file to add videos from your device.',
+                : 'Use Import to Dovo to add files from your device.',
             action: canPickFolders
                 ? DovoButton.secondary(label: 'Add folder', icon: DovoIcons.folderAdd, size: DovoButtonSize.sm, onPressed: _addFolder)
                 : null,
@@ -317,18 +353,6 @@ class _LinkedFoldersGroupState extends ConsumerState<LinkedFoldersGroup> {
   }
 
   Widget _row(domain.LibraryFolder folder) {
-    if (folder.isDevice) {
-      return DovoLibraryRow(
-        leading: const DovoIconTile(DovoIcons.device),
-        title: folder.label,
-        subtitle: Theme.of(context).platform == TargetPlatform.iOS
-            ? 'Files app › ${data.LibraryStorage.iosFilesLocation(tablet: data.LibraryStorage.isTabletWidth(MediaQuery.sizeOf(context).shortestSide))}'
-            : 'Device storage',
-        subtitleMaxLines: 2,
-        onTap: () => widget.onOpenFolder(folder.path),
-        trailing: const DovoRowChevron(),
-      );
-    }
     return DovoLibraryRow(
       leading: const DovoIconTile(DovoIcons.folderVideo),
       title: folder.label,

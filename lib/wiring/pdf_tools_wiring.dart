@@ -21,7 +21,7 @@
 // * the multi-select bar's "Merge into PDF" for PDFs and photos ([mergeIntoPdfHandlerProvider]).
 //
 // Results are imported as new files through the one import path (next to the original, or in
-// `Imported` for linked files); Replace only rewrites a Dovo folder file, through the
+// Library root for linked files); Replace only rewrites a Dovo folder file, through the
 // library's writer. Nothing here logs a name or a path (ARCH v1.2 rule 30).
 
 // The Files & Media Home surfaces are reached through their own entry files under lib/src/
@@ -41,6 +41,7 @@ import 'package:dovo_pdf/dovo_pdf.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoToast, DovoToastKind;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 
 import 'device_pick_wiring.dart' show devicePickSources;
 import 'documents_wiring.dart' show ProviderRead, openDocumentViewer, viewerFileOfEntry, viewerFileOfLinked;
@@ -267,7 +268,7 @@ List<Override> pdfToolsOverrides({required TargetPlatform platform, PdfToolsEngi
     if (native && support != null) pdfColorMemoryProvider.overrideWithValue(PdfColorMemory(file: File('$support/pdf_colors.json'))),
     // Settings › Storage lists the saved signatures where the sign tool is available.
     storageSignatureStoreProvider.overrideWith((ref) {
-      final tools = ref.watch(pdfToolsSupportedProvider).valueOrNull ?? const {};
+      final tools = ref.watch(pdfToolsSupportedProvider).value ?? const {};
       return tools.contains(PdfTool.sign) ? ref.watch(signatureStoreProvider) : null;
     }),
     signaturePhotoPickerProvider.overrideWith((ref) {
@@ -279,18 +280,18 @@ List<Override> pdfToolsOverrides({required TargetPlatform platform, PdfToolsEngi
       return native && staging != null ? signaturePhotoPicker(pdfToolsStagingIn(staging), fromFiles: true) : null;
     }),
     pdfPageToolsHandlerProvider.overrideWith((ref) {
-      final tools = ref.watch(pdfToolsSupportedProvider).valueOrNull ?? const {};
+      final tools = ref.watch(pdfToolsSupportedProvider).value ?? const {};
       if (ref.watch(pdfToolsEnvironmentProvider) == null || !canOrganise(tools) || !tools.contains(PdfTool.merge)) return null;
       return (context, action, item) => runPdfFileTool(context, ProviderScope.containerOf(context, listen: false).read, action, item);
     }),
     signPdfHandlerProvider.overrideWith((ref) {
-      final tools = ref.watch(pdfToolsSupportedProvider).valueOrNull ?? const {};
+      final tools = ref.watch(pdfToolsSupportedProvider).value ?? const {};
       final environment = ref.watch(pdfToolsEnvironmentProvider);
       if (environment == null || environment.annotate == null || environment.signatures == null || !tools.contains(PdfTool.sign)) return null;
       return (context, item) => runPdfSign(context, ProviderScope.containerOf(context, listen: false).read, item);
     }),
     mergeIntoPdfHandlerProvider.overrideWith((ref) {
-      final tools = ref.watch(pdfToolsSupportedProvider).valueOrNull ?? const {};
+      final tools = ref.watch(pdfToolsSupportedProvider).value ?? const {};
       if (ref.watch(pdfToolsEnvironmentProvider) == null || !tools.contains(PdfTool.merge)) return null;
       return (context, items) => runMergeIntoPdf(context, ProviderScope.containerOf(context, listen: false).read, items);
     }),
@@ -302,7 +303,7 @@ List<Override> pdfToolsOverrides({required TargetPlatform platform, PdfToolsEngi
 /// action, since nothing on the photo's screen shows the new file.
 Future<void> Function(BuildContext context, PhotoViewerEntry entry)? photoMakePdfHandler(Ref ref) {
   final environment = ref.watch(pdfToolsEnvironmentProvider);
-  final merges = ref.watch(pdfToolsSupportedProvider).valueOrNull?.contains(PdfTool.merge) ?? false;
+  final merges = ref.watch(pdfToolsSupportedProvider).value?.contains(PdfTool.merge) ?? false;
   final store = ref.watch(libraryStoreProvider);
   if (environment == null || !merges || store == null) return null;
   return (context, entry) async {

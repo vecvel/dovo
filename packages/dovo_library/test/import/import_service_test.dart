@@ -31,7 +31,7 @@ void main() {
     addTearDown(() => store.close());
   });
 
-  test('an import copies into Imported; the source bytes and timestamps are unchanged', () async {
+  test('an import copies into Library root; the source bytes and timestamps are unchanged', () async {
     final bytes = bytesOf(300 * 1024 + 17);
     final file = sourceFile(src, 'Quarterly Report.pdf', bytes);
     final before = file.statSync();
@@ -48,7 +48,7 @@ void main() {
     expect(entry.subKind, 'pdf');
     expect(entry.sourceHint, SourceHint.files);
     expect(entry.sizeBytes, bytes.length);
-    expect(entry.folderId, store.reader.systemFolder(FolderSystemRole.imported)!.id);
+    expect(entry.folderId, isNull);
     expect(entry.modifiedAt, DateTime.utc(2020, 1, 2, 3, 4, 5), reason: 'the source modification time is kept');
     expect(entry.quickHash, isNotEmpty);
     expect(libraryBytes(store, entry), bytes);
@@ -98,13 +98,13 @@ void main() {
     expect(second.entry!.displayName, 'Report (2).pdf');
   });
 
-  test('a trashed target falls back to Imported', () async {
+  test('a trashed target falls back to the Library root', () async {
     final folder = await store.write((w, now) => w.createFolder('Gone', now: now));
     await store.write((w, now) => w.trashFolder(folder, now: now));
     final f = sourceFile(src, 'a.txt', [1, 2, 3]);
     final item = (await ImportService(store: store).importAll([ImportSource.file(f.path)], target: folder)).single;
     expect(item.state, ImportItemState.done);
-    expect(item.entry!.folderId, store.reader.systemFolder(FolderSystemRole.imported)!.id);
+    expect(item.entry!.folderId, isNull);
   });
 
   group('same content (size + SHA-256)', () {

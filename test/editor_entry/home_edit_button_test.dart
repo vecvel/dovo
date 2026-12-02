@@ -102,9 +102,10 @@ void main() {
     expect(find.bySemanticsLabel('Editor'), findsOneWidget);
     expect(find.bySemanticsLabel('Open video editor'), findsNothing);
     final glyphs = tester.widgetList<DovoTabGlyph>(find.descendant(of: _tabBar, matching: find.byType(DovoTabGlyph)));
-    expect([for (final g in glyphs) (g.kind, g.color)], [
-      (DovoTabGlyphKind.library, DovoColors.primaryLight),
-      (DovoTabGlyphKind.edit, DovoColors.tabIdle),
+    expect([for (final g in glyphs) (g.kind, g.selected)], [
+      (DovoTabGlyphKind.library, true),
+      (DovoTabGlyphKind.edit, false),
+      (DovoTabGlyphKind.more, false),
     ]);
     expect(tester.takeException(), isNull);
     await _finish(tester, env);

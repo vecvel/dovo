@@ -18,39 +18,57 @@ enum DovoIconButtonVariant { plain, filled, tonal, primary, toolbar }
 class DovoIconButton extends StatelessWidget implements DovoEdgeBleed {
   const DovoIconButton({
     super.key,
-    required this.icon,
+    required IconData this.icon,
     required this.onPressed,
     this.variant = DovoIconButtonVariant.plain,
-    this.size = 40,
+    this.size = DovoControlSizes.md,
     this.iconSize,
     this.color,
     this.tooltip,
     this.semanticLabel,
     this.selected = false,
     this.onLongPress,
-  });
+  }) : glyph = null;
 
   /// §7 round toolbar button: 34 pt [DovoColors.surfaceElevated] circle, 17 pt glyph, 44 pt
   /// hit area on touch. [accent] colours the glyph [DovoColors.primaryLight] (the add/import
   /// button). Give it a [tooltip].
   const DovoIconButton.toolbar({
     super.key,
-    required this.icon,
+    required IconData this.icon,
     required this.onPressed,
     this.tooltip,
     this.semanticLabel,
     this.selected = false,
     this.onLongPress,
     bool accent = false,
-  })  : variant = DovoIconButtonVariant.toolbar,
+  })  : glyph = null,
+        variant = DovoIconButtonVariant.toolbar,
         size = toolbarSize,
-        iconSize = 17,
+        iconSize = DovoIconSizes.toolbar,
         color = accent ? DovoColors.primaryLight : null;
 
-  /// Visual diameter of [DovoIconButton.toolbar].
-  static const double toolbarSize = 34;
+  /// §7 round toolbar button carrying a custom [glyph] (e.g. animated painters) inside
+  /// the same 34 pt raised `surfaceElevated` circle as [DovoIconButton.toolbar].
+  const DovoIconButton.toolbarCustom({
+    super.key,
+    required Widget this.glyph,
+    required this.onPressed,
+    this.tooltip,
+    this.semanticLabel,
+    this.selected = false,
+    this.onLongPress,
+  })  : icon = null,
+        variant = DovoIconButtonVariant.toolbar,
+        size = toolbarSize,
+        iconSize = DovoIconSizes.toolbar,
+        color = null;
 
-  final IconData icon;
+  /// Visual diameter of [DovoIconButton.toolbar].
+  static const double toolbarSize = DovoControlSizes.toolbar;
+
+  final IconData? icon;
+  final Widget? glyph;
   final VoidCallback? onPressed;
   final DovoIconButtonVariant variant;
 
@@ -121,7 +139,7 @@ class DovoIconButton extends StatelessWidget implements DovoEdgeBleed {
           alignment: Alignment.center,
           decoration: _decoration(dovoInteractiveFill(background, state)),
           foregroundDecoration: DovoDepth.focusRing(focused: state.focused, circle: true),
-          child: DovoIcon(icon, size: iconSize ?? size * 0.5, color: foreground),
+          child: glyph ?? DovoIcon(icon!, size: iconSize ?? size * 0.5, color: foreground),
         );
         return dovoDimmed(
           enabled,

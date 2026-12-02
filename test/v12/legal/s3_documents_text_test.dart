@@ -30,7 +30,7 @@ void main() {
   test('shared and opened files are copies into Dovo folders; the original is never changed', () {
     expect(stored, contains('Files shared with Dovo'));
     expect(stored, contains('copy'));
-    expect(stored, contains('Imported'));
+    expect(stored, contains('Dovo library'));
     expect(stored, contains('never changed'));
   });
 

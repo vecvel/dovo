@@ -10,8 +10,8 @@
 // * a part file without a job, and an empty `files/<id>/` without a row, are deleted;
 // * a directory with files but no row is adopted into `Recovered` (the rebuild-from-files path uses
 //   the same step on an empty database, keeping each entry's id so editor references survive);
-// * cycles are broken, live folders without a live parent move to the top level, live entries
-//   without a live folder move to `Imported`, and `Imported` is recreated when missing;
+// * cycles are broken, live folders without a live parent move to the top level, and live entries
+//   without a live folder move to the Library root (`folder_id = NULL`);
 // * an entry whose file is gone stays, marked unavailable.
 
 import '../classify/classifier.dart';
@@ -168,15 +168,16 @@ ReconcileReport reconcileLibrary(LibraryWriter w, {required DateTime now}) {
       final parent = reader.folder(f.parentId!);
       if (parent == null || parent.isTrashed) toTopLevel(f);
     }
-    final imported = w.importedFolder(now);
-    final taken = {for (final e in reader.entriesPage(EntryQuery(folderId: imported), limit: -1)) e.displayName.toLowerCase()};
+    final taken = {for (final e in reader.entriesPage(const EntryQuery(rootOnly: true), limit: -1)) e.displayName.toLowerCase()};
     for (final e in reader.allEntries()) {
-      final folder = reader.folder(e.folderId);
+      final folderId = e.folderId;
+      if (folderId == null) continue;
+      final folder = reader.folder(folderId);
       if (folder == null || folder.isTrashed) {
         final unique = uniqueName(e.displayName, taken);
         taken.add(unique.toLowerCase());
         if (unique != e.displayName && fs.entryFileExists(e.id, e.displayName)) fs.renameEntryFile(e.id, e.displayName, unique);
-        db.execute('UPDATE entries SET folder_id = ?, display_name = ? WHERE id = ?', [imported.value, unique, e.id.value]);
+        db.execute('UPDATE entries SET folder_id = NULL, display_name = ? WHERE id = ?', [unique, e.id.value]);
         repaired++;
       }
     }

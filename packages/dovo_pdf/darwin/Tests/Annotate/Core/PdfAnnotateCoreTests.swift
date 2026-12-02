@@ -389,4 +389,36 @@ final class PdfAnnotateCoreTests: XCTestCase {
     XCTAssertEqual(lines[0].rects.count, 2, "two text lines on page 1")
     XCTAssertEqual(lines[1].rects.count, 1)
   }
+
+  func testInkBoundsAndSmoothInkHandleDotsSegmentsAndCurves() {
+    XCTAssertEqual(PdfAnnotateCore.inkBounds([], lineWidth: 3), .zero)
+    let dotBounds = PdfAnnotateCore.inkBounds([[CGPoint(x: 10, y: 20)]], lineWidth: 3)
+    XCTAssertEqual(dotBounds, CGRect(x: 7, y: 17, width: 6, height: 6))
+
+    var dotOps: [CGPathElementType] = []
+    let dotPath = CGMutablePath()
+    PdfAnnotateCore.appendSmoothInk([CGPoint(x: 10, y: 20)], relativeTo: CGPoint(x: 7, y: 17), to: dotPath)
+    dotPath.applyWithBlock { dotOps.append($0.pointee.type) }
+    XCTAssertEqual(dotOps, [.moveToPoint, .addLineToPoint])
+    XCTAssertEqual(dotPath.currentPoint.x, 3, accuracy: 0.001)
+    XCTAssertEqual(dotPath.currentPoint.y, 3, accuracy: 0.001)
+
+    var twoOps: [CGPathElementType] = []
+    let twoPath = CGMutablePath()
+    PdfAnnotateCore.appendSmoothInk([CGPoint(x: 0, y: 0), CGPoint(x: 10, y: 20)], relativeTo: .zero, to: twoPath)
+    twoPath.applyWithBlock { twoOps.append($0.pointee.type) }
+    XCTAssertEqual(twoOps, [.moveToPoint, .addLineToPoint])
+
+    var curveOps: [CGPathElementType] = []
+    let curvePath = CGMutablePath()
+    PdfAnnotateCore.appendSmoothInk(
+      [CGPoint(x: 0, y: 0), CGPoint(x: 10, y: 20), CGPoint(x: 20, y: 0)],
+      relativeTo: .zero,
+      to: curvePath
+    )
+    curvePath.applyWithBlock { curveOps.append($0.pointee.type) }
+    XCTAssertEqual(curveOps, [.moveToPoint, .addQuadCurveToPoint, .addLineToPoint])
+    XCTAssertEqual(curvePath.currentPoint.x, 20, accuracy: 0.001)
+    XCTAssertEqual(curvePath.currentPoint.y, 0, accuracy: 0.001)
+  }
 }

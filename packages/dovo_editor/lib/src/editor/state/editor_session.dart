@@ -220,7 +220,7 @@ class EditorSession {
 /// Builds the value of `editorSessionProvider` for [id]. The session lives as long as the
 /// editor controller that watches it (the controller keeps itself alive until `close()`
 /// completes).
-EditorSession createEditorSession(Ref<Object?> ref, ProjectId id) {
+EditorSession createEditorSession(Ref ref, ProjectId id) {
   final session = EditorSession(id);
   ref.onDispose(session.dispose);
   return session;

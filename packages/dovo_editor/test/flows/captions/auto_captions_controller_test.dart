@@ -236,14 +236,14 @@ void main() {
       await tester.runAsync(() async {
         // Cancel as soon as the first sample arrived (the fake streams the whole script at once).
         var cancelled = false;
-        final remove = rig.controller.addListener((state) {
+        final sub = rig.container.listen<AutoCaptionsState>(autoCaptionsControllerProvider(rig.id), (_, state) {
           if (cancelled || state.download == null) return;
           cancelled = true;
           scheduleMicrotask(rig.controller.cancel);
-        }, fireImmediately: false);
+        });
         rig.controller.acceptConsent(consent).ignore();
         await rig.settle();
-        remove();
+        sub.close();
         expect(cancelled, isTrue);
       });
       expect(rig.state.stage, AutoCaptionsStage.configure);
