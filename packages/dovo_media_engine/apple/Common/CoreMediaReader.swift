@@ -33,7 +33,7 @@ class CoreMediaReader: MediaReader {
   let container: MediaContainer
   private var cachedTracks: [MediaTrack] = []
   private var tracksVersion: UInt64 = 0
-  private var faults: UInt64
+  private var faultReported = false
 
   /// Called with the core's description when one of its readers meets a fault (the reader then
   /// ends). Test harnesses set it to fail loudly; the app leaves it unset.
@@ -42,7 +42,6 @@ class CoreMediaReader: MediaReader {
   fileprivate init(handle: OpaquePointer, container: MediaContainer) {
     self.handle = handle
     self.container = container
-    faults = dovo_core_faults()
   }
 
   deinit { dovo_reader_free(handle) }
@@ -162,6 +161,8 @@ class CoreMediaReader: MediaReader {
     }
   }
 
+  /// A fault while opening (no reader to ask): the core's count tells, as the harness opens one
+  /// reader at a time.
   private static func reportFault(since before: UInt64) {
     guard let onFault, dovo_core_faults() > before else { return }
     var text = [CChar](repeating: 0, count: 512)
@@ -169,12 +170,14 @@ class CoreMediaReader: MediaReader {
     onFault(n > 0 ? String(cString: text) : "fault")
   }
 
-  /// A fault since the last check ends the reader; the harness hears of it.
+  /// A fault in this reader ended it; the harness hears of it once. Faults in other readers
+  /// (on other threads) are theirs.
   fileprivate func checkFaults() {
-    let now = dovo_core_faults()
-    guard now != faults else { return }
-    Self.reportFault(since: faults)
-    faults = now
+    guard !faultReported, let onFault = Self.onFault else { return }
+    var text = [CChar](repeating: 0, count: 512)
+    guard dovo_reader_fault(handle, &text, text.count) > 0 else { return }
+    faultReported = true
+    onFault(String(cString: text))
   }
 
   var tracks: [MediaTrack] {

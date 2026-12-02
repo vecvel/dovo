@@ -176,7 +176,12 @@ private final class CoreVideoPixelOutput {
     let sx = Int(pic.chroma_shift_x), sy = Int(pic.chroma_shift_y)
     let isRgb = pic.is_rgb != 0
     let yStride = Int(pic.y_stride), cStride = Int(pic.c_stride)
-    guard yStride >= width, cStride >= ((width + sx) >> sx) else { return nil }
+    // The planes must hold every row the writers read (the core checks the same; this side never
+    // reads past what it was told).
+    guard sx <= 1, sy <= 1, !isRgb || (sx, sy) == (0, 0),
+          Self.holds(Int(pic.y_len), stride: yStride, rows: height, row: width),
+          Self.holds(Int(pic.c_len), stride: cStride, rows: (height + sy) >> sy, row: (width + sx) >> sx)
+    else { return nil }
 
     let key = resolvedAttachments(pic: pic, track: track, width: width, height: height, isRgb: isRgb)
     for (format, kind) in candidates(bitDepth: bitDepth, shiftX: sx, shiftY: sy, rgb: isRgb, fullRange: key.fullRange) {
@@ -220,6 +225,13 @@ private final class CoreVideoPixelOutput {
       return buffer
     }
     return nil
+  }
+
+  /// Whether a plane of [length] samples holds [rows] rows of [row] samples [stride] apart.
+  private static func holds(_ length: Int, stride: Int, rows: Int, row: Int) -> Bool {
+    guard stride >= row, rows > 0 else { return false }
+    let (span, overflow) = (rows - 1).multipliedReportingOverflow(by: stride)
+    return !overflow && span <= length - row
   }
 
   private func write<P: CoreVideoSample>(kind: OutputKind, y: UnsafePointer<P>, cb: UnsafePointer<P>, cr: UnsafePointer<P>,
@@ -459,6 +471,7 @@ private final class CoreVideoPixelOutput {
     let rowShift = max(0, shiftY - outShiftY)
     let pairX = outShiftX > shiftX, pairY = outShiftY > shiftY
     let lastChromaRow = max(0, ((height + shiftY) >> shiftY) - 1)
+    let lastChromaColumn = max(0, ((width + shiftX) >> shiftX) - 1)
     let bands = Self.bandCount(height)
     let work: (Int) -> Void = { band in
       let y0 = band * height / bands, y1 = (band + 1) * height / bands
@@ -479,7 +492,7 @@ private final class CoreVideoPixelOutput {
           Self.reducedChromaRow(dst, bits: bits, cw,
                                 cbBase + r0 * srcCStride, cbBase + r1 * srcCStride,
                                 crBase + r0 * srcCStride, crBase + r1 * srcCStride,
-                                pairX, chromaConv)
+                                pairX, lastChromaColumn, chromaConv)
         } else {
           let sRow = row >> rowShift
           let u = cbBase + sRow * srcCStride
@@ -559,11 +572,13 @@ private final class CoreVideoPixelOutput {
     _ dst: UnsafeMutableRawPointer, bits: Int, _ count: Int,
     _ u0: UnsafePointer<P>, _ u1: UnsafePointer<P>,
     _ v0: UnsafePointer<P>, _ v1: UnsafePointer<P>,
-    _ pairX: Bool, _ conv: Conversion
+    _ pairX: Bool, _ lastColumn: Int, _ conv: Conversion
   ) {
     @inline(__always) func sample(_ a: UnsafePointer<P>, _ b: UnsafePointer<P>, _ x: Int) -> Int32 {
       if pairX {
-        let s = Int32(a[2 * x]) + Int32(a[2 * x + 1]) + Int32(b[2 * x]) + Int32(b[2 * x + 1])
+        // An odd width's last pair is its last sample twice.
+        let x0 = 2 * x, x1 = min(2 * x + 1, lastColumn)
+        let s = Int32(a[x0]) + Int32(a[x1]) + Int32(b[x0]) + Int32(b[x1])
         return (s + 2) >> 2
       }
       return (Int32(a[x]) + Int32(b[x]) + 1) >> 1

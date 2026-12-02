@@ -1,13 +1,17 @@
 //! The C interface (include/dovo_core.h). Every entry point runs the core under a fault guard:
-//! a trap in a reader ends that reader, is counted, and never unwinds into the caller.
+//! a trap ends the reader or decoder it happened in, is counted, and never unwinds into the
+//! caller.
 
+use std::any::Any;
+use std::cell::RefCell;
 use std::ffi::{CStr, c_char, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, Once};
+use std::sync::{Arc, Mutex, Once, OnceLock};
 
 use crate::containers;
+use crate::decoders::audio::AudioDecoder;
 use crate::decoders::video::{PicturePlanes, VideoDecoder, VideoPicture};
 use crate::io::{ByteSource, FileSource, Source, in_bounds};
 use crate::media::{Colour, Container, FormatChange, Packet, Reader, Track, TrackKind};
@@ -275,6 +279,20 @@ static FAULTS: AtomicU64 = AtomicU64::new(0);
 static LAST_FAULT: Mutex<String> = Mutex::new(String::new());
 static QUIET: Once = Once::new();
 
+thread_local! {
+    /// The description of the fault this thread is unwinding from, taken by the guard that
+    /// catches it.
+    static THIS_FAULT: RefCell<String> = const { RefCell::new(String::new()) };
+}
+
+fn payload_text(payload: &(dyn Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|s| s.to_string())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_default()
+}
+
 /// Faults are recorded, never printed (nothing is logged).
 fn install_fault_hook() {
     // Unit tests keep the default hook, so their own failures still print.
@@ -284,54 +302,82 @@ fn install_fault_hook() {
     QUIET.call_once(|| {
         std::panic::set_hook(Box::new(|info| {
             let at = info.location().map(|l| format!(" at {}:{}", l.file(), l.line())).unwrap_or_default();
-            let what = info
-                .payload()
-                .downcast_ref::<&str>()
-                .map(|s| s.to_string())
-                .or_else(|| info.payload().downcast_ref::<String>().cloned())
-                .unwrap_or_default();
+            let text = format!("{}{at}", payload_text(info.payload()));
+            let _ = THIS_FAULT.try_with(|t| t.replace(text.clone()));
             if let Ok(mut last) = LAST_FAULT.lock() {
-                *last = format!("{what}{at}");
+                *last = text;
             }
         }));
     });
 }
 
-fn guard<T>(fallback: T, f: impl FnOnce() -> T) -> T {
+/// Runs `f` under the fault guard: its value, or the description of the fault that ended it
+/// (never empty). Each call answers for its own work only, whatever other threads meet meanwhile.
+pub(crate) fn guarded<T>(f: impl FnOnce() -> T) -> Result<T, String> {
     install_fault_hook();
-    match catch_unwind(AssertUnwindSafe(f)) {
-        Ok(v) => v,
-        Err(_) => {
-            FAULTS.fetch_add(1, Ordering::Relaxed);
-            fallback
+    let _ = THIS_FAULT.try_with(|t| t.borrow_mut().clear());
+    catch_unwind(AssertUnwindSafe(f)).map_err(|payload| {
+        FAULTS.fetch_add(1, Ordering::Relaxed);
+        let mut text = THIS_FAULT.try_with(|t| t.take()).unwrap_or_default();
+        if text.is_empty() {
+            text = payload_text(&*payload);
         }
-    }
+        if text.is_empty() {
+            text = "fault".to_string();
+        }
+        text
+    })
+}
+
+/// `f`'s value, or `fallback` when it faults.
+fn guard<T>(fallback: T, f: impl FnOnce() -> T) -> T {
+    guarded(f).unwrap_or(fallback)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn dovo_core_version() -> *const c_char {
-    concat!(env!("CARGO_PKG_VERSION"), "\0").as_ptr() as *const c_char
+    guard(ptr::null(), || concat!(env!("CARGO_PKG_VERSION"), "\0").as_ptr() as *const c_char)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn dovo_core_faults() -> u64 {
-    FAULTS.load(Ordering::Relaxed)
+    guard(0, || FAULTS.load(Ordering::Relaxed))
+}
+
+/// Copies `text` NUL-terminated into `out` (at most `cap` bytes): the length copied.
+///
+/// # Safety
+/// `out` must be NULL or hold `cap` writable bytes.
+unsafe fn copy_text(text: &str, out: *mut c_char, cap: usize) -> usize {
+    if text.is_empty() || out.is_null() || cap == 0 {
+        return 0;
+    }
+    let n = text.len().min(cap - 1);
+    unsafe {
+        ptr::copy_nonoverlapping(text.as_ptr(), out as *mut u8, n);
+        *out.add(n) = 0;
+    }
+    n
+}
+
+/// Writes `value` through `out` unless it is NULL.
+///
+/// # Safety
+/// `out` must be NULL or valid for a write.
+unsafe fn put<T>(out: *mut T, value: T) {
+    if !out.is_null() {
+        unsafe { out.write(value) };
+    }
 }
 
 /// # Safety
 /// `out` must hold `cap` writable bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_core_last_fault(out: *mut c_char, cap: usize) -> usize {
-    let last = LAST_FAULT.lock().map(|s| s.clone()).unwrap_or_default();
-    if last.is_empty() || out.is_null() || cap == 0 {
-        return 0;
-    }
-    let n = last.len().min(cap - 1);
-    unsafe {
-        ptr::copy_nonoverlapping(last.as_ptr(), out as *mut u8, n);
-        *out.add(n) = 0;
-    }
-    n
+    guard(0, || {
+        let last = LAST_FAULT.lock().map(|s| s.clone()).unwrap_or_default();
+        unsafe { copy_text(&last, out, cap) }
+    })
 }
 
 // MARK: - Sources
@@ -386,8 +432,8 @@ impl ByteSource for CallbackSource {
 
 pub struct DovoReader {
     reader: Box<dyn Reader>,
-    /// A fault ended the reader: no more packets.
-    failed: bool,
+    /// The fault that ended the reader: no more packets.
+    fault: OnceLock<String>,
     tracks_version: u64,
     tracks_seen: Vec<Track>,
     /// The last packet's new format, kept alive for the pointer handed out with it.
@@ -397,7 +443,7 @@ pub struct DovoReader {
 impl DovoReader {
     fn new(reader: Box<dyn Reader>) -> *mut DovoReader {
         let tracks_seen = reader.tracks().to_vec();
-        Box::into_raw(Box::new(DovoReader { reader, failed: false, tracks_version: 1, tracks_seen, format: None }))
+        Box::into_raw(Box::new(DovoReader { reader, fault: OnceLock::new(), tracks_version: 1, tracks_seen, format: None }))
     }
 
     fn note_tracks(&mut self) {
@@ -406,6 +452,41 @@ impl DovoReader {
             self.tracks_version += 1;
         }
     }
+
+    /// `result`'s value, or `fallback` when it is a fault, which ends the reader.
+    fn settle<T>(&self, result: Result<T, String>, fallback: T) -> T {
+        result.unwrap_or_else(|fault| {
+            let _ = self.fault.set(fault);
+            fallback
+        })
+    }
+}
+
+/// `f` on a live reader under the guard; `fallback` when `reader` is NULL or ended, or when `f`
+/// faults (which ends it).
+///
+/// # Safety
+/// `reader` must be NULL or valid.
+unsafe fn with_reader<T>(reader: *const DovoReader, fallback: T, f: impl FnOnce(&DovoReader) -> T) -> T {
+    let Some(r) = (unsafe { reader.as_ref() }) else { return fallback };
+    if r.fault.get().is_some() {
+        return fallback;
+    }
+    let result = guarded(|| f(r));
+    r.settle(result, fallback)
+}
+
+/// [with_reader] for calls that move the reader.
+///
+/// # Safety
+/// `reader` must be NULL or valid.
+unsafe fn with_reader_mut<T>(reader: *mut DovoReader, fallback: T, f: impl FnOnce(&mut DovoReader) -> T) -> T {
+    let Some(r) = (unsafe { reader.as_mut() }) else { return fallback };
+    if r.fault.get().is_some() {
+        return fallback;
+    }
+    let result = guarded(|| f(&mut *r));
+    r.settle(result, fallback)
 }
 
 fn extension(ext: *const c_char) -> String {
@@ -419,9 +500,10 @@ fn extension(ext: *const c_char) -> String {
 /// `source` must be a valid source; `extension` NULL or NUL-terminated.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_reader_open(source: DovoSource, container: i32, extension_: *const c_char) -> *mut DovoReader {
-    let source: Source = Arc::new(CallbackSource { callbacks: source, lock: Mutex::new(()) });
-    let ext = extension(extension_);
     guard(ptr::null_mut(), move || {
+        // Taken first, so it is released whatever happens next.
+        let source: Source = Arc::new(CallbackSource { callbacks: source, lock: Mutex::new(()) });
+        let ext = extension(extension_);
         let Some(container) = Container::from_raw(container) else { return ptr::null_mut() };
         containers::open(source, container, &ext).map_or(ptr::null_mut(), DovoReader::new)
     })
@@ -431,12 +513,12 @@ pub unsafe extern "C" fn dovo_reader_open(source: DovoSource, container: i32, ex
 /// `path` and `extension` NULL or NUL-terminated.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_reader_open_file(path: *const c_char, container: i32, extension_: *const c_char) -> *mut DovoReader {
-    if path.is_null() {
-        return ptr::null_mut();
-    }
-    let path = unsafe { CStr::from_ptr(path) }.to_string_lossy().into_owned();
-    let ext = extension(extension_);
     guard(ptr::null_mut(), move || {
+        if path.is_null() {
+            return ptr::null_mut();
+        }
+        let path = unsafe { CStr::from_ptr(path) }.to_string_lossy().into_owned();
+        let ext = extension(extension_);
         let Some(container) = Container::from_raw(container) else { return ptr::null_mut() };
         let Some(source) = FileSource::open(std::path::Path::new(&path)) else { return ptr::null_mut() };
         containers::open(Arc::new(source), container, &ext).map_or(ptr::null_mut(), DovoReader::new)
@@ -447,65 +529,77 @@ pub unsafe extern "C" fn dovo_reader_open_file(path: *const c_char, container: i
 /// `reader` from dovo_reader_open*, or NULL.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_reader_free(reader: *mut DovoReader) {
-    if !reader.is_null() {
-        let reader = unsafe { Box::from_raw(reader) };
-        guard((), move || drop(reader));
-    }
+    guard((), || {
+        if !reader.is_null() {
+            drop(unsafe { Box::from_raw(reader) });
+        }
+    })
 }
 
 /// # Safety
-/// `reader` must be valid.
+/// `reader` must be NULL or valid.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_reader_fault(reader: *const DovoReader, out: *mut c_char, cap: usize) -> usize {
+    guard(0, || {
+        let Some(r) = (unsafe { reader.as_ref() }) else { return 0 };
+        let Some(fault) = r.fault.get() else { return 0 };
+        unsafe { copy_text(fault, out, cap) }
+    })
+}
+
+/// # Safety
+/// `reader` must be NULL or valid.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_reader_container(reader: *const DovoReader) -> i32 {
-    unsafe { &*reader }.reader.container() as i32
+    unsafe { with_reader(reader, -1, |r| r.reader.container() as i32) }
 }
 
 /// # Safety
-/// `reader` must be valid.
+/// `reader` must be NULL or valid.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_reader_duration_ns(reader: *const DovoReader) -> i64 {
-    let r = unsafe { &*reader };
-    guard(0, || r.reader.duration_ns())
+    unsafe { with_reader(reader, 0, |r| r.reader.duration_ns()) }
 }
 
 /// # Safety
-/// `reader` must be valid.
+/// `reader` must be NULL or valid.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_reader_tracks_version(reader: *const DovoReader) -> u64 {
-    unsafe { &*reader }.tracks_version
+    guard(0, || unsafe { reader.as_ref() }.map_or(0, |r| r.tracks_version))
 }
 
 /// # Safety
-/// `reader` must be valid.
+/// `reader` must be NULL or valid.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_reader_track_count(reader: *const DovoReader) -> usize {
-    unsafe { &*reader }.tracks_seen.len()
+    guard(0, || unsafe { reader.as_ref() }.map_or(0, |r| r.tracks_seen.len()))
 }
 
 /// # Safety
-/// `reader` and `out` must be valid.
+/// `reader` must be NULL or valid; `out` NULL or valid for a write.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_reader_track(reader: *const DovoReader, index: usize, out: *mut DovoTrack) -> i32 {
-    let r = unsafe { &*reader };
-    match r.tracks_seen.get(index) {
-        Some(t) => {
-            unsafe { out.write(DovoTrack::of(t)) };
-            1
+    guard(0, || {
+        let Some(r) = (unsafe { reader.as_ref() }) else { return 0 };
+        match r.tracks_seen.get(index) {
+            Some(t) if !out.is_null() => {
+                unsafe { out.write(DovoTrack::of(t)) };
+                1
+            }
+            _ => 0,
         }
-        None => 0,
-    }
+    })
 }
 
 /// # Safety
-/// `reader` must be valid.
+/// `reader` must be NULL or valid.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_reader_attachment_count(reader: *const DovoReader) -> usize {
-    let r = unsafe { &*reader };
-    guard(0, || r.reader.attachments().len())
+    unsafe { with_reader(reader, 0, |r| r.reader.attachments().len()) }
 }
 
 /// # Safety
-/// `reader` and the out pointers must be valid.
+/// `reader` must be NULL or valid; the out pointers valid for a write.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_reader_attachment(
     reader: *const DovoReader,
@@ -514,85 +608,77 @@ pub unsafe extern "C" fn dovo_reader_attachment(
     mime: *mut DovoBytes,
     data: *mut DovoBytes,
 ) -> i32 {
-    let r = unsafe { &*reader };
-    let Some(a) = r.reader.attachments().get(index) else { return 0 };
-    unsafe {
-        name.write(DovoBytes::of(a.name.as_bytes()));
-        mime.write(DovoBytes::of(a.mime.as_bytes()));
-        data.write(DovoBytes::of(&a.data));
+    if name.is_null() || mime.is_null() || data.is_null() {
+        return 0;
     }
-    1
+    unsafe {
+        with_reader(reader, 0, |r| {
+            let Some(a) = r.reader.attachments().get(index) else { return 0 };
+            name.write(DovoBytes::of(a.name.as_bytes()));
+            mime.write(DovoBytes::of(a.mime.as_bytes()));
+            data.write(DovoBytes::of(&a.data));
+            1
+        })
+    }
 }
 
 /// # Safety
-/// `reader` must be valid.
+/// `reader` must be NULL or valid.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_reader_seek(reader: *mut DovoReader, ns: i64, video_track: i64) {
-    let r = unsafe { &mut *reader };
-    if r.failed {
-        return;
-    }
     let video = (video_track != NONE).then_some(video_track);
-    if !guard(false, || {
-        r.reader.seek(ns, video);
-        true
-    }) {
-        r.failed = true;
-        return;
+    unsafe {
+        with_reader_mut(reader, (), |r| {
+            r.reader.seek(ns, video);
+            r.note_tracks();
+        })
     }
-    guard((), || r.note_tracks());
 }
 
 /// # Safety
-/// `reader` and `out` must be valid.
+/// `reader` must be NULL or valid; `out` valid for a write.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_reader_next_packet(reader: *mut DovoReader, out: *mut DovoPacket) -> i32 {
-    let r = unsafe { &mut *reader };
-    r.format = None;
-    if r.failed {
+    if out.is_null() {
         return 0;
     }
-    let packet: Option<Option<Packet>> = guard(None, || Some(r.reader.next_packet()));
-    let Some(packet) = packet else {
-        r.failed = true;
-        return 0;
-    };
-    guard((), || r.note_tracks());
-    let Some(mut p) = packet else { return 0 };
-    let format = p.format.take().map(|f| {
-        let c = Box::new(DovoTrack::of(&f));
-        (f, c)
-    });
-    let format_ptr = format.as_ref().map_or(ptr::null(), |(_, c)| &**c as *const DovoTrack);
-    r.format = format;
-    unsafe { out.write(c_packet(p, format_ptr)) };
-    1
+    unsafe {
+        with_reader_mut(reader, 0, |r| {
+            r.format = None;
+            let packet = r.reader.next_packet();
+            r.note_tracks();
+            let Some(mut p) = packet else { return 0 };
+            let format = p.format.take().map(|f| {
+                let c = Box::new(DovoTrack::of(&f));
+                (f, c)
+            });
+            let format_ptr = format.as_ref().map_or(ptr::null(), |(_, c)| &**c as *const DovoTrack);
+            r.format = format;
+            out.write(c_packet(p, format_ptr));
+            1
+        })
+    }
 }
 
 /// # Safety
-/// `reader` must be valid; `tracks` NULL to clear or `count` readable i64 values.
+/// `reader` must be NULL or valid; `tracks` NULL to clear or `count` readable i64 values.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_reader_set_track_filter(reader: *mut DovoReader, tracks: *const i64, count: usize) {
-    let r = unsafe { &mut *reader };
-    if r.failed {
-        return;
-    }
-    let filter = if tracks.is_null() {
-        None
-    } else {
-        let slice = if count == 0 { &[] } else { unsafe { std::slice::from_raw_parts(tracks, count) } };
-        Some(slice.iter().copied().collect())
-    };
-    if !guard(false, || {
-        r.reader.set_track_filter(filter);
-        true
-    }) {
-        r.failed = true;
+    unsafe {
+        with_reader_mut(reader, (), |r| {
+            let filter = if tracks.is_null() {
+                None
+            } else {
+                let slice = if count == 0 { &[] } else { std::slice::from_raw_parts(tracks, count) };
+                Some(slice.iter().copied().collect())
+            };
+            r.reader.set_track_filter(filter);
+        })
     }
 }
 
 /// # Safety
-/// `reader`, `out_times` and `out_offsets` must be valid.
+/// `reader` must be NULL or valid; `out_times` and `out_offsets` valid for a write.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_reader_cue_clusters(
     reader: *mut DovoReader,
@@ -602,87 +688,79 @@ pub unsafe extern "C" fn dovo_reader_cue_clusters(
     out_times: *mut DovoTimes,
     out_offsets: *mut DovoTimes,
 ) -> i32 {
-    let r = unsafe { &mut *reader };
-    if r.failed {
+    if out_times.is_null() || out_offsets.is_null() {
         return 0;
     }
-    let res = guard(None, || Some(r.reader.cue_clusters(track, from_ns, to_ns)));
-    let Some(res) = res else {
-        r.failed = true;
-        return 0;
-    };
-    let Some((times, offsets)) = res else { return 0 };
     unsafe {
-        out_times.write(DovoTimes::from_vec(times));
-        out_offsets.write(DovoTimes::from_vec(offsets));
+        with_reader_mut(reader, 0, |r| {
+            let Some((times, offsets)) = r.reader.cue_clusters(track, from_ns, to_ns) else { return 0 };
+            out_times.write(DovoTimes::from_vec(times));
+            out_offsets.write(DovoTimes::from_vec(offsets));
+            1
+        })
     }
-    1
 }
 
 /// # Safety
-/// `reader` and `out_offsets` must be valid.
+/// `reader` must be NULL or valid; `out_offsets` valid for a write.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_reader_cue_cluster_offsets(reader: *mut DovoReader, track: i64, out_offsets: *mut DovoTimes) -> i32 {
-    let r = unsafe { &mut *reader };
-    if r.failed {
+    if out_offsets.is_null() {
         return 0;
     }
-    let res = guard(None, || Some(r.reader.cue_cluster_offsets(track)));
-    let Some(res) = res else {
-        r.failed = true;
-        return 0;
-    };
-    let Some(offsets) = res else { return 0 };
-    unsafe { out_offsets.write(DovoTimes::from_vec(offsets)) };
-    1
+    unsafe {
+        with_reader_mut(reader, 0, |r| {
+            let Some(offsets) = r.reader.cue_cluster_offsets(track) else { return 0 };
+            out_offsets.write(DovoTimes::from_vec(offsets));
+            1
+        })
+    }
 }
 
 /// # Safety
-/// `reader` and `out` must be valid.
+/// `reader` must be NULL or valid; `out` valid for a write.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_reader_packets_in_cluster(reader: *mut DovoReader, offset: i64, out: *mut DovoPacketList) -> i32 {
-    let r = unsafe { &mut *reader };
-    if r.failed {
+    if out.is_null() {
         return 0;
     }
-    let res = guard(None, || Some(r.reader.packets_in_cluster(offset)));
-    let Some(res) = res else {
-        r.failed = true;
-        return 0;
-    };
-    let Some(packets) = res else { return 0 };
-    let converted: Vec<DovoPacket> = packets.into_iter().map(|p| c_packet(p, ptr::null())).collect();
-    unsafe { out.write(DovoPacketList::from_vec(converted)) };
-    1
+    unsafe {
+        with_reader_mut(reader, 0, |r| {
+            let Some(packets) = r.reader.packets_in_cluster(offset) else { return 0 };
+            let converted: Vec<DovoPacket> = packets.into_iter().map(|p| c_packet(p, ptr::null())).collect();
+            out.write(DovoPacketList::from_vec(converted));
+            1
+        })
+    }
 }
 
 /// # Safety
 /// `packets` from the core, released once (each packet's `data` is freed with `dovo_buffer_free`).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_packets_free(packets: DovoPacketList) {
-    if !packets.ptr.is_null() && packets.cap > 0 {
-        drop(unsafe { Vec::from_raw_parts(packets.ptr, packets.len, packets.cap) });
-    }
+    guard((), || {
+        if !packets.ptr.is_null() && packets.cap > 0 {
+            drop(unsafe { Vec::from_raw_parts(packets.ptr, packets.len, packets.cap) });
+        }
+    })
 }
 
 /// # Safety
-/// `reader` must be valid.
+/// `reader` must be NULL or valid.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_reader_capabilities(reader: *const DovoReader) -> u32 {
-    let r = unsafe { &*reader };
-    guard(0, || r.reader.capabilities())
+    unsafe { with_reader(reader, 0, |r| r.reader.capabilities()) }
 }
 
 /// # Safety
-/// `reader` must be valid.
+/// `reader` must be NULL or valid.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_reader_chapter_count(reader: *const DovoReader) -> usize {
-    let r = unsafe { &*reader };
-    guard(0, || r.reader.chapters().len())
+    unsafe { with_reader(reader, 0, |r| r.reader.chapters().len()) }
 }
 
 /// # Safety
-/// `reader` and out pointers must be valid.
+/// `reader` must be NULL or valid; the out pointers valid for a write.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_reader_chapter(
     reader: *const DovoReader,
@@ -690,30 +768,38 @@ pub unsafe extern "C" fn dovo_reader_chapter(
     out_start_ns: *mut i64,
     out_title: *mut DovoBytes,
 ) -> i32 {
-    let r = unsafe { &*reader };
-    let Some(c) = r.reader.chapters().get(index) else { return 0 };
-    unsafe {
-        out_start_ns.write(c.start_ns);
-        out_title.write(DovoBytes::opt(&c.title.as_ref().map(|s| s.as_bytes())));
+    if out_start_ns.is_null() || out_title.is_null() {
+        return 0;
     }
-    1
+    unsafe {
+        with_reader(reader, 0, |r| {
+            let Some(c) = r.reader.chapters().get(index) else { return 0 };
+            out_start_ns.write(c.start_ns);
+            out_title.write(DovoBytes::opt(&c.title.as_ref().map(|s| s.as_bytes())));
+            1
+        })
+    }
 }
 
 /// # Safety
-/// `reader` and out pointers must be valid.
+/// `reader` must be NULL or valid; the out pointers valid for a write.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_reader_disc_info(reader: *const DovoReader, out_name: *mut DovoBytes, out_bytes: *mut i64) -> i32 {
-    let r = unsafe { &*reader };
-    let Some((name, bytes)) = r.reader.disc_info() else { return 0 };
-    unsafe {
-        out_name.write(DovoBytes::of(name.as_bytes()));
-        out_bytes.write(bytes);
+    if out_name.is_null() || out_bytes.is_null() {
+        return 0;
     }
-    1
+    unsafe {
+        with_reader(reader, 0, |r| {
+            let Some((name, bytes)) = r.reader.disc_info() else { return 0 };
+            out_name.write(DovoBytes::of(name.as_bytes()));
+            out_bytes.write(bytes);
+            1
+        })
+    }
 }
 
 /// # Safety
-/// `reader` and out pointers must be valid.
+/// `reader` must be NULL or valid; the out pointers valid for a write.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_reader_scan_keyframes(
     reader: *mut DovoReader,
@@ -724,150 +810,118 @@ pub unsafe extern "C" fn dovo_reader_scan_keyframes(
     out_changes: *mut DovoTimes,
     out_end_ns: *mut i64,
 ) -> i32 {
-    let r = unsafe { &mut *reader };
-    if r.failed {
+    if out_keys.is_null() || out_changes.is_null() || out_end_ns.is_null() {
         return 0;
     }
-    let res = guard(None, || {
-        let mut cb = |pts_ns: i64, change: bool| -> bool { progress.is_none_or(|f| f(ctx, pts_ns, change as u8) != 0) };
-        Some(r.reader.scan_keyframes(video_track, &mut cb))
-    });
-    let Some(res) = res else {
-        r.failed = true;
-        return 0;
-    };
-    let Some(scan) = res else { return 0 };
     unsafe {
-        out_keys.write(DovoTimes::from_vec(scan.keys));
-        out_changes.write(DovoTimes::from_vec(scan.changes));
-        out_end_ns.write(scan.end_ns);
+        with_reader_mut(reader, 0, |r| {
+            let mut cb = |pts_ns: i64, change: bool| -> bool { progress.is_none_or(|f| f(ctx, pts_ns, change as u8) != 0) };
+            let Some(scan) = r.reader.scan_keyframes(video_track, &mut cb) else { return 0 };
+            out_keys.write(DovoTimes::from_vec(scan.keys));
+            out_changes.write(DovoTimes::from_vec(scan.changes));
+            out_end_ns.write(scan.end_ns);
+            1
+        })
     }
-    1
 }
 
 /// # Safety
-/// `head` must hold `len` readable bytes; `out_size` and `out_start` may be valid pointers.
+/// `head` must hold `len` readable bytes; `out_size` and `out_start` NULL or valid for a write.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_ts_packet_layout(head: *const u8, len: usize, out_size: *mut i64, out_start: *mut i64) -> i32 {
-    if head.is_null() || len == 0 {
-        return 0;
-    }
-    let slice = unsafe { std::slice::from_raw_parts(head, len) };
-    let Some((size, start)) = containers::mpeg_ts::MpegTsReader::packet_layout(slice) else { return 0 };
-    if !out_size.is_null() {
-        unsafe { out_size.write(size) };
-    }
-    if !out_start.is_null() {
-        unsafe { out_start.write(start) };
-    }
-    1
+    guard(0, || {
+        if head.is_null() || len == 0 {
+            return 0;
+        }
+        let slice = unsafe { std::slice::from_raw_parts(head, len) };
+        let Some((size, start)) = containers::mpeg_ts::MpegTsReader::packet_layout(slice) else { return 0 };
+        unsafe {
+            put(out_size, size);
+            put(out_start, start);
+        }
+        1
+    })
 }
 
 /// # Safety
-/// `path` must be valid UTF-8 C string.
+/// `path` must be NULL or a NUL-terminated UTF-8 string.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_disc_is_candidate(path: *const c_char) -> i32 {
-    if path.is_null() {
-        return 0;
-    }
-    let p = unsafe { CStr::from_ptr(path) }.to_string_lossy();
-    i32::from(containers::disc::is_candidate(std::path::Path::new(p.as_ref())))
+    guard(0, || {
+        if path.is_null() {
+            return 0;
+        }
+        let p = unsafe { CStr::from_ptr(path) }.to_string_lossy();
+        i32::from(containers::disc::is_candidate(std::path::Path::new(p.as_ref())))
+    })
 }
+
+const DISC_OK: i32 = 0;
+const DISC_NOT_DISC: i32 = 1;
+const DISC_NO_TITLE: i32 = 3;
 
 fn disc_error_code(err: containers::disc::fs::DiscError) -> i32 {
     match err {
         containers::disc::fs::DiscError::Encrypted => 2,
-        containers::disc::fs::DiscError::NoTitle => 3,
+        containers::disc::fs::DiscError::NoTitle => DISC_NO_TITLE,
+    }
+}
+
+/// The reader of the disc at `location`, with its DOVO_DISC_* status.
+fn open_disc(location: Option<containers::disc::fs::DiscLocation>) -> (*mut DovoReader, i32) {
+    let Some(location) = location else { return (ptr::null_mut(), DISC_NOT_DISC) };
+    match containers::disc::open_location(&location) {
+        Ok(reader) => (DovoReader::new(reader), DISC_OK),
+        Err(e) => (ptr::null_mut(), disc_error_code(e)),
     }
 }
 
 /// # Safety
-/// `path` must be valid UTF-8 C string; `out_error` may be NULL.
+/// `path` must be NULL or a NUL-terminated UTF-8 string; `out_error` NULL or valid for a write.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_disc_open_path(path: *const c_char, out_error: *mut i32) -> *mut DovoReader {
-    let set_err = |code: i32| {
-        if !out_error.is_null() {
-            unsafe { out_error.write(code) };
+    let (reader, status) = guarded(|| {
+        if path.is_null() {
+            return (ptr::null_mut(), DISC_NOT_DISC);
         }
-    };
-    if path.is_null() {
-        set_err(1);
-        return ptr::null_mut();
-    }
-    let path_str = unsafe { CStr::from_ptr(path) }.to_string_lossy().into_owned();
-    guard(
-        {
-            set_err(3);
-            ptr::null_mut()
-        },
-        || {
-            let Some(location) = containers::disc::fs::DiscLocation::find_path(std::path::Path::new(&path_str)) else {
-                set_err(1);
-                return ptr::null_mut();
-            };
-            match containers::disc::open_location(&location) {
-                Ok(reader) => {
-                    set_err(0);
-                    DovoReader::new(reader)
-                }
-                Err(e) => {
-                    set_err(disc_error_code(e));
-                    ptr::null_mut()
-                }
-            }
-        },
-    )
+        let path = unsafe { CStr::from_ptr(path) }.to_string_lossy().into_owned();
+        open_disc(containers::disc::fs::DiscLocation::find_path(std::path::Path::new(&path)))
+    })
+    .unwrap_or((ptr::null_mut(), DISC_NO_TITLE));
+    unsafe { put(out_error, status) };
+    reader
 }
 
 /// # Safety
-/// `source` must be valid (ownership transferred); `key` NULL or UTF-8 C string; `out_error` may be NULL.
+/// `source` must be valid (ownership transferred); `key` NULL or a UTF-8 C string; `out_error`
+/// NULL or valid for a write.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_disc_open_iso(source: DovoSource, key: *const c_char, out_error: *mut i32) -> *mut DovoReader {
-    let source: Source = Arc::new(CallbackSource { callbacks: source, lock: Mutex::new(()) });
-    let key_str = if key.is_null() { String::new() } else { unsafe { CStr::from_ptr(key) }.to_string_lossy().into_owned() };
-    let set_err = |code: i32| {
-        if !out_error.is_null() {
-            unsafe { out_error.write(code) };
-        }
-    };
-    guard(
-        {
-            set_err(3);
-            ptr::null_mut()
-        },
-        || {
-            let Some(location) = containers::disc::fs::DiscLocation::find_iso(source, key_str) else {
-                set_err(1);
-                return ptr::null_mut();
-            };
-            match containers::disc::open_location(&location) {
-                Ok(reader) => {
-                    set_err(0);
-                    DovoReader::new(reader)
-                }
-                Err(e) => {
-                    set_err(disc_error_code(e));
-                    ptr::null_mut()
-                }
-            }
-        },
-    )
+    let (reader, status) = guarded(move || {
+        // Taken first, so it is released whatever happens next.
+        let source: Source = Arc::new(CallbackSource { callbacks: source, lock: Mutex::new(()) });
+        let key = if key.is_null() { String::new() } else { unsafe { CStr::from_ptr(key) }.to_string_lossy().into_owned() };
+        open_disc(containers::disc::fs::DiscLocation::find_iso(source, key))
+    })
+    .unwrap_or((ptr::null_mut(), DISC_NO_TITLE));
+    unsafe { put(out_error, status) };
+    reader
 }
 
 /// # Safety
-/// `iso_path`, `dir`, and `out_names` must be valid.
+/// `iso_path` and `dir` must be NULL or NUL-terminated; `out_names` NULL or valid for a write.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_udf_entries(iso_path: *const c_char, dir: *const c_char, out_names: *mut DovoBuffer) -> i32 {
-    if iso_path.is_null() || dir.is_null() || out_names.is_null() {
-        return 0;
-    }
-    let path_str = unsafe { CStr::from_ptr(iso_path) }.to_string_lossy().into_owned();
-    let dir_str = unsafe { CStr::from_ptr(dir) }.to_string_lossy().into_owned();
     guard(0, || {
+        if iso_path.is_null() || dir.is_null() || out_names.is_null() {
+            return 0;
+        }
         use containers::disc::fs::DiscFileSystem;
-        let Some(src) = FileSource::open(std::path::Path::new(&path_str)) else { return 0 };
+        let path = unsafe { CStr::from_ptr(iso_path) }.to_string_lossy().into_owned();
+        let dir = unsafe { CStr::from_ptr(dir) }.to_string_lossy().into_owned();
+        let Some(src) = FileSource::open(std::path::Path::new(&path)) else { return 0 };
         let Some(udf) = containers::disc::udf::DiscUdf::open(Arc::new(src)) else { return 0 };
-        let Some(entries) = udf.entries(&dir_str) else { return 0 };
+        let Some(entries) = udf.entries(&dir) else { return 0 };
         let mut names: Vec<String> = entries.into_iter().map(|e| e.name).collect();
         names.sort();
         unsafe { out_names.write(DovoBuffer::from_vec(names.join("\n").into_bytes())) };
@@ -875,106 +929,105 @@ pub unsafe extern "C" fn dovo_udf_entries(iso_path: *const c_char, dir: *const c
     })
 }
 
-/// # Safety
-/// `path` and `out_lines` must be valid; `out_error` may be NULL.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn dovo_bluray_summary(path: *const c_char, out_error: *mut i32, out_lines: *mut DovoBuffer) -> i32 {
-    let set_err = |code: i32| {
-        if !out_error.is_null() {
-            unsafe { out_error.write(code) };
-        }
-    };
-    if path.is_null() || out_lines.is_null() {
-        set_err(1);
-        return 0;
+/// The lines of dovo_bluray_summary, with its DOVO_DISC_* status.
+fn bluray_summary(path: &str) -> Result<String, i32> {
+    use containers::disc::bluray::BluRayDisc;
+    use containers::disc::bluray_files::BdStreamKind;
+    use containers::disc::fs::{DiscKind, DiscLocation};
+    let Some(loc) = DiscLocation::find_path(std::path::Path::new(path)) else { return Err(DISC_NOT_DISC) };
+    if loc.kind != DiscKind::BluRay {
+        return Err(DISC_NOT_DISC);
     }
-    let path_str = unsafe { CStr::from_ptr(path) }.to_string_lossy().into_owned();
-    guard(0, || {
-        use containers::disc::bluray::BluRayDisc;
-        use containers::disc::bluray_files::BdStreamKind;
-        use containers::disc::fs::{DiscKind, DiscLocation};
-        let Some(loc) = DiscLocation::find_path(std::path::Path::new(&path_str)) else {
-            set_err(1);
-            return 0;
+    let disc = BluRayDisc::open(&loc).map_err(disc_error_code)?;
+    let mut out = String::new();
+    for t in &disc.titles {
+        out.push_str(&format!("T\t{}\t{}\t{}\t{}\t{}\n", t.playlist, t.duration_ns, t.chapters, t.angles, t.clips.join(",")));
+    }
+    for (hidden, of) in &disc.duplicates {
+        out.push_str(&format!("D\t{hidden}\t{of}\n"));
+    }
+    for s in &disc.main_title().streams {
+        let kind = match s.kind {
+            BdStreamKind::Video => "video",
+            BdStreamKind::Audio => "audio",
+            BdStreamKind::Subtitle => "subtitle",
+            BdStreamKind::TextSubtitle => "textSubtitle",
+            BdStreamKind::Interactive => "interactive",
+            BdStreamKind::SecondaryAudio => "secondaryAudio",
+            BdStreamKind::SecondaryVideo => "secondaryVideo",
         };
-        if loc.kind != DiscKind::BluRay {
-            set_err(1);
-            return 0;
-        }
-        let disc = match BluRayDisc::open(&loc) {
-            Ok(d) => d,
-            Err(e) => {
-                set_err(disc_error_code(e));
-                return 0;
-            }
-        };
-        let mut out = String::new();
-        for t in &disc.titles {
-            out.push_str(&format!("T\t{}\t{}\t{}\t{}\t{}\n", t.playlist, t.duration_ns, t.chapters, t.angles, t.clips.join(",")));
-        }
-        for (hidden, of) in &disc.duplicates {
-            out.push_str(&format!("D\t{hidden}\t{of}\n"));
-        }
-        for s in &disc.main_title().streams {
-            let kind = match s.kind {
-                BdStreamKind::Video => "video",
-                BdStreamKind::Audio => "audio",
-                BdStreamKind::Subtitle => "subtitle",
-                BdStreamKind::TextSubtitle => "textSubtitle",
-                BdStreamKind::Interactive => "interactive",
-                BdStreamKind::SecondaryAudio => "secondaryAudio",
-                BdStreamKind::SecondaryVideo => "secondaryVideo",
-            };
-            let pid = s.pid.map(|p| p.to_string()).unwrap_or_else(|| "-".to_string());
-            let lang = s.language.as_deref().unwrap_or("-");
-            out.push_str(&format!("S\t{kind}\t{pid}\t{}\t{lang}\n", s.coding_type));
-        }
-        set_err(0);
-        unsafe { out_lines.write(DovoBuffer::from_vec(out.into_bytes())) };
-        1
-    })
+        let pid = s.pid.map(|p| p.to_string()).unwrap_or_else(|| "-".to_string());
+        let lang = s.language.as_deref().unwrap_or("-");
+        out.push_str(&format!("S\t{kind}\t{pid}\t{}\t{lang}\n", s.coding_type));
+    }
+    Ok(out)
 }
 
 /// # Safety
-/// `reader` and `out` must be valid.
+/// `path` must be NULL or NUL-terminated; `out_lines` NULL or valid for a write; `out_error` NULL
+/// or valid for a write.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_bluray_summary(path: *const c_char, out_error: *mut i32, out_lines: *mut DovoBuffer) -> i32 {
+    let (written, status) = guarded(|| {
+        if path.is_null() || out_lines.is_null() {
+            return (0, DISC_NOT_DISC);
+        }
+        let path = unsafe { CStr::from_ptr(path) }.to_string_lossy().into_owned();
+        match bluray_summary(&path) {
+            Ok(lines) => {
+                unsafe { out_lines.write(DovoBuffer::from_vec(lines.into_bytes())) };
+                (1, DISC_OK)
+            }
+            Err(status) => (0, status),
+        }
+    })
+    .unwrap_or((0, DISC_NO_TITLE));
+    unsafe { put(out_error, status) };
+    written
+}
+
+/// # Safety
+/// `reader` must be NULL or valid; `out` valid for a write.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_reader_keyframe_times(reader: *mut DovoReader, track: i64, out: *mut DovoTimes) -> i32 {
-    let r = unsafe { &mut *reader };
-    if r.failed {
+    if out.is_null() {
         return 0;
     }
-    let times = guard(None, || Some(r.reader.keyframe_times_ns(track)));
-    let Some(times) = times else {
-        r.failed = true;
-        return 0;
-    };
-    let Some(times) = times else { return 0 };
-    unsafe { out.write(DovoTimes::from_vec(times)) };
-    1
+    unsafe {
+        with_reader_mut(reader, 0, |r| {
+            let Some(times) = r.reader.keyframe_times_ns(track) else { return 0 };
+            out.write(DovoTimes::from_vec(times));
+            1
+        })
+    }
 }
 
 /// # Safety
 /// `times` from the core, released once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_times_free(times: DovoTimes) {
-    if !times.ptr.is_null() && times.cap > 0 {
-        drop(unsafe { Vec::from_raw_parts(times.ptr, times.len, times.cap) });
-    }
+    guard((), || {
+        if !times.ptr.is_null() && times.cap > 0 {
+            drop(unsafe { Vec::from_raw_parts(times.ptr, times.len, times.cap) });
+        }
+    })
 }
 
 /// # Safety
 /// `buffer` from the core, released once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_buffer_free(buffer: DovoBuffer) {
-    if !buffer.ptr.is_null() && buffer.cap > 0 {
-        drop(unsafe { Vec::from_raw_parts(buffer.ptr, buffer.len, buffer.cap) });
-    }
+    guard((), || {
+        if !buffer.ptr.is_null() && buffer.cap > 0 {
+            drop(unsafe { Vec::from_raw_parts(buffer.ptr, buffer.len, buffer.cap) });
+        }
+    })
 }
 
 pub struct DovoFormatChanges(Vec<FormatChange>);
 
 /// # Safety
-/// `reader` must be valid; `audio_tracks` must be NULL or valid for `audio_count` items.
+/// `reader` must be NULL or valid; `audio_tracks` must be NULL or valid for `audio_count` items.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_reader_format_changes(
     reader: *mut DovoReader,
@@ -982,75 +1035,75 @@ pub unsafe extern "C" fn dovo_reader_format_changes(
     audio_tracks: *const i64,
     audio_count: usize,
 ) -> *mut DovoFormatChanges {
-    let r = unsafe { &mut *reader };
-    if r.failed {
-        return ptr::null_mut();
+    unsafe {
+        with_reader_mut(reader, ptr::null_mut(), |r| {
+            let audio = if audio_tracks.is_null() || audio_count == 0 {
+                &[]
+            } else {
+                std::slice::from_raw_parts(audio_tracks, audio_count)
+            };
+            let list = r.reader.format_changes(video_track, audio);
+            if list.is_empty() {
+                return ptr::null_mut();
+            }
+            Box::into_raw(Box::new(DovoFormatChanges(list)))
+        })
     }
-    let audio = if audio_tracks.is_null() || audio_count == 0 {
-        &[]
-    } else {
-        unsafe { std::slice::from_raw_parts(audio_tracks, audio_count) }
-    };
-    let Some(list) = guard(None, || Some(r.reader.format_changes(video_track, audio))) else {
-        r.failed = true;
-        return ptr::null_mut();
-    };
-    if list.is_empty() {
-        return ptr::null_mut();
-    }
-    Box::into_raw(Box::new(DovoFormatChanges(list)))
+}
+
+/// `f` on the changes under the guard; `fallback` when they are NULL or `f` faults.
+///
+/// # Safety
+/// `changes` must be NULL or from `dovo_reader_format_changes`.
+unsafe fn with_changes<T>(changes: *const DovoFormatChanges, fallback: T, f: impl FnOnce(&[FormatChange]) -> T) -> T {
+    let Some(c) = (unsafe { changes.as_ref() }) else { return fallback };
+    guarded(|| f(&c.0)).unwrap_or(fallback)
 }
 
 /// # Safety
 /// `changes` must be NULL or from `dovo_reader_format_changes`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_format_changes_count(changes: *const DovoFormatChanges) -> usize {
-    if changes.is_null() {
-        return 0;
-    }
-    unsafe { &*changes }.0.len()
+    unsafe { with_changes(changes, 0, |c| c.len()) }
 }
 
 /// # Safety
-/// `changes` must be valid and `index < count`.
+/// `changes` must be NULL or from `dovo_reader_format_changes`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_format_changes_ns(changes: *const DovoFormatChanges, index: usize) -> i64 {
-    if changes.is_null() {
-        return 0;
-    }
-    unsafe { &*changes }.0.get(index).map_or(0, |c| c.ns)
+    unsafe { with_changes(changes, 0, |c| c.get(index).map_or(0, |c| c.ns)) }
 }
 
 /// # Safety
-/// `changes` and `out` must be valid.
+/// `changes` must be NULL or from `dovo_reader_format_changes`; `out` NULL or valid for a write.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_format_changes_video(
     changes: *const DovoFormatChanges,
     index: usize,
     out: *mut DovoTrack,
 ) -> i32 {
-    if changes.is_null() || out.is_null() {
+    if out.is_null() {
         return 0;
     }
-    let Some(track) = unsafe { &*changes }.0.get(index).and_then(|c| c.video.as_ref()) else {
-        return 0;
-    };
-    unsafe { out.write(DovoTrack::of(track)) };
-    1
+    unsafe {
+        with_changes(changes, 0, |c| {
+            let Some(track) = c.get(index).and_then(|c| c.video.as_ref()) else { return 0 };
+            out.write(DovoTrack::of(track));
+            1
+        })
+    }
 }
 
 /// # Safety
-/// `changes` must be valid.
+/// `changes` must be NULL or from `dovo_reader_format_changes`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_format_changes_audio_count(changes: *const DovoFormatChanges, index: usize) -> usize {
-    if changes.is_null() {
-        return 0;
-    }
-    unsafe { &*changes }.0.get(index).map_or(0, |c| c.audio.len())
+    unsafe { with_changes(changes, 0, |c| c.get(index).map_or(0, |c| c.audio.len())) }
 }
 
 /// # Safety
-/// `changes`, `out_track_number`, and `out` must be valid.
+/// `changes` must be NULL or from `dovo_reader_format_changes`; `out_track_number` and `out`
+/// NULL or valid for a write.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_format_changes_audio(
     changes: *const DovoFormatChanges,
@@ -1059,34 +1112,97 @@ pub unsafe extern "C" fn dovo_format_changes_audio(
     out_track_number: *mut i64,
     out: *mut DovoTrack,
 ) -> i32 {
-    if changes.is_null() || out_track_number.is_null() || out.is_null() {
+    if out_track_number.is_null() || out.is_null() {
         return 0;
     }
-    let Some((num, track)) = unsafe { &*changes }.0.get(index).and_then(|c| c.audio.get(audio_index)) else {
-        return 0;
-    };
     unsafe {
-        *out_track_number = *num;
-        out.write(DovoTrack::of(track));
+        with_changes(changes, 0, |c| {
+            let Some((num, track)) = c.get(index).and_then(|c| c.audio.get(audio_index)) else { return 0 };
+            out_track_number.write(*num);
+            out.write(DovoTrack::of(track));
+            1
+        })
     }
-    1
 }
 
 /// # Safety
 /// `changes` from `dovo_reader_format_changes`, released once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_format_changes_free(changes: *mut DovoFormatChanges) {
-    if !changes.is_null() {
-        drop(unsafe { Box::from_raw(changes) });
-    }
+    guard((), || {
+        if !changes.is_null() {
+            drop(unsafe { Box::from_raw(changes) });
+        }
+    })
 }
 
 // MARK: - Audio Decoders
 
 pub struct DovoAudioDecoder {
-    inner: Box<dyn crate::decoders::audio::AudioDecoder>,
+    inner: Box<dyn AudioDecoder>,
     last_out: Vec<f32>,
+    last_ints: Vec<i32>,
+    /// A fault stopped the decoder; a reset starts it again.
     failed: bool,
+}
+
+impl DovoAudioDecoder {
+    /// `f` under the guard; `fallback` while the decoder is stopped, or when `f` faults (which
+    /// stops it).
+    fn run<T>(&mut self, fallback: T, f: impl FnOnce(&mut DovoAudioDecoder) -> T) -> T {
+        if self.failed {
+            return fallback;
+        }
+        match guarded(|| f(&mut *self)) {
+            Ok(v) => v,
+            Err(_) => {
+                self.failed = true;
+                fallback
+            }
+        }
+    }
+}
+
+/// Hands out `samples` as whole frames of `channels` (pointer valid until the next call on the
+/// decoder), with the frame and channel counts the caller slices them by.
+///
+/// # Safety
+/// `out_frames` and `out_channels` must be valid for a write.
+unsafe fn hand_out<T>(samples: &mut Vec<T>, channels: usize, out_frames: *mut usize, out_channels: *mut usize) -> *const T {
+    let frames = samples.len().checked_div(channels).unwrap_or(0);
+    if frames == 0 {
+        return ptr::null();
+    }
+    samples.truncate(frames * channels);
+    unsafe {
+        out_frames.write(frames);
+        out_channels.write(channels);
+    }
+    samples.as_ptr()
+}
+
+/// The decoder and packet of a decode call, after clearing the outputs; None when the
+/// arguments are unusable.
+///
+/// # Safety
+/// As `dovo_audio_decoder_decode`.
+unsafe fn audio_call<'a>(
+    decoder: *mut DovoAudioDecoder,
+    data: *const u8,
+    len: usize,
+    out_frames: *mut usize,
+    out_channels: *mut usize,
+) -> Option<(&'a mut DovoAudioDecoder, &'a [u8])> {
+    unsafe {
+        put(out_frames, 0);
+        put(out_channels, 0);
+    }
+    if out_frames.is_null() || out_channels.is_null() || (len > 0 && data.is_null()) {
+        return None;
+    }
+    let d = unsafe { decoder.as_mut() }?;
+    let pkt = if len > 0 { unsafe { std::slice::from_raw_parts(data, len) } } else { &[] };
+    Some((d, pkt))
 }
 
 /// # Safety
@@ -1102,22 +1218,19 @@ pub unsafe extern "C" fn dovo_audio_decoder_open(
     bit_depth: i64,
     codec_delay_ns: i64,
 ) -> *mut DovoAudioDecoder {
-    if codec_id.is_null() || codec_id_len == 0 {
-        return ptr::null_mut();
-    }
-    let cid = unsafe { std::slice::from_raw_parts(codec_id, codec_id_len) }.to_vec();
-    let priv_bytes = if !codec_private.is_null() && codec_private_len > 0 {
-        Some(unsafe { std::slice::from_raw_parts(codec_private, codec_private_len) }.to_vec())
-    } else {
-        None
-    };
     guard(ptr::null_mut(), move || {
-        let Ok(codec_str) = String::from_utf8(cid) else {
+        if codec_id.is_null() || codec_id_len == 0 {
+            return ptr::null_mut();
+        }
+        let cid = unsafe { std::slice::from_raw_parts(codec_id, codec_id_len) }.to_vec();
+        let codec_private = (!codec_private.is_null() && codec_private_len > 0)
+            .then(|| unsafe { std::slice::from_raw_parts(codec_private, codec_private_len) }.to_vec());
+        let Ok(codec_id) = String::from_utf8(cid) else {
             return ptr::null_mut();
         };
         let track = Track {
-            codec_id: codec_str,
-            codec_private: priv_bytes,
+            codec_id,
+            codec_private,
             sample_rate,
             channels,
             bit_depth: (bit_depth != NONE).then_some(bit_depth),
@@ -1127,191 +1240,209 @@ pub unsafe extern "C" fn dovo_audio_decoder_open(
         let Some(inner) = crate::decoders::audio::open(&track) else {
             return ptr::null_mut();
         };
-        Box::into_raw(Box::new(DovoAudioDecoder { inner, last_out: Vec::new(), failed: false }))
+        Box::into_raw(Box::new(DovoAudioDecoder { inner, last_out: Vec::new(), last_ints: Vec::new(), failed: false }))
     })
 }
 
+/// `f` on the decoder under the guard; `fallback` when it is NULL or `f` faults.
+///
 /// # Safety
-/// `decoder` must be valid from `dovo_audio_decoder_open`.
+/// `decoder` must be NULL or valid.
+unsafe fn with_audio<T>(decoder: *const DovoAudioDecoder, fallback: T, f: impl FnOnce(&dyn AudioDecoder) -> T) -> T {
+    let Some(d) = (unsafe { decoder.as_ref() }) else { return fallback };
+    guarded(|| f(&*d.inner)).unwrap_or(fallback)
+}
+
+/// # Safety
+/// `decoder` must be NULL or valid.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_audio_decoder_sample_rate(decoder: *const DovoAudioDecoder) -> f64 {
-    if decoder.is_null() {
-        return 0.0;
-    }
-    unsafe { &*decoder }.inner.sample_rate()
+    unsafe { with_audio(decoder, 0.0, |d| d.sample_rate()) }
 }
 
 /// # Safety
-/// `decoder` must be valid from `dovo_audio_decoder_open`.
+/// `decoder` must be NULL or valid.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_audio_decoder_channels(decoder: *const DovoAudioDecoder) -> i32 {
-    if decoder.is_null() {
-        return 0;
-    }
-    unsafe { &*decoder }.inner.channels() as i32
+    unsafe { with_audio(decoder, 0, |d| i32::try_from(d.channels()).unwrap_or(0)) }
 }
 
 /// # Safety
-/// `decoder` must be valid; `out` may be NULL if `cap == 0`, else must hold `cap` `uint32_t` elements.
+/// `decoder` must be NULL or valid; `out` may be NULL if `cap == 0`, else must hold `cap` `uint32_t` elements.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_audio_decoder_speakers(
     decoder: *const DovoAudioDecoder,
     out: *mut u32,
     cap: i32,
 ) -> i32 {
-    if decoder.is_null() {
-        return 0;
+    unsafe {
+        with_audio(decoder, 0, |d| {
+            let sp = d.speakers();
+            if !out.is_null() && cap > 0 {
+                let n = sp.len().min(cap as usize);
+                ptr::copy_nonoverlapping(sp.as_ptr(), out, n);
+            }
+            i32::try_from(sp.len()).unwrap_or(0)
+        })
     }
-    let sp = unsafe { &*decoder }.inner.speakers();
-    let total = sp.len() as i32;
-    if !out.is_null() && cap > 0 {
-        let n = sp.len().min(cap as usize);
-        unsafe { ptr::copy_nonoverlapping(sp.as_ptr(), out, n) };
-    }
-    total
 }
 
 /// # Safety
-/// `decoder` must be valid from `dovo_audio_decoder_open`.
+/// `decoder` must be NULL or valid.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_audio_decoder_frames_per_packet(decoder: *const DovoAudioDecoder) -> usize {
-    if decoder.is_null() {
-        return 0;
-    }
-    unsafe { &*decoder }.inner.frames_per_packet()
+    unsafe { with_audio(decoder, 0, |d| d.frames_per_packet()) }
 }
 
 /// # Safety
-/// `decoder` must be valid from `dovo_audio_decoder_open`.
+/// `decoder` must be NULL or valid.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_audio_decoder_pre_roll_ns(decoder: *const DovoAudioDecoder) -> i64 {
-    if decoder.is_null() {
-        return 0;
-    }
-    unsafe { &*decoder }.inner.pre_roll_ns()
+    unsafe { with_audio(decoder, 0, |d| d.pre_roll_ns()) }
 }
 
 /// # Safety
-/// `decoder` must be valid from `dovo_audio_decoder_open`.
+/// `decoder` must be NULL or valid.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_audio_decoder_integer_bits(decoder: *const DovoAudioDecoder) -> i32 {
+    unsafe { with_audio(decoder, 0, |d| d.integer_bits().filter(|b| (1..=32).contains(b)).map_or(0, |b| b as i32)) }
+}
+
+/// # Safety
+/// `decoder` must be NULL or valid.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_audio_decoder_output_pts_ns(
     decoder: *mut DovoAudioDecoder,
     input_pts_ns: i64,
     frames: usize,
 ) -> i64 {
-    if decoder.is_null() {
-        return input_pts_ns;
-    }
-    let d = unsafe { &mut *decoder };
-    if d.failed {
-        return input_pts_ns;
-    }
-    guard(input_pts_ns, || d.inner.output_pts_ns(input_pts_ns, frames))
+    guard(input_pts_ns, || {
+        let Some(d) = (unsafe { decoder.as_mut() }) else { return input_pts_ns };
+        d.run(input_pts_ns, |d| d.inner.output_pts_ns(input_pts_ns, frames))
+    })
 }
 
 /// # Safety
-/// `decoder`, `data` (or `len == 0`), and `out_frames` must be valid.
+/// `decoder` NULL or valid, `data` (or `len == 0`), `out_frames` and `out_channels` must be valid.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_audio_decoder_decode(
     decoder: *mut DovoAudioDecoder,
     data: *const u8,
     len: usize,
     out_frames: *mut usize,
+    out_channels: *mut usize,
 ) -> *const f32 {
-    if !out_frames.is_null() {
-        unsafe { *out_frames = 0 };
-    }
-    if decoder.is_null() || out_frames.is_null() || (len > 0 && data.is_null()) {
-        return ptr::null();
-    }
-    let d = unsafe { &mut *decoder };
-    if d.failed {
-        return ptr::null();
-    }
-    let pkt = if len > 0 { unsafe { std::slice::from_raw_parts(data, len) } } else { &[] };
-    let before = dovo_core_faults();
-    d.failed = true;
-    let ptr_out = guard(ptr::null(), || {
-        d.last_out.clear();
-        if let Some(samples) = d.inner.decode(pkt) {
-            d.last_out.extend_from_slice(samples);
-        }
-        let ch = d.inner.channels().max(1);
-        let frames = d.last_out.len() / ch;
-        if frames > 0 {
-            d.last_out.truncate(frames * ch);
-            unsafe { *out_frames = frames };
-            return d.last_out.as_ptr();
-        }
-        ptr::null()
-    });
-    if dovo_core_faults() == before {
-        d.failed = false;
-    }
-    ptr_out
+    guard(ptr::null(), || {
+        let Some((d, pkt)) = (unsafe { audio_call(decoder, data, len, out_frames, out_channels) }) else {
+            return ptr::null();
+        };
+        d.run(ptr::null(), |d| {
+            d.last_out.clear();
+            if let Some(samples) = d.inner.decode(pkt) {
+                d.last_out.extend_from_slice(samples);
+            }
+            unsafe { hand_out(&mut d.last_out, d.inner.channels(), out_frames, out_channels) }
+        })
+    })
 }
 
 /// # Safety
-/// `decoder` and `out_frames` must be valid.
+/// `decoder` NULL or valid; `out_frames` and `out_channels` must be valid.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_audio_decoder_drain(
     decoder: *mut DovoAudioDecoder,
     out_frames: *mut usize,
+    out_channels: *mut usize,
 ) -> *const f32 {
-    if !out_frames.is_null() {
-        unsafe { *out_frames = 0 };
-    }
-    if decoder.is_null() || out_frames.is_null() {
-        return ptr::null();
-    }
-    let d = unsafe { &mut *decoder };
-    if d.failed {
-        return ptr::null();
-    }
-    let before = dovo_core_faults();
-    d.failed = true;
-    let ptr_out = guard(ptr::null(), || {
-        d.last_out.clear();
-        if let Some(samples) = d.inner.drain() {
-            d.last_out.extend_from_slice(samples);
-        }
-        let ch = d.inner.channels().max(1);
-        let frames = d.last_out.len() / ch;
-        if frames > 0 {
-            d.last_out.truncate(frames * ch);
-            unsafe { *out_frames = frames };
-            return d.last_out.as_ptr();
-        }
-        ptr::null()
-    });
-    if dovo_core_faults() == before {
-        d.failed = false;
-    }
-    ptr_out
+    guard(ptr::null(), || {
+        let Some((d, _)) = (unsafe { audio_call(decoder, ptr::null(), 0, out_frames, out_channels) }) else {
+            return ptr::null();
+        };
+        d.run(ptr::null(), |d| {
+            d.last_out.clear();
+            if let Some(samples) = d.inner.drain() {
+                d.last_out.extend_from_slice(samples);
+            }
+            unsafe { hand_out(&mut d.last_out, d.inner.channels(), out_frames, out_channels) }
+        })
+    })
+}
+
+/// Keeps `samples` (right-justified to the decoder's integer bits) left-justified in `out`.
+fn left_justified(out: &mut Vec<i32>, samples: &[i32], bits: u32) {
+    let shift = 32 - bits;
+    out.extend(samples.iter().map(|&s| s << shift));
 }
 
 /// # Safety
-/// `decoder` must be valid from `dovo_audio_decoder_open`.
+/// As `dovo_audio_decoder_decode`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_audio_decoder_decode_i32(
+    decoder: *mut DovoAudioDecoder,
+    data: *const u8,
+    len: usize,
+    out_frames: *mut usize,
+    out_channels: *mut usize,
+) -> *const i32 {
+    guard(ptr::null(), || {
+        let Some((d, pkt)) = (unsafe { audio_call(decoder, data, len, out_frames, out_channels) }) else {
+            return ptr::null();
+        };
+        d.run(ptr::null(), |d| {
+            d.last_ints.clear();
+            let Some(bits) = d.inner.integer_bits().filter(|b| (1..=32).contains(b)) else { return ptr::null() };
+            if let Some(samples) = d.inner.decode_i32(pkt) {
+                left_justified(&mut d.last_ints, samples, bits);
+            }
+            unsafe { hand_out(&mut d.last_ints, d.inner.channels(), out_frames, out_channels) }
+        })
+    })
+}
+
+/// # Safety
+/// As `dovo_audio_decoder_drain`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_audio_decoder_drain_i32(
+    decoder: *mut DovoAudioDecoder,
+    out_frames: *mut usize,
+    out_channels: *mut usize,
+) -> *const i32 {
+    guard(ptr::null(), || {
+        let Some((d, _)) = (unsafe { audio_call(decoder, ptr::null(), 0, out_frames, out_channels) }) else {
+            return ptr::null();
+        };
+        d.run(ptr::null(), |d| {
+            d.last_ints.clear();
+            let Some(bits) = d.inner.integer_bits().filter(|b| (1..=32).contains(b)) else { return ptr::null() };
+            if let Some(samples) = d.inner.drain_i32() {
+                left_justified(&mut d.last_ints, samples, bits);
+            }
+            unsafe { hand_out(&mut d.last_ints, d.inner.channels(), out_frames, out_channels) }
+        })
+    })
+}
+
+/// # Safety
+/// `decoder` must be NULL or valid.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_audio_decoder_reset(decoder: *mut DovoAudioDecoder) {
-    if decoder.is_null() {
-        return;
-    }
-    let d = unsafe { &mut *decoder };
-    if d.failed {
-        return;
-    }
-    d.last_out.clear();
-    guard((), || d.inner.reset());
+    guard((), || {
+        let Some(d) = (unsafe { decoder.as_mut() }) else { return };
+        d.last_out.clear();
+        d.last_ints.clear();
+        d.failed = guarded(|| d.inner.reset()).is_err();
+    })
 }
 
 /// # Safety
 /// `decoder` from `dovo_audio_decoder_open`, released once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_audio_decoder_free(decoder: *mut DovoAudioDecoder) {
-    if !decoder.is_null() {
-        drop(unsafe { Box::from_raw(decoder) });
-    }
+    guard((), || {
+        if !decoder.is_null() {
+            drop(unsafe { Box::from_raw(decoder) });
+        }
+    })
 }
 
 // MARK: - Video Decoders
@@ -1326,6 +1457,8 @@ pub struct DovoVideoPicture {
     pub y: *const c_void,
     pub cb: *const c_void,
     pub cr: *const c_void,
+    pub y_len: usize,
+    pub c_len: usize,
     pub y_stride: usize,
     pub c_stride: usize,
     pub width: usize,
@@ -1343,28 +1476,43 @@ pub struct DovoVideoPicture {
     pub chroma_siting: u8,
 }
 
+/// Whether a plane of `len` samples holds `rows` rows of `row` samples `stride` apart.
+fn plane_fits(len: usize, stride: usize, rows: usize, row: usize) -> bool {
+    stride >= row
+        && rows.checked_sub(1).and_then(|r| r.checked_mul(stride)).and_then(|n| n.checked_add(row)).is_some_and(|need| need <= len)
+}
+
 impl DovoVideoPicture {
-    fn of(p: &VideoPicture) -> DovoVideoPicture {
-        let (y, cb, cr, y_stride, c_stride, is_u16) = match &p.planes {
-            PicturePlanes::U8 { y, cb, cr, y_stride, c_stride } => (
-                if y.is_empty() { ptr::null() } else { y.as_ptr() as *const c_void },
-                if cb.is_empty() { ptr::null() } else { cb.as_ptr() as *const c_void },
-                if cr.is_empty() { ptr::null() } else { cr.as_ptr() as *const c_void },
-                *y_stride,
-                *c_stride,
-                0u8,
-            ),
-            PicturePlanes::U16 { y, cb, cr, y_stride, c_stride } => (
-                if y.is_empty() { ptr::null() } else { y.as_ptr() as *const c_void },
-                if cb.is_empty() { ptr::null() } else { cb.as_ptr() as *const c_void },
-                if cr.is_empty() { ptr::null() } else { cr.as_ptr() as *const c_void },
-                *y_stride,
-                *c_stride,
-                1u8,
-            ),
+    /// The picture's C view, or None when its planes don't hold what its size and chroma
+    /// subsampling promise (the caller copies exactly that much).
+    fn of(p: &VideoPicture) -> Option<DovoVideoPicture> {
+        fn view<T>(y: &[T], cb: &[T], cr: &[T]) -> (*const c_void, *const c_void, *const c_void, usize, usize) {
+            (y.as_ptr() as *const c_void, cb.as_ptr() as *const c_void, cr.as_ptr() as *const c_void, y.len(), cb.len().min(cr.len()))
+        }
+        let (y, cb, cr, y_len, c_len, y_stride, c_stride, is_u16) = match &p.planes {
+            PicturePlanes::U8 { y, cb, cr, y_stride, c_stride } => {
+                let (y, cb, cr, yl, cl) = view(y, cb, cr);
+                (y, cb, cr, yl, cl, *y_stride, *c_stride, 0u8)
+            }
+            PicturePlanes::U16 { y, cb, cr, y_stride, c_stride } => {
+                let (y, cb, cr, yl, cl) = view(y, cb, cr);
+                (y, cb, cr, yl, cl, *y_stride, *c_stride, 1u8)
+            }
         };
+        let (w, h) = (p.width, p.height);
+        let (sx, sy) = (p.chroma_shift_x as usize, p.chroma_shift_y as usize);
+        // Chroma is full, half-width, or half-width-and-height (RGB planes are all full size).
+        let shifts_ok = sx <= 1 && sy <= 1 && !(p.is_rgb && (sx, sy) != (0, 0));
+        if w == 0
+            || h == 0
+            || !shifts_ok
+            || !plane_fits(y_len, y_stride, h, w)
+            || !plane_fits(c_len, c_stride, (h + sy) >> sy, (w + sx) >> sx)
+        {
+            return None;
+        }
         let (sar_h, sar_v) = p.sar.unwrap_or((0, 0));
-        DovoVideoPicture {
+        Some(DovoVideoPicture {
             pts_ns: p.pts_ns,
             duration_ns: p.duration_ns.unwrap_or(NONE),
             colour_primaries: p.colour.primaries.map_or(NONE, i64::from),
@@ -1373,10 +1521,12 @@ impl DovoVideoPicture {
             y,
             cb,
             cr,
+            y_len,
+            c_len,
             y_stride,
             c_stride,
-            width: p.width,
-            height: p.height,
+            width: w,
+            height: h,
             sar_h,
             sar_v,
             bit_depth: p.bit_depth,
@@ -1388,68 +1538,68 @@ impl DovoVideoPicture {
             repeat_first_field: p.repeat_first_field as u8,
             full_range: p.colour.full_range as u8,
             chroma_siting: p.chroma_siting as u8,
-        }
+        })
     }
 }
 
 pub struct DovoVideoDecoder {
     inner: Box<dyn VideoDecoder>,
     last_out: Vec<VideoPicture>,
+    /// A fault stopped the decoder; a reset starts it again.
     failed: bool,
 }
 
+impl DovoVideoDecoder {
+    /// `f` under the guard; `fallback` while the decoder is stopped, or when `f` faults (which
+    /// stops it).
+    fn run<T>(&mut self, fallback: T, f: impl FnOnce(&mut DovoVideoDecoder) -> T) -> T {
+        if self.failed {
+            return fallback;
+        }
+        match guarded(|| f(&mut *self)) {
+            Ok(v) => v,
+            Err(_) => {
+                self.failed = true;
+                fallback
+            }
+        }
+    }
+}
+
 /// # Safety
-/// `track` must be valid for the duration of the call; borrowed buffers are copied if retained.
+/// `track` must be NULL or valid for the duration of the call; borrowed buffers are copied if retained.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_video_decoder_open(track: *const DovoTrack) -> *mut DovoVideoDecoder {
-    if track.is_null() {
-        return ptr::null_mut();
-    }
-    let Some(rust_track) = (unsafe { (*track).to_track() }) else {
-        return ptr::null_mut();
-    };
-    guard(ptr::null_mut(), move || {
-        let Some(inner) = crate::decoders::video::open(&rust_track) else {
-            return ptr::null_mut();
-        };
-        Box::into_raw(Box::new(DovoVideoDecoder {
-            inner,
-            last_out: Vec::new(),
-            failed: false,
-        }))
+    guard(ptr::null_mut(), || {
+        let Some(track) = (unsafe { track.as_ref() }) else { return ptr::null_mut() };
+        let Some(track) = (unsafe { track.to_track() }) else { return ptr::null_mut() };
+        let Some(inner) = crate::decoders::video::open(&track) else { return ptr::null_mut() };
+        Box::into_raw(Box::new(DovoVideoDecoder { inner, last_out: Vec::new(), failed: false }))
     })
 }
 
 /// # Safety
-/// `decoder` must be valid from `dovo_video_decoder_open`.
+/// `decoder` must be NULL or valid.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_video_decoder_width(decoder: *const DovoVideoDecoder) -> usize {
-    if decoder.is_null() {
-        return 0;
-    }
-    let d = unsafe { &*decoder };
-    if d.failed {
-        return 0;
-    }
-    guard(0, || d.inner.width())
+    guard(0, || {
+        let Some(d) = (unsafe { decoder.as_ref() }) else { return 0 };
+        if d.failed { 0 } else { guard(0, || d.inner.width()) }
+    })
 }
 
 /// # Safety
-/// `decoder` must be valid from `dovo_video_decoder_open`.
+/// `decoder` must be NULL or valid.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_video_decoder_height(decoder: *const DovoVideoDecoder) -> usize {
-    if decoder.is_null() {
-        return 0;
-    }
-    let d = unsafe { &*decoder };
-    if d.failed {
-        return 0;
-    }
-    guard(0, || d.inner.height())
+    guard(0, || {
+        let Some(d) = (unsafe { decoder.as_ref() }) else { return 0 };
+        if d.failed { 0 } else { guard(0, || d.inner.height()) }
+    })
 }
 
 /// # Safety
-/// `decoder` and `data` (or `len == 0`) must be valid.
+/// `decoder` NULL or valid; `data` (or `len == 0`) must be valid.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_video_decoder_decode(
     decoder: *mut DovoVideoDecoder,
@@ -1459,106 +1609,80 @@ pub unsafe extern "C" fn dovo_video_decoder_decode(
     dts_ns: i64,
     keyframe: u8,
 ) -> usize {
-    if decoder.is_null() || (len > 0 && data.is_null()) {
-        return 0;
-    }
-    let d = unsafe { &mut *decoder };
-    if d.failed {
-        return 0;
-    }
-    let pkt = if len > 0 { unsafe { std::slice::from_raw_parts(data, len) } } else { &[] };
-    let dts = (dts_ns != NONE).then_some(dts_ns);
-    let before = dovo_core_faults();
-    d.failed = true;
-    let count = guard(0, || {
+    guard(0, || {
+        if len > 0 && data.is_null() {
+            return 0;
+        }
+        let Some(d) = (unsafe { decoder.as_mut() }) else { return 0 };
+        let pkt = if len > 0 { unsafe { std::slice::from_raw_parts(data, len) } } else { &[] };
+        let dts = (dts_ns != NONE).then_some(dts_ns);
         d.last_out.clear();
-        d.last_out = d.inner.decode(pkt, pts_ns, dts, keyframe != 0);
-        d.last_out.len()
-    });
-    if dovo_core_faults() == before {
-        d.failed = false;
-    }
-    count
+        d.run(0, |d| {
+            d.last_out = d.inner.decode(pkt, pts_ns, dts, keyframe != 0);
+            d.last_out.len()
+        })
+    })
 }
 
 /// # Safety
-/// `decoder` must be valid from `dovo_video_decoder_open`.
+/// `decoder` must be NULL or valid.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_video_decoder_flush(decoder: *mut DovoVideoDecoder) -> usize {
-    if decoder.is_null() {
-        return 0;
-    }
-    let d = unsafe { &mut *decoder };
-    if d.failed {
-        return 0;
-    }
-    let before = dovo_core_faults();
-    d.failed = true;
-    let count = guard(0, || {
+    guard(0, || {
+        let Some(d) = (unsafe { decoder.as_mut() }) else { return 0 };
         d.last_out.clear();
-        d.last_out = d.inner.flush();
-        d.last_out.len()
-    });
-    if dovo_core_faults() == before {
-        d.failed = false;
-    }
-    count
+        d.run(0, |d| {
+            d.last_out = d.inner.flush();
+            d.last_out.len()
+        })
+    })
 }
 
 /// # Safety
-/// `decoder` and `out` must be valid.
+/// `decoder` NULL or valid; `out` NULL or valid for a write.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_video_decoder_picture(
     decoder: *const DovoVideoDecoder,
     index: usize,
     out: *mut DovoVideoPicture,
 ) -> i32 {
-    if decoder.is_null() || out.is_null() {
-        return 0;
-    }
-    let d = unsafe { &*decoder };
-    if d.failed {
-        return 0;
-    }
-    let Some(pic) = d.last_out.get(index) else {
-        return 0;
-    };
-    unsafe { out.write(DovoVideoPicture::of(pic)) };
-    1
+    guard(0, || {
+        let Some(d) = (unsafe { decoder.as_ref() }) else { return 0 };
+        if d.failed || out.is_null() {
+            return 0;
+        }
+        let Some(picture) = d.last_out.get(index).and_then(DovoVideoPicture::of) else { return 0 };
+        unsafe { out.write(picture) };
+        1
+    })
 }
 
 /// # Safety
-/// `decoder` must be valid from `dovo_video_decoder_open`.
+/// `decoder` must be NULL or valid.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_video_decoder_reset(decoder: *mut DovoVideoDecoder) {
-    if decoder.is_null() {
-        return;
-    }
-    let d = unsafe { &mut *decoder };
-    if d.failed {
-        return;
-    }
-    d.last_out.clear();
-    let before = dovo_core_faults();
-    d.failed = true;
-    guard((), || d.inner.reset());
-    if dovo_core_faults() == before {
-        d.failed = false;
-    }
+    guard((), || {
+        let Some(d) = (unsafe { decoder.as_mut() }) else { return };
+        d.last_out.clear();
+        d.failed = guarded(|| d.inner.reset()).is_err();
+    })
 }
 
 /// # Safety
 /// `decoder` from `dovo_video_decoder_open`, released once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_video_decoder_free(decoder: *mut DovoVideoDecoder) {
-    if !decoder.is_null() {
-        drop(unsafe { Box::from_raw(decoder) });
-    }
+    guard((), || {
+        if !decoder.is_null() {
+            drop(unsafe { Box::from_raw(decoder) });
+        }
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::decoders::video::{ChromaSiting, FieldOrder, VideoColour};
     use std::mem::{offset_of, size_of};
 
     /// The layouts include/dovo_core.h declares (LP64 and ILP32 alike, by construction).
@@ -1572,38 +1696,198 @@ mod tests {
         assert_eq!(offset_of!(DovoPacket, keyframe), 64);
         assert_eq!(offset_of!(DovoSource, size), 8.max(word));
         assert_eq!(offset_of!(DovoVideoPicture, y), 40);
-        assert_eq!(offset_of!(DovoVideoPicture, y_stride), 40 + 3 * word);
-        assert_eq!(offset_of!(DovoVideoPicture, sar_h), 40 + 7 * word);
-        assert_eq!(offset_of!(DovoVideoPicture, bit_depth), 40 + 7 * word + 8);
+        assert_eq!(offset_of!(DovoVideoPicture, y_len), 40 + 3 * word);
+        assert_eq!(offset_of!(DovoVideoPicture, y_stride), 40 + 5 * word);
+        assert_eq!(offset_of!(DovoVideoPicture, sar_h), 40 + 9 * word);
+        assert_eq!(offset_of!(DovoVideoPicture, bit_depth), 40 + 9 * word + 8);
+    }
+
+    fn trap() -> u8 {
+        let v: Vec<u8> = Vec::new();
+        v[std::hint::black_box(3)]
+    }
+
+    struct TrapReader;
+
+    impl Reader for TrapReader {
+        fn container(&self) -> Container {
+            Container::Flv
+        }
+        fn tracks(&self) -> &[Track] {
+            &[]
+        }
+        fn duration_ns(&self) -> i64 {
+            7
+        }
+        fn seek(&mut self, _: i64, _: Option<i64>) {}
+        fn next_packet(&mut self) -> Option<Packet> {
+            Some(Packet { data: vec![trap()], ..Default::default() })
+        }
     }
 
     #[test]
-    fn a_fault_ends_the_reader_quietly() {
-        struct Trap;
-        impl Reader for Trap {
-            fn container(&self) -> Container {
-                Container::Flv
-            }
-            fn tracks(&self) -> &[Track] {
-                &[]
-            }
-            fn duration_ns(&self) -> i64 {
-                0
-            }
-            fn seek(&mut self, _: i64, _: Option<i64>) {}
-            fn next_packet(&mut self) -> Option<Packet> {
-                let v: Vec<u8> = Vec::new();
-                Some(Packet { data: vec![v[3]], ..Default::default() })
-            }
-        }
-        let before = dovo_core_faults();
-        let r = DovoReader::new(Box::new(Trap));
+    fn a_fault_ends_that_reader_quietly() {
+        let r = DovoReader::new(Box::new(TrapReader));
         let mut out = std::mem::MaybeUninit::<DovoPacket>::uninit();
+        let mut text = [0 as c_char; 256];
         unsafe {
+            assert_eq!(dovo_reader_duration_ns(r), 7);
+            assert_eq!(dovo_reader_fault(r, text.as_mut_ptr(), text.len()), 0);
             assert_eq!(dovo_reader_next_packet(r, out.as_mut_ptr()), 0);
+            assert!(dovo_reader_fault(r, text.as_mut_ptr(), text.len()) > 0);
+            // Ended: no more calls into it.
             assert_eq!(dovo_reader_next_packet(r, out.as_mut_ptr()), 0);
+            assert_eq!(dovo_reader_duration_ns(r), 0);
             dovo_reader_free(r);
         }
-        assert_eq!(dovo_core_faults(), before + 1);
+    }
+
+    #[test]
+    fn null_handles_and_outputs_are_refused() {
+        let mut out = std::mem::MaybeUninit::<DovoPacket>::uninit();
+        unsafe {
+            assert_eq!(dovo_reader_next_packet(ptr::null_mut(), out.as_mut_ptr()), 0);
+            assert_eq!(dovo_reader_track(ptr::null(), 0, ptr::null_mut()), 0);
+            assert_eq!(dovo_reader_container(ptr::null()), -1);
+            let r = DovoReader::new(Box::new(TrapReader));
+            assert_eq!(dovo_reader_next_packet(r, ptr::null_mut()), 0);
+            assert_eq!(dovo_reader_fault(r, ptr::null_mut(), 0), 0);
+            dovo_reader_free(r);
+            dovo_reader_free(ptr::null_mut());
+            dovo_audio_decoder_free(ptr::null_mut());
+            dovo_video_decoder_free(ptr::null_mut());
+        }
+    }
+
+    #[test]
+    fn disc_status_is_set_on_every_path() {
+        let mut status = -1;
+        let missing = c"/nonexistent/dovo/disc";
+        unsafe {
+            assert!(dovo_disc_open_path(missing.as_ptr(), &mut status).is_null());
+            assert_eq!(status, DISC_NOT_DISC);
+            status = -1;
+            assert!(dovo_disc_open_path(ptr::null(), &mut status).is_null());
+            assert_eq!(status, DISC_NOT_DISC);
+            status = -1;
+            let mut lines = DovoBuffer { ptr: ptr::null_mut(), len: 0, cap: 0 };
+            assert_eq!(dovo_bluray_summary(missing.as_ptr(), &mut status, &mut lines), 0);
+            assert_eq!(status, DISC_NOT_DISC);
+        }
+    }
+
+    /// Stereo for its first packet, then 5.1 (a layout change mid-stream); traps on a 0xFF packet.
+    struct LayoutChange {
+        channels: usize,
+        out: Vec<f32>,
+        ints: Vec<i32>,
+    }
+
+    impl AudioDecoder for LayoutChange {
+        fn sample_rate(&self) -> f64 {
+            48_000.0
+        }
+        fn channels(&self) -> usize {
+            self.channels
+        }
+        fn speakers(&self) -> &[u32] {
+            &[1, 2, 3, 4, 5, 6][..self.channels]
+        }
+        fn integer_bits(&self) -> Option<u32> {
+            Some(24)
+        }
+        fn decode(&mut self, packet: &[u8]) -> Option<&[f32]> {
+            if packet == [0xFF] {
+                trap();
+            }
+            self.out = vec![0.5; 4 * self.channels];
+            self.channels = 6;
+            Some(&self.out)
+        }
+        fn decode_i32(&mut self, _packet: &[u8]) -> Option<&[i32]> {
+            self.ints = vec![-1; 3 * self.channels];
+            Some(&self.ints)
+        }
+        fn reset(&mut self) {}
+    }
+
+    fn layout_change() -> *mut DovoAudioDecoder {
+        let inner = Box::new(LayoutChange { channels: 2, out: Vec::new(), ints: Vec::new() });
+        Box::into_raw(Box::new(DovoAudioDecoder { inner, last_out: Vec::new(), last_ints: Vec::new(), failed: false }))
+    }
+
+    #[test]
+    fn audio_buffers_carry_their_own_channel_count() {
+        let d = layout_change();
+        let (mut frames, mut channels) = (0usize, 0usize);
+        unsafe {
+            // Eight samples decoded while the decoder was stereo; it reports 5.1 afterwards: the
+            // buffer is sliced by the channel count it was handed out with.
+            let p = dovo_audio_decoder_decode(d, [1u8].as_ptr(), 1, &mut frames, &mut channels);
+            assert!(!p.is_null());
+            assert_eq!((frames, channels), (1, 6));
+            let p = dovo_audio_decoder_decode(d, [1u8].as_ptr(), 1, &mut frames, &mut channels);
+            assert!(!p.is_null());
+            assert_eq!((frames, channels), (4, 6));
+            assert_eq!(dovo_audio_decoder_integer_bits(d), 24);
+            let p = dovo_audio_decoder_decode_i32(d, [1u8].as_ptr(), 1, &mut frames, &mut channels);
+            assert_eq!((frames, channels), (3, 6));
+            assert_eq!(*p, -1 << 8);
+            dovo_audio_decoder_free(d);
+        }
+    }
+
+    #[test]
+    fn a_decoder_judges_only_its_own_faults_and_a_reset_restarts_it() {
+        let d = layout_change();
+        let (mut frames, mut channels) = (0usize, 0usize);
+        unsafe {
+            // A fault on another thread leaves this decoder alone.
+            let other = std::thread::spawn(|| guarded(trap).is_err());
+            assert!(other.join().unwrap());
+            assert!(!dovo_audio_decoder_decode(d, [1u8].as_ptr(), 1, &mut frames, &mut channels).is_null());
+            // Its own fault stops it until a reset.
+            assert!(dovo_audio_decoder_decode(d, [0xFFu8].as_ptr(), 1, &mut frames, &mut channels).is_null());
+            assert!(dovo_audio_decoder_decode(d, [1u8].as_ptr(), 1, &mut frames, &mut channels).is_null());
+            dovo_audio_decoder_reset(d);
+            assert!(!dovo_audio_decoder_decode(d, [1u8].as_ptr(), 1, &mut frames, &mut channels).is_null());
+            dovo_audio_decoder_free(d);
+        }
+    }
+
+    fn picture(w: usize, h: usize, sx: u8, sy: u8, y_len: usize, c_len: usize) -> VideoPicture {
+        VideoPicture {
+            planes: PicturePlanes::U8 {
+                y: vec![0; y_len],
+                cb: vec![0; c_len],
+                cr: vec![0; c_len],
+                y_stride: w,
+                c_stride: (w + sx as usize) >> sx,
+            },
+            width: w,
+            height: h,
+            bit_depth: 8,
+            chroma_shift_x: sx,
+            chroma_shift_y: sy,
+            is_rgb: false,
+            pts_ns: 0,
+            duration_ns: None,
+            field_order: FieldOrder::Progressive,
+            repeat_first_field: false,
+            colour: VideoColour::default(),
+            chroma_siting: ChromaSiting::Left,
+            sar: None,
+        }
+    }
+
+    #[test]
+    fn pictures_must_hold_what_they_promise() {
+        // 5x3 at 4:2:0: chroma is 3x2.
+        let fits = DovoVideoPicture::of(&picture(5, 3, 1, 1, 15, 6)).expect("whole picture");
+        assert_eq!((fits.y_len, fits.c_len), (15, 6));
+        assert!(DovoVideoPicture::of(&picture(5, 3, 1, 1, 14, 6)).is_none(), "short luma");
+        assert!(DovoVideoPicture::of(&picture(5, 3, 1, 1, 15, 3)).is_none(), "chroma rows floored");
+        assert!(DovoVideoPicture::of(&picture(5, 3, 2, 0, 15, 6)).is_none(), "4:1:1 is not handed out");
+        assert!(DovoVideoPicture::of(&picture(0, 3, 1, 1, 0, 0)).is_none(), "empty");
     }
 }
