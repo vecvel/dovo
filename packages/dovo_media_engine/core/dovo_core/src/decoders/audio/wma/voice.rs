@@ -158,7 +158,6 @@ pub struct WmaVoiceDecoder {
     lsp_second_interp: bool,
     mean_lsf: &'static [f64],
     postfilter_on: bool,
-    tilt_correction: bool,
     dc_removal: bool,
     symbol_types: [isize; 25],
     frame_type_vlc: Vlc,
@@ -260,7 +259,6 @@ impl WmaVoiceDecoder {
         if strength >= 12 {
             return None;
         }
-        let tilt_correction = (flags & 0x40) != 0;
         let dc_removal = ((flags >> 7) & 0xF) > 8;
         let lsp_second_interp = (flags & 0x2000) != 0;
         let second_mean = if (flags & 0x4000) != 0 { 1 } else { 0 };
@@ -353,7 +351,6 @@ impl WmaVoiceDecoder {
             lsp_second_interp,
             mean_lsf,
             postfilter_on,
-            tilt_correction,
             dc_removal,
             symbol_types,
             frame_type_vlc,
@@ -1520,11 +1517,6 @@ impl WmaVoiceDecoder {
         );
 
         self.filter_taps[SHAPING_TAPS..DFT_SIZE].fill(0.0);
-        if self.tilt_correction {
-            self.filter_taps[SHAPING_TAPS - 1] = 0.0;
-            let tilt = (-1.8 * Self::tilt_factor(&self.filter_taps, SHAPING_TAPS - 1) as f64) as f32;
-            Self::compensate_tilt(&mut self.filter_taps, SHAPING_TAPS, tilt);
-        }
         let energy_sum: f32 = self.filter_taps[..SHAPING_TAPS].iter().map(|v| v * v).sum();
         if energy_sum <= 0.0 || !energy_sum.is_finite() {
             self.filter_taps.fill(0.0);
