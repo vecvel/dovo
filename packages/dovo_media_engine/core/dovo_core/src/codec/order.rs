@@ -372,11 +372,6 @@ impl PresentationReorder {
         }
     }
 
-    /// Frames waiting for their sequence's head to end.
-    pub fn held_count(&self) -> usize {
-        self.held.iter().filter(|h| !h.primed).count()
-    }
-
     /// Starts over (after a seek): the next frame begins a sequence.
     pub fn reset(&mut self) {
         self.held.clear();

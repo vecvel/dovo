@@ -112,15 +112,6 @@ impl RiffVideo {
         }
     }
 
-    /// The SPS of the track's configuration (for H.264 / HEVC presentation order).
-    pub fn sequence_info(&self) -> Option<SequenceInfo> {
-        match self.framing {
-            NalFraming::AnnexB(_) => self.params.as_ref().and_then(|p| p.info()),
-            NalFraming::LengthPrefixed(codec, _) => SequenceInfo::from_record(codec.codec_id(), self.track.codec_private.as_deref()),
-            NalFraming::Opaque => None,
-        }
-    }
-
     /// Whether the track's codec should come from its first frame: a tag the reader doesn't know,
     /// or MPEG-4 Part 2 without its configuration.
     pub fn needs_sniff(&self) -> bool {
