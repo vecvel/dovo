@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-/// Least-significant-bit-first reader (Vorbis I section 2, RealAudio 2.0, Sipro, Bink, Smacker).
+/// Least-significant-bit-first reader (Vorbis I section 2, RealAudio 2.0, Sipro, Bink, Smacker, WavPack).
 ///
 /// Reading past the end yields zeros and marks the reader exhausted.
 pub struct LsbBits<'a> {
@@ -102,7 +102,7 @@ impl<'a> LsbBits<'a> {
     }
 }
 
-/// Most-significant-bit-first reader (WMA, RealAudio, MPEG audio, Musepack).
+/// Most-significant-bit-first reader (WMA, RealAudio, MPEG audio, Musepack, APE, DTS-UHD).
 pub struct MsbBits<'a> {
     data: &'a [u8],
     pub limit: usize,
