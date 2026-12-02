@@ -1,6 +1,6 @@
 //! WMA 9 Lossless (0x0163) software decoder.
 
-use super::format::{WmaCodec, WmaFormat};
+use super::format::{PacketClock, WmaCodec, WmaFormat};
 use crate::decoders::audio::bits::{BitReservoir, MsbBits};
 use crate::decoders::audio::AudioDecoder;
 
@@ -116,6 +116,7 @@ pub struct WmaLosslessDecoder {
     frame_samples: Vec<Vec<i32>>,
     written: Vec<usize>,
 
+    clock: PacketClock,
     pcm: Vec<f32>,
     /// Integer output (right-justified at `bits_per_sample`) instead of `pcm` (decode_i32).
     integer: bool,
@@ -212,6 +213,7 @@ impl WmaLosslessDecoder {
             channel_indexes: Vec::with_capacity(count),
             frame_samples: vec![vec![0; 1usize << 14]; count],
             written: vec![0; count],
+            clock: PacketClock::new(samples_per_frame, f.sample_rate as f64, 0, 0),
             pcm: Vec::new(),
             integer: false,
             ints: Vec::new(),
@@ -242,6 +244,7 @@ impl WmaLosslessDecoder {
         let mut prev_bits = pgb.int(self.log2_frame_size);
         if !self.packet_loss && ((self.packet_sequence + 1) & 0xF) != sequence {
             self.packet_loss = true;
+            self.frame_failed();
         }
         self.packet_sequence = sequence;
 
@@ -255,12 +258,23 @@ impl WmaLosslessDecoder {
             self.save_bits(&mut pgb, prev_bits, true);
             if prev_bits < remaining && !self.packet_loss {
                 let _ = self.decode_frame();
+                // Without length prefixes this frame is the first of the data saved before, and
+                // the rest of that data is lost with it; with them it is a frame of its own.
+                if self.packet_loss && !self.len_prefix {
+                    self.frame_failed();
+                }
             }
         }
         if self.packet_loss {
             self.reservoir.reset(0);
             self.gb_pos = 0;
             self.packet_loss = false;
+        }
+        // Unless the previous frame fills the packet, a frame starts here: with length prefixes
+        // it decodes now, without them once the next packet completes its data.
+        let starts_here = !done;
+        if starts_here && self.len_prefix {
+            self.clock.own_frames_start();
         }
 
         while !done {
@@ -270,6 +284,7 @@ impl WmaLosslessDecoder {
                 if frame_size > 0 && frame_size <= remaining {
                     self.save_bits(&mut pgb, frame_size, false);
                     if self.packet_loss {
+                        self.frame_failed();
                         return;
                     }
                     done = !self.decode_frame();
@@ -285,8 +300,12 @@ impl WmaLosslessDecoder {
                 self.packet_loss = true;
             }
             if self.packet_loss {
+                self.frame_failed();
                 return;
             }
+        }
+        if starts_here && !self.len_prefix {
+            self.clock.own_frames_start();
         }
         let remaining = size.saturating_sub(pgb.position);
         if remaining > 0 {
@@ -294,7 +313,16 @@ impl WmaLosslessDecoder {
         }
     }
 
+    /// The decoder's data was lost at a failed frame: the packet's output after it (or all of it,
+    /// when it can't be placed) is dropped.
+    fn frame_failed(&mut self) {
+        if self.clock.failed() {
+            self.pcm_frames = 0;
+        }
+    }
+
     fn decode_frame(&mut self) -> bool {
+        self.clock.frame();
         let bit_count = self.reservoir.bit_count;
         let bytes = self.reservoir.bytes.clone();
         let mut gb = MsbBits::with_bounds(&bytes[..(bit_count + 7) >> 3], Some(bit_count), self.gb_pos);
@@ -372,18 +400,21 @@ impl WmaLosslessDecoder {
     /// Decodes one packet into `pcm` or `ints`: the number of samples written.
     fn decode_samples(&mut self, packet: &[u8]) -> Option<usize> {
         self.pcm_frames = 0;
+        self.clock.begin();
         let mut offset = 0usize;
         while offset < packet.len() {
             let chunk = self.block_align.min(packet.len() - offset);
             self.decode_packet(&packet[offset..offset + chunk]);
             offset += self.block_align;
         }
+        self.clock.end(self.pcm_frames);
         (self.pcm_frames > 0).then_some(self.pcm_frames * self.channels)
     }
 
     /// The frames still in the reservoir at stream end, into `pcm` or `ints`.
     fn drain_samples(&mut self) -> Option<usize> {
         self.pcm_frames = 0;
+        self.clock.begin();
         if !self.packet_loss && !self.len_prefix {
             let mut more = true;
             while more && !self.packet_loss && self.reservoir.bit_count > self.gb_pos {
@@ -395,7 +426,7 @@ impl WmaLosslessDecoder {
     }
 
     fn emit(&mut self, count: usize) {
-        if count == 0 {
+        if count == 0 || !self.clock.output(0) {
             return;
         }
         let needed = (self.pcm_frames + count) * self.channels;
@@ -1044,6 +1075,10 @@ impl AudioDecoder for WmaLosslessDecoder {
         &self.speakers
     }
 
+    fn output_pts_ns(&mut self, input_pts_ns: i64, frames: usize) -> i64 {
+        self.clock.output_pts_ns(input_pts_ns, frames)
+    }
+
     fn decode(&mut self, packet: &[u8]) -> Option<&[f32]> {
         self.integer = false;
         let samples = self.decode_samples(packet)?;
@@ -1073,6 +1108,7 @@ impl AudioDecoder for WmaLosslessDecoder {
     }
 
     fn reset(&mut self) {
+        self.clock.reset();
         self.packet_loss = true;
         self.reservoir.reset(0);
         self.gb_pos = 0;
