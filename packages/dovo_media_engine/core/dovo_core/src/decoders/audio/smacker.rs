@@ -4,6 +4,7 @@
 //! containing flags, 1–4 pre-order byte Huffman trees (one per byte lane per channel), initial
 //! predictor samples, and Huffman-coded byte deltas outputting interleaved `f32` PCM.
 
+use crate::decoders::audio::bits::LsbBits;
 use crate::decoders::audio::{AudioDecoder, speakers};
 use crate::io;
 use crate::media::Track;
@@ -18,67 +19,29 @@ pub fn open(track: &Track) -> Option<Box<dyn AudioDecoder>> {
         .map(|d| Box::new(d) as Box<dyn AudioDecoder>)
 }
 
-struct LsbBitReader<'a> {
-    bytes: &'a [u8],
-    end: usize,
-    position: usize,
-    overrun: bool,
-}
-
-impl<'a> LsbBitReader<'a> {
-    fn new(bytes: &'a [u8], start: usize) -> Self {
-        Self {
-            bytes,
-            end: bytes.len() * 8,
-            position: start * 8,
-            overrun: false,
-        }
-    }
-
-    #[inline]
-    fn bit(&mut self) -> usize {
-        if self.position >= self.end {
-            self.overrun = true;
-            self.position += 1;
-            return 0;
-        }
-        let v = ((self.bytes[self.position >> 3] >> (self.position & 7)) & 1) as usize;
-        self.position += 1;
-        v
-    }
-
-    fn read(&mut self, n: usize) -> usize {
-        let mut v = 0usize;
-        for k in 0..n {
-            v |= self.bit() << k;
-        }
-        v
-    }
-}
-
 struct ByteTree {
     nodes: Vec<i32>,
 }
 
 impl ByteTree {
-    fn parse(r: &mut LsbBitReader<'_>) -> Option<Self> {
+    fn parse(r: &mut LsbBits<'_>) -> Option<Self> {
         let mut nodes = Vec::new();
         let mut leaves = 0usize;
         fn walk(
-            r: &mut LsbBitReader<'_>,
+            r: &mut LsbBits<'_>,
             nodes: &mut Vec<i32>,
             leaves: &mut usize,
             depth: usize,
         ) -> bool {
-            if depth > 32 || r.overrun {
+            if depth > 32 || r.exhausted() {
                 return false;
             }
-            if r.bit() == 0 {
+            if r.int(1) == 0 {
                 if *leaves >= 256 {
                     return false;
                 }
                 *leaves += 1;
-                nodes.push(r.read(8) as i32);
+                nodes.push(r.int(8) as i32);
                 return true;
             }
             let me = nodes.len();
@@ -96,15 +59,15 @@ impl ByteTree {
     }
 
     #[inline]
-    fn decode(&self, r: &mut LsbBitReader<'_>) -> usize {
+    fn decode(&self, r: &mut LsbBits<'_>) -> usize {
         let mut i = 0usize;
         while self.nodes[i] < 0 {
-            if r.bit() == 1 {
+            if r.int(1) == 1 {
                 i = (-self.nodes[i]) as usize;
             } else {
                 i += 1;
             }
-            if r.overrun || i >= self.nodes.len() {
+            if r.exhausted() || i >= self.nodes.len() {
                 return 0;
             }
         }
@@ -145,12 +108,12 @@ impl SmackerAudioDecoder {
         if size > (1 << 24) {
             return None;
         }
-        let mut r = LsbBitReader::new(b, 4);
-        if r.bit() != 1 {
+        let mut r = LsbBits::new(&b[4..]);
+        if r.int(1) != 1 {
             return Some(Vec::new());
         }
-        let stereo = r.bit();
-        let wide = r.bit();
+        let stereo = r.int(1);
+        let wide = r.int(1);
         if stereo != usize::from(channels == 2) || wide != usize::from(sixteen_bit) {
             return None;
         }
@@ -166,9 +129,9 @@ impl SmackerAudioDecoder {
         let tree_count = 1usize << (wide + stereo);
         let mut trees = Vec::with_capacity(tree_count);
         for _ in 0..tree_count {
-            let _ = r.bit();
+            let _ = r.int(1);
             let tree = ByteTree::parse(&mut r)?;
-            let _ = r.bit();
+            let _ = r.int(1);
             trees.push(tree);
         }
 
@@ -177,7 +140,7 @@ impl SmackerAudioDecoder {
         if wide == 1 {
             // Initial 16-bit values stored high-byte first (byte-swapped), last channel first.
             for c in (0..=stereo).rev() {
-                let v = r.read(16);
+                let v = r.int(16);
                 let swapped = (((v & 0xFF) << 8) | (v >> 8)) as u16;
                 predictor[c] = (swapped as i16) as i32;
             }
@@ -193,7 +156,7 @@ impl SmackerAudioDecoder {
             }
         } else {
             for c in (0..=stereo).rev() {
-                predictor[c] = r.read(8) as i32;
+                predictor[c] = r.int(8) as i32;
             }
             for c in 0..=stereo {
                 out[c] = (predictor[c] as f32 - 128.0) / 128.0;
