@@ -1,4 +1,5 @@
-//! ATRAC3 decoder: `A_REAL/ATRC` (RealMedia, Matroska) and WAVE format tag 0x0270 (`A_MS/ACM`).
+//! ATRAC3 decoder: `A_REAL/ATRC` (RealMedia, Matroska) and WAVE format tag 0x0270 (`A_MS/ACM`: RIFF
+//! `.at3`, AVI, Matroska, and OMA files, whose header the reader states as that format).
 
 use std::f64::consts::PI;
 use std::sync::OnceLock;

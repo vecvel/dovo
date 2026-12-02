@@ -36,7 +36,7 @@ void main() {
         'mxf', 'MXF', 'wtv', 'dvr-ms', 'h264', '264', 'avc', 'hevc', 'h265', '265', 'vvc', '266', 'ivf', 'obu', //
         'y4m', 'm2v', 'mpv', 'vc1', 'rcv', 'h263', '263', 'rm', 'rmvb', 'dv', 'bik', 'bk2', 'smk', 'dts', 'mlp', 'thd', //
         'w64', 'rf64', 'ogg', 'oga', 'opus', 'ra', 'amr', 'awb', 'ape', 'wv', 'tta', //
-        'mpc', 'dsf', 'dff',
+        'mpc', 'dsf', 'dff', 'at3', 'oma', 'aa3',
       ]) {
         expect(routeFor(MediaSource.file('/media/clip.$ext'), nativeEngine: true), EngineRoute.avPlayerIfPlayable,
             reason: ext);

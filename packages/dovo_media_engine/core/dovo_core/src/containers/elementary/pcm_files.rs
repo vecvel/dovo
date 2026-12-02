@@ -412,7 +412,7 @@ pub fn esds_decoder_config(b: &[u8]) -> Option<Vec<u8>> {
 
 /// A reader of `size` bytes from `start`: whole frames for `framing`, else `block_align` blocks of
 /// `samples_per_block` samples (when the format fixes it; PCM: one; else from the bit depth).
-fn build_reader(
+pub(super) fn build_reader(
     source: Source,
     mut t: Track,
     framing: Option<FrameKind>,
