@@ -593,30 +593,23 @@ impl Atrac3Decoder {
         }
     }
 
+    /// Two-band QMF synthesis of `low` and `high` (up to 512 samples each) into twice as many
+    /// samples of `out`, with the filter's 46-sample history in `delay`.
     fn synthesis(low: &[f32], high: &[f32], delay: &mut [f32; 46], out: &mut [f32]) {
-        let n = low.len();
-        let mut work = vec![0.0f32; 46 + 2 * n];
+        let n = low.len().min(high.len()).min(out.len() / 2).min(512);
+        let mut work = [0.0f32; 46 + 1024];
         work[..46].copy_from_slice(delay);
-        let mut i = 0usize;
-        while i < n {
-            work[46 + 2 * i] = low[i] + high[i];
-            work[46 + 2 * i + 1] = low[i] - high[i];
-            work[46 + 2 * i + 2] = low[i + 1] + high[i + 1];
-            work[46 + 2 * i + 3] = low[i + 1] - high[i + 1];
-            i += 2;
+        for (pair, (&l, &h)) in work[46..46 + 2 * n].as_chunks_mut::<2>().0.iter_mut().zip(low.iter().zip(high)) {
+            *pair = [l + h, l - h];
         }
-        let w = &statics().qmf_window;
-        for j in 0..n {
-            let mut s1 = 0.0f32;
-            let mut s2 = 0.0f32;
-            let mut k = 0usize;
-            while k < 48 {
-                s1 += work[2 * j + k] * w[k];
-                s2 += work[2 * j + k + 1] * w[k + 1];
-                k += 2;
+        let w = statics().qmf_window.as_chunks::<2>().0;
+        for (j, o) in out[..2 * n].as_chunks_mut::<2>().0.iter_mut().enumerate() {
+            let (mut s1, mut s2) = (0.0f32, 0.0f32);
+            for (t, c) in work[2 * j..2 * j + 48].as_chunks::<2>().0.iter().zip(w) {
+                s1 += t[0] * c[0];
+                s2 += t[1] * c[1];
             }
-            out[2 * j] = s2;
-            out[2 * j + 1] = s1;
+            *o = [s2, s1];
         }
         delay.copy_from_slice(&work[2 * n..2 * n + 46]);
     }
