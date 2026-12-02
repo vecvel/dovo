@@ -8,8 +8,7 @@ pub mod vc1_h263;
 pub mod video;
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Mutex};
 
 use crate::io::{self, ByteSource, Source};
 use crate::media::{Container, Packet, Reader, Track};
@@ -98,129 +97,149 @@ impl Packetizer for RawPacketizer {
 
 struct SeekIndexState {
     points: Vec<SeekPoint>,
+    /// The latest frame time the scan has passed.
     reached_ns: i64,
+    /// The end of the last frame scanned.
+    end_ns: i64,
     complete: bool,
+    /// The scan faulted: the points found before the fault are all there will be.
+    failed: bool,
 }
 
-/// Seek points found so far, shared between a reader and its background scan pass.
-pub struct SeekIndex {
+impl SeekIndexState {
+    fn add(&mut self, point: SeekPoint, spacing_ns: i64) {
+        match self.points.last() {
+            Some(last) if point.offset <= last.offset || point.ns < io::add(last.ns, spacing_ns) => {}
+            _ => self.points.push(point),
+        }
+    }
+
+    fn finished(&self) -> bool {
+        self.complete || self.failed
+    }
+}
+
+struct SeekIndexShared {
     spacing_ns: i64,
+    state: Mutex<SeekIndexState>,
+    /// The scan still to run: advanced by the background thread, and by a seek that needs
+    /// points the scan hasn't reached yet.
+    scan: Mutex<Option<Box<dyn Framer>>>,
+}
+
+impl SeekIndexShared {
+    /// Scans up to `frames` more frames: false once the scan is over.
+    fn step(&self, frames: usize) -> bool {
+        let Ok(mut scan) = self.scan.lock() else { return false };
+        let Some(framer) = scan.as_mut() else { return false };
+        let mut found = Vec::new();
+        let mut reached = i64::MIN;
+        let mut end = 0i64;
+        let walked = crate::ffi::guarded(|| {
+            for _ in 0..frames {
+                let Some(frame) = framer.next_frame() else { return false };
+                if frame.key {
+                    found.push(frame.point);
+                }
+                reached = reached.max(frame.ns);
+                end = end.max(io::add(frame.ns, frame.duration_ns));
+            }
+            true
+        });
+        let Ok(mut state) = self.state.lock() else { return false };
+        for point in found {
+            state.add(point, self.spacing_ns);
+        }
+        state.reached_ns = state.reached_ns.max(reached);
+        state.end_ns = state.end_ns.max(end);
+        match walked {
+            Ok(true) => return true,
+            Ok(false) => {
+                state.complete = true;
+                state.reached_ns = state.reached_ns.max(state.end_ns);
+            }
+            Err(_) => state.failed = true,
+        }
+        *scan = None;
+        false
+    }
+}
+
+/// Seek points of a stream without an index, found by one scan pass that runs on a background
+/// thread and that a seek drives itself when it needs points the pass hasn't reached: answers
+/// never depend on timing or thread scheduling.
+pub struct SeekIndex {
     cancelled: Arc<AtomicBool>,
-    inner: Arc<(Mutex<SeekIndexState>, Condvar)>,
+    shared: Arc<SeekIndexShared>,
 }
 
 impl SeekIndex {
     pub fn new(spacing_ns: i64) -> SeekIndex {
+        let state = SeekIndexState { points: Vec::new(), reached_ns: -1, end_ns: 0, complete: false, failed: false };
         SeekIndex {
-            spacing_ns,
             cancelled: Arc::new(AtomicBool::new(false)),
-            inner: Arc::new((Mutex::new(SeekIndexState { points: Vec::new(), reached_ns: -1, complete: false }), Condvar::new())),
+            shared: Arc::new(SeekIndexShared { spacing_ns, state: Mutex::new(state), scan: Mutex::new(None) }),
         }
     }
 
     pub fn cancel(&self) {
         self.cancelled.store(true, Ordering::Relaxed);
-        self.inner.1.notify_all();
     }
 
     pub fn add(&self, point: SeekPoint) {
-        let Ok(mut state) = self.inner.0.lock() else { return };
-        if let Some(&last) = state.points.last() {
-            if point.offset > last.offset && point.ns >= io::add(last.ns, self.spacing_ns) {
-                state.points.push(point);
-            }
-        } else {
-            state.points.push(point);
+        if let Ok(mut state) = self.shared.state.lock() {
+            state.add(point, self.shared.spacing_ns);
         }
-    }
-
-    pub fn progress(&self, ns: i64) {
-        let Ok(mut state) = self.inner.0.lock() else { return };
-        state.reached_ns = state.reached_ns.max(ns);
-        self.inner.1.notify_all();
     }
 
     pub fn finish(&self, end_ns: i64) {
-        let Ok(mut state) = self.inner.0.lock() else { return };
+        let Ok(mut state) = self.shared.state.lock() else { return };
         state.complete = true;
         state.reached_ns = state.reached_ns.max(end_ns);
-        self.inner.1.notify_all();
     }
 
     pub fn final_ns(&self) -> Option<i64> {
-        let state = self.inner.0.lock().ok()?;
+        let state = self.shared.state.lock().ok()?;
         state.complete.then_some(state.reached_ns)
     }
 
+    /// The last seek point at or before `ns` (the first point when none is), exactly as the
+    /// whole index would answer: when the scan hasn't passed `ns` yet, this call scans on from
+    /// where it is until it has.
     pub fn point_at_or_before(&self, ns: i64) -> Option<SeekPoint> {
-        let Ok(mut state) = self.inner.0.lock() else { return None };
-        let deadline = Instant::now() + Duration::from_secs(4);
-        while !state.complete && !self.cancelled.load(Ordering::Relaxed) && state.reached_ns < ns {
-            let Some(remaining) = deadline.checked_duration_since(Instant::now()) else { break };
-            let Ok((guard, wait_res)) = self.inner.1.wait_timeout(state, remaining) else { return None };
-            state = guard;
-            if wait_res.timed_out() {
+        loop {
+            let state = self.shared.state.lock().ok()?;
+            if state.finished() || state.reached_ns > ns {
+                break;
+            }
+            drop(state);
+            if !self.shared.step(64) {
                 break;
             }
         }
-        let (mut lo, mut hi) = (0usize, state.points.len());
-        while lo < hi {
-            let mid = (lo + hi) / 2;
-            if state.points[mid].ns <= ns {
-                lo = mid + 1;
-            } else {
-                hi = mid;
-            }
-        }
-        if lo > 0 { Some(state.points[lo - 1]) } else { state.points.first().copied() }
+        let state = self.shared.state.lock().ok()?;
+        let after = state.points.partition_point(|p| p.ns <= ns);
+        if after > 0 { Some(state.points[after - 1]) } else { state.points.first().copied() }
     }
 
-    pub fn build_now(&self, mut framer: Box<dyn Framer>) -> i64 {
-        let mut last_ns = 0i64;
-        while let Some(frame) = framer.next_frame() {
-            if frame.key {
-                self.add(frame.point);
-            }
-            last_ns = last_ns.max(io::add(frame.ns, frame.duration_ns));
+    pub fn build_now(&self, framer: Box<dyn Framer>) -> i64 {
+        if let Ok(mut scan) = self.shared.scan.lock() {
+            *scan = Some(framer);
         }
-        self.finish(last_ns);
-        last_ns
+        while self.shared.step(usize::MAX) {}
+        self.shared.state.lock().map_or(0, |s| s.end_ns)
     }
 
-    pub fn build_background(&self, mut framer: Box<dyn Framer>) {
+    /// Runs the scan on a background thread (when the system gives one; a seek scans what it
+    /// needs either way).
+    pub fn build_background(&self, framer: Box<dyn Framer>) {
+        if let Ok(mut scan) = self.shared.scan.lock() {
+            *scan = Some(framer);
+        }
         let cancelled = Arc::clone(&self.cancelled);
-        let inner = Arc::clone(&self.inner);
-        let spacing_ns = self.spacing_ns;
-        std::thread::spawn(move || {
-            let mut last_ns = 0i64;
-            let mut count = 0usize;
-            while let Some(frame) = framer.next_frame() {
-                if cancelled.load(Ordering::Relaxed) {
-                    return;
-                }
-                if frame.key
-                    && let Ok(mut state) = inner.0.lock() {
-                        if let Some(&last) = state.points.last() {
-                            if frame.point.offset > last.offset && frame.point.ns >= io::add(last.ns, spacing_ns) {
-                                state.points.push(frame.point);
-                            }
-                        } else {
-                            state.points.push(frame.point);
-                        }
-                    }
-                last_ns = last_ns.max(io::add(frame.ns, frame.duration_ns));
-                count += 1;
-                if count & 63 == 0
-                    && let Ok(mut state) = inner.0.lock() {
-                        state.reached_ns = state.reached_ns.max(frame.ns);
-                        inner.1.notify_all();
-                    }
-            }
-            if let Ok(mut state) = inner.0.lock() {
-                state.complete = true;
-                state.reached_ns = state.reached_ns.max(last_ns);
-                inner.1.notify_all();
-            }
+        let shared = Arc::clone(&self.shared);
+        let _ = std::thread::Builder::new().name("dovo-seek-index".into()).spawn(move || {
+            while !cancelled.load(Ordering::Relaxed) && shared.step(64) {}
         });
     }
 }
@@ -529,4 +548,70 @@ pub fn open(source: Source, ext: &str) -> Option<Box<dyn Reader>> {
         return Some(reader);
     }
     audio::open(source, &head, ext)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `count` frames of 10 ms, a keyframe every 50; traps at frame `trap_at`.
+    struct Frames {
+        next: i64,
+        count: i64,
+        trap_at: i64,
+    }
+
+    impl Framer for Frames {
+        fn next_frame(&mut self) -> Option<Frame> {
+            let i = self.next;
+            if i >= self.count {
+                return None;
+            }
+            if i == self.trap_at {
+                let empty: [u8; 0] = [];
+                let _ = empty[std::hint::black_box(i as usize)];
+            }
+            self.next += 1;
+            let ns = i * 10_000_000;
+            let point = SeekPoint { offset: i * 100, ns, index: i, aux: 0 };
+            Some(Frame { offset: i * 100, size: 100, ns, duration_ns: 10_000_000, key: i % 50 == 0, point, strip: 0 })
+        }
+
+        fn restart(&mut self, point: SeekPoint) {
+            self.next = point.index;
+        }
+    }
+
+    fn frames(count: i64, trap_at: i64) -> Box<dyn Framer> {
+        Box::new(Frames { next: 0, count, trap_at })
+    }
+
+    #[test]
+    fn seeks_answer_as_the_whole_index_does_whenever_they_ask() {
+        let whole = SeekIndex::new(400_000_000);
+        assert_eq!(whole.build_now(frames(20_000, -1)), 200_000_000_000);
+        for target in [0, 1, 499_999_999, 500_000_000, 123_456_789_012, 199_990_000_000, 400_000_000_000] {
+            let racing = SeekIndex::new(400_000_000);
+            racing.build_background(frames(20_000, -1));
+            assert_eq!(racing.point_at_or_before(target), whole.point_at_or_before(target), "seek to {target}");
+        }
+        let lone = SeekIndex::new(400_000_000);
+        if let Ok(mut scan) = lone.shared.scan.lock() {
+            *scan = Some(frames(20_000, -1));
+        }
+        assert_eq!(lone.point_at_or_before(150_000_000_000), whole.point_at_or_before(150_000_000_000));
+        assert_eq!(lone.final_ns(), None, "a seek scans only as far as it needs");
+    }
+
+    #[test]
+    fn a_fault_in_the_scan_marks_the_index_failed_not_pending() {
+        let index = SeekIndex::new(0);
+        index.build_background(frames(1_000, 120));
+        // Points before the fault stay; the answer never waits for a scan that will not come.
+        assert_eq!(index.point_at_or_before(5_000_000_000).map(|p| p.index), Some(100));
+        assert_eq!(index.final_ns(), None);
+        let now = SeekIndex::new(0);
+        assert_eq!(now.build_now(frames(1_000, 120)), 1_200_000_000);
+        assert_eq!(now.point_at_or_before(i64::MAX).map(|p| p.index), Some(100));
+    }
 }

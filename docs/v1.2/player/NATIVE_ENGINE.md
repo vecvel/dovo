@@ -507,8 +507,9 @@ packet counts, times) and against truncated, corrupted and garbage input; not ye
   Frame rate from the stream (VUI, sequence header, VOL, timing info, IVF / Y4M header), else 25
   fps (29.97 for 480 lines); `ElementaryStreams.frameRateOverride` is the hook for a user choice.
   Seeking: a background pass over the frames records seek points while the file plays; a seek
-  waits up to 4 s for the pass to reach the target. Files up to 24 MB are indexed at open (exact
-  length). Constant-frame audio (CBR MP3, AC-3, DTS) and PCM seek by arithmetic.
+  past where the pass has reached drives the same pass itself up to the target, so it lands where
+  the whole index would put it, however the threads run. Files up to 24 MB are indexed at open
+  (exact length). Constant-frame audio (CBR MP3, AC-3, DTS) and PCM seek by arithmetic.
 - **Audio files** (`PcmFiles.swift`): WAV, RF64 / BW64 (ds64, files past 4 GB), Wave64, AIFF /
   AIFF-C, CAF (desc, kuki, pakt with priming and remainder); MP3 / AC-3 / DTS / ADTS in WAV are
   walked as raw streams.
@@ -1086,9 +1087,11 @@ reader learns or changes tracks), attachments, duration and capabilities, seek, 
 payload is handed over and released with `dovo_buffer_free`; a mid-stream format arrives with its
 packet), and the extras a reader offers (`DOVO_CAP_KEYFRAME_INDEX`, `DOVO_CAP_TRACK_FILTER`,
 `DOVO_CAP_MATROSKA_CUES`, `DOVO_CAP_KEYFRAME_SCAN`, `DOVO_CAP_CHAPTERS`, `DOVO_CAP_DISC_INFO`). A trap in
-the core (overflow, a bad index; the release profile keeps overflow checks, as Swift traps) ends that
-reader instead of the app: the interface catches it, counts it (`dovo_core_faults`) and keeps its
-description (`dovo_core_last_fault`); nothing is logged. The harness fails on any fault.
+the core (a bad index, a broken invariant; debug, test and fuzz builds also trap on overflow, while
+release builds rely on sizes validated at parse time) ends that reader instead of the app: the
+interface catches it per call, keeps its description on the reader (`dovo_reader_fault`) and counts
+it (`dovo_core_faults`); a decoder that traps stops until its next reset. Nothing is logged. The
+harness fails on any fault.
 
 **Swift side.** `apple/Common/CoreMediaReader.swift` wraps a core reader as a `MediaReader`; readers
 with extras get a subclass that conforms to the same protocols the Swift readers did
