@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 //! VC-1 Advanced profile interlaced macroblocks: field pictures (§10.x) and interlaced frame
 //! pictures (§9.x).
 

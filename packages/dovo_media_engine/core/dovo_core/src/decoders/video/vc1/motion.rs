@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 //! VC-1 motion compensation: reference-picture selection, chroma derivation, FASTUVMC rounding,
 //! reference-area clipping, 1MV / 4MV luma, chroma, interlaced-frame chroma, and direct-mode
 //! anchor data (SMPTE 421M §8.3.6, §9.1.4, §10.3.6).
@@ -16,16 +14,16 @@ impl Vc1Context {
     /// Applies any pending intensity-compensation operations (signalled in the picture header)
     /// to the forward reference or to the current frame's first field.
     pub fn apply_pending_intensity(&mut self) {
-        let ops: Vec<_> = std::mem::take(&mut self.pending_intensity);
-        for op in ops {
-            let pic = if op.target == Vc1IntensityTarget::Forward {
-                self.fwd.as_mut()
+        for op in std::mem::take(&mut self.pending_intensity) {
+            let ic = if op.target == Vc1IntensityTarget::Forward {
+                if self.fwd.is_none() {
+                    continue;
+                }
+                &mut self.fwd_ic
             } else {
-                Some(&mut self.cur)
+                &mut self.cur_ic
             };
-            if let Some(p) = pic {
-                p.apply_intensity(op.scale, op.shift, op.parity);
-            }
+            ic.apply(op.scale, op.shift, op.parity);
         }
     }
 
@@ -72,9 +70,9 @@ impl Vc1Context {
                 for plane in 0..2usize {
                     let slot = (source * 2 + parity) * 2 + plane;
                     let ic = match source {
-                        0 => self.fwd.as_ref().and_then(|p| p.intensity_map(parity, plane)),
-                        1 => self.bwd.as_ref().and_then(|p| p.intensity_map(parity, plane)),
-                        _ => self.cur.intensity_map(parity, plane),
+                        0 => self.fwd.as_ref().and(self.fwd_ic.map(parity, plane)),
+                        1 => self.bwd.as_ref().and(self.bwd_ic.map(parity, plane)),
+                        _ => self.cur_ic.map(parity, plane),
                     };
                     if let Some(ic) = ic {
                         // Range conversion first (8.3.4.11, 8.3.8), then IC remap.
@@ -108,8 +106,8 @@ impl Vc1Context {
             source = 2;
         }
         let pic = match source {
-            0 => self.fwd.as_ref()?,
-            1 => self.bwd.as_ref()?,
+            0 => self.fwd.as_deref()?,
+            1 => self.bwd.as_deref()?,
             _ => &self.cur,
         };
         let plane = pic.frame.plane(p);

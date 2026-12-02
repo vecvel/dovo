@@ -56,40 +56,6 @@ impl Vc1StartCode {
             _ => None,
         }
     }
-
-    pub fn is_valid_suffix(b: u8) -> bool {
-        matches!(b, 0x0A..=0x0F | 0x1B..=0x1F)
-    }
-
-    /// Scans `data` for `00 00 01 <valid suffix>` start codes and returns `(suffix, body_range)` slices.
-    pub fn split_advanced(data: &[u8]) -> Vec<(u8, &[u8])> {
-        let mut starts = Vec::new();
-        if data.len() >= 4 {
-            let mut i = 0;
-            while i + 3 < data.len() {
-                if data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 1 && Self::is_valid_suffix(data[i + 3]) {
-                    starts.push((i, data[i + 3]));
-                    i += 4;
-                    continue;
-                }
-                i += 1;
-            }
-        }
-        let mut out = Vec::with_capacity(starts.len());
-        for idx in 0..starts.len() {
-            let (pos, suffix) = starts[idx];
-            let body_start = pos + 4;
-            let body_end = if idx + 1 < starts.len() {
-                starts[idx + 1].0
-            } else {
-                data.len()
-            };
-            if body_start <= body_end {
-                out.push((suffix, &data[body_start..body_end]));
-            }
-        }
-        out
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
