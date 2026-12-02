@@ -6,7 +6,7 @@
 
 use crate::decoders::audio::wavpack::{
     BlockHeader, DSD_FLAG, FINAL_BLOCK, ID_CHANNEL_INFO, ID_DSD_BLOCK, ID_SAMPLE_RATE,
-    INITIAL_BLOCK, MAX_BLOCK_SAMPLES, SubBlockIter, encode_codec_private, parse_channel_info,
+    FLOAT_DATA, INITIAL_BLOCK, MAX_BLOCK_SAMPLES, SubBlockIter, encode_codec_private, parse_channel_info,
     parse_custom_sample_rate,
 };
 use crate::io::{self, Source};
@@ -349,6 +349,7 @@ impl WavPackReader {
             codec_private: Some(encode_codec_private(
                 first_hdr.version,
                 is_dsd,
+                (first_hdr.flags & FLOAT_DATA) != 0,
                 dsd_shifter,
                 channel_mask,
             )),

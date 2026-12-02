@@ -124,7 +124,6 @@ pub struct WmaProDecoder {
     parsed_all_subframes: bool,
     trim_start: usize,
     trim_end: usize,
-    frames_before_output: usize,
     packet_ns: i64,
 
     dynamic_range_control: bool,
@@ -274,7 +273,6 @@ impl WmaProDecoder {
             parsed_all_subframes: false,
             trim_start: 0,
             trim_end: 0,
-            frames_before_output: 0,
             packet_ns,
             dynamic_range_control,
             drc_gain: 1.0,
@@ -371,8 +369,6 @@ impl WmaProDecoder {
             self.save_bits(&mut pgb, prev_bits, true);
             if !self.packet_loss {
                 let _ = self.decode_frame();
-            } else if self.pcm_frames == 0 {
-                self.frames_before_output += 1;
             }
         }
         if self.packet_loss {
@@ -489,10 +485,8 @@ impl WmaProDecoder {
         self.trim_end = 0;
 
         if self.skip_frame {
+            // Priming carries no time of its own: the packet's time is its output's.
             self.skip_frame = false;
-            if self.pcm_frames == 0 {
-                self.frames_before_output += 1;
-            }
             return;
         }
         let first = trim_start.min(self.samples_per_frame);
@@ -1198,20 +1192,9 @@ impl AudioDecoder for WmaProDecoder {
             + ((3 * self.samples_per_frame) as f64 / self.sample_rate * 1_000_000_000.0) as i64
     }
 
-    fn output_pts_ns(&mut self, input_pts_ns: i64, _frames: usize) -> i64 {
-        if input_pts_ns > 0 {
-            let shift = ((self.frames_before_output * self.samples_per_frame) as f64
-                / self.sample_rate
-                * 1_000_000_000.0) as i64;
-            input_pts_ns + shift
-        } else {
-            input_pts_ns
-        }
-    }
 
     fn decode(&mut self, packet: &[u8]) -> Option<&[f32]> {
         self.pcm_frames = 0;
-        self.frames_before_output = 0;
         let mut offset = 0usize;
         while offset + self.block_align <= packet.len() {
             self.decode_packet(&packet[offset..offset + self.block_align]);

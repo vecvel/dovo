@@ -10,6 +10,9 @@ use crate::decoders::audio::AudioDecoder;
 const NOISE_SIZE: usize = 8192;
 const BLOCK_MAX: usize = 2048;
 const MAX_SUPERFRAME: usize = 32768;
+/// Frames decoded after a reset before output is valid: the overlapped window of a frame spans
+/// the two frames before it (the reference decodes start with the third frame's output, and
+/// stamp it with that frame's packet time).
 const DELAY_FRAMES: usize = 2;
 
 pub struct WmaDecoder {
@@ -78,7 +81,6 @@ pub struct WmaDecoder {
     pcm: Vec<f32>,
     pcm_frames: usize,
     priming_frames: usize,
-    frames_before_output: usize,
     packet_ns: i64,
 }
 
@@ -335,7 +337,6 @@ impl WmaDecoder {
             pcm: Vec::new(),
             pcm_frames: 0,
             priming_frames: DELAY_FRAMES,
-            frames_before_output: 0,
             packet_ns,
         };
         dec.set_up_bands(f.sample_rate, high_freq);
@@ -444,9 +445,6 @@ impl WmaDecoder {
             if bit_offset as isize > gb.bits_left() {
                 return false;
             }
-            if self.last_superframe_len == 0 && bit_offset > 0 && self.pcm_frames == 0 {
-                self.frames_before_output += 1;
-            }
             if self.last_superframe_len > 0 {
                 let extra_bytes = (bit_offset + 7) >> 3;
                 if self.last_superframe_len + extra_bytes > MAX_SUPERFRAME {
@@ -522,10 +520,8 @@ impl WmaDecoder {
                 self.pcm.resize(needed, 0.0);
             }
         } else {
+            // Priming carries no time of its own: the packet's time is its output's.
             self.priming_frames -= 1;
-            if self.pcm_frames == 0 {
-                self.frames_before_output += 1;
-            }
         }
         for c in 0..self.channels {
             if emit {
@@ -1005,19 +1001,9 @@ impl AudioDecoder for WmaDecoder {
                 as i64
     }
 
-    fn output_pts_ns(&mut self, input_pts_ns: i64, _frames: usize) -> i64 {
-        if input_pts_ns > 0 {
-            let shift = ((self.frames_before_output * self.frame_len) as f64 / self.sample_rate
-                * 1_000_000_000.0) as i64;
-            input_pts_ns + shift
-        } else {
-            input_pts_ns
-        }
-    }
 
     fn decode(&mut self, packet: &[u8]) -> Option<&[f32]> {
         self.pcm_frames = 0;
-        self.frames_before_output = 0;
         let mut offset = 0usize;
         while offset + self.block_align <= packet.len() {
             let mark = self.pcm_frames;
@@ -1046,7 +1032,6 @@ impl AudioDecoder for WmaDecoder {
                 }
             }
             self.reset();
-            self.frames_before_output = 0;
             Some(&self.pcm[..needed])
         } else {
             self.reset();

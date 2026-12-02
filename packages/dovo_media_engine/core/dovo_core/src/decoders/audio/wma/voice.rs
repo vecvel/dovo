@@ -494,10 +494,7 @@ impl WmaVoiceDecoder {
             if self.cache.fits(tail) {
                 self.cache.append(&mut gb, tail);
             }
-            let cache_bytes = self.cache.bytes.clone();
-            let cache_bits = self.cache.bit_count;
-            let mut reader = MsbBits::with_bounds(&cache_bytes[..(cache_bits + 7) >> 3], Some(cache_bits), 0);
-            let _ = self.decode_superframe(&mut reader);
+            self.decode_cached();
         }
         self.cache.reset(0);
         gb.seek_to_bit(header_end + spillover);
@@ -514,6 +511,15 @@ impl WmaVoiceDecoder {
                 }
             }
         }
+    }
+
+    /// Decodes the superframe the previous packet ended with (its bits, completed by this packet's
+    /// spillover, or as they are at the end of the stream).
+    fn decode_cached(&mut self) {
+        let cache_bytes = self.cache.bytes.clone();
+        let cache_bits = self.cache.bit_count;
+        let mut reader = MsbBits::with_bounds(&cache_bytes[..(cache_bits + 7) >> 3], Some(cache_bits), 0);
+        let _ = self.decode_superframe(&mut reader);
     }
 
     fn decode_superframe(&mut self, gb: &mut MsbBits<'_>) -> bool {
@@ -1616,6 +1622,16 @@ impl AudioDecoder for WmaVoiceDecoder {
         } else {
             Some(&self.pcm)
         }
+    }
+
+    /// The stream's last superframe, which no later packet completes (it states its own length).
+    fn drain(&mut self) -> Option<&[f32]> {
+        self.pcm.clear();
+        if self.cache.bit_count > 0 {
+            self.decode_cached();
+            self.cache.reset(0);
+        }
+        if self.pcm.is_empty() { None } else { Some(&self.pcm) }
     }
 
     fn reset(&mut self) {

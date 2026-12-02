@@ -22,7 +22,7 @@ use self::framing::{dts_speaker_mask, DtsCoreHeader};
 use self::lossless::{DtsLosslessChannelSet, DtsLosslessDecoder, DtsLosslessFrame, DtsLosslessSmoothing};
 use self::substream::DtsExtensionSubstream;
 use self::uhd::DtsUhdDecoder;
-use crate::decoders::audio::AudioDecoder;
+use crate::decoders::audio::{AudioDecoder, DynamicRange};
 
 pub struct DtsDecoder {
     sample_rate: f64,
@@ -33,6 +33,8 @@ pub struct DtsDecoder {
     lossless: DtsLosslessDecoder,
     smoothing: DtsLosslessSmoothing,
     pcm: Vec<f32>,
+    /// The frame as 24-bit integers, for lossless playback (`decode_i32`); `pcm` is these over 2^23.
+    ints: Vec<i32>,
     played_lossless: bool,
     residual_ready: bool,
     heights_seen: bool,
@@ -40,6 +42,8 @@ pub struct DtsDecoder {
     uhd: Option<DtsUhdDecoder>,
     container_rate: f64,
     container_channels: usize,
+    /// The loudness target and compression profile asked for (DTS:X streams apply them).
+    loudness: (Option<f32>, Option<DynamicRange>),
 }
 
 impl DtsDecoder {
@@ -74,6 +78,7 @@ impl DtsDecoder {
             lossless: DtsLosslessDecoder::new(),
             smoothing: DtsLosslessSmoothing::default(),
             pcm: Vec::new(),
+            ints: Vec::new(),
             played_lossless: false,
             residual_ready: false,
             heights_seen: false,
@@ -81,6 +86,7 @@ impl DtsDecoder {
             uhd: None,
             container_rate: sample_rate,
             container_channels: channels,
+            loudness: (None, None),
         })
     }
 
@@ -88,10 +94,7 @@ impl DtsDecoder {
         if wanted == self.positions.as_slice() && (rate - self.sample_rate).abs() < f64::EPSILON {
             return;
         }
-        let speakers: Vec<u32> = wanted
-            .iter()
-            .filter_map(|&p| dts_speaker_mask::speaker_for_bit(p))
-            .collect();
+        let speakers = dts_speaker_mask::speakers(wanted.iter().fold(0, |m, &p| m | 1 << p));
         if speakers.is_empty() || rate <= 0.0 {
             return;
         }
@@ -114,6 +117,8 @@ impl DtsDecoder {
         let width = self.positions.len();
         self.pcm.resize(frames * width, 0.0);
         self.pcm.fill(0.0);
+        self.ints.resize(frames * width, 0);
+        self.ints.fill(0);
         let scale = 1.0f32 / 8_388_608.0f32;
         for &position in &core_positions {
             let o = self
@@ -144,7 +149,9 @@ impl DtsDecoder {
             let samples = &self.core.output[position];
             let count = frames.min(samples.len());
             for (n, &sample) in samples[..count].iter().enumerate() {
-                self.pcm[n * width + o] = fixed::clip23(sample) as f32 * scale;
+                let v = fixed::clip23(sample);
+                self.ints[n * width + o] = v;
+                self.pcm[n * width + o] = v as f32 * scale;
             }
         }
         Some(&self.pcm[..frames * width])
@@ -315,10 +322,13 @@ impl DtsDecoder {
         let scale = 1.0f32 / limit as f32;
         let width = self.positions.len();
         self.pcm.resize(frames * width, 0.0);
+        self.ints.resize(frames * width, 0);
+        let widen = 24 - storage as u32;
         for (o, &position) in self.positions.iter().enumerate() {
             let Some(samples) = by_position.get(&position) else {
                 for n in 0..frames {
                     self.pcm[n * width + o] = 0.0;
+                    self.ints[n * width + o] = 0;
                 }
                 continue;
             };
@@ -334,6 +344,7 @@ impl DtsDecoder {
                     0
                 };
                 self.pcm[n * width + o] = v as f32 * scale;
+                self.ints[n * width + o] = v << widen;
             }
         }
         Some(frames)
@@ -452,7 +463,9 @@ impl AudioDecoder for DtsDecoder {
     fn decode(&mut self, packet: &[u8]) -> Option<&[f32]> {
         if self.uhd.is_some() || DtsUhdDecoder::is_uhd(packet) {
             if self.uhd.is_none() {
-                self.uhd = DtsUhdDecoder::new(self.container_rate, self.container_channels);
+                let mut uhd = DtsUhdDecoder::new(self.container_rate, self.container_channels)?;
+                uhd.set_loudness(self.loudness.0, self.loudness.1);
+                self.uhd = Some(uhd);
             }
             let len = self.uhd.as_mut()?.decode_packet(packet)?.len();
             let uhd = self.uhd.as_ref()?;
@@ -517,7 +530,9 @@ impl AudioDecoder for DtsDecoder {
             }
         } else {
             self.core.synthesize(X96Synthesis::Auto)?;
-            self.residual_ready = true;
+            // A lossless frame that failed its checks: this frame plays the core alone, and the
+            // next lossless frame starts over as after a seek.
+            self.residual_ready = !self.smoothing.take_failure();
         }
         self.core_pcm()
     }
@@ -529,6 +544,36 @@ impl AudioDecoder for DtsDecoder {
         self.smoothing.reset();
         if let Some(ref mut uhd) = self.uhd {
             uhd.reset();
+        }
+    }
+
+    /// DTS decodes to 24-bit integers (DTS:X streams excepted): lossless frames exactly, lossy
+    /// core frames as their output rounded to 24 bits.
+    fn integer_bits(&self) -> Option<u32> {
+        self.uhd.is_none().then_some(24)
+    }
+
+    /// Lossless frames as decoded; a frame that falls back to the core (a failed lossless frame,
+    /// a core at another rate) as its `f32` output at 24 bits.
+    fn decode_i32(&mut self, packet: &[u8]) -> Option<&[i32]> {
+        self.ints.clear();
+        let count = self.decode(packet)?.len();
+        if self.ints.len() != count {
+            // The core at its own rate: its float output, here only from `core.pcm`.
+            let core = &self.core.pcm[..count];
+            self.ints = core.iter().map(|&v| (v as f64 * 8_388_608.0).round().clamp(-8_388_608.0, 8_388_607.0) as i32).collect();
+        }
+        Some(&self.ints[..count])
+    }
+
+    fn stated_loudness_lkfs(&self) -> Option<f32> {
+        self.uhd.as_ref().and_then(DtsUhdDecoder::stated_loudness)
+    }
+
+    fn set_loudness(&mut self, target_lkfs: Option<f32>, profile: Option<DynamicRange>) {
+        self.loudness = (target_lkfs, profile);
+        if let Some(ref mut uhd) = self.uhd {
+            uhd.set_loudness(target_lkfs, profile);
         }
     }
 }

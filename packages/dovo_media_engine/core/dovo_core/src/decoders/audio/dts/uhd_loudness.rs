@@ -2,6 +2,7 @@
 
 use crate::decoders::audio::bits::MsbBits;
 use crate::decoders::audio::dts::uhd_tables;
+use crate::decoders::audio::DynamicRange;
 
 /// One long-term loudness measurement (7.7.6.4).
 #[derive(Clone, Copy, Debug)]
@@ -125,15 +126,6 @@ impl DtsUhdStaticMetadata {
     }
 }
 
-/// DRC compression type (Table 7-12).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[allow(dead_code)]
-pub enum DtsUhdDrcType {
-    Low = 0,
-    Medium = 1,
-    High = 2,
-}
-
 /// Applies loudness normalization and DRC to the rendered, interleaved output.
 #[derive(Clone, Debug, Default)]
 pub struct DtsUhdLoudnessProcessor {
@@ -163,7 +155,7 @@ impl DtsUhdLoudnessProcessor {
         sample_rate: f64,
         metadata: Option<&DtsUhdStaticMetadata>,
         target: Option<f32>,
-        drc: Option<DtsUhdDrcType>,
+        drc: Option<DynamicRange>,
     ) {
         if (target.is_none() && drc.is_none()) || frames == 0 || width == 0 {
             return;

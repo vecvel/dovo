@@ -234,8 +234,27 @@ pub mod dts_speaker_mask {
             .collect()
     }
 
+    /// The output speakers of `mask`'s positions, lowest bit first, placed as the reference
+    /// decoders place them: the side pair (Lss / Rss) is the surround pair of a layout without
+    /// Ls / Rs; in the 7.1 (and 7.0) wide layout, surround and wide pairs beside the front three
+    /// and LFE only, the wide pair sits at the sides and the surround pair behind.
     pub fn speakers(mask: usize) -> Vec<u32> {
-        positions(mask).into_iter().filter_map(speaker_for_bit).collect()
+        const SURROUND: usize = 1 << LEFT_SURROUND | 1 << RIGHT_SURROUND;
+        const WIDE_LAYOUT: usize = 1 << LEFT | 1 << RIGHT | SURROUND | 1 << 17 | 1 << 18;
+        let wide = mask & WIDE_LAYOUT == WIDE_LAYOUT && mask & !(WIDE_LAYOUT | 1 << CENTER | 1 << LFE) == 0;
+        let sides_surround = mask & SURROUND == 0;
+        positions(mask)
+            .into_iter()
+            .filter_map(|bit| match bit {
+                LEFT_SURROUND if wide => Some(speaker::REAR_SURROUND_LEFT),
+                RIGHT_SURROUND if wide => Some(speaker::REAR_SURROUND_RIGHT),
+                17 if wide => Some(speaker::LEFT_SURROUND),
+                18 if wide => Some(speaker::RIGHT_SURROUND),
+                LEFT_SIDE if sides_surround => Some(speaker::LEFT_SURROUND),
+                RIGHT_SIDE if sides_surround => Some(speaker::RIGHT_SURROUND),
+                _ => speaker_for_bit(bit),
+            })
+            .collect()
     }
 }
 

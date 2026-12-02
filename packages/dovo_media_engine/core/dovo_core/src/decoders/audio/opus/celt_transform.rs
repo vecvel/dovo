@@ -363,31 +363,17 @@ pub fn comb_filter_in_place(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn comb_filter_copy(
-    y: &mut [f32],
-    buf: &[f32],
-    start: usize,
-    t0: usize,
-    t1: usize,
-    count: usize,
-    g0: f32,
-    g1: f32,
-    _tapset0: usize,
-    tapset1: usize,
-) {
-    if g0 == 0.0 && g1 == 0.0 {
-        y[..count].copy_from_slice(&buf[start..start + count]);
-        return;
-    }
-    let _t0 = t0.max(15);
-    let t1 = t1.max(15);
-    let b = COMB_GAINS[tapset1];
-    let (g10, g11, g12) = (g1 * b.0, g1 * b.1, g1 * b.2);
+/// The post-filter with period `t1`, gain `g1` and tap set `tapset1` over `count` samples of
+/// `buf` from `start`, into `y`, with no cross-fade from the previous filter (it has none to fade
+/// over), so the previous filter's parameters play no part.
+pub fn comb_filter_copy(y: &mut [f32], buf: &[f32], start: usize, t1: usize, count: usize, g1: f32, tapset1: usize) {
     if g1 == 0.0 {
         y[..count].copy_from_slice(&buf[start..start + count]);
         return;
     }
+    let t1 = t1.max(15);
+    let b = COMB_GAINS[tapset1];
+    let (g10, g11, g12) = (g1 * b.0, g1 * b.1, g1 * b.2);
     let mut x4 = buf[start - t1 - 2];
     let mut x3 = buf[start - t1 - 1];
     let mut x2 = buf[start - t1];

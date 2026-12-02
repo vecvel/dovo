@@ -6,18 +6,17 @@ use std::f32::consts::PI;
 use crate::decoders::audio::bits::MsbBits;
 use crate::decoders::audio::dts::lossless::{DtsLosslessDecoder, DtsUhdXllHeader};
 use crate::decoders::audio::dts::uhd_ace::{AceBits, AceDecoder, AceStreamSetPcm};
-use crate::decoders::audio::dts::uhd_loudness::{DtsUhdDrcType, DtsUhdLoudnessProcessor};
+use crate::decoders::audio::dts::uhd_loudness::DtsUhdLoudnessProcessor;
 use crate::decoders::audio::dts::uhd_metadata::{
-    bits_align, dts_uhd_mask, DtsUhdMetadata, DtsUhdObject, DtsUhdObjectPoint,
-    DtsUhdPresentationSelection, DtsUhdRepresentation, DtsUhdSmoothingBuffer, DtsUhdSource,
-    DtsUhdToc,
+    bits_align, dts_uhd_mask, DtsUhdMetadata, DtsUhdObject, DtsUhdObjectPoint, DtsUhdRepresentation,
+    DtsUhdSmoothingBuffer, DtsUhdSource, DtsUhdToc,
 };
 use crate::decoders::audio::dts::uhd_renderer::{
     ambisonic_decoder, spatial_gains, DtsUhdDirection, DtsUhdPanner, DtsUhdSmoother,
 };
 use crate::decoders::audio::dts::uhd_tables;
 use crate::decoders::audio::speakers::speaker;
-use crate::decoders::audio::AudioDecoder;
+use crate::decoders::audio::{AudioDecoder, DynamicRange};
 
 /// The DTSUHDSpecificBox (`udts`, ETSI TS 103 491 Annex B Table B-2).
 #[derive(Clone, Debug)]
@@ -751,8 +750,8 @@ pub struct DtsUhdDecoder {
     smoothers: HashMap<usize, Vec<DtsUhdSmoother>>,
     pcm: Vec<f32>,
     planar: Vec<f32>,
-    pub loudness_target: Option<f32>,
-    pub dynamic_range: Option<DtsUhdDrcType>,
+    loudness_target: Option<f32>,
+    dynamic_range: Option<DynamicRange>,
     pts_offset_ns: i64,
 }
 
@@ -819,8 +818,15 @@ impl DtsUhdDecoder {
         word == DtsUhdToc::SYNC_WORD || word == DtsUhdToc::NON_SYNC_WORD
     }
 
-    pub fn set_presentation(&mut self, sel: DtsUhdPresentationSelection) {
-        self.toc.requested_selection = sel;
+    /// The default presentation's long-term loudness from the stream's loudness metadata.
+    pub fn stated_loudness(&self) -> Option<f32> {
+        self.metadata.static_metadata().map(|m| m.presentation_loudness())
+    }
+
+    /// Normalisation target and compression profile applied to the rendered output.
+    pub fn set_loudness(&mut self, target_lkfs: Option<f32>, profile: Option<DynamicRange>) {
+        self.loudness_target = target_lkfs;
+        self.dynamic_range = profile;
     }
 
     pub fn speakers_slice(&self) -> &[u32] {
@@ -1259,5 +1265,13 @@ impl AudioDecoder for DtsUhdDecoder {
 
     fn reset(&mut self) {
         DtsUhdDecoder::reset(self);
+    }
+
+    fn stated_loudness_lkfs(&self) -> Option<f32> {
+        self.stated_loudness()
+    }
+
+    fn set_loudness(&mut self, target_lkfs: Option<f32>, profile: Option<DynamicRange>) {
+        DtsUhdDecoder::set_loudness(self, target_lkfs, profile);
     }
 }

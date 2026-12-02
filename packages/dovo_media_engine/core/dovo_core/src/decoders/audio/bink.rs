@@ -9,6 +9,7 @@
 use std::f64::consts::PI;
 
 use crate::decoders::audio::wma::tables::WMA_CRITICAL_FREQS;
+use crate::decoders::audio::bits::LsbBits;
 use crate::decoders::audio::{AudioDecoder, speakers};
 use crate::media::Track;
 
@@ -22,50 +23,6 @@ pub fn open(track: &Track) -> Option<Box<dyn AudioDecoder>> {
     let version = priv_data.get(1).copied().unwrap_or(0) as usize;
     BinkAudioDecoder::new(track.sample_rate, track.channels.max(0) as usize, dct, version)
         .map(|d| Box::new(d) as Box<dyn AudioDecoder>)
-}
-
-/// LSB-first bit reader over a packet slice starting at a byte offset.
-struct LsbBitReader<'a> {
-    bytes: &'a [u8],
-    end: usize,
-    position: usize,
-    overrun: bool,
-}
-
-impl<'a> LsbBitReader<'a> {
-    fn new(bytes: &'a [u8], start: usize) -> Self {
-        Self {
-            bytes,
-            end: bytes.len() * 8,
-            position: start * 8,
-            overrun: false,
-        }
-    }
-
-    #[inline]
-    fn bits_left(&self) -> isize {
-        self.end as isize - self.position as isize
-    }
-
-    #[inline]
-    fn bit(&mut self) -> u32 {
-        if self.position >= self.end {
-            self.overrun = true;
-            self.position += 1;
-            return 0;
-        }
-        let v = ((self.bytes[self.position >> 3] >> (self.position & 7)) & 1) as u32;
-        self.position += 1;
-        v
-    }
-
-    fn read(&mut self, n: usize) -> u32 {
-        let mut v = 0u32;
-        for k in 0..n {
-            v |= self.bit() << k;
-        }
-        v
-    }
 }
 
 /// Portable O(N log N) inverse real DFT and DCT-III engine for power-of-two lengths.
@@ -307,14 +264,14 @@ impl BinkAudioDecoder {
         })
     }
 
-    fn read_float(&self, r: &mut LsbBitReader<'_>) -> f32 {
+    fn read_float(&self, r: &mut LsbBits<'_>) -> f32 {
         if self.raw_floats {
             return f32::from_bits(r.read(32));
         }
         let power = r.read(5) as i32;
         let mantissa = r.read(23) as f32;
         let mut f = mantissa * 2.0f32.powi(power - 23);
-        if r.bit() == 1 {
+        if r.bit() {
             f = -f;
         }
         f
@@ -322,7 +279,7 @@ impl BinkAudioDecoder {
 
     fn decode_block(
         &mut self,
-        r: &mut LsbBitReader<'_>,
+        r: &mut LsbBits<'_>,
         out: &mut [Vec<f32>],
         count: usize,
         offset: usize,
@@ -355,7 +312,7 @@ impl BinkAudioDecoder {
             while i < self.frame_length {
                 let mut j = if self.raw_floats {
                     i + 16
-                } else if r.bit() == 1 {
+                } else if r.bit() {
                     i + RUN_LENGTHS[r.read(4) as usize] * 8
                 } else {
                     i + 8
@@ -381,7 +338,7 @@ impl BinkAudioDecoder {
                             band += 1;
                         }
                         coefficients[i] = if v > 0 {
-                            (if r.bit() == 1 { -quant } else { quant }) * v as f32
+                            (if r.bit() { -quant } else { quant }) * v as f32
                         } else {
                             0.0
                         };
@@ -395,14 +352,14 @@ impl BinkAudioDecoder {
                         }
                         let v = r.read(width);
                         coefficients[i] = if v != 0 {
-                            (if r.bit() == 1 { -quant } else { quant }) * v as f32
+                            (if r.bit() { -quant } else { quant }) * v as f32
                         } else {
                             0.0
                         };
                         i += 1;
                     }
                 }
-                if r.overrun {
+                if r.exhausted() {
                     return false;
                 }
             }
@@ -448,7 +405,7 @@ impl AudioDecoder for BinkAudioDecoder {
         if packet.len() < 4 {
             return None;
         }
-        let mut r = LsbBitReader::new(packet, 4);
+        let mut r = LsbBits::new(&packet[4..]);
         let per_block = self.frame_length - self.overlap;
         let coded = self.coded.max(1);
 

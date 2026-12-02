@@ -153,8 +153,8 @@ impl AudioDecoder for RealAudio288Decoder {
         for f in 0..frames {
             let mut r = LsbBits::new(&packet[f * FRAME_BYTES..(f + 1) * FRAME_BYTES]);
             for i in 0..32 {
-                let level = R288_GAIN[r.read(3)];
-                let shape = r.read(6 + (i & 1));
+                let level = R288_GAIN[r.int(3)];
+                let shape = r.int(6 + (i & 1));
                 self.vector(level, shape);
                 self.pcm_out[f * 160 + i * 5..f * 160 + i * 5 + 5].copy_from_slice(&self.speech[106..111]);
                 if (i & 7) == 3 {

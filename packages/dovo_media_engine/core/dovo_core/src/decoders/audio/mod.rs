@@ -13,6 +13,8 @@ pub mod musepack;
 pub mod opus;
 pub mod pcm;
 pub mod real;
+#[cfg(test)]
+mod reftest;
 pub mod smacker;
 pub mod speakers;
 pub mod truehd;
@@ -22,6 +24,15 @@ pub mod wavpack;
 pub mod wma;
 
 use crate::media::Track;
+
+/// How strongly a stream's dynamic range metadata compresses the output (the stream's low,
+/// medium and high compression profiles).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DynamicRange {
+    Low = 0,
+    Medium = 1,
+    High = 2,
+}
 
 /// Common interface implemented by all Rust software audio decoders.
 pub trait AudioDecoder: Send {
@@ -62,6 +73,14 @@ pub trait AudioDecoder: Send {
     }
     /// Clears decoder state across a seek.
     fn reset(&mut self);
+    /// The programme loudness the stream's metadata states (LKFS), once decoding has read it.
+    fn stated_loudness_lkfs(&self) -> Option<f32> {
+        None
+    }
+    /// Loudness normalisation to `target_lkfs` and dynamic range compression with `profile`,
+    /// driven by the stream's loudness and dynamics metadata, for codecs that carry it; None turns
+    /// each off (the default: the output is the stream as mastered).
+    fn set_loudness(&mut self, _target_lkfs: Option<f32>, _profile: Option<DynamicRange>) {}
 }
 
 /// Opens a Rust software audio decoder for `track`, or `None` when handled elsewhere (e.g. hardware AudioToolbox).

@@ -41,7 +41,8 @@ pub struct VorbisDecoder {
     classification_stride: usize,
     previous_size: usize,
     last_input_pts_ns: i64,
-    next_output_pts_ns: i64,
+    /// Frames output since the last packet with its own time (laced packets share one).
+    frames_since_pts: u64,
 }
 
 impl VorbisDecoder {
@@ -116,7 +117,7 @@ impl VorbisDecoder {
             classification_stride: max_partitions,
             previous_size: 0,
             last_input_pts_ns: i64::MIN,
-            next_output_pts_ns: 0,
+            frames_since_pts: 0,
             id,
             setup,
         })
@@ -523,16 +524,16 @@ impl AudioDecoder for VorbisDecoder {
         (self.id.blocksize1 as f64 / self.sample_rate * 1_000_000_000.0) as i64
     }
 
+    /// Packets that share their time (laced) follow the first by the samples decoded since,
+    /// counted exactly and converted to time once.
     fn output_pts_ns(&mut self, input_pts_ns: i64, frames: usize) -> i64 {
-        let pts = if input_pts_ns == self.last_input_pts_ns {
-            self.next_output_pts_ns
-        } else {
-            input_pts_ns
-        };
-        self.last_input_pts_ns = input_pts_ns;
-        self.next_output_pts_ns =
-            pts + (frames as f64 / self.sample_rate * 1_000_000_000.0) as i64;
-        pts
+        if input_pts_ns != self.last_input_pts_ns {
+            self.last_input_pts_ns = input_pts_ns;
+            self.frames_since_pts = 0;
+        }
+        let offset = (self.frames_since_pts as f64 * 1e9 / self.sample_rate).round() as i64;
+        self.frames_since_pts += frames as u64;
+        input_pts_ns + offset
     }
 
     fn decode(&mut self, packet: &[u8]) -> Option<&[f32]> {
@@ -554,6 +555,6 @@ impl AudioDecoder for VorbisDecoder {
     fn reset(&mut self) {
         self.previous_size = 0;
         self.last_input_pts_ns = i64::MIN;
-        self.next_output_pts_ns = 0;
+        self.frames_since_pts = 0;
     }
 }

@@ -139,11 +139,8 @@ fn decode_fast(body: &[u8], mono_data: bool, out: &mut [u8]) -> Option<u32> {
                 return None;
             }
             lookup_offsets[bi] = lookup.len();
-            for i in 0..256 {
-                let count = probs[bi][i] as usize;
-                for _ in 0..count {
-                    lookup.push(i as u8);
-                }
+            for (i, &count) in probs[bi].iter().enumerate() {
+                lookup.extend(std::iter::repeat_n(i as u8, count as usize));
             }
         }
     }
@@ -322,8 +319,7 @@ fn decode_high(body: &[u8], mono_data: bool, out: &mut [u8]) -> Option<u32> {
     let num_ch = if mono_data { 1 } else { 2 };
     let mut filters = [DsdFilter::default(); 2];
 
-    for ch in 0..num_ch {
-        let f = &mut filters[ch];
+    for f in filters.iter_mut().take(num_ch) {
         f.filter1 = (body[pos] as i32) << (PRECISION - 8);
         f.filter2 = (body[pos + 1] as i32) << (PRECISION - 8);
         f.filter3 = (body[pos + 2] as i32) << (PRECISION - 8);
@@ -412,11 +408,11 @@ impl FallbackDecimator {
             let weight = (tap / sum) as f32;
             let byte_idx = i >> 3;
             let bit_mask = 0x80u8 >> (i & 7);
-            for v in 0..256usize {
+            for (v, slot) in tables[byte_idx].iter_mut().enumerate() {
                 if (v as u8 & bit_mask) != 0 {
-                    tables[byte_idx][v] += weight;
+                    *slot += weight;
                 } else {
-                    tables[byte_idx][v] -= weight;
+                    *slot -= weight;
                 }
             }
         }
@@ -455,7 +451,7 @@ impl FallbackDecimator {
 
 enum DsdPcmInner {
     Standard(Box<dyn AudioDecoder>),
-    Fallback(FallbackDecimator),
+    Fallback(Box<FallbackDecimator>),
 }
 
 /// DSD-to-PCM decimator that reuses `crate::decoders::audio::dsd` for standard DSD64..DSD512
@@ -479,7 +475,7 @@ impl DsdPcmStage {
         if let Some(dec) = dsd_dec::open(&synth) {
             return Some(Self(DsdPcmInner::Standard(dec)));
         }
-        Some(Self(DsdPcmInner::Fallback(FallbackDecimator::new(dsd_bit_rate, channels))))
+        Some(Self(DsdPcmInner::Fallback(Box::new(FallbackDecimator::new(dsd_bit_rate, channels)))))
     }
 
     pub fn output_rate(&self) -> f64 {

@@ -264,17 +264,18 @@ pub(crate) fn parse_custom_sample_rate(data: &[u8]) -> Option<u32> {
 }
 
 /// Encodes extended reader metadata into `Track::codec_private`, preserving the 2-byte Matroska
-/// version prefix at `0..2`.
+/// version prefix at `0..2`. Byte 4: bit 0 DSD, bit 1 float samples.
 pub(crate) fn encode_codec_private(
     version: u16,
     is_dsd: bool,
+    is_float: bool,
     dsd_shifter: u8,
     channel_mask: u32,
 ) -> Vec<u8> {
     let mut out = Vec::with_capacity(10);
     out.extend_from_slice(&version.to_le_bytes());
     out.extend_from_slice(b"WV");
-    out.push(u8::from(is_dsd));
+    out.push(u8::from(is_dsd) | u8::from(is_float) << 1);
     out.push(dsd_shifter);
     out.extend_from_slice(&channel_mask.to_le_bytes());
     out
@@ -284,6 +285,8 @@ pub(crate) fn encode_codec_private(
 struct CodecConfig {
     version: u16,
     is_dsd: bool,
+    /// The reader saw integer samples (its metadata says so; Matroska's doesn't).
+    is_integer: bool,
     channel_mask: u32,
 }
 
@@ -291,6 +294,7 @@ fn parse_codec_private(track: &Track) -> CodecConfig {
     let mut cfg = CodecConfig {
         version: 0x0407,
         is_dsd: track.bit_depth == Some(1),
+        is_integer: false,
         channel_mask: 0,
     };
     if let Some(cp) = track.codec_private.as_deref() {
@@ -302,6 +306,7 @@ fn parse_codec_private(track: &Track) -> CodecConfig {
         }
         if cp.len() >= 10 && &cp[2..4] == b"WV" {
             cfg.is_dsd = (cp[4] & 1) != 0;
+            cfg.is_integer = (cp[4] & 3) == 0;
             cfg.channel_mask = io::u32_le(cp, 6);
         }
     }
@@ -418,7 +423,8 @@ fn resolve_speakers(mask: u32, channels: usize) -> Option<Vec<u32>> {
     Some(vec![0u32; channels])
 }
 
-/// WavPack (`A_WAVPACK4`) software audio decoder outputting interleaved `f32` PCM.
+/// WavPack (`A_WAVPACK4`) software audio decoder: interleaved `f32` PCM, or integers for
+/// integer streams.
 pub struct WavPackDecoder {
     sample_rate: f64,
     channels: usize,
@@ -433,6 +439,12 @@ pub struct WavPackDecoder {
     frame_dsd: Vec<u8>,
     /// Final interleaved `f32` PCM output returned to the caller.
     pcm: Vec<f32>,
+    /// Interleaved raw samples of a PCM frame (`decode_i32`'s output).
+    ints: Vec<i32>,
+    /// The block flags of each output channel of the last PCM frame.
+    channel_flags: Vec<u32>,
+    /// The stored width of an integer stream (the reader's metadata says integer); None otherwise.
+    integer_bits: Option<u32>,
 }
 
 impl WavPackDecoder {
@@ -465,6 +477,11 @@ impl WavPackDecoder {
             block_dsd: Vec::new(),
             frame_dsd: Vec::new(),
             pcm: Vec::new(),
+            ints: Vec::new(),
+            channel_flags: Vec::new(),
+            integer_bits: (cfg.is_integer && !cfg.is_dsd)
+                .then(|| track.bit_depth.map(|b| (b.clamp(1, 32) as u32).div_ceil(8) * 8))
+                .flatten(),
         })
     }
 
@@ -585,6 +602,35 @@ impl WavPackDecoder {
         }
 
         Some(coded_ch)
+    }
+
+    /// Decodes a PCM frame's blocks into `self.ints` (interleaved raw samples) and each output
+    /// channel's block flags into `self.channel_flags`.
+    fn decode_pcm_frame(&mut self, blocks: &[RawBlock<'_>], block_samples: usize) -> Option<()> {
+        let stride = self.channels;
+        self.ints.resize(block_samples.checked_mul(stride)?, 0);
+        self.channel_flags.resize(stride, 0);
+        let mut ch_offset = 0usize;
+        for blk in blocks {
+            if blk.block_samples as usize != block_samples || (blk.flags & DSD_FLAG) != 0 {
+                return None;
+            }
+            let out_ch = if (blk.flags & MONO_FLAG) != 0 { 1usize } else { 2usize };
+            if ch_offset + out_ch > stride {
+                return None;
+            }
+            let coded_ch = self.decode_pcm_block(blk)?;
+            let duplicate = (blk.flags & FALSE_STEREO) != 0 || coded_ch == 1;
+            for k in 0..out_ch {
+                self.channel_flags[ch_offset + k] = blk.flags;
+                let source = if out_ch == 1 || duplicate { 0 } else { k };
+                for s in 0..block_samples {
+                    self.ints[s * stride + ch_offset + k] = self.block_i32[s * coded_ch + source];
+                }
+            }
+            ch_offset += out_ch;
+        }
+        (ch_offset == stride).then_some(())
     }
 
     /// Decodes a single DSD sub-stream block into `self.block_dsd`.
@@ -713,61 +759,47 @@ impl AudioDecoder for WavPackDecoder {
             return Some(&self.pcm);
         }
 
-        // PCM (integer or 32-bit IEEE float).
+        // PCM (integer or 32-bit IEEE float): raw samples first, then as floats.
+        self.decode_pcm_frame(&blocks, block_samples)?;
         self.pcm.resize(total_out, 0.0);
-        let mut ch_offset = 0usize;
         let stride = self.channels;
-
-        for blk in &blocks {
-            if blk.block_samples as usize != block_samples || (blk.flags & DSD_FLAG) != 0 {
-                return None;
+        for c in 0..stride {
+            let flags = self.channel_flags[c];
+            let scale = fixup::int_pcm_scale(flags);
+            for s in 0..block_samples {
+                self.pcm[s * stride + c] = fixup::sample_to_f32(self.ints[s * stride + c], flags, scale);
             }
-            let out_ch = if (blk.flags & MONO_FLAG) != 0 { 1usize } else { 2usize };
-            if ch_offset + out_ch > self.channels {
-                return None;
-            }
-            let coded_ch = self.decode_pcm_block(blk)?;
-            let scale = fixup::int_pcm_scale(blk.flags);
-            let false_stereo = (blk.flags & FALSE_STEREO) != 0;
-
-            if out_ch == 1 {
-                if stride == 1 {
-                    for (dst, &raw) in self.pcm[..block_samples].iter_mut().zip(&self.block_i32[..block_samples]) {
-                        *dst = fixup::sample_to_f32(raw, blk.flags, scale);
-                    }
-                } else {
-                    for s in 0..block_samples {
-                        self.pcm[s * stride + ch_offset] =
-                            fixup::sample_to_f32(self.block_i32[s], blk.flags, scale);
-                    }
-                }
-            } else if false_stereo || coded_ch == 1 {
-                for s in 0..block_samples {
-                    let v = fixup::sample_to_f32(self.block_i32[s], blk.flags, scale);
-                    self.pcm[s * stride + ch_offset] = v;
-                    self.pcm[s * stride + ch_offset + 1] = v;
-                }
-            } else if stride == 2 {
-                let n = block_samples * 2;
-                for (dst, &raw) in self.pcm[..n].iter_mut().zip(&self.block_i32[..n]) {
-                    *dst = fixup::sample_to_f32(raw, blk.flags, scale);
-                }
-            } else {
-                for s in 0..block_samples {
-                    self.pcm[s * stride + ch_offset] =
-                        fixup::sample_to_f32(self.block_i32[s * 2], blk.flags, scale);
-                    self.pcm[s * stride + ch_offset + 1] =
-                        fixup::sample_to_f32(self.block_i32[s * 2 + 1], blk.flags, scale);
-                }
-            }
-
-            ch_offset += out_ch;
-        }
-
-        if ch_offset != self.channels {
-            return None;
         }
         Some(&self.pcm[..total_out])
+    }
+
+    fn integer_bits(&self) -> Option<u32> {
+        self.integer_bits
+    }
+
+    /// Integer streams' samples right-justified at the stream's stored width.
+    fn decode_i32(&mut self, packet: &[u8]) -> Option<&[i32]> {
+        let bits = self.integer_bits?;
+        let mut blocks = Vec::with_capacity(4);
+        if !extract_blocks(packet, self.default_version, &mut blocks) {
+            return None;
+        }
+        let block_samples = blocks[0].block_samples as usize;
+        if blocks.iter().any(|b| b.flags & (DSD_FLAG | FLOAT_DATA) != 0) {
+            return None;
+        }
+        self.decode_pcm_frame(&blocks, block_samples)?;
+        let stride = self.channels;
+        for c in 0..stride {
+            let stored = ((self.channel_flags[c] & BYTES_STORED_MASK) + 1) * 8;
+            if stored < bits {
+                let shift = bits - stored;
+                for s in 0..block_samples {
+                    self.ints[s * stride + c] <<= shift;
+                }
+            }
+        }
+        Some(&self.ints[..block_samples * stride])
     }
 
     fn reset(&mut self) {
@@ -988,7 +1020,7 @@ mod tests {
         assert_eq!(dec.speakers(), &[speaker::LEFT, speaker::RIGHT]);
 
         // Extended codec_private with explicit 5.1 WAVE mask (0x3F).
-        let cp51 = encode_codec_private(0x0410, false, 0, 0x3f);
+        let cp51 = encode_codec_private(0x0410, false, false, 0, 0x3f);
         let t51 = make_track(48_000.0, 6, Some(16), Some(cp51));
         let dec51 = open(&t51).expect("5.1 track should open");
         assert_eq!(
@@ -1004,7 +1036,7 @@ mod tests {
         );
 
         // DSD track configures 88.2 kHz decimated PCM rate and 2 ms pre-roll.
-        let cp_dsd = encode_codec_private(0x0410, true, 2, 0x4);
+        let cp_dsd = encode_codec_private(0x0410, true, false, 2, 0x4);
         let t_dsd = make_track(2_822_400.0, 1, Some(1), Some(cp_dsd));
         let dec_dsd = open(&t_dsd).expect("DSD64 track should open");
         assert_eq!(dec_dsd.sample_rate(), 88_200.0);
@@ -1128,7 +1160,7 @@ mod tests {
     #[test]
     fn decodes_dsd_high_mode_and_raw_mode() {
         // 1) High mode (mode 3) compressed DSD64 mono block.
-        let cp = encode_codec_private(0x0410, true, 2, 0x4);
+        let cp = encode_codec_private(0x0410, true, false, 2, 0x4);
         let mut dec = open(&make_track(2_822_400.0, 1, Some(1), Some(cp))).unwrap();
         assert_eq!(dec.sample_rate(), 88_200.0);
         let pcm = dec.decode(TINY_DSD_HIGH_WV).expect("DSD64 high-mode block should decode");

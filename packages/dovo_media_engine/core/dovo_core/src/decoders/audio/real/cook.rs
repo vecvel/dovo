@@ -464,7 +464,7 @@ impl CookDecoder {
         let mut category = [0usize; 53];
         let mut order = [0usize; 128];
         let slots = 1usize << vector_bits;
-        let bits_left = bits as isize - r.pos as isize;
+        let bits_left = bits as isize - r.position as isize;
         self.allocate(total, slots, &quant[..total], bits_left, &mut category[..total], &mut order[..slots]);
         for &band in &order[..vectors.min(slots)] {
             category[band] += 1;
@@ -523,7 +523,7 @@ impl CookDecoder {
         let mut complete = true;
         for i in 0..count {
             let mut value = codes.vector[cat].read(r).unwrap_or(0) as usize;
-            if r.pos > bits {
+            if r.position > bits {
                 value = 0;
                 complete = false;
             }
@@ -533,7 +533,7 @@ impl CookDecoder {
             }
             for j in 0..per {
                 if index[per * i + j] != 0 {
-                    if r.pos < bits {
+                    if r.position < bits {
                         sign[per * i + j] = r.bit();
                     } else {
                         complete = false;
