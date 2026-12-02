@@ -44,15 +44,15 @@ mod tests {
     use super::*;
     use bool_decoder::{BitReader, BoolDecoder};
 
+    fn track(codec_id: &str) -> Track {
+        Track { codec_id: codec_id.to_string(), ..Track::default() }
+    }
+
     #[test]
     fn open_dispatches_codec_id() {
-        let mut t = Track::default();
-        t.codec_id = "V_VP8".to_string();
-        assert!(open(&t).is_some());
-        t.codec_id = "V_VP9".to_string();
-        assert!(open(&t).is_some());
-        t.codec_id = "V_H264".to_string();
-        assert!(open(&t).is_none());
+        assert!(open(&track("V_VP8")).is_some());
+        assert!(open(&track("V_VP9")).is_some());
+        assert!(open(&track("V_H264")).is_none());
     }
 
     #[test]
@@ -107,15 +107,46 @@ mod tests {
 
     #[test]
     fn damaged_packets_return_empty() {
-        let mut t = Track::default();
-        t.codec_id = "V_VP8".to_string();
-        let mut vp8 = open(&t).unwrap();
+        let mut vp8 = open(&track("V_VP8")).unwrap();
         assert!(vp8.decode(&[], 0, None, true).is_empty());
         assert!(vp8.decode(&[0u8; 16], 0, None, true).is_empty());
 
-        t.codec_id = "V_VP9".to_string();
-        let mut vp9 = open(&t).unwrap();
+        let mut vp9 = open(&track("V_VP9")).unwrap();
         assert!(vp9.decode(&[], 0, None, true).is_empty());
         assert!(vp9.decode(&[0u8; 16], 0, None, true).is_empty());
+    }
+
+    /// A VP8 key frame header: tag (key frame, version 0, shown, first partition size), start
+    /// code, then the 14-bit sizes.
+    fn vp8_key_frame(width: u16, height: u16, first_part: usize) -> Vec<u8> {
+        let tag = (1 << 4) | (first_part << 5);
+        let mut f = vec![tag as u8, (tag >> 8) as u8, (tag >> 16) as u8, 0x9D, 0x01, 0x2A];
+        f.extend_from_slice(&width.to_le_bytes());
+        f.extend_from_slice(&height.to_le_bytes());
+        f.resize(10 + first_part + 16, 0);
+        f
+    }
+
+    #[test]
+    fn vp8_sizes_past_the_picture_budget_are_refused() {
+        let mut vp8 = open(&track("V_VP8")).unwrap();
+        assert!(vp8.decode(&vp8_key_frame(16383, 16383, 64), 0, None, true).is_empty());
+        assert!(vp8.decode(&vp8_key_frame(8193, 8192, 64), 0, None, true).is_empty());
+        // A small picture with a short first partition decodes (the partition reads as zeros).
+        assert_eq!(vp8.decode(&vp8_key_frame(64, 48, 2), 0, None, true).len(), 1);
+    }
+
+    #[test]
+    fn vp8_waits_for_a_key_frame_after_a_damaged_frame() {
+        let mut vp8 = open(&track("V_VP8")).unwrap();
+        assert_eq!(vp8.decode(&vp8_key_frame(64, 48, 2), 0, None, true).len(), 1);
+        // An inter frame whose first partition is cut short fails...
+        let mut inter = vp8_key_frame(64, 48, 40);
+        inter[0] |= 1;
+        assert!(vp8.decode(&inter[..8], 1, None, false).is_empty());
+        // ...and the intact inter frames after it wait for the next key frame.
+        assert!(vp8.decode(&inter, 2, None, false).is_empty());
+        assert_eq!(vp8.decode(&vp8_key_frame(64, 48, 2), 3, None, true).len(), 1);
+        assert_eq!(vp8.decode(&inter, 4, None, false).len(), 1);
     }
 }

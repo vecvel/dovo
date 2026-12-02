@@ -67,11 +67,9 @@ impl<T> SyncCell<T> {
     }
 }
 
-#[allow(dead_code)]
-struct SyncPtr<T>(*mut T);
-unsafe impl<T> Send for SyncPtr<T> {}
-#[allow(dead_code)]
-unsafe impl<T> Sync for SyncPtr<T> {}
+/// The largest picture decoded, in luma samples. The key frame header's 14-bit sizes allow
+/// 16383 x 16383 (RFC 6386 9.2); the engine budgets for 8192 x 8192, the size of an 8K picture.
+const MAX_PICTURE_SAMPLES: usize = 8192 * 8192;
 
 pub struct Vp8Decoder {
     width: usize,
@@ -86,7 +84,6 @@ pub struct Vp8Decoder {
 
     // Frame header.
     key_frame: bool,
-    damaged_macroblocks: usize,
     version: usize,
     show_frame: bool,
 
@@ -165,7 +162,6 @@ impl Vp8Decoder {
             mb_stride: 0,
             have_key_frame: false,
             key_frame: false,
-            damaged_macroblocks: 0,
             version: 0,
             show_frame: true,
             segmentation_enabled: false,
@@ -218,46 +214,49 @@ impl Vp8Decoder {
         })
     }
 
+    /// Decodes one frame. A frame that fails leaves the decoder waiting for the next key frame,
+    /// which sets again everything a failed header may have changed (segmentation, loop filter
+    /// deltas, probabilities); the picture size and references only change once the frame's
+    /// partitions are known to be there.
     fn decode_frame(&mut self, data: &[u8]) -> Result<Option<Arc<VpxPicture<u8>>>, ()> {
+        let result = self.decode_frame_parts(data);
+        if result.is_err() {
+            self.have_key_frame = false;
+        }
+        result
+    }
+
+    fn decode_frame_parts(&mut self, data: &[u8]) -> Result<Option<Arc<VpxPicture<u8>>>, ()> {
         let count = data.len();
         if count < 3 {
             return Err(());
         }
         let tag = (data[0] as usize) | ((data[1] as usize) << 8) | ((data[2] as usize) << 16);
-        self.key_frame = (tag & 1) == 0;
-        self.version = (tag >> 1) & 7;
-        self.show_frame = ((tag >> 4) & 1) == 1;
+        let key_frame = (tag & 1) == 0;
+        let version = (tag >> 1) & 7;
         let first_part_size = (tag >> 5) & 0x7FFFF;
         let mut offset = 3usize;
-        if self.key_frame {
+        let mut size = (self.width, self.height);
+        if key_frame {
             if count < 10 || data[3] != 0x9D || data[4] != 0x01 || data[5] != 0x2A {
                 return Err(());
             }
             let w = ((data[6] as usize) | ((data[7] as usize) << 8)) & 0x3FFF;
             let h = ((data[8] as usize) | ((data[9] as usize) << 8)) & 0x3FFF;
-            if w == 0 || h == 0 || w > 8192 || h > 8192 {
-                return Err(());
-            }
-            if first_part_size * 16 < ((w + 15) >> 4) * ((h + 15) >> 4) {
+            if w == 0 || h == 0 || w * h > MAX_PICTURE_SAMPLES {
                 return Err(());
             }
             offset = 10;
-            if w != self.width || h != self.height || self.mb_info.is_empty() {
-                self.width = w;
-                self.height = h;
-            }
-            self.setup_frame_size();
-        } else {
-            if !self.have_key_frame || self.mb_info.is_empty() {
-                return Err(());
-            }
-            if first_part_size * 800 < self.mb_cols * self.mb_rows {
-                return Err(());
-            }
-        }
-        if self.version > 3 || count - offset <= first_part_size {
+            size = (w, h);
+        } else if !self.have_key_frame || self.mb_info.is_empty() {
             return Err(());
         }
+        if version > 3 || count - offset < first_part_size {
+            return Err(());
+        }
+        self.key_frame = key_frame;
+        self.version = version;
+        self.show_frame = ((tag >> 4) & 1) == 1;
 
         let mut bool = BoolDecoder::new(&data[offset..offset + first_part_size]);
         if self.key_frame {
@@ -267,7 +266,11 @@ impl Vp8Decoder {
         self.parse_segmentation(&mut bool);
         self.parse_loop_filter(&mut bool);
         let (partitions, partition_count) =
-            self.setup_partitions(&mut bool, &data[offset + first_part_size..])?;
+            Self::setup_partitions(&mut bool, &data[offset + first_part_size..])?;
+        if self.key_frame {
+            (self.width, self.height) = size;
+            self.setup_frame_size();
+        }
         self.parse_quantizers(&mut bool);
         self.parse_reference_updates(&mut bool);
         if self.key_frame {
@@ -291,7 +294,6 @@ impl Vp8Decoder {
         picture.bit_depth = 8;
         Self::prepare_intra_borders(&picture);
 
-        self.damaged_macroblocks = 0;
         self.decode_macroblocks(&picture, bool, partitions, partition_count);
         picture.extend_edges(self.mb_cols * 16, self.mb_rows * 16);
 
@@ -434,10 +436,8 @@ impl Vp8Decoder {
                 mb_info: self.mb_info.as_mut_ptr(),
                 b_modes: self.b_modes.as_mut_ptr(),
                 sub_mvs: self.sub_mvs.as_mut_ptr(),
-                damaged_macroblocks: 0,
             },
         ));
-        let _keep_ptr_sync = SyncPtr(self.mb_info.as_mut_ptr());
 
         let rows = self.mb_rows;
         let cols = self.mb_cols;
@@ -473,9 +473,6 @@ impl Vp8Decoder {
                 }
             }
         });
-
-        let (_, ctx) = mode_ctx.0.into_inner();
-        self.damaged_macroblocks = ctx.damaged_macroblocks;
     }
 
     // MARK: Header parts
@@ -539,7 +536,6 @@ impl Vp8Decoder {
     }
 
     fn setup_partitions<'a>(
-        &self,
         bool: &mut BoolDecoder<'_>,
         data: &'a [u8],
     ) -> Result<([BoolDecoder<'a>; 8], usize), ()> {

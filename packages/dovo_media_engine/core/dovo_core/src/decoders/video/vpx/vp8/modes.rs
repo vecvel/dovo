@@ -24,7 +24,6 @@ pub struct ModeContext<'a> {
     pub mb_info: *mut Vp8MacroblockInfo,
     pub b_modes: *mut i8,
     pub sub_mvs: *mut Vp8Mv,
-    pub damaged_macroblocks: usize,
 }
 
 unsafe impl<'a> Send for ModeContext<'a> {}
@@ -101,7 +100,6 @@ impl<'a> ModeContext<'a> {
             mb.segment_id = 0;
         }
         mvs.fill(mb.mv);
-        self.damaged_macroblocks += 1;
     }
 
     #[inline(always)]

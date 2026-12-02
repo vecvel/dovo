@@ -67,6 +67,17 @@ struct Header {
     tile_cols_log2: usize,
     tile_rows_log2: usize,
     header_size: usize,
+    /// The saved probability contexts this frame resets to the defaults (setup_past_independence),
+    /// applied once the frame has decoded: all four, or the one numbered.
+    reset_contexts: ContextReset,
+}
+
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+enum ContextReset {
+    #[default]
+    None,
+    All,
+    One(usize),
 }
 
 struct Vp9SamplePath<P: VpxSample> {
@@ -284,7 +295,16 @@ impl Vp9Decoder {
             return Err(());
         }
 
-        self.probs.copy_from_slice(&self.frame_contexts[h.context_idx]);
+        let reset = match h.reset_contexts {
+            ContextReset::None => false,
+            ContextReset::All => true,
+            ContextReset::One(i) => i == h.context_idx,
+        };
+        if reset {
+            self.probs.copy_from_slice(&*DEFAULT_PROBS);
+        } else {
+            self.probs.copy_from_slice(&self.frame_contexts[h.context_idx]);
+        }
         let adapt = !h.error_resilient && !h.frame_parallel;
         self.f.counts_enabled = adapt;
         if adapt {
@@ -313,6 +333,11 @@ impl Vp9Decoder {
             VpxAnyPicture::U16(pic)
         };
 
+        match h.reset_contexts {
+            ContextReset::None => {}
+            ContextReset::All => self.frame_contexts.fill(*DEFAULT_PROBS),
+            ContextReset::One(i) => self.frame_contexts[i].copy_from_slice(&*DEFAULT_PROBS),
+        }
         if adapt {
             let saved = &self.frame_contexts[h.context_idx];
             for range in prob::LOAD_RANGES {
@@ -451,12 +476,9 @@ impl Vp9Decoder {
         if self.f.frame_is_intra || h.error_resilient {
             self.setup_past_independence();
             if self.frame_type == 0 || h.error_resilient || h.reset_frame_context == 3 {
-                let defaults = *DEFAULT_PROBS;
-                for ctx in &mut self.frame_contexts {
-                    ctx.copy_from_slice(&defaults);
-                }
+                h.reset_contexts = ContextReset::All;
             } else if h.reset_frame_context == 2 {
-                self.frame_contexts[h.context_idx].copy_from_slice(&*DEFAULT_PROBS);
+                h.reset_contexts = ContextReset::One(h.context_idx);
             }
             h.context_idx = 0;
         }
@@ -1258,7 +1280,13 @@ impl VideoDecoder for Vp9Decoder {
             match self.decode_frame(&packet[offset..offset + size]) {
                 Ok(Some(pic)) => shown.push(pic),
                 Ok(None) => {}
-                Err(()) => break,
+                Err(()) => {
+                    // The saved probability contexts and references are as before the frame; the
+                    // rest of its header state is set again by the next key or intra-only frame,
+                    // where decoding resumes.
+                    self.needs_key_frame = true;
+                    break;
+                }
             }
         }
         let mut out = Vec::with_capacity(shown.len());
