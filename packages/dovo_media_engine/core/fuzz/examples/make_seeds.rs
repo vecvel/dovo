@@ -210,14 +210,7 @@ fn synth(out: &mut Seeds) {
             ..Track::default()
         }
     };
-    let mut atrac3_config = Vec::new();
-    atrac3_config.extend_from_slice(&4u32.to_be_bytes());
-    atrac3_config.extend_from_slice(&2048u16.to_be_bytes());
-    atrac3_config.extend_from_slice(&0x88eu16.to_be_bytes());
-    atrac3_config.extend_from_slice(&0x12u16.to_be_bytes());
-    atrac3_config.extend_from_slice(&[0, 0, 0, 0]);
     let configs = [
-        ("audio_atrac3", "A_REAL/ATRC", real("atrc", "genr", 44100, 2, 384, 192, &atrac3_config), 192),
         ("audio_ra144", "A_REAL/14_4", real("lpcJ", "Int0", 8000, 1, 20, 20, &[]), 20),
         ("audio_ra288", "A_REAL/28_8", real("28_8", "Int4", 8000, 1, 228, 38, &[]), 38),
         ("audio_cook", "A_REAL/COOK", real("cook", "genr", 44100, 2, 256, 256, &[1, 0, 0, 0, 0, 0, 0, 0]), 256),

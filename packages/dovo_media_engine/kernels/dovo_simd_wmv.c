@@ -419,13 +419,21 @@ void dovo_wmv_loop_filter_edge(uint8_t *p, ptrdiff_t step, ptrdiff_t along, int3
     return;
   }
   if (step != 1) { wmvEdgeScalar(p, step, along, s); return; }
-  // A vertical edge: eight rows of p-2 ... p+5, transposed so each lane is one row.
+  // A vertical edge: the four samples p-2 ... p+1 of each of the eight rows (only those: the
+  // samples past them belong to the next block), transposed so each lane is one row.
   uint8x8_t r[8];
-  for (int k = 0; k < 8; k++) r[k] = vld1_u8(p - 2 + k * along);
+  for (int k = 0; k < 8; k++) {
+    uint32_t word;
+    memcpy(&word, p - 2 + k * along, 4);
+    r[k] = vreinterpret_u8_u32(vdup_n_u32(word));
+  }
   transpose8x8u8(r);
   wmvEdge8(&r[0], &r[1], &r[2], &r[3], s);
   transpose8x8u8(r);
-  for (int k = 0; k < 8; k++) vst1_u8(p - 2 + k * along, r[k]);
+  for (int k = 0; k < 8; k++) {
+    const uint32_t word = vget_lane_u32(vreinterpret_u32_u8(r[k]), 0);
+    memcpy(p - 2 + k * along, &word, 4);
+  }
 }
 
 #else

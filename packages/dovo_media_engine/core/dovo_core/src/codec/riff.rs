@@ -323,6 +323,34 @@ impl Atrac3Format {
         }
         Some(Atrac3Format { sample_rate, channels, joint_stereo, frames_per_block, frame_bytes })
     }
+
+    /// The WAVEFORMATEX that states this setup, for wrappings that describe it another way (OMA):
+    /// [Self::parse] reads it back unchanged.
+    pub fn format(&self) -> Vec<u8> {
+        let block = (self.frame_bytes * self.frames_per_block) as u32;
+        let samples = (self.frames_per_block * Self::SAMPLES_PER_FRAME) as u64;
+        let mode = self.joint_stereo as u32;
+        let mut d = Vec::with_capacity(18 + 14);
+        for (value, bytes) in [
+            (ATRAC3_TAG as u32, 2),
+            (self.channels as u32, 2),
+            (self.sample_rate, 4),
+            ((block as u64 * self.sample_rate as u64 / samples) as u32, 4),
+            (block, 2),
+            (0, 2),
+            (14, 2),
+            // The extension: version 1, samples per frame, the coding mode twice, frames per block.
+            (1, 2),
+            (Self::SAMPLES_PER_FRAME as u32, 4),
+            (mode, 2),
+            (mode, 2),
+            (self.frames_per_block as u32, 2),
+            (0, 2),
+        ] {
+            d.extend_from_slice(&value.to_le_bytes()[..bytes]);
+        }
+        d
+    }
 }
 
 /// Samples per channel in one `block_align` block, for codecs whose WAVEFORMATEX fixes it

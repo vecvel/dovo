@@ -1,20 +1,28 @@
 #!/bin/bash
 # Runs every fuzz target (or the ones named) for a while each and lists what failed.
 #
-#   run-all.sh [-t seconds-per-target] [-j parallel-jobs] [target...]
+#   run-all.sh [-t seconds-per-target] [-j parallel-jobs] [-p] [target...]
 #
 # Inputs: seeds/<target> (committed) and corpus/<target> (local, grows as the fuzzer finds new
 # paths; fill it from test media with seed-corpus.sh). Failures land in artifacts/<target>/,
 # logs in logs/<target>.log.
+#
+# The C kernels are built with the address and undefined-behaviour sanitizers (and coverage) by
+# an LLVM clang of the same major version as nightly Rust's: Apple's clang brings its own
+# sanitizer runtime, which clashes with Rust's. It is Homebrew's llvm@<major> or llvm, or
+# $SANITIZER_CLANG. -p builds the kernels' plain C paths instead of the arm64 vector ones (in
+# target/plain-c), so the sanitizers check the code other CPUs run.
 set -uo pipefail
 cd "$(dirname "$0")"
 
 secs=60
 jobs=2
-while getopts t:j: opt; do
+plain=
+while getopts t:j:p opt; do
   case $opt in
     t) secs=$OPTARG ;;
     j) jobs=$OPTARG ;;
+    p) plain=1 ;;
     *) exit 2 ;;
   esac
 done
@@ -26,8 +34,26 @@ else
   for f in fuzz_targets/*.rs; do targets+=("$(basename "$f" .rs)"); done
 fi
 
-cargo +nightly fuzz build -O --debug-assertions || exit 1
-bin_dir="target/$(rustc +nightly -vV | sed -n 's/^host: //p')/release"
+llvm=$(rustc +nightly -vV | sed -n 's/^LLVM version: \([0-9]*\).*/\1/p')
+clang=${SANITIZER_CLANG:-}
+if [ -z "$clang" ]; then
+  for c in "$(brew --prefix 2>/dev/null)"/opt/{llvm@$llvm,llvm}/bin/clang; do
+    if [ -x "$c" ] && "$c" --version | grep -q "version $llvm\."; then clang=$c; break; fi
+  done
+fi
+if [ -z "$clang" ]; then
+  echo "no clang of LLVM $llvm for the sanitized C kernels: brew install llvm@$llvm (or set SANITIZER_CLANG)"
+  exit 1
+fi
+flags="-g -fsanitize=address,undefined -fno-sanitize-recover=undefined -fsanitize=fuzzer-no-link"
+target_dir=target
+if [ -n "$plain" ]; then
+  flags="$flags -U__aarch64__"
+  target_dir=target/plain-c
+fi
+CC=$clang DOVO_KERNEL_CFLAGS=$flags cargo +nightly fuzz build -O --debug-assertions --target-dir "$target_dir" \
+  || exit 1
+bin_dir="$target_dir/$(rustc +nightly -vV | sed -n 's/^host: //p')/release"
 
 mkdir -p logs
 run_one() {

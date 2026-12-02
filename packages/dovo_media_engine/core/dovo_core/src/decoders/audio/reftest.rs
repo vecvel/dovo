@@ -159,7 +159,8 @@ fn packets(path: &std::path::Path) -> (crate::media::Track, Vec<(i64, Vec<u8>)>)
 
 /// Asserts that after a seek (a reset decoder fed from a later packet) the output lands at the
 /// same times as decoding from the start: for seek points through the stream, the decoded audio
-/// once decodable again lines up with the from-start decode, within `slack_ms` (0: to the sample),
+/// once decodable again (past the decoder's pre-roll, which the player decodes without playing it)
+/// lines up with the from-start decode, within `slack_ms` (0: to the sample),
 /// and with `exact` holds the same samples. The from-start decode's own times must be gapless to
 /// the same precision.
 pub fn assert_seek_aligned(rel: &str, slack_ms: f64, exact: bool) {
@@ -195,8 +196,10 @@ pub fn assert_seek_aligned(rel: &str, slack_ms: f64, exact: bool) {
     for step in 1..4 {
         let from = packets.len() * step / 4;
         let resumed = decode(from, 8);
+        let decodable = resumed.first().map_or(0, |(pts, _)| pts + probe.pre_roll_ns());
         // Silent output (lost frames concealed from a fresh decoder) has nothing to align.
-        for (pts, s) in resumed.iter().filter(|(_, s)| s.iter().any(|&v| v != 0.0)).take(3) {
+        let audible = resumed.iter().filter(|(pts, s)| *pts >= decodable && s.iter().any(|&v| v != 0.0));
+        for (pts, s) in audible.take(3) {
             let at = index(*pts) - start;
             let frames = (s.len() / channels) as i64;
             let window = |base: i64| {
@@ -651,6 +654,46 @@ mod cases {
                     assert_snr(&rel, &ours, &theirs, &layout, 100.0);
                 }
             }
+        }
+    }
+
+    /// ATRAC3 clips from an open encoder fed synthetic signals, read the way the player reads them:
+    /// RIFF (`.at3`, unscrambled frames), RealMedia (scrambled frames) and OMA, mono and stereo,
+    /// joint stereo, 52 to 146 kbps. Same length and channel layout as the reference decode, and
+    /// after a seek the output lands where the from-start decode has it. The references come from
+    /// a comparison decoder that transforms the last coded subband's lines even when that subband
+    /// starts on a band edge, as the conformance references above do (bitexact.py refs checks
+    /// its release).
+    #[test]
+    fn atrac3_encoder_clips_match_reference() {
+        for name in [
+            "mono_052.at3",
+            "mono_066.at3",
+            "stereo_diff_066_js.at3",
+            "stereo_diff_105.at3",
+            "stereo_diff_132.at3",
+            "stereo_pan_066_js.at3",
+            "stereo_same_066_js.at3",
+            "stereo_diff_066_js.rm",
+            "stereo_diff_094_js.rm",
+            "stereo_diff_105.rm",
+            "stereo_diff_132.rm",
+            "stereo_diff_146.rm",
+            "stereo_same_132.rm",
+            "stereo_diff_066_js.oma",
+            "stereo_diff_132.oma",
+            "stereo_pan_066_js.oma",
+        ] {
+            lossy(&format!("atrac3/{name}"), 70.0);
+        }
+        // Past the pre-roll a seek decodes the same samples; RealMedia times are whole
+        // milliseconds, so there only the times are checked.
+        for (rel, slack_ms, exact) in [
+            ("atrac3/stereo_diff_132.at3", 0.0, true),
+            ("atrac3/stereo_diff_066_js.rm", 2.0, false),
+            ("atrac3/stereo_pan_066_js.oma", 0.0, true),
+        ] {
+            assert_seek_aligned(rel, slack_ms, exact);
         }
     }
 
