@@ -16,6 +16,9 @@ const MAX_HISTORY: usize = 416;
 const CACHE_BYTES: usize = 256;
 const DFT_SIZE: usize = 128;
 const BINS: usize = DFT_SIZE / 2 + 1;
+/// Taps of the postfilter's spectral shaping filter: what a 128-point circular convolution of a
+/// half-frame holds without wrapping. Its ringing past the half-frame is added to the next one.
+const SHAPING_TAPS: usize = DFT_SIZE - 1 - HALF_FRAME;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Adaptive {
@@ -215,11 +218,11 @@ pub struct WmaVoiceDecoder {
 
     gain_memory: f32,
     dc_memory: (f32, f32),
-    denoise_tail_count: usize,
+    denoise_ringing: bool,
     residual: Vec<f32>,
     smoothed: [f32; HALF_FRAME],
     resynth: Vec<f32>,
-    denoise_tail: [f32; FRAME_SIZE],
+    denoise_tail: [f32; SHAPING_TAPS],
     tilted_lpcs: [f32; DFT_SIZE],
     filter_taps: [f32; DFT_SIZE],
     spec_re: [f32; BINS],
@@ -402,11 +405,11 @@ impl WmaVoiceDecoder {
             noise_divisors,
             gain_memory: 0.0,
             dc_memory: (0.0, 0.0),
-            denoise_tail_count: 0,
+            denoise_ringing: false,
             residual: vec![0.0; MAX_HISTORY + SUPERFRAME_SIZE],
             smoothed: [0.0; HALF_FRAME],
             resynth: vec![0.0; MAX_LSPS + DFT_SIZE + 2],
-            denoise_tail: [0.0; FRAME_SIZE],
+            denoise_tail: [0.0; SHAPING_TAPS],
             tilted_lpcs: [0.0; DFT_SIZE],
             filter_taps: [0.0; DFT_SIZE],
             spec_re: [0.0; BINS],
@@ -1262,28 +1265,36 @@ impl WmaVoiceDecoder {
         self.resynth
             .copy_within((filtered_off + size - order)..(filtered_off + size), filtered_off - order);
 
-        self.denoise(filtered_off, size, fixed);
-
-        let speech_level: f32 = self.synth[speech_off..speech_off + size]
-            .iter()
-            .map(|v| v.abs())
-            .sum();
-        let filtered_level: f32 = self.resynth[filtered_off..filtered_off + size]
-            .iter()
-            .map(|v| v.abs())
-            .sum();
-        let alpha = 0.99f32;
-        let scale = if filtered_level == 0.0 {
-            0.0
+        if fixed == Fixed::Silence {
+            // Comfort noise leaves the postfilter as synthesised: no spectral shaping, no gain
+            // control, and no ringing of the last speech frame's shaping filter carried into it.
+            self.superframe[out_off..out_off + size]
+                .copy_from_slice(&self.synth[speech_off..speech_off + size]);
+            self.denoise_ringing = false;
         } else {
-            ((1.0 - alpha as f64) * speech_level as f64 / filtered_level as f64) as f32
-        };
-        let mut memory = self.gain_memory;
-        for i in 0..size {
-            memory = alpha * memory + scale;
-            self.superframe[out_off + i] = self.resynth[filtered_off + i] * memory;
+            self.denoise(filtered_off, size, fixed == Fixed::Hardcoded);
+
+            let speech_level: f32 = self.synth[speech_off..speech_off + size]
+                .iter()
+                .map(|v| v.abs())
+                .sum();
+            let filtered_level: f32 = self.resynth[filtered_off..filtered_off + size]
+                .iter()
+                .map(|v| v.abs())
+                .sum();
+            let alpha = 0.99f32;
+            let scale = if filtered_level == 0.0 {
+                0.0
+            } else {
+                ((1.0 - alpha as f64) * speech_level as f64 / filtered_level as f64) as f32
+            };
+            let mut memory = self.gain_memory;
+            for i in 0..size {
+                memory = alpha * memory + scale;
+                self.superframe[out_off + i] = self.resynth[filtered_off + i] * memory;
+            }
+            self.gain_memory = memory;
         }
-        self.gain_memory = memory;
 
         if self.dc_removal {
             let (mut m0, mut m1) = self.dc_memory;
@@ -1369,73 +1380,56 @@ impl WmaVoiceDecoder {
         }
     }
 
-    fn denoise(&mut self, filtered_off: usize, size: usize, fixed: Fixed) {
-        let rings = (DFT_SIZE - 1 - size).min(size - 1);
-        if fixed != Fixed::Silence {
-            self.tilted_lpcs[0] = 1.0;
-            self.tilted_lpcs[1..1 + self.lsp_count].copy_from_slice(&self.lpcs[..self.lsp_count]);
-            self.tilted_lpcs[1 + self.lsp_count..DFT_SIZE].fill(0.0);
-            let tilt = (0.7 * Self::tilt_factor(&self.lpcs, self.lsp_count) as f64) as f32;
-            Self::compensate_tilt(&mut self.tilted_lpcs, self.lsp_count + 2, tilt);
-            self.build_denoise_filter(fixed == Fixed::Hardcoded, rings);
+    fn denoise(&mut self, filtered_off: usize, size: usize, hardcoded: bool) {
+        self.tilted_lpcs[0] = 1.0;
+        self.tilted_lpcs[1..1 + self.lsp_count].copy_from_slice(&self.lpcs[..self.lsp_count]);
+        self.tilted_lpcs[1 + self.lsp_count..DFT_SIZE].fill(0.0);
+        let tilt = (0.7 * Self::tilt_factor(&self.lpcs, self.lsp_count) as f64) as f32;
+        Self::compensate_tilt(&mut self.tilted_lpcs, self.lsp_count + 2, tilt);
+        self.build_denoise_filter(hardcoded);
 
-            self.resynth[filtered_off + size..filtered_off + DFT_SIZE].fill(0.0);
-            Self::forward_dft(
-                &self.dft_cos,
-                &self.dft_sin,
-                &self.resynth[filtered_off..filtered_off + DFT_SIZE],
-                &mut self.spec_re,
-                &mut self.spec_im,
-            );
-            Self::forward_dft(
-                &self.dft_cos,
-                &self.dft_sin,
-                &self.filter_taps,
-                &mut self.tap_re,
-                &mut self.tap_im,
-            );
-            for k in 0..BINS {
-                let ar = self.spec_re[k];
-                let ai = self.spec_im[k];
-                let br = self.tap_re[k];
-                let bi = self.tap_im[k];
-                self.spec_re[k] = ar * br - ai * bi;
-                self.spec_im[k] = ar * bi + ai * br;
-            }
-            Self::inverse_dft(
-                &self.dft_cos,
-                &self.dft_sin,
-                &self.spec_re,
-                &self.spec_im,
-                &mut self.resynth[filtered_off..filtered_off + DFT_SIZE],
-            );
+        self.resynth[filtered_off + size..filtered_off + DFT_SIZE].fill(0.0);
+        Self::forward_dft(
+            &self.dft_cos,
+            &self.dft_sin,
+            &self.resynth[filtered_off..filtered_off + DFT_SIZE],
+            &mut self.spec_re,
+            &mut self.spec_im,
+        );
+        Self::forward_dft(
+            &self.dft_cos,
+            &self.dft_sin,
+            &self.filter_taps,
+            &mut self.tap_re,
+            &mut self.tap_im,
+        );
+        for k in 0..BINS {
+            let ar = self.spec_re[k];
+            let ai = self.spec_im[k];
+            let br = self.tap_re[k];
+            let bi = self.tap_im[k];
+            self.spec_re[k] = ar * br - ai * bi;
+            self.spec_im[k] = ar * bi + ai * br;
         }
+        Self::inverse_dft(
+            &self.dft_cos,
+            &self.dft_sin,
+            &self.spec_re,
+            &self.spec_im,
+            &mut self.resynth[filtered_off..filtered_off + DFT_SIZE],
+        );
 
-        if self.denoise_tail_count > 0 {
-            let n = self.denoise_tail_count.min(size);
-            for i in 0..n {
-                self.resynth[filtered_off + i] += self.denoise_tail[i];
-            }
-            self.denoise_tail_count -= n;
-            if self.denoise_tail_count > 0 {
-                self.denoise_tail
-                    .copy_within(size..size + self.denoise_tail_count, 0);
+        if self.denoise_ringing {
+            for (out, &tail) in self.resynth[filtered_off..].iter_mut().zip(self.denoise_tail.iter()) {
+                *out += tail;
             }
         }
-        if fixed != Fixed::Silence {
-            let n = rings.min(self.denoise_tail_count);
-            for i in 0..n {
-                self.denoise_tail[i] += self.resynth[filtered_off + size + i];
-            }
-            if n < rings {
-                self.denoise_tail[n..rings]
-                    .copy_from_slice(&self.resynth[filtered_off + size + n..filtered_off + size + rings]);
-                self.denoise_tail_count = rings;
-            }
-        }
+        self.denoise_tail
+            .copy_from_slice(&self.resynth[filtered_off + size..filtered_off + size + SHAPING_TAPS]);
+        self.denoise_ringing = true;
     }
 
-    fn build_denoise_filter(&mut self, hardcoded: bool, count: usize) {
+    fn build_denoise_filter(&mut self, hardcoded: bool) {
         Self::forward_dft(
             &self.dft_cos,
             &self.dft_sin,
@@ -1525,20 +1519,20 @@ impl WmaVoiceDecoder {
             &mut self.filter_taps,
         );
 
-        self.filter_taps[count..DFT_SIZE].fill(0.0);
+        self.filter_taps[SHAPING_TAPS..DFT_SIZE].fill(0.0);
         if self.tilt_correction {
-            self.filter_taps[count - 1] = 0.0;
-            let tilt = (-1.8 * Self::tilt_factor(&self.filter_taps, count - 1) as f64) as f32;
-            Self::compensate_tilt(&mut self.filter_taps, count, tilt);
+            self.filter_taps[SHAPING_TAPS - 1] = 0.0;
+            let tilt = (-1.8 * Self::tilt_factor(&self.filter_taps, SHAPING_TAPS - 1) as f64) as f32;
+            Self::compensate_tilt(&mut self.filter_taps, SHAPING_TAPS, tilt);
         }
-        let energy_sum: f32 = self.filter_taps[..count].iter().map(|v| v * v).sum();
+        let energy_sum: f32 = self.filter_taps[..SHAPING_TAPS].iter().map(|v| v * v).sum();
         if energy_sum <= 0.0 || !energy_sum.is_finite() {
             self.filter_taps.fill(0.0);
             self.filter_taps[0] = 1.0 / 64.0;
             return;
         }
         let norm = ((1.0 / 64.0) * (1.0f32 / energy_sum).sqrt() as f64) as f32;
-        for slot in &mut self.filter_taps[..count] {
+        for slot in &mut self.filter_taps[..SHAPING_TAPS] {
             *slot *= norm;
         }
     }
@@ -1644,7 +1638,7 @@ impl AudioDecoder for WmaVoiceDecoder {
         self.silence_gain = 0.0;
         self.frame_counter = 0;
         self.window_next_pulse = 0;
-        self.denoise_tail_count = 0;
+        self.denoise_ringing = false;
         self.filter_taps.fill(0.0);
         self.filter_taps[0] = 1.0 / 64.0;
     }
