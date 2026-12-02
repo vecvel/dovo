@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Once, OnceLock};
 
 use crate::containers;
-use crate::decoders::audio::AudioDecoder;
+use crate::decoders::audio::{AudioDecoder, DynamicRange};
 use crate::decoders::video::{PicturePlanes, VideoDecoder, VideoPicture};
 use crate::io::{ByteSource, FileSource, Source, in_bounds};
 use crate::media::{Colour, Container, FormatChange, Packet, Reader, Track, TrackKind};
@@ -1425,6 +1425,34 @@ pub unsafe extern "C" fn dovo_audio_decoder_drain_i32(
 /// # Safety
 /// `decoder` must be NULL or valid.
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_audio_decoder_stated_loudness(decoder: *const DovoAudioDecoder) -> f64 {
+    unsafe { with_audio(decoder, f64::NAN, |d| d.stated_loudness_lkfs().map_or(f64::NAN, f64::from)) }
+}
+
+/// # Safety
+/// `decoder` must be NULL or valid.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn dovo_audio_decoder_set_loudness(
+    decoder: *mut DovoAudioDecoder,
+    target_lkfs: f64,
+    dynamic_range: i32,
+) {
+    guard((), || {
+        let Some(d) = (unsafe { decoder.as_mut() }) else { return };
+        let target = target_lkfs.is_finite().then_some(target_lkfs as f32);
+        let profile = match dynamic_range {
+            0 => Some(DynamicRange::Low),
+            1 => Some(DynamicRange::Medium),
+            2 => Some(DynamicRange::High),
+            _ => None,
+        };
+        d.run((), |d| d.inner.set_loudness(target, profile));
+    })
+}
+
+/// # Safety
+/// `decoder` must be NULL or valid.
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn dovo_audio_decoder_reset(decoder: *mut DovoAudioDecoder) {
     guard((), || {
         let Some(d) = (unsafe { decoder.as_mut() }) else { return };
@@ -1777,10 +1805,12 @@ mod tests {
     }
 
     /// Stereo for its first packet, then 5.1 (a layout change mid-stream); traps on a 0xFF packet.
+    /// States as its loudness the target it was last set to, with the profile's value added.
     struct LayoutChange {
         channels: usize,
         out: Vec<f32>,
         ints: Vec<i32>,
+        loudness: Option<f32>,
     }
 
     impl AudioDecoder for LayoutChange {
@@ -1809,10 +1839,16 @@ mod tests {
             Some(&self.ints)
         }
         fn reset(&mut self) {}
+        fn stated_loudness_lkfs(&self) -> Option<f32> {
+            self.loudness
+        }
+        fn set_loudness(&mut self, target_lkfs: Option<f32>, profile: Option<DynamicRange>) {
+            self.loudness = target_lkfs.map(|t| t + profile.map_or(0.0, |p| p as i32 as f32));
+        }
     }
 
     fn layout_change() -> *mut DovoAudioDecoder {
-        let inner = Box::new(LayoutChange { channels: 2, out: Vec::new(), ints: Vec::new() });
+        let inner = Box::new(LayoutChange { channels: 2, out: Vec::new(), ints: Vec::new(), loudness: None });
         Box::into_raw(Box::new(DovoAudioDecoder { inner, last_out: Vec::new(), last_ints: Vec::new(), failed: false }))
     }
 
@@ -1833,6 +1869,23 @@ mod tests {
             let p = dovo_audio_decoder_decode_i32(d, [1u8].as_ptr(), 1, &mut frames, &mut channels);
             assert_eq!((frames, channels), (3, 6));
             assert_eq!(*p, -1 << 8);
+            dovo_audio_decoder_free(d);
+        }
+    }
+
+    #[test]
+    fn loudness_passes_through_with_nan_and_negative_for_off() {
+        let d = layout_change();
+        unsafe {
+            assert!(dovo_audio_decoder_stated_loudness(d).is_nan());
+            assert!(dovo_audio_decoder_stated_loudness(ptr::null()).is_nan());
+            dovo_audio_decoder_set_loudness(d, -24.0, 2);
+            assert_eq!(dovo_audio_decoder_stated_loudness(d), -22.0);
+            dovo_audio_decoder_set_loudness(d, -24.0, -1);
+            assert_eq!(dovo_audio_decoder_stated_loudness(d), -24.0);
+            dovo_audio_decoder_set_loudness(d, f64::NAN, 0);
+            assert!(dovo_audio_decoder_stated_loudness(d).is_nan());
+            dovo_audio_decoder_set_loudness(ptr::null_mut(), -24.0, 0);
             dovo_audio_decoder_free(d);
         }
     }
