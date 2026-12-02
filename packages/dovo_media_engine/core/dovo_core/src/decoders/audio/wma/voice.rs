@@ -722,7 +722,7 @@ impl WmaVoiceDecoder {
         if ft.adaptive == Adaptive::PerFrame {
             frame_pitch = (self.min_pitch + gb.int(self.pitch_bits)).min(self.max_pitch - 1) as isize;
             if self.last_adaptive == Adaptive::None
-                || 20 * (frame_pitch - self.last_pitch).abs() > frame_pitch + self.last_pitch
+                || 20 * (frame_pitch - self.last_pitch).abs() >= frame_pitch + self.last_pitch
             {
                 self.last_pitch = frame_pitch;
             }
