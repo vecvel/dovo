@@ -343,7 +343,10 @@ impl RealMediaReader {
 
     // MARK: - Packets
 
-    fn packet_header(&mut self) -> Option<PacketHeader> {
+    /// The packet header at the cursor. One running past the end of the file is taken only where
+    /// the previous packet ended (`in_step`): a file cut inside its last packet; while resyncing it
+    /// is more likely a false match.
+    fn packet_header(&mut self, in_step: bool) -> Option<PacketHeader> {
         let at = self.cursor.position();
         let h = self.cursor.peek(13).or_else(|| self.cursor.peek(12))?;
         let version = io::be(&h, 0, 2);
@@ -352,7 +355,8 @@ impl RealMediaReader {
             return None;
         }
         let header_length = if version == 0 { 12 } else { 13 };
-        if h.len() < header_length || length < header_length || at + length as i64 > self.cursor.size() {
+        let cut = at + length as i64 > self.cursor.size();
+        if h.len() < header_length || length < header_length || (cut && !in_step) {
             return None;
         }
         let mut stream = io::be(&h, 4, 2) as i64;
@@ -387,7 +391,7 @@ impl RealMediaReader {
                     _ => {}
                 }
             }
-            if let Some(h) = self.packet_header() {
+            if let Some(h) = self.packet_header(searched == 0) {
                 return Some(h);
             }
             searched += 1;
@@ -520,24 +524,22 @@ impl RealMediaReader {
 
     // MARK: - Audio
 
-    fn audio(&mut self, d: &[u8], time_ms: i64, keyframe: bool, stream_id: i64, a: &RealAudioHeader) {
+    /// One audio packet's payload; `cut`: the file ends inside it (only whole frames, or the rows'
+    /// bytes present, are used).
+    fn audio(&mut self, d: &[u8], time_ms: i64, keyframe: bool, stream_id: i64, a: &RealAudioHeader, cut: bool) {
         if a.is_block_interleaved() {
             let Some(s) = self.streams.get_mut(&stream_id) else { return };
             let Some(interleave) = s.interleave.as_mut() else { return };
             let frames = interleave.add(d, time_ms * 1_000_000, keyframe);
-            let frame_ns = a.frame_duration_ns();
-            let track_num = s.track.number;
-            for (fdata, ftime) in frames {
-                self.pending.push_back(Packet {
-                    track: track_num,
-                    pts_ns: ftime,
-                    duration_ns: (frame_ns > 0).then_some(frame_ns),
-                    keyframe: true,
-                    data: fdata,
-                    ..Default::default()
-                });
-            }
+            self.push_frames(stream_id, frames);
             return;
+        }
+        if cut && !a.is_length_prefixed() {
+            // Whole frames of a fixed size only; a cut frame of any other codec is dropped.
+            let size = a.codec_frame_size();
+            if size == 0 || d.len() < size {
+                return;
+            }
         }
         if a.is_length_prefixed() {
             if d.len() < 2 {
@@ -590,6 +592,31 @@ impl RealMediaReader {
         self.emit_frames(d, time_ms, stream_id, a);
     }
 
+    /// A deinterleaver's frames (an empty one: lost) as packets of `stream_id`.
+    fn push_frames(&mut self, stream_id: i64, frames: Vec<(Vec<u8>, i64)>) {
+        let Some(s) = self.streams.get(&stream_id) else { return };
+        let frame_ns = s.audio.as_ref().map_or(0, |a| a.frame_duration_ns());
+        let track = s.track.number;
+        self.pending.extend(frames.into_iter().map(|(data, pts_ns)| Packet {
+            track,
+            pts_ns,
+            duration_ns: (frame_ns > 0).then_some(frame_ns),
+            keyframe: true,
+            data,
+            ..Default::default()
+        }));
+    }
+
+    /// At the end of the data: the frames of interleave blocks not completed, in stream order.
+    fn flush_interleaved(&mut self) {
+        let mut ids: Vec<i64> = self.streams.iter().filter(|(_, s)| s.interleave.is_some()).map(|(&id, _)| id).collect();
+        ids.sort_unstable();
+        for id in ids {
+            let frames = self.streams.get_mut(&id).and_then(|s| s.interleave.as_mut()).map(|i| i.flush()).unwrap_or_default();
+            self.push_frames(id, frames);
+        }
+    }
+
     fn emit_frames(&mut self, d: &[u8], time_ms: i64, stream_id: i64, a: &RealAudioHeader) {
         let size = a.codec_frame_size();
         let frame_ns = a.frame_duration_ns();
@@ -621,6 +648,34 @@ impl RealMediaReader {
         }
     }
 
+    /// Reads the next packet into `pending`; false at the end of the data.
+    fn read_packet(&mut self) -> bool {
+        let Some(h) = self.next_header() else { return false };
+        let present = (h.length as i64).min(self.cursor.remaining()).max(0) as usize;
+        let Some(data) = self.cursor.read(present) else { return false };
+        let cut = present < h.length;
+        let Some(s) = self.streams.get(&h.stream) else { return true };
+        let payload = &data[h.header_length..];
+        if s.track.kind == TrackKind::Video {
+            if !cut {
+                self.video(payload, &h);
+            }
+        } else if let Some(audio) = s.audio.clone() {
+            self.audio(payload, h.time_ms, h.keyframe, h.stream, &audio, cut);
+        } else if !cut {
+            let track_num = s.track.number;
+            self.pending.push_back(Packet {
+                track: track_num,
+                pts_ns: h.time_ms * 1_000_000,
+                duration_ns: None,
+                keyframe: true,
+                data: payload.to_vec(),
+                ..Default::default()
+            });
+        }
+        true
+    }
+
     // MARK: - Stand-alone .ra
 
     fn read_standalone(&mut self, a: &RealAudioHeader) -> bool {
@@ -630,7 +685,12 @@ impl RealMediaReader {
         let position = self.cursor.position() - self.data_start;
         if a.is_block_interleaved() {
             let row_bytes = a.frame_size;
-            let Some(row) = self.cursor.read(row_bytes) else { return false };
+            // The last row may be cut with the file.
+            let present = (row_bytes as i64).min(self.cursor.remaining());
+            if present <= 0 {
+                return false;
+            }
+            let Some(row) = self.cursor.read(present as usize) else { return false };
             let row_index = position / row_bytes as i64;
             let height = a.sub_packet_height.max(1) as i64;
             let block = row_index / height;
@@ -638,7 +698,7 @@ impl RealMediaReader {
             let frames_per_block = (a.frame_size * a.sub_packet_height).checked_div(frame_size).unwrap_or(0) as i64;
             let first = (row_index % height) == 0;
             let time_ms = io::mul(block * frames_per_block, a.frame_duration_ns()) / 1_000_000;
-            self.audio(&row, time_ms, first, 0, a);
+            self.audio(&row, time_ms, first, 0, a, present < row_bytes as i64);
             return true;
         }
         let size = a.codec_frame_size().max(1);
@@ -737,30 +797,14 @@ impl Reader for RealMediaReader {
             if let Some(p) = self.pending.pop_front() {
                 return Some(p);
             }
-            if let Some(header) = self.standalone.clone() {
-                if !self.read_standalone(&header) {
-                    return None;
-                }
-                continue;
-            }
-            let h = self.next_header()?;
-            let data = self.cursor.read(h.length)?;
-            let Some(s) = self.streams.get(&h.stream) else { continue };
-            let payload = &data[h.header_length..];
-            if s.track.kind == TrackKind::Video {
-                self.video(payload, &h);
-            } else if let Some(audio) = s.audio.clone() {
-                self.audio(payload, h.time_ms, h.keyframe, h.stream, &audio);
-            } else {
-                let track_num = s.track.number;
-                self.pending.push_back(Packet {
-                    track: track_num,
-                    pts_ns: h.time_ms * 1_000_000,
-                    duration_ns: None,
-                    keyframe: true,
-                    data: payload.to_vec(),
-                    ..Default::default()
-                });
+            let more = match self.standalone.clone() {
+                Some(header) => self.read_standalone(&header),
+                None => self.read_packet(),
+            };
+            if !more {
+                // A flushed deinterleaver holds nothing, so later calls end here too.
+                self.flush_interleaved();
+                return self.pending.pop_front();
             }
         }
     }

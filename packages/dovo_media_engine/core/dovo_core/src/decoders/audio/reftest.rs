@@ -187,7 +187,8 @@ pub fn assert_seek_aligned(rel: &str) {
     for step in 1..4 {
         let from = packets.len() * step / 4;
         let resumed = decode(from);
-        for (pts, s) in resumed.iter().take(3) {
+        // Silent output (lost frames concealed from a fresh decoder) has nothing to align.
+        for (pts, s) in resumed.iter().filter(|(_, s)| s.iter().any(|&v| v != 0.0)).take(3) {
             let at = index(*pts) - start;
             let frames = (s.len() / channels) as i64;
             let mut best = (f64::MIN, 0i64);
@@ -538,15 +539,40 @@ mod cases {
         }
     }
 
+    /// A sample cut inside its last interleave block. Ours hands out that block's frames too (each
+    /// whose bytes all arrived decoded, the others concealed as lost), `frames` in all; the bytes of
+    /// the lost ones are absent from the file, so no decoder can reproduce them, and the reference
+    /// is compared over the `whole` frames before that block.
+    fn cut_s16(rel: &str, reference: &str, names: &[&str], frames: usize, whole: usize, min_db: f64) {
+        let Some(path) = media(rel) else { return };
+        let mut ours = decode_file(&path).quantized_s16();
+        if ours.frames() != frames {
+            fail(format!("{rel}: frames ours {} expected {frames}", ours.frames()));
+            return;
+        }
+        let channels = names.len();
+        ours.pcm.truncate(whole * channels);
+        let reference = read_reference(&media(reference).unwrap(), RefFormat::S16);
+        assert_snr(rel, &ours, &reference[..(whole * channels).min(reference.len())], &labels(names), min_db)
+    }
+
     #[test]
     fn real_audio_matches_reference() {
         // Cook's noise fill follows the reference's sign sequence, so the whole decode (noise
         // floor included) lands within one LSB of the reference: held at 100 dB, not the float
         // bound, so a drift in the noise signs or allocation shows.
-        lossy_s16("real/ra_cook.rm", "real/ra_cook.pcm", &["FL", "FR"], 100.0);
-        lossy_s16("real/ra_288.rm", "real/ra_288.pcm", &["FC"], 70.0);
+        //
+        // The cook and 28.8 samples (cut at 50000 and 100000 bytes) end inside an interleave
+        // block, which the reference's decoder drops whole: ours is longer by those blocks (80
+        // frames of 1024, 72 of 160).
+        cut_s16("real/ra_cook.rm", "real/ra_cook.pcm", &["FL", "FR"], 243712 + 80 * 1024, 243712, 100.0);
+        cut_s16("real/ra_288.rm", "real/ra_288.pcm", &["FC"], 391680 + 72 * 160, 391680, 70.0);
         lossy_s16("real/ra4_288.ra", "real/ra4_288.pcm", &["FC"], 70.0);
-        for rate in ["16k", "5k0", "6k5", "8k5"] {
+        // The 16 kbit/s sample (100000 bytes) ends 63 bytes into the last row of the block at
+        // 32.64 s: 13 of its 96 frames miss bytes after the nibble swaps. Its reference was decoded
+        // from the whole stream, so the length matches; the comparison stops at that block.
+        cut_s16("real/sipr_16k.rm", "real/sipr_16k.pcm", &["FC"], 537600, 32640 * 16, 70.0);
+        for rate in ["5k0", "6k5", "8k5"] {
             lossy_s16(&format!("real/sipr_{rate}.rm"), &format!("real/sipr_{rate}.pcm"), &["FC"], 70.0);
         }
     }
