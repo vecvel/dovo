@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 //! Post-macroblock passes for a decoded VC-1 picture or field (§8.5, §8.6, §9, §10.9, §10.10):
 //! overlap smoothing, intra-plane-to-sample copy, and in-loop deblocking.
 

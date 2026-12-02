@@ -142,6 +142,10 @@ impl<'a> Svq3BitReader<'a> {
     }
 }
 
+/// The largest picture side: the sequence header codes sizes in 12 bits, so no stream is larger,
+/// and a size taken from the container is held to the same limit.
+pub(crate) const MAX_SIDE: usize = 4095;
+
 /// Parsed `SEQH` sequence header from QuickTime `SMI ` extradata.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct SeqHeader {
@@ -167,8 +171,9 @@ impl SeqHeader {
             watermark_key: 0,
         };
 
+        let valid = |w: usize, h: usize| (1..=MAX_SIDE).contains(&w) && (1..=MAX_SIDE).contains(&h);
         let Some(pos) = extra.windows(4).position(|w| w == b"SEQH") else {
-            return (out.width > 0 && out.height > 0).then_some(out);
+            return valid(out.width, out.height).then_some(out);
         };
         if pos + 8 > extra.len() {
             return None;
@@ -186,7 +191,7 @@ impl SeqHeader {
         } else {
             (gb.read_bits(12)? as usize, gb.read_bits(12)? as usize)
         };
-        if w == 0 || h == 0 || w > 16384 || h > 16384 {
+        if !valid(w, h) {
             return None;
         }
         out.width = w;
@@ -211,7 +216,11 @@ impl SeqHeader {
         let _u2 = gb.read_bits(8)?;
         let _u3 = gb.read_bits(2)?;
         let _u4 = gb.read_interleaved_ue()?;
-        let wm_len = wm_w.checked_mul(wm_h)?.checked_mul(4)?;
+        // The logo's sides are held to the picture's limit, which bounds what is inflated.
+        if wm_w > MAX_SIDE || wm_h > MAX_SIDE {
+            return None;
+        }
+        let wm_len = wm_w * wm_h * 4;
         if wm_len == 0 || gb.bits_left() == 0 {
             return None;
         }

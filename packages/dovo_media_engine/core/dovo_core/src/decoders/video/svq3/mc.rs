@@ -4,6 +4,15 @@ use super::tables::SCAN8;
 
 pub(crate) const PART_NOT_AVAILABLE: i8 = -2;
 
+// The chroma blocks (plane, x, y, height; 2 samples wide) predicted as the average of a second
+// direction with a diagonal half-sample position, which the reference decoder writes without
+// averaging: the oracle test allows its differences there and only there.
+#[cfg(test)]
+thread_local! {
+    pub(crate) static TWO_WIDE_DIAGONAL_AVERAGES: std::cell::RefCell<Vec<(usize, usize, usize, usize)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum McMode {
     Fullpel,
@@ -273,6 +282,10 @@ pub(crate) fn mc_dir_part(
     let cv_edge = v_edge >> 1;
 
     for plane in 1..3 {
+        #[cfg(test)]
+        if avg && !thirdpel && dxy == 3 && cw == 2 {
+            TWO_WIDE_DIAGONAL_AVERAGES.with(|r| r.borrow_mut().push((plane, x >> 1, y >> 1, ch)));
+        }
         mc_plane_part(
             &mut cur_planes[plane],
             c_stride,

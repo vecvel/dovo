@@ -165,9 +165,6 @@ impl Svq3Decoder {
         let seq = SeqHeader::parse(&config.extra, config.width, config.height)?;
         let width = seq.width;
         let height = seq.height;
-        if width == 0 || height == 0 || width > 16384 || height > 16384 {
-            return None;
-        }
 
         let mb_width = width.div_ceil(16);
         let mb_height = height.div_ceil(16);

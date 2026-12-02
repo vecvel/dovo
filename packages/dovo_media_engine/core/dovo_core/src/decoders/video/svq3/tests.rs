@@ -1,19 +1,18 @@
 //! Unit and gated bit-exact oracle tests for the SVQ3 decoder.
 
-use std::path::Path;
-use std::process::Command;
 use std::sync::Arc;
 
 use super::Svq3Decoder;
 use super::bitstream::{SeqHeader, Svq3BitReader, crc16_ccitt_swapped};
 use super::idct::{add_idct, chroma_dc_dequant_idct, luma_dc_dequant_idct};
-use super::mc::apply_hpel;
+use super::mc::{TWO_WIDE_DIAGONAL_AVERAGES, apply_hpel};
 use super::pred::{
     DC_128_PRED, DC_PRED, DC_PRED8X8, DIAG_DOWN_LEFT_PRED, PLANE_PRED8X8, check_intra_pred_mode,
     check_intra4x4_pred_mode, pred4x4, pred8x8, pred16x16,
 };
 use super::tables::SCAN8;
 use crate::containers::mp4::Mp4Reader;
+use crate::decoders::video::conformance;
 use crate::decoders::video::classic::frame::FrameCodec;
 use crate::decoders::video::classic::{ClassicVideoCodec, ClassicVideoConfig, parse_config};
 use crate::decoders::video::{FieldOrder, VideoColour};
@@ -83,6 +82,15 @@ fn seqh_extradata_parses_preset_and_custom_dimensions() {
     assert!(seq2.thirdpel_flag);
     assert!(!seq2.low_delay);
     assert!(!seq2.has_watermark);
+}
+
+#[test]
+fn container_sizes_are_held_to_the_sequence_header_limit() {
+    // Without a sequence header the container's size is taken, up to the 12 bits SEQH codes.
+    assert!(SeqHeader::parse(&[], 4095, 4095).is_some());
+    assert!(SeqHeader::parse(&[], 4096, 16).is_none());
+    assert!(SeqHeader::parse(&[], 16384, 16384).is_none());
+    assert!(Svq3Decoder::new(&test_config(16384, 16384, Vec::new())).is_none());
 }
 
 #[test]
@@ -270,8 +278,13 @@ fn intra_prediction_and_transforms_match_expected_math() {
     assert_eq!(ac, [0i16; 16]);
 }
 
+/// A B picture's second direction is averaged with the first in every block shape. The reference
+/// decoder's routine for 2-sample-wide blocks at the diagonal half-sample position writes the
+/// second prediction without averaging (its 2-wide diagonal routine has no averaging variant), which
+/// shows up in the chroma of 4-wide luma partitions; B pictures are never references, so nothing
+/// predicts from the difference.
 #[test]
-fn hpel_2px_diagonal_average_averages_correctly() {
+fn bidirectional_two_wide_diagonal_chroma_is_averaged() {
     // Source 4x4 block where 2x2 XY bilinear interpolation gives p = (10+20+30+40+2)/4 = 25.
     let src = [
         10u8, 20, 0, 0, //
@@ -292,22 +305,13 @@ fn pred8x8_dc_handles_all_zero_neighbors() {
     assert_eq!(buf[16 + 1], 0);
 }
 
-fn verify_against_oracle(rel_path: &str, expected_frames: usize, exact_chroma: bool) {
-    let Ok(oracle_bin) = std::env::var("DOVO_ORACLE_BIN") else {
-        return;
-    };
-    let oracle_path = Path::new(&oracle_bin);
-    if !oracle_path.exists() {
-        return;
-    }
-    let home = std::env::var("HOME").unwrap_or_default();
-    let full_path = Path::new(&home)
-        .join("Desktop/vecvel/dovo-test-media/video/svq3")
-        .join(rel_path);
-    if !full_path.exists() {
-        return;
-    }
-
+/// Decodes `video/svq3/<rel_path>` and compares every picture with the reference decoder's.
+/// Luma is exact. Chroma is exact everywhere except in the blocks the reference predicts
+/// without averaging (see `bidirectional_two_wide_diagonal_chroma_is_averaged`): there, and only
+/// there, it may differ, by no more than 50 dB PSNR over the file's chroma.
+fn verify_against_oracle(rel_path: &str, expected_frames: usize) {
+    let env = conformance::env();
+    let full_path = env.media.join("video/svq3").join(rel_path);
     let source = Arc::new(FileSource::open(&full_path).expect("open test media"));
     let mut reader = Mp4Reader::open(source).expect("open mov");
     let video_track = reader
@@ -320,109 +324,85 @@ fn verify_against_oracle(rel_path: &str, expected_frames: usize, exact_chroma: b
     assert!(config.colour.full_range);
     let mut decoder = Svq3Decoder::new(&config).expect("create Svq3Decoder");
 
+    type Regions = Vec<(usize, usize, usize, usize)>;
     let mut input_pts = Vec::new();
-    let mut decoded_frames = Vec::new();
+    let mut decoded_frames: Vec<(Vec<u8>, i64, usize, usize, Regions)> = Vec::new();
     while let Some(pkt) = reader.next_packet() {
         if pkt.track != video_track.number {
             continue;
         }
         input_pts.push(pkt.pts_ns);
-        for (frame, pts) in decoder.decode_frames(&pkt.data, pkt.pts_ns, pkt.keyframe) {
-            decoded_frames.push((frame.raw_bytes(), pts, frame.width, frame.height));
+        TWO_WIDE_DIAGONAL_AVERAGES.with(|r| r.borrow_mut().clear());
+        let out = decoder.decode_frames(&pkt.data, pkt.pts_ns, pkt.keyframe);
+        let regions = TWO_WIDE_DIAGONAL_AVERAGES.with(|r| std::mem::take(&mut *r.borrow_mut()));
+        // Only B pictures average two directions, and a B picture leaves the decoder as soon as
+        // it is decoded: the regions belong to the one picture this packet gave.
+        assert!(regions.is_empty() || out.len() == 1, "averaged regions without their picture");
+        for (frame, pts) in out {
+            decoded_frames.push((frame.raw_bytes(), pts, frame.width, frame.height, regions.clone()));
         }
     }
     for (frame, pts) in decoder.flush_frames() {
-        decoded_frames.push((frame.raw_bytes(), pts, frame.width, frame.height));
+        decoded_frames.push((frame.raw_bytes(), pts, frame.width, frame.height, Vec::new()));
     }
 
-    assert_eq!(
-        decoded_frames.len(),
-        expected_frames,
-        "frame count mismatch for {rel_path}"
-    );
+    assert_eq!(decoded_frames.len(), expected_frames, "frame count mismatch for {rel_path}");
 
     let mut output_pts: Vec<i64> = decoded_frames.iter().map(|f| f.1).collect();
     input_pts.sort_unstable();
     output_pts.sort_unstable();
     assert_eq!(output_pts, input_pts, "pts set mismatch for {rel_path}");
 
-    let oracle_out = Command::new(oracle_path)
-        .args([
-            "-v",
-            "error",
-            "-ignore_editlist",
-            "1",
-            "-i",
-            full_path.to_str().expect("utf8 path"),
-            "-fps_mode",
-            "passthrough",
-            "-f",
-            "rawvideo",
-            "-pix_fmt",
-            "yuvj420p",
-            "-",
-        ])
-        .output()
-        .expect("run oracle binary");
-    assert!(
-        oracle_out.status.success(),
-        "oracle failed on {rel_path}: {}",
-        String::from_utf8_lossy(&oracle_out.stderr)
-    );
-
+    let oracle = conformance::oracle_bytes(&env, &full_path, &["-ignore_editlist", "1"]);
     let frame_bytes = decoded_frames[0].0.len();
-    assert_eq!(
-        oracle_out.stdout.len(),
-        expected_frames * frame_bytes,
-        "oracle byte count mismatch for {rel_path}"
-    );
+    assert_eq!(oracle.len(), expected_frames * frame_bytes, "oracle byte count mismatch for {rel_path}");
 
-    let mut chroma_sse: u64 = 0;
-    let mut chroma_samples: u64 = 0;
-    for (idx, (bytes, _, w, h)) in decoded_frames.iter().enumerate() {
-        let oracle = &oracle_out.stdout[idx * frame_bytes..(idx + 1) * frame_bytes];
-        let y_sz = w * h;
-        assert_eq!(
-            &bytes[..y_sz],
-            &oracle[..y_sz],
-            "luma Y mismatch in {rel_path} ({w}x{h}) at frame {idx}"
-        );
-        if exact_chroma {
-            assert_eq!(
-                &bytes[y_sz..],
-                &oracle[y_sz..],
-                "chroma mismatch in {rel_path} ({w}x{h}) at frame {idx}"
-            );
-        } else {
-            for (&a, &b) in bytes[y_sz..].iter().zip(oracle[y_sz..].iter()) {
-                let d = (a as i64 - b as i64).unsigned_abs();
-                chroma_sse += d * d;
-                chroma_samples += 1;
+    let mut chroma_sse = 0u64;
+    let mut chroma_samples = 0u64;
+    for (idx, (bytes, _, w, h, regions)) in decoded_frames.iter().enumerate() {
+        let theirs = &oracle[idx * frame_bytes..(idx + 1) * frame_bytes];
+        let y_size = w * h;
+        assert_eq!(&bytes[..y_size], &theirs[..y_size], "luma mismatch in {rel_path} at frame {idx}");
+        let (cw, ch) = (w.div_ceil(2), h.div_ceil(2));
+        for plane in 1..3 {
+            let base = y_size + (plane - 1) * cw * ch;
+            for y in 0..ch {
+                for x in 0..cw {
+                    let (a, b) = (bytes[base + y * cw + x], theirs[base + y * cw + x]);
+                    chroma_samples += 1;
+                    if a == b {
+                        continue;
+                    }
+                    let inside = regions
+                        .iter()
+                        .any(|&(p, rx, ry, rh)| p == plane && (rx..rx + 2).contains(&x) && (ry..ry + rh).contains(&y));
+                    assert!(inside, "chroma mismatch outside the averaged blocks in {rel_path}: frame {idx} plane {plane} ({x}, {y})");
+                    let d = (a as i64 - b as i64).unsigned_abs();
+                    chroma_sse += d * d;
+                }
             }
         }
     }
-
-    if !exact_chroma && chroma_sse > 0 {
-        let mse = chroma_sse as f64 / chroma_samples as f64;
-        let psnr = 10.0 * (255.0_f64 * 255.0_f64 / mse).log10();
-        assert!(
-            psnr >= 50.0,
-            "chroma PSNR too low on {rel_path}: {psnr:.2} dB"
-        );
+    if chroma_sse > 0 {
+        let psnr = 10.0 * (255.0_f64 * 255.0 / (chroma_sse as f64 / chroma_samples as f64)).log10();
+        assert!(psnr >= 50.0, "chroma PSNR too low on {rel_path}: {psnr:.2} dB");
     }
 }
 
 #[test]
-fn oracle_vertical_400kbit_bit_exact() {
-    verify_against_oracle("Vertical400kbit.sorenson3.mov", 1308, true);
+#[ignore = "needs DOVO_TEST_MEDIA and DOVO_ORACLE_BIN"]
+fn oracle_vertical_400kbit() {
+    verify_against_oracle("Vertical400kbit.sorenson3.mov", 1308);
 }
 
 #[test]
-fn oracle_decoding_regression_odd_height_bit_exact_luma() {
-    verify_against_oracle("svq3_decoding_regression.mov", 20, false);
+#[ignore = "needs DOVO_TEST_MEDIA and DOVO_ORACLE_BIN"]
+fn oracle_decoding_regression_odd_height() {
+    verify_against_oracle("svq3_decoding_regression.mov", 20);
 }
 
 #[test]
-fn oracle_watermark_bit_exact_luma() {
-    verify_against_oracle("svq3_watermark.mov", 10, false);
+#[ignore = "needs DOVO_TEST_MEDIA and DOVO_ORACLE_BIN"]
+fn oracle_watermark() {
+    verify_against_oracle("svq3_watermark.mov", 10);
 }

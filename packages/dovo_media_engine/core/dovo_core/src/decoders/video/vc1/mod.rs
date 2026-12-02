@@ -17,8 +17,6 @@ pub mod prediction;
 pub mod sprites;
 pub mod tables;
 pub mod transform;
-pub mod x8;
-pub mod x8_tables;
 
 pub use decoder::Vc1Decoder;
 

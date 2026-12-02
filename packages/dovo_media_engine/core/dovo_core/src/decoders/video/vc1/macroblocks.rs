@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 //! VC-1 progressive macroblock layer: I, P (1MV / 4MV, skipped, intra) and B
 //! (direct, forward, backward, interpolated) macroblocks, and the row-scanning loop
 //! (SMPTE 421M §7.1.3, §8.1–§8.4).
@@ -8,8 +6,24 @@ use super::blocks::Vc1Quant;
 use super::codes::Vc1Codes;
 use super::context::{Vc1BType, Vc1Context, Vc1FrameCoding, Vc1PictureType};
 use super::transform::Vc1Transform;
+use crate::decoders::video::intrax8::{IntraX8, X8Plane, X8Quant};
 
 impl Vc1Context {
+    /// Decodes an X8 intra picture (simple / main profile with X8 enabled) into `cur`.
+    pub fn decode_x8_picture(&mut self) -> bool {
+        let frame = &mut self.cur.frame;
+        let planes = [
+            X8Plane { origin: frame.y.ptr_mut(0, 0), stride: frame.y.stride },
+            X8Plane { origin: frame.cb.ptr_mut(0, 0), stride: frame.cb.stride },
+            X8Plane { origin: frame.cr.ptr_mut(0, 0), stride: frame.cr.stride },
+        ];
+        let quant = X8Quant {
+            dquant: 2 * self.pq + self.halfpq,
+            qsum: if self.pquantizer == 0 { self.pq } else { 0 },
+        };
+        IntraX8::default().decode(&mut self.bits, planes, self.mb_width, self.mb_height, quant, self.seq.loop_filter)
+    }
+
     // ── Shared helpers ─────────────────────────────────────────────────────
 
     /// Coded-block prediction for luma block `n` (§8.1.1.5): predicts, stores and returns.

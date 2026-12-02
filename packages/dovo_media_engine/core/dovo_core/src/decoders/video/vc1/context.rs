@@ -1,9 +1,9 @@
-#![allow(dead_code)]
-
 use super::bits::{Vc1PacketBuffer, Vc1Vlc};
 use super::headers::{Vc1PanScanWindow, Vc1Sequence};
 use super::interpolation::Vc1McScratch;
-use super::picture::Vc1Picture;
+use std::sync::Arc;
+
+use super::picture::{Vc1Intensity, Vc1Picture};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Vc1PictureType {
@@ -200,8 +200,13 @@ pub struct Vc1Context {
 
     // Pictures (cur / fwd / bwd)
     pub cur: Vc1Picture,
-    pub fwd: Option<Vc1Picture>,
-    pub bwd: Option<Vc1Picture>,
+    pub fwd: Option<Arc<Vc1Picture>>,
+    pub bwd: Option<Arc<Vc1Picture>>,
+    /// Intensity compensation of `fwd`, `bwd` and `cur` as references; the decoder keeps it with
+    /// the anchors between pictures.
+    pub fwd_ic: Vc1Intensity,
+    pub bwd_ic: Vc1Intensity,
+    pub cur_ic: Vc1Intensity,
     pub intra_planes: [Vec<i16>; 3],
     pub intra_strides: [usize; 3],
 
@@ -338,6 +343,9 @@ impl Vc1Context {
             cur: Vc1Picture::new(0, 0, 0, 0),
             fwd: None,
             bwd: None,
+            fwd_ic: Vc1Intensity::default(),
+            bwd_ic: Vc1Intensity::default(),
+            cur_ic: Vc1Intensity::default(),
             intra_planes: [Vec::new(), Vec::new(), Vec::new()],
             intra_strides: [0, 0, 0],
             pending_intensity: Vec::new(),
@@ -506,20 +514,4 @@ impl Vc1Context {
         row + 1 >= self.mb_height || self.slice_top[row + 1] != 0
     }
 
-    pub fn edge_size(&self, p: usize) -> (usize, usize) {
-        let w = if p == 0 {
-            self.width
-        } else {
-            (self.width + 1) >> 1
-        };
-        let mut h = if p == 0 {
-            self.height
-        } else {
-            (self.height + 1) >> 1
-        };
-        if self.field_mode() {
-            h = (h + 1) >> 1;
-        }
-        (w, h)
-    }
 }

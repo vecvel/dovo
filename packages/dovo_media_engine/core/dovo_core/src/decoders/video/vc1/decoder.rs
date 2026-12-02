@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 //! Top-level VC-1 / WMV3 decoder implementing the `VideoDecoder` trait.
 //!
 //! Covers WMV3 / WMVP (Simple/Main profile, `STRUCT_C` in codec private data), WVC1 / WMVA
@@ -11,12 +9,20 @@
 use super::bits::Vc1PacketBuffer;
 use super::context::{Vc1Context, Vc1FrameCoding, Vc1PictureType};
 use super::headers::{Vc1Sequence, Vc1StartCode};
-use super::picture::{Vc1Picture, Vc1TimestampQueue};
+use super::picture::{Vc1Intensity, Vc1Picture, Vc1TimestampQueue};
 use super::sprites::Vc1Sprites;
 use crate::decoders::video::{
     ChromaSiting, FieldOrder, PicturePlanes, VideoColour, VideoDecoder, VideoPicture,
 };
 use crate::media::Track;
+use std::sync::Arc;
+
+/// A decoded anchor (I, P or skipped picture), shared by the pictures predicting from it, and its
+/// intensity compensation as a reference: pictures that predict from it later compose onto it.
+struct Vc1Anchor {
+    pic: Arc<Vc1Picture>,
+    ic: Vc1Intensity,
+}
 
 pub struct Vc1Decoder {
     ctx: Vc1Context,
@@ -29,10 +35,11 @@ pub struct Vc1Decoder {
     timestamps: Vc1TimestampQueue,
     frame_duration_ns: Option<i64>,
 
-    // B-picture reorder pool
-    last_anchor: Option<Vc1Picture>,
-    prev_anchor: Option<Vc1Picture>,
-    held_anchor: Option<Vc1Picture>,
+    // Anchors: the newest, the one before it (forward reference of B pictures), and the newest
+    // again until a later anchor releases it for output.
+    last_anchor: Option<Vc1Anchor>,
+    prev_anchor: Option<Vc1Anchor>,
+    held_anchor: Option<Arc<Vc1Picture>>,
     spare_pictures: Vec<Vc1Picture>,
 
     // Sprite state
@@ -154,9 +161,7 @@ impl Vc1Decoder {
             .iter()
             .position(|p| p.mb_width == w && p.mb_height == h)
         {
-            let mut p = self.spare_pictures.remove(idx);
-            p.reset_intensity();
-            p
+            self.spare_pictures.remove(idx)
         } else {
             Vc1Picture::new(pic_w, pic_h, w, h)
         };
@@ -168,20 +173,23 @@ impl Vc1Decoder {
         pic
     }
 
-    fn recycle(&mut self, pic: Option<Vc1Picture>) {
-        if let Some(p) = pic
-            && self.spare_pictures.len() < 4
-        {
-            self.spare_pictures.push(p);
+    fn recycle(&mut self, pic: Vc1Picture) {
+        if self.spare_pictures.len() < 4 {
+            self.spare_pictures.push(pic);
         }
     }
 
-    fn usable(&self, pic: &Option<Vc1Picture>) -> bool {
-        if let Some(p) = pic {
-            p.mb_width == self.ctx.mb_width && p.mb_height == self.ctx.mb_height_frame
-        } else {
-            false
+    /// Recycles `pic` once nothing else holds it.
+    fn release(&mut self, pic: Arc<Vc1Picture>) {
+        if let Ok(p) = Arc::try_unwrap(pic) {
+            self.recycle(p);
         }
+    }
+
+    fn usable(&self, anchor: &Option<Vc1Anchor>) -> bool {
+        anchor
+            .as_ref()
+            .is_some_and(|a| a.pic.mb_width == self.ctx.mb_width && a.pic.mb_height == self.ctx.mb_height_frame)
     }
 
     fn start_field(&mut self) {
@@ -444,27 +452,27 @@ impl Vc1Decoder {
         }
         let last_ok = self.usable(&self.last_anchor);
         let prev_ok = self.usable(&self.prev_anchor);
+        // The forward reference: the anchor before the newest for B pictures, else the newest.
+        let fwd_is_prev = is_b && !self.ctx.is_bi && self.prev_anchor.is_some();
         if is_b && !self.ctx.is_bi {
             if !(prev_ok || self.ctx.fcm == Vc1FrameCoding::Field) || !last_ok {
                 self.timestamps.drop_exact(pts_ns);
                 return;
             }
-            self.ctx.fwd = Some(
-                self.prev_anchor
-                    .as_ref()
-                    .or(self.last_anchor.as_ref())
-                    .unwrap()
-                    .clone(),
-            );
-            self.ctx.bwd = self.last_anchor.clone();
+            let bwd = self.last_anchor.as_ref().expect("checked usable");
+            self.ctx.bwd = Some(Arc::clone(&bwd.pic));
+            self.ctx.bwd_ic = bwd.ic;
         } else {
             if self.ctx.pict_type == Vc1PictureType::P && !last_ok {
                 self.timestamps.drop_exact(pts_ns);
                 return;
             }
-            self.ctx.fwd = self.last_anchor.clone();
             self.ctx.bwd = None;
         }
+        let fwd = if fwd_is_prev { &self.prev_anchor } else { &self.last_anchor };
+        self.ctx.fwd = fwd.as_ref().map(|a| Arc::clone(&a.pic));
+        self.ctx.fwd_ic = fwd.as_ref().map_or_else(Vc1Intensity::default, |a| a.ic);
+        self.ctx.cur_ic = Vc1Intensity::default();
         let mut picture = self.new_picture();
         picture.pic_type = self.ctx.pict_type;
         picture.fcm = self.ctx.fcm;
@@ -481,47 +489,71 @@ impl Vc1Decoder {
         }
         self.ctx.cur = picture;
         self.start_field();
-        let _ = body(&mut self.ctx);
+        let complete = body(&mut self.ctx);
         self.ctx.finish_picture();
-        self.ctx.fwd = None;
+        // Intensity compensation signalled against the forward reference stays with that anchor:
+        // the B pictures that follow predict from it through the same remapping.
+        if self.ctx.fwd.take().is_some() {
+            let slot = if fwd_is_prev { &mut self.prev_anchor } else { &mut self.last_anchor };
+            if let Some(anchor) = slot {
+                anchor.ic = self.ctx.fwd_ic;
+            }
+        }
         self.ctx.bwd = None;
         let picture = std::mem::replace(&mut self.ctx.cur, Vc1Picture::new(0, 0, 0, 0));
-        if is_b {
+        if !complete {
+            // A damaged picture is not shown. A damaged anchor also leaves nothing to predict
+            // from: decoding resumes at the next intra picture, with no anchor from before it, as
+            // after a seek. (B pictures are never references.)
+            self.timestamps.drop_exact(pts_ns);
+            self.recycle(picture);
+            if !is_b {
+                self.need_keyframe = true;
+                for anchor in [self.last_anchor.take(), self.prev_anchor.take()].into_iter().flatten() {
+                    self.release(anchor.pic);
+                }
+            }
+        } else if is_b {
             let pts = self.timestamps.pop_min();
             if let Some(vp) = self.render_picture(&picture, pts, None) {
                 out.push(vp);
             }
-            self.recycle(Some(picture));
+            self.recycle(picture);
         } else {
-            self.push_anchor(picture, out);
+            let ic = self.ctx.cur_ic;
+            self.push_anchor(picture, ic, out);
         }
     }
 
-    fn push_anchor(&mut self, picture: Vc1Picture, out: &mut Vec<VideoPicture>) {
+    fn push_anchor(&mut self, picture: Vc1Picture, ic: Vc1Intensity, out: &mut Vec<VideoPicture>) {
         if let Some(held) = self.held_anchor.take() {
             let held_pts = self.timestamps.pop_min();
             if let Some(vp) = self.render_picture(&held, held_pts, None) {
                 out.push(vp);
             }
-            self.recycle(Some(held));
+            self.release(held);
         }
+        let picture = Arc::new(picture);
         let dropped = self.prev_anchor.take();
         self.prev_anchor = self.last_anchor.take();
-        self.last_anchor = Some(picture.clone());
+        self.last_anchor = Some(Vc1Anchor { pic: Arc::clone(&picture), ic });
         self.held_anchor = Some(picture);
-        self.recycle(dropped);
+        if let Some(anchor) = dropped {
+            self.release(anchor.pic);
+        }
     }
 
     fn repeat_anchor(&mut self, pts_ns: i64, out: &mut Vec<VideoPicture>) {
-        if let Some(anchor) = self.last_anchor.clone() {
-            let mut picture = self.new_picture();
-            picture.copy_as_skipped(&anchor);
-            picture.repeat_frames = self.ctx.rptfrm;
-            picture.repeat_field = self.ctx.rff;
-            self.push_anchor(picture, out);
-        } else {
+        let Some((anchor, ic)) = self.last_anchor.as_ref().map(|a| (Arc::clone(&a.pic), a.ic)) else {
             self.timestamps.drop_exact(pts_ns);
-        }
+            return;
+        };
+        let mut picture = self.new_picture();
+        picture.copy_as_skipped(&anchor, &ic);
+        picture.repeat_frames = self.ctx.rptfrm;
+        picture.repeat_field = self.ctx.rff;
+        drop(anchor);
+        self.push_anchor(picture, Vc1Intensity::default(), out);
     }
 
     // ── Sprites ────────────────────────────────────────────────────────────
@@ -547,18 +579,26 @@ impl Vc1Decoder {
             self.ctx.fwd = None;
             self.ctx.bwd = None;
             self.ctx.cur = picture;
+            self.ctx.cur_ic = Vc1Intensity::default();
             self.start_field();
-            if self.ctx.x8_picture {
-                self.ctx.decode_x8_picture();
+            let complete = if self.ctx.x8_picture {
+                self.ctx.decode_x8_picture()
             } else {
-                self.ctx.decode_rows(0, self.ctx.mb_height);
-            }
+                self.ctx.decode_rows(0, self.ctx.mb_height)
+            };
             self.ctx.finish_picture();
             let picture = std::mem::replace(&mut self.ctx.cur, Vc1Picture::new(0, 0, 0, 0));
+            if !complete {
+                self.timestamps.drop_exact(pts_ns);
+                self.recycle(picture);
+                return;
+            }
             let dropped = self.sprite_prev.take();
             self.sprite_prev = self.sprite_cur.take();
             self.sprite_cur = Some(picture);
-            self.recycle(dropped);
+            if let Some(p) = dropped {
+                self.recycle(p);
+            }
         }
         let Some(ref current) = self.sprite_cur else {
             self.timestamps.drop_exact(pts_ns);
@@ -803,6 +843,7 @@ impl VideoDecoder for Vc1Decoder {
             if let Some(vp) = self.render_picture(&held, pts, None) {
                 out.push(vp);
             }
+            self.release(held);
         }
         out
     }
@@ -816,6 +857,7 @@ impl VideoDecoder for Vc1Decoder {
         self.ctx.pending_intensity.clear();
         self.ctx.fwd = None;
         self.ctx.bwd = None;
+        self.ctx.cur_ic = Vc1Intensity::default();
         self.ctx.cur = Vc1Picture::new(0, 0, 0, 0);
         self.timestamps.clear();
         self.need_keyframe = true;

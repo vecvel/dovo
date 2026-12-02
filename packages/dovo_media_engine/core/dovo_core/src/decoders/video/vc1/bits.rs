@@ -1,4 +1,4 @@
-#![allow(dead_code)]
+use crate::decoders::video::msb::MsbBits;
 
 /// Reusable packet buffer with 16 bytes of zero padding past `len` so the bit reader's
 /// 32-bit lookahead never reads out of bounds, plus VC-1 EBDU unescaping and owned cursor.
@@ -388,30 +388,6 @@ impl Vc1Vlc {
         Self::build(&list, root_bits)
     }
 
-    /// Builds a canonical Huffman table from packed `(symbol, length)` byte pairs
-    /// (used by IntraX8): each code is the next value after the previous code at its length.
-    pub fn from_ordered_pairs(pairs: &[u8], root_bits: usize) -> Self {
-        let n = pairs.len() / 2;
-        let mut list = Vec::with_capacity(n);
-        let mut code: u32 = 0;
-        let mut prev_len: usize = 0;
-        for i in 0..n {
-            let sym = pairs[i * 2] as i32;
-            let len = pairs[i * 2 + 1] as usize;
-            if len == 0 {
-                continue;
-            }
-            if i == 0 {
-                code = 0;
-            } else {
-                code = (code + 1) << (len.saturating_sub(prev_len));
-            }
-            prev_len = len;
-            list.push((sym, code, len));
-        }
-        Self::build(&list, root_bits)
-    }
-
     fn build(items: &[(i32, u32, usize)], root_bits: usize) -> Self {
         let mut entries = vec![VlcEntry::default(); 1 << root_bits];
         Self::fill_subtable(&mut entries, 0, root_bits, 0, 0, items);
@@ -488,7 +464,7 @@ impl Vc1Vlc {
     }
 
     #[inline]
-    pub fn decode(&self, bits: &mut Vc1BitReader<'_>) -> i32 {
+    pub fn decode<R: MsbBits>(&self, bits: &mut R) -> i32 {
         let mut offset = 0usize;
         let mut table_bits = self.root_bits;
         loop {
@@ -496,16 +472,50 @@ impl Vc1Vlc {
             let idx = (w >> (32 - table_bits)) as usize;
             let e = self.entries[offset + idx];
             if e.bits > 0 {
-                bits.skip(e.bits);
+                bits.skip(e.bits as u32);
                 return e.symbol;
             }
             if e.bits < 0 {
-                bits.skip(table_bits as i32);
+                bits.skip(table_bits as u32);
                 offset = e.symbol as usize;
                 table_bits = (-e.bits) as usize;
                 continue;
             }
             return -1;
         }
+    }
+}
+
+impl MsbBits for Vc1PacketBuffer {
+    #[inline]
+    fn window(&self) -> u32 {
+        self.reader().window()
+    }
+
+    #[inline]
+    fn skip(&mut self, n: u32) {
+        self.bit_offset += n as isize;
+    }
+
+    #[inline]
+    fn bits_left(&self) -> isize {
+        self.end_bit - self.bit_offset
+    }
+}
+
+impl MsbBits for Vc1BitReader<'_> {
+    #[inline]
+    fn window(&self) -> u32 {
+        Vc1BitReader::window(self)
+    }
+
+    #[inline]
+    fn skip(&mut self, n: u32) {
+        self.bit_offset += n as isize;
+    }
+
+    #[inline]
+    fn bits_left(&self) -> isize {
+        self.end_bit - self.bit_offset
     }
 }

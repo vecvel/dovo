@@ -1,6 +1,8 @@
 //! Zero-padded big-endian bit reader and multi-level variable-length code tables for WMV 7/8
 //! and MS-MPEG-4 v1-v3.
 
+use crate::decoders::video::msb::MsbBits;
+
 const BIT_PADDING: usize = 16;
 
 /// Reusable packet buffer with 16 zero bytes of trailing padding so bit reads never overrun.
@@ -97,6 +99,23 @@ impl<'a> WmvBitReader<'a> {
     #[inline]
     pub fn flag(&mut self) -> bool {
         self.read(1) == 1
+    }
+}
+
+impl MsbBits for WmvBitReader<'_> {
+    #[inline]
+    fn window(&self) -> u32 {
+        self.peek(32)
+    }
+
+    #[inline]
+    fn skip(&mut self, n: u32) {
+        self.position += n as usize;
+    }
+
+    #[inline]
+    fn bits_left(&self) -> isize {
+        self.end_bit as isize - self.position as isize
     }
 }
 

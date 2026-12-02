@@ -102,10 +102,6 @@ impl Vc1Plane {
         }
     }
 
-    pub fn resize_clear(&mut self, width: usize, height: usize, fill: u8) {
-        *self = Self::new(width, height, self.border);
-        self.storage.fill(fill);
-    }
 }
 
 /// 4:2:0 YCbCr frame buffer with wide motion borders (48 luma, 24 chroma).
@@ -145,16 +141,6 @@ impl Vc1Frame {
             1 => &mut self.cb,
             _ => &mut self.cr,
         }
-    }
-
-    pub fn resize_clear(&mut self, width: usize, height: usize) {
-        let cw = (width + 1) >> 1;
-        let ch = (height + 1) >> 1;
-        self.width = width;
-        self.height = height;
-        self.y.resize_clear(width, height, 128);
-        self.cb.resize_clear(cw, ch, 128);
-        self.cr.resize_clear(cw, ch, 128);
     }
 
     pub fn extend_edges(&mut self, interlaced: bool) {
@@ -247,7 +233,54 @@ impl Vc1Frame {
     }
 }
 
-#[derive(Clone)]
+/// Intensity compensation of one reference picture (SMPTE 421M 8.3.8): a luma and a chroma
+/// remapping table per field parity, composed with every compensation signalled against it.
+/// It belongs to the reference, not to its samples, so every picture that predicts from the same
+/// anchor afterwards (a P picture, then the B pictures before it) sees the same remapping.
+#[derive(Clone, Copy)]
+pub struct Vc1Intensity {
+    /// Index = parity * 2 + plane (0 luma, 1 chroma).
+    maps: [[u8; 256]; 4],
+    pub in_use: [bool; 2],
+}
+
+impl Default for Vc1Intensity {
+    fn default() -> Self {
+        let mut identity = [0u8; 256];
+        for (i, v) in identity.iter_mut().enumerate() {
+            *v = i as u8;
+        }
+        Self { maps: [identity; 4], in_use: [false, false] }
+    }
+}
+
+impl Vc1Intensity {
+    /// Composes LUMSCALE / LUMSHIFT onto the tables of field `parity` (0 or 1).
+    pub fn apply(&mut self, lumscale: i32, lumshift: i32, parity: usize) {
+        let (scale, shift) = if lumscale == 0 {
+            let mut s = (255 - lumshift * 2) * 64;
+            if lumshift > 31 {
+                s += 128 << 6;
+            }
+            (-64, s)
+        } else {
+            (lumscale + 32, if lumshift > 31 { (lumshift - 64) * 64 } else { lumshift << 6 })
+        };
+        let (luma, chroma) = self.maps[parity * 2..parity * 2 + 2].split_at_mut(1);
+        for (l, c) in luma[0].iter_mut().zip(chroma[0].iter_mut()) {
+            *l = ((scale * *l as i32 + shift + 32) >> 6).clamp(0, 255) as u8;
+            *c = ((scale * (*c as i32 - 128) + 128 * 64 + 32) >> 6).clamp(0, 255) as u8;
+        }
+        self.in_use[parity] = true;
+    }
+
+    /// The table of field `parity` for `plane` (0 luma, else chroma), when compensated.
+    #[inline]
+    pub fn map(&self, parity: usize, plane: usize) -> Option<&[u8; 256]> {
+        self.in_use[parity].then(|| &self.maps[parity * 2 + usize::from(plane != 0)])
+    }
+}
+
 pub struct Vc1Picture {
     pub frame: Vc1Frame,
     pub mb_width: usize,
@@ -262,9 +295,6 @@ pub struct Vc1Picture {
     /// [field * mb_count + mb] * 2 blocks (block 0 and block 2).
     pub direct_mv: Vec<[i16; 2]>,
     pub direct_flags: Vec<u8>,
-    /// Four 256-entry lookup tables: index = parity * 2 + plane (0 luma, 1 chroma).
-    pub intensity_maps: [[u8; 256]; 4],
-    pub intensity_in_use: [bool; 2],
     pub repeat_frames: i32,
     pub repeat_field: bool,
     pub pan_scan: Vec<Vc1PanScanWindow>,
@@ -276,7 +306,7 @@ pub struct Vc1Picture {
 impl Vc1Picture {
     pub fn new(width: usize, height: usize, mb_width: usize, mb_height: usize) -> Self {
         let n = mb_width * mb_height;
-        let mut pic = Self {
+        Self {
             frame: Vc1Frame::new(width, height),
             mb_width,
             mb_height,
@@ -289,80 +319,17 @@ impl Vc1Picture {
             pts_ns: 0,
             direct_mv: vec![[0, 0]; 4 * n],
             direct_flags: vec![1; 2 * n],
-            intensity_maps: [[0; 256]; 4],
-            intensity_in_use: [false, false],
             repeat_frames: 0,
             repeat_field: false,
             pan_scan: Vec::new(),
             coded_width: width,
             coded_height: height,
             multires: 0,
-        };
-        pic.reset_intensity();
-        pic
-    }
-
-    pub fn resize_mb(&mut self, width: usize, height: usize, mb_width: usize, mb_height: usize) {
-        self.mb_width = mb_width;
-        self.mb_height = mb_height;
-        if self.frame.width != width || self.frame.height != height {
-            self.frame.resize_clear(width, height);
         }
-        let n = mb_width * mb_height;
-        self.direct_mv.resize(4 * n, [0, 0]);
-        self.direct_flags.resize(2 * n, 1);
     }
 
-    pub fn reset_intensity(&mut self) {
-        for table in &mut self.intensity_maps {
-            for (i, v) in table.iter_mut().enumerate() {
-                *v = i as u8;
-            }
-        }
-        self.intensity_in_use = [false, false];
-    }
-
-    pub fn apply_intensity(&mut self, lumscale: i32, lumshift: i32, parity: usize) {
-        let (scale, shift) = if lumscale == 0 {
-            let mut s = (255 - lumshift * 2) * 64;
-            if lumshift > 31 {
-                s += 128 << 6;
-            }
-            (-64, s)
-        } else {
-            (
-                lumscale + 32,
-                if lumshift > 31 {
-                    (lumshift - 64) * 64
-                } else {
-                    lumshift << 6
-                },
-            )
-        };
-        let luma_idx = parity * 2;
-        let chroma_idx = parity * 2 + 1;
-        for i in 0..256 {
-            let l = ((scale * (self.intensity_maps[luma_idx][i] as i32) + shift + 32) >> 6)
-                .clamp(0, 255) as u8;
-            let c = ((scale * ((self.intensity_maps[chroma_idx][i] as i32) - 128) + 128 * 64 + 32)
-                >> 6)
-                .clamp(0, 255) as u8;
-            self.intensity_maps[luma_idx][i] = l;
-            self.intensity_maps[chroma_idx][i] = c;
-        }
-        self.intensity_in_use[parity] = true;
-    }
-
-    #[inline]
-    pub fn intensity_map(&self, parity: usize, plane: usize) -> Option<&[u8; 256]> {
-        if !self.intensity_in_use[parity] {
-            return None;
-        }
-        let idx = parity * 2 + if plane == 0 { 0 } else { 1 };
-        Some(&self.intensity_maps[idx])
-    }
-
-    pub fn copy_as_skipped(&mut self, anchor: &Vc1Picture) {
+    /// Becomes a skipped picture: `anchor` as seen through its intensity compensation `ic`.
+    pub fn copy_as_skipped(&mut self, anchor: &Vc1Picture, ic: &Vc1Intensity) {
         self.frame.copy_from(&anchor.frame);
         self.pic_type = Vc1PictureType::P;
         self.fcm = anchor.fcm;
@@ -377,14 +344,13 @@ impl Vc1Picture {
         self.repeat_frames = 0;
         self.repeat_field = false;
         self.clear_direct();
-        self.reset_intensity();
-        if !(anchor.intensity_in_use[0] || anchor.intensity_in_use[1]) {
+        if !(ic.in_use[0] || ic.in_use[1]) {
             return;
         }
         for p in 0..3 {
             let plane = self.frame.plane_mut(p);
             for y in 0..plane.height {
-                let Some(map) = anchor.intensity_map(y & 1, p) else {
+                let Some(map) = ic.map(y & 1, p) else {
                     continue;
                 };
                 let row = plane.origin + y * plane.stride;

@@ -2,6 +2,7 @@
 
 use std::sync::OnceLock;
 
+use crate::decoders::video::intrax8::{IntraX8, X8Plane, X8Quant};
 use crate::decoders::video::{
     ChromaSiting, FieldOrder, PicturePlanes, VideoColour, VideoDecoder, VideoPicture,
 };
@@ -9,7 +10,6 @@ use crate::io;
 use crate::media::Track;
 
 use super::dsp::{WmvDsp, WmvFrame};
-use super::jframe::WmvJFrame;
 use super::tables;
 use super::vlc::{ShortVlc, WmvBitReader, WmvPacketBuffer, WmvVlc};
 
@@ -303,7 +303,6 @@ pub struct WmvDecoder {
     coded_block: Vec<u8>,
     pred: Vec<i32>,
     blocks: [i16; 64 * 12],
-    j_frame: Option<WmvJFrame>,
     scans: [&'static [u8; 64]; 4],
 }
 
@@ -377,7 +376,6 @@ impl WmvDecoder {
         let mut j_type_bit = false;
         let mut top_left_mv_flag = false;
         let mut per_mb_rl_bit = false;
-        let mut j_frame = None;
 
         if version == WmvVersion::Wmv2 {
             if extra.len() < 4 {
@@ -397,7 +395,6 @@ impl WmvDecoder {
                 return None;
             }
             slice_height = (mb_h / code).max(1);
-            j_frame = Some(WmvJFrame::new(mb_w, mb_h));
         }
 
         let scans = if version <= WmvVersion::Mpeg4v3 {
@@ -457,7 +454,6 @@ impl WmvDecoder {
             coded_block: vec![0; 4 * mb_count],
             pred: vec![0; 6 * mb_count * 16],
             blocks: [0; 64 * 12],
-            j_frame,
             scans,
         })
     }
@@ -1600,10 +1596,14 @@ impl VideoDecoder for WmvDecoder {
         }
         self.picture_serial = self.picture_serial.wrapping_add(1);
         if self.is_intra_picture && self.version == WmvVersion::Wmv2 && self.j_type {
-            if let Some(mut jf) = self.j_frame.take() {
-                jf.decode(&mut r, &mut self.work, self.qscale, self.loop_filter);
-                self.j_frame = Some(jf);
-            }
+            let planes = [
+                X8Plane { origin: self.work.y.ptr_mut(0, 0), stride: self.work.y.stride },
+                X8Plane { origin: self.work.cb.ptr_mut(0, 0), stride: self.work.cb.stride },
+                X8Plane { origin: self.work.cr.ptr_mut(0, 0), stride: self.work.cr.stride },
+            ];
+            let quant = X8Quant { dquant: 2 * self.qscale, qsum: (self.qscale - 1) | 1 };
+            // A damaged J-frame keeps the blocks decoded before the damage, as other pictures do.
+            let _ = IntraX8::default().decode(&mut r, planes, self.mb_w, self.mb_h, quant, self.loop_filter);
         } else {
             self.decode_macroblocks(&mut r);
         }
@@ -1704,6 +1704,14 @@ mod tests {
     use super::*;
     use crate::codec::riff;
 
+    fn vfw_track(tag: &[u8; 4], w: i64, h: i64, extra: &[u8]) -> Track {
+        Track {
+            codec_id: riff::VFW_CODEC_ID.to_string(),
+            codec_private: Some(riff::vfw_header(tag, w, h, extra)),
+            ..Track::default()
+        }
+    }
+
     #[test]
     fn opens_all_wmv_and_msmpeg4_fourccs() {
         for tag in [
@@ -1711,11 +1719,7 @@ mod tests {
             b"DIV6", b"DVX3", b"AP41", b"COL0", b"COL1", b"WMV1", b"WMV2", b"GXVE",
         ] {
             let extra = if tag == b"WMV2" || tag == b"GXVE" { vec![0x01, 0x02, 0x03, 0x01] } else { vec![] };
-            let t = Track {
-                codec_id: riff::VFW_CODEC_ID.to_string(),
-                codec_private: Some(riff::vfw_header(tag, 320, 240, &extra)),
-                ..Default::default()
-            };
+            let t = vfw_track(tag, 320, 240, &extra);
             let dec = WmvDecoder::from_track(&t).expect("should open");
             assert_eq!(dec.width(), 320);
             assert_eq!(dec.height(), 240);
@@ -1724,11 +1728,7 @@ mod tests {
 
     #[test]
     fn rejects_invalid_wmv2_extra_and_oversized() {
-        let mut t = Track {
-            codec_id: riff::VFW_CODEC_ID.to_string(),
-            codec_private: Some(riff::vfw_header(b"WMV2", 320, 240, &[0; 2])),
-            ..Default::default()
-        };
+        let mut t = vfw_track(b"WMV2", 320, 240, &[0; 2]);
         assert!(WmvDecoder::from_track(&t).is_none());
 
         t.codec_private = Some(riff::vfw_header(b"WMV1", 8192, 8192, &[]));
@@ -1737,11 +1737,7 @@ mod tests {
 
     #[test]
     fn empty_and_invalid_packets_before_keyframe_are_safe() {
-        let t = Track {
-            codec_id: riff::VFW_CODEC_ID.to_string(),
-            codec_private: Some(riff::vfw_header(b"WMV2", 64, 64, &[0x00, 0x00, 0x01, 0x00])),
-            ..Default::default()
-        };
+        let t = vfw_track(b"WMV2", 64, 64, &[0x00, 0x00, 0x01, 0x00]);
         let mut dec = WmvDecoder::from_track(&t).unwrap();
         assert!(dec.decode(&[], 0, None, false).is_empty());
         assert!(dec.decode(&[0xFF, 0x00], 40_000_000, None, false).is_empty());

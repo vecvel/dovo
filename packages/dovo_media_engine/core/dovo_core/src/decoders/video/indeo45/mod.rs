@@ -2551,26 +2551,11 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "needs DOVO_TEST_MEDIA and DOVO_ORACLE_BIN"]
     fn oracle_iv41_and_iv50_bit_exact() {
-        let Ok(oracle_bin) = std::env::var("DOVO_ORACLE_BIN") else {
-            return;
-        };
-        let oracle_path = Path::new(&oracle_bin);
-        if !oracle_path.exists() {
-            return;
-        }
-        let home = std::env::var("HOME").unwrap_or_default();
-        let iv41_path =
-            Path::new(&home).join("Desktop/vecvel/dovo-test-media/video/iv41/indeo41-partial.avi");
-        let iv50_path = Path::new(&home)
-            .join("Desktop/vecvel/dovo-test-media/video/iv50/Educ_Movie_DeadlyForce.avi");
-
-        if iv41_path.exists() {
-            verify_avi_against_oracle(&iv41_path, oracle_path, 100);
-        }
-        if iv50_path.exists() {
-            verify_avi_against_oracle(&iv50_path, oracle_path, 133);
-        }
+        let env = crate::decoders::video::conformance::env();
+        verify_avi_against_oracle(&env.media.join("video/iv41/indeo41-partial.avi"), &env.oracle, 100);
+        verify_avi_against_oracle(&env.media.join("video/iv50/Educ_Movie_DeadlyForce.avi"), &env.oracle, 133);
     }
 
     fn verify_avi_against_oracle(path: &Path, oracle_path: &Path, expected_frames: usize) {

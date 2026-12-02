@@ -2,7 +2,6 @@
 
 mod decoder;
 mod dsp;
-mod jframe;
 #[allow(clippy::excessive_precision)]
 mod tables;
 mod vlc;

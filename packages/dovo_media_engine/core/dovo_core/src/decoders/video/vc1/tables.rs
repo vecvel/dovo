@@ -1,5 +1,4 @@
 // Auto-ported VC-1 constant tables.
-#![allow(dead_code)]
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FrameMbType { OneMv, TwoMvField, FourMv, FourMvField, Intra }
