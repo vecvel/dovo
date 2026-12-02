@@ -72,6 +72,96 @@ const ARRANGEMENT_GROUPS: &[&[u32]] = &[
     &[LFE2],
 ];
 
+/// MSB-first CRC-8 table for `poly`.
+const fn crc8_table(poly: u8) -> [u8; 256] {
+    let mut table = [0u8; 256];
+    let mut i = 0;
+    while i < 256 {
+        let mut c = i as u8;
+        let mut k = 0;
+        while k < 8 {
+            c = if c & 0x80 != 0 { (c << 1) ^ poly } else { c << 1 };
+            k += 1;
+        }
+        table[i] = c;
+        i += 1;
+    }
+    table
+}
+
+/// MSB-first CRC-16 table for `poly`.
+const fn crc16_table(poly: u16) -> [u16; 256] {
+    let mut table = [0u16; 256];
+    let mut i = 0;
+    while i < 256 {
+        let mut c = (i as u16) << 8;
+        let mut k = 0;
+        while k < 8 {
+            c = if c & 0x8000 != 0 { (c << 1) ^ poly } else { c << 1 };
+            k += 1;
+        }
+        table[i] = c;
+        i += 1;
+    }
+    table
+}
+
+/// The stream's integrity codes: the substream check byte (polynomial 0x63), the restart header
+/// check (0x1D) and the major sync check (0x2D).
+const CRC_63: [u8; 256] = crc8_table(0x63);
+const CRC_1D: [u8; 256] = crc8_table(0x1D);
+const CRC_2D: [u16; 256] = crc16_table(0x2D);
+
+fn crc8(table: &[u8; 256], init: u8, bytes: &[u8]) -> u8 {
+    bytes.iter().fold(init, |c, &b| table[(c ^ b) as usize])
+}
+
+fn xor_bytes(bytes: &[u8]) -> u8 {
+    bytes.iter().fold(0, |p, &b| p ^ b)
+}
+
+/// Whether the major sync's check word (its last two bytes) matches the CRC-16 of the bytes
+/// before the last four, folded with the two in between.
+fn major_sync_intact(sync: &[u8]) -> bool {
+    let n = sync.len();
+    let crc = sync[..n - 4].iter().fold(0u16, |c, &b| (c << 8) ^ CRC_2D[((c >> 8) as u8 ^ b) as usize]);
+    crc ^ u16::from_be_bytes([sync[n - 4], sync[n - 3]]) == u16::from_be_bytes([sync[n - 2], sync[n - 1]])
+}
+
+/// Whether a substream segment that ends with its parity and check bytes is intact.
+fn substream_intact(segment: &[u8]) -> bool {
+    let Some(data_len) = segment.len().checked_sub(2) else { return false };
+    if data_len == 0 {
+        return false;
+    }
+    let data = &segment[..data_len];
+    let check = crc8(&CRC_63, 0x3C, &data[..data_len - 1]) ^ data[data_len - 1];
+    (segment[data_len] ^ xor_bytes(data)) == 0xA9 && segment[data_len + 1] == check
+}
+
+/// The restart header check over its `bits` bits, which start two bits into `payload`.
+fn restart_check(payload: &[u8], bits: usize) -> Option<u8> {
+    let whole = (bits + 2) / 8;
+    if whole == 0 || whole >= payload.len() {
+        return None;
+    }
+    let mut crc = crc8(&CRC_1D, CRC_1D[(payload[0] & 0x3F) as usize], &payload[1..whole - 1]) as u16;
+    crc ^= payload[whole - 1] as u16;
+    for i in 0..((bits + 2) & 7) {
+        crc <<= 1;
+        if crc & 0x100 != 0 {
+            crc ^= 0x11D;
+        }
+        crc ^= ((payload[whole] >> (7 - i)) & 1) as u16;
+    }
+    Some(crc as u8)
+}
+
+fn fold_xor(v: u32) -> u8 {
+    let v = v ^ (v >> 16);
+    (v ^ (v >> 8)) as u8
+}
+
 fn arrangement_speakers(arrangement: usize, bits: usize) -> Vec<u32> {
     let mut out = Vec::new();
     for (i, group) in ARRANGEMENT_GROUPS.iter().enumerate().take(bits) {
@@ -160,6 +250,9 @@ impl MajorSync {
         if offset + length > data.len() {
             return None;
         }
+        if !major_sync_intact(&data[offset..offset + length]) {
+            return None;
+        }
         Some(Self {
             sample_rate: rate,
             rate_code,
@@ -172,14 +265,20 @@ impl MajorSync {
     }
 }
 
+/// One access unit's header: its length, its major sync, and where each substream ends.
 struct AccessUnit {
     length: usize,
     major: Option<MajorSync>,
-    substream_ends: Vec<usize>,
+    /// Each substream's end in the payload, and whether it ends with parity and check bytes.
+    substreams: Vec<(usize, bool)>,
     data_offset: usize,
+    /// The check nibble, folded over the unit header and the substream directory, came out right.
+    intact: bool,
 }
 
 impl AccessUnit {
+    /// The unit at `offset`, or None when its length can't be trusted (no unit there, or it runs
+    /// past the packet). A major sync that fails its check counts as absent.
     fn parse(data: &[u8], offset: usize, known_substreams: usize) -> Option<Self> {
         if offset + 4 > data.len() {
             return None;
@@ -192,6 +291,11 @@ impl AccessUnit {
             return None;
         }
         let major = MajorSync::parse(data, offset + 4);
+        let sync_word = b.peek(32);
+        if major.is_none() && (sync_word == TRUEHD_SYNC || sync_word == MLP_SYNC) {
+            // A major sync that fails its check: the unit's layout can't be trusted.
+            return Some(Self { length, major, substreams: Vec::new(), data_offset: length, intact: false });
+        }
         let count = major.as_ref().map_or(known_substreams, |m| m.substreams);
         if count == 0 {
             return None;
@@ -199,13 +303,14 @@ impl AccessUnit {
         if let Some(ref m) = major {
             b.skip(m.length * 8);
         }
-        let mut substream_ends = Vec::with_capacity(count);
+        let directory = b.position / 8;
+        let mut substreams = Vec::with_capacity(count);
         for _ in 0..count {
             let extra = b.bit();
             b.skip(1); // restart nonexistent
-            b.skip(1); // crc present
+            let crc = b.bit();
             b.skip(1); // reserved
-            substream_ends.push(b.int(12) * 2);
+            substreams.push((b.int(12) * 2, crc));
             if extra {
                 b.skip(16);
             }
@@ -214,7 +319,10 @@ impl AccessUnit {
         if data_offset > length {
             return None;
         }
-        Some(Self { length, major, substream_ends, data_offset })
+        let unit = &data[offset..offset + length];
+        let parity = xor_bytes(&unit[..4]) ^ xor_bytes(&unit[directory..data_offset]);
+        let intact = ((parity >> 4) ^ parity) & 0xF == 0xF;
+        Some(Self { length, major, substreams, data_offset, intact })
     }
 }
 
@@ -270,11 +378,15 @@ struct Substream {
     quant_step: [usize; 16],
     output_shift: [isize; 16],
     channels: [Channel; 16],
+    /// Running XOR of the output since the last restart header, which carries its folded value;
+    /// None until a restart starts the run.
+    lossless_check: Option<u32>,
 }
 
 impl Default for Substream {
     fn default() -> Self {
         Self {
+            lossless_check: None,
             restart_seen: false,
             min_channel: 0,
             max_channel: 0,
@@ -361,6 +473,10 @@ pub struct TrueHdDecoder {
     noise_length: usize,
     filter_planes: Vec<i32>,
     pcm: Vec<f32>,
+    /// Samples per access unit (40 at 44.1 / 48 kHz, more at the higher rates), 0 before the
+    /// first major sync.
+    unit_samples: usize,
+    lossless_failures: u64,
 }
 
 impl TrueHdDecoder {
@@ -388,6 +504,8 @@ impl TrueHdDecoder {
             noise_length: 64,
             filter_planes: vec![0; MAX_CHANNELS * MAX_BLOCK_SIZE],
             pcm: Vec::new(),
+            unit_samples: 0,
+            lossless_failures: 0,
         })
     }
 
@@ -406,6 +524,7 @@ impl TrueHdDecoder {
         self.substream_count = major.substreams;
         self.substream_info = major.substream_info;
         self.noise_length = 64 << (major.rate_code & 7);
+        self.unit_samples = 40 << (major.rate_code & 7);
         self.output_substream = if !major.speakers8.is_empty()
             && major.speakers8.len() > major.speakers6.len()
             && major.substreams >= 3
@@ -438,9 +557,13 @@ impl TrueHdDecoder {
         (s.coded_channels & self.substreams[last].coded_channels) != 0
     }
 
-    fn read_restart(s: &mut Substream, b: &mut MsbBits<'_>) -> bool {
+    /// Reads a restart header, which starts two bits into `payload` (`b` is there), and checks it.
+    /// Returns whether the header is intact; `lossless_failures` counts a run of output whose
+    /// check the header disproves (the decoded output it summarises was wrong).
+    fn read_restart(s: &mut Substream, b: &mut MsbBits<'_>, payload: &[u8], checked: bool, failures: &mut u64) -> bool {
         s.restart_seen = false;
-        if b.read(13) != (0x31EA >> 1) {
+        let start = b.position;
+        if start != 2 || b.read(13) != (0x31EA >> 1) {
             return false;
         }
         let noise_type = b.bit();
@@ -460,7 +583,7 @@ impl TrueHdDecoder {
         s.noise_seed = b.read(23);
         b.skip(19);
         b.skip(1); // data check present
-        b.skip(8); // lossless check
+        let lossless = b.read(8) as u8;
         b.skip(16);
         for ch in 0..=s.max_matrix_channel {
             let assign = b.int(6);
@@ -469,7 +592,13 @@ impl TrueHdDecoder {
             }
             s.ch_assign[assign] = ch;
         }
-        b.skip(8); // checksum
+        if restart_check(payload, b.position - start) != Some(b.read(8) as u8) {
+            return false;
+        }
+        if checked && s.lossless_check.is_some_and(|run| fold_xor(run) != lossless) {
+            *failures += 1;
+        }
+        s.lossless_check = Some(0);
         s.param_presence = 0xFF;
         s.block_size = 8;
         s.matrices = 0;
@@ -712,11 +841,17 @@ impl TrueHdDecoder {
         }
     }
 
-    fn decode_substream(&mut self, index: usize, b: &mut MsbBits<'_>, end_bits: usize) -> bool {
+    /// Decodes one substream's blocks from `segment` (its data, without parity and check bytes).
+    fn decode_substream(&mut self, index: usize, segment: &[u8]) -> bool {
+        let b = &mut MsbBits::new(segment);
+        let end_bits = segment.len() * 8;
+        let checked = index == self.output_substream;
         self.block_pos = 0;
         loop {
             if b.bit() {
-                if b.bit() && !Self::read_restart(&mut self.substreams[index], b) {
+                if b.bit()
+                    && !Self::read_restart(&mut self.substreams[index], b, segment, checked, &mut self.lossless_failures)
+                {
                     return false;
                 }
                 if !self.substreams[index].restart_seen {
@@ -797,6 +932,16 @@ impl TrueHdDecoder {
     }
 
     fn output(&mut self, index: usize) {
+        let s = &mut self.substreams[index];
+        if let Some(run) = s.lossless_check.as_mut() {
+            for row in &self.samples[..self.block_pos] {
+                for &ch in &s.ch_assign[..=s.max_matrix_channel] {
+                    let sh = s.output_shift[ch];
+                    let value = if sh >= 0 { row[ch].wrapping_shl(sh as u32) } else { row[ch] >> ((-sh) as u32) };
+                    *run ^= ((value & 0xFF_FFFF) as u32) << ch;
+                }
+            }
+        }
         let s = &self.substreams[index];
         let n = self.channels;
         let scale = 1.0f32 / ((1u32 << 23) as f32);
@@ -820,31 +965,66 @@ impl TrueHdDecoder {
         }
     }
 
-    fn decode_unit(&mut self, unit_bytes: &[u8], unit: &AccessUnit) -> Option<usize> {
-        if unit.data_offset > unit.length || unit.substream_ends.is_empty() {
-            return None;
+    /// Decodes one access unit into `pcm`. A damaged unit (a failed check, a substream that doesn't
+    /// parse) clears the restart of the substream it hit and plays as silence, as do the units
+    /// after it until the next restart header: the timeline keeps its length.
+    fn decode_unit(&mut self, unit_bytes: &[u8], unit: &AccessUnit) {
+        if self.unit_samples == 0 {
+            return; // no major sync yet: nothing to play, nothing to keep time for
+        }
+        match self.decode_unit_data(unit_bytes, unit) {
+            Ok(()) => {
+                let last = self.output_substream;
+                self.rematrix(last);
+                self.output(last);
+            }
+            Err(Some(failed)) => {
+                self.substreams[failed].restart_seen = false;
+                self.silence();
+            }
+            Err(None) => self.silence(),
+        }
+    }
+
+    /// One unit of silence (the restart it needs hasn't come yet, or the unit is damaged).
+    fn silence(&mut self) {
+        self.pcm.resize(self.pcm.len() + self.unit_samples * self.channels, 0.0);
+    }
+
+    /// Decodes the substreams up to the output one; on failure, the substream that failed (None
+    /// when the unit as a whole is damaged or the output substream awaits a restart).
+    fn decode_unit_data(&mut self, unit_bytes: &[u8], unit: &AccessUnit) -> Result<(), Option<usize>> {
+        if !unit.intact || unit.substreams.len() <= self.output_substream {
+            return Err(None);
         }
         let payload = &unit_bytes[unit.data_offset..unit.length];
         let mut start = 0usize;
         self.block_pos = 0;
-        let last = self.output_substream.min(unit.substream_ends.len() - 1);
-        for s in 0..=last {
-            let end = unit.substream_ends[s];
+        for (s, &(end, crc)) in unit.substreams.iter().enumerate().take(self.output_substream + 1) {
             if end <= start || end > payload.len() {
-                return None;
+                return Err(Some(s));
             }
-            let mut bits = MsbBits::new(&payload[start..end]);
-            if !self.decode_substream(s, &mut bits, (end - start) * 8) {
-                return None;
+            let mut segment = &payload[start..end];
+            if crc {
+                if !substream_intact(segment) {
+                    return Err(Some(s));
+                }
+                segment = &segment[..segment.len() - 2];
+            }
+            if !self.decode_substream(s, segment) {
+                return Err(Some(s));
             }
             start = end;
         }
-        if !self.substreams[last].restart_seen || self.block_pos == 0 {
-            return None;
+        if !self.substreams[self.output_substream].restart_seen || self.block_pos == 0 {
+            return Err(None);
         }
-        self.rematrix(last);
-        self.output(last);
-        Some(self.block_pos)
+        Ok(())
+    }
+
+    /// Output runs whose lossless check the next restart header disproved.
+    pub fn lossless_check_failures(&self) -> u64 {
+        self.lossless_failures
     }
 }
 
@@ -884,6 +1064,7 @@ impl AudioDecoder for TrueHdDecoder {
     fn reset(&mut self) {
         for s in &mut self.substreams {
             s.restart_seen = false;
+            s.lossless_check = None;
         }
     }
 }
@@ -899,5 +1080,60 @@ mod tests {
         assert_eq!(dec.speakers().len(), 6);
         assert!(dec.decode(&[0u8; 8]).is_none());
         dec.reset();
+    }
+
+    /// The first access units of `bytes`: each one's checks, as (nibble, major sync, substreams).
+    fn unit_checks(bytes: &[u8], units: usize) -> Vec<(bool, bool, Vec<bool>)> {
+        let mut out = Vec::new();
+        let (mut offset, mut known) = (0usize, 0usize);
+        while out.len() < units {
+            let Some(unit) = AccessUnit::parse(bytes, offset, known) else { break };
+            if let Some(m) = &unit.major {
+                known = m.substreams;
+            }
+            let payload = &bytes[offset + unit.data_offset..offset + unit.length];
+            let mut start = 0;
+            let mut subs = Vec::new();
+            for &(end, crc) in &unit.substreams {
+                subs.push(!crc || (end > start && end <= payload.len() && substream_intact(&payload[start..end])));
+                start = end;
+            }
+            out.push((unit.intact, unit.major.is_some(), subs));
+            offset += unit.length;
+        }
+        out
+    }
+
+    #[test]
+    fn stream_checks_pass_and_damage_plays_silence_in_time() {
+        let Some(path) = crate::decoders::audio::reftest::media("fate-suite/truehd/atmos.thd") else { return };
+        let bytes = std::fs::read(path).unwrap();
+        let checks = unit_checks(&bytes, 64);
+        assert!(!checks.is_empty() && checks[0].1, "first unit carries a major sync");
+        for (i, c) in checks.iter().enumerate() {
+            assert!(c.0 && c.2.iter().all(|&ok| ok), "unit {i}: {c:?}");
+        }
+
+        let mut dec = TrueHdDecoder::new(48000.0, 8).unwrap();
+        let clean = dec.decode(&bytes).unwrap().to_vec();
+        assert_eq!(dec.lossless_check_failures(), 0);
+        assert!(!clean.is_empty());
+
+        // A flipped bit in the second unit's data: that unit plays as silence of its length, the
+        // stream keeps its length, and decoding resyncs at the next restart header.
+        let first = AccessUnit::parse(&bytes, 0, 0).unwrap();
+        let second = AccessUnit::parse(&bytes, first.length, first.major.as_ref().unwrap().substreams).unwrap();
+        let mut damaged = bytes.clone();
+        damaged[first.length + second.data_offset + 4] ^= 0x10;
+        let mut dec = TrueHdDecoder::new(48000.0, 8).unwrap();
+        let out = dec.decode(&damaged).unwrap().to_vec();
+        assert_eq!(out.len(), clean.len());
+        let channels = dec.channels();
+        let unit = 40 * channels;
+        assert!(out[unit..2 * unit].iter().all(|&v| v == 0.0));
+        if let Some(restart) = checks.iter().skip(2).position(|c| c.1) {
+            let from = (restart + 2) * unit;
+            assert_eq!(&out[from..], &clean[from..], "resyncs at the next major sync");
+        }
     }
 }
