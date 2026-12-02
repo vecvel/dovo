@@ -75,8 +75,9 @@ void dovo_m4v_halfpel(const uint8_t *src, ptrdiff_t srcStride, uint8_t *dst, ptr
 void dovo_mpeg2_mc_u8(const uint8_t *src, ptrdiff_t stride, uint8_t *dst, ptrdiff_t dstStride, int w, int h, int hx,
                       int hy, int average);
 
-/// MPEG-4 Part 2 quarter-sample luma prediction of a width x height block (width 8 or 16; height
-/// up to 16) at quarter phase (qx, qy), not both zero: src points at the integer sample.
+/// MPEG-4 Part 2 quarter-sample luma prediction of a width x height block (each 8 or 16) at
+/// quarter phase (qx, qy), not both zero: src points at the integer sample, with one more column
+/// and row of source to the right and below.
 void dovo_m4v_qpel(const uint8_t *src, ptrdiff_t srcStride, uint8_t *dst, ptrdiff_t dstStride, int width, int height,
                    int qx, int qy, int rounding, int average);
 

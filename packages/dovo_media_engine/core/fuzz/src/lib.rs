@@ -15,6 +15,9 @@ use dovo_core::decoders::{audio, video};
 use dovo_core::io::{MemorySource, Source};
 use dovo_core::media::{self, Container, Reader, Track, TrackKind};
 
+pub mod kernels;
+pub use kernels::fuzz_kernel;
+
 pub fn source(data: &[u8]) -> Source {
     Arc::new(MemorySource(data.into()))
 }

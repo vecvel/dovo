@@ -17,18 +17,40 @@ build it. Running needs the nightly toolchain and cargo-fuzz:
   codec variant and the track fields (rate, channels, size, codec configuration), then a stream of
   operations: packets, drain/flush, reset, timing queries. Decoded audio must be whole frames with
   one speaker per channel; decoded pictures must hold `height` rows of `stride` samples per plane.
+- `kernel_*`: the C SIMD kernels (`../../kernels`), one target per family: `transform` (MPEG IDCT,
+  VC-1, WMV and X8 transforms, residual writers), `edge_filter` (VC-1 overlap and deblocking, WMV
+  and X8 loop filters), `mc` (VC-1, MPEG-4, MPEG-1/2 and WMV motion compensation), `vp9_itx`,
+  `vp9_filter` (loop filter, sub-pixel and scaled prediction, averaging), `audio` (DTS synthesis
+  and LFE, TrueHD filters) and `crc32`. Each input is a series of kernel calls; every call runs
+  the kernel and its plain Rust twin (`src/kernels/`, written from the specifications) on the same
+  arguments and buffers, and any difference in what they write fails. Arguments stay in the ranges
+  the decoders pass; each buffer is its own allocation holding exactly the samples the kernel may
+  touch, so the sanitizers catch any access past them.
 
-Every target fails on a panic (overflow checks are on), an address-sanitizer report, an input that
-takes over 30 s (sanitized build), or memory over 2 GB resident / 512 MB in one allocation.
+Every target fails on a panic (overflow checks are on), an address- or undefined-behaviour-
+sanitizer report (in the Rust code and in the C kernels), an input that takes over 30 s
+(sanitized build), or memory over 2 GB resident / 512 MB in one allocation.
 
-Adding a reader or decoder: add it to `READER_TARGETS` or `DECODER_TARGETS` in `src/lib.rs`, then
-run `./gen-targets.sh` to write its `fuzz_targets/` file and `Cargo.toml` entry.
+The C kernels are sanitized when built by a clang of the same LLVM major version as nightly Rust
+(`rustc +nightly -vV`): Apple's clang links its own sanitizer runtime, which clashes with Rust's.
+`run-all.sh` finds Homebrew's `llvm@<major>` or `llvm` (or `$SANITIZER_CLANG`) and builds with
+
+    CC=<that clang> DOVO_KERNEL_CFLAGS="-g -fsanitize=address,undefined \
+        -fno-sanitize-recover=undefined -fsanitize=fuzzer-no-link" cargo +nightly fuzz build ...
+
+so every target, not only `kernel_*`, runs sanitized C. With `-p` it builds the kernels' plain C
+paths (`-U__aarch64__`, into `target/plain-c`), the code other CPUs run.
+
+Adding a reader or decoder: add it to `READER_TARGETS` or `DECODER_TARGETS` in `src/lib.rs` (a
+kernel: `KERNEL_TARGETS` in `src/kernels/mod.rs` with its twin), then run `./gen-targets.sh` to
+write its `fuzz_targets/` file and `Cargo.toml` entry.
 
 ## Running
 
     ./seed-corpus.sh                 # once: seeds from ~/Desktop/vecvel/dovo-test-media into corpus/
     ./run-all.sh                     # every target, 60 s each, 2 at a time
     ./run-all.sh -t 600 -j 4 video_vp9 reader_mp4
+    ./run-all.sh -p -t 600 kernel_transform kernel_mc   # the kernels' plain C paths
     cargo +nightly fuzz run -O --debug-assertions reader_mp4 corpus/reader_mp4 seeds/reader_mp4
 
 `run-all.sh` prints one line per target and exits non-zero when any failed; inputs that failed
@@ -37,7 +59,9 @@ are in `artifacts/<target>/`, logs in `logs/`. Reproduce and minimise one with
     cargo +nightly fuzz run -O --debug-assertions <target> artifacts/<target>/<file>
     cargo +nightly fuzz tmin -O --debug-assertions <target> artifacts/<target>/<file>
 
-then add the minimised bytes as a regression test next to the fix in `dovo_core`.
+then add the minimised bytes as a regression test next to the fix in `dovo_core`. A kernel
+finding's input goes into `seeds/kernel_<family>/` instead: `cargo test --no-default-features`
+here replays those seeds (without sanitizers), and every fuzz run starts from them.
 
 ## Seeds
 
