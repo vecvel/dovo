@@ -13,6 +13,9 @@ cd "$(git rev-parse --show-toplevel)"
 
 rm -rf build/ios
 flutter pub get
+# The engine core builds when CocoaPods reads its podspec, but `flutter build` skips `pod install`
+# while the Podfile is unchanged, so rebuild it here whenever its Rust or C sources are newer.
+packages/dovo_media_engine/core/build-apple.sh --if-stale
 flutter build ios --release \
   --dart-define=DOVO_NATIVE_ENGINE=true \
   --dart-define=DOVO_EDITOR=true \
