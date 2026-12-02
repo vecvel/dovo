@@ -674,19 +674,23 @@ mod cases {
         }
     }
 
+    /// The RFC 6716 conformance criterion against the RFC 8251 reference decodes (its section 11:
+    /// the RFC 6716 decodes of vectors 1 and 5 to 12 predate its resampler and hybrid folding
+    /// changes), decoding the vectors' Matroska copies the way the player does.
     #[test]
     fn opus_matches_conformance_vectors() {
         for n in 1..=12 {
             let rel = format!("fate-suite/opus/testvector{n:02}.mka");
             let Some(path) = media(&rel) else { return };
             let ours = decode_file(&path).quantized_s16();
-            // Vectors 5 and 6 decode differently since the specification's 2017 update (RFC 8251).
-            let suffix = if n == 5 || n == 6 { "_v2" } else { "" };
             let reference =
-                read_reference(&media(&format!("fate-suite/opus/testvector{n:02}{suffix}.dec")).unwrap(), RefFormat::S16);
-            eprintln!("{rel}: ours {} ch {} frames, reference {} samples", ours.channels, ours.frames(), reference.len());
-            let names: &[&str] = if ours.channels == 1 { &["FC"] } else { &["FL", "FR"] };
-            assert_snr(&rel, &ours, &reference, &labels(names), 0.0);
+                read_reference(&media(&format!("opus-rfc8251/testvector{n:02}.dec")).unwrap(), RefFormat::S16);
+            let Some(snr) = snr_db(&rel, &ours, &reference, &labels(&["FL", "FR"])) else { continue };
+            let quality = super::super::opus::conformance::quality(&reference, &ours.pcm, 2).unwrap();
+            eprintln!("{rel}: quality {quality:.1}, SNR {snr:.1} dB");
+            if quality < 0.0 {
+                fail(format!("{rel}: quality {quality:.1} below the conformance threshold 0"));
+            }
         }
     }
 
