@@ -29,6 +29,31 @@ fn cook_codes() -> &'static CookTablesCache {
     })
 }
 
+/// Signs of the noise-filled coefficients: the top bit of the additive lagged-Fibonacci sequence
+/// `x[n] = x[n - 55] + x[n - 24]` (mod 2^32), one word per noise coefficient, shared by every
+/// channel and group in decode order, starting from [`COOK_NOISE_SEED`].
+struct NoiseSigns {
+    lags: [u32; 55],
+    at: usize,
+}
+
+impl NoiseSigns {
+    fn new() -> Self {
+        Self { lags: COOK_NOISE_SEED, at: 0 }
+    }
+
+    /// Whether the next noise coefficient is negative.
+    #[inline]
+    fn negative(&mut self) -> bool {
+        // `lags[at]` holds x[n - 55]; x[n - 24] sits 31 slots further round the ring.
+        let short = if self.at >= 24 { self.at - 24 } else { self.at + 31 };
+        let x = self.lags[self.at].wrapping_add(self.lags[short]);
+        self.lags[self.at] = x;
+        self.at = if self.at == 54 { 0 } else { self.at + 1 };
+        x < 0x8000_0000
+    }
+}
+
 struct Group {
     channels: usize,
     joint: bool,
@@ -57,7 +82,7 @@ pub struct CookDecoder {
     window: Vec<f32>,
     smooth_gains: [f32; 31],
     frames_to_skip: usize,
-    random: u32,
+    noise: NoiseSigns,
     coefficients: [[f32; 1060]; 2],
     joint_buf: [f32; 1060],
     time_buffer: Vec<f32>,
@@ -229,7 +254,7 @@ impl CookDecoder {
             window,
             smooth_gains,
             frames_to_skip: 2,
-            random: 0x1234_5678,
+            noise: NoiseSigns::new(),
             coefficients: [[0.0; 1060]; 2],
             joint_buf: [0.0; 1060],
             time_buffer: vec![0.0; 2 * spc],
@@ -500,8 +525,7 @@ impl CookDecoder {
                     if sign[j] { -val } else { val }
                 } else {
                     let val = COOK_NOISE_LEVEL[cat];
-                    self.random = self.random.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-                    if (self.random & 0x8000_0000) == 0 { -val } else { val }
+                    if self.noise.negative() { -val } else { val }
                 };
                 out[base + j] = v * scale;
             }
@@ -700,6 +724,7 @@ impl AudioDecoder for CookDecoder {
     }
     fn reset(&mut self) {
         self.frames_to_skip = 2;
+        self.noise = NoiseSigns::new();
         for g in &mut self.groups {
             for ov in &mut g.overlap {
                 ov.fill(0.0);
