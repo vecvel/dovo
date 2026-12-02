@@ -232,7 +232,7 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
                       key: const ValueKey('edit-hub-empty'),
                       art: DovoEmptyArtKind.edit,
                       title: 'Nothing to edit yet',
-                      message: 'Import photos and PDFs into Dovo to edit them here.',
+                      message: 'Import photos and PDFs to edit.',
                       actions: [
                         if (ref.watch(importServiceProvider) != null)
                           DovoButton.primary(
