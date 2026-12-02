@@ -1149,15 +1149,17 @@ impl WmaVoiceDecoder {
                 pulse_at += pitch_lag;
             }
         }
-        let range = if self.window_pulse_count[0] > 0 {
-            if block == 0 {
-                32isize
-            } else {
-                if has_windows {
-                    pulse_at = self.window_next_pulse;
-                }
-                8
+        // The second block after a windowed first block codes its pulse as one of 8 positions around
+        // the continuation of the first block's pulse; nothing is excluded there. The wider searches
+        // (32 or 16 positions) skip the window positions the window pulses already cover.
+        let continues = self.window_pulse_count[0] > 0 && block == 1;
+        let range = if continues {
+            if has_windows {
+                pulse_at = self.window_next_pulse;
             }
+            8
+        } else if self.window_pulse_count[0] > 0 {
+            32isize
         } else {
             16
         };
@@ -1168,7 +1170,7 @@ impl WmaVoiceDecoder {
         for i in 0..5 {
             self.window_mask[base + i] = 0xFFFF;
         }
-        if has_windows {
+        if has_windows && !continues {
             let mut idx = pulse_at;
             while idx < HALF_FRAME as isize {
                 let mut word = (base as isize) + (idx >> 4);
