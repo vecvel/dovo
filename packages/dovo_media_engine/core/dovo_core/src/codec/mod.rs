@@ -2,6 +2,7 @@
 //! HEVC parameter sets, in-stream HDR signalling, audio frame headers and stream framing.
 
 pub mod aac;
+pub mod access;
 pub mod audio_frames;
 pub mod bits;
 pub mod directshow;

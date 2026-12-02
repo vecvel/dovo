@@ -1711,9 +1711,11 @@ mod tests {
             b"DIV6", b"DVX3", b"AP41", b"COL0", b"COL1", b"WMV1", b"WMV2", b"GXVE",
         ] {
             let extra = if tag == b"WMV2" || tag == b"GXVE" { vec![0x01, 0x02, 0x03, 0x01] } else { vec![] };
-            let mut t = Track::default();
-            t.codec_id = riff::VFW_CODEC_ID.to_string();
-            t.codec_private = Some(riff::vfw_header(tag, 320, 240, &extra));
+            let t = Track {
+                codec_id: riff::VFW_CODEC_ID.to_string(),
+                codec_private: Some(riff::vfw_header(tag, 320, 240, &extra)),
+                ..Default::default()
+            };
             let dec = WmvDecoder::from_track(&t).expect("should open");
             assert_eq!(dec.width(), 320);
             assert_eq!(dec.height(), 240);
@@ -1722,9 +1724,11 @@ mod tests {
 
     #[test]
     fn rejects_invalid_wmv2_extra_and_oversized() {
-        let mut t = Track::default();
-        t.codec_id = riff::VFW_CODEC_ID.to_string();
-        t.codec_private = Some(riff::vfw_header(b"WMV2", 320, 240, &[0; 2]));
+        let mut t = Track {
+            codec_id: riff::VFW_CODEC_ID.to_string(),
+            codec_private: Some(riff::vfw_header(b"WMV2", 320, 240, &[0; 2])),
+            ..Default::default()
+        };
         assert!(WmvDecoder::from_track(&t).is_none());
 
         t.codec_private = Some(riff::vfw_header(b"WMV1", 8192, 8192, &[]));
@@ -1733,9 +1737,11 @@ mod tests {
 
     #[test]
     fn empty_and_invalid_packets_before_keyframe_are_safe() {
-        let mut t = Track::default();
-        t.codec_id = riff::VFW_CODEC_ID.to_string();
-        t.codec_private = Some(riff::vfw_header(b"WMV2", 64, 64, &[0x00, 0x00, 0x01, 0x00]));
+        let t = Track {
+            codec_id: riff::VFW_CODEC_ID.to_string(),
+            codec_private: Some(riff::vfw_header(b"WMV2", 64, 64, &[0x00, 0x00, 0x01, 0x00])),
+            ..Default::default()
+        };
         let mut dec = WmvDecoder::from_track(&t).unwrap();
         assert!(dec.decode(&[], 0, None, false).is_empty());
         assert!(dec.decode(&[0xFF, 0x00], 40_000_000, None, false).is_empty());

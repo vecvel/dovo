@@ -798,7 +798,7 @@ mod tests {
         words_bits.write(0x1234_5678, 32);
         words_bits.write(0xAB, 8);
         words_bits.write(28, 20);
-        words_bits.write(0x0F0F_F0F, 28);
+        words_bits.write(0x00F0_FF0F, 28);
         words_bits.write(200, 11);
 
         let be_bytes = words_bits.finish();

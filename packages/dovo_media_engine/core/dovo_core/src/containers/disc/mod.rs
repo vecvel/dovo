@@ -8,7 +8,6 @@ pub mod udf;
 
 use std::path::Path;
 
-use crate::io::Source;
 use crate::media::Reader;
 
 use bluray::{BluRayDisc, BluRayPlaylistReader};
@@ -35,14 +34,4 @@ pub fn open_location(location: &DiscLocation) -> Result<Box<dyn Reader>, DiscErr
             Ok(Box::new(reader))
         }
     }
-}
-
-pub fn open_path(path: &Path) -> Result<Box<dyn Reader>, DiscError> {
-    let location = DiscLocation::find_path(path).ok_or(DiscError::NoTitle)?;
-    open_location(&location)
-}
-
-pub fn open_iso(source: Source, key: String) -> Result<Box<dyn Reader>, DiscError> {
-    let location = DiscLocation::find_iso(source, key).ok_or(DiscError::NoTitle)?;
-    open_location(&location)
 }

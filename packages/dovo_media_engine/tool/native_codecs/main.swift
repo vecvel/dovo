@@ -101,23 +101,19 @@ case "thdpcm":
   guard CommandLine.arguments.count >= 4 else { fail("usage: thdpcm in.thd out.s32") }
   guard let reader = MediaReaders.open(URL(fileURLWithPath: args[2])),
         let track = reader.tracks.first(where: { $0.kind == .audio }),
-        let decoder = CoreAudioDecoder(track: track) else { fail("cannot open truehd") }
+        let decoder = CoreAudioDecoder(track: track), decoder.integerBits != nil else { fail("cannot open truehd") }
+  // The decoder's integer output: the samples themselves, bit for bit.
   var out = Data()
   var units = 0
+  func append(_ pcm: (samples: [Int32], channels: Int)?) {
+    pcm?.samples.withUnsafeBytes { out.append(contentsOf: $0) }
+  }
   while let p = reader.nextPacket() {
     guard p.track == track.number else { continue }
-    if let sample = decoder.decode(p.data, ptsNs: p.ptsNs),
-       let block = CMSampleBufferGetDataBuffer(sample) {
-      let length = CMBlockBufferGetDataLength(block)
-      var floats = [Float](repeating: 0, count: length / 4)
-      _ = floats.withUnsafeMutableBytes { CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: length, destination: $0.baseAddress!) }
-      for f in floats {
-        var v = Int32((f * 8_388_608).rounded()) << 8
-        withUnsafeBytes(of: &v) { out.append(contentsOf: $0) }
-      }
-    }
+    append(decoder.decodeIntegers(p.data))
     units += 1
   }
+  append(decoder.drainIntegers())
   try! out.write(to: URL(fileURLWithPath: CommandLine.arguments[3]))
   print("thdpcm units=\(units) channels=\(decoder.channels) bytes=\(out.count)")
 case "dtspcm":

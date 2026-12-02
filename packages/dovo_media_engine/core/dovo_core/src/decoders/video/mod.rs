@@ -103,12 +103,82 @@ pub fn open(track: &crate::media::Track) -> Option<Box<dyn VideoDecoder>> {
             real::open(track)
         }
         "V_CINEFORM" | "V_CFHD" | "V_QUICKTIME/CFHD" => cineform::open(track),
-        "V_MS/VFW/FOURCC" => vc1::open(track)
-            .or_else(|| wmv::open(track))
-            .or_else(|| theora::open(track))
-            .or_else(|| cineform::open(track))
-            .or_else(|| classic::open(track))
-            .or_else(|| mpeg4::Mpeg4Decoder::open(track)),
+        "V_MS/VFW/FOURCC" => {
+            if !vfw_sides_sane(track) {
+                return None;
+            }
+            vc1::open(track)
+                .or_else(|| wmv::open(track))
+                .or_else(|| theora::open(track))
+                .or_else(|| cineform::open(track))
+                .or_else(|| classic::open(track))
+                .or_else(|| mpeg4::Mpeg4Decoder::open(track))
+                .or_else(|| vfw_mjpeg(track))
+        }
         _ => classic::open(track).or_else(|| cineform::open(track)),
+    }
+}
+
+/// Whether a VFW track has its BITMAPINFOHEADER and picture sides a decoder may allocate for (a
+/// damaged header can ask for gigabytes).
+fn vfw_sides_sane(track: &crate::media::Track) -> bool {
+    const MAX_SIDE: i64 = 16384;
+    let Some(header) = track.codec_private.as_deref().filter(|h| h.len() >= 40) else { return false };
+    let width = crate::io::u32_le(header, 4) as i32 as i64;
+    let height = crate::io::u32_le(header, 8) as i32 as i64;
+    [width, height, track.width, track.height].iter().all(|side| side.abs() <= MAX_SIDE)
+}
+
+/// Motion JPEG in a VFW track: its FourCC, or its first frame when the FourCC is unknown.
+fn vfw_mjpeg(track: &crate::media::Track) -> Option<Box<dyn VideoDecoder>> {
+    let header = track.codec_private.as_deref()?;
+    let mut video = crate::codec::riff::riff_video(header)?;
+    if video.needs_sniff() && header.len() > 40 {
+        video = video.redetected(&header[40..]);
+    }
+    if video.track.codec_id != "V_MJPEG" {
+        return None;
+    }
+    let mut t = video.track;
+    t.default_duration_ns = track.default_duration_ns;
+    t.field_order = track.field_order;
+    if t.width == 0 {
+        t.width = track.width;
+    }
+    if t.height == 0 {
+        t.height = track.height;
+    }
+    Some(Box::new(mjpeg::MjpegDecoder::new(&t)))
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::codec::riff::{VFW_CODEC_ID, vfw_header};
+    use crate::media::{Track, TrackKind};
+
+    fn vfw_track(four_cc: &[u8; 4], width: i64, height: i64) -> Track {
+        Track {
+            kind: TrackKind::Video,
+            codec_id: VFW_CODEC_ID.to_string(),
+            codec_private: Some(vfw_header(four_cc, width, height, &[])),
+            width,
+            height,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn vfw_motion_jpeg_opens() {
+        let decoder = super::open(&vfw_track(b"MJPG", 320, 240)).expect("decoder");
+        assert_eq!((decoder.width(), decoder.height()), (320, 240));
+    }
+
+    #[test]
+    fn vfw_headers_asking_for_huge_pictures_open_nothing() {
+        assert!(super::open(&vfw_track(b"MJPG", 40000, 240)).is_none());
+        assert!(super::open(&vfw_track(b"WMV3", 320, -40000)).is_none());
+        let mut bare = vfw_track(b"MJPG", 320, 240);
+        bare.codec_private = None;
+        assert!(super::open(&bare).is_none());
     }
 }

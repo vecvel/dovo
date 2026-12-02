@@ -56,6 +56,21 @@ pub trait AudioDecoder: Send {
     fn drain(&mut self) -> Option<&[f32]> {
         None
     }
+    /// Bits per sample of `decode_i32`'s output, for lossless codecs that compute integer PCM
+    /// (their samples bit-exact at the interface); None for decoders with `f32` output only.
+    fn integer_bits(&self) -> Option<u32> {
+        None
+    }
+    /// Decodes one compressed packet to interleaved integer samples (`frames * channels`),
+    /// right-justified to `integer_bits`. A stream is decoded through one of `decode` and
+    /// `decode_i32`, not both.
+    fn decode_i32(&mut self, _packet: &[u8]) -> Option<&[i32]> {
+        None
+    }
+    /// `drain` for `decode_i32`.
+    fn drain_i32(&mut self) -> Option<&[i32]> {
+        None
+    }
     /// Clears decoder state across a seek.
     fn reset(&mut self);
     /// The programme loudness the stream's metadata states (LKFS), once decoding has read it.

@@ -60,6 +60,9 @@ protocol NativeVideoDecoder: AnyObject {
 enum NativeVideoDecoders {
   typealias Factory = (MediaTrack) -> NativeVideoDecoder?
 
+  /// Video for Windows tracks: the FourCC and codec data are in a BITMAPINFOHEADER.
+  static let vfwCodecId = "V_MS/VFW/FOURCC"
+
   static let factories: [String: Factory] = [
     "V_MPEG2": { CoreVideoDecoder(track: $0) },
     "V_MPEG1": { CoreVideoDecoder(track: $0) },
@@ -67,7 +70,7 @@ enum NativeVideoDecoders {
     "V_QUICKTIME/VP31": { CoreVideoDecoder(track: $0) },
     "V_VP8": { CoreVideoDecoder(track: $0) },
     "V_VP9": { CoreVideoDecoder(track: $0) },
-    VfwBitmapHeader.codecId: VfwVideoDecoders.make,
+    vfwCodecId: { CoreVideoDecoder(track: $0) },
     "V_MPEG4/ISO/ASP": { CoreVideoDecoder(track: $0) },
     "V_MPEG4/ISO/SP": { CoreVideoDecoder(track: $0) },
     "V_MPEG4/ISO/AP": { CoreVideoDecoder(track: $0) },
@@ -124,8 +127,8 @@ enum NativeVideoDecoders {
     if RealMediaCodecs.video[track.codecId] != nil { return true }
     if isClassicQuickTime(track) { return true }
     guard factories[track.codecId] != nil else { return false }
-    // VFW tracks carry many FourCCs; only those with a decoder count.
-    return track.codecId != VfwBitmapHeader.codecId || VfwVideoDecoders.handles(track)
+    // VFW tracks carry many FourCCs; only those the engine core opens a decoder for count.
+    return track.codecId != vfwCodecId || CoreVideoDecoder(track: track) != nil
   }
 }
 

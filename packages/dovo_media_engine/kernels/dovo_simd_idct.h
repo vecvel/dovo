@@ -9,9 +9,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/// The inverse transform of an 8x8 block (raster order) in place; the results are residuals
-/// (-2048...2047) to put or add with clamping.
-void dovo_idct8(int16_t *block);
 /// The inverse transform of [block] put into (or added to) dst with clamping; leaves the block zeroed.
 void dovo_idct8_store(int16_t *block, uint8_t *dst, ptrdiff_t stride, int add);
 

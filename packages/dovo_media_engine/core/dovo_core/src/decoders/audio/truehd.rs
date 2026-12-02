@@ -472,6 +472,8 @@ pub struct TrueHdDecoder {
     noise: Vec<i8>,
     noise_length: usize,
     filter_planes: Vec<i32>,
+    /// The packet's output, interleaved, as 24-bit integers.
+    ints: Vec<i32>,
     pcm: Vec<f32>,
     /// Samples per access unit (40 at 44.1 / 48 kHz, more at the higher rates), 0 before the
     /// first major sync.
@@ -503,6 +505,7 @@ impl TrueHdDecoder {
             noise: vec![0; 64 << 7],
             noise_length: 64,
             filter_planes: vec![0; MAX_CHANNELS * MAX_BLOCK_SIZE],
+            ints: Vec::new(),
             pcm: Vec::new(),
             unit_samples: 0,
             lossless_failures: 0,
@@ -944,8 +947,7 @@ impl TrueHdDecoder {
         }
         let s = &self.substreams[index];
         let n = self.channels;
-        let scale = 1.0f32 / ((1u32 << 23) as f32);
-        self.pcm.reserve(self.block_pos * n);
+        self.ints.reserve(self.block_pos * n);
         for i in 0..self.block_pos {
             for out in 0..n {
                 let ch = if out <= s.max_matrix_channel {
@@ -960,7 +962,7 @@ impl TrueHdDecoder {
                 } else {
                     raw >> ((-sh) as u32)
                 };
-                self.pcm.push((value as f32) * scale);
+                self.ints.push(value);
             }
         }
     }
@@ -1042,7 +1044,19 @@ impl AudioDecoder for TrueHdDecoder {
     }
 
     fn decode(&mut self, packet: &[u8]) -> Option<&[f32]> {
+        let scale = 1.0f32 / ((1u32 << 23) as f32);
+        let count = self.decode_i32(packet)?.len();
         self.pcm.clear();
+        self.pcm.extend(self.ints[..count].iter().map(|&v| v as f32 * scale));
+        Some(&self.pcm)
+    }
+
+    fn integer_bits(&self) -> Option<u32> {
+        Some(24)
+    }
+
+    fn decode_i32(&mut self, packet: &[u8]) -> Option<&[i32]> {
+        self.ints.clear();
         let mut offset = 0usize;
         while offset + 4 <= packet.len() {
             let Some(unit) = AccessUnit::parse(packet, offset, self.substream_count) else {
@@ -1054,10 +1068,10 @@ impl AudioDecoder for TrueHdDecoder {
             self.decode_unit(&packet[offset..offset + unit.length], &unit);
             offset += unit.length;
         }
-        if self.pcm.is_empty() {
+        if self.ints.is_empty() {
             None
         } else {
-            Some(&self.pcm)
+            Some(&self.ints)
         }
     }
 

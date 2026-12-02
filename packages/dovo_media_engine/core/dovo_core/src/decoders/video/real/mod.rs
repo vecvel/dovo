@@ -488,7 +488,11 @@ mod tests {
             }
         };
         let mut acc = (0u32, 0usize);
-        push_bits(0b0_0_0_01000_100, 11, &mut acc);
+        push_bits(0, 1, &mut acc);
+        push_bits(0, 1, &mut acc);
+        push_bits(0, 1, &mut acc);
+        push_bits(0b01000, 5, &mut acc);
+        push_bits(0b100, 3, &mut acc);
         push_bits(0b1_0011, 5, &mut acc);
         for _ in 0..6 {
             push_bits(128, 8, &mut acc);

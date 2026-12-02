@@ -75,19 +75,22 @@ final class CoreAudioDecoder: NativePcmDecoder {
     return sp
   }
 
-  private func refreshFormatIfChanged() {
+  /// Follows a layout or rate change mid-stream (TrueHD and DTS change theirs): true when the
+  /// output format describes a buffer of [bufferChannels], false when the decoder's new layout
+  /// can't be described (the buffer is then dropped rather than played with the wrong channels).
+  private func formatMatches(bufferChannels: Int) -> Bool {
     let rate = dovo_audio_decoder_sample_rate(handle)
-    let ch = Int(dovo_audio_decoder_channels(handle))
-    guard rate > 0, ch > 0 else { return }
     let sp = Self.readSpeakers(handle)
-    if rate != sampleRate || ch != channels || sp != lastSpeakers {
+    if rate > 0, !sp.isEmpty, rate != sampleRate || sp != lastSpeakers {
       let mapped = sp.compactMap(NativeSpeaker.init(rawValue:))
-      guard mapped.count == sp.count, let format = NativePcm.format(rate: rate, speakers: mapped) else { return }
-      sampleRate = rate
-      channels = ch
-      lastSpeakers = sp
-      outputFormat = format
+      if mapped.count == sp.count, let format = NativePcm.format(rate: rate, speakers: mapped) {
+        sampleRate = rate
+        channels = sp.count
+        lastSpeakers = sp
+        outputFormat = format
+      }
     }
+    return bufferChannels == channels
   }
 
   func reset() {
@@ -95,20 +98,46 @@ final class CoreAudioDecoder: NativePcmDecoder {
   }
 
   func decode(_ packet: Data, ptsNs: Int64) -> CMSampleBuffer? {
-    var frames: Int = 0
+    var frames = 0, ch = 0
     let ptr: UnsafePointer<Float>? = packet.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
-      dovo_audio_decoder_decode(handle, raw.bindMemory(to: UInt8.self).baseAddress, packet.count, &frames)
+      dovo_audio_decoder_decode(handle, raw.bindMemory(to: UInt8.self).baseAddress, packet.count, &frames, &ch)
     }
     let outPts = dovo_audio_decoder_output_pts_ns(handle, ptsNs, frames)
-    guard let ptr, frames > 0 else { return nil }
-    refreshFormatIfChanged()
-    return NativePcm.sample(UnsafeBufferPointer(start: ptr, count: frames * channels), frames: frames, format: outputFormat, ptsNs: outPts)
+    guard let ptr, frames > 0, formatMatches(bufferChannels: ch) else { return nil }
+    return NativePcm.sample(UnsafeBufferPointer(start: ptr, count: frames * ch), frames: frames, format: outputFormat, ptsNs: outPts)
   }
 
   func drain(ptsNs: Int64) -> CMSampleBuffer? {
-    var frames: Int = 0
-    guard let ptr = dovo_audio_decoder_drain(handle, &frames), frames > 0 else { return nil }
-    refreshFormatIfChanged()
-    return NativePcm.sample(UnsafeBufferPointer(start: ptr, count: frames * channels), frames: frames, format: outputFormat, ptsNs: ptsNs)
+    var frames = 0, ch = 0
+    guard let ptr = dovo_audio_decoder_drain(handle, &frames, &ch), frames > 0,
+          formatMatches(bufferChannels: ch) else { return nil }
+    return NativePcm.sample(UnsafeBufferPointer(start: ptr, count: frames * ch), frames: frames, format: outputFormat, ptsNs: ptsNs)
+  }
+
+  /// Bits per sample of the decoder's integer output (lossless codecs), nil when it has Float32
+  /// output only.
+  var integerBits: Int? {
+    let bits = Int(dovo_audio_decoder_integer_bits(handle))
+    return bits > 0 ? bits : nil
+  }
+
+  /// The integer PCM of one packet, bit-exact for lossless codecs: interleaved Int32 with each
+  /// sample's top bit at bit 31, and its channel count. Nil when the packet decodes to nothing or
+  /// the decoder has no integer output ([integerBits]); decode a stream through this or
+  /// [decode], not both.
+  func decodeIntegers(_ packet: Data) -> (samples: [Int32], channels: Int)? {
+    var frames = 0, ch = 0
+    let ptr: UnsafePointer<Int32>? = packet.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+      dovo_audio_decoder_decode_i32(handle, raw.bindMemory(to: UInt8.self).baseAddress, packet.count, &frames, &ch)
+    }
+    guard let ptr, frames > 0, ch > 0 else { return nil }
+    return (Array(UnsafeBufferPointer(start: ptr, count: frames * ch)), ch)
+  }
+
+  /// [drain] for [decodeIntegers].
+  func drainIntegers() -> (samples: [Int32], channels: Int)? {
+    var frames = 0, ch = 0
+    guard let ptr = dovo_audio_decoder_drain_i32(handle, &frames, &ch), frames > 0, ch > 0 else { return nil }
+    return (Array(UnsafeBufferPointer(start: ptr, count: frames * ch)), ch)
   }
 }

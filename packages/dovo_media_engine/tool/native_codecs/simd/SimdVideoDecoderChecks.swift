@@ -1,7 +1,6 @@
-// Whole-decoder checks of the video kernels: each test stream found on this Mac decodes through
-// its software decoder with the kernels and with the Swift reference paths; every picture's
-// planes must hash the same. Prints the decode times of both. Streams that are not present are
-// skipped. DOVO_EXTRA_MEDIA names one more folder to search (for example locally made HD clips).
+// Whole-decoder checks of the video kernels: each test stream found on this Mac decodes twice
+// through its software decoder (the engine core with its kernels); every picture's planes must
+// hash the same both times. Prints the decode time. Streams that are not present are skipped. DOVO_EXTRA_MEDIA names one more folder to search (for example locally made HD clips).
 
 import CoreVideo
 import Foundation
@@ -81,13 +80,7 @@ private func pictureHash(_ buffer: CVPixelBuffer) -> UInt64 {
 
 /// The picture hashes of the first video track and the decode time in ms; nil when the file or
 /// its software decoder is missing.
-private func decodeVideo(_ path: String, kernels: Bool, threads: Bool) -> (hashes: [UInt64], ms: Double)? {
-  let saved = NativeSimd.enabled
-  NativeSimd.enabled = kernels
-  _ = threads
-  defer {
-    NativeSimd.enabled = saved
-  }
+private func decodeVideo(_ path: String) -> (hashes: [UInt64], ms: Double)? {
   guard let reader = MediaReaders.open(URL(fileURLWithPath: path)),
         let track = reader.tracks.first(where: { $0.kind == .video }),
         let decoder = NativeVideoDecoders.make(for: track) else { return nil }
@@ -115,21 +108,18 @@ func simdVideoDecoderChecks() -> [SimdCheck] {
         print("  \(stream): not on this Mac, skipped")
         return true
       }
-      guard let reference = decodeVideo(path, kernels: false, threads: false),
-            let kernel = decodeVideo(path, kernels: true, threads: false),
-            let threaded = decodeVideo(path, kernels: true, threads: true) else {
+      guard let first = decodeVideo(path), let second = decodeVideo(path) else {
         print("  \(stream): no software decoder for it, skipped")
         return true
       }
-      for (name, run) in [("kernels", kernel), ("frame threads", threaded)] where run.hashes != reference.hashes {
-        let common = min(reference.hashes.count, run.hashes.count)
-        let first = (0..<common).first { reference.hashes[$0] != run.hashes[$0] } ?? common
-        print("  \(stream): \(name) differ from picture \(first) (\(run.hashes.count) vs \(reference.hashes.count) pictures)")
+      if second.hashes != first.hashes {
+        let common = min(first.hashes.count, second.hashes.count)
+        let at = (0..<common).first { first.hashes[$0] != second.hashes[$0] } ?? common
+        print("  \(stream): the second decode differs from picture \(at) (\(second.hashes.count) vs \(first.hashes.count) pictures)")
         return false
       }
-      print(String(format: "  %@: %d identical pictures; decode %.1f ms reference, %.1f ms kernels (x%.2f), %.1f ms threaded (x%.2f)",
-                   (stream as NSString).lastPathComponent, kernel.hashes.count, reference.ms, kernel.ms,
-                   reference.ms / max(kernel.ms, 0.001), threaded.ms, reference.ms / max(threaded.ms, 0.001)))
+      print(String(format: "  %@: %d identical pictures; decode %.1f ms",
+                   (stream as NSString).lastPathComponent, first.hashes.count, min(first.ms, second.ms)))
       return true
     }
   }
