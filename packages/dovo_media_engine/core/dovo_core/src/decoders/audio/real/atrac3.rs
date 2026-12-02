@@ -1,4 +1,5 @@
-//! ATRAC3 decoder (`A_REAL/ATRC`) for RealMedia and Matroska.
+//! ATRAC3 decoder: RealAudio (`A_REAL/ATRC` in RealMedia and Matroska), WAVE format 0x0270
+//! (RIFF `.at3`, AVI, Matroska `A_MS/ACM`) and OMA.
 
 use std::f64::consts::PI;
 use std::sync::OnceLock;
@@ -6,6 +7,7 @@ use std::sync::OnceLock;
 use super::tables::*;
 use super::{MsbBits, PrefixCode};
 use crate::codec::real_audio::RealAudioHeader;
+use crate::codec::riff;
 use crate::decoders::audio::mdct::Mdct;
 use crate::decoders::audio::speakers::speaker::*;
 use crate::decoders::audio::AudioDecoder;
@@ -99,6 +101,8 @@ pub struct Atrac3Decoder {
     speakers: Vec<u32>,
     frame_bytes: usize,
     joint: bool,
+    /// RealAudio stores each frame XORed with a repeating 4-byte key.
+    scrambled: bool,
     mdct: Mdct,
     units: Vec<Unit>,
     matrix_prev: Vec<[usize; 4]>,
@@ -110,15 +114,10 @@ pub struct Atrac3Decoder {
 }
 
 impl Atrac3Decoder {
+    /// From a RealAudio header (RealMedia, Matroska `A_REAL/ATRC`): frames are scrambled.
     pub fn new(header: &RealAudioHeader) -> Option<Self> {
         let config = &header.config;
-        let count = usize::try_from(header.channels).ok()?;
-        if !(1..=8).contains(&count)
-            || header.sample_rate <= 0
-            || header.sub_packet_size == 0
-            || header.sub_packet_size > 4096
-            || config.len() < 10
-        {
+        if config.len() < 10 {
             return None;
         }
         let be = |at: usize, n: usize| -> usize {
@@ -128,11 +127,28 @@ impl Atrac3Decoder {
         let samples = be(4, 2);
         let delay = be(6, 2);
         let mode = be(8, 2);
-        if version != 4 || samples != 1024 * count || delay != 0x88E || (mode != 0x12 && mode != 2) {
+        let count = usize::try_from(header.channels).ok()?;
+        if version != 4 || samples != 1024usize.saturating_mul(count) || delay != 0x88E || (mode != 0x12 && mode != 2) {
             return None;
         }
-        let joint = mode == 0x12;
-        if joint && count % 2 != 0 {
+        Self::with(count, header.sample_rate, header.sub_packet_size, mode == 0x12, true)
+    }
+
+    /// From a WAVEFORMATEX with format tag 0x0270 (RIFF `.at3`, AVI, Matroska `A_MS/ACM`; OMA
+    /// files are described the same way): frames are stored as coded.
+    pub fn from_wave_format(format: &[u8]) -> Option<Self> {
+        let w = riff::atrac3_wave(format)?;
+        Self::with(w.channels, w.sample_rate, w.frame_bytes, w.joint, false)
+    }
+
+    fn with(count: usize, sample_rate: i64, frame_bytes: usize, joint: bool, scrambled: bool) -> Option<Self> {
+        if !(1..=8).contains(&count)
+            || sample_rate <= 0
+            || frame_bytes == 0
+            || frame_bytes > 4096
+            || !frame_bytes.is_multiple_of(count)
+            || (joint && !count.is_multiple_of(2))
+        {
             return None;
         }
         let mdct = Mdct::new(512)?;
@@ -147,11 +163,12 @@ impl Atrac3Decoder {
         };
         let _ = statics();
         Some(Self {
-            sample_rate: header.sample_rate as f64,
+            sample_rate: sample_rate as f64,
             channels: count,
             speakers: sp,
-            frame_bytes: header.sub_packet_size,
+            frame_bytes,
             joint,
+            scrambled,
             mdct,
             units: (0..count).map(|_| Unit::default()).collect(),
             matrix_prev: vec![[3, 3, 3, 3]; pairs],
@@ -586,8 +603,13 @@ impl AudioDecoder for Atrac3Decoder {
         self.pcm_out.reserve(frames * 1024 * self.channels);
         let mut data = vec![0u8; self.frame_bytes];
         for f in 0..frames {
-            for (k, slot) in data.iter_mut().enumerate() {
-                *slot = packet[f * self.frame_bytes + k] ^ KEY[k & 3];
+            let frame = &packet[f * self.frame_bytes..(f + 1) * self.frame_bytes];
+            if self.scrambled {
+                for (k, (slot, &b)) in data.iter_mut().zip(frame).enumerate() {
+                    *slot = b ^ KEY[k & 3];
+                }
+            } else {
+                data.copy_from_slice(frame);
             }
             if !self.decode_frame(&data) {
                 continue;
@@ -649,5 +671,57 @@ mod tests {
         assert_eq!(pcm.len(), 1024);
         assert!(pcm.iter().all(|v| v.is_finite()));
         dec.reset();
+    }
+
+    fn wave_track(channels: usize, frame_bytes: usize, joint: bool, frames_per_block: usize) -> crate::media::Track {
+        let setup = riff::Atrac3Wave { channels, sample_rate: 44100, frame_bytes, frames_per_block, joint };
+        riff::riff_audio(&setup.format()).unwrap().0
+    }
+
+    /// A unit of silence: sync, one band, nothing coded.
+    fn silent_unit(bytes: usize) -> Vec<u8> {
+        let mut unit = vec![0u8; bytes];
+        unit[0] = 0x28 << 2;
+        unit
+    }
+
+    /// ATRAC3 in RIFF (`.at3`) stores frames as coded; only RealAudio scrambles them. Every RIFF
+    /// file used to fail to decode (each frame was descrambled, so no unit found its sync).
+    #[test]
+    fn wave_format_frames_are_not_scrambled() {
+        let track = wave_track(1, 96, false, 1);
+        assert_eq!(track.codec_id, "A_MS/ACM");
+        let mut dec = crate::decoders::audio::open(&track).expect("ATRAC3 decoder from the WAVE format");
+        assert_eq!((dec.channels(), dec.sample_rate()), (1, 44100.0));
+        assert_eq!(dec.decode(&silent_unit(96)).map(<[f32]>::len), Some(1024));
+        let mut scrambled = silent_unit(96);
+        for (k, slot) in scrambled.iter_mut().enumerate() {
+            *slot ^= KEY[k & 3];
+        }
+        assert!(dec.decode(&scrambled).is_none());
+    }
+
+    /// A WAVE block may hold more than one frame (the format's frames per block): each decodes.
+    #[test]
+    fn wave_format_blocks_of_two_frames_decode_both() {
+        let track = wave_track(2, 384, false, 2);
+        let mut dec = crate::decoders::audio::open(&track).unwrap();
+        let block: Vec<u8> = (0..4).flat_map(|_| silent_unit(192)).collect();
+        assert_eq!(dec.decode(&block).map(<[f32]>::len), Some(2 * 1024 * 2));
+    }
+
+    /// A WAVE format the decoder can't use (joint stereo over one channel, no frame size) keeps
+    /// the track, without a decoder.
+    #[test]
+    fn unusable_wave_formats_have_no_decoder() {
+        for (channels, frame_bytes, joint) in [(1, 192, true), (2, 0, false)] {
+            let mut format = wave_track(2, 384, false, 1).codec_private.unwrap();
+            format[2..4].copy_from_slice(&(channels as u16).to_le_bytes());
+            format[12..14].copy_from_slice(&(frame_bytes as u16).to_le_bytes());
+            format[24..26].copy_from_slice(&(joint as u16).to_le_bytes());
+            let track = riff::riff_audio(&format).unwrap().0;
+            assert_eq!(track.codec_id, "A_MS/ACM/0270");
+            assert!(crate::decoders::audio::open(&track).is_none());
+        }
     }
 }

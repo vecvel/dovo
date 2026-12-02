@@ -112,10 +112,14 @@ pub fn open(track: &Track) -> Option<Box<dyn AudioDecoder>> {
             .as_deref()
             .and_then(vorbis::VorbisDecoder::from_codec_private)
             .map(|d| Box::new(d) as Box<dyn AudioDecoder>),
-        "A_MS/ACM" => track
-            .codec_private
-            .as_deref()
-            .and_then(wma::open_wave_format),
+        "A_MS/ACM" => {
+            let format = track.codec_private.as_deref()?;
+            if format.len() >= 2 && crate::io::u16_le(format, 0) as u32 == crate::codec::riff::WAVE_FORMAT_ATRAC3 {
+                real::atrac3::Atrac3Decoder::from_wave_format(format).map(|d| Box::new(d) as Box<dyn AudioDecoder>)
+            } else {
+                wma::open_wave_format(format)
+            }
+        }
         "A_OPUS" => opus::OpusMultistreamDecoder::from_track(
             track.codec_private.as_deref(),
             track.channels.max(0) as usize,

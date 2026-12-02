@@ -281,6 +281,69 @@ pub fn riff_video(d: &[u8]) -> Option<RiffVideo> {
     Some(video)
 }
 
+pub const WAVE_FORMAT_ATRAC3: u32 = 0x0270;
+
+/// The ATRAC3 setup a WAVEFORMATEX with format tag 0x0270 carries: its 14 bytes of extra data are
+/// a version word, the samples per frame, the coding mode (non-zero: joint stereo) twice, and the
+/// frames per block. Frames in this wrapping are stored as coded (not scrambled).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Atrac3Wave {
+    pub channels: usize,
+    pub sample_rate: i64,
+    /// Bytes of one frame (all channels): the block divided by its frame count.
+    pub frame_bytes: usize,
+    pub frames_per_block: usize,
+    pub joint: bool,
+}
+
+pub fn atrac3_wave(d: &[u8]) -> Option<Atrac3Wave> {
+    if d.len() < 18 + 14 || io::u16_le(d, 0) as u32 != WAVE_FORMAT_ATRAC3 || (io::u16_le(d, 16) as usize) < 14 {
+        return None;
+    }
+    let channels = io::u16_le(d, 2) as usize;
+    let sample_rate = io::u32_le(d, 4) as i64;
+    let block = io::u16_le(d, 12) as usize;
+    let joint = io::u16_le(d, 18 + 6) != 0;
+    let frames_per_block = io::u16_le(d, 18 + 10) as usize;
+    if !(1..=2).contains(&channels)
+        || sample_rate <= 0
+        || (joint && channels != 2)
+        || !(1..=2).contains(&frames_per_block)
+        || block == 0
+        || !block.is_multiple_of(frames_per_block * channels)
+    {
+        return None;
+    }
+    Some(Atrac3Wave { channels, sample_rate, frame_bytes: block / frames_per_block, frames_per_block, joint })
+}
+
+impl Atrac3Wave {
+    /// The WAVEFORMATEX describing this setup (for wrappings that state it another way).
+    pub fn format(&self) -> Vec<u8> {
+        let block = (self.frame_bytes * self.frames_per_block) as u32;
+        let mut d = Vec::with_capacity(32);
+        for (value, bytes) in [
+            (WAVE_FORMAT_ATRAC3, 2),
+            (self.channels as u32, 2),
+            (self.sample_rate as u32, 4),
+            ((block as u64 * self.sample_rate as u64 / (1024 * self.frames_per_block as u64)) as u32, 4),
+            (block, 2),
+            (0, 2),
+            (14, 2),
+            // Version 1, 1024 samples per frame, the coding mode twice, the frames per block.
+            (1, 2),
+            (1024, 4),
+            (self.joint as u32, 2),
+            (self.joint as u32, 2),
+            (self.frames_per_block as u32, 2),
+            (0, 2),
+        ] {
+            d.extend_from_slice(&value.to_le_bytes()[..bytes]);
+        }
+        d
+    }
+}
+
 /// The audio track a WAVEFORMATEX describes, and the framing its byte stream needs (None when
 /// each chunk or payload is one packet).
 pub fn riff_audio(d: &[u8]) -> Option<(Track, Option<FrameKind>)> {
@@ -342,6 +405,11 @@ pub fn riff_audio(d: &[u8]) -> Option<(Track, Option<FrameKind>)> {
         0x0160 | 0x0161 | 0x0162 | 0x0163 | 0x000A => {
             t.codec_id = "A_MS/ACM".to_string();
             t.codec_private = Some(d.to_vec());
+        }
+        WAVE_FORMAT_ATRAC3 if atrac3_wave(d).is_some() => {
+            t.codec_id = "A_MS/ACM".to_string();
+            t.codec_private = Some(d.to_vec());
+            t.bit_depth = None;
         }
         _ => t.codec_id = format!("A_MS/ACM/{tag:04X}"),
     }
