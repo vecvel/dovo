@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 fn main() {
-    let kernels = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../kernels");
+    let kernels = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("run by cargo")).join("../../kernels");
     let mut build = cc::Build::new();
     build.include(&kernels).opt_level(3).flag("-std=c11").warnings(true).warnings_into_errors(true);
     let target = std::env::var("TARGET").unwrap_or_default();
