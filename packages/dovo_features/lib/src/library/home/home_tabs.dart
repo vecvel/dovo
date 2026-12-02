@@ -129,6 +129,7 @@ class HomeTabSlots {
     this.selectionBar,
     this.search,
     this.documentsOverview,
+    this.videosOverview,
     this.projectsOverview,
     this.showDocuments = true,
   });
@@ -174,6 +175,10 @@ class HomeTabSlots {
   /// The Documents section of the Overview (§10.3, Files Home only); shown with [showDocuments].
   /// It hides itself when there are no documents.
   final HomeSlotBuilder? documentsOverview;
+
+  /// The Videos section of the Overview (owner 2026-12-03): the newest videos, so an imported video
+  /// shows on Home at once. It hides itself when there are no videos.
+  final HomeSlotBuilder? videosOverview;
 
   /// The Recent projects section of the Overview (§10.3, editor only); the app fills it where the
   /// editor runs. It hides itself when there are no projects.
