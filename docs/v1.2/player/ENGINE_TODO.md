@@ -419,6 +419,34 @@ lock-screen controls, on the same engine and the same audio session as video.
       `gap-fixes-2`, still to be verified on the Apple TV.
 - [ ] Every new format from section 2 is compile-checked only until the test pass.
 
+## 6A. Rust core audit follow-ups (owner 2026-12-02)
+
+What the Rust core audit and fuzz round left open, against the correctness standard in AGENTS.md.
+
+Mac lane (running now, branch `fix/core-mac-gaps`):
+
+- [ ] C kernels under the address and undefined-behaviour sanitizers: build the kernels with an
+      LLVM matched to nightly Rust (Apple's sanitizer runtime clashes with it), plus a fuzz target
+      per kernel that compares it with its plain Rust twin.
+- [ ] CineForm: our own test clips made with the format owner's published encoder (synthetic
+      pictures, several bit depths and layouts), checked in as fuzz seeds and reference tests.
+- [ ] ATRAC3: real streams from an open encoder (used as a tool only), replacing the generated
+      seeds; reference tests and fuzz seeds.
+- [ ] DTS-UHD: check whether the ETSI TS 103 491 package carries test streams; if it does, add
+      them as conformance tests and seeds, if not, note that it waits for a real file.
+
+Later, on the Windows machine (needs the original decoders, which run only there):
+
+- [ ] WMV2: a small tool that decodes through Windows Media Foundation (Microsoft's own WMV8
+      decoder) and saves every picture. Then find the root cause of the 1–2 step drift in frame
+      42 of `avi_wmv2_mp3_212577.AVI` (see step 2 above) and settle whether an all-skip picture
+      flips the rounding mode.
+- [ ] SVQ3: decode the same streams with Apple's original decoder (QuickTime 7 for Windows, from
+      Apple, used only to decode our test files) and prove the B-picture chroma in the one
+      2-pixel block shape. Today we keep our averaging on judgement against another decoder,
+      bounded at 50 dB on those blocks and exact everywhere else.
+- [ ] ATRAC3 against Sony's own decoder, if a copy can be found from an official source.
+
 ## 7. App size and speed outside the player (owner 2026-11-26)
 
 Recommended after measuring the 2026-11-26 phone build (61 MB): Dart code 17 MB, editor fonts
