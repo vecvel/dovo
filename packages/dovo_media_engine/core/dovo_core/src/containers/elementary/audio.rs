@@ -182,27 +182,51 @@ pub struct HeaderAudioFramer {
     offset: i64,
     samples: i64,
     resync: bool,
+    /// The bytes from `tail_start` to `end` plus zero padding, so a short final header parses.
+    tail: Vec<u8>,
+    tail_start: i64,
 }
+
+/// Bytes a header (and an AC-3 frame's dependent frames) is parsed from.
+const HEADER_WINDOW: i64 = 32 * 1024;
 
 impl HeaderAudioFramer {
     pub fn new(source: Source, kind: FrameKind, start: i64, end: i64) -> HeaderAudioFramer {
-        HeaderAudioFramer { bytes: ForwardBytes::with_chunk(source, 256 * 1024), kind, start, end, offset: start, samples: 0, resync: false }
+        HeaderAudioFramer {
+            bytes: ForwardBytes::with_chunk(source, 256 * 1024),
+            kind,
+            start,
+            end,
+            offset: start,
+            samples: 0,
+            resync: false,
+            tail: Vec::new(),
+            tail_start: end,
+        }
     }
 
     fn frame_at(&mut self, at: i64) -> Option<(FrameHeader, usize)> {
-        let win_len = (self.end - at).clamp(0, 32 * 1024) as usize;
-        let mut window = self.bytes.bytes(at, win_len).to_vec();
-        if at + window.len() as i64 >= self.end {
-            window.resize(window.len() + 32, 0);
-        }
-        let h = match audio_frames::header(self.kind, &window, 0) {
-            Parse::Frame(h) if io::add(at, h.length as i64) <= self.end => h,
+        let (kind, end) = (self.kind, self.end);
+        let window: &[u8] = if io::add(at, HEADER_WINDOW) >= end {
+            // The last window is copied and padded once, not per offset: resync steps through
+            // damaged data one byte at a time.
+            if at < self.tail_start {
+                self.tail = self.bytes.bytes(at, (end - at).max(0) as usize).to_vec();
+                self.tail.resize(self.tail.len() + 32, 0);
+                self.tail_start = at;
+            }
+            self.tail.get((at - self.tail_start) as usize..).unwrap_or(&[])
+        } else {
+            self.bytes.bytes(at, HEADER_WINDOW as usize)
+        };
+        let h = match audio_frames::header(kind, window, 0) {
+            Parse::Frame(h) if io::add(at, h.length as i64) <= end => h,
             _ => return None,
         };
         let mut length = h.length;
-        if self.kind == FrameKind::Ac3 && h.independent {
-            while let Parse::Frame(d) = audio_frames::header(self.kind, &window, length) {
-                if d.independent || io::add(at, (length + d.length) as i64) > self.end {
+        if kind == FrameKind::Ac3 && h.independent {
+            while let Parse::Frame(d) = audio_frames::header(kind, window, length) {
+                if d.independent || io::add(at, (length + d.length) as i64) > end {
                     break;
                 }
                 length += d.length;
@@ -884,4 +908,36 @@ fn last_block_header(b: &[u8]) -> Option<usize> {
         at += 4 + (((b[at + 1] as usize) << 16) | ((b[at + 2] as usize) << 8) | (b[at + 3] as usize));
     }
     last
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::HeaderAudioFramer;
+    use crate::codec::audio_frames::FrameKind;
+    use crate::containers::elementary::Framer;
+    use crate::io::{MemorySource, Source};
+
+    /// Damage between frames is stepped over a byte at a time and the frames after it, in the
+    /// file's last window, are found (fuzz regression: every step copied a 32 KB window, so a few
+    /// hundred KB of damage took seconds).
+    #[test]
+    fn resync_across_damage_finds_the_frames_after_it() {
+        // MPEG-1 Layer III, 128 kbit/s, 44.1 kHz: 417-byte frames.
+        let frame = |f: &mut Vec<u8>| {
+            f.extend_from_slice(&[0xff, 0xfb, 0x90, 0x00]);
+            f.resize(f.len() + 413, 0x11);
+        };
+        let mut file = Vec::new();
+        (0..3).for_each(|_| frame(&mut file));
+        file.resize(file.len() + 300_000, 0x5a);
+        let after = file.len() as i64;
+        (0..2).for_each(|_| frame(&mut file));
+        let end = file.len() as i64;
+        let source: Source = Arc::new(MemorySource(file.into()));
+        let mut framer = HeaderAudioFramer::new(source, FrameKind::Mpeg, 0, end);
+        let offsets: Vec<i64> = std::iter::from_fn(|| framer.next_frame()).map(|f| f.offset).collect();
+        assert_eq!(offsets, [0, 417, 834, after, after + 417]);
+    }
 }

@@ -76,7 +76,7 @@ pub fn wave(mask: u32, channels: usize) -> Option<Vec<u32>> {
     }
     let has_side = (mask & 0x600) != 0;
     let mut out = Vec::with_capacity(channels);
-    for bit in 0..18u32 {
+    for bit in 0..32u32 {
         if (mask & (1 << bit)) == 0 {
             continue;
         }
