@@ -93,7 +93,7 @@ List<SearchItem> _items(_Rows rows) {
       origin: SearchOrigin.dovo,
       kind: FileKind.decode(row['kind'] as String),
       subKind: row['sub_kind'] as String?,
-      folderName: folderNames[row['folder_id'] as String],
+      folderName: folderNames[row['folder_id'] as String?],
     ));
   }
   return items;

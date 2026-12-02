@@ -20,19 +20,13 @@ let package = Package(
         .library(name: "DovoMediaEngine", targets: ["DovoMediaEngine"])
     ],
     targets: [
-        .target(
-            name: "DovoMediaEngineKernels",
-            path: "kernels",
-            exclude: [
-                "dovo_vp9_butterflies.inc",
-                "dovo_vp9_butterflies16.inc",
-            ],
-            publicHeadersPath: "."
-        ),
+        // The kernels' headers only: their code is compiled into DovoCore.
+        .systemLibrary(name: "DovoMediaEngineKernels", path: "kernels/swiftpm"),
         .target(
             name: "DovoMediaEngine",
             dependencies: [
-                "DovoMediaEngineKernels"
+                "DovoMediaEngineKernels",
+                "DovoCore",
             ] + (hasDav1d ? ["Dav1d"] : []),
             path: "apple",
             resources: [
@@ -49,5 +43,6 @@ let package = Package(
                 .linkedFramework("VideoToolbox"),
             ]
         ),
+        .binaryTarget(name: "DovoCore", path: "Frameworks/DovoCore.xcframework"),
     ] + (hasDav1d ? [.binaryTarget(name: "Dav1d", path: dav1dBinary)] : [])
 )

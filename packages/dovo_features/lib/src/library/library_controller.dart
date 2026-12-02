@@ -162,10 +162,20 @@ class LibraryController extends Notifier<LibraryState> {
 
   /// Removes [media] from Home's Continue watching list. By default keeps saved per-video watch
   /// progress intact for Playlists and Library; pass [clearResume] true to wipe that too.
-  Future<void> removeFromHistory(MediaRef media, {bool clearResume = false}) async {
-    await _repo.removeFromHistory(media.pathOrUri);
-    if (clearResume) await _clearSessionResumeKeys(media);
-    await _frames?.remove(media.pathOrUri);
+  Future<void> removeFromHistory(MediaRef media, {bool clearResume = false}) =>
+      removeMultipleFromHistory([media], clearResume: clearResume);
+
+  /// Removes all [items] from Home's Continue watching list cleanly in one batch write.
+  Future<void> removeMultipleFromHistory(Iterable<MediaRef> items, {bool clearResume = false}) async {
+    final list = items.toList();
+    if (list.isEmpty) return;
+    await _repo.removeMultipleFromHistory(list.map((m) => m.pathOrUri));
+    if (clearResume) {
+      for (final media in list) {
+        await _clearSessionResumeKeys(media);
+      }
+    }
+    await _frames?.removeAll([for (final media in list) media.pathOrUri]);
     _reloadRecent();
   }
 

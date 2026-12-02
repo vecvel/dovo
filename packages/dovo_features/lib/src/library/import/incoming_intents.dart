@@ -5,7 +5,7 @@
 // (ACTION_SEND, ACTION_SEND_MULTIPLE) arrive from the plugin as [IncomingBatch]es of platform URIs
 // (NativeIncoming). Each item is imported through the normal import queue as a
 // [ImportSourceKind.nativeUri] source (NativeImportCopier: the plugin's streamed copy, while the
-// Activity holds the sender's read grant) into `Imported`; the batch is then acknowledged, which
+// Activity holds the sender's read grant) into Library root; the batch is then acknowledged, which
 // releases what the plugin kept (a persisted grant, a text share's file).
 //
 // * VIEW: the copy is `sourceHint = openWith`; a file whose content is already in the library is
@@ -117,7 +117,7 @@ final class IncomingIntentResult {
 
 /// Imports Android incoming batches through an [ImportService].
 final class IncomingIntentImporter {
-  /// An importer of [port]'s batches into `Imported` with [imports].
+  /// An importer of [port]'s batches into Library root with [imports].
   IncomingIntentImporter({required this.port, required this.imports});
 
   /// The plugin surface.

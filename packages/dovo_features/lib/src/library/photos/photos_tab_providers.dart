@@ -80,7 +80,7 @@ List<PhotoGridItem> readDovoPhotos(LibraryStore store, {List<PhotoGridItem>? pre
       thumbSource: store.paths.entryFile(id, name),
       width: row['width'] as int? ?? 0,
       height: row['height'] as int? ?? 0,
-      folderId: FolderId.parse(row['folder_id'] as String),
+      folderId: switch (row['folder_id']) { final String f => FolderId.parse(f), _ => null },
       isFavourite: row['is_favourite'] == 1,
       badges: MediaBadges.ofMeta(FileKind.photo, meta),
       sizeBytes: row['size_bytes'] as int? ?? 0,
@@ -98,7 +98,7 @@ List<PhotoGridItem> readDovoPhotos(LibraryStore store, {List<PhotoGridItem>? pre
 final dovoPhotoFoldersProvider = Provider<List<LibraryFolder>>((ref) {
   final store = ref.watch(libraryStoreProvider);
   if (store == null) return const [];
-  final ids = {for (final p in ref.watch(dovoPhotoItemsProvider)) p.folderId};
+  final ids = {for (final p in ref.watch(dovoPhotoItemsProvider)) if (p.folderId case final id?) id};
   final folders = [
     for (final f in store.reader.allFolders())
       if (ids.contains(f.id)) f,

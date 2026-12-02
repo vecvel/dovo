@@ -125,7 +125,7 @@ enum RobustDecoders {
   static func video(_ t: MediaTrack) -> NativeVideoDecoder? {
     switch t.codecId {
     case "V_MPEG4/ISO/ASP", "V_MPEG4/ISO/SP", "V_MPEG4/ISO/AP":
-      return Mpeg4VideoDecoder(syntax: .mpeg4, config: t.codecPrivate, defaultDurationNs: t.defaultDurationNs)
+      return CoreVideoDecoder(track: t)
     default:
       return NativeVideoDecoders.handles(t) ? NativeVideoDecoders.make(for: t) : nil
     }
@@ -136,7 +136,8 @@ enum RobustDecoders {
     switch t.codecId {
     case "A_MPEG/L1", "A_MPEG/L2":
       guard t.sampleRate > 0 else { return nil }
-      return MpegAudioLayer12Decoder(sampleRate: t.sampleRate, channels: t.channels > 0 ? t.channels : 2).map { ($0, true) }
+      return CoreAudioDecoder(codecId: t.codecId, codecPrivate: nil, sampleRate: t.sampleRate,
+                              channels: t.channels > 0 ? t.channels : 2, bitDepth: nil, codecDelayNs: 0).map { ($0, true) }
     default:
       guard let format = NativeFormats.audio(t), let decoder = format.makeDecoder() else { return nil }
       let core = (decoder as? NativeAudioConcealer)?.inner ?? decoder
@@ -345,7 +346,7 @@ func robustProbe(_ options: RobustOptions) {
       }
     case .other: break
     }
-    emit("track \(t.number) kind=\(t.kind) codec=\(t.codecId.replacingOccurrences(of: " ", with: "_")) fourcc=\(VfwBitmapHeader.of(t)?.fourCC ?? "-") "
+    emit("track \(t.number) kind=\(t.kind) codec=\(t.codecId.replacingOccurrences(of: " ", with: "_")) fourcc=\(t.fourCC ?? "-") "
       + "size=\(t.width)x\(t.height) rate=\(Int(t.sampleRate)) ch=\(t.channels) config=\(t.codecPrivate?.count ?? 0) decoder=\(how)")
   }
 
@@ -820,4 +821,17 @@ func robustReplay(_ options: RobustOptions) {
     emit("done packets=\(packets) peak_mb=\(Watchdog.peak >> 20)")
   }
   exit(0)
+}
+
+private final class DataByteSource: MediaByteSource {
+  private let data: Data
+  var size: Int64 { Int64(data.count) }
+
+  init(_ data: Data) { self.data = data }
+
+  func read(_ offset: Int64, _ count: Int) -> Data? {
+    guard count >= 0, offset >= 0, offset <= size, Int64(count) <= size - offset else { return nil }
+    let start = data.startIndex + Int(offset)
+    return data.subdata(in: start..<(start + count))
+  }
 }

@@ -2,7 +2,7 @@
 //
 // The save rules of the PDF page tools (HOM plan §8.5, G-H6, ARCH v1.2 §9.3): Replace only for
 // Dovo folder files; result names; the organiser model's edits; and LibraryPdfResultSink over a
-// real library: a new file lands next to the original (or in Imported for linked files) and the
+// real library: a new file lands next to the original (or at Library root for linked files) and the
 // original keeps its bytes, the staged file is consumed, and Replace keeps the entry's identity
 // while its file takes the new bytes.
 
@@ -122,14 +122,13 @@ void main() {
       expect(second.displayName, 'Report (edited) (2).pdf');
     });
 
-    test('without a Dovo folder original the result goes to Imported', () async {
+    test('without a Dovo folder original the result goes to Library root', () async {
       final sink = LibraryPdfResultSink(imports: imports, actions: actions, staging: staging.path);
       final out = stagingPathFor(await sink.stagingDirectory(), 'x.pdf');
       File(out).writeAsStringSync('%PDF-x');
       final saved = (await sink.saveNew([out], ['Linked (edited).pdf'])).single;
       final entry = store.reader.entry(saved.entryId!)!;
-      final imported = store.reader.allFolders().firstWhere((f) => f.systemRole == FolderSystemRole.imported);
-      expect(entry.folderId, imported.id);
+      expect(entry.folderId, isNull);
     });
 
     test('Replace keeps the entry and swaps its bytes; the staged file is removed', () async {

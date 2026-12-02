@@ -507,8 +507,9 @@ packet counts, times) and against truncated, corrupted and garbage input; not ye
   Frame rate from the stream (VUI, sequence header, VOL, timing info, IVF / Y4M header), else 25
   fps (29.97 for 480 lines); `ElementaryStreams.frameRateOverride` is the hook for a user choice.
   Seeking: a background pass over the frames records seek points while the file plays; a seek
-  waits up to 4 s for the pass to reach the target. Files up to 24 MB are indexed at open (exact
-  length). Constant-frame audio (CBR MP3, AC-3, DTS) and PCM seek by arithmetic.
+  past where the pass has reached drives the same pass itself up to the target, so it lands where
+  the whole index would put it, however the threads run. Files up to 24 MB are indexed at open
+  (exact length). Constant-frame audio (CBR MP3, AC-3, DTS) and PCM seek by arithmetic.
 - **Audio files** (`PcmFiles.swift`): WAV, RF64 / BW64 (ds64, files past 4 GB), Wave64, AIFF /
   AIFF-C, CAF (desc, kuki, pakt with priming and remainder); MP3 / AC-3 / DTS / ADTS in WAV are
   walked as raw streams.
@@ -1060,3 +1061,59 @@ type-checks against the iOS simulator SDK, the Dart tests of the extension lists
 corpus run gives the table above again (614 / 15 / 0 / 6, 0 crash / hang / memory, 66 MB peak).
 MP4 audio edits now end where the edit says (`440hz-10ms.m4a` 441 samples, its stated 10 ms;
 `h264refframeregression.mp4` 376 320, its 7.84 s): the reference ignores an audio edit's end.
+
+## Engine core in Rust (branch `claude/rust-core-f98072`, from 2026-11-27)
+
+Owner decision 2026-11-27 (ENGINE_TODO §3C): the engine's portable core (readers, decoders,
+subtitles, packaging) moves from Swift to Rust, area by area, so one memory-safe core parses
+untrusted files for iOS, Android and later the desktop apps. Swift keeps only what talks to Apple's
+system (VideoToolbox, audio output, Metal, Network.framework, AirPlay, Share).
+
+**Layout.** `packages/dovo_media_engine/core/` is a Cargo workspace with one crate, `dovo_core`
+(static library): `io` (byte sources: local files read by the core itself, any other source through
+the platform's callbacks; the buffered cursor and the saturating integer helpers the readers share),
+`media` (tracks, packets, attachments, chapters, the `Reader` trait), `codec` (parsing the readers
+share: bit readers, H.264 / HEVC parameter sets and SPS fields, in-stream HDR signalling and Dolby
+Vision records, audio frame headers and the frame splitter, AAC configs, picture order counts and
+presentation order, MPEG-4 VOL headers, the first-frame codec sniffer), `containers` (one module per reader, including standalone `.wv` WavPack and `.mpc` Musepack SV7/SV8), `decoders` (portable software audio decoders including WavPack `A_WAVPACK4` and Musepack `A_MPC`/`A_MPC8`, plus software video decoders including CineForm `CFHD` / SMPTE ST 2073, Indeo 4/5 `IV41`/`IV50`, and SVQ3 `SVQ3`) and `ffi` (the C interface). The SIMD kernels stay C in `kernels/`: `build.rs` builds them
+into the same library with the `cc` crate, so the Rust decoders call them through FFI and the Swift
+decoders still waiting to move link them from there. On 32-bit ARM the kernels take their plain C
+path (their NEON code uses AArch64-only intrinsics, now guarded by `__aarch64__`).
+
+**C interface.** `core/include/dovo_core.h`, kept in step with `ffi.rs` by hand (a unit test checks
+the layouts): open a reader over a file path or a platform source (`DovoSource`: size, read, an
+optional reopen for background work, release), read its tracks (a version number changes when a
+reader learns or changes tracks), attachments, duration and capabilities, seek, take packets (the
+payload is handed over and released with `dovo_buffer_free`; a mid-stream format arrives with its
+packet), and the extras a reader offers (`DOVO_CAP_KEYFRAME_INDEX`, `DOVO_CAP_TRACK_FILTER`,
+`DOVO_CAP_MATROSKA_CUES`, `DOVO_CAP_KEYFRAME_SCAN`, `DOVO_CAP_CHAPTERS`, `DOVO_CAP_DISC_INFO`). A trap in
+the core (a bad index, a broken invariant; debug, test and fuzz builds also trap on overflow, while
+release builds rely on sizes validated at parse time) ends that reader instead of the app: the
+interface catches it per call, keeps its description on the reader (`dovo_reader_fault`) and counts
+it (`dovo_core_faults`); a decoder that traps stops until its next reset. Nothing is logged. The
+harness fails on any fault.
+
+**Swift side.** `apple/Common/CoreMediaReader.swift` wraps a core reader as a `MediaReader`; readers
+with extras get a subclass that conforms to the same protocols the Swift readers did
+(`CoreIndexedMediaReader: MediaKeyframeIndex`, `CoreMatroskaReader: MediaTrackFiltering`,
+`CoreTsMediaReader: MediaKeyframeScanning`, `CoreDiscReader: MediaChapterProviding, MediaDiscInfo, MediaKeyframeScanning`),
+so the player, probe, packager and rewrap writer don't know which language a reader is in. `MediaReaders.open` routes each moved container to the core.
+
+**Builds.** Apple: `core/build-apple.sh` builds iOS device, iOS simulator (arm64 + x86_64) and macOS
+(arm64) and makes `Frameworks/DovoCore.xcframework` (git-ignored), which `DovoMediaEngine.podspec`
+links; `pod install` runs the script when the framework is missing or older than the core's sources
+(run it yourself after changing the core between pod installs). Android: `core/build-android.sh`
+(cargo-ndk, API 24) builds `arm64-v8a` and `armeabi-v7a` static libraries for the Android layer's
+JNI build.
+
+**Exactness.** Each reader must give exactly what the Swift reader it replaces gave. The harness's
+`readdump` mode prints a reader's whole output: container and length, every field of every track,
+attachments, chapters, every packet with every field (payload length and hash), the packets after a
+few seeks, and the extras (keyframe indexes, format changes, the transport stream keyframe scan,
+Matroska cue lookups, a read limited to the video track). `parity.py record` stored these dumps for
+the whole test corpus (1 512 files) from the Swift engine before any reader moved
+(`~/Desktop/vecvel/dovo-parity/baseline`); `parity.py compare` checks a build against them. Two runs of
+the Swift engine itself differ on 8 files: its readers flush their tracks' last packets in Swift
+dictionary order, which changes from run to run, and one MP4 frame length picks between tied values
+the same way; parity compares those files as sets of lines (`UNORDERED`) or with the tied field
+normalised (`NORMALIZE`). The Rust readers use a fixed order there.

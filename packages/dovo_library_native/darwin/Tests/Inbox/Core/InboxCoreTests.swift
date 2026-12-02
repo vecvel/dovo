@@ -4,7 +4,7 @@
 // InboxWriter writes, the plugin's InboxStore reads; a batch is complete only once the manifest is
 // written last; an interrupted batch is never listed as complete and is deleted after 24 h; batch
 // ids and relative paths can't leave the inbox; the copy is streamed and leaves the source
-// untouched; the App Group ids agree; the folder snapshot parses with an Imported fallback.
+// untouched; the App Group ids agree; the folder snapshot parses with a Library root fallback.
 // Generated local files only.
 
 import Foundation
@@ -185,21 +185,21 @@ final class InboxCoreTests: XCTestCase {
 
   func testFolderSnapshotWriteAndParse() throws {
     let store = InboxStore(groupRoot: root)
-    let json = #"{"format":"dovo.folderSnapshot","schema":1,"writtenAt":1,"folders":[{"id":"fd_imp","name":"Imported","parentId":null,"depth":0,"imported":true},{"id":"fd_w","name":"Work","parentId":null,"depth":0,"imported":false},{"id":"fd_t","name":"Taxes","parentId":"fd_w","depth":1,"imported":false},{"id":"bad","name":"x"}]}"#
+    let json = #"{"format":"dovo.folderSnapshot","schema":1,"writtenAt":1,"folders":[{"id":"fd_w","name":"Work","parentId":null,"depth":0},{"id":"fd_t","name":"Taxes","parentId":"fd_w","depth":1},{"id":"bad","name":"x"}]}"#
     try store.writeFolderSnapshot(Data(json.utf8))
     let folders = FolderSnapshot.load(groupRoot: root)
-    XCTAssertEqual(folders.map(\.name), ["Imported", "Work", "Taxes"])
+    XCTAssertEqual(folders.map(\.name), ["Library", "Work", "Taxes"])
     XCTAssertEqual(folders.map(\.depth), [0, 0, 1])
     XCTAssertEqual(FolderSnapshot.defaultIndex(folders), 0)
     XCTAssertEqual(folders.indices.map { FolderSnapshot.parentName(of: $0, in: folders) }, [nil, nil, "Work"])
     XCTAssertEqual(try store.snapshotURL.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
 
-    XCTAssertEqual(FolderSnapshot.load(groupRoot: nil), FolderSnapshot.importedOnly)
-    XCTAssertEqual(FolderSnapshot.parse(Data("{}".utf8)), FolderSnapshot.importedOnly)
+    XCTAssertEqual(FolderSnapshot.load(groupRoot: nil), FolderSnapshot.libraryOnly)
+    XCTAssertEqual(FolderSnapshot.parse(Data("{}".utf8)), FolderSnapshot.libraryOnly)
     let newer = #"{"format":"dovo.folderSnapshot","schema":2,"folders":[]}"#
-    XCTAssertEqual(FolderSnapshot.parse(Data(newer.utf8)), FolderSnapshot.importedOnly)
-    let noImported = #"{"format":"dovo.folderSnapshot","schema":1,"folders":[{"id":"fd_w","name":"Work","depth":0}]}"#
-    XCTAssertEqual(FolderSnapshot.parse(Data(noImported.utf8)).map(\.name), ["Imported", "Work"])
+    XCTAssertEqual(FolderSnapshot.parse(Data(newer.utf8)), FolderSnapshot.libraryOnly)
+    let empty = #"{"format":"dovo.folderSnapshot","schema":1,"folders":[]}"#
+    XCTAssertEqual(FolderSnapshot.parse(Data(empty.utf8)), FolderSnapshot.libraryOnly)
   }
 
   private func residentBytes() -> Int {

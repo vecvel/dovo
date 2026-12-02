@@ -67,7 +67,7 @@ final class DevicePickResult {
   bool get isEmpty => entries.isEmpty && failed == 0 && rejected == 0;
 }
 
-/// Picks from the device and imports the picks (into `Imported`).
+/// Picks from the device and imports the picks (into the Library root).
 final class DeviceImport {
   /// Picks with [picker], imports through [service].
   const DeviceImport({required this.picker, required this.service});

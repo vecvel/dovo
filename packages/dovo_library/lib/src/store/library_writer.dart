@@ -50,7 +50,7 @@ enum LibraryWriteError {
   /// The row is not in Recently deleted (restore of a live row).
   notTrashed,
 
-  /// `Imported` and `Recovered` can't be renamed, moved or deleted.
+  /// System-managed folders (such as `Recovered`) can't be renamed, moved or deleted.
   systemFolder,
 
   /// The move would put a folder inside itself.
@@ -236,11 +236,16 @@ final class LibraryWriter {
     return e;
   }
 
-  Set<String> _liveEntryNames(FolderId folder, {EntryId? except}) => {
-        for (final row in db.select(
-          'SELECT display_name FROM entries WHERE folder_id = ? AND trashed_at IS NULL AND id != ?',
-          [folder.value, except?.value ?? ''],
-        ))
+  Set<String> _liveEntryNames(FolderId? folder, {EntryId? except}) => {
+        for (final row in folder == null
+            ? db.select(
+                'SELECT display_name FROM entries WHERE folder_id IS NULL AND trashed_at IS NULL AND id != ?',
+                [except?.value ?? ''],
+              )
+            : db.select(
+                'SELECT display_name FROM entries WHERE folder_id = ? AND trashed_at IS NULL AND id != ?',
+                [folder.value, except?.value ?? ''],
+              ))
           (row['display_name'] as String).toLowerCase(),
       };
 
@@ -250,9 +255,6 @@ final class LibraryWriter {
             : db.select('SELECT name FROM folders WHERE parent_id = ? AND trashed_at IS NULL AND id != ?', [parent.value, except?.value ?? '']))
           (row['name'] as String).toLowerCase(),
       };
-
-  /// The live `Imported` folder, created when missing.
-  FolderId importedFolder(DateTime now) => systemFolder(FolderSystemRole.imported, now);
 
   /// The live system folder of [role], created at the top level when missing.
   FolderId systemFolder(FolderSystemRole role, DateTime now) {
@@ -347,11 +349,12 @@ final class LibraryWriter {
     return unique;
   }
 
-  /// Moves [ids] into [target] in one transaction (database-only; names deduplicated there).
-  void moveEntries(Iterable<EntryId> ids, FolderId target, {required DateTime now}) {
+  /// Moves [ids] into [target] (null: the Library root) in one transaction (database-only; names
+  /// deduplicated there).
+  void moveEntries(Iterable<EntryId> ids, FolderId? target, {required DateTime now}) {
     _writable();
     transaction(() {
-      _liveFolder(target);
+      if (target != null) _liveFolder(target);
       // Check every id and plan every name before touching a file: a refused id (trashed in the
       // meantime, missing) must leave the files exactly as they were.
       final taken = _liveEntryNames(target);
@@ -374,7 +377,7 @@ final class LibraryWriter {
             fs.renameEntryFile(id, from, to);
             renamed.add((id, from, to));
           }
-          db.execute('UPDATE entries SET folder_id = ?, display_name = ? WHERE id = ?', [target.value, to, id.value]);
+          db.execute('UPDATE entries SET folder_id = ?, display_name = ? WHERE id = ?', [target?.value, to, id.value]);
           _faults.hit('move.row');
         }
       } on LibraryCrash {
@@ -495,7 +498,7 @@ final class LibraryWriter {
         final e = _liveEntry(id);
         db.execute(
           'UPDATE entries SET trashed_at = ?, expires_at = ?, trashed_from_folder = ? WHERE id = ?',
-          [msOf(now), msOf(expires), e.folderId.value, id.value],
+          [msOf(now), msOf(expires), e.folderId?.value, id.value],
         );
         _faults.hit('trash.row');
       }
@@ -523,8 +526,8 @@ final class LibraryWriter {
   }
 
   /// Where a trashed entry in [folderId] goes back to: that folder when live, else the nearest
-  /// live ancestor, else `Imported` (V2-08, §5.4).
-  FolderId _restoreFolderFor(FolderId folderId, DateTime now) {
+  /// live ancestor, else null (the Library root).
+  FolderId? _restoreFolderFor(FolderId? folderId) {
     final seen = <FolderId>{};
     FolderId? next = folderId;
     while (next != null && seen.add(next)) {
@@ -533,58 +536,80 @@ final class LibraryWriter {
       if (!f.isTrashed) return f.id;
       next = f.parentId;
     }
-    return importedFolder(now);
+    return null;
   }
 
   /// Where a trashed folder with parent [parentId] goes back to: the top level when it was there,
-  /// else the nearest live ancestor (the top level counts), else `Imported` when the chain is gone.
-  FolderId? _restoreParentFor(FolderId? parentId, DateTime now) {
+  /// else the nearest live ancestor, else null (the top level) when the chain is gone.
+  FolderId? _restoreParentFor(FolderId? parentId) {
     final seen = <FolderId>{};
     FolderId? next = parentId;
     while (next != null && seen.add(next)) {
       final f = reader.folder(next);
-      if (f == null) return importedFolder(now);
+      if (f == null) return null;
       if (!f.isTrashed) return f.id;
       next = f.parentId;
     }
-    return next == null ? null : importedFolder(now);
+    return null;
   }
 
   /// Restores trashed entry or folder [id] (a folder with the subtree trashed with it); returns
-  /// the folder it now sits in (null: the top level).
+  /// the folder it now sits in (null: the Library root / top level).
   FolderId? restore(ItemId id, {required DateTime now}) {
     _writable();
     return transaction(() {
       if (id.asEntry case final entryId?) {
         final e = _entry(entryId);
         if (!e.isTrashed) throw const LibraryWriteException(LibraryWriteError.notTrashed);
-        final dest = _restoreFolderFor(e.folderId, now);
+        final dest = _restoreFolderFor(e.folderId);
         final unique = uniqueName(e.displayName, _liveEntryNames(dest));
         if (unique != e.displayName && fs.entryFileExists(entryId, e.displayName)) {
           fs.renameEntryFile(entryId, e.displayName, unique);
         }
         db.execute(
           'UPDATE entries SET folder_id = ?, display_name = ?, trashed_at = NULL, expires_at = NULL, trashed_from_folder = NULL WHERE id = ?',
-          [dest.value, unique, entryId.value],
+          [dest?.value, unique, entryId.value],
         );
         return dest;
       }
       final folderId = id.asFolder ?? (throw const LibraryWriteException(LibraryWriteError.notFound));
       final f = _folder(folderId);
       if (!f.isTrashed) throw const LibraryWriteException(LibraryWriteError.notTrashed);
-      final parent = _restoreParentFor(f.parentId, now);
+      final parent = _restoreParentFor(f.parentId);
       final tree = reader.subtreeFolderIds(folderId, trashedAt: f.trashedAt);
       final t = msOf(f.trashedAt!);
       for (final sub in tree) {
-        db.execute('UPDATE folders SET trashed_at = NULL, expires_at = NULL WHERE id = ? AND trashed_at = ?', [sub.value, t]);
-        db.execute(
-          'UPDATE entries SET trashed_at = NULL, expires_at = NULL, trashed_from_folder = NULL WHERE folder_id = ? AND trashed_at = ?',
+        final subFolder = _folder(sub);
+        if (subFolder.trashedAt == f.trashedAt) {
+          final subParent = sub == folderId ? parent : subFolder.parentId;
+          final uniqueSub = uniqueName(subFolder.name, _liveFolderNames(subParent, except: sub), splitExtension: false);
+          db.execute(
+            'UPDATE folders SET parent_id = ?, name = ?, trashed_at = NULL, expires_at = NULL WHERE id = ?',
+            [subParent?.value, uniqueSub, sub.value],
+          );
+        }
+        final entryRows = db.select(
+          'SELECT id, display_name FROM entries WHERE folder_id = ? AND trashed_at = ? ORDER BY id ASC',
           [sub.value, t],
         );
+        if (entryRows.isNotEmpty) {
+          final taken = _liveEntryNames(sub);
+          for (final row in entryRows) {
+            final entryId = EntryId.parse(row['id'] as String);
+            final displayName = row['display_name'] as String;
+            final unique = uniqueName(displayName, taken);
+            taken.add(unique.toLowerCase());
+            if (unique != displayName && fs.entryFileExists(entryId, displayName)) {
+              fs.renameEntryFile(entryId, displayName, unique);
+            }
+            db.execute(
+              'UPDATE entries SET display_name = ?, trashed_at = NULL, expires_at = NULL, trashed_from_folder = NULL WHERE id = ?',
+              [unique, entryId.value],
+            );
+          }
+        }
         _faults.hit('restore.row');
       }
-      final unique = uniqueName(f.name, _liveFolderNames(parent, except: folderId), splitExtension: false);
-      db.execute('UPDATE folders SET parent_id = ?, name = ? WHERE id = ?', [parent?.value, unique, folderId.value]);
       return parent;
     });
   }
@@ -643,23 +668,22 @@ final class LibraryWriter {
 
   String _newJobId() => EntryId.random(_random).token;
 
-  /// Starts an import job into [target] (`Imported` when null); the caller writes bytes to
+  /// Starts an import job into [target] (the Library root when null); the caller writes bytes to
   /// `LibraryFs.openPart(job.id)` and calls [recordImportProgress], then [commitImport].
   ImportJob beginImport({FolderId? target, String? sourceDescription, int bytesTotal = 0, required DateTime now}) {
     _writable();
     return transaction(() {
-      final folder = target ?? importedFolder(now);
-      _liveFolder(folder);
+      if (target != null) _liveFolder(target);
       final id = _newJobId();
       final part = fs.paths.relativePartPath(id);
       db.execute(
         'INSERT INTO import_jobs(id, source_desc, target_folder, bytes_total, bytes_done, state, part_path, created_at) VALUES (?, ?, ?, ?, 0, ?, ?, ?)',
-        [id, sourceDescription, folder.value, bytesTotal, ImportJobState.copying.code, part, msOf(now)],
+        [id, sourceDescription, target?.value, bytesTotal, ImportJobState.copying.code, part, msOf(now)],
       );
       return ImportJob(
         id: id,
         sourceDescription: sourceDescription,
-        targetFolder: folder,
+        targetFolder: target,
         bytesTotal: bytesTotal,
         bytesDone: 0,
         state: ImportJobState.copying,
@@ -689,14 +713,14 @@ final class LibraryWriter {
     fs.createEntryDir(entryId);
     _faults.hit('import.mkdir');
     final name = transaction(() {
-      final target = reader.folder(job.targetFolder);
-      final folder = target == null || target.isTrashed ? importedFolder(now) : target.id;
+      final target = job.targetFolder == null ? null : reader.folder(job.targetFolder!);
+      final folder = target == null || target.isTrashed ? null : target.id;
       final unique = uniqueName(info.displayName, _liveEntryNames(folder));
       db.execute(
         'INSERT INTO entries(id, folder_id, display_name, kind, sub_kind, mime, uti, ext, size_bytes, quick_hash, content_sha256, '
         'added_at, modified_at, is_favourite, source_hint) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)',
         [
-          entryId.value, folder.value, unique, info.kind.code, info.subKind, info.mime, info.uti, _ext(unique), size,
+          entryId.value, folder?.value, unique, info.kind.code, info.subKind, info.mime, info.uti, _ext(unique), size,
           info.quickHash, info.contentSha256, msOf(now), msOf(info.modifiedAt ?? now), info.sourceHint.code,
         ],
       );
@@ -721,11 +745,12 @@ final class LibraryWriter {
     db.execute('DELETE FROM import_jobs WHERE id = ?', [jobId]);
   }
 
-  /// Copies entry [id] into [target] as a new entry (Copy to…), through the import path.
-  FileEntry copyEntry(EntryId id, FolderId target, {required DateTime now}) {
+  /// Copies entry [id] into [target] (null: the Library root) as a new entry (Copy to…), through
+  /// the import path.
+  FileEntry copyEntry(EntryId id, FolderId? target, {required DateTime now}) {
     _writable();
     final e = _liveEntry(id);
-    _liveFolder(target);
+    if (target != null) _liveFolder(target);
     final job = beginImport(target: target, bytesTotal: e.sizeBytes, now: now);
     fs.copyEntryToPart(id, e.displayName, job.id);
     final row = db.select('SELECT mime, uti, content_sha256 FROM entries WHERE id = ?', [id.value]).first;

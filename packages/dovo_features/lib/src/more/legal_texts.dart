@@ -158,7 +158,7 @@ const List<LegalBullet> documentsStoredBullets = [
   LegalBullet(
     lead: 'Files shared with Dovo',
     'When you open a photo or document with Dovo, or share photos, videos or documents to Dovo from '
-    'another app, Dovo saves a copy in your Dovo folders (in Imported, or in the folder you pick when '
+    'another app, Dovo saves a copy in your Dovo library (at the top level, or in the folder you pick when '
     'sharing). The original in the other app is never changed.',
   ),
   LegalBullet(
@@ -188,7 +188,7 @@ const List<LegalBullet> documentsPermissionBullets = [
   ),
   LegalBullet(
     lead: 'Opening files with Dovo',
-    'Photos and documents another app opens with Dovo are copied into Imported and shown. Videos, streams '
+    'Photos and documents another app opens with Dovo are copied into your Dovo library and shown. Videos, streams '
     'and links opened with Dovo play as before.',
   ),
 ];
@@ -224,7 +224,7 @@ const List<LegalBullet> pdfToolsPermissionBullets = [
   LegalBullet(
     lead: 'PDF tools',
     'Organise pages, Merge, Annotate, Sign and Compress run entirely on your device; nothing is uploaded. '
-    'Each saves its result as a new file next to the original, or in Imported for a file from another app or '
+    'Each saves its result as a new file next to the original, or in your Dovo library for a file from another app or '
     'folder, and the original is never changed. Only if you choose Replace for a PDF in your Dovo folders '
     'is that file overwritten by the new version. Signing places a picture of your signature on the page; it '
     'is not a certificate-based digital signature. Importing a signature from a photo uses the system photo '

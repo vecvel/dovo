@@ -105,9 +105,8 @@ class _DovoPhoneTabShellState extends State<DovoPhoneTabShell> {
         glyph: switch (tab) {
           DovoRootTab.library => DovoTabGlyphKind.library,
           DovoRootTab.edit => DovoTabGlyphKind.edit,
-          DovoRootTab.more => null,
+          DovoRootTab.more => DovoTabGlyphKind.more,
         },
-        icon: tab == DovoRootTab.more ? DovoIcons.more : null,
         tooltip: tab == DovoRootTab.edit ? HomeChromeLabels.editor : null,
         selected: tab == widget.current,
         onTap: () => _tap(tab),

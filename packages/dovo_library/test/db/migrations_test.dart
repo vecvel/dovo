@@ -69,7 +69,7 @@ void main() {
   test('rows map losslessly, unknown kinds included', () {
     migrateLibrary(db);
     final folder = FolderId.random();
-    db.execute("INSERT INTO folders(id, name, created_at, modified_at, system_role) VALUES (?, 'Imported', 1, 2, 'imported')", [folder.value]);
+    db.execute("INSERT INTO folders(id, name, created_at, modified_at, system_role) VALUES (?, 'Recovered', 1, 2, 'recovered')", [folder.value]);
     final entry = EntryId.random();
     db.execute(
       'INSERT INTO entries(id, folder_id, display_name, kind, size_bytes, added_at, modified_at, source_hint, is_favourite) '
@@ -85,7 +85,7 @@ void main() {
     final meta = reader.meta(entry)!;
     expect((meta.width, meta.duration, meta.flags & EntryMeta.flagLive), (4000, const Duration(milliseconds: 1500), EntryMeta.flagLive));
     final f = reader.folder(folder)!;
-    expect((f.systemRole, f.isSystem, f.createdAt.millisecondsSinceEpoch), (FolderSystemRole.imported, true, 1));
+    expect((f.systemRole, f.isSystem, f.createdAt.millisecondsSinceEpoch), (FolderSystemRole.recovered, true, 1));
   });
 
   test('days left rounds up and never goes negative', () {

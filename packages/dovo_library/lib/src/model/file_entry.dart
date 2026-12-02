@@ -23,7 +23,7 @@ final class FileEntry {
   /// must decode to [kind] (so an unknown code always goes with [FileKind.other]).
   FileEntry({
     required this.id,
-    required this.folderId,
+    this.folderId,
     required this.displayName,
     required this.kind,
     String? kindCode,
@@ -52,7 +52,7 @@ final class FileEntry {
   /// the string kept).
   factory FileEntry.stored({
     required EntryId id,
-    required FolderId folderId,
+    FolderId? folderId,
     required String displayName,
     required String kindCode,
     String? subKind,
@@ -87,8 +87,8 @@ final class FileEntry {
   /// The entry id (`fe_…`).
   final EntryId id;
 
-  /// The folder holding the entry (`fd_…`; for a trashed entry, the folder it was in).
-  final FolderId folderId;
+  /// The folder holding the entry (`fd_…`), or null when at the Library root.
+  final FolderId? folderId;
 
   /// The file name shown and used on export.
   final String displayName;
@@ -141,7 +141,7 @@ final class FileEntry {
   /// A copy with the given fields replaced. Nullable fields take an explicit `null` to clear them.
   /// Changing [kind] resets [kindCode] to the new kind's code.
   FileEntry copyWith({
-    FolderId? folderId,
+    Object? folderId = _unset,
     String? displayName,
     FileKind? kind,
     Object? subKind = _unset,
@@ -157,7 +157,7 @@ final class FileEntry {
   }) =>
       FileEntry(
         id: id,
-        folderId: folderId ?? this.folderId,
+        folderId: identical(folderId, _unset) ? this.folderId : folderId as FolderId?,
         displayName: displayName ?? this.displayName,
         kind: kind ?? this.kind,
         kindCode: kind == null ? kindCode : null,
@@ -177,7 +177,7 @@ final class FileEntry {
   /// raw [kindCode] is written, so an unknown kind round-trips.
   Map<String, Object?> toJson() => {
         'id': id.value,
-        'folderId': folderId.value,
+        'folderId': folderId?.value,
         'displayName': displayName,
         'kind': kindCode,
         'subKind': subKind,
@@ -207,9 +207,10 @@ final class FileEntry {
     }
 
     try {
+      final rawFolder = field<String?>('folderId');
       return FileEntry.stored(
         id: EntryId.parse(field<String>('id')),
-        folderId: FolderId.parse(field<String>('folderId')),
+        folderId: rawFolder == null ? null : FolderId.parse(rawFolder),
         displayName: field<String>('displayName'),
         kindCode: field<String>('kind'),
         subKind: field<String?>('subKind'),

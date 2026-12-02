@@ -303,12 +303,88 @@ void main() {
 
     await _select(tester, [_itemOf(a)]);
     await _tapAction(tester, 'file-copy-to');
-    final imported = lib.store.reader.systemFolder(FolderSystemRole.imported)!;
-    await tester.tap(find.byKey(ValueKey('file-folder-${imported.id.value}')));
+    // The top card in the picker sits 12 pt below the header separator line, never attached to it.
+    final headerLineY = tester.getBottomLeft(
+      find.descendant(of: find.byType(DovoSheetHeader).last, matching: find.byType(DovoBarEdge)),
+    ).dy;
+    final firstCardY = tester.getTopLeft(
+      find.descendant(of: find.byKey(const ValueKey('file-folder-picker')), matching: find.byType(DovoGroupedList)).first,
+    ).dy;
+    expect(firstCardY - headerLineY, closeTo(12, 0.5));
+    await tester.tap(find.byKey(const ValueKey('file-folder-library')));
     await _settle(tester);
     final copies = lib.store.reader.allEntries().where((e) => e.displayName == 'A.jpg').toList();
     expect(copies, hasLength(2));
-    expect(copies.map((e) => e.folderId), containsAll([trips, imported.id]));
+    expect(copies.map((e) => e.folderId), containsAll([trips, null]));
+    await lib.close(tester);
+  });
+
+  testWidgets('Move to… and Copy to… can create a new Dovo folder inline and use it immediately', (tester) async {
+    useSurface(tester, librarySurfaces[2]);
+    final lib = await _Lib.open(tester);
+    final a = await lib.add(tester, 'Doc.pdf');
+    await tester.pumpWidget(_harness(env, lib, _Port()));
+
+    // Create "Archive" inside Move to… and move Doc.pdf into it.
+    await _select(tester, [_itemOf(a)]);
+    await _tapAction(tester, 'file-move-to');
+    expect(find.byKey(const ValueKey('file-folder-new')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('file-folder-new')));
+    await _settle(tester);
+    await tester.enterText(find.byType(EditableText), 'Archive');
+    await tester.tap(_inDialog('Create'));
+    await _settle(tester);
+    final archive = lib.store.reader.childFolders(null).firstWhere((f) => f.name == 'Archive');
+    await tester.tap(find.byKey(ValueKey('file-folder-${archive.id.value}')));
+    await _settle(tester);
+    expect(lib.entry(a).folderId, archive.id);
+
+    // Create "Backup" inside Copy to… and copy Doc.pdf into it.
+    await _select(tester, [_itemOf(a)]);
+    await _tapAction(tester, 'file-copy-to');
+    await tester.tap(find.byKey(const ValueKey('file-folder-new')));
+    await _settle(tester);
+    await tester.enterText(find.byType(EditableText), 'Backup');
+    await tester.tap(_inDialog('Create'));
+    await _settle(tester);
+    final backup = lib.store.reader.childFolders(null).firstWhere((f) => f.name == 'Backup');
+    await tester.tap(find.byKey(ValueKey('file-folder-${backup.id.value}')));
+    await _settle(tester);
+    final copies = lib.store.reader.allEntries().where((e) => e.displayName == 'Doc.pdf').toList();
+    expect(copies, hasLength(2));
+    expect(copies.map((e) => e.folderId), containsAll([archive.id, backup.id]));
+    await lib.close(tester);
+  });
+
+  testWidgets('Copy to… / Move to… keeps newly created folder when viewInsets (keyboard) rebuilds the sheet', (tester) async {
+    useSurface(tester, librarySurfaces[2]);
+    final lib = await _Lib.open(tester);
+    final a = await lib.add(tester, 'Note.pdf');
+    await tester.pumpWidget(_harness(env, lib, _Port()));
+
+    await _select(tester, [_itemOf(a)]);
+    await _tapAction(tester, 'file-copy-to');
+    expect(find.byKey(const ValueKey('file-folder-new')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('file-folder-new')));
+    await _settle(tester);
+    // Simulate iOS soft keyboard opening and rebuilding the underlying DovoSheet while dialog is up.
+    tester.view.viewInsets = const FakeViewPadding(bottom: 336);
+    await tester.pump();
+    await tester.enterText(find.byType(EditableText), 'Invoices');
+    await tester.tap(_inDialog('Create'));
+    await _settle(tester);
+    // Simulate iOS soft keyboard closing right after dialog dismissal.
+    tester.view.viewInsets = FakeViewPadding.zero;
+    await _settle(tester);
+
+    final invoices = lib.store.reader.childFolders(null).firstWhere((f) => f.name == 'Invoices');
+    expect(find.byKey(ValueKey('file-folder-${invoices.id.value}')), findsOneWidget);
+    await tester.tap(find.byKey(ValueKey('file-folder-${invoices.id.value}')));
+    await _settle(tester);
+    final copies = lib.store.reader.allEntries().where((e) => e.displayName == 'Note.pdf').toList();
+    expect(copies, hasLength(2));
+    expect(copies.map((e) => e.folderId), contains(invoices.id));
     await lib.close(tester);
   });
 

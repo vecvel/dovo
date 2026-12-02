@@ -10,7 +10,6 @@ import 'dart:io';
 
 import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -107,7 +106,7 @@ Future<LibraryTestEnv> pumpHub(
 }
 
 ProviderContainer hubContainer(WidgetTester tester) =>
-    ProviderScope.containerOf(tester.element(find.byType(DovoHomeScreen)));
+    ProviderScope.containerOf(tester.element(find.byType(DovoHomeScreen, skipOffstage: false)));
 
 /// The queue the player was handed last.
 List<MediaRef> hubQueue(WidgetTester tester) => hubContainer(tester).read(queueControllerProvider).items;
@@ -155,17 +154,12 @@ Finder get continueWatchingHeader =>
 Finder get continueWatchingRows => find
     .ancestor(
       of: find.textContaining('Show.S01E01'),
-      matching: find.byWidgetPredicate((w) => w is HomeMediaCardRow || w is HomeMediaCardGrid),
+      matching: find.byType(HomeMediaCardRow),
     )
     .first;
 
 /// P-1: the empty Home's one empty state (Open file / Open link).
 Finder get homeEmptyState => find.byKey(const ValueKey('home-empty-state'));
-
-/// The Show all N / Show less button.
-Finder get showAllButton => find
-    .ancestor(of: find.textContaining(RegExp(r'^Show (all \d+|less)$')), matching: find.byType(DovoButton))
-    .first;
 
 /// The `More` menu trigger of the Continue watching row [index].
 Finder recentMenu(int index) =>

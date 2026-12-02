@@ -25,6 +25,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_library/dovo_library.dart' show LibraryStorageUsage;
+import 'package:dovo_library/dovo_library.dart' as lib show LibraryFolder;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../controllers/providers.dart';
@@ -36,17 +38,22 @@ import '../share/wifi_share.dart';
 import '../share/wifi_share_nearby.dart' show openNearbyShare;
 import '../share/wifi_share_sheets.dart';
 import '../player/dovo_player_actions.dart';
-import '../player/link_save.dart' show linkSaveControllerProvider, linkSaveMenuEntries;
+import '../player/link_save.dart' show linkSaveControllerProvider;
 import '../player/resume_frames.dart';
 import '../shell/dovo_tab_shell.dart';
-import 'add_to_video_playlist_sheet.dart';
+import 'files/library_store_providers.dart'
+    show libraryStorageUsageProvider, libraryStoreProvider, recentlyDeletedProvider;
+import 'filters/filter_providers.dart' show libraryChildFoldersProvider;
 import 'filters/sort_filter_sheet.dart';
+import 'folders/folder_actions.dart' show DovoFolderActions;
+import 'folders/folder_widgets.dart' show DovoFolderRow, RecentlyDeletedEntryRow;
+import 'tabs/folders_tab.dart' show FoldersInFolder, FoldersRecentlyDeleted, FoldersTabLocation, foldersTabInitialLocationProvider;
+import 'home/continue_watching_screen.dart';
 import 'home/home_callbacks.dart';
 import 'home/home_chrome.dart';
 import 'home/home_content.dart';
 import 'home/home_destination_screen.dart';
 import 'home/home_media_card.dart';
-import 'home/home_resume_frame.dart';
 import 'home/home_video_playlists.dart';
 import 'home/home_projects.dart';
 import 'home/home_tab_host.dart';
@@ -97,7 +104,7 @@ export 'home/home_projects.dart'
         homeProjectsOverviewLimit,
         homeProjectsClockProvider,
         homeProjectsProvider;
-export 'home/home_media_card.dart' show HomeMediaCard, HomeMediaCardGrid, HomeMediaCardRow;
+export 'home/home_media_card.dart' show HomeMediaCard, HomeMediaCardRow;
 export 'home/home_tab_host.dart' show homeAllPageKey, homeTabPageKey;
 export 'home/home_tab_strip.dart' show homeTabKey;
 export 'home/home_tabs.dart'
@@ -175,7 +182,6 @@ class DovoHomeScreen extends ConsumerStatefulWidget {
 class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
   static const _recentPreviewCount = 6;
 
-  bool _showAllRecent = false;
   bool _busy = false;
 
   /// The selected tab.
@@ -310,33 +316,6 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
     );
   }
 
-  void _playRecent(LibraryRecentItem item) {
-    if (!item.exists) {
-      DovoToast.show(
-        context,
-        "This file isn't available anymore. It may have been moved or deleted.",
-        kind: DovoToastKind.error,
-        icon: DovoIcons.error,
-      );
-      return;
-    }
-    _play([item.media]);
-  }
-
-  Future<void> _clearHistory() async {
-    final confirmed = await showDovoConfirm(
-      context,
-      title: 'Clear Continue watching',
-      message: 'Continue watching will be cleared. Your watch progress inside Library and Video Playlists stays.',
-      confirmLabel: 'Clear',
-      destructive: true,
-      icon: DovoIcons.history,
-    );
-    if (!confirmed) return;
-    await _library.clearHistory();
-    if (mounted) setState(() => _showAllRecent = false);
-  }
-
   Future<void> _playFolder(LibraryFolder folder) async {
     final listing = await LibraryRepository.browseDirectory(folder.path);
     if (!mounted) return;
@@ -462,7 +441,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
       );
 
   /// The phone tab bar (compact widths only): Library · Edit · AI Studio · More, or null when it
-  /// would hold Library alone. Library and Edit use the kit's tab glyphs.
+  /// would hold Library alone. Library, Edit and More use the kit's tab glyphs.
   ///
   /// Under a [DovoPhoneTabShell] (the app's tab roots) the shell draws the bar instead.
   Widget? _phoneTabBar(BuildContext context, {required bool compact}) {
@@ -495,14 +474,14 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
         HomeTabBarItem(
           key: const ValueKey('home-tabbar-more'),
           label: 'More',
-          icon: DovoIcons.more,
+          glyph: DovoTabGlyphKind.more,
           onTap: openMore,
         )
       else if (widget.onOpenSettings case final openSettings?)
         HomeTabBarItem(
           key: const ValueKey('home-tabbar-more'),
           label: 'More',
-          icon: DovoIcons.more,
+          glyph: DovoTabGlyphKind.more,
           tooltip: HomeChromeLabels.settings,
           semanticLabel: 'More: ${HomeChromeLabels.settings}',
           onTap: openSettings,
@@ -571,6 +550,10 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
     required bool leading,
   }) {
     final slots = widget.tabSlots;
+    final hasFoldersSlot = slots.folders != null;
+    final dovoFolders = hasFoldersSlot ? ref.watch(libraryChildFoldersProvider(null)) : const <lib.LibraryFolder>[];
+    final trashCount = hasFoldersSlot ? ref.watch(recentlyDeletedProvider).length : 0;
+    final usage = hasFoldersSlot ? (ref.watch(libraryStorageUsageProvider) ?? LibraryStorageUsage.empty) : LibraryStorageUsage.empty;
     final empty = state.recent.isEmpty && state.videoPlaylists.isEmpty && state.roots.isEmpty && !filesContent;
     final media = <Widget>[
       if (empty) _HomeEmptyState(actions: _quickActions),
@@ -582,7 +565,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
       // so the video playlists sit here, after Continue watching; See all opens the Video playlists screen).
       if (state.videoPlaylists.isNotEmpty)
         HomeVideoPlaylistsRow(onOpenPlayer: widget.onOpenPlayer, onOpenVideoPlaylist: widget.onOpenVideoPlaylist),
-      if (slots.recentPhotos case final tray?)
+      if (slots.photosTray case final tray?)
         KeyedSubtree(key: const ValueKey('home-slot-recent-photos'), child: Builder(builder: tray)),
       if (slots.favourites case final favourites?)
         KeyedSubtree(key: const ValueKey('home-slot-favourites'), child: Builder(builder: favourites)),
@@ -593,7 +576,15 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
       if (slots.showDocuments)
         if (slots.documentsOverview case final documents?)
           KeyedSubtree(key: const ValueKey('home-slot-documents'), child: Builder(builder: documents)),
-      if (_folderSection(state.roots, hideEmpty: true, seeAll: true) case final folders?) folders,
+      if (_folderSection(
+        state.roots,
+        dovoFolders: dovoFolders,
+        trashCount: trashCount,
+        usage: usage,
+        hideEmpty: true,
+        seeAll: true,
+      ) case final folders?)
+        folders,
     ];
     final layout = _overviewColumns(media, lists, width: width);
     // Every section opens with the app's section rhythm above its header (DovoSpacing.section).
@@ -659,8 +650,11 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
       );
 
   /// Pushes the full screen [destination] (a section's "See all").
-  void _openDestination(HomeDestination destination) {
+  void _openDestination(HomeDestination destination, {FoldersTabLocation? folderLocation}) {
     if (destination == HomeDestination.projects && !_projectsShown) return;
+    if (destination == HomeDestination.folders) {
+      ref.read(foldersTabInitialLocationProvider.notifier).set(folderLocation);
+    }
     Navigator.of(context, rootNavigator: true).push<void>(
       MaterialPageRoute<void>(
         settings: RouteSettings(name: 'home-${destination.name}'),
@@ -670,7 +664,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
             key: homeDestinationScreenKey(destination),
             destination: destination,
             actions: _destinationActions(destination),
-            selectionBar: widget.tabSlots.selectionBar,
+            selectionBar: destination == HomeDestination.continueWatching ? null : widget.tabSlots.selectionBar,
             body: Builder(builder: (context) => _destinationBody(context, destination)),
           ),
         ),
@@ -680,14 +674,18 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
 
   /// The top bar actions of the screen [destination]: Manage (Projects).
   List<Widget> _destinationActions(HomeDestination destination) => switch (destination) {
+        HomeDestination.continueWatching => const [],
         HomeDestination.projects => const [HomeProjectsManageButton()],
         HomeDestination.folders => const [],
       };
 
-  /// The body of the screen [destination]: the supplied body, else the shell's own (the
-  /// Video playlists cards, the 1.1 Folders section, the project grid or the Open projects pane).
+  /// The body of the screen [destination]: the supplied body, else the shell's own (Continue
+  /// watching, the 1.1 Folders section, the project grid or the Open projects pane).
   Widget _destinationBody(BuildContext context, HomeDestination destination) {
     if (widget.tabSlots.screenOf(destination) case final body?) return body(context);
+    if (destination == HomeDestination.continueWatching) {
+      return ContinueWatchingBody(onPlay: _play, onOpenPlayer: widget.onOpenPlayer);
+    }
     if (destination == HomeDestination.projects) {
       if (widget.callbacks.onOpenProject == null && widget.callbacks.onOpenProjects != null) {
         return LayoutBuilder(
@@ -915,135 +913,59 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
         children: children,
       );
 
-  /// Continue watching: a horizontal row of media cards (all of them in a grid once expanded),
-  /// or null when there is no history.
+  /// Continue watching: a horizontal row of media cards (capped at [_recentPreviewCount]) with
+  /// "See all" opening the Continue watching screen, or null when there is no history.
   Widget? _recentSection(List<LibraryRecentItem> recent) {
     if (recent.isEmpty) return null;
-    final visible = _showAllRecent ? recent : recent.take(_recentPreviewCount);
+    final visible = recent.take(_recentPreviewCount);
     final frames = ref.watch(resumeFrameStoreProvider);
-    Widget cardsView() {
-      final cards = [for (final item in visible) _recentCard(item, frames)];
-      return _showAllRecent ? HomeMediaCardGrid(children: cards) : HomeMediaCardRow(children: cards);
-    }
+    Widget cardsView() => HomeMediaCardRow(
+          children: [
+            for (final item in visible)
+              ContinueWatchingCard(
+                item: item,
+                frames: frames,
+                onPlay: _play,
+                onOpenPlayer: widget.onOpenPlayer,
+              ),
+          ],
+        );
 
     return _section(key: const ValueKey('home-continue-watching'), [
       DovoLibrarySectionHeader(
         'Continue watching',
         prominent: true,
-        action: DovoButton.text(label: 'Clear', size: DovoButtonSize.sm, onPressed: _clearHistory),
+        action: DovoButton.text(
+          key: const ValueKey('home-continue-watching-see-all'),
+          label: 'See all',
+          size: DovoButtonSize.sm,
+          onPressed: () => _openDestination(HomeDestination.continueWatching),
+        ),
       ),
       // LNK-01: a new or removed resume frame redraws the cards.
       if (frames == null)
         cardsView()
       else
         ValueListenableBuilder<int>(valueListenable: frames.changes, builder: (context, revision, child) => cardsView()),
-      if (recent.length > _recentPreviewCount)
-        Padding(
-          padding: const EdgeInsets.only(top: DovoSpacing.xs),
-          child: Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: DovoButton.text(
-              label: _showAllRecent ? 'Show less' : 'Show all ${recent.length}',
-              size: DovoButtonSize.sm,
-              onPressed: () => setState(() => _showAllRecent = !_showAllRecent),
-            ),
-          ),
-        ),
     ]);
-  }
-
-  /// A Continue watching card's picture (LNK-01): the resume frame saved when playback stopped,
-  /// links included; else the library thumbnail ([_libraryThumbnail], local files only); else null
-  /// (the placeholder with the type glyph).
-  Widget? _recentThumbnail(LibraryRecentItem item, ResumeFrameStore? frames) {
-    return homeRecentPicture(
-      frame: frames?.lookup(item.media.pathOrUri),
-      library: _libraryThumbnail(item),
-      icon: mediaIcon(item.media),
-    );
-  }
-
-  /// The video's own frame for a Continue watching card (owner 2026-11-23), like the Videos tab: the
-  /// thumbnail service reads local files (MKV included, through libmpv). Streams and missing files
-  /// keep the plain placeholder.
-  Widget? _libraryThumbnail(LibraryRecentItem item) =>
-      item.exists ? homeLocalMediaThumbnail(item.media, idPrefix: 'recent') : null;
-
-  Widget _recentCard(LibraryRecentItem item, ResumeFrameStore? frames) {
-    final media = item.media;
-    final thumbnail = _recentThumbnail(item, frames);
-    return Consumer(
-      builder: (context, ref, _) {
-        final resume = watchMediaResume(ref, media, exists: item.exists, stored: item.resume);
-        final resumeLength = resume?.duration ?? Duration.zero;
-        final length = resumeLength > Duration.zero ? resumeLength : media.duration;
-        final progress = item.exists ? resume?.progressWithFallback(media.duration) : null;
-        return HomeMediaCard(
-          icon: mediaIcon(media),
-          thumbnail: thumbnail,
-          // With a thumbnail, no play triangle on top, like the Videos tab (it would also sit on the
-          // placeholder icon until the frame is ready).
-          showPlay: thumbnail == null,
-          title: media.title,
-          badge: episodeLabel(media),
-          subtitle: mediaSubtitle(media, resume, exists: item.exists, fallback: parentFolderName(media.pathOrUri)),
-          duration: length > Duration.zero ? formatClock(length) : null,
-          dimmed: !item.exists,
-          onTap: () => _playRecent(item),
-          // LNK-02: only a link's own ⋯ button follows its save (offered, running, done); a progress
-          // event never rebuilds the Home.
-          trailing: media.isRemote
-              ? Consumer(builder: (context, ref, _) {
-                  ref.watch(linkSaveControllerProvider.select((saves) => saves[media.pathOrUri]));
-                  return _recentMenu(item, linkSaveMenuEntries(context, ref, media), progress: progress);
-                })
-              : _recentMenu(item, const [], progress: progress),
-        );
-      },
-    );
-  }
-
-  /// A Continue watching card's ⋯ button; [linkEntries] are the link-save rows (LNK-02).
-  Widget _recentMenu(LibraryRecentItem item, List<DovoMenuEntry> linkEntries, {double? progress}) {
-    final media = item.media;
-    return DovoMediaMoreButton(
-      progress: progress,
-      entries: [
-        DovoMenuItem(
-          label: 'Play',
-          icon: DovoIcons.play,
-          enabled: item.exists,
-          onTap: () => _playRecent(item),
-        ),
-        DovoMenuItem(
-          label: 'Add to Video Playlist…',
-          icon: DovoIcons.videoPlaylistAdd,
-          onTap: () => showDovoAddToVideoPlaylistSheet(context, [media]),
-        ),
-        // LNK-02: a direct video link: "Save to Dovo", or "Saving… N %" and "Cancel saving".
-        ...linkEntries,
-        if (progress != null && progress > 0)
-          DovoMenuItem(
-            label: 'Clear watch progress',
-            icon: DovoIcons.replay,
-            onTap: () => _library.clearWatchProgress(media),
-          ),
-        const DovoMenuDivider(),
-        DovoMenuItem(
-          label: 'Remove from history',
-          icon: DovoIcons.removeCircle,
-          destructive: true,
-          onTap: () => _library.removeFromHistory(media),
-        ),
-      ],
-    );
   }
 
   /// Folders as a grouped list with Add in the header (with [seeAll], the Files Home's `Home`
   /// tab: "See all", which opens the Folders screen; Add folder stays in the Import menu). Empty:
   /// hidden on Home ([hideEmpty]), an empty state with Add folder on the Folders screen.
-  Widget? _folderSection(List<LibraryFolder> roots, {bool hideEmpty = false, bool seeAll = false}) {
-    if (roots.isEmpty && hideEmpty) return null;
+  Widget? _folderSection(
+    List<LibraryFolder> roots, {
+    List<lib.LibraryFolder> dovoFolders = const [],
+    int trashCount = 0,
+    LibraryStorageUsage usage = LibraryStorageUsage.empty,
+    bool hideEmpty = false,
+    bool seeAll = false,
+  }) {
+    final hasAny = roots.isNotEmpty || dovoFolders.isNotEmpty || trashCount > 0;
+    if (!hasAny && hideEmpty) return null;
+    final store = dovoFolders.isNotEmpty || trashCount > 0 ? ref.read(libraryStoreProvider) : null;
+    final writable = store != null && !store.readOnly;
+    final folderActions = writable ? DovoFolderActions(context, ref) : null;
     return _section(key: const ValueKey('home-folders'), [
       DovoLibrarySectionHeader(
         'Folders',
@@ -1059,7 +981,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
                 ? DovoButton.text(label: 'Add', size: DovoButtonSize.sm, onPressed: _addFolder)
                 : null,
       ),
-      if (roots.isEmpty)
+      if (!hasAny)
         DovoInlineEmpty(
           icon: DovoIcons.folderVideo,
           title: 'No folders yet',
@@ -1076,7 +998,23 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
               : null,
         )
       else
-        DovoLibraryCardGrid(children: [for (final folder in roots) _folderRow(folder)]),
+        DovoLibraryCardGrid(children: [
+          for (final f in dovoFolders)
+            DovoFolderRow(
+              folder: f,
+              onOpen: () => _openDestination(HomeDestination.folders, folderLocation: FoldersInFolder(f.id)),
+              onRename: folderActions == null ? null : () => folderActions.renameFolder(f),
+              onMove: folderActions == null ? null : () => folderActions.moveFolder(f),
+              onDelete: folderActions == null ? null : () => folderActions.deleteFolder(f),
+            ),
+          if (dovoFolders.isNotEmpty || trashCount > 0)
+            RecentlyDeletedEntryRow(
+              itemCount: trashCount,
+              usage: usage,
+              onOpen: () => _openDestination(HomeDestination.folders, folderLocation: const FoldersRecentlyDeleted()),
+            ),
+          for (final folder in roots) _folderRow(folder),
+        ]),
     ]);
   }
 

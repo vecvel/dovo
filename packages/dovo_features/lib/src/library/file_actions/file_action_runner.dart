@@ -18,6 +18,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../files/library_store_providers.dart';
+import '../folders/folder_actions.dart' show promptAndCreateDovoFolder;
 import '../import/import_providers.dart';
 import '../selection/selection_model.dart';
 import 'file_action_providers.dart';
@@ -292,11 +293,20 @@ Future<bool> _library(BuildContext context, WidgetRef ref, LibraryFileActions ac
       final move = action == FileAction.moveTo;
       final entries = actions.liveEntries(ids);
       final folders = {for (final e in entries) e.folderId};
+      final hasSingleFolder = move && folders.length == 1;
       final choice = await showFolderPicker(
         context,
         actions.folderChoices(),
         title: move ? 'Move to' : 'Copy to',
-        current: move && folders.length == 1 ? folders.first : null,
+        hasCurrent: hasSingleFolder,
+        current: hasSingleFolder ? folders.first : null,
+        onCreateFolder: actions.store.readOnly
+            ? null
+            : (sheetContext) async {
+                final created = await promptAndCreateDovoFolder(sheetContext, actions.store);
+                if (created == null) return null;
+                return actions.folderChoices();
+              },
       );
       if (choice == null) return false;
       if (move) {

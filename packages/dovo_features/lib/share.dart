@@ -1,7 +1,7 @@
 /// Share on Wi-Fi (slice S11): the port the app implements, the share, Nearby, Watch together and
 /// save controllers, the shared item model, and their screens and entry points. Entry point:
 /// `package:dovo_features/share.dart`.
-library dovo_features_share;
+library;
 
 export 'src/share/wifi_share.dart';
 export 'src/share/wifi_share_entries.dart';

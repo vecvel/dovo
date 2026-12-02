@@ -12,7 +12,7 @@
 
 #include <string.h>
 
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
 #include <arm_neon.h>
 #endif
 
@@ -27,7 +27,7 @@ static inline uint8_t halfOne(const uint8_t *e, int x, int r) {
 // Half-sample values between e[x] and e[x + 1] for x in 0..<n (e has 3 samples before and 4 after).
 static inline void halfLine(const uint8_t *e, uint8_t *out, int n, int r) {
   int x = 0;
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
   const int16x8_t bias = vdupq_n_s16((int16_t)(16 - r));
   for (; x + 8 <= n; x += 8) {
     const int16x8_t m3 = vreinterpretq_s16_u16(vmovl_u8(vld1_u8(e + x - 3)));
@@ -52,7 +52,7 @@ static inline void halfLine(const uint8_t *e, uint8_t *out, int n, int r) {
 static inline void quarterLine(const uint8_t *e, const uint8_t *half, uint8_t *out, int n, int q, int r) {
   const uint8_t *side = q == 1 ? e : e + 1;
   int x = 0;
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
   for (; x + 8 <= n; x += 8) {
     const uint8x8_t a = vld1_u8(side + x), b = vld1_u8(half + x);
     vst1_u8(out + x, r ? vhadd_u8(a, b) : vrhadd_u8(a, b));
@@ -90,7 +90,7 @@ void dovo_m4v_qpel(const uint8_t *src, ptrdiff_t srcStride, uint8_t *dst, ptrdif
       const uint8_t *t[8];
       for (int k = 0; k < 8; k++) t[k] = rows + mirror(y - 3 + k, height) * 24;
       int x = 0;
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
       const int16x8_t bias = vdupq_n_s16((int16_t)(16 - rounding));
       for (; x + 8 <= width; x += 8) {
         int16x8_t v[8];
@@ -121,7 +121,7 @@ void dovo_m4v_qpel(const uint8_t *src, ptrdiff_t srcStride, uint8_t *dst, ptrdif
     uint8_t *d = dst + y * dstStride;
     int x = 0;
     if (average) {
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
       for (; x + 8 <= width; x += 8) vst1_u8(d + x, vrhadd_u8(vld1_u8(d + x), vld1_u8(s + x)));
 #endif
       for (; x < width; x++) d[x] = (uint8_t)((d[x] + s[x] + 1) >> 1);
@@ -140,7 +140,7 @@ void dovo_m4v_bilinear(const uint8_t *src, ptrdiff_t srcStride, uint8_t *dst, pt
     const uint8_t *p = src + y * srcStride, *q = p + srcStride;
     uint8_t *o = dst + y * dstStride;
     int x = 0;
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
     // The weights sum to s * s <= 256, so every sum stays below 65536 in unsigned 16-bit lanes.
     if (shift <= 4) {
       const uint16x8_t vb = vdupq_n_u16((uint16_t)bias);

@@ -3,8 +3,12 @@
 # Wi-Fi and the native player, all our own code over Apple's system frameworks. The Flutter plugin
 # dovo_player depends on it; the app's Podfile brings it in by path.
 #
-# kernels/ holds the SIMD kernels (C with NEON intrinsics), shared by every platform; their headers
-# reach the Swift sources through the pod's umbrella header. apple/ is the Swift layer, grouped by
+# core/ is the engine core in Rust (readers moving there from apple/ area by area), with the SIMD
+# kernels of kernels/ (C with NEON intrinsics) built into the same library: core/build-apple.sh makes
+# Frameworks/DovoCore.xcframework, which this pod links; `pod install` builds it when it is missing or
+# older than the core's sources, and run the script yourself after changing them. The core's C
+# interface (core/include/dovo_core.h) and the kernels' headers reach the Swift sources through the
+# pod's umbrella header. apple/ is the Swift layer, grouped by
 # domain: Common/ (byte sources, bit readers, the reader API), Containers/ (and Containers/Disc/),
 # Video/<codec>/, Audio/<codec>/, Subtitles/, Streaming/, Share/ and Player/ (the native player, its
 # AirPlay cast and the plain values a host converts its messages to). tool/native_codecs/ is the
@@ -18,19 +22,22 @@ Pod::Spec.new do |s|
   s.license          = { :type => 'Proprietary', :text => 'Copyright Vecvel' }
   s.author           = { 'Vecvel' => 'support@vecvel.com' }
   s.source           = { :path => '.' }
-  s.source_files     = 'apple/**/*.swift', 'kernels/*.{h,c}'
-  s.public_header_files = 'kernels/*.h'
-  # Generated step lists the kernels #include.
-  s.preserve_paths   = 'kernels/*.inc'
+  s.source_files     = 'apple/**/*.swift', 'kernels/*.h', 'core/include/*.h'
+  s.public_header_files = 'kernels/*.h', 'core/include/*.h'
   s.platform         = :ios, '15.0'
   s.swift_version    = '5.0'
   # Linked statically into the app with the player (one binary, dead-stripped across both): two
   # dynamic frameworks cost about 0.4 MB more.
   s.static_framework = true
+  # The engine core (and the kernels in it), built for iOS devices, the simulator and macOS.
+  core = 'Frameworks/DovoCore.xcframework'
+  unless system(File.join(__dir__, 'core', 'build-apple.sh'), '--if-stale')
+    raise 'DovoMediaEngine: building the engine core failed (core/build-apple.sh; needs rustup with the Apple targets)'
+  end
   # AV1 in software for devices without hardware AV1, when built into Frameworks/ (git-ignored);
   # without it AV1 plays only where the hardware decodes it.
   dav1d = 'Frameworks/Dav1d.xcframework'
-  s.vendored_frameworks = dav1d if File.exist?(File.join(__dir__, dav1d))
+  s.vendored_frameworks = [core] + (File.exist?(File.join(__dir__, dav1d)) ? [dav1d] : [])
   s.frameworks       = 'AVFoundation', 'AVKit', 'CoreMedia', 'CoreVideo', 'VideoToolbox', 'AudioToolbox', 'Network', 'UIKit'
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',

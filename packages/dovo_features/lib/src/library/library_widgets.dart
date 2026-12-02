@@ -300,6 +300,7 @@ class DovoLibraryRow extends StatelessWidget {
     this.trailing,
     this.badge,
     this.onTap,
+    this.onLongPress,
     this.dimmed = false,
     this.highlighted = false,
     this.titleMaxLines = 1,
@@ -313,6 +314,7 @@ class DovoLibraryRow extends StatelessWidget {
   final Widget? trailing;
   final String? badge;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
 
   /// Fades the leading tile and mutes the title (e.g. a missing file); the subtitle switches to the
   /// error color so the explanation stays readable, and [trailing] stays usable.
@@ -369,6 +371,7 @@ class DovoLibraryRow extends StatelessWidget {
 
     return DovoPressable.builder(
       onTap: onTap,
+      onLongPress: onLongPress,
       semanticLabel: semanticLabel,
       isButton: onTap != null,
       builder: (context, state) {
@@ -1156,12 +1159,14 @@ class DovoLibraryTopBar extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.onBack,
+    this.backKey,
     this.actions = const [],
   });
 
   final String title;
   final String? subtitle;
   final VoidCallback? onBack;
+  final Key? backKey;
   final List<Widget> actions;
 
   @override
@@ -1180,6 +1185,7 @@ class DovoLibraryTopBar extends StatelessWidget {
             children: [
               if (onBack != null)
                 DovoIconButton(
+                  key: backKey,
                   icon: DovoIcons.back,
                   iconSize: DovoIconSizes.md,
                   tooltip: 'Back',

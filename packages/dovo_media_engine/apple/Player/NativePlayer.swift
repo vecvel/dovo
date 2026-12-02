@@ -628,7 +628,7 @@ public final class NativePlayer: NSObject {
     guard let url, !url.isFileURL, let subtitles, let track = subtitles.textTrackNeedingLookback,
           let videoTrack = plan?.video?.number else { return }
     DispatchQueue.global(qos: .utility).async { [weak self] in
-      guard let mkv = MediaReaders.open(url) as? MkvDemuxer else { return }
+      guard let mkv = MediaReaders.open(url) as? CoreMatroskaReader else { return }
       let clusters = mkv.cueClusters(track: videoTrack, fromNs: target - 60_000_000_000, toNs: target)
       guard let last = clusters.last else { return }
       let budget: Int64 = 16 * 1024 * 1024

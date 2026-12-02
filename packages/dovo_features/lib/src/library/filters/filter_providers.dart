@@ -81,6 +81,14 @@ final libraryFilterEntriesProvider = Provider.family<LibraryEntryPages, LibraryF
   return LibraryEntryPages(store.reader, libraryFilterQuery(key));
 });
 
+/// The entries directly at the Library root (`folder_id IS NULL`), by name (empty without a store).
+final libraryRootEntriesProvider = Provider<LibraryEntryPages>((ref) {
+  final store = ref.watch(libraryStoreProvider);
+  if (store == null) return LibraryEntryPages.empty();
+  ref.watch(libraryRevisionProvider);
+  return LibraryEntryPages(store.reader, const EntryQuery(rootOnly: true, sort: EntrySortKey.name, descending: false));
+});
+
 /// The entries directly in Dovo folder [folder], by name (empty without a store).
 final libraryFolderEntriesProvider = Provider.family<LibraryEntryPages, FolderId>((ref, folder) {
   final store = ref.watch(libraryStoreProvider);

@@ -5,15 +5,22 @@
 // and "See more video playlists" loading more ([VideoPlaylistsList]). [HomeVideoPlaylistActions] holds the
 // video playlist actions both share: New, Play, Shuffle, Rename and Delete.
 
+import 'dart:async';
+
 import 'package:dovo_data/dovo_data.dart' show LibraryRepository;
 import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_library/dovo_library.dart' show MediaItem;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../controllers/providers.dart';
 import '../../player/resume_frames.dart';
-import '../file_actions/library_entry_media_item.dart' show resolveFileEntryForMedia;
+import '../../share/wifi_share_entries.dart' show wifiShareOffered;
+import '../../share/wifi_share_items.dart' show wifiShareKindOf;
+import '../../share/wifi_share_sheets.dart' show WifiShareLabels, shareOnWifi;
+import '../file_actions/library_entry_media_item.dart'
+    show localVideoItemOfMedia, mediaItemOfLibraryEntry, resolveFileEntryForMedia;
 import '../files/library_store_providers.dart';
 import '../library_actions.dart';
 import '../library_format.dart';
@@ -91,37 +98,85 @@ class HomeVideoPlaylistActions {
     await ref.read(libraryControllerProvider.notifier).deleteVideoPlaylist(name);
   }
 
-  /// The More menu of a video playlist row or card: Play, Shuffle, Rename and Delete.
-  Widget menu(VideoPlaylistSummary videoPlaylist) => DovoMenuIconTrigger(
-        icon: DovoIcons.more,
-        tooltip: 'More',
-        entries: [
-          DovoMenuItem(
-            label: 'Play',
-            icon: DovoIcons.play,
-            enabled: videoPlaylist.itemCount > 0,
-            onTap: () => play(videoPlaylist.name),
-          ),
-          DovoMenuItem(
-            label: 'Shuffle',
-            icon: DovoIcons.shuffle,
-            enabled: videoPlaylist.itemCount > 1,
-            onTap: () => play(videoPlaylist.name, shuffle: true),
-          ),
-          const DovoMenuDivider(),
-          DovoMenuItem(
-            label: 'Rename',
-            icon: DovoIcons.edit,
-            onTap: () => rename(videoPlaylist.name),
-          ),
-          DovoMenuItem(
-            label: 'Delete',
-            icon: DovoIcons.delete,
-            destructive: true,
-            onTap: () => delete(videoPlaylist.name),
-          ),
-        ],
+  /// Local, Wi-Fi-shareable [MediaItem]s of video playlist [name], in playlist order.
+  List<MediaItem> wifiShareableItems(String name) {
+    final store = ref.read(libraryStoreProvider);
+    final repo = ref.read(libraryRepositoryProvider);
+    final raw = ref.read(libraryControllerProvider.notifier).videoPlaylistItems(name);
+    final result = <MediaItem>[];
+    for (final media in raw) {
+      final entry = resolveFileEntryForMedia(store, repo, media);
+      final liveEntry = entry != null && !entry.isTrashed ? entry : null;
+      final MediaItem? item;
+      if (liveEntry != null && store != null) {
+        final livePath = store.paths.entryFile(liveEntry.id, liveEntry.displayName);
+        item = mediaItemOfLibraryEntry(liveEntry, livePath);
+      } else if (!media.isRemote && LibraryRepository.mediaExists(media)) {
+        item = localVideoItemOfMedia(media);
+      } else {
+        item = null;
+      }
+      if (item != null && wifiShareKindOf(item) != null) result.add(item);
+    }
+    return result;
+  }
+
+  /// Shares all local videos in video playlist [name] over Wi-Fi as a single set.
+  Future<void> sharePlaylistOnWifi(String name) async {
+    final shareable = wifiShareableItems(name);
+    if (shareable.isEmpty) {
+      DovoToast.show(
+        context,
+        'Only videos stored on this device can be shared on Wi-Fi.',
+        icon: DovoIcons.info,
       );
+      return;
+    }
+    await shareOnWifi(context, ref, shareable, title: name);
+  }
+
+  /// The More menu of a video playlist row or card: Play, Shuffle, Share on Wi-Fi, Rename and Delete.
+  Widget menu(VideoPlaylistSummary videoPlaylist) {
+    final offerWifi = wifiShareOffered(ref);
+    final hasWifiItems = offerWifi && wifiShareableItems(videoPlaylist.name).isNotEmpty;
+    return DovoMenuIconTrigger(
+      icon: DovoIcons.more,
+      tooltip: 'More',
+      entries: [
+        DovoMenuItem(
+          label: 'Play',
+          icon: DovoIcons.play,
+          enabled: videoPlaylist.itemCount > 0,
+          onTap: () => play(videoPlaylist.name),
+        ),
+        DovoMenuItem(
+          label: 'Shuffle',
+          icon: DovoIcons.shuffle,
+          enabled: videoPlaylist.itemCount > 1,
+          onTap: () => play(videoPlaylist.name, shuffle: true),
+        ),
+        if (offerWifi)
+          DovoMenuItem(
+            label: WifiShareLabels.share,
+            icon: DovoIcons.network,
+            enabled: hasWifiItems,
+            onTap: () => unawaited(sharePlaylistOnWifi(videoPlaylist.name)),
+          ),
+        const DovoMenuDivider(),
+        DovoMenuItem(
+          label: 'Rename',
+          icon: DovoIcons.edit,
+          onTap: () => rename(videoPlaylist.name),
+        ),
+        DovoMenuItem(
+          label: 'Delete',
+          icon: DovoIcons.delete,
+          destructive: true,
+          onTap: () => delete(videoPlaylist.name),
+        ),
+      ],
+    );
+  }
 
   /// The card of [videoPlaylist] with its menu.
   Widget card(VideoPlaylistSummary videoPlaylist) {

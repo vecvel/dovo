@@ -114,13 +114,13 @@ final class FileInfo {
   String toString() => 'FileInfo(${kind.name})';
 }
 
-/// One Dovo folder offered by Copy to… and Move to….
+/// One Dovo destination offered by Copy to… and Move to… ([id] null is the Library root).
 final class FolderChoice {
   /// A choice.
   const FolderChoice({required this.id, required this.name, required this.path, required this.depth});
 
-  /// The folder.
-  final FolderId id;
+  /// The folder, or null for the Library root.
+  final FolderId? id;
 
   /// Its name.
   final String name;
@@ -253,8 +253,9 @@ final class LibraryFileActions {
     return store.write((w, now) => w.renameEntry(id, name, now: now));
   }
 
-  /// Copies [ids] into [folder] as new entries (Copy to…), in one write; returns the copies.
-  Future<List<FileEntry>> copyTo(List<EntryId> ids, FolderId folder) =>
+  /// Copies [ids] into [folder] (null: Library root) as new entries (Copy to…), in one write;
+  /// returns the copies.
+  Future<List<FileEntry>> copyTo(List<EntryId> ids, FolderId? folder) =>
       store.write((w, now) => [for (final id in ids) w.copyEntry(id, folder, now: now)]);
 
   /// Replaces the file of the Dovo folder entry [id] with the finished file at [sourcePath]
@@ -271,8 +272,8 @@ final class LibraryFileActions {
     return store.write((w, now) => w.replaceEntryFile(id, sourcePath, quickHash: hash, pageCount: pageCount, now: now));
   }
 
-  /// Moves [ids] into [folder] (Move to…) in one transaction.
-  Future<void> moveTo(List<EntryId> ids, FolderId folder) => store.write((w, now) => w.moveEntries(ids, folder, now: now));
+  /// Moves [ids] into [folder] (null: Library root) in one transaction.
+  Future<void> moveTo(List<EntryId> ids, FolderId? folder) => store.write((w, now) => w.moveEntries(ids, folder, now: now));
 
   /// Whether every one of [ids] is a favourite.
   bool allFavourite(Iterable<EntryId> ids) {
@@ -329,7 +330,10 @@ final class LibraryFileActions {
         }
         return a.$2.length.compareTo(b.$2.length);
       });
-    return [for (final (f, path) in choices) FolderChoice(id: f.id, name: f.name, path: path, depth: path.length - 1)];
+    return [
+      const FolderChoice(id: null, name: 'Library', path: ['Library'], depth: 0),
+      for (final (f, path) in choices) FolderChoice(id: f.id, name: f.name, path: path, depth: path.length - 1),
+    ];
   }
 
   /// File info for [item]: from library.db for a library file, from the item otherwise.
@@ -337,7 +341,7 @@ final class LibraryFileActions {
     final e = liveEntry(item.id);
     if (e == null) return itemInfo(item);
     final meta = store.reader.meta(e.id);
-    final folders = store.reader.pathOf(e.folderId);
+    final folders = e.folderId == null ? const <LibraryFolder>[] : store.reader.pathOf(e.folderId!);
     return FileInfo(
       name: e.displayName,
       kind: e.kind,
@@ -354,7 +358,7 @@ final class LibraryFileActions {
       frameRate: meta?.fps,
       camera: meta?.camera,
       source: e.sourceHint,
-      folderPath: [for (final f in folders) f.name],
+      folderPath: folders.isEmpty ? const ['Library'] : [for (final f in folders) f.name],
       isFavourite: e.isFavourite,
       readOnly: false,
     );

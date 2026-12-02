@@ -53,6 +53,7 @@ class DovoBadge extends StatelessWidget {
                 height: 1.3,
                 letterSpacing: 0.1,
                 color: fg,
+                decoration: TextDecoration.none,
               ),
             ),
           ),

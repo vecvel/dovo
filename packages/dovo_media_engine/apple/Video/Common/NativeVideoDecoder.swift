@@ -60,32 +60,61 @@ protocol NativeVideoDecoder: AnyObject {
 enum NativeVideoDecoders {
   typealias Factory = (MediaTrack) -> NativeVideoDecoder?
 
+  /// Video for Windows tracks: the FourCC and codec data are in a BITMAPINFOHEADER.
+  static let vfwCodecId = "V_MS/VFW/FOURCC"
+
   static let factories: [String: Factory] = [
-    "V_MPEG2": { Mpeg2VideoDecoder(track: $0) },
-    "V_MPEG1": { Mpeg2VideoDecoder(track: $0) },
-    "V_THEORA": { TheoraDecoder(track: $0) },
-    "V_QUICKTIME/VP31": { TheoraDecoder.vp31(track: $0, width: $0.width, height: $0.height) },
-    "V_VP8": { Vp8Decoder(track: $0) },
-    "V_VP9": { Vp9Decoder(track: $0) },
-    VfwBitmapHeader.codecId: VfwVideoDecoders.make,
-    "V_MPEG4/ISO/ASP": { Mpeg4VisualDecoder(track: $0) },
-    "V_MPEG4/ISO/SP": { Mpeg4VisualDecoder(track: $0) },
-    "V_MPEG4/ISO/AP": { Mpeg4VisualDecoder(track: $0) },
-    "V_H263": { Mpeg4VideoDecoder(syntax: .h263, config: nil, defaultDurationNs: $0.defaultDurationNs) },
-    "V_FLV1": { Mpeg4VideoDecoder(syntax: .flash, config: nil, defaultDurationNs: $0.defaultDurationNs) },
-    "V_MJPEG": { MotionJpegDecoder(track: $0) },
-    // VC-1 Advanced profile elementary streams (MPEG-2 TS, MP4 `vc-1`, MXF): in-band sequence and
-    // entry-point headers, the configuration record's when the container has one.
-    "V_VC1": { Vc1Decoder(advanced: true, extraData: $0.codecPrivate ?? Data(), width: $0.width, height: $0.height,
-                          frameDurationNs: $0.defaultDurationNs) },
+    "V_MPEG2": { CoreVideoDecoder(track: $0) },
+    "V_MPEG1": { CoreVideoDecoder(track: $0) },
+    "V_THEORA": { CoreVideoDecoder(track: $0) },
+    "V_QUICKTIME/VP31": { CoreVideoDecoder(track: $0) },
+    "V_VP8": { CoreVideoDecoder(track: $0) },
+    "V_VP9": { CoreVideoDecoder(track: $0) },
+    vfwCodecId: { CoreVideoDecoder(track: $0) },
+    "V_MPEG4/ISO/ASP": { CoreVideoDecoder(track: $0) },
+    "V_MPEG4/ISO/SP": { CoreVideoDecoder(track: $0) },
+    "V_MPEG4/ISO/AP": { CoreVideoDecoder(track: $0) },
+    "V_H263": { CoreVideoDecoder(track: $0) },
+    "V_FLV1": { CoreVideoDecoder(track: $0) },
+    "V_MJPEG": { CoreVideoDecoder(track: $0) },
+    "V_VC1": { CoreVideoDecoder(track: $0) },
+    "V_FFV1": { CoreVideoDecoder(track: $0) },
+    "V_CINEFORM": { CoreVideoDecoder(track: $0) },
+    "V_CFHD": { CoreVideoDecoder(track: $0) },
+    "V_DV": { CoreVideoDecoder(track: $0) },
+    "V_BINK": { CoreVideoDecoder(track: $0) },
+    "V_SMACKER": { CoreVideoDecoder(track: $0) },
   ]
+
+  /// Upper-cased QuickTime sample-entry FourCCs handled by the Rust classic/pro/lossless decoders.
+  static let classicQuickTimeTags: Set<String> = [
+    "CVID", "IV31", "IV32", "IV41", "IV50", "MSVC", "CRAM", "WHAM", "MRLE", "WRLE",
+    "RLE ", "SMC ", "RPZA", "AZPR", "SVQ1", "SVQI", "SVQ3",
+    "DVSD", "DVHD", "DVSL", "DV25", "DV50", "DVH1", "CDVC", "CDVH", "CDV5",
+    "DVC ", "DVCS", "DVIS", "PDVC", "SL25", "SLDV", "DVCP", "DVPP", "DV5N",
+    "DV5P", "DVH2", "DVH3", "DVH4", "DVH5", "DVH6", "DVHQ", "DVHP", "DV1N",
+    "DV1P", "AVDV", "AVD1", "AVDN", "AVDH",
+    "FFV1", "HFYU", "FFVH", "CFHD",
+    "ULRA", "ULRG", "ULY0", "ULY2", "ULY4", "ULH0", "ULH2", "ULH4", "UQY0",
+    "UQY2", "UQY4", "UQRG", "UQRA", "UMY2", "UMH2", "UMY4", "UMH4", "UMRG", "UMRA",
+    "MAGY", "M8RG", "M8RA", "M8G0", "M8Y0", "M8Y2", "M8Y4", "M8YA", "M0RG",
+    "M0RA", "M0G0", "M0Y0", "M0Y2", "M0Y4", "M2RG", "M2RA",
+  ]
+
+  private static func isClassicQuickTime(_ track: MediaTrack) -> Bool {
+    guard track.codecId.hasPrefix("V_QUICKTIME/") else { return false }
+    let tag = String(track.codecId.dropFirst("V_QUICKTIME/".count)).uppercased()
+    return classicQuickTimeTags.contains(tag)
+  }
 
   /// A software decoder for [track], or nil when there is none (the hardware path or libmpv plays it).
   static func make(for track: MediaTrack) -> NativeVideoDecoder? {
     #if canImport(Dav1d)
     if track.codecId == "V_AV1" { return Dav1dVideoDecoder(track: track) }
     #endif
-    return (factories[track.codecId] ?? RealMediaCodecs.video[track.codecId])?(track)
+    if let decoder = (factories[track.codecId] ?? RealMediaCodecs.video[track.codecId])?(track) { return decoder }
+    if isClassicQuickTime(track) { return CoreVideoDecoder(track: track) }
+    return nil
   }
 
   /// Whether [track] has a software decoder.
@@ -96,9 +125,10 @@ enum NativeVideoDecoders {
     // Encrypted or otherwise unreadable frames decode to noise.
     guard !track.unsupportedEncoding else { return false }
     if RealMediaCodecs.video[track.codecId] != nil { return true }
+    if isClassicQuickTime(track) { return true }
     guard factories[track.codecId] != nil else { return false }
-    // VFW tracks carry many FourCCs; only those with a decoder count.
-    return track.codecId != VfwBitmapHeader.codecId || VfwVideoDecoders.handles(track)
+    // VFW tracks carry many FourCCs; only those the engine core opens a decoder for count.
+    return track.codecId != vfwCodecId || CoreVideoDecoder(track: track) != nil
   }
 }
 

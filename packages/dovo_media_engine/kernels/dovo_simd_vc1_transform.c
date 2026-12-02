@@ -12,7 +12,7 @@
 
 #include "dovo_simd_vc1.h"
 
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
 #include <arm_neon.h>
 typedef int32x4_t V;
 #define VADD(a, b) vaddq_s32((a), (b))
@@ -184,7 +184,7 @@ static inline void legacyCol8(const V *s, V *o) {
 
 __attribute__((unused)) static inline uint8_t clampByte(int32_t v) { return (uint8_t)(v < 0 ? 0 : (v > 255 ? 255 : v)); }
 
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
 
 // MARK: - NEON data movement
 

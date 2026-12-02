@@ -212,9 +212,6 @@ double homeMediaCardWidth(double width) {
   return homeCardCellWidth(width, homeAdaptiveColumns(width));
 }
 
-/// How many columns the expanded (Show all) grid uses in [width]: the Videos tab's.
-int homeMediaGridColumns(double width) => homeAdaptiveColumns(width);
-
 /// Continue watching collapsed: one horizontal, scrollable row of equal-height cards. The row is
 /// clipped to its column at the sides (it never paints under a neighbouring column) but not above
 /// or below, so a card's focus ring is never cut.
@@ -262,41 +259,4 @@ class _SidesClipper extends CustomClipper<Rect> {
 
   @override
   bool shouldReclip(_SidesClipper oldClipper) => false;
-}
-
-/// Continue watching expanded: the cards as a grid, each row of equal height.
-class HomeMediaCardGrid extends StatelessWidget {
-  /// A grid of [children].
-  const HomeMediaCardGrid({super.key, required this.children});
-
-  /// The cards.
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final columns = homeMediaGridColumns(constraints.maxWidth);
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var start = 0; start < children.length; start += columns) ...[
-              if (start > 0) const SizedBox(height: homeMediaCardGap),
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (var i = 0; i < columns; i++) ...[
-                      if (i > 0) const SizedBox(width: homeMediaCardGap),
-                      Expanded(child: start + i < children.length ? children[start + i] : const SizedBox.shrink()),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ],
-        );
-      },
-    );
-  }
 }

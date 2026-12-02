@@ -40,7 +40,7 @@ LibraryFolder folderFromRow(Row row) => LibraryFolder(
 /// The entry of an `entries` row.
 FileEntry entryFromRow(Row row) => FileEntry.stored(
       id: EntryId.parse(row['id'] as String),
-      folderId: FolderId.parse(row['folder_id'] as String),
+      folderId: switch (row['folder_id']) { final String f => FolderId.parse(f), _ => null },
       displayName: row['display_name'] as String,
       kindCode: row['kind'] as String,
       subKind: row['sub_kind'] as String?,

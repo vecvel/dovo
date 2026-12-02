@@ -32,7 +32,9 @@ class _TestServer {
   /// Per-connection pacing: `null` sends as fast as possible.
   int? downChunkBytes;
   Duration downChunkDelay = Duration.zero;
-  int? upChunkDelayMs;
+  /// Upload pacing in bytes per second (`null` reads as fast as possible). Paced by bytes, not per
+  /// chunk: loopback hands over chunks of very different sizes.
+  int? upBytesPerSecond;
 
   /// Status for `/__down` requests with more than zero bytes.
   int downStatus = 200;
@@ -103,8 +105,8 @@ class _TestServer {
   Future<void> _up(HttpRequest request) async {
     await for (final chunk in request) {
       bytesReceived += chunk.length;
-      final delay = upChunkDelayMs;
-      if (delay != null) await Future<void>.delayed(Duration(milliseconds: delay));
+      final rate = upBytesPerSecond;
+      if (rate != null) await Future<void>.delayed(Duration(microseconds: chunk.length * 1000000 ~/ rate));
     }
     request.response.headers.set('cf-meta-colo', 'TST');
     await request.response.close();
@@ -294,7 +296,7 @@ void main() {
         stallTimeout: Duration(seconds: 3),
       );
       final fast = (await _collect(SpeedTestService(base: server.base, config: config).run())).last.result!;
-      server.upChunkDelayMs = 20;
+      server.upBytesPerSecond = 2 * _mb; // 16 Mbps, far below the unpaced loopback rate
       final slow = (await _collect(SpeedTestService(base: server.base, config: config).run())).last.result!;
       expect(slow.uploadMbps, lessThan(fast.uploadMbps / 2));
       expect(slow.uploadMbps, greaterThan(0));

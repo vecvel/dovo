@@ -14,8 +14,12 @@ class MediaPickerException implements Exception {
   String toString() => message;
 }
 
+/// Test override for [canPickFolders]; null uses the real platform capability.
+@visibleForTesting
+bool? canPickFoldersOverride;
+
 /// Whether [pickFolderPath] can show a folder picker on this platform (desktop only).
-bool get canPickFolders => PlatformBridge.supportsDirectoryPicking;
+bool get canPickFolders => canPickFoldersOverride ?? PlatformBridge.supportsDirectoryPicking;
 
 /// Lets the user pick files of any supported kind and returns their paths; empty when cancelled.
 /// Does not copy files into the app container. Throws [MediaPickerException].

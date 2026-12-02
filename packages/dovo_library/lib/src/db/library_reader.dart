@@ -40,9 +40,11 @@ enum EntrySortKey {
 
 /// Which live entries a page holds.
 final class EntryQuery {
-  /// A query. [folderId] null means the whole library; [kinds] null means every kind.
+  /// A query. [folderId] null and [rootOnly] false means the whole library; [rootOnly] true selects
+  /// only entries directly at the Library root (`folder_id IS NULL`); [kinds] null means every kind.
   const EntryQuery({
     this.folderId,
+    this.rootOnly = false,
     this.kinds,
     this.subKind,
     this.favouritesOnly = false,
@@ -55,6 +57,9 @@ final class EntryQuery {
 
   /// Only entries of this folder (not its subfolders).
   final FolderId? folderId;
+
+  /// Only entries directly at the Library root (`folder_id IS NULL`).
+  final bool rootOnly;
 
   /// Only these kinds; [FileKind.other] also matches kinds this build doesn't know.
   final Set<FileKind>? kinds;
@@ -118,8 +123,8 @@ final class ImportJob {
   /// A description of the source the import pipeline can resume from (never logged).
   final String? sourceDescription;
 
-  /// The target folder.
-  final FolderId targetFolder;
+  /// The target folder, or null for the Library root.
+  final FolderId? targetFolder;
 
   /// Expected bytes (0 when unknown).
   final int bytesTotal;
@@ -285,7 +290,9 @@ final class LibraryReader {
   (String, List<Object?>) _where(EntryQuery q) {
     final clauses = <String>['trashed_at IS NULL'];
     final args = <Object?>[];
-    if (q.folderId case final folder?) {
+    if (q.rootOnly) {
+      clauses.add('folder_id IS NULL');
+    } else if (q.folderId case final folder?) {
       clauses.add('folder_id = ?');
       args.add(folder.value);
     }
@@ -434,8 +441,8 @@ final class LibraryReader {
     final seen = <FolderId>{root};
     for (var i = 0; i < out.length; i++) {
       final rows = trashedAt == null
-          ? db.select('SELECT id FROM folders WHERE parent_id = ?', [out[i].value])
-          : db.select('SELECT id FROM folders WHERE parent_id = ? AND trashed_at = ?', [out[i].value, msOf(trashedAt)]);
+          ? db.select('SELECT id FROM folders WHERE parent_id = ? ORDER BY id ASC', [out[i].value])
+          : db.select('SELECT id FROM folders WHERE parent_id = ? AND trashed_at = ? ORDER BY id ASC', [out[i].value, msOf(trashedAt)]);
       for (final row in rows) {
         final id = FolderId.parse(row['id'] as String);
         if (seen.add(id)) out.add(id);
@@ -513,7 +520,7 @@ final class LibraryReader {
           ImportJob(
             id: row['id'] as String,
             sourceDescription: row['source_desc'] as String?,
-            targetFolder: FolderId.parse(row['target_folder'] as String),
+            targetFolder: switch (row['target_folder']) { final String f => FolderId.parse(f), _ => null },
             bytesTotal: row['bytes_total'] as int? ?? 0,
             bytesDone: row['bytes_done'] as int? ?? 0,
             state: ImportJobState.decode(row['state'] as String?),

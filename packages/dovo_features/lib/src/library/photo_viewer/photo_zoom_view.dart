@@ -42,6 +42,7 @@ class PhotoZoomView extends StatefulWidget {
     this.onZoomChanged,
     this.onPinchChanged,
     this.onTap,
+    this.onLongPress,
     this.fullResolution = true,
     this.quarterTurns = 0,
   });
@@ -61,6 +62,9 @@ class PhotoZoomView extends StatefulWidget {
 
   /// A single tap.
   final VoidCallback? onTap;
+
+  /// A long press on the photo (used to play Live Photos on iOS).
+  final VoidCallback? onLongPress;
 
   /// Whether the full-resolution layer may load once zoomed.
   final bool fullResolution;
@@ -305,6 +309,7 @@ class PhotoZoomViewState extends State<PhotoZoomView> with SingleTickerProviderS
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
+        onLongPress: widget.onLongPress,
         onDoubleTapDown: (d) => _doubleTapAt = d.localPosition,
         onDoubleTap: toggleZoom,
         child: Listener(

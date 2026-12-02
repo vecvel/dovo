@@ -154,7 +154,7 @@ MediaRef? _playingLocalMedia(WidgetRef ref) {
 /// the library is open.
 bool canSaveToDovoFolder(WidgetRef ref) => ref.read(importServiceProvider) != null && saveableCurrentMedia(ref) != null;
 
-/// Copies the playing file into [target] (`Imported` when null) with `sourceHint = player`. The
+/// Copies the playing file into [target] (Library root when null) with `sourceHint = player`. The
 /// file itself is only read (rule 27); a file already in the library is not copied twice. Shows
 /// a toast with the outcome and returns the entry (new or existing), or null.
 Future<FileEntry?> saveToDovoFolder(BuildContext context, WidgetRef ref, {FolderId? target}) async {
@@ -315,7 +315,7 @@ final class SystemOpenInCopyRoots {
 /// user's own `Documents/Inbox` folder on a desktop is only read, never removed.
 bool isSystemOpenInCopy(String path) => SystemOpenInCopyRoots.current.contains(path);
 
-/// Opens [media] for viewing when it is a photo or a document: imports it into `Imported`
+/// Opens [media] for viewing when it is a photo or a document: imports it into Library root
 /// (`sourceHint = openWith`) and calls [openEntry] with the new entry, or with the entry already
 /// in the library for the same content. Returns false (the player takes it, as in 1.1) for
 /// videos, audio, streams, `dovo://` links and unknown types, and when [imports] is null.

@@ -189,7 +189,9 @@ enum MediaReaders {
     // MXF, Windows recordings, raw video streams and the audio formats AVPlayer doesn't play.
     "mxf", "wtv", "dvr-ms", "h264", "264", "avc", "h265", "hevc", "265", "vvc", "266", "ivf", "obu", "y4m", "m2v", "mpv",
     "vc1", "rcv", "h263", "263",
+    "dv", "dif", "bik", "bk2", "smk",
     "dts", "dtshd", "mlp", "thd", "w64", "rf64", "bw64",
+    "amr", "awb", "ape", "tta", "wv", "mpc", "dsf", "dff",
     "rm", "rmvb", "ra",
   ]
 
@@ -204,7 +206,7 @@ enum MediaReaders {
   /// A local file or an http(s) link with one of [extensions], or a disc: an `.iso` image, a
   /// Blu-ray `index.bdmv`, or a local folder (a disc root, its BDMV or VIDEO_TS folder).
   static func isCandidate(_ url: URL) -> Bool {
-    (extensions.contains(url.pathExtension.lowercased()) && isReadable(url)) || DiscLocation.isCandidate(url)
+    (extensions.contains(url.pathExtension.lowercased()) && isReadable(url)) || CoreMediaReader.isDiscCandidate(url)
   }
 
   /// A local file or an http(s) link with one of [fallbackExtensions].
@@ -227,21 +229,12 @@ enum MediaReaders {
     if url.pathExtension.lowercased() == "dovomerge" {
       return ArchiveSequenceReader.openManifest(at: url)
     }
-    if DiscLocation.isCandidate(url) {
-      guard let disc = DiscLocation.find(url) else {
-        // An `.iso` without a disc on it, or a folder that holds none.
-        return nil
-      }
-      switch disc.kind {
-      case .bluRay: return try BluRayPlaylistReader(disc: BluRayDisc.open(disc))
-      case .dvd: return try DvdDiscReader.open(disc)
-      }
+    if CoreMediaReader.isDiscCandidate(url) {
+      return try CoreMediaReader.openDisc(url)
     }
     guard let source = ByteSources.open(url) else { return nil }
     let reopen: (() -> MediaByteSource?)? = url.isFileURL ? { ByteSources.open(url) } : nil
-    let reader = open(source, extension: url.pathExtension.lowercased(), reopen: reopen)
-    if let ps = reader as? MpegPsDemuxer, let palette = MpegPsDemuxer.discPalette(forVob: url) { ps.useDiscPalette(palette) }
-    return reader
+    return open(source, extension: url.pathExtension.lowercased(), reopen: reopen)
   }
 
   /// The reader for [source]: by its first bytes, with [ext] breaking ties (MPEG-TS has no magic
@@ -249,27 +242,34 @@ enum MediaReaders {
   static func open(_ source: MediaByteSource, extension ext: String = "", reopen: (() -> MediaByteSource?)? = nil) -> MediaReader? {
     guard let head = source.read(0, Int(min(source.size, 1024))) else { return nil }
     switch sniff([UInt8](head)) {
-    case .matroska: return MkvDemuxer(source: source)
-    case .mpegTs: return MpegTsDemuxer(source: source)
-    case .mpegPs: return MpegPsDemuxer(source: source)
-    case .avi: return AviDemuxer(source: source)
-    case .flv: return FlvDemuxer(source: source)
-    case .ogg: return OggDemuxer(source: source)
-    case .asf: return AsfDemuxer(source: source)
-    case .mp4: return Mp4Demuxer(source: source)
-    case .mxf: return MxfDemuxer(source: source)
-    case .wtv: return WtvDemuxer(source: source)
-    case .elementary, .audioFile: return ElementaryStreams.open(source, extension: ext, reopen: reopen)
-    case .realMedia: return RealMediaDemuxer(source: source)
+    case .matroska: return CoreMediaReader.open(source, container: .matroska, extension: ext, reopen: reopen)
+    case .mpegTs: return CoreMediaReader.open(source, container: .mpegTs, extension: ext, reopen: reopen)
+    case .mpegPs: return CoreMediaReader.open(source, container: .mpegPs, extension: ext, reopen: reopen)
+    case .avi: return CoreMediaReader.open(source, container: .avi, extension: ext, reopen: reopen)
+    case .flv: return CoreMediaReader.open(source, container: .flv, extension: ext, reopen: reopen)
+    case .ogg: return CoreMediaReader.open(source, container: .ogg, extension: ext, reopen: reopen)
+    case .asf: return CoreMediaReader.open(source, container: .asf, extension: ext, reopen: reopen)
+    case .mp4: return CoreMediaReader.open(source, container: .mp4, extension: ext, reopen: reopen)
+    case .mxf: return CoreMediaReader.open(source, container: .mxf, extension: ext, reopen: reopen)
+    case .wtv: return CoreMediaReader.open(source, container: .wtv, extension: ext, reopen: reopen)
+    case .elementary:
+      return CoreMediaReader.open(source, container: .elementary, extension: ext, reopen: reopen)
+    case .audioFile:
+      return CoreMediaReader.open(source, container: .audioFile, extension: ext, reopen: reopen)
+    case .realMedia: return CoreMediaReader.open(source, container: .realMedia, extension: ext, reopen: reopen)
     case nil:
       // A transport stream that starts mid-packet resyncs inside the reader.
-      if ["ts", "m2ts", "mts", "m2t", "tsv"].contains(ext) { return MpegTsDemuxer(source: source) }
+      if ["ts", "m2ts", "mts", "m2t", "tsv"].contains(ext) {
+        return CoreMediaReader.open(source, container: .mpegTs, extension: ext, reopen: reopen)
+      }
       // A program stream whose first pack isn't at offset 0 (the reader finds it).
-      if ["mpg", "mpeg", "vob", "m2p"].contains(ext) { return MpegPsDemuxer(source: source) }
+      if ["mpg", "mpeg", "vob", "m2p"].contains(ext) {
+        return CoreMediaReader.open(source, container: .mpegPs, extension: ext, reopen: reopen)
+      }
       // MXF with a run-in before its header partition.
-      if ext == "mxf" { return MxfDemuxer(source: source) }
+      if ext == "mxf" { return CoreMediaReader.open(source, container: .mxf, extension: ext, reopen: reopen) }
       // Raw streams and plain audio files have no common signature: each format checks its own.
-      return ElementaryStreams.open(source, extension: ext, reopen: reopen)
+      return CoreMediaReader.open(source, container: .elementary, extension: ext, reopen: reopen)
     }
   }
 
@@ -282,20 +282,21 @@ enum MediaReaders {
     if at(0, Array("RIFF".utf8)), at(8, Array("AVI ".utf8)) || at(8, Array("AVIX".utf8)) { return .avi }
     if at(0, Array("FLV".utf8)), head.count > 3, head[3] == 1 { return .flv }
     if at(0, Array("OggS".utf8)) { return .ogg }
-    if at(0, AsfDemuxer.headerGuid) { return .asf }
+    if at(0, [0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11, 0xA6, 0xD9, 0x00, 0xAA, 0x00, 0x62, 0xCE, 0x6C]) { return .asf }
     if at(0, [0x00, 0x00, 0x01, 0xBA]) { return .mpegPs }
-    if at(0, MxfDemuxer.partitionPrefix) { return .mxf }
-    if at(0, WtvDemuxer.signature) { return .wtv }
+    if at(0, [0x06, 0x0E, 0x2B, 0x34, 0x02, 0x05, 0x01, 0x01, 0x0D, 0x01, 0x02, 0x01, 0x01, 0x02]) { return .mxf }
+    if at(0, [0xB7, 0xD8, 0x00, 0x20, 0x37, 0x49, 0xDA, 0x11, 0xA6, 0x4E, 0x00, 0x07, 0xE9, 0x5E, 0xAD, 0x8D]) { return .wtv }
     if ["RIFF", "RF64", "BW64"].contains(where: { at(0, Array($0.utf8)) }), at(8, Array("WAVE".utf8)) { return .audioFile }
     if at(0, Array("FORM".utf8)), at(8, Array("AIFF".utf8)) || at(8, Array("AIFC".utf8)) { return .audioFile }
     if at(0, Array("caff".utf8)) || at(0, Array("riff".utf8)) { return .audioFile }
-    if ["fLaC", "DKIF", "YUV4MPEG2 "].contains(where: { at(0, Array($0.utf8)) }) { return .elementary }
+    if ["fLaC", "DKIF", "YUV4MPEG2 ", "BIK", "KB2", "SMK2", "SMK4", "#!AMR", "MAC ", "TTA1", "DSD ", "wvpk", "MP+", "MPCK"].contains(where: { at(0, Array($0.utf8)) }) { return .elementary }
+    if at(0, Array("FRM8".utf8)), at(12, Array("DSD ".utf8)) { return .elementary }
     if at(0, Array(".RMF".utf8)) || at(0, Array(".RMP".utf8)) || at(0, [0x2E, 0x72, 0x61, 0xFD]) { return .realMedia }
     // ISO base media / QuickTime: a known box type in the first box header.
     if head.count >= 8, ["ftyp", "moov", "mdat", "free", "wide", "skip", "pnot", "styp", "sidx"].contains(where: { at(4, Array($0.utf8)) }) {
       return .mp4
     }
-    if MpegTsDemuxer.packetLayout(head) != nil { return .mpegTs }
+    if CoreMediaReader.isTsLayout(head) { return .mpegTs }
     return nil
   }
 }

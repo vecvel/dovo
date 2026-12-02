@@ -5,7 +5,7 @@
 ///
 /// The app root overrides [storageContributorsProvider] with the contributors that exist on this
 /// platform (none on desktop, D-17).
-library dovo_features_storage;
+library;
 
 export 'src/tools/media_tool_format.dart' show formatDataSize;
 export 'src/tools/storage_usage.dart'

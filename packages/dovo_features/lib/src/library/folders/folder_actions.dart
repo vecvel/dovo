@@ -46,6 +46,34 @@ final class FolderPick {
   final FolderId? id;
 }
 
+/// Prompts for a folder name and creates a folder in [store] under [parent] (top level when null).
+/// Returns the created [FolderId], or null when cancelled or refused.
+Future<FolderId?> promptAndCreateDovoFolder(
+  BuildContext context,
+  LibraryStore store, {
+  FolderId? parent,
+}) async {
+  if (store.readOnly) return null;
+  final name = await showDovoPrompt(
+    context,
+    title: 'New folder',
+    hint: 'Folder name',
+    confirmLabel: 'Create',
+    prefixIcon: DovoIcons.folderAdd,
+    validator: validateLibraryName,
+  );
+  if (name == null) return null;
+  final trimmed = name.trim();
+  try {
+    return await store.write((w, now) => w.createFolder(trimmed, parent: parent, now: now));
+  } on LibraryWriteException catch (e) {
+    if (context.mounted) {
+      DovoToast.show(context, libraryWriteErrorMessage(e.error), kind: DovoToastKind.error, icon: DovoIcons.error);
+    }
+    return null;
+  }
+}
+
 /// Runs the Dovo folder operations against the store in [ref].
 final class DovoFolderActions {
   /// Actions for the widget at [context] reading the store through [ref].
@@ -78,17 +106,9 @@ final class DovoFolderActions {
 
   /// Asks for a name and creates a folder in [parent] (the top level when null).
   Future<FolderId?> createFolder(FolderId? parent) async {
-    final name = await showDovoPrompt(
-      context,
-      title: 'New folder',
-      hint: 'Folder name',
-      confirmLabel: 'Create',
-      prefixIcon: DovoIcons.folderAdd,
-      validator: validateLibraryName,
-    );
-    if (name == null) return null;
-    final trimmed = name.trim();
-    return _write((w, now) => w.createFolder(trimmed, parent: parent, now: now));
+    final store = _store;
+    if (store == null) return null;
+    return promptAndCreateDovoFolder(context, store, parent: parent);
   }
 
   /// Asks for a new name for [folder].
@@ -137,14 +157,14 @@ final class DovoFolderActions {
     await _write((w, now) => w.moveFolder(id, target, now: now));
   }
 
-  /// Asks where [entry] goes and moves it there.
+  /// Asks where [entry] goes and moves it there (including the Library root).
   Future<void> moveEntry(FileEntry entry) async {
     final store = _store;
     if (store == null) return;
-    final pick = await showFolderPicker(context, store, title: 'Move to', allowTopLevel: false, excluded: const {});
-    final target = pick?.id;
-    if (target == null || target == entry.folderId) return;
+    final pick = await showFolderPicker(context, store, title: 'Move to', allowTopLevel: true, excluded: const {});
+    if (pick == null || pick.id == entry.folderId) return;
     final id = entry.id;
+    final target = pick.id;
     await _write((w, now) => w.moveEntries([id], target, now: now));
   }
 
@@ -182,7 +202,7 @@ final class DovoFolderActions {
     await _write((w, now) => w.trashEntries([id], now: now));
   }
 
-  /// Restores [item] to its folder (or `Imported` when that folder is gone).
+  /// Restores [item] to its folder (or the Library root when that folder is gone).
   Future<void> restore(TrashedItem item) async {
     final id = item.id;
     final store = _store;
@@ -193,6 +213,89 @@ final class DovoFolderActions {
     } on LibraryWriteException catch (e) {
       _error(libraryWriteErrorMessage(e.error));
     }
+  }
+
+  /// Asks where [folders] and [entries] go and moves them together (subtrees of any moved folder
+  /// are excluded so cycles cannot be picked). Returns true when a move ran.
+  Future<bool> moveMultiple({
+    required List<LibraryFolder> folders,
+    required List<EntryId> entries,
+  }) async {
+    final store = _store;
+    if (store == null || (folders.isEmpty && entries.isEmpty)) return false;
+    final excluded = <FolderId>{
+      for (final f in folders) ...store.reader.subtreeFolderIds(f.id),
+    };
+    final pick = await showFolderPicker(
+      context,
+      store,
+      title: 'Move to',
+      allowTopLevel: true,
+      excluded: excluded,
+    );
+    if (pick == null) return false;
+    final target = pick.id;
+    final folderIds = [for (final f in folders) if (f.parentId != target) f.id];
+    final entryIds = List<EntryId>.of(entries);
+    if (folderIds.isEmpty && entryIds.isEmpty) return true;
+    final ok = await _write((w, now) {
+      for (final id in folderIds) {
+        w.moveFolder(id, target, now: now);
+      }
+      if (entryIds.isNotEmpty) {
+        w.moveEntries(entryIds, target, now: now);
+      }
+      return true;
+    });
+    return ok ?? false;
+  }
+
+  /// Asks once, then moves [folders] (with their contents) and [entries] to Recently deleted.
+  /// Returns true when confirmed and trashed.
+  Future<bool> deleteMultiple({
+    required List<LibraryFolder> folders,
+    required List<EntryId> entries,
+  }) async {
+    final total = folders.length + entries.length;
+    if (total == 0) return false;
+    final String title;
+    final String message;
+    if (folders.length == 1 && entries.isEmpty) {
+      title = 'Delete folder';
+      message = '"${folders.single.name}" and everything in it move to Recently deleted for 30 days.';
+    } else if (entries.isEmpty) {
+      title = 'Delete ${folders.length} folders';
+      message = 'These ${folders.length} folders and everything in them move to Recently deleted for 30 days.';
+    } else if (folders.isEmpty) {
+      title = total == 1 ? 'Delete file' : 'Delete $total files';
+      message = total == 1
+          ? 'This file moves to Recently deleted for 30 days.'
+          : 'These $total files move to Recently deleted for 30 days.';
+    } else {
+      title = 'Delete $total items';
+      message = 'These $total items (and everything inside selected folders) move to Recently deleted for 30 days.';
+    }
+    final ok = await showDovoConfirm(
+      context,
+      title: title,
+      message: message,
+      confirmLabel: 'Delete',
+      destructive: true,
+      icon: DovoIcons.delete,
+    );
+    if (!ok) return false;
+    final folderIds = [for (final f in folders) f.id];
+    final entryIds = List<EntryId>.of(entries);
+    return await _write((w, now) {
+          for (final id in folderIds) {
+            w.trashFolder(id, now: now);
+          }
+          if (entryIds.isNotEmpty) {
+            w.trashEntries(entryIds, now: now);
+          }
+          return true;
+        }) ??
+        false;
   }
 
   /// Asks, then removes everything in Recently deleted for good.
@@ -212,8 +315,8 @@ final class DovoFolderActions {
 
 /// Shows the live Dovo folders as a tree and returns the one picked (null when cancelled).
 ///
-/// [allowTopLevel] offers "Top level" (folders only; files always live in a folder); [excluded]
-/// folders (the moved folder's subtree) are not offered.
+/// [allowTopLevel] offers "Library" (top level); [excluded] folders (the moved folder's subtree)
+/// are not offered.
 Future<FolderPick?> showFolderPicker(
   BuildContext context,
   LibraryStore store, {
@@ -221,44 +324,63 @@ Future<FolderPick?> showFolderPicker(
   required bool allowTopLevel,
   required Set<FolderId> excluded,
 }) {
-  final rows = <(LibraryFolder, int)>[];
-  void walk(FolderId? parent, int depth) {
-    for (final f in store.reader.childFolders(parent)) {
-      if (excluded.contains(f.id)) continue;
-      rows.add((f, depth));
-      walk(f.id, depth + 1);
+  List<(LibraryFolder, int)> buildRows() {
+    final rows = <(LibraryFolder, int)>[];
+    void walk(FolderId? parent, int depth) {
+      for (final f in store.reader.childFolders(parent)) {
+        if (excluded.contains(f.id)) continue;
+        rows.add((f, depth));
+        walk(f.id, depth + 1);
+      }
     }
+
+    walk(null, 0);
+    return rows;
   }
 
-  walk(null, 0);
   return showDovoSheet<FolderPick>(
     context,
     title: title,
-    builder: (context) => ListView(
-      padding: EdgeInsets.zero,
-      shrinkWrap: true,
-      children: [
-        if (allowTopLevel)
-          _PickRow(
-            key: const ValueKey('folder-pick-top'),
-            label: 'Top level',
-            depth: 0,
-            icon: DovoIcons.home,
-            onTap: () => Navigator.of(context).pop(const FolderPick(null)),
-          ),
-        for (final (folder, depth) in rows)
-          _PickRow(
-            key: ValueKey('folder-pick-${folder.id.value}'),
-            label: folder.name,
-            depth: depth,
-            onTap: () => Navigator.of(context).pop(FolderPick(folder.id)),
-          ),
-        if (rows.isEmpty && !allowTopLevel)
-          const Padding(
-            padding: EdgeInsets.all(DovoSpacing.lg),
-            child: Text('Create a folder first.', style: DovoTextStyles.caption),
-          ),
-      ],
+    builder: (context) => StatefulBuilder(
+      builder: (sheetContext, setSheetState) {
+        final rows = buildRows();
+        return ListView(
+          padding: EdgeInsets.zero,
+          shrinkWrap: true,
+          children: [
+            if (!store.readOnly)
+              _PickRow(
+                key: const ValueKey('folder-pick-new'),
+                label: 'New folder',
+                depth: 0,
+                icon: DovoIcons.folderAdd,
+                onTap: () async {
+                  final created = await promptAndCreateDovoFolder(sheetContext, store);
+                  if (created != null && sheetContext.mounted) setSheetState(() {});
+                },
+              ),
+            if (allowTopLevel)
+              _PickRow(
+                key: const ValueKey('folder-pick-top'),
+                label: 'Library',
+                depth: 0,
+                onTap: () => Navigator.of(sheetContext).pop(const FolderPick(null)),
+              ),
+            for (final (folder, depth) in rows)
+              _PickRow(
+                key: ValueKey('folder-pick-${folder.id.value}'),
+                label: folder.name,
+                depth: depth,
+                onTap: () => Navigator.of(sheetContext).pop(FolderPick(folder.id)),
+              ),
+            if (rows.isEmpty && !allowTopLevel && store.readOnly)
+              const Padding(
+                padding: EdgeInsets.all(DovoSpacing.lg),
+                child: Text('No folders available.', style: DovoTextStyles.caption),
+              ),
+          ],
+        );
+      },
     ),
   );
 }

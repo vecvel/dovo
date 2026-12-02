@@ -248,7 +248,7 @@ void main() {
     final gone = await store.write((w, now) => w.createFolder('Gone', now: now));
     await store.write((w, now) => w.trashFolder(gone, now: now));
     final labels = [for (final c in actions.folderChoices()) c.label];
-    expect(labels, containsAllInOrder(['Album 9', 'Album 10', 'Imported', 'Trips', 'Trips › 2026']));
+    expect(labels, ['Library', 'Album 9', 'Album 10', 'Trips', 'Trips › 2026']);
     expect(labels, isNot(contains('Gone')));
     expect(actions.folderChoices().firstWhere((c) => c.name == '2026').depth, 1);
   });

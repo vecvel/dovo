@@ -27,7 +27,7 @@ String _snapshot(LibraryStore store) {
   }
   for (final e in store.reader.allEntries(includeTrashed: true)) {
     final file = File(store.paths.entryFile(e.id, e.displayName));
-    lines.add('E ${e.id.value} ${e.folderId.value} ${e.displayName} ${e.trashedAt?.millisecondsSinceEpoch} '
+    lines.add('E ${e.id.value} ${e.folderId?.value} ${e.displayName} ${e.trashedAt?.millisecondsSinceEpoch} '
         '${file.existsSync() ? file.readAsStringSync() : '<missing>'}');
   }
   for (final j in store.reader.importJobs()) {

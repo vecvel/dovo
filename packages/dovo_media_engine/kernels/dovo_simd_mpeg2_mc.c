@@ -9,7 +9,7 @@
 
 #include <string.h>
 
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
 #include <arm_neon.h>
 
 #endif
@@ -23,7 +23,7 @@ static inline uint8_t predOne(const uint8_t *s, ptrdiff_t stride, int hx, int hy
 
 // One loop per mode, so no row decides anything; w is 16 or 8 on the vector paths (the
 // decoder's luma and chroma blocks), anything else takes the sample loop.
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
 #define DOVO_MPEG2_ROWS(PRED16, PRED8, AVG)                                                             \
   if (w == 16) {                                                                                       \
     for (int r = 0; r < h; r++, src += stride, dst += dstStride) {                                     \
@@ -64,7 +64,7 @@ static inline uint8x8_t quad8(const uint8_t *s, ptrdiff_t stride) {
 
 void dovo_mpeg2_mc_u8(const uint8_t *src, ptrdiff_t stride, uint8_t *dst, ptrdiff_t dstStride, int w, int h, int hx,
                       int hy, int average) {
-#if defined(__ARM_NEON)
+#if defined(__aarch64__)
   if (average) {
     DOVO_MPEG2_MODE(1)
   } else {

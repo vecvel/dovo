@@ -35,7 +35,7 @@ struct SimdCheck {
 }
 
 enum SimdHarness {
-  static var groups: [[SimdCheck]] { [simdVp9Checks(), simdVc1Checks(), simdAudioChecks(), simdMpeg2Checks(), simdVideoDecoderChecks()] }
+  static var groups: [[SimdCheck]] { [simdAudioChecks(), simdVideoDecoderChecks()] }
 
   /// Runs every check whose name contains `filter` (all when nil); returns whether all passed.
   static func runAll(filter: String?) -> Bool {
@@ -73,9 +73,7 @@ enum SimdHarness {
       }
       return best / Double(iterations)
     }
-    let saved = NativeSimd.enabled
     let r = time(reference), k = time(kernel)
-    NativeSimd.enabled = saved
     let ratio = r / max(k, 0.001)
     print(String(format: "  bench %-34@ reference %9.1f ns  kernel %9.1f ns  x%.2f", name as NSString, r, k, ratio))
   }

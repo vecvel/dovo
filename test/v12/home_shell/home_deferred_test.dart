@@ -8,7 +8,7 @@
 // * the empty-state rule: every content type counts, so a library of photos alone isn't "empty".
 
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_features/src/library/home/recent_photos_tray.dart';
+import 'package:dovo_features/src/library/home/photos_tray.dart';
 import 'package:dovo_features/src/library/photos/photo_grid_item.dart';
 import 'package:dovo_features/src/library/photos/photo_masonry_layout.dart';
 import 'package:dovo_features/src/library/photos/photos_tab_providers.dart';
@@ -279,12 +279,12 @@ void main() {
     testWidgets('only photos: no empty state', (tester) async {
       final env = await _pump(
         tester,
-        _home(slots: HomeTabSlots(recentPhotos: (_) => const RecentPhotosTray())),
+        _home(slots: HomeTabSlots(photosTray: (_) => const PhotosTray())),
         seed: false,
         overrides: _photoOverrides(synthetic(3)),
       );
       expect(find.byKey(const ValueKey('home-empty-state')), findsNothing);
-      expect(find.byKey(const ValueKey('recent-photos-tray')), findsOneWidget);
+      expect(find.byKey(const ValueKey('photos-tray')), findsOneWidget);
       await finishHome(tester, env);
     });
 

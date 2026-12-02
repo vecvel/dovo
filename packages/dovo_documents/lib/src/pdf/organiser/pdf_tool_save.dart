@@ -3,7 +3,7 @@
 // Where the results of the PDF page tools go (HOM plan §8.5, G-H6, ARCH v1.2 §9.3 and rule 27):
 // a tool writes into an app-owned staging folder, then the result is imported into the library as
 // a NEW file next to the original (its Dovo folder; linked and incoming files go to
-// `Imported`), named `Report (edited).pdf`, `Report (pages 1–3).pdf`, `Report (merged).pdf`. The
+// Library root), named `Report (edited).pdf`, `Report (pages 1–3).pdf`, `Report (merged).pdf`. The
 // original is never modified. "Replace" exists only for a file in a Dovo folder: the finished
 // file is renamed over the entry's file through the library's writer (same id, name, folder,
 // favourite and references), and only after it was written in full. Nothing here logs a name or
@@ -57,7 +57,7 @@ abstract interface class PdfResultSink {
   Future<String> stagingDirectory();
 
   /// Imports [paths] as new files named [names] (same order) into the folder of [besideEntry],
-  /// or `Imported` when it is null or gone. The staged files are removed afterwards.
+  /// or Library root when it is null or gone. The staged files are removed afterwards.
   Future<List<PdfSavedFile>> saveNew(List<String> paths, List<String> names, {EntryId? besideEntry});
 
   /// Replaces the file of the Dovo folder entry [entry] with [path] (fully written), then

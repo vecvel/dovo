@@ -28,7 +28,7 @@ Future<LibraryStore> openTestStore(FakeLibraryClock clock, {String? root}) async
   return store;
 }
 
-/// Imports [name] (contents [bytes] or `size` filler bytes) into [folder] (Imported when null).
+/// Imports [name] (contents [bytes] or `size` filler bytes) into [folder] (Library root when null).
 Future<FileEntry> importNamed(LibraryStore store, String name, {FolderId? folder, int size = 4}) => store.write((w, now) {
       final c = classify(fileName: name);
       final job = w.beginImport(target: folder, bytesTotal: size, now: now);

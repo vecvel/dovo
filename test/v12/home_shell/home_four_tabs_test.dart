@@ -335,28 +335,35 @@ void main() {
   });
 
   group('Continue watching on the Home tab', () {
-    testWidgets('Continue watching with Clear sits on the Home tab, not on Videos', (tester) async {
+    testWidgets('Continue watching with See all sits on the Home tab, not on Videos', (tester) async {
       final env = await _pump(tester, _home(_Calls(), slots: _editorSlots()));
       final section = find.descendant(of: _page(HomeTab.home), matching: find.byKey(const ValueKey('home-continue-watching')));
       expect(section, findsOneWidget);
       expect(find.descendant(of: section, matching: find.text('Continue watching')), findsOneWidget);
-      expect(find.descendant(of: section, matching: find.widgetWithText(DovoButton, 'Clear')), findsOneWidget);
+      expect(find.descendant(of: section, matching: find.byKey(const ValueKey('home-continue-watching-see-all'))), findsOneWidget);
       expect(find.descendant(of: section, matching: find.byType(HomeMediaCard)), findsWidgets);
       await finishHome(tester, env);
     });
 
-    testWidgets('Clear asks first, then empties Continue watching', (tester) async {
+    testWidgets('See all opens Continue watching screen where Clear all asks first, then empties', (tester) async {
       final env = await _pump(tester, _home(_Calls()));
       final section = find.descendant(of: _page(HomeTab.home), matching: find.byKey(const ValueKey('home-continue-watching')));
-      final clear = find.descendant(of: section, matching: find.widgetWithText(DovoButton, 'Clear'));
-      await tester.ensureVisible(clear);
+      final seeAll = find.descendant(of: section, matching: find.byKey(const ValueKey('home-continue-watching-see-all')));
+      await tester.ensureVisible(seeAll);
       await tester.pump();
-      await tester.tap(clear);
-      await pumpFrames(tester, count: 8);
+      await tester.tap(seeAll);
+      await tester.pumpAndSettle();
+      expect(_screen(HomeDestination.continueWatching), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('continue-watching-top-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Clear all').last);
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.text('Clear Continue watching'), findsOneWidget);
       await tester.tap(find.widgetWithText(DovoButton, 'Clear').last);
-      await pumpFrames(tester);
+      await tester.pumpAndSettle();
+      await tester.tap(find.tooltip('Back').last);
+      await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('home-continue-watching')), findsNothing);
       await finishHome(tester, env);
     });
