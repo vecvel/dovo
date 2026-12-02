@@ -14,7 +14,9 @@
 //!
 //!     DOVO_TEST_MEDIA=~/Desktop/vecvel/dovo-test-media cargo test -- --ignored cineform_reference
 //!
-//! A run started without the folder fails, it never passes silently.
+//! A run started without the folder fails, it never passes silently. The clips (our own synthetic
+//! pictures) and their references are written by `tools/cineform-build/make_clips.sh` in the
+//! test-media folder, with the reference encoder and decoder built there.
 
 use super::decoder::{CineFormEngine, DecodedCineForm, EncodedFormat};
 use crate::decoders::video::FieldOrder;

@@ -68,5 +68,10 @@ here replays those seeds (without sanitizers), and every fuzz run starts from th
 - `seeds/` (committed): our own synthesized inputs (WAV/AIFF/AU/DSF/DFF/AMR/TTA/WavPack files and
   RealAudio/DTS-UHD/WMA Voice/Opus configurations), written by
   `cargo run --release --no-default-features --example make_seeds -- synth seeds`.
+- `seeds/video_cineform` (committed): one- and two-frame CineForm samples of every layout (YUV
+  4:2:2 progressive, interlaced, two-frame groups, flat frames; RGB, RGBA, Bayer), encoded from our
+  own synthetic pictures with the codec's reference encoder (the tool in
+  `~/Desktop/vecvel/dovo-test-media/tools/cineform-build`), turned into seeds by
+  `make_seeds media <clips> <out>`.
 - `corpus/` (local, ignored): derived from third-party test media by `seed-corpus.sh`; never
   commit it.
