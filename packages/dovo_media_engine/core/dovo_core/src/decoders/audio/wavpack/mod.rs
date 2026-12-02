@@ -14,7 +14,7 @@ use crate::decoders::audio::{AudioDecoder, speakers};
 use crate::io;
 use crate::media::Track;
 
-use bits::WvBits;
+use crate::decoders::audio::bits::LsbBits;
 use decorr::{DecorrPass, MAX_PASSES};
 use dsd::DsdPcmStage;
 use entropy::EntropyState;
@@ -568,7 +568,7 @@ impl WavPackDecoder {
         }
 
         let wv_bytes = wv_data?;
-        let mut bs = WvBits::new(wv_bytes);
+        let mut bs = LsbBits::new(wv_bytes);
         self.block_i32.resize(total, 0);
         let buf = &mut self.block_i32[..total];
 

@@ -10,6 +10,7 @@ use std::f64::consts::PI;
 
 use crate::decoders::audio::wma::tables::WMA_CRITICAL_FREQS;
 use crate::decoders::audio::bits::LsbBits;
+use crate::decoders::audio::mdct::Fft;
 use crate::decoders::audio::{AudioDecoder, speakers};
 use crate::media::Track;
 
@@ -28,9 +29,7 @@ pub fn open(track: &Track) -> Option<Box<dyn AudioDecoder>> {
 /// Portable O(N log N) inverse real DFT and DCT-III engine for power-of-two lengths.
 struct BinkTransform {
     fft_len: usize,
-    bitrev: Vec<usize>,
-    fft_cos: Vec<f32>,
-    fft_sin: Vec<f32>,
+    fft: Fft,
     tw_cos: Vec<f32>,
     tw_sin: Vec<f32>,
     re: Vec<f32>,
@@ -41,17 +40,6 @@ impl BinkTransform {
     fn new(frame_len: usize, dct: bool) -> Self {
         // DCT-III uses a length-N complex IFFT; IRDFT uses a length-(N/2) complex IFFT.
         let fft_len = if dct { frame_len } else { frame_len / 2 };
-        let log_n = fft_len.trailing_zeros();
-        let bitrev: Vec<usize> = (0..fft_len)
-            .map(|i| i.reverse_bits() >> (usize::BITS - log_n))
-            .collect();
-        let mut fft_cos = Vec::with_capacity(fft_len / 2);
-        let mut fft_sin = Vec::with_capacity(fft_len / 2);
-        for k in 0..fft_len / 2 {
-            let a = 2.0 * PI * k as f64 / fft_len as f64;
-            fft_cos.push(a.cos() as f32);
-            fft_sin.push(a.sin() as f32);
-        }
         let (tw_cos, tw_sin) = if dct {
             // exp(+i * pi * k / (2 * N)) for k = 0..N
             let mut c = Vec::with_capacity(frame_len);
@@ -75,40 +63,11 @@ impl BinkTransform {
         };
         Self {
             fft_len,
-            bitrev,
-            fft_cos,
-            fft_sin,
+            fft: Fft::new(fft_len),
             tw_cos,
             tw_sin,
             re: vec![0.0; fft_len],
             im: vec![0.0; fft_len],
-        }
-    }
-
-    /// In-place unnormalized radix-2 complex IFFT: `sum_k X[k] * exp(+i * 2*pi * k * r / M)`.
-    fn run_ifft(&mut self) {
-        let m = self.fft_len;
-        let mut step = 1usize;
-        while step < m {
-            let jump = step << 1;
-            let stride = m / jump;
-            for group in 0..step {
-                let tw = group * stride;
-                let wc = self.fft_cos[tw];
-                let ws = self.fft_sin[tw];
-                let mut pair = group;
-                while pair < m {
-                    let mate = pair + step;
-                    let tr = self.re[mate] * wc - self.im[mate] * ws;
-                    let ti = self.re[mate] * ws + self.im[mate] * wc;
-                    self.re[mate] = self.re[pair] - tr;
-                    self.im[mate] = self.im[pair] - ti;
-                    self.re[pair] += tr;
-                    self.im[pair] += ti;
-                    pair += jump;
-                }
-            }
-            step = jump;
         }
     }
 
@@ -117,11 +76,11 @@ impl BinkTransform {
     fn inverse_dct(&mut self, x: &[f32], out: &mut [f32]) {
         let n = self.fft_len;
         for (k, &xk) in x.iter().enumerate().take(n) {
-            let rev = self.bitrev[k];
+            let rev = self.fft.bitrev(k);
             self.re[rev] = xk * self.tw_cos[k];
             self.im[rev] = xk * self.tw_sin[k];
         }
-        self.run_ifft();
+        self.fft.run(&mut self.re, &mut self.im);
         let scale = 2.0 / n as f32;
         let half = n / 2;
         for r in 0..half {
@@ -153,11 +112,11 @@ impl BinkTransform {
             let or = dr * wc - di * ws;
             let oi = dr * ws + di * wc;
             // G[k] = even + i * odd = (er - oi) + i * (ei + or)
-            let rev = self.bitrev[k];
+            let rev = self.fft.bitrev(k);
             self.re[rev] = er - oi;
             self.im[rev] = ei + or;
         }
-        self.run_ifft();
+        self.fft.run(&mut self.re, &mut self.im);
         for r in 0..m {
             out[2 * r] = self.re[r];
             out[2 * r + 1] = self.im[r];

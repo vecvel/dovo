@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-/// Least-significant-bit-first reader (Vorbis I section 2, RealAudio 2.0, Sipro, Bink, Smacker).
+/// Least-significant-bit-first reader (Vorbis I section 2, RealAudio 2.0, Sipro, Bink, Smacker, WavPack).
 ///
 /// Reading past the end yields zeros and marks the reader exhausted.
 pub struct LsbBits<'a> {
@@ -76,13 +76,33 @@ impl<'a> LsbBits<'a> {
         self.read(1) == 1
     }
 
+    /// Reads a truncated binary code for one of `count` values (`count <= 2^32`), its low bits
+    /// first and the extra bit of a long code last; 0 when `count <= 1`.
+    #[inline]
+    pub fn truncated_binary(&mut self, count: u64) -> u32 {
+        if count <= 1 {
+            return 0;
+        }
+        let width = (u64::BITS - (count - 1).leading_zeros()) as usize;
+        let short = ((1u64 << width) - count) as u32;
+        let code = self.peek(width);
+        let value = code & ((1u32 << (width - 1)) - 1);
+        if value >= short {
+            self.skip(width);
+            ((value << 1) | (code >> (width - 1))) - short
+        } else {
+            self.skip(width - 1);
+            value
+        }
+    }
+
     #[inline]
     pub fn skip(&mut self, n: usize) {
         self.position += n;
     }
 }
 
-/// Most-significant-bit-first reader (WMA, RealAudio, MPEG audio, Musepack).
+/// Most-significant-bit-first reader (WMA, RealAudio, MPEG audio, Musepack, APE, DTS-UHD).
 pub struct MsbBits<'a> {
     data: &'a [u8],
     pub limit: usize,
@@ -170,6 +190,25 @@ impl<'a> MsbBits<'a> {
     #[inline]
     pub fn bit(&mut self) -> bool {
         self.read(1) == 1
+    }
+
+    /// Reads a truncated binary code for one of `count` values (`count <= 2^32`); 0 when `count <= 1`.
+    #[inline]
+    pub fn truncated_binary(&mut self, count: u64) -> u32 {
+        if count <= 1 {
+            return 0;
+        }
+        let width = (u64::BITS - (count - 1).leading_zeros()) as usize;
+        let short = ((1u64 << width) - count) as u32;
+        let code = self.peek(width);
+        let value = code >> 1;
+        if value >= short {
+            self.skip(width);
+            code - short
+        } else {
+            self.skip(width - 1);
+            value
+        }
     }
 
     #[inline]
@@ -348,5 +387,22 @@ impl Vlc {
             offset = self.symbols[i] as usize;
             n = (-length) as usize;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn truncated_binary_gives_short_codes_to_the_low_values() {
+        // Five values: 0..=2 take two bits (00 01 10), 3 and 4 take three (110 111).
+        let data = [0x1B, 0x70];
+        let mut b = MsbBits::new(&data);
+        let values: Vec<u32> = (0..5).map(|_| b.truncated_binary(5)).collect();
+        assert_eq!(values, [0, 1, 2, 3, 4]);
+        assert_eq!(b.position, 12);
+        assert_eq!(b.truncated_binary(1), 0);
+        assert_eq!(b.position, 12);
     }
 }
