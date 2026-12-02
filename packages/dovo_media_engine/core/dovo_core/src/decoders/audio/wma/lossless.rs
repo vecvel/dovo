@@ -114,6 +114,9 @@ pub struct WmaLosslessDecoder {
     written: Vec<usize>,
 
     pcm: Vec<f32>,
+    /// Integer output (right-justified at `bits_per_sample`) instead of `pcm` (decode_i32).
+    integer: bool,
+    ints: Vec<i32>,
     pcm_frames: usize,
 }
 
@@ -206,6 +209,8 @@ impl WmaLosslessDecoder {
             frame_samples: vec![vec![0; 1usize << 14]; count],
             written: vec![0; count],
             pcm: Vec::new(),
+            integer: false,
+            ints: Vec::new(),
             pcm_frames: 0,
         })
     }
@@ -351,11 +356,51 @@ impl WmaLosslessDecoder {
         more
     }
 
+    /// Decodes one packet into `pcm` or `ints`: the number of samples written.
+    fn decode_samples(&mut self, packet: &[u8]) -> Option<usize> {
+        self.pcm_frames = 0;
+        let mut offset = 0usize;
+        while offset < packet.len() {
+            let chunk = self.block_align.min(packet.len() - offset);
+            self.decode_packet(&packet[offset..offset + chunk]);
+            offset += self.block_align;
+        }
+        (self.pcm_frames > 0).then_some(self.pcm_frames * self.channels)
+    }
+
+    /// The frames still in the reservoir at stream end, into `pcm` or `ints`.
+    fn drain_samples(&mut self) -> Option<usize> {
+        self.pcm_frames = 0;
+        if !self.packet_loss && !self.len_prefix {
+            let mut more = true;
+            while more && !self.packet_loss && self.reservoir.bit_count > self.gb_pos {
+                more = self.decode_frame();
+            }
+        }
+        self.reset();
+        (self.pcm_frames > 0).then_some(self.pcm_frames * self.channels)
+    }
+
     fn emit(&mut self, count: usize) {
         if count == 0 {
             return;
         }
         let needed = (self.pcm_frames + count) * self.channels;
+        let base = self.pcm_frames * self.channels;
+        if self.integer {
+            if self.ints.len() < needed {
+                self.ints.resize(needed, 0);
+            }
+            // 24-bit samples are kept left-justified in 32 bits (their low byte is zero).
+            let shift = if self.bits_per_sample == 16 { 0 } else { 8 };
+            for c in 0..self.channels {
+                for i in 0..count {
+                    self.ints[base + i * self.channels + c] = self.frame_samples[c][i] >> shift;
+                }
+            }
+            self.pcm_frames += count;
+            return;
+        }
         if self.pcm.len() < needed {
             self.pcm.resize(needed, 0.0);
         }
@@ -364,7 +409,6 @@ impl WmaLosslessDecoder {
         } else {
             1.0f32 / 2_147_483_648.0
         };
-        let base = self.pcm_frames * self.channels;
         for c in 0..self.channels {
             for i in 0..count {
                 self.pcm[base + i * self.channels + c] = self.frame_samples[c][i] as f32 * scale;
@@ -974,32 +1018,31 @@ impl AudioDecoder for WmaLosslessDecoder {
     }
 
     fn decode(&mut self, packet: &[u8]) -> Option<&[f32]> {
-        self.pcm_frames = 0;
-        let mut offset = 0usize;
-        while offset < packet.len() {
-            let chunk = self.block_align.min(packet.len() - offset);
-            self.decode_packet(&packet[offset..offset + chunk]);
-            offset += self.block_align;
-        }
-        if self.pcm_frames == 0 {
-            return None;
-        }
-        Some(&self.pcm[..self.pcm_frames * self.channels])
+        self.integer = false;
+        let samples = self.decode_samples(packet)?;
+        Some(&self.pcm[..samples])
     }
 
     fn drain(&mut self) -> Option<&[f32]> {
-        self.pcm_frames = 0;
-        if !self.packet_loss && !self.len_prefix {
-            let mut more = true;
-            while more && !self.packet_loss && self.reservoir.bit_count > self.gb_pos {
-                more = self.decode_frame();
-            }
-        }
-        self.reset();
-        if self.pcm_frames == 0 {
-            return None;
-        }
-        Some(&self.pcm[..self.pcm_frames * self.channels])
+        self.integer = false;
+        let samples = self.drain_samples()?;
+        Some(&self.pcm[..samples])
+    }
+
+    fn integer_bits(&self) -> Option<u32> {
+        Some(self.bits_per_sample as u32)
+    }
+
+    fn decode_i32(&mut self, packet: &[u8]) -> Option<&[i32]> {
+        self.integer = true;
+        let samples = self.decode_samples(packet)?;
+        Some(&self.ints[..samples])
+    }
+
+    fn drain_i32(&mut self) -> Option<&[i32]> {
+        self.integer = true;
+        let samples = self.drain_samples()?;
+        Some(&self.ints[..samples])
     }
 
     fn reset(&mut self) {

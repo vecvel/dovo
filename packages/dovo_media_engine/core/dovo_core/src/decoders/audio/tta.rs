@@ -307,6 +307,7 @@ pub struct TtaDecoder {
     frame_length: usize,
     /// Samples per channel in the stream's last frame (0 when whole or unknown).
     last_length: usize,
+    bits: u32,
     scale: f32,
     lanes: Vec<Lane>,
     samples: Vec<i32>,
@@ -341,6 +342,7 @@ impl TtaDecoder {
             bytes_per_sample,
             frame_length,
             last_length,
+            bits: header.bits as u32,
             scale,
             lanes: vec![Lane::reset_state(); header.channels],
             samples: vec![0i32; max_samples],
@@ -506,6 +508,15 @@ impl AudioDecoder for TtaDecoder {
             *dst = src as f32 * scale;
         }
         Some(&self.pcm[..count])
+    }
+
+    fn integer_bits(&self) -> Option<u32> {
+        Some(self.bits)
+    }
+
+    fn decode_i32(&mut self, packet: &[u8]) -> Option<&[i32]> {
+        let rows = self.decode_samples(packet)?;
+        Some(&self.samples[..rows * self.channels])
     }
 
     fn reset(&mut self) {}
@@ -751,6 +762,9 @@ mod tests {
         for (&f, &s) in floats.iter().zip(&input) {
             assert!((f - s as f32 / 32768.0).abs() < 1e-6);
         }
+
+        assert_eq!(dec.integer_bits(), Some(16));
+        assert_eq!(dec.decode_i32(&packet), Some(&input[..]), "integer output is the encoded PCM");
     }
 
     #[test]
