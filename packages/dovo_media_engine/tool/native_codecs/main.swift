@@ -42,6 +42,41 @@ func fail(_ message: String) -> Never {
 }
 
 let args = CommandLine.arguments
+
+/// A decoder's output speakers, as the platform layer hands its PCM on: the labels of its format's
+/// channel layout (`AudioChannelLabel`, which `NativeSpeaker` raw values are) as a comma-separated
+/// list; mono is the centre and stereo left, right where the format carries no layout.
+func speakerList(_ decoder: NativePcmDecoder) -> String {
+  var labels: [UInt32]
+  if let layout = CMAudioFormatDescriptionGetChannelLayout(decoder.outputFormat, sizeOut: nil) {
+    labels = channelLabels(layout)
+  } else {
+    labels = decoder.channels == 1 ? [NativeSpeaker.center.rawValue] : [NativeSpeaker.left.rawValue, NativeSpeaker.right.rawValue]
+  }
+  return labels.map(String.init).joined(separator: ",")
+}
+
+/// The channel labels of a layout in channel order, a layout tag expanded to its descriptions.
+func channelLabels(_ layout: UnsafePointer<AudioChannelLayout>) -> [UInt32] {
+  func described(_ layout: UnsafeRawPointer) -> [UInt32] {
+    let count = Int(layout.load(as: AudioChannelLayout.self).mNumberChannelDescriptions)
+    let offset = MemoryLayout<AudioChannelLayout>.offset(of: \.mChannelDescriptions)!
+    let first = (layout + offset).assumingMemoryBound(to: AudioChannelDescription.self)
+    return (0..<count).map { first[$0].mChannelLabel }
+  }
+  var tag = layout.pointee.mChannelLayoutTag
+  if tag == kAudioChannelLayoutTag_UseChannelDescriptions { return described(UnsafeRawPointer(layout)) }
+  var size: UInt32 = 0
+  let tagSize = UInt32(MemoryLayout<AudioChannelLayoutTag>.size)
+  guard AudioFormatGetPropertyInfo(kAudioFormatProperty_ChannelLayoutForTag, tagSize, &tag, &size) == noErr,
+        size > 0 else { return [] }
+  let expanded = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: MemoryLayout<AudioChannelLayout>.alignment)
+  defer { expanded.deallocate() }
+  guard AudioFormatGetProperty(kAudioFormatProperty_ChannelLayoutForTag, tagSize, &tag, &size, expanded) == noErr
+  else { return [] }
+  return described(UnsafeRawPointer(expanded))
+}
+
 // A fault in the engine core (a trap the app survives by ending that reader) fails every mode.
 CoreMediaReader.onFault = { fail("core fault: \($0)") }
 // The SIMD kernel checks (tool/native_codecs/simd): `simd [name]`, no file.
@@ -97,25 +132,30 @@ case "mkvaudio":
     let tag = layout.map { String(format: "%08x/%d", $0.pointee.mChannelLayoutTag, $0.pointee.mNumberChannelDescriptions) } ?? "none"
     print("track \(track.number) \(track.codecId): decoded rate=\(decoder.sampleRate) ch=\(decoder.channels) layout=\(tag) packets=\(packets) frames=\(frames) empty=\(empty)")
   }
-case "thdpcm":
-  guard CommandLine.arguments.count >= 4 else { fail("usage: thdpcm in.thd out.s32") }
+case "intpcm":
+  // A file's first audio track through the decoder's integer output (lossless codecs): the
+  // samples themselves, bit for bit, as interleaved int32 left-justified.
+  guard CommandLine.arguments.count >= 4 else { fail("usage: intpcm <file> <out.s32>") }
   guard let reader = MediaReaders.open(URL(fileURLWithPath: args[2])),
         let track = reader.tracks.first(where: { $0.kind == .audio }),
-        let decoder = CoreAudioDecoder(track: track), decoder.integerBits != nil else { fail("cannot open truehd") }
-  // The decoder's integer output: the samples themselves, bit for bit.
+        let decoder = CoreAudioDecoder(track: track), decoder.integerBits != nil else { fail("no integer output") }
   var out = Data()
-  var units = 0
+  var packets = 0
+  // The layout of the first output (the stream's, once decoding has read it).
+  var channels = 0, speakers = ""
   func append(_ pcm: (samples: [Int32], channels: Int)?) {
-    pcm?.samples.withUnsafeBytes { out.append(contentsOf: $0) }
+    guard let pcm else { return }
+    if channels == 0 { (channels, speakers) = (pcm.channels, speakerList(decoder)) }
+    pcm.samples.withUnsafeBytes { out.append(contentsOf: $0) }
   }
   while let p = reader.nextPacket() {
     guard p.track == track.number else { continue }
     append(decoder.decodeIntegers(p.data))
-    units += 1
+    packets += 1
   }
   append(decoder.drainIntegers())
   try! out.write(to: URL(fileURLWithPath: CommandLine.arguments[3]))
-  print("thdpcm units=\(units) channels=\(decoder.channels) bytes=\(out.count)")
+  print("intpcm packets=\(packets) channels=\(channels) speakers=\(speakers) bytes=\(out.count)")
 case "dtspcm":
   guard CommandLine.arguments.count >= 4 else { fail("usage: dtspcm in.dts out.f32") }
   guard let reader = MediaReaders.open(URL(fileURLWithPath: args[2])),
@@ -123,11 +163,13 @@ case "dtspcm":
         let decoder = CoreAudioDecoder(track: track) else { fail("cannot open dts") }
   var frames = 0
   var out = Data()
+  var speakers: String?
   let started = Date()
   while let p = reader.nextPacket() {
     guard p.track == track.number else { continue }
     if let sample = decoder.decode(p.data, ptsNs: p.ptsNs),
        let block = CMSampleBufferGetDataBuffer(sample) {
+      speakers = speakers ?? speakerList(decoder)
       let length = CMBlockBufferGetDataLength(block)
       var bytes = Data(count: length)
       _ = bytes.withUnsafeMutableBytes { CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: length, destination: $0.baseAddress!) }
@@ -136,7 +178,7 @@ case "dtspcm":
     frames += 1
   }
   try! out.write(to: URL(fileURLWithPath: CommandLine.arguments[3]))
-  print("dtspcm frames=\(frames) channels=\(decoder.channels) rate=\(decoder.sampleRate) bytes=\(out.count) in \(String(format: "%.3f", Date().timeIntervalSince(started)))s")
+  print("dtspcm frames=\(frames) channels=\(decoder.channels) speakers=\(speakers ?? "") rate=\(decoder.sampleRate) bytes=\(out.count) in \(String(format: "%.3f", Date().timeIntervalSince(started)))s")
 case "demux":
   // Any container through its reader: tracks, then per track the packet count, keyframes, first
   // and last time; with a third argument (seconds), a seek there first.
@@ -288,9 +330,11 @@ case "audiopcm":
   guard let track = reader.tracks.first(where: { $0.kind == .audio && (wanted == nil || $0.number == wanted) }) else { fail("no audio track") }
   guard let format = NativeFormats.audio(track), let decoder = format.makeDecoder() else { fail("\(track.codecId): no decoder") }
   var out = Data(), packets = 0, frames = 0, empty = 0
+  var speakers: String?
   let started = Date()
   func take(_ sample: CMSampleBuffer?) -> Bool {
     guard let sample, let block = CMSampleBufferGetDataBuffer(sample) else { return false }
+    speakers = speakers ?? speakerList(decoder)
     frames += CMSampleBufferGetNumSamples(sample)
     let length = CMBlockBufferGetDataLength(block)
     var bytes = Data(count: length)
@@ -302,13 +346,16 @@ case "audiopcm":
   while let p = reader.nextPacket() {
     guard p.track == track.number else { continue }
     packets += 1
-    endNs = p.ptsNs
-    if !take(decoder.decode(p.data, ptsNs: p.ptsNs)) { empty += 1 }
+    endNs = p.ptsNs - format.delayNs
+    // As the player presents it: decode-only packets hidden, audio before time zero and the
+    // container's end padding cut.
+    let decoded = decoder.decode(p.data, ptsNs: endNs)
+    if p.decodeOnly || !take(decoded.flatMap { p.trimmedAudio($0, fromNs: 0) }) { empty += 1 }
   }
   // What the decoder still holds at the end, as the player takes it.
   _ = take(decoder.drain(ptsNs: endNs))
   try! out.write(to: URL(fileURLWithPath: args[3]))
-  print("audiopcm \(track.codecId) rate=\(decoder.sampleRate) ch=\(decoder.channels) packets=\(packets) frames=\(frames) empty=\(empty) in \(String(format: "%.3f", Date().timeIntervalSince(started)))s")
+  print("audiopcm \(track.codecId) rate=\(decoder.sampleRate) channels=\(decoder.channels) speakers=\(speakers ?? "") packets=\(packets) frames=\(frames) empty=\(empty) in \(String(format: "%.3f", Date().timeIntervalSince(started)))s")
 case "videoyuv":
   // A file's first video track through its reader and software decoder, written as raw I420
   // pictures in presentation order, with one line per picture (time and size) in <out>.txt.
