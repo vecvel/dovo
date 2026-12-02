@@ -62,6 +62,14 @@ pub struct SiproDecoder {
     pre_emphasis_memory: [f32; 16],
     synth_history: [f32; 16],
     lsp_history_wide: [f64; 16],
+    /// For lost frames: the last frame's LSFs, integer pitch lag (narrow modes; the wide mode
+    /// keeps `pitch_lag_previous`), fixed codebook gain (the adaptive one is `past_pitch_gain`)
+    /// and LSF predictor, and the random fixed codebook's seed.
+    lsf_last: [f32; 16],
+    lag_last: i32,
+    code_gain_last: f32,
+    predictor_last: usize,
+    seed: u16,
     pcm_out: Vec<f32>,
 }
 
@@ -100,6 +108,32 @@ fn initial_lsp16() -> [f64; 16] {
     out
 }
 
+/// The LSFs (radians) the initial LSPs stand for.
+fn initial_lsf(mode: Mode) -> [f32; 16] {
+    let (order, step) = if mode == Mode::Wide { (16, PI / 17.0) } else { (10, PI / 11.0) };
+    let mut out = [0.0f32; 16];
+    for (i, slot) in out.iter_mut().enumerate().take(order) {
+        *slot = ((i + 1) as f64 * step) as f32;
+    }
+    out
+}
+
+/// The first pitch lag a lost narrow-band frame repeats before any frame decoded (the shortest).
+const INITIAL_LAG: i32 = 19;
+const INITIAL_SEED: u16 = 21845;
+
+/// Adds a lost frame's entry to the fixed codebook gain predictor's memory (dB, newest at
+/// `newest`): 4 dB under the memory's mean, at least the memory's floor.
+fn conceal_energy(history: &mut [f32], newest: usize) {
+    let mean = history.iter().sum::<f32>() / history.len() as f32;
+    if newest == 0 {
+        history.copy_within(..history.len() - 1, 1);
+    } else {
+        history.copy_within(1.., 0);
+    }
+    history[newest] = (mean - 4.0).max(-14.0);
+}
+
 impl SiproDecoder {
     pub fn new(header: &RealAudioHeader) -> Option<Self> {
         let mode = match header.codec_frame_size() {
@@ -133,8 +167,48 @@ impl SiproDecoder {
             pre_emphasis_memory: [0.0; 16],
             synth_history: [0.0; 16],
             lsp_history_wide: initial_lsp16(),
+            lsf_last: initial_lsf(mode),
+            lag_last: INITIAL_LAG,
+            code_gain_last: 0.0,
+            predictor_last: 0,
+            seed: INITIAL_SEED,
             pcm_out: Vec::new(),
         })
+    }
+
+    /// One frame's parameters from the bitstream.
+    fn parameters(r: &mut LsbBits<'_>, l: &Layout) -> Parameters {
+        let mut q = Parameters::default();
+        if l.predictor_bits > 0 {
+            q.predictor = r.int(l.predictor_bits);
+        }
+        for i in 0..5 {
+            q.lsf[i] = r.int(l.lsf_bits[i]);
+        }
+        for i in 0..l.subframes {
+            q.pitch[i] = r.int(l.pitch_bits[i]);
+            if l.pitch_gain_bits > 0 {
+                q.pitch_gain[i] = r.int(l.pitch_gain_bits);
+            }
+            for j in 0..l.pulse_bits.len() {
+                q.pulses[i][j] = r.int(l.pulse_bits[j]);
+            }
+            q.gain[i] = r.int(l.gain_bits);
+        }
+        q
+    }
+
+    /// A lost frame's parameters: random fixed codebook pulses (the rest is repeated or
+    /// attenuated from the last frame).
+    fn random_pulses(&mut self, l: &Layout) -> Parameters {
+        let mut q = Parameters::default();
+        for pulses in q.pulses.iter_mut().take(l.subframes) {
+            for (slot, &bits) in pulses.iter_mut().zip(l.pulse_bits) {
+                self.seed = self.seed.wrapping_mul(31821).wrapping_add(13849);
+                *slot = self.seed as usize & ((1 << bits) - 1);
+            }
+        }
+        q
     }
 
     fn layout(&self) -> Layout {
@@ -254,30 +328,43 @@ impl SiproDecoder {
         lp
     }
 
-    fn decode_narrow(&mut self, q: &Parameters, l: &Layout, out: &mut [f32]) {
+    /// One frame from its parameters, or (`lost`) concealed: the last frame's LSFs, pitch lag and
+    /// attenuated gains, with `q`'s random fixed codebook pulses.
+    fn decode_narrow(&mut self, q: &Parameters, l: &Layout, lost: bool, out: &mut [f32]) {
         let subframes = l.subframes;
         let frame_size = subframes * 48;
         let mut lsf_new = [0.0f32; 10];
-        let mut quantised = [0.0f32; 10];
-        for i in 0..5 {
-            let book = SIPRO_LSF_CODEBOOKS[i];
-            let at = (2 * q.lsf[i]).min(book.len() - 2);
-            quantised[2 * i] = book[at];
-            quantised[2 * i + 1] = book[at + 1];
-        }
-        for i in 0..10 {
-            lsf_new[i] = (self.lsf_history[i] as f64 * 0.33 + quantised[i] as f64 + SIPRO_MEAN_LSF[i] as f64) as f32;
-        }
-        for i in 0..8 {
-            let mut j = i as isize;
-            while j >= 0 && lsf_new[j as usize] > lsf_new[j as usize + 1] {
-                lsf_new.swap(j as usize, j as usize + 1);
-                j -= 1;
+        if lost {
+            // The predictor memory takes the residual that yields the repeated LSFs.
+            lsf_new.copy_from_slice(&self.lsf_last[..10]);
+            for i in 0..10 {
+                self.lsf_history[i] =
+                    (lsf_new[i] as f64 - SIPRO_MEAN_LSF[i] as f64 - self.lsf_history[i] as f64 * 0.33) as f32;
             }
+        } else {
+            let mut quantised = [0.0f32; 10];
+            for i in 0..5 {
+                let book = SIPRO_LSF_CODEBOOKS[i];
+                let at = (2 * q.lsf[i]).min(book.len() - 2);
+                quantised[2 * i] = book[at];
+                quantised[2 * i + 1] = book[at + 1];
+            }
+            for i in 0..10 {
+                lsf_new[i] =
+                    (self.lsf_history[i] as f64 * 0.33 + quantised[i] as f64 + SIPRO_MEAN_LSF[i] as f64) as f32;
+            }
+            for i in 0..8 {
+                let mut j = i as isize;
+                while j >= 0 && lsf_new[j as usize] > lsf_new[j as usize + 1] {
+                    lsf_new.swap(j as usize, j as usize + 1);
+                    j -= 1;
+                }
+            }
+            Self::spacing(&mut lsf_new, 0.0125 * PI, 9);
+            lsf_new[9] = lsf_new[9].min((1.3 * PI) as f32);
+            self.lsf_history[..10].copy_from_slice(&quantised);
+            self.lsf_last[..10].copy_from_slice(&lsf_new);
         }
-        Self::spacing(&mut lsf_new, 0.0125 * PI, 9);
-        lsf_new[9] = lsf_new[9].min((1.3 * PI) as f32);
-        self.lsf_history[..10].copy_from_slice(&quantised);
         for slot in &mut lsf_new[..9] {
             *slot = (*slot as f64).cos() as f32;
         }
@@ -301,18 +388,21 @@ impl SiproDecoder {
         let mut impulse = [0.0f32; 58];
         let synth = 16usize;
         for (i, a) in predictors.iter().enumerate().take(subframes) {
-            let mut index = q.pitch[i] as i32;
-            if i == 0 || (i == 2 && self.mode == Mode::K50) {
-                index = if index < 197 { index + 59 } else { 3 * index - 335 };
+            let absolute = i == 0 || (i == 2 && self.mode == Mode::K50);
+            let index = if lost {
+                3 * self.lag_last + 1
+            } else if absolute {
+                let p = q.pitch[i] as i32;
+                if p < 197 { p + 59 } else { 3 * p - 335 }
             } else {
-                index -= 1;
-                index += 3 * (first_lag - 5).clamp(20, 143 - 9);
-            }
+                q.pitch[i] as i32 - 1 + 3 * (first_lag - 5).clamp(20, 143 - 9)
+            };
             let lag = (index * 10923) >> 15;
             let fraction = index - 3 * lag - 1;
-            if i == 0 || (i == 2 && self.mode == Mode::K50) {
+            if absolute {
                 first_lag = lag;
             }
+            self.lag_last = lag;
             let in_at = (excitation as isize - lag as isize + isize::from(fraction <= 0)) as usize;
             let phase = (2 * ((2 + fraction).rem_euclid(3) + 1)) as usize;
             Self::interpolate(&mut self.excitation_buffer, excitation, in_at, SIPRO_INTERPOLATION_6, 6, phase, 10, 48);
@@ -342,10 +432,15 @@ impl SiproDecoder {
             }
             let energy: f32 = fixed.iter().map(|v| v * v).sum();
             let average = (0.01 + energy) / 48.0;
-            let gain_index = q.gain[i].min(127);
-            let mut pitch_gain = SIPRO_GAINS[2 * gain_index];
+            let (mut pitch_gain, mut gain_code) = if lost {
+                conceal_energy(&mut self.energy_history, 3);
+                ((0.9 * self.past_pitch_gain).min(0.9), 0.98 * self.code_gain_last)
+            } else {
+                let gain_index = q.gain[i].min(127);
+                (SIPRO_GAINS[2 * gain_index], self.fixed_gain(SIPRO_GAINS[2 * gain_index + 1], average))
+            };
             self.past_pitch_gain = pitch_gain;
-            let mut gain_code = self.fixed_gain(SIPRO_GAINS[2 * gain_index + 1], average);
+            self.code_gain_last = gain_code;
             for (dst, &f) in self.excitation_buffer[excitation..excitation + 48].iter_mut().zip(fixed.iter()) {
                 *dst = pitch_gain * *dst + gain_code * f;
             }
@@ -500,24 +595,36 @@ impl SiproDecoder {
         lpc
     }
 
-    fn decode_wide(&mut self, q: &Parameters, out: &mut [f32]) {
-        let moving = SIPRO16_MOVING_AVERAGE[q.predictor & 1];
-        let mut quantised = [0.0f32; 16];
-        for i in 0..4 {
-            let book = SIPRO16_LSF_CODEBOOKS[i];
-            let at = (3 * q.lsf[i]).min(book.len() - 3);
-            quantised[3 * i..3 * i + 3].copy_from_slice(&book[at..at + 3]);
-        }
-        let last = SIPRO16_LSF_CODEBOOKS[4];
-        let at = (4 * q.lsf[4]).min(last.len() - 4);
-        quantised[12..16].copy_from_slice(&last[at..at + 4]);
-
+    /// One frame from its parameters, or (`lost`) concealed as `decode_narrow` does.
+    fn decode_wide(&mut self, q: &Parameters, lost: bool, out: &mut [f32]) {
         let mut lsf_new = [0.0f32; 16];
-        for i in 0..16 {
-            lsf_new[i] = (1.0 - moving) * quantised[i] + moving * self.lsf_history[i] + SIPRO16_MEAN_LSF[i];
+        if lost {
+            // The predictor memory takes the residual that yields the repeated LSFs.
+            let moving = SIPRO16_MOVING_AVERAGE[self.predictor_last];
+            lsf_new = self.lsf_last;
+            for i in 0..16 {
+                self.lsf_history[i] =
+                    (lsf_new[i] - SIPRO16_MEAN_LSF[i] - moving * self.lsf_history[i]) / (1.0 - moving);
+            }
+        } else {
+            self.predictor_last = q.predictor & 1;
+            let moving = SIPRO16_MOVING_AVERAGE[self.predictor_last];
+            let mut quantised = [0.0f32; 16];
+            for i in 0..4 {
+                let book = SIPRO16_LSF_CODEBOOKS[i];
+                let at = (3 * q.lsf[i]).min(book.len() - 3);
+                quantised[3 * i..3 * i + 3].copy_from_slice(&book[at..at + 3]);
+            }
+            let last = SIPRO16_LSF_CODEBOOKS[4];
+            let at = (4 * q.lsf[4]).min(last.len() - 4);
+            quantised[12..16].copy_from_slice(&last[at..at + 4]);
+            for i in 0..16 {
+                lsf_new[i] = (1.0 - moving) * quantised[i] + moving * self.lsf_history[i] + SIPRO16_MEAN_LSF[i];
+            }
+            self.lsf_history = quantised;
+            Self::spacing(&mut lsf_new, 0.0125 * PI / 2.0, 16);
+            self.lsf_last = lsf_new;
         }
-        self.lsf_history = quantised;
-        Self::spacing(&mut lsf_new, 0.0125 * PI / 2.0, 16);
         let mut lsp_new = [0.0f64; 16];
         let mut lsp_first = [0.0f64; 16];
         for i in 0..16 {
@@ -533,14 +640,16 @@ impl SiproDecoder {
         for i in 0..2 {
             let sub = i * 80;
             let index = q.pitch[i] as i32;
-            let delay3 = if i == 0 {
-                if index < 390 { index + 88 } else { 3 * index - 690 }
-            } else if index < 62 {
-                3 * (self.pitch_lag_previous - 10).clamp(30, 281 - 19) + index - 2
-            } else {
+            let delay3 = if lost || (i > 0 && index >= 62) {
                 3 * self.pitch_lag_previous
+            } else if i == 0 {
+                if index < 390 { index + 88 } else { 3 * index - 690 }
+            } else {
+                3 * (self.pitch_lag_previous - 10).clamp(30, 281 - 19) + index - 2
             };
-            let pitch_factor = SIPRO16_PITCH_GAINS[q.pitch_gain[i] & 15];
+            let pitch_factor =
+                if lost { (0.9 * self.past_pitch_gain).min(0.9) } else { SIPRO16_PITCH_GAINS[q.pitch_gain[i] & 15] };
+            self.past_pitch_gain = pitch_factor;
             let repeat_gain = pitch_factor.min(1.0);
             let repeat_lag = ((delay3 + 1) * 10923) >> 15;
             self.pitch_lag_previous = repeat_lag;
@@ -581,16 +690,22 @@ impl SiproDecoder {
                     }
                 }
             }
-            let correction = SIPRO16_GAINS[q.gain[i] & 31];
-            let energy: f32 = fixed.iter().map(|v| v * v).sum();
-            let mut mean = (19.0 - 15.0 / (0.05 * 10.0f64.ln() / 2.0f64.ln())) as f32;
-            mean += self.energy_history[0] * SIPRO16_ENERGY_PREDICTION[0]
-                + self.energy_history[1] * SIPRO16_ENERGY_PREDICTION[1];
-            let predicted = 80.0f32.sqrt() * ((10.0f64.ln() / 20.0 * mean as f64).exp() as f32)
-                / ((0.01 + energy as f64).sqrt() as f32);
-            let gain_code = correction * predicted;
-            self.energy_history[1] = self.energy_history[0];
-            self.energy_history[0] = 20.0 * correction.log10();
+            let gain_code = if lost {
+                conceal_energy(&mut self.energy_history[..2], 0);
+                0.98 * self.code_gain_last
+            } else {
+                let correction = SIPRO16_GAINS[q.gain[i] & 31];
+                let energy: f32 = fixed.iter().map(|v| v * v).sum();
+                let mut mean = (19.0 - 15.0 / (0.05 * 10.0f64.ln() / 2.0f64.ln())) as f32;
+                mean += self.energy_history[0] * SIPRO16_ENERGY_PREDICTION[0]
+                    + self.energy_history[1] * SIPRO16_ENERGY_PREDICTION[1];
+                let predicted = 80.0f32.sqrt() * ((10.0f64.ln() / 20.0 * mean as f64).exp() as f32)
+                    / ((0.01 + energy as f64).sqrt() as f32);
+                self.energy_history[1] = self.energy_history[0];
+                self.energy_history[0] = 20.0 * correction.log10();
+                correction * predicted
+            };
+            self.code_gain_last = gain_code;
             for (dst, &f) in self.excitation_buffer[excitation + sub..excitation + sub + 80].iter_mut().zip(fixed.iter()) {
                 *dst = pitch_factor * *dst + gain_code * f;
             }
@@ -655,8 +770,11 @@ impl AudioDecoder for SiproDecoder {
             Mode::K50 => 480,
         }
     }
+    /// Decodes the packet's frames; an empty packet is one lost frame (its bytes never arrived),
+    /// concealed.
     fn decode(&mut self, packet: &[u8]) -> Option<&[f32]> {
-        let count = packet.len() / self.frame_bytes;
+        let lost = packet.is_empty();
+        let count = if lost { 1 } else { packet.len() / self.frame_bytes };
         if count == 0 {
             return None;
         }
@@ -664,33 +782,17 @@ impl AudioDecoder for SiproDecoder {
         let per_frame = (if self.mode == Mode::Wide { 80 } else { 48 }) * l.subframes;
         self.pcm_out.resize(count * l.frames * per_frame, 0.0);
         for p in 0..count {
-            let mut r = LsbBits::new(&packet[p * self.frame_bytes..(p + 1) * self.frame_bytes]);
+            let mut r = LsbBits::new(if lost { &[] } else { &packet[p * self.frame_bytes..(p + 1) * self.frame_bytes] });
             for f in 0..l.frames {
-                let mut q = Parameters::default();
-                if l.predictor_bits > 0 {
-                    q.predictor = r.int(l.predictor_bits);
-                }
-                for i in 0..5 {
-                    q.lsf[i] = r.int(l.lsf_bits[i]);
-                }
-                for i in 0..l.subframes {
-                    q.pitch[i] = r.int(l.pitch_bits[i]);
-                    if l.pitch_gain_bits > 0 {
-                        q.pitch_gain[i] = r.int(l.pitch_gain_bits);
-                    }
-                    for j in 0..l.pulse_bits.len() {
-                        q.pulses[i][j] = r.int(l.pulse_bits[j]);
-                    }
-                    q.gain[i] = r.int(l.gain_bits);
-                }
+                let q = if lost { self.random_pulses(&l) } else { Self::parameters(&mut r, &l) };
                 let base = (p * l.frames + f) * per_frame;
                 if self.mode == Mode::Wide {
                     let mut out_frame = [0.0f32; 160];
-                    self.decode_wide(&q, &mut out_frame);
+                    self.decode_wide(&q, lost, &mut out_frame);
                     self.pcm_out[base..base + 160].copy_from_slice(&out_frame);
                 } else {
                     let mut out_frame = [0.0f32; 240];
-                    self.decode_narrow(&q, &l, &mut out_frame[..per_frame]);
+                    self.decode_narrow(&q, &l, lost, &mut out_frame[..per_frame]);
                     self.pcm_out[base..base + per_frame].copy_from_slice(&out_frame[..per_frame]);
                 }
             }
@@ -717,5 +819,57 @@ impl AudioDecoder for SiproDecoder {
         self.pre_emphasis_memory = [0.0; 16];
         self.synth_history = [0.0; 16];
         self.lsp_history_wide = initial_lsp16();
+        self.lsf_last = initial_lsf(self.mode);
+        self.lag_last = INITIAL_LAG;
+        self.code_gain_last = 0.0;
+        self.predictor_last = 0;
+        self.seed = INITIAL_SEED;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn decoder(flavor: usize) -> SiproDecoder {
+        let header = RealAudioHeader {
+            version: 4,
+            four_cc: "sipr".into(),
+            interleaver: "sipr".into(),
+            flavor,
+            coded_frame_size: 0,
+            sub_packet_height: 6,
+            frame_size: 320,
+            sub_packet_size: 0,
+            sample_rate: if flavor == 3 { 16000 } else { 8000 },
+            sample_bits: 16,
+            channels: 1,
+            config: Vec::new(),
+            length: 0,
+        };
+        SiproDecoder::new(&header).unwrap()
+    }
+
+    /// A lost frame (an empty packet) conceals one frame's worth of samples, fading: the
+    /// attenuated gains bring a run of losses down towards silence.
+    #[test]
+    fn lost_frames_are_concealed_and_fade() {
+        for flavor in 0..4 {
+            let mut d = decoder(flavor);
+            let frame: Vec<u8> = (0..d.frame_bytes).map(|k| (k * 37 + 11) as u8).collect();
+            for _ in 0..20 {
+                d.decode(&frame).unwrap();
+            }
+            let samples = d.frames_per_packet();
+            let mut levels = Vec::new();
+            for _ in 0..60 {
+                let out = d.decode(&[]).unwrap();
+                assert_eq!(out.len(), samples);
+                assert!(out.iter().all(|v| v.is_finite()));
+                levels.push(out.iter().map(|v| v * v).sum::<f32>());
+            }
+            assert!(levels[59] < 0.01 * levels[0].max(1e-12), "flavor {flavor}: {} then {}", levels[0], levels[59]);
+            assert_eq!(d.decode(&frame).unwrap().len(), samples, "decodes on after the losses");
+        }
     }
 }

@@ -362,6 +362,33 @@ impl CookDecoder {
         true
     }
 
+    /// A lost frame: decoded as silence (no spectrum, flat gains), so the last frame's overlap
+    /// fades out under the window and the next frame starts from rest.
+    fn conceal_frame(&mut self) {
+        for g_idx in 0..self.groups.len() {
+            let g = &mut self.groups[g_idx];
+            let (joint, channels) = (g.joint, g.channels);
+            for k in 0..if joint { 1 } else { channels } {
+                g.last_gains[k] = g.gains[k];
+                g.gains[k] = [0; 9];
+            }
+            self.coefficients[0].fill(0.0);
+            self.coefficients[1].fill(0.0);
+            for c in 0..channels {
+                self.synthesize(c, g_idx, if joint { 0 } else { c });
+            }
+        }
+    }
+
+    /// Appends the frame just decoded, past the two frames of start-up delay.
+    fn emit_output(&mut self) {
+        if self.frames_to_skip > 0 {
+            self.frames_to_skip -= 1;
+        } else {
+            self.pcm_out.extend_from_slice(&self.output);
+        }
+    }
+
     fn read_gains(r: &mut MsbBits<'_>, k: usize, g: &mut Group) {
         g.last_gains[k] = g.gains[k];
         let mut steps = 0usize;
@@ -484,21 +511,21 @@ impl AudioDecoder for CookDecoder {
     fn pre_roll_ns(&self) -> i64 {
         (2 * self.samples as i64) * 1_000_000_000 / (self.sample_rate.max(1.0) as i64)
     }
+    /// Decodes the packet's frames; an empty packet is one lost frame (its bytes never arrived),
+    /// concealed.
     fn decode(&mut self, packet: &[u8]) -> Option<&[f32]> {
-        if self.frame_bytes == 0 || packet.len() < self.frame_bytes {
+        if self.frame_bytes == 0 {
             return None;
         }
         self.pcm_out.clear();
-        let mut start = 0usize;
-        while start + self.frame_bytes <= packet.len() {
-            if self.decode_frame(&packet[start..start + self.frame_bytes]) {
-                if self.frames_to_skip > 0 {
-                    self.frames_to_skip -= 1;
-                } else {
-                    self.pcm_out.extend_from_slice(&self.output);
-                }
+        if packet.is_empty() {
+            self.conceal_frame();
+            self.emit_output();
+        }
+        for frame in packet.chunks_exact(self.frame_bytes) {
+            if self.decode_frame(frame) {
+                self.emit_output();
             }
-            start += self.frame_bytes;
         }
         (!self.pcm_out.is_empty()).then_some(&self.pcm_out)
     }

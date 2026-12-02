@@ -149,7 +149,7 @@ impl Atrac3Decoder {
     }
 
     fn with_layout(sample_rate: f64, count: usize, frame_bytes: usize, joint: bool, scrambled: bool) -> Option<Self> {
-        if joint && count % 2 != 0 {
+        if joint && !count.is_multiple_of(2) {
             return None;
         }
         let mdct = Mdct::new(512)?;
@@ -236,7 +236,43 @@ impl Atrac3Decoder {
                 }
             }
         }
+        self.synthesize_output();
+        true
+    }
 
+    /// A lost frame: decoded as silence (no spectrum, no gain control) with the last frame's
+    /// stereo parameters, so its overlap fades out and the next frame starts from rest.
+    fn conceal_frame(&mut self) {
+        for c in 0..self.channels {
+            let current = 1 - self.units[c].gain_switch;
+            self.units[c].gains[current] = [Gain::default(); 4];
+            self.reconstruct(c, c, -1);
+        }
+        if self.joint {
+            for ch in (0..self.channels).step_by(2) {
+                let pair = ch / 2;
+                self.weighting[pair].copy_within(2..6, 0);
+                self.matrix_prev[pair] = self.matrix_now[pair];
+                self.matrix_now[pair] = self.matrix_next[pair];
+                let (head, tail) = self.output.split_at_mut(ch + 1);
+                Self::unmatrix(&mut head[ch], &mut tail[0], &self.matrix_prev[pair], &self.matrix_now[pair]);
+                Self::apply_weights(&mut head[ch], &mut tail[0], &self.weighting[pair]);
+            }
+        }
+        self.synthesize_output();
+    }
+
+    /// Appends the frame just decoded, interleaved.
+    fn emit_output(&mut self) {
+        for i in 0..1024 {
+            for c in 0..self.channels {
+                self.pcm_out.push(self.output[c][i]);
+            }
+        }
+    }
+
+    /// The QMF synthesis of each channel's four bands in `output`, in place.
+    fn synthesize_output(&mut self) {
         for c in 0..self.channels {
             let mut b0 = [0.0f32; 256];
             let mut b1 = [0.0f32; 256];
@@ -252,7 +288,6 @@ impl Atrac3Decoder {
             Self::synthesis(&b3, &b2, &mut self.units[c].delays[1], &mut high);
             Self::synthesis(&low, &high, &mut self.units[c].delays[2], &mut self.output[c]);
         }
-        true
     }
 
     fn decode_unit(&mut self, r: &mut MsbBits<'_>, unit_idx: usize, out_ch: usize, second: bool) -> bool {
@@ -299,6 +334,14 @@ impl Atrac3Decoder {
         if last_tonal >= 0 {
             used = used.max(((last_tonal + 256) >> 8) as i32);
         }
+        self.reconstruct(unit_idx, out_ch, used);
+        true
+    }
+
+    /// The unit's QMF bands up to `used` from its spectrum (the rest silent), gain compensated
+    /// and overlapped with the last frame, into `output[out_ch]`.
+    fn reconstruct(&mut self, unit_idx: usize, out_ch: usize, used: i32) {
+        let current = 1 - self.units[unit_idx].gain_switch;
         let win = &statics().window;
         let mut transformed = [0.0f32; 512];
         let mut coeffs = [0.0f32; 256];
@@ -328,7 +371,6 @@ impl Atrac3Decoder {
             );
         }
         self.units[unit_idx].gain_switch ^= 1;
-        true
     }
 
     fn compensate(input: &[f32; 512], u: &mut Unit, band: usize, now: Gain, next: Gain, out: &mut [f32; 1024]) {
@@ -596,13 +638,15 @@ impl AudioDecoder for Atrac3Decoder {
     fn pre_roll_ns(&self) -> i64 {
         2048 * 1_000_000_000 / (self.sample_rate.max(1.0) as i64)
     }
+    /// Decodes the packet's frames; an empty packet is one lost frame (its bytes never arrived),
+    /// concealed.
     fn decode(&mut self, packet: &[u8]) -> Option<&[f32]> {
-        let frames = packet.len() / self.frame_bytes;
-        if frames == 0 {
-            return None;
-        }
         self.pcm_out.clear();
-        self.pcm_out.reserve(frames * 1024 * self.channels);
+        self.pcm_out.reserve((packet.len() / self.frame_bytes).max(1) * 1024 * self.channels);
+        if packet.is_empty() {
+            self.conceal_frame();
+            self.emit_output();
+        }
         let mut descrambled = std::mem::take(&mut self.descrambled);
         for frame in packet.chunks_exact(self.frame_bytes) {
             let data = if self.scrambled {
@@ -613,13 +657,8 @@ impl AudioDecoder for Atrac3Decoder {
             } else {
                 frame
             };
-            if !self.decode_frame(data) {
-                continue;
-            }
-            for i in 0..1024 {
-                for c in 0..self.channels {
-                    self.pcm_out.push(self.output[c][i]);
-                }
+            if self.decode_frame(data) {
+                self.emit_output();
             }
         }
         self.descrambled = descrambled;
@@ -712,6 +751,10 @@ mod tests {
         }
         let pcm = dec.decode(&block).expect("decodes both frames");
         assert_eq!(pcm.len(), 2 * 1024 * 2);
+        assert!(pcm.iter().all(|v| v.is_finite()));
+        // A lost frame (an empty packet) is one silent frame.
+        let pcm = dec.decode(&[]).expect("conceals a lost frame");
+        assert_eq!(pcm.len(), 1024 * 2);
         assert!(pcm.iter().all(|v| v.is_finite()));
     }
 }
