@@ -17,17 +17,22 @@ src="$here/../../apple"
 kernels="$here/../../kernels"
 out="${DOVO_HARNESS_OUT:-${TMPDIR:-/tmp}/dovo_native_codecs}"
 core="$here/../../core"
-# The core with the kernels built in; a sanitizer build of the kernels gets its own target folder.
+# The core with the kernels built in; a sanitizer build of the kernels gets its own target folder
+# and the fuzz profile (overflow checks and debug assertions on).
 target="$core/target/harness"
-[ -n "$DOVO_HARNESS_CFLAGS" ] && target="$core/target/harness-sanitized"
+profile=release
+if [ -n "$DOVO_HARNESS_CFLAGS" ]; then
+  target="$core/target/harness-sanitized"
+  profile=fuzz
+fi
 DOVO_KERNEL_CFLAGS="$DOVO_HARNESS_CFLAGS" CARGO_TARGET_DIR="$target" \
-  "${CARGO:-$HOME/.cargo/bin/cargo}" build --quiet --release --locked --manifest-path "$core/Cargo.toml"
+  "${CARGO:-$HOME/.cargo/bin/cargo}" build --quiet --profile "$profile" --locked --manifest-path "$core/Cargo.toml"
 bridge="$out.bridge.h"
 printf '#include "%s"\n#include "%s"\n' "$kernels/dovo_simd.h" "$core/include/dovo_core.h" > "$bridge"
 sources=$(find "$src" -name "*.swift" -print0 | xargs -0 grep -L "^import UIKit\|^import AVKit\|^import Flutter" | grep -v "/NativeSubtitles.swift$" | grep -v "/NativeAirPlayCast.swift$")
 # shellcheck disable=SC2086
 xcrun swiftc -O -enforce-exclusivity=unchecked $DOVO_HARNESS_FLAGS -I "$core/include" -import-objc-header "$bridge" -o "$out" \
-  "$here"/*.swift "$here"/simd/*.swift $sources "$target/release/libdovo_core.a" 2> "$out.log" \
+  "$here"/*.swift "$here"/simd/*.swift $sources "$target/$profile/libdovo_core.a" 2> "$out.log" \
   || { grep -v warning "$out.log"; exit 1; }
 [ -n "$DOVO_HARNESS_BUILD_ONLY" ] && exit 0
 exec "$out" "$@"

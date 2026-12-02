@@ -269,5 +269,13 @@ impl AudioDecoder for ApeDecoder {
         Some(&self.pcm[..count])
     }
 
+    fn integer_bits(&self) -> Option<u32> {
+        Some(self.bits_per_sample as u32)
+    }
+
+    fn decode_i32(&mut self, packet: &[u8]) -> Option<&[i32]> {
+        self.decode_samples(packet)
+    }
+
     fn reset(&mut self) {}
 }

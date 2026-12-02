@@ -6,9 +6,11 @@
 // attachment bytes, the format of a packet) stay valid until the next call on the same reader;
 // copy what you keep. A packet's payload is the caller's: release it with dovo_buffer_free.
 //
-// Faults: a reader that meets a fault in its own code (the core traps on overflow and bad
-// indexes, as the Swift engine did) ends there: its calls return no more packets, and the fault
-// is counted (dovo_core_faults) so test harnesses can fail on it. Nothing is ever logged.
+// Faults: every call runs under a fault guard. A reader that meets a fault in its own code (a
+// bad index, a broken invariant) ends there: its calls return no more packets, and
+// dovo_reader_fault describes it. A decoder that meets one stops until its next reset. Each fault
+// is also counted (dovo_core_faults) so test harnesses can fail on it. Nothing is ever logged.
+// Handles may be NULL: calls on them return nothing.
 
 #ifndef DOVO_CORE_H
 #define DOVO_CORE_H
@@ -143,7 +145,8 @@ enum {
 /// The core's version (the crate's), as "major.minor.patch".
 const char *dovo_core_version(void);
 
-/// Faults met by readers since the process started (see "Faults" above).
+/// Faults met since the process started, on any thread (see "Faults" above). Count only: to
+/// judge one reader, ask dovo_reader_fault.
 uint64_t dovo_core_faults(void);
 
 /// The description of the last fault, NUL-terminated, into `out` (at most `cap` bytes); its
@@ -160,6 +163,11 @@ DovoReader *dovo_reader_open_file(const char *path, int32_t container, const cha
 
 void dovo_reader_free(DovoReader *reader);
 
+/// The description of the fault that ended `reader`, NUL-terminated, into `out` (at most `cap`
+/// bytes); its length, 0 while the reader is whole.
+size_t dovo_reader_fault(const DovoReader *reader, char *out, size_t cap);
+
+/// The reader's DOVO_CONTAINER_*, or -1 for NULL.
 int32_t dovo_reader_container(const DovoReader *reader);
 
 /// The length in nanoseconds (0 when unknown).
@@ -291,7 +299,7 @@ int32_t dovo_format_changes_audio(const DovoFormatChanges *changes, size_t index
                                   int64_t *out_track_number, DovoTrack *out);
 void dovo_format_changes_free(DovoFormatChanges *changes);
 
-/// Software audio decoder outputting interleaved float32 PCM.
+/// Software audio decoder outputting interleaved float32 PCM (and, for lossless codecs, int32).
 typedef struct DovoAudioDecoder DovoAudioDecoder;
 
 /// Opens a Rust software audio decoder for the given codec and stream parameters, or NULL when
@@ -311,13 +319,30 @@ int64_t dovo_audio_decoder_pre_roll_ns(const DovoAudioDecoder *decoder);
 int64_t dovo_audio_decoder_output_pts_ns(DovoAudioDecoder *decoder, int64_t input_pts_ns,
                                          size_t frames);
 
-/// Decodes one compressed packet, returning interleaved float32 PCM (`*out_frames * channels` floats)
-/// valid until the next call on `decoder`, or NULL when nothing is produced.
+/// Decodes one compressed packet, returning interleaved float32 PCM (`*out_frames *
+/// *out_channels` floats) valid until the next call on `decoder`, or NULL when nothing is
+/// produced. `*out_channels` is the channel count of this buffer: a stream may change its layout
+/// mid-stream (re-read the speakers when it differs from the last one).
 const float *dovo_audio_decoder_decode(DovoAudioDecoder *decoder, const uint8_t *data, size_t len,
-                                       size_t *out_frames);
+                                       size_t *out_frames, size_t *out_channels);
 
 /// Drains buffered trailing frames at stream end, or NULL when empty.
-const float *dovo_audio_decoder_drain(DovoAudioDecoder *decoder, size_t *out_frames);
+const float *dovo_audio_decoder_drain(DovoAudioDecoder *decoder, size_t *out_frames,
+                                      size_t *out_channels);
+
+/// Bits per sample of the decoder's integer output (lossless codecs that compute integer PCM,
+/// so their samples are bit-exact at this interface), or 0 when it has float output only.
+int32_t dovo_audio_decoder_integer_bits(const DovoAudioDecoder *decoder);
+
+/// dovo_audio_decoder_decode for decoders with integer output: interleaved int32 samples,
+/// left-justified (the sample's top bit at bit 31; the low 32 - integer_bits bits are zero).
+/// Decode a stream through one of the two calls, not both.
+const int32_t *dovo_audio_decoder_decode_i32(DovoAudioDecoder *decoder, const uint8_t *data, size_t len,
+                                             size_t *out_frames, size_t *out_channels);
+
+/// dovo_audio_decoder_drain for dovo_audio_decoder_decode_i32.
+const int32_t *dovo_audio_decoder_drain_i32(DovoAudioDecoder *decoder, size_t *out_frames,
+                                            size_t *out_channels);
 
 void dovo_audio_decoder_reset(DovoAudioDecoder *decoder);
 void dovo_audio_decoder_free(DovoAudioDecoder *decoder);
@@ -338,8 +363,12 @@ enum {
 
 /// One decoded video picture in top-down planar YCbCr or G/B/R format.
 /// Plane pointers are valid until the next decode, flush, reset, or free call on the decoder.
-/// When `is_u16` is non-zero, `y`, `cb`, `cr` point to `uint16_t` samples and strides count
-/// `uint16_t` elements; otherwise they point to `uint8_t` bytes and strides count bytes.
+/// When `is_u16` is non-zero, `y`, `cb`, `cr` point to `uint16_t` samples and strides and
+/// lengths count `uint16_t` elements; otherwise they point to `uint8_t` bytes and count bytes.
+/// `y_len` is the luma plane's length, `c_len` each chroma plane's. Chroma shifts are 0 or 1 (0
+/// for G/B/R); the core hands out only pictures whose planes hold `height` rows of `width`
+/// samples and `(height + chroma_shift_y) >> chroma_shift_y` rows of `(width + chroma_shift_x)
+/// >> chroma_shift_x` samples at their strides.
 typedef struct DovoVideoPicture {
   int64_t pts_ns;
   int64_t duration_ns;
@@ -349,6 +378,8 @@ typedef struct DovoVideoPicture {
   const void *y;
   const void *cb;
   const void *cr;
+  size_t y_len;
+  size_t c_len;
   size_t y_stride;
   size_t c_stride;
   size_t width;
