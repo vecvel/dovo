@@ -46,8 +46,7 @@ mod tests {
 
     #[test]
     fn open_dispatches_codec_id() {
-        let mut t = Track::default();
-        t.codec_id = "V_VP8".to_string();
+        let mut t = Track { codec_id: "V_VP8".to_string(), ..Default::default() };
         assert!(open(&t).is_some());
         t.codec_id = "V_VP9".to_string();
         assert!(open(&t).is_some());
@@ -107,8 +106,7 @@ mod tests {
 
     #[test]
     fn damaged_packets_return_empty() {
-        let mut t = Track::default();
-        t.codec_id = "V_VP8".to_string();
+        let mut t = Track { codec_id: "V_VP8".to_string(), ..Default::default() };
         let mut vp8 = open(&t).unwrap();
         assert!(vp8.decode(&[], 0, None, true).is_empty());
         assert!(vp8.decode(&[0u8; 16], 0, None, true).is_empty());
