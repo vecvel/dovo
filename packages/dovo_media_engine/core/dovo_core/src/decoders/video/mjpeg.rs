@@ -663,7 +663,19 @@ const C_LIMIT_LUT: [u8; 256] = {
     t
 };
 
+/// Largest dequantized coefficient magnitude: 8-bit samples give DCT coefficients of at most 11
+/// bits plus sign, and the IDCT stays inside `i32` for inputs in that range.
+const COEFF_LIMIT: i32 = 2047;
+
+/// `v / sqrt(2)` in 8-bit fixed point. The product needs 64 bits: with coefficients at the
+/// limit, the odd-part sum times 181 passes `i32::MAX`.
+#[inline]
+fn scale_sqrt_half(v: i32) -> i32 {
+    ((181 * v as i64 + 128) >> 8) as i32
+}
+
 /// Fixed-point Loeffler 8x8 IDCT (with +128 level shift, clamping to `0..=255`, and range LUT).
+/// Coefficients must lie within `±COEFF_LIMIT` (see `decode_block`).
 fn idct_jpeg(block: &[i32; 64], dst: &mut [u8], stride: usize, lut: &[u8; 256]) {
     const W1: i32 = 2841;
     const W2: i32 = 2676;
@@ -711,8 +723,8 @@ fn idct_jpeg(block: &[i32; 64], dst: &mut [u8], stride: usize, lut: &[u8; 256]) 
         let y8 = x8 - x3;
         let y3 = x0 + x2;
         x0 -= x2;
-        let y2 = (181 * (x4 + x5) + 128) >> 8;
-        let y4 = (181 * (x4 - x5) + 128) >> 8;
+        let y2 = scale_sqrt_half(x4 + x5);
+        let y4 = scale_sqrt_half(x4 - x5);
 
         let o = &mut tmp[r * 8..(r + 1) * 8];
         o[0] = (x7 + x1) >> 8;
@@ -764,8 +776,8 @@ fn idct_jpeg(block: &[i32; 64], dst: &mut [u8], stride: usize, lut: &[u8; 256]) 
         let y8 = x8 - x3;
         let y3 = x0 + x2;
         x0 -= x2;
-        let y2 = (181 * (x4 + x5) + 128) >> 8;
-        let y4 = (181 * (x4 - x5) + 128) >> 8;
+        let y2 = scale_sqrt_half(x4 + x5);
+        let y4 = scale_sqrt_half(x4 - x5);
 
         dst[c] = lut[(((x7 + x1) >> 14) + 128).clamp(0, 255) as usize];
         dst[stride + c] = lut[(((y3 + y2) >> 14) + 128).clamp(0, 255) as usize];
@@ -1249,8 +1261,10 @@ fn decode_block(
     block.fill(0);
     let Some(ssss) = bits.decode_huff(dc_huff) else { return false };
     let Some(diff) = bits.receive_extend(ssss & 0x0F) else { return false };
-    *dc_pred += diff;
-    block[0] = (*dc_pred).wrapping_mul(qtab[0]);
+    // Damaged streams can push the predictor and the products past any real coefficient: keep
+    // both in the range the IDCT is exact for.
+    *dc_pred = (*dc_pred + diff).clamp(-COEFF_LIMIT, COEFF_LIMIT);
+    block[0] = (*dc_pred * qtab[0]).clamp(-COEFF_LIMIT, COEFF_LIMIT);
 
     let mut k = 1usize;
     while k < 64 {
@@ -1269,7 +1283,7 @@ fn decode_block(
             return false;
         }
         let Some(val) = bits.receive_extend(s) else { return false };
-        block[ZIGZAG[k]] = val.wrapping_mul(qtab[k]);
+        block[ZIGZAG[k]] = (val * qtab[k]).clamp(-COEFF_LIMIT, COEFF_LIMIT);
         k += 1;
     }
     true
@@ -1442,5 +1456,29 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Damaged scans whose coefficients dequantize past the 12-bit range decode without integer
+    /// overflow in the IDCT (fuzz regression).
+    #[test]
+    fn out_of_range_coefficients_decode_without_overflow() {
+        let packet: [u8; 111] = [
+            0xff, 0xd8, 0xff, 0xdb, 0x00, 0x43, 0x00, 0x08, 0x10, 0x10, 0x13, 0x10, 0xff, 0xe0, 0xff, 0xff,
+            0xff, 0xff, 0x00, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x27, 0x21, 0x04, 0x41,
+            0x81, 0x32, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1f, 0x7f,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x63, 0x88, 0x8c, 0x02, 0xe5, 0x73, 0xb1, 0x51, 0x5f,
+            0xff, 0xff, 0xff, 0xff, 0x05, 0xf1, 0x25, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x90, 0x00, 0xb0,
+            0x03, 0x01, 0x22, 0x00, 0x02, 0x11, 0x00, 0x03, 0x11, 0x00, 0xff, 0xda, 0x00, 0x0c, 0x03, 0x01,
+            0x00, 0x02, 0x11, 0x03, 0x11, 0x00, 0xc6, 0x37, 0xd7, 0x79, 0x48, 0x6b, 0xe5, 0x73, 0x5f,
+        ];
+        let track = Track {
+            kind: TrackKind::Video,
+            codec_id: "V_MJPEG".to_string(),
+            width: 144,
+            height: 176,
+            ..Default::default()
+        };
+        let mut dec = MjpegDecoder::new(&track);
+        let _ = dec.decode(&packet, 0, None, true);
     }
 }

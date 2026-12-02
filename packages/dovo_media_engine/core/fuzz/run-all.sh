@@ -35,9 +35,9 @@ run_one() {
   mkdir -p "corpus/$t" "artifacts/$t"
   local dirs=("corpus/$t")
   [ -d "seeds/$t" ] && dirs+=("seeds/$t")
-  # 2 GB resident and 512 MB per allocation bound memory; 10 s per input bounds time.
+  # Memory: 2 GB resident, 512 MB per allocation. Time: 30 s per input (sanitized build).
   "$bin_dir/$t" "${dirs[@]}" \
-    -max_total_time="$secs" -rss_limit_mb=2048 -malloc_limit_mb=512 -timeout=10 \
+    -max_total_time="$secs" -rss_limit_mb=2048 -malloc_limit_mb=512 -timeout=30 \
     -max_len=1048576 -detect_leaks=0 -artifact_prefix="artifacts/$t/" -print_final_stats=1 \
     > "logs/$t.log" 2>&1
   local status=$?

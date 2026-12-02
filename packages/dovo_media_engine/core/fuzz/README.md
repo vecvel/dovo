@@ -19,7 +19,7 @@ build it. Running needs the nightly toolchain and cargo-fuzz:
   one speaker per channel; decoded pictures must hold `height` rows of `stride` samples per plane.
 
 Every target fails on a panic (overflow checks are on), an address-sanitizer report, an input that
-takes over 10 s, or memory over 2 GB resident / 512 MB in one allocation.
+takes over 30 s (sanitized build), or memory over 2 GB resident / 512 MB in one allocation.
 
 Adding a reader or decoder: add it to `READER_TARGETS` or `DECODER_TARGETS` in `src/lib.rs`, then
 run `./gen-targets.sh` to write its `fuzz_targets/` file and `Cargo.toml` entry.

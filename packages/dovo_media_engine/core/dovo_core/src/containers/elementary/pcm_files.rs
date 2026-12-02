@@ -190,11 +190,17 @@ fn aiff(source: Source, compressed: bool) -> Option<Box<dyn Reader>> {
     }
     let mut t = track?;
     let data_start = data_start?;
-    if data_size <= 0 || t.sample_rate <= 0.0 || t.channels <= 0 {
+    if data_size <= 0 || !valid_rate(t.sample_rate) || t.channels <= 0 {
         return None;
     }
     t.kind = TrackKind::Audio;
     build_reader(source, t, None, data_start, data_size, bytes_per_frame)
+}
+
+/// A stored sample rate the timing maths can use: positive and finite (an 80-bit or 64-bit float
+/// field can hold infinity or NaN).
+fn valid_rate(rate: f64) -> bool {
+    rate > 0.0 && rate.is_finite()
 }
 
 pub fn extended80(b: &[u8]) -> f64 {
@@ -266,7 +272,7 @@ fn caf(source: Source) -> Option<Box<dyn Reader>> {
     let frames_per_packet = io::u32_be(&d, 20) as usize;
     let channels = io::u32_be(&d, 24) as i64;
     let bits = io::u32_be(&d, 28) as i64;
-    if rate <= 0.0 || channels <= 0 {
+    if !valid_rate(rate) || channels <= 0 {
         return None;
     }
     let mut t = Track {
@@ -428,7 +434,7 @@ fn build_reader(source: Source, mut t: Track, framing: Option<FrameKind>, start:
             Box::new(RawPacketizer { source }),
         )));
     }
-    if block_align <= 0 || t.sample_rate <= 0.0 {
+    if block_align <= 0 || !valid_rate(t.sample_rate) {
         return None;
     }
     let pcm = t.codec_id.starts_with("A_PCM");
@@ -462,7 +468,7 @@ fn build_reader(source: Source, mut t: Track, framing: Option<FrameKind>, start:
 }
 
 fn table_reader(source: Source, mut t: Track, start: i64, sizes: Vec<usize>, frames: Vec<usize>, remainder: i64) -> Option<Box<dyn Reader>> {
-    if sizes.is_empty() || t.sample_rate <= 0.0 {
+    if sizes.is_empty() || !valid_rate(t.sample_rate) {
         return None;
     }
     t.number = 1;
@@ -612,5 +618,27 @@ impl Packetizer for TrimmedTablePacketizer {
             p.discard_padding_ns = self.trim_ns;
         }
         vec![p]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use crate::io::{MemorySource, Source};
+
+    /// An AIFF rate whose 80-bit exponent overflows f64 (infinity) is not a usable file (fuzz
+    /// regression: the track used to carry an infinite sample rate).
+    #[test]
+    fn aiff_with_an_infinite_sample_rate_is_rejected() {
+        let file: [u8; 55] = [
+            0x46, 0x4f, 0x52, 0x4d, 0x00, 0x01, 0x9d, 0x9e, 0x41, 0x49, 0x46, 0x46, 0x43, 0x4f, 0x4d, 0x4d,
+            0x00, 0x00, 0x00, 0x12, 0x00, 0x01, 0x00, 0x00, 0xce, 0x52, 0x53, 0x4e, 0x44, 0x0e, 0xac, 0x44,
+            0xff, 0xff, 0x00, 0xff, 0xff, 0x00, 0x53, 0x53, 0x4e, 0x44, 0x00, 0x01, 0x9d, 0x78, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x02, 0x04, 0xff,
+        ];
+        assert!(super::extended80(&file[28..38]).is_infinite());
+        let source: Source = Arc::new(MemorySource(file.to_vec().into()));
+        assert!(super::open(source, &file).is_none());
     }
 }

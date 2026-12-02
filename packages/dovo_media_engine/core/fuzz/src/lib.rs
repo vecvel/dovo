@@ -199,7 +199,7 @@ fn read_packets(reader: &mut dyn Reader, limit: usize) {
 
 fn check_tracks(tracks: &[Track]) {
     for t in tracks {
-        assert!(t.sample_rate.is_finite() || t.sample_rate.is_nan(), "track sample rate is infinite");
+        assert!(t.sample_rate.is_finite() && t.sample_rate >= 0.0, "track sample rate {}", t.sample_rate);
     }
 }
 
