@@ -311,8 +311,11 @@ class PlayerBrightness extends Notifier<double?> {
     _original = null;
     if (original != null) {
       await _port.setBrightness(original);
-      if (_token != token) return original;
+    } else {
+      // Nothing to put back, but the level still clears only after the tree has unmounted.
+      await Future<void>.value();
     }
+    if (_token != token) return original;
     if (ref.mounted) state = null;
     return original;
   }
