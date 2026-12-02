@@ -4,13 +4,13 @@ import 'package:flutter/widgets.dart';
 
 /// The phone tab bar's own icons (owner 2026-12-02): one chunky family on a 24 pt grid, solid
 /// shapes filled with a diagonal gradient (top left to bottom right, like the logo's tile). The
-/// folder and the page share one 18 pt square box ([box]) so they line up in the bar. The selected
+/// folder and the page share one 19 × 17 pt box ([box]) so they line up in the bar. The selected
 /// tab's gradient runs through the logo's red; idle tabs are grey.
 enum DovoTabGlyphKind {
   /// A two-tone folder: the Library tab.
   library,
 
-  /// A page with a pen on its corner, cut out of the page: the Edit tab.
+  /// A page with a pen in its cut-off corner: the Edit tab.
   edit,
 
   /// A disc with three dots: the More tab.
@@ -80,82 +80,95 @@ class DovoTabGlyphPainter extends CustomPainter {
   /// The pen's cap, as a share of the pen's colour.
   static const double penCapOpacity = 0.75;
 
-  /// The box the folder and the page fill.
-  static const Rect box = Rect.fromLTRB(3, 3, 21, 21);
+  /// The box the folder and the page fill: 19 wide and 17 tall.
+  static const Rect box = Rect.fromLTRB(2.5, 3.5, 21.5, 20.5);
 
   /// The corner radius of the folder and the page.
   static const double cornerRadius = 2.8;
 
+  static const Radius _corner = Radius.circular(cornerRadius);
+
   /// The folder's back: the body with the tab on its top left.
   static Path get folderBack => Path()
-    ..moveTo(3, 5.8)
-    ..arcToPoint(const Offset(5.8, 3), radius: const Radius.circular(cornerRadius))
-    ..lineTo(9.6, 3)
-    ..quadraticBezierTo(10.3, 3, 10.8, 3.5)
-    ..lineTo(12.3, 5)
-    ..lineTo(18.2, 5)
-    ..arcToPoint(const Offset(21, 7.8), radius: const Radius.circular(cornerRadius))
-    ..lineTo(21, 18.2)
-    ..arcToPoint(const Offset(18.2, 21), radius: const Radius.circular(cornerRadius))
-    ..lineTo(5.8, 21)
-    ..arcToPoint(const Offset(3, 18.2), radius: const Radius.circular(cornerRadius))
+    ..moveTo(2.5, 6.3)
+    ..arcToPoint(const Offset(5.3, 3.5), radius: _corner)
+    ..lineTo(9.1, 3.5)
+    ..quadraticBezierTo(9.8, 3.5, 10.3, 4)
+    ..lineTo(11.8, 5.5)
+    ..lineTo(18.7, 5.5)
+    ..arcToPoint(const Offset(21.5, 8.3), radius: _corner)
+    ..lineTo(21.5, 17.7)
+    ..arcToPoint(const Offset(18.7, 20.5), radius: _corner)
+    ..lineTo(5.3, 20.5)
+    ..arcToPoint(const Offset(2.5, 17.7), radius: _corner)
     ..close();
 
   /// The folder's front panel.
   static Path get folderFront => Path()
-    ..moveTo(3, 9.8)
-    ..arcToPoint(const Offset(5.4, 7.4), radius: const Radius.circular(2.4))
-    ..lineTo(18.6, 7.4)
-    ..arcToPoint(const Offset(21, 9.8), radius: const Radius.circular(2.4))
-    ..lineTo(21, 18.2)
-    ..arcToPoint(const Offset(18.2, 21), radius: const Radius.circular(cornerRadius))
-    ..lineTo(5.8, 21)
-    ..arcToPoint(const Offset(3, 18.2), radius: const Radius.circular(cornerRadius))
+    ..moveTo(2.5, 10.3)
+    ..arcToPoint(const Offset(4.9, 7.9), radius: const Radius.circular(2.4))
+    ..lineTo(19.1, 7.9)
+    ..arcToPoint(const Offset(21.5, 10.3), radius: const Radius.circular(2.4))
+    ..lineTo(21.5, 17.7)
+    ..arcToPoint(const Offset(18.7, 20.5), radius: _corner)
+    ..lineTo(5.3, 20.5)
+    ..arcToPoint(const Offset(2.5, 17.7), radius: _corner)
     ..close();
 
-  /// The page, its top right corner cut for the fold.
-  static Path get page => Path()
-    ..moveTo(5.8, 3)
-    ..lineTo(15, 3)
-    ..lineTo(21, 9)
-    ..lineTo(21, 18.2)
-    ..arcToPoint(const Offset(18.2, 21), radius: const Radius.circular(cornerRadius))
-    ..lineTo(5.8, 21)
-    ..arcToPoint(const Offset(3, 18.2), radius: const Radius.circular(cornerRadius))
-    ..lineTo(3, 5.8)
-    ..arcToPoint(const Offset(5.8, 3), radius: const Radius.circular(cornerRadius))
+  /// The whole page in the box, its top right corner cut for the fold.
+  static Path get pageOutline => Path()
+    ..moveTo(5.3, 3.5)
+    ..lineTo(15.5, 3.5)
+    ..lineTo(21.5, 9.5)
+    ..lineTo(21.5, 17.7)
+    ..arcToPoint(const Offset(18.7, 20.5), radius: _corner)
+    ..lineTo(5.3, 20.5)
+    ..arcToPoint(const Offset(2.5, 17.7), radius: _corner)
+    ..lineTo(2.5, 6.3)
+    ..arcToPoint(const Offset(5.3, 3.5), radius: _corner)
     ..close();
+
+  /// The page as drawn: [pageOutline] with its bottom right corner cut off along the pen, [penGap]
+  /// in from the pen's side, so no part of the page shows beyond the pen.
+  static Path get page => Path.combine(PathOperation.difference, pageOutline, _beyondPen);
+
+  /// Everything on the far side of the pen's gap (the page's bottom right corner).
+  static Path get _beyondPen {
+    final m = Matrix4.identity()
+      ..translateByDouble(penPivot.dx, penPivot.dy, 0, 1)
+      ..rotateZ(math.pi / 4);
+    return (Path()..addRect(const Rect.fromLTRB(-penHalfWidth - penGap, -40, 40, 40))).transform(m.storage);
+  }
 
   /// The folded corner, in the gradient's lightest colour.
   static Path get fold => Path()
-    ..moveTo(15, 3)
-    ..lineTo(15, 7.5)
-    ..arcToPoint(const Offset(16.5, 9), radius: const Radius.circular(1.5), clockwise: false)
-    ..lineTo(21, 9)
+    ..moveTo(15.5, 3.5)
+    ..lineTo(15.5, 8)
+    ..arcToPoint(const Offset(17, 9.5), radius: const Radius.circular(1.5), clockwise: false)
+    ..lineTo(21.5, 9.5)
     ..close();
 
-  /// The pen stands upright about the origin and is drawn turned 45° about [penPivot], on the
-  /// page's bottom right corner, half outside it.
-  static const Offset penPivot = Offset(17.3, 16.9);
+  /// The pen stands upright about the origin and is drawn turned 45° about [penPivot], in the
+  /// page's cut-off corner.
+  static const Offset penPivot = Offset(18.2, 19.6);
+  static const double penHalfWidth = 2.1;
+
+  /// The space between the pen and the page's cut edge.
+  static const double penGap = 1.4;
+
   static final RRect penCap = RRect.fromRectAndRadius(
-    const Rect.fromLTRB(-2.1, -7.3, 2.1, -5.5),
+    const Rect.fromLTRB(-penHalfWidth, -6, penHalfWidth, -4.4),
     const Radius.circular(0.8),
   );
   static final RRect penBody = RRect.fromRectAndRadius(
-    const Rect.fromLTRB(-2.1, -4.9, 2.1, 3.5),
+    const Rect.fromLTRB(-penHalfWidth, -3.8, penHalfWidth, 2.4),
     const Radius.circular(0.8),
   );
   static Path get penTip => Path()
-    ..moveTo(-2.1, 3.9)
-    ..lineTo(2.1, 3.9)
-    ..lineTo(0, 7.3)
+    ..moveTo(-penHalfWidth, 2.8)
+    ..lineTo(penHalfWidth, 2.8)
+    ..lineTo(0, 6)
     ..close();
-
-  /// The gap cut out of the page around the pen.
-  static final RRect penGap = RRect.fromRectAndRadius(
-    const Rect.fromLTRB(-3.5, -8.7, 3.5, 8.7),
-    const Radius.circular(2.2),
-  );
 
   /// The More disc.
   static const Offset discCentre = Offset(12, 12);
@@ -189,19 +202,15 @@ class DovoTabGlyphPainter extends CustomPainter {
         final front = folderFront;
         canvas.drawPath(front, _gradient(colors, front.getBounds(), stops: gradientStops));
       case DovoTabGlyphKind.edit:
-        // One layer, so the gap clears only the page.
-        canvas.saveLayer(const Rect.fromLTWH(0, 0, 24, 24), Paint());
         canvas.drawPath(page, _gradient(colors, box, stops: gradientStops));
         canvas.drawPath(fold, Paint()..color = colors.first);
         canvas.translate(penPivot.dx, penPivot.dy);
         canvas.rotate(math.pi / 4);
-        canvas.drawRRect(penGap, Paint()..blendMode = BlendMode.clear);
-        final pen = _gradient(colors, penGap.outerRect, stops: gradientStops);
+        final pen = _gradient(colors, const Rect.fromLTRB(-penHalfWidth, -6, penHalfWidth, 6), stops: gradientStops);
         canvas.drawRRect(penBody, pen);
         canvas.drawPath(penTip, pen);
         canvas.saveLayer(penCap.outerRect, Paint()..color = Color.fromRGBO(0, 0, 0, penCapOpacity));
         canvas.drawRRect(penCap, pen);
-        canvas.restore();
         canvas.restore();
       case DovoTabGlyphKind.more:
         canvas.drawCircle(
