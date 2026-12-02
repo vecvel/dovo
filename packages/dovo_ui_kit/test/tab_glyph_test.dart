@@ -120,13 +120,16 @@ void main() {
         switch (kind) {
           case DovoTabGlyphKind.library:
             // The folder's tab rises above the body on the left, not on the right.
-            expect(coloured(await _pixelAt(tester, image, const Offset(6, 3.6), size)), isTrue, reason: reason);
+            expect(coloured(await _pixelAt(tester, image, const Offset(6, 4.2), size)), isTrue, reason: reason);
             expect((await _pixelAt(tester, image, const Offset(18, 3.6), size))[3], 0, reason: reason);
           case DovoTabGlyphKind.edit:
-            // The pen (at its pivot) is filled; the gap beside it, inside the page's box, is clear.
+            // The pen (at its pivot) is filled; the gap before it is clear, and so is the page's
+            // bottom right corner beyond it (nothing of the page shows past the pen).
             final pen = await _pixelAt(tester, image, DovoTabGlyphPainter.penPivot, size);
             expect(coloured(pen), isTrue, reason: '$reason pen $pen');
-            expect((await _pixelAt(tester, image, const Offset(19.4, 19.0), size))[3], 0, reason: reason);
+            expect((await _pixelAt(tester, image, const Offset(16.6, 16.6), size))[3], 0, reason: reason);
+            expect((await _pixelAt(tester, image, const Offset(21.2, 20.2), size))[3], 0, reason: reason);
+            expect((await _pixelAt(tester, image, const Offset(21.2, 13), size))[3], 0, reason: reason);
           case DovoTabGlyphKind.more:
             expect(isWhite(await _pixelAt(tester, image, const Offset(12, 12), size)), isTrue, reason: reason);
         }
