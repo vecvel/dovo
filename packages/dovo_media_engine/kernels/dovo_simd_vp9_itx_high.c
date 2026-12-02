@@ -2,8 +2,8 @@
 //
 // VP9 inverse transforms for 10- and 12-bit video (VP9 bitstream specification, 8.7.2). The
 // products of the 16- and 8-point ADST outgrow 32 bits at these depths, so every step runs on
-// 64-bit lanes, four per vector (two NEON registers), in the order of the Swift reference with
-// the same wrapping. Rows are loaded as 32-bit coefficients and widened; between the passes each
+// 64-bit lanes, four per vector (two NEON registers), with the steps of dovo_vp9_butterflies.inc
+// in their order. Rows are loaded as 32-bit coefficients and widened; between the passes each
 // group of four rows is turned into four columns.
 
 #include "dovo_simd_vp9.h"

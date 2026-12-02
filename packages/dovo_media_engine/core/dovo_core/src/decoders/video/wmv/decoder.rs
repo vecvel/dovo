@@ -3,6 +3,7 @@
 use std::sync::OnceLock;
 
 use crate::decoders::video::intrax8::{IntraX8, X8Plane, X8Quant};
+use crate::decoders::video::vc1::tables::{SCAN8X8, SIMPLE4X8, SIMPLE8X4};
 use crate::decoders::video::{
     ChromaSiting, FieldOrder, PicturePlanes, VideoColour, VideoDecoder, VideoPicture,
 };
@@ -164,9 +165,9 @@ fn wmv_codes() -> &'static WmvCodes {
             ],
         ];
         let mut abt_scan_8x4 = [63u8; 64];
-        abt_scan_8x4[..32].copy_from_slice(&tables::ABT_SCAN8X4);
+        abt_scan_8x4[..32].copy_from_slice(&SIMPLE8X4);
         let mut abt_scan_4x8 = [63u8; 64];
-        abt_scan_4x8[..32].copy_from_slice(&tables::ABT_SCAN4X8);
+        abt_scan_4x8[..32].copy_from_slice(&SIMPLE4X8);
 
         let v2_mb_type = ShortVlc::new(&[
             ("1", 0), ("00", 1), ("011", 2), ("01001", 3), ("0101", 4), ("0100001", 5), ("0100000", 6), ("010001", 7),
@@ -400,7 +401,7 @@ impl WmvDecoder {
         let scans = if version <= WmvVersion::Mpeg4v3 {
             [&ZIGZAG, &ZIGZAG, &ALTERNATE_HORIZONTAL, &ALTERNATE_VERTICAL]
         } else {
-            [&tables::SCAN0, &tables::SCAN1, &tables::SCAN2, &tables::SCAN3]
+            [&SCAN8X8[0], &SCAN8X8[1], &SCAN8X8[2], &SCAN8X8[3]]
         };
 
         Some(Self {

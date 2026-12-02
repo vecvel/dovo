@@ -1,27 +1,17 @@
-# Generates the tables of Dovo's own DTS and TrueHD decoders (docs/v1.2/player/NATIVE_ENGINE.md,
-# step 3): apple/DtsTables.swift and TrueHdTables.swift.
+# Writes the tables of Dovo's own DTS decoder: core/dovo_core/src/decoders/audio/dts/tables.rs.
 #
 # Everything the ETSI TS 102 114 V1.6.1 text prints (`pdftotext -layout`) is parsed from it; the
 # DCT matrices are computed. The reference number tables the standard does not print (vector
 # codebooks, integer filter windows and modulation constants, joint scales, the XLL band assembly
-# lattice, TrueHD noise) come from
-# a JSON file of plain numbers; they are listed on the app's Licences screen.
+# lattice) come from a JSON file of plain numbers; they are listed on the app's Licences screen.
 #
-#   python3 -I gen_dts_tables.py spec.txt reference-tables.json ../../apple
-import base64
+#   python3 -I gen_dts_tables.py spec.txt reference-tables.json ../../core/dovo_core/src/decoders/audio/dts/tables.rs
 import json
 import math
 import re
-import struct
 import sys
 
-def engine_file(root, name):
-    """Where the engine keeps [name] under the source root [root] (its domain folder), or [root]."""
-    import glob as _glob, os as _os
-    hits = _glob.glob(_os.path.join(root, "**", name), recursive=True)
-    return hits[0] if hits else _os.path.join(root, name)
-
-spec_path, reference_path, out_dir = sys.argv[1:4]
+spec_path, reference_path, out_path = sys.argv[1:4]
 reference = json.load(open(reference_path))
 lines = open(spec_path, encoding="utf-8").read().split("\n")
 
@@ -38,27 +28,6 @@ def section(title, next_title):
 
 def number(token):
     return float(token.replace(" ", "").replace(",", "."))
-
-
-def index_value_pairs(body, columns_per_row, value_parse=float):
-    """Rows of `index value [extra]` groups; returns {index: value}."""
-    out = {}
-    for row in body:
-        tokens = re.split(r"\s{2,}", row.strip())
-        tokens = [t for t in tokens if t]
-        if not tokens or not re.match(r"^\d+$", tokens[0]):
-            continue
-        i = 0
-        while i + 1 < len(tokens):
-            if re.match(r"^\d+$", tokens[i]) and re.match(r"^-?[\d ,]+(e-?\d+)?$|^invalid$", tokens[i + 1]):
-                if tokens[i + 1] != "invalid":
-                    out[int(tokens[i])] = value_parse(tokens[i + 1])
-                else:
-                    out[int(tokens[i])] = 0
-                i += columns_per_row
-            else:
-                i += 1
-    return out
 
 
 def scale_table(title, next_title, count):
@@ -82,17 +51,6 @@ def step_table(title, next_title):
         tokens = [t for t in re.split(r"\s{2,}", row.strip()) if t]
         if len(tokens) >= 2 and re.match(r"^\d+$", tokens[0]) and re.match(r"^\d+$", tokens[1].replace(" ", "")):
             values[int(tokens[0])] = int(tokens[1].replace(" ", ""))
-    return [values[i] for i in range(max(values) + 1)]
-
-
-def joint_scales():
-    body = section("D.3", "D.4")
-    values = {}
-    for row in body:
-        tokens = [t for t in re.split(r"\s+", row.strip()) if t]
-        for g in range(0, len(tokens) - 1, 2):
-            if re.match(r"^\d+$", tokens[g]) and re.match(r"^[\d,]+$", tokens[g + 1]):
-                values[int(tokens[g])] = number(tokens[g + 1])
     return [values[i] for i in range(max(values) + 1)]
 
 
@@ -137,15 +95,14 @@ def huffman_tables():
     return tables
 
 
-def fir_tables():
-    body = section("D.8", "D.9")
-    cols = [{}, {}, {}, {}]
-    for row in body:
+def lfe128_table():
+    """D.8, last column: the LFE 128x interpolation filter (512 taps)."""
+    col = {}
+    for row in section("D.8", "D.9"):
         tokens = row.split()
         if len(tokens) == 5 and re.match(r"^\d+$", tokens[0]):
-            for c in range(4):
-                cols[c][int(tokens[0])] = number(tokens[c + 1])
-    return [[col[i] for i in range(512)] for col in cols]
+            col[int(tokens[0])] = number(tokens[4])
+    return [col[i] for i in range(512)]
 
 
 def downmix_tables():
@@ -165,10 +122,11 @@ scale6 = scale_table("D.1.1", "D.1.2", 64)
 scale7 = scale_table("D.1.2", "D.2", 128)
 lossy = step_table("D.2.1", "D.2.2")
 lossless = step_table("D.2.2", "D.3")
-joint = joint_scales()
 huff = huffman_tables()
-perfect, nonperfect, lfe64, lfe128 = fir_tables()
+lfe128 = lfe128_table()
 dmix, invdmix = downmix_tables()
+
+
 def ref(name, count):
     values = reference[name]
     assert len(values) == count, (name, len(values))
@@ -186,7 +144,6 @@ lfe_upsample = ref("lfeUpsample", 2)
 xll_band_assembly = ref("xllBandAssembly", 20)
 modulation = {n: ref(n, c) for n, c in [("modulation32a", 16), ("modulation32b", 8), ("modulation32c", 32),
                                         ("modulation64a", 32), ("modulation64b", 16), ("modulation64c", 64)]}
-noise = ref("trueHdNoise", 256)
 
 # The LFE 128× interpolation filter (LFF = 1) for the integer core, derived from D.8 the way the
 # 64× integer filter relates to its floating-point table: the coefficients in Q23
@@ -223,73 +180,33 @@ for name, entries in huff.items():
     assert all(not b.startswith(a) for a, b in zip(codes, codes[1:])), (name, "not prefix-free")
 
 
-def swift_ints(values, per_line=16):
-    return ",\n".join("    " + ", ".join(str(v) for v in values[i:i + per_line]) for i in range(0, len(values), per_line))
+def rust_ints(name, kind, values, static=False):
+    rows = ["    " + ", ".join(str(v) for v in values[i:i + 16]) + ",\n" for i in range(0, len(values), 16)]
+    return "pub %s %s: [%s; %d] = [\n%s];\n" % ("static" if static else "const", name, kind, len(values), "".join(rows))
 
 
-def b64(fmt, values):
-    return base64.b64encode(struct.pack("<%d%s" % (len(values), fmt), *values)).decode()
+def huff_entry(e):
+    return "HuffEntry { value: %d, length: %d, code: %d }" % e
 
 
-def ints(name, doc, values, kind="Int32"):
-    return "  /// %s\n  static let %s: [%s] = [\n%s,\n  ]\n" % (doc, name, kind, swift_ints(values))
-
-
-DECODE = """  private static func decode<T: FixedWidthInteger>(_ base64: String) -> [T] {
-    guard let data = Data(base64Encoded: base64) else { return [] }
-    return data.withUnsafeBytes { raw in
-      (0..<(data.count / MemoryLayout<T>.size)).map { T(littleEndian: raw.loadUnaligned(fromByteOffset: $0 * MemoryLayout<T>.size, as: T.self)) }
-    }
-  }
-}
-"""
-
-out = ["""// OWNER: NAT-05
-// GENERATED by tool/native_codecs/gen_dts_tables.py — do not edit by hand.
-//
-// The tables of Dovo's own DTS decoder: scale factors, step sizes, Huffman codebooks and downmix
-// tables from ETSI TS 102 114 V1.6.1 Annex D, the computed DCT matrices of the integer synthesis,
-// and the reference number tables the standard does not print (listed on the Licences screen).
-
-import Foundation
-
-
-enum DtsTables {"""]
-out.append(ints("scale6", "D.1.1: 6-bit scale factor quantization (index 63 invalid).", scale6))
-out.append(ints("scale7", "D.1.2: 7-bit scale factor quantization.", scale7))
-out.append(ints("stepLossy", "D.2.1: lossy step sizes × 2^22, by ABITS.", lossy))
-out.append(ints("stepLossless", "D.2.2: lossless step sizes × 2^22, by ABITS.", lossless))
-out.append(ints("jointScale", "Joint intensity scale factors (Q17), by index.", joint_q17))
-out.append(ints("downmix", "D.11: downmix coefficient magnitudes (Q15), by DmixTblIndex.", dmix))
-out.append(ints("inverseDownmix", "D.11: inverse downmix scales (Q16), by DmixTblIndex − 40.", invdmix))
-out.append(ints("dctA", "Integer synthesis DCT, 8 × 8 (Q23).", dct_a))
-out.append(ints("dctB", "Integer synthesis DCT, 8 × 7 (Q23).", dct_b))
-for name, values in modulation.items():
-    out.append(ints(name, "Integer synthesis modulation constants (Q23).", values))
-out.append(ints("qmfPerfect", "32-band synthesis window, perfect reconstruction (integer).", qmf_perfect_fixed))
-out.append(ints("qmfNonPerfect", "32-band synthesis window, non-perfect reconstruction (integer).", qmf_nonperfect_fixed))
-out.append(ints("qmf64", "64-band synthesis window (integer, 96 kHz output).", qmf64_fixed))
-out.append(ints("lfe", "LFE 64× interpolation filter (Q23), by phase and tap.", lfe_fixed))
-out.append(ints("lfeUpsample", "LFE 2× upsampling taps for 96 kHz output (Q23).", lfe_upsample))
-out.append(ints("xllBandAssembly", "XLL frequency band assembly lattice: four Q22 steps, then eight pairs of Q23 steps.",
-                xll_band_assembly))
-out.append(ints("lfe128", "D.8: LFE 128× interpolation filter (Q23, LFF = 1), by phase and tap.", lfe128_fixed))
-out.append("  /// D.5: Huffman codebooks by name, each entry (value, length, code).")
-out.append("  static let huffman: [String: [(value: Int32, length: Int, code: UInt32)]] = [")
+out = ["//! Tables for DTS Core, XLL Lossless, and DTS-UHD ADPCM/VQ.\n"
+       "//! Generated by tool/native_codecs/gen_dts_tables.py; do not edit.\n"]
+for name, values in [("SCALE6", scale6), ("SCALE7", scale7), ("STEP_LOSSY", lossy), ("STEP_LOSSLESS", lossless),
+                     ("JOINT_SCALE", joint_q17), ("DOWNMIX", dmix), ("INVERSE_DOWNMIX", invdmix), ("DCT_A", dct_a),
+                     ("DCT_B", dct_b)] + [(n.upper(), v) for n, v in modulation.items()] + [
+                     ("QMF_PERFECT", qmf_perfect_fixed), ("QMF_NON_PERFECT", qmf_nonperfect_fixed),
+                     ("QMF64", qmf64_fixed), ("LFE", lfe_fixed), ("LFE_UPSAMPLE", lfe_upsample),
+                     ("XLL_BAND_ASSEMBLY", xll_band_assembly), ("LFE128", lfe128_fixed)]:
+    out.append(rust_ints(name, "i32", values))
+out.append(rust_ints("ADPCM_VQ", "i16", adpcm, static=True))
+out.append(rust_ints("HIGH_FREQ_VQ", "i16", hfvq, static=True))
+out.append("#[derive(Clone, Copy)]\npub struct HuffEntry {\n    pub value: i32,\n    pub length: u8,\n    pub code: u32,\n}\n")
 for name in sorted(huff):
-    out.append('    "%s": [%s],' % (name, ", ".join("(%d, %d, %d)" % e for e in huff[name])))
-out.append("  ]\n")
-out.append('  /// ADPCM prediction coefficient vectors (4 096 × 4, Q13), Int16 little-endian.\n  static let adpcmVQ: [Int16] = decode("%s")\n' % b64("h", adpcm))
-out.append('  /// High-frequency subband vectors (1 024 × 32), Int8.\n  static let highFreqVQ: [Int8] = decode("%s")\n' % b64("b", hfvq))
-out.append(DECODE)
-open(engine_file(out_dir, "DtsTables.swift"), "w").write("\n".join(out))
-
-open(engine_file(out_dir, "TrueHdTables.swift"), "w").write("""// OWNER: NAT-05
-// GENERATED by tool/native_codecs/gen_dts_tables.py — do not edit by hand.
-//
-// The TrueHD matrix noise table (type-1 noise), a reference number table listed on the Licences
-// screen.
-
-enum TrueHdTables {
-""" + ints("noise", "Matrix noise values, indexed by the noise generator's top byte.", noise, "Int8") + "}\n")
-print("tables written:", len(huff), "Huffman books; reference tables", len(reference))
+    e = huff[name]
+    rows = ["    " + ", ".join(huff_entry(x) for x in e[i:i + 6]) + ",\n" for i in range(0, len(e), 6)]
+    out.append("const HUFF_%s: [HuffEntry; %d] = [\n%s];\n" % (name, len(e), "".join(rows)))
+out.append("pub fn huffman_table(name: &str) -> Option<&'static [HuffEntry]> {\n    match name {\n"
+           + "".join('        "%s" => Some(&HUFF_%s),\n' % (n, n) for n in sorted(huff))
+           + "        _ => None,\n    }\n}\n")
+open(out_path, "w").write("\n".join(out))
+print("tables written:", len(huff), "Huffman books")
