@@ -74,6 +74,8 @@ pub trait VideoDecoder: Send {
 
 pub mod cineform;
 pub mod classic;
+#[cfg(test)]
+pub(crate) mod conformance;
 pub mod indeo45;
 pub mod mjpeg;
 pub mod mpeg2;
