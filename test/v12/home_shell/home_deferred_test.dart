@@ -303,16 +303,18 @@ void main() {
       await finishHome(tester, env);
     });
 
-    test('the content provider counts photos and projects', () {
+    test('the content provider counts the photos tray and projects only where their sections are', () {
+      const every = (videos: true, photosTray: true, documents: true, favourites: true, recents: true, projects: true, folders: true);
       final none = ProviderContainer(overrides: _photoOverrides(const []));
       addTearDown(none.dispose);
-      expect(none.read(homeHasFilesContentProvider), isFalse);
+      expect(none.read(homeOverviewHasContentProvider(every)), isFalse);
       final photos = ProviderContainer(overrides: _photoOverrides(synthetic(1)));
       addTearDown(photos.dispose);
-      expect(photos.read(homeHasFilesContentProvider), isTrue);
+      expect(photos.read(homeOverviewHasContentProvider(every)), isTrue);
+      expect(photos.read(homeOverviewHasContentProvider((videos: true, photosTray: false, documents: true, favourites: true, recents: true, projects: true, folders: true))), isFalse);
       final projects = ProviderContainer(overrides: [..._photoOverrides(const []), homeProjectsProvider.overrideWithValue(_projects(1))]);
       addTearDown(projects.dispose);
-      expect(projects.read(homeHasFilesContentProvider), isTrue);
+      expect(projects.read(homeOverviewHasContentProvider(every)), isTrue);
     });
   });
 }

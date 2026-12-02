@@ -100,6 +100,7 @@ HomeTabSlots libraryFilterTabSlots({
       selectionBar: base.selectionBar,
       search: base.search,
       documentsOverview: showDocuments ? base.documentsOverview : null,
+      videosOverview: base.videosOverview,
       projectsOverview: base.projectsOverview,
       showDocuments: showDocuments,
     );
