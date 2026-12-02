@@ -147,7 +147,6 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
   bool? _liveTextHasText;
   String _liveTextTranscript = '';
   final Map<(ItemId, int), bool> _ocrHasText = {};
-  final Map<(ItemId, int), String?> _ocrTextCache = {};
   final Set<(ItemId, int)> _ocrProbing = {};
   final Map<ItemId, int> _turns = {};
   bool _slideshow = false;
@@ -233,10 +232,7 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
             localIdentifier: entry.applePhotosLocalIdentifier,
             quarterTurns: key.$2,
           );
-      final cleaned = text?.trim();
-      final hasText = cleaned != null && cleaned.isNotEmpty;
-      _ocrTextCache[key] = hasText ? cleaned : null;
-      _ocrHasText[key] = hasText;
+      _ocrHasText[key] = text != null && text.trim().isNotEmpty;
     } catch (_) {
       _ocrHasText[key] = false;
     } finally {
@@ -394,12 +390,7 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
     if (!mounted || !_liveTextActive) return;
     final item = _current;
     if (item != null) {
-      final key = (item.id, quarterTurnsOf(item.id));
-      final cleaned = transcript.trim();
-      _ocrHasText[key] = hasText;
-      if (cleaned.isNotEmpty) {
-        _ocrTextCache.putIfAbsent(key, () => cleaned);
-      }
+      _ocrHasText[(item.id, quarterTurnsOf(item.id))] = hasText;
     }
     setState(() {
       _liveTextScanning = false;
@@ -417,36 +408,6 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
     DovoToast.show(context, 'Copied text', kind: DovoToastKind.success, icon: DovoIcons.copy);
-  }
-
-  Future<void> _copyTextOcr(PhotoViewerEntry entry) async {
-    if (_busy || !entry.canRecognizeText) return;
-    _busy = true;
-    try {
-      final key = (entry.id, quarterTurnsOf(entry.id));
-      final cached = _ocrTextCache.containsKey(key) ? _ocrTextCache[key] : null;
-      final text = cached ??
-          await ref.read(photoOcrProvider).recognizeText(
-                filePath: entry.filePath,
-                localIdentifier: entry.applePhotosLocalIdentifier,
-                quarterTurns: key.$2,
-              );
-      if (!mounted) return;
-      final trimmed = text?.trim() ?? '';
-      if (trimmed.isEmpty) {
-        _ocrHasText[key] = false;
-        _ocrTextCache[key] = null;
-        DovoToast.show(context, 'No text found in this photo');
-        return;
-      }
-      _ocrHasText[key] = true;
-      _ocrTextCache[key] = trimmed;
-      await Clipboard.setData(ClipboardData(text: trimmed));
-      if (!mounted) return;
-      DovoToast.show(context, 'Copied text', kind: DovoToastKind.success, icon: DovoIcons.copy);
-    } finally {
-      _busy = false;
-    }
   }
 
   /// Saves a new file showing the current turn, next to the original (Dovo photos) or in
@@ -486,21 +447,8 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
     final canPhotos = dovo && port != null && port.capabilities.canSaveToPhotos;
     final canRotatedCopy = quarterTurnsOf(entry.id) != 0 && entry.filePath != null && ref.read(importServiceProvider) != null;
     final makePdf = dovo && entry.filePath != null ? ref.read(photoViewerHooksProvider).makePdf : null;
-    final canLiveText = _hasTextInCurrent(entry);
+    // Selecting and copying text live on the toolbar's text button (its mode has Copy all).
     return [
-      if (canLiveText)
-        DovoMenuItem(
-          label: 'Select text',
-          icon: DovoIcons.liveText,
-          subtitle: 'Highlight and copy text in this photo',
-          onTap: startLiveText,
-        ),
-      if (canLiveText)
-        DovoMenuItem(
-          label: 'Copy text',
-          icon: DovoIcons.copy,
-          onTap: () => unawaited(_copyTextOcr(entry)),
-        ),
       if (dovo)
         DovoMenuItem(
           label: fileActionLabel(FileAction.copyTo),
