@@ -366,3 +366,20 @@ impl Vlc {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn truncated_binary_gives_short_codes_to_the_low_values() {
+        // Five values: 0..=2 take two bits (00 01 10), 3 and 4 take three (110 111).
+        let data = [0x1B, 0x70];
+        let mut b = MsbBits::new(&data);
+        let values: Vec<usize> = (0..5).map(|_| b.truncated_binary(5)).collect();
+        assert_eq!(values, [0, 1, 2, 3, 4]);
+        assert_eq!(b.position, 12);
+        assert_eq!(b.truncated_binary(1), 0);
+        assert_eq!(b.position, 12);
+    }
+}
