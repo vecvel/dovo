@@ -419,6 +419,14 @@ doc = false
 bench = false
 
 [[bin]]
+name = "reader_oma"
+path = "fuzz_targets/reader_oma.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "reader_pcm_files"
 path = "fuzz_targets/reader_pcm_files.rs"
 required-features = ["libfuzzer-sys"]
