@@ -76,6 +76,26 @@ impl<'a> LsbBits<'a> {
         self.read(1) == 1
     }
 
+    /// Reads a truncated binary code for one of `count` values (`count <= 2^32`), its low bits
+    /// first and the extra bit of a long code last; 0 when `count <= 1`.
+    #[inline]
+    pub fn truncated_binary(&mut self, count: u64) -> u32 {
+        if count <= 1 {
+            return 0;
+        }
+        let width = (u64::BITS - (count - 1).leading_zeros()) as usize;
+        let short = ((1u64 << width) - count) as u32;
+        let code = self.peek(width);
+        let value = code & ((1u32 << (width - 1)) - 1);
+        if value >= short {
+            self.skip(width);
+            ((value << 1) | (code >> (width - 1))) - short
+        } else {
+            self.skip(width - 1);
+            value
+        }
+    }
+
     #[inline]
     pub fn skip(&mut self, n: usize) {
         self.position += n;
@@ -174,16 +194,19 @@ impl<'a> MsbBits<'a> {
 
     /// Reads a truncated binary code for one of `count` values (`count <= 2^32`); 0 when `count <= 1`.
     #[inline]
-    pub fn truncated_binary(&mut self, count: usize) -> usize {
+    pub fn truncated_binary(&mut self, count: u64) -> u32 {
         if count <= 1 {
             return 0;
         }
-        let width = (usize::BITS - (count - 1).leading_zeros()) as usize;
-        let short = (1usize << width) - count;
-        let value = self.int(width - 1);
+        let width = (u64::BITS - (count - 1).leading_zeros()) as usize;
+        let short = ((1u64 << width) - count) as u32;
+        let code = self.peek(width);
+        let value = code >> 1;
         if value >= short {
-            ((value << 1) | self.int(1)) - short
+            self.skip(width);
+            code - short
         } else {
+            self.skip(width - 1);
             value
         }
     }
@@ -376,7 +399,7 @@ mod tests {
         // Five values: 0..=2 take two bits (00 01 10), 3 and 4 take three (110 111).
         let data = [0x1B, 0x70];
         let mut b = MsbBits::new(&data);
-        let values: Vec<usize> = (0..5).map(|_| b.truncated_binary(5)).collect();
+        let values: Vec<u32> = (0..5).map(|_| b.truncated_binary(5)).collect();
         assert_eq!(values, [0, 1, 2, 3, 4]);
         assert_eq!(b.position, 12);
         assert_eq!(b.truncated_binary(1), 0);

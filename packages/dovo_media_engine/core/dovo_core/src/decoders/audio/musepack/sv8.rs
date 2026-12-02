@@ -348,7 +348,7 @@ fn decode_sv8_pair(
 
     // 1. Active subband count (`0..=max_band + 1`).
     let max_used = if is_keyframe {
-        bits.truncated_binary(max_band + 2)
+        bits.truncated_binary(max_band as u64 + 2) as usize
     } else {
         let mut m = pair.last_max_band + t.bands.decode(bits) as i32;
         if m > 32 {
@@ -401,7 +401,7 @@ fn decode_sv8_pair(
                     tot += 1;
                 }
             }
-            let cnt = bits.truncated_binary(tot + 1);
+            let cnt = bits.truncated_binary(tot as u64 + 1) as usize;
             let mut mask = if cnt != 0 && cnt != tot {
                 read_enum(bits, cnt.min(tot - cnt), tot)
             } else {

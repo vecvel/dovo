@@ -87,7 +87,7 @@ impl<'a> AceBits<'a> {
 
     #[inline]
     pub fn uniform(&mut self, alpha: usize) -> usize {
-        self.bits.truncated_binary(alpha)
+        self.bits.truncated_binary(alpha as u64) as usize
     }
 
     pub fn golomb(&mut self, alpha: usize, k: usize) -> usize {

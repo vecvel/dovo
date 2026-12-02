@@ -15,7 +15,7 @@ pub fn read_enum(bits: &mut MsbBits<'_>, mut k: usize, mut n: usize) -> u32 {
         return 0;
     }
     let cnk = binomials();
-    let mut code = bits.truncated_binary(cnk[k - 1][n] as usize) as u32;
+    let mut code = bits.truncated_binary(cnk[k - 1][n] as u64);
     let mut mask = 0u32;
     while k > 0 && n > 0 {
         n -= 1;
