@@ -84,7 +84,7 @@ fn wave(source: Source, sixty_four: bool) -> Option<Box<dyn Reader>> {
             return Some(spdif);
         }
     let block_align = if fmt.len() >= 14 { io::u16_le(&fmt, 12) as i64 } else { 0 };
-    build_reader(source, track, framing, data_start, data_size, block_align)
+    build_reader(source, track, framing, data_start, data_size, block_align, riff::samples_per_block(&fmt))
 }
 
 fn wave64(source: Source) -> Option<Box<dyn Reader>> {
@@ -120,7 +120,7 @@ fn wave64(source: Source) -> Option<Box<dyn Reader>> {
     }
     let (track, framing) = riff::riff_audio(&fmt)?;
     let block_align = if fmt.len() >= 14 { io::u16_le(&fmt, 12) as i64 } else { 0 };
-    build_reader(source, track, framing, data_start, data_size, block_align)
+    build_reader(source, track, framing, data_start, data_size, block_align, riff::samples_per_block(&fmt))
 }
 
 fn aiff(source: Source, compressed: bool) -> Option<Box<dyn Reader>> {
@@ -194,7 +194,7 @@ fn aiff(source: Source, compressed: bool) -> Option<Box<dyn Reader>> {
         return None;
     }
     t.kind = TrackKind::Audio;
-    build_reader(source, t, None, data_start, data_size, bytes_per_frame)
+    build_reader(source, t, None, data_start, data_size, bytes_per_frame, None)
 }
 
 pub fn extended80(b: &[u8]) -> f64 {
@@ -288,7 +288,7 @@ fn caf(source: Source) -> Option<Box<dyn Reader>> {
                 (false, false) => "A_PCM/INT/BIG",
             }
             .to_string();
-            return build_reader(source, t, None, data_start, data_size, bytes_per_packet as i64);
+            return build_reader(source, t, None, data_start, data_size, bytes_per_packet as i64, None);
         }
         b"aac " => {
             t.codec_id = "A_AAC".to_string();
@@ -400,7 +400,17 @@ pub fn esds_decoder_config(b: &[u8]) -> Option<Vec<u8>> {
     None
 }
 
-fn build_reader(source: Source, mut t: Track, framing: Option<FrameKind>, start: i64, size: i64, block_align: i64) -> Option<Box<dyn Reader>> {
+/// A reader of `size` bytes from `start`: whole frames for `framing`, else `block_align` blocks of
+/// `samples_per_block` samples (when the format fixes it; PCM: one; else from the bit depth).
+fn build_reader(
+    source: Source,
+    mut t: Track,
+    framing: Option<FrameKind>,
+    start: i64,
+    size: i64,
+    block_align: i64,
+    samples_per_block: Option<i64>,
+) -> Option<Box<dyn Reader>> {
     t.number = 1;
     t.kind = TrackKind::Audio;
     if let Some(kind) = framing {
@@ -432,8 +442,11 @@ fn build_reader(source: Source, mut t: Track, framing: Option<FrameKind>, start:
         return None;
     }
     let pcm = t.codec_id.starts_with("A_PCM");
-    let frames_per_block =
-        if pcm { 1 } else { 1.max((block_align as f64 * 8.0 / (t.channels * t.bit_depth.unwrap_or(4)).max(1) as f64) as i64) };
+    let frames_per_block = match samples_per_block {
+        _ if pcm => 1,
+        Some(n) => n,
+        None => 1.max((block_align as f64 * 8.0 / (t.channels * t.bit_depth.unwrap_or(4)).max(1) as f64) as i64),
+    };
     let blocks_per_packet = if pcm { 4096 } else { 1 };
     let total = io::mul(size / block_align, frames_per_block);
     let duration = clamped_i64(total as f64 * 1e9 / t.sample_rate);

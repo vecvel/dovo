@@ -551,61 +551,13 @@ mod cases {
         }
     }
 
-    /// ATRAC3 in a WAVE file (the conformance samples' wrapping): the stream's frames straight
-    /// into the decoder, configured from the format chunk.
-    fn decode_atrac3_wav(path: &std::path::Path) -> Decoded {
-        use crate::codec::real_audio::RealAudioHeader;
-        let bytes = std::fs::read(path).unwrap();
-        let (mut fmt, mut data) = (None, None);
-        let mut at = 12;
-        while at + 8 <= bytes.len() {
-            let size = u32::from_le_bytes(bytes[at + 4..at + 8].try_into().unwrap()) as usize;
-            let body = &bytes[at + 8..(at + 8 + size).min(bytes.len())];
-            match &bytes[at..at + 4] {
-                b"fmt " => fmt = Some(body),
-                b"data" => data = Some(body),
-                _ => {}
-            }
-            at += 8 + size + (size & 1);
-        }
-        let (fmt, data) = (fmt.unwrap(), data.unwrap());
-        let le16 = |o: usize| u16::from_le_bytes([fmt[o], fmt[o + 1]]) as usize;
-        let channels = le16(2);
-        let rate = u32::from_le_bytes(fmt[4..8].try_into().unwrap()) as i64;
-        let block = le16(12);
-        let joint = le16(18 + 6) != 0;
-        let samples = (1024 * channels) as u16;
-        let mode: u16 = if joint { 0x12 } else { 2 };
-        let mut config = vec![0, 0, 0, 4];
-        config.extend_from_slice(&samples.to_be_bytes());
-        config.extend_from_slice(&0x88Eu16.to_be_bytes());
-        config.extend_from_slice(&mode.to_be_bytes());
-        let header = RealAudioHeader {
-            version: 5,
-            four_cc: "atrc".into(),
-            interleaver: "genr".into(),
-            flavor: 0,
-            coded_frame_size: block,
-            sub_packet_height: 1,
-            frame_size: block,
-            sub_packet_size: block,
-            sample_rate: rate,
-            sample_bits: 16,
-            channels: channels as i64,
-            config,
-            length: 0,
-        };
-        let mut decoder = super::super::real::atrac3::Atrac3Decoder::new(&header).expect("ATRAC3 header");
-        let mut out = Decoded { rate: rate as f64, channels, speakers: decoder.speakers().to_vec(), pcm: Vec::new() };
-        for frame in data.chunks_exact(block) {
-            if let Some(pcm) = decoder.decode(frame) {
-                out.pcm.extend_from_slice(pcm);
-            }
-        }
-        dump(path, &out);
-        out
-    }
-
+    /// ATRAC3 in WAVE (format tag 0x0270), read and decoded the way the player does. The 066 and
+    /// 105 references are the other decoder's output after its fix of the reconstructed band
+    /// count (it took the coded-subband field, the count less one, for the count, and so dropped
+    /// the last QMF band of frames whose coded spectrum ends in it); the 132 stream was never
+    /// affected and its reference is generated. Ours counts the bands as coded and lands within an
+    /// LSB of the 16-bit references (measured 104 / 105 dB) and of the float one (134 dB): held at
+    /// 100 dB, not the float bound, so a drift shows.
     #[test]
     fn atrac3_matches_reference() {
         for (name, reference) in [
@@ -615,15 +567,15 @@ mod cases {
         ] {
             let rel = format!("real/{name}.wav");
             let Some(path) = media(&rel) else { return };
-            let ours = decode_atrac3_wav(&path);
+            let ours = decode_file(&path);
             match reference {
                 Some(r) => {
                     let theirs = read_reference(&media(&format!("real/{r}")).unwrap(), RefFormat::S16);
-                    assert_snr(&rel, &ours.quantized_s16(), &theirs, &labels(&["FL", "FR"]), 70.0);
+                    assert_snr(&rel, &ours.quantized_s16(), &theirs, &labels(&["FL", "FR"]), 100.0);
                 }
                 None => {
-                    let (theirs, _) = generated(&rel, RefFormat::F32);
-                    assert_snr(&rel, &ours, &theirs, &labels(&["FL", "FR"]), 70.0);
+                    let (theirs, layout) = generated(&rel, RefFormat::F32);
+                    assert_snr(&rel, &ours, &theirs, &layout, 100.0);
                 }
             }
         }
