@@ -5,6 +5,8 @@
 //! 3D temporal wavelet transforms) into Dovo's planar `VideoPicture` format.
 
 mod decoder;
+#[cfg(test)]
+mod reftest;
 mod tables;
 #[cfg(test)]
 mod test_fixtures;
@@ -434,12 +436,13 @@ mod tests {
             panic!("expected U16 planes");
         };
         assert_eq!((*y_stride, *c_stride), (64, 32));
-        assert_eq!(fnv1a_u16(y), 0x0d34_85b8_4256_3c3b);
-        assert_eq!(fnv1a_u16(cb), 0x68bd_221d_a535_2496);
-        assert_eq!(fnv1a_u16(cr), 0xfd0e_9739_573b_3b9a);
-        assert_eq!((y[0], y[y.len() / 2], *y.last().unwrap()), (260, 326, 214));
-        assert_eq!((cb[0], cb[cb.len() / 2], *cb.last().unwrap()), (857, 370, 553));
-        assert_eq!((cr[0], cr[cr.len() / 2], *cr.last().unwrap()), (678, 946, 428));
+        // The reference decoder's output for this frame.
+        assert_eq!(fnv1a_u16(y), 0x511d_2c67_0ec9_5a6f);
+        assert_eq!(fnv1a_u16(cb), 0x0d73_57cf_59dd_b14b);
+        assert_eq!(fnv1a_u16(cr), 0x9807_bc94_0135_1b27);
+        assert_eq!((y[0], y[y.len() / 2], *y.last().unwrap()), (260, 327, 215));
+        assert_eq!((cb[0], cb[cb.len() / 2], *cb.last().unwrap()), (857, 369, 554));
+        assert_eq!((cr[0], cr[cr.len() / 2], *cr.last().unwrap()), (679, 947, 429));
     }
 
     #[test]
@@ -468,9 +471,10 @@ mod tests {
             panic!("expected U16 planes");
         };
         assert_eq!((*y_stride, *c_stride), (48, 48));
-        assert_eq!(fnv1a_u16(g), 0x17ad_445a_d16f_a780);
-        assert_eq!(fnv1a_u16(b), 0x3553_4657_2c32_9e05);
-        assert_eq!(fnv1a_u16(r), 0xd2a9_306a_6876_b60f);
+        // The reference decoder's output for this frame.
+        assert_eq!(fnv1a_u16(g), 0xa053_d910_c850_ed39);
+        assert_eq!(fnv1a_u16(b), 0x6f78_d54f_a379_17cb);
+        assert_eq!(fnv1a_u16(r), 0x8fdd_411b_431b_1536);
     }
 
     #[test]
@@ -482,12 +486,13 @@ mod tests {
         assert_eq!((raw.width, raw.height), (48, 32));
         assert_eq!(raw.bit_depth, 12);
         assert_eq!(raw.planes.len(), 4);
-        assert_eq!(fnv1a_u16(&raw.planes[0]), 0x17ad_445a_d16f_a780);
-        assert_eq!(fnv1a_u16(&raw.planes[1]), 0x3553_4657_2c32_9e05);
-        assert_eq!(fnv1a_u16(&raw.planes[2]), 0xd2a9_306a_6876_b60f);
-        assert_eq!(fnv1a_u16(&raw.planes[3]), 0xa25d_06e0_8ced_be7a);
+        // The reference decoder's output for this frame.
+        assert_eq!(fnv1a_u16(&raw.planes[0]), 0xa053_d910_c850_ed39);
+        assert_eq!(fnv1a_u16(&raw.planes[1]), 0x6f78_d54f_a379_17cb);
+        assert_eq!(fnv1a_u16(&raw.planes[2]), 0x8fdd_411b_431b_1536);
+        assert_eq!(fnv1a_u16(&raw.planes[3]), 0x245e_0e10_e532_f39c);
         let a = &raw.planes[3];
-        assert_eq!((a[0], a[a.len() / 2], *a.last().unwrap()), (0, 509, 3997));
+        assert_eq!((a[0], a[a.len() / 2], *a.last().unwrap()), (0, 510, 3997));
 
         let mut dec = CineFormDecoder::new(0, 0);
         let pics = dec.decode(test_fixtures::RGBA4444_48X32_PKT, 9999, None, true);
@@ -556,5 +561,74 @@ mod tests {
         let pics = dec.decode(src, 0, None, true);
         assert_eq!(pics.len(), 1);
         assert_eq!((pics[0].width, pics[0].height), (64, 34));
+    }
+
+    /// The index of the first tag-value pair of `pkt` with tag `tag`.
+    fn tag_index(pkt: &[u8], tag: i16) -> usize {
+        pkt.as_chunks::<4>().0.iter().position(|c| i16::from_be_bytes([c[0], c[1]]) == tag).unwrap()
+    }
+
+    fn set_pair(pkt: &mut [u8], at: usize, tag: i16, value: u16) {
+        pkt[at * 4..at * 4 + 2].copy_from_slice(&tag.to_be_bytes());
+        pkt[at * 4 + 2..at * 4 + 4].copy_from_slice(&value.to_be_bytes());
+    }
+
+    fn decode_planes(pkt: &[u8]) -> Option<(FieldOrder, Vec<Vec<u16>>)> {
+        let mut engine = CineFormEngine::new();
+        engine.decode_packet(pkt, FieldOrder::TopFirst).map(|d| (d.field_order, d.planes))
+    }
+
+    #[test]
+    fn a_sample_without_sample_flags_is_interlaced() {
+        let dc = [16 * 500, 16 * 600, 16 * 400];
+        let mut pkt = build_synthetic_cfhd_frame(64, 48, 48, 1, 10, true, &dc);
+        assert_eq!(decode_planes(&pkt).unwrap().0, FieldOrder::Progressive);
+        let at = tag_index(&pkt, 68);
+        pkt.drain(at * 4..at * 4 + 4);
+        assert_eq!(decode_planes(&pkt).unwrap().0, FieldOrder::TopFirst);
+    }
+
+    #[test]
+    fn optional_tags_mean_what_their_positive_forms_do() {
+        let dc = [4 * 1500, 4 * 2500, 4 * 500];
+        let base = build_synthetic_cfhd_frame(64, 48, 48, 3, 12, true, &dc);
+        let at = tag_index(&base, 83);
+        let decoded = |tag: i16, value: u16| {
+            let mut pkt = base.clone();
+            set_pair(&mut pkt, at, tag, value);
+            decode_planes(&pkt).unwrap().1
+        };
+        let plain = decode_planes(&base).unwrap().1;
+        // The 12-bit table written by the builder, as an optional tag.
+        assert_eq!(decoded(-83, 0x2800), plain);
+        // A table without prescaling changes the picture the same either way.
+        assert_ne!(decoded(83, 0), plain);
+        assert_eq!(decoded(-83, 0), decoded(83, 0));
+    }
+
+    #[test]
+    fn chunks_are_skipped_by_their_size_and_unknown_required_ones_refused() {
+        let dc = [4 * 1500, 4 * 2500, 4 * 500];
+        let base = build_synthetic_cfhd_frame(64, 48, 48, 3, 12, true, &dc);
+        let plain = decode_planes(&base).unwrap().1;
+        let with_chunk = |tag: u16, value: u16, words: usize| {
+            let mut pkt = base.clone();
+            let mut chunk = [tag.to_be_bytes(), value.to_be_bytes()].concat();
+            chunk.extend(std::iter::repeat_n(0xA5, words * 4));
+            let at = tag_index(&pkt, 20) * 4;
+            pkt.splice(at..at, chunk);
+            decode_planes(&pkt).map(|d| d.1)
+        };
+        // Optional (negative) chunks with 16-bit and 24-bit sizes are skipped.
+        assert_eq!(with_chunk((-0x4002i16) as u16, 2, 2), Some(plain.clone()));
+        assert_eq!(with_chunk((-0x6000i16) as u16, 3, 3), Some(plain.clone()));
+        // A required chunk the decoder does not know stops the decode.
+        assert_eq!(with_chunk(0x4002, 2, 2), None);
+        assert_eq!(with_chunk(0x6000, 3, 3), None);
+        // 0x4003 is not a chunk but the old tag of the encoded format.
+        let mut pkt = base.clone();
+        let at = tag_index(&pkt, 84);
+        set_pair(&mut pkt, at, 0x4003, 3);
+        assert_eq!(decode_planes(&pkt).map(|d| d.1), Some(plain));
     }
 }
