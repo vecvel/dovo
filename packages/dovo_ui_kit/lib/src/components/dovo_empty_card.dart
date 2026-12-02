@@ -38,6 +38,8 @@ class DovoEmptyCard extends StatelessWidget {
 
   final DovoEmptyArtKind art;
   final String title;
+
+  /// One short line.
   final String? message;
 
   /// The buttons, in order; [DovoButton.primary] first, the rest [DovoButton.secondary].
@@ -63,7 +65,15 @@ class DovoEmptyCard extends StatelessWidget {
           ),
           if (message case final message?) ...[
             const SizedBox(height: DovoSpacing.xs),
-            Text(message, textAlign: TextAlign.center, style: DovoTextStyles.subhead),
+            // One line only (owner 2026-12-02): keep messages short; a long one ends in an ellipsis.
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: DovoTextStyles.subhead,
+            ),
           ],
           if (actions.isNotEmpty) ...[
             const SizedBox(height: DovoSpacing.lg),

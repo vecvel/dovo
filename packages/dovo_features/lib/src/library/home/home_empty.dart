@@ -86,10 +86,10 @@ class LibraryEmptyCard extends ConsumerWidget {
           },
       message: message ??
           switch (kind) {
-            LibraryEmptyKind.home => 'Import videos, photos and documents, or open a file or a link.',
-            LibraryEmptyKind.videos => 'Videos you import show up here, with Continue watching and playlists.',
+            LibraryEmptyKind.home => 'Import or open your first file.',
+            LibraryEmptyKind.videos => 'Videos you import show up here.',
             LibraryEmptyKind.photos => 'Photos you import show up here.',
-            LibraryEmptyKind.documents => 'PDFs and text files you import show up here.',
+            LibraryEmptyKind.documents => 'Imported documents show up here.',
           },
       actions: [
         for (final (index, (label, icon, onPressed)) in buttons.indexed)

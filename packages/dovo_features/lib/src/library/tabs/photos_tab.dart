@@ -270,18 +270,25 @@ class _PhotosTabState extends ConsumerState<PhotosTab> {
             const DovoFrameTopInsetSliver(extra: homeTabTopInset),
             if (libraryAvailable) SliverToBoxAdapter(child: PhotoLibraryOptInRow(onChanged: _setOptIn)),
             if (model.isEmpty)
+              // In the page gutter like every tab's empty card; a small gap under the opt-in row.
               SliverToBoxAdapter(
-                child: Center(
-                  child: LibraryEmptyCard(
-                    key: const ValueKey('photos-empty'),
-                    kind: LibraryEmptyKind.photos,
-                    title: album is AllPhotosSelection ? 'No photos yet' : 'No photos here',
-                    message: album is AllPhotosSelection
-                        ? (libraryAvailable && !optIn
-                            ? 'Import photos into a Dovo folder, or show your photo library.'
-                            : 'Import photos into a Dovo folder to see them here.')
-                        : 'Photos you add to this album appear here.',
-                  ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final gutter = DovoSpacing.pageInsets(constraints.maxWidth).left;
+                    return Padding(
+                      padding: EdgeInsets.fromLTRB(gutter, libraryAvailable ? DovoSpacing.sm : 0, gutter, 0),
+                      child: LibraryEmptyCard(
+                        key: const ValueKey('photos-empty'),
+                        kind: LibraryEmptyKind.photos,
+                        title: album is AllPhotosSelection ? 'No photos yet' : 'No photos here',
+                        message: album is AllPhotosSelection
+                            ? (libraryAvailable && !optIn
+                                ? 'Import or show device photos.'
+                                : 'Photos you import show up here.')
+                            : 'Add photos to this album.',
+                      ),
+                    );
+                  },
                 ),
               )
             else

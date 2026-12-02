@@ -14,6 +14,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dovo_features/src/library/files/library_store_providers.dart';
+import 'package:dovo_features/src/library/home/home_empty.dart';
 import 'package:dovo_features/src/library/import/import_pickers.dart';
 import 'package:dovo_features/src/library/import/import_providers.dart';
 import 'package:dovo_features/src/library/import/import_sheet.dart';
@@ -151,6 +152,41 @@ void main() {
     expect(lib.service.items, isEmpty);
     expect(find.text('Imports'), findsNothing);
     await lib.close(tester);
+    await env.dispose();
+  });
+
+  testWidgets('an empty card\'s Import opens the import sheet, and From Files imports from there', (tester) async {
+    useSurface(tester, librarySurfaces[1]);
+    final env = await LibraryTestEnv.create();
+    final lib = await _Lib.open(tester);
+    final a = lib.file('Contract.pdf', 3000);
+    final picker = _FakePicker([a]);
+    await tester.pumpWidget(_app(env, const LibraryEmptyCard(kind: LibraryEmptyKind.documents), lib: lib, picker: picker));
+    await pumpFrames(tester);
+    await tester.tap(find.text('Import documents'));
+    await pumpFrames(tester, count: 4);
+    expect(find.byKey(const ValueKey('import-sheet')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('import-from-files')));
+    await pumpFrames(tester, count: 2);
+    await lib.settle(tester);
+    expect(tester.takeException(), isNull);
+    expect(picker.calls, 1);
+    expect(lib.service.items.map((i) => i.state), [ImportItemState.done]);
+    expect(find.bySemanticsLabel('Contract.pdf. Imported'), findsOneWidget);
+    await lib.close(tester);
+    await env.dispose();
+  });
+
+  testWidgets('without an import service the empty cards offer no Import', (tester) async {
+    useSurface(tester, librarySurfaces[1]);
+    final env = await LibraryTestEnv.create();
+    for (final kind in LibraryEmptyKind.values) {
+      await tester.pumpWidget(_app(env, LibraryEmptyCard(kind: kind)));
+      await pumpFrames(tester);
+      expect(find.byWidgetPredicate((w) => w is DovoButton && w.label.startsWith('Import')), findsNothing, reason: '$kind');
+      expect(tester.takeException(), isNull);
+    }
     await env.dispose();
   });
 
