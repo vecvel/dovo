@@ -78,7 +78,7 @@ Future<void> _createAndOpen(WidgetTester tester, String name, {bool withMedia = 
   final overrides = _world ??= await _boot();
   await tester.pumpWidget(ProviderScope(overrides: overrides, child: const DovoApp()));
   await _frames(tester);
-  await tester.tap(find.tooltip('Video editor'));
+  await tester.tap(find.tooltip('Editor'));
   await _frames(tester);
   expect(find.byType(EditHubScreen), findsOneWidget);
   await _tapKey(tester, 'edit-hub-new-project');

@@ -1,6 +1,7 @@
 //! Adaptive median Golomb-Rice entropy decoding and base-2 fixed-point log/exp tables.
 
-use super::bits::{MAX_UNARY_ONES, WvBits};
+use super::bits::{MAX_UNARY_ONES, read_escaped_count, read_unary_ones};
+use crate::decoders::audio::bits::LsbBits;
 use super::{HYBRID_BALANCE, HYBRID_BITRATE, HYBRID_FLAG};
 
 /// 8-bit fractional base-2 logarithm table (0.8 fixed-point).
@@ -278,10 +279,10 @@ impl EntropyState {
 
     /// Reads one unary `ones_count` with `MAX_UNARY_ONES` escaping.
     #[inline(always)]
-    fn read_ones_count(bs: &mut WvBits<'_>) -> Option<u32> {
-        let ones = bs.read_unary_ones(MAX_UNARY_ONES + 1)?;
+    fn read_ones_count(bs: &mut LsbBits<'_>) -> Option<u32> {
+        let ones = read_unary_ones(bs, MAX_UNARY_ONES + 1)?;
         if ones == MAX_UNARY_ONES {
-            let extra = bs.read_escaped_count()?;
+            let extra = read_escaped_count(bs)?;
             Some(MAX_UNARY_ONES.wrapping_add(extra))
         } else {
             Some(ones)
@@ -292,7 +293,7 @@ impl EntropyState {
     #[inline]
     fn decode_one(
         &mut self,
-        bs: &mut WvBits<'_>,
+        bs: &mut LsbBits<'_>,
         chan: usize,
         flags: u32,
         mono_data: bool,
@@ -311,7 +312,7 @@ impl EntropyState {
                     return Some(0);
                 }
             } else {
-                let run = bs.read_escaped_count()?;
+                let run = read_escaped_count(bs)?;
                 self.zeros_acc = run;
                 if self.zeros_acc > 0 {
                     let sl = self.ch[chan].slow_level;
@@ -373,11 +374,11 @@ impl EntropyState {
         }
 
         let mid = if c.error_limit == 0 {
-            bs.read_code(high - low).wrapping_add(low)
+            bs.truncated_binary(u64::from(high - low) + 1).wrapping_add(low)
         } else {
             let mut m = (high + low + 1) >> 1;
             while high - low > c.error_limit {
-                if bs.read_bit() != 0 {
+                if bs.read(1) != 0 {
                     low = m;
                 } else {
                     high = m - 1;
@@ -387,7 +388,7 @@ impl EntropyState {
             m
         };
 
-        let sign = bs.read_bit();
+        let sign = bs.read(1);
         if (flags & HYBRID_BITRATE) != 0 {
             c.slow_level = c.slow_level.wrapping_sub(c.slow_level.wrapping_add(128) >> 8);
             c.slow_level = c.slow_level.wrapping_add(log2_u32(mid));
@@ -399,7 +400,7 @@ impl EntropyState {
     /// Decodes `out.len()` lossless samples (interleaved stereo when `!mono_data`).
     pub fn decode_lossless(
         &mut self,
-        bs: &mut WvBits<'_>,
+        bs: &mut LsbBits<'_>,
         out: &mut [i32],
         mono_data: bool,
     ) -> bool {
@@ -412,9 +413,9 @@ impl EntropyState {
             if self.holding_zero {
                 self.holding_zero = false;
                 let c = &mut self.ch[chan];
-                let val = bs.read_code(c.med(0) - 1);
+                let val = bs.truncated_binary(u64::from(c.med(0) - 1) + 1);
                 c.dec_med0();
-                let sign = bs.read_bit();
+                let sign = bs.read(1);
                 out[idx] = if sign != 0 { !(val as i32) } else { val as i32 };
                 idx += 1;
                 if idx == total {
@@ -433,7 +434,7 @@ impl EntropyState {
                         continue;
                     }
                 } else {
-                    let Some(run) = bs.read_escaped_count() else {
+                    let Some(run) = read_escaped_count(bs) else {
                         return false;
                     };
                     self.zeros_acc = run;
@@ -488,8 +489,8 @@ impl EntropyState {
             if low > high {
                 high = low;
             }
-            let val = low.wrapping_add(bs.read_code(high - low));
-            let sign = bs.read_bit();
+            let val = low.wrapping_add(bs.truncated_binary(u64::from(high - low) + 1));
+            let sign = bs.read(1);
             out[idx] = if sign != 0 { !(val as i32) } else { val as i32 };
             idx += 1;
         }
@@ -499,7 +500,7 @@ impl EntropyState {
     /// Decodes `out.len()` hybrid-lossy samples (interleaved stereo when `!mono_data`).
     pub fn decode_hybrid(
         &mut self,
-        bs: &mut WvBits<'_>,
+        bs: &mut LsbBits<'_>,
         out: &mut [i32],
         flags: u32,
         mono_data: bool,

@@ -1,4 +1,4 @@
-//! ATRAC3 decoder (`A_REAL/ATRC`) for RealMedia and Matroska.
+//! ATRAC3 decoder: `A_REAL/ATRC` (RealMedia, Matroska) and WAVE format tag 0x0270 (`A_MS/ACM`).
 
 use std::f64::consts::PI;
 use std::sync::OnceLock;
@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 use super::tables::*;
 use super::{MsbBits, PrefixCode};
 use crate::codec::real_audio::RealAudioHeader;
+use crate::codec::riff::Atrac3Format;
 use crate::decoders::audio::mdct::Mdct;
 use crate::decoders::audio::speakers::speaker::*;
 use crate::decoders::audio::AudioDecoder;
@@ -99,6 +100,8 @@ pub struct Atrac3Decoder {
     speakers: Vec<u32>,
     frame_bytes: usize,
     joint: bool,
+    /// RealMedia's frames are XORed with `KEY`; WAVE's are plain.
+    scrambled: bool,
     mdct: Mdct,
     units: Vec<Unit>,
     matrix_prev: Vec<[usize; 4]>,
@@ -106,10 +109,14 @@ pub struct Atrac3Decoder {
     matrix_next: Vec<[usize; 4]>,
     weighting: Vec<[usize; 6]>,
     output: Vec<[f32; 1024]>,
+    descrambled: Vec<u8>,
     pcm_out: Vec<f32>,
 }
 
 impl Atrac3Decoder {
+    /// RealMedia / Matroska `A_REAL/ATRC`: the RealAudio header's codec configuration (big-endian
+    /// version 4, samples per frame, delay 0x88E, coding mode 2 or joint stereo 0x12). Its frames
+    /// are stored scrambled.
     pub fn new(header: &RealAudioHeader) -> Option<Self> {
         let config = &header.config;
         let count = usize::try_from(header.channels).ok()?;
@@ -131,8 +138,18 @@ impl Atrac3Decoder {
         if version != 4 || samples != 1024 * count || delay != 0x88E || (mode != 0x12 && mode != 2) {
             return None;
         }
-        let joint = mode == 0x12;
-        if joint && count % 2 != 0 {
+        Self::with_layout(header.sample_rate as f64, count, header.sub_packet_size, mode == 0x12, true)
+    }
+
+    /// WAVE / ACM (format tag 0x0270): configured from the WAVEFORMATEX and its extension. Its
+    /// frames are stored plain, `frames_per_block` to a block.
+    pub fn from_wave_format(fmt: &[u8]) -> Option<Self> {
+        let f = Atrac3Format::parse(fmt)?;
+        Self::with_layout(f.sample_rate as f64, f.channels, f.frame_bytes, f.joint_stereo, false)
+    }
+
+    fn with_layout(sample_rate: f64, count: usize, frame_bytes: usize, joint: bool, scrambled: bool) -> Option<Self> {
+        if joint && !count.is_multiple_of(2) {
             return None;
         }
         let mdct = Mdct::new(512)?;
@@ -147,11 +164,12 @@ impl Atrac3Decoder {
         };
         let _ = statics();
         Some(Self {
-            sample_rate: header.sample_rate as f64,
+            sample_rate,
             channels: count,
             speakers: sp,
-            frame_bytes: header.sub_packet_size,
+            frame_bytes,
             joint,
+            scrambled,
             mdct,
             units: (0..count).map(|_| Unit::default()).collect(),
             matrix_prev: vec![[3, 3, 3, 3]; pairs],
@@ -159,6 +177,7 @@ impl Atrac3Decoder {
             matrix_next: vec![[3, 3, 3, 3]; pairs],
             weighting: vec![[0, 7, 0, 7, 0, 7]; pairs],
             output: vec![[0.0; 1024]; count],
+            descrambled: vec![0; if scrambled { frame_bytes } else { 0 }],
             pcm_out: Vec::new(),
         })
     }
@@ -217,7 +236,43 @@ impl Atrac3Decoder {
                 }
             }
         }
+        self.synthesize_output();
+        true
+    }
 
+    /// A lost frame: decoded as silence (no spectrum, no gain control) with the last frame's
+    /// stereo parameters, so its overlap fades out and the next frame starts from rest.
+    fn conceal_frame(&mut self) {
+        for c in 0..self.channels {
+            let current = 1 - self.units[c].gain_switch;
+            self.units[c].gains[current] = [Gain::default(); 4];
+            self.reconstruct(c, c, -1);
+        }
+        if self.joint {
+            for ch in (0..self.channels).step_by(2) {
+                let pair = ch / 2;
+                self.weighting[pair].copy_within(2..6, 0);
+                self.matrix_prev[pair] = self.matrix_now[pair];
+                self.matrix_now[pair] = self.matrix_next[pair];
+                let (head, tail) = self.output.split_at_mut(ch + 1);
+                Self::unmatrix(&mut head[ch], &mut tail[0], &self.matrix_prev[pair], &self.matrix_now[pair]);
+                Self::apply_weights(&mut head[ch], &mut tail[0], &self.weighting[pair]);
+            }
+        }
+        self.synthesize_output();
+    }
+
+    /// Appends the frame just decoded, interleaved.
+    fn emit_output(&mut self) {
+        for i in 0..1024 {
+            for c in 0..self.channels {
+                self.pcm_out.push(self.output[c][i]);
+            }
+        }
+    }
+
+    /// The QMF synthesis of each channel's four bands in `output`, in place.
+    fn synthesize_output(&mut self) {
         for c in 0..self.channels {
             let mut b0 = [0.0f32; 256];
             let mut b1 = [0.0f32; 256];
@@ -233,7 +288,6 @@ impl Atrac3Decoder {
             Self::synthesis(&b3, &b2, &mut self.units[c].delays[1], &mut high);
             Self::synthesis(&low, &high, &mut self.units[c].delays[2], &mut self.output[c]);
         }
-        true
     }
 
     fn decode_unit(&mut self, r: &mut MsbBits<'_>, unit_idx: usize, out_ch: usize, second: bool) -> bool {
@@ -280,6 +334,14 @@ impl Atrac3Decoder {
         if last_tonal >= 0 {
             used = used.max(((last_tonal + 256) >> 8) as i32);
         }
+        self.reconstruct(unit_idx, out_ch, used);
+        true
+    }
+
+    /// The unit's QMF bands up to `used` from its spectrum (the rest silent), gain compensated
+    /// and overlapped with the last frame, into `output[out_ch]`.
+    fn reconstruct(&mut self, unit_idx: usize, out_ch: usize, used: i32) {
+        let current = 1 - self.units[unit_idx].gain_switch;
         let win = &statics().window;
         let mut transformed = [0.0f32; 512];
         let mut coeffs = [0.0f32; 256];
@@ -309,7 +371,6 @@ impl Atrac3Decoder {
             );
         }
         self.units[unit_idx].gain_switch ^= 1;
-        true
     }
 
     fn compensate(input: &[f32; 512], u: &mut Unit, band: usize, now: Gain, next: Gain, out: &mut [f32; 1024]) {
@@ -532,30 +593,23 @@ impl Atrac3Decoder {
         }
     }
 
+    /// Two-band QMF synthesis of `low` and `high` (up to 512 samples each) into twice as many
+    /// samples of `out`, with the filter's 46-sample history in `delay`.
     fn synthesis(low: &[f32], high: &[f32], delay: &mut [f32; 46], out: &mut [f32]) {
-        let n = low.len();
-        let mut work = vec![0.0f32; 46 + 2 * n];
+        let n = low.len().min(high.len()).min(out.len() / 2).min(512);
+        let mut work = [0.0f32; 46 + 1024];
         work[..46].copy_from_slice(delay);
-        let mut i = 0usize;
-        while i < n {
-            work[46 + 2 * i] = low[i] + high[i];
-            work[46 + 2 * i + 1] = low[i] - high[i];
-            work[46 + 2 * i + 2] = low[i + 1] + high[i + 1];
-            work[46 + 2 * i + 3] = low[i + 1] - high[i + 1];
-            i += 2;
+        for (pair, (&l, &h)) in work[46..46 + 2 * n].as_chunks_mut::<2>().0.iter_mut().zip(low.iter().zip(high)) {
+            *pair = [l + h, l - h];
         }
-        let w = &statics().qmf_window;
-        for j in 0..n {
-            let mut s1 = 0.0f32;
-            let mut s2 = 0.0f32;
-            let mut k = 0usize;
-            while k < 48 {
-                s1 += work[2 * j + k] * w[k];
-                s2 += work[2 * j + k + 1] * w[k + 1];
-                k += 2;
+        let w = statics().qmf_window.as_chunks::<2>().0;
+        for (j, o) in out[..2 * n].as_chunks_mut::<2>().0.iter_mut().enumerate() {
+            let (mut s1, mut s2) = (0.0f32, 0.0f32);
+            for (t, c) in work[2 * j..2 * j + 48].as_chunks::<2>().0.iter().zip(w) {
+                s1 += t[0] * c[0];
+                s2 += t[1] * c[1];
             }
-            out[2 * j] = s2;
-            out[2 * j + 1] = s1;
+            *o = [s2, s1];
         }
         delay.copy_from_slice(&work[2 * n..2 * n + 46]);
     }
@@ -577,27 +631,30 @@ impl AudioDecoder for Atrac3Decoder {
     fn pre_roll_ns(&self) -> i64 {
         2048 * 1_000_000_000 / (self.sample_rate.max(1.0) as i64)
     }
+    /// Decodes the packet's frames; an empty packet is one lost frame (its bytes never arrived),
+    /// concealed.
     fn decode(&mut self, packet: &[u8]) -> Option<&[f32]> {
-        let frames = packet.len() / self.frame_bytes;
-        if frames == 0 {
-            return None;
-        }
         self.pcm_out.clear();
-        self.pcm_out.reserve(frames * 1024 * self.channels);
-        let mut data = vec![0u8; self.frame_bytes];
-        for f in 0..frames {
-            for (k, slot) in data.iter_mut().enumerate() {
-                *slot = packet[f * self.frame_bytes + k] ^ KEY[k & 3];
-            }
-            if !self.decode_frame(&data) {
-                continue;
-            }
-            for i in 0..1024 {
-                for c in 0..self.channels {
-                    self.pcm_out.push(self.output[c][i]);
+        self.pcm_out.reserve((packet.len() / self.frame_bytes).max(1) * 1024 * self.channels);
+        if packet.is_empty() {
+            self.conceal_frame();
+            self.emit_output();
+        }
+        let mut descrambled = std::mem::take(&mut self.descrambled);
+        for frame in packet.chunks_exact(self.frame_bytes) {
+            let data = if self.scrambled {
+                for (k, (slot, &b)) in descrambled.iter_mut().zip(frame).enumerate() {
+                    *slot = b ^ KEY[k & 3];
                 }
+                &descrambled[..]
+            } else {
+                frame
+            };
+            if self.decode_frame(data) {
+                self.emit_output();
             }
         }
+        self.descrambled = descrambled;
         (!self.pcm_out.is_empty()).then_some(&self.pcm_out)
     }
     fn reset(&mut self) {
@@ -649,5 +706,48 @@ mod tests {
         assert_eq!(pcm.len(), 1024);
         assert!(pcm.iter().all(|v| v.is_finite()));
         dec.reset();
+    }
+
+    /// A WAVEFORMATEX for ATRAC3 with its 14-byte extension.
+    fn wave_format(channels: u16, block_align: u16, mode: u16, frames_per_block: u16) -> Vec<u8> {
+        let mut d = Vec::new();
+        for v in [0x0270u16, channels] {
+            d.extend_from_slice(&v.to_le_bytes());
+        }
+        d.extend_from_slice(&44100u32.to_le_bytes());
+        d.extend_from_slice(&16537u32.to_le_bytes());
+        for v in [block_align, 0, 14, 1] {
+            d.extend_from_slice(&v.to_le_bytes());
+        }
+        d.extend_from_slice(&0x1000u32.to_le_bytes());
+        for v in [mode, mode, frames_per_block, 0] {
+            d.extend_from_slice(&v.to_le_bytes());
+        }
+        d
+    }
+
+    #[test]
+    fn opens_wave_format_and_decodes_plain_frames() {
+        assert!(Atrac3Decoder::from_wave_format(&wave_format(2, 200, 0, 1)).is_none(), "not a frame size");
+        assert!(Atrac3Decoder::from_wave_format(&wave_format(1, 96, 1, 1)).is_none(), "joint stereo in mono");
+        assert!(Atrac3Decoder::from_wave_format(&wave_format(2, 192, 2, 1)).is_none(), "unknown coding mode");
+        assert!(Atrac3Decoder::from_wave_format(&wave_format(2, 384, 0, 0)).is_none(), "no frames per block");
+        let format = Atrac3Format::parse(&wave_format(2, 384, 0, 2)).unwrap();
+        assert_eq!((format.frame_bytes, format.frames_per_block, format.joint_stereo), (192, 2, false));
+
+        // Two frames of two minimal single units each, stored without the RealMedia scrambling.
+        let mut dec = Atrac3Decoder::from_wave_format(&wave_format(2, 384, 0, 2)).expect("valid ATRAC3 format");
+        assert_eq!(dec.channels(), 2);
+        let mut block = vec![0u8; 384];
+        for unit in [0, 96, 192, 288] {
+            block[unit] = 0x28 << 2;
+        }
+        let pcm = dec.decode(&block).expect("decodes both frames");
+        assert_eq!(pcm.len(), 2 * 1024 * 2);
+        assert!(pcm.iter().all(|v| v.is_finite()));
+        // A lost frame (an empty packet) is one silent frame.
+        let pcm = dec.decode(&[]).expect("conceals a lost frame");
+        assert_eq!(pcm.len(), 1024 * 2);
+        assert!(pcm.iter().all(|v| v.is_finite()));
     }
 }

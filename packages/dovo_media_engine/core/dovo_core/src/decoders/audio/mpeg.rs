@@ -4,6 +4,7 @@
 use std::f64::consts::PI;
 use std::sync::OnceLock;
 
+use super::bits::MsbBits;
 use super::{speakers, AudioDecoder};
 
 const CLASSES: [(i32, usize, bool); 17] = [
@@ -110,43 +111,6 @@ impl Synthesis {
             }
             out[j * stride] = sum;
         }
-    }
-}
-
-struct AudioBits<'a> {
-    bytes: &'a [u8],
-    end: usize,
-    pos: usize,
-}
-
-impl<'a> AudioBits<'a> {
-    fn new(bytes: &'a [u8], from: usize, to: usize) -> Self {
-        Self {
-            bytes,
-            end: to.min(bytes.len()) * 8,
-            pos: from * 8,
-        }
-    }
-
-    #[inline]
-    fn overrun(&self) -> bool {
-        self.pos > self.end
-    }
-
-    #[inline]
-    fn read(&mut self, n: usize) -> usize {
-        let mut v = 0usize;
-        for _ in 0..n {
-            let byte = self.pos >> 3;
-            let bit = if byte < self.bytes.len() && self.pos < self.end {
-                ((self.bytes[byte] >> (7 - (self.pos & 7))) & 1) as usize
-            } else {
-                0
-            };
-            v = (v << 1) | bit;
-            self.pos += 1;
-        }
-        v
     }
 }
 
@@ -257,7 +221,7 @@ impl MpegAudioLayer12Decoder {
         }
     }
 
-    fn decode_layer1(&mut self, r: &mut AudioBits<'_>, h: &Header) -> usize {
+    fn decode_layer1(&mut self, r: &mut MsbBits<'_>, h: &Header) -> usize {
         let tab = tables();
         let nch = h.channels();
         let bound = if h.mode == 1 { (h.mode_extension + 1) * 4 } else { 32 };
@@ -265,10 +229,10 @@ impl MpegAudioLayer12Decoder {
         for sb in 0..32 {
             if sb < bound {
                 for ch_alloc in &mut alloc[..nch] {
-                    ch_alloc[sb] = r.read(4);
+                    ch_alloc[sb] = r.int(4);
                 }
             } else {
-                let a = r.read(4);
+                let a = r.int(4);
                 for ch_alloc in &mut alloc[..nch] {
                     ch_alloc[sb] = a;
                 }
@@ -278,7 +242,7 @@ impl MpegAudioLayer12Decoder {
         for sb in 0..32 {
             for ch in 0..nch {
                 if alloc[ch][sb] != 0 {
-                    scale[ch][sb] = tab.scale_factors[r.read(6).min(62)];
+                    scale[ch][sb] = tab.scale_factors[r.int(6).min(62)];
                 }
             }
         }
@@ -295,7 +259,7 @@ impl MpegAudioLayer12Decoder {
                     }
                 }
             }
-            if r.overrun() {
+            if r.exhausted() {
                 return s * 32;
             }
             self.synthesize(nch, 1);
@@ -303,7 +267,7 @@ impl MpegAudioLayer12Decoder {
         384
     }
 
-    fn decode_layer2(&mut self, r: &mut AudioBits<'_>, h: &Header) -> usize {
+    fn decode_layer2(&mut self, r: &mut MsbBits<'_>, h: &Header) -> usize {
         let tab = tables();
         let nch = h.channels();
         let alloc_table = allocation_table(h);
@@ -319,11 +283,11 @@ impl MpegAudioLayer12Decoder {
             };
             if sb < bound {
                 for ch_alloc in &mut alloc[..nch] {
-                    let code = r.read(bits);
+                    let code = r.int(bits);
                     ch_alloc[sb] = if code == 0 { -1 } else { alloc_table[sb][code - 1] as i32 };
                 }
             } else {
-                let code = r.read(bits);
+                let code = r.int(bits);
                 let cls = if code == 0 { -1 } else { alloc_table[sb][code - 1] as i32 };
                 for ch_alloc in &mut alloc[..nch] {
                     ch_alloc[sb] = cls;
@@ -335,7 +299,7 @@ impl MpegAudioLayer12Decoder {
         for sb in 0..limit {
             for ch in 0..nch {
                 if alloc[ch][sb] >= 0 {
-                    scfsi[ch][sb] = r.read(2);
+                    scfsi[ch][sb] = r.int(2);
                 }
             }
         }
@@ -344,7 +308,7 @@ impl MpegAudioLayer12Decoder {
         for sb in 0..limit {
             for ch in 0..nch {
                 if alloc[ch][sb] >= 0 {
-                    let mut sf = || tab.scale_factors[r.read(6).min(62)];
+                    let mut sf = || tab.scale_factors[r.int(6).min(62)];
                     scale[ch][sb] = match scfsi[ch][sb] {
                         0 => [sf(), sf(), sf()],
                         1 => {
@@ -382,14 +346,14 @@ impl MpegAudioLayer12Decoder {
                     if !shared || ch == 0 {
                         let (levels, bits, grouped) = CLASSES[cls as usize];
                         if grouped {
-                            let mut code = r.read(bits) as i32;
+                            let mut code = r.int(bits) as i32;
                             for t in &mut triple {
                                 *t = (2 * (code % levels) - (levels - 1)) as f32 / levels as f32;
                                 code /= levels;
                             }
                         } else {
                             for t in &mut triple {
-                                *t = (2 * r.read(bits) as i32 - (levels - 1)) as f32 / levels as f32;
+                                *t = (2 * r.int(bits) as i32 - (levels - 1)) as f32 / levels as f32;
                             }
                         }
                     }
@@ -399,7 +363,7 @@ impl MpegAudioLayer12Decoder {
                     }
                 }
             }
-            if r.overrun() {
+            if r.exhausted() {
                 return gr * 96;
             }
             self.synthesize(nch, 3);
@@ -409,13 +373,13 @@ impl MpegAudioLayer12Decoder {
 }
 
 #[inline]
-fn sample1(r: &mut AudioBits<'_>, allocation: usize) -> f32 {
+fn sample1(r: &mut MsbBits<'_>, allocation: usize) -> f32 {
     if allocation == 0 || allocation >= 15 {
         return 0.0;
     }
     let bits = allocation + 1;
     let levels = (1i32 << bits) - 1;
-    (2 * r.read(bits) as i32 - (levels - 1)) as f32 / levels as f32
+    (2 * r.int(bits) as i32 - (levels - 1)) as f32 / levels as f32
 }
 
 fn allocation_table(h: &Header) -> Vec<&'static [u8]> {
@@ -474,7 +438,7 @@ impl AudioDecoder for MpegAudioLayer12Decoder {
             if start > end {
                 break;
             }
-            let mut r = AudioBits::new(packet, start, end);
+            let mut r = MsbBits::with_bounds(&packet[..end], None, start * 8);
             let produced = if header.layer == 1 {
                 self.decode_layer1(&mut r, &header)
             } else {

@@ -31,6 +31,8 @@ import '../library/home/home_projects.dart' show HomeProject, homeProjectEditedL
 import '../library/home/home_tab_strip.dart' show HomeTabStrip;
 import '../library/home/home_tabs.dart' show HomeTab;
 import '../library/home/leading_space_trim.dart' show LeadingSpaceTrim;
+import '../library/import/import_providers.dart' show importServiceProvider;
+import '../library/import/import_sheet.dart' show showImportSheet;
 import '../library/library_widgets.dart' show DovoFrameScrollView, DovoLibraryFrame;
 import '../shell/dovo_tab_shell.dart' show DovoRootTitleBar;
 import 'edit_hub_flows.dart';
@@ -221,15 +223,25 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
         ),
         body: empty
             // Below the frame's header (the body runs up under it).
-            ? const SafeArea(
+            ? SafeArea(
                 bottom: false,
                 child: Center(
-                  child: DovoEmptyState(
-                    key: ValueKey('edit-hub-empty'),
-                    icon: DovoIcons.edit,
-                    iconColor: DovoColors.textSecondary,
-                    title: 'Nothing to edit yet',
-                    message: 'Import photos or PDFs into Dovo to edit them here.',
+                  child: SingleChildScrollView(
+                    padding: DovoSpacing.pageInsets(MediaQuery.sizeOf(context).width),
+                    child: DovoEmptyCard(
+                      key: const ValueKey('edit-hub-empty'),
+                      art: DovoEmptyArtKind.edit,
+                      title: 'Nothing to edit yet',
+                      message: 'Import photos and PDFs into Dovo to edit them here.',
+                      actions: [
+                        if (ref.watch(importServiceProvider) != null)
+                          DovoButton.primary(
+                            label: 'Import',
+                            icon: DovoIcons.import,
+                            onPressed: () => showImportSheet(context),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               )

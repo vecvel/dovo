@@ -20,6 +20,7 @@ import '../filters/entry_widgets.dart';
 import '../filters/filter_providers.dart';
 import '../files/library_store_providers.dart';
 import '../filters/library_filters.dart';
+import '../home/home_empty.dart';
 import '../home/home_grid.dart';
 import '../home/home_media_card.dart';
 import '../home/home_tab_host.dart' show homeTabTopInset;
@@ -45,19 +46,12 @@ class LibraryFilterEmpty extends StatelessWidget {
   final LibraryFilter filter;
 
   @override
-  Widget build(BuildContext context) => DovoInlineEmpty(
-        icon: switch (filter) {
-          LibraryFilter.all => DovoIcons.grid,
-          LibraryFilter.videos => DovoIcons.videos,
-          LibraryFilter.photos => DovoIcons.photos,
-          LibraryFilter.documents => DovoIcons.document,
-        },
-        title: 'Nothing here yet',
-        message: switch (filter) {
-          LibraryFilter.all => 'Photos, videos and files you add to Dovo show up here.',
-          LibraryFilter.videos => 'Videos you add to Dovo show up here.',
-          LibraryFilter.photos => 'Photos you add to Dovo show up here.',
-          LibraryFilter.documents => 'Documents you add to Dovo show up here.',
+  Widget build(BuildContext context) => LibraryEmptyCard(
+        kind: switch (filter) {
+          LibraryFilter.all => LibraryEmptyKind.home,
+          LibraryFilter.videos => LibraryEmptyKind.videos,
+          LibraryFilter.photos => LibraryEmptyKind.photos,
+          LibraryFilter.documents => LibraryEmptyKind.documents,
         },
       );
 }

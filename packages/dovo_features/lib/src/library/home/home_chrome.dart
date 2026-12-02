@@ -27,11 +27,11 @@ abstract final class HomeChromeLabels {
   /// The open search's close button: its tooltip and semantics label.
   static const String closeSearch = 'Close search';
 
-  /// The video editor button's tooltip.
-  static const String editor = 'Video editor';
+  /// The editor button's tooltip (the Editor covers video, photo and document editing).
+  static const String editor = 'Editor';
 
-  /// The video editor button's semantics label.
-  static const String editorSemantics = 'Open video editor';
+  /// The editor button's semantics label.
+  static const String editorSemantics = 'Open editor';
 
   /// The phone tab bar's editor item (its label and spoken name).
   static const String editTab = 'Editor';

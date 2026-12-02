@@ -171,13 +171,13 @@ void main() {
       // library store), the 1.1 Folders section on the Folders screen, neutral panes for the others.
       await _tapTab(tester, HomeTab.videos);
       expect(find.byType(VideosTab), findsOneWidget);
-      expect(find.descendant(of: _page(HomeTab.videos), matching: find.text('Nothing here yet')), findsOneWidget);
+      expect(find.descendant(of: _page(HomeTab.videos), matching: find.text('No videos yet')), findsOneWidget);
       expect(find.descendant(of: _page(HomeTab.videos), matching: find.text('Docs')), findsOneWidget);
       await _openScreen(tester, HomeDestination.folders);
       expect(find.descendant(of: _screen(HomeDestination.folders), matching: find.text('Movies')), findsOneWidget);
       await _back(tester);
       await _tapTab(tester, HomeTab.photos);
-      expect(find.descendant(of: _page(HomeTab.photos), matching: find.text('Nothing here yet')), findsOneWidget);
+      expect(find.descendant(of: _page(HomeTab.photos), matching: find.text('No photos yet')), findsOneWidget);
       await finishHome(tester, env);
     });
 

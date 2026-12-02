@@ -344,6 +344,21 @@ const int32_t *dovo_audio_decoder_decode_i32(DovoAudioDecoder *decoder, const ui
 const int32_t *dovo_audio_decoder_drain_i32(DovoAudioDecoder *decoder, size_t *out_frames,
                                             size_t *out_channels);
 
+/// The programme loudness the stream's metadata states (LKFS; DTS:X), once decoding has read it,
+/// or NaN when it states none.
+double dovo_audio_decoder_stated_loudness(const DovoAudioDecoder *decoder);
+
+/// Loudness normalisation to `target_lkfs` (NaN: off) and dynamic range compression with
+/// `dynamic_range` (DOVO_DYNAMIC_RANGE_*, negative: off), driven by the stream's loudness and
+/// dynamics metadata for codecs that carry it (DTS:X); both off by default (the stream as mastered).
+void dovo_audio_decoder_set_loudness(DovoAudioDecoder *decoder, double target_lkfs, int32_t dynamic_range);
+
+enum {
+  DOVO_DYNAMIC_RANGE_LOW = 0,
+  DOVO_DYNAMIC_RANGE_MEDIUM = 1,
+  DOVO_DYNAMIC_RANGE_HIGH = 2,
+};
+
 void dovo_audio_decoder_reset(DovoAudioDecoder *decoder);
 void dovo_audio_decoder_free(DovoAudioDecoder *decoder);
 

@@ -1571,7 +1571,7 @@ public final class NativePlayer: NSObject {
   private var currentMediaInfo: NativePlayerMediaInfo? {
     guard var info = mediaInfo, let plan else { return mediaInfo }
     if let selected = selectedAudio, let audio = plan.audios.first(where: { $0.track.number == selected })?.track {
-      info.audioCodec = NativeMediaNames.codec(id: audio.codecId)
+      info.audioCodec = NativeMediaNames.codec(id: audio.codecId, codecPrivate: audio.codecPrivate)
       info.audioChannels = NativeMediaNames.channels(audio.channels)
       info.audioSampleRate = audio.sampleRate > 0 ? Int64(audio.sampleRate) : nil
     }
@@ -1618,7 +1618,7 @@ public final class NativePlayer: NSObject {
     return NativePlayerMediaInfo(
       container: NativeMediaNames.container(reader.container),
       videoCodec: video.map { NativeMediaNames.codec(id: $0.codecId) },
-      audioCodec: audio.map { NativeMediaNames.codec(id: $0.codecId) },
+      audioCodec: audio.map { NativeMediaNames.codec(id: $0.codecId, codecPrivate: $0.codecPrivate) },
       audioChannels: audio.flatMap { NativeMediaNames.channels($0.channels) },
       audioSampleRate: audio.flatMap { $0.sampleRate > 0 ? Int64($0.sampleRate) : nil },
       colorSpace: NativeMediaNames.matrix(video?.colour.matrix),

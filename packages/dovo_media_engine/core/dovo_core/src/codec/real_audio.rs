@@ -329,11 +329,19 @@ impl RealAudioHeader {
     }
 }
 
+/// Reassembles a RealAudio interleave block from its rows and hands out the codec frames in it.
+///
+/// A block cut short (the stream ends, or the next block starts, before all its rows arrived in
+/// full) still hands out every frame at its time: those whose bytes all arrived as they are, the
+/// others empty, the decoders' sign of a lost frame.
 #[derive(Clone)]
 pub struct RealAudioDeinterleaver {
     pub header: RealAudioHeader,
     block: Vec<u8>,
-    pub row: usize,
+    /// Rows of the current block received so far.
+    rows: usize,
+    /// Bytes received of each row of the current block.
+    received: Vec<usize>,
     block_time_ns: i64,
 }
 
@@ -354,64 +362,101 @@ impl RealAudioDeinterleaver {
         {
             return None;
         }
-        Some(RealAudioDeinterleaver { header, block: vec![0u8; block_bytes], row: 0, block_time_ns: 0 })
+        let rows = header.sub_packet_height;
+        Some(RealAudioDeinterleaver { header, block: vec![0u8; block_bytes], rows: 0, received: vec![0; rows], block_time_ns: 0 })
     }
 
+    /// Drops a partly received block (a seek).
     pub fn reset(&mut self) {
-        self.row = 0;
+        self.rows = 0;
     }
 
+    /// Takes one row (`starts_block`: the container marks it the first of its block) and returns
+    /// the frames (data, time) of each block it completes or interrupts.
     pub fn add(&mut self, data: &[u8], time_ns: i64, starts_block: bool) -> Vec<(Vec<u8>, i64)> {
-        if starts_block {
-            self.row = 0;
+        let mut out = Vec::new();
+        if starts_block && self.rows > 0 {
+            self.finish(&mut out);
         }
-        if self.row == 0 {
+        if self.rows == 0 {
             self.block_time_ns = time_ns;
         }
-        self.place(data);
-        self.row += 1;
-        if self.row < self.header.sub_packet_height {
-            return Vec::new();
-        }
-        self.row = 0;
-        if self.header.interleaver == "sipr" {
-            Self::unswap_sipro(&mut self.block, self.header.sub_packet_height, self.header.frame_size);
-        }
-        let size = self.header.codec_frame_size();
-        let frame_ns = self.header.frame_duration_ns();
-        let mut out = Vec::new();
-        let mut at = 0;
-        let mut ns = self.block_time_ns;
-        while at + size <= self.block.len() {
-            out.push((self.block[at..at + size].to_vec(), ns));
-            at += size;
-            ns += frame_ns;
+        let y = self.rows;
+        self.received[y] = data.len().min(self.header.frame_size);
+        let block = &mut self.block;
+        Self::spans(&self.header, y, |from, to, n| {
+            if let Some(bytes) = data.get(from..data.len().min(from + n)) {
+                block[to..to + bytes.len()].copy_from_slice(bytes);
+            }
+        });
+        self.rows += 1;
+        if self.rows == self.header.sub_packet_height {
+            self.finish(&mut out);
         }
         out
     }
 
-    fn place(&mut self, data: &[u8]) {
-        let y = self.row;
+    /// At the end of the stream: the frames of a block not completed.
+    pub fn flush(&mut self) -> Vec<(Vec<u8>, i64)> {
+        let mut out = Vec::new();
+        if self.rows > 0 {
+            self.finish(&mut out);
+        }
+        out
+    }
+
+    fn finish(&mut self, out: &mut Vec<(Vec<u8>, i64)>) {
         let h = self.header.sub_packet_height;
         let w = self.header.frame_size;
-        let block_len = self.block.len();
-        let mut put = |from: usize, to: usize, n: usize| {
-            if n == 0 || to + n > block_len {
-                return;
+        let received = self.rows;
+        self.rows = 0;
+        let complete = received == h && self.received.iter().all(|&n| n == w);
+        // For a block cut short, which bytes arrived (0xFF each, so the nibble swaps below move
+        // the marks with the data); the rest of the block holds stale bytes, never handed out.
+        let mut present = Vec::new();
+        if !complete {
+            present = vec![0u8; self.block.len()];
+            for (y, &got) in self.received.iter().enumerate().take(received) {
+                Self::spans(&self.header, y, |from, to, n| {
+                    present[to..to + got.saturating_sub(from).min(n)].fill(0xFF);
+                });
             }
-            for k in 0..n {
-                self.block[to + k] = if from + k < data.len() { data[from + k] } else { 0 };
+        }
+        if self.header.interleaver == "sipr" {
+            Self::unswap_sipro(&mut self.block, h, w);
+            if !complete {
+                Self::unswap_sipro(&mut present, h, w);
+            }
+        }
+        let size = self.header.codec_frame_size();
+        let frame_ns = self.header.frame_duration_ns();
+        let mut ns = self.block_time_ns;
+        for (k, frame) in self.block.chunks_exact(size).enumerate() {
+            let whole = complete || present[k * size..(k + 1) * size].iter().all(|&b| b == 0xFF);
+            out.push((if whole { frame.to_vec() } else { Vec::new() }, ns));
+            ns = io::add(ns, frame_ns);
+        }
+    }
+
+    /// Where row `y`'s bytes go in the block, as `(from, to, count)` runs inside the row and the
+    /// block.
+    fn spans(header: &RealAudioHeader, y: usize, mut run: impl FnMut(usize, usize, usize)) {
+        let h = header.sub_packet_height;
+        let w = header.frame_size;
+        let mut put = |from: usize, to: usize, n: usize| {
+            if n > 0 && from + n <= w && to + n <= w * h {
+                run(from, to, n);
             }
         };
-        match self.header.interleaver.as_str() {
+        match header.interleaver.as_str() {
             "Int4" => {
-                let size = self.header.coded_frame_size;
+                let size = header.coded_frame_size;
                 for x in 0..(h / 2) {
                     put(x * size, x * 2 * w + y * size, size);
                 }
             }
             "genr" => {
-                let size = self.header.sub_packet_size;
+                let size = header.sub_packet_size;
                 for x in 0..(w / size) {
                     put(x * size, size * (h * x + h.div_ceil(2) * (y & 1) + (y >> 1)), size);
                 }
@@ -440,5 +485,89 @@ impl RealAudioDeinterleaver {
                 set(b, c + k, x);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A 16 kbit/s Sipro stream's geometry: 6 rows of 320 bytes, 20-byte frames of 10 ms.
+    fn sipro_16k() -> RealAudioDeinterleaver {
+        let header = RealAudioHeader {
+            version: 4,
+            four_cc: "sipr".into(),
+            interleaver: "sipr".into(),
+            flavor: 3,
+            coded_frame_size: 0,
+            sub_packet_height: 6,
+            frame_size: 320,
+            sub_packet_size: 0,
+            sample_rate: 16000,
+            sample_bits: 16,
+            channels: 1,
+            config: Vec::new(),
+            length: 0,
+        };
+        RealAudioDeinterleaver::new(header).unwrap()
+    }
+
+    fn row(y: usize) -> Vec<u8> {
+        (0..320).map(|k| (y * 320 + k).wrapping_mul(97) as u8).collect()
+    }
+
+    #[test]
+    fn a_block_cut_short_hands_out_every_frame_and_marks_the_lost() {
+        let mut whole = sipro_16k();
+        let mut complete = Vec::new();
+        for y in 0..6 {
+            complete.extend(whole.add(&row(y), 1_000_000_000, y == 0));
+        }
+        assert_eq!(complete.len(), 96);
+        assert!(complete.iter().all(|(f, _)| f.len() == 20));
+
+        // The stream ends after four rows: the end hands the block out.
+        let mut ended = sipro_16k();
+        for y in 0..4 {
+            assert!(ended.add(&row(y), 1_000_000_000, y == 0).is_empty());
+        }
+        assert_eq!(ended.flush().len(), 96);
+
+        // The file ends 63 bytes into the last row (the cut sample's case): that row closes the
+        // block.
+        let mut cut = sipro_16k();
+        for y in 0..5 {
+            assert!(cut.add(&row(y), 1_000_000_000, y == 0).is_empty());
+        }
+        let frames = cut.add(&row(5)[..63], 1_000_000_000, false);
+        assert_eq!(frames.len(), 96);
+        assert_eq!(frames.iter().filter(|(f, _)| f.is_empty()).count(), 13);
+        for (k, ((got, at), (want, want_at))) in frames.iter().zip(&complete).enumerate() {
+            assert_eq!(at, want_at);
+            assert_eq!(*at, 1_000_000_000 + k as i64 * 10_000_000);
+            assert!(got.is_empty() || got == want, "frame {k} handed out with other bytes");
+        }
+        assert!(cut.flush().is_empty(), "a flushed block is gone");
+    }
+
+    #[test]
+    fn a_block_interrupted_by_the_next_one_is_handed_out_first() {
+        let mut d = sipro_16k();
+        for y in 0..3 {
+            assert!(d.add(&row(y), 0, y == 0).is_empty());
+        }
+        let frames = d.add(&row(0), 960_000_000, true);
+        assert_eq!(frames.len(), 96);
+        assert_eq!(frames[0].1, 0);
+        assert!(frames.iter().any(|(f, _)| f.is_empty()));
+        for y in 1..6 {
+            let out = d.add(&row(y), 960_000_000, false);
+            assert_eq!(out.len(), if y == 5 { 96 } else { 0 });
+        }
+
+        // A seek drops a partial block.
+        d.add(&row(0), 0, true);
+        d.reset();
+        assert!(d.flush().is_empty());
     }
 }

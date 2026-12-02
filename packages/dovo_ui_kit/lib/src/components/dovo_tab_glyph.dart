@@ -4,10 +4,10 @@ import 'package:flutter/widgets.dart';
 
 /// The phone tab bar's own icons (owner 2026-12-02): one chunky family on a 24 pt grid, solid
 /// shapes filled with a diagonal gradient (top left to bottom right, like the logo's tile). The
-/// folder and the page share one 19 × 17 pt box ([box]) so they line up in the bar. The selected
+/// grid and the page share one 19 × 17 pt box ([box]) so they line up in the bar. The selected
 /// tab's gradient runs through the logo's red; idle tabs are grey.
 enum DovoTabGlyphKind {
-  /// A two-tone folder: the Library tab.
+  /// A 2 × 2 grid of tiles, two in the full gradient and two in the darker one: the Library tab.
   library,
 
   /// A page with a pen in its cut-off corner: the Edit tab.
@@ -25,7 +25,7 @@ enum DovoTabGlyphKind {
 class DovoTabGlyph extends StatelessWidget {
   const DovoTabGlyph(this.kind, {super.key, this.size, this.selected = false, this.semanticLabel});
 
-  /// The Library tab's folder.
+  /// The Library tab's grid.
   const DovoTabGlyph.library({super.key, this.size, this.selected = false, this.semanticLabel})
       : kind = DovoTabGlyphKind.library;
 
@@ -70,7 +70,7 @@ class DovoTabGlyphPainter extends CustomPainter {
   /// Where the middle colour sits along the diagonal.
   static const List<double> gradientStops = [0, 0.55, 1];
 
-  /// The folder's back (with its tab), behind the front panel.
+  /// The darker gradient of the Library grid's other two tiles.
   static const List<Color> selectedBackGradient = [Color(0xFFD0101A), Color(0xFF6E0308)];
   static const List<Color> idleBackGradient = [Color(0xFF7A7A7A), Color(0xFF333333)];
 
@@ -80,40 +80,19 @@ class DovoTabGlyphPainter extends CustomPainter {
   /// The pen's cap, as a share of the pen's colour.
   static const double penCapOpacity = 0.75;
 
-  /// The box the folder and the page fill: 19 wide and 17 tall.
+  /// The box the grid and the page fill: 19 wide and 17 tall.
   static const Rect box = Rect.fromLTRB(2.5, 3.5, 21.5, 20.5);
 
-  /// The corner radius of the folder and the page.
+  /// The corner radius of the page.
   static const double cornerRadius = 2.8;
 
   static const Radius _corner = Radius.circular(cornerRadius);
 
-  /// The folder's back: the body with the tab on its top left.
-  static Path get folderBack => Path()
-    ..moveTo(2.5, 6.3)
-    ..arcToPoint(const Offset(5.3, 3.5), radius: _corner)
-    ..lineTo(9.1, 3.5)
-    ..quadraticBezierTo(9.8, 3.5, 10.3, 4)
-    ..lineTo(11.8, 5.5)
-    ..lineTo(18.7, 5.5)
-    ..arcToPoint(const Offset(21.5, 8.3), radius: _corner)
-    ..lineTo(21.5, 17.7)
-    ..arcToPoint(const Offset(18.7, 20.5), radius: _corner)
-    ..lineTo(5.3, 20.5)
-    ..arcToPoint(const Offset(2.5, 17.7), radius: _corner)
-    ..close();
-
-  /// The folder's front panel.
-  static Path get folderFront => Path()
-    ..moveTo(2.5, 10.3)
-    ..arcToPoint(const Offset(4.9, 7.9), radius: const Radius.circular(2.4))
-    ..lineTo(19.1, 7.9)
-    ..arcToPoint(const Offset(21.5, 10.3), radius: const Radius.circular(2.4))
-    ..lineTo(21.5, 17.7)
-    ..arcToPoint(const Offset(18.7, 20.5), radius: _corner)
-    ..lineTo(5.3, 20.5)
-    ..arcToPoint(const Offset(2.5, 17.7), radius: _corner)
-    ..close();
+  /// The Library grid's tiles, row by row; the first and the last take the full gradient.
+  static final List<RRect> gridTiles = [
+    for (final (l, t, r, b) in const [(2.5, 3.5, 11.4, 11.5), (12.6, 3.5, 21.5, 11.5), (2.5, 12.5, 11.4, 20.5), (12.6, 12.5, 21.5, 20.5)])
+      RRect.fromLTRBR(l, t, r, b, const Radius.circular(2.2)),
+  ];
 
   /// The whole page in the box, its top right corner cut for the fold.
   static Path get pageOutline => Path()
@@ -201,9 +180,14 @@ class DovoTabGlyphPainter extends CustomPainter {
     final colors = selected ? selectedGradient : idleGradient;
     switch (kind) {
       case DovoTabGlyphKind.library:
-        canvas.drawPath(folderBack, _gradient(selected ? selectedBackGradient : idleBackGradient, box));
-        final front = folderFront;
-        canvas.drawPath(front, _gradient(colors, front.getBounds(), stops: gradientStops));
+        final back = selected ? selectedBackGradient : idleBackGradient;
+        for (final (index, tile) in gridTiles.indexed) {
+          final full = index == 0 || index == 3;
+          canvas.drawRRect(
+            tile,
+            full ? _gradient(colors, tile.outerRect, stops: gradientStops) : _gradient(back, tile.outerRect),
+          );
+        }
       case DovoTabGlyphKind.edit:
         canvas.drawPath(page, _gradient(colors, box, stops: gradientStops));
         canvas.drawPath(fold, Paint()..color = colors.first);
