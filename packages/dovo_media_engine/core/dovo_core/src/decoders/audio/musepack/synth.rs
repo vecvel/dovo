@@ -213,9 +213,7 @@ fn matrix_step(s: &[f32; 32], v: &mut [f32; 64], t: &SynthTables) {
     //                 so v[16 + d] = -x[32 - d] = -v[16 - d] for d = 1..=16 (with v[32] = -x[16])
     //   i = 33..48 -> 16 + i = 49..64:  v[48 - d] = -x[d] for d = 0..=15
     //   i = 49..63 -> 16 + i = 65..79:  cos((64 + d)(2k+1)pi/64) = -cos(d(2k+1)pi/64) = v[48 - d]
-    for i in 0..16 {
-        v[i] = x[16 + i];
-    }
+    v[..16].copy_from_slice(&x[16..32]);
     v[16] = 0.0;
     for d in 1..=16 {
         v[16 + d] = -x[32 - d];
