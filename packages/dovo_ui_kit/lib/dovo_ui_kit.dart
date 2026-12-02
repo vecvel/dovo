@@ -17,6 +17,7 @@ export 'src/components/dovo_color_picker.dart';
 export 'src/components/dovo_date_picker.dart';
 export 'src/components/dovo_dialog.dart';
 export 'src/components/dovo_docked_panel.dart';
+export 'src/components/dovo_empty_card.dart';
 export 'src/components/dovo_empty_state.dart';
 export 'src/components/dovo_icon_button.dart';
 export 'src/components/dovo_list_tile.dart';

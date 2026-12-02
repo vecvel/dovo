@@ -217,7 +217,7 @@ void main() {
       final lib = await FixtureLibrary.open(tester);
       await tester.pumpWidget(filtersApp(env, const AllTab(), lib: lib));
       await pumpFrames(tester);
-      expect(find.text('Nothing here yet'), findsOneWidget);
+      expect(find.text('Your library is empty'), findsOneWidget);
       final added = await lib.add(tester, 'Late.pdf');
       await tester.pump();
       expect(find.byKey(ValueKey('library-entry-${added.id.value}')), findsOneWidget);
@@ -231,15 +231,15 @@ void main() {
     testWidgets('without a store the tabs show their empty panes', (tester) async {
       useSurface(tester, const TestSurface(Size(402, 874), 1.0));
       final env = await LibraryTestEnv.create();
-      for (final tab in [const AllTab(), const DocumentsTab()]) {
+      for (final (tab, title) in [(const AllTab(), 'Your library is empty'), (const DocumentsTab(), 'No documents yet')]) {
         await tester.pumpWidget(filtersApp(env, tab));
         await pumpFrames(tester);
-        expect(find.text('Nothing here yet'), findsOneWidget);
+        expect(find.text(title), findsOneWidget);
       }
       await tester.pumpWidget(filtersApp(env, const VideosTab()));
       await pumpFrames(tester);
       expect(find.text('All videos'), findsNothing, reason: 'no header: just the videos or the empty pane');
-      expect(find.text('Nothing here yet'), findsOneWidget);
+      expect(find.text('No videos yet'), findsOneWidget);
       await finishHome(tester, env);
     });
   });

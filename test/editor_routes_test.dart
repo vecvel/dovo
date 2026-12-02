@@ -25,7 +25,7 @@ import 'library_test_utils.dart';
 import 'tooltip_finder.dart';
 
 const _roots = StoreRoots(support: '/fake/support', cache: '/fake/cache', documents: '/fake/documents');
-const _editorTooltip = 'Video editor';
+const _editorTooltip = 'Editor';
 
 /// The app on [platform] with the editor flag [flag], wired like `main.dart` does.
 Future<_App> _pumpApp(WidgetTester tester, {required TargetPlatform platform, required bool flag}) async {

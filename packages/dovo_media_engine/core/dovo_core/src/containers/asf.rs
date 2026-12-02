@@ -537,8 +537,11 @@ impl AsfReader {
         }
         let send_ms = io::u32_le(b, i) as i64;
         i += 6;
-        let total = if length > 0 { length.min(packet_size) } else { packet_size.min(b.len()) };
-        Some(PacketInfo { at: i, length_flags, property_flags, end: i.max(total.saturating_sub(padding)), send_ms })
+        // The padding sits at the end of the whole packet, so a packet cut short by the end of the
+        // file loses its padding first: the payload ends at the packet's padded end or the cut.
+        let total = if length > 0 { length.min(packet_size) } else { packet_size };
+        let end = i.max(total.saturating_sub(padding)).min(b.len());
+        Some(PacketInfo { at: i, length_flags, property_flags, end, send_ms })
     }
 
     /// The bytes of data packet `index` (shorter for a cut last packet), or None past the end.

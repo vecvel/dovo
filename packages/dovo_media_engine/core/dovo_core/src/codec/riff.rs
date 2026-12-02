@@ -281,6 +281,56 @@ pub fn riff_video(d: &[u8]) -> Option<RiffVideo> {
     Some(video)
 }
 
+/// WAVE format tag of ATRAC3.
+pub const ATRAC3_TAG: u16 = 0x0270;
+
+/// An ATRAC3 WAVEFORMATEX (format tag 0x0270) and its 14-byte extension: little-endian
+/// words, the coding mode at 6 (non-zero: joint stereo, repeated at 8) and the frames per
+/// block at 10. Each frame is 96, 152 or 192 bytes per channel and decodes to 1024 samples.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Atrac3Format {
+    pub sample_rate: u32,
+    pub channels: usize,
+    pub joint_stereo: bool,
+    pub frames_per_block: usize,
+    /// Bytes of one frame (all channels).
+    pub frame_bytes: usize,
+}
+
+impl Atrac3Format {
+    pub const SAMPLES_PER_FRAME: usize = 1024;
+
+    pub fn parse(d: &[u8]) -> Option<Atrac3Format> {
+        if d.len() < 18 + 14 || io::u16_le(d, 0) != ATRAC3_TAG || io::u16_le(d, 16) < 14 {
+            return None;
+        }
+        let channels = io::u16_le(d, 2) as usize;
+        let sample_rate = io::u32_le(d, 4);
+        let block_align = io::u16_le(d, 12) as usize;
+        let mode = io::u16_le(d, 18 + 6);
+        let frames_per_block = io::u16_le(d, 18 + 10) as usize;
+        if !(1..=2).contains(&channels) || sample_rate == 0 || mode > 1 || frames_per_block == 0 {
+            return None;
+        }
+        let joint_stereo = mode == 1;
+        if joint_stereo && channels != 2 {
+            return None;
+        }
+        let frame_bytes = block_align / frames_per_block;
+        let unit = frame_bytes / channels;
+        if frame_bytes * frames_per_block != block_align || unit * channels != frame_bytes || ![96, 152, 192].contains(&unit) {
+            return None;
+        }
+        Some(Atrac3Format { sample_rate, channels, joint_stereo, frames_per_block, frame_bytes })
+    }
+}
+
+/// Samples per channel in one `block_align` block, for codecs whose WAVEFORMATEX fixes it
+/// (block-coded formats the bit depth says nothing about).
+pub fn samples_per_block(d: &[u8]) -> Option<i64> {
+    Atrac3Format::parse(d).map(|f| (f.frames_per_block * Atrac3Format::SAMPLES_PER_FRAME) as i64)
+}
+
 /// The audio track a WAVEFORMATEX describes, and the framing its byte stream needs (None when
 /// each chunk or payload is one packet).
 pub fn riff_audio(d: &[u8]) -> Option<(Track, Option<FrameKind>)> {
@@ -339,7 +389,7 @@ pub fn riff_audio(d: &[u8]) -> Option<(Track, Option<FrameKind>)> {
             }
         }
         0x674F | 0x6750 | 0x6751 | 0x676F | 0x6770 | 0x6771 => t.codec_id = "A_VORBIS".to_string(),
-        0x0160 | 0x0161 | 0x0162 | 0x0163 | 0x000A => {
+        0x0160 | 0x0161 | 0x0162 | 0x0163 | 0x000A | 0x0270 => {
             t.codec_id = "A_MS/ACM".to_string();
             t.codec_private = Some(d.to_vec());
         }

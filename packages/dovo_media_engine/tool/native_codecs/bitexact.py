@@ -9,9 +9,11 @@
         reference decode are written as float.
 
     bitexact.py gate --harness <binary> --media <test-media folder>
-        Runs the harness's decode of each DTS / TrueHD stream through the platform layer and compares
-        it with the reference decode: channels matched by speaker label, frame counts equal, every
-        sample identical. Exits non-zero on any mismatch.
+        Runs the harness's decode of every audio reference case through the platform layer (the
+        player's reader, decoder and cuts) and compares it with the reference decode, channels
+        matched by speaker label, frame counts equal: lossless streams sample for sample (the
+        integer output and the float output at 24 bits), lossy ones against the bounds of the
+        core's reference tests. Exits non-zero on any mismatch.
 """
 import argparse
 import os
@@ -58,9 +60,34 @@ for name in ["16bit-partial", "24bit-partial", "32bit_int-partial", "8bit-partia
              "eva_2.22_6.1_16bit-partial", "mono_float-partial", "32bit_float-partial"]:
     REFERENCES.append((f"audio/wavpack/{name}.wv", "f32" if "float" in name else "s32"))
 
-DTS_GATE = ["fate-suite/dts/dts_es.dts", "fate-suite/dts/master_audio_7.1_24bit.dts"] + [
-    r for r, _ in REFERENCES if r.startswith("fate-suite/dts/dcadec-suite/")]
-TRUEHD_GATE = [r for r, _ in REFERENCES if r.startswith("fate-suite/truehd/")]
+# Stored 16-bit reference decodes: (stream, reference, channel names, SNR bound in dB, frames we
+# decode or None for the reference's count, frames compared or None for all), as the core's
+# reference tests hold them (see reftest.rs for why each bound and cut is what it is).
+STORED = [
+    ("real/ra_cook.rm", "real/ra_cook.pcm", ["FL", "FR"], 100.0, 243712 + 80 * 1024, 243712),
+    ("real/ra_288.rm", "real/ra_288.pcm", ["FC"], 70.0, 391680 + 72 * 160, 391680),
+    ("real/ra4_288.ra", "real/ra4_288.pcm", ["FC"], 70.0, None, None),
+    ("real/sipr_16k.rm", "real/sipr_16k.pcm", ["FC"], 70.0, None, 32640 * 16),
+    *[(f"real/sipr_{r}.rm", f"real/sipr_{r}.pcm", ["FC"], 70.0, None, None) for r in ["5k0", "6k5", "8k5"]],
+    *[(f"real/mc_sich_at3_{n}_small.wav", f"real/mc_sich_at3_{n}_small_with_band_fix.pcm", ["FL", "FR"], 100.0,
+       None, None) for n in ["066", "105"]],
+    *[(f"fate-suite/opus/testvector{n:02}.mka", f"opus-rfc8251/testvector{n:02}.dec", ["FL", "FR"], 70.0, None,
+       None) for n in range(1, 13)],
+    *[(f"fate-suite/wmavoice/streaming_CBR-{r}.wma", f"fate-suite/wmavoice/streaming_CBR-{r}_ref.pcm", ["FC"], db,
+       None, None) for r, db in [("7K", 18.7), ("11K", 18.2), ("19K", 20.4)]],
+]
+# Generated lossy references held above the float bound: 100 dB for ATRAC3 (within an LSB),
+# exactly for float WavPack (lossless); 70 dB otherwise.
+LOSSY_BOUND = {"real/mc_sich_at3_132_small.wav": 100.0, "audio/wavpack/mono_float-partial.wv": float("inf"),
+               "audio/wavpack/32bit_float-partial.wv": float("inf")}
+# Musepack's references keep the synthesis filter's delay at the start, which ours removes.
+REFERENCE_DELAY = {"audio/musepack/inside-mp7.mpc": 481, "audio/musepack/inside-mp8.mpc": 481}
+# Streams whose data ends inside their last frame: the frames the data holds (the reference runs on
+# with noise from bits past the data).
+CUT = {"fate-suite/lossless-audio/luckynight-partial.wma": 209 * 2048 + 1881,
+       "fate-suite/lossless-audio/Mega_Weird_Audio_Test_24bit.wma": 8 * 2048}
+# Captures that start mid-unit: fed from the first major sync.
+MID_UNIT = ["fate-suite/lossless-audio/truehd_5.1.raw", "fate-suite/lossless-audio/luckynight-partial.mlp"]
 
 # Channel names of the reference decoder's layouts, and the speaker labels the core uses for them.
 LABELS = {"FL": 1, "FR": 2, "FC": 3, "LFE": 4, "SL": 5, "SR": 6, "FLC": 7, "FRC": 8, "BC": 9,
@@ -182,10 +209,16 @@ def reference(media, rel, fmt):
     return data.reshape(-1, len(names)), labels(names)
 
 
+def same_speakers(name, ours, theirs):
+    if sorted(ours) != sorted(theirs):
+        print(f"{name}: FAIL speakers ours {ours} reference {theirs}")
+        return False
+    return True
+
+
 def compare(name, ours, our_labels, theirs, their_labels):
     """True when every reference channel's samples equal those of our channel with its label."""
-    if sorted(our_labels) != sorted(their_labels):
-        print(f"{name}: FAIL speakers ours {our_labels} reference {their_labels}")
+    if not same_speakers(name, our_labels, their_labels):
         return False
     if len(ours) != len(theirs):
         print(f"{name}: FAIL frames ours {len(ours)} reference {len(theirs)}")
@@ -203,43 +236,112 @@ def compare(name, ours, our_labels, theirs, their_labels):
     return True
 
 
+def snr(name, ours, our_labels, theirs, their_labels, bound):
+    """True when our decode is within `bound` dB SNR of the reference, channels matched by label."""
+    if not same_speakers(name, our_labels, their_labels):
+        return False
+    if len(ours) != len(theirs):
+        print(f"{name}: FAIL frames ours {len(ours)} reference {len(theirs)}")
+        return False
+    ours = ours[:, [our_labels.index(label) for label in their_labels]].astype(np.float64)
+    theirs = theirs.astype(np.float64)
+    noise = np.sum((ours - theirs) ** 2)
+    db = float("inf") if noise == 0 else 10 * np.log10(np.sum(theirs ** 2) / noise)
+    if db < bound:
+        print(f"{name}: FAIL SNR {db:.1f} dB below {bound} dB")
+        return False
+    print(f"{name}: ok, {len(ours)} frames, SNR {db:.1f} dB")
+    return True
+
+
 def harness(binary, command, path, out):
+    """The harness's decode of `path` (frames x channels: int64 for the integer output, float64
+    otherwise) and its speaker labels, or None and the harness's message."""
     r = subprocess.run([binary, command, path, out], capture_output=True)
     lines = r.stdout.decode().strip().splitlines()
     info = lines[-1] if lines else r.stderr.decode()[-200:]
     fields = dict(f.split("=", 1) for f in info.split() if "=" in f)
-    if "channels" not in fields or "speakers" not in fields:
-        return None, None, info
-    return int(fields["channels"]), [int(s) for s in fields["speakers"].split(",") if s], info
+    if r.returncode != 0 or "channels" not in fields or "speakers" not in fields:
+        return None, info
+    channels = int(fields["channels"])
+    speakers = [int(s) for s in fields["speakers"].split(",") if s]
+    raw = np.fromfile(out, "<i4" if command == "intpcm" else "<f4")
+    pcm = raw.astype(np.int64 if command == "intpcm" else np.float64)
+    return (pcm.reshape(-1, channels), speakers), info
+
+
+def at24(pcm):
+    """Float samples as 24-bit integers, rounded half away from zero."""
+    v = pcm.astype(np.float64) * 2 ** 23
+    return (np.sign(v) * np.floor(np.abs(v) + 0.5)).astype(np.int64)
+
+
+def s16(pcm):
+    """Float samples as the 16-bit integers a reference decoder writes (rounded, clipped)."""
+    return np.clip(np.rint(pcm * 32768), -32768, 32767)
+
+
+def input_path(media, rel, tmp):
+    """The file the harness reads for `rel`: mid-unit captures from their first major sync."""
+    path = os.path.join(media, rel)
+    if rel in MID_UNIT:
+        data = open(path, "rb").read()
+        sync = data.index(bytes([0xF8, 0x72, 0x6F])) - 4
+        raw = os.path.join(tmp, os.path.basename(path) + (".thd" if path.endswith(".raw") else ".mlp"))
+        with open(raw, "wb") as f:
+            f.write(data[sync:])
+        return raw
+    return path
 
 
 def gate(binary, media):
     tmp = tempfile.mkdtemp()
+    out = os.path.join(tmp, "out.pcm")
     ok = True
-    for rel in DTS_GATE + TRUEHD_GATE:
-        path = os.path.join(media, rel)
-        if not os.path.exists(path):
+    vorbis = [(rel, "f32") for rel in VORBIS]
+    for rel, fmt in REFERENCES + vorbis:
+        if not os.path.exists(os.path.join(media, rel)):
             print(f"{rel}: FAIL missing")
             ok = False
             continue
-        raw = path
-        if path.endswith(".dtshd"):
-            # The harness reads bare frames: the file's DTS-HD chunks are stripped first.
-            raw = os.path.join(tmp, os.path.basename(path) + ".dts")
-            subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, "-c", "copy", "-f", "dts", raw], check=True)
-        out = os.path.join(tmp, "out.pcm")
-        is_dts = rel in DTS_GATE
-        channels, speakers, info = harness(binary, "dtspcm" if is_dts else "thdpcm", raw, out)
-        if channels is None:
+        path = input_path(media, rel, tmp)
+        theirs, their_labels = reference(media, rel, fmt)
+        decoded, info = harness(binary, "audiopcm", path, out)
+        if decoded is None:
             print(f"{rel}: FAIL harness: {info}")
             ok = False
             continue
-        if is_dts:
-            ours = np.rint(np.fromfile(out, "<f4").astype(np.float64) * 2 ** 31).astype(np.int64)
+        ours, speakers = decoded
+        if fmt == "s32":
+            if rel in CUT:
+                theirs = theirs[: CUT[rel]]
+            # The float output at 24 bits, the reference read as float too (the 32-bit integer
+            # streams hold more than a float does), both rounded half away from zero.
+            ok &= compare(rel, at24(ours), speakers, at24(theirs.astype(np.float32) / np.float32(2 ** 31)),
+                          their_labels)
+            ints, _ = harness(binary, "intpcm", path, out)
+            if ints is not None:
+                ok &= compare(f"{rel} (integer output)", ints[0], ints[1], theirs.astype(np.int64), their_labels)
         else:
-            ours = np.fromfile(out, "<i4").astype(np.int64)
-        theirs, their_labels = reference(media, rel, "s32")
-        ok &= compare(rel, ours.reshape(-1, channels), speakers, theirs.astype(np.int64), their_labels)
+            delay = REFERENCE_DELAY.get(rel, 0)
+            theirs = theirs[delay: delay + len(ours)] if delay else theirs
+            ok &= snr(rel, ours, speakers, theirs, their_labels, LOSSY_BOUND.get(rel, 70.0))
+    for rel, ref, names, bound, frames, whole in STORED:
+        decoded, info = harness(binary, "audiopcm", os.path.join(media, rel), out)
+        if decoded is None:
+            print(f"{rel}: FAIL harness: {info}")
+            ok = False
+            continue
+        ours, speakers = decoded
+        theirs = np.fromfile(os.path.join(media, ref), "<i2").astype(np.float64).reshape(-1, len(names))
+        want = frames if frames is not None else len(theirs)
+        if len(ours) != want:
+            print(f"{rel}: FAIL frames ours {len(ours)} want {want}")
+            ok = False
+            continue
+        if whole is not None:
+            ours, theirs = ours[:whole], theirs[:whole]
+        ok &= snr(rel, s16(ours), speakers, theirs, labels(names), bound)
     return ok
 
 

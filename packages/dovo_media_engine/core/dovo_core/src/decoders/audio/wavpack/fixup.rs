@@ -1,7 +1,7 @@
 //! Post-decorrelation sample reconstruction: extended 32-bit integers, IEEE-754 float32,
 //! hybrid clipping, post-decode shifts, and float normalization.
 
-use super::bits::WvBits;
+use crate::decoders::audio::bits::LsbBits;
 use super::{BYTES_STORED_MASK, FLOAT_DATA, HYBRID_FLAG, INT32_DATA, SHIFT_LSB, SHIFT_MASK};
 
 pub const FLOAT_SHIFT_ONES: u8 = 0x01;
@@ -58,7 +58,7 @@ impl FloatInfo {
 
 /// Extended bitstream (`ID_WVX_BITSTREAM` or `ID_WVX_NEW_BITSTREAM`) state.
 pub struct WvxStream<'a> {
-    pub bits: WvBits<'a>,
+    pub bits: LsbBits<'a>,
     pub expected_crc: u32,
     pub int32_max_width: u32,
     pub float_min_shifted_zeros: u32,
@@ -71,17 +71,17 @@ impl<'a> WvxStream<'a> {
             return None;
         }
         let expected_crc = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
-        let mut bits = WvBits::new(&data[4..]);
+        let mut bits = LsbBits::new(&data[4..]);
         let mut int32_max_width = 0u32;
         let mut float_min_shifted_zeros = 0u32;
         let mut float_max_shifted_ones = 0u32;
 
         if is_new {
             if is_float {
-                float_min_shifted_zeros = bits.read_bits(5) & 0x1f;
-                float_max_shifted_ones = bits.read_bits(5) & 0x1f;
+                float_min_shifted_zeros = bits.read(5) & 0x1f;
+                float_max_shifted_ones = bits.read(5) & 0x1f;
             } else {
-                int32_max_width = bits.read_bits(5) & 0x1f;
+                int32_max_width = bits.read(5) & 0x1f;
             }
         }
         Some(Self {
@@ -123,18 +123,18 @@ pub fn fixup_int_samples(
                         let width = (32 - pvalue.leading_zeros()) + sent_bits;
                         let mut bits_to_read = sent_bits;
                         if width <= max_width {
-                            let data = ext.bits.read_bits(bits_to_read);
+                            let data = ext.bits.read(bits_to_read as usize);
                             *s = ((*s as u32).wrapping_shl(bits_to_read) | data) as i32;
                         } else if width - max_width < bits_to_read {
                             bits_to_read -= width - max_width;
-                            let data = ext.bits.read_bits(bits_to_read);
+                            let data = ext.bits.read(bits_to_read as usize);
                             let combined = (*s as u32).wrapping_shl(bits_to_read) | data;
                             *s = combined.wrapping_shl(sent_bits - bits_to_read) as i32;
                         } else {
                             *s = (*s as u32).wrapping_shl(sent_bits) as i32;
                         }
                     } else {
-                        let data = ext.bits.read_bits(sent_bits);
+                        let data = ext.bits.read(sent_bits as usize);
                         *s = ((*s as u32).wrapping_shl(sent_bits) | data) as i32;
                     }
                 }
@@ -244,13 +244,13 @@ pub fn fixup_float_samples(
 
             if *slot == 0 {
                 if (fflags & FLOAT_ZEROS_SENT) != 0 {
-                    if ext.bits.read_bit() != 0 {
-                        let mant = ext.bits.read_bits(23);
-                        let e = if exp >= 25 { ext.bits.read_bits(8) } else { 0 };
-                        let sign = ext.bits.read_bit();
+                    if ext.bits.read(1) != 0 {
+                        let mant = ext.bits.read(23);
+                        let e = if exp >= 25 { ext.bits.read(8) } else { 0 };
+                        let sign = ext.bits.read(1);
                         out_bits = (sign << 31) | ((e & 0xff) << 23) | (mant & 0x7f_ffff);
                     } else if (fflags & FLOAT_NEG_ZEROS) != 0 {
-                        let sign = ext.bits.read_bit();
+                        let sign = ext.bits.read(1);
                         out_bits = sign << 31;
                     }
                 }
@@ -264,8 +264,8 @@ pub fn fixup_float_samples(
                 let mut uval = val as u32;
 
                 if uval == 0x0100_0000 {
-                    let mant = if ext.bits.read_bit() != 0 {
-                        ext.bits.read_bits(23)
+                    let mant = if ext.bits.read(1) != 0 {
+                        ext.bits.read(23)
                     } else {
                         0
                     };
@@ -286,7 +286,7 @@ pub fn fixup_float_samples(
                     shift_count &= 0x1f;
                     if shift_count != 0 {
                         if (fflags & FLOAT_SHIFT_ONES) != 0
-                            || ((fflags & FLOAT_SHIFT_SAME) != 0 && ext.bits.read_bit() != 0)
+                            || ((fflags & FLOAT_SHIFT_SAME) != 0 && ext.bits.read(1) != 0)
                         {
                             uval |= (1u32 << shift_count) - 1;
                         } else if (fflags & FLOAT_SHIFT_SENT) != 0 {
@@ -300,7 +300,7 @@ pub fn fixup_float_samples(
                             }
                             let read_n = shift_count - num_zeros;
                             if read_n > 0 {
-                                let extra = ext.bits.read_bits(read_n);
+                                let extra = ext.bits.read(read_n as usize);
                                 uval |= (extra.wrapping_shl(num_zeros)) & mask;
                             }
                         }

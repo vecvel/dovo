@@ -3,6 +3,8 @@
 pub mod celt;
 pub mod celt_bands;
 pub mod celt_transform;
+#[cfg(test)]
+pub mod conformance;
 pub mod range;
 pub mod silk;
 pub mod silk_math;

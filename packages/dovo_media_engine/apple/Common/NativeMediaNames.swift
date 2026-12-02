@@ -8,8 +8,13 @@ import Foundation
 public enum NativeMediaNames {
   // MARK: Codecs
 
-  /// A reader codec ID ("V_MPEGH/ISO/HEVC", "A_EAC3", …) as a plain name.
-  public static func codec(id: String) -> String {
+  /// A reader codec ID ("V_MPEGH/ISO/HEVC", "A_EAC3", …) as a plain name. An `A_MS/ACM` track is
+  /// named by the format tag at the start of its WAVEFORMATEX ([codecPrivate]).
+  public static func codec(id: String, codecPrivate: Data? = nil) -> String {
+    if id == "A_MS/ACM", let p = codecPrivate, p.count >= 2,
+       let name = waveFormatNames[UInt16(p[p.startIndex]) | UInt16(p[p.startIndex + 1]) << 8] {
+      return name
+    }
     if let name = codecIds[id] ?? CodecPlaceholders.name(id) { return name }
     for (prefix, name) in codecPrefixes where id.hasPrefix(prefix) { return name }
     if id.hasPrefix("V_MS/VFW/") || id.hasPrefix("A_MS/") { return "Windows Media / VfW" }
@@ -35,6 +40,11 @@ public enum NativeMediaNames {
     "V_REAL/RV40": "RealVideo 4.0", "A_REAL/COOK": "RealAudio Cook", "A_REAL/ATRC": "ATRAC3",
     "A_REAL/14_4": "RealAudio 14.4", "A_REAL/28_8": "RealAudio 28.8", "A_REAL/SIPR": "RealAudio Sipro",
     "A_REAL/RALF": "RealAudio Lossless",
+  ]
+  /// The WAVE format tags the core decodes behind `A_MS/ACM`.
+  private static let waveFormatNames: [UInt16: String] = [
+    0x000A: "Windows Media Audio Voice", 0x0160: "Windows Media Audio 1", 0x0161: "Windows Media Audio",
+    0x0162: "Windows Media Audio Pro", 0x0163: "Windows Media Audio Lossless", 0x0270: "ATRAC3",
   ]
   private static let codecPrefixes: [(String, String)] = [("A_AAC/", "AAC"), ("V_QUICKTIME/", "QuickTime video"),
                                                           ("A_QUICKTIME/", "QuickTime audio"), ("A_FLV/", "FLV audio")]

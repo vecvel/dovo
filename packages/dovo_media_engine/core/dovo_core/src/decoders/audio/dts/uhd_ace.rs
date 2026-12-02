@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 use crate::decoders::audio::bits::MsbBits;
 use crate::decoders::audio::dts::lossless::REFLECTION_TABLE;
-use crate::decoders::audio::dts::uhd_metadata::bits_align;
+use crate::decoders::audio::dts::uhd_metadata::{bits_align, bits_uint};
 use crate::decoders::audio::dts::uhd_tables::{self, DtsUhdBands};
 use crate::decoders::audio::mdct::Mdct;
 
@@ -66,11 +66,7 @@ impl<'a> AceBits<'a> {
 
     #[inline]
     pub fn uint(&mut self, n: usize) -> usize {
-        if n == 0 {
-            0
-        } else {
-            self.bits.int(n.min(32))
-        }
+        bits_uint(&mut self.bits, n)
     }
 
     #[inline]
@@ -89,17 +85,9 @@ impl<'a> AceBits<'a> {
         result
     }
 
+    #[inline]
     pub fn uniform(&mut self, alpha: usize) -> usize {
-        if alpha <= 1 {
-            return 0;
-        }
-        let m = AceMath::num_bits((alpha - 1) as isize);
-        let gap = (1usize << m) - alpha;
-        let mut result = self.uint(m - 1);
-        if result >= gap {
-            result = ((result << 1) | usize::from(self.bits.bit())) - gap;
-        }
-        result
+        self.bits.truncated_binary(alpha as u64) as usize
     }
 
     pub fn golomb(&mut self, alpha: usize, k: usize) -> usize {

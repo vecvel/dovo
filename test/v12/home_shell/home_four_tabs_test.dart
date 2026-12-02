@@ -432,7 +432,7 @@ void main() {
       expect(find.byKey(const ValueKey('videos-continue-watching')), findsNothing);
       expect(find.byKey(const ValueKey('home-video-playlists-row')), findsNothing);
       expect(find.text('All videos'), findsNothing);
-      expect(find.descendant(of: _page(HomeTab.videos), matching: find.text('Nothing here yet')), findsOneWidget);
+      expect(find.descendant(of: _page(HomeTab.videos), matching: find.text('No videos yet')), findsOneWidget);
       expect(find.descendant(of: _page(HomeTab.videos), matching: find.byType(LibraryVideoTile)), findsNothing);
       await finishHome(tester, env);
     });

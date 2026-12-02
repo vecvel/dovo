@@ -209,6 +209,7 @@ fn butterfly5(f: &mut [f32], fstride: usize, tw: &[f32], m: usize, n: usize, mm:
     }
 }
 
+/// Own FFT, not `audio::mdct`'s: CELT's lengths are 15 * 2^k (radices 2 to 5), that one is radix-2 only.
 fn fft(data: &mut [f32], size: usize, twiddles: &[f32]) {
     let f = FACTORS[size];
     let shift = size;
