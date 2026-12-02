@@ -102,7 +102,7 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('solid gradient shapes with a white mark; red when selected, grey when idle', (tester) async {
+  testWidgets('gradient shapes in one box: red when selected, grey when idle', (tester) async {
     const size = 96.0;
     bool isRed(List<int> p) => p[3] == 255 && p[0] > p[1] + 80 && p[0] > p[2] + 80;
     bool isGrey(List<int> p) => p[3] == 255 && (p[0] - p[1]).abs() < 6 && (p[1] - p[2]).abs() < 6 && p[0] < 230;
@@ -112,19 +112,24 @@ void main() {
       for (final selected in const [true, false]) {
         final image = await _capture(tester, DovoTabGlyph(kind, selected: selected), size);
         final reason = '$kind selected: $selected';
-        // The body (left middle of the page or disc) is filled in the gradient.
-        final body = await _pixelAt(tester, image, const Offset(5.5, 12), size);
-        expect(selected ? isRed(body) : isGrey(body), isTrue, reason: '$reason body $body');
-        // Outside the shape (the bottom left corner) is clear.
+        bool coloured(List<int> p) => selected ? isRed(p) : isGrey(p);
+        // The body (left middle) is filled in the gradient; outside the shape is clear.
+        final body = await _pixelAt(tester, image, const Offset(5.5, 14), size);
+        expect(coloured(body), isTrue, reason: '$reason body $body');
         expect((await _pixelAt(tester, image, const Offset(1, 23), size))[3], 0, reason: reason);
-        // The mark is white.
-        final markPoint = switch (kind) {
-          DovoTabGlyphKind.library => const Offset(11.5, 13.2),
-          DovoTabGlyphKind.edit => const Offset(12, 13),
-          DovoTabGlyphKind.more => const Offset(12, 12),
-        };
-        final mark = await _pixelAt(tester, image, markPoint, size);
-        expect(isWhite(mark), isTrue, reason: '$reason mark $mark');
+        switch (kind) {
+          case DovoTabGlyphKind.library:
+            // The folder's tab rises above the body on the left, not on the right.
+            expect(coloured(await _pixelAt(tester, image, const Offset(6, 3.6), size)), isTrue, reason: reason);
+            expect((await _pixelAt(tester, image, const Offset(18, 3.6), size))[3], 0, reason: reason);
+          case DovoTabGlyphKind.edit:
+            // The pen (at its pivot) is filled; the gap beside it, inside the page's box, is clear.
+            final pen = await _pixelAt(tester, image, DovoTabGlyphPainter.penPivot, size);
+            expect(coloured(pen), isTrue, reason: '$reason pen $pen');
+            expect((await _pixelAt(tester, image, const Offset(19.4, 19.0), size))[3], 0, reason: reason);
+          case DovoTabGlyphKind.more:
+            expect(isWhite(await _pixelAt(tester, image, const Offset(12, 12), size)), isTrue, reason: reason);
+        }
         image.dispose();
       }
     }
