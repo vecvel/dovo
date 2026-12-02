@@ -140,7 +140,8 @@ class _App {
 
 Future<Map<String, FileEntry>> _seed(FixtureLibrary lib, WidgetTester tester) async {
   final out = <String, FileEntry>{};
-  for (final name in ['Report.pdf', 'Notes.docx', 'Archive.zip', 'Song.mp3']) {
+  // Backup.dat is a kind no viewer knows (the file card); a zip opens the archive inspector.
+  for (final name in ['Report.pdf', 'Notes.docx', 'Archive.zip', 'Backup.dat', 'Song.mp3']) {
     out[name] = await lib.add(tester, name);
     lib.now = lib.now.add(const Duration(minutes: 1));
   }
@@ -350,11 +351,22 @@ void main() {
       await app.dispose();
     });
 
-    testWidgets('an unknown type gets the file card; audio plays in the player', (tester) async {
+    testWidgets('a zip opens the archive inspector, not the file card', (tester) async {
       useSurface(tester, const TestSurface(Size(390, 1400), 1.0));
       final app = await _pumpApp(tester);
       await app.showAll();
       await tester.tap(_row('Archive.zip'));
+      await pumpFrames(tester, count: 8);
+      expect(find.byKey(const ValueKey(ViewerKind.fileCard)), findsNothing);
+      expect(find.byWidgetPredicate((w) => w.runtimeType.toString() == '_ArchiveInspectorSheet'), findsOneWidget);
+      await app.dispose();
+    });
+
+    testWidgets('an unknown type gets the file card; audio plays in the player', (tester) async {
+      useSurface(tester, const TestSurface(Size(390, 1400), 1.0));
+      final app = await _pumpApp(tester);
+      await app.showAll();
+      await tester.tap(_row('Backup.dat'));
       await pumpFrames(tester, count: 8);
       expect(find.byKey(const ValueKey(ViewerKind.fileCard)), findsOneWidget);
       await tester.binding.handlePopRoute();
@@ -477,7 +489,7 @@ void main() {
       useSurface(tester, const TestSurface(Size(390, 1400), 1.0));
       final app = await _pumpApp(tester);
       await app.showAll();
-      await tester.tap(_row('Archive.zip'));
+      await tester.tap(_row('Backup.dat'));
       await pumpFrames(tester, count: 8);
       expect(find.byKey(const ValueKey(ViewerKind.fileCard)), findsOneWidget);
       final texts = find.descendant(of: find.byType(DocumentViewer), matching: find.byType(RichText)).evaluate().toList();
@@ -559,7 +571,7 @@ void main() {
       useSurface(tester, const TestSurface(Size(390, 1400), 1.0));
       final app = await _pumpApp(tester);
       await app.showAll();
-      await tester.tap(_row('Archive.zip'));
+      await tester.tap(_row('Backup.dat'));
       await pumpFrames(tester, count: 8);
       expect(find.byKey(const ValueKey(ViewerKind.fileCard)), findsOneWidget);
       expect(find.byKey(const ValueKey('viewer-media-info')), findsNothing, reason: 'File info is in the file menu');
@@ -571,7 +583,7 @@ void main() {
       expect(find.byKey(const ValueKey('file-move-to')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('file-info')));
       await pumpFrames(tester, count: 8);
-      expect(find.text('Archive.zip'), findsWidgets);
+      expect(find.text('Backup.dat'), findsWidgets);
       expect(tester.takeException(), isNull);
       await app.dispose();
     });

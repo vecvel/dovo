@@ -82,7 +82,7 @@ export 'home/home_chrome.dart'
         HomeTopBar,
         HomeWifiShareButton,
         homeIsCompact;
-export 'home/home_content.dart' show homeHasFilesContentProvider;
+export 'home/home_content.dart' show HomeOverviewSections, homeOverviewHasContentProvider;
 export 'home/home_destination_screen.dart' show HomeDestinationScreen, homeDestinationScreenKey;
 export 'home/home_grid.dart' show HomeCardGrid, homeAdaptiveColumns, homeCardGridGap;
 export 'home/home_video_playlists.dart' show HomeVideoPlaylistActions, HomeVideoPlaylistCard, HomeVideoPlaylistsRow, VideoPlaylistsList;
@@ -535,12 +535,13 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
   /// Lays the sections out for [width]: one column on phones, the grouped lists 2-up on tablets
   /// in portrait, and two columns (media ≈ 60 %, lists ≈ 40 %) from [homeTwoColumnMinWidth].
   ///
-  /// The sections are Continue watching, Recents, Video playlists, Recent photos, Favourites, Recent
-  /// projects, Documents and Folders (with "See all" opening the Folders and Video playlists screens).
+  /// The sections are Continue watching, Recents, Video playlists, Videos, Recent photos, Favourites,
+  /// Recent projects, Documents and Folders (with "See all" opening the Folders and Video playlists
+  /// screens).
   ///
-  /// The one empty state shows only when every content type is empty: the history, video playlists and
-  /// linked folders and ([filesContent], see [homeHasFilesContentProvider]) the library's videos,
-  /// photos, documents, Dovo folders and projects.
+  /// The one empty state shows exactly when no section has anything to show: no history, video
+  /// playlists or linked folders, and ([filesContent], see [homeOverviewHasContentProvider]) none of
+  /// the supplied sections.
   ///
   /// With [leading] the layout is the page's first content: the top spacing of its first shown
   /// section is trimmed ([LeadingSpaceTrim]), so the page's [homeTabTopInset] places it.
@@ -571,6 +572,9 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
       // so the video playlists sit here, after Continue watching; See all opens the Video playlists screen).
       if (state.videoPlaylists.isNotEmpty)
         HomeVideoPlaylistsRow(onOpenPlayer: widget.onOpenPlayer, onOpenVideoPlaylist: widget.onOpenVideoPlaylist),
+      // The newest videos, so an import shows here before anything is played (owner 2026-12-03).
+      if (slots.videosOverview case final videos?)
+        KeyedSubtree(key: const ValueKey('home-slot-videos'), child: Builder(builder: videos)),
       if (slots.photosTray case final tray?)
         KeyedSubtree(key: const ValueKey('home-slot-recent-photos'), child: Builder(builder: tray)),
       if (slots.favourites case final favourites?)
@@ -633,6 +637,20 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
   }
 
   // ---- Tabs and screens (HOM-05) ----
+
+  /// The Overview sections the app supplied, for [homeOverviewHasContentProvider].
+  HomeOverviewSections get _suppliedSections {
+    final slots = widget.tabSlots;
+    return (
+      videos: slots.videosOverview != null,
+      photosTray: slots.photosTray != null,
+      documents: slots.showDocuments && slots.documentsOverview != null,
+      favourites: slots.favourites != null,
+      recents: slots.recents != null,
+      projects: slots.projectsOverview != null,
+      folders: slots.folders != null,
+    );
+  }
 
   List<HomeTab> _visibleTabs() => visibleHomeTabs(showDocuments: widget.tabSlots.showDocuments);
 
@@ -897,7 +915,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
             final sections = _overviewSections(
               state,
               width: width,
-              filesContent: ref.watch(homeHasFilesContentProvider),
+              filesContent: ref.watch(homeOverviewHasContentProvider(_suppliedSections)),
               nowPlaying: ref.watch(queueControllerProvider.select((q) => q.currentItem != null)),
             );
             return CustomScrollView(

@@ -717,6 +717,8 @@ class FilesHomeState extends State<FilesHome> {
               )),
           // The Overview's Documents section (§10.3 #6); dropped with the Documents tab in S2.
           documentsOverview: _consumer((context, ref) => HomeDocumentsSection(onOpenEntry: (e) => _openEntry(context, ref, e))),
+          // The newest videos, so an import shows on Home before anything is played (owner 2026-12-03).
+          videosOverview: _consumer((context, ref) => HomeVideosSection(onOpenEntry: (e) => _openEntry(context, ref, e))),
           favourites: _consumer((context, ref) => FavouritesRow(onOpen: (item) => _openFavourite(context, ref, item))),
           // Recents sits right under Continue watching: files (videos too), projects and
           // video playlists, newest first (owner 2026-11-27).
