@@ -11,11 +11,24 @@ opt-level = 3
 lto = "fat"
 codegen-units = 1
 debug = false
-# Arithmetic on file fields traps instead of wrapping, as in the Swift engine; the C interface
-# turns a trap into the end of that reader instead of the end of the app.
-overflow-checks = true
+# Sizes and ranges from files are validated where they enter (checked or saturating maths at the
+# parse boundary), so inner loops run plain arithmetic. Debug, test and fuzz builds keep overflow
+# checks, so arithmetic that escapes validation still traps where it can be found.
+overflow-checks = false
+# A trap unwinds to the C interface's guard, which ends that reader or decoder, not the app.
 panic = "unwind"
 
 [profile.dev]
 opt-level = 1
 overflow-checks = true
+
+[profile.test]
+overflow-checks = true
+
+# Release code generation with every check on: `cargo build --profile fuzz` (the harness's
+# sanitizer builds use it).
+[profile.fuzz]
+inherits = "release"
+overflow-checks = true
+debug-assertions = true
+debug = "line-tables-only"
