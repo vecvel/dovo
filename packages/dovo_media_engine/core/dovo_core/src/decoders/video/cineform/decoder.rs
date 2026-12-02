@@ -691,7 +691,7 @@ impl CineFormEngine {
 
                 let dst = &mut self.channels[channel_num].subband[subband_actual];
                 dst.resize(count, 0);
-                for (k, chunk) in packet[pos..pos + byte_len].chunks_exact(2).enumerate() {
+                for (k, chunk) in packet[pos..pos + byte_len].as_chunks::<2>().0.iter().enumerate() {
                     dst[k] = i16::from_be_bytes([chunk[0], chunk[1]]);
                 }
                 pos += byte_len;
@@ -1352,7 +1352,7 @@ impl CineFormEngine {
                 max_val,
             );
         } else {
-            let pairs = (out_h + 1) / 2;
+            let pairs = out_h.div_ceil(2);
             if ch.frame2_l.len() < ch.frame2_stride.checked_mul(pairs)?
                 || ch.frame2_h.len() < ch.frame2_stride.checked_mul(pairs)?
                 || out_w > ch.frame2_stride

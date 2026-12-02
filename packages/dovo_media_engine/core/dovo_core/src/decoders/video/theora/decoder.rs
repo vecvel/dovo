@@ -287,58 +287,6 @@ fn reduced_sar(h: u64, v: u64) -> Option<(u32, u32)> {
     Some((rh, rv))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::TheoraDecoder;
-    use crate::decoders::video::{ChromaSiting, PicturePlanes, VideoDecoder};
-    use crate::media::{Track, TrackKind};
-
-    #[test]
-    fn vp31_constructs_and_decodes_intra_frame() {
-        let track = Track {
-            kind: TrackKind::Video,
-            codec_id: "V_QUICKTIME/VP31".to_string(),
-            width: 16,
-            height: 16,
-            ..Default::default()
-        };
-        let mut dec = TheoraDecoder::vp31(&track, 16, 16).expect("vp31 init");
-        assert_eq!(dec.width(), 16);
-        assert_eq!(dec.height(), 16);
-        // Intra VP3.1 frame: FTYPE=0, spare=0, qi=0 (6 bits), size/coded=0 (8 bits),
-        // version=1 (5 bits), coding_type+reserved=0 (3 bits), tables + EOB run for 6 blocks.
-        // Packet of zeros decodes an intra frame with DC=0, EOB on all blocks.
-        let pkt = vec![0u8; 32];
-        let pics = dec.decode(&pkt, 123_000, None, true);
-        assert_eq!(pics.len(), 1);
-        let pic = &pics[0];
-        assert_eq!(pic.width, 16);
-        assert_eq!(pic.height, 16);
-        assert_eq!(pic.pts_ns, 123_000);
-        assert_eq!(pic.chroma_siting, ChromaSiting::Center);
-        match &pic.planes {
-            PicturePlanes::U8 {
-                y,
-                cb,
-                cr,
-                y_stride,
-                c_stride,
-            } => {
-                assert_eq!(*y_stride, 16);
-                assert_eq!(*c_stride, 8);
-                assert_eq!(y.len(), 256);
-                assert_eq!(cb.len(), 64);
-                assert_eq!(cr.len(), 64);
-            }
-            _ => panic!("expected U8 planes"),
-        }
-        // Empty packet repeats last frame with new pts.
-        let rep = dec.decode(&[], 200_000, None, false);
-        assert_eq!(rep.len(), 1);
-        assert_eq!(rep[0].pts_ns, 200_000);
-    }
-}
-
 /// Frame decoder for one set of headers: geometry, tables, reference frames, and per-frame state.
 pub(crate) struct TheoraFrameDecoder {
     pub(crate) info: TheoraInfo,
@@ -937,5 +885,57 @@ impl TheoraFrameDecoder {
             active_count = kept;
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TheoraDecoder;
+    use crate::decoders::video::{ChromaSiting, PicturePlanes, VideoDecoder};
+    use crate::media::{Track, TrackKind};
+
+    #[test]
+    fn vp31_constructs_and_decodes_intra_frame() {
+        let track = Track {
+            kind: TrackKind::Video,
+            codec_id: "V_QUICKTIME/VP31".to_string(),
+            width: 16,
+            height: 16,
+            ..Default::default()
+        };
+        let mut dec = TheoraDecoder::vp31(&track, 16, 16).expect("vp31 init");
+        assert_eq!(dec.width(), 16);
+        assert_eq!(dec.height(), 16);
+        // Intra VP3.1 frame: FTYPE=0, spare=0, qi=0 (6 bits), size/coded=0 (8 bits),
+        // version=1 (5 bits), coding_type+reserved=0 (3 bits), tables + EOB run for 6 blocks.
+        // Packet of zeros decodes an intra frame with DC=0, EOB on all blocks.
+        let pkt = vec![0u8; 32];
+        let pics = dec.decode(&pkt, 123_000, None, true);
+        assert_eq!(pics.len(), 1);
+        let pic = &pics[0];
+        assert_eq!(pic.width, 16);
+        assert_eq!(pic.height, 16);
+        assert_eq!(pic.pts_ns, 123_000);
+        assert_eq!(pic.chroma_siting, ChromaSiting::Center);
+        match &pic.planes {
+            PicturePlanes::U8 {
+                y,
+                cb,
+                cr,
+                y_stride,
+                c_stride,
+            } => {
+                assert_eq!(*y_stride, 16);
+                assert_eq!(*c_stride, 8);
+                assert_eq!(y.len(), 256);
+                assert_eq!(cb.len(), 64);
+                assert_eq!(cr.len(), 64);
+            }
+            _ => panic!("expected U8 planes"),
+        }
+        // Empty packet repeats last frame with new pts.
+        let rep = dec.decode(&[], 200_000, None, false);
+        assert_eq!(rep.len(), 1);
+        assert_eq!(rep[0].pts_ns, 200_000);
     }
 }

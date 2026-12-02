@@ -429,9 +429,7 @@ impl FallbackDecimator {
     }
 
     fn reset(&mut self) {
-        for d in &mut self.delay {
-            *d = [0x69u8; FALLBACK_HISTORY_BYTES];
-        }
+        self.delay.fill([0x69u8; FALLBACK_HISTORY_BYTES]);
     }
 
     fn process(&mut self, interleaved_dsd: &[u8], out: &mut Vec<f32>) {

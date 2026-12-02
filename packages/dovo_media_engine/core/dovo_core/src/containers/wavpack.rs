@@ -497,7 +497,7 @@ impl Reader for WavPackReader {
             return None;
         }
 
-        while self.position + 32 <= self.audio_end {
+        if self.position + 32 <= self.audio_end {
             let (off, hdr) = self.find_initial_audio_block(self.position, self.audio_end)?;
             let Some((entry, next_pos)) =
                 group_frame_at(&self.source, off, hdr, self.audio_end, self.initial_index)

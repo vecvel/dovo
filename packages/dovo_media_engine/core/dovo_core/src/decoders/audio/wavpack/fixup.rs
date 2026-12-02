@@ -103,7 +103,7 @@ pub fn fixup_int_samples(
     mut wvx: Option<WvxStream<'_>>,
 ) -> bool {
     let lossy = (flags & HYBRID_FLAG) != 0;
-    let mut shift = ((flags & SHIFT_MASK) >> SHIFT_LSB) as u32;
+    let mut shift = (flags & SHIFT_MASK) >> SHIFT_LSB;
 
     if (flags & INT32_DATA) != 0 {
         let info = int32_info.unwrap_or_default();

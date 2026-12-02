@@ -364,7 +364,7 @@ pub fn run_stereo_passes(passes: &mut [DecorrPass], samples: &mut [i32]) {
 pub fn finalize_stereo_and_crc(samples: &mut [i32], joint_stereo: bool) -> u32 {
     let mut crc = 0xffff_ffffu32;
     if joint_stereo {
-        for pair in samples.chunks_exact_mut(2) {
+        for pair in samples.as_chunks_mut::<2>().0 {
             let diff = pair[0];
             let right = pair[1].wrapping_sub(diff >> 1);
             let left = diff.wrapping_add(right);
@@ -374,7 +374,7 @@ pub fn finalize_stereo_and_crc(samples: &mut [i32], joint_stereo: bool) -> u32 {
             crc = crc.wrapping_mul(3).wrapping_add(right as u32);
         }
     } else {
-        for pair in samples.chunks_exact(2) {
+        for pair in samples.as_chunks::<2>().0 {
             crc = crc.wrapping_mul(3).wrapping_add(pair[0] as u32);
             crc = crc.wrapping_mul(3).wrapping_add(pair[1] as u32);
         }

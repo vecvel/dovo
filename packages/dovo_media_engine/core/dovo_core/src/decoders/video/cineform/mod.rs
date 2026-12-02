@@ -512,7 +512,7 @@ mod tests {
         );
         // Splice optional -DisplayWidth (-86) = 61 right after ImageHeight (21).
         let insert_at = pkt
-            .chunks_exact(4)
+            .as_chunks::<4>().0.iter()
             .position(|c| i16::from_be_bytes([c[0], c[1]]) == 21)
             .unwrap()
             * 4

@@ -561,7 +561,7 @@ fn decode_sv8_samples(
             // 12 triplets packed base-5 with adaptive codebook switching.
             let thres = ADAPT_THRES[2];
             let mut metric = 2 * thres;
-            for chunk in q.chunks_exact_mut(3) {
+            for chunk in q.as_chunks_mut::<3>().0 {
                 let tbl = &t.q2[usize::from(metric > thres)];
                 let code = (tbl.decode(bits) as u8 as i32).clamp(0, 124);
                 let s0 = (code % 5) - 2;
@@ -575,7 +575,7 @@ fn decode_sv8_samples(
         }
         3 | 4 => {
             let tbl = if res == 3 { &t.q3 } else { &t.q4 };
-            for chunk in q.chunks_exact_mut(2) {
+            for chunk in q.as_chunks_mut::<2>().0 {
                 let sym = tbl.decode(bits);
                 // Low 4 bits (sign-extended) = first sample; high 4 bits (sign-extended) = second sample.
                 chunk[0] = (sym.wrapping_shl(4) >> 4) as i32;

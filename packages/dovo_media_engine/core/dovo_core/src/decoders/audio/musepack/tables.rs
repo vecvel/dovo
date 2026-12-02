@@ -773,7 +773,7 @@ pub fn quant_tables() -> &'static QuantTables {
             cc[res + 1] = (65536.0 / (2 * QUANT_OFFSET[res + 1] + 1) as f64) as f32;
         }
 
-        const SCF_STEP: f64 = 0.83298066476582673961;
+        const SCF_STEP: f64 = 0.832_980_664_765_826_8;
         let base = 1.0f64 / 32768.0;
         let mut scf = [0.0f32; 256];
         scf[1] = base as f32;

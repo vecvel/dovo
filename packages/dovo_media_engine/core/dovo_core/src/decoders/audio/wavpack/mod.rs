@@ -94,7 +94,7 @@ impl BlockHeader {
         }
         let ck_size = io::u32_le(b, 4);
         let version = io::u16_le(b, 8);
-        if ck_size < 24 || ck_size > (32 << 20) || !(MIN_STREAM_VERSION..=MAX_STREAM_VERSION).contains(&version) {
+        if !(24..=(32 << 20)).contains(&ck_size) || !(MIN_STREAM_VERSION..=MAX_STREAM_VERSION).contains(&version) {
             return None;
         }
         let block_index_u8 = b[10] as u64;

@@ -252,7 +252,7 @@ mod tests {
 
     fn unhex(hex: &str) -> Vec<u8> {
         hex.as_bytes()
-            .chunks_exact(2)
+            .as_chunks::<2>().0.iter()
             .map(|c| u8::from_str_radix(std::str::from_utf8(c).unwrap(), 16).unwrap())
             .collect()
     }
@@ -368,7 +368,7 @@ mod tests {
 
         // Compact 16-byte SV7 extradata.
         let mut sv7_16 = vec![0u8; 16];
-        let w1: u32 = (1 << 30) | (27 << 24) | (0 << 16); // MS=1, max_band=27, 44.1kHz
+        let w1: u32 = (1 << 30) | (27 << 24); // MS=1, max_band=27, 44.1kHz
         sv7_16[0..4].copy_from_slice(&w1.to_le_bytes());
         let dec7 = open(&Track {
             codec_id: "A_MPC".to_string(),

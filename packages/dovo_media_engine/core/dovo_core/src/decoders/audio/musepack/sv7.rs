@@ -344,16 +344,14 @@ impl Sv7State {
 
         // 3. Differential / escaped scalefactors.
         for n in 0..max_used {
-            if self.res_l[n] != 0 {
-                if !decode_sv7_scf(bits, &mut self.scf_l[n], self.scfi_l[n]) {
+            if self.res_l[n] != 0
+                && !decode_sv7_scf(bits, &mut self.scf_l[n], self.scfi_l[n]) {
                     return false;
                 }
-            }
-            if self.res_r[n] != 0 {
-                if !decode_sv7_scf(bits, &mut self.scf_r[n], self.scfi_r[n]) {
+            if self.res_r[n] != 0
+                && !decode_sv7_scf(bits, &mut self.scf_r[n], self.scfi_r[n]) {
                     return false;
                 }
-            }
         }
         if bits.overrun() {
             return false;
@@ -430,7 +428,7 @@ fn decode_sv7_samples(
         }
         1 => {
             let tbl = &t.q[0][bits.read(1) as usize];
-            for chunk in q.chunks_exact_mut(3) {
+            for chunk in q.as_chunks_mut::<3>().0 {
                 let code = tbl.decode(bits).clamp(0, 26);
                 chunk[0] = (code % 3) - 1;
                 chunk[1] = ((code / 3) % 3) - 1;
@@ -439,7 +437,7 @@ fn decode_sv7_samples(
         }
         2 => {
             let tbl = &t.q[1][bits.read(1) as usize];
-            for chunk in q.chunks_exact_mut(2) {
+            for chunk in q.as_chunks_mut::<2>().0 {
                 let code = tbl.decode(bits).clamp(0, 24);
                 chunk[0] = (code % 5) - 2;
                 chunk[1] = (code / 5) - 2;
