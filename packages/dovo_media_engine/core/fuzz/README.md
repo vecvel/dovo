@@ -46,4 +46,3 @@ then add the minimised bytes as a regression test next to the fix in `dovo_core`
   `cargo run --release --no-default-features --example make_seeds -- synth seeds`.
 - `corpus/` (local, ignored): derived from third-party test media by `seed-corpus.sh`; never
   commit it.
-- `regressions/`: minimised failing inputs in code another change owns, kept until that fix lands.
