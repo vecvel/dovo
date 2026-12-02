@@ -967,7 +967,7 @@ impl TrueHdDecoder {
         }
     }
 
-    /// Decodes one access unit into `pcm`. A damaged unit (a failed check, a substream that doesn't
+    /// Decodes one access unit into `ints`. A damaged unit (a failed check, a substream that doesn't
     /// parse) clears the restart of the substream it hit and plays as silence, as do the units
     /// after it until the next restart header: the timeline keeps its length.
     fn decode_unit(&mut self, unit_bytes: &[u8], unit: &AccessUnit) {
@@ -990,7 +990,7 @@ impl TrueHdDecoder {
 
     /// One unit of silence (the restart it needs hasn't come yet, or the unit is damaged).
     fn silence(&mut self) {
-        self.pcm.resize(self.pcm.len() + self.unit_samples * self.channels, 0.0);
+        self.ints.resize(self.ints.len() + self.unit_samples * self.channels, 0);
     }
 
     /// Decodes the substreams up to the output one; on failure, the substream that failed (None
