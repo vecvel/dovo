@@ -149,25 +149,28 @@ class DovoTabGlyphPainter extends CustomPainter {
     ..close();
 
   /// The pen stands upright about the origin and is drawn turned 45° about [penPivot], in the
-  /// page's cut-off corner.
-  static const Offset penPivot = Offset(18.2, 19.6);
-  static const double penHalfWidth = 2.1;
+  /// page's cut-off corner, its tip ending level with the page's bottom edge ([box]).
+  static const Offset penPivot = Offset(19.95, 16.54);
+  static const double penHalfWidth = 2;
 
   /// The space between the pen and the page's cut edge.
-  static const double penGap = 1.4;
+  static const double penGap = 1.3;
+
+  /// Where the tip ends along the pen: 45° down puts it [penTipEnd] / √2 below [penPivot].
+  static const double penTipEnd = 5.6;
 
   static final RRect penCap = RRect.fromRectAndRadius(
-    const Rect.fromLTRB(-penHalfWidth, -6, penHalfWidth, -4.4),
-    const Radius.circular(0.8),
+    const Rect.fromLTRB(-penHalfWidth, -3.4, penHalfWidth, -2.1),
+    const Radius.circular(0.7),
   );
   static final RRect penBody = RRect.fromRectAndRadius(
-    const Rect.fromLTRB(-penHalfWidth, -3.8, penHalfWidth, 2.4),
-    const Radius.circular(0.8),
+    const Rect.fromLTRB(-penHalfWidth, -1.6, penHalfWidth, 2.6),
+    const Radius.circular(0.7),
   );
   static Path get penTip => Path()
-    ..moveTo(-penHalfWidth, 2.8)
-    ..lineTo(penHalfWidth, 2.8)
-    ..lineTo(0, 6)
+    ..moveTo(-penHalfWidth, 3)
+    ..lineTo(penHalfWidth, 3)
+    ..lineTo(0, penTipEnd)
     ..close();
 
   /// The More disc.
@@ -206,7 +209,7 @@ class DovoTabGlyphPainter extends CustomPainter {
         canvas.drawPath(fold, Paint()..color = colors.first);
         canvas.translate(penPivot.dx, penPivot.dy);
         canvas.rotate(math.pi / 4);
-        final pen = _gradient(colors, const Rect.fromLTRB(-penHalfWidth, -6, penHalfWidth, 6), stops: gradientStops);
+        final pen = _gradient(colors, const Rect.fromLTRB(-penHalfWidth, -3.4, penHalfWidth, penTipEnd), stops: gradientStops);
         canvas.drawRRect(penBody, pen);
         canvas.drawPath(penTip, pen);
         canvas.saveLayer(penCap.outerRect, Paint()..color = Color.fromRGBO(0, 0, 0, penCapOpacity));

@@ -127,9 +127,12 @@ void main() {
             // bottom right corner beyond it (nothing of the page shows past the pen).
             final pen = await _pixelAt(tester, image, DovoTabGlyphPainter.penPivot, size);
             expect(coloured(pen), isTrue, reason: '$reason pen $pen');
-            expect((await _pixelAt(tester, image, const Offset(16.6, 16.6), size))[3], 0, reason: reason);
+            expect((await _pixelAt(tester, image, const Offset(18.1, 14.7), size))[3], 0, reason: reason);
             expect((await _pixelAt(tester, image, const Offset(21.2, 20.2), size))[3], 0, reason: reason);
-            expect((await _pixelAt(tester, image, const Offset(21.2, 13), size))[3], 0, reason: reason);
+            // The pen's tip ends level with the page's bottom edge: nothing below the box.
+            for (var x = 0.5; x < 24; x += 0.5) {
+              expect((await _pixelAt(tester, image, Offset(x, 21.0), size))[3], 0, reason: '$reason below at $x');
+            }
           case DovoTabGlyphKind.more:
             expect(isWhite(await _pixelAt(tester, image, const Offset(12, 12), size)), isTrue, reason: reason);
         }
