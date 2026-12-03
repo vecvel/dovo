@@ -1,14 +1,18 @@
 // OWNER: CORE-01
 // EXTENDED: INT-101 (the 1.2.0 barrels photo.dart and beauty.dart, BUILD_PLAN v1.2 INT-101)
 //
-// ARCH §4.2 rule 2: dovo_editor_core depends on no Flutter or dovo_* package, and uses dart:io /
-// dart:isolate only under lib/src/store/. Also guards the package contract of CORE-01: exact
+// ARCH §4.2 rule 2: dovo_editor_core depends on no Flutter or dovo_* package (except the pure undo
+// history barrel `package:dovo_data/history.dart`), and uses dart:io / dart:isolate only under
+// lib/src/store/. Also guards the package contract of CORE-01: exact
 // dependencies, strict analysis, barrels that export every source file, and the D-33 OWNER header.
 
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+
+/// The one import of another dovo package that core may use: the shared undo history.
+const historyBarrel = 'package:dovo_data/history.dart';
 
 /// Violations in one source file (path relative to the package root, `/`-separated).
 List<String> purityViolations(String relPath, String source) {
@@ -18,7 +22,7 @@ List<String> purityViolations(String relPath, String source) {
   for (final m in directive.allMatches(source)) {
     final uri = m[1]!;
     if (uri.startsWith('package:flutter')) out.add('$relPath imports $uri');
-    if (uri.startsWith('package:dovo_') && !uri.startsWith('package:dovo_editor_core/')) {
+    if (uri.startsWith('package:dovo_') && !uri.startsWith('package:dovo_editor_core/') && uri != historyBarrel) {
       out.add('$relPath imports $uri');
     }
     if ((uri == 'dart:io' || uri == 'dart:isolate') && !inStore) {
@@ -44,12 +48,28 @@ void main() {
     expect(violations, isEmpty);
   });
 
+  test('no dovo_data import but the history barrel, anywhere in the package', () {
+    final other = RegExp(r'''^\s*(?:import|export)\s+['"](package:dovo_data/[^'"]+)['"]''', multiLine: true);
+    final found = [
+      for (final dir in ['lib', 'test', 'tool'])
+        if (Directory(dir).existsSync())
+          for (final f in _dartFiles(dir))
+            for (final m in other.allMatches(f.readAsStringSync()))
+              if (m[1] != historyBarrel) '${_rel(f)} imports ${m[1]}',
+    ];
+    expect(found, isEmpty);
+  });
+
   group('scanner catches the negative fixtures in test/fixtures/purity/', () {
     String fixture(String name) => File('test/fixtures/purity/$name.dart.fixture').readAsStringSync();
 
     test('flutter import', () => expect(purityViolations('lib/src/model/x.dart', fixture('flutter_import')), hasLength(1)));
     test('flutter_test import', () => expect(purityViolations('lib/src/model/x.dart', fixture('flutter_test_import')), hasLength(1)));
     test('dovo_* import', () => expect(purityViolations('lib/src/ops/x.dart', fixture('dovo_package_import')), hasLength(1)));
+    test('the history barrel is the only dovo_data import allowed', () {
+      expect(purityViolations('lib/src/session/x.dart', fixture('dovo_data_history_import')), isEmpty);
+      expect(purityViolations('lib/src/session/x.dart', fixture('dovo_data_history_internals_import')), hasLength(1));
+    });
     test('dart:io outside store', () => expect(purityViolations('lib/src/plan/x.dart', fixture('dart_io_import')), hasLength(1)));
     test('dart:isolate export outside store', () => expect(purityViolations('lib/src/eval/x.dart', fixture('dart_isolate_export')), hasLength(1)));
     test('dart:io inside store is allowed', () => expect(purityViolations('lib/src/store/x.dart', fixture('dart_io_import')), isEmpty));
@@ -58,10 +78,10 @@ void main() {
   });
 
   group('package contract (CORE-01)', () {
-    test('dependencies are exactly meta, collection, crypto, path, characters; dev: test, json_schema, lints', () {
+    test('dependencies are exactly meta, collection, crypto, path, characters, dovo_data; dev: test, json_schema, lints', () {
       final pubspec = File('pubspec.yaml').readAsStringSync();
       final deps = _section(pubspec, 'dependencies');
-      expect(deps.toSet(), {'meta', 'collection', 'crypto', 'path', 'characters'});
+      expect(deps.toSet(), {'meta', 'collection', 'crypto', 'path', 'characters', 'dovo_data'});
       final dev = _section(pubspec, 'dev_dependencies');
       expect(dev.toSet(), {'test', 'json_schema', 'lints'});
       expect(pubspec, isNot(contains('flutter:')));

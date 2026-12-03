@@ -1,0 +1,2 @@
+// Positive fixture: the shared undo history barrel is the one dovo_data import core may use.
+import 'package:dovo_data/history.dart';
