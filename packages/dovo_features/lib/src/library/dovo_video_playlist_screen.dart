@@ -31,6 +31,7 @@ import 'media_links.dart' show isOutsideFile;
 import 'media_picker.dart';
 import 'open_link_dialog.dart';
 import 'selection/selection_bar.dart' show SelectionCheckMark, selectionCountLabel;
+import 'selection/key_selection.dart';
 import 'video_library_picker.dart';
 
 /// A video playlist: play/shuffle, add videos or links, reorder by dragging, rename and delete.
@@ -54,54 +55,18 @@ class DovoVideoPlaylistScreen extends ConsumerStatefulWidget {
   ConsumerState<DovoVideoPlaylistScreen> createState() => _DovoVideoPlaylistScreenState();
 }
 
-class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScreen> {
+class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScreen> with KeySelectionState {
   late String _name = widget.name;
   List<MediaRef>? _lastItems;
   List<MediaRef>? _optimisticOrder;
   int _pendingMoves = 0;
   bool _closing = false;
   bool _busy = false;
-  bool _selecting = false;
-  final List<String> _selectedKeys = [];
 
   @override
   void didUpdateWidget(DovoVideoPlaylistScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.name != widget.name) _name = widget.name;
-  }
-
-  void _enterSelection() {
-    setState(() {
-      _selecting = true;
-      _selectedKeys.clear();
-    });
-  }
-
-  void _exitSelection() {
-    if (!_selecting && _selectedKeys.isEmpty) return;
-    setState(() {
-      _selecting = false;
-      _selectedKeys.clear();
-    });
-  }
-
-  void _toggleSelected(String key) {
-    setState(() {
-      if (!_selectedKeys.remove(key)) _selectedKeys.add(key);
-    });
-  }
-
-  void _toggleSelectAll(List<MediaRef> items) {
-    setState(() {
-      final allKeys = [for (final m in items) m.pathOrUri];
-      if (_selectedKeys.length == allKeys.length) {
-        _selectedKeys.clear();
-      } else {
-        _selectedKeys
-          ..clear()
-          ..addAll(allKeys);
-      }
-    });
   }
 
   MediaItem? _fileItemOf(MediaRef rawMedia) {
@@ -144,14 +109,14 @@ class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScree
   List<MediaRef> _selectedRefsInOrder(List<MediaRef> items) {
     final byKey = {for (final m in items) m.pathOrUri: m};
     return [
-      for (final k in _selectedKeys)
+      for (final k in selectedKeys)
         if (byKey.containsKey(k)) byKey[k]!,
     ];
   }
 
   Future<void> _removeSelected(List<MediaRef> items) async {
-    if (_selectedKeys.isEmpty) return;
-    final selectedSet = _selectedKeys.toSet();
+    if (selectedKeys.isEmpty) return;
+    final selectedSet = selectedKeys.toSet();
     final indices = [
       for (var i = items.length - 1; i >= 0; i--)
         if (selectedSet.contains(items[i].pathOrUri)) i,
@@ -163,7 +128,7 @@ class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScree
       await notifier.removeFromVideoPlaylist(_name, i);
     }
     if (!mounted) return;
-    _exitSelection();
+    exitSelection();
     showDovoSuccess(context, count == 1 ? 'Removed from $_name' : 'Removed $count videos from $_name');
   }
 
@@ -172,7 +137,7 @@ class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScree
     if (playable.isEmpty) return;
     if (!ref.read(queueControllerProvider).hasCurrent) {
       dovoPlayItems(ref, playable);
-      _exitSelection();
+      exitSelection();
       widget.onOpenPlayer();
       return;
     }
@@ -181,7 +146,7 @@ class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScree
       await queue.playNext(m);
     }
     if (!mounted) return;
-    _exitSelection();
+    exitSelection();
     showDovoSuccess(context, playable.length == 1 ? 'Playing next' : 'Playing ${playable.length} videos next');
   }
 
@@ -190,13 +155,13 @@ class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScree
     if (playable.isEmpty) return;
     if (!ref.read(queueControllerProvider).hasCurrent) {
       dovoPlayItems(ref, playable);
-      _exitSelection();
+      exitSelection();
       widget.onOpenPlayer();
       return;
     }
     await ref.read(queueControllerProvider.notifier).addToQueue(playable);
     if (!mounted) return;
-    _exitSelection();
+    exitSelection();
     showDovoSuccess(context, playable.length == 1 ? 'Added to queue' : 'Added ${playable.length} videos to queue');
   }
 
@@ -357,11 +322,11 @@ class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScree
 
     // Prune any selected keys that are no longer in the playlist.
     if (items == null || items.isEmpty) {
-      _selectedKeys.clear();
-      if (_selecting) _selecting = false;
+      selectedKeys.clear();
+      if (selecting) selecting = false;
     } else {
       final validKeys = {for (final m in items) m.pathOrUri};
-      _selectedKeys.removeWhere((k) => !validKeys.contains(k));
+      selectedKeys.removeWhere((k) => !validKeys.contains(k));
     }
 
     final offerWifi = wifiShareOffered(ref);
@@ -371,13 +336,13 @@ class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScree
     return DovoRefreshOnReturn(
       onReturn: () => ref.read(libraryControllerProvider.notifier).refresh(),
       child: PopScope(
-        canPop: !_selecting,
+        canPop: !selecting,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop && _selecting) _exitSelection();
+          if (!didPop && selecting) exitSelection();
         },
         child: CallbackShortcuts(
           bindings: {
-            if (_selecting) const SingleActivator(LogicalKeyboardKey.escape): _exitSelection,
+            if (selecting) const SingleActivator(LogicalKeyboardKey.escape): exitSelection,
           },
           child: Scaffold(
             backgroundColor: DovoColors.background,
@@ -386,23 +351,23 @@ class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScree
                 DovoLibraryFrame(
                   topBar: DovoLibraryTopBar(
                     title: _name,
-                    subtitle: _selecting
-                        ? (_selectedKeys.isEmpty ? 'Select videos' : selectionCountLabel(_selectedKeys.length))
+                    subtitle: selecting
+                        ? (selectedKeys.isEmpty ? 'Select videos' : selectionCountLabel(selectedKeys.length))
                         : (items == null ? 'Video Playlist' : 'Video Playlist · ${formatCount(items.length, 'video')}'),
-                    onBack: _selecting ? _exitSelection : widget.onBack,
+                    onBack: selecting ? exitSelection : widget.onBack,
                     actions: [
-                      if (_selecting && items != null) ...[
+                      if (selecting && items != null) ...[
                         DovoButton.text(
                           key: const ValueKey('playlist-select-all'),
-                          label: _selectedKeys.length == items.length ? 'Deselect all' : 'Select all',
+                          label: selectedKeys.length == items.length ? 'Deselect all' : 'Select all',
                           size: DovoButtonSize.sm,
-                          onPressed: () => _toggleSelectAll(items),
+                          onPressed: () => toggleSelectAll([for (final m in items) m.pathOrUri]),
                         ),
                         DovoButton.text(
                           key: const ValueKey('playlist-select-done'),
                           label: 'Done',
                           size: DovoButtonSize.sm,
-                          onPressed: _exitSelection,
+                          onPressed: exitSelection,
                         ),
                       ] else if (items != null)
                         DovoMenuIconTrigger(
@@ -414,7 +379,7 @@ class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScree
                               DovoMenuItem(
                                 label: 'Select',
                                 icon: DovoIcons.selectAll,
-                                onTap: _enterSelection,
+                                onTap: enterSelection,
                               ),
                             DovoMenuItem(label: 'Add videos', icon: DovoIcons.videos, onTap: _addVideos),
                             DovoMenuItem(label: 'Add link', icon: DovoIcons.link, onTap: _addLink),
@@ -442,7 +407,7 @@ class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScree
                       ? SafeArea(bottom: false, child: _body(context, items))
                       : _body(context, items),
                 ),
-                if (_selecting && items != null)
+                if (selecting && items != null)
                   Positioned(
                     left: 0,
                     right: 0,
@@ -450,7 +415,7 @@ class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScree
                     child: _PlaylistSelectionBar(
                       playlistName: _name,
                       selectedCount: selectedRefs.length,
-                      onClear: _exitSelection,
+                      onClear: exitSelection,
                       actions: _selectionActions(context, items, selectedRefs),
                     ),
                   ),
@@ -498,7 +463,7 @@ class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScree
         icon: DovoIcons.play,
         onPressed: () {
           _playAll(selected);
-          _exitSelection();
+          exitSelection();
         },
       ),
       _PlaylistBarAction(
@@ -519,7 +484,7 @@ class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScree
         icon: DovoIcons.videoPlaylistAdd,
         onPressed: () {
           unawaited(showDovoAddToVideoPlaylistSheet(context, selected));
-          _exitSelection();
+          exitSelection();
         },
       ),
       if (shareableWifi.isNotEmpty)
@@ -529,7 +494,7 @@ class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScree
           icon: DovoIcons.network,
           onPressed: () {
             unawaited(shareOnWifi(context, ref, shareableWifi, title: _name));
-            _exitSelection();
+            exitSelection();
           },
         ),
       if (port != null && port.capabilities.canShare && localFileItems.isNotEmpty)
@@ -539,7 +504,7 @@ class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScree
           icon: DovoIcons.share,
           onPressed: () {
             unawaited(runFileAction(context, ref, FileAction.share, localFileItems, anchor: anchorOf(context)));
-            _exitSelection();
+            exitSelection();
           },
         ),
       if (libraryFileItems.isNotEmpty)
@@ -549,7 +514,7 @@ class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScree
           icon: allFavourite ? DovoIcons.favouriteFilled : DovoIcons.favourite,
           onPressed: () {
             unawaited(runFileAction(context, ref, FileAction.favourite, libraryFileItems));
-            _exitSelection();
+            exitSelection();
           },
         ),
       _PlaylistBarAction(
@@ -585,7 +550,7 @@ class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScree
     return LayoutBuilder(
       builder: (context, constraints) {
         final insets = dovoLibraryInsets(constraints.maxWidth);
-        if (_selecting) {
+        if (selecting) {
           return ListView.builder(
             padding: insets.copyWith(
               top: MediaQuery.paddingOf(context).top + dovoInnerTopInset,
@@ -689,7 +654,7 @@ class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScree
           modifiedAt: liveEntry?.modifiedAt,
           resumeFrame: ref.watch(resumeFrameStoreProvider)?.lookup(media.pathOrUri),
         );
-        final selectedIndex = _selecting ? _selectedKeys.indexOf(rawMedia.pathOrUri) : -1;
+        final selectedIndex = selecting ? selectedKeys.indexOf(rawMedia.pathOrUri) : -1;
         final selectionOrder = selectedIndex >= 0 ? selectedIndex + 1 : null;
         return DovoLibraryRow(
           leading: thumb == null
@@ -704,8 +669,8 @@ class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScree
           subtitle: mediaSubtitle(media, resume, exists: exists, fallback: parentFolderName(media.pathOrUri)),
           dimmed: !exists,
           highlighted: selectionOrder != null,
-          onTap: _selecting ? () => _toggleSelected(rawMedia.pathOrUri) : () => _playFrom(items, index),
-          trailing: _selecting
+          onTap: selecting ? () => toggleSelected(rawMedia.pathOrUri) : () => _playFrom(items, index),
+          trailing: selecting
               ? SizedBox(
                   width: 40,
                   height: 40,

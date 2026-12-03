@@ -3,7 +3,9 @@
 // The photo facts the import pipeline records in `entry_meta` (ARCH v1.2 §5.3, §5.6, V2-106;
 // FIX-S2Q-3): pixel size, capture time, camera, orientation and the RAW flag, read from the
 // imported copy's header with a small pure-Dart reader so the Photos grid can group by date taken
-// and the viewer's File info shows Taken, Camera and Dimensions without opening the file.
+// and the viewer's File info shows Taken, Camera and Dimensions without opening the file. The
+// same reader gives the photo info sheet and Media info the lens and exposure facts (lens,
+// exposure time, aperture, ISO, focal length) that `entry_meta` does not keep.
 //
 // Formats: JPEG (SOF size, APP1 `Exif`), PNG (IHDR, `eXIf`), TIFF and TIFF-structured RAWs (DNG,
 // NEF, ARW, CR2, ORF, RW2), RAF (its embedded JPEG), HEIC/HEIF/AVIF (`ispe`, `irot`, the `Exif`
@@ -23,6 +25,7 @@ import 'dart:typed_data';
 import 'package:meta/meta.dart';
 
 import '../db/library_folder.dart' show EntryMeta;
+import '../desktop/desktop_scanner.dart' show rawExtensions;
 
 /// The facts read from one photo file's header; every field is null when the file lacks it.
 @immutable
@@ -35,6 +38,11 @@ final class PhotoFacts {
     this.cameraMake,
     this.cameraModel,
     this.orientation,
+    this.lensModel,
+    this.exposureSeconds,
+    this.aperture,
+    this.iso,
+    this.focalLengthMm,
   });
 
   /// Displayed pixel width (after [orientation]).
@@ -55,6 +63,21 @@ final class PhotoFacts {
   /// EXIF `Orientation` 1…8 (0x0112), when set.
   final int? orientation;
 
+  /// `LensModel` (0xA434), else `LensMake` (0xA433).
+  final String? lensModel;
+
+  /// `ExposureTime` (0x829A) in seconds.
+  final double? exposureSeconds;
+
+  /// `FNumber` (0x829D).
+  final double? aperture;
+
+  /// `PhotographicSensitivity` (0x8827).
+  final int? iso;
+
+  /// `FocalLength` (0x920A) in millimetres.
+  final double? focalLengthMm;
+
   /// The camera line kept in `entry_meta.camera`: make and model without the make repeated
   /// (`Apple iPhone 15 Pro`), or null.
   String? get camera {
@@ -67,7 +90,18 @@ final class PhotoFacts {
   }
 
   /// True when nothing was found.
-  bool get isEmpty => width == null && height == null && takenAt == null && cameraMake == null && cameraModel == null && orientation == null;
+  bool get isEmpty =>
+      width == null &&
+      height == null &&
+      takenAt == null &&
+      cameraMake == null &&
+      cameraModel == null &&
+      orientation == null &&
+      lensModel == null &&
+      exposureSeconds == null &&
+      aperture == null &&
+      iso == null &&
+      focalLengthMm == null;
 
   /// The `entry_meta` row these facts make ([flags] adds RAW/HDR/Live bits).
   EntryMeta toEntryMeta({int flags = 0}) => EntryMeta(width: width, height: height, takenAt: takenAt, camera: camera, flags: flags);
@@ -80,25 +114,28 @@ final class PhotoFacts {
       other.takenAt == takenAt &&
       other.cameraMake == cameraMake &&
       other.cameraModel == cameraModel &&
-      other.orientation == orientation;
+      other.orientation == orientation &&
+      other.lensModel == lensModel &&
+      other.exposureSeconds == exposureSeconds &&
+      other.aperture == aperture &&
+      other.iso == iso &&
+      other.focalLengthMm == focalLengthMm;
 
   @override
-  int get hashCode => Object.hash(width, height, takenAt, cameraMake, cameraModel, orientation);
+  int get hashCode =>
+      Object.hash(width, height, takenAt, cameraMake, cameraModel, orientation, lensModel, exposureSeconds, aperture, iso, focalLengthMm);
 
   // Never prints values (rule 30).
   @override
   String toString() => 'PhotoFacts(${isEmpty ? 'empty' : 'set'})';
 }
 
-// File extensions of camera RAW formats (`EntryMeta.flagRaw`).
-const Set<String> _rawExtensions = {'dng', 'cr2', 'cr3', 'nef', 'arw', 'raf', 'orf', 'rw2'};
-
 /// The `entry_meta` row for a photo named [fileName] whose bytes are at [path] (read-only), or
 /// null when nothing is known. Never throws.
 EntryMeta? photoEntryMeta(String path, {required String fileName}) {
   final dot = fileName.lastIndexOf('.');
   final ext = dot < 0 ? '' : fileName.substring(dot + 1).toLowerCase();
-  final flags = _rawExtensions.contains(ext) ? EntryMeta.flagRaw : 0;
+  final flags = rawExtensions.contains(ext) ? EntryMeta.flagRaw : 0;
   final facts = readPhotoFacts(path);
   if (facts == null) return flags == 0 ? null : EntryMeta(flags: flags);
   final meta = facts.toEntryMeta(flags: flags);
@@ -163,6 +200,11 @@ final class _Raw {
   String? make;
   String? model;
   int? orientation;
+  String? lens;
+  double? exposureSeconds;
+  double? aperture;
+  int? iso;
+  double? focalLengthMm;
 
   /// Rotation from the container (`irot`), in quarter turns; wins over [orientation] for the size.
   int? quarterTurns;
@@ -173,6 +215,11 @@ final class _Raw {
     make ??= e.make;
     model ??= e.model;
     orientation ??= e.orientation;
+    lens ??= e.lens;
+    exposureSeconds ??= e.exposureSeconds;
+    aperture ??= e.aperture;
+    iso ??= e.iso;
+    focalLengthMm ??= e.focalLengthMm;
     exifWidth ??= e.exifWidth;
     exifHeight ??= e.exifHeight;
     // A TIFF's own IFD0 size (no container size) stands in for the pixel size.
@@ -198,6 +245,11 @@ PhotoFacts? _finish(_Raw? r) {
     cameraMake: r.make,
     cameraModel: r.model,
     orientation: o,
+    lensModel: r.lens,
+    exposureSeconds: r.exposureSeconds,
+    aperture: r.aperture,
+    iso: r.iso,
+    focalLengthMm: r.focalLengthMm,
   );
   return facts.isEmpty ? null : facts;
 }
@@ -563,6 +615,12 @@ _Raw? _readTiff(Uint8List b, int t, {bool plainTiff = false}) {
           tags[tag] = u16(valueAt);
         case 4:
           tags[tag] = u32(valueAt);
+        case 5:
+          final den = u32(valueAt + 4);
+          if (den != 0) tags[tag] = u32(valueAt) / den;
+        case 10:
+          final den = bd.getInt32(valueAt + 4, endian);
+          if (den != 0) tags[tag] = bd.getInt32(valueAt, endian) / den;
         default:
           break;
       }
@@ -575,6 +633,12 @@ _Raw? _readTiff(Uint8List b, int t, {bool plainTiff = false}) {
 
   String? text(int tag) => tags[tag] is String ? tags[tag]! as String : null;
   int? integer(int tag) => tags[tag] is int && (tags[tag]! as int) > 0 ? tags[tag]! as int : null;
+  double? positive(int tag) {
+    final v = tags[tag];
+    if (v is double && v.isFinite && v > 0) return v;
+    if (v is int && v > 0) return v.toDouble();
+    return null;
+  }
 
   final out = _Raw()
     ..make = text(0x010F)
@@ -582,7 +646,12 @@ _Raw? _readTiff(Uint8List b, int t, {bool plainTiff = false}) {
     ..orientation = integer(0x0112)
     ..takenAt = parseExifStamp(text(0x9003)) ?? parseExifStamp(text(0x9004)) ?? parseExifStamp(text(0x0132))
     ..exifWidth = integer(0xA002)
-    ..exifHeight = integer(0xA003);
+    ..exifHeight = integer(0xA003)
+    ..lens = text(0xA434) ?? text(0xA433)
+    ..exposureSeconds = positive(0x829A)
+    ..aperture = positive(0x829D)
+    ..iso = positive(0x8827)?.round()
+    ..focalLengthMm = positive(0x920A);
   if (plainTiff) {
     // RAWs keep a small preview in IFD0; their EXIF pixel size (when set) is the sensor image.
     final pw = integer(0xA002);
