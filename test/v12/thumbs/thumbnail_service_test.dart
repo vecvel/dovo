@@ -173,7 +173,7 @@ void main() {
     expect(gen.started.length, before, reason: 'not asked again');
     // Forgetting the item (it was replaced) allows a retry.
     gen.failures.remove('/lib/item1.jpg');
-    svc.forgetItem('fe_000001');
+    await svc.forgetItem('fe_000001');
     (await svc.load(req(1)).result)!.dispose();
   });
 
