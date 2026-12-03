@@ -127,6 +127,12 @@ final class MemoryThumbDisk implements ThumbDiskCache {
 
   @override
   Future<void> evict(ThumbKey key) async => files.remove(pathOf(key));
+
+  @override
+  Future<void> evictItem(String itemId) async {
+    final hash = fnv1a64Hex(itemId);
+    files.removeWhere((p, _) => p.contains('/$hash/') || p.contains('/$hash@'));
+  }
 }
 
 /// Decodes by size class from the path (`/<class>/…`), or from a real file's name.

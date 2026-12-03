@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
@@ -42,10 +44,13 @@ ResumeInfo? watchMediaResume(
   return stored;
 }
 
-/// One level of a folder; invalidate it to re-read the disk.
-final folderListingProvider = FutureProvider.autoDispose.family<DirectoryListing, String>(
-  (ref, path) => LibraryRepository.browseDirectory(path),
-);
+/// One level of a folder; invalidate it to re-read the disk. Each read also drops the links to
+/// videos that left the folder (Continue watching, video playlists).
+final folderListingProvider = FutureProvider.autoDispose.family<DirectoryListing, String>((ref, path) async {
+  final listing = await LibraryRepository.browseDirectory(path);
+  if (ref.mounted) unawaited(ref.read(libraryControllerProvider.notifier).forgetMissingIn(listing));
+  return listing;
+});
 
 /// Items of a video playlist in order; null when no video playlist has that name.
 final videoPlaylistItemsProvider = Provider.autoDispose.family<List<MediaRef>?, String>((ref, name) {

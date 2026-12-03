@@ -226,7 +226,7 @@ void main() {
       await _finish(tester, env);
     });
 
-    testWidgets('missing files are dimmed and labelled', (tester) async {
+    testWidgets('a missing file shows a toast when tapped and leaves Continue watching', (tester) async {
       useSurface(tester, librarySurfaces[2]);
       final env = await LibraryTestEnv.create();
       await seedLibrary(env, existingDir: tree.path);
@@ -240,28 +240,14 @@ void main() {
         of: find.byKey(homeDestinationScreenKey(HomeDestination.continueWatching)),
         matching: find.byType(Scrollable),
       ).first;
-      await tester.scrollUntilVisible(find.text('File not found'), 300, scrollable: screenScroll);
-      final subtitle = find.text('File not found');
-      expect(subtitle, findsOneWidget);
-      double opacityOf(Finder finder) {
-        var opacity = 1.0;
-        tester.element(finder).visitAncestorElements((element) {
-          final widget = element.widget;
-          if (widget is Opacity) opacity *= widget.opacity;
-          return true;
-        });
-        return opacity;
-      }
-
-      final row = find.ancestor(of: subtitle, matching: find.byType(HomeMediaCard)).first;
-      final title = find.descendant(of: row, matching: find.textContaining('Missing Movie'));
-      final leading = find.descendant(of: row, matching: find.byWidgetPredicate((w) => w is Icon)).first;
-      expect(opacityOf(leading), lessThan(1));
-      for (final text in [subtitle, title]) {
-        expect(opacityOf(text), 1.0);
-        final color = tester.widget<Text>(text).style!.color!;
-        expect(DovoColors.contrastRatio(color, DovoColors.surface), greaterThanOrEqualTo(4.5));
-      }
+      final missing = find.textContaining('Missing Movie');
+      await tester.scrollUntilVisible(missing, 300, scrollable: screenScroll);
+      expect(find.text('File not found'), findsNothing);
+      await tester.tap(missing);
+      await pumpFrames(tester);
+      expect(find.textContaining("isn't available anymore"), findsOneWidget);
+      expect(missing, findsNothing);
+      expect(env.library.getRecentlyPlayed().map((m) => m.title), isNot(contains(startsWith('Missing Movie'))));
       await _finish(tester, env);
     });
 
