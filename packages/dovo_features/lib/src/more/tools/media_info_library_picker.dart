@@ -99,7 +99,7 @@ class _LibraryPickerBodyState extends State<_LibraryPickerBody> {
         Flexible(
           child: shown.isEmpty
               ? const Padding(
-                  padding: EdgeInsets.all(DovoSpacing.lg),
+                  padding: EdgeInsets.symmetric(vertical: DovoSpacing.lg),
                   child: Text('No files match.', textAlign: TextAlign.center, style: DovoTextStyles.bodySecondary),
                 )
               : ListView.builder(

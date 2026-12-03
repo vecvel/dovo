@@ -136,8 +136,14 @@ class _CareRunSheetState extends ConsumerState<CareRunSheet> {
         _gap,
         _line(runner.line),
         if (_program.tip case final tip?) ...[const SizedBox(height: DovoSpacing.xs), _note(tip)],
-        const SizedBox(height: DovoSpacing.lg),
-        if (_program.cleans) _note('Volume set for cleaning · restored when done') else const CareVolumeRow(),
+        // Notes stay together; a control gets room.
+        if (_program.cleans) ...[
+          const SizedBox(height: DovoSpacing.xs),
+          _note('Volume set for cleaning · restored when done'),
+        ] else ...[
+          const SizedBox(height: DovoSpacing.lg),
+          const CareVolumeRow(),
+        ],
         const SizedBox(height: DovoSpacing.lg),
         switch (runner.phase) {
           CareRunPhase.running => DovoButton.destructive(label: 'Stop', expand: true, onPressed: runner.stop),
@@ -521,11 +527,11 @@ class _AutoCheckSheetState extends ConsumerState<AutoCheckSheet> {
         _CheckPhase.ready || _CheckPhase.denied || _CheckPhase.failed => [
             _note('Plays a short sweep while the mic listens, then scores how clearly it came through. '
                 'Run it before and after a clean to compare.'),
-            const SizedBox(height: DovoSpacing.lg),
             if (_phase != _CheckPhase.ready) ...[
+              const SizedBox(height: DovoSpacing.xs),
               _line(_phase == _CheckPhase.denied ? _micDenied : "Couldn't measure the speaker. Try again"),
-              const SizedBox(height: DovoSpacing.lg),
             ],
+            const SizedBox(height: DovoSpacing.lg),
             DovoButton.primary(label: 'Start', expand: true, onPressed: _start),
           ],
         _CheckPhase.measuring => [
