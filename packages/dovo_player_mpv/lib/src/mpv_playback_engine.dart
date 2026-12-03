@@ -222,23 +222,23 @@ class MpvPlaybackEngine implements PlaybackEngine {
 
     _subscriptions.add(_player!.stream.position.listen((pos) {
       _countAbLoop(_currentSnapshot.position, pos);
-      _emitSnapshot(_currentSnapshot = _cloneWith(position: pos));
+      _emitSnapshot(_currentSnapshot = _currentSnapshot.copyWith(position: pos));
     }));
 
     _subscriptions.add(_player!.stream.duration.listen((dur) {
-      _emitSnapshot(_currentSnapshot = _cloneWith(duration: dur));
+      _emitSnapshot(_currentSnapshot = _currentSnapshot.copyWith(duration: dur));
     }));
 
     _subscriptions.add(_player!.stream.buffer.listen((buf) {
-      _emitSnapshot(_currentSnapshot = _cloneWith(cacheEnd: buf));
+      _emitSnapshot(_currentSnapshot = _currentSnapshot.copyWith(cacheEnd: buf));
     }));
 
     _subscriptions.add(_player!.stream.volume.listen((vol) {
-      _emitSnapshot(_currentSnapshot = _cloneWith(volume: vol));
+      _emitSnapshot(_currentSnapshot = _currentSnapshot.copyWith(volume: vol));
     }));
 
     _subscriptions.add(_player!.stream.rate.listen((rate) {
-      _emitSnapshot(_currentSnapshot = _cloneWith(speed: rate));
+      _emitSnapshot(_currentSnapshot = _currentSnapshot.copyWith(speed: rate));
     }));
 
     _subscriptions.add(_player!.stream.tracks.listen((tracks) {
@@ -261,7 +261,7 @@ class MpvPlaybackEngine implements PlaybackEngine {
   }
 
   void _emitTransportStatus() {
-    _emitSnapshot(_currentSnapshot = _cloneWith(
+    _emitSnapshot(_currentSnapshot = _currentSnapshot.copyWith(
       status: mpvTransportStatus(playing: _playing, buffering: _buffering, completed: _completed),
     ));
   }
@@ -287,7 +287,7 @@ class MpvPlaybackEngine implements PlaybackEngine {
       return;
     }
     if (previous >= b - const Duration(milliseconds: 500) && pos < previous && pos <= loop.a + const Duration(seconds: 1)) {
-      _currentSnapshot = _cloneWith(abLoop: loop.copyWith(count: loop.count + 1));
+      _currentSnapshot = _currentSnapshot.copyWith(abLoop: loop.copyWith(count: loop.count + 1));
     }
   }
 
@@ -407,7 +407,7 @@ class MpvPlaybackEngine implements PlaybackEngine {
       subtitleTracks: subtitleTracks,
     );
 
-    _emitSnapshot(_currentSnapshot = _cloneWith(tracks: trackSelection));
+    _emitSnapshot(_currentSnapshot = _currentSnapshot.copyWith(tracks: trackSelection));
   }
 
   // media_kit lists mpv's 'auto' and 'no' pseudo-tracks alongside the real ones.
@@ -419,7 +419,7 @@ class MpvPlaybackEngine implements PlaybackEngine {
       selectedAudioTrackId: currentTrack.audio.id,
       selectedSubtitleTrackId: currentTrack.subtitle.id,
     );
-    _emitSnapshot(_currentSnapshot = _cloneWith(tracks: sel));
+    _emitSnapshot(_currentSnapshot = _currentSnapshot.copyWith(tracks: sel));
   }
 
   /// Polls the diagnostics while a file is open; [stop] and [dispose] end it, so a stopped libmpv
@@ -466,8 +466,8 @@ class MpvPlaybackEngine implements PlaybackEngine {
           audioSampleRate: sampleRate,
         );
 
-        _emitSnapshot(_currentSnapshot = _cloneWith(
-          hwdecCurrent: hwdecCur,
+        _emitSnapshot(_currentSnapshot = _currentSnapshot.copyWith(
+          hwdecCurrent: hwdecCur ?? _currentSnapshot.hwdecCurrent,
           stats: stats,
         ));
       } catch (_) {}
@@ -480,52 +480,6 @@ class MpvPlaybackEngine implements PlaybackEngine {
     }
   }
 
-  static const Object _keep = Object();
-
-  PlayerSnapshot _cloneWith({
-    PlaybackStatus? status,
-    Duration? position,
-    Duration? duration,
-    Duration? cacheEnd,
-    double? speed,
-    double? volume,
-    bool? muted,
-    TrackSelection? tracks,
-    List<Chapter>? chapters,
-    VideoAdjust? adjust,
-    VideoTransform? transform,
-    SubtitleStyle? subtitleStyle,
-    AudioFilter? audioFilter,
-    Duration? subtitleDelay,
-    Duration? audioDelay,
-    Object? abLoop = _keep,
-    String? hwdecCurrent,
-    DiagnosticsStats? stats,
-    PlayerError? error,
-  }) {
-    return PlayerSnapshot(
-      status: status ?? _currentSnapshot.status,
-      position: position ?? _currentSnapshot.position,
-      duration: duration ?? _currentSnapshot.duration,
-      cacheEnd: cacheEnd ?? _currentSnapshot.cacheEnd,
-      speed: speed ?? _currentSnapshot.speed,
-      volume: volume ?? _currentSnapshot.volume,
-      muted: muted ?? _currentSnapshot.muted,
-      tracks: tracks ?? _currentSnapshot.tracks,
-      chapters: chapters ?? _currentSnapshot.chapters,
-      adjust: adjust ?? _currentSnapshot.adjust,
-      transform: transform ?? _currentSnapshot.transform,
-      subtitleStyle: subtitleStyle ?? _currentSnapshot.subtitleStyle,
-      audioFilter: audioFilter ?? _currentSnapshot.audioFilter,
-      subtitleDelay: subtitleDelay ?? _currentSnapshot.subtitleDelay,
-      audioDelay: audioDelay ?? _currentSnapshot.audioDelay,
-      abLoop: identical(abLoop, _keep) ? _currentSnapshot.abLoop : abLoop as AbLoop?,
-      hwdecCurrent: hwdecCurrent ?? _currentSnapshot.hwdecCurrent,
-      stats: stats ?? _currentSnapshot.stats,
-      error: error ?? _currentSnapshot.error,
-    );
-  }
-
   @override
   Future<void> open(MediaSource source, {Duration? startAt}) async {
     if (_player == null) return;
@@ -535,7 +489,7 @@ class MpvPlaybackEngine implements PlaybackEngine {
     _startStatsPolling();
     final hadAbLoop = _currentSnapshot.abLoop != null;
     // Position and duration belong to the previous file until the new one reports its own.
-    _emitSnapshot(_currentSnapshot = _cloneWith(
+    _emitSnapshot(_currentSnapshot = _currentSnapshot.copyWith(
       status: PlaybackStatus.loading,
       position: Duration.zero,
       duration: Duration.zero,
@@ -566,7 +520,7 @@ class MpvPlaybackEngine implements PlaybackEngine {
     _statsTimer?.cancel();
     _statsTimer = null;
     await _player?.stop();
-    _emitSnapshot(_currentSnapshot = _cloneWith(status: PlaybackStatus.idle));
+    _emitSnapshot(_currentSnapshot = _currentSnapshot.copyWith(status: PlaybackStatus.idle));
   }
 
   @override
@@ -607,19 +561,19 @@ class MpvPlaybackEngine implements PlaybackEngine {
   @override
   Future<void> setVolume(double percent) async {
     final clamped = percent.clamp(0.0, 300.0);
-    _emitSnapshot(_currentSnapshot = _cloneWith(volume: clamped));
+    _emitSnapshot(_currentSnapshot = _currentSnapshot.copyWith(volume: clamped));
     await _player?.setVolume(clamped);
   }
 
   @override
   Future<void> setMuted(bool muted) async {
-    _emitSnapshot(_currentSnapshot = _cloneWith(muted: muted));
+    _emitSnapshot(_currentSnapshot = _currentSnapshot.copyWith(muted: muted));
     await setProperty('mute', muted ? 'yes' : 'no');
   }
 
   @override
   Future<void> setAudioDelay(Duration delay) async {
-    _emitSnapshot(_currentSnapshot = _cloneWith(audioDelay: delay));
+    _emitSnapshot(_currentSnapshot = _currentSnapshot.copyWith(audioDelay: delay));
     await setProperty('audio-delay', '${delay.inMicroseconds / 1000000.0}');
   }
 
@@ -641,7 +595,7 @@ class MpvPlaybackEngine implements PlaybackEngine {
 
   @override
   Future<void> setAudioFilters(AudioFilter filter) async {
-    _emitSnapshot(_currentSnapshot = _cloneWith(audioFilter: filter));
+    _emitSnapshot(_currentSnapshot = _currentSnapshot.copyWith(audioFilter: filter));
     await setProperty('audio-channels', switch (filter.channelDownmix) {
       'stereo' || 'mono' || '5.1' => filter.channelDownmix,
       _ => 'auto',
@@ -660,7 +614,7 @@ class MpvPlaybackEngine implements PlaybackEngine {
   @override
   Future<void> setSpeed(double speed) async {
     final clamped = speed.clamp(0.0625, 16.0);
-    _emitSnapshot(_currentSnapshot = _cloneWith(speed: clamped));
+    _emitSnapshot(_currentSnapshot = _currentSnapshot.copyWith(speed: clamped));
     await _player?.setRate(clamped);
   }
 
@@ -686,7 +640,7 @@ class MpvPlaybackEngine implements PlaybackEngine {
 
   @override
   Future<void> setVideoAdjust(VideoAdjust adjust) async {
-    _emitSnapshot(_currentSnapshot = _cloneWith(adjust: adjust));
+    _emitSnapshot(_currentSnapshot = _currentSnapshot.copyWith(adjust: adjust));
     // Without a GPU output these do nothing; the viewport draws the colors (see appliesVideoAdjust).
     if (!appliesVideoAdjust) return;
     await setProperty('brightness', '${adjust.brightness.round()}');
@@ -700,7 +654,7 @@ class MpvPlaybackEngine implements PlaybackEngine {
   /// way for AVPlayer), so libmpv keeps its own at neutral; it turns and pans the frame.
   @override
   Future<void> setVideoTransform(VideoTransform t) async {
-    _emitSnapshot(_currentSnapshot = _cloneWith(transform: t));
+    _emitSnapshot(_currentSnapshot = _currentSnapshot.copyWith(transform: t));
     await setProperty('video-pan-x', '${t.panX}');
     await setProperty('video-pan-y', '${t.panY}');
     await setProperty('video-rotate', '${t.rotation}');
@@ -741,13 +695,13 @@ class MpvPlaybackEngine implements PlaybackEngine {
 
   @override
   Future<void> setSubtitleDelay(Duration delay) async {
-    _emitSnapshot(_currentSnapshot = _cloneWith(subtitleDelay: delay));
+    _emitSnapshot(_currentSnapshot = _currentSnapshot.copyWith(subtitleDelay: delay));
     await setProperty('sub-delay', '${delay.inMicroseconds / 1000000.0}');
   }
 
   @override
   Future<void> setSubtitleStyle(SubtitleStyle style) async {
-    _emitSnapshot(_currentSnapshot = _cloneWith(subtitleStyle: style));
+    _emitSnapshot(_currentSnapshot = _currentSnapshot.copyWith(subtitleStyle: style));
     await setProperty('sub-font', style.fontFamily);
     await setProperty('sub-font-size', '${style.fontSize.round()}');
     await setProperty('sub-color', mpvColor(style.fontColor));
@@ -793,11 +747,11 @@ class MpvPlaybackEngine implements PlaybackEngine {
   @override
   Future<void> setAbLoop(Duration? a, Duration? b) async {
     if (a == null) {
-      _emitSnapshot(_currentSnapshot = _cloneWith(abLoop: null));
+      _emitSnapshot(_currentSnapshot = _currentSnapshot.copyWith(abLoop: null));
       await setProperty('ab-loop-a', 'no');
       await setProperty('ab-loop-b', 'no');
     } else {
-      _emitSnapshot(_currentSnapshot = _cloneWith(abLoop: AbLoop(a: a, b: b)));
+      _emitSnapshot(_currentSnapshot = _currentSnapshot.copyWith(abLoop: AbLoop(a: a, b: b)));
       await setProperty('ab-loop-a', '${a.inMilliseconds / 1000.0}');
       await setProperty('ab-loop-b', b == null ? 'no' : '${b.inMilliseconds / 1000.0}');
       // B is usually set at the playhead, which mpv treats as already past it; start the loop now.

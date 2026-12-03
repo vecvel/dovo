@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'speed/cloudflare_speed_provider.dart';
 import 'speed/phase_result.dart';
+import 'speed/speed_run_progress.dart';
 import 'speed/speed_test_provider.dart';
 
 export 'speed/cloudflare_speed_provider.dart' show CloudflareSpeedProvider;
@@ -247,9 +248,6 @@ class SpeedTestService {
       _provider ?? CloudflareSpeedProvider(base: base, clientFactory: _clientFactory, config: config);
   final SpeedTestProvider? _provider;
 
-  static const _latencyWeight = 0.1;
-  static const _transferWeight = 0.45;
-
   /// Runs latency, download and upload in turn. The stream ends after the [SpeedTestPhase.done]
   /// update, or with a [SpeedTestException]. Cancelling [cancel] or the subscription stops the test
   /// and closes its sockets; the stream then closes without an error.
@@ -264,7 +262,7 @@ class SpeedTestService {
   }
 }
 
-class _SpeedTestRun {
+class _SpeedTestRun with SpeedRunProgress {
   _SpeedTestRun(this.service, this.controller, this.token);
 
   final SpeedTestService service;
@@ -273,20 +271,14 @@ class _SpeedTestRun {
   final Stopwatch clock = Stopwatch();
 
   SpeedTestPhase _phase = SpeedTestPhase.latency;
-  double? latencyMs;
-  double? jitterMs;
-  double? downloadMbps;
-  double? uploadMbps;
   int downloaded = 0;
   int uploaded = 0;
-  String? colo;
-  String? city;
 
   Future<void> start() async {
     clock.start();
     try {
       final provider = service.provider;
-      _emit(SpeedTestPhase.latency, phaseProgress: 0);
+      emitProgress(SpeedTestPhase.latency, phaseProgress: 0);
       final latency = await provider.latency(cancel: token, onProgress: _onLatency);
       latencyMs = latency.latencyMs;
       jitterMs = latency.jitterMs;
@@ -305,7 +297,7 @@ class _SpeedTestRun {
         colo: colo,
         city: city,
       );
-      _emit(SpeedTestPhase.done, phaseProgress: 1, result: result);
+      emitProgress(SpeedTestPhase.done, phaseProgress: 1, result: result);
     } catch (error) {
       if (!token.isCancelled && error is! SpeedTestCancelled) {
         final cause = error is SpeedProviderFailure ? error.cause : error;
@@ -321,7 +313,7 @@ class _SpeedTestRun {
     jitterMs = progress.jitterMs ?? jitterMs;
     colo ??= progress.colo;
     city ??= progress.city;
-    _emit(SpeedTestPhase.latency, phaseProgress: progress.phaseProgress);
+    emitProgress(SpeedTestPhase.latency, phaseProgress: progress.phaseProgress);
   }
 
   Future<double> _transfer(
@@ -343,7 +335,7 @@ class _SpeedTestRun {
       cancel: token,
       onProgress: (progress) {
         count(progress.bytes);
-        _emit(phase, phaseProgress: progress.phaseProgress, current: progress.currentMbps);
+        emitProgress(phase, phaseProgress: progress.phaseProgress, current: progress.currentMbps);
       },
     );
     count(result.bytes);
@@ -352,34 +344,7 @@ class _SpeedTestRun {
     } else {
       downloadMbps = result.mbps;
     }
-    _emit(phase, phaseProgress: 1, current: result.mbps);
+    emitProgress(phase, phaseProgress: 1, current: result.mbps);
     return result.mbps;
-  }
-
-  void _emit(SpeedTestPhase phase, {required double phaseProgress, double current = 0, SpeedTestResult? result}) {
-    if (controller.isClosed || token.isCancelled) return;
-    final p = phaseProgress.clamp(0.0, 1.0);
-    final progress = switch (phase) {
-      SpeedTestPhase.latency => SpeedTestService._latencyWeight * p,
-      SpeedTestPhase.download => SpeedTestService._latencyWeight + SpeedTestService._transferWeight * p,
-      SpeedTestPhase.upload =>
-        SpeedTestService._latencyWeight + SpeedTestService._transferWeight * (1 + p),
-      SpeedTestPhase.done => 1.0,
-    };
-    controller.add(SpeedTestUpdate(
-      phase: phase,
-      progress: progress,
-      phaseProgress: p,
-      elapsed: clock.elapsed,
-      currentMbps: current,
-      latencyMs: latencyMs,
-      jitterMs: jitterMs,
-      downloadMbps: downloadMbps,
-      uploadMbps: uploadMbps,
-      bytesTransferred: downloaded + uploaded,
-      colo: colo,
-      city: city,
-      result: result,
-    ));
   }
 }
