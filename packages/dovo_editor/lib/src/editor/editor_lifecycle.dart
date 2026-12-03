@@ -280,6 +280,33 @@ abstract interface class EditorBackDispatcher {
   ValueListenable<bool> get closing;
 }
 
+/// A back [handler] for [step], kept registered with the dispatcher of the editor a widget is in.
+final class EditorBackHandler {
+  /// Creates the handler; [attach] registers it.
+  EditorBackHandler(this.step, this.handler);
+
+  /// The step it handles.
+  final EditorBackStep step;
+
+  /// Returns true when it dismissed something.
+  final bool Function() handler;
+
+  EditorBackDispatcher? _dispatcher;
+  VoidCallback? _unregister;
+
+  /// Registers with the dispatcher above [context] (call it from `didChangeDependencies`).
+  void attach(BuildContext context) {
+    final d = EditorBackDispatcher.maybeOf(context);
+    if (identical(d, _dispatcher)) return;
+    _unregister?.call();
+    _dispatcher = d;
+    _unregister = d?.register(step, handler);
+  }
+
+  /// Unregisters (call it from `dispose`).
+  void dispose() => _unregister?.call();
+}
+
 // -------------------------------------------------------------------------------------------------
 // Lifecycle widget
 // -------------------------------------------------------------------------------------------------

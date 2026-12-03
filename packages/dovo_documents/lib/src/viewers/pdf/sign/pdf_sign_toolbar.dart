@@ -18,7 +18,7 @@ import 'package:flutter/widgets.dart';
 import '../../signatures/signature_image.dart' show signatureInkColors, signatureInkNames;
 import '../../signatures/signature_list.dart';
 import '../../signatures/signature_store.dart';
-import '../annotate/pdf_annotate_toolbar.dart' show PdfAnnotateSwatch, pdfAnnotateWideToolbar;
+import '../annotate/pdf_annotate_toolbar.dart' show PdfAnnotateSwatch;
 import 'pdf_sign_model.dart';
 
 /// What the sign toolbar says the next tap does.
@@ -73,18 +73,10 @@ class _PdfSignToolbarState extends State<PdfSignToolbar> {
   bool get enabled => widget.enabled;
 
   @override
-  void initState() {
-    super.initState();
-    widget.colors?.load();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final memory = widget.colors;
-    final body = LayoutBuilder(
-      builder: (context, c) {
-        final wide = c.maxWidth >= pdfAnnotateWideToolbar;
-        final gutter = DovoSpacing.pageGutter(c.maxWidth);
+    return PdfToolbarFrame(
+      colors: widget.colors,
+      builder: (context, gutter, wide) {
         final strip = _strip(wide);
         return Column(
           mainAxisSize: MainAxisSize.min,
@@ -101,15 +93,6 @@ class _PdfSignToolbarState extends State<PdfSignToolbar> {
           ],
         );
       },
-    );
-    return ColoredBox(
-      color: pdfPageGround,
-      child: SafeArea(
-        top: false,
-        // The rows keep the home indicator's space themselves (PdfToolRows).
-        bottom: false,
-        child: memory == null ? body : ListenableBuilder(listenable: memory, builder: (context, _) => body),
-      ),
     );
   }
 

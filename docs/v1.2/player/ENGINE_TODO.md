@@ -708,9 +708,9 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
       | Step | Package | Merges or moves | Status |
       |---|---|---|---|
       | 1 | `dovo_ai` | ai, ai_providers, ai_studio, transcription, whisper, face_tracking | [x] 2026-12-03 |
-      | 2 | `dovo_data` | data, domain, sqlite, sqlite_android | [x] |
-      | 2 | `dovo_library` | library, library_native, downloads, search | [x] |
-      | 2 | `dovo_documents` | documents, pdf | [x] |
+      | 2 | `dovo_data` | data, domain, sqlite, sqlite_android | [x] 2026-12-03 |
+      | 2 | `dovo_library` | library, library_native, downloads, search | [x] 2026-12-03 |
+      | 2 | `dovo_documents` | documents, pdf | [x] 2026-12-03 |
       | 3 | `dovo_playback` | rename of `dovo_player`: audio and video playback API, Picture in Picture, AirPlay, Share on Wi-Fi (no screens) | [ ] |
       | 4 | shared homes | undo/redo history and editor chrome move down from the video editor (below) | [ ] |
       | 5 | `dovo_photo` | new: the photo tools (§3D), the photo viewer (from `dovo_features` library/photo_viewer), the photo editor (from `dovo_editor` editor/photo and `dovo_editor_core` photo/) | [ ] |
@@ -768,8 +768,8 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
         moves down to the shared layer in that change and the original goes.
       - Duplicate check (`test/architecture/duplicate_code_test.dart`, our own tool): Dart
         declarations are normalised (comments, whitespace, names of locals) and hashed; the same
-        block of 15 or more lines in two places fails the test. Today's copies are fixed or listed
-        with a reason, and the list only shrinks.
+        block of 15 or more lines in two places fails the test. The 53 copies it found when it
+        arrived were all moved to one home on 2026-12-03; there is no allow-list.
 
 ### 7.3 Dart code to move to native (faster, less battery)
 

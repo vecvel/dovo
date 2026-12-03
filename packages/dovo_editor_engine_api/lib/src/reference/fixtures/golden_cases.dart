@@ -75,6 +75,7 @@ abstract final class GoldenCases {
     GoldenCase(name: 'image_solid_layers', contractFile: 'image_solid_layers.json', frames: [15, 45, 105]),
     GoldenCase(name: 'overlay_pip_chroma_mask', contractFile: 'overlay_pip_chroma_mask.json', frames: [0, 30, 60]),
     GoldenCase(name: 'uhd_60fps', contractFile: 'uhd_60fps.json', frames: [0, 60]),
+    GoldenCase(name: 'karaoke_cue', contractFile: 'karaoke_cue.json', frames: [9, 30, 45, 69, 90, 116]),
     GoldenCase(name: 'empty_plan', contractFile: 'empty_plan.json', frames: [0]),
   ];
 

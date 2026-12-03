@@ -19,6 +19,7 @@ import 'dart:typed_data';
 import '../speed_test.dart' show NetworkCancelToken, SpeedTestConfig, SpeedTestErrorKind, SpeedTestException, SpeedTestPhase;
 import 'mlab_locate.dart';
 import 'phase_result.dart';
+import 'speed_stats.dart';
 import 'speed_test_provider.dart';
 
 export 'mlab_locate.dart' show MLabLocateClient, MLabLocateException, MLabLocateErrorKind, MLabServer;
@@ -226,8 +227,8 @@ class MLabNdt7Provider implements SpeedTestProvider {
           // The first connect also pays for the DNS lookup.
           if (i == 0) continue;
           samples.add(watch.elapsedMicroseconds / 1000);
-          latencyMs = _percentile(samples, 0.5);
-          jitterMs = _jitter(samples);
+          latencyMs = percentileOf(samples, 0.5);
+          jitterMs = jitterOf(samples);
           onProgress?.call(SpeedPhaseProgress(
             phaseProgress: i / config.latencySamples,
             latencyMs: latencyMs,
@@ -692,21 +693,3 @@ class _Cancelled implements Exception {
 }
 
 double _mbps(int bytes, int micros) => micros <= 0 ? 0 : bytes * 8 / micros;
-
-double _percentile(List<double> values, double p) {
-  final sorted = [...values]..sort();
-  final rank = (sorted.length - 1) * p;
-  final lower = rank.floor();
-  final upper = rank.ceil();
-  if (lower == upper) return sorted[lower];
-  return sorted[lower] + (sorted[upper] - sorted[lower]) * (rank - lower);
-}
-
-double _jitter(List<double> values) {
-  if (values.length < 2) return 0;
-  var total = 0.0;
-  for (var i = 1; i < values.length; i++) {
-    total += (values[i] - values[i - 1]).abs();
-  }
-  return total / (values.length - 1);
-}

@@ -13,8 +13,8 @@ import 'package:flutter/widgets.dart';
 
 import '../router/viewer_file.dart';
 import 'document_format.dart';
+import 'document_card_page.dart';
 import 'document_out.dart';
-import 'viewer_bar.dart';
 
 /// The file card of [file].
 class FileCard extends StatelessWidget {
@@ -48,98 +48,68 @@ class FileCard extends StatelessWidget {
       if (file.addedAt != null) ('Added', formatDocumentDate(file.addedAt!)),
       if (file.modifiedAt != null) ('Modified', formatDocumentDate(file.modifiedAt!)),
     ];
-    final accent = documentAccent(file);
-
-    final body = SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(DovoSpacing.lg, DovoSpacing.xl, DovoSpacing.lg, DovoSpacing.xl),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 480),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 88,
-                height: 88,
-                alignment: Alignment.center,
-                decoration: const BoxDecoration(
-                  color: DovoColors.surfaceElevated,
-                  borderRadius: DovoRadius.xlAll,
-                  border: DovoBorders.all,
-                ),
-                child: DovoIcon(documentIcon(file), size: 44, color: accent, semanticLabel: documentTypeLabel(file)),
-              ),
-              const SizedBox(height: DovoSpacing.lg),
-              Text(
-                file.displayName,
-                textAlign: TextAlign.center,
-                maxLines: 4,
-                overflow: TextOverflow.ellipsis,
-                style: DovoTextStyles.headline,
-              ),
-              if (message != null) ...[
-                const SizedBox(height: DovoSpacing.sm),
-                Text(message!, textAlign: TextAlign.center, style: DovoTextStyles.bodySecondary),
+    return DocumentCardPage(
+      file: file,
+      onClose: onClose,
+      showTopBar: showTopBar,
+      children: [
+        Text(
+          file.displayName,
+          textAlign: TextAlign.center,
+          maxLines: 4,
+          overflow: TextOverflow.ellipsis,
+          style: DovoTextStyles.headline,
+        ),
+        if (message != null) ...[
+          const SizedBox(height: DovoSpacing.sm),
+          Text(message!, textAlign: TextAlign.center, style: DovoTextStyles.bodySecondary),
+        ],
+        const SizedBox(height: DovoSpacing.lg),
+        DecoratedBox(
+          decoration: const BoxDecoration(
+            color: DovoColors.surface,
+            borderRadius: DovoRadius.lgAll,
+            border: DovoBorders.all,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.md, vertical: DovoSpacing.xs),
+            child: Column(
+              children: [
+                for (var i = 0; i < rows.length; i++) ...[
+                  if (i > 0) const SizedBox(height: DovoBorders.width, child: ColoredBox(color: DovoColors.hairlineSubtle)),
+                  _InfoRow(label: rows[i].$1, value: rows[i].$2),
+                ],
               ],
-              const SizedBox(height: DovoSpacing.lg),
-              DecoratedBox(
-                decoration: const BoxDecoration(
-                  color: DovoColors.surface,
-                  borderRadius: DovoRadius.lgAll,
-                  border: DovoBorders.all,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.md, vertical: DovoSpacing.xs),
-                  child: Column(
-                    children: [
-                      for (var i = 0; i < rows.length; i++) ...[
-                        if (i > 0) const SizedBox(height: DovoBorders.width, child: ColoredBox(color: DovoColors.hairlineSubtle)),
-                        _InfoRow(label: rows[i].$1, value: rows[i].$2),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-              if (port != null && (caps.canOpenIn || caps.canShare)) ...[
-                const SizedBox(height: DovoSpacing.lg),
-                if (caps.canOpenIn)
-                  Builder(
-                    builder: (context) => DovoButton.primary(
-                      label: 'Open in another app',
-                      icon: DovoIcons.openExternal,
-                      size: DovoButtonSize.lg,
-                      expand: true,
-                      semanticLabel: 'Open in another app',
-                      onPressed: () => openInAnotherApp(context, port, file),
-                    ),
-                  ),
-                if (caps.canOpenIn && caps.canShare) const SizedBox(height: DovoSpacing.sm),
-                if (caps.canShare)
-                  Builder(
-                    builder: (context) => DovoButton.secondary(
-                      label: 'Share',
-                      icon: DovoIcons.share,
-                      size: DovoButtonSize.lg,
-                      expand: true,
-                      semanticLabel: 'Share',
-                      onPressed: () => shareDocument(context, port, file),
-                    ),
-                  ),
-              ],
-            ],
+            ),
           ),
         ),
-      ),
-    );
-
-    return ColoredBox(
-      color: DovoColors.background,
-      child: Column(
-        children: [
-          if (showTopBar) DocumentTopBar(title: file.displayName, subtitle: documentTypeLabel(file), onClose: onClose),
-          Expanded(child: ClipRect(child: body)),
+        if (port != null && (caps.canOpenIn || caps.canShare)) ...[
+          const SizedBox(height: DovoSpacing.lg),
+          if (caps.canOpenIn)
+            Builder(
+              builder: (context) => DovoButton.primary(
+                label: 'Open in another app',
+                icon: DovoIcons.openExternal,
+                size: DovoButtonSize.lg,
+                expand: true,
+                semanticLabel: 'Open in another app',
+                onPressed: () => openInAnotherApp(context, port, file),
+              ),
+            ),
+          if (caps.canOpenIn && caps.canShare) const SizedBox(height: DovoSpacing.sm),
+          if (caps.canShare)
+            Builder(
+              builder: (context) => DovoButton.secondary(
+                label: 'Share',
+                icon: DovoIcons.share,
+                size: DovoButtonSize.lg,
+                expand: true,
+                semanticLabel: 'Share',
+                onPressed: () => shareDocument(context, port, file),
+              ),
+            ),
         ],
-      ),
+      ],
     );
   }
 }

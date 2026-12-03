@@ -9,7 +9,7 @@
 import 'dart:math' as math;
 
 import 'package:dovo_editor_core/model.dart' show TimeUs;
-import 'package:dovo_editor_core/plan.dart' show AnimKey, MapSegment;
+import 'package:dovo_editor_core/plan.dart' show AnimKey, MapSegment, evaluateAnimKeys;
 
 /// Gain, timing, downmix and level math of the ARCH §11.6 Audio row (D-37).
 abstract final class AudioMath {
@@ -36,26 +36,9 @@ abstract final class AudioMath {
     return (num + 999999) ~/ 1000000;
   }
 
-  /// The gain envelope at fractional timeline time [tUs]: linear between keys, held outside
-  /// (agrees exactly with core's `evaluateAnimKeys` at integer times).
-  static double gainAt(List<AnimKey> gain, double tUs) {
-    if (gain.isEmpty) return 1;
-    if (tUs <= gain.first.tUs) return gain.first.v;
-    if (tUs >= gain.last.tUs) return gain.last.v;
-    var lo = 0;
-    var hi = gain.length - 1;
-    while (hi - lo > 1) {
-      final mid = (lo + hi) >> 1;
-      if (gain[mid].tUs <= tUs) {
-        lo = mid;
-      } else {
-        hi = mid;
-      }
-    }
-    final a = gain[lo];
-    final b = gain[hi];
-    return a.v + (b.v - a.v) * (tUs - a.tUs) / (b.tUs - a.tUs);
-  }
+  /// The gain envelope at fractional timeline time [tUs]: core's `evaluateAnimKeys`, 1 when
+  /// there are no keys.
+  static double gainAt(List<AnimKey> gain, double tUs) => gain.isEmpty ? 1 : evaluateAnimKeys(gain, tUs);
 
   /// The source time of timeline time [tUs] on [map] (the segment with `t0 ≤ t < t1`; the last
   /// segment's end maps to its `s1`), or null outside the map.

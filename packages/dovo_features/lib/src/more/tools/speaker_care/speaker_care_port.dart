@@ -7,6 +7,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:dovo_platform/dovo_platform.dart' show OptionalChannelCall;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../flags.dart';
@@ -119,49 +120,39 @@ class ChannelSpeakerCarePort implements SpeakerCarePort {
     return null;
   }
 
-  Future<T?> _invoke<T>(String method, [Object? args]) async {
-    try {
-      return await _channel.invokeMethod<T>(method, args);
-    } on PlatformException {
-      return null;
-    } on MissingPluginException {
-      return null;
-    }
-  }
-
   @override
   Future<bool> play(CareSound sound, {required CareOutput route, Duration offset = Duration.zero}) async =>
-      await _invoke<bool>('play', {...sound.toMap(), 'route': route.name, 'offsetMs': offset.inMilliseconds}) ?? false;
+      await _channel.invokeOrNull<bool>('play', {...sound.toMap(), 'route': route.name, 'offsetMs': offset.inMilliseconds}) ?? false;
 
   @override
-  Future<void> stop() => _invoke<void>('stop');
+  Future<void> stop() => _channel.invokeOrNull<void>('stop');
 
   @override
-  Future<CareRoute> route() async => CareRoute.fromMap(await _invoke<Object>('route'));
+  Future<CareRoute> route() async => CareRoute.fromMap(await _channel.invokeOrNull<Object>('route'));
 
   @override
   Future<List<String>> microphones() async =>
-      [...?(await _invoke<List<Object?>>('microphones'))?.whereType<String>()];
+      [...?(await _channel.invokeOrNull<List<Object?>>('microphones'))?.whereType<String>()];
 
   @override
-  Future<bool> micPermission() async => await _invoke<bool>('micPermission') ?? false;
+  Future<bool> micPermission() async => await _channel.invokeOrNull<bool>('micPermission') ?? false;
 
   @override
   Future<String?> record(String mic, Duration duration) =>
-      _invoke<String>('record', {'mic': mic, 'durationMs': duration.inMilliseconds});
+      _channel.invokeOrNull<String>('record', {'mic': mic, 'durationMs': duration.inMilliseconds});
 
   @override
-  Future<bool> playRecording(String path) async => await _invoke<bool>('playRecording', {'path': path}) ?? false;
+  Future<bool> playRecording(String path) async => await _channel.invokeOrNull<bool>('playRecording', {'path': path}) ?? false;
 
   @override
   Future<CareMeasurement?> measure(CareSound sweep, {int bands = 24}) async =>
-      CareMeasurement.fromMap(await _invoke<Object>('measure', {...sweep.toMap(), 'bands': bands}));
+      CareMeasurement.fromMap(await _channel.invokeOrNull<Object>('measure', {...sweep.toMap(), 'bands': bands}));
 
   @override
-  Future<void> keepAwake(bool on) => _invoke<void>('keepAwake', {'on': on});
+  Future<void> keepAwake(bool on) => _channel.invokeOrNull<void>('keepAwake', {'on': on});
 
   @override
-  Future<void> release() => _invoke<void>('release');
+  Future<void> release() => _channel.invokeOrNull<void>('release');
 
   @override
   Stream<double> get micLevels => _levels.stream;

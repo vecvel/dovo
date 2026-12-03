@@ -84,6 +84,9 @@ final class EditPoints {
   }
 }
 
+/// The play state, loop and playhead a loop preview saves and puts back.
+typedef SavedTransport = ({bool playing, TimeRange? loop, TimeUs position});
+
 /// Play state, loop range, stepping and jumps (ux.md §7.6).
 class TransportController {
   /// Creates the controller over [playhead]. [project] returns the committed project (edit points
@@ -193,6 +196,23 @@ class TransportController {
         _report(e, 'changing the loop');
       }
     }
+  }
+
+  /// Loops [range] and plays it (a panel's loop preview).
+  Future<void> playLoop(TimeRange range) async {
+    await setLoop(range);
+    await play();
+  }
+
+  /// The play state, loop and playhead now, for [restore].
+  SavedTransport save() => (playing: playing.value, loop: _loop.value, position: playhead.value);
+
+  /// Puts back [saved]: pauses, restores the loop and the playhead, and plays if it was playing.
+  Future<void> restore(SavedTransport saved) async {
+    await pause();
+    await setLoop(saved.loop);
+    await seekTo(saved.position);
+    if (saved.playing) await play();
   }
 
   // ---- Seeking ---------------------------------------------------------------------------------

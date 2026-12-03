@@ -24,6 +24,7 @@ import '../file_actions/library_entry_media_item.dart'
 import '../files/library_store_providers.dart' show libraryRevisionProvider, libraryStoreProvider;
 import '../filters/entry_widgets.dart' show LibrarySelectedFrame;
 import '../library_actions.dart' show dovoPlayItems, showDovoSuccess;
+import '../selection/key_selection.dart';
 import '../library_controller.dart' show LibraryRecentItem;
 import '../library_format.dart';
 import '../library_providers.dart';
@@ -235,9 +236,7 @@ class ContinueWatchingBody extends ConsumerStatefulWidget {
   ConsumerState<ContinueWatchingBody> createState() => _ContinueWatchingBodyState();
 }
 
-class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
-  bool _selecting = false;
-  final List<String> _selectedKeys = [];
+class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> with KeySelectionState {
   String? _lastTopBarSignature;
   double _selectionBarHeight = 0;
 
@@ -248,49 +247,14 @@ class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
     });
   }
 
-  void _enterSelection([String? initialKey]) {
-    setState(() {
-      _selecting = true;
-      _selectedKeys.clear();
-      if (initialKey != null) _selectedKeys.add(initialKey);
-    });
-  }
-
-  void _exitSelection() {
-    if (!_selecting && _selectedKeys.isEmpty) return;
-    setState(() {
-      _selecting = false;
-      _selectedKeys.clear();
-    });
-  }
-
-  void _toggleSelected(String key) {
-    setState(() {
-      if (!_selectedKeys.remove(key)) _selectedKeys.add(key);
-    });
-  }
-
-  void _toggleSelectAll(List<LibraryRecentItem> recent) {
-    final allKeys = [for (final item in recent) item.media.pathOrUri];
-    setState(() {
-      if (_selectedKeys.length == allKeys.length) {
-        _selectedKeys.clear();
-      } else {
-        _selectedKeys
-          ..clear()
-          ..addAll(allKeys);
-      }
-    });
-  }
-
   Future<void> _clearAll() async {
     await confirmClearContinueWatching(context, ref);
   }
 
   List<LibraryRecentItem> _selectedItemsInOrder(List<LibraryRecentItem> recent) {
-    if (_selectedKeys.isEmpty) return const [];
+    if (selectedKeys.isEmpty) return const [];
     final byKey = {for (final item in recent) item.media.pathOrUri: item};
-    return [for (final key in _selectedKeys) if (byKey[key] case final item?) item];
+    return [for (final key in selectedKeys) if (byKey[key] case final item?) item];
   }
 
   MediaRef _resolveMedia(MediaRef raw) {
@@ -308,7 +272,7 @@ class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
     if (playable.isEmpty) return;
     if (!ref.read(queueControllerProvider).hasCurrent) {
       dovoPlayItems(ref, playable);
-      _exitSelection();
+      exitSelection();
       widget.onOpenPlayer();
       return;
     }
@@ -317,7 +281,7 @@ class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
       await queue.playNext(m);
     }
     if (!mounted) return;
-    _exitSelection();
+    exitSelection();
     showDovoSuccess(context, playable.length == 1 ? 'Playing next' : 'Playing ${playable.length} items next');
   }
 
@@ -325,13 +289,13 @@ class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
     if (playable.isEmpty) return;
     if (!ref.read(queueControllerProvider).hasCurrent) {
       dovoPlayItems(ref, playable);
-      _exitSelection();
+      exitSelection();
       widget.onOpenPlayer();
       return;
     }
     await ref.read(queueControllerProvider.notifier).addToQueue(playable);
     if (!mounted) return;
-    _exitSelection();
+    exitSelection();
     showDovoSuccess(context, playable.length == 1 ? 'Added to queue' : 'Added ${playable.length} items to queue');
   }
 
@@ -342,7 +306,7 @@ class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
       await ctrl.clearWatchProgress(media);
     }
     if (!mounted) return;
-    _exitSelection();
+    exitSelection();
     showDovoSuccess(
       context,
       items.length == 1 ? 'Watch progress cleared' : 'Cleared watch progress for ${items.length} items',
@@ -356,7 +320,7 @@ class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
     final count = toRemove.length;
     await ref.read(libraryControllerProvider.notifier).removeMultipleFromHistory(toRemove);
     if (!mounted) return;
-    _exitSelection();
+    exitSelection();
     showDovoSuccess(
       context,
       count == 1 ? 'Removed from Continue watching' : 'Removed $count items from Continue watching',
@@ -418,7 +382,7 @@ class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
           icon: DovoIcons.play,
           onPressed: () {
             widget.onPlay(playable);
-            _exitSelection();
+            exitSelection();
           },
         ),
         _ContinueWatchingBarAction(
@@ -440,7 +404,7 @@ class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
         icon: DovoIcons.videoPlaylistAdd,
         onPressed: () {
           unawaited(showDovoAddToVideoPlaylistSheet(context, resolvedAll));
-          _exitSelection();
+          exitSelection();
         },
       ),
       if (withProgress.isNotEmpty)
@@ -461,7 +425,7 @@ class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
           icon: DovoIcons.network,
           onPressed: () {
             unawaited(shareOnWifi(context, ref, wifiItems, title: 'Continue watching'));
-            _exitSelection();
+            exitSelection();
           },
         ),
       if (port != null && port.capabilities.canShare && localFileItems.isNotEmpty)
@@ -471,7 +435,7 @@ class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
           icon: DovoIcons.share,
           onPressed: () {
             unawaited(runFileAction(context, ref, FileAction.share, localFileItems, anchor: anchorOf(context)));
-            _exitSelection();
+            exitSelection();
           },
         ),
       if (libraryFileItems.isNotEmpty)
@@ -481,7 +445,7 @@ class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
           icon: allFavourite ? DovoIcons.favouriteFilled : DovoIcons.favourite,
           onPressed: () {
             unawaited(runFileAction(context, ref, FileAction.favourite, libraryFileItems));
-            _exitSelection();
+            exitSelection();
           },
         ),
       if (writableLibrary) ...[
@@ -491,7 +455,7 @@ class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
           icon: DovoIcons.move,
           onPressed: () {
             unawaited(runFileAction(context, ref, FileAction.moveTo, libraryFileItems));
-            _exitSelection();
+            exitSelection();
           },
         ),
         _ContinueWatchingBarAction(
@@ -500,7 +464,7 @@ class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
           icon: DovoIcons.copy,
           onPressed: () {
             unawaited(runFileAction(context, ref, FileAction.copyTo, libraryFileItems));
-            _exitSelection();
+            exitSelection();
           },
         ),
       ],
@@ -537,37 +501,37 @@ class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
     final recent = ref.watch(libraryControllerProvider.select((s) => s.recent));
     final frames = ref.watch(resumeFrameStoreProvider);
     final activeKeys = {for (final item in recent) item.media.pathOrUri};
-    _selectedKeys.removeWhere((k) => !activeKeys.contains(k));
-    if (_selecting && recent.isEmpty) {
-      _selecting = false;
-      _selectedKeys.clear();
+    selectedKeys.removeWhere((k) => !activeKeys.contains(k));
+    if (selecting && recent.isEmpty) {
+      selecting = false;
+      selectedKeys.clear();
     }
 
     final topBarScope = HomeDestinationTopBarScope.maybeOf(context);
-    final subtitle = _selecting
-        ? (_selectedKeys.isEmpty ? 'Select items' : selectionCountLabel(_selectedKeys.length))
+    final subtitle = selecting
+        ? (selectedKeys.isEmpty ? 'Select items' : selectionCountLabel(selectedKeys.length))
         : (recent.isEmpty ? 'Your watch history' : formatCount(recent.length, 'item'));
-    final selectingAll = recent.isNotEmpty && _selectedKeys.length == recent.length;
+    final selectingAll = recent.isNotEmpty && selectedKeys.length == recent.length;
     _syncTopBar(
       topBarScope,
-      'cw|$_selecting|${recent.length}|${_selectedKeys.length}',
+      'cw|$selecting|${recent.length}|${selectedKeys.length}',
       HomeDestinationTopBarData(
         title: 'Continue watching',
         subtitle: subtitle,
-        onBack: _selecting ? _exitSelection : null,
-        actions: _selecting && recent.isNotEmpty
+        onBack: selecting ? exitSelection : null,
+        actions: selecting && recent.isNotEmpty
             ? [
                 DovoButton.text(
                   key: const ValueKey('continue-watching-select-all'),
                   label: selectingAll ? 'Deselect all' : 'Select all',
                   size: DovoButtonSize.sm,
-                  onPressed: () => _toggleSelectAll(recent),
+                  onPressed: () => toggleSelectAll([for (final item in recent) item.media.pathOrUri]),
                 ),
                 DovoButton.text(
                   key: const ValueKey('continue-watching-select-done'),
                   label: 'Done',
                   size: DovoButtonSize.sm,
-                  onPressed: _exitSelection,
+                  onPressed: exitSelection,
                 ),
               ]
             : recent.isNotEmpty
@@ -580,7 +544,7 @@ class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
                         DovoMenuItem(
                           label: 'Select',
                           icon: DovoIcons.selectAll,
-                          onTap: () => _enterSelection(),
+                          onTap: () => enterSelection(),
                         ),
                         DovoMenuItem(
                           label: 'Clear all',
@@ -624,7 +588,7 @@ class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
             builder: (context, constraints) {
               final insets = dovoLibraryInsets(constraints.maxWidth);
               final safeBottom = MediaQuery.paddingOf(context).bottom;
-              final effectiveBottom = _selecting && _selectionBarHeight > safeBottom ? _selectionBarHeight : safeBottom;
+              final effectiveBottom = selecting && _selectionBarHeight > safeBottom ? _selectionBarHeight : safeBottom;
               final padding = insets.copyWith(
                 top: homeTabTopInset,
                 bottom: effectiveBottom + DovoSpacing.xxl,
@@ -639,7 +603,7 @@ class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
                     itemBuilder: (context, index) {
                       final item = recent[index];
                       final key = item.media.pathOrUri;
-                      final selectedIndex = _selecting ? _selectedKeys.indexOf(key) : -1;
+                      final selectedIndex = selecting ? selectedKeys.indexOf(key) : -1;
                       final order = selectedIndex >= 0 ? selectedIndex + 1 : null;
                       return ContinueWatchingCard(
                         key: ValueKey('continue-watching-item-$key'),
@@ -647,10 +611,10 @@ class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
                         frames: frames,
                         onPlay: widget.onPlay,
                         onOpenPlayer: widget.onOpenPlayer,
-                        selecting: _selecting,
+                        selecting: selecting,
                         selectionOrder: order,
-                        onToggleSelect: () => _toggleSelected(key),
-                        onLongPressSelect: () => _enterSelection(key),
+                        onToggleSelect: () => toggleSelected(key),
+                        onLongPressSelect: () => enterSelection(key),
                       );
                     },
                   );
@@ -674,18 +638,18 @@ class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
           );
 
     return PopScope(
-      canPop: !_selecting,
+      canPop: !selecting,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _selecting) _exitSelection();
+        if (!didPop && selecting) exitSelection();
       },
       child: CallbackShortcuts(
         bindings: {
-          if (_selecting) const SingleActivator(LogicalKeyboardKey.escape): _exitSelection,
+          if (selecting) const SingleActivator(LogicalKeyboardKey.escape): exitSelection,
         },
         child: Stack(
           children: [
             Positioned.fill(child: body),
-            if (_selecting && recent.isNotEmpty)
+            if (selecting && recent.isNotEmpty)
               Positioned(
                 left: 0,
                 right: 0,
@@ -693,8 +657,8 @@ class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
                 child: _ContinueWatchingBarSizeReporter(
                   onSize: _onSelectionBarSize,
                   child: _ContinueWatchingSelectionBar(
-                    selectedCount: _selectedKeys.length,
-                    onClear: _exitSelection,
+                    selectedCount: selectedKeys.length,
+                    onClear: exitSelection,
                     groups: _selectionGroups(context, recent),
                   ),
                 ),

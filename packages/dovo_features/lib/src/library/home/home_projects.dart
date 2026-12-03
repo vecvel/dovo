@@ -18,7 +18,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../library_widgets.dart';
 import 'home_callbacks.dart';
-import 'home_media_card.dart' show HomeMediaCard;
+import 'home_media_card.dart' show HomeCardStrip, HomeMediaCard;
 import 'home_tab_host.dart' show homeTabTopInset;
 import 'home_tabs.dart';
 
@@ -340,40 +340,7 @@ class HomeProjectCardRow extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final cardWidth = homeProjectCardWidth(constraints.maxWidth);
-        return ClipRect(
-          clipper: const _SidesClipper(),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            clipBehavior: Clip.none,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (var i = 0; i < children.length; i++) ...[
-                  if (i > 0) const SizedBox(width: homeProjectCardGap),
-                  SizedBox(width: cardWidth, child: children[i]),
-                ],
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// Clips at the left and right edges only, with room above and below for focus rings.
-class _SidesClipper extends CustomClipper<Rect> {
-  const _SidesClipper();
-
-  @override
-  Rect getClip(Size size) => Rect.fromLTRB(0, -DovoSpacing.sm, size.width, size.height + DovoSpacing.sm);
-
-  @override
-  bool shouldReclip(_SidesClipper oldClipper) => false;
+  Widget build(BuildContext context) => HomeCardStrip(cardWidth: homeProjectCardWidth, gap: homeProjectCardGap, children: children);
 }
 
 /// The Overview's Recent projects section (§10.3): the newest project cards ([limit]) with "See
