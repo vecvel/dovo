@@ -3,8 +3,8 @@ import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatf
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:dovo_data/dovo_data.dart';
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/data.dart';
+import 'package:dovo_data/domain.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/flags.dart';
 import 'package:dovo_features/links.dart'

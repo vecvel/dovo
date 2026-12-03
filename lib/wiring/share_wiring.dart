@@ -11,7 +11,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:dovo_data/dovo_data.dart' show AppStorage;
+import 'package:dovo_data/data.dart' show AppStorage;
 import 'package:dovo_downloads/dovo_downloads.dart' show RangeDownloadException, RangeDownloadFailure, RangeDownloader;
 import 'package:dovo_player/dovo_player.dart' show AvWifiShareChannel;
 import 'package:dovo_features/flags.dart';

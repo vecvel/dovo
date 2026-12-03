@@ -3,9 +3,9 @@
 // MediaRef interop (ARCH v1.2 §1.5, HOM plan §4.1): the player, LibraryController and
 // dovoPlayItems(ref, items) keep receiving the v1.1 MediaRef unchanged. fromMediaRef wraps a
 // MediaRef as a VideoMediaItem without losing any field; VideoMediaItem.toMediaRef (media_item.dart)
-// gives it back. dovo_domain is not changed.
+// gives it back. dovo_data's domain models are not changed.
 
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/domain.dart';
 
 import 'ids.dart';
 import 'media_item.dart';

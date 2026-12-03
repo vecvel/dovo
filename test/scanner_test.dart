@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_data/data.dart';
 
 void main() {
   group('op_data Natural Sort & Episode Parser Tests', () {

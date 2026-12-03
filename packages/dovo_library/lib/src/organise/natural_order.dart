@@ -1,7 +1,7 @@
 // OWNER: HOM-19
 //
 // Natural name order (HOM plan §8.1 "name (natural order, as today)"). A faithful port of the 1.1
-// `NaturalSortComparator.compare` (dovo_data/lib/src/scanner/natural_sort.dart), which this
+// `NaturalSortComparator.compare` (dovo_data/lib/src/data/scanner/natural_sort.dart), which this
 // pure package can't import (ARCH rule 20). Names split into digit and non-digit runs; two digit
 // runs compare by value, anything else case-insensitively; a shorter run list sorts first.
 // test/v12/organise/natural_order_parity_test.dart pins the parity with the 1.1 comparator.

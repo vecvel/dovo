@@ -8,10 +8,8 @@ dependencies:
   crypto: ^3.0.3
   meta: ^1.11.0
   path: ^1.9.0
-  dovo_sqlite:
-    path: ../dovo_sqlite
-  dovo_domain:
-    path: ../dovo_domain
+  dovo_data:
+    path: ../dovo_data
 dev_dependencies:
   lints: ^5.0.0
   test: ^1.25.0

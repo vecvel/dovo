@@ -14,7 +14,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_data/data.dart';
 import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor/src/editor/contracts/action_ids.dart';
 import 'package:dovo_editor/src/editor/flows/export/export_controller.dart';

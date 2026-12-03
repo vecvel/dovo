@@ -43,7 +43,6 @@ const allowedDovoDependencies = {
   'dovo_ui_kit',
   'dovo_data',
   'dovo_platform',
-  'dovo_domain',
   'dovo_features',
   // 1.2.0 (AIS-01): the AI layer.
   'dovo_ai',

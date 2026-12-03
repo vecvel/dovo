@@ -110,13 +110,6 @@ packages:
       relative: true
     source: path
     version: "1.2.0"
-  dovo_domain:
-    dependency: "direct main"
-    description:
-      path: "packages/dovo_domain"
-      relative: true
-    source: path
-    version: "1.0.0"
   dovo_downloads:
     dependency: "direct main"
     description:
@@ -205,20 +198,6 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/dovo_player_mpv"
-      relative: true
-    source: path
-    version: "1.0.0"
-  dovo_sqlite:
-    dependency: "direct main"
-    description:
-      path: "packages/dovo_sqlite"
-      relative: true
-    source: path
-    version: "1.0.0"
-  dovo_sqlite_android:
-    dependency: "direct main"
-    description:
-      path: "packages/dovo_sqlite_android"
       relative: true
     source: path
     version: "1.0.0"

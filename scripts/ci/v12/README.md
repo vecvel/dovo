@@ -15,6 +15,6 @@ and needs only Flutter 3.44.2; nothing is downloaded beyond pub dependency resol
 
 Path filters (the `changes` job):
 
-- `v12-dart`: `packages/dovo_library/**`, `packages/dovo_search/**`, `packages/dovo_domain/**`, the core photo, colour, beauty, plan and ops trees, `scripts/ci/v12/library.sh`.
+- `v12-dart`: `packages/dovo_library/**`, `packages/dovo_search/**`, `packages/dovo_data/**`, the core photo, colour, beauty, plan and ops trees, `scripts/ci/v12/library.sh`.
 - `v12-flutter`: `packages/dovo_library_native/**`, `packages/dovo_pdf/**`, `packages/dovo_documents/**`, `packages/dovo_features/**`, `packages/dovo_library/**`, `packages/dovo_search/**`, `packages/dovo_ui_kit/**`, `test/architecture/**`, `test/v12/**`, `scripts/ci/v12/documents.sh`.
 - `home-preservation`: `packages/dovo_features/lib/src/library/**`, `packages/dovo_platform/**`, `packages/dovo_library*/**`, `test/v12/preservation/**`, `test/home_screen_test.dart`, `scripts/ci/v12/home_preservation.sh`.

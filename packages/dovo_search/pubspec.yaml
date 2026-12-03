@@ -5,7 +5,7 @@
 # (search.db, V2-07), extractors, query engine and the AI search levels. Pure Dart.
 #
 # Rule 24 (test/architecture/dependency_rules_test.dart): dovo_library, dovo_ai (AIS-52),
-# dovo_sqlite, meta, collection, characters. Vision / ML Kit and PDF text only through its own ports
+# dovo_data's sqlite folder, meta, collection, characters. Vision / ML Kit and PDF text only through its own ports
 # (MediaAnalysisPort, DocumentTextPort) implemented at the app root. Rule 18: no sockets.
 name: dovo_search
 description: Dovo search - the on-device search index over the Home library, its query engine and the AI search levels. Pure Dart.
@@ -16,8 +16,8 @@ environment:
   sdk: '>=3.5.0 <4.0.0'
 
 dependencies:
-  dovo_sqlite:
-    path: ../dovo_sqlite
+  dovo_data:
+    path: ../dovo_data
 
 dev_dependencies:
   lints: ^5.0.0

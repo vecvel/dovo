@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_data/data.dart';
 import 'package:dovo_library_native/dovo_library_native.dart';
 
 import '../../library/photo_viewer/photo_exif_reader.dart';

@@ -1,5 +1,5 @@
-import 'package:dovo_data/dovo_data.dart' show LibraryRepository;
-import 'package:dovo_domain/dovo_domain.dart' show MediaRef;
+import 'package:dovo_data/data.dart' show LibraryRepository;
+import 'package:dovo_data/domain.dart' show MediaRef;
 import 'package:dovo_library/dovo_library.dart';
 import 'package:path/path.dart' as p;
 

@@ -24,7 +24,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:path/path.dart' as p;
-import 'package:dovo_data/dovo_data.dart' show NetworkCancelToken;
+import 'package:dovo_data/data.dart' show NetworkCancelToken;
 import 'package:dovo_ai/speech.dart' show AppStateChanged, BackgroundTaskExpiring, WhisperAppState;
 
 import '../catalog/speech_model_catalog.dart';

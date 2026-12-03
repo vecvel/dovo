@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:dovo_data/dovo_data.dart';
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/data.dart';
+import 'package:dovo_data/domain.dart';
 
 /// The on-device profile store. Opens SharedPreferences lazily so the app needs no startup
 /// wiring for it; tests can override it with a repository over mock preferences.

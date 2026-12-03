@@ -376,9 +376,8 @@ Dovo is a Flutter and Dart monorepo with strict package boundaries.
 dovo/
 ├── lib/                              App root, composition root, router
 ├── packages/
-│   ├── dovo_domain/              Pure Dart player and media models
 │   ├── dovo_player/              libmpv / media_kit playback engine
-│   ├── dovo_data/                Storage, natural sort, sessions, tools
+│   ├── dovo_data/                Models, storage, natural sort, sessions, tools, SQLite
 │   ├── dovo_ui_kit/              Design system: Figtree, custom components
 │   ├── dovo_platform/            Window, orientation and wakelock bridges
 │   ├── dovo_features/            Player, library, queue and settings screens

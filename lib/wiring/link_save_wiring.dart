@@ -14,7 +14,7 @@
 import 'dart:async';
 import 'dart:io' show Directory, Platform;
 
-import 'package:dovo_data/dovo_data.dart' show AppStorage;
+import 'package:dovo_data/data.dart' show AppStorage;
 import 'package:dovo_downloads/dovo_downloads.dart';
 import 'package:dovo_features/links.dart' show BackgroundDownloadPlatformPort, backgroundDownloadPlatformProvider;
 import 'package:dovo_features/player_actions.dart';

@@ -56,7 +56,7 @@ import 'dart:typed_data';
 import 'package:dovo/app.dart';
 import 'package:dovo/wiring/documents_wiring.dart';
 import 'package:dovo/wiring/files_home_wiring.dart';
-import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_data/data.dart';
 import 'package:dovo_player/dovo_player.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/library/filters/filter_providers.dart' show linkedDocumentsProvider;

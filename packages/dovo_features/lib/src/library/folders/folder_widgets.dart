@@ -8,8 +8,8 @@
 // the files. Linked-folder files offer no rename, move or delete anywhere. Kit components only,
 // ≥ 44 px targets, semantics labels, ellipsised text (ARCH §1.4).
 
-import 'package:dovo_data/dovo_data.dart' as data show LibraryRepository;
-import 'package:dovo_domain/dovo_domain.dart' as domain show LibraryFolder, MediaRef;
+import 'package:dovo_data/data.dart' as data show LibraryRepository;
+import 'package:dovo_data/domain.dart' as domain show LibraryFolder, MediaRef;
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';

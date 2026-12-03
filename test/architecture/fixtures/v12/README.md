@@ -12,7 +12,7 @@ Kotlin alike), and the test runs every rule against each tree and expects exactl
 | `r16_ai_depends_on_flutter` | 16 (×2) | a `package:flutter` import in the `dovo_ai` core and a `flutter_test` import in its tests |
 | `r18_search_opens_socket` | 18 (×2) | `HttpClient()` and `WebSocket.connect` in search (the same names in a comment and a string pass) |
 | `r19_genkit_outside_genkit_package` | 19 (×3) | `dovo_features` depending on and importing `genkit`, and `package:http` in `dovo_ai_genkit` |
-| `r20_library_depends_on_flutter` | 20 (×3) | `flutter` and a `dovo_*` package other than `dovo_domain` in the manifest, and a `package:flutter` import |
+| `r20_library_depends_on_flutter` | 20 (×3) | `flutter` and a `dovo_*` package other than `dovo_data` in the manifest, and a `package:flutter` import |
 | `r20_library_dart_io_outside_allowed` | 20 (×1) | `dart:io` in `lib/src/model/` (the `desktop/` and `inbox/` files in the same tree pass) |
 | `r21_plugin_depends_on_dovo_and_sockets` | 21 (×4) | `dovo_pdf` depending on `dovo_library`, and `URLSession` (Swift), `HttpURLConnection` (Kotlin), `Socket.connect` (Dart) in shipped code |
 | `r21_face_tracking_downloads_model` | 21 (×1) | a model URL in face tracking code |

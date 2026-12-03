@@ -10,7 +10,7 @@
 
 import 'dart:io';
 
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/domain.dart';
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_library_native/dovo_library_native.dart' show SystemPhotoLibrary;
 import 'package:flutter/foundation.dart';

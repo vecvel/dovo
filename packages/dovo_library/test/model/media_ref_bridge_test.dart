@@ -1,11 +1,11 @@
 // OWNER: HOM-01
 //
 // MediaRef interop (BUILD_PLAN HOM-01 acceptance: MediaRef → VideoMediaItem → MediaRef equal for
-// every field MediaRef has; no dovo_domain file changes).
+// every field MediaRef has; no dovo_data domain file changes).
 
 import 'dart:io';
 
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/domain.dart';
 import 'package:dovo_library/dovo_library.dart';
 import 'package:test/test.dart';
 
@@ -89,7 +89,7 @@ void main() {
   });
 
   test('the field list covers every field MediaRef declares', () {
-    final source = File('../dovo_domain/lib/src/models/media_source.dart').readAsStringSync();
+    final source = File('../dovo_data/lib/src/domain/models/media_source.dart').readAsStringSync();
     final body = source.substring(source.indexOf('class MediaRef {'));
     final declared = {
       for (final m in RegExp(r'^  final [\w<>?, ]+ (\w+);', multiLine: true)

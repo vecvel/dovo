@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'platform/pigeon/avplayer_api.g.dart';
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/domain.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
