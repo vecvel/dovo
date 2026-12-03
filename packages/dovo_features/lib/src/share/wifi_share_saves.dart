@@ -2,7 +2,8 @@
 //
 // Download while sharing, on the receiving Dovo (docs/v1.2/player/ENGINE_TODO.md §3B): saving a
 // shared video, photo or document (or a whole set: Download all) into the library. Saves run one at
-// a time through the port's resumable download (a dropped connection continues where it stopped),
+// a time through the port's resumable download (a dropped connection continues where it stopped,
+// and while the sharing phone is away a save waits and tries again by itself for a few minutes),
 // keep the file's own name, and land in the library like any import (Library root, duplicates kept,
 // source "Nearby on Wi-Fi"). The same downloads fetch items to open them in Dovo's viewers
 // ([WifiShareFetcher]).
@@ -26,8 +27,25 @@ import 'wifi_share_items.dart';
 /// directory, so a part resumes after a relaunch; null (tests) uses the system's temporary folder.
 final wifiShareSavesDirectoryProvider = Provider<String?>((ref) => null);
 
+/// How long a save waits before each new try when the sharing phone can't be reached (it left
+/// Dovo or the Wi-Fi for a while): about five minutes in all, then the save fails and can be
+/// tried again by hand.
+final shareSaveRetryDelaysProvider = Provider<List<Duration>>((ref) => const [
+      Duration(seconds: 2),
+      Duration(seconds: 4),
+      Duration(seconds: 8),
+      Duration(seconds: 15),
+      Duration(seconds: 30),
+      Duration(seconds: 30),
+      Duration(seconds: 30),
+      Duration(seconds: 60),
+      Duration(seconds: 60),
+      Duration(seconds: 60),
+    ]);
+
 /// Where a save stands.
-enum ShareSaveStatus { queued, saving, importing, saved, failed }
+/// [waiting]: the sharing phone can't be reached; the save tries again by itself.
+enum ShareSaveStatus { queued, saving, waiting, importing, saved, failed }
 
 /// One item being saved.
 @immutable
@@ -55,7 +73,11 @@ final class ShareSave {
   double? get fraction => total == null || total! <= 0 ? null : (received / total!).clamp(0.0, 1.0);
 
   /// Still to finish (queued, downloading or importing).
-  bool get running => status == ShareSaveStatus.queued || status == ShareSaveStatus.saving || status == ShareSaveStatus.importing;
+  bool get running =>
+      status == ShareSaveStatus.queued ||
+      status == ShareSaveStatus.saving ||
+      status == ShareSaveStatus.waiting ||
+      status == ShareSaveStatus.importing;
 
   ShareSave copyWith({ShareSaveStatus? status, int? received, int? total, WifiShareDownloadFailure? failure}) => ShareSave(
         key: key,
@@ -184,14 +206,29 @@ class ShareSavesController extends Notifier<Map<String, ShareSave>> {
     final name = _safeName(item.name);
     final path = '${folder.path}/$name';
     var lastTick = DateTime.fromMillisecondsSinceEpoch(0);
+    bool stopped() => _disposed || _cancelled.contains(url) || !ref.mounted;
+    final retries = ref.read(shareSaveRetryDelaysProvider);
     try {
       await folder.create(recursive: true);
-      await port.download(url, path, cancelled: () => _disposed || _cancelled.contains(url) || !ref.mounted, onProgress: (received, total) {
-        final now = DateTime.now();
-        if (now.difference(lastTick) < const Duration(milliseconds: 200) && received != total) return;
-        lastTick = now;
-        _update(url, (s) => s.copyWith(received: received, total: total));
-      });
+      for (var attempt = 0;; attempt++) {
+        try {
+          await port.download(url, path, cancelled: stopped, onProgress: (received, total) {
+            final now = DateTime.now();
+            if (now.difference(lastTick) < const Duration(milliseconds: 200) && received != total) return;
+            lastTick = now;
+            _update(url, (s) => s.copyWith(received: received, total: total));
+          });
+          break;
+        } on WifiShareDownloadException catch (e) {
+          if (e.reason != WifiShareDownloadFailure.network || stopped() || attempt >= retries.length) rethrow;
+          // The sharing phone is away: wait, then go on from where the download stopped.
+          _update(url, (s) => s.copyWith(status: ShareSaveStatus.waiting));
+          if (!await _wait(retries[attempt], stopped)) {
+            throw const WifiShareDownloadException(WifiShareDownloadFailure.cancelled);
+          }
+          _update(url, (s) => s.copyWith(status: ShareSaveStatus.saving));
+        }
+      }
     } on WifiShareDownloadException catch (e) {
       if (e.reason == WifiShareDownloadFailure.cancelled) {
         if (ref.mounted) state = {...state}..remove(url);
@@ -218,6 +255,19 @@ class ShareSavesController extends Notifier<Map<String, ShareSave>> {
     } finally {
       await _deleteQuietly(folder);
     }
+  }
+
+  /// Waits [delay] in short steps; false when the save was stopped meanwhile.
+  static Future<bool> _wait(Duration delay, bool Function() stopped) async {
+    const step = Duration(milliseconds: 250);
+    var left = delay;
+    while (left > Duration.zero) {
+      if (stopped()) return false;
+      final next = left < step ? left : step;
+      await Future<void>.delayed(next);
+      left -= next;
+    }
+    return !stopped();
   }
 
   void _fail(String url, WifiShareDownloadFailure reason) {

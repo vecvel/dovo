@@ -28,11 +28,15 @@ abstract final class WifiShareLabels {
   static const stop = 'Stop sharing';
   static const noNetwork = 'Connect to Wi-Fi to share.';
   static const howTo = 'People on this Wi-Fi can scan the code or open the link in a browser. '
-      'Nearby Dovo devices find this share under Nearby on Wi-Fi. Keep Dovo open while you share; '
-      'brief app switches keep it live.';
+      'Nearby Dovo devices find this share under Nearby on Wi-Fi.';
   static const nearbyOff = 'People on this Wi-Fi can scan the code or open the link in a browser. To let nearby '
-      'Dovo devices find this share, allow Local Network for Dovo in the Settings app. Keep Dovo open while '
-      'you share; brief app switches keep it live.';
+      'Dovo devices find this share, allow Local Network for Dovo in the Settings app.';
+
+  /// What happens when Dovo leaves the screen: iOS lets it run on only while sound plays.
+  static const awayFiles = 'If you leave Dovo or lock the phone, sharing pauses after about half a minute '
+      'and carries on when you come back.';
+  static const awayVideo = 'While the video plays here, sharing keeps going with the phone locked or in '
+      'another app. Paused, it stops after about half a minute and carries on when you come back.';
   static const control = 'Let viewers pause and seek';
   static const controlDetail = 'Everyone watching together follows what they do';
   static const nobody = 'No one is watching yet.';
@@ -190,7 +194,9 @@ class _WifiShareSheetState extends ConsumerState<WifiShareSheet> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(DovoRowMetrics.inset, DovoSpacing.sm, DovoRowMetrics.inset, 0),
-            child: Text(share.nearbyAvailable ? WifiShareLabels.howTo : WifiShareLabels.nearbyOff,
+            child: Text(
+                '${share.nearbyAvailable ? WifiShareLabels.howTo : WifiShareLabels.nearbyOff} '
+                '${share.watchTogether ? WifiShareLabels.awayVideo : WifiShareLabels.awayFiles}',
                 style: DovoTextStyles.caption),
           ),
           if (share.watchTogether) ...[

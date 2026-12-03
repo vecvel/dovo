@@ -21,6 +21,19 @@ import 'package:material_ui/material_ui.dart';
 import 'library_test_utils.dart';
 
 class _FakeWifiPort implements WifiSharePort {
+  final List<({String title, int viewers, bool awake})?> statuses = [];
+  final stopTaps = StreamController<void>.broadcast();
+
+  @override
+  Future<void> showStatus({required String title, required int viewers, required bool awake}) async =>
+      statuses.add((title: title, viewers: viewers, awake: awake));
+
+  @override
+  Future<void> hideStatus() async => statuses.add(null);
+
+  @override
+  Stream<void> get stopRequests => stopTaps.stream;
+
   final events$ = StreamController<Map<String, Object?>>.broadcast();
   final follow$ = StreamController<Map<String, Object?>>.broadcast();
   List<WifiShareItem> sharedItems = const [];

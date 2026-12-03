@@ -15,7 +15,7 @@ import 'package:material_ui/material_ui.dart';
 /// is a repaint boundary whose paint bounds include the trimmed band, so a section still captures
 /// exactly as it does elsewhere.
 class LeadingSpaceTrim extends SingleChildRenderObjectWidget {
-  const LeadingSpaceTrim({required this.amount, required super.child})
+  const LeadingSpaceTrim({super.key, required this.amount, required super.child})
       : toText = false,
         fallback = 0;
 
@@ -23,7 +23,7 @@ class LeadingSpaceTrim extends SingleChildRenderObjectWidget {
   /// title, not its header row, starts where the page's inset says. A header row is as tall as
   /// its action and centres the title, so a fixed amount can't do this at every text scale.
   /// [fallback] is trimmed instead when the content leads with something else (an icon, a card).
-  const LeadingSpaceTrim.toFirstText({required super.child, this.fallback = 0})
+  const LeadingSpaceTrim.toFirstText({super.key, required super.child, this.fallback = 0})
       : amount = 0,
         toText = true;
 
