@@ -771,27 +771,10 @@ final class _Repair {
         final fresh = ids.itemId();
         seen.add(fresh);
         fix(RepairCodes.duplicateIdRenamed, item.id);
-        lane.mutable[i] = _withId(item, fresh);
+        lane.mutable[i] = item.withId(fresh);
       }
     }
   }
-
-  static TimelineItem _withId(TimelineItem item, ItemId id) => switch (item) {
-        MediaClip() => item.withId(id),
-        TextItem() => TextItem(
-            id: id,
-            start: item.start,
-            duration: item.duration,
-            link: item.link,
-            label: item.label,
-            text: item.text,
-            style: item.style,
-            animation: item.animation,
-            transform: item.transform,
-            keyframes: item.keyframes,
-          ),
-        SubtitleCue() => item.withId(id),
-      };
 
   // -------------------------------------------------------------------------------------------
   // 5b. Rich cues (I10/I11), on their final lanes.

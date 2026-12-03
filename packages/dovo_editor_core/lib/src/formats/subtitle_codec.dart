@@ -24,10 +24,9 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:characters/characters.dart';
 import 'package:meta/meta.dart';
 
-import '../eval/cue_text_ops.dart' show VttStyleClasses, normalizeCueSpans, parseMarkupColor;
+import '../eval/cue_text_ops.dart' show VttStyleClasses, graphemeBounds, normalizeCueSpans, parseMarkupColor;
 import '../eval/text_layout_spec.dart' show TextDirectionHint, resolveTextDirection;
 import '../model/cue_rich.dart';
 import '../plan/export_settings.dart';
@@ -1152,34 +1151,6 @@ void applySpeakerPrefixes(List<RichCueBuild> cues) {
       ]
       ..marks = [for (final (o, t) in c.marks) (math.max(0, o - cut), t)];
   }
-}
-
-/// UTF-16 offsets of the grapheme boundaries of [s] (`n + 1` entries).
-Int32List graphemeBounds(String s) {
-  final len = s.length;
-  var simple = true;
-  for (var i = 0; i < len; i++) {
-    final c = s.codeUnitAt(i);
-    if (c >= 0x300 || c == 0x0D) {
-      simple = false;
-      break;
-    }
-  }
-  if (simple) {
-    final out = Int32List(len + 1);
-    for (var i = 0; i <= len; i++) {
-      out[i] = i;
-    }
-    return out;
-  }
-  final offs = <int>[0];
-  final it = s.characters.iterator;
-  var off = 0;
-  while (it.moveNext()) {
-    off += it.current.length;
-    offs.add(off);
-  }
-  return Int32List.fromList(offs);
 }
 
 int _floorG(Int32List b, int off) {

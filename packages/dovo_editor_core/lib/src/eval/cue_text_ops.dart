@@ -140,7 +140,7 @@ enum MarkupDialect {
 List<String> graphemes(String text) => text.characters.toList(growable: false);
 
 /// UTF-16 offsets of the grapheme boundaries of [s]: `n + 1` entries, first 0, last `s.length`.
-Int32List _bounds(String s) {
+Int32List graphemeBounds(String s) {
   final len = s.length;
   var simple = true;
   for (var i = 0; i < len; i++) {
@@ -318,7 +318,7 @@ RichRemap remapForEdit(
   if (spans.isEmpty && marks.isEmpty && words.isEmpty) {
     return (spans: const <CueSpan>[], emojiMarks: const <GraphemeRange>[], words: const <CueWord>[]);
   }
-  final ob = _bounds(oldText), nb = _bounds(newText);
+  final ob = graphemeBounds(oldText), nb = graphemeBounds(newText);
   final n0 = ob.length - 1, n1 = nb.length - 1;
   final oldToNew = Int32List(n0)..fillRange(0, n0, -1);
   final newFromOld = Int32List(n1)..fillRange(0, n1, -1);
@@ -681,7 +681,7 @@ List<CueWord> _distribute(List<GraphemeRange> tokens, TimeUs t0, TimeUs t1) {
 /// Estimated word timings for [text] over `[0, duration)`: words split on whitespace (every
 /// grapheme its own word in scripts without spaces), times proportional to grapheme counts.
 List<CueWord> estimateWordTimings(String text, TimeUs duration) {
-  final b = _bounds(text);
+  final b = graphemeBounds(text);
   return _distribute(_tokens(text, b, 0, b.length - 1), 0, duration);
 }
 
@@ -696,7 +696,7 @@ List<CueWord> estimateWordTimings(String text, TimeUs duration) {
 /// and words left with no time are dropped. With [trim], whitespace at the cut is dropped.
 (RichCuePart, RichCuePart) splitRich(SubtitleCue cue, int k, TimeUs at, {bool trim = false}) {
   final text = cue.text;
-  final b = _bounds(text);
+  final b = graphemeBounds(text);
   final n = b.length - 1;
   final cut = k.clamp(0, n);
   var lEnd = cut, rStart = cut;
@@ -754,9 +754,9 @@ List<CueWord> estimateWordTimings(String text, TimeUs duration) {
 /// the joined text (segmentation can join clusters across the seam).
 RichCuePart mergeRich(SubtitleCue a, String sep, SubtitleCue b) {
   final text = a.text + sep + b.text;
-  final na = _bounds(a.text).length - 1;
-  final off = na + _bounds(sep).length - 1;
-  final total = _bounds(text).length - 1;
+  final na = graphemeBounds(a.text).length - 1;
+  final off = na + graphemeBounds(sep).length - 1;
+  final total = graphemeBounds(text).length - 1;
   final dt = b.start - a.start;
   GraphemeRange shift(GraphemeRange r) => GraphemeRange(math.min(r.start + off, total), math.min(r.end + off, total));
   final spans = normalizeCueSpans([
@@ -943,7 +943,7 @@ RichCuePart fromMarkup(String markup, {bool decodeEntities = true}) {
   flush();
   final text = plain.toString();
   if (runs.isEmpty) return RichCuePart(text);
-  final b = _bounds(text);
+  final b = graphemeBounds(text);
   // UTF-16 offset → grapheme index: floor for starts, ceil for ends.
   int floorG(int off) {
     var lo = 0, hi = b.length - 1;
@@ -1011,7 +1011,7 @@ String _cssColor(int argb) {
 /// [vttClasses]). Other style fields are dropped. Tags nest properly; SRT escapes literal `<` and
 /// `&`, VTT also `>`, v1 escapes nothing.
 String toMarkup(String plain, List<CueSpan> spans, MarkupDialect dialect, {VttStyleClasses? vttClasses}) {
-  final b = _bounds(plain);
+  final b = graphemeBounds(plain);
   final n = b.length - 1;
   final out = StringBuffer();
   final stack = <String>[]; // open tag keys
@@ -1105,7 +1105,7 @@ RichCuePart stripEmojis(
   List<CueWord> words = const [],
   TimeUs? duration,
 }) {
-  final b = _bounds(text);
+  final b = graphemeBounds(text);
   final n = b.length - 1;
   final remove = List<bool>.filled(n, false);
   var any = false;
@@ -1164,7 +1164,7 @@ RichCuePart stripEmojis(
     }
   }
   final newText = out.toString();
-  final nb = _bounds(newText);
+  final nb = graphemeBounds(newText);
   if (nb.length - 1 != kept.length) {
     // Removing a grapheme joined its neighbours into one cluster: fall back to a diff.
     final r = remapForEdit(text, newText, spans, const [], words, duration: duration);

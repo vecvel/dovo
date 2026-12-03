@@ -121,27 +121,18 @@ final class RampProfile {
   int get length => xs.length;
 
   /// Index `i` of the segment `[xᵢ, xᵢ₊₁]` containing [x] (clamped to the ramp).
-  int _segmentOfPosition(double x) {
-    var lo = 0;
-    var hi = xs.length - 2;
-    while (lo < hi) {
-      final mid = (lo + hi + 1) >> 1;
-      if (xs[mid] <= x) {
-        lo = mid;
-      } else {
-        hi = mid - 1;
-      }
-    }
-    return lo;
-  }
+  int _segmentOfPosition(double x) => _segmentOf(xs, x);
 
   /// Index `i` of the segment whose normalized-time span contains [u] (clamped).
-  int _segmentOfTime(double u) {
+  int _segmentOfTime(double u) => _segmentOf(cumulative, u);
+
+  /// The last segment index `i` (0 to `length − 2`) with `keys[i] <= v`, or 0.
+  static int _segmentOf(Float64List keys, double v) {
     var lo = 0;
-    var hi = xs.length - 2;
+    var hi = keys.length - 2;
     while (lo < hi) {
       final mid = (lo + hi + 1) >> 1;
-      if (cumulative[mid] <= u) {
+      if (keys[mid] <= v) {
         lo = mid;
       } else {
         hi = mid - 1;
