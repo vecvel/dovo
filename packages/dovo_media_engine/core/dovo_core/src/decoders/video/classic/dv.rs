@@ -12,6 +12,7 @@ use crate::decoders::audio::bits::{MsbBits, Vlc};
 use crate::decoders::video::FieldOrder;
 
 use super::ClassicVideoConfig;
+use crate::decoders::video::vpx::parallel::cores;
 use super::frame::{DecodedFrame, FrameCodec, FrameLayout};
 use super::idct::ClassicIdct;
 use super::tables::{
@@ -56,22 +57,86 @@ struct Segment {
     positions: [(usize, usize); 5],
 }
 
-#[derive(Clone)]
+/// A run of bits, most significant first, with the bits past `len` in its last byte zero.
+#[derive(Clone, Default)]
+struct BitRun {
+    bytes: Vec<u8>,
+    len: usize,
+}
+
+impl BitRun {
+    fn clear(&mut self) {
+        self.bytes.clear();
+        self.len = 0;
+    }
+
+    fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    /// Appends `n` bits of `src` from bit `from`.
+    fn push(&mut self, src: &[u8], from: usize, n: usize) {
+        let mut at = from;
+        let end = from + n;
+        while at < end {
+            // Up to 8 bits from `src` at `at`, left-aligned in a byte.
+            let take = (end - at).min(8);
+            let byte = at >> 3;
+            let shift = at & 7;
+            let hi = src.get(byte).copied().unwrap_or(0) as u16;
+            let lo = src.get(byte + 1).copied().unwrap_or(0) as u16;
+            let value = ((((hi << 8) | lo) << shift) >> 8) as u8 & (0xFFu16 << (8 - take)) as u8;
+            self.push_byte(value, take);
+            at += take;
+        }
+    }
+
+    /// Appends the top `take` bits of `value` (the rest zero).
+    fn push_byte(&mut self, value: u8, take: usize) {
+        let used = self.len & 7;
+        if used == 0 {
+            self.bytes.push(value);
+        } else {
+            let last = self.bytes.len() - 1;
+            self.bytes[last] |= value >> used;
+            if used + take > 8 {
+                self.bytes.push(value << (8 - used));
+            }
+        }
+        self.len += take;
+    }
+
+    /// Appends `other` from bit `from` on.
+    fn push_run(&mut self, other: &BitRun, from: usize) {
+        if from < other.len {
+            self.push(&other.bytes, from, other.len - from);
+        }
+    }
+}
+
 struct BlockState {
     position: usize,
     factor: usize,
     scan248: bool,
-    pending: Vec<u8>,
+    pending: BitRun,
     coefficients: [i32; 64],
 }
 
 impl BlockState {
+    fn reset(&mut self) {
+        self.position = 0;
+        self.factor = 0;
+        self.scan248 = false;
+        self.pending.clear();
+        self.coefficients = [0; 64];
+    }
+
     fn new() -> Self {
         Self {
             position: 0,
             factor: 0,
             scan248: false,
-            pending: Vec::new(),
+            pending: BitRun::default(),
             coefficients: [0; 64],
         }
     }
@@ -82,6 +147,42 @@ impl BlockState {
     }
 }
 
+/// One segment's pictures: its blocks after the inverse transform, in the order they are coded,
+/// and which macroblocks are coded as fields.
+#[derive(Clone)]
+struct SegmentPixels {
+    blocks: [[u8; 64]; 40],
+    field_mode: [bool; 5],
+}
+
+impl Default for SegmentPixels {
+    fn default() -> Self {
+        Self { blocks: [[0; 64]; 40], field_mode: [false; 5] }
+    }
+}
+
+/// What one worker reuses from segment to segment.
+#[derive(Default)]
+struct Scratch {
+    states: Vec<BlockState>,
+    spare: [BitRun; 5],
+    segment_spare: BitRun,
+    joined: BitRun,
+    left: BitRun,
+    area: BitRun,
+}
+
+/// `n` bits of `b` from bit `pos`.
+#[inline]
+fn bits_at(b: &[u8], pos: usize, n: usize) -> usize {
+    let mut v = 0usize;
+    for k in 0..n {
+        let p = pos + k;
+        v = (v << 1) | ((b[p >> 3] >> (7 - (p & 7))) & 1) as usize;
+    }
+    v
+}
+
 /// Software decoder for DV / DVCPRO25 / DVCPRO50 / DVCPRO HD video frames.
 pub struct DvDecoder {
     profile: Option<DvProfile>,
@@ -90,6 +191,9 @@ pub struct DvDecoder {
     picture: DecodedFrame,
     /// Second byte of the frame's first DIF block (720p frames arrive in halves).
     last_frame_header: u8,
+    /// Each segment's decoded blocks, and each worker's scratch, kept between frames.
+    pixels: Vec<SegmentPixels>,
+    scratch: Vec<Scratch>,
 }
 
 impl DvDecoder {
@@ -100,6 +204,8 @@ impl DvDecoder {
             factors: Vec::new(),
             picture: DecodedFrame::new(FrameLayout::Gray, 0, 0, 8, false),
             last_frame_header: 0,
+            pixels: Vec::new(),
+            scratch: Vec::new(),
         })
     }
 
@@ -287,25 +393,31 @@ impl DvDecoder {
         out
     }
 
-    fn decode_ac(factors: &[[i32; 64]], s: &mut BlockState, bits: &[u8]) -> Vec<u8> {
+    /// Decodes AC coefficients of `s` from its pending bits followed by `input` from bit `from`;
+    /// `left` receives the bits past its end-of-block (none when the block stays open).
+    fn decode_ac(
+        factors: &[[i32; 64]],
+        s: &mut BlockState,
+        input: &BitRun,
+        from: usize,
+        joined: &mut BitRun,
+        left: &mut BitRun,
+    ) {
         let vlc = &*DV_VLC;
-        let mut all = std::mem::take(&mut s.pending);
-        all.extend_from_slice(bits);
-        let total = all.len();
-        let mut packed = vec![0u8; total.div_ceil(8) + 8];
-        for (i, &bit) in all.iter().enumerate() {
-            if bit != 0 {
-                packed[i >> 3] |= 0x80 >> (i & 7);
-            }
-        }
-        let mut r = MsbBits::new(&packed[..total.div_ceil(8)]);
+        joined.clear();
+        joined.push_run(&s.pending, 0);
+        joined.push_run(input, from);
+        s.pending.clear();
+        left.clear();
+        let total = joined.len;
+        let mut r = MsbBits::new(&joined.bytes[..total.div_ceil(8)]);
         let used;
         loop {
             let start = r.position;
             let symbol = vlc.read(&mut r);
             if symbol < 0 || r.position > total {
                 used = start;
-                s.pending = all[start..total].to_vec();
+                s.pending.push_run(joined, start);
                 break;
             }
             let sym = symbol as usize;
@@ -324,20 +436,33 @@ impl DvDecoder {
             };
             s.coefficients[index] = ((level as i64 * factor as i64 + 8192) >> 14) as i32;
         }
-        if !s.pending.is_empty() {
-            return Vec::new();
+        if s.pending.is_empty() {
+            left.push_run(joined, used.min(total));
         }
-        let drop = used.min(all.len());
-        all[drop..].to_vec()
     }
 
-    fn decode_segment(&mut self, b: &[u8], seg_idx: usize, p: &DvProfile, budgets: &[usize]) {
-        let seg_block = self.segments[seg_idx].block;
-        let seg_positions = self.segments[seg_idx].positions;
+    /// Decodes one segment (five macroblocks, independent of every other segment) into `out`.
+    fn decode_segment(
+        b: &[u8],
+        seg_block: usize,
+        p: &DvProfile,
+        budgets: &[usize],
+        factors: &[[i32; 64]],
+        scratch: &mut Scratch,
+        out: &mut SegmentPixels,
+    ) {
         let per_mb = p.blocks;
-        let mut states = vec![BlockState::new(); 5 * per_mb];
-        let mut field_mode = [false; 5];
-        let mut spare: [Vec<u8>; 5] = Default::default();
+        let Scratch { states, spare, segment_spare, joined, left, area } = scratch;
+        if states.len() < 5 * per_mb {
+            states.resize_with(5 * per_mb, BlockState::new);
+        }
+        for state in states.iter_mut() {
+            state.reset();
+        }
+        for pool in spare.iter_mut() {
+            pool.clear();
+        }
+        out.field_mode = [false; 5];
 
         // Pass 1: each block within its own bit budget.
         for m in 0..5 {
@@ -345,30 +470,17 @@ impl DvDecoder {
             let quant = (b[base + 3] & 0x0F) as usize;
             let mut at = (base + 4) * 8;
             for (j, &bits) in budgets.iter().enumerate().take(per_mb) {
-                let mut area = vec![0u8; bits];
-                for (k, slot) in area.iter_mut().enumerate() {
-                    let pos = at + k;
-                    *slot = (b[pos >> 3] >> (7 - (pos & 7))) & 1;
-                }
-                at += bits;
-                let read_field = |from: usize, n: usize| -> usize {
-                    let mut v = 0usize;
-                    for k in 0..n {
-                        v = (v << 1) | area[from + k] as usize;
-                    }
-                    v
-                };
-                let mut dc = read_field(0, 9) as i32;
+                let mut dc = bits_at(b, at, 9) as i32;
                 if dc >= 256 {
                     dc -= 512;
                 }
-                let mode = area[9] != 0;
-                let klass = read_field(10, 2);
-                let mut s = BlockState::new();
+                let mode = bits_at(b, at + 9, 1) != 0;
+                let klass = bits_at(b, at + 10, 2);
+                let s = &mut states[m * per_mb + j];
                 if p.hd {
                     s.factor = (if j >= 4 { 64 } else { 0 }) + klass * 16 + quant;
                     if j == 0 && mode {
-                        field_mode[m] = true;
+                        out.field_mode[m] = true;
                     }
                 } else {
                     s.scan248 = mode;
@@ -377,59 +489,109 @@ impl DvDecoder {
                         + (quant + DV_QUANT_OFFSETS[klass] as usize).min(21);
                 }
                 s.coefficients[0] = dc * 4 + 1024;
-                let rest = Self::decode_ac(&self.factors, &mut s, &area[12..]);
+                area.clear();
+                area.push(b, at + 12, bits - 12);
+                Self::decode_ac(factors, s, area, 0, joined, left);
                 if s.done() {
-                    spare[m].extend_from_slice(&rest);
+                    spare[m].push_run(left, 0);
                 }
-                states[m * per_mb + j] = s;
+                at += bits;
             }
         }
 
         // Pass 2: overflowing blocks continue in their macroblock's spare bits.
-        let mut segment_spare = Vec::new();
+        segment_spare.clear();
         for m in 0..5 {
             let mut pool = std::mem::take(&mut spare[m]);
             let mut finished = true;
             for j in 0..per_mb {
-                if states[m * per_mb + j].done() {
+                let s = &mut states[m * per_mb + j];
+                if s.done() {
                     continue;
                 }
                 if pool.is_empty() {
                     finished = false;
                     break;
                 }
-                pool = Self::decode_ac(&self.factors, &mut states[m * per_mb + j], &pool);
-                if !states[m * per_mb + j].done() {
+                Self::decode_ac(factors, s, &pool, 0, joined, left);
+                std::mem::swap(&mut pool, left);
+                if !s.done() {
                     finished = false;
                     break;
                 }
             }
             if finished {
-                segment_spare.extend_from_slice(&pool);
+                segment_spare.push_run(&pool, 0);
             }
+            spare[m] = pool;
         }
 
         // Pass 3: remaining open blocks continue in the segment's spare bits.
-        for state in &mut states {
+        for state in states.iter_mut().take(5 * per_mb) {
             if state.done() {
                 continue;
             }
             if segment_spare.is_empty() {
                 break;
             }
-            segment_spare = Self::decode_ac(&self.factors, state, &segment_spare);
+            Self::decode_ac(factors, state, segment_spare, 0, joined, left);
+            std::mem::swap(segment_spare, left);
         }
 
-        self.place(&states, &field_mode, &seg_positions, p);
+        let mut pixels = [0i32; 64];
+        for (state, block) in states.iter().take(5 * per_mb).zip(out.blocks.iter_mut()) {
+            if state.scan248 {
+                ClassicIdct::inverse_248(&state.coefficients, &mut pixels);
+            } else {
+                ClassicIdct::inverse_8x8(&state.coefficients, &mut pixels);
+            }
+            for (to, &v) in block.iter_mut().zip(pixels.iter()) {
+                *to = v.clamp(0, 255) as u8;
+            }
+        }
     }
 
-    fn place(
-        &mut self,
-        states: &[BlockState],
-        field_mode: &[bool; 5],
-        positions: &[(usize, usize); 5],
-        p: &DvProfile,
-    ) {
+    /// Decodes every segment of the frame, spread over the cores (segments share nothing), then
+    /// places them in order.
+    fn decode_segments(&mut self, packet: &[u8], p: &DvProfile, budgets: &[usize]) {
+        let n = self.segments.len();
+        let mut pixels = std::mem::take(&mut self.pixels);
+        pixels.resize_with(n, SegmentPixels::default);
+        let threads = cores().clamp(1, 6).min(n.max(1));
+        if self.scratch.len() < threads {
+            self.scratch.resize_with(threads, Scratch::default);
+        }
+        let per_thread = n.div_ceil(threads);
+        let segments = &self.segments;
+        let factors = &self.factors[..];
+        std::thread::scope(|scope| {
+            let mut work = pixels
+                .chunks_mut(per_thread)
+                .zip(segments.chunks(per_thread))
+                .zip(self.scratch.iter_mut());
+            let first = work.next();
+            for ((out, segs), scratch) in work {
+                scope.spawn(move || {
+                    for (o, seg) in out.iter_mut().zip(segs) {
+                        Self::decode_segment(packet, seg.block, p, budgets, factors, scratch, o);
+                    }
+                });
+            }
+            if let Some(((out, segs), scratch)) = first {
+                for (o, seg) in out.iter_mut().zip(segs) {
+                    Self::decode_segment(packet, seg.block, p, budgets, factors, scratch, o);
+                }
+            }
+        });
+        for (i, seg) in pixels.iter().enumerate() {
+            let positions = self.segments[i].positions;
+            self.place(seg, &positions, p);
+        }
+        self.pixels = pixels;
+    }
+
+    /// Copies one decoded segment's blocks to their places in the picture.
+    fn place(&mut self, seg: &SegmentPixels, positions: &[(usize, usize); 5], p: &DvProfile) {
         let luma_stride = p.width;
         let chroma_stride = self.picture.plane_width(1);
         let plane_heights = [
@@ -437,19 +599,10 @@ impl DvDecoder {
             self.picture.plane_height(1),
             self.picture.plane_height(2),
         ];
-        let mut pixels = [0i32; 64];
-
-        let transform = |s: &BlockState, pixels: &mut [i32; 64]| {
-            if s.scan248 {
-                ClassicIdct::inverse_248(&s.coefficients, pixels);
-            } else {
-                ClassicIdct::inverse_8x8(&s.coefficients, pixels);
-            }
-        };
 
         #[allow(clippy::too_many_arguments)]
         let put = |picture: &mut DecodedFrame,
-                   pixels: &[i32; 64],
+                   pixels: &[u8; 64],
                    plane: usize,
                    x: usize,
                    y: usize,
@@ -461,19 +614,18 @@ impl DvDecoder {
             let stride = if plane == 0 { luma_stride } else { chroma_stride };
             let height = plane_heights[plane];
             let dst = &mut picture.planes8[plane];
+            let columns = columns.min(stride.saturating_sub(x));
+            if columns == 0 {
+                return;
+            }
             for r in 0..rows {
                 let py = y + r * line_step;
                 if py >= height {
                     continue;
                 }
-                for c in 0..columns {
-                    let px = x + c;
-                    if px >= stride {
-                        continue;
-                    }
-                    let v = pixels[(from_row + r) * 8 + from_column + c];
-                    dst[py * stride + px] = v.clamp(0, 255) as u8;
-                }
+                let from = (from_row + r) * 8 + from_column;
+                let to = py * stride + x;
+                dst[to..to + columns].copy_from_slice(&pixels[from..from + columns]);
             }
         };
 
@@ -485,8 +637,8 @@ impl DvDecoder {
                     mb_y += 72;
                 }
             }
-            let field = field_mode[m];
-            let blocks = &states[m * p.blocks..(m + 1) * p.blocks];
+            let field = seg.field_mode[m];
+            let blocks = &seg.blocks[m * p.blocks..(m + 1) * p.blocks];
             let px = mb_x * 8;
             let py = mb_y * 8;
             let last_row = p.height >= 1080 && mb_y == 134;
@@ -494,10 +646,10 @@ impl DvDecoder {
             // Luma.
             if last_row && field {
                 for (k, dx) in [(0usize, 0usize), (1, 8), (2, 0), (3, 8)] {
-                    transform(&blocks[k], &mut pixels);
+                    let pixels = &blocks[k];
                     let line = usize::from(k >= 2);
-                    put(&mut self.picture, &pixels, 0, px + dx, py + line, 2, 4, 0, 8, 0);
-                    put(&mut self.picture, &pixels, 0, px + dx + 16, py + line, 2, 4, 4, 8, 0);
+                    put(&mut self.picture, pixels, 0, px + dx, py + line, 2, 4, 0, 8, 0);
+                    put(&mut self.picture, pixels, 0, px + dx + 16, py + line, 2, 4, 4, 8, 0);
                 }
             } else {
                 let line_step = if field { 2 } else { 1 };
@@ -510,19 +662,19 @@ impl DvDecoder {
                     (16usize, 0usize)
                 };
                 if !p.hd && p.sampling == DvSampling::S422 {
-                    transform(&blocks[0], &mut pixels);
-                    put(&mut self.picture, &pixels, 0, px, py, 1, 8, 0, 8, 0);
-                    transform(&blocks[2], &mut pixels);
-                    put(&mut self.picture, &pixels, 0, px + 8, py, 1, 8, 0, 8, 0);
+                    let pixels = &blocks[0];
+                    put(&mut self.picture, pixels, 0, px, py, 1, 8, 0, 8, 0);
+                    let pixels = &blocks[2];
+                    put(&mut self.picture, pixels, 0, px + 8, py, 1, 8, 0, 8, 0);
                 } else {
-                    transform(&blocks[0], &mut pixels);
-                    put(&mut self.picture, &pixels, 0, px, py, line_step, 8, 0, 8, 0);
-                    transform(&blocks[1], &mut pixels);
-                    put(&mut self.picture, &pixels, 0, px + 8, py, line_step, 8, 0, 8, 0);
-                    transform(&blocks[2], &mut pixels);
+                    let pixels = &blocks[0];
+                    put(&mut self.picture, pixels, 0, px, py, line_step, 8, 0, 8, 0);
+                    let pixels = &blocks[1];
+                    put(&mut self.picture, pixels, 0, px + 8, py, line_step, 8, 0, 8, 0);
+                    let pixels = &blocks[2];
                     put(
                         &mut self.picture,
-                        &pixels,
+                        pixels,
                         0,
                         px + second.0,
                         py + second.1,
@@ -532,10 +684,10 @@ impl DvDecoder {
                         8,
                         0,
                     );
-                    transform(&blocks[3], &mut pixels);
+                    let pixels = &blocks[3];
                     put(
                         &mut self.picture,
-                        &pixels,
+                        pixels,
                         0,
                         px + 8 + second.0,
                         py + second.1,
@@ -564,34 +716,34 @@ impl DvDecoder {
                 let ox = cx * 8;
                 let oy = cy * 8;
                 if p.sampling == DvSampling::S411 && mb_x >= 88 {
-                    transform(&blocks[k], &mut pixels);
+                    let pixels = &blocks[k];
                     k += 1;
-                    put(&mut self.picture, &pixels, plane, ox, oy, 1, 8, 0, 4, 0);
-                    put(&mut self.picture, &pixels, plane, ox, oy + 8, 1, 8, 0, 4, 4);
+                    put(&mut self.picture, pixels, plane, ox, oy, 1, 8, 0, 4, 0);
+                    put(&mut self.picture, pixels, plane, ox, oy + 8, 1, 8, 0, 4, 4);
                 } else if last_row && field {
-                    transform(&blocks[k], &mut pixels);
-                    put(&mut self.picture, &pixels, plane, ox, oy, 2, 4, 0, 8, 0);
-                    put(&mut self.picture, &pixels, plane, ox + 8, oy, 2, 4, 4, 8, 0);
-                    transform(&blocks[k + 1], &mut pixels);
-                    put(&mut self.picture, &pixels, plane, ox, oy + 1, 2, 4, 0, 8, 0);
-                    put(&mut self.picture, &pixels, plane, ox + 8, oy + 1, 2, 4, 4, 8, 0);
+                    let pixels = &blocks[k];
+                    put(&mut self.picture, pixels, plane, ox, oy, 2, 4, 0, 8, 0);
+                    put(&mut self.picture, pixels, plane, ox + 8, oy, 2, 4, 4, 8, 0);
+                    let pixels = &blocks[k + 1];
+                    put(&mut self.picture, pixels, plane, ox, oy + 1, 2, 4, 0, 8, 0);
+                    put(&mut self.picture, pixels, plane, ox + 8, oy + 1, 2, 4, 4, 8, 0);
                     k += 2;
                 } else {
                     let line_step = if field { 2 } else { 1 };
-                    transform(&blocks[k], &mut pixels);
+                    let pixels = &blocks[k];
                     k += 1;
-                    put(&mut self.picture, &pixels, plane, ox, oy, line_step, 8, 0, 8, 0);
+                    put(&mut self.picture, pixels, plane, ox, oy, line_step, 8, 0, 8, 0);
                     if p.blocks == 8 {
                         let below = if last_row {
                             (8usize, 0usize)
                         } else {
                             (0usize, if field { 1usize } else { 8usize })
                         };
-                        transform(&blocks[k], &mut pixels);
+                        let pixels = &blocks[k];
                         k += 1;
                         put(
                             &mut self.picture,
-                            &pixels,
+                            pixels,
                             plane,
                             ox + below.0,
                             oy + below.1,
@@ -628,9 +780,7 @@ impl FrameCodec for DvDecoder {
         let profile = self.profile?;
         let bits = profile.block_bits();
         self.last_frame_header = packet[1];
-        for seg_idx in 0..self.segments.len() {
-            self.decode_segment(packet, seg_idx, &profile, bits);
-        }
+        self.decode_segments(packet, &profile, bits);
         let mut f = self.picture.clone();
         let vsc = 80 * 5 + 48 + 5;
         if packet[vsc] == 0x61 {

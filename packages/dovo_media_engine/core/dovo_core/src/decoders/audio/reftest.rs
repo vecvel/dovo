@@ -36,7 +36,7 @@ impl Decoded {
     }
 }
 
-fn container_for(ext: &str) -> Container {
+pub(crate) fn container_for(ext: &str) -> Container {
     match ext {
         "mka" | "mkv" | "webm" => Container::Matroska,
         "ogg" | "opus" | "oga" => Container::Ogg,
