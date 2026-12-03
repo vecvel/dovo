@@ -1,0 +1,16 @@
+WEBVTT
+
+STYLE
+::cue(.hot) { color: #FF0000; background-color: rgba(0, 0, 0, 0.5); }
+/* a comment */
+::cue(.calm), ::cue(c.sky) { color: rgb(0, 128, 255) }
+::cue(.big) { font-size: 200%; }
+
+00:00:01.000 --> 00:00:02.000
+<c.hot>hot</c> and <c.calm>calm</c>
+
+00:00:02.000 --> 00:00:03.000
+<c.yellow.bg_blue>default classes</c> <c.big>size ignored</c> <c.unknown>none</c>
+
+00:00:03.000 --> 00:00:04.000 align:start
+<u>under <c.sky>sky</c></u> &lt;3

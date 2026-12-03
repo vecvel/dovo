@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  OWNER: INT-03
+  EXTENDED: INT-104
+
+  Entitlements of the Runner app target. Every configuration signs with this file unless the build
+  setting DOVO_BG_GPU_ENTITLEMENT is YES, which selects RunnerBackgroundGpu.entitlements instead
+  (the same App Group plus the background GPU key; project.pbxproj resolves CODE_SIGN_ENTITLEMENTS).
+
+  App Group (INT-104, ARCH v1.2 §8 "Platform declarations"): group.com.vecvel.dovo is shared with
+  the DovoShare extension (DovoShare/DovoShare.entitlements). The extension streams shared
+  items into the group's Inbox/ folder; the app imports them into the library (HOM-21, ARCH §5.2).
+  The group must also be enabled on both App IDs in the developer portal (ios/fastlane/SHARE_EXTENSION.md).
+-->
+<plist version="1.0">
+<dict>
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.vecvel.dovo</string>
+	</array>
+</dict>
+</plist>

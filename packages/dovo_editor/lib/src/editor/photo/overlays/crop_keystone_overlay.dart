@@ -1,0 +1,6 @@
+// Placeholder (D-33) created by INT-101. VED-09 replaces this file:
+// The crop and keystone overlay.
+// Until then it declares no public names.
+
+/// The crop and keystone overlay.
+library;

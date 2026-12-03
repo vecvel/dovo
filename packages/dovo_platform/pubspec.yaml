@@ -1,0 +1,33 @@
+name: dovo_platform
+description: In-house native window management, file pickers, drag-and-drop, sleep prevention, and custom title bars.
+version: 1.0.0
+publish_to: 'none'
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+  flutter: ">=3.22.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  wakelock_plus: ^1.2.8
+  material_ui: ^1.11.1
+  dovo_ui_kit:
+    path: ../dovo_ui_kit
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.vecvel.dovo.platform
+        pluginClass: DovoPlatformPlugin
+      ios:
+        pluginClass: DovoPlatformPlugin
+        sharedDarwinSource: true
+      macos:
+        pluginClass: DovoPlatformPlugin
+        sharedDarwinSource: true
+      linux:
+        pluginClass: DovoPlatformPlugin
+      windows:
+        pluginClass: DovoPlatformPluginCApi

@@ -1,0 +1,171 @@
+// Owner UI decisions of 2026-10-23 for the library screens:
+// * no max-width cap: content spans the width minus the 16 / 24 / 32 pt side margins;
+// * wide screens wrap library rows into card grids (~280 pt columns, 12 pt gaps, equal heights per
+//   row); phones keep the list rows;
+// * the Cinema B Home: two columns (media ≈ 60 %, lists ≈ 40 %) from 1100 pt,
+//   the grouped lists 2-up on tablets in portrait, one column on phones; Continue watching is a row
+// of equal-height media cards; the lists are Documents and Folders, and the video playlist cards live on
+// the Video playlists screen;
+// * the tab strip has no fixed height: the pills fit their label, every tab keeps an invisible
+//   44 pt minimum target, and the strip grows with the text scale instead of clipping.
+
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/library/home/home_tab_strip.dart';
+import 'package:dovo_features/src/library/library_widgets.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../library_test_utils.dart';
+import 'home_shell_support.dart';
+
+Widget _home({HomeTabSlots slots = HomeTabSlots.none}) => DovoHomeScreen(
+      onOpenPlayer: () {},
+      onOpenFolder: (_) {},
+      onOpenVideoPlaylist: (_) {},
+      onOpenSettings: () {},
+      tabSlots: slots,
+    );
+
+Future<LibraryTestEnv> _pump(
+  WidgetTester tester,
+  Size size, {
+  double textScale = 1.0,
+  HomeTabSlots slots = HomeTabSlots.none,
+}) async {
+  useSurface(tester, TestSurface(size, textScale));
+  final env = await LibraryTestEnv.create();
+  await seedFixedLibrary(env);
+  await tester.pumpWidget(libraryTestApp(env, _home(slots: slots), textScale: textScale));
+  await pumpFrames(tester);
+  expect(tester.takeException(), isNull);
+  return env;
+}
+
+final _grids = find.byKey(const ValueKey('library-card-grid'));
+
+Rect _pill(WidgetTester tester, HomeTab tab) => tester.getRect(
+      find.descendant(of: find.byKey(homeTabKey(tab)), matching: find.byType(AnimatedContainer)).first,
+    );
+
+void main() {
+  group('margins, no max width', () {
+    test('16 pt below 600, 24 pt below 1024, 32 pt from 1024; never capped', () {
+      expect(dovoLibraryInsets(375), const EdgeInsets.symmetric(horizontal: 16));
+      expect(dovoLibraryInsets(599), const EdgeInsets.symmetric(horizontal: 16));
+      expect(dovoLibraryInsets(600), const EdgeInsets.symmetric(horizontal: 24));
+      expect(dovoLibraryInsets(1023), const EdgeInsets.symmetric(horizontal: 24));
+      expect(dovoLibraryInsets(1024), const EdgeInsets.symmetric(horizontal: 32));
+      expect(dovoLibraryInsets(2560), const EdgeInsets.symmetric(horizontal: 32));
+    });
+
+    testWidgets('1280 px: the sections span the width minus 32 pt margins', (tester) async {
+      final env = await _pump(tester, const Size(1280, 800));
+      final columns = find.byKey(const ValueKey('home-two-columns'));
+      expect(columns, findsOneWidget);
+      final rect = tester.getRect(columns);
+      expect(rect.left, moreOrLessEquals(32));
+      expect(rect.right, moreOrLessEquals(1280 - 32));
+      // Media on the left (≈ 60 %), the grouped lists on the right (≈ 40 %).
+      final media = tester.getRect(find.byKey(const ValueKey('home-continue-watching')));
+      // The lists column: Documents and Folders (no documents here, so Folders alone).
+      final lists = tester.getRect(find.byKey(const ValueKey('home-folders')));
+      expect(media.left, moreOrLessEquals(32));
+      expect(lists.right, moreOrLessEquals(1280 - 32));
+      expect(media.width / (media.width + lists.width), closeTo(0.6, 0.01));
+      expect(media.right, lessThan(lists.left));
+      await finishHome(tester, env);
+    });
+
+    testWidgets('768 px portrait: one column with the grouped lists 2-up', (tester) async {
+      final env = await _pump(
+        tester,
+        const Size(768, 1024),
+        // Documents pair with Folders.
+        slots: HomeTabSlots(documentsOverview: (_) => const SizedBox(key: ValueKey('documents-probe'), height: 120)),
+      );
+      expect(find.byKey(const ValueKey('home-two-columns')), findsNothing);
+      final media = tester.getRect(find.byKey(const ValueKey('home-continue-watching')));
+      final first = tester.getRect(find.byKey(const ValueKey('home-slot-documents')));
+      final folders = tester.getRect(find.byKey(const ValueKey('home-folders')));
+      expect(media.left, moreOrLessEquals(24));
+      expect(media.right, moreOrLessEquals(768 - 24));
+      expect(first.top, moreOrLessEquals(folders.top));
+      expect(first.left, moreOrLessEquals(24));
+      expect(folders.right, moreOrLessEquals(768 - 24));
+      await finishHome(tester, env);
+    });
+  });
+
+  group('card grids', () {
+    test('columns: list below 600 px, then as many ~280 pt columns as fit', () {
+      expect(dovoLibraryGridColumns(375 - 32), 1);
+      expect(dovoLibraryGridColumns(600 - 48), 2);
+      expect(dovoLibraryGridColumns(1024 - 64), 3);
+      expect(dovoLibraryGridColumns(1280 - 64), 4);
+    });
+
+    for (final width in [375.0, 1280.0]) {
+      testWidgets('${width.toInt()} px: Continue watching cards share one height, 10 pt gaps', (tester) async {
+        final env = await _pump(tester, Size(width, 900));
+        final cards = [
+          for (final e in find
+              .descendant(of: find.byKey(const ValueKey('home-continue-watching')), matching: find.byType(HomeMediaCard))
+              .evaluate())
+            tester.getRect(find.byWidget(e.widget)),
+        ];
+        expect(cards.length, greaterThan(1));
+        for (var i = 1; i < cards.length; i++) {
+          expect(cards[i].height, moreOrLessEquals(cards[0].height));
+          expect(cards[i].left - cards[i - 1].right, moreOrLessEquals(10));
+        }
+        await finishHome(tester, env);
+      });
+    }
+
+    testWidgets('375 px: list rows in one group, no grid', (tester) async {
+      final env = await _pump(tester, const Size(375, 812));
+      expect(_grids, findsNothing);
+      expect(find.byType(DovoLibraryGroup), findsWidgets);
+      await finishHome(tester, env);
+    });
+  });
+
+  group('tab strip', () {
+    testWidgets('fits its content: 8 pt above and below, tabs at least 44 pt, pills fit the label', (tester) async {
+      final env = await _pump(tester, const Size(402, 874));
+      final strip = tester.getRect(find.byKey(const ValueKey('home-tab-strip')));
+      final tab = tester.getRect(find.byKey(homeTabKey(HomeTab.home)));
+      final pill = _pill(tester, HomeTab.home);
+      expect(tab.height, greaterThanOrEqualTo(44));
+      expect(strip.height, moreOrLessEquals(tab.height + 2 * HomeTabStrip.verticalPadding));
+      expect(pill.height, lessThan(44), reason: 'the 44 pt minimum is an invisible hit area');
+      await finishHome(tester, env);
+    });
+
+    for (final scale in [1.35, 2.0]) {
+      testWidgets('grows at text scale $scale instead of clipping the pills', (tester) async {
+        var env = await _pump(tester, const Size(402, 874));
+        final pillAt1 = _pill(tester, HomeTab.home).height;
+        final stripAt1 = tester.getRect(find.byKey(const ValueKey('home-tab-strip'))).height;
+        await finishHome(tester, env);
+        env = await _pump(tester, const Size(402, 874), textScale: scale);
+        final strip = tester.getRect(find.byKey(const ValueKey('home-tab-strip')));
+        final pill = _pill(tester, HomeTab.home);
+        expect(pill.height, greaterThan(pillAt1));
+        expect(pill.top, greaterThanOrEqualTo(strip.top + HomeTabStrip.verticalPadding - 0.01));
+        expect(pill.bottom, lessThanOrEqualTo(strip.bottom - HomeTabStrip.verticalPadding + 0.01));
+        expect(tester.getRect(find.byKey(homeTabKey(HomeTab.home))).height, greaterThanOrEqualTo(44));
+        if (pill.height > 44) expect(strip.height, greaterThan(stripAt1));
+        await finishHome(tester, env);
+      });
+    }
+  });
+
+  testWidgets('no overflow across the 280–1280 px × 0.85–1.35 matrix on Home', (tester) async {
+    for (final surface in homeShellSurfaces) {
+      final env = await _pump(tester, surface.size, textScale: surface.textScale);
+      expect(tester.takeException(), isNull, reason: '$surface');
+      await finishHome(tester, env);
+    }
+  });
+}

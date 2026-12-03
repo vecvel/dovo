@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" overflow="visible">
+  <defs><mask id="overlay-cut1" maskUnits="userSpaceOnUse" x="-2" y="-2" width="28" height="28"><rect x="-2" y="-2" width="28" height="28" fill="#fff" stroke="none"/><path d="M14 11.5h6a2 2 0 0 1 2 2v4.5a2 2 0 0 1 -2 2h-6a2 2 0 0 1 -2 -2v-4.5a2 2 0 0 1 2 -2z" stroke="#000" stroke-width="4.2"/></mask></defs>
+  <g mask="url(#overlay-cut1)"><path d="M5 4.5h10a2.5 2.5 0 0 1 2.5 2.5v6.5a2.5 2.5 0 0 1 -2.5 2.5h-10a2.5 2.5 0 0 1 -2.5 -2.5v-6.5a2.5 2.5 0 0 1 2.5 -2.5z"/></g>
+  <path d="M14 12h6a1.5 1.5 0 0 1 1.5 1.5v4.5a1.5 1.5 0 0 1 -1.5 1.5h-6a1.5 1.5 0 0 1 -1.5 -1.5v-4.5a1.5 1.5 0 0 1 1.5 -1.5z" fill="currentColor" fill-rule="evenodd" stroke="none"/>
+  <path d="M14 12h6a1.5 1.5 0 0 1 1.5 1.5v4.5a1.5 1.5 0 0 1 -1.5 1.5h-6a1.5 1.5 0 0 1 -1.5 -1.5v-4.5a1.5 1.5 0 0 1 1.5 -1.5z"/>
+</svg>

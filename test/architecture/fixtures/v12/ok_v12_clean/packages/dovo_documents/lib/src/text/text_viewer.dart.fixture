@@ -1,0 +1,5 @@
+import 'package:flutter/widgets.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+
+// DovoSwitch and DovoSlider are kit components; a Switch in a comment is fine.
+Widget build() => const DovoSwitch(label: 'Wrap lines: Switch');

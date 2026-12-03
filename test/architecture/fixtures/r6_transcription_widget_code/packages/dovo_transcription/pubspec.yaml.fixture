@@ -1,0 +1,4 @@
+name: dovo_transcription
+dependencies:
+  flutter:
+    sdk: flutter

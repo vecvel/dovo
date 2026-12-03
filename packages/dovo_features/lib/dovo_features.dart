@@ -1,0 +1,48 @@
+/// Feature screens, controllers, archives, player UI, settings and tools. Entry point:
+/// `package:dovo_features/dovo_features.dart`.
+library;
+
+export 'src/archives/video_merge_port.dart';
+export 'src/archives/zip_extractor.dart';
+export 'src/archives/zip_inspector.dart';
+export 'src/archives/zip_sheet.dart';
+export 'src/archives/zip_stream_proxy.dart';
+export 'src/controllers/player_controller.dart';
+export 'src/controllers/providers.dart';
+export 'src/controllers/queue_controller.dart';
+export 'src/diagnostics/dovo_diagnostics_overlay.dart';
+export 'src/library/add_to_video_playlist_sheet.dart';
+export 'src/library/library_controller.dart';
+export 'src/library/library_providers.dart';
+export 'src/library/library_widgets.dart' show DovoProgressRing;
+export 'src/library/media_picker.dart';
+export 'src/library/open_link_dialog.dart';
+export 'src/library/dovo_folder_screen.dart';
+export 'src/library/dovo_home_screen.dart';
+export 'src/library/home/home_resume_frame.dart';
+export 'src/library/dovo_video_playlist_screen.dart';
+export 'src/more/app_info.dart';
+export 'src/more/settings_destination.dart';
+export 'src/more/dovo_about_screen.dart';
+export 'src/more/dovo_legal_screen.dart';
+export 'src/more/dovo_more_screen.dart';
+export 'src/more/dovo_profile_screen.dart';
+export 'src/more/dovo_settings_screen.dart';
+export 'src/player/dovo_controls_overlay.dart';
+export 'src/player/player_sheets.dart';
+export 'src/player/player_picture.dart';
+export 'src/player/player_subtitle_layer.dart' show PlayerMpvPicture, playerDrawsSubtitlesOverColors;
+export 'src/player/dovo_player_actions.dart' show PlayerOrientation;
+export 'src/player/dovo_player_screen.dart';
+export 'src/player/dovo_video_viewport.dart';
+export 'src/player/resume_frames.dart';
+export 'src/queue/dovo_queue_sheet.dart';
+export 'src/settings/dovo_settings_panel.dart';
+export 'src/shell/dovo_tab_shell.dart';
+export 'src/tools/dovo_data_usage_screen.dart';
+export 'src/tools/dovo_media_info_screen.dart';
+export 'src/tools/dovo_speed_test_screen.dart';
+export 'src/tools/dovo_storage_screen.dart';
+export 'src/tools/dovo_stream_check_screen.dart';
+export 'src/tools/speaker_care/speaker_care_port.dart' show speakerCareAvailableProvider, speakerCarePortProvider;
+export 'src/tools/speaker_care/speaker_care_screen.dart' show DovoSpeakerCareScreen;

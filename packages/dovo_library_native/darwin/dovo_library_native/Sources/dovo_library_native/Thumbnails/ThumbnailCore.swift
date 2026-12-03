@@ -1,0 +1,1 @@
+../../../../Classes/Thumbnails/ThumbnailCore.swift

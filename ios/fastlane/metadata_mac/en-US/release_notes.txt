@@ -1,0 +1,1 @@
+Initial release of Dovo for macOS. Ultra-high performance HDR media player with studio audio controls, hardware color grading, and real-time stream diagnostics.

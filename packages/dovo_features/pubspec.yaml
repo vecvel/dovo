@@ -1,0 +1,35 @@
+name: dovo_features
+description: UI feature controllers, player screens, overlays, settings menus, and diagnostics HUD.
+version: 1.0.0
+publish_to: 'none'
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+  flutter: ">=3.10.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^3.5.0
+  shared_preferences: ^2.2.3
+  dovo_domain:
+    path: ../dovo_domain
+  dovo_player:
+    path: ../dovo_player
+  dovo_data:
+    path: ../dovo_data
+  dovo_ui_kit:
+    path: ../dovo_ui_kit
+  dovo_platform:
+    path: ../dovo_platform
+  # 1.2.0 Files & Media Home (INT-101, ARCH v1.2 §4.1, rule 23).
+  dovo_library:
+    path: ../dovo_library
+  dovo_library_native:
+    path: ../dovo_library_native
+  dovo_documents:
+    path: ../dovo_documents
+  material_ui: ^1.11.1
+  # LNK-01: resume-frame file names (SHA-256 of the media's pathOrUri); already in the workspace
+  # through dovo_data and dovo_library.
+  crypto: ^3.0.3

@@ -1,0 +1,103 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.build/
+.buildlog/
+.history
+.svn/
+.swiftpm/
+migrate_working_dir/
+__pycache__
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+.claude/
+.agents/
+# Flutter/Dart/Pub related
+**/doc/api/
+**/ios/Flutter/.last_build_id
+.dart_tool/
+**/.dart_tool/
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+/build/
+**/build/
+/coverage/
+
+# CocoaPods & Ephemeral
+**/ios/Pods/
+**/macos/Pods/
+**/macos/Flutter/ephemeral/
+**/ios/Flutter/ephemeral/
+**/ios/Flutter/Generated.xcconfig
+**/macos/Flutter/Generated.xcconfig
+**/windows/flutter/ephemeral/
+**/linux/flutter/ephemeral/
+
+# Symbolication & Obfuscation
+app.*.symbols
+app.*.map.json
+
+# Android build artifacts
+/android/app/debug
+/android/app/profile
+/android/app/release
+/android/.gradle/
+**/.gradle/
+**/local.properties
+
+# Release signing & store credentials
+/android/key.properties
+**/*.jks
+**/*.keystore
+**/*.p8
+**/fastlane/.env
+**/fastlane/*.json
+**/fastlane/report.xml
+**/fastlane/Preview.html
+**/fastlane/test_output
+
+
+skills-lock.json
+brag-output/
+
+# Freebuff / local agent tooling (machine-specific, never committed)
+.freebuff/
+
+# Android NDK/CMake build staging
+**/.cxx/
+
+# Golden-test failure diffs written by flutter_test (never tracked).
+**/test/**/failures/
+
+# AI assistants and agents
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+GEMINI.md
+.gemini/
+.codex/
+.cursor/
+.cursorrules
+.cursorignore
+.windsurf/
+.windsurfrules
+.aider*
+.continue/
+.copilot/
+.github/copilot-instructions.md
+.roo/
+.clinerules
+.kiro/
+.junie/
+.mcp.json
+.freebuff/

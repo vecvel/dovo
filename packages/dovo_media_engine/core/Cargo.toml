@@ -1,0 +1,34 @@
+# Dovo's portable media engine core: container readers, decoders, subtitles and packaging in Rust,
+# with a C interface every platform layer calls (include/dovo_core.h). The C SIMD kernels in
+# ../kernels are built into the same library. Apple: build-apple.sh makes the xcframework the pod
+# links; Android: build-android.sh (cargo-ndk).
+[workspace]
+members = ["dovo_core"]
+resolver = "3"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+debug = false
+# Sizes and ranges from files are validated where they enter (checked or saturating maths at the
+# parse boundary), so inner loops run plain arithmetic. Debug, test and fuzz builds keep overflow
+# checks, so arithmetic that escapes validation still traps where it can be found.
+overflow-checks = false
+# A trap unwinds to the C interface's guard, which ends that reader or decoder, not the app.
+panic = "unwind"
+
+[profile.dev]
+opt-level = 1
+overflow-checks = true
+
+[profile.test]
+overflow-checks = true
+
+# Release code generation with every check on: `cargo build --profile fuzz` (the harness's
+# sanitizer builds use it).
+[profile.fuzz]
+inherits = "release"
+overflow-checks = true
+debug-assertions = true
+debug = "line-tables-only"

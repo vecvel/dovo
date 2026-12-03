@@ -1,0 +1,13 @@
+// The 8x8 inverse DCT shared by the MPEG-1/2, MPEG-4 Part 2, H.263, MS-MPEG-4, WMV 7 and
+// RealVideo 1/2 decoders.
+
+#ifndef DOVO_SIMD_IDCT_H
+#define DOVO_SIMD_IDCT_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+/// The inverse transform of [block] put into (or added to) dst with clamping; leaves the block zeroed.
+void dovo_idct8_store(int16_t *block, uint8_t *dst, ptrdiff_t stride, int add);
+
+#endif

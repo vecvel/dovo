@@ -1,0 +1,3 @@
+name: dovo_editor_core
+dependencies:
+  meta: ^1.11.0

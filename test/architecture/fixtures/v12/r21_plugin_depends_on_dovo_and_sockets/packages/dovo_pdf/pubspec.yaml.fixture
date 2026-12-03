@@ -1,0 +1,10 @@
+name: dovo_pdf
+dependencies:
+  dovo_library:
+    path: ../dovo_library
+  flutter:
+    sdk: flutter
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  pigeon: ^29.0.0

@@ -1,0 +1,15 @@
+name: dovo_editor
+dependencies:
+  flutter:
+    sdk: flutter
+  dovo_editor_core:
+    path: ../dovo_editor_core
+  dovo_editor_engine_api:
+    path: ../dovo_editor_engine_api
+  dovo_transcription:
+    path: ../dovo_transcription
+  dovo_features:
+    path: ../dovo_features
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

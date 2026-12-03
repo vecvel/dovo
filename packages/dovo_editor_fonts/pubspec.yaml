@@ -1,0 +1,219 @@
+# Assets-only content-font package of the video editor: the curated OFL-1.1
+# families users can pick for text overlays and subtitles (Figtree, Inter, Montserrat, Oswald,
+# Bebas Neue, Playfair Display, Lora, Caveat, Pacifico, JetBrains Mono), each with its OFL text,
+# and the Noto script families (Arabic, Naskh Arabic, Hebrew, Indic, Sinhala, Thai; D-60, AIS-22)
+# that FontCatalog v2 puts in the fallback chain. CJK uses the system fonts (D-60 option a).
+# Content fonts are for user text only; the editor chrome stays Figtree from dovo_ui_kit.
+#
+# Families are registered as `packages/dovo_editor_fonts/<Family>`. The font section between
+# the GENERATED markers is written by `dart run tool/fetch_fonts.dart` from the files present in
+# fonts/ (see that script: it downloads the families that are not bundled yet, with the owner's
+# approval, and regenerates this section and lib/src/bundled_fonts.g.dart).
+name: dovo_editor_fonts
+description: Content fonts for text overlays and subtitles in the Dovo video editor (OFL-1.1 families, assets only).
+version: 1.1.0
+publish_to: 'none'
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+  flutter: ">=3.22.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  crypto: ^3.0.5 # tool/fetch_fonts.dart (sha256 of the bundled files)
+
+flutter:
+  # BEGIN GENERATED FONTS (tool/fetch_fonts.dart)
+  assets:
+    - fonts/figtree/OFL.txt
+    - fonts/inter/OFL.txt
+    - fonts/montserrat/OFL.txt
+    - fonts/oswald/OFL.txt
+    - fonts/bebasneue/OFL.txt
+    - fonts/playfairdisplay/OFL.txt
+    - fonts/lora/OFL.txt
+    - fonts/caveat/OFL.txt
+    - fonts/pacifico/OFL.txt
+    - fonts/jetbrainsmono/OFL.txt
+    - noto/notosansarabic/OFL.txt
+    - noto/notonaskharabic/OFL.txt
+    - noto/notosanshebrew/OFL.txt
+    - noto/notosansdevanagari/OFL.txt
+    - noto/notosansbengali/OFL.txt
+    - noto/notosansgurmukhi/OFL.txt
+    - noto/notosansgujarati/OFL.txt
+    - noto/notosanstamil/OFL.txt
+    - noto/notosanstelugu/OFL.txt
+    - noto/notosanskannada/OFL.txt
+    - noto/notosansmalayalam/OFL.txt
+    - noto/notosanssinhala/OFL.txt
+    - noto/notosansthai/OFL.txt
+  fonts:
+    - family: Figtree
+      fonts:
+        - asset: fonts/figtree/Figtree-Regular.ttf
+          weight: 400
+        - asset: fonts/figtree/Figtree-Bold.ttf
+          weight: 700
+    - family: Inter
+      fonts:
+        - asset: fonts/inter/Inter-VF.ttf
+          weight: 400
+        - asset: fonts/inter/Inter-VF.ttf
+          weight: 700
+        - asset: fonts/inter/Inter-Italic-VF.ttf
+          weight: 400
+          style: italic
+        - asset: fonts/inter/Inter-Italic-VF.ttf
+          weight: 700
+          style: italic
+    - family: Montserrat
+      fonts:
+        - asset: fonts/montserrat/Montserrat-VF.ttf
+          weight: 400
+        - asset: fonts/montserrat/Montserrat-VF.ttf
+          weight: 700
+        - asset: fonts/montserrat/Montserrat-Italic-VF.ttf
+          weight: 400
+          style: italic
+        - asset: fonts/montserrat/Montserrat-Italic-VF.ttf
+          weight: 700
+          style: italic
+    - family: Oswald
+      fonts:
+        - asset: fonts/oswald/Oswald-VF.ttf
+          weight: 400
+        - asset: fonts/oswald/Oswald-VF.ttf
+          weight: 700
+    - family: Bebas Neue
+      fonts:
+        - asset: fonts/bebasneue/BebasNeue-Regular.ttf
+          weight: 400
+    - family: Playfair Display
+      fonts:
+        - asset: fonts/playfairdisplay/PlayfairDisplay-VF.ttf
+          weight: 400
+        - asset: fonts/playfairdisplay/PlayfairDisplay-VF.ttf
+          weight: 700
+        - asset: fonts/playfairdisplay/PlayfairDisplay-Italic-VF.ttf
+          weight: 400
+          style: italic
+        - asset: fonts/playfairdisplay/PlayfairDisplay-Italic-VF.ttf
+          weight: 700
+          style: italic
+    - family: Lora
+      fonts:
+        - asset: fonts/lora/Lora-VF.ttf
+          weight: 400
+        - asset: fonts/lora/Lora-VF.ttf
+          weight: 700
+        - asset: fonts/lora/Lora-Italic-VF.ttf
+          weight: 400
+          style: italic
+        - asset: fonts/lora/Lora-Italic-VF.ttf
+          weight: 700
+          style: italic
+    - family: Caveat
+      fonts:
+        - asset: fonts/caveat/Caveat-VF.ttf
+          weight: 400
+        - asset: fonts/caveat/Caveat-VF.ttf
+          weight: 700
+    - family: Pacifico
+      fonts:
+        - asset: fonts/pacifico/Pacifico-Regular.ttf
+          weight: 400
+    - family: JetBrains Mono
+      fonts:
+        - asset: fonts/jetbrainsmono/JetBrainsMono-VF.ttf
+          weight: 400
+        - asset: fonts/jetbrainsmono/JetBrainsMono-VF.ttf
+          weight: 700
+        - asset: fonts/jetbrainsmono/JetBrainsMono-Italic-VF.ttf
+          weight: 400
+          style: italic
+        - asset: fonts/jetbrainsmono/JetBrainsMono-Italic-VF.ttf
+          weight: 700
+          style: italic
+    - family: Noto Sans Arabic
+      fonts:
+        - asset: noto/notosansarabic/NotoSansArabic-Regular.ttf
+          weight: 400
+        - asset: noto/notosansarabic/NotoSansArabic-Bold.ttf
+          weight: 700
+    - family: Noto Naskh Arabic
+      fonts:
+        - asset: noto/notonaskharabic/NotoNaskhArabic-Regular.ttf
+          weight: 400
+        - asset: noto/notonaskharabic/NotoNaskhArabic-Bold.ttf
+          weight: 700
+    - family: Noto Sans Hebrew
+      fonts:
+        - asset: noto/notosanshebrew/NotoSansHebrew-Regular.ttf
+          weight: 400
+        - asset: noto/notosanshebrew/NotoSansHebrew-Bold.ttf
+          weight: 700
+    - family: Noto Sans Devanagari
+      fonts:
+        - asset: noto/notosansdevanagari/NotoSansDevanagari-Regular.ttf
+          weight: 400
+        - asset: noto/notosansdevanagari/NotoSansDevanagari-Bold.ttf
+          weight: 700
+    - family: Noto Sans Bengali
+      fonts:
+        - asset: noto/notosansbengali/NotoSansBengali-Regular.ttf
+          weight: 400
+        - asset: noto/notosansbengali/NotoSansBengali-Bold.ttf
+          weight: 700
+    - family: Noto Sans Gurmukhi
+      fonts:
+        - asset: noto/notosansgurmukhi/NotoSansGurmukhi-Regular.ttf
+          weight: 400
+        - asset: noto/notosansgurmukhi/NotoSansGurmukhi-Bold.ttf
+          weight: 700
+    - family: Noto Sans Gujarati
+      fonts:
+        - asset: noto/notosansgujarati/NotoSansGujarati-Regular.ttf
+          weight: 400
+        - asset: noto/notosansgujarati/NotoSansGujarati-Bold.ttf
+          weight: 700
+    - family: Noto Sans Tamil
+      fonts:
+        - asset: noto/notosanstamil/NotoSansTamil-Regular.ttf
+          weight: 400
+        - asset: noto/notosanstamil/NotoSansTamil-Bold.ttf
+          weight: 700
+    - family: Noto Sans Telugu
+      fonts:
+        - asset: noto/notosanstelugu/NotoSansTelugu-Regular.ttf
+          weight: 400
+        - asset: noto/notosanstelugu/NotoSansTelugu-Bold.ttf
+          weight: 700
+    - family: Noto Sans Kannada
+      fonts:
+        - asset: noto/notosanskannada/NotoSansKannada-Regular.ttf
+          weight: 400
+        - asset: noto/notosanskannada/NotoSansKannada-Bold.ttf
+          weight: 700
+    - family: Noto Sans Malayalam
+      fonts:
+        - asset: noto/notosansmalayalam/NotoSansMalayalam-Regular.ttf
+          weight: 400
+        - asset: noto/notosansmalayalam/NotoSansMalayalam-Bold.ttf
+          weight: 700
+    - family: Noto Sans Sinhala
+      fonts:
+        - asset: noto/notosanssinhala/NotoSansSinhala-Regular.ttf
+          weight: 400
+        - asset: noto/notosanssinhala/NotoSansSinhala-Bold.ttf
+          weight: 700
+    - family: Noto Sans Thai
+      fonts:
+        - asset: noto/notosansthai/NotoSansThai-Regular.ttf
+          weight: 400
+        - asset: noto/notosansthai/NotoSansThai-Bold.ttf
+          weight: 700
+  # END GENERATED FONTS

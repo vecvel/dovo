@@ -1,0 +1,262 @@
+// The Home's media cards: Continue watching as a
+// horizontal row of 16:9 cards, and the same cards as a grid once expanded with Show all.
+//
+// A card is a `surface` card, radius 14, padding 5, holding a 16:9 thumbnail at radius 10 with a
+// play triangle over a real frame, an optional episode badge and a duration badge; under it a
+// one-line title, a footnote line and the item's menu. Cards in a row share one height.
+
+import 'dart:math' as math;
+
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'home_grid.dart' show homeAdaptiveColumns, homeCardCellWidth;
+
+/// One media card.
+class HomeMediaCard extends StatelessWidget {
+  /// A card for [title]; the fields mirror the 1.1 Continue watching row.
+  const HomeMediaCard({
+    super.key,
+    required this.title,
+    required this.icon,
+    this.subtitle,
+    this.badge,
+    this.duration,
+    this.dimmed = false,
+    this.onTap,
+    this.trailing,
+    this.semanticLabel,
+    this.thumbnail,
+    this.showPlay = true,
+  });
+
+  /// The media title (one line).
+  final String title;
+
+  /// The type glyph drawn on the neutral placeholder.
+  final IconData icon;
+
+  /// The footnote line (time left, host, length, or "File not found").
+  final String? subtitle;
+
+  /// The episode label (`S01E02`), drawn on the thumbnail's top corner.
+  final String? badge;
+
+  /// The length label on the thumbnail (`52:00`), or null.
+  final String? duration;
+
+  /// A missing file: the thumbnail fades and the footnote takes the error colour.
+  final bool dimmed;
+
+  /// Plays the item.
+  final VoidCallback? onTap;
+
+  /// The item's menu button, beside the title.
+  final Widget? trailing;
+
+  /// Overrides the merged semantics of the card's text.
+  final String? semanticLabel;
+
+  /// The thumbnail image (filling the 16:9 frame); null draws the neutral placeholder.
+  final Widget? thumbnail;
+
+  /// Whether the play disc sits on the thumbnail (media); off for projects and documents.
+  final bool showPlay;
+
+  @override
+  Widget build(BuildContext context) {
+    final frame = AspectRatio(
+      aspectRatio: 16 / 9,
+      // Flush with the card's top edges and unrounded: the card's own corners
+      // clip it.
+      child: ClipRect(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Opacity(
+              opacity: dimmed ? 0.45 : 1,
+              child: thumbnail ?? HomeMediaPlaceholder(icon: icon),
+            ),
+            // The play triangle only over a real frame, with no disc behind it;
+            // without a frame the placeholder's own video icon already says what it is, and a
+            // second triangle on top of it collided with its frame.
+            if (!dimmed && showPlay && thumbnail != null)
+              const Center(child: DovoIcon(DovoIcons.play, size: DovoIconSizes.xl, color: DovoColors.textPrimary)),
+            if (badge case final badge?) PositionedDirectional(top: 6, start: 6, child: _ThumbLabel(badge)),
+            if (duration case final duration?)
+              PositionedDirectional(bottom: 6, end: 6, child: _ThumbLabel(duration)),
+          ],
+        ),
+      ),
+    );
+    final text = Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(9, 6, 5, 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: DovoTextStyles.subhead.copyWith(
+                    fontWeight: FontWeight.w500,
+                    height: 20 / 15,
+                    color: dimmed ? DovoColors.textSecondary : DovoColors.textPrimary,
+                  ),
+                ),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: DovoTextStyles.footnote.copyWith(
+                      height: 16 / 13,
+                      color: dimmed ? DovoColors.errorLight : DovoColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (trailing != null) trailing!,
+        ],
+      ),
+    );
+    return DovoPressable.builder(
+      onTap: onTap,
+      semanticLabel: semanticLabel,
+      isButton: onTap != null,
+      // The thumbnail runs to the card's outer edge on every side: the card's
+      // hairline is painted behind the content without insetting it, so it only shows around the
+      // text below the thumbnail.
+      builder: (context, state) => DecoratedBox(
+        // Keyboard focus only; drawn on the card's own edge so a row never clips it.
+        position: DecorationPosition.foreground,
+        decoration: DovoDepth.focusRing(focused: state.focused, borderRadius: DovoRadius.mediaAll),
+        child: DecoratedBox(
+          decoration: DovoDepth.card(borderRadius: DovoRadius.mediaAll),
+          child: ClipPath(
+            clipper: ShapeBorderClipper(shape: DovoDepth.shape(DovoRadius.mediaAll)),
+            // In a grid or a row the card can be taller than its lines (room for the More
+            // button's target): the details sit centred under the picture, not pinned to it.
+            child: DovoCardBody(picture: frame, details: text),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The neutral thumbnail placeholder: a `#1C1C1E` tile with a centred type glyph.
+class HomeMediaPlaceholder extends StatelessWidget {
+  /// A placeholder showing [icon] at [iconSize] (defaults to [DovoIconSizes.lg], 20 pt).
+  const HomeMediaPlaceholder({super.key, required this.icon, this.iconSize = DovoIconSizes.lg});
+
+  /// The type glyph.
+  final IconData icon;
+
+  /// The glyph size.
+  final double iconSize;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+        color: DovoColors.mediaPlaceholder,
+        child: Center(child: DovoIcon(icon, size: iconSize, color: DovoColors.textSecondary)),
+      );
+}
+
+/// The height of a [HomeMediaCard] [width] wide with a footnote line in [context] (its text
+/// scale and pointer kind): the 5 pt padding inside the hairline, the 16:9 thumbnail and the two
+/// text lines, or the More button's target when [menu] is set and taller. Grids give every card
+/// this height, so the cards of a row are always equal.
+double homeMediaCardExtent(double width, BuildContext context, {bool menu = true}) {
+  final scaler = MediaQuery.textScalerOf(context);
+  const inset = 0.0;
+  final thumb = width * 9 / 16;
+  final text = scaler.scale(20) + 2 + scaler.scale(16);
+  final button = menu ? (context.isTouchPlatform ? DovoSpacing.minTapTarget : 40.0) : 0.0;
+  return (inset + thumb + 6 + math.max(text, button) + 6 + 1).ceilToDouble();
+}
+
+/// A duration or episode label on a thumbnail: black 55 %, radius 5.
+class _ThumbLabel extends StatelessWidget {
+  const _ThumbLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+        decoration: const ShapeDecoration(
+          color: Color(0x8C000000),
+          shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.all(Radius.circular(5))),
+        ),
+        child: Text(text, maxLines: 1, style: DovoTextStyles.captionStrong.copyWith(fontSize: 11, height: 1.3)),
+      );
+}
+
+/// The gap between media cards.
+const double homeMediaCardGap = 10;
+
+/// The width of a card in a horizontal row [width] wide: the Videos tab's card, one cell of its
+/// grid at this width (2 / 4 / 6 columns).
+double homeMediaCardWidth(double width) {
+  if (!width.isFinite || width <= 0) return 180;
+  // The Videos tab's card size: the same columns as its grid at this width.
+  return homeCardCellWidth(width, homeAdaptiveColumns(width));
+}
+
+/// Continue watching collapsed: one horizontal, scrollable row of equal-height cards. The row is
+/// clipped to its column at the sides (it never paints under a neighbouring column) but not above
+/// or below, so a card's focus ring is never cut.
+class HomeMediaCardRow extends StatelessWidget {
+  /// A row of [children] (usually [HomeMediaCard]s).
+  const HomeMediaCardRow({super.key, required this.children});
+
+  /// The cards.
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final cardWidth = homeMediaCardWidth(constraints.maxWidth);
+        return ClipRect(
+          clipper: const _SidesClipper(),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = 0; i < children.length; i++) ...[
+                    if (i > 0) const SizedBox(width: homeMediaCardGap),
+                    SizedBox(width: cardWidth, child: children[i]),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Clips at the left and right edges only, with room above and below for focus rings.
+class _SidesClipper extends CustomClipper<Rect> {
+  const _SidesClipper();
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(0, -DovoSpacing.sm, size.width, size.height + DovoSpacing.sm);
+
+  @override
+  bool shouldReclip(_SidesClipper oldClipper) => false;
+}

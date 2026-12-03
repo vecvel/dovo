@@ -1,0 +1,40 @@
+#!/bin/bash
+# Writes fuzz_targets/*.rs and the [[bin]] list in Cargo.toml: one target per entry of
+# READER_TARGETS and DECODER_TARGETS in src/lib.rs and of KERNEL_TARGETS in src/kernels/mod.rs.
+# Run after adding an entry there.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+rm -f fuzz_targets/*.rs
+mkdir -p fuzz_targets
+
+target() { # name harness-function
+  cat > "fuzz_targets/$1.rs" <<EOF
+#![no_main]
+
+use libfuzzer_sys::fuzz_target;
+
+fuzz_target!(|data: &[u8]| {
+    dovo_core_fuzz::$2("$1", data);
+});
+EOF
+}
+
+for t in $(grep -oE '^    "reader_[a-z0-9_]+",' src/lib.rs | cut -d'"' -f2); do
+  target "$t" fuzz_reader
+done
+for t in $(grep -oE 'name: "(audio|video)_[a-z0-9_]+"' src/lib.rs | cut -d'"' -f2); do
+  target "$t" fuzz_decoder
+done
+for t in $(grep -oE '^    \("kernel_[a-z0-9_]+",' src/kernels/mod.rs | cut -d'"' -f2); do
+  target "$t" fuzz_kernel
+done
+
+# Cargo.toml: everything up to the marker stays, the [[bin]] list after it is rewritten.
+sed -i '' '/^# Targets (gen-targets.sh)/,$d' Cargo.toml
+echo '# Targets (gen-targets.sh)' >> Cargo.toml
+for f in fuzz_targets/*.rs; do
+  n=$(basename "$f" .rs)
+  printf '\n[[bin]]\nname = "%s"\npath = "fuzz_targets/%s.rs"\nrequired-features = ["libfuzzer-sys"]\ntest = false\ndoc = false\nbench = false\n' "$n" "$n" >> Cargo.toml
+done
+echo "$(ls fuzz_targets | wc -l | tr -d ' ') targets"

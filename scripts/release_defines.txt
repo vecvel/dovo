@@ -1,0 +1,6 @@
+# The --dart-define switches of the iOS release build and the phone build, one per line.
+DOVO_NATIVE_ENGINE=true
+DOVO_EDITOR=true
+DOVO_AUTO_CAPTIONS=true
+DOVO_WIFI_SHARE=true
+DOVO_SPEAKER_CARE=true

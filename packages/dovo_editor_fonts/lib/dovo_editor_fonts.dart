@@ -1,0 +1,8 @@
+// The assets-only content-font package: the curated OFL-1.1 families for user
+// text (overlays, subtitles), their stable ids and their licences. UI chrome stays Figtree from
+// dovo_ui_kit.
+
+library;
+
+export 'src/bundled_fonts.g.dart';
+export 'src/content_fonts.dart';

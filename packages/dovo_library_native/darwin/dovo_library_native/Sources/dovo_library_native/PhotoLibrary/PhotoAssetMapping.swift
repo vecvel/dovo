@@ -1,0 +1,1 @@
+../../../../Classes/PhotoLibrary/PhotoAssetMapping.swift

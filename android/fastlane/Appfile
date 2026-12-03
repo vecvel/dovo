@@ -1,0 +1,2 @@
+package_name("com.vecvel.dovo")
+json_key_file(ENV["PLAY_JSON_KEY_PATH"])

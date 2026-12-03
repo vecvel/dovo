@@ -1,0 +1,20 @@
+{
+  "status": 200,
+  "body": {
+    "candidates": [
+      {
+        "content": {
+          "role": "model"
+        },
+        "finishReason": "MAX_TOKENS",
+        "index": 0
+      }
+    ],
+    "usageMetadata": {
+      "promptTokenCount": 198,
+      "totalTokenCount": 998,
+      "thoughtsTokenCount": 800
+    },
+    "modelVersion": "gemini-2.5-pro"
+  }
+}

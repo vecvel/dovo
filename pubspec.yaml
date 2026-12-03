@@ -1,0 +1,101 @@
+name: dovo
+description: "Dovo - All-in-one cross-platform media player, native camera, and unified photo & video editor."
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+  flutter: ">=3.10.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^3.5.0
+  go_router: ^18.1.4
+  shared_preferences: ^2.2.3
+
+  # Internal Modular Packages
+  dovo_domain:
+    path: packages/dovo_domain
+  dovo_player:
+    path: packages/dovo_player
+  dovo_player_mpv:
+    path: packages/dovo_player_mpv
+  dovo_data:
+    path: packages/dovo_data
+  dovo_ui_kit:
+    path: packages/dovo_ui_kit
+  dovo_platform:
+    path: packages/dovo_platform
+  dovo_features:
+    path: packages/dovo_features
+  dovo_editor:
+    path: packages/dovo_editor
+  dovo_editor_engine:
+    path: packages/dovo_editor_engine
+  dovo_editor_engine_api:
+    path: packages/dovo_editor_engine_api
+  # Auto captions: the app root builds TranscriptionServiceImpl and feeds its governor
+  # from the dovo_whisper device channel.
+  dovo_transcription:
+    path: packages/dovo_transcription
+  dovo_whisper:
+    path: packages/dovo_whisper
+  # Files & Media Home (S2-W, ARCH v1.2 §4.1): the app root opens the library store and adapts the
+  # native plugin's backup flag (lib/wiring/files_home_wiring.dart).
+  dovo_library:
+    path: packages/dovo_library
+  dovo_library_native:
+    path: packages/dovo_library_native
+  # Documents (S3-W, ARCH v1.2 §4.1): the app root registers the native viewers with the viewer
+  # router (lib/wiring/documents_wiring.dart). dovo_features may not import dovo_pdf (rule 23).
+  dovo_documents:
+    path: packages/dovo_documents
+  dovo_pdf:
+    path: packages/dovo_pdf
+  # Link videos: background downloads of direct video
+  # links on iOS (URLSession background session, NWPathMonitor); only lib/wiring/ imports it (rule D).
+  dovo_downloads:
+    path: packages/dovo_downloads
+  # Pure-Dart SQLite FFI bindings over each platform's OS SQLite (and Dovo's Android build).
+  dovo_sqlite:
+    path: packages/dovo_sqlite
+  # Android-only native SQLite compiled from official public-domain amalgamation (FTS5 + 16 KB aligned).
+  dovo_sqlite_android:
+    path: packages/dovo_sqlite_android
+
+  # Native libraries for media_kit (the app must carry these; dovo_player and dovo_features
+  # depend on media_kit and media_kit_video themselves).
+  # Not media_kit_libs_video: that bundle carries libmpv for iOS too, and the iOS app plays with
+  # Dovo's own native engine. Without libmpv on iOS,
+  # media_kit_video builds its iOS stub and the app links no FFmpeg or libmpv there.
+  media_kit_libs_android_video: ^1.3.8
+  media_kit_libs_macos_video: ^1.1.4
+  media_kit_libs_windows_video: ^1.0.11
+  media_kit_libs_linux: ^1.2.1
+
+  # Platform & Hardware Integration
+  material_ui: ^1.11.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  # Test fakes of the editor (FakeEditorEngine, MemoryStoreFs) for the route tests.
+  dovo_editor_core:
+    path: packages/dovo_editor_core
+  flutter_lints: ^6.0.0
+
+dependency_overrides:
+  # media_kit_video 2.0.1 on pub.dev predates its upstream Swift Package Manager manifest; pin to
+  # upstream main until an official pub.dev release ships Package.swift.
+  media_kit_video:
+    git:
+      url: https://github.com/media-kit/media-kit.git
+      path: media_kit_video
+      ref: 16ea5564266ae7e6a53df62c6cff4ba69e9288d9
+
+flutter:
+  uses-material-design: true

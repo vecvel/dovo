@@ -1,0 +1,320 @@
+// The deferred items of the Home redesign:
+// * the large title: the bar and the search row stay pinned and the "Dovo" title keeps
+//   its size while the content scrolls (owner 2026-11-22: the header no longer shrinks, with or
+//   without Reduce Motion); one "Dovo" header for screen readers throughout;
+// * the Recent projects section and the Projects screen its See all opens, editor
+//   only;
+// * the §10.4 grids' column counts at 320 / 820 / 1280 pt;
+// * the empty-state rule: every content type counts, so a library of photos alone isn't "empty".
+
+import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/library/home/photos_tray.dart';
+import 'package:dovo_features/src/library/photos/photo_grid_item.dart';
+import 'package:dovo_features/src/library/photos/photo_masonry_layout.dart';
+import 'package:dovo_features/src/library/photos/photos_tab_providers.dart';
+import 'package:dovo_features/src/library/sources/desktop_photos_source.dart';
+import 'package:dovo_features/src/library/sources/system_photos_source.dart';
+import 'package:dovo_features/src/library/tabs/documents_tab.dart' show documentsTabColumns;
+import 'package:dovo_features/src/library/library_widgets.dart' show dovoLibraryInsets;
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../library_test_utils.dart';
+import '../photos_tab/photo_masonry_layout_test.dart' show synthetic;
+import 'home_shell_support.dart';
+
+final DateTime _now = DateTime(2026, 10, 29, 12);
+
+List<HomeProject> _projects(int count) => [
+      for (var i = 0; i < count; i++)
+        HomeProject(id: 'p$i', name: 'Project $i', updatedAt: _now.subtract(Duration(hours: 2 + i * 30))),
+    ];
+
+List<Override> _photoOverrides(List<PhotoGridItem> photos) => [
+      dovoPhotoItemsProvider.overrideWithValue(photos),
+      systemPhotoLibraryProvider.overrideWithValue(null),
+      systemPhotosControllerProvider.overrideWith(() => SystemPhotosController(library: null, platform: null)),
+      desktopRootResolverProvider.overrideWithValue(null),
+    ];
+
+/// The Home with the editor's project slots wired as the app does where the editor runs.
+Widget _home({
+  HomeCallbacks callbacks = HomeCallbacks.none,
+  HomeTabSlots slots = HomeTabSlots.none,
+  bool reduceMotion = false,
+}) {
+  final home = DovoHomeScreen(
+    onOpenPlayer: () {},
+    onOpenFolder: (_) {},
+    onOpenVideoPlaylist: (_) {},
+    onOpenSettings: () {},
+    callbacks: callbacks,
+    tabSlots: slots,
+  );
+  if (!reduceMotion) return home;
+  return Builder(
+    builder: (context) => MediaQuery(data: MediaQuery.of(context).copyWith(disableAnimations: true), child: home),
+  );
+}
+
+Future<LibraryTestEnv> _pump(
+  WidgetTester tester,
+  Widget home, {
+  Size size = const Size(402, 600),
+  double textScale = 1.0,
+  bool seed = true,
+  List<Override> overrides = const [],
+}) async {
+  useSurface(tester, TestSurface(size, textScale, padding: const EdgeInsets.only(top: 20)));
+  final env = await LibraryTestEnv.create();
+  if (seed) await seedFixedLibrary(env);
+  await tester.pumpWidget(libraryTestApp(env, home, textScale: textScale, overrides: [..._photoOverrides(const []), ...overrides]));
+  await pumpFrames(tester);
+  expect(tester.takeException(), isNull);
+  return env;
+}
+
+/// Where the large title is drawn (the same place and size while the page scrolls).
+Rect _title(WidgetTester tester) => tester.getRect(find.byKey(const ValueKey('home-title')));
+
+/// Jumps [scrollable] to [offset] (below the drag slop a finger drag wouldn't scroll at all).
+Future<void> _jump(WidgetTester tester, Finder scrollable, double offset) async {
+  tester.state<ScrollableState>(scrollable).position.jumpTo(offset);
+  await tester.pump();
+}
+
+/// The title is one "Dovo" header for screen readers.
+void _expectTitleHeader(WidgetTester tester) =>
+    expect(tester.getSemantics(find.text('Dovo')), isSemantics(label: 'Dovo', isHeader: true));
+
+Finder _pageScrollable(HomeTab tab) =>
+    find.descendant(of: find.byKey(ValueKey('home-tab-page-${tab.name}')), matching: find.byType(Scrollable)).first;
+
+/// Asks the shell for the screen [destination] (a section's See all does the same).
+Future<void> _openScreen(WidgetTester tester, HomeDestination destination) async {
+  HomeDestinationRequestNotification(destination).dispatch(tester.element(find.byKey(const ValueKey('home-tab-strip'))));
+  await pumpFrames(tester, count: 8);
+}
+
+Future<void> _openTab(WidgetTester tester, HomeTab tab) async {
+  await tester.ensureVisible(find.byKey(homeTabKey(tab)));
+  await tester.pump(const Duration(milliseconds: 300));
+  await tester.tap(find.byKey(homeTabKey(tab)));
+  await pumpFrames(tester);
+}
+
+void main() {
+  group('fixed large title (§10.1, owner 2026-11-22: no shrinking header)', () {
+    testWidgets('the bar slides with the page and keeps its title; back at the top all returns', (tester) async {
+      final env = await _pump(
+        tester,
+        _home(slots: HomeTabSlots(search: (_) => const SizedBox(key: ValueKey('search-probe'), height: 44))),
+      );
+      final bar = tester.getRect(find.byKey(const ValueKey('home-top-bar')));
+      final search = tester.getRect(find.byKey(const ValueKey('home-slot-search')));
+      final title = _title(tester);
+      // Every page that scrolls lets the header leave with the content, short ones too (owner
+      // 2026-11-25; the slide itself: library_frame_scroll_test.dart); the bar never grows or shrinks.
+      await tester.drag(_pageScrollable(HomeTab.home), const Offset(0, -600));
+      await pumpFrames(tester, count: 20);
+      final moved = tester.getRect(find.byKey(const ValueKey('home-top-bar')));
+      expect(moved.top, lessThanOrEqualTo(bar.top), reason: 'it slides up, never down');
+      expect(moved.size, bar.size, reason: 'the bar keeps its size');
+      await tester.drag(_pageScrollable(HomeTab.home), const Offset(0, 1200));
+      await pumpFrames(tester, count: 20);
+      expect(tester.getRect(find.byKey(const ValueKey('home-top-bar'))), bar, reason: 'back at the top');
+      expect(tester.getRect(find.byKey(const ValueKey('home-slot-search'))), search);
+      expect(_title(tester), title);
+
+      // Switching tabs leaves the bar as it is: every tab shows the large title.
+      await _openTab(tester, HomeTab.videos);
+      await _openTab(tester, HomeTab.home);
+      expect(_title(tester), title);
+      _expectTitleHeader(tester);
+      expect(tester.takeException(), isNull);
+      await finishHome(tester, env);
+    });
+
+    testWidgets('Reduce Motion: the bar stays as it is too', (tester) async {
+      final env = await _pump(tester, _home(reduceMotion: true));
+      final title = _title(tester);
+      await _jump(tester, _pageScrollable(HomeTab.home), 2);
+      expect(_title(tester), title);
+      await finishHome(tester, env);
+    });
+
+    testWidgets('scrolled at 280 pt and text scale 1.35 without overflow', (tester) async {
+      final env = await _pump(tester, _home(), size: const Size(280, 653), textScale: 1.35);
+      await tester.drag(_pageScrollable(HomeTab.home), const Offset(0, -400));
+      await pumpFrames(tester);
+      expect(tester.takeException(), isNull);
+      await finishHome(tester, env);
+    });
+  });
+
+  group('Recent projects and the Projects screen (§10.3, §10.4)', () {
+    final opened = <String>[];
+    var created = 0;
+    var projectsOpened = 0;
+    HomeCallbacks callbacks({bool open = true}) => HomeCallbacks(
+          onOpenProjects: () => projectsOpened++,
+          onOpenProject: open ? opened.add : null,
+          onNewProject: () => created++,
+        );
+    final slots = HomeTabSlots(
+      projectsOverview: (_) => const HomeProjectsSection(),
+      projects: (_) => const HomeProjectsTab(showHeader: false),
+    );
+    List<Override> projects(int count) => [
+          homeProjectsProvider.overrideWithValue(_projects(count)),
+          homeProjectsClockProvider.overrideWithValue(() => _now),
+        ];
+
+    setUp(() {
+      opened.clear();
+      created = 0;
+    });
+
+    testWidgets('the section shows the newest two cards with See all; a card opens its project', (tester) async {
+      final env = await _pump(
+        tester,
+        _home(callbacks: callbacks(), slots: slots),
+        size: const Size(402, 2400),
+        overrides: projects(8),
+      );
+      expect(find.byKey(const ValueKey('home-projects')), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const ValueKey('home-projects')), matching: find.text('Projects')),
+          findsOneWidget);
+      expect(find.byKey(const ValueKey('home-projects-see-all')), findsOneWidget);
+      expect(homeProjectsOverviewLimit, 2);
+      expect(find.byType(HomeProjectCard), findsNWidgets(homeProjectsOverviewLimit));
+      expect(find.text('Edited 2 h ago'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(r'^Project Project 0, Edited 2 h ago')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('home-project-p1')));
+      await pumpFrames(tester);
+      expect(opened, ['p1']);
+      await finishHome(tester, env);
+    });
+
+    testWidgets('hidden without projects', (tester) async {
+      final env = await _pump(tester, _home(callbacks: callbacks(), slots: slots), overrides: projects(0));
+      expect(find.byKey(const ValueKey('home-projects')), findsNothing);
+      expect(find.byType(HomeProjectCard), findsNothing);
+      await finishHome(tester, env);
+    });
+
+    testWidgets('hidden when the editor is off (no open callback)', (tester) async {
+      final env = await _pump(tester, _home(callbacks: callbacks(open: false), slots: slots), overrides: projects(3));
+      expect(find.byKey(const ValueKey('home-projects')), findsNothing);
+      await finishHome(tester, env);
+    });
+
+    testWidgets('See all opens the Projects screen: every project, New project as the one primary button',
+        (tester) async {
+      final env = await _pump(tester, _home(callbacks: callbacks(), slots: slots), size: const Size(402, 2400), overrides: projects(3));
+      // One Projects screen: See all opens the editor's own list, not a second page.
+      await tester.tap(find.byKey(const ValueKey('home-projects-see-all')));
+      await pumpFrames(tester, count: 8);
+      expect(projectsOpened, 1);
+      expect(find.byKey(homeDestinationScreenKey(HomeDestination.projects)), findsNothing);
+      await finishHome(tester, env);
+    });
+  });
+
+  group('§10.4 grid columns at 320 / 820 / 1280 pt', () {
+    double content(double window) => window - dovoLibraryInsets(window).horizontal;
+
+    test('All and Videos: 2 / 4 / 6; Projects: 2 / 4 / 7', () {
+      expect([for (final w in [320.0, 820.0, 1280.0]) homeAdaptiveColumns(content(w))], [2, 4, 6]);
+      // Projects follow the editor's Projects screen grid (160 pt cards, 12 pt gaps, 2–8 columns).
+      expect([for (final w in [320.0, 820.0, 1280.0]) homeProjectColumns(content(w))], [2, 4, 7]);
+    });
+
+    test('Photos: a full-width square grid of 3 / 5 / 8 at the default density', () {
+      expect([for (final w in [320.0, 820.0, 1280.0]) photoGridSquareColumns(w, photoGridDefaultDensity)], [3, 5, 8]);
+      // Density steps keep cells at a 44 pt target, two columns at least.
+      for (final w in [280.0, 320.0, 820.0, 1280.0]) {
+        for (var d = 0; d < photoGridDensityTargets.length; d++) {
+          final c = photoGridSquareColumns(w, d);
+          expect(c, greaterThanOrEqualTo(2));
+          expect((w - 2 * (c - 1)) / c, greaterThanOrEqualTo(44));
+        }
+      }
+    });
+
+    test('Documents: a grouped list on phones, 2-up from tablets', () {
+      expect([for (final w in [320.0, 820.0, 1280.0]) documentsTabColumns(content(w))], [1, 2, 2]);
+    });
+
+    for (final (width, columns) in [(320.0, 2), (820.0, 4), (1280.0, 7)]) {
+      testWidgets('${width.toInt()} pt Projects screen: $columns cards a row, equal heights, no overflow', (tester) async {
+        final env = await _pump(
+          tester,
+          _home(callbacks: HomeCallbacks(onOpenProjects: () {}, onOpenProject: (_) {}), slots: HomeTabSlots(projects: (_) => const HomeProjectsTab(showHeader: false))),
+          size: Size(width, 1600),
+          overrides: [homeProjectsProvider.overrideWithValue(_projects(7)), homeProjectsClockProvider.overrideWithValue(() => _now)],
+        );
+        await _openScreen(tester, HomeDestination.projects);
+        final cards = [for (final e in find.byType(HomeProjectCard).evaluate()) tester.getRect(find.byWidget(e.widget))];
+        final first = cards.where((c) => c.top == cards.first.top).toList();
+        expect(first, hasLength(columns));
+        for (final c in first) {
+          expect(c.height, moreOrLessEquals(first.first.height));
+        }
+        expect(tester.takeException(), isNull);
+        await finishHome(tester, env);
+      });
+    }
+  });
+
+  group('empty state: every content type counts', () {
+    testWidgets('nothing at all: one empty state', (tester) async {
+      final env = await _pump(tester, _home(), seed: false);
+      expect(find.byKey(const ValueKey('home-empty-state')), findsOneWidget);
+      await finishHome(tester, env);
+    });
+
+    testWidgets('only photos: no empty state', (tester) async {
+      final env = await _pump(
+        tester,
+        _home(slots: HomeTabSlots(photosTray: (_) => const PhotosTray())),
+        seed: false,
+        overrides: _photoOverrides(synthetic(3)),
+      );
+      expect(find.byKey(const ValueKey('home-empty-state')), findsNothing);
+      expect(find.byKey(const ValueKey('photos-tray')), findsOneWidget);
+      await finishHome(tester, env);
+    });
+
+    testWidgets('only projects: no empty state', (tester) async {
+      final env = await _pump(
+        tester,
+        _home(
+          callbacks: HomeCallbacks(onOpenProject: (_) {}),
+          slots: HomeTabSlots(projectsOverview: (_) => const HomeProjectsSection()),
+        ),
+        seed: false,
+        overrides: [homeProjectsProvider.overrideWithValue(_projects(1))],
+      );
+      expect(find.byKey(const ValueKey('home-empty-state')), findsNothing);
+      expect(find.byKey(const ValueKey('home-projects')), findsOneWidget);
+      await finishHome(tester, env);
+    });
+
+    test('the content provider counts the photos tray and projects only where their sections are', () {
+      const every = (videos: true, photosTray: true, documents: true, favourites: true, recents: true, projects: true, folders: true);
+      final none = ProviderContainer(overrides: _photoOverrides(const []));
+      addTearDown(none.dispose);
+      expect(none.read(homeOverviewHasContentProvider(every)), isFalse);
+      final photos = ProviderContainer(overrides: _photoOverrides(synthetic(1)));
+      addTearDown(photos.dispose);
+      expect(photos.read(homeOverviewHasContentProvider(every)), isTrue);
+      expect(photos.read(homeOverviewHasContentProvider((videos: true, photosTray: false, documents: true, favourites: true, recents: true, projects: true, folders: true))), isFalse);
+      final projects = ProviderContainer(overrides: [..._photoOverrides(const []), homeProjectsProvider.overrideWithValue(_projects(1))]);
+      addTearDown(projects.dispose);
+      expect(projects.read(homeOverviewHasContentProvider(every)), isTrue);
+    });
+  });
+}

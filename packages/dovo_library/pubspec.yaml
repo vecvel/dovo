@@ -1,0 +1,32 @@
+# The Files & Media Home library: item model, classifier, library.db,
+# Dovo folders, Recently deleted, import, inbox, organise, file actions and desktop discovery.
+# Pure Dart.
+#
+# Rule 20 (test/architecture/dependency_rules_test.dart): no package:flutter, no dovo_* package
+# except dovo_domain and dovo_sqlite; dependencies meta, collection, crypto, path. dart:io only under
+# lib/src/{store,import,inbox,actions,db,desktop}/. Rule 26: only lib/src/store/ and lib/src/import/
+# write under the library root.
+#
+# dovo_sqlite loads the platform SQLite directly (iOS, macOS, Windows, Linux) or Dovo's Android
+# amalgamation build (Android minSdk 24, FTS5 enabled).
+name: dovo_library
+description: Dovo library - the Files & Media Home item model, classifier, library database, Dovo folders, Recently deleted, import and file actions. Pure Dart.
+version: 1.2.0
+publish_to: 'none'
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+
+dependencies:
+  collection: ^1.18.0
+  crypto: ^3.0.3
+  meta: ^1.11.0
+  path: ^1.9.0
+  dovo_sqlite:
+    path: ../dovo_sqlite
+  dovo_domain:
+    path: ../dovo_domain
+
+dev_dependencies:
+  lints: ^5.0.0
+  test: ^1.25.0

@@ -1,0 +1,4 @@
+import 'package:dovo_editor_core/model.dart';
+
+// DovoSlider (kit) and a Slider inside a 'string' pass.
+Widget panel() => const DovoSlider(label: 'Slider');

@@ -1,0 +1,4 @@
+module DovoCore {
+  header "dovo_core.h"
+  export *
+}

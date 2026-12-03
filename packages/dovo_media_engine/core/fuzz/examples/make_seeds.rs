@@ -1,0 +1,485 @@
+//! Writes seed inputs for the fuzz targets.
+//!
+//!   make_seeds synth <out>            our own synthesized files and decoder configurations
+//!   make_seeds media <media-dir> <out> local test media: small files (or the head of larger
+//!                                      ones) for the readers, and each track's configuration
+//!                                      and first packets for the decoders
+//!
+//! Every file is tried with every reader target; the first container reader that opens it also
+//! yields the decoder seeds. Seeds land in `<out>/<target>/<hash>`.
+
+use std::collections::HashMap;
+use std::fs;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::{Path, PathBuf};
+
+use dovo_core::media::{Packet, Track};
+use dovo_core_fuzz::{
+    DECODER_TARGETS, ELEMENTARY_EXTS, OP_DTS, OP_KEYFRAME, READER_TARGETS, encode_header, encode_packet,
+    open_reader, takes_ext, variant_of,
+};
+
+/// Reader seeds: whole files up to this size, the head of larger ones.
+const READER_SEED_MAX: usize = 192 * 1024;
+/// Decoder seeds stop adding packets past this size.
+const DECODER_SEED_MAX: usize = 64 * 1024;
+/// Media files larger than this are skipped.
+const MEDIA_MAX: u64 = 32 << 20;
+/// Seeds per target and source kind, so one large folder of one format doesn't swamp a corpus.
+const SEEDS_PER_TARGET: usize = 120;
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut out = Seeds::default();
+    match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        ["synth", dir] => {
+            out.root = PathBuf::from(dir);
+            synth(&mut out);
+        }
+        ["media", media, dir] => {
+            out.root = PathBuf::from(dir);
+            let mut files = Vec::new();
+            walk(Path::new(media), &mut files);
+            files.sort();
+            for f in files {
+                let Ok(bytes) = fs::read(&f) else { continue };
+                let ext = f.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+                out.add_file(&bytes, &ext, &f.display().to_string());
+            }
+        }
+        _ => {
+            eprintln!("usage: make_seeds synth <out> | make_seeds media <media-dir> <out>");
+            std::process::exit(2);
+        }
+    }
+    let mut counts: Vec<_> = out.counts.iter().collect();
+    counts.sort();
+    for (target, n) in counts {
+        println!("{n:5}  {target}");
+    }
+    let all: Vec<&str> = READER_TARGETS.iter().copied().chain(DECODER_TARGETS.iter().map(|t| t.name)).collect();
+    let missing: Vec<&str> = all.into_iter().filter(|t| !out.counts.contains_key(*t)).collect();
+    if !missing.is_empty() {
+        println!("no seeds: {}", missing.join(" "));
+    }
+}
+
+fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(dir) else { return };
+    for e in entries.flatten() {
+        let p = e.path();
+        let Ok(meta) = e.metadata() else { continue };
+        if meta.is_dir() {
+            walk(&p, out);
+        } else if meta.len() > 0 && meta.len() <= MEDIA_MAX {
+            out.push(p);
+        }
+    }
+}
+
+#[derive(Default)]
+struct Seeds {
+    root: PathBuf,
+    counts: HashMap<String, usize>,
+}
+
+impl Seeds {
+    fn write(&mut self, target: &str, data: &[u8]) {
+        let n = self.counts.entry(target.to_string()).or_default();
+        if *n >= SEEDS_PER_TARGET {
+            return;
+        }
+        let dir = self.root.join(target);
+        fs::create_dir_all(&dir).expect("seed folder");
+        let path = dir.join(format!("{:016x}", fnv(data)));
+        if !path.exists() {
+            fs::write(path, data).expect("seed write");
+            *n += 1;
+        }
+    }
+
+    /// Adds `bytes` (a file with extension `ext`) to every reader target that opens it, and its
+    /// tracks to the decoder targets.
+    fn add_file(&mut self, bytes: &[u8], ext: &str, name: &str) {
+        let head = &bytes[..bytes.len().min(READER_SEED_MAX)];
+        let ext_byte = ELEMENTARY_EXTS.iter().position(|e| *e == ext).unwrap_or(0) as u8;
+        let mut decoded = false;
+        for &target in READER_TARGETS {
+            let input = |data: &[u8]| -> Vec<u8> {
+                if takes_ext(target) { [&[ext_byte][..], data].concat() } else { data.to_vec() }
+            };
+            let full = input(bytes);
+            let opened = catch_unwind(AssertUnwindSafe(|| {
+                let mut reader = open_reader(target, &full)?;
+                let tracks = reader.tracks().to_vec();
+                let mut packets = Vec::new();
+                if !decoded {
+                    while packets.len() < 4000 {
+                        let Some(p) = reader.next_packet() else { break };
+                        packets.push(p);
+                    }
+                }
+                Some((tracks, packets))
+            }));
+            match opened {
+                Ok(Some((tracks, packets))) => {
+                    self.write(target, &input(head));
+                    if !decoded {
+                        decoded = true;
+                        self.add_tracks(&tracks, &packets);
+                    }
+                }
+                Ok(None) => {}
+                Err(_) => eprintln!("{target} panicked reading {name}"),
+            }
+        }
+    }
+
+    fn add_tracks(&mut self, tracks: &[Track], packets: &[Packet]) {
+        for track in tracks {
+            for target in DECODER_TARGETS {
+                let Some(variant) = variant_of(target, track) else { continue };
+                let mut seed = Vec::new();
+                encode_header(&mut seed, variant, track);
+                for p in packets.iter().filter(|p| p.track == track.number) {
+                    if seed.len() + p.data.len() > DECODER_SEED_MAX && seed.len() > 64 {
+                        break;
+                    }
+                    let mut op = 0;
+                    if p.keyframe {
+                        op |= OP_KEYFRAME;
+                    }
+                    if p.dts_ns.is_some() {
+                        op |= OP_DTS;
+                    }
+                    encode_packet(&mut seed, op, &p.data);
+                }
+                self.write(target.name, &seed);
+            }
+        }
+    }
+}
+
+fn fnv(data: &[u8]) -> u64 {
+    data.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, &b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3))
+}
+
+/// A deterministic byte pattern standing in for coded data.
+fn noise(len: usize, seed: u32) -> Vec<u8> {
+    let mut x = seed.wrapping_mul(2_654_435_761).max(1);
+    (0..len)
+        .map(|_| {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            x as u8
+        })
+        .collect()
+}
+
+fn sine16(frames: usize, channels: usize) -> Vec<i16> {
+    (0..frames * channels)
+        .map(|i| ((i / channels) as f64 * 0.07).sin().mul_add(12000.0, 0.0) as i16)
+        .collect()
+}
+
+// ---------------------------------------------------------------------------------------------
+// Our own synthesized seeds
+
+fn synth(out: &mut Seeds) {
+    let pcm = sine16(512, 2);
+    let le: Vec<u8> = pcm.iter().flat_map(|s| s.to_le_bytes()).collect();
+    let be: Vec<u8> = pcm.iter().flat_map(|s| s.to_be_bytes()).collect();
+
+    out.add_file(&wav(&le, 2, 44100, 16), "wav", "synth wav");
+    out.add_file(&aiff(&be, 2, 44100, 16), "aiff", "synth aiff");
+    out.add_file(&au(&be, 2, 8000), "au", "synth au");
+    out.add_file(&dsf(2, 2_822_400, &noise(4096 * 2, 1)), "dsf", "synth dsf");
+    out.add_file(&dff(2_822_400, &noise(4096, 2)), "dff", "synth dff");
+    out.add_file(&amr(false), "amr", "synth amr");
+    out.add_file(&amr(true), "awb", "synth awb");
+    out.add_file(&tta(), "tta", "synth tta");
+    out.add_file(&wavpack(), "wv", "synth wv");
+
+    // Decoders whose configuration lives only in the track: RealAudio headers and DTS-UHD.
+    let real = |four_cc: &str, interleaver: &str, rate: u16, channels: u16, frame: u16, sub: u16, config: &[u8]| {
+        Track {
+            codec_private: Some(real_audio_header(four_cc, interleaver, rate, channels, frame, sub, config)),
+            sample_rate: rate as f64,
+            channels: channels as i64,
+            ..Track::default()
+        }
+    };
+    let configs = [
+        ("audio_ra144", "A_REAL/14_4", real("lpcJ", "Int0", 8000, 1, 20, 20, &[]), 20),
+        ("audio_ra288", "A_REAL/28_8", real("28_8", "Int4", 8000, 1, 228, 38, &[]), 38),
+        ("audio_cook", "A_REAL/COOK", real("cook", "genr", 44100, 2, 256, 256, &[1, 0, 0, 0, 0, 0, 0, 0]), 256),
+        ("audio_sipro", "A_REAL/SIPR", real("sipr", "sipr", 8000, 1, 232, 29, &[]), 29),
+        (
+            "audio_dts_uhd",
+            "A_DTS/UHD",
+            Track {
+                // 512-sample frames, one presentation, stereo mask, 48 kHz.
+                codec_private: Some(vec![0x00, 0x00, 0x00, 0x00, 0x00, 0x18, 0x00, 0x00]),
+                sample_rate: 48000.0,
+                channels: 2,
+                ..Track::default()
+            },
+            512,
+        ),
+        (
+            "audio_wmavoice",
+            "A_MS/ACM",
+            Track { codec_private: Some(wave_format(0x0a, 1, 16000, 640, &noise(46, 3))), ..Track::default() },
+            640,
+        ),
+        (
+            "audio_opus",
+            "A_OPUS",
+            Track {
+                codec_private: Some(b"OpusHead\x01\x02\x38\x01\x80\xbb\x00\x00\x00\x00\x00".to_vec()),
+                sample_rate: 48000.0,
+                channels: 2,
+                ..Track::default()
+            },
+            120,
+        ),
+    ];
+    for (target, codec_id, mut track, packet) in configs {
+        track.codec_id = codec_id.to_string();
+        track.kind = dovo_core::media::TrackKind::Audio;
+        let packets: Vec<Packet> = (0..6)
+            .map(|i| {
+                let mut data = noise(packet, i + 10);
+                if codec_id == "A_DTS/UHD" {
+                    data[..4].copy_from_slice(&[0x40, 0x41, 0x1b, 0xf2]);
+                }
+                Packet { track: 0, keyframe: true, data, ..Packet::default() }
+            })
+            .collect();
+        let before = out.counts.get(target).copied();
+        out.add_tracks(&[track], &packets);
+        assert_ne!(out.counts.get(target).copied(), before, "{target}: synthesized config not mapped");
+    }
+}
+
+fn wav(data: &[u8], channels: u16, rate: u32, bits: u16) -> Vec<u8> {
+    let mut f = b"RIFF".to_vec();
+    f.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+    f.extend_from_slice(b"WAVEfmt ");
+    f.extend_from_slice(&16u32.to_le_bytes());
+    f.extend_from_slice(&wave_format(1, channels, rate, channels * bits / 8, &[])[..16]);
+    f[34..36].copy_from_slice(&bits.to_le_bytes());
+    f.extend_from_slice(b"data");
+    f.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    f.extend_from_slice(data);
+    f
+}
+
+/// A WAVEFORMATEX with `extra` after it.
+fn wave_format(tag: u16, channels: u16, rate: u32, block_align: u16, extra: &[u8]) -> Vec<u8> {
+    let mut f = Vec::new();
+    f.extend_from_slice(&tag.to_le_bytes());
+    f.extend_from_slice(&channels.to_le_bytes());
+    f.extend_from_slice(&rate.to_le_bytes());
+    f.extend_from_slice(&(rate * block_align as u32).to_le_bytes());
+    f.extend_from_slice(&block_align.to_le_bytes());
+    f.extend_from_slice(&16u16.to_le_bytes());
+    f.extend_from_slice(&(extra.len() as u16).to_le_bytes());
+    f.extend_from_slice(extra);
+    f
+}
+
+fn aiff(data: &[u8], channels: u16, rate: u32, bits: u16) -> Vec<u8> {
+    let frames = data.len() as u32 / (channels as u32 * bits as u32 / 8);
+    let mut comm = Vec::new();
+    comm.extend_from_slice(&channels.to_be_bytes());
+    comm.extend_from_slice(&frames.to_be_bytes());
+    comm.extend_from_slice(&bits.to_be_bytes());
+    // 80-bit extended sample rate.
+    let exponent = 16383 + 31 - rate.leading_zeros() as u16;
+    comm.extend_from_slice(&exponent.to_be_bytes());
+    comm.extend_from_slice(&((rate as u64) << (rate.leading_zeros() + 32)).to_be_bytes());
+    let mut ssnd = vec![0u8; 8];
+    ssnd.extend_from_slice(data);
+    let mut body = b"AIFF".to_vec();
+    for (id, chunk) in [(b"COMM", comm), (b"SSND", ssnd)] {
+        body.extend_from_slice(id);
+        body.extend_from_slice(&(chunk.len() as u32).to_be_bytes());
+        body.extend_from_slice(&chunk);
+    }
+    let mut f = b"FORM".to_vec();
+    f.extend_from_slice(&(body.len() as u32).to_be_bytes());
+    f.extend_from_slice(&body);
+    f
+}
+
+fn au(data: &[u8], channels: u32, rate: u32) -> Vec<u8> {
+    let mut f = b".snd".to_vec();
+    for v in [24, data.len() as u32, 3, rate, channels] {
+        f.extend_from_slice(&v.to_be_bytes());
+    }
+    f.extend_from_slice(data);
+    f
+}
+
+fn dsf(channels: u32, rate: u32, data: &[u8]) -> Vec<u8> {
+    let block = 4096u32;
+    let mut f = b"DSD ".to_vec();
+    f.extend_from_slice(&28u64.to_le_bytes());
+    f.extend_from_slice(&0u64.to_le_bytes());
+    f.extend_from_slice(&0u64.to_le_bytes());
+    f.extend_from_slice(b"fmt ");
+    f.extend_from_slice(&52u64.to_le_bytes());
+    for v in [1u32, 0, 2, channels, rate, 1] {
+        f.extend_from_slice(&v.to_le_bytes());
+    }
+    f.extend_from_slice(&((data.len() as u64 / channels as u64) * 8).to_le_bytes());
+    f.extend_from_slice(&block.to_le_bytes());
+    f.extend_from_slice(&0u32.to_le_bytes());
+    f.extend_from_slice(b"data");
+    f.extend_from_slice(&(12 + data.len() as u64).to_le_bytes());
+    f.extend_from_slice(data);
+    let total = f.len() as u64;
+    f[12..20].copy_from_slice(&total.to_le_bytes());
+    f
+}
+
+fn iff_chunk(id: &[u8; 4], body: &[u8]) -> Vec<u8> {
+    let mut c = id.to_vec();
+    c.extend_from_slice(&(body.len() as u64).to_be_bytes());
+    c.extend_from_slice(body);
+    if body.len() % 2 == 1 {
+        c.push(0);
+    }
+    c
+}
+
+fn dff(rate: u32, data: &[u8]) -> Vec<u8> {
+    let mut prop = b"SND ".to_vec();
+    prop.extend(iff_chunk(b"FS  ", &rate.to_be_bytes()));
+    prop.extend(iff_chunk(b"CHNL", &[0, 2, b'S', b'L', b'F', b'T', b'S', b'R', b'G', b'T']));
+    prop.extend(iff_chunk(b"CMPR", b"DSD \x0enot compressed\x00"));
+    let mut form = b"DSD ".to_vec();
+    form.extend(iff_chunk(b"FVER", &0x0105_0000u32.to_be_bytes()));
+    form.extend(iff_chunk(b"PROP", &prop));
+    form.extend(iff_chunk(b"DSD ", data));
+    iff_chunk(b"FRM8", &form)
+}
+
+/// AMR storage: the magic, then frames with a mode byte and the mode's payload size.
+fn amr(wideband: bool) -> Vec<u8> {
+    let (magic, sizes): (&[u8], &[usize]) = if wideband {
+        (b"#!AMR-WB\n", &[17, 23, 32, 36, 40, 46, 50, 58, 60])
+    } else {
+        (b"#!AMR\n", &[12, 13, 15, 17, 19, 20, 26, 31])
+    };
+    let mut f = magic.to_vec();
+    for i in 0..24usize {
+        let mode = i % sizes.len();
+        f.push(((mode as u8) << 3) | 0x04);
+        f.extend(noise(sizes[mode], i as u32));
+        if i % 7 == 6 {
+            f.push(0x7c); // no data
+        }
+    }
+    f
+}
+
+fn crc32(data: &[u8]) -> u32 {
+    !data.iter().fold(!0u32, |crc, &b| {
+        (0..8).fold(crc ^ b as u32, |c, _| if c & 1 != 0 { (c >> 1) ^ 0xedb8_8320 } else { c >> 1 })
+    })
+}
+
+/// A TTA1 file: header, seek table, and frames of coded bytes.
+fn tta() -> Vec<u8> {
+    let (rate, channels, samples) = (8000u32, 1u16, 8000u32 * 3);
+    let mut f = b"TTA1".to_vec();
+    f.extend_from_slice(&1u16.to_le_bytes());
+    f.extend_from_slice(&channels.to_le_bytes());
+    f.extend_from_slice(&16u16.to_le_bytes());
+    f.extend_from_slice(&rate.to_le_bytes());
+    f.extend_from_slice(&samples.to_le_bytes());
+    let crc = crc32(&f);
+    f.extend_from_slice(&crc.to_le_bytes());
+    // Frames are 256/245 seconds long: three frames here.
+    let frames: Vec<Vec<u8>> = (0..3).map(|i| {
+        let mut b = noise(600, 20 + i);
+        let crc = crc32(&b);
+        b.extend_from_slice(&crc.to_le_bytes());
+        b
+    }).collect();
+    let mut table = Vec::new();
+    for fr in &frames {
+        table.extend_from_slice(&(fr.len() as u32).to_le_bytes());
+    }
+    let crc = crc32(&table);
+    f.extend(table);
+    f.extend_from_slice(&crc.to_le_bytes());
+    for fr in frames {
+        f.extend(fr);
+    }
+    f
+}
+
+/// WavPack blocks: a stereo 16-bit stream with sample-rate and channel metadata.
+fn wavpack() -> Vec<u8> {
+    let mut f = Vec::new();
+    let block_samples = 1024u32;
+    for i in 0..3u32 {
+        let mut subs = Vec::new();
+        // Channel info (2 channels, front left/right) and decorrelation terms.
+        subs.extend_from_slice(&[0x0d | 0x40, 2, 2, 0x03, 0x00, 0x00]);
+        subs.extend_from_slice(&[0x02, 1, 0x11, 0x12]);
+        // Bitstream: coded bytes.
+        let bits = noise(256, 30 + i);
+        subs.push(0x0a);
+        subs.push((bits.len() / 2) as u8);
+        subs.extend(bits);
+        // 16-bit, stereo, 44.1 kHz (rate index 9), final block.
+        let flags = 1u32 | (9 << 23) | (1 << 11) | (1 << 12);
+        f.extend_from_slice(b"wvpk");
+        f.extend_from_slice(&((24 + subs.len()) as u32).to_le_bytes());
+        f.extend_from_slice(&0x0410u16.to_le_bytes());
+        f.extend_from_slice(&[0, 0]);
+        for v in [block_samples * 3, block_samples * i, block_samples, flags, 0] {
+            f.extend_from_slice(&v.to_le_bytes());
+        }
+        f.extend(subs);
+    }
+    f
+}
+
+/// A RealAudio version 4 stream header as RealMedia stores it in the codec configuration.
+fn real_audio_header(four_cc: &str, interleaver: &str, rate: u16, channels: u16, frame: u16, sub: u16, config: &[u8]) -> Vec<u8> {
+    let coded = if interleaver == "Int4" { frame / 6 * 2 } else { sub };
+    let height = if interleaver == "Int4" { 6 } else { (frame / sub).max(1) * 2 };
+    let mut h = Vec::new();
+    h.extend_from_slice(&0x2e72_61fdu32.to_be_bytes());
+    h.extend_from_slice(&4u16.to_be_bytes());
+    h.extend_from_slice(&[0, 0]);
+    h.extend_from_slice(b".ra4");
+    h.extend_from_slice(&0u32.to_be_bytes());
+    h.extend_from_slice(&4u16.to_be_bytes());
+    h.extend_from_slice(&0u32.to_be_bytes());
+    h.extend_from_slice(&0u16.to_be_bytes()); // flavor
+    h.extend_from_slice(&(coded as u32).to_be_bytes());
+    h.extend_from_slice(&[0; 12]);
+    h.extend_from_slice(&height.to_be_bytes());
+    h.extend_from_slice(&(frame * if interleaver == "Int4" { 1 } else { height / 2 }).to_be_bytes());
+    h.extend_from_slice(&sub.to_be_bytes());
+    h.extend_from_slice(&[0, 0]);
+    h.extend_from_slice(&rate.to_be_bytes());
+    h.extend_from_slice(&[0, 0]);
+    h.extend_from_slice(&16u16.to_be_bytes());
+    h.extend_from_slice(&channels.to_be_bytes());
+    for s in [interleaver, four_cc] {
+        h.push(s.len() as u8);
+        h.extend_from_slice(s.as_bytes());
+    }
+    h.extend_from_slice(&[0, 0, 0]);
+    h.extend_from_slice(&(config.len() as u32).to_be_bytes());
+    h.extend_from_slice(config);
+    h
+}

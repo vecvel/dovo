@@ -1,0 +1,10 @@
+// The public entry of lib/src/photo/codec/: the `.dvphoto` codec and migrations.
+// `photo.dart` exports this file; the files of this directory are re-exported here.
+
+/// The `.dvphoto` codec: header line, canonical body codec with repair on decode, whole documents
+/// with D-12 classification and the photo format's (empty) migration chain.
+library;
+
+export 'photo_document.dart';
+export 'photo_header.dart';
+export 'photo_json_codec.dart';

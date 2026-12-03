@@ -1,0 +1,32 @@
+{
+  "status": 200,
+  "body": {
+    "candidates": [
+      {
+        "content": {
+          "parts": [
+            {
+              "text": "{\"items\":[{\"id\":\"c1\",\"label\":\"happy\",\"confidence\":0.81},{\"id\":\"c2\",\"label\":\"neutral\",\"confidence\":0.67}]}"
+            }
+          ],
+          "role": "model"
+        },
+        "finishReason": "STOP",
+        "index": 0
+      }
+    ],
+    "usageMetadata": {
+      "promptTokenCount": 198,
+      "candidatesTokenCount": 41,
+      "totalTokenCount": 239,
+      "promptTokensDetails": [
+        {
+          "modality": "TEXT",
+          "tokenCount": 198
+        }
+      ]
+    },
+    "modelVersion": "gemini-2.5-flash",
+    "responseId": "fixture-response-0001"
+  }
+}

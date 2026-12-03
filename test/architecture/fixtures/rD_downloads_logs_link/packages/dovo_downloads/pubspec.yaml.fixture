@@ -1,0 +1,4 @@
+name: dovo_downloads
+dependencies:
+  flutter:
+    sdk: flutter
