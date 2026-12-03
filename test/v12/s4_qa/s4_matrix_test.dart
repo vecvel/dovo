@@ -14,7 +14,7 @@
 // screen; the compress sheet (presets with estimates, progress, done, not smaller, error); annotate
 // (each tool, a text selection, the text prompt, a selected mark, the discard prompt); sign (the
 // New signature sheet in Draw, Type and Import, the toolbar with saved signatures, a selected
-// signature, the saved-signatures sheet, the discard prompt); Settings › Privacy's saved
+// signature, the saved-signatures sheet, the discard prompt); Edit › Document › Saved
 // signatures. The native parts are stand-ins (PDF store, page tools, annotate and compress
 // engines, the PDFKit view); the signature store is the real file store in a temp folder.
 //
@@ -490,11 +490,15 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
   await app.settle();
 
   // The viewer.
-  await app.tab(HomeTab.documents);
-  await app.reveal(row);
-  await app.tapFinder(row);
-  await app.settle(frames: 12);
-  expect(find.byType(PdfViewer), findsOneWidget);
+  Future<void> openViewer() async {
+    await app.tab(HomeTab.documents);
+    await app.reveal(row);
+    await app.tapFinder(row);
+    await app.settle(frames: 12);
+    expect(find.byType(PdfViewer), findsOneWidget);
+  }
+
+  await openViewer();
   await check(_topBarSurface);
   await app.tapBar(tooltip: 'View options');
   await check('PDF viewer menu (Merge with…, Compress…, the actions the bar has no room for)');
@@ -606,6 +610,9 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
   await check('annotate discard prompt');
   await app.tapText('Discard');
   await app.settle();
+  // Back in annotate mode discards and closes the viewer, like the viewer's own back.
+  expect(find.byType(PdfViewer), findsNothing, reason: 'Discard closes the viewer');
+  await openViewer();
 
   // Sign (in View options when the bar has no room for it).
   await app.tapBar(key: 'pdf-viewer-sign', menu: 'Sign…');
@@ -645,8 +652,7 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
   await check('sign discard prompt');
   await app.tapText('Discard');
   await app.settle();
-  await app.tapTooltip('Back');
-  await app.settle();
+  expect(find.byType(PdfViewer), findsNothing, reason: 'Discard closes the viewer');
 
   // Edit › Document › Saved signatures (moved out of Settings › Privacy, owner 2026-11-25).
   unawaited(openEditHubSavedSignatures(appNavigatorKey.currentContext!, store));
