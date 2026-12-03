@@ -5,15 +5,15 @@
 // (`filesHomeOverrides`: HOM-17 library under Application Support, HOM-04 thumbnails, HOM-20 import
 // service, HOM-22 file actions) on the iOS Simulator:
 //
-//   1. the Home shows the S2 tabs (no Documents tab until S3);
-//   2. nested Dovo folders are created in the Folders tab (Trips › Japan);
+//   1. the Home shows its four tabs (Home, Videos, Photos, Documents);
+//   2. nested Dovo folders are created on the Folders screen (Trips › Japan);
 //   3. a photo (JPEG with EXIF) is imported "From Photos" into Japan and a video "From Files" into
-//      the Library root, then moved to Trips with the All tab's Move to…; the originals are unchanged and
+//      the Library root, then moved to Trips with "Show: All"'s Move to…; the originals are unchanged and
 //      the staged copies are gone;
 //   4. the photo opens in the photo viewer with its EXIF (File info) and is shared from there; the
 //      video opens in the player and plays;
 //   5. save out (Save to Files) and Save to Photos from the selection bar;
-//   6. both are deleted (All tab), Recently deleted lists them, the photo is restored to Japan;
+//   6. both are deleted ("Show: All"), Recently deleted lists them, the photo is restored to Japan;
 //   7. the library is closed and reopened (an app restart of the store): folders, entries and the
 //      still-deleted video persist; the video is restored to Trips; every entry's file is there;
 //   8. no HttpClient is created during the whole scenario (HttpOverrides spy, QA-103 scope).
@@ -318,7 +318,7 @@ FileEntry? _newEntryNamed(LibraryStore store, String name, Set<EntryId> before) 
 
 Set<EntryId> _entryIds(LibraryStore store) => {for (final e in store.reader.allEntries(includeTrashed: true)) e.id};
 
-/// Creates a folder named [name] under [parent] through the Folders tab's [newKey] button and
+/// Creates a folder named [name] under [parent] through the Folders screen's [newKey] button and
 /// returns the folder that was not there before (on a used install the writer names it
 /// "Trips (2)").
 Future<LibraryFolder> _createFolder(WidgetTester tester, LibraryStore store, String newKey, String name, {FolderId? parent}) async {
@@ -373,10 +373,10 @@ void main() {
     // ---- 1. Home with the S2 tabs ----
     await world.launch(tester);
     final store = world.store;
-    for (final tab in [HomeTab.home, HomeTab.videos, HomeTab.photos]) {
+    // Home, Videos, Photos and Documents: the app always shows Documents (s3DocumentsShown).
+    for (final tab in HomeTab.values) {
       expect(find.byKey(homeTabKey(tab)), findsOneWidget, reason: '${tab.name} tab');
     }
-    expect(find.byKey(homeTabKey(HomeTab.documents)), findsNothing, reason: 'Documents waits for S3');
     expect(_key('home-import'), findsOneWidget);
     _report('library at ${store.paths.root.split('/').reversed.take(2).toList().reversed.join('/')}; tabs ok');
     await E2eApp.screenshot(tester, 's2-01-home');
@@ -427,7 +427,7 @@ void main() {
     }
     _report('imported photo ${photoBytes.length} B into Trips/Japan, video ${videoBytes.length} B into the Library root; copies byte-equal; staged copies removed');
 
-    // Move the video to Trips from the All tab.
+    // Move the video to Trips from "Show: All".
     await _showAll(tester);
     await _menu(tester, _entryRow(video.id), 'Move to…');
     await E2eApp.tapKey(tester, 'file-folder-${trips.value}');

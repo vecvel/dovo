@@ -1161,7 +1161,7 @@ void main() {
       _keep('merge_all_page', _pathOf(store, allMerged), {'pages': 8, 'tokens': [..._tokens[_report]!, ..._tokens[_form]!]});
       await _settle(tester, 800);
     }
-    if (_key('library-search-cancel').hitTestable().evaluate().isNotEmpty) await E2eApp.tapKey(tester, 'library-search-cancel');
+    if (_key('library-search-close').hitTestable().evaluate().isNotEmpty) await E2eApp.tapKey(tester, 'library-search-close');
     await _settle(tester, 600);
 
     // ---- 6. Compress… ----
