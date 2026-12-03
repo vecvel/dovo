@@ -654,12 +654,11 @@ class FilesHomeState extends State<FilesHome> {
 
     return LibraryEntryActions(
       onOpen: (e) => _openEntry(context, ref, e),
-      onRename: (e) => run(FileAction.rename, e),
-      onMove: (e) => run(FileAction.moveTo, e),
       onDelete: (e) => run(FileAction.delete, e),
       onMore: (e) => unawaited(showLibraryEntryFileMenu(context, ref, e)),
       // EXTENDED: S4-FIX (FIX-S4Q-2: the All and Documents rows take part in the Home selection).
       mediaOf: (e) => _itemOf(ref, e),
+      onOpenPlayer: widget.onOpenPlayer,
     );
   }
 
@@ -716,9 +715,15 @@ class FilesHomeState extends State<FilesHome> {
                 onOpenPhoto: (photos, index) => _openPhotos(context, photos, index),
               )),
           // The Overview's Documents section (§10.3 #6); dropped with the Documents tab in S2.
-          documentsOverview: _consumer((context, ref) => HomeDocumentsSection(onOpenEntry: (e) => _openEntry(context, ref, e))),
+          documentsOverview: _consumer((context, ref) => HomeDocumentsSection(
+                onOpenEntry: (e) => _openEntry(context, ref, e),
+                actions: _rowActions(context, ref),
+              )),
           // The newest videos, so an import shows on Home before anything is played (owner 2026-12-03).
-          videosOverview: _consumer((context, ref) => HomeVideosSection(onOpenEntry: (e) => _openEntry(context, ref, e))),
+          videosOverview: _consumer((context, ref) => HomeVideosSection(
+                onOpenEntry: (e) => _openEntry(context, ref, e),
+                actions: _rowActions(context, ref),
+              )),
           favourites: _consumer((context, ref) => FavouritesRow(onOpen: (item) => _openFavourite(context, ref, item))),
           // Recents sits right under Continue watching: files (videos too), projects and
           // video playlists, newest first (owner 2026-11-27).

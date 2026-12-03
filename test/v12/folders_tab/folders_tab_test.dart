@@ -32,6 +32,13 @@ Future<void> _menu(WidgetTester tester, Finder row, String item) async {
   await tester.pumpAndSettle();
 }
 
+/// A file's [item] from its More actions… sheet (the item menu keeps Rename and Move there).
+Future<void> _moreAction(WidgetTester tester, Finder row, String item) async {
+  await _menu(tester, row, 'More actions…');
+  await tester.tap(find.text(item).last);
+  await tester.pumpAndSettle();
+}
+
 Future<void> _type(WidgetTester tester, String text, String confirm) async {
   await tester.enterText(find.byType(EditableText), text);
   await tester.pump();
@@ -159,15 +166,16 @@ void main() {
     expect(find.text('2 files'), findsOneWidget);
     final row = find.byKey(ValueKey('library-entry-${file.id.value}'));
 
-    await _menu(tester, row, 'Rename…');
+    await _moreAction(tester, row, 'Rename');
     await _type(tester, 'Roadmap.pdf', 'Rename');
     expect(lib.store.reader.entry(file.id)!.displayName, 'Roadmap.pdf');
     expect(find.descendant(of: row, matching: find.text('Roadmap.pdf')), findsOneWidget);
 
-    await _menu(tester, row, 'Move to…');
-    expect(find.byKey(const ValueKey('folder-pick-top')), findsOneWidget);
-    expect(find.byKey(const ValueKey('folder-pick-new')), findsOneWidget);
-    await tester.tap(find.byKey(ValueKey('folder-pick-${other.value}')));
+    await _moreAction(tester, row, 'Move to…');
+    // The file actions' folder picker: the Library root and New folder come with the folders.
+    expect(find.byKey(const ValueKey('file-folder-library')), findsOneWidget);
+    expect(find.byKey(const ValueKey('file-folder-new')), findsOneWidget);
+    await tester.tap(find.byKey(ValueKey('file-folder-${other.value}')));
     await tester.pumpAndSettle();
     expect(lib.store.reader.entry(file.id)!.folderId, other);
     expect(row, findsNothing);

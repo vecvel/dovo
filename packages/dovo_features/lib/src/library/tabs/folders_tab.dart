@@ -441,8 +441,6 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
     final allSelected = selectionActive && _allSelected(selectableFolders, rootEntries);
     final entryActions = LibraryEntryActions(
       onOpen: widget.onOpenEntry,
-      onRename: writable ? _actions.renameEntry : null,
-      onMove: writable ? _actions.moveEntry : null,
       onDelete: writable ? _actions.deleteEntry : null,
       onMore: widget.onMoreEntry,
       mediaOf: widget.mediaOf,
@@ -600,8 +598,6 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
     final allSelected = selectionActive && _allSelected(selectableFolders, entries);
     final entryActions = LibraryEntryActions(
       onOpen: widget.onOpenEntry,
-      onRename: writable ? _actions.renameEntry : null,
-      onMove: writable ? _actions.moveEntry : null,
       onDelete: writable ? _actions.deleteEntry : null,
       onMore: widget.onMoreEntry,
       mediaOf: widget.mediaOf,

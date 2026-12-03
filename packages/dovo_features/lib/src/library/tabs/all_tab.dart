@@ -166,8 +166,6 @@ class AllTab extends ConsumerWidget {
     final actions = this.actions;
     final cardActions = LibraryEntryActions(
       onOpen: onOpenEntry,
-      onRename: actions?.onRename,
-      onMove: actions?.onMove,
       onDelete: actions?.onDelete,
       onMore: actions?.onMore,
       mediaOf: actions?.mediaOf,
