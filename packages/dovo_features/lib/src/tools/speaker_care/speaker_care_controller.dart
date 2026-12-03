@@ -1,5 +1,5 @@
-// Runs a Speaker Care program step by step, and keeps what the screen's bottom line shows (the
-// last clean and the Auto Check scores) and the speaker's rest after a clean.
+// Runs a Speaker care program step by step, and keeps what the screen's bottom line shows (the
+// last clean and the Auto check scores) and the speaker's rest after a clean.
 
 import 'dart:async';
 
@@ -34,7 +34,7 @@ class CareRecords {
 
   final DateTime? lastCleaned;
 
-  /// The latest Auto Check score, and the one before it.
+  /// The latest Auto check score, and the one before it.
   final int? score;
   final int? previousScore;
 }
@@ -120,12 +120,12 @@ class CareCooldown extends Notifier<DateTime?> {
 
 final speakerCareCooldownProvider = NotifierProvider<CareCooldown, DateTime?>(CareCooldown.new);
 
-/// "Last cleaned today" … "Last cleaned 12 Oct", and the Auto Check score.
+/// "Last cleaned today" … "Last cleaned 12 Oct", and the Auto check score.
 String careSummary(CareRecords records, DateTime now) {
   final cleaned = records.lastCleaned;
   final cleanedText = cleaned == null ? 'Not cleaned yet' : 'Last cleaned ${_dayLabel(cleaned, now)}';
   final score = records.score;
-  final scoreText = score == null ? 'No Auto Check yet' : 'Auto Check score $score';
+  final scoreText = score == null ? 'No Auto check yet' : 'Auto check score $score';
   return '$cleanedText · $scoreText';
 }
 

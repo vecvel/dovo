@@ -47,7 +47,7 @@ abstract final class FeatureFlags {
   /// code, Watch together). Default false.
   static const bool wifiShare = bool.fromEnvironment('DOVO_WIFI_SHARE');
 
-  /// `DOVO_SPEAKER_CARE`: More › Tools › Speaker Care (clean and test the speakers and mic, iOS).
+  /// `DOVO_SPEAKER_CARE`: More › Tools › Speaker care (clean and test the speakers and mic, iOS).
   /// Default false.
   static const bool speakerCare = bool.fromEnvironment('DOVO_SPEAKER_CARE');
 

@@ -192,8 +192,9 @@ class _WifiShareSheetState extends ConsumerState<WifiShareSheet> {
               ],
             ),
           ),
+          // Notes line up with the card and the section titles (the sheet's content edge).
           Padding(
-            padding: const EdgeInsets.fromLTRB(DovoRowMetrics.inset, DovoSpacing.sm, DovoRowMetrics.inset, 0),
+            padding: const EdgeInsets.only(top: DovoSpacing.sm),
             child: Text(
                 '${share.nearbyAvailable ? WifiShareLabels.howTo : WifiShareLabels.nearbyOff} '
                 '${share.watchTogether ? WifiShareLabels.awayVideo : WifiShareLabels.awayFiles}',
@@ -239,11 +240,8 @@ class _WifiShareSheetState extends ConsumerState<WifiShareSheet> {
           ),
           DovoLibrarySectionHeader(share.watchTogether ? 'Watching' : 'Connected'),
           if (share.viewers.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: DovoRowMetrics.inset),
-              child: Text(share.watchTogether ? WifiShareLabels.nobody : WifiShareLabels.nobodyConnected,
-                  key: const ValueKey('wifi-share-nobody'), style: DovoTextStyles.bodySecondary),
-            )
+            Text(share.watchTogether ? WifiShareLabels.nobody : WifiShareLabels.nobodyConnected,
+                key: const ValueKey('wifi-share-nobody'), style: DovoTextStyles.bodySecondary)
           else
             DovoGroupedList(
               children: [

@@ -61,7 +61,7 @@ class DovoSettingsScreen extends StatelessWidget {
   /// null for the top of the screen.
   final SettingsSectionSlot? initialSection;
 
-  /// Lists Speaker Care with the tools (iOS builds with the tool).
+  /// Lists Speaker care with the tools (iOS builds with the tool).
   final bool showSpeakerCare;
 
   @override
@@ -122,7 +122,7 @@ class DovoSettingsScreen extends StatelessWidget {
                       if (showSpeakerCare)
                         _row(
                           SettingsDestination.speakerCare,
-                          'Speaker Care',
+                          'Speaker care',
                           'Clean and test your speakers and mic',
                           DovoIcons.speaker,
                         ),

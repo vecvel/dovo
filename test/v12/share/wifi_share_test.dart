@@ -748,6 +748,39 @@ void main() {
   });
 
   group('share sheet & top-bar Wi-Fi button', () {
+    testWidgets('the sheet\'s notes line up with its cards and section titles', (tester) async {
+      final navKey = GlobalKey<NavigatorState>();
+      late WidgetRef capturedRef;
+      await tester.pumpWidget(ProviderScope(
+        overrides: [...env.overrides, wifiSharePortProvider.overrideWithValue(port)],
+        child: MaterialApp(
+          navigatorKey: navKey,
+          theme: DovoTheme.darkTheme,
+          home: Consumer(builder: (context, ref, _) {
+            capturedRef = ref;
+            return const Scaffold();
+          }),
+        ),
+      ));
+      await capturedRef.read(wifiShareProvider.notifier).startItems(const [
+        WifiShareItem(path: '/p/Still.jpg', name: 'Still.jpg', kind: SharedKind.photo),
+      ]);
+      unawaited(openActiveWifiShareSheet(navKey.currentContext!));
+      await pumpFrames(tester);
+      final card = tester.getTopLeft(find.byType(DovoSurface).first).dx;
+      final note = find.textContaining(WifiShareLabels.howTo);
+      expect(tester.getTopLeft(note).dx, card, reason: 'the note under the code card');
+      final nobody = find.byKey(const ValueKey('wifi-share-nobody'));
+      await tester.ensureVisible(nobody);
+      await pumpFrames(tester);
+      expect(tester.getTopLeft(nobody).dx, card, reason: '"No one has opened it yet."');
+      expect(tester.getTopLeft(find.text('Connected')).dx, card, reason: 'its section title');
+      expect(tester.takeException(), isNull);
+      // Close it: only one share sheet opens at a time, app-wide.
+      navKey.currentState!.pop();
+      await pumpFrames(tester);
+    });
+
     testWidgets('Library shows active Wi-Fi button left of Import without pill or duplicate sheets', (tester) async {
       FeatureFlags.debugWifiShareOverride = true;
       addTearDown(() => FeatureFlags.debugWifiShareOverride = null);
