@@ -29,28 +29,26 @@ fn cook_codes() -> &'static CookTablesCache {
     })
 }
 
-/// Signs of the noise-filled coefficients: the top bit of the additive lagged-Fibonacci sequence
-/// `x[n] = x[n - 55] + x[n - 24]` (mod 2^32), one word per noise coefficient, shared by every
-/// channel and group in decode order, starting from [`COOK_NOISE_SEED`].
+/// Signs of the noise-filled coefficients, which the bitstream leaves to the decoder: the top bit of
+/// a linear congruential sequence restarted from a hash of each frame's bytes, so a frame's output
+/// depends only on the stream and decoding after a seek reproduces decoding from the start.
 struct NoiseSigns {
-    lags: [u32; 55],
-    at: usize,
+    state: u32,
+    /// Noise fill on (off only in tests that compare the coded spectrum alone).
+    on: bool,
 }
 
 impl NoiseSigns {
-    fn new() -> Self {
-        Self { lags: COOK_NOISE_SEED, at: 0 }
+    /// Restarts the sequence for `frame`.
+    fn seed(&mut self, frame: &[u8]) {
+        self.state = frame.iter().fold(0x811C_9DC5u32, |h, &b| (h ^ b as u32).wrapping_mul(0x0100_0193));
     }
 
     /// Whether the next noise coefficient is negative.
     #[inline]
     fn negative(&mut self) -> bool {
-        // `lags[at]` holds x[n - 55]; x[n - 24] sits 31 slots further round the ring.
-        let short = if self.at >= 24 { self.at - 24 } else { self.at + 31 };
-        let x = self.lags[self.at].wrapping_add(self.lags[short]);
-        self.lags[self.at] = x;
-        self.at = if self.at == 54 { 0 } else { self.at + 1 };
-        x < 0x8000_0000
+        self.state = self.state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        self.state & 0x8000_0000 == 0
     }
 }
 
@@ -254,7 +252,7 @@ impl CookDecoder {
             window,
             smooth_gains,
             frames_to_skip: 2,
-            noise: NoiseSigns::new(),
+            noise: NoiseSigns { state: 0, on: true },
             coefficients: [[0.0; 1060]; 2],
             joint_buf: [0.0; 1060],
             time_buffer: vec![0.0; 2 * spc],
@@ -300,6 +298,7 @@ impl CookDecoder {
     }
 
     fn decode_frame(&mut self, frame: &[u8]) -> bool {
+        self.noise.seed(frame);
         let n_groups = self.groups.len();
         let mut sizes = [0usize; 5];
         sizes[0] = self.frame_bytes;
@@ -495,6 +494,15 @@ impl CookDecoder {
     }
 }
 
+#[cfg(test)]
+impl CookDecoder {
+    /// The decoder with its noise fill silenced: the coded spectrum alone.
+    pub fn without_noise(mut self) -> Self {
+        self.noise.on = false;
+        self
+    }
+}
+
 impl AudioDecoder for CookDecoder {
     fn sample_rate(&self) -> f64 {
         self.sample_rate
@@ -531,7 +539,6 @@ impl AudioDecoder for CookDecoder {
     }
     fn reset(&mut self) {
         self.frames_to_skip = 2;
-        self.noise = NoiseSigns::new();
         for g in &mut self.groups {
             for ov in &mut g.overlap {
                 ov.fill(0.0);
@@ -615,7 +622,7 @@ fn decode_spectrum(
                 let val = COOK_CENTROIDS[cat][index[j]];
                 if sign[j] { -val } else { val }
             } else {
-                let val = COOK_NOISE_LEVEL[cat];
+                let val = if noise.on { COOK_NOISE_LEVEL[cat] } else { 0.0 };
                 if noise.negative() { -val } else { val }
             };
             out[base + j] = v * scale;
