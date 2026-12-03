@@ -1,0 +1,14 @@
+name: dovo_library
+dependencies:
+  flutter:
+    sdk: flutter
+  collection: ^1.18.0
+  crypto: ^3.0.3
+  meta: ^1.11.0
+  dovo_data:
+    path: ../dovo_data
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  test: ^1.25.0
+  pigeon: ^29.0.0

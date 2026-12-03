@@ -21,7 +21,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:dovo_data/domain.dart';
 import 'package:dovo_player/dovo_player.dart';
-import 'package:dovo_library_native/dovo_library_native.dart'
+import 'package:dovo_library/native.dart'
     show NativeThumbnailFormat, NativeThumbnailMode, ThumbnailGenerator;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

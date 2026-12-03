@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # OWNER: INT-101
 # v12-flutter CI job, documents leg (BUILD_PLAN v1.2 INT-101; ARCH v1.2 §12): analyze (--fatal-infos)
-# and test dovo_documents and dovo_library_native (Dart side; native tests run
-# in the ios job and on the Android lane), analyze dovo_features (it gains the library, native,
-# documents and search dependencies), then run the root architecture test and the 1.2.0 root tests
-# under test/v12/.
+# and test dovo_documents (Dart side; native tests run in the ios job and on the Android lane),
+# analyze dovo_features (it gains the library and documents dependencies), then run the root
+# architecture test and the 1.2.0 root tests under test/v12/. dovo_library is library.sh's.
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
@@ -13,7 +12,7 @@ in_ci="${GITHUB_ACTIONS:-false}"
 group() { if [ "$in_ci" = "true" ]; then echo "::group::$1"; else echo "== $1"; fi; }
 endgroup() { if [ "$in_ci" = "true" ]; then echo "::endgroup::"; fi; }
 
-for pkg in dovo_library_native dovo_documents; do
+for pkg in dovo_documents; do
   dir="$repo/packages/$pkg"
   if [ ! -f "$dir/pubspec.yaml" ]; then
     echo "documents.sh: packages/$pkg is missing (INT-101 creates it)" >&2

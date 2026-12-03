@@ -18,7 +18,7 @@ import 'package:dovo_features/src/library/photos/photo_date_groups.dart';
 import 'package:dovo_features/src/library/photos/photo_grid_item.dart';
 import 'package:dovo_features/src/library/photos/photo_masonry_layout.dart';
 import 'package:dovo_features/src/library/photos/photos_tab_providers.dart';
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// DV_PERF_STRICT=1 asserts the absolute limits; otherwise [_looseFactor] times them.

@@ -7,9 +7,11 @@ is one package, `packages/dovo_ai`, whose folders (`lib/src/providers/`, `test/p
 checked as the packages they were (`dovo_ai_providers`, …); rule `A` checks its manifest. Likewise
 `packages/dovo_documents` holds the viewers (`lib/src/viewers/`, checked as `dovo_documents_viewers`)
 and the PDF plugin (`lib/src/pdf/`, `darwin/`, `android/`, checked as `dovo_pdf`); rule `P` checks its
-manifest. `packages/dovo_data`
-holds the former `dovo_data` (`lib/src/data/`, seen as `dovo_data_core`), `dovo_domain` and `dovo_sqlite`
-folders the same way; rule `B` checks its manifest and keeps the domain and sqlite folders pure. The test runs
+manifest. `packages/dovo_data` holds the former `dovo_data` (`lib/src/data/`, seen as `dovo_data_core`),
+`dovo_domain` and `dovo_sqlite` folders the same way; rule `B` checks its manifest and keeps the domain
+and sqlite folders pure. The Files & Media Home is one package too, `packages/dovo_library` (folders
+`core`, `native`, `downloads`, `search`, checked as `dovo_library_core`, `dovo_library_native`,
+`dovo_downloads`, `dovo_search`); rule `L` checks its manifest. The test runs
 every rule (ARCH §4.2 rules 1–7, the 1.2.0 AI rules 9–12, 14 and 15 added by AIS-01, and the
 ARCH §1.3 Material rule `M`) against each tree and expects
 exactly the rule ids listed in `fixtureExpectations`.
@@ -49,6 +51,10 @@ exactly the rule ids listed in `fixtureExpectations`.
 | `r14_http_client_outside_transport` | 14 (×3) | `HttpClient()`, `new HttpClient()` and `HttpClient.new` outside the transport |
 | `r15_key_in_url` | 15 (×2) | `?key=` in a provider URL and in a tool comment |
 | `r15_logs_content` | 15 (×4) | logging an interpolated body, a response, a caption and a prompt |
+| `rD_downloads_depends_on_dovo` | D (×2) | the downloads folder importing `dovo_domain` and the library core folder |
+| `rD_features_imports_downloads` | D (×2) | `dovo_features` and another package importing the downloads (the app root and the folder's own tests pass) |
+| `rD_downloads_logs_link` | D (×2) | logging an interpolated URL in Dart and in the folder's Swift (literal logs pass) |
+| `rL_library_depends_on_network_and_ui` | L (×3) | `dovo_library` listing `http` and `dovo_ui_kit`, and a `dovo_features` dev dependency |
 
 Adding a fixture: create the directory, add it to `fixtureExpectations` (and to
 `fixtureViolationCounts` when the count matters), and add a row here.

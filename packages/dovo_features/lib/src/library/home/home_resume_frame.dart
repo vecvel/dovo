@@ -10,7 +10,7 @@
 import 'dart:io';
 
 import 'package:dovo_data/domain.dart';
-import 'package:dovo_library/dovo_library.dart' show incomingLocalPath;
+import 'package:dovo_library/core.dart' show incomingLocalPath;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoIconSizes;
 import 'package:flutter/widgets.dart';
 

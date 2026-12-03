@@ -25,7 +25,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 
-import 'package:dovo_library_native/dovo_library_native.dart';
+import 'package:dovo_library/native.dart';
 
 import 'thumb_disk_cache.dart';
 import 'thumb_key.dart';

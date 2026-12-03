@@ -18,7 +18,7 @@ import 'package:dovo_features/src/library/home/home_empty.dart';
 import 'package:dovo_features/src/library/import/import_pickers.dart';
 import 'package:dovo_features/src/library/import/import_providers.dart';
 import 'package:dovo_features/src/library/import/import_sheet.dart';
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/misc.dart';

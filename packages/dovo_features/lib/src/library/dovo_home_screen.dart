@@ -25,8 +25,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_data/data.dart';
 import 'package:dovo_data/domain.dart';
-import 'package:dovo_library/dovo_library.dart' show LibraryStorageUsage;
-import 'package:dovo_library/dovo_library.dart' as lib show LibraryFolder;
+import 'package:dovo_library/core.dart' show LibraryStorageUsage;
+import 'package:dovo_library/core.dart' as lib show LibraryFolder;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../controllers/providers.dart';

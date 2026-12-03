@@ -3,7 +3,7 @@
 // Share on Wi-Fi (slice S11, docs/v1.2/BUILD_PLAN.md §1C, ENGINE_TODO §3B) behind DOVO_WIFI_SHARE:
 // the features' WifiSharePort on the native share server and Nearby browser (iOS), Watch
 // together's HTTP (the host's events, its clock and viewer requests) on dart:io, saves and opens of
-// shared items through dovo_downloads' resumable downloads, and the document viewer for fetched
+// shared items through dovo_library's resumable downloads, and the document viewer for fetched
 // documents. Nothing with the flag off or on platforms without the native side.
 
 import 'dart:async';
@@ -12,12 +12,12 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dovo_data/data.dart' show AppStorage;
-import 'package:dovo_downloads/dovo_downloads.dart' show RangeDownloadException, RangeDownloadFailure, RangeDownloader;
+import 'package:dovo_library/downloads.dart' show RangeDownloadException, RangeDownloadFailure, RangeDownloader;
 import 'package:dovo_player/dovo_player.dart' show AvWifiShareChannel;
 import 'package:dovo_features/flags.dart';
 import 'package:dovo_features/share.dart';
 import 'package:dovo_documents/viewers.dart' show ViewerFile;
-import 'package:dovo_library/dovo_library.dart' show classify;
+import 'package:dovo_library/core.dart' show classify;
 import 'package:flutter/services.dart' show MethodChannel, MissingPluginException, PlatformException;
 import 'package:flutter_riverpod/misc.dart';
 

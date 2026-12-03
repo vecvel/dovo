@@ -62,7 +62,7 @@ import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/library/filters/filter_providers.dart' show linkedDocumentsProvider;
 import 'package:dovo_features/src/library/filters/library_filters.dart' show documentSubFilters;
 import 'package:dovo_features/src/library/search/name_search_controller.dart';
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_platform/dovo_platform.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';

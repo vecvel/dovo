@@ -6,7 +6,7 @@
 // Live Photo comes as its still (HEIC or JPEG, which every photo tool reads). Nothing is logged
 // (rule 30).
 
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'import_pickers.dart';

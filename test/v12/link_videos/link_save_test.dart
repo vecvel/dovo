@@ -15,13 +15,13 @@ import 'dart:io';
 
 import 'package:dovo_data/data.dart';
 import 'package:dovo_data/domain.dart';
-import 'package:dovo_downloads/dovo_downloads.dart';
+import 'package:dovo_library/downloads.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/library/files/library_store_providers.dart';
 import 'package:dovo_features/src/library/import/import_providers.dart';
 import 'package:dovo_features/src/player/dovo_player_actions.dart';
 import 'package:dovo_features/src/player/link_save.dart';
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

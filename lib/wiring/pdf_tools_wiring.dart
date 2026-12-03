@@ -34,8 +34,8 @@ import 'dart:typed_data';
 
 import 'package:dovo_documents/viewers.dart';
 import 'package:dovo_features/files_home.dart';
-import 'package:dovo_library/dovo_library.dart';
-import 'package:dovo_library_native/dovo_library_native.dart'
+import 'package:dovo_library/core.dart';
+import 'package:dovo_library/native.dart'
     show LibraryNativeErrorCode, LibraryNativeException, NativeBackupFlags, NativePickers, PhotoPickFilter, PickedItem;
 import 'package:dovo_documents/pdf.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoToast, DovoToastKind;

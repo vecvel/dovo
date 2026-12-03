@@ -14,7 +14,7 @@ import 'dart:io' show Directory, File;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:dovo_library/dovo_library.dart' show DuplicatePolicy, ImportItemState, ImportService, ImportSource;
+import 'package:dovo_library/core.dart' show DuplicatePolicy, ImportItemState, ImportService, ImportSource;
 import 'package:flutter/foundation.dart';
 
 import 'photo_viewer_entry.dart';

@@ -30,7 +30,7 @@ import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/library/import/import_providers.dart' show importPageCounterProvider;
 import 'package:dovo_features/src/library/filters/filter_providers.dart' show linkedDocumentsProvider;
 import 'package:dovo_features/src/player/dovo_player_actions.dart';
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_documents/pdf.dart' show PdfDocuments, PdfProbe;
 import 'package:dovo_platform/dovo_platform.dart' show IncomingMediaBridge;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';

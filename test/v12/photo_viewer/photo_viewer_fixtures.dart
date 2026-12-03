@@ -12,8 +12,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dovo_features/src/library/photos/photo_grid_item.dart';
-import 'package:dovo_library/dovo_library.dart';
-import 'package:dovo_library_native/dovo_library_native.dart';
+import 'package:dovo_library/core.dart';
+import 'package:dovo_library/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// An in-process store in a temp dir.

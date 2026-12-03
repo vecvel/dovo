@@ -15,7 +15,7 @@
 // LibraryEntrySelectionRegion when the app passes `actions.mediaOf`; linked-folder rows stay
 // read-only and out of it.)
 
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

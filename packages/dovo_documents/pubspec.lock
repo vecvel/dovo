@@ -143,13 +143,6 @@ packages:
       relative: true
     source: path
     version: "1.2.0"
-  dovo_library_native:
-    dependency: "direct main"
-    description:
-      path: "../dovo_library_native"
-      relative: true
-    source: path
-    version: "1.2.0"
   dovo_ui_kit:
     dependency: "direct main"
     description:

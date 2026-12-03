@@ -5,7 +5,7 @@
 // launcher the file and the password the file was unlocked with, and stays hidden otherwise.
 
 import 'package:dovo_documents/viewers.dart';
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_documents/pdf.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

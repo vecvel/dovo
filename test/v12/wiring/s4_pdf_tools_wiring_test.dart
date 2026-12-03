@@ -21,7 +21,7 @@ import 'package:dovo/wiring/pdf_tools_wiring.dart';
 import 'package:dovo_documents/viewers.dart';
 import 'package:dovo_features/src/library/file_actions/file_actions.dart';
 import 'package:dovo_features/src/library/import/import_providers.dart' show importStagingDirectoryProvider;
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_documents/pdf.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

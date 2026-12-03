@@ -7,7 +7,7 @@
 import 'dart:async';
 
 import 'package:dovo_documents/viewers.dart';
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_documents/pdf.dart';
 
 /// One recorded tool request.

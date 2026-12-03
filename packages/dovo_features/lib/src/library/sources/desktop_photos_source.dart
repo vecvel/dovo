@@ -12,12 +12,12 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 // The library types of this source's API, so its users need no direct dovo_library import.
-export 'package:dovo_library/dovo_library.dart'
+export 'package:dovo_library/core.dart'
     show
         DesktopEntryType,
         DesktopPlatform,

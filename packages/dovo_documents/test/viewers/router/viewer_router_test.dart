@@ -6,7 +6,7 @@
 // text or file card), unregistered viewers, throwing probes and skipped (failed) viewers.
 
 import 'package:dovo_documents/viewers.dart';
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 

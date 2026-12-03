@@ -16,8 +16,8 @@ import 'package:dovo_features/src/library/photo_viewer/photo_info.dart';
 import 'package:dovo_features/src/library/photo_viewer/photo_viewer_actions.dart';
 import 'package:dovo_features/src/library/photo_viewer/photo_viewer_entry.dart';
 import 'package:dovo_features/src/library/photos/photo_grid_item.dart';
-import 'package:dovo_library/dovo_library.dart';
-import 'package:dovo_library_native/dovo_library_native.dart';
+import 'package:dovo_library/core.dart';
+import 'package:dovo_library/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 

@@ -110,13 +110,6 @@ packages:
       relative: true
     source: path
     version: "1.2.0"
-  dovo_downloads:
-    dependency: "direct main"
-    description:
-      path: "packages/dovo_downloads"
-      relative: true
-    source: path
-    version: "1.2.0"
   dovo_editor:
     dependency: "direct main"
     description:
@@ -163,13 +156,6 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/dovo_library"
-      relative: true
-    source: path
-    version: "1.2.0"
-  dovo_library_native:
-    dependency: "direct main"
-    description:
-      path: "packages/dovo_library_native"
       relative: true
     source: path
     version: "1.2.0"

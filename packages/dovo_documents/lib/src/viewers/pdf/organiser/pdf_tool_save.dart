@@ -12,7 +12,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_documents/pdf.dart';
 import 'package:flutter/foundation.dart';
 

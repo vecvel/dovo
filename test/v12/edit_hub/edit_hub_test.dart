@@ -32,7 +32,7 @@ import 'package:dovo_features/src/library/home/home_projects.dart' show homeProj
 import 'package:dovo_features/src/library/import/device_import.dart' show DevicePickKind, DevicePickResult;
 import 'package:dovo_features/src/library/import/import_pickers.dart';
 import 'package:dovo_features/src/library/import/import_providers.dart' show importPickerProvider, importStagingDirectoryProvider;
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_documents/pdf.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

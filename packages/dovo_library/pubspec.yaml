@@ -1,25 +1,32 @@
 # OWNER: INT-101
 #
-# The Files & Media Home library (ARCH v1.2 §4.1, §4.3, §5): item model, classifier, library.db,
-# Dovo folders, Recently deleted, import, inbox, organise, file actions and desktop discovery.
-# Pure Dart.
+# The Files & Media Home (ARCH v1.2 §4.1, §4.3, §5, §8), one Flutter plugin for iOS, macOS and
+# Android with a folder per part (README.md): core (item model, classifier, library.db, Dovo
+# folders, Recently deleted, import, inbox, organise, file actions, desktop discovery; pure Dart),
+# native (photo library, pickers, save out, share, open in, Quick Look, thumbnails, the App Group
+# inbox and Android incoming intents), downloads (background link downloads, resumable byte-range
+# downloads) and search (the on-device index and query engine; pure Dart).
 #
-# Rule 20 (test/architecture/dependency_rules_test.dart): no package:flutter, no dovo_* package
-# except dovo_data's domain and sqlite folders; dependencies meta, collection, crypto, path. dart:io only under
-# lib/src/{store,import,inbox,actions,db,desktop}/. Rule 26: only lib/src/store/ and lib/src/import/
-# write under the library root.
+# Folder rules (test/architecture/dependency_rules_test.dart): core imports only dovo_data's
+# domain and sqlite folders, meta, collection, crypto, path, with dart:io only under
+# lib/src/core/{store,import,inbox,actions,db,desktop}/ (rule 20); native and downloads import no
+# other Dovo code (rules 21 and D) and only the app root imports downloads; search stays pure Dart
+# and offline (rules 18 and 24). Rule L checks this manifest.
 #
 # dovo_data's SQLite bindings load the platform SQLite directly (iOS, macOS, Windows, Linux) or Dovo's Android
 # amalgamation build (Android minSdk 24, FTS5 enabled).
 name: dovo_library
-description: Dovo library - the Files & Media Home item model, classifier, library database, Dovo folders, Recently deleted, import and file actions. Pure Dart.
+description: Dovo library - the Files & Media Home (item model, library database, import, file actions), the native photo library, pickers, thumbnails and share inbox, link downloads and search.
 version: 1.2.0
 publish_to: 'none'
 
 environment:
   sdk: '>=3.5.0 <4.0.0'
+  flutter: ">=3.22.0"
 
 dependencies:
+  flutter:
+    sdk: flutter
   collection: ^1.18.0
   crypto: ^3.0.3
   meta: ^1.11.0
@@ -28,5 +35,22 @@ dependencies:
     path: ../dovo_data
 
 dev_dependencies:
-  lints: ^5.0.0
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
   test: ^1.25.0
+  # Generates lib/src/native/pigeon/ from pigeons/library_api.dart (HOM-02, Mac only).
+  pigeon: ^29.0.0
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.vecvel.dovo.library
+        pluginClass: DovoLibraryPlugin
+      ios:
+        pluginClass: DovoLibraryPlugin
+        sharedDarwinSource: true
+      macos:
+        pluginClass: DovoLibraryPlugin
+        sharedDarwinSource: true

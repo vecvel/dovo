@@ -9,7 +9,7 @@ import 'dart:async';
 
 import 'package:dovo_data/data.dart' show LibraryRepository;
 import 'package:dovo_data/domain.dart';
-import 'package:dovo_library/dovo_library.dart' show MediaItem;
+import 'package:dovo_library/core.dart' show MediaItem;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

@@ -9,7 +9,7 @@
 // library.db; system and desktop photos carry their `PhotoMediaItem`. Nothing here logs names, ids
 // or paths (rule 30), and nothing opens a file for writing (rule 27).
 
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:flutter/foundation.dart';
 
 import '../photos/photo_grid_item.dart';

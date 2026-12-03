@@ -1,7 +1,11 @@
 # OWNER: INT-101
-include: package:lints/recommended.yaml
+include: package:flutter_lints/flutter.yaml
 
 analyzer:
+  exclude:
+    - build/**
+    - android/**
+    - darwin/**
   language:
     strict-casts: true
     strict-inference: true

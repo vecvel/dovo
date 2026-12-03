@@ -6,8 +6,6 @@ dependencies:
     path: ../dovo_ui_kit
   dovo_library:
     path: ../dovo_library
-  dovo_library_native:
-    path: ../dovo_library_native
   dovo_documents:
     path: ../dovo_documents
   dovo_search:

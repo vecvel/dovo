@@ -3,7 +3,7 @@
 // The Quick Look viewer (HOM plan §8.4, ARCH §3 "Office / other files" and "Text / CSV", V2-120,
 // G-R3): Word, Excel, PowerPoint, text, CSV and other types on iOS and macOS open in the system's
 // Quick Look with editing disabled (QLPreviewController / a QLPreviewView sheet, over read-only
-// copies; dovo_library_native). The Home registers [quickLookViewerBuilder] and
+// copies; dovo_library). The Home registers [quickLookViewerBuilder] and
 // [quickLookProbe] with HOM-23's DocumentViewer, which never imports native viewers itself: the
 // probe sends types Quick Look can't preview on to the next candidate (the in-app text viewer, the
 // file card), and a preview that fails to open calls `ViewerContext.unavailable` so the host falls
@@ -17,7 +17,7 @@
 
 import 'dart:async';
 
-import 'package:dovo_library_native/dovo_library_native.dart';
+import 'package:dovo_library/native.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 // Icons only (rule 31 bans Material chrome widgets, not the icon font).
@@ -36,7 +36,7 @@ abstract interface class QuickLookPort {
   Future<void> present(List<ViewerFile> files, {int initialIndex = 0});
 }
 
-/// [QuickLookPort] over dovo_library_native's [NativeQuickLook].
+/// [QuickLookPort] over dovo_library's [NativeQuickLook].
 final class NativeQuickLookPort implements QuickLookPort {
   /// The port of [quickLook] (the default engine's when null).
   NativeQuickLookPort([NativeQuickLook? quickLook]) : _quickLook = quickLook ?? NativeQuickLook();

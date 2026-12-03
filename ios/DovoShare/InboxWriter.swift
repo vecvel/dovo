@@ -2,7 +2,7 @@
 //
 // Streams shared items into `<App Group>/Inbox/<batchId>/` with `manifest.json` written last
 // (ARCH v1.2 §5.6). The layout and the manifest are read by the plugin's InboxStore
-// (packages/dovo_library_native/darwin/Classes/Inbox/InboxCore.swift):
+// (packages/dovo_library/darwin/Classes/Inbox/InboxCore.swift):
 //
 //   Inbox/<batchId>/items/<n>/<name>    one streamed copy per item, read under NSFileCoordinator
 //                                       (FileManager copy: an APFS clone or a chunked copy, never

@@ -16,7 +16,7 @@ import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/edit_hub.dart' show EditHubScreen;
 import 'package:dovo_features/files_home.dart' show importServiceProvider, libraryOrganiserProvider, libraryStoreProvider;
-import 'package:dovo_library/dovo_library.dart' show DuplicatePolicy, ImportSource, RecentItem, RecentItemKind, SourceHint;
+import 'package:dovo_library/core.dart' show DuplicatePolicy, ImportSource, RecentItem, RecentItemKind, SourceHint;
 import 'package:dovo_features/licences.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoToast, DovoToastKind;
 

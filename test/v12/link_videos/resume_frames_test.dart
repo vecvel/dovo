@@ -7,7 +7,7 @@ import 'dart:typed_data';
 
 import 'package:dovo_data/domain.dart';
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_library_native/dovo_library_native.dart';
+import 'package:dovo_library/native.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

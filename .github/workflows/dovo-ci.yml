@@ -31,11 +31,11 @@ on:
       - 'docs/v1.1/editor/BUILD_PLAN.md'
       # The AI layer (dovo_ai) and, when they exist, dovo_ai_ui and dovo_ai_genkit.
       - 'packages/dovo_ai*/**'
-      # 1.2.0 (INT-101): the Files & Media Home packages, search, the platform bridge
-      # (HOM-21), the 1.2.0 root tests and scripts. Each 1.2.0 job filters further (job `changes`).
-      - 'packages/dovo_library*/**'
+      # 1.2.0 (INT-101): the Files & Media Home package (library, native, downloads, search), the
+      # platform bridge (HOM-21), the 1.2.0 root tests and scripts. Each 1.2.0 job filters further
+      # (job `changes`).
+      - 'packages/dovo_library/**'
       - 'packages/dovo_documents/**'
-      - 'packages/dovo_search/**'
       - 'packages/dovo_platform/**'
       - 'test/v12/**'
       - 'test/home_screen_test.dart'
@@ -54,9 +54,8 @@ on:
       - 'packages/dovo_features/**'
       - 'docs/v1.1/editor/BUILD_PLAN.md'
       - 'packages/dovo_ai*/**'
-      - 'packages/dovo_library*/**'
+      - 'packages/dovo_library/**'
       - 'packages/dovo_documents/**'
-      - 'packages/dovo_search/**'
       - 'packages/dovo_platform/**'
       - 'test/v12/**'
       - 'test/home_screen_test.dart'
@@ -235,7 +234,6 @@ jobs:
           filters: |
             v12_dart:
               - 'packages/dovo_library/**'
-              - 'packages/dovo_search/**'
               - 'packages/dovo_data/**'
               - 'packages/dovo_editor_core/lib/photo.dart'
               - 'packages/dovo_editor_core/lib/beauty.dart'
@@ -248,9 +246,8 @@ jobs:
               - 'scripts/ci/v12/library.sh'
               - '.github/workflows/dovo-ci.yml'
             v12_flutter:
-              - 'packages/dovo_library*/**'
+              - 'packages/dovo_library/**'
               - 'packages/dovo_documents/**'
-                      - 'packages/dovo_search/**'
               - 'packages/dovo_features/**'
               - 'packages/dovo_ui_kit/**'
               - 'packages/dovo_editor/lib/src/app/flags_v12.dart'
@@ -264,7 +261,7 @@ jobs:
             home_preservation:
               - 'packages/dovo_features/lib/src/library/**'
               - 'packages/dovo_platform/**'
-              - 'packages/dovo_library*/**'
+              - 'packages/dovo_library/**'
               - 'test/v12/preservation/**'
               - 'test/home_screen_test.dart'
               - 'scripts/ci/v12/home_preservation.sh'

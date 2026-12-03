@@ -1,6 +1,6 @@
 // OWNER: HOM-26
 //
-// NativeQuickLook (dovo_library_native) and NativeQuickLookPort over a mock binary messenger
+// NativeQuickLook (dovo_library) and NativeQuickLookPort over a mock binary messenger
 // (BUILD_PLAN HOM-26): every field of a file reaches the Pigeon message, canPreview's answer comes
 // back, present completes when the platform replies (the preview was dismissed), platform errors
 // map to LibraryNativeException codes (no registered host API, as on Android, Windows and Linux,
@@ -8,10 +8,10 @@
 // channel. Nothing prints a name or a path (rule 30).
 
 import 'package:dovo_documents/viewers.dart';
-import 'package:dovo_library/dovo_library.dart';
-import 'package:dovo_library_native/dovo_library_native.dart';
+import 'package:dovo_library/core.dart';
+import 'package:dovo_library/native.dart';
 // ignore: implementation_imports
-import 'package:dovo_library_native/src/pigeon/library_api.g.dart';
+import 'package:dovo_library/src/native/pigeon/library_api.g.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 

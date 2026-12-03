@@ -52,8 +52,8 @@ import 'package:dovo_player_mpv/dovo_player_mpv.dart' show MpvFrameGrabber, MpvF
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/files_home.dart';
 import 'package:dovo_features/share.dart' show WifiShareLabels, shareOnWifi, wifiShareOffered, wifiSharePortProvider, wifiShareSelectionGroup;
-import 'package:dovo_library/dovo_library.dart';
-import 'package:dovo_library_native/dovo_library_native.dart' show NativeBackupFlags, NativeThumbnails;
+import 'package:dovo_library/core.dart';
+import 'package:dovo_library/native.dart' show NativeBackupFlags, NativeThumbnails;
 import 'package:dovo_platform/dovo_platform.dart' show PlatformBridge;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/foundation.dart';
