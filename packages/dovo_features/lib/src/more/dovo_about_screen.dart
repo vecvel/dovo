@@ -128,8 +128,7 @@ class _Identity extends StatelessWidget {
         Text(
           'One private home on your device for your media, documents and camera. Dovo plays '
           'almost any video or audio format, lets you view, annotate and sign PDFs and documents, '
-          'and captures scans and media — keeping your library, history and settings on your '
-          'device.',
+          'and captures scans and media. Your library, history and settings stay on your device.',
           style: DovoTextStyles.bodySecondary.copyWith(height: 1.5),
         ),
       ],
