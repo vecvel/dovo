@@ -144,10 +144,10 @@ packages:
       relative: true
     source: path
     version: "1.0.0"
-  dovo_player:
+  dovo_playback:
     dependency: transitive
     description:
-      path: "../dovo_player"
+      path: "../dovo_playback"
       relative: true
     source: path
     version: "1.2.0"

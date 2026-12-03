@@ -291,7 +291,7 @@ built.
 ## 3C. One engine for every platform (owner 2026-11-27)
 
 The engine is its own package, `packages/dovo_media_engine` (pod and module `DovoMediaEngine`),
-with no Flutter in it. Flutter reaches it through one package, `dovo_player`: one player for audio
+with no Flutter in it. Flutter reaches it through one package, `dovo_playback`: one player for audio
 and video (owner 2026-11-27), with thin platform folders. The target, reached step by step:
 
 ```
@@ -306,7 +306,7 @@ packages/dovo_media_engine/
   windows/   C++: Media Foundation, D3D11            (later)
   linux/     C++: VA-API, PipeWire                     (later)
   tool/      one harness running the same checks on the core everywhere
-packages/dovo_player/        Dovo's player, audio and video (Flutter)
+packages/dovo_playback/        Dovo's player, audio and video (Flutter)
   lib/       the PlaybackEngine API, routing, the engines; lib/src/platform: Pigeon, views
   pigeons/   the one message contract every platform implements
   ios/       thin Swift bridge to apple/
@@ -314,7 +314,7 @@ packages/dovo_player/        Dovo's player, audio and video (Flutter)
 packages/dovo_features/      the screens: video player, audio player, mini player
 ```
 
-Audio (S10) lands in `dovo_player` too: a queue, gapless playback, background playback and the
+Audio (S10) lands in `dovo_playback` too: a queue, gapless playback, background playback and the
 lock-screen controls, on the same engine and the same audio session as video.
 
 - [x] The engine leaves the plugin: `dovo_media_engine` with `kernels/` (the C SIMD kernels) and
@@ -322,7 +322,7 @@ lock-screen controls, on the same engine and the same audio session as video.
 - [x] The player lives in the engine (`apple/Player`: `NativePlayer`, the AirPlay cast, and plain
       values for open, state, tracks, media info, chapters and can-play, a video-surface protocol);
       the iOS bridge only converts its Pigeon messages to them, so the engine builds with no Flutter.
-- [x] One Flutter player package, `dovo_player` (was `dovo_engine`, then `dovo_playback` plus the
+- [x] One Flutter player package, `dovo_playback` (was `dovo_engine`, then `dovo_playback` plus the
       separate iOS plugin): the Dart API and engines, the Pigeon contract and the iOS bridge.
 - [x] **Core in Rust (owner 2026-11-27)**: set up the crate (`core/`, a C interface, an Apple
       xcframework and an Android build, the harness calling it), then move the Swift core one
@@ -367,7 +367,7 @@ lock-screen controls, on the same engine and the same audio session as video.
             (`CFHD`, 28 clips bit-exact with the owner's decoder), FFV1, HuffYUV/FFVHUFF, Ut Video,
             MagicYUV, Bink, Smacker; 163/163 workspace tests passing, 0 warnings in new decoders, rebuilt into
             `DovoCore.xcframework` and wired into Swift. Remaining open decoders: AC-4, MPEG-H.
-- [ ] `dovo_media_engine/android/` (Kotlin + JNI) over the core and `dovo_player/android/`, the
+- [ ] `dovo_media_engine/android/` (Kotlin + JNI) over the core and `dovo_playback/android/`, the
       Kotlin side of the same Pigeon contract; the Android libmpv fallback leaves format by format
       (Android lane).
 - [ ] Windows and Linux layers when those apps are planned.
@@ -711,7 +711,7 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
       | 2 | `dovo_data` | data, domain, sqlite, sqlite_android | [x] 2026-12-03 |
       | 2 | `dovo_library` | library, library_native, downloads, search | [x] 2026-12-03 |
       | 2 | `dovo_documents` | documents, pdf | [x] 2026-12-03 |
-      | 3 | `dovo_playback` | rename of `dovo_player`: audio and video playback API, Picture in Picture, AirPlay, Share on Wi-Fi (no screens) | [ ] |
+      | 3 | `dovo_playback` | rename of `dovo_player`: audio and video playback API, Picture in Picture, AirPlay, Share on Wi-Fi (no screens) | [x] 2026-12-04 |
       | 4 | shared homes | undo/redo history and editor chrome move down from the video editor (below) | [ ] |
       | 5 | `dovo_photo` | new: the photo tools (§3D), the photo viewer (from `dovo_features` library/photo_viewer), the photo editor (from `dovo_editor` editor/photo and `dovo_editor_core` photo/) | [ ] |
       | 6 | `dovo_video` | editor, editor_core, editor_engine_api, editor_engine, editor_fonts, and the player screens from `dovo_features` player/ | [ ] |
