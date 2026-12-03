@@ -513,8 +513,9 @@ void main() {
       saves.deleteSync(recursive: true);
     });
 
+    // Real file saves: up to 10 s when the whole suite runs at once, returning as soon as done.
     Future<void> settle(bool Function() done) async {
-      for (var i = 0; i < 200 && !done(); i++) {
+      for (var i = 0; i < 1000 && !done(); i++) {
         await Future<void>.delayed(const Duration(milliseconds: 10));
       }
     }

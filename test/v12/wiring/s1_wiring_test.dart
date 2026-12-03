@@ -96,6 +96,8 @@ void main() {
         'DOVO_NATIVE_ENGINE',
         // Share on Wi-Fi (slice S11).
         'DOVO_WIFI_SHARE',
+        // More › Tools › Speaker Care.
+        'DOVO_SPEAKER_CARE',
         // Development only: the player engine's on-device log (off in every build the app ships).
         'DOVO_MPV_DIAG',
       };
