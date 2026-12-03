@@ -127,11 +127,14 @@ final class ImportedFileInfo {
 
 /// What a purge removed.
 final class PurgeResult {
-  /// Counts.
-  const PurgeResult({required this.entries, required this.folders});
+  /// What went.
+  const PurgeResult({this.entryIds = const [], this.folders = 0});
 
-  /// Entries removed for good.
-  final int entries;
+  /// The entries removed for good.
+  final List<EntryId> entryIds;
+
+  /// How many entries were removed for good.
+  int get entries => entryIds.length;
 
   /// Folders removed for good.
   final int folders;
@@ -196,7 +199,19 @@ final class LibraryWriter {
 
   final Random _random;
 
+  /// Entries purged since the last [takePurged].
+  final List<EntryId> _purged = [];
+
   LibraryFaults get _faults => fs.faults;
+
+  /// The entries removed for good since the last call (the store hands them to
+  /// `LibraryStore.purged` after each write).
+  List<EntryId> takePurged() {
+    if (_purged.isEmpty) return const [];
+    final out = List<EntryId>.of(_purged);
+    _purged.clear();
+    return out;
+  }
 
   // ---- plumbing ----------------------------------------------------------------------------
 
@@ -641,7 +656,7 @@ final class LibraryWriter {
   }
 
   PurgeResult _purge({required List<EntryId> entries, required List<FolderId> folders}) {
-    if (entries.isEmpty && folders.isEmpty) return const PurgeResult(entries: 0, folders: 0);
+    if (entries.isEmpty && folders.isEmpty) return const PurgeResult();
     for (final id in entries) {
       fs.stagePurge(id);
       _faults.hit('purge.stage');
@@ -657,11 +672,12 @@ final class LibraryWriter {
       }
       _faults.hit('purge.rows');
     });
+    _purged.addAll(entries);
     for (final id in entries) {
       fs.removeStaged(id);
       _faults.hit('purge.remove');
     }
-    return PurgeResult(entries: entries.length, folders: folders.length);
+    return PurgeResult(entryIds: List.unmodifiable(entries), folders: folders.length);
   }
 
   // ---- import ------------------------------------------------------------------------------
