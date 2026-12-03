@@ -289,7 +289,7 @@ const List<BundledLicenseNotice> dovoBundledNotices = [
     usedFor: 'Video editor on Android: preview and export',
     text: 'Copyright © The Android Open Source Project. https://github.com/androidx/media\n\n$_apacheTerms',
   ),
-  // SQLite: Android bundles public-domain SQLite 3.54.1 compiled in dovo_sqlite_android; iOS,
+  // SQLite: Android bundles public-domain SQLite 3.54.1 compiled in dovo_data; iOS,
   // macOS, Windows, and Linux use the OS SQLite directly.
   BundledLicenseNotice(
     platforms: {TargetPlatform.android},

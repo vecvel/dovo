@@ -6,7 +6,7 @@
 // carries a neutral white dot and the tab shows one dismissible "Filtered: …" capsule. The Home
 // tab has nothing to sort, so the button is hidden there.
 
-import 'package:dovo_library_native/dovo_library_native.dart' show SystemPhotoAlbum;
+import 'package:dovo_library/native.dart' show SystemPhotoAlbum;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';

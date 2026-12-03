@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:dovo_data/dovo_data.dart';
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/data.dart';
+import 'package:dovo_data/domain.dart';
 import 'package:dovo_player/dovo_player.dart';
 import 'package:dovo_features/dovo_features.dart';
 

@@ -11,7 +11,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dovo_features/links.dart';
-import 'package:dovo_library/dovo_library.dart' show DocumentKind;
+import 'package:dovo_library/core.dart' show DocumentKind;
 import 'package:flutter_test/flutter_test.dart';
 
 /// One answer of the test server.

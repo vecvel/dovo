@@ -17,7 +17,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:dovo_library_native/dovo_library_native.dart' show SystemPhotoFilter;
+import 'package:dovo_library/native.dart' show SystemPhotoFilter;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';

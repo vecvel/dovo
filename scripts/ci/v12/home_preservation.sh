@@ -4,7 +4,7 @@
 # and folder tests of the Files & Media Home.
 # INT-101's `home-preservation` job calls it on every PR touching
 # packages/dovo_features/lib/src/library/**, packages/dovo_platform/** or
-# packages/dovo_library*/**.
+# packages/dovo_library/**.
 #
 # Usage:
 #   bash scripts/ci/v12/home_preservation.sh               run the suite (exit 0 = green)

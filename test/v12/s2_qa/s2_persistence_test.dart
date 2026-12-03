@@ -17,7 +17,7 @@
 import 'dart:io';
 
 import 'package:dovo/wiring/files_home_wiring.dart';
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';

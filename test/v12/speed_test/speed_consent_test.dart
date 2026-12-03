@@ -441,7 +441,7 @@ void main() {
 
     test('OpenNetworkConsent.accepted( is called only in speed_consent_sheet.dart (V2-23, rule 28)', () {
       const site = 'packages/dovo_features/lib/src/more/tools/speed_consent_sheet.dart';
-      const declaration = 'packages/dovo_data/lib/src/network/speed/mlab_ndt7_provider.dart';
+      const declaration = 'packages/dovo_data/lib/src/data/network/speed/mlab_ndt7_provider.dart';
       final call = RegExp(r'(?<![A-Za-z0-9_$])OpenNetworkConsent\s*\.\s*accepted\s*\(');
       final declares = RegExp(r'factory\s+OpenNetworkConsent\s*\.\s*accepted\s*\(');
       final dirs = [

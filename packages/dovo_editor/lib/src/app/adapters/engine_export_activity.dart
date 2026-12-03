@@ -9,7 +9,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
-import 'package:dovo_transcription/dovo_transcription.dart';
+import 'package:dovo_ai/transcription.dart';
 
 /// [ExportActivity] over the engine's [ExportService].
 final class EngineExportActivity implements ExportActivity {

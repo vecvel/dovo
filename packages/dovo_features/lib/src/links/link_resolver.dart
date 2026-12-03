@@ -13,7 +13,7 @@ import 'dart:convert' show latin1, utf8;
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:dovo_library/dovo_library.dart'
+import 'package:dovo_library/core.dart'
     show ClassifiedBy, DocumentKind, FileKind, classify, extensionOf, isGenericMime, normalizeMime;
 import 'package:flutter/foundation.dart';
 

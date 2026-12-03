@@ -7,7 +7,7 @@
 // builds only what is on screen. The tab re-reads after every library write. Without a store it
 // shows the neutral empty pane.
 
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

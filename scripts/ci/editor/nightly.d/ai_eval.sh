@@ -3,17 +3,17 @@
 # Nightly Auto captions accuracy eval (ai.md §14.2, §16.5; BUILD_PLAN QA-06). Runs from the
 # repository root (scripts/ci/editor/nightly.sh does) or from anywhere.
 #
-#   1. builds the host eval runner (packages/dovo_transcription/tool/eval/native: the same shim and
+#   1. builds the host eval runner (packages/dovo_ai/tool/transcription/native: the same shim and
 #      vendored whisper.cpp as the apps, CPU backend) with CMake (PATH or the Android SDK's);
 #   2. model cache: the pinned tiny/base/small q5_1 models and the Silero VAD, size- and
 #      sha256-checked, shared with whisper_host.sh. They are downloaded only in GitHub Actions or with
 #      --download-models; a local run never downloads anything by default;
-#   3. remote eval clips (tool/eval/eval_set.json, source "remote") are fetched into the clip cache with
+#   3. remote eval clips (tool/transcription/eval_set.json, source "remote") are fetched into the clip cache with
 #      the same rule, checked against their pinned bytes and sha256, and converted to 16 kHz mono
 #      s16 WAV (ffmpeg, or afconvert on macOS);
 #   4. smoke eval with AI-03's deterministic fixture model (always; proves the chain end to end);
 #   5. accuracy eval on every tier whose model is cached, with the regression gate (WER/CER regression
-#      <= +1.0 point per tier and language vs tool/eval/baseline.json, median cue boundary error
+#      <= +1.0 point per tier and language vs tool/transcription/baseline.json, median cue boundary error
 #      <= 200 ms). Without any cached model the accuracy step is skipped with a notice (locally) and
 #      fails in GitHub Actions.
 #
@@ -21,15 +21,15 @@
 #                                               [--tiers fast,balanced,accurate] [--write-doc]
 #                                               [--update-baseline] [--jobs N]
 #   --write-doc        rewrite the generated results section of docs/v1.1/editor/ai-eval.md
-#   --update-baseline  record this run as tool/eval/baseline.json (after a reviewed improvement)
+#   --update-baseline  record this run as tool/transcription/baseline.json (after a reviewed improvement)
 # Env:   DOVO_CI_CACHE_DIR (default ~/.cache/dovo-ci), DV_CMAKE, DV_EVAL_THREADS,
 #        DV_EVAL_VAD_THRESHOLD / DV_EVAL_NO_SPEECH_THRESHOLD (tuning sweeps; never gate a release).
-# Reports: packages/dovo_transcription/build/ai_eval/{smoke,models}/report.{json,md}.
+# Reports: packages/dovo_ai/build/ai_eval/{smoke,models}/report.{json,md}.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
-PKG="$ROOT/packages/dovo_transcription"
-EVAL="$PKG/tool/eval"
+PKG="$ROOT/packages/dovo_ai"
+EVAL="$PKG/tool/transcription"
 BUILD="$PKG/build/eval_runner"
 OUT="$PKG/build/ai_eval"
 
@@ -196,7 +196,7 @@ flutter pub get >/dev/null
 
 group "smoke eval (fixture model)"
 DV_EVAL_RUNNER="$RUNNER" DV_EVAL_SMOKE=1 DV_EVAL_OUT="$OUT/smoke" \
-  flutter test tool/eval/eval_run_test.dart --reporter expanded
+  flutter test tool/transcription/eval_run_test.dart --reporter expanded
 endgroup
 if [ "$SMOKE_ONLY" = "1" ]; then exit 0; fi
 
@@ -220,6 +220,6 @@ if [ "$WRITE_DOC" = "1" ]; then EVAL_ENV+=("DV_EVAL_WRITE_DOC=$ROOT/docs/v1.1/ed
 if [ "$UPDATE_BASELINE" = "1" ]; then EVAL_ENV+=("DV_EVAL_UPDATE_BASELINE=1"); fi
 
 group "accuracy eval (tiers: $have)"
-env "${EVAL_ENV[@]}" flutter test tool/eval/eval_run_test.dart --reporter expanded
+env "${EVAL_ENV[@]}" flutter test tool/transcription/eval_run_test.dart --reporter expanded
 endgroup
 echo "ai_eval: reports in ${OUT#"$ROOT"/}/{smoke,models}/"

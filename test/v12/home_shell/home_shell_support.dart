@@ -2,7 +2,7 @@
 // paths, so goldens never see a temp directory), the 1.2.0 overflow matrix (280–1280 px × text
 // scale 0.85–1.35, ARCH v1.2 §1.4) and the teardown of a Home test.
 
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/domain.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';

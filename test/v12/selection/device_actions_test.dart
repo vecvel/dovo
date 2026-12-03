@@ -4,7 +4,7 @@ import 'package:dovo_features/src/library/home/home_callbacks.dart';
 import 'package:dovo_features/src/library/selection/device_actions.dart';
 import 'package:dovo_features/src/library/selection/selection_actions.dart';
 import 'package:dovo_features/src/library/selection/selection_model.dart';
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 

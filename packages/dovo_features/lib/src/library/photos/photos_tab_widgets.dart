@@ -7,12 +7,12 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
-import 'package:dovo_library_native/dovo_library_native.dart';
+import 'package:dovo_library/native.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:dovo_library/dovo_library.dart' show MediaItem;
+import 'package:dovo_library/core.dart' show MediaItem;
 
 import '../badges/media_badge_overlay.dart';
 import '../library_widgets.dart' show dovoLibraryInsets;

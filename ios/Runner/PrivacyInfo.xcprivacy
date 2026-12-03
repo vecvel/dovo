@@ -7,7 +7,7 @@
   Privacy manifest of the Runner app target (v1.1 ARCH §20.4; ARCH v1.2 §8). No tracking, no
   tracking domains, no collected data types. Plugins and engine pods declare their own reasons in
   their own manifests (dovo_editor_engine: FileTimestamp C617.1, DiskSpace E174.1,
-  SystemBootTime 35F9.1; dovo_whisper: DiskSpace E174.1; dovo_library_native: FileTimestamp
+  SystemBootTime 35F9.1; dovo_ai: DiskSpace E174.1; dovo_library: FileTimestamp
   C617.1). The app's own code (the Dart library, import and inbox code compiled into App.framework)
   declares, from 1.2.0 (INT-104):
   - FileTimestamp C617.1: timestamps of files inside the app container and the App Group container

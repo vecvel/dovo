@@ -1,6 +1,6 @@
 // Auto captions on-device E2E. Runs against the real
 // app wiring of the shared E2E suite (integration_test/editor/support: real MobileEditorEngine,
-// real TranscriptionServiceImpl over dovo_whisper, real model store) on a simulator, emulator
+// real TranscriptionServiceImpl over dovo_ai's speech runtime, real model store) on a simulator, emulator
 // or device. Results: docs/v1.1/editor/qa/QA-07-ai.md.
 //
 // Default phase (DV_QA07_PHASE unset) — one `flutter test` run, nothing downloaded:
@@ -57,8 +57,8 @@ import 'package:dovo_editor/src/editor/state/editor_state.dart' show SelectMode;
 import 'package:dovo_editor_core/formats.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
-import 'package:dovo_transcription/dovo_transcription.dart';
-import 'package:dovo_whisper/dovo_whisper.dart' as whisper show ThermalChanged, ThermalLevel;
+import 'package:dovo_ai/transcription.dart';
+import 'package:dovo_ai/speech.dart' as whisper show ThermalChanged, ThermalLevel;
 import 'package:flutter/widgets.dart' show Navigator, ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';

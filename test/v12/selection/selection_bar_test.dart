@@ -7,10 +7,10 @@
 
 // ignore_for_file: depend_on_referenced_packages
 
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/domain.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/library/selection/selection_bar.dart';
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';

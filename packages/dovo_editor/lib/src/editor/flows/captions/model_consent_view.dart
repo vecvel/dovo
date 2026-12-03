@@ -6,7 +6,7 @@
 // download asks again.
 
 import 'package:flutter/widgets.dart';
-import 'package:dovo_transcription/dovo_transcription.dart' show ConsentDisclosure, UserConsent;
+import 'package:dovo_ai/transcription.dart' show ConsentDisclosure, UserConsent;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../../app/strings/captions_strings.dart';

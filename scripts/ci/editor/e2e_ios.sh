@@ -6,7 +6,7 @@
 #
 #   1. checks the toolchain (Xcode, Flutter, xcrun simctl);
 #   2. builds WhisperCore.xcframework when missing or stale
-#      (packages/dovo_whisper/tool/build_ios_xcframework.sh --if-missing; scenario 8 needs it);
+#      (packages/dovo_ai/tool/speech/build_ios_xcframework.sh --if-missing; scenario 8 needs it);
 #   3. per lane: finds the simulator by name and runtime, boots it when it is shut down, and waits
 #      for the boot to finish;
 #   4. stages the fixtures and the speech models (integration_test/editor/tool/e2e_host.sh stage /
@@ -58,7 +58,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 HOST="$ROOT/integration_test/editor/tool/e2e_host.sh"
-WHISPER="$ROOT/packages/dovo_whisper/tool/build_ios_xcframework.sh"
+WHISPER="$ROOT/packages/dovo_ai/tool/speech/build_ios_xcframework.sh"
 export LANG="${LANG:-en_US.UTF-8}"
 export LC_ALL="${LC_ALL:-en_US.UTF-8}"
 

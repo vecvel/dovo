@@ -1,0 +1,2 @@
+package com.vecvel.dovo.documents.viewer
+fun open(path: String) = java.io.RandomAccessFile(path, "rw")

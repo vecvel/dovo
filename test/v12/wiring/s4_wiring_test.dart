@@ -2,7 +2,7 @@
 // S4 entry point, reached through the app root's own composition (`filesHomeOverrides` →
 // `documentsOverrides` → `pdfToolsOverrides`), is present exactly where the platform reports its
 // tool, and absent without the app root's overrides. Only the platform leaves are fakes
-// (the dovo_pdf engines, the saved-signature store, the PDF view); the rest is the app's.
+// (the PDF plugin engines, the saved-signature store, the PDF view); the rest is the app's.
 //
 // Surfaces: the PDF viewer's Organise pages, Annotate, Sign (top bar) and Merge with…, Compress…
 // (menu); a PDF's file menu Organise pages, Merge with…, Compress…, Sign…; the multi-select bar's
@@ -10,7 +10,7 @@
 //
 // Capability sets: iOS and macOS (PDFKit: every tool); Android as merged today (HOM-28A page tools
 // and HOM-31A compress; annotate and sign not yet reported); Android once HOM-29A / HOM-30A report
-// annotate and sign; Windows and Linux (no dovo_pdf: nothing, PDFs go to the file card).
+// annotate and sign; Windows and Linux (no PDF plugin: nothing, PDFs go to the file card).
 
 // The root package reaches the library through dovo_features in its fixtures.
 // ignore_for_file: depend_on_referenced_packages, implementation_imports
@@ -21,15 +21,15 @@ import 'dart:io';
 import 'package:dovo/wiring/documents_wiring.dart';
 import 'package:dovo/wiring/files_home_wiring.dart';
 import 'package:dovo/wiring/pdf_tools_wiring.dart';
-import 'package:dovo_documents/dovo_documents.dart';
+import 'package:dovo_documents/viewers.dart';
 import 'package:dovo_features/dovo_features.dart' show SettingsSections;
 import 'package:dovo_features/src/library/file_actions/file_actions.dart';
 import 'package:dovo_features/src/library/home/home_callbacks.dart' show HomeCallbacks;
 import 'package:dovo_features/src/library/selection/selection_actions.dart';
 import 'package:dovo_features/src/library/selection/selection_bar.dart' show mediaSelectionGroup;
 import 'package:dovo_features/src/library/selection/selection_model.dart' show HomeSelection;
-import 'package:dovo_library/dovo_library.dart';
-import 'package:dovo_pdf/dovo_pdf.dart';
+import 'package:dovo_library/core.dart';
+import 'package:dovo_documents/pdf.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -62,7 +62,7 @@ final class _Case {
   final String name;
   final TargetPlatform platform;
 
-  /// The tools the platform reports; null: no dovo_pdf on this platform.
+  /// The tools the platform reports; null: no PDF plugin on this platform.
   final Set<PdfTool>? tools;
 
   bool has(PdfTool t) => tools?.contains(t) ?? false;
@@ -241,7 +241,7 @@ void main() {
         final hasCompress = real.read(pdfCompressEngineProvider) != null;
         final realStore = real.read(signatureStoreProvider);
         real.dispose();
-        expect(hasEngine, native, reason: 'dovo_pdf engine on iOS, macOS and Android only');
+        expect(hasEngine, native, reason: 'PDF plugin engine on iOS, macOS and Android only');
         expect(hasCompress, native);
         expect(realStore != null, native, reason: 'saved signatures where signing can run');
         if (realStore is FileSignatureStore) {

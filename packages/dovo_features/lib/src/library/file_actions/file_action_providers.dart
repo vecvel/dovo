@@ -5,7 +5,7 @@
 // HOM-28 supplies through the app root, and the "Compress…" handler of HOM-31. Labels and icons of every action live here too,
 // so the single-file menu and the multi-select bar say the same thing.
 
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

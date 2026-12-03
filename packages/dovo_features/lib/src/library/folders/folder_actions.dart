@@ -5,7 +5,7 @@
 // text never holds a file or folder name (ARCH rule 30 applies to logs; the toast is for the user
 // and still names nothing it doesn't need to).
 
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

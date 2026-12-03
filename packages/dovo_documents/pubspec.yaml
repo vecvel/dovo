@@ -1,11 +1,5 @@
-# Documents UI of the Files & Media Home: viewer router, text/CSV viewer,
-# file card, PDF viewer and tools UI, Quick Look, saved signatures.
-#
-# Rule 22 (test/architecture/dependency_rules_test.dart): dovo_ui_kit, dovo_library,
-# dovo_pdf, dovo_library_native, flutter_riverpod, characters. Never dovo_features, the
-# editor packages, the AI packages or dovo_search. Rule 31: Dovo kit components only.
 name: dovo_documents
-description: Dovo documents - viewer router, text and CSV viewer, file card, PDF viewer and tools UI, Quick Look and saved signatures.
+description: Dovo documents - viewer router, text and CSV viewer, file card, PDF viewer and tools UI, Quick Look, saved signatures, and the PDFKit and PdfRenderer plugin (text extraction and page tools that write new files).
 version: 1.2.0
 publish_to: 'none'
 
@@ -13,15 +7,15 @@ environment:
   sdk: '>=3.5.0 <4.0.0'
   flutter: ">=3.22.0"
 
+# Folder rules (test/architecture/dependency_rules_test.dart): lib/src/viewers uses the Dovo kit,
+# the library and the pdf folder, never features, the editor, AI or search (rules 22, 31);
+# lib/src/pdf and the native trees use no other Dovo code and open no sockets (rule 21), open
+# sources read-only and write only new files (rule 27). Rule P checks this manifest.
 dependencies:
   flutter:
     sdk: flutter
   dovo_library:
     path: ../dovo_library
-  dovo_library_native:
-    path: ../dovo_library_native
-  dovo_pdf:
-    path: ../dovo_pdf
   dovo_ui_kit:
     path: ../dovo_ui_kit
   material_ui: ^1.11.1
@@ -30,3 +24,18 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  # Generates lib/src/pdf/pigeon/ from pigeons/pdf_api.dart (Mac only).
+  pigeon: ^29.0.0
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.vecvel.dovo.documents
+        pluginClass: DovoDocumentsPlugin
+      ios:
+        pluginClass: DovoDocumentsPlugin
+        sharedDarwinSource: true
+      macos:
+        pluginClass: DovoDocumentsPlugin
+        sharedDarwinSource: true

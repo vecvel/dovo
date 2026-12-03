@@ -20,7 +20,7 @@ import 'dart:io';
 import 'package:dovo/app.dart';
 import 'package:dovo/wiring/files_home_wiring.dart';
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

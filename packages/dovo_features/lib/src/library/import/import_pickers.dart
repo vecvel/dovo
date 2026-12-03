@@ -9,10 +9,10 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:dovo_library/dovo_library.dart';
-import 'package:dovo_library_native/dovo_library_native.dart';
+import 'package:dovo_library/core.dart';
+import 'package:dovo_library/native.dart';
 
-export 'package:dovo_library_native/dovo_library_native.dart' show PhotoPickFilter;
+export 'package:dovo_library/native.dart' show PhotoPickFilter;
 
 /// Why a pick failed (the user cancelling is an empty result, not a failure).
 final class ImportPickException implements Exception {

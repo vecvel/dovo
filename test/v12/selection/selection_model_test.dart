@@ -7,7 +7,7 @@
 
 import 'package:dovo_features/src/library/home/home_callbacks.dart';
 import 'package:dovo_features/src/library/selection/selection_bar.dart';
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

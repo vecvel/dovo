@@ -5,16 +5,16 @@
 // argument checks run before the call, and toString never prints names (rule 30). NativeInboxPort
 // adapts it for the library's InboxImporter.
 //
-// The root package reaches dovo_library_native and dovo_library through dovo_features.
+// The root package reaches dovo_library through dovo_features.
 // ignore_for_file: depend_on_referenced_packages
 
 import 'dart:async';
 
 import 'package:dovo_features/src/player/dovo_player_actions.dart';
-import 'package:dovo_library/dovo_library.dart';
-import 'package:dovo_library_native/dovo_library_native.dart';
-import 'package:dovo_library_native/src/pigeon/library_api.g.dart';
-import 'package:dovo_library_native/src/pigeon/library_channels.dart';
+import 'package:dovo_library/core.dart';
+import 'package:dovo_library/native.dart';
+import 'package:dovo_library/src/native/pigeon/library_api.g.dart';
+import 'package:dovo_library/src/native/pigeon/library_channels.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 

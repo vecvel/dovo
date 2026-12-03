@@ -43,7 +43,7 @@ import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_core/testing.dart' show MemoryStoreFs;
 import 'package:dovo_editor_engine_api/testing.dart' show FakeEditorEngine;
 import 'package:dovo_features/dovo_features.dart' show storageContributorsProvider;
-import 'package:dovo_transcription/testing.dart' show FakeTranscriptionService;
+import 'package:dovo_ai/transcription_testing.dart' show FakeTranscriptionService;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';

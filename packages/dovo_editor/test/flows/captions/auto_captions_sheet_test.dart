@@ -16,7 +16,7 @@ import 'package:dovo_editor/src/editor/flows/captions/captions_progress_panel.da
 import 'package:dovo_editor/src/editor/flows/captions/language_picker.dart';
 import 'package:dovo_editor/src/editor/state/tasks_controller.dart';
 import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_transcription/dovo_transcription.dart';
+import 'package:dovo_ai/transcription.dart';
 
 import '../../support/support.dart';
 import 'captions_rig.dart';

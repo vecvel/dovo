@@ -81,10 +81,10 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.8.0"
-  dovo_ai_studio:
+  dovo_ai:
     dependency: "direct main"
     description:
-      path: "../dovo_ai_studio"
+      path: "../dovo_ai"
       relative: true
     source: path
     version: "1.2.0"
@@ -102,13 +102,6 @@ packages:
       relative: true
     source: path
     version: "1.2.0"
-  dovo_domain:
-    dependency: "direct main"
-    description:
-      path: "../dovo_domain"
-      relative: true
-    source: path
-    version: "1.0.0"
   dovo_editor_core:
     dependency: "direct main"
     description:
@@ -144,20 +137,6 @@ packages:
       relative: true
     source: path
     version: "1.2.0"
-  dovo_library_native:
-    dependency: transitive
-    description:
-      path: "../dovo_library_native"
-      relative: true
-    source: path
-    version: "1.2.0"
-  dovo_pdf:
-    dependency: transitive
-    description:
-      path: "../dovo_pdf"
-      relative: true
-    source: path
-    version: "1.2.0"
   dovo_platform:
     dependency: "direct main"
     description:
@@ -172,20 +151,6 @@ packages:
       relative: true
     source: path
     version: "1.2.0"
-  dovo_sqlite:
-    dependency: transitive
-    description:
-      path: "../dovo_sqlite"
-      relative: true
-    source: path
-    version: "1.0.0"
-  dovo_transcription:
-    dependency: "direct main"
-    description:
-      path: "../dovo_transcription"
-      relative: true
-    source: path
-    version: "1.1.0"
   dovo_ui_kit:
     dependency: "direct main"
     description:
@@ -193,13 +158,6 @@ packages:
       relative: true
     source: path
     version: "1.0.0"
-  dovo_whisper:
-    dependency: transitive
-    description:
-      path: "../dovo_whisper"
-      relative: true
-    source: path
-    version: "1.1.0"
   fake_async:
     dependency: "direct dev"
     description:

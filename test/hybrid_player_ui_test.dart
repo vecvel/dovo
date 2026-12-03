@@ -4,8 +4,8 @@
 // the Playback sheet keeps "Picture in Picture automatically", and the app builds the hybrid engine
 // on iOS only.
 
-import 'package:dovo_data/dovo_data.dart';
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/data.dart';
+import 'package:dovo_data/domain.dart';
 import 'package:dovo_player/dovo_player.dart';
 import 'package:dovo_player_mpv/dovo_player_mpv.dart';
 import 'package:dovo_features/dovo_features.dart';

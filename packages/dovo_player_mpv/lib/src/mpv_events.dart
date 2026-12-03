@@ -1,4 +1,4 @@
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/domain.dart';
 
 /// Order-independent: media_kit reports `playing`, `completed` and `buffering` as separate events
 /// at EOF, and a late `buffering: false` must not turn "ended" back into "paused".

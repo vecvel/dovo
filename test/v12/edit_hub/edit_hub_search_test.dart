@@ -18,7 +18,7 @@ import 'package:dovo_features/src/library/home/home_projects.dart' show homeProj
 import 'package:dovo_features/src/library/home/leading_space_trim.dart' show LeadingSpaceTrim;
 import 'package:dovo_features/src/library/import/import_providers.dart' show importStagingDirectoryProvider;
 import 'package:dovo_features/src/library/library_widgets.dart' show DovoFrameScrollView;
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

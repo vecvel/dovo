@@ -10,7 +10,7 @@ import 'package:dovo_features/src/library/thumbs/library_thumbnail.dart';
 import 'package:dovo_features/src/library/thumbs/thumb_key.dart';
 import 'package:dovo_features/src/library/thumbs/thumbnail_providers.dart';
 import 'package:dovo_features/src/library/thumbs/thumbnail_service.dart';
-import 'package:dovo_library_native/dovo_library_native.dart';
+import 'package:dovo_library/native.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart' show MaterialApp;
 import 'package:flutter/widgets.dart';

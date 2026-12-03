@@ -1,2 +1,2 @@
-import 'package:dovo_ai_providers/dovo_ai_providers.dart';
-import 'package:dovo_ai_studio/dovo_ai_studio.dart';
+import 'package:dovo_ai/providers.dart';
+import 'package:dovo_ai/studio.dart';

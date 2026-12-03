@@ -11,7 +11,7 @@ import 'package:dovo_editor/src/editor/actions/editor_action_registry.dart';
 import 'package:dovo_editor/src/editor/contracts/contracts.dart';
 import 'package:dovo_editor/src/editor/flows/captions/auto_captions_controller.dart';
 import 'package:dovo_editor/src/editor/wiring/action_bindings.dart';
-import 'package:dovo_transcription/dovo_transcription.dart';
+import 'package:dovo_ai/transcription.dart';
 
 import 'captions_rig.dart';
 

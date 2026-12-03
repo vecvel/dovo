@@ -24,7 +24,7 @@ import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show PickedM
 import 'package:dovo_editor_core/model.dart' show MediaKind, MediaOrigin, MediaProbe;
 import 'package:dovo_editor_engine_api/testing.dart' show FakeEditorEngine;
 import 'package:dovo_features/edit_hub.dart';
-import 'package:dovo_transcription/testing.dart' show FakeTranscriptionService;
+import 'package:dovo_ai/transcription_testing.dart' show FakeTranscriptionService;
 
 import 'library_test_utils.dart';
 import 'tooltip_finder.dart';

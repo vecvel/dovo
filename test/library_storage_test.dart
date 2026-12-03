@@ -1,6 +1,6 @@
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_data/data.dart';
 
 String join(String a, String b, [String? c]) => [a, b, if (c != null) c].join(Platform.pathSeparator);
 

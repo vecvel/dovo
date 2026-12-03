@@ -5,7 +5,7 @@
 #   1. toolchain: Xcode, Flutter, CocoaPods and CMake >= 3.28 (fails early with the
 #      `brew install cmake` instruction; the whisper xcframework needs it, AI-05);
 #   2. check_ios_min_os.sh --self-test (its negative and positive fixtures, D-41);
-#   3. packages/dovo_whisper/tool/build_ios_xcframework.sh --if-missing, when that script exists;
+#   3. packages/dovo_ai/tool/speech/build_ios_xcframework.sh --if-missing, when that script exists;
 #   4. `flutter build ios --no-codesign` of the engine example host (release, device);
 #   5. check_ios_min_os.sh on the built Runner.app, the engine pod framework and
 #      WhisperCore.xcframework (when built): nothing strongly bound or linked above iOS 15.0;
@@ -65,7 +65,7 @@ if [ "${DV_PERF_STRICT:-}" = 1 ]; then export TEST_RUNNER_DV_PERF_STRICT=1; fi
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 CI_DIR="$ROOT/scripts/ci/editor"
 EXAMPLE="$ROOT/packages/dovo_editor_engine/example"
-WHISPER_SCRIPT="$ROOT/packages/dovo_whisper/tool/build_ios_xcframework.sh"
+WHISPER_SCRIPT="$ROOT/packages/dovo_ai/tool/speech/build_ios_xcframework.sh"
 export LANG="${LANG:-en_US.UTF-8}"
 export LC_ALL="${LC_ALL:-en_US.UTF-8}"
 
@@ -262,7 +262,7 @@ if [ -f "$WHISPER_SCRIPT" ]; then
   bash "$WHISPER_SCRIPT" --if-missing
   endgroup
 else
-  notice "packages/dovo_whisper/tool/build_ios_xcframework.sh does not exist yet (AI-05); WhisperCore.xcframework not built"
+  notice "packages/dovo_ai/tool/speech/build_ios_xcframework.sh does not exist yet (AI-05); WhisperCore.xcframework not built"
 fi
 
 group "flutter pub get (example)"
@@ -281,7 +281,7 @@ if [ "$DEVICE_BUILD" = true ]; then
   if [ -e "$pod" ]; then CHECK+=("$pod"); fi
   while IFS= read -r xc; do
     [ -n "$xc" ] && CHECK+=("$xc")
-  done < <(find "$ROOT/packages/dovo_whisper" -type d -name 'WhisperCore.xcframework' -not -path '*/third_party/*' -prune 2>/dev/null)
+  done < <(find "$ROOT/packages/dovo_ai" -type d -name 'WhisperCore.xcframework' -not -path '*/third_party/*' -prune 2>/dev/null)
   bash "$CI_DIR/check_ios_min_os.sh" "${CHECK[@]}"
   endgroup
 fi

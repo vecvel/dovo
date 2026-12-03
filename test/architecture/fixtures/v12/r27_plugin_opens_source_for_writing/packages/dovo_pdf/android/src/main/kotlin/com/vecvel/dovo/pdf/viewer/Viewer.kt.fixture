@@ -1,2 +1,0 @@
-package com.vecvel.dovo.pdf.viewer
-fun open(path: String) = java.io.RandomAccessFile(path, "rw")

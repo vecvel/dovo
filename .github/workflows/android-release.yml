@@ -156,7 +156,7 @@ jobs:
           flutter build apk --release --split-per-abi "${DART_DEFINES[@]}"
 
       # ARCH §23 item 4 / D-43(b): whisper libraries exactly arm64-v8a + x86_64, 16 KB LOAD alignment,
-      # only dv_* exported, <= 3 MB each. dovo_whisper is linked whatever the editor --dart-defines
+      # only dv_* exported, <= 3 MB each. dovo_ai (on-device speech) is linked whatever the editor --dart-defines
       # say, so this holds for flags-off builds too. llvm-readelf comes from the runner's Android NDK
       # (the script looks in ANDROID_NDK_HOME, then ANDROID_HOME/ndk). Archives the chosen build_type
       # didn't build are skipped.

@@ -10,7 +10,7 @@
 // (or `fileSelectionGroupWith(canMerge: true)` once Merge into PDF is wired), or a screen passes
 // it to `HomeSelectionBar.extraGroups`. Every action receives the items in selection order.
 
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 
 import '../file_actions/file_action_providers.dart';
 import '../file_actions/file_action_runner.dart';

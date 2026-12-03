@@ -19,7 +19,7 @@
 //   [PhotoViewerHooks.deleteSystemPhoto] (the platform's own confirmation), otherwise hidden.
 //   Linked-folder and desktop photos are never deleted from here.
 
-import 'package:dovo_library/dovo_library.dart' show recentlyDeletedRetention;
+import 'package:dovo_library/core.dart' show recentlyDeletedRetention;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

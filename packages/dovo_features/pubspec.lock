@@ -95,31 +95,10 @@ packages:
       relative: true
     source: path
     version: "1.2.0"
-  dovo_domain:
-    dependency: "direct main"
-    description:
-      path: "../dovo_domain"
-      relative: true
-    source: path
-    version: "1.0.0"
   dovo_library:
     dependency: "direct main"
     description:
       path: "../dovo_library"
-      relative: true
-    source: path
-    version: "1.2.0"
-  dovo_library_native:
-    dependency: "direct main"
-    description:
-      path: "../dovo_library_native"
-      relative: true
-    source: path
-    version: "1.2.0"
-  dovo_pdf:
-    dependency: transitive
-    description:
-      path: "../dovo_pdf"
       relative: true
     source: path
     version: "1.2.0"
@@ -137,13 +116,6 @@ packages:
       relative: true
     source: path
     version: "1.2.0"
-  dovo_sqlite:
-    dependency: transitive
-    description:
-      path: "../dovo_sqlite"
-      relative: true
-    source: path
-    version: "1.0.0"
   dovo_ui_kit:
     dependency: "direct main"
     description:
@@ -380,7 +352,7 @@ packages:
     source: hosted
     version: "4.1.0"
   path:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: path
       sha256: "75cca69d1490965be98c73ceaea117e8a04dd21217b37b292c9ddbec0d955bc5"

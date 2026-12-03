@@ -7,7 +7,7 @@ import 'package:dovo_features/src/library/filters/entry_widgets.dart';
 import 'package:dovo_features/src/library/filters/home_tab_options.dart';
 import 'package:dovo_features/src/library/home/home_tabs.dart' show HomeTab;
 import 'package:dovo_features/src/library/tabs/documents_tab.dart';
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

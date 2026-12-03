@@ -27,16 +27,16 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 
-import 'package:dovo_documents/dovo_documents.dart';
-import 'package:dovo_domain/dovo_domain.dart' as domain show LibraryFolder;
+import 'package:dovo_documents/viewers.dart';
+import 'package:dovo_data/domain.dart' as domain show LibraryFolder;
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/files_home.dart';
 import 'package:dovo_features/links.dart' show LinkFile, linkDocumentOpenerProvider;
 import 'package:dovo_features/player_actions.dart';
 import 'package:dovo_features/share.dart' show WifiShareLabels, shareOnWifi, wifiShareOffered;
-import 'package:dovo_library/dovo_library.dart';
-import 'package:dovo_library_native/dovo_library_native.dart' show IncomingAction, NativeBackupFlags, NativeInbox;
-import 'package:dovo_pdf/dovo_pdf.dart'
+import 'package:dovo_library/core.dart';
+import 'package:dovo_library/native.dart' show IncomingAction, NativeBackupFlags, NativeInbox;
+import 'package:dovo_documents/pdf.dart'
     show PdfCapabilities, PdfCompressEngine, PdfDocuments, PdfTool, PlatformPdfCompressEngine, PlatformPdfDocuments;
 import 'package:dovo_platform/dovo_platform.dart' show IncomingMediaBridge;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
@@ -551,7 +551,7 @@ String inboxStagingIn(String support) => '$support${Platform.pathSeparator}DovoI
 /// The S3 overrides of the app root: the viewers of [platform], the linked-document scan, PDF
 /// compress (HOM-31; [compressEngine] is a test seam), and on iOS the Share Extension inbox
 /// ([inbox] is a test seam) with its staging folder under [support]; on Android the incoming
-/// intents ([incoming] is a test seam). Where `dovo_pdf` runs (iOS, macOS, Android) the import
+/// intents ([incoming] is a test seam). Where the PDF plugin runs (iOS, macOS, Android) the import
 /// records a PDF's page count ([pdf] is a test seam; FIX-S3Q-4).
 List<Override> documentsOverrides({
   required TargetPlatform platform,

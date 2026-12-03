@@ -10,9 +10,9 @@
 //
 // Nothing here logs a name or a path.
 
-import 'package:dovo_documents/dovo_documents.dart' show openPdfMerge, openPdfOrganiser;
+import 'package:dovo_documents/viewers.dart' show openPdfMerge, openPdfOrganiser;
 import 'package:dovo_features/edit_hub.dart';
-import 'package:dovo_pdf/dovo_pdf.dart' show PdfTool, canOrganise;
+import 'package:dovo_documents/pdf.dart' show PdfTool, canOrganise;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';

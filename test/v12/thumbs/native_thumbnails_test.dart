@@ -5,8 +5,8 @@
 // channel, and cancel / updateCaching are sent. toString never prints a path (rule 30).
 // ignore_for_file: depend_on_referenced_packages
 
-import 'package:dovo_library_native/dovo_library_native.dart';
-import 'package:dovo_library_native/src/pigeon/library_api.g.dart';
+import 'package:dovo_library/native.dart';
+import 'package:dovo_library/src/native/pigeon/library_api.g.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 

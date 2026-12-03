@@ -1,7 +1,7 @@
 // ARCH §21.2 scenario 2: player → Edit on frame_counter_1080p30.mp4 at 0:05:10 opens the editor
 // with the playhead at 5 s + 10 frames and the captured preview frame's barcode equal to 160.
 
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/domain.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

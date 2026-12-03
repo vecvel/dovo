@@ -10,7 +10,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:dovo_editor_core/ops.dart' as ops;
 import 'package:dovo_editor_core/store.dart' show StoreFailureKind;
-import 'package:dovo_transcription/dovo_transcription.dart' show ModelDownloadFailureKind;
+import 'package:dovo_ai/transcription.dart' show ModelDownloadFailureKind;
 
 import '../editor/state/editor_state.dart';
 

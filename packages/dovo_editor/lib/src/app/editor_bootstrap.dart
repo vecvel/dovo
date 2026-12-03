@@ -43,7 +43,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:path/path.dart' as p;
-import 'package:dovo_data/dovo_data.dart' show AppStorage;
+import 'package:dovo_data/data.dart' show AppStorage;
 import 'package:dovo_editor_core/model.dart' show ProjectId;
 import 'package:dovo_editor_core/render_cache.dart' show RenderCacheIndex;
 import 'package:dovo_editor_core/store.dart';

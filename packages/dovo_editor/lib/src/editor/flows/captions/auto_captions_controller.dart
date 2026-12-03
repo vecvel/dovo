@@ -29,7 +29,7 @@ import 'package:flutter_riverpod/misc.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show AddGeneratedCaptionTrack, EditCommand, EditRejection, ReplaceGeneratedCaptions;
 import 'package:dovo_platform/dovo_platform.dart' show PlatformBridge;
-import 'package:dovo_transcription/dovo_transcription.dart';
+import 'package:dovo_ai/transcription.dart';
 
 import '../../../app/editor_prefs.dart';
 import '../../../app/editor_providers.dart';

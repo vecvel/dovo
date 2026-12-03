@@ -23,7 +23,7 @@ import 'package:dovo_features/src/library/photos/photo_grid_item.dart';
 import 'package:dovo_features/src/library/photos/photos_tab_providers.dart';
 import 'package:dovo_features/src/library/sources/desktop_photos_source.dart';
 import 'package:dovo_features/src/library/sources/system_photos_source.dart';
-import 'package:dovo_library_native/dovo_library_native.dart';
+import 'package:dovo_library/native.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

@@ -15,8 +15,8 @@ import 'package:dovo/wiring/documents_wiring.dart' show DocumentViewerSetup, doc
 import 'package:dovo_features/src/library/files/library_store_providers.dart';
 import 'package:dovo_features/src/library/import/incoming_intents.dart';
 import 'package:dovo_features/src/player/dovo_player_actions.dart' show inboxResultMessage;
-import 'package:dovo_library/dovo_library.dart';
-import 'package:dovo_library_native/dovo_library_native.dart' show IncomingAction, IncomingBatch, IncomingItem;
+import 'package:dovo_library/core.dart';
+import 'package:dovo_library/native.dart' show IncomingAction, IncomingBatch, IncomingItem;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

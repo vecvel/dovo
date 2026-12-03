@@ -4,8 +4,8 @@
 // * [EditorAppWiring.transcriptionService] builds the real `TranscriptionServiceImpl`: the model
 //   store and speech folders under `<support>/dovo/speech`, the engine adapters
 //   ([EngineSpeechAudioExtractor], [EngineBackgroundLeaseProvider]) and a `ResourceGovernor` over
-//   the device signals the app root supplies (the dovo_whisper device channel merged with
-//   `engine.signals`; dovo_editor never imports dovo_whisper, ARCH §4.2 rule 7) and the
+//   the device signals the app root supplies (the dovo_ai device channel merged with
+//   `engine.signals`; dovo_editor never imports the speech runtime, ARCH §4.2 rule 7) and the
 //   engine's export state ([EngineExportActivity]).
 // * [EditorAppWiring.overrides] returns the overrides the app appends AFTER
 //   `EditorBootstrap.overridesFor` (a later override of the same provider wins): the
@@ -22,7 +22,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
 import 'package:dovo_features/storage.dart' show StorageContributor, storageContributorsProvider;
-import 'package:dovo_transcription/dovo_transcription.dart';
+import 'package:dovo_ai/transcription.dart';
 
 import '../../editor/flows/captions/auto_captions_controller.dart' show AutoCaptionsHost, autoCaptionsHostProvider;
 import '../../editor/flows/export/export_environment.dart' show ExportHost, exportHostProvider;
@@ -79,7 +79,7 @@ abstract final class EditorAppWiring {
   /// app support directory; `StoreRoots.support`).
   ///
   /// [device] supplies the device profile and the thermal, low-power, lifecycle and memory signals
-  /// (production: the dovo_whisper device channel merged with `engine.signals`), and
+  /// (production: the dovo_ai device channel merged with `engine.signals`), and
   /// [storePlatform] the free space, backup exclusion and iOS background tasks of the downloader.
   /// [appVersion] goes into the download's `User-Agent` (no identifiers, ARCH §16.3). The other
   /// parameters are test seams: [createService] builds the service from the wired parts (tests

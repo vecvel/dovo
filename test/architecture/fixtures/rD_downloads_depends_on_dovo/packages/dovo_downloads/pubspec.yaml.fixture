@@ -1,6 +1,0 @@
-name: dovo_downloads
-dependencies:
-  flutter:
-    sdk: flutter
-  dovo_domain:
-    path: ../dovo_domain

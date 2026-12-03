@@ -21,7 +21,7 @@ import 'package:go_router/go_router.dart';
 import 'package:dovo/app.dart';
 import 'package:dovo/main.dart';
 import 'package:dovo/router/app_router.dart';
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/domain.dart';
 import 'package:dovo_editor/dovo_editor.dart';
 // The launcher override below reuses the wired free-space check, which the barrel does not export.
 // ignore: implementation_imports
@@ -35,10 +35,10 @@ import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' as api show 
 import 'package:dovo_editor_engine_api/testing.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/licences.dart' show DovoLicencesScreen;
-import 'package:dovo_transcription/dovo_transcription.dart';
-import 'package:dovo_transcription/testing.dart';
+import 'package:dovo_ai/transcription.dart';
+import 'package:dovo_ai/transcription_testing.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
-import 'package:dovo_whisper/dovo_whisper.dart';
+import 'package:dovo_ai/speech.dart';
 
 import 'library_test_utils.dart';
 import 'tooltip_finder.dart';

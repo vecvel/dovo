@@ -1,6 +1,6 @@
 // The public contract of the plugin (AIS-45 spec): `diarize(wavPath, {numSpeakers?, maxSpeakers 8})
 // → SpeakerTimeline` on a background isolate, cancellable, with progress. Model files arrive only
-// as paths (dovo_transcription's SpeakerModelStore downloads them after consent); this package
+// as paths (dovo_ai's SpeakerModelStore downloads them after consent); this package
 // never opens a connection (rules 18, 21).
 
 import 'package:meta/meta.dart';

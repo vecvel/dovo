@@ -20,7 +20,7 @@ const forbiddenMaterialNames = <String>[
 const consentCallSite = 'packages/dovo_editor/lib/src/editor/flows/captions/model_consent_view.dart';
 
 /// The file declaring `UserConsent.accepted` (its constructor declaration is not a call).
-const consentDeclaration = 'packages/dovo_transcription/lib/src/contracts/consent.dart';
+const consentDeclaration = 'packages/dovo_ai/lib/src/transcription/contracts/consent.dart';
 
 /// `dovo_features` libraries dovo_editor may import.
 const featureEntryPoints = {
@@ -36,20 +36,14 @@ const featureEntryPoints = {
 const allowedDovoDependencies = {
   'dovo_editor_core',
   'dovo_editor_engine_api',
-  'dovo_transcription',
   'dovo_editor_fonts',
   'dovo_ui_kit',
   'dovo_data',
   'dovo_platform',
-  'dovo_domain',
   'dovo_features',
-  // 1.2.0.
-  'dovo_ai_studio',
-  'dovo_ai_providers',
+  // 1.2.0: the AI layer.
+  'dovo_ai',
 };
-
-/// Planned `dovo_*` dependencies the pubspec lists only once lib/ imports them.
-const optionalDovoDependencies = {'dovo_ai_providers'};
 
 /// Packages dovo_editor must never depend on or import: the engine plugin (rule 7) and the router
 /// (screens take navigation callbacks).

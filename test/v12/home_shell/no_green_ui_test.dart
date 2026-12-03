@@ -7,8 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Files whose green literals are content colours, not UI.
 const _contentColourFiles = {
-  'packages/dovo_documents/lib/src/pdf/annotate/pdf_annotate_model.dart',
-  'packages/dovo_documents/lib/src/pdf/annotate/pdf_annotate_toolbar.dart',
+  'packages/dovo_documents/lib/src/viewers/pdf/annotate/pdf_annotate_model.dart',
+  'packages/dovo_documents/lib/src/viewers/pdf/annotate/pdf_annotate_toolbar.dart',
   'packages/dovo_ui_kit/lib/src/components/dovo_color_picker.dart',
   'packages/dovo_ui_kit/lib/src/components/dovo_logo.dart',
   'packages/dovo_editor/lib/src/editor/panels/filters_panel.dart',

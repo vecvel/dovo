@@ -22,12 +22,12 @@ const List<AiConsentSite> aiConsents = [
   (
     name: 'AiSendConsent',
     callSite: 'packages/dovo_ai_ui/lib/src/ai_send_view.dart',
-    declaration: 'packages/dovo_ai_providers/lib/src/consent/ai_send_consent.dart',
+    declaration: 'packages/dovo_ai/lib/src/providers/consent/ai_send_consent.dart',
   ),
   (
     name: 'ProviderProbeConsent',
     callSite: 'packages/dovo_ai_ui/lib/src/settings/provider_sheet.dart',
-    declaration: 'packages/dovo_ai_providers/lib/src/consent/provider_probe_consent.dart',
+    declaration: 'packages/dovo_ai/lib/src/providers/consent/provider_probe_consent.dart',
   ),
 ];
 

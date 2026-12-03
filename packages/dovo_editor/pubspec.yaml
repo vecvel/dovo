@@ -21,13 +21,11 @@ dependencies:
   meta: ^1.11.0
   path: ^1.9.0
   shared_preferences: ^2.2.3
-  # 1.2.0: AI Studio (rule 12: never dovo_secure_keys).
-  dovo_ai_studio:
-    path: ../dovo_ai_studio
+  # AI Studio and Auto captions (rule 12: never dovo_secure_keys).
+  dovo_ai:
+    path: ../dovo_ai
   dovo_data:
     path: ../dovo_data
-  dovo_domain:
-    path: ../dovo_domain
   dovo_editor_core:
     path: ../dovo_editor_core
   dovo_editor_engine_api:
@@ -38,8 +36,6 @@ dependencies:
     path: ../dovo_features
   dovo_platform:
     path: ../dovo_platform
-  dovo_transcription:
-    path: ../dovo_transcription
   dovo_ui_kit:
     path: ../dovo_ui_kit
   material_ui: ^1.11.1

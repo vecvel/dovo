@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "producedWith": "packages/dovo_data/lib/src/scanner/media_identity.dart MediaIdentityService.computeQuickHash",
+  "producedWith": "packages/dovo_data/lib/src/data/scanner/media_identity.dart MediaIdentityService.computeQuickHash",
   "pattern": "byte[i] = (i * 31 + (i >> 8) * 7 + 5) & 0xff",
   "cases": [
     {

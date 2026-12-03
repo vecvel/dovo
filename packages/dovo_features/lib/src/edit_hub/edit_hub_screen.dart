@@ -21,7 +21,7 @@
 
 import 'dart:async';
 
-import 'package:dovo_documents/dovo_documents.dart' show SignatureStore;
+import 'package:dovo_documents/viewers.dart' show SignatureStore;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';

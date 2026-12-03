@@ -3,15 +3,15 @@
 // (`filesHomeOverrides`: HOM-17 library under Application Support, HOM-04 thumbnails, HOM-20 import
 // service, HOM-22 file actions) on the iOS Simulator:
 //
-//   1. the Home shows the S2 tabs (no Documents tab until S3);
-//   2. nested Dovo folders are created in the Folders tab (Trips › Japan);
+//   1. the Home shows its four tabs (Home, Videos, Photos, Documents);
+//   2. nested Dovo folders are created on the Folders screen (Trips › Japan);
 //   3. a photo (JPEG with EXIF) is imported "From Photos" into Japan and a video "From Files" into
-//      Imported, then moved to Trips with the All tab's Move to…; the originals are unchanged and
+//      the Library root, then moved to Trips with "Show: All"'s Move to…; the originals are unchanged and
 //      the staged copies are gone;
 //   4. the photo opens in the photo viewer with its EXIF (File info) and is shared from there; the
 //      video opens in the player and plays;
 //   5. save out (Save to Files) and Save to Photos from the selection bar;
-//   6. both are deleted (All tab), Recently deleted lists them, the photo is restored to Japan;
+//   6. both are deleted ("Show: All"), Recently deleted lists them, the photo is restored to Japan;
 //   7. the library is closed and reopened (an app restart of the store): folders, entries and the
 //      still-deleted video persist; the video is restored to Trips; every entry's file is there;
 //   8. no HttpClient is created during the whole scenario (HttpOverrides spy, QA-103 scope).
@@ -40,7 +40,8 @@ import 'dart:io';
 import 'package:dovo/app.dart';
 import 'package:dovo/main.dart' show editorAppOverrides;
 import 'package:dovo/wiring/files_home_wiring.dart';
-import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo/wiring/player_wiring.dart' show createPlaybackEngine, playerOverrides;
+import 'package:dovo_data/data.dart';
 import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor_engine/dovo_editor_engine.dart';
 import 'package:dovo_player/dovo_player.dart';
@@ -48,11 +49,11 @@ import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/library/file_actions/file_actions.dart';
 import 'package:dovo_features/src/library/import/import_pickers.dart';
 import 'package:dovo_features/src/library/import/import_providers.dart';
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_platform/dovo_platform.dart';
-import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -180,6 +181,7 @@ final class _World {
       key: UniqueKey(),
       overrides: [
         playbackEngineProvider.overrideWithValue(player),
+        ...playerOverrides(),
         sessionRepositoryProvider.overrideWithValue(SessionRepository(prefs)),
         libraryRepositoryProvider.overrideWithValue(LibraryRepository(prefs)),
         ...editor,
@@ -209,7 +211,7 @@ Future<_World> _boot() async {
   await PlatformBridge.initializeWindow();
   if (PlatformBridge.isMobile) await PlayerOrientation.applyAppDefault();
   final prefs = await SharedPreferences.getInstance();
-  final player = MpvPlaybackEngine(subtitleFontAssets: DovoFonts.files);
+  final player = createPlaybackEngine();
   await player.initialize();
   var editor = EditorBootstrap.unavailable();
   if (EditorAvailability.platform is EditorSupported) {
@@ -314,7 +316,7 @@ FileEntry? _newEntryNamed(LibraryStore store, String name, Set<EntryId> before) 
 
 Set<EntryId> _entryIds(LibraryStore store) => {for (final e in store.reader.allEntries(includeTrashed: true)) e.id};
 
-/// Creates a folder named [name] under [parent] through the Folders tab's [newKey] button and
+/// Creates a folder named [name] under [parent] through the Folders screen's [newKey] button and
 /// returns the folder that was not there before (on a used install the writer names it
 /// "Trips (2)").
 Future<LibraryFolder> _createFolder(WidgetTester tester, LibraryStore store, String newKey, String name, {FolderId? parent}) async {
@@ -369,11 +371,11 @@ void main() {
     // ---- 1. Home with the S2 tabs ----
     await world.launch(tester);
     final store = world.store;
-    for (final tab in [HomeTab.home, HomeTab.videos, HomeTab.photos]) {
+    // Home, Videos, Photos and Documents: the app always shows Documents (s3DocumentsShown).
+    for (final tab in HomeTab.values) {
       expect(find.byKey(homeTabKey(tab)), findsOneWidget, reason: '${tab.name} tab');
     }
-    expect(find.byKey(homeTabKey(HomeTab.documents)), findsNothing, reason: 'Documents waits for S3');
-    expect(_key('s2-import'), findsOneWidget);
+    expect(_key('home-import'), findsOneWidget);
     _report('library at ${store.paths.root.split('/').reversed.take(2).toList().reversed.join('/')}; tabs ok');
     await E2eApp.screenshot(tester, 's2-01-home');
 
@@ -389,9 +391,10 @@ void main() {
     await E2eApp.screenshot(tester, 's2-02-nested-folders');
     await E2eApp.tapKey(tester, 'folders-up');
 
-    // ---- 3. Import: the photo into Japan, the video into Imported ----
+    // ---- 3. Import: the photo into Japan, the video into the Library root ----
     await _tab(tester, HomeTab.home);
-    await E2eApp.tapKey(tester, 's2-import');
+    await E2eApp.tapKey(tester, 'home-import');
+    await E2eApp.tap(tester, find.text(HomeChromeLabels.importToLibrary).hitTestable().last, what: HomeChromeLabels.importToLibrary);
     await E2eApp.waitKey(tester, 'import-sheet');
     await E2eApp.tapKey(tester, 'import-target');
     await E2eApp.tapKey(tester, 'import-folder-${japan.value}');
@@ -400,7 +403,7 @@ void main() {
     await E2eApp.tapKey(tester, 'import-from-photos');
     final photo = await _awaitImport(tester, store, _photoName, entriesBefore, what: 'the photo import');
     await E2eApp.tapKey(tester, 'import-target');
-    await E2eApp.tapKey(tester, 'import-folder-imported');
+    await E2eApp.tapKey(tester, 'import-folder-library');
     world.picker.files.add(videoSrc.path);
     await E2eApp.tapKey(tester, 'import-from-files');
     var video = await _awaitImport(tester, store, _videoName, entriesBefore, what: 'the video import');
@@ -409,10 +412,9 @@ void main() {
     await E2eApp.screenshot(tester, 's2-03-import-sheet');
     await _dismissSheet(tester);
 
-    final imported = store.reader.systemFolder(FolderSystemRole.imported)!.id;
     expect(photo.folderId, japan);
     expect(photo.kind, FileKind.photo);
-    expect(video.folderId, imported);
+    expect(video.folderId, isNull, reason: 'unfiled imports live at the Library root');
     expect(video.kind, FileKind.video);
     final photoFile = File(store.paths.entryFile(photo.id, photo.displayName));
     final videoFile = File(store.paths.entryFile(video.id, video.displayName));
@@ -421,9 +423,9 @@ void main() {
     for (final s in world.picker.staged) {
       expect(File(s).existsSync(), isFalse, reason: 'staged copy removed after import');
     }
-    _report('imported photo ${photoBytes.length} B into Trips/Japan, video ${videoBytes.length} B into Imported; copies byte-equal; staged copies removed');
+    _report('imported photo ${photoBytes.length} B into Trips/Japan, video ${videoBytes.length} B into the Library root; copies byte-equal; staged copies removed');
 
-    // Move the video to Trips from the All tab.
+    // Move the video to Trips from "Show: All".
     await _showAll(tester);
     await _menu(tester, _entryRow(video.id), 'Move to…');
     await E2eApp.tapKey(tester, 'file-folder-${trips.value}');

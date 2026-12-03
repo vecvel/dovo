@@ -1,5 +1,5 @@
 // S4 wiring of the PDF page tools, composed at the
-// app root. On a platform whose dovo_pdf reports the tools (PDFKit on iOS and macOS, HOM-28;
+// app root. On a platform whose PDF plugin reports the tools (PDFKit on iOS and macOS, HOM-28;
 // PdfBox-Android once HOM-28A lands; nothing on Windows and Linux until 1.3.0):
 //
 // * the PDF viewer's top bar gets "Organise pages" and its menu "Merge with…" ([PdfToolsScope]
@@ -19,12 +19,12 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:dovo_documents/dovo_documents.dart';
+import 'package:dovo_documents/viewers.dart';
 import 'package:dovo_features/files_home.dart';
-import 'package:dovo_library/dovo_library.dart';
-import 'package:dovo_library_native/dovo_library_native.dart'
+import 'package:dovo_library/core.dart';
+import 'package:dovo_library/native.dart'
     show LibraryNativeErrorCode, LibraryNativeException, NativeBackupFlags, NativePickers, PhotoPickFilter, PickedItem;
-import 'package:dovo_pdf/dovo_pdf.dart';
+import 'package:dovo_documents/pdf.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoToast, DovoToastKind;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -36,7 +36,7 @@ import 'documents_wiring.dart' show ProviderRead, openDocumentViewer, viewerFile
 /// The library offers at most this many PDFs and photos in the merge picker (newest first).
 const int pdfMergeCandidateLimit = 2000;
 
-/// The dovo_pdf documents and page tools of this platform.
+/// The PDF plugin's documents and page tools of this platform.
 @immutable
 final class PdfToolsEngine {
   /// An engine of [documents], [tools] and [annotate].
@@ -233,7 +233,7 @@ Widget withPdfTools(ProviderRead read, Widget viewer, {PdfViewerStartTool? start
 }
 
 /// The S4 overrides of the app root: the engine of [platform] (iOS, macOS and Android have
-/// dovo_pdf; [engine] is a test seam) and the handlers, each present only once its tools are
+/// the PDF plugin; [engine] is a test seam) and the handlers, each present only once its tools are
 /// reported. With [support] (the app support folder) the saved signatures live in
 /// `<support>/signatures` ([signatures] is a test seam).
 List<Override> pdfToolsOverrides({required TargetPlatform platform, PdfToolsEngine? engine, String? support, SignatureStore? signatures}) {

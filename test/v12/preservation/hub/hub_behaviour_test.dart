@@ -7,7 +7,7 @@
 
 import 'dart:io';
 
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/domain.dart';
 import 'package:dovo_features/src/library/library_format.dart';
 import 'package:dovo_features/dovo_features.dart'
     show DovoProgressRing, HomeDestination, HomeMediaCard, homeDestinationScreenKey;

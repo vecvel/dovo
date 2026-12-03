@@ -55,7 +55,7 @@ final class SpeakerSegment {
 final class SpeakerTimeline {
   /// Creates a timeline; [segments] are sorted by start, then speaker.
   SpeakerTimeline({required List<SpeakerSegment> segments, required this.speakerCount, required this.audioDurationUs})
-      : segments = List.unmodifiable([...segments]..sort(_order));
+      : segments = List.unmodifiable(<SpeakerSegment>[...segments]..sort(_order));
 
   /// No speech found.
   static final SpeakerTimeline empty = SpeakerTimeline(segments: const [], speakerCount: 0, audioDurationUs: 0);

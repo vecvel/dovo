@@ -23,13 +23,13 @@ import 'package:dovo/router/app_router.dart';
 import 'package:dovo/wiring/documents_wiring.dart';
 import 'package:dovo/wiring/files_home_wiring.dart';
 import 'package:dovo/wiring/shared_open_wiring.dart';
-import 'package:dovo_documents/dovo_documents.dart';
+import 'package:dovo_documents/viewers.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/library/import/import_providers.dart' show importPageCounterProvider;
 import 'package:dovo_features/src/library/filters/filter_providers.dart' show linkedDocumentsProvider;
 import 'package:dovo_features/src/player/dovo_player_actions.dart';
-import 'package:dovo_library/dovo_library.dart';
-import 'package:dovo_pdf/dovo_pdf.dart' show PdfDocuments, PdfProbe;
+import 'package:dovo_library/core.dart';
+import 'package:dovo_documents/pdf.dart' show PdfDocuments, PdfProbe;
 import 'package:dovo_platform/dovo_platform.dart' show IncomingMediaBridge;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
@@ -239,7 +239,7 @@ void main() {
       }
     });
 
-    test('the import counts PDF pages where dovo_pdf runs (FIX-S3Q-4)', () async {
+    test('the import counts PDF pages where the PDF plugin runs (FIX-S3Q-4)', () async {
       ProviderContainer containerFor(TargetPlatform p, {PdfDocuments? pdf}) {
         final c = ProviderContainer(overrides: documentsOverrides(platform: p, support: '/support', pdf: pdf, excludeStagingFromBackup: false));
         addTearDown(c.dispose);

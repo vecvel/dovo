@@ -5,7 +5,7 @@
 // stops the work and adds nothing; Hide closes the sheet and keeps the job running (Tasks sheet).
 
 import 'package:flutter/widgets.dart';
-import 'package:dovo_transcription/dovo_transcription.dart' show ModelDownloadProgress, PauseReason, TranscriptionPhase, TranscriptionProgress;
+import 'package:dovo_ai/transcription.dart' show ModelDownloadProgress, PauseReason, TranscriptionPhase, TranscriptionProgress;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../../app/strings/captions_strings.dart';

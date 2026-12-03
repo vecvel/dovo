@@ -1,8 +1,0 @@
-// Test barrel of dovo_ai_providers: the loopback fake server and the fake provider
-// (AI_STUDIO_PLAN §3.10). Never imported by lib/ code of any package.
-
-library;
-
-export 'src/fake/fake_llm_provider.dart';
-export 'src/fake/fake_llm_server.dart';
-export 'src/fake/fake_transport_clock.dart';

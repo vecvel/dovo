@@ -27,7 +27,7 @@ import 'package:path/path.dart' as p;
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
 import 'package:dovo_features/storage.dart';
-import 'package:dovo_transcription/dovo_transcription.dart' show TranscriptionService;
+import 'package:dovo_ai/transcription.dart' show TranscriptionService;
 
 import 'export_output_sweeper.dart';
 import 'strings/settings_strings.dart';

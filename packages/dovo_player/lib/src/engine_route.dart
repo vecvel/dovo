@@ -1,4 +1,4 @@
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/domain.dart';
 
 /// Where the iOS hybrid player sends a source before asking AVFoundation (see [routeFor]).
 enum EngineRoute {

@@ -4,7 +4,7 @@
 
 import 'dart:math';
 
-import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_data/data.dart';
 import 'package:dovo_features/src/library/organise/organise_providers.dart';
 import 'package:flutter_test/flutter_test.dart';
 

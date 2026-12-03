@@ -10,7 +10,7 @@ import 'package:dovo_features/src/library/thumbs/thumb_disk_cache.dart';
 import 'package:dovo_features/src/library/thumbs/thumb_key.dart';
 import 'package:dovo_features/src/library/thumbs/thumb_memory_cache.dart';
 import 'package:dovo_features/src/library/thumbs/thumbnail_service.dart';
-import 'package:dovo_library_native/dovo_library_native.dart';
+import 'package:dovo_library/native.dart';
 import 'dart:ui' as ui;
 
 /// Tracks the fake pixel buffers alive.

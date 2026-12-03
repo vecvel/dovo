@@ -1,0 +1,93 @@
+// Labels, icons and number formats shared by the file card and the document viewers' bars (HOM
+// plan §8.4: icon, name, size, dates). Pure formatting; nothing logs (rule 30).
+
+import 'package:dovo_library/core.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:flutter/widgets.dart';
+// Icons only (rule 31 bans Material chrome widgets, not the icon font).
+
+import '../router/viewer_file.dart';
+
+/// The type label of [file] ("PDF document", "Spreadsheet", …).
+String documentTypeLabel(ViewerFile file) {
+  switch (file.kind) {
+    case FileKind.photo:
+      return 'Photo';
+    case FileKind.video:
+      return 'Video';
+    case FileKind.audio:
+      return 'Audio';
+    case FileKind.document:
+    case FileKind.other:
+      break;
+  }
+  final ext = file.extension;
+  return switch (file.effectiveDocKind ?? DocumentKind.other) {
+    DocumentKind.pdf => 'PDF document',
+    DocumentKind.word => 'Document',
+    DocumentKind.excel => 'Spreadsheet',
+    DocumentKind.powerpoint => 'Presentation',
+    DocumentKind.text => file.isDelimited ? 'Table (${(ext ?? 'csv').toUpperCase()})' : 'Text',
+    DocumentKind.other => ext == null ? 'File' : '${ext.toUpperCase()} file',
+  };
+}
+
+/// The icon of [file]'s type.
+IconData documentIcon(ViewerFile file) => switch (file.kind) {
+      FileKind.photo => DovoIcons.photo,
+      FileKind.video => DovoIcons.video,
+      FileKind.audio => DovoIcons.audio,
+      FileKind.document || FileKind.other => switch (file.effectiveDocKind ?? DocumentKind.other) {
+          DocumentKind.pdf => DovoIcons.pdf,
+          DocumentKind.word => DovoIcons.word,
+          DocumentKind.excel => DovoIcons.excel,
+          DocumentKind.powerpoint => DovoIcons.powerpoint,
+          DocumentKind.text => file.isDelimited ? DovoIcons.excel : DovoIcons.text,
+          DocumentKind.other => DovoIcons.file,
+        },
+    };
+
+/// The accent of [file]'s type icon (always on a dark tile; contrast ≥ 3:1 for the glyph).
+Color documentAccent(ViewerFile file) => switch (file.effectiveDocKind) {
+      DocumentKind.pdf => DovoColors.errorLight,
+      DocumentKind.word => DovoColors.primaryLight,
+      DocumentKind.excel => DovoColors.success,
+      DocumentKind.powerpoint => DovoColors.warning,
+      _ => DovoColors.textSecondary,
+    };
+
+/// [bytes] as "512 bytes", "1.2 KB", "34 MB", "1.05 GB" (1000-based, as the system file apps).
+String formatByteSize(int bytes) {
+  if (bytes < 1000) return bytes == 1 ? '1 byte' : '$bytes bytes';
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  var v = bytes / 1000;
+  var u = 0;
+  while (v >= 1000 && u < units.length - 1) {
+    v /= 1000;
+    u++;
+  }
+  final digits = v >= 100 ? 0 : (v >= 10 ? 1 : 2);
+  var s = v.toStringAsFixed(digits);
+  if (s.contains('.')) s = s.replaceFirst(RegExp(r'\.?0+$'), '');
+  return '$s ${units[u]}';
+}
+
+const List<String> _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/// [time] in local time as "23 Oct 2026, 14:05".
+String formatDocumentDate(DateTime time) {
+  final t = time.toLocal();
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${t.day} ${_months[t.month - 1]} ${t.year}, ${two(t.hour)}:${two(t.minute)}';
+}
+
+/// A count with thousands separators ("12,345").
+String formatCount(int n) {
+  final s = n.toString();
+  final out = StringBuffer();
+  for (var i = 0; i < s.length; i++) {
+    if (i > 0 && (s.length - i) % 3 == 0) out.write(',');
+    out.write(s[i]);
+  }
+  return out.toString();
+}

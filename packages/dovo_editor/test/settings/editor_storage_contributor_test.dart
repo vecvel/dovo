@@ -17,7 +17,7 @@ import 'package:dovo_editor_core/testing.dart';
 import 'package:dovo_editor_engine_api/testing.dart';
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
 import 'package:dovo_features/storage.dart';
-import 'package:dovo_transcription/dovo_transcription.dart';
+import 'package:dovo_ai/transcription.dart';
 
 import '../support/support.dart';
 

@@ -12,7 +12,7 @@ import 'package:dovo_editor/src/app/strings/captions_strings.dart';
 import 'package:dovo_editor/src/settings/captions_settings_section.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_features/storage.dart';
-import 'package:dovo_transcription/dovo_transcription.dart';
+import 'package:dovo_ai/transcription.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../support/support.dart';

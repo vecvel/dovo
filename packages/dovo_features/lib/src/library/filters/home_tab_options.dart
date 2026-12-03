@@ -4,7 +4,7 @@
 // Size; the filters are the ones the library can answer: Videos (Favourites, Unwatched, length),
 // Photos (Favourites, Year; the album lives in the Photos tab's memory) and Documents (the type).
 
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

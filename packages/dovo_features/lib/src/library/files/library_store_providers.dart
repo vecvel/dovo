@@ -4,9 +4,9 @@
 // after every write, so folder screens, filters and the Settings sizes re-read in the same frame.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 
-export 'package:dovo_library/dovo_library.dart'
+export 'package:dovo_library/core.dart'
     show
         BackupFlagPort,
         FileKind,

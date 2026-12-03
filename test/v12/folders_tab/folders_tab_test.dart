@@ -13,7 +13,7 @@
 import 'package:dovo_features/src/library/folders/folder_actions.dart';
 import 'package:dovo_features/src/library/folders/folder_widgets.dart';
 import 'package:dovo_features/src/library/tabs/folders_tab.dart';
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 

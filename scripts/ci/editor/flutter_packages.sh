@@ -24,8 +24,6 @@ cd "$ROOT"
 PACKAGES=(
   dovo_editor_engine_api
   dovo_editor_engine
-  dovo_transcription
-  dovo_whisper
   dovo_editor_fonts
   dovo_editor
 )

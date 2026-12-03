@@ -4,13 +4,13 @@
 // live in SharedPreferences through [PrefsSortPreferenceStore], which the app root installs (INT
 // wiring); until then they are kept in memory.
 
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../files/library_store_providers.dart';
 
-export 'package:dovo_library/dovo_library.dart'
+export 'package:dovo_library/core.dart'
     show
         EntryId,
         FavouriteEntry,

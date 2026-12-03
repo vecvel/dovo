@@ -1,7 +1,7 @@
 // The platform ports of getting files out (ARCH v1.2 §8 "Getting files out", rule 26, V2-117;
 // HOM plan §8.3):
 //
-// * [NativeFileOut]: iOS, macOS and Android over dovo_library_native (Save to Files / Save to
+// * [NativeFileOut]: iOS, macOS and Android over dovo_library (Save to Files / Save to
 //   Downloads, Save to Photos add-only, the share sheet, Open in another app). The platform makes
 //   the temporary read-only copies and writes create-new only.
 // * [DesktopFileOut]: Windows and Linux. The app root passes its `DovoPlatform.files` save dialog and
@@ -12,8 +12,8 @@
 
 import 'dart:io';
 
-import 'package:dovo_library/dovo_library.dart';
-import 'package:dovo_library_native/dovo_library_native.dart';
+import 'package:dovo_library/core.dart';
+import 'package:dovo_library/native.dart';
 
 FileOutError _errorOf(LibraryNativeErrorCode code) => switch (code) {
       LibraryNativeErrorCode.notSupportedOnDevice => FileOutError.unsupported,
@@ -35,7 +35,7 @@ NativeOutFile _native(OutFile f) => NativeOutFile(path: f.path, displayName: f.d
 
 NativeAnchor? _anchor(OutAnchor? a) => a == null ? null : NativeAnchor(a.left, a.top, a.width, a.height);
 
-/// Getting files out through dovo_library_native (iOS, macOS, Android).
+/// Getting files out through dovo_library (iOS, macOS, Android).
 final class NativeFileOut implements FileOutPort {
   /// The port for [platform]; tests pass fakes of the three wrappers.
   NativeFileOut(FileOutPlatform platform, {NativeExportOut? exportOut, NativeShare? share, NativeOpenIn? openIn})

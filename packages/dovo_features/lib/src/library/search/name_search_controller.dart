@@ -19,15 +19,15 @@
 import 'dart:async';
 import 'dart:isolate';
 
-import 'package:dovo_data/dovo_data.dart';
-import 'package:dovo_domain/dovo_domain.dart';
-import 'package:dovo_library/dovo_library.dart' hide LibraryFolder;
+import 'package:dovo_data/data.dart';
+import 'package:dovo_data/domain.dart';
+import 'package:dovo_library/core.dart' hide LibraryFolder;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../files/library_store_providers.dart';
 import '../library_providers.dart';
 
-export 'package:dovo_library/dovo_library.dart'
+export 'package:dovo_library/core.dart'
     show DovoSearchSnapshot, NameIndex, NameSearchBackend, readDovoSearchSnapshot, SearchBackend, SearchHit, SearchItem, SearchMatch, SearchOrigin, SearchQuery, SearchResults;
 
 /// The source id of the linked folders in the name index.

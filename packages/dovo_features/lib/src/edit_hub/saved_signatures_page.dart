@@ -1,6 +1,6 @@
 // Edit › Document › Saved signatures: the Sign tool's saved signatures (add, rename, delete).
 
-import 'package:dovo_documents/dovo_documents.dart' show SavedSignaturesSettingsSection, SignatureStore;
+import 'package:dovo_documents/viewers.dart' show SavedSignaturesSettingsSection, SignatureStore;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 

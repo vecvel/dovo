@@ -24,7 +24,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show AddGeneratedCaptionTrack, EditRejection, ReplaceGeneratedCaptions, TrackLocked;
-import 'package:dovo_transcription/dovo_transcription.dart';
+import 'package:dovo_ai/transcription.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../../app/editor_providers.dart';

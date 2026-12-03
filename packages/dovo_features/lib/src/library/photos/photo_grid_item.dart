@@ -5,7 +5,7 @@
 // comes from stored pixel sizes and is quantised to five fixed buckets, so a cell's height is one
 // multiply and the whole layout is a single linear pass over small integers.
 
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:flutter/foundation.dart';
 
 import '../badges/media_badges.dart';

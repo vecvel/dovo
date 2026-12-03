@@ -55,12 +55,12 @@ void main() {
   });
 
   group('package contract (CORE-01)', () {
-    test('runtime dependencies are exactly meta, collection, crypto, path, characters', () {
+    test('dependencies are exactly meta, collection, crypto, path, characters; dev: test, json_schema, lints', () {
       final pubspec = File('pubspec.yaml').readAsStringSync();
       final deps = _section(pubspec, 'dependencies');
       expect(deps.toSet(), {'meta', 'collection', 'crypto', 'path', 'characters'});
       final dev = _section(pubspec, 'dev_dependencies');
-      expect(dev, containsAll(['test', 'checks', 'json_schema']));
+      expect(dev.toSet(), {'test', 'json_schema', 'lints'});
       expect(pubspec, isNot(contains('flutter:')));
       expect(pubspec, isNot(contains('sdk: flutter')));
     });

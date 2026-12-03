@@ -12,8 +12,6 @@ dependencies:
     sdk: flutter
   flutter_riverpod: ^3.5.0
   shared_preferences: ^2.2.3
-  dovo_domain:
-    path: ../dovo_domain
   dovo_player:
     path: ../dovo_player
   dovo_data:
@@ -25,8 +23,6 @@ dependencies:
   # 1.2.0 Files & Media Home (INT-101, ARCH v1.2 §4.1, rule 23).
   dovo_library:
     path: ../dovo_library
-  dovo_library_native:
-    path: ../dovo_library_native
   dovo_documents:
     path: ../dovo_documents
   material_ui: ^1.11.1

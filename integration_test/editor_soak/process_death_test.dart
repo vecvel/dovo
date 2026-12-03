@@ -39,7 +39,7 @@ import 'package:dovo_editor/src/editor/state/editor_state.dart' show EditorTaskK
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show SetText;
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
-import 'package:dovo_transcription/dovo_transcription.dart' show TranscriptionPhase;
+import 'package:dovo_ai/transcription.dart' show TranscriptionPhase;
 import 'package:flutter/widgets.dart' show ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';

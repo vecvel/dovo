@@ -7,7 +7,7 @@
 // The Files & Media Home surfaces are reached through their own entry files under lib/src/.
 // ignore_for_file: implementation_imports
 
-import 'package:dovo_documents/dovo_documents.dart' show PdfDevicePick, PdfMergeItem;
+import 'package:dovo_documents/viewers.dart' show PdfDevicePick, PdfMergeItem;
 import 'package:dovo_features/files_home.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';

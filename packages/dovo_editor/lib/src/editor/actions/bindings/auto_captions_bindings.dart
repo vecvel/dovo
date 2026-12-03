@@ -7,7 +7,7 @@
 //   at least one tier on this device; it is enabled once the project has opened and is editable.
 
 import 'package:dovo_editor_core/model.dart' show ItemId, MediaClip;
-import 'package:dovo_transcription/dovo_transcription.dart' show ClipScope, TranscriptionScope;
+import 'package:dovo_ai/transcription.dart' show ClipScope, TranscriptionScope;
 
 import '../../../app/editor_availability.dart' show EditorFlags;
 import '../../../app/editor_providers.dart';

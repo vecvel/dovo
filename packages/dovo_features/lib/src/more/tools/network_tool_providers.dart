@@ -8,15 +8,15 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_data/data.dart';
 // ST-03's coordinator is not exported from the dovo_data barrel yet (see the ST-04 report).
 // ignore: implementation_imports
-import 'package:dovo_data/src/network/speed/speed_test_coordinator.dart';
+import 'package:dovo_data/src/data/network/speed/speed_test_coordinator.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-export 'package:dovo_data/src/network/speed/speed_test_coordinator.dart'
+export 'package:dovo_data/src/data/network/speed/speed_test_coordinator.dart'
     show
         CoordinatedSpeedTestResult,
         OpenNetworkConsent,

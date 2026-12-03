@@ -66,7 +66,7 @@ android {
 
     compileSdk = 36
 
-    // Flutter 3.44's flutter.ndkVersion (also dovo_whisper's and the AND-01 spike's). Used only once
+    // Flutter 3.44's flutter.ndkVersion (also dovo_ai's and the AND-01 spike's). Used only once
     // the AND-16 JNI shim exists; must be installed, AGP never downloads it here.
     ndkVersion = "28.2.13676358"
 
@@ -98,7 +98,7 @@ android {
         externalNativeBuild {
             cmake {
                 path = jniShim
-                // The Android SDK's CMake 3.22.1 (with its Ninja), as AND-01 and dovo_whisper (V-A8).
+                // The Android SDK's CMake 3.22.1 (with its Ninja), as AND-01 and dovo_ai (V-A8).
                 version = "3.22.1"
                 // Keep AGP's CMake staging tree under build/ (the default .cxx/ is not gitignored).
                 buildStagingDirectory = layout.buildDirectory.dir("cxx-staging").get().asFile

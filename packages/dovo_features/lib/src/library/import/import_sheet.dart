@@ -6,7 +6,7 @@
 // 280–1280 px and text scale 0.85–1.35 (test/v12/import/). Without a library store (it could not
 // be opened) the sheet says import is unavailable and offers nothing.
 
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

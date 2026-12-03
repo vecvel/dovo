@@ -19,7 +19,7 @@ import 'package:dovo_features/src/library/photo_viewer/photo_viewer_screen.dart'
 import 'package:dovo_features/src/library/photo_viewer/photo_zoom_view.dart';
 import 'package:dovo_features/src/library/photos/photo_grid_item.dart';
 import 'package:dovo_features/src/library/sources/system_photos_source.dart';
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

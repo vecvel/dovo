@@ -4,8 +4,8 @@ dependencies:
     sdk: flutter
   dovo_ui_kit:
     path: ../dovo_ui_kit
-  dovo_domain:
-    path: ../dovo_domain
+  dovo_data:
+    path: ../dovo_data
 dev_dependencies:
   flutter_test:
     sdk: flutter

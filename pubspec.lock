@@ -89,10 +89,10 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.8.1"
-  dovo_ai_studio:
-    dependency: transitive
+  dovo_ai:
+    dependency: "direct main"
     description:
-      path: "packages/dovo_ai_studio"
+      path: "packages/dovo_ai"
       relative: true
     source: path
     version: "1.2.0"
@@ -107,20 +107,6 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/dovo_documents"
-      relative: true
-    source: path
-    version: "1.2.0"
-  dovo_domain:
-    dependency: "direct main"
-    description:
-      path: "packages/dovo_domain"
-      relative: true
-    source: path
-    version: "1.0.0"
-  dovo_downloads:
-    dependency: "direct main"
-    description:
-      path: "packages/dovo_downloads"
       relative: true
     source: path
     version: "1.2.0"
@@ -173,20 +159,6 @@ packages:
       relative: true
     source: path
     version: "1.2.0"
-  dovo_library_native:
-    dependency: "direct main"
-    description:
-      path: "packages/dovo_library_native"
-      relative: true
-    source: path
-    version: "1.2.0"
-  dovo_pdf:
-    dependency: "direct main"
-    description:
-      path: "packages/dovo_pdf"
-      relative: true
-    source: path
-    version: "1.2.0"
   dovo_platform:
     dependency: "direct main"
     description:
@@ -208,27 +180,6 @@ packages:
       relative: true
     source: path
     version: "1.0.0"
-  dovo_sqlite:
-    dependency: "direct main"
-    description:
-      path: "packages/dovo_sqlite"
-      relative: true
-    source: path
-    version: "1.0.0"
-  dovo_sqlite_android:
-    dependency: "direct main"
-    description:
-      path: "packages/dovo_sqlite_android"
-      relative: true
-    source: path
-    version: "1.0.0"
-  dovo_transcription:
-    dependency: "direct main"
-    description:
-      path: "packages/dovo_transcription"
-      relative: true
-    source: path
-    version: "1.1.0"
   dovo_ui_kit:
     dependency: "direct main"
     description:
@@ -236,13 +187,6 @@ packages:
       relative: true
     source: path
     version: "1.0.0"
-  dovo_whisper:
-    dependency: "direct main"
-    description:
-      path: "packages/dovo_whisper"
-      relative: true
-    source: path
-    version: "1.1.0"
   fake_async:
     dependency: transitive
     description:

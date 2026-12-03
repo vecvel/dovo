@@ -10,7 +10,7 @@ import 'package:dovo_editor_core/ops.dart' as ops;
 import 'package:dovo_editor_core/store.dart' show StoreFailure, StoreFailureKind;
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart'
     show EngineErrorCode, EngineFailure, MediaAccessFailure, MediaAccessFailureKind;
-import 'package:dovo_transcription/dovo_transcription.dart'
+import 'package:dovo_ai/transcription.dart'
     show ModelDownloadFailure, ModelDownloadFailureKind, NoSpeechFailure, InferenceFailure, TranscriptionFailure;
 
 /// The subtype name of [f] (exhaustive: no wildcard).

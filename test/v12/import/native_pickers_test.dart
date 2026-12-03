@@ -4,15 +4,14 @@
 // unregistered host API is notSupportedOnDevice, e.g. Windows and Linux), arguments are checked
 // before the call, and toString never prints a name or URI (rule 30).
 //
-// The root package has no direct dependency on dovo_library_native (it arrives through
-// dovo_features), so this test imports it transitively.
+// The root package reaches dovo_library through dovo_features.
 // ignore_for_file: depend_on_referenced_packages
 
 import 'dart:async';
 
-import 'package:dovo_library_native/dovo_library_native.dart';
-import 'package:dovo_library_native/src/pigeon/library_api.g.dart';
-import 'package:dovo_library_native/src/pigeon/library_channels.dart';
+import 'package:dovo_library/native.dart';
+import 'package:dovo_library/src/native/pigeon/library_api.g.dart';
+import 'package:dovo_library/src/native/pigeon/library_channels.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
