@@ -19,7 +19,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo/main.dart';
 import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_features/src/more/legal_texts.dart';
+import 'package:dovo_features/src/more/about/legal_texts.dart';
 import 'package:dovo_transcription/dovo_transcription.dart';
 import 'package:dovo_whisper/dovo_whisper.dart';
 

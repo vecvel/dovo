@@ -38,5 +38,5 @@ export 'src/library/tabs/photos_tab.dart';
 export 'src/library/tabs/videos_tab.dart';
 export 'src/library/thumbs/thumbnail_providers.dart';
 export 'src/library/thumbs/thumbnail_service.dart' show ThumbnailService, VideoFrameFallback;
-export 'src/more/settings_sections/library_storage_section.dart';
-export 'src/tools/storage_inventory.dart' show storageSignatureStoreProvider;
+export 'src/more/settings/sections/library_storage_section.dart';
+export 'src/more/tools/storage_inventory.dart' show storageSignatureStoreProvider;

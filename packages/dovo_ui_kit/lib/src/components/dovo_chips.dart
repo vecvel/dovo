@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
 
 import '../foundation/dovo_internal.dart';
@@ -8,6 +6,7 @@ import '../theme/dovo_theme.dart';
 import '../theme/dovo_tokens.dart';
 import 'dovo_menu.dart';
 import 'dovo_pressable.dart';
+import 'dovo_row_layout.dart' show DovoTopInset;
 import '../icons/dovo_icon.dart';
 
 /// The §8 pill look shared by [DovoChoiceChip] and [DovoTabPill]: a capsule; selected is
@@ -178,8 +177,10 @@ class DovoChipGroup extends StatelessWidget {
   }
 }
 
-/// Equal-width segments. When the option icons would not fit the segments drop them, and when even
-/// a bare label would not fit it falls back to wrapping [DovoChoiceChip]s.
+/// Text tabs, left-aligned: no track or border; each label at its own width
+/// from the content's left edge with a [_gap] after it, the labels grey and the chosen one white
+/// with a short brand-red underline that slides to it. Icons show only when every tab fits with
+/// them; a row too wide for its space scrolls sideways (itself only) to show the chosen tab.
 class DovoSegmentedControl<T> extends StatelessWidget {
   const DovoSegmentedControl({
     super.key,
@@ -194,106 +195,151 @@ class DovoSegmentedControl<T> extends StatelessWidget {
   final ValueChanged<T> onChanged;
   final bool enabled;
 
-  static const double _inset = 3;
-  static const double _hPad = 10;
+  /// The space after each label; it belongs to that label's tap area.
+  static const double _gap = 24;
   static const double _iconWidth = 15 + 6;
   static const TextStyle _labelStyle = TextStyle(fontSize: 13, fontWeight: FontWeight.w600, height: 1.2);
 
-  double _neededSegmentWidth(BuildContext context, {required bool icons}) {
-    final scaler = MediaQuery.textScalerOf(context);
-    final base = DefaultTextStyle.of(context).style.merge(_labelStyle);
-    var widest = 0.0;
-    for (final option in options) {
-      final painter = TextPainter(
-        text: TextSpan(text: option.label, style: base),
-        textDirection: Directionality.of(context),
-        textScaler: scaler,
-        maxLines: 1,
-      )..layout();
-      widest = math.max(widest, painter.width + (icons && option.icon != null ? _iconWidth : 0));
-      painter.dispose();
-    }
-    return widest + _hPad * 2;
+  /// The underline under the chosen label: its thickness and how far above the control's bottom.
+  static const double _underline = 2;
+  static const double _underlineGap = 6;
+  static const BoxDecoration _underlineDecoration =
+      BoxDecoration(color: DovoColors.primary, borderRadius: BorderRadius.all(Radius.circular(1)));
+
+  /// How big the label of [option] is drawn: its width (with its icon when shown) and its line
+  /// height.
+  Size _labelSize(BuildContext context, DovoOption<T> option, {required bool icons}) {
+    final painter = TextPainter(
+      text: TextSpan(text: option.label, style: DefaultTextStyle.of(context).style.merge(_labelStyle)),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final size = Size(painter.width + (icons && option.icon != null ? _iconWidth : 0), painter.height);
+    painter.dispose();
+    return size;
   }
 
   @override
   Widget build(BuildContext context) {
     if (options.isEmpty) return const SizedBox.shrink();
-    final needed = _neededSegmentWidth(context, icons: true);
-    final bare = options.any((o) => o.icon != null) ? _neededSegmentWidth(context, icons: false) : needed;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final segment = width.isFinite ? (width - _inset * 2) / options.length : 0.0;
-        if (!width.isFinite || segment < bare) return _buildChips();
-        return _buildSegments(context, width, segment, icons: segment >= needed);
+        var icons = options.any((o) => o.icon != null);
+        if (icons) {
+          final sizes = [for (final option in options) _labelSize(context, option, icons: true)];
+          final width = sizes.fold(0.0, (sum, size) => sum + size.width.ceilToDouble() + _gap);
+          icons = constraints.maxWidth.isFinite && width <= constraints.maxWidth;
+        }
+        return _Tabs<T>(control: this, icons: icons);
       },
     );
   }
+}
 
-  Widget _buildChips() {
-    return DovoChipGroup(
-      children: [
-        for (final option in options)
-          DovoChoiceChip(
-            label: option.label,
-            icon: option.icon,
-            selected: option.value == value,
-            enabled: enabled && option.enabled,
-            onTap: () => onChanged(option.value),
-          ),
-      ],
-    );
+class _Tabs<T> extends StatefulWidget {
+  const _Tabs({super.key, required this.control, required this.icons});
+
+  final DovoSegmentedControl<T> control;
+  final bool icons;
+
+  @override
+  State<_Tabs<T>> createState() => _TabsState<T>();
+}
+
+class _TabsState<T> extends State<_Tabs<T>> {
+  final _scroll = ScrollController();
+  Object? _revealed = const Object();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
   }
 
-  Widget _buildSegments(BuildContext context, double width, double segment, {required bool icons}) {
-    final index = options.indexWhere((o) => o.value == value);
-    final height = context.isTouchPlatform ? DovoSpacing.minTapTarget : 36.0;
-    final selectedFg = DovoColors.foregroundOn(DovoColors.primary);
-    return dovoDimmed(
-      enabled,
-      Container(
-        width: width,
-        height: height,
-        // Horizontal inset only: the segments span the full height so each one is a full-height
-        // tap target and screen-reader frame (44 px on touch); the vertical inset is drawn inside
-        // the segment and the indicator, so the control looks the same.
-        padding: const EdgeInsets.symmetric(horizontal: _inset),
-        decoration: ShapeDecoration(color: DovoColors.surfaceElevated, shape: DovoDepth.shape(DovoRadius.capsuleAll)),
-        foregroundDecoration: ShapeDecoration(shape: DovoDepth.border(borderRadius: DovoRadius.capsuleAll)),
-        child: Stack(
-          children: [
-            if (index >= 0)
-              AnimatedPositioned(
-                duration: DovoMotion.normal,
-                curve: DovoMotion.curve,
-                left: segment * index,
-                top: _inset,
-                bottom: _inset,
-                width: segment,
-                child: DecoratedBox(decoration: _pillDecoration(true, DovoColors.primary)),
-              ),
-            Row(
-              children: [
-                for (var i = 0; i < options.length; i++)
-                  Expanded(
-                    child: _Segment(
-                      option: options[i],
-                      showIcon: icons,
-                      selected: i == index,
-                      foreground: i == index ? selectedFg : DovoColors.textSecondary,
-                      onTap: enabled && options[i].enabled ? () => onChanged(options[i].value) : null,
-                    ),
+  /// Scrolls this row only (never the page around it) just far enough to show the tab from
+  /// [start] to [end]; nothing moves when it shows already, so the first tabs stay in view.
+  void _reveal(Object? value, double start, double end) {
+    if (value == _revealed) return;
+    _revealed = value;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final position = _scroll.position;
+      final view = position.viewportDimension;
+      final offset = position.pixels;
+      final target = start < offset ? start : (end > offset + view ? end - view : offset);
+      if (target != offset) _scroll.jumpTo(target.clamp(position.minScrollExtent, position.maxScrollExtent));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final control = widget.control;
+    final options = control.options;
+    final index = options.indexWhere((o) => o.value == control.value);
+    final touch = context.isTouchPlatform;
+    final height = touch ? DovoSpacing.minTapTarget : 36.0;
+    final sizes = [for (final option in options) control._labelSize(context, option, icons: widget.icons)];
+    // Each tab is its label and the same gap after it (the last too, so it is no sliver to tap);
+    // the label sits at the tab's left.
+    final labels = [for (final size in sizes) size.width.ceilToDouble()];
+    final tabs = [for (final label in labels) label + DovoSegmentedControl._gap];
+    final starts = [0.0];
+    for (final tab in tabs.take(tabs.length - 1)) {
+      starts.add(starts.last + tab);
+    }
+    if (index >= 0) _reveal(control.value, starts[index], starts[index] + labels[index]);
+    // Nothing is drawn above the labels (they sit in the middle of full-height tap targets), so a
+    // sheet measures the gap under its header line to them, as it does to a section header's title.
+    return DovoTopInset(
+      inset: (height - sizes.first.height) / 2,
+      child: dovoDimmed(
+        control.enabled,
+        SizedBox(
+          height: height,
+          child: SingleChildScrollView(
+            controller: _scroll,
+            scrollDirection: Axis.horizontal,
+            child: SizedBox(
+              width: starts.last + tabs.last,
+              child: Stack(
+                children: [
+                  Row(
+                    children: [
+                      for (var i = 0; i < options.length; i++)
+                        SizedBox(
+                          width: tabs[i],
+                          child: _Segment(
+                            option: options[i],
+                            showIcon: widget.icons,
+                            selected: i == index,
+                            foreground: i == index ? DovoColors.textPrimary : DovoColors.textSecondary,
+                            onTap: control.enabled && options[i].enabled ? () => control.onChanged(options[i].value) : null,
+                          ),
+                        ),
+                    ],
                   ),
-              ],
+                  if (index >= 0)
+                    AnimatedPositioned(
+                      duration: DovoMotion.normal,
+                      curve: DovoMotion.curve,
+                      left: starts[index],
+                      bottom: DovoSegmentedControl._underlineGap,
+                      width: labels[index],
+                      height: DovoSegmentedControl._underline,
+                      child: const DecoratedBox(decoration: DovoSegmentedControl._underlineDecoration),
+                    ),
+                ],
+              ),
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
+/// One tab: its label (and icon) at its left, over the tab's whole height and width.
 class _Segment<T> extends StatelessWidget {
   const _Segment({
     required this.option,
@@ -318,14 +364,13 @@ class _Segment<T> extends StatelessWidget {
       builder: (context, state) {
         // Owner rule: no hover or press tint; only hardware-keyboard focus tints.
         final tint = !selected && state.focused;
-        final inner = AnimatedContainer(
+        return AnimatedContainer(
           duration: DovoMotion.fast,
           curve: DovoMotion.curve,
-          alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: DovoSegmentedControl._hPad),
+          alignment: AlignmentDirectional.centerStart,
           decoration: ShapeDecoration(
             color: tint ? DovoColors.hover : const Color(0x00FFFFFF),
-            shape: DovoDepth.shape(DovoRadius.capsuleAll),
+            shape: DovoDepth.shape(DovoRadius.smAll),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -346,17 +391,13 @@ class _Segment<T> extends StatelessWidget {
                       option.label,
                       maxLines: 1,
                       softWrap: false,
-                      overflow: TextOverflow.ellipsis,
+                      overflow: TextOverflow.visible,
                     ),
                   ),
                 ),
               ),
             ],
           ),
-        );
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: DovoSegmentedControl._inset),
-          child: inner,
         );
       },
     );

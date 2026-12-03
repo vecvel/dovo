@@ -10,7 +10,7 @@ import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_features/dovo_features.dart';
 // The effective date's source of truth is the legal texts file, which the barrel does not export.
 // ignore: implementation_imports
-import 'package:dovo_features/src/more/legal_texts.dart' show legalEffectiveDate;
+import 'package:dovo_features/src/more/about/legal_texts.dart' show legalEffectiveDate;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import 'full_width_test_utils.dart';
@@ -260,7 +260,7 @@ void main() {
     testWidgets('rows navigate to their destinations', (tester) async {
       useSurface(tester, librarySurfaces[2]);
       final env = await LibraryTestEnv.create();
-      final opened = <SettingsDestination>[];
+      final opened = <MoreDestination>[];
       var backs = 0;
       await tester.pumpWidget(libraryTestApp(
         env,
@@ -270,15 +270,15 @@ void main() {
       expect(find.text('Set up your profile'), findsOneWidget);
 
       const rows = {
-        'Set up your profile': SettingsDestination.profile,
-        'Speed test': SettingsDestination.speedTest,
-        'Stream check': SettingsDestination.streamCheck,
-        'Media info': SettingsDestination.mediaInfo,
-        'Data usage': SettingsDestination.dataUsage,
-        'Storage & history': SettingsDestination.storage,
-        'About Dovo': SettingsDestination.about,
-        'Privacy Policy': SettingsDestination.privacy,
-        'Terms of Use': SettingsDestination.terms,
+        'Set up your profile': MoreDestination.profile,
+        'Speed test': MoreDestination.speedTest,
+        'Stream check': MoreDestination.streamCheck,
+        'Media info': MoreDestination.mediaInfo,
+        'Data usage': MoreDestination.dataUsage,
+        'Storage & history': MoreDestination.storage,
+        'About Dovo': MoreDestination.about,
+        'Privacy Policy': MoreDestination.privacy,
+        'Terms of Use': MoreDestination.terms,
       };
       for (final MapEntry(key: label, value: destination) in rows.entries) {
         opened.clear();

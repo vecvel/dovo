@@ -310,17 +310,18 @@ class RenderRangeSheetBody extends StatelessWidget {
           children: [
             Text(RenderPreviewStrings.rangeBody, style: DovoTextStyles.bodySecondary),
             if (reasons.isNotEmpty) ...[
-              const SizedBox(height: DovoSpacing.sm),
+              const SizedBox(height: DovoSpacing.xs),
               Text(
                 RenderPreviewStrings.rangeLabel(RangeState.heavyUnrendered, range.range.start, range.range.end, reasons: reasons),
                 style: DovoTextStyles.caption,
               ),
             ],
             if (blocked != null) ...[
-              const SizedBox(height: DovoSpacing.sm),
+              const SizedBox(height: DovoSpacing.xs),
               Text(blockedMessage(blocked), style: DovoTextStyles.caption),
             ],
-            const SizedBox(height: DovoSpacing.lg),
+            // A status line stays with the text above; the buttons get room.
+            SizedBox(height: pending || rendered ? DovoSpacing.xs : DovoSpacing.lg),
             if (pending)
               Text(
                 RenderPreviewStrings.rendering(state.active?.hash == range.hash ? state.active?.progress : null),

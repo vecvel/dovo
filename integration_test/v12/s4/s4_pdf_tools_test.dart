@@ -1551,7 +1551,7 @@ void main() {
     expect(again.length, 3, reason: 'saved signatures survive a restart');
     expect(await flags.isExcludedFromBackup(sigDir.path), isTrue);
     _say('signatures persist across the app restart (3), still backup-excluded');
-    unawaited(GoRouter.of(appNavigatorKey.currentContext!).push('/settings'));
+    unawaited(GoRouter.of(appNavigatorKey.currentContext!).push('/more/settings'));
     await E2eApp.pumpUntil(tester, () => find.byType(DovoSettingsScreen).evaluate().isNotEmpty, what: 'Settings');
     await _settle(tester, 800);
     await _reveal(tester, _key('privacy-saved-signatures'), what: 'the saved signatures row');

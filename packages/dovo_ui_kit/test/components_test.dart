@@ -130,7 +130,7 @@ void main() {
         expectNoErrors(tester);
       });
 
-      testWidgets('chips and segmented control fit or fall back to chips', (tester) async {
+      testWidgets('chips fit, and a segmented control too narrow for its labels scrolls its tabs', (tester) async {
         var selected = 'a';
         var segment = 1;
         await pumpKit(
@@ -180,7 +180,10 @@ void main() {
         );
         expectNoErrors(tester);
         final longControl = find.byKey(const ValueKey('long'));
-        expect(find.descendant(of: longControl, matching: find.byType(DovoChoiceChip)), findsNWidgets(6));
+        expect(find.descendant(of: longControl, matching: find.byType(DovoChoiceChip)), findsNothing, reason: 'no pills');
+        final row = find.descendant(of: longControl, matching: find.byType(SingleChildScrollView));
+        expect(tester.widget<SingleChildScrollView>(row).scrollDirection, Axis.horizontal);
+        expect(find.descendant(of: longControl, matching: find.text('$longText 1')), findsOneWidget, reason: 'whole labels');
         final shortControl = find.byKey(const ValueKey('short'));
         expect(find.descendant(of: shortControl, matching: find.byType(DovoChoiceChip)), findsNothing);
 
@@ -354,7 +357,7 @@ void main() {
     });
   }
 
-  testWidgets('segmented control drops its icons before falling back to chips', (tester) async {
+  testWidgets('segmented control drops its icons before its tabs scroll', (tester) async {
     const surface = Surface('wide', Size(1200, 800), 1.0, TargetPlatform.macOS);
     late TextStyle base;
     await pumpKit(tester, surface, Builder(builder: (context) {
@@ -398,7 +401,9 @@ void main() {
     expect(find.text('Option'), findsNWidgets(2));
 
     await pumpAt(label + 20 - 8);
-    expect(find.byType(DovoChoiceChip), findsNWidgets(2));
+    expect(find.byType(DovoChoiceChip), findsNothing, reason: 'no pills');
+    expect(find.byType(SingleChildScrollView), findsOneWidget, reason: 'the tabs scroll');
+    expect(find.text('Option'), findsNWidgets(2));
     expectNoErrors(tester);
   });
 }

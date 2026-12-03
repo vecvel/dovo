@@ -13,7 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_data/src/network/speed/mlab_locate.dart';
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_features/src/more/legal_texts.dart';
+import 'package:dovo_features/src/more/about/legal_texts.dart';
 
 import '../../library_test_utils.dart';
 

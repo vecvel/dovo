@@ -31,7 +31,7 @@ import 'package:dovo_features/src/library/organise/organise_providers.dart';
 import 'package:dovo_features/src/library/photo_viewer/photo_viewer_actions.dart';
 import 'package:dovo_features/src/library/selection/selection_bar.dart';
 import 'package:dovo_features/src/library/sources/desktop_photos_source.dart';
-import 'package:dovo_features/src/more/settings_sections/library_storage_section.dart';
+import 'package:dovo_features/src/more/settings/sections/library_storage_section.dart';
 import 'package:dovo_documents/dovo_documents.dart' show DocumentViewer;
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
@@ -512,7 +512,7 @@ void main() {
       useSurface(tester, const TestSurface(Size(390, 2400), 1.0));
       final app = await _pumpApp(tester, seed: (lib) => _seedMixed(lib, tester));
       expect(appSettingsSections.ordered.map((e) => e.$1), [SettingsSectionSlot.privacy, SettingsSectionSlot.libraryStorage]);
-      await app.go('/settings');
+      await app.go('/more/settings');
       expect(_privacySection, findsOneWidget);
       expect(_storageSection, findsOneWidget);
       expect(tester.getTopLeft(_storageSection).dy, greaterThan(tester.getTopLeft(_privacySection).dy));
@@ -586,7 +586,7 @@ void main() {
           await tester.tap(find.tooltip('Back').last);
           await pumpFrames(tester, count: 8);
           expect(tester.takeException(), isNull);
-          await app.go('/settings');
+          await app.go('/more/settings');
           await tester.scrollUntilVisible(_storageSection, 200, scrollable: find.byType(Scrollable).first);
           await pumpFrames(tester);
           expect(tester.takeException(), isNull);

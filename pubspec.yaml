@@ -87,6 +87,8 @@ dev_dependencies:
   dovo_editor_core:
     path: packages/dovo_editor_core
   flutter_lints: ^6.0.0
+  # Paths in the tests.
+  path: ^1.9.0
 
 dependency_overrides:
   # media_kit_video 2.0.1 on pub.dev predates its upstream Swift Package Manager manifest; pin to

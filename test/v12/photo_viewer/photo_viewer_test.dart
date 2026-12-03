@@ -13,7 +13,7 @@
 import 'dart:io';
 
 import 'package:dovo_features/src/library/files/library_store_providers.dart';
-import 'package:dovo_features/src/tools/dovo_media_info_screen.dart' show DovoMediaInfoScreen;
+import 'package:dovo_features/src/more/tools/dovo_media_info_screen.dart' show DovoMediaInfoScreen;
 import 'package:dovo_features/src/library/home/home_callbacks.dart';
 import 'package:dovo_features/src/library/photo_viewer/photo_info.dart';
 import 'package:dovo_features/src/library/photo_viewer/photo_viewer_actions.dart';

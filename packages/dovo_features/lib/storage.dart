@@ -7,8 +7,8 @@
 /// platform (none on desktop, D-17).
 library;
 
-export 'src/tools/media_tool_format.dart' show formatDataSize;
-export 'src/tools/storage_usage.dart'
+export 'src/more/tools/media_tool_format.dart' show formatDataSize;
+export 'src/more/tools/storage_usage.dart'
     show
         StorageClearAction,
         StorageClearOutcome,

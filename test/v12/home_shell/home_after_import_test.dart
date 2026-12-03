@@ -3,7 +3,6 @@
 // anything to show, so Home is never blank.
 import 'package:dovo_features/files_home.dart';
 import 'package:dovo_features/src/library/home/home_content.dart';
-import 'package:dovo_library/dovo_library.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

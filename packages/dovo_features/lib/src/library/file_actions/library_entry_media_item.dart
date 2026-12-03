@@ -3,7 +3,7 @@ import 'package:dovo_domain/dovo_domain.dart' show MediaRef;
 import 'package:dovo_library/dovo_library.dart';
 import 'package:path/path.dart' as p;
 
-import '../../tools/media_tool_format.dart' show fileNameOf;
+import '../../more/tools/media_tool_format.dart' show fileNameOf;
 import '../media_links.dart' show libraryEntryIdOfPath;
 
 // Note: photoMimeTypeOf is used by [mediaItemOfEntry] in sibling files; keep mediaItemOfEntry in

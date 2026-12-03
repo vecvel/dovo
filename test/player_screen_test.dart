@@ -211,13 +211,13 @@ PlayerSnapshot _stressSnapshot() => const PlayerSnapshot(
 Future<void> _openSettingsCategories(WidgetTester tester, _Surface surface) async {
   const categories = ['Video', 'Color', 'Audio & Equalizer', 'Subtitles', 'Playback', 'Keyboard Shortcuts'];
   for (final category in categories) {
-    final tile = _inPanel(DovoSettingsPanel, find.text(category));
+    final tile = _inPanel(DovoPlayerOptionsPanel, find.text(category));
     await tester.ensureVisible(tile);
     await _settle(tester, frames: 2);
     await tester.tap(tile);
     await _settle(tester, frames: 4);
-    _expectWithin(tester, find.byType(DovoSettingsPanel), _sheetRect(surface));
-    await tester.tap(_inPanel(DovoSettingsPanel, find.byIcon(DovoIcons.back)));
+    _expectWithin(tester, find.byType(DovoPlayerOptionsPanel), _sheetRect(surface));
+    await tester.tap(_inPanel(DovoPlayerOptionsPanel, find.byIcon(DovoIcons.back)));
     await _settle(tester, frames: 4);
   }
 }
@@ -273,12 +273,12 @@ Future<void> _runFullFlow(WidgetTester tester, _Surface surface, double textScal
     await _tapVisible(tester, find.text('Settings'));
   }
   await _settle(tester);
-  expect(find.byType(DovoSettingsPanel), findsOneWidget);
-  _expectWithin(tester, find.byType(DovoSettingsPanel), _sheetRect(surface));
+  expect(find.byType(DovoPlayerOptionsPanel), findsOneWidget);
+  _expectWithin(tester, find.byType(DovoPlayerOptionsPanel), _sheetRect(surface));
   await _openSettingsCategories(tester, surface);
-  await tester.tap(_inPanel(DovoSettingsPanel, find.tooltip('Close')));
+  await tester.tap(_inPanel(DovoPlayerOptionsPanel, find.tooltip('Close')));
   await _settle(tester);
-  expect(find.byType(DovoSettingsPanel), findsNothing);
+  expect(find.byType(DovoPlayerOptionsPanel), findsNothing);
 
   final queueButton = find.byIcon(DovoIcons.queue);
   if (queueButton.evaluate().isNotEmpty) {
@@ -656,10 +656,10 @@ void main() {
     await _settle(tester);
     await tester.tap(find.tooltip('Settings'));
     await _settle(tester);
-    await tester.tap(_inPanel(DovoSettingsPanel, find.text('Playback')));
+    await tester.tap(_inPanel(DovoPlayerOptionsPanel, find.text('Playback')));
     await _settle(tester);
-    expect(_inPanel(DovoSettingsPanel, find.text('Double-tap to seek')), findsOneWidget);
-    await tester.tap(_inPanel(DovoSettingsPanel, find.text('15s')));
+    expect(_inPanel(DovoPlayerOptionsPanel, find.text('Double-tap to seek')), findsOneWidget);
+    await tester.tap(_inPanel(DovoPlayerOptionsPanel, find.text('15s')));
     await _settle(tester);
     final container = _container(tester);
     expect(container.read(doubleTapSeekProvider), 15);
@@ -872,7 +872,7 @@ void main() {
     testWidgets('Settings, Queue and Stats are bottom sheets over the player, never cards on it', (tester) async {
       final harness = await pumpPlaying(tester);
       for (final (key, control, panel) in const [
-        (LogicalKeyboardKey.comma, true, DovoSettingsPanel),
+        (LogicalKeyboardKey.comma, true, DovoPlayerOptionsPanel),
         (LogicalKeyboardKey.keyP, false, DovoQueueSheet),
         (LogicalKeyboardKey.keyI, false, DovoDiagnosticsOverlay),
       ]) {
@@ -894,10 +894,10 @@ void main() {
     testWidgets('one sheet at a time: shortcuts inside a sheet swap it, repeated opens never stack', (tester) async {
       final harness = await pumpPlaying(tester);
       await press(tester, LogicalKeyboardKey.comma, control: true);
-      expect(find.byType(DovoSettingsPanel), findsOneWidget);
+      expect(find.byType(DovoPlayerOptionsPanel), findsOneWidget);
       // The keys reach the player from inside the open sheet.
       await press(tester, LogicalKeyboardKey.keyP);
-      expect(find.byType(DovoSettingsPanel), findsNothing);
+      expect(find.byType(DovoPlayerOptionsPanel), findsNothing);
       expect(find.byType(DovoQueueSheet), findsOneWidget);
       expect(sheets, findsOneWidget);
       await press(tester, LogicalKeyboardKey.keyI);
@@ -915,7 +915,7 @@ void main() {
       overlay.onOpenSettings();
       await _settle(tester);
       expect(find.byType(DovoQueueSheet), findsNothing);
-      expect(find.byType(DovoSettingsPanel), findsOneWidget);
+      expect(find.byType(DovoPlayerOptionsPanel), findsOneWidget);
       expect(sheets, findsOneWidget);
       await press(tester, LogicalKeyboardKey.escape);
       expect(sheets, findsNothing, reason: 'Escape closes the sheet');
@@ -924,7 +924,7 @@ void main() {
 
     testWidgets('the ⋯ sheet closes before Settings or Queue opens from it', (tester) async {
       final harness = await pumpPlaying(tester);
-      for (final (row, panel) in const [('Settings', DovoSettingsPanel), ('Queue', DovoQueueSheet)]) {
+      for (final (row, panel) in const [('Settings', DovoPlayerOptionsPanel), ('Queue', DovoQueueSheet)]) {
         await tester.tap(find.byIcon(DovoIcons.more));
         await _settle(tester);
         expect(find.text('Volume'), findsOneWidget);
@@ -939,7 +939,7 @@ void main() {
       }
       // Toggling Settings again after a close opens a fresh one (the closed route is forgotten).
       await press(tester, LogicalKeyboardKey.comma, control: true);
-      expect(find.byType(DovoSettingsPanel), findsOneWidget);
+      expect(find.byType(DovoPlayerOptionsPanel), findsOneWidget);
       await harness.engine.dispose();
     });
 
@@ -992,23 +992,23 @@ void main() {
     testWidgets('settings values update live and a new category starts at the top', (tester) async {
       final harness = await pumpPlaying(tester, surface: _touchSurfaces[1], textScale: 1.35);
       await press(tester, LogicalKeyboardKey.comma, control: true);
-      final panel = find.byType(DovoSettingsPanel);
+      final panel = find.byType(DovoPlayerOptionsPanel);
       await harness.engine.setSpeed(1.5);
       await _settle(tester, frames: 2);
-      expect(_inPanel(DovoSettingsPanel, find.textContaining('1.5x')), findsWidgets);
+      expect(_inPanel(DovoPlayerOptionsPanel, find.textContaining('1.5x')), findsWidgets);
 
       final scroll = find.byKey(const ValueKey('player-settings-scroll'));
-      await tester.tap(_inPanel(DovoSettingsPanel, find.text('Color')));
+      await tester.tap(_inPanel(DovoPlayerOptionsPanel, find.text('Color')));
       await _settle(tester);
-      expect(_inPanel(DovoSettingsPanel, find.text('Color Adjustments')), findsOneWidget);
-      await tester.drag(_inPanel(DovoSettingsPanel, find.text('Contrast')), const Offset(0, -300));
+      expect(_inPanel(DovoPlayerOptionsPanel, find.text('Color Adjustments')), findsOneWidget);
+      await tester.drag(_inPanel(DovoPlayerOptionsPanel, find.text('Contrast')), const Offset(0, -300));
       await _settle(tester);
       expect(scrollPixels(tester, scroll), greaterThan(0));
       await tester.tap(find.bySemanticsLabel('Back to settings'));
       await tester.pump();
       expect(scrollPixels(tester, scroll), 0, reason: 'the main list starts at the top at once');
       await _settle(tester);
-      await tester.tap(_inPanel(DovoSettingsPanel, find.text('Audio & Equalizer')));
+      await tester.tap(_inPanel(DovoPlayerOptionsPanel, find.text('Audio & Equalizer')));
       await tester.pump();
       expect(scrollPixels(tester, scroll), 0);
       await _settle(tester);

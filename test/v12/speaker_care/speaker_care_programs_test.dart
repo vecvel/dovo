@@ -1,9 +1,9 @@
-// Speaker Care's safety limits hold for every clean and test, and its numbers read right.
-import 'package:dovo_features/src/tools/speaker_care/speaker_care_controller.dart';
-import 'package:dovo_features/src/tools/speaker_care/speaker_care_port.dart';
-import 'package:dovo_features/src/tools/speaker_care/speaker_care_programs.dart';
-import 'package:dovo_features/src/tools/speaker_care/speaker_care_screen.dart';
-import 'package:dovo_features/src/tools/speaker_care/speaker_care_sheets.dart';
+// Speaker care's safety limits hold for every clean and test, and its numbers read right.
+import 'package:dovo_features/src/more/tools/speaker_care/speaker_care_controller.dart';
+import 'package:dovo_features/src/more/tools/speaker_care/speaker_care_port.dart';
+import 'package:dovo_features/src/more/tools/speaker_care/speaker_care_programs.dart';
+import 'package:dovo_features/src/more/tools/speaker_care/speaker_care_screen.dart';
+import 'package:dovo_features/src/more/tools/speaker_care/speaker_care_sheets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -71,7 +71,7 @@ void main() {
     });
   });
 
-  test('Auto Check scores how far the bands stand above the room', () {
+  test('Auto check scores how far the bands stand above the room', () {
     CareMeasurement m(List<double> above) =>
         CareMeasurement(noiseDb: -60, bands: [for (final (i, a) in above.indexed) (hz: 150.0 * (i + 1), db: -60 + a)]);
     expect(autoCheckScore(m([40, 40, 40, 40])), 100);
@@ -100,9 +100,9 @@ void main() {
     expect(tonePosition(20000), closeTo(1, 1e-12));
 
     final now = DateTime(2026, 12, 3, 15);
-    expect(careSummary(const CareRecords(), now), 'Not cleaned yet · No Auto Check yet');
+    expect(careSummary(const CareRecords(), now), 'Not cleaned yet · No Auto check yet');
     expect(careSummary(CareRecords(lastCleaned: DateTime(2026, 12, 3, 9), score: 74), now),
-        'Last cleaned today · Auto Check score 74');
+        'Last cleaned today · Auto check score 74');
     expect(careSummary(CareRecords(lastCleaned: DateTime(2026, 12, 2, 23)), now), startsWith('Last cleaned yesterday'));
     expect(careSummary(CareRecords(lastCleaned: DateTime(2026, 11, 30)), now), startsWith('Last cleaned 3 days ago'));
     expect(careSummary(CareRecords(lastCleaned: DateTime(2026, 10, 12)), now), startsWith('Last cleaned 12 Oct ·'));

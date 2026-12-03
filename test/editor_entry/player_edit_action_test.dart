@@ -120,7 +120,7 @@ Future<void> _openShortcuts(WidgetTester tester) async {
   await tester.sendKeyEvent(LogicalKeyboardKey.comma);
   await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
   await _settle(tester);
-  final tile = find.descendant(of: find.byType(DovoSettingsPanel), matching: find.text('Keyboard Shortcuts'));
+  final tile = find.descendant(of: find.byType(DovoPlayerOptionsPanel), matching: find.text('Keyboard Shortcuts'));
   await tester.ensureVisible(tile);
   await _settle(tester, frames: 2);
   await tester.tap(tile);
@@ -326,7 +326,7 @@ void main() {
     testWidgets('lists "E – Edit video" with the callback', (tester) async {
       final player = await _pump(tester, size: const Size(1280, 800));
       await _openShortcuts(tester);
-      final panel = find.byType(DovoSettingsPanel);
+      final panel = find.byType(DovoPlayerOptionsPanel);
       expect(find.descendant(of: panel, matching: find.text('Edit video')), findsOneWidget);
       expect(find.descendant(of: panel, matching: find.widgetWithText(DovoBadge, 'E')), findsOneWidget);
       await _finish(tester, player);
@@ -335,7 +335,7 @@ void main() {
     testWidgets('has no Edit line without the callback', (tester) async {
       final player = await _pump(tester, size: const Size(1280, 800), withEdit: false);
       await _openShortcuts(tester);
-      final panel = find.byType(DovoSettingsPanel);
+      final panel = find.byType(DovoPlayerOptionsPanel);
       expect(find.descendant(of: panel, matching: find.text('Open files')), findsOneWidget);
       expect(find.descendant(of: panel, matching: find.text('Edit video')), findsNothing);
       await _finish(tester, player);

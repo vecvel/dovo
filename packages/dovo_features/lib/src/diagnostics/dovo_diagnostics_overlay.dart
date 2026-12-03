@@ -8,7 +8,7 @@ import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import '../controllers/providers.dart';
 import '../player/dovo_player_actions.dart';
-import '../tools/media_tool_format.dart';
+import '../more/tools/media_tool_format.dart';
 
 /// "Stats for Nerds", the body of the player's stats bottom sheet (the sheet gives the title,
 /// close button, scroll and safe areas). General file rows appear first above the live stream and

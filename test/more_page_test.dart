@@ -12,7 +12,7 @@ import 'package:dovo/router/app_router.dart';
 import 'package:dovo_data/dovo_data.dart' show ProfileRepository;
 import 'package:dovo_domain/dovo_domain.dart' show UserProfile;
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_features/licenses.dart' show DovoLicensesScreen;
+import 'package:dovo_features/licences.dart' show DovoLicencesScreen;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -207,15 +207,15 @@ void main() {
   });
 
   final destinations = <(Key, String, Finder Function())>[
-    (MoreRowKeys.profile, '/settings/profile', () => find.byType(DovoProfileScreen)),
-    (MoreRowKeys.speedTest, '/settings/speed-test', () => find.byType(DovoSpeedTestScreen)),
-    (MoreRowKeys.mediaInfo, '/settings/media-info', () => find.byType(DovoMediaInfoScreen)),
-    (MoreRowKeys.streamCheck, '/settings/stream-check', () => find.byType(DovoStreamCheckScreen)),
-    (MoreRowKeys.dataUsage, '/settings/data-usage', () => find.byType(DovoDataUsageScreen)),
-    (MoreRowKeys.storage, '/settings/storage', () => find.byType(DovoStorageScreen)),
-    (MoreRowKeys.settings, '/settings?from=more', () => find.byType(DovoSettingsScreen)),
-    (MoreRowKeys.licences, '/settings/licenses', () => find.byType(DovoLicensesScreen)),
-    (MoreRowKeys.about, '/settings/about', () => find.byType(DovoAboutScreen)),
+    (MoreRowKeys.profile, '/more/profile', () => find.byType(DovoProfileScreen)),
+    (MoreRowKeys.speedTest, '/more/tools/speed-test', () => find.byType(DovoSpeedTestScreen)),
+    (MoreRowKeys.mediaInfo, '/more/tools/media-info', () => find.byType(DovoMediaInfoScreen)),
+    (MoreRowKeys.streamCheck, '/more/tools/stream-check', () => find.byType(DovoStreamCheckScreen)),
+    (MoreRowKeys.dataUsage, '/more/tools/data-usage', () => find.byType(DovoDataUsageScreen)),
+    (MoreRowKeys.storage, '/more/tools/storage', () => find.byType(DovoStorageScreen)),
+    (MoreRowKeys.settings, '/more/settings?from=more', () => find.byType(DovoSettingsScreen)),
+    (MoreRowKeys.licences, '/more/about/licences', () => find.byType(DovoLicencesScreen)),
+    (MoreRowKeys.about, '/more/about', () => find.byType(DovoAboutScreen)),
   ];
   for (final (key, location, screen) in destinations) {
     testWidgets('the More row $key opens $location with a back button that returns to More', (tester) async {
@@ -259,7 +259,7 @@ void main() {
     expect(_tabBar, findsNothing);
     await tester.tap(find.tooltip('Settings'));
     await pumpFrames(tester, count: 8);
-    expect(_router(tester).state.uri.toString(), '/settings');
+    expect(_router(tester).state.uri.toString(), '/more/settings');
     final settings = tester.widget<DovoSettingsScreen>(find.byType(DovoSettingsScreen));
     expect(settings.fromMorePage, isFalse);
     expect(find.text('Speed test'), findsOneWidget);

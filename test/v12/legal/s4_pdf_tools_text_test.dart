@@ -12,8 +12,8 @@ import 'dart:io';
 
 import 'package:dovo/wiring/pdf_tools_wiring.dart' show pdfSignatureFonts;
 import 'package:dovo_editor_fonts/dovo_editor_fonts.dart' show contentFontFamilies, contentFontsPackage;
-import 'package:dovo_features/src/more/dovo_licenses_screen.dart';
-import 'package:dovo_features/src/more/legal_texts.dart';
+import 'package:dovo_features/src/more/about/dovo_licences_screen.dart';
+import 'package:dovo_features/src/more/about/legal_texts.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Iterable<LegalBullet> _bulletsOf(LegalDocumentText doc) sync* {
