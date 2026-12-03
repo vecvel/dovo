@@ -141,10 +141,11 @@ class _ImportSheetState extends ConsumerState<ImportSheet> {
           child: DovoListTile(
             key: const ValueKey('import-target'),
             leading: const DovoIconTile(DovoIcons.folder),
-            title: targetName,
-            subtitle: 'Library folder',
+            // "Save to · Library ›": the label, then the chosen folder (owner 2026-12-03).
+            title: 'Save to',
+            value: targetName,
             showChevron: true,
-            semanticLabel: 'Library folder $targetName. Change folder',
+            semanticLabel: 'Save to $targetName. Change folder',
             onTap: () => _chooseFolder(store),
           ),
         ),
