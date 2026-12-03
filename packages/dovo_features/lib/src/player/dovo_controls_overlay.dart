@@ -1111,6 +1111,7 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
       title: switch (save?.status) {
         ShareSaveStatus.saved => 'Saved to Dovo',
         ShareSaveStatus.failed => 'Save to Dovo again',
+        ShareSaveStatus.waiting => 'Waiting for the sharing phone',
         null => 'Save to Dovo',
         _ => fraction == null ? 'Saving…' : 'Saving · ${(fraction * 100).round()} %',
       },

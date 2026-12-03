@@ -79,6 +79,9 @@ import UIKit
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DovoSpeakerCare") {
       SpeakerCareBridge.shared.attach(messenger: registrar.messenger())
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DovoShareStatus") {
+      ShareStatusBridge.shared.attach(messenger: registrar.messenger())
+    }
   }
 }
 

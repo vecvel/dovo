@@ -5,7 +5,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:dovo_library/dovo_library.dart';
-import 'package:meta/meta.dart';
+import 'package:flutter/foundation.dart' show immutable;
 import 'package:path/path.dart' as p;
 
 /// Reason a ZIP archive could not be inspected before extraction.

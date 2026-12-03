@@ -388,6 +388,8 @@ class _NearbyShareScreenState extends ConsumerState<NearbyShareScreen> {
         case ShareSaveStatus.saving:
           final f = save.fraction;
           return f == null ? 'Saving…' : 'Saving · ${(f * 100).round()} %';
+        case ShareSaveStatus.waiting:
+          return 'Waiting for the sharing phone · continues by itself';
         case ShareSaveStatus.importing:
           return 'Adding to Dovo…';
         case ShareSaveStatus.saved:

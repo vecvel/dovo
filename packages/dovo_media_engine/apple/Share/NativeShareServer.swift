@@ -156,7 +156,8 @@ public final class NativeShareServer {
     queue.async { self.open(port: initialPort, advertise: true, first: completion) }
     let timer = DispatchSource.makeTimerSource(queue: queue)
     timer.schedule(deadline: .now() + 5, repeating: 5)
-    timer.setEventHandler { [weak self] in self?.broadcast(": keep-alive\n\n") }
+    // A named event, not a comment: browsers only show events to the page, which watches for them.
+    timer.setEventHandler { [weak self] in self?.broadcast("event: ping\ndata: 1\n\n") }
     timer.resume()
     heartbeat = timer
   }

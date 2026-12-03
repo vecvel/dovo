@@ -125,7 +125,8 @@ class PlayerRatioBox extends SingleChildRenderObjectWidget {
   RenderObject createRenderObject(BuildContext context) => _RenderRatioBox(ratio);
 
   @override
-  void updateRenderObject(BuildContext context, _RenderRatioBox renderObject) => renderObject.ratio = ratio;
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderRatioBox).ratio = ratio;
 }
 
 class _RenderRatioBox extends RenderProxyBox {
