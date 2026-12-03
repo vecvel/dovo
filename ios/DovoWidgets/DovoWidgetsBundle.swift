@@ -6,5 +6,6 @@ import WidgetKit
 struct DovoWidgetsBundle: WidgetBundle {
   var body: some Widget {
     DownloadLiveActivityWidget()
+    ShareLiveActivityWidget()
   }
 }

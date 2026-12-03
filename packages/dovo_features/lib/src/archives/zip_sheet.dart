@@ -212,6 +212,7 @@ class _ArchiveInspectorSheetState extends ConsumerState<_ArchiveInspectorSheet> 
         );
       }
       _sourceHandedToProxy = true;
+      if (!mounted) return;
       if (widget.targetVideoPlaylist != null && refs.isNotEmpty) {
         await addToVideoPlaylistWithFeedback(
           context,

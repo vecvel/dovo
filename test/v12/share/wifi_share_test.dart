@@ -25,8 +25,22 @@ import 'package:material_ui/material_ui.dart';
 import '../../library_test_utils.dart';
 
 class _FakePort implements WifiSharePort {
+  final List<({String title, int viewers, bool awake})?> statuses = [];
+  final stopTaps = StreamController<void>.broadcast();
+
+  @override
+  Future<void> showStatus({required String title, required int viewers, required bool awake}) async =>
+      statuses.add((title: title, viewers: viewers, awake: awake));
+
+  @override
+  Future<void> hideStatus() async => statuses.add(null);
+
+  @override
+  Stream<void> get stopRequests => stopTaps.stream;
+
   final events$ = StreamController<Map<String, Object?>>.broadcast();
-  final follow$ = StreamController<Map<String, Object?>>.broadcast();
+  var follow$ = StreamController<Map<String, Object?>>.broadcast();
+  int follows = 0;
   final calls = <String>[];
   String? link = 'http://192.168.1.5:5000/abc/';
   int hostMs = 10000;
@@ -37,6 +51,9 @@ class _FakePort implements WifiSharePort {
   /// Download answers by URL: the bytes, or a failure.
   final bodies = <String, List<int>>{};
   final failures = <String, WifiShareDownloadFailure>{};
+
+  /// How many more times a URL is out of reach (the sharing phone stepped away).
+  final away = <String, int>{};
   final downloads = <String>[];
   Completer<void>? gate;
 
@@ -66,6 +83,11 @@ class _FakePort implements WifiSharePort {
     downloads.add(url);
     await gate?.future;
     if (cancelled?.call() ?? false) throw const WifiShareDownloadException(WifiShareDownloadFailure.cancelled);
+    final times = away[url] ?? 0;
+    if (times > 0) {
+      away[url] = times - 1;
+      throw const WifiShareDownloadException(WifiShareDownloadFailure.network);
+    }
     final failure = failures.remove(url);
     if (failure != null) throw WifiShareDownloadException(failure);
     final body = bodies[url] ?? const [1, 2, 3];
@@ -102,7 +124,10 @@ class _FakePort implements WifiSharePort {
   Future<Uint8List?> qrPng(String text) async => null;
 
   @override
-  Stream<Map<String, Object?>> follow(String base) => follow$.stream;
+  Stream<Map<String, Object?>> follow(String base) {
+    follows++;
+    return follow$.stream;
+  }
 
   @override
   Future<({int hostMs, int sentMs, int receivedMs})> clock(String base) async =>
@@ -242,6 +267,36 @@ void main() {
       await _flush();
       expect(port.calls.where((c) => c.startsWith('playback')), isEmpty);
       expect(container.read(playerControllerProvider).isPlaying, isFalse);
+    });
+
+    test('the Live Activity follows the share and its Stop button stops it', () async {
+      final controller = container.read(wifiShareProvider.notifier);
+      const items = [WifiShareItem(path: '/p/1.jpg', name: '1.jpg', kind: SharedKind.photo)];
+      expect(await controller.startItems(items, title: 'Beach'), isTrue);
+      await _flush();
+      expect(port.statuses.last, (title: 'Beach', viewers: 0, awake: false));
+      port.events$.add({
+        'type': 'viewers',
+        'viewers': [
+          {'id': 'v1', 'name': 'Ben', 'kind': 'browser', 'following': false},
+          {'id': 'v2', 'name': 'Cy', 'kind': 'dovo', 'following': false},
+        ],
+      });
+      await _flush();
+      expect(port.statuses.last, (title: 'Beach', viewers: 2, awake: false));
+      final told = port.statuses.length;
+      port.events$.add({'type': 'viewers', 'viewers': [
+        {'id': 'v1', 'name': 'Ben', 'kind': 'browser', 'following': false},
+        {'id': 'v2', 'name': 'Cy', 'kind': 'dovo', 'following': false},
+      ]});
+      await _flush();
+      expect(port.statuses, hasLength(told), reason: 'only changes are passed on');
+      port.stopTaps.add(null);
+      await _flush();
+      await _flush();
+      expect(container.read(wifiShareProvider).active, isFalse);
+      expect(port.calls, contains('stop'));
+      expect(port.statuses.last, isNull, reason: 'the Live Activity goes with the share');
     });
 
     test('stop ends the share', () async {
@@ -444,6 +499,60 @@ void main() {
       expect(state.connected, isFalse);
     });
 
+    test('a host that stepped away is followed again when it comes back', () async {
+      final rig = ProviderContainer(overrides: [
+        ...env.overrides,
+        wifiSharePortProvider.overrideWithValue(port),
+        watchTogetherReconnectDelaysProvider.overrideWithValue(const [Duration(milliseconds: 20), Duration(milliseconds: 20)]),
+      ]);
+      addTearDown(rig.dispose);
+      final controller = rig.read(watchTogetherProvider.notifier);
+      await controller.start(_videoJoin, host: 'Asha');
+      port.follow$.add({'playing': false, 'position': 42000, 'rate': 1.0, 'at': port.hostMs, 'seq': 1});
+      await _flush();
+      expect(rig.read(watchTogetherProvider).connected, isTrue);
+
+      // The host's phone stops answering.
+      final lost = port.follow$;
+      port.follow$ = StreamController<Map<String, Object?>>.broadcast();
+      await lost.close();
+      await _flush();
+      expect(rig.read(watchTogetherProvider).connected, isFalse);
+      expect(rig.read(watchTogetherProvider).following, isFalse);
+
+      // It comes back: the next try hears it and follows again.
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(port.follows, 2);
+      port.follow$.add({'playing': true, 'position': 50000, 'rate': 1.0, 'at': port.hostMs, 'seq': 2});
+      await _flush();
+      expect(rig.read(watchTogetherProvider).connected, isTrue);
+      expect(rig.read(watchTogetherProvider).following, isTrue, reason: 'it followed before the drop');
+      await controller.leave();
+    });
+
+    test('a viewer who chose to watch alone stays alone after the host comes back', () async {
+      final rig = ProviderContainer(overrides: [
+        ...env.overrides,
+        wifiSharePortProvider.overrideWithValue(port),
+        watchTogetherReconnectDelaysProvider.overrideWithValue(const [Duration(milliseconds: 20)]),
+      ]);
+      addTearDown(rig.dispose);
+      final controller = rig.read(watchTogetherProvider.notifier);
+      await controller.start(_videoJoin, host: 'Asha');
+      port.follow$.add({'playing': false, 'position': 1000, 'rate': 1.0, 'at': port.hostMs, 'seq': 1});
+      await _flush();
+      controller.watchAlone();
+      final lost = port.follow$;
+      port.follow$ = StreamController<Map<String, Object?>>.broadcast();
+      await lost.close();
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      port.follow$.add({'playing': true, 'position': 2000, 'rate': 1.0, 'at': port.hostMs, 'seq': 2});
+      await _flush();
+      expect(rig.read(watchTogetherProvider).connected, isTrue);
+      expect(rig.read(watchTogetherProvider).following, isFalse);
+      await controller.leave();
+    });
+
     test('joining a video shared without Watch together stays joined without following or pausing', () async {
       const staticVideoJoin = WifiShareJoin(
         base: 'http://h/t/',
@@ -502,6 +611,7 @@ void main() {
         libraryStoreProvider.overrideWithValue(store),
         importServiceProvider.overrideWithValue(imports),
         wifiShareSavesDirectoryProvider.overrideWithValue(saves.path),
+        shareSaveRetryDelaysProvider.overrideWithValue(const []),
       ]);
     });
 
@@ -563,6 +673,60 @@ void main() {
       expect(port.downloads.where((u) => u == key), hasLength(2));
       expect(finished.map((s) => s.status), [ShareSaveStatus.failed, ShareSaveStatus.saved]);
       await sub.cancel();
+    });
+
+    test('while the sharing phone is away a save waits and goes on by itself', () async {
+      final waiting = ProviderContainer(overrides: [
+        ...env.overrides,
+        wifiSharePortProvider.overrideWithValue(port),
+        libraryStoreProvider.overrideWithValue(store),
+        importServiceProvider.overrideWithValue(imports),
+        wifiShareSavesDirectoryProvider.overrideWithValue(saves.path),
+        shareSaveRetryDelaysProvider.overrideWithValue(const [Duration(milliseconds: 300), Duration(milliseconds: 300)]),
+      ]);
+      addTearDown(waiting.dispose);
+      final controller = waiting.read(shareSavesProvider.notifier);
+      final pdf = _setJoin.items[2];
+      final key = ShareSavesController.keyOf(_setJoin, pdf);
+      port.away[key] = 2;
+      controller.save(_setJoin, [pdf]);
+      await settle(() => waiting.read(shareSavesProvider)[key]?.status == ShareSaveStatus.waiting);
+      expect(waiting.read(shareSavesProvider)[key]!.status, ShareSaveStatus.waiting);
+      expect(waiting.read(shareSavesProvider)[key]!.running, isTrue);
+      await settle(() => waiting.read(shareSavesProvider)[key]?.running == false);
+      expect(waiting.read(shareSavesProvider)[key]!.status, ShareSaveStatus.saved);
+      expect(port.downloads.where((u) => u == key), hasLength(3), reason: 'two tries while away, then the save');
+
+      // Away for longer than the waits: it fails and can be tried again by hand.
+      final photo = _setJoin.items[1];
+      final photoKey = ShareSavesController.keyOf(_setJoin, photo);
+      port.away[photoKey] = 5;
+      controller.save(_setJoin, [photo]);
+      await settle(() => waiting.read(shareSavesProvider)[photoKey]?.running == false);
+      expect(waiting.read(shareSavesProvider)[photoKey]!.status, ShareSaveStatus.failed);
+      expect(waiting.read(shareSavesProvider)[photoKey]!.failure, WifiShareDownloadFailure.network);
+    });
+
+    test('cancelling a waiting save stops its tries', () async {
+      final waiting = ProviderContainer(overrides: [
+        ...env.overrides,
+        wifiSharePortProvider.overrideWithValue(port),
+        libraryStoreProvider.overrideWithValue(store),
+        importServiceProvider.overrideWithValue(imports),
+        wifiShareSavesDirectoryProvider.overrideWithValue(saves.path),
+        shareSaveRetryDelaysProvider.overrideWithValue(const [Duration(seconds: 30)]),
+      ]);
+      addTearDown(waiting.dispose);
+      final controller = waiting.read(shareSavesProvider.notifier);
+      final pdf = _setJoin.items[2];
+      final key = ShareSavesController.keyOf(_setJoin, pdf);
+      port.away[key] = 1;
+      controller.save(_setJoin, [pdf]);
+      await settle(() => waiting.read(shareSavesProvider)[key]?.status == ShareSaveStatus.waiting);
+      controller.cancel(key);
+      await settle(() => waiting.read(shareSavesProvider)[key] == null);
+      expect(waiting.read(shareSavesProvider)[key], isNull);
+      expect(port.downloads.where((u) => u == key), hasLength(1));
     });
 
     test('cancel drops a waiting save and stops a running one', () async {
