@@ -34,7 +34,7 @@ const Set<String> nativeEngineExtensions = {
   'rm', 'rmvb', 'dv', 'bik', 'bk2', 'smk', //
   // Audio files and raw audio streams AVPlayer doesn't take.
   'dts', 'mlp', 'thd', 'w64', 'rf64', 'ogg', 'oga', //
-  'opus', 'wma', 'ra', 'amr', 'awb', 'ape', 'wv', 'tta', 'mpc', 'dsf', 'dff', //
+  'opus', 'wma', 'ra', 'amr', 'awb', 'ape', 'wv', 'tta', 'mpc', 'dsf', 'dff', 'at3', 'oma', 'aa3', //
   // Virtual multi-clip archive sequences played seamlessly as one timeline.
   'dovomerge',
   ...discExtensions,

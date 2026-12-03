@@ -156,6 +156,7 @@ class PlatformBridge {
   static const List<String> audioExtensions = <String>[
     'm4a', 'mp3', 'aac', 'wav', 'flac', 'ogg', 'oga', 'opus', 'aif', 'aiff', 'aifc', 'wma', 'caf', 'w64', 'rf64',
     'ac3', 'eac3', 'ec3', 'dts', 'mlp', 'thd', 'ra', 'amr', 'awb', 'ape', 'wv', 'tta', 'mpc', 'dsf', 'dff',
+    'at3', 'oma', 'aa3',
   ];
 
   /// Subtitle files: SubRip, WebVTT, SSA/ASS, MicroDVD / SubViewer, VobSub (`.idx` + `.sub`), SAMI,

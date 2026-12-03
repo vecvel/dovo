@@ -621,7 +621,7 @@ StreamKind? _kindFromPath(String path) {
       StreamKind.video,
     'mp3' || 'aac' || 'm4a' || 'flac' || 'ogg' || 'opus' || 'wav' || 'oga' || 'aif' || 'aiff' || 'aifc' || 'caf' ||
     'w64' || 'rf64' || 'ac3' || 'eac3' || 'ec3' || 'dts' || 'mlp' || 'thd' || 'ra' || 'amr' || 'awb' || 'ape' || 'wv' ||
-    'tta' || 'mpc' || 'dsf' || 'dff' || 'wma' =>
+    'tta' || 'mpc' || 'dsf' || 'dff' || 'wma' || 'at3' || 'oma' || 'aa3' =>
       StreamKind.audio,
     _ => null,
   };
