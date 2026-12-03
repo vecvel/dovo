@@ -102,6 +102,7 @@ List<Duplicate> findDuplicates(Directory root, List<String> files, {int minLines
     }
   }
 
+  final texts = intern.keys.toList(); // id -> token text (ids are handed out in order)
   final found = <Duplicate>[];
   final seen = <String>{};
   for (final group in seeds.values) {
@@ -124,7 +125,7 @@ List<Duplicate> findDuplicates(Directory root, List<String> files, {int minLines
       final b = CodeRange(files[fb], lines[fb][pb], lines[fb][pb + n - 1]);
       if (a.lines < minLines || b.lines < minLines) continue;
       if (ta.sublist(pa, pa + n).toSet().length < minDistinct) continue;
-      final key = _key(ta.sublist(pa, pa + n), a.path, b.path);
+      final key = _key([for (final t in ta.sublist(pa, pa + n)) texts[t]], a.path, b.path);
       if (seen.add('$a $b')) found.add(Duplicate(a, b, n, key));
     }
   }
@@ -140,11 +141,15 @@ List<Duplicate> findDuplicates(Directory root, List<String> files, {int minLines
   return kept;
 }
 
-String _key(List<int> tokens, String a, String b) {
-  // FNV-1a over the token ids, which are stable for the same source text.
+String _key(List<String> tokens, String a, String b) {
+  // FNV-1a over the token text (not the interned ids, which depend on every other file scanned).
   var h = 0xcbf29ce484222325;
   for (final t in tokens) {
-    h ^= t;
+    for (final c in t.codeUnits) {
+      h ^= c;
+      h *= 0x100000001b3;
+    }
+    h ^= 0xff; // token separator
     h *= 0x100000001b3;
   }
   final paths = [a, b]..sort();
