@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_data/data.dart';
 import 'package:dovo_data/domain.dart';
-import 'package:dovo_player/dovo_player.dart';
+import 'package:dovo_playback/dovo_playback.dart';
 import 'package:dovo_platform/dovo_platform.dart';
 import '../library/library_providers.dart' show libraryControllerProvider;
 import '../player/player_system_port.dart' show playerSystemPortProvider;

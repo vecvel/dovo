@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:dovo_data/data.dart';
-import 'package:dovo_player/dovo_player.dart';
+import 'package:dovo_playback/dovo_playback.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

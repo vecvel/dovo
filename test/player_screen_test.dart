@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dovo_data/data.dart';
 import 'package:dovo_data/domain.dart';
-import 'package:dovo_player/dovo_player.dart';
+import 'package:dovo_playback/dovo_playback.dart';
 import 'package:dovo_player_mpv/dovo_player_mpv.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_platform/dovo_platform.dart';

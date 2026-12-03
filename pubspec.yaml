@@ -16,8 +16,8 @@ dependencies:
   shared_preferences: ^2.2.3
 
   # Internal Modular Packages
-  dovo_player:
-    path: packages/dovo_player
+  dovo_playback:
+    path: packages/dovo_playback
   dovo_player_mpv:
     path: packages/dovo_player_mpv
   dovo_data:
@@ -48,7 +48,7 @@ dependencies:
   dovo_documents:
     path: packages/dovo_documents
 
-  # Native libraries for media_kit (the app must carry these; dovo_player and dovo_features
+  # Native libraries for media_kit (the app must carry these; dovo_playback and dovo_features
   # depend on media_kit and media_kit_video themselves).
   # Not media_kit_libs_video: that bundle carries libmpv for iOS too, and the iOS app plays with
   # Dovo's own native engine. Without libmpv on iOS,

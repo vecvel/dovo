@@ -7,7 +7,7 @@
 // Nothing here logs.
 
 import 'package:dovo_data/domain.dart';
-import 'package:dovo_player/dovo_player.dart';
+import 'package:dovo_playback/dovo_playback.dart';
 import 'package:dovo_player_mpv/dovo_player_mpv.dart';
 // The app root reads the package's flags file directly, like the other wiring files.
 // ignore: implementation_imports

@@ -1,11 +1,11 @@
 // The MP4 rewrap port: on iOS with the native
-// engine on, dovo_player's native writer turns an MKV, WebM, TS, AVI or FLV into an MP4 (picture
+// engine on, dovo_playback's native writer turns an MKV, WebM, TS, AVI or FLV into an MP4 (picture
 // copied as is, audio AAC) for the editor's import, Save as MP4 and Save to Photos. Elsewhere the port is null:
 // "Save as MP4" stays hidden and the editor keeps its "can't edit MKV" message. Nothing is logged.
 
 import 'dart:io' show File;
 
-import 'package:dovo_player/dovo_player.dart';
+import 'package:dovo_playback/dovo_playback.dart';
 import 'package:dovo_features/media_rewrap.dart';
 // The app root reads the package's flags file directly, like the other wiring files.
 // ignore: implementation_imports
@@ -13,7 +13,7 @@ import 'package:dovo_features/flags.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/misc.dart';
 
-/// [MediaRewrapPort] over dovo_player's [MediaRewrapper].
+/// [MediaRewrapPort] over dovo_playback's [MediaRewrapper].
 final class NativeMediaRewrapPort implements MediaRewrapPort {
   NativeMediaRewrapPort([MediaRewrapper? rewrapper]) : _rewrapper = rewrapper ?? NativeMediaRewrapper();
 

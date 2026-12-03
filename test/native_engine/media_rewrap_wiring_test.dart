@@ -3,7 +3,7 @@
 // reach the callers.
 import 'dart:io';
 
-import 'package:dovo_player/dovo_player.dart';
+import 'package:dovo_playback/dovo_playback.dart';
 import 'package:dovo_features/media_rewrap.dart';
 // ignore: implementation_imports
 import 'package:dovo_features/src/flags.dart';

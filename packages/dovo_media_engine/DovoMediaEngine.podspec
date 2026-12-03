@@ -1,7 +1,7 @@
 # The CocoaPods spec of Dovo's own media engine (module DovoMediaEngine, iOS 15.0): container
 # readers, video and audio decoders, subtitles, HLS packaging for AirPlay and browsers, Share on
 # Wi-Fi and the native player, all our own code over Apple's system frameworks. The Flutter plugin
-# dovo_player depends on it; the app's Podfile brings it in by path.
+# dovo_playback depends on it; the app's Podfile brings it in by path.
 #
 # core/ is the engine core in Rust (readers moving there from apple/ area by area), with the SIMD
 # kernels of kernels/ (C with NEON intrinsics) built into the same library: core/build-apple.sh makes

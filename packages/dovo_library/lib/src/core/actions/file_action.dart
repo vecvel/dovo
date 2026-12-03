@@ -122,7 +122,7 @@ final class FileActionTarget {
       };
 }
 
-/// Video containers "Save as MP4" applies to (dovo_player's `rewrappableExtensions`).
+/// Video containers "Save as MP4" applies to (dovo_playback's `rewrappableExtensions`).
 const Set<String> rewrappableVideoExtensions = {'mkv', 'webm', 'ts', 'm2ts', 'mts', 'm2t', 'avi', 'flv'};
 
 /// The local path of [uri] (an absolute path, a Windows drive path or a `file://` URI), or null.

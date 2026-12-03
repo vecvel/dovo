@@ -5,7 +5,7 @@ import 'package:dovo_features/src/controllers/providers.dart';
 import 'package:dovo_features/src/player/player_gesture_surface.dart';
 import 'package:dovo_features/src/player/player_system_port.dart';
 import 'package:dovo_features/src/player/player_volume_controller.dart';
-import 'package:dovo_player/dovo_player.dart';
+import 'package:dovo_playback/dovo_playback.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
