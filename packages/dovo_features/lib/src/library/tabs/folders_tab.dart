@@ -417,6 +417,62 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
     );
   }
 
+  // The top bar's actions: Select all and Done while selecting, else New folder in [createIn]
+  // (null: the root) when [canCreate].
+  List<Widget> _topBarActions({
+    required bool selectionActive,
+    required bool hasSelectable,
+    required bool allSelected,
+    required VoidCallback onToggleAll,
+    required bool canCreate,
+    required Key createKey,
+    required FolderId? createIn,
+  }) {
+    if (selectionActive) {
+      return [
+        if (hasSelectable)
+          DovoButton.text(
+            key: const ValueKey('folders-select-all'),
+            label: allSelected ? 'Deselect all' : 'Select all',
+            size: DovoButtonSize.sm,
+            onPressed: onToggleAll,
+          ),
+        DovoButton.text(
+          key: const ValueKey('folders-select-done'),
+          label: 'Done',
+          size: DovoButtonSize.sm,
+          onPressed: _exitSelection,
+        ),
+      ];
+    }
+    if (!canCreate) return const [];
+    return [
+      DovoIconButton(
+        key: createKey,
+        icon: DovoIcons.folderAdd,
+        variant: DovoIconButtonVariant.tonal,
+        size: 44,
+        tooltip: 'New folder',
+        onPressed: () => _actions.createFolder(createIn),
+      ),
+    ];
+  }
+
+  // The files of a folder (or the root's unfiled files) in the mixed card grid.
+  Widget _entriesGrid(Key key, LibraryEntryPages entries, double width, LibraryEntryActions actions, {required bool selecting}) =>
+      homeSliverCardGrid(
+        key: key,
+        columns: homeAdaptiveColumns(width),
+        width: width,
+        extent: homeMediaCardExtent,
+        itemCount: entries.length,
+        itemBuilder: (context, i) {
+          final entry = entries.at(i);
+          if (entry == null) return const SizedBox.shrink();
+          return libraryEntrySlot(i, LibraryEntryCard(entry: entry, actions: actions, selecting: selecting));
+        },
+      );
+
   // ---- Root: both groups ----
 
   List<Widget> _root(
@@ -452,34 +508,15 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
             ? (totalSelected == 0 ? 'Select items' : selectionCountLabel(totalSelected))
             : (linkedVisible ? 'Your folders and linked folders' : 'Your folders'),
         onBack: selectionActive ? _exitSelection : null,
-        actions: selectionActive
-            ? [
-                if (hasSelectable)
-                  DovoButton.text(
-                    key: const ValueKey('folders-select-all'),
-                    label: allSelected ? 'Deselect all' : 'Select all',
-                    size: DovoButtonSize.sm,
-                    onPressed: () => _toggleSelectAll(selectableFolders, rootEntries),
-                  ),
-                DovoButton.text(
-                  key: const ValueKey('folders-select-done'),
-                  label: 'Done',
-                  size: DovoButtonSize.sm,
-                  onPressed: _exitSelection,
-                ),
-              ]
-            : canCreateInTopBar
-                ? [
-                    DovoIconButton(
-                      key: const ValueKey('folders-new-root'),
-                      icon: DovoIcons.folderAdd,
-                      variant: DovoIconButtonVariant.tonal,
-                      size: 44,
-                      tooltip: 'New folder',
-                      onPressed: () => _actions.createFolder(null),
-                    ),
-                  ]
-                : const [],
+        actions: _topBarActions(
+          selectionActive: selectionActive,
+          hasSelectable: hasSelectable,
+          allSelected: allSelected,
+          onToggleAll: () => _toggleSelectAll(selectableFolders, rootEntries),
+          canCreate: canCreateInTopBar,
+          createKey: const ValueKey('folders-new-root'),
+          createIn: null,
+        ),
       ),
     );
     return [
@@ -510,21 +547,7 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
         ),
         if (rootEntries.length > 0) ...[
           const SliverToBoxAdapter(child: DovoLibrarySectionHeader('Unfiled')),
-          homeSliverCardGrid(
-            key: const ValueKey('folders-root-entries-grid'),
-            columns: homeAdaptiveColumns(contentWidth),
-            width: contentWidth,
-            extent: homeMediaCardExtent,
-            itemCount: rootEntries.length,
-            itemBuilder: (context, i) {
-              final entry = rootEntries.at(i);
-              if (entry == null) return const SizedBox.shrink();
-              return libraryEntrySlot(
-                i,
-                LibraryEntryCard(entry: entry, actions: entryActions, selecting: selectionActive),
-              );
-            },
-          ),
+          _entriesGrid(const ValueKey('folders-root-entries-grid'), rootEntries, contentWidth, entryActions, selecting: selectionActive),
         ],
       ],
       if (linkedVisible) SliverToBoxAdapter(child: LinkedFoldersGroup(onOpenFolder: widget.onOpenFolder, onOpenPlayer: widget.onOpenPlayer)),
@@ -616,34 +639,15 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
             : summary,
         backKey: const ValueKey('folders-up'),
         onBack: selectionActive ? _exitSelection : () => _backFrom(location, parentId: folder.parentId),
-        actions: selectionActive
-            ? [
-                if (hasSelectable)
-                  DovoButton.text(
-                    key: const ValueKey('folders-select-all'),
-                    label: allSelected ? 'Deselect all' : 'Select all',
-                    size: DovoButtonSize.sm,
-                    onPressed: () => _toggleSelectAll(selectableFolders, entries),
-                  ),
-                DovoButton.text(
-                  key: const ValueKey('folders-select-done'),
-                  label: 'Done',
-                  size: DovoButtonSize.sm,
-                  onPressed: _exitSelection,
-                ),
-              ]
-            : writable
-                ? [
-                    DovoIconButton(
-                      key: const ValueKey('folders-new-here'),
-                      icon: DovoIcons.folderAdd,
-                      variant: DovoIconButtonVariant.tonal,
-                      size: 44,
-                      tooltip: 'New folder',
-                      onPressed: () => _actions.createFolder(id),
-                    ),
-                  ]
-                : const [],
+        actions: _topBarActions(
+          selectionActive: selectionActive,
+          hasSelectable: hasSelectable,
+          allSelected: allSelected,
+          onToggleAll: () => _toggleSelectAll(selectableFolders, entries),
+          canCreate: writable,
+          createKey: const ValueKey('folders-new-here'),
+          createIn: id,
+        ),
       ),
     );
     return [
@@ -722,21 +726,7 @@ class _FoldersTabState extends ConsumerState<FoldersTab> {
       if (subfolders.isNotEmpty && entries.length > 0) const SliverToBoxAdapter(child: SizedBox(height: DovoSpacing.md)),
       // A folder's files in the same mixed grid as the All tab.
       if (entries.length > 0)
-        homeSliverCardGrid(
-          key: const ValueKey('folders-entries-grid'),
-          columns: homeAdaptiveColumns(contentWidth),
-          width: contentWidth,
-          extent: homeMediaCardExtent,
-          itemCount: entries.length,
-          itemBuilder: (context, i) {
-            final entry = entries.at(i);
-            if (entry == null) return const SizedBox.shrink();
-            return libraryEntrySlot(
-              i,
-              LibraryEntryCard(entry: entry, actions: entryActions, selecting: selectionActive),
-            );
-          },
-        ),
+        _entriesGrid(const ValueKey('folders-entries-grid'), entries, contentWidth, entryActions, selecting: selectionActive),
     ];
   }
 

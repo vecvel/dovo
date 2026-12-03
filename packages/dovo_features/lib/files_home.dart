@@ -24,7 +24,7 @@ export 'src/library/library_widgets.dart' show DovoLibraryFrameScope;
 export 'src/library/organise/organise_providers.dart';
 export 'src/library/organise/organise_widgets.dart';
 export 'src/library/photo_viewer/photo_viewer_actions.dart';
-export 'src/library/photo_viewer/photo_viewer_entry.dart' show PhotoViewerEntry, photoMimeTypeOf;
+export 'src/library/photo_viewer/photo_viewer_entry.dart' show PhotoViewerEntry;
 export 'src/library/photo_viewer/photo_viewer_screen.dart';
 export 'src/library/photos/photos_tab_providers.dart' show readDovoPhotos;
 export 'src/library/search/library_search_field.dart';

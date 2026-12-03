@@ -5,22 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import 'dovo_theme.dart';
 import 'dovo_tokens.dart';
 
-/// An iOS continuous-corner shape ([RoundedSuperellipseBorder]) that also paints the "hairline
-/// depth" of §3: a near-transparent [side] and a [highlightWidth] inner line along the top edge in
-/// [highlight]. The highlight follows the top corners and fades out down the sides.
-///
-/// Use it as the `shape` of a [ShapeDecoration] (see [DovoDepth]) or of a Material widget.
-class DovoDepthBorder extends RoundedSuperellipseBorder {
-  const DovoDepthBorder({
-    super.side,
-    super.borderRadius,
-    this.highlight = const Color(0x00FFFFFF),
-    this.highlightWidth = 1,
-  });
-
-  /// Inner top-edge highlight colour; transparent paints none.
-  final Color highlight;
-  final double highlightWidth;
+/// Paints the inner top-edge highlight of a depth border: a [highlightWidth] crescent in
+/// [highlight] along the top of the outline, under the side.
+mixin _TopHighlight on OutlinedBorder {
+  Color get highlight;
+  double get highlightWidth;
 
   @override
   void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
@@ -31,6 +20,24 @@ class DovoDepthBorder extends RoundedSuperellipseBorder {
     }
     super.paint(canvas, rect, textDirection: textDirection);
   }
+}
+
+/// An iOS continuous-corner shape ([RoundedSuperellipseBorder]) that also paints the "hairline
+/// depth" of §3: a near-transparent [side] and a [highlightWidth] inner line along the top edge in
+/// [highlight]. The highlight follows the top corners and fades out down the sides.
+///
+/// Use it as the `shape` of a [ShapeDecoration] (see [DovoDepth]) or of a Material widget.
+class DovoDepthBorder extends RoundedSuperellipseBorder with _TopHighlight {
+  const DovoDepthBorder({
+    super.side,
+    super.borderRadius,
+    this.highlight = const Color(0x00FFFFFF),
+    this.highlightWidth = 1,
+  });
+
+  /// Inner top-edge highlight colour; transparent paints none.
+  final Color highlight;
+  final double highlightWidth;
 
   @override
   DovoDepthBorder copyWith({
@@ -93,21 +100,11 @@ class DovoDepthBorder extends RoundedSuperellipseBorder {
 
 /// A circle with the same hairline and inner top highlight as [DovoDepthBorder]: round
 /// toolbar buttons (34 pt) and other circular controls.
-class DovoCircleDepthBorder extends CircleBorder {
+class DovoCircleDepthBorder extends CircleBorder with _TopHighlight {
   const DovoCircleDepthBorder({super.side, this.highlight = const Color(0x00FFFFFF), this.highlightWidth = 1});
 
   final Color highlight;
   final double highlightWidth;
-
-  @override
-  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
-    if (highlight.a > 0 && highlightWidth > 0 && rect.height > highlightWidth * 2) {
-      final outer = getOuterPath(rect, textDirection: textDirection);
-      final crescent = Path.combine(ui.PathOperation.difference, outer, outer.shift(Offset(0, highlightWidth)));
-      canvas.drawPath(crescent, Paint()..color = highlight);
-    }
-    super.paint(canvas, rect, textDirection: textDirection);
-  }
 
   @override
   DovoCircleDepthBorder copyWith({BorderSide? side, double? eccentricity, Color? highlight}) =>

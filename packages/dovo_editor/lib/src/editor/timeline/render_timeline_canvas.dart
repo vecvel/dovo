@@ -140,6 +140,25 @@ abstract interface class TimelineCanvasInteraction implements Listenable {
   Set<ItemId> get liftedItems;
 }
 
+/// Updates [node] with [config] and one child per entry of [described], reusing the children kept
+/// in [cache] by key (made with [create] the first time) and dropping those no longer described.
+/// A key described twice keeps its first entry.
+void assembleKeyedSemantics<K extends Object>(SemanticsNode node, SemanticsConfiguration config, Map<K, SemanticsNode> cache,
+    Iterable<(K, Rect, SemanticsConfiguration)> described, SemanticsNode Function(K key) create) {
+  final keep = <K>{};
+  final nodes = <SemanticsNode>[];
+  for (final (key, rect, cfg) in described) {
+    if (!keep.add(key)) continue;
+    final child = cache.putIfAbsent(key, () => create(key));
+    child
+      ..rect = rect
+      ..updateWith(config: cfg);
+    nodes.add(child);
+  }
+  cache.removeWhere((k, _) => !keep.contains(k));
+  node.updateWith(config: config, childrenInInversePaintOrder: nodes);
+}
+
 /// What a semantics node describes.
 @immutable
 final class TimelineSemanticsTarget {
@@ -1401,28 +1420,23 @@ class RenderTimelineCanvas extends RenderBox {
 
   @override
   void assembleSemanticsNode(SemanticsNode node, SemanticsConfiguration config, Iterable<SemanticsNode> children) {
-    final targets = visibleSemanticsTargets();
-    final keep = <ItemId>{};
-    final nodes = <SemanticsNode>[];
     var order = 0;
-    for (final (target, rect) in targets) {
-      final id = target.item.id;
-      keep.add(id);
-      final child = _semanticsNodes.putIfAbsent(id, () => SemanticsNode(key: ValueKey<String>('timeline-item-$id')));
-      final cfg = SemanticsConfiguration()
-        ..isSelected = target.selected
-        ..isButton = true
-        ..textDirection = TextDirection.ltr
-        ..sortKey = OrdinalSortKey((order++).toDouble())
-        ..label = TimelineCanvasStrings.itemLabel(target.lane, target.item);
-      _semanticsDecorator?.call(target, cfg);
-      child
-        ..rect = rect
-        ..updateWith(config: cfg);
-      nodes.add(child);
-    }
-    _semanticsNodes.removeWhere((id, _) => !keep.contains(id));
-    node.updateWith(config: config, childrenInInversePaintOrder: nodes);
+    final described = [
+      for (final (target, rect) in visibleSemanticsTargets())
+        (target.item.id, rect, _itemSemantics(target, (order++).toDouble())),
+    ];
+    assembleKeyedSemantics(node, config, _semanticsNodes, described, (id) => SemanticsNode(key: ValueKey<String>('timeline-item-$id')));
+  }
+
+  SemanticsConfiguration _itemSemantics(TimelineSemanticsTarget target, double order) {
+    final cfg = SemanticsConfiguration()
+      ..isSelected = target.selected
+      ..isButton = true
+      ..textDirection = TextDirection.ltr
+      ..sortKey = OrdinalSortKey(order)
+      ..label = TimelineCanvasStrings.itemLabel(target.lane, target.item);
+    _semanticsDecorator?.call(target, cfg);
+    return cfg;
   }
 
   @override

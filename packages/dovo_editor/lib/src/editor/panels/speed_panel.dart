@@ -38,6 +38,7 @@ import '../inspector/inspector_scroll_end.dart';
 import '../state/editor_controller.dart';
 import '../state/editor_state.dart';
 import '../timeline/timeline_semantics.dart' show editorAnnounce;
+import 'panel_parts.dart';
 import 'speed_curve_editor.dart';
 
 enum _Mode { constant, curve }
@@ -166,7 +167,7 @@ class _SpeedPanelState extends ConsumerState<SpeedPanel> {
     _sessionFor(editor);
     final clip = view.clip;
     if (clip == null) {
-      return const _Message(SpeedStrings.clipGone);
+      return const PanelMessage(SpeedStrings.clipGone);
     }
     final caps = editor.session.capabilities;
     final lo = (caps?.minSpeed ?? minClipSpeed).clamp(minClipSpeed, maxClipSpeed).toDouble();
@@ -215,7 +216,7 @@ class _SpeedPanelState extends ConsumerState<SpeedPanel> {
             _DurationRow(from: from, to: to),
             if (mutedNote != null) ...[
               const SizedBox(height: 8),
-              _Note(key: const ValueKey<String>('speed.audioNote'), text: mutedNote, icon: DovoIcons.volumeMuted),
+              PanelNote(key: const ValueKey<String>('speed.audioNote'), text: mutedNote, icon: DovoIcons.volumeMuted),
             ],
             if (view.hasAudio) ...[
               const SizedBox(height: 8),
@@ -231,7 +232,7 @@ class _SpeedPanelState extends ConsumerState<SpeedPanel> {
             _EntryPoints(clip: clip, enabled: enabled, playhead: ref.read(playheadProvider(id))),
             if (view.locked) ...[
               const SizedBox(height: 12),
-              const _Note(key: ValueKey<String>('speed.lockedNote'), text: SpeedStrings.trackLocked, icon: DovoIcons.lock),
+              const PanelNote(key: ValueKey<String>('speed.lockedNote'), text: SpeedStrings.trackLocked, icon: DovoIcons.lock),
             ],
           ])),
         ),
@@ -294,7 +295,7 @@ class _SpeedPanelState extends ConsumerState<SpeedPanel> {
     final session = _sessionFor(_editor);
     final canAdd = ramp.points.length < SpeedRampEdit.maxPoints;
     return [
-      _Heading(SpeedStrings.presetsHeading),
+      PanelHeading(SpeedStrings.presetsHeading),
       DovoChipGroup(
         key: const ValueKey<String>('speed.presets'),
         children: [
@@ -318,7 +319,7 @@ class _SpeedPanelState extends ConsumerState<SpeedPanel> {
         ],
       ),
       const SizedBox(height: 12),
-      _Heading(SpeedStrings.curveHeading),
+      PanelHeading(SpeedStrings.curveHeading),
       SpeedCurveEditor(
         key: const ValueKey<String>('speed.curve'),
         ramp: ramp,
@@ -341,7 +342,7 @@ class _SpeedPanelState extends ConsumerState<SpeedPanel> {
         ),
       ),
       const SizedBox(height: 8),
-      const _Caption(SpeedStrings.curveGestures),
+      const PanelCaption(SpeedStrings.curveGestures),
       const SizedBox(height: 12),
       if (selected != null) ..._pointFields(ramp, selected, enabled, lo, hi),
       Wrap(spacing: 8, runSpacing: 8, children: [
@@ -362,7 +363,7 @@ class _SpeedPanelState extends ConsumerState<SpeedPanel> {
       ]),
       if (!canAdd) ...[
         const SizedBox(height: 8),
-        const _Caption(SpeedStrings.curveFull),
+        const PanelCaption(SpeedStrings.curveFull),
       ],
     ];
   }
@@ -372,7 +373,7 @@ class _SpeedPanelState extends ConsumerState<SpeedPanel> {
     final interior = i > 0 && i < ramp.points.length - 1;
     final session = _sessionFor(_editor);
     return [
-      _Heading(SpeedStrings.selectedPoint(i, ramp.points.length)),
+      PanelHeading(SpeedStrings.selectedPoint(i, ramp.points.length)),
       DovoNumberField(
         key: const ValueKey<String>('speed.pointSpeed'),
         label: SpeedStrings.pointSpeed,
@@ -412,73 +413,6 @@ class _SpeedPanelState extends ConsumerState<SpeedPanel> {
 // -------------------------------------------------------------------------------------------------
 // Small parts
 // -------------------------------------------------------------------------------------------------
-
-TextStyle get _captionStyle => DovoTextStyles.caption.copyWith(fontFamily: DovoFonts.family, color: DovoColors.textSecondary);
-
-class _Heading extends StatelessWidget {
-  const _Heading(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Semantics(
-          header: true,
-          child: Text(
-            text,
-            style: DovoTextStyles.body
-                .copyWith(fontFamily: DovoFonts.family, fontWeight: FontWeight.w600, color: DovoColors.textSecondary, fontSize: 13),
-          ),
-        ),
-      );
-}
-
-class _Caption extends StatelessWidget {
-  const _Caption(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Text(text, style: _captionStyle);
-}
-
-class _Message extends StatelessWidget {
-  const _Message(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.all(16),
-        child: Align(alignment: Alignment.topLeft, child: Text(text, style: _captionStyle)),
-      );
-}
-
-/// A quiet explanation with an icon (capability note, locked track).
-class _Note extends StatelessWidget {
-  const _Note({super.key, required this.text, required this.icon});
-
-  final String text;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-        decoration: BoxDecoration(
-          color: DovoColors.surfaceElevatedHigher,
-          borderRadius: DovoRadius.controlAll,
-          border: Border.fromBorderSide(DovoBorders.hairline),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Padding(padding: const EdgeInsets.only(top: 1), child: DovoIcon(icon, size: 16, color: DovoColors.warning)),
-            const SizedBox(width: 8),
-            Expanded(child: Text(text, style: _captionStyle.copyWith(color: DovoColors.textPrimary))),
-          ]),
-        ),
-      );
-}
 
 /// "Duration 00:12:00 → 00:06:00".
 class _DurationRow extends StatelessWidget {

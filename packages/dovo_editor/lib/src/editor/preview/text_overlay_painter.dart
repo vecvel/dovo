@@ -37,6 +37,8 @@ import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show TextBlo
 import '../../debug/rebuild_counters.dart';
 import 'canvas_geometry.dart';
 
+export 'package:dovo_editor_core/eval.dart' show activeItemOf;
+
 /// One text block to paint at one time (canvas px).
 @immutable
 final class TextOverlayEntry {
@@ -217,24 +219,6 @@ class TextOverlayScene {
 
   /// Drops every memoized layout (memory pressure) and the engine's cache.
   void trim() => engine.trim();
-}
-
-/// The item of [track] active at [t] (`start ≤ t < end`; items are sorted and disjoint).
-TimelineItem? activeItemOf(Track track, TimeUs t) {
-  final items = track.items;
-  var lo = 0;
-  var hi = items.length;
-  while (lo < hi) {
-    final mid = (lo + hi) >> 1;
-    if (items[mid].start <= t) {
-      lo = mid + 1;
-    } else {
-      hi = mid;
-    }
-  }
-  if (lo == 0) return null;
-  final item = items[lo - 1];
-  return t < item.end ? item : null;
 }
 
 /// Paints text layouts at the playhead (D-05).

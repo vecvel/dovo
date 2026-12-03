@@ -17,8 +17,6 @@
 
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_editor_core/eval.dart' show ItemBox, Offset2, boxAt, evaluate;
@@ -29,8 +27,8 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import '../../app/editor_providers.dart';
 import '../../app/strings/transform_strings.dart';
 import '../editor_scope.dart';
-import '../state/editor_controller.dart';
 import 'canvas_geometry.dart';
+import 'handle_drag.dart';
 
 /// What a mask handle changes.
 enum MaskHandle {
@@ -272,35 +270,11 @@ class MaskOverlay extends ConsumerStatefulWidget {
 }
 
 /// State of [MaskOverlay] (public for tests).
-class MaskOverlayState extends ConsumerState<MaskOverlay> {
-  EditTransaction? _tx;
-  MaskHandle? _handle;
-  MaskHandles? _start;
-  Offset _origin = Offset.zero;
+class MaskOverlayState extends ConsumerState<MaskOverlay> with HandleDragState<MaskOverlay, MaskHandle, MaskHandles> {
   MaskHandles? _shown;
-
-  /// The handle being dragged.
-  MaskHandle? get activeHandle => _handle;
 
   /// The handles as last laid out (tests).
   MaskHandles? get handles => _shown;
-
-  EditorController get _editor => ref.read(editorControllerProvider(EditorScope.idOf(context)).notifier);
-
-  bool get _touch => switch (defaultTargetPlatform) {
-        TargetPlatform.iOS || TargetPlatform.android || TargetPlatform.fuchsia => true,
-        _ => false,
-      };
-
-  double get _slop => _touch ? 22 : 12;
-
-  @override
-  void dispose() {
-    final tx = _tx;
-    _tx = null;
-    if (tx != null && tx.isOpen) tx.commit();
-    super.dispose();
-  }
 
   TimeUs get _playhead => ref.read(playheadProvider(EditorScope.idOf(context))).value;
 
@@ -321,52 +295,29 @@ class MaskOverlayState extends ConsumerState<MaskOverlay> {
   void _onStart(DragStartDetails d) {
     final project = ref.read(editorControllerProvider(EditorScope.idOf(context))).project;
     final handles = _layout(project, _playhead);
-    final handle = handles?.hit(d.localPosition, slop: _slop);
+    final handle = handles?.hit(d.localPosition, slop: handleSlop);
     if (handles == null || handle == null) return;
-    _cancel();
-    _handle = handle;
-    _start = handles;
-    _origin = d.localPosition;
-    _tx = _editor.beginTransaction(switch (handle) {
+    beginHandleDrag(handle, handles, d.localPosition, switch (handle) {
       MaskHandle.move => TransformStrings.historyMoveMask,
       MaskHandle.rotate => TransformStrings.historyRotateMask,
       MaskHandle.feather => TransformStrings.historyFeatherMask,
       _ => TransformStrings.historyResizeMask,
     });
-    setState(() {});
   }
 
   void _onUpdate(DragUpdateDetails d) {
-    final tx = _tx;
-    final handle = _handle;
-    final start = _start;
-    if (tx == null || !tx.isOpen || handle == null || start == null) return;
+    final drag = openDrag;
+    if (drag == null) return;
+    final start = drag.start;
     final at = _playhead;
     final items = [widget.item];
     final p = d.localPosition;
-    tx.update(switch (handle) {
-      MaskHandle.move => SetProperty<Vec2>(items, PropertyKeys.maskCenter, start.moved(_origin, p), at: at),
+    drag.tx.update(switch (drag.handle) {
+      MaskHandle.move => SetProperty<Vec2>(items, PropertyKeys.maskCenter, start.moved(drag.origin, p), at: at),
       MaskHandle.rotate => SetProperty<double>(items, PropertyKeys.maskRotation, start.rotated(p), at: at),
       MaskHandle.feather => SetProperty<double>(items, PropertyKeys.maskFeather, start.feathered(p), at: at),
       _ => SetProperty<Vec2>(items, PropertyKeys.maskSize, start.resized(p, lockAspect: widget.lockAspect), at: at),
     });
-  }
-
-  void _onEnd([DragEndDetails? _]) {
-    final tx = _tx;
-    _tx = null;
-    _handle = null;
-    _start = null;
-    if (tx != null && tx.isOpen) tx.commit();
-    if (mounted) setState(() {});
-  }
-
-  void _cancel() {
-    final tx = _tx;
-    _tx = null;
-    _handle = null;
-    _start = null;
-    if (tx != null && tx.isOpen) tx.cancel();
   }
 
   @override
@@ -383,22 +334,13 @@ class MaskOverlayState extends ConsumerState<MaskOverlay> {
           container: true,
           label: TransformStrings.maskFrame,
           hint: TransformStrings.maskFrameHint,
-          child: RawGestureDetector(
+          child: handleDragDetector(
             behavior: HitTestBehavior.deferToChild,
-            gestures: <Type, GestureRecognizerFactory>{
-              PanGestureRecognizer: GestureRecognizerFactoryWithHandlers<PanGestureRecognizer>(
-                () => PanGestureRecognizer(debugOwner: this),
-                (r) => r
-                  ..dragStartBehavior = DragStartBehavior.down
-                  ..onStart = _onStart
-                  ..onUpdate = _onUpdate
-                  ..onEnd = _onEnd
-                  ..onCancel = _cancel,
-              ),
-            },
+            onStart: _onStart,
+            onUpdate: _onUpdate,
             child: CustomPaint(
               size: Size.infinite,
-              painter: MaskPainter(handles: handles, active: _handle, slop: _slop),
+              painter: MaskPainter(handles: handles, active: activeHandle, slop: handleSlop),
             ),
           ),
         );

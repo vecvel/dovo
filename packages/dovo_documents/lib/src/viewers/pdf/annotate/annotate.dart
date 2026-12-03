@@ -7,6 +7,8 @@
 /// The public entry of lib/src/viewers/pdf/annotate/: PDF annotate and highlight.
 library;
 
+export '../pdf_markup_history.dart';
+export '../pdf_markup_session.dart';
 export 'pdf_annotate_model.dart';
 export 'pdf_annotate_save.dart';
 export 'pdf_annotate_session.dart';

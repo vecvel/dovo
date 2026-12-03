@@ -17,9 +17,6 @@ import 'package:flutter/widgets.dart';
 
 import 'pdf_annotate_model.dart';
 
-/// Windows at least this wide show labelled markup actions.
-const double pdfAnnotateWideToolbar = 600;
-
 /// The spoken names of the model's colours.
 const Map<int, String> pdfAnnotateColorNames = {
   0xFFFFD60A: 'Yellow',
@@ -95,18 +92,10 @@ class _PdfAnnotateToolbarState extends State<PdfAnnotateToolbar> {
       };
 
   @override
-  void initState() {
-    super.initState();
-    widget.colors?.load();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final memory = widget.colors;
-    final body = LayoutBuilder(
-      builder: (context, c) {
-        final wide = c.maxWidth >= pdfAnnotateWideToolbar;
-        final gutter = DovoSpacing.pageGutter(c.maxWidth);
+    return PdfToolbarFrame(
+      colors: widget.colors,
+      builder: (context, gutter, wide) {
         final options = _options(wide);
         final hint = _hint();
         // A selected mark's actions always show, folded or not.
@@ -126,15 +115,6 @@ class _PdfAnnotateToolbarState extends State<PdfAnnotateToolbar> {
           ],
         );
       },
-    );
-    return ColoredBox(
-      color: pdfPageGround,
-      child: SafeArea(
-        top: false,
-        // The rows keep the home indicator's space themselves (PdfToolRows).
-        bottom: false,
-        child: memory == null ? body : ListenableBuilder(listenable: memory, builder: (context, _) => body),
-      ),
     );
   }
 

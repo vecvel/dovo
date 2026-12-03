@@ -174,8 +174,7 @@ class EyedropperOverlayState extends ConsumerState<EyedropperOverlay> {
   Offset? _finger;
   Color? _color;
   bool _done = false;
-  VoidCallback? _unregister;
-  EditorBackDispatcher? _dispatcher;
+  late final EditorBackHandler _back = EditorBackHandler(EditorBackStep.cancelGesture, _cancelForBack);
 
   /// Where the reticle is (view px), or null before the first touch.
   Offset? get finger => _finger;
@@ -186,17 +185,12 @@ class EyedropperOverlayState extends ConsumerState<EyedropperOverlay> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final d = EditorBackDispatcher.maybeOf(context);
-    if (!identical(d, _dispatcher)) {
-      _unregister?.call();
-      _dispatcher = d;
-      _unregister = d?.register(EditorBackStep.cancelGesture, _cancelForBack);
-    }
+    _back.attach(context);
   }
 
   @override
   void dispose() {
-    _unregister?.call();
+    _back.dispose();
     sampler.dispose();
     super.dispose();
   }

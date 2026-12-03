@@ -9,7 +9,6 @@
 
 import 'dart:io';
 
-import 'package:dovo_features/src/library/photo_viewer/photo_exif_reader.dart';
 import 'package:dovo_features/src/library/photo_viewer/photo_info.dart';
 import 'package:dovo_features/src/library/photo_viewer/photo_viewer_actions.dart';
 import 'package:dovo_features/src/library/photo_viewer/photo_viewer_entry.dart';
@@ -165,7 +164,7 @@ void main() {
   });
 
   group('file EXIF (Dovo and desktop photos)', () {
-    void expectFixture(PhotoExif? exif) {
+    void expectFixture(PhotoFacts? exif) {
       expect(exif, isNotNull);
       expect(exif!.cameraMake, 'FUJIFILM');
       expect(exif.cameraModel, 'X-T5');
@@ -180,26 +179,26 @@ void main() {
     }
 
     test('TIFF in both byte orders, JPEG APP1 and the HEIC Exif item', () {
-      expectFixture(parsePhotoExif(buildExifTiff()));
-      expectFixture(parsePhotoExif(buildExifTiff(endian: Endian.little)));
-      expectFixture(parsePhotoExif(buildExifJpeg(buildExifTiff())));
-      expectFixture(parsePhotoExif(buildExifJpeg(buildExifTiff(endian: Endian.little))));
-      expectFixture(parsePhotoExif(buildExifHeic(buildExifTiff())));
+      expectFixture(parsePhotoFacts(buildExifTiff()));
+      expectFixture(parsePhotoFacts(buildExifTiff(endian: Endian.little)));
+      expectFixture(parsePhotoFacts(buildExifJpeg(buildExifTiff())));
+      expectFixture(parsePhotoFacts(buildExifJpeg(buildExifTiff(endian: Endian.little))));
+      expectFixture(parsePhotoFacts(buildExifHeic(buildExifTiff())));
     });
 
     test('garbage, truncated and EXIF-less files answer null without throwing', () {
-      expect(parsePhotoExif(Uint8List.fromList(List<int>.filled(2048, 7))), isNull);
-      expect(parsePhotoExif(Uint8List(0)), isNull);
+      expect(parsePhotoFacts(Uint8List.fromList(List<int>.filled(2048, 7))), isNull);
+      expect(parsePhotoFacts(Uint8List(0)), isNull);
       final jpeg = buildExifJpeg(buildExifTiff());
       for (final cut in [3, 12, 40, 90, jpeg.length ~/ 2]) {
-        expect(() => parsePhotoExif(Uint8List.sublistView(jpeg, 0, cut)), returnsNormally);
+        expect(() => parsePhotoFacts(Uint8List.sublistView(jpeg, 0, cut)), returnsNormally);
       }
       final heic = buildExifHeic(buildExifTiff());
-      expect(() => parsePhotoExif(Uint8List.sublistView(heic, 0, heic.length - 40)), returnsNormally);
-      expect(parsePhotoExif(Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xDA, 0, 2, 0xFF, 0xD9])), isNull);
-      expect(readPhotoExif('/nonexistent/hom11/none.jpg'), isNull);
-      expect(parseExifDateTime('0000:00:00 00:00:00'), isNull);
-      expect(parseExifDateTime('2026:09:14 17:42:05'), DateTime(2026, 9, 14, 17, 42, 5));
+      expect(() => parsePhotoFacts(Uint8List.sublistView(heic, 0, heic.length - 40)), returnsNormally);
+      expect(parsePhotoFacts(Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xDA, 0, 2, 0xFF, 0xD9])), isNull);
+      expect(readPhotoFacts('/nonexistent/hom11/none.jpg'), isNull);
+      expect(parseExifStamp('0000:00:00 00:00:00'), isNull);
+      expect(parseExifStamp('2026:09:14 17:42:05'), DateTime(2026, 9, 14, 17, 42, 5));
     });
 
     test('reads a real file read-only and leaves its bytes and timestamp unchanged', () {
@@ -208,7 +207,7 @@ void main() {
       final file = File('${dir.path}/x.jpg')..writeAsBytesSync(buildExifJpeg(buildExifTiff()));
       final before = file.readAsBytesSync();
       final modified = file.lastModifiedSync();
-      expectFixture(readPhotoExif(file.path));
+      expectFixture(readPhotoFacts(file.path));
       expect(file.readAsBytesSync(), before);
       expect(file.lastModifiedSync(), modified);
     });

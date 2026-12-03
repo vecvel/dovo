@@ -20,6 +20,7 @@ import 'model_downloader.dart';
 import 'model_file_checks.dart';
 import 'model_manifest.dart';
 import 'model_store_ports.dart';
+import 'model_store_support.dart';
 
 /// Installed model files, for the runtime to load.
 @immutable
@@ -176,7 +177,7 @@ final class FileSpeechModelStore implements SpeechModelStore, ModelDownloadHost 
   final DateTime Function() _clock;
   final Set<String> _legacySha256;
 
-  final _Mutex _mutex = _Mutex();
+  final SerialLock _mutex = SerialLock();
   final Set<String> _corrupt = {};
   final StreamController<SpeechModelInventory> _changes = StreamController<SpeechModelInventory>.broadcast();
   ModelDownloadTask? _active;
@@ -457,20 +458,17 @@ final class FileSpeechModelStore implements SpeechModelStore, ModelDownloadHost 
   /// release builds, where this seam does not exist.
   @visibleForTesting
   Future<InstalledSpeechModel> installFromFile(SpeechModelSpec spec, String path) async {
-    if (const bool.fromEnvironment('dart.vm.product')) {
-      throw UnsupportedError('installFromFile is available in debug and profile builds only.');
-    }
-    await _prepare();
-    await Directory(layout.dir).create(recursive: true);
-    final source = File(path);
-    if (await source.length() != spec.bytes) throw const ModelDownloadFailure(ModelDownloadFailureKind.sizeMismatch);
-    final part = layout.partOf(spec);
-    await source.copy(part);
-    if (await sha256OfFile(part) != spec.sha256.toLowerCase() || !await hasGgmlMagic(part)) {
-      await File(part).delete();
-      _corrupt.add(spec.id);
-      throw const ModelDownloadFailure(ModelDownloadFailureKind.checksumMismatch);
-    }
+    await stageModelFromFile(
+      spec,
+      path,
+      layout: layout,
+      prepare: _prepare,
+      hasHeader: hasGgmlMagic,
+      onMismatch: (part) async {
+        await File(part).delete();
+        _corrupt.add(spec.id);
+      },
+    );
     final installed = await commit(spec);
     unawaited(_notify());
     return installed;
@@ -602,17 +600,5 @@ final class FileSpeechModelStore implements SpeechModelStore, ModelDownloadHost 
         // Already gone.
       }
     }
-  }
-}
-
-/// Runs async sections one after another.
-final class _Mutex {
-  Future<void> _tail = Future<void>.value();
-
-  Future<T> run<T>(Future<T> Function() section) {
-    final gate = Completer<void>();
-    final previous = _tail;
-    _tail = gate.future;
-    return previous.then((_) => section()).whenComplete(gate.complete);
   }
 }

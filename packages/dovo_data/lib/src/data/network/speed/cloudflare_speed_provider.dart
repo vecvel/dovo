@@ -9,6 +9,7 @@ import 'dart:typed_data';
 
 import '../speed_test.dart' show NetworkCancelToken, SpeedTestConfig, SpeedTestException, SpeedTestErrorKind, SpeedTestPhase;
 import 'phase_result.dart';
+import 'speed_stats.dart';
 import 'speed_test_provider.dart';
 
 /// Measures against Cloudflare's public speed-test endpoints (the default provider, D-ST1).
@@ -77,8 +78,8 @@ class CloudflareSpeedProvider implements SpeedTestProvider {
           if (i == 0) continue;
           final roundTrip = watch.elapsedMicroseconds / 1000;
           samples.add(math.max(0.0, serverMs != null && serverMs < roundTrip ? roundTrip - serverMs : roundTrip));
-          latencyMs = _median(samples);
-          jitterMs = _jitter(samples);
+          latencyMs = medianOf(samples);
+          jitterMs = jitterOf(samples);
           onProgress?.call(SpeedPhaseProgress(
             phaseProgress: i / config.latencySamples,
             latencyMs: latencyMs,
@@ -346,7 +347,7 @@ class CloudflareSpeedProvider implements SpeedTestProvider {
       final dt = steady[j].micros - steady[i].micros;
       if (dt >= window * 0.9) rates.add(_mbps(steady[j].bytes - steady[i].bytes, dt));
     }
-    if (rates.length >= 3) return _percentile(rates, 0.9);
+    if (rates.length >= 3) return percentileOf(rates, 0.9);
     if (span <= 0) return _mbps(end.bytes, end.micros);
     return _mbps(steady.last.bytes - steady.first.bytes, span);
   }
@@ -391,23 +392,3 @@ class _Cancelled implements Exception {
 }
 
 typedef _Sample = ({int micros, int bytes});
-
-double _median(List<double> values) => _percentile(values, 0.5);
-
-double _percentile(List<double> values, double p) {
-  final sorted = [...values]..sort();
-  final rank = (sorted.length - 1) * p;
-  final lower = rank.floor();
-  final upper = rank.ceil();
-  if (lower == upper) return sorted[lower];
-  return sorted[lower] + (sorted[upper] - sorted[lower]) * (rank - lower);
-}
-
-double _jitter(List<double> values) {
-  if (values.length < 2) return 0;
-  var total = 0.0;
-  for (var i = 1; i < values.length; i++) {
-    total += (values[i] - values[i - 1]).abs();
-  }
-  return total / (values.length - 1);
-}

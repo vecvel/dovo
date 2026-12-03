@@ -151,8 +151,6 @@ class TextPanel extends ConsumerStatefulWidget {
   ConsumerState<TextPanel> createState() => _TextPanelState();
 }
 
-typedef _SavedTransport = ({bool playing, TimeRange? loop, TimeUs position});
-
 class _TextPanelState extends ConsumerState<TextPanel> {
   late TextPanelTab _tab = widget.route.tab;
   final TextEditingController _text = TextEditingController();
@@ -167,7 +165,7 @@ class _TextPanelState extends ConsumerState<TextPanel> {
   ItemId? _syncedItem;
 
   TransportController? _transport;
-  _SavedTransport? _saved;
+  SavedTransport? _saved;
   bool _previewing = false;
   Future<void> _queue = Future<void>.value();
 
@@ -306,9 +304,8 @@ class _TextPanelState extends ConsumerState<TextPanel> {
     setState(() => _previewing = true);
     final range = TimeRange(item.start, item.end);
     _enqueue(() async {
-      _saved ??= (playing: transport.playing.value, loop: transport.loop.value, position: transport.playhead.value);
-      await transport.setLoop(range);
-      await transport.play();
+      _saved ??= transport.save();
+      await transport.playLoop(range);
     });
   }
 
@@ -323,12 +320,7 @@ class _TextPanelState extends ConsumerState<TextPanel> {
     _saved = null;
     _previewing = false;
     if (transport == null || saved == null) return;
-    _enqueue(() async {
-      await transport.pause();
-      await transport.setLoop(saved.loop);
-      await transport.seekTo(saved.position);
-      if (saved.playing) await transport.play();
-    });
+    _enqueue(() => transport.restore(saved));
   }
 
   /// Keeps the loop on the item while previewing (its range changed).

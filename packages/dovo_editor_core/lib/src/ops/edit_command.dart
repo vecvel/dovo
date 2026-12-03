@@ -790,33 +790,8 @@ final class _Draft {
       rights.add(tr.right);
       kept.add(tr);
     }
-    kept.sort((a, b) => position[a.left]!.compareTo(position[b.left]!));
-    var shortened = 0;
-    for (var i = 0; i < kept.length; i++) {
-      final tr = kept[i];
-      final left = items[position[tr.left]!] as MediaClip;
-      final right = items[position[tr.right]!] as MediaClip;
-      final prev = i > 0 && kept[i - 1].right == tr.left ? kept[i - 1] : null;
-      final next = i + 1 < kept.length && kept[i + 1].left == tr.right ? kept[i + 1] : null;
-      final max = TransitionBounds.maxFramesBetween(
-        left: left,
-        right: right,
-        kind: tr.kind,
-        rate: rate,
-        pool: pool,
-        framesBeforeInLeft: prev == null ? 0 : (prev.durationFrames + 1) ~/ 2,
-        framesAfterInRight: next == null ? 0 : next.durationFrames ~/ 2,
-      );
-      if (tr.durationFrames <= max) continue;
-      if (max < 1) {
-        kept.removeAt(i);
-        i--;
-        removed++;
-      } else {
-        kept[i] = tr.copyWith(durationFrames: max);
-        shortened++;
-      }
-    }
+    final (dropped, shortened) = TransitionBounds.clampInOrder(kept, items, position, rate: rate, pool: pool);
+    removed += dropped;
     if (removed == 0 && shortened == 0 && const ListEquality<Transition>().equals(kept, trs)) return (trs, 0, 0);
     return (kept, removed, shortened);
   }
@@ -846,24 +821,6 @@ TimelineItem _speakerOnLane(TimelineItem item, SubtitleTrackData? data) {
   if (sp == null || data?.speakerById(sp) != null) return item;
   return item.copyWith(speaker: null);
 }
-
-/// [item] with a new id.
-TimelineItem _withId(TimelineItem item, ItemId id) => switch (item) {
-      MediaClip() => item.withId(id),
-      TextItem() => TextItem(
-          id: id,
-          start: item.start,
-          duration: item.duration,
-          link: item.link,
-          label: item.label,
-          text: item.text,
-          style: item.style,
-          animation: item.animation,
-          transform: item.transform,
-          keyframes: item.keyframes,
-        ),
-      SubtitleCue() => item.withId(id),
-    };
 
 /// [item] with its link set to [link] (null clears it).
 TimelineItem _withLink(TimelineItem item, LinkId? link) => switch (item) {

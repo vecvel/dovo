@@ -612,6 +612,51 @@ class InspectorEditSession {
   }
 }
 
+/// A slider row whose edits go through [session]: a drag is one transaction, a typed value one
+/// entry. While dragging, [onLive] gets the shown value ([live]), and null when the drag ends.
+InspectorSliderRow sessionSliderRow({
+  required Key key,
+  required InspectorEditSession session,
+  required String label,
+  required double value,
+  required double? live,
+  required ValueChanged<double?> onLive,
+  required double min,
+  required double max,
+  required double step,
+  required bool enabled,
+  required EditCommand Function(double v) command,
+  double displayScale = 1,
+  String unit = '',
+  int? fractionDigits,
+  double? defaultValue,
+}) {
+  double clamp(double v) => v.clamp(min, max).toDouble();
+  return InspectorSliderRow(
+    key: key,
+    label: label,
+    value: live ?? clamp(value),
+    min: min,
+    max: max,
+    step: step,
+    displayScale: displayScale,
+    unit: unit,
+    fractionDigits: fractionDigits,
+    defaultValue: defaultValue,
+    enabled: enabled,
+    onChangeStart: (_) => session.start(),
+    onChanged: (v) {
+      onLive(v);
+      session.change(command(clamp(v)));
+    },
+    onChangeEnd: (_) {
+      session.end();
+      onLive(null);
+    },
+    onSubmitted: (v) => session.apply(command(clamp(v))),
+  );
+}
+
 /// The row of [property] for [item] in the open editor, generated from the property's metadata.
 class InspectorPropertyRow extends ConsumerStatefulWidget {
   /// Creates the row; [options] are required for choice properties (else the row is empty).

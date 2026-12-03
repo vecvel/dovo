@@ -87,29 +87,21 @@ mixin CueSectionEdits<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     String unit = '',
     double? defaultValue,
   }) {
-    final s = _session(key, history);
-    double clamp(double v) => v.clamp(min, max).toDouble();
-    return InspectorSliderRow(
+    return sessionSliderRow(
       key: CueSectionKeys.row(key),
+      session: _session(key, history),
       label: label,
-      value: _live[key] ?? clamp(value),
+      value: value,
+      live: _live[key],
+      onLive: (v) => setState(() => v == null ? _live.remove(key) : _live[key] = v),
       min: min,
       max: max,
       step: step,
+      enabled: ready,
+      command: command,
       displayScale: displayScale,
       unit: unit,
       defaultValue: defaultValue,
-      enabled: ready,
-      onChangeStart: (_) => s.start(),
-      onChanged: (v) {
-        setState(() => _live[key] = v);
-        s.change(command(clamp(v)));
-      },
-      onChangeEnd: (_) {
-        s.end();
-        setState(() => _live.remove(key));
-      },
-      onSubmitted: (v) => s.apply(command(clamp(v))),
     );
   }
 }

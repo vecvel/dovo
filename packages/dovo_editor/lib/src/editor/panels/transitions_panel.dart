@@ -222,8 +222,6 @@ final class TransitionPanelView {
 }
 
 /// The transport state saved when the loop preview starts.
-typedef _SavedTransport = ({bool playing, TimeRange? loop, TimeUs position});
-
 /// The transitions panel (ux.md §10.12).
 class TransitionsPanel extends ConsumerStatefulWidget {
   /// Creates the panel.
@@ -238,7 +236,7 @@ class TransitionsPanel extends ConsumerStatefulWidget {
 
 class _TransitionsPanelState extends ConsumerState<TransitionsPanel> {
   TransportController? _transport;
-  _SavedTransport? _saved;
+  SavedTransport? _saved;
   bool _previewing = false;
   /// The transport operations of every transitions panel, per transport, run in order (a panel
   /// that closes restores the transport before the next one saves it).
@@ -293,9 +291,8 @@ class _TransitionsPanelState extends ConsumerState<TransitionsPanel> {
     final range = view.loop;
     _enqueue(() async {
       if (!mounted) return;
-      _saved ??= (playing: transport.playing.value, loop: transport.loop.value, position: transport.playhead.value);
-      await transport.setLoop(range);
-      await transport.play();
+      _saved ??= transport.save();
+      await transport.playLoop(range);
     });
   }
 
@@ -317,12 +314,7 @@ class _TransitionsPanelState extends ConsumerState<TransitionsPanel> {
     _saved = null;
     _previewing = false;
     if (transport == null || saved == null) return;
-    _enqueue(() async {
-      await transport.pause();
-      await transport.setLoop(saved.loop);
-      await transport.seekTo(saved.position);
-      if (saved.playing) await transport.play();
-    });
+    _enqueue(() => transport.restore(saved));
   }
 
   /// Keeps the loop on the transition window while previewing.

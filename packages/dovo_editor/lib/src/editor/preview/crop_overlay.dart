@@ -24,8 +24,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -40,8 +38,8 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import '../../app/editor_providers.dart';
 import '../../app/strings/transform_strings.dart';
 import '../editor_scope.dart';
-import '../state/editor_controller.dart';
 import 'canvas_geometry.dart';
+import 'handle_drag.dart';
 import 'eyedropper_overlay.dart';
 import 'mask_overlay.dart';
 
@@ -625,30 +623,7 @@ class CropOverlay extends ConsumerStatefulWidget {
 }
 
 /// State of [CropOverlay] (public for tests).
-class CropOverlayState extends ConsumerState<CropOverlay> {
-  EditTransaction? _tx;
-  CropHandle? _handle;
-  CropRect? _start;
-  Offset _origin = Offset.zero;
-
-  /// The handle being dragged, or null.
-  CropHandle? get activeHandle => _handle;
-
-  EditorController get _editor => ref.read(editorControllerProvider(EditorScope.idOf(context)).notifier);
-
-  bool get _touch => switch (defaultTargetPlatform) {
-        TargetPlatform.iOS || TargetPlatform.android || TargetPlatform.fuchsia => true,
-        _ => false,
-      };
-
-  @override
-  void dispose() {
-    final tx = _tx;
-    _tx = null;
-    if (tx != null && tx.isOpen) tx.commit();
-    super.dispose();
-  }
-
+class CropOverlayState extends ConsumerState<CropOverlay> with HandleDragState<CropOverlay, CropHandle, CropRect> {
   (MediaClip, Size2)? _target() {
     final project = ref.read(editorControllerProvider(EditorScope.idOf(context))).project;
     final item = project?.index.item(widget.item);
@@ -662,58 +637,34 @@ class CropOverlayState extends ConsumerState<CropOverlay> {
     if (target == null) return;
     final (clip, source) = target;
     final src = CropMath.sourceRect(widget.geometry, source);
-    final handle = CropMath.hit(CropMath.toView(clip.visual!.crop, src), d.localPosition, slop: _touch ? 22 : 12);
+    final handle = CropMath.hit(CropMath.toView(clip.visual!.crop, src), d.localPosition, slop: handleSlop);
     if (handle == null) return;
-    _cancel();
-    _handle = handle;
-    _start = clip.visual!.crop;
-    _origin = d.localPosition;
-    _tx = _editor.beginTransaction(TransformStrings.historyCrop);
-    setState(() {});
+    beginHandleDrag(handle, clip.visual!.crop, d.localPosition, TransformStrings.historyCrop);
   }
 
   void _onUpdate(DragUpdateDetails d) {
-    final tx = _tx;
-    final handle = _handle;
-    final start = _start;
+    final drag = openDrag;
     final target = _target();
-    if (tx == null || !tx.isOpen || handle == null || start == null || target == null) return;
+    if (drag == null || target == null) return;
     final (_, source) = target;
     final src = CropMath.sourceRect(widget.geometry, source);
     if (src.isEmpty) return;
-    final delta = d.localPosition - _origin;
+    final delta = d.localPosition - drag.origin;
     final ratioPx = widget.aspect.pixelRatio(source);
     final next = CropMath.drag(
-      start,
-      handle,
+      drag.start,
+      drag.handle,
       Offset(delta.dx / src.width, delta.dy / src.height),
       ratio: ratioPx == null ? null : CropMath.normalizedRatio(ratioPx, source),
     );
-    tx.update(SetCrop([widget.item], next));
-  }
-
-  void _onEnd([DragEndDetails? _]) {
-    final tx = _tx;
-    _tx = null;
-    _handle = null;
-    _start = null;
-    if (tx != null && tx.isOpen) tx.commit();
-    if (mounted) setState(() {});
-  }
-
-  void _cancel() {
-    final tx = _tx;
-    _tx = null;
-    _handle = null;
-    _start = null;
-    if (tx != null && tx.isOpen) tx.cancel();
+    drag.tx.update(SetCrop([widget.item], next));
   }
 
   void _step(double by) {
     final target = _target();
     if (target == null) return;
     final (clip, _) = target;
-    _editor.apply(SetCrop([widget.item], CropMath.scale(clip.visual!.crop, by)));
+    editor.apply(SetCrop([widget.item], CropMath.scale(clip.visual!.crop, by)));
   }
 
   @override
@@ -740,22 +691,13 @@ class CropOverlayState extends ConsumerState<CropOverlay> {
       decreasedValue: sized(CropMath.scale(crop, -0.05)),
       onIncrease: () => _step(0.05),
       onDecrease: () => _step(-0.05),
-      child: RawGestureDetector(
+      child: handleDragDetector(
         behavior: HitTestBehavior.opaque,
-        gestures: <Type, GestureRecognizerFactory>{
-          PanGestureRecognizer: GestureRecognizerFactoryWithHandlers<PanGestureRecognizer>(
-            () => PanGestureRecognizer(debugOwner: this),
-            (r) => r
-              ..dragStartBehavior = DragStartBehavior.down
-              ..onStart = _onStart
-              ..onUpdate = _onUpdate
-              ..onEnd = _onEnd
-              ..onCancel = _cancel,
-          ),
-        },
+        onStart: _onStart,
+        onUpdate: _onUpdate,
         child: CustomPaint(
           size: Size.infinite,
-          painter: CropPainter(source: src, crop: CropMath.toView(crop, src), active: _handle),
+          painter: CropPainter(source: src, crop: CropMath.toView(crop, src), active: activeHandle),
         ),
       ),
     );

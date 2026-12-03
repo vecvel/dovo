@@ -121,7 +121,8 @@ final class AnimKey {
 }
 
 /// Linear interpolation of [keys] at [t], held outside the first and last key.
-double evaluateAnimKeys(List<AnimKey> keys, TimeUs t) {
+/// [t] is in µs: whole for frames, fractional for audio samples (the same result at whole times).
+double evaluateAnimKeys(List<AnimKey> keys, num t) {
   assert(keys.isNotEmpty);
   if (t <= keys.first.tUs) return keys.first.v;
   if (t >= keys.last.tUs) return keys.last.v;

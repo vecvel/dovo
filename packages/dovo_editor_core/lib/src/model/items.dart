@@ -40,6 +40,9 @@ sealed class TimelineItem {
 
   /// `[start, end)`.
   TimeRange get range => TimeRange(start, start + duration);
+
+  /// A copy with a new id (paste, duplicate, repair).
+  TimelineItem withId(ItemId newId);
 }
 
 /// A clip of a pool asset (video, image, still or audio stream).
@@ -132,7 +135,7 @@ final class MediaClip extends TimelineItem {
         keyframes: keyframes ?? this.keyframes,
       );
 
-  /// A copy with a new id (paste, duplicate).
+  @override
   MediaClip withId(ItemId newId) => MediaClip(
         id: newId,
         start: start,
@@ -229,6 +232,20 @@ final class TextItem extends TimelineItem {
         animation: animation ?? this.animation,
         transform: transform ?? this.transform,
         keyframes: keyframes ?? this.keyframes,
+      );
+
+  @override
+  TextItem withId(ItemId newId) => TextItem(
+        id: newId,
+        start: start,
+        duration: duration,
+        link: link,
+        label: label,
+        text: text,
+        style: style,
+        animation: animation,
+        transform: transform,
+        keyframes: keyframes,
       );
 
   @override
@@ -357,7 +374,7 @@ final class SubtitleCue extends TimelineItem {
         speaker: identical(speaker, _keep) ? this.speaker : speaker as SpeakerId?,
       );
 
-  /// A copy with a new id (paste, duplicate).
+  @override
   SubtitleCue withId(ItemId newId) => SubtitleCue(
         id: newId,
         start: start,

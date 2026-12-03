@@ -30,7 +30,7 @@ import 'package:dovo_editor_core/ops.dart';
 
 import '../state/editor_controller.dart';
 import '../state/editor_state.dart' show EditorSelection, EditorState, SelectMode;
-import 'render_timeline_canvas.dart' show TimelineSemanticsTarget;
+import 'render_timeline_canvas.dart' show TimelineSemanticsTarget, assembleKeyedSemantics;
 import 'timeline_hit.dart';
 import 'timeline_metrics.dart';
 import 'timeline_snapshot.dart';
@@ -790,19 +790,7 @@ class RenderTimelineSemanticsLayer extends RenderBox {
 
   @override
   void assembleSemanticsNode(SemanticsNode node, SemanticsConfiguration config, Iterable<SemanticsNode> children) {
-    final described = _describe();
-    final keep = <Object>{};
-    final nodes = <SemanticsNode>[];
-    for (final (key, rect, cfg) in described) {
-      if (!keep.add(key)) continue;
-      final child = _nodes.putIfAbsent(key, () => SemanticsNode(key: ValueKey<Object>(key)));
-      child
-        ..rect = rect
-        ..updateWith(config: cfg);
-      nodes.add(child);
-    }
-    _nodes.removeWhere((k, _) => !keep.contains(k));
-    node.updateWith(config: config, childrenInInversePaintOrder: nodes);
+    assembleKeyedSemantics(node, config, _nodes, _describe(), (key) => SemanticsNode(key: ValueKey<Object>(key)));
   }
 
   @override

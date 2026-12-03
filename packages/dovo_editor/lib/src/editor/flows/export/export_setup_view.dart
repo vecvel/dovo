@@ -13,32 +13,9 @@ import 'package:dovo_editor_core/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../../app/strings/export_strings.dart';
+import '../flow_text.dart';
 import 'export_controller.dart';
 import 'export_sheet.dart' show ExportSideFileOptions; // EXTENDED: AIS-21
-
-/// Text styles of the export sheet (Figtree, ARCH §1.3 rule 6).
-abstract final class ExportText {
-  /// Section label.
-  static final TextStyle section = DovoTextStyles.label.copyWith(fontFamily: DovoFonts.family, color: DovoColors.textSecondary);
-
-  /// Body.
-  static final TextStyle body = DovoTextStyles.body.copyWith(fontFamily: DovoFonts.family);
-
-  /// Secondary body.
-  static final TextStyle secondary = DovoTextStyles.bodySecondary.copyWith(fontFamily: DovoFonts.family);
-
-  /// Caption.
-  static final TextStyle caption = DovoTextStyles.caption.copyWith(fontFamily: DovoFonts.family, height: 1.35);
-
-  /// Headline.
-  static final TextStyle headline = DovoTextStyles.headline.copyWith(fontFamily: DovoFonts.family);
-
-  /// Title.
-  static final TextStyle title = DovoTextStyles.title.copyWith(fontFamily: DovoFonts.family);
-
-  /// Big number.
-  static final TextStyle big = DovoTextStyles.largeTitle.copyWith(fontFamily: DovoFonts.family, fontSize: 32);
-}
 
 /// Presets, settings, captions, destination and the Export button.
 class ExportSetupView extends StatelessWidget {
@@ -82,7 +59,7 @@ class ExportSetupView extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(ExportStrings.presetsSection, style: ExportText.section),
+        Text(ExportStrings.presetsSection, style: FlowText.section),
         const SizedBox(height: DovoSpacing.sm),
         DovoChipGroup(
           children: [
@@ -110,7 +87,7 @@ class ExportSetupView extends StatelessWidget {
           _Captions(setup: setup, controller: controller),
         ],
         const SizedBox(height: DovoSpacing.lg),
-        Text(ExportStrings.saveToSection, style: ExportText.section),
+        Text(ExportStrings.saveToSection, style: FlowText.section),
         const SizedBox(height: DovoSpacing.sm),
         DovoSegmentedControl<ExportDestination>(
           key: const ValueKey('export-destination'),
@@ -168,7 +145,7 @@ class _Summary extends StatelessWidget {
           Text(
             ExportStrings.summary(width: e.width, height: e.height, fps: e.fps, codec: e.codec, estimatedBytes: setup.resolved.estimatedBytes),
             key: const ValueKey('export-summary'),
-            style: ExportText.headline,
+            style: FlowText.headline,
           ),
           const SizedBox(height: DovoSpacing.xs),
           Row(
@@ -183,7 +160,7 @@ class _Summary extends StatelessWidget {
                 child: Text(
                   hardware ? ExportStrings.hardwareEncoder : ExportStrings.softwareEncoder,
                   key: const ValueKey('export-encoder-note'),
-                  style: ExportText.caption.copyWith(color: DovoColors.textSecondary),
+                  style: FlowText.caption.copyWith(color: DovoColors.textSecondary),
                 ),
               ),
             ],
@@ -247,7 +224,7 @@ class _NoticeRow extends StatelessWidget {
                 child: DovoIcon(DovoIcons.info, size: 18, color: DovoColors.warning),
               ),
               const SizedBox(width: DovoSpacing.sm),
-              Expanded(child: Text(text, style: ExportText.secondary)),
+              Expanded(child: Text(text, style: FlowText.secondary)),
             ],
           ),
           if (mismatch && notice.suggestedAspect != null) ...[
@@ -282,12 +259,12 @@ class _Row extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(label, style: ExportText.section),
+            Text(label, style: FlowText.section),
             const SizedBox(height: DovoSpacing.xs),
             child,
             if (caption != null) ...[
               const SizedBox(height: DovoSpacing.xs),
-              Text(caption!, style: ExportText.caption),
+              Text(caption!, style: FlowText.caption),
             ],
           ],
         ),
@@ -312,7 +289,7 @@ class _CustomSettings extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(ExportStrings.customSection, style: ExportText.headline),
+        Text(ExportStrings.customSection, style: FlowText.headline),
         const SizedBox(height: DovoSpacing.md),
         if (limits.canMov)
           _Row(
@@ -452,7 +429,7 @@ class _Captions extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(ExportStrings.captionsSection, style: ExportText.section),
+        Text(ExportStrings.captionsSection, style: FlowText.section),
         for (final track in setup.subtitleTracks)
           DovoSwitchRow(
             key: ValueKey('export-burn-${track.id.value}'),
@@ -461,7 +438,7 @@ class _Captions extends StatelessWidget {
             onChanged: (on) => controller.setBurnIn(track.id, on),
           ),
         const SizedBox(height: DovoSpacing.sm),
-        Text(ExportStrings.sideFilesRow, style: ExportText.secondary),
+        Text(ExportStrings.sideFilesRow, style: FlowText.secondary),
         const SizedBox(height: DovoSpacing.xs),
         DovoChipGroup(children: [
           for (final f in SideFileFormat.values)
@@ -508,9 +485,9 @@ class _StorageIssue extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(ExportStrings.lowStorage(issue.neededBytes), style: ExportText.body),
+                    Text(ExportStrings.lowStorage(issue.neededBytes), style: FlowText.body),
                     const SizedBox(height: 2),
-                    Text(ExportStrings.lowStorageFree(issue.freeBytes), style: ExportText.caption),
+                    Text(ExportStrings.lowStorageFree(issue.freeBytes), style: FlowText.caption),
                   ],
                 ),
               ),

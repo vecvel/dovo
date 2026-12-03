@@ -5,11 +5,12 @@
 // `SemanticsService.sendAnnouncement`. Events carry no media paths and no user text beyond labels.
 
 import 'package:flutter/foundation.dart';
-import 'package:dovo_editor_core/model.dart' show ItemId, TrackId;
-import 'package:dovo_editor_core/ops.dart' show EditNotice, EditRejection, HistoryDirection, LimitExceeded;
+import 'package:dovo_editor_core/model.dart' show ItemId;
+import 'package:dovo_editor_core/ops.dart' show EditRejection, HistoryDirection, LimitExceeded;
 import 'package:dovo_editor_core/store.dart' show RecoverableSession;
 
 import '../../app/editor_messages.dart';
+import 'edit_transaction.dart' show EditApplied;
 
 /// A one-shot UI effect (toast, haptic, announcement; ux.md §16.3).
 @immutable
@@ -88,24 +89,14 @@ final class EditorAnnouncement extends EditorEvent {
 /// A command (or a gesture transaction) was committed as one history entry.
 final class EditorCommitted extends EditorEvent {
   /// Creates the event.
-  EditorCommitted({required this.label, Set<ItemId> affected = const {}, Set<TrackId> changedTracks = const {}, this.notices = const []})
-      : affected = Set.unmodifiable(affected),
-        changedTracks = Set.unmodifiable(changedTracks);
+  const EditorCommitted(this.applied);
 
-  /// History label.
-  final String label;
-
-  /// Items the command touched (the viewport may `ensureVisible` them).
-  final Set<ItemId> affected;
-
-  /// Lanes that changed.
-  final Set<TrackId> changedTracks;
-
-  /// Notices of the outcome.
-  final List<EditNotice> notices;
+  /// The history label, the items the command touched (the viewport may `ensureVisible` them),
+  /// the lanes that changed and the notices of the outcome.
+  final EditApplied applied;
 
   @override
-  String toString() => 'EditorCommitted("$label", ${affected.length} items)';
+  String toString() => 'EditorCommitted("${applied.label}", ${applied.affected.length} items)';
 }
 
 /// A command was refused (the toast is emitted separately).

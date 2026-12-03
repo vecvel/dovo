@@ -1068,7 +1068,7 @@ class EditorController extends Notifier<EditorState> implements EditorShellDeleg
       selection: selection,
       inspector: _validInspector(state.inspector, selection, edit.project),
     ));
-    _emit(EditorCommitted(label: label, affected: affected, changedTracks: changedTracks, notices: notices));
+    _emit(EditorCommitted(EditApplied(label: label, affected: affected, changedTracks: changedTracks, notices: notices)));
     for (final n in notices) {
       final m = EditorMessages.forNotice(n);
       if (m != null) _toast(m);

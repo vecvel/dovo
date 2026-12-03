@@ -228,30 +228,7 @@ final class _Requantizer {
       final n = (2 * tr.durationFrames * newRate.num * oldRate.den + newRate.den * oldRate.num) ~/ (2 * newRate.den * oldRate.num);
       kept.add(tr.copyWith(durationFrames: n < 1 ? 1 : n));
     }
-    kept.sort((a, b) => position[a.left]!.compareTo(position[b.left]!));
-    for (var i = 0; i < kept.length; i++) {
-      final tr = kept[i];
-      final left = items[position[tr.left]!] as MediaClip;
-      final right = items[position[tr.right]!] as MediaClip;
-      final prev = i > 0 && kept[i - 1].right == tr.left ? kept[i - 1] : null;
-      final next = i + 1 < kept.length && kept[i + 1].left == tr.right ? kept[i + 1] : null;
-      final max = TransitionBounds.maxFramesBetween(
-        left: left,
-        right: right,
-        kind: tr.kind,
-        rate: newRate,
-        pool: pool,
-        framesBeforeInLeft: prev == null ? 0 : (prev.durationFrames + 1) ~/ 2,
-        framesAfterInRight: next == null ? 0 : next.durationFrames ~/ 2,
-      );
-      if (tr.durationFrames <= max) continue;
-      if (max < 1) {
-        kept.removeAt(i);
-        i--;
-      } else {
-        kept[i] = tr.copyWith(durationFrames: max);
-      }
-    }
+    TransitionBounds.clampInOrder(kept, items, position, rate: newRate, pool: pool);
     return const ListEquality<Transition>().equals(kept, trs) ? trs : kept;
   }
 }

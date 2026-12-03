@@ -38,6 +38,7 @@ import '../inspector/inspector_scroll_end.dart';
 import '../state/editor_controller.dart';
 import '../state/editor_state.dart';
 import '../timeline/timeline_semantics.dart' show editorAnnounce;
+import 'panel_parts.dart';
 
 /// The longest fade the panel offers (the core's `audio.fadeIn/fadeOut` maximum).
 const TimeUs maxAudioFade = 10 * microsPerSecond;
@@ -139,7 +140,7 @@ class _AudioPanelState extends ConsumerState<AudioPanel> {
     final ready = ref.watch(editorControllerProvider(id).select((s) => s.isReady));
     final clip = view.clip;
     final track = view.track;
-    if (clip == null || track == null) return const _Message(AudioStrings.clipGone);
+    if (clip == null || track == null) return const PanelMessage(AudioStrings.clipGone);
     final locked = track.locked;
     final enabled = ready && !locked;
     final detached = view.isVideo && clip.detachedAudio;
@@ -147,9 +148,9 @@ class _AudioPanelState extends ConsumerState<AudioPanel> {
     final changed = clip.audio != AudioProps.unity || KeyframeOps.isAnimated(keyframesOf(clip), PropertyKeys.volume);
 
     final rows = <Widget>[
-      if (locked) const _Note(key: ValueKey<String>('audio.lockedNote'), text: AudioStrings.trackLocked, icon: DovoIcons.lock),
+      if (locked) const PanelNote(key: ValueKey<String>('audio.lockedNote'), text: AudioStrings.trackLocked, icon: DovoIcons.lock, gap: DovoSpacing.xs),
       if (detached) ...[
-        const _Note(key: ValueKey<String>('audio.extractedNote'), text: AudioStrings.alreadyExtracted, icon: DovoIcons.detach),
+        const PanelNote(key: ValueKey<String>('audio.extractedNote'), text: AudioStrings.alreadyExtracted, icon: DovoIcons.detach, gap: DovoSpacing.xs),
         const SizedBox(height: DovoSpacing.md),
         if (view.extracted case final audio?)
           Align(
@@ -173,10 +174,10 @@ class _AudioPanelState extends ConsumerState<AudioPanel> {
           onChanged: enabled ? (v) => _editor.apply(SetProperty<bool>([clip.id], PropertyKeys.muted, v)) : null,
         ),
         const SizedBox(height: DovoSpacing.md),
-        _Heading(AudioStrings.fadesHeading, key: _fadesKey),
+        PanelHeading(AudioStrings.fadesHeading, key: _fadesKey, gap: DovoSpacing.xs),
         _FadeRow(key: const ValueKey<String>('audio.fadeIn'), clip: clip, property: PropertyKeys.fadeIn, label: AudioStrings.fadeIn, enabled: enabled),
         _FadeRow(key: const ValueKey<String>('audio.fadeOut'), clip: clip, property: PropertyKeys.fadeOut, label: AudioStrings.fadeOut, enabled: enabled),
-        _Caption(AudioStrings.fadeLimit(audioFadeLimit(clip.duration) / microsPerSecond)),
+        PanelCaption(AudioStrings.fadeLimit(audioFadeLimit(clip.duration) / microsPerSecond)),
         const SizedBox(height: DovoSpacing.md),
         DovoSwitchRow(
           key: const ValueKey<String>('audio.keepPitch'),
@@ -189,7 +190,7 @@ class _AudioPanelState extends ConsumerState<AudioPanel> {
         ),
         if (track.kind == TrackKind.audio) ...[
           const SizedBox(height: DovoSpacing.md),
-          const _Heading(AudioStrings.roleHeading),
+          const PanelHeading(AudioStrings.roleHeading, gap: DovoSpacing.xs),
           DovoChipGroup(
             key: const ValueKey<String>('audio.role'),
             children: [
@@ -206,7 +207,7 @@ class _AudioPanelState extends ConsumerState<AudioPanel> {
             ],
           ),
           const SizedBox(height: DovoSpacing.xs),
-          const _Caption(AudioStrings.roleHint),
+          const PanelCaption(AudioStrings.roleHint),
         ],
       ],
       if (view.isVideo && view.hasAudio && !detached) ...[
@@ -222,7 +223,7 @@ class _AudioPanelState extends ConsumerState<AudioPanel> {
           ),
         ),
         const SizedBox(height: DovoSpacing.xs),
-        const _Caption(AudioStrings.extractHint),
+        const PanelCaption(AudioStrings.extractHint),
       ],
     ];
 
@@ -273,7 +274,7 @@ class _DecibelReadout extends ConsumerWidget {
             child: Text(
               AudioStrings.decibels(gain),
               key: const ValueKey<String>('audio.db'),
-              style: _captionStyle.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+              style: panelCaptionStyle.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
             ),
           ),
         );
@@ -352,72 +353,3 @@ class _FadeRowState extends ConsumerState<_FadeRow> {
 // Small parts
 // -------------------------------------------------------------------------------------------------
 
-TextStyle get _captionStyle => DovoTextStyles.caption.copyWith(fontFamily: DovoFonts.family, color: DovoColors.textSecondary);
-
-class _Heading extends StatelessWidget {
-  const _Heading(this.text, {super.key});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: DovoSpacing.xs),
-        child: Semantics(
-          header: true,
-          child: Text(
-            text,
-            style: DovoTextStyles.body
-                .copyWith(fontFamily: DovoFonts.family, fontWeight: FontWeight.w600, color: DovoColors.textSecondary, fontSize: 13),
-          ),
-        ),
-      );
-}
-
-class _Caption extends StatelessWidget {
-  const _Caption(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Text(text, style: _captionStyle);
-}
-
-class _Message extends StatelessWidget {
-  const _Message(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.all(DovoSpacing.lg),
-        child: Align(alignment: Alignment.topLeft, child: Text(text, style: _captionStyle)),
-      );
-}
-
-/// A quiet explanation with an icon (locked lane, extracted audio).
-class _Note extends StatelessWidget {
-  const _Note({super.key, required this.text, required this.icon});
-
-  final String text;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: DovoSpacing.xs),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: DovoColors.surfaceElevatedHigher,
-            borderRadius: DovoRadius.controlAll,
-            border: Border.fromBorderSide(DovoBorders.hairline),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Padding(padding: const EdgeInsets.only(top: 1), child: DovoIcon(icon, size: 16, color: DovoColors.warning)),
-              const SizedBox(width: 8),
-              Expanded(child: Text(text, style: _captionStyle.copyWith(color: DovoColors.textPrimary))),
-            ]),
-          ),
-        ),
-      );
-}

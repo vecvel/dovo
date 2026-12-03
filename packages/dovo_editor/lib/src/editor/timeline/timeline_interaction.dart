@@ -47,6 +47,7 @@ import '../state/editor_controller.dart';
 import '../state/editor_state.dart' show EditorState, SelectMode;
 import 'render_timeline_canvas.dart' show TimelineCanvasInteraction;
 import 'snapping.dart';
+import 'timeline_drag_paint.dart';
 import 'timeline_gestures.dart';
 import 'timeline_hit.dart';
 import 'timeline_metrics.dart';
@@ -509,21 +510,7 @@ class TimelineInteractionController extends ChangeNotifier implements TimelineDr
   void _selectMarquee(bool additive) {
     final rect = _marquee;
     if (rect == null) return;
-    final g = _geo;
-    final snapshot = _snapshot;
-    final ids = <ItemId>[];
-    final from = viewport.timeAt(rect.left), to = viewport.timeAt(rect.right);
-    for (var li = 0; li < snapshot.lanes.length; li++) {
-      final lane = snapshot.lanes[li];
-      if (lane.locked) continue;
-      final top = g.laneTop(li);
-      if (top > rect.bottom || top + g.stack.heights[li] < rect.top) continue;
-      for (var i = lane.firstItemEndingAfter(from); i < lane.items.length; i++) {
-        final item = lane.items[i];
-        if (item.start >= to) break;
-        if (g.itemRect(li, item).overlaps(rect)) ids.add(item.id);
-      }
-    }
+    final ids = _geo.itemsIn(rect);
     final c = _controller();
     if (!additive) c.clearSelection();
     for (final id in ids) {
@@ -731,8 +718,8 @@ class TimelineInteractionLayer extends StatelessWidget {
     final out = <Widget>[];
     final guide = interaction.snapGuide;
     if (guide != null) {
-      out.add(_pill(size, viewport.xOf(guide.time), 2, EditStrings.timePill(guide.time, rate),
-          key: const ValueKey('snap-pill')));
+      out.add(timelinePill(size, viewport.xOf(guide.time), 2, EditStrings.timePill(guide.time, rate),
+          maxWidth: pillMaxWidth, key: const ValueKey('snap-pill')));
     }
     final text = interaction.pill;
     final last = interaction.active;
@@ -740,13 +727,13 @@ class TimelineInteractionLayer extends StatelessWidget {
       final anchor = interaction.trimGhost?.edgeTime ?? interaction.ghostTime;
       final x = anchor != null ? viewport.xOf(anchor) : _ghostLeft() ?? last.position.dx;
       final top = guide != null ? ruler + 4 : 2.0;
-      out.add(_pill(size, x, top, text, key: const ValueKey('drag-pill')));
+      out.add(timelinePill(size, x, top, text, maxWidth: pillMaxWidth, key: const ValueKey('drag-pill')));
     }
     final ghost = interaction.ghost;
     if (ghost != null && ghost.placements.values.any((p) => p.onNewTrack)) {
       final first = ghost.placements.values.firstWhere((p) => p.onNewTrack);
-      out.add(_pill(size, viewport.xOf(first.range.start), _newLaneTop() + ruler - 28, EditStrings.newTrack,
-          key: const ValueKey('new-track-pill')));
+      out.add(timelinePill(size, viewport.xOf(first.range.start), _newLaneTop() + ruler - 28, EditStrings.newTrack,
+          maxWidth: pillMaxWidth, key: const ValueKey('new-track-pill')));
     }
     return out;
   }
@@ -762,33 +749,6 @@ class TimelineInteractionLayer extends StatelessWidget {
   }
 
   double _newLaneTop() => math.max(0, interaction.pointer?.dy ?? 0);
-
-  Widget _pill(Size size, double x, double top, String text, {Key? key}) {
-    final width = math.min(pillMaxWidth, size.width);
-    final left = (x - width / 2).clamp(0.0, math.max(0.0, size.width - width)).toDouble();
-    final y = top.clamp(0.0, math.max(0.0, size.height - 24)).toDouble();
-    return Positioned(
-      key: key,
-      left: left,
-      top: y,
-      width: width,
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: DovoSurface(
-          color: DovoColors.surfaceElevatedHigher,
-          borderRadius: DovoRadius.controlAll,
-          shadow: DovoShadow.soft,
-          padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.sm, vertical: 2),
-          child: Text(
-            text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: DovoTextStyles.caption.copyWith(fontFamily: DovoFonts.family, color: DovoColors.textPrimary),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 class _InteractionPainter extends CustomPainter {
@@ -809,79 +769,29 @@ class _InteractionPainter extends CustomPainter {
     canvas.save();
     canvas.clipRect(Offset.zero & size);
 
-    final marquee = interaction.marquee;
-    if (marquee != null) {
-      final r = marquee.shift(Offset(0, ruler));
-      canvas.drawRect(r, Paint()..color = style.selection.withValues(alpha: 0.12));
-      canvas.drawRect(r, Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..color = style.selection.withValues(alpha: 0.8));
-    }
+    paintTimelineMarquee(canvas, interaction.marquee, ruler, style);
 
     final ghost = interaction.ghost;
     if (ghost != null) {
       final g = TimelineCanvasGeometry(snapshot: layer.snapshot, metrics: layer.metrics, viewport: viewport);
-      // Ripple offsets: outlines where the other items go.
-      ghost.shifted.forEach((id, p) {
-        final rect = _rect(g, p, interaction.pointer?.dy ?? start.position.dy);
-        if (rect == null) return;
-        canvas.drawRRect(rect, Paint()..color = style.selection.withValues(alpha: 0.10));
-        canvas.drawRRect(rect, Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1
-          ..color = style.selection.withValues(alpha: 0.55));
-      });
-      final color = ghost.valid ? style.selection : _invalid;
-      ghost.placements.forEach((id, p) {
-        final rect = _rect(g, p, interaction.pointer?.dy ?? start.position.dy);
-        if (rect == null) return;
-        canvas.drawRRect(rect, Paint()..color = color.withValues(alpha: 0.28));
-        canvas.drawRRect(rect, Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = p.onNewTrack ? 1.5 : 2
-          ..color = color);
-      });
+      paintTimelineGhosts(canvas, g,
+          shifted: ghost.shifted,
+          placements: ghost.placements,
+          color: ghost.valid ? style.selection : _invalid,
+          style: style,
+          ruler: ruler,
+          pointerY: interaction.pointer?.dy ?? start.position.dy);
     }
 
     final ghostTime = interaction.ghostTime;
     if (ghostTime != null) {
-      final x = viewport.xOf(ghostTime);
       final top = start.kind == TimelineDragKind.marker ? 0.0 : ruler;
-      canvas.drawLine(Offset(x, top), Offset(x, size.height), Paint()
-        ..strokeWidth = 1.5
-        ..color = style.selection.withValues(alpha: 0.8));
+      paintTimelineLine(canvas, size, viewport.xOf(ghostTime), style.selection.withValues(alpha: 0.8), top: top);
     }
 
     final guide = interaction.snapGuide;
-    if (guide != null) {
-      final x = viewport.xOf(guide.time);
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), Paint()
-        ..strokeWidth = 1.5
-        ..color = style.snapGuide);
-    }
+    if (guide != null) paintTimelineLine(canvas, size, viewport.xOf(guide.time), style.snapGuide);
     canvas.restore();
-  }
-
-  RRect? _rect(TimelineCanvasGeometry g, Placement p, double pointerY) {
-    final ruler = layer.metrics.rulerHeight;
-    final li = layer.snapshot.laneIndexOf(p.track);
-    final double top, height;
-    if (li != null) {
-      top = g.laneTop(li) + TimelineMetrics.clipInset;
-      height = g.stack.heights[li] - 2 * TimelineMetrics.clipInset;
-    } else {
-      // A lane the drop creates: drawn where the pointer is.
-      final kind = p.newTrack?.kind ?? TrackKind.video;
-      height = layer.metrics.laneHeightOf(kind) - 2 * TimelineMetrics.clipInset;
-      top = pointerY - height / 2;
-    }
-    final left = layer.viewport.xOf(p.range.start);
-    final right = layer.viewport.xOf(p.range.end);
-    return RRect.fromRectAndRadius(
-      Rect.fromLTWH(left, top + ruler, math.max(1, right - left), height),
-      const Radius.circular(TimelineMetrics.clipRadius),
-    );
   }
 
   @override

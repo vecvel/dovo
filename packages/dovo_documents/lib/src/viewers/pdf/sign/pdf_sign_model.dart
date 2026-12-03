@@ -13,17 +13,14 @@ import 'dart:math' as math;
 import 'dart:ui' show Offset;
 
 import 'package:dovo_documents/pdf.dart';
-import 'package:flutter/foundation.dart';
 
 import '../../signatures/signature_store.dart';
+import '../pdf_markup_history.dart';
 
 /// The sign session of one PDF.
-class PdfSignModel extends ChangeNotifier {
+class PdfSignModel extends PdfMarkupHistory {
   /// An empty session.
   PdfSignModel();
-
-  /// Undo keeps at most this many steps.
-  static const int historyLimit = 200;
 
   /// A placed signature is at most this wide (points) …
   static const double maxPlacedWidth = 180;
@@ -34,9 +31,6 @@ class PdfSignModel extends ChangeNotifier {
   /// … and at most this tall (points).
   static const double maxPlacedHeight = 90;
 
-  final List<List<PdfAnnotateItem>> _history = [const []];
-  int _index = 0;
-  String? _selectedId;
   SavedSignature? _signature;
   int _nextId = 0;
   int? _ink;
@@ -57,7 +51,7 @@ class PdfSignModel extends ChangeNotifier {
   set ink(int? value) {
     if (value == _ink) return;
     _ink = value;
-    final id = _selectedId;
+    final id = selectedId;
     if (id != null) _recolour(id, step: true);
     notifyListeners();
   }
@@ -69,10 +63,10 @@ class PdfSignModel extends ChangeNotifier {
     if (c == null) return const {};
     return {
       if (_signature case final s?) (s.path, c),
-      if (_selectedId case final id?)
-        if (_byId(id)?.stamp case final st?) (sourceOf(st.imagePath), c),
+      if (selectedId case final id?)
+        if (itemById(id)?.stamp case final st?) (sourceOf(st.imagePath), c),
       for (final id in {..._waitingForInk, ..._recolourWaiting})
-        if (_byId(id)?.stamp case final st?) (sourceOf(st.imagePath), c),
+        if (itemById(id)?.stamp case final st?) (sourceOf(st.imagePath), c),
     }..removeWhere(_inked.containsKey);
   }
 
@@ -86,21 +80,21 @@ class PdfSignModel extends ChangeNotifier {
     if (color != _ink) return;
     final recolour = [
       for (final id in _recolourWaiting)
-        if (_byId(id)?.stamp case final st? when sourceOf(st.imagePath) == source) id,
+        if (itemById(id)?.stamp case final st? when sourceOf(st.imagePath) == source) id,
     ];
     _recolourWaiting.removeAll(recolour);
     if (recolour.isNotEmpty) {
-      _commit([
+      commit([
         for (final i in items) recolour.contains(i.id) ? PdfAnnotateItem.stamp(i.id, _withImage(i.stamp!, path)) : i,
       ]);
     }
     final waiting = [
       for (final id in _waitingForInk)
-        if (_byId(id)?.stamp case final st? when sourceOf(st.imagePath) == source) id,
+        if (itemById(id)?.stamp case final st? when sourceOf(st.imagePath) == source) id,
     ];
     if (waiting.isEmpty) return;
     // The colour was asked for already: the stamps take it in the step that asked.
-    _history[_index] = List.unmodifiable([
+    replaceCurrent([
       for (final i in items) waiting.contains(i.id) ? PdfAnnotateItem.stamp(i.id, _withImage(i.stamp!, path)) : i,
     ]);
     _waitingForInk.removeAll(waiting);
@@ -118,7 +112,7 @@ class PdfSignModel extends ChangeNotifier {
       PdfStamp(pageIndex: s.pageIndex, rect: s.rect, imagePath: path, rotationDegrees: s.rotationDegrees);
 
   void _recolour(String id, {required bool step}) {
-    final st = _byId(id)?.stamp;
+    final st = itemById(id)?.stamp;
     if (st == null) return;
     final c = _ink;
     final source = sourceOf(st.imagePath);
@@ -126,7 +120,7 @@ class PdfSignModel extends ChangeNotifier {
     _recolourWaiting.remove(id);
     if (c != null && !_inked.containsKey((source, c))) _recolourWaiting.add(id);
     if (path == st.imagePath) return;
-    _commit([for (final i in items) i.id == id ? PdfAnnotateItem.stamp(id, _withImage(st, path)) : i]);
+    commit([for (final i in items) i.id == id ? PdfAnnotateItem.stamp(id, _withImage(st, path)) : i]);
   }
 
   /// The signature the next tap places, or null.
@@ -138,51 +132,20 @@ class PdfSignModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The placed signatures, oldest first.
-  List<PdfAnnotateItem> get items => _history[_index];
-
   /// The placed stamps, oldest first.
   List<PdfStamp> get stamps => [for (final i in items) i.stamp!];
-
-  /// Something is placed (to save, or to lose).
-  bool get isDirty => items.isNotEmpty;
-
-  /// Undo is possible.
-  bool get canUndo => _index > 0;
-
-  /// Redo is possible.
-  bool get canRedo => _index < _history.length - 1;
-
-  /// The selected stamp's id, or null.
-  String? get selectedId => _selectedId;
 
   /// The pages that carry a signature, in order.
   List<int> get signedPages => (items.map((i) => i.pageIndex).toSet().toList())..sort();
 
   /// Saved signature images in use by placed (or undoable) stamps, recoloured ones by their source.
   Set<String> get pathsInUse => {
-        for (final step in _history)
+        for (final step in steps)
           for (final i in step) sourceOf(i.stamp!.imagePath),
       };
 
-  PdfAnnotateItem? _byId(String id) {
-    for (final i in items) {
-      if (i.id == id) return i;
-    }
-    return null;
-  }
-
   /// The stamp of item [id], or null.
-  PdfStamp? stampOf(String id) => _byId(id)?.stamp;
-
-  void _commit(List<PdfAnnotateItem> next) {
-    _history.removeRange(_index + 1, _history.length);
-    _history.add(List.unmodifiable(next));
-    if (_history.length > historyLimit + 1) _history.removeAt(0);
-    _index = _history.length - 1;
-    if (_selectedId != null && _byId(_selectedId!) == null) _selectedId = null;
-    notifyListeners();
-  }
+  PdfStamp? stampOf(String id) => itemById(id)?.stamp;
 
   /// The rect (page space) of [signature] placed upright and centred on [point] of [page].
   static PdfRect placedRect(SavedSignature signature, Offset point, PdfPageSize page) {
@@ -221,56 +184,18 @@ class PdfSignModel extends ChangeNotifier {
       ),
     );
     if (_ink case final c? when !_inked.containsKey((signature.path, c))) _waitingForInk.add(item.id);
-    _selectedId = item.id;
-    _commit([...items, item]);
+    selectQuietly(item.id);
+    commit([...items, item]);
     return item.id;
   }
 
   /// Moves or resizes stamp [id] to [rect] (one undo step); false when it isn't there or nothing
   /// changed.
   bool move(String id, PdfRect rect) {
-    final current = _byId(id)?.stamp;
+    final current = itemById(id)?.stamp;
     if (current == null || rect.width <= 0 || rect.height <= 0) return false;
     if (current.rect.x == rect.x && current.rect.y == rect.y && current.rect.width == rect.width && current.rect.height == rect.height) return false;
-    _commit([for (final i in items) i.id == id ? PdfAnnotateItem.stamp(id, current.withRect(rect)) : i]);
+    commit([for (final i in items) i.id == id ? PdfAnnotateItem.stamp(id, current.withRect(rect)) : i]);
     return true;
-  }
-
-  /// Removes stamp [id] (one undo step); false when it isn't there.
-  bool remove(String id) {
-    if (_byId(id) == null) return false;
-    _commit([
-      for (final i in items)
-        if (i.id != id) i,
-    ]);
-    return true;
-  }
-
-  /// Selects stamp [id] (null or an unknown id deselects).
-  void select(String? id) {
-    final next = id != null && _byId(id) != null ? id : null;
-    if (next == _selectedId) return;
-    _selectedId = next;
-    notifyListeners();
-  }
-
-  /// Steps back.
-  void undo() {
-    if (!canUndo) return;
-    _index--;
-    _dropStaleSelection();
-    notifyListeners();
-  }
-
-  /// Steps forward again.
-  void redo() {
-    if (!canRedo) return;
-    _index++;
-    _dropStaleSelection();
-    notifyListeners();
-  }
-
-  void _dropStaleSelection() {
-    if (_selectedId != null && _byId(_selectedId!) == null) _selectedId = null;
   }
 }

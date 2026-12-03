@@ -6,6 +6,8 @@
 import 'package:dovo_documents/pdf.dart';
 import 'package:flutter/foundation.dart';
 
+import '../pdf_markup_history.dart';
+
 /// What a touch does while annotating.
 enum PdfAnnotateTool {
   /// Scroll and select text (then Highlight, Underline or Strike through); a tap selects a mark.
@@ -22,7 +24,7 @@ enum PdfAnnotateTool {
 }
 
 /// The annotate session of one PDF.
-class PdfAnnotateModel extends ChangeNotifier {
+class PdfAnnotateModel extends PdfMarkupHistory {
   /// An empty session.
   PdfAnnotateModel();
 
@@ -35,17 +37,11 @@ class PdfAnnotateModel extends ChangeNotifier {
   /// Pen widths in points: fine, medium, bold.
   static const List<double> penWidths = [1.5, 3, 6];
 
-  /// Undo keeps at most this many steps.
-  static const int historyLimit = 200;
-
   PdfAnnotateTool _tool = PdfAnnotateTool.select;
   int _markupColor = markupColors.first;
   int _penColor = inkColors[1];
   double _penWidth = penWidths[1];
   int _textColor = inkColors.first;
-  final List<List<PdfAnnotateItem>> _history = [const []];
-  int _index = 0;
-  String? _selectedId;
   int _nextId = 0;
 
   /// The current tool.
@@ -54,7 +50,7 @@ class PdfAnnotateModel extends ChangeNotifier {
   set tool(PdfAnnotateTool value) {
     if (value == _tool) return;
     _tool = value;
-    if (value == PdfAnnotateTool.pen) _selectedId = null;
+    if (value == PdfAnnotateTool.pen) selectQuietly(null);
     notifyListeners();
   }
 
@@ -84,33 +80,11 @@ class PdfAnnotateModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The session's items, oldest first.
-  List<PdfAnnotateItem> get items => _history[_index];
-
-  /// There is something to save.
-  bool get isDirty => items.isNotEmpty;
-
-  /// Undo is possible.
-  bool get canUndo => _index > 0;
-
-  /// Redo is possible.
-  bool get canRedo => _index < _history.length - 1;
-
-  /// The selected item's id, or null.
-  String? get selectedId => _selectedId;
-
   /// The selected item, or null.
-  PdfAnnotateItem? get selected => _selectedId == null ? null : _byId(_selectedId!);
-
-  PdfAnnotateItem? _byId(String id) {
-    for (final i in items) {
-      if (i.id == id) return i;
-    }
-    return null;
-  }
+  PdfAnnotateItem? get selected => selectedId == null ? null : itemById(selectedId!);
 
   /// The annotation of item [id], or null.
-  PdfAnnotation? annotationOf(String id) => _byId(id)?.annotation;
+  PdfAnnotation? annotationOf(String id) => itemById(id)?.annotation;
 
   /// The viewer's mode for the current tool.
   PdfAnnotateMode get mode => PdfAnnotateMode(
@@ -124,15 +98,6 @@ class PdfAnnotateModel extends ChangeNotifier {
         inkWidth: _penWidth,
       );
 
-  void _commit(List<PdfAnnotateItem> next) {
-    _history.removeRange(_index + 1, _history.length);
-    _history.add(List.unmodifiable(next));
-    if (_history.length > historyLimit + 1) _history.removeAt(0);
-    _index = _history.length - 1;
-    if (_selectedId != null && _byId(_selectedId!) == null) _selectedId = null;
-    notifyListeners();
-  }
-
   /// Adds [annotation] (one undo step); returns its id.
   String add(PdfAnnotation annotation) => addAll([annotation]).single;
 
@@ -140,52 +105,14 @@ class PdfAnnotateModel extends ChangeNotifier {
   List<String> addAll(List<PdfAnnotation> annotations) {
     if (annotations.isEmpty) return const [];
     final added = [for (final a in annotations) PdfAnnotateItem.annotation('a${++_nextId}', a)];
-    _commit([...items, ...added]);
+    commit([...items, ...added]);
     return [for (final a in added) a.id];
-  }
-
-  /// Removes item [id] (one undo step); false when it isn't there.
-  bool remove(String id) {
-    if (_byId(id) == null) return false;
-    _commit([
-      for (final i in items)
-        if (i.id != id) i,
-    ]);
-    return true;
   }
 
   /// Replaces the annotation of item [id] (one undo step); false when it isn't there.
   bool replace(String id, PdfAnnotation annotation) {
-    if (_byId(id) == null) return false;
-    _commit([for (final i in items) i.id == id ? PdfAnnotateItem.annotation(id, annotation) : i]);
+    if (itemById(id) == null) return false;
+    commit([for (final i in items) i.id == id ? PdfAnnotateItem.annotation(id, annotation) : i]);
     return true;
-  }
-
-  /// Selects item [id] (null deselects; an unknown id deselects too).
-  void select(String? id) {
-    final next = id != null && _byId(id) != null ? id : null;
-    if (next == _selectedId) return;
-    _selectedId = next;
-    notifyListeners();
-  }
-
-  /// Steps back.
-  void undo() {
-    if (!canUndo) return;
-    _index--;
-    _dropStaleSelection();
-    notifyListeners();
-  }
-
-  /// Steps forward again.
-  void redo() {
-    if (!canRedo) return;
-    _index++;
-    _dropStaleSelection();
-    notifyListeners();
-  }
-
-  void _dropStaleSelection() {
-    if (_selectedId != null && _byId(_selectedId!) == null) _selectedId = null;
   }
 }

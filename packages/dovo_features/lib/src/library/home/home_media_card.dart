@@ -223,26 +223,50 @@ class HomeMediaCardRow extends StatelessWidget {
   final List<Widget> children;
 
   @override
+  Widget build(BuildContext context) =>
+      HomeCardStrip(cardWidth: homeMediaCardWidth, gap: homeMediaCardGap, equalHeight: true, children: children);
+}
+
+/// One horizontal, scrollable strip of cards, each [cardWidth] of the strip's width wide and
+/// [gap] apart. The strip is clipped to its column at the sides (it never paints under a
+/// neighbouring column) but not above or below, so a card's focus ring is never cut. With
+/// [equalHeight] every card takes the tallest card's height.
+class HomeCardStrip extends StatelessWidget {
+  /// A strip of [children].
+  const HomeCardStrip({super.key, required this.cardWidth, required this.gap, this.equalHeight = false, required this.children});
+
+  /// A card's width for the strip's width.
+  final double Function(double width) cardWidth;
+
+  /// The space between cards.
+  final double gap;
+
+  /// Whether the cards stretch to one height.
+  final bool equalHeight;
+
+  /// The cards.
+  final List<Widget> children;
+
+  @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final cardWidth = homeMediaCardWidth(constraints.maxWidth);
+        final width = cardWidth(constraints.maxWidth);
+        final row = Row(
+          crossAxisAlignment: equalHeight ? CrossAxisAlignment.stretch : CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < children.length; i++) ...[
+              if (i > 0) SizedBox(width: gap),
+              SizedBox(width: width, child: children[i]),
+            ],
+          ],
+        );
         return ClipRect(
           clipper: const _SidesClipper(),
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             clipBehavior: Clip.none,
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var i = 0; i < children.length; i++) ...[
-                    if (i > 0) const SizedBox(width: homeMediaCardGap),
-                    SizedBox(width: cardWidth, child: children[i]),
-                  ],
-                ],
-              ),
-            ),
+            child: equalHeight ? IntrinsicHeight(child: row) : row,
           ),
         );
       },

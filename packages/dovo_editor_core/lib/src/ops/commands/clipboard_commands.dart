@@ -62,7 +62,7 @@ final class DuplicateItems extends EditCommand {
     final groups = <TrackId, List<TimelineItem>>{};
     for (final l in locs) {
       final link = l.item.link;
-      final copy = _withLink(_withId(l.item, newIds[l.item.id]!), link == null ? null : newLinks.putIfAbsent(link, d.ids.linkId));
+      final copy = _withLink(l.item.withId(newIds[l.item.id]!), link == null ? null : newLinks.putIfAbsent(link, d.ids.linkId));
       (groups[l.track.id] ??= <TimelineItem>[]).add(d.shiftFrames(copy, offset));
     }
     final transitions = <TrackId, List<Transition>>{
@@ -138,7 +138,7 @@ final class PasteItems extends EditCommand {
     final groups = <int, List<TimelineItem>>{};
     for (final ci in payload.items) {
       final link = ci.item.link;
-      var item = _remapMedia(_withLink(_withId(ci.item, newIds[ci.item.id]!), link == null ? null : newLinks.putIfAbsent(link, d.ids.linkId)), media);
+      var item = _remapMedia(_withLink(ci.item.withId(newIds[ci.item.id]!), link == null ? null : newLinks.putIfAbsent(link, d.ids.linkId)), media);
       final offF = d.rate.frameIndexNearest(ci.offset);
       final nF = d.lengthFrames(ci.item.duration);
       item = d.placeAt(item, atF + offF, nF);

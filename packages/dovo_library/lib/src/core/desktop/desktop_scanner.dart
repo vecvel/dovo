@@ -53,7 +53,8 @@ const Set<String> skippedDirectoryNames = {
 /// RAW photo extensions (`PhotoMediaItem.isRaw`).
 const Set<String> rawExtensions = {'dng', 'cr2', 'cr3', 'nef', 'arw', 'raf', 'orf', 'rw2'};
 
-const Map<String, String> _mimeByExtension = {
+/// MIME types of photo files by lower-case extension.
+const Map<String, String> photoMimeByExtension = {
   'jpg': 'image/jpeg',
   'jpeg': 'image/jpeg',
   'png': 'image/png',
@@ -73,6 +74,14 @@ const Map<String, String> _mimeByExtension = {
   'raf': 'image/x-fuji-raf',
   'orf': 'image/x-olympus-orf',
   'rw2': 'image/x-panasonic-rw2',
+};
+
+/// The MIME type of a photo named [name] ('application/octet-stream' when the extension is not a
+/// photo one).
+String photoMimeTypeOf(String name) => photoMimeByExtension[extensionOf(name) ?? ''] ?? 'application/octet-stream';
+
+const Map<String, String> _mimeByExtension = {
+  ...photoMimeByExtension,
   'mp4': 'video/mp4',
   'm4v': 'video/x-m4v',
   'mov': 'video/quicktime',

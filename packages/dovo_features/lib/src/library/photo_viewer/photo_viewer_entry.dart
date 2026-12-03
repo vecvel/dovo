@@ -12,48 +12,14 @@ import 'package:flutter/foundation.dart';
 
 import '../photos/photo_grid_item.dart';
 
-/// The lower-case extension of [name] without the dot, or '' when it has none.
-String photoExtensionOf(String name) {
-  final slash = name.lastIndexOf(RegExp(r'[/\\]'));
-  final base = slash < 0 ? name : name.substring(slash + 1);
-  final dot = base.lastIndexOf('.');
-  if (dot <= 0 || dot == base.length - 1) return '';
-  return base.substring(dot + 1).toLowerCase();
-}
-
-/// RAW camera formats by extension (the HOM-16 type table's RAW rows).
-const Set<String> rawPhotoExtensions = {'dng', 'cr2', 'cr3', 'nef', 'arw', 'raf', 'orf', 'rw2'};
-
-const Map<String, String> _mimeByExtension = {
-  'jpg': 'image/jpeg',
-  'jpeg': 'image/jpeg',
-  'png': 'image/png',
-  'heic': 'image/heic',
-  'heif': 'image/heif',
-  'avif': 'image/avif',
-  'gif': 'image/gif',
-  'tif': 'image/tiff',
-  'tiff': 'image/tiff',
-  'webp': 'image/webp',
-  'bmp': 'image/bmp',
-  'dng': 'image/x-adobe-dng',
-  'cr2': 'image/x-canon-cr2',
-  'cr3': 'image/x-canon-cr3',
-  'nef': 'image/x-nikon-nef',
-  'arw': 'image/x-sony-arw',
-  'raf': 'image/x-fuji-raf',
-  'orf': 'image/x-olympus-orf',
-  'rw2': 'image/x-panasonic-rw2',
-};
-
-/// The MIME type of a photo named [name] ('application/octet-stream' when the extension is unknown).
-String photoMimeTypeOf(String name) => _mimeByExtension[photoExtensionOf(name)] ?? 'application/octet-stream';
+// Photo extension of [name], or '' when it has none.
+String _extensionOf(String name) => extensionOf(name) ?? '';
 
 /// A short format label (`JPEG`, `HEIC`, `RAW · DNG`) from [mimeType] or [name]; null when unknown.
 String? photoFormatLabel({String? mimeType, String? uti, required String name}) {
-  var ext = photoExtensionOf(name);
+  var ext = _extensionOf(name);
   if (ext.isEmpty && mimeType != null) {
-    for (final e in _mimeByExtension.entries) {
+    for (final e in photoMimeByExtension.entries) {
       if (e.value == mimeType) {
         ext = e.key;
         break;
@@ -74,14 +40,14 @@ String? photoFormatLabel({String? mimeType, String? uti, required String name}) 
     'heif' => 'HEIF',
     _ => ext.toUpperCase(),
   };
-  return rawPhotoExtensions.contains(ext) ? 'RAW · $label' : label;
+  return rawExtensions.contains(ext) ? 'RAW · $label' : label;
 }
 
 /// Formats the engine decodes on [platform] without a platform view (JPEG, PNG, GIF, WebP and BMP
 /// everywhere; HEIC/HEIF/AVIF where the platform codec has them). RAW and TIFF never: those are
 /// shown through the native thumbnailer's large size class only.
 bool dartDecodablePhoto(String name, TargetPlatform platform) {
-  final ext = photoExtensionOf(name);
+  final ext = _extensionOf(name);
   const everywhere = {'jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'};
   if (everywhere.contains(ext)) return true;
   const platformCodec = {'heic', 'heif', 'avif'};
@@ -188,10 +154,10 @@ PhotoViewerEntry resolvePhotoViewerEntry(PhotoGridItem item, {LibraryStore? stor
   final media = item.media;
   if (media is PhotoMediaItem) {
     final local = item.origin == PhotoOrigin.desktop || _isLocalPath(media.uri) ? media.uri : null;
-    final ext = photoExtensionOf(media.name.isEmpty ? media.uri : media.name);
+    final ext = _extensionOf(media.name.isEmpty ? media.uri : media.name);
     return PhotoViewerEntry(
       item: item,
-      isRaw: media.isRaw || rawPhotoExtensions.contains(ext),
+      isRaw: media.isRaw || rawExtensions.contains(ext),
       isHdr: media.isHdr,
       isLivePhoto: media.isLivePhoto,
       mimeType: media.mimeType == 'application/octet-stream' ? photoMimeTypeOf(media.name) : media.mimeType,
@@ -205,10 +171,10 @@ PhotoViewerEntry resolvePhotoViewerEntry(PhotoGridItem item, {LibraryStore? stor
   final meta = entryId == null ? null : reader?.meta(entryId);
   final entry = entryId == null ? null : reader?.entry(entryId);
   final flags = meta?.flags ?? 0;
-  final ext = photoExtensionOf(item.name);
+  final ext = _extensionOf(item.name);
   return PhotoViewerEntry(
     item: item,
-    isRaw: flags & EntryMeta.flagRaw != 0 || rawPhotoExtensions.contains(ext),
+    isRaw: flags & EntryMeta.flagRaw != 0 || rawExtensions.contains(ext),
     isHdr: flags & EntryMeta.flagHdr != 0,
     isLivePhoto: flags & EntryMeta.flagLive != 0,
     mimeType: photoMimeTypeOf(item.name),

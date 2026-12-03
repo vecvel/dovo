@@ -5,36 +5,27 @@
 // by tool); and marks the text selection (one markup annotation per page, one undo step). The
 // model stays the truth: the viewer only shows it. Nothing here logs annotation text (rule 30).
 
-import 'dart:async';
 import 'dart:ui' show Offset;
 
 import 'package:dovo_documents/pdf.dart';
 
+import '../pdf_markup_session.dart';
 import 'pdf_annotate_model.dart';
 
 /// Asks for a text box's text ([initial] when editing); null when cancelled.
 typedef PdfAnnotateTextPrompt = Future<String?> Function(String? initial);
 
 /// One annotate session on one viewer.
-final class PdfAnnotateSession {
+final class PdfAnnotateSession extends PdfMarkupSession<PdfAnnotateModel> {
   /// A session of [model] on viewer [viewId] of a document with [pageSizes].
   PdfAnnotateSession({
-    required this.engine,
-    required this.viewId,
-    required this.model,
+    required super.engine,
+    required super.viewId,
+    required super.model,
     required this.pageSizes,
     required this.askText,
-    this.onError,
+    super.onError,
   });
-
-  /// The engine.
-  final PdfAnnotateEngine engine;
-
-  /// The viewer.
-  final int viewId;
-
-  /// The session's state.
-  final PdfAnnotateModel model;
 
   /// The document's pages (text boxes are fitted to their page).
   final List<PdfPageSize> pageSizes;
@@ -42,75 +33,17 @@ final class PdfAnnotateSession {
   /// Asks for text.
   final PdfAnnotateTextPrompt askText;
 
-  /// A preview call failed (the viewer went away, the platform refused).
-  final void Function(PdfException error)? onError;
-
   /// Text boxes are at most this wide (points).
   static const double textBoxWidth = 200;
 
-  StreamSubscription<PdfAnnotateEvent>? _events;
-  Future<void> _queue = Future<void>.value();
-  PdfAnnotateMode? _sentMode;
-  List<PdfAnnotateItem>? _sentItems;
-  String? _sentSelected;
-  bool _stopped = false;
   bool _prompting = false;
 
-  /// Puts the viewer into annotate mode and starts listening.
-  Future<void> start() async {
-    model.addListener(_sync);
-    _events = engine.events(viewId).listen(handle);
-    _sentMode = model.mode;
-    await engine.setMode(viewId, _sentMode);
-    _sentItems = const [];
-    await engine.show(viewId, const []);
-  }
+  @override
+  PdfAnnotateMode get viewerMode => model.mode;
 
-  /// Leaves annotate mode (the preview goes); safe to call twice.
-  Future<void> stop() async {
-    if (_stopped) return;
-    _stopped = true;
-    model.removeListener(_sync);
-    unawaited(_events?.cancel());
-    // Queued pushes check [_stopped] before every call, and the channel keeps call order, so no
-    // preview reaches the viewer after this.
-    try {
-      await engine.setMode(viewId, null);
-    } on PdfException {
-      // The viewer is gone already.
-    }
-  }
-
-  void _sync() {
-    if (_stopped) return;
-    final mode = model.mode;
-    final items = model.items;
-    final selected = model.selectedId;
-    final sendMode = mode != _sentMode;
-    final sendItems = !identical(items, _sentItems) || selected != _sentSelected;
-    if (!sendMode && !sendItems) return;
-    if (sendMode) _sentMode = mode;
-    if (sendItems) {
-      _sentItems = items;
-      _sentSelected = selected;
-    }
-    _queue = _queue.then((_) async {
-      if (_stopped) return;
-      try {
-        if (sendMode) await engine.setMode(viewId, mode);
-        if (sendItems && !_stopped) await engine.show(viewId, items, selectedId: selected);
-      } on PdfException catch (e) {
-        if (!_stopped) onError?.call(e);
-      }
-    });
-  }
-
-  /// Waits until every change so far reached the viewer (tests).
-  Future<void> get settled => _queue;
-
-  /// Applies a viewer event to the model.
+  @override
   Future<void> handle(PdfAnnotateEvent event) async {
-    if (_stopped) return;
+    if (stopped) return;
     switch (event) {
       case PdfInkStrokeEvent(:final pageIndex, :final points):
         if (model.tool != PdfAnnotateTool.pen || points.isEmpty) return;
@@ -143,7 +76,7 @@ final class PdfAnnotateSession {
     _prompting = true;
     try {
       final text = (await askText(null))?.trim();
-      if (text == null || text.isEmpty || _stopped) return;
+      if (text == null || text.isEmpty || stopped) return;
       final pageWidth = pageIndex < pageSizes.length ? pageSizes[pageIndex].width : point.dx + textBoxWidth;
       final width = (pageWidth - point.dx - 8).clamp(40.0, textBoxWidth);
       final id = model.add(PdfAnnotation.freeText(pageIndex, point, text, colorArgb: model.textColor, width: width));
@@ -160,7 +93,7 @@ final class PdfAnnotateSession {
     _prompting = true;
     try {
       final text = (await askText(current.text))?.trim();
-      if (text == null || _stopped || text == current.text) return;
+      if (text == null || stopped || text == current.text) return;
       if (text.isEmpty) {
         model.remove(id);
       } else {

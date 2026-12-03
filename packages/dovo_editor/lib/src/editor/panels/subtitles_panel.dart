@@ -73,6 +73,7 @@ import 'cue/cue_section.dart';
 import 'cue/speaker_editor.dart' show showSpeakerPicker;
 import 'presets/presets_sheet.dart' show PresetStyleRow; // EXTENDED: AIS-26
 import 'transcript/style_toolbar.dart' show showCueStyleSheet;
+import 'transcript/transcript_controller.dart' show cueIndexAt;
 import 'transcript/transcript_view.dart';
 import 'transform_panel.dart' show PanelNotice;
 
@@ -119,24 +120,6 @@ abstract final class SubtitlesPanelModel {
 
   /// The cues of [track] (sorted by start).
   static List<SubtitleCue> cuesOf(Track track) => [for (final i in track.items) if (i is SubtitleCue) i];
-
-  /// The index of the cue of [cues] (sorted, disjoint) that contains [t], or null.
-  static int? indexAt(List<SubtitleCue> cues, TimeUs t) {
-    var lo = 0;
-    var hi = cues.length - 1;
-    while (lo <= hi) {
-      final mid = (lo + hi) >> 1;
-      final c = cues[mid];
-      if (t < c.start) {
-        hi = mid - 1;
-      } else if (t >= c.end) {
-        lo = mid + 1;
-      } else {
-        return mid;
-      }
-    }
-    return null;
-  }
 
   /// The index of [cue] in [cues], or -1.
   static int indexOf(List<SubtitleCue> cues, ItemId cue) {
@@ -347,7 +330,7 @@ class _SubtitlesPanelState extends ConsumerState<SubtitlesPanel> {
   void _onPlayhead() {
     final playhead = _playhead;
     if (playhead == null) return;
-    final index = SubtitlesPanelModel.indexAt(_cues, playhead.value);
+    final index = cueIndexAt(_cues, playhead.value);
     if (index == _current.value) return;
     _current.value = index;
     if (index != null && (_playing?.value ?? false)) _reveal(index);
@@ -537,7 +520,7 @@ class _SubtitlesPanelState extends ConsumerState<SubtitlesPanel> {
     if (!identical(cues, _cues)) {
       _cues = cues;
       final playhead = _playhead;
-      _current.value = playhead == null ? null : SubtitlesPanelModel.indexAt(cues, playhead.value);
+      _current.value = playhead == null ? null : cueIndexAt(cues, playhead.value);
     }
     final ready = canEdit && !track.locked;
     final rate = project.settings.frameRate;
@@ -1446,30 +1429,22 @@ mixin _TrackEdits<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     int? fractionDigits,
     double? defaultValue,
   }) {
-    final s = session(key, history);
-    double clamp(double v) => v.clamp(min, max).toDouble();
-    return InspectorSliderRow(
+    return sessionSliderRow(
       key: SubtitlesPanelKeys.style(key),
+      session: session(key, history),
       label: label,
-      value: _live[key] ?? clamp(value),
+      value: value,
+      live: _live[key],
+      onLive: (v) => setState(() => v == null ? _live.remove(key) : _live[key] = v),
       min: min,
       max: max,
       step: step,
+      enabled: ready,
+      command: command,
       displayScale: displayScale,
       unit: unit,
       fractionDigits: fractionDigits,
       defaultValue: defaultValue,
-      enabled: ready,
-      onChangeStart: (_) => s.start(),
-      onChanged: (v) {
-        setState(() => _live[key] = v);
-        s.change(command(clamp(v)));
-      },
-      onChangeEnd: (_) {
-        s.end();
-        setState(() => _live.remove(key));
-      },
-      onSubmitted: (v) => s.apply(command(clamp(v))),
     );
   }
 

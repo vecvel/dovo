@@ -89,7 +89,7 @@ void main() {
 
   test('the history is capped', () {
     final m = PdfAnnotateModel();
-    for (var i = 0; i < PdfAnnotateModel.historyLimit + 50; i++) {
+    for (var i = 0; i < PdfMarkupHistory.historyLimit + 50; i++) {
       m.add(_ink);
     }
     var steps = 0;
@@ -97,7 +97,7 @@ void main() {
       m.undo();
       steps++;
     }
-    expect(steps, PdfAnnotateModel.historyLimit);
+    expect(steps, PdfMarkupHistory.historyLimit);
     expect(m.items, hasLength(50));
   });
 

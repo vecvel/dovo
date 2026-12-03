@@ -15,6 +15,24 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show TextRange;
 import 'package:dovo_editor_core/model.dart';
 
+/// The index of the cue of [cues] (sorted, disjoint) that contains [t], or null.
+int? cueIndexAt(List<SubtitleCue> cues, TimeUs t) {
+  var lo = 0;
+  var hi = cues.length - 1;
+  while (lo <= hi) {
+    final mid = (lo + hi) >> 1;
+    final c = cues[mid];
+    if (t < c.start) {
+      hi = mid - 1;
+    } else if (t >= c.end) {
+      lo = mid + 1;
+    } else {
+      return mid;
+    }
+  }
+  return null;
+}
+
 /// The transcript view's state (see the file header).
 class TranscriptController extends ChangeNotifier {
   List<SubtitleCue> _cues = const [];
@@ -74,7 +92,7 @@ class TranscriptController extends ChangeNotifier {
   void setCues(List<SubtitleCue> cues, {TimeUs? playhead}) {
     if (identical(cues, _cues)) return;
     _cues = cues;
-    if (playhead != null) _current.value = indexAt(cues, playhead);
+    if (playhead != null) _current.value = cueIndexAt(cues, playhead);
     final ids = {for (final c in cues) c.id};
     _selected.removeWhere((id) => !ids.contains(id));
     if (_selected.isEmpty) _selecting = false;
@@ -86,7 +104,7 @@ class TranscriptController extends ChangeNotifier {
   /// Moves the current line to the cue under [t]; returns the row to scroll to when the view should
   /// follow it ([playing] and following, and the line changed), else null.
   int? onPlayhead(TimeUs t, {required bool playing}) {
-    final index = indexAt(_cues, t);
+    final index = cueIndexAt(_cues, t);
     if (index == _current.value) return null;
     _current.value = index;
     return playing && _following.value ? index : null;
@@ -265,24 +283,6 @@ class TranscriptController extends ChangeNotifier {
       if (_cues[i].id == id) return i;
     }
     return -1;
-  }
-
-  /// The index of the cue of [cues] (sorted, disjoint) that contains [t], or null.
-  static int? indexAt(List<SubtitleCue> cues, TimeUs t) {
-    var lo = 0;
-    var hi = cues.length - 1;
-    while (lo <= hi) {
-      final mid = (lo + hi) >> 1;
-      final c = cues[mid];
-      if (t < c.start) {
-        hi = mid - 1;
-      } else if (t >= c.end) {
-        lo = mid + 1;
-      } else {
-        return mid;
-      }
-    }
-    return null;
   }
 
   @override

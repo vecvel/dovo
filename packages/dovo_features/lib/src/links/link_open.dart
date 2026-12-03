@@ -28,7 +28,6 @@ import '../archives/zip_inspector.dart';
 import '../archives/zip_sheet.dart';
 import '../library/filters/entry_widgets.dart' show formatFileSize;
 import '../library/import/import_providers.dart';
-import '../library/photo_viewer/photo_viewer_entry.dart' show photoMimeTypeOf;
 import '../library/photo_viewer/photo_viewer_screen.dart';
 import '../library/photos/photo_grid_item.dart';
 import 'background_downloads.dart';

@@ -4,7 +4,7 @@
 // MediaStore; an iCloud-only original has no EXIF and the sheet says so, no network, §9.1);
 // Dovo photos read library.db (entry + meta, folder, how it arrived) plus the library file's
 // own EXIF for what `EntryMeta` does not keep (make, lens, exposure, aperture, ISO, focal length;
-// `photo_exif_reader.dart`, read-only); desktop photos use the facts their scan found, filled in
+// the library's `readPhotoFacts`, read-only); desktop photos use the facts their scan found, filled in
 // from their file's EXIF the same way. The rows are computed by a pure function so the sheet stays dumb and
 // the formatting is unit tested. Location is never shown or read here. Nothing is logged
 // (rule 30).
@@ -19,7 +19,6 @@ import '../files/library_store_providers.dart';
 import '../photos/photo_date_groups.dart' show photoMonthName;
 import '../photos/photo_grid_item.dart';
 import '../sources/system_photos_source.dart';
-import 'photo_exif_reader.dart';
 import 'photo_viewer_entry.dart';
 
 /// Where a photo lives, for the info sheet's Source row.
@@ -281,7 +280,7 @@ Future<PhotoInfo> loadPhotoInfo(
   PhotoGridItem item, {
   LibraryStore? store,
   SystemPhotoLibrary? system,
-  PhotoExif? Function(String path) readExif = readPhotoExif,
+  PhotoFacts? Function(String path) readExif = readPhotoFacts,
 }) async {
   final entry = resolvePhotoViewerEntry(item, store: store);
   final media = item.media;

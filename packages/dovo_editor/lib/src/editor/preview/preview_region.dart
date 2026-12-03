@@ -101,8 +101,7 @@ class PreviewRegionState extends ConsumerState<PreviewRegion> with WidgetsBindin
   late ProjectId _id;
   TransportController? _transport;
   ValueListenable<bool>? _playing;
-  VoidCallback? _unregisterExit;
-  EditorBackDispatcher? _dispatcher;
+  late final EditorBackHandler _back = EditorBackHandler(EditorBackStep.exitFullscreen, _exitForBack);
   Route<void>? _route;
   bool _wakelock = false;
   PreviewWakelock? _setWakelock;
@@ -137,12 +136,7 @@ class PreviewRegionState extends ConsumerState<PreviewRegion> with WidgetsBindin
       _setWakelock = ref.read(previewWakelockProvider);
       _onPlaying();
     }
-    final d = EditorBackDispatcher.maybeOf(context);
-    if (!identical(d, _dispatcher)) {
-      _unregisterExit?.call();
-      _dispatcher = d;
-      _unregisterExit = d?.register(EditorBackStep.exitFullscreen, _exitForBack);
-    }
+    _back.attach(context);
   }
 
   @override
@@ -150,7 +144,7 @@ class PreviewRegionState extends ConsumerState<PreviewRegion> with WidgetsBindin
     WidgetsBinding.instance.removeObserver(this);
     _transport?.fullscreen.removeListener(_onFullscreen);
     _playing?.removeListener(_onPlaying);
-    _unregisterExit?.call();
+    _back.dispose();
     unawaited(_events?.cancel());
     if (_wakelock) _setWakelock?.call(false);
     _wakelock = false;

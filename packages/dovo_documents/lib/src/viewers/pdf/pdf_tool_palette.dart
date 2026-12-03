@@ -15,6 +15,8 @@ import 'dart:math' as math;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'pdf_color_memory.dart';
+
 /// The ground the native viewer draws around the pages (PdfPlatformView), which the tool bars share.
 const Color pdfPageGround = Color(0xFF07080C);
 
@@ -147,6 +149,51 @@ const double pdfToolRowGap = 12;
 
 /// The space from the strip's circles to the hint.
 const double pdfToolHintGap = 8;
+
+/// Windows at least this wide show labelled markup actions.
+const double pdfAnnotateWideToolbar = 600;
+
+/// The frame of the annotate and sign tool bars: the pages' ground, the side safe areas, and a
+/// rebuild whenever the added [colors] change (loaded once). [builder] lays out the rows for the
+/// page gutter and whether the window is wide.
+class PdfToolbarFrame extends StatefulWidget {
+  /// The frame around what [builder] makes.
+  const PdfToolbarFrame({super.key, required this.colors, required this.builder});
+
+  /// The colours added with "+" (none without it).
+  final PdfColorMemory? colors;
+
+  /// The tool bar's content for [gutter] and [wide].
+  final Widget Function(BuildContext context, double gutter, bool wide) builder;
+
+  @override
+  State<PdfToolbarFrame> createState() => _PdfToolbarFrameState();
+}
+
+class _PdfToolbarFrameState extends State<PdfToolbarFrame> {
+  @override
+  void initState() {
+    super.initState();
+    widget.colors?.load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final memory = widget.colors;
+    final body = LayoutBuilder(
+      builder: (context, c) => widget.builder(context, DovoSpacing.pageGutter(c.maxWidth), c.maxWidth >= pdfAnnotateWideToolbar),
+    );
+    return ColoredBox(
+      color: pdfPageGround,
+      child: SafeArea(
+        top: false,
+        // The rows keep the home indicator's space themselves (PdfToolRows).
+        bottom: false,
+        child: memory == null ? body : ListenableBuilder(listenable: memory, builder: (context, _) => body),
+      ),
+    );
+  }
+}
 
 /// The tool bar's rows under the tabs: the [strip] (if any) and the [hint] (if any), spaced to what
 /// they draw.

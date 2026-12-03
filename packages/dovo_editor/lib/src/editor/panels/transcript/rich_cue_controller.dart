@@ -21,7 +21,9 @@
 // [cueStyleBadges]). The preview shows the true look.
 
 import 'package:flutter/widgets.dart';
-import 'package:dovo_editor_core/eval.dart' show remapForEdit;
+import 'package:dovo_editor_core/eval.dart' show graphemeBounds, remapForEdit;
+
+export 'package:dovo_editor_core/eval.dart' show graphemeBounds;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
@@ -30,18 +32,6 @@ import '../../../app/strings/transcript_strings.dart';
 // -------------------------------------------------------------------------------------------------
 // Graphemes
 // -------------------------------------------------------------------------------------------------
-
-/// The UTF-16 offsets of the grapheme boundaries of [text]: `[0, …, text.length]` (one more entry
-/// than graphemes).
-List<int> graphemeBounds(String text) {
-  final out = <int>[0];
-  var o = 0;
-  for (final g in text.characters) {
-    o += g.length;
-    out.add(o);
-  }
-  return out;
-}
 
 /// The grapheme index of the UTF-16 [offset] in [bounds] (an offset inside a grapheme rounds down
 /// to that grapheme's start).

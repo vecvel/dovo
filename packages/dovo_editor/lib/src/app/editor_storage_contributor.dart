@@ -215,6 +215,34 @@ sealed class EditorStorageContributor extends StorageContributor {
   String get section => StorageStrings.section;
 }
 
+/// A contributor with a clear action whose usage is measured now and again after every [clear].
+mixin _Clearable on EditorStorageContributor {
+  final StreamController<void> _changed = StreamController<void>.broadcast();
+
+  /// Clears what it can.
+  Future<StorageClearOutcome> clear();
+
+  Future<StorageContributorUsage> _measure();
+
+  /// The clear action [label] (also the confirmation's title) confirmed with [message].
+  StorageClearAction _clearAction(String label, String message, IconData icon) => StorageClearAction(
+        label: label,
+        confirmTitle: label,
+        confirmMessage: message,
+        confirmLabel: StorageStrings.clearCacheConfirm,
+        icon: icon,
+        run: clear,
+      );
+
+  @override
+  Stream<StorageContributorUsage> watchUsage() async* {
+    yield await _measure();
+    await for (final _ in _changed.stream) {
+      yield await _measure();
+    }
+  }
+}
+
 /// "Video editor projects": what only deleting projects frees. No clear action; opens Projects.
 final class EditorProjectsStorageContributor extends EditorStorageContributor {
   /// Creates the contributor.
@@ -261,7 +289,7 @@ final class EditorProjectsStorageContributor extends EditorStorageContributor {
 
 /// "Editor caches": thumbnails, proxies, sprites, look previews and rendered previews. Clearing is blocked
 /// while a project is open or a job runs; projects and media are never touched.
-final class EditorCacheStorageContributor extends EditorStorageContributor {
+final class EditorCacheStorageContributor extends EditorStorageContributor with _Clearable {
   /// Creates the contributor.
   EditorCacheStorageContributor({required this.cleaner, required this.cacheUse});
 
@@ -270,8 +298,6 @@ final class EditorCacheStorageContributor extends EditorStorageContributor {
 
   /// What uses the cache right now.
   final EditorCacheUseCheck cacheUse;
-
-  final StreamController<void> _changed = StreamController<void>.broadcast();
 
   @override
   String get id => 'editor.cache';
@@ -290,25 +316,10 @@ final class EditorCacheStorageContributor extends EditorStorageContributor {
   Set<String> get ownedPaths => {cleaner.roots.editorCache};
 
   @override
-  StorageClearAction get clearAction => StorageClearAction(
-        label: StorageStrings.clearCache,
-        confirmTitle: StorageStrings.clearCache,
-        confirmMessage: StorageStrings.clearCacheMessage,
-        confirmLabel: StorageStrings.clearCacheConfirm,
-        icon: DovoIcons.clean,
-        run: clear,
-      );
-
-  /// Measured now and again after every [clear].
-  @override
-  Stream<StorageContributorUsage> watchUsage() async* {
-    yield await _measure();
-    await for (final _ in _changed.stream) {
-      yield await _measure();
-    }
-  }
+  StorageClearAction get clearAction => _clearAction(StorageStrings.clearCache, StorageStrings.clearCacheMessage, DovoIcons.clean);
 
   /// Clears the cache unless something uses it ([StorageClearOutcome.blocked] then).
+  @override
   Future<StorageClearOutcome> clear() async {
     final use = await cacheUse();
     if (use != EditorCacheUse.none) return StorageClearOutcome.blocked(StorageStrings.cacheBlocked(use));
@@ -317,6 +328,7 @@ final class EditorCacheStorageContributor extends EditorStorageContributor {
     return StorageClearOutcome.done(freedBytes: freed);
   }
 
+  @override
   Future<StorageContributorUsage> _measure() async {
     final (bytes, use) = await (cleaner.measure(), cacheUse()).wait;
     return StorageContributorUsage(
@@ -349,20 +361,13 @@ final class EditorWaveformsStorageContributor extends EditorCacheStorageContribu
   Set<String> get ownedPaths => const {};
 
   @override
-  StorageClearAction get clearAction => StorageClearAction(
-        label: StorageStrings.clearWaves,
-        confirmTitle: StorageStrings.clearWaves,
-        confirmMessage: StorageStrings.clearWavesMessage,
-        confirmLabel: StorageStrings.clearCacheConfirm,
-        icon: DovoIcons.waveform,
-        run: clear,
-      );
+  StorageClearAction get clearAction => _clearAction(StorageStrings.clearWaves, StorageStrings.clearWavesMessage, DovoIcons.waveform);
 }
 
 /// "Export files": exports written to `<support>/dovo/editor/exports` that no job still needs
 /// (FIX-QA05-D8-2). Clearing deletes only unreferenced files and is blocked while a project is
 /// open or a job runs.
-final class EditorExportsStorageContributor extends EditorStorageContributor {
+final class EditorExportsStorageContributor extends EditorStorageContributor with _Clearable {
   /// Creates the contributor.
   EditorExportsStorageContributor({required this.sweeper, required this.cacheUse});
 
@@ -371,8 +376,6 @@ final class EditorExportsStorageContributor extends EditorStorageContributor {
 
   /// What uses the editor right now.
   final EditorCacheUseCheck cacheUse;
-
-  final StreamController<void> _changed = StreamController<void>.broadcast();
 
   @override
   String get id => 'editor.exports';
@@ -390,26 +393,11 @@ final class EditorExportsStorageContributor extends EditorStorageContributor {
   IconData get icon => DovoIcons.export;
 
   @override
-  StorageClearAction get clearAction => StorageClearAction(
-        label: StorageStrings.clearExports,
-        confirmTitle: StorageStrings.clearExports,
-        confirmMessage: StorageStrings.clearExportsMessage,
-        confirmLabel: StorageStrings.clearCacheConfirm,
-        icon: DovoIcons.clean,
-        run: clear,
-      );
-
-  /// Measured now and again after every [clear].
-  @override
-  Stream<StorageContributorUsage> watchUsage() async* {
-    yield await _measure();
-    await for (final _ in _changed.stream) {
-      yield await _measure();
-    }
-  }
+  StorageClearAction get clearAction => _clearAction(StorageStrings.clearExports, StorageStrings.clearExportsMessage, DovoIcons.clean);
 
   /// Deletes the unreferenced export files unless something uses the editor
   /// ([StorageClearOutcome.blocked] then, or when a job record could not be read).
+  @override
   Future<StorageClearOutcome> clear() async {
     final use = await cacheUse();
     if (use != EditorCacheUse.none) return StorageClearOutcome.blocked(StorageStrings.exportsBlocked(use));
@@ -419,6 +407,7 @@ final class EditorExportsStorageContributor extends EditorStorageContributor {
     return StorageClearOutcome.done(freedBytes: report.freedBytes);
   }
 
+  @override
   Future<StorageContributorUsage> _measure() async {
     final (size, use) = await (sweeper.measure(), cacheUse()).wait;
     return StorageContributorUsage(

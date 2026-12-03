@@ -12,6 +12,7 @@ import 'package:dovo_editor/src/editor/actions/bindings/caption_bindings.dart';
 import 'package:dovo_editor/src/editor/actions/editor_action_registry.dart';
 import 'package:dovo_editor/src/editor/contracts/contracts.dart';
 import 'package:dovo_editor/src/editor/panels/subtitles_panel.dart';
+import 'package:dovo_editor/src/editor/panels/transcript/transcript_controller.dart' show cueIndexAt;
 import 'package:dovo_editor/src/editor/state/editor_state.dart' show EditorSelection;
 import 'package:dovo_editor/src/editor/timeline/timeline_semantics.dart' show EditorAnnouncer;
 import 'package:dovo_editor/src/editor/wiring/action_bindings.dart';
@@ -41,16 +42,16 @@ void main() {
 
     test('the cue under the playhead (binary search, [start, end))', () {
       final cues = [cue(Subs.a1, 1 * s, 3 * s, 'a'), cue(Subs.a2, 4 * s, 6 * s, 'b'), cue(Subs.a3, 6 * s, 7 * s, 'c')];
-      expect(SubtitlesPanelModel.indexAt(cues, 0), isNull);
-      expect(SubtitlesPanelModel.indexAt(cues, 1 * s), 0);
-      expect(SubtitlesPanelModel.indexAt(cues, 3 * s - 1), 0);
-      expect(SubtitlesPanelModel.indexAt(cues, 3 * s), isNull);
-      expect(SubtitlesPanelModel.indexAt(cues, 6 * s), 2);
-      expect(SubtitlesPanelModel.indexAt(cues, 7 * s), isNull);
-      expect(SubtitlesPanelModel.indexAt(const [], 0), isNull);
+      expect(cueIndexAt(cues, 0), isNull);
+      expect(cueIndexAt(cues, 1 * s), 0);
+      expect(cueIndexAt(cues, 3 * s - 1), 0);
+      expect(cueIndexAt(cues, 3 * s), isNull);
+      expect(cueIndexAt(cues, 6 * s), 2);
+      expect(cueIndexAt(cues, 7 * s), isNull);
+      expect(cueIndexAt(const [], 0), isNull);
       final many = [for (var i = 0; i < 3000; i++) cue(Subs.many(i), frames(45 * i), frames(45 * i + 30), '$i')];
-      expect(SubtitlesPanelModel.indexAt(many, frames(45 * 2017 + 10)), 2017);
-      expect(SubtitlesPanelModel.indexAt(many, frames(45 * 2017 + 40)), isNull);
+      expect(cueIndexAt(many, frames(45 * 2017 + 10)), 2017);
+      expect(cueIndexAt(many, frames(45 * 2017 + 40)), isNull);
     });
 
     test('the selected range needs two cues of the track', () {
