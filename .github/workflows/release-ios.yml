@@ -1,0 +1,69 @@
+name: Release iOS
+
+# Every update of `release` is analyzed, tested and built; a v* tag (or a manual run with upload)
+# builds the signed app, uploads it to TestFlight and, for a tag, creates the GitHub release.
+on:
+  push:
+    branches: [release]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Upload the build to TestFlight
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-ios-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    runs-on: [self-hosted, macOS, dovo-ios]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+      - name: Engine core tests
+        working-directory: packages/dovo_media_engine/core
+        run: cargo test --release
+
+  ios:
+    needs: checks
+    runs-on: [self-hosted, macOS, dovo-ios]
+    timeout-minutes: 120
+    env:
+      RELEASE: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.upload }}
+    steps:
+      # Keeps the git-ignored engine and speech frameworks between runs; their build scripts
+      # rebuild them when their sources change.
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - run: flutter pub get
+      - name: Unsigned release build
+        if: env.RELEASE != 'true'
+        working-directory: ios
+        run: fastlane ios ci_check
+      - name: Signed build and TestFlight upload
+        if: env.RELEASE == 'true'
+        working-directory: ios
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          export ASC_KEY_PATH="$RUNNER_TEMP/asc_key.p8"
+          printf '%s\n' "$ASC_KEY_P8" > "$ASC_KEY_PATH"
+          trap 'rm -f "$ASC_KEY_PATH"' EXIT
+          fastlane ios ci_release upload:true
+      - name: GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --title "Dovo ${GITHUB_REF_NAME#v}" --generate-notes --verify-tag
