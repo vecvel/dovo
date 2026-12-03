@@ -186,20 +186,22 @@ class AllTab extends ConsumerWidget {
             slivers: [
               // The frame's header overlays the page's top.
               const DovoFrameTopInsetSliver(),
-              SliverPadding(
-                padding: padding,
-                sliver: entries.isEmpty
-                    ? SliverToBoxAdapter(
-                        child: options.type == LibraryAllType.all
-                            ? const LibraryFilterEmpty(filter: LibraryFilter.all)
-                            : const DovoInlineEmpty(
-                                icon: DovoIcons.filterOff,
-                                title: 'Nothing of this type',
-                                message: 'Pick another type to see more of your library.',
-                              ),
-                      )
-                    : _grid(entries, columns, homeCardCellWidth(width, columns), cardActions, options),
-              ),
+              // An empty library: the empty state centred in the space left (owner 2026-12-03).
+              if (entries.isEmpty && options.type == LibraryAllType.all)
+                SliverEmptyFill(gutter: padding, child: const LibraryFilterEmpty(filter: LibraryFilter.all))
+              else
+                SliverPadding(
+                  padding: padding,
+                  sliver: entries.isEmpty
+                      ? const SliverToBoxAdapter(
+                          child: DovoInlineEmpty(
+                            icon: DovoIcons.filterOff,
+                            title: 'Nothing of this type',
+                            message: 'Pick another type to see more of your library.',
+                          ),
+                        )
+                      : _grid(entries, columns, homeCardCellWidth(width, columns), cardActions, options),
+                ),
             ],
           ),
         );

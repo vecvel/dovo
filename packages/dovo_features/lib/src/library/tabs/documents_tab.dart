@@ -24,6 +24,7 @@ import '../filters/entry_widgets.dart';
 import '../filters/filter_providers.dart';
 import '../filters/home_tab_options.dart';
 import '../filters/library_filters.dart';
+import '../home/home_empty.dart';
 import '../home/home_tab_host.dart' show homeTabTopInset;
 import '../home/home_tabs.dart';
 import '../library_widgets.dart';
@@ -85,13 +86,11 @@ class _DocumentsTabState extends ConsumerState<DocumentsTab> {
             slivers: [
             // The frame's header overlays the page's top.
               const DovoFrameTopInsetSliver(),
-              if (entries.isEmpty && linked.isEmpty)
+              if (entries.isEmpty && linked.isEmpty && sub != null)
                 SliverPadding(
                   padding: padding.copyWith(bottom: 0),
                   sliver: SliverToBoxAdapter(
-                    child: sub == null
-                        ? const LibraryFilterEmpty(filter: LibraryFilter.documents)
-                        : DovoInlineEmpty(
+                    child: DovoInlineEmpty(
                             key: const ValueKey('documents-filtered-empty'),
                             icon: DovoIcons.filterOff,
                             title: 'No ${documentSubFilterLabel(sub)} documents',
@@ -128,7 +127,11 @@ class _DocumentsTabState extends ConsumerState<DocumentsTab> {
                   ),
                 ),
               ],
-              SliverToBoxAdapter(child: SizedBox(height: padding.bottom)),
+              // No documents and no filter: the empty state is centred in the space left.
+              if (entries.isEmpty && linked.isEmpty && sub == null)
+                SliverEmptyFill(gutter: side, child: const LibraryFilterEmpty(filter: LibraryFilter.documents))
+              else
+                SliverToBoxAdapter(child: SizedBox(height: padding.bottom)),
             ],
           ),
         );
