@@ -235,6 +235,18 @@ yet**. Resume each one by building the harness first, then continuing the list b
 - [ ] Speed against mpv on the iPhone with the same files: CPU, dropped frames and battery, for
       a 4K high-bitrate VP9 file, a 1080i VC-1 file and a high-bitrate MPEG-4 ASP file. Wherever
       mpv is still faster, tune the kernels or threading and measure again.
+- [x] Real-time speed and memory of every reader and decoder on the iPhone (2026-12-03,
+      `scripts/engine_bench/run.sh`, iPhone 17 Pro, iOS 27.2.1): 208 files, two per video codec,
+      audio codec and container; 131 through the engine's own decoders. Every file decodes at
+      least 1.5x faster than real time (slowest: DNxHD 1080 4.2x, VC-1 1080i 5.8x, VP8 1080p
+      6.4x, DVCPRO HD 8.2x after the parallel DV rewrite, which was 1.5x); the engine adds 1-7 MB
+      to the app's ~230 MB; heat stays nominal. Rerun after every decoder change.
+- [x] Lossless audio is bit-exact through the player's float path (2026-12-03,
+      `decoders/audio/float_exact.rs`): 84 files of TrueHD/MLP, DTS-HD MA, WavPack (to 32-bit), APE,
+      TTA and WMA Lossless give float output equal to their integer output. Neutral settings skip
+      the audio processor; the player asks iOS for the file's own sample rate. Not bit-exact by
+      nature: the built-in speaker and the Lightning/USB-C adapter (fixed 48 kHz), spatial audio,
+      EQ/boost/levelling/delay and volume under 100 %.
 - [ ] Simulator check (iPhone 17 Pro only), then install on the phone with `devicectl`.
 - [ ] AirPlay on the owner's Apple TV: every container and every subtitle kind, burned in.
 - [ ] Play the owner's own library and log every file that fails.
@@ -285,7 +297,8 @@ and video (owner 2026-11-27), with thin platform folders. The target, reached st
 ```
 packages/dovo_media_engine/
   core/      portable Rust: containers, codecs, subtitles, packaging (memory-safe parsing of
-             untrusted files), with a C interface every platform calls
+             untrusted files), with a C interface every platform calls; parts base, av, image,
+             ffi (section 3D)
   kernels/   C with NEON/SSE intrinsics: the hottest SIMD loops, called from the Rust core
              (cargo for every target; an xcframework for Apple, cargo-ndk for Android)
   apple/     Swift: VideoToolbox, audio output, Metal views, Network.framework, AirPlay
@@ -370,6 +383,145 @@ lock-screen controls, on the same engine and the same audio session as video.
       and Premiere exports edit directly too. Cut-only exports copy the picture; edits re-encode as today. Anything the
       engine can't decode keeps the MP4 conversion (lossless for H.264/HEVC, re-encoded otherwise).
       Until then the editor converts MKV/WebM/AVI/TS/FLV to MP4 first, as it does now.
+
+## 3D. Core layout and the image engine (owner 2026-12-03)
+
+The whole package is the media engine, so its parts are named by the kind of media they handle,
+not "media". Audio and video stay together because they share containers (one MKV holds video,
+audio and subtitles under one clock); still pictures get their own part. What both use lives in
+`base`. The parts are separate crates of one workspace that build into **one** library, so the
+xcframework, the Android `.so` and the app size don't change, and a change in one part doesn't
+rebuild the others.
+
+Every operation is named by what it does, never by a tool or screen. The photo tools, the photo
+editor (S8) and the video editor's looks are Flutter code that chains these operations; Flutter
+calls the library directly through `dart:ffi` (one binding for iOS and Android, no Swift or Kotlin
+hop). Rust does everything portable; the OS does only what it does better: HEIC (hardware
+encode/decode), finding the subject for background removal (Vision on iOS, ML Kit on Android,
+no model in the app), text shaping, and GPU work only where a measured block can't keep up.
+
+```
+packages/dovo_media_engine/
+├── kernels/                         C + NEON/SSE, built into the one library
+│   ├── base/                        dovo_simd.h, dovo_crc32.c/.h                  (moved)
+│   ├── av/                          idct, mpeg2_mc, m4v_mc, vc1_*, wmv, vp9_*,
+│   │                                audio_dts, audio_truehd                       (moved)
+│   ├── image/                       NEW: resize, blur, colour convert, blend,
+│   │                                jpeg dct, png filters, quantize
+│   └── swiftpm/module.modulemap
+│
+├── core/                            Rust workspace: members base, av, image, ffi
+│   ├── include/dovo_core.h          the one C interface
+│   ├── build-apple.sh               → Frameworks/DovoCore.xcframework   (unchanged)
+│   ├── build-android.sh             → libdovo_core.so                   (unchanged)
+│   │
+│   ├── base/                        shared by av and image; depends on nothing
+│   │   └── src/
+│   │       ├── io/                  file + link sources                ← src/io.rs
+│   │       ├── bits/                MSB/LSB readers, VLC tables        ← decoders/audio/bits.rs
+│   │       │                        bit writers                        NEW (encoders)
+│   │       ├── compress/            inflate, crc32                     ← codec/inflate.rs
+│   │       │                        deflate                            NEW (PNG, zip)
+│   │       ├── threads/             cores, parallel jobs               ← vpx/parallel.rs
+│   │       ├── pixels/              one picture type: planes, layouts, YUV↔RGB,
+│   │       │                        depths, alpha, tiles               ← classic/frame.rs + NEW
+│   │       ├── samples/             PCM buffers, channel layouts       ← audio/pcm.rs, speakers.rs
+│   │       └── kernels.rs           calls into ../kernels              ← src/kernels.rs
+│   │
+│   ├── av/                          audio + video + subtitles (time-based media)
+│   │   └── src/
+│   │       ├── types.rs             Track, Packet, Reader, Container   ← src/media.rs
+│   │       ├── containers/          matroska, mp4, mpeg_ts, mpeg_ps, avi, asf, flv, ogg,
+│   │       │                        real_media, mxf, wtv, dv, bink, smacker, musepack,
+│   │       │                        wavpack, disc/, elementary/                   (moved)
+│   │       ├── codec/               bitstream helpers: nal, aac, latm, truehd, m4v,
+│   │       │                        riff, directshow, sniff, lzo, …               (moved)
+│   │       ├── decoders/
+│   │       │   ├── audio/           amr, ape, dts, musepack, opus, real, vorbis, wavpack,
+│   │       │   │                    wma, truehd, tta, dsd, mpeg, mdct, …          (moved)
+│   │       │   └── video/           vpx, vc1, wmv, mpeg2, mpeg4, theora, real, svq3,
+│   │       │                        indeo45, intrax8, cineform, classic, mjpeg    (moved)
+│   │       │                        av1/   NEW later (replaces dav1d; AVIF uses it)
+│   │       ├── subtitles/           NEW (from Swift): text/ (srt, ass, ttml, webvtt),
+│   │       │                        picture/ (pgs, dvb, vobsub), teletext ← codec/teletext.rs
+│   │       └── packaging/           NEW (from Swift): fmp4 writer, hls, rewrap
+│   │
+│   ├── image/                       still pictures; depends on base (+ av for VP8/AV1)
+│   │   └── src/
+│   │       ├── formats/             each: read.rs + write.rs (+ its own parts)
+│   │       │   ├── jpeg/            huffman, dct, progressive, quality tuning
+│   │       │   ├── png/             filters, apng
+│   │       │   ├── webp/            lossy (VP8), lossless, animation
+│   │       │   ├── gif/             lzw, frames
+│   │       │   ├── avif/            (AV1 from av)                         later
+│   │       │   ├── jxl/             read                                  later
+│   │       │   ├── bmp.rs tiff.rs ico.rs tga.rs psd.rs (read) svg.rs (read)
+│   │       │   └── detect.rs        the format from its bytes
+│   │       ├── metadata/            exif, xmp, icc, orientation, keep/strip
+│   │       ├── color/               spaces (sRGB, P3), profiles, tone, curves, hsl,
+│   │       │                        white_balance, lut, palette, quantize, dither
+│   │       ├── geometry/            resize (filters), rotate, flip, crop, perspective, split
+│   │       ├── filters/             blur, sharpen, convolve, noise, grain, edges
+│   │       ├── compose/             layers, blend modes, masks, alpha, shapes, borders,
+│   │       │                        shadows, glyphs
+│   │       ├── animation/           frame sequences in/out, timing
+│   │       └── pipeline/            chains of operations, preview copy vs full export,
+│   │                                tiles, memory limits, cancel and progress
+│   │
+│   ├── ffi/                         the only crate built as the library
+│   │   └── src/
+│   │       ├── lib.rs               guard: a trap ends one job, not the app
+│   │       ├── av.rs                readers, decoders, subtitles, packaging ← src/ffi.rs
+│   │       └── image.rs             NEW: open, run a pipeline, save
+│   │
+│   └── fuzz/fuzz_targets/           av_*.rs (today's), image_*.rs NEW (every format)
+│
+├── apple/Image/                     NEW: CGImage bridge, HEIC via ImageIO, Vision subject
+│                                    masks, text layout
+└── android/Image/                   the same on Android (Android lane)
+```
+
+Dependencies only point one way: `base ← av ← image ← ffi ← Swift / Kotlin / Dart`.
+
+How the image engine works:
+
+- Pictures are processed in tiles, so a 48 MP photo (about 200 MB as RGBA) never sits in memory
+  whole.
+- Live preview runs on a screen-size copy (about 2 MP), fast enough on the CPU for slider drags;
+  export runs the same chain on the full picture, so preview and result match exactly.
+- Saving: HEIC through the OS; JPEG, PNG, WebP (lossy and lossless), GIF, BMP, TIFF and ICO in our
+  own code (smaller files than the system's, identical on both platforms; iOS can't write WebP or
+  AVIF at all); AVIF last, on our own AV1 encoder.
+- Opening adds what the OS lacks on one platform or both: AVIF, JPEG XL, HEIC on older Android,
+  PSD, TGA, RAW previews.
+
+Steps, in order (each verified before the next starts):
+
+- [ ] **Split** today's `dovo_core` into `base`, `av` and `ffi`, moving files only: the C
+      interface, library name and output stay the same; `cargo test`, clippy, the reader parity,
+      `regress.sh`, the fuzz targets and the iPhone benchmark (`scripts/engine_bench/run.sh`)
+      give the same results as before. Kernels move into `base/`, `av/`.
+- [ ] **Image engine, part 1**: `base/pixels` shared with the video decoders, `base/compress`
+      deflate, `image/formats` (detect, JPEG, PNG, GIF, BMP, TIFF, ICO read and write; WebP
+      read), `geometry`, `color` (spaces, profiles, quantize and dither), `compose`, `animation`,
+      `pipeline`, `ffi/image.rs`, the Dart binding, `apple/Image` (HEIC, subject masks). Each
+      format checked against reference decoders and the format's test images, round-trips exact
+      where lossless, fuzzed; speed and memory measured on the iPhone like the engine benchmark.
+- [ ] **Photo tools** (Editor → Photo, built on part 1; the owner's list, 2026-12-03): Convert
+      photo, Compress, Resize, Border and frame, Device frame (phone, laptop, browser, window),
+      Combine photos, Contact sheet, Split into tiles, Compare two photos, Remove background
+      (solid, white, green screen, signature → Saved signatures), Colours in photo, Make GIF,
+      GIF to photos, Wallpaper maker; Rotate photo and Photos to PDF stay as they are. Under
+      Documents: PDF to photos. Left to the photo editor (S8) because it covers them: crop,
+      effects and filters, text, watermark, blur and redact, removing location and details.
+      Photo info is already in Media info. Every tool takes one photo or many.
+- [ ] **Image engine, part 2**: WebP write (lossy on our VP8 code, lossless), better JPEG
+      encoding, `filters`, the rest of `color` (tone, curves, HSL, white balance, LUTs) for the
+      photo editor (S8) and the video editor's looks.
+- [ ] **Subtitles and packaging into `av/`** from Swift (about 8 600 lines: PGS, DVB, VobSub,
+      SRT, ASS, TTML; HLS packager, fMP4 writer, rewrap), each bit-exact against the Swift it
+      replaces, then the Swift removed; Android uses them from the start.
+- [ ] **Later**: AV1 decoder in `av/` (removes dav1d), AVIF read and write, JPEG XL read.
 
 ## 4. Step 6: iOS without libmpv/FFmpeg (branch `step6`, code done 2026-11-25, compile-checked)
 
