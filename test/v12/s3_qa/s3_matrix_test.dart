@@ -49,7 +49,8 @@ const String _longPdf = 'Quarterly report of the whole family business with a na
 const String _longTxt = 'Meeting notes from a very long planning session about the next big release.txt';
 const String _longCsv = 'Household budget with every single expense of the year and then some more.csv';
 const String _longDocx = 'Letter to the housing society about the broken lift and the water supply.docx';
-const String _longZip = 'Backup archive of the old laptop before it was handed over to the cousin.zip';
+// A ZIP opens the archive inspector (ZIP tools); a 7z has no viewer, so it shows the file card.
+const String _longArchive = 'Backup archive of the old laptop before it was handed over to the cousin.7z';
 
 /// A 1×1 white PNG (page thumbnails).
 final Uint8List _png = Uint8List.fromList(const [
@@ -313,7 +314,7 @@ Future<_App> _pumpApp(WidgetTester tester, double textScale) async {
   final lib = await FixtureLibrary.open(tester);
   final tmp = (await tester.runAsync(() async => Directory.systemTemp.createTempSync('s3q_matrix_')))!;
   final entries = <String, FileEntry>{};
-  for (final name in [_longPdf, _longTxt, _longCsv, _longDocx, _longZip]) {
+  for (final name in [_longPdf, _longTxt, _longCsv, _longDocx, _longArchive]) {
     entries[name] = await lib.add(tester, name, meta: name == _longPdf ? const EntryMeta(pageCount: 120) : null);
     lib.now = lib.now.add(const Duration(minutes: 1));
   }
@@ -416,7 +417,7 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
   await check('CSV grid');
   await app.back();
 
-  await app.open(_longZip, all: true);
+  await app.open(_longArchive, all: true);
   expect(find.byType(FileCard), findsOneWidget);
   await check('file card');
   await app.back();
