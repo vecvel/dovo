@@ -708,9 +708,9 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
       | Step | Package | Merges or moves | Status |
       |---|---|---|---|
       | 1 | `dovo_ai` | ai, ai_providers, ai_studio, transcription, whisper, face_tracking | [x] 2026-12-03 |
-      | 2 | `dovo_data` | data, domain, sqlite, sqlite_android | [x] |
-      | 2 | `dovo_library` | library, library_native, downloads, search | [x] |
-      | 2 | `dovo_documents` | documents, pdf | [x] |
+      | 2 | `dovo_data` | data, domain, sqlite, sqlite_android | [x] 2026-12-03 |
+      | 2 | `dovo_library` | library, library_native, downloads, search | [x] 2026-12-03 |
+      | 2 | `dovo_documents` | documents, pdf | [x] 2026-12-03 |
       | 3 | `dovo_playback` | rename of `dovo_player`: audio and video playback API, Picture in Picture, AirPlay, Share on Wi-Fi (no screens) | [ ] |
       | 4 | shared homes | undo/redo history and editor chrome move down from the video editor (below) | [ ] |
       | 5 | `dovo_photo` | new: the photo tools (§3D), the photo viewer (from `dovo_features` library/photo_viewer), the photo editor (from `dovo_editor` editor/photo and `dovo_editor_core` photo/) | [ ] |
