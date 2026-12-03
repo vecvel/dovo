@@ -573,13 +573,14 @@ class _ArchiveInspectorSheetState extends ConsumerState<_ArchiveInspectorSheet> 
           '$countsSummary • ${formatFileSize(info.totalUncompressedBytes)}',
           style: DovoTextStyles.bodySecondary,
         ),
-        const SizedBox(height: 12),
         if (widget.targetVideoPlaylist != null && !info.hasVideos) ...[
+          const SizedBox(height: DovoSpacing.xs),
           const Text(
             'This archive has no playable videos. Video Playlists only play videos, not documents or photos.',
             style: DovoTextStyles.bodySecondary,
           ),
         ] else if (info.hasEncrypted) ...[
+          const SizedBox(height: DovoSpacing.xs),
           const Text(
             'Password-protected archives cannot be extracted inside Dovo yet.',
             style: DovoTextStyles.caption,
@@ -591,6 +592,7 @@ class _ArchiveInspectorSheetState extends ConsumerState<_ArchiveInspectorSheet> 
               onPressed: _openInAnotherApp,
             ),
         ] else ...[
+          const SizedBox(height: DovoSpacing.md),
           ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 180),
             child: ListView.separated(

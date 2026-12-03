@@ -85,7 +85,7 @@ class PhotoInfoPanel extends ConsumerWidget {
       ),
       error: (_, __) => const Padding(
         key: ValueKey('photo-info-error'),
-        padding: EdgeInsets.all(DovoSpacing.lg),
+        padding: EdgeInsets.symmetric(vertical: DovoSpacing.lg),
         child: Text('This photo’s details can’t be read.', style: TextStyle(color: DovoColors.textSecondary)),
       ),
       data: (info) {

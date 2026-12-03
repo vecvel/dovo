@@ -347,7 +347,7 @@ Future<FolderPick?> showFolderPicker(
               ),
             if (rows.isEmpty && !allowTopLevel && store.readOnly)
               const Padding(
-                padding: EdgeInsets.all(DovoSpacing.lg),
+                padding: EdgeInsets.symmetric(vertical: DovoSpacing.lg),
                 child: Text('No folders available.', style: DovoTextStyles.caption),
               ),
           ],

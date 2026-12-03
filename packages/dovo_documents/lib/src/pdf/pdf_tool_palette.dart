@@ -186,7 +186,7 @@ class PdfToolRows extends StatelessWidget {
         ],
         if (hint case final hint?) ...[
           SizedBox(height: strip.isEmpty ? pdfToolRowGap : pdfToolHintGap - bleed),
-          PdfToolHint(hint, key: hintKey),
+          PdfToolHint(hint, gutter: gutter, key: hintKey),
         ],
         // Under the last row: 12 pt, or the home indicator's space when that is larger (not both).
         SizedBox(
@@ -237,15 +237,18 @@ class PdfOptionStrip extends StatelessWidget {
 
 /// The one-line hint under the strip.
 class PdfToolHint extends StatelessWidget {
-  /// The hint [text].
-  const PdfToolHint(this.text, {super.key});
+  /// The hint [text], inside the same [gutter] as the strip above it.
+  const PdfToolHint(this.text, {super.key, required this.gutter});
 
   /// What the next tap does.
   final String text;
 
+  /// The side space, the strip's.
+  final double gutter;
+
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.lg),
+        padding: EdgeInsets.symmetric(horizontal: gutter),
         child: Text(
           text,
           maxLines: 2,

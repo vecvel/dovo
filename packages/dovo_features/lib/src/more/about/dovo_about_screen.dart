@@ -107,31 +107,35 @@ class _Identity extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const DovoLogo(size: 76, semanticLabel: 'Dovo logo'),
-        const SizedBox(height: DovoSpacing.lg),
-        Semantics(
-          header: true,
-          child: Text(
-            'Dovo',
-            style: DovoTextStyles.largeTitle.copyWith(fontSize: 24),
+    // In line with the section titles and the text inside the cards below.
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: DovoRowMetrics.inset),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const DovoLogo(size: 76, semanticLabel: 'Dovo logo'),
+          const SizedBox(height: DovoSpacing.lg),
+          Semantics(
+            header: true,
+            child: Text(
+              'Dovo',
+              style: DovoTextStyles.largeTitle.copyWith(fontSize: 24),
+            ),
           ),
-        ),
-        const SizedBox(height: DovoSpacing.xs),
-        const Text(
-          'Version $dovoAppVersion (build $dovoBuildNumber)',
-          style: DovoTextStyles.caption,
-        ),
-        const SizedBox(height: DovoSpacing.lg),
-        Text(
-          'One private home on your device for your media, documents and camera. Dovo plays '
-          'almost any video or audio format, lets you view, annotate and sign PDFs and documents, '
-          'and captures scans and media. Your library, history and settings stay on your device.',
-          style: DovoTextStyles.bodySecondary.copyWith(height: 1.5),
-        ),
-      ],
+          const SizedBox(height: DovoSpacing.xs),
+          const Text(
+            'Version $dovoAppVersion (build $dovoBuildNumber)',
+            style: DovoTextStyles.caption,
+          ),
+          const SizedBox(height: DovoSpacing.lg),
+          Text(
+            'One private home on your device for your media, documents and camera. Dovo plays '
+            'almost any video or audio format, lets you view, annotate and sign PDFs and documents, '
+            'and captures scans and media. Your library, history and settings stay on your device.',
+            style: DovoTextStyles.bodySecondary.copyWith(height: 1.5),
+          ),
+        ],
+      ),
     );
   }
 }

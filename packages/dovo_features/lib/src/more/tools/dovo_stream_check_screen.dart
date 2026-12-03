@@ -193,8 +193,9 @@ class _DovoStreamCheckScreenState extends ConsumerState<DovoStreamCheckScreen> {
       children: [
         // Its capitals, not its line box, sit dovoInnerTopInset under the bar.
         const LeadingSpaceTrim.toFirstText(
+          // In line with the section titles and the text inside the cards below.
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 4),
+            padding: EdgeInsets.symmetric(horizontal: DovoRowMetrics.inset),
             child: Text(
               'Paste the address of a video or live stream to see whether it will play, and why not if it '
               "won't.",

@@ -52,7 +52,7 @@ class SpeedConsentSheet extends StatelessWidget {
         ),
         const SizedBox(height: DovoSpacing.md),
         const Text(SpeedConsentCopy.body, style: DovoTextStyles.bodySecondary),
-        const SizedBox(height: DovoSpacing.sm),
+        const SizedBox(height: DovoSpacing.xs),
         const Text(SpeedConsentCopy.remembered, style: DovoTextStyles.caption),
         const SizedBox(height: DovoSpacing.lg),
         DovoButton.primary(
