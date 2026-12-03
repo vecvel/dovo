@@ -10,7 +10,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/app/strings/karaoke_strings.dart';
 import 'package:dovo_editor/src/editor/actions/editor_action_registry.dart';
 import 'package:dovo_editor/src/editor/contracts/contracts.dart';
-import 'package:dovo_editor/src/editor/inspector/inspector_rows.dart';
 import 'package:dovo_editor/src/editor/panels/subtitles/karaoke_section.dart';
 import 'package:dovo_editor/src/editor/panels/subtitles_panel.dart';
 import 'package:dovo_editor_core/eval.dart' show isMetricsNeutralHighlight;
@@ -35,7 +34,7 @@ Future<void> _pickMode(KaraokeRig rig, KaraokeMode mode) async {
   await rig.tester.pump();
 }
 
-InspectorColorRow _colorRow(WidgetTester tester, Key k) => tester.widget<InspectorColorRow>(find.byKey(k));
+DovoColorRow _colorRow(WidgetTester tester, Key k) => tester.widget<DovoColorRow>(find.byKey(k));
 
 void main() {
   testKaraoke('the track menu offers Karaoke…, Remove all emojis… and Review emojis… with the flag on', (tester) async {
@@ -207,7 +206,7 @@ void main() {
     expect(rig.data(Kr.locked).karaoke.mode, KaraokeMode.off);
     expect(rig.entries, before);
     expect(_colorRow(tester, KaraokeSectionKeys.color).enabled, isFalse);
-    expect(tester.widget<InspectorToggleRow>(find.descendant(of: key(KaraokeSectionKeys.background), matching: find.byType(InspectorToggleRow))).onChanged,
+    expect(tester.widget<DovoToggleRow>(find.descendant(of: key(KaraokeSectionKeys.background), matching: find.byType(DovoToggleRow))).onChanged,
         isNull);
   });
 

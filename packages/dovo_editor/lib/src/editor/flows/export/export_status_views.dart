@@ -13,7 +13,6 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import '../../../app/editor_messages.dart';
 import '../../../app/strings/export_strings.dart';
 import '../../state/editor_state.dart' show ExportFailed, ExportFailureKind;
-import '../flow_text.dart';
 import 'export_controller.dart';
 
 /// Icon tile, title and detail of a state.
@@ -44,8 +43,8 @@ class ExportStatusHeader extends StatelessWidget {
           leading: spinner
               ? const SizedBox(width: 40, height: 40, child: Center(child: DovoSpinner(size: 24, semanticLabel: 'Working')))
               : ExcludeSemantics(child: DovoIconTile(icon ?? DovoIcons.share, color: color, size: 40)),
-          title: Text(title, style: FlowText.headline),
-          message: detail == null ? null : Text(detail!, style: FlowText.caption.copyWith(color: DovoColors.textSecondary)),
+          title: Text(title, style: DovoFlowText.headline),
+          message: detail == null ? null : Text(detail!, style: DovoFlowText.caption.copyWith(color: DovoColors.textSecondary)),
         ),
       );
 }
@@ -158,7 +157,7 @@ class ExportNoticeView extends StatelessWidget {
           ),
           if (state.explainNotifications) ...[
             const SizedBox(height: DovoSpacing.md),
-            Text(ExportStrings.backgroundCopy(state.kind), style: FlowText.secondary),
+            Text(ExportStrings.backgroundCopy(state.kind), style: DovoFlowText.secondary),
           ],
           _gap,
           DovoButtonBar(children: [
@@ -191,7 +190,7 @@ class ExportWarningsView extends StatelessWidget {
           for (final w in state.warnings)
             Padding(
               padding: const EdgeInsets.only(top: DovoSpacing.sm),
-              child: Text(ExportStrings.warning(w.code), key: ValueKey('export-warning-${w.code}'), style: FlowText.body),
+              child: Text(ExportStrings.warning(w.code), key: ValueKey('export-warning-${w.code}'), style: DovoFlowText.body),
             ),
           _gap,
           DovoButtonBar(children: [
@@ -265,16 +264,16 @@ class ExportRunningView extends StatelessWidget {
           container: true,
           label: '${ExportStrings.progressLabel} ${ExportStrings.percent(state.fraction)}',
           child: ExcludeSemantics(
-            child: Text(ExportStrings.percent(state.fraction), key: const ValueKey('export-percent'), style: FlowText.big),
+            child: Text(ExportStrings.percent(state.fraction), key: const ValueKey('export-percent'), style: DovoFlowText.big),
           ),
         ),
         const SizedBox(height: DovoSpacing.sm),
         DovoProgressBar(value: state.fraction, height: 8, semanticLabel: ExportStrings.progressLabel),
         const SizedBox(height: DovoSpacing.sm),
-        Text(ExportStrings.phaseLabel(state.phase), key: const ValueKey('export-phase'), style: FlowText.headline),
+        Text(ExportStrings.phaseLabel(state.phase), key: const ValueKey('export-phase'), style: DovoFlowText.headline),
         if (eta != null) ...[
           const SizedBox(height: 2),
-          Text(ExportStrings.eta(eta), key: const ValueKey('export-eta'), style: FlowText.secondary),
+          Text(ExportStrings.eta(eta), key: const ValueKey('export-eta'), style: DovoFlowText.secondary),
         ],
         const SizedBox(height: DovoSpacing.md),
         Row(
@@ -282,14 +281,14 @@ class ExportRunningView extends StatelessWidget {
           children: [
             const Padding(padding: EdgeInsets.only(top: 1), child: DovoIcon(DovoIcons.info, size: 16, color: DovoColors.textSecondary)),
             const SizedBox(width: DovoSpacing.sm),
-            Expanded(child: Text(note, key: const ValueKey('export-background-copy'), style: FlowText.caption.copyWith(color: DovoColors.textSecondary))),
+            Expanded(child: Text(note, key: const ValueKey('export-background-copy'), style: DovoFlowText.caption.copyWith(color: DovoColors.textSecondary))),
           ],
         ),
         for (final w in state.warnings)
           if (w.code != 'backgroundPauses' && !exportBlockingWarnings.contains(w.code))
             Padding(
               padding: const EdgeInsets.only(top: DovoSpacing.xs),
-              child: Text(ExportStrings.warning(w.code), style: FlowText.caption),
+              child: Text(ExportStrings.warning(w.code), style: DovoFlowText.caption),
             ),
         _gap,
         DovoButtonBar(children: [
@@ -405,12 +404,12 @@ class ExportCompletedView extends StatelessWidget {
         ),
         if (state.handoff == ExportHandoffStatus.notSaved) ...[
           const SizedBox(height: DovoSpacing.sm),
-          Text(ExportStrings.notSavedYet, key: const ValueKey('export-not-saved'), style: FlowText.secondary),
+          Text(ExportStrings.notSavedYet, key: const ValueKey('export-not-saved'), style: DovoFlowText.secondary),
         ],
         if (failureMessage != null) ...[
           const SizedBox(height: DovoSpacing.sm),
-          Text(failureMessage.title, key: const ValueKey('export-handoff-failure'), style: FlowText.body),
-          if (failureMessage.detail != null) Text(failureMessage.detail!, style: FlowText.caption.copyWith(color: DovoColors.textSecondary)),
+          Text(failureMessage.title, key: const ValueKey('export-handoff-failure'), style: DovoFlowText.body),
+          if (failureMessage.detail != null) Text(failureMessage.detail!, style: DovoFlowText.caption.copyWith(color: DovoColors.textSecondary)),
         ],
         if (state.keptCopyName != null) ...[
           const SizedBox(height: DovoSpacing.sm),
@@ -422,7 +421,7 @@ class ExportCompletedView extends StatelessWidget {
         ],
         if (state.sideFiles.isNotEmpty) ...[
           const SizedBox(height: DovoSpacing.md),
-          Text(ExportStrings.captionFiles, style: FlowText.section),
+          Text(ExportStrings.captionFiles, style: DovoFlowText.section),
           const SizedBox(height: DovoSpacing.xs),
           for (final (i, f) in state.sideFiles.indexed)
             Padding(
@@ -486,7 +485,7 @@ class _InfoLine extends StatelessWidget {
         children: [
           Padding(padding: const EdgeInsets.only(top: 1), child: DovoIcon(icon, size: 16, color: DovoColors.textSecondary)),
           const SizedBox(width: DovoSpacing.sm),
-          Expanded(child: Text(text, style: FlowText.caption.copyWith(color: DovoColors.textSecondary))),
+          Expanded(child: Text(text, style: DovoFlowText.caption.copyWith(color: DovoColors.textSecondary))),
         ],
       );
 }
@@ -586,7 +585,7 @@ class ExportFinishedAwayView extends StatelessWidget {
         ),
         if (state.failed) ...[
           const SizedBox(height: DovoSpacing.sm),
-          Text(editorFailureMessage(const ExportFailed(ExportFailureKind.destinationDenied)).title, style: FlowText.body),
+          Text(editorFailureMessage(const ExportFailed(ExportFailureKind.destinationDenied)).title, style: DovoFlowText.body),
         ],
         _gap,
         DovoButtonBar(children: [

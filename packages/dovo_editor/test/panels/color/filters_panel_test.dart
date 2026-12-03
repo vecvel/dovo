@@ -13,7 +13,6 @@ import 'package:dovo_editor/src/app/editor_providers.dart';
 import 'package:dovo_editor/src/app/strings/color_strings.dart';
 import 'package:dovo_editor/src/editor/contracts/inspector_routes.dart';
 import 'package:dovo_editor/src/editor/inspector/inspector_header.dart';
-import 'package:dovo_editor/src/editor/inspector/inspector_rows.dart';
 import 'package:dovo_editor/src/editor/inspector/keyframe_toggle.dart';
 import 'package:dovo_editor/src/editor/panels/filters_panel.dart';
 import 'package:dovo_editor_core/model.dart';
@@ -45,7 +44,7 @@ Finder tile(String key) => find.byKey(ValueKey<String>(key));
 
 Finder get importButton => find.byKey(const ValueKey<String>('lut.import'));
 
-Finder get intensityRow => find.widgetWithText(InspectorSliderRow, 'Intensity');
+Finder get intensityRow => find.widgetWithText(DovoSliderRow, 'Intensity');
 
 Finder get looksCarousel => find.byKey(const ValueKey<String>('looks.carousel'));
 
@@ -148,7 +147,7 @@ void main() {
 
     testWidgets('the intensity slider writes look.intensity and survives switching looks', (tester) async {
       final rig = await pumpFilters(tester, project: withVisuals({ColorIds.a: const VisualProps(look: BuiltinLook('warm'))}));
-      final row = tester.widget<InspectorSliderRow>(intensityRow);
+      final row = tester.widget<DovoSliderRow>(intensityRow);
       expect((row.min, row.max, row.defaultValue, row.displayScale, row.unit), (0, 1, 1, 100, '%'));
       expect(find.descendant(of: intensityRow, matching: find.byType(KeyframeToggle)), findsNothing, reason: 'not keyframable in v1');
       final slider = find.descendant(of: intensityRow, matching: find.byType(DovoSlider));

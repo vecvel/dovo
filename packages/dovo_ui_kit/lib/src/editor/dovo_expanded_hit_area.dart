@@ -1,6 +1,6 @@
 // OWNER: FIX-A11Y
 //
-// ExpandedHitArea (ARCH §17.9 "touch targets ≥ 44×44", QA-08 FIX-UX-11-1, FIX-UX-14): gives a
+// DovoExpandedHitArea (ARCH §17.9 "touch targets ≥ 44×44", QA-08 FIX-UX-11-1, FIX-UX-14): gives a
 // control that is laid out smaller than the minimum tap target a 44×44 hit area and screen-reader
 // frame without growing its layout. A 32 px text lane keeps its 32 px header, a 40 px transport
 // bar keeps its height; the button under it answers taps up to [minSize] around its centre.
@@ -18,13 +18,14 @@ import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
-import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoSpacing;
+
+import '../theme/dovo_tokens.dart';
 
 /// Expands the hit area and the semantics frame of [child] to at least [minSize] (centred),
 /// without changing its layout.
-class ExpandedHitArea extends SingleChildRenderObjectWidget {
+class DovoExpandedHitArea extends SingleChildRenderObjectWidget {
   /// Creates the area.
-  const ExpandedHitArea({
+  const DovoExpandedHitArea({
     super.key,
     required Widget super.child,
     this.minSize = const Size.square(DovoSpacing.minTapTarget),
@@ -38,20 +39,20 @@ class ExpandedHitArea extends SingleChildRenderObjectWidget {
   final bool enabled;
 
   @override
-  RenderExpandedHitArea createRenderObject(BuildContext context) => RenderExpandedHitArea(minSize: minSize, enabled: enabled);
+  RenderDovoDovoExpandedHitArea createRenderObject(BuildContext context) => RenderDovoDovoExpandedHitArea(minSize: minSize, enabled: enabled);
 
   @override
-  void updateRenderObject(BuildContext context, RenderExpandedHitArea renderObject) {
+  void updateRenderObject(BuildContext context, RenderDovoDovoExpandedHitArea renderObject) {
     renderObject
       ..minSize = minSize
       ..enabled = enabled;
   }
 }
 
-/// Render object of [ExpandedHitArea].
-class RenderExpandedHitArea extends RenderProxyBox {
+/// Render object of [DovoExpandedHitArea].
+class RenderDovoDovoExpandedHitArea extends RenderProxyBox {
   /// Creates the render object.
-  RenderExpandedHitArea({required Size minSize, bool enabled = true})
+  RenderDovoDovoExpandedHitArea({required Size minSize, bool enabled = true})
       : _minSize = minSize,
         _enabled = enabled;
 

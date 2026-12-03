@@ -280,7 +280,7 @@ class KaraokeSectionState extends ConsumerState<KaraokeSection> {
   Widget _color(String key, Key widgetKey, {required String label, required int argb, required bool ready, required bool opacity, required EditCommand Function(int c) command}) {
     final s = _session(key);
     int value(Color c) => opacity ? c.toARGB32() : (c.toARGB32() | 0xFF000000);
-    return InspectorColorRow(
+    return DovoColorRow(
       key: widgetKey,
       label: label,
       color: _liveColors[key] ?? Color(opacity ? argb : (argb | 0xFF000000)),
@@ -391,7 +391,7 @@ class KaraokeSectionState extends ConsumerState<KaraokeSection> {
           if (lane.locked) const PanelNotice(KaraokeStrings.locked, key: KaraokeSectionKeys.locked, color: DovoColors.textSecondary),
           KeyedSubtree(
             key: KaraokeSectionKeys.mode,
-            child: InspectorChoiceRow<KaraokeMode>(
+            child: DovoChoiceRow<KaraokeMode>(
               label: KaraokeStrings.mode,
               value: k.mode,
               enabled: ready,
@@ -411,7 +411,7 @@ class KaraokeSectionState extends ConsumerState<KaraokeSection> {
               command: (c) => _set(KaraokeEdits.highlightColor(k, c))),
           KeyedSubtree(
             key: KaraokeSectionKeys.background,
-            child: InspectorToggleRow(
+            child: DovoToggleRow(
               label: KaraokeStrings.glyphBackground,
               value: bg.hasValue,
               onChanged: ready ? (v) => _apply(_set(KaraokeEdits.glyphBackground(k, v ? KaraokeEdits.defaultGlyphBackground : null))) : null,
@@ -426,7 +426,7 @@ class KaraokeSectionState extends ConsumerState<KaraokeSection> {
                 command: (c) => _set(KaraokeEdits.glyphBackground(k, c))),
           KeyedSubtree(
             key: KaraokeSectionKeys.outline,
-            child: InspectorToggleRow(
+            child: DovoToggleRow(
               label: KaraokeStrings.outlineColor,
               subtitle: hasTrackOutline ? null : KaraokeStrings.outlineNeedsStyle,
               value: hasTrackOutline && outline.hasValue,

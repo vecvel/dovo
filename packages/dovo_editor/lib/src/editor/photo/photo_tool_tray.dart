@@ -12,11 +12,8 @@
 //   the ticket that builds it (VED-06 Tone, VED-07 HSL, VED-08 Curves, VED-09 Crop, VED-10 Masks,
 //   VED-11 Text, VED-12 Presets, VED-26 Beauty), one `// EXTENDED: <ticket>` line each. Tests and
 //   the app root may replace the map through [photoToolPanelsProvider].
-// * Layout: the kit-style [ToolTile]s of the timeline strip (UX-16) at [PhotoToolTray.height]. When
-//   every tile fits they sit centred in one row (no sparse list on wide screens); otherwise the row
-//   scrolls horizontally, clipped to the tray. Only the open tool carries a fill; no hover or press
-//   effect (owner rule). Tiles are at least 44 px tall and carry their full name as the semantics
-//   label.
+// * Layout: the kit's DovoToolTray (the tool tiles of the timeline strip, centred when they fit,
+//   else scrolling). Only the open tool carries a fill; no hover or press effect (owner rule).
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,7 +23,6 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import '../../app/editor_launcher.dart' show PhotoEditorSession;
 import '../../app/flags_v12.dart';
 import '../contracts/tool_ids.dart';
-import '../toolbar/tool_tile.dart';
 
 /// Builds the panel of one photo tool for the open [session] (the slot a later ticket fills).
 ///
@@ -150,21 +146,12 @@ final class PhotoToolGate {
   String toString() => 'PhotoToolGate(beauty: $beauty, supported: $editorSupported, unsupported: ${unsupported.map((t) => t.name).join(',')})';
 }
 
-/// The bottom tool tray of Still Photo Mode.
+/// The bottom tool tray of Still Photo Mode, on the kit's DovoToolTray.
 ///
 /// See ARCH v1.2 §6.1, VED plan §6.1.
 class PhotoToolTray extends StatelessWidget {
   /// Creates the tray of [tools]; [selected] is the open tool.
   const PhotoToolTray({super.key, required this.tools, required this.selected, required this.onSelect});
-
-  /// Height of the tray (tiles are this tall minus the vertical padding, ≥ 44 px).
-  static const double height = 64;
-
-  /// Vertical padding around the tiles.
-  static const double verticalPadding = 4;
-
-  /// Space between tiles.
-  static const double gap = 2;
 
   /// The tools shown, in tray order.
   final List<PhotoToolId> tools;
@@ -180,60 +167,21 @@ class PhotoToolTray extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (tools.isEmpty) return const SizedBox.shrink();
-    final textScaler = MediaQuery.textScalerOf(context);
-    const tileHeight = height - 2 * verticalPadding;
-    final widths = [for (final tool in tools) ToolTile.widthFor(PhotoToolMeta.label(tool), textScaler)];
-    final total = widths.fold<double>(0, (a, b) => a + b) + gap * (tools.length - 1);
-    final tiles = [
-      for (var i = 0; i < tools.length; i++)
-        Padding(
-          padding: EdgeInsets.only(left: i == 0 ? 0 : gap),
-          child: ToolTile(
-            key: tileKey(tools[i]),
-            height: tileHeight,
-            width: widths[i],
-            data: ToolTileData(
-              key: 'photo.${tools[i].name}',
-              label: PhotoToolMeta.label(tools[i]),
-              tooltip: PhotoToolMeta.semanticLabel(tools[i]),
-              icon: PhotoToolMeta.icon(tools[i]),
-              selected: selected == tools[i],
-              onTap: () => onSelect(tools[i]),
-            ),
+    return DovoToolTray(
+      semanticLabel: PhotoTrayStrings.trayLabel,
+      scrollKey: const ValueKey('photo.tray.scroll'),
+      tileKey: (tile) => ValueKey(tile.key),
+      tools: [
+        for (final tool in tools)
+          DovoToolTileData(
+            key: tileKey(tool).value,
+            label: PhotoToolMeta.label(tool),
+            tooltip: PhotoToolMeta.semanticLabel(tool),
+            icon: PhotoToolMeta.icon(tool),
+            selected: selected == tool,
+            onTap: () => onSelect(tool),
           ),
-        ),
-    ];
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      label: PhotoTrayStrings.trayLabel,
-      child: DecoratedBox(
-        decoration: const BoxDecoration(
-          color: DovoColors.background,
-          border: Border(top: DovoBorders.subtle),
-        ),
-        child: SizedBox(
-          height: height,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              const side = DovoSpacing.sm;
-              final fits = total + 2 * side <= constraints.maxWidth;
-              if (fits) {
-                return Center(child: Row(mainAxisSize: MainAxisSize.min, children: tiles));
-              }
-              return ClipRect(
-                child: SingleChildScrollView(
-                  key: const ValueKey('photo.tray.scroll'),
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: side, vertical: verticalPadding),
-                  child: Row(children: tiles),
-                ),
-              );
-            },
-          ),
-        ),
-      ),
+      ],
     );
   }
 }

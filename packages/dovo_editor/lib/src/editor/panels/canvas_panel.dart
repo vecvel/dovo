@@ -33,7 +33,6 @@ import '../../app/strings/project_strings.dart';
 import '../contracts/inspector_routes.dart';
 import '../editor_scope.dart';
 import '../inspector/inspector_rows.dart';
-import '../inspector/inspector_scroll_end.dart';
 import '../state/editor_controller.dart';
 import '../state/editor_state.dart';
 import 'transform_panel.dart' show PanelNotice;
@@ -299,7 +298,7 @@ class _CanvasPanelState extends ConsumerState<CanvasPanel> {
                 ),
                 const SizedBox(height: DovoSpacing.sm),
                 if (background is SolidBackground)
-                  InspectorColorRow(
+                  DovoColorRow(
                     key: const ValueKey<String>('canvas.background.color'),
                     label: ProjectStrings.backgroundColorLabel,
                     color: Color(background.color | 0xFF000000),
@@ -309,7 +308,7 @@ class _CanvasPanelState extends ConsumerState<CanvasPanel> {
                     onChangeEnd: (_) => _colorSession().end(),
                   )
                 else if (background is BlurOfMainBackground) ...[
-                  InspectorSliderRow(
+                  DovoSliderRow(
                     key: const ValueKey<String>('canvas.background.blur'),
                     label: ProjectStrings.blurAmount,
                     value: background.radius,
@@ -342,7 +341,7 @@ class _CanvasPanelState extends ConsumerState<CanvasPanel> {
             ),
           ),
         ),
-        const InspectorScrollEnd(),
+        const DovoPanelScrollEnd(),
       ],
     );
   }

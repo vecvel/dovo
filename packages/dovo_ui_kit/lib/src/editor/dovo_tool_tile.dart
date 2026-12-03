@@ -1,30 +1,37 @@
 // OWNER: UX-16
 //
-// ToolTile (ux.md §9.2): one tile of the tool strip, the rail or a tool pane: icon over a one-line
-// label, or the icon alone at ladder step 3 (`iconOnlyTools`, labels move to the tooltip and
-// semantics).
+// One tile of an editor's tool strip, rail, grid or tray: icon over a one-line label, or the icon
+// alone (labels move to the tooltip and semantics).
 //
-// * Width `clamp(measuredLabel + 16, 64, 112)` measured at the current text scale (ux.md §6.7 rule
-//   3); icon-only tiles are 52 wide. The strip scrolls and never wraps. A tile given a narrower
-//   width (the 76 px rail) scales its label down to fit: full names, never an ellipsis.
-// * Every tile carries its full name (plus the shortcut) as the tooltip, shown on a pointer hover
-//   through DovoPressable's hover path, also when the label is visible.
-// * A disabled tile stays visible at 40 % opacity and stays tappable: the tap explains why it is
-//   disabled (the toolbar shows the registry's reason in a toast). Semantics: button + label + hint
-//   (the reason when disabled, else the shortcut).
-// * Standard rounded corners (DovoRadius.control): tiles carry text, so they are never fully round.
+// * Width `clamp(measuredLabel + 16, 64, 112)` measured at the current text scale; icon-only tiles
+//   are 52 wide. A tile given a narrower width scales its label down to fit: full names, never an
+//   ellipsis.
+// * Every tile carries its full name (plus the shortcut) as the tooltip, shown on a pointer hover,
+//   also when the label is visible.
+// * A disabled tile stays visible at 40 % opacity and stays tappable, so the tap can explain why it
+//   is disabled. Semantics: button + label + hint (the reason when disabled, else the shortcut).
+// * Standard rounded corners: tiles carry text, so they are never fully round. No hover or press
+//   fill; only the active tool carries one.
 
 import 'package:flutter/widgets.dart';
-import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
-import '../layout/priority_row_planner.dart' show measureTextWidth;
-import 'toolbar_strings.dart';
+import '../components/dovo_pressable.dart';
+import '../icons/dovo_icon.dart';
+import '../theme/dovo_theme.dart';
+import '../theme/dovo_tokens.dart';
+import 'dovo_text_width.dart';
 
-/// What a tile shows and does.
+/// Copy of the editor chrome.
+abstract final class DovoEditorStrings {
+  /// Tile semantics hint of an enabled tool with a shortcut ("Shortcut S").
+  static String shortcutHint(String shortcut) => 'Shortcut $shortcut';
+}
+
+/// What a tool tile shows and does.
 @immutable
-final class ToolTileData {
+final class DovoToolTileData {
   /// Creates the data.
-  const ToolTileData({
+  const DovoToolTileData({
     required this.key,
     required this.label,
     required this.icon,
@@ -65,7 +72,7 @@ final class ToolTileData {
 
   @override
   bool operator ==(Object other) =>
-      other is ToolTileData &&
+      other is DovoToolTileData &&
       other.key == key &&
       other.label == label &&
       other.icon == icon &&
@@ -79,16 +86,16 @@ final class ToolTileData {
   int get hashCode => Object.hash(key, label, icon, enabled, selected, tooltip, reason, shortcut);
 
   @override
-  String toString() => 'ToolTileData($key, enabled: $enabled${reason == null ? '' : ', $reason'})';
+  String toString() => 'DovoToolTileData($key, enabled: $enabled${reason == null ? '' : ', $reason'})';
 }
 
-/// One tool tile (ux.md §9.2).
-class ToolTile extends StatelessWidget {
+/// One tool tile.
+class DovoToolTile extends StatelessWidget {
   /// Creates a tile [height] tall; [width] defaults to [widthFor].
-  const ToolTile({super.key, required this.data, required this.height, this.width, this.iconOnly = false});
+  const DovoToolTile({super.key, required this.data, required this.height, this.width, this.iconOnly = false});
 
   /// What it shows.
-  final ToolTileData data;
+  final DovoToolTileData data;
 
   /// Height.
   final double height;
@@ -96,7 +103,7 @@ class ToolTile extends StatelessWidget {
   /// Width, or null for [widthFor].
   final double? width;
 
-  /// Icon only (ladder step 3).
+  /// Icon only.
   final bool iconOnly;
 
   /// Smallest tile width.
@@ -117,7 +124,7 @@ class ToolTile extends StatelessWidget {
   /// Label style (Figtree).
   static final TextStyle labelStyle = DovoTextStyles.micro.copyWith(fontFamily: DovoFonts.family, height: 1.2);
 
-  /// Width of a tile labelled [label] at [textScaler] (ux.md §6.7 rule 3).
+  /// Width of a tile labelled [label] at [textScaler].
   static double widthFor(String label, TextScaler textScaler, {bool iconOnly = false}) {
     if (iconOnly) return iconOnlyWidth;
     return (measureTextWidth(label, labelStyle, textScaler: textScaler) + 16).clamp(minWidth, maxWidth).ceilToDouble();
@@ -131,18 +138,16 @@ class ToolTile extends StatelessWidget {
     // The label shows only when it fits under the icon with 6 px padding above and below.
     final showLabel = !iconOnly && height >= iconSize + 4 + labelHeight + 12;
     final fg = data.selected ? DovoColors.primaryLight : DovoColors.textSecondary;
-    final hint = data.reason ?? (data.shortcut == null ? null : ToolbarStrings.shortcutHint(data.shortcut!));
+    final hint = data.reason ?? (data.shortcut == null ? null : DovoEditorStrings.shortcutHint(data.shortcut!));
     final tooltip = data.tooltip ?? data.label;
 
     final tile = DovoPressable.builder(
       onTap: data.onTap,
       selected: data.selected,
       semanticLabel: data.label,
-      // Always the full name (and shortcut): on a pointer hover the kit's pressable shows it after
-      // the theme's wait, also when the label is visible (QA-01 step 4: the rail showed none).
+      // Always the full name (and shortcut), also when the label is visible.
       tooltip: tooltip,
       builder: (context, state) {
-        // Owner rule: no hover or press fill; only the active tool carries a fill.
         final fill = data.selected ? DovoColors.primaryTonal : const Color(0x00000000);
         return Container(
           width: w,
@@ -161,8 +166,7 @@ class ToolTile extends StatelessWidget {
                 DovoIcon(data.icon, size: iconSize, color: fg),
                 if (showLabel) ...[
                   const SizedBox(height: 4),
-                  // The full name always shows: a label wider than the tile (the fixed-width rail at
-                  // large text scales, "Transitions" at 1.35) scales down to fit, never ellipsizes.
+                  // A label wider than the tile scales down to fit, never ellipsizes.
                   ExcludeSemantics(
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
