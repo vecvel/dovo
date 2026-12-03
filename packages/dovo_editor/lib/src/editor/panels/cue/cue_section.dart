@@ -26,7 +26,6 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import '../../../app/editor_providers.dart';
 import '../../../app/strings/rich_text_strings.dart';
 import '../../editor_scope.dart';
-import '../../inspector/inspector_rows.dart' show InspectorChoiceRow, InspectorToggleRow;
 import '../transcript/timing_tools.dart' show TimingTools;
 import '../transcript/transcript_row.dart' show transcriptTimestamp;
 import '../transform_panel.dart' show PanelNotice;
@@ -203,7 +202,7 @@ class CueSection extends ConsumerWidget {
         cueGroupTitle(RichTextStrings.timing),
         TimingTools(key: CueSectionKeys.row('timing'), track: track.id, cue: c.id),
         cueGroupTitle(RichTextStrings.track),
-        InspectorChoiceRow<SpeakerDisplay>(
+        DovoChoiceRow<SpeakerDisplay>(
           key: CueSectionKeys.row('speakerDisplay'),
           label: RichTextStrings.speakerDisplay,
           value: data.speakerDisplay,
@@ -213,7 +212,7 @@ class CueSection extends ConsumerWidget {
             if (d != data.speakerDisplay) editor.apply(SetSpeakerDisplay(track.id, d));
           },
         ),
-        InspectorToggleRow(
+        DovoToggleRow(
           key: CueSectionKeys.row('emotionStyles'),
           label: RichTextStrings.emotionStyles,
           subtitle: RichTextStrings.emotionStylesHint,

@@ -16,7 +16,6 @@ import 'package:dovo_editor_core/ops.dart' show SetCuePlacement;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../../app/strings/rich_text_strings.dart';
-import '../../inspector/inspector_rows.dart' show InspectorChoiceRow;
 import '../transform_panel.dart' show PanelNotice;
 import 'cue_override_rows.dart';
 
@@ -143,7 +142,7 @@ class _CuePlacementRowsState extends ConsumerState<CuePlacementRows> with CueSec
           ),
           const PanelNotice(RichTextStrings.dragHint, color: DovoColors.textSecondary),
         ],
-        InspectorChoiceRow<int>(
+        DovoChoiceRow<int>(
           key: CueSectionKeys.row('align'),
           label: RichTextStrings.alignment,
           value: cueAlignChoices.indexOf(placement?.align),

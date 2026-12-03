@@ -43,7 +43,6 @@ import '../contracts/inspector_routes.dart';
 import '../editor_scope.dart';
 import '../inspector/inspector_header.dart';
 import '../inspector/inspector_rows.dart';
-import '../inspector/inspector_scroll_end.dart';
 import '../state/default_plan_compiler.dart' show BundledLookFiles, readVlutTableSize;
 import '../state/editor_controller.dart';
 
@@ -607,7 +606,7 @@ class _FiltersPanelState extends ConsumerState<FiltersPanel> {
               const SizedBox(height: DovoSpacing.lg),
             ]),
           ),
-          const InspectorScrollEnd(),
+          const DovoPanelScrollEnd(),
         ],
       ),
     );

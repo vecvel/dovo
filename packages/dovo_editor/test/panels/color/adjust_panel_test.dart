@@ -13,7 +13,6 @@ import 'package:dovo_editor/src/app/editor_providers.dart';
 import 'package:dovo_editor/src/app/strings/color_strings.dart';
 import 'package:dovo_editor/src/editor/contracts/inspector_routes.dart';
 import 'package:dovo_editor/src/editor/inspector/inspector_header.dart';
-import 'package:dovo_editor/src/editor/inspector/inspector_rows.dart';
 import 'package:dovo_editor/src/editor/inspector/keyframe_toggle.dart';
 import 'package:dovo_editor/src/editor/panels/adjust_panel.dart';
 import 'package:dovo_editor_core/model.dart';
@@ -24,7 +23,7 @@ import '../../support/support.dart';
 import 'color_rig.dart';
 import '../../support/tooltip_finder.dart';
 
-Finder row(String label) => find.widgetWithText(InspectorSliderRow, label);
+Finder row(String label) => find.widgetWithText(DovoSliderRow, label);
 
 Finder slider(String label) => find.descendant(of: row(label), matching: find.byType(DovoSlider));
 
@@ -83,20 +82,20 @@ void main() {
   group('sections and rows (ux.md §10.6)', () {
     testWidgets('Light, Color and Detail list the rows of the spec with the metadata ranges', (tester) async {
       await pumpAdjust(tester);
-      List<String> labels() => tester.widgetList<InspectorSliderRow>(find.byType(InspectorSliderRow)).map((r) => r.label).toList();
+      List<String> labels() => tester.widgetList<DovoSliderRow>(find.byType(DovoSliderRow)).map((r) => r.label).toList();
       expect(labels(), ['Exposure', 'Brightness', 'Contrast', 'Highlights', 'Shadows']);
-      for (final r in tester.widgetList<InspectorSliderRow>(find.byType(InspectorSliderRow))) {
+      for (final r in tester.widgetList<DovoSliderRow>(find.byType(DovoSliderRow))) {
         expect((r.min, r.max, r.defaultValue, r.displayScale), (-1, 1, 0, 100), reason: r.label);
-        expect(find.descendant(of: find.widgetWithText(InspectorSliderRow, r.label), matching: find.byType(PropertyKeyframeToggle)), findsOneWidget);
+        expect(find.descendant(of: find.widgetWithText(DovoSliderRow, r.label), matching: find.byType(PropertyKeyframeToggle)), findsOneWidget);
       }
       await section(tester, 'Color');
       expect(labels(), ['Saturation', 'Temperature', 'Tint']);
-      for (final r in tester.widgetList<InspectorSliderRow>(find.byType(InspectorSliderRow))) {
+      for (final r in tester.widgetList<DovoSliderRow>(find.byType(DovoSliderRow))) {
         expect((r.min, r.max, r.defaultValue), (-1, 1, 0), reason: r.label);
       }
       await section(tester, 'Detail');
       expect(labels(), ['Sharpness', 'Blur', 'Vignette', 'Opacity']);
-      final byLabel = {for (final r in tester.widgetList<InspectorSliderRow>(find.byType(InspectorSliderRow))) r.label: r};
+      final byLabel = {for (final r in tester.widgetList<DovoSliderRow>(find.byType(DovoSliderRow))) r.label: r};
       expect((byLabel['Sharpness']!.min, byLabel['Sharpness']!.max, byLabel['Sharpness']!.defaultValue), (0, 1, 0));
       expect((byLabel['Opacity']!.min, byLabel['Opacity']!.max, byLabel['Opacity']!.defaultValue), (0, 1, 1));
       expect(valueText('Opacity', '100%'), findsOneWidget);
@@ -208,7 +207,7 @@ void main() {
       expect(KeyframeOps.isAnimated(clip.keyframes, PropertyKeys.contrast), isFalse, reason: 'keyed adjustments are neutral too');
       expect(rig.engine.log.calls.where((c) => c == 'preview.setTransient').length, greaterThan(transients),
           reason: 'the preview shows it through a transient');
-      expect(tester.widget<CompareButton>(find.byType(CompareButton)).active, isTrue);
+      expect(tester.widget<DovoCompareButton>(find.byType(DovoCompareButton)).active, isTrue);
       await g.up();
       await tester.pump();
       await tester.pump();
@@ -216,16 +215,16 @@ void main() {
       expect(rig.project, before);
       expect(rig.visual(ColorIds.a), graded);
       expect(rig.entries, 0, reason: 'the comparison never reaches history');
-      expect(tester.widget<CompareButton>(find.byType(CompareButton)).active, isFalse);
+      expect(tester.widget<DovoCompareButton>(find.byType(DovoCompareButton)).active, isFalse);
     });
 
     testWidgets('the active compare button keeps the neutral hairline; only its icon turns primary', (tester) async {
       await pumpAdjust(tester, project: withVisuals({ColorIds.a: graded}));
-      BoxDecoration deco() => tester.widget<Container>(compare).decoration! as BoxDecoration;
+      BoxDecoration deco() => tester.widget<Container>(find.descendant(of: compare, matching: find.byType(Container))).decoration! as BoxDecoration;
       expect(deco().border, const Border.fromBorderSide(DovoBorders.hairline));
       final g = await tester.startGesture(tester.getCenter(compare));
       await tester.pump();
-      expect(tester.widget<CompareButton>(find.byType(CompareButton)).active, isTrue);
+      expect(tester.widget<DovoCompareButton>(find.byType(DovoCompareButton)).active, isTrue);
       expect(deco().border, const Border.fromBorderSide(DovoBorders.hairline), reason: 'no primary outline when active');
       expect(tester.widget<Icon>(find.descendant(of: compare, matching: find.byType(DovoIcon))).color, DovoColors.primaryLight);
       expectNeutralBorders(tester, of: compare);
@@ -440,7 +439,7 @@ void main() {
       await reveal(tester, resetAll);
       expect(tester.widget<DovoButton>(resetAll).onPressed, isNull);
       expect(tester.widget<DovoButton>(applyAll).onPressed, isNull);
-      expect(tester.widget<CompareButton>(find.byType(CompareButton)).enabled, isFalse);
+      expect(tester.widget<DovoCompareButton>(find.byType(DovoCompareButton)).enabled, isFalse);
     });
 
     testWidgets('selecting another clip re-targets the panel and keeps the section', (tester) async {
@@ -475,9 +474,9 @@ void main() {
         expectNoOverflow(tester);
         expectOwnerUiRules(tester);
       }
-      expect(find.byType(CompareButton), findsOneWidget);
-      expectInside(tester, find.byType(CompareButton));
-      expect(tester.getSize(find.byType(CompareButton)).shortestSide, greaterThanOrEqualTo(44));
+      expect(find.byType(DovoCompareButton), findsOneWidget);
+      expectInside(tester, find.byType(DovoCompareButton));
+      expect(tester.getSize(find.byType(DovoCompareButton)).shortestSide, greaterThanOrEqualTo(44));
       await reveal(tester, applyAll);
       await tester.pump();
       expectNoOverflow(tester);

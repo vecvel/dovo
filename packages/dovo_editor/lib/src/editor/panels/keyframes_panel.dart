@@ -13,7 +13,7 @@
 //   and the custom actions "Move one frame earlier" / "Move one frame later".
 // * The selected key opens a card under its property: time with -1 / +1 frame nudges (a MoveKeyframe
 //   each, joined into one history entry while they come less than 500 ms apart), the value in
-//   `InspectorNumberRow`s (SetKeyframeValue), the interpolation ("Linear", read-only in v1), "Jump
+//   `DovoNumberRow`s (SetKeyframeValue), the interpolation ("Linear", read-only in v1), "Jump
 //   here" and "Delete keyframe".
 // * "Animate a property" lists the properties that can be keyframed and adds the first key at the
 //   playhead. The header's keyframe-all toggles a key on every animated property at the playhead;
@@ -43,7 +43,6 @@ import '../contracts/inspector_routes.dart';
 import '../editor_scope.dart';
 import '../inspector/inspector_header.dart';
 import '../inspector/inspector_rows.dart';
-import '../inspector/inspector_scroll_end.dart';
 import '../inspector/keyframe_toggle.dart';
 import '../state/editor_controller.dart';
 
@@ -642,7 +641,7 @@ class _KeyframesBody extends ConsumerWidget {
             ),
           ),
         ),
-        const InspectorScrollEnd(),
+        const DovoPanelScrollEnd(),
       ],
     );
   }
@@ -878,8 +877,8 @@ class _PropertyBlockState extends ConsumerState<_PropertyBlock> {
 
   String _valueText(Object? value) {
     final key = widget.property;
-    final digits = InspectorRows.digitsFor(key.step * key.displayScale);
-    String one(double v) => InspectorRows.format(v, displayScale: key.displayScale, fractionDigits: digits, unit: key.unit);
+    final digits = DovoValueFormat.digitsFor(key.step * key.displayScale);
+    String one(double v) => DovoValueFormat.format(v, displayScale: key.displayScale, fractionDigits: digits, unit: key.unit);
     if (value is Vec2) return '${one(value.x)}, ${one(value.y)}';
     if (value is num) return one(value.toDouble());
     return '';
@@ -1032,14 +1031,14 @@ class _SelectedKeyframe extends StatelessWidget {
     final key = property;
     final value = evaluate<Object?>(item, key, t);
     final scale = key.displayScale;
-    final digits = InspectorRows.digitsFor(key.step * scale);
+    final digits = DovoValueFormat.digitsFor(key.step * scale);
     final step = key.step > 0 ? key.step * scale : math.pow(10, -digits).toDouble();
     final unit = key.unit.isEmpty ? null : key.unit;
     final local = KeyframeCommands.gridLocal(item, rate, t);
     final canBack = editable && _free(-1);
     final canForward = editable && _free(1);
 
-    Widget numberRow(String rowLabel, double v, ValueChanged<double> onChanged) => InspectorNumberRow(
+    Widget numberRow(String rowLabel, double v, ValueChanged<double> onChanged) => DovoNumberRow(
           label: rowLabel,
           value: v * scale,
           min: key.min * scale,

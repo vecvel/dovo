@@ -6,16 +6,15 @@
 // device's capabilities), captions (burn-in per subtitle track, SRT / VTT side files), the
 // destination, "Keep a copy in Dovo", an inline storage problem and the Export button.
 //
-// Custom components only (ARCH §1.3): `DovoChoiceChip`, `DovoSegmentedControl`, `DovoSwitchRow`,
-// `DovoSlider`, `DovoButton`. Text wraps instead of truncating, so nothing overflows from 280 px
-// at a text scale of 1.35.
+// The layout and its cards are the kit's export chrome (`DovoExportLayout`, `DovoExportSummary`,
+// `DovoExportNotice`, `DovoExportOptionRow`); this file gives them the video export's presets,
+// settings and texts.
 
 import 'package:flutter/widgets.dart';
 import 'package:dovo_editor_core/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../../app/strings/export_strings.dart';
-import '../flow_text.dart';
 import 'export_controller.dart';
 import 'export_sheet.dart' show ExportSideFileOptions; // EXTENDED: AIS-21
 
@@ -56,145 +55,84 @@ class ExportSetupView extends StatelessWidget {
       ExportPresetId.custom,
     ];
     final busy = setup.checkingStorage;
-    return Column(
+    final e = setup.resolved.encode;
+    final hardware = setup.limits.hardwareFor(e.codec);
+    final issue = setup.issue;
+    return DovoExportLayout<ExportDestination>(
       key: const ValueKey('export-setup'),
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(ExportStrings.presetsSection, style: FlowText.section),
-        const SizedBox(height: DovoSpacing.sm),
-        DovoChipGroup(
-          children: [
-            for (final id in presets)
-              DovoChoiceChip(
-                key: ValueKey('export-preset-${id.name}'),
-                label: ExportStrings.presetLabel(id),
-                selected: draft.settings.preset == id,
-                onTap: () => controller.selectPreset(id),
-              ),
-          ],
-        ),
-        const SizedBox(height: DovoSpacing.md),
-        _Summary(setup: setup, custom: custom, onEdit: () => controller.selectPreset(ExportPresetId.custom)),
-        for (final notice in setup.resolved.notices) ...[
-          const SizedBox(height: DovoSpacing.sm),
-          _NoticeRow(setup: setup, notice: notice, onChangeAspect: onChangeAspect),
-        ],
-        if (custom) ...[
-          const SizedBox(height: DovoSpacing.lg),
-          _CustomSettings(setup: setup, controller: controller),
-        ],
-        if (setup.subtitleTracks.isNotEmpty) ...[
-          const SizedBox(height: DovoSpacing.lg),
-          _Captions(setup: setup, controller: controller),
-        ],
-        const SizedBox(height: DovoSpacing.lg),
-        Text(ExportStrings.saveToSection, style: FlowText.section),
-        const SizedBox(height: DovoSpacing.sm),
-        DovoSegmentedControl<ExportDestination>(
-          key: const ValueKey('export-destination'),
-          value: draft.destination,
-          options: [
-            DovoOption(value: ExportDestination.photos, label: ExportStrings.photosDestination(platform), icon: DovoIcons.photos),
-            const DovoOption(value: ExportDestination.files, label: ExportStrings.filesDestination, icon: DovoIcons.folder),
-            const DovoOption(value: ExportDestination.share, label: ExportStrings.shareDestination, icon: DovoIcons.share),
-          ],
-          onChanged: controller.setDestination,
-        ),
-        const SizedBox(height: DovoSpacing.xs),
-        DovoSwitchRow(
+      presetsLabel: ExportStrings.presetsSection,
+      presets: [
+        for (final id in presets)
+          DovoExportChoice(
+            key: ValueKey('export-preset-${id.name}'),
+            label: ExportStrings.presetLabel(id),
+            selected: draft.settings.preset == id,
+            onTap: () => controller.selectPreset(id),
+          ),
+      ],
+      summary: DovoExportSummary(
+        text: ExportStrings.summary(width: e.width, height: e.height, fps: e.fps, codec: e.codec, estimatedBytes: setup.resolved.estimatedBytes),
+        textKey: const ValueKey('export-summary'),
+        note: hardware ? ExportStrings.hardwareEncoder : ExportStrings.softwareEncoder,
+        noteIcon: hardware ? DovoIcons.model : DovoIcons.pending,
+        noteKey: const ValueKey('export-encoder-note'),
+        editLabel: custom ? null : ExportStrings.editSettings,
+        editKey: const ValueKey('export-edit'),
+        onEdit: () => controller.selectPreset(ExportPresetId.custom),
+      ),
+      notices: [for (final notice in setup.resolved.notices) _notice(notice)],
+      sections: [
+        if (custom) _CustomSettings(setup: setup, controller: controller),
+        if (setup.subtitleTracks.isNotEmpty) _Captions(setup: setup, controller: controller),
+      ],
+      destinationLabel: ExportStrings.saveToSection,
+      destinationKey: const ValueKey('export-destination'),
+      destination: draft.destination,
+      destinations: [
+        DovoOption(value: ExportDestination.photos, label: ExportStrings.photosDestination(platform), icon: DovoIcons.photos),
+        const DovoOption(value: ExportDestination.files, label: ExportStrings.filesDestination, icon: DovoIcons.folder),
+        const DovoOption(value: ExportDestination.share, label: ExportStrings.shareDestination, icon: DovoIcons.share),
+      ],
+      onDestination: controller.setDestination,
+      toggles: [
+        DovoExportToggle(
           key: const ValueKey('export-keep-copy'),
           title: ExportStrings.keepCopy,
           subtitle: ExportStrings.keepCopyHint,
           value: draft.keepCopy,
           onChanged: controller.setKeepCopy,
         ),
-        if (setup.issue != null) ...[
-          const SizedBox(height: DovoSpacing.md),
-          _StorageIssue(setup: setup, controller: controller),
-        ],
-        const SizedBox(height: DovoSpacing.lg),
-        DovoButton.primary(
-          key: const ValueKey('export-start'),
-          label: ExportStrings.exportButton,
-          icon: DovoIcons.share,
-          expand: true,
-          onPressed: busy ? null : controller.start,
-        ),
       ],
-    );
-  }
-}
-
-class _Summary extends StatelessWidget {
-  const _Summary({required this.setup, required this.custom, required this.onEdit});
-
-  final ExportUiSetup setup;
-  final bool custom;
-  final VoidCallback onEdit;
-
-  @override
-  Widget build(BuildContext context) {
-    final e = setup.resolved.encode;
-    final hardware = setup.limits.hardwareFor(e.codec);
-    return DovoSurface(
-      color: DovoColors.surface,
-      padding: const EdgeInsets.all(DovoSpacing.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            ExportStrings.summary(width: e.width, height: e.height, fps: e.fps, codec: e.codec, estimatedBytes: setup.resolved.estimatedBytes),
-            key: const ValueKey('export-summary'),
-            style: FlowText.headline,
-          ),
-          const SizedBox(height: DovoSpacing.xs),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 1),
-                child: DovoIcon(hardware ? DovoIcons.model : DovoIcons.pending, size: 16, color: DovoColors.textSecondary),
-              ),
-              const SizedBox(width: DovoSpacing.sm),
-              Expanded(
-                child: Text(
-                  hardware ? ExportStrings.hardwareEncoder : ExportStrings.softwareEncoder,
-                  key: const ValueKey('export-encoder-note'),
-                  style: FlowText.caption.copyWith(color: DovoColors.textSecondary),
+      issue: issue == null
+          ? null
+          : DovoExportNotice(
+              key: const ValueKey('export-storage-issue'),
+              kind: DovoExportNoticeKind.problem,
+              icon: DovoIcons.storageWarning,
+              text: ExportStrings.lowStorage(issue.neededBytes),
+              detail: ExportStrings.lowStorageFree(issue.freeBytes),
+              actions: [
+                DovoExportNoticeAction(
+                  key: const ValueKey('export-lower-resolution'),
+                  label: ExportStrings.lowerResolution,
+                  onPressed: controller.lowerResolution,
                 ),
-              ),
-            ],
-          ),
-          if (!custom) ...[
-            const SizedBox(height: DovoSpacing.sm),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: DovoButton.ghost(
-                key: const ValueKey('export-edit'),
-                label: ExportStrings.editSettings,
-                icon: DovoIcons.adjust,
-                size: DovoButtonSize.sm,
-                onPressed: onEdit,
-              ),
+                if (controller.canFreeUpSpace)
+                  DovoExportNoticeAction(
+                    key: const ValueKey('export-free-up-space'),
+                    label: ExportStrings.freeUpSpace,
+                    onPressed: controller.freeUpSpace,
+                  ),
+              ],
             ),
-          ],
-        ],
-      ),
+      actionKey: const ValueKey('export-start'),
+      actionLabel: ExportStrings.exportButton,
+      actionIcon: DovoIcons.share,
+      onAction: busy ? null : controller.start,
     );
   }
-}
 
-class _NoticeRow extends StatelessWidget {
-  const _NoticeRow({required this.setup, required this.notice, required this.onChangeAspect});
-
-  final ExportUiSetup setup;
-  final ExportNotice notice;
-  final VoidCallback onChangeAspect;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _notice(ExportNotice notice) {
     final preset = setup.draft.settings.preset;
     final encode = setup.resolved.encode;
     final text = switch (notice.code) {
@@ -209,68 +147,21 @@ class _NoticeRow extends StatelessWidget {
       ExportNoticeCode.movUnavailable => ExportStrings.movUnavailable,
       ExportNoticeCode.bitrateClamped => ExportStrings.bitrateClamped,
     };
-    final mismatch = notice.code == ExportNoticeCode.aspectMismatch;
-    return DovoSurface(
+    final suggested = notice.suggestedAspect;
+    return DovoExportNotice(
       key: ValueKey('export-notice-${notice.code.name}'),
-      color: DovoColors.surface,
-      padding: const EdgeInsets.all(DovoSpacing.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Padding(
-                padding: EdgeInsets.only(top: 1),
-                child: DovoIcon(DovoIcons.info, size: 18, color: DovoColors.warning),
-              ),
-              const SizedBox(width: DovoSpacing.sm),
-              Expanded(child: Text(text, style: FlowText.secondary)),
-            ],
+      icon: DovoIcons.info,
+      text: text,
+      actions: [
+        if (notice.code == ExportNoticeCode.aspectMismatch && suggested != null)
+          DovoExportNoticeAction(
+            key: const ValueKey('export-change-aspect'),
+            label: ExportStrings.changeProjectTo(suggested),
+            onPressed: onChangeAspect,
           ),
-          if (mismatch && notice.suggestedAspect != null) ...[
-            const SizedBox(height: DovoSpacing.sm),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: DovoButton.secondary(
-                key: const ValueKey('export-change-aspect'),
-                label: ExportStrings.changeProjectTo(notice.suggestedAspect!),
-                size: DovoButtonSize.sm,
-                onPressed: onChangeAspect,
-              ),
-            ),
-          ],
-        ],
-      ),
+      ],
     );
   }
-}
-
-class _Row extends StatelessWidget {
-  const _Row({required this.label, required this.child, this.caption});
-
-  final String label;
-  final Widget child;
-  final String? caption;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: DovoSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(label, style: FlowText.section),
-            const SizedBox(height: DovoSpacing.xs),
-            child,
-            if (caption != null) ...[
-              const SizedBox(height: DovoSpacing.xs),
-              Text(caption!, style: FlowText.caption),
-            ],
-          ],
-        ),
-      );
 }
 
 class _CustomSettings extends StatelessWidget {
@@ -291,10 +182,10 @@ class _CustomSettings extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(ExportStrings.customSection, style: FlowText.headline),
+        Text(ExportStrings.customSection, style: DovoFlowText.headline),
         const SizedBox(height: DovoSpacing.md),
         if (limits.canMov)
-          _Row(
+          DovoExportOptionRow(
             label: ExportStrings.formatRow,
             child: DovoChipGroup(children: [
               for (final c in ExportContainer.values)
@@ -307,7 +198,7 @@ class _CustomSettings extends StatelessWidget {
             ]),
           ),
         if (limits.canHevc)
-          _Row(
+          DovoExportOptionRow(
             label: ExportStrings.codecRow,
             child: DovoChipGroup(children: [
               for (final c in VideoCodec.values)
@@ -319,7 +210,7 @@ class _CustomSettings extends StatelessWidget {
                 ),
             ]),
           ),
-        _Row(
+        DovoExportOptionRow(
           label: ExportStrings.resolutionRow,
           caption: ExportStrings.resolutionSize(encode.width, encode.height),
           child: DovoChipGroup(children: [
@@ -332,7 +223,7 @@ class _CustomSettings extends StatelessWidget {
               ),
           ]),
         ),
-        _Row(
+        DovoExportOptionRow(
           label: ExportStrings.fpsRow,
           child: DovoChipGroup(children: [
             DovoChoiceChip(
@@ -350,7 +241,7 @@ class _CustomSettings extends StatelessWidget {
               ),
           ]),
         ),
-        _Row(
+        DovoExportOptionRow(
           label: ExportStrings.qualityRow,
           child: DovoChipGroup(children: [
             for (final q in ExportQuality.values)
@@ -362,7 +253,7 @@ class _CustomSettings extends StatelessWidget {
               ),
           ]),
         ),
-        _Row(
+        DovoExportOptionRow(
           label: ExportStrings.videoBitrateRow,
           caption: auto ? null : ExportStrings.bitrateValue(shownMbps),
           child: Column(
@@ -400,7 +291,7 @@ class _CustomSettings extends StatelessWidget {
             ],
           ),
         ),
-        _Row(
+        DovoExportOptionRow(
           label: ExportStrings.audioBitrateRow,
           child: DovoChipGroup(children: [
             for (final k in const [96, 128, 192, 256, 320])
@@ -431,7 +322,7 @@ class _Captions extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(ExportStrings.captionsSection, style: FlowText.section),
+        Text(ExportStrings.captionsSection, style: DovoFlowText.section),
         for (final track in setup.subtitleTracks)
           DovoSwitchRow(
             key: ValueKey('export-burn-${track.id.value}'),
@@ -440,7 +331,7 @@ class _Captions extends StatelessWidget {
             onChanged: (on) => controller.setBurnIn(track.id, on),
           ),
         const SizedBox(height: DovoSpacing.sm),
-        Text(ExportStrings.sideFilesRow, style: FlowText.secondary),
+        Text(ExportStrings.sideFilesRow, style: DovoFlowText.secondary),
         const SizedBox(height: DovoSpacing.xs),
         DovoChipGroup(children: [
           for (final f in SideFileFormat.values)
@@ -453,66 +344,6 @@ class _Captions extends StatelessWidget {
         ]),
         ExportSideFileOptions(setup: setup, controller: controller), // EXTENDED: AIS-21
       ],
-    );
-  }
-}
-
-class _StorageIssue extends StatelessWidget {
-  const _StorageIssue({required this.setup, required this.controller});
-
-  final ExportUiSetup setup;
-  final ExportController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final issue = setup.issue!;
-    return DovoSurface(
-      key: const ValueKey('export-storage-issue'),
-      color: DovoColors.surface,
-      padding: const EdgeInsets.all(DovoSpacing.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Padding(
-                padding: EdgeInsets.only(top: 1),
-                child: DovoIcon(DovoIcons.storageWarning, size: 18, color: DovoColors.warning),
-              ),
-              const SizedBox(width: DovoSpacing.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(ExportStrings.lowStorage(issue.neededBytes), style: FlowText.body),
-                    const SizedBox(height: 2),
-                    Text(ExportStrings.lowStorageFree(issue.freeBytes), style: FlowText.caption),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: DovoSpacing.md),
-          DovoButtonBar(
-            children: [
-              DovoButton.secondary(
-                key: const ValueKey('export-lower-resolution'),
-                label: ExportStrings.lowerResolution,
-                onPressed: controller.lowerResolution,
-              ),
-              if (controller.canFreeUpSpace)
-                DovoButton.secondary(
-                  key: const ValueKey('export-free-up-space'),
-                  label: ExportStrings.freeUpSpace,
-                  onPressed: controller.freeUpSpace,
-                ),
-            ],
-          ),
-        ],
-      ),
     );
   }
 }
