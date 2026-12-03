@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
+import '../library/files/library_store_providers.dart' show libraryRevisionProvider, libraryStoreProvider;
+import '../library/media_links.dart';
 import 'player_controller.dart';
 import 'providers.dart';
 
@@ -17,7 +20,52 @@ class QueueController extends Notifier<QueueState> {
   int _consecutiveFailures = 0;
 
   @override
-  QueueState build() => const QueueState();
+  QueueState build() {
+    // A file sent to Recently deleted or removed for good leaves the queue (owner rule 2026-12-03).
+    ref.listen(libraryRevisionProvider, (_, __) => unawaited(dropDeleted()));
+    return const QueueState();
+  }
+
+  /// Takes the Dovo files that are in Recently deleted or removed for good out of the queue. When
+  /// the playing one goes, the next remaining item plays, or playback stops when none follows.
+  Future<void> dropDeleted() {
+    final store = ref.read(libraryStoreProvider);
+    if (store == null || state.items.isEmpty) return Future.value();
+    return dropWhere((media) => mediaLinkState(store, media) != MediaLinkState.live);
+  }
+
+  /// Takes every item [gone] matches out of the queue (see [dropDeleted]).
+  Future<void> dropWhere(bool Function(MediaRef media) gone) async {
+    if (!state.items.any(gone)) return;
+    final current = state.currentIndex;
+    final currentGone = state.hasCurrent && gone(state.items[current]);
+    final kept = <MediaRef>[];
+    var keptBeforeCurrent = 0;
+    for (var i = 0; i < state.items.length; i++) {
+      if (gone(state.items[i])) continue;
+      if (i < current) keptBeforeCurrent++;
+      kept.add(state.items[i]);
+    }
+    final original = state.isShuffled ? [for (final m in state.unShuffledItems) if (!gone(m)) m] : null;
+    if (!state.hasCurrent) {
+      state = state.copyWith(items: kept, unShuffledItems: original);
+      return;
+    }
+    if (!currentGone) {
+      state = state.copyWith(items: kept, currentIndex: keptBeforeCurrent, unShuffledItems: original);
+      return;
+    }
+    // The first remaining item after the deleted one plays; with Repeat all the queue wraps.
+    final next = keptBeforeCurrent < kept.length
+        ? keptBeforeCurrent
+        : (state.repeatMode == RepeatMode.all && kept.isNotEmpty ? 0 : -1);
+    state = state.copyWith(items: kept, currentIndex: -1, unShuffledItems: original);
+    if (next < 0) {
+      await _playerCtrl.stopAndClear();
+      return;
+    }
+    await jumpTo(next);
+  }
 
   Future<void> playFrom(List<MediaRef> items, {int startIndex = 0}) async {
     if (items.isEmpty) return;

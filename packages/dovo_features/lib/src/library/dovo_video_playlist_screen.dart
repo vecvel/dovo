@@ -27,6 +27,7 @@ import 'library_actions.dart';
 import 'library_format.dart';
 import 'library_providers.dart';
 import 'library_widgets.dart';
+import 'media_links.dart' show isOutsideFile;
 import 'media_picker.dart';
 import 'open_link_dialog.dart';
 import 'selection/selection_bar.dart' show SelectionCheckMark, selectionCountLabel;
@@ -213,6 +214,10 @@ class _DovoVideoPlaylistScreenState extends ConsumerState<DovoVideoPlaylistScree
   void _playFrom(List<MediaRef> items, int index, {bool shuffle = false}) {
     final resolved = [for (final item in items) _resolveItem(item)];
     if (!LibraryRepository.mediaExists(resolved[index])) {
+      // A file outside the library that is gone loses its links (owner rule 2026-12-03).
+      if (isOutsideFile(items[index])) {
+        unawaited(ref.read(libraryControllerProvider.notifier).forgetMedia({items[index].pathOrUri}));
+      }
       DovoToast.show(
         context,
         "This file isn't available anymore. It may have been moved or deleted.",

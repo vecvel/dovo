@@ -28,6 +28,7 @@ import '../library_controller.dart' show LibraryRecentItem;
 import '../library_format.dart';
 import '../library_providers.dart';
 import '../library_widgets.dart';
+import '../media_links.dart' show isOutsideFile;
 import '../selection/selection_bar.dart' show selectionCountLabel;
 import '../selection/selection_gestures.dart' show SelectionCheckMark;
 import 'home_destination_screen.dart';
@@ -36,22 +37,30 @@ import 'home_media_card.dart';
 import 'home_resume_frame.dart';
 import 'home_tab_host.dart' show homeTabTopInset;
 
-/// Plays [item] via [onPlay] or shows a missing-file toast.
+/// Whether [item]'s file can still be played; a file that is gone shows a toast and, outside the
+/// library, loses its links (owner rule 2026-12-03).
+bool _playable(BuildContext context, WidgetRef ref, LibraryRecentItem item) {
+  if (LibraryRepository.mediaExists(item.media)) return true;
+  if (isOutsideFile(item.media)) {
+    unawaited(ref.read(libraryControllerProvider.notifier).forgetMedia({item.media.pathOrUri}));
+  }
+  DovoToast.show(
+    context,
+    "This file isn't available anymore. It may have been moved or deleted.",
+    kind: DovoToastKind.error,
+    icon: DovoIcons.error,
+  );
+  return false;
+}
+
+/// Plays [item] via [onPlay] (see [_playable]).
 void playContinueWatchingItem(
   BuildContext context,
+  WidgetRef ref,
   LibraryRecentItem item,
   ValueChanged<List<MediaRef>> onPlay,
 ) {
-  if (!item.exists) {
-    DovoToast.show(
-      context,
-      "This file isn't available anymore. It may have been moved or deleted.",
-      kind: DovoToastKind.error,
-      icon: DovoIcons.error,
-    );
-    return;
-  }
-  onPlay([item.media]);
+  if (_playable(context, ref, item)) onPlay([item.media]);
 }
 
 /// Asks for confirmation and clears Continue watching history cleanly without deleting library
@@ -100,13 +109,13 @@ class ContinueWatchingCard extends ConsumerWidget {
     final media = item.media;
     final thumbnail = homeRecentPicture(
       frame: frames?.lookup(media.pathOrUri),
-      library: item.exists ? homeLocalMediaThumbnail(media, idPrefix: 'recent') : null,
+      library: homeLocalMediaThumbnail(media, idPrefix: 'recent'),
       icon: mediaIcon(media),
     );
-    final resume = watchMediaResume(ref, media, exists: item.exists, stored: item.resume);
+    final resume = watchMediaResume(ref, media, stored: item.resume);
     final resumeLength = resume?.duration ?? Duration.zero;
     final length = resumeLength > Duration.zero ? resumeLength : media.duration;
-    final progress = item.exists ? resume?.progressWithFallback(media.duration) : null;
+    final progress = resume?.progressWithFallback(media.duration);
     final picture = selectionOrder == null
         ? thumbnail
         : Stack(
@@ -125,10 +134,9 @@ class ContinueWatchingCard extends ConsumerWidget {
       showPlay: thumbnail == null && selectionOrder == null,
       title: media.title,
       badge: episodeLabel(media),
-      subtitle: mediaSubtitle(media, resume, exists: item.exists, fallback: parentFolderName(media.pathOrUri)),
+      subtitle: mediaSubtitle(media, resume, exists: true, fallback: parentFolderName(media.pathOrUri)),
       duration: length > Duration.zero ? formatClock(length) : null,
-      dimmed: !item.exists,
-      onTap: selecting ? onToggleSelect : () => playContinueWatchingItem(context, item, onPlay),
+      onTap: selecting ? onToggleSelect : () => playContinueWatchingItem(context, ref, item, onPlay),
       trailing: selecting
           ? SizedBox(width: 40, height: 40, child: Center(child: SelectionCheckMark(order: selectionOrder)))
           : _ContinueWatchingCardMenu(
@@ -163,6 +171,7 @@ class _ContinueWatchingCardMenu extends ConsumerWidget {
   final VoidCallback onOpenPlayer;
 
   Future<void> _enqueueNext(BuildContext context, WidgetRef ref, MediaRef media) async {
+    if (!_playable(context, ref, item)) return;
     if (!ref.read(queueControllerProvider).hasCurrent) {
       dovoPlayItems(ref, [media]);
       onOpenPlayer();
@@ -173,6 +182,7 @@ class _ContinueWatchingCardMenu extends ConsumerWidget {
   }
 
   Future<void> _enqueueLast(BuildContext context, WidgetRef ref, MediaRef media) async {
+    if (!_playable(context, ref, item)) return;
     if (!ref.read(queueControllerProvider).hasCurrent) {
       dovoPlayItems(ref, [media]);
       onOpenPlayer();
@@ -199,7 +209,7 @@ class _ContinueWatchingCardMenu extends ConsumerWidget {
         : rawMedia;
     final fileItem = liveEntry != null && store != null
         ? mediaItemOfLibraryEntry(liveEntry, store.paths.entryFile(liveEntry.id, liveEntry.displayName))
-        : (!media.isRemote && item.exists ? localVideoItemOfMedia(media) : null);
+        : (!media.isRemote ? localVideoItemOfMedia(media) : null);
     final port = ref.watch(fileOutPortProvider);
     final canWifiShare = fileItem != null && wifiShareOffered(ref) && wifiShareKindOf(fileItem) != null;
     final linkEntries = media.isRemote
@@ -216,19 +226,16 @@ class _ContinueWatchingCardMenu extends ConsumerWidget {
           DovoMenuItem(
             label: 'Play',
             icon: DovoIcons.play,
-            enabled: item.exists,
-            onTap: () => playContinueWatchingItem(context, item, onPlay),
+            onTap: () => playContinueWatchingItem(context, ref, item, onPlay),
           ),
           DovoMenuItem(
             label: 'Play next',
             icon: DovoIcons.playNext,
-            enabled: item.exists,
             onTap: () => unawaited(_enqueueNext(context, ref, media)),
           ),
           DovoMenuItem(
             label: 'Add to queue',
             icon: DovoIcons.addToQueue,
-            enabled: item.exists,
             onTap: () => unawaited(_enqueueLast(context, ref, media)),
           ),
           DovoMenuItem(
@@ -476,7 +483,8 @@ class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
       final raw = item.media;
       final resolved = _resolveMedia(raw);
       resolvedAll.add(resolved);
-      if (item.exists) playable.add(resolved);
+      final exists = LibraryRepository.mediaExists(resolved);
+      if (exists) playable.add(resolved);
       final progress = item.resume?.progressWithFallback(raw.duration);
       if (progress != null && progress > 0) withProgress.add(raw);
 
@@ -488,7 +496,7 @@ class _ContinueWatchingBodyState extends ConsumerState<ContinueWatchingBody> {
         libraryFileItems.add(fileItem);
         localFileItems.add(fileItem);
         if (!liveEntry.isFavourite) allFavourite = false;
-      } else if (!resolved.isRemote && item.exists) {
+      } else if (!resolved.isRemote && exists) {
         fileItem = localVideoItemOfMedia(resolved);
         localFileItems.add(fileItem);
       }

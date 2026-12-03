@@ -2,30 +2,31 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
-/// The phone tab bar's own icons (owner 2026-12-02): one chunky family on a 24 pt grid, solid
-/// shapes filled with a diagonal gradient (top left to bottom right, like the logo's tile). The
-/// grid and the page share one 19 × 17 pt box ([box]) so they line up in the bar. The selected
-/// tab's gradient runs through the logo's red; idle tabs are grey.
+import '../theme/dovo_theme.dart';
+
+/// The phone tab bar's own icons (owner 2026-12-03): flat icons in the language of [DovoIcons]
+/// (24 pt grid, 1.8 rounded stroke) inside one 18 pt square, grey outlines when idle and filled
+/// white when selected.
 enum DovoTabGlyphKind {
-  /// A 2 × 2 grid of tiles, two in the full gradient and two in the darker one: the Library tab.
+  /// Two solid squares in a column beside a book with a slanted top: the Library tab.
   library,
 
   /// A page with a pen in its cut-off corner: the Edit tab.
   edit,
 
-  /// A disc with three dots: the More tab.
+  /// Three dots: the More tab.
   more,
 }
 
 /// Draws a [DovoTabGlyphKind], sized like [Icon].
 ///
-/// [size] falls back to the ambient [IconTheme]. [selected] picks the brand gradient
-/// ([DovoTabGlyphPainter.selectedGradient]) over the idle one. Decorative unless [semanticLabel]
-/// is set.
+/// [size] falls back to the ambient [IconTheme]. [selected] draws the filled white glyph
+/// ([DovoTabGlyphPainter.selectedColor]) instead of the grey outline. Decorative unless
+/// [semanticLabel] is set.
 class DovoTabGlyph extends StatelessWidget {
   const DovoTabGlyph(this.kind, {super.key, this.size, this.selected = false, this.semanticLabel});
 
-  /// The Library tab's grid.
+  /// The Library tab's squares and book.
   const DovoTabGlyph.library({super.key, this.size, this.selected = false, this.semanticLabel})
       : kind = DovoTabGlyphKind.library;
 
@@ -33,7 +34,7 @@ class DovoTabGlyph extends StatelessWidget {
   const DovoTabGlyph.edit({super.key, this.size, this.selected = false, this.semanticLabel})
       : kind = DovoTabGlyphKind.edit;
 
-  /// The More tab's disc with three dots.
+  /// The More tab's dots.
   const DovoTabGlyph.more({super.key, this.size, this.selected = false, this.semanticLabel})
       : kind = DovoTabGlyphKind.more;
 
@@ -61,113 +62,74 @@ class DovoTabGlyphPainter extends CustomPainter {
   final DovoTabGlyphKind kind;
   final bool selected;
 
-  /// The selected tab's gradient: coral, the logo's flap red, deep red.
-  static const List<Color> selectedGradient = [Color(0xFFFF8A5C), Color(0xFFE50914), Color(0xFF9E0610)];
+  /// The selected glyph's fill.
+  static const Color selectedColor = DovoColors.textPrimary;
 
-  /// The idle tabs' gradient.
-  static const List<Color> idleGradient = [Color(0xFFB4B4B4), Color(0xFF7A7A7A), Color(0xFF444444)];
+  /// The idle glyph's outline.
+  static const Color idleColor = DovoColors.tabIdle;
 
-  /// Where the middle colour sits along the diagonal.
-  static const List<double> gradientStops = [0, 0.55, 1];
+  /// The outline's width, as [DovoIcons] draw.
+  static const double strokeWidth = 1.8;
 
-  /// The darker gradient of the Library grid's other two tiles.
-  static const List<Color> selectedBackGradient = [Color(0xFFD0101A), Color(0xFF6E0308)];
-  static const List<Color> idleBackGradient = [Color(0xFF7A7A7A), Color(0xFF333333)];
-
-  /// The More dots.
-  static const Color markColor = Color(0xFFFFFFFF);
-
-  /// The pen's cap, as a share of the pen's colour.
-  static const double penCapOpacity = 0.75;
-
-  /// The box the grid and the page fill: 19 wide and 17 tall.
-  static const Rect box = Rect.fromLTRB(2.5, 3.5, 21.5, 20.5);
-
-  /// The corner radius of the page.
-  static const double cornerRadius = 2.8;
-
-  static const Radius _corner = Radius.circular(cornerRadius);
-
-  /// The Library grid's tiles, row by row; the first and the last take the full gradient.
-  static final List<RRect> gridTiles = [
-    for (final (l, t, r, b) in const [(2.5, 3.5, 11.4, 11.5), (12.6, 3.5, 21.5, 11.5), (2.5, 12.5, 11.4, 20.5), (12.6, 12.5, 21.5, 20.5)])
-      RRect.fromLTRBR(l, t, r, b, const Radius.circular(2.2)),
+  /// The Library's two squares, one above the other; solid in both states (owner 2026-12-03).
+  static final List<RRect> librarySquares = [
+    RRect.fromLTRBR(3.4, 3.4, 11.4, 11.4, const Radius.circular(2.2)),
+    RRect.fromLTRBR(3.4, 12.6, 11.4, 20.6, const Radius.circular(2.2)),
   ];
 
-  /// The whole page in the box, its top right corner cut for the fold.
+  /// The Library's book, its top slanting down to the right.
+  static Path get libraryBook => Path()
+    ..moveTo(14, 4.3)
+    ..lineTo(19.6, 7.4)
+    ..lineTo(19.6, 19.4)
+    ..arcToPoint(const Offset(18.4, 20.6), radius: const Radius.circular(1.2))
+    ..lineTo(15.2, 20.6)
+    ..arcToPoint(const Offset(14, 19.4), radius: const Radius.circular(1.2))
+    ..close();
+
+  /// The page's outline: open at the corner the pen sits in.
   static Path get pageOutline => Path()
-    ..moveTo(5.3, 3.5)
-    ..lineTo(15.5, 3.5)
-    ..lineTo(21.5, 9.5)
-    ..lineTo(21.5, 17.7)
-    ..arcToPoint(const Offset(18.7, 20.5), radius: _corner)
-    ..lineTo(5.3, 20.5)
-    ..arcToPoint(const Offset(2.5, 17.7), radius: _corner)
-    ..lineTo(2.5, 6.3)
-    ..arcToPoint(const Offset(5.3, 3.5), radius: _corner)
+    ..moveTo(8.4, 21)
+    ..lineTo(6, 21)
+    ..arcToPoint(const Offset(3, 18), radius: const Radius.circular(3))
+    ..lineTo(3, 6)
+    ..arcToPoint(const Offset(6, 3), radius: const Radius.circular(3))
+    ..lineTo(14.2, 3)
+    ..lineTo(19.5, 8.3)
+    ..lineTo(19.5, 9.9);
+
+  /// The filled page: [pageOutline] closed along the cut by the pen.
+  static Path get pageFill => Path()
+    ..moveTo(6, 3)
+    ..lineTo(14.2, 3)
+    ..lineTo(19.5, 8.3)
+    ..lineTo(19.5, 9.9)
+    ..lineTo(8.4, 21)
+    ..lineTo(6, 21)
+    ..arcToPoint(const Offset(3, 18), radius: const Radius.circular(3))
+    ..lineTo(3, 6)
+    ..arcToPoint(const Offset(6, 3), radius: const Radius.circular(3))
     ..close();
 
-  /// The page as drawn: [pageOutline] with its bottom right corner cut off along the pen, [penGap]
-  /// in from the pen's side, so no part of the page shows beyond the pen.
-  static Path get page => Path.combine(PathOperation.difference, pageOutline, _beyondPen);
-
-  /// Everything on the far side of the pen's gap (the page's bottom right corner).
-  static Path get _beyondPen {
-    final m = Matrix4.identity()
-      ..translateByDouble(penPivot.dx, penPivot.dy, 0, 1)
-      ..rotateZ(math.pi / 4);
-    return (Path()..addRect(const Rect.fromLTRB(-penHalfWidth - penGap, -40, 40, 40))).transform(m.storage);
-  }
-
-  /// The folded corner, in the gradient's lightest colour.
+  /// The folded corner: solid on the outline, cut as a line through the filled page.
   static Path get fold => Path()
-    ..moveTo(15.5, 3.5)
-    ..lineTo(15.5, 8)
-    ..arcToPoint(const Offset(17, 9.5), radius: const Radius.circular(1.5), clockwise: false)
-    ..lineTo(21.5, 9.5)
-    ..close();
+    ..moveTo(14.2, 3)
+    ..lineTo(14.2, 7.1)
+    ..arcToPoint(const Offset(15.4, 8.3), radius: const Radius.circular(1.2), clockwise: false)
+    ..lineTo(19.5, 8.3);
 
-  /// The pen stands upright about the origin and is drawn turned 45° about [penPivot], in the
-  /// page's cut-off corner, its tip ending level with the page's bottom edge ([box]).
-  static const Offset penPivot = Offset(19.95, 16.54);
-  static const double penHalfWidth = 2;
-
-  /// The space between the pen and the page's cut edge.
-  static const double penGap = 1.3;
-
-  /// Where the tip ends along the pen: 45° down puts it [penTipEnd] / √2 below [penPivot].
-  static const double penTipEnd = 5.6;
-
-  static final RRect penCap = RRect.fromRectAndRadius(
-    const Rect.fromLTRB(-penHalfWidth, -3.4, penHalfWidth, -2.1),
-    const Radius.circular(0.7),
-  );
-  static final RRect penBody = RRect.fromRectAndRadius(
-    const Rect.fromLTRB(-penHalfWidth, -1.6, penHalfWidth, 2.6),
-    const Radius.circular(0.7),
-  );
+  /// The pen stands upright about the origin and is drawn turned 45° about [penPivot]; its
+  /// body and its tip are separate pieces, both solid.
+  static const Offset penPivot = Offset(19.38, 15.62);
+  static final RRect penBody = RRect.fromLTRBR(-2, -4.3, 2, 2.4, const Radius.circular(1));
   static Path get penTip => Path()
-    ..moveTo(-penHalfWidth, 3)
-    ..lineTo(penHalfWidth, 3)
-    ..lineTo(0, penTipEnd)
+    ..moveTo(-2, 3.4)
+    ..lineTo(2, 3.4)
+    ..lineTo(0, 6.4)
     ..close();
 
-  /// The More disc.
-  static const Offset discCentre = Offset(12, 12);
-  static const double discRadius = 10;
-
-  /// The three dots of More.
-  static const List<Offset> dots = [Offset(7.6, 12), Offset(12, 12), Offset(16.4, 12)];
-  static const double dotRadius = 1.75;
-
-  static Paint _gradient(List<Color> colors, Rect bounds, {List<double>? stops}) => Paint()
-    ..isAntiAlias = true
-    ..shader = LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: colors,
-      stops: stops,
-    ).createShader(bounds);
+  /// More's dots.
+  static const List<Offset> dots = [Offset(5, 12), Offset(12, 12), Offset(19, 12)];
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -177,39 +139,56 @@ class DovoTabGlyphPainter extends CustomPainter {
     canvas.translate((size.width - 24 * scale) / 2, (size.height - 24 * scale) / 2);
     canvas.scale(scale);
 
-    final colors = selected ? selectedGradient : idleGradient;
+    final color = selected ? selectedColor : idleColor;
+    Paint stroke([double width = strokeWidth]) => Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = width
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..isAntiAlias = true;
+    final fill = Paint()
+      ..color = color
+      ..isAntiAlias = true;
+
     switch (kind) {
       case DovoTabGlyphKind.library:
-        final back = selected ? selectedBackGradient : idleBackGradient;
-        for (final (index, tile) in gridTiles.indexed) {
-          final full = index == 0 || index == 3;
-          canvas.drawRRect(
-            tile,
-            full ? _gradient(colors, tile.outerRect, stops: gradientStops) : _gradient(back, tile.outerRect),
-          );
+        for (final square in librarySquares) {
+          canvas.drawRRect(square, fill);
         }
+        if (selected) canvas.drawPath(libraryBook, fill);
+        canvas.drawPath(libraryBook, stroke());
       case DovoTabGlyphKind.edit:
-        canvas.drawPath(page, _gradient(colors, box, stops: gradientStops));
-        canvas.drawPath(fold, Paint()..color = colors.first);
+        if (selected) {
+          // One layer, so the fold's line cuts through the page to whatever is behind it.
+          canvas.saveLayer(const Rect.fromLTWH(0, 0, 24, 24), Paint());
+          canvas.drawPath(pageFill, fill);
+          canvas.drawPath(
+            fold,
+            Paint()
+              ..blendMode = BlendMode.clear
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.3
+              ..strokeJoin = StrokeJoin.round,
+          );
+          canvas.restore();
+        } else {
+          canvas.drawPath(pageOutline, stroke());
+          canvas.drawPath(Path.from(fold)..close(), fill);
+          canvas.drawPath(fold, stroke());
+        }
         canvas.translate(penPivot.dx, penPivot.dy);
         canvas.rotate(math.pi / 4);
-        final pen = _gradient(colors, const Rect.fromLTRB(-penHalfWidth, -3.4, penHalfWidth, penTipEnd), stops: gradientStops);
-        canvas.drawRRect(penBody, pen);
-        canvas.drawPath(penTip, pen);
-        canvas.saveLayer(penCap.outerRect, Paint()..color = Color.fromRGBO(0, 0, 0, penCapOpacity));
-        canvas.drawRRect(penCap, pen);
-        canvas.restore();
+        canvas.drawRRect(penBody, fill);
+        canvas.drawPath(penTip, fill);
+        canvas.drawPath(penTip, stroke(0.8));
       case DovoTabGlyphKind.more:
-        canvas.drawCircle(
-          discCentre,
-          discRadius,
-          _gradient(colors, Rect.fromCircle(center: discCentre, radius: discRadius), stops: gradientStops),
-        );
-        final dot = Paint()
-          ..color = markColor
-          ..isAntiAlias = true;
-        for (final centre in dots) {
-          canvas.drawCircle(centre, dotRadius, dot);
+        for (final dot in dots) {
+          if (selected) {
+            canvas.drawCircle(dot, 2.2, fill);
+          } else {
+            canvas.drawCircle(dot, 1.6, stroke());
+          }
         }
     }
     canvas.restore();

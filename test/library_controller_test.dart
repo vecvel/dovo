@@ -55,7 +55,7 @@ void main() {
     return m;
   }
 
-  test('loads history with resume points and missing-file flags, Video Playlists and folders', () async {
+  test('loads history with resume points, Video Playlists and folders', () async {
     final local = _ref(existing);
     final missing = _ref('/nowhere/gone.mp4');
     final remote = _ref('https://example.com/live.m3u8', remote: true);
@@ -79,9 +79,6 @@ void main() {
     expect(state.error, isNull);
     expect(state.recent.map((r) => r.media.pathOrUri), [local.pathOrUri, remote.pathOrUri, missing.pathOrUri]);
     expect(state.recent[0].progress, closeTo(0.25, 1e-9));
-    expect(state.recent[0].exists, isTrue);
-    expect(state.recent[1].exists, isTrue, reason: 'links are always playable');
-    expect(state.recent[2].exists, isFalse);
     expect(state.recent[2].resume, isNull);
     expect(state.videoPlaylists, [const VideoPlaylistSummary(name: 'Mix', itemCount: 2)]);
     expect(state.roots.single.path, media.path);
