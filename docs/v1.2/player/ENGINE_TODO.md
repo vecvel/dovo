@@ -768,8 +768,8 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
         moves down to the shared layer in that change and the original goes.
       - Duplicate check (`test/architecture/duplicate_code_test.dart`, our own tool): Dart
         declarations are normalised (comments, whitespace, names of locals) and hashed; the same
-        block of 15 or more lines in two places fails the test. Today's copies are fixed or listed
-        with a reason, and the list only shrinks.
+        block of 15 or more lines in two places fails the test. The 53 copies it found when it
+        arrived were all moved to one home on 2026-12-03; there is no allow-list.
 
 ### 7.3 Dart code to move to native (faster, less battery)
 

@@ -1,7 +1,5 @@
 // Nothing written twice (ENGINE_TODO §7.2): no block of 15 or more lines of shipped Dart code may
-// appear in two places. The copies that existed when the check arrived are listed in
-// duplicate_code_known.txt and are fixed by moving the code to its one home; the list only shrinks,
-// so a fixed copy must also leave the list.
+// appear in two places. Move the code to its one home instead of copying it.
 @TestOn('vm')
 library;
 
@@ -12,23 +10,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'duplicate_code.dart';
 
 void main() {
-  final root = Directory.current;
-  final known = File('${root.path}/test/architecture/duplicate_code_known.txt');
-  final listed = <String>{
-    for (final line in known.existsSync() ? known.readAsLinesSync() : const <String>[])
-      if (line.trim().isNotEmpty && !line.startsWith('#')) line.split(RegExp(r'\s+')).first,
-  };
-  final copies = findDuplicates(root, shippedDartFiles(root));
-
-  test('no new copy of 15 or more lines', () {
-    final fresh = [for (final d in copies) if (!listed.contains(d.key)) d];
-    expect(fresh, isEmpty,
-        reason: 'Move the code to its one home instead of copying it (ENGINE_TODO §7.2):\n${fresh.join('\n')}');
-  });
-
-  test('every listed copy still exists (fixed copies leave the list)', () {
-    final present = {for (final d in copies) d.key};
-    expect(listed.difference(present), isEmpty);
+  test('no copy of 15 or more lines', () {
+    final root = Directory.current;
+    final copies = findDuplicates(root, shippedDartFiles(root));
+    expect(copies, isEmpty,
+        reason: 'Move the code to its one home instead of copying it (ENGINE_TODO §7.2):\n${copies.join('\n')}');
   });
 
   test('the finder catches a renamed copy and ignores comments and repetitive runs', () {

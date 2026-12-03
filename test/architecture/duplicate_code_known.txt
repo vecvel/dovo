@@ -1,2 +1,0 @@
-# Copies that existed when the duplicate check arrived (2026-12-03). Each is fixed by moving the code
-# to its one home (ENGINE_TODO §7.2) and then removed from this list; nothing is ever added.
