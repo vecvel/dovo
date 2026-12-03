@@ -27,7 +27,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: flutter pub get
-      - run: flutter analyze --no-fatal-infos
+      # The app, its tests and the packages it ships (its path dependencies); packages outside the
+      # app (unfinished features) are not part of a release.
+      - name: Analyze
+        run: |
+          packages=$(for dir in $(sed -nE 's#^ +path: (packages/[a-z0-9_]+).*#\1/lib#p' pubspec.yaml); do
+            [ -d "$dir" ] && echo "$dir"
+          done)
+          flutter analyze --no-fatal-infos lib test $packages
       - run: flutter test
       - name: Engine core tests
         working-directory: packages/dovo_media_engine/core
