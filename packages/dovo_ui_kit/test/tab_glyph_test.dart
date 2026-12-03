@@ -102,43 +102,38 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('gradient shapes in one box: red when selected, grey when idle', (tester) async {
+  testWidgets('filled white when selected, grey outlines when idle; the pen and fold stay solid', (tester) async {
     const size = 96.0;
-    bool isRed(List<int> p) => p[3] == 255 && p[0] > p[1] + 80 && p[0] > p[2] + 80;
-    bool isGrey(List<int> p) => p[3] == 255 && (p[0] - p[1]).abs() < 6 && (p[1] - p[2]).abs() < 6 && p[0] < 230;
     bool isWhite(List<int> p) => p[3] == 255 && p.take(3).every((c) => c > 245);
+    bool isGrey(List<int> p) => p[3] == 255 && (p[0] - 138).abs() < 6 && p[0] == p[1] && p[1] == p[2];
+    bool clear(List<int> p) => p[3] == 0;
 
-    for (final kind in DovoTabGlyphKind.values) {
-      for (final selected in const [true, false]) {
-        final image = await _capture(tester, DovoTabGlyph(kind, selected: selected), size);
-        final reason = '$kind selected: $selected';
-        bool coloured(List<int> p) => selected ? isRed(p) : isGrey(p);
-        // The body (left middle) is filled in the gradient; outside the shape is clear.
-        final body = await _pixelAt(tester, image, const Offset(5.5, 14), size);
-        expect(coloured(body), isTrue, reason: '$reason body $body');
-        expect((await _pixelAt(tester, image, const Offset(1, 23), size))[3], 0, reason: reason);
-        switch (kind) {
-          case DovoTabGlyphKind.library:
-            // Four tiles with a clear gap between them.
-            for (final centre in const [Offset(7, 7.5), Offset(17, 7.5), Offset(7, 16.5), Offset(17, 16.5)]) {
-              expect(coloured(await _pixelAt(tester, image, centre, size)), isTrue, reason: '$reason tile $centre');
-            }
-            expect((await _pixelAt(tester, image, const Offset(12, 7.5), size))[3], 0, reason: reason);
-            expect((await _pixelAt(tester, image, const Offset(7, 12), size))[3], 0, reason: reason);
-          case DovoTabGlyphKind.edit:
-            // The pen (at its pivot) is filled; the gap before it is clear, and so is the page's
-            // bottom right corner beyond it (nothing of the page shows past the pen).
-            final pen = await _pixelAt(tester, image, DovoTabGlyphPainter.penPivot, size);
-            expect(coloured(pen), isTrue, reason: '$reason pen $pen');
-            expect((await _pixelAt(tester, image, const Offset(18.1, 14.7), size))[3], 0, reason: reason);
-            expect((await _pixelAt(tester, image, const Offset(21.2, 20.2), size))[3], 0, reason: reason);
-            // The pen's tip ends level with the page's bottom edge: nothing below the box.
-            for (var x = 0.5; x < 24; x += 0.5) {
-              expect((await _pixelAt(tester, image, Offset(x, 21.0), size))[3], 0, reason: '$reason below at $x');
-            }
-          case DovoTabGlyphKind.more:
-            expect(isWhite(await _pixelAt(tester, image, const Offset(12, 12), size)), isTrue, reason: reason);
-        }
+    for (final selected in const [true, false]) {
+      bool ink(List<int> p) => selected ? isWhite(p) : isGrey(p);
+      Future<List<int>> at(ui.Image image, Offset grid) => _pixelAt(tester, image, grid, size);
+
+      final library = await _capture(tester, DovoTabGlyph.library(selected: selected), size);
+      expect(ink(await at(library, const Offset(5, 12))), isTrue, reason: 'line, selected: $selected');
+      expect(ink(await at(library, const Offset(9.5, 12))), isTrue, reason: 'line, selected: $selected');
+      expect(ink(await at(library, const Offset(14, 12))), isTrue, reason: 'book edge, selected: $selected');
+      final inside = await at(library, const Offset(16.8, 13));
+      expect(selected ? isWhite(inside) : clear(inside), isTrue, reason: 'book inside, selected: $selected');
+      expect(clear(await at(library, const Offset(7.2, 12))), isTrue, reason: 'between the lines');
+
+      final edit = await _capture(tester, DovoTabGlyph.edit(selected: selected), size);
+      expect(ink(await at(edit, const Offset(3, 12))), isTrue, reason: 'page edge, selected: $selected');
+      final page = await at(edit, const Offset(7, 11));
+      expect(selected ? isWhite(page) : clear(page), isTrue, reason: 'page inside, selected: $selected');
+      expect(ink(await at(edit, DovoTabGlyphPainter.penPivot)), isTrue, reason: 'the pen is solid, selected: $selected');
+      expect(clear(await at(edit, const Offset(17.5, 13.8))), isTrue, reason: 'the gap before the pen');
+      expect(clear(await at(edit, const Offset(21.2, 20.2))), isTrue, reason: 'nothing past the pen');
+      if (!selected) expect(ink(await at(edit, const Offset(15.6, 6.6))), isTrue, reason: 'the fold is solid');
+
+      final more = await _capture(tester, DovoTabGlyph.more(selected: selected), size);
+      final centre = await at(more, const Offset(12, 12));
+      expect(selected ? isWhite(centre) : clear(centre), isTrue, reason: 'dot centre, selected: $selected');
+      expect(ink(await at(more, const Offset(12, 10.4))), isTrue, reason: 'dot edge, selected: $selected');
+      for (final image in [library, edit, more]) {
         image.dispose();
       }
     }

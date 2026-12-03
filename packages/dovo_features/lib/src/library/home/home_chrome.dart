@@ -585,7 +585,8 @@ class _TabBarButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = item.selected ? DovoColors.primaryLight : DovoColors.tabIdle;
+    // Selected: white, like the filled glyph (owner 2026-12-03); idle: grey.
+    final color = item.selected ? DovoColors.textPrimary : DovoColors.tabIdle;
     return DovoPressable.builder(
       key: item.key,
       onTap: item.onTap,
