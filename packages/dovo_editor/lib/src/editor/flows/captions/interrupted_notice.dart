@@ -28,7 +28,6 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../../app/editor_providers.dart';
 import '../../editor_scope.dart';
-import '../flow_text.dart';
 import 'auto_captions_controller.dart';
 import 'regenerate_sheet.dart' show showAutoCaptionsWith;
 
@@ -375,13 +374,13 @@ class _InterruptedNoticeState extends ConsumerState<InterruptedNotice> {
                     children: [
                       Semantics(
                         header: true,
-                        child: Text(InterruptedCaptionsStrings.title, key: const ValueKey('captions-interrupted-title'), style: FlowText.body.copyWith(fontWeight: FontWeight.w600)),
+                        child: Text(InterruptedCaptionsStrings.title, key: const ValueKey('captions-interrupted-title'), style: DovoFlowText.body.copyWith(fontWeight: FontWeight.w600)),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         editable ? InterruptedCaptionsStrings.message(job.doneFraction) : InterruptedCaptionsStrings.notEditable,
                         key: const ValueKey('captions-interrupted-message'),
-                        style: FlowText.caption,
+                        style: DovoFlowText.caption,
                       ),
                     ],
                   ),

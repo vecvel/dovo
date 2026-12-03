@@ -36,7 +36,6 @@ import '../contracts/inspector_routes.dart';
 import '../editor_scope.dart';
 import '../inspector/inspector_header.dart';
 import '../inspector/inspector_rows.dart';
-import '../inspector/inspector_scroll_end.dart';
 import '../state/editor_controller.dart';
 import '../state/editor_state.dart';
 import '../timeline/timeline_semantics.dart' show editorAnnounce;
@@ -236,7 +235,7 @@ class _AudioPanelState extends ConsumerState<AudioPanel> {
           padding: const EdgeInsets.fromLTRB(DovoSpacing.lg, DovoSpacing.sm, DovoSpacing.lg, DovoSpacing.lg),
           sliver: SliverToBoxAdapter(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows)),
         ),
-        const InspectorScrollEnd(),
+        const DovoPanelScrollEnd(),
       ],
     );
     return InspectorHeaderActions.publish(
@@ -326,7 +325,7 @@ class _FadeRowState extends ConsumerState<_FadeRow> {
     final session = _sessionFor(editor);
     final limit = audioFadeLimit(widget.clip.duration);
     final current = widget.property.read(widget.clip).clamp(0, limit).toDouble();
-    return InspectorSliderRow(
+    return DovoSliderRow(
       label: widget.label,
       value: (_live ?? current).clamp(0, limit.toDouble()).toDouble(),
       min: 0,

@@ -29,7 +29,6 @@ import '../contracts/inspector_routes.dart';
 import '../editor_scope.dart';
 import '../inspector/inspector_header.dart';
 import '../inspector/inspector_rows.dart';
-import '../inspector/inspector_scroll_end.dart';
 import '../inspector/keyframe_toggle.dart';
 import '../preview/crop_overlay.dart' show MaskPreviewTool, PreviewToolController, afterFrame, previewToolProvider;
 import '../state/editor_controller.dart';
@@ -192,7 +191,7 @@ class _MaskPanelState extends ConsumerState<MaskPanel> {
   Widget _body(MediaClip item, MaskSpec mask, {required bool ready, required bool locked}) {
     final rows = <Widget>[
       if (locked) const PanelNotice(TransformStrings.trackLocked),
-      InspectorChoiceRow<MaskShape>(
+      DovoChoiceRow<MaskShape>(
         key: const ValueKey<String>('mask.shape'),
         label: TransformStrings.maskShape,
         value: mask.shape,
@@ -218,7 +217,7 @@ class _MaskPanelState extends ConsumerState<MaskPanel> {
           label: TransformStrings.position,
         ),
         if (ellipse)
-          InspectorToggleRow(
+          DovoToggleRow(
             key: const ValueKey<String>('mask.lock'),
             label: TransformStrings.maskLockAspect,
             value: _lock,
@@ -250,7 +249,7 @@ class _MaskPanelState extends ConsumerState<MaskPanel> {
           property: PropertyKeys.maskOpacity,
           label: TransformStrings.maskOpacity,
         ),
-        InspectorToggleRow(
+        DovoToggleRow(
           key: const ValueKey<String>('mask.invert'),
           label: TransformStrings.maskInvert,
           subtitle: TransformStrings.maskInvertHint,
@@ -265,7 +264,7 @@ class _MaskPanelState extends ConsumerState<MaskPanel> {
           padding: const EdgeInsets.fromLTRB(DovoSpacing.lg, DovoSpacing.sm, DovoSpacing.lg, DovoSpacing.lg),
           sliver: SliverToBoxAdapter(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows)),
         ),
-        const InspectorScrollEnd(),
+        const DovoPanelScrollEnd(),
       ],
     );
   }
@@ -291,7 +290,7 @@ class _MaskPanelState extends ConsumerState<MaskPanel> {
 
     EditCommand command(double w) => SetProperty<Vec2>([item.id], key, MaskCommands.uniformSize(sizeAt(), w), at: playhead.value);
     final animated = KeyframeOps.isAnimated(keyframesOf(item), key);
-    Widget row(TimeUs t) => InspectorSliderRow(
+    Widget row(TimeUs t) => DovoSliderRow(
           key: const ValueKey<String>('mask.size'),
           label: TransformStrings.maskSize,
           value: _liveSize ?? evaluate(item, key, TransformCommands.localTime(item, t)).x,
@@ -360,7 +359,7 @@ class _SizeAxisRowState extends ConsumerState<_SizeAxisRow> {
 
     Widget row(TimeUs t) {
       final shown = widget.axis == 0 ? at(t).x : at(t).y;
-      return InspectorSliderRow(
+      return DovoSliderRow(
         label: widget.label,
         value: _live ?? shown,
         min: key.min,

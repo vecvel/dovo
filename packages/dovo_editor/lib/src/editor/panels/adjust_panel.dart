@@ -17,8 +17,8 @@
 //   neutral (and clears their keyframes). The header's reset does the same and asks first only when
 //   keyframes would go; the header's keyframe-all toggles keys on every row of the open section at
 //   the playhead.
-// * The panel owns its scrolling under the pinned section row; it sits in the 240 px dock as well as
-//   in the side pane.
+// * The layout (pinned section tabs with the compare button, scrolling rows) is the kit's
+//   DovoAdjustmentPanel; it sits in the 240 px dock as well as in the side pane.
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -33,7 +33,6 @@ import '../contracts/inspector_routes.dart';
 import '../editor_scope.dart';
 import '../inspector/inspector_header.dart';
 import '../inspector/inspector_rows.dart';
-import '../inspector/inspector_scroll_end.dart';
 import '../inspector/keyframe_toggle.dart';
 import '../state/editor_controller.dart';
 
@@ -177,9 +176,6 @@ class AdjustPanel extends ConsumerStatefulWidget {
 }
 
 class _AdjustPanelState extends ConsumerState<AdjustPanel> {
-  /// The tab row (44 pt tabs, their line and the 4 pt under it).
-  static const double _topRowHeight = 49;
-
   AdjustSection _section = AdjustSection.light;
   EditTransaction? _compare;
   bool _comparing = false;
@@ -295,81 +291,54 @@ class _AdjustPanelState extends ConsumerState<AdjustPanel> {
   }
 
   Widget _body(MediaClip item, List<PropertyKey<Object?>> keys, {required bool ready, required bool locked, required int peers}) {
-    return LayoutBuilder(builder: (context, constraints) => _column(item, keys, constraints, ready: ready, locked: locked, peers: peers));
-  }
-
-  Widget _column(MediaClip item, List<PropertyKey<Object?>> keys, BoxConstraints constraints,
-      {required bool ready, required bool locked, required int peers}) {
-    // The section row stays pinned above the scrolling rows. In a very short pane (the 240 px dock
-    // at large text, a phone in landscape) it may take at most half of the height and scrolls itself.
-    final topMax = constraints.hasBoundedHeight ? (constraints.maxHeight * 0.5).clamp(_topRowHeight, double.infinity) : double.infinity;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return DovoAdjustmentPanel<AdjustSection>(
+      sectionsLabel: ColorStrings.sectionsLabel,
+      section: _section,
+      onSection: (s) => setState(() => _section = s),
+      sections: const [
+        DovoOption(value: AdjustSection.light, label: ColorStrings.sectionLight),
+        DovoOption(value: AdjustSection.color, label: ColorStrings.sectionColor),
+        DovoOption(value: AdjustSection.detail, label: ColorStrings.sectionDetail),
+      ],
+      trailing: DovoCompareButton(
+        key: const ValueKey<String>('adjust.compare'),
+        active: _comparing,
+        enabled: ready,
+        label: ColorStrings.compare,
+        hint: ColorStrings.compareHint,
+        onHold: _setCompare,
+      ),
       children: [
-        ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: topMax),
-          child: SingleChildScrollView(
-            child: Padding(
-              // No top padding: the panel's 12 pt under the header line is measured to the tab labels.
-              padding: const EdgeInsets.fromLTRB(DovoSpacing.lg, 0, DovoSpacing.lg, DovoSpacing.xs),
-              child: DovoTabs<AdjustSection>(
-                semanticLabel: ColorStrings.sectionsLabel,
-                value: _section,
-                onChanged: (s) => setState(() => _section = s),
-                options: const [
-                  DovoOption(value: AdjustSection.light, label: ColorStrings.sectionLight),
-                  DovoOption(value: AdjustSection.color, label: ColorStrings.sectionColor),
-                  DovoOption(value: AdjustSection.detail, label: ColorStrings.sectionDetail),
-                ],
-                trailing: CompareButton(active: _comparing, enabled: ready, onHold: _setCompare),
+        if (locked) _Notice(ColorStrings.trackLocked),
+        ...InspectorRows.forItem(item.id, keys),
+        const SizedBox(height: DovoSpacing.md),
+        Wrap(
+          spacing: DovoSpacing.sm,
+          runSpacing: DovoSpacing.sm,
+          children: [
+            Semantics(
+              hint: peers == 0 ? ColorStrings.applyToAllSingle : ColorStrings.applyToAllHint,
+              child: DovoButton.secondary(
+                key: const ValueKey<String>('adjust.applyAll'),
+                label: ColorStrings.applyToAll,
+                icon: DovoIcons.copy,
+                onPressed: ready && peers > 0 ? _applyToAll : null,
               ),
             ),
-          ),
+            DovoButton.ghost(
+              key: const ValueKey<String>('adjust.resetAll'),
+              label: ColorStrings.resetAll,
+              icon: DovoIcons.reset,
+              onPressed: ready ? _resetAll : null,
+            ),
+          ],
         ),
-        Expanded(
-          child: CustomScrollView(
-            slivers: [
-              SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.lg),
-                sliver: SliverToBoxAdapter(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    if (locked) _Notice(ColorStrings.trackLocked),
-                    ...InspectorRows.forItem(item.id, keys),
-                    const SizedBox(height: DovoSpacing.md),
-                    Wrap(
-                      spacing: DovoSpacing.sm,
-                      runSpacing: DovoSpacing.sm,
-                      children: [
-                        Semantics(
-                          hint: peers == 0 ? ColorStrings.applyToAllSingle : ColorStrings.applyToAllHint,
-                          child: DovoButton.secondary(
-                            key: const ValueKey<String>('adjust.applyAll'),
-                            label: ColorStrings.applyToAll,
-                            icon: DovoIcons.copy,
-                            onPressed: ready && peers > 0 ? _applyToAll : null,
-                          ),
-                        ),
-                        DovoButton.ghost(
-                          key: const ValueKey<String>('adjust.resetAll'),
-                          label: ColorStrings.resetAll,
-                          icon: DovoIcons.reset,
-                          onPressed: ready ? _resetAll : null,
-                        ),
-                      ],
-                    ),
-                    if (peers == 0)
-                      Padding(
-                        padding: const EdgeInsets.only(top: DovoSpacing.xs),
-                        child: Text(ColorStrings.applyToAllSingle, style: _hintStyle),
-                      ),
-                    const SizedBox(height: DovoSpacing.lg),
-                  ]),
-                ),
-              ),
-              const InspectorScrollEnd(),
-            ],
+        if (peers == 0)
+          Padding(
+            padding: const EdgeInsets.only(top: DovoSpacing.xs),
+            child: Text(ColorStrings.applyToAllSingle, style: _hintStyle),
           ),
-        ),
+        const SizedBox(height: DovoSpacing.lg),
       ],
     );
   }
@@ -387,58 +356,4 @@ class _Notice extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: DovoSpacing.xs),
         child: Text(text, style: _hintStyle.copyWith(color: DovoColors.warning)),
       );
-}
-
-/// The before/after button (ux.md §10.6): shows the original while a pointer is down on it. Assistive
-/// technology activates it as a toggle, since it cannot hold a press.
-class CompareButton extends StatelessWidget {
-  /// Creates the button.
-  const CompareButton({super.key, required this.active, required this.onHold, this.enabled = true});
-
-  /// Whether the original is showing.
-  final bool active;
-
-  /// Whether pressing does anything.
-  final bool enabled;
-
-  /// Called with true when the press starts and false when it ends or is cancelled.
-  final ValueChanged<bool> onHold;
-
-  /// Diameter.
-  static const double size = 44;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = active ? DovoColors.primaryTonal : DovoColors.surfaceElevated;
-    return Semantics(
-      button: true,
-      toggled: active,
-      enabled: enabled,
-      label: ColorStrings.compare,
-      hint: ColorStrings.compareHint,
-      excludeSemantics: true,
-      onTap: enabled ? () => onHold(!active) : null,
-      child: Listener(
-        behavior: HitTestBehavior.opaque,
-        onPointerDown: enabled ? (_) => onHold(true) : null,
-        onPointerUp: (_) => onHold(false),
-        onPointerCancel: (_) => onHold(false),
-        child: Opacity(
-          opacity: enabled ? 1 : DovoColors.disabledOpacity,
-          child: Container(
-            key: const ValueKey<String>('adjust.compare'),
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              color: color,
-              shape: BoxShape.circle,
-              border: const Border.fromBorderSide(DovoBorders.hairline),
-              boxShadow: active ? DovoShadows.none : DovoShadows.subtle,
-            ),
-            child: DovoIcon(DovoIcons.compare, size: 22, color: active ? DovoColors.primaryLight : DovoColors.textPrimary),
-          ),
-        ),
-      ),
-    );
-  }
 }

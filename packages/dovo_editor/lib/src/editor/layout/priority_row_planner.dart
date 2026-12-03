@@ -6,12 +6,11 @@
 // (`_buildControlsRow` in dovo_controls_overlay.dart), extracted and made pure so every editor bar
 // plans the same way and the planner is unit-tested over the width matrix.
 //
-// Widths are measured at the current text scale ([measureTextWidth]), never guessed.
+// Widths are measured at the current text scale (the kit's measureTextWidth), never guessed.
 
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/painting.dart';
 
 /// One control of a bar.
 @immutable
@@ -104,19 +103,4 @@ abstract final class PriorityRowPlanner {
       used: math.max(0, used),
     );
   }
-}
-
-/// Width of [text] in [style] under [textScaler] (one line), rounded up to whole pixels; the same
-/// measurement the player uses for its time label.
-double measureTextWidth(String text, TextStyle style,
-    {TextScaler textScaler = TextScaler.noScaling, TextDirection textDirection = TextDirection.ltr}) {
-  final painter = TextPainter(
-    text: TextSpan(text: text, style: style),
-    textDirection: textDirection,
-    textScaler: textScaler,
-    maxLines: 1,
-  )..layout();
-  final width = painter.width;
-  painter.dispose();
-  return width.ceilToDouble();
 }

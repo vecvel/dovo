@@ -33,7 +33,6 @@ import '../../../app/editor_providers.dart';
 import '../../../app/strings/captions_strings.dart';
 import '../../state/editor_controller.dart';
 import '../../state/editor_state.dart';
-import '../flow_text.dart';
 import 'auto_captions_controller.dart';
 import 'auto_captions_sheet.dart';
 
@@ -539,7 +538,7 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(RegenerateStrings.notGenerated, key: const ValueKey('regenerate-not-generated'), style: FlowText.body),
+          Text(RegenerateStrings.notGenerated, key: const ValueKey('regenerate-not-generated'), style: DovoFlowText.body),
           const SizedBox(height: DovoSpacing.lg),
           DovoButtonBar(children: [DovoButton.secondary(key: const ValueKey('regenerate-cancel'), label: RegenerateStrings.close, onPressed: _close)]),
         ],
@@ -556,9 +555,9 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(target.trackName, key: const ValueKey('regenerate-track'), maxLines: 1, overflow: TextOverflow.ellipsis, style: FlowText.headline),
+          Text(target.trackName, key: const ValueKey('regenerate-track'), maxLines: 1, overflow: TextOverflow.ellipsis, style: DovoFlowText.headline),
           const SizedBox(height: 2),
-          Text(RegenerateStrings.summary(target.provenance), key: const ValueKey('regenerate-summary'), style: FlowText.caption),
+          Text(RegenerateStrings.summary(target.provenance), key: const ValueKey('regenerate-summary'), style: DovoFlowText.caption),
           const SizedBox(height: DovoSpacing.md),
           _ModeTile(
             key: const ValueKey('regenerate-mode-resplit'),
@@ -579,7 +578,7 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
           ),
           if (resplit) ...[
             const SizedBox(height: DovoSpacing.md),
-            Text(RegenerateStrings.layout, style: FlowText.section),
+            Text(RegenerateStrings.layout, style: DovoFlowText.section),
             const SizedBox(height: DovoSpacing.xs),
             KeyedSubtree(
               key: const ValueKey('regenerate-layout'),
@@ -594,12 +593,12 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
             ),
           ],
           const SizedBox(height: DovoSpacing.md),
-          Text(RegenerateStrings.scope(target.range), key: const ValueKey('regenerate-scope'), style: FlowText.caption),
+          Text(RegenerateStrings.scope(target.range), key: const ValueKey('regenerate-scope'), style: DovoFlowText.caption),
           if (_error case final error?) ...[
             const SizedBox(height: DovoSpacing.sm),
             Semantics(
               liveRegion: true,
-              child: Text(error, key: const ValueKey('regenerate-error'), style: FlowText.caption.copyWith(color: DovoColors.errorLight)),
+              child: Text(error, key: const ValueKey('regenerate-error'), style: DovoFlowText.caption.copyWith(color: DovoColors.errorLight)),
             ),
           ],
           const SizedBox(height: DovoSpacing.lg),

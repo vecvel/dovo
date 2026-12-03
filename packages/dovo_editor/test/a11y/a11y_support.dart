@@ -39,7 +39,6 @@ import 'package:dovo_editor/src/editor/state/editor_state.dart';
 import 'package:dovo_editor/src/editor/state/playhead_controller.dart';
 import 'package:dovo_editor/src/editor/state/render_preview_controller.dart';
 import 'package:dovo_editor/src/editor/timeline/timeline_semantics.dart';
-import 'package:dovo_editor/src/editor/toolbar/tool_tile.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_engine_api/testing.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
@@ -204,7 +203,7 @@ Future<void> expectTextContrast(WidgetTester tester, {String where = ''}) async 
 
 /// The disabled reasons of the visible disabled tool tiles.
 Set<String> disabledToolReasons(WidgetTester tester) => {
-      for (final tile in tester.widgetList<ToolTile>(find.byType(ToolTile)))
+      for (final tile in tester.widgetList<DovoToolTile>(find.byType(DovoToolTile)))
         if (!tile.data.enabled && tile.data.reason != null) tile.data.reason!,
     };
 
