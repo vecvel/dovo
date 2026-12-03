@@ -56,7 +56,11 @@ fetch() {
   xcrun devicectl device copy from --device "$device" --domain-type appDataContainer \
     --domain-identifier "$bundle" --source "$remote/$1" --destination "$out/$1" >/dev/null 2>&1
 }
-while ! fetch done.json; do
+# done.json from an earlier run may still be on the phone; wait for this run's (every file in it).
+finished() {
+  fetch done.json && python3 -c "import json,sys;sys.exit(len(json.load(open(sys.argv[1]))['files'])<int(sys.argv[2]))" "$out/done.json" "$total"
+}
+while ! finished; do
   sleep 20
   if fetch results.json; then
     printf '\r%s of %s files' "$(python3 -c "import json,sys;print(len(json.load(open(sys.argv[1]))['files']))" "$out/results.json")" "$total"

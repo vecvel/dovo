@@ -61,6 +61,7 @@ public enum EngineBench {
   static func run() {
     let media = folder.appendingPathComponent("media")
     let fm = FileManager.default
+    try? fm.removeItem(at: folder.appendingPathComponent("done.json"))
     var paths: [String] = []
     if let walker = fm.enumerator(at: media, includingPropertiesForKeys: [.isRegularFileKey]) {
       for case let url as URL in walker where (try? url.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true {
