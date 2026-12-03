@@ -396,6 +396,7 @@ public final class NativePlayer: NSObject {
     }
     qAudioTrack = track
     qAudio = format
+    if let rate = format?.sampleRate { NativeAudioSessionGate.preferSampleRate(rate) }
     // Audio the renderer could take compressed is decoded here too while processing is on.
     let process = qProcessor != nil
     qDecoder = format.flatMap { $0.passthrough == nil || process ? $0.makeDecoder() : nil }

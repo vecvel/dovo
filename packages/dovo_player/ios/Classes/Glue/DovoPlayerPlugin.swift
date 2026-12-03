@@ -31,6 +31,14 @@ public final class DovoPlayerPlugin: NSObject, FlutterPlugin {
   }
 
   public static func register(with registrar: FlutterPluginRegistrar) {
+    #if DOVO_ENGINE_BENCH
+    // scripts/engine_bench/run.sh launches the app with this argument to measure the engine.
+    if ProcessInfo.processInfo.arguments.contains(EngineBench.argument) {
+      // A locked phone suspends the app and the run with it.
+      UIApplication.shared.isIdleTimerDisabled = true
+      EngineBench.start()
+    }
+    #endif
     let messenger = registrar.messenger()
     let plugin = DovoPlayerPlugin(messenger: messenger)
     AvPlayerHostApiSetup.setUp(binaryMessenger: messenger, api: plugin.host)

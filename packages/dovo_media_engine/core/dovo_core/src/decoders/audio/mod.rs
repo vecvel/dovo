@@ -7,6 +7,8 @@ pub mod bink;
 pub mod bits;
 pub mod dsd;
 pub mod dts;
+#[cfg(test)]
+mod float_exact;
 pub mod mdct;
 pub mod mpeg;
 pub mod musepack;
