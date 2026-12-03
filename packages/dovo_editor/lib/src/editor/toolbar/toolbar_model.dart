@@ -104,7 +104,7 @@ final class ToolbarInputs {
   final EditModes modes;
 
   /// History.
-  final HistoryStatus history;
+  final UndoStatus history;
 
   /// Media health.
   final MediaHealth media;

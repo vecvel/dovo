@@ -4,25 +4,21 @@
 // package:dovo_data/history.dart over the recipe, in memory only. Recipes are small immutable values
 // that share unchanged groups, so snapshots are cheap. Slider drags coalesce: a step with the same
 // `coalesceKey` as the newest entry within `coalesceWindow` replaces that entry's `after` (one undo
-// per drag). Limits are v1.1's [HistoryPolicy] (entry limit; recipes count no bytes).
+// per drag). Limits are v1.1's [UndoLimits] (entry limit; recipes count no bytes).
 // `PhotoEditorController` (VED-03) owns one.
 
 import 'package:dovo_data/history.dart';
 
-import '../../session/history.dart' show HistoryPolicy;
 import 'photo_recipe.dart';
-
-/// One step of a [PhotoHistory].
-typedef PhotoHistoryEntry = UndoStep<PhotoRecipe>;
 
 /// Snapshot undo/redo over one recipe (see the file header).
 final class PhotoHistory extends SnapshotHistory<PhotoRecipe> {
   /// Creates a history positioned at [initial].
-  PhotoHistory(super.initial, {HistoryPolicy policy = const HistoryPolicy(), super.coalesceWindow, super.clock})
+  PhotoHistory(super.initial, {UndoLimits policy = const UndoLimits(), super.coalesceWindow, super.clock})
       : super(limits: policy);
 
   /// Entry limit (oldest entries are evicted first).
-  HistoryPolicy get policy => limits;
+  UndoLimits get policy => limits;
 
   /// Records the step to [next] under [label]. Returns false (and records nothing) when [next]
   /// equals [current]. Discards the redo tail. Throws [ArgumentError] when [next] belongs to

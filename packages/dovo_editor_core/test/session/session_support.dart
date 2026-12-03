@@ -27,7 +27,7 @@ final class FakeClock {
 EditSession sessionOn(
   EditProject? p, {
   FakeClock? clock,
-  HistoryPolicy policy = const HistoryPolicy(),
+  UndoLimits policy = const UndoLimits(),
   EditPolicy editPolicy = const EditPolicy(),
   int seed = 900001,
 }) =>

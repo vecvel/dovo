@@ -2,8 +2,8 @@
 //
 // History value types of the editing session (ARCH §7.3, domain.md §7.2): one recorded entry
 // (`HistoryEntry`: Timeline snapshots before/after plus an optional `PoolDelta`) and the result of
-// an undo, redo or jump (`HistoryStep`). The stack itself, its limits (`HistoryPolicy`) and the
-// status the UI shows (`HistoryStatus`) are the shared undo history of package:dovo_data/history.dart.
+// an undo, redo or jump (`HistoryStep`). The stack itself, its limits (`UndoLimits`) and the
+// status the UI shows (`UndoStatus`) are the shared undo history of package:dovo_data/history.dart.
 
 import 'package:collection/collection.dart';
 import 'package:dovo_data/history.dart';
@@ -14,12 +14,6 @@ import '../model/pool/media_pool.dart';
 import '../model/project.dart';
 import '../model/timeline.dart';
 import '../ops/outcome.dart';
-
-/// History limits (ARCH §7.3): 200 entries and about 48 MB by default, oldest evicted first.
-typedef HistoryPolicy = UndoLimits;
-
-/// What the undo/redo buttons and the history sheet show.
-typedef HistoryStatus = UndoStatus;
 
 /// One undoable step: the Timeline snapshots around it and, for relink/remove, the pool values.
 ///

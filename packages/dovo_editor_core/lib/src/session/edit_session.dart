@@ -25,7 +25,7 @@
 // * **Coalescing**: an `apply` with the same non-null `coalesceKey` as the newest entry, within
 //   `coalesceWindow` of that entry's last change and with nothing else recorded or undone in
 //   between, replaces that entry's `after` instead of pushing a new entry (typing).
-// * **Limits**: `HistoryPolicy` (200 entries / ≈ 48 MB), oldest evicted, the newest always kept.
+// * **Limits**: `UndoLimits` (200 entries / ≈ 48 MB), oldest evicted, the newest always kept.
 //   The entry stack is the shared undo history of package:dovo_data/history.dart.
 // * **Never throws** for command problems: exceptions inside a command become
 //   `InternalInconsistency` and leave the project unchanged.
@@ -88,7 +88,7 @@ final class EditSession {
   EditSession(
     EditProject initial, {
     IdGenerator? ids,
-    HistoryPolicy policy = const HistoryPolicy(),
+    UndoLimits policy = const UndoLimits(),
     EditPolicy editPolicy = const EditPolicy(),
     DateTime Function()? clock,
   })  : _committed = initial,
@@ -109,7 +109,7 @@ final class EditSession {
   }
 
   /// History limits.
-  HistoryPolicy get historyPolicy => _history.limits;
+  UndoLimits get historyPolicy => _history.limits;
 
   final DateTime Function() _clock;
   EditContext _ctx;
@@ -130,7 +130,7 @@ final class EditSession {
   EditProject get committedProject => _committed;
 
   /// Undo/redo availability and labels.
-  HistoryStatus get history => _history.status;
+  UndoStatus get history => _history.status;
 
   /// The kept entries, oldest first (entries `[0, history.position)` are applied).
   List<HistoryEntry> get entries => _history.entries;
