@@ -36,7 +36,7 @@ platform :ios do
     1
   end
 
-  # The dovo_whisper pod is linked into every iOS build, whatever the editor --dart-defines say
+  # The dovo_ai pod is linked into every iOS build, whatever the editor --dart-defines say
   # (they only gate Dart code), so these checks apply to flags-off release builds as well.
   RELEASE_APP = File.join(ROOT, "build/ios/archive/Runner.xcarchive/Products/Applications/Runner.app")
 
@@ -64,7 +64,7 @@ platform :ios do
     Dir.chdir(ROOT) do
       # WhisperCore.xcframework is git-ignored and the whisper podspec stops `pod install` without it.
       # --if-missing is a no-op when its stamp matches (AI-05); it needs CMake >= 3.28 (brew install cmake).
-      sh("packages/dovo_whisper/tool/build_ios_xcframework.sh", "--if-missing")
+      sh("packages/dovo_ai/tool/speech/build_ios_xcframework.sh", "--if-missing")
       sh("flutter", "build", "ipa", "--release",
          "--export-options-plist=ios/ExportOptions.plist",
          "--build-number=#{build_number}")
@@ -94,7 +94,7 @@ platform :ios do
   end
 
   def prepare_native_parts
-    sh("packages/dovo_whisper/tool/build_ios_xcframework.sh", "--if-missing")
+    sh("packages/dovo_ai/tool/speech/build_ios_xcframework.sh", "--if-missing")
     sh("packages/dovo_media_engine/core/build-apple.sh", "--if-stale")
   end
 

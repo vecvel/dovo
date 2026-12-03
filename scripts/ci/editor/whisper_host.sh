@@ -25,11 +25,11 @@
 # Usage: scripts/ci/editor/whisper_host.sh [--sanitizer none|thread|address] [--download-models]
 #                                          [--jobs N] [test-filter...]
 # Env:   DOVO_SANITIZER, DOVO_CI_CACHE_DIR (default ~/.cache/dovo-ci), DV_CMAKE (cmake binary),
-#        DV_HOST_BUILD_DIR (default packages/dovo_whisper/build/host-<sanitizer>).
+#        DV_HOST_BUILD_DIR (default packages/dovo_ai/build/host-<sanitizer>).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-PKG="$ROOT/packages/dovo_whisper"
+PKG="$ROOT/packages/dovo_ai"
 SRC="$PKG/src"
 
 SANITIZER="${DOVO_SANITIZER:-none}"

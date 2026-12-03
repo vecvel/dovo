@@ -16,7 +16,7 @@
 //   tone map, AND-01 V-N5). The one-time probe runs on the dovo-gl lane (ARCH §18.1) whichever
 //   lane asks first; callers wait up to GL_PROBE_TIMEOUT_MS and the result is cached.
 // - Thermal: PowerManager.OnThermalStatusChangedListener (API 29+) -> ctx.events.signal(thermal)
-//   with the same mapping as dovo_whisper's AI-06 (NONE/LIGHT nominal, MODERATE fair, SEVERE
+//   with the same mapping as dovo_ai's AI-06 (NONE/LIGHT nominal, MODERATE fair, SEVERE
 //   serious, CRITICAL and worse critical). Started by Capabilities once the editor is supported.
 //
 // The pure parts (`Tiers`, `ThermalLevels`, `ToneMappingSupport.canToneMap`) are JVM-tested with
@@ -376,7 +376,7 @@ object Tiers {
     }
 }
 
-/** PowerManager thermal status -> ThermalLevelMsg (same mapping as dovo_whisper's AI-06 ThermalMapper). */
+/** PowerManager thermal status -> ThermalLevelMsg (same mapping as dovo_ai's AI-06 ThermalMapper). */
 object ThermalLevels {
     /** PowerManager.THERMAL_STATUS_* values (literals so the mapping is JVM-testable). */
     const val STATUS_NONE = 0

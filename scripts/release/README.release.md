@@ -15,7 +15,7 @@ views and edits photos and documents, and edits video, all on the device.
 ```sh
 flutter pub get
 packages/dovo_media_engine/core/build-apple.sh          # the media engine core
-packages/dovo_whisper/tool/build_ios_xcframework.sh     # on-device speech recognition
+packages/dovo_ai/tool/speech/build_ios_xcframework.sh     # on-device speech recognition
 ```
 
 ## Run and test

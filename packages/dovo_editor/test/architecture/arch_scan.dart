@@ -1,5 +1,5 @@
 // OWNER: UX-01
-// EXTENDED: AIS-01 (dovo_ai_studio and dovo_ai_providers are planned dependencies, AI_STUDIO_PLAN §3.1 rule 12)
+// EXTENDED: AIS-01 (dovo_ai is a planned dependency, AI_STUDIO_PLAN §3.1 rule 12)
 //
 // Source scanning helpers for dovo_editor's architecture tests (ARCH §1.3, §4.2 rules 7 and 8).
 // Comments and string literals are blanked before matching (interpolated `${…}` code is kept), so
@@ -23,7 +23,7 @@ const forbiddenMaterialNames = <String>[
 const consentCallSite = 'packages/dovo_editor/lib/src/editor/flows/captions/model_consent_view.dart';
 
 /// The file declaring `UserConsent.accepted` (its constructor declaration is not a call).
-const consentDeclaration = 'packages/dovo_transcription/lib/src/contracts/consent.dart';
+const consentDeclaration = 'packages/dovo_ai/lib/src/transcription/contracts/consent.dart';
 
 /// `dovo_features` libraries dovo_editor may import (ARCH §4.2 rule 7).
 const featureEntryPoints = {
@@ -39,20 +39,15 @@ const featureEntryPoints = {
 const allowedDovoDependencies = {
   'dovo_editor_core',
   'dovo_editor_engine_api',
-  'dovo_transcription',
   'dovo_editor_fonts',
   'dovo_ui_kit',
   'dovo_data',
   'dovo_platform',
   'dovo_domain',
   'dovo_features',
-  // 1.2.0 (AIS-01).
-  'dovo_ai_studio',
-  'dovo_ai_providers',
+  // 1.2.0 (AIS-01): the AI layer.
+  'dovo_ai',
 };
-
-/// Planned `dovo_*` dependencies the pubspec lists only once lib/ imports them.
-const optionalDovoDependencies = {'dovo_ai_providers'};
 
 /// Packages dovo_editor must never depend on or import: the engine plugin (rule 7) and the router
 /// (screens take navigation callbacks).

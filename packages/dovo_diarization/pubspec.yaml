@@ -7,7 +7,7 @@
 #
 # Owner decision 2026-11-23 (AIS-44 §8 item 1, option A): the stock `sherpa_onnx` package is used on
 # iOS (+26 MB installed is accepted). The model files are never bundled: they arrive only through
-# dovo_transcription's consented, hash-verified downloader (SpeakerModelStore), and this plugin
+# dovo_ai's consented, hash-verified downloader (SpeakerModelStore), and this plugin
 # loads them from the paths it is given.
 #
 # Rules 18 and 21 (test/architecture/dependency_rules_test.dart): no dovo_* package, no sockets

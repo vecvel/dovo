@@ -1,2 +1,2 @@
-import 'package:dovo_ai_studio/dovo_ai_studio.dart';
-import 'package:dovo_face_tracking/dovo_face_tracking.dart';
+import 'package:dovo_ai/studio.dart';
+import 'package:dovo_ai/faces.dart';

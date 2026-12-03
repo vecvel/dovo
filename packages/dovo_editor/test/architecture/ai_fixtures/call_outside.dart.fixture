@@ -1,5 +1,5 @@
 // A controller that accepts consent itself: both kinds fire (rule 13/17).
-import 'package:dovo_ai_providers/dovo_ai_providers.dart';
+import 'package:dovo_ai/providers.dart';
 
 void send(Object disclosure) {
   final consent = AiSendConsent.accepted(disclosure);

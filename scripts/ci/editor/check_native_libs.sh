@@ -13,7 +13,7 @@
 #   2. 16 KB pages: every LOAD segment of every 64-bit .so (arm64-v8a, x86_64) is aligned to >= 16384
 #      (llvm-readelf -l). --align-scope whisper limits this to the whisper libraries.
 #   3. Exports: the defined dynamic symbols of each whisper library are exactly the DV_API functions of
-#      packages/dovo_whisper/src/dv_whisper.h (all dv_*); no libc++_shared.so dependency (c++_static).
+#      packages/dovo_ai/src/dv_whisper.h (all dv_*); no libc++_shared.so dependency (c++_static).
 #   4. Size: each whisper library is <= --max-bytes (default 3 MB = 3145728 bytes, as packaged).
 #   5. ELF machine matches the ABI folder.
 #
@@ -35,7 +35,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
-HEADER="$REPO_ROOT/packages/dovo_whisper/src/dv_whisper.h"
+HEADER="$REPO_ROOT/packages/dovo_ai/src/dv_whisper.h"
 PINNED_NDK="28.2.13676358"
 
 ABIS="arm64-v8a x86_64"

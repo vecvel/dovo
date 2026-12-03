@@ -11,7 +11,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:dovo_ai_studio/dovo_ai_studio.dart';
+import 'package:dovo_ai/studio.dart';
 import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor/src/editor/actions/ais_action_meta.dart';
 import 'package:dovo_editor/src/editor/actions/editor_action_registry.dart';
