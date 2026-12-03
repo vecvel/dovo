@@ -10,7 +10,7 @@ import 'dart:async';
 
 import 'package:dovo_data/data.dart';
 import 'package:dovo_data/domain.dart';
-import 'package:dovo_player/dovo_player.dart';
+import 'package:dovo_playback/dovo_playback.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/library/file_actions/file_action_providers.dart';
 import 'package:dovo_features/src/player/player_gesture_surface.dart';

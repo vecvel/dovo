@@ -13,7 +13,7 @@ import 'dart:typed_data';
 
 import 'package:dovo_data/data.dart' show AppStorage;
 import 'package:dovo_library/downloads.dart' show RangeDownloadException, RangeDownloadFailure, RangeDownloader;
-import 'package:dovo_player/dovo_player.dart' show AvWifiShareChannel;
+import 'package:dovo_playback/dovo_playback.dart' show AvWifiShareChannel;
 import 'package:dovo_features/flags.dart';
 import 'package:dovo_features/share.dart';
 import 'package:dovo_documents/viewers.dart' show ViewerFile;

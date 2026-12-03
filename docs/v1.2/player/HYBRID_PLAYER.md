@@ -10,18 +10,18 @@ dependencies: AVFoundation, AVKit and MediaPlayer only.
 
 ## Contract (fixed, already generated)
 
-- Package `packages/dovo_player` (Dovo's player for audio and video; its iOS side is a plugin,
-  `pluginClass: DovoPlayerPlugin`, over the `DovoMediaEngine` pod).
+- Package `packages/dovo_playback` (Dovo's player for audio and video; its iOS side is a plugin,
+  `pluginClass: DovoPlaybackPlugin`, over the `DovoMediaEngine` pod).
 - Pigeon surface: `pigeons/avplayer_api.dart` → `lib/src/platform/pigeon/avplayer_api.g.dart` and
   `ios/Classes/Glue/AvPlayerApi.g.swift`. Read the conventions at the top of the Pigeon file.
   Change the contract only together with both sides, and regenerate with
   `dart run pigeon --input pigeons/avplayer_api.dart`.
 - Platform views: `dovo/avplayer_surface` (creation params `{playerId: int, gravity: String}`),
   `dovo/airplay_button` (creation params `{tint: int}`).
-- Dart widgets exported by `package:dovo_player/dovo_player.dart`:
+- Dart widgets exported by `package:dovo_playback/dovo_playback.dart`:
   `AvPlayerSurface({required int playerId, String gravity = 'aspect'})` (a `UiKitView`) and
   `AirPlayButton({Color tint})` (a `UiKitView`, 44×44).
-- Engine types in `dovo_player` (HYB-02):
+- Engine types in `dovo_playback` (HYB-02):
   - `enum PlaybackEngineKind { mpv, avPlayer }`.
   - `final class AvVideoHandle { final int playerId; }`. `PlaybackEngine.videoController`
     returns it while AVPlayer plays, and media_kit's `VideoController` while libmpv plays.
@@ -36,11 +36,11 @@ dependencies: AVFoundation, AVKit and MediaPlayer only.
 
 ### HYB-01 · Native AVPlayer plugin (iOS lane)
 
-`packages/dovo_player/**` (generated files excepted). The package needs:
+`packages/dovo_playback/**` (generated files excepted). The package needs:
 
 - **Packaging:** podspec at iOS 15.0 with `-Werror=unguarded-availability-new`; frameworks
   AVFoundation, AVKit and MediaPlayer; the privacy bundle `dovo_player_privacy`.
-- **Plugin class:** `DovoPlayerPlugin` registers the host API, the flutter API and both
+- **Plugin class:** `DovoPlaybackPlugin` registers the host API, the flutter API and both
   platform-view factories.
 - **`AvPlayerSession`**, one per id. It owns:
   - an `AVPlayer` with `automaticallyWaitsToMinimizeStalling`;
@@ -79,7 +79,7 @@ dependencies: AVFoundation, AVKit and MediaPlayer only.
 - **Wiring:**
   - Add the package to the app's `pubspec.yaml`.
   - Register it in `test/architecture/dependency_rules_test.dart` like `dovo_secure_keys`, with
-    one rule: it depends on no `dovo_*` package, and only `dovo_player` and the app root import
+    one rule: it depends on no `dovo_*` package, and only `dovo_playback` and the app root import
     it.
   - Add `test/pigeon_regeneration_test.dart` like dovo_secure_keys'.
 - **Done:** `flutter build ios --simulator --debug` with `--dart-define=DOVO_EDITOR=true
@@ -87,10 +87,10 @@ dependencies: AVFoundation, AVKit and MediaPlayer only.
 
 ### HYB-02 · Hybrid engine (Dart lane)
 
-Owns these `packages/dovo_player` files: `av_player_engine.dart`, `hybrid_playback_engine.dart`,
+Owns these `packages/dovo_playback` files: `av_player_engine.dart`, `hybrid_playback_engine.dart`,
 `engine_route.dart`, the exports, the tests, plus the `PlayerSnapshot` and `PlaybackEngine`
-additions above (with `FakePlaybackEngine` and `MpvPlaybackEngine` updated). Add `dovo_player`
-as a path dependency of dovo_player.
+additions above (with `FakePlaybackEngine` and `MpvPlaybackEngine` updated). Add `dovo_playback`
+as a path dependency of dovo_playback.
 
 - **`AvPlayerEngine implements PlaybackEngine`** over an injectable `AvPlayerHost` interface
   (the real one wraps `AvPlayerHostApi` plus `AvPlayerFlutterApi.setUp`; tests use a fake). It:
@@ -178,16 +178,16 @@ Run 2026-11-23 on the Mac (Flutter 3.50.0, Xcode 27.2, iOS SDK 27.2), branch `v1
 
 - Every package analyzed from its own folder: clean, except `dovo_diarization` (the known
   half-built AIS-45 error in `speaker_timeline.dart` plus one info; left alone).
-- Hybrid files (`dovo_player`, `dovo_player`, the player in `dovo_features`, `lib/wiring`,
+- Hybrid files (`dovo_playback`, `dovo_playback`, the player in `dovo_features`, `lib/wiring`,
   the app tests): clean. Fixed in this gate: two `prefer_const_*` infos in
-  `packages/dovo_player/test/engine_route_test.dart` and `hybrid_playback_engine_test.dart`
+  `packages/dovo_playback/test/engine_route_test.dart` and `hybrid_playback_engine_test.dart`
   that only the app-root analysis (which applies the root lints to the packages) reports.
 - App-root analysis still reports pre-existing issues outside the hybrid: `spikes/**`
   (ais-42-genkit, ais-44-diarization, ios_engine latency spike; about 450), `dovo_ui_kit`
   (color picker, logo, text field consts; `svg_path.dart` constant names; a test's private
   type), `dovo_features` library / tools consts and keys, `dovo_data` (two consts),
   `dovo_diarization` (above).
-- Swift: the `dovo_player` sources compile with no warnings in the release build (the podspec
+- Swift: the `dovo_playback` sources compile with no warnings in the release build (the podspec
   keeps `-Werror=unguarded-availability-new`).
 
 ### Tests
@@ -195,8 +195,8 @@ Run 2026-11-23 on the Mac (Flutter 3.50.0, Xcode 27.2, iOS SDK 27.2), branch `v1
 | Suite | Result |
 | --- | --- |
 | `scripts/ci/v12/home_preservation.sh` | 403 passed |
-| `packages/dovo_player` | 87 passed |
-| `packages/dovo_player` (widgets, Pigeon regeneration) | 10 passed |
+| `packages/dovo_playback` | 87 passed |
+| `packages/dovo_playback` (widgets, Pigeon regeneration) | 10 passed |
 | `test/player_screen_test.dart`, `test/hybrid_player_ui_test.dart`, `test/player_gestures_test.dart`, `test/v12/wiring/`, `test/architecture/dependency_rules_test.dart` | 293 passed |
 
 ### iOS build
@@ -267,7 +267,7 @@ every line in plain white 32 pt on a dark box, whatever the style was. Fixed:
 
 ### Analyze (`flutter analyze --fatal-infos`)
 
-App (`lib`, `test`, `integration_test`), `dovo_features`, `dovo_player`, `dovo_player`,
+App (`lib`, `test`, `integration_test`), `dovo_features`, `dovo_playback`, `dovo_playback`,
 `dovo_ui_kit`: clean. The app-root run still lists the known `spikes/**` issues (separate
 projects with their own unresolved dependencies), as in the Gate above.
 
@@ -277,8 +277,8 @@ projects with their own unresolved dependencies), as in the Gate above.
 | --- | --- |
 | `scripts/ci/v12/home_preservation.sh` | 419 passed |
 | `test/player_screen_test.dart`, `test/player_gestures_test.dart`, `test/hybrid_player_ui_test.dart`, `test/player_controls_live_test.dart`, `test/v12/wiring/` | 222 passed |
-| `packages/dovo_player` | 113 passed |
-| `packages/dovo_player` | 10 passed |
+| `packages/dovo_playback` | 113 passed |
+| `packages/dovo_playback` | 10 passed |
 
 ### iOS build
 
@@ -345,7 +345,7 @@ Engine and controller lane (PKL-A, 2026-11-23):
   within a session before.
 - Tests: `test/playback_controllers_test.dart` (style, equalizer and per-file aspect/zoom round
   trips through a new controller, no leak to another file, one write per drag, migration) and
-  `packages/dovo_player/test/hybrid_playback_engine_test.dart` (auto-selected subtitle under a
+  `packages/dovo_playback/test/hybrid_playback_engine_test.dart` (auto-selected subtitle under a
   style stays on AVPlayer, a user pick hands over at the same position, Off and a new file clear
   the pick, a restored style opens an MP4 on AVPlayer).
 
@@ -377,7 +377,7 @@ Viewport and stats lane (PKL-B, 2026-11-23):
   `ColorFilterLayer` in the user's color and size and the engine is told not to draw; new lines
   while drawing; Reset gives them back and empties the layer; the video `State` survives every
   toggle; leaving the player gives them back; picture subtitles, GPU output and Android stay on
-  libmpv), `packages/dovo_player/test/engine_draws_subtitles_test.dart` (hybrid forwarding) and
+  libmpv), `packages/dovo_playback/test/engine_draws_subtitles_test.dart` (hybrid forwarding) and
   `test/diagnostics_report_test.dart` (labels, and the clipboard after tapping Copy report holds
   no `http`, no folder of the file, no query).
 
