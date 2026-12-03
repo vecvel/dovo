@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:dovo_data/data.dart';
+import 'package:dovo_library/core.dart' show readPhotoFacts;
 import 'package:dovo_library/native.dart';
 
-import '../../library/photo_viewer/photo_exif_reader.dart';
 import 'media_tool_format.dart' show fileNameOf;
 
 /// What kind of file Media info is looking at, which decides its layout.
@@ -183,7 +183,7 @@ class MediaInfoReader {
       return PhotoFileInfo.fromNative(details, path: path, fileName: name, sizeBytes: size, modified: modified);
     }
     // No ImageIO here (or it couldn't open the file): the basic EXIF fields from Dart.
-    final exif = readPhotoExif(path);
+    final exif = readPhotoFacts(path);
     final base = PhotoFileInfo(
       path: path,
       fileName: name,

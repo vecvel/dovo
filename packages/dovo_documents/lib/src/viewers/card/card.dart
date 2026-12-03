@@ -6,6 +6,7 @@
 /// The public entry of lib/src/viewers/card/: the file card.
 library;
 
+export 'document_card_page.dart';
 export 'document_format.dart';
 export 'document_out.dart';
 export 'file_card.dart';
