@@ -83,6 +83,16 @@ void main() {
     expect(CareMeasurement.fromMap(null), isNull);
   });
 
+  test('a running program has one note: the tip, and for a clean the volume in the same paragraph', () {
+    CareProgram of(CareProgramId id) => [...careCleans, ...careTests].firstWhere((p) => p.id == id);
+    expect(careRunNote(of(CareProgramId.waterEject)),
+        'Hold the phone with the speaker facing down. Volume is set for cleaning and restored when done.');
+    expect(careRunNote(of(CareProgramId.earpieceClean)),
+        'Hold the phone with the earpiece facing down. Volume is set for cleaning and restored when done.');
+    expect(careRunNote(of(CareProgramId.stereoTest)), 'Hold the phone sideways', reason: 'a test keeps its tip only');
+    expect(careRunNote(of(CareProgramId.speakerTest)), isNull);
+  });
+
   test('times, lengths, tones and the bottom line read plainly', () {
     expect(formatCareTime(const Duration(seconds: 42)), '0:42');
     expect(formatCareTime(const Duration(seconds: 125)), '2:05');

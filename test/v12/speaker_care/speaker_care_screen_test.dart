@@ -109,7 +109,11 @@ void main() {
     await _tapRow(tester, SpeakerCareKeys.program(CareProgramId.dustRemoval));
     expect(find.text('Dust removal'), findsWidgets);
     expect(_step(tester), 'Shaking dust loose');
-    expect(find.text('Hold the phone with the speaker facing down'), findsOneWidget);
+    expect(
+      find.text('Hold the phone with the speaker facing down. Volume is set for cleaning and restored when done.'),
+      findsOneWidget,
+      reason: 'the tip and the volume note are one paragraph',
+    );
     expect(find.byKey(SpeakerCareSheetKeys.volume), findsNothing, reason: 'a clean sets the volume itself');
     expect(_system.volume, CareLimits.cleaningVolume);
     expect(find.widgetWithText(DovoButton, 'Stop'), findsOneWidget);
@@ -326,13 +330,13 @@ void main() {
     await _finish(tester);
   });
 
-  testWidgets('two notes in a row sit 4 pt apart; a control gets more room', (tester) async {
+  testWidgets('the step and its note sit 4 pt apart; a control gets more room', (tester) async {
     _port.allowMic = false;
     await _pump(tester);
     await _tapRow(tester, SpeakerCareKeys.program(CareProgramId.dustRemoval));
-    final tip = tester.getRect(find.text('Hold the phone with the speaker facing down'));
-    final volume = tester.getRect(find.text('Volume set for cleaning · restored when done').last);
-    expect(volume.top - tip.bottom, closeTo(DovoSpacing.xs, 0.5), reason: 'a clean: the tip and the volume note');
+    final step = tester.getRect(find.byKey(SpeakerCareSheetKeys.step));
+    final note = tester.getRect(find.textContaining('Volume is set for cleaning'));
+    expect(note.top - step.bottom, closeTo(DovoSpacing.xs, 0.5), reason: 'a clean: the step and its one note');
     _closeSheet(tester);
     await pumpFrames(tester);
 
