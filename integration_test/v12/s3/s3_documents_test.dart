@@ -16,7 +16,7 @@
 //      viewers (rows shown); the zip gets the file card, whose Share and Open in another app hand
 //      the library file over; Recents record every open;
 //   5. Open with Dovo: a PDF that iOS copied into Documents/Inbox arrives on the app's
-//      `dovo/media_intent` channel as from the AppDelegate; it is imported into Imported
+//      `dovo/media_intent` channel as from the AppDelegate; it is imported into the Library root
 //      (sourceHint openWith), opened in the PDF viewer and the system copy removed; the same file
 //      from outside the app opens the entry already there (no second copy, source unchanged);
 //   6. the Share Extension inbox: a batch laid out as ios/DovoShare/InboxWriter.swift writes it
@@ -55,6 +55,7 @@ import 'package:dovo/main.dart' show editorAppOverrides;
 import 'package:dovo/router/app_router.dart' show appNavigatorKey;
 import 'package:dovo/wiring/documents_wiring.dart';
 import 'package:dovo/wiring/files_home_wiring.dart';
+import 'package:dovo/wiring/player_wiring.dart' show createPlaybackEngine, playerOverrides;
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_documents/dovo_documents.dart';
 import 'package:dovo_editor/dovo_editor.dart';
@@ -67,10 +68,10 @@ import 'package:dovo_features/src/library/import/import_providers.dart';
 import 'package:dovo_features/src/player/dovo_player_actions.dart' show isSystemOpenInCopy;
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_platform/dovo_platform.dart';
-import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -230,6 +231,7 @@ final class _World {
       key: UniqueKey(),
       overrides: [
         playbackEngineProvider.overrideWithValue(player),
+        ...playerOverrides(),
         sessionRepositoryProvider.overrideWithValue(SessionRepository(prefs)),
         libraryRepositoryProvider.overrideWithValue(LibraryRepository(prefs)),
         ...editor,
@@ -261,7 +263,7 @@ Future<_World> _boot() async {
   await PlatformBridge.initializeWindow();
   if (PlatformBridge.isMobile) await PlayerOrientation.applyAppDefault();
   final prefs = await SharedPreferences.getInstance();
-  final player = MpvPlaybackEngine(subtitleFontAssets: DovoFonts.files);
+  final player = createPlaybackEngine();
   await player.initialize();
   var editor = EditorBootstrap.unavailable();
   if (EditorAvailability.platform is EditorSupported) {
@@ -471,7 +473,7 @@ void main() {
     await E2eApp.tapKey(tester, 's2-import');
     await E2eApp.waitKey(tester, 'import-sheet');
     await E2eApp.tapKey(tester, 'import-target');
-    await E2eApp.tapKey(tester, 'import-folder-imported');
+    await E2eApp.tapKey(tester, 'import-folder-library');
     final before = _entryIds(store);
     world.picker.files.addAll([for (final n in [_pdf, _txt, _csv, _docx, _zip]) originals[n]!.path]);
     await E2eApp.tapKey(tester, 'import-from-files');
@@ -483,10 +485,9 @@ void main() {
     await E2eApp.pumpUntil(tester, () => c.read(importServiceProvider)!.items.every((i) => i.state.isFinal), what: 'imports to finish');
     await E2eApp.screenshot(tester, 's3-02-import-sheet');
     await _dismissSheet(tester);
-    final importedFolder = store.reader.systemFolder(FolderSystemRole.imported)!.id;
     for (final e in imported.entries) {
       final entry = e.value;
-      expect(entry.folderId, importedFolder);
+      expect(entry.folderId, isNull);
       expect(File(store.paths.entryFile(entry.id, entry.displayName)).readAsBytesSync(), bytes[e.key], reason: '${e.key} copy byte-equal');
     }
     for (final s in world.picker.staged) {
@@ -494,7 +495,7 @@ void main() {
     }
     expect(imported[_pdf]!.kind, FileKind.document);
     _report('kinds: ${[for (final n in [_pdf, _txt, _csv, _docx, _zip]) imported[n]!.kind.name].join(', ')}');
-    _report('imported ${imported.length} files into Imported; copies byte-equal; staged copies removed');
+    _report('imported ${imported.length} files into the Library root; copies byte-equal; staged copies removed');
 
     // The Documents tab lists the documents and filters by type.
     await _tab(tester, HomeTab.documents);
@@ -664,7 +665,7 @@ void main() {
     await E2eApp.pumpUntil(tester, () => _newEntryNamed(store, _openWith, beforeOpen) != null, what: 'the Open with import');
     final opened = _newEntryNamed(store, _openWith, beforeOpen)!;
     await E2eApp.pumpUntil(tester, () => find.byType(PdfViewer).evaluate().isNotEmpty, what: 'the PDF viewer after Open with');
-    expect(opened.folderId, importedFolder);
+    expect(opened.folderId, isNull);
     expect(opened.sourceHint, SourceHint.openWith);
     expect(File(store.paths.entryFile(opened.id, opened.displayName)).readAsBytesSync(), bytes[_openWith]);
     // The app-owned copy must go (rule 27 keeps every other path). Reported and checked at the end
@@ -681,7 +682,7 @@ void main() {
     }
     await tester.pump(const Duration(seconds: 1));
     await E2eApp.screenshot(tester, 's3-12-open-with');
-    _report('Open with: imported into Imported (sourceHint openWith), opened in the PDF viewer'
+    _report('Open with: imported into the Library root (sourceHint openWith), opened in the PDF viewer'
         '${blocking.isEmpty ? ', Documents/Inbox copy removed' : ''}');
     await _viewerBack(tester);
     // The same file again, from outside the app: the entry already there opens; no copy is added.

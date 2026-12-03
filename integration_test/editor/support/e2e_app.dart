@@ -23,18 +23,18 @@ import 'package:dovo/main.dart' show createAutoCaptions, editorAppOverrides;
 import 'package:dovo/router/app_router.dart' show appNavigatorKey;
 import 'package:dovo/wiring/documents_wiring.dart' show installIncomingDocumentOpen;
 import 'package:dovo/wiring/files_home_wiring.dart' show FilesHomeRuntime, filesHomeOverrides, openLibraryEntryWith;
+import 'package:dovo/wiring/player_wiring.dart' show createPlaybackEngine, playerOverrides;
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor_engine/dovo_editor_engine.dart';
 import 'package:dovo_editor_engine/src/mobile_media_access.dart' show MobileMediaAccess;
-import 'package:dovo_player/dovo_player.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_platform/dovo_platform.dart';
 import 'package:dovo_ai/transcription.dart' show SpeechModelCatalog;
-import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -96,7 +96,7 @@ abstract final class E2eApp {
     final sessionRepo = SessionRepository(prefs);
     final libraryRepo = LibraryRepository(prefs);
     await sessionRepo.migrateMediaIds(libraryRepo.resolveStoredPath);
-    final player = MpvPlaybackEngine(subtitleFontAssets: DovoFonts.files);
+    final player = createPlaybackEngine();
     await player.initialize();
 
     final roots = await EditorBootstrap.defaultRoots();
@@ -129,6 +129,7 @@ abstract final class E2eApp {
     );
     final overrides = <Override>[
       playbackEngineProvider.overrideWithValue(player),
+      ...playerOverrides(),
       sessionRepositoryProvider.overrideWithValue(sessionRepo),
       libraryRepositoryProvider.overrideWithValue(libraryRepo),
       ...editorAppOverrides(runtime, transcription: captions?.service),

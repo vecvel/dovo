@@ -102,7 +102,7 @@ final class DiarizationRun {
   /// Runs the job; throws [DiarizationFailure] (`cancelled`) when stopped.
   SpeakerTimeline run() {
     final cap = math.min(numSpeakers ?? maxSpeakers, maxSpeakers);
-    final forced = numSpeakers == null ? null : numSpeakers!.clamp(1, cap);
+    final forced = numSpeakers?.clamp(1, cap);
     final parts = blocks();
     _emit(DiarizationPhase.loading, 0.01, 0, parts.length);
     if (frameCount == 0 || parts.isEmpty) return SpeakerTimeline.empty;

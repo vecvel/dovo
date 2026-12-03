@@ -12,12 +12,12 @@
 //
 //   1. real-world PDFs (make_s4_docs.sh: a two-column report with embedded fonts and a picture, a
 //      phone scan, a form with fields and annotations, a 200-page file, a password PDF, a
-//      3-page partner) and two photos are imported "From Files" into Imported;
+//      3-page partner) and two photos are imported "From Files" into the Library root;
 //   2. Organise pages from the viewer: select, rotate, drag to reorder, delete, Save as a new file;
 //      Extract the selection; Split by ranges and every N pages; Undo all; the discard prompt;
 //      Cancel during a 200-page save leaves no file;
 //   3. Replace: only for a Dovo folder file (same entry, new bytes); a file from outside the
-//      library is never offered Replace and its result goes to Imported;
+//      library is never offered Replace and its result goes to the Library root;
 //   4. Merge with… (viewer menu) a PDF, the partner and a photo; Cancel during a merge;
 //   5. the multi-select bar's Merge into PDF across tabs and types (a long press on the form's
 //      Documents row, then two photos from the Photos tab);
@@ -69,6 +69,7 @@ import 'package:dovo/router/app_router.dart' show appNavigatorKey;
 import 'package:dovo/wiring/documents_wiring.dart';
 import 'package:dovo/wiring/files_home_wiring.dart';
 import 'package:dovo/wiring/pdf_tools_wiring.dart';
+import 'package:dovo/wiring/player_wiring.dart' show createPlaybackEngine, playerOverrides;
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_documents/dovo_documents.dart';
 import 'package:dovo_editor/dovo_editor.dart';
@@ -85,6 +86,7 @@ import 'package:dovo_platform/dovo_platform.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:integration_test/integration_test.dart';
@@ -319,6 +321,7 @@ final class _World {
       key: UniqueKey(),
       overrides: [
         playbackEngineProvider.overrideWithValue(player),
+        ...playerOverrides(),
         sessionRepositoryProvider.overrideWithValue(SessionRepository(prefs)),
         libraryRepositoryProvider.overrideWithValue(LibraryRepository(prefs)),
         ...editor,
@@ -349,7 +352,7 @@ Future<_World> _boot() async {
   await PlatformBridge.initializeWindow();
   if (PlatformBridge.isMobile) await PlayerOrientation.applyAppDefault();
   final prefs = await SharedPreferences.getInstance();
-  final player = MpvPlaybackEngine(subtitleFontAssets: DovoFonts.files);
+  final player = createPlaybackEngine();
   await player.initialize();
   var editor = EditorBootstrap.unavailable();
   if (EditorAvailability.platform is EditorSupported) {
@@ -609,7 +612,7 @@ void main() {
     await _tapText(tester, HomeChromeLabels.importToLibrary);
     await E2eApp.waitKey(tester, 'import-sheet');
     await E2eApp.tapKey(tester, 'import-target');
-    await E2eApp.tapKey(tester, 'import-folder-imported');
+    await E2eApp.tapKey(tester, 'import-folder-library');
     final beforeImport = _ids(store);
     world.picker.files.addAll([for (final n in _imports) hostFiles[n]!.path]);
     await E2eApp.tapKey(tester, 'import-from-files');
@@ -640,7 +643,7 @@ void main() {
     for (final n in _imports) {
       expect(libBytes[n], hostBytes[n], reason: '$n library copy byte-equal');
     }
-    _say('imported ${lib.length} files into Imported (PDFs: report 6 p two-column embedded fonts + picture, scan 4 p, '
+    _say('imported ${lib.length} files into the Library root (PDFs: report 6 p two-column embedded fonts + picture, scan 4 p, '
         'form 2 p fields + annotations, 200 p, password 3 p, partner 3 p; photos 2)');
     for (final n in [_report, _form, _long, _partner]) {
       final i = await _inspect(_pathOf(store, lib[n]!));
@@ -975,9 +978,9 @@ void main() {
     await _tapKey(tester, 'pdf-organiser-save');
     final outsideResult = (await _awaitNew(tester, store, before, what: 'the outside result')).single;
     expect(_key('pdf-save-replace'), findsNothing, reason: 'no Replace for a file outside the Dovo folders');
-    expect(outsideResult.folderId, store.reader.systemFolder(FolderSystemRole.imported)!.id, reason: 'results of outside files go to Imported');
+    expect(outsideResult.folderId, isNull, reason: 'results of outside files go to the Library root');
     expect(hostFiles[_partner]!.readAsBytesSync(), hostBytes[_partner]);
-    _say('outside file: no save choice (no Replace), result in Imported, source untouched');
+    _say('outside file: no save choice (no Replace), result at the Library root, source untouched');
     await _settle(tester, 800);
     await viewerBack();
 

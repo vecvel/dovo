@@ -42,8 +42,8 @@ abstract final class E2eConfig {
   static const bool autoCaptionsFlag = bool.fromEnvironment('DOVO_AUTO_CAPTIONS');
 
   /// A folder the app owns and the host can reach without root: the external files folder on
-  /// Android (`adb push` / `adb pull`), the data container's `Documents` on iOS (`xcrun simctl
-  /// get_app_container <udid> com.vecvel.dovo data`).
+  /// Android (`adb push` / `adb pull`), the data container's `Documents` on iOS
+  /// (`xcrun simctl get_app_container <udid> com.vecvel.dovo data`).
   static String get hostSharedDir {
     if (Platform.isAndroid) return '/storage/emulated/0/Android/data/$appId/files';
     // iOS: Directory.systemTemp is <container>/tmp.

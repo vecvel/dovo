@@ -25,7 +25,7 @@ void main() {
 
   testWidgets('native engine: subtitles, audio decoders, HDR, links and the MP4 rewrap', (tester) async {
     expect(_dir, isNotEmpty, reason: 'pass --dart-define=NATIVE_MEDIA_DIR');
-    final engine = HybridPlaybackEngine(createMpv: () => MpvPlaybackEngine(), nativeEngine: true);
+    final engine = HybridPlaybackEngine(createMpv: () => AvPlayerEngine(host: PigeonAvPlayerHost.instance, nativeEngine: true, forceNative: true), nativeEngine: true);
     await engine.initialize();
     PlayerSnapshot? last;
     final sub = engine.snapshots.listen((s) => last = s);

@@ -8,7 +8,7 @@
 //   1. the Home shows the S2 tabs (no Documents tab until S3);
 //   2. nested Dovo folders are created in the Folders tab (Trips › Japan);
 //   3. a photo (JPEG with EXIF) is imported "From Photos" into Japan and a video "From Files" into
-//      Imported, then moved to Trips with the All tab's Move to…; the originals are unchanged and
+//      the Library root, then moved to Trips with the All tab's Move to…; the originals are unchanged and
 //      the staged copies are gone;
 //   4. the photo opens in the photo viewer with its EXIF (File info) and is shared from there; the
 //      video opens in the player and plays;
@@ -42,6 +42,7 @@ import 'dart:io';
 import 'package:dovo/app.dart';
 import 'package:dovo/main.dart' show editorAppOverrides;
 import 'package:dovo/wiring/files_home_wiring.dart';
+import 'package:dovo/wiring/player_wiring.dart' show createPlaybackEngine, playerOverrides;
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor_engine/dovo_editor_engine.dart';
@@ -52,9 +53,9 @@ import 'package:dovo_features/src/library/import/import_pickers.dart';
 import 'package:dovo_features/src/library/import/import_providers.dart';
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_platform/dovo_platform.dart';
-import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -182,6 +183,7 @@ final class _World {
       key: UniqueKey(),
       overrides: [
         playbackEngineProvider.overrideWithValue(player),
+        ...playerOverrides(),
         sessionRepositoryProvider.overrideWithValue(SessionRepository(prefs)),
         libraryRepositoryProvider.overrideWithValue(LibraryRepository(prefs)),
         ...editor,
@@ -211,7 +213,7 @@ Future<_World> _boot() async {
   await PlatformBridge.initializeWindow();
   if (PlatformBridge.isMobile) await PlayerOrientation.applyAppDefault();
   final prefs = await SharedPreferences.getInstance();
-  final player = MpvPlaybackEngine(subtitleFontAssets: DovoFonts.files);
+  final player = createPlaybackEngine();
   await player.initialize();
   var editor = EditorBootstrap.unavailable();
   if (EditorAvailability.platform is EditorSupported) {
@@ -391,7 +393,7 @@ void main() {
     await E2eApp.screenshot(tester, 's2-02-nested-folders');
     await E2eApp.tapKey(tester, 'folders-up');
 
-    // ---- 3. Import: the photo into Japan, the video into Imported ----
+    // ---- 3. Import: the photo into Japan, the video into the Library root ----
     await _tab(tester, HomeTab.home);
     await E2eApp.tapKey(tester, 's2-import');
     await E2eApp.waitKey(tester, 'import-sheet');
@@ -402,7 +404,7 @@ void main() {
     await E2eApp.tapKey(tester, 'import-from-photos');
     final photo = await _awaitImport(tester, store, _photoName, entriesBefore, what: 'the photo import');
     await E2eApp.tapKey(tester, 'import-target');
-    await E2eApp.tapKey(tester, 'import-folder-imported');
+    await E2eApp.tapKey(tester, 'import-folder-library');
     world.picker.files.add(videoSrc.path);
     await E2eApp.tapKey(tester, 'import-from-files');
     var video = await _awaitImport(tester, store, _videoName, entriesBefore, what: 'the video import');
@@ -411,10 +413,9 @@ void main() {
     await E2eApp.screenshot(tester, 's2-03-import-sheet');
     await _dismissSheet(tester);
 
-    final imported = store.reader.systemFolder(FolderSystemRole.imported)!.id;
     expect(photo.folderId, japan);
     expect(photo.kind, FileKind.photo);
-    expect(video.folderId, imported);
+    expect(video.folderId, isNull, reason: 'unfiled imports live at the Library root');
     expect(video.kind, FileKind.video);
     final photoFile = File(store.paths.entryFile(photo.id, photo.displayName));
     final videoFile = File(store.paths.entryFile(video.id, video.displayName));
@@ -423,7 +424,7 @@ void main() {
     for (final s in world.picker.staged) {
       expect(File(s).existsSync(), isFalse, reason: 'staged copy removed after import');
     }
-    _report('imported photo ${photoBytes.length} B into Trips/Japan, video ${videoBytes.length} B into Imported; copies byte-equal; staged copies removed');
+    _report('imported photo ${photoBytes.length} B into Trips/Japan, video ${videoBytes.length} B into the Library root; copies byte-equal; staged copies removed');
 
     // Move the video to Trips from the All tab.
     await _showAll(tester);
