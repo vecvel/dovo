@@ -127,8 +127,6 @@ void main() {
       broken[offset + 3] ^= 0x10;
       final b = await rejected('b.ttf', broken);
       expect((b.reason, b.sfnt), (FontImportFailure.invalidFont, const SfntError(SfntErrorCode.badChecksum, 'name')));
-      final big = Uint8List(maxFontFileBytes + 1)..setAll(0, ascii.encode('OTTO'));
-      expect((await rejected('big.otf', big)).reason, FontImportFailure.tooLarge);
       var loadCalls = 0;
       final l = await rejected('ok.ttf', fixture('minimal.ttf'), canLoad: (bytes) async {
         loadCalls++;
@@ -147,19 +145,24 @@ void main() {
           throwsA(isA<StoreFailure>().having((f) => f.kind, 'kind', StoreFailureKind.notFound)));
     });
 
-    test('at most 200 fonts; a duplicate of a stored font is still found when full', () async {
+    test('no limit on how many fonts; a duplicate is still found among many', () async {
       final s = w.store();
       final first = fontNamed('Family 0');
-      for (var i = 0; i < maxLibraryFonts; i++) {
+      for (var i = 0; i < 205; i++) {
         final r = await s.importFile(w.pick('f$i.ttf', i == 0 ? first : fontNamed('Family $i')));
         expect(r, isA<FontImported>(), reason: '$i');
       }
-      final full = await s.importFile(w.pick('extra.ttf', fontNamed('Family extra')));
-      expect((full as FontImportRejected).reason, FontImportFailure.libraryFull);
       expect(await s.importFile(w.pick('again.ttf', first)), isA<FontImported>().having((r) => r.duplicate, 'duplicate', isTrue));
-      final inspected = await s.inspectFile(w.pick('extra2.ttf', fontNamed('Family extra')));
-      expect((inspected as FontImportRejected).reason, FontImportFailure.libraryFull);
-      expect(await w.store().list(), hasLength(maxLibraryFonts));
+      expect(await s.inspectFile(w.pick('more.ttf', fontNamed('Family more'))), isA<FontInspected>());
+      expect(await w.store().list(), hasLength(205));
+    });
+
+    test('a font larger than 30 MB imports', () async {
+      final big = Uint8List(31 * 1024 * 1024)..setAll(0, fixture('minimal.ttf'));
+      final r = await w.store().importFile(w.pick('big.ttf', big));
+      expect(r, isA<FontImported>());
+      expect((r as FontImported).font.sizeBytes, big.length);
+      expect(await w.store().list(), hasLength(1), reason: 'and it reads back from the index');
     });
   });
 

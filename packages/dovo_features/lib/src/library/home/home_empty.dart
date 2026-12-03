@@ -1,6 +1,7 @@
 // The Library's empty states: one card ([DovoEmptyCard]) for the Home and each
-// of its tabs, with the tab's own illustration and buttons. Import opens the import sheet; Open
-// file and Open link come from the Home ([HomeOpenActionsScope]).
+// of its tabs, with the tab's own illustration. Only the Home's card has buttons (owner 2026-12-03:
+// Import, Open file, Open link); the tabs keep the top bar's + for those. Import opens the import
+// sheet; Open file and Open link come from the Home ([HomeOpenActionsScope]).
 
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,17 +15,17 @@ enum LibraryEmptyKind {
   /// The Home (or every kind at once): Import, Open file, Open link.
   home,
 
-  /// The Videos tab: Import videos, Open link.
+  /// The Videos tab (no buttons).
   videos,
 
-  /// The Photos tab: Import photos.
+  /// The Photos tab (no buttons).
   photos,
 
-  /// The Documents tab: Import documents, Open file.
+  /// The Documents tab (no buttons).
   documents,
 }
 
-/// The Home's Open file and Open link, for the empty states of its tabs.
+/// The Home's Open file and Open link, for its empty card.
 class HomeOpenActionsScope extends InheritedWidget {
   const HomeOpenActionsScope({super.key, required this.onOpenFile, required this.onOpenLink, required super.child});
 
@@ -50,24 +51,13 @@ class LibraryEmptyCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final canImport = ref.watch(importServiceProvider) != null;
-    final open = HomeOpenActionsScope.maybeOf(context);
+    final home = kind == LibraryEmptyKind.home;
+    final canImport = home && ref.watch(importServiceProvider) != null;
+    final open = home ? HomeOpenActionsScope.maybeOf(context) : null;
     final buttons = <(String, IconData, VoidCallback)>[
-      if (canImport)
-        (
-          switch (kind) {
-            LibraryEmptyKind.home => 'Import',
-            LibraryEmptyKind.videos => 'Import videos',
-            LibraryEmptyKind.photos => 'Import photos',
-            LibraryEmptyKind.documents => 'Import documents',
-          },
-          DovoIcons.import,
-          () => showImportSheet(context),
-        ),
-      if (open != null && (kind == LibraryEmptyKind.home || kind == LibraryEmptyKind.documents))
-        ('Open file', DovoIcons.file, open.onOpenFile),
-      if (open != null && (kind == LibraryEmptyKind.home || kind == LibraryEmptyKind.videos))
-        ('Open link', DovoIcons.link, open.onOpenLink),
+      if (canImport) ('Import', DovoIcons.import, () => showImportSheet(context)),
+      if (open != null) ('Open file', DovoIcons.file, open.onOpenFile),
+      if (open != null) ('Open link', DovoIcons.link, open.onOpenLink),
     ];
     return DovoEmptyCard(
         key: ValueKey('library-empty-${kind.name}'),

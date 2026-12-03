@@ -2,8 +2,8 @@
 //
 // * [FontImportFlow.run]: pick (`MediaPickKind.font` from Files, AIS-24) → name check
 //   (`isFontPickName`; Android may hand back `application/octet-stream`) → a local copy
-//   (`materializePick` for `content://` picks) → inspect (`FontLibraryStore.inspectFile`: type,
-//   30 MB, sfnt validation) → the rights reminder on every import, with the stronger line when
+//   (`materializePick` for `content://` picks) → inspect (`FontLibraryStore.inspectFile`: type and
+//   sfnt validation, any size) → the rights reminder on every import, with the stronger line when
 //   `fsType` restricts embedding → import into the library (its load check registers the bytes with
 //   `ui.loadFontFromList`) → done. A file already in the library is reported as such (and loaded).
 //   Every refusal maps to one U16 line ([FontsStrings.importError]). Temporary copies are deleted
@@ -23,7 +23,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:dovo_editor_core/formats.dart' show SfntInfo, maxFontFileBytes;
+import 'package:dovo_editor_core/formats.dart' show SfntInfo;
 import 'package:dovo_editor_core/model.dart' show PickedMedia, ProjectId;
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart'
@@ -154,8 +154,6 @@ final class FontImportFlow {
     try {
       final name = picked.displayName.trim().isEmpty ? p.basename(picked.uri) : picked.displayName.trim();
       if (!isFontPickName(name)) return const FontImportFailed(FontsStrings.errorUnsupported);
-      final size = picked.sizeBytes;
-      if (size != null && size > maxFontFileBytes) return const FontImportFailed(FontsStrings.errorTooLarge);
       var path = ImportPolicy.pathOf(picked.uri);
       if (path == null) {
         final materialize = env.materialize;

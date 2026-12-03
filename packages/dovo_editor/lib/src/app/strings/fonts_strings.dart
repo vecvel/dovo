@@ -4,7 +4,7 @@
 //. The rights reminder and the U16 error lines are the owner-approved wording (D-61).
 
 import 'package:dovo_editor_core/formats.dart' show SfntError, SfntErrorCode;
-import 'package:dovo_editor_core/store.dart' show FontImportFailure, maxFontDisplayNameLength, maxLibraryFonts;
+import 'package:dovo_editor_core/store.dart' show FontImportFailure, maxFontDisplayNameLength;
 
 import '../../editor/text/font_library_controller.dart' show FontPickerTab, FontScriptFilter;
 
@@ -122,15 +122,10 @@ abstract final class FontsStrings {
   /// Not a .ttf/.otf font, or a collection or web font (U16).
   static const String errorUnsupported = "This file isn't a font Dovo can use (.ttf or .otf).";
 
-  /// Larger than 30 MB (U16).
-  static const String errorTooLarge = 'Font files up to 30 MB are supported.';
 
   /// The load check failed (U16).
   static const String errorLoad = "This font couldn't be loaded.";
 
-  /// The library is full.
-  static const String errorLibraryFull =
-      'You can keep up to $maxLibraryFonts imported fonts. Delete one in Settings › Video editor › Fonts, then try again.';
 
   /// The picker failed to open.
   static const String errorPicker = "The file picker couldn't open. Try again.";
@@ -141,15 +136,12 @@ abstract final class FontsStrings {
   /// The copy for an import refused for [reason] (with the inspector's [sfnt] error, if any).
   static String importError(FontImportFailure reason, [SfntError? sfnt]) => switch (reason) {
         FontImportFailure.unsupportedType => errorUnsupported,
-        FontImportFailure.tooLarge => errorTooLarge,
         FontImportFailure.loadFailed => errorLoad,
-        FontImportFailure.libraryFull => errorLibraryFull,
         FontImportFailure.invalidFont => sfnt == null ? errorLoad : inspectorError(sfnt.code),
       };
 
   /// The copy for an inspector rejection (every [SfntErrorCode] maps to one of the U16 lines).
   static String inspectorError(SfntErrorCode code) => switch (code) {
-        SfntErrorCode.tooLarge => errorTooLarge,
         SfntErrorCode.fontCollection ||
         SfntErrorCode.woff ||
         SfntErrorCode.woff2 ||
@@ -206,7 +198,7 @@ abstract final class FontsStrings {
       'Fonts you import work in every project. Deleting one makes captions that use it show in the app’s default font.';
 
   /// How many fonts the library holds.
-  static String librarySummary(int count) => count == 1 ? '1 of $maxLibraryFonts fonts' : '$count of $maxLibraryFonts fonts';
+  static String librarySummary(int count) => count == 1 ? '1 font' : '$count fonts';
 
   /// No imported fonts yet.
   static const String settingsEmpty = 'No imported fonts yet. Import a .ttf or .otf font to use it in captions and titles.';
