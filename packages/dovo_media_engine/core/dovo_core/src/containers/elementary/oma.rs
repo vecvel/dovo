@@ -38,12 +38,10 @@ pub fn open(source: Source, h: &[u8]) -> Option<Box<dyn Reader>> {
         return None;
     }
     // The ATRAC3 setup as the WAVE format states it (always two channels), so the track reads and
-    // decodes like ATRAC3 in RIFF; reading it back checks the frame size.
-    let setup = riff::Atrac3Format { sample_rate: rate, channels: 2, joint_stereo: joint, frames_per_block: 1, frame_bytes };
-    let format = setup.format();
-    let samples = riff::samples_per_block(&format)?;
-    let (track, _) = riff::riff_audio(&format)?;
-    super::pcm_files::build_reader(source, track, None, start, size, frame_bytes as i64, Some(samples))
+    // decodes like ATRAC3 in RIFF.
+    let setup = riff::Atrac3Wave { channels: 2, sample_rate: rate as i64, frame_bytes, frames_per_block: 1, joint };
+    let (track, _) = riff::riff_audio(&setup.format())?;
+    super::pcm_files::build_reader(source, track, None, start, size, frame_bytes as i64)
 }
 
 #[cfg(test)]

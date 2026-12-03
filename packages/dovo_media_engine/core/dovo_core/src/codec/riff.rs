@@ -282,68 +282,63 @@ pub fn riff_video(d: &[u8]) -> Option<RiffVideo> {
 }
 
 /// WAVE format tag of ATRAC3.
-pub const ATRAC3_TAG: u16 = 0x0270;
+pub const WAVE_FORMAT_ATRAC3: u32 = 0x0270;
 
-/// An ATRAC3 WAVEFORMATEX (format tag 0x0270) and its 14-byte extension: little-endian
-/// words, the coding mode at 6 (non-zero: joint stereo, repeated at 8) and the frames per
-/// block at 10. Each frame is 96, 152 or 192 bytes per channel and decodes to 1024 samples.
+/// The ATRAC3 setup a WAVEFORMATEX with format tag 0x0270 carries: its 14 bytes of extra data are
+/// little-endian words: a version, the samples per frame (32 bits), the coding mode (non-zero:
+/// joint stereo) twice, and the frames per block. Each frame is 96, 152 or 192 bytes per channel
+/// and decodes to 1024 samples. Frames in this wrapping are stored as coded (not scrambled).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Atrac3Format {
-    pub sample_rate: u32,
+pub struct Atrac3Wave {
     pub channels: usize,
-    pub joint_stereo: bool,
-    pub frames_per_block: usize,
-    /// Bytes of one frame (all channels).
+    pub sample_rate: i64,
+    /// Bytes of one frame (all channels): the block divided by its frame count.
     pub frame_bytes: usize,
+    pub frames_per_block: usize,
+    pub joint: bool,
 }
 
-impl Atrac3Format {
+pub fn atrac3_wave(d: &[u8]) -> Option<Atrac3Wave> {
+    if d.len() < 18 + 14 || io::u16_le(d, 0) as u32 != WAVE_FORMAT_ATRAC3 || (io::u16_le(d, 16) as usize) < 14 {
+        return None;
+    }
+    let channels = io::u16_le(d, 2) as usize;
+    let sample_rate = io::u32_le(d, 4) as i64;
+    let block = io::u16_le(d, 12) as usize;
+    let joint = io::u16_le(d, 18 + 6) != 0;
+    let frames_per_block = io::u16_le(d, 18 + 10) as usize;
+    if !(1..=2).contains(&channels) || sample_rate <= 0 || (joint && channels != 2) || frames_per_block == 0 {
+        return None;
+    }
+    let frame_bytes = block / frames_per_block;
+    let unit = frame_bytes / channels;
+    if frame_bytes * frames_per_block != block || unit * channels != frame_bytes || ![96, 152, 192].contains(&unit) {
+        return None;
+    }
+    Some(Atrac3Wave { channels, sample_rate, frame_bytes, frames_per_block, joint })
+}
+
+impl Atrac3Wave {
     pub const SAMPLES_PER_FRAME: usize = 1024;
 
-    pub fn parse(d: &[u8]) -> Option<Atrac3Format> {
-        if d.len() < 18 + 14 || io::u16_le(d, 0) != ATRAC3_TAG || io::u16_le(d, 16) < 14 {
-            return None;
-        }
-        let channels = io::u16_le(d, 2) as usize;
-        let sample_rate = io::u32_le(d, 4);
-        let block_align = io::u16_le(d, 12) as usize;
-        let mode = io::u16_le(d, 18 + 6);
-        let frames_per_block = io::u16_le(d, 18 + 10) as usize;
-        if !(1..=2).contains(&channels) || sample_rate == 0 || mode > 1 || frames_per_block == 0 {
-            return None;
-        }
-        let joint_stereo = mode == 1;
-        if joint_stereo && channels != 2 {
-            return None;
-        }
-        let frame_bytes = block_align / frames_per_block;
-        let unit = frame_bytes / channels;
-        if frame_bytes * frames_per_block != block_align || unit * channels != frame_bytes || ![96, 152, 192].contains(&unit) {
-            return None;
-        }
-        Some(Atrac3Format { sample_rate, channels, joint_stereo, frames_per_block, frame_bytes })
-    }
-
-    /// The WAVEFORMATEX that states this setup, for wrappings that describe it another way (OMA):
-    /// [Self::parse] reads it back unchanged.
+    /// The WAVEFORMATEX describing this setup (for wrappings that state it another way).
     pub fn format(&self) -> Vec<u8> {
         let block = (self.frame_bytes * self.frames_per_block) as u32;
-        let samples = (self.frames_per_block * Self::SAMPLES_PER_FRAME) as u64;
-        let mode = self.joint_stereo as u32;
-        let mut d = Vec::with_capacity(18 + 14);
+        let samples = Self::SAMPLES_PER_FRAME as u64;
+        let mut d = Vec::with_capacity(32);
         for (value, bytes) in [
-            (ATRAC3_TAG as u32, 2),
+            (WAVE_FORMAT_ATRAC3, 2),
             (self.channels as u32, 2),
-            (self.sample_rate, 4),
-            ((block as u64 * self.sample_rate as u64 / samples) as u32, 4),
+            (self.sample_rate as u32, 4),
+            ((block as u64 * self.sample_rate as u64 / (samples * self.frames_per_block as u64)) as u32, 4),
             (block, 2),
             (0, 2),
             (14, 2),
-            // The extension: version 1, samples per frame, the coding mode twice, frames per block.
+            // Version 1, the samples per frame, the coding mode twice, the frames per block.
             (1, 2),
-            (Self::SAMPLES_PER_FRAME as u32, 4),
-            (mode, 2),
-            (mode, 2),
+            (samples as u32, 4),
+            (self.joint as u32, 2),
+            (self.joint as u32, 2),
             (self.frames_per_block as u32, 2),
             (0, 2),
         ] {
@@ -351,12 +346,6 @@ impl Atrac3Format {
         }
         d
     }
-}
-
-/// Samples per channel in one `block_align` block, for codecs whose WAVEFORMATEX fixes it
-/// (block-coded formats the bit depth says nothing about).
-pub fn samples_per_block(d: &[u8]) -> Option<i64> {
-    Atrac3Format::parse(d).map(|f| (f.frames_per_block * Atrac3Format::SAMPLES_PER_FRAME) as i64)
 }
 
 /// The audio track a WAVEFORMATEX describes, and the framing its byte stream needs (None when
@@ -417,9 +406,14 @@ pub fn riff_audio(d: &[u8]) -> Option<(Track, Option<FrameKind>)> {
             }
         }
         0x674F | 0x6750 | 0x6751 | 0x676F | 0x6770 | 0x6771 => t.codec_id = "A_VORBIS".to_string(),
-        0x0160 | 0x0161 | 0x0162 | 0x0163 | 0x000A | 0x0270 => {
+        0x0160 | 0x0161 | 0x0162 | 0x0163 | 0x000A => {
             t.codec_id = "A_MS/ACM".to_string();
             t.codec_private = Some(d.to_vec());
+        }
+        WAVE_FORMAT_ATRAC3 if atrac3_wave(d).is_some() => {
+            t.codec_id = "A_MS/ACM".to_string();
+            t.codec_private = Some(d.to_vec());
+            t.bit_depth = None;
         }
         _ => t.codec_id = format!("A_MS/ACM/{tag:04X}"),
     }

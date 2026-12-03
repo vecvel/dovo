@@ -308,10 +308,10 @@ impl Vc1Context {
         if coded {
             let scan: &[u8] = if self.pict_type != Vc1PictureType::I && !self.is_bi {
                 match self.fcm {
-                    Vc1FrameCoding::Progressive => SCAN8X8[0],
+                    Vc1FrameCoding::Progressive => &SCAN8X8[0],
                     Vc1FrameCoding::Frame => {
                         if use_pred {
-                            SCAN8X8[if left_pred { 3 } else { 2 }]
+                            &SCAN8X8[if left_pred { 3 } else { 2 }]
                         } else {
                             &INTERLACED8X8
                         }
@@ -322,12 +322,12 @@ impl Vc1Context {
                 if !use_pred && self.fcm == Vc1FrameCoding::Frame {
                     &INTERLACED8X8
                 } else {
-                    SCAN8X8[if left_pred { 3 } else { 2 }]
+                    &SCAN8X8[if left_pred { 3 } else { 2 }]
                 }
             } else if self.fcm == Vc1FrameCoding::Frame {
                 &INTERLACED8X8
             } else {
-                SCAN8X8[1]
+                &SCAN8X8[1]
             };
 
             let ac_set = &codes.ac[coding_set];
@@ -583,7 +583,7 @@ impl Vc1Context {
                 let scan: &[u8] = if interlaced_scan {
                     &INTERLACED8X8
                 } else {
-                    SCAN8X8[0]
+                    &SCAN8X8[0]
                 };
                 let used = read_coeffs(self, scan, 64, 0)?;
                 let bptr = unsafe { self.blocks.as_mut_ptr().add(block_offset) };

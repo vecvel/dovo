@@ -44,7 +44,8 @@ fn container_for(ext: &str) -> Container {
         "rm" | "ra" | "rmvb" => Container::RealMedia,
         "ts" | "m2ts" => Container::MpegTs,
         "mp4" | "m4a" | "mov" => Container::Mp4,
-        "avi" | "wav" => Container::Avi,
+        "avi" => Container::Avi,
+        "wav" | "at3" => Container::AudioFile,
         _ => Container::Elementary,
     }
 }
@@ -55,11 +56,7 @@ fn container_for(ext: &str) -> Container {
 pub fn decode_file(path: &std::path::Path) -> Decoded {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     let source = Arc::new(FileSource::open(path).expect("open media"));
-    let mut container = container_for(&ext);
-    if ext == "wav" {
-        container = Container::AudioFile;
-    }
-    let mut reader = containers::open(source, container, &ext)
+    let mut reader = containers::open(source, container_for(&ext), &ext)
         .or_else(|| containers::open(Arc::new(FileSource::open(path).unwrap()), Container::Elementary, &ext))
         .unwrap_or_else(|| panic!("no reader for {}", path.display()));
     let track = reader
@@ -159,10 +156,10 @@ fn packets(path: &std::path::Path) -> (crate::media::Track, Vec<(i64, Vec<u8>)>)
 
 /// Asserts that after a seek (a reset decoder fed from a later packet) the output lands at the
 /// same times as decoding from the start: for seek points through the stream, the decoded audio
-/// once decodable again (past the decoder's pre-roll, which the player decodes without playing it)
-/// lines up with the from-start decode, within `slack_ms` (0: to the sample),
-/// and with `exact` holds the same samples. The from-start decode's own times must be gapless to
-/// the same precision.
+/// once decodable again (past the decoder's pre-roll, which the player decodes before the seek
+/// target without playing it) lines up with the from-start decode, within `slack_ms` (0: to the
+/// sample), and with `exact` holds the same samples. The from-start decode's own times must be
+/// gapless to the same precision.
 pub fn assert_seek_aligned(rel: &str, slack_ms: f64, exact: bool) {
     let Some(path) = media(rel) else { return };
     let (track, packets) = packets(&path);
@@ -195,11 +192,12 @@ pub fn assert_seek_aligned(rel: &str, slack_ms: f64, exact: bool) {
     }
     for step in 1..4 {
         let from = packets.len() * step / 4;
-        let resumed = decode(from, 8);
-        let decodable = resumed.first().map_or(0, |(pts, _)| pts + probe.pre_roll_ns());
-        // Silent output (lost frames concealed from a fresh decoder) has nothing to align.
-        let audible = resumed.iter().filter(|(pts, s)| *pts >= decodable && s.iter().any(|&v| v != 0.0));
-        for (pts, s) in audible.take(3) {
+        let primed_at = packets[from].0 + probe.pre_roll_ns();
+        let pre_roll_packets = packets[from..].iter().take_while(|(pts, _)| *pts < primed_at).count();
+        let resumed = decode(from, pre_roll_packets + 8);
+        // Output within the pre-roll is not played, and silent output (lost frames concealed from a
+        // fresh decoder) has nothing to align.
+        for (pts, s) in resumed.iter().filter(|(pts, s)| *pts >= primed_at && s.iter().any(|&v| v != 0.0)).take(3) {
             let at = index(*pts) - start;
             let frames = (s.len() / channels) as i64;
             let window = |base: i64| {
@@ -686,15 +684,11 @@ mod cases {
         ] {
             lossy(&format!("atrac3/{name}"), 70.0);
         }
-        // Past the pre-roll a seek decodes the same samples; RealMedia times are whole
-        // milliseconds, so there only the times are checked.
-        for (rel, slack_ms, exact) in [
-            ("atrac3/stereo_diff_132.at3", 0.0, true),
-            ("atrac3/stereo_diff_066_js.rm", 2.0, false),
-            ("atrac3/stereo_pan_066_js.oma", 0.0, true),
-        ] {
-            assert_seek_aligned(rel, slack_ms, exact);
-        }
+        // RIFF and OMA times count samples, so past the pre-roll the samples are compared too;
+        // RealMedia's are whole milliseconds, which place output only to within two.
+        assert_seek_aligned("atrac3/stereo_diff_132.at3", 0.0, true);
+        assert_seek_aligned("atrac3/stereo_pan_066_js.oma", 0.0, true);
+        assert_seek_aligned("atrac3/stereo_diff_066_js.rm", 2.0, false);
     }
 
     /// Musepack against the other decoder, which keeps the synthesis filter's 481-sample delay

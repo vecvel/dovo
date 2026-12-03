@@ -2,9 +2,9 @@
 //
 // VP9 inverse transforms (VP9 bitstream specification, 8.7.1 and 8.7.2) for 8-bit video: rows,
 // then columns, four rows or columns per pass on four 32-bit lanes, every butterfly in the order
-// of the Swift reference (Vp9Transform.swift / Vp9Butterflies.swift) with the same wrapping
-// arithmetic. Between the passes each group of four rows is turned into four columns with a 4x4
-// lane transpose, so both passes load contiguous vectors.
+// of dovo_vp9_butterflies.inc with wrapping 32-bit arithmetic. Between the passes each group of
+// four rows is turned into four columns with a 4x4 lane transpose, so both passes load contiguous
+// vectors.
 
 #include "dovo_simd_vp9.h"
 

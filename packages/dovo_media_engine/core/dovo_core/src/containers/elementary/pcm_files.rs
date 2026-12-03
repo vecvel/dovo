@@ -84,7 +84,7 @@ fn wave(source: Source, sixty_four: bool) -> Option<Box<dyn Reader>> {
             return Some(spdif);
         }
     let block_align = if fmt.len() >= 14 { io::u16_le(&fmt, 12) as i64 } else { 0 };
-    build_reader(source, track, framing, data_start, data_size, block_align, riff::samples_per_block(&fmt))
+    build_reader(source, track, framing, data_start, data_size, block_align)
 }
 
 fn wave64(source: Source) -> Option<Box<dyn Reader>> {
@@ -120,7 +120,7 @@ fn wave64(source: Source) -> Option<Box<dyn Reader>> {
     }
     let (track, framing) = riff::riff_audio(&fmt)?;
     let block_align = if fmt.len() >= 14 { io::u16_le(&fmt, 12) as i64 } else { 0 };
-    build_reader(source, track, framing, data_start, data_size, block_align, riff::samples_per_block(&fmt))
+    build_reader(source, track, framing, data_start, data_size, block_align)
 }
 
 fn aiff(source: Source, compressed: bool) -> Option<Box<dyn Reader>> {
@@ -194,7 +194,7 @@ fn aiff(source: Source, compressed: bool) -> Option<Box<dyn Reader>> {
         return None;
     }
     t.kind = TrackKind::Audio;
-    build_reader(source, t, None, data_start, data_size, bytes_per_frame, None)
+    build_reader(source, t, None, data_start, data_size, bytes_per_frame)
 }
 
 /// A stored sample rate the timing maths can use: positive and finite (an 80-bit or 64-bit float
@@ -294,7 +294,7 @@ fn caf(source: Source) -> Option<Box<dyn Reader>> {
                 (false, false) => "A_PCM/INT/BIG",
             }
             .to_string();
-            return build_reader(source, t, None, data_start, data_size, bytes_per_packet as i64, None);
+            return build_reader(source, t, None, data_start, data_size, bytes_per_packet as i64);
         }
         b"aac " => {
             t.codec_id = "A_AAC".to_string();
@@ -410,8 +410,8 @@ pub fn esds_decoder_config(b: &[u8]) -> Option<Vec<u8>> {
     None
 }
 
-/// A reader of `size` bytes from `start`: whole frames for `framing`, else `block_align` blocks of
-/// `samples_per_block` samples (when the format fixes it; PCM: one; else from the bit depth).
+/// A reader of `size` bytes from `start`: whole frames for `framing`, else `block_align` blocks
+/// (PCM: one sample each; ATRAC3: its frames per block of 1024 samples; else from the bit depth).
 pub(super) fn build_reader(
     source: Source,
     mut t: Track,
@@ -419,7 +419,6 @@ pub(super) fn build_reader(
     start: i64,
     size: i64,
     block_align: i64,
-    samples_per_block: Option<i64>,
 ) -> Option<Box<dyn Reader>> {
     t.number = 1;
     t.kind = TrackKind::Audio;
@@ -452,10 +451,12 @@ pub(super) fn build_reader(
         return None;
     }
     let pcm = t.codec_id.starts_with("A_PCM");
-    let frames_per_block = match samples_per_block {
-        _ if pcm => 1,
-        Some(n) => n,
-        None => 1.max((block_align as f64 * 8.0 / (t.channels * t.bit_depth.unwrap_or(4)).max(1) as f64) as i64),
+    let frames_per_block = if pcm {
+        1
+    } else if let Some(atrac3) = t.codec_private.as_deref().and_then(riff::atrac3_wave) {
+        (riff::Atrac3Wave::SAMPLES_PER_FRAME * atrac3.frames_per_block) as i64
+    } else {
+        1.max((block_align as f64 * 8.0 / (t.channels * t.bit_depth.unwrap_or(4)).max(1) as f64) as i64)
     };
     let blocks_per_packet = if pcm { 4096 } else { 1 };
     let total = io::mul(size / block_align, frames_per_block);
@@ -679,5 +680,31 @@ mod tests {
         ];
         let source: Source = Arc::new(MemorySource(file.to_vec().into()));
         assert!(super::open(source, &file).is_none());
+    }
+
+    /// An ATRAC3 block holds 1024 samples per frame, whatever its byte count (the track used to
+    /// have no decoder, and blocks were timed as 4-bit ADPCM).
+    #[test]
+    fn atrac3_blocks_are_1024_samples_per_frame() {
+        let setup = crate::codec::riff::Atrac3Wave {
+            channels: 2,
+            sample_rate: 44100,
+            frame_bytes: 192,
+            frames_per_block: 2,
+            joint: false,
+        };
+        let format = setup.format();
+        let mut file = b"RIFF\0\0\0\0WAVEfmt ".to_vec();
+        file.extend_from_slice(&(format.len() as u32).to_le_bytes());
+        file.extend_from_slice(&format);
+        file.extend_from_slice(b"data");
+        file.extend_from_slice(&(3 * 384u32).to_le_bytes());
+        file.extend_from_slice(&[0u8; 3 * 384]);
+        let source: Source = Arc::new(MemorySource(file.clone().into()));
+        let mut reader = super::open(source, &file).expect("RIFF reader");
+        assert_eq!(reader.tracks()[0].codec_id, "A_MS/ACM");
+        assert_eq!(reader.duration_ns(), 3 * 2048 * 1_000_000_000 / 44100);
+        let times: Vec<i64> = std::iter::from_fn(|| reader.next_packet()).map(|p| p.pts_ns).collect();
+        assert_eq!(times, [0, 2048, 4096].map(|n| n * 1_000_000_000 / 44100));
     }
 }

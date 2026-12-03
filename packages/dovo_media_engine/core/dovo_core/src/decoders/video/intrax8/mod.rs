@@ -556,7 +556,7 @@ impl IntraX8 {
             };
             self.select_ac(r, ac_mode);
             let scan_index = (0x928548usize >> (2 * self.orient)) & 3;
-            let scan = SCAN8X8[if scan_index == 0 { 0 } else { scan_index + 1 }];
+            let scan = &SCAN8X8[if scan_index == 0 { 0 } else { scan_index + 1 }];
             let mut pos = 0usize;
             loop {
                 n += 1;
