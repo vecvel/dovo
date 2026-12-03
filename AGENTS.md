@@ -25,6 +25,23 @@
 - When a change is done, commit it and push to `origin/editor-wip` without waiting
   to be asked; the owner asked for this explicitly.
 
+## Parallel work without conflicts (standing rule from the owner, 2026-12-03)
+
+Several sessions and agents work at once; when two of them change the same lines from different
+starting points, every later merge conflicts (the Rust audio decoders conflicted four times in one
+day this way). So:
+
+- One lane per area: only one session or agent at a time works in an area (for example the Rust
+  audio decoders, a container reader, the tab bar). Before starting, look for an open branch that
+  touches the same files (`git log origin/v1.2-wip..<branch> --name-only`); if one exists, wait for
+  it to merge or build on top of it, and say so.
+- Start from the latest code: branch from the current integration branch or the latest
+  `origin/v1.2-wip`, never from another branch that isn't merged yet.
+- Merge small and soon: a branch comes back within hours, before other work piles up on the same
+  files; pull `origin/v1.2-wip` into a longer branch before merging it back.
+- Don't fix the same thing twice: before fixing a bug, check whether another branch already has the
+  fix (search the log and open branches); if so, take that one.
+
 ## Studying third-party code (standing approval from the owner, 2026-11-26)
 
 The owner approves, once for every agent and every session: you may download any third-party
