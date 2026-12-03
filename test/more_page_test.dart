@@ -9,8 +9,8 @@
 
 import 'package:dovo/app.dart';
 import 'package:dovo/router/app_router.dart';
-import 'package:dovo_data/dovo_data.dart' show ProfileRepository;
-import 'package:dovo_domain/dovo_domain.dart' show UserProfile;
+import 'package:dovo_data/data.dart' show ProfileRepository;
+import 'package:dovo_data/domain.dart' show UserProfile;
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/licences.dart' show DovoLicencesScreen;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';

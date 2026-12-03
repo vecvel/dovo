@@ -36,12 +36,11 @@ import 'dart:typed_data';
 
 import 'package:dovo/app.dart';
 import 'package:dovo/wiring/files_home_wiring.dart';
-import 'package:dovo_data/dovo_data.dart';
-import 'package:dovo_player/dovo_player.dart';
+import 'package:dovo/wiring/player_wiring.dart' show createPlaybackEngine, playerOverrides;
+import 'package:dovo_data/data.dart';
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_platform/dovo_platform.dart';
-import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -170,7 +169,7 @@ void main() {
     IncomingMediaBridge.setLaunchArgs(const []);
     await PlatformBridge.initializeWindow();
     final prefs = await SharedPreferences.getInstance();
-    final player = MpvPlaybackEngine(subtitleFontAssets: DovoFonts.files);
+    final player = createPlaybackEngine();
     await player.initialize();
     final runtime = await filesHomeOverrides(prefs: prefs);
     final store = runtime.store!;
@@ -206,6 +205,7 @@ void main() {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         playbackEngineProvider.overrideWithValue(player),
+        ...playerOverrides(),
         sessionRepositoryProvider.overrideWithValue(SessionRepository(prefs)),
         libraryRepositoryProvider.overrideWithValue(LibraryRepository(prefs)),
         ...runtime.overrides,

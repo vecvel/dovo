@@ -4,8 +4,8 @@
 // folder goes when the viewer closes (a played file stays until the cache sweep). Nothing here
 // logs a name or a path.
 
-import 'package:dovo_domain/dovo_domain.dart';
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_data/domain.dart';
+import 'package:dovo_library/core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../player/dovo_player_actions.dart' show inboxPortProvider;

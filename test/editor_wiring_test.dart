@@ -23,7 +23,7 @@ import 'package:go_router/go_router.dart';
 import 'package:dovo/app.dart';
 import 'package:dovo/main.dart';
 import 'package:dovo/router/app_router.dart';
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/domain.dart';
 import 'package:dovo_editor/dovo_editor.dart';
 // The launcher override below reuses the wired free-space check, which the barrel does not export.
 // ignore: implementation_imports

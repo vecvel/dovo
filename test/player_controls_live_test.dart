@@ -2,8 +2,8 @@
 // is used (playing or paused) and the sheet shows the new value; the viewport draws the colors where
 // libmpv can't.
 
-import 'package:dovo_data/dovo_data.dart';
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/data.dart';
+import 'package:dovo_data/domain.dart';
 import 'package:dovo_player/dovo_player.dart';
 import 'package:dovo_player_mpv/dovo_player_mpv.dart';
 import 'package:dovo_features/dovo_features.dart';

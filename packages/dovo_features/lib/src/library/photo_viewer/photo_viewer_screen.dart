@@ -22,8 +22,8 @@
 
 import 'dart:async';
 
-import 'package:dovo_library/dovo_library.dart';
-import 'package:dovo_library_native/dovo_library_native.dart'
+import 'package:dovo_library/core.dart';
+import 'package:dovo_library/native.dart'
     show NativeLivePhotoView, NativeLiveTextView, NativePhotoOcr;
 import 'package:dovo_platform/dovo_platform.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';

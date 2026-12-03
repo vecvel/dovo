@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_data/data.dart';
 import 'package:dovo_player/dovo_player.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

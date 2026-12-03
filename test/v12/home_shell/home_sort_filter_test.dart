@@ -12,7 +12,7 @@ import 'package:dovo_features/src/library/filters/home_tab_options.dart' show Li
 import 'package:dovo_features/src/library/filters/sort_filter_sheet.dart';
 import 'package:dovo_features/src/library/tabs/documents_tab.dart';
 import 'package:dovo_features/src/library/tabs/videos_tab.dart';
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

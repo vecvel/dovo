@@ -38,7 +38,7 @@ enum AiFeature {
   /// The video editor's AI Studio (lib/src/studio).
   editor,
 
-  /// AI search over the Files & Media Home (dovo_search, D-70h, D-70i).
+  /// AI search over the Files & Media Home (dovo_library's search, D-70h, D-70i).
   search,
 
   /// The native camera (1.3.0).

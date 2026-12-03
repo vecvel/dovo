@@ -12,10 +12,10 @@
 import 'dart:io';
 
 import 'package:dovo_features/src/library/photo_viewer/photo_info.dart';
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../../packages/dovo_library/test/import/photo_fixtures.dart';
+import '../../../packages/dovo_library/test/core/import/photo_fixtures.dart';
 import '../photo_viewer/photo_viewer_fixtures.dart';
 
 String? _value(List<PhotoInfoRow> rows, String id) => rows.where((r) => r.id == id).firstOrNull?.value;

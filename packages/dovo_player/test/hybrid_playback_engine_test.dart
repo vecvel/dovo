@@ -4,7 +4,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dovo_player/src/platform/pigeon/avplayer_api.g.dart' show AvTrackMsg;
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/domain.dart';
 import 'package:dovo_player/dovo_player.dart';
 import 'package:flutter_test/flutter_test.dart';
 

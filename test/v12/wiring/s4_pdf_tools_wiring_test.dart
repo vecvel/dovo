@@ -1,7 +1,7 @@
 // OWNER: HOM-28
 //
 // S4 wiring of the PDF page tools (BUILD_PLAN v1.2 §1A slice S4; lib/wiring/pdf_tools_wiring.dart)
-// over an in-process fixture library and a fake dovo_pdf engine:
+// over an in-process fixture library and a fake PDF plugin engine:
 //
 // * the handlers exist only where the engine reports the tools (not on Windows and Linux,
 //   not on Android before HOM-28A), the merge picker offers the library's PDFs and photos newest
@@ -18,11 +18,11 @@ import 'dart:typed_data';
 
 import 'package:dovo/wiring/files_home_wiring.dart' show mediaItemOfEntry;
 import 'package:dovo/wiring/pdf_tools_wiring.dart';
-import 'package:dovo_documents/dovo_documents.dart';
+import 'package:dovo_documents/viewers.dart';
 import 'package:dovo_features/src/library/file_actions/file_actions.dart';
 import 'package:dovo_features/src/library/import/import_providers.dart' show importStagingDirectoryProvider;
-import 'package:dovo_library/dovo_library.dart';
-import 'package:dovo_pdf/dovo_pdf.dart';
+import 'package:dovo_library/core.dart';
+import 'package:dovo_documents/pdf.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';

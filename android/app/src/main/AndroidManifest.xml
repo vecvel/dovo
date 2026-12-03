@@ -72,7 +72,7 @@
         </activity>
         <!-- EXTENDED: INT-104/HOM-21A, Windows lane. Open with / share to Dovo for
              documents, text and images (VIEW), and for those plus video (SEND, SEND_MULTIPLE).
-             The dovo_library_native plugin claims these intents (HOM-21A: import and viewer
+             The dovo_library plugin claims these intents (HOM-21A: import and viewer
              through the incoming bridge); a single video or audio item still takes the 1.1
              player path on MainActivity (P-7), whose filters stay unchanged. They live on an
              alias of MainActivity; MainActivity re-enables it at startup when an earlier build

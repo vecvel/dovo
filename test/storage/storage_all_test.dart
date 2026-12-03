@@ -7,7 +7,7 @@ import 'dart:io';
 
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/library/home/home_tab_strip.dart' show HomeTabStrip;
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

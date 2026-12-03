@@ -15,7 +15,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/domain.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/files_home.dart';
 import 'package:dovo_features/src/library/filters/filter_providers.dart';

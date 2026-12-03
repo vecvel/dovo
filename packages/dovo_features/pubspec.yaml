@@ -1,5 +1,5 @@
-# EXTENDED: INT-101 (dovo_library, dovo_library_native, dovo_documents, dovo_search;
-# ARCH v1.2 §4.2 rule 23: never an AI package, dovo_secure_keys, dovo_pdf or an editor package)
+# EXTENDED: INT-101 (dovo_library, dovo_documents;
+# ARCH v1.2 §4.2 rule 23: never an AI package, dovo_secure_keys, the PDF plugin or an editor package)
 name: dovo_features
 description: UI feature controllers, player screens, overlays, settings menus, and diagnostics HUD.
 version: 1.0.0
@@ -14,8 +14,6 @@ dependencies:
     sdk: flutter
   flutter_riverpod: ^3.5.0
   shared_preferences: ^2.2.3
-  dovo_domain:
-    path: ../dovo_domain
   dovo_player:
     path: ../dovo_player
   dovo_data:
@@ -27,8 +25,6 @@ dependencies:
   # 1.2.0 Files & Media Home (INT-101, ARCH v1.2 §4.1, rule 23).
   dovo_library:
     path: ../dovo_library
-  dovo_library_native:
-    path: ../dovo_library_native
   dovo_documents:
     path: ../dovo_documents
   material_ui: ^1.11.1

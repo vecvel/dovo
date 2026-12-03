@@ -5,7 +5,7 @@ import UserNotifications
 import ActivityKit
 #endif
 
-/// Bridges download progress & completion notifications from `dovo_downloads`
+/// Bridges download progress & completion notifications from `dovo_library`'s link downloads
 /// into iOS Dynamic Island & Lock Screen Live Activities + completion alerts,
 /// and relays Cancel / Open taps from the Lock Screen via App Group Darwin IPC.
 final class DownloadLiveActivityBridge: NSObject, UNUserNotificationCenterDelegate {

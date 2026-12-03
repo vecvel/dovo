@@ -9,7 +9,7 @@
 
 import 'dart:io';
 
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/domain.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/library/library_widgets.dart' show DovoLibraryRow;
 import 'package:dovo_platform/dovo_platform.dart';

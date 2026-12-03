@@ -5,8 +5,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:dovo_data/dovo_data.dart';
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/data.dart';
+import 'package:dovo_data/domain.dart';
+import 'package:dovo_features/chrome.dart' show DovoLibraryGroup;
 import 'package:dovo_features/dovo_features.dart';
 // The effective date's source of truth is the legal texts file, which the barrel does not export.
 // ignore: implementation_imports
@@ -634,12 +635,14 @@ void main() {
       testWidgets('settings, profile, about and legal span the page at ${size.width.toInt()} px @$scale', (tester) async {
         useSurface(tester, TestSurface(size, scale));
         final env = await LibraryTestEnv.create();
-        for (final screen in <Widget>[
-          DovoSettingsScreen(onBack: () {}, onNavigate: (_) {}),
-          DovoProfileScreen(onBack: () {}),
-          DovoAboutScreen(onBack: () {}, onOpenPrivacy: () {}, onOpenTerms: () {}),
-          DovoLegalScreen(document: LegalDocument.privacy, onBack: () {}),
-          DovoLegalScreen(document: LegalDocument.terms, onBack: () {}),
+        for (final (screen, leaves) in <(Widget, Finder?)>[
+          (DovoSettingsScreen(onBack: () {}, onNavigate: (_) {}), null),
+          (DovoProfileScreen(onBack: () {}), null),
+          // About's own text sits 12 pt in, in line with the section titles
+          // (text_edges_and_gaps_test.dart); its cards are what span the page.
+          (DovoAboutScreen(onBack: () {}, onOpenPrivacy: () {}, onOpenTerms: () {}), find.byType(DovoLibraryGroup)),
+          (DovoLegalScreen(document: LegalDocument.privacy, onBack: () {}), null),
+          (DovoLegalScreen(document: LegalDocument.terms, onBack: () {}), null),
         ]) {
           await tester.pumpWidget(const SizedBox());
           await tester.pumpWidget(libraryTestApp(
@@ -650,7 +653,8 @@ void main() {
           ));
           await pumpFrames(tester);
           expect(tester.takeException(), isNull, reason: '${screen.runtimeType}');
-          expectSpansPageWidth(tester);
+          if (leaves != null) await tester.scrollUntilVisible(leaves.first, 200, scrollable: find.byType(Scrollable).first);
+          expectSpansPageWidth(tester, leaves: leaves);
         }
         await _finish(tester, env);
       });

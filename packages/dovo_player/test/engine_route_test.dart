@@ -1,5 +1,5 @@
 // The hybrid player's route table: what AVPlayer may try and what goes straight to libmpv.
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/domain.dart';
 import 'package:dovo_player/dovo_player.dart';
 import 'package:flutter_test/flutter_test.dart';
 
