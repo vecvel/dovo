@@ -77,9 +77,6 @@ abstract final class DovoIcons {
   /// Move to a folder: a folder with an arrow.
   static const DovoIconData move = DovoIconData(IconData(0xE013, fontFamily: _f));
 
-  /// The top level of the Dovo folders: a house.
-  static const DovoIconData home = DovoIconData(IconData(0xE014, fontFamily: _f));
-
   /// A video playlist: a play mark with the list beside and below it (the queue's lines lead
   /// with the list and end with the play mark).
   static const DovoIconData videoPlaylist = DovoIconData(IconData(0xE015, fontFamily: _f));
@@ -102,11 +99,7 @@ abstract final class DovoIcons {
   /// An editor project: a clapperboard.
   static const DovoIconData project = DovoIconData(IconData(0xE01B, fontFamily: _f));
 
-  /// The Editor (the Edit tab's glyph, the hub of every editing tool): a page with a pencil. The
-  /// video editor itself is [editVideo].
-  static const DovoIconData editor = DovoIconData(IconData(0xE01C, fontFamily: _f));
-
-  /// The library (the Library tab's glyph): a page with a play mark.
+  /// The library: two squares beside a tall tile, as the Library tab draws it (owner 2026-12-03).
   static const DovoIconData library = DovoIconData(IconData(0xE01D, fontFamily: _f));
 
   /// A link (URL): two chain links.
@@ -248,9 +241,6 @@ abstract final class DovoIcons {
   /// Sort: lines of falling length.
   static const DovoIconData sort = DovoIconData(IconData(0xE127, fontFamily: _f));
 
-  /// The sort order, or reverse it: arrows up and down.
-  static const DovoIconData sortOrder = DovoIconData(IconData(0xE128, fontFamily: _f));
-
   /// Settings: a gear.
   static const DovoIconData settings = DovoIconData(IconData(0xE129, fontFamily: _f));
 
@@ -329,9 +319,6 @@ abstract final class DovoIcons {
 
   /// Paste: a clipboard.
   static const DovoIconData paste = DovoIconData(IconData(0xE141, fontFamily: _f));
-
-  /// Nothing to paste: a slashed clipboard.
-  static const DovoIconData pasteOff = DovoIconData(IconData(0xE142, fontFamily: _f));
 
   /// Open in another app: a box with an arrow out.
   static const DovoIconData openExternal = DovoIconData(IconData(0xE143, fontFamily: _f));
@@ -453,9 +440,6 @@ abstract final class DovoIcons {
   /// Colour (brightness, contrast, saturation): a half-filled circle.
   static const DovoIconData colour = DovoIconData(IconData(0xE216, fontFamily: _f));
 
-  /// Sleep timer: a crescent moon.
-  static const DovoIconData sleepTimer = DovoIconData(IconData(0xE217, fontFamily: _f));
-
   /// Keyboard shortcuts, or typing: a keyboard.
   static const DovoIconData keyboard = DovoIconData(IconData(0xE218, fontFamily: _f));
 
@@ -518,9 +502,6 @@ abstract final class DovoIcons {
   /// Data usage: a pie chart.
   static const DovoIconData dataUsage = DovoIconData(IconData(0xE310, fontFamily: _f));
 
-  /// Diagnostics and stats: a line chart.
-  static const DovoIconData diagnostics = DovoIconData(IconData(0xE311, fontFamily: _f));
-
   /// Latency (ping): a stopwatch.
   static const DovoIconData latency = DovoIconData(IconData(0xE312, fontFamily: _f));
 
@@ -559,9 +540,6 @@ abstract final class DovoIcons {
 
   /// A place (where a photo or video was taken): a map pin.
   static const DovoIconData location = DovoIconData(IconData(0xE31E, fontFamily: _f));
-
-  /// A camera and its settings (the camera that took a photo): a camera body with a lens.
-  static const DovoIconData camera = DovoIconData(IconData(0xE31F, fontFamily: _f));
 
   /// Every icon, in code-point order.
 
@@ -745,10 +723,6 @@ abstract final class DovoIcons {
   /// Place at the top: a horizontal bar at the top with an arrow pointing up to it.
   static const DovoIconData alignTop = DovoIconData(IconData(0xE437, fontFamily: _f));
 
-  /// Place in the middle: a horizontal bar across the middle with arrows pointing to it from above
-  /// and below.
-  static const DovoIconData alignMiddle = DovoIconData(IconData(0xE438, fontFamily: _f));
-
   /// Place at the bottom: a horizontal bar at the bottom with an arrow pointing down to it.
   static const DovoIconData alignBottom = DovoIconData(IconData(0xE439, fontFamily: _f));
 
@@ -911,7 +885,6 @@ abstract final class DovoIcons {
     folderAdd,
     folderOff,
     move,
-    home,
     videoPlaylist,
     videoPlaylistAdd,
     videoPlaylistRemove,
@@ -919,7 +892,6 @@ abstract final class DovoIcons {
     addToQueue,
     playNext,
     project,
-    editor,
     library,
     link,
     web,
@@ -966,7 +938,6 @@ abstract final class DovoIcons {
     filter,
     filterOff,
     sort,
-    sortOrder,
     settings,
     import,
     export,
@@ -993,7 +964,6 @@ abstract final class DovoIcons {
     copy,
     duplicate,
     paste,
-    pasteOff,
     openExternal,
     undo,
     redo,
@@ -1033,7 +1003,6 @@ abstract final class DovoIcons {
     headphones,
     equalizer,
     colour,
-    sleepTimer,
     keyboard,
     adjust,
     waveform,
@@ -1054,7 +1023,6 @@ abstract final class DovoIcons {
     birthday,
     touch,
     dataUsage,
-    diagnostics,
     latency,
     jitter,
     signal,
@@ -1068,7 +1036,6 @@ abstract final class DovoIcons {
     qualityHigh,
     model,
     location,
-    camera,
     keyframe,
     keyframeFilled,
     marker,
@@ -1125,7 +1092,6 @@ abstract final class DovoIcons {
     alignCenter,
     alignRight,
     alignTop,
-    alignMiddle,
     alignBottom,
     bringForward,
     sendBackward,
@@ -1273,9 +1239,6 @@ abstract final class DovoIcons {
       DovoIconPath.stroke('M3 7.5A2.5 2.5 0 0 1 5.5 5h3.3a2 2 0 0 1 1.5.7l1.5 1.8h6.7A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z'),
       DovoIconPath.stroke('M8.5 13.7h7M12.6 10.8l2.9 2.9-2.9 2.9'),
     ]),
-    0xE014: DovoIconDrawing('home', [
-      DovoIconPath.stroke('M4 10.2 12 4l8 6.2v8.3a2 2 0 0 1-2 2h-3.5V15h-5v5.5H6a2 2 0 0 1-2-2z'),
-    ]),
     0xE015: DovoIconDrawing('videoPlaylist', [
       DovoIconPath.fill('M4 4.8v7.4l6.2-3.7z'),
       DovoIconPath.stroke('M4 4.8v7.4l6.2-3.7z'),
@@ -1309,19 +1272,8 @@ abstract final class DovoIcons {
       DovoIconPath.stroke('M3 10h18v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18zM3 10V6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5V10'),
       DovoIconPath.stroke('M9.5 4 7 10M15.5 4 13 10'),
     ]),
-    0xE01C: DovoIconDrawing('editor', [
-      DovoIconPath.stroke('M13.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4.5M13.5 3 18.5 8v2.5'),
-      DovoIconPath.fill('M13.5 3v4a1 1 0 0 0 1 1h4z'),
-      DovoIconPath.erase('M22.03 12.97L14.53 20.47', width: 6.2),
-      DovoIconPath.fill('M21.32 10.99L24.01 13.68L17.22 20.47L14.53 17.78z'),
-      DovoIconPath.fill('M14.25 18.07L16.93 20.75L13.4 21.6z'),
-      DovoIconPath.fill('M22.45 9.86L25.14 12.55L24.43 13.26L21.74 10.57z'),
-    ]),
     0xE01D: DovoIconDrawing('library', [
-      DovoIconPath.stroke('M13.5 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4.5M13.5 3 18.5 8v2.5'),
-      DovoIconPath.fill('M13.5 3v4a1 1 0 0 0 1 1h4z'),
-      DovoIconPath.erase('M13.4 13.4 21.4 17.6 13.4 21.8z', width: 3.2),
-      DovoIconPath.fill('M13.4 13.4 21.4 17.6 13.4 21.8z'),
+      DovoIconPath.fill('M5.6 3.4H9.2A2.2 2.2 0 0 1 11.4 5.6V9.2A2.2 2.2 0 0 1 9.2 11.4H5.6A2.2 2.2 0 0 1 3.4 9.2V5.6A2.2 2.2 0 0 1 5.6 3.4zM5.6 12.6H9.2A2.2 2.2 0 0 1 11.4 14.8V18.4A2.2 2.2 0 0 1 9.2 20.6H5.6A2.2 2.2 0 0 1 3.4 18.4V14.8A2.2 2.2 0 0 1 5.6 12.6zM15.3 3.4H18.4A2.2 2.2 0 0 1 20.6 5.6V18.4A2.2 2.2 0 0 1 18.4 20.6H15.3A2.2 2.2 0 0 1 13.1 18.4V5.6A2.2 2.2 0 0 1 15.3 3.4z'),
     ]),
     0xE01E: DovoIconDrawing('link', [
       DovoIconPath.stroke('M13.13 15.96L11.29 17.8A3.6 3.6 0 0 1 6.2 12.71L8.04 10.87M10.87 8.04L12.71 6.2A3.6 3.6 0 0 1 17.8 11.29L15.96 13.13M9.88 14.12L14.12 9.88'),
@@ -1504,9 +1456,6 @@ abstract final class DovoIcons {
     0xE127: DovoIconDrawing('sort', [
       DovoIconPath.stroke('M4 7h16M7 12h10M10 17h4'),
     ]),
-    0xE128: DovoIconDrawing('sortOrder', [
-      DovoIconPath.stroke('M8 19.5v-15M4.5 8 8 4.5 11.5 8M16 4.5v15M12.5 16l3.5 3.5 3.5-3.5'),
-    ]),
     0xE129: DovoIconDrawing('settings', [
       DovoIconPath.stroke('M10.11 4.95L10.61 2.7A9.4 9.4 0 0 1 13.39 2.7L13.89 4.95A7.3 7.3 0 0 1 15.65 5.68L17.59 4.44A9.4 9.4 0 0 1 19.56 6.41L18.32 8.35A7.3 7.3 0 0 1 19.05 10.11L21.3 10.61A9.4 9.4 0 0 1 21.3 13.39L19.05 13.89A7.3 7.3 0 0 1 18.32 15.65L19.56 17.59A9.4 9.4 0 0 1 17.59 19.56L15.65 18.32A7.3 7.3 0 0 1 13.89 19.05L13.39 21.3A9.4 9.4 0 0 1 10.61 21.3L10.11 19.05A7.3 7.3 0 0 1 8.35 18.32L6.41 19.56A9.4 9.4 0 0 1 4.44 17.59L5.68 15.65A7.3 7.3 0 0 1 4.95 13.89L2.7 13.39A9.4 9.4 0 0 1 2.7 10.61L4.95 10.11A7.3 7.3 0 0 1 5.68 8.35L4.44 6.41A9.4 9.4 0 0 1 6.41 4.44L8.35 5.68A7.3 7.3 0 0 1 10.11 4.95z'),
       DovoIconPath.stroke('M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z'),
@@ -1603,12 +1552,6 @@ abstract final class DovoIcons {
     0xE141: DovoIconDrawing('paste', [
       DovoIconPath.stroke('M9 4.5H7a2 2 0 0 0-2 2V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6.5a2 2 0 0 0-2-2h-2'),
       DovoIconPath.stroke('M9.5 3h5a1 1 0 0 1 1 1v1a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-1a1 1 0 0 1 1 -1z'),
-    ]),
-    0xE142: DovoIconDrawing('pasteOff', [
-      DovoIconPath.stroke('M9 4.5H7a2 2 0 0 0-2 2V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6.5a2 2 0 0 0-2-2h-2'),
-      DovoIconPath.stroke('M9.5 3h5a1 1 0 0 1 1 1v1a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-1a1 1 0 0 1 1 -1z'),
-      DovoIconPath.erase('M3.5 3.5l17 17'),
-      DovoIconPath.stroke('M3.5 3.5l17 17'),
     ]),
     0xE143: DovoIconDrawing('openExternal', [
       DovoIconPath.stroke('M19 13.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4.5'),
@@ -1783,9 +1726,6 @@ abstract final class DovoIcons {
       DovoIconPath.stroke('M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0z'),
       DovoIconPath.fill('M12 3a9 9 0 0 0 0 18z'),
     ]),
-    0xE217: DovoIconDrawing('sleepTimer', [
-      DovoIconPath.stroke('M20 14.5A8.5 8.5 0 1 1 9.5 4a6.8 6.8 0 0 0 10.5 10.5z'),
-    ]),
     0xE218: DovoIconDrawing('keyboard', [
       DovoIconPath.stroke('M5 6h14a2.5 2.5 0 0 1 2.5 2.5v7a2.5 2.5 0 0 1 -2.5 2.5h-14a2.5 2.5 0 0 1 -2.5 -2.5v-7a2.5 2.5 0 0 1 2.5 -2.5z'),
       DovoIconPath.fill('M5.5 10a1 1 0 1 0 2 0a1 1 0 1 0 -2 0zM8.83 10a1 1 0 1 0 2 0a1 1 0 1 0 -2 0zM12.17 10a1 1 0 1 0 2 0a1 1 0 1 0 -2 0zM15.5 10a1 1 0 1 0 2 0a1 1 0 1 0 -2 0z'),
@@ -1878,10 +1818,6 @@ abstract final class DovoIcons {
       DovoIconPath.stroke('M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0 -17 0z'),
       DovoIconPath.fill('M12 12V3.5a8.5 8.5 0 0 1 8.5 8.5z'),
     ]),
-    0xE311: DovoIconDrawing('diagnostics', [
-      DovoIconPath.stroke('M4 4v14.5A1.5 1.5 0 0 0 5.5 20H20'),
-      DovoIconPath.stroke('M8 15l3.5-4.5 3 3L19.5 7'),
-    ]),
     0xE312: DovoIconDrawing('latency', [
       DovoIconPath.stroke('M4.5 13.5a7.5 7.5 0 1 0 15 0a7.5 7.5 0 1 0 -15 0z'),
       DovoIconPath.stroke('M12 13.5V10M10 2.5h4M12 2.5V6M18.2 7.3l1.3-1.3'),
@@ -1938,11 +1874,6 @@ abstract final class DovoIcons {
     0xE31E: DovoIconDrawing('location', [
       DovoIconPath.stroke('M12 21c-3.6-3.9-6.5-7.4-6.5-11a6.5 6.5 0 0 1 13 0c0 3.6-2.9 7.1-6.5 11z'),
       DovoIconPath.fill('M9.8 10a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0z'),
-    ]),
-    0xE31F: DovoIconDrawing('camera', [
-      DovoIconPath.stroke('M5.5 7h2.3l1.5-2.2h5.4L16.2 7h2.3a3 3 0 0 1 3 3v7a3 3 0 0 1 -3 3h-13a3 3 0 0 1 -3 -3v-7a3 3 0 0 1 3 -3z'),
-      DovoIconPath.stroke('M8.6 13.4a3.4 3.4 0 1 0 6.8 0a3.4 3.4 0 1 0 -6.8 0z'),
-      DovoIconPath.fill('M17.4 9.9a0.9 0.9 0 1 0 1.8 0a0.9 0.9 0 1 0 -1.8 0z'),
     ]),
     0xE400: DovoIconDrawing('keyframe', [
       DovoIconPath.stroke('M10.6 4.4a2 2 0 0 1 2.8 0l6.2 6.2a2 2 0 0 1 0 2.8l-6.2 6.2a2 2 0 0 1 -2.8 0l-6.2 -6.2a2 2 0 0 1 0 -2.8z'),
@@ -2187,10 +2118,6 @@ abstract final class DovoIcons {
     0xE437: DovoIconDrawing('alignTop', [
       DovoIconPath.stroke('M4 4.5h16'),
       DovoIconPath.stroke('M12 20V8.5M9 11.5l3-3 3 3'),
-    ]),
-    0xE438: DovoIconDrawing('alignMiddle', [
-      DovoIconPath.stroke('M4 12h16'),
-      DovoIconPath.stroke('M12 3.5v5M9 5.5l3 3 3-3M12 20.5v-5M9 18.5l3-3 3 3'),
     ]),
     0xE439: DovoIconDrawing('alignBottom', [
       DovoIconPath.stroke('M4 19.5h16'),
