@@ -28,7 +28,6 @@ const consentDeclaration = 'packages/dovo_ai/lib/src/transcription/contracts/con
 /// `dovo_features` libraries dovo_editor may import (ARCH §4.2 rule 7).
 const featureEntryPoints = {
   'package:dovo_features/chrome.dart',
-  'package:dovo_features/orientation.dart',
   'package:dovo_features/storage.dart',
   // The MKV / WebM rewrap port the editor's import takes (NATIVE_ENGINE.md, foundation).
   'package:dovo_features/media_rewrap.dart',

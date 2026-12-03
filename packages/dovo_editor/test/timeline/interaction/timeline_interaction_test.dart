@@ -18,9 +18,9 @@ import 'package:dovo_editor/src/editor/timeline/timeline_hit.dart';
 import 'package:dovo_editor/src/editor/timeline/timeline_interaction.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
+import 'package:dovo_ui_kit/testing.dart' show expectNeutralBorders;
 
 import 'interaction_support.dart';
-import '../../support/neutral_borders.dart';
 
 Map<ItemId, (TimeRange, TrackId?)> _shape(Map<ItemId, Placement> p) =>
     {for (final e in p.entries) e.key: (e.value.range, e.value.newTrack == null ? e.value.track : null)};

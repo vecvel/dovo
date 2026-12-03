@@ -19,8 +19,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../library/library_actions.dart' show dovoPlayItems;
 import '../library/library_widgets.dart';
-import '../library/photo_viewer/photo_viewer_screen.dart' show openPhotoViewer;
-import '../library/photos/photo_grid_item.dart';
+import '../library/photos/photo_viewer_launch.dart' show openPhotoViewer;
 import 'wifi_share.dart';
 import 'wifi_share_items.dart';
 import 'wifi_share_saves.dart';

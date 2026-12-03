@@ -36,6 +36,7 @@ on:
       # (job `changes`).
       - 'packages/dovo_library/**'
       - 'packages/dovo_documents/**'
+      - 'packages/dovo_photo/**'
       - 'packages/dovo_platform/**'
       - 'test/v12/**'
       - 'test/home_screen_test.dart'
@@ -56,6 +57,7 @@ on:
       - 'packages/dovo_ai*/**'
       - 'packages/dovo_library/**'
       - 'packages/dovo_documents/**'
+      - 'packages/dovo_photo/**'
       - 'packages/dovo_platform/**'
       - 'test/v12/**'
       - 'test/home_screen_test.dart'
@@ -248,6 +250,7 @@ jobs:
             v12_flutter:
               - 'packages/dovo_library/**'
               - 'packages/dovo_documents/**'
+              - 'packages/dovo_photo/**'
               - 'packages/dovo_features/**'
               - 'packages/dovo_ui_kit/**'
               - 'packages/dovo_editor/lib/src/app/flags_v12.dart'

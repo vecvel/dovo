@@ -12,14 +12,11 @@ import 'dart:ui' as ui;
 
 import 'package:dovo_features/src/library/file_actions/file_action_providers.dart';
 import 'package:dovo_features/src/library/files/library_store_providers.dart';
-import 'package:dovo_features/src/library/photo_viewer/photo_rotation.dart';
-import 'package:dovo_features/src/library/photo_viewer/photo_viewer_actions.dart';
-import 'package:dovo_features/src/library/photo_viewer/photo_viewer_entry.dart';
-import 'package:dovo_features/src/library/photo_viewer/photo_viewer_screen.dart';
-import 'package:dovo_features/src/library/photo_viewer/photo_zoom_view.dart';
-import 'package:dovo_features/src/library/photos/photo_grid_item.dart';
-import 'package:dovo_features/src/library/sources/system_photos_source.dart';
+import 'package:dovo_photo/tools.dart';
+import 'package:dovo_features/files_home.dart' show openPhotoViewer;
+import 'package:dovo_photo/viewer.dart';
 import 'package:dovo_library/core.dart';
+import 'package:dovo_features/src/library/sources/system_photos_source.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

@@ -1,0 +1,3 @@
+// The app shell uses the media packages.
+import 'package:dovo_photo/viewer.dart';
+import 'package:dovo_documents/viewers.dart';

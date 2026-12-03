@@ -15,7 +15,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor/src/app/flags_v12.dart';
 import 'package:dovo_editor/src/editor/flows/import_media_sheet.dart';
-import 'package:dovo_editor/src/editor/photo/photo_editor_screen.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
@@ -29,13 +28,13 @@ const _video = EditorMediaRef(pathOrUri: 'content://media/video/3', displayName:
 
 class _Routes {
   final List<(ProjectId, TimeUs)> timeline = [];
-  final List<PhotoEditorSession> still = [];
+  final List<List<EditorMediaRef>> still = [];
   Completer<void>? _photoRoute;
 
   Future<void> openEditor(ProjectId id, TimeUs at) async => timeline.add((id, at));
 
-  Future<void> openPhoto(PhotoEditorSession session) {
-    still.add(session);
+  Future<void> openPhoto(BuildContext context, List<EditorMediaRef> photos) {
+    still.add(photos);
     return (_photoRoute = Completer<void>()).future;
   }
 
@@ -76,8 +75,10 @@ Future<_Run> _pump(
   EditorCapabilities caps = fakeDefaultCapabilities,
   bool copies = false,
   EditorSurface surface = SurfaceMatrix.phone,
+  bool launcherOpener = false,
 }) async {
   final engine = FakeEditorEngine(caps: caps);
+  final routes = _Routes();
   final space = ImportSpaceCheck(freeBytes: () async => null, needsCopy: (_) async => copies);
   final h = EditorTestHarness(engine: engine, overrides: [importSpaceCheckProvider.overrideWithValue(space)]);
   final launcher = EditorLauncher(
@@ -86,8 +87,9 @@ Future<_Run> _pump(
     capabilities: engine.capabilities,
     spaceCheck: () => space,
     photoEditor: photoEditor,
+    photoEditorOpener: launcherOpener ? routes.openPhoto : null,
   );
-  final run = _Run(h, launcher, _Routes());
+  final run = _Run(h, launcher, routes);
   await h.pumpApp(
     tester,
     Scaffold(
@@ -156,8 +158,7 @@ void main() {
       final run = await _pump(tester, photoEditor: true);
       await _start(tester, run, () => run.launcher.openPhoto(_photo, run.context, openEditor: run.routes.openEditor, openPhotoEditor: run.routes.openPhoto));
       expect(run.routes.still, hasLength(1));
-      expect(run.routes.still.single.photo, _photo);
-      expect(run.routes.still.single.isBatch, isFalse);
+      expect(run.routes.still.single, [_photo]);
       expect(run.outcome, isNull, reason: 'completes when the photo screen closes');
       run.routes.closePhoto();
       await _settle(tester);
@@ -166,17 +167,22 @@ void main() {
       expect(run.repository.createdSpecs, isEmpty);
     });
 
-    testWidgets('flag on, default opener: pushes PhotoEditorScreen and completes when Back pops it', (tester) async {
-      final run = await _pump(tester, photoEditor: true);
+    testWidgets("flag on, no opener passed: the launcher's opener (the app shell's) opens Still Photo Mode", (tester) async {
+      final run = await _pump(tester, photoEditor: true, launcherOpener: true);
       await _start(tester, run, () => run.launcher.openPhoto(_photo, run.context, openEditor: run.routes.openEditor));
-      expect(find.byType(PhotoEditorScreen), findsOneWidget);
-      expect(find.text('IMG_4210.HEIC'), findsOneWidget);
-      expect(find.text('4032 × 3024'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('photo.back')));
-      await _settle(tester, frames: 4);
-      expect(find.byType(PhotoEditorScreen), findsNothing);
+      expect(run.routes.still.single, [_photo]);
+      run.routes.closePhoto();
+      await _settle(tester);
       expect(run.outcome, EditorLaunchOutcome.opened);
       expect(run.routes.timeline, isEmpty);
+    });
+
+    testWidgets('flag on but no opener anywhere: the photo goes to the timeline (v1.1)', (tester) async {
+      final run = await _pump(tester, photoEditor: true);
+      await _start(tester, run, () => run.launcher.openPhoto(_photo, run.context, openEditor: run.routes.openEditor));
+      expect(run.outcome, EditorLaunchOutcome.opened);
+      expect(run.routes.still, isEmpty);
+      expect(run.routes.timeline, hasLength(1));
     });
 
     testWidgets('flag off: "Add to new project" (v1.1): a project from the photo, opened in the timeline', (tester) async {
@@ -184,7 +190,6 @@ void main() {
       await _start(tester, run, () => run.launcher.openPhoto(_photo, run.context, openEditor: run.routes.openEditor, openPhotoEditor: run.routes.openPhoto));
       expect(run.outcome, EditorLaunchOutcome.opened);
       expect(run.routes.still, isEmpty);
-      expect(find.byType(PhotoEditorScreen), findsNothing);
       final spec = run.repository.createdSpecs.single as FromMediaProjectSpec;
       expect(spec.name, 'IMG_4210');
       expect(_pickUris(spec), [_photo.pathOrUri]);
@@ -233,10 +238,7 @@ void main() {
         run,
         () => run.launcher.openPhotoBatch([_photo, _photo2], run.context, openEditor: run.routes.openEditor, openPhotoEditor: run.routes.openPhoto),
       );
-      final session = run.routes.still.single;
-      expect(session.photos, [_photo, _photo2]);
-      expect(session.index, 0);
-      expect(session.isBatch, isTrue);
+      expect(run.routes.still.single, [_photo, _photo2]);
       run.routes.closePhoto();
       await _settle(tester);
       expect(run.outcome, EditorLaunchOutcome.opened);
@@ -281,7 +283,7 @@ void main() {
         expect(_pickUris(spec), ['content://b', 'content://d', 'content://a', 'content://c'], reason: 'by date, stable; undated last');
         expect(spec.name, PhotoLaunchStrings.montageName);
         expect(run.routes.timeline.single.$2, 0);
-        expect(find.byType(PhotoEditorScreen), findsNothing);
+        expect(run.routes.still, isEmpty);
       }
     });
 
@@ -310,12 +312,12 @@ void main() {
       await _start(tester, run, () => go(const OpenPhotoIntent(_photo)));
       run.routes.closePhoto();
       await _settle(tester);
-      expect(run.routes.still.last.photos, [_photo]);
+      expect(run.routes.still.last, [_photo]);
 
       await _start(tester, run, () => go(const OpenPhotoBatchIntent([_photo, _photo2])));
       run.routes.closePhoto();
       await _settle(tester);
-      expect(run.routes.still.last.photos, [_photo, _photo2]);
+      expect(run.routes.still.last, [_photo, _photo2]);
       expect(run.routes.timeline, isEmpty);
 
       await _start(tester, run, () => go(const NewMontageIntent([_photo, _video])));
@@ -358,13 +360,9 @@ void main() {
     });
   });
 
-  test('EditorMediaRef and PhotoEditorSession never print names or paths (rule 30)', () {
+  test('EditorMediaRef never prints names or paths (rule 30)', () {
     expect(_photo.toString(), isNot(contains('IMG_4210')));
     expect(_photo.toString(), isNot(contains('content://')));
-    final session = PhotoEditorSession(photos: const [_photo, _photo2], index: 1);
-    expect(session.toString(), 'PhotoEditorSession(2 of 2)');
-    expect(session.photo, _photo2);
-    expect(session.at(0).photo, _photo);
     expect(EditorLauncher.baseNameOf('IMG_4210.HEIC'), 'IMG_4210');
     expect(EditorLauncher.baseNameOf('.hidden'), '.hidden');
     expect(EditorLauncher.baseNameOf('noext'), 'noext');

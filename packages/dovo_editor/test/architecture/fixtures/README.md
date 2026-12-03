@@ -10,4 +10,4 @@ must pass).
 |---|---|
 | `material/` | ARCH §1.3 rule 1: no Material chrome (whole identifiers, code only) |
 | `consent/` | ARCH §4.2 rule 8: `UserConsent.accepted(` only in the consent view |
-| `rule7/` | ARCH §4.2 rule 7: engine API only, `dovo_features` only through chrome/orientation/storage, no router |
+| `rule7/` | ARCH §4.2 rule 7: engine API only, `dovo_features` only through chrome/storage/media_rewrap, no router |

@@ -16,7 +16,6 @@ import 'package:dovo_library/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../badges/media_badges.dart';
 import '../files/library_store_providers.dart';
 import '../filters/home_tab_options.dart';
 import '../home/home_tabs.dart';
@@ -24,7 +23,6 @@ import '../organise/organise_providers.dart';
 import '../sources/desktop_photos_source.dart';
 import '../sources/system_photos_source.dart';
 import 'photo_date_groups.dart';
-import 'photo_grid_item.dart';
 import 'photo_masonry_layout.dart';
 
 /// The clock of the date groups (tests pin it).

@@ -29,7 +29,7 @@ import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_core/testing.dart' show InMemoryProjectRepository;
 import 'package:dovo_editor_engine_api/testing.dart';
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
-import 'package:dovo_features/orientation.dart';
+import 'package:dovo_platform/dovo_platform.dart';
 
 import '../../support/support.dart';
 

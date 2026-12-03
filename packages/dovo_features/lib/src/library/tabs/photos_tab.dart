@@ -26,6 +26,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:dovo_library/core.dart';
 
 import '../filters/home_tab_options.dart';
 import '../home/home_empty.dart';
@@ -33,14 +34,13 @@ import '../home/home_tab_host.dart' show homeTabTopInset;
 import '../home/home_tabs.dart';
 import '../library_widgets.dart' show DovoFrameTopInsetSliver, DovoLibraryFrameScope;
 import '../photos/photo_date_groups.dart' show PhotoDateGroup;
-import '../photos/photo_grid_item.dart';
 import '../photos/photo_masonry_layout.dart';
 import '../photos/photos_tab_providers.dart';
 import '../photos/photos_tab_widgets.dart';
 import '../sources/desktop_photos_source.dart';
 import '../sources/system_photos_source.dart';
 
-export '../photos/photo_grid_item.dart' show PhotoGridItem, PhotoOrigin;
+export 'package:dovo_library/core.dart' show PhotoGridItem, PhotoOrigin;
 
 /// Opens [photos] at [index] (the viewer, HOM-11).
 typedef PhotosTabOpen = void Function(List<PhotoGridItem> photos, int index);
