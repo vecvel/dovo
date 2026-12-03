@@ -15,11 +15,15 @@ import 'home_tabs.dart';
 
 /// The Documents section of the Overview.
 class HomeDocumentsSection extends ConsumerWidget {
-  /// The section; [onOpenEntry] opens a document, [limit] rows at most.
-  const HomeDocumentsSection({super.key, required this.onOpenEntry, this.limit = 5});
+  /// The section; [onOpenEntry] opens a document, [limit] rows at most; [actions] give the rows
+  /// the same ⋯ menu as the Documents tab.
+  const HomeDocumentsSection({super.key, required this.onOpenEntry, this.actions, this.limit = 5});
 
   /// Opens a document in its viewer.
   final LibraryEntryOpen onOpenEntry;
+
+  /// The rows' menu actions (the app's own, as on the tabs); without them a row offers Open only.
+  final LibraryEntryActions? actions;
 
   /// How many documents are listed.
   final int limit;
@@ -49,7 +53,8 @@ class HomeDocumentsSection extends ConsumerWidget {
         ),
         DovoLibraryGroup(
           children: [
-            for (final entry in shown) LibraryEntryRow(entry: entry, actions: LibraryEntryActions(onOpen: onOpenEntry)),
+            for (final entry in shown)
+              LibraryEntryRow(entry: entry, actions: actions ?? LibraryEntryActions(onOpen: onOpenEntry)),
           ],
         ),
       ],

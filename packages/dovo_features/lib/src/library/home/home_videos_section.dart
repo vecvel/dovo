@@ -16,11 +16,15 @@ import 'home_tabs.dart';
 
 /// The Videos section of the Overview.
 class HomeVideosSection extends ConsumerWidget {
-  /// The section; [onOpenEntry] plays a video, [limit] cards at most.
-  const HomeVideosSection({super.key, required this.onOpenEntry, this.limit = 8});
+  /// The section; [onOpenEntry] plays a video, [limit] cards at most; [actions] give the cards
+  /// the same ⋯ menu as the Videos tab.
+  const HomeVideosSection({super.key, required this.onOpenEntry, this.actions, this.limit = 8});
 
   /// Plays a video.
   final LibraryEntryOpen onOpenEntry;
+
+  /// The cards' menu actions (the app's own, as on the tabs).
+  final LibraryEntryActions? actions;
 
   /// How many videos the row shows.
   final int limit;
@@ -61,7 +65,11 @@ class HomeVideosSection extends ConsumerWidget {
                 separatorBuilder: (context, index) => const SizedBox(width: homeMediaCardGap),
                 itemBuilder: (context, index) => SizedBox(
                   width: width,
-                  child: LibraryVideoTile(entry: shown[index], onOpen: onOpenEntry),
+                  child: LibraryVideoTile(
+                    entry: shown[index],
+                    onOpen: onOpenEntry,
+                    actions: actions ?? LibraryEntryActions.none,
+                  ),
                 ),
               ),
             );

@@ -43,6 +43,8 @@ void main() {
     });
 
     test('the forbidden list is the ARCH §1.3 list', () {
+      // The planning docs are not part of a release checkout.
+      if (!File('${root.path}/docs/v1.1/editor/ARCHITECTURE.md').existsSync()) return;
       final arch = read('docs/v1.1/editor/ARCHITECTURE.md');
       final ruleLine = arch.split('\n').firstWhere((l) => l.startsWith('1. Custom components only.'));
       final named = RegExp(r'`([A-Za-z]+)`').allMatches(ruleLine.split('Architecture tests').first).map((m) => m[1]!).toSet();

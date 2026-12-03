@@ -76,6 +76,56 @@ platform :ios do
     Dir[File.join(IPA_DIR, "*.ipa")].max_by { |f| File.mtime(f) } || File.join(IPA_DIR, "dovo.ipa")
   end
 
+  # The --dart-define switches of release builds (shared with scripts/build_phone.sh).
+  def release_defines
+    File.readlines(File.join(ROOT, "scripts/release_defines.txt"))
+        .map(&:strip)
+        .reject { |line| line.empty? || line.start_with?("#") }
+        .map { |define| "--dart-define=#{define}" }
+  end
+
+  # Xcode signs with the App Store Connect key (cloud-managed certificate and profile), so a
+  # build machine needs no certificates in its keychain.
+  def xcode_signing_args
+    ["-allowProvisioningUpdates",
+     "-authenticationKeyPath", ENV.fetch("ASC_KEY_PATH"),
+     "-authenticationKeyID", ENV.fetch("ASC_KEY_ID"),
+     "-authenticationKeyIssuerID", ENV.fetch("ASC_ISSUER_ID")]
+  end
+
+  def prepare_native_parts
+    sh("packages/dovo_whisper/tool/build_ios_xcframework.sh", "--if-missing")
+    sh("packages/dovo_media_engine/core/build-apple.sh", "--if-stale")
+  end
+
+  desc "CI check: an unsigned release build with the release switches, checked for iOS 15"
+  lane :ci_check do
+    Dir.chdir(ROOT) do
+      prepare_native_parts
+      sh("flutter", "build", "ios", "--release", "--no-codesign", *release_defines)
+      sh("bash", "scripts/ci/editor/check_ios_min_os.sh", "--min", "15.0", File.join(ROOT, "build/ios/iphoneos/Runner.app"))
+    end
+  end
+
+  desc "CI release: the signed App Store IPA; upload:true sends it to TestFlight"
+  lane :ci_release do |options|
+    build_number = next_build_number
+    archive = File.join(ROOT, "build/ios/archive/Runner.xcarchive")
+    Dir.chdir(ROOT) do
+      prepare_native_parts
+      sh("flutter", "build", "ios", "--release", "--no-codesign", "--build-number=#{build_number}", *release_defines)
+      sh("xcodebuild", "-workspace", "ios/Runner.xcworkspace", "-scheme", "Runner", "-configuration", "Release",
+         "-destination", "generic/platform=iOS", "-archivePath", archive, "archive", *xcode_signing_args)
+      sh("xcodebuild", "-exportArchive", "-archivePath", archive, "-exportOptionsPlist", "ios/ExportOptions.plist",
+         "-exportPath", IPA_DIR, *xcode_signing_args)
+      sh("bash", "scripts/ci/editor/check_ios_min_os.sh", "--min", "15.0", RELEASE_APP)
+      check_no_newlapack!(RELEASE_APP)
+    end
+    ipa = Dir[File.join(IPA_DIR, "*.ipa")].max_by { |f| File.mtime(f) }
+    UI.user_error!("No IPA in #{IPA_DIR}") unless ipa
+    upload_to_testflight(api_key: api_key, ipa: ipa, skip_waiting_for_build_processing: true) if options[:upload]
+  end
+
   desc "Build a signed App Store IPA locally (build number from BUILD_NUMBER or 1)"
   lane :build do
     flutter_ipa(ENV["BUILD_NUMBER"] || 1)

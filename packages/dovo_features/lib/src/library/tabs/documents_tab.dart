@@ -66,8 +66,6 @@ class _DocumentsTabState extends ConsumerState<DocumentsTab> {
     ], options.sort);
     final rowActions = LibraryEntryActions(
       onOpen: widget.onOpenEntry,
-      onRename: widget.actions?.onRename,
-      onMove: widget.actions?.onMove,
       onDelete: widget.actions?.onDelete,
       onMore: widget.actions?.onMore,
       mediaOf: widget.actions?.mediaOf,

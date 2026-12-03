@@ -1256,8 +1256,9 @@ class DovoLibrarySectionHeader extends StatelessWidget {
     final topSpacing = _topSpacing ?? DovoSpacing.section;
     // The title starts where the card's content does (12 pt in) on a quiet header and at the
     // card's edge on a large one; the action's label ends the same distance from the other edge,
-    // its padding reaching past it.
-    final inset = prominent ? 0.0 : DovoRowMetrics.inset;
+    // its padding reaching past it. Over rows that sit on the page rather than in a card (they
+    // reach over the gutter, DovoRowBleed), it starts where their text does.
+    final inset = prominent ? 0.0 : DovoRowMetrics.inset - DovoRowBleed.of(context);
     final bleed = switch (action) {
       final DovoEdgeBleed control => control.edgeBleed(context),
       _ => 0.0,
