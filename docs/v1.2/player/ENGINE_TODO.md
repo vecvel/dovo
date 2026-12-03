@@ -464,9 +464,12 @@ Mac lane (branch `fix/core-mac-gaps`):
       (`atrac3_encoder_clips_match_reference`, `atrac3_matches_reference`); ATRAC3 references need
       a comparison decoder from release 8.1 on (older ones drop the last coded subband when it
       starts on a band edge; `bitexact.py refs --decoder`). Real seeds replace the generated one;
-      new `reader_oma` target; runs of 10 and 5 minutes clean. Open: the app's extension lists and
-      the Swift sniffer do not route `.at3` / `.oma` / `.aa3` yet; the encoder's own "mono" files
-      (stereo frames declared mono) are not handled.
+      new `reader_oma` target; runs of 10 and 5 minutes clean. The app opens `.at3` / `.oma` /
+      `.aa3` since `code/great-bell-0902cd` (merged into v1.2-wip, 2026-12-03).
+- [ ] ATRAC3 "mono" files written by the open encoder (stereo frames declared mono) are not
+      handled. Open, waits for a real file (owner 2026-12-03): Sony-made files (MiniDisc, PSP,
+      SonicStage, RealMedia) decode correctly, and handling one tool's quirk without a real file
+      would be guesswork; when one turns up, handle it at the reader boundary.
 - [x] DTS-UHD (2026-12-03): ETSI's deliverable folders for TS 103 491 (V1.1.1, 2017-04, and
       V1.2.1, 2019-05) hold only the PDF, with no attachment archive and no files embedded in the
       PDF, so there are no conformance streams to add. `fate-suite/dts/dtsx_7.1.4_24bit.dts` is a
