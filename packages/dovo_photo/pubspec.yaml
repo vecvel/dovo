@@ -1,0 +1,35 @@
+name: dovo_photo
+description: Dovo photo - the photo viewer, the photo editor (Still Photo Mode with its document, history and store) and the photo tools.
+version: 1.2.0
+publish_to: 'none'
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+  flutter: ">=3.22.0"
+
+# A media package (ENGINE_TODO §7.2): it uses the shared packages and the engine side only, never
+# another media package or the app shell; what it needs from them is a port the app shell fills
+# (test/architecture/dependency_rules_test.dart, rules H and X).
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^3.5.0
+  material_ui: ^1.11.1
+  meta: ^1.11.0
+  path: ^1.9.0
+  dovo_data:
+    path: ../dovo_data
+  # The photo recipe and its codec live next to the render plan, on the engine side.
+  dovo_editor_core:
+    path: ../dovo_editor_core
+  dovo_library:
+    path: ../dovo_library
+  dovo_platform:
+    path: ../dovo_platform
+  dovo_ui_kit:
+    path: ../dovo_ui_kit
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0

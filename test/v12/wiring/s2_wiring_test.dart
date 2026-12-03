@@ -32,7 +32,7 @@ import 'package:dovo_features/src/library/home/home_tab_host.dart' show HomeTabH
 import 'package:dovo_features/src/library/import/import_pickers.dart';
 import 'package:dovo_features/src/library/import/import_providers.dart';
 import 'package:dovo_features/src/library/organise/organise_providers.dart';
-import 'package:dovo_features/src/library/photo_viewer/photo_viewer_actions.dart';
+import 'package:dovo_photo/viewer.dart';
 import 'package:dovo_features/src/library/selection/selection_bar.dart';
 import 'package:dovo_features/src/library/sources/desktop_photos_source.dart';
 import 'package:dovo_features/src/more/settings/sections/library_storage_section.dart';

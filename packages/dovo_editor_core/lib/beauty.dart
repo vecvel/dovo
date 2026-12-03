@@ -12,6 +12,7 @@ library;
 
 export 'src/beauty/anchors.dart';
 export 'src/beauty/auto_enhance.dart';
+export 'src/beauty/beauty_category.dart';
 export 'src/beauty/compare_transient.dart';
 export 'src/beauty/filters.dart';
 export 'src/beauty/mesh/mesh.dart';

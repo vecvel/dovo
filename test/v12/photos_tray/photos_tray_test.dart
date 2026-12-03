@@ -21,7 +21,7 @@ import 'package:dovo_features/src/library/home/home_tab_host.dart';
 import 'package:dovo_features/src/library/home/photos_tray.dart';
 import 'package:dovo_features/src/library/library_widgets.dart';
 import 'package:dovo_features/src/library/organise/organise_providers.dart';
-import 'package:dovo_features/src/library/photos/photo_grid_item.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_features/src/library/photos/photos_tab_providers.dart';
 import 'package:dovo_features/src/library/sources/desktop_photos_source.dart';
 import 'package:dovo_features/src/library/sources/system_photos_source.dart';

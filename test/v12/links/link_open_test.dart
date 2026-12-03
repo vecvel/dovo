@@ -19,7 +19,7 @@ import 'package:dovo_data/data.dart' show LibraryStorage;
 import 'package:dovo_data/domain.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/links.dart';
-import 'package:dovo_features/src/library/photo_viewer/photo_viewer_screen.dart';
+import 'package:dovo_photo/viewer.dart';
 import 'package:dovo_library/core.dart' show DocumentKind;
 import 'package:dovo_platform/dovo_platform.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';

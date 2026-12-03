@@ -9,7 +9,7 @@
 
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/library/home/photos_tray.dart';
-import 'package:dovo_features/src/library/photos/photo_grid_item.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_features/src/library/photos/photo_masonry_layout.dart';
 import 'package:dovo_features/src/library/photos/photos_tab_providers.dart';
 import 'package:dovo_features/src/library/sources/desktop_photos_source.dart';

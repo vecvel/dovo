@@ -11,7 +11,7 @@ import 'package:dovo_editor_core/photo.dart';
 import 'package:json_schema/json_schema.dart';
 import 'package:test/test.dart';
 
-import '../model/random_recipe.dart';
+import 'package:dovo_editor_core/testing.dart' show randomRecipe;
 
 void main() {
   final raw = jsonDecode(File('schema/photo.v1.schema.json').readAsStringSync()) as Map<String, Object?>;
@@ -30,7 +30,7 @@ void main() {
   });
 
   test('the schema lists the body keys in the canonical encoding order', () {
-    final r = PhotoDocument.decode(File('test/fixtures/photos/kitchen_sink.dvphoto').readAsBytesSync()).recipe;
+    final r = codec.decode(File('test/fixtures/photos/kitchen_sink.dvphoto').readAsStringSync().split('\n')[1]).recipe;
     final keys = codec.toJson(r).keys.toList();
     final order = (raw['properties']! as Map<String, Object?>).keys.toList();
     expect(keys, order.where(keys.contains).toList());

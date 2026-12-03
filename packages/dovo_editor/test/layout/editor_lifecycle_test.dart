@@ -13,7 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/editor/editor_screen.dart';
 import 'package:dovo_editor/src/editor/layout/editor_shell_strings.dart';
 import 'package:dovo_editor/src/editor/layout/editor_top_bar.dart';
-import 'package:dovo_features/orientation.dart';
+import 'package:dovo_platform/dovo_platform.dart';
 
 import '../support/support.dart';
 import 'fake_editor_shell.dart';

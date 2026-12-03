@@ -7,7 +7,7 @@
 
 import 'package:flutter/foundation.dart';
 
-import 'photo_grid_item.dart';
+import 'package:dovo_library/core.dart';
 
 /// What a date group covers.
 enum PhotoDateGroupKind {
@@ -61,14 +61,6 @@ final class PhotoDateGroup {
   @override
   String toString() => 'PhotoDateGroup($label, $start+$count)';
 }
-
-const _months = [
-  'January', 'February', 'March', 'April', 'May', 'June', //
-  'July', 'August', 'September', 'October', 'November', 'December',
-];
-
-/// The English name of [month] (1–12).
-String photoMonthName(int month) => _months[(month - 1).clamp(0, 11)];
 
 /// Groups [photos] (newest first) relative to [now] (local time).
 List<PhotoDateGroup> groupPhotosByDate(List<PhotoGridItem> photos, DateTime now) {

@@ -14,6 +14,7 @@
 //   view and every screen.
 
 import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_platform/dovo_platform.dart' show editorPlatform;
 import 'package:dovo_features/src/library/search/home_search_state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_features/src/library/home/home_tab_strip.dart';
@@ -449,7 +450,7 @@ void main() {
       await finishHome(tester, env);
     });
 
-    testWidgets('pure helpers: visibleHomeTabs, homeProjectsShown and homeEditorPlatform', (tester) async {
+    testWidgets('pure helpers: visibleHomeTabs, homeProjectsShown and editorPlatform', (tester) async {
       expect(visibleHomeTabs(), _libraryTabs);
       expect(visibleHomeTabs(showDocuments: false), [HomeTab.home, HomeTab.videos, HomeTab.photos]);
       expect(HomeTab.values, _libraryTabs, reason: 'four tabs (DESIGN_SYSTEM §10.2)');
@@ -457,7 +458,7 @@ void main() {
       expect(homeProjectsShown(platform: TargetPlatform.iOS, projectsAvailable: true), isTrue);
       expect(homeProjectsShown(platform: TargetPlatform.android, projectsAvailable: false), isFalse);
       expect(homeProjectsShown(platform: TargetPlatform.macOS, projectsAvailable: true), isFalse);
-      expect(homeEditorPlatform(TargetPlatform.fuchsia), isFalse);
+      expect(editorPlatform(TargetPlatform.fuchsia), isFalse);
       expect(HomeTabSlots.none.bodyOf(HomeTab.home), isNull);
       Widget body(BuildContext _) => const SizedBox();
       final slots = HomeTabSlots(folders: body, projects: body, videos: body);
