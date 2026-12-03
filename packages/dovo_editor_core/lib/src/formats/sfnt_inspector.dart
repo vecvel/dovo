@@ -4,22 +4,21 @@
 // reads bytes only, never a path, and never throws for bad input. Every problem is returned as data
 // ([SfntRejected] with an [SfntError]), so the import flow (AIS-25) can show the matching copy.
 //
-// Checks, in order (the first failure wins):
-//   1. size: at most [maxFontFileBytes] (30 MB);
-//   2. magic: `0x00010000`, `OTTO` or `true`; `ttcf` (collections), `wOFF` and `wOF2` are rejected
+// Checks, in order (the first failure wins); a font of any size is accepted (the person's choice):
+//   1. magic: `0x00010000`, `OTTO` or `true`; `ttcf` (collections), `wOFF` and `wOF2` are rejected
 //      with their own codes; anything else is not an sfnt;
-//   3. the table directory and every table lie inside the file (no duplicate tags);
-//   4. every table checksum matches, except `head`'s: Apple's own shipping fonts and several
+//   2. the table directory and every table lie inside the file (no duplicate tags);
+//   3. every table checksum matches, except `head`'s: Apple's own shipping fonts and several
 //      common tools write a `head` checksum that matches no formula (checked on macOS 27 system
-//      fonts), and `head` is validated field by field in step 6 instead;
-//   5. the required tables exist: `cmap`, `head`, `name`, `hhea`, `hmtx`, `maxp`, and outlines
+//      fonts), and `head` is validated field by field in step 5 instead;
+//   4. the required tables exist: `cmap`, `head`, `name`, `hhea`, `hmtx`, `maxp`, and outlines
 //      (`glyf` + `loca`, or `CFF ` / `CFF2`);
-//   6. `head` (magic number), `maxp` (glyph count), `hhea`/`hmtx` (metric counts) and `loca`
+//   5. `head` (magic number), `maxp` (glyph count), `hhea`/`hmtx` (metric counts) and `loca`
 //      (length for the glyph count) are consistent;
-//   7. family and style names from `name` (typographic names 16/17 first, then 1/2; English
+//   6. family and style names from `name` (typographic names 16/17 first, then 1/2; English
 //      first: Windows en-US, Mac English, Unicode platform, other Windows, other Mac);
-//   8. a Unicode `cmap` subtable (format 4 or 12) whose coverage gives the supported scripts;
-//   9. `OS/2` (optional, as in some Apple fonts): weight class, `fsType` embedding bits, italic.
+//   7. a Unicode `cmap` subtable (format 4 or 12) whose coverage gives the supported scripts;
+//   8. `OS/2` (optional, as in some Apple fonts): weight class, `fsType` embedding bits, italic.
 // The whole-file `checkSumAdjustment` is not checked: trailing padding written by many tools breaks
 // it without harming the font. The final check of D-61, a successful `ui.loadFontFromList`, needs
 // Flutter and is done by the import flow (AIS-25) through `FontLibraryStore.importFile(canLoad:)`.
@@ -29,9 +28,6 @@
 import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
-
-/// Largest font file accepted (D-61).
-const int maxFontFileBytes = 30 * 1024 * 1024;
 
 /// Most characters kept of a family or style name.
 const int maxFontNameLength = 128;
@@ -132,8 +128,6 @@ enum FontScript {
 
 /// Why a file was rejected.
 enum SfntErrorCode {
-  /// Larger than [maxFontFileBytes].
-  tooLarge,
 
   /// The file ends before its header, table directory or a table ([SfntError.table] names it).
   truncated,
@@ -371,7 +365,6 @@ final class _Inspector {
   final Map<String, _Table> tables = {};
 
   SfntInfo run() {
-    if (bytes.length > maxFontFileBytes) throw _Fail(SfntErrorCode.tooLarge);
     if (bytes.length < 4) throw _Fail(bytes.isEmpty ? SfntErrorCode.notSfnt : SfntErrorCode.truncated);
     final magic = data.getUint32(0);
     switch (magic) {

@@ -95,6 +95,8 @@ int _fastScan(String text, List<int> probe, List<bool> flags) {
   return g;
 }
 
+// The analyzer's regexp check doesn't know these Unicode properties; the Dart VM does.
+// ignore: valid_regexps
 final RegExp _emojiCodePoint = RegExp(r'\p{Extended_Pictographic}|\p{Regional_Indicator}|⃣', unicode: true);
 
 /// Whether the grapheme cluster [g] is an emoji: it holds an `Extended_Pictographic` code point, a

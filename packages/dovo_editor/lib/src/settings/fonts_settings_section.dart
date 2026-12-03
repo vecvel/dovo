@@ -2,7 +2,7 @@
 //
 // Settings › Video editor › Fonts (AI_STUDIO_PLAN U16, D-61): manage the imported fonts.
 //
-// * A card with the library summary ("3 of 200 fonts") and Import font… (the same flow as the
+// * A card with the library summary ("3 fonts"; no limit) and Import font… (the same flow as the
 //   picker: validation, rights reminder, done toast).
 // * One row per imported font: its display name drawn in the font itself (content preview), a
 //   Figtree detail line (style, format, size, "Used in 2 projects"), Rename (display name only) and

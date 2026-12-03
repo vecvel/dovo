@@ -161,9 +161,9 @@ void main() {
     final lib = await _Lib.open(tester);
     final a = lib.file('Contract.pdf', 3000);
     final picker = _FakePicker([a]);
-    await tester.pumpWidget(_app(env, const LibraryEmptyCard(kind: LibraryEmptyKind.documents), lib: lib, picker: picker));
+    await tester.pumpWidget(_app(env, const LibraryEmptyCard(kind: LibraryEmptyKind.home), lib: lib, picker: picker));
     await pumpFrames(tester);
-    await tester.tap(find.text('Import documents'));
+    await tester.tap(find.text('Import'));
     await pumpFrames(tester, count: 4);
     expect(find.byKey(const ValueKey('import-sheet')), findsOneWidget);
 
@@ -174,6 +174,25 @@ void main() {
     expect(picker.calls, 1);
     expect(lib.service.items.map((i) => i.state), [ImportItemState.done]);
     expect(find.bySemanticsLabel('Contract.pdf. Imported'), findsOneWidget);
+    await lib.close(tester);
+    await env.dispose();
+  });
+
+  testWidgets('only the Home\'s empty card has buttons; the tabs\' cards have none', (tester) async {
+    useSurface(tester, librarySurfaces[1]);
+    final env = await LibraryTestEnv.create();
+    final lib = await _Lib.open(tester);
+    for (final kind in LibraryEmptyKind.values) {
+      await tester.pumpWidget(_app(
+        env,
+        HomeOpenActionsScope(onOpenFile: () {}, onOpenLink: () {}, child: LibraryEmptyCard(kind: kind)),
+        lib: lib,
+      ));
+      await pumpFrames(tester);
+      final labels = [for (final b in tester.widgetList<DovoButton>(find.byType(DovoButton))) b.label];
+      expect(labels, kind == LibraryEmptyKind.home ? ['Import', 'Open file', 'Open link'] : isEmpty, reason: '$kind');
+      expect(tester.takeException(), isNull);
+    }
     await lib.close(tester);
     await env.dispose();
   });
