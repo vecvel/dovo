@@ -91,7 +91,7 @@ guard args.count >= 3 else { fail("usage: native_codecs dts|thd|mkvaudio|rewrap|
 // Modes that read the file through a reader don't load it whole.
 let data: Data = {
   if ["mkvaudio", "rewrap", "hls", "hlsserve", "selfcheck", "demux", "bdinfo", "bdmake", "audiopcm", "videoyuv",
-      "videoraw", "packets", "probe", "readdump", "fuzz", "mutate", "replay", "shareserve"].contains(args[1]) { return Data() }
+      "videoraw", "packets", "bench", "probe", "readdump", "fuzz", "mutate", "replay", "shareserve"].contains(args[1]) { return Data() }
   guard let bytes = FileManager.default.contents(atPath: args[2]) else { fail("can't read the file") }
   return bytes
 }()
@@ -316,6 +316,16 @@ case "shareserve":
   dispatchMain()
 case "readdump":
   ReaderDump.run(RobustOptions(Array(args.dropFirst(2))))
+case "bench":
+  // The device benchmark (apple/Bench) on this Mac: every file under <folder>/media, results in
+  // <folder>/results.json. Needs DOVO_HARNESS_FLAGS="-D DOVO_ENGINE_BENCH".
+  #if DOVO_ENGINE_BENCH
+  guard args.count >= 3 else { fail("usage: bench <folder>") }
+  EngineBench.folder = URL(fileURLWithPath: args[2])
+  EngineBench.run()
+  #else
+  fail("build with DOVO_HARNESS_FLAGS=\"-D DOVO_ENGINE_BENCH\"")
+  #endif
 case "probe":
   robustProbe(RobustOptions(Array(args.dropFirst(2))))
 case "fuzz", "mutate":

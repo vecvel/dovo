@@ -445,6 +445,13 @@ impl TtaDecoder {
         if rows == 0 {
             return None;
         }
+        // A damaged frame can drive the filters past the stream's range; keep samples in it.
+        if self.bits < 32 {
+            let (low, high) = (-(1i32 << (self.bits - 1)), (1i32 << (self.bits - 1)) - 1);
+            for sample in &mut self.samples[..rows * self.channels] {
+                *sample = (*sample).clamp(low, high);
+            }
+        }
         Some(rows)
     }
 
