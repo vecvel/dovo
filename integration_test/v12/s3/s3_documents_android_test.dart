@@ -16,11 +16,11 @@
 //      viewer, the CSV in the grid, the Word file and the zip on the file card (V2-121), whose Share
 //      and Open in another app hand the library file over; Recents record every open;
 //   5. Open with Dovo: a real ACTION_VIEW of a PDF (content:// URI) sent by the host with
-//      `am start` to the flag-gated `.IncomingDocumentsAlias` (HOM-21A) is imported into Imported
+//      `am start` to the flag-gated `.IncomingDocumentsAlias` (HOM-21A) is imported into the Library root
 //      (sourceHint openWith) and opened in the PDF viewer; the same file again opens the entry
 //      already there (no second copy);
 //   6. Share to Dovo (no App Group inbox on Android: ACTION_SEND instead): a real ACTION_SEND
-//      of a PDF and one of a JPEG land in Imported (sourceHint shareExtension) with the "1 shared
+//      of a PDF and one of a JPEG land at the Library root (sourceHint shareExtension) with the "1 shared
 //      item saved" toast; an ACTION_SEND of plain text becomes a .txt entry named from the subject.
 //      `am` has no Uri-list extra, so ACTION_SEND_MULTIPLE is HOM-21A's instrumented
 //      IncomingAppE2eTest and S3-R's DocumentsUI smoke;
@@ -49,6 +49,7 @@ import 'package:dovo/main.dart' show editorAppOverrides;
 import 'package:dovo/router/app_router.dart' show appNavigatorKey;
 import 'package:dovo/wiring/documents_wiring.dart';
 import 'package:dovo/wiring/files_home_wiring.dart';
+import 'package:dovo/wiring/player_wiring.dart' show createPlaybackEngine, playerOverrides;
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_documents/dovo_documents.dart';
 import 'package:dovo_editor/dovo_editor.dart';
@@ -61,9 +62,9 @@ import 'package:dovo_features/src/library/import/import_providers.dart';
 import 'package:dovo_features/src/library/import/incoming_intents.dart' show incomingIntentImportProvider;
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_platform/dovo_platform.dart';
-import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -188,6 +189,7 @@ final class _World {
       key: UniqueKey(),
       overrides: [
         playbackEngineProvider.overrideWithValue(player),
+        ...playerOverrides(),
         sessionRepositoryProvider.overrideWithValue(SessionRepository(prefs)),
         libraryRepositoryProvider.overrideWithValue(LibraryRepository(prefs)),
         ...editor,
@@ -220,7 +222,7 @@ Future<_World> _boot() async {
   await PlatformBridge.initializeWindow();
   if (PlatformBridge.isMobile) await PlayerOrientation.applyAppDefault();
   final prefs = await SharedPreferences.getInstance();
-  final player = MpvPlaybackEngine(subtitleFontAssets: DovoFonts.files);
+  final player = createPlaybackEngine();
   await player.initialize();
   var editor = EditorBootstrap.unavailable();
   if (EditorAvailability.platform is EditorSupported) {
@@ -398,10 +400,11 @@ void main() {
     await E2eApp.screenshot(tester, 's3a-01-home');
 
     // ---- 2. Import the documents From Files ----
-    await E2eApp.tapKey(tester, 's2-import');
+    await E2eApp.tapKey(tester, 'home-import');
+    await E2eApp.tap(tester, find.text(HomeChromeLabels.importToLibrary).hitTestable().last, what: HomeChromeLabels.importToLibrary);
     await E2eApp.waitKey(tester, 'import-sheet');
     await E2eApp.tapKey(tester, 'import-target');
-    await E2eApp.tapKey(tester, 'import-folder-imported');
+    await E2eApp.tapKey(tester, 'import-folder-library');
     final before = _entryIds(store);
     world.picker.files.addAll([for (final n in [_pdf, _txt, _csv, _docx, _zip]) originals[n]!.path]);
     await E2eApp.tapKey(tester, 'import-from-files');
@@ -413,10 +416,9 @@ void main() {
     await E2eApp.pumpUntil(tester, () => c.read(importServiceProvider)!.items.every((i) => i.state.isFinal), what: 'imports to finish');
     await E2eApp.screenshot(tester, 's3a-02-import-sheet');
     await _dismissSheet(tester);
-    final importedFolder = store.reader.systemFolder(FolderSystemRole.imported)!.id;
     for (final e in imported.entries) {
       final entry = e.value;
-      expect(entry.folderId, importedFolder);
+      expect(entry.folderId, isNull);
       expect(File(store.paths.entryFile(entry.id, entry.displayName)).readAsBytesSync(), bytes[e.key], reason: '${e.key} copy byte-equal');
     }
     for (final s in world.picker.staged) {
@@ -424,7 +426,7 @@ void main() {
     }
     expect(imported[_pdf]!.kind, FileKind.document);
     _report('kinds: ${[for (final n in [_pdf, _txt, _csv, _docx, _zip]) imported[n]!.kind.name].join(', ')}');
-    _report('imported ${imported.length} files into Imported; copies byte-equal; staged copies removed');
+    _report('imported ${imported.length} files into the Library root; copies byte-equal; staged copies removed');
 
     await _tab(tester, HomeTab.documents);
     for (final n in [_pdf, _txt, _csv, _docx]) {
@@ -577,12 +579,12 @@ void main() {
     final opened = _newEntryNamed(store, _openWith, beforeOpen)!;
     await E2eApp.pumpUntil(tester, () => find.byType(PdfViewer).evaluate().isNotEmpty, what: 'the PDF viewer after Open with',
         timeout: const Duration(seconds: 30));
-    expect(opened.folderId, importedFolder);
+    expect(opened.folderId, isNull);
     expect(opened.sourceHint, SourceHint.openWith);
     expect(File(store.paths.entryFile(opened.id, opened.displayName)).readAsBytesSync(), bytes[_openWith]);
     await tester.pump(const Duration(seconds: 1));
     await E2eApp.screenshot(tester, 's3a-12-open-with');
-    _report('Open with (ACTION_VIEW application/pdf → $_alias): imported into Imported (sourceHint openWith), opened in the PDF viewer');
+    _report('Open with (ACTION_VIEW application/pdf → $_alias): imported into the Library root (sourceHint openWith), opened in the PDF viewer');
     await _viewerBack(tester);
     final countBefore = store.reader.allEntries(includeTrashed: true).length;
     await _sendIntent(tester, 'VIEW', type: 'application/pdf', uris: _provide(dirs.cache, [originals[_openWith]!]));
@@ -607,14 +609,14 @@ void main() {
     final sharedPdf = _newEntryNamed(store, _sharedPdf, beforeShare)!;
     final sharedJpg = _newEntryNamed(store, _sharedJpg, beforeShare)!;
     for (final e in [sharedPdf, sharedJpg]) {
-      expect(e.folderId, importedFolder, reason: 'Android shares land in Imported (no folder picker)');
+      expect(e.folderId, isNull, reason: 'Android shares land at the Library root (no folder picker)');
       expect(e.sourceHint, SourceHint.shareExtension);
     }
     expect(File(store.paths.entryFile(sharedPdf.id, sharedPdf.displayName)).readAsBytesSync(), bytes[_sharedPdf]);
     expect(File(store.paths.entryFile(sharedJpg.id, sharedJpg.displayName)).readAsBytesSync(), bytes[_sharedJpg]);
     expect(sharedJpg.kind, FileKind.photo);
     expect(_entryIds(store).difference(beforeShare).length, 2, reason: 'one entry per shared item');
-    _report('Share (ACTION_SEND application/pdf, then image/jpeg): each into Imported (sourceHint shareExtension), toast shown');
+    _report('Share (ACTION_SEND application/pdf, then image/jpeg): each into the Library root (sourceHint shareExtension), toast shown');
     await tester.pump(const Duration(seconds: 4));
 
     const subject = 's3q_shared_note';
