@@ -25,6 +25,7 @@ import 'dart:io';
 import '../speed_test.dart';
 import 'mlab_ndt7_provider.dart';
 import 'provider_health_store.dart';
+import 'speed_run_progress.dart';
 
 export 'mlab_ndt7_provider.dart' show MLabNdt7Provider, OpenNetworkConsent, OpenNetworkConsentRequired;
 export 'provider_health_store.dart' show ProviderHealthStore;
@@ -183,9 +184,6 @@ class SpeedTestCoordinator {
     SpeedFailureKind.stalled,
   };
 
-  static const double _latencyWeight = 0.1;
-  static const double _transferWeight = 0.45;
-
   /// Same contract as [SpeedTestService.run]: the stream ends after the [SpeedTestPhase.done] update
   /// (whose result is a [CoordinatedSpeedTestResult]) or with a [SpeedTestException]
   /// ([SpeedTestUnavailable] when no server could run a phase). Cancelling [cancel] or the
@@ -208,7 +206,7 @@ class _Fatal implements Exception {
   final Object error;
 }
 
-class _CoordinatedRun {
+class _CoordinatedRun with SpeedRunProgress {
   _CoordinatedRun(this.coordinator, this.controller, this.token);
 
   final SpeedTestCoordinator coordinator;
@@ -226,18 +224,12 @@ class _CoordinatedRun {
   bool _consentDeclined = false;
 
   SpeedTestPhase _phase = SpeedTestPhase.latency;
-  double? latencyMs;
-  double? jitterMs;
-  double? downloadMbps;
-  double? uploadMbps;
 
   /// Bytes of finished attempts plus the running one, per transfer phase.
   int _downloadedBefore = 0;
   int _uploadedBefore = 0;
   int _downloadedNow = 0;
   int _uploadedNow = 0;
-  String? colo;
-  String? city;
 
   int get downloaded => _downloadedBefore + _downloadedNow;
   int get uploaded => _uploadedBefore + _uploadedNow;
@@ -245,7 +237,7 @@ class _CoordinatedRun {
   Future<void> start() async {
     clock.start();
     try {
-      _emit(SpeedTestPhase.latency, phaseProgress: 0);
+      emitProgress(SpeedTestPhase.latency, phaseProgress: 0);
       final latency = await _phaseOnChain(
         SpeedTestPhase.latency,
         beforeRetry: _resetLatency,
@@ -288,7 +280,7 @@ class _CoordinatedRun {
         attribution: attribution,
         notes: Set.unmodifiable(notes),
       );
-      _emit(SpeedTestPhase.done, phaseProgress: 1, result: result);
+      emitProgress(SpeedTestPhase.done, phaseProgress: 1, result: result);
     } catch (error) {
       if (!token.isCancelled && error is! SpeedTestCancelled) {
         controller.addError(_userFacing(error));
@@ -398,7 +390,7 @@ class _CoordinatedRun {
         _downloadedBefore += _downloadedNow;
         _downloadedNow = 0;
       }
-      _emit(phase, phaseProgress: 0);
+      emitProgress(phase, phaseProgress: 0);
     }
 
     final (result, _) = await _phaseOnChain<SpeedTransferResult>(
@@ -407,7 +399,7 @@ class _CoordinatedRun {
       (provider, {required health}) async {
         void onProgress(SpeedPhaseProgress progress) {
           count(progress.bytes);
-          _emit(phase, phaseProgress: progress.phaseProgress, current: progress.currentMbps);
+          emitProgress(phase, phaseProgress: progress.phaseProgress, current: progress.currentMbps);
         }
 
         final result = upload
@@ -422,7 +414,7 @@ class _CoordinatedRun {
     } else {
       downloadMbps = result.mbps;
     }
-    _emit(phase, phaseProgress: 1, current: result.mbps);
+    emitProgress(phase, phaseProgress: 1, current: result.mbps);
     return result;
   }
 
@@ -432,7 +424,7 @@ class _CoordinatedRun {
     jitterMs = null;
     colo = null;
     city = null;
-    _emit(SpeedTestPhase.latency, phaseProgress: 0);
+    emitProgress(SpeedTestPhase.latency, phaseProgress: 0);
   }
 
   void _onLatency(SpeedPhaseProgress progress) {
@@ -440,37 +432,10 @@ class _CoordinatedRun {
     jitterMs = progress.jitterMs ?? jitterMs;
     colo = progress.colo ?? colo;
     city = progress.city ?? city;
-    _emit(SpeedTestPhase.latency, phaseProgress: progress.phaseProgress);
+    emitProgress(SpeedTestPhase.latency, phaseProgress: progress.phaseProgress);
   }
 
   void _checkCancelled() {
     if (token.isCancelled) throw const SpeedTestCancelled();
-  }
-
-  void _emit(SpeedTestPhase phase, {required double phaseProgress, double current = 0, SpeedTestResult? result}) {
-    if (controller.isClosed || token.isCancelled) return;
-    final p = phaseProgress.clamp(0.0, 1.0);
-    final progress = switch (phase) {
-      SpeedTestPhase.latency => SpeedTestCoordinator._latencyWeight * p,
-      SpeedTestPhase.download => SpeedTestCoordinator._latencyWeight + SpeedTestCoordinator._transferWeight * p,
-      SpeedTestPhase.upload =>
-        SpeedTestCoordinator._latencyWeight + SpeedTestCoordinator._transferWeight * (1 + p),
-      SpeedTestPhase.done => 1.0,
-    };
-    controller.add(SpeedTestUpdate(
-      phase: phase,
-      progress: progress,
-      phaseProgress: p,
-      elapsed: clock.elapsed,
-      currentMbps: current,
-      latencyMs: latencyMs,
-      jitterMs: jitterMs,
-      downloadMbps: downloadMbps,
-      uploadMbps: uploadMbps,
-      bytesTransferred: downloaded + uploaded,
-      colo: colo,
-      city: city,
-      result: result,
-    ));
   }
 }

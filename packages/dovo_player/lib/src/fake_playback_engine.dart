@@ -55,7 +55,7 @@ class FakePlaybackEngine implements PlaybackEngine {
   Future<void> open(MediaSource source, {Duration? startAt}) async {
     _ticker?.cancel();
     // Like mpv: a loading snapshot with the previous file's position and duration cleared.
-    emitMockSnapshot(_cloneWith(
+    emitMockSnapshot(_currentSnapshot.copyWith(
       status: PlaybackStatus.loading,
       position: Duration.zero,
       duration: Duration.zero,
@@ -97,65 +97,20 @@ class FakePlaybackEngine implements PlaybackEngine {
       if (_currentSnapshot.status == PlaybackStatus.playing) {
         final nextPos = _currentSnapshot.position + const Duration(seconds: 1);
         if (nextPos >= _currentSnapshot.duration) {
-          emitMockSnapshot(_currentSnapshot = _cloneWith(status: PlaybackStatus.ended));
+          emitMockSnapshot(_currentSnapshot = _currentSnapshot.copyWith(status: PlaybackStatus.ended));
           _ticker?.cancel();
         } else {
-          emitMockSnapshot(_currentSnapshot = _cloneWith(position: nextPos));
+          emitMockSnapshot(_currentSnapshot = _currentSnapshot.copyWith(position: nextPos));
         }
       }
     });
   }
 
-  static const Object _keep = Object();
-
-  PlayerSnapshot _cloneWith({
-    PlaybackStatus? status,
-    Duration? position,
-    Duration? duration,
-    Duration? cacheEnd,
-    double? speed,
-    double? volume,
-    bool? muted,
-    TrackSelection? tracks,
-    List<Chapter>? chapters,
-    VideoAdjust? adjust,
-    VideoTransform? transform,
-    SubtitleStyle? subtitleStyle,
-    AudioFilter? audioFilter,
-    Duration? subtitleDelay,
-    Duration? audioDelay,
-    Object? abLoop = _keep,
-  }) {
-    return PlayerSnapshot(
-      status: status ?? _currentSnapshot.status,
-      position: position ?? _currentSnapshot.position,
-      duration: duration ?? _currentSnapshot.duration,
-      cacheEnd: cacheEnd ?? _currentSnapshot.cacheEnd,
-      speed: speed ?? _currentSnapshot.speed,
-      volume: volume ?? _currentSnapshot.volume,
-      muted: muted ?? _currentSnapshot.muted,
-      tracks: tracks ?? _currentSnapshot.tracks,
-      chapters: chapters ?? _currentSnapshot.chapters,
-      adjust: adjust ?? _currentSnapshot.adjust,
-      transform: transform ?? _currentSnapshot.transform,
-      subtitleStyle: subtitleStyle ?? _currentSnapshot.subtitleStyle,
-      audioFilter: audioFilter ?? _currentSnapshot.audioFilter,
-      subtitleDelay: subtitleDelay ?? _currentSnapshot.subtitleDelay,
-      audioDelay: audioDelay ?? _currentSnapshot.audioDelay,
-      abLoop: identical(abLoop, _keep) ? _currentSnapshot.abLoop : abLoop as AbLoop?,
-      engineKind: _currentSnapshot.engineKind,
-      pipPossible: _currentSnapshot.pipPossible,
-      pipActive: _currentSnapshot.pipActive,
-      airPlayActive: _currentSnapshot.airPlayActive,
-      airPlayRouteName: _currentSnapshot.airPlayRouteName,
-    );
-  }
+  @override
+  Future<void> play() async => emitMockSnapshot(_currentSnapshot.copyWith(status: PlaybackStatus.playing));
 
   @override
-  Future<void> play() async => emitMockSnapshot(_cloneWith(status: PlaybackStatus.playing));
-
-  @override
-  Future<void> pause() async => emitMockSnapshot(_cloneWith(status: PlaybackStatus.paused));
+  Future<void> pause() async => emitMockSnapshot(_currentSnapshot.copyWith(status: PlaybackStatus.paused));
 
   @override
   Future<void> playOrPause() async {
@@ -169,12 +124,12 @@ class FakePlaybackEngine implements PlaybackEngine {
   @override
   Future<void> stop() async {
     _ticker?.cancel();
-    emitMockSnapshot(_cloneWith(status: PlaybackStatus.idle, position: Duration.zero));
+    emitMockSnapshot(_currentSnapshot.copyWith(status: PlaybackStatus.idle, position: Duration.zero));
   }
 
   @override
   Future<void> seek(Duration position, {SeekMode mode = SeekMode.keyframe}) async {
-    emitMockSnapshot(_cloneWith(position: position));
+    emitMockSnapshot(_currentSnapshot.copyWith(position: position));
   }
 
   @override
@@ -190,51 +145,51 @@ class FakePlaybackEngine implements PlaybackEngine {
 
   @override
   Future<void> setVolume(double percent) async {
-    emitMockSnapshot(_cloneWith(volume: percent.clamp(0.0, 300.0)));
+    emitMockSnapshot(_currentSnapshot.copyWith(volume: percent.clamp(0.0, 300.0)));
   }
 
   @override
   Future<void> setMuted(bool muted) async {
-    emitMockSnapshot(_cloneWith(muted: muted));
+    emitMockSnapshot(_currentSnapshot.copyWith(muted: muted));
   }
 
   @override
   Future<void> setAudioDelay(Duration delay) async {
-    emitMockSnapshot(_cloneWith(audioDelay: delay));
+    emitMockSnapshot(_currentSnapshot.copyWith(audioDelay: delay));
   }
 
   @override
   Future<void> setAudioTrack(String? id) async {
-    emitMockSnapshot(_cloneWith(
+    emitMockSnapshot(_currentSnapshot.copyWith(
       tracks: _currentSnapshot.tracks.copyWith(selectedAudioTrackId: id),
     ));
   }
 
   @override
   Future<void> setAudioFilters(AudioFilter filter) async {
-    emitMockSnapshot(_cloneWith(audioFilter: filter));
+    emitMockSnapshot(_currentSnapshot.copyWith(audioFilter: filter));
   }
 
   @override
   Future<void> setSpeed(double speed) async {
-    emitMockSnapshot(_cloneWith(speed: speed));
+    emitMockSnapshot(_currentSnapshot.copyWith(speed: speed));
   }
 
   @override
   Future<void> setVideoTrack(String? id) async {
-    emitMockSnapshot(_cloneWith(
+    emitMockSnapshot(_currentSnapshot.copyWith(
       tracks: _currentSnapshot.tracks.copyWith(selectedVideoTrackId: id),
     ));
   }
 
   @override
   Future<void> setVideoAdjust(VideoAdjust adjust) async {
-    emitMockSnapshot(_cloneWith(adjust: adjust));
+    emitMockSnapshot(_currentSnapshot.copyWith(adjust: adjust));
   }
 
   @override
   Future<void> setVideoTransform(VideoTransform t) async {
-    emitMockSnapshot(_cloneWith(transform: t));
+    emitMockSnapshot(_currentSnapshot.copyWith(transform: t));
   }
 
   @override
@@ -245,7 +200,7 @@ class FakePlaybackEngine implements PlaybackEngine {
 
   @override
   Future<void> setSubtitleTrack(String? id) async {
-    emitMockSnapshot(_cloneWith(
+    emitMockSnapshot(_currentSnapshot.copyWith(
       tracks: _currentSnapshot.tracks.copyWith(selectedSubtitleTrackId: id),
     ));
   }
@@ -255,17 +210,17 @@ class FakePlaybackEngine implements PlaybackEngine {
 
   @override
   Future<void> setSubtitleDelay(Duration delay) async {
-    emitMockSnapshot(_cloneWith(subtitleDelay: delay));
+    emitMockSnapshot(_currentSnapshot.copyWith(subtitleDelay: delay));
   }
 
   @override
   Future<void> setSubtitleStyle(SubtitleStyle style) async {
-    emitMockSnapshot(_cloneWith(subtitleStyle: style));
+    emitMockSnapshot(_currentSnapshot.copyWith(subtitleStyle: style));
   }
 
   @override
   Future<void> setSecondarySubtitleTrack(String? id) async {
-    emitMockSnapshot(_cloneWith(
+    emitMockSnapshot(_currentSnapshot.copyWith(
       tracks: _currentSnapshot.tracks.copyWith(selectedSecondarySubtitleTrackId: id),
     ));
   }
@@ -285,9 +240,9 @@ class FakePlaybackEngine implements PlaybackEngine {
   @override
   Future<void> setAbLoop(Duration? a, Duration? b) async {
     if (a == null) {
-      emitMockSnapshot(_cloneWith(abLoop: null));
+      emitMockSnapshot(_currentSnapshot.copyWith(abLoop: null));
     } else {
-      emitMockSnapshot(_cloneWith(abLoop: AbLoop(a: a, b: b)));
+      emitMockSnapshot(_currentSnapshot.copyWith(abLoop: AbLoop(a: a, b: b)));
     }
   }
 

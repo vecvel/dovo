@@ -10,6 +10,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:dovo_platform/dovo_platform.dart' show OptionalChannelCall;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// What the lock screen shows for the playing video.
@@ -226,39 +227,29 @@ class ChannelPlayerSystemPort implements PlayerSystemPort {
     return null;
   }
 
-  Future<T?> _invoke<T>(String method, [Object? args]) async {
-    try {
-      return await _channel.invokeMethod<T>(method, args);
-    } on PlatformException {
-      return null;
-    } on MissingPluginException {
-      return null;
-    }
-  }
+  @override
+  Future<double?> brightness() async => (await _channel.invokeOrNull<num>('getBrightness'))?.toDouble();
 
   @override
-  Future<double?> brightness() async => (await _invoke<num>('getBrightness'))?.toDouble();
+  Future<void> setBrightness(double value) => _channel.invokeOrNull<void>('setBrightness', {'value': value.clamp(0.0, 1.0)});
 
   @override
-  Future<void> setBrightness(double value) => _invoke<void>('setBrightness', {'value': value.clamp(0.0, 1.0)});
+  Future<double?> systemVolume() async => (await _channel.invokeOrNull<num>('getSystemVolume'))?.toDouble().clamp(0.0, 1.0);
 
   @override
-  Future<double?> systemVolume() async => (await _invoke<num>('getSystemVolume'))?.toDouble().clamp(0.0, 1.0);
-
-  @override
-  Future<void> setSystemVolume(double value) => _invoke<void>('setSystemVolume', {'value': value.clamp(0.0, 1.0)});
+  Future<void> setSystemVolume(double value) => _channel.invokeOrNull<void>('setSystemVolume', {'value': value.clamp(0.0, 1.0)});
 
   @override
   Stream<double> get systemVolumes => _systemVolumes.stream;
 
   @override
-  Future<void> activate() => _invoke<void>('activate');
+  Future<void> activate() => _channel.invokeOrNull<void>('activate');
 
   @override
-  Future<void> deactivate() => _invoke<void>('deactivate');
+  Future<void> deactivate() => _channel.invokeOrNull<void>('deactivate');
 
   @override
-  Future<void> updateNowPlaying(NowPlayingInfo info) => _invoke<void>('setNowPlaying', info.toMap());
+  Future<void> updateNowPlaying(NowPlayingInfo info) => _channel.invokeOrNull<void>('setNowPlaying', info.toMap());
 
   @override
   Stream<RemoteCommand> get commands => _commands.stream;

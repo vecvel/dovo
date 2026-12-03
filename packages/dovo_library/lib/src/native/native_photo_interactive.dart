@@ -103,24 +103,47 @@ class NativeLivePhotoView extends StatefulWidget {
   State<NativeLivePhotoView> createState() => _NativeLivePhotoViewState();
 }
 
-class _NativeLivePhotoViewState extends State<NativeLivePhotoView> {
+class _NativeLivePhotoViewState extends State<NativeLivePhotoView> with _PlatformViewChannel {
+  @override
+  String get _viewType => NativeLivePhotoView.viewType;
+
+  @override
+  void _onViewCall(MethodCall call) {
+    switch (call.method) {
+      case 'onReady':
+        widget.onReady?.call();
+      case 'onPlaybackStarted':
+        widget.onPlaybackStarted?.call();
+      case 'onPlaybackEnded':
+        widget.onPlaybackEnded?.call();
+      case 'onFailed':
+        widget.onFailed?.call();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _view(<String, Object?>{
+        'localIdentifier': widget.localIdentifier,
+        'quarterTurns': widget.quarterTurns,
+        'autoPlay': widget.autoPlay,
+        'muted': widget.muted,
+      });
+}
+
+/// The per-view channel of an iOS platform view (`<viewType>_<id>`): forwards the view's calls
+/// while mounted and tells the view to dispose with the widget.
+mixin _PlatformViewChannel<T extends StatefulWidget> on State<T> {
   MethodChannel? _channel;
 
+  String get _viewType;
+
+  void _onViewCall(MethodCall call);
+
   void _onPlatformViewCreated(int id) {
-    final channel = MethodChannel('${NativeLivePhotoView.viewType}_$id');
+    final channel = MethodChannel('${_viewType}_$id');
     _channel = channel;
     channel.setMethodCallHandler((call) async {
-      if (!mounted) return;
-      switch (call.method) {
-        case 'onReady':
-          widget.onReady?.call();
-        case 'onPlaybackStarted':
-          widget.onPlaybackStarted?.call();
-        case 'onPlaybackEnded':
-          widget.onPlaybackEnded?.call();
-        case 'onFailed':
-          widget.onFailed?.call();
-      }
+      if (mounted) _onViewCall(call);
     });
   }
 
@@ -135,18 +158,14 @@ class _NativeLivePhotoViewState extends State<NativeLivePhotoView> {
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
+  /// The view on iOS (nothing elsewhere) with [params].
+  Widget _view(Map<String, Object?> params, {Set<Factory<OneSequenceGestureRecognizer>>? gestureRecognizers}) {
     if (defaultTargetPlatform != TargetPlatform.iOS) return const SizedBox.shrink();
     return UiKitView(
-      viewType: NativeLivePhotoView.viewType,
-      creationParams: <String, Object?>{
-        'localIdentifier': widget.localIdentifier,
-        'quarterTurns': widget.quarterTurns,
-        'autoPlay': widget.autoPlay,
-        'muted': widget.muted,
-      },
+      viewType: _viewType,
+      creationParams: params,
       creationParamsCodec: const StandardMessageCodec(),
+      gestureRecognizers: gestureRecognizers,
       onPlatformViewCreated: _onPlatformViewCreated,
     );
   }
@@ -183,49 +202,28 @@ class NativeLiveTextView extends StatefulWidget {
   State<NativeLiveTextView> createState() => _NativeLiveTextViewState();
 }
 
-class _NativeLiveTextViewState extends State<NativeLiveTextView> {
-  MethodChannel? _channel;
+class _NativeLiveTextViewState extends State<NativeLiveTextView> with _PlatformViewChannel {
+  @override
+  String get _viewType => NativeLiveTextView.viewType;
 
-  void _onPlatformViewCreated(int id) {
-    final channel = MethodChannel('${NativeLiveTextView.viewType}_$id');
-    _channel = channel;
-    channel.setMethodCallHandler((call) async {
-      if (!mounted) return;
-      if (call.method == 'onAnalysisReady') {
-        final map = call.arguments as Map<Object?, Object?>?;
-        final hasText = map?['hasText'] == true;
-        final transcript = (map?['transcript'] as String?) ?? '';
-        widget.onAnalysisReady?.call(hasText: hasText, transcript: transcript);
-      }
-    });
+  @override
+  void _onViewCall(MethodCall call) {
+    if (call.method != 'onAnalysisReady') return;
+    final map = call.arguments as Map<Object?, Object?>?;
+    final hasText = map?['hasText'] == true;
+    final transcript = (map?['transcript'] as String?) ?? '';
+    widget.onAnalysisReady?.call(hasText: hasText, transcript: transcript);
   }
 
   @override
-  void dispose() {
-    final channel = _channel;
-    _channel = null;
-    if (channel != null) {
-      channel.setMethodCallHandler(null);
-      unawaited(channel.invokeMethod<void>('dispose').catchError((_) {}));
-    }
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (defaultTargetPlatform != TargetPlatform.iOS) return const SizedBox.shrink();
-    return UiKitView(
-      viewType: NativeLiveTextView.viewType,
-      creationParams: <String, Object?>{
-        if (widget.filePath != null) 'filePath': widget.filePath,
-        if (widget.localIdentifier != null) 'localIdentifier': widget.localIdentifier,
-        'quarterTurns': widget.quarterTurns,
-      },
-      creationParamsCodec: const StandardMessageCodec(),
-      gestureRecognizers: const <Factory<OneSequenceGestureRecognizer>>{
-        Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
-      },
-      onPlatformViewCreated: _onPlatformViewCreated,
-    );
-  }
+  Widget build(BuildContext context) => _view(
+        <String, Object?>{
+          if (widget.filePath != null) 'filePath': widget.filePath,
+          if (widget.localIdentifier != null) 'localIdentifier': widget.localIdentifier,
+          'quarterTurns': widget.quarterTurns,
+        },
+        gestureRecognizers: const <Factory<OneSequenceGestureRecognizer>>{
+          Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
+        },
+      );
 }

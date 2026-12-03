@@ -22,8 +22,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 // Icons only (rule 31 bans Material chrome widgets, not the icon font).
 
-import '../card/document_format.dart';
-import '../card/viewer_bar.dart';
+import '../card/document_card_page.dart';
 import '../router/document_viewer.dart';
 import '../router/viewer_file.dart';
 
@@ -137,58 +136,27 @@ class _QuickLookViewerState extends State<QuickLookViewer> {
   Widget build(BuildContext context) {
     final file = widget.file;
     final closed = !_showing && widget.onClose == null;
-    return ColoredBox(
-      color: DovoColors.background,
-      child: Column(
-        children: [
-          DocumentTopBar(title: file.displayName, subtitle: documentTypeLabel(file), onClose: widget.onClose),
-          Expanded(
-            child: ClipRect(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(DovoSpacing.lg, DovoSpacing.xl, DovoSpacing.lg, DovoSpacing.xl),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 480),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 88,
-                          height: 88,
-                          alignment: Alignment.center,
-                          decoration: const BoxDecoration(
-                            color: DovoColors.surfaceElevated,
-                            borderRadius: DovoRadius.xlAll,
-                            border: DovoBorders.all,
-                          ),
-                          child: DovoIcon(documentIcon(file), size: 44, color: documentAccent(file), semanticLabel: documentTypeLabel(file)),
-                        ),
-                        const SizedBox(height: DovoSpacing.lg),
-                        Text(
-                          closed ? 'Preview closed.' : 'Showing the preview.',
-                          textAlign: TextAlign.center,
-                          style: DovoTextStyles.bodySecondary,
-                        ),
-                        if (closed) ...[
-                          const SizedBox(height: DovoSpacing.md),
-                          DovoButton.tonal(
-                            label: 'Show preview again',
-                            icon: DovoIcons.preview,
-                            size: DovoButtonSize.lg,
-                            expand: true,
-                            semanticLabel: 'Show preview again',
-                            onPressed: () => unawaited(_present()),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
+    return DocumentCardPage(
+      file: file,
+      onClose: widget.onClose,
+      children: [
+        Text(
+          closed ? 'Preview closed.' : 'Showing the preview.',
+          textAlign: TextAlign.center,
+          style: DovoTextStyles.bodySecondary,
+        ),
+        if (closed) ...[
+          const SizedBox(height: DovoSpacing.md),
+          DovoButton.tonal(
+            label: 'Show preview again',
+            icon: DovoIcons.preview,
+            size: DovoButtonSize.lg,
+            expand: true,
+            semanticLabel: 'Show preview again',
+            onPressed: () => unawaited(_present()),
           ),
         ],
-      ),
+      ],
     );
   }
 }

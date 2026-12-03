@@ -270,7 +270,7 @@ void main() {
       expect(rig.sync.schedules, schedules + 1);
       expect(repo.autosaveRequests, 1);
       await drain();
-      expect(rig.eventsOf<EditorCommitted>().single.label, result.label);
+      expect(rig.eventsOf<EditorCommitted>().single.applied.label, result.label);
       final compiles = rig.sync.stats.compiles;
       await rig.settle();
       expect(rig.sync.stats.compiles, greaterThan(compiles - 1));

@@ -490,9 +490,9 @@ void main() {
       final project = keyframesProject(const ProjectId('p'));
       final video = project.index.item(KfIds.video)!;
       final keys = KeyframeCommands.animated(video);
-      expect(KeyframeCommands.aggregateStatus(video, keys, 0).state, KeyframeToggleState.atPlayhead);
-      expect(KeyframeCommands.aggregateStatus(video, keys, 1 * s).state, KeyframeToggleState.animated);
-      expect(KeyframeCommands.aggregateStatus(video, const [], 1 * s).state, KeyframeToggleState.none);
+      expect(KeyframeStatus.ofAll(video, keys, 0).state, KeyframeToggleState.atPlayhead);
+      expect(KeyframeStatus.ofAll(video, keys, 1 * s).state, KeyframeToggleState.animated);
+      expect(KeyframeStatus.ofAll(video, const [], 1 * s).state, KeyframeToggleState.none);
     });
   });
 

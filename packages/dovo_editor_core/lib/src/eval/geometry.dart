@@ -629,7 +629,7 @@ List<ItemId> hitTestAll(EditProject project, Offset2 p, TimeUs t, {TextMetricsPr
   for (var i = tracks.length - 1; i >= 0; i--) {
     final track = tracks[i];
     if (!track.kind.isVisual || track.hidden) continue;
-    final item = _activeItem(track, t);
+    final item = activeItemOf(track, t);
     if (item == null) continue;
     final box = itemBoxAt(
       item,
@@ -651,8 +651,9 @@ ItemId? hitTest(EditProject project, Offset2 p, TimeUs t, {TextMetricsProvider? 
   return all.isEmpty ? null : all.first;
 }
 
-/// The item of [track] active at [t] (binary search; items are sorted and non-overlapping).
-TimelineItem? _activeItem(Track track, TimeUs t) {
+/// The item of [track] active at [t] (`start ≤ t < end`; binary search, items are sorted and
+/// non-overlapping), or null.
+TimelineItem? activeItemOf(Track track, TimeUs t) {
   final items = track.items;
   var lo = 0;
   var hi = items.length;

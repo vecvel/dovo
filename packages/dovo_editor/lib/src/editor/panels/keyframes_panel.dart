@@ -172,23 +172,6 @@ abstract final class KeyframeCommands {
         ClearKeyframes([item.id], at: at)
       ]);
 
-  /// The state of the header's keyframe-all over [keys] at absolute [playhead]: at the playhead when
-  /// every property has a key there, animated when any has keys, else static.
-  static KeyframeStatus aggregateStatus(TimelineItem item, List<PropertyKey<Object?>> keys, TimeUs playhead) {
-    var at = 0;
-    var animatedCount = 0;
-    var enabled = true;
-    for (final k in keys) {
-      final s = KeyframeStatus.of(item, k, playhead);
-      enabled = s.enabled;
-      if (s.state == KeyframeToggleState.atPlayhead) at++;
-      if (s.animated) animatedCount++;
-    }
-    if (keys.isNotEmpty && at == keys.length) return KeyframeStatus(KeyframeToggleState.atPlayhead, enabled: enabled);
-    if (animatedCount > 0) return KeyframeStatus(KeyframeToggleState.animated, enabled: enabled);
-    return KeyframeStatus(KeyframeToggleState.none, enabled: enabled);
-  }
-
   /// [local] on the project grid, as an item-local time (the form commands store).
   static TimeUs gridLocal(TimelineItem item, FrameRate rate, TimeUs local) => rate.quantizeNearest(item.start + local) - item.start;
 
@@ -599,7 +582,7 @@ class _KeyframesPanelState extends ConsumerState<KeyframesPanel> {
         actions: InspectorHeaderActions(
           onReset: animated.isEmpty || !editable ? null : _removeAll,
           resetRemovesKeyframes: animated.isNotEmpty,
-          keyframeAll: animated.isEmpty ? null : KeyframeCommands.aggregateStatus(item, animated, t),
+          keyframeAll: animated.isEmpty ? null : KeyframeStatus.ofAll(item, animated, t),
           onKeyframeAll: animated.isEmpty || !editable ? null : _keyframeAll,
         ),
         child: body!,

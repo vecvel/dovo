@@ -30,6 +30,7 @@ import 'model_downloader.dart';
 import 'model_file_checks.dart';
 import 'model_manifest.dart';
 import 'model_store_ports.dart';
+import 'model_store_support.dart';
 
 /// Installed speaker-model files, for `dovo_diarization` to load.
 @immutable
@@ -112,7 +113,7 @@ final class FileSpeakerModelStore implements SpeakerModelStore, ModelDownloadHos
   final bool _published;
   final DateTime Function() _clock;
 
-  final _Mutex _mutex = _Mutex();
+  final SerialLock _mutex = SerialLock();
   final Set<String> _corruptPacks = {};
   final StreamController<void> _changes = StreamController<void>.broadcast();
   ModelDownloadTask? _active;
@@ -293,19 +294,14 @@ final class FileSpeakerModelStore implements SpeakerModelStore, ModelDownloadHos
   /// on a mismatch and [UnsupportedError] in release builds, where this seam does not exist.
   @visibleForTesting
   Future<InstalledSpeechModel> installFromFile(SpeechModelSpec spec, String path) async {
-    if (const bool.fromEnvironment('dart.vm.product')) {
-      throw UnsupportedError('installFromFile is available in debug and profile builds only.');
-    }
-    await _prepare();
-    await Directory(layout.dir).create(recursive: true);
-    final source = File(path);
-    if (await source.length() != spec.bytes) throw const ModelDownloadFailure(ModelDownloadFailureKind.sizeMismatch);
-    final part = layout.partOf(spec);
-    await source.copy(part);
-    if (await sha256OfFile(part) != spec.sha256.toLowerCase() || !await hasModelMagic(part, spec.format)) {
-      await _deleteQuietly(part);
-      throw const ModelDownloadFailure(ModelDownloadFailureKind.checksumMismatch);
-    }
+    await stageModelFromFile(
+      spec,
+      path,
+      layout: layout,
+      prepare: _prepare,
+      hasHeader: (part) => hasModelMagic(part, spec.format),
+      onMismatch: _deleteQuietly,
+    );
     final installed = await commit(spec);
     _notify();
     return installed;
@@ -441,17 +437,5 @@ final class FileSpeakerModelStore implements SpeakerModelStore, ModelDownloadHos
     } on FileSystemException {
       // Gone is gone.
     }
-  }
-}
-
-/// Runs async sections one after another.
-final class _Mutex {
-  Future<void> _tail = Future<void>.value();
-
-  Future<T> run<T>(Future<T> Function() section) {
-    final gate = Completer<void>();
-    final previous = _tail;
-    _tail = gate.future;
-    return previous.then((_) => section()).whenComplete(gate.complete);
   }
 }

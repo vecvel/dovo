@@ -21,20 +21,18 @@ class CodeRange {
   String toString() => '$path:$firstLine-$lastLine';
 }
 
-/// The same code in two places. [key] names the copy independently of line numbers (the normalised
-/// tokens' hash and both files), so a known copy stays known while the files around it change.
+/// The same code in two places.
 class Duplicate {
-  const Duplicate(this.a, this.b, this.tokens, this.key);
+  const Duplicate(this.a, this.b, this.tokens);
 
   final CodeRange a;
   final CodeRange b;
   final int tokens;
-  final String key;
 
   int get lines => a.lines < b.lines ? a.lines : b.lines;
 
   @override
-  String toString() => '$key  ${a.lines} lines  $a  =  $b';
+  String toString() => '${a.lines} lines  $a  =  $b';
 }
 
 /// Directories never scanned.
@@ -124,8 +122,7 @@ List<Duplicate> findDuplicates(Directory root, List<String> files, {int minLines
       final b = CodeRange(files[fb], lines[fb][pb], lines[fb][pb + n - 1]);
       if (a.lines < minLines || b.lines < minLines) continue;
       if (ta.sublist(pa, pa + n).toSet().length < minDistinct) continue;
-      final key = _key(ta.sublist(pa, pa + n), a.path, b.path);
-      if (seen.add('$a $b')) found.add(Duplicate(a, b, n, key));
+      if (seen.add('$a $b')) found.add(Duplicate(a, b, n));
     }
   }
   // Largest first; a copy overlapping a larger one between the same two files is part of it.
@@ -138,17 +135,6 @@ List<Duplicate> findDuplicates(Directory root, List<String> files, {int minLines
     if (!inside) kept.add(d);
   }
   return kept;
-}
-
-String _key(List<int> tokens, String a, String b) {
-  // FNV-1a over the token ids, which are stable for the same source text.
-  var h = 0xcbf29ce484222325;
-  for (final t in tokens) {
-    h ^= t;
-    h *= 0x100000001b3;
-  }
-  final paths = [a, b]..sort();
-  return '${(h & 0xffffffffffff).toRadixString(16).padLeft(12, '0')}:${tokens.length}:${paths.join('|')}';
 }
 
 const _keywords = {
