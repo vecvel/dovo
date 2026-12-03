@@ -45,6 +45,7 @@ import '../layout/editor_layout_scope.dart';
 import '../state/editor_controller.dart' show EditApplied;
 import '../state/editor_state.dart' show EditorState;
 import 'snapping.dart';
+import 'timeline_drag_paint.dart';
 import 'timeline_hit.dart' show TimelineCanvasGeometry;
 import 'timeline_metrics.dart';
 import 'timeline_semantics.dart' show editorAnnounce;
@@ -546,15 +547,15 @@ class _DropGhostLayer extends ConsumerWidget {
         if (size.isFinite) {
           final x = header + viewport.xOf(ghost.start);
           final text = ghost.valid ? MediaStrings.dropStart(EditStrings.timePill(ghost.start, rate)) : MediaStrings.dropRefused;
-          pills.add(_pill(size, x, 2, text, key: const ValueKey('drop-pill')));
+          pills.add(timelinePill(size, x, 2, text, maxWidth: _pillMaxWidth, key: const ValueKey('drop-pill')));
           final guide = ghost.guide;
           if (guide != null) {
-            pills.add(_pill(size, header + viewport.xOf(guide.time), ruler + 4, EditStrings.timePill(guide.time, rate),
-                key: const ValueKey('drop-snap-pill')));
+            pills.add(timelinePill(size, header + viewport.xOf(guide.time), ruler + 4, EditStrings.timePill(guide.time, rate),
+                maxWidth: _pillMaxWidth, key: const ValueKey('drop-snap-pill')));
           }
           if (ghost.createsTrack) {
-            pills.add(_pill(size, x, math.max(0, ghost.pointer.dy - 28), EditStrings.newTrack,
-                key: const ValueKey('drop-new-track-pill')));
+            pills.add(timelinePill(size, x, math.max(0, ghost.pointer.dy - 28), EditStrings.newTrack,
+                maxWidth: _pillMaxWidth, key: const ValueKey('drop-new-track-pill')));
           }
         }
         return Stack(
@@ -569,33 +570,6 @@ class _DropGhostLayer extends ConsumerWidget {
           ],
         );
       },
-    );
-  }
-
-  static Widget _pill(Size size, double x, double top, String text, {Key? key}) {
-    final width = math.min(_pillMaxWidth, size.width);
-    final left = (x - width / 2).clamp(0.0, math.max(0.0, size.width - width)).toDouble();
-    final y = top.clamp(0.0, math.max(0.0, size.height - 24)).toDouble();
-    return Positioned(
-      key: key,
-      left: left,
-      top: y,
-      width: width,
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: DovoSurface(
-          color: DovoColors.surfaceElevatedHigher,
-          borderRadius: DovoRadius.controlAll,
-          shadow: DovoShadow.soft,
-          padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.sm, vertical: 2),
-          child: Text(
-            text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: DovoTextStyles.caption.copyWith(fontFamily: DovoFonts.family, color: DovoColors.textPrimary),
-          ),
-        ),
-      ),
     );
   }
 }
@@ -619,75 +593,15 @@ class _GhostPainter extends CustomPainter {
     canvas.translate(header, 0);
     final viewport = geometry.viewport;
     final color = ghost.valid ? style.selection : invalid;
-    final pointerY = ghost.pointer.dy - ruler;
-    ghost.shifted.forEach((id, p) {
-      final rect = _rect(p, pointerY);
-      if (rect == null) return;
-      canvas.drawRRect(rect, Paint()..color = style.selection.withValues(alpha: 0.10));
-      canvas.drawRRect(
-        rect,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1
-          ..color = style.selection.withValues(alpha: 0.55),
-      );
-    });
-    ghost.placements.forEach((id, p) {
-      final rect = _rect(p, pointerY);
-      if (rect == null) return;
-      canvas.drawRRect(rect, Paint()..color = color.withValues(alpha: 0.28));
-      canvas.drawRRect(
-        rect,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = p.onNewTrack ? 1.5 : 2
-          ..color = color,
-      );
-    });
+    paintTimelineGhosts(canvas, geometry,
+        shifted: ghost.shifted, placements: ghost.placements, color: color, style: style, ruler: ruler, pointerY: ghost.pointer.dy - ruler);
     if (ghost.placements.isEmpty) {
       // A refused drop has no placements: show where the pointer is.
-      final x = viewport.xOf(ghost.start);
-      canvas.drawLine(
-        Offset(x, ruler),
-        Offset(x, size.height),
-        Paint()
-          ..strokeWidth = 1.5
-          ..color = invalid.withValues(alpha: 0.8),
-      );
+      paintTimelineLine(canvas, size, viewport.xOf(ghost.start), invalid.withValues(alpha: 0.8), top: ruler);
     }
     final guide = ghost.guide;
-    if (guide != null) {
-      final x = viewport.xOf(guide.time);
-      canvas.drawLine(
-        Offset(x, 0),
-        Offset(x, size.height),
-        Paint()
-          ..strokeWidth = 1.5
-          ..color = style.snapGuide,
-      );
-    }
+    if (guide != null) paintTimelineLine(canvas, size, viewport.xOf(guide.time), style.snapGuide);
     canvas.restore();
-  }
-
-  RRect? _rect(Placement p, double pointerY) {
-    final snapshot = geometry.snapshot;
-    final li = snapshot.laneIndexOf(p.track);
-    final double top, height;
-    if (li != null) {
-      top = geometry.laneTop(li) + TimelineMetrics.clipInset;
-      height = geometry.stack.heights[li] - 2 * TimelineMetrics.clipInset;
-    } else {
-      // A lane the drop creates: drawn where the pointer is.
-      final kind = p.newTrack?.kind ?? TrackKind.video;
-      height = geometry.metrics.laneHeightOf(kind) - 2 * TimelineMetrics.clipInset;
-      top = pointerY - height / 2;
-    }
-    final left = geometry.viewport.xOf(p.range.start);
-    final right = geometry.viewport.xOf(p.range.end);
-    return RRect.fromRectAndRadius(
-      Rect.fromLTWH(left, top + ruler, math.max(1, right - left), height),
-      const Radius.circular(TimelineMetrics.clipRadius),
-    );
   }
 
   @override

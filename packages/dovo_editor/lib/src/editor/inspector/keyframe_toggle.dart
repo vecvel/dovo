@@ -92,6 +92,23 @@ final class KeyframeStatus {
     );
   }
 
+  /// The status of several [keys] together (a section's keyframe-all): at the playhead when every
+  /// key has a key there, animated when any has keys, else static.
+  static KeyframeStatus ofAll(TimelineItem item, List<PropertyKey<Object?>> keys, TimeUs playhead) {
+    var at = 0;
+    var animated = 0;
+    var enabled = true;
+    for (final k in keys) {
+      final s = KeyframeStatus.of(item, k, playhead);
+      enabled = s.enabled;
+      if (s.state == KeyframeToggleState.atPlayhead) at++;
+      if (s.animated) animated++;
+    }
+    if (keys.isNotEmpty && at == keys.length) return KeyframeStatus(KeyframeToggleState.atPlayhead, enabled: enabled);
+    if (animated > 0) return KeyframeStatus(KeyframeToggleState.animated, enabled: enabled);
+    return KeyframeStatus(KeyframeToggleState.none, enabled: enabled);
+  }
+
   @override
   bool operator ==(Object other) =>
       other is KeyframeStatus && other.state == state && other.previous == previous && other.next == next && other.enabled == enabled;

@@ -50,6 +50,7 @@ import '../state/editor_session.dart';
 import '../state/playhead_controller.dart';
 import '../state/transport_controller.dart';
 import '../timeline/timeline_semantics.dart' show editorAnnounce;
+import 'panel_parts.dart';
 
 /// The absolute path of a new recording file named `name` in project [ProjectId]'s
 /// `assets/recordings/` folder, or null when the editor's storage is not configured. Tests override
@@ -612,7 +613,7 @@ class _VoiceoverPanelState extends ConsumerState<VoiceoverPanel> {
         final readOnly = editor.readOnly;
         final canRecord = ready && editor.canEdit && !readOnly;
         final body = switch (c.phase) {
-          VoiceoverPhase.unavailable => const _Message(key: ValueKey<String>('voiceover.unavailable'), text: VoiceoverStrings.unavailable),
+          VoiceoverPhase.unavailable => const PanelNote(key: ValueKey<String>('voiceover.unavailable'), text: VoiceoverStrings.unavailable, icon: DovoIcons.micOff),
           VoiceoverPhase.idle => _Idle(controller: c, enabled: canRecord, blocker: readOnly ? VoiceoverStrings.readOnly : (canRecord ? null : VoiceoverStrings.notEditable)),
           VoiceoverPhase.explain => _Explain(controller: c),
           VoiceoverPhase.denied => _Denied(controller: c),
@@ -654,7 +655,7 @@ class _Idle extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (blocker case final text?) ...[
-          _Note(key: const ValueKey<String>('voiceover.blocker'), text: text, icon: DovoIcons.lock),
+          PanelNote(key: const ValueKey<String>('voiceover.blocker'), text: text, icon: DovoIcons.lock),
           const SizedBox(height: DovoSpacing.sm),
         ],
         Center(
@@ -671,7 +672,7 @@ class _Idle extends StatelessWidget {
             VoiceoverStrings.recordsFrom(t),
             key: const ValueKey<String>('voiceover.from'),
             textAlign: TextAlign.center,
-            style: _captionStyle.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+            style: panelCaptionStyle.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
           ),
         ),
         const SizedBox(height: DovoSpacing.md),
@@ -740,7 +741,7 @@ class _Denied extends StatelessWidget {
         key: const ValueKey<String>('voiceover.denied'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const _Note(text: VoiceoverStrings.denied, icon: DovoIcons.micOff),
+          const PanelNote(text: VoiceoverStrings.denied, icon: DovoIcons.micOff),
           const SizedBox(height: DovoSpacing.md),
           Wrap(
             spacing: DovoSpacing.sm,
@@ -846,7 +847,7 @@ class _Recording extends StatelessWidget {
             ),
           ),
           const SizedBox(height: DovoSpacing.sm),
-          Text(VoiceoverStrings.stopHint, textAlign: TextAlign.center, style: _captionStyle),
+          Text(VoiceoverStrings.stopHint, textAlign: TextAlign.center, style: panelCaptionStyle),
           const SizedBox(height: DovoSpacing.sm),
           Center(
             child: DovoButton.ghost(
@@ -1056,40 +1057,5 @@ class _LevelPainter extends CustomPainter {
   bool shouldRepaint(_LevelPainter old) => !listEquals(old.levels, levels);
 }
 
-TextStyle get _captionStyle => DovoTextStyles.caption.copyWith(fontFamily: DovoFonts.family, color: DovoColors.textSecondary);
-
 TextStyle get _bodyStyle => DovoTextStyles.body.copyWith(fontFamily: DovoFonts.family, color: DovoColors.textPrimary);
 
-class _Message extends StatelessWidget {
-  const _Message({super.key, required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => _Note(text: text, icon: DovoIcons.micOff);
-}
-
-/// A quiet explanation with an icon.
-class _Note extends StatelessWidget {
-  const _Note({super.key, required this.text, required this.icon});
-
-  final String text;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) => DecoratedBox(
-        decoration: BoxDecoration(
-          color: DovoColors.surfaceElevatedHigher,
-          borderRadius: DovoRadius.controlAll,
-          border: Border.fromBorderSide(DovoBorders.hairline),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Padding(padding: const EdgeInsets.only(top: 1), child: DovoIcon(icon, size: 16, color: DovoColors.warning)),
-            const SizedBox(width: 8),
-            Expanded(child: Text(text, style: _captionStyle.copyWith(color: DovoColors.textPrimary))),
-          ]),
-        ),
-      );
-}

@@ -278,8 +278,7 @@ class ManipulationOverlayState extends ConsumerState<ManipulationOverlay> {
   _Gesture? _g;
   bool _frameScheduled = false;
   late final SnapEngagement _engagement = SnapEngagement(haptic: widget.haptic);
-  VoidCallback? _unregisterCancel;
-  EditorBackDispatcher? _dispatcher;
+  late final EditorBackHandler _back = EditorBackHandler(EditorBackStep.cancelGesture, _cancelForBack);
   Timer? _tapTimer;
   Offset? _pendingTap;
   Offset? _lastTapAt;
@@ -320,17 +319,12 @@ class ManipulationOverlayState extends ConsumerState<ManipulationOverlay> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final d = EditorBackDispatcher.maybeOf(context);
-    if (!identical(d, _dispatcher)) {
-      _unregisterCancel?.call();
-      _dispatcher = d;
-      _unregisterCancel = d?.register(EditorBackStep.cancelGesture, _cancelForBack);
-    }
+    _back.attach(context);
   }
 
   @override
   void dispose() {
-    _unregisterCancel?.call();
+    _back.dispose();
     _tapTimer?.cancel();
     _itemTapWindow?.cancel();
     final g = _g;

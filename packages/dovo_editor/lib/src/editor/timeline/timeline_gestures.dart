@@ -45,6 +45,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoColors;
 import '../state/editor_controller.dart';
 import '../state/editor_state.dart' show EditorState, SelectMode;
 import 'render_timeline_canvas.dart' show TimelineCanvasInteraction;
+import 'timeline_drag_paint.dart';
 import 'timeline_hit.dart';
 import 'timeline_metrics.dart';
 import 'timeline_snapshot.dart';
@@ -1097,20 +1098,7 @@ class TimelineBasicInteraction extends ChangeNotifier implements TimelineInterac
     final rect = _marquee;
     final g = _geometry();
     if (rect == null || g == null) return;
-    final snapshot = _snapshot();
-    final ids = <ItemId>[];
-    final from = viewport.timeAt(rect.left), to = viewport.timeAt(rect.right);
-    for (var li = 0; li < snapshot.lanes.length; li++) {
-      final lane = snapshot.lanes[li];
-      if (lane.locked) continue;
-      final top = g.laneTop(li);
-      if (top > rect.bottom || top + g.stack.heights[li] < rect.top) continue;
-      for (var i = lane.firstItemEndingAfter(from); i < lane.items.length; i++) {
-        final item = lane.items[i];
-        if (item.start >= to) break;
-        if (g.itemRect(li, item).overlaps(rect)) ids.add(item.id);
-      }
-    }
+    final ids = g.itemsIn(rect);
     final c = _controller();
     if (!additive) c.clearSelection();
     for (final id in ids) {
@@ -1180,22 +1168,11 @@ class _BasicInteractionPainter extends CustomPainter {
     final viewport = layer.viewport;
     canvas.save();
     canvas.clipRect(Offset.zero & size);
-    final marquee = interaction.marquee;
-    if (marquee != null) {
-      final r = marquee.shift(Offset(0, ruler));
-      canvas.drawRect(r, Paint()..color = style.selection.withValues(alpha: 0.12));
-      canvas.drawRect(r, Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..color = style.selection.withValues(alpha: 0.8));
-    }
+    paintTimelineMarquee(canvas, interaction.marquee, ruler, style);
     final ghostTime = interaction.ghostTime;
     if (ghostTime != null) {
-      final x = viewport.xOf(ghostTime);
       final top = start.kind == TimelineDragKind.marker ? 0.0 : ruler;
-      canvas.drawLine(Offset(x, top), Offset(x, size.height), Paint()
-        ..strokeWidth = 1.5
-        ..color = style.snapGuide);
+      paintTimelineLine(canvas, size, viewport.xOf(ghostTime), style.snapGuide, top: top);
     }
     final ghosts = interaction.ghosts;
     if (ghosts.isNotEmpty) {

@@ -146,7 +146,7 @@ abstract final class AdjustCommands {
   /// Keys (or, when every row has one at [at], removes them) for [keys] of [item] at absolute [at].
   static EditCommand keyframeAll(MediaClip item, List<PropertyKey<Object?>> keys, TimeUs at) {
     final local = _local(item, at);
-    final status = aggregateStatus(item, keys, at);
+    final status = KeyframeStatus.ofAll(item, keys, at);
     if (status.state == KeyframeToggleState.atPlayhead) {
       return CompositeCommand(ColorStrings.historyRemoveKeys, [
         for (final k in keys)
@@ -157,23 +157,6 @@ abstract final class AdjustCommands {
       for (final k in keys)
         if (!KeyframeOps.hasKeyAt(keyframesOf(item), k, local)) AddKeyframe(KeyframeRef(item.id, k.id, local)),
     ]);
-  }
-
-  /// The keyframe state of a whole section: at the playhead when every row has a key there,
-  /// animated when any row has keys, else static.
-  static KeyframeStatus aggregateStatus(MediaClip item, List<PropertyKey<Object?>> keys, TimeUs playhead) {
-    var at = 0;
-    var animated = 0;
-    var enabled = true;
-    for (final k in keys) {
-      final s = KeyframeStatus.of(item, k, playhead);
-      enabled = s.enabled;
-      if (s.state == KeyframeToggleState.atPlayhead) at++;
-      if (s.animated) animated++;
-    }
-    if (keys.isNotEmpty && at == keys.length) return KeyframeStatus(KeyframeToggleState.atPlayhead, enabled: enabled);
-    if (animated > 0) return KeyframeStatus(KeyframeToggleState.animated, enabled: enabled);
-    return KeyframeStatus(KeyframeToggleState.none, enabled: enabled);
   }
 
   static bool _animated(MediaClip item, PropertyKey<Object?> key) => key.keyframable && KeyframeOps.isAnimated(keyframesOf(item), key);
@@ -303,7 +286,7 @@ class _AdjustPanelState extends ConsumerState<AdjustPanel> {
         actions: InspectorHeaderActions(
           onReset: _resetAll,
           resetRemovesKeyframes: anyAnimated,
-          keyframeAll: AdjustCommands.aggregateStatus(item, keys, t),
+          keyframeAll: KeyframeStatus.ofAll(item, keys, t),
           onKeyframeAll: _keyframeAll,
         ),
         child: body!,
