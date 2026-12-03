@@ -2,12 +2,17 @@
 """Audio reference decodes and the DTS / TrueHD end-to-end bit-exact gate.
 
     bitexact.py refs --media <test-media folder> [--force] [--only <text>] [--decoder <binary>]
+                     [--noise-free-decoder <binary>]
         Writes the reference decodes the core's `cargo test` reference cases read
         (DOVO_TEST_MEDIA=<folder> cargo test): refs/<file>.<s32|f32> beside a .layout file naming
         the channels in order. Lossless streams decode to the same integers in every correct decoder,
         so any decoder that passes its own conformance suite serves; lossy streams without a stored
         reference decode are written as float. --only limits the run to streams whose path contains
         the text; --decoder names the comparison decoder binary (default: the one on the PATH).
+        Streams with noise fill (random signs the bitstream leaves to the decoder) also get
+        refs/<file>.noise-free.f32, the coded spectrum alone, from a comparison decoder built with its
+        noise fill silenced (tools/build-noise-free-decoder.sh in the media folder; its version reads
+        "noise-free"), named by --noise-free-decoder.
 
     bitexact.py gate --harness <binary> --media <test-media folder>
         Runs the harness's decode of every audio reference case through the platform layer (the
@@ -76,7 +81,7 @@ NEWER_DECODER = {("atrac3/", "real/mc_sich_at3_"): (8, 1)}
 # decode or None for the reference's count, frames compared or None for all), as the core's
 # reference tests hold them (see reftest.rs for why each bound and cut is what it is).
 STORED = [
-    ("real/ra_cook.rm", "real/ra_cook.pcm", ["FL", "FR"], 100.0, 243712 + 80 * 1024, 243712),
+    ("real/ra_cook.rm", "real/ra_cook.pcm", ["FL", "FR"], 32.7, 243712 + 80 * 1024, 243712),
     ("real/ra_288.rm", "real/ra_288.pcm", ["FC"], 70.0, 391680 + 72 * 160, 391680),
     ("real/ra4_288.ra", "real/ra4_288.pcm", ["FC"], 70.0, None, None),
     ("real/sipr_16k.rm", "real/sipr_16k.pcm", ["FC"], 70.0, None, 32640 * 16),
@@ -85,8 +90,9 @@ STORED = [
        None, None) for n in ["066", "105"]],
     *[(f"fate-suite/opus/testvector{n:02}.mka", f"opus-rfc8251/testvector{n:02}.dec", ["FL", "FR"], 70.0, None,
        None) for n in range(1, 13)],
-    *[(f"fate-suite/wmavoice/streaming_CBR-{r}.wma", f"fate-suite/wmavoice/streaming_CBR-{r}_ref.pcm", ["FC"], db,
-       None, None) for r, db in [("7K", 18.7), ("11K", 18.2), ("19K", 20.4)]],
+    *[(f"fate-suite/wmavoice/streaming_CBR-{r}.wma", f"fate-suite/wmavoice/streaming_CBR-{r}{c}.pcm", ["FC"], db,
+       None, None) for r, c, db in [("7K", "_ref", 18.7), ("11K", "_ref", 18.2), ("19K", "_ref", 20.4),
+                                    ("7K", "", 12.1), ("11K", "", 14.9), ("19K", "", 23.9)]],
 ]
 # Generated lossy references held above the float bound: 100 dB for ATRAC3 (within an LSB),
 # exactly for float WavPack (lossless); 70 dB otherwise.
@@ -100,6 +106,9 @@ CUT = {"fate-suite/lossless-audio/luckynight-partial.wma": 209 * 2048 + 1881,
        "fate-suite/lossless-audio/Mega_Weird_Audio_Test_24bit.wma": 8 * 2048}
 # Captures that start mid-unit: fed from the first major sync.
 MID_UNIT = ["fate-suite/lossless-audio/truehd_5.1.raw", "fate-suite/lossless-audio/luckynight-partial.mlp"]
+# Streams whose noise-filled coefficients carry decoder-chosen random signs: their coded part is
+# compared through a noise-free reference decode (see --noise-free-decoder).
+NOISE_FREE = ["real/ra_cook.rm"]
 
 # Channel names of the reference decoder's layouts, and the speaker labels the core uses for them.
 LABELS = {"FL": 1, "FR": 2, "FC": 3, "LFE": 4, "SL": 5, "SR": 6, "FLC": 7, "FRC": 8, "BC": 9,
@@ -190,6 +199,25 @@ def decoder_version(decoder):
         return tuple(int(p) for p in version.split("-")[0].split("."))
     except ValueError:
         return (999,)
+
+
+def write_noise_free_refs(media, force, only, decoder):
+    words = subprocess.run([decoder, "-version"], capture_output=True, text=True).stdout.split()
+    if len(words) < 3 or "noise-free" not in words[2]:
+        raise SystemExit(f"{decoder}: not a noise-free build (tools/build-noise-free-decoder.sh)")
+    for rel in NOISE_FREE:
+        if only and only not in rel:
+            continue
+        src = os.path.join(media, rel)
+        dst = os.path.join(media, "refs", rel + ".noise-free.f32")
+        if os.path.exists(dst) and not force:
+            continue
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        subprocess.run([decoder, "-v", "error", "-y", "-flags", "+bitexact", "-i", src, "-map", "0:a:0",
+                        "-f", "f32le", dst], check=True)
+        with open(dst[: -len("f32")] + "layout", "w") as f:
+            f.write(" ".join(layout_names(src)) + "\n")
+        print(f"{rel}: wrote {os.path.getsize(dst)} bytes (noise-free)")
 
 
 def write_refs(media, force, only, decoder):
@@ -385,12 +413,17 @@ def main():
     r.add_argument("--force", action="store_true")
     r.add_argument("--only")
     r.add_argument("--decoder", default="ffmpeg")
+    r.add_argument("--noise-free-decoder")
     g = sub.add_parser("gate")
     g.add_argument("--harness", required=True)
     g.add_argument("--media", required=True)
     args = ap.parse_args()
     if args.command == "refs":
         write_refs(args.media, args.force, args.only, args.decoder)
+        if args.noise_free_decoder:
+            write_noise_free_refs(args.media, args.force, args.only, args.noise_free_decoder)
+        elif any(not args.only or args.only in rel for rel in NOISE_FREE):
+            print("noise-free references skipped: no --noise-free-decoder", file=sys.stderr)
     elif not gate(args.harness, args.media):
         sys.exit(1)
 

@@ -54,6 +54,14 @@ fn container_for(ext: &str) -> Container {
 /// track's codec delay, the decoder's output time, and the cuts before time zero, before a chained
 /// link's start, and of the container's end padding.
 pub fn decode_file(path: &std::path::Path) -> Decoded {
+    decode_file_with(path, &|track| super::open(track))
+}
+
+/// `decode_file` with the decoders `open` makes for the track (and its format changes).
+pub fn decode_file_with(
+    path: &std::path::Path,
+    open: &dyn Fn(&crate::media::Track) -> Option<Box<dyn AudioDecoder>>,
+) -> Decoded {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     let source = Arc::new(FileSource::open(path).expect("open media"));
     let mut reader = containers::open(source, container_for(&ext), &ext)
@@ -65,7 +73,7 @@ pub fn decode_file(path: &std::path::Path) -> Decoded {
         .find(|t| t.kind == TrackKind::Audio)
         .cloned()
         .unwrap_or_else(|| panic!("no audio track in {}", path.display()));
-    let mut decoder = super::open(&track).unwrap_or_else(|| panic!("no decoder for {}", track.codec_id));
+    let mut decoder = open(&track).unwrap_or_else(|| panic!("no decoder for {}", track.codec_id));
     let mut delay = track.codec_delay_ns;
     let mut out = Decoded { rate: 0.0, channels: 0, speakers: Vec::new(), pcm: Vec::new() };
     while let Some(p) = reader.next_packet() {
@@ -73,14 +81,15 @@ pub fn decode_file(path: &std::path::Path) -> Decoded {
             continue;
         }
         if let Some(t) = p.format.as_deref() {
-            decoder = super::open(t).expect("decoder for the new format");
+            decoder = open(t).expect("decoder for the new format");
             delay = t.codec_delay_ns;
         }
-        let pts = p.pts_ns - delay;
-        let Some(samples) = decoder.decode(&p.data).map(<[f32]>::to_vec) else { continue };
+        // As the player: the output time is asked after every decode, also one with no output.
+        let decoded = decoder.decode(&p.data).map(<[f32]>::to_vec);
         let channels = decoder.channels();
-        let frames = samples.len() / channels.max(1);
-        let pts = decoder.output_pts_ns(pts, frames);
+        let frames = decoded.as_ref().map_or(0, |s| s.len() / channels.max(1));
+        let pts = decoder.output_pts_ns(p.pts_ns - delay, frames);
+        let Some(samples) = decoded else { continue };
         if p.decode_only || frames == 0 {
             continue;
         }
@@ -158,8 +167,8 @@ fn packets(path: &std::path::Path) -> (crate::media::Track, Vec<(i64, Vec<u8>)>)
 /// same times as decoding from the start: for seek points through the stream, the decoded audio
 /// once decodable again (past the decoder's pre-roll, which the player decodes before the seek
 /// target without playing it) lines up with the from-start decode, within `slack_ms` (0: to the
-/// sample), and with `exact` holds the same samples. The from-start decode's own times must be
-/// gapless to the same precision.
+/// sample), and with `exact` holds the same samples there. The from-start decode's own times must
+/// be gapless to the same precision.
 pub fn assert_seek_aligned(rel: &str, slack_ms: f64, exact: bool) {
     let Some(path) = media(rel) else { return };
     let (track, packets) = packets(&path);
@@ -167,9 +176,12 @@ pub fn assert_seek_aligned(rel: &str, slack_ms: f64, exact: bool) {
         let mut d = super::open(&track).unwrap();
         let mut out = Vec::new();
         for (pts, data) in packets[from..].iter().take(count) {
-            if let Some(s) = d.decode(data).map(<[f32]>::to_vec) {
-                let frames = s.len() / d.channels();
-                out.push((d.output_pts_ns(*pts, frames), s));
+            // As the player: the output time is asked after every decode, also one with no output.
+            let decoded = d.decode(data).map(<[f32]>::to_vec);
+            let frames = decoded.as_ref().map_or(0, |s| s.len() / d.channels());
+            let at = d.output_pts_ns(*pts, frames);
+            if let Some(s) = decoded {
+                out.push((at, s));
             }
         }
         out
@@ -204,7 +216,7 @@ pub fn assert_seek_aligned(rel: &str, slack_ms: f64, exact: bool) {
                 (base >= 0 && ((base + frames) as usize) * channels <= timeline.len())
                     .then(|| &timeline[base as usize * channels..(base + frames) as usize * channels])
             };
-            let same = window(at).is_some_and(|r| r == &s[..]);
+            let same = (-slack..=slack).any(|lag| window(at + lag).is_some_and(|r| r == &s[..]));
             if exact && !same {
                 fail(format!("{rel}: after a seek to packet {from}, output at {pts} ns differs from the decode from the start"));
                 break;
@@ -519,6 +531,50 @@ mod cases {
         lossless_cut("fate-suite/lossless-audio/Mega_Weird_Audio_Test_24bit.wma", 24, 8 * 2048, 2048);
     }
 
+    /// luckynight-partial.wma's cut frame (see above) decodes the song's own samples: its lossless
+    /// copy, audio/ape/luckynight-*.ape, has them.
+    #[test]
+    fn wma_lossless_cut_frame_is_the_songs_own() {
+        let rel = "fate-suite/lossless-audio/luckynight-partial.wma";
+        let Some(path) = media(rel) else { return };
+        let ours = decode_file(&path);
+        let song = decode_file(&media("audio/ape/luckynight-mac399-c2000.ape").unwrap());
+        assert_eq!(&ours.pcm[209 * 2048 * 2..], &song.pcm[209 * 2048 * 2..ours.pcm.len()], "{rel}: the cut frame");
+    }
+
+    /// A WMA Lossless stream cut inside a packet decodes to the whole stream's samples up to where
+    /// its bits end: frames whole or cut, nothing invented.
+    #[test]
+    fn wma_lossless_cut_packet_decodes_a_prefix_of_the_stream() {
+        let rel = "fate-suite/lossless-audio/master_audio_2.0_24bit.wma";
+        let Some(path) = media(rel) else { return };
+        let (track, packets) = packets(&path);
+        let decode = |cut: Option<(usize, usize)>| -> Vec<i32> {
+            let mut d = super::super::open(&track).unwrap();
+            let mut out = Vec::new();
+            for (k, (_, data)) in packets.iter().enumerate() {
+                let data = match cut {
+                    Some((at, len)) if k == at => &data[..len],
+                    Some((at, _)) if k > at => break,
+                    _ => &data[..],
+                };
+                out.extend_from_slice(d.decode_i32(data).unwrap_or(&[]));
+            }
+            out.extend_from_slice(d.drain_i32().unwrap_or(&[]));
+            out
+        };
+        let whole = decode(None);
+        let mut partial = 0;
+        for (at, (_, data)) in packets.iter().enumerate().skip(1) {
+            for eighth in 1..8 {
+                let cut = decode(Some((at, data.len() * eighth / 8)));
+                assert!(cut.len() <= whole.len() && cut[..] == whole[..cut.len()], "{rel}: cut {at}/{eighth}");
+                partial += usize::from(cut.len() % (2048 * 2) != 0);
+            }
+        }
+        assert!(partial > 0, "{rel}: no cut ended inside a frame");
+    }
+
     #[test]
     fn tta_matches_reference_bit_exact() {
         for rel in ["audio/tta/inside.tta", "audio/tta/luckynight-partial.tta"] {
@@ -606,14 +662,8 @@ mod cases {
 
     #[test]
     fn real_audio_matches_reference() {
-        // Cook's noise fill follows the reference's sign sequence, so the whole decode (noise
-        // floor included) lands within one LSB of the reference: held at 100 dB, not the float
-        // bound, so a drift in the noise signs or allocation shows.
-        //
-        // The cook and 28.8 samples (cut at 50000 and 100000 bytes) end inside an interleave
-        // block, which the reference's decoder drops whole: ours is longer by those blocks (80
-        // frames of 1024, 72 of 160).
-        cut_s16("real/ra_cook.rm", "real/ra_cook.pcm", &["FL", "FR"], 243712 + 80 * 1024, 243712, 100.0);
+        // The 28.8 sample (cut at 100000 bytes) ends inside an interleave block, which the
+        // reference's decoder drops whole: ours is longer by that block (72 frames of 160).
         cut_s16("real/ra_288.rm", "real/ra_288.pcm", &["FC"], 391680 + 72 * 160, 391680, 70.0);
         lossy_s16("real/ra4_288.ra", "real/ra4_288.pcm", &["FC"], 70.0);
         // The 16 kbit/s sample (100000 bytes) ends 63 bytes into the last row of the block at
@@ -623,6 +673,50 @@ mod cases {
         for rate in ["5k0", "6k5", "8k5"] {
             lossy_s16(&format!("real/sipr_{rate}.rm"), &format!("real/sipr_{rate}.pcm"), &["FC"], 70.0);
         }
+    }
+
+    /// Cook fills uncoded coefficients with noise of a coded level and signs the bitstream leaves to
+    /// the decoder. Ours restarts its sign sequence from each frame's bytes, so a seek reproduces the
+    /// decode from the start (`seeking_lands_output_at_the_same_times`). The decoder that wrote
+    /// ra_cook.pcm runs one generator through the whole stream and never restarts it, not even on a
+    /// seek, so its signs at a frame depend on everything it decoded before; following them would
+    /// make ours do the same. The whole decodes differ by that noise (measured 33.2 dB, held at
+    /// 32.7 dB so a change shows). Compared instead:
+    /// - the coded spectrum, the noise fill silenced on both sides (the reference from
+    ///   `bitexact.py refs --noise-free-decoder`): held at 100 dB, not the float bound, so a drift
+    ///   in allocation or dequantisation shows (measured 135 dB);
+    /// - the noise fill's power against the stored decode's (within 0.5 dB; measured equal).
+    ///
+    /// The file (cut at 50000 bytes) ends inside an interleave block, which the reference's decoder
+    /// drops whole: ours is longer by that block (80 frames of 1024); the comparison stops before it.
+    #[test]
+    fn cook_matches_reference() {
+        let rel = "real/ra_cook.rm";
+        let Some(path) = media(rel) else { return };
+        let (whole, cut) = (243712, 80 * 1024);
+        let silenced = |track: &crate::media::Track| -> Option<Box<dyn AudioDecoder>> {
+            let header = crate::codec::real_audio::RealAudioHeader::parse(track.codec_private.as_deref()?, false)?;
+            let decoder = super::super::real::cook::CookDecoder::new(&header)?.without_noise();
+            Some(Box::new(decoder))
+        };
+        let mut coded = decode_file_with(&path, &silenced);
+        let mut ours = decode_file(&path);
+        for decoded in [&mut coded, &mut ours] {
+            assert_eq!(decoded.frames(), whole + cut, "{rel}: frames");
+            decoded.pcm.truncate(whole * 2);
+        }
+        let (reference, layout) = generated(&format!("{rel}.noise-free"), RefFormat::F32);
+        assert_snr(&format!("{rel} (coded spectrum)"), &coded, &reference, &layout, 100.0);
+
+        let stored = read_reference(&media("real/ra_cook.pcm").unwrap(), RefFormat::S16);
+        let stored = &stored[..whole * 2];
+        assert_snr(rel, &ours.quantized_s16(), stored, &labels(&["FL", "FR"]), 32.7);
+        let power = |a: &[f32], b: &[f32]| {
+            10.0 * (a.iter().zip(b).map(|(x, y)| (*x as f64 - *y as f64).powi(2)).sum::<f64>() / a.len() as f64).log10()
+        };
+        let (noise, stored_noise) = (power(&ours.pcm, &coded.pcm), power(stored, &reference));
+        eprintln!("{rel}: noise fill {noise:.2} dB, stored decode's {stored_noise:.2} dB");
+        assert!((noise - stored_noise).abs() < 0.5, "{rel}: noise fill {noise:.2} dB, stored {stored_noise:.2} dB");
     }
 
     /// ATRAC3 in WAVE (format tag 0x0270), read and decoded the way the player does. The 066 and
@@ -775,15 +869,19 @@ mod cases {
             assert_seek_aligned(rel, 0.0, exact);
         }
         assert_seek_aligned("fate-suite/vorbis/moog_small.ogg", 0.0, false);
-        // RealMedia times are whole milliseconds.
-        assert_seek_aligned("real/ra_cook.rm", 2.0, false);
+        // RealMedia times are whole milliseconds. Cook restarts its noise signs from each frame, so
+        // the samples are the same too.
+        assert_seek_aligned("real/ra_cook.rm", 2.0, true);
     }
 
 
     /// The `_ref.pcm` files are the original decoder's s16 output. Measured here: 19.2 / 18.7 /
     /// 20.9 dB (another, reverse-engineered decoder: 13.5 / 17.7 / 20.8 dB; ours matched it at
-    /// 93 dB before the fixes below). The floors sit 0.5 dB under the measurements so nothing
-    /// regresses; 70 dB needs the original postfilter, which three streams don't pin down.
+    /// 93 dB before the fixes below, 14.5 dB at 7K after them). The `.pcm` files are an earlier
+    /// capture from the original decoder that disagrees with `_ref.pcm` (11 dB apart; made with a
+    /// different postfilter strength than the stream's field gives): 12.6 / 15.4 / 24.4 dB, kept as
+    /// a guard. The floors sit 0.5 dB under the measurements so nothing regresses; 70 dB needs the
+    /// original postfilter, which three streams don't pin down.
     ///
     /// Found and fixed by comparing per frame type, and the reference's LPC residual (with our
     /// LPCs, and our excitation history replaced by the reference's) against our excitation:
@@ -813,9 +911,11 @@ mod cases {
     /// runs at twice its input) changes nothing.
     #[test]
     fn wma_voice_matches_original_decoder() {
-        for (rate, floor_db) in [("7K", 18.7), ("11K", 18.2), ("19K", 20.4)] {
+        for (rate, floors) in [("7K", [12.1, 18.7]), ("11K", [14.9, 18.2]), ("19K", [23.9, 20.4])] {
             let rel = format!("fate-suite/wmavoice/streaming_CBR-{rate}.wma");
-            lossy_s16(&rel, &format!("fate-suite/wmavoice/streaming_CBR-{rate}_ref.pcm"), &["FC"], floor_db);
+            for (capture, floor) in ["", "_ref"].into_iter().zip(floors) {
+                lossy_s16(&rel, &format!("fate-suite/wmavoice/streaming_CBR-{rate}{capture}.pcm"), &["FC"], floor);
+            }
         }
     }
 }

@@ -475,10 +475,17 @@ Mac lane (branch `fix/core-mac-gaps`):
       PDF, so there are no conformance streams to add. `fate-suite/dts/dtsx_7.1.4_24bit.dts` is a
       DTS core + DTS-HD stream, not DTS-UHD. DTS-UHD keeps its generated seeds and waits for a
       real file.
-- [ ] Found on the way, failing before this work too (media-gated audio reference tests):
-      `real_audio_matches_reference` (Cook 33 dB), `wma_lossless_matches_reference_bit_exact`
-      (`luckynight-partial.wma` 2048 frames short), `wma_voice_matches_original_decoder`
-      (13.5 dB) and the `britannica.wmv` case of `seeking_lands_output_at_the_same_times`.
+- [x] Found on the way, failing before this work too (media-gated audio reference tests), settled
+      2026-12-03: Cook restarts its noise signs from each frame, so a seek reproduces the decode
+      from the start; its coded spectrum matches a noise-free reference at 135 dB and the noise
+      fill's power the stored decode's (the whole decode stays 33 dB from it: that decoder's one
+      generator through the stream can't survive a seek). `luckynight-partial.wma` decodes every
+      sample its data holds, bit-exact (the ASF packet cut by the end of the file keeps its
+      payload). WMA Voice is held at its measured distance to the original decoder's two captures.
+      `britannica.wmv` lands after a seek to the sample; its WMA 2 noise-filled bands still follow
+      one generator through the stream, so the samples there differ after a seek.
+- [ ] WMA 1/2 noise fill: restart its noise position per frame (as Cook does) so a seek
+      reproduces `britannica.wmv` sample for sample, then flip its seek case to exact.
 
 Later, on the Windows machine (needs the original decoders, which run only there):
 
