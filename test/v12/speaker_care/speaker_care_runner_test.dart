@@ -1,4 +1,4 @@
-// A Speaker Care run plays its steps in order, raises the volume for a clean and puts it back,
+// A Speaker care run plays its steps in order, raises the volume for a clean and puts it back,
 // keeps the screen awake only while it runs, pauses when the app is hidden or a call takes the
 // audio, and resumes where it stopped.
 import 'package:dovo_features/src/tools/speaker_care/speaker_care_controller.dart';

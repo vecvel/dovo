@@ -1,4 +1,4 @@
-// Speaker Care's cleans and tests as plain data: each is a list of steps, a sound or a rest, played
+// Speaker care's cleans and tests as plain data: each is a list of steps, a sound or a rest, played
 // through one output. The limits below keep every sound gentle on the speaker and the ears; the
 // native side applies the level and length caps again.
 
@@ -179,7 +179,7 @@ const _s = Duration(seconds: 1);
 final List<CareProgram> careCleans = [
   CareProgram(
     id: CareProgramId.waterEject,
-    title: 'Water Eject',
+    title: 'Water eject',
     description: 'Low pulses that can push water out',
     output: CareOutput.speaker,
     cleans: true,
@@ -194,7 +194,7 @@ final List<CareProgram> careCleans = [
   ),
   CareProgram(
     id: CareProgramId.dustRemoval,
-    title: 'Dust Removal',
+    title: 'Dust removal',
     description: 'Shifting tones that can shake dust loose',
     output: CareOutput.speaker,
     cleans: true,
@@ -210,7 +210,7 @@ final List<CareProgram> careCleans = [
   ),
   CareProgram(
     id: CareProgramId.deepClean,
-    title: 'Deep Clean',
+    title: 'Deep clean',
     description: 'Water and dust rounds with rests, about 3 minutes',
     output: CareOutput.speaker,
     cleans: true,
@@ -227,7 +227,7 @@ final List<CareProgram> careCleans = [
   ),
   CareProgram(
     id: CareProgramId.earpieceClean,
-    title: 'Earpiece Clean',
+    title: 'Earpiece clean',
     description: 'Gentle pulses through the earpiece',
     output: CareOutput.earpiece,
     cleans: true,
@@ -246,12 +246,12 @@ final List<CareProgram> careCleans = [
 CareSound _tone(double hz, Duration duration, {double level = 0.5, CareChannel channel = CareChannel.both}) =>
     CareSound(wave: CareWave.tone, f0: hz, level: level, channel: channel, duration: duration);
 
-/// Every test that plays on its own, in list order. The mic test, Auto Check and the tone
+/// Every test that plays on its own, in list order. The mic test, Auto check and the tone
 /// generator have their own sheets.
 final List<CareProgram> careTests = [
   CareProgram(
     id: CareProgramId.speakerTest,
-    title: 'Speaker Test',
+    title: 'Speaker test',
     description: 'A low, a middle and a high tone',
     output: CareOutput.speaker,
     steps: [
@@ -262,7 +262,7 @@ final List<CareProgram> careTests = [
   ),
   CareProgram(
     id: CareProgramId.stereoTest,
-    title: 'Stereo Test',
+    title: 'Stereo test',
     description: 'Left, then right, then both',
     output: CareOutput.speaker,
     tip: 'Hold the phone sideways',
@@ -274,7 +274,7 @@ final List<CareProgram> careTests = [
   ),
   CareProgram(
     id: CareProgramId.earpieceTest,
-    title: 'Earpiece Test',
+    title: 'Earpiece test',
     description: 'A tone and a short sweep through the earpiece',
     output: CareOutput.earpiece,
     tip: 'Hold the phone to your ear',
@@ -288,7 +288,7 @@ final List<CareProgram> careTests = [
   ),
   CareProgram(
     id: CareProgramId.frequencySweep,
-    title: 'Frequency Sweep',
+    title: 'Frequency sweep',
     description: 'From 20 Hz to 20 kHz, to hear the whole range',
     output: CareOutput.speaker,
     steps: [
@@ -300,7 +300,7 @@ final List<CareProgram> careTests = [
   ),
   CareProgram(
     id: CareProgramId.loudnessTest,
-    title: 'Loudness Test',
+    title: 'Loudness test',
     description: 'Noise getting louder; listen for rattles',
     output: CareOutput.speaker,
     steps: [
@@ -310,7 +310,7 @@ final List<CareProgram> careTests = [
   ),
   CareProgram(
     id: CareProgramId.headphoneTest,
-    title: 'Headphone Test',
+    title: 'Headphone test',
     description: 'Left, right and the range of your headphones',
     output: CareOutput.current,
     needsHeadphones: true,
@@ -326,7 +326,7 @@ final List<CareProgram> careTests = [
   ),
 ];
 
-/// The sweep Auto Check plays while the mic listens.
+/// The sweep Auto check plays while the mic listens.
 const CareSound autoCheckSweep = CareSound(wave: CareWave.sweep, f0: 150, f1: 12000, level: 0.6, duration: Duration(seconds: 5));
 
 /// The tone generator's sound at [hz]: it stops after [CareLimits.toneLimit].

@@ -2,10 +2,10 @@ import AVFoundation
 import Flutter
 import UIKit
 
-/// Speaker Care's sound (`dovo/speaker_care`). Dart runs the steps of a clean or a test; this side
+/// Speaker care's sound (`dovo/speaker_care`). Dart runs the steps of a clean or a test; this side
 /// plays one generated sound at a time (a tone, a sweep, a wobble, a pulse or pink noise) through
 /// the built-in speaker, the earpiece or the current route, records the microphone for the mic
-/// test, measures the speaker through the mic for Auto Check, and keeps the screen awake. `play`,
+/// test, measures the speaker through the mic for Auto check, and keeps the screen awake. `play`,
 /// `playRecording`, `record` and `measure` answer when they end, or with false / nil when stopped.
 final class SpeakerCareBridge: NSObject, AVAudioPlayerDelegate {
   static let shared = SpeakerCareBridge()
@@ -249,7 +249,7 @@ final class SpeakerCareBridge: NSObject, AVAudioPlayerDelegate {
     complete(flag)
   }
 
-  // MARK: Auto Check
+  // MARK: Auto check
 
   /// Plays a sweep through the speaker after a short silence while the bottom mic listens.
   /// Answers `noise` (the room's level in the silence, dB) and `bands` ([hz, dB] per band).
@@ -478,7 +478,7 @@ private final class CareVoice {
   }
 }
 
-/// The mic's level over time during Auto Check, gathered on the audio thread.
+/// The mic's level over time during Auto check, gathered on the audio thread.
 private final class MeasureCollector {
   var sampleRate = 48000.0
   private let lock = NSLock()

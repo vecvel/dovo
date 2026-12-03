@@ -1,4 +1,4 @@
-// What Speaker Care asks of the phone, through the `dovo/speaker_care` channel that
+// What Speaker care asks of the phone, through the `dovo/speaker_care` channel that
 // ios/Runner/SpeakerCareBridge.swift answers: play one generated sound, record a mic, measure the
 // speaker through the mic, and keep the screen awake. Off iOS the tool isn't offered.
 
@@ -32,7 +32,7 @@ class CareRoute {
   }
 }
 
-/// What Auto Check heard: the room's level before the sweep and the level of each band.
+/// What Auto check heard: the room's level before the sweep and the level of each band.
 @immutable
 class CareMeasurement {
   const CareMeasurement({required this.noiseDb, required this.bands});
@@ -175,12 +175,12 @@ class ChannelSpeakerCarePort implements SpeakerCarePort {
 
 bool get _isFlutterTest => !kIsWeb && Platform.environment.containsKey('FLUTTER_TEST');
 
-/// Speaker Care runs on iOS; elsewhere (and in tests, which override it) there is no port.
+/// Speaker care runs on iOS; elsewhere (and in tests, which override it) there is no port.
 final speakerCarePortProvider = Provider<SpeakerCarePort?>((ref) {
   if (kIsWeb || _isFlutterTest || defaultTargetPlatform != TargetPlatform.iOS) return null;
   return ChannelSpeakerCarePort();
 });
 
-/// More › Tools lists Speaker Care: the build has the tool and the platform plays it.
+/// More › Tools lists Speaker care: the build has the tool and the platform plays it.
 final speakerCareAvailableProvider =
     Provider<bool>((ref) => FeatureFlags.speakerCareEnabled && ref.watch(speakerCarePortProvider) != null);

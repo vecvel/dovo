@@ -189,7 +189,7 @@ final class PlayerSystemBridge: NSObject {
 
   private func setSystemVolume(_ value: Double) {
     let clamped = Float(min(max(value, 0), 1))
-    // A volume view that was only just put in the window may not have its slider yet (Speaker Care
+    // A volume view that was only just put in the window may not have its slider yet (Speaker care
     // sets the volume before the player ever opened), so a fresh one gets the value again shortly.
     let fresh = volumeView?.superview == nil
     apply(clamped, to: ensureVolumeView())

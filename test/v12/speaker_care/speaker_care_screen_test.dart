@@ -1,6 +1,6 @@
-// More › Tools › Speaker Care: the screen lists Clean, Test and Check; a clean runs in its sheet,
+// More › Tools › Speaker care: the screen lists Clean, Test and Check; a clean runs in its sheet,
 // rests the speaker afterwards and updates the bottom line; the headphone test waits for
-// headphones; Auto Check scores and compares; the mic test records and plays back; the tone
+// headphones; Auto check scores and compares; the mic test records and plays back; the tone
 // generator retunes while it plays. No overflow on small phones with large text.
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/flags.dart';
@@ -93,7 +93,7 @@ void main() {
           scrollable: find.byType(Scrollable).first);
       expect(find.text(program.title), findsOneWidget);
     }
-    expect(await _summary(tester), 'Not cleaned yet · No Auto Check yet');
+    expect(await _summary(tester), 'Not cleaned yet · No Auto check yet');
     for (final key in [SpeakerCareKeys.micTest, SpeakerCareKeys.autoCheck, SpeakerCareKeys.toneGenerator]) {
       await tester.scrollUntilVisible(find.byKey(key), -200, scrollable: find.byType(Scrollable).first);
       expect(find.byKey(key), findsOneWidget);
@@ -104,7 +104,7 @@ void main() {
   testWidgets('a clean runs in its sheet, then the speaker rests and the bottom line updates', (tester) async {
     await _pump(tester);
     await _tapRow(tester, SpeakerCareKeys.program(CareProgramId.dustRemoval));
-    expect(find.text('Dust Removal'), findsWidgets);
+    expect(find.text('Dust removal'), findsWidgets);
     expect(_step(tester), 'Shaking dust loose');
     expect(find.text('Hold the phone with the speaker facing down'), findsOneWidget);
     expect(find.byKey(SpeakerCareSheetKeys.volume), findsNothing, reason: 'a clean sets the volume itself');
@@ -121,7 +121,7 @@ void main() {
     final row = find.byKey(SpeakerCareKeys.program(CareProgramId.waterEject));
     expect(find.descendant(of: row, matching: find.textContaining('Rest 0:')), findsOneWidget);
     expect(tester.widget<DovoListTile>(row).enabled, isFalse);
-    expect(await _summary(tester), 'Last cleaned today · No Auto Check yet');
+    expect(await _summary(tester), 'Last cleaned today · No Auto check yet');
 
     _clock.now = _clock.now.add(CareLimits.cooldown);
     await tester.pump(const Duration(seconds: 1));
@@ -141,7 +141,7 @@ void main() {
     await pumpFrames(tester);
     expect(_port.busy, isFalse);
     expect(_system.volume, 0.4);
-    expect(await _summary(tester), 'Not cleaned yet · No Auto Check yet', reason: 'a stopped clean is not a clean');
+    expect(await _summary(tester), 'Not cleaned yet · No Auto check yet', reason: 'a stopped clean is not a clean');
     await _finish(tester);
   });
 
@@ -179,7 +179,7 @@ void main() {
     await _finish(tester);
   });
 
-  testWidgets('Auto Check scores, saves and compares with the last check', (tester) async {
+  testWidgets('Auto check scores, saves and compares with the last check', (tester) async {
     _port.measurement = CareMeasurement(noiseDb: -60, bands: [for (var i = 0; i < 8; i++) (hz: 200.0 * (i + 1), db: -39)]);
     await _pump(tester);
     await _tapRow(tester, SpeakerCareKeys.autoCheck);
@@ -190,7 +190,7 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
     await pumpFrames(tester);
     expect(tester.widget<Text>(find.byKey(SpeakerCareSheetKeys.score)).data, '50');
-    expect(find.text('Auto Check score out of 100'), findsOneWidget);
+    expect(find.text('Auto check score out of 100'), findsOneWidget);
     expect(find.byType(CareResponseGraph), findsOneWidget);
     expect(_system.volume, 0.4);
     expect(_port.measured.single, autoCheckSweep);
@@ -202,11 +202,11 @@ void main() {
     expect(find.text('Before 50 · now 100 (+50)'), findsOneWidget);
     await tester.tap(find.widgetWithText(DovoButton, 'Done'));
     await pumpFrames(tester);
-    expect(await _summary(tester), 'Not cleaned yet · Auto Check score 100');
+    expect(await _summary(tester), 'Not cleaned yet · Auto check score 100');
     await _finish(tester);
   });
 
-  testWidgets('Auto Check and the mic test say when the mic is not allowed', (tester) async {
+  testWidgets('Auto check and the mic test say when the mic is not allowed', (tester) async {
     _port.allowMic = false;
     await _pump(tester);
     await _tapRow(tester, SpeakerCareKeys.autoCheck);
@@ -258,7 +258,7 @@ void main() {
     await _finish(tester);
   });
 
-  testWidgets('More lists Speaker Care only when the build and the phone have it', (tester) async {
+  testWidgets('More lists Speaker care only when the build and the phone have it', (tester) async {
     final container = ProviderContainer(overrides: [speakerCarePortProvider.overrideWithValue(_port)]);
     addTearDown(container.dispose);
     addTearDown(FeatureFlags.debugReset);
@@ -286,6 +286,36 @@ void main() {
     await tester.scrollUntilVisible(find.byKey(MoreRowKeys.speakerCare), 200, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.byKey(MoreRowKeys.speakerCare));
     expect(opened, SettingsDestination.speakerCare);
+  });
+
+  testWidgets('every sheet starts 12 pt under its title line and lines up with the title', (tester) async {
+    await _pump(tester);
+    final context = tester.element(find.byType(DovoSpeakerCareScreen));
+    final sheets = <String, (void Function(), Finder)>{
+      'a clean': (() => showCareRunSheet(context, careCleans.first), find.byType(CareProgressRing)),
+      'a test with high tones': (
+        () => showCareRunSheet(context, careTests.firstWhere((p) => p.highTones)),
+        find.text(careHearingNote),
+      ),
+      'the microphone test': (() => showMicTestSheet(context), find.byType(DovoSegmentedControl<String>)),
+      'Auto check': (() => showAutoCheckSheet(context), find.byType(Text)),
+      'the tone generator': (() => showToneSheet(context), find.byKey(SpeakerCareSheetKeys.frequency)),
+    };
+    for (final MapEntry(key: name, value: (open, first)) in sheets.entries) {
+      open();
+      await pumpFrames(tester);
+      final header = find.byType(DovoSheetHeader);
+      final line = tester.getRect(header).bottom;
+      final firstInSheet = find.descendant(of: find.byType(Scrollable).last, matching: first).first;
+      expect(tester.getTopLeft(firstInSheet).dy - line, closeTo(DovoRowMetrics.inset, 0.5), reason: '$name: the gap under the line');
+      final title = tester.getTopLeft(find.descendant(of: header, matching: find.byType(Text)).first).dx;
+      final button = find.descendant(of: find.byType(Scrollable).last, matching: find.byType(DovoButton)).last;
+      expect(tester.getTopLeft(button).dx, closeTo(title, 0.5), reason: '$name: the content edge');
+      expect(tester.takeException(), isNull);
+      _closeSheet(tester);
+      await pumpFrames(tester);
+    }
+    await _finish(tester);
   });
 
   for (final size in [const Size(320, 568), const Size(375, 667)]) {
