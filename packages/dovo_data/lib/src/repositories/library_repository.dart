@@ -306,11 +306,6 @@ class LibraryRepository {
     await saveVideoPlaylist(name, items);
   }
 
-  List<VideoPlaylistSummary> getVideoPlaylistSummaries() => [
-        for (final name in getSavedVideoPlaylistNames())
-          VideoPlaylistSummary(name: name, itemCount: getVideoPlaylist(name).length),
-      ];
-
   /// Replaces every playlist entry matching [oldPathOrUri] with [replacement] (dropping
   /// duplicates if [replacement] is already present in that playlist). Returns how many playlists changed.
   Future<int> replaceInVideoPlaylists(String oldPathOrUri, MediaRef replacement) async {
@@ -331,6 +326,21 @@ class LibraryRepository {
       updatedCount++;
     }
     return updatedCount;
+  }
+
+  /// Takes every item whose `pathOrUri` is in [pathOrUris] out of every video playlist (their
+  /// files were deleted). Returns how many playlists changed.
+  Future<int> removeFromVideoPlaylists(Set<String> pathOrUris) async {
+    if (pathOrUris.isEmpty) return 0;
+    var changed = 0;
+    for (final name in getSavedVideoPlaylistNames()) {
+      final items = getVideoPlaylist(name);
+      final kept = [for (final m in items) if (!pathOrUris.contains(m.pathOrUri)) m];
+      if (kept.length == items.length) continue;
+      await saveVideoPlaylist(name, kept);
+      changed++;
+    }
+    return changed;
   }
 
   /// Deletes the video playlist only; its media files are untouched.
@@ -376,8 +386,6 @@ class LibraryRepository {
     recents.removeWhere((r) => targets.contains(r.pathOrUri));
     if (recents.length != before) await _writeHistory(recents);
   }
-
-  Future<void> clearHistory() => _prefs.remove(_kHistory);
 
   /// Points the history entry of [oldPathOrUri] at [replacement] in the same place (LNK-02: a
   /// saved link now plays its Dovo copy). A zero duration keeps the known one; an entry already

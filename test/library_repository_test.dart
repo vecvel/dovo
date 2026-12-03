@@ -89,13 +89,11 @@ void main() {
       await repo.createVideoPlaylist('A');
       await repo.createVideoPlaylist('B');
       await repo.addToVideoPlaylist('B', [_ref('/x.mkv')]);
-      expect(repo.getVideoPlaylistSummaries(), const [
-        VideoPlaylistSummary(name: 'A', itemCount: 0),
-        VideoPlaylistSummary(name: 'B', itemCount: 1),
-      ]);
+      Map<String, int> counts() => {for (final n in repo.getSavedVideoPlaylistNames()) n: repo.getVideoPlaylist(n).length};
+      expect(counts(), {'A': 0, 'B': 1});
 
       await repo.deleteVideoPlaylist('A');
-      expect(repo.getVideoPlaylistSummaries(), const [VideoPlaylistSummary(name: 'B', itemCount: 1)]);
+      expect(counts(), {'B': 1});
     });
 
     test('skips corrupted entries and drops them on the next write', () async {
@@ -115,7 +113,6 @@ void main() {
       expect(items.first.id, '/kept.mkv');
       expect(items.first.title, 'kept.mkv');
       expect(items.first.duration, const Duration(milliseconds: 1500));
-      expect(repo.getVideoPlaylistSummaries().single.itemCount, 2);
 
       await repo.removeFromVideoPlaylist('Old', 1);
       final prefs = await SharedPreferences.getInstance();
@@ -198,9 +195,6 @@ void main() {
 
       await repo.removeFromHistory('/a.mkv');
       expect(repo.getRecentlyPlayed().map((m) => m.pathOrUri), ['/b.mkv']);
-
-      await repo.clearHistory();
-      expect(repo.getRecentlyPlayed(), isEmpty);
     });
 
     test('caps history at 50 entries', () async {

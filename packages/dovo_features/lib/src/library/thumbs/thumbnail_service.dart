@@ -276,10 +276,11 @@ final class ThumbnailService {
     }
   }
 
-  /// Forgets everything held for [itemId] (it was deleted or replaced).
-  void forgetItem(String itemId) {
+  /// Forgets everything held for [itemId] in memory and on disk (it was deleted or replaced).
+  Future<void> forgetItem(String itemId) {
     memory.removeItem(itemId);
     _failed.removeWhere((k) => k.itemId == itemId);
+    return disk.evictItem(itemId);
   }
 
   /// Drops the memory tier (memory pressure).

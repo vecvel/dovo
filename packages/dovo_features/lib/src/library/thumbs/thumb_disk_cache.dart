@@ -31,6 +31,10 @@ abstract interface class ThumbDiskCache {
 
   /// Deletes the file of [key] (it would not decode). Never throws.
   Future<void> evict(ThumbKey key);
+
+  /// Deletes every thumbnail of [itemId] at every class and scale (its file was deleted). Never
+  /// throws.
+  Future<void> evictItem(String itemId);
 }
 
 /// Path of the thumbnail cache root under the platform cache directory [cacheDir].
@@ -100,6 +104,23 @@ final class IoThumbDiskCache implements ThumbDiskCache {
 
   @override
   Future<void> evict(ThumbKey key) => _delete(File(_abs(key.relativePath)));
+
+  @override
+  Future<void> evictItem(String itemId) async {
+    final hash = fnv1a64Hex(itemId);
+    for (final c in ThumbSizeClass.values) {
+      final parent = Directory(_abs('${c.name}/${hash.substring(0, 2)}'));
+      try {
+        if (!await parent.exists()) continue;
+        await for (final e in parent.list(followLinks: false)) {
+          final name = e.uri.pathSegments.lastWhere((s) => s.isNotEmpty, orElse: () => '');
+          if (e is Directory && (name == hash || name.startsWith('$hash@'))) await e.delete(recursive: true);
+        }
+      } on FileSystemException {
+        // Already gone.
+      }
+    }
+  }
 
   /// Bytes and files on disk (Settings › storage, the trim).
   Future<({int bytes, int files})> usage() async {

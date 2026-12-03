@@ -2,10 +2,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../theme/dovo_depth.dart';
 import '../theme/dovo_theme.dart';
 import '../theme/dovo_tokens.dart';
-import 'dovo_tab_glyph.dart';
 
 /// What a [DovoEmptyCard]'s illustration shows (owner 2026-12-02).
 enum DovoEmptyArtKind {
@@ -25,8 +23,8 @@ enum DovoEmptyArtKind {
   edit,
 }
 
-/// The one empty-state card of the tab roots: an illustration in the tab glyphs' gradient style,
-/// a title, a message and the tab's own buttons (the first one primary).
+/// The one empty state of the tab roots: an illustration in the brand gradient, a title, a message
+/// and the tab's own buttons (the first one primary), straight on the page.
 class DovoEmptyCard extends StatelessWidget {
   const DovoEmptyCard({
     super.key,
@@ -50,10 +48,10 @@ class DovoEmptyCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Straight on the page, no card or border (owner 2026-12-03): the empty state is the page.
     return Container(
       width: double.infinity,
-      decoration: DovoDepth.card(),
-      padding: const EdgeInsets.fromLTRB(DovoSpacing.lg, DovoSpacing.xl, DovoSpacing.lg, DovoSpacing.lg),
+      padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.lg, vertical: DovoSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -104,11 +102,20 @@ class DovoEmptyArt extends StatelessWidget {
 }
 
 /// Paints a [DovoEmptyArtKind] on a 96 pt grid: the main shape in the brand gradient
-/// ([DovoTabGlyphPainter.selectedGradient]), the shape behind it in grey, white marks.
+/// ([brandGradient]), the shape behind it in grey, white marks.
 class DovoEmptyArtPainter extends CustomPainter {
   const DovoEmptyArtPainter(this.kind);
 
   final DovoEmptyArtKind kind;
+
+  /// The main shape's gradient: coral, the logo's flap red, deep red.
+  static const List<Color> brandGradient = [Color(0xFFFF8A5C), Color(0xFFE50914), Color(0xFF9E0610)];
+
+  /// Where the middle colour sits along the diagonal.
+  static const List<double> brandStops = [0, 0.55, 1];
+
+  /// The darker red of a folder's back.
+  static const List<Color> brandBackGradient = [Color(0xFFD0101A), Color(0xFF6E0308)];
 
   /// The grey of the shapes behind the main one.
   static const List<Color> backGradient = [Color(0xFF9A9A9A), Color(0xFF4A4A4A)];
@@ -123,7 +130,7 @@ class DovoEmptyArtPainter extends CustomPainter {
     ).createShader(bounds);
 
   static Paint _brand(Rect bounds) =>
-      _gradient(DovoTabGlyphPainter.selectedGradient, bounds, stops: DovoTabGlyphPainter.gradientStops);
+      _gradient(brandGradient, bounds, stops: brandStops);
 
   static Paint _grey(Rect bounds) => _gradient(backGradient, bounds);
 
@@ -207,7 +214,7 @@ class DovoEmptyArtPainter extends CustomPainter {
       ..lineTo(21, 84)
       ..arcToPoint(const Offset(14, 77), radius: const Radius.circular(7))
       ..close();
-    canvas.drawPath(back, _gradient(DovoTabGlyphPainter.selectedBackGradient, back.getBounds()));
+    canvas.drawPath(back, _gradient(brandBackGradient, back.getBounds()));
     final front = Path()
       ..moveTo(14, 56)
       ..arcToPoint(const Offset(20, 50), radius: const Radius.circular(6))
@@ -299,7 +306,7 @@ class DovoEmptyArtPainter extends CustomPainter {
     });
     final page = _page(16, 22, 66, 83, fold: 15, corner: 7);
     canvas.drawPath(page, _brand(page.getBounds()));
-    canvas.drawPath(_fold(66, 22, 15), Paint()..color = DovoTabGlyphPainter.selectedGradient.first);
+    canvas.drawPath(_fold(66, 22, 15), Paint()..color = brandGradient.first);
     final line = _line(3, 0.85);
     canvas.drawLine(const Offset(25, 46), const Offset(55, 46), line);
     canvas.drawLine(const Offset(25, 54), const Offset(55, 54), line);
@@ -317,7 +324,7 @@ class DovoEmptyArtPainter extends CustomPainter {
     final outline = _page(15, 18, 67, 80, fold: 15, corner: 7);
     final page = Path.combine(PathOperation.difference, outline, beyond);
     canvas.drawPath(page, _brand(outline.getBounds()));
-    canvas.drawPath(_fold(67, 18, 15), Paint()..color = DovoTabGlyphPainter.selectedGradient.first);
+    canvas.drawPath(_fold(67, 18, 15), Paint()..color = brandGradient.first);
 
     canvas.save();
     canvas.translate(_penPivot.dx, _penPivot.dy);
@@ -348,7 +355,7 @@ class DovoEmptyArtPainter extends CustomPainter {
         ..lineTo(70, 22)
         ..lineTo(75.6, 19.6)
         ..close(),
-      Paint()..color = DovoTabGlyphPainter.selectedGradient.first,
+      Paint()..color = brandGradient.first,
     );
   }
 

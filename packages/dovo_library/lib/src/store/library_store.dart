@@ -95,10 +95,12 @@ final class LibraryOpenReport {
   final readOnly = outcome == MigrationOutcome.newerReadOnly;
   final writer = LibraryWriter(db, fs, random: random, readOnly: readOnly);
   ReconcileReport? reconcile;
-  var sweep = const PurgeResult(entries: 0, folders: 0);
+  var sweep = const PurgeResult();
   if (!readOnly) {
     reconcile = reconcileLibrary(writer, now: now);
     sweep = writer.purgeExpired(now: now);
+    // The report carries the launch sweep; `LibraryStore.purged` only reports later writes.
+    writer.takePurged();
   }
   return (
     writer,
@@ -319,6 +321,7 @@ final class LibraryStore {
   final LibraryClock _clock;
   final BackupFlagPort _backup;
   final StreamController<void> _changes = StreamController<void>.broadcast(sync: true);
+  final StreamController<List<EntryId>> _purged = StreamController<List<EntryId>>.broadcast(sync: true);
   Timer? _sweepTimer;
   bool _closed = false;
 
@@ -340,11 +343,18 @@ final class LibraryStore {
   /// The current time of the store's clock.
   DateTime now() => _clock();
 
-  /// Runs [op] on the writer, stamped with the clock's `now`, then emits [changes].
+  /// The entries a write removed for good (Empty now, a purge, the daily sweep), before that
+  /// write's [changes] event. The launch sweep is in [openReport] instead.
+  Stream<List<EntryId>> get purged => _purged.stream;
+
+  /// Runs [op] on the writer, stamped with the clock's `now`, then emits [purged] (when it removed
+  /// entries for good) and [changes].
   Future<R> write<R>(LibraryWrite<R> op) async {
     if (_closed) throw StateError('library store is closed');
     try {
-      return await _host.run(op, _clock());
+      final (result, purged) = await _host.run((w, now) => (op(w, now), w.takePurged()), _clock());
+      if (purged.isNotEmpty && !_purged.isClosed) _purged.add(purged);
+      return result;
     } finally {
       if (!_changes.isClosed) _changes.add(null);
     }
@@ -396,6 +406,7 @@ final class LibraryStore {
     _readDb.dispose();
     await _host.close();
     await _changes.close();
+    await _purged.close();
   }
 
   /// Drops every connection without finishing anything (tests: the process died).
@@ -406,5 +417,6 @@ final class LibraryStore {
     _readDb.dispose();
     _host.abandon();
     unawaited(_changes.close());
+    unawaited(_purged.close());
   }
 }

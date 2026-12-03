@@ -4,30 +4,31 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_library/dovo_library.dart' show EntryId, LibraryStore;
+import 'package:path/path.dart' as p;
 
 import '../controllers/providers.dart';
 import '../player/resume_frames.dart';
+import 'files/library_store_providers.dart' show libraryRevisionProvider, libraryStoreProvider;
+import 'media_links.dart';
+import 'thumbs/thumbnail_providers.dart' show thumbnailServiceProvider;
 
-/// A history entry with its saved resume point and whether its file is still reachable.
+/// A history entry with its saved resume point.
 @immutable
 class LibraryRecentItem {
-  const LibraryRecentItem({required this.media, this.resume, this.exists = true});
+  const LibraryRecentItem({required this.media, this.resume});
 
   final MediaRef media;
   final ResumeInfo? resume;
-
-  /// False when a local file has been moved or deleted; remote links are always true.
-  final bool exists;
 
   double get progress => resume?.progressWithFallback(media.duration) ?? 0;
 
   @override
   bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is LibraryRecentItem && media == other.media && resume == other.resume && exists == other.exists;
+      identical(this, other) || other is LibraryRecentItem && media == other.media && resume == other.resume;
 
   @override
-  int get hashCode => Object.hash(media, resume, exists);
+  int get hashCode => Object.hash(media, resume);
 }
 
 @immutable
@@ -81,6 +82,13 @@ class LibraryState {
 
 /// Home/library state: continue-watching history, video playlists and library folders.
 ///
+/// Deleted files (owner rule 2026-12-03): the history and the video playlists show only links whose
+/// file is still there. A Dovo file in Recently deleted is hidden, not removed, so Restore brings
+/// back its place, progress and resume frame; a file removed for good, or a file outside the library
+/// that is gone, loses every link ([forgetMedia]). Every library write ticks
+/// [libraryRevisionProvider], the one hook this listens to; `LibraryStore.purged` says which
+/// entries went for good.
+///
 /// Video playlist mutations rethrow [VideoPlaylistException]; its message is safe to show to the user.
 class LibraryController extends Notifier<LibraryState> {
   /// [frames] (LNK-01) are the resume frames of the Continue watching items: they go with their
@@ -95,9 +103,21 @@ class LibraryController extends Notifier<LibraryState> {
   late final SessionRepository _session = _overrideSession ?? ref.watch(sessionRepositoryProvider);
   late final ResumeFrameStore? _frames = _overrideFrames ?? ref.watch(resumeFrameStoreProvider);
   int _refreshToken = 0;
+  bool _launchSweepForgotten = false;
+
+  /// The links of the history and the video playlists that are hidden (their files are in
+  /// Recently deleted), so a library write that changes nothing shown changes no state.
+  Set<String> _hidden = const {};
+
+  LibraryStore? get _store => ref.read(libraryStoreProvider);
 
   @override
   LibraryState build() {
+    ref.listen(libraryRevisionProvider, (_, __) => _libraryChanged());
+    if (ref.read(libraryStoreProvider) case final store?) {
+      final purged = store.purged.listen((ids) => unawaited(_forgetPurgedEntries(ids)));
+      ref.onDispose(purged.cancel);
+    }
     unawaited(Future.microtask(() {
       if (ref.mounted && _refreshToken == 0) return refresh();
     }));
@@ -108,12 +128,20 @@ class LibraryController extends Notifier<LibraryState> {
     final token = ++_refreshToken;
     state = state.copyWith(isLoading: true);
     try {
+      if (!_launchSweepForgotten) {
+        _launchSweepForgotten = true;
+        final swept = _store?.openReport.sweep.entryIds ?? const <EntryId>[];
+        if (swept.isNotEmpty) unawaited(_forgetPurgedEntries(swept));
+      }
+      unawaited(forgetMissingFiles(checkOutside: false));
       final recent = _loadRecent();
-      final videoPlaylists = _repo.getVideoPlaylistSummaries();
+      final videoPlaylists = _videoPlaylistSummaries();
       final roots = await _repo.getLibraryRoots();
       if (!ref.mounted || token != _refreshToken) return;
-      // LNK-01: frames of items no longer in Continue watching (e.g. past the history limit).
-      unawaited(_frames?.retainOnly([for (final item in recent) item.media.pathOrUri]));
+      // LNK-01: frames of items no longer in Continue watching (e.g. past the history limit);
+      // hidden items keep theirs for Restore.
+      unawaited(_frames?.retainOnly([for (final media in _repo.getRecentlyPlayed()) media.pathOrUri]));
+      _hidden = _hiddenLinks();
       state = state.copyWith(
         recent: recent,
         videoPlaylists: videoPlaylists,
@@ -147,7 +175,27 @@ class LibraryController extends Notifier<LibraryState> {
 
   bool hasVideoPlaylist(String name) => _repo.getSavedVideoPlaylistNames().contains(name);
 
-  List<MediaRef> videoPlaylistItems(String name) => _repo.getVideoPlaylist(name);
+  /// The shown items of video playlist [name], in order (files in Recently deleted are hidden).
+  List<MediaRef> videoPlaylistItems(String name) {
+    final store = _store;
+    final items = _repo.getVideoPlaylist(name);
+    if (store == null) return items;
+    return [for (final media in items) if (_shown(store, media)) media];
+  }
+
+  static bool _shown(LibraryStore? store, MediaRef media) => mediaLinkState(store, media) == MediaLinkState.live;
+
+  /// The stored index of the shown item [shownIndex] of video playlist [name], or -1.
+  int _storedIndex(String name, int shownIndex) {
+    final store = _store;
+    if (store == null) return shownIndex;
+    final items = _repo.getVideoPlaylist(name);
+    var seen = -1;
+    for (var i = 0; i < items.length; i++) {
+      if (_shown(store, items[i]) && ++seen == shownIndex) return i;
+    }
+    return -1;
+  }
 
   Future<void> _clearSessionResumeKeys(MediaRef media) async {
     final keys = <String>{
@@ -179,11 +227,13 @@ class LibraryController extends Notifier<LibraryState> {
     _reloadRecent();
   }
 
-  /// Clears Home's Continue watching list. By default keeps saved per-video watch progress intact
-  /// for Playlists and Library; pass [clearResume] true (e.g. Storage & history) to wipe both.
+  /// Clears Home's Continue watching list (items of files in Recently deleted stay for Restore). By
+  /// default keeps saved per-video watch progress intact for Playlists and Library; pass
+  /// [clearResume] true (e.g. Storage & history) to wipe both.
   Future<void> clearHistory({bool clearResume = false}) async {
-    final cleared = _repo.getRecentlyPlayed();
-    await _repo.clearHistory();
+    final store = _store;
+    final cleared = [for (final media in _repo.getRecentlyPlayed()) if (_shown(store, media)) media];
+    await _repo.removeMultipleFromHistory([for (final media in cleared) media.pathOrUri]);
     if (clearResume) {
       for (final media in cleared) {
         await _clearSessionResumeKeys(media);
@@ -236,14 +286,15 @@ class LibraryController extends Notifier<LibraryState> {
     return added;
   }
 
+  /// Removes the shown item at [index] (hidden items keep their place).
   Future<void> removeFromVideoPlaylist(String name, int index) async {
-    await _repo.removeFromVideoPlaylist(name, index);
+    await _repo.removeFromVideoPlaylist(name, _storedIndex(name, index));
     _reloadVideoPlaylists();
   }
 
-  /// Moves the item at [from] so it ends up at index [to].
+  /// Moves the shown item at [from] so it ends up where the shown item [to] is.
   Future<void> moveVideoPlaylistItem(String name, int from, int to) async {
-    await _repo.moveVideoPlaylistItem(name, from, to);
+    await _repo.moveVideoPlaylistItem(name, _storedIndex(name, from), _storedIndex(name, to));
     _reloadVideoPlaylists();
   }
 
@@ -266,13 +317,105 @@ class LibraryController extends Notifier<LibraryState> {
     await _reloadRoots();
   }
 
-  List<LibraryRecentItem> _loadRecent() => [
-        for (final media in _repo.getRecentlyPlayed())
-          LibraryRecentItem(
-            media: media,
-            resume: resumeInfoFor(media),
-            exists: LibraryRepository.mediaExists(media),
-          ),
+  /// Removes every link to the files at [pathOrUris] for good (they were deleted): their
+  /// Continue watching items, watch progress and other per-file values, resume frames, video
+  /// playlist items and the thumbnails of those links.
+  Future<void> forgetMedia(Set<String> pathOrUris) async {
+    if (pathOrUris.isEmpty) return;
+    await _repo.removeMultipleFromHistory(pathOrUris);
+    await _session.forgetMediaWhere(pathOrUris.contains);
+    await _frames?.removeAll(pathOrUris);
+    await _repo.removeFromVideoPlaylists(pathOrUris);
+    if (ref.mounted) {
+      final thumbs = ref.read(thumbnailServiceProvider);
+      for (final path in pathOrUris) {
+        await thumbs?.forgetItem('recent:$path');
+        await thumbs?.forgetItem('playlist:$path');
+      }
+    }
+    _reloadLists();
+  }
+
+  /// Forgets ([forgetMedia]) the links to Dovo files removed for good and, with [checkOutside], to
+  /// files outside the library that no longer exist (one batched stat off the UI isolate). The app
+  /// runs it once after start; library writes run it without the stat.
+  Future<void> forgetMissingFiles({bool checkOutside = true}) async {
+    final store = _store;
+    final links = _allLinks();
+    final gone = {
+      for (final media in links)
+        if (mediaLinkState(store, media) == MediaLinkState.purged) media.pathOrUri,
+    };
+    if (checkOutside) {
+      final outside = {for (final media in links) if (isOutsideFile(media)) media.pathOrUri};
+      if (outside.isNotEmpty) {
+        gone.addAll(await ref.read(missingFilesProbeProvider)(outside.toList()));
+        if (!ref.mounted) return;
+      }
+    }
+    await forgetMedia(gone);
+  }
+
+  /// Forgets the links to the video files directly in linked folder [listing] that are no longer
+  /// there (the folder was just read).
+  Future<void> forgetMissingIn(DirectoryListing listing) async {
+    if (listing.hasError) return;
+    final listed = {for (final media in listing.media) media.pathOrUri};
+    final folder = listing.path;
+    await forgetMedia({
+      for (final media in _allLinks())
+        if (!media.isRemote &&
+            LibraryRepository.isVideoPath(media.pathOrUri) &&
+            p.equals(p.dirname(media.pathOrUri), folder) &&
+            !listed.contains(media.pathOrUri))
+          media.pathOrUri,
+    });
+  }
+
+  /// Every stored link of the history and the video playlists, shown or not.
+  List<MediaRef> _allLinks() => [
+        ..._repo.getRecentlyPlayed(),
+        for (final name in _repo.getSavedVideoPlaylistNames()) ..._repo.getVideoPlaylist(name),
+      ];
+
+  Set<String> _hiddenLinks() {
+    final store = _store;
+    if (store == null) return const {};
+    return {for (final media in _allLinks()) if (!_shown(store, media)) media.pathOrUri};
+  }
+
+  /// Removes what is held for Dovo entries [ids] removed for good beyond their links: the
+  /// per-file values of every path in them and their library thumbnails.
+  Future<void> _forgetPurgedEntries(List<EntryId> ids) async {
+    final gone = {for (final id in ids) id.value};
+    await _session.forgetMediaWhere((mediaId) => gone.contains(libraryEntryIdOfPath(mediaId)?.value));
+    if (!ref.mounted) return;
+    final thumbs = ref.read(thumbnailServiceProvider);
+    for (final id in gone) {
+      await thumbs?.forgetItem(id);
+    }
+  }
+
+  /// A library write: files may have gone to Recently deleted, come back, or gone for good.
+  void _libraryChanged() {
+    if (!ref.mounted || !state.hasLoaded) return;
+    unawaited(forgetMissingFiles(checkOutside: false));
+    final hidden = _hiddenLinks();
+    if (setEquals(hidden, _hidden)) return;
+    _reloadLists();
+  }
+
+  List<LibraryRecentItem> _loadRecent() {
+    final store = _store;
+    return [
+      for (final media in _repo.getRecentlyPlayed())
+        if (_shown(store, media)) LibraryRecentItem(media: media, resume: resumeInfoFor(media)),
+    ];
+  }
+
+  List<VideoPlaylistSummary> _videoPlaylistSummaries() => [
+        for (final name in _repo.getSavedVideoPlaylistNames())
+          VideoPlaylistSummary(name: name, itemCount: videoPlaylistItems(name).length),
       ];
 
   void _reloadRecent() {
@@ -282,7 +425,17 @@ class LibraryController extends Notifier<LibraryState> {
   void _reloadVideoPlaylists() {
     if (!ref.mounted) return;
     state = state.copyWith(
-      videoPlaylists: _repo.getVideoPlaylistSummaries(),
+      videoPlaylists: _videoPlaylistSummaries(),
+      videoPlaylistRevision: state.videoPlaylistRevision + 1,
+    );
+  }
+
+  void _reloadLists() {
+    if (!ref.mounted) return;
+    _hidden = _hiddenLinks();
+    state = state.copyWith(
+      recent: _loadRecent(),
+      videoPlaylists: _videoPlaylistSummaries(),
       videoPlaylistRevision: state.videoPlaylistRevision + 1,
     );
   }
