@@ -1,7 +1,7 @@
 // OWNER: QA-06
 //
 // Auto captions device benchmark (ai.md §14, §16.4 device matrix; BUILD_PLAN QA-06). For every tier
-// whose model is staged on the device it measures, through the real dovo_whisper runtime and
+// whose model is staged on the device it measures, through the real on-device speech runtime (dovo_ai) and
 // the SpeechTuning constants the app ships:
 //   * cold model load with the GPU requested (on a fresh install this includes the first Metal
 //     kernel-library compile, V-A4), then a warm reload, and a CPU-only load;
@@ -28,8 +28,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:dovo_transcription/dovo_transcription.dart';
-import 'package:dovo_whisper/dovo_whisper.dart';
+import 'package:dovo_ai/transcription.dart';
+import 'package:dovo_ai/speech.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 

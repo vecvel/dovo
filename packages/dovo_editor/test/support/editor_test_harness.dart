@@ -19,7 +19,7 @@ import 'package:dovo_editor/src/app/editor_providers.dart';
 import 'package:dovo_editor/src/editor/editor_screen.dart';
 import 'package:dovo_editor_core/model.dart' show ProjectId, TimeUs;
 import 'package:dovo_editor_engine_api/testing.dart';
-import 'package:dovo_transcription/testing.dart';
+import 'package:dovo_ai/transcription_testing.dart';
 
 import 'fake_media_pool_service.dart';
 import 'fake_project_repository.dart';

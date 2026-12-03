@@ -315,9 +315,7 @@ const fixtureExpectations = <String, Set<String>>{
   'r3_engine_api_imports_plugin': {'3'},
   'r4_engine_depends_on_editor': {'4'},
   'r4_engine_imports_transcription': {'4'},
-  'r5_whisper_depends_on_dovo': {'5'},
   'r5_whisper_imports_dovo': {'5'},
-  'r6_transcription_depends_on_engine_api': {'6'},
   'r6_transcription_widget_code': {'6'},
   'r6_transcription_widget_class_without_import': {'6'},
   'r7_editor_depends_on_plugin': {'7'},
@@ -327,9 +325,8 @@ const fixtureExpectations = <String, Set<String>>{
   'm_features_material_in_interpolation': {'M'},
   // 1.2.0 (AIS-01).
   'ok_ai_packages_clean': <String>{},
-  'r9_providers_depends_on_flutter': {'9'},
+  'rA_ai_depends_on_engine_editor_and_keys': {'A'},
   'r9_providers_imports_flutter_and_dovo': {'9'},
-  'r10_studio_depends_on_editor_and_keys': {'10'},
   'r10_studio_widget_code': {'10'},
   'r11_secure_keys_depends_on_dovo': {'11'},
   'r11_features_imports_secure_keys': {'11'},
@@ -351,9 +348,8 @@ const fixtureViolationCounts = <String, int>{
   'r2_core_dart_io_outside_store': 1,
   'r2_core_imports_dart_ui_and_third_party': 2,
   'm_features_material_chrome': 5,
-  'r9_providers_depends_on_flutter': 3,
+  'rA_ai_depends_on_engine_editor_and_keys': 4,
   'r9_providers_imports_flutter_and_dovo': 3,
-  'r10_studio_depends_on_editor_and_keys': 3,
   'r10_studio_widget_code': 2,
   'r11_secure_keys_depends_on_dovo': 2,
   'r11_features_imports_secure_keys': 2,
@@ -496,6 +492,30 @@ final dependencyRules = <DependencyRule>[
       );
     },
   ),
+  DependencyRule(
+    'A',
+    'dovo_ai',
+    'dovo_ai depends only on what its folders may use (no engine, editor UI, features or key store)',
+    (repo, pkg, report) {
+      const allowed = {
+        'flutter',
+        'characters',
+        'collection',
+        'crypto',
+        'ffi',
+        'meta',
+        'path',
+        'dovo_data',
+        'dovo_editor_core',
+      };
+      for (final dep in {...pkg.pubspec.dependencies, ...pkg.pubspec.overrides}) {
+        if (!allowed.contains(dep)) report(pkg.pubspecPath, 'dependency `$dep` is not one of ${allowed.join(', ')}');
+      }
+      for (final dep in pkg.pubspec.devDependencies) {
+        if (dep.startsWith('dovo_') && !allowed.contains(dep)) report(pkg.pubspecPath, 'dev dependency `$dep` is not allowed');
+      }
+    },
+  ),
   DependencyRule('5', 'dovo_whisper', 'dovo_whisper depends on no dovo_* package', (repo, pkg, report) {
     _forbidPackages(pkg, null, report, allowDovo: const {}, why: 'dovo_whisper is standalone');
   }),
@@ -572,7 +592,7 @@ final dependencyRules = <DependencyRule>[
         'collection',
         'meta',
         'path',
-        'dovo_ai',
+        'dovo_ai_core',
         'dovo_ai_providers',
         'dovo_editor_core',
         'dovo_transcription',
@@ -684,13 +704,13 @@ final dependencyRules = <DependencyRule>[
 const aiPackages = <String>{
   'dovo_ai_providers',
   'dovo_ai_studio',
-  'dovo_ai',
+  'dovo_ai_core',
   'dovo_ai_ui',
   'dovo_ai_genkit',
 };
 
 /// The only file of the AI packages that may construct an `HttpClient` (rule 14).
-const httpClientSite = 'packages/dovo_ai_providers/lib/src/transport/http_transport.dart';
+const httpClientSite = 'packages/dovo_ai/lib/src/providers/transport/http_transport.dart';
 
 /// Logging-call arguments (exact source text, trimmed) that rule 15 accepts although they are not
 /// plain string literals. Each entry must interpolate nothing but counts, ids, status codes or
@@ -749,7 +769,7 @@ final repoRules = <RepoRule>[
   RepoRule(
     '14',
     aiPackages,
-    'HttpClient( is constructed in the AI packages only in dovo_ai_providers/lib/src/transport/http_transport.dart',
+    'HttpClient( is constructed in the AI packages only in dovo_ai/lib/src/providers/transport/http_transport.dart',
     (repo, report) {
       final construct = RegExp(r'(?<![A-Za-z0-9_$])HttpClient\s*(?:\(|\.\s*new\b)');
       for (final file in _aiShippedFiles(repo)) {
@@ -819,6 +839,7 @@ const v12NewPackages = <String>{
 const v12AiPackagesForFeatures = <String>{
   'dovo_ai_providers',
   'dovo_ai',
+  'dovo_ai_core',
   'dovo_ai_ui',
   'dovo_ai_studio',
   'dovo_ai_genkit',
@@ -948,8 +969,8 @@ void _pureDevDependencies(PackageView pkg, Set<String> allowedDovo, void Functio
 final v12DependencyRules = <DependencyRule>[
   DependencyRule(
     '16',
-    'dovo_ai',
-    'dovo_ai is pure Dart (dovo_ai_providers, meta, collection and the SDK)',
+    'dovo_ai_core',
+    'dovo_ai core (lib/src/core) is pure Dart (providers, meta, collection and the SDK)',
     (repo, pkg, report) {
       _onlyAllowed(pkg, const {'dovo_ai_providers', 'meta', 'collection'}, report, 'rule 16');
       _pureDevDependencies(pkg, const {'dovo_ai_providers'}, report, 'rule 16');
@@ -995,7 +1016,7 @@ final v12DependencyRules = <DependencyRule>[
         'characters',
       };
       _onlyAllowed(pkg, allowed, report, 'rule 22');
-      final forbidden = {'dovo_features', 'dovo_search', ...editorPackages, ...aiPackages};
+      final forbidden = {'dovo_features', 'dovo_search', 'dovo_ai', ...editorPackages, ...aiPackages};
       for (final dep in {...pkg.pubspec.devDependencies, ...pkg.pubspec.overrides}.where(forbidden.contains)) {
         report(pkg.pubspecPath, 'dev dependency `$dep`: documents never reach features, the editor, AI or search (rule 22)');
       }
@@ -1019,9 +1040,9 @@ final v12DependencyRules = <DependencyRule>[
     'dovo_search',
     'dovo_search is pure Dart (dovo_library, dovo_ai, dovo_sqlite, meta, collection, characters)',
     (repo, pkg, report) {
-      const allowed = {'dovo_library', 'dovo_ai', 'dovo_sqlite', 'meta', 'collection', 'characters'};
+      const allowed = {'dovo_library', 'dovo_ai', 'dovo_ai_core', 'dovo_sqlite', 'meta', 'collection', 'characters'};
       _onlyAllowed(pkg, allowed, report, 'rule 24');
-      _pureDevDependencies(pkg, const {'dovo_library', 'dovo_ai', 'dovo_sqlite'}, report, 'rule 24');
+      _pureDevDependencies(pkg, const {'dovo_library', 'dovo_ai', 'dovo_ai_core', 'dovo_sqlite'}, report, 'rule 24');
       for (final file in pkg.dartFiles.where((f) => !f.packagePath.startsWith('lib/'))) {
         for (final uri in file.uris) {
           final p = packageOf(uri);
@@ -1407,7 +1428,7 @@ const v12FixtureExpectations = <String, Set<String>>{
 
 /// Exact violation counts of the 1.2.0 fixtures.
 const v12FixtureViolationCounts = <String, int>{
-  'r16_ai_depends_on_flutter': 3,
+  'r16_ai_depends_on_flutter': 2,
   'r18_search_opens_socket': 2,
   'r19_genkit_outside_genkit_package': 3,
   'r20_library_depends_on_flutter': 3,
@@ -1524,8 +1545,57 @@ Map<String, String> featureFilesOwnedInPlan(String plan) {
   return out;
 }
 
-/// `package:foo/bar.dart` → `foo`; anything else → null.
-String? packageOf(String uri) => RegExp(r'^package:([^/]+)/').firstMatch(uri)?.group(1);
+/// The package a `package:` URI belongs to. Inside a merged package ([mergedPackages]) each
+/// folder counts as the package it was before the merge, so the old rules still hold between them.
+String? packageOf(String uri) {
+  final m = RegExp(r'^package:([^/]+)/(.*)$').firstMatch(uri);
+  if (m == null) return null;
+  final name = m.group(1)!;
+  if (!mergedPackages.containsKey(name)) return name;
+  return _areaPackageOf(name, m.group(2)!) ?? name;
+}
+
+/// A folder of a merged package: the package it was, and the top-level directories it owns besides
+/// `lib/src/<folder>/`, `lib/<folder>.dart`, `lib/<folder>_testing.dart`, `test/<folder>/` and
+/// `tool/<folder>/`.
+class MergedArea {
+  const MergedArea(this.package, [this.dirs = const []]);
+
+  final String package;
+  final List<String> dirs;
+}
+
+/// Packages that hold several former packages as folders (one package per part of the app,
+/// ENGINE_TODO §7.2). Each folder is checked as the package it was (its files, its imports, and dev
+/// dependencies derived from its tests' imports), so the rules keep their reach after a merge; the
+/// merged manifest has its own rule.
+const mergedPackages = <String, Map<String, MergedArea>>{
+  'dovo_ai': {
+    'core': MergedArea('dovo_ai_core'),
+    'providers': MergedArea('dovo_ai_providers'),
+    'studio': MergedArea('dovo_ai_studio'),
+    'transcription': MergedArea('dovo_transcription'),
+    // The speech and faces folders share the plugin's native trees.
+    'speech': MergedArea('dovo_whisper', ['src/', 'ios/', 'android/']),
+    'faces': MergedArea('dovo_face_tracking', ['src/', 'ios/', 'android/', 'pigeons/']),
+  },
+};
+
+/// The former package of a path inside `<merged>/lib/` (`src/providers/x.dart`, `providers.dart`).
+String? _areaPackageOf(String merged, String libPath) {
+  for (final e in mergedPackages[merged]!.entries) {
+    final a = e.key;
+    if (libPath.startsWith('src/$a/') || libPath == '$a.dart' || libPath == '${a}_testing.dart') return e.value.package;
+  }
+  return null;
+}
+
+/// Whether [packagePath] (relative to `packages/<merged>/`) belongs to the folder [area].
+bool _inArea(String merged, String packagePath, String area) {
+  if (packagePath.startsWith('lib/')) return _areaPackageOf(merged, packagePath.substring(4)) == mergedPackages[merged]![area]!.package;
+  if (packagePath.startsWith('test/$area/') || packagePath.startsWith('tool/$area/')) return true;
+  return mergedPackages[merged]![area]!.dirs.any(packagePath.startsWith);
+}
 
 // ---------------------------------------------------------------------------------------------
 // Repository view (real tree or a `.fixture` tree)
@@ -1552,12 +1622,21 @@ class RepoTree {
     ]..sort();
   }
 
-  /// The package at `packages/<name>/` when it has a manifest, else null.
+  /// The package at `packages/<name>/` when it has a manifest; else, for a package merged into
+  /// another ([mergedPackages]), its folder there; else null.
   PackageView? package(String name) => _packages.putIfAbsent(name, () {
         final dir = Directory('${root.path}/packages/$name');
         final manifest = File('${dir.path}/pubspec.yaml$suffix');
-        if (!manifest.existsSync()) return null;
-        return PackageView._(this, name, dir, Pubspec.parse(manifest.readAsStringSync()));
+        if (manifest.existsSync()) return PackageView._(this, name, dir, Pubspec.parse(manifest.readAsStringSync()));
+        for (final MapEntry(key: merged, value: areas) in mergedPackages.entries) {
+          for (final MapEntry(key: area, value: was) in areas.entries) {
+            if (was.package != name) continue;
+            final mergedDir = Directory('${root.path}/packages/$merged');
+            if (!File('${mergedDir.path}/pubspec.yaml$suffix').existsSync()) return null;
+            return PackageView._area(this, name, mergedDir, merged, area);
+          }
+        }
+        return null;
       });
 
   /// The lib/ Dart files of every package.
@@ -1587,26 +1666,73 @@ class RepoTree {
   }
 }
 
-/// One package: its parsed manifest and its Dart files.
+/// One package: its parsed manifest and its Dart files; or one folder of a merged package seen as
+/// the package it was ([mergedPackages]): its files only, relative imports into lib/ as package
+/// imports, and dev dependencies derived from its tests' and tools' imports.
 class PackageView {
-  PackageView._(this._repo, this.name, this.dir, this.pubspec);
+  PackageView._(this._repo, this.name, this.dir, Pubspec pubspec)
+      : _dirName = name,
+        _area = null,
+        _pubspec = pubspec;
+
+  PackageView._area(this._repo, this.name, this.dir, String merged, String area)
+      : _dirName = merged,
+        _area = area;
 
   final RepoTree _repo;
   final String name;
   final Directory dir;
-  final Pubspec pubspec;
+  final String _dirName;
+  final String? _area;
+  Pubspec? _pubspec;
   List<DartFileView>? _files;
 
-  String get pubspecPath => 'packages/$name/pubspec.yaml';
+  /// The manifest, or for a merged folder the dependencies its imports use.
+  Pubspec get pubspec {
+    dartFiles;
+    return _pubspec!;
+  }
+
+  String get pubspecPath => _area == null ? 'packages/$name/pubspec.yaml' : 'packages/$_dirName/ (folder $_area)';
 
   /// Directories never scanned: build output, tool caches, native dependency trees, vendored code.
   static const _skippedDirs = {'build', 'Pods', 'ephemeral', 'third_party', 'node_modules'};
 
   /// Every Dart file of this package, excluding hidden and skipped directories and nested
   /// packages (a directory with its own manifest, e.g. a plugin's `example/`).
-  List<DartFileView> get dartFiles => _files ??= [
-        for (final (repoPath, packagePath, source) in _walk(const {'.dart'})) DartFileView(repoPath, packagePath, source),
-      ];
+  List<DartFileView> get dartFiles => _files ??= () {
+        final area = _area;
+        final files = [
+          for (final (repoPath, packagePath, source) in _walk(const {'.dart'}))
+            if (area == null || _inArea(_dirName, packagePath, area))
+              area == null
+                  ? DartFileView(repoPath, packagePath, source)
+                  : DartFileView.withUris(repoPath, packagePath, source, [
+                      for (final uri in directiveUris(source)) _asPackageUri(packagePath, uri),
+                    ]),
+        ];
+        if (area != null) _pubspec = _derivedPubspec(files);
+        return files;
+      }();
+
+  /// A relative URI of a merged package's file that lands in lib/, as a `package:` URI, so an
+  /// import of another folder counts as an import of that folder's package.
+  String _asPackageUri(String packagePath, String uri) {
+    if (uri.contains(':')) return uri;
+    final resolved = Uri.parse('file:///$packagePath').resolve(uri).path.substring(1);
+    return resolved.startsWith('lib/') ? 'package:$_dirName/${resolved.substring(4)}' : uri;
+  }
+
+  Pubspec _derivedPubspec(List<DartFileView> files) {
+    Set<String> used(bool lib) => {
+          for (final f in files.where((f) => f.packagePath.startsWith('lib/') == lib))
+            for (final uri in f.uris)
+              if (packageOf(uri) case final p? when p != name) p,
+        };
+    // A folder's lib/ imports are checked as imports by each rule; only its tests and tools add
+    // dev dependencies.
+    return Pubspec._(name, const {}, used(false).difference(used(true)), const {});
+  }
 
   final Map<String, List<SourceFileView>> _sources = {};
 
@@ -1614,7 +1740,13 @@ class PackageView {
   /// with the same exclusions as [dartFiles].
   List<SourceFileView> sourceFiles(Set<String> extensions) => _sources.putIfAbsent(
         (extensions.toList()..sort()).join(','),
-        () => [for (final (repoPath, packagePath, source) in _walk(extensions)) SourceFileView(repoPath, packagePath, source)],
+        () {
+          final area = _area;
+          return [
+            for (final (repoPath, packagePath, source) in _walk(extensions))
+              if (area == null || _inArea(_dirName, packagePath, area)) SourceFileView(repoPath, packagePath, source),
+          ];
+        },
       );
 
   List<(String, String, String)> _walk(Set<String> extensions) {
@@ -1632,7 +1764,7 @@ class PackageView {
           final name = base.substring(0, base.length - suffix.length);
           final dot = name.lastIndexOf('.');
           if (dot < 0 || !extensions.contains(name.substring(dot))) continue;
-          out.add(('packages/${this.name}/$rel$name', '$rel$name', e.readAsStringSync()));
+          out.add(('packages/$_dirName/$rel$name', '$rel$name', e.readAsStringSync()));
         }
       }
     }
@@ -1657,6 +1789,8 @@ class SourceFileView {
 /// One Dart file with its directive URIs.
 class DartFileView {
   DartFileView(this.repoPath, this.packagePath, this.source) : uris = directiveUris(source);
+
+  DartFileView.withUris(this.repoPath, this.packagePath, this.source, this.uris);
 
   /// Path relative to the repo root, e.g. `packages/dovo_editor_core/lib/model.dart`.
   final String repoPath;

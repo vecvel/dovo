@@ -685,6 +685,32 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
       files. The PDF engine's tools and saved signatures reach it through
       `editHubPdfSupportProvider`, the document actions through `editHubActionsProvider`, the
       editor's projects through the screen's callbacks.
+- [ ] **One package per part of the app (owner 2026-12-03)**: 29 packages split by layer (core,
+      API, UI, native) become about 12 split by what they are for. Each merge only moves files:
+      imports updated, the analyzer clean, every test passing, the app built and installed on the
+      phone, and the old package's pubspec, podspec, lock files and `pubspec.yaml` entries removed in
+      the same change. Inside a merged package the old boundaries stay as folder rules in
+      `test/architecture/dependency_rules_test.dart` (for example, the AI providers folder still
+      imports no Flutter and no other Dovo code; the editor never imports the key store). In order:
+
+      | Package | Merges | Holds |
+      |---|---|---|
+      | `dovo_ai` | ai, ai_providers, ai_studio, transcription, whisper, face_tracking | cloud AI (switch, registry, providers, consent, usage, AI Studio) and on-device AI (captions, speech, faces) |
+      | `dovo_data` | data, domain, sqlite, sqlite_android | models, storage, our SQLite |
+      | `dovo_library` | library, library_native, downloads, search | Files & Media Home, pickers, thumbnails, downloads, search |
+      | `dovo_documents` | documents, pdf | document viewers and PDF tools |
+      | `dovo_platform` | platform | OS services (windows, sleep, pickers) |
+      | `dovo_editor` | editor, editor_core, editor_engine_api, editor_engine, editor_fonts | the video editor: core, engine, UI, fonts |
+      | `dovo_photo` | new | photo tools, later the photo editor, the Dart side of the image engine (3D) |
+      | unchanged | player, media_engine, ui_kit, features | |
+      | stay apart | secure_keys, diarization, player_mpv | below |
+
+      - `dovo_secure_keys` stays its own package: only the app root may import the key store and
+        the editor never may (AI rules 11 and 12); inside `dovo_platform`, which the editor uses, the
+        editor could reach it.
+      - `dovo_diarization` joins `dovo_ai` when S6 wires it into the app: it brings sherpa-onnx
+        (about +26 MB on iOS), which no app code reaches today, and merging it now would link it in.
+      - `dovo_player_mpv` is deleted when Android plays through the Rust engine.
 
 ### 7.3 Dart code to move to native (faster, less battery)
 

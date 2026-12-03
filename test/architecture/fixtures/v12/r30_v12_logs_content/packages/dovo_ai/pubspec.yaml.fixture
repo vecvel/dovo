@@ -1,0 +1,8 @@
+name: dovo_ai
+dependencies:
+  flutter:
+    sdk: flutter
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  pigeon: ^29.0.0

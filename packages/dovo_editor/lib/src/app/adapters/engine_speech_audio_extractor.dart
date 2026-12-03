@@ -1,6 +1,6 @@
 // OWNER: INT-04
 //
-// `SpeechAudioExtractor` (dovo_transcription port, D-28) over the engine's
+// `SpeechAudioExtractor` (dovo_ai transcription port, D-28) over the engine's
 // `jobs.extractSpeechAudio` (ai.md §7.1, ARCH §16.4 step 4). The request and result map field by
 // field (`EngineMedia` is core `ResolvedMedia`, so the media passes through unchanged). Engine
 // failures become typed `SpeechAudioFailure`s, never a raw `EngineFailure` or PlatformException:
@@ -14,7 +14,7 @@
 import 'dart:async';
 
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
-import 'package:dovo_transcription/dovo_transcription.dart';
+import 'package:dovo_ai/transcription.dart';
 
 /// Extracts speech audio through the engine (D-28).
 final class EngineSpeechAudioExtractor implements SpeechAudioExtractor {

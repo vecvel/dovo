@@ -9,7 +9,7 @@ Kotlin alike), and the test runs every rule against each tree and expects exactl
 | Fixture | Fires | Proves |
 |---|---|---|
 | `ok_v12_clean` | nothing | the planned manifests of the six new packages; `dart:io` and writes in `store/`, reads in `desktop/` and `actions/`; the Inbox as the App Group reader; `FileHandle(forWritingTo:)` in ExportOut; `openFileDescriptor(…, "r")`; `openOutputStream(uri)` with the default mode; PDF writes in `Tools/`; literal logs; kit components and forbidden names in comments and strings; flags read only in the flags files (and AIS-01's `DOVO_AI_STUDIO` read in `editor_availability.dart`); `OpenNetworkConsent.accepted(` in the consent sheet and its `factory` declaration in dovo_data; v1.0 library files outside the new directories; example apps, URLs in comments and the core photo store's `dart:io` |
-| `r16_ai_depends_on_flutter` | 16 (×3) | `flutter` and `dovo_editor_core` dependencies and a `package:flutter` import in `dovo_ai` |
+| `r16_ai_depends_on_flutter` | 16 (×2) | a `package:flutter` import in the `dovo_ai` core and a `flutter_test` import in its tests |
 | `r18_search_opens_socket` | 18 (×2) | `HttpClient()` and `WebSocket.connect` in search (the same names in a comment and a string pass) |
 | `r19_genkit_outside_genkit_package` | 19 (×3) | `dovo_features` depending on and importing `genkit`, and `package:http` in `dovo_ai_genkit` |
 | `r20_library_depends_on_flutter` | 20 (×3) | `flutter` and a `dovo_*` package other than `dovo_domain` in the manifest, and a `package:flutter` import |

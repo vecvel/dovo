@@ -7,8 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo/main.dart';
 import 'package:dovo_editor_engine_api/testing.dart' show FakeEditorEngine;
-import 'package:dovo_transcription/dovo_transcription.dart' show TranscriptionServiceImpl;
-import 'package:dovo_whisper/dovo_whisper.dart';
+import 'package:dovo_ai/transcription.dart' show TranscriptionServiceImpl;
+import 'package:dovo_ai/speech.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

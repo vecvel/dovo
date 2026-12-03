@@ -20,7 +20,7 @@ import 'package:dovo_editor/src/editor/timeline/track_menu_sheet.dart';
 import 'package:dovo_editor/src/app/editor_providers.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/store.dart' show MediaAvailability;
-import 'package:dovo_transcription/testing.dart';
+import 'package:dovo_ai/transcription_testing.dart';
 
 import '../support/support.dart';
 import 'overflow_fixtures.dart';

@@ -1,6 +1,6 @@
 // OWNER: INT-04
 //
-// `BackgroundLeaseProvider` (dovo_transcription port, D-28) over the engine's
+// `BackgroundLeaseProvider` (dovo_ai transcription port, D-28) over the engine's
 // `BackgroundWorkGuard` (`engine.background`: the Android FGS-hosted lease, the iOS background
 // task; ARCH §16.5). A guard that throws or refuses yields null (the job then runs without a
 // lease, as the port allows); release is idempotent and never throws.
@@ -9,7 +9,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
-import 'package:dovo_transcription/dovo_transcription.dart';
+import 'package:dovo_ai/transcription.dart';
 
 /// Background leases for transcription through the engine (D-28).
 final class EngineBackgroundLeaseProvider implements BackgroundLeaseProvider {
