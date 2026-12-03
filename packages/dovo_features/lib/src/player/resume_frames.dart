@@ -20,7 +20,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:dovo_data/domain.dart';
-import 'package:dovo_player/dovo_player.dart';
+import 'package:dovo_playback/dovo_playback.dart';
 import 'package:dovo_library/native.dart'
     show NativeThumbnailFormat, NativeThumbnailMode, ThumbnailGenerator;
 import 'package:flutter/foundation.dart';

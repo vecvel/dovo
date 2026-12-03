@@ -12,8 +12,8 @@ dependencies:
     sdk: flutter
   dovo_data:
     path: ../dovo_data
-  dovo_player:
-    path: ../dovo_player
+  dovo_playback:
+    path: ../dovo_playback
   media_kit: ^1.1.10
   media_kit_video: ^1.2.4
   path_provider: ^2.1.3

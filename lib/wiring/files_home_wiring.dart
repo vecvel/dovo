@@ -47,7 +47,7 @@ import 'dart:io';
 
 import 'package:dovo_data/data.dart' show AppStorage, LibraryRepository;
 import 'package:dovo_data/domain.dart' show MediaRef;
-import 'package:dovo_player/dovo_player.dart' show PigeonAvPlayerHost;
+import 'package:dovo_playback/dovo_playback.dart' show PigeonAvPlayerHost;
 import 'package:dovo_player_mpv/dovo_player_mpv.dart' show MpvFrameGrabber, MpvFrameGrabberSurface;
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/files_home.dart';
