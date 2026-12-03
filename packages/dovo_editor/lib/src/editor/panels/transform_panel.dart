@@ -28,7 +28,6 @@ import '../contracts/inspector_routes.dart';
 import '../editor_scope.dart';
 import '../inspector/inspector_header.dart';
 import '../inspector/inspector_rows.dart';
-import '../inspector/inspector_scroll_end.dart';
 import '../inspector/keyframe_toggle.dart';
 import '../state/editor_controller.dart';
 
@@ -205,7 +204,7 @@ class _TransformBody extends ConsumerWidget {
             ),
           ),
         ),
-        const InspectorScrollEnd(),
+        const DovoPanelScrollEnd(),
       ],
     );
   }

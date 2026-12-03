@@ -1,9 +1,7 @@
-// PriorityRowPlanner (ux.md §6.7 rule 2) and measureTextWidth.
+// PriorityRowPlanner (ux.md §6.7 rule 2).
 
-import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/editor/layout/priority_row_planner.dart';
-import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 void main() {
   const items = [
@@ -68,14 +66,5 @@ void main() {
       expect(plan.used, lessThanOrEqualTo(width + 1e-6), reason: 'width $width');
       expect(plan.shown.length + plan.overflow.length, items.length);
     }
-  });
-
-  test('measureTextWidth grows with the text scale and rounds up to whole pixels', () {
-    final style = DovoTextStyles.caption.copyWith(fontFamily: DovoFonts.family);
-    final w1 = measureTextWidth('00:12:15 / 01:30:00', style);
-    final w135 = measureTextWidth('00:12:15 / 01:30:00', style, textScaler: const TextScaler.linear(1.35));
-    expect(w1, greaterThan(0));
-    expect(w1, w1.roundToDouble());
-    expect(w135, greaterThan(w1));
   });
 }

@@ -20,11 +20,11 @@ import 'audio_rig.dart';
 
 Finder key(String k) => find.byKey(ValueKey<String>(k));
 
-Finder sliderRow(String k) => find.descendant(of: key(k), matching: find.byType(InspectorSliderRow));
+Finder sliderRow(String k) => find.descendant(of: key(k), matching: find.byType(DovoSliderRow));
 
 Finder slider(String k) => find.descendant(of: key(k), matching: find.byType(DovoSlider));
 
-InspectorSliderRow rowOf(WidgetTester tester, String k) => tester.widget<InspectorSliderRow>(sliderRow(k).first);
+DovoSliderRow rowOf(WidgetTester tester, String k) => tester.widget<DovoSliderRow>(sliderRow(k).first);
 
 Future<void> drag(WidgetTester tester, String k, double dx) async {
   await tester.ensureVisible(slider(k));

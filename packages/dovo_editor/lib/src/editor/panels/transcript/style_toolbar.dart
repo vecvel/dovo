@@ -25,7 +25,6 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import '../../../app/editor_providers.dart';
 import '../../../app/strings/rich_text_strings.dart';
 import '../../editor_scope.dart';
-import '../../inspector/color_field.dart';
 import '../../inspector/inspector_rows.dart' show InspectorEditSession;
 import '../../state/editor_controller.dart';
 import '../../text/font_catalog.dart' show fontCatalogProvider;
@@ -353,7 +352,7 @@ class StyleToolbarState extends ConsumerState<StyleToolbar> {
   Widget _colour(String key, String label, int argb, CueStyleOverride Function(int c) patch) {
     final s = _session(key);
     int pack(Color c) => (c.toARGB32() & 0x00FFFFFF) | 0xFF000000;
-    return ColorField(
+    return DovoColorField(
       key: StyleToolbarKeys.control(key),
       label: label,
       size: 28,

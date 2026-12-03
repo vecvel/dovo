@@ -23,10 +23,12 @@
 // * **Coalescing**: an `apply` with the same non-null `coalesceKey` as the newest entry, within
 //   `coalesceWindow` of that entry's last change and with nothing else recorded or undone in
 //   between, replaces that entry's `after` instead of pushing a new entry (typing).
-// * **Limits**: `HistoryPolicy` (200 entries / ≈ 48 MB), oldest evicted, the newest always kept.
+// * **Limits**: `UndoLimits` (200 entries / ≈ 48 MB), oldest evicted, the newest always kept.
+//   The entry stack is the shared undo history of package:dovo_data/history.dart.
 // * **Never throws** for command problems: exceptions inside a command become
 //   `InternalInconsistency` and leave the project unchanged.
 
+import 'package:dovo_data/history.dart';
 import 'package:meta/meta.dart';
 
 import '../ids/ids.dart';
@@ -84,11 +86,11 @@ final class EditSession {
   EditSession(
     EditProject initial, {
     IdGenerator? ids,
-    HistoryPolicy policy = const HistoryPolicy(),
+    UndoLimits policy = const UndoLimits(),
     EditPolicy editPolicy = const EditPolicy(),
     DateTime Function()? clock,
-  })  : historyPolicy = policy,
-        _committed = initial,
+  })  : _committed = initial,
+        _history = UndoHistory(limits: policy),
         _clock = clock ?? _utcNow,
         _ctx = EditContext(ids: ids, policy: editPolicy),
         _nextStamp = initialStampOf(initial.timeline);
@@ -105,19 +107,14 @@ final class EditSession {
   }
 
   /// History limits.
-  final HistoryPolicy historyPolicy;
+  UndoLimits get historyPolicy => _history.limits;
 
   final DateTime Function() _clock;
   EditContext _ctx;
   EditProject _committed;
   int _nextStamp;
-  final List<HistoryEntry> _entries = [];
-  int _cursor = 0;
-  int _bytes = 0;
+  final UndoHistory<HistoryEntry> _history;
   _Transaction? _tx;
-
-  /// The newest entry while it may still absorb a coalescing apply.
-  HistoryEntry? _coalesceTarget;
 
   // -----------------------------------------------------------------------------------------
   // State
@@ -131,22 +128,17 @@ final class EditSession {
   EditProject get committedProject => _committed;
 
   /// Undo/redo availability and labels.
-  HistoryStatus get history => HistoryStatus(
-        position: _cursor,
-        length: _entries.length,
-        undoLabel: _cursor > 0 ? _entries[_cursor - 1].label : null,
-        redoLabel: _cursor < _entries.length ? _entries[_cursor].label : null,
-      );
+  UndoStatus get history => _history.status;
 
   /// The kept entries, oldest first (entries `[0, history.position)` are applied).
-  List<HistoryEntry> get entries => List.unmodifiable(_entries);
+  List<HistoryEntry> get entries => _history.entries;
 
   /// Approximate bytes held by the kept entries.
-  int get historyBytes => _bytes;
+  int get historyBytes => _history.approxBytes;
 
   /// Labels of the newest [max] entries, newest first (redoable ones included; compare the index
   /// with `history.length - history.position` to mark the current position).
-  List<String> recentLabels(int max) => [for (final e in _entries.reversed.take(max < 0 ? 0 : max)) e.label];
+  List<String> recentLabels(int max) => _history.recentLabels(max);
 
   /// The open transaction, if any.
   SessionTransaction? get transaction => _tx;
@@ -180,14 +172,6 @@ final class EditSession {
     final out = _run(_committed, command, now, stamp: _nextStamp);
     if (!out.changed) return _withProject(out, _committed);
     _nextStamp++;
-    final top = _coalesceTarget;
-    final merge = coalesceKey != null &&
-        top != null &&
-        top.coalesceKey == coalesceKey &&
-        _cursor == _entries.length &&
-        identical(_entries.last, top) &&
-        !now.difference(top.at).isNegative &&
-        now.difference(top.at) <= coalesceWindow;
     return _record(
       label: command.label,
       result: out.project,
@@ -195,7 +179,7 @@ final class EditSession {
       now: now,
       delta: _poolDeltaOf(_committed.pool, out.project.pool),
       coalesceKey: coalesceKey,
-      merge: merge,
+      merge: _history.coalescesWith(coalesceKey, now, coalesceWindow),
     );
   }
 
@@ -231,33 +215,20 @@ final class EditSession {
   /// open transaction first.
   HistoryStep? jump(int steps) {
     _cancelTransaction();
-    final target = (_cursor + steps).clamp(0, _entries.length);
-    if (target == _cursor) return null;
+    final passed = _history.jump(steps);
+    if (passed.isEmpty) return null;
     final now = _clock();
+    final undo = steps < 0;
     var pool = _committed.pool;
     final labels = <String>[];
     final affected = <ItemId>{};
-    final Timeline snapshot;
-    final HistoryDirection direction;
-    if (target < _cursor) {
-      direction = HistoryDirection.undo;
-      for (var i = _cursor - 1; i >= target; i--) {
-        final e = _entries[i];
-        labels.add(e.label);
-        affected.addAll(e.affected);
-        pool = _applyValues(pool, e.poolDelta?.before);
-      }
-      snapshot = _entries[target].before;
-    } else {
-      direction = HistoryDirection.redo;
-      for (var i = _cursor; i < target; i++) {
-        final e = _entries[i];
-        labels.add(e.label);
-        affected.addAll(e.affected);
-        pool = _applyValues(pool, e.poolDelta?.after);
-      }
-      snapshot = _entries[target - 1].after;
+    for (final e in passed) {
+      labels.add(e.label);
+      affected.addAll(e.affected);
+      pool = _applyValues(pool, undo ? e.poolDelta?.before : e.poolDelta?.after);
     }
+    final snapshot = undo ? passed.last.before : passed.last.after;
+    final direction = undo ? HistoryDirection.undo : HistoryDirection.redo;
     final previous = _committed.timeline;
     final timeline = snapshot.copyWith(revision: _nextStamp++);
     _committed = _committed.copyWith(
@@ -266,8 +237,6 @@ final class EditSession {
       meta: _committed.meta.copyWith(updatedAt: now),
       docRevision: _committed.docRevision + 1,
     );
-    _cursor = target;
-    _coalesceTarget = null;
     final index = _committed.index;
     final still = {for (final id in affected) if (index.locate(id) != null) id};
     return HistoryStep(
@@ -415,7 +384,8 @@ final class EditSession {
       ..addTimeline(project.timeline)
       ..addTimeline(_committed.timeline);
     final extra = <MediaAsset>[];
-    for (final e in _entries) {
+    for (var i = 0; i < _history.length; i++) {
+      final e = _history[i];
       c
         ..addTimeline(e.before)
         ..addTimeline(e.after);
@@ -470,7 +440,7 @@ final class EditSession {
       docRevision: before.docRevision + 1,
     );
     if (merge) {
-      final top = _entries.last;
+      final top = _history[_history.length - 1];
       final merged = HistoryEntry(
         label: top.label,
         before: top.before,
@@ -482,14 +452,9 @@ final class EditSession {
         selection: out.selection ?? top.selection,
         coalesceKey: coalesceKey,
       );
-      _bytes += merged.approxBytes - top.approxBytes;
-      _entries[_entries.length - 1] = merged;
-      _coalesceTarget = merged;
+      _history.merge(merged);
     } else {
-      for (var i = _entries.length - 1; i >= _cursor; i--) {
-        _bytes -= _entries.removeLast().approxBytes;
-      }
-      final entry = HistoryEntry(
+      _history.push(HistoryEntry(
         label: label,
         before: before.timeline,
         after: result.timeline,
@@ -499,21 +464,9 @@ final class EditSession {
         affected: out.affected,
         selection: out.selection,
         coalesceKey: coalesceKey,
-      );
-      _entries.add(entry);
-      _bytes += entry.approxBytes;
-      _evict();
-      _cursor = _entries.length;
-      _coalesceTarget = coalesceKey == null ? null : entry;
+      ));
     }
     return _withProject(out, _committed);
-  }
-
-  void _evict() {
-    while (_entries.length > 1 &&
-        (_entries.length > historyPolicy.maxEntries || _bytes > historyPolicy.maxApproxBytes)) {
-      _bytes -= _entries.removeAt(0).approxBytes;
-    }
   }
 
   static EditOutcome _withProject(EditOutcome o, EditProject p) => identical(o.project, p)

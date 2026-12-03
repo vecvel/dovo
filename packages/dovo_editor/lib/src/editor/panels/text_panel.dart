@@ -39,7 +39,6 @@ import '../contracts/content_text.dart';
 import '../contracts/inspector_routes.dart';
 import '../editor_scope.dart';
 import '../inspector/inspector_rows.dart';
-import '../inspector/inspector_scroll_end.dart';
 import '../layout/editor_layout_scope.dart';
 import '../state/editor_controller.dart';
 import '../state/transport_controller.dart';
@@ -377,7 +376,7 @@ class _TextPanelState extends ConsumerState<TextPanel> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
           ),
         ),
-        const InspectorScrollEnd(),
+        const DovoPanelScrollEnd(),
       ],
     );
   }
@@ -430,7 +429,7 @@ class _TextPanelState extends ConsumerState<TextPanel> {
         onChanged: _onTyped,
       ),
       const SizedBox(height: DovoSpacing.sm),
-      InspectorNumberRow(
+      DovoNumberRow(
         key: const ValueKey<String>('text.duration'),
         label: TextStrings.duration,
         value: TextPanelModel.seconds(item.duration),
@@ -492,7 +491,7 @@ class _TextPanelState extends ConsumerState<TextPanel> {
         property: PropertyKeys.opacity,
         label: TextStrings.opacity,
       ),
-      InspectorChoiceRow<TextAlignH>(
+      DovoChoiceRow<TextAlignH>(
         key: const ValueKey<String>('text.align'),
         label: TextStrings.alignment,
         value: style.align,
@@ -680,7 +679,7 @@ class _TextPanelState extends ConsumerState<TextPanel> {
         ],
       ),
       if (kind == TextAnimKind.slide)
-        InspectorChoiceRow<TextSlideDirection>(
+        DovoChoiceRow<TextSlideDirection>(
           key: ValueKey<String>('text.anim.$side.direction'),
           label: TextStrings.direction,
           value: direction,
@@ -695,7 +694,7 @@ class _TextPanelState extends ConsumerState<TextPanel> {
           },
         ),
       if (kind != TextAnimKind.none)
-        InspectorSliderRow(
+        DovoSliderRow(
           key: ValueKey<String>('text.anim.$side.duration'),
           label: TextStrings.animDuration,
           value: _live[sessionKey] ?? TextPanelModel.seconds(duration).clamp(0.1, 2.0),
@@ -732,7 +731,7 @@ class _TextPanelState extends ConsumerState<TextPanel> {
   }) {
     final session = _session(key, TextStrings.historyStyle);
     double clamp(double v) => property.clamp(v);
-    return InspectorSliderRow(
+    return DovoSliderRow(
       key: ValueKey<String>('text.$key'),
       label: label,
       value: _live[key] ?? value.clamp(property.min, property.max).toDouble(),
@@ -758,7 +757,7 @@ class _TextPanelState extends ConsumerState<TextPanel> {
 
   Widget _toggle(String key, String label, bool value, bool ready, EditCommand Function(bool v) command) => KeyedSubtree(
         key: ValueKey<String>('text.$key'),
-        child: InspectorToggleRow(
+        child: DovoToggleRow(
           label: label,
           value: value,
           onChanged: ready ? (v) => _apply(command(v)) : null,
@@ -768,7 +767,7 @@ class _TextPanelState extends ConsumerState<TextPanel> {
   Widget _color(String key, String label, int argb, bool ready, EditCommand Function(int c) command) {
     final session = _session(key, TextStrings.historyStyle);
     final shown = _liveColorKey == key && _liveColor != null ? _liveColor! : Color(argb);
-    return InspectorColorRow(
+    return DovoColorRow(
       key: ValueKey<String>('text.$key'),
       label: label,
       color: shown,

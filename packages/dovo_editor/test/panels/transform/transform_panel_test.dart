@@ -7,7 +7,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/editor/contracts/inspector_routes.dart';
 import 'package:dovo_editor/src/editor/inspector/inspector_header.dart';
-import 'package:dovo_editor/src/editor/inspector/inspector_rows.dart';
 import 'package:dovo_editor/src/editor/inspector/keyframe_toggle.dart';
 import 'package:dovo_editor/src/editor/panels/transform_panel.dart';
 import 'package:dovo_editor_core/model.dart';
@@ -16,7 +15,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import '../../support/support.dart';
 import 'transform_rig.dart';
 
-Finder row(String label) => find.widgetWithText(InspectorSliderRow, label);
+Finder row(String label) => find.widgetWithText(DovoSliderRow, label);
 
 Finder slider(String label) => find.descendant(of: row(label), matching: find.byType(DovoSlider));
 
@@ -60,7 +59,7 @@ void main() {
   group('rows (ux.md §10.2)', () {
     testWidgets('position, scale, rotation and opacity rows come from the metadata with keyframe toggles', (tester) async {
       await pumpTransform(tester);
-      final rows = {for (final r in tester.widgetList<InspectorSliderRow>(find.byType(InspectorSliderRow))) r.label: r};
+      final rows = {for (final r in tester.widgetList<DovoSliderRow>(find.byType(DovoSliderRow))) r.label: r};
       expect(rows.keys, containsAll(['Position X', 'Position Y', 'Scale', 'Rotation', 'Opacity']));
       expect((rows['Position X']!.min, rows['Position X']!.max, rows['Position X']!.displayScale), (-2, 2, 100));
       expect((rows['Scale']!.min, rows['Scale']!.max, rows['Scale']!.defaultValue), (0.01, 8, 1));
@@ -70,7 +69,7 @@ void main() {
         expect(find.descendant(of: row(label), matching: find.byType(PropertyKeyframeToggle)), findsOneWidget, reason: label);
       }
       expect(find.byType(FlipRow), findsOneWidget);
-      expect(find.widgetWithText(InspectorChoiceRow<Object?>, 'Fit').first, findsOneWidget);
+      expect(find.widgetWithText(DovoChoiceRow<Object?>, 'Fit').first, findsOneWidget);
       expect(find.byKey(const ValueKey<String>('transform.crop')), findsOneWidget);
       expect(find.byKey(const ValueKey<String>('transform.reset')), findsOneWidget);
       expect(find.descendant(of: find.byType(InspectorHeader), matching: find.text('Transform')), findsOneWidget);
@@ -80,7 +79,7 @@ void main() {
       await pumpTransform(tester, item: Ids.text);
       expect(row('Scale'), findsOneWidget);
       expect(find.byType(FlipRow), findsNothing);
-      expect(find.widgetWithText(InspectorChoiceRow<Object?>, 'Fit'), findsNothing);
+      expect(find.widgetWithText(DovoChoiceRow<Object?>, 'Fit'), findsNothing);
       expect(find.byKey(const ValueKey<String>('transform.crop')), findsNothing);
     });
   });
@@ -130,13 +129,13 @@ void main() {
 
     testWidgets('fit segments set the fit mode', (tester) async {
       final rig = await pumpTransform(tester);
-      final fill = find.descendant(of: find.widgetWithText(InspectorChoiceRow<Object?>, 'Fit').first, matching: find.text('Fill'));
+      final fill = find.descendant(of: find.widgetWithText(DovoChoiceRow<Object?>, 'Fit').first, matching: find.text('Fill'));
       await tester.ensureVisible(fill);
       await tester.pump();
       await tester.tap(fill);
       await tester.pump();
       expect(rig.visual(Ids.a).fit, FitMode.fill);
-      final stretch = find.descendant(of: find.widgetWithText(InspectorChoiceRow<Object?>, 'Fit').first, matching: find.text('Stretch'));
+      final stretch = find.descendant(of: find.widgetWithText(DovoChoiceRow<Object?>, 'Fit').first, matching: find.text('Stretch'));
       await tester.tap(stretch);
       await tester.pump();
       expect(rig.visual(Ids.a).fit, FitMode.stretch);

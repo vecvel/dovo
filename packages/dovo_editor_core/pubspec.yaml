@@ -6,13 +6,16 @@ publish_to: 'none'
 environment:
   sdk: '>=3.5.0 <4.0.0'
 
-# ARCH §4.2 rule 2: exactly these runtime dependencies. No package:flutter, no dovo_* packages.
+# ARCH §4.2 rule 2: exactly these runtime dependencies. No package:flutter; of the dovo_* packages
+# only dovo_data, and only its pure history barrel (package:dovo_data/history.dart).
 dependencies:
   characters: ^1.3.0
   collection: ^1.18.0
   crypto: ^3.0.3
   meta: ^1.11.0
   path: ^1.9.0
+  dovo_data:
+    path: ../dovo_data
 
 dev_dependencies:
   json_schema: ^5.2.0

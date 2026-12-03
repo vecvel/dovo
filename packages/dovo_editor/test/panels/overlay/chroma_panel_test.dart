@@ -9,7 +9,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/editor/contracts/inspector_routes.dart';
 import 'package:dovo_editor/src/editor/inspector/inspector_header.dart';
-import 'package:dovo_editor/src/editor/inspector/inspector_rows.dart';
 import 'package:dovo_editor/src/editor/panels/chroma_panel.dart';
 import 'package:dovo_editor/src/editor/preview/crop_overlay.dart';
 import 'package:dovo_editor_core/model.dart';
@@ -36,7 +35,7 @@ Future<OverlayRig> _pumpChroma(
 ChromaPanelState _panel(WidgetTester tester) => tester.state<ChromaPanelState>(find.byType(ChromaPanel));
 
 Finder _slider(String label) =>
-    find.descendant(of: find.widgetWithText(InspectorSliderRow, label), matching: find.byType(DovoSlider));
+    find.descendant(of: find.widgetWithText(DovoSliderRow, label), matching: find.byType(DovoSlider));
 
 DovoSwitchRow _switch(WidgetTester tester, String key) =>
     tester.widget<DovoSwitchRow>(find.descendant(of: find.byKey(ValueKey<String>(key)), matching: find.byType(DovoSwitchRow)));
@@ -61,7 +60,7 @@ void main() {
       expect(_switch(tester, 'chroma.enabled').value, isFalse);
       expect(find.text('#00B140'), findsOneWidget);
       for (final (label, value) in [('Similarity', '40%'), ('Smoothness', '10%'), ('Spill reduction', '30%')]) {
-        expect(find.descendant(of: find.widgetWithText(InspectorSliderRow, label), matching: find.text(value)), findsOneWidget, reason: label);
+        expect(find.descendant(of: find.widgetWithText(DovoSliderRow, label), matching: find.text(value)), findsOneWidget, reason: label);
       }
       expect(_switch(tester, 'chroma.matte').onChanged, isNull);
       expect(find.text('Turn on chroma key to see the matte'), findsOneWidget);

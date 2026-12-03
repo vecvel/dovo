@@ -6,7 +6,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:dovo_editor/src/editor/inspector/color_field.dart';
 import 'package:dovo_editor/src/editor/inspector/inspector_rows.dart';
 import 'package:dovo_editor/src/editor/inspector/keyframe_toggle.dart';
 import 'package:dovo_editor/src/editor/layout/editor_layout.dart';
@@ -55,7 +54,7 @@ Widget rowsSheet(RigItems items) => ColoredBox(
 Future<InspectorRig> pumpRows(WidgetTester tester, {EditorSurface surface = SurfaceMatrix.phone}) =>
     InspectorRig.pumpWith(tester, (items) => rowsSheet(items), surface: surface);
 
-Finder row(String label) => find.widgetWithText(InspectorSliderRow, label);
+Finder row(String label) => find.widgetWithText(DovoSliderRow, label);
 
 Finder slider(String label) => find.descendant(of: row(label), matching: find.byType(DovoSlider));
 
@@ -72,11 +71,11 @@ void main() {
   group('generated from PropertyKey metadata', () {
     testWidgets('each value kind gets its row; keys that do not apply or have their own editor are left out', (tester) async {
       await pumpRows(tester);
-      expect(tester.widgetList<InspectorSliderRow>(find.byType(InspectorSliderRow)).map((r) => r.label),
+      expect(tester.widgetList<DovoSliderRow>(find.byType(DovoSliderRow)).map((r) => r.label),
           ['Position X', 'Position Y', 'Scale', 'Rotation', 'Opacity']);
-      expect(find.widgetWithText(InspectorToggleRow, 'Bold'), findsOneWidget);
-      expect(find.byType(InspectorChoiceRow<Object?>), findsOneWidget);
-      expect(find.widgetWithText(InspectorColorRow, 'Colour'), findsOneWidget);
+      expect(find.widgetWithText(DovoToggleRow, 'Bold'), findsOneWidget);
+      expect(find.byType(DovoChoiceRow<Object?>), findsOneWidget);
+      expect(find.widgetWithText(DovoColorRow, 'Colour'), findsOneWidget);
       expect(find.text('Fit'), findsNothing);
       expect(find.text('Volume'), findsNothing);
       expect(find.text('Font'), findsNothing);
@@ -85,10 +84,10 @@ void main() {
 
     testWidgets('range, default, unit and display scale come from the metadata', (tester) async {
       await pumpRows(tester);
-      final opacity = tester.widget<InspectorSliderRow>(row('Opacity'));
+      final opacity = tester.widget<DovoSliderRow>(row('Opacity'));
       expect((opacity.min, opacity.max, opacity.defaultValue, opacity.unit, opacity.displayScale), (0, 1, 1, '%', 100));
       expect(find.descendant(of: row('Opacity'), matching: find.text('100%')), findsOneWidget);
-      final rotation = tester.widget<InspectorSliderRow>(row('Rotation'));
+      final rotation = tester.widget<DovoSliderRow>(row('Rotation'));
       expect((rotation.min, rotation.max, rotation.unit), (-360, 360, '°'));
       expect(find.descendant(of: row('Rotation'), matching: find.text('0°')), findsOneWidget);
       // Bipolar ranges fill from 0.
@@ -96,17 +95,17 @@ void main() {
       expect(tester.widget<DovoSlider>(slider('Opacity')).origin, isNull);
       // Keyframable rows carry a toggle; switches and colours do not.
       expect(find.descendant(of: row('Opacity'), matching: find.byType(PropertyKeyframeToggle)), findsOneWidget);
-      expect(find.descendant(of: find.byType(InspectorToggleRow), matching: find.byType(PropertyKeyframeToggle)), findsNothing);
+      expect(find.descendant(of: find.byType(DovoToggleRow), matching: find.byType(PropertyKeyframeToggle)), findsNothing);
     });
 
     test('formatting', () {
-      expect(InspectorRows.digitsFor(1), 0);
-      expect(InspectorRows.digitsFor(0.1), 1);
-      expect(InspectorRows.digitsFor(0.25), 2);
-      expect(InspectorRows.format(0.456, displayScale: 100, unit: '%'), '46%');
-      expect(InspectorRows.format(-12, unit: '°'), '-12°');
-      expect(InspectorRows.format(1500000, displayScale: 1e-6, fractionDigits: 1, unit: 's'), '1.5 s');
-      expect(InspectorRows.format(-0.0001, displayScale: 100, unit: '%'), '0%');
+      expect(DovoValueFormat.digitsFor(1), 0);
+      expect(DovoValueFormat.digitsFor(0.1), 1);
+      expect(DovoValueFormat.digitsFor(0.25), 2);
+      expect(DovoValueFormat.format(0.456, displayScale: 100, unit: '%'), '46%');
+      expect(DovoValueFormat.format(-12, unit: '°'), '-12°');
+      expect(DovoValueFormat.format(1500000, displayScale: 1e-6, fractionDigits: 1, unit: 's'), '1.5 s');
+      expect(DovoValueFormat.format(-0.0001, displayScale: 100, unit: '%'), '0%');
     });
   });
 
@@ -192,8 +191,8 @@ void main() {
     testWidgets('switches and choices apply one command each', (tester) async {
       final rig = await pumpRows(tester);
       final before = rig.state.history.position;
-      await tester.ensureVisible(find.widgetWithText(InspectorToggleRow, 'Bold'));
-      await tester.tap(find.widgetWithText(InspectorToggleRow, 'Bold'));
+      await tester.ensureVisible(find.widgetWithText(DovoToggleRow, 'Bold'));
+      await tester.tap(find.widgetWithText(DovoToggleRow, 'Bold'));
       await tester.pump();
       expect(textA(rig).style.bold, isTrue);
       await tester.ensureVisible(find.text('Right'));
@@ -206,8 +205,8 @@ void main() {
     testWidgets('a colour gesture in the picker sheet is one entry', (tester) async {
       final rig = await pumpRows(tester);
       final before = rig.state.history.position;
-      await tester.ensureVisible(find.byType(ColorField));
-      await tester.tap(find.byType(ColorField));
+      await tester.ensureVisible(find.byType(DovoColorField));
+      await tester.tap(find.byType(DovoColorField));
       await tester.pumpAndSettle();
       expect(find.byType(DovoColorPicker), findsOneWidget);
       final picker = tester.widget<DovoColorPicker>(find.byType(DovoColorPicker));

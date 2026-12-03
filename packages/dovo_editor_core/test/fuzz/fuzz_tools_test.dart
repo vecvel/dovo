@@ -114,7 +114,7 @@ void main() {
 
   test('FuzzConfig, FuzzFailure and fixtures round-trip through JSON', () {
     const config = FuzzConfig(
-      history: HistoryPolicy(maxEntries: 7, maxApproxBytes: 9000),
+      history: UndoLimits(maxEntries: 7, maxApproxBytes: 9000),
       policy: EditPolicy(overlap: OverlapPolicy.reject, maxItems: 120),
     );
     final back = FuzzConfig.fromJson(jsonDecode(jsonEncode(config.toJson())) as Map<String, Object?>);

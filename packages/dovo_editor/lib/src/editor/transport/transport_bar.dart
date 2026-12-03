@@ -18,7 +18,7 @@
 // * At ladder step 4 of the layout (`transportInTopBar`) the bar sits in the top bar's title slot
 //   and shows play/pause and the compact time only.
 // * Tap targets: every button and the readout answer taps and screen readers over at
-//   least 44×44 through `ExpandedHitArea`, also when the bar is 40 px tall (compact landscape,
+//   least 44×44 through `DovoExpandedHitArea`, also when the bar is 40 px tall (compact landscape,
 //   568×320), without growing the bar.
 // * Rebuilds (ux.md §16.6): the bar rebuilds when the project's duration or frame rate, the edit
 //   modes, the preview quality or the editor phase change, never per playback frame. Per frame only
@@ -37,7 +37,6 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../app/editor_providers.dart';
 import '../../debug/rebuild_counters.dart';
-import '../a11y/expanded_hit_area.dart';
 import '../actions/editor_action_registry.dart';
 import '../actions/shortcuts_sheet.dart';
 import '../contracts/contracts.dart';
@@ -292,7 +291,7 @@ class _PlayButton extends StatelessWidget {
       valueListenable: transport.playing,
       builder: (context, playing, _) {
         final label = playing ? TransportStrings.pause : TransportStrings.play;
-        return ExpandedHitArea(
+        return DovoExpandedHitArea(
           child: DovoIconButton(
             icon: playing ? DovoIcons.pause : DovoIcons.play,
             iconSize: 28,
@@ -320,7 +319,7 @@ class _ActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final runnable = enabled && spec.isEnabled(ctx);
-    return ExpandedHitArea(
+    return DovoExpandedHitArea(
       child: DovoIconButton(
         icon: spec.icon,
         iconSize: 22,
@@ -379,7 +378,7 @@ class _StepButtonState extends State<_StepButton> {
   Widget build(BuildContext context) {
     final back = widget.direction < 0;
     final label = back ? TransportStrings.previousFrame : TransportStrings.nextFrame;
-    return ExpandedHitArea(
+    return DovoExpandedHitArea(
       child: Listener(
         onPointerDown: _pointerDown,
         onPointerUp: _pointerEnd,
@@ -438,7 +437,7 @@ class _TimecodeButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // The pressable names the readout; the text adds only its value, so the label is read once.
-    return ExpandedHitArea(
+    return DovoExpandedHitArea(
       child: DovoPressable(
         enabled: enabled,
         onTap: enabled ? () => unawaited(_enterTime(context)) : null,
@@ -492,7 +491,7 @@ class _QualityMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ExpandedHitArea(
+    return DovoExpandedHitArea(
         child: DovoMenuIconTrigger(
       icon: DovoIcons.qualityHd,
       iconSize: 22,
@@ -557,7 +556,7 @@ class _MoreMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ExpandedHitArea(
+    return DovoExpandedHitArea(
         child: DovoMenuIconTrigger(
       icon: DovoIcons.more,
       iconSize: 22,

@@ -34,7 +34,6 @@ import '../../app/strings/transition_strings.dart';
 import '../contracts/inspector_routes.dart';
 import '../editor_scope.dart';
 import '../inspector/inspector_rows.dart';
-import '../inspector/inspector_scroll_end.dart';
 import '../state/transport_controller.dart';
 import 'transform_panel.dart' show PanelNotice;
 
@@ -458,7 +457,7 @@ class _TransitionsPanelState extends ConsumerState<TransitionsPanel> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
           ),
         ),
-        const InspectorScrollEnd(),
+        const DovoPanelScrollEnd(),
       ],
     );
   }
@@ -472,7 +471,7 @@ class _TransitionsPanelState extends ConsumerState<TransitionsPanel> {
     final directions = TransitionSpec.directionsOf(current.kind);
     return [
       const SizedBox(height: DovoSpacing.sm),
-      InspectorSliderRow(
+      DovoSliderRow(
         key: const ValueKey<String>('transitions.duration'),
         label: TransitionStrings.duration,
         value: shown,
@@ -496,7 +495,7 @@ class _TransitionsPanelState extends ConsumerState<TransitionsPanel> {
       if (TransitionPanelModel.isLimited(limit, rate))
         const PanelNotice(TransitionStrings.limited, key: ValueKey<String>('transitions.limited'), color: DovoColors.textSecondary),
       if (directions.isNotEmpty)
-        InspectorChoiceRow<TransitionDirection>(
+        DovoChoiceRow<TransitionDirection>(
           key: const ValueKey<String>('transitions.direction'),
           label: TransitionStrings.direction,
           value: current.direction ?? directions.first,

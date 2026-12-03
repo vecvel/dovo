@@ -29,7 +29,7 @@ bool selected(WidgetTester tester, TransitionKind? kind) => tester.widget<DovoCh
 
 bool enabled(WidgetTester tester, TransitionKind? kind) => tester.widget<DovoChoiceChip>(tile(kind)).enabled;
 
-InspectorSliderRow durationRow(WidgetTester tester) => tester.widget<InspectorSliderRow>(key('transitions.duration'));
+DovoSliderRow durationRow(WidgetTester tester) => tester.widget<DovoSliderRow>(key('transitions.duration'));
 
 /// Scrolls [finder] into view and taps it.
 Future<void> tap(WidgetTester tester, Finder finder) async {
@@ -180,7 +180,7 @@ void main() {
         final rig = await TransitionsRig.pump(tester);
         await tap(tester, tile(kind));
         final directions = TransitionSpec.directionsOf(kind);
-        expect(tester.widget<InspectorChoiceRow<TransitionDirection>>(key('transitions.direction')).options.map((o) => o.value), directions);
+        expect(tester.widget<DovoChoiceRow<TransitionDirection>>(key('transitions.direction')).options.map((o) => o.value), directions);
         for (final d in [...directions.skip(1), directions.first]) {
           final before = rig.entries;
           await tapDirection(tester, d);

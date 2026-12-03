@@ -14,6 +14,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  dovo_data:
+    path: ../dovo_data
   dovo_library:
     path: ../dovo_library
   dovo_ui_kit:

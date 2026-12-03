@@ -3,7 +3,7 @@
 // undo, Project sheet › Edit history).
 //
 // * Rows come from the session's history entries (`EditorSession.historyEntries`) and the cursor
-//   (`HistoryStatus.position`): entries at or after the cursor were undone (dimmed, "Undone · tap
+//   (`UndoStatus.position`): entries at or after the cursor were undone (dimmed, "Undone · tap
 //   to redo"); the entry just before the cursor is the current state (marked and selected).
 // * When every kept entry fits, a last row "Start" stands for the state before them.
 // * Tapping a row moves to that point with ONE controller call, `EditorController.jumpHistory(n)`,

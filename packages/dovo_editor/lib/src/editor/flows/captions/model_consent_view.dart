@@ -10,7 +10,6 @@ import 'package:dovo_ai/transcription.dart' show ConsentDisclosure, UserConsent;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../../app/strings/captions_strings.dart';
-import '../flow_text.dart';
 
 /// Step 2 of 2: "Download the speech model?".
 class ModelConsentView extends StatelessWidget {
@@ -67,10 +66,10 @@ class ModelConsentView extends StatelessWidget {
         const SizedBox(height: DovoSpacing.sm),
         Semantics(
           header: true,
-          child: Text(corrupt ? CaptionsStrings.consentTitleCorrupt : CaptionsStrings.consentTitle, style: FlowText.headline),
+          child: Text(corrupt ? CaptionsStrings.consentTitleCorrupt : CaptionsStrings.consentTitle, style: DovoFlowText.headline),
         ),
         const SizedBox(height: DovoSpacing.sm),
-        Text(CaptionsStrings.consentBody(d), style: FlowText.body),
+        Text(CaptionsStrings.consentBody(d), style: DovoFlowText.body),
         const SizedBox(height: DovoSpacing.md),
         _Details(disclosure: d),
         if (space != null) ...[
@@ -81,7 +80,7 @@ class ModelConsentView extends StatelessWidget {
             children: [
               const DovoIcon(DovoIcons.warning, size: 18, color: DovoColors.warning),
               const SizedBox(width: DovoSpacing.sm),
-              Expanded(child: Text(CaptionsStrings.notEnoughSpace(space), style: FlowText.body)),
+              Expanded(child: Text(CaptionsStrings.notEnoughSpace(space), style: DovoFlowText.body)),
             ],
           ),
         ],
@@ -135,7 +134,7 @@ class _Details extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(CaptionsStrings.details, style: FlowText.section),
+          Text(CaptionsStrings.details, style: DovoFlowText.section),
           const SizedBox(height: DovoSpacing.xs),
           _Row(label: CaptionsStrings.fileLabel, value: CaptionsStrings.fileValue(d)),
           _Row(label: CaptionsStrings.sizeLabel, value: CaptionsStrings.sizeValue(d), spoken: '${d.totalBytes} bytes'),
@@ -164,8 +163,8 @@ class _Row extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: FlowText.caption),
-              Text(value, style: mono ? FlowText.body.copyWith(fontSize: 12, letterSpacing: 0.2) : FlowText.body),
+              Text(label, style: DovoFlowText.caption),
+              Text(value, style: mono ? DovoFlowText.body.copyWith(fontSize: 12, letterSpacing: 0.2) : DovoFlowText.body),
             ],
           ),
         ),

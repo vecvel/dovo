@@ -5,14 +5,14 @@
 //   drag ghosts and panel-local UI live outside it (ux.md §16.2).
 // * `project` is the committed project, or the transaction's working copy while a gesture is
 //   open (`inTransaction`); transaction emissions are coalesced to one per frame (UX-08 controller).
-// * `HistoryStatus` is core's (re-exported) so the UI and the session agree on labels.
+// * `UndoStatus` is core's (re-exported) so the UI and the session agree on labels.
 // * EditorFailure subtypes are named exactly as ARCH §19. `MediaUnavailable` shares its name with
 //   the core rejection: a file that needs both imports `package:dovo_editor_core/ops.dart` with a
 //   prefix or `hide MediaUnavailable`.
 
 import 'package:flutter/foundation.dart';
 import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_core/ops.dart' show GapRef, HistoryStatus;
+import 'package:dovo_editor_core/ops.dart' show GapRef, UndoStatus;
 import 'package:dovo_editor_core/store.dart' show StoreFailure, StoreFailureKind;
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart'
     show EngineErrorCode, EngineFailure, MediaAccessFailure, PreviewQuality;
@@ -21,7 +21,7 @@ import 'package:dovo_ai/transcription.dart' show ModelDownloadFailure, ModelDown
 import '../contracts/contracts.dart';
 import '../timeline/timeline_metrics.dart' show LaneHeightPreset;
 
-export 'package:dovo_editor_core/ops.dart' show HistoryStatus;
+export 'package:dovo_editor_core/ops.dart' show UndoStatus;
 
 /// Lifecycle phase of an editor session (ux.md §16.2).
 enum EditorPhase {
@@ -764,7 +764,7 @@ class EditorState {
     this.failure,
     this.project,
     this.inTransaction = false,
-    this.history = HistoryStatus.empty,
+    this.history = UndoStatus.empty,
     this.save = SaveStatus.clean,
     this.selection = EditorSelection.empty,
     this.tool,
@@ -781,7 +781,7 @@ class EditorState {
         failure = null,
         project = null,
         inTransaction = false,
-        history = HistoryStatus.empty,
+        history = UndoStatus.empty,
         save = SaveStatus.clean,
         selection = EditorSelection.empty,
         tool = null,
@@ -804,7 +804,7 @@ class EditorState {
   final bool inTransaction;
 
   /// Undo/redo availability and labels.
-  final HistoryStatus history;
+  final UndoStatus history;
 
   /// Save status.
   final SaveStatus save;
@@ -840,7 +840,7 @@ class EditorState {
     Object? failure = _keep,
     Object? project = _keep,
     bool? inTransaction,
-    HistoryStatus? history,
+    UndoStatus? history,
     SaveStatus? save,
     EditorSelection? selection,
     Object? tool = _keep,

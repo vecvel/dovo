@@ -15,7 +15,6 @@ import 'package:dovo_editor/src/editor/layout/editor_shell_strings.dart';
 import 'package:dovo_editor/src/editor/layout/editor_top_bar.dart';
 import 'package:dovo_editor/src/editor/toolbar/tool_grid.dart';
 import 'package:dovo_editor/src/editor/toolbar/tool_rail.dart';
-import 'package:dovo_editor/src/editor/toolbar/tool_tile.dart';
 import 'package:dovo_editor/src/editor/toolbar/toolbar_strings.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
@@ -45,7 +44,7 @@ bool _shown(WidgetTester tester, String tip) {
 }
 
 String _tipOf(WidgetTester tester, String key) {
-  final data = tester.widget<ToolTile>(tile(key)).data;
+  final data = tester.widget<DovoToolTile>(tile(key)).data;
   return data.tooltip ?? data.label;
 }
 
@@ -122,7 +121,7 @@ void main() {
             await tester.pump();
             final t = find.descendant(of: owner, matching: tile(key));
             expect(t, findsOneWidget, reason: key);
-            final data = tester.widget<ToolTile>(t).data;
+            final data = tester.widget<DovoToolTile>(t).data;
             final label = find.descendant(of: t, matching: find.text(data.label));
             expect(label, findsOneWidget, reason: '$key shows its label');
             final text = tester.widget<Text>(label);
@@ -138,8 +137,8 @@ void main() {
             expect(paragraph.size.width + 0.01, greaterThanOrEqualTo(paragraph.getMaxIntrinsicWidth(double.infinity)), reason: key);
             // Never smaller than the label's nominal size at 1.0 (or the user's smaller scale).
             final fit = painted.width / paragraph.size.width;
-            final effective = ToolTile.labelStyle.fontSize! * scale * fit;
-            expect(effective, greaterThanOrEqualTo(ToolTile.labelStyle.fontSize! * (scale < 1 ? scale : 1.0) - 0.01),
+            final effective = DovoToolTile.labelStyle.fontSize! * scale * fit;
+            expect(effective, greaterThanOrEqualTo(DovoToolTile.labelStyle.fontSize! * (scale < 1 ? scale : 1.0) - 0.01),
                 reason: '$key renders at ${effective.toStringAsFixed(1)} px');
           }
           expect(fitsFullyProblems(tester, owner).where((p) => p.contains('truncated')), isEmpty);

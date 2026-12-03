@@ -47,7 +47,6 @@ import '../editor_lifecycle.dart' show EditorBackDispatcher, EditorBackStep;
 import '../editor_scope.dart';
 import '../layout/editor_layout.dart' show EditorLayoutSpec;
 import '../layout/editor_layout_scope.dart';
-import '../layout/priority_row_planner.dart' show measureTextWidth;
 import '../state/editor_controller.dart';
 import '../state/editor_state.dart';
 import '../state/playhead_controller.dart';

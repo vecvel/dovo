@@ -63,7 +63,6 @@ import '../actions/editor_action_registry.dart';
 import '../contracts/contracts.dart';
 import '../editor_scope.dart';
 import '../inspector/inspector_rows.dart';
-import '../inspector/inspector_scroll_end.dart';
 import '../state/editor_controller.dart';
 import '../state/editor_state.dart' show EditorSelection;
 import '../text/font_catalog.dart';
@@ -621,7 +620,7 @@ class _SubtitlesPanelState extends ConsumerState<SubtitlesPanel> {
                   : _PositionSection(track: track, ready: ready),
             ),
           ),
-        const InspectorScrollEnd(),
+        const DovoPanelScrollEnd(),
       ],
     );
   }
@@ -910,7 +909,7 @@ class _StartState extends StatelessWidget {
             ),
           ),
         ),
-        const InspectorScrollEnd(),
+        const DovoPanelScrollEnd(),
       ],
     );
   }
@@ -1450,7 +1449,7 @@ mixin _TrackEdits<T extends ConsumerStatefulWidget> on ConsumerState<T> {
 
   Widget color(String key, {required String label, required String history, required int argb, required bool ready, required EditCommand Function(int c) command}) {
     final s = session(key, history);
-    return InspectorColorRow(
+    return DovoColorRow(
       key: SubtitlesPanelKeys.style(key),
       label: label,
       color: _liveColors[key] ?? Color(argb | 0xFF000000),
@@ -1474,7 +1473,7 @@ mixin _TrackEdits<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   Widget toggle(String key, {required String label, required bool value, required bool ready, required EditCommand Function(bool v) command, String? subtitle}) =>
       KeyedSubtree(
         key: SubtitlesPanelKeys.style(key),
-        child: InspectorToggleRow(label: label, subtitle: subtitle, value: value, onChanged: ready ? (v) => editor.apply(command(v)) : null),
+        child: DovoToggleRow(label: label, subtitle: subtitle, value: value, onChanged: ready ? (v) => editor.apply(command(v)) : null),
       );
 }
 
@@ -1692,7 +1691,7 @@ class _StyleSectionState extends ConsumerState<_StyleSection> with _TrackEdits<_
               command: (v) => _style((s) => s.copyWith(shadow: (s.shadow ?? const ShadowStyle()).copyWith(blurPt: v)))),
         ],
         // Layout.
-        InspectorChoiceRow<int>(
+        DovoChoiceRow<int>(
           key: SubtitlesPanelKeys.style('maxLines'),
           label: SubtitleStrings.maxLines,
           value: style.maxLines.clamp(1, 3),
@@ -1714,7 +1713,7 @@ class _StyleSectionState extends ConsumerState<_StyleSection> with _TrackEdits<_
             defaultValue: 0.9,
             ready: ready,
             command: (v) => _style((s) => s.copyWith(maxWidth: v))),
-        InspectorChoiceRow<TextAlignH>(
+        DovoChoiceRow<TextAlignH>(
           key: SubtitlesPanelKeys.style('align'),
           label: SubtitleStrings.alignment,
           value: style.align,
@@ -1785,7 +1784,7 @@ class _PositionSectionState extends ConsumerState<_PositionSection> with _TrackE
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        InspectorChoiceRow<_Placement>(
+        DovoChoiceRow<_Placement>(
           key: SubtitlesPanelKeys.style('placement'),
           label: SubtitleStrings.placement,
           value: placement,

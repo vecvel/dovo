@@ -42,7 +42,6 @@ import '../../app/editor_providers.dart';
 import '../../app/strings/voiceover_strings.dart';
 import '../contracts/inspector_routes.dart';
 import '../editor_scope.dart';
-import '../inspector/inspector_scroll_end.dart';
 import '../state/editor_controller.dart';
 import '../state/editor_session.dart';
 import '../state/playhead_controller.dart';
@@ -626,7 +625,7 @@ class _VoiceoverPanelState extends ConsumerState<VoiceoverPanel> {
               padding: const EdgeInsets.fromLTRB(DovoSpacing.lg, DovoSpacing.sm, DovoSpacing.lg, DovoSpacing.lg),
               sliver: SliverToBoxAdapter(child: body),
             ),
-            const InspectorScrollEnd(),
+            const DovoPanelScrollEnd(),
           ],
         );
       },

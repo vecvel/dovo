@@ -16,8 +16,8 @@
 // Crop. `CropOverlay` maps the normalized, display-oriented crop (`CropRect`) onto the source
 // rectangle (the source contain-fitted into the canvas, then letterboxed into the view by
 // `CanvasGeometry`) and draws the outside dimmed, the frame, a rule-of-thirds grid and eight handles
-// (corners and edges). Dragging a handle resizes, dragging inside moves; with an aspect chosen in
-// the crop panel the frame keeps it. Each drag is one `EditTransaction` labelled "Crop" updating
+// (corners and edges) with the kit's DovoCropPainter. Dragging a handle resizes, dragging inside
+// moves; with an aspect chosen in the crop panel the frame keeps it. Each drag is one `EditTransaction` labelled "Crop" updating
 // `SetCrop`, committed on release (one history entry, one plan patch); a cancelled drag restores
 // the crop. The crop math is in `CropMath` (pure, unit-tested).
 
@@ -367,47 +367,6 @@ enum CropAspect {
       };
 }
 
-/// A crop handle (ux.md §7.5: corners, edges, and the frame itself).
-enum CropHandle {
-  /// Top-left corner.
-  topLeft(-1, -1),
-
-  /// Top edge.
-  top(0, -1),
-
-  /// Top-right corner.
-  topRight(1, -1),
-
-  /// Right edge.
-  right(1, 0),
-
-  /// Bottom-right corner.
-  bottomRight(1, 1),
-
-  /// Bottom edge.
-  bottom(0, 1),
-
-  /// Bottom-left corner.
-  bottomLeft(-1, 1),
-
-  /// Left edge.
-  left(-1, 0),
-
-  /// Inside the frame: moves it.
-  move(0, 0);
-
-  const CropHandle(this.sx, this.sy);
-
-  /// −1 for a handle on the left, 1 on the right, 0 in the middle.
-  final int sx;
-
-  /// −1 for a handle on the top, 1 on the bottom, 0 in the middle.
-  final int sy;
-
-  /// Whether it is a corner.
-  bool get isCorner => sx != 0 && sy != 0;
-}
-
 /// Crop geometry (pure; normalized source coordinates, ux.md §7.5).
 abstract final class CropMath {
   /// The smallest crop side, as a fraction of the source side.
@@ -477,8 +436,8 @@ abstract final class CropMath {
   /// [start] after dragging [handle] by [delta] (normalized source units); [ratio] is the
   /// normalized width/height ratio to keep, or null for free. The result stays inside the source
   /// and at least [minSize] on each side.
-  static CropRect drag(CropRect start, CropHandle handle, Offset delta, {double? ratio}) {
-    if (handle == CropHandle.move) {
+  static CropRect drag(CropRect start, DovoCropHandle handle, Offset delta, {double? ratio}) {
+    if (handle == DovoCropHandle.move) {
       final w = start.right - start.left;
       final h = start.bottom - start.top;
       final l = (start.left + delta.dx).clamp(0.0, 1 - w);
@@ -489,7 +448,7 @@ abstract final class CropMath {
     return _locked(start, handle, delta, ratio);
   }
 
-  static CropRect _free(CropRect s, CropHandle h, Offset d) {
+  static CropRect _free(CropRect s, DovoCropHandle h, Offset d) {
     var l = s.left, t = s.top, r = s.right, b = s.bottom;
     if (h.sx < 0) l = (l + d.dx).clamp(0.0, r - minSize);
     if (h.sx > 0) r = (r + d.dx).clamp(l + minSize, 1.0);
@@ -498,7 +457,7 @@ abstract final class CropMath {
     return _tidy(CropRect(left: l, top: t, right: r, bottom: b));
   }
 
-  static CropRect _locked(CropRect s, CropHandle h, Offset d, double ratio) {
+  static CropRect _locked(CropRect s, DovoCropHandle h, Offset d, double ratio) {
     final w0 = s.right - s.left;
     final h0 = s.bottom - s.top;
     final minW = math.max(minSize, minSize * ratio);
@@ -560,28 +519,6 @@ abstract final class CropMath {
     double q(double v) => ((v * 1e9).roundToDouble() / 1e9).clamp(0.0, 1.0);
     return CropRect(left: q(c.left), top: q(c.top), right: q(c.right), bottom: q(c.bottom));
   }
-
-  /// The handle of [crop] (in the view) under [point], or null; [slop] is the hit radius.
-  static CropHandle? hit(Rect crop, Offset point, {required double slop}) {
-    for (final h in CropHandle.values) {
-      if (h == CropHandle.move) continue;
-      if ((handlePoint(crop, h) - point).distance <= slop) return h;
-    }
-    // Edges anywhere along their length.
-    if (point.dy >= crop.top && point.dy <= crop.bottom) {
-      if ((point.dx - crop.left).abs() <= slop / 2) return CropHandle.left;
-      if ((point.dx - crop.right).abs() <= slop / 2) return CropHandle.right;
-    }
-    if (point.dx >= crop.left && point.dx <= crop.right) {
-      if ((point.dy - crop.top).abs() <= slop / 2) return CropHandle.top;
-      if ((point.dy - crop.bottom).abs() <= slop / 2) return CropHandle.bottom;
-    }
-    return crop.contains(point) ? CropHandle.move : null;
-  }
-
-  /// Where [handle] sits on [crop] (view px).
-  static Offset handlePoint(Rect crop, CropHandle handle) =>
-      Offset(crop.center.dx + handle.sx * crop.width / 2, crop.center.dy + handle.sy * crop.height / 2);
 }
 
 /// The display-oriented picture size of [item] (falls back to the media a derived still or
@@ -623,7 +560,7 @@ class CropOverlay extends ConsumerStatefulWidget {
 }
 
 /// State of [CropOverlay] (public for tests).
-class CropOverlayState extends ConsumerState<CropOverlay> with HandleDragState<CropOverlay, CropHandle, CropRect> {
+class CropOverlayState extends ConsumerState<CropOverlay> with HandleDragState<CropOverlay, DovoCropHandle, CropRect> {
   (MediaClip, Size2)? _target() {
     final project = ref.read(editorControllerProvider(EditorScope.idOf(context))).project;
     final item = project?.index.item(widget.item);
@@ -637,7 +574,7 @@ class CropOverlayState extends ConsumerState<CropOverlay> with HandleDragState<C
     if (target == null) return;
     final (clip, source) = target;
     final src = CropMath.sourceRect(widget.geometry, source);
-    final handle = CropMath.hit(CropMath.toView(clip.visual!.crop, src), d.localPosition, slop: handleSlop);
+    final handle = DovoCropHandle.hit(CropMath.toView(clip.visual!.crop, src), d.localPosition, slop: handleSlop);
     if (handle == null) return;
     beginHandleDrag(handle, clip.visual!.crop, d.localPosition, TransformStrings.historyCrop);
   }
@@ -697,73 +634,9 @@ class CropOverlayState extends ConsumerState<CropOverlay> with HandleDragState<C
         onUpdate: _onUpdate,
         child: CustomPaint(
           size: Size.infinite,
-          painter: CropPainter(source: src, crop: CropMath.toView(crop, src), active: activeHandle),
+          painter: DovoCropPainter(source: src, crop: CropMath.toView(crop, src), active: activeHandle),
         ),
       ),
     );
   }
-}
-
-/// Paints crop mode: the outside of the crop dimmed, the frame, the thirds and eight handles.
-class CropPainter extends CustomPainter {
-  /// Creates the painter.
-  const CropPainter({required this.source, required this.crop, this.active});
-
-  /// The source rect (view px).
-  final Rect source;
-
-  /// The crop rect (view px).
-  final Rect crop;
-
-  /// The handle being dragged.
-  final CropHandle? active;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    // Shapes stay inside the preview, however far they are rotated or moved.
-    canvas.clipRect(Offset.zero & size);
-    if (source.isEmpty) return;
-    final outside = Path()
-      ..fillType = PathFillType.evenOdd
-      ..addRect(source)
-      ..addRect(crop);
-    canvas.drawPath(outside, Paint()..color = DovoColors.scrim);
-    final grid = Paint()
-      ..color = const Color(0x66FFFFFF)
-      ..strokeWidth = 1;
-    for (var i = 1; i < 3; i++) {
-      final x = crop.left + crop.width * i / 3;
-      final y = crop.top + crop.height * i / 3;
-      canvas.drawLine(Offset(x, crop.top), Offset(x, crop.bottom), grid);
-      canvas.drawLine(Offset(crop.left, y), Offset(crop.right, y), grid);
-    }
-    canvas.drawRect(
-      crop,
-      Paint()
-        ..color = DovoColors.primaryLight
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5,
-    );
-    final fill = Paint()..color = DovoColors.textPrimary;
-    final shadow = Paint()
-      ..color = const Color(0x66000000)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2);
-    for (final h in CropHandle.values) {
-      if (h == CropHandle.move) continue;
-      final p = CropMath.handlePoint(crop, h);
-      final r = h == active ? 8.0 : 6.0;
-      if (h.isCorner) {
-        canvas.drawCircle(p, r + 1, shadow);
-        canvas.drawCircle(p, r, fill);
-      } else {
-        final bar = h.sx == 0 ? Rect.fromCenter(center: p, width: 22, height: 6) : Rect.fromCenter(center: p, width: 6, height: 22);
-        final rr = RRect.fromRectAndRadius(bar, const Radius.circular(DovoRadius.capsule));
-        canvas.drawRRect(rr.inflate(1), shadow);
-        canvas.drawRRect(rr, fill);
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(CropPainter old) => old.source != source || old.crop != crop || old.active != active;
 }

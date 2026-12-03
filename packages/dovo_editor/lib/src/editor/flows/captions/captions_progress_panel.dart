@@ -9,7 +9,6 @@ import 'package:dovo_ai/transcription.dart' show ModelDownloadProgress, PauseRea
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../../app/strings/captions_strings.dart';
-import '../flow_text.dart';
 
 /// Download or job progress with Cancel (and Hide for a job).
 class CaptionsProgressPanel extends StatelessWidget {
@@ -81,16 +80,16 @@ class CaptionsProgressPanel extends StatelessWidget {
       Text(
         p == null ? (resumed ? CaptionsStrings.resumingDownload : CaptionsStrings.preparingDownload) : CaptionsStrings.downloadLine(p, resumed: resumed),
         key: const ValueKey('captions-download-line'),
-        style: FlowText.body,
+        style: DovoFlowText.body,
       ),
       const SizedBox(height: DovoSpacing.sm),
       DovoProgressBar(value: fraction, semanticLabel: CaptionsStrings.downloadingLabel),
       if (p != null && p.bytesPerSecond > 0) ...[
         const SizedBox(height: DovoSpacing.xs),
-        Text(CaptionsStrings.rate(p.bytesPerSecond), style: FlowText.caption),
+        Text(CaptionsStrings.rate(p.bytesPerSecond), style: DovoFlowText.caption),
       ],
       const SizedBox(height: DovoSpacing.sm),
-      Text(CaptionsStrings.downloadContinues, style: FlowText.secondary),
+      Text(CaptionsStrings.downloadContinues, style: DovoFlowText.secondary),
     ];
   }
 
@@ -100,7 +99,7 @@ class CaptionsProgressPanel extends StatelessWidget {
     final line = p == null ? CaptionsStrings.phaseLine(const TranscriptionProgress(phase: TranscriptionPhase.preparing, fraction: 0)) : CaptionsStrings.phaseLine(p);
     final partial = p?.partialText;
     return [
-      Text(line, key: const ValueKey('captions-phase-line'), style: FlowText.body),
+      Text(line, key: const ValueKey('captions-phase-line'), style: DovoFlowText.body),
       if (waitingForExport || paused != null) ...[
         const SizedBox(height: DovoSpacing.xs),
         Row(
@@ -111,7 +110,7 @@ class CaptionsProgressPanel extends StatelessWidget {
             Expanded(
               child: Text(
                 CaptionsStrings.pausedLine(paused ?? PauseReason.waitingForExport),
-                style: FlowText.secondary,
+                style: DovoFlowText.secondary,
               ),
             ),
           ],
@@ -132,12 +131,12 @@ class CaptionsProgressPanel extends StatelessWidget {
             key: const ValueKey('captions-partial'),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: FlowText.secondary.copyWith(fontStyle: FontStyle.italic),
+            style: DovoFlowText.secondary.copyWith(fontStyle: FontStyle.italic),
           ),
         ),
       ],
       const SizedBox(height: DovoSpacing.sm),
-      Text(CaptionsStrings.keepsRunning, style: FlowText.caption.copyWith(color: DovoColors.textSecondary)),
+      Text(CaptionsStrings.keepsRunning, style: DovoFlowText.caption.copyWith(color: DovoColors.textSecondary)),
     ];
   }
 }

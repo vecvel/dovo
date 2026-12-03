@@ -7,7 +7,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/editor/contracts/inspector_routes.dart';
 import 'package:dovo_editor/src/editor/inspector/inspector_header.dart';
-import 'package:dovo_editor/src/editor/inspector/inspector_rows.dart';
 import 'package:dovo_editor/src/editor/inspector/keyframe_toggle.dart';
 import 'package:dovo_editor/src/editor/panels/mask_panel.dart';
 import 'package:dovo_editor/src/editor/preview/canvas_geometry.dart';
@@ -120,7 +119,7 @@ void main() {
   group('mask panel', () {
     testWidgets('None shows only the shape; picking Rectangle dispatches SetMask, one labelled entry', (tester) async {
       final rig = await pumpMask(tester);
-      expect(find.byType(InspectorSliderRow), findsNothing);
+      expect(find.byType(DovoSliderRow), findsNothing);
       expect(find.text('Pick a shape to show only part of the picture.'), findsOneWidget);
       expect(find.descendant(of: find.byType(InspectorHeader), matching: find.text('Mask')), findsOneWidget);
       final before = rig.entries;
@@ -131,7 +130,7 @@ void main() {
       expect(rig.visual(Ids.a).mask.size, const Vec2(0.6, 0.6));
       expect(rig.undoLabel, 'Rectangle mask');
       expect(rig.entries, before + 1);
-      final labels = tester.widgetList<InspectorSliderRow>(find.byType(InspectorSliderRow)).map((r) => r.label).toList();
+      final labels = tester.widgetList<DovoSliderRow>(find.byType(DovoSliderRow)).map((r) => r.label).toList();
       expect(labels, ['Position X', 'Position Y', 'Width', 'Height', 'Rotation', 'Corner radius', 'Feather', 'Opacity']);
       expect(find.byKey(const ValueKey<String>('mask.invert')), findsOneWidget);
       expect(rig.tools.value, const MaskPreviewTool(Ids.a));
@@ -139,7 +138,7 @@ void main() {
 
     testWidgets('Circle shows a locked Size row, unlocking shows Width and Height; no corner radius', (tester) async {
       final rig = await pumpMask(tester, mask: rect.copyWith(shape: MaskShape.ellipse, size: const Vec2(0.4, 0.2)));
-      List<String> labels() => tester.widgetList<InspectorSliderRow>(find.byType(InspectorSliderRow)).map((r) => r.label).toList();
+      List<String> labels() => tester.widgetList<DovoSliderRow>(find.byType(DovoSliderRow)).map((r) => r.label).toList();
       expect(labels(), ['Position X', 'Position Y', 'Size', 'Rotation', 'Feather', 'Opacity']);
       expect(rig.tools.value, const MaskPreviewTool(Ids.a, lockAspect: true));
       // The Size slider keeps the proportions.
@@ -165,7 +164,7 @@ void main() {
     testWidgets('rows dispatch SetProperty: width, feather, invert', (tester) async {
       final rig = await pumpMask(tester, mask: rect);
       Future<void> drag(String label, double dx) async {
-        final slider = find.descendant(of: find.widgetWithText(InspectorSliderRow, label), matching: find.byType(DovoSlider));
+        final slider = find.descendant(of: find.widgetWithText(DovoSliderRow, label), matching: find.byType(DovoSlider));
         await tester.ensureVisible(slider);
         await tester.pump();
         final g = await tester.startGesture(tester.getCenter(slider));
@@ -189,8 +188,8 @@ void main() {
       await tester.tap(invert);
       await tester.pump();
       expect(rig.visual(Ids.a).mask.invert, isTrue);
-      expect(find.descendant(of: find.widgetWithText(InspectorSliderRow, 'Feather'), matching: find.byType(PropertyKeyframeToggle)), findsOneWidget);
-      expect(find.descendant(of: find.widgetWithText(InspectorSliderRow, 'Corner radius'), matching: find.byType(PropertyKeyframeToggle)), findsNothing);
+      expect(find.descendant(of: find.widgetWithText(DovoSliderRow, 'Feather'), matching: find.byType(PropertyKeyframeToggle)), findsOneWidget);
+      expect(find.descendant(of: find.widgetWithText(DovoSliderRow, 'Corner radius'), matching: find.byType(PropertyKeyframeToggle)), findsNothing);
     });
 
     testWidgets('None removes the mask and its keyframes; header keyframe-all keys the mask rows', (tester) async {

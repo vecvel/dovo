@@ -5,7 +5,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/editor/timeline/track_headers.dart';
-import 'package:dovo_editor/src/editor/toolbar/tool_tile.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../support/support.dart';
@@ -18,9 +17,9 @@ Future<void> _pumpTile(WidgetTester tester, {bool selected = false}) async {
   await tester.pumpWidget(surfaceApp(
     surface,
     Center(
-      child: ToolTile(
+      child: DovoToolTile(
         height: 64,
-        data: ToolTileData(key: 'split', label: 'Split', icon: DovoIcons.split, selected: selected, onTap: () {}),
+        data: DovoToolTileData(key: 'split', label: 'Split', icon: DovoIcons.split, selected: selected, onTap: () {}),
       ),
     ),
   ));
@@ -28,21 +27,21 @@ Future<void> _pumpTile(WidgetTester tester, {bool selected = false}) async {
 }
 
 void main() {
-  testWidgets('ToolTile: hover and press paint like idle', (tester) async {
+  testWidgets('DovoToolTile: hover and press paint like idle', (tester) async {
     await _pumpTile(tester);
-    await expectNoHoverOrPressEffect(tester, find.byType(ToolTile), what: 'ToolTile');
+    await expectNoHoverOrPressEffect(tester, find.byType(DovoToolTile), what: 'DovoToolTile');
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('ToolTile: the active tool still carries its fill, also on hover and press', (tester) async {
+  testWidgets('DovoToolTile: the active tool still carries its fill, also on hover and press', (tester) async {
     await _pumpTile(tester);
-    final pressable = find.descendant(of: find.byType(ToolTile), matching: find.byType(DovoPressable));
+    final pressable = find.descendant(of: find.byType(DovoToolTile), matching: find.byType(DovoPressable));
     final idle = pressableVisualSignature(tester.renderObject(pressable));
     await _pumpTile(tester, selected: true);
     final active = pressableVisualSignature(tester.renderObject(pressable));
     expect(active, isNot(orderedEquals(idle)));
     expect(active.join('\n'), contains('${DovoColors.primaryTonal}'));
-    await expectNoHoverOrPressEffect(tester, find.byType(ToolTile), what: 'active ToolTile');
+    await expectNoHoverOrPressEffect(tester, find.byType(DovoToolTile), what: 'active DovoToolTile');
   });
 
   testWidgets('TrackToggle: hover and press paint like idle', (tester) async {

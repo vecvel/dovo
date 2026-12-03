@@ -1,4 +1,4 @@
-// ColorField (ux.md §9.3): a colour swatch that opens DovoColorPicker in a sheet. Edits stream
+// DovoColorField: a colour swatch that opens DovoColorPicker in a sheet. Edits stream
 // through [onChanged] bracketed by [onChangeStart]/[onChangeEnd] (every picker gesture, swatch or
 // hex entry), so the caller can turn one gesture into one history entry (EditTransaction). The
 // sheet keeps its own copy of the colour, so it follows the edits even though the route does not
@@ -7,10 +7,14 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+
+import '../components/dovo_color_picker.dart';
+import '../components/dovo_pressable.dart';
+import '../components/dovo_sheet.dart';
+import '../theme/dovo_tokens.dart';
 
 /// Copy of the colour field.
-abstract final class ColorFieldStrings {
+abstract final class DovoColorFieldStrings {
   /// Default sheet title and semantics label.
   static const String color = 'Colour';
 
@@ -21,16 +25,16 @@ abstract final class ColorFieldStrings {
   static String value(Color color, {bool alpha = false}) => '#${DovoColorPicker.formatHex(color, includeAlpha: alpha)}';
 }
 
-/// A swatch that opens DovoColorPicker (ux.md §9.3).
-class ColorField extends StatelessWidget {
+/// A swatch that opens DovoColorPicker.
+class DovoColorField extends StatelessWidget {
   /// Creates the field.
-  const ColorField({
+  const DovoColorField({
     super.key,
     required this.color,
     required this.onChanged,
     this.onChangeStart,
     this.onChangeEnd,
-    this.label = ColorFieldStrings.color,
+    this.label = DovoColorFieldStrings.color,
     this.showOpacity = false,
     this.onEyedropper,
     this.enabled = true,
@@ -55,7 +59,7 @@ class ColorField extends StatelessWidget {
   /// Shows the opacity strip.
   final bool showOpacity;
 
-  /// Picks a colour from the preview (eyedropper, UX-23), or null.
+  /// Picks a colour from the preview, or null.
   final FutureOr<Color?> Function()? onEyedropper;
 
   /// Whether the swatch opens the picker.
@@ -94,7 +98,7 @@ class ColorField extends StatelessWidget {
     return DovoPressable(
       onTap: enabled ? () => open(context) : null,
       enabled: enabled,
-      semanticLabel: '$label, ${ColorFieldStrings.value(color, alpha: showOpacity)}',
+      semanticLabel: '$label, ${DovoColorFieldStrings.value(color, alpha: showOpacity)}',
       tooltip: label,
       borderRadius: DovoRadius.tileAll,
       child: ConstrainedBox(

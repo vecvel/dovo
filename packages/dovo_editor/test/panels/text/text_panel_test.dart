@@ -39,7 +39,7 @@ Future<void> openTab(WidgetTester tester, TextPanelTab tab) async {
 
 Finder get field => find.descendant(of: key('text.field'), matching: find.byType(EditableText));
 
-InspectorSliderRow slider(WidgetTester tester, String k) => tester.widget<InspectorSliderRow>(key(k));
+DovoSliderRow slider(WidgetTester tester, String k) => tester.widget<DovoSliderRow>(key(k));
 
 /// Runs a slider gesture of [values] on row [k] (start, changes, end).
 void drag(WidgetTester tester, String k, List<double> values) {
@@ -153,7 +153,7 @@ void main() {
     testText('duration trims the tail (one entry, whole frames)', (tester) async {
       final rig = await TextRig.pump(tester);
       final before = rig.entries;
-      tester.widget<InspectorNumberRow>(key('text.duration')).onChanged!(1.5);
+      tester.widget<DovoNumberRow>(key('text.duration')).onChanged!(1.5);
       await tester.pump();
       expect(rig.text(Ids.t1).start, 1 * s);
       expect(rig.text(Ids.t1).duration, 1500000);
@@ -214,17 +214,17 @@ void main() {
     testText('colour gesture, opacity, alignment, letter and line spacing', (tester) async {
       final rig = await TextRig.pump(tester, tab: TextPanelTab.style);
       final before = rig.entries;
-      final color = tester.widget<InspectorColorRow>(key('text.color'));
+      final color = tester.widget<DovoColorRow>(key('text.color'));
       color.onChangeStart!(const Color(0xFFFF0000));
-      tester.widget<InspectorColorRow>(key('text.color')).onChanged(const Color(0xFFFF0000));
-      tester.widget<InspectorColorRow>(key('text.color')).onChanged(const Color(0xFF00FF00));
-      tester.widget<InspectorColorRow>(key('text.color')).onChangeEnd!(const Color(0xFF00FF00));
+      tester.widget<DovoColorRow>(key('text.color')).onChanged(const Color(0xFFFF0000));
+      tester.widget<DovoColorRow>(key('text.color')).onChanged(const Color(0xFF00FF00));
+      tester.widget<DovoColorRow>(key('text.color')).onChangeEnd!(const Color(0xFF00FF00));
       await tester.pump();
       expect(rig.text(Ids.t1).style.color, 0xFF00FF00);
       expect(rig.entries, before + 1);
 
-      final opacity = find.descendant(of: key('text.opacity'), matching: find.byType(InspectorSliderRow));
-      tester.widget<InspectorSliderRow>(opacity).onSubmitted!(0.5);
+      final opacity = find.descendant(of: key('text.opacity'), matching: find.byType(DovoSliderRow));
+      tester.widget<DovoSliderRow>(opacity).onSubmitted!(0.5);
       await tester.pump();
       expect(rig.text(Ids.t1).transform.opacity, 0.5);
       expect(rig.entries, before + 2);
@@ -257,7 +257,7 @@ void main() {
       await tester.pump();
       slider(tester, 'text.background.cornerRadius').onSubmitted!(4);
       await tester.pump();
-      tester.widget<InspectorColorRow>(key('text.background.color')).onChanged(const Color(0xFF112233));
+      tester.widget<DovoColorRow>(key('text.background.color')).onChanged(const Color(0xFF112233));
       await tester.pump();
       expect(rig.text(Ids.t1).style.background,
           const BoxStyle(color: 0xFF112233, opacity: 0.25, paddingPt: 20, cornerRadiusPt: 4));
@@ -272,7 +272,7 @@ void main() {
       slider(tester, 'text.stroke.width').onSubmitted!(30);
       await tester.pump();
       expect(rig.text(Ids.t1).style.stroke!.widthPt, 20, reason: 'clamped to 0–20');
-      tester.widget<InspectorColorRow>(key('text.stroke.color')).onChanged(const Color(0xFFFFFF00));
+      tester.widget<DovoColorRow>(key('text.stroke.color')).onChanged(const Color(0xFFFFFF00));
       await tester.pump();
       expect(rig.text(Ids.t1).style.stroke, const StrokeStyle(color: 0xFFFFFF00, widthPt: 20));
       await toggle(tester, 'text.stroke');

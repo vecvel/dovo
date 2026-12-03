@@ -124,7 +124,4 @@ abstract final class ToolbarStrings {
 
   /// Marker: note.
   static const String markerNote = 'Note';
-
-  /// Tile semantics hint of an enabled action with a shortcut ("Shortcut S").
-  static String shortcutHint(String shortcut) => 'Shortcut $shortcut';
 }

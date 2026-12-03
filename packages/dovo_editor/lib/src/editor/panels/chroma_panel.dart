@@ -3,7 +3,7 @@
 // builds panels with it).
 //
 // * Enable switch: one labelled entry ("Turn on chroma key").
-// * Key colour: the swatch (ColorField over DovoColorPicker; one gesture is one entry "Change key
+// * Key colour: the swatch (DovoColorField over DovoColorPicker; one gesture is one entry "Change key
 //   colour"), the eyedropper (`DovoIcons.eyedropper`, ux.md §7.5) and the quick chips Green
 //   (#00B140) and Blue (#0047BB). Choosing a colour turns keying on in the same entry.
 // * Eyedropper: `PreviewToolController.pickColor` shows UX-23's eyedropper overlay; it samples the
@@ -31,10 +31,8 @@ import '../../app/editor_providers.dart';
 import '../../app/strings/overlay_strings.dart';
 import '../contracts/inspector_routes.dart';
 import '../editor_scope.dart';
-import '../inspector/color_field.dart';
 import '../inspector/inspector_header.dart';
 import '../inspector/inspector_rows.dart';
-import '../inspector/inspector_scroll_end.dart';
 import '../preview/crop_overlay.dart' show afterFrame, previewToolProvider;
 import '../state/editor_controller.dart';
 import 'transform_panel.dart' show PanelNotice;
@@ -233,7 +231,7 @@ class ChromaPanelState extends ConsumerState<ChromaPanel> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (locked) const PanelNotice(OverlayStrings.trackLocked),
-                  InspectorToggleRow(
+                  DovoToggleRow(
                     key: const ValueKey<String>('chroma.enabled'),
                     label: ChromaStrings.enable,
                     subtitle: ChromaStrings.enableHint,
@@ -263,7 +261,7 @@ class ChromaPanelState extends ConsumerState<ChromaPanel> {
                   if (!chroma.enabled) const PanelNotice(ChromaStrings.offHint, color: DovoColors.textMuted),
                   for (final k in ChromaCommands.rows)
                     InspectorPropertyRow(key: ValueKey<String>('row.${k.id}'), item: item.id, property: k, label: ChromaCommands.labels[k.id]),
-                  InspectorToggleRow(
+                  DovoToggleRow(
                     key: const ValueKey<String>('chroma.matte'),
                     label: ChromaStrings.showMatte,
                     subtitle: chroma.enabled ? ChromaStrings.showMatteHint : ChromaStrings.matteNeedsKey,
@@ -274,7 +272,7 @@ class ChromaPanelState extends ConsumerState<ChromaPanel> {
               ),
             ),
           ),
-          const InspectorScrollEnd(),
+          const DovoPanelScrollEnd(),
         ],
       ),
     );
@@ -321,7 +319,7 @@ class ChromaPanelState extends ConsumerState<ChromaPanel> {
             onPressed: ready && !_picking ? _pick : null,
           ),
           const SizedBox(width: DovoSpacing.xs),
-          ColorField(
+          DovoColorField(
             key: const ValueKey<String>('chroma.color'),
             color: shown,
             label: ChromaStrings.keyColor,

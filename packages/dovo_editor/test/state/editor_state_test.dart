@@ -14,7 +14,7 @@ void main() {
     const s = EditorState.opening();
     expect(s.phase, EditorPhase.opening);
     expect(s.project, isNull);
-    expect(s.history, HistoryStatus.empty);
+    expect(s.history, UndoStatus.empty);
     expect(s.save, SaveStatus.clean);
     expect(s.selection.isEmpty, isTrue);
     expect(s.preview, PreviewStatus.starting);

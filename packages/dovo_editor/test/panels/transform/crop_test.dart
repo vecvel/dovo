@@ -12,6 +12,7 @@ import 'package:dovo_editor/src/editor/preview/crop_overlay.dart';
 import 'package:dovo_editor_core/eval.dart' show Size2;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show CropSourceMode, NormalPreviewMode;
+import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoCropHandle;
 
 import '../../support/support.dart';
 import 'transform_rig.dart';
@@ -72,35 +73,35 @@ void main() {
     });
 
     test('free handle drags move their edges and clamp to the source and the minimum size', () {
-      expect(CropMath.drag(CropRect.full, CropHandle.bottomRight, const Offset(-0.2, -0.3)),
+      expect(CropMath.drag(CropRect.full, DovoCropHandle.bottomRight, const Offset(-0.2, -0.3)),
           closeCrop(const CropRect(left: 0, top: 0, right: 0.8, bottom: 0.7)));
-      expect(CropMath.drag(CropRect.full, CropHandle.left, const Offset(0.25, 0.4)), closeCrop(const CropRect(left: 0.25, top: 0, right: 1, bottom: 1)));
-      expect(CropMath.drag(CropRect.full, CropHandle.top, const Offset(0, -0.5)), closeCrop(CropRect.full));
-      final tiny = CropMath.drag(CropRect.full, CropHandle.topLeft, const Offset(2, 2));
+      expect(CropMath.drag(CropRect.full, DovoCropHandle.left, const Offset(0.25, 0.4)), closeCrop(const CropRect(left: 0.25, top: 0, right: 1, bottom: 1)));
+      expect(CropMath.drag(CropRect.full, DovoCropHandle.top, const Offset(0, -0.5)), closeCrop(CropRect.full));
+      final tiny = CropMath.drag(CropRect.full, DovoCropHandle.topLeft, const Offset(2, 2));
       expect(tiny.right - tiny.left, closeTo(CropMath.minSize, 1e-9));
       expect(tiny.bottom - tiny.top, closeTo(CropMath.minSize, 1e-9));
     });
 
     test('moves keep the size and stay inside', () {
       const c = CropRect(left: 0.2, top: 0.2, right: 0.6, bottom: 0.5);
-      expect(CropMath.drag(c, CropHandle.move, const Offset(0.1, 0.1)), closeCrop(const CropRect(left: 0.3, top: 0.3, right: 0.7, bottom: 0.6)));
-      expect(CropMath.drag(c, CropHandle.move, const Offset(5, -5)), closeCrop(const CropRect(left: 0.6, top: 0, right: 1, bottom: 0.3)));
+      expect(CropMath.drag(c, DovoCropHandle.move, const Offset(0.1, 0.1)), closeCrop(const CropRect(left: 0.3, top: 0.3, right: 0.7, bottom: 0.6)));
+      expect(CropMath.drag(c, DovoCropHandle.move, const Offset(5, -5)), closeCrop(const CropRect(left: 0.6, top: 0, right: 1, bottom: 0.3)));
     });
 
     test('locked drags keep the aspect on corners and edges', () {
       final start = CropMath.forAspect(CropRect.full, CropAspect.r1x1, hd);
       final r = CropMath.normalizedRatio(1, hd);
-      for (final h in CropHandle.values.where((h) => h != CropHandle.move)) {
+      for (final h in DovoCropHandle.values.where((h) => h != DovoCropHandle.move)) {
         final c = CropMath.drag(start, h, Offset(-0.1 * (h.sx == 0 ? 1 : h.sx), -0.1 * (h.sy == 0 ? 1 : h.sy)), ratio: r);
         expect(pxRatio(c, hd), closeTo(1, 1e-6), reason: h.name);
         expect(c.left >= 0 && c.top >= 0 && c.right <= 1 && c.bottom <= 1, isTrue, reason: h.name);
         expect(c.right - c.left, lessThan(start.right - start.left), reason: '${h.name} shrinks');
       }
       // The opposite corner stays.
-      final br = CropMath.drag(start, CropHandle.bottomRight, const Offset(-0.1, -0.1), ratio: r);
+      final br = CropMath.drag(start, DovoCropHandle.bottomRight, const Offset(-0.1, -0.1), ratio: r);
       expect((br.left, br.top), (start.left, start.top));
       // Growing past the source is clamped.
-      final big = CropMath.drag(start, CropHandle.bottomRight, const Offset(1, 1), ratio: r);
+      final big = CropMath.drag(start, DovoCropHandle.bottomRight, const Offset(1, 1), ratio: r);
       expect(big.bottom, lessThanOrEqualTo(1));
       expect(pxRatio(big, hd), closeTo(1, 1e-6));
     });
@@ -111,11 +112,11 @@ void main() {
       expect(g.right - g.left, closeTo(0.55, 1e-9));
       expect((g.left + g.right) / 2, closeTo(0.5, 1e-9));
       const rect = Rect.fromLTRB(100, 100, 300, 200);
-      expect(CropMath.hit(rect, const Offset(101, 99), slop: 22), CropHandle.topLeft);
-      expect(CropMath.hit(rect, const Offset(200, 201), slop: 22), CropHandle.bottom);
-      expect(CropMath.hit(rect, const Offset(299, 160), slop: 22), CropHandle.right);
-      expect(CropMath.hit(rect, const Offset(150, 150), slop: 22), CropHandle.move);
-      expect(CropMath.hit(rect, const Offset(10, 10), slop: 22), isNull);
+      expect(DovoCropHandle.hit(rect, const Offset(101, 99), slop: 22), DovoCropHandle.topLeft);
+      expect(DovoCropHandle.hit(rect, const Offset(200, 201), slop: 22), DovoCropHandle.bottom);
+      expect(DovoCropHandle.hit(rect, const Offset(299, 160), slop: 22), DovoCropHandle.right);
+      expect(DovoCropHandle.hit(rect, const Offset(150, 150), slop: 22), DovoCropHandle.move);
+      expect(DovoCropHandle.hit(rect, const Offset(10, 10), slop: 22), isNull);
     });
 
     test('the source rect is the source fitted into the letterboxed canvas', () {

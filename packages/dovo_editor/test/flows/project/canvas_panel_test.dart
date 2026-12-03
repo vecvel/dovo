@@ -142,7 +142,7 @@ void main() {
 
     testFormat('a colour gesture is one SetBackground entry', (tester) async {
       final rig = await ProjectRig.pump(tester, openFormat: true);
-      final row = tester.widget<InspectorColorRow>(key('canvas.background.color'));
+      final row = tester.widget<DovoColorRow>(key('canvas.background.color'));
       row.onChangeStart!(const Color(0xFF000000));
       row.onChanged(const Color(0xFF112233));
       row.onChanged(const Color(0xFF445566));
@@ -155,7 +155,7 @@ void main() {
     testFormat('a blur drag is one entry, a typed amount another; the amount survives Colour and back', (tester) async {
       final rig = await ProjectRig.pump(tester, openFormat: true);
       await tap(tester, find.text(ProjectStrings.backgroundBlur));
-      var row = tester.widget<InspectorSliderRow>(key('canvas.background.blur'));
+      var row = tester.widget<DovoSliderRow>(key('canvas.background.blur'));
       row.onChangeStart!(0.5);
       row.onChanged!(0.6);
       row.onChanged!(0.7);
@@ -163,7 +163,7 @@ void main() {
       await tester.pump();
       expect(rig.settings.background, const BlurOfMainBackground(0.7));
       expect(rig.entries, 2);
-      row = tester.widget<InspectorSliderRow>(key('canvas.background.blur'));
+      row = tester.widget<DovoSliderRow>(key('canvas.background.blur'));
       row.onSubmitted!(0.25);
       await tester.pump();
       expect(rig.settings.background, const BlurOfMainBackground(0.25));
@@ -274,7 +274,7 @@ void main() {
         expect(enabled(tester, k), isFalse, reason: k);
       }
       expect(tester.widget<DovoSegmentedControl<bool>>(key('canvas.background.mode')).enabled, isFalse);
-      expect(tester.widget<InspectorColorRow>(key('canvas.background.color')).enabled, isFalse);
+      expect(tester.widget<DovoColorRow>(key('canvas.background.color')).enabled, isFalse);
     });
 
     testFormat('the format action opens the Format panel; it explains itself before the project opens', (tester) async {

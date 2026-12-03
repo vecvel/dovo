@@ -16,7 +16,6 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../../app/strings/rich_text_strings.dart';
 import '../../editor_scope.dart';
-import '../../inspector/color_field.dart' show ColorFieldStrings;
 import '../../inspector/inspector_rows.dart';
 import '../../state/editor_controller.dart';
 import '../../text/font_catalog.dart' show fontCatalogProvider;
@@ -145,7 +144,7 @@ class _CueOverrideRowsState extends ConsumerState<CueOverrideRows> with CueSecti
   @override
   ItemId get cueId => widget.cue.id;
 
-  String _hex(int argb) => ColorFieldStrings.value(Color(argb | 0xFF000000));
+  String _hex(int argb) => DovoColorFieldStrings.value(Color(argb | 0xFF000000));
 
   String _onOff(bool v) => v ? RichTextStrings.on : RichTextStrings.off;
 

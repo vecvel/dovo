@@ -16,7 +16,6 @@ import '../editor_scope.dart';
 import '../layout/editor_layout.dart';
 import '../layout/editor_layout_scope.dart';
 import 'tool_grid.dart';
-import 'tool_tile.dart';
 import 'toolbar_model.dart';
 import 'toolbar_strings.dart';
 
@@ -54,7 +53,7 @@ class ToolRail extends ConsumerWidget {
                 for (final tile in contents.tiles)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 2),
-                    child: ToolTile(
+                    child: DovoToolTile(
                       key: ValueKey<String>('tile.${tile.key}'),
                       data: tile,
                       height: tileHeight,

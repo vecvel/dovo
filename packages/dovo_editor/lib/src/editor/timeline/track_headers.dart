@@ -13,7 +13,7 @@
 //   named after the track.
 // * Hit areas: text and subtitle lanes stay 32 px
 //   tall, and every header button (name/menu, toggles, the compact pressable) answers
-//   taps and screen readers over at least 44×44 through `ExpandedHitArea`, reaching into the
+//   taps and screen readers over at least 44×44 through `DovoExpandedHitArea`, reaching into the
 //   neighbouring lanes' headers without growing the lane.
 // * Commands are the CORE-17 `SetTrackFlags`, `RenameTrack`, `SetAudioRole`, `MoveTrack`,
 //   `AddTrack` and `DeleteTrack`, issued through [TrackActions] (tests pass a recording sink).
@@ -32,7 +32,6 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../app/editor_providers.dart';
 import '../../app/strings/track_strings.dart';
-import '../a11y/expanded_hit_area.dart';
 import '../layout/editor_layout.dart' show EditorLayoutKind;
 import '../layout/editor_layout_scope.dart';
 import '../state/editor_controller.dart';
@@ -461,7 +460,7 @@ class TrackHeaderCell extends StatelessWidget {
   }
 
   Widget _compact(String label, TrackHeaderPlan plan, VoidCallback open) {
-    return ExpandedHitArea(child: DovoPressable.builder(
+    return DovoExpandedHitArea(child: DovoPressable.builder(
       onTap: onOpenMenu == null ? null : open,
       semanticLabel: label,
       selected: selected ? true : null,
@@ -486,7 +485,7 @@ class TrackHeaderCell extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: ExpandedHitArea(child: DovoPressable.builder(
+            child: DovoExpandedHitArea(child: DovoPressable.builder(
               onTap: onOpenMenu == null ? null : open,
               semanticLabel: label,
               selected: selected ? true : null,
@@ -614,7 +613,7 @@ class TrackToggle extends StatelessWidget {
     };
     final highlighted = on; // the flag's active state drives the fill
     final fg = highlighted ? DovoColors.primaryLight : DovoColors.textSecondary;
-    return ExpandedHitArea(child: DovoPressable.builder(
+    return DovoExpandedHitArea(child: DovoPressable.builder(
       onTap: onTap,
       enabled: onTap != null,
       toggled: toggled,

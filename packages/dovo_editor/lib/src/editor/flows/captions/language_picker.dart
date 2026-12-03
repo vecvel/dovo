@@ -9,7 +9,6 @@ import 'package:dovo_ai/transcription.dart' show AutoLanguage, FixedLanguage, Sp
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../../app/strings/captions_strings.dart';
-import '../flow_text.dart';
 
 /// Whether [language] matches the search [query] (English name, native name, whisper code or
 /// BCP-47 tag; case-insensitive).
@@ -110,7 +109,7 @@ class _LanguagePickerState extends State<LanguagePicker> {
               ),
               const SizedBox(width: DovoSpacing.sm),
             ],
-            Expanded(child: Semantics(header: true, child: Text(CaptionsStrings.chooseLanguage, style: FlowText.headline))),
+            Expanded(child: Semantics(header: true, child: Text(CaptionsStrings.chooseLanguage, style: DovoFlowText.headline))),
           ],
         ),
         const SizedBox(height: DovoSpacing.sm),
@@ -147,7 +146,7 @@ class _LanguagePickerState extends State<LanguagePicker> {
         if (matches.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: DovoSpacing.lg),
-            child: Text(CaptionsStrings.noLanguageFound, key: const ValueKey('captions-language-none'), style: FlowText.secondary),
+            child: Text(CaptionsStrings.noLanguageFound, key: const ValueKey('captions-language-none'), style: DovoFlowText.secondary),
           ),
         for (final l in matches) _tile(l),
       ],
@@ -163,6 +162,6 @@ class _Section extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(top: DovoSpacing.md, bottom: DovoSpacing.xs),
-        child: Semantics(header: true, child: Text(title, style: FlowText.section)),
+        child: Semantics(header: true, child: Text(title, style: DovoFlowText.section)),
       );
 }

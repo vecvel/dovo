@@ -24,7 +24,6 @@ import 'package:dovo_editor/src/editor/toolbar/tool_grid.dart';
 import 'package:dovo_editor/src/editor/toolbar/tool_rail.dart';
 import 'package:dovo_editor/src/editor/toolbar/tool_sets.dart';
 import 'package:dovo_editor/src/editor/toolbar/tool_strip.dart';
-import 'package:dovo_editor/src/editor/toolbar/tool_tile.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../inspector/inspector_rig.dart' show RegionFrame;
@@ -99,13 +98,13 @@ void _expectShows(WidgetTester tester, ColorRig rig, ToolId tool, String why) {
   }
   if (tool == ToolId.audio) {
     expect(rig.state.inspector, isNull, reason: why);
-    final keys = [for (final t in tester.widgetList<ToolTile>(find.descendant(of: pane, matching: find.byType(ToolTile)))) t.data.key];
+    final keys = [for (final t in tester.widgetList<DovoToolTile>(find.descendant(of: pane, matching: find.byType(DovoToolTile)))) t.data.key];
     expect(keys, ToolSets.toolTabs[ToolId.audio]!.map((a) => a.name).toList(), reason: why);
   } else {
     expect(rig.state.inspector, isNotNull, reason: why);
   }
   final lit = [
-    for (final t in tester.widgetList<ToolTile>(find.descendant(of: find.byType(ToolRail).first, matching: find.byType(ToolTile))))
+    for (final t in tester.widgetList<DovoToolTile>(find.descendant(of: find.byType(ToolRail).first, matching: find.byType(DovoToolTile))))
       if (t.data.selected) t.data.key,
   ];
   expect(lit, ['tool.${tool.name}'], reason: '$why: rail highlight');
@@ -196,7 +195,7 @@ void main() {
   group('the rail highlight follows the pane (verify pass on the iPad)', () {
     /// Tiles of the expanded rail that read as active.
     List<String> lit(WidgetTester tester) => [
-          for (final t in tester.widgetList<ToolTile>(find.descendant(of: find.byType(ToolRail).first, matching: find.byType(ToolTile))))
+          for (final t in tester.widgetList<DovoToolTile>(find.descendant(of: find.byType(ToolRail).first, matching: find.byType(DovoToolTile))))
             if (t.data.selected) t.data.key,
         ];
 

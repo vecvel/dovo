@@ -10,7 +10,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/editor/contracts/contracts.dart';
-import 'package:dovo_editor/src/editor/inspector/color_field.dart';
 import 'package:dovo_editor/src/editor/panels/font_picker.dart';
 import 'package:dovo_editor/src/editor/panels/transcript/style_toolbar.dart';
 import 'package:dovo_editor/src/editor/panels/transcript/transcript_view.dart';
@@ -108,7 +107,7 @@ void main() {
 
       // A colour gesture is one entry.
       await expectOneEntry(rig, () async {
-        final field = tester.widget<ColorField>(_control('colour'));
+        final field = tester.widget<DovoColorField>(_control('colour'));
         field.onChangeStart!(const Color(0xFF00FF00));
         field.onChanged(const Color(0xFF00FF00));
         field.onChanged(const Color(0xFF0000FF));

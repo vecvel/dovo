@@ -8,7 +8,6 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
-import 'tool_tile.dart';
 import 'toolbar_chip.dart';
 import 'toolbar_model.dart';
 import 'toolbar_strings.dart';
@@ -33,7 +32,7 @@ class ToolGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final chip = contents.chip;
-    final cell = iconOnly ? ToolTile.iconOnlyWidth : maxCellWidth;
+    final cell = iconOnly ? DovoToolTile.iconOnlyWidth : maxCellWidth;
     return ColoredBox(
       color: DovoColors.surface,
       child: Semantics(
@@ -74,7 +73,7 @@ class ToolGrid extends StatelessWidget {
                 delegate: SliverChildBuilderDelegate(
                   (context, i) {
                     final tile = contents.tiles[i];
-                    return ToolTile(
+                    return DovoToolTile(
                       key: ValueKey<String>('tile.${tile.key}'),
                       data: tile,
                       height: tileHeight,

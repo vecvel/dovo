@@ -29,7 +29,6 @@ import '../layout/editor_layout_scope.dart';
 import '../state/editor_controller.dart';
 import '../state/editor_state.dart';
 import 'tool_sets.dart';
-import 'tool_tile.dart';
 import 'toolbar_strings.dart';
 
 /// The leading chip of a context set or a tool tab.
@@ -52,10 +51,10 @@ final class ToolbarChip {
 @immutable
 final class ToolbarContents {
   /// Creates the contents.
-  ToolbarContents({required List<ToolTileData> tiles, this.chip, this.set, this.tab}) : tiles = List.unmodifiable(tiles);
+  ToolbarContents({required List<DovoToolTileData> tiles, this.chip, this.set, this.tab}) : tiles = List.unmodifiable(tiles);
 
   /// The tiles, in order.
-  final List<ToolTileData> tiles;
+  final List<DovoToolTileData> tiles;
 
   /// The leading chip (context set or tool tab), or null for the top-level tools.
   final ToolbarChip? chip;
@@ -103,7 +102,7 @@ final class ToolbarInputs {
   final EditModes modes;
 
   /// History.
-  final HistoryStatus history;
+  final UndoStatus history;
 
   /// Media health.
   final MediaHealth media;
@@ -164,13 +163,13 @@ abstract final class ToolbarModel {
   }) {
     final ready = inputs.phase == EditorPhase.ready;
 
-    ToolTileData? actionTile(ActionToolEntry e) {
+    DovoToolTileData? actionTile(ActionToolEntry e) {
       final spec = registry.spec(e.action);
       if (!spec.isVisible(ctx)) return null;
       final enabled = ready && spec.isEnabled(ctx);
       final reason = enabled ? null : (ready ? spec.disabledReason(ctx) : ToolbarStrings.notOpen);
       final label = e.label ?? spec.label;
-      return ToolTileData(
+      return DovoToolTileData(
         key: e.key,
         label: label,
         icon: e.icon ?? spec.icon,
@@ -195,7 +194,7 @@ abstract final class ToolbarModel {
     // the top-level tools whatever is selected).
     final set = topLevelOnly || tabActions != null ? null : ToolSets.forSelection(inputs.selection, inputs.project);
     if (set != null) {
-      final tiles = <ToolTileData>[];
+      final tiles = <DovoToolTileData>[];
       for (final e in set.entries) {
         switch (e) {
           case ActionToolEntry():
@@ -204,7 +203,7 @@ abstract final class ToolbarModel {
           case PanelToolEntry():
             final enabled = ready && !set.locked;
             final reason = enabled ? null : (ready ? ToolbarStrings.trackLocked : ToolbarStrings.notOpen);
-            tiles.add(ToolTileData(
+            tiles.add(DovoToolTileData(
               key: e.key,
               label: e.label,
               icon: e.icon,
@@ -238,7 +237,7 @@ abstract final class ToolbarModel {
     ]);
   }
 
-  static ToolTileData _topLevelTile(
+  static DovoToolTileData _topLevelTile(
     ToolId tool,
     ToolbarInputs inputs,
     EditorActionRegistry registry,
@@ -255,7 +254,7 @@ abstract final class ToolbarModel {
     // not stay highlighted. A tab tool is active while its tab shows.
     final selected = inputs.tool == tool && (tool.opensTab || inputs.inspector != null);
     if (ToolSets.toolTabs.containsKey(tool)) {
-      return ToolTileData(
+      return DovoToolTileData(
         key: 'tool.${tool.name}',
         label: label,
         icon: icon,
@@ -268,7 +267,7 @@ abstract final class ToolbarModel {
     final spec = registry.spec(tool.primaryAction);
     final enabled = ready && spec.isVisible(ctx) && spec.isEnabled(ctx);
     final reason = enabled ? null : (ready ? spec.disabledReason(ctx) ?? EditorActionStrings.notAvailableNow : ToolbarStrings.notOpen);
-    return ToolTileData(
+    return DovoToolTileData(
       key: 'tool.${tool.name}',
       label: label,
       icon: icon,

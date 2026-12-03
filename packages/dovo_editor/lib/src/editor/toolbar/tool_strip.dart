@@ -13,7 +13,6 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import '../../debug/rebuild_counters.dart';
 import '../editor_scope.dart';
 import '../layout/editor_layout_scope.dart';
-import 'tool_tile.dart';
 import 'toolbar_chip.dart';
 import 'toolbar_model.dart';
 import 'toolbar_strings.dart';
@@ -61,7 +60,7 @@ class ToolStrip extends ConsumerWidget {
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: gap / 2),
                     child: Center(
-                      child: ToolTile(key: ValueKey<String>('tile.${tile.key}'), data: tile, height: height, iconOnly: iconOnly),
+                      child: DovoToolTile(key: ValueKey<String>('tile.${tile.key}'), data: tile, height: height, iconOnly: iconOnly),
                     ),
                   ),
               ],
