@@ -211,11 +211,7 @@ impl Vc1Decoder {
             return;
         }
         if data.len() <= 2 {
-            if self.last_anchor.is_some() {
-                self.repeat_anchor(pts_ns, out);
-            } else {
-                self.timestamps.drop_exact(pts_ns);
-            }
+            self.repeat_anchor(pts_ns, out);
             return;
         }
         if !self.ctx.parse_simple_main_header() {
@@ -360,11 +356,7 @@ impl Vc1Decoder {
             return;
         }
         if self.ctx.skipped_picture {
-            if self.last_anchor.is_some() {
-                self.repeat_anchor(pts_ns, out);
-            } else {
-                self.timestamps.drop_exact(pts_ns);
-            }
+            self.repeat_anchor(pts_ns, out);
             return;
         }
         self.decode_picture(pts_ns, out, |ctx| {
@@ -543,9 +535,15 @@ impl Vc1Decoder {
         }
     }
 
+    /// A skipped picture: the last anchor again. With no anchor, or one of another size (a new
+    /// entry point changed the coded size), there is nothing to repeat, and like a predicted
+    /// picture the skip waits for the next intra picture.
     fn repeat_anchor(&mut self, pts_ns: i64, out: &mut Vec<VideoPicture>) {
-        let Some((anchor, ic)) = self.last_anchor.as_ref().map(|a| (Arc::clone(&a.pic), a.ic)) else {
+        if !self.usable(&self.last_anchor) {
             self.timestamps.drop_exact(pts_ns);
+            return;
+        }
+        let Some((anchor, ic)) = self.last_anchor.as_ref().map(|a| (Arc::clone(&a.pic), a.ic)) else {
             return;
         };
         let mut picture = self.new_picture();
@@ -879,6 +877,23 @@ mod tests {
         assert_eq!(buf.decode210(), 0);
         assert_eq!(buf.decode210(), 1);
         assert_eq!(buf.decode210(), 2);
+    }
+
+    /// Fuzz finding: a skipped picture after an entry point changed the coded size copied the
+    /// old-size anchor into a picture of the new size.
+    #[test]
+    fn skipped_picture_after_a_size_change_repeats_nothing() {
+        let mut dec = Vc1Decoder::new(true, false, &[], 64, 64, None).unwrap();
+        dec.ctx.configure(64, 64);
+        let old = Vc1Picture::new(48, 64, 3, 4);
+        dec.last_anchor = Some(Vc1Anchor { pic: Arc::new(old), ic: Vc1Intensity::default() });
+        let mut out = Vec::new();
+        dec.repeat_anchor(0, &mut out);
+        assert!(out.is_empty() && dec.held_anchor.is_none());
+        // At the anchor's own size the skip repeats it.
+        dec.ctx.configure(48, 64);
+        dec.repeat_anchor(40_000_000, &mut out);
+        assert!(dec.held_anchor.as_ref().is_some_and(|p| p.mb_width == 3));
     }
 
     #[test]

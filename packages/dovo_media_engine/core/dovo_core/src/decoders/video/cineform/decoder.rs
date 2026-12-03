@@ -7,7 +7,7 @@ use crate::decoders::video::{
 
 use super::tables::{BitReader, codebooks, dequant_decompand};
 use super::wavelet::{
-    decompand_alpha, demosaic_bayer_to_gbr, horiz_synth, horiz_synth_to_u16,
+    Descale, bayer_mosaic, decompand_alpha, demosaic_rggb, horiz_synth, horiz_synth_to_u16,
     interlaced_vert_synth_to_u16, inverse_temporal_pass, vert_synth,
 };
 
@@ -15,11 +15,8 @@ use super::wavelet::{
 const TAG_SAMPLE_TYPE: i16 = 1;
 const TAG_SAMPLE_INDEX_TABLE: i16 = 2;
 const TAG_BITSTREAM_MARKER: i16 = 4;
-const TAG_VERSION_MAJOR: u16 = 5;
-const TAG_VERSION_MINOR: u16 = 6;
-const TAG_VERSION_REVISION: u16 = 7;
-const TAG_VERSION_EDIT: u16 = 8;
 const TAG_TRANSFORM_TYPE: i16 = 10;
+const TAG_NUM_FRAMES: i16 = 11;
 const TAG_CHANNEL_COUNT: i16 = 12;
 const TAG_SUBBAND_COUNT: i16 = 14;
 const TAG_FRAME_TYPE: i16 = 19;
@@ -28,7 +25,9 @@ const TAG_IMAGE_HEIGHT: i16 = 21;
 const TAG_FRAME_INDEX: i16 = 23;
 const TAG_LOWPASS_WIDTH: i16 = 27;
 const TAG_LOWPASS_HEIGHT: i16 = 28;
-const TAG_LOWPASS_PRECISION: i16 = 35;
+const TAG_LOWPASS_OFFSET: i16 = 33;
+const TAG_LOWPASS_QUANTIZATION: i16 = 34;
+const TAG_LOWPASS_DEPTH: i16 = 35;
 const TAG_HIGHPASS_WIDTH: i16 = 41;
 const TAG_HIGHPASS_HEIGHT: i16 = 42;
 const TAG_SUBBAND_NUMBER: i16 = 48;
@@ -48,7 +47,6 @@ const TAG_BAND_CODING_FLAGS: i16 = 72;
 const TAG_PEAK_LEVEL: i16 = 74;
 const TAG_PEAK_OFFSET_LOW: i16 = 75;
 const TAG_PEAK_OFFSET_HIGH: i16 = 76;
-const TAG_VERSION: u16 = 79;
 const TAG_BAND_SECOND_PASS: i16 = 82;
 const TAG_PRESCALE_TABLE: i16 = 83;
 const TAG_ENCODED_FORMAT: i16 = 84;
@@ -56,6 +54,13 @@ const TAG_DISPLAY_HEIGHT: i16 = 85;
 const TAG_DISPLAY_WIDTH: i16 = 86;
 
 const MARKER_COEFFICIENT_SEGMENT: u16 = 0x0F0F;
+// Band encodings: run lengths of variable-length codes, raw 16-bit values, two-pass lossless.
+const BAND_RUN_LENGTHS: u16 = 3;
+const BAND_16BIT: u16 = 4;
+const BAND_LOSSLESS: u16 = 5;
+const TAG_PEAK_TABLE: u16 = 0x4001;
+const TAG_OLD_ENCODED_FORMAT: u16 = 0x4003;
+const TAG_UNCOMPRESSED_CHUNK: u16 = 0x2300;
 
 const SUBBAND_COUNT_2D: usize = 10;
 const SUBBAND_COUNT_3D: usize = 17;
@@ -111,8 +116,10 @@ pub struct DecodedCineForm {
     pub sar: Option<(u32, u32)>,
     /// Output planes in display order:
     /// - YUV 4:2:2: `[Y, Cb, Cr]`
-    /// - RGB 4:4:4 / Bayer demosaiced: `[G, B, R]`
+    /// - RGB 4:4:4: `[G, B, R]`
     /// - RGBA 4:4:4:4: `[G, B, R, A]`
+    /// - Bayer: `[mosaic]`, the coded R G / G B mosaic (`y_stride` samples a row, all coded rows),
+    ///   demosaiced to `[G, B, R]` by `into_video_picture`.
     pub planes: Vec<Vec<u16>>,
     pub y_stride: usize,
     pub c_stride: usize,
@@ -130,6 +137,15 @@ impl DecodedCineForm {
         let (chroma_shift_x, chroma_shift_y) = if is_rgb { (0, 0) } else { (1, 0) };
         if is_rgb {
             colour.matrix = None;
+        }
+        if self.format == EncodedFormat::Bayer {
+            let mosaic = &self.planes[0];
+            let rows = mosaic.len() / self.y_stride.max(1);
+            let (g, b, r) =
+                demosaic_rggb(mosaic, self.y_stride, rows, self.width, self.height, self.bit_depth);
+            self.planes = vec![g, b, r];
+            self.y_stride = self.width;
+            self.c_stride = self.width;
         }
         let mut iter = self.planes.drain(..);
         let y = iter.next().unwrap_or_default();
@@ -311,8 +327,8 @@ impl CineFormEngine {
         let mut sample_type: u16 = 0;
         let mut frame_type: u16 = 0;
         let mut frame_index: u16 = 0;
-        let mut progressive = true;
-        let mut sample_flags_seen = false;
+        // A sample is interlaced unless its sample flags say progressive.
+        let mut progressive = false;
         let mut transform_type: Option<u16> = if self.alloc_transform == Some(2) {
             Some(2)
         } else {
@@ -325,6 +341,12 @@ impl CineFormEngine {
         let mut pending_hp_w: usize = 0;
         let mut pending_hp_h: usize = 0;
         let mut peak = PeakState::default();
+        // Frames in the sample's group: two unless the group header says otherwise.
+        let mut num_frames: u16 = 2;
+        let mut channel_count: u16 = 0;
+        let mut lowpass_offset: i32 = 0;
+        let mut lowpass_quant: i32 = 1;
+        let mut lowpass_depth: u32 = 16;
         let mut header_finalized = false;
         let mut temporal_second_frame = false;
 
@@ -340,32 +362,42 @@ impl CineFormEngine {
             let data = u16::from_be_bytes([packet[pos + 2], packet[pos + 3]]);
             pos += 4;
 
-            let tag = tagu as i16;
-            let abstag = tag.unsigned_abs();
-            let abs_tag8 = ((tagu >> 8) as i8).unsigned_abs();
+            // A negative tag is the optional form of its positive counterpart.
+            let optional = tagu & 0x8000 != 0;
+            let abstag = (tagu as i16).unsigned_abs();
 
-            if (0x60..=0x6F).contains(&abs_tag8) {
-                // Large 24-bit container chunk length: inner tags follow immediately.
-                continue;
-            }
-
-            if (0x4000..=0x40FF).contains(&abstag) {
-                // Opaque small chunk payload of `data * 4` bytes.
-                if abstag == 0x4001 {
+            let tag = if abstag == TAG_OLD_ENCODED_FORMAT {
+                // The encoded format's tag before it got its own number.
+                TAG_ENCODED_FORMAT
+            } else if abstag & 0x4000 != 0 {
+                // A chunk the decoder skips: its size in 32-bit words is the value, widened by
+                // the tag's low byte for the 24-bit form (0x6000). Only optional ones may be
+                // unknown.
+                let mut words = data as usize;
+                if abstag == TAG_PEAK_TABLE {
                     peak.level = 0;
+                } else if !optional {
+                    return None;
+                } else if abstag & 0x2000 != 0 {
+                    words += ((abstag & 0xFF) as usize) << 16;
                 }
-                let skip = (data as usize).checked_mul(4)?;
-                if pos.checked_add(skip)? > packet.len() {
+                pos = pos.checked_add(words * 4).filter(|&p| p <= packet.len())?;
+                continue;
+            } else {
+                abstag as i16
+            };
+            if abstag & 0x2000 != 0 {
+                // Size markers of entropy-coded data, which follows them directly. Samples stored
+                // uncompressed are not supported.
+                if abstag & 0xFF00 == TAG_UNCOMPRESSED_CHUNK {
                     return None;
                 }
-                pos += skip;
                 continue;
             }
 
             match tag {
                 TAG_SAMPLE_FLAGS => {
                     progressive = (data & 0x0001) != 0;
-                    sample_flags_seen = true;
                 }
                 TAG_FRAME_TYPE => frame_type = data,
                 TAG_IMAGE_WIDTH => coded_width = data as usize,
@@ -374,6 +406,7 @@ impl CineFormEngine {
                     if data == 0 || data > 4 {
                         return None;
                     }
+                    channel_count = data;
                 }
                 TAG_SUBBAND_COUNT => {
                     let sc = data as usize;
@@ -427,7 +460,7 @@ impl CineFormEngine {
                     prescale_seen = true;
                 }
                 TAG_BAND_ENCODING => {
-                    if data == 0 || data > 5 {
+                    if !(BAND_RUN_LENGTHS..=BAND_LOSSLESS).contains(&data) {
                         return None;
                     }
                     band_encoding = data;
@@ -523,6 +556,8 @@ impl CineFormEngine {
                         1 => EncodedFormat::Yuv422,
                         2 => EncodedFormat::Bayer,
                         3 => EncodedFormat::Rgb444,
+                        // Four-channel RGBA written for a three-channel sample is RGB.
+                        4 if channel_count == 3 => EncodedFormat::Rgb444,
                         4 => EncodedFormat::Rgba4444,
                         _ => return None,
                     };
@@ -532,40 +567,33 @@ impl CineFormEngine {
                 }
                 TAG_PICTURE_ASPECT_X => sar_x = data as u32,
                 TAG_PICTURE_ASPECT_Y => sar_y = data as u32,
-                TAG_LOWPASS_PRECISION => {}
-                t if t == -TAG_DISPLAY_HEIGHT => display_height = data as usize,
-                t if t == -TAG_DISPLAY_WIDTH => display_width = data as usize,
-                t if t == -TAG_PEAK_OFFSET_LOW => {
+                TAG_LOWPASS_OFFSET => lowpass_offset = data as i32,
+                TAG_LOWPASS_QUANTIZATION => lowpass_quant = data as i32,
+                TAG_LOWPASS_DEPTH => lowpass_depth = data as u32,
+                TAG_NUM_FRAMES => num_frames = data,
+                TAG_DISPLAY_HEIGHT => display_height = data as usize,
+                TAG_DISPLAY_WIDTH => display_width = data as usize,
+                TAG_PEAK_OFFSET_LOW => {
                     peak.offset = (peak.offset & !0xFFFF) | (data as i32 & 0xFFFF);
                     peak.base_pos = pos;
                     peak.level = 0;
                 }
-                t if t == -TAG_PEAK_OFFSET_HIGH => {
+                TAG_PEAK_OFFSET_HIGH => {
                     peak.offset = (peak.offset & 0xFFFF) | ((data as i32 & 0xFFFF) << 16);
                     peak.base_pos = pos;
                     peak.level = 0;
                 }
-                t if t == -TAG_PEAK_LEVEL => {
-                    if peak.offset != 0 {
-                        let target = (peak.base_pos as isize)
-                            .checked_add(peak.offset as isize)?
-                            .checked_sub(4)?;
-                        if target < 0 || (target as usize) > packet.len() {
-                            return None;
-                        }
-                        peak.read_pos = target as usize;
-                        peak.level = data as i32;
+                TAG_PEAK_LEVEL if peak.offset != 0 => {
+                    let target = (peak.base_pos as isize)
+                        .checked_add(peak.offset as isize)?
+                        .checked_sub(4)?;
+                    if target < 0 || (target as usize) > packet.len() {
+                        return None;
                     }
+                    peak.read_pos = target as usize;
+                    peak.level = data as i32;
                 }
-                _ => {
-                    let _ = (
-                        abstag == TAG_VERSION_MAJOR
-                            || abstag == TAG_VERSION_MINOR
-                            || abstag == TAG_VERSION_REVISION
-                            || abstag == TAG_VERSION_EDIT
-                            || abstag == TAG_VERSION,
-                    );
-                }
+                _ => {}
             }
 
             if channel_num >= planes {
@@ -635,13 +663,7 @@ impl CineFormEngine {
 
                 self.configure_planes(w, h, fmt, t);
                 self.alloc_bpc = bpc;
-                self.alloc_progressive = if fmt.is_bayer() {
-                    true
-                } else if sample_flags_seen {
-                    progressive
-                } else {
-                    true
-                };
+                self.alloc_progressive = progressive || fmt.is_bayer();
                 self.alloc_disp_width = eff_disp_w;
                 self.alloc_disp_height = eff_disp_h;
 
@@ -683,26 +705,16 @@ impl CineFormEngine {
                 if meta.width > max_w || meta.height > max_h {
                     return None;
                 }
-                let count = meta.width.checked_mul(meta.height)?;
-                let byte_len = count.checked_mul(2)?;
-                if pos.checked_add(byte_len)? > packet.len() {
-                    return None;
-                }
-
+                let coding = LowpassCoding {
+                    depth: lowpass_depth,
+                    quant: lowpass_quant,
+                    offset: lowpass_offset,
+                    precision: self.alloc_bpc,
+                    two_frames: num_frames == 2,
+                    bayer: self.alloc_format == Some(EncodedFormat::Bayer),
+                };
                 let dst = &mut self.channels[channel_num].subband[subband_actual];
-                dst.resize(count, 0);
-                for (k, chunk) in packet[pos..pos + byte_len].as_chunks::<2>().0.iter().enumerate() {
-                    dst[k] = i16::from_be_bytes([chunk[0], chunk[1]]);
-                }
-                pos += byte_len;
-
-                // Align to 4-byte tag boundary.
-                let pad = (4 - (pos & 3)) & 3;
-                if pos.checked_add(pad)? > packet.len() {
-                    return None;
-                }
-                pos += pad;
-
+                pos += read_lowpass(&packet[pos..], meta.width, meta.height, &coding, dst)?;
                 self.channels[channel_num].bands[0][0].read_ok = true;
             } else if tag == TAG_BAND_HEADER || tag == TAG_BAND_SECOND_PASS {
                 if !header_finalized || self.alloc_width == 0 || self.alloc_height == 0 {
@@ -723,6 +735,13 @@ impl CineFormEngine {
                 let is_second_pass = tag == TAG_BAND_SECOND_PASS;
 
                 let dst = &mut self.channels[channel_num].subband[subband_actual];
+                if band_encoding == BAND_16BIT && !is_second_pass {
+                    dst.clear();
+                    dst.resize(expected, 0);
+                    pos += read_raw_band(&packet[pos..], meta.width, meta.height, meta.stride, quant, dst)?;
+                    self.channels[channel_num].bands[level][subband_num].read_ok = true;
+                    continue;
+                }
                 if is_second_pass {
                     if dst.len() < expected {
                         dst.resize(expected, 0);
@@ -732,14 +751,8 @@ impl CineFormEngine {
                     dst.resize(expected, 0);
                 }
 
-                let t = transform_type.unwrap_or(0);
-                let eff_cb = if codebook == 0 && t == 2 && subband_actual == 7 {
-                    1
-                } else {
-                    codebook
-                };
-                let table = if eff_cb == 0 { &cb.table0 } else { &cb.table1 };
-                let lossless = band_encoding == 5;
+                let table = if codebook == 0 { &cb.table0 } else { &cb.table1 };
+                let lossless = band_encoding == BAND_LOSSLESS;
 
                 let mut br = BitReader::new(&packet[pos..]);
                 let mut count = 0usize;
@@ -758,7 +771,7 @@ impl CineFormEngine {
                     let coeff = if lossless {
                         raw_level as i32
                     } else {
-                        dequant_decompand(raw_level, quant, eff_cb)
+                        dequant_decompand(raw_level, quant, codebook)
                     };
                     if is_second_pass {
                         let q = quant as u16;
@@ -796,18 +809,8 @@ impl CineFormEngine {
                     }
                 }
 
-                // Apply optional horizontal differential decoding.
                 if difference_coding {
-                    let row_w = meta.width;
-                    let total_diff = meta.height.checked_mul(row_w)?;
-                    if total_diff <= dst.len() {
-                        for row in 0..meta.height {
-                            let base = row * row_w;
-                            for x in 1..row_w {
-                                dst[base + x] = dst[base + x].wrapping_add(dst[base + x - 1]);
-                            }
-                        }
-                    }
+                    undo_difference_coding(dst, meta.width, meta.stride, meta.height);
                 }
 
                 let bytes_used = align_up((br.bits_consumed() + 7) >> 3, 4);
@@ -817,7 +820,9 @@ impl CineFormEngine {
                 pos += bytes_used;
 
                 self.channels[channel_num].bands[level][subband_num].read_ok = true;
+                // The coding flags hold for one run-length band.
                 codebook = 0;
+                difference_coding = false;
             }
         }
 
@@ -835,14 +840,7 @@ impl CineFormEngine {
             self.alloc_progressive
         };
 
-        let shift_l0 = if prescale_seen {
-            prescale[2]
-        } else if bpc == 12 {
-            2
-        } else {
-            0
-        };
-        let shift_l1 = if prescale_seen { prescale[1] } else { 2 };
+        let prescale = if prescale_seen { prescale } else { default_prescale(t, bpc) };
 
         let disp_w = self.alloc_disp_width;
         let disp_h = self.alloc_disp_height;
@@ -884,6 +882,8 @@ impl CineFormEngine {
         if fmt.is_bayer() {
             let sub_w = self.alloc_width / 2;
             let sub_h = self.alloc_height / 2;
+            // The channels keep one value above the range for the mosaic's 16-bit sums.
+            let max_val = max_val + 1;
             let mut sub_planes = Vec::with_capacity(4);
             for p in 0..4 {
                 let plane_out = if temporal_second_frame {
@@ -894,27 +894,16 @@ impl CineFormEngine {
                         sub_w,
                         sub_h,
                         is_prog,
-                        shift_l0,
-                        shift_l1,
+                        &prescale,
                         max_val,
                         sample_type == 1,
                     )?
                 } else {
-                    self.synthesize_2d(p, sub_w, sub_h, is_prog, shift_l0, shift_l1, max_val)?
+                    self.synthesize_2d(p, sub_w, sub_h, is_prog, &prescale, max_val)?
                 };
                 sub_planes.push(plane_out);
             }
-            let (g, b, r) = demosaic_bayer_to_gbr(
-                &sub_planes[0],
-                &sub_planes[1],
-                &sub_planes[2],
-                &sub_planes[3],
-                sub_w,
-                sub_h,
-                disp_w,
-                disp_h,
-                bpc,
-            );
+            let mosaic = bayer_mosaic(&sub_planes, sub_w, sub_h, bpc);
             return Some(DecodedCineForm {
                 format: fmt,
                 width: disp_w,
@@ -922,9 +911,9 @@ impl CineFormEngine {
                 bit_depth: bpc,
                 field_order: FieldOrder::Progressive,
                 sar,
-                planes: vec![g, b, r],
-                y_stride: disp_w,
-                c_stride: disp_w,
+                planes: vec![mosaic],
+                y_stride: 2 * sub_w,
+                c_stride: 2 * sub_w,
             });
         }
 
@@ -957,13 +946,12 @@ impl CineFormEngine {
                     out_w,
                     out_h,
                     is_prog,
-                    shift_l0,
-                    shift_l1,
+                    &prescale,
                     max_val,
                     sample_type == 1 && frame_index == 0,
                 )?
             } else {
-                self.synthesize_2d(p, out_w, out_h, is_prog, shift_l0, shift_l1, max_val)?
+                self.synthesize_2d(p, out_w, out_h, is_prog, &prescale, max_val)?
             };
 
             if fmt == EncodedFormat::Rgba4444 && act_plane == 3 {
@@ -1015,8 +1003,7 @@ impl CineFormEngine {
         out_w: usize,
         out_h: usize,
         progressive: bool,
-        shift_l0: u8,
-        shift_l1: u8,
+        prescale: &[u8; 8],
         max_val: i32,
     ) -> Option<Vec<u16>> {
         let ch = &mut self.channels[p];
@@ -1038,8 +1025,8 @@ impl CineFormEngine {
         let l0_v_len = w0.checked_mul(h0 * 2)?;
         ch.tmp_l.resize(l0_v_len, 0);
         ch.tmp_h.resize(l0_v_len, 0);
-        vert_synth(&ch.subband[0], w0, &ch.subband[2], s0, &mut ch.tmp_l, w0, w0, h0);
-        vert_synth(&ch.subband[1], s0, &ch.subband[3], s0, &mut ch.tmp_h, w0, w0, h0);
+        vert_synth(&ch.subband[0], w0, &ch.subband[2], s0, &mut ch.tmp_l, w0, w0, h0, false);
+        vert_synth(&ch.subband[1], s0, &ch.subband[3], s0, &mut ch.tmp_h, w0, w0, h0, false);
 
         let ll1_w = w0 * 2;
         let ll1_h = h0 * 2;
@@ -1053,7 +1040,7 @@ impl CineFormEngine {
             ll1_w,
             w0,
             ll1_h,
-            shift_l0,
+            lowpass_descale(prescale[2]),
         );
 
         // Level 1 (mid -> fine)
@@ -1071,8 +1058,8 @@ impl CineFormEngine {
         let l1_v_len = w1.checked_mul(h1 * 2)?;
         ch.tmp_l.resize(l1_v_len, 0);
         ch.tmp_h.resize(l1_v_len, 0);
-        vert_synth(&ch.ll_buf, ll1_w, &ch.subband[5], s1, &mut ch.tmp_l, w1, w1, h1);
-        vert_synth(&ch.subband[4], s1, &ch.subband[6], s1, &mut ch.tmp_h, w1, w1, h1);
+        vert_synth(&ch.ll_buf, ll1_w, &ch.subband[5], s1, &mut ch.tmp_l, w1, w1, h1, false);
+        vert_synth(&ch.subband[4], s1, &ch.subband[6], s1, &mut ch.tmp_h, w1, w1, h1, false);
 
         let ll2_w = w1 * 2;
         let ll2_h = h1 * 2;
@@ -1086,7 +1073,7 @@ impl CineFormEngine {
             ll2_w,
             w1,
             ll2_h,
-            shift_l1,
+            lowpass_descale(prescale[1]),
         );
 
         // Level 2 (fine -> output)
@@ -1109,8 +1096,8 @@ impl CineFormEngine {
             let l2_v_len = w2.checked_mul(h2 * 2)?;
             ch.tmp_l.resize(l2_v_len, 0);
             ch.tmp_h.resize(l2_v_len, 0);
-            vert_synth(&ch.ll_buf, ll2_w, &ch.subband[8], s2, &mut ch.tmp_l, w2, w2, h2);
-            vert_synth(&ch.subband[7], s2, &ch.subband[9], s2, &mut ch.tmp_h, w2, w2, h2);
+            vert_synth(&ch.ll_buf, ll2_w, &ch.subband[8], s2, &mut ch.tmp_l, w2, w2, h2, false);
+            vert_synth(&ch.subband[7], s2, &ch.subband[9], s2, &mut ch.tmp_h, w2, w2, h2, false);
             horiz_synth_to_u16(
                 &ch.tmp_l,
                 w2,
@@ -1128,7 +1115,7 @@ impl CineFormEngine {
             let l2_h_len = row_w.checked_mul(h2)?;
             ch.tmp_l.resize(l2_h_len, 0);
             ch.tmp_h.resize(l2_h_len, 0);
-            horiz_synth(&ch.ll_buf, ll2_w, &ch.subband[7], s2, &mut ch.tmp_l, row_w, w2, h2, 0);
+            horiz_synth(&ch.ll_buf, ll2_w, &ch.subband[7], s2, &mut ch.tmp_l, row_w, w2, h2, Descale::Half);
             horiz_synth(
                 &ch.subband[8],
                 s2,
@@ -1138,7 +1125,7 @@ impl CineFormEngine {
                 row_w,
                 w2,
                 h2,
-                0,
+                Descale::Half,
             );
             interlaced_vert_synth_to_u16(
                 &ch.tmp_l,
@@ -1164,8 +1151,7 @@ impl CineFormEngine {
         out_w: usize,
         out_h: usize,
         progressive: bool,
-        shift_l0: u8,
-        shift_l1: u8,
+        prescale: &[u8; 8],
         max_val: i32,
         return_second_now: bool,
     ) -> Option<Vec<u16>> {
@@ -1177,7 +1163,8 @@ impl CineFormEngine {
         let w0 = b0_lp.width;
         let h0 = b0_lp.height;
         let s0 = b0_hp.stride;
-        if w0 < 3 || h0 < 3 || s0 < w0 {
+        // The lifted bottom border filter needs a fourth row.
+        if w0 < 3 || h0 < 3 + usize::from(prescale[5] == 0) || s0 < w0 {
             return None;
         }
         validate_band(&ch.subband[0], w0, h0, w0)?;
@@ -1188,8 +1175,8 @@ impl CineFormEngine {
         let l0_v_len = w0.checked_mul(h0 * 2)?;
         ch.tmp_l.resize(l0_v_len, 0);
         ch.tmp_h.resize(l0_v_len, 0);
-        vert_synth(&ch.subband[0], w0, &ch.subband[2], s0, &mut ch.tmp_l, w0, w0, h0);
-        vert_synth(&ch.subband[1], s0, &ch.subband[3], s0, &mut ch.tmp_h, w0, w0, h0);
+        vert_synth(&ch.subband[0], w0, &ch.subband[2], s0, &mut ch.tmp_l, w0, w0, h0, prescale[5] == 0);
+        vert_synth(&ch.subband[1], s0, &ch.subband[3], s0, &mut ch.tmp_h, w0, w0, h0, false);
 
         let ll1_w = w0 * 2;
         let ll1_h = h0 * 2;
@@ -1203,7 +1190,7 @@ impl CineFormEngine {
             ll1_w,
             w0,
             ll1_h,
-            shift_l0,
+            lowpass_descale(prescale[5]),
         );
 
         // Level 1 low-temporal branch (subbands 4, 5, 6)
@@ -1211,7 +1198,12 @@ impl CineFormEngine {
         let w1 = b1.width;
         let h1 = b1.height;
         let s1 = b1.stride;
-        if w1 < 3 || h1 < 3 || s1 < w1 || w1 > ll1_w || h1 > ll1_h {
+        if w1 < 3
+            || h1 < 3 + usize::from(prescale[3] == 0)
+            || s1 < w1
+            || w1 > ll1_w
+            || h1 > ll1_h
+        {
             return None;
         }
         validate_band(&ch.subband[4], w1, h1, s1)?;
@@ -1225,8 +1217,8 @@ impl CineFormEngine {
         let l1_v_len = w1.checked_mul(h1 * 2)?;
         ch.tmp_l.resize(l1_v_len, 0);
         ch.tmp_h.resize(l1_v_len, 0);
-        vert_synth(&ch.ll_buf, ll1_w, &ch.subband[5], s1, &mut ch.tmp_l, w1, w1, h1);
-        vert_synth(&ch.subband[4], s1, &ch.subband[6], s1, &mut ch.tmp_h, w1, w1, h1);
+        vert_synth(&ch.ll_buf, ll1_w, &ch.subband[5], s1, &mut ch.tmp_l, w1, w1, h1, false);
+        vert_synth(&ch.subband[4], s1, &ch.subband[6], s1, &mut ch.tmp_h, w1, w1, h1, false);
 
         let ll2_w = w1 * 2;
         let ll2_h = h1 * 2;
@@ -1241,14 +1233,24 @@ impl CineFormEngine {
             ll2_w,
             w1,
             ll2_h,
-            shift_l1,
+            lowpass_descale(prescale[4]),
         );
 
         // Level 1 high-temporal branch (subbands 7, 8, 9, 10)
-        vert_synth(&ch.subband[7], s1, &ch.subband[9], s1, &mut ch.tmp_l, w1, w1, h1);
-        vert_synth(&ch.subband[8], s1, &ch.subband[10], s1, &mut ch.tmp_h, w1, w1, h1);
+        vert_synth(&ch.subband[7], s1, &ch.subband[9], s1, &mut ch.tmp_l, w1, w1, h1, prescale[3] == 0);
+        vert_synth(&ch.subband[8], s1, &ch.subband[10], s1, &mut ch.tmp_h, w1, w1, h1, false);
         let mut temp_hi = vec![0i16; ll2_len];
-        horiz_synth(&ch.tmp_l, w1, &ch.tmp_h, w1, &mut temp_hi, ll2_w, w1, ll2_h, 0);
+        horiz_synth(
+            &ch.tmp_l,
+            w1,
+            &ch.tmp_h,
+            w1,
+            &mut temp_hi,
+            ll2_w,
+            w1,
+            ll2_h,
+            highpass_descale(prescale[3]),
+        );
 
         // Temporal inverse Haar pass
         let b4 = ch.bands[4][1];
@@ -1271,13 +1273,13 @@ impl CineFormEngine {
             let l2_v_len = w2.checked_mul(h2 * 2)?;
             ch.tmp_l.resize(l2_v_len, 0);
             ch.tmp_h.resize(l2_v_len, 0);
-            vert_synth(&ch.ll_buf, ll2_w, &ch.subband[15], s2, &mut ch.tmp_l, w2, w2, h2);
-            vert_synth(&ch.subband[14], s2, &ch.subband[16], s2, &mut ch.tmp_h, w2, w2, h2);
+            vert_synth(&ch.ll_buf, ll2_w, &ch.subband[15], s2, &mut ch.tmp_l, w2, w2, h2, false);
+            vert_synth(&ch.subband[14], s2, &ch.subband[16], s2, &mut ch.tmp_h, w2, w2, h2, false);
 
             ch.frame2_l.resize(l2_v_len, 0);
             ch.frame2_h.resize(l2_v_len, 0);
-            vert_synth(&temp_hi, ll2_w, &ch.subband[12], s2, &mut ch.frame2_l, w2, w2, h2);
-            vert_synth(&ch.subband[11], s2, &ch.subband[13], s2, &mut ch.frame2_h, w2, w2, h2);
+            vert_synth(&temp_hi, ll2_w, &ch.subband[12], s2, &mut ch.frame2_l, w2, w2, h2, false);
+            vert_synth(&ch.subband[11], s2, &ch.subband[13], s2, &mut ch.frame2_h, w2, w2, h2, false);
             ch.frame2_w = w2;
             ch.frame2_h_rows = h2 * 2;
             ch.frame2_stride = w2;
@@ -1295,13 +1297,13 @@ impl CineFormEngine {
             let l2_h_len = row_w.checked_mul(h2)?;
             ch.tmp_l.resize(l2_h_len, 0);
             ch.tmp_h.resize(l2_h_len, 0);
-            horiz_synth(&ch.ll_buf, ll2_w, &ch.subband[14], s2, &mut ch.tmp_l, row_w, w2, h2, 0);
-            horiz_synth(&ch.subband[15], s2, &ch.subband[16], s2, &mut ch.tmp_h, row_w, w2, h2, 0);
+            horiz_synth(&ch.ll_buf, ll2_w, &ch.subband[14], s2, &mut ch.tmp_l, row_w, w2, h2, Descale::Half);
+            horiz_synth(&ch.subband[15], s2, &ch.subband[16], s2, &mut ch.tmp_h, row_w, w2, h2, Descale::Half);
 
             ch.frame2_l.resize(l2_h_len, 0);
             ch.frame2_h.resize(l2_h_len, 0);
-            horiz_synth(&temp_hi, ll2_w, &ch.subband[11], s2, &mut ch.frame2_l, row_w, w2, h2, 0);
-            horiz_synth(&ch.subband[12], s2, &ch.subband[13], s2, &mut ch.frame2_h, row_w, w2, h2, 0);
+            horiz_synth(&temp_hi, ll2_w, &ch.subband[11], s2, &mut ch.frame2_l, row_w, w2, h2, Descale::Half);
+            horiz_synth(&ch.subband[12], s2, &ch.subband[13], s2, &mut ch.frame2_h, row_w, w2, h2, Descale::Half);
             ch.frame2_w = w2;
             ch.frame2_h_rows = h2;
             ch.frame2_stride = row_w;
@@ -1375,6 +1377,170 @@ impl CineFormEngine {
     }
 }
 
+
+/// The prescale table of a sample without one: by transform (spatial, or two-frame groups) and
+/// source precision. Entry `i` belongs to wavelet `i`, counted from the finest.
+fn default_prescale(transform: u16, precision: u8) -> [u8; 8] {
+    match (transform, precision) {
+        (2, 12) => [0, 0, 0, 2, 2, 2, 0, 0],
+        (2, _) => [0, 0, 0, 0, 2, 0, 0, 0],
+        (_, 12) => [0, 2, 2, 0, 0, 0, 0, 0],
+        _ => [0, 2, 0, 0, 0, 0, 0, 0],
+    }
+}
+
+/// The last step of the inverse filter that rebuilds a lowpass band from a wavelet coded with
+/// `prescale`.
+fn lowpass_descale(prescale: u8) -> Descale {
+    match prescale {
+        0 => Descale::Half,
+        1 => Descale::Keep,
+        _ => Descale::Double,
+    }
+}
+
+/// The same for the wavelet a two-frame group's temporal highpass band is rebuilt from, where a
+/// prescale of 3 is taken as no rescaling.
+fn highpass_descale(prescale: u8) -> Descale {
+    match prescale {
+        0 => Descale::Half,
+        2 => Descale::Double,
+        _ => Descale::Keep,
+    }
+}
+
+/// How a lowpass band is stored, from the tags before it.
+struct LowpassCoding {
+    /// Bits per coefficient.
+    depth: u32,
+    /// Quantiser and offset of the bit-packed and 8-bit forms.
+    quant: i32,
+    offset: i32,
+    /// Source precision of the sample (10 or 12 bits).
+    precision: u8,
+    /// The sample is one of a two-frame group.
+    two_frames: bool,
+    bayer: bool,
+}
+
+impl LowpassCoding {
+    /// The DC correction the original decoder adds to every lowpass coefficient: it offsets the
+    /// downward bias of the truncating inverse filters for 10-bit sources, and is set per storage
+    /// form (the packed 16-bit form of even-width bands, and the bit-packed form).
+    fn dc(&self, packed_words: bool) -> i32 {
+        match (self.precision, packed_words) {
+            (10, true) if !self.bayer => {
+                if self.two_frames {
+                    14
+                } else {
+                    4
+                }
+            }
+            (10, false) if self.depth == 16 => {
+                if self.two_frames {
+                    10
+                } else {
+                    5
+                }
+            }
+            _ => 0,
+        }
+    }
+}
+
+/// Reads a `width` x `height` lowpass band stored at the start of `data` into `dst`, with the DC
+/// correction applied; returns the bytes it takes up to the next tag.
+///
+/// Three storage forms exist: 16-bit big-endian words for an even width (or, as four 32-bit words
+/// `FFFFFFFF value width height`, one value for the whole band), bytes for a depth of 8 bits, and
+/// otherwise `depth`-bit unsigned fields, most significant bit first.
+fn read_lowpass(
+    data: &[u8],
+    width: usize,
+    height: usize,
+    coding: &LowpassCoding,
+    dst: &mut Vec<i16>,
+) -> Option<usize> {
+    let count = width.checked_mul(height)?;
+    dst.clear();
+    dst.resize(count, 0);
+    let word = |at: usize| u32::from_be_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]]);
+    if coding.depth == 16 && width.is_multiple_of(2) {
+        let dc = coding.dc(true);
+        let stored = |v: i16| (i32::from(v) + dc).min(i32::from(i16::MAX)) as i16;
+        if data.len() >= 16
+            && word(0) == u32::MAX
+            && word(8) as usize == width
+            && word(12) as usize == height
+        {
+            dst.fill(stored(word(4) as u16 as i16));
+            return Some(16);
+        }
+        let bytes = count.checked_mul(2)?;
+        let src = data.get(..bytes)?;
+        for (d, c) in dst.iter_mut().zip(src.as_chunks::<2>().0) {
+            *d = stored(i16::from_be_bytes(*c));
+        }
+        return Some(bytes);
+    }
+    let quant = i64::from(coding.quant);
+    let offset = i64::from(coding.offset);
+    if coding.depth == 8 {
+        let src = data.get(..count)?;
+        for (d, &b) in dst.iter_mut().zip(src) {
+            *d = ((quant * i64::from(b) + offset) * 16) as i16;
+        }
+        return Some(align_up(count, 4));
+    }
+    if coding.depth == 0 || coding.depth > 16 {
+        return None;
+    }
+    let dc = i64::from(coding.dc(false));
+    let bytes = count.checked_mul(coding.depth as usize)?.div_ceil(8);
+    let src = data.get(..bytes)?;
+    let mut bit = 0usize;
+    for d in dst.iter_mut() {
+        let mut v = 0i64;
+        for _ in 0..coding.depth {
+            v = (v << 1) | i64::from((src[bit >> 3] >> (7 - (bit & 7))) & 1);
+            bit += 1;
+        }
+        *d = (quant * v + offset + dc).clamp(i64::from(i16::MIN), i64::from(i16::MAX)) as i16;
+    }
+    Some(align_up(bytes, 4))
+}
+
+/// Reads a band stored as raw big-endian 16-bit coefficients, `width` a row, into rows `stride`
+/// apart, scaled by the band's quantiser (16-bit wrapping); returns the bytes it takes up to the
+/// next tag.
+fn read_raw_band(
+    data: &[u8],
+    width: usize,
+    height: usize,
+    stride: usize,
+    quant: i32,
+    dst: &mut [i16],
+) -> Option<usize> {
+    let bytes = width.checked_mul(height)?.checked_mul(2)?;
+    let src = data.get(..bytes)?;
+    for (row, coded) in dst.chunks_exact_mut(stride).zip(src.chunks_exact(width * 2)) {
+        for (d, c) in row.iter_mut().zip(coded.as_chunks::<2>().0) {
+            *d = i16::from_be_bytes(*c).wrapping_mul(quant as i16);
+        }
+    }
+    Some(align_up(bytes, 4))
+}
+
+/// Undoes horizontal difference coding: each row (`stride` coefficients apart) holds the
+/// differences along its `width` coefficients.
+fn undo_difference_coding(dst: &mut [i16], width: usize, stride: usize, height: usize) {
+    for row in dst.chunks_exact_mut(stride).take(height) {
+        for x in 1..width {
+            row[x] = row[x].wrapping_add(row[x - 1]);
+        }
+    }
+}
+
 #[inline]
 fn validate_band(buf: &[i16], width: usize, height: usize, stride: usize) -> Option<()> {
     if stride < width || height == 0 {
@@ -1385,4 +1551,85 @@ fn validate_band(buf: &[i16], width: usize, height: usize, stride: usize) -> Opt
         return None;
     }
     Some(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn coding(precision: u8, two_frames: bool, bayer: bool) -> LowpassCoding {
+        LowpassCoding { depth: 16, quant: 1, offset: 0, precision, two_frames, bayer }
+    }
+
+    fn words(values: &[i16]) -> Vec<u8> {
+        values.iter().flat_map(|v| v.to_be_bytes()).collect()
+    }
+
+    #[test]
+    fn lowpass_gets_the_dc_correction_of_its_storage_form() {
+        let mut dst = Vec::new();
+        // Even width, 16-bit words: 4 for a 10-bit intra frame, 14 in a two-frame group, none
+        // for 12-bit or Bayer sources; the sum saturates at the top of the range.
+        let data = words(&[100, -7, 32766, 0]);
+        assert_eq!(read_lowpass(&data, 4, 1, &coding(10, false, false), &mut dst), Some(8));
+        assert_eq!(dst, [104, -3, 32767, 4]);
+        read_lowpass(&data, 4, 1, &coding(10, true, false), &mut dst).unwrap();
+        assert_eq!(dst, [114, 7, 32767, 14]);
+        read_lowpass(&data, 4, 1, &coding(12, false, false), &mut dst).unwrap();
+        assert_eq!(dst, [100, -7, 32766, 0]);
+        read_lowpass(&data, 4, 1, &coding(10, false, true), &mut dst).unwrap();
+        assert_eq!(dst, [100, -7, 32766, 0]);
+        // Odd width, bit-packed 16-bit fields (unsigned): 5, or 10 in a two-frame group, and the
+        // tag-aligned length.
+        let data = words(&[100, 200, 300]);
+        assert_eq!(read_lowpass(&data, 3, 1, &coding(10, false, false), &mut dst), Some(8));
+        assert_eq!(dst, [105, 205, 305]);
+        read_lowpass(&data, 3, 1, &coding(10, true, false), &mut dst).unwrap();
+        assert_eq!(dst, [110, 210, 310]);
+    }
+
+    #[test]
+    fn lowpass_reads_the_one_value_and_packed_forms() {
+        let mut dst = Vec::new();
+        // One value for the whole band: FFFFFFFF, the value, width, height.
+        let mut data = vec![0xFF; 4];
+        for v in [1234u32, 4, 2] {
+            data.extend_from_slice(&v.to_be_bytes());
+        }
+        assert_eq!(read_lowpass(&data, 4, 2, &coding(12, false, false), &mut dst), Some(16));
+        assert_eq!(dst, [1234; 8]);
+        // 12-bit fields with a quantiser and offset (no DC correction off 16 bits).
+        let packed = LowpassCoding { depth: 12, quant: 3, offset: 5, ..coding(10, false, false) };
+        let data = [0x00, 0x10, 0x02, 0xFF, 0xF0];
+        assert_eq!(read_lowpass(&data, 3, 1, &packed, &mut dst), Some(8));
+        assert_eq!(dst, [3 + 5, 3 * 2 + 5, 3 * 0xFFF + 5]);
+        // Bytes, scaled to the 16-bit form.
+        let bytes = LowpassCoding { depth: 8, quant: 2, offset: 1, ..coding(10, false, false) };
+        assert_eq!(read_lowpass(&[10, 20, 30], 3, 1, &bytes, &mut dst), Some(4));
+        assert_eq!(dst, [21 * 16, 41 * 16, 61 * 16]);
+        // Truncated data is refused.
+        assert_eq!(read_lowpass(&[0, 1, 0], 2, 1, &coding(10, false, false), &mut dst), None);
+    }
+
+    #[test]
+    fn raw_bands_fill_rows_a_stride_apart() {
+        let mut dst = vec![0i16; 2 * 8];
+        let data = words(&[1, -2, 3, 4, 5, -6]);
+        assert_eq!(read_raw_band(&data, 3, 2, 8, 2, &mut dst), Some(12));
+        assert_eq!(&dst[..3], [2, -4, 6]);
+        assert_eq!(&dst[8..11], [8, 10, -12]);
+        assert!(dst[3..8].iter().all(|&v| v == 0));
+    }
+
+    #[test]
+    fn difference_coding_runs_along_each_row_of_the_stride() {
+        // Width 3 in rows of 8: the second row starts at 8, not 3.
+        let mut dst = vec![0i16; 16];
+        dst[..3].copy_from_slice(&[1, 1, 1]);
+        dst[8..11].copy_from_slice(&[5, -1, -1]);
+        undo_difference_coding(&mut dst, 3, 8, 2);
+        assert_eq!(&dst[..3], [1, 2, 3]);
+        assert_eq!(&dst[8..11], [5, 4, 3]);
+        assert!(dst[3..8].iter().all(|&v| v == 0));
+    }
 }

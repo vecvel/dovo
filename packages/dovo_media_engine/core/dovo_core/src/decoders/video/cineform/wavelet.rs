@@ -17,7 +17,11 @@ fn clamp_u16(v: i32, max_val: i32) -> u16 {
 ///
 /// Combines `low` (`width x height`, stride `low_stride`) and `high`
 /// (`width x height`, stride `high_stride`) into `out` (`width x (2*height)`,
-/// stride `out_stride`). Requires `height >= 3`.
+/// stride `out_stride`). Requires `height >= 3`, or `height >= 4` with `bottom_up`.
+///
+/// With `bottom_up` the bottom border filter reads the three lowpass rows above the last one
+/// instead of the last three, as the original decoder does for the unscaled coarsest band of a
+/// two-frame group and for the band its temporal highpass is rebuilt from.
 #[allow(clippy::too_many_arguments)]
 pub fn vert_synth(
     low: &[i16],
@@ -28,8 +32,10 @@ pub fn vert_synth(
     out_stride: usize,
     width: usize,
     height: usize,
+    bottom_up: bool,
 ) {
-    if width == 0 || height < 3 {
+    let lift = usize::from(bottom_up);
+    if width == 0 || height < 3 + lift {
         return;
     }
 
@@ -78,9 +84,10 @@ pub fn vert_synth(
     // Bottom boundary (y = height - 1)
     {
         let y = height - 1;
-        let lc = &low[y * low_stride..y * low_stride + width];
-        let lp1 = &low[(y - 1) * low_stride..(y - 1) * low_stride + width];
-        let lp2 = &low[(y - 2) * low_stride..(y - 2) * low_stride + width];
+        let ly = y - lift;
+        let lc = &low[ly * low_stride..ly * low_stride + width];
+        let lp1 = &low[(ly - 1) * low_stride..(ly - 1) * low_stride + width];
+        let lp2 = &low[(ly - 2) * low_stride..(ly - 2) * low_stride + width];
         let hc = &high[y * high_stride..y * high_stride + width];
         let out_base = (2 * y) * out_stride;
         let (o0, rest) = out[out_base..].split_at_mut(out_stride);
@@ -99,7 +106,26 @@ pub fn vert_synth(
     }
 }
 
-/// Horizontal 2-6 inverse wavelet synthesis with fused prescale left-shift.
+/// The last step of a horizontal inverse filter: the filter sum is halved for an unscaled band, and
+/// for a band the encoder prescaled the halving and the undoing of the prescale are one step, so the
+/// sum's lowest bit is kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Descale {
+    Half,
+    Keep,
+    Double,
+}
+
+#[inline(always)]
+fn descale(sum: i32, how: Descale) -> i32 {
+    match how {
+        Descale::Half => sum >> 1,
+        Descale::Keep => sum,
+        Descale::Double => sum << 1,
+    }
+}
+
+/// Horizontal 2-6 inverse wavelet synthesis that also undoes the band's prescaling.
 ///
 /// Combines `low` (`width x height`) and `high` (`width x height`) into `out`
 /// (`(2*width) x height`, stride `out_stride`). Requires `width >= 3`.
@@ -113,12 +139,11 @@ pub fn horiz_synth(
     out_stride: usize,
     width: usize,
     height: usize,
-    prescale_shift: u8,
+    how: Descale,
 ) {
     if width < 3 || height == 0 {
         return;
     }
-    let shift = prescale_shift as u32;
 
     for y in 0..height {
         let l = &low[y * low_stride..y * low_stride + width];
@@ -131,10 +156,8 @@ pub fn horiz_synth(
             let b = l[1] as i32;
             let c = l[2] as i32;
             let hv = h[0] as i32;
-            let v0 = (((11 * a - 4 * b + c + 4) >> 3) + hv) >> 1;
-            let v1 = (((5 * a + 4 * b - c + 4) >> 3) - hv) >> 1;
-            o[0] = clamp_i16(v0 << shift);
-            o[1] = clamp_i16(v1 << shift);
+            o[0] = clamp_i16(descale(((11 * a - 4 * b + c + 4) >> 3) + hv, how));
+            o[1] = clamp_i16(descale(((5 * a + 4 * b - c + 4) >> 3) - hv, how));
         }
 
         // Interior samples (1..width - 1)
@@ -142,10 +165,8 @@ pub fn horiz_synth(
             let d = l[x - 1] as i32 - l[x + 1] as i32;
             let c = l[x] as i32;
             let hv = h[x] as i32;
-            let v0 = (((d + 4) >> 3) + c + hv) >> 1;
-            let v1 = (((-d + 4) >> 3) + c - hv) >> 1;
-            o[2 * x] = clamp_i16(v0 << shift);
-            o[2 * x + 1] = clamp_i16(v1 << shift);
+            o[2 * x] = clamp_i16(descale(((d + 4) >> 3) + c + hv, how));
+            o[2 * x + 1] = clamp_i16(descale(((-d + 4) >> 3) + c - hv, how));
         }
 
         // Right boundary (x = width - 1)
@@ -155,10 +176,8 @@ pub fn horiz_synth(
             let b = l[last - 1] as i32;
             let c = l[last - 2] as i32;
             let hv = h[last] as i32;
-            let v0 = (((5 * a + 4 * b - c + 4) >> 3) + hv) >> 1;
-            let v1 = (((11 * a - 4 * b + c + 4) >> 3) - hv) >> 1;
-            o[2 * last] = clamp_i16(v0 << shift);
-            o[2 * last + 1] = clamp_i16(v1 << shift);
+            o[2 * last] = clamp_i16(descale(((5 * a + 4 * b - c + 4) >> 3) + hv, how));
+            o[2 * last + 1] = clamp_i16(descale(((11 * a - 4 * b + c + 4) >> 3) - hv, how));
         }
     }
 }
@@ -285,7 +304,11 @@ pub fn interlaced_vert_synth_to_u16(
     }
 }
 
-/// In-place inverse temporal Haar pass for 3D temporal wavelet frames.
+/// In-place inverse temporal Haar pass of a two-frame group: `low` becomes the first frame's
+/// band, `(low - high) >> 1`, and `high` the second's, `(low + high) >> 1`.
+///
+/// The original decoder forms the sum and difference with 16-bit saturation in whole blocks of 40
+/// columns and in plain integers for the rest of the row; this does the same.
 pub fn inverse_temporal_pass(
     low: &mut [i16],
     high: &mut [i16],
@@ -293,15 +316,20 @@ pub fn inverse_temporal_pass(
     width: usize,
     height: usize,
 ) {
+    let blocks = width - width % 40;
     for y in 0..height {
         let base = y * stride;
         let l = &mut low[base..base + width];
         let h = &mut high[base..base + width];
         for x in 0..width {
-            let lv = l[x] as i32;
-            let hv = h[x] as i32;
-            l[x] = clamp_i16((lv - hv) / 2);
-            h[x] = clamp_i16((lv + hv) / 2);
+            let (lv, hv) = (l[x], h[x]);
+            if x < blocks {
+                l[x] = lv.saturating_sub(hv) >> 1;
+                h[x] = lv.saturating_add(hv) >> 1;
+            } else {
+                l[x] = ((i32::from(lv) - i32::from(hv)) >> 1) as i16;
+                h[x] = ((i32::from(lv) + i32::from(hv)) >> 1) as i16;
+            }
         }
     }
 }
@@ -318,52 +346,52 @@ pub fn decompand_alpha(plane: &mut [u16]) {
     }
 }
 
-/// Reconstructs 4 CineForm Bayer sub-channels into a full-resolution RGGB mosaic
-/// and demosaics via bilinear interpolation into planar `(G, B, R)` buffers
-/// cropped to `disp_w x disp_h`.
-#[allow(clippy::too_many_arguments)]
-pub fn demosaic_bayer_to_gbr(
-    ch0: &[u16],
-    ch1: &[u16],
-    ch2: &[u16],
-    ch3: &[u16],
-    sub_w: usize,
-    sub_h: usize,
-    disp_w: usize,
-    disp_h: usize,
-    bit_depth: u8,
-) -> (Vec<u16>, Vec<u16>, Vec<u16>) {
+/// Rebuilds the R G / G B mosaic (`2*sub_w` x `2*sub_h`) from the four coded Bayer channels:
+/// the green average, red and blue as differences from it, and the difference of the two greens,
+/// the three differences centred on the mid-level.
+///
+/// The channels hold `bit_depth`-bit samples, with `1 << bit_depth` standing for any value above
+/// the range. The sums are formed on 16-bit samples (shifted up to 16 bits, a value above the range
+/// saturating at 0xFFFF) and the result shifted back down, as the original decoder does.
+pub fn bayer_mosaic(channels: &[Vec<u16>], sub_w: usize, sub_h: usize, bit_depth: u8) -> Vec<u16> {
+    let shift = 16 - u32::from(bit_depth);
+    let wide = |v: u16| (i32::from(v) << shift).min(0xFFFF);
+    let narrow = |v: i32| (v.clamp(0, 0xFFFF) >> shift) as u16;
+    const MID: i32 = 1 << 15;
     let full_w = sub_w * 2;
-    let full_h = sub_h * 2;
-    let mid = 1i32 << (bit_depth.saturating_sub(1));
-    let max_val = (1i32 << bit_depth) - 1;
-
-    // Step 1: reconstruct RGGB Bayer mosaic at full_w x full_h.
-    let mut bayer = vec![0u16; full_w * full_h];
+    let mut bayer = vec![0u16; full_w * sub_h * 2];
     for cy in 0..sub_h {
         let srow = cy * sub_w;
         let row0 = (2 * cy) * full_w;
         let row1 = (2 * cy + 1) * full_w;
         for cx in 0..sub_w {
             let idx = srow + cx;
-            let g = ch0[idx] as i32;
-            let rg = ch1[idx] as i32;
-            let bg = ch2[idx] as i32;
-            let gd = ch3[idx] as i32 - mid;
-
-            let r = clamp_u16((rg - mid) * 2 + g, max_val);
-            let g1 = clamp_u16(g + gd, max_val);
-            let g2 = clamp_u16(g - gd, max_val);
-            let b = clamp_u16((bg - mid) * 2 + g, max_val);
-
-            bayer[row0 + 2 * cx] = r;
-            bayer[row0 + 2 * cx + 1] = g1;
-            bayer[row1 + 2 * cx] = g2;
-            bayer[row1 + 2 * cx + 1] = b;
+            let g = wide(channels[0][idx]);
+            let rg = wide(channels[1][idx]);
+            let bg = wide(channels[2][idx]);
+            let gd = wide(channels[3][idx]) - MID;
+            bayer[row0 + 2 * cx] = narrow(((rg - MID) << 1) + g);
+            bayer[row0 + 2 * cx + 1] = narrow(g + gd);
+            bayer[row1 + 2 * cx] = narrow(g - gd);
+            bayer[row1 + 2 * cx + 1] = narrow(((bg - MID) << 1) + g);
         }
     }
+    bayer
+}
 
-    // Step 2: bilinear RGGB demosaic into G, B, R planes cropped to disp_w x disp_h.
+/// Bilinear demosaic of an R G / G B `mosaic` (`full_w` x `full_h`) into planar `(G, B, R)`
+/// cropped to `disp_w` x `disp_h`.
+pub fn demosaic_rggb(
+    bayer: &[u16],
+    full_w: usize,
+    full_h: usize,
+    disp_w: usize,
+    disp_h: usize,
+    bit_depth: u8,
+) -> (Vec<u16>, Vec<u16>, Vec<u16>) {
+    let max_val = (1i32 << bit_depth) - 1;
+
+    // Bilinear interpolation of the two missing components at each site.
     let out_len = disp_w * disp_h;
     let mut g_out = vec![0u16; out_len];
     let mut b_out = vec![0u16; out_len];
@@ -455,8 +483,8 @@ mod tests {
         let zero = vec![0i16; w * h];
         let mut tmp_l = vec![0i16; w * (2 * h)];
         let mut tmp_h = vec![0i16; w * (2 * h)];
-        vert_synth(&low, w, &zero, w, &mut tmp_l, w, w, h);
-        vert_synth(&zero, w, &zero, w, &mut tmp_h, w, w, h);
+        vert_synth(&low, w, &zero, w, &mut tmp_l, w, w, h, false);
+        vert_synth(&zero, w, &zero, w, &mut tmp_h, w, w, h, false);
         let mut out = vec![0u16; (2 * w) * (2 * h)];
         horiz_synth_to_u16(&tmp_l, w, &tmp_h, w, &mut out, 2 * w, 2 * w, 2 * h, w, 1023);
         assert!(out.iter().all(|&v| v == dc as u16));
@@ -472,5 +500,71 @@ mod tests {
         let mut out = vec![0u16; out_w * out_h];
         horiz_synth_to_u16(&low, bw, &high, bw, &mut out, out_w, out_w, out_h, bw, 1023);
         assert!(out.iter().all(|&v| v == 200));
+    }
+
+    #[test]
+    fn prescaled_bands_keep_the_lowest_bit_of_the_sum() {
+        // Constant lowpass 7 and highpass 0: each filter sum is 7.
+        let low = vec![7i16; 4];
+        let high = vec![0i16; 4];
+        let mut out = vec![0i16; 8];
+        horiz_synth(&low, 4, &high, 4, &mut out, 8, 4, 1, Descale::Half);
+        assert!(out.iter().all(|&v| v == 3));
+        horiz_synth(&low, 4, &high, 4, &mut out, 8, 4, 1, Descale::Keep);
+        assert!(out.iter().all(|&v| v == 7));
+        // Not (7 >> 1) << 2 = 12.
+        horiz_synth(&low, 4, &high, 4, &mut out, 8, 4, 1, Descale::Double);
+        assert!(out.iter().all(|&v| v == 14));
+    }
+
+    #[test]
+    fn bottom_up_border_filter_reads_the_rows_above() {
+        // Lowpass rows 0..5 hold 0, 8, 16, 24, 32, 40; highpass 0.
+        let w = 2;
+        let h = 6;
+        let low: Vec<i16> = (0..h).flat_map(|y| [8 * y as i16; 2]).collect();
+        let high = vec![0i16; w * h];
+        let mut normal = vec![0i16; w * 2 * h];
+        let mut lifted = vec![0i16; w * 2 * h];
+        vert_synth(&low, w, &high, w, &mut normal, w, w, h, false);
+        vert_synth(&low, w, &high, w, &mut lifted, w, w, h, true);
+        assert_eq!(normal[..w * 10], lifted[..w * 10]);
+        // Rows 5, 4, 3: (5*40 + 4*32 - 24 + 4) >> 3 = 38, halved 19; (11*40 - 4*32 + 24 + 4) >> 3
+        // = 42, halved 21. Rows 4, 3, 2 give 15 and 17.
+        assert_eq!((normal[w * 10], normal[w * 11]), (19, 21));
+        assert_eq!((lifted[w * 10], lifted[w * 11]), (15, 17));
+    }
+
+    #[test]
+    fn temporal_pass_rounds_down_and_saturates_in_whole_blocks() {
+        let width = 41;
+        let mut low = vec![0i16; width];
+        let mut high = vec![0i16; width];
+        low[0] = -3;
+        low[1] = 30000;
+        high[1] = 10000;
+        low[40] = 30000;
+        high[40] = 10000;
+        inverse_temporal_pass(&mut low, &mut high, width, width, 1);
+        // Floor, not truncation: -3 >> 1 = -2 for both frames.
+        assert_eq!((low[0], high[0]), (-2, -2));
+        // The first 40 columns saturate the sum before halving; the rest do not.
+        assert_eq!((low[1], high[1]), (10000, 16383));
+        assert_eq!((low[40], high[40]), (10000, 20000));
+    }
+
+    #[test]
+    fn bayer_mosaic_sums_channels_on_16_bits() {
+        // Channels: green average, red and blue differences, green difference (12-bit, mid 2048);
+        // 4096 marks a channel above the range, which saturates at 0xFFFF on 16 bits.
+        let quad = |g: u16, rg: u16, bg: u16, gd: u16| {
+            bayer_mosaic(&[vec![g], vec![rg], vec![bg], vec![gd]], 1, 1, 12)
+        };
+        assert_eq!(quad(1000, 2148, 1948, 2058), [1200, 1010, 990, 800]);
+        // A saturated green difference: 3000 * 16 - (0xFFFF - 0x8000) = 15233, 952 on 12 bits
+        // (a 12-bit clamp first would give 953).
+        assert_eq!(quad(3000, 2048, 2048, 4096)[2], 952);
+        // Sums above the range clamp to the top.
+        assert_eq!(quad(4096, 3000, 2048, 2048), [4095, 4095, 4095, 4095]);
     }
 }

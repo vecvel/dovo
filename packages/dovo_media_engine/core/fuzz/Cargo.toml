@@ -219,6 +219,62 @@ doc = false
 bench = false
 
 [[bin]]
+name = "kernel_audio"
+path = "fuzz_targets/kernel_audio.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "kernel_crc32"
+path = "fuzz_targets/kernel_crc32.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "kernel_edge_filter"
+path = "fuzz_targets/kernel_edge_filter.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "kernel_mc"
+path = "fuzz_targets/kernel_mc.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "kernel_transform"
+path = "fuzz_targets/kernel_transform.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "kernel_vp9_filter"
+path = "fuzz_targets/kernel_vp9_filter.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "kernel_vp9_itx"
+path = "fuzz_targets/kernel_vp9_itx.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "reader_amr"
 path = "fuzz_targets/reader_amr.rs"
 required-features = ["libfuzzer-sys"]
@@ -357,6 +413,14 @@ bench = false
 [[bin]]
 name = "reader_ogg"
 path = "fuzz_targets/reader_ogg.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reader_oma"
+path = "fuzz_targets/reader_oma.rs"
 required-features = ["libfuzzer-sys"]
 test = false
 doc = false
