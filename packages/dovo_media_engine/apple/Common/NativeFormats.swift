@@ -354,7 +354,7 @@ enum NativeFormats {
       return Audio(decoderFactory: { CoreAudioDecoder(track: t) }, passthrough: nil,
                    sampleRate: probe.sampleRate, framesPerPacket: 0, isAac: false, delayNs: 0)
     case "A_VORBIS", "A_MS/ACM":
-      // Vorbis and WMA 7/8/Pro/Lossless/Voice are decoded in Rust; any other ACM tag stays with libmpv.
+      // Vorbis, WMA 7/8/Pro/Lossless/Voice and ATRAC3 are decoded in Rust; any other ACM tag stays with libmpv.
       guard let probe = CoreAudioDecoder(track: t) else { return nil }
       return Audio(decoderFactory: { CoreAudioDecoder(track: t) }, passthrough: nil,
                    sampleRate: probe.sampleRate, framesPerPacket: 0, isAac: false, delayNs: 0)

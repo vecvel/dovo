@@ -147,7 +147,7 @@ pub fn open(track: &Track) -> Option<Box<dyn AudioDecoder>> {
 
 /// An `A_MS/ACM` track's decoder, chosen by its WAVEFORMATEX's format tag.
 fn open_wave_format(fmt: &[u8]) -> Option<Box<dyn AudioDecoder>> {
-    if fmt.len() >= 2 && crate::io::u16_le(fmt, 0) == crate::codec::riff::ATRAC3_TAG {
+    if fmt.len() >= 2 && crate::io::u16_le(fmt, 0) as u32 == crate::codec::riff::WAVE_FORMAT_ATRAC3 {
         return real::atrac3::Atrac3Decoder::from_wave_format(fmt).map(|d| Box::new(d) as Box<dyn AudioDecoder>);
     }
     wma::open_wave_format(fmt)

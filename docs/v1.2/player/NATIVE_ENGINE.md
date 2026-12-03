@@ -106,7 +106,7 @@ Foundation pieces come first because every later step reuses them.
 | F | **Foundation:** our own MP4 / fragmented-MP4 writer (rewrap without re-encoding), a byte-source layer (files, plus http range reads for links), and decoded-frame and decoded-audio paths into the same renderers. **First users:** MKV import into the editor, Save as MP4 and Save to Photos. **Done 2026-11-24:** rewrap via AVAssetWriter (Apple's writer, no re-encode; a fragmented-MP4 writer of our own is not needed yet), `ByteSource` (files + http range reads), decoded-frame and decoded-audio paths; MKV import, Save as MP4 and Save to Photos use it. | done |
 | 2 | Links; FLAC, Opus and ALAC through AudioToolbox; sidecar subtitles; HDR10, HLG and Dolby Vision; **our own PGS** picture subtitles **Done 2026-11-24:** all listed. Opus plays natively in mono and stereo (multichannel Opus stays on libmpv; since step 3 every Opus track goes through Dovo's own decoder, see Known gaps); links that need custom headers stay on libmpv. Dolby Vision still needs a real-device check. | done |
 | 2b | **Our own ASS/SSA renderer** on CoreText: styles, positioning, outlines, shadows, basic animation and karaoke. It replaces libass. **Done 2026-11-24:** `NativeAssRenderer` with embedded fonts; libass is still used by the libmpv fallback until step 6. | done |
-| 3a | **Our own DTS decoder:** core, then the DTS-HD MA lossless extension. **Done, bit-exact (2026-11-24).** Core (`DtsCoreDecoder.swift`): the ETSI TS 102 114 V1.6.1 bitstream with the reference decoder's integer reconstruction (dequantization, ADPCM, joint subbands, the integer DCT and 32/64-band synthesis, LFE interpolation). DTS-HD MA (`DtsSubstream.swift`, `DtsLosslessDecoder.swift`, `DtsDecoder.swift`): extension substream and asset descriptors, XLL channel sets, residuals, prediction, decorrelation, core + residual at each set's resolution, MSB/LSB parts, hierarchical downmix reversal, first-frame recovery after a seek, 96 kHz XLL over a 48 kHz core (64-band synthesis). **Checked against reference decodes on real discs:** DTS 5.1, DTS-ES, 96/24 cores and a synthetic stream 100 % identical on every channel; DTS-HD MA 5.1 16-bit, 7.1 24-bit and 5.0 96 kHz 100 % identical on every complete frame. Tables: `gen_dts_tables.py` derives everything the standard prints (two V1.6.1 print errors corrected from V1.2.1) and computes the DCT matrices; the reference number tables it does not print come from a plain-numbers JSON and are listed on the Licences screen. Not yet: DTS-ES/XCH, XXCH, X96 and XBR extensions (their core plays), bands above 96 kHz (band 0 plays), DTS:X objects. | done |
+| 3a | **Our own DTS decoder:** core, then the DTS-HD MA lossless extension. **Done, bit-exact (2026-11-24).** Core (`DtsCoreDecoder.swift`): the ETSI TS 102 114 V1.6.1 bitstream with the reference decoder's integer reconstruction (dequantization, ADPCM, joint subbands, the integer DCT and 32/64-band synthesis, LFE interpolation). DTS-HD MA (`DtsSubstream.swift`, `DtsLosslessDecoder.swift`, `DtsDecoder.swift`): extension substream and asset descriptors, XLL channel sets, residuals, prediction, decorrelation, core + residual at each set's resolution, MSB/LSB parts, hierarchical downmix reversal, first-frame recovery after a seek, 96 kHz XLL over a 48 kHz core (64-band synthesis). **Checked against reference decodes on real discs:** DTS 5.1, DTS-ES, 96/24 cores and a synthetic stream 100 % identical on every channel; DTS-HD MA 5.1 16-bit, 7.1 24-bit and 5.0 96 kHz 100 % identical on every complete frame. Tables: `gen_dts_tables.py` writes the Rust core's `dts/tables.rs`, deriving everything the standard prints (two V1.6.1 print errors corrected from V1.2.1) and computing the DCT matrices; the reference number tables it does not print come from a plain-numbers JSON and are listed on the Licences screen. Not yet: DTS-ES/XCH, XXCH, X96 and XBR extensions (their core plays), bands above 96 kHz (band 0 plays), DTS:X objects. | done |
 | 3b | **Our own TrueHD (MLP) decoder:** up to 7.1; Atmos plays as its 7.1 bed. **Done, bit-exact (2026-11-24):** identical to reference decodes on a real Dolby TrueHD 5.1 movie track (including type-1 matrix noise) and on 44.1–192 kHz 2.0 / 5.0 / 5.1 / 7.1 test streams; type-0 and type-1 matrix noise are generated (`TrueHdTables.swift`). Real Atmos samples are still to check. **Not for a release before Dolby licensing is settled.** | done |
 | 4 | AirPlay to a TV for every file: our own HLS segmenter on the local network, with Apple hardware encoders where the TV needs another codec. Needs the Local Network permission. **Code done and merged 2026-11-25** (with `gap-airplay` and `gap-fixes-2`: every container, text subtitles as WebVTT, mid-stream format changes); harness self-checks pass — a real Apple TV check is pending. | done (untested on TV) |
 | 5a | **Our own readers:** MPEG-TS/M2TS, AVI, FLV, OGG, ASF/WMV **Code done and merged 2026-11-25** (TS/M2TS, AVI, FLV, Ogg, ASF, VOB/MPG, MP4/MOV); MPEG-PS video and TS past 13.25 h fixed on `reader-fixes` (merged); test pass pending. | done (untested) |
@@ -336,8 +336,8 @@ and how it gets checked.
     gives all 96 pictures, 93 dB on average against the reference (which itself decodes the
     damaged stream with errors).
   - ~~**VP3 / VP3.1**~~ — **closed for VP3.1:** VP31 tracks (AVI, QuickTime) decode through the
-    Theora frame decoder with VP3's fixed setup (generated by `gen_vp3_tables.py`, credited on
-    the Licences screen), VP3's frame header and superblock flag runs. **Bit-exact:** `vp31.avi`
+    Theora frame decoder with VP3's fixed setup (`theora/vp3_tables.rs`, generated by
+    `gen_vp3_tables.py`, credited on the Licences screen), VP3's frame header and superblock flag runs. **Bit-exact:** `vp31.avi`
     114/114, `01-vp31-0500.avi` 400/400, `vp31_crash.avi` 30/30, the two 280×200 QuickTime clips
     147/147 and 364/364 (since `step3-readers` straight from the `.mov`: its compressed `cmov`
     header is inflated, and its `ms\0U` MP3 sound cut into the reference's 272 / 674 packets). **VP3.0
@@ -377,8 +377,8 @@ and how it gets checked.
   AudioToolbox: 83–89 dB against the reference, 39 dB with DTX, 62 dB with mode switching, 2.5 / 5 /
   10 ms, 40 / 60 / 120 ms and the RFC test vectors refused or garbled, −4 to 36 dB)~~ — **closed
   2026-11-26 (`step3-opus`):** Dovo's own Opus decoder (`OpusDecoder.swift`, `OpusRangeDecoder`,
-  `OpusSilk*`, `OpusCelt*`; tables from `gen_opus_tables.py`): RFC 6716 with the RFC 8251
-  updates, SILK (NB/MB/WB, 10–60 ms, mid/side stereo, redundant frames parsed and skipped, the
+  `OpusSilk*`, `OpusCelt*`; tables in `opus/tables.rs` from `gen_opus_tables.py`): RFC 6716 with
+  the RFC 8251 updates, SILK (NB/MB/WB, 10–60 ms, mid/side stereo, redundant frames parsed and skipped, the
   loss concealment and comfort noise that also keep their state on good frames, the normative
   resampler to 48 kHz), CELT (every LM, transients, tf, spreading, intensity / dual stereo,
   anti-collapse, post-filter, pitch- and noise-based concealment), hybrid, redundant CELT frames
@@ -628,9 +628,10 @@ from 233.5 to 189.8 ms. Several `.dtshd` samples decode to 0 bytes in this harne
 paths, so they don't exercise the kernels.
 
 8x8 VP9 blocks of 8-bit video run on eight 16-bit lanes when their absolute coefficient sum is
-within a limit (32767) that `gen_simd_vp9_butterflies16.py` proves from every step's exact linear
-form: products and their sums stay in 32 bits, so the result is the reference's bit for bit; other
-blocks take the 32-bit path. 16x16 and 32x32 gain nothing from it and keep the 32-bit path.
+within a limit (32767) that `gen_simd_vp9_butterflies16.py` proves from the exact linear form of
+every step of `kernels/dovo_vp9_butterflies.inc` (the 32-bit transforms, which it reads to write the
+16-bit ones): products and their sums stay in 32 bits, so the result is the reference's bit for bit;
+other blocks take the 32-bit path. 16x16 and 32x32 gain nothing from it and keep the 32-bit path.
 
 The VC-1 in-loop deblock kernel checks each four-line group's deciding line first (the Swift's
 early exit) and filters with vectors only where both groups of an eight-line run qualify: VC-1
@@ -741,9 +742,9 @@ an http(s) link read by range), a disc root folder, its `BDMV` or `VIDEO_TS` fol
 RealMedia files play in the native engine with our own reader and decoders; nothing comes from a
 library. The formats have no public specification: the decoders were written from a study of the
 reference implementations and checked against a reference decode, and the number tables they need
-come through the generated-table pipeline (`gen_real_video12_tables.py`, `gen_real_video34_tables.py`,
-`gen_cook_tables.py`, `gen_atrac3_tables.py`, `gen_real_speech_tables.py`; credited on the
-Licences screen). Harness- and oracle-checked on the FATE samples; not yet tried on the phone.
+come through the generated-table pipeline (`gen_real_video_tables.py` writes `video/real/tables.rs`,
+`gen_real_audio_tables.py` writes `audio/real/tables.rs`; credited on the Licences screen).
+Harness- and oracle-checked on the FATE samples; not yet tried on the phone.
 
 | Format | Code | Status |
 |---|---|---|

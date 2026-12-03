@@ -19,7 +19,7 @@ decode bit-exact (details in NATIVE_ENGINE.md, "Known gaps").
 
 | Branch | Done | Open |
 |---|---|---|
-| `formats-video` | Ported to Rust `dovo_core` (2026-11-29–12-01) and verified against oracles: Cinepak, MS Video-1/RLE, Apple classics (RLE, SMC, RPZA), DV (DV25/DV50/DVCPRO HD), Indeo 3, Indeo 4 (`IV41`, 100/100 exact), Indeo 5 (`IV50`, 133/133 exact), SVQ1, SVQ3 (`SVQ3`, 1308/1308 exact + odd-height + watermarked streams with mathematically accurate 2-px diagonal B-frame chroma averaging), DNxHD/HR (VC-3), CineForm (`CFHD`, SMPTE ST 2073: 23/23 frames exact across YUV 4:2:2 10-bit, RGB/RGBA 12-bit, Bayer, interlaced), FFV1, HuffYUV/FFVHUFF, Ut Video, MagicYUV, Bink video & audio (portable FFT/DCT-III), Smacker video & audio, plus DV/Bink/Smacker readers; 0 warnings, wired into Swift routing | — |
+| `formats-video` | Ported to Rust `dovo_core` (2026-11-29–12-01) and verified against oracles: Cinepak, MS Video-1/RLE, Apple classics (RLE, SMC, RPZA), DV (DV25/DV50/DVCPRO HD), Indeo 3, Indeo 4 (`IV41`, 100/100 exact), Indeo 5 (`IV50`, 133/133 exact), SVQ1, SVQ3 (`SVQ3`, 1308/1308 exact + odd-height + watermarked streams with mathematically accurate 2-px diagonal B-frame chroma averaging), DNxHD/HR (VC-3), CineForm (`CFHD`, SMPTE ST 2073: 28 synthetic clips bit-exact with the format owner's decoder across YUV 4:2:2 10-bit, RGB/RGBA 12-bit, Bayer, interlaced, two-frame groups; 6A), FFV1, HuffYUV/FFVHUFF, Ut Video, MagicYUV, Bink video & audio (portable FFT/DCT-III), Smacker video & audio, plus DV/Bink/Smacker readers; 0 warnings, wired into Swift routing | — |
 | `robustness` (now `step3-robustness`, ready to merge 2026-11-26) | Done: v1.2-wip merged in; concealment finished and checked on damaged clips of every software video decoder (recovery at the next keyframe, no more garbage than the reference); the four triage finds (TrueHD decode, MP4 init, Ogg granule times, Matroska element walk) reproduced on the old baseline and kept as regressions; every later find fixed and kept in `tool/native_codecs/regress/` (MXF, Wave64, RealAudio seek, VP8 and VC-1 damaged sizes, MJPEG gigapixel frames, MP4 chunk runs, H.264/HEVC order-count widths, a chained-Ogg loop, CAF chunk sizes, IVF index times); damaged AVI and Ogg play on past the damage; corpus 851 files, 0 crash / hang / memory, 67 MB peak; nine fuzz rounds of up to 348 000 mutations (the last, on the final build, found nothing); ASan pass (one VC-1 read before an array, fixed); MPEG-2 field pictures, WMA Pro, WMA end frames, `dovi-p7.ts` last frame fixed; DTS in Matroska bit-exact | ~~Reader parity left in the corpus~~ (closed on `step3-readers`: 0 mismatches, 15 documented by design). VC-1, MS-MPEG-4 v3, VP9 4:4:0/12-bit and MJPEG fields belong to the video-decoder branch |
 | `formats-audio` | Ported to Rust `dovo_core` (2026-11-29/30) and verified against oracles: AMR-NB & AMR-WB (3GPP fixed-point) + `.amr`/`.awb` reader, Monkey's Audio v3.80–3.99 (19/19 exact) + `.ape` reader, TTA1 (2/2 exact) + `.tta` reader, WavPack v4/v5 (32/32 exact across lossless/hybrid/float/5.1/7.1/MKV/DSD64) + `.wv` reader, Musepack SV7 & SV8 (10/10 verified at 73–88 dB SNR, gapless + `ST` seek table) + `.mpc` reader, DSD (DSF/DSDIFF/DST with portable two-stage Kaiser FIR decimation); 0 warnings, wired into Swift routing | AC-4, MPEG-H (section 1) |
 
@@ -351,8 +351,8 @@ lock-screen controls, on the same engine and the same audio session as video.
             bit-exact), Musepack SV7/SV8 (`.mpc`, 10/10 at 73–88 dB SNR), Cinepak, MS Video-1/RLE,
             Apple RLE/SMC/RPZA, DV, Indeo 3, Indeo 4/5 (`IV41` 100/100 & `IV50` 133/133 exact),
             SVQ1, SVQ3 (`SVQ3` 1308/1308 exact + odd-height/watermark), DNxHD/HR (VC-3), CineForm
-            (`CFHD`, 23/23 frames bit-exact), FFV1, HuffYUV/FFVHUFF, Ut Video, MagicYUV, Bink,
-            Smacker; 163/163 workspace tests passing, 0 warnings in new decoders, rebuilt into
+            (`CFHD`, 28 clips bit-exact with the owner's decoder), FFV1, HuffYUV/FFVHUFF, Ut Video,
+            MagicYUV, Bink, Smacker; 163/163 workspace tests passing, 0 warnings in new decoders, rebuilt into
             `DovoCore.xcframework` and wired into Swift. Remaining open decoders: AC-4, MPEG-H.
 - [ ] `dovo_media_engine/android/` (Kotlin + JNI) over the core and `dovo_player/android/`, the
       Kotlin side of the same Pigeon contract; the Android libmpv fallback leaves format by format
@@ -423,17 +423,62 @@ lock-screen controls, on the same engine and the same audio session as video.
 
 What the Rust core audit and fuzz round left open, against the correctness standard in AGENTS.md.
 
-Mac lane (running now, branch `fix/core-mac-gaps`):
+Mac lane (branch `fix/core-mac-gaps`):
 
-- [ ] C kernels under the address and undefined-behaviour sanitizers: build the kernels with an
-      LLVM matched to nightly Rust (Apple's sanitizer runtime clashes with it), plus a fuzz target
-      per kernel that compares it with its plain Rust twin.
-- [ ] CineForm: our own test clips made with the format owner's published encoder (synthetic
-      pictures, several bit depths and layouts), checked in as fuzz seeds and reference tests.
-- [ ] ATRAC3: real streams from an open encoder (used as a tool only), replacing the generated
-      seeds; reference tests and fuzz seeds.
-- [ ] DTS-UHD: check whether the ETSI TS 103 491 package carries test streams; if it does, add
-      them as conformance tests and seeds, if not, note that it waits for a real file.
+- [x] C kernels under the address and undefined-behaviour sanitizers (2026-12-03): the fuzz
+      runs build the kernels with Homebrew's LLVM 23 (nightly Rust's major version) and
+      `-fsanitize=address,undefined`, so every fuzz target now runs sanitized C; `run-all.sh -p`
+      builds the plain C paths the other CPUs run. Seven `kernel_*` targets (transforms, edge
+      filters, motion compensation, VP9 transforms, VP9 filters, DTS/TrueHD, CRC-32) compare each
+      kernel with a plain Rust twin written from the specifications, on buffers exactly as large as
+      the kernel may touch. Fixed: 4-wide VC-1 chroma read 8 + 1 samples per row instead of 5, and
+      the WMV vertical-edge loop filter read and rewrote p-2 ... p+5 where it owns p-2 ... p+1
+      (both arm64; regression inputs in `fuzz/seeds/kernel_*`). Clean: 11 minutes per target on the
+      arm64 paths (1.2-2.9 million inputs each, coverage flat over the last 40-80 % of every
+      run), 5 minutes per target on the plain C paths, 4 minutes per decoder target that calls
+      the kernels (VC-1, WMV, MPEG-4, MPEG-2, VP9, RealVideo 1/2, DTS, TrueHD) with sanitized C;
+      that pass found a VC-1 skipped picture repeating an anchor of the size before a new entry
+      point (fixed: it waits for the next intra picture,
+      `skipped_picture_after_a_size_change_repeats_nothing`).
+- [x] CineForm (2026-12-03): there were no CFHD samples in the test media behind the earlier
+      "23/23 frames exact". 28 clips encoded from our own synthetic pictures with
+      the format owner's open SDK (v10.1.1, its encoder and decoder built as a tool in
+      `dovo-test-media/tools/cineform-build`, clips in `dovo-test-media/cineform`): YUV 4:2:2
+      10-bit at every quality, interlaced, two-frame groups (also interlaced), flat frames; RGB and
+      RGBA 12-bit; Bayer; odd heights and odd lowpass widths. All bit-exact against the SDK's
+      decoder (`cineform_reference_clips`; YUV against its 16-bit YUV output, RGB/RGBA against its
+      13-bit output, Bayer against its raw mosaic; demosaicing is display post-processing) after
+      13 root-cause fixes (lowpass DC correction and storage forms, prescale, optional tags,
+      chunk skipping, interlace and group defaults, difference coding, raw bands, two-frame group
+      border and temporal rounding, Bayer mosaic on 16 bits). Nine seeds in
+      `fuzz/seeds/video_cineform`; 11-minute run clean. Open: uncompressed samples are refused; the
+      lossless band coding is untested (the public encoder never writes it); two-frame groups exist
+      only for 4:2:2; iPhone speed and memory not measured. The SDK's decoder rejects its own
+      encodes unless the width is a multiple of 16 (4:2:2) or 8 (RGB), so odd widths are untested.
+- [x] ATRAC3 (2026-12-03): 16 clips encoded from synthetic signals with an open encoder (tool
+      only; `dovo-test-media/atrac3`, scripts in `dovo-test-media/tools`): RIFF, RealMedia and OMA;
+      mono 52/66, stereo 105/132/146 and joint stereo 66/94 kbps. ATRAC3 in RIFF (format 0x0270)
+      had no decoder and its frames were wrongly descrambled (the old conformance-sample test
+      decoded nothing), and OMA/AA3 had no reader: both fixed (`oma.rs`). All clips match the
+      comparison decoder at about 134 dB (bar 70 dB) with equal length, layout and seek timing
+      (`atrac3_encoder_clips_match_reference`, `atrac3_matches_reference`); ATRAC3 references need
+      a comparison decoder from release 8.1 on (older ones drop the last coded subband when it
+      starts on a band edge; `bitexact.py refs --decoder`). Real seeds replace the generated one;
+      new `reader_oma` target; runs of 10 and 5 minutes clean. The app opens `.at3` / `.oma` /
+      `.aa3` since `code/great-bell-0902cd` (merged into v1.2-wip, 2026-12-03).
+- [ ] ATRAC3 "mono" files written by the open encoder (stereo frames declared mono) are not
+      handled. Open, waits for a real file (owner 2026-12-03): Sony-made files (MiniDisc, PSP,
+      SonicStage, RealMedia) decode correctly, and handling one tool's quirk without a real file
+      would be guesswork; when one turns up, handle it at the reader boundary.
+- [x] DTS-UHD (2026-12-03): ETSI's deliverable folders for TS 103 491 (V1.1.1, 2017-04, and
+      V1.2.1, 2019-05) hold only the PDF, with no attachment archive and no files embedded in the
+      PDF, so there are no conformance streams to add. `fate-suite/dts/dtsx_7.1.4_24bit.dts` is a
+      DTS core + DTS-HD stream, not DTS-UHD. DTS-UHD keeps its generated seeds and waits for a
+      real file.
+- [ ] Found on the way, failing before this work too (media-gated audio reference tests):
+      `real_audio_matches_reference` (Cook 33 dB), `wma_lossless_matches_reference_bit_exact`
+      (`luckynight-partial.wma` 2048 frames short), `wma_voice_matches_original_decoder`
+      (13.5 dB) and the `britannica.wmv` case of `seeking_lands_output_at_the_same_times`.
 
 Later, on the Windows machine (needs the original decoders, which run only there):
 

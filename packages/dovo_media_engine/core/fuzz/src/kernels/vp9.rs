@@ -571,7 +571,7 @@ pub fn check_filter(input: &mut Input) {
             let m = if horizontal { Margin { right: 7, ..Margin::NONE } } else { Margin { bottom: 7, ..Margin::NONE } };
             let src = Plane::new(input, w, h, m, |i| i.edgy(0, max));
             let tap = if horizontal { 1 } else { src.stride as isize };
-            let mut dst = Plane::new(input, w, h, Margin::NONE, |i| i.edgy(0, max));
+            let dst = Plane::new(input, w, h, Margin::NONE, |i| i.edgy(0, max));
             let mut twin = dst.clone();
             for r in 0..h {
                 for c in 0..w {
@@ -595,7 +595,6 @@ pub fn check_filter(input: &mut Input) {
                 };
                 same("vp9 mc8 u8", &d, &twin.data.iter().map(|&v| v as u8).collect::<Vec<_>>());
             }
-            let _ = dst.ptr();
         }
         2 => {
             let w = input.range(1, 64) as usize;

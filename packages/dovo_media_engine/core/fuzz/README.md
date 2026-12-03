@@ -73,5 +73,12 @@ here replays those seeds (without sanitizers), and every fuzz run starts from th
   own synthetic pictures with the codec's reference encoder (the tool in
   `~/Desktop/vecvel/dovo-test-media/tools/cineform-build`), turned into seeds by
   `make_seeds media <clips> <out>`.
+- `seeds/audio_atrac3` and the RIFF / RealMedia / OMA files in `seeds/reader_pcm_files`,
+  `reader_real_media`, `reader_oma` and `reader_elementary` (committed): a few frames each of real
+  ATRAC3 (mono, stereo and joint stereo, 52-146 kbps) encoded from synthetic signals with an open
+  encoder (the scripts in `~/Desktop/vecvel/dovo-test-media/tools`), turned into seeds by
+  `make_seeds media ~/Desktop/vecvel/dovo-test-media/atrac3/seeds <out>`. `audio_atrac3` covers
+  both configurations the decoder takes: the RealAudio header and the WAVE format 0x0270.
+- `seeds/kernel_*` (committed): inputs of fixed kernel findings.
 - `corpus/` (local, ignored): derived from third-party test media by `seed-corpus.sh`; never
   commit it.

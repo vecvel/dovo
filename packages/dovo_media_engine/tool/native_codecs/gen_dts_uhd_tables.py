@@ -1,39 +1,32 @@
-# Generates the tables of Dovo's own DTS-UHD decoder (docs/v1.2/player/NATIVE_ENGINE.md, step 3a):
-# apple/DtsUhdTables.swift.
+# Writes the tables of Dovo's own DTS-UHD decoder: core/dovo_core/src/decoders/audio/dts/uhd_tables.rs.
 #
 # Every table is parsed from the ETSI TS 103 491 V1.2.1 text (`pdftotext -layout`); nothing is
 # typed by hand. Fixed-point tables are converted the way the standard's FixedPoint class does it
-# (floor(value * 2^precision + 0.5)). Two derivations, both noted in the output:
+# (floor(value * 2^precision + 0.5)): LNFP / BAFP Q10, LBFP Q4. Corrections and derivations:
 # - log_band_size is round(log2(bandsize) * 16) / 16. The printed 48 kHz row is exactly that; the
 #   printed 44.1 kHz row is shifted against its own band sizes (a print error).
-# - The interpolation filter is printed as its first half (512 of 1 024 symmetric taps).
+# - The DRC fast attack table prints entry 57 as 9; the table rises monotonically, so it is 19.
+# - The interpolation filter is printed as its first half (512 of 1 024 symmetric taps); the
+#   taps are stored as single-precision floats.
 #
-#   python3 -I gen_dts_uhd_tables.py spec.txt ../../apple
-import base64
+#   python3 -I gen_dts_uhd_tables.py spec.txt ../../core/dovo_core/src/decoders/audio/dts/uhd_tables.rs
 import math
 import re
 import struct
 import sys
 
-def engine_file(root, name):
-    """Where the engine keeps [name] under the source root [root] (its domain folder), or [root]."""
-    import glob as _glob, os as _os
-    hits = _glob.glob(_os.path.join(root, "**", name), recursive=True)
-    return hits[0] if hits else _os.path.join(root, name)
-
-spec_path, out_dir = sys.argv[1:3]
+spec_path, out_path = sys.argv[1:3]
 text = open(spec_path, encoding="utf-8").read()
 # Page headers and footers are not table content.
 lines = [l for l in text.split("\n") if "ETSI" not in l and l.strip() not in ("Syntax", "Syntax  Reference")]
 body = "\n".join(lines)
 
 
-def block(start, occurrence=-1):
-    """The text between `start` and the matching closing brace of the first `{` after it."""
-    positions = [m.start() for m in re.finditer(re.escape(start), body)]
-    if not positions:
+def block(start):
+    """The text between the last `start` and the matching closing brace of the first `{` after it."""
+    if start not in body:
         raise SystemExit("not found: " + start)
-    i = body.index("{", positions[occurrence])
+    i = body.index("{", body.rindex(start))
     depth = 0
     for j in range(i, len(body)):
         if body[j] == "{":
@@ -64,29 +57,10 @@ def expect(name, values, count):
     return values
 
 
-def swift_ints(name, doc, values, kind="Int32", per_line=16):
-    rows = [", ".join(str(v) for v in values[i:i + per_line]) for i in range(0, len(values), per_line)]
-    return "  /// %s\n  static let %s: [%s] = [\n    %s,\n  ]\n" % (doc, name, kind, ",\n    ".join(rows), )
-
-
-def swift_floats(name, doc, values, per_line=8):
-    rows = [", ".join(repr(float(v)) for v in values[i:i + per_line]) for i in range(0, len(values), per_line)]
-    return "  /// %s\n  static let %s: [Float] = [\n    %s,\n  ]\n" % (doc, name, ",\n    ".join(rows))
-
-
-def swift_b64(name, doc, fmt, kind, values):
-    data = base64.b64encode(struct.pack("<%d%s" % (len(values), fmt), *values)).decode()
-    return '  /// %s\n  static let %s: [%s] = decode("%s")\n' % (doc, name, kind, data)
-
-
-out = []
-
 # 5.2.2.1 / 7.8.11.14: scale factors (Q15), channel layouts.
 scale = expect("scale", ints(block("const uint unScaleFactorsTable[] =")), 61)
-layouts = numbers(body[body.rindex("Table 7-27: unChMask_Index_Table"):body.rindex("7.8.11.14.2 m_uint32ChActivityMask")])
-masks = [int(x, 16) for x in re.findall(r"0x[0-9A-Fa-f]{8}",
-                                        body[body.rindex("Table 7-27: unChMask_Index_Table"):
-                                             body.rindex("7.8.11.14.2 m_uint32ChActivityMask")])]
+masks = [int(x, 16) for x in re.findall(r"0x[0-9A-Fa-f]{8}", body[body.rindex("Table 7-27: unChMask_Index_Table"):
+                                                                    body.rindex("7.8.11.14.2 m_uint32ChActivityMask")])]
 expect("layout masks", masks, 14)
 per_bit = expect("channels per bit", ints(block("const uchar ucNumChPerChMaskBit_Table[] =")), 20)
 lam = expect("lambda", numbers(block("float m_rExpWinLambdaTable[32] =")), 32)
@@ -172,76 +146,63 @@ half = expect("interpolation", numbers(block("const float INTERPOLATION_FILTER_T
 interp = half + half[::-1]
 
 
-def band_config(name, doc, b):
-    return ("  /// %s\n  static let %s = DtsUhdBands(\n    narrowBands: %d,\n    boundaries: %s,\n    sizes: %s,\n"
-            "    logSizes: %s,\n    lognormOffsets: %s,\n    allocMax: %s,\n    allocMin: %s,\n    refinementDelta: %s)\n"
-            % (doc, name, b["narrow"], b["boundaries"], b["sizes"], b["logs"], b["offsets"], b["amax"], b["amin"],
+def rust_array(name, kind, values, per_line=16, text=str, static=False):
+    rows = ["    " + ", ".join(text(v) for v in values[i:i + per_line]) + ",\n" for i in range(0, len(values), per_line)]
+    return "pub %s %s: [%s; %d] = [\n%s];\n" % ("static" if static else "const", name, kind, len(values), "".join(rows))
+
+
+def rust_floats(name, values):
+    return rust_array(name, "f32", values, 8, lambda v: repr(float(v)))
+
+
+def band_config(name, b):
+    return ("pub const %s: DtsUhdBands = DtsUhdBands {\n    narrow_bands: %d,\n    boundaries: %s,\n    sizes: %s,\n"
+            "    log_sizes: %s,\n    lognorm_offsets: %s,\n    alloc_max: %s,\n    alloc_min: %s,\n"
+            "    refinement_delta: %s,\n};\n"
+            % (name, b["narrow"], b["boundaries"], b["sizes"], b["logs"], b["offsets"], b["amax"], b["amin"],
                b["refine"]))
 
 
-out.append("""// OWNER: NAT-05
-// GENERATED by tool/native_codecs/gen_dts_uhd_tables.py — do not edit by hand.
-//
-// The tables of Dovo's own DTS-UHD decoder, parsed from ETSI TS 103 491 V1.2.1: metadata scale
-// factors and channel layouts (clauses 5 and 7) and the ACE codec tables (clause 10). Fixed-point
-// values are the raw data of the standard's FixedPoint types (LNFP / BAFP Q10, LBFP Q4).
-// log_band_size is round(log2(bandsize) · 16) for both rates (the printed 44.1 kHz row is shifted
-// against its band sizes at bands %s); the interpolation filter is the printed half, mirrored.
+# The filter taps as single-precision floats.
+interp = [struct.unpack("<f", struct.pack("<f", v))[0] for v in interp]
+out = ["""//! Tables for DTS-UHD metadata and ACE decoder.
+//! Generated by tool/native_codecs/gen_dts_uhd_tables.py; do not edit.
 
-import Foundation
-
-
-/// One sampling rate's band configuration (Table 10-3).
-struct DtsUhdBands {
-  let narrowBands: Int
-  let boundaries: [Int]
-  let sizes: [Int]
-  /// log2 of the band size, LBFP (Q4).
-  let logSizes: [Int]
-  /// Lognorm offsets, LNFP (Q10).
-  let lognormOffsets: [Int]
-  let allocMax: [Int]
-  let allocMin: [Int]
-  /// Refinement deltas, LNFP (Q10).
-  let refinementDelta: [Int]
+#[derive(Clone, Copy)]
+pub struct DtsUhdBands {
+    pub narrow_bands: usize,
+    pub boundaries: [usize; 23],
+    pub sizes: [usize; 22],
+    pub log_sizes: [i32; 22],
+    pub lognorm_offsets: [i32; 22],
+    pub alloc_max: [i32; 22],
+    pub alloc_min: [i32; 22],
+    pub refinement_delta: [i32; 22],
 }
-
-enum DtsUhdTables {""" % b44["differs"])
-out.append(swift_ints("scaleFactors", "5.2.2.1: scale factors (Q15), by 6-bit index.", scale))
-out.append(swift_ints("layoutMasks", "Table 7-27: channel activity masks by layout index 0–13.", masks, "UInt32", 7))
-out.append(swift_ints("channelsPerMaskBit", "Table 7-29: speakers per channel activity mask bit.", per_bit, "Int"))
-out.append(swift_floats("expWindowLambda", "5.2.2.7: exponential window smoothing lambda.", lam))
-out.append(swift_floats("longTermLoudness", "5.2.2.2: long term loudness measure (dB), by 6-bit index.", loudness))
-out.append(swift_floats("drcFastAttack", "5.2.2.4: DRC fast attack smoothing constant, by 6-bit index (entry 57 "
-                        "printed as 9, corrected to 19).", attack))
-out.append(swift_floats("drcFastRelease", "5.2.2.5: DRC fast release smoothing constant, by 6-bit index.", release))
-out.append(swift_floats("drcSlowToFast", "5.2.2.6: DRC slow to fast threshold (power), by 6-bit index.", threshold))
-out.append(swift_floats("drcCurveAlphabets", "Table 7-15: DRC curve parameter alphabets, concatenated in code order "
-                        "(down null end, ratio 1, ratio 2, knee; up null end, ratio, knee).",
-                        [v for a in drc_alphabets for v in a]))
-out.append(swift_ints("drcCurveAlphabetSizes", "Table 7-15: sizes of the DRC curve parameter alphabets.",
-                      [len(a) for a in drc_alphabets], "Int"))
-out.append(swift_ints("exponential", "8.4.1: 2^(i/128) in Q9.", exponential, "Int"))
-out.append(swift_ints("allocationSlope", "Table 9-62: BAFACTOR (Q10), by allocation model parameter.", bafactor, "Int"))
-out.append(band_config("bands48", "Table 10-4: 48 kHz.", b48))
-out.append(band_config("bands44", "Table 10-5: 44.1 kHz.", b44))
-out.append(swift_floats("ltsCodebook", "Table 10-6: long term synthesis filters, 29 × 3.", lts, 6))
-out.append(swift_ints("lognormGolomb", "Table 10-8: (alpha, k, limit) by [sync][short][band].", golomb, "Int", 12))
-out.append(swift_ints("forwardPredictor", "Table 10-9: frame prediction (Q10), by [sync][band].", f_pred, "Int", 11))
-out.append(swift_ints("bandPredictor", "Table 10-10: band prediction (Q10), by [sync][band].", b_pred, "Int", 11))
-out.append(swift_ints("refinementBoost", "Table 10-11: lognorm refinement boost (Q10).", boost, "Int", 11))
-out.append(swift_ints("maxBitsForN", "Table 10-16: maximum bits by N − 2.", max_bits, "Int"))
-out.append(swift_ints("maxKForN", "Table 10-17: maximum K by N − 1.", max_k, "Int"))
-out.append(swift_ints("kEstimation", "Table 10-18: K estimation (c0, c1) by N − 2.", k_est, "Int"))
-out.append(swift_b64("betaDequant", "Table 10-19: beta (Q11); row q/2 − 1 holds q/2 + 1 entries.", "h", "Int16", beta))
-out.append(swift_b64("lfeInterpolation", "Table 10-20: LFE interpolation filter, 1 024 taps.", "f", "Float", interp))
-out.append("""  private static func decode<T>(_ base64: String) -> [T] {
-    guard let data = Data(base64Encoded: base64) else { return [] }
-    return data.withUnsafeBytes { raw in
-      (0..<(data.count / MemoryLayout<T>.size)).map { raw.loadUnaligned(fromByteOffset: $0 * MemoryLayout<T>.size, as: T.self) }
-    }
-  }
-}
-""")
-open(engine_file(out_dir, "DtsUhdTables.swift"), "w").write("\n".join(out))
-print("DtsUhdTables.swift written: K pairs", len(k_est) // 2, "beta", len(beta), "44.1 log rows corrected", b44["differs"])
+""",
+       band_config("BANDS_48", b48),
+       band_config("BANDS_44", b44),
+       rust_array("SCALE_FACTORS", "i32", scale),
+       rust_array("LAYOUT_MASKS", "u32", masks),
+       rust_array("CHANNELS_PER_MASK_BIT", "i32", per_bit),
+       rust_floats("EXP_WINDOW_LAMBDA", lam),
+       rust_floats("LONG_TERM_LOUDNESS", loudness),
+       rust_floats("DRC_FAST_ATTACK", attack),
+       rust_floats("DRC_FAST_RELEASE", release),
+       rust_floats("DRC_SLOW_TO_FAST", threshold),
+       rust_floats("DRC_CURVE_ALPHABETS", [v for a in drc_alphabets for v in a]),
+       rust_array("DRC_CURVE_ALPHABET_SIZES", "usize", [len(a) for a in drc_alphabets]),
+       rust_array("EXPONENTIAL", "i32", exponential),
+       rust_array("ALLOCATION_SLOPE", "i32", bafactor),
+       rust_floats("LTS_CODEBOOK", lts),
+       rust_array("LOGNORM_GOLOMB", "i32", golomb),
+       rust_array("FORWARD_PREDICTOR", "i32", f_pred),
+       rust_array("BAND_PREDICTOR", "i32", b_pred),
+       rust_array("REFINEMENT_BOOST", "i32", boost),
+       rust_array("MAX_BITS_FOR_N", "usize", max_bits),
+       rust_array("MAX_K_FOR_N", "usize", max_k),
+       rust_array("K_ESTIMATION", "i32", k_est),
+       rust_array("BETA_DEQUANT", "i16", beta, static=True),
+       rust_floats("LFE_INTERPOLATION", interp)]
+open(out_path, "w").write("\n".join(out) + "\n")
+print("uhd_tables.rs written: K pairs", len(k_est) // 2, "beta", len(beta), "44.1 log rows corrected", b44["differs"])

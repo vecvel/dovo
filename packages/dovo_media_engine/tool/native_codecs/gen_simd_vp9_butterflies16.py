@@ -1,35 +1,37 @@
 #!/usr/bin/env python3
-"""Writes kernels/dovo_vp9_butterflies16.inc from Vp9Butterflies.swift.
+"""Writes kernels/dovo_vp9_butterflies16.inc from kernels/dovo_vp9_butterflies.inc.
 
-The 8-point 8-bit VP9 inverse transforms (DCT and ADST, 8x8 blocks) on eight 16-bit NEON lanes. Each Swift step is typed: a value is
-narrow (16-bit lanes: inputs, sums of narrow values, rounded products) or wide (32-bit lanes: a
-product or a sum of products, which the reference holds before rounding). Products widen
-(vmull/vmlal), and a rounded wide value narrows with vrshrn, so every wide value is the
-reference's 32-bit value and every narrow one equals it whenever it fits in 16 bits.
+dovo_vp9_butterflies.inc holds the VP9 one-dimensional inverse transforms as straight-line steps on
+four 32-bit lanes; it is the reference every other path matches. This script runs the 8-point 8-bit
+transforms (DCT and ADST, 8x8 blocks) on eight 16-bit NEON lanes instead. Each step is typed: a
+value is narrow (16-bit lanes: inputs, sums of narrow values, rounded products) or wide (32-bit
+lanes: a product or a sum of products, which the reference holds before rounding). Products widen
+(vmull/vmlal), and a rounded wide value narrows with vrshrn, so every wide value is the reference's
+32-bit value and every narrow one equals it whenever it fits in 16 bits.
 
-Interval arithmetic over the steps gives, for every transform, the largest input magnitude for
-which every narrow value fits, and the output bound for an input bound. The kernel composes them
-(rows, then columns) into one coefficient limit per transform size and type: blocks within it take
-the 16-bit path and give the reference's result bit for bit; any other block takes the 32-bit one.
+Each step's exact linear form of the inputs gives, for every transform, the largest input magnitude
+for which every narrow value fits, and the output bound for an input bound. The kernel composes them
+(rows, then columns) into one coefficient limit per transform type: blocks within it take the 16-bit
+path and give the reference's result bit for bit; any other block takes the 32-bit one. Run it after
+changing dovo_vp9_butterflies.inc:
 
-  python3 tool/native_codecs/gen_simd_vp9_butterflies16.py
+  python3 -I tool/native_codecs/gen_simd_vp9_butterflies16.py
 """
 
 import os
 import re
 
 here = os.path.dirname(os.path.abspath(__file__))
-engine = os.path.join(here, "..", "..")
-native = os.path.join(engine, "apple")
-source = open(os.path.join(native, "Video", "Vp9", "Vp9Butterflies.swift")).read()
+kernels = os.path.join(here, "..", "..", "kernels")
+source = open(os.path.join(kernels, "dovo_vp9_butterflies.inc")).read()
 
-func_re = re.compile(r"static func (\w+)<V: SIMD>\(_ t: UnsafeMutablePointer<V>\)")
-const_re = re.compile(r"let (\w+) = V\(repeating: (-?\d+)\)$")
-input_re = re.compile(r"let (\w+) = t\[(\d+)\]$")
-let_re = re.compile(r"let (\w+) = (.+)$")
-store_re = re.compile(r"t\[(\d+)\] = (\w+)$")
+func_re = re.compile(r"static inline void dovo_vp9_(\w+)\(V \*t\) \{$")
+const_re = re.compile(r"const V (\w+) = DOVO_V\((-?\d+)\);$")
+input_re = re.compile(r"const V (\w+) = t\[(\d+)\];$")
+let_re = re.compile(r"const V (\w+) = (.+);$")
+store_re = re.compile(r"t\[(\d+)\] = (\w+);$")
 
-TOKEN = re.compile(r"\s*(&\+|&-|&\*|&>>|\(|\)|V\.zero|\w+)")
+TOKEN = re.compile(r"\s*(\+|-|\*|>>|\(|\)|DOVO_V\(0\)|\w+)")
 
 
 def tokenize(s):
@@ -60,27 +62,27 @@ def parse(tokens):
             e = shift()
             assert take() == ")"
             return e
-        if t == "V.zero":
+        if t == "DOVO_V(0)":
             return ("zero",)
         return ("var", t)
 
     def product():
         e = primary()
-        while peek() == "&*":
+        while peek() == "*":
             take()
             e = ("*", e, primary())
         return e
 
     def sum_():
         e = product()
-        while peek() in ("&+", "&-"):
+        while peek() in ("+", "-"):
             op = take()
-            e = ("+" if op == "&+" else "-", e, product())
+            e = (op, e, product())
         return e
 
     def shift():
         e = sum_()
-        while peek() == "&>>":
+        while peek() == ">>":
             take()
             e = (">>", e, primary())
         return e
@@ -104,7 +106,7 @@ for raw in source.splitlines():
         functions.append(current)
         current = None
         continue
-    if not line or line.startswith("@inline") or line.startswith("//"):
+    if not line or line.startswith("//"):
         continue
     m = const_re.match(line)
     if m:
@@ -266,21 +268,6 @@ for fn in fns:
 by_name = {fn.f["name"]: fn for fn in fns}
 
 
-def fits(fn, b):
-    return fn.bounds(b)[0]
-
-
-def largest(pred):
-    lo, hi = 0, 32767
-    while lo < hi:
-        mid = (lo + hi + 1) // 2
-        if pred(mid):
-            lo = mid
-        else:
-            hi = mid - 1
-    return lo
-
-
 # One limit per (size, row type, column type) on the block's absolute coefficient sum S. A row's
 # values are at most max|form| * S + error; column k's inputs (output k of every row) sum to at most
 # max|out form| * S + n * out error, which bounds the column pass the same way.
@@ -310,10 +297,10 @@ for log2, (dct, adst) in names.items():
 head = [
     "// OWNER: NAT-SIMD",
     "//",
-    "// Generated by tool/native_codecs/gen_simd_vp9_butterflies16.py from Vp9Butterflies.swift; do not",
-    "// edit. The VP9 one-dimensional inverse transforms (VP9 bitstream specification, 8.7.1) for 8-bit",
-    "// video on eight 16-bit NEON lanes: products and their sums in 32-bit lanes (DovoW), rounded",
-    "// back to 16 bits, step for step as the Swift reference. Exact for coefficients within",
+    "// Generated by tool/native_codecs/gen_simd_vp9_butterflies16.py from dovo_vp9_butterflies.inc; do",
+    "// not edit. The VP9 one-dimensional inverse transforms (VP9 bitstream specification, 8.7.1) for",
+    "// 8-bit video on eight 16-bit NEON lanes: products and their sums in 32-bit lanes (DovoW), rounded",
+    "// back to 16 bits, step for step as dovo_vp9_butterflies.inc. Exact for coefficients within",
     "// dovo_vp9_s16_limit (an absolute coefficient sum, from each step's exact linear form).",
     "",
     "typedef struct { int32x4_t l, h; } DovoW;",
@@ -349,6 +336,6 @@ for log2 in (3,):
 table.append("};")
 table.append("")
 
-with open(os.path.join(engine, "kernels", "dovo_vp9_butterflies16.inc"), "w") as f:
+with open(os.path.join(kernels, "dovo_vp9_butterflies16.inc"), "w") as f:
     f.write("\n".join(head + table + body).rstrip() + "\n")
 print("limits", limits)

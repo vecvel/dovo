@@ -1,25 +1,19 @@
 # Generates the normative number tables of Dovo's own Opus decoder (RFC 6716 with the RFC 8251
-# updates; docs/v1.2/player/NATIVE_ENGINE.md, step 3): apple/OpusTables.swift.
+# updates): core/dovo_core/src/decoders/audio/opus/tables.rs.
 #
 # The tables are the ones the RFC's normative reference source defines (its SILK codebooks and
 # inverse CDFs, the CELT band layout, allocation and probability tables, the 48 kHz mode's window,
-# transform twiddles and pulse cache). They are read from that source's release tarball (unpacked)
-# and written as Swift arrays under Dovo's own names; they are credited on the app's Licences screen.
-# Everything else (the decoders themselves) is Dovo's own code.
+# transform twiddles and pulse cache). They are read from that source's release tarball (unpacked;
+# release 1.5.2 reproduces the committed file) and written as Rust arrays under Dovo's own names;
+# they are credited on the app's Licences screen. Everything else (the decoders themselves) is
+# Dovo's own code.
 #
-#   python3 -I gen_opus_tables.py <unpacked release source folder> ../../apple
+#   python3 -I gen_opus_tables.py <unpacked release source folder> ../../core/dovo_core/src/decoders/audio/opus/tables.rs
 import os
 import re
 import sys
 
-def engine_file(root, name):
-    """Where the engine keeps [name] under the source root [root] (its domain folder), or [root]."""
-    import glob as _glob, os as _os
-    hits = _glob.glob(_os.path.join(root, "**", name), recursive=True)
-    return hits[0] if hits else _os.path.join(root, name)
-
-
-src, out_dir = sys.argv[1:3]
+src, out_path = sys.argv[1:3]
 
 
 def read(*parts):
@@ -66,126 +60,105 @@ def table(path, name):
     return numbers(text[m.end():i - 1])
 
 
-def fmt(v, kind):
-    if kind == "Float":
-        s = repr(float(v))
-        return s
-    return str(int(v))
-
-
-def array(name, values, kind, doc, per_line=16):
-    if kind == "Float":
-        per_line = 6
-    rows = [", ".join(fmt(v, kind) for v in values[i:i + per_line]) for i in range(0, len(values), per_line)]
-    body = "".join(f"    {r},\n" for r in rows)
-    return f"  /// {doc}\n  static let {name}: [{kind}] = [\n{body}  ]\n"
-
-
 S = "silk/"
 C = "celt/"
 parts = []
 
 
-def add(name, path, cname, kind, doc, expect=None, transform=None):
+def add(name, path, cname, kind, expect, transform=None):
     values = table(path, cname)
     if transform:
         values = transform(values)
-    if expect is not None and len(values) != expect:
+    if len(values) != expect:
         raise ValueError(f"{cname}: {len(values)} values, expected {expect}")
-    parts.append(array(name, values, kind, doc))
+    per_line, fmt, close = (6, lambda v: repr(float(v)), "];") if kind == "f32" else (16, lambda v: str(int(v)), "  ];")
+    rows = "".join("    " + ", ".join(fmt(v) for v in values[i:i + per_line]) + ",\n"
+                   for i in range(0, len(values), per_line))
+    parts.append(f"pub const {name}: &[{kind}] = &[\n{rows}{close}\n")
 
 
 # SILK: side information.
-add("silkTypeOffsetVad", S + "tables_other.c", "silk_type_offset_VAD_iCDF", "UInt8", "Signal type and quantiser offset, active frames (inverse CDF).", 4)
-add("silkTypeOffsetNoVad", S + "tables_other.c", "silk_type_offset_no_VAD_iCDF", "UInt8", "Signal type and quantiser offset, inactive frames.", 2)
-add("silkGainMsb", S + "tables_gain.c", "silk_gain_iCDF", "UInt8", "First-subframe gain, top 3 bits, per signal type (3 × 8).", 24)
-add("silkDeltaGain", S + "tables_gain.c", "silk_delta_gain_iCDF", "UInt8", "Gain deltas.", 41)
-add("silkUniform3", S + "tables_other.c", "silk_uniform3_iCDF", "UInt8", "Uniform over 3.", 3)
-add("silkUniform4", S + "tables_other.c", "silk_uniform4_iCDF", "UInt8", "Uniform over 4.", 4)
-add("silkUniform5", S + "tables_other.c", "silk_uniform5_iCDF", "UInt8", "Uniform over 5.", 5)
-add("silkUniform6", S + "tables_other.c", "silk_uniform6_iCDF", "UInt8", "Uniform over 6.", 6)
-add("silkUniform8", S + "tables_other.c", "silk_uniform8_iCDF", "UInt8", "Uniform over 8.", 8)
-add("silkLbrrFlags2", S + "tables_other.c", "silk_LBRR_flags_2_iCDF", "UInt8", "Redundancy flags of a 40 ms packet.", 3)
-add("silkLbrrFlags3", S + "tables_other.c", "silk_LBRR_flags_3_iCDF", "UInt8", "Redundancy flags of a 60 ms packet.", 7)
-add("silkQuantOffsets", S + "tables_other.c", "silk_Quantization_Offsets_Q10", "Int32", "Excitation quantiser offsets, Q10 (signal type / 2, offset type).", 4)
-add("silkLtpScales", S + "tables_other.c", "silk_LTPScales_table_Q14", "Int32", "Long-term prediction scaling, Q14.", 3)
-add("silkLtpScaleIcdf", S + "tables_other.c", "silk_LTPscale_iCDF", "UInt8", "Long-term prediction scaling index.", 3)
-add("silkInterpolation", S + "tables_other.c", "silk_NLSF_interpolation_factor_iCDF", "UInt8", "LSF interpolation factor.", 5)
-add("silkNlsfExtension", S + "tables_other.c", "silk_NLSF_EXT_iCDF", "UInt8", "LSF residual extension.", 7)
-add("silkStereoQuant", S + "tables_other.c", "silk_stereo_pred_quant_Q13", "Int32", "Stereo predictor levels, Q13.", 16)
-add("silkStereoJoint", S + "tables_other.c", "silk_stereo_pred_joint_iCDF", "UInt8", "Stereo predictor, joint index.", 25)
-add("silkStereoMidOnly", S + "tables_other.c", "silk_stereo_only_code_mid_iCDF", "UInt8", "Mid-only flag.", 2)
-add("silkLsbIcdf", S + "tables_other.c", "silk_lsb_iCDF", "UInt8", "Excitation low bits.", 2)
+add("SILK_TYPE_OFFSET_VAD", S + "tables_other.c", "silk_type_offset_VAD_iCDF", "u8", 4)
+add("SILK_TYPE_OFFSET_NO_VAD", S + "tables_other.c", "silk_type_offset_no_VAD_iCDF", "u8", 2)
+add("SILK_GAIN_MSB", S + "tables_gain.c", "silk_gain_iCDF", "u8", 24)
+add("SILK_DELTA_GAIN", S + "tables_gain.c", "silk_delta_gain_iCDF", "u8", 41)
+for n in (3, 4, 5, 6, 8):
+    add(f"SILK_UNIFORM_{n}", S + "tables_other.c", f"silk_uniform{n}_iCDF", "u8", n)
+add("SILK_LBRR_FLAGS_2", S + "tables_other.c", "silk_LBRR_flags_2_iCDF", "u8", 3)
+add("SILK_LBRR_FLAGS_3", S + "tables_other.c", "silk_LBRR_flags_3_iCDF", "u8", 7)
+add("SILK_QUANT_OFFSETS", S + "tables_other.c", "silk_Quantization_Offsets_Q10", "i32", 4)
+add("SILK_LTP_SCALES", S + "tables_other.c", "silk_LTPScales_table_Q14", "i32", 3)
+add("SILK_LTP_SCALE_ICDF", S + "tables_other.c", "silk_LTPscale_iCDF", "u8", 3)
+add("SILK_INTERPOLATION", S + "tables_other.c", "silk_NLSF_interpolation_factor_iCDF", "u8", 5)
+add("SILK_NLSF_EXTENSION", S + "tables_other.c", "silk_NLSF_EXT_iCDF", "u8", 7)
+add("SILK_STEREO_QUANT", S + "tables_other.c", "silk_stereo_pred_quant_Q13", "i32", 16)
+add("SILK_STEREO_JOINT", S + "tables_other.c", "silk_stereo_pred_joint_iCDF", "u8", 25)
+add("SILK_STEREO_MID_ONLY", S + "tables_other.c", "silk_stereo_only_code_mid_iCDF", "u8", 2)
+add("SILK_LSB_ICDF", S + "tables_other.c", "silk_lsb_iCDF", "u8", 2)
 
 # SILK: LSF codebooks (narrow/medium band: order 10; wide band: order 16).
-for tag, cb1, wght, icdf, sel, cb2, pred, dmin, order in (
-        ("Nb", "silk_NLSF_CB1_NB_MB_Q8", "silk_NLSF_CB1_Wght_Q9", "silk_NLSF_CB1_iCDF_NB_MB", "silk_NLSF_CB2_SELECT_NB_MB",
-         "silk_NLSF_CB2_iCDF_NB_MB", "silk_NLSF_PRED_NB_MB_Q8", "silk_NLSF_DELTA_MIN_NB_MB_Q15", 10),
-        ("Wb", "silk_NLSF_CB1_WB_Q8", "silk_NLSF_CB1_WB_Wght_Q9", "silk_NLSF_CB1_iCDF_WB", "silk_NLSF_CB2_SELECT_WB",
-         "silk_NLSF_CB2_iCDF_WB", "silk_NLSF_PRED_WB_Q8", "silk_NLSF_DELTA_MIN_WB_Q15", 16)):
-    path = S + ("tables_NLSF_CB_NB_MB.c" if tag == "Nb" else "tables_NLSF_CB_WB.c")
-    add(f"silkLsf{tag}Stage1", path, cb1, "Int32", f"LSF first-stage vectors, Q8 (32 × {order}).", 32 * order)
-    add(f"silkLsf{tag}Weights", path, wght, "Int32", f"LSF first-stage weights, Q9 (32 × {order}).", 32 * order)
-    add(f"silkLsf{tag}Stage1Icdf", path, icdf, "UInt8", "LSF first-stage index, per voiced / unvoiced (2 × 32).", 64)
-    add(f"silkLsf{tag}Select", path, sel, "UInt8", "LSF second-stage table and predictor selectors.", 32 * order // 2)
-    add(f"silkLsf{tag}Stage2Icdf", path, cb2, "UInt8", "LSF second-stage residuals (8 tables of 9).", 72)
-    add(f"silkLsf{tag}Predictor", path, pred, "Int32", "LSF backward predictors, Q8.", 2 * (order - 1))
-    add(f"silkLsf{tag}MinSpacing", path, dmin, "Int32", "Minimum LSF spacing, Q15.", order + 1)
-add("silkLsfCosine", S + "table_LSF_cos.c", "silk_LSFCosTab_FIX_Q12", "Int32", "2·cos(π·x) at 129 points, Q12.", 129)
+for tag, src_tag, wght, order in (("NB", "NB_MB", "silk_NLSF_CB1_Wght_Q9", 10),
+                                  ("WB", "WB", "silk_NLSF_CB1_WB_Wght_Q9", 16)):
+    path = S + f"tables_NLSF_CB_{src_tag}.c"
+    add(f"SILK_LSF_{tag}_STAGE_1", path, f"silk_NLSF_CB1_{src_tag}_Q8", "i32", 32 * order)
+    add(f"SILK_LSF_{tag}_WEIGHTS", path, wght, "i32", 32 * order)
+    add(f"SILK_LSF_{tag}_STAGE_1_ICDF", path, f"silk_NLSF_CB1_iCDF_{src_tag}", "u8", 64)
+    add(f"SILK_LSF_{tag}_SELECT", path, f"silk_NLSF_CB2_SELECT_{src_tag}", "u8", 32 * order // 2)
+    add(f"SILK_LSF_{tag}_STAGE_2_ICDF", path, f"silk_NLSF_CB2_iCDF_{src_tag}", "u8", 72)
+    add(f"SILK_LSF_{tag}_PREDICTOR", path, f"silk_NLSF_PRED_{src_tag}_Q8", "i32", 2 * (order - 1))
+    add(f"SILK_LSF_{tag}_MIN_SPACING", path, f"silk_NLSF_DELTA_MIN_{src_tag}_Q15", "i32", order + 1)
+add("SILK_LSF_COSINE", S + "table_LSF_cos.c", "silk_LSFCosTab_FIX_Q12", "i32", 129)
 
 # SILK: pitch and long-term prediction.
-add("silkPitchLagHigh", S + "tables_pitch_lag.c", "silk_pitch_lag_iCDF", "UInt8", "Absolute pitch lag, high part.", 32)
-add("silkPitchDelta", S + "tables_pitch_lag.c", "silk_pitch_delta_iCDF", "UInt8", "Relative pitch lag.", 21)
-add("silkContourWide20", S + "tables_pitch_lag.c", "silk_pitch_contour_iCDF", "UInt8", "Pitch contour, 20 ms, 12 / 16 kHz.", 34)
-add("silkContourNarrow20", S + "tables_pitch_lag.c", "silk_pitch_contour_NB_iCDF", "UInt8", "Pitch contour, 20 ms, 8 kHz.", 11)
-add("silkContourWide10", S + "tables_pitch_lag.c", "silk_pitch_contour_10_ms_iCDF", "UInt8", "Pitch contour, 10 ms, 12 / 16 kHz.", 12)
-add("silkContourNarrow10", S + "tables_pitch_lag.c", "silk_pitch_contour_10_ms_NB_iCDF", "UInt8", "Pitch contour, 10 ms, 8 kHz.", 3)
-add("silkLagsNarrow20", S + "pitch_est_tables.c", "silk_CB_lags_stage2", "Int32", "Pitch contour offsets, 20 ms, 8 kHz (4 × 11).", 44)
-add("silkLagsNarrow10", S + "pitch_est_tables.c", "silk_CB_lags_stage2_10_ms", "Int32", "Pitch contour offsets, 10 ms, 8 kHz (2 × 3).", 6)
-add("silkLagsWide20", S + "pitch_est_tables.c", "silk_CB_lags_stage3", "Int32", "Pitch contour offsets, 20 ms (4 × 34).", 136)
-add("silkLagsWide10", S + "pitch_est_tables.c", "silk_CB_lags_stage3_10_ms", "Int32", "Pitch contour offsets, 10 ms (2 × 12).", 24)
-add("silkLtpPeriodicity", S + "tables_LTP.c", "silk_LTP_per_index_iCDF", "UInt8", "Periodicity index.", 3)
+add("SILK_PITCH_LAG_HIGH", S + "tables_pitch_lag.c", "silk_pitch_lag_iCDF", "u8", 32)
+add("SILK_PITCH_DELTA", S + "tables_pitch_lag.c", "silk_pitch_delta_iCDF", "u8", 21)
+add("SILK_CONTOUR_WIDE_20", S + "tables_pitch_lag.c", "silk_pitch_contour_iCDF", "u8", 34)
+add("SILK_CONTOUR_NARROW_20", S + "tables_pitch_lag.c", "silk_pitch_contour_NB_iCDF", "u8", 11)
+add("SILK_CONTOUR_WIDE_10", S + "tables_pitch_lag.c", "silk_pitch_contour_10_ms_iCDF", "u8", 12)
+add("SILK_CONTOUR_NARROW_10", S + "tables_pitch_lag.c", "silk_pitch_contour_10_ms_NB_iCDF", "u8", 3)
+add("SILK_LAGS_NARROW_20", S + "pitch_est_tables.c", "silk_CB_lags_stage2", "i32", 44)
+add("SILK_LAGS_NARROW_10", S + "pitch_est_tables.c", "silk_CB_lags_stage2_10_ms", "i32", 6)
+add("SILK_LAGS_WIDE_20", S + "pitch_est_tables.c", "silk_CB_lags_stage3", "i32", 136)
+add("SILK_LAGS_WIDE_10", S + "pitch_est_tables.c", "silk_CB_lags_stage3_10_ms", "i32", 24)
+add("SILK_LTP_PERIODICITY", S + "tables_LTP.c", "silk_LTP_per_index_iCDF", "u8", 3)
 for k, n in ((0, 8), (1, 16), (2, 32)):
-    add(f"silkLtpGain{k}", S + "tables_LTP.c", f"silk_LTP_gain_iCDF_{k}", "UInt8", f"LTP filter index, codebook {k}.", n)
-    add(f"silkLtpFilters{k}", S + "tables_LTP.c", f"silk_LTP_gain_vq_{k}", "Int32", f"LTP filters, codebook {k}, Q7 ({n} × 5).", 5 * n)
+    add(f"SILK_LTP_GAIN_{k}", S + "tables_LTP.c", f"silk_LTP_gain_iCDF_{k}", "u8", n)
+    add(f"SILK_LTP_FILTERS_{k}", S + "tables_LTP.c", f"silk_LTP_gain_vq_{k}", "i32", 5 * n)
 
 # SILK: excitation.
-add("silkRateLevels", S + "tables_pulses_per_block.c", "silk_rate_levels_iCDF", "UInt8", "Rate level, per unvoiced / voiced (2 × 9).", 18)
-add("silkPulseCounts", S + "tables_pulses_per_block.c", "silk_pulses_per_block_iCDF", "UInt8", "Pulses per 16-sample block, per rate level (10 × 18).", 180)
+add("SILK_RATE_LEVELS", S + "tables_pulses_per_block.c", "silk_rate_levels_iCDF", "u8", 18)
+add("SILK_PULSE_COUNTS", S + "tables_pulses_per_block.c", "silk_pulses_per_block_iCDF", "u8", 180)
 for k in range(4):
-    add(f"silkShell{k}", S + "tables_pulses_per_block.c", f"silk_shell_code_table{k}", "UInt8", f"Pulse split tables, level {k}.", 152)
-add("silkShellOffsets", S + "tables_pulses_per_block.c", "silk_shell_code_table_offsets", "Int32", "Start of each pulse count's split table.", 17)
-add("silkSigns", S + "tables_pulses_per_block.c", "silk_sign_iCDF", "UInt8", "Excitation signs (6 × 7).", 42)
+    add(f"SILK_SHELL_{k}", S + "tables_pulses_per_block.c", f"silk_shell_code_table{k}", "u8", 152)
+add("SILK_SHELL_OFFSETS", S + "tables_pulses_per_block.c", "silk_shell_code_table_offsets", "i32", 17)
+add("SILK_SIGNS", S + "tables_pulses_per_block.c", "silk_sign_iCDF", "u8", 42)
 
 # SILK: resampler to 48 kHz.
-add("silkUpsampleFir", S + "resampler_rom.c", "silk_resampler_frac_FIR_12", "Int32", "Fractional interpolation filter (12 phases × 4 taps, symmetric).", 48)
-add("silkAllpassEven", S + "resampler_rom.h", "silk_resampler_up2_hq_0", "Int32", "Two-times upsampler, even all-pass coefficients.", 3)
-add("silkAllpassOdd", S + "resampler_rom.h", "silk_resampler_up2_hq_1", "Int32", "Two-times upsampler, odd all-pass coefficients.", 3)
+add("SILK_UPSAMPLE_FIR", S + "resampler_rom.c", "silk_resampler_frac_FIR_12", "i32", 48)
+add("SILK_ALLPASS_EVEN", S + "resampler_rom.h", "silk_resampler_up2_hq_0", "i32", 3)
+add("SILK_ALLPASS_ODD", S + "resampler_rom.h", "silk_resampler_up2_hq_1", "i32", 3)
 
 # CELT.
-add("celtBands", C + "modes.c", "eband5ms", "Int32", "Band edges in 2.5 ms bins (21 bands).", 22)
-add("celtAllocation", C + "modes.c", "band_allocation", "Int32", "Static allocation vectors, 1/32 bit per sample (11 × 21).", 231)
-add("celtLogN", C + "static_modes_float.h", "logN400", "Int32", "log2 of each band's width, Q3.", 21)
-add("celtCacheIndex", C + "static_modes_float.h", "cache_index50", "Int32", "Pulse cache start per (LM + 1, band).", 105)
-add("celtCacheBits", C + "static_modes_float.h", "cache_bits50", "UInt8", "Pulse cache: bits for each pulse count.", 392)
-add("celtCacheCaps", C + "static_modes_float.h", "cache_caps50", "UInt8", "Band capacities per (LM, channels, band).", 168)
-add("celtEnergyModel", C + "quant_bands.c", "e_prob_model", "Int32", "Coarse energy Laplace models: per LM, inter / intra, band pairs of (p0, decay).", 336)
-add("celtMeans", C + "quant_bands.c", "eMeans", "Float", "Mean band energies (log2 units; the source's Q4 values / 16).", 25,
-    transform=lambda v: [x / 16 for x in v])
-add("celtTfSelect", C + "celt.c", "tf_select_table", "Int32", "Time-frequency resolution changes (4 × 8).", 32)
-add("celtWindow", C + "static_modes_float.h", "window120", "Float", "Overlap window (120 samples).", 120)
-add("celtFftTwiddles", C + "static_modes_float.h", "fft_twiddles48000_960", "Float", "FFT twiddles of the 480-point transform (re, im pairs).", 960)
-add("celtMdctTwiddles", C + "static_modes_float.h", "mdct_twiddles960", "Float", "Inverse MDCT rotations, all four sizes.", 1800)
+add("CELT_BANDS", C + "modes.c", "eband5ms", "i32", 22)
+add("CELT_ALLOCATION", C + "modes.c", "band_allocation", "i32", 231)
+add("CELT_LOG_N", C + "static_modes_float.h", "logN400", "i32", 21)
+add("CELT_CACHE_INDEX", C + "static_modes_float.h", "cache_index50", "i32", 105)
+add("CELT_CACHE_BITS", C + "static_modes_float.h", "cache_bits50", "u8", 392)
+add("CELT_CACHE_CAPS", C + "static_modes_float.h", "cache_caps50", "u8", 168)
+add("CELT_ENERGY_MODEL", C + "quant_bands.c", "e_prob_model", "i32", 336)
+# Mean band energies in log2 units (the source's Q4 values / 16).
+add("CELT_MEANS", C + "quant_bands.c", "eMeans", "f32", 25, transform=lambda v: [x / 16 for x in v])
+add("CELT_TF_SELECT", C + "celt.c", "tf_select_table", "i32", 32)
+add("CELT_WINDOW", C + "static_modes_float.h", "window120", "f32", 120)
+add("CELT_FFT_TWIDDLES", C + "static_modes_float.h", "fft_twiddles48000_960", "f32", 960)
+add("CELT_MDCT_TWIDDLES", C + "static_modes_float.h", "mdct_twiddles960", "f32", 1800)
 for n in (480, 240, 120, 60):
-    add(f"celtBitReverse{n}", C + "static_modes_float.h", f"fft_bitrev{n}", "Int32", f"FFT input order, {n} points.", n)
+    add(f"CELT_BIT_REVERSE_{n}", C + "static_modes_float.h", f"fft_bitrev{n}", "i32", n)
 
-header = """// OWNER: NAT-09
-//
-// Generated by tool/native_codecs/gen_opus_tables.py: the normative number tables of Dovo's own Opus
-// decoder (RFC 6716, RFC 8251). Do not edit by hand.
+header = """//! Normative Opus (RFC 6716 / RFC 8251) tables.
+//! Generated by tool/native_codecs/gen_opus_tables.py; do not edit.
+#![allow(clippy::approx_constant)]
 
-enum OpusTables {
 """
-with open(engine_file(out_dir, "OpusTables.swift"), "w", encoding="utf-8") as f:
-    f.write(header + "\n".join(parts) + "}\n")
-print(f"wrote {len(parts)} tables")
+with open(out_path, "w", encoding="utf-8") as f:
+    f.write(header + "".join(parts))
