@@ -15,8 +15,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/dovo_editor.dart' show contentFontFamilies, registerContentFontLicenses;
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_features/licenses.dart';
-import 'package:dovo_features/src/more/legal_texts.dart';
+import 'package:dovo_features/licences.dart';
+import 'package:dovo_features/src/more/about/legal_texts.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../full_width_test_utils.dart';
@@ -52,7 +52,7 @@ Future<LibraryTestEnv> _pump(
   final env = await LibraryTestEnv.create();
   await tester.pumpWidget(libraryTestApp(
     env,
-    DovoLicensesScreen(onBack: onBack ?? () {}, licenseSource: source ?? _fakeSource),
+    DovoLicencesScreen(onBack: onBack ?? () {}, licenseSource: source ?? _fakeSource),
     textScale: s.textScale,
   ));
   await pumpFrames(tester);

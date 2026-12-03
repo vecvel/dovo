@@ -651,7 +651,7 @@ packages/dovo_editor/lib/src/
   app/adapters/{secure_key_store_adapter,engine_ai_audio_extractor,prefs_usage_ledger}.dart, app/editor_bootstrap.dart (extends INT-02) [AIS-37]
   editor/contracts/{action_ids,inspector_routes,tool_ids}.dart, editor/wiring/action_bindings.dart,
     app/{editor_providers,editor_availability}.dart, pubspec.yaml (all extend UX-01)                             [AIS-01]
-packages/dovo_features/lib/src/more/legal_texts.dart (extends UX-42)                                            [AIS-36]
+packages/dovo_features/lib/src/more/about/legal_texts.dart (extends UX-42)                                            [AIS-36]
 Per-feature bindings and strings: actions/bindings/<feature>_bindings.dart and app/strings/<feature>_strings.dart, owned by the feature ticket.
 ```
 
@@ -1869,7 +1869,7 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Milestone:** S5 · **Area:** UI/UX
 - **Depends on:** UX-42
 - **Owns:**
-  - `packages/dovo_features/lib/src/more/legal_texts.dart` (extends UX-42)
+  - `packages/dovo_features/lib/src/more/about/legal_texts.dart` (extends UX-42)
   - `test/editor_entry/legal_texts_ai_test.dart`
 - **Spec:**
   - The §6.4 text, verbatim after owner review.
@@ -2023,7 +2023,7 @@ These v1 files are edited by 1.2.0 tickets. Each row is edited by exactly one 1.
 | `dovo_editor/lib/src/editor/panels/font_picker.dart` | UX-30 | AIS-25 |
 | `dovo_editor/lib/src/settings/editor_settings_screen.dart` | UX-04 | AIS-31 |
 | `dovo_editor/lib/src/app/editor_bootstrap.dart` | INT-02 | AIS-37 |
-| `dovo_features/lib/src/more/legal_texts.dart` | UX-42 | AIS-36 |
+| `dovo_features/lib/src/more/about/legal_texts.dart` | UX-42 | AIS-36 |
 | `lib/main.dart`, `lib/router/app_router.dart`, root `pubspec.yaml` | INT-02/INT-04/INT-05 | AIS-37 → AIS-41 (version only) |
 | `test/architecture/dependency_rules_test.dart`, `.github/workflows/dovo-ci.yml` | INT-01 | AIS-01 |
 | `docs/v1.1/editor/ARCHITECTURE.md` | INT-01/ENG-06/INT-05 | AIS-01 → AIS-41 |
@@ -2152,7 +2152,7 @@ These v1 files are edited by 1.2.0 tickets. Each row is edited by exactly one 1.
 
 ### 6.4 Privacy policy and terms changes (draft text for `legal_texts.dart`, AIS-36)
 
-The text follows the plain style of `packages/dovo_features/lib/src/more/legal_texts.dart` and its "On iPhone, iPad and Android" qualifiers.
+The text follows the plain style of `packages/dovo_features/lib/src/more/about/legal_texts.dart` and its "On iPhone, iPad and Android" qualifiers.
 
 **Privacy Policy › summary (replace):**
 "Dovo keeps everything on your device. There are no accounts, no analytics, no ads and no tracking, and nothing you watch, edit or type is sent to us. The only extra download is the optional speech model for Auto captions, and only after you agree. If you turn on AI Studio and add your own key for an AI provider, the captions you choose are sent to that provider, only when you ask and after you see what will be sent."

@@ -1441,9 +1441,9 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M3 · **Area:** UI/UX
 - **Depends on:** UX-01, CORE-25
 - **Owns:**
-  - `packages/dovo_features/lib/src/tools/storage_usage.dart`
-  - `packages/dovo_features/lib/src/tools/dovo_storage_screen.dart`
-  - `packages/dovo_features/lib/src/more/dovo_settings_screen.dart`
+  - `packages/dovo_features/lib/src/more/tools/storage_usage.dart`
+  - `packages/dovo_features/lib/src/more/tools/dovo_storage_screen.dart`
+  - `packages/dovo_features/lib/src/more/settings/dovo_settings_screen.dart`
   - `packages/dovo_features/lib/storage.dart`
   - `packages/dovo_editor/lib/src/app/editor_storage_contributor.dart`
   - `packages/dovo_editor/lib/src/settings/editor_settings_screen.dart`
@@ -2211,7 +2211,7 @@ A valid execution order: any prefix of this list has all its dependencies satisf
   - `packages/dovo_features/lib/src/player/dovo_controls_overlay.dart`
   - `packages/dovo_features/lib/src/player/dovo_player_screen.dart`
   - `packages/dovo_features/lib/src/controllers/player_controller.dart`
-  - `packages/dovo_features/lib/src/settings/dovo_settings_panel.dart`
+  - `packages/dovo_features/lib/src/player/options/dovo_player_options_panel.dart`
   - `packages/dovo_editor/lib/src/app/editor_launcher.dart`
   - `packages/dovo_editor/lib/src/app/strings/launcher_strings.dart`
   - `test/editor_entry/player_edit_action_test.dart`
@@ -2224,9 +2224,9 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M5 · **Area:** UI/UX
 - **Depends on:** —
 - **Owns:**
-  - `packages/dovo_features/lib/src/more/legal_texts.dart`
-  - `packages/dovo_features/lib/src/more/dovo_licenses_screen.dart`
-  - `packages/dovo_features/lib/src/more/dovo_about_screen.dart`
+  - `packages/dovo_features/lib/src/more/about/legal_texts.dart`
+  - `packages/dovo_features/lib/src/more/about/dovo_licences_screen.dart`
+  - `packages/dovo_features/lib/src/more/about/dovo_about_screen.dart`
   - `packages/dovo_features/lib/licenses.dart`
   - `test/editor_entry/legal_texts_test.dart`
 - **Spec:** ARCH §20.3 text verbatim (summary 'The only extra download is the optional speech model…', stored-on-device bullets qualified 'On iPhone, iPad and Android' incl. the Android backup sentence, 'Speech model for Auto captions' entry in the existing 'connects to the internet only when you ask it to' section naming huggingface.co and hf.co, files and permissions, choices) and terms changes; legalEffectiveDate bumped to the release date; DovoLicensesScreen (custom; no Material LicensePage) listing LicenseRegistry entries plus whisper.cpp/ggml (MIT), OpenAI Whisper weights (MIT), Silero VAD (MIT, V-A12 copyright line verified), AndroidX Media3 (Apache-2.0), content fonts and Figtree (OFL-1.1), mpv/FFmpeg (LGPL) notices; DovoAboutScreen gets an optional onOpenLicenses callback row 'Open-source licences'; lib/licenses.dart exports the screen for the router.

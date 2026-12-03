@@ -26,11 +26,11 @@ import 'package:dovo_editor_core/plan.dart' show MapPlanAssetResolver;
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show GeneratedAsset;
 import 'package:dovo_editor_engine_api/testing.dart';
 
-import '../../flows/import/import_fakes.dart';
+import '../import/import_fakes.dart';
 import '../../inspector/inspector_rig.dart' show RegionFrame, RigTicker;
 import '../../support/support.dart';
 
-export '../../flows/import/import_fakes.dart' show AddStep, ScriptedPool, pickOf;
+export '../import/import_fakes.dart' show AddStep, ScriptedPool, pickOf;
 export '../../inspector/inspector_rig.dart' show RegionFrame;
 
 const int s = microsPerSecond;

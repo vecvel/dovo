@@ -298,7 +298,7 @@ Environment warning: the disk on the dev Mac is nearly full (about 137 MiB to 2.
 - `scripts/ci/editor/nightly.sh`: exit 0 ("no scripts in nightly.d yet"). In a throwaway tree, a failing script plus a passing one gives exit 1 with a repro command, and a named run gives exit 0.
 - `flutter build ios --no-codesign --debug`: "✓ Built build/ios/iphoneos/Runner.app". `vtool -show-build` reports minos 15.0 and Info.plist MinimumOSVersion is 15.0; media_kit pods are 15.0. Flutter.framework, App.framework and objective_c are Flutter-built at 13.0, which is not project config.
 - dovo-ci.yml: Ruby YAML parse plus a structural check passed: all 7 required jobs present; push paths equal pull_request paths; runs-on uses only allowed contexts; every step after the script check is gated on it; every action is pinned; expressions are balanced. `bash -n` passes on all 17 run blocks.
-- Root `flutter test`: +382 ~1 -1. The one failure already fails at HEAD: settings_account_test "app version matches pubspec.yaml" (dovoBuildNumber = 1 in packages/dovo_features/lib/src/more/app_info.dart, but pubspec is 1.0.0+2 since commit 388923d). Not an INT-01 file.
+- Root `flutter test`: +382 ~1 -1. The one failure already fails at HEAD: settings_account_test "app version matches pubspec.yaml" (dovoBuildNumber = 1 in packages/dovo_features/lib/src/more/about/app_info.dart, but pubspec is 1.0.0+2 since commit 388923d). Not an INT-01 file.
 - git status: the release workflows (android/linux/windows-release.yml) are unchanged.
 
 ### CORE-01, CORE-02, CORE-04, CORE-03, CORE-05, CORE-06, CORE-29

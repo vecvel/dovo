@@ -7,7 +7,7 @@
 // editor at the player's position -> back to the player), Auto captions in the editor and the
 // "Speech model" storage row; and the macOS build (D-17): no Edit in the player top bar or the
 // Playback sheet, no "E – Edit video" shortcut line, no speech storage contributor, no editor
-// providers. Settings › About › Open-source licences (`/settings/licenses`, restored by the owner
+// providers. Settings › About › Open-source licences (`/more/about/licences`, restored by the owner
 // 2026-10-16, FIX-LICENSES) opens the licences page from About on iOS and on macOS.
 
 import 'dart:async';
@@ -36,7 +36,7 @@ import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' hide Thermal
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' as api show ThermalLevel;
 import 'package:dovo_editor_engine_api/testing.dart';
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_features/licenses.dart' show DovoLicensesScreen;
+import 'package:dovo_features/licences.dart' show DovoLicencesScreen;
 import 'package:dovo_transcription/dovo_transcription.dart';
 import 'package:dovo_transcription/testing.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
@@ -405,7 +405,7 @@ void main() {
           expect(app.container.read(exportHostProvider).onPlay, isNotNull);
           expect(app.container.read(exportHostProvider).onFreeUpSpace, isNotNull);
 
-          await app.go('/settings/storage');
+          await app.go('/more/tools/storage');
           expect(find.byType(DovoStorageScreen), findsOneWidget);
           expect(find.text(SpeechStorageStrings.storageTitle, skipOffstage: false), findsOneWidget);
           expect(tester.takeException(), isNull);
@@ -430,13 +430,13 @@ void main() {
       try {
         app.container.read(autoCaptionsHostProvider).onOpenPrivacyPolicy!();
         await pumpFrames(tester, count: 10);
-        expect(app.location, settingsLocation(SettingsDestination.privacy));
+        expect(app.location, morePageLocation(MoreDestination.privacy));
         expect(find.byType(DovoLegalScreen), findsOneWidget);
 
         await app.go('/');
         await app.container.read(exportHostProvider).onFreeUpSpace!();
         await pumpFrames(tester, count: 10);
-        expect(app.location, settingsLocation(SettingsDestination.storage));
+        expect(app.location, morePageLocation(MoreDestination.storage));
 
         await app.go('/');
         await app.container.read(exportHostProvider).onPlay!(_videoPath);
@@ -494,28 +494,28 @@ void main() {
       }
     });
 
-    testWidgets('Settings › About › Open-source licences opens the licences page at /settings/licenses', (tester) async {
+    testWidgets('Settings › About › Open-source licences opens the licences page at /more/about/licences', (tester) async {
       final app = await pumpWiredApp(tester, platform: TargetPlatform.iOS);
       try {
-        await app.go(settingsLocation(SettingsDestination.about));
+        await app.go(morePageLocation(MoreDestination.about));
         final row = find.text('Open-source licences');
         await tester.scrollUntilVisible(row, 200, scrollable: find.byType(Scrollable).last);
         await tester.tap(row);
         await pumpFrames(tester, count: 10);
-        expect(app.location, licensesLocation);
-        expect(find.byType(DovoLicensesScreen), findsOneWidget);
+        expect(app.location, licencesLocation);
+        expect(find.byType(DovoLicencesScreen), findsOneWidget);
         // iOS plays with the native engine: no libmpv bundle notices.
         expect(find.text('FFmpeg'), findsNothing);
         expect(find.text('mpv'), findsNothing);
 
         // A deep link opens it too, and Back returns to Settings.
-        await app.go(licensesLocation);
-        expect(app.location, '/settings/licenses');
-        expect(find.byType(DovoLicensesScreen), findsOneWidget);
+        await app.go(licencesLocation);
+        expect(app.location, '/more/about/licences');
+        expect(find.byType(DovoLicencesScreen), findsOneWidget);
         expect(find.byType(DovoHomeScreen), findsNothing);
         await tester.tap(find.tooltip('Back'));
         await pumpFrames(tester, count: 10);
-        expect(find.byType(DovoLicensesScreen), findsNothing);
+        expect(find.byType(DovoLicencesScreen), findsNothing);
         expect(tester.takeException(), isNull);
       } finally {
         await app.dispose();
@@ -568,9 +568,9 @@ void main() {
     testWidgets('the licences page is reachable without the editor (its gate is "always")', (tester) async {
       final app = await pumpWiredApp(tester, platform: TargetPlatform.macOS, engine: wiredEngine(), size: const Size(1280, 800));
       try {
-        await app.go(licensesLocation);
-        expect(app.location, licensesLocation);
-        expect(find.byType(DovoLicensesScreen), findsOneWidget);
+        await app.go(licencesLocation);
+        expect(app.location, licencesLocation);
+        expect(find.byType(DovoLicencesScreen), findsOneWidget);
         expect(find.text('FFmpeg'), findsOneWidget);
         expect(tester.takeException(), isNull);
       } finally {

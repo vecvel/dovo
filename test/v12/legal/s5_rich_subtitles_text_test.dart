@@ -18,7 +18,7 @@ import 'package:dovo_editor/src/app/strings/fonts_strings.dart';
 import 'package:dovo_editor/src/app/strings/presets_strings.dart';
 import 'package:dovo_editor_fonts/dovo_editor_fonts.dart' show notoFontFamilies;
 import 'package:dovo_features/src/flags.dart';
-import 'package:dovo_features/src/more/legal_texts.dart';
+import 'package:dovo_features/src/more/about/legal_texts.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Iterable<LegalBullet> _bulletsOf(LegalDocumentText doc) sync* {

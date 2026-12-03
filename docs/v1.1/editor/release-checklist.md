@@ -87,7 +87,7 @@ Status values: **open** (work or evidence still missing), **ready** (evidence ex
 
 | Check | Status | Evidence / next step |
 |---|---|---|
-| Privacy policy and terms updated in the app | ready | UX-42 (`packages/dovo_features/lib/src/more/legal_texts.dart`); `test/privacy_policy_host_test.dart` (INT-04). `legalEffectiveDate` still has to move to the release date (§3.1). Owner decision 2026-10-16 (§8, defect 1): the "Open-source licences" page returns under Settings › About and the "Auto captions" terms link to it. **FIX-LICENSES landed** (2026-10-16): the page, its `/settings/licenses` route and the terms paragraph are in the app; the hosted copy must carry the same paragraph (§5.1). |
+| Privacy policy and terms updated in the app | ready | UX-42 (`packages/dovo_features/lib/src/more/about/legal_texts.dart`); `test/privacy_policy_host_test.dart` (INT-04). `legalEffectiveDate` still has to move to the release date (§3.1). Owner decision 2026-10-16 (§8, defect 1): the "Open-source licences" page returns under Settings › About and the "Auto captions" terms link to it. **FIX-LICENSES landed** (2026-10-16): the page, its `/settings/licenses` route and the terms paragraph are in the app; the hosted copy must carry the same paragraph (§5.1). |
 | Published at every store privacy URL with a diff or screenshot | owner | §5.1. iOS/macOS: `https://vecvel.com/ios/dovo/privacy`. Play: the listing's privacy URL in Play Console. |
 | Owner sign-offs of D-43 recorded | ready | ARCH D-43: owner defaults 2026-10-08 for (a)–(d) and (f), owner decision 2026-10-11 for (e). The owner may still revise them before go-live. |
 | Store descriptions, release notes, screenshots | owner | Texts drafted in §4 (not yet in `ios/fastlane/metadata/` or `android/fastlane/metadata/`). Owner decision 2026-10-16: the current fastlane store descriptions (never released) are replaced with the new casual texts at launch time, not now (§8, defect 3). Screenshots are an owner step after v1.3 (§6). |
@@ -136,13 +136,13 @@ The app ships once, after the internal 1.3 dev milestone completes (owner, 2026-
 Owner decision 2026-10-22: nothing has been released to production yet, and 1.1, 1.2 and 1.3 are dev milestones. The first store release keeps **version 1.0.0, build 1**. So there is no version diff:
 
 - `pubspec.yaml` stays `version: 1.0.0+1`.
-- `packages/dovo_features/lib/src/more/app_info.dart` stays `dovoAppVersion = '1.0.0'` and `dovoBuildNumber = 1`. The About screen and the root test `settings_account_test` read it, and the two files agree today.
+- `packages/dovo_features/lib/src/more/about/app_info.dart` stays `dovoAppVersion = '1.0.0'` and `dovoBuildNumber = 1`. The About screen and the root test `settings_account_test` read it, and the two files agree today.
 
 The legal pages' effective date still becomes the release date (its comment already names INT-05):
 
 ```diff
---- a/packages/dovo_features/lib/src/more/legal_texts.dart
-+++ b/packages/dovo_features/lib/src/more/legal_texts.dart
+--- a/packages/dovo_features/lib/src/more/about/legal_texts.dart
++++ b/packages/dovo_features/lib/src/more/about/legal_texts.dart
 -const String legalEffectiveDate = '11 October 2026';
 +const String legalEffectiveDate = '<release day> <month> <year>';
 ```
@@ -427,7 +427,7 @@ If the release ships without `DOVO_AUTO_CAPTIONS` (§3.3):
 
 ### 5.1 Hosted privacy policy and terms
 
-The in-app texts are the source (`packages/dovo_features/lib/src/more/legal_texts.dart`, UX-42). The hosted pages must say the same, word for word, with the release date as the effective date. Compared to the pages hosted today, the changes are (ARCH §20.3):
+The in-app texts are the source (`packages/dovo_features/lib/src/more/about/legal_texts.dart`, UX-42). The hosted pages must say the same, word for word, with the release date as the effective date. Compared to the pages hosted today, the changes are (ARCH §20.3):
 
 | Section | Change |
 |---|---|

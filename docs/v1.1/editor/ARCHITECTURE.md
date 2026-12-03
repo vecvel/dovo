@@ -1297,7 +1297,7 @@ command rejections ─► EditRejection (data)        AI ─► TranscriptionFai
 
 No download without a `UserConsent` built from the exact `ConsentDisclosure` shown (size, host, hash); a test restricts construction to the consent view; consent is never remembered; the downloader re-checks the disclosure against the catalog and the server's `x-linked-size`/`x-linked-etag` before any byte is written. Only the model file name is requested; no identifiers in headers.
 
-### 20.3 Privacy policy and terms (UX-42, `packages/dovo_features/lib/src/more/legal_texts.dart`; `legalEffectiveDate` = release date)
+### 20.3 Privacy policy and terms (UX-42, `packages/dovo_features/lib/src/more/about/legal_texts.dart`; `legalEffectiveDate` = release date)
 
 - **Summary (replace):** "Dovo keeps everything on your device. There are no accounts, no analytics, no ads and no tracking, and nothing you watch, edit or type is sent to us. The only extra download is the optional speech model for Auto captions, and only after you agree." (This agrees with the existing "Dovo connects to the internet only when you ask it to" section, which gains the speech-model entry below.)
 - **Platform scope:** `legal_texts.dart` is shared with the macOS, Windows and Linux builds, so every editor and Auto captions bullet is qualified "On iPhone, iPad and Android, …" (static text; no platform-conditional code).

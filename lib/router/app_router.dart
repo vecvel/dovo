@@ -17,7 +17,7 @@ import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/edit_hub.dart' show EditHubScreen;
 import 'package:dovo_features/files_home.dart' show importServiceProvider, libraryOrganiserProvider, libraryStoreProvider;
 import 'package:dovo_library/dovo_library.dart' show DuplicatePolicy, ImportSource, RecentItem, RecentItemKind, SourceHint;
-import 'package:dovo_features/licenses.dart';
+import 'package:dovo_features/licences.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoToast, DovoToastKind;
 
 import '../wiring/files_home_wiring.dart' show appHomeScreen, appSettingsSectionsFor;
@@ -27,16 +27,19 @@ String folderLocation(String path) => '/folder?path=${Uri.encodeQueryComponent(p
 
 String videoPlaylistLocation(String name) => '/video_playlist/${Uri.encodeComponent(name)}';
 
-String settingsLocation(SettingsDestination destination) => '/settings/${destination.path}';
+String morePageLocation(MoreDestination destination) => '$moreLocation/${destination.path}';
 
 /// The Projects screen of the video editor (ARCH §17.1).
 const projectsLocation = '/projects';
 
-/// The editor's settings, an explicit child of `/settings` (not a [SettingsDestination] value).
-const editorSettingsLocation = '/settings/editor';
+/// More › Settings (the full screen; the More page opens it as [moreSettingsLocation]).
+const settingsLocation = '$moreLocation/settings';
 
-/// Settings › About › Open-source licences, an explicit child of `/settings` (ARCH §17.1).
-const licensesLocation = '/settings/licenses';
+/// More › Settings › Video editor (not a [MoreDestination] value).
+const editorSettingsLocation = '$settingsLocation/editor';
+
+/// More › About › Licences.
+const licencesLocation = '$moreLocation/about/licences';
 
 /// The phone's More page (the tab bar's More tab root).
 const moreLocation = '/more';
@@ -47,8 +50,8 @@ const editLocation = '/edit';
 
 /// Settings opened from the More page: settings only (the More page lists the tools and the about
 /// pages), scrolled to [section] when set.
-String settingsFromMoreLocation({SettingsSectionSlot? section}) =>
-    Uri(path: '/settings', queryParameters: {'from': 'more', if (section != null) 'section': section.name}).toString();
+String moreSettingsLocation({SettingsSectionSlot? section}) =>
+    Uri(path: settingsLocation, queryParameters: {'from': 'more', if (section != null) 'section': section.name}).toString();
 
 /// Registers the licence texts the page shows beyond Flutter's NOTICES: the Figtree app font, the
 /// editor's content fonts and the bundled Noto script fonts (OFL-1.1). Idempotent.
@@ -99,7 +102,7 @@ BuildContext? get _rootContext => appNavigatorKey.currentContext;
 /// Opens Settings › Privacy Policy (the Auto captions consent view's link, ARCH §20.3).
 void openPrivacyPolicy() {
   final context = _rootContext;
-  if (context != null) unawaited(context.push(settingsLocation(SettingsDestination.privacy)));
+  if (context != null) unawaited(context.push(morePageLocation(MoreDestination.privacy)));
 }
 
 /// The export flow's navigation (ux.md §11): Play in Dovo plays the file in the player, Free up
@@ -136,7 +139,7 @@ Future<void> _playExport(String path) async {
 
 void _openStorage() {
   final context = _rootContext;
-  if (context != null) unawaited(context.push(settingsLocation(SettingsDestination.storage)));
+  if (context != null) unawaited(context.push(morePageLocation(MoreDestination.storage)));
 }
 
 /// The player's Edit action (ARCH §17.1): `EditorLauncher.openFromPlayer` with the player as the
@@ -244,28 +247,28 @@ bool _speakerCareShown(BuildContext context) =>
 
 void _back(BuildContext context) => context.canPop() ? context.pop() : context.go('/');
 
-Widget _settingsPage(BuildContext context, SettingsDestination destination) {
+Widget _morePage(BuildContext context, MoreDestination destination) {
   void back() => _back(context);
   return switch (destination) {
-    SettingsDestination.profile => DovoProfileScreen(onBack: back),
-    SettingsDestination.speedTest => DovoSpeedTestScreen(onBack: back),
-    SettingsDestination.streamCheck => DovoStreamCheckScreen(onBack: back, onOpenPlayer: () => context.push('/player')),
-    SettingsDestination.mediaInfo => DovoMediaInfoScreen(onBack: back),
-    SettingsDestination.dataUsage => DovoDataUsageScreen(onBack: back),
-    SettingsDestination.speakerCare => DovoSpeakerCareScreen(onBack: back),
-    SettingsDestination.storage => DovoStorageScreen(
+    MoreDestination.profile => DovoProfileScreen(onBack: back),
+    MoreDestination.speedTest => DovoSpeedTestScreen(onBack: back),
+    MoreDestination.streamCheck => DovoStreamCheckScreen(onBack: back, onOpenPlayer: () => context.push('/player')),
+    MoreDestination.mediaInfo => DovoMediaInfoScreen(onBack: back),
+    MoreDestination.dataUsage => DovoDataUsageScreen(onBack: back),
+    MoreDestination.speakerCare => DovoSpeakerCareScreen(onBack: back),
+    MoreDestination.storage => DovoStorageScreen(
         onBack: back,
         // Manage opens the type's tab of the Files & Media Home.
         onOpenLibraryTab: (tab) => openHomeTab(context, tab),
       ),
-    SettingsDestination.about => DovoAboutScreen(
+    MoreDestination.about => DovoAboutScreen(
         onBack: back,
-        onOpenPrivacy: () => context.push(settingsLocation(SettingsDestination.privacy)),
-        onOpenTerms: () => context.push(settingsLocation(SettingsDestination.terms)),
-        onOpenLicenses: () => context.push(licensesLocation),
+        onOpenPrivacy: () => context.push(morePageLocation(MoreDestination.privacy)),
+        onOpenTerms: () => context.push(morePageLocation(MoreDestination.terms)),
+        onOpenLicenses: () => context.push(licencesLocation),
       ),
-    SettingsDestination.privacy => DovoLegalScreen(document: LegalDocument.privacy, onBack: back),
-    SettingsDestination.terms => DovoLegalScreen(document: LegalDocument.terms, onBack: back),
+    MoreDestination.privacy => DovoLegalScreen(document: LegalDocument.privacy, onBack: back),
+    MoreDestination.terms => DovoLegalScreen(document: LegalDocument.terms, onBack: back),
   };
 }
 
@@ -309,7 +312,7 @@ GoRouter createAppRouter() => GoRouter(
                     onOpenPlayer: () => context.push('/player'),
                     onOpenFolder: (path) => context.push(folderLocation(path)),
                     onOpenVideoPlaylist: (name) => context.push(videoPlaylistLocation(name)),
-                    onOpenSettings: () => context.push('/settings'),
+                    onOpenSettings: () => context.push(settingsLocation),
                     onOpenEditor: editorReachable(context) ? () => openProjects(context) : null,
                     onOpenProjects: editorReachable(context) ? () => openProjects(context) : null,
                     onOpenProject: editorReachable(context) ? (id) => context.push(editorLocation(ProjectId(id))) : null,
@@ -344,11 +347,11 @@ GoRouter createAppRouter() => GoRouter(
                   builder: (context, state) => _TabRoot(
                     builder: (context, onBack) => DovoMoreScreen(
                       onBack: onBack,
-                      onNavigate: (destination) => context.push(settingsLocation(destination)),
-                      onOpenSettings: () => context.push(settingsFromMoreLocation()),
+                      onNavigate: (destination) => context.push(morePageLocation(destination)),
+                      onOpenSettings: () => context.push(moreSettingsLocation()),
                       // No Help row (owner 2026-11-23): there is no help screen yet, and it only
                       // duplicated About, which holds Support › Contact support.
-                      onOpenLicences: () => context.push(licensesLocation),
+                      onOpenLicences: () => context.push(licencesLocation),
                       showSpeakerCare: _speakerCareShown(context),
                     ),
                   ),
@@ -357,12 +360,27 @@ GoRouter createAppRouter() => GoRouter(
             ),
           ],
         ),
+        // The More tab's pages (Profile, Tools › …, About › …), pushed over the tab bar; the tab
+        // itself is the shell's `/more`.
+        for (final destination in MoreDestination.values)
+          GoRoute(
+            path: morePageLocation(destination),
+            builder: (context, state) => _morePage(context, destination),
+          ),
         GoRoute(
-          path: '/settings',
+          path: licencesLocation,
+          name: 'licences',
+          builder: (context, state) {
+            registerAppLicenses();
+            return DovoLicencesScreen(onBack: () => _back(context));
+          },
+        ),
+        GoRoute(
+          path: settingsLocation,
           name: 'settings',
           builder: (context, state) => DovoSettingsScreen(
             onBack: () => _back(context),
-            onNavigate: (destination) => context.push(settingsLocation(destination)),
+            onNavigate: (destination) => context.push(morePageLocation(destination)),
             onOpenEditorSettings: editorReachable(context) ? () => context.push(editorSettingsLocation) : null,
             sections: appSettingsSections,
             fromMorePage: state.uri.queryParameters['from'] == 'more',
@@ -370,19 +388,6 @@ GoRouter createAppRouter() => GoRouter(
             showSpeakerCare: _speakerCareShown(context),
           ),
           routes: [
-            for (final destination in SettingsDestination.values)
-              GoRoute(
-                path: destination.path,
-                builder: (context, state) => _settingsPage(context, destination),
-              ),
-            GoRoute(
-              path: 'licenses',
-              name: 'licenses',
-              builder: (context, state) {
-                registerAppLicenses();
-                return DovoLicensesScreen(onBack: () => _back(context));
-              },
-            ),
             GoRoute(
               path: 'editor',
               name: 'editorSettings',
@@ -398,7 +403,7 @@ GoRouter createAppRouter() => GoRouter(
           builder: (context, state) => ProjectsScreen(
             onBack: () => _back(context),
             onOpenProject: (id, {initialPlayhead}) => context.push(editorLocation(id, initialPlayhead: initialPlayhead)),
-            onManageStorage: () => context.push(settingsLocation(SettingsDestination.storage)),
+            onManageStorage: () => context.push(morePageLocation(MoreDestination.storage)),
           ),
         ),
         GoRoute(
