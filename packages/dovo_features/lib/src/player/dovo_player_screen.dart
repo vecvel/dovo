@@ -13,7 +13,7 @@ import '../controllers/player_controller.dart';
 import '../controllers/providers.dart';
 import '../diagnostics/dovo_diagnostics_overlay.dart';
 import '../queue/dovo_queue_sheet.dart';
-import '../settings/dovo_settings_panel.dart';
+import 'options/dovo_player_options_panel.dart';
 import '../share/wifi_share.dart' show WifiShareController, wifiShareProvider;
 import 'dovo_controls_overlay.dart';
 import 'dovo_player_actions.dart';
@@ -471,7 +471,7 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
       PlayerSheet.settings,
       isScrollControlled: false,
       padding: EdgeInsets.zero,
-      builder: (_) => DovoSettingsPanel(showEditShortcut: widget.onEditVideo != null),
+      builder: (_) => DovoPlayerOptionsPanel(showEditShortcut: widget.onEditVideo != null),
     );
   }
 

@@ -5,11 +5,11 @@
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/player/player_system_port.dart';
-import 'package:dovo_features/src/tools/speaker_care/speaker_care_controller.dart';
-import 'package:dovo_features/src/tools/speaker_care/speaker_care_port.dart';
-import 'package:dovo_features/src/tools/speaker_care/speaker_care_programs.dart';
-import 'package:dovo_features/src/tools/speaker_care/speaker_care_screen.dart';
-import 'package:dovo_features/src/tools/speaker_care/speaker_care_sheets.dart';
+import 'package:dovo_features/src/more/tools/speaker_care/speaker_care_controller.dart';
+import 'package:dovo_features/src/more/tools/speaker_care/speaker_care_port.dart';
+import 'package:dovo_features/src/more/tools/speaker_care/speaker_care_programs.dart';
+import 'package:dovo_features/src/more/tools/speaker_care/speaker_care_screen.dart';
+import 'package:dovo_features/src/more/tools/speaker_care/speaker_care_sheets.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -280,7 +280,7 @@ void main() {
     expect(none.read(speakerCareAvailableProvider), isFalse, reason: 'no port off iOS');
 
     useSurface(tester, const TestSurface(Size(402, 874), 1));
-    SettingsDestination? opened;
+    MoreDestination? opened;
     Widget more(bool show) => ProviderScope(
           child: MaterialApp(
             theme: DovoTheme.darkTheme,
@@ -292,7 +292,7 @@ void main() {
     await tester.pumpWidget(more(true));
     await tester.scrollUntilVisible(find.byKey(MoreRowKeys.speakerCare), 200, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.byKey(MoreRowKeys.speakerCare));
-    expect(opened, SettingsDestination.speakerCare);
+    expect(opened, MoreDestination.speakerCare);
   });
 
   testWidgets('every sheet starts 12 pt under its title line and lines up with the title', (tester) async {

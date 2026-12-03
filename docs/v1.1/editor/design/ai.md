@@ -1277,7 +1277,7 @@ All of these are compatible with the app's proprietary licence. Downloading mode
 
 ## 13. Privacy policy and store disclosures
 
-`ux.md` §20 merges these into `packages/dovo_features/lib/src/more/legal_texts.dart`. The exact AI blocks follow.
+`ux.md` §20 merges these into `packages/dovo_features/lib/src/more/about/legal_texts.dart`. The exact AI blocks follow.
 
 In **"When Dovo uses the internet"**, add after "Stream check":
 
@@ -1611,7 +1611,7 @@ Size: S ≤ 2 days, M ≤ 1 week, L ≤ 2 weeks. All tickets land behind the com
 - Acceptance: instant re-split ≤ 300 ms for 30 min of speech; the edited-cues confirm; replace-in-range for clip scope; the resume notice appears after a kill.
 
 **AI-18 · Settings, storage, privacy and licences** · M
-- Files: `packages/dovo_editor/lib/src/settings/editor_settings_screen.dart` (section), `editor_storage_contributor.dart` (speech model), `packages/dovo_features/lib/src/more/legal_texts.dart`, a new custom `dovo_licences_screen.dart` plus route (if UX doesn't already own one), and `lib/main.dart` (`LicenseRegistry.addLicense`).
+- Files: `packages/dovo_editor/lib/src/settings/editor_settings_screen.dart` (section), `editor_storage_contributor.dart` (speech model), `packages/dovo_features/lib/src/more/about/legal_texts.dart`, a new custom `dovo_licences_screen.dart` plus route (if UX doesn't already own one), and `lib/main.dart` (`LicenseRegistry.addLicense`).
 - Depends on: AI-09.
 - Acceptance: deleting a model from Settings and from Storage works and is blocked during a job; the privacy text matches §13 exactly; the effective date is bumped; the licences screen lists the whisper.cpp, OpenAI Whisper and Silero notices verbatim; widget overflow tests pass.
 

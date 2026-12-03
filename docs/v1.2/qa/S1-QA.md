@@ -355,7 +355,7 @@ was reverted by the S1-R fixer:
 | File | Bumped (wrong, in `f865874`) | Now |
 |---|---|---|
 | `pubspec.yaml` | `1.2.0+4` | **`1.0.0+1`** |
-| `packages/dovo_features/lib/src/more/app_info.dart` (must match, `settings_account_test`) | `1.2.0` / `4` | **`1.0.0` / `1`** |
+| `packages/dovo_features/lib/src/more/about/app_info.dart` (must match, `settings_account_test`) | `1.2.0` / `4` | **`1.0.0` / `1`** |
 | `test/settings_account_test.dart` | — | kept: reads `dovoAppVersion` / `dovoBuildNumber` (no literal) |
 
 Because `f865874` still carries `1.2.0+4`, a signed build from it must first apply the same two-line
@@ -508,7 +508,7 @@ git worktree add ../dovo-s1-rc f865874
 cd ../dovo-s1-rc
 sed -i '' 's/^version: 1.2.0+4$/version: 1.0.0+1/' pubspec.yaml
 sed -i '' "s/dovoAppVersion = '1.2.0'/dovoAppVersion = '1.0.0'/; s/dovoBuildNumber = 4/dovoBuildNumber = 1/" \
-  packages/dovo_features/lib/src/more/app_info.dart
+  packages/dovo_features/lib/src/more/about/app_info.dart
 git diff --stat            # exactly these two files, 3 lines
 flutter pub get
 flutter test test/settings_account_test.dart   # version sync test

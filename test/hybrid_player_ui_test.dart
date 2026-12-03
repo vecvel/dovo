@@ -296,7 +296,7 @@ void main() {
       await _settle(tester, frames: 3);
       await tester.tap(settingsRow);
       await _settle(tester);
-      expect(find.byType(DovoSettingsPanel), findsOneWidget);
+      expect(find.byType(DovoPlayerOptionsPanel), findsOneWidget);
       expect(find.byType(DovoSheetHeader), findsOneWidget, reason: 'the ⋯ sheet closed first');
 
       await tester.tap(find.tooltip('Close'));

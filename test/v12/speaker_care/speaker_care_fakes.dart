@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:dovo_features/src/player/player_system_port.dart';
-import 'package:dovo_features/src/tools/speaker_care/speaker_care_port.dart';
-import 'package:dovo_features/src/tools/speaker_care/speaker_care_programs.dart';
+import 'package:dovo_features/src/more/tools/speaker_care/speaker_care_port.dart';
+import 'package:dovo_features/src/more/tools/speaker_care/speaker_care_programs.dart';
 
 /// A played sound: what, where and from how far in.
 typedef PlayedSound = ({CareSound sound, CareOutput route, Duration offset});

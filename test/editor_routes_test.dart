@@ -1,7 +1,7 @@
 // OWNER: INT-02
 //
 // The editor's app routes and entry points (ARCH §17.1, D-17, D-31): `/projects`,
-// `/editor/:projectId?t=`, `/settings/editor`, the Home edit button, the Settings "Video editor" row
+// `/editor/:projectId?t=`, `/more/settings/editor`, the Home edit button, the Settings "Video editor" row
 // and the Settings › Storage contributors, gated by platform and the DOVO_EDITOR flag.
 
 import 'package:flutter/foundation.dart';
@@ -110,12 +110,12 @@ void main() {
         expect(app.container.read(editorRuntimeProvider), isNull);
         expect(app.engine.log.calls, isEmpty);
 
-        await app.go('/settings');
+        await app.go('/more/settings');
         expect(find.byType(DovoSettingsScreen), findsOneWidget);
         expect(find.byKey(const ValueKey('settings-video-editor')), findsNothing);
         expect(find.text('Video editor'), findsNothing);
 
-        for (final location in ['/projects', '/editor/x', '/editor/x?t=1000', '/settings/editor']) {
+        for (final location in ['/projects', '/editor/x', '/editor/x?t=1000', '/more/settings/editor']) {
           await app.go(location);
           expect(app.location, '/', reason: location);
           expect(find.byType(ProjectsScreen), findsNothing);
@@ -208,10 +208,10 @@ void main() {
       }
     });
 
-    testWidgets('Settings shows the Video editor row, which opens /settings/editor', (tester) async {
+    testWidgets('Settings shows the Video editor row, which opens /more/settings/editor', (tester) async {
       final app = await _pumpApp(tester, platform: TargetPlatform.iOS, flag: true);
       try {
-        await app.go('/settings');
+        await app.go('/more/settings');
         final row = find.byKey(const ValueKey('settings-video-editor'));
         expect(row, findsOneWidget);
         // Centred, not at the top edge where the floating top bar covers it.
@@ -250,7 +250,7 @@ void main() {
         await tester.ensureVisible(manage);
         await tester.tap(manage);
         await pumpFrames(tester, count: 10);
-        expect(app.location, settingsLocation(SettingsDestination.storage));
+        expect(app.location, morePageLocation(MoreDestination.storage));
         expect(find.byType(DovoStorageScreen), findsOneWidget);
       } finally {
         await app.dispose();

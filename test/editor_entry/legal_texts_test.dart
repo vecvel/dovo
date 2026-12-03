@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:dovo_features/src/more/legal_texts.dart';
+import 'package:dovo_features/src/more/about/legal_texts.dart';
 
 Iterable<String> _allText(LegalDocumentText doc) sync* {
   yield doc.summary;

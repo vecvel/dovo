@@ -19,7 +19,7 @@ pubspec) and of INT-106 (privacy and terms text).
 | `lib/main.dart` (`// EXTENDED: S2-W`) | Adds `filesHomeOverrides(prefs:)` to the root `ProviderScope`; none with the flag off |
 | `lib/router/app_router.dart` (`// EXTENDED: S2-W`) | Home route builds `appHomeScreen(…)` (the 1.1 `DovoHomeScreen` with the same arguments when the flag is off); `appSettingsSections` becomes a getter that adds Library storage only with the flag on |
 | `pubspec.yaml` | Path dependencies `dovo_library`, `dovo_library_native` (already transitive; the app root now opens the store and adapts the native backup flag) |
-| `packages/dovo_features/lib/src/more/legal_texts.dart` (`// EXTENDED: S2-W`) | S2 privacy and terms text, included only in builds with the flag (below) |
+| `packages/dovo_features/lib/src/more/about/legal_texts.dart` (`// EXTENDED: S2-W`) | S2 privacy and terms text, included only in builds with the flag (below) |
 | `test/v12/wiring/s2_wiring_test.dart`, `test/v12/legal/s2_files_home_text_test.dart` (new) | Gate tests |
 
 ### What is wired (flag on)

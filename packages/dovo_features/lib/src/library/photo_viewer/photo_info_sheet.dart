@@ -18,7 +18,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../tools/dovo_media_info_screen.dart' show openMediaInfo;
+import '../../more/tools/dovo_media_info_screen.dart' show openMediaInfo;
 import '../files/library_store_providers.dart';
 import '../photos/photo_grid_item.dart';
 import '../sources/system_photos_source.dart';

@@ -644,7 +644,7 @@ void main() {
 
     await settingsShortcut();
     expect(find.text('Volume'), findsNothing);
-    expect(find.byType(DovoSettingsPanel), findsOneWidget);
+    expect(find.byType(DovoPlayerOptionsPanel), findsOneWidget);
     expect(find.byType(DovoSheetHeader), findsOneWidget);
     await settingsShortcut();
     expect(find.byType(DovoSheetHeader), findsNothing);

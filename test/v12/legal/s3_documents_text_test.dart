@@ -9,7 +9,7 @@
 
 // ignore_for_file: implementation_imports
 
-import 'package:dovo_features/src/more/legal_texts.dart';
+import 'package:dovo_features/src/more/about/legal_texts.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Iterable<LegalBullet> _bulletsOf(LegalDocumentText doc) sync* {
