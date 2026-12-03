@@ -6,6 +6,7 @@ enum SettingsDestination {
   mediaInfo('media-info'),
   dataUsage('data-usage'),
   storage('storage'),
+  speakerCare('speaker-care'),
   about('about'),
   privacy('privacy'),
   terms('terms');

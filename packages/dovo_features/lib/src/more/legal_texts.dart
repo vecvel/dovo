@@ -294,6 +294,15 @@ const List<LegalBullet> richSubtitlesChoiceBullets = [
 // Same builds as Share on Wi-Fi (DOVO_WIFI_SHARE, slice S11).
 
 /// How Share on Wi-Fi uses the network ("Files and permissions").
+// Same builds as Speaker Care (DOVO_SPEAKER_CARE).
+const List<LegalBullet> speakerCarePermissionBullets = [
+  LegalBullet(
+    lead: 'Microphone in Speaker Care',
+    'On iPhone and iPad, used only while you run the microphone test or Auto Check. The test recording stays '
+    'on your device and is deleted when you leave the test; Auto Check keeps only its score.',
+  ),
+];
+
 const List<LegalBullet> wifiSharePermissionBullets = [
   LegalBullet(
     lead: 'Share on Wi-Fi',
@@ -472,6 +481,7 @@ const LegalDocumentText privacyPolicyText = LegalDocumentText(
         ...pdfToolsPermissionBullets,
         if (FeatureFlags.richSubtitles) ...richSubtitlesPermissionBullets,
         if (FeatureFlags.wifiShare) ...wifiSharePermissionBullets,
+        if (FeatureFlags.speakerCare) ...speakerCarePermissionBullets,
       ]),
     ]),
     LegalSection('Your choices', [

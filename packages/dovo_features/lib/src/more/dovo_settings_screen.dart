@@ -36,6 +36,7 @@ class DovoSettingsScreen extends StatelessWidget {
     this.sections = const SettingsSections(),
     this.fromMorePage = false,
     this.initialSection,
+    this.showSpeakerCare = false,
   });
 
   final VoidCallback onBack;
@@ -59,6 +60,9 @@ class DovoSettingsScreen extends StatelessWidget {
   /// The section shown at the top on open (the More page's Privacy and Saved signatures rows), or
   /// null for the top of the screen.
   final SettingsSectionSlot? initialSection;
+
+  /// Lists Speaker Care with the tools (iOS builds with the tool).
+  final bool showSpeakerCare;
 
   @override
   Widget build(BuildContext context) {
@@ -115,6 +119,13 @@ class DovoSettingsScreen extends StatelessWidget {
                         'History, resume points and saved data',
                         DovoIcons.storage,
                       ),
+                      if (showSpeakerCare)
+                        _row(
+                          SettingsDestination.speakerCare,
+                          'Speaker Care',
+                          'Clean and test your speakers and mic',
+                          DovoIcons.speaker,
+                        ),
                     ],
                   ),
                 ],

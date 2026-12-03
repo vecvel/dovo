@@ -239,6 +239,9 @@ void openHomeTab(BuildContext context, HomeTab tab) {
   context.go('/');
 }
 
+bool _speakerCareShown(BuildContext context) =>
+    ProviderScope.containerOf(context, listen: false).read(speakerCareAvailableProvider);
+
 void _back(BuildContext context) => context.canPop() ? context.pop() : context.go('/');
 
 Widget _settingsPage(BuildContext context, SettingsDestination destination) {
@@ -249,6 +252,7 @@ Widget _settingsPage(BuildContext context, SettingsDestination destination) {
     SettingsDestination.streamCheck => DovoStreamCheckScreen(onBack: back, onOpenPlayer: () => context.push('/player')),
     SettingsDestination.mediaInfo => DovoMediaInfoScreen(onBack: back),
     SettingsDestination.dataUsage => DovoDataUsageScreen(onBack: back),
+    SettingsDestination.speakerCare => DovoSpeakerCareScreen(onBack: back),
     SettingsDestination.storage => DovoStorageScreen(
         onBack: back,
         // Manage opens the type's tab of the Files & Media Home.
@@ -345,6 +349,7 @@ GoRouter createAppRouter() => GoRouter(
                       // No Help row (owner 2026-11-23): there is no help screen yet, and it only
                       // duplicated About, which holds Support › Contact support.
                       onOpenLicences: () => context.push(licensesLocation),
+                      showSpeakerCare: _speakerCareShown(context),
                     ),
                   ),
                 ),
@@ -362,6 +367,7 @@ GoRouter createAppRouter() => GoRouter(
             sections: appSettingsSections,
             fromMorePage: state.uri.queryParameters['from'] == 'more',
             initialSection: SettingsSectionSlot.values.asNameMap()[state.uri.queryParameters['section']],
+            showSpeakerCare: _speakerCareShown(context),
           ),
           routes: [
             for (final destination in SettingsDestination.values)
