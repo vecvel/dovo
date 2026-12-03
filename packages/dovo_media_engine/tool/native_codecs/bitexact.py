@@ -2,12 +2,17 @@
 """Audio reference decodes and the DTS / TrueHD end-to-end bit-exact gate.
 
     bitexact.py refs --media <test-media folder> [--force] [--only <text>] [--decoder <binary>]
+                     [--noise-free-decoder <binary>]
         Writes the reference decodes the core's `cargo test` reference cases read
         (DOVO_TEST_MEDIA=<folder> cargo test): refs/<file>.<s32|f32> beside a .layout file naming
         the channels in order. Lossless streams decode to the same integers in every correct decoder,
         so any decoder that passes its own conformance suite serves; lossy streams without a stored
         reference decode are written as float. --only limits the run to streams whose path contains
         the text; --decoder names the comparison decoder binary (default: the one on the PATH).
+        Streams with noise fill (random signs the bitstream leaves to the decoder) also get
+        refs/<file>.noise-free.f32, the coded spectrum alone, from a comparison decoder built with its
+        noise fill silenced (tools/build-noise-free-decoder.sh in the media folder; its version reads
+        "noise-free"), named by --noise-free-decoder.
 
     bitexact.py gate --harness <binary> --media <test-media folder>
         Runs the harness's decode of each DTS / TrueHD stream through the platform layer and compares
@@ -43,6 +48,7 @@ REFERENCES = [
     ("audio/tta/luckynight-partial.tta", "s32"),
     ("real/ra3.ra", "s32"),
     ("seeds/wmv1_wmav1.asf", "f32"),
+    *[(f"fate-suite/wmavoice/streaming_CBR-{rate}.wma", "f32") for rate in ["7K", "11K", "19K"]],
     ("seeds/wmv2_wmav2.wmv", "f32"),
     ("fate-suite/wmapro/Beethovens_9th-1_small.wma", "f32"),
     ("fate-suite/wmapro/latin_192_mulitchannel_cut.wma", "f32"),
@@ -69,6 +75,10 @@ for name in ["mono_052.at3", "mono_066.at3", "stereo_diff_066_js.at3", "stereo_d
 # Streams whose reference decode needs a newer comparison decoder than the rest: ATRAC3 from release
 # 8.1 on (earlier releases leave out the last coded subband when it starts on a band edge).
 NEWER_DECODER = {("atrac3/", "real/mc_sich_at3_"): (8, 1)}
+
+# Streams whose noise-filled coefficients carry decoder-chosen random signs: their coded part is
+# compared through a noise-free reference decode (see --noise-free-decoder).
+NOISE_FREE = ["real/ra_cook.rm"]
 
 DTS_GATE = ["fate-suite/dts/dts_es.dts", "fate-suite/dts/master_audio_7.1_24bit.dts"] + [
     r for r, _ in REFERENCES if r.startswith("fate-suite/dts/dcadec-suite/")]
@@ -163,6 +173,25 @@ def decoder_version(decoder):
         return tuple(int(p) for p in version.split("-")[0].split("."))
     except ValueError:
         return (999,)
+
+
+def write_noise_free_refs(media, force, only, decoder):
+    words = subprocess.run([decoder, "-version"], capture_output=True, text=True).stdout.split()
+    if len(words) < 3 or "noise-free" not in words[2]:
+        raise SystemExit(f"{decoder}: not a noise-free build (tools/build-noise-free-decoder.sh)")
+    for rel in NOISE_FREE:
+        if only and only not in rel:
+            continue
+        src = os.path.join(media, rel)
+        dst = os.path.join(media, "refs", rel + ".noise-free.f32")
+        if os.path.exists(dst) and not force:
+            continue
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        subprocess.run([decoder, "-v", "error", "-y", "-flags", "+bitexact", "-i", src, "-map", "0:a:0",
+                        "-f", "f32le", dst], check=True)
+        with open(dst[: -len("f32")] + "layout", "w") as f:
+            f.write(" ".join(layout_names(src)) + "\n")
+        print(f"{rel}: wrote {os.path.getsize(dst)} bytes (noise-free)")
 
 
 def write_refs(media, force, only, decoder):
@@ -283,12 +312,17 @@ def main():
     r.add_argument("--force", action="store_true")
     r.add_argument("--only")
     r.add_argument("--decoder", default="ffmpeg")
+    r.add_argument("--noise-free-decoder")
     g = sub.add_parser("gate")
     g.add_argument("--harness", required=True)
     g.add_argument("--media", required=True)
     args = ap.parse_args()
     if args.command == "refs":
         write_refs(args.media, args.force, args.only, args.decoder)
+        if args.noise_free_decoder:
+            write_noise_free_refs(args.media, args.force, args.only, args.noise_free_decoder)
+        elif any(not args.only or args.only in rel for rel in NOISE_FREE):
+            print("noise-free references skipped: no --noise-free-decoder", file=sys.stderr)
     elif not gate(args.harness, args.media):
         sys.exit(1)
 

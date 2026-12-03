@@ -57,7 +57,10 @@ pub struct CookDecoder {
     window: Vec<f32>,
     smooth_gains: [f32; 31],
     frames_to_skip: usize,
+    /// Sign generator of the noise-filled coefficients, seeded from each frame's bytes.
     random: u32,
+    /// Noise fill on (off only in tests that compare the coded part alone).
+    noise: bool,
     coefficients: [[f32; 1060]; 2],
     joint_buf: [f32; 1060],
     time_buffer: Vec<f32>,
@@ -229,7 +232,8 @@ impl CookDecoder {
             window,
             smooth_gains,
             frames_to_skip: 2,
-            random: 0x1234_5678,
+            random: 0,
+            noise: true,
             coefficients: [[0.0; 1060]; 2],
             joint_buf: [0.0; 1060],
             time_buffer: vec![0.0; 2 * spc],
@@ -275,6 +279,9 @@ impl CookDecoder {
     }
 
     fn decode_frame(&mut self, frame: &[u8]) -> bool {
+        // The bitstream leaves the noise signs to the decoder. Seeding them from the frame itself
+        // makes each frame's output depend only on the stream, so a seek reproduces it exactly.
+        self.random = frame.iter().fold(0x811C_9DC5u32, |h, &b| (h ^ b as u32).wrapping_mul(0x0100_0193));
         let n_groups = self.groups.len();
         let mut sizes = [0usize; 5];
         sizes[0] = self.frame_bytes;
@@ -499,7 +506,7 @@ impl CookDecoder {
                     let val = COOK_CENTROIDS[cat][index[j]];
                     if sign[j] { -val } else { val }
                 } else {
-                    let val = COOK_NOISE_LEVEL[cat];
+                    let val = if self.noise { COOK_NOISE_LEVEL[cat] } else { 0.0 };
                     self.random = self.random.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
                     if (self.random & 0x8000_0000) == 0 { -val } else { val }
                 };
@@ -661,6 +668,15 @@ impl CookDecoder {
         for i in 0..n {
             self.output[i * self.channels + channel] = self.work_block[i].clamp(-1.0, 1.0);
         }
+    }
+}
+
+#[cfg(test)]
+impl CookDecoder {
+    /// The decoder with its noise fill silenced: the coded spectrum alone.
+    pub fn without_noise(mut self) -> Self {
+        self.noise = false;
+        self
     }
 }
 
