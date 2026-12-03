@@ -16,9 +16,9 @@ flutter pub get
 # The engine core builds when CocoaPods reads its podspec, but `flutter build` skips `pod install`
 # while the Podfile is unchanged, so rebuild it here whenever its Rust or C sources are newer.
 packages/dovo_media_engine/core/build-apple.sh --if-stale
-flutter build ios --release \
-  --dart-define=DOVO_NATIVE_ENGINE=true \
-  --dart-define=DOVO_EDITOR=true \
-  --dart-define=DOVO_AUTO_CAPTIONS=true \
-  --dart-define=DOVO_WIFI_SHARE=true
+defines=()
+while IFS= read -r line; do
+  [[ -z "$line" || "$line" == \#* ]] || defines+=("--dart-define=$line")
+done < scripts/release_defines.txt
+flutter build ios --release "${defines[@]}"
 xcrun devicectl device install app --device "$device" build/ios/iphoneos/Runner.app

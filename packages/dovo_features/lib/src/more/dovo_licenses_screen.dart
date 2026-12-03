@@ -507,12 +507,12 @@ class _DovoLicensesScreenState extends State<DovoLicensesScreen> {
       () => const DovoLibrarySectionHeader('Fonts and Flutter packages'),
       if (_loading)
         () => const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 4, vertical: DovoSpacing.md),
+              padding: EdgeInsets.symmetric(vertical: DovoSpacing.md),
               child: Text('Loading the package licences…', style: DovoTextStyles.caption),
             )
       else if (_registry.isEmpty)
         () => const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 4, vertical: DovoSpacing.md),
+              padding: EdgeInsets.symmetric(vertical: DovoSpacing.md),
               child: Text('No package licences were found.', style: DovoTextStyles.caption),
             ),
       for (final item in _registry) () => _row('package:${item.name}', item),
@@ -529,13 +529,19 @@ class _DovoLicensesScreenState extends State<DovoLicensesScreen> {
         body: LayoutBuilder(
           builder: (context, constraints) {
             final insets = DovoSpacing.pageInsets(constraints.maxWidth);
-            return DovoFrameScrollView.builder(
-              padding: insets.copyWith(
-                top: dovoInnerTopInset,
-                bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
+            // The rows sit on the page, not in a card: they reach over the gutter by their own
+            // inset, so their text lines up with the intro and the section headers (owner
+            // 2026-12-03).
+            return DovoRowBleed(
+              padding: insets.left,
+              child: DovoFrameScrollView.builder(
+                padding: insets.copyWith(
+                  top: dovoInnerTopInset,
+                  bottom: MediaQuery.paddingOf(context).bottom + DovoSpacing.xxl,
+                ),
+                itemCount: items.length,
+                itemBuilder: (context, index) => items[index](),
               ),
-              itemCount: items.length,
-              itemBuilder: (context, index) => items[index](),
             );
           },
         ),
@@ -554,13 +560,10 @@ class _Intro extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Text(
-        'Dovo is built with open-source software, fonts and models. Each one is listed here with its '
-        'licence. Tap one to read it.',
-        style: DovoTextStyles.bodySecondary.copyWith(height: 1.45),
-      ),
+    return Text(
+      'Dovo is built with open-source software, fonts and models. Each one is listed here with its '
+      'licence. Tap one to read it.',
+      style: DovoTextStyles.bodySecondary.copyWith(height: 1.45),
     );
   }
 }
@@ -595,10 +598,10 @@ class _LicenseRow extends StatelessWidget {
         ),
         if (open)
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, DovoSpacing.xs, 12, DovoSpacing.md),
+            padding: const EdgeInsets.only(top: DovoSpacing.xs, bottom: DovoSpacing.md),
             child: Text(item.text, style: _textStyle),
           ),
-        const DovoRowDivider(),
+        const DovoRowDivider(indent: 0),
       ],
     );
   }

@@ -25,6 +25,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../badges/media_badge_overlay.dart';
 import '../badges/media_badges.dart';
+import '../file_actions/media_item_menu.dart';
 import '../files/library_store_providers.dart';
 import '../home/home_media_card.dart';
 import '../library_format.dart';
@@ -47,19 +48,19 @@ typedef LinkedDocumentOpen = void Function(DocumentItem document);
 @immutable
 class LibraryEntryActions {
   /// Actions; every one optional.
-  const LibraryEntryActions({this.onOpen, this.onRename, this.onMove, this.onDelete, this.onMore, this.mediaOf});
+  const LibraryEntryActions({
+    this.onOpen,
+    this.onDelete,
+    this.onMore,
+    this.mediaOf,
+    this.onOpenPlayer,
+  });
 
   /// None: the row only shows.
   static const LibraryEntryActions none = LibraryEntryActions();
 
   /// Open in a viewer.
   final LibraryEntryOpen? onOpen;
-
-  /// Rename (Dovo folders only).
-  final ValueChanged<FileEntry>? onRename;
-
-  /// Move to another Dovo folder.
-  final ValueChanged<FileEntry>? onMove;
 
   /// Move to Recently deleted.
   final ValueChanged<FileEntry>? onDelete;
@@ -72,6 +73,9 @@ class LibraryEntryActions {
   /// The entry as the Home selection's item (the app passes its `mediaItemOfEntry`); null keeps
   /// the rows out of the selection (FIX-S4Q-2).
   final MediaItem? Function(FileEntry entry)? mediaOf;
+
+  /// Shows the player, after Play next or Add to queue started playback because nothing played.
+  final VoidCallback? onOpenPlayer;
 }
 
 /// Marks a row or card of a [LibraryEntrySelectionRegion] with its index in the region's entries.
@@ -281,20 +285,39 @@ class LibraryEntryLeading extends ConsumerWidget {
   }
 }
 
-/// The menu of a Dovo entry's row or card: Open, Rename…, Move to…, More actions… and Delete,
-/// as [actions] allow.
-List<DovoMenuEntry> libraryEntryMenu(FileEntry entry, LibraryEntryActions actions) => [
-      if (actions.onOpen case final open?) DovoMenuItem(label: 'Open', icon: DovoIcons.openExternal, onTap: () => open(entry)),
-      if (actions.onRename case final rename?) DovoMenuItem(label: 'Rename…', icon: DovoIcons.edit, onTap: () => rename(entry)),
-      if (actions.onMove case final move?)
-        DovoMenuItem(label: 'Move to…', icon: DovoIcons.move, onTap: () => move(entry)),
-      if (actions.onMore case final more?)
-        DovoMenuItem(label: 'More actions…', icon: DovoIcons.more, onTap: () => more(entry)),
-      if (actions.onDelete case final delete?) ...[
-        const DovoMenuDivider(),
-        DovoMenuItem(label: 'Delete', icon: DovoIcons.delete, destructive: true, onTap: () => delete(entry)),
-      ],
-    ];
+/// The ⋯ menu of a Dovo entry's row or card: the one item menu of the app ([mediaItemMenu]:
+/// playback or Open, the file's actions, More actions… with Rename and Move) with Delete last;
+/// empty when [actions] offers nothing.
+List<DovoMenuEntry> libraryEntryMenu(
+  BuildContext context,
+  WidgetRef ref,
+  FileEntry entry,
+  LibraryEntryActions actions, {
+  List<DovoMenuEntry> extras = const [],
+}) {
+  final open = actions.onOpen;
+  final delete = actions.onDelete;
+  if (open == null && actions.onMore == null && delete == null) return const [];
+  final store = ref.watch(libraryStoreProvider);
+  if (store == null) return const [];
+  final path = store.paths.entryFile(entry.id, entry.displayName);
+  return mediaItemMenu(
+    context,
+    ref,
+    media: LibraryRepository.mediaRefForFile(path),
+    anchorContext: context,
+    entry: entry,
+    entryPath: path,
+    playable: entry.kind == FileKind.video || entry.kind == FileKind.audio,
+    enabled: open != null,
+    onPlay: () => open?.call(entry),
+    onOpenPlayer: actions.onOpenPlayer ?? () {},
+    extras: extras,
+    remove: delete == null
+        ? null
+        : DovoMenuItem(label: 'Delete', icon: DovoIcons.delete, destructive: true, onTap: () => delete(entry)),
+  );
+}
 
 /// The type glyph of an entry (the document sub-kind's, else the kind's).
 IconData libraryEntryIcon(FileEntry entry) {
@@ -348,7 +371,7 @@ class LibraryEntryCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final meta = entry.kind == FileKind.document ? ref.watch(libraryEntryMetaProvider(entry.id)) : null;
     final subtitle = libraryFileSubtitle(sizeBytes: entry.sizeBytes, date: entry.addedAt, pageCount: meta?.pageCount);
-    final menu = libraryEntryMenu(entry, actions);
+    final menu = libraryEntryMenu(context, ref, entry, actions);
     final item = actions.mediaOf?.call(entry);
     final selection = _selectionOf(ref, item);
     final active = selection.active || (selecting && item != null);
@@ -390,7 +413,7 @@ class LibraryEntryRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final meta = entry.kind == FileKind.document ? ref.watch(libraryEntryMetaProvider(entry.id)) : null;
     final subtitle = libraryFileSubtitle(sizeBytes: entry.sizeBytes, date: entry.addedAt, pageCount: meta?.pageCount);
-    final menu = libraryEntryMenu(entry, actions);
+    final menu = libraryEntryMenu(context, ref, entry, actions);
     final item = actions.mediaOf?.call(entry);
     final selection = _selectionOf(ref, item);
     return KeyedSubtree(
@@ -468,11 +491,10 @@ class LibraryVideoTile extends ConsumerWidget {
     final open = actions.onOpen ?? onOpen;
     final withOpen = LibraryEntryActions(
       onOpen: open,
-      onRename: actions.onRename,
-      onMove: actions.onMove,
       onDelete: actions.onDelete,
       onMore: actions.onMore,
       mediaOf: actions.mediaOf,
+      onOpenPlayer: actions.onOpenPlayer,
     );
     final item = actions.mediaOf?.call(entry);
     final selection = _selectionOf(ref, item);
@@ -488,15 +510,14 @@ class LibraryVideoTile extends ConsumerWidget {
       final value = resume?.progressWithFallback(durationFallback);
       if (value != null && value > 0) progress = value;
     }
-    final menu = <DovoMenuEntry>[
-      ...libraryEntryMenu(entry, withOpen),
+    final menu = libraryEntryMenu(context, ref, entry, withOpen, extras: [
       if (videoRef != null && progress != null && progress > 0)
         DovoMenuItem(
           label: 'Clear watch progress',
           icon: DovoIcons.replay,
           onTap: () => ref.read(libraryControllerProvider.notifier).clearWatchProgress(videoRef),
         ),
-    ];
+    ]);
     final label = spoken.isEmpty ? 'Video ${entry.displayName}' : 'Video ${entry.displayName}, $spoken';
     return KeyedSubtree(
       key: ValueKey('library-video-${entry.id.value}'),

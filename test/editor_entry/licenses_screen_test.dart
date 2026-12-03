@@ -212,6 +212,25 @@ void main() {
       await _finish(tester, env);
     });
 
+    testWidgets('the section header, the intro, the rows and an open licence share one left edge', (tester) async {
+      // Tall enough that the header, the intro and the row are all laid out at once.
+      final env = await _pump(tester, surface: const TestSurface(Size(390, 4000), 1.0));
+      const name = 'whisper.cpp and ggml';
+      await tester.tap(find.text(name));
+      await tester.pump();
+      final edges = {
+        'header': tester.getTopLeft(find.text('Included in Dovo')).dx,
+        'intro': tester.getTopLeft(find.textContaining('Dovo is built with open-source software')).dx,
+        'row': tester.getTopLeft(find.text(name)).dx,
+        'licence': tester.getTopLeft(find.textContaining('The ggml authors')).dx,
+      };
+      for (final MapEntry(:key, :value) in edges.entries) {
+        expect(value, moreOrLessEquals(edges['header']!, epsilon: 0.5), reason: '$key starts where the header does');
+      }
+      expect(tester.takeException(), isNull);
+      await _finish(tester, env);
+    });
+
     testWidgets('a failing or slow registry still shows the explicit notices', (tester) async {
       final env = await _pump(tester, source: () => Stream<LicenseEntry>.error(StateError('no NOTICES')));
       expect(find.text('mpv'), findsOneWidget);

@@ -1,0 +1,31 @@
+name: Release snapshot
+
+# Regenerates the `release` branch from main (see scripts/release/), then starts its checks.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: release-snapshot
+  cancel-in-progress: true
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update release
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          scripts/release/publish_snapshot.sh "$GITHUB_SHA"
+      # Pushes made with the workflow token start no workflows, so the checks are started here.
+      - name: Start the release checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run release-ios.yml --ref release

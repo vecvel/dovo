@@ -128,23 +128,6 @@ final class DovoFolderActions {
     await _write((w, now) => w.renameFolder(id, trimmed, now: now));
   }
 
-  /// Asks for a new name for [entry].
-  Future<void> renameEntry(FileEntry entry) async {
-    final name = await showDovoPrompt(
-      context,
-      title: 'Rename file',
-      initialValue: entry.displayName,
-      hint: 'File name',
-      confirmLabel: 'Rename',
-      prefixIcon: DovoIcons.edit,
-      validator: validateLibraryName,
-    );
-    if (name == null || name.trim() == entry.displayName) return;
-    final id = entry.id;
-    final trimmed = name.trim();
-    await _write((w, now) => w.renameEntry(id, trimmed, now: now));
-  }
-
   /// Asks where [folder] goes and moves it there (a subfolder of itself is not offered).
   Future<void> moveFolder(LibraryFolder folder) async {
     final store = _store;
@@ -155,17 +138,6 @@ final class DovoFolderActions {
     final id = folder.id;
     final target = pick.id;
     await _write((w, now) => w.moveFolder(id, target, now: now));
-  }
-
-  /// Asks where [entry] goes and moves it there (including the Library root).
-  Future<void> moveEntry(FileEntry entry) async {
-    final store = _store;
-    if (store == null) return;
-    final pick = await showFolderPicker(context, store, title: 'Move to', allowTopLevel: true, excluded: const {});
-    if (pick == null || pick.id == entry.folderId) return;
-    final id = entry.id;
-    final target = pick.id;
-    await _write((w, now) => w.moveEntries([id], target, now: now));
   }
 
   /// Asks, then moves [folder] and everything in it to Recently deleted.

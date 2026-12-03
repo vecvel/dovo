@@ -266,7 +266,7 @@ void main() {
         DocumentsTab(
           onOpenEntry: (e) => opened.add(e.displayName),
           onOpenLinked: (d) => opened.add(d.name),
-          actions: LibraryEntryActions(onRename: (_) {}, onMove: (_) {}, onDelete: (_) {}),
+          actions: LibraryEntryActions(onOpen: (_) {}, onDelete: (_) {}, onMore: (_) {}),
         ),
         lib: lib,
         overrides: [linkedDocumentsProvider.overrideWithValue([linked])],
@@ -280,8 +280,7 @@ void main() {
       await tester.tap(find.descendant(of: linkedRow, matching: find.tooltip('More')));
       await pumpFrames(tester);
       expect(find.text('Open'), findsOneWidget);
-      expect(find.text('Rename…'), findsNothing);
-      expect(find.text('Move to…'), findsNothing);
+      expect(find.text('More actions…'), findsNothing, reason: 'a linked document is read-only');
       expect(find.text('Delete'), findsNothing);
       await tester.tap(find.text('Open'));
       await pumpFrames(tester);
@@ -290,8 +289,10 @@ void main() {
       final mineRow = find.byKey(ValueKey('library-entry-${mine.id.value}'));
       await tester.tap(find.descendant(of: mineRow, matching: find.tooltip('More')));
       await pumpFrames(tester);
-      expect(find.text('Rename…'), findsOneWidget);
-      expect(find.text('Move to…'), findsOneWidget);
+      // The app's one item menu: Open, the file's actions (Rename and Move inside More actions…)
+      // and Delete.
+      expect(find.text('Open'), findsOneWidget);
+      expect(find.text('More actions…'), findsOneWidget);
       expect(find.text('Delete'), findsOneWidget);
       await tester.tapAt(const Offset(5, 5));
       await pumpFrames(tester);

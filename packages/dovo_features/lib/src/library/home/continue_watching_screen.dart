@@ -5,12 +5,12 @@ import 'package:dovo_domain/dovo_domain.dart';
 import 'package:dovo_library/dovo_library.dart' show FileAction, MediaItem;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart' show Clipboard, ClipboardData, LogicalKeyboardKey;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../controllers/providers.dart';
-import '../../player/link_save.dart' show linkSaveControllerProvider, linkSaveMenuEntries;
+import '../../player/link_save.dart' show linkSaveControllerProvider;
 import '../../player/resume_frames.dart';
 import '../../share/wifi_share_entries.dart' show wifiShareOffered;
 import '../../share/wifi_share_items.dart' show wifiShareKindOf;
@@ -18,7 +18,7 @@ import '../../share/wifi_share_sheets.dart' show WifiShareLabels, shareOnWifi;
 import '../add_to_video_playlist_sheet.dart';
 import '../file_actions/file_action_providers.dart' show fileOutPortProvider;
 import '../file_actions/file_action_runner.dart' show anchorOf, runFileAction;
-import '../file_actions/file_action_sheets.dart' show showFileActionsMenu, showFileInfoSheet;
+import '../file_actions/media_item_menu.dart';
 import '../file_actions/library_entry_media_item.dart'
     show localVideoItemOfMedia, mediaItemOfLibraryEntry, resolveFileEntryForMedia;
 import '../files/library_store_providers.dart' show libraryRevisionProvider, libraryStoreProvider;
@@ -170,28 +170,6 @@ class _ContinueWatchingCardMenu extends ConsumerWidget {
   final ValueChanged<List<MediaRef>> onPlay;
   final VoidCallback onOpenPlayer;
 
-  Future<void> _enqueueNext(BuildContext context, WidgetRef ref, MediaRef media) async {
-    if (!_playable(context, ref, item)) return;
-    if (!ref.read(queueControllerProvider).hasCurrent) {
-      dovoPlayItems(ref, [media]);
-      onOpenPlayer();
-      return;
-    }
-    await ref.read(queueControllerProvider.notifier).playNext(media);
-    if (context.mounted) showDovoSuccess(context, 'Playing next');
-  }
-
-  Future<void> _enqueueLast(BuildContext context, WidgetRef ref, MediaRef media) async {
-    if (!_playable(context, ref, item)) return;
-    if (!ref.read(queueControllerProvider).hasCurrent) {
-      dovoPlayItems(ref, [media]);
-      onOpenPlayer();
-      return;
-    }
-    await ref.read(queueControllerProvider.notifier).addToQueue([media]);
-    if (context.mounted) showDovoSuccess(context, 'Added to queue');
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final rawMedia = item.media;
@@ -207,108 +185,35 @@ class _ContinueWatchingCardMenu extends ConsumerWidget {
             return rawMedia.duration == Duration.zero ? resolved : resolved.copyWith(duration: rawMedia.duration);
           })()
         : rawMedia;
-    final fileItem = liveEntry != null && store != null
-        ? mediaItemOfLibraryEntry(liveEntry, store.paths.entryFile(liveEntry.id, liveEntry.displayName))
-        : (!media.isRemote ? localVideoItemOfMedia(media) : null);
-    final port = ref.watch(fileOutPortProvider);
-    final canWifiShare = fileItem != null && wifiShareOffered(ref) && wifiShareKindOf(fileItem) != null;
-    final linkEntries = media.isRemote
-        ? (() {
-            ref.watch(linkSaveControllerProvider.select((saves) => saves[media.pathOrUri]));
-            return linkSaveMenuEntries(context, ref, media);
-          })()
-        : const <DovoMenuEntry>[];
-
+    if (media.isRemote) ref.watch(linkSaveControllerProvider.select((saves) => saves[media.pathOrUri]));
     return Builder(
       builder: (rowContext) => DovoMediaMoreButton(
         progress: progress,
-        entries: [
-          DovoMenuItem(
-            label: 'Play',
-            icon: DovoIcons.play,
-            onTap: () => playContinueWatchingItem(context, ref, item, onPlay),
-          ),
-          DovoMenuItem(
-            label: 'Play next',
-            icon: DovoIcons.playNext,
-            onTap: () => unawaited(_enqueueNext(context, ref, media)),
-          ),
-          DovoMenuItem(
-            label: 'Add to queue',
-            icon: DovoIcons.addToQueue,
-            onTap: () => unawaited(_enqueueLast(context, ref, media)),
-          ),
-          DovoMenuItem(
-            label: 'Add to Video Playlist…',
-            icon: DovoIcons.videoPlaylistAdd,
-            onTap: () => showDovoAddToVideoPlaylistSheet(context, [media]),
-          ),
-          if (progress != null && progress! > 0)
-            DovoMenuItem(
-              label: 'Clear watch progress',
-              icon: DovoIcons.replay,
-              onTap: () => ref.read(libraryControllerProvider.notifier).clearWatchProgress(rawMedia),
-            ),
-          const DovoMenuDivider(),
-          if (liveEntry != null && fileItem != null) ...[
-            DovoMenuItem(
-              label: liveEntry.isFavourite ? 'Remove from favourites' : 'Add to favourites',
-              icon: liveEntry.isFavourite ? DovoIcons.favouriteFilled : DovoIcons.favourite,
-              onTap: () => unawaited(runFileAction(context, ref, FileAction.favourite, [fileItem])),
-            ),
-            if (canWifiShare)
+        entries: mediaItemMenu(
+          context,
+          ref,
+          media: media,
+          anchorContext: rowContext,
+          entry: liveEntry,
+          entryPath: liveEntry != null && store != null ? store.paths.entryFile(liveEntry.id, liveEntry.displayName) : null,
+          onPlay: () => playContinueWatchingItem(context, ref, item, onPlay),
+          onOpenPlayer: onOpenPlayer,
+          canPlay: () => _playable(context, ref, item),
+          extras: [
+            if (progress != null && progress! > 0)
               DovoMenuItem(
-                label: WifiShareLabels.share,
-                icon: DovoIcons.network,
-                onTap: () => unawaited(shareOnWifi(context, ref, [fileItem])),
+                label: 'Clear watch progress',
+                icon: DovoIcons.replay,
+                onTap: () => ref.read(libraryControllerProvider.notifier).clearWatchProgress(rawMedia),
               ),
-            DovoMenuItem(
-              label: 'File info',
-              icon: DovoIcons.info,
-              onTap: () => unawaited(showFileInfoSheet(context, ref, fileItem)),
-            ),
-            DovoMenuItem(
-              label: 'More actions…',
-              icon: DovoIcons.more,
-              onTap: () => unawaited(showFileActionsMenu(context, ref, fileItem, anchor: anchorOf(rowContext))),
-            ),
-          ] else if (fileItem != null) ...[
-            if (canWifiShare)
-              DovoMenuItem(
-                label: WifiShareLabels.share,
-                icon: DovoIcons.network,
-                onTap: () => unawaited(shareOnWifi(context, ref, [fileItem])),
-              ),
-            DovoMenuItem(
-              label: 'File info',
-              icon: DovoIcons.info,
-              onTap: () => unawaited(showFileInfoSheet(context, ref, fileItem)),
-            ),
-            if (port != null && port.capabilities.canShare)
-              DovoMenuItem(
-                label: 'Share',
-                icon: DovoIcons.share,
-                onTap: () => unawaited(runFileAction(context, ref, FileAction.share, [fileItem], anchor: anchorOf(rowContext))),
-              ),
-          ] else if (media.isRemote) ...[
-            ...linkEntries,
-            DovoMenuItem(
-              label: 'Copy link',
-              icon: DovoIcons.copy,
-              onTap: () async {
-                await Clipboard.setData(ClipboardData(text: media.pathOrUri));
-                if (context.mounted) showDovoSuccess(context, 'Link copied');
-              },
-            ),
           ],
-          const DovoMenuDivider(),
-          DovoMenuItem(
+          remove: DovoMenuItem(
             label: 'Remove from history',
             icon: DovoIcons.removeCircle,
             destructive: true,
             onTap: () => ref.read(libraryControllerProvider.notifier).removeFromHistory(rawMedia),
           ),
-        ],
+        ),
       ),
     );
   }
