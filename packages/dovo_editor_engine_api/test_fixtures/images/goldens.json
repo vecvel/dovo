@@ -1131,6 +1131,91 @@
       }
     },
     {
+      "name": "karaoke_cue",
+      "plan": "plans/karaoke_cue.json",
+      "origin": "packages/dovo_editor_core/test/fixtures/render_plans/contract/karaoke_cue.json",
+      "longSide": 96,
+      "size": [96, 54],
+      "renderScale": 0.075,
+      "frames": [
+        {
+          "k": 9,
+          "tUs": 300000,
+          "png": "goldens/karaoke_cue_f0009.png",
+          "layers": ["it_main0000001#v", "it_kcue0000001#c", "it_kcue0000001#k"]
+        },
+        {
+          "k": 30,
+          "tUs": 1000000,
+          "png": "goldens/karaoke_cue_f0030.png",
+          "layers": ["it_main0000001#v", "it_kcue0000001#c", "it_kcue0000001#k"]
+        },
+        {
+          "k": 45,
+          "tUs": 1500000,
+          "png": "goldens/karaoke_cue_f0045.png",
+          "layers": ["it_main0000001#v", "it_kcue0000001#c", "it_kcue0000001#k"]
+        },
+        {
+          "k": 69,
+          "tUs": 2300000,
+          "png": "goldens/karaoke_cue_f0069.png",
+          "layers": ["it_main0000001#v", "it_kcue0000002#c", "it_kcue0000002#k"]
+        },
+        {
+          "k": 90,
+          "tUs": 3000000,
+          "png": "goldens/karaoke_cue_f0090.png",
+          "layers": ["it_main0000001#v", "it_kcue0000002#c", "it_kcue0000002#k"]
+        },
+        {
+          "k": 116,
+          "tUs": 3866667,
+          "png": "goldens/karaoke_cue_f0116.png",
+          "layers": ["it_main0000001#v", "it_kcue0000002#c", "it_kcue0000002#k"]
+        }
+      ],
+      "sources": {
+        "md_videoA00001": {
+          "kind": "video",
+          "fps": 30,
+          "size": [128, 72],
+          "frames": {
+            "9": "sources/md_videoa00001_1920x1080_f00009.png",
+            "30": "sources/md_videoa00001_1920x1080_f00030.png",
+            "45": "sources/md_videoa00001_1920x1080_f00045.png",
+            "69": "sources/md_videoa00001_1920x1080_f00069.png",
+            "90": "sources/md_videoa00001_1920x1080_f00090.png",
+            "116": "sources/md_videoa00001_1920x1080_f00116.png"
+          }
+        },
+        "sp_kcue0000001c": {
+          "kind": "sprite",
+          "size": [348, 34],
+          "png": "sources/sprite_348x34.png",
+          "glyphs": null
+        },
+        "sp_kcue0000001k": {
+          "kind": "sprite",
+          "size": [348, 34],
+          "png": "sources/sprite_348x34.png",
+          "glyphs": "sources/sprite_348x34_glyphs.png"
+        },
+        "sp_kcue0000002c": {
+          "kind": "sprite",
+          "size": [244, 34],
+          "png": "sources/sprite_244x34.png",
+          "glyphs": null
+        },
+        "sp_kcue0000002k": {
+          "kind": "sprite",
+          "size": [244, 34],
+          "png": "sources/sprite_244x34.png",
+          "glyphs": "sources/sprite_244x34_glyphs.png"
+        }
+      }
+    },
+    {
       "name": "empty_plan",
       "plan": "plans/empty_plan.json",
       "origin": "packages/dovo_editor_core/test/fixtures/render_plans/contract/empty_plan.json",
