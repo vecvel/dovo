@@ -65,6 +65,9 @@ Future<String> _summary(WidgetTester tester) async {
   return tester.widget<Text>(find.descendant(of: find.byKey(SpeakerCareKeys.summary), matching: find.byType(Text))).data!;
 }
 
+/// The open sheet's own (vertical) scroll view; tabs inside it may scroll sideways.
+final _sheetScroll = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).last;
+
 void _closeSheet(WidgetTester tester) => Navigator.of(tester.element(find.byType(DovoSpeakerCareScreen))).pop();
 
 Future<void> _finish(WidgetTester tester) async {
@@ -243,10 +246,14 @@ void main() {
     await _pump(tester);
     await _tapRow(tester, SpeakerCareKeys.toneGenerator);
     expect(tester.widget<Text>(find.byKey(SpeakerCareSheetKeys.frequency)).data, '440 Hz');
+    expect(find.byType(DovoChoiceChip), findsNothing, reason: 'the presets are text tabs, not pills');
     await tester.tap(find.widgetWithText(DovoButton, 'Play'));
     await pumpFrames(tester, count: 2);
     expect(_port.played.single.sound.f0, 440);
     expect(_port.played.single.route, CareOutput.speaker);
+    // The test font is wide, so the preset tabs scroll sideways here.
+    await tester.ensureVisible(find.text('10.0 kHz'));
+    await tester.pump();
     await tester.tap(find.text('10.0 kHz'));
     await pumpFrames(tester, count: 4);
     expect(_port.played.last.sound.f0, 10000);
@@ -307,10 +314,10 @@ void main() {
       await pumpFrames(tester);
       final header = find.byType(DovoSheetHeader);
       final line = tester.getRect(header).bottom;
-      final firstInSheet = find.descendant(of: find.byType(Scrollable).last, matching: first).first;
+      final firstInSheet = find.descendant(of: _sheetScroll, matching: first).first;
       expect(tester.getTopLeft(firstInSheet).dy - line, closeTo(DovoRowMetrics.inset, 0.5), reason: '$name: the gap under the line');
       final title = tester.getTopLeft(find.descendant(of: header, matching: find.byType(Text)).first).dx;
-      final button = find.descendant(of: find.byType(Scrollable).last, matching: find.byType(DovoButton)).last;
+      final button = find.descendant(of: _sheetScroll, matching: find.byType(DovoButton)).last;
       expect(tester.getTopLeft(button).dx, closeTo(title, 0.5), reason: '$name: the content edge');
       expect(tester.takeException(), isNull);
       _closeSheet(tester);
