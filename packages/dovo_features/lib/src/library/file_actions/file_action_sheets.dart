@@ -20,7 +20,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../share/wifi_share_entries.dart' show wifiShareOffered;
 import '../../share/wifi_share_items.dart' show wifiShareKindOf;
 import '../../share/wifi_share_sheets.dart' show WifiShareLabels, shareOnWifi;
-import '../../tools/dovo_media_info_screen.dart' show openMediaInfo;
+import '../../more/tools/dovo_media_info_screen.dart' show openMediaInfo;
 import 'file_action_providers.dart';
 import 'file_action_runner.dart';
 import 'media_rewrap_port.dart';

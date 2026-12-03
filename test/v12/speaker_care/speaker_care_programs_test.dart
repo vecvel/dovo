@@ -1,9 +1,9 @@
 // Speaker care's safety limits hold for every clean and test, and its numbers read right.
-import 'package:dovo_features/src/tools/speaker_care/speaker_care_controller.dart';
-import 'package:dovo_features/src/tools/speaker_care/speaker_care_port.dart';
-import 'package:dovo_features/src/tools/speaker_care/speaker_care_programs.dart';
-import 'package:dovo_features/src/tools/speaker_care/speaker_care_screen.dart';
-import 'package:dovo_features/src/tools/speaker_care/speaker_care_sheets.dart';
+import 'package:dovo_features/src/more/tools/speaker_care/speaker_care_controller.dart';
+import 'package:dovo_features/src/more/tools/speaker_care/speaker_care_port.dart';
+import 'package:dovo_features/src/more/tools/speaker_care/speaker_care_programs.dart';
+import 'package:dovo_features/src/more/tools/speaker_care/speaker_care_screen.dart';
+import 'package:dovo_features/src/more/tools/speaker_care/speaker_care_sheets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

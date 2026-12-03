@@ -418,12 +418,12 @@ void main() {
     String read(String path) => File('$root/$path').readAsStringSync();
 
     const speedTestUi = [
-      'packages/dovo_features/lib/src/tools/dovo_speed_test_screen.dart',
-      'packages/dovo_features/lib/src/tools/speed_consent_sheet.dart',
-      'packages/dovo_features/lib/src/tools/speed_gauge.dart',
-      'packages/dovo_features/lib/src/tools/network_format.dart',
-      'packages/dovo_features/lib/src/tools/network_tool_providers.dart',
-      'packages/dovo_features/lib/src/more/settings_sections/privacy_section.dart',
+      'packages/dovo_features/lib/src/more/tools/dovo_speed_test_screen.dart',
+      'packages/dovo_features/lib/src/more/tools/speed_consent_sheet.dart',
+      'packages/dovo_features/lib/src/more/tools/speed_gauge.dart',
+      'packages/dovo_features/lib/src/more/tools/network_format.dart',
+      'packages/dovo_features/lib/src/more/tools/network_tool_providers.dart',
+      'packages/dovo_features/lib/src/more/settings/sections/privacy_section.dart',
     ];
 
     test('no provider name in any speed-test widget string', () {
@@ -442,7 +442,7 @@ void main() {
     });
 
     test('OpenNetworkConsent.accepted( is called only in speed_consent_sheet.dart (V2-23, rule 28)', () {
-      const site = 'packages/dovo_features/lib/src/tools/speed_consent_sheet.dart';
+      const site = 'packages/dovo_features/lib/src/more/tools/speed_consent_sheet.dart';
       const declaration = 'packages/dovo_data/lib/src/network/speed/mlab_ndt7_provider.dart';
       final call = RegExp(r'(?<![A-Za-z0-9_$])OpenNetworkConsent\s*\.\s*accepted\s*\(');
       final declares = RegExp(r'factory\s+OpenNetworkConsent\s*\.\s*accepted\s*\(');

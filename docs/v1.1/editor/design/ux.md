@@ -341,9 +341,9 @@ packages/dovo_editor/
 | `packages/dovo_features/lib/src/player/dovo_player_actions.dart` | `PlayerOrientation` → owner-stack `ScreenOrientationPolicy` (§4.5). |
 | `packages/dovo_features/lib/src/controllers/player_controller.dart` | `suspendForEditor()` / `resumeAfterEditor(token)` (§4.6). |
 | `packages/dovo_features/lib/chrome.dart` (new library file) | Exports `DovoLibraryFrame`, `DovoLibraryTopBar`, `DovoLibrarySectionHeader`, `DovoLibraryGroup`, `DovoInlineEmpty`, `dovoLibraryInsets`, `DovoRefreshOnReturn` so the Projects screen shares the library chrome. |
-| `packages/dovo_features/lib/src/tools/dovo_storage_screen.dart`, `storage_usage.dart` | `StorageContributor` extension point (§4.8). |
-| `packages/dovo_features/lib/src/more/dovo_settings_screen.dart`, `settings_destination.dart` | Optional "Video editor" row through an `extraRows` builder (§4.8). |
-| `packages/dovo_features/lib/src/more/legal_texts.dart` | Privacy and terms additions (§20). |
+| `packages/dovo_features/lib/src/more/tools/dovo_storage_screen.dart`, `storage_usage.dart` | `StorageContributor` extension point (§4.8). |
+| `packages/dovo_features/lib/src/more/settings/dovo_settings_screen.dart`, `settings_destination.dart` | Optional "Video editor" row through an `extraRows` builder (§4.8). |
+| `packages/dovo_features/lib/src/more/about/legal_texts.dart` | Privacy and terms additions (§20). |
 | `lib/router/app_router.dart` | `/projects`, `/editor/:projectId` routes with the gate (§4.2). |
 | `lib/main.dart` | Overrides for editor root providers (engine, repository, transcription). |
 | `ios/Runner/Info.plist`, `android/app/src/main/AndroidManifest.xml` | Usage strings and permissions (§20.3; owned jointly with the engine areas). |
@@ -2119,7 +2119,7 @@ Run time is controlled by tagging: the full matrix runs nightly (`--tags overflo
 
 ## 20. Privacy policy, terms and platform declarations
 
-All edits go in `packages/dovo_features/lib/src/more/legal_texts.dart`. `legalEffectiveDate` is updated to the release date. `<MODEL_HOST>`, `<MODEL_HOST_OPERATOR>` and `<MODEL_SIZE>` are filled from the AI area's final manifest. A test asserts the policy contains the exact host string used by `SpeechModelSpec.host`, so the two can't drift.
+All edits go in `packages/dovo_features/lib/src/more/about/legal_texts.dart`. `legalEffectiveDate` is updated to the release date. `<MODEL_HOST>`, `<MODEL_HOST_OPERATOR>` and `<MODEL_SIZE>` are filled from the AI area's final manifest. A test asserts the policy contains the exact host string used by `SpeechModelSpec.host`, so the two can't drift.
 
 ### 20.1 Privacy Policy changes
 

@@ -272,19 +272,19 @@ const editorTouchedFeatureFiles = <String>[
   'packages/dovo_features/lib/src/library/dovo_home_screen.dart',
   'packages/dovo_features/lib/chrome.dart',
   // UX-04
-  'packages/dovo_features/lib/src/tools/storage_usage.dart',
-  'packages/dovo_features/lib/src/tools/dovo_storage_screen.dart',
-  'packages/dovo_features/lib/src/more/dovo_settings_screen.dart',
+  'packages/dovo_features/lib/src/more/tools/storage_usage.dart',
+  'packages/dovo_features/lib/src/more/tools/dovo_storage_screen.dart',
+  'packages/dovo_features/lib/src/more/settings/dovo_settings_screen.dart',
   'packages/dovo_features/lib/storage.dart',
   // UX-41
   'packages/dovo_features/lib/src/player/dovo_controls_overlay.dart',
   'packages/dovo_features/lib/src/player/dovo_player_screen.dart',
   'packages/dovo_features/lib/src/controllers/player_controller.dart',
-  'packages/dovo_features/lib/src/settings/dovo_settings_panel.dart',
+  'packages/dovo_features/lib/src/player/options/dovo_player_options_panel.dart',
   // UX-42
-  'packages/dovo_features/lib/src/more/legal_texts.dart',
-  'packages/dovo_features/lib/src/more/dovo_licenses_screen.dart',
-  'packages/dovo_features/lib/src/more/dovo_about_screen.dart',
+  'packages/dovo_features/lib/src/more/about/legal_texts.dart',
+  'packages/dovo_features/lib/src/more/about/dovo_licences_screen.dart',
+  'packages/dovo_features/lib/src/more/about/dovo_about_screen.dart',
   'packages/dovo_features/lib/licenses.dart',
 ];
 
@@ -856,7 +856,7 @@ const v12ScannedDirs = <String>[
   'packages/dovo_features/lib/src/library/search/',
   'packages/dovo_features/lib/src/library/import/',
   'packages/dovo_features/lib/src/library/file_actions/',
-  'packages/dovo_features/lib/src/more/settings_sections/',
+  'packages/dovo_features/lib/src/more/settings/sections/',
   'packages/dovo_editor/lib/src/editor/photo/',
   'packages/dovo_editor/lib/src/editor/panels/beauty/',
   'packages/dovo_editor/lib/src/editor/panels/beauty_presets/',
@@ -872,14 +872,14 @@ const v12CoreDirs = <String>[
 
 /// The speed-test files of ST-04 (rule 31).
 const v12SpeedTestFiles = <String>[
-  'packages/dovo_features/lib/src/tools/speed_consent_sheet.dart',
-  'packages/dovo_features/lib/src/tools/dovo_speed_test_screen.dart',
-  'packages/dovo_features/lib/src/tools/network_tool_providers.dart',
-  'packages/dovo_features/lib/src/tools/network_format.dart',
+  'packages/dovo_features/lib/src/more/tools/speed_consent_sheet.dart',
+  'packages/dovo_features/lib/src/more/tools/dovo_speed_test_screen.dart',
+  'packages/dovo_features/lib/src/more/tools/network_tool_providers.dart',
+  'packages/dovo_features/lib/src/more/tools/network_format.dart',
 ];
 
 /// The only file that may call `OpenNetworkConsent.accepted(` (rule 28, V2-23).
-const openNetworkConsentSite = 'packages/dovo_features/lib/src/tools/speed_consent_sheet.dart';
+const openNetworkConsentSite = 'packages/dovo_features/lib/src/more/tools/speed_consent_sheet.dart';
 
 /// The 1.2.0 build flags (V2-04) and the one file per package that reads them (rule F).
 const v12Flags = <String>{'DOVO_PHOTO_EDITOR', 'DOVO_BEAUTY', 'DOVO_AI_STUDIO', 'DOVO_NATIVE_ENGINE'};
@@ -1277,7 +1277,7 @@ final v12RepoRules = <RepoRule>[
   RepoRule(
     '28',
     {'dovo_features', 'dovo_data'},
-    'OpenNetworkConsent.accepted( only in dovo_features/lib/src/tools/speed_consent_sheet.dart',
+    'OpenNetworkConsent.accepted( only in dovo_features/lib/src/more/tools/speed_consent_sheet.dart',
     (repo, report) {
       final call = RegExp(r'(?<![A-Za-z0-9_$])OpenNetworkConsent\s*\.\s*accepted\b');
       // The declaration (`factory OpenNetworkConsent.accepted(…)` in dovo_data) creates nothing.

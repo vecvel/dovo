@@ -26,10 +26,10 @@ const _roots = StoreRoots(support: '/fake/support', cache: '/fake/cache', docume
 
 /// The inner screens the app pushes, by location.
 final _locations = [
-  '/settings',
-  settingsFromMoreLocation(),
-  for (final destination in SettingsDestination.values) settingsLocation(destination),
-  licensesLocation,
+  '/more/settings',
+  moreSettingsLocation(),
+  for (final destination in MoreDestination.values) morePageLocation(destination),
+  licencesLocation,
   editorSettingsLocation,
   projectsLocation,
 ];

@@ -1287,7 +1287,7 @@ These are the only paths edited by more than one ticket. The order is mandatory:
 
 | Path | Tickets, in order | What each 1.2.0 edit does |
 |---|---|---|
-| `packages/dovo_features/lib/src/more/legal_texts.dart` | UX-42 → **ST-05 → AIS-36 → INT-106** | speed-test providers → AI Studio text (AIS §6.4) → Home, documents, index, downloads, metadata, licences, effective date |
+| `packages/dovo_features/lib/src/more/about/legal_texts.dart` | UX-42 → **ST-05 → AIS-36 → INT-106** | speed-test providers → AI Studio text (AIS §6.4) → Home, documents, index, downloads, metadata, licences, effective date |
 | `lib/main.dart`, `lib/router/app_router.dart`, root `pubspec.yaml` | INT-02/INT-04/INT-05 → **AIS-37 → INT-103 → INT-105 → AIS-41** | AI wiring, key store, `/settings/ai` → search and AI search wiring, settings sections → editor bridges, adapters → the version stays `1.0.0+1` (owner decision 2026-10-22) |
 | `test/architecture/dependency_rules_test.dart` | INT-01 → **AIS-01 → INT-101 → AIS-43** | rules 9–15 → rules 20–31 → rules 16–19 (rule 17 replaces 13) |
 | `.github/workflows/dovo-ci.yml` | INT-01 → **AIS-01 → INT-101** | `ai-dart` job → `v12-dart`, `v12-flutter`, `home-preservation` jobs |

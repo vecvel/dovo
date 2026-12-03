@@ -1,4 +1,4 @@
-import 'package:dovo_features/src/more/dovo_licenses_screen.dart';
+import 'package:dovo_features/src/more/about/dovo_licences_screen.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 

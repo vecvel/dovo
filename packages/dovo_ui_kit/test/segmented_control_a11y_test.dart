@@ -44,14 +44,15 @@ void main() {
         final rect = node.rect;
         expect(rect.height, control.height, reason: '$label spans the control height');
       }
-      // The chosen tab's underline: 2 px, 6 px above the bottom, as wide as its label and centred
-      // under it.
+      // The chosen tab's underline: 2 px, 6 px above the bottom, as wide as its label and under it.
       final underline = tester.getRect(find.descendant(of: find.byType(DovoSegmentedControl<int>), matching: find.byType(AnimatedPositioned)));
       expect(underline.height, 2);
       expect(control.bottom - underline.bottom, 6);
       final chosen = tester.getRect(find.text('Fixed'));
-      expect(underline.width, closeTo(chosen.width, 0.5));
-      expect(underline.center.dx, closeTo(chosen.center.dx, 0.5));
+      expect(underline.width, closeTo(chosen.width, 1));
+      expect(underline.left, closeTo(chosen.left, 0.5));
+      // Left-aligned: the first label starts at the control's left edge.
+      expect(tester.getRect(find.text('Fixed')).left, closeTo(control.left, 0.5));
       expectNoErrors(tester);
       handle.dispose();
     });

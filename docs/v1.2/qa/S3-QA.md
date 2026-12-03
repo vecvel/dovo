@@ -19,7 +19,7 @@ root pubspec) and of INT-106 (privacy and terms text).
 | `lib/wiring/files_home_wiring.dart` (`// EXTENDED: S3-W`) | Documents tab slot (`showDocuments: s3DocumentsShown`); documents and other files open through the viewer router, audio in the player; `openLibraryEntryWith` (any provider reader, for incoming files); `documentsOverrides` added to the S2 overrides; the Home wrapped in `InboxImportHost` |
 | `lib/main.dart` (`// EXTENDED: S3-W`) | `installIncomingDocumentOpen(appNavigatorKey, …)` after the S2 overrides; nothing with the flag off |
 | `pubspec.yaml` | Path dependencies `dovo_documents` and `dovo_pdf` (the app root builds `PlatformPdfDocuments`; rule 23 keeps `dovo_pdf` out of `dovo_features`). Both plugins were already registered transitively, so no native change |
-| `packages/dovo_features/lib/src/more/legal_texts.dart` (`// EXTENDED: S3-W`) | S3 privacy and terms text, only in builds with the flag (below) |
+| `packages/dovo_features/lib/src/more/about/legal_texts.dart` (`// EXTENDED: S3-W`) | S3 privacy and terms text, only in builds with the flag (below) |
 | `test/v12/wiring/s3_wiring_test.dart`, `test/v12/legal/s3_documents_text_test.dart` (new) | Gate tests |
 | `test/v12/wiring/s2_wiring_test.dart` (`// EXTENDED: S3-W`) | Two S2 expectations follow S3: the Documents tab is shown, and tapping a document opens the viewer router instead of the file menu |
 

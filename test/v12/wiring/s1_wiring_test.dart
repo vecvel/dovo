@@ -138,7 +138,7 @@ void main() {
       final scenario = SpeedScenario.defaultBusy();
       final app = await _pumpApp(tester, overrides: [speedTestServiceProvider.overrideWithValue(scenario.service())]);
 
-      await app.go('/settings');
+      await app.go('/more/settings');
       expect(find.byType(DovoSettingsScreen), findsOneWidget);
       expect(_privacySection, findsOneWidget);
       // S2's Library storage follows Privacy (test/v12/wiring/s2_wiring_test.dart); no search index
@@ -161,7 +161,7 @@ void main() {
       await pumpFrames(tester);
       await _tap(tester, find.text('Speed test'));
       expect(find.byType(DovoSpeedTestScreen), findsOneWidget);
-      expect(app.router.state.uri.toString(), settingsLocation(SettingsDestination.speedTest));
+      expect(app.router.state.uri.toString(), morePageLocation(MoreDestination.speedTest));
       await _tap(tester, find.text('Start test'));
       expect(find.byType(SpeedConsentSheet), findsOneWidget);
       expect(scenario.open.calls, isEmpty, reason: 'nothing reaches the open network before the answer');
@@ -194,7 +194,7 @@ void main() {
       useSurface(tester, const TestSurface(Size(390, 844), 1.0));
       final scenario = SpeedScenario.defaultHealthy();
       final app = await _pumpApp(tester, overrides: [speedTestServiceProvider.overrideWithValue(scenario.service())]);
-      await app.go(settingsLocation(SettingsDestination.speedTest));
+      await app.go(morePageLocation(MoreDestination.speedTest));
       await _tap(tester, find.text('Start test'));
       expect(find.byType(SpeedConsentSheet), findsNothing);
       expect(scenario.open.calls, isEmpty);
@@ -210,7 +210,7 @@ void main() {
         testWidgets('${width.toInt()} px @${scale}x', (tester) async {
           useSurface(tester, TestSurface(Size(width, width > 1000 ? 800 : 640), scale));
           final app = await _pumpApp(tester, textScale: scale);
-          await app.go('/settings');
+          await app.go('/more/settings');
           expect(tester.takeException(), isNull);
           final scrollable = find.byType(Scrollable).first;
           for (var i = 0; i < 40; i++) {

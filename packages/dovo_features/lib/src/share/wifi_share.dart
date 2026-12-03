@@ -15,7 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../controllers/player_controller.dart';
 import '../controllers/providers.dart';
-import '../more/profile_controller.dart' show profileProvider;
+import '../more/profile/profile_controller.dart' show profileProvider;
 import '../player/player_options.dart' show playerBackgroundAudioProvider;
 import '../player/player_system_port.dart' show playerSystemPortProvider;
 import 'wifi_share_items.dart';

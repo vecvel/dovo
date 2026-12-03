@@ -142,7 +142,7 @@ Future<void> _settle(WidgetTester tester, {int frames = 5}) async {
 ProviderContainer _container(WidgetTester tester) =>
     ProviderScope.containerOf(tester.element(find.byType(DovoPlayerScreen)));
 
-Finder _inSettings(Finder f) => find.descendant(of: find.byType(DovoSettingsPanel), matching: f);
+Finder _inSettings(Finder f) => find.descendant(of: find.byType(DovoPlayerOptionsPanel), matching: f);
 
 Finder _slider(String label) => find.byWidgetPredicate((w) => w is DovoSlider && w.semanticLabel == label);
 
@@ -166,7 +166,7 @@ Future<void> _openSettings(WidgetTester tester) async {
   await tester.sendKeyEvent(LogicalKeyboardKey.comma);
   await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
   await _settle(tester);
-  expect(find.byType(DovoSettingsPanel), findsOneWidget);
+  expect(find.byType(DovoPlayerOptionsPanel), findsOneWidget);
 }
 
 Future<void> _category(WidgetTester tester, String name) async {

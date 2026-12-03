@@ -26,7 +26,7 @@ and of INT-106 (privacy, terms, licences).
 | `packages/dovo_editor/lib/src/editor/flows/export/export_sheet.dart` (`EXTENDED: S5-W`) | **Fix (D-S5W-1):** the video export's side-file option rows only with the flag (the side files themselves go through `fileBytesOf`, so they are v1 with it off) |
 | `packages/dovo_editor/lib/src/editor/panels/font_picker.dart` (`EXTENDED: S5-W`) | **Fix (D-S5W-2):** the v1 picker lists the 13 Noto families only with the flag; off, it is 1.1's ten curated families |
 | `packages/dovo_features/lib/src/flags.dart` (`EXTENDED: S5-W`) | `FeatureFlags.richSubtitles` (`DOVO_AUTO_CAPTIONS`) with its test override, read only by the legal text |
-| `packages/dovo_features/lib/src/more/legal_texts.dart` (`EXTENDED: S5-W`) | S5 privacy and terms blocks, only in builds with the flag (below) |
+| `packages/dovo_features/lib/src/more/about/legal_texts.dart` (`EXTENDED: S5-W`) | S5 privacy and terms blocks, only in builds with the flag (below) |
 | `packages/dovo_editor/test/panels/subtitle_io_v2/{subtitle_file_options,subtitle_file_sheets,export_side_files_v2}_test.dart`, `test/text/font_catalog_v2/font_picker_noto_test.dart` (`EXTENDED: S5-W`) | The AIS-21 / AIS-22 tests turn the flag on in `setUp` (they test the flag-on surfaces); the Noto picker test gains the flag-off case |
 | `test/v12/wiring/s5_wiring_test.dart`, `test/v12/legal/s5_rich_subtitles_text_test.dart` (new) | Gate tests |
 
