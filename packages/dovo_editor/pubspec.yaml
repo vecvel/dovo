@@ -30,8 +30,6 @@ dependencies:
     path: ../dovo_ai
   dovo_data:
     path: ../dovo_data
-  dovo_domain:
-    path: ../dovo_domain
   dovo_editor_core:
     path: ../dovo_editor_core
   dovo_editor_engine_api:

@@ -43,7 +43,7 @@ import 'package:dovo/app.dart';
 import 'package:dovo/main.dart' show editorAppOverrides;
 import 'package:dovo/wiring/files_home_wiring.dart';
 import 'package:dovo/wiring/player_wiring.dart' show createPlaybackEngine, playerOverrides;
-import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_data/data.dart';
 import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor_engine/dovo_editor_engine.dart';
 import 'package:dovo_player/dovo_player.dart';

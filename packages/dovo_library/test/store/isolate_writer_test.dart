@@ -12,7 +12,7 @@
 import 'dart:io';
 
 import 'package:dovo_library/testing.dart';
-import 'package:dovo_sqlite/dovo_sqlite.dart';
+import 'package:dovo_data/sqlite.dart';
 import 'package:test/test.dart';
 
 import '../support/sqlite_open.dart';

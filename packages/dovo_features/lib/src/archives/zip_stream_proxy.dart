@@ -3,7 +3,7 @@ import 'dart:convert' show jsonEncode, utf8;
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/domain.dart';
 import 'package:path/path.dart' as p;
 
 import 'zip_inspector.dart';

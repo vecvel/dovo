@@ -4,7 +4,7 @@
 
 import 'dart:math' as math;
 
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/domain.dart';
 import 'package:dovo_player/dovo_player.dart' show isNeutralVideoAdjust;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';

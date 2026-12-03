@@ -102,13 +102,6 @@ packages:
       relative: true
     source: path
     version: "1.2.0"
-  dovo_domain:
-    dependency: "direct main"
-    description:
-      path: "../dovo_domain"
-      relative: true
-    source: path
-    version: "1.0.0"
   dovo_editor_core:
     dependency: "direct main"
     description:
@@ -165,13 +158,6 @@ packages:
       relative: true
     source: path
     version: "1.2.0"
-  dovo_sqlite:
-    dependency: transitive
-    description:
-      path: "../dovo_sqlite"
-      relative: true
-    source: path
-    version: "1.0.0"
   dovo_ui_kit:
     dependency: "direct main"
     description:

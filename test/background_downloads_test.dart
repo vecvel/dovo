@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/domain.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/links.dart';
 import 'package:dovo_features/src/library/home/home_chrome.dart' show HomeDownloadingButton;

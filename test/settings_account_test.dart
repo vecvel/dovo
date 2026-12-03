@@ -5,8 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:dovo_data/dovo_data.dart';
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/data.dart';
+import 'package:dovo_data/domain.dart';
 import 'package:dovo_features/chrome.dart' show DovoLibraryGroup;
 import 'package:dovo_features/dovo_features.dart';
 // The effective date's source of truth is the legal texts file, which the barrel does not export.

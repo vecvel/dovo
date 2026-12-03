@@ -1,6 +1,6 @@
 // MpvPlaybackEngine's setting helpers: the audio filter chain (built from the one equalizer filter
 // every bundled libavfilter has) and libmpv colors.
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/domain.dart';
 import 'package:dovo_player_mpv/dovo_player_mpv.dart';
 import 'package:flutter_test/flutter_test.dart';
 

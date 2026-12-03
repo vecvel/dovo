@@ -326,6 +326,7 @@ const fixtureExpectations = <String, Set<String>>{
   // 1.2.0 (AIS-01).
   'ok_ai_packages_clean': <String>{},
   'rA_ai_depends_on_engine_editor_and_keys': {'A'},
+  'rB_data_depends_on_ui_and_impure_folders': {'B'},
   'r9_providers_imports_flutter_and_dovo': {'9'},
   'r10_studio_widget_code': {'10'},
   'r11_secure_keys_depends_on_dovo': {'11'},
@@ -350,6 +351,7 @@ const fixtureViolationCounts = <String, int>{
   'r2_core_imports_dart_ui_and_third_party': 2,
   'm_features_material_chrome': 5,
   'rA_ai_depends_on_engine_editor_and_keys': 4,
+  'rB_data_depends_on_ui_and_impure_folders': 6,
   'r9_providers_imports_flutter_and_dovo': 3,
   'r10_studio_widget_code': 2,
   'r11_secure_keys_depends_on_dovo': 2,
@@ -515,6 +517,27 @@ final dependencyRules = <DependencyRule>[
       }
       for (final dep in pkg.pubspec.devDependencies) {
         if (dep.startsWith('dovo_') && !allowed.contains(dep)) report(pkg.pubspecPath, 'dev dependency `$dep` is not allowed');
+      }
+    },
+  ),
+  DependencyRule(
+    'B',
+    'dovo_data',
+    'dovo_data depends only on what its folders may use; its domain and sqlite folders stay pure Dart (no Flutter, no other folder)',
+    (repo, pkg, report) {
+      const allowed = {'flutter', 'crypto', 'meta', 'path', 'path_provider', 'shared_preferences'};
+      for (final dep in {...pkg.pubspec.dependencies, ...pkg.pubspec.overrides}) {
+        if (!allowed.contains(dep)) report(pkg.pubspecPath, 'dependency `$dep` is not one of ${allowed.join(', ')}');
+      }
+      for (final dep in pkg.pubspec.devDependencies) {
+        if (dep.startsWith('dovo_')) report(pkg.pubspecPath, 'dev dependency `$dep` is not allowed');
+      }
+      // The pure packages dovo_library and dovo_search (rules 20 and 24) use these two folders.
+      for (final (folder, folderAllowed) in const [('dovo_domain', {'meta'}), ('dovo_sqlite', <String>{})]) {
+        final view = repo.package(folder);
+        if (view == null) continue;
+        _onlyAllowed(view, folderAllowed, report, 'rule B');
+        _pureDevDependencies(view, const {}, report, 'rule B');
       }
     },
   ),
@@ -1007,10 +1030,10 @@ final v12DependencyRules = <DependencyRule>[
     'dovo_library',
     'dovo_library is pure Dart (dovo_domain, dovo_sqlite, meta, collection, crypto, path; dart:io only in lib/src/{store,import,inbox,actions,db,desktop}/)',
     (repo, pkg, report) {
-      const allowed = {'dovo_domain', 'dovo_sqlite', 'meta', 'collection', 'crypto', 'path'};
+      const allowed = {'dovo_data', 'dovo_domain', 'dovo_sqlite', 'meta', 'collection', 'crypto', 'path'};
       const ioDirs = ['store', 'import', 'inbox', 'actions', 'db', 'desktop'];
       _onlyAllowed(pkg, allowed, report, 'rule 20');
-      _pureDevDependencies(pkg, const {'dovo_domain', 'dovo_sqlite'}, report, 'rule 20');
+      _pureDevDependencies(pkg, const {'dovo_data', 'dovo_domain', 'dovo_sqlite'}, report, 'rule 20');
       for (final file in pkg.dartFiles) {
         final inLib = file.packagePath.startsWith('lib/');
         final ioAllowed = ioDirs.any((d) => file.packagePath.startsWith('lib/src/$d/'));
@@ -1066,9 +1089,9 @@ final v12DependencyRules = <DependencyRule>[
     'dovo_search',
     'dovo_search is pure Dart (dovo_library, dovo_ai, dovo_sqlite, meta, collection, characters)',
     (repo, pkg, report) {
-      const allowed = {'dovo_library', 'dovo_ai', 'dovo_ai_core', 'dovo_sqlite', 'meta', 'collection', 'characters'};
+      const allowed = {'dovo_library', 'dovo_ai', 'dovo_ai_core', 'dovo_data', 'dovo_sqlite', 'meta', 'collection', 'characters'};
       _onlyAllowed(pkg, allowed, report, 'rule 24');
-      _pureDevDependencies(pkg, const {'dovo_library', 'dovo_ai', 'dovo_ai_core', 'dovo_sqlite'}, report, 'rule 24');
+      _pureDevDependencies(pkg, const {'dovo_library', 'dovo_ai', 'dovo_ai_core', 'dovo_data', 'dovo_sqlite'}, report, 'rule 24');
       for (final file in pkg.dartFiles.where((f) => !f.packagePath.startsWith('lib/'))) {
         for (final uri in file.uris) {
           final p = packageOf(uri);
@@ -1323,7 +1346,7 @@ final v12RepoRules = <RepoRule>[
   ),
   RepoRule(
     '28',
-    {'dovo_features', 'dovo_data'},
+    {'dovo_features', 'dovo_data_core'},
     'OpenNetworkConsent.accepted( only in dovo_features/lib/src/more/tools/speed_consent_sheet.dart',
     (repo, report) {
       final call = RegExp(r'(?<![A-Za-z0-9_$])OpenNetworkConsent\s*\.\s*accepted\b');
@@ -1608,6 +1631,13 @@ const mergedPackages = <String, Map<String, MergedArea>>{
   'dovo_documents': {
     'viewers': MergedArea('dovo_documents_viewers'),
     'pdf': MergedArea('dovo_pdf', ['darwin/', 'android/', 'pigeons/']),
+  },
+  'dovo_data': {
+    // The package's own former code; `dovo_data` now names the whole package.
+    'data': MergedArea('dovo_data_core'),
+    'domain': MergedArea('dovo_domain'),
+    // The Android SQLite build (src/, android/) belongs to the sqlite folder.
+    'sqlite': MergedArea('dovo_sqlite', ['src/', 'android/']),
   },
 };
 

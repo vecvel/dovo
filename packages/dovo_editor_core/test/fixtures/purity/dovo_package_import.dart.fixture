@@ -1,2 +1,2 @@
 // Negative fixture: lib/ code must not depend on another dovo package.
-import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_data/data.dart';

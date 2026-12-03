@@ -45,8 +45,8 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:dovo_data/dovo_data.dart' show AppStorage, LibraryRepository;
-import 'package:dovo_domain/dovo_domain.dart' show MediaRef;
+import 'package:dovo_data/data.dart' show AppStorage, LibraryRepository;
+import 'package:dovo_data/domain.dart' show MediaRef;
 import 'package:dovo_player/dovo_player.dart' show PigeonAvPlayerHost;
 import 'package:dovo_player_mpv/dovo_player_mpv.dart' show MpvFrameGrabber, MpvFrameGrabberSurface;
 import 'package:dovo_features/dovo_features.dart';
@@ -331,8 +331,8 @@ Future<FilesHomeRuntime> filesHomeOverrides({
   return FilesHomeRuntime._(store, thumbnails, overrides, observers);
 }
 
-/// Opens `library.db` via `dovo_library` (`dovo_sqlite` uses the OS SQLite on iOS/macOS/Windows/Linux
-/// and Dovo's public-domain NDK build on Android, minSdk 24).
+/// Opens `library.db` via `dovo_library` (dovo_data's SQLite bindings use the OS SQLite on
+/// iOS/macOS/Windows/Linux and Dovo's public-domain NDK build on Android, minSdk 24).
 Future<LibraryStore> _openStore(String root, BackupFlagPort backup) {
   return LibraryStore.open(root: root, backup: backup);
 }

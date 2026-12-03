@@ -236,7 +236,7 @@ jobs:
             v12_dart:
               - 'packages/dovo_library/**'
               - 'packages/dovo_search/**'
-              - 'packages/dovo_domain/**'
+              - 'packages/dovo_data/**'
               - 'packages/dovo_editor_core/lib/photo.dart'
               - 'packages/dovo_editor_core/lib/beauty.dart'
               - 'packages/dovo_editor_core/lib/src/photo/**'

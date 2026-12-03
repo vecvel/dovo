@@ -70,7 +70,7 @@ import 'package:dovo/wiring/documents_wiring.dart';
 import 'package:dovo/wiring/files_home_wiring.dart';
 import 'package:dovo/wiring/pdf_tools_wiring.dart';
 import 'package:dovo/wiring/player_wiring.dart' show createPlaybackEngine, playerOverrides;
-import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_data/data.dart';
 import 'package:dovo_documents/viewers.dart';
 import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor_engine/dovo_editor_engine.dart';

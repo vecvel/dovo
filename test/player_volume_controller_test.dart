@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_data/data.dart';
 import 'package:dovo_features/src/controllers/providers.dart';
 import 'package:dovo_features/src/player/player_gesture_surface.dart';
 import 'package:dovo_features/src/player/player_system_port.dart';

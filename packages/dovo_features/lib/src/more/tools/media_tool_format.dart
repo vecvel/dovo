@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_data/data.dart';
 
 import '../../library/library_format.dart';
 

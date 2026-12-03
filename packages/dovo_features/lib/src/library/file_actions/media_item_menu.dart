@@ -5,7 +5,7 @@
 
 import 'dart:async';
 
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/domain.dart';
 import 'package:dovo_library/dovo_library.dart' show FileAction, FileEntry;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;

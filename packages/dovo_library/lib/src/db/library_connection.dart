@@ -1,10 +1,10 @@
 // OWNER: HOM-17
 //
 // Opening `library.db` connections (ARCH v1.2 §5.3): the writer's read-write connection in WAL
-// mode and the UI isolate's read-only one via dovo_sqlite (V-S21: OS SQLite on iOS/macOS/Windows/Linux,
-// public-domain NDK build on Android).
+// mode and the UI isolate's read-only one via dovo_data's SQLite bindings (V-S21: OS SQLite on
+// iOS/macOS/Windows/Linux, public-domain NDK build on Android).
 
-import 'package:dovo_sqlite/dovo_sqlite.dart';
+import 'package:dovo_data/sqlite.dart';
 
 /// Opens the read-write connection at [path] (created when missing), in WAL mode with a busy
 /// timeout. Throws [SqliteException] for a file that isn't a database.

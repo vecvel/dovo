@@ -2,8 +2,8 @@ name: dovo_search
 dependencies:
   collection: ^1.18.0
   meta: ^1.11.0
-  dovo_sqlite:
-    path: ../dovo_sqlite
+  dovo_data:
+    path: ../dovo_data
   dovo_library:
     path: ../dovo_library
 dev_dependencies:

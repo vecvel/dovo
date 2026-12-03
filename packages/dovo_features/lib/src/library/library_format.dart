@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/domain.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 String formatCount(int count, String noun) => count == 1 ? '1 $noun' : '$count ${noun}s';

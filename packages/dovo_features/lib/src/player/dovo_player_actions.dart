@@ -8,7 +8,7 @@ import 'dart:io' show Directory, FileSystemEntity, FileSystemEntityType, Platfor
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/domain.dart';
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_library_native/dovo_library_native.dart' show NativeInbox;
 import 'package:dovo_platform/dovo_platform.dart';

@@ -1,22 +1,32 @@
 name: dovo_data
-description: Storage, persistence, session repositories, natural sort, and episode scanner.
+description: Dovo's data - the domain models, storage, repositories, scanner, media and network probes, and our own SQLite bindings with the Android SQLite build.
 version: 1.0.0
 publish_to: 'none'
 
 environment:
-  sdk: '>=3.0.0 <4.0.0'
-  flutter: ">=3.10.0"
+  sdk: '>=3.5.0 <4.0.0'
+  flutter: ">=3.22.0"
 
+# Folder rules (rule B in test/architecture/dependency_rules_test.dart): lib/src/domain imports only
+# meta and the SDK, lib/src/sqlite only the SDK; neither imports Flutter or another folder.
 dependencies:
   flutter:
     sdk: flutter
-  dovo_domain:
-    path: ../dovo_domain
-  shared_preferences: ^2.2.3
   crypto: ^3.0.3
+  meta: ^1.11.0
   path: ^1.9.0
   path_provider: ^2.1.3
+  shared_preferences: ^2.2.3
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  test: ^1.25.0
+
+# Android builds SQLite 3.54.1 from the public-domain amalgamation in src/ (FTS5, 16 KB pages) as
+# libdovo_sqlite.so; iOS, macOS, Windows and Linux use the OS SQLite.
+flutter:
+  plugin:
+    platforms:
+      android:
+        ffiPlugin: true

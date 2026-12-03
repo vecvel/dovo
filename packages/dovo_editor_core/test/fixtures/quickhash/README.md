@@ -7,7 +7,7 @@ committed: their content is the deterministic pattern `byte[i] = (i * 31 + (i >>
 which `test/model/pool/quick_hash_test.dart` regenerates and hashes with `computeQuickHash`.
 
 The hashes were produced **once** with the reference implementation, `MediaIdentityService.computeQuickHash`
-in `packages/dovo_data/lib/src/scanner/media_identity.dart` (sha1 of the first 64 KiB, plus the last
+in `packages/dovo_data/lib/src/data/scanner/media_identity.dart` (sha1 of the first 64 KiB, plus the last
 64 KiB only when the file is larger than 64 KiB, plus `utf8(':$size')`; empty file -> `''`). To
 regenerate (only if the reference algorithm ever changes on purpose), run from the repo root, with the
 script below saved anywhere outside the repo:
@@ -23,7 +23,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:dovo_data/src/scanner/media_identity.dart';
+import 'package:dovo_data/src/data/scanner/media_identity.dart';
 
 int byteAt(int i) => (i * 31 + (i >> 8) * 7 + 5) & 0xff;
 
@@ -48,7 +48,7 @@ Future<void> main(List<String> args) async {
   out.add({'name': 'empty', 'size': 0, 'quickHash': await MediaIdentityService.computeQuickHash(empty.path)});
   final doc = {
     'schema': 1,
-    'producedWith': 'packages/dovo_data/lib/src/scanner/media_identity.dart MediaIdentityService.computeQuickHash',
+    'producedWith': 'packages/dovo_data/lib/src/data/scanner/media_identity.dart MediaIdentityService.computeQuickHash',
     'pattern': 'byte[i] = (i * 31 + (i >> 8) * 7 + 5) & 0xff',
     'cases': out,
   };

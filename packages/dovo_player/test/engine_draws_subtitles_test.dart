@@ -1,6 +1,6 @@
 // setEngineDrawsSubtitles: the hybrid engine passes it to libmpv (never to AVPlayer, never moving
 // the file), once per change, and to a libmpv created later.
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/domain.dart';
 import 'package:dovo_player/dovo_player.dart';
 import 'package:flutter_test/flutter_test.dart';
 

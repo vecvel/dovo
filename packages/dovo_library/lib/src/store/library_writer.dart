@@ -22,7 +22,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:path/path.dart' as p;
-import 'package:dovo_sqlite/dovo_sqlite.dart';
+import 'package:dovo_data/sqlite.dart';
 
 import '../db/library_folder.dart';
 import '../db/library_reader.dart';

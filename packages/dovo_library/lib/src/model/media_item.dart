@@ -8,7 +8,7 @@
 // VideoMediaItem.toMediaRef() and MediaRefBridge.fromMediaRef() (media_ref_bridge.dart) round-trip
 // every MediaRef field (HOM plan §4.1, ARCH §1.5).
 
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/domain.dart';
 import 'package:meta/meta.dart';
 
 import 'ids.dart';

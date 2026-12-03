@@ -3,10 +3,10 @@
 // Fake speed-test providers behind the real ST-03 coordinator, so the screen's prompt, consent and
 // notes run end to end with no network.
 
-import 'package:dovo_data/dovo_data.dart';
+import 'package:dovo_data/data.dart';
 // The ticket and its precondition are not exported from the barrel (ST-03 file).
 // ignore: implementation_imports
-import 'package:dovo_data/src/network/speed/mlab_ndt7_provider.dart' show OpenNetworkConsent, OpenNetworkConsentRequired;
+import 'package:dovo_data/src/data/network/speed/mlab_ndt7_provider.dart' show OpenNetworkConsent, OpenNetworkConsentRequired;
 import 'package:dovo_features/dovo_features.dart';
 
 /// A provider that answers at once, or fails the phases in [failing] with HTTP 429.

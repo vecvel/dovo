@@ -16,8 +16,6 @@ dependencies:
   shared_preferences: ^2.2.3
 
   # Internal Modular Packages
-  dovo_domain:
-    path: packages/dovo_domain
   dovo_player:
     path: packages/dovo_player
   dovo_player_mpv:
@@ -54,12 +52,6 @@ dependencies:
   # links on iOS (URLSession background session, NWPathMonitor); only lib/wiring/ imports it (rule D).
   dovo_downloads:
     path: packages/dovo_downloads
-  # Pure-Dart SQLite FFI bindings over each platform's OS SQLite (and Dovo's Android build).
-  dovo_sqlite:
-    path: packages/dovo_sqlite
-  # Android-only native SQLite compiled from official public-domain amalgamation (FTS5 + 16 KB aligned).
-  dovo_sqlite_android:
-    path: packages/dovo_sqlite_android
 
   # Native libraries for media_kit (the app must carry these; dovo_player and dovo_features
   # depend on media_kit and media_kit_video themselves).

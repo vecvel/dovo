@@ -41,7 +41,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:dovo_documents/viewers.dart';
-import 'package:dovo_domain/dovo_domain.dart' as domain show LibraryFolder;
+import 'package:dovo_data/domain.dart' as domain show LibraryFolder;
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/files_home.dart';
 import 'package:dovo_features/links.dart' show LinkFile, linkDocumentOpenerProvider;

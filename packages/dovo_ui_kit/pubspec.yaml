@@ -10,8 +10,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  dovo_domain:
-    path: ../dovo_domain
+  dovo_data:
+    path: ../dovo_data
   material_ui: ^1.11.1
   cupertino_ui: ^1.1.7
 

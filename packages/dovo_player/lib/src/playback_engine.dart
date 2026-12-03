@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/domain.dart';
 
-// The engine kind lives with PlayerSnapshot in dovo_domain; engine users get it from here too.
-export 'package:dovo_domain/dovo_domain.dart' show PlaybackEngineKind;
+// The engine kind lives with PlayerSnapshot in dovo_data's domain models; engine users get it from here too.
+export 'package:dovo_data/domain.dart' show PlaybackEngineKind;
 
 /// [PlaybackEngine.videoController] while Apple's AVPlayer plays (iOS hybrid player): the native
 /// player's id, which the viewport hands to `AvPlayerSurface`. While libmpv plays it is media_kit's

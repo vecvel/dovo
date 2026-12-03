@@ -6,7 +6,7 @@
 // unknown kind strings (1.3.0 `savedCode`).
 
 import 'package:dovo_library/dovo_library.dart';
-import 'package:dovo_sqlite/dovo_sqlite.dart';
+import 'package:dovo_data/sqlite.dart';
 import 'package:test/test.dart';
 
 import '../support/sqlite_open.dart';

@@ -4,7 +4,7 @@
 // kinds and source hints keep their raw strings (FileEntry.kindCode), so a row written by a later
 // version reads and writes back unchanged.
 
-import 'package:dovo_sqlite/dovo_sqlite.dart';
+import 'package:dovo_data/sqlite.dart';
 
 import '../model/file_entry.dart';
 import '../model/ids.dart';
