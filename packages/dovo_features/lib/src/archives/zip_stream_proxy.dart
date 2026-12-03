@@ -114,7 +114,7 @@ final class ZipStreamProxy {
     bool ownSource = true,
     void Function()? onRelease,
   }) async {
-    final key = groupKey ?? 'group_${_nextId}';
+    final key = groupKey ?? 'group_$_nextId';
     if (onRelease != null) {
       (_releaseCallbacksByGroup[key] ??= []).add(onRelease);
     }
@@ -154,7 +154,7 @@ final class ZipStreamProxy {
     bool ownSource = true,
     void Function()? onRelease,
   }) async {
-    final key = groupKey ?? 'group_${_nextId}';
+    final key = groupKey ?? 'group_$_nextId';
     if (entries.length == 1) {
       final refs = await registerMediaSequence(
         source,

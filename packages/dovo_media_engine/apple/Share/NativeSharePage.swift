@@ -198,15 +198,47 @@ enum NativeSharePage {
     const video = $('video'), statusEl = $('status'), together = $('together'), toggleLabel = together.parentElement;
     const say = (text) => { statusEl.textContent = text; };
     let clockOffset = 0, lastState = null, control = !!info.control, activeWatch = !!followHost, applying = 0;
-    let events = null, clockTimer = 0, applyTimer = 0;
+    let events = null, clockTimer = 0, applyTimer = 0, watchdog = 0;
     $('watch').classList.remove('hidden');
     $('saveVideo').href = save(item);
     together.checked = activeWatch;
     toggleLabel.classList.toggle('hidden', !activeWatch);
     say(activeWatch ? 'Shared by ' + info.host : 'Ready to play · Shared by ' + info.host);
+    // The sharing phone may step away (Dovo left the screen, the phone locked): the share carries on
+    // when Dovo is open there again, so the page waits for it and picks up where it was.
+    const away = 'The phone sharing this stepped away. Playback carries on when Dovo is open there again.';
+    const reachable = () => fetch(base + 'clock', { cache: 'no-store' }).then((r) => r.ok, () => false);
+    let lastTime = 0, wasPlaying = false, recovering = false;
+    video.addEventListener('timeupdate', () => { if (!recovering && video.currentTime > 0) lastTime = video.currentTime; });
+    video.addEventListener('playing', () => { wasPlaying = true; });
+    function recover() {
+      if (recovering) return;
+      recovering = true;
+      say(away);
+      const poll = setInterval(async () => {
+        if (!(await reachable())) return;
+        clearInterval(poll);
+        if (!video.stopFeed) {
+          // The browser's own HLS gave up: load it again at the same place.
+          applying++;
+          video.src = base + item.hls;
+          video.addEventListener('loadedmetadata', () => {
+            video.currentTime = lastTime;
+            if (wasPlaying) video.play().catch(() => {});
+            setTimeout(() => { applying--; }, 1000);
+          }, { once: true });
+        }
+        recovering = false;
+        say('Shared by ' + info.host);
+        if (activeWatch && !events) syncClock().then(follow, follow);
+      }, 3000);
+    }
     video.addEventListener('error', () => {
+      const e = video.error;
+      if (e && e.code === e.MEDIA_ERR_NETWORK) return recover();
       say('This browser cannot stream this video format. Tap Download to save and open it.');
     });
+    video.addEventListener('stalled', () => { reachable().then((ok) => { if (!ok) recover(); }); });
     play(video, item).then((ok) => {
       if (!ok) return;
       if (!activeWatch) { video.play().catch(() => {}); return; }
@@ -228,11 +260,23 @@ enum NativeSharePage {
       if (events) { events.close(); events = null; }
       clearInterval(clockTimer);
       clearInterval(applyTimer);
+      clearInterval(watchdog);
     }
 
     function follow() {
       events = new EventSource(base + 'events');
+      // The host pings every 5 s; when three go missing its phone stopped answering without closing
+      // the connection, so start over (the browser keeps retrying a closed one by itself).
+      let lastBeat = Date.now();
+      events.addEventListener('ping', () => { lastBeat = Date.now(); });
+      watchdog = setInterval(() => {
+        if (Date.now() - lastBeat < 15000) return;
+        stopFollow();
+        say(away);
+        follow();
+      }, 5000);
       events.addEventListener('state', (e) => {
+        lastBeat = Date.now();
         lastState = JSON.parse(e.data);
         control = !!lastState.control;
         if (lastState.watch === false) {

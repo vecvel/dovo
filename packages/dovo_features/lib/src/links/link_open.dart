@@ -411,6 +411,7 @@ Future<bool> _presentDownloadedLinkFile(
         if (targetVideoPlaylist != null && !localInspection.hasVideos) {
           await localSource.close();
           if (ownedCacheDir != null) deleteLinkCacheFolder(ownedCacheDir);
+          if (!context.mounted) return false;
           await _showNotPlayableForPlaylist(
             context,
             message: "This archive doesn't contain any playable videos. Video Playlists only play videos, not documents or photos.",

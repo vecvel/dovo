@@ -14,6 +14,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../controllers/player_controller.dart';
 import '../controllers/providers.dart';
 import '../more/profile_controller.dart' show profileProvider;
+import '../player/player_options.dart' show playerBackgroundAudioProvider;
+import '../player/player_system_port.dart' show playerSystemPortProvider;
 import 'wifi_share_items.dart';
 
 /// The platform's share server, Nearby browser, Watch together connection and downloads.
@@ -46,6 +48,17 @@ abstract class WifiSharePort {
 
   /// Stops the share.
   Future<void> stop();
+
+  /// Shows the running share outside the app (the Live Activity, and the note when it pauses):
+  /// [viewers] connected; [awake] when something keeps Dovo running after it leaves the screen
+  /// (sound playing), so the share doesn't pause.
+  Future<void> showStatus({required String title, required int viewers, required bool awake});
+
+  /// Takes the share's Live Activity away.
+  Future<void> hideStatus();
+
+  /// Stop taps on the share's Live Activity.
+  Stream<void> get stopRequests;
 
   /// The host's playback, for viewers who watch together.
   Future<void> updatePlayback({required bool playing, required Duration position, required double rate});
@@ -300,13 +313,48 @@ class WifiShareController extends Notifier<WifiShareState> {
   Duration _lastPosition = Duration.zero;
   Directory? _scratch;
   bool _activeShare = false;
+  StreamSubscription<void>? _stops;
+  ProviderSubscription<bool>? _playing;
+
+  /// What the Live Activity shows now, so it is only told about changes.
+  ({String title, int viewers, bool awake})? _status;
 
   @override
   WifiShareState build() {
     unawaited(_events?.cancel());
     _events = _port?.events.listen(_onEvent);
+    unawaited(_stops?.cancel());
+    _stops = _port?.stopRequests.listen((_) {
+      if (state.active) unawaited(stop());
+    });
+    listenSelf((_, __) => _report());
     ref.onDispose(_disposeController);
     return const WifiShareState();
+  }
+
+  /// Whether Dovo keeps running when it leaves the screen: sound plays, and either background play
+  /// is on or the shared video plays here for the people watching together.
+  bool _awake() {
+    final playing = ref.read(playerControllerProvider).isPlaying;
+    if (!playing || !ref.read(playerSystemPortProvider).supportsBackgroundAudio) return false;
+    return state.watchTogether || ref.read(playerBackgroundAudioProvider);
+  }
+
+  /// Tells the platform how the share stands (the Live Activity and the pause note).
+  void _report() {
+    final port = _port;
+    if (port == null || !ref.mounted) return;
+    if (!state.active) {
+      if (_status != null) {
+        _status = null;
+        unawaited(port.hideStatus());
+      }
+      return;
+    }
+    final status = (title: state.title ?? '', viewers: state.viewers.length, awake: _awake());
+    if (status == _status) return;
+    _status = status;
+    unawaited(port.showStatus(title: status.title, viewers: status.viewers, awake: status.awake));
   }
 
   /// Whether the controller's provider is still mounted.
@@ -385,6 +433,8 @@ class WifiShareController extends Notifier<WifiShareState> {
     }
     _scratch = scratch;
     _activeShare = true;
+    _playing?.close();
+    _playing = ref.listen<bool>(playerControllerProvider.select((p) => p.isPlaying), (_, __) => _report());
     state = state.copyWith(link: link, starting: false);
     return true;
   }
@@ -392,6 +442,8 @@ class WifiShareController extends Notifier<WifiShareState> {
   /// Stops sharing: viewers lose access and the share leaves the network.
   Future<void> stop() async {
     _activeShare = false;
+    _playing?.close();
+    _playing = null;
     _stopFollowing();
     final control = state.viewerControl;
     state = WifiShareState(viewerControl: control);
@@ -502,8 +554,11 @@ class WifiShareController extends Notifier<WifiShareState> {
 
   void _disposeController() {
     unawaited(_events?.cancel());
+    unawaited(_stops?.cancel());
+    _playing?.close();
     _player?.close();
     _tick?.cancel();
+    if (_status != null) unawaited(_port?.hideStatus());
     unawaited(_requests.close());
     unawaited(_expired.close());
     if (_activeShare) {
@@ -609,6 +664,12 @@ class WatchTogetherController extends Notifier<WatchTogetherState> {
   Timer? _clockTimer;
   final _clock = Stopwatch()..start();
   int _offsetMs = 0;
+  Timer? _retry;
+
+  /// Tries made since the host was lost, and whether the player followed it then.
+  int _retries = 0;
+  bool _followAgain = false;
+
 
   @override
   WatchTogetherState build() {
@@ -632,6 +693,13 @@ class WatchTogetherController extends Notifier<WatchTogetherState> {
     state = WatchTogetherState(host: host, join: join, following: true);
     await _syncClock();
     _clockTimer = Timer.periodic(const Duration(seconds: 30), (_) => unawaited(_syncClock()));
+    _listen(port, join);
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) => _apply());
+    _player = ref.listen<PlayerState>(playerControllerProvider, _onPlayer);
+  }
+
+  /// Follows the host's events; a drop (the host's phone left Dovo or the Wi-Fi) tries again.
+  void _listen(WifiSharePort port, WifiShareJoin join) {
     _events = port.follow(join.base).listen(
       (event) {
         if (event['watch'] == false) {
@@ -639,23 +707,26 @@ class WatchTogetherController extends Notifier<WatchTogetherState> {
           return;
         }
         _last = event;
+        final resumed = _retries > 0;
+        _retries = 0;
         state = WatchTogetherState(
           host: state.host,
           join: state.join,
-          following: state.following,
+          following: state.following || (resumed && _followAgain),
           connected: true,
           control: event['control'] == true,
         );
+        if (resumed) unawaited(_syncClock());
         _apply();
       },
       onError: (Object _) => _disconnected(),
       onDone: _disconnected,
     );
-    _tick = Timer.periodic(const Duration(seconds: 1), (_) => _apply());
-    _player = ref.listen<PlayerState>(playerControllerProvider, _onPlayer);
   }
 
   Future<void> _endFollowKeepJoin() async {
+    _retry?.cancel();
+    _retries = 0;
     await _events?.cancel();
     _events = null;
     _player?.close();
@@ -686,6 +757,8 @@ class WatchTogetherController extends Notifier<WatchTogetherState> {
 
   /// Stops following (the video keeps playing from the host's file).
   Future<void> leave() async {
+    _retry?.cancel();
+    _retries = 0;
     await _events?.cancel();
     _events = null;
     _player?.close();
@@ -765,16 +838,37 @@ class WatchTogetherController extends Notifier<WatchTogetherState> {
 
   void _disconnected() {
     if (!ref.mounted || !state.joined) return;
+    if (_retries == 0) _followAgain = state.following;
     state = WatchTogetherState(host: state.host, join: state.join, following: false, connected: false, control: state.control);
+    final port = _port, join = state.join;
+    final delays = ref.read(watchTogetherReconnectDelaysProvider);
+    if (port == null || join == null || !join.watchTogether || _retries >= delays.length) return;
+    _events = null;
+    _retry?.cancel();
+    _retry = Timer(delays[_retries++], () {
+      if (!ref.mounted || state.join != join || state.connected) return;
+      _listen(port, join);
+    });
   }
 
   void _disposeController() {
+    _retry?.cancel();
     unawaited(_events?.cancel());
     _player?.close();
     _tick?.cancel();
     _clockTimer?.cancel();
   }
 }
+
+/// The waits between tries to reach a lost Watch together host: about ten minutes in all (the
+/// host's phone may be locked a while; its share carries on when Dovo is open there again).
+final watchTogetherReconnectDelaysProvider = Provider<List<Duration>>((ref) => [
+      const Duration(seconds: 2),
+      const Duration(seconds: 3),
+      const Duration(seconds: 5),
+      for (var i = 0; i < 20; i++) const Duration(seconds: 10),
+      for (var i = 0; i < 20; i++) const Duration(seconds: 20),
+    ]);
 
 /// Watch together for this device (one joined share at a time).
 final watchTogetherProvider = NotifierProvider<WatchTogetherController, WatchTogetherState>(

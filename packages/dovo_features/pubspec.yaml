@@ -33,3 +33,4 @@ dependencies:
   # LNK-01: resume-frame file names (SHA-256 of the media's pathOrUri); already in the workspace
   # through dovo_data and dovo_library.
   crypto: ^3.0.3
+  path: ^1.9.0

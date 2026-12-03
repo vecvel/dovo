@@ -269,7 +269,12 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     unawaited(_brightness.restore());
     final state = ref.read(playerControllerProvider);
     final native = ref.read(playerNativeStateProvider);
-    final keepPlaying = state.isPlaying && _system.supportsBackgroundAudio && ref.read(playerBackgroundAudioProvider);
+    // Hosting Watch together keeps the video playing (and the share serving) even with background
+    // play off: the people watching follow this player.
+    final share = ref.read(wifiShareProvider);
+    final hosting = share.active && share.watchTogether;
+    final keepPlaying =
+        state.isPlaying && _system.supportsBackgroundAudio && (hosting || ref.read(playerBackgroundAudioProvider));
     _hidden = true;
     if (native.onAvPlayer) {
       _hideOnAvPlayer(state, native, keepPlaying: keepPlaying);

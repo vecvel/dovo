@@ -16,6 +16,7 @@ import 'package:dovo_features/flags.dart';
 import 'package:dovo_features/share.dart';
 import 'package:dovo_documents/dovo_documents.dart' show ViewerFile;
 import 'package:dovo_library/dovo_library.dart' show classify;
+import 'package:flutter/services.dart' show MethodChannel, MissingPluginException, PlatformException;
 import 'package:flutter_riverpod/misc.dart';
 
 import 'documents_wiring.dart' show documentTypeOf, openDocumentViewer;
@@ -105,6 +106,36 @@ class ChannelWifiSharePort implements WifiSharePort {
   @override
   Future<void> stop() => _channel.stopShare();
 
+  /// The share's Live Activity and pause note (ios/Runner/ShareStatusBridge.swift).
+  static const _status = MethodChannel('dovo/share_status');
+  StreamController<void>? _stops;
+
+  Future<void> _invokeStatus(String method, [Object? args]) async {
+    try {
+      await _status.invokeMethod<void>(method, args);
+    } on PlatformException {
+      // The share goes on without its Live Activity.
+    } on MissingPluginException {
+      // Not on this platform.
+    }
+  }
+
+  @override
+  Future<void> showStatus({required String title, required int viewers, required bool awake}) =>
+      _invokeStatus('show', {'title': title, 'viewers': viewers, 'awake': awake});
+
+  @override
+  Future<void> hideStatus() => _invokeStatus('hide');
+
+  @override
+  Stream<void> get stopRequests {
+    final stops = _stops ??= StreamController<void>.broadcast();
+    _status.setMethodCallHandler((call) async {
+      if (call.method == 'stop') stops.add(null);
+    });
+    return stops.stream;
+  }
+
   @override
   Future<void> updatePlayback({required bool playing, required Duration position, required double rate}) =>
       _channel.updatePlayback(playing: playing, positionMs: position.inMilliseconds, rate: rate);
@@ -144,7 +175,10 @@ class ChannelWifiSharePort implements WifiSharePort {
       if (response.statusCode != 200) return;
       String? event;
       final data = StringBuffer();
-      await for (final line in response.transform(utf8.decoder).transform(const LineSplitter())) {
+      // The host sends a keep-alive every 5 s: three missed mean its phone stopped answering (it
+      // left Dovo or the Wi-Fi without closing the connection).
+      final lines = response.transform(utf8.decoder).transform(const LineSplitter()).timeout(const Duration(seconds: 15));
+      await for (final line in lines) {
         if (line.isEmpty) {
           if (event == 'state' && data.isNotEmpty) {
             final decoded = jsonDecode(data.toString());

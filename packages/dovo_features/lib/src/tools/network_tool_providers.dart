@@ -192,12 +192,11 @@ class FallbackSpeedTestService extends SpeedTestService {
   FallbackSpeedTestService({
     required Future<ProviderHealthStore> Function() health,
     super.config,
-    HttpClient Function()? clientFactory,
+    super.clientFactory,
     SpeedTestCoordinatorFactory? coordinator,
   })  : _health = health,
         _coordinator = coordinator,
-        _fallbackClientFactory = clientFactory,
-        super(clientFactory: clientFactory);
+        _fallbackClientFactory = clientFactory;
 
   final Future<ProviderHealthStore> Function() _health;
   final SpeedTestCoordinatorFactory? _coordinator;

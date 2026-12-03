@@ -105,6 +105,10 @@ Future<bool> runFileAction(BuildContext context, WidgetRef ref, FileAction actio
             return false;
           }
           files = ready;
+          if (!context.mounted) {
+            await _deleteQuietly(temp);
+            return false;
+          }
         }
         try {
           return await _out(context, port, action, files, anchor);

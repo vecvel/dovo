@@ -292,7 +292,7 @@ class RecentFilesSection extends ConsumerWidget {
             label: 'Clear',
             size: DovoButtonSize.sm,
             semanticLabel: 'Clear recents',
-            onPressed: organiser == null ? null : organiser.clearRecents,
+            onPressed: organiser?.clearRecents,
           ),
         ),
         // One grouped card with separators, like the Home's other lists.
