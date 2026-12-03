@@ -18,6 +18,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import '../../../app/editor_messages.dart';
 import '../../../app/editor_providers.dart';
 import '../../../app/strings/captions_strings.dart';
+import '../flow_text.dart';
 import 'auto_captions_controller.dart';
 import 'captions_progress_panel.dart';
 import 'language_picker.dart';
@@ -199,7 +200,7 @@ class _Checking extends StatelessWidget {
           children: [
             const DovoSpinner(size: 20, semanticLabel: CaptionsStrings.checking),
             const SizedBox(width: DovoSpacing.md),
-            Flexible(child: Text(CaptionsStrings.checking, style: CaptionsText.secondary)),
+            Flexible(child: Text(CaptionsStrings.checking, style: FlowText.secondary)),
           ],
         ),
       );
@@ -220,9 +221,9 @@ class _Message extends StatelessWidget {
         children: [
           Align(alignment: AlignmentDirectional.centerStart, child: DovoIconTile(icon, size: 40, color: iconColor)),
           const SizedBox(height: DovoSpacing.sm),
-          Semantics(header: true, child: Text(copy.title, key: const ValueKey('captions-message-title'), style: CaptionsText.headline)),
+          Semantics(header: true, child: Text(copy.title, key: const ValueKey('captions-message-title'), style: FlowText.headline)),
           const SizedBox(height: DovoSpacing.xs),
-          Text(copy.message, key: const ValueKey('captions-message-body'), style: CaptionsText.body),
+          Text(copy.message, key: const ValueKey('captions-message-body'), style: FlowText.body),
           const SizedBox(height: DovoSpacing.lg),
           DovoButtonBar(children: actions),
         ],
@@ -320,9 +321,9 @@ class _NeedsLanguageView extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Semantics(header: true, child: Text(CaptionsStrings.whichLanguage, style: CaptionsText.headline)),
+          Semantics(header: true, child: Text(CaptionsStrings.whichLanguage, style: FlowText.headline)),
           const SizedBox(height: DovoSpacing.xs),
-          Text(CaptionsStrings.notSure, style: CaptionsText.secondary),
+          Text(CaptionsStrings.notSure, style: FlowText.secondary),
           const SizedBox(height: DovoSpacing.md),
           DovoChipGroup(
             children: [
@@ -469,7 +470,7 @@ class _ConfigureView extends StatelessWidget {
           children: [
             const DovoIcon(DovoIcons.lock, size: 16, color: DovoColors.textSecondary),
             const SizedBox(width: DovoSpacing.sm),
-            Expanded(child: Text(CaptionsStrings.onDeviceNote, key: const ValueKey('captions-note'), style: CaptionsText.caption)),
+            Expanded(child: Text(CaptionsStrings.onDeviceNote, key: const ValueKey('captions-note'), style: FlowText.caption)),
           ],
         ),
         const SizedBox(height: DovoSpacing.lg),
@@ -560,6 +561,6 @@ class _Label extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(top: DovoSpacing.md, bottom: DovoSpacing.xs),
-        child: Text(text, style: CaptionsText.section),
+        child: Text(text, style: FlowText.section),
       );
 }

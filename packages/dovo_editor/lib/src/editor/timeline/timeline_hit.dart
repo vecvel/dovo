@@ -301,6 +301,24 @@ class TimelineCanvasGeometry {
     return Rect.fromLTRB(viewport.xOf(item.start), top, viewport.xOf(item.end), bottom);
   }
 
+  /// Ids of the items on unlocked lanes whose bodies overlap [rect] (a marquee).
+  List<ItemId> itemsIn(Rect rect) {
+    final ids = <ItemId>[];
+    final from = viewport.timeAt(rect.left), to = viewport.timeAt(rect.right);
+    for (var li = 0; li < snapshot.lanes.length; li++) {
+      final lane = snapshot.lanes[li];
+      if (lane.locked) continue;
+      final top = laneTop(li);
+      if (top > rect.bottom || top + stack.heights[li] < rect.top) continue;
+      for (var i = lane.firstItemEndingAfter(from); i < lane.items.length; i++) {
+        final item = lane.items[i];
+        if (item.start >= to) break;
+        if (itemRect(li, item).overlaps(rect)) ids.add(item.id);
+      }
+    }
+    return ids;
+  }
+
   /// The drawn trim handle of [edge] of an item with body [body]: a 12 px bar inside the edge, or
   /// outside it when the body is narrower than three handles.
   static Rect trimHandleRect(Rect body, TrimEdge edge) {

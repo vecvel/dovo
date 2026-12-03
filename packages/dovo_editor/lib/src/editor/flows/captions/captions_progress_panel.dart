@@ -11,24 +11,7 @@ import 'package:dovo_ai/transcription.dart' show ModelDownloadProgress, PauseRea
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../../app/strings/captions_strings.dart';
-
-/// Text styles of the Auto captions flow (Figtree only, ARCH §1.3).
-abstract final class CaptionsText {
-  /// Section label.
-  static final TextStyle section = DovoTextStyles.label.copyWith(fontFamily: DovoFonts.family, color: DovoColors.textSecondary);
-
-  /// Body.
-  static final TextStyle body = DovoTextStyles.body.copyWith(fontFamily: DovoFonts.family);
-
-  /// Secondary body.
-  static final TextStyle secondary = DovoTextStyles.bodySecondary.copyWith(fontFamily: DovoFonts.family);
-
-  /// Caption.
-  static final TextStyle caption = DovoTextStyles.caption.copyWith(fontFamily: DovoFonts.family, height: 1.35);
-
-  /// Headline.
-  static final TextStyle headline = DovoTextStyles.headline.copyWith(fontFamily: DovoFonts.family);
-}
+import '../flow_text.dart';
 
 /// Download or job progress with Cancel (and Hide for a job).
 class CaptionsProgressPanel extends StatelessWidget {
@@ -100,16 +83,16 @@ class CaptionsProgressPanel extends StatelessWidget {
       Text(
         p == null ? (resumed ? CaptionsStrings.resumingDownload : CaptionsStrings.preparingDownload) : CaptionsStrings.downloadLine(p, resumed: resumed),
         key: const ValueKey('captions-download-line'),
-        style: CaptionsText.body,
+        style: FlowText.body,
       ),
       const SizedBox(height: DovoSpacing.sm),
       DovoProgressBar(value: fraction, semanticLabel: CaptionsStrings.downloadingLabel),
       if (p != null && p.bytesPerSecond > 0) ...[
         const SizedBox(height: DovoSpacing.xs),
-        Text(CaptionsStrings.rate(p.bytesPerSecond), style: CaptionsText.caption),
+        Text(CaptionsStrings.rate(p.bytesPerSecond), style: FlowText.caption),
       ],
       const SizedBox(height: DovoSpacing.sm),
-      Text(CaptionsStrings.downloadContinues, style: CaptionsText.secondary),
+      Text(CaptionsStrings.downloadContinues, style: FlowText.secondary),
     ];
   }
 
@@ -119,7 +102,7 @@ class CaptionsProgressPanel extends StatelessWidget {
     final line = p == null ? CaptionsStrings.phaseLine(const TranscriptionProgress(phase: TranscriptionPhase.preparing, fraction: 0)) : CaptionsStrings.phaseLine(p);
     final partial = p?.partialText;
     return [
-      Text(line, key: const ValueKey('captions-phase-line'), style: CaptionsText.body),
+      Text(line, key: const ValueKey('captions-phase-line'), style: FlowText.body),
       if (waitingForExport || paused != null) ...[
         const SizedBox(height: DovoSpacing.xs),
         Row(
@@ -130,7 +113,7 @@ class CaptionsProgressPanel extends StatelessWidget {
             Expanded(
               child: Text(
                 CaptionsStrings.pausedLine(paused ?? PauseReason.waitingForExport),
-                style: CaptionsText.secondary,
+                style: FlowText.secondary,
               ),
             ),
           ],
@@ -151,12 +134,12 @@ class CaptionsProgressPanel extends StatelessWidget {
             key: const ValueKey('captions-partial'),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: CaptionsText.secondary.copyWith(fontStyle: FontStyle.italic),
+            style: FlowText.secondary.copyWith(fontStyle: FontStyle.italic),
           ),
         ),
       ],
       const SizedBox(height: DovoSpacing.sm),
-      Text(CaptionsStrings.keepsRunning, style: CaptionsText.caption.copyWith(color: DovoColors.textSecondary)),
+      Text(CaptionsStrings.keepsRunning, style: FlowText.caption.copyWith(color: DovoColors.textSecondary)),
     ];
   }
 }
