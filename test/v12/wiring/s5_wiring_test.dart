@@ -218,6 +218,10 @@ final class _App {
   }
 }
 
+
+/// The page's own (vertical) scroll view; choice tabs inside it may scroll sideways.
+final _pageScroll = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).last;
+
 void main() {
   tearDown(_resetFlags);
 
@@ -397,12 +401,12 @@ void main() {
         expect(app.location, editorSettingsLocation);
         expect(find.byType(CaptionsSettingsSection), findsOneWidget);
         final fonts = find.byKey(FontsSettingsSection.sectionKey);
-        await tester.scrollUntilVisible(fonts, 300, scrollable: find.byType(Scrollable).last);
+        await tester.scrollUntilVisible(fonts, 300, scrollable: _pageScroll);
         expect(fonts, findsOneWidget);
         // The note sits under the section's header; scroll on to it (lists stop flat at their ends,
         // so the header showing does not mean the rows under it are built yet).
         final empty = find.byKey(FontsSettingsSection.emptyKey);
-        await tester.scrollUntilVisible(empty, 120, scrollable: find.byType(Scrollable).last);
+        await tester.scrollUntilVisible(empty, 120, scrollable: _pageScroll);
         expect(find.byKey(FontsSettingsSection.importKey), findsOneWidget, reason: 'the engine picker and the library are wired');
         expect(empty, findsOneWidget);
         expect(tester.takeException(), isNull);

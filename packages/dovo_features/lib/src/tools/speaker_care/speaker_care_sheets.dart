@@ -715,14 +715,11 @@ class _ToneSheetState extends ConsumerState<ToneSheet> {
           onChanged: (position) => _tune(toneHz(position)),
         ),
         const SizedBox(height: DovoSpacing.sm),
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: DovoSpacing.sm,
-          runSpacing: DovoSpacing.sm,
-          children: [
-            for (final preset in ToneSheet.presets)
-              DovoChoiceChip(label: formatToneHz(preset), selected: (_hz - preset).abs() < 0.5, onTap: () => _tune(preset)),
-          ],
+        DovoSegmentedControl<double>(
+          // No tab is chosen while the slider is between the presets.
+          value: ToneSheet.presets.firstWhere((preset) => (_hz - preset).abs() < 0.5, orElse: () => -1),
+          options: [for (final preset in ToneSheet.presets) DovoOption(value: preset, label: formatToneHz(preset))],
+          onChanged: _tune,
         ),
         const SizedBox(height: DovoSpacing.lg),
         const CareVolumeRow(),

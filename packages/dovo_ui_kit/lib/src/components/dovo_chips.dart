@@ -180,8 +180,8 @@ class DovoChipGroup extends StatelessWidget {
 }
 
 /// Equal-width text tabs, the chosen one white with a brand-red underline. When the option icons
-/// would not fit the tabs drop them, and when even a bare label would not fit it falls back to
-/// wrapping [DovoChoiceChip]s.
+/// would not fit the tabs drop them, and when even a bare label would not fit the tabs take their
+/// labels' own widths in a row that scrolls sideways (the chosen one scrolled into view).
 class DovoSegmentedControl<T> extends StatelessWidget {
   const DovoSegmentedControl({
     super.key,
@@ -227,30 +227,17 @@ class DovoSegmentedControl<T> extends StatelessWidget {
       builder: (context, constraints) {
         final width = constraints.maxWidth;
         final segment = width.isFinite ? (width - _inset * 2) / options.length : 0.0;
-        if (!width.isFinite || segment < bare) return _buildChips();
+        if (!width.isFinite || segment < bare) return _ScrollingTabs<T>(control: this);
         return _buildSegments(context, width, segment, icons: segment >= needed);
       },
-    );
-  }
-
-  Widget _buildChips() {
-    return DovoChipGroup(
-      children: [
-        for (final option in options)
-          DovoChoiceChip(
-            label: option.label,
-            icon: option.icon,
-            selected: option.value == value,
-            enabled: enabled && option.enabled,
-            onTap: () => onChanged(option.value),
-          ),
-      ],
     );
   }
 
   /// The underline under the chosen label: its thickness and how far above the control's bottom.
   static const double _underline = 2;
   static const double _underlineGap = 6;
+  static const BoxDecoration _underlineDecoration =
+      BoxDecoration(color: DovoColors.primary, borderRadius: BorderRadius.all(Radius.circular(1)));
 
   /// How big the label of [option] is drawn: its width (with its icon when shown), for the
   /// underline, and its line height.
@@ -294,10 +281,7 @@ class DovoSegmentedControl<T> extends StatelessWidget {
                     bottom: _underlineGap,
                     width: line,
                     height: _underline,
-                    child: const DecoratedBox(
-                      decoration:
-                          BoxDecoration(color: DovoColors.primary, borderRadius: BorderRadius.all(Radius.circular(1))),
-                    ),
+                    child: const DecoratedBox(decoration: _underlineDecoration),
                   ),
                 Row(
                   children: [
@@ -313,6 +297,99 @@ class DovoSegmentedControl<T> extends StatelessWidget {
                       ),
                   ],
                 ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The tabs too narrow to share the width equally: each as wide as its label, in a row that
+/// scrolls sideways, the chosen one underlined and scrolled into view when it is hidden.
+class _ScrollingTabs<T> extends StatefulWidget {
+  const _ScrollingTabs({super.key, required this.control});
+
+  final DovoSegmentedControl<T> control;
+
+  @override
+  State<_ScrollingTabs<T>> createState() => _ScrollingTabsState<T>();
+}
+
+class _ScrollingTabsState<T> extends State<_ScrollingTabs<T>> {
+  final _scroll = ScrollController();
+  Object? _revealed = const Object();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// Scrolls this row only (never the page around it) just far enough to show the tab from
+  /// [start] to [end]; nothing moves when it shows already, so the first tabs stay in view.
+  void _reveal(Object? value, double start, double end) {
+    if (value == _revealed) return;
+    _revealed = value;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final position = _scroll.position;
+      final view = position.viewportDimension;
+      final offset = position.pixels;
+      final target = start < offset ? start : (end > offset + view ? end - view : offset);
+      if (target != offset) _scroll.jumpTo(target.clamp(position.minScrollExtent, position.maxScrollExtent));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final control = widget.control;
+    final options = control.options;
+    final index = options.indexWhere((o) => o.value == control.value);
+    final height = context.isTouchPlatform ? DovoSpacing.minTapTarget : 36.0;
+    final sizes = [for (final option in options) control._labelSize(context, option, icons: false)];
+    final widths = [for (final size in sizes) size.width.ceilToDouble() + DovoSegmentedControl._hPad * 2];
+    if (index >= 0) {
+      final start = widths.take(index).fold(0.0, (a, b) => a + b);
+      _reveal(control.value, start, start + widths[index]);
+    }
+    return DovoTopInset(
+      inset: (height - sizes.first.height) / 2,
+      child: dovoDimmed(
+        control.enabled,
+        SizedBox(
+          height: height,
+          child: SingleChildScrollView(
+            controller: _scroll,
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (var i = 0; i < options.length; i++)
+                  SizedBox(
+                    width: widths[i],
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: _Segment(
+                            option: options[i],
+                            showIcon: false,
+                            selected: i == index,
+                            foreground: i == index ? DovoColors.textPrimary : DovoColors.textSecondary,
+                            onTap: control.enabled && options[i].enabled ? () => control.onChanged(options[i].value) : null,
+                          ),
+                        ),
+                        if (i == index)
+                          const Positioned(
+                            left: DovoSegmentedControl._hPad,
+                            right: DovoSegmentedControl._hPad,
+                            bottom: DovoSegmentedControl._underlineGap,
+                            height: DovoSegmentedControl._underline,
+                            child: DecoratedBox(decoration: DovoSegmentedControl._underlineDecoration),
+                          ),
+                      ],
+                    ),
+                  ),
               ],
             ),
           ),
