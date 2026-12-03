@@ -76,6 +76,19 @@ class SessionRepository {
     return moved;
   }
 
+  /// Removes every per-file value (resume point, delays, colours, aspect ratio and zoom) of the
+  /// media ids [forget] matches (their files were deleted). Returns how many values went.
+  Future<int> forgetMediaWhere(bool Function(String mediaId) forget) async {
+    var removed = 0;
+    for (final key in _prefs.getKeys().toList()) {
+      final prefix = _perFilePrefixes.where(key.startsWith).firstOrNull;
+      if (prefix == null || !forget(key.substring(prefix.length))) continue;
+      await _prefs.remove(key);
+      removed++;
+    }
+    return removed;
+  }
+
   /// Minimum watched time before recording a resume point.
   static const Duration minResumePosition = Duration(seconds: 1);
 

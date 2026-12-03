@@ -60,7 +60,11 @@ class _DovoAppState extends ConsumerState<DovoApp> {
       }
       _wasPipOutsidePlayer = snapshot.pipActive;
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkInitialMedia());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_checkInitialMedia());
+      // Links to files that were deleted while Dovo was closed go (one batched stat, off the UI).
+      unawaited(ref.read(libraryControllerProvider.notifier).forgetMissingFiles());
+    });
   }
 
   @override

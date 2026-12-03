@@ -4,6 +4,7 @@ import 'package:dovo_library/dovo_library.dart';
 import 'package:path/path.dart' as p;
 
 import '../../tools/media_tool_format.dart' show fileNameOf;
+import '../media_links.dart' show libraryEntryIdOfPath;
 
 // Note: photoMimeTypeOf is used by [mediaItemOfEntry] in sibling files; keep mediaItemOfEntry in
 // library_entry_media_item.dart independent of photo_viewer_entry.dart where not needed.
@@ -62,8 +63,7 @@ FileEntry? resolveFileEntryForMedia(LibraryStore? store, LibraryRepository? repo
     final id = recorded == null ? null : EntryId.tryParse(recorded);
     return id == null ? null : store.reader.entry(id);
   }
-  final parentName = p.basename(p.dirname(media.pathOrUri));
-  final id = EntryId.tryParse(parentName);
+  final id = libraryEntryIdOfPath(media.pathOrUri);
   if (id == null) return null;
   return store.reader.entry(id);
 }

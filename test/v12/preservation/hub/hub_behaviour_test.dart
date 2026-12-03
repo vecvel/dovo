@@ -181,8 +181,8 @@ void main() {
       final screen = find.byKey(homeDestinationScreenKey(HomeDestination.continueWatching));
       expect(screen, findsOneWidget);
       final screenScroll = find.descendant(of: screen, matching: find.byType(Scrollable)).first;
-      await tester.scrollUntilVisible(find.text('File not found'), 300, scrollable: screenScroll);
-      expect(find.text('File not found'), findsOneWidget);
+      await tester.scrollUntilVisible(find.textContaining('Missing Movie'), 300, scrollable: screenScroll);
+      expect(find.textContaining('Missing Movie'), findsOneWidget);
       await tester.drag(screenScroll, const Offset(0, 800));
       await tester.pumpAndSettle();
       await tester.tap(find.descendant(of: screen, matching: find.tooltip('Back')));
