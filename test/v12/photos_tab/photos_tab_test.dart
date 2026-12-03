@@ -501,6 +501,7 @@ void main() {
     expect(find.byKey(const ValueKey('photos-empty')), findsOneWidget);
     expect(find.text('No photos yet'), findsOneWidget);
     expect(find.byType(SliverGrid), findsNothing);
+    expect(find.byType(PhotoZoomPill), findsNothing, reason: 'nothing to zoom');
     // The card sits in the page gutter, like every tab's empty card.
     final width = tester.getSize(find.byType(PhotosTab)).width;
     final gutter = DovoSpacing.pageInsets(width).left;

@@ -360,8 +360,10 @@ class _PhotosTabState extends ConsumerState<PhotosTab> {
                 child: grid,
               ),
             ),
-            // The zoom pill floats over the grid at the bottom right and stays put while it scrolls.
-            PositionedDirectional(
+            // The zoom pill floats over the grid at the bottom right and stays put while it scrolls;
+            // with no photos there is nothing to zoom, so it is hidden.
+            if (!model.isEmpty)
+              PositionedDirectional(
               end: photoZoomPillMargin,
               bottom: bottomInset + photoZoomPillMargin,
               child: PhotoZoomPill(density: density, onChanged: (level) => _changeDensity(level - density)),
