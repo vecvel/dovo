@@ -561,7 +561,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
       if (empty)
         const Padding(
           key: ValueKey('home-empty-state'),
-          padding: EdgeInsets.only(top: DovoSpacing.xl),
+          padding: EdgeInsets.zero,
           child: LibraryEmptyCard(kind: LibraryEmptyKind.home),
         ),
       if (_recentSection(state.recent) case final recent?) recent,

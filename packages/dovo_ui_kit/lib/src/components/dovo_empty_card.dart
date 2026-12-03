@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../theme/dovo_depth.dart';
 import '../theme/dovo_theme.dart';
 import '../theme/dovo_tokens.dart';
 
@@ -24,8 +23,8 @@ enum DovoEmptyArtKind {
   edit,
 }
 
-/// The one empty-state card of the tab roots: an illustration in the tab glyphs' gradient style,
-/// a title, a message and the tab's own buttons (the first one primary).
+/// The one empty state of the tab roots: an illustration in the brand gradient, a title, a message
+/// and the tab's own buttons (the first one primary), straight on the page.
 class DovoEmptyCard extends StatelessWidget {
   const DovoEmptyCard({
     super.key,
@@ -49,10 +48,10 @@ class DovoEmptyCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Straight on the page, no card or border (owner 2026-12-03): the empty state is the page.
     return Container(
       width: double.infinity,
-      decoration: DovoDepth.card(),
-      padding: const EdgeInsets.fromLTRB(DovoSpacing.lg, DovoSpacing.xl, DovoSpacing.lg, DovoSpacing.lg),
+      padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.lg, vertical: DovoSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

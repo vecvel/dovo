@@ -113,12 +113,14 @@ void main() {
       Future<List<int>> at(ui.Image image, Offset grid) => _pixelAt(tester, image, grid, size);
 
       final library = await _capture(tester, DovoTabGlyph.library(selected: selected), size);
-      expect(ink(await at(library, const Offset(5, 12))), isTrue, reason: 'line, selected: $selected');
-      expect(ink(await at(library, const Offset(9.5, 12))), isTrue, reason: 'line, selected: $selected');
+      // The squares are solid in both states, with a gap between them.
+      expect(ink(await at(library, const Offset(7.4, 7.4))), isTrue, reason: 'top square, selected: $selected');
+      expect(ink(await at(library, const Offset(7.4, 16.6))), isTrue, reason: 'bottom square, selected: $selected');
+      expect(clear(await at(library, const Offset(7.4, 12))), isTrue, reason: 'between the squares');
       expect(ink(await at(library, const Offset(14, 12))), isTrue, reason: 'book edge, selected: $selected');
       final inside = await at(library, const Offset(16.8, 13));
       expect(selected ? isWhite(inside) : clear(inside), isTrue, reason: 'book inside, selected: $selected');
-      expect(clear(await at(library, const Offset(7.2, 12))), isTrue, reason: 'between the lines');
+      expect(clear(await at(library, const Offset(12.7, 12))), isTrue, reason: 'between the squares and the book');
 
       final edit = await _capture(tester, DovoTabGlyph.edit(selected: selected), size);
       expect(ink(await at(edit, const Offset(3, 12))), isTrue, reason: 'page edge, selected: $selected');

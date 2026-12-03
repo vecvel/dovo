@@ -8,7 +8,7 @@ import '../theme/dovo_theme.dart';
 /// (24 pt grid, 1.8 rounded stroke) inside one 18 pt square, grey outlines when idle and filled
 /// white when selected.
 enum DovoTabGlyphKind {
-  /// Two lines and a book with a slanted top: the Library tab.
+  /// Two solid squares in a column beside a book with a slanted top: the Library tab.
   library,
 
   /// A page with a pen in its cut-off corner: the Edit tab.
@@ -26,7 +26,7 @@ enum DovoTabGlyphKind {
 class DovoTabGlyph extends StatelessWidget {
   const DovoTabGlyph(this.kind, {super.key, this.size, this.selected = false, this.semanticLabel});
 
-  /// The Library tab's lines and book.
+  /// The Library tab's squares and book.
   const DovoTabGlyph.library({super.key, this.size, this.selected = false, this.semanticLabel})
       : kind = DovoTabGlyphKind.library;
 
@@ -71,15 +71,11 @@ class DovoTabGlyphPainter extends CustomPainter {
   /// The outline's width, as [DovoIcons] draw.
   static const double strokeWidth = 1.8;
 
-  /// The Library lines' width when selected (a little bolder, like the filled book).
-  static const double selectedLineWidth = 2.4;
-
-  /// The Library's two upright lines.
-  static Path get libraryLines => Path()
-    ..moveTo(5, 4.2)
-    ..lineTo(5, 19.8)
-    ..moveTo(9.5, 4.2)
-    ..lineTo(9.5, 19.8);
+  /// The Library's two squares, one above the other; solid in both states (owner 2026-12-03).
+  static final List<RRect> librarySquares = [
+    RRect.fromLTRBR(3.4, 3.4, 11.4, 11.4, const Radius.circular(2.2)),
+    RRect.fromLTRBR(3.4, 12.6, 11.4, 20.6, const Radius.circular(2.2)),
+  ];
 
   /// The Library's book, its top slanting down to the right.
   static Path get libraryBook => Path()
@@ -157,7 +153,9 @@ class DovoTabGlyphPainter extends CustomPainter {
 
     switch (kind) {
       case DovoTabGlyphKind.library:
-        canvas.drawPath(libraryLines, stroke(selected ? selectedLineWidth : strokeWidth));
+        for (final square in librarySquares) {
+          canvas.drawRRect(square, fill);
+        }
         if (selected) canvas.drawPath(libraryBook, fill);
         canvas.drawPath(libraryBook, stroke());
       case DovoTabGlyphKind.edit:
