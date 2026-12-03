@@ -1,0 +1,15 @@
+name: dovo_library
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.0
+  dovo_ui_kit:
+    path: ../dovo_ui_kit
+  meta: ^1.11.0
+  dovo_data:
+    path: ../dovo_data
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  dovo_features:
+    path: ../dovo_features

@@ -15,12 +15,12 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dovo/app.dart';
-import 'package:dovo_data/dovo_data.dart' show LibraryStorage;
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/data.dart' show LibraryStorage;
+import 'package:dovo_data/domain.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/links.dart';
 import 'package:dovo_features/src/library/photo_viewer/photo_viewer_screen.dart';
-import 'package:dovo_library/dovo_library.dart' show DocumentKind;
+import 'package:dovo_library/core.dart' show DocumentKind;
 import 'package:dovo_platform/dovo_platform.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

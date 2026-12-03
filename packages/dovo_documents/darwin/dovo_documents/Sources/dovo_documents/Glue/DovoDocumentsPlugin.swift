@@ -1,0 +1,1 @@
+../../../../Classes/Glue/DovoDocumentsPlugin.swift

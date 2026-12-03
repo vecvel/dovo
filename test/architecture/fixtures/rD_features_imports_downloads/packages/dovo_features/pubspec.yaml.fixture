@@ -2,5 +2,5 @@ name: dovo_features
 dependencies:
   flutter:
     sdk: flutter
-  dovo_downloads:
-    path: ../dovo_downloads
+  dovo_library:
+    path: ../dovo_library

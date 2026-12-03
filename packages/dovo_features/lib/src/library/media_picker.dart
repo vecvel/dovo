@@ -1,6 +1,6 @@
 import 'package:flutter/foundation.dart';
-import 'package:dovo_data/dovo_data.dart';
-import 'package:dovo_domain/dovo_domain.dart';
+import 'package:dovo_data/data.dart';
+import 'package:dovo_data/domain.dart';
 import 'package:dovo_platform/dovo_platform.dart';
 
 /// A picker failure other than the user cancelling; [message] is safe to show to the user.

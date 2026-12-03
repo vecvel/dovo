@@ -25,7 +25,7 @@ import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:dovo_domain/dovo_domain.dart' show Chapter;
+import 'package:dovo_data/domain.dart' show Chapter;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show PreviewQuality;
 import 'package:dovo_features/orientation.dart';

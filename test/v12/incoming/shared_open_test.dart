@@ -4,7 +4,7 @@
 // `dovo://open-shared?batch=<id>&mode=view`: shown, never imported.
 
 import 'package:dovo/wiring/shared_open_wiring.dart';
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 FileEntry _entry(int n, String name) => FileEntry(

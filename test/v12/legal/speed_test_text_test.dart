@@ -12,8 +12,8 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:dovo_data/dovo_data.dart';
-import 'package:dovo_data/src/network/speed/mlab_locate.dart';
+import 'package:dovo_data/data.dart';
+import 'package:dovo_data/src/data/network/speed/mlab_locate.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/more/about/legal_texts.dart';
 

@@ -1,0 +1,19 @@
+name: dovo_documents
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.0
+  dovo_features:
+    path: ../dovo_features
+  dovo_search:
+    path: ../dovo_search
+  dovo_library:
+    path: ../dovo_library
+  dovo_ui_kit:
+    path: ../dovo_ui_kit
+dev_dependencies:
+  dovo_editor:
+    path: ../dovo_editor
+  flutter_test:
+    sdk: flutter
+  pigeon: ^29.0.0

@@ -22,7 +22,7 @@ import 'dart:ui' as ui;
 
 import 'package:dovo_features/src/library/thumbs/thumb_key.dart';
 import 'package:dovo_features/src/library/thumbs/thumbnail_service.dart';
-import 'package:dovo_library_native/dovo_library_native.dart';
+import 'package:dovo_library/native.dart';
 import 'package:flutter/widgets.dart';
 
 Future<String> _writeSource(Directory dir) async {

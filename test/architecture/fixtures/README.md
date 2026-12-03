@@ -4,14 +4,21 @@ Fixture trees for `test/architecture/dependency_rules_test.dart`. Each directory
 layout (`packages/<name>/pubspec.yaml`, `packages/<name>/lib/...`) with a `.fixture` suffix on
 every file, so neither pub nor the analyzer treats them as real packages or sources. The AI layer
 is one package, `packages/dovo_ai`, whose folders (`lib/src/providers/`, `test/providers/`, …) are
-checked as the packages they were (`dovo_ai_providers`, …); rule `A` checks its manifest. The test runs
+checked as the packages they were (`dovo_ai_providers`, …); rule `A` checks its manifest. Likewise
+`packages/dovo_documents` holds the viewers (`lib/src/viewers/`, checked as `dovo_documents_viewers`)
+and the PDF plugin (`lib/src/pdf/`, `darwin/`, `android/`, checked as `dovo_pdf`); rule `P` checks its
+manifest. `packages/dovo_data` holds the former `dovo_data` (`lib/src/data/`, seen as `dovo_data_core`),
+`dovo_domain` and `dovo_sqlite` folders the same way; rule `B` checks its manifest and keeps the domain
+and sqlite folders pure. The Files & Media Home is one package too, `packages/dovo_library` (folders
+`core`, `native`, `downloads`, `search`, checked as `dovo_library_core`, `dovo_library_native`,
+`dovo_downloads`, `dovo_search`); rule `L` checks its manifest. The test runs
 every rule (ARCH §4.2 rules 1–7, the 1.2.0 AI rules 9–12, 14 and 15 added by AIS-01, and the
 ARCH §1.3 Material rule `M`) against each tree and expects
 exactly the rule ids listed in `fixtureExpectations`.
 
 | Fixture | Fires | Proves |
 |---|---|---|
-| `ok_wrappers_and_barrels` | nothing | kit wrappers (`DovoTextField`, `DovoIconButton`), forbidden names in comments/strings, `switch`, `dart:io` under `lib/src/store/` and in `test/`, nested `example/` packages and the three allowed `dovo_features` entry points all pass |
+| `ok_wrappers_and_barrels` | nothing | kit wrappers (`DovoTextField`, `DovoIconButton`), forbidden names in comments/strings, `switch`, `dart:io` under `lib/src/store/` and in `test/`, nested `example/` packages, the three allowed `dovo_features` entry points and the planned `dovo_data` manifest and folder imports all pass |
 | `m_unlisted_file_not_scanned` | nothing | the Material scan covers only the editor-touched file list |
 | `r1_features_depends_on_editor` | 1 | `dovo_features` listing an editor package in `dependencies` |
 | `r1_features_dev_dependency_and_override` | 1 (×2) | the same in `dev_dependencies` and `dependency_overrides` |
@@ -34,14 +41,20 @@ exactly the rule ids listed in `fixtureExpectations`.
 | `m_features_material_in_interpolation` | M | a forbidden name inside `${…}` string interpolation is code |
 | `ok_ai_packages_clean` | nothing | 1.2.0 (AIS-01): the planned AI manifests and imports, `HttpClient()` only in `http_transport.dart`, `HttpClient` in comments/strings/types, literal logs, `math.log`/`ledger.log`, and tests (not scanned by 14/15) all pass |
 | `rA_ai_depends_on_engine_editor_and_keys` | A (×4) | `dovo_ai` listing `http`, `dovo_editor`, the engine API and the key store |
+| `rB_data_depends_on_ui_and_impure_folders` | B (×6) | `dovo_data` listing `dovo_ui_kit` and a `dovo_*` dev dependency; its domain folder importing Flutter and the data folder; its sqlite folder importing `meta`; a sqlite test on `flutter_test` |
 | `r9_providers_imports_flutter_and_dovo` | 9 (×3) | `package:flutter`, a `dovo_*` package and a third-party package imported by the providers |
 | `r10_studio_widget_code` | 10 (×2) | a widgets import and a widget class in AI Studio |
 | `r11_secure_keys_depends_on_dovo` | 11 (×2) | the key store depending on and importing a `dovo_*` package |
 | `r11_features_imports_secure_keys` | 11 (×2) | a package other than the app root depending on and importing the key store |
 | `r12_editor_imports_native_plugins` | 12 (×3) | `dovo_editor` depending on the key store and diarization and importing face tracking |
+| `rP_documents_depends_on_features_and_editor` | P (×4) | `dovo_documents` listing `http`, `dovo_features`, `dovo_search` and a `dovo_editor` dev dependency |
 | `r14_http_client_outside_transport` | 14 (×3) | `HttpClient()`, `new HttpClient()` and `HttpClient.new` outside the transport |
 | `r15_key_in_url` | 15 (×2) | `?key=` in a provider URL and in a tool comment |
 | `r15_logs_content` | 15 (×4) | logging an interpolated body, a response, a caption and a prompt |
+| `rD_downloads_depends_on_dovo` | D (×2) | the downloads folder importing `dovo_domain` and the library core folder |
+| `rD_features_imports_downloads` | D (×2) | `dovo_features` and another package importing the downloads (the app root and the folder's own tests pass) |
+| `rD_downloads_logs_link` | D (×2) | logging an interpolated URL in Dart and in the folder's Swift (literal logs pass) |
+| `rL_library_depends_on_network_and_ui` | L (×3) | `dovo_library` listing `http` and `dovo_ui_kit`, and a `dovo_features` dev dependency |
 
 Adding a fixture: create the directory, add it to `fixtureExpectations` (and to
 `fixtureViolationCounts` when the count matters), and add a row here.

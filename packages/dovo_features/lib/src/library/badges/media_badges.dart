@@ -6,7 +6,7 @@
 // derived from what the library already stores (MediaItem fields or an entry_meta row), so a grid
 // cell computes its badges with a few comparisons and never decodes anything.
 
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:flutter/foundation.dart';
 
 import '../library_format.dart';

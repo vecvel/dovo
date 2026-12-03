@@ -6,7 +6,7 @@
 // and runs before the wiring tickets land; a null callback hides its entry point (ARCH v1.2 §3,
 // "hidden, not disabled").
 
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:flutter/widgets.dart';
 
 /// The Home's optional entry points into the editor, projects and AI (all nullable).

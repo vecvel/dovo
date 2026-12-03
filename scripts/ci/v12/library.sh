@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # OWNER: INT-101
-# v12-dart CI job (BUILD_PLAN v1.2 INT-101; ARCH v1.2 §12): analyze (--fatal-infos) and test the pure
-# Dart 1.2.0 packages dovo_library and dovo_search, then the core photo, colour and beauty
+# v12-dart CI job (BUILD_PLAN v1.2 INT-101; ARCH v1.2 §12): analyze (--fatal-infos) and test
+# dovo_library (the Files & Media Home: library core, native, downloads and search; Dart side,
+# native tests run in the ios job and on the Android lane), then the core photo, colour and beauty
 # tests of dovo_editor_core (VED tickets) with the core's purity and barrel contract. Nothing is
 # downloaded beyond pub dependency resolution; no test reaches the network.
 set -euo pipefail
@@ -12,22 +13,12 @@ in_ci="${GITHUB_ACTIONS:-false}"
 group() { if [ "$in_ci" = "true" ]; then echo "::group::$1"; else echo "== $1"; fi; }
 endgroup() { if [ "$in_ci" = "true" ]; then echo "::endgroup::"; fi; }
 
-for pkg in dovo_library dovo_search; do
-  dir="$repo/packages/$pkg"
-  if [ ! -f "$dir/pubspec.yaml" ]; then
-    echo "library.sh: packages/$pkg is missing (INT-101 creates it)" >&2
-    exit 1
-  fi
-  group "$pkg (dart)"
-  if [ -f "$dir/dart_test.yaml" ] && grep -q '^  benchmark:' "$dir/dart_test.yaml"; then
-    # Timing tests (tag `benchmark`) run on their own, one at a time, after the rest, so the
-    # parallel runner's load doesn't skew them (FIX after the Windows-host re-run 33b3b8d).
-    (cd "$dir" && dart pub get && dart analyze --fatal-infos && dart test -x benchmark && dart test -t benchmark -j 1)
-  else
-    (cd "$dir" && dart pub get && dart analyze --fatal-infos && dart test)
-  fi
-  endgroup
-done
+dir="$repo/packages/dovo_library"
+group "dovo_library (flutter)"
+# Timing tests (tag `benchmark`) run on their own, one at a time, after the rest, so the parallel
+# runner's load doesn't skew them (FIX after the Windows-host re-run 33b3b8d).
+(cd "$dir" && flutter pub get && flutter analyze --fatal-infos && flutter test -x benchmark && flutter test -t benchmark -j 1)
+endgroup
 
 core="$repo/packages/dovo_editor_core"
 group "dovo_editor_core photo, colour and beauty tests"

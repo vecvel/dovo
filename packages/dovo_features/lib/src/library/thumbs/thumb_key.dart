@@ -15,7 +15,7 @@
 
 import 'package:flutter/foundation.dart';
 
-import 'package:dovo_library_native/dovo_library_native.dart';
+import 'package:dovo_library/native.dart';
 
 /// The three thumbnail sizes. Grid cells use [s] or [m] (square, centre-cropped); [l] fits the
 /// image's aspect for viewers and large tiles.

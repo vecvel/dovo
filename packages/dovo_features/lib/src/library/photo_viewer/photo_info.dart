@@ -11,8 +11,8 @@
 // the formatting is unit tested. Location is never shown or read here (§9.4). Nothing is logged
 // (rule 30).
 
-import 'package:dovo_library/dovo_library.dart';
-import 'package:dovo_library_native/dovo_library_native.dart';
+import 'package:dovo_library/core.dart';
+import 'package:dovo_library/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

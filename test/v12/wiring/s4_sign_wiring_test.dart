@@ -2,7 +2,7 @@
 //
 // S4 wiring of sign (BUILD_PLAN v1.2 §1A slice S4; lib/wiring/pdf_tools_wiring.dart and the
 // Settings › Privacy rows in lib/wiring/files_home_wiring.dart) over an in-process fixture library
-// and fake dovo_pdf engines:
+// and fake PDF plugin engines:
 //
 // * the saved signatures live app-private in `<app support>/signatures` (beside the
 //   library root, never in it) on iOS, macOS and Android, none on Windows and Linux or without the
@@ -21,12 +21,12 @@ import 'dart:typed_data';
 import 'package:dovo/wiring/documents_wiring.dart' show viewerFileOfEntry;
 import 'package:dovo/wiring/files_home_wiring.dart' show appSettingsSectionsFor;
 import 'package:dovo/wiring/pdf_tools_wiring.dart';
-import 'package:dovo_documents/dovo_documents.dart';
+import 'package:dovo_documents/viewers.dart';
 import 'package:dovo_features/dovo_features.dart' show SettingsSections;
 import 'package:dovo_features/src/library/file_actions/file_actions.dart' show SignPdfHandler, signPdfHandlerProvider;
 import 'package:dovo_features/src/library/import/import_providers.dart' show importStagingDirectoryProvider;
-import 'package:dovo_library/dovo_library.dart';
-import 'package:dovo_pdf/dovo_pdf.dart';
+import 'package:dovo_library/core.dart';
+import 'package:dovo_documents/pdf.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

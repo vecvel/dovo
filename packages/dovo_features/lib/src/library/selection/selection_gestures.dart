@@ -14,7 +14,7 @@
 // unlabelled semantics node over the whole list; VoiceOver's double-tap-and-hold still long-presses
 // a row, FIX-S4Q-2.)
 
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';

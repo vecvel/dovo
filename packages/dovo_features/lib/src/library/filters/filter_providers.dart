@@ -8,7 +8,7 @@
 // frame after it lands. Without a store (not opened yet, or it could not be) every
 // provider yields null or empty.
 
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../files/library_store_providers.dart';

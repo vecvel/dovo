@@ -3,7 +3,7 @@
 // Save to Dovo for direct link videos (docs/v1.2/player/LINK_VIDEOS.md): which links can be
 // saved, when the option is hidden (links that can't be saved, items already in Dovo, a save
 // already running), and the flow: a HEAD request for the size, a question first on mobile data,
-// a background download through [LinkDownloadPort] (the app root adapts dovo_downloads; null
+// a background download through [LinkDownloadPort] (the app root adapts the link downloads; null
 // elsewhere, so nothing is offered), the import into Library root (`stagedCopy`, duplicates skipped),
 // and afterwards the Continue watching item points at the saved file with its resume point and
 // resume frame. Saves still running when the app was killed are imported on the next start.
@@ -15,9 +15,9 @@ import 'dart:convert' show utf8;
 import 'dart:io' show File;
 
 import 'package:crypto/crypto.dart' show sha256;
-import 'package:dovo_data/dovo_data.dart';
-import 'package:dovo_domain/dovo_domain.dart';
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_data/data.dart';
+import 'package:dovo_data/domain.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -81,7 +81,7 @@ String? linkFileName(String url) {
 String linkSaveIdFor(String url) => 'lnk_${sha256.convert(utf8.encode(url)).toString().substring(0, 32)}';
 
 // ---------------------------------------------------------------------------------------------
-// The native port (the app root adapts dovo_downloads; rule D).
+// The native port (the app root adapts dovo_library's downloads; rule D).
 // ---------------------------------------------------------------------------------------------
 
 /// What a HEAD request for a link said.
@@ -188,7 +188,7 @@ final class LinkSaveCancelledEvent extends LinkSaveEvent {
   const LinkSaveCancelledEvent(super.id);
 }
 
-/// The native download side (dovo_downloads on iOS, adapted at the app root).
+/// The native download side (dovo_library's downloads on iOS, adapted at the app root).
 abstract interface class LinkDownloadPort {
   /// The app-owned directory downloads land in before the import.
   String get stagingDirectory;
