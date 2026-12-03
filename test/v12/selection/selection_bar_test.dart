@@ -390,10 +390,12 @@ void main() {
       expect(tester.takeException(), isNull, reason: '$surface');
       final bar = tester.getRect(find.byKey(const ValueKey('home-selection-bar')));
       expect(bar.left >= 0 && bar.right <= surface.size.width, isTrue, reason: '$surface');
-      expect(bar.bottom <= surface.size.height - surface.padding.bottom, isTrue, reason: '$surface');
+      // The bar's surface runs on behind the home indicator; its controls stay above it.
+      expect(bar.bottom <= surface.size.height, isTrue, reason: '$surface');
       for (final key in ['selection-clear', 'selection-action-montage', 'selection-action-play', 'selection-action-add-to-video-playlist']) {
-        final size = tester.getSize(find.byKey(ValueKey(key)));
-        expect(size.height >= 44 && size.width >= 44, isTrue, reason: '$key $size $surface');
+        final rect = tester.getRect(find.byKey(ValueKey(key)));
+        expect(rect.height >= 44 && rect.width >= 44, isTrue, reason: '$key ${rect.size} $surface');
+        expect(rect.bottom <= surface.size.height - surface.padding.bottom, isTrue, reason: '$key $surface');
       }
       expect(find.text('12 selected'), findsOneWidget);
     }
