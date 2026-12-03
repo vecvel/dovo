@@ -1308,6 +1308,9 @@ pub unsafe extern "C" fn dovo_audio_decoder_integer_bits(decoder: *const DovoAud
     unsafe { with_audio(decoder, 0, |d| d.integer_bits().filter(|b| (1..=32).contains(b)).map_or(0, |b| b as i32)) }
 }
 
+/// The time of the last decode's output from its packet's time; call it after every decode, also one
+/// that returned no samples, so the decoder sees each packet's time.
+///
 /// # Safety
 /// `decoder` must be NULL or valid.
 #[unsafe(no_mangle)]

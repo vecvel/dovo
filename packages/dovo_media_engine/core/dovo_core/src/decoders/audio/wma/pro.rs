@@ -140,6 +140,12 @@ pub struct WmaProDecoder {
 
     pcm: Vec<f32>,
     pcm_frames: usize,
+    /// Frames of this call's output that started before its first packet (see `output_pts_ns`).
+    carried_frames: usize,
+    /// The previous packet's time (see `output_pts_ns`).
+    previous_pts_ns: Option<i64>,
+    /// Frames of the decoder's first frame after a reset, skipped at the start of this call's output.
+    skipped_frames: usize,
     vals: [i32; 4],
 }
 
@@ -286,6 +292,9 @@ impl WmaProDecoder {
             num_groups: 0,
             pcm: Vec::new(),
             pcm_frames: 0,
+            carried_frames: 0,
+            previous_pts_ns: None,
+            skipped_frames: 0,
             vals: [0; 4],
         };
         if !dec.set_up_bands(f.sample_rate, log2_max_subframes + 1) {
@@ -348,7 +357,8 @@ impl WmaProDecoder {
         self.gb_pos = self.frame_offset;
     }
 
-    fn decode_packet(&mut self, buf: &[u8]) {
+    /// `first`: the call's first packet, whose time the call's output is stamped with.
+    fn decode_packet(&mut self, buf: &[u8], first: bool) {
         let size = buf.len() * 8;
         let mut pgb = MsbBits::new(buf);
         let sequence = pgb.int(4);
@@ -367,8 +377,12 @@ impl WmaProDecoder {
                 done = true;
             }
             self.save_bits(&mut pgb, prev_bits, true);
+            let mark = self.pcm_frames;
             if !self.packet_loss {
                 let _ = self.decode_frame();
+            }
+            if first {
+                self.carried_frames += self.pcm_frames - mark;
             }
         }
         if self.packet_loss {
@@ -391,7 +405,12 @@ impl WmaProDecoder {
                     done = true;
                 }
             } else if !self.len_prefix && self.reservoir.bit_count > self.gb_pos {
+                // Without length prefixes a frame is decoded once the next packet arrives.
+                let mark = self.pcm_frames;
                 done = !self.decode_frame();
+                if first {
+                    self.carried_frames += self.pcm_frames - mark;
+                }
             } else {
                 done = true;
             }
@@ -485,8 +504,12 @@ impl WmaProDecoder {
         self.trim_end = 0;
 
         if self.skip_frame {
-            // Priming carries no time of its own: the packet's time is its output's.
+            // The first frame after a reset only primes the overlap, but it has its time: the
+            // output starts one frame after it.
             self.skip_frame = false;
+            if self.pcm_frames == 0 {
+                self.skipped_frames = self.samples_per_frame;
+            }
             return;
         }
         let first = trim_start.min(self.samples_per_frame);
@@ -1193,11 +1216,25 @@ impl AudioDecoder for WmaProDecoder {
     }
 
 
+    /// A packet's time is the output time of the first frame that starts in it. A frame completed by
+    /// this packet's leading bits comes before that time; without length prefixes every frame waits
+    /// for the next packet, so the output starts at the previous packet's time. A skipped priming
+    /// frame at the start moves the output one frame later.
+    fn output_pts_ns(&mut self, input_pts_ns: i64, _frames: usize) -> i64 {
+        let ns = |frames: usize| (frames as f64 * 1e9 / self.sample_rate).round() as i64;
+        let carried = input_pts_ns - ns(self.carried_frames);
+        let held = if self.len_prefix { None } else { self.previous_pts_ns };
+        self.previous_pts_ns = Some(input_pts_ns);
+        held.unwrap_or(carried) + ns(self.skipped_frames)
+    }
+
     fn decode(&mut self, packet: &[u8]) -> Option<&[f32]> {
         self.pcm_frames = 0;
+        self.carried_frames = 0;
+        self.skipped_frames = 0;
         let mut offset = 0usize;
         while offset + self.block_align <= packet.len() {
-            self.decode_packet(&packet[offset..offset + self.block_align]);
+            self.decode_packet(&packet[offset..offset + self.block_align], offset == 0);
             offset += self.block_align;
         }
         if self.pcm_frames == 0 {
@@ -1213,6 +1250,7 @@ impl AudioDecoder for WmaProDecoder {
         self.packet_loss = true;
         self.skip_frame = true;
         self.drc_gain = 1.0;
+        self.previous_pts_ns = None;
         self.reservoir.reset(0);
         self.gb_pos = 0;
     }

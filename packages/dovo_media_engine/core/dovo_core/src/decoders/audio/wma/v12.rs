@@ -80,6 +80,8 @@ pub struct WmaDecoder {
 
     pcm: Vec<f32>,
     pcm_frames: usize,
+    /// Frames of this call's output that started before its first packet (see `output_pts_ns`).
+    carried_frames: usize,
     priming_frames: usize,
     packet_ns: i64,
 }
@@ -336,6 +338,7 @@ impl WmaDecoder {
             last_bit_offset: 0,
             pcm: Vec::new(),
             pcm_frames: 0,
+            carried_frames: 0,
             priming_frames: DELAY_FRAMES,
             packet_ns,
         };
@@ -421,7 +424,8 @@ impl WmaDecoder {
         }
     }
 
-    fn decode_superframe(&mut self, buf: &[u8]) -> bool {
+    /// `first`: the call's first packet, whose time the call's output is stamped with.
+    fn decode_superframe(&mut self, buf: &[u8], first: bool) -> bool {
         let size = buf.len();
         let mut gb = MsbBits::new(buf);
         if self.use_bit_reservoir {
@@ -466,8 +470,12 @@ impl WmaDecoder {
                 let total_bytes = self.last_superframe_len + extra_bytes + 1;
                 let sf_copy = self.last_superframe[..total_bytes].to_vec();
                 let mut reader = MsbBits::with_bounds(&sf_copy, Some(limit), self.last_bit_offset);
+                let mark = self.pcm_frames;
                 if !self.decode_frame(&mut reader) {
                     return false;
+                }
+                if first {
+                    self.carried_frames += self.pcm_frames - mark;
                 }
                 frames -= 1;
             }
@@ -1002,14 +1010,22 @@ impl AudioDecoder for WmaDecoder {
     }
 
 
+    /// A packet's time is the output time of the first frame that starts in it; the frame its
+    /// leading bits complete comes before that time.
+    fn output_pts_ns(&mut self, input_pts_ns: i64, _frames: usize) -> i64 {
+        input_pts_ns - (self.carried_frames as f64 * 1e9 / self.sample_rate).round() as i64
+    }
+
     fn decode(&mut self, packet: &[u8]) -> Option<&[f32]> {
         self.pcm_frames = 0;
+        self.carried_frames = 0;
         let mut offset = 0usize;
         while offset + self.block_align <= packet.len() {
             let mark = self.pcm_frames;
-            if !self.decode_superframe(&packet[offset..offset + self.block_align]) {
+            if !self.decode_superframe(&packet[offset..offset + self.block_align], offset == 0) {
                 self.last_superframe_len = 0;
                 self.pcm_frames = mark;
+                self.carried_frames = self.carried_frames.min(mark);
             }
             offset += self.block_align;
         }

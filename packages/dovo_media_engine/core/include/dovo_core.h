@@ -316,6 +316,8 @@ int32_t dovo_audio_decoder_channels(const DovoAudioDecoder *decoder);
 int32_t dovo_audio_decoder_speakers(const DovoAudioDecoder *decoder, uint32_t *out, int32_t cap);
 size_t dovo_audio_decoder_frames_per_packet(const DovoAudioDecoder *decoder);
 int64_t dovo_audio_decoder_pre_roll_ns(const DovoAudioDecoder *decoder);
+/// The time of the last decode's output from its packet's time; call it after every decode, also one
+/// that returned no samples, so the decoder sees each packet's time.
 int64_t dovo_audio_decoder_output_pts_ns(DovoAudioDecoder *decoder, int64_t input_pts_ns,
                                          size_t frames);
 
