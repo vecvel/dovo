@@ -54,6 +54,14 @@ fn container_for(ext: &str) -> Container {
 /// track's codec delay, the decoder's output time, and the cuts before time zero, before a chained
 /// link's start, and of the container's end padding.
 pub fn decode_file(path: &std::path::Path) -> Decoded {
+    decode_file_with(path, &|track| super::open(track))
+}
+
+/// `decode_file` with the decoders `open` makes for the track (and its format changes).
+pub fn decode_file_with(
+    path: &std::path::Path,
+    open: &dyn Fn(&crate::media::Track) -> Option<Box<dyn AudioDecoder>>,
+) -> Decoded {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     let source = Arc::new(FileSource::open(path).expect("open media"));
     let mut reader = containers::open(source, container_for(&ext), &ext)
@@ -65,7 +73,7 @@ pub fn decode_file(path: &std::path::Path) -> Decoded {
         .find(|t| t.kind == TrackKind::Audio)
         .cloned()
         .unwrap_or_else(|| panic!("no audio track in {}", path.display()));
-    let mut decoder = super::open(&track).unwrap_or_else(|| panic!("no decoder for {}", track.codec_id));
+    let mut decoder = open(&track).unwrap_or_else(|| panic!("no decoder for {}", track.codec_id));
     let mut delay = track.codec_delay_ns;
     let mut out = Decoded { rate: 0.0, channels: 0, speakers: Vec::new(), pcm: Vec::new() };
     while let Some(p) = reader.next_packet() {
@@ -73,14 +81,15 @@ pub fn decode_file(path: &std::path::Path) -> Decoded {
             continue;
         }
         if let Some(t) = p.format.as_deref() {
-            decoder = super::open(t).expect("decoder for the new format");
+            decoder = open(t).expect("decoder for the new format");
             delay = t.codec_delay_ns;
         }
-        let pts = p.pts_ns - delay;
-        let Some(samples) = decoder.decode(&p.data).map(<[f32]>::to_vec) else { continue };
+        // As the player: the output time is asked after every decode, also one with no output.
+        let decoded = decoder.decode(&p.data).map(<[f32]>::to_vec);
         let channels = decoder.channels();
-        let frames = samples.len() / channels.max(1);
-        let pts = decoder.output_pts_ns(pts, frames);
+        let frames = decoded.as_ref().map_or(0, |s| s.len() / channels.max(1));
+        let pts = decoder.output_pts_ns(p.pts_ns - delay, frames);
+        let Some(samples) = decoded else { continue };
         if p.decode_only || frames == 0 {
             continue;
         }
@@ -165,9 +174,11 @@ pub fn assert_seek_aligned(rel: &str) {
         let mut d = super::open(&track).unwrap();
         let mut out = Vec::new();
         for (pts, data) in &packets[from..] {
-            if let Some(s) = d.decode(data).map(<[f32]>::to_vec) {
-                let frames = s.len() / d.channels();
-                out.push((d.output_pts_ns(*pts, frames), s));
+            let decoded = d.decode(data).map(<[f32]>::to_vec);
+            let frames = decoded.as_ref().map_or(0, |s| s.len() / d.channels());
+            let at = d.output_pts_ns(*pts, frames);
+            if let Some(s) = decoded {
+                out.push((at, s));
             }
         }
         out
@@ -209,6 +220,54 @@ pub fn assert_seek_aligned(rel: &str) {
                 break;
             }
         }
+    }
+}
+
+/// Asserts that after a seek the output, once decodable again (past the decoder's pre-roll), is the
+/// from-start decode sample for sample (decoders whose output depends only on the stream), at the
+/// same time within the container's time precision (2 ms; RealMedia blocks carry whole
+/// milliseconds).
+pub fn assert_seek_exact(rel: &str) {
+    let Some(path) = media(rel) else { return };
+    let (track, packets) = packets(&path);
+    let decode = |from: usize| -> Vec<(i64, Vec<f32>)> {
+        let mut d = super::open(&track).unwrap();
+        let mut out = Vec::new();
+        for (pts, data) in &packets[from..] {
+            let decoded = d.decode(data).map(<[f32]>::to_vec);
+            let frames = decoded.as_ref().map_or(0, |s| s.len() / d.channels());
+            let at = d.output_pts_ns(*pts, frames);
+            if let Some(s) = decoded {
+                out.push((at, s));
+            }
+        }
+        out
+    };
+    let full = decode(0);
+    let probe = super::open(&track).unwrap();
+    let (rate, channels) = (probe.sample_rate(), probe.channels());
+    let index = |ns: i64| (ns as f64 * rate / 1e9).round() as i64;
+    let start = index(full[0].0);
+    let timeline: Vec<f32> = full.iter().flat_map(|(_, s)| s.iter().copied()).collect();
+    let slack = (2.0 * rate / 1000.0).ceil() as i64;
+    for step in 1..4 {
+        let from = packets.len() * step / 4;
+        let resumed = decode(from);
+        let decodable = resumed.first().map_or(0, |(pts, _)| pts + probe.pre_roll_ns());
+        let mut compared = 0;
+        for (pts, s) in resumed.iter().filter(|(pts, _)| *pts >= decodable).take(3) {
+            let at = index(*pts) - start;
+            let same = (-slack..=slack).any(|lag| {
+                let base = (at + lag) * channels as i64;
+                base >= 0 && timeline.get(base as usize..base as usize + s.len()).is_some_and(|r| r == &s[..])
+            });
+            if !same {
+                fail(format!("{rel}: after a seek to packet {from}, output at {pts} ns is not the from-start output"));
+                break;
+            }
+            compared += 1;
+        }
+        assert!(compared > 0, "{rel}: nothing compared after a seek to packet {from}");
     }
 }
 
@@ -460,14 +519,78 @@ mod cases {
 
     #[test]
     fn wma_lossless_matches_reference_bit_exact() {
-        for rel in [
-            "fate-suite/lossless-audio/luckynight-partial.wma",
-            "fate-suite/lossless-audio/master_audio_2.0_24bit.wma",
-            "fate-suite/lossless-audio/g2_24bit.wma",
-            "fate-suite/lossless-audio/Mega_Weird_Audio_Test_24bit.wma",
-        ] {
+        for rel in ["fate-suite/lossless-audio/master_audio_2.0_24bit.wma", "fate-suite/lossless-audio/g2_24bit.wma"] {
             lossless(rel, 24);
         }
+    }
+
+    /// Files that end inside their last frame. A frame decodes up to the first sample whose bits run
+    /// past the end of the data (the prediction filters are causal, so every sample before it is
+    /// exact). The reference decoder reads on past the end and fills the rest of the frame from bits
+    /// that are not in the file.
+    /// - luckynight-partial.wma: the cut frame keeps 1881 of its 2048 samples, which are the song's
+    ///   own (its lossless copy, audio/ape/luckynight-*.ape, has them); the stored decode's other 167
+    ///   differ from the song.
+    /// - Mega_Weird_Audio_Test_24bit.wma: 7673 bits are left for the last frame (its neighbours take
+    ///   about 22600); the first channel's residues use them all, so the second channel has no bits
+    ///   and no sample of the frame decodes; the stored decode has 2048 frames there.
+    #[test]
+    fn wma_lossless_cut_files_decode_the_samples_their_bits_carry() {
+        for (rel, invented) in [
+            ("fate-suite/lossless-audio/luckynight-partial.wma", 167),
+            ("fate-suite/lossless-audio/Mega_Weird_Audio_Test_24bit.wma", 2048),
+        ] {
+            let Some(path) = media(rel) else { return };
+            let (reference, layout) = generated(rel, RefFormat::S32);
+            let channels = layout.len();
+            for ours in [decode_file(&path), decode_file_i32(&path).unwrap()] {
+                assert_eq!(ours.frames() + invented, reference.len() / channels, "{rel}: frames");
+                assert_bit_exact(rel, &ours, &reference[..ours.pcm.len()], &layout, 24);
+            }
+        }
+        let Some(song) = media("audio/ape/luckynight-mac399-c2000.ape") else { return };
+        let song = decode_file(&song);
+        let rel = "fate-suite/lossless-audio/luckynight-partial.wma";
+        let ours = decode_file(&media(rel).unwrap());
+        let (reference, _) = generated(rel, RefFormat::S32);
+        let end = ours.pcm.len();
+        // The 209 whole frames, then the cut frame's decodable samples: the song's.
+        assert_eq!(&ours.pcm[209 * 2048 * 2..], &song.pcm[209 * 2048 * 2..end], "{rel}: the cut frame");
+        // The stored decode's next frame is not.
+        assert_ne!(reference[end..end + 2], song.pcm[end..end + 2], "{rel}: past the data");
+    }
+
+    /// A WMA Lossless stream cut inside a packet decodes to the whole stream's samples up to where
+    /// its bits end: frames whole or cut, nothing invented.
+    #[test]
+    fn wma_lossless_cut_packet_decodes_a_prefix_of_the_stream() {
+        let rel = "fate-suite/lossless-audio/master_audio_2.0_24bit.wma";
+        let Some(path) = media(rel) else { return };
+        let (track, packets) = packets(&path);
+        let decode = |cut: Option<(usize, usize)>| -> Vec<i32> {
+            let mut d = super::super::open(&track).unwrap();
+            let mut out = Vec::new();
+            for (k, (_, data)) in packets.iter().enumerate() {
+                let data = match cut {
+                    Some((at, len)) if k == at => &data[..len],
+                    Some((at, _)) if k > at => break,
+                    _ => &data[..],
+                };
+                out.extend_from_slice(d.decode_i32(data).unwrap_or(&[]));
+            }
+            out.extend_from_slice(d.drain_i32().unwrap_or(&[]));
+            out
+        };
+        let whole = decode(None);
+        let mut partial = 0;
+        for (at, (_, data)) in packets.iter().enumerate().skip(1) {
+            for eighth in 1..8 {
+                let cut = decode(Some((at, data.len() * eighth / 8)));
+                assert!(cut.len() <= whole.len() && cut[..] == whole[..cut.len()], "{rel}: cut {at}/{eighth}");
+                partial += usize::from(cut.len() % (2048 * 2) != 0);
+            }
+        }
+        assert!(partial > 0, "{rel}: no cut ended inside a frame");
     }
 
     #[test]
@@ -540,12 +663,62 @@ mod cases {
 
     #[test]
     fn real_audio_matches_reference() {
-        lossy_s16("real/ra_cook.rm", "real/ra_cook.pcm", &["FL", "FR"], 70.0);
         lossy_s16("real/ra_288.rm", "real/ra_288.pcm", &["FC"], 70.0);
         lossy_s16("real/ra4_288.ra", "real/ra4_288.pcm", &["FC"], 70.0);
-        for rate in ["16k", "5k0", "6k5", "8k5"] {
+        for rate in ["5k0", "6k5", "8k5"] {
             lossy_s16(&format!("real/sipr_{rate}.rm"), &format!("real/sipr_{rate}.pcm"), &["FC"], 70.0);
         }
+    }
+
+    /// Cook fills uncoded coefficients with noise of a coded level and random signs the bitstream
+    /// leaves to the decoder: ours seeds them from each frame, the decoder that wrote ra_cook.pcm
+    /// from its own generator, so whole decodes differ by decoder there (33 dB). The coded spectrum
+    /// is compared alone, with the noise fill silenced on both sides (the reference from
+    /// `bitexact.py refs --noise-free-decoder`), and the noise fill must carry the stored decode's
+    /// power. A seek reproduces the from-start output exactly.
+    #[test]
+    fn cook_matches_reference() {
+        let rel = "real/ra_cook.rm";
+        let Some(path) = media(rel) else { return };
+        let silenced = |track: &crate::media::Track| -> Option<Box<dyn AudioDecoder>> {
+            let header = crate::codec::real_audio::RealAudioHeader::parse(track.codec_private.as_deref()?, false)?;
+            let decoder = super::super::real::cook::CookDecoder::new(&header)?.without_noise();
+            Some(Box::new(decoder))
+        };
+        let coded = decode_file_with(&path, &silenced);
+        let (reference, layout) = generated(&format!("{rel}.noise-free"), RefFormat::F32);
+        assert_snr(&format!("{rel} (coded spectrum)"), &coded, &reference, &layout, 70.0);
+
+        let ours = decode_file(&path);
+        let stored = read_reference(&media("real/ra_cook.pcm").unwrap(), RefFormat::S16);
+        let power = |a: &[f32], b: &[f32]| {
+            10.0 * (a.iter().zip(b).map(|(x, y)| (*x as f64 - *y as f64).powi(2)).sum::<f64>() / a.len() as f64).log10()
+        };
+        let (noise, stored_noise) = (power(&ours.pcm, &coded.pcm), power(&stored, &reference));
+        eprintln!("{rel}: noise fill {noise:.2} dB, stored decode's {stored_noise:.2} dB");
+        assert!((noise - stored_noise).abs() < 0.5, "{rel}: noise fill {noise:.2} dB, stored {stored_noise:.2} dB");
+        assert_seek_exact(rel);
+    }
+
+    /// sipr_16k.rm is cut at 100000 bytes inside its last interleave block, whose rows are not all in
+    /// the file: the reader drops it. The stored decode is that one block longer; it was made from
+    /// the whole file (a decoder that fills the missing rows of this one decodes 0.96 s matching it
+    /// at 2 dB).
+    #[test]
+    fn sipro_cut_file_decodes_its_complete_blocks() {
+        let rel = "real/sipr_16k.rm";
+        let Some(path) = media(rel) else { return };
+        let (track, _) = packets(&path);
+        let header = crate::codec::real_audio::RealAudioHeader::parse(track.codec_private.as_deref().unwrap(), false)
+            .unwrap();
+        let ours = decode_file(&path).quantized_s16();
+        let block_frames = (header.frame_size * header.sub_packet_height / header.codec_frame_size()) as f64
+            * header.frame_duration_ns() as f64
+            * ours.rate
+            / 1e9;
+        let reference = read_reference(&media("real/sipr_16k.pcm").unwrap(), RefFormat::S16);
+        assert_eq!(ours.frames() + block_frames.round() as usize, reference.len(), "{rel}: one block short");
+        assert_snr(rel, &ours, &reference[..ours.pcm.len()], &labels(&["FC"]), 70.0);
     }
 
     #[test]
@@ -668,14 +841,25 @@ mod cases {
 
     #[test]
     fn seeking_lands_output_at_the_same_times() {
+        // WMA: a packet's time is the output time of the first frame starting in it (a frame its
+        // leading bits complete comes before it; WMA Pro's skipped first frame has its time).
         for rel in [
             "seeds/wmv2_wmav2.wmv",
             "samples-ffmpeg/wmv2/britannica.wmv",
             "fate-suite/wmapro/Beethovens_9th-1_small.wma",
+            "fate-suite/wmapro/latin_192_mulitchannel_cut.wma",
             "fate-suite/lossless-audio/master_audio_2.0_24bit.wma",
+            "fate-suite/lossless-audio/luckynight-partial.wma",
             "fate-suite/vorbis/moog_small.ogg",
         ] {
             assert_seek_aligned(rel);
+        }
+    }
+
+    #[test]
+    fn wma_voice_matches_reference_decoder() {
+        for rate in ["7K", "11K", "19K"] {
+            lossy(&format!("fate-suite/wmavoice/streaming_CBR-{rate}.wma"), 70.0);
         }
     }
 
