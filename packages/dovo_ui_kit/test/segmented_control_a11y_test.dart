@@ -44,10 +44,14 @@ void main() {
         final rect = node.rect;
         expect(rect.height, control.height, reason: '$label spans the control height');
       }
-      // The selected indicator keeps its 3 px inset.
-      final indicator = tester.getRect(find.descendant(of: find.byType(DovoSegmentedControl<int>), matching: find.byType(AnimatedPositioned)));
-      expect(indicator.top - control.top, 3);
-      expect(control.bottom - indicator.bottom, 3);
+      // The chosen tab's underline: 2 px, 6 px above the bottom, as wide as its label and centred
+      // under it.
+      final underline = tester.getRect(find.descendant(of: find.byType(DovoSegmentedControl<int>), matching: find.byType(AnimatedPositioned)));
+      expect(underline.height, 2);
+      expect(control.bottom - underline.bottom, 6);
+      final chosen = tester.getRect(find.text('Fixed'));
+      expect(underline.width, closeTo(chosen.width, 0.5));
+      expect(underline.center.dx, closeTo(chosen.center.dx, 0.5));
       expectNoErrors(tester);
       handle.dispose();
     });

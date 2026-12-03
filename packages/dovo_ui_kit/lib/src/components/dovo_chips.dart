@@ -8,6 +8,7 @@ import '../theme/dovo_theme.dart';
 import '../theme/dovo_tokens.dart';
 import 'dovo_menu.dart';
 import 'dovo_pressable.dart';
+import 'dovo_row_layout.dart' show DovoTopInset;
 import '../icons/dovo_icon.dart';
 
 /// The §8 pill look shared by [DovoChoiceChip] and [DovoTabPill]: a capsule; selected is
@@ -178,8 +179,9 @@ class DovoChipGroup extends StatelessWidget {
   }
 }
 
-/// Equal-width segments. When the option icons would not fit the segments drop them, and when even
-/// a bare label would not fit it falls back to wrapping [DovoChoiceChip]s.
+/// Equal-width text tabs, the chosen one white with a brand-red underline. When the option icons
+/// would not fit the tabs drop them, and when even a bare label would not fit it falls back to
+/// wrapping [DovoChoiceChip]s.
 class DovoSegmentedControl<T> extends StatelessWidget {
   const DovoSegmentedControl({
     super.key,
@@ -246,48 +248,74 @@ class DovoSegmentedControl<T> extends StatelessWidget {
     );
   }
 
+  /// The underline under the chosen label: its thickness and how far above the control's bottom.
+  static const double _underline = 2;
+  static const double _underlineGap = 6;
+
+  /// How big the label of [option] is drawn: its width (with its icon when shown), for the
+  /// underline, and its line height.
+  Size _labelSize(BuildContext context, DovoOption<T> option, {required bool icons}) {
+    final painter = TextPainter(
+      text: TextSpan(text: option.label, style: DefaultTextStyle.of(context).style.merge(_labelStyle)),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final size = Size(painter.width + (icons && option.icon != null ? _iconWidth : 0), painter.height);
+    painter.dispose();
+    return size;
+  }
+
+  /// Text tabs (owner 2026-12-03): no track or border; the labels are grey, the chosen one white
+  /// with a short brand-red underline that slides to it.
   Widget _buildSegments(BuildContext context, double width, double segment, {required bool icons}) {
     final index = options.indexWhere((o) => o.value == value);
     final height = context.isTouchPlatform ? DovoSpacing.minTapTarget : 36.0;
-    final selectedFg = DovoColors.foregroundOn(DovoColors.primary);
-    return dovoDimmed(
-      enabled,
-      Container(
-        width: width,
-        height: height,
-        // Horizontal inset only: the segments span the full height so each one is a full-height
-        // tap target and screen-reader frame (44 px on touch); the vertical inset is drawn inside
-        // the segment and the indicator, so the control looks the same.
-        padding: const EdgeInsets.symmetric(horizontal: _inset),
-        decoration: ShapeDecoration(color: DovoColors.surfaceElevated, shape: DovoDepth.shape(DovoRadius.capsuleAll)),
-        foregroundDecoration: ShapeDecoration(shape: DovoDepth.border(borderRadius: DovoRadius.capsuleAll)),
-        child: Stack(
-          children: [
-            if (index >= 0)
-              AnimatedPositioned(
-                duration: DovoMotion.normal,
-                curve: DovoMotion.curve,
-                left: segment * index,
-                top: _inset,
-                bottom: _inset,
-                width: segment,
-                child: DecoratedBox(decoration: _pillDecoration(true, DovoColors.primary)),
-              ),
-            Row(
+    final label = _labelSize(context, options[index < 0 ? 0 : index], icons: icons);
+    final line = index < 0 ? 0.0 : math.min(segment - _hPad * 2, label.width);
+    // Nothing is drawn above the labels (they sit in the middle of full-height tap targets), so a
+    // sheet measures the gap under its header line to them, as it does to a section header's title.
+    return DovoTopInset(
+      inset: (height - label.height) / 2,
+      child: dovoDimmed(
+        enabled,
+        SizedBox(
+          width: width,
+          height: height,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: _inset),
+            child: Stack(
               children: [
-                for (var i = 0; i < options.length; i++)
-                  Expanded(
-                    child: _Segment(
-                      option: options[i],
-                      showIcon: icons,
-                      selected: i == index,
-                      foreground: i == index ? selectedFg : DovoColors.textSecondary,
-                      onTap: enabled && options[i].enabled ? () => onChanged(options[i].value) : null,
+                if (index >= 0)
+                  AnimatedPositioned(
+                    duration: DovoMotion.normal,
+                    curve: DovoMotion.curve,
+                    left: segment * index + (segment - line) / 2,
+                    bottom: _underlineGap,
+                    width: line,
+                    height: _underline,
+                    child: const DecoratedBox(
+                      decoration:
+                          BoxDecoration(color: DovoColors.primary, borderRadius: BorderRadius.all(Radius.circular(1))),
                     ),
                   ),
+                Row(
+                  children: [
+                    for (var i = 0; i < options.length; i++)
+                      Expanded(
+                        child: _Segment(
+                          option: options[i],
+                          showIcon: icons,
+                          selected: i == index,
+                          foreground: i == index ? DovoColors.textPrimary : DovoColors.textSecondary,
+                          onTap: enabled && options[i].enabled ? () => onChanged(options[i].value) : null,
+                        ),
+                      ),
+                  ],
+                ),
               ],
             ),
-          ],
+          ),
         ),
       ),
     );

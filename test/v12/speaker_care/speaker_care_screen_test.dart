@@ -297,7 +297,8 @@ void main() {
         () => showCareRunSheet(context, careTests.firstWhere((p) => p.highTones)),
         find.text(careHearingNote),
       ),
-      'the microphone test': (() => showMicTestSheet(context), find.byType(DovoSegmentedControl<String>)),
+      // Its mic tabs draw nothing above their labels: the gap runs to the labels.
+      'the microphone test': (() => showMicTestSheet(context), find.text('Bottom')),
       'Auto check': (() => showAutoCheckSheet(context), find.byType(Text)),
       'the tone generator': (() => showToneSheet(context), find.byKey(SpeakerCareSheetKeys.frequency)),
     };
