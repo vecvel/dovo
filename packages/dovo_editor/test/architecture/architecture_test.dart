@@ -90,7 +90,7 @@ void main() {
       expect(sections['dependencies'], containsAll(<String>[
           'flutter',
           'flutter_riverpod',
-          ...allowedDovoDependencies.difference(optionalDovoDependencies),
+          ...allowedDovoDependencies,
         ]));
       expect(sections['dev_dependencies'], containsAll(<String>['flutter_test', 'integration_test']));
       expect(sections['dependency_overrides'], isEmpty);

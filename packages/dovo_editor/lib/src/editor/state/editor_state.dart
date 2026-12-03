@@ -18,7 +18,7 @@ import 'package:dovo_editor_core/ops.dart' show GapRef, HistoryStatus;
 import 'package:dovo_editor_core/store.dart' show StoreFailure, StoreFailureKind;
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart'
     show EngineErrorCode, EngineFailure, MediaAccessFailure, PreviewQuality;
-import 'package:dovo_transcription/dovo_transcription.dart' show ModelDownloadFailure, ModelDownloadFailureKind, TranscriptionFailure;
+import 'package:dovo_ai/transcription.dart' show ModelDownloadFailure, ModelDownloadFailureKind, TranscriptionFailure;
 
 import '../contracts/contracts.dart';
 import '../timeline/timeline_metrics.dart' show LaneHeightPreset;

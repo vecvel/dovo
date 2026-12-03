@@ -1,0 +1,9 @@
+import 'package:characters/characters.dart';
+import 'package:dovo_ai/providers.dart';
+import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_ai/transcription.dart';
+import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
+
+// Not a widget: a plain class whose name ends in State.
+class PlanState {}

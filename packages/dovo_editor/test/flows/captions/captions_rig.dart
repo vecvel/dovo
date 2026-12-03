@@ -19,13 +19,13 @@ import 'package:dovo_editor/src/editor/state/editor_controller.dart';
 import 'package:dovo_editor/src/editor/state/editor_state.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_engine_api/testing.dart';
-import 'package:dovo_transcription/dovo_transcription.dart';
-import 'package:dovo_transcription/testing.dart';
+import 'package:dovo_ai/transcription.dart';
+import 'package:dovo_ai/transcription_testing.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../support/support.dart';
 
-export 'package:dovo_transcription/testing.dart';
+export 'package:dovo_ai/transcription_testing.dart';
 
 const int s = microsPerSecond;
 

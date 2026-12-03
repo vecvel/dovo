@@ -33,7 +33,7 @@ import 'package:dovo_editor/src/editor/state/playhead_controller.dart';
 import 'package:dovo_editor/src/editor/timeline/timeline_semantics.dart' show EditorAnnouncer;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_engine_api/testing.dart';
-import 'package:dovo_transcription/testing.dart';
+import 'package:dovo_ai/transcription_testing.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../inspector/inspector_rig.dart' show RigTicker;

@@ -1,0 +1,4 @@
+name: dovo_ai
+dependencies:
+  flutter:
+    sdk: flutter

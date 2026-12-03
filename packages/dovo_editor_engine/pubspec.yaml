@@ -9,7 +9,7 @@ environment:
   flutter: ">=3.22.0"
 
 # ARCH §4.2 rule 4: dovo_editor_engine_api and dovo_editor_core only (never dovo_editor,
-# dovo_features or dovo_transcription).
+# dovo_features or dovo_ai).
 dependencies:
   flutter:
     sdk: flutter

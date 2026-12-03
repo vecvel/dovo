@@ -30,7 +30,7 @@ import 'package:dovo_editor_engine/src/mobile_media_access.dart' show MobileMedi
 import 'package:dovo_player/dovo_player.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_platform/dovo_platform.dart';
-import 'package:dovo_transcription/dovo_transcription.dart' show SpeechModelCatalog;
+import 'package:dovo_ai/transcription.dart' show SpeechModelCatalog;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';

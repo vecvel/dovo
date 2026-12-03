@@ -387,8 +387,7 @@ dovo/
 │   ├── dovo_editor_engine_api/   Engine contract, fake engine, reference renderer, render prep
 │   ├── dovo_editor_engine/       Native engines: Swift + Metal (iOS), Kotlin + Media3 (Android)
 │   ├── dovo_editor_fonts/        Bundled content fonts for text and subtitles
-│   ├── dovo_transcription/       AI subtitle pipeline, model store, captions
-│   └── dovo_whisper/             whisper.cpp (vendored) FFI plugin
+│   └── dovo_ai/                  AI layer: providers, AI Studio, captions, on-device speech, faces
 ├── docs/
 │   ├── v1.1/editor/                  Video editor architecture, build plan, designs, spikes
 │   ├── v1.2/                         Files & Media Home, AI Studio, photo & video editor update

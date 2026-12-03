@@ -20,8 +20,7 @@ on:
   pull_request:
     paths:
       - 'packages/dovo_editor*/**'
-      - 'packages/dovo_transcription/**'
-      - 'packages/dovo_whisper/**'
+      - 'packages/dovo_ai/**'
       - 'test/architecture/**'
       - 'scripts/ci/editor/**'
       - '.github/workflows/dovo-ci.yml'
@@ -30,15 +29,13 @@ on:
       # Material scan) and reads the BUILD_PLAN owns lists, so changes there run it too.
       - 'packages/dovo_features/**'
       - 'docs/v1.1/editor/BUILD_PLAN.md'
-      # 1.2.0 AI packages (AIS-01): dovo_ai_providers, dovo_ai_studio, later dovo_ai,
-      # dovo_ai_ui, dovo_ai_genkit.
+      # The AI layer (dovo_ai) and, when they exist, dovo_ai_ui and dovo_ai_genkit.
       - 'packages/dovo_ai*/**'
-      # 1.2.0 (INT-101): the Files & Media Home packages, face tracking, search, the platform bridge
+      # 1.2.0 (INT-101): the Files & Media Home packages, search, the platform bridge
       # (HOM-21), the 1.2.0 root tests and scripts. Each 1.2.0 job filters further (job `changes`).
       - 'packages/dovo_library*/**'
       - 'packages/dovo_pdf/**'
       - 'packages/dovo_documents/**'
-      - 'packages/dovo_face_tracking/**'
       - 'packages/dovo_search/**'
       - 'packages/dovo_platform/**'
       - 'test/v12/**'
@@ -50,8 +47,7 @@ on:
     # Same list as pull_request above.
     paths:
       - 'packages/dovo_editor*/**'
-      - 'packages/dovo_transcription/**'
-      - 'packages/dovo_whisper/**'
+      - 'packages/dovo_ai/**'
       - 'test/architecture/**'
       - 'scripts/ci/editor/**'
       - '.github/workflows/dovo-ci.yml'
@@ -62,7 +58,6 @@ on:
       - 'packages/dovo_library*/**'
       - 'packages/dovo_pdf/**'
       - 'packages/dovo_documents/**'
-      - 'packages/dovo_face_tracking/**'
       - 'packages/dovo_search/**'
       - 'packages/dovo_platform/**'
       - 'test/v12/**'
@@ -258,8 +253,7 @@ jobs:
               - 'packages/dovo_library*/**'
               - 'packages/dovo_pdf/**'
               - 'packages/dovo_documents/**'
-              - 'packages/dovo_face_tracking/**'
-              - 'packages/dovo_search/**'
+                      - 'packages/dovo_search/**'
               - 'packages/dovo_features/**'
               - 'packages/dovo_ui_kit/**'
               - 'packages/dovo_editor/lib/src/app/flags_v12.dart'
@@ -269,7 +263,6 @@ jobs:
               - 'test/v12/**'
               - 'docs/v1.2/ARCHITECTURE.md'
               - 'scripts/ci/v12/documents.sh'
-              - 'scripts/ci/v12/face.sh'
               - '.github/workflows/dovo-ci.yml'
             home_preservation:
               - 'packages/dovo_features/lib/src/library/**'
@@ -299,7 +292,7 @@ jobs:
         run: bash scripts/ci/v12/library.sh
 
   v12-flutter:
-    name: v12-flutter (documents, features, face tracking)
+    name: v12-flutter (documents, features)
     needs: changes
     if: always() && (github.event_name != 'pull_request' || needs.changes.outputs.v12_flutter == 'true')
     # macOS: this job compares goldens, which the Mac lane renders on macOS; CI renders on the
@@ -316,8 +309,6 @@ jobs:
           cache: true
       - name: Run scripts/ci/v12/documents.sh
         run: bash scripts/ci/v12/documents.sh
-      - name: Run scripts/ci/v12/face.sh
-        run: bash scripts/ci/v12/face.sh
 
   home-preservation:
     name: home-preservation (HOM-15 merge gate)
@@ -479,8 +470,8 @@ jobs:
         if: steps.script.outputs.present == 'true'
         uses: actions/cache@v6
         with:
-          path: packages/dovo_whisper/ios/Frameworks
-          key: whisper-xcframework-${{ runner.os }}-xcode${{ env.XCODE_VERSION }}-${{ hashFiles('packages/dovo_whisper/tool/build_ios_xcframework.sh', 'packages/dovo_whisper/src/**', 'packages/dovo_whisper/third_party/**/CMakeLists.txt') }}
+          path: packages/dovo_ai/ios/Frameworks
+          key: whisper-xcframework-${{ runner.os }}-xcode${{ env.XCODE_VERSION }}-${{ hashFiles('packages/dovo_ai/tool/speech/build_ios_xcframework.sh', 'packages/dovo_ai/src/**', 'packages/dovo_ai/third_party/**/CMakeLists.txt') }}
       - name: Set up Flutter
         if: steps.script.outputs.present == 'true'
         uses: subosito/flutter-action@v2

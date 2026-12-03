@@ -18,7 +18,7 @@ import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart'
     show EditorEngine, EngineSignal, MemoryWarningSignal, ThermalSignal;
 import 'package:dovo_platform/dovo_platform.dart';
-import 'package:dovo_transcription/dovo_transcription.dart'
+import 'package:dovo_ai/transcription.dart'
     show
         DeviceResources,
         ModelDownloaderConfig,
@@ -28,7 +28,7 @@ import 'package:dovo_transcription/dovo_transcription.dart'
         WhisperDeviceModelStorePlatform,
         WhisperDeviceResources;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
-import 'package:dovo_whisper/dovo_whisper.dart';
+import 'package:dovo_ai/speech.dart';
 import 'app.dart';
 import 'router/app_router.dart'
     show appExportHost, appNavigatorKey, openPrivacyPolicy, openProjects, pushPlayerIfNeeded;
@@ -147,7 +147,7 @@ List<Override> editorAppOverrides(
 
 /// The Auto captions service of the app (ARCH §16): speech folders under
 /// `<supportDirectory>/dovo/speech`, the engine adapters (D-28), and a governor fed by the
-/// dovo_whisper device channel and the engine's memory and thermal signals. [channel],
+/// dovo_ai device channel and the engine's memory and thermal signals. [channel],
 /// [storePlatform], [createService] and [downloaderConfig] are test seams.
 AutoCaptionsRuntime createAutoCaptions({
   required EditorEngine engine,
@@ -185,7 +185,7 @@ AutoCaptionsServiceFactory sharedDeviceServiceFactory({
       );
 }
 
-/// The governor's [DeviceResources]: [device] (the dovo_whisper channel) with the engine's
+/// The governor's [DeviceResources]: [device] (the dovo_ai device channel) with the engine's
 /// [signals] merged into its events, so a memory warning or thermal change the engine sees (for
 /// example during preview or export) also reaches Auto captions.
 final class EngineSignalDeviceResources implements DeviceResources {

@@ -1,5 +1,5 @@
 # OWNER: UX-01
-# EXTENDED: AIS-01 (dovo_ai_studio and dovo_ai_providers, AI_STUDIO_PLAN §3.1 rule 12)
+# EXTENDED: AIS-01 (dovo_ai: AI Studio and providers, AI_STUDIO_PLAN §3.1 rule 12)
 # EXTENDED: AIS-22 (dev: crypto, SHA-256 of the bundled Noto files in test/text/font_catalog_v2)
 #
 # The Dovo video editor UI (ARCH §4.6, §17). Screens take navigation callbacks from the app
@@ -25,9 +25,9 @@ dependencies:
   meta: ^1.11.0
   path: ^1.9.0
   shared_preferences: ^2.2.3
-  # 1.2.0 (AIS-01): AI Studio (rule 12: never dovo_secure_keys).
-  dovo_ai_studio:
-    path: ../dovo_ai_studio
+  # AI Studio and Auto captions (rule 12: never dovo_secure_keys).
+  dovo_ai:
+    path: ../dovo_ai
   dovo_data:
     path: ../dovo_data
   dovo_domain:
@@ -42,8 +42,6 @@ dependencies:
     path: ../dovo_features
   dovo_platform:
     path: ../dovo_platform
-  dovo_transcription:
-    path: ../dovo_transcription
   dovo_ui_kit:
     path: ../dovo_ui_kit
   material_ui: ^1.11.1

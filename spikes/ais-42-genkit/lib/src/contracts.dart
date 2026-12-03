@@ -1,5 +1,5 @@
 // AIS-42 spike: a minimal mirror of the D-48 / D-45 contracts that AIS-08 will
-// freeze in packages/dovo_ai_providers. Throwaway; no product code imports it.
+// freeze in packages/dovo_ai (lib/src/providers). Throwaway; no product code imports it.
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
