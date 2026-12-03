@@ -48,7 +48,7 @@ import 'fuzz_known_defects.dart';
 final class FuzzConfig {
   /// Creates a config.
   const FuzzConfig({
-    this.history = const HistoryPolicy(),
+    this.history = const UndoLimits(),
     this.policy = const EditPolicy(),
     this.freshCompileEvery = 25,
     this.wireEvery = 10,
@@ -56,7 +56,7 @@ final class FuzzConfig {
   });
 
   /// History limits of the session.
-  final HistoryPolicy history;
+  final UndoLimits history;
 
   /// Command policy of the session.
   final EditPolicy policy;
@@ -75,9 +75,9 @@ final class FuzzConfig {
   factory FuzzConfig.forSeed(int seed) {
     final r = Random(seed * 7 + 3);
     final history = switch (r.nextInt(10)) {
-      0 => HistoryPolicy(maxEntries: 3 + r.nextInt(30)),
-      1 => HistoryPolicy(maxApproxBytes: 2000 + r.nextInt(20000)),
-      _ => const HistoryPolicy(),
+      0 => UndoLimits(maxEntries: 3 + r.nextInt(30)),
+      1 => UndoLimits(maxApproxBytes: 2000 + r.nextInt(20000)),
+      _ => const UndoLimits(),
     };
     final policy = switch (r.nextInt(10)) {
       0 => const EditPolicy(overlap: OverlapPolicy.reject),
@@ -107,7 +107,7 @@ final class FuzzConfig {
     final h = j['history']! as Map<String, Object?>;
     final p = j['policy']! as Map<String, Object?>;
     return FuzzConfig(
-      history: HistoryPolicy(maxEntries: h['maxEntries']! as int, maxApproxBytes: h['maxApproxBytes']! as int),
+      history: UndoLimits(maxEntries: h['maxEntries']! as int, maxApproxBytes: h['maxApproxBytes']! as int),
       policy: EditPolicy(
         overlap: OverlapPolicy.values.byName(p['overlap']! as String),
         defaultImageUs: p['defaultImageUs']! as int,

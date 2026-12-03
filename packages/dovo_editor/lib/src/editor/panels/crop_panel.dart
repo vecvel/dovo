@@ -26,7 +26,6 @@ import '../../app/strings/transform_strings.dart';
 import '../contracts/inspector_routes.dart';
 import '../editor_scope.dart';
 import '../inspector/inspector_header.dart';
-import '../inspector/inspector_scroll_end.dart';
 import '../preview/crop_overlay.dart';
 import '../state/editor_controller.dart';
 import 'transform_panel.dart' show FlipRow, PanelNotice, TransformCommands;
@@ -203,7 +202,7 @@ class _CropPanelState extends ConsumerState<CropPanel> {
               ),
             ),
           ),
-          const InspectorScrollEnd(),
+          const DovoPanelScrollEnd(),
         ],
       ),
     );

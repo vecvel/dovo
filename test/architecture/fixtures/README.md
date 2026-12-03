@@ -8,8 +8,8 @@ checked as the packages they were (`dovo_ai_providers`, …); rule `A` checks it
 `packages/dovo_documents` holds the viewers (`lib/src/viewers/`, checked as `dovo_documents_viewers`)
 and the PDF plugin (`lib/src/pdf/`, `darwin/`, `android/`, checked as `dovo_pdf`); rule `P` checks its
 manifest. `packages/dovo_data` holds the former `dovo_data` (`lib/src/data/`, seen as `dovo_data_core`),
-`dovo_domain` and `dovo_sqlite` folders the same way; rule `B` checks its manifest and keeps the domain
-and sqlite folders pure. The Files & Media Home is one package too, `packages/dovo_library` (folders
+`dovo_domain` and `dovo_sqlite` folders and the undo history (`lib/src/history/`, seen as `dovo_history`)
+the same way; rule `B` checks its manifest and keeps the domain, sqlite and history folders pure. The Files & Media Home is one package too, `packages/dovo_library` (folders
 `core`, `native`, `downloads`, `search`, checked as `dovo_library_core`, `dovo_library_native`,
 `dovo_downloads`, `dovo_search`); rule `L` checks its manifest. The test runs
 every rule (ARCH §4.2 rules 1–7, the 1.2.0 AI rules 9–12, 14 and 15 added by AIS-01, and the
@@ -18,13 +18,14 @@ exactly the rule ids listed in `fixtureExpectations`.
 
 | Fixture | Fires | Proves |
 |---|---|---|
-| `ok_wrappers_and_barrels` | nothing | kit wrappers (`DovoTextField`, `DovoIconButton`), forbidden names in comments/strings, `switch`, `dart:io` under `lib/src/store/` and in `test/`, nested `example/` packages, the three allowed `dovo_features` entry points and the planned `dovo_data` manifest and folder imports all pass |
+| `ok_wrappers_and_barrels` | nothing | kit wrappers (`DovoTextField`, `DovoIconButton`), forbidden names in comments/strings, `switch`, `dart:io` under `lib/src/store/` and in `test/`, nested `example/` packages, the three allowed `dovo_features` entry points and the planned `dovo_data` manifest and folder imports, and the core and the PDF markup importing `package:dovo_data/history.dart`, all pass |
 | `m_unlisted_file_not_scanned` | nothing | the Material scan covers only the editor-touched file list |
 | `r1_features_depends_on_editor` | 1 | `dovo_features` listing an editor package in `dependencies` |
 | `r1_features_dev_dependency_and_override` | 1 (×2) | the same in `dev_dependencies` and `dependency_overrides` |
 | `r1_features_imports_editor` | 1 | `dovo_features` importing an editor package without declaring it |
 | `r2_core_depends_on_flutter` | 2 (×2) | `flutter` dependency and `flutter_test` dev dependency in the core |
 | `r2_core_imports_dovo_package` | 2 | the core importing a `dovo_*` package |
+| `r2_core_imports_history_internals` | 2 (×2) | the core importing dovo_data other than through `package:dovo_data/history.dart` (a history internal and the data barrel) |
 | `r2_core_dart_io_outside_store` | 2 (×1) | `dart:io` outside `lib/src/store/` (the store file in the same tree passes) |
 | `r2_core_imports_dart_ui_and_third_party` | 2 (×2) | `dart:ui` and a package outside meta/collection/crypto/path/characters |
 | `r3_engine_api_extra_dependency` | 3 | an engine API dependency outside flutter/meta/collection/core |
@@ -42,6 +43,7 @@ exactly the rule ids listed in `fixtureExpectations`.
 | `ok_ai_packages_clean` | nothing | 1.2.0 (AIS-01): the planned AI manifests and imports, `HttpClient()` only in `http_transport.dart`, `HttpClient` in comments/strings/types, literal logs, `math.log`/`ledger.log`, and tests (not scanned by 14/15) all pass |
 | `rA_ai_depends_on_engine_editor_and_keys` | A (×4) | `dovo_ai` listing `http`, `dovo_editor`, the engine API and the key store |
 | `rB_data_depends_on_ui_and_impure_folders` | B (×6) | `dovo_data` listing `dovo_ui_kit` and a `dovo_*` dev dependency; its domain folder importing Flutter and the data folder; its sqlite folder importing `meta`; a sqlite test on `flutter_test` |
+| `rB_history_folder_imports_flutter_and_data` | B (×3) | the history folder importing Flutter and the domain folder; a history test on `flutter_test` |
 | `r9_providers_imports_flutter_and_dovo` | 9 (×3) | `package:flutter`, a `dovo_*` package and a third-party package imported by the providers |
 | `r10_studio_widget_code` | 10 (×2) | a widgets import and a widget class in AI Studio |
 | `r11_secure_keys_depends_on_dovo` | 11 (×2) | the key store depending on and importing a `dovo_*` package |

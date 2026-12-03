@@ -1,0 +1,2 @@
+// Negative fixture: core reaches the undo history only through its barrel.
+import 'package:dovo_data/src/history/undo_history.dart';

@@ -35,7 +35,7 @@ void main() {
       final o2 = s.apply(MoveItems({p1}, f(10)));
       expect(o2.changed, isTrue);
       final t2 = s.project.timeline;
-      expect(s.history, const HistoryStatus(position: 2, length: 2, undoLabel: 'Move clip'));
+      expect(s.history, const UndoStatus(position: 2, length: 2, undoLabel: 'Move clip'));
 
       final u1 = s.undo()!;
       expect(u1.direction, HistoryDirection.undo);
@@ -97,7 +97,7 @@ void main() {
       s.apply(MoveItems({p1}, f(10)));
       s.undo();
       s.apply(const AddMarker(0));
-      expect(s.history, const HistoryStatus(position: 2, length: 2, undoLabel: 'Add marker'));
+      expect(s.history, const UndoStatus(position: 2, length: 2, undoLabel: 'Add marker'));
       expect(s.recentLabels(10), ['Add marker', 'Split']);
       expect(s.recentLabels(1), ['Add marker']);
     });
@@ -111,7 +111,7 @@ void main() {
       final n = s.apply(MoveItems({p1}, 0));
       expect(n.changed, isFalse);
       expect(identical(s.project, before), isTrue);
-      expect(s.history, HistoryStatus.empty);
+      expect(s.history, UndoStatus.empty);
       expect(s.project.meta.editCount, 0);
       expect(s.project.docRevision, before.docRevision);
     });
@@ -331,7 +331,7 @@ void main() {
       expect(o.changed, isTrue);
       expect(tx.isOpen, isFalse);
       expect(s.transaction, isNull);
-      expect(s.history, const HistoryStatus(position: 1, length: 1, undoLabel: 'Move clip'));
+      expect(s.history, const UndoStatus(position: 1, length: 1, undoLabel: 'Move clip'));
       expect(s.project.index.item(p1)!.start, f(50));
       expect(s.project.meta.editCount, 1);
       s.undo();
@@ -499,7 +499,7 @@ void main() {
     });
 
     test('remove only unused media; undo brings it back; retained while in history', () {
-      final s = sessionOn(null, policy: const HistoryPolicy(maxEntries: 3));
+      final s = sessionOn(null, policy: const UndoLimits(maxEntries: 3));
       final rec = const MediaId('md_rec');
       final used = const MediaId('md_video');
       expect(s.applyPoolEdit(RemoveAssets({used})).rejection, const InvalidValue('mediaInUse'));
@@ -609,7 +609,7 @@ void main() {
       final one = probe.historyBytes;
       expect(one, greaterThan(0));
 
-      final s = sessionOn(empty, policy: HistoryPolicy(maxApproxBytes: one * 3 + one ~/ 2));
+      final s = sessionOn(empty, policy: UndoLimits(maxApproxBytes: one * 3 + one ~/ 2));
       for (var i = 0; i < 10; i++) {
         s.apply(AddMarker(f(i)));
         expect(s.historyBytes, lessThanOrEqualTo(s.historyPolicy.maxApproxBytes));
@@ -617,7 +617,7 @@ void main() {
       expect(s.history.length, lessThan(10));
       expect(s.historyBytes, s.entries.fold<int>(0, (sum, e) => sum + e.approxBytes));
 
-      final tiny = sessionOn(empty, policy: const HistoryPolicy(maxApproxBytes: 1));
+      final tiny = sessionOn(empty, policy: const UndoLimits(maxApproxBytes: 1));
       tiny.apply(AddMarker(f(0)));
       tiny.apply(AddMarker(f(1)));
       expect(tiny.history.length, 1);

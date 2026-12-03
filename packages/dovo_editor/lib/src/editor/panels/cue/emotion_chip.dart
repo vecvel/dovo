@@ -18,7 +18,6 @@ import '../../../app/editor_providers.dart';
 import '../../../app/strings/rich_text_strings.dart';
 import '../../../app/strings/transcript_strings.dart';
 import '../../editor_scope.dart';
-import '../../inspector/inspector_rows.dart' show InspectorChoiceRow;
 import 'cue_override_rows.dart' show CueSectionKeys, cueLabelStyle, cueValueStyle;
 
 /// The keys of the emotion surfaces (tests).
@@ -172,7 +171,7 @@ class EmotionEditorSheet extends ConsumerWidget {
                 ),
             ],
           ),
-          InspectorChoiceRow<int>(
+          DovoChoiceRow<int>(
             key: EmotionChipKeys.intensity,
             label: RichTextStrings.intensity,
             value: intensity,

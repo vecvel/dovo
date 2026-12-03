@@ -1610,7 +1610,7 @@ A valid execution order: any prefix of this list has all its dependencies satisf
   - `packages/dovo_editor/lib/src/editor/inspector/inspector_header.dart`
   - `packages/dovo_editor/lib/src/editor/inspector/inspector_rows.dart`
   - `packages/dovo_editor/lib/src/editor/inspector/keyframe_toggle.dart`
-  - `packages/dovo_editor/lib/src/editor/inspector/color_field.dart`
+  - `packages/dovo_ui_kit/lib/src/editor/dovo_color_field.dart` (moved to the kit, 2026-12-04)
   - `packages/dovo_editor/test/toolbar/`
   - `packages/dovo_editor/test/inspector/`
 - **Spec:** ux.md §9: bottom tool strip (compact) or side rail with tool tabs; top-level tools when nothing is selected (Media, Audio, Text, Captions, Overlay, Effects, Filters, Transitions, Format) and ToolSets.forSelection(selection, project) context tools (ARCH §17.7) driven by the registry; disabled tiles explain themselves; InspectorHost mapping InspectorRoute -> panel widgets (imports the panel placeholders created by UX-01; panel tickets replace them), DovoDockedPanel dock (default/expanded) in compactPortrait and side pane elsewhere, re-targeting on selection change; inspector_rows generated from PropertyKey metadata (slider-like custom rows with DovoNumberField, reset, KeyframeToggle states of ux.md §9.4), ColorField over DovoColorPicker.

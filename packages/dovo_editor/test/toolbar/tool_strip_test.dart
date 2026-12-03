@@ -15,7 +15,6 @@ import 'package:dovo_editor/src/editor/layout/editor_layout.dart';
 import 'package:dovo_editor/src/editor/toolbar/tool_grid.dart';
 import 'package:dovo_editor/src/editor/toolbar/tool_rail.dart';
 import 'package:dovo_editor/src/editor/toolbar/tool_strip.dart';
-import 'package:dovo_editor/src/editor/toolbar/tool_tile.dart';
 import 'package:dovo_editor/src/editor/toolbar/toolbar_chip.dart';
 import 'package:dovo_editor/src/editor/wiring/action_bindings.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
@@ -82,7 +81,7 @@ Future<List<String>> tileKeys(WidgetTester tester, {Finder? within}) async {
   final scope = within ?? find.byType(Stack).first;
   final out = <String>[];
   void collect() {
-    for (final t in tester.widgetList<ToolTile>(find.descendant(of: scope, matching: find.byType(ToolTile), skipOffstage: false))) {
+    for (final t in tester.widgetList<DovoToolTile>(find.descendant(of: scope, matching: find.byType(DovoToolTile), skipOffstage: false))) {
       if (!out.contains(t.data.key)) out.add(t.data.key);
     }
   }
@@ -117,9 +116,9 @@ Future<void> reveal(WidgetTester tester, String key) async {
   }
 }
 
-Future<ToolTileData> data(WidgetTester tester, String key) async {
+Future<DovoToolTileData> data(WidgetTester tester, String key) async {
   await reveal(tester, key);
-  return tester.widget<ToolTile>(tile(key)).data;
+  return tester.widget<DovoToolTile>(tile(key)).data;
 }
 
 Future<void> tap(WidgetTester tester, String key) async {
@@ -278,19 +277,19 @@ void main() {
     testWidgets('width clamp(label + 16, 64, 112); icon-only tiles hide the label and keep it in the tooltip and semantics',
         (tester) async {
       final handle = tester.ensureSemantics();
-      final long = ToolTileData(key: 'k', label: 'A very long tool label indeed', icon: DovoIcons.videos, onTap: _noop);
-      final short = ToolTileData(key: 's', label: 'Hi', icon: DovoIcons.videos, onTap: _noop);
+      final long = DovoToolTileData(key: 'k', label: 'A very long tool label indeed', icon: DovoIcons.videos, onTap: _noop);
+      final short = DovoToolTileData(key: 's', label: 'Hi', icon: DovoIcons.videos, onTap: _noop);
       await tester.pumpWidget(surfaceApp(
         SurfaceMatrix.phone,
         Row(mainAxisSize: MainAxisSize.min, children: [
-          ToolTile(key: ValueKey('long'), data: long, height: 64),
-          ToolTile(key: ValueKey('short'), data: short, height: 64),
-          ToolTile(key: ValueKey('icon'), data: long, height: 48, iconOnly: true),
+          DovoToolTile(key: ValueKey('long'), data: long, height: 64),
+          DovoToolTile(key: ValueKey('short'), data: short, height: 64),
+          DovoToolTile(key: ValueKey('icon'), data: long, height: 48, iconOnly: true),
         ]),
       ));
-      expect(tester.getSize(find.byKey(const ValueKey('long'))).width, ToolTile.maxWidth);
-      expect(tester.getSize(find.byKey(const ValueKey('short'))).width, ToolTile.minWidth);
-      expect(tester.getSize(find.byKey(const ValueKey('icon'))), const Size(ToolTile.iconOnlyWidth, 48));
+      expect(tester.getSize(find.byKey(const ValueKey('long'))).width, DovoToolTile.maxWidth);
+      expect(tester.getSize(find.byKey(const ValueKey('short'))).width, DovoToolTile.minWidth);
+      expect(tester.getSize(find.byKey(const ValueKey('icon'))), const Size(DovoToolTile.iconOnlyWidth, 48));
       expect(find.descendant(of: find.byKey(const ValueKey('icon')), matching: find.text(long.label)), findsNothing);
       expect(find.descendant(of: find.byKey(const ValueKey('icon')), matching: find.byType(Tooltip)), findsOneWidget);
       expect(tester.getSemantics(find.byKey(const ValueKey('icon'))).getSemanticsData().label, long.label);
@@ -305,7 +304,7 @@ void main() {
       final spec = frameSpec(tester);
       expect(spec.iconOnlyTools, isTrue);
       expect(spec.shows(EditorRegion.toolStrip), isTrue);
-      final tiles = tester.widgetList<ToolTile>(find.byType(ToolTile, skipOffstage: false));
+      final tiles = tester.widgetList<DovoToolTile>(find.byType(DovoToolTile, skipOffstage: false));
       expect(tiles, isNotEmpty);
       expect(tiles.every((t) => t.iconOnly && t.height <= spec.toolTileHeight), isTrue);
       expect(find.descendant(of: find.byType(ToolStrip), matching: find.text('Media')), findsNothing);
@@ -352,7 +351,7 @@ void main() {
       void check(String what) {
         expectNoOverflow(tester);
         expectOwnerUiRules(tester);
-        for (final element in find.byType(ToolTile).evaluate()) {
+        for (final element in find.byType(DovoToolTile).evaluate()) {
           final box = element.renderObject! as RenderBox;
           expect(box.size.height, lessThanOrEqualTo(frameSpec(tester).toolTileHeight + 0.01), reason: what);
         }
