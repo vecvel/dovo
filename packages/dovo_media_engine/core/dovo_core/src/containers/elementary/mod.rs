@@ -3,6 +3,7 @@
 
 pub mod audio;
 pub mod iec61937;
+pub mod oma;
 pub mod pcm_files;
 pub mod vc1_h263;
 pub mod video;
@@ -536,6 +537,9 @@ pub fn open(source: Source, ext: &str) -> Option<Box<dyn Reader>> {
         return Some(Box::new(reader));
     }
     if let Some(reader) = crate::decoders::audio::dsd::open_reader(source.clone(), ext) {
+        return Some(reader);
+    }
+    if let Some(reader) = oma::open(source.clone(), &head) {
         return Some(reader);
     }
     if let Some(reader) = pcm_files::open(source.clone(), &head) {

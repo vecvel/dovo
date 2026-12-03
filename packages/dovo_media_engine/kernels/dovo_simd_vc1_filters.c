@@ -378,6 +378,13 @@ void dovo_vc1_halfpel(uint8_t *dst, ptrdiff_t dstStride, const uint8_t *src, ptr
     }
 }
 
+// Four samples in the low lanes (the high lanes repeat them).
+static inline uint8x8_t load4(const uint8_t *p) {
+  uint32_t word;
+  __builtin_memcpy(&word, p, 4);
+  return vreinterpret_u8_u32(vdup_n_u32(word));
+}
+
 void dovo_vc1_chroma(uint8_t *dst, ptrdiff_t dstStride, const uint8_t *src, ptrdiff_t srcStride, int w, int h, int x8,
                      int y8, int32_t rnd, int avg) {
   uint8x8_t a = vdup_n_u8((uint8_t)((8 - x8) * (8 - y8))), b = vdup_n_u8((uint8_t)(x8 * (8 - y8)));
@@ -385,8 +392,11 @@ void dovo_vc1_chroma(uint8_t *dst, ptrdiff_t dstStride, const uint8_t *src, ptrd
   uint16x8_t round = vdupq_n_u16(rnd == 0 ? 32 : 28);
   for (int j = 0; j < h; j++) {
     const uint8_t *p = src + j * srcStride;
-    uint16x8_t sum = vmlal_u8(vmlal_u8(vmlal_u8(vmull_u8(vld1_u8(p), a), vld1_u8(p + 1), b), vld1_u8(p + srcStride), c),
-                              vld1_u8(p + srcStride + 1), e);
+    // A 4-wide block reads only its 5 x 2 source samples.
+    const uint8x8_t p0 = w == 8 ? vld1_u8(p) : load4(p), p1 = w == 8 ? vld1_u8(p + 1) : load4(p + 1);
+    const uint8x8_t q0 = w == 8 ? vld1_u8(p + srcStride) : load4(p + srcStride);
+    const uint8x8_t q1 = w == 8 ? vld1_u8(p + srcStride + 1) : load4(p + srcStride + 1);
+    uint16x8_t sum = vmlal_u8(vmlal_u8(vmlal_u8(vmull_u8(p0, a), p1, b), q0, c), q1, e);
     uint8x8_t s = vqmovn_u16(vshrq_n_u16(vaddq_u16(sum, round), 6));
     uint8_t *d = dst + j * dstStride;
     if (w == 8) {
