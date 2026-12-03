@@ -531,7 +531,9 @@ impl AsfReader {
         }
         let send_ms = io::u32_le(b, i) as i64;
         i += 6;
-        let total = if length > 0 { length.min(packet_size) } else { packet_size.min(b.len()) };
+        // The padding ends the whole packet: a packet cut short by the end of the file loses its
+        // padding first, so its payload runs to the bytes present (callers clip `end` to them).
+        let total = if length > 0 { length.min(packet_size) } else { packet_size };
         Some(PacketInfo { at: i, length_flags, property_flags, end: i.max(total.saturating_sub(padding)), send_ms })
     }
 
@@ -1001,5 +1003,28 @@ impl Reader for AsfReader {
         let p = std::mem::take(&mut self.pending[self.pending_head]);
         self.pending_head += 1;
         Some(p)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::AsfReader;
+
+    /// A data packet cut short by the end of the file keeps its whole payload: the padding the
+    /// header declares ends the full packet, which is gone, so none of the bytes present are taken
+    /// for it (a WMA Lossless file cut in its last packet lost 4 payload bytes this way).
+    #[test]
+    fn a_packet_cut_by_the_end_of_the_file_keeps_its_payload() {
+        // Error correction (2 bytes), length flags (1-byte padding length), property flags,
+        // padding 4, send time, duration; the file ends 20 bytes into a 13406-byte packet.
+        let mut packet = vec![0x82, 0x00, 0x00, 0x08, 0x5D, 0x04, 0x18, 0x26, 0x00, 0x00, 0x8B, 0x00];
+        packet.resize(32, 0xAA);
+        let info = AsfReader::parse_info(&packet, 13406).unwrap();
+        assert_eq!(info.at, 12);
+        assert_eq!(info.end, 13402);
+        // A whole packet still ends before its padding.
+        let mut whole = packet.clone();
+        whole.resize(13406, 0);
+        assert_eq!(AsfReader::parse_info(&whole, 13406).unwrap().end, 13402);
     }
 }
