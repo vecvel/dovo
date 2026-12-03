@@ -194,9 +194,10 @@ void main() {
       expect(rejected(Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 0, 0, 0, 0, 0, 0, 0, 0])).code, SfntErrorCode.notSfnt);
     });
 
-    test('files larger than 30 MB', () {
-      final big = withMagic('OTTO', maxFontFileBytes + 1);
-      expect(rejected(big), const SfntError(SfntErrorCode.tooLarge));
+    test('a font of any size is accepted (no size limit)', () {
+      final good = fixture('minimal.ttf');
+      final big = Uint8List(31 * 1024 * 1024)..setAll(0, good);
+      expect(inspectSfnt(big), isA<SfntAccepted>());
     });
 
     test('truncated files: header, directory and tables', () {
