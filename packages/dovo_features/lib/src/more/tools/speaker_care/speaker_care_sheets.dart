@@ -22,6 +22,15 @@ abstract final class SpeakerCareSheetKeys {
   static const frequency = ValueKey('speaker-care-frequency');
 }
 
+/// The one note under a running program's step: how to hold the phone and, for a clean, that the
+/// volume is set for it, as one wrapping paragraph; null when there is nothing to say.
+String? careRunNote(CareProgram program) {
+  final tip = program.tip;
+  if (!program.cleans) return tip;
+  const volume = 'Volume is set for cleaning and restored when done.';
+  return tip == null ? volume : '$tip. $volume';
+}
+
 const String careHearingNote = 'High tones can be unpleasant. Keep the phone away from your ears.';
 const String _micDenied = 'Allow the microphone for Dovo in Settings to use this';
 
@@ -135,12 +144,9 @@ class _CareRunSheetState extends ConsumerState<CareRunSheet> {
         ),
         _gap,
         _line(runner.line),
-        if (_program.tip case final tip?) ...[const SizedBox(height: DovoSpacing.xs), _note(tip)],
-        // Notes stay together; a control gets room.
-        if (_program.cleans) ...[
-          const SizedBox(height: DovoSpacing.xs),
-          _note('Volume set for cleaning · restored when done'),
-        ] else ...[
+        if (careRunNote(_program) case final note?) ...[const SizedBox(height: DovoSpacing.xs), _note(note)],
+        // A test sets its own volume: the row is a control, so it gets room.
+        if (!_program.cleans) ...[
           const SizedBox(height: DovoSpacing.lg),
           const CareVolumeRow(),
         ],
