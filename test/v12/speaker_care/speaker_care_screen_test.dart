@@ -326,6 +326,27 @@ void main() {
     await _finish(tester);
   });
 
+  testWidgets('two notes in a row sit 4 pt apart; a control gets more room', (tester) async {
+    _port.allowMic = false;
+    await _pump(tester);
+    await _tapRow(tester, SpeakerCareKeys.program(CareProgramId.dustRemoval));
+    final tip = tester.getRect(find.text('Hold the phone with the speaker facing down'));
+    final volume = tester.getRect(find.text('Volume set for cleaning · restored when done').last);
+    expect(volume.top - tip.bottom, closeTo(DovoSpacing.xs, 0.5), reason: 'a clean: the tip and the volume note');
+    _closeSheet(tester);
+    await pumpFrames(tester);
+
+    await _tapRow(tester, SpeakerCareKeys.autoCheck);
+    await tester.tap(find.widgetWithText(DovoButton, 'Start'));
+    await pumpFrames(tester);
+    final intro = tester.getRect(find.textContaining('Plays a short sweep'));
+    final status = tester.getRect(find.textContaining('Allow the microphone'));
+    expect(status.top - intro.bottom, closeTo(DovoSpacing.xs, 0.5), reason: 'Auto check: the intro and its status');
+    final start = tester.getRect(find.widgetWithText(DovoButton, 'Start'));
+    expect(start.top - status.bottom, closeTo(DovoSpacing.lg, 0.5), reason: 'the button gets room');
+    await _finish(tester);
+  });
+
   for (final size in [const Size(320, 568), const Size(375, 667)]) {
     testWidgets('no overflow at ${size.width.toInt()} with large text', (tester) async {
       useSurface(tester, TestSurface(size, 1.35, padding: const EdgeInsets.only(top: 20)));
