@@ -1,5 +1,5 @@
-// Speaker Care's sheets: the running sheet of a clean or a test (a progress ring, the current step,
-// the time left and one Stop button), the microphone test, Auto Check and the tone generator.
+// Speaker care's sheets: the running sheet of a clean or a test (a progress ring, the current step,
+// the time left and one Stop button), the microphone test, Auto check and the tone generator.
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -296,7 +296,7 @@ class _CareVolumeRowState extends ConsumerState<CareVolumeRow> {
 // The microphone test.
 
 Future<void> showMicTestSheet(BuildContext context) =>
-    showDovoSheet<void>(context, title: 'Microphone Test', builder: (_) => const MicTestSheet());
+    showDovoSheet<void>(context, title: 'Microphone test', builder: (_) => const MicTestSheet());
 
 enum _MicPhase { ready, recording, playing, denied }
 
@@ -416,10 +416,10 @@ class _MicTestSheetState extends ConsumerState<MicTestSheet> {
   }
 }
 
-// Auto Check.
+// Auto check.
 
 Future<void> showAutoCheckSheet(BuildContext context) =>
-    showDovoSheet<void>(context, title: 'Auto Check', builder: (_) => const AutoCheckSheet());
+    showDovoSheet<void>(context, title: 'Auto check', builder: (_) => const AutoCheckSheet());
 
 enum _CheckPhase { ready, measuring, result, denied, failed }
 
@@ -544,7 +544,7 @@ class _AutoCheckSheetState extends ConsumerState<AutoCheckSheet> {
             Center(
               child: Text('${_score!}', key: SpeakerCareSheetKeys.score, style: DovoTextStyles.largeTitle.copyWith(fontSize: 48)),
             ),
-            _note(_before == null ? 'Auto Check score out of 100' : _compare(_before!, _score!)),
+            _note(_before == null ? 'Auto check score out of 100' : _compare(_before!, _score!)),
             _gap,
             SizedBox(height: 120, child: CareResponseGraph(_measurement!)),
             const SizedBox(height: DovoSpacing.xs),
@@ -567,7 +567,7 @@ String _compare(int before, int now) {
   return 'Before $before · now $now ($sign${change.abs()})';
 }
 
-/// Auto Check's bands as a line, low to high, over a faint floor.
+/// Auto check's bands as a line, low to high, over a faint floor.
 class CareResponseGraph extends StatelessWidget {
   const CareResponseGraph(this.measurement, {super.key});
 
@@ -624,7 +624,7 @@ class _GraphPainter extends CustomPainter {
 // The tone generator.
 
 Future<void> showToneSheet(BuildContext context) =>
-    showDovoSheet<void>(context, title: 'Tone Generator', builder: (_) => const ToneSheet());
+    showDovoSheet<void>(context, title: 'Tone generator', builder: (_) => const ToneSheet());
 
 /// The slider's position (0–1) for [hz], evenly in octaves from 20 Hz to 20 kHz, and back.
 double tonePosition(double hz) => math.log(hz / 20) / math.log(1000);

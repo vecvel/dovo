@@ -1,4 +1,4 @@
-// More › Tools › Speaker Care: clean the speakers (water, dust, the earpiece) and test the
+// More › Tools › Speaker care: clean the speakers (water, dust, the earpiece) and test the
 // speakers, the earpiece, the mics and headphones. Each row opens a sheet that runs it.
 
 import 'dart:async';
@@ -48,7 +48,7 @@ class DovoSpeakerCareScreen extends ConsumerStatefulWidget {
 
   final VoidCallback onBack;
 
-  static const String title = 'Speaker Care';
+  static const String title = 'Speaker care';
   static const String subtitle = 'Clean and test your speakers and mic';
 
   @override
@@ -117,7 +117,7 @@ class _DovoSpeakerCareScreenState extends ConsumerState<DovoSpeakerCareScreen> {
             _row(
               key: SpeakerCareKeys.micTest,
               icon: DovoIcons.mic,
-              title: 'Microphone Test',
+              title: 'Microphone test',
               description: 'Record and play back each mic',
               onTap: () => showMicTestSheet(context),
             ),
@@ -129,14 +129,14 @@ class _DovoSpeakerCareScreenState extends ConsumerState<DovoSpeakerCareScreen> {
             _row(
               key: SpeakerCareKeys.autoCheck,
               icon: DovoIcons.response,
-              title: 'Auto Check',
+              title: 'Auto check',
               description: 'The mic measures the speaker and scores it',
               onTap: () => showAutoCheckSheet(context),
             ),
             _row(
               key: SpeakerCareKeys.toneGenerator,
               icon: DovoIcons.tone,
-              title: 'Tone Generator',
+              title: 'Tone generator',
               description: 'Any tone from 20 Hz to 20 kHz',
               onTap: () => showToneSheet(context),
             ),
