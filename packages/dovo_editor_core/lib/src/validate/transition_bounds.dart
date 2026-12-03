@@ -17,6 +17,7 @@
 //   handles; a missing asset has no handle.
 
 import '../eval/clip_time_map.dart';
+import '../ids/ids.dart';
 import '../eval/speed_math.dart';
 import '../model/items.dart';
 import '../model/pool/media_pool.dart';
@@ -93,6 +94,46 @@ abstract final class TransitionBounds {
       if (h < bound) bound = h;
     }
     return bound < 0 ? 0 : bound;
+  }
+
+  /// Sorts [kept] (at most one transition per cut, each joining touching clips of [items]) by cut
+  /// and clamps it left to right to [maxFramesBetween], dropping the transitions that fit no
+  /// frame. [position] maps item ids to their index in [items]. Returns the counts dropped and
+  /// shortened.
+  static (int, int) clampInOrder(
+    List<Transition> kept,
+    List<TimelineItem> items,
+    Map<ItemId, int> position, {
+    required FrameRate rate,
+    required MediaPool pool,
+  }) {
+    kept.sort((a, b) => position[a.left]!.compareTo(position[b.left]!));
+    var removed = 0;
+    var shortened = 0;
+    for (var i = 0; i < kept.length; i++) {
+      final tr = kept[i];
+      final prev = i > 0 && kept[i - 1].right == tr.left ? kept[i - 1] : null;
+      final next = i + 1 < kept.length && kept[i + 1].left == tr.right ? kept[i + 1] : null;
+      final max = maxFramesBetween(
+        left: items[position[tr.left]!] as MediaClip,
+        right: items[position[tr.right]!] as MediaClip,
+        kind: tr.kind,
+        rate: rate,
+        pool: pool,
+        framesBeforeInLeft: prev == null ? 0 : (prev.durationFrames + 1) ~/ 2,
+        framesAfterInRight: next == null ? 0 : next.durationFrames ~/ 2,
+      );
+      if (tr.durationFrames <= max) continue;
+      if (max < 1) {
+        kept.removeAt(i);
+        i--;
+        removed++;
+      } else {
+        kept[i] = tr.copyWith(durationFrames: max);
+        shortened++;
+      }
+    }
+    return (removed, shortened);
   }
 
   /// Whole frames of unused source after [clip]'s timeline end, played at the speed at that edge

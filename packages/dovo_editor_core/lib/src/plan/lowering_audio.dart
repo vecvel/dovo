@@ -106,23 +106,7 @@ final class LinearGain extends GainFactor {
   final List<AnimKey> keys;
 
   @override
-  double at(double t) {
-    if (t <= keys.first.tUs) return keys.first.v;
-    if (t >= keys.last.tUs) return keys.last.v;
-    var lo = 0;
-    var hi = keys.length - 1;
-    while (hi - lo > 1) {
-      final mid = (lo + hi) >> 1;
-      if (keys[mid].tUs <= t) {
-        lo = mid;
-      } else {
-        hi = mid;
-      }
-    }
-    final a = keys[lo];
-    final b = keys[hi];
-    return a.v + (b.v - a.v) * (t - a.tUs) / (b.tUs - a.tUs);
-  }
+  double at(double t) => evaluateAnimKeys(keys, t);
 
   @override
   Iterable<TimeUs> get breakpoints => keys.map((k) => k.tUs);

@@ -78,41 +78,27 @@ void parseSrt(List<String> lines, ParseAccumulator acc) {
 }
 
 /// Writes [cues] as SRT text (CRLF, numbered from 1).
-String writeSrt(List<SubtitleCueData> cues, int offset) {
-  final sb = StringBuffer();
-  var index = 0;
-  for (final c in cues) {
-    final end = c.endUs + offset;
-    if (end <= 0 && offset != 0) continue;
-    final text = escapeCueText(c.text, vtt: false);
-    if (text.isEmpty) continue;
-    var start = c.startUs + offset;
-    if (start < 0) start = 0;
-    index++;
-    sb
-      ..write(index)
-      ..write('\r\n')
-      ..write(formatStamp(start, ','))
-      ..write(' --> ')
-      ..write(formatStamp(end < 0 ? 0 : end, ','))
-      ..write('\r\n')
-      ..write(text.replaceAll('\n', '\r\n'))
-      ..write('\r\n\r\n');
-  }
-  return sb.toString();
-}
+String writeSrt(List<SubtitleCueData> cues, int offset) =>
+    _writeSrtBlocks(cues, offset, (c) => (c.startUs, c.endUs), (c, _) => escapeCueText(c.text, vtt: false));
 
 /// Writes rich [cues] as SRT text per resolved options [o] (D-54): numbering, times and line
 /// endings as [writeSrt].
-String writeSrtRich(List<RichSubtitleCue> cues, int offset, SubtitleFileOptions o) {
+String writeSrtRich(List<RichSubtitleCue> cues, int offset, SubtitleFileOptions o) => _writeSrtBlocks(
+    cues, offset, (c) => (c.startUs, c.endUs), (c, absStart) => richCueBody(c, o, vtt: false, absStart: absStart));
+
+/// One numbered SRT block per cue, times shifted by [offset]. [body] gets the cue and its shifted
+/// start; cues with an empty body, or ending at or before 0 after a non-zero shift, are skipped.
+String _writeSrtBlocks<C>(
+    List<C> cues, int offset, (int, int) Function(C) times, String Function(C cue, int absStart) body) {
   final sb = StringBuffer();
   var index = 0;
   for (final c in cues) {
-    final end = c.endUs + offset;
+    final (startUs, endUs) = times(c);
+    final end = endUs + offset;
     if (end <= 0 && offset != 0) continue;
-    final text = richCueBody(c, o, vtt: false, absStart: c.startUs + offset);
+    var start = startUs + offset;
+    final text = body(c, start);
     if (text.isEmpty) continue;
-    var start = c.startUs + offset;
     if (start < 0) start = 0;
     index++;
     sb
