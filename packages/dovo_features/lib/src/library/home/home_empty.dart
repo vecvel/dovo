@@ -2,17 +2,12 @@
 // of its tabs, with the tab's own illustration and buttons. Import opens the import sheet; Open
 // file and Open link come from the Home ([HomeOpenActionsScope]).
 
-import 'dart:math' as math;
-
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../import/import_providers.dart';
 import '../import/import_sheet.dart';
-
-/// How far down the screen a Library empty state starts, as a share of the screen's height.
-const double emptyStateTopFraction = 0.12;
 
 /// Which part of the Library is empty.
 enum LibraryEmptyKind {
@@ -74,11 +69,7 @@ class LibraryEmptyCard extends ConsumerWidget {
       if (open != null && (kind == LibraryEmptyKind.home || kind == LibraryEmptyKind.videos))
         ('Open link', DovoIcons.link, open.onOpenLink),
     ];
-    // Lower on the page, near its middle below the header, rather than tight under the tabs.
-    final top = math.max(DovoSpacing.xl, MediaQuery.sizeOf(context).height * emptyStateTopFraction);
-    return Padding(
-      padding: EdgeInsets.only(top: top),
-      child: DovoEmptyCard(
+    return DovoEmptyCard(
         key: ValueKey('library-empty-${kind.name}'),
         art: switch (kind) {
           LibraryEmptyKind.home => DovoEmptyArtKind.library,
@@ -106,7 +97,24 @@ class LibraryEmptyCard extends ConsumerWidget {
                 ? DovoButton.primary(label: label, icon: icon, onPressed: onPressed)
                 : DovoButton.secondary(label: label, icon: icon, onPressed: onPressed),
         ],
-      ),
     );
   }
+}
+
+/// A tab's empty state centred in the space the slivers before it leave, down to the bottom of the
+/// page (above the tab bar), with the page's side [gutter]s. Use it as the scroll view's last sliver.
+class SliverEmptyFill extends StatelessWidget {
+  const SliverEmptyFill({super.key, required this.child, this.gutter = EdgeInsets.zero});
+
+  final Widget child;
+  final EdgeInsets gutter;
+
+  @override
+  Widget build(BuildContext context) => SliverFillRemaining(
+        hasScrollBody: false,
+        child: Padding(
+          padding: EdgeInsets.only(left: gutter.left, right: gutter.right, bottom: MediaQuery.paddingOf(context).bottom),
+          child: Center(child: child),
+        ),
+      );
 }

@@ -22,6 +22,7 @@ import '../home/home_media_card.dart';
 import '../home/home_video_playlists.dart' show VideoPlaylistsList;
 import '../home/home_tab_host.dart' show homeTabTopInset;
 import '../home/leading_space_trim.dart';
+import '../home/home_empty.dart';
 import '../home/home_tabs.dart';
 import '../library_widgets.dart';
 import 'all_tab.dart' show LibraryFilterEmpty;
@@ -59,22 +60,22 @@ class VideosTab extends ConsumerWidget {
         final gridWidth = constraints.maxWidth - side.horizontal;
         final columns = homeAdaptiveColumns(gridWidth);
         final openVideoPlaylist = onOpenVideoPlaylist;
+        // No videos and no filter: the empty state is centred in the space left (owner 2026-12-03).
+        final emptyFill = videos.isEmpty && !filtered;
         // The video playlists (always with New video playlist), then the videos; no titles (owner 2026-11-27).
         final header = <Widget>[
           if (openVideoPlaylist != null) ...[
             VideoPlaylistsList(onOpenPlayer: onOpenPlayer ?? () {}, onOpenVideoPlaylist: openVideoPlaylist),
-            // The gap between two Home sections.
-            const SizedBox(height: DovoSpacing.section),
+            // The gap between two Home sections (none before the centred empty state).
+            if (!emptyFill) const SizedBox(height: DovoSpacing.section),
           ],
-          if (videos.isEmpty)
-            filtered
-                ? const DovoInlineEmpty(
-                    key: ValueKey('videos-filtered-empty'),
-                    icon: DovoIcons.filterOff,
-                    title: 'No videos match',
-                    message: 'Change or clear the filters to see more videos.',
-                  )
-                : const LibraryFilterEmpty(filter: LibraryFilter.videos),
+          if (videos.isEmpty && filtered)
+            const DovoInlineEmpty(
+              key: ValueKey('videos-filtered-empty'),
+              icon: DovoIcons.filterOff,
+              title: 'No videos match',
+              message: 'Change or clear the filters to see more videos.',
+            ),
         ];
         // Hold a card to start selecting; drag on to pick a range (owner 2026-11-23).
         return LibraryEntrySelectionRegion(
@@ -118,7 +119,10 @@ class VideosTab extends ConsumerWidget {
                     },
                   ),
                 ),
-              SliverToBoxAdapter(child: SizedBox(height: padding.bottom)),
+              if (emptyFill)
+                SliverEmptyFill(gutter: side, child: const LibraryFilterEmpty(filter: LibraryFilter.videos))
+              else
+                SliverToBoxAdapter(child: SizedBox(height: padding.bottom)),
             ],
           ),
         );

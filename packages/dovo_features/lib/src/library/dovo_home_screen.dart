@@ -498,7 +498,6 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
   List<Widget> _overviewSections(
     LibraryState state, {
     required double width,
-    required bool filesContent,
     required bool nowPlaying,
   }) {
     final errorLeads = !nowPlaying;
@@ -526,7 +525,6 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
         _overviewLayout(
           state,
           width: width,
-          filesContent: filesContent,
           leading: errorLeads && state.error == null,
         ),
     ];
@@ -539,16 +537,14 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
   /// Recent projects, Documents and Folders (with "See all" opening the Folders and Video playlists
   /// screens).
   ///
-  /// The one empty state shows exactly when no section has anything to show: no history, video
-  /// playlists or linked folders, and ([filesContent], see [homeOverviewHasContentProvider]) none of
-  /// the supplied sections.
+  /// When no section has anything to show, the page shows the one empty state instead (see the
+  /// Home page's builder and [homeOverviewHasContentProvider]).
   ///
   /// With [leading] the layout is the page's first content: the top spacing of its first shown
   /// section is trimmed ([LeadingSpaceTrim]), so the page's [homeTabTopInset] places it.
   Widget _overviewLayout(
     LibraryState state, {
     required double width,
-    required bool filesContent,
     required bool leading,
   }) {
     final slots = widget.tabSlots;
@@ -556,14 +552,7 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
     final dovoFolders = hasFoldersSlot ? ref.watch(libraryChildFoldersProvider(null)) : const <lib.LibraryFolder>[];
     final trashCount = hasFoldersSlot ? ref.watch(recentlyDeletedProvider).length : 0;
     final usage = hasFoldersSlot ? (ref.watch(libraryStorageUsageProvider) ?? LibraryStorageUsage.empty) : LibraryStorageUsage.empty;
-    final empty = state.recent.isEmpty && state.videoPlaylists.isEmpty && state.roots.isEmpty && !filesContent;
     final media = <Widget>[
-      if (empty)
-        const Padding(
-          key: ValueKey('home-empty-state'),
-          padding: EdgeInsets.zero,
-          child: LibraryEmptyCard(kind: LibraryEmptyKind.home),
-        ),
       if (_recentSection(state.recent) case final recent?) recent,
       // Recents right under Continue watching (owner 2026-11-23).
       if (slots.recents case final recents?)
@@ -912,18 +901,36 @@ class _DovoHomeScreenState extends ConsumerState<DovoHomeScreen> {
         return Consumer(
           builder: (context, ref, _) {
             final state = ref.watch(libraryControllerProvider);
+            final filesContent = ref.watch(homeOverviewHasContentProvider(_suppliedSections));
             final sections = _overviewSections(
               state,
               width: width,
-              filesContent: ref.watch(homeOverviewHasContentProvider(_suppliedSections)),
               nowPlaying: ref.watch(queueControllerProvider.select((q) => q.currentItem != null)),
             );
+            // The one empty state shows only when no section has anything to show; it is centred in
+            // the space left under the sections above it (owner 2026-12-03).
+            final empty = state.hasLoaded &&
+                state.recent.isEmpty &&
+                state.videoPlaylists.isEmpty &&
+                state.roots.isEmpty &&
+                !filesContent;
             return CustomScrollView(
               key: PageStorageKey('home-tab-scroll-${tab.name}'),
               slivers: [
                 // The frame's header overlays the page's top.
                 const DovoFrameTopInsetSliver(),
-                SliverPadding(padding: padding, sliver: SliverList.list(children: sections)),
+                SliverPadding(
+                  padding: empty ? padding.copyWith(bottom: 0) : padding,
+                  sliver: SliverList.list(children: sections),
+                ),
+                if (empty)
+                  SliverEmptyFill(
+                    gutter: padding,
+                    child: const KeyedSubtree(
+                      key: ValueKey('home-empty-state'),
+                      child: LibraryEmptyCard(kind: LibraryEmptyKind.home),
+                    ),
+                  ),
               ],
             );
           },

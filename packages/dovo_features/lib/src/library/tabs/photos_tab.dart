@@ -270,25 +270,16 @@ class _PhotosTabState extends ConsumerState<PhotosTab> {
             const DovoFrameTopInsetSliver(extra: homeTabTopInset),
             if (libraryAvailable) SliverToBoxAdapter(child: PhotoLibraryOptInRow(onChanged: _setOptIn)),
             if (model.isEmpty)
-              // In the page gutter like every tab's empty card; a small gap under the opt-in row.
-              SliverToBoxAdapter(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final gutter = DovoSpacing.pageInsets(constraints.maxWidth).left;
-                    return Padding(
-                      padding: EdgeInsets.fromLTRB(gutter, libraryAvailable ? DovoSpacing.sm : 0, gutter, 0),
-                      child: LibraryEmptyCard(
-                        key: const ValueKey('photos-empty'),
-                        kind: LibraryEmptyKind.photos,
-                        title: album is AllPhotosSelection ? 'No photos yet' : 'No photos here',
-                        message: album is AllPhotosSelection
-                            ? (libraryAvailable && !optIn
-                                ? 'Import or show device photos.'
-                                : 'Photos you import show up here.')
-                            : 'Add photos to this album.',
-                      ),
-                    );
-                  },
+              // Centred in the space under the opt-in row, in the page gutter (owner 2026-12-03).
+              SliverEmptyFill(
+                gutter: EdgeInsets.symmetric(horizontal: DovoSpacing.pageInsets(width).left),
+                child: LibraryEmptyCard(
+                  key: const ValueKey('photos-empty'),
+                  kind: LibraryEmptyKind.photos,
+                  title: album is AllPhotosSelection ? 'No photos yet' : 'No photos here',
+                  message: album is AllPhotosSelection
+                      ? (libraryAvailable && !optIn ? 'Import or show device photos.' : 'Photos you import show up here.')
+                      : 'Add photos to this album.',
                 ),
               )
             else
@@ -328,7 +319,8 @@ class _PhotosTabState extends ConsumerState<PhotosTab> {
                     ],
                   ),
             // The last row clears the floating zoom pill and the tab bar.
-            SliverToBoxAdapter(
+            if (!model.isEmpty)
+              SliverToBoxAdapter(
               child: SizedBox(height: bottomInset + 2 * photoZoomPillMargin + PhotoZoomPill.height),
             ),
           ],
