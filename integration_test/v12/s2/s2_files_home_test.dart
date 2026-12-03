@@ -377,7 +377,7 @@ void main() {
       expect(find.byKey(homeTabKey(tab)), findsOneWidget, reason: '${tab.name} tab');
     }
     expect(find.byKey(homeTabKey(HomeTab.documents)), findsNothing, reason: 'Documents waits for S3');
-    expect(_key('s2-import'), findsOneWidget);
+    expect(_key('home-import'), findsOneWidget);
     _report('library at ${store.paths.root.split('/').reversed.take(2).toList().reversed.join('/')}; tabs ok');
     await E2eApp.screenshot(tester, 's2-01-home');
 
@@ -395,7 +395,8 @@ void main() {
 
     // ---- 3. Import: the photo into Japan, the video into the Library root ----
     await _tab(tester, HomeTab.home);
-    await E2eApp.tapKey(tester, 's2-import');
+    await E2eApp.tapKey(tester, 'home-import');
+    await E2eApp.tap(tester, find.text(HomeChromeLabels.importToLibrary).hitTestable().last, what: HomeChromeLabels.importToLibrary);
     await E2eApp.waitKey(tester, 'import-sheet');
     await E2eApp.tapKey(tester, 'import-target');
     await E2eApp.tapKey(tester, 'import-folder-${japan.value}');

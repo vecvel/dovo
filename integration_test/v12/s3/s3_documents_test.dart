@@ -470,7 +470,8 @@ void main() {
     await E2eApp.screenshot(tester, 's3-01-home');
 
     // ---- 2. Import the documents From Files ----
-    await E2eApp.tapKey(tester, 's2-import');
+    await E2eApp.tapKey(tester, 'home-import');
+    await E2eApp.tap(tester, find.text(HomeChromeLabels.importToLibrary).hitTestable().last, what: HomeChromeLabels.importToLibrary);
     await E2eApp.waitKey(tester, 'import-sheet');
     await E2eApp.tapKey(tester, 'import-target');
     await E2eApp.tapKey(tester, 'import-folder-library');

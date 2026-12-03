@@ -607,7 +607,7 @@ void main() {
     await E2eApp.screenshot(tester, 's4-01-home');
 
     // ---- 1. Import ----
-    // The Home's (+) menu › Import to library (the S2 E2Es still look for the old 's2-import' key).
+    // The Home's (+) menu › Import to library.
     await E2eApp.tapKey(tester, 'home-import');
     await _tapText(tester, HomeChromeLabels.importToLibrary);
     await E2eApp.waitKey(tester, 'import-sheet');
