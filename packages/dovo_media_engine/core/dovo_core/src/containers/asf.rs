@@ -26,6 +26,8 @@ const ENCRYPTION_GUIDS: [[u8; 16]; 2] =
 const BINARY_MEDIA_GUID: [u8; 16] = guid("3AFB65E2-47EF-40F2-AC2C-70A90D71D343");
 
 const TIME_SLOTS: usize = 128;
+/// How far past the preroll a seek looks back for audio sent ahead of its presentation time.
+const SEND_AHEAD_MARGIN_MS: i64 = 10_000;
 
 struct ProbeState {
     counter: PictureOrderCounter,
@@ -58,6 +60,8 @@ struct Stream {
     times: [i64; TIME_SLOTS],
     decoded: i64,
     await_keyframe: bool,
+    /// Payloads in data packets before this one are skipped (set by a seek).
+    first_packet: i64,
     format: Option<Box<Track>>,
     probe: Option<ProbeState>,
 }
@@ -81,6 +85,7 @@ impl Stream {
             times: [0; TIME_SLOTS],
             decoded: 0,
             await_keyframe: false,
+            first_packet: 0,
             format: None,
             probe: None,
         }
@@ -101,6 +106,7 @@ impl Stream {
         self.held.clear();
         self.decoded = 0;
         self.await_keyframe = self.reorder.is_some();
+        self.first_packet = 0;
     }
 
     fn time_for_display(&self, d: i64) -> i64 {
@@ -538,23 +544,26 @@ impl AsfReader {
         Some(PacketInfo { at: i, length_flags, property_flags, end, send_ms })
     }
 
-    fn read_packet(&mut self) -> bool {
-        let at = io::add(self.data_start, io::mul(self.next_packet_index, self.packet_size as i64));
+    /// The bytes of data packet `index` (shorter for a cut last packet), or None past the end.
+    fn raw_packet(&self, index: i64) -> Option<Vec<u8>> {
+        let at = io::add(self.data_start, io::mul(index, self.packet_size as i64));
         let file_size = self.cursor.size();
-        if self.next_packet_index >= self.packet_count || at >= file_size {
-            return false;
+        if index < 0 || index >= self.packet_count || at >= file_size {
+            return None;
         }
         let count = (self.packet_size as i64).min(file_size - at) as usize;
-        let Some(raw) = self.cursor.source.read(at, count) else { return false };
-        if raw.is_empty() {
-            return false;
-        }
+        self.cursor.source.read(at, count).filter(|raw| !raw.is_empty())
+    }
+
+    fn read_packet(&mut self) -> bool {
+        let index = self.next_packet_index;
+        let Some(raw) = self.raw_packet(index) else { return false };
         self.next_packet_index += 1;
-        self.parse_payloads(&raw);
+        self.parse_payloads(&raw, index);
         true
     }
 
-    fn parse_payloads(&mut self, b: &[u8]) {
+    fn parse_payloads(&mut self, b: &[u8], packet: i64) {
         let Some(mut info) = Self::parse_info(b, self.packet_size) else { return };
         let end = info.end.min(b.len());
         let p = &b[..end];
@@ -613,7 +622,7 @@ impl AsfReader {
             }
             let stream_num = (stream_byte & 0x7F) as i64;
             let key = stream_byte & 0x80 != 0;
-            if self.streams.contains_key(&stream_num) {
+            if self.streams.get(&stream_num).is_some_and(|s| packet >= s.first_packet) {
                 if replicated == 1 {
                     let mut j = i;
                     let mut k = 0i64;
@@ -794,20 +803,17 @@ impl AsfReader {
         let per_second = if self.duration_ns > 0 { self.packet_count as f64 / (self.duration_ns as f64 / 1_000_000_000.0) } else { 50.0 };
         let mut back = (per_second * 4.0).max(64.0) as i64;
         let ahead = (per_second * 10.0) as i64 + 64;
-        let file_size = self.cursor.size();
         for _ in 0..4 {
             let from = (near - back).max(0);
             let mut best = None;
             let mut index = from;
             let mut passed = false;
-            while index < self.packet_count && !passed && index < near + ahead {
-                let off = io::add(self.data_start, io::mul(index, self.packet_size as i64));
-                if off >= file_size {
-                    break;
-                }
-                let count = (self.packet_size as i64).min(file_size - off) as usize;
-                let Some(raw) = self.cursor.source.read(off, count) else { break };
-                Self::keyframe_starts(&raw, self.packet_size, stream, |time_ms| {
+            while !passed && index < near + ahead {
+                let Some(raw) = self.raw_packet(index) else { break };
+                Self::object_starts(&raw, self.packet_size, |s, key, time_ms| {
+                    if s != stream || !key {
+                        return;
+                    }
                     let t = io::mul(time_ms - self.preroll_ms, 1_000_000);
                     if t <= target {
                         best = Some(index);
@@ -828,7 +834,62 @@ impl AsfReader {
         None
     }
 
-    fn keyframe_starts(b: &[u8], packet_size: usize, stream: i64, mut found: impl FnMut(i64)) {
+    /// The data packet each audio stream is read from after a seek to `target_ms` (ASF time, with
+    /// the preroll) whose video starts in packet `anchor`. Muxers send audio ahead of its
+    /// presentation time, so the audio at the anchor may already lie past the target: such a
+    /// stream starts at the last earlier packet where one of its objects starts at or before the
+    /// target, so the first audio after the seek reaches it. Streams whose audio at the anchor
+    /// already reaches the target start at the anchor.
+    fn audio_starts(&self, anchor: i64, target_ms: i64) -> BTreeMap<i64, i64> {
+        let mut out = BTreeMap::new();
+        let mut unseen: Vec<i64> = self.streams.values().filter(|s| s.track.kind == TrackKind::Audio).map(|s| s.number).collect();
+        let mut late = Vec::new();
+        let mut index = anchor;
+        // An object never presents before its packet is sent, so once the send time passes the
+        // target, a stream not seen yet starts late too.
+        while !unseen.is_empty() && let Some(raw) = self.raw_packet(index) {
+            let Some(info) = Self::parse_info(&raw, self.packet_size) else { break };
+            if info.send_ms > target_ms {
+                break;
+            }
+            Self::object_starts(&raw, self.packet_size, |stream, _, time_ms| {
+                if let Some(at) = unseen.iter().position(|&s| s == stream) {
+                    unseen.swap_remove(at);
+                    if time_ms > target_ms {
+                        late.push(stream);
+                    }
+                }
+            });
+            index += 1;
+        }
+        late.extend(unseen);
+        // Audio is sent at most about the preroll ahead (measured up to the preroll plus 4 s); past
+        // that margin there is no audio of the stream at the target (a gap or its end).
+        let floor_ms = target_ms - self.preroll_ms - SEND_AHEAD_MARGIN_MS;
+        let mut index = anchor - 1;
+        while !late.is_empty() && let Some(raw) = self.raw_packet(index) {
+            let Some(info) = Self::parse_info(&raw, self.packet_size) else { break };
+            if info.send_ms < floor_ms {
+                break;
+            }
+            let mut reached = Vec::new();
+            Self::object_starts(&raw, self.packet_size, |stream, _, time_ms| {
+                if late.contains(&stream) {
+                    out.insert(stream, index);
+                    if time_ms <= target_ms {
+                        reached.push(stream);
+                    }
+                }
+            });
+            late.retain(|s| !reached.contains(s));
+            index -= 1;
+        }
+        out
+    }
+
+    /// Calls `found(stream, keyframe, time_ms)` for every media object that starts in packet `b`
+    /// (a first fragment or a compressed payload).
+    fn object_starts(b: &[u8], packet_size: usize, mut found: impl FnMut(i64, bool, i64)) {
         let Some(mut info) = Self::parse_info(b, packet_size) else { return };
         let end = info.end.min(b.len());
         let p = &b[..end];
@@ -877,8 +938,8 @@ impl AsfReader {
             } else {
                 end - i
             };
-            if (stream_byte & 0x7F) as i64 == stream && stream_byte & 0x80 != 0 && (replicated == 1 || offset == 0) {
-                found(time_ms);
+            if replicated == 1 || offset == 0 {
+                found((stream_byte & 0x7F) as i64, stream_byte & 0x80 != 0, time_ms);
             }
             i += length.min(end - i);
         }
@@ -911,24 +972,15 @@ impl Reader for AsfReader {
         }
         let mut out = Vec::new();
         let mut last = None;
-        let file_size = self.cursor.size();
         for &packet in &index.packets {
             if Some(packet) == last {
                 continue;
             }
             last = Some(packet);
-            if (packet as i64) >= self.packet_count {
-                continue;
-            }
-            let off = io::add(self.data_start, io::mul(packet as i64, self.packet_size as i64));
-            if off >= file_size {
-                continue;
-            }
-            let count = (self.packet_size as i64).min(file_size - off) as usize;
-            let Some(raw) = self.cursor.source.read(off, count) else { continue };
-            Self::keyframe_starts(&raw, self.packet_size, track, |time_ms| {
+            let Some(raw) = self.raw_packet(packet as i64) else { continue };
+            Self::object_starts(&raw, self.packet_size, |stream, key, time_ms| {
                 let t = io::mul(time_ms - self.preroll_ms, 1_000_000);
-                if t >= 0 && t > out.last().copied().unwrap_or(i64::MIN) {
+                if stream == track && key && t >= 0 && t > out.last().copied().unwrap_or(i64::MIN) {
                     out.push(t);
                 }
             });
@@ -944,28 +996,44 @@ impl Reader for AsfReader {
         let video_num = video_track
             .and_then(|vt| self.streams.contains_key(&vt).then_some(vt))
             .or_else(|| self.streams.values().find(|s| s.track.kind == TrackKind::Video).map(|s| s.number));
-        if let Some(index) = &self.simple_index
-            && video_num.is_some() {
-                let target_idx = (io::add(ns, io::mul(self.preroll_ms, 1_000_000)) / index.interval_ns).max(0) as usize;
-                let entry = target_idx.min(index.packets.len() - 1);
-                self.next_packet_index = (index.packets[entry] as i64).min(self.packet_count - 1);
-                return;
-            }
         let target_ms = ns / 1_000_000 + self.preroll_ms;
-        let (mut lo, mut hi) = (0i64, self.packet_count);
-        while hi - lo > 1 {
-            let mid = (lo + hi) / 2;
-            match self.send_time(mid) {
-                None => hi = mid,
-                Some(t) if t <= target_ms => lo = mid,
-                Some(_) => hi = mid,
+        // An index entry is trusted only when its packet starts a keyframe at or before the
+        // target: some muxers write entries a keyframe or two late.
+        let indexed = match (&self.simple_index, video_num) {
+            (Some(index), Some(video)) => {
+                let target_idx = (io::add(ns, io::mul(self.preroll_ms, 1_000_000)) / index.interval_ns).max(0) as usize;
+                let packet = (index.packets[target_idx.min(index.packets.len() - 1)] as i64).min(self.packet_count - 1);
+                let mut first_key = None;
+                if let Some(raw) = self.raw_packet(packet) {
+                    Self::object_starts(&raw, self.packet_size, |stream, key, time_ms| {
+                        if stream == video && key && first_key.is_none() {
+                            first_key = Some(time_ms);
+                        }
+                    });
+                }
+                first_key.is_some_and(|t| t <= target_ms).then_some(packet)
             }
-        }
-        let Some(video_num) = video_num else {
-            self.next_packet_index = lo;
-            return;
+            _ => None,
         };
-        self.next_packet_index = self.last_keyframe_packet(ns, lo, video_num).unwrap_or(lo);
+        let anchor = indexed.unwrap_or_else(|| {
+            let (mut lo, mut hi) = (0i64, self.packet_count);
+            while hi - lo > 1 {
+                let mid = (lo + hi) / 2;
+                match self.send_time(mid) {
+                    Some(t) if t <= target_ms => lo = mid,
+                    _ => hi = mid,
+                }
+            }
+            video_num.and_then(|v| self.last_keyframe_packet(ns, lo, v)).unwrap_or(lo)
+        });
+        let audio = self.audio_starts(anchor, target_ms);
+        self.next_packet_index = anchor;
+        for s in self.streams.values_mut() {
+            // Objects ahead of the keyframe in its packet don't decode on their own.
+            s.await_keyframe = s.video.is_some();
+            s.first_packet = audio.get(&s.number).copied().unwrap_or(anchor);
+            self.next_packet_index = self.next_packet_index.min(s.first_packet);
+        }
     }
 
     fn next_packet(&mut self) -> Option<Packet> {
@@ -1005,4 +1073,248 @@ impl Reader for AsfReader {
         self.pending_head += 1;
         Some(p)
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::io::FileSource;
+
+    fn open(path: &Path) -> AsfReader {
+        let source: Source = Arc::new(FileSource::open(path).unwrap());
+        AsfReader::open(source).unwrap()
+    }
+
+    fn media_files() -> Vec<PathBuf> {
+        let root = PathBuf::from(std::env::var_os("DOVO_TEST_MEDIA").expect("DOVO_TEST_MEDIA must name the test-media folder"));
+        let mut files = Vec::new();
+        for dir in ["samples-ffmpeg/wmv2", "samples-ffmpeg/step3"] {
+            for entry in std::fs::read_dir(root.join(dir)).unwrap().flatten() {
+                let p = entry.path();
+                let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+                if ext == "wmv" || ext == "asf" {
+                    files.push(p);
+                }
+            }
+        }
+        files.sort();
+        files
+    }
+
+    const PACKET: usize = 64;
+    const PREROLL_MS: i64 = 2000;
+    const VIDEO: u8 = 1;
+    const AUDIO: u8 = 2;
+
+    fn object(id: [u8; 16], body: &[u8]) -> Vec<u8> {
+        let mut o = id.to_vec();
+        o.extend_from_slice(&(24 + body.len() as u64).to_le_bytes());
+        o.extend_from_slice(body);
+        o
+    }
+
+    fn stream_properties(kind: [u8; 16], number: u8, specific: &[u8]) -> Vec<u8> {
+        let mut b = kind.to_vec();
+        b.extend_from_slice(&[0; 16 + 8]);
+        b.extend_from_slice(&(specific.len() as u32).to_le_bytes());
+        b.extend_from_slice(&0u32.to_le_bytes());
+        b.extend_from_slice(&(number as u16).to_le_bytes());
+        b.extend_from_slice(&0u32.to_le_bytes());
+        b.extend_from_slice(specific);
+        object(STREAM_PROPERTIES_GUID, &b)
+    }
+
+    /// A 10 s file of one-packet objects every 100 ms on both streams, video keyframes every
+    /// second, video sent 0.5 s and audio 2.5 s ahead of presentation (as muxers interleave).
+    fn interleaved(with_index: bool) -> Vec<u8> {
+        // (send ms, stream, object number, presentation ms with the preroll, keyframe)
+        let mut objects = Vec::new();
+        for n in 0..100i64 {
+            let at = PREROLL_MS + n * 100;
+            objects.push(((at - 500).max(0), VIDEO, n, at, n % 10 == 0));
+            objects.push(((at - 2500).max(0), AUDIO, n, at, true));
+        }
+        objects.sort_by_key(|o| (o.0, o.1));
+        let mut packets = Vec::new();
+        let mut keyframe_packets = Vec::new();
+        for (index, &(send, stream, number, at, key)) in objects.iter().enumerate() {
+            let mut p = vec![0x00, 0x5D];
+            p.extend_from_slice(&(send as u32).to_le_bytes());
+            p.extend_from_slice(&0u16.to_le_bytes());
+            p.push(stream | if key { 0x80 } else { 0 });
+            p.push(number as u8);
+            p.extend_from_slice(&0u32.to_le_bytes());
+            p.push(8);
+            let size = PACKET - p.len() - 8;
+            p.extend_from_slice(&(size as u32).to_le_bytes());
+            p.extend_from_slice(&(at as u32).to_le_bytes());
+            p.extend((0..size).map(|k| (k as u8) ^ (number as u8) ^ (stream << 7)));
+            if stream == VIDEO && key {
+                keyframe_packets.push((at, index as u32));
+            }
+            packets.extend_from_slice(&p);
+        }
+        let count = objects.len() as u64;
+
+        let mut file = [0u8; 80];
+        file[32..40].copy_from_slice(&count.to_le_bytes());
+        file[40..48].copy_from_slice(&((10_000 + PREROLL_MS as u64) * 10_000).to_le_bytes());
+        file[56..64].copy_from_slice(&(PREROLL_MS as u64).to_le_bytes());
+        file[68..72].copy_from_slice(&(PACKET as u32).to_le_bytes());
+        file[72..76].copy_from_slice(&(PACKET as u32).to_le_bytes());
+        let mut wave = vec![0u8; 28];
+        wave[0..2].copy_from_slice(&0x0161u16.to_le_bytes());
+        wave[2..4].copy_from_slice(&2u16.to_le_bytes());
+        wave[4..8].copy_from_slice(&44_100u32.to_le_bytes());
+        wave[14..16].copy_from_slice(&16u16.to_le_bytes());
+        wave[16..18].copy_from_slice(&10u16.to_le_bytes());
+        let mut picture = vec![0u8; 11 + 40];
+        picture[0..4].copy_from_slice(&64u32.to_le_bytes());
+        picture[4..8].copy_from_slice(&48u32.to_le_bytes());
+        picture[9..11].copy_from_slice(&40u16.to_le_bytes());
+        picture[11..15].copy_from_slice(&40u32.to_le_bytes());
+        picture[15..19].copy_from_slice(&64u32.to_le_bytes());
+        picture[19..23].copy_from_slice(&48u32.to_le_bytes());
+        picture[27..31].copy_from_slice(b"WMV2");
+
+        let mut children = object(FILE_PROPERTIES_GUID, &file);
+        children.extend(stream_properties(VIDEO_MEDIA_GUID, VIDEO, &picture));
+        children.extend(stream_properties(AUDIO_MEDIA_GUID, AUDIO, &wave));
+        let mut out = HEADER_GUID.to_vec();
+        out.extend_from_slice(&(30 + children.len() as u64).to_le_bytes());
+        out.extend_from_slice(&3u32.to_le_bytes());
+        out.extend_from_slice(&[1, 2]);
+        out.extend(children);
+        out.extend_from_slice(&DATA_GUID);
+        out.extend_from_slice(&(50 + packets.len() as u64).to_le_bytes());
+        out.extend_from_slice(&[0; 16]);
+        out.extend_from_slice(&count.to_le_bytes());
+        out.extend_from_slice(&[1, 1]);
+        out.extend(packets);
+        if with_index {
+            let entries: Vec<u32> = (0..13)
+                .map(|e| keyframe_packets.iter().rev().find(|k| k.0 <= e * 1000).map_or(0, |k| k.1))
+                .collect();
+            let mut b = vec![0u8; 16];
+            b.extend_from_slice(&10_000_000u64.to_le_bytes());
+            b.extend_from_slice(&1u32.to_le_bytes());
+            b.extend_from_slice(&(entries.len() as u32).to_le_bytes());
+            for e in entries {
+                b.extend_from_slice(&e.to_le_bytes());
+                b.extend_from_slice(&1u16.to_le_bytes());
+            }
+            out.extend(object(SIMPLE_INDEX_GUID, &b));
+        }
+        out
+    }
+
+    #[test]
+    fn seek_backs_up_to_audio_sent_ahead() {
+        for with_index in [false, true] {
+            let bytes = interleaved(with_index);
+            let source: Source = Arc::new(crate::io::MemorySource(bytes.into()));
+            let mut r = AsfReader::open(source).unwrap();
+            assert_eq!(r.simple_index.is_some(), with_index);
+            let full = read_all(&mut r);
+            for t_ms in [50i64, 300, 1000, 2050, 4570, 7000, 9950] {
+                let t = t_ms * 1_000_000;
+                r.seek(t, Some(VIDEO as i64));
+                let after = read_all(&mut r);
+                // Audio from the last object at or before the target, video from its keyframe,
+                // each an unbroken run to the end.
+                let audio_from = (t_ms / 100) as usize;
+                let video_from = (t_ms / 1000 * 10) as usize;
+                assert_eq!(after[&(AUDIO as i64)], full[&(AUDIO as i64)][audio_from..], "index {with_index} seek {t_ms} ms: audio");
+                assert_eq!(after[&(VIDEO as i64)], full[&(VIDEO as i64)][video_from..], "index {with_index} seek {t_ms} ms: video");
+                assert!(after[&(VIDEO as i64)][0].keyframe);
+            }
+        }
+    }
+
+    /// A packet as a full read gives it, for comparing what a seek delivers.
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    struct Seen {
+        pts_ns: i64,
+        keyframe: bool,
+        hash: u64,
+    }
+
+    fn seen(p: &Packet) -> Seen {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        p.data.hash(&mut h);
+        Seen { pts_ns: p.pts_ns, keyframe: p.keyframe, hash: h.finish() }
+    }
+
+    fn read_all(r: &mut AsfReader) -> BTreeMap<i64, Vec<Seen>> {
+        let mut out: BTreeMap<i64, Vec<Seen>> = BTreeMap::new();
+        while let Some(p) = r.next_packet() {
+            out.entry(p.track).or_default().push(seen(&p));
+        }
+        out
+    }
+
+    /// After `seek(T)` every audio stream that has sound at T delivers it from a packet at or
+    /// before T, video starts at its last keyframe at or before T, and each stream's packets
+    /// are an unbroken run of what a read from the start gives.
+    ///
+    ///     DOVO_TEST_MEDIA=~/Desktop/vecvel/dovo-test-media cargo test --release -- --ignored asf::tests
+    #[test]
+    #[ignore]
+    fn seek_delivers_audio_and_keyframe_at_target() {
+        let mut checked = 0usize;
+        for path in media_files() {
+            let mut r = open(&path);
+            let full = read_all(&mut r);
+            let video = r.tracks.iter().find(|t| t.kind == TrackKind::Video).map(|t| t.number);
+            let audio: Vec<i64> = r.tracks.iter().filter(|t| t.kind == TrackKind::Audio).map(|t| t.number).collect();
+            let keys: Vec<i64> = video
+                .and_then(|v| full.get(&v))
+                .map(|ps| ps.iter().filter(|p| p.keyframe).map(|p| p.pts_ns).collect())
+                .unwrap_or_default();
+            let mut targets: Vec<i64> = (1..10).map(|k| r.duration_ns * k / 10).collect();
+            let step = (keys.len() / 12).max(1);
+            for &k in keys.iter().step_by(step) {
+                targets.extend([k, k + 300_000_000, k + 1_500_000_000]);
+            }
+            targets.retain(|&t| t > 0);
+            for t in targets {
+                r.seek(t, video);
+                let mut after: BTreeMap<i64, Vec<Seen>> = BTreeMap::new();
+                for _ in 0..6000 {
+                    let Some(p) = r.next_packet() else { break };
+                    after.entry(p.track).or_default().push(seen(&p));
+                }
+                let name = path.file_name().unwrap().to_string_lossy();
+                for (track, got) in &after {
+                    let all = &full[track];
+                    let at = all.iter().position(|p| *p == got[0]);
+                    let at = at.unwrap_or_else(|| panic!("{name} seek {t}: track {track} starts with a packet a full read never gives"));
+                    let run = got.len().min(all.len() - at);
+                    assert_eq!(&got[..run], &all[at..at + run], "{name} seek {t}: track {track} is not an unbroken run");
+                }
+                for &a in &audio {
+                    let Some(all) = full.get(&a) else { continue };
+                    let covers = all.first().is_some_and(|p| p.pts_ns <= t) && all.last().is_some_and(|p| p.pts_ns > t);
+                    if covers {
+                        let first = after.get(&a).map(|ps| ps[0].pts_ns);
+                        assert!(first.is_some_and(|f| f <= t), "{name} seek {t}: audio {a} starts at {first:?}");
+                    }
+                }
+                if let Some(v) = video
+                    && keys.first().is_some_and(|&k| k <= t)
+                {
+                    let first = after.get(&v).map(|ps| ps[0]);
+                    let first = first.unwrap_or_else(|| panic!("{name} seek {t}: no video"));
+                    assert!(first.keyframe && first.pts_ns <= t, "{name} seek {t}: video starts at {first:?}");
+                }
+                checked += 1;
+            }
+        }
+        assert!(checked > 0, "no ASF files under DOVO_TEST_MEDIA");
+    }
+
 }
