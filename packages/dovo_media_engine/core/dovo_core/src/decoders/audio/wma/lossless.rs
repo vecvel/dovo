@@ -109,6 +109,9 @@ pub struct WmaLosslessDecoder {
     packet_sequence: usize,
     packet_loss: bool,
     parsed_all_subframes: bool,
+    /// When a frame's data ends inside a subframe: the frame samples decoded from bits that were
+    /// all present (the prediction filters are causal, so that prefix is exact).
+    truncated_at: Option<usize>,
     channel_indexes: Vec<usize>,
     frame_samples: Vec<Vec<i32>>,
     written: Vec<usize>,
@@ -118,6 +121,10 @@ pub struct WmaLosslessDecoder {
     integer: bool,
     ints: Vec<i32>,
     pcm_frames: usize,
+    /// Frames of this call's output that started before its first packet (see `output_pts_ns`).
+    carried_frames: usize,
+    /// The previous packet's time (see `output_pts_ns`).
+    previous_pts_ns: Option<i64>,
 }
 
 impl WmaLosslessDecoder {
@@ -205,6 +212,7 @@ impl WmaLosslessDecoder {
             packet_sequence: 0,
             packet_loss: true,
             parsed_all_subframes: false,
+            truncated_at: None,
             channel_indexes: Vec::with_capacity(count),
             frame_samples: vec![vec![0; 1usize << 14]; count],
             written: vec![0; count],
@@ -212,6 +220,8 @@ impl WmaLosslessDecoder {
             integer: false,
             ints: Vec::new(),
             pcm_frames: 0,
+            carried_frames: 0,
+            previous_pts_ns: None,
         })
     }
 
@@ -230,7 +240,8 @@ impl WmaLosslessDecoder {
         self.gb_pos = self.frame_offset;
     }
 
-    fn decode_packet(&mut self, buf: &[u8]) {
+    /// `first`: the call's first packet, whose time the call's output is stamped with.
+    fn decode_packet(&mut self, buf: &[u8], first: bool) {
         let size = buf.len() * 8;
         let mut pgb = MsbBits::new(buf);
         let sequence = pgb.int(4);
@@ -249,8 +260,12 @@ impl WmaLosslessDecoder {
                 done = true;
             }
             self.save_bits(&mut pgb, prev_bits, true);
+            let mark = self.pcm_frames;
             if prev_bits < remaining && !self.packet_loss {
                 let _ = self.decode_frame();
+            }
+            if first {
+                self.carried_frames += self.pcm_frames - mark;
             }
         }
         if self.packet_loss {
@@ -273,7 +288,12 @@ impl WmaLosslessDecoder {
                     done = true;
                 }
             } else if !self.len_prefix && self.reservoir.bit_count > self.gb_pos {
+                // Without length prefixes a frame is decoded once the next packet arrives.
+                let mark = self.pcm_frames;
                 done = !self.decode_frame();
+                if first {
+                    self.carried_frames += self.pcm_frames - mark;
+                }
             } else {
                 done = true;
             }
@@ -333,10 +353,12 @@ impl WmaLosslessDecoder {
         }
         while !self.parsed_all_subframes {
             let decoded = self.chans[0].decoded_samples;
+            self.truncated_at = None;
             if !self.decode_subframe(&mut gb) || gb.exhausted() {
                 self.gb_pos = gb.position;
                 self.packet_loss = true;
-                self.emit(decoded.min(frame_length));
+                let kept = self.truncated_at.take().unwrap_or(decoded);
+                self.emit(kept.min(frame_length));
                 return false;
             }
         }
@@ -359,10 +381,11 @@ impl WmaLosslessDecoder {
     /// Decodes one packet into `pcm` or `ints`: the number of samples written.
     fn decode_samples(&mut self, packet: &[u8]) -> Option<usize> {
         self.pcm_frames = 0;
+        self.carried_frames = 0;
         let mut offset = 0usize;
         while offset < packet.len() {
             let chunk = self.block_align.min(packet.len() - offset);
-            self.decode_packet(&packet[offset..offset + chunk]);
+            self.decode_packet(&packet[offset..offset + chunk], offset == 0);
             offset += self.block_align;
         }
         (self.pcm_frames > 0).then_some(self.pcm_frames * self.channels)
@@ -553,20 +576,26 @@ impl WmaLosslessDecoder {
                 return false;
             }
             let bits = self.bits_per_sample - padding;
+            let mut complete = len;
             for c in 0..self.channels {
                 for j in 0..len {
                     self.residues[c][j] = gb.read_signed(bits);
+                    if gb.exhausted() && complete > j {
+                        complete = j;
+                    }
                 }
+            }
+            if complete < len {
+                self.truncated_at = Some(offset + complete);
             }
         } else {
             if self.bits_per_sample < padding {
                 return false;
             }
+            let mut complete = len;
             for c in 0..self.channels {
                 if self.is_channel_coded[c] {
-                    if !self.decode_residues(gb, c, len) {
-                        return false;
-                    }
+                    complete = complete.min(self.decode_residues(gb, c, len));
                     if self.seekable_tile {
                         self.use_high_update_speed(c);
                     } else {
@@ -579,6 +608,9 @@ impl WmaLosslessDecoder {
                 } else {
                     self.residues[c][..len].fill(0);
                 }
+            }
+            if complete < len {
+                self.truncated_at = Some(offset + complete);
             }
             if self.do_mclms {
                 self.revert_mclms(len);
@@ -626,6 +658,9 @@ impl WmaLosslessDecoder {
                 };
             }
             self.written[c] = at + n;
+        }
+        if self.truncated_at.is_some() {
+            return false;
         }
         for i in 0..self.channel_indexes.len() {
             let c = self.channel_indexes[i];
@@ -757,7 +792,9 @@ impl WmaLosslessDecoder {
         }
     }
 
-    fn decode_residues(&mut self, gb: &mut MsbBits<'_>, c: usize, count: usize) -> bool {
+    /// Reads channel `c`'s `count` residues: the number read from bits that were all present. Past
+    /// the end of the data the rest are zero, so the filters still run over the decodable prefix.
+    fn decode_residues(&mut self, gb: &mut MsbBits<'_>, c: usize, count: usize) -> usize {
         let mut i = 0usize;
         self.transient[c] = gb.bit();
         if self.transient[c] {
@@ -780,14 +817,21 @@ impl WmaLosslessDecoder {
             };
             self.residues[c][0] = gb.read_signed(bits);
             i = 1;
+            if gb.exhausted() {
+                self.residues[c][..count].fill(0);
+                return 0;
+            }
         }
         let shift = self.movave_scaling as u32;
         while i < count {
             let mut quotient = 0u32;
+            // A run of ones reaching the end of the data has lost its terminating zero.
+            let mut unterminated = false;
             while gb.bit() {
                 quotient = quotient.wrapping_add(1);
                 if gb.bits_left() <= 0 {
-                    return false;
+                    unterminated = true;
+                    break;
                 }
             }
             if quotient >= 32 {
@@ -804,11 +848,15 @@ impl WmaLosslessDecoder {
             self.ave_sum[c] = residue
                 .wrapping_add(self.ave_sum[c])
                 .wrapping_sub(self.ave_sum[c] >> shift);
+            if unterminated || gb.exhausted() {
+                self.residues[c][i..count].fill(0);
+                return i;
+            }
             residue = (residue >> 1) ^ 0u32.wrapping_sub(residue & 1);
             self.residues[c][i] = residue as i32;
             i += 1;
         }
-        true
+        count
     }
 
     fn use_high_update_speed(&mut self, c: usize) {
@@ -1017,6 +1065,16 @@ impl AudioDecoder for WmaLosslessDecoder {
         &self.speakers
     }
 
+    /// A packet's time is the output time of the first frame that starts in it. A frame completed by
+    /// this packet's leading bits comes before that time; without length prefixes every frame waits
+    /// for the next packet, so the output starts at the previous packet's time.
+    fn output_pts_ns(&mut self, input_pts_ns: i64, _frames: usize) -> i64 {
+        let carried = input_pts_ns - (self.carried_frames as f64 * 1e9 / self.sample_rate).round() as i64;
+        let held = if self.len_prefix { None } else { self.previous_pts_ns };
+        self.previous_pts_ns = Some(input_pts_ns);
+        held.unwrap_or(carried)
+    }
+
     fn decode(&mut self, packet: &[u8]) -> Option<&[f32]> {
         self.integer = false;
         let samples = self.decode_samples(packet)?;
@@ -1047,6 +1105,7 @@ impl AudioDecoder for WmaLosslessDecoder {
 
     fn reset(&mut self) {
         self.packet_loss = true;
+        self.previous_pts_ns = None;
         self.reservoir.reset(0);
         self.gb_pos = 0;
         for c in 0..self.channels {
