@@ -6,7 +6,7 @@ import FlutterMacOS
 import Foundation
 
 import dovo_library_native
-import dovo_pdf
+import dovo_documents
 import media_kit_libs_macos_video
 import package_info_plus
 import shared_preferences_foundation
@@ -16,7 +16,7 @@ import media_kit_video
 
 func RegisterGeneratedPlugins(registry: FlutterPluginRegistry) {
   DovoLibraryNativePlugin.register(with: registry.registrar(forPlugin: "DovoLibraryNativePlugin"))
-  DovoPdfPlugin.register(with: registry.registrar(forPlugin: "DovoPdfPlugin"))
+  DovoDocumentsPlugin.register(with: registry.registrar(forPlugin: "DovoDocumentsPlugin"))
   MediaKitLibsMacosVideoPlugin.register(with: registry.registrar(forPlugin: "MediaKitLibsMacosVideoPlugin"))
   FPPPackageInfoPlusPlugin.register(with: registry.registrar(forPlugin: "FPPPackageInfoPlusPlugin"))
   SharedPreferencesPlugin.register(with: registry.registrar(forPlugin: "SharedPreferencesPlugin"))

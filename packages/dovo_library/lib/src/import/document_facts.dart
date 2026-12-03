@@ -2,7 +2,7 @@
 //
 // The document facts the import pipeline records in `entry_meta` (ARCH v1.2 §5.3, §5.6; HOM-18's
 // Documents row "size · date · N pages"; FIX-S3Q-4): a PDF's page count, read after the copy by a
-// [DocumentPageCounter] the app supplies (`dovo_pdf`'s probe: PDFKit on iOS and macOS,
+// [DocumentPageCounter] the app supplies (the PDF plugin's probe: PDFKit on iOS and macOS,
 // `PdfRenderer` on Android, both on a native background thread, so the file is never opened on
 // the UI isolate). Without a counter (Windows, Linux, tests) nothing is read.
 //

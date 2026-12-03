@@ -151,13 +151,6 @@ packages:
       relative: true
     source: path
     version: "1.2.0"
-  dovo_pdf:
-    dependency: transitive
-    description:
-      path: "../dovo_pdf"
-      relative: true
-    source: path
-    version: "1.2.0"
   dovo_platform:
     dependency: "direct main"
     description:

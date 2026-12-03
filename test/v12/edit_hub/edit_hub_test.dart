@@ -1,5 +1,5 @@
 // The Edit hub (package:dovo_features/edit_hub.dart, wired by lib/wiring/edit_hub_wiring.dart) over an
-// in-process fixture library and fake dovo_pdf engines:
+// in-process fixture library and fake PDF plugin engines:
 //
 // * the sections follow the editor (Video) and the tools the platform reports (Photo and
 //   Document);
@@ -22,7 +22,7 @@ import 'package:dovo/wiring/device_pick_wiring.dart' show devicePickProblem;
 import 'package:dovo/wiring/documents_wiring.dart' show pdfCapabilitiesProvider;
 import 'package:dovo/wiring/edit_hub_wiring.dart' show editHubOverrides;
 import 'package:dovo/wiring/pdf_tools_wiring.dart';
-import 'package:dovo_documents/dovo_documents.dart';
+import 'package:dovo_documents/viewers.dart';
 import 'package:dovo_features/dovo_features.dart' show HomeProject, HomeProjectCard, HomeTab, homeProjectsProvider;
 import 'package:dovo_features/edit_hub.dart';
 import 'package:dovo_features/src/library/home/home_tab_strip.dart' show homeTabKey;
@@ -33,7 +33,7 @@ import 'package:dovo_features/src/library/import/device_import.dart' show Device
 import 'package:dovo_features/src/library/import/import_pickers.dart';
 import 'package:dovo_features/src/library/import/import_providers.dart' show importPickerProvider, importStagingDirectoryProvider;
 import 'package:dovo_library/dovo_library.dart';
-import 'package:dovo_pdf/dovo_pdf.dart';
+import 'package:dovo_documents/pdf.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';

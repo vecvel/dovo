@@ -16,7 +16,7 @@ import 'package:dovo_downloads/dovo_downloads.dart' show RangeDownloadException,
 import 'package:dovo_player/dovo_player.dart' show AvWifiShareChannel;
 import 'package:dovo_features/flags.dart';
 import 'package:dovo_features/share.dart';
-import 'package:dovo_documents/dovo_documents.dart' show ViewerFile;
+import 'package:dovo_documents/viewers.dart' show ViewerFile;
 import 'package:dovo_library/dovo_library.dart' show classify;
 import 'package:flutter/services.dart' show MethodChannel, MissingPluginException, PlatformException;
 import 'package:flutter_riverpod/misc.dart';

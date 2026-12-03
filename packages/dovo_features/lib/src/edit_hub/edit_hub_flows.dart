@@ -14,7 +14,7 @@
 
 import 'dart:async';
 
-import 'package:dovo_documents/dovo_documents.dart' show PdfMergeItem, PdfViewerStartTool, showPdfMergePicker;
+import 'package:dovo_documents/viewers.dart' show PdfMergeItem, PdfViewerStartTool, showPdfMergePicker;
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

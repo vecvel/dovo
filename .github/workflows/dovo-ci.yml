@@ -34,7 +34,6 @@ on:
       # 1.2.0 (INT-101): the Files & Media Home packages, search, the platform bridge
       # (HOM-21), the 1.2.0 root tests and scripts. Each 1.2.0 job filters further (job `changes`).
       - 'packages/dovo_library*/**'
-      - 'packages/dovo_pdf/**'
       - 'packages/dovo_documents/**'
       - 'packages/dovo_search/**'
       - 'packages/dovo_platform/**'
@@ -56,7 +55,6 @@ on:
       - 'docs/v1.1/editor/BUILD_PLAN.md'
       - 'packages/dovo_ai*/**'
       - 'packages/dovo_library*/**'
-      - 'packages/dovo_pdf/**'
       - 'packages/dovo_documents/**'
       - 'packages/dovo_search/**'
       - 'packages/dovo_platform/**'
@@ -251,7 +249,6 @@ jobs:
               - '.github/workflows/dovo-ci.yml'
             v12_flutter:
               - 'packages/dovo_library*/**'
-              - 'packages/dovo_pdf/**'
               - 'packages/dovo_documents/**'
                       - 'packages/dovo_search/**'
               - 'packages/dovo_features/**'

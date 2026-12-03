@@ -1,7 +1,7 @@
 // OWNER: HOM-20
 //
 // FIX-S3Q-4: imported PDFs get `entry_meta.pageCount` from the app's page counter (the
-// `dovo_pdf` probe), read from the copy before the commit, in the commit's transaction; other
+// PDF plugin's probe), read from the copy before the commit, in the commit's transaction; other
 // documents are never probed; a counter that fails, answers nothing or hangs leaves the fact unset
 // and never fails the import; `backfillPageCounts` fills in PDFs imported before, keeping their
 // other facts, skipping trashed entries, bounded per run, with the writer in-process or on its
