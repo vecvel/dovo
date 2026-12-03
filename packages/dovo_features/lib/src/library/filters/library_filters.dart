@@ -10,7 +10,7 @@
 // this ticket owns. [libraryFilterTabSlots] is what the app root (INT-103) calls to fill the Home's
 // tab slots, so flipping the switch at S3 is the only change needed.
 
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 
 import '../home/home_tabs.dart';
 

@@ -54,7 +54,6 @@ void main() {
       'characters',
       'flutter_riverpod',
       'dovo_library',
-      'dovo_library_native',
       'dovo_pdf',
       'dovo_ui_kit',
     })));

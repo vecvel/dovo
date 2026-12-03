@@ -13,7 +13,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:dovo_domain/dovo_domain.dart' show MediaRef;
-import 'package:dovo_library/dovo_library.dart' show EntryId, LibraryStore;
+import 'package:dovo_library/core.dart' show EntryId, LibraryStore;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 

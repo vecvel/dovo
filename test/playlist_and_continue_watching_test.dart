@@ -11,7 +11,7 @@ import 'package:dovo_features/share.dart';
 import 'package:dovo_features/src/library/files/library_store_providers.dart';
 import 'package:dovo_features/src/library/library_widgets.dart' show DovoMediaMoreButton;
 import 'package:dovo_features/src/library/video_library_picker.dart';
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

@@ -1,2 +1,3 @@
 import 'package:dovo_ai/dovo_ai.dart';
+import 'package:dovo_library/search.dart';
 import 'package:go_router/go_router.dart';

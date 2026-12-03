@@ -2,16 +2,12 @@ name: dovo_documents
 dependencies:
   dovo_features:
     path: ../dovo_features
-  dovo_search:
-    path: ../dovo_search
   flutter:
     sdk: flutter
   characters: ^1.3.0
   flutter_riverpod: ^2.5.1
   dovo_library:
     path: ../dovo_library
-  dovo_library_native:
-    path: ../dovo_library_native
   dovo_pdf:
     path: ../dovo_pdf
   dovo_ui_kit:

@@ -29,7 +29,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_pdf/dovo_pdf.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';

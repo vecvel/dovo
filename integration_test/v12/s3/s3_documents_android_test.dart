@@ -59,7 +59,7 @@ import 'package:dovo_features/src/library/file_actions/file_actions.dart';
 import 'package:dovo_features/src/library/import/import_pickers.dart';
 import 'package:dovo_features/src/library/import/import_providers.dart';
 import 'package:dovo_features/src/library/import/incoming_intents.dart' show incomingIntentImportProvider;
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_platform/dovo_platform.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
@@ -83,7 +83,7 @@ const String _sharedPdf = 's3_shared.pdf';
 const String _sharedJpg = 's3_shared.jpg';
 const List<String> _originals = [_pdf, _txt, _csv, _docx, _zip, _openWith, _sharedPdf, _sharedJpg];
 
-/// The app's own FileProvider (dovo_library_native, HOM-22A): `<cacheDir>/dovo-out/`.
+/// The app's own FileProvider (dovo_library, HOM-22A): `<cacheDir>/dovo-out/`.
 const String _providerBase = 'content://com.vecvel.dovo.dovo.library.files/dovo_out';
 const String _alias = '.IncomingDocumentsAlias';
 

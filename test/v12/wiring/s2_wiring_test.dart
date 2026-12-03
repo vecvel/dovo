@@ -37,7 +37,7 @@ import 'package:dovo_features/src/library/selection/selection_bar.dart';
 import 'package:dovo_features/src/library/sources/desktop_photos_source.dart';
 import 'package:dovo_features/src/more/settings/sections/library_storage_section.dart';
 import 'package:dovo_documents/dovo_documents.dart' show DocumentViewer;
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:material_ui/material_ui.dart';

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
-import 'package:dovo_library/dovo_library.dart' show FileAction, MediaItem;
+import 'package:dovo_library/core.dart' show FileAction, MediaItem;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;

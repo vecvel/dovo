@@ -47,8 +47,8 @@ import 'package:dovo_features/files_home.dart';
 import 'package:dovo_features/links.dart' show LinkFile, linkDocumentOpenerProvider;
 import 'package:dovo_features/player_actions.dart';
 import 'package:dovo_features/share.dart' show WifiShareLabels, shareOnWifi, wifiShareOffered;
-import 'package:dovo_library/dovo_library.dart';
-import 'package:dovo_library_native/dovo_library_native.dart' show IncomingAction, NativeBackupFlags, NativeInbox;
+import 'package:dovo_library/core.dart';
+import 'package:dovo_library/native.dart' show IncomingAction, NativeBackupFlags, NativeInbox;
 import 'package:dovo_pdf/dovo_pdf.dart'
     show PdfCapabilities, PdfCompressEngine, PdfDocuments, PdfTool, PlatformPdfCompressEngine, PlatformPdfDocuments;
 import 'package:dovo_platform/dovo_platform.dart' show IncomingMediaBridge;

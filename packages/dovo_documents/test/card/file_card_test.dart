@@ -6,7 +6,7 @@
 // 280–1280 px × text scale 0.85–1.35, targets ≥ 44 px, labelled controls, computed contrast.
 
 import 'package:dovo_documents/dovo_documents.dart';
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

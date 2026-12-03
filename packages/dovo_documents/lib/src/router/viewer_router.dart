@@ -8,7 +8,7 @@
 // probe says it can open the file (PDFKit present, `PdfRenderer` can't open a password PDF on
 // older Android, Quick Look can't preview the type, …), else the next candidate is tried.
 
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 
 import 'viewer_file.dart';
 

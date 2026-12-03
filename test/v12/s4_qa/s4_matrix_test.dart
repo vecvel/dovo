@@ -41,7 +41,7 @@ import 'package:dovo_documents/dovo_documents.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/edit_hub.dart' show openEditHubSavedSignatures;
 import 'package:dovo_features/src/library/selection/selection_model.dart' show homeSelectionProvider;
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_pdf/dovo_pdf.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/foundation.dart';

@@ -109,13 +109,6 @@ packages:
       relative: true
     source: path
     version: "1.2.0"
-  dovo_library_native:
-    dependency: "direct main"
-    description:
-      path: "../dovo_library_native"
-      relative: true
-    source: path
-    version: "1.2.0"
   dovo_pdf:
     dependency: transitive
     description:
@@ -380,7 +373,7 @@ packages:
     source: hosted
     version: "4.1.0"
   path:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: path
       sha256: "75cca69d1490965be98c73ceaea117e8a04dd21217b37b292c9ddbec0d955bc5"

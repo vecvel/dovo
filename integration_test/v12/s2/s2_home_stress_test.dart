@@ -39,7 +39,7 @@ import 'package:dovo/wiring/files_home_wiring.dart';
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_player/dovo_player.dart';
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_platform/dovo_platform.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/scheduler.dart';

@@ -6,16 +6,16 @@
 // the desktop picker wraps DovoPlatform.files paths, and a platform URI is imported end to end through
 // the plugin's streamed copy (resumable offset, progress, error mapping, grant release).
 //
-// The root package reaches dovo_library and dovo_library_native through dovo_features.
+// The root package reaches dovo_library through dovo_features.
 // ignore_for_file: depend_on_referenced_packages
 
 import 'dart:io';
 
 import 'package:dovo_features/src/library/import/import_pickers.dart';
-import 'package:dovo_library/dovo_library.dart';
-import 'package:dovo_library_native/dovo_library_native.dart';
-import 'package:dovo_library_native/src/pigeon/library_api.g.dart';
-import 'package:dovo_library_native/src/pigeon/library_channels.dart';
+import 'package:dovo_library/core.dart';
+import 'package:dovo_library/native.dart';
+import 'package:dovo_library/src/native/pigeon/library_api.g.dart';
+import 'package:dovo_library/src/native/pigeon/library_channels.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 

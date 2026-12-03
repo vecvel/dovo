@@ -4,7 +4,7 @@
 // overrides in lib/wiring/edit_hub_wiring.dart.
 
 import 'package:dovo_documents/dovo_documents.dart' show PdfDevicePick, PdfMergeItem, PdfViewerStartTool, SignatureStore;
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

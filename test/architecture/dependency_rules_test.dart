@@ -107,7 +107,7 @@ void main() {
       expect(onDisk.toSet(), fixtureExpectations.keys.toSet());
     });
 
-    test('every rule (1–12, 14, 15 and M) has at least one negative fixture', () {
+    test('every rule (1–12, 14, 15, A, D, L and M) has at least one negative fixture', () {
       final covered = fixtureExpectations.values.expand((ids) => ids).toSet();
       expect(covered, containsAll(<String>[...dependencyRules.map((r) => r.id), ...repoRules.map((r) => r.id), materialRule.id]));
     });
@@ -338,6 +338,8 @@ const fixtureExpectations = <String, Set<String>>{
   'rD_downloads_depends_on_dovo': {'D'},
   'rD_features_imports_downloads': {'D'},
   'rD_downloads_logs_link': {'D'},
+  // The Files & Media Home package's manifest (rule L).
+  'rL_library_depends_on_network_and_ui': {'L'},
 };
 
 /// Exact violation counts for fixtures where the count itself proves something (every offending
@@ -358,8 +360,9 @@ const fixtureViolationCounts = <String, int>{
   'r15_key_in_url': 2,
   'r15_logs_content': 4,
   'rD_downloads_depends_on_dovo': 2,
-  'rD_features_imports_downloads': 3,
+  'rD_features_imports_downloads': 2,
   'rD_downloads_logs_link': 2,
+  'rL_library_depends_on_network_and_ui': 3,
 };
 
 /// One rule violation: which rule, where, and what.
@@ -664,7 +667,7 @@ final dependencyRules = <DependencyRule>[
     'dovo_downloads depends on no dovo_* package, only the app root imports it, and it logs only literals',
     (repo, pkg, report) {
       _forbidPackages(pkg, null, report, allowDovo: const {}, why: 'the link-download plugin is standalone');
-      for (final name in repo.packageNames) {
+      for (final name in _unmergedPackageNames(repo)) {
         if (name == pkg.name) continue;
         final other = repo.package(name)!;
         _forbidPackages(other, {pkg.name}, report, why: 'only the app root (lib/wiring/) imports dovo_downloads');
@@ -694,6 +697,32 @@ final dependencyRules = <DependencyRule>[
             report('${file.repoPath}:${_lineAt(code, m.start)}', 'logs `${_short(raw)}`: dovo_downloads logs only string literals (rule D)');
           }
         }
+      }
+    },
+  ),
+  // The Files & Media Home is one package (ENGINE_TODO §7.2); its folders keep rules 20, 21, 24
+  // and D, and this rule checks the manifest they share.
+  DependencyRule(
+    'L',
+    'dovo_library',
+    'dovo_library depends only on what its folders may use (no network library, UI kit, features, editor or AI UI)',
+    (repo, pkg, report) {
+      const allowed = {
+        'flutter',
+        'characters',
+        'collection',
+        'crypto',
+        'meta',
+        'path',
+        'dovo_domain',
+        'dovo_sqlite',
+        'dovo_ai',
+      };
+      for (final dep in {...pkg.pubspec.dependencies, ...pkg.pubspec.overrides}) {
+        if (!allowed.contains(dep)) report(pkg.pubspecPath, 'dependency `$dep` is not one of ${allowed.join(', ')}');
+      }
+      for (final dep in pkg.pubspec.devDependencies) {
+        if (dep.startsWith('dovo_') && !allowed.contains(dep)) report(pkg.pubspecPath, 'dev dependency `$dep` is not allowed');
       }
     },
   ),
@@ -827,7 +856,7 @@ const v12PluginPackages = <String>{
 
 /// The 1.2.0 non-AI packages INT-101 creates (ARCH v1.2 §4.3).
 const v12NewPackages = <String>{
-  'dovo_library',
+  'dovo_library_core',
   'dovo_library_native',
   'dovo_pdf',
   'dovo_documents',
@@ -978,8 +1007,8 @@ final v12DependencyRules = <DependencyRule>[
   ),
   DependencyRule(
     '20',
-    'dovo_library',
-    'dovo_library is pure Dart (dovo_domain, dovo_sqlite, meta, collection, crypto, path; dart:io only in lib/src/{store,import,inbox,actions,db,desktop}/)',
+    'dovo_library_core',
+    'dovo_library core (lib/src/core) is pure Dart (dovo_domain, dovo_sqlite, meta, collection, crypto, path; dart:io only in lib/src/core/{store,import,inbox,actions,db,desktop}/)',
     (repo, pkg, report) {
       const allowed = {'dovo_domain', 'dovo_sqlite', 'meta', 'collection', 'crypto', 'path'};
       const ioDirs = ['store', 'import', 'inbox', 'actions', 'db', 'desktop'];
@@ -987,14 +1016,14 @@ final v12DependencyRules = <DependencyRule>[
       _pureDevDependencies(pkg, const {'dovo_domain', 'dovo_sqlite'}, report, 'rule 20');
       for (final file in pkg.dartFiles) {
         final inLib = file.packagePath.startsWith('lib/');
-        final ioAllowed = ioDirs.any((d) => file.packagePath.startsWith('lib/src/$d/'));
+        final ioAllowed = ioDirs.any((d) => file.packagePath.startsWith('lib/src/core/$d/'));
         for (final uri in file.uris) {
           final p = packageOf(uri);
           if (!inLib && (p == 'flutter' || p == 'flutter_test' || p == 'sky_engine')) {
             // lib/ imports are checked against the allowed set above.
             report(file.repoPath, 'imports `$uri`: no Flutter in dovo_library (rule 20)');
           } else if (inLib && !ioAllowed && (uri == 'dart:io' || uri == 'dart:isolate')) {
-            report(file.repoPath, 'imports `$uri` outside lib/src/{${ioDirs.join(',')}}/ (rule 20)');
+            report(file.repoPath, 'imports `$uri` outside lib/src/core/{${ioDirs.join(',')}}/ (rule 20)');
           }
         }
       }
@@ -1010,6 +1039,7 @@ final v12DependencyRules = <DependencyRule>[
         'material_ui', // Flutter 3.50's home of the Material widgets (was package:flutter/material.dart)
         'dovo_ui_kit',
         'dovo_library',
+        'dovo_library_core',
         'dovo_pdf',
         'dovo_library_native',
         'flutter_riverpod',
@@ -1038,11 +1068,11 @@ final v12DependencyRules = <DependencyRule>[
   DependencyRule(
     '24',
     'dovo_search',
-    'dovo_search is pure Dart (dovo_library, dovo_ai, dovo_sqlite, meta, collection, characters)',
+    'dovo_library search (lib/src/search) is pure Dart (library core, dovo_ai, dovo_sqlite, meta, collection, characters)',
     (repo, pkg, report) {
-      const allowed = {'dovo_library', 'dovo_ai', 'dovo_ai_core', 'dovo_sqlite', 'meta', 'collection', 'characters'};
+      const allowed = {'dovo_library_core', 'dovo_ai', 'dovo_ai_core', 'dovo_sqlite', 'meta', 'collection', 'characters'};
       _onlyAllowed(pkg, allowed, report, 'rule 24');
-      _pureDevDependencies(pkg, const {'dovo_library', 'dovo_ai', 'dovo_ai_core', 'dovo_sqlite'}, report, 'rule 24');
+      _pureDevDependencies(pkg, const {'dovo_library_core', 'dovo_ai', 'dovo_ai_core', 'dovo_sqlite'}, report, 'rule 24');
       for (final file in pkg.dartFiles.where((f) => !f.packagePath.startsWith('lib/'))) {
         for (final uri in file.uris) {
           final p = packageOf(uri);
@@ -1061,7 +1091,7 @@ final v12DependencyRules = <DependencyRule>[
       // dovo_face_tracking, dovo_library_native and dovo_pdf are rule 12's.
       _forbidPackages(
         pkg,
-        const {'dovo_library', 'dovo_documents', 'dovo_search'},
+        const {'dovo_library', 'dovo_library_core', 'dovo_documents', 'dovo_search'},
         report,
         why: 'the editor uses FaceTrackingPort and MediaAccessPort, adapted at the app root (rule 29)',
       );
@@ -1188,26 +1218,26 @@ final v12RepoRules = <RepoRule>[
   ),
   RepoRule(
     '26',
-    {'dovo_library', 'dovo_library_native'},
-    'only dovo_library lib/src/{store,import}/ write under the library root; only the Inbox touches the App Group; save-out is create-new only',
+    {'dovo_library_core', 'dovo_library_native'},
+    'only dovo_library lib/src/core/{store,import}/ write under the library root; only the Inbox touches the App Group; save-out is create-new only',
     (repo, report) {
       final writeApi = RegExp(
         r'\.\s*(?:writeAsBytes|writeAsBytesSync|writeAsString|writeAsStringSync|openWrite|rename|renameSync|delete|deleteSync|copy|copySync|createSync|setLastModified|setLastModifiedSync)\s*\(|\.\s*create\s*\(\s*recursive|FileMode\s*\.\s*(?:write|append|writeOnly|writeOnlyAppend)\b',
       );
-      final library = repo.package('dovo_library');
+      final library = repo.package('dovo_library_core');
       if (library != null) {
         for (final file in library.dartFiles.where((f) => f.packagePath.startsWith('lib/') && f.uris.contains('dart:io'))) {
-          if (file.packagePath.startsWith('lib/src/store/') || file.packagePath.startsWith('lib/src/import/')) continue;
+          if (file.packagePath.startsWith('lib/src/core/store/') || file.packagePath.startsWith('lib/src/core/import/')) continue;
           final code = blankNonCode(file.source, blankStrings: true);
           for (final m in writeApi.allMatches(code)) {
             report('${file.repoPath}:${_lineAt(code, m.start)}',
-                'writes files (`${m[0]!.trim()}`): only lib/src/store/ and lib/src/import/ write under the library root (rule 26)');
+                'writes files (`${m[0]!.trim()}`): only lib/src/core/store/ and lib/src/core/import/ write under the library root (rule 26)');
           }
         }
       }
       // The App Group container: only dovo_library_native's Inbox (any package, shipped code).
       final appGroup = RegExp(r'group\.com\.vecvel\.dovo|containerURL\s*\(\s*forSecurityApplicationGroupIdentifier');
-      const inboxDir = 'packages/dovo_library_native/darwin/Classes/Inbox/';
+      const inboxDir = 'packages/dovo_library/darwin/Classes/Inbox/';
       for (final name in repo.packageNames) {
         final pkg = repo.package(name)!;
         for (final file in _shippedSources(pkg, {'.dart', ...nativeExtensions})) {
@@ -1229,7 +1259,7 @@ final v12RepoRules = <RepoRule>[
         // Android save-out (HOM-22A) writes with openOutputStream(uri, "w") only into a URI it has
         // just created itself (MediaStore insert with IS_PENDING, or the system's
         // ACTION_CREATE_DOCUMENT result), which is the create-new rule; other files stay checked.
-        const androidSaveOut = 'packages/dovo_library_native/android/src/main/kotlin/com/vecvel/dovo/library/exportout/AndroidFileOut.kt';
+        const androidSaveOut = 'packages/dovo_library/android/src/main/kotlin/com/vecvel/dovo/library/exportout/AndroidFileOut.kt';
         for (final file in _shippedSources(native, {'.dart', ...nativeExtensions})) {
           final code = blankNonCode(file.source, blankStrings: false);
           for (final m in overwrite.allMatches(code)) {
@@ -1262,7 +1292,7 @@ final v12RepoRules = <RepoRule>[
         'packages/dovo_pdf/android/src/main/kotlin/com/vecvel/dovo/pdf/sign/',
         'packages/dovo_pdf/android/src/main/kotlin/com/vecvel/dovo/pdf/compress/',
       ];
-      const exportOutDir = 'packages/dovo_library_native/darwin/Classes/ExportOut/';
+      const exportOutDir = 'packages/dovo_library/darwin/Classes/ExportOut/';
       for (final name in const ['dovo_library_native', 'dovo_pdf', 'dovo_face_tracking', 'dovo_media_analysis']) {
         final pkg = repo.package(name);
         if (pkg == null) continue;
@@ -1276,7 +1306,7 @@ final v12RepoRules = <RepoRule>[
           for (final m in randomAccessWrite.allMatches(withStrings)) {
             // The Android picker copier (HOM-20A) opens its OWN staging copy "rw" to resume a copy;
             // the picked source itself is read through a "r" descriptor, which stays checked above.
-            if (file.repoPath == 'packages/dovo_library_native/android/src/main/kotlin/com/vecvel/dovo/library/pickers/PickerSupport.kt') continue;
+            if (file.repoPath == 'packages/dovo_library/android/src/main/kotlin/com/vecvel/dovo/library/pickers/PickerSupport.kt') continue;
             report('${file.repoPath}:${_lineAt(withStrings, m.start)}', 'opens a RandomAccessFile for writing: sources are read-only (rule 27)');
           }
           final code = blankNonCode(file.source, blankStrings: true);
@@ -1431,7 +1461,7 @@ const v12FixtureViolationCounts = <String, int>{
   'r16_ai_depends_on_flutter': 2,
   'r18_search_opens_socket': 2,
   'r19_genkit_outside_genkit_package': 3,
-  'r20_library_depends_on_flutter': 3,
+  'r20_library_depends_on_flutter': 4,
   'r20_library_dart_io_outside_allowed': 1,
   'r21_plugin_depends_on_dovo_and_sockets': 4,
   'r21_face_tracking_downloads_model': 1,
@@ -1555,9 +1585,9 @@ String? packageOf(String uri) {
   return _areaPackageOf(name, m.group(2)!) ?? name;
 }
 
-/// A folder of a merged package: the package it was, and the top-level directories it owns besides
+/// A folder of a merged package: the package it was, and the directories it owns besides
 /// `lib/src/<folder>/`, `lib/<folder>.dart`, `lib/<folder>_testing.dart`, `test/<folder>/` and
-/// `tool/<folder>/`.
+/// `tool/<folder>/`. When the directories of several folders nest, the longest one owns a file.
 class MergedArea {
   const MergedArea(this.package, [this.dirs = const []]);
 
@@ -1579,6 +1609,19 @@ const mergedPackages = <String, Map<String, MergedArea>>{
     'speech': MergedArea('dovo_whisper', ['src/', 'ios/', 'android/']),
     'faces': MergedArea('dovo_face_tracking', ['src/', 'ios/', 'android/', 'pigeons/']),
   },
+  // The namesake folder is `core` (its rules target `dovo_library_core`); the downloads folder owns
+  // its directories inside the native trees.
+  'dovo_library': {
+    'core': MergedArea('dovo_library_core'),
+    'native': MergedArea('dovo_library_native', ['darwin/', 'android/', 'pigeons/']),
+    'downloads': MergedArea('dovo_downloads', [
+      'darwin/Classes/Downloads/',
+      'darwin/Tests/Downloads/',
+      'darwin/dovo_library/Sources/dovo_library/Downloads/',
+      'android/src/main/kotlin/com/vecvel/dovo/library/downloads/',
+    ]),
+    'search': MergedArea('dovo_search'),
+  },
 };
 
 /// The former package of a path inside `<merged>/lib/` (`src/providers/x.dart`, `providers.dart`).
@@ -1594,8 +1637,16 @@ String? _areaPackageOf(String merged, String libPath) {
 bool _inArea(String merged, String packagePath, String area) {
   if (packagePath.startsWith('lib/')) return _areaPackageOf(merged, packagePath.substring(4)) == mergedPackages[merged]![area]!.package;
   if (packagePath.startsWith('test/$area/') || packagePath.startsWith('tool/$area/')) return true;
-  return mergedPackages[merged]![area]!.dirs.any(packagePath.startsWith);
+  int longest(MergedArea a) => a.dirs.where(packagePath.startsWith).fold(0, (n, d) => d.length > n ? d.length : n);
+  final own = longest(mergedPackages[merged]![area]!);
+  return own > 0 && mergedPackages[merged]!.values.every((a) => longest(a) <= own);
 }
+
+/// [RepoTree.packageNames] with each merged package replaced by its folders, seen as the packages
+/// they were (for the rules about who may import a folder).
+List<String> _unmergedPackageNames(RepoTree repo) => [
+      for (final name in repo.packageNames) ...(mergedPackages[name]?.values.map((a) => a.package) ?? [name]),
+    ];
 
 // ---------------------------------------------------------------------------------------------
 // Repository view (real tree or a `.fixture` tree)

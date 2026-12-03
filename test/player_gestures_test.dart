@@ -18,7 +18,7 @@ import 'package:dovo_features/src/player/player_options.dart';
 import 'package:dovo_features/src/player/player_system_port.dart';
 import 'package:dovo_features/src/player/player_view_transform.dart';
 import 'package:dovo_features/src/player/player_volume_controller.dart';
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

@@ -1,11 +1,11 @@
 // OWNER: HOM-23
 //
 // "Open in another app" and Share from the document viewers and the file card (HOM plan §8.3,
-// §8.4) through the library's FileOutPort (implemented by the Home over dovo_library_native,
+// §8.4) through the library's FileOutPort (implemented by the Home over dovo_library,
 // HOM-22). The other app gets a temporary read-only copy; the library file never changes. Failures
 // become a toast; nothing logs a name or a path (rule 30).
 
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 

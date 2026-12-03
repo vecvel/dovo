@@ -5,7 +5,7 @@
 // the store) or from a MediaItem (linked-folder files, incoming files). `toString` never prints the
 // name or the path (rule 30).
 
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:flutter/foundation.dart';
 
 /// The platforms of ARCH §3's matrix.

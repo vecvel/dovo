@@ -6,7 +6,7 @@
 // The root package reaches dovo_library through dovo_features.
 // ignore_for_file: depend_on_referenced_packages
 
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 
 final DateTime fixtureDate = DateTime.utc(2026, 10, 20, 12);
 

@@ -14,7 +14,7 @@
 // 1280 px at text scale 0.85 and 1.35 with 44 px labelled targets.
 
 import 'package:dovo_documents/dovo_documents.dart';
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_pdf/dovo_pdf.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';

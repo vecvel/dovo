@@ -1,5 +1,7 @@
 name: dovo_library
 dependencies:
+  flutter:
+    sdk: flutter
   collection: ^1.18.0
   crypto: ^3.0.3
   meta: ^1.11.0
@@ -9,5 +11,7 @@ dependencies:
   dovo_domain:
     path: ../dovo_domain
 dev_dependencies:
-  lints: ^5.0.0
+  flutter_test:
+    sdk: flutter
   test: ^1.25.0
+  pigeon: ^29.0.0

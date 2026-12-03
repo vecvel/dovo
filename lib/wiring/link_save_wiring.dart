@@ -1,10 +1,11 @@
 // OWNER: LNK-02
 //
 // Save to Dovo for direct link videos (docs/v1.2/player/LINK_VIDEOS.md): on iOS the app root
-// adapts dovo_downloads (a background URLSession download, NWPathMonitor for mobile data) to
-// dovo_features' [LinkDownloadPort]. Downloads land in `<Application Support>/dovo/link_saves/
-// files/` (excluded from backups by the plugin) until the import takes them. Elsewhere nothing is
-// overridden and no link is offered for saving. Only this file imports dovo_downloads (rule D).
+// adapts dovo_library's link downloads (a background URLSession download, NWPathMonitor for
+// mobile data) to dovo_features' [LinkDownloadPort]. Downloads land in `<Application Support>/
+// dovo/link_saves/files/` (excluded from backups by the plugin) until the import takes them.
+// Elsewhere nothing is overridden and no link is offered for saving. Only lib/wiring/ imports the
+// downloads (rule D).
 //
 // Nothing here logs (rule 30).
 //
@@ -15,13 +16,13 @@ import 'dart:async';
 import 'dart:io' show Directory, Platform;
 
 import 'package:dovo_data/dovo_data.dart' show AppStorage;
-import 'package:dovo_downloads/dovo_downloads.dart';
+import 'package:dovo_library/downloads.dart';
 import 'package:dovo_features/links.dart' show BackgroundDownloadPlatformPort, backgroundDownloadPlatformProvider;
 import 'package:dovo_features/player_actions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/misc.dart';
 
-/// [LinkDownloadPort] over the dovo_downloads plugin.
+/// [LinkDownloadPort] over dovo_library's link downloads.
 final class NativeLinkDownloadPort implements LinkDownloadPort {
   /// A port whose downloads land in [stagingDirectory]; [plugin] is a test seam.
   NativeLinkDownloadPort({required this.stagingDirectory, this.allowsInsecureLinks = false, DovoDownloads? plugin})

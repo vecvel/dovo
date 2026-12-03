@@ -14,7 +14,7 @@
 
 import 'dart:collection';
 
-import 'package:dovo_library/dovo_library.dart' show FileEntry, InboxRunResult;
+import 'package:dovo_library/core.dart' show FileEntry, InboxRunResult;
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 /// The host of the Share Extension's links: `dovo://open-shared?batch=<batchId>[&mode=view]`.

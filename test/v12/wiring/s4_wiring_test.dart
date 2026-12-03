@@ -30,7 +30,7 @@ import 'package:dovo_features/src/library/home/home_callbacks.dart' show HomeCal
 import 'package:dovo_features/src/library/selection/selection_actions.dart';
 import 'package:dovo_features/src/library/selection/selection_bar.dart' show mediaSelectionGroup;
 import 'package:dovo_features/src/library/selection/selection_model.dart' show HomeSelection;
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_pdf/dovo_pdf.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';

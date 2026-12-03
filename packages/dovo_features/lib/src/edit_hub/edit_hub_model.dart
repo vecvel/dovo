@@ -11,7 +11,7 @@
 //
 // Nothing here logs a name or a path (ARCH v1.2 rule 30).
 
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 

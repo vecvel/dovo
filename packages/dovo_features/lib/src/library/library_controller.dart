@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_data/dovo_data.dart';
 import 'package:dovo_domain/dovo_domain.dart';
-import 'package:dovo_library/dovo_library.dart' show EntryId, LibraryStore;
+import 'package:dovo_library/core.dart' show EntryId, LibraryStore;
 import 'package:path/path.dart' as p;
 
 import '../controllers/providers.dart';

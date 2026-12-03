@@ -11,8 +11,8 @@
 //   * the grid model: the photos of the chosen album, newest first, their date groups and aspect
 //     buckets, computed once per change rather than per frame.
 
-import 'package:dovo_library/dovo_library.dart';
-import 'package:dovo_library_native/dovo_library_native.dart';
+import 'package:dovo_library/core.dart';
+import 'package:dovo_library/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

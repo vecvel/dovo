@@ -3,7 +3,7 @@
 // Labels, icons and number formats shared by the file card and the document viewers' bars (HOM
 // plan §8.4: icon, name, size, dates). Pure formatting; nothing logs (rule 30).
 
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 // Icons only (rule 31 bans Material chrome widgets, not the icon font).

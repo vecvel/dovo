@@ -33,7 +33,7 @@ import 'package:dovo_documents/dovo_documents.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/library/filters/filter_providers.dart' show linkedDocumentsProvider;
 import 'package:dovo_features/src/player/dovo_player_actions.dart' show inboxResultMessage;
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_pdf/dovo_pdf.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/foundation.dart';

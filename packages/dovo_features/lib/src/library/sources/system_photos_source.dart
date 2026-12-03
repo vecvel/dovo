@@ -1,7 +1,7 @@
 // OWNER: HOM-02
 //
 // The system photo library source of the Photos tab (ARCH v1.2 V2-103, V2-111; HOM plan D-88,
-// D-96): PhotoKit on iOS and macOS, MediaStore on Android (HOM-02A), through dovo_library_native's
+// D-96): PhotoKit on iOS and macOS, MediaStore on Android (HOM-02A), through dovo_library's
 // `SystemPhotoLibrary`. Assets become `PhotoMediaItem` / `VideoMediaItem` with `ph:` / `ms:` ids
 // (V2-09); they are listed live and kept in memory only (never in library.db). Access is asked
 // for the first time the Photos tab's system view opens (`open`), never at startup; limited and
@@ -17,8 +17,8 @@
 
 import 'dart:async';
 
-import 'package:dovo_library/dovo_library.dart';
-import 'package:dovo_library_native/dovo_library_native.dart';
+import 'package:dovo_library/core.dart';
+import 'package:dovo_library/native.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 

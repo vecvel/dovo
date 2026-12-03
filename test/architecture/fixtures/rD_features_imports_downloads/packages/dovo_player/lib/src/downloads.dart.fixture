@@ -1,1 +1,1 @@
-import 'package:dovo_downloads/dovo_downloads.dart';
+import 'package:dovo_library/downloads.dart';

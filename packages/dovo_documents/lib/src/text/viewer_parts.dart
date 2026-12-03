@@ -4,7 +4,7 @@
 // another app" (HOM plan §8.4), the options menu button, the loading state and the row metrics
 // that follow the text scale.
 
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../card/viewer_bar.dart' show DocumentHostActions;

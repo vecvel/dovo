@@ -28,7 +28,7 @@ Pod::Spec.new do |s|
   s.swift_version    = '5.0'
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES' }
   # Required-reason API declarations (file timestamps C617.1, disk space E174.1) in its own
-  # resource bundle, as dovo_library_native does (FIX-S2R-1).
+  # resource bundle, as dovo_library does (FIX-S2R-1).
   s.resource_bundles = {
     'dovo_pdf_privacy' => ['Resources/PrivacyInfo.xcprivacy'],
   }

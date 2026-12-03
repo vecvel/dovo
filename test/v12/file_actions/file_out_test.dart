@@ -1,6 +1,6 @@
 // OWNER: HOM-22
 //
-// BUILD_PLAN HOM-22, getting files out in Dart: the dovo_library_native wrappers (Save out,
+// BUILD_PLAN HOM-22, getting files out in Dart: dovo_library's native wrappers (Save out,
 // share, open in) over a mock binary messenger send every field and map results and errors (an
 // unregistered host API is notSupportedOnDevice, as on Windows and Linux); NativeFileOut maps them
 // to the library's FileOutPort; DesktopFileOut (Windows, Linux) saves create-new copies, never
@@ -11,9 +11,9 @@
 import 'dart:io';
 
 import 'package:dovo_features/src/library/file_actions/file_out_ports.dart';
-import 'package:dovo_library/dovo_library.dart';
-import 'package:dovo_library_native/dovo_library_native.dart';
-import 'package:dovo_library_native/src/pigeon/library_api.g.dart';
+import 'package:dovo_library/core.dart';
+import 'package:dovo_library/native.dart';
+import 'package:dovo_library/src/native/pigeon/library_api.g.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 

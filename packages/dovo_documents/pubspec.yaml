@@ -20,8 +20,6 @@ dependencies:
     sdk: flutter
   dovo_library:
     path: ../dovo_library
-  dovo_library_native:
-    path: ../dovo_library_native
   dovo_pdf:
     path: ../dovo_pdf
   dovo_ui_kit:

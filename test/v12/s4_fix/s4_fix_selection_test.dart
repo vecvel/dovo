@@ -20,7 +20,7 @@ import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/library/file_actions/file_action_providers.dart' show mergeIntoPdfHandlerProvider;
 import 'package:dovo_features/src/library/search/home_search_state.dart' show homeSearchOpenProvider;
 import 'package:dovo_features/src/library/selection/selection_model.dart' show homeSelectionProvider;
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:material_ui/material_ui.dart';

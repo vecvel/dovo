@@ -17,7 +17,7 @@ import 'dart:collection';
 
 import 'package:dovo_data/dovo_data.dart' show LibraryRepository;
 import 'package:dovo_domain/dovo_domain.dart' show MediaRef;
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';

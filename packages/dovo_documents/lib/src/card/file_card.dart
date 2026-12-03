@@ -6,7 +6,7 @@
 // app" and Share where the platform has them (FileOutPort capabilities). Kit components only, dark
 // UI, hairline borders, no overflow at 280–1280 px and text scale 0.85–1.35 (ARCH §1.4).
 
-import 'package:dovo_library/dovo_library.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 // Icons only (rule 31 bans Material chrome widgets, not the icon font).
