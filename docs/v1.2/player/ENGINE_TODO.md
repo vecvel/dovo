@@ -686,31 +686,90 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
       `editHubPdfSupportProvider`, the document actions through `editHubActionsProvider`, the
       editor's projects through the screen's callbacks.
 - [ ] **One package per part of the app (owner 2026-12-03)**: 29 packages split by layer (core,
-      API, UI, native) become about 12 split by what they are for. Each merge only moves files:
-      imports updated, the analyzer clean, every test passing, the app built and installed on the
-      phone, and the old package's pubspec, podspec, lock files and `pubspec.yaml` entries removed in
-      the same change. Inside a merged package the old boundaries stay as folder rules in
-      `test/architecture/dependency_rules_test.dart` (for example, the AI providers folder still
-      imports no Flutter and no other Dovo code; the editor never imports the key store). In order:
+      API, UI, native) become about 14 split by what they are for: one package per media type on
+      top of shared layers. Each merge only moves files: imports and path references updated (the
+      rewrite kept as a script that can be re-run), the analyzer clean, every test passing, the app
+      built and installed on the phone, and the old package's pubspec, podspec, lock files and
+      `pubspec.yaml` entries removed in the same change. Inside a merged package the old boundaries
+      stay as folder rules in `test/architecture/dependency_rules_test.dart` (`mergedPackages`; for
+      example, the AI providers folder still imports no Flutter and no other Dovo code).
 
-      | Package | Merges | Holds |
+      Layers, top to bottom. A package imports only packages in the layers below it:
+
+      | Layer | Packages | Holds |
       |---|---|---|
-      | `dovo_ai` | ai, ai_providers, ai_studio, transcription, whisper, face_tracking | cloud AI (switch, registry, providers, consent, usage, AI Studio) and on-device AI (captions, speech, faces) |
-      | `dovo_data` | data, domain, sqlite, sqlite_android | models, storage, our SQLite |
-      | `dovo_library` | library, library_native, downloads, search | Files & Media Home, pickers, thumbnails, downloads, search |
-      | `dovo_documents` | documents, pdf | document viewers and PDF tools |
-      | `dovo_platform` | platform | OS services (windows, sleep, pickers) |
-      | `dovo_editor` | editor, editor_core, editor_engine_api, editor_engine, editor_fonts | the video editor: core, engine, UI, fonts |
-      | `dovo_photo` | new | photo tools, later the photo editor, the Dart side of the image engine (3D) |
-      | unchanged | player, media_engine, ui_kit, features | |
-      | stay apart | secure_keys, diarization, player_mpv | below |
+      | App shell | `dovo_features` (slimmed) | tabs, Home shell, More, settings, the Editor hub; the only place that knows several media packages and wires the ports between them |
+      | Media | `dovo_video`, `dovo_photo`, `dovo_music` (later), `dovo_documents` | each media type's viewer or player screens, tools and editor; media packages never import each other |
+      | Shared | `dovo_playback`, `dovo_library`, `dovo_ai`, `dovo_data`, `dovo_ui_kit`, `dovo_platform` | what two or more media packages use |
+      | Engine | `dovo_media_engine` | the Rust core (`base`, `av`, `image`, `ffi`, §3D), the native layers and their Dart APIs (the render plan, the image recipe) |
 
+      Steps, in order:
+
+      | Step | Package | Merges or moves | Status |
+      |---|---|---|---|
+      | 1 | `dovo_ai` | ai, ai_providers, ai_studio, transcription, whisper, face_tracking | [x] 2026-12-03 |
+      | 2 | `dovo_data` | data, domain, sqlite, sqlite_android | [ ] |
+      | 2 | `dovo_library` | library, library_native, downloads, search | [ ] |
+      | 2 | `dovo_documents` | documents, pdf | [ ] |
+      | 3 | `dovo_playback` | rename of `dovo_player`: audio and video playback API, Picture in Picture, AirPlay, Share on Wi-Fi (no screens) | [ ] |
+      | 4 | shared homes | undo/redo history and editor chrome move down from the video editor (below) | [ ] |
+      | 5 | `dovo_photo` | new: the photo tools (§3D), the photo viewer (from `dovo_features` library/photo_viewer), the photo editor (from `dovo_editor` editor/photo and `dovo_editor_core` photo/) | [ ] |
+      | 6 | `dovo_video` | editor, editor_core, editor_engine_api, editor_engine, editor_fonts, and the player screens from `dovo_features` player/ | [ ] |
+      | later | `dovo_music` | music player screens and the audio editor | [ ] |
+      | stay apart | secure_keys, diarization, player_mpv | below | |
+
+      - `dovo_platform` merges nothing; it stays the home of OS services.
+      - The Home's photo and video tabs stay in `dovo_library` (browsing covers every media type);
+        opening an item goes to the media package through a route.
       - `dovo_secure_keys` stays its own package: only the app root may import the key store and
         the editor never may (AI rules 11 and 12); inside `dovo_platform`, which the editor uses, the
         editor could reach it.
       - `dovo_diarization` joins `dovo_ai` when S6 wires it into the app: it brings sherpa-onnx
         (about +26 MB on iOS), which no app code reaches today, and merging it now would link it in.
       - `dovo_player_mpv` is deleted when Android plays through the Rust engine.
+
+- [ ] **No exceptions between media packages (owner 2026-12-03)**. What one media type needs from
+      another goes down a layer or through a port; no media package imports another.
+      - A photo shown in a video: the image recipe (crop, adjustments, masks, filters) is the image
+        engine's input, as the render plan is the video engine's, so its types live with the image
+        engine's Dart API. `dovo_photo` builds recipes (and keeps the document, history, storage,
+        screens and tools); `dovo_video` reads the recipe on an image clip and has the engine render
+        it. VED-14 and VED-15 (`photo_bridge_commands`, `lowering_photo_clip`) are written this way.
+      - Actions across media ("Add to video project", "Edit in photo editor", "Use as soundtrack"):
+        each media package declares what it needs as a small port or callback, and the app shell
+        wires them (the D-28 pattern).
+      - A mixed-media product (slideshow, montage) composes through the engine's types inside the
+        package that owns it, or gets its own media-level package; it never imports another media
+        package.
+      - Architecture rule: a media package imports only shared and engine packages; only the app
+        shell imports media packages.
+
+- [ ] **Nothing written twice (owner 2026-12-03)**. Every shared kind of thing has one home, and
+      the tests make a second copy fail:
+
+      | Kind | Home |
+      |---|---|
+      | Visual components without logic (buttons, sheets, sliders, picker looks, progress, empty states) | `dovo_ui_kit` |
+      | Editor chrome every editor uses (tool tray, adjustment panel, before/after compare, crop overlay, export sheet layout) | `dovo_ui_kit`, editor folder |
+      | Undo/redo and the command pattern | `dovo_data`, history folder (pure Dart) |
+      | Files and flows over files (file and photo pickers, import, save to library, recents) | `dovo_library` |
+      | OS services (system share sheet, open in, sleep, orientation) | `dovo_platform` |
+      | Encoding, decoding, image operations, thumbnails | `dovo_media_engine` |
+      | Consent sheets and AI calls | `dovo_ai` |
+
+      - Shared code takes descriptions, never media checks: the export sheet gets its formats,
+        options and preview from the media package; no "if photo / if video" in shared code, so a new
+        media type plugs in without editing it.
+      - Single owners in the architecture test, as rules 14 and 28 already do: only
+        `dovo_platform` calls the OS share and open-in APIs, only `dovo_library` opens file and photo
+        pickers, only the engine encodes and decodes, and media packages define no sheet or picker
+        base widgets of their own.
+      - Promote, never copy: when a second package needs something that lives in one package, it
+        moves down to the shared layer in that change and the original goes.
+      - Duplicate check (`test/architecture/duplicate_code_test.dart`, our own tool): Dart
+        declarations are normalised (comments, whitespace, names of locals) and hashed; the same
+        block of 15 or more lines in two places fails the test. Today's copies are fixed or listed
+        with a reason, and the list only shrinks.
 
 ### 7.3 Dart code to move to native (faster, less battery)
 
