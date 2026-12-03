@@ -194,6 +194,17 @@ public enum NativeAudioSessionGate {
     try? AVAudioSession.sharedInstance().setActive(true)
   }
 
+  /// Asks the output for the audio's own sample rate, so an output that runs at it (a USB DAC, an
+  /// AirPlay or Bluetooth receiver that can) plays the samples without iOS resampling them. Outputs
+  /// with one fixed rate (the built-in speaker and headphone adapter, 48 kHz) keep theirs.
+  public static func preferSampleRate(_ rate: Double) {
+    guard rate > 0 else { return }
+    let session = AVAudioSession.sharedInstance()
+    if session.preferredSampleRate != rate {
+      try? session.setPreferredSampleRate(rate)
+    }
+  }
+
   /// Category `.playback`, mode `.moviePlayback`, without activating (no other app is cut off).
   public static func configure() {
     let session = AVAudioSession.sharedInstance()
