@@ -76,6 +76,9 @@ import UIKit
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DovoVideoMerge") {
       VideoMergeBridge.attach(messenger: registrar.messenger())
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DovoSpeakerCare") {
+      SpeakerCareBridge.shared.attach(messenger: registrar.messenger())
+    }
   }
 }
 
@@ -183,9 +186,21 @@ final class PlayerSystemBridge: NSObject {
 
   private func setSystemVolume(_ value: Double) {
     let clamped = Float(min(max(value, 0), 1))
-    let view = ensureVolumeView()
+    // A volume view that was only just put in the window may not have its slider yet (Speaker Care
+    // sets the volume before the player ever opened), so a fresh one gets the value again shortly.
+    let fresh = volumeView?.superview == nil
+    apply(clamped, to: ensureVolumeView())
+    if fresh {
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+        guard let self, let view = self.volumeView else { return }
+        self.apply(clamped, to: view)
+      }
+    }
+  }
+
+  private func apply(_ volume: Float, to view: MPVolumeView) {
     if let slider = view.subviews.first(where: { $0 is UISlider }) as? UISlider {
-      slider.setValue(clamped, animated: false)
+      slider.setValue(volume, animated: false)
       slider.sendActions(for: .valueChanged)
     }
   }

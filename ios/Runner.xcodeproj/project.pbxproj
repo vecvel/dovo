@@ -28,6 +28,7 @@
 		F1040A1B2C3D4E5F60710015 /* DovoWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = F1040A1B2C3D4E5F60710007 /* DovoWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		F1040A1B2C3D4E5F60710016 /* DownloadActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1040A1B2C3D4E5F60710001 /* DownloadActivityAttributes.swift */; };
 		F1040A1B2C3D4E5F60710017 /* DownloadLiveActivityBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1040A1B2C3D4E5F60710008 /* DownloadLiveActivityBridge.swift */; };
+		F1040A1B2C3D4E5F60710018 /* SpeakerCareBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1040A1B2C3D4E5F60710009 /* SpeakerCareBridge.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -114,6 +115,7 @@
 		F1040A1B2C3D4E5F60710005 /* DovoWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = DovoWidgets.entitlements; sourceTree = "<group>"; };
 		F1040A1B2C3D4E5F60710007 /* DovoWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DovoWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		F1040A1B2C3D4E5F60710008 /* DownloadLiveActivityBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadLiveActivityBridge.swift; sourceTree = "<group>"; };
+		F1040A1B2C3D4E5F60710009 /* SpeakerCareBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeakerCareBridge.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -214,6 +216,7 @@
 				1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */,
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
 				F1040A1B2C3D4E5F60710008 /* DownloadLiveActivityBridge.swift */,
+				F1040A1B2C3D4E5F60710009 /* SpeakerCareBridge.swift */,
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
@@ -462,6 +465,7 @@
 			files = (
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
 				F1040A1B2C3D4E5F60710017 /* DownloadLiveActivityBridge.swift in Sources */,
+				F1040A1B2C3D4E5F60710018 /* SpeakerCareBridge.swift in Sources */,
 				F1040A1B2C3D4E5F60710016 /* DownloadActivityAttributes.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,

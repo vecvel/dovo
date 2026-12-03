@@ -431,7 +431,7 @@ abstract final class DovoIcons {
   /// Rotate the screen: one arrow circling three quarters of the way, clockwise (owner 2026-12-03).
   static const DovoIconData orientation = DovoIconData(IconData(0xE213, fontFamily: _f));
 
-  /// Background audio: headphones.
+  /// Headphones: background audio, the headphone test.
   static const DovoIconData headphones = DovoIconData(IconData(0xE214, fontFamily: _f));
 
   /// Audio and equalizer, or now playing: level bars.
@@ -540,6 +540,33 @@ abstract final class DovoIcons {
 
   /// A place (where a photo or video was taken): a map pin.
   static const DovoIconData location = DovoIconData(IconData(0xE31E, fontFamily: _f));
+
+  /// The phone's speaker (Speaker Care, the speaker test): a speaker box with a cone and a tweeter.
+  static const DovoIconData speaker = DovoIconData(IconData(0xE31F, fontFamily: _f));
+
+  /// Push water out of a speaker: a drop.
+  static const DovoIconData water = DovoIconData(IconData(0xE320, fontFamily: _f));
+
+  /// Shake dust out of a speaker: sound waves pushing three specks away.
+  static const DovoIconData dust = DovoIconData(IconData(0xE321, fontFamily: _f));
+
+  /// A longer, thorough clean: a drop with two sparkles.
+  static const DovoIconData deepClean = DovoIconData(IconData(0xE322, fontFamily: _f));
+
+  /// The earpiece: a phone with the slot at its top.
+  static const DovoIconData earpiece = DovoIconData(IconData(0xE323, fontFamily: _f));
+
+  /// Stereo, left and right: two speaker boxes.
+  static const DovoIconData stereo = DovoIconData(IconData(0xE324, fontFamily: _f));
+
+  /// A frequency sweep: a wave whose cycles get closer.
+  static const DovoIconData sweep = DovoIconData(IconData(0xE325, fontFamily: _f));
+
+  /// A tone (the tone generator): a sine wave.
+  static const DovoIconData tone = DovoIconData(IconData(0xE326, fontFamily: _f));
+
+  /// Measure a speaker (Auto Check): a response curve on axes.
+  static const DovoIconData response = DovoIconData(IconData(0xE327, fontFamily: _f));
 
   /// Every icon, in code-point order.
 
@@ -1036,6 +1063,15 @@ abstract final class DovoIcons {
     qualityHigh,
     model,
     location,
+    speaker,
+    water,
+    dust,
+    deepClean,
+    earpiece,
+    stereo,
+    sweep,
+    tone,
+    response,
     keyframe,
     keyframeFilled,
     marker,
@@ -1874,6 +1910,45 @@ abstract final class DovoIcons {
     0xE31E: DovoIconDrawing('location', [
       DovoIconPath.stroke('M12 21c-3.6-3.9-6.5-7.4-6.5-11a6.5 6.5 0 0 1 13 0c0 3.6-2.9 7.1-6.5 11z'),
       DovoIconPath.fill('M9.8 10a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0z'),
+    ]),
+    0xE31F: DovoIconDrawing('speaker', [
+      DovoIconPath.stroke('M7.5 3h9a2.5 2.5 0 0 1 2.5 2.5v13a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 5 18.5v-13A2.5 2.5 0 0 1 7.5 3z'),
+      DovoIconPath.stroke('M8.5 14.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0z'),
+      DovoIconPath.fill('M10.7 7.6a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0-2.6 0z'),
+    ]),
+    0xE320: DovoIconDrawing('water', [
+      DovoIconPath.stroke('M12 3.5c-2.9 3.6-5.5 6.8-5.5 10a5.5 5.5 0 0 0 11 0c0-3.2-2.6-6.4-5.5-10z'),
+      DovoIconPath.stroke('M9.6 14a2.5 2.5 0 0 0 2.1 2.4'),
+    ]),
+    0xE321: DovoIconDrawing('dust', [
+      DovoIconPath.stroke('M3.5 8.5a5 5 0 0 1 0 7M7 5a10 10 0 0 1 0 14'),
+      DovoIconPath.fill('M12.4 7a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0-3.6 0z'),
+      DovoIconPath.fill('M17.8 12a2.1 2.1 0 1 0 4.2 0a2.1 2.1 0 1 0-4.2 0z'),
+      DovoIconPath.fill('M12.6 17a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0z'),
+    ]),
+    0xE322: DovoIconDrawing('deepClean', [
+      DovoIconPath.stroke('M9.5 6c-2.3 2.9-4.5 5.4-4.5 8a4.5 4.5 0 0 0 9 0c0-2.6-2.2-5.1-4.5-8z'),
+      DovoIconPath.fill('M17.5 2.8l.9 2.8 2.8.9-2.8.9-.9 2.8-.9-2.8-2.8-.9 2.8-.9z'),
+      DovoIconPath.fill('M18.5 13l.5 1.5 1.5.5-1.5.5-.5 1.5-.5-1.5-1.5-.5 1.5-.5z'),
+    ]),
+    0xE323: DovoIconDrawing('earpiece', [
+      DovoIconPath.stroke('M8.5 2.5h7A2.5 2.5 0 0 1 18 5v14a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 6 19V5a2.5 2.5 0 0 1 2.5-2.5z'),
+      DovoIconPath.stroke('M10.5 5.6h3'),
+    ]),
+    0xE324: DovoIconDrawing('stereo', [
+      DovoIconPath.stroke('M4.5 5h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM15.5 5h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z'),
+      DovoIconPath.stroke('M4.3 14a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0-4.4 0zM15.3 14a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0-4.4 0z'),
+      DovoIconPath.fill('M5.6 8.6a.9.9 0 1 0 1.8 0a.9.9 0 1 0-1.8 0zM16.6 8.6a.9.9 0 1 0 1.8 0a.9.9 0 1 0-1.8 0z'),
+    ]),
+    0xE325: DovoIconDrawing('sweep', [
+      DovoIconPath.stroke('M3 12q2.25-10 4.5 0q2 10 4 0q1.75-10 3.5 0q1.5 10 3 0q1.25-10 2.5 0'),
+    ]),
+    0xE326: DovoIconDrawing('tone', [
+      DovoIconPath.stroke('M3 12c1.6-5.3 4.4-5.3 6 0s4.4 5.3 6 0 4.4-5.3 6 0'),
+    ]),
+    0xE327: DovoIconDrawing('response', [
+      DovoIconPath.stroke('M4 4v14.5A1.5 1.5 0 0 0 5.5 20H20'),
+      DovoIconPath.stroke('M7.5 15.5c1.5-3.5 3-5.5 4.5-5.5s2.5 2.5 4 2.5 2.5-3 3.5-5'),
     ]),
     0xE400: DovoIconDrawing('keyframe', [
       DovoIconPath.stroke('M10.6 4.4a2 2 0 0 1 2.8 0l6.2 6.2a2 2 0 0 1 0 2.8l-6.2 6.2a2 2 0 0 1 -2.8 0l-6.2 -6.2a2 2 0 0 1 0 -2.8z'),

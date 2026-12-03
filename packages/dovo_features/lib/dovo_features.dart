@@ -44,3 +44,5 @@ export 'src/tools/dovo_media_info_screen.dart';
 export 'src/tools/dovo_speed_test_screen.dart';
 export 'src/tools/dovo_storage_screen.dart';
 export 'src/tools/dovo_stream_check_screen.dart';
+export 'src/tools/speaker_care/speaker_care_port.dart' show speakerCareAvailableProvider, speakerCarePortProvider;
+export 'src/tools/speaker_care/speaker_care_screen.dart' show DovoSpeakerCareScreen;

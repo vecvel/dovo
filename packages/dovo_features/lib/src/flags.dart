@@ -47,6 +47,10 @@ abstract final class FeatureFlags {
   /// code, Watch together). Default false.
   static const bool wifiShare = bool.fromEnvironment('DOVO_WIFI_SHARE');
 
+  /// `DOVO_SPEAKER_CARE`: More › Tools › Speaker Care (clean and test the speakers and mic, iOS).
+  /// Default false.
+  static const bool speakerCare = bool.fromEnvironment('DOVO_SPEAKER_CARE');
+
   /// Test-only override of [photoEditor]; null uses the compile-time value.
   @visibleForTesting
   static bool? debugPhotoEditorOverride;
@@ -71,6 +75,10 @@ abstract final class FeatureFlags {
   @visibleForTesting
   static bool? debugWifiShareOverride;
 
+  /// Test-only override of [speakerCare]; null uses the compile-time value.
+  @visibleForTesting
+  static bool? debugSpeakerCareOverride;
+
   /// The effective `DOVO_PHOTO_EDITOR` value.
   static bool get photoEditorEnabled => debugPhotoEditorOverride ?? photoEditor;
 
@@ -89,6 +97,9 @@ abstract final class FeatureFlags {
   /// The effective `DOVO_WIFI_SHARE` value.
   static bool get wifiShareEnabled => debugWifiShareOverride ?? wifiShare;
 
+  /// The effective `DOVO_SPEAKER_CARE` value.
+  static bool get speakerCareEnabled => debugSpeakerCareOverride ?? speakerCare;
+
   /// Clears every test override.
   @visibleForTesting
   static void debugReset() {
@@ -98,5 +109,6 @@ abstract final class FeatureFlags {
     debugRichSubtitlesOverride = null;
     debugNativeEngineOverride = null;
     debugWifiShareOverride = null;
+    debugSpeakerCareOverride = null;
   }
 }

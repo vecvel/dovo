@@ -1,6 +1,6 @@
 // The phone's More page (owner request 2026-11-22), the tab bar's More tab root: a large "More"
 // title (no back button) over four grouped lists: Profile, Tools (Speed test, Media info, Stream
-// check, Storage), App (Settings) and About (Help and feedback, Licences, About Dovo). Each row
+// check, Storage, Speaker Care), App (Settings) and About (Help and feedback, Licences, About Dovo). Each row
 // opens a screen that already exists; the router supplies the navigation. Privacy and the saved
 // signatures are reached through Settings. Tablets and desktops have no tab bar and keep the top
 // bar's Settings button.
@@ -22,6 +22,7 @@ abstract final class MoreRowKeys {
   static const streamCheck = ValueKey('more-stream-check');
   static const dataUsage = ValueKey('more-data-usage');
   static const storage = ValueKey('more-storage');
+  static const speakerCare = ValueKey('more-speaker-care');
   static const settings = ValueKey('more-settings');
   static const help = ValueKey('more-help');
   static const licences = ValueKey('more-licences');
@@ -37,6 +38,7 @@ class DovoMoreScreen extends StatelessWidget {
     this.onBack,
     this.onOpenHelp,
     this.onOpenLicences,
+    this.showSpeakerCare = false,
   });
 
   /// Opens Profile, Speed test, Stream check, Data usage, Media info, Storage and About Dovo.
@@ -54,6 +56,9 @@ class DovoMoreScreen extends StatelessWidget {
 
   /// Opens the open-source licences; null hides the row.
   final VoidCallback? onOpenLicences;
+
+  /// Shows Speaker Care under Tools (iOS builds with the tool).
+  final bool showSpeakerCare;
 
   static const String title = 'More';
 
@@ -93,6 +98,9 @@ class DovoMoreScreen extends StatelessWidget {
                         () => onNavigate(SettingsDestination.mediaInfo)),
                     _row(MoreRowKeys.storage, DovoIcons.storage, 'Storage',
                         () => onNavigate(SettingsDestination.storage)),
+                    if (showSpeakerCare)
+                      _row(MoreRowKeys.speakerCare, DovoIcons.speaker, 'Speaker Care',
+                          () => onNavigate(SettingsDestination.speakerCare)),
                   ],
                 ),
                 const DovoLibrarySectionHeader('App'),
