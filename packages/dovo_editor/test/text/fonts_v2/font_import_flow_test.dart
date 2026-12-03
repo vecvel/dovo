@@ -15,7 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/app/strings/fonts_strings.dart';
 import 'package:dovo_editor/src/editor/text/font_import_flow.dart';
 import 'package:dovo_editor/src/editor/text/font_library_controller.dart';
-import 'package:dovo_editor_core/formats.dart' show SfntError, SfntErrorCode, maxFontFileBytes;
+import 'package:dovo_editor_core/formats.dart' show SfntError, SfntErrorCode;
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show MediaPickKind, MediaPickSource;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
@@ -77,25 +77,23 @@ void main() {
 
   group('copy', () {
     test('every inspector error maps to one of the U16 lines', () {
-      const lines = {FontsStrings.errorUnsupported, FontsStrings.errorTooLarge, FontsStrings.errorLoad};
+      const lines = {FontsStrings.errorUnsupported, FontsStrings.errorLoad};
       for (final code in SfntErrorCode.values) {
         expect(lines, contains(FontsStrings.inspectorError(code)), reason: code.name);
         expect(FontsStrings.importError(FontImportFailure.invalidFont, SfntError(code)), FontsStrings.inspectorError(code));
       }
       expect(FontsStrings.inspectorError(SfntErrorCode.fontCollection), FontsStrings.errorUnsupported);
       expect(FontsStrings.inspectorError(SfntErrorCode.woff2), FontsStrings.errorUnsupported);
-      expect(FontsStrings.inspectorError(SfntErrorCode.tooLarge), FontsStrings.errorTooLarge);
       expect(FontsStrings.inspectorError(SfntErrorCode.badChecksum), FontsStrings.errorLoad);
       expect(FontsStrings.importError(FontImportFailure.unsupportedType), FontsStrings.errorUnsupported);
-      expect(FontsStrings.importError(FontImportFailure.tooLarge), FontsStrings.errorTooLarge);
       expect(FontsStrings.importError(FontImportFailure.loadFailed), FontsStrings.errorLoad);
-      expect(FontsStrings.importError(FontImportFailure.libraryFull), FontsStrings.errorLibraryFull);
     });
 
     test('the U16 and D-61 wording', () {
       expect(FontsStrings.errorUnsupported, "This file isn't a font Dovo can use (.ttf or .otf).");
-      expect(FontsStrings.errorTooLarge, 'Font files up to 30 MB are supported.');
       expect(FontsStrings.errorLoad, "This font couldn't be loaded.");
+      expect(FontsStrings.librarySummary(1), '1 font');
+      expect(FontsStrings.librarySummary(250), '250 fonts', reason: 'no limit to count against');
       expect(FontsStrings.reminder,
           "Only import fonts you have the right to use in videos you make and share. Some font licences don't allow this.");
       expect(FontsStrings.reminderRestricted,
@@ -162,7 +160,6 @@ void main() {
     ('not a font', 'notes.ttf', 'hello, this is text'.codeUnits, null, FontsStrings.errorUnsupported),
     ('a truncated font', 'cut.ttf', ttf.sublist(0, 40), null, FontsStrings.errorLoad),
     ('a bad checksum', 'bad.ttf', _flipLastByte(ttf), null, FontsStrings.errorLoad),
-    ('too large (reported size)', 'huge.ttf', ttf, maxFontFileBytes + 1, FontsStrings.errorTooLarge),
   ];
   for (final (what, name, bytes, size, message) in cases) {
     testWidgets('refused: $what -> its U16 line, nothing imported', (tester) async {

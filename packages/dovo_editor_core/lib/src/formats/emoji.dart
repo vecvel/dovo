@@ -26,6 +26,8 @@ import '../model/cue_rich.dart';
 /// The newest Emoji version an AI-inserted emoji may come from (D-55).
 const double maxAiEmojiVersion = 12.0;
 
+// The analyzer's regexp check doesn't know these Unicode properties; the Dart VM does.
+// ignore_for_file: valid_regexps
 final RegExp _emojiProp = RegExp(r'^\p{Emoji}$', unicode: true);
 final RegExp _presentationProp = RegExp(r'^\p{Emoji_Presentation}$', unicode: true);
 final RegExp _modifierBaseProp = RegExp(r'^\p{Emoji_Modifier_Base}$', unicode: true);

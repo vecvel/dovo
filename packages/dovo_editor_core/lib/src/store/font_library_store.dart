@@ -6,8 +6,8 @@
 // (AIS-01) is typed with it and EditorBootstrap (AIS-37) overrides it with [FileFontLibraryStore].
 //
 // * **Import** from a picked temporary file (AIS-24 copies picks into `work/picks/`): extension
-//   `.ttf`/`.otf`, at most 30 MB, `inspectSfnt` (D-61), SHA-256 of the bytes that were inspected,
-//   dedupe by hash (importing the same file again returns the stored font), at most 200 fonts, the
+//   `.ttf`/`.otf` of any size and any number (the person's choice), `inspectSfnt` and the SHA-256
+//   off the UI's isolate, dedupe by hash (importing the same file again returns the stored font), the
 //   caller's `canLoad` check (`ui.loadFontFromList`, AIS-25), then the bytes are written to a
 //   `.part-<rand>` sibling, renamed to `<sha256>.<ext>` and the index is rewritten atomically
 //   (`AtomicFile` over `StoreFs`). The picked file is only read, never moved or deleted.
@@ -28,6 +28,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -56,8 +57,8 @@ bool isImportedFontId(String id) => _fontIdPattern.hasMatch(id);
 /// The id of the font whose SHA-256 (64 lowercase hex digits) is [sha256Hex].
 String importedFontIdOf(String sha256Hex) => '$importedFontIdPrefix${sha256Hex.substring(0, 16)}';
 
-/// Most fonts in the library (D-61).
-const int maxLibraryFonts = 200;
+/// Fonts up to this size are checked on the caller's isolate.
+const int _inlineCheckBytes = 4 * 1024 * 1024;
 
 /// Most characters (graphemes) of a display name.
 const int maxFontDisplayNameLength = 60;
@@ -134,7 +135,7 @@ final class LibraryFont {
     if (json is! Map<String, Object?>) return null;
     final id = json['id'], sha = json['sha256'], name = json['name'], size = json['bytes'], imported = json['imported'];
     if (sha is! String || !_shaPattern.hasMatch(sha) || id != importedFontIdOf(sha)) return null;
-    if (name is! String || size is! int || size <= 0 || size > maxFontFileBytes || imported is! String) return null;
+    if (name is! String || size is! int || size <= 0 || imported is! String) return null;
     final display = normalizeFontDisplayName(name);
     final at = DateTime.tryParse(imported);
     final info = SfntInfo.tryFromJson(json['info']);
@@ -160,17 +161,11 @@ enum FontImportFailure {
   /// Not a `.ttf`/`.otf` file, or a collection or web font ("isn't a font Dovo can use").
   unsupportedType,
 
-  /// Larger than 30 MB ("Font files up to 30 MB are supported.").
-  tooLarge,
-
   /// The inspector rejected it ([FontImportRejected.sfnt] says why).
   invalidFont,
 
   /// The caller's load check failed ("This font couldn't be loaded.").
   loadFailed,
-
-  /// The library already holds [maxLibraryFonts] fonts.
-  libraryFull,
 }
 
 /// A font file that passed inspection but is not (necessarily) in the library yet.
@@ -333,7 +328,6 @@ final class FileFontLibraryStore implements FontLibraryStore {
     return _locked(() async {
       final fonts = await _load();
       final existing = fonts.where((f) => f.sha256 == candidate.sha256).firstOrNull;
-      if (existing == null && fonts.length >= maxLibraryFonts) return const FontImportRejected(FontImportFailure.libraryFull);
       return FontInspected(candidate, existing: existing);
     });
   }
@@ -350,7 +344,6 @@ final class FileFontLibraryStore implements FontLibraryStore {
       if (fonts.any((f) => f.id == candidate.id)) {
         throw const StoreFailure(StoreFailureKind.io, 'font id collision');
       }
-      if (fonts.length >= maxLibraryFonts) return const FontImportRejected(FontImportFailure.libraryFull);
       _checkWritable();
       if (canLoad != null && !await canLoad(bytes)) return const FontImportRejected(FontImportFailure.loadFailed);
       final font = LibraryFont(
@@ -465,13 +458,15 @@ final class FileFontLibraryStore implements FontLibraryStore {
     if (ext != '.ttf' && ext != '.otf') return const FontImportRejected(FontImportFailure.unsupportedType);
     final stat = await _fs.stat(path);
     if (stat.type != StoreEntityType.file) throw const StoreFailure(StoreFailureKind.notFound, 'font file');
-    if (stat.size > maxFontFileBytes) return const FontImportRejected(FontImportFailure.tooLarge);
     final bytes = await _fs.readBytes(path);
-    switch (inspectSfnt(bytes)) {
+    (SfntInspection, String) check() => (inspectSfnt(bytes), sha256.convert(bytes).toString());
+    // Checking every table and hashing a large font takes a while: off the UI's isolate. A small
+    // one takes a few milliseconds, less than starting an isolate.
+    final (inspection, sha) = bytes.length > _inlineCheckBytes ? await Isolate.run(check) : check();
+    switch (inspection) {
       case SfntRejected(:final error):
         return FontImportRejected(
           switch (error.code) {
-            SfntErrorCode.tooLarge => FontImportFailure.tooLarge,
             SfntErrorCode.fontCollection || SfntErrorCode.woff || SfntErrorCode.woff2 || SfntErrorCode.notSfnt =>
               FontImportFailure.unsupportedType,
             _ => FontImportFailure.invalidFont,
@@ -479,7 +474,6 @@ final class FileFontLibraryStore implements FontLibraryStore {
           sfnt: error,
         );
       case SfntAccepted(:final info):
-        final sha = sha256.convert(bytes).toString();
         return (FontCandidate(sha256: sha, info: info, sizeBytes: bytes.length), bytes);
     }
   }
@@ -550,7 +544,7 @@ final class FileFontLibraryStore implements FontLibraryStore {
         final bytes = await _fs.readBytes(path);
         final sha = sha256.convert(bytes).toString();
         final inspection = inspectSfnt(bytes);
-        if (inspection is SfntAccepted && '$sha.${inspection.info.fileExtension}' == name && fonts.length < maxLibraryFonts) {
+        if (inspection is SfntAccepted && '$sha.${inspection.info.fileExtension}' == name) {
           final modified = (await _fs.stat(path)).modified ?? _clock();
           fonts.add(LibraryFont(
             sha256: sha,
