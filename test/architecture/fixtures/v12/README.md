@@ -14,11 +14,11 @@ Kotlin alike), and the test runs every rule against each tree and expects exactl
 | `r19_genkit_outside_genkit_package` | 19 (×3) | `dovo_features` depending on and importing `genkit`, and `package:http` in `dovo_ai_genkit` |
 | `r20_library_depends_on_flutter` | 20 (×3) | `flutter` and a `dovo_*` package other than `dovo_domain` in the manifest, and a `package:flutter` import |
 | `r20_library_dart_io_outside_allowed` | 20 (×1) | `dart:io` in `lib/src/model/` (the `desktop/` and `inbox/` files in the same tree pass) |
-| `r21_plugin_depends_on_dovo_and_sockets` | 21 (×4) | `dovo_pdf` depending on `dovo_library`, and `URLSession` (Swift), `HttpURLConnection` (Kotlin), `Socket.connect` (Dart) in shipped code |
+| `r21_plugin_depends_on_dovo_and_sockets` | 21 (×4) | the PDF plugin folder of `dovo_documents` importing `dovo_library`, and `URLSession` (Swift), `HttpURLConnection` (Kotlin), `Socket.connect` (Dart) in shipped code |
 | `r21_face_tracking_downloads_model` | 21 (×1) | a model URL in face tracking code |
-| `r22_documents_depends_on_features_and_search` | 22 (×5) | `dovo_features` and `dovo_search` dependencies, a `dovo_editor` dev dependency, and `dovo_ai` / `go_router` imports in documents |
-| `r23_features_imports_ai_and_pdf` | 23 (×2) | `dovo_features` depending on `dovo_pdf` and importing `dovo_ai_ui` |
-| `r24_search_depends_on_flutter` | 24 (×2) | a `flutter` dependency and a `dovo_documents` import in search |
+| `r22_documents_depends_on_features_and_search` | 22 (×5) | `dovo_search`, `dovo_ai` and `go_router` imports in the documents viewers, and `dovo_features` and `dovo_editor` imports in their tests |
+| `r23_features_imports_ai_and_pdf` | 23 (×2) | `dovo_features` importing the PDF plugin (`dovo_documents/pdf.dart`) and `dovo_ai_ui` (its viewers import passes) |
+| `r24_search_depends_on_flutter` | 24 (×2) | a `flutter` dependency and a `dovo_documents` viewers import in search |
 | `r25_core_photo_imports_io` | 2, 25 | `dart:io` under `lib/src/photo/` (rule 2 fires too; the store file passes both) |
 | `r26_library_writes_outside_store` | 26 (×4) | a rename in `lib/src/actions/`, the App Group container outside the Inbox, `openOutputStream(uri, "wt")`, `overwrite: true` in the save-out wrapper |
 | `r27_plugin_opens_source_for_writing` | 27 (×4) | `openFileDescriptor(uri, "rw")`, `FileHandle(forUpdating:)`, `RandomAccessFile(path, "rw")`, a PDF `write(to:)` in the viewer |

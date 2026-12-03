@@ -382,6 +382,7 @@ dovo/
 │   ├── dovo_ui_kit/              Design system: Figtree, custom components
 │   ├── dovo_platform/            Window, orientation and wakelock bridges
 │   ├── dovo_features/            Player, library, queue and settings screens
+│   ├── dovo_documents/           Document viewers, PDF tools and the PDFKit / PdfRenderer plugin
 │   ├── dovo_editor/              Editor UI: projects, timeline, preview, panels, export
 │   ├── dovo_editor_core/         Pure Dart editing model, commands, history, RenderPlan, storage
 │   ├── dovo_editor_engine_api/   Engine contract, fake engine, reference renderer, render prep

@@ -29,7 +29,7 @@ final importExtraCopiersProvider = Provider<List<ImportCopier>>((ref) => const [
 final importHooksProvider = Provider<List<ImportHook>>((ref) => const []);
 
 /// Reads a PDF's page count for the Documents rows (FIX-S3Q-4); the app root overrides it where
-/// `dovo_pdf` runs (iOS, macOS, Android). Null: no page count is recorded.
+/// the PDF plugin runs (iOS, macOS, Android). Null: no page count is recorded.
 final importPageCounterProvider = Provider<DocumentPageCounter?>((ref) => null);
 
 /// The import service, or null without a library store. Creating it also fills in, in the

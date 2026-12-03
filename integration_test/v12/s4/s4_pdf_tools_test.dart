@@ -8,7 +8,7 @@
 // Slice S4 E2E (BUILD_PLAN v1.2 §1A, S4-Q; the S4 share of HOM-32 and of QA-101 scenario 1) on the
 // iOS Simulator (iPhone and iPad), with the real app router and the real S2 + S3 + S4 wiring
 // (`filesHomeOverrides` → `documentsOverrides` → `pdfToolsOverrides`, real PDFKit through
-// dovo_pdf, the real library, import queue, saved-signature store and backup flag).
+// the PDF plugin, the real library, import queue, saved-signature store and backup flag).
 //
 //   1. real-world PDFs (make_s4_docs.sh: a two-column report with embedded fonts and a picture, a
 //      phone scan, a form with fields and annotations, a 200-page file, a password PDF, a
@@ -70,7 +70,7 @@ import 'package:dovo/wiring/documents_wiring.dart';
 import 'package:dovo/wiring/files_home_wiring.dart';
 import 'package:dovo/wiring/pdf_tools_wiring.dart';
 import 'package:dovo_data/dovo_data.dart';
-import 'package:dovo_documents/dovo_documents.dart';
+import 'package:dovo_documents/viewers.dart';
 import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor_engine/dovo_editor_engine.dart';
 import 'package:dovo_player/dovo_player.dart';
@@ -80,7 +80,7 @@ import 'package:dovo_features/src/library/import/import_pickers.dart';
 import 'package:dovo_features/src/library/import/import_providers.dart';
 import 'package:dovo_library/dovo_library.dart';
 import 'package:dovo_library_native/dovo_library_native.dart' show NativeBackupFlags;
-import 'package:dovo_pdf/dovo_pdf.dart';
+import 'package:dovo_documents/pdf.dart';
 import 'package:dovo_platform/dovo_platform.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';

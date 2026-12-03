@@ -1,5 +1,5 @@
 # EXTENDED: INT-101 (dovo_library, dovo_library_native, dovo_documents, dovo_search;
-# ARCH v1.2 §4.2 rule 23: never an AI package, dovo_secure_keys, dovo_pdf or an editor package)
+# ARCH v1.2 §4.2 rule 23: never an AI package, dovo_secure_keys, the PDF plugin or an editor package)
 name: dovo_features
 description: UI feature controllers, player screens, overlays, settings menus, and diagnostics HUD.
 version: 1.0.0

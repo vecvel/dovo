@@ -180,13 +180,6 @@ packages:
       relative: true
     source: path
     version: "1.2.0"
-  dovo_pdf:
-    dependency: "direct main"
-    description:
-      path: "packages/dovo_pdf"
-      relative: true
-    source: path
-    version: "1.2.0"
   dovo_platform:
     dependency: "direct main"
     description:

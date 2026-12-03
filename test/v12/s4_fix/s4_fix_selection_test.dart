@@ -15,7 +15,7 @@ import 'dart:io';
 
 import 'package:dovo/app.dart';
 import 'package:dovo/wiring/files_home_wiring.dart';
-import 'package:dovo_documents/dovo_documents.dart' show DocumentViewer;
+import 'package:dovo_documents/viewers.dart' show DocumentViewer;
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/library/file_actions/file_action_providers.dart' show mergeIntoPdfHandlerProvider;
 import 'package:dovo_features/src/library/search/home_search_state.dart' show homeSearchOpenProvider;

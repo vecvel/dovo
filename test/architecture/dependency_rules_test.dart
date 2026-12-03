@@ -331,6 +331,7 @@ const fixtureExpectations = <String, Set<String>>{
   'r11_secure_keys_depends_on_dovo': {'11'},
   'r11_features_imports_secure_keys': {'11'},
   'r12_editor_imports_native_plugins': {'12'},
+  'rP_documents_depends_on_features_and_editor': {'P'},
   'r14_http_client_outside_transport': {'14'},
   'r15_key_in_url': {'15'},
   'r15_logs_content': {'15'},
@@ -354,6 +355,7 @@ const fixtureViolationCounts = <String, int>{
   'r11_secure_keys_depends_on_dovo': 2,
   'r11_features_imports_secure_keys': 2,
   'r12_editor_imports_native_plugins': 3,
+  'rP_documents_depends_on_features_and_editor': 4,
   'r14_http_client_outside_transport': 3,
   'r15_key_in_url': 2,
   'r15_logs_content': 4,
@@ -654,6 +656,30 @@ final dependencyRules = <DependencyRule>[
       );
     },
   ),
+  // dovo_documents holds the viewers (rules 22, 31) and the PDF plugin (rules 21, 27) as folders;
+  // this rule checks the merged manifest.
+  DependencyRule(
+    'P',
+    'dovo_documents',
+    'dovo_documents depends only on what its folders may use (no features, editor, AI or search)',
+    (repo, pkg, report) {
+      const allowed = {
+        'flutter',
+        'material_ui',
+        'characters',
+        'flutter_riverpod',
+        'dovo_ui_kit',
+        'dovo_library',
+        'dovo_library_native',
+      };
+      for (final dep in {...pkg.pubspec.dependencies, ...pkg.pubspec.overrides}) {
+        if (!allowed.contains(dep)) report(pkg.pubspecPath, 'dependency `$dep` is not one of ${allowed.join(', ')}');
+      }
+      for (final dep in pkg.pubspec.devDependencies) {
+        if (dep.startsWith('dovo_') && !allowed.contains(dep)) report(pkg.pubspecPath, 'dev dependency `$dep` is not allowed');
+      }
+    },
+  ),
   // EXTENDED: LNK-02 (docs/v1.2/player/LINK_VIDEOS.md): the link-download plugin is the one place
   // besides the AI transport and the speed test that opens connections (URLSession), so it stays
   // standalone, only the app root's wiring imports it, and it logs only literals (rule 30's
@@ -830,7 +856,7 @@ const v12NewPackages = <String>{
   'dovo_library',
   'dovo_library_native',
   'dovo_pdf',
-  'dovo_documents',
+  'dovo_documents_viewers',
   'dovo_face_tracking',
   'dovo_search',
 };
@@ -917,8 +943,8 @@ const v12FlagFiles = <String, Set<String>>{
 /// source text, trimmed). Each entry must log nothing but counts, ids, status codes or durations;
 /// add one only with a comment naming the call site.
 const v12LogFormatAllowList = <String>{
-  // HOM-31: PdfCompressCoreTests.measured (packages/dovo_pdf/darwin/Tests/Compress/), the XCTest
-  // measurement lines for BUILD_STATE: fixture kinds, preset names and byte counts only.
+  // HOM-31: PdfCompressCoreTests.measured (packages/dovo_documents/darwin/Tests/Compress/), the
+  // XCTest measurement lines for BUILD_STATE: fixture kinds, preset names and byte counts only.
   'hom31MeasurementLine',
 };
 
@@ -1002,8 +1028,8 @@ final v12DependencyRules = <DependencyRule>[
   ),
   DependencyRule(
     '22',
-    'dovo_documents',
-    'dovo_documents depends on dovo_ui_kit, dovo_library, dovo_pdf, dovo_library_native, flutter_riverpod, characters only',
+    'dovo_documents_viewers',
+    'the dovo_documents viewers (lib/src/viewers) use dovo_ui_kit, dovo_library, the pdf folder, dovo_library_native, flutter_riverpod, characters only',
     (repo, pkg, report) {
       const allowed = {
         'flutter',
@@ -1058,10 +1084,10 @@ final v12DependencyRules = <DependencyRule>[
     'dovo_editor',
     'dovo_editor reaches library files only through MediaAccessPort (no dovo_library, dovo_documents, dovo_search)',
     (repo, pkg, report) {
-      // dovo_face_tracking, dovo_library_native and dovo_pdf are rule 12's.
+      // dovo_face_tracking, dovo_library_native and dovo_pdf (the PDF plugin folder) are rule 12's.
       _forbidPackages(
         pkg,
-        const {'dovo_library', 'dovo_documents', 'dovo_search'},
+        const {'dovo_library', 'dovo_documents', 'dovo_documents_viewers', 'dovo_search'},
         report,
         why: 'the editor uses FaceTrackingPort and MediaAccessPort, adapted at the app root (rule 29)',
       );
@@ -1253,14 +1279,14 @@ final v12RepoRules = <RepoRule>[
       final randomAccessWrite = RegExp(r'RandomAccessFile\s*\([^)]*"rw');
       final pdfWrite = RegExp(r'\.\s*write\s*\(\s*(?:to|toFile)\s*:|\.\s*writeTo\s*\(|dataRepresentation\s*\(');
       const pdfToolDirs = [
-        'packages/dovo_pdf/darwin/Classes/Tools/',
-        'packages/dovo_pdf/darwin/Classes/Annotate/',
-        'packages/dovo_pdf/darwin/Classes/Sign/',
-        'packages/dovo_pdf/darwin/Classes/Compress/',
-        'packages/dovo_pdf/android/src/main/kotlin/com/vecvel/dovo/pdf/tools/',
-        'packages/dovo_pdf/android/src/main/kotlin/com/vecvel/dovo/pdf/annotate/',
-        'packages/dovo_pdf/android/src/main/kotlin/com/vecvel/dovo/pdf/sign/',
-        'packages/dovo_pdf/android/src/main/kotlin/com/vecvel/dovo/pdf/compress/',
+        'packages/dovo_documents/darwin/Classes/Tools/',
+        'packages/dovo_documents/darwin/Classes/Annotate/',
+        'packages/dovo_documents/darwin/Classes/Sign/',
+        'packages/dovo_documents/darwin/Classes/Compress/',
+        'packages/dovo_documents/android/src/main/kotlin/com/vecvel/dovo/documents/tools/',
+        'packages/dovo_documents/android/src/main/kotlin/com/vecvel/dovo/documents/annotate/',
+        'packages/dovo_documents/android/src/main/kotlin/com/vecvel/dovo/documents/sign/',
+        'packages/dovo_documents/android/src/main/kotlin/com/vecvel/dovo/documents/compress/',
       ];
       const exportOutDir = 'packages/dovo_library_native/darwin/Classes/ExportOut/';
       for (final name in const ['dovo_library_native', 'dovo_pdf', 'dovo_face_tracking', 'dovo_media_analysis']) {
@@ -1364,12 +1390,12 @@ final v12RepoRules = <RepoRule>[
   ),
   RepoRule(
     '31',
-    {'dovo_documents', 'dovo_ai_ui', 'dovo_features', 'dovo_editor'},
+    {'dovo_documents_viewers', 'dovo_ai_ui', 'dovo_features', 'dovo_editor'},
     'no Material chrome in the 1.2.0 UI files (documents, AI UI, new Home and settings files, speed test, photo and beauty)',
     (repo, report) {
       final pattern = RegExp('(?<![A-Za-z0-9_\$])(${forbiddenMaterialNames.join('|')})(?![A-Za-z0-9_\$])');
       final files = <DartFileView>[
-        for (final name in const ['dovo_documents', 'dovo_ai_ui'])
+        for (final name in const ['dovo_documents_viewers', 'dovo_ai_ui'])
           if (repo.package(name) case final pkg?) ...pkg.dartFiles.where((f) => f.packagePath.startsWith('lib/')),
         ..._dartFilesUnder(repo, [...v12ScannedDirs, ...v12SpeedTestFiles]),
       ];
@@ -1578,6 +1604,10 @@ const mergedPackages = <String, Map<String, MergedArea>>{
     // The speech and faces folders share the plugin's native trees.
     'speech': MergedArea('dovo_whisper', ['src/', 'ios/', 'android/']),
     'faces': MergedArea('dovo_face_tracking', ['src/', 'ios/', 'android/', 'pigeons/']),
+  },
+  'dovo_documents': {
+    'viewers': MergedArea('dovo_documents_viewers'),
+    'pdf': MergedArea('dovo_pdf', ['darwin/', 'android/', 'pigeons/']),
   },
 };
 
