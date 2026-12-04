@@ -1,5 +1,5 @@
 // OWNER: UX-01
-// EXTENDED: AIS-22 (exports notoFontFamilies: the bundled Noto families whose OFL entries AIS-37 registers)
+// EXTENDED: AIS-22 (exports notoFontFamilies: the Noto families whose OFL entries AIS-37 registers)
 //
 // Public entry point of the Dovo video editor UI (ARCH §4.6, §17). The app root (router, main)
 // uses only this library. Entry points never change after UX-01 (BUILD_PLAN §2): every file
@@ -24,5 +24,7 @@ export 'src/editor/editor_screen.dart';
 // and lists the families (FIX-LICENSES, FIX-TESTS-R6).
 export 'src/editor/text/font_catalog.dart'
     show ContentFontFamily, contentFontFamilies, notoFontFamilies, registerContentFontLicenses;
+// The downloaded content fonts (PDF typed signatures ask the store for their script fonts).
+export 'src/editor/text/content_font_store.dart' show ContentFontStore, contentFontReadyIdsProvider, contentFontStoreProvider;
 export 'src/projects/projects_screen.dart';
 export 'src/settings/editor_settings_screen.dart';

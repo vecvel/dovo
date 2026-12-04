@@ -1,6 +1,6 @@
 // OWNER: UX-19
 // EXTENDED: AIS-16 (ghost project: the review panel's preview of a suggestion; AI_STUDIO_PLAN U8)
-// EXTENDED: AIS-22 (the engine carries FontCatalog v2's bundled Noto fallback chain, D-56/D-60)
+// EXTENDED: AIS-22 (the engine resolves through FontCatalog v2; scripts fall back to the system fonts)
 //
 // TextOverlayLayer (D-05, ARCH §13.1): the text items and subtitle cues of the open project painted
 // above the preview texture, letterboxed with the preview's `CanvasGeometry`. The editor preview
@@ -11,7 +11,7 @@
 //   frame-quantized `PlayheadController` (no widget rebuilds, nothing in EditorState changes).
 // * [previewTextEngineProvider] is the app's one `TextLayoutEngine` for the preview overlay and the
 //   manipulation handles' text metrics (UX-22). It resolves content-font ids through UX-30's
-//   `FontCatalog` (`fontCatalogProvider`, unknown/unbundled -> Figtree), the same resolver the export
+//   `FontCatalog` (`fontCatalogProvider`, unknown or not downloaded -> Figtree), the same resolver the export
 //   sprites use (UX-39's `ExportEnvironment`), so a chosen font shows identically in both (FIX-FONTS).
 // * The layer is user content: it is wrapped in `EditorContentTextRegion` (the owner UI rules allow
 //   content fonts there) and ignores pointers (the manipulation overlay above it handles them).
@@ -41,7 +41,7 @@ export 'text_overlay_painter.dart' show TextOverlayEntry, TextOverlayPainter, Te
 ///
 /// See D-05, ARCH §13.1.
 final previewTextEngineProvider = Provider<TextLayoutEngine>((ref) {
-  final engine = ref.watch(fontCatalogProvider).textLayoutEngine(); // AIS-22: resolver + fallbackChain()
+  final engine = ref.watch(fontCatalogProvider).textLayoutEngine(); // rebuilt when a downloaded font becomes ready
   ref.onDispose(engine.trim);
   return engine;
 }, name: 'previewTextEngineProvider');

@@ -3,7 +3,7 @@
 // one-time consent prompt are reached through the 1.0 `/settings/speed-test` route unchanged.)
 // EXTENDED: S2-W (S2 wiring: the Files & Media Home and Settings › Library storage, through
 // lib/wiring/files_home_wiring.dart.)
-// EXTENDED: S5-W (the OFL texts of the bundled Noto script fonts of the rich subtitles, AIS-22, on
+// EXTENDED: S5-W (the OFL texts of the Noto script fonts of the rich subtitles, AIS-22, on
 // the licences screen in every build, through lib/wiring/rich_subtitles_wiring.dart.)
 
 import 'dart:async';
@@ -54,7 +54,8 @@ String moreSettingsLocation({SettingsSectionSlot? section}) =>
     Uri(path: settingsLocation, queryParameters: {'from': 'more', if (section != null) 'section': section.name}).toString();
 
 /// Registers the licence texts the page shows beyond Flutter's NOTICES: the Figtree app font, the
-/// editor's content fonts and the bundled Noto script fonts (OFL-1.1). Idempotent.
+/// editor's content fonts and the Noto script fonts (OFL-1.1; all but Figtree download on demand).
+/// Idempotent.
 void registerAppLicenses() {
   registerDovoLicenses();
   registerContentFontLicenses();

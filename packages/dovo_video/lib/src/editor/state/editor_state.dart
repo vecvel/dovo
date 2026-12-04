@@ -171,6 +171,9 @@ enum ExportFailureKind {
   /// The destination refused the file (Photos access, folder permission).
   destinationDenied,
 
+  /// Fonts the project's text uses could not be downloaded (offline, server).
+  fontsUnavailable,
+
   /// Anything else.
   unknown,
 }

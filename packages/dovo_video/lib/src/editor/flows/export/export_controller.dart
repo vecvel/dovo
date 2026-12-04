@@ -600,6 +600,19 @@ class ExportController extends Notifier<ExportUiState> {
       return;
     }
     _set(const ExportUiPreparing());
+    // ENGINE_TODO §7.5: the fonts the text uses download first; the export never draws a font
+    // that is not on the device in Figtree instead.
+    final missingFonts = await _e.ensureFonts?.call(project) ?? const <String>{};
+    if (!_live(epoch)) return;
+    if (_cancelRequested) {
+      _backToSetupAfterCancel(setup);
+      return;
+    }
+    if (missingFonts.isNotEmpty) {
+      debugPrint('[Export] ${missingFonts.length} fonts are not on the device');
+      _fail(const ExportFailed(ExportFailureKind.fontsUnavailable));
+      return;
+    }
     final caps = await _capabilities();
     final limits = setup.limits;
     final settings = setup.draft.settings;

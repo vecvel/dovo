@@ -935,6 +935,16 @@ the aim; there is no lower bound to fill). How we stay under it:
 - [x] **The quick wins in 7.1** (done 2026-12-04): Dart symbols stripped and obfuscated (−3.4 MB),
       the web player script out (−0.4 MB), the Runner binary stripped and the native flags tuned
       (−7.1 MB): 63.8 → 52.9 MB. System SQLite on iOS was already done.
+- [x] **Text fonts download on demand** (owner 2026-12-04, done 2026-12-04): only Figtree (the
+      default content font, Regular and Bold, 115 KB) ships; the nine other content fonts and the
+      13 Noto script fonts download the first time they are shown, picked or needed, from their
+      upstream repositories at pinned commits with size and SHA-256 checked (dovo_render's font
+      catalog, `ContentFontStore` in dovo_video over dovo_data's shared downloader), into
+      Application Support. Export makes the project's fonts ready first and fails with a clear
+      message rather than substituting. Script text falls back to the system fonts until its Noto
+      family is downloaded. Measured (clean release build, same defines): Runner.app 63.8 → 55.6 MB
+      (63,846,352 → 55,557,666 B, −8.29 MB; zipped 26,065,754 → 22,139,499 B, −3.93 MB);
+      `flutter_assets/packages/dovo_render` 8,476 → 208 KB.
 - [ ] **Models stay downloads after consent** (speech, speakers, beauty): never in the bundle.
 - [ ] **Cleanup every round** (AGENTS.md): replaced code, assets and dependencies leave in the
       same change.

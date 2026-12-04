@@ -27,7 +27,7 @@ import 'text_rig.dart';
 Finder key(String k) => find.byKey(ValueKey<String>(k));
 
 /// Every curated family, as if all were bundled.
-final FontCatalog allFonts = FontCatalog(bundled: {for (final f in contentFontFamilies) f.id});
+final FontCatalog allFonts = FontCatalog(ready: {for (final f in contentFontFamilies) f.id});
 
 Future<void> tap(WidgetTester tester, Finder finder) async {
   await tester.ensureVisible(finder);

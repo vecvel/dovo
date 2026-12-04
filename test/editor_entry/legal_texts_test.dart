@@ -39,7 +39,8 @@ void main() {
   });
 
   test('the summary mentions the only extra download and never an automatic one', () {
-    expect(privacyPolicyText.summary, contains('The only extra download is the optional speech model'));
+    expect(privacyPolicyText.summary, contains('The only extra downloads are fonts for titles and captions when you first use them'));
+    expect(privacyPolicyText.summary, contains('the optional speech model for Auto captions, only after you agree'));
     expect(privacyPolicyText.summary, isNot(contains('starts on its own')));
   });
 

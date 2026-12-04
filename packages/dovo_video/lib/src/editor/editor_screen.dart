@@ -49,6 +49,7 @@ import 'contracts/contracts.dart';
 import 'editor_lifecycle.dart';
 import 'editor_scope.dart';
 import 'flows/captions/interrupted_notice.dart' show InterruptedCaptionsBanner;
+import 'text/font_download_banner.dart' show FontDownloadBanner;
 import 'text/font_import_flow.dart' show MissingFontsBanner;
 import 'flows/export/export_sheet.dart' show ExportSheet;
 import 'flows/relink/editor_health_host.dart';
@@ -297,7 +298,8 @@ class _ExportReattachOnOpenState extends State<_ExportReattachOnOpen> {
   Widget build(BuildContext context) => widget.child;
 }
 
-/// The banners under the top bar: project health (UX-40), then the interrupted captions notice.
+/// The banners under the top bar: project health (UX-40), the interrupted captions notice, then the
+/// missing imported fonts and the fonts that are still downloading.
 class _EditorBanners extends StatelessWidget {
   const _EditorBanners();
 
@@ -305,7 +307,7 @@ class _EditorBanners extends StatelessWidget {
   Widget build(BuildContext context) => const Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [EditorHealthHost(), InterruptedCaptionsBanner(), MissingFontsBanner()],
+        children: [EditorHealthHost(), InterruptedCaptionsBanner(), MissingFontsBanner(), FontDownloadBanner()],
       );
 }
 
