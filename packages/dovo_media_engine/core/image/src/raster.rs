@@ -1,7 +1,7 @@
 //! What the operations share: the error they return, the packed pictures they work on (one plane
 //! of `u8` or `u16` samples, every channel of a pixel together), and running rows on all cores.
 
-use dovo_base::pixels::{Format, Layout, Limits, Picture, PictureError, PictureRef, PlaneMut, PlaneRef};
+use dovo_base::pixels::{Alpha, Format, Layout, Limits, Picture, PictureError, PictureRef, PlaneMut, PlaneRef};
 
 /// Why an operation couldn't run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,6 +121,51 @@ pub const fn is_rgb(layout: Layout) -> bool {
 /// A new packed picture of zero samples like `format`, within `limits`.
 pub fn new_like(width: usize, height: usize, format: Format, limits: &Limits) -> Result<Picture, OpError> {
     Ok(Picture::new(width, height, format, limits)?)
+}
+
+/// An 8-bit straight-alpha RGBA copy of a gray, RGB or BGR picture (with or without alpha, any
+/// depth up to 16 bits).
+pub fn rgba8(p: &PictureRef<'_>) -> Result<Vec<[u8; 4]>, OpError> {
+    let f = p.format;
+    let (ch, order): (usize, [usize; 3]) = match f.layout {
+        Layout::Gray | Layout::GrayAlpha => (f.layout.channels(), [0, 0, 0]),
+        Layout::Rgb | Layout::Rgba => (f.layout.channels(), [0, 1, 2]),
+        Layout::Bgr | Layout::Bgra => (f.layout.channels(), [2, 1, 0]),
+        _ => return Err(OpError::Layout("gray or RGB pictures")),
+    };
+    let alpha = f.layout.has_alpha().then_some(ch - 1);
+    let max = f.max_value() as u32;
+    let to8 = |v: u32| ((v * 255 + max / 2) / max) as u8;
+    let mut out = Vec::with_capacity(p.width * p.height);
+    let mut push = |s: &[u32]| {
+        let a = alpha.map_or(255, |i| to8(s[i]));
+        let mut px = [to8(s[order[0]]), to8(s[order[1]]), to8(s[order[2]]), a];
+        if f.alpha == Alpha::Premultiplied && a > 0 && a < 255 {
+            for c in &mut px[..3] {
+                *c = ((*c as u32 * 255 + a as u32 / 2) / a as u32).min(255) as u8;
+            }
+        }
+        out.push(px);
+    };
+    let mut s = [0u32; 4];
+    if let Some(plane) = p.plane_u8(0) {
+        for row in plane.rows() {
+            for px in row.chunks_exact(ch) {
+                px.iter().zip(&mut s).for_each(|(&v, o)| *o = v as u32);
+                push(&s[..ch]);
+            }
+        }
+    } else if let Some(plane) = p.plane_u16(0) {
+        for row in plane.rows() {
+            for px in row.chunks_exact(ch) {
+                px.iter().zip(&mut s).for_each(|(&v, o)| *o = v as u32);
+                push(&s[..ch]);
+            }
+        }
+    } else {
+        return Err(OpError::Layout("a picture without samples"));
+    }
+    Ok(out)
 }
 
 /// Pictures from this many pixels on are worked on all cores.

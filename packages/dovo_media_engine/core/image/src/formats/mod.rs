@@ -42,6 +42,18 @@ impl From<PictureError> for Error {
     }
 }
 
+impl From<crate::raster::OpError> for Error {
+    fn from(e: crate::raster::OpError) -> Error {
+        use crate::raster::OpError;
+        match e {
+            OpError::Layout(what) => Error::Unsupported(what),
+            OpError::Invalid(what) => Error::Invalid(what),
+            OpError::TooLarge(e) => Error::TooLarge(e),
+            OpError::Cancelled => Error::Invalid("cancelled"),
+        }
+    }
+}
+
 /// A decoded still picture.
 #[derive(Clone, Debug)]
 pub struct Decoded {

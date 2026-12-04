@@ -151,7 +151,7 @@ fn to_rgba(p: &PictureRef<'_>, limits: &Limits) -> Result<Picture, Error> {
         return Ok(p.to_picture());
     }
     check_size(limits, p.width, p.height, Format::new(Layout::Rgba, 8))?;
-    let px = bmp::rgba8(p)?;
+    let px = crate::raster::rgba8(p)?;
     Ok(Picture::from_u8(p.width, p.height, Format::new(Layout::Rgba, 8), px.concat()).expect("size"))
 }
 
@@ -186,7 +186,7 @@ pub fn write(images: &[Image<'_>], options: &Options) -> Result<Vec<u8>, Error> 
         let body = if options.all_png || w == 256 || h == 256 {
             png::write(&im.picture, &Metadata::default(), &png::Options::default())?
         } else {
-            let px = bmp::rgba8(&im.picture)?;
+            let px = crate::raster::rgba8(&im.picture)?;
             let p = bmp::pack(&px, w, h, Depth::Rgba32)?;
             let mut body = bmp::dib_header(&p, w, 2 * h as i32, 0, None);
             // A 40-byte header: icons take 32-bit pixels with alpha without bit fields.

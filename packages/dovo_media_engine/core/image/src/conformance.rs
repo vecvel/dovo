@@ -104,7 +104,7 @@ pub fn joined_bands(width: usize, height: usize, read: impl FnOnce(&mut dyn FnMu
 
 /// A picture as 8-bit straight RGBA pixels, with its size.
 pub fn rgba8_of(p: &PictureRef<'_>) -> (usize, usize, Vec<[u8; 4]>) {
-    (p.width, p.height, crate::formats::bmp::rgba8(p).expect("a gray or RGB picture"))
+    (p.width, p.height, crate::raster::rgba8(p).expect("a gray or RGB picture"))
 }
 
 /// A PAM file as the reference tools write it (8- or 16-bit, gray, gray + alpha, RGB, RGBA or

@@ -215,3 +215,87 @@ fn speed_icc_12mp() {
     }
     let _ = std::fs::remove_file(input);
 }
+
+/// Low-passed with a 3 × 3 box (what the eye averages over a dither pattern), RGB 8-bit.
+fn low_pass(p: &Picture) -> Picture {
+    let (w, h) = (p.width, p.height);
+    let s = p.plane_u8(0).unwrap();
+    let mut d = vec![0u8; w * h * 3];
+    for y in 0..h {
+        for x in 0..w {
+            for c in 0..3 {
+                let mut sum = 0u32;
+                for dy in [-1isize, 0, 1] {
+                    for dx in [-1isize, 0, 1] {
+                        let (xx, yy) = ((x as isize + dx).clamp(0, w as isize - 1) as usize, (y as isize + dy).clamp(0, h as isize - 1) as usize);
+                        sum += s.row(yy)[xx * 3 + c] as u32;
+                    }
+                }
+                d[(y * w + x) * 3 + c] = ((sum + 4) / 9) as u8;
+            }
+        }
+    }
+    Picture::from_u8(w, h, Format::new(Layout::Rgb, 8), d).unwrap()
+}
+
+/// Palettes of 256, 64 and 16 colours for Kodak pictures against the reference quantiser:
+/// PSNR to the source (plain mapping; with dithering also after a 3 × 3 low pass, which is what
+/// a dither pattern is meant to look like from a distance) and time, ours on all cores against
+/// the reference's (`quant_tool`, single-threaded quantise + remap; our error diffusion runs on
+/// one core). Ours must be at least as
+/// close as the reference's, less 0.5 dB.
+#[test]
+#[ignore = "needs DOVO_TEST_MEDIA and the reference quantiser (DOVO_IMAGE_ORACLES)"]
+fn conformance_quantize() {
+    use super::quantize::{Dither, Options, quantize};
+    let env = env();
+    let mut failures = Vec::new();
+    let (mut ours_ms, mut ref_ms) = (0.0, 0.0);
+    for n in [3, 5, 14, 23] {
+        let src = crate::formats::png::read(&std::fs::read(env.suites.join(format!("kodak/kodim{n:02}.png"))).unwrap(), &Limits::DEFAULT).unwrap().picture;
+        let input = temp_pam(&src.view(), &format!("q{n}"));
+        let low = low_pass(&src);
+        for colours in [256, 64, 16] {
+            for dither in [Dither::None, Dither::FloydSteinberg, Dither::Ordered] {
+                let t = Instant::now();
+                let mut got = None;
+                let runs = 3;
+                for _ in 0..runs {
+                    got = Some(quantize(&src.view(), Options { colours, passes: 10 }, dither, &Limits::DEFAULT).unwrap());
+                }
+                let ms = t.elapsed().as_secs_f64() * 1e3 / runs as f64;
+                let (pic, pal, _) = got.unwrap();
+                assert!(pal.colours.len() <= colours);
+                let ours = compare(&pic, &src).1;
+                let ours_low = compare(&low_pass(&pic), &low).1;
+                let line = if dither == Dither::Ordered {
+                    format!("kodim{n:02} {colours:3} ordered: ours {ours:.2} dB (low-passed {ours_low:.2}) {ms:.1} ms")
+                } else {
+                    let out = input.with_extension(format!("q{colours}.pam"));
+                    let d = if dither == Dither::None { "0" } else { "1" };
+                    let (r, rms) = crate::conformance::run_timed(
+                        Command::new(env.oracles.join("quant_tool")).arg(&input).arg(&out).args([&colours.to_string(), d, "-time", &runs.to_string()]),
+                        &out,
+                    );
+                    let _ = std::fs::remove_file(out.with_extension("pam.pal.txt"));
+                    let theirs = compare(&r, &src).1;
+                    let theirs_low = compare(&low_pass(&r), &low).1;
+                    ours_ms += ms;
+                    ref_ms += rms;
+                    let (a, b) = if dither == Dither::None { (ours, theirs) } else { (ours_low, theirs_low) };
+                    if a < b - 0.5 {
+                        failures.push(format!("kodim{n:02} {colours} {dither:?}: {a:.2} dB against the reference's {b:.2}"));
+                    }
+                    format!(
+                        "kodim{n:02} {colours:3} {}: ours {ours:.2} dB (low-passed {ours_low:.2}) {ms:.1} ms, reference {theirs:.2} dB (low-passed {theirs_low:.2}) {rms:.1} ms",
+                        if dither == Dither::None { "plain" } else { "diffused" }
+                    )
+                };
+                println!("{line}");
+            }
+        }
+        let _ = std::fs::remove_file(&input);
+    }
+    println!("total: ours {ours_ms:.0} ms, reference {ref_ms:.0} ms");
+    assert!(failures.is_empty(), "{failures:#?}");
+}

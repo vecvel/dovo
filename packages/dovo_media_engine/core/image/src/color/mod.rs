@@ -1,8 +1,9 @@
 //! Colour: transfer curves, colour spaces, ICC profiles and conversions between them, lookup
-//! tables and looks.
+//! tables and looks, palettes and dithering.
 
 pub mod lut;
 pub mod profile;
+pub mod quantize;
 pub mod spaces;
 pub mod transfer;
 pub mod transform;
