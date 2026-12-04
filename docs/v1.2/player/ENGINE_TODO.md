@@ -660,10 +660,19 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
 
 ### 7.1 Quick wins: smaller, no rewrite
 
-- [ ] **Strip debug symbols from the Dart code**: release builds with `--split-debug-info=<dir>`
-      and `--obfuscate`; keep the symbol files out of the repo (they decode crash stacks). Usually
-      15–25 % off the 17 MB Dart code (about 3–4 MB), and the code is harder to reverse-engineer.
-      Update the phone-build command in the notes and memory.
+- [x] **Strip debug symbols from the Dart code** (done 2026-12-04): `scripts/build_phone.sh` and
+      the fastlane release lanes build with `--obfuscate --split-debug-info=<dir>` and save the
+      obfuscation map. Each build's Dart symbols, map, the app's dSYMs and a `build.txt` go to
+      `~/Desktop/vecvel/dovo-symbols/ios-<date>-<commit>/` (`DOVO_SYMBOLS_DIR`), outside the repo;
+      `flutter symbolize -d <dir>/app.ios-arm64.symbols -i <stack>` decodes a crash. Measured:
+      app 63.8 → 60.4 MB (−3.4), `App.framework/App` 18.4 → 15.0 MB. Obfuscation is safe here:
+      no type or class name (`runtimeType`, `Type.toString()`, enum `toString()`) feeds persisted
+      data, keys, analytics or logic, only diagnostic text; the map decodes those names.
+- [x] **No web player script in the iOS app** (done 2026-12-04): `media_kit` comes from the same
+      upstream commit as `media_kit_video`, where hls.js is a web-only asset (−0.4 MB:
+      60.4 → 60.0 MB). The iOS app links only media_kit_video's small stub plugin (no libmpv, no
+      FFmpeg); its Dart code is tree-shaken from the iOS build. The libmpv player's iOS fallbacks
+      (software output, hwdec copy, colour and audio-dynamics switches) were removed.
 - [x] **Use the iPhone's own SQLite** instead of the bundled copy (done: `sqlite3_flutter_libs`
       removed, replaced by pure-Dart `dovo_sqlite` opening iOS system `libsqlite3`, with
       `dovo_sqlite_android` for Android).
@@ -672,9 +681,29 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
       path in `dovo_home_screen.dart`, every `filesHomeEnabled` check (about 40), the flag-off
       branches in `lib/wiring`, the flag in `dovo_features` and `dovo_editor` (now `dovo_video`), and the 1.1
       preservation and flag-off golden tests. Other flags stay. Update the AGENTS.md `main` rule.
-- [ ] **Tune the native engine build**: `-Os` for cold code, `-O3` only for the hot decode and
-      NEON paths, link-time optimisation and dead-stripping. Likely 1–2 MB off the 8.6 MB with no
-      speed loss; measure decode speed before and after.
+- [x] **Tune the native engine build** (done 2026-12-04): measured 60.0 → 52.9 MB, Runner
+      binary 21.9 → 15.2 MB (code 12.17 → 11.98 MB, link-edit data with the symbol table 7.1 → 0.6 MB).
+      - The release `flutter build ios` (the phone build) left the Runner binary unstripped:
+        6.6 MB of symbol table; only App Store archives stripped it. Release now sets
+        `DEPLOYMENT_POSTPROCESSING = YES` with `STRIP_STYLE = non-global`: local symbols go, the
+        exported ones stay. The default `all` also empties the export table, which drops the
+        speech library's `dv_*` entry points that Dart looks up in the process image (auto captions
+        would not load), for 0.1 MB more; archives now use `non-global` too. Native crash stacks
+        decode with the dSYMs the phone build keeps. The App Store download was already stripped,
+        so there this item saves about 0.2 MB (the flags below), not 7.
+      - The engine core stays `opt-level = 3`, fat LTO, one codegen unit, `panic = "unwind"` (the C
+        interface's guard needs it); the C kernels stay `-O3`. Measured on the Mac harness
+        (`tool/native_codecs/run.sh bench`, 28 files, min of 5): core at `opt-level = "s"` saves
+        0.9 MB of code but decodes 16 % slower in total (DNxHD 2.4×, DTS +33 %, VP8 +18 %), so it
+        was rejected.
+      - The engine's Swift module stays `-O` (per-frame and per-sample work runs there; `-Osize`
+        saved about 0.3 MB but measured slower on audio paths) and now skips the runtime
+        exclusivity checks in release as the podspec and the harness already did (the Swift
+        Package build had them on). Glue and UI Swift (`dovo_library`, `dovo_documents`,
+        `dovo_playback`, `dovo_platform`) builds with `-Osize`. Dead-stripping was already on.
+      - The hot decode code (Rust core, C kernels) is unchanged, so decode speed is unchanged.
+      - Left for after the editor engine moves into `dovo_media_engine`: `-Osize` for its cold
+        Swift (1.8 MB of code today).
 
 ### 7.2 Structure
 
@@ -873,10 +902,10 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
 
 ### 7.5 Size budget: at most 85 MB through 1.3 (owner 2026-11-26, clarified 2026-12-04)
 
-Today 63.6 MB (app bundle, clean release build; S11 Share on Wi-Fi and iOS system SQLite already
-landed). Remaining planned work through 1.3 would reach about 100–110 MB without mitigations:
-remaining engine work +3–5, S6 +27–28 (the stock sherpa-onnx runtime alone +26), S7 +1–2, S8 +3–5,
-S9 +1–3, S10 +1–2, 1.3 camera/scan/OCR/QR +2–4. The owner's budget is a ceiling:
+Today 52.9 MB (app bundle, clean release build, 2026-12-04, after the 7.1 quick wins; it was
+63.8 MB before them). Remaining planned work through 1.3 would reach about 90–100 MB without
+mitigations: remaining engine work +3–5, S6 +27–28 (the stock sherpa-onnx runtime alone +26),
+S7 +1–2, S8 +3–5, S9 +1–3, S10 +1–2, 1.3 camera/scan/OCR/QR +2–4. The owner's budget is a ceiling:
 **at most 85 MB**, and smaller is always better (staying near today's size, or going below it, is
 the aim; there is no lower bound to fill). How we stay under it:
 
@@ -888,8 +917,9 @@ the aim; there is no lower bound to fill). How we stay under it:
       a tolerance). Go: AIS-45 uses Core ML on iOS and the `sherpa_onnx` package leaves the iOS
       build; Android keeps its own path (its feature-module plan). No-go: report the size and
       what failed before S6 goes on. The models still download after consent, never bundled.
-- [ ] **The remaining quick wins in 7.1**: Dart symbols stripped (`--split-debug-info`, `--obfuscate`)
-      and the engine build flags (system SQLite on iOS is already done).
+- [x] **The quick wins in 7.1** (done 2026-12-04): Dart symbols stripped and obfuscated (−3.4 MB),
+      the web player script out (−0.4 MB), the Runner binary stripped and the native flags tuned
+      (−7.1 MB): 63.8 → 52.9 MB. System SQLite on iOS was already done.
 - [ ] **Models stay downloads after consent** (speech, speakers, beauty): never in the bundle.
 - [ ] **Cleanup every round** (AGENTS.md): replaced code, assets and dependencies leave in the
       same change.
