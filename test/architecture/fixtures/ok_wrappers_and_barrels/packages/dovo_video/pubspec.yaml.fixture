@@ -6,8 +6,6 @@ dependencies:
     path: ../dovo_render
   dovo_transcription:
     path: ../dovo_transcription
-  dovo_features:
-    path: ../dovo_features
 dev_dependencies:
   flutter_test:
     sdk: flutter

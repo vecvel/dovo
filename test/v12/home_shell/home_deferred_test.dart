@@ -15,11 +15,11 @@ import 'package:dovo_features/src/library/photos/photos_tab_providers.dart';
 import 'package:dovo_features/src/library/sources/desktop_photos_source.dart';
 import 'package:dovo_features/src/library/sources/system_photos_source.dart';
 import 'package:dovo_features/src/library/tabs/documents_tab.dart' show documentsTabColumns;
-import 'package:dovo_features/src/library/library_widgets.dart' show dovoLibraryInsets;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../library_test_utils.dart';
 import '../photos_tab/photo_masonry_layout_test.dart' show synthetic;

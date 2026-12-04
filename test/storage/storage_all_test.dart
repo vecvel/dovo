@@ -5,6 +5,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:dovo_data/data.dart'
+    show StorageClearAction, StorageClearOutcome, StorageContributor, StorageContributorUsage, StorageGroup, StorageOpenAction;
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/library/home/home_tab_strip.dart' show HomeTabStrip;
 import 'package:dovo_library/core.dart';

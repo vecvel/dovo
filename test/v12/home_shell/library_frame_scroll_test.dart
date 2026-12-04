@@ -8,12 +8,11 @@
 // The root package reaches dovo_features' frame through its src.
 // ignore_for_file: implementation_imports
 
-import 'package:dovo_features/src/library/library_widgets.dart'
-    show DovoFrameTopInsetSliver, DovoLibraryFrame, DovoLibraryFrameScope, DovoStatusBarFade;
-import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoColors;
+import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoColors, DovoFrameTopInsetSliver, DovoLibraryFrameScope, DovoStatusBarFade;
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:dovo_platform/dovo_platform.dart';
 
 const double _statusBar = 47;
 const double _barHeight = 60;

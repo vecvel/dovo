@@ -1,9 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:dovo_platform/dovo_platform.dart';
 
-import '../../library/home/leading_space_trim.dart';
-import '../../library/library_widgets.dart';
 import 'app_info.dart';
 import 'legal_texts.dart';
 

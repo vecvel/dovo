@@ -761,16 +761,34 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
         testing barrel) moved from `dovo_ai` to `dovo_video` (`lib/captions.dart`), so `dovo_ai`
         no longer depends on the core; `dovo_ai` keeps the speech runtime, the models and their
         contracts. The engine example's preset test now takes `dovo_video` for the core.
-      - Deferred: the video player screens stay in `dovo_features` player/. `DovoPlayerScreen` is
-        the one player for audio and video (audio tracks, background audio, Now Playing, the
-        queue), and it is built on app-shell parts: `PlayerController`, the queue sheet, the
-        diagnostics overlay, Share on Wi-Fi, the library providers, resume frames and link save.
-        About 15 app-shell files (Home, continue watching, playlists, storage, speaker care,
-        links, share, queue, diagnostics) import the player's own files back. `dovo_video` imports
-        `dovo_features` (chrome, storage, media rewrap; rule 7), so `dovo_features` can't import
-        `dovo_video` (rule 1, and a cycle). The screens can move once the player controller, the
-        queue and those shared player parts sit in a shared package (or `dovo_playback`), with the
-        app shell reaching the screen through a route.
+      - Deferred: the video player screens stay in `dovo_features` player/ (open item below).
+      - Media packages below the app shell (done 2026-12-04): `dovo_video` no longer depends on
+        `dovo_features`. The page chrome went to `dovo_ui_kit` (`dovo_page_chrome.dart`: top bar,
+        section header, grouped rows, inline empty state, the frame scope, top-inset sliver and
+        scroll view, the status-bar fade; `LeadingSpaceTrim`); `DovoLibraryFrame` went to
+        `dovo_platform` beside `DovoTitleBar`, which it draws on desktop windows.
+        `DovoRefreshOnReturn` (it watches the tab shell) stays in the app shell. The storage
+        contributor contract went to `dovo_data` (`StorageContributor` and its value types;
+        `dovo_data` has no Riverpod, so `storageContributorsProvider` stays with the Storage
+        screen and `dovo_video` lists its rows in `editorStorageContributorsProvider`, joined by
+        the app root's `lib/wiring/storage_wiring.dart`). `formatDataSize` went from
+        `dovo_library` down to `dovo_data`'s domain folder (rule 29 keeps `dovo_video` off
+        `dovo_library`). The MP4 rewrap port went to `dovo_data`'s files folder (pure Dart with
+        `dart:io`; the editor reaches neither `dovo_library` nor the `dovo_playback` plugin);
+        the library and the editor each read it from their own provider, which
+        `lib/wiring/media_rewrap_wiring.dart` fills with the same port. The `chrome.dart`,
+        `storage.dart` and `media_rewrap.dart` entry points are gone. Rule S
+        (`test/architecture/dependency_rules_test.dart`): only the app root uses `dovo_features`;
+        no media package (video, photo, documents, music) and no other package depends on or
+        imports it.
+      - [ ] **The shared player screen moves when `dovo_music` arrives.** The player screen
+        (`dovo_features` `lib/src/player/`, `DovoPlayerScreen`, about 7.7k lines) plays audio and
+        video and is wired to app-shell parts: `PlayerController`, the queue, the diagnostics
+        overlay, Share on Wi-Fi, resume frames and link save; about 15 app-shell files import it.
+        It stays in the app shell for now. When `dovo_music` arrives, first the player controller,
+        the queue and the shared player chrome go down to the shared layer, then the video
+        screens go to `dovo_video` and the audio screens to `dovo_music`, with the app shell
+        reaching them through routes.
       - Engine end state: two Dart doors (`dovo_playback`, `dovo_render`) over one engine
         (`dovo_media_engine`). Rendering needs decoding and playback needs rendering (subtitles, HDR
         tone mapping), and both use the Rust core's containers, codecs and NEON kernels, so a

@@ -13,7 +13,7 @@ import 'package:dovo_video/src/app/speech_storage_contributor.dart';
 import 'package:dovo_video/src/app/strings/captions_strings.dart';
 import 'package:dovo_video/src/settings/captions_settings_section.dart';
 import 'package:dovo_video/core/model.dart';
-import 'package:dovo_features/storage.dart';
+import 'package:dovo_data/data.dart' show StorageContributorUsage;
 import 'package:dovo_ai/transcription.dart';
 import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';

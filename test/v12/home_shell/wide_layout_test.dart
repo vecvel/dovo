@@ -16,6 +16,7 @@ import 'package:dovo_features/src/library/home/home_tab_strip.dart';
 import 'package:dovo_features/src/library/library_widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../library_test_utils.dart';
 import 'home_shell_support.dart';
