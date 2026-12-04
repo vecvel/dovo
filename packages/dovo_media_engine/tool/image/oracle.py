@@ -17,6 +17,15 @@
         zlib levels 6 and 9 with its adaptive filters, ours at default and best effort; checks
         that both files decode to the same samples, and prints sizes and times.
 
+    oracle.py jpeg-size --tool <imagetool> --enc <reference JPEG encoder tool> \
+            --dec <reference JPEG decoder tool> --files <file.png>... [--qualities 50,...] \
+            [--modes base,prog] [--sub 420]
+        Encodes every picture with the reference encoder and with ours (standard and perceptual
+        tuning) at each quality; checks that the reference decoder and ours decode our files to
+        the same samples; measures the luma SSIM of each decoded picture against the original;
+        prints sizes, SSIM and times per quality, and the size of our files against the
+        reference's at equal SSIM (log size interpolated between its quality steps).
+
 `imagetool` is core/image/examples/imagetool.rs (cargo build --release -p dovo_image --example
 imagetool). The reference tools are built from their official sources outside the repo (see the
 README in the test-media folder's image/ directory); they are only ever run, never linked.
@@ -140,6 +149,82 @@ def png_size(args):
     return 1 if failed else 0
 
 
+def pam_to_pnm(pam, pnm):
+    data = open(pam, "rb").read()
+    end = data.index(b"ENDHDR\n") + 7
+    head = dict(l.split(" ", 1) for l in data[:end].decode().splitlines()[1:-1])
+    w, h, depth = int(head["WIDTH"]), int(head["HEIGHT"]), int(head["DEPTH"])
+    kind = b"P5" if depth == 1 else b"P6"
+    open(pnm, "wb").write(kind + b"\n%d %d\n255\n" % (w, h) + data[end:end + w * h * depth])
+
+
+def equal_ssim_ratio(points, curve):
+    """Mean size ratio of `points` (ssim, bytes) against `curve` (the reference's (ssim, bytes)
+    by quality) at equal SSIM; points outside the curve's range are skipped."""
+    import math
+    curve = sorted(curve)
+    ratios = []
+    for s, b in points:
+        for (s0, b0), (s1, b1) in zip(curve, curve[1:]):
+            if s0 <= s <= s1 and s1 > s0:
+                t = (s - s0) / (s1 - s0)
+                ref = math.exp(math.log(b0) + t * (math.log(b1) - math.log(b0)))
+                ratios.append(b / ref)
+                break
+    return ratios
+
+
+def jpeg_size(args):
+    qualities = [int(x) for x in args.qualities.split(",")]
+    modes = args.modes.split(",")
+    failed = 0
+    rows = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        t = lambda name: os.path.join(tmp, name)
+        for path in args.files:
+            name = os.path.basename(path)
+            run([args.tool, "decode", path, t("orig.pam")])
+            pam_to_pnm(t("orig.pam"), t("orig.pnm"))
+            for mode in modes:
+                for q in qualities:
+                    r = run([args.enc, t("orig.pnm"), t("ref.jpg"), str(q), args.sub, mode, "-time", "3"]).stdout.split()
+                    run([args.dec, t("ref.jpg"), t("ref.pam")])
+                    entry = {"ref": (int(r[0]), float(r[1]), float(run([args.tool, "ssim", t("orig.pam"), t("ref.pam")]).stdout))}
+                    for tuning in ("std", "perc"):
+                        o = run([args.tool, "jpeg-encode", t("orig.pam"), t("ours.jpg"), str(q), args.sub, mode, tuning]).stdout.split()
+                        run([args.dec, t("ours.jpg"), t("ours_ref.pam")])
+                        run([args.tool, "decode", t("ours.jpg"), t("ours.pam")])
+                        if open(t("ours_ref.pam"), "rb").read() != open(t("ours.pam"), "rb").read():
+                            print(f"{name} {mode} q{q} {tuning}: the reference decoder and ours differ on our file")
+                            failed += 1
+                        ssim = float(run([args.tool, "ssim", t("orig.pam"), t("ours_ref.pam")]).stdout)
+                        entry[tuning] = (int(o[0]), float(o[1]), ssim)
+                    rows.setdefault(mode, {}).setdefault(q, []).append((name, entry))
+    for mode in modes:
+        print(f"\n{mode} ({args.sub}), {len(args.files)} pictures: totals per quality")
+        print("| quality | reference bytes | SSIM | ms | ours bytes | size | SSIM | ms | perceptual bytes | size | SSIM | ms |")
+        print("|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
+        for q in qualities:
+            e = rows[mode][q]
+            tot = lambda k, i: sum(x[1][k][i] for x in e)
+            mean = lambda k: sum(x[1][k][2] for x in e) / len(e)
+            rb, sb, pb = tot("ref", 0), tot("std", 0), tot("perc", 0)
+            print(f"| {q} | {rb} | {mean('ref'):.4f} | {tot('ref', 1):.0f} | {sb} | {100.0 * (sb - rb) / rb:+.2f}% | {mean('std'):.4f} | "
+                  f"{tot('std', 1):.0f} | {pb} | {100.0 * (pb - rb) / rb:+.2f}% | {mean('perc'):.4f} | {tot('perc', 1):.0f} |")
+        for tuning in ("std", "perc"):
+            ratios = []
+            for path in args.files:
+                name = os.path.basename(path)
+                curve = [x[1]["ref"][2::-2] for q in qualities for x in rows[mode][q] if x[0] == name]
+                pts = [x[1][tuning][2::-2] for q in qualities for x in rows[mode][q] if x[0] == name]
+                ratios += equal_ssim_ratio(pts, curve)
+            if ratios:
+                mean = sum(ratios) / len(ratios)
+                print(f"{mode} {tuning}: size at equal SSIM {100.0 * (mean - 1):+.2f}% against the reference ({len(ratios)} points)")
+    if failed:
+        sys.exit(1)
+
+
 def same_pixels(a, b):
     """Two PAM files hold the same pixels, with alpha dropped when opaque and gray widened."""
     def load(p):
@@ -167,6 +252,14 @@ def same_pixels(a, b):
 def main():
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
+    j = sub.add_parser("jpeg-size")
+    j.add_argument("--tool", required=True)
+    j.add_argument("--enc", required=True)
+    j.add_argument("--dec", required=True)
+    j.add_argument("--files", nargs="+", required=True)
+    j.add_argument("--qualities", default="50,60,70,75,80,85,90,95")
+    j.add_argument("--modes", default="base,prog")
+    j.add_argument("--sub", default="420")
     d = sub.add_parser("deflate")
     d.add_argument("--tool", required=True)
     d.add_argument("--ref", required=True)
@@ -178,7 +271,7 @@ def main():
         c.add_argument("--ref", required=True)
         c.add_argument("--files", nargs="+", required=True)
     args = p.parse_args()
-    sys.exit({"deflate": deflate, "decode": decode, "png-size": png_size}[args.cmd](args))
+    sys.exit({"deflate": deflate, "decode": decode, "png-size": png_size, "jpeg-size": jpeg_size}[args.cmd](args))
 
 
 if __name__ == "__main__":

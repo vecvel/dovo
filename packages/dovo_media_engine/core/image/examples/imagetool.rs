@@ -10,6 +10,10 @@
 //!     imagetool time-decode <file> <runs>       best-of milliseconds
 //!     imagetool png-encode <in.pam> <out.png> fast|default|best
 //!                                                size and best-of-3 milliseconds
+//!     imagetool jpeg-encode <in.pam> <out.jpg> <quality> 444|422|420 base|base-std|prog std|perc
+//!                                                size and best-of-3 milliseconds
+//!     imagetool ssim <a.pam> <b.pam>            SSIM (11x11 Gaussian window) of Y', Cb and Cr
+//!                                                (BT.601), weighted 6:1:1
 use std::time::Instant;
 
 use dovo_base::compress::{deflate, inflate};
@@ -187,11 +191,100 @@ fn main() {
             std::fs::write(arg(2), &file).expect("write output");
             println!("{} {ms:.3}", file.len());
         }
+        "jpeg-encode" => {
+            let p = read_pam(arg(1));
+            let subsampling = match arg(4) {
+                "444" => jpeg::Subsampling::S444,
+                "422" => jpeg::Subsampling::S422,
+                "420" => jpeg::Subsampling::S420,
+                _ => usage(),
+            };
+            let (progressive, optimize) = match arg(5) {
+                "base" => (false, true),
+                "base-std" => (false, false),
+                "prog" => (true, true),
+                _ => usage(),
+            };
+            let tuning = if arg(6) == "perc" { jpeg::Tuning::Perceptual } else { jpeg::Tuning::Standard };
+            let quality: u8 = arg(3).parse().expect("quality");
+            let options = jpeg::Options { quality, subsampling, progressive, optimize, tuning, ..jpeg::Options::default() };
+            let (file, ms) = best_of(3, || jpeg::write(&p.view(), &Metadata::default(), &options).expect("writable"));
+            std::fs::write(arg(2), &file).expect("write output");
+            println!("{} {ms:.3}", file.len());
+        }
+        "ssim" => println!("{:.6}", ssim(&read_pam(arg(1)), &read_pam(arg(2)))),
         _ => usage(),
     }
 }
 
+/// Y', Cb and Cr (BT.601, full range) of an 8-bit gray or RGB picture, as floats (gray: Y' only).
+fn planes(p: &Picture) -> Vec<Vec<f64>> {
+    let plane = p.plane_u8(0).expect("8-bit picture");
+    let ch = p.format.layout.channels();
+    let mut out = vec![Vec::with_capacity(p.width * p.height); if ch < 3 { 1 } else { 3 }];
+    for y in 0..p.height {
+        for px in plane.row(y)[..p.width * ch].chunks_exact(ch) {
+            if ch < 3 {
+                out[0].push(px[0] as f64);
+                continue;
+            }
+            let (r, g, b) = (px[0] as f64, px[1] as f64, px[2] as f64);
+            out[0].push(0.299 * r + 0.587 * g + 0.114 * b);
+            out[1].push(128.0 - 0.168736 * r - 0.331264 * g + 0.5 * b);
+            out[2].push(128.0 + 0.5 * r - 0.418688 * g - 0.081312 * b);
+        }
+    }
+    out
+}
+
+/// Structural similarity of two pictures: per plane, the mean over 11x11 Gaussian windows (sigma
+/// 1.5) at every position where the window fits (K1 0.01, K2 0.03); planes weighted 6:1:1.
+fn ssim(a: &Picture, b: &Picture) -> f64 {
+    assert_eq!((a.width, a.height), (b.width, b.height), "same size");
+    let (pa, pb) = (planes(a), planes(b));
+    if pa.len() == 1 {
+        return plane_ssim(&pa[0], &pb[0], a.width, a.height);
+    }
+    let s: Vec<f64> = (0..3).map(|i| plane_ssim(&pa[i], &pb[i], a.width, a.height)).collect();
+    (6.0 * s[0] + s[1] + s[2]) / 8.0
+}
+
+fn plane_ssim(x: &[f64], y: &[f64], w: usize, h: usize) -> f64 {
+    let g: Vec<f64> = (0..11).map(|i| (-((i as f64 - 5.0).powi(2)) / (2.0 * 1.5 * 1.5)).exp()).collect();
+    let sum: f64 = g.iter().sum();
+    let g: Vec<f64> = g.iter().map(|v| v / sum).collect();
+    // Separable blur over the positions where the window fits.
+    let blur = |src: &[f64]| -> Vec<f64> {
+        let (ow, oh) = (w.saturating_sub(10), h.saturating_sub(10));
+        let mut tmp = vec![0.0; ow * h];
+        for r in 0..h {
+            for c in 0..ow {
+                tmp[r * ow + c] = (0..11).map(|k| g[k] * src[r * w + c + k]).sum();
+            }
+        }
+        let mut out = vec![0.0; ow * oh];
+        for r in 0..oh {
+            for c in 0..ow {
+                out[r * ow + c] = (0..11).map(|k| g[k] * tmp[(r + k) * ow + c]).sum();
+            }
+        }
+        out
+    };
+    let prod = |p: &[f64], q: &[f64]| p.iter().zip(q).map(|(a, b)| a * b).collect::<Vec<f64>>();
+    let (mx, my) = (blur(x), blur(y));
+    let (sxx, syy, sxy) = (blur(&prod(x, x)), blur(&prod(y, y)), blur(&prod(x, y)));
+    let (c1, c2) = ((0.01f64 * 255.0).powi(2), (0.03f64 * 255.0).powi(2));
+    let n = mx.len().max(1) as f64;
+    (0..mx.len())
+        .map(|i| {
+            let (vx, vy, cxy) = (sxx[i] - mx[i] * mx[i], syy[i] - my[i] * my[i], sxy[i] - mx[i] * my[i]);
+            ((2.0 * mx[i] * my[i] + c1) * (2.0 * cxy + c2)) / ((mx[i] * mx[i] + my[i] * my[i] + c1) * (vx + vy + c2))
+        })
+        .sum::<f64>()
+        / n
+}
+
 fn usage() -> ! {
-    eprintln!("usage: imagetool deflate|inflate|decode|time-decode|png-encode ...");
+    eprintln!("usage: imagetool deflate|inflate|decode|time-decode|png-encode|jpeg-encode|ssim ...");
     std::process::exit(2)
 }

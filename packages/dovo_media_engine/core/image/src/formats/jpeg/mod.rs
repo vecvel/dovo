@@ -1,4 +1,4 @@
-//! JPEG: reading ([`read`], [`read_bands`], [`info`]).
+//! JPEG: reading ([`read`], [`read_bands`], [`info`]) and writing ([`write`]).
 //!
 //! Baseline, extended (8- and 12-bit) and progressive Huffman-coded files, every whole-number
 //! chroma subsampling, restart markers, gray, Y'CbCr, RGB, CMYK and YCCK. Pictures come out
@@ -10,12 +10,17 @@
 
 mod colour;
 mod decode;
+mod fdct;
 mod huffman;
 mod idct;
 mod parse;
 mod tables;
+mod trellis;
+mod write;
 
 use dovo_base::pixels::{Format, Layout, Limits, Picture};
+
+pub use self::write::{Options, Subsampling, Tuning, scaled_table, write};
 
 use self::colour::Convert;
 use self::idct::Sample;
