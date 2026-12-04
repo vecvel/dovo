@@ -407,10 +407,12 @@ packages/dovo_media_engine/
 │   ├── base/                        dovo_simd.h, dovo_crc32.c/.h                  (moved)
 │   ├── av/                          idct, mpeg2_mc, m4v_mc, vc1_*, wmv, vp9_*,
 │   │                                audio_dts, audio_truehd                       (moved)
-│   ├── image/                       dovo_simd_jpeg: jpeg dct, quantise, colour
-│   │                                convert, upsampling (part 1); NEW: resize,
-│   │                                blur, blend, quantize (PNG filters measured:
-│   │                                scalar Rust wins)
+│   ├── image/                       dovo_simd_jpeg: JPEG DCTs, quantise, colour
+│   │                                convert, upsampling; dovo_simd_jpeg_reduced:
+│   │                                the half-size inverse DCT; dovo_simd_compose:
+│   │                                source-over (built 2026-12-05). Measured, and
+│   │                                no kernel because Rust already wins: PNG
+│   │                                filters, resize, warps, colour transforms
 │   └── swiftpm/module.modulemap
 │
 ├── core/                            Rust workspace: members base, av, image, ffi
@@ -455,27 +457,34 @@ packages/dovo_media_engine/
 │   │       └── packaging/           NEW (from Swift): fmp4 writer, hls, rewrap
 │   │
 │   ├── image/                       still pictures; depends on base (+ av for VP8/AV1)
-│   │   └── src/
-│   │       ├── formats/             each: read.rs + write.rs (+ its own parts)
-│   │       │   ├── jpeg/            parse, huffman, decode (progressive), idct,
-│   │       │   │                    colour, write, trellis (quality tuning), tables
-│   │       │   ├── png/             read (apng), write, filter
-│   │       │   ├── webp/            lossy (VP8), lossless, animation
-│   │       │   ├── gif.rs           lzw, frames (write with quantize, part 2c)
-│   │       │   ├── avif/            (AV1 from av)                         later
-│   │       │   ├── jxl/             read                                  later
-│   │       │   ├── bmp.rs tiff.rs ico.rs tga.rs psd.rs (read) svg.rs (read)
+│   │   └── src/                     (as built in part 1, 2026-12-05)
+│   │       ├── raster.rs            packed planes, rows on all cores, the 8-bit RGBA view
+│   │       ├── kernels.rs           safe calls into ../kernels/image
+│   │       ├── formats/             mod.rs: Decoded, Band, Flow, read() by format
+│   │       │   ├── jpeg/            parse, huffman, arith, decode (progressive; 1/2, 1/4,
+│   │       │   │                    1/8 size), idct (+ reduced), colour, fdct, trellis,
+│   │       │   │                    tables, write (Encoder: rows in, recorded symbols)
+│   │       │   ├── png/             read (APNG), write (Encoder, AnimationWriter), filter
+│   │       │   ├── webp/            lossy (VP8 from av), lossless, alpha, animation
+│   │       │   ├── gif/             read (frames), write (Writer, quantised frames)
+│   │       │   ├── tiff/            decode, lzw, write (Encoder: strips on all cores)
+│   │       │   ├── bmp.rs ico.rs    (read and write; icons at several sizes)
+│   │       │   ├── fax.rs           CCITT T.4/T.6 for TIFF and OS/2 BMP
+│   │       │   ├── avif/ jxl/ tga psd svg                                 later
 │   │       │   └── detect.rs        the format from its bytes
 │   │       ├── metadata/            exif, xmp, icc, orientation, keep/strip
-│   │       ├── color/               spaces (sRGB, P3), profiles, tone, curves, hsl,
-│   │       │                        white_balance, lut, palette, quantize, dither
-│   │       ├── geometry/            resize (filters), rotate, flip, crop, perspective, split
-│   │       ├── filters/             blur, sharpen, convolve, noise, grain, edges
-│   │       ├── compose/             layers, blend modes, masks, alpha, shapes, borders,
-│   │       │                        shadows, glyphs
-│   │       ├── animation/           frame sequences in/out, timing
-│   │       └── pipeline/            chains of operations, preview copy vs full export,
-│   │                                tiles, memory limits, cancel and progress
+│   │       ├── color/               spaces, profile (ICC), transform, transfer, lut
+│   │       │                        (.cube), quantize (palettes, dithering);
+│   │       │                        tone, curves, hsl, white balance: part 2
+│   │       ├── geometry/            resize (Resizer, windows), orient (turns, flips,
+│   │       │                        crop), warp (perspective, any angle, regions), split
+│   │       ├── filters/             blur, sharpen, convolve, noise, grain, edges: part 2
+│   │       ├── compose/             mod (blend modes, operators), path (shapes, masks),
+│   │       │                        blur (shadows)
+│   │       └── pipeline/            mod (Op, Pipeline, Sink, previews), store (tiles in
+│   │                                memory or a scratch file)
+│   │                                (no animation/: frames are read and written by
+│   │                                their formats)
 │   │
 │   ├── ffi/                         the only crate built as the library
 │   │   └── src/
@@ -483,8 +492,9 @@ packages/dovo_media_engine/
 │   │       ├── av.rs                readers, decoders, subtitles, packaging ← src/ffi.rs
 │   │       └── image.rs             NEW: open, run a pipeline, save
 │   │
-│   └── fuzz/fuzz_targets/           av_*.rs (today's), image_*.rs (every format),
-│                                    compress_*.rs, kernel_jpeg.rs
+│   └── fuzz/fuzz_targets/           av_*.rs (today's), image_*.rs (every format, ops,
+│                                    pipeline, icc, animation), compress_*.rs,
+│                                    kernel_jpeg.rs, kernel_compose.rs
 │
 ├── apple/Image/                     NEW: CGImage bridge, HEIC via ImageIO, Vision subject
 │                                    masks, text layout
@@ -546,6 +556,58 @@ Steps, in order (each verified before the next starts):
       Runner.app 46.8 MB as before. Left for 2b-2d: BMP, TIFF, ICO read and write, WebP read, `geometry`,
       `color`, `compose`, `animation`, `pipeline` with tiles, GIF write with quantising,
       `ffi/image.rs`, the Dart binding, `apple/Image`, and the iPhone measurement.
+      Progress, 2026-12-05 (pieces 2b and 2c, same branch, not merged yet): BMP/DIB, ICO/CUR
+      (also several sizes from one picture), TIFF (classic and BigTIFF, every compression but
+      old-style JPEG and LogLuv; CCITT fax in `formats/fax.rs`) read and write; WebP read
+      (lossy through av's VP8 decoder, lossless, alpha, animation); arithmetic-coded JPEG;
+      JPEG decoding at 1/2, 1/4 and 1/8 size; `geometry` (resizing with six filters in bands
+      and windows, turns, mirrors, crops, warps, splits), `color` (spaces, ICC profiles read
+      and written, conversions, `.cube` looks with domains, palettes and dithering), `compose`
+      (the 16 blend modes and the Porter-Duff operators, paths, masks, blurs, shadows), GIF and
+      APNG writing, and `pipeline`: chains of crops, resizes, turns, warps, colour transforms,
+      looks, shapes and overlays run a band of rows at a time from a file or picture into a
+      band-fed writer, out-of-order steps through 256-pixel tiles (in memory or a scratch file),
+      progress and cancel, damaged files passed through, previews that match the export
+      (defined and measured in `pipeline/conformance.rs`). Against the references: BMP suite
+      67 exact, 3 within one step (one after conversion by its profile), 21 bad files read
+      without a crash; ICO 64/64; TIFF 211 identical, 146 the reference refuses handled, 2
+      proven reference differences; fax
+      106 files and 160 damaged copies identical; WebP 235 stills and 22 animations identical;
+      arithmetic JPEG 89 identical; scaled JPEG 1595 identical + 22 identical to the reference's
+      plain C path; resize within 1/65535 of both references; warps within 1/65535 where
+      nothing shrinks; colour conversion within 1.8e-4 (8-bit within 1, 3 through tables);
+      quantising 0.6-4 dB closer than the reference quantiser; every separable blend mode and
+      operator within one 16-bit step. Speed on the Mac: 48 MP JPEG decode 169 ms (reference
+      167), at half size 139 ms (146); 48 MP resize to 2 MP 37-77 ms (reference 122-348);
+      12 MP warps 3-4 times faster; 12 MP colour transform 48 ms (70); 12 MP source-over 6.8 ms
+      (27.7). A 48 MP JPEG export peaks at 44-55 MB of heap through the pipeline against
+      279-436 MB with whole pictures, in about the same time; 2 MP previews 0.2-0.5 s.
+      NEON: `dovo_simd_jpeg_reduced` (half-size decoding 157 → 139 ms, 238 → 184 ms on 4:4:4)
+      and `dovo_simd_compose` (source-over, one core 7.5 → 2.5 ns a pixel); resize, warps and
+      colour transforms already beat the references in Rust, so no kernels. Fuzz: new
+      structured targets `image_ops`, `image_pipeline`, `image_icc`, `image_animation` and
+      `kernel_compose` (plus the reduced IDCT in `kernel_jpeg`), 90 s each under ASan/UBSan
+      clean, the image kernels also on their plain C paths; all 106 targets clean in a sweep.
+      They found, now fixed: profiles whose conversions overflow to NaN, band-fed resizes
+      dropping rows a later output row still reads, GIF frames that only clear being merged
+      away, undrawn pixels spreading dithering error, and TIFF band reading of a 1 KB file
+      claiming millions of rows (seconds per file; the page size is now checked first).
+      `regress.sh` 19/19; the reader dumps of all 1512 parity files (11 570 dumps) are byte for
+      byte those of the 2a commit. Not supported, by design or for later: TIFF old-style JPEG
+      and LogLuv,
+      lossless and hierarchical JPEG, lossy WebP over 64 MP (the VP8 decoder's budget), black
+      point compensation, Lab pictures; progressive and perceptual JPEG, PNG reductions and
+      interlacing need the whole picture (the band writers refuse them). Still 113 exports and
+      no image symbols; Runner.app (release, obfuscated) 44.55 MB against 44.54 MB on the
+      2a commit, the 16 KB being the faster VP8 frames.
+      Left for 2d: `ffi/image.rs` (open, info, run a chain into a file, preview, cancel and
+      progress, `catch_unwind` at every entry), with `core/image` added to the sources
+      `build-apple.sh --if-stale` watches; the Dart binding; `apple/Image` (HEIC through
+      ImageIO, Vision subject masks, text layout to paths, the CGImage bridge); the iPhone
+      speed and memory measurement; and one Licences entry, extended, for the image engine's
+      reference-derived tables: the JPEG DCT constants (full and reduced, also in
+      `dovo_simd_jpeg*.c`), the CCITT T.4/T.6 code tables, the WebP lossless distance map and
+      its Y'CbCr-to-RGB constants, and the Bradford adaptation matrix.
 - [ ] **Photo tools** (Editor → Photo, built on part 1; the owner's list, 2026-12-03): Convert
       photo, Compress, Resize, Border and frame, Device frame (phone, laptop, browser, window),
       Combine photos, Contact sheet, Split into tiles, Compare two photos, Remove background
