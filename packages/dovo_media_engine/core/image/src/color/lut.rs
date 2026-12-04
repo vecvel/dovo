@@ -114,9 +114,18 @@ impl Grid {
 
 /// A look: a `.cube` file's table.
 #[derive(Clone, Debug, PartialEq)]
-pub enum Cube {
+pub struct Cube {
+    pub table: Table,
+    /// The inputs the table's first and last points stand for, per channel (`DOMAIN_MIN` and
+    /// `DOMAIN_MAX`; 0 and 1 by default). Inputs outside take the nearest end.
+    pub domain: [[f32; 3]; 2],
+}
+
+/// A look's table.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Table {
     /// RGB in, RGB out.
-    Table(Grid),
+    Grid(Grid),
     /// One curve per channel, `size` points each: `data[i * 3 + c]`.
     Curves { size: usize, data: Vec<f32> },
 }
@@ -157,10 +166,10 @@ impl Cube {
                 _ => return Err(bad),
             }
         }
-        if lo != [0.0; 3] || hi != [1.0; 3] {
-            return Err(OpError::Invalid("look files with a domain other than 0..1"));
+        if (0..3).any(|c| lo[c] >= hi[c]) {
+            return Err(bad);
         }
-        match (size3, size1) {
+        let table = match (size3, size1) {
             (Some(n), None) if rows.len() == n * n * n => {
                 // Our grids vary the first input slowest; the file varies red fastest.
                 let mut data = vec![0f32; n * n * n * 3];
@@ -168,21 +177,24 @@ impl Cube {
                     let (r, g, b) = (i % n, (i / n) % n, i / (n * n));
                     data[((r * n + g) * n + b) * 3..][..3].copy_from_slice(v);
                 }
-                Ok(Cube::Table(Grid { inputs: 3, outputs: 3, size: n, data }))
+                Table::Grid(Grid { inputs: 3, outputs: 3, size: n, data })
             }
-            (None, Some(n)) if rows.len() == n => Ok(Cube::Curves { size: n, data: rows.concat() }),
-            _ => Err(bad),
-        }
+            (None, Some(n)) if rows.len() == n => Table::Curves { size: n, data: rows.concat() },
+            _ => return Err(bad),
+        };
+        Ok(Cube { table, domain: [lo, hi] })
     }
 
     fn eval(&self, x: [f32; 3]) -> [f32; 3] {
-        match self {
-            Cube::Table(g) => {
+        let [lo, hi] = self.domain;
+        let x: [f32; 3] = std::array::from_fn(|c| (x[c] - lo[c]) / (hi[c] - lo[c]));
+        match &self.table {
+            Table::Grid(g) => {
                 let mut o = [0f32; 3];
                 g.eval(&x, &mut o);
                 o
             }
-            Cube::Curves { size, data } => std::array::from_fn(|c| {
+            Table::Curves { size, data } => std::array::from_fn(|c| {
                 let p = x[c].clamp(0.0, 1.0) * (size - 1) as f32;
                 let i = (p as usize).min(size - 2);
                 let f = p - i as f32;
@@ -261,6 +273,11 @@ mod tests {
         let o = cube.apply(&p.view(), &Limits::DEFAULT).unwrap();
         assert_eq!(o.plane_u8(0).unwrap().row(0), &[30, 10, 200, 99, 255, 0, 0, 7]);
         assert!(Cube::parse("LUT_3D_SIZE 2\n0 0 0\n").is_err());
-        assert!(matches!(Cube::parse("LUT_1D_SIZE 2\n0 0 0\n1 0.5 1\n").unwrap(), Cube::Curves { size: 2, .. }));
+        assert!(matches!(Cube::parse("LUT_1D_SIZE 2\n0 0 0\n1 0.5 1\n").unwrap().table, Table::Curves { size: 2, .. }));
+        // A domain of 0..2 for red: the table's last point stands for 2.
+        let half = Cube::parse("DOMAIN_MIN 0 0 0\nDOMAIN_MAX 2 1 1\nLUT_1D_SIZE 2\n0 0 0\n1 1 1\n").unwrap();
+        let o = half.apply(&p.view(), &Limits::DEFAULT).unwrap();
+        assert_eq!(o.plane_u8(0).unwrap().row(0), &[100, 10, 30, 99, 0, 0, 255, 7]);
+        assert!(Cube::parse("DOMAIN_MIN 0 1 0\nDOMAIN_MAX 1 1 1\nLUT_1D_SIZE 2\n0 0 0\n1 1 1\n").is_err());
     }
 }

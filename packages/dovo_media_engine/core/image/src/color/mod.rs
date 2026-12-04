@@ -8,7 +8,7 @@ pub mod spaces;
 pub mod transfer;
 pub mod transform;
 
-pub use lut::{Cube, Grid};
+pub use lut::{Cube, Grid, Table};
 pub use profile::{Intent, Profile};
 pub use spaces::Space;
 pub use transform::Transform;
