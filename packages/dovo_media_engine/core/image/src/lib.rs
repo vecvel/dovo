@@ -11,6 +11,7 @@ pub mod formats;
 pub mod geometry;
 mod kernels;
 pub mod metadata;
+pub mod pipeline;
 pub mod raster;
 
 #[cfg(test)]
