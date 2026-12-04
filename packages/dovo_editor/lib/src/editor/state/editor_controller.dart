@@ -41,7 +41,7 @@ import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' hide MediaUnavailable;
 import 'package:dovo_editor_core/store.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' hide MediaAccessFailure;
+import 'package:dovo_render/dovo_render.dart' hide MediaAccessFailure;
 
 import '../../app/editor_messages.dart';
 import '../../app/editor_prefs.dart';

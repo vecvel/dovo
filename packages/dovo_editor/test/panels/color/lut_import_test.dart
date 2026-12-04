@@ -16,8 +16,8 @@ import 'package:dovo_editor_core/formats.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
 import 'package:dovo_editor_core/store.dart';
-import 'package:dovo_editor_engine_api/testing.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show LookSpec, MediaPickKind, MediaPickSource, PreviewSession;
+import 'package:dovo_render/testing.dart';
+import 'package:dovo_render/dovo_render.dart' show LookSpec, MediaPickKind, MediaPickSource, PreviewSession;
 
 import 'color_rig.dart';
 import 'filters_support.dart';

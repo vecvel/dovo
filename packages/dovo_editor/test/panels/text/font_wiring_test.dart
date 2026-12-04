@@ -33,14 +33,14 @@ import 'package:dovo_editor/src/editor/text/font_catalog.dart';
 import 'package:dovo_editor_core/eval.dart' show textLayoutSpecOf;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/testing.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
-import 'package:dovo_editor_engine_api/testing.dart';
+import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/testing.dart';
 
 import '../../flows/export/export_rig.dart' show rigCaps, rigRoots;
 import '../../preview/text_overlay/text_overlay_support.dart';
 
-const String _figtree = 'packages/dovo_editor_fonts/Figtree';
-const String _playfair = 'packages/dovo_editor_fonts/Playfair Display';
+const String _figtree = 'packages/dovo_render/Figtree';
+const String _playfair = 'packages/dovo_render/Playfair Display';
 
 /// The catalog of these tests: Figtree and Playfair Display "bundled".
 final FontCatalog _catalog = FontCatalog(bundled: {'figtree', 'playfair'});

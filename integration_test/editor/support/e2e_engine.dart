@@ -19,7 +19,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
 
 import 'e2e_config.dart';
 

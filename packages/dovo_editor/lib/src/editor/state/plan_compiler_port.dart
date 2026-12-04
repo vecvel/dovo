@@ -19,7 +19,7 @@ import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show EditSession;
 import 'package:dovo_editor_core/plan.dart' as plan show CompileOptions, PlanTarget, standardLoweringStages, transientFor;
 import 'package:dovo_editor_core/plan.dart' show MapPlanAssetResolver, PlanAssetResolver, defaultMaxAudioSpeed;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart'
+import 'package:dovo_render/dovo_render.dart'
     show EditorCapabilities, EngineMedia, PlanTransient, PreviewPlanCompiler, RenderPlan;
 
 /// Compiles projects into RenderPlans for PlanSync (ARCH §11.7). One per opened project.

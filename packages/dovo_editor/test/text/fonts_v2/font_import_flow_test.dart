@@ -17,7 +17,7 @@ import 'package:dovo_editor/src/editor/text/font_import_flow.dart';
 import 'package:dovo_editor/src/editor/text/font_library_controller.dart';
 import 'package:dovo_editor_core/formats.dart' show SfntError, SfntErrorCode;
 import 'package:dovo_editor_core/store.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show MediaPickKind, MediaPickSource;
+import 'package:dovo_render/dovo_render.dart' show MediaPickKind, MediaPickSource;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../support/support.dart';

@@ -1,6 +1,6 @@
 // OWNER: IOS-09
 //
-// API-03 render-math vectors (packages/dovo_editor_engine_api/test_fixtures/vectors/render_math.json)
+// API-03 render-math vectors (packages/dovo_render/test_fixtures/vectors/render_math.json)
 // through the IOS-09 Core Image kernels on 8×8 images, on the simulator GPU (Metal CIContext) and on a
 // software CIContext, within the ARCH §11.6 parity tolerance (mean |Δ| ≤ 1.5/255 per channel, 99th
 // percentile ≤ 6/255; transform fixtures exclude edge pixels).

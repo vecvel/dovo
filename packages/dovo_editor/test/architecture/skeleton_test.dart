@@ -151,11 +151,11 @@ void main() {
     expect(mergeEditorActionBindings, returnsNormally);
   });
 
-  test('assets/looks/ is declared in the pubspec and dovo_editor_fonts exists', () {
+  test('assets/looks/ is declared in the pubspec and dovo_render bundles the content fonts', () {
     expect(read('$_package/pubspec.yaml'), contains('    - assets/looks/'));
     expect(File('${root.path}/$_package/assets/looks/README.md').existsSync(), isTrue);
-    final fonts = read('packages/dovo_editor_fonts/pubspec.yaml');
-    expect(fonts, contains('name: dovo_editor_fonts'));
-    expect(_ownerHeader(fonts), 'UX-30');
+    final fonts = read('packages/dovo_render/pubspec.yaml');
+    expect(fonts, contains('name: dovo_render'));
+    expect(fonts, contains('# BEGIN GENERATED FONTS'));
   });
 }

@@ -14,8 +14,8 @@ import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/plan.dart';
 import 'package:dovo_editor_core/render_cache.dart';
 import 'package:dovo_editor_core/testing.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
-import 'package:dovo_editor_engine_api/testing.dart';
+import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/testing.dart';
 
 /// 30 fps grid.
 const FrameRate grid = FrameRate.fps30;

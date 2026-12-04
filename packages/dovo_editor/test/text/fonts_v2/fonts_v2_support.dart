@@ -22,7 +22,7 @@ import 'package:dovo_editor/src/editor/text/font_loader.dart';
 import 'package:dovo_editor_core/model.dart' show MediaOrigin, PickedMedia;
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_core/testing.dart' show MemoryStoreFs;
-import 'package:dovo_editor_engine_api/testing.dart' show FakeMediaPicker;
+import 'package:dovo_render/testing.dart' show FakeMediaPicker;
 import 'package:path/path.dart' as p;
 
 /// Roots of the in-memory library.

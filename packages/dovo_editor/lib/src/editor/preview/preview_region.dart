@@ -32,7 +32,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show PreviewEvent, PreviewSession, PreviewSurfaceLost;
+import 'package:dovo_render/dovo_render.dart' show PreviewEvent, PreviewSession, PreviewSurfaceLost;
 import 'package:dovo_platform/dovo_platform.dart' show PlatformBridge;
 
 import '../../app/editor_providers.dart';

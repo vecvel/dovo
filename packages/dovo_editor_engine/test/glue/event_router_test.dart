@@ -11,7 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor_engine/src/event_router.dart';
 import 'package:dovo_editor_engine/src/pigeon/engine_api.g.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
 
 EngineEventMsg clock(String session, int timeUs, {int seq = 1, bool playing = true}) => EngineEventMsg(
       kind: EngineEventKindMsg.clock,

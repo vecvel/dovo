@@ -95,11 +95,11 @@ final signaturePhotoPickerProvider = Provider<SignaturePhotoPicker?>((ref) => nu
 final signatureFilePickerProvider = Provider<SignaturePhotoPicker?>((ref) => null);
 
 /// Typed signatures: script fonts under the SIL Open Font Licence that the app already bundles
-/// (dovo_editor_fonts, `fonts/*/OFL.txt`); nothing is downloaded.
+/// (dovo_render, `fonts/*/OFL.txt`); nothing is downloaded.
 const List<SignatureFont> pdfSignatureFonts = [
-  SignatureFont('Caveat', 'Caveat', package: 'dovo_editor_fonts', weight: FontWeight.w500),
-  SignatureFont('Pacifico', 'Pacifico', package: 'dovo_editor_fonts'),
-  SignatureFont('Playfair italic', 'Playfair Display', package: 'dovo_editor_fonts', italic: true),
+  SignatureFont('Caveat', 'Caveat', package: 'dovo_render', weight: FontWeight.w500),
+  SignatureFont('Pacifico', 'Pacifico', package: 'dovo_render'),
+  SignatureFont('Playfair italic', 'Playfair Display', package: 'dovo_render', italic: true),
 ];
 
 /// The page tools' environment: needs the engine, the library and its import queue.

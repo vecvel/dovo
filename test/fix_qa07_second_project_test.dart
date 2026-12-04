@@ -22,9 +22,9 @@ import 'package:dovo/main.dart' show editorAppOverrides;
 import 'package:dovo_data/files.dart' show StoreRoots;
 import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor_core/testing.dart' show MemoryStoreFs;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show PickedMedia;
+import 'package:dovo_render/dovo_render.dart' show PickedMedia;
 import 'package:dovo_editor_core/model.dart' show MediaKind, MediaOrigin, MediaProbe;
-import 'package:dovo_editor_engine_api/testing.dart' show FakeEditorEngine;
+import 'package:dovo_render/testing.dart' show FakeEditorEngine;
 import 'package:dovo_features/edit_hub.dart';
 import 'package:dovo_ai/transcription_testing.dart' show FakeTranscriptionService;
 

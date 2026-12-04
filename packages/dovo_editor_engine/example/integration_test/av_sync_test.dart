@@ -33,7 +33,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:dovo_editor_core/model.dart' show TimeRange;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 

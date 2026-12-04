@@ -17,8 +17,8 @@ import 'package:dovo_editor/src/app/flags_v12.dart';
 import 'package:dovo_editor/src/editor/flows/import_media_sheet.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/store.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
-import 'package:dovo_editor_engine_api/testing.dart';
+import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/testing.dart';
 
 import '../../support/support.dart';
 

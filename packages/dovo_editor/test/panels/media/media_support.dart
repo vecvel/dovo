@@ -20,7 +20,7 @@ import 'package:dovo_editor/src/editor/timeline/timeline_semantics.dart' show Ed
 import 'package:dovo_editor/src/editor/timeline/timeline_viewport.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
-import 'package:dovo_editor_engine_api/testing.dart';
+import 'package:dovo_render/testing.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../flows/import/import_fakes.dart';

@@ -36,7 +36,7 @@ import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show CompositeCommand, InsertMedia, InsertMode;
 import 'package:dovo_editor_core/store.dart' show ImportRejected, ImportedMedia, ManagedStore, MediaPoolService;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart'
+import 'package:dovo_render/dovo_render.dart'
     show MicPermission, RecordedAsset, RecordingInterruption, RecordingSession, VoiceRecorder;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 

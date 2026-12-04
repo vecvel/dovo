@@ -50,7 +50,7 @@ import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart'
     show AssignSpeaker, CompositeCommand, EditCommand, ImportSubtitles, SetSpeakerDisplay, SetTrackSpeakers, SubtitleImportMode;
 import 'package:dovo_editor_core/store.dart' show ImportPolicy;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart'
+import 'package:dovo_render/dovo_render.dart'
     show FileHandoff, FileHandoffOutcome, MediaPickKind, MediaPickRequest, MediaPickSource, MediaPicker;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 

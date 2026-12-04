@@ -33,7 +33,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:dovo_editor_core/model.dart' show TimeRange, TimeUs;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
 
 import 'error_mapper.dart';
 import 'pigeon/conversions.dart';

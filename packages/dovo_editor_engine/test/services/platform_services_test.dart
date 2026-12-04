@@ -11,7 +11,7 @@ import 'package:dovo_editor_core/model.dart' show MediaOrigin, PickedMedia;
 import 'package:dovo_editor_engine/src/mobile_platform_services.dart';
 import 'package:dovo_editor_engine/src/pigeon/engine_api.g.dart';
 import 'package:dovo_editor_engine/src/pigeon/engine_channels.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
 
 import 'support/services_harness.dart';
 

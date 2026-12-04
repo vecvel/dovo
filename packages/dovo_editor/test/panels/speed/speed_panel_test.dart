@@ -20,7 +20,7 @@ import 'package:flutter/semantics.dart' show CustomSemanticsAction, SemanticsAct
 import 'package:dovo_editor_core/eval.dart' show ClipTimeMap, speedRampIssues;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show SpeedRampPresets;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show EditorCapabilities;
+import 'package:dovo_render/dovo_render.dart' show EditorCapabilities;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../support/support.dart';

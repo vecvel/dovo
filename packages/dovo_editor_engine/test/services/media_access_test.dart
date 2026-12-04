@@ -15,7 +15,7 @@ import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_engine/src/mobile_media_access.dart';
 import 'package:dovo_editor_engine/src/pigeon/engine_api.g.dart';
 import 'package:dovo_editor_engine/src/pigeon/engine_channels.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
 
 import 'support/services_harness.dart';
 

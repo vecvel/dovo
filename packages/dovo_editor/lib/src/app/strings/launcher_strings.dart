@@ -7,7 +7,7 @@
 // (ARCH §19). Never includes media paths.
 
 import 'package:flutter/foundation.dart' show TargetPlatform;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show UnsupportedReasons;
+import 'package:dovo_render/dovo_render.dart' show UnsupportedReasons;
 
 /// `NotEditable.code` values the launcher has specific copy for (ARCH §12.1).
 abstract final class EditCompatibilityCodes {

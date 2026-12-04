@@ -5,7 +5,7 @@
 // specific, with a next step (ARCH §19). Never includes media paths.
 
 import 'package:dovo_editor_core/model.dart' show AspectRatio, TimeUs;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show UnsupportedReasons;
+import 'package:dovo_render/dovo_render.dart' show UnsupportedReasons;
 
 import '../editor_prefs.dart' show ProjectSortPreference;
 

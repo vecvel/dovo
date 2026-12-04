@@ -32,9 +32,9 @@ import 'package:dovo_editor/src/editor/flows/import_media_sheet.dart' show impor
 import 'package:dovo_editor_core/model.dart' show FromPlayerOrigin, MediaKind, MediaProbe, TimeRange;
 import 'package:dovo_editor_core/model.dart' as core show ResolvedMedia;
 import 'package:dovo_editor_core/testing.dart' show MemoryStoreFs;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' hide ThermalLevel;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' as api show ThermalLevel;
-import 'package:dovo_editor_engine_api/testing.dart';
+import 'package:dovo_render/dovo_render.dart' hide ThermalLevel;
+import 'package:dovo_render/dovo_render.dart' as api show ThermalLevel;
+import 'package:dovo_render/testing.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/licences.dart' show DovoLicencesScreen;
 import 'package:dovo_ai/transcription.dart';

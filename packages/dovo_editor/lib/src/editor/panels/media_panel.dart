@@ -29,7 +29,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_editor_core/model.dart' hide AspectRatio;
 import 'package:dovo_editor_core/store.dart' show MediaAvailability;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart'
+import 'package:dovo_render/dovo_render.dart'
     show MediaPickKind, MediaPickRequest, MediaPickSource, ThumbPriority, ThumbnailHandle, ThumbnailRequest;
 import 'package:dovo_features/storage.dart' show formatDataSize;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';

@@ -36,7 +36,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_editor_core/model.dart' show FrameRate, ProjectId, TimeRange, TimeUs;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show PlanSync, PreviewClock, PreviewSession, SeekAck, SeekKind;
+import 'package:dovo_render/dovo_render.dart' show PlanSync, PreviewClock, PreviewSession, SeekAck, SeekKind;
 
 import '../../app/editor_providers.dart';
 import 'editor_state.dart';

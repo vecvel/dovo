@@ -19,8 +19,8 @@ import 'package:dovo_editor/src/editor/state/render_preview_controller.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/plan.dart';
 import 'package:dovo_editor_core/render_cache.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
-import 'package:dovo_editor_engine_api/testing.dart';
+import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/testing.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 

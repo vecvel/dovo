@@ -55,7 +55,7 @@ import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/plan.dart';
 import 'package:dovo_editor_core/render_cache.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
 
 import '../../app/editor_providers.dart';
 import '../../app/editor_tier_defaults.dart';

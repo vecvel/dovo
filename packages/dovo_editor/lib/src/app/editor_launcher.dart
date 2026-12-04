@@ -66,7 +66,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_editor_core/model.dart' show FrameRate, FromPlayerOrigin, MediaAccessFailure, MediaAccessPort, MediaOrigin, PickedMedia, ProjectId, ProjectOrigin, TimeUs;
 import 'package:dovo_editor_core/ops.dart' show EditSession;
 import 'package:dovo_editor_core/store.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../editor/flows/import_media_sheet.dart';

@@ -812,7 +812,7 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
       Dart.
 - [ ] **Timeline waveforms** (`dovo_editor` `waveform_cache.dart`): NEON min/max per pixel column
       over the decoded audio, done where the audio is decoded. Long audio opens noticeably faster.
-- [ ] **zlib for editor sprite files** (`dovo_editor_engine_api` `zlib_stream.dart`, a pure-Dart
+- [ ] **zlib for editor sprite files** (`dovo_render` `zlib_stream.dart`, a pure-Dart
       inflate/deflate): the system zlib on device, keeping the pure-Dart one only where `dart:io`
       isn't available (the contract package's tests). About 5–10× faster render prep.
 

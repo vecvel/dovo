@@ -24,7 +24,7 @@ import 'dart:io';
 
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/plan.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart'
+import 'package:dovo_render/dovo_render.dart'
     show EditorCapabilities, EngineErrorCode, EncodeSettings;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';

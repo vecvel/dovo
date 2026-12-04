@@ -27,7 +27,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_data/domain.dart' show Chapter;
 import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show PreviewQuality;
+import 'package:dovo_render/dovo_render.dart' show PreviewQuality;
 import 'package:dovo_platform/dovo_platform.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 

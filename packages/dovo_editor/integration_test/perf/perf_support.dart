@@ -21,7 +21,7 @@ import 'dart:math' as math;
 import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/debug/debug.dart';
 import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show DeviceTier;
+import 'package:dovo_render/dovo_render.dart' show DeviceTier;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';

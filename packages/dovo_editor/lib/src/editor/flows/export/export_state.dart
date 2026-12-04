@@ -15,7 +15,7 @@ import 'package:flutter/foundation.dart';
 import 'package:dovo_editor_core/model.dart' show AspectRatio, TrackId;
 import 'package:dovo_editor_core/plan.dart'
     show ExportCapabilities, ExportContainer, ExportPresetId, ExportQuality, ExportSettings, ResolvedExport, SideFileFormat, SubtitleFileOptions, VideoCodec;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show BackgroundExportKind, ExportPhase, ExportResult, ExportWarning;
+import 'package:dovo_render/dovo_render.dart' show BackgroundExportKind, ExportPhase, ExportResult, ExportWarning;
 
 import '../../state/editor_state.dart' show EditorFailure;
 

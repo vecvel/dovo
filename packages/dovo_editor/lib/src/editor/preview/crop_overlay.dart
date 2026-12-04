@@ -33,7 +33,7 @@ import 'package:flutter_riverpod/misc.dart';
 import 'package:dovo_editor_core/eval.dart' show Size2, sourceDisplaySize;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show SetCrop;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart'
+import 'package:dovo_render/dovo_render.dart'
     show CropSourceMode, PreviewEditingMode, PreviewSession;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 

@@ -24,8 +24,8 @@ import 'package:dovo_editor_core/ops.dart' hide MediaUnavailable;
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_core/testing.dart';
 import 'package:dovo_editor_core/eval.dart' show ProjectOpenWarning;
-import 'package:dovo_editor_engine_api/testing.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' hide MediaAccessFailure;
+import 'package:dovo_render/testing.dart';
+import 'package:dovo_render/dovo_render.dart' hide MediaAccessFailure;
 
 import '../support/support.dart';
 import 'state_support.dart';

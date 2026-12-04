@@ -26,7 +26,7 @@ import 'package:dovo_editor/src/editor/state/editor_state.dart';
 import 'package:dovo_editor/src/editor/state/plan_compiler_port.dart';
 import 'package:dovo_editor/src/editor/state/playhead_controller.dart';
 import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_engine_api/testing.dart';
+import 'package:dovo_render/testing.dart';
 
 import '../../state/state_support.dart' show resolverFor;
 import '../../inspector/inspector_rig.dart' show RegionFrame;

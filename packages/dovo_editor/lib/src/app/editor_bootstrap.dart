@@ -53,7 +53,7 @@ import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/model.dart' show ProjectId;
 import 'package:dovo_editor_core/render_cache.dart' show RenderCacheIndex;
 import 'package:dovo_editor_core/store.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
 import 'package:dovo_features/storage.dart' show StorageContributor, storageContributorsProvider;
 
 import '../editor/state/default_plan_compiler.dart';

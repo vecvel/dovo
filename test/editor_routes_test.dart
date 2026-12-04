@@ -16,7 +16,7 @@ import 'package:dovo_data/files.dart' show StoreRoots;
 import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor_core/store.dart' show EmptyProjectSpec;
 import 'package:dovo_editor_core/testing.dart' show MemoryStoreFs;
-import 'package:dovo_editor_engine_api/testing.dart' show FakeEditorEngine;
+import 'package:dovo_render/testing.dart' show FakeEditorEngine;
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/edit_hub.dart';
 // ignore: implementation_imports

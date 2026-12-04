@@ -13,7 +13,7 @@
 
 import 'dart:async';
 
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
 import 'package:dovo_ai/transcription.dart';
 
 /// Extracts speech audio through the engine (D-28).

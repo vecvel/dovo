@@ -14,7 +14,7 @@
 import 'dart:io';
 
 import 'package:dovo_editor_core/plan.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
 import 'package:dovo_editor/src/editor/text/font_catalog.dart' show FontCatalog;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';

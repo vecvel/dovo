@@ -26,7 +26,7 @@ import 'package:dovo_editor_core/model.dart'
     show CanvasSpec, MediaAsset, MediaId, MediaKind, MediaOrigin, MediaProbe, PickedMedia, ProjectId;
 import 'package:dovo_editor_core/ops.dart' show EditSession, InsertMedia, SetCanvas, SetFrameRate;
 import 'package:dovo_editor_core/store.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show MediaPickKind, MediaPickRequest, MediaPickSource;
+import 'package:dovo_render/dovo_render.dart' show MediaPickKind, MediaPickRequest, MediaPickSource;
 import 'package:dovo_features/storage.dart' show formatDataSize;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 

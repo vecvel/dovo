@@ -68,7 +68,7 @@ The Dart side does not change: the core, RenderPlan, commands, history, autosave
 
 | ID | Decision | Status |
 |---|---|---|
-| **D-71** | **Two engines.** macOS = shared Darwin Swift engine; Windows + Linux = one Rust engine. Both implement `dovo_editor_engine_api` and pass the same contract kit and parity suite | owner 2026-10-15 |
+| **D-71** | **Two engines.** macOS = shared Darwin Swift engine; Windows + Linux = one Rust engine. Both implement `dovo_render` and pass the same contract kit and parity suite | owner 2026-10-15 |
 | **D-72** | **macOS reuses iOS** by moving `packages/dovo_editor_engine/ios/Classes` to `darwin/Classes` (`sharedDarwinSource: true`), with `#if os(iOS)` / `#if os(macOS)` only where UIKit, PhotoKit-only or background-task code differs | – |
 | **D-73** | **Rust for Windows/Linux** (`packages/dovo_editor_engine/rust/`, crate `dv_engine`), stable toolchain pinned in `rust-toolchain.toml`, built by cargokit through Flutter's normal build, Dart bindings by `flutter_rust_bridge` | owner 2026-10-15 |
 | **D-74** | **Rendering with `wgpu`**: one WGSL shader set implementing the D-08 effect order, the `.vlut` tiled LUT (D-07), `.vsprite` (D-06), masks and blending, plus VED's RGBA16F photo pipeline and beauty passes. Backends: Direct3D 12 on Windows, Vulkan on Linux, OpenGL ES as Linux fallback. Checked against API-03 vectors and the CPU reference renderer | – |
@@ -348,7 +348,7 @@ Each spec lists **Owns**, **Spec** and **Acceptance**. Paths are relative to the
 - **Acceptance:** the list of files needing `#if os` splits with sizes; export of the parity project matches iOS (SSIM ≥ 0.99).
 
 #### DSK-05 · [INTEGRATION] Spike outcomes and contract amendment
-- **Owns:** ARCH additions (new §26 "Desktop" recording D-71…D-85 and spike numbers), `dovo_editor_engine_api` additions (D-84), Pigeon additions and phone placeholders returning `notSupportedOnDevice`, FRB API definition file.
+- **Owns:** ARCH additions (new §26 "Desktop" recording D-71…D-85 and spike numbers), `dovo_render` additions (D-84), Pigeon additions and phone placeholders returning `notSupportedOnDevice`, FRB API definition file.
 - **Spec:** record the spikes; freeze texture paths, tier values and the Rust API; add `setRate`, `scopes`, `conform`, desktop capability fields; fake engine and contract kit updated.
 - **Acceptance:** phone builds and the full phone test suites green with the additions; contract kit has cases for the new calls (skipped when the capability is absent).
 

@@ -28,8 +28,8 @@ import 'package:dovo_editor/src/editor/state/playhead_controller.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show EditSession;
 import 'package:dovo_editor_core/store.dart' show LoadedProject, ProjectHealth, SaveReason, SaveReceipt;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show EditorCapabilities;
-import 'package:dovo_editor_engine_api/testing.dart';
+import 'package:dovo_render/dovo_render.dart' show EditorCapabilities;
+import 'package:dovo_render/testing.dart';
 
 import '../../inspector/inspector_rig.dart' show RegionFrame, RigTicker;
 import '../../state/state_support.dart' show CountingPlanSync;

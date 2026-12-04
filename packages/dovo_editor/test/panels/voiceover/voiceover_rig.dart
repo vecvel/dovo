@@ -26,8 +26,8 @@ import 'package:dovo_editor/src/editor/timeline/timeline_semantics.dart' show Ed
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show EditSession;
 import 'package:dovo_editor_core/store.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show MicPermission;
-import 'package:dovo_editor_engine_api/testing.dart';
+import 'package:dovo_render/dovo_render.dart' show MicPermission;
+import 'package:dovo_render/testing.dart';
 
 import '../../inspector/inspector_rig.dart' show RegionFrame, RigTicker;
 import '../../support/support.dart';

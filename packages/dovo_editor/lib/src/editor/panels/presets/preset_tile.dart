@@ -22,7 +22,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_editor_core/eval.dart' show CueLayoutVariant, Size2, cueAnchorOf, cueLayoutSpecOf;
 import 'package:dovo_editor_core/model.dart' hide AspectRatio;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show TextLayoutEngine;
+import 'package:dovo_render/dovo_render.dart' show TextLayoutEngine;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../../app/strings/presets_strings.dart';

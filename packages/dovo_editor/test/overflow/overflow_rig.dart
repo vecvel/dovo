@@ -32,7 +32,7 @@ import 'package:dovo_editor/src/editor/state/plan_compiler_port.dart';
 import 'package:dovo_editor/src/editor/state/playhead_controller.dart';
 import 'package:dovo_editor/src/editor/timeline/timeline_semantics.dart' show EditorAnnouncer;
 import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_engine_api/testing.dart';
+import 'package:dovo_render/testing.dart';
 import 'package:dovo_ai/transcription_testing.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
@@ -42,7 +42,7 @@ import '../support/support.dart';
 import 'overflow_fixtures.dart';
 
 /// Loads every font of the test asset bundle (Figtree from dovo_ui_kit and the content fonts of
-/// dovo_editor_fonts) under its package-qualified family, so labels are measured with the
+/// dovo_render) under its package-qualified family, so labels are measured with the
 /// glyphs users see instead of the test font's 1 em squares. Call from `setUpAll`.
 Future<void> loadRealFonts() async {
   if (_fontsLoaded) return;

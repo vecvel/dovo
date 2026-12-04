@@ -15,7 +15,7 @@ import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show EditSession;
 import 'package:dovo_editor_core/plan.dart' show ResolvedLut;
 import 'package:dovo_editor_core/store.dart';
-import 'package:dovo_editor_engine_api/testing.dart';
+import 'package:dovo_render/testing.dart';
 
 final DateTime _when = DateTime.utc(2026, 10, 10);
 const _roots = StoreRoots(support: '/fake/support', cache: '/fake/cache', documents: '/fake/documents');

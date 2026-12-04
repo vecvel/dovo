@@ -42,7 +42,7 @@ import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show EditSession;
 import 'package:dovo_editor_core/plan.dart' show MapPlanAssetResolver, ResolvedLut;
 import 'package:dovo_editor_core/store.dart' show ManagedStore, MediaAvailability, MediaAvailabilityReport;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show EditorCapabilities, EngineMedia, PlanTransient, RenderPlan;
+import 'package:dovo_render/dovo_render.dart' show EditorCapabilities, EngineMedia, PlanTransient, RenderPlan;
 
 import 'plan_compiler_port.dart';
 

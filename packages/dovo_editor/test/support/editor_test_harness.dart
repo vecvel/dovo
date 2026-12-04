@@ -18,7 +18,7 @@ import 'package:dovo_editor/src/app/editor_prefs.dart';
 import 'package:dovo_editor/src/app/editor_providers.dart';
 import 'package:dovo_editor/src/editor/editor_screen.dart';
 import 'package:dovo_editor_core/model.dart' show ProjectId, TimeUs;
-import 'package:dovo_editor_engine_api/testing.dart';
+import 'package:dovo_render/testing.dart';
 import 'package:dovo_ai/transcription_testing.dart';
 import 'package:dovo_test_support/dovo_test_support.dart';
 

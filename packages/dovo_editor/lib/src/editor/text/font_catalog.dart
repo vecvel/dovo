@@ -7,11 +7,11 @@
 // picker offers, search, and the FontResolver API-04's TextLayoutEngine takes (preview overlay,
 // handles and export sprites resolve ids through it, so they agree).
 //
-// * Ids are the ones of package:dovo_editor_fonts (`figtree`, `inter`, `playfair`, …,
+// * Ids are the ones of package:dovo_render (`figtree`, `inter`, `playfair`, …,
 //   `noto-sans-arabic`, …) plus imported fonts (`usr_<16 hex>`, D-61). An unknown id, an empty id,
 //   a family that is not in the bundle, or an imported id the catalog does not hold resolves to
 //   the bundled Figtree, as API-04 requires ("unknown -> Figtree").
-// * Resolved names are package-qualified (`packages/dovo_editor_fonts/Inter`), so content
+// * Resolved names are package-qualified (`packages/dovo_render/Inter`), so content
 //   Figtree never depends on the UI kit's chrome font.
 // * The v1 picker (UX-30) lists [FontCatalog.available]: the bundled curated families only, as in
 //   1.1, whatever the flags. Search matches the display name, the id and the category, ignoring
@@ -22,7 +22,7 @@
 //
 // v2 (AIS-22, D-60):
 // * [FontCatalog.entries] describe every font the catalog knows: id, Flutter family, display
-//   name, category, scripts (from the generated table of dovo_editor_fonts, the same rule as
+//   name, category, scripts (from the generated table of dovo_render, the same rule as
 //   AIS-23's sfnt inspector), weights and the source (`bundled | imported | system`).
 // * [FontCatalog.fallbackChain] is the bundled chain of D-56/D-60: Inter, then Noto Sans Arabic,
 //   Hebrew, Devanagari, Bengali, Gurmukhi, Gujarati, Tamil, Telugu, Kannada, Malayalam, Sinhala
@@ -52,12 +52,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_editor_core/formats.dart' show FontScript;
 import 'package:dovo_editor_core/plan.dart' show contentFontsVersion;
 import 'package:dovo_editor_core/store.dart' show LibraryFont;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show FontResolver, TextLayoutEngine;
-import 'package:dovo_editor_fonts/dovo_editor_fonts.dart';
+import 'package:dovo_render/dovo_render.dart' show FontResolver, TextLayoutEngine;
+import 'package:dovo_render/fonts.dart';
 
 import 'font_library_controller.dart' show libraryFontCatalog;
 
-export 'package:dovo_editor_fonts/dovo_editor_fonts.dart'
+export 'package:dovo_render/fonts.dart'
     show
         ContentFontCategory,
         ContentFontFamily,
@@ -74,7 +74,7 @@ final Provider<FontCatalog> fontCatalogProvider = Provider<FontCatalog>(libraryF
 
 /// Where a catalog font comes from (AIS-22).
 enum FontSource {
-  /// Shipped in package:dovo_editor_fonts.
+  /// Shipped in package:dovo_render.
   bundled,
 
   /// Imported by the user into the font library (D-61).

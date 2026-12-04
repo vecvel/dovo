@@ -32,7 +32,7 @@ import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart'
     show CompositeCommand, DeleteItems, EditCommand, EditSession, ReplaceMedia, TrimEdge, TrimItem;
 import 'package:dovo_editor_core/store.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show MediaPickKind, MediaPickRequest, MediaPickSource;
+import 'package:dovo_render/dovo_render.dart' show MediaPickKind, MediaPickRequest, MediaPickSource;
 
 import '../../../app/editor_messages.dart' show EditorMessage, EditorMessages;
 import '../../../app/editor_providers.dart';

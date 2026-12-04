@@ -60,7 +60,7 @@ import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
 import 'package:dovo_editor_core/plan.dart' show ExportSettings;
 import 'package:dovo_editor_core/store.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show MediaPickKind;
+import 'package:dovo_render/dovo_render.dart' show MediaPickKind;
 import 'package:dovo_features/dovo_features.dart' show DovoHomeScreen;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoSwitchRow;
 import 'package:flutter/widgets.dart';

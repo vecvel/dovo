@@ -259,9 +259,8 @@ flutter:
 const editorPackages = <String>{
   'dovo_editor',
   'dovo_editor_core',
-  'dovo_editor_engine_api',
+  'dovo_render',
   'dovo_editor_engine',
-  'dovo_editor_fonts',
   'dovo_transcription',
   'dovo_whisper',
 };
@@ -479,8 +478,8 @@ final dependencyRules = <DependencyRule>[
   ),
   DependencyRule(
     '3',
-    'dovo_editor_engine_api',
-    "dovo_editor_engine_api depends only on flutter, meta, collection, dovo_editor_core and dovo_data's files barrel",
+    'dovo_render',
+    "dovo_render depends only on flutter, meta, collection, dovo_editor_core and dovo_data's files barrel",
     (repo, pkg, report) {
       const allowed = {'flutter', 'meta', 'collection', 'dovo_editor_core', 'dovo_data', 'dovo_files'};
       const forbidden = {'dovo_editor_engine', 'dovo_editor', 'dovo_transcription', 'dovo_features'};
@@ -503,9 +502,9 @@ final dependencyRules = <DependencyRule>[
   DependencyRule(
     '4',
     'dovo_editor_engine',
-    "dovo_editor_engine depends on dovo_editor_engine_api, dovo_editor_core and dovo_data's files barrel only (no dovo_editor, features, transcription)",
+    "dovo_editor_engine depends on dovo_render, dovo_editor_core and dovo_data's files barrel only (no dovo_editor, features, transcription)",
     (repo, pkg, report) {
-      const allowedDovo = {'dovo_editor_engine_api', 'dovo_editor_core', 'dovo_data', 'dovo_files'};
+      const allowedDovo = {'dovo_render', 'dovo_editor_core', 'dovo_data', 'dovo_files'};
       for (final file in pkg.dartFiles) {
         for (final uri in file.uris) {
           if (packageOf(uri) == 'dovo_files' && uri != filesBarrel) report(file.repoPath, 'imports `$uri`: use $filesBarrel');
@@ -579,7 +578,7 @@ final dependencyRules = <DependencyRule>[
     'dovo_transcription',
     'dovo_transcription never depends on the engine packages, dovo_editor or dovo_features; no widget code',
     (repo, pkg, report) {
-      const forbidden = {'dovo_editor_engine', 'dovo_editor_engine_api', 'dovo_editor', 'dovo_features'};
+      const forbidden = {'dovo_editor_engine', 'dovo_render', 'dovo_editor', 'dovo_features'};
       _forbidPackages(pkg, forbidden, report, why: 'transcription is independent of the engine and the UI');
       _forbidWidgetCode(pkg, report);
     },
@@ -653,7 +652,7 @@ final dependencyRules = <DependencyRule>[
       };
       const forbidden = {
         'dovo_editor_engine',
-        'dovo_editor_engine_api',
+        'dovo_render',
         'dovo_editor',
         'dovo_features',
         'dovo_secure_keys',
@@ -842,7 +841,7 @@ final dependencyRules = <DependencyRule>[
 /// The media packages by medium (ENGINE_TODO §7.2), with the folders of a merged package as the
 /// packages they were. A media package never uses another medium's package (rule X).
 const mediaGroups = <String, Set<String>>{
-  'video': {'dovo_editor', 'dovo_editor_engine_api', 'dovo_editor_engine', 'dovo_editor_fonts'},
+  'video': {'dovo_editor', 'dovo_editor_engine'},
   'photo': {'dovo_photo'},
   'documents': {'dovo_documents', 'dovo_documents_viewers', 'dovo_pdf'},
 };

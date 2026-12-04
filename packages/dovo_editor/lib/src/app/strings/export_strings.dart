@@ -8,7 +8,7 @@
 import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:dovo_editor_core/model.dart' show AspectRatio;
 import 'package:dovo_editor_core/plan.dart' show ExportContainer, ExportPresetId, ExportQuality, SideFileFormat, VideoCodec;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show BackgroundExportKind, ExportNotificationTexts, ExportPhase;
+import 'package:dovo_render/dovo_render.dart' show BackgroundExportKind, ExportNotificationTexts, ExportPhase;
 import 'package:dovo_features/storage.dart' show formatDataSize;
 
 /// Copy of the export sheet and its controller.

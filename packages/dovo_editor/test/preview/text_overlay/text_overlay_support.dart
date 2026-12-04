@@ -17,7 +17,7 @@ import 'package:dovo_editor_core/eval.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
 import 'package:dovo_editor_core/plan.dart' show SpriteRequest, SpriteSource, contentFontsVersion, spriteKeyOf;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
 
 const int us = microsPerSecond;
 

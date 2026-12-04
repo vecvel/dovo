@@ -11,8 +11,8 @@ import 'package:dovo_editor/src/editor/state/editor_state.dart' show EditorPhase
 import 'package:dovo_editor/src/app/editor_providers.dart';
 import 'package:dovo_editor/src/editor/state/plan_compiler_port.dart' show planCompilerPortProvider;
 import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show ExportInterrupted;
-import 'package:dovo_editor_engine_api/testing.dart';
+import 'package:dovo_render/dovo_render.dart' show ExportInterrupted;
+import 'package:dovo_render/testing.dart';
 
 import '../flows/tasks/tasks_rig.dart' show allOnline, rigAsset, rigClip, tasksProject, TaskIds;
 import '../support/support.dart';

@@ -44,7 +44,7 @@ import 'package:dovo_editor_core/formats.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_core/testing.dart' show MemoryStoreFs;
-import 'package:dovo_editor_engine_api/testing.dart' show FakeEditorEngine;
+import 'package:dovo_render/testing.dart' show FakeEditorEngine;
 import 'package:dovo_features/dovo_features.dart' show storageContributorsProvider;
 import 'package:dovo_ai/transcription_testing.dart' show FakeTranscriptionService;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
@@ -453,7 +453,7 @@ void main() {
       expect(matching, hasLength(1), reason: name);
       final text = matching.single.paragraphs.map((p) => p.text).join('\n');
       expect(text, contains('SIL Open Font License'), reason: name);
-      expect(File('packages/dovo_editor_fonts/noto/${f.dir}/OFL.txt').existsSync(), isTrue, reason: f.dir);
+      expect(File('packages/dovo_render/noto/${f.dir}/OFL.txt').existsSync(), isTrue, reason: f.dir);
     }
     // The curated content fonts stay listed as before.
     for (final f in contentFontFamilies.where((f) => f.isBundled)) {

@@ -10,7 +10,7 @@ import 'package:dovo_editor/src/app/editor_messages.dart';
 import 'package:dovo_editor/src/editor/state/editor_state.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' as ops;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart'
+import 'package:dovo_render/dovo_render.dart'
     show EngineErrorCode, EngineFailure, MediaAccessFailure, MediaAccessFailureKind;
 import 'package:dovo_ai/transcription.dart'
     show ModelDownloadFailure, ModelDownloadFailureKind, NoSpeechFailure, InferenceFailure, TranscriptionFailure;

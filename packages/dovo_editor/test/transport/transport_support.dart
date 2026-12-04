@@ -10,7 +10,7 @@ import 'dart:ui' show Size;
 import 'package:flutter/foundation.dart';
 import 'package:dovo_editor/src/editor/state/playhead_controller.dart';
 import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
 
 /// A ticker that fires when a test calls [tick].
 class ManualTicker implements PlayheadTicker {

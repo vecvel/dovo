@@ -35,7 +35,7 @@ import 'package:flutter/widgets.dart' show WidgetsBinding, WidgetsBindingObserve
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_editor_core/eval.dart' show ClipTimeMap;
 import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
 
 import '../../app/editor_providers.dart' show editorCapabilitiesProvider, editorEngineProvider, editorSessionProvider;
 import '../state/editor_session.dart' show EditorSession;

@@ -19,8 +19,8 @@ import 'package:dovo_editor/src/editor/state/editor_controller.dart';
 import 'package:dovo_editor/src/editor/state/editor_state.dart';
 import 'package:dovo_editor/src/editor/state/playhead_controller.dart';
 import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_engine_api/testing.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show EditorCapabilities;
+import 'package:dovo_render/testing.dart';
+import 'package:dovo_render/dovo_render.dart' show EditorCapabilities;
 
 import '../../inspector/inspector_rig.dart' show RegionFrame, RigTicker;
 import '../../support/support.dart';

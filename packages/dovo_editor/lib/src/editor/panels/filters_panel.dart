@@ -33,7 +33,7 @@ import 'package:dovo_editor_core/formats.dart' show CubeLut, LutFormatException,
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show EditSession, SetLook;
 import 'package:dovo_editor_core/store.dart' show ImportRejected, ImportedMedia, ManagedStore, MediaPoolService;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart'
+import 'package:dovo_render/dovo_render.dart'
     show LookSpec, MediaPickKind, MediaPickRequest, MediaPickSource, MediaPicker, PreviewSession;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 

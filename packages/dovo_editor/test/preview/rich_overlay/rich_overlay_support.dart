@@ -16,7 +16,7 @@ import 'package:dovo_editor_core/eval.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
 import 'package:dovo_editor_core/plan.dart' show SpriteRequest, SpriteSource, contentFontsVersion, cueSpriteRasterMarginOf, spriteKeyOf;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
 
 import '../text_overlay/text_overlay_support.dart';
 
@@ -34,11 +34,11 @@ bool _rich = false;
 Future<void> loadRichOverlayFonts() async {
   await loadFigtree();
   if (_rich) return;
-  final arabic = File('../dovo_editor_engine_api/test_fixtures/fonts/NotoNaskhArabic-Regular.ttf');
+  final arabic = File('../dovo_render/test_fixtures/fonts/NotoNaskhArabic-Regular.ttf');
   expect(arabic.existsSync(), isTrue, reason: 'the OFL Arabic test font is vendored with the engine API');
   await ui.loadFontFromList(arabic.readAsBytesSync(), fontFamily: arabicFamily);
-  final playfair = File('../dovo_editor_fonts/fonts/playfairdisplay/PlayfairDisplay-VF.ttf');
-  expect(playfair.existsSync(), isTrue, reason: 'Playfair Display is bundled in dovo_editor_fonts');
+  final playfair = File('../dovo_render/fonts/playfairdisplay/PlayfairDisplay-VF.ttf');
+  expect(playfair.existsSync(), isTrue, reason: 'Playfair Display is bundled in dovo_render');
   await ui.loadFontFromList(playfair.readAsBytesSync(), fontFamily: playfairFamily);
   _rich = true;
 }

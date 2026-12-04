@@ -14,8 +14,8 @@ import 'package:dovo_editor/src/editor/state/plan_compiler_port.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/plan.dart' show MapPlanAssetResolver, PlanAssetResolver;
 import 'package:dovo_editor_core/store.dart';
-import 'package:dovo_editor_engine_api/testing.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/testing.dart';
+import 'package:dovo_render/dovo_render.dart';
 
 /// A PlanSync that counts `schedule` calls.
 class CountingPlanSync extends PlanSync {

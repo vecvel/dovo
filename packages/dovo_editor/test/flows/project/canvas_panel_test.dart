@@ -15,7 +15,7 @@ import 'package:dovo_editor/src/editor/panels/canvas_panel.dart';
 import 'package:dovo_editor/src/editor/state/editor_state.dart' show SavePhase;
 import 'package:dovo_editor/src/editor/timeline/timeline_semantics.dart' show EditorAnnouncer;
 import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_engine_api/testing.dart' show fakeDefaultCapabilities;
+import 'package:dovo_render/testing.dart' show fakeDefaultCapabilities;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../support/support.dart';

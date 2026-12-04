@@ -18,7 +18,7 @@ import 'package:dovo_editor/src/editor/state/media_health_controller.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show CompositeCommand, DeleteItems, TrimItem;
 import 'package:dovo_editor_core/store.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show MediaPickKind, MediaPickSource;
+import 'package:dovo_render/dovo_render.dart' show MediaPickKind, MediaPickSource;
 
 import 'relink_support.dart';
 

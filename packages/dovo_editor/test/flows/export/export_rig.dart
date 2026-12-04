@@ -30,8 +30,8 @@ import 'package:dovo_editor_core/ops.dart';
 import 'package:dovo_editor_core/plan.dart';
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_core/testing.dart';
-import 'package:dovo_editor_engine_api/testing.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/testing.dart';
+import 'package:dovo_render/dovo_render.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../actions/action_test_support.dart';
@@ -39,7 +39,7 @@ import '../../state/state_support.dart' show TestClock, imageAsset, resolverFor;
 import '../../support/support.dart';
 
 export 'package:dovo_editor/src/app/export_output_sweeper.dart' show ExportOutputLeases;
-export 'package:dovo_editor_engine_api/testing.dart' show FakeEditorEngine, FakeExportJob;
+export 'package:dovo_render/testing.dart' show FakeEditorEngine, FakeExportJob;
 
 const int s = microsPerSecond;
 

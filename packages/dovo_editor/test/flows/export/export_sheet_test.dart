@@ -18,7 +18,7 @@ import 'package:dovo_editor/src/editor/flows/export/export_controller.dart';
 import 'package:dovo_editor/src/editor/state/editor_state.dart' show EditorTaskInfo, EditorTaskKind;
 import 'package:dovo_editor_core/model.dart' show MediaId;
 import 'package:dovo_editor_core/plan.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' hide MediaAccessFailure;
+import 'package:dovo_render/dovo_render.dart' hide MediaAccessFailure;
 
 import '../../actions/action_test_support.dart';
 import '../../support/support.dart';

@@ -12,7 +12,7 @@
 import Flutter
 import Foundation
 
-/// `EngineErrorCode` of dovo_editor_engine_api (ARCH §12.5). Raw values are the Dart enum names.
+/// `EngineErrorCode` of dovo_render (ARCH §12.5). Raw values are the Dart enum names.
 enum EngineErrorCode: String, CaseIterable {
     case mediaOffline
     case permissionDenied
