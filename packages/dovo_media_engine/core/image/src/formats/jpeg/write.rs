@@ -1061,17 +1061,22 @@ fn sos(out: &mut Vec<u8>, comps: &[Comp], ids: &[usize], ss: usize, se: usize, a
 }
 
 /// Symbols of a sequential scan recorded for later coding: each symbol as eight bits, then its
-/// extra bits, packed; and how often each symbol of each table came.
+/// extra bits, packed into pieces given back as they are coded; and how often each symbol of
+/// each table came.
 struct Recorder {
-    bytes: Vec<u8>,
+    pieces: Vec<Vec<u8>>,
+    piece: Vec<u8>,
     acc: u64,
     n: u32,
     counts: [[u32; 256]; 4],
 }
 
+/// Bytes of one piece of a recording (a whole number of 32-bit words).
+const PIECE: usize = 1 << 20;
+
 impl Recorder {
     fn new() -> Recorder {
-        Recorder { bytes: Vec::new(), acc: 0, n: 0, counts: [[0; 256]; 4] }
+        Recorder { pieces: Vec::new(), piece: Vec::with_capacity(PIECE), acc: 0, n: 0, counts: [[0; 256]; 4] }
     }
 
     #[inline(always)]
@@ -1080,21 +1085,26 @@ impl Recorder {
         self.n += n;
         if self.n >= 32 {
             self.n -= 32;
-            self.bytes.extend_from_slice(&((self.acc >> self.n) as u32).to_be_bytes());
+            self.piece.extend_from_slice(&((self.acc >> self.n) as u32).to_be_bytes());
+            if self.piece.len() == PIECE {
+                self.pieces.push(std::mem::replace(&mut self.piece, Vec::with_capacity(PIECE)));
+            }
         }
     }
 
     /// Codes the recorded symbols with `bw`'s tables, walking the blocks as the scan did.
     fn replay(mut self, comps: &[Comp], mcus_y: usize, bw: &mut BitWriter) {
-        // The bits held, padded out to whole bytes (and four spare for the reader).
+        // The bits held, padded out to whole bytes, and eight spare for the reader.
         let pad = (8 - self.n % 8) % 8;
-        self.put(0, pad);
+        self.acc <<= pad;
+        self.n += pad;
         while self.n > 0 {
             self.n -= 8;
-            self.bytes.push((self.acc >> self.n) as u8);
+            self.piece.push((self.acc >> self.n) as u8);
         }
-        self.bytes.extend_from_slice(&[0; 8]);
-        let mut r = Replay { bytes: &self.bytes, at: 0, acc: 0, n: 0 };
+        self.piece.extend_from_slice(&[0; 8]);
+        self.pieces.push(std::mem::take(&mut self.piece));
+        let mut r = Replay { pieces: std::mem::take(&mut self.pieces).into_iter(), piece: Vec::new(), at: 0, acc: 0, n: 0 };
         if comps.len() == 1 {
             let c = &comps[0];
             for _ in 0..c.hb {
@@ -1139,20 +1149,26 @@ impl Sink for Recorder {
     }
 }
 
-/// Reads recorded symbols back.
-struct Replay<'a> {
-    bytes: &'a [u8],
+/// Reads recorded symbols back, dropping each piece once read.
+struct Replay {
+    pieces: std::vec::IntoIter<Vec<u8>>,
+    piece: Vec<u8>,
     at: usize,
     acc: u64,
     n: u32,
 }
 
-impl Replay<'_> {
+impl Replay {
     #[inline(always)]
     fn take(&mut self, n: u32) -> u32 {
         if self.n < n {
-            // Four more bytes (the recording ends in eight spare ones).
-            let w = self.bytes.get(self.at..self.at + 4).map_or(0, |b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
+            // Four more bytes: whole pieces hold whole words, and the last ends in eight spare
+            // bytes.
+            if self.at >= self.piece.len() {
+                self.piece = self.pieces.next().unwrap_or_default();
+                self.at = 0;
+            }
+            let w = self.piece.get(self.at..self.at + 4).map_or(0, |b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
             self.acc = (self.acc << 32) | w as u64;
             self.at += 4;
             self.n += 32;
@@ -1289,5 +1305,25 @@ mod tests {
         e.push(&p.tile(0, 0, 61, 20).unwrap()).unwrap();
         assert!(e.push(&p.tile(0, 0, 61, 20).unwrap()).is_err());
         assert_eq!(e.finish(), Err(Error::Truncated));
+    }
+
+    #[test]
+    fn long_recordings_code_the_same_coefficients() {
+        // Noise at full quality records several pieces of symbols.
+        let mut x = 7u32;
+        let data = (0..1000 * 800 * 3)
+            .map(|_| {
+                x ^= x << 13;
+                x ^= x >> 17;
+                x ^= x << 5;
+                x as u8
+            })
+            .collect();
+        let p = Picture::from_u8(1000, 800, Format::new(Layout::Rgb, 8), data).unwrap();
+        let o = Options { quality: 100, subsampling: Subsampling::S444, ..Options::default() };
+        let optimised = write(&p.view(), &Metadata::default(), &o).unwrap();
+        let standard = write(&p.view(), &Metadata::default(), &Options { optimize: false, ..o }).unwrap();
+        assert!(optimised.len() > 2 * PIECE && optimised.len() < standard.len());
+        assert_eq!(read(&optimised, &Limits::DEFAULT).unwrap().picture, read(&standard, &Limits::DEFAULT).unwrap().picture);
     }
 }

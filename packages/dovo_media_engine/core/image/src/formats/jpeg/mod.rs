@@ -178,7 +178,12 @@ impl Scale {
         }
     }
 
-    /// The largest scale whose output is still at least `width × height` for a picture of
+    /// Samples a side of `full` samples becomes.
+    pub fn len(self, full: usize) -> usize {
+        decode::scaled_len(full, self.eighths())
+    }
+
+    /// The smallest scale whose output is still at least `width × height` for a picture of
     /// `full_width × full_height`.
     pub fn at_least(full_width: usize, full_height: usize, width: usize, height: usize) -> Scale {
         [Scale::Eighth, Scale::Quarter, Scale::Half]
