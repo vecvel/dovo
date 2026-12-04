@@ -656,6 +656,12 @@ impl<'a> Inflater<'a> {
             let (step, end) = fast_codes(&mut self.bits, lit, dist, &mut self.out, len, stop);
             self.out.truncate(end);
             self.total += (end - len) as u64;
+            // A match can run past the limit: what is past it is never handed out.
+            if checks.is_none() && self.total > self.limit {
+                let past = (self.total - self.limit) as usize;
+                self.out.truncate(end - past);
+                return Err(InflateError::TooLarge);
+            }
             match step {
                 Step::Stopped => {}
                 Step::End => return Ok(true),
@@ -801,6 +807,14 @@ mod tests {
         let mut inf = Inflater::new(&small, Framing::Raw, 50);
         let mut buf = vec![0u8; 200];
         assert_eq!(inf.read(&mut buf), Err(InflateError::TooLarge));
+        // A long match past the limit: the bytes up to it are handed out, no more.
+        let runs = super::super::deflate::deflate(&[b'a'; 300], 6);
+        for limit in [1, 10, 299] {
+            let mut inf = Inflater::new(&runs, Framing::Raw, limit);
+            let mut buf = [0u8; 400];
+            assert_eq!(inf.read(&mut buf), Ok(limit as usize));
+            assert_eq!(inf.read(&mut buf), Err(InflateError::TooLarge));
+        }
     }
 
     #[test]
