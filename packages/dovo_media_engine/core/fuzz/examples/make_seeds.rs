@@ -19,11 +19,10 @@ use dovo_av::types::{Packet, Track};
 use dovo_base::compress::deflate;
 use dovo_base::pixels::{Format, Layout, Picture};
 use dovo_core_fuzz::{
-    DECODER_TARGETS, ELEMENTARY_EXTS, IMAGE_TARGETS, OP_DTS, OP_KEYFRAME, READER_TARGETS, encode_header,
-    encode_packet, open_reader, takes_ext, variant_of,
+    DECODER_TARGETS, ELEMENTARY_EXTS, IMAGE_TARGETS, OP_DTS, OP_KEYFRAME, READER_TARGETS, encode_header, encode_packet, open_reader, takes_ext, variant_of,
 };
 use dovo_image::formats::detect::{self, ImageFormat};
-use dovo_image::formats::{bmp, ico, jpeg, png};
+use dovo_image::formats::{bmp, ico, jpeg, png, tiff};
 use dovo_image::metadata::{Metadata, Orientation, exif};
 
 /// Reader seeds: whole files up to this size, the head of larger ones.
@@ -66,12 +65,7 @@ fn main() {
     for (target, n) in counts {
         println!("{n:5}  {target}");
     }
-    let all: Vec<&str> = READER_TARGETS
-        .iter()
-        .copied()
-        .chain(DECODER_TARGETS.iter().map(|t| t.name))
-        .chain(IMAGE_TARGETS.iter().copied())
-        .collect();
+    let all: Vec<&str> = READER_TARGETS.iter().copied().chain(DECODER_TARGETS.iter().map(|t| t.name)).chain(IMAGE_TARGETS.iter().copied()).collect();
     let missing: Vec<&str> = all.into_iter().filter(|t| !out.counts.contains_key(*t)).collect();
     if !missing.is_empty() {
         println!("no seeds: {}", missing.join(" "));
@@ -120,9 +114,7 @@ impl Seeds {
         let ext_byte = ELEMENTARY_EXTS.iter().position(|e| *e == ext).unwrap_or(0) as u8;
         let mut decoded = false;
         for &target in READER_TARGETS {
-            let input = |data: &[u8]| -> Vec<u8> {
-                if takes_ext(target) { [&[ext_byte][..], data].concat() } else { data.to_vec() }
-            };
+            let input = |data: &[u8]| -> Vec<u8> { if takes_ext(target) { [&[ext_byte][..], data].concat() } else { data.to_vec() } };
             let full = input(bytes);
             let opened = catch_unwind(AssertUnwindSafe(|| {
                 let mut reader = open_reader(target, &full)?;
@@ -176,6 +168,10 @@ impl Seeds {
                 self.write("image_bmp", head);
                 bmp::info(bytes).ok().map(|i| i.metadata)
             }
+            Some(ImageFormat::Tiff) => {
+                self.write("image_tiff", head);
+                tiff::read(bytes, &dovo_base::pixels::Limits::DEFAULT).ok().map(|d| d.metadata)
+            }
             _ => None,
         };
         if let Some(m) = metadata {
@@ -185,8 +181,7 @@ impl Seeds {
         let pick = fnv(head) as u8;
         let level = pick % (deflate::BEST + 1);
         self.write("compress_deflate", &[&[pick][..], head].concat());
-        let (framing, stream) =
-            if pick & 1 != 0 { (0x80, deflate::deflate_zlib(head, level)) } else { (0, deflate::deflate(head, level)) };
+        let (framing, stream) = if pick & 1 != 0 { (0x80, deflate::deflate_zlib(head, level)) } else { (0, deflate::deflate(head, level)) };
         // A limit that holds the whole output (the target picks it by the low 3 bits).
         self.write("compress_inflate", &[&[framing | 5][..], &stream].concat());
     }
@@ -242,9 +237,7 @@ fn noise(len: usize, seed: u32) -> Vec<u8> {
 }
 
 fn sine16(frames: usize, channels: usize) -> Vec<i16> {
-    (0..frames * channels)
-        .map(|i| ((i / channels) as f64 * 0.07).sin().mul_add(12000.0, 0.0) as i16)
-        .collect()
+    (0..frames * channels).map(|i| ((i / channels) as f64 * 0.07).sin().mul_add(12000.0, 0.0) as i16).collect()
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -267,13 +260,11 @@ fn synth(out: &mut Seeds) {
     synth_images(out);
 
     // Decoders whose configuration lives only in the track: RealAudio headers and DTS-UHD.
-    let real = |four_cc: &str, interleaver: &str, rate: u16, channels: u16, frame: u16, sub: u16, config: &[u8]| {
-        Track {
-            codec_private: Some(real_audio_header(four_cc, interleaver, rate, channels, frame, sub, config)),
-            sample_rate: rate as f64,
-            channels: channels as i64,
-            ..Track::default()
-        }
+    let real = |four_cc: &str, interleaver: &str, rate: u16, channels: u16, frame: u16, sub: u16, config: &[u8]| Track {
+        codec_private: Some(real_audio_header(four_cc, interleaver, rate, channels, frame, sub, config)),
+        sample_rate: rate as f64,
+        channels: channels as i64,
+        ..Track::default()
     };
     let configs = [
         ("audio_ra144", "A_REAL/14_4", real("lpcJ", "Int0", 8000, 1, 20, 20, &[]), 20),
@@ -292,12 +283,7 @@ fn synth(out: &mut Seeds) {
             },
             512,
         ),
-        (
-            "audio_wmavoice",
-            "A_MS/ACM",
-            Track { codec_private: Some(wave_format(0x0a, 1, 16000, 640, &noise(46, 3))), ..Track::default() },
-            640,
-        ),
+        ("audio_wmavoice", "A_MS/ACM", Track { codec_private: Some(wave_format(0x0a, 1, 16000, 640, &noise(46, 3))), ..Track::default() }, 640),
         (
             "audio_opus",
             "A_OPUS",
@@ -374,6 +360,15 @@ fn synth_images(out: &mut Seeds) {
     let images: Vec<ico::Image> = icons.iter().map(|p| ico::Image { picture: p.view(), hotspot: (3, 4) }).collect();
     for (cursor, all_png) in [(false, false), (true, false), (false, true)] {
         out.add_image(&ico::write(&images, &ico::Options { cursor, all_png }).expect("ico"));
+    }
+    // TIFF: our writer's compressions and predictor, two pages, metadata in either byte order.
+    let be =
+        Metadata { icc: Some(noise(132, 3)), ..Metadata::default() }.with_exif(b"MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x03\0\0\0\0\0\0".to_vec());
+    let pages = [picture(Layout::Rgb, 8, 19, 11), picture(Layout::Gray, 16, 7, 5), picture(Layout::Cmyk, 8, 6, 6)];
+    for (i, compression) in [tiff::Compression::None, tiff::Compression::Lzw, tiff::Compression::Deflate].into_iter().enumerate() {
+        let options = tiff::Options { compression, predictor: i > 0, ..tiff::Options::default() };
+        let m = if i == 1 { &be } else { &meta };
+        out.add_image(&tiff::write(&[pages[i].view(), pages[(i + 1) % 3].view()], m, &options).expect("tiff"));
     }
     let palette = [[0u8, 0, 255, 0], [0, 255, 0, 0], [255, 0, 0, 0], [9, 9, 9, 0]].concat();
     // RLE8 and RLE4 with runs, literals, a delta and early ends of line; then bit fields.
@@ -539,11 +534,8 @@ fn dff(rate: u32, data: &[u8]) -> Vec<u8> {
 
 /// AMR storage: the magic, then frames with a mode byte and the mode's payload size.
 fn amr(wideband: bool) -> Vec<u8> {
-    let (magic, sizes): (&[u8], &[usize]) = if wideband {
-        (b"#!AMR-WB\n", &[17, 23, 32, 36, 40, 46, 50, 58, 60])
-    } else {
-        (b"#!AMR\n", &[12, 13, 15, 17, 19, 20, 26, 31])
-    };
+    let (magic, sizes): (&[u8], &[usize]) =
+        if wideband { (b"#!AMR-WB\n", &[17, 23, 32, 36, 40, 46, 50, 58, 60]) } else { (b"#!AMR\n", &[12, 13, 15, 17, 19, 20, 26, 31]) };
     let mut f = magic.to_vec();
     for i in 0..24usize {
         let mode = i % sizes.len();
@@ -557,9 +549,7 @@ fn amr(wideband: bool) -> Vec<u8> {
 }
 
 fn crc32(data: &[u8]) -> u32 {
-    !data.iter().fold(!0u32, |crc, &b| {
-        (0..8).fold(crc ^ b as u32, |c, _| if c & 1 != 0 { (c >> 1) ^ 0xedb8_8320 } else { c >> 1 })
-    })
+    !data.iter().fold(!0u32, |crc, &b| (0..8).fold(crc ^ b as u32, |c, _| if c & 1 != 0 { (c >> 1) ^ 0xedb8_8320 } else { c >> 1 }))
 }
 
 /// A TTA1 file: header, seek table, and frames of coded bytes.
@@ -574,12 +564,14 @@ fn tta() -> Vec<u8> {
     let crc = crc32(&f);
     f.extend_from_slice(&crc.to_le_bytes());
     // Frames are 256/245 seconds long: three frames here.
-    let frames: Vec<Vec<u8>> = (0..3).map(|i| {
-        let mut b = noise(600, 20 + i);
-        let crc = crc32(&b);
-        b.extend_from_slice(&crc.to_le_bytes());
-        b
-    }).collect();
+    let frames: Vec<Vec<u8>> = (0..3)
+        .map(|i| {
+            let mut b = noise(600, 20 + i);
+            let crc = crc32(&b);
+            b.extend_from_slice(&crc.to_le_bytes());
+            b
+        })
+        .collect();
     let mut table = Vec::new();
     for fr in &frames {
         table.extend_from_slice(&(fr.len() as u32).to_le_bytes());

@@ -137,7 +137,12 @@ impl Store for u16 {
 
 /// Parses up to the first scan and checks the picture's size: the parser, the scan and the info.
 fn start<'a>(data: &'a [u8], limits: &Limits) -> Result<(Parser<'a>, Scan, Info), Error> {
+    start_given(data, None, limits)
+}
+
+fn start_given<'a>(data: &'a [u8], given: Option<Convert>, limits: &Limits) -> Result<(Parser<'a>, Scan, Info), Error> {
     let mut p = Parser::new(data)?;
+    p.given = given;
     let scan = first_scan(&mut p)?;
     let info = info_of(&p)?;
     check_size(limits, info.width as usize, info.height as usize, info.format)?;
@@ -151,7 +156,24 @@ fn run<S: Store>(p: &mut Parser, scan: Scan, limits: &Limits, mut emit: impl FnM
 /// Decodes the picture. A damaged file gives what could be decoded, with `damage` set (the
 /// rest of the picture as the reference decoder fills it: flat gray where data is missing).
 pub fn read(data: &[u8], limits: &Limits) -> Result<Decoded, Error> {
-    let (mut p, scan, info) = start(data, limits)?;
+    read_given(data, None, limits)
+}
+
+/// Decodes a JPEG stream kept inside another format, whose colour model that format gives
+/// (`Gray`, `YCbCr` turned to RGB, `Rgb` or `Cmyk` as stored) instead of the stream's markers.
+pub(crate) fn read_embedded(data: &[u8], colour: ColourModel, limits: &Limits) -> Result<Decoded, Error> {
+    let given = match colour {
+        ColourModel::Gray => Convert::Gray,
+        ColourModel::YCbCr => Convert::YccToRgb,
+        ColourModel::Rgb => Convert::Rgb,
+        ColourModel::Cmyk => Convert::Cmyk,
+        ColourModel::Ycck => Convert::YcckToCmyk,
+    };
+    read_given(data, Some(given), limits)
+}
+
+fn read_given(data: &[u8], given: Option<Convert>, limits: &Limits) -> Result<Decoded, Error> {
+    let (mut p, scan, info) = start_given(data, given, limits)?;
     let mut picture = Picture::new(info.width as usize, info.height as usize, info.format, limits)?;
     let damage = if info.precision == 8 {
         run::<u8>(&mut p, scan, limits, |y, row| {

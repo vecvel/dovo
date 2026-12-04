@@ -5,6 +5,9 @@
 //! directories or tags left out: every offset is recomputed. Offsets inside maker notes can't be
 //! (their layout is the camera maker's), which is one more reason [`without_location`] leaves
 //! maker notes out.
+//!
+//! A TIFF file keeps the same tags in each page's own directory: [`from_tiff`] gathers a page's
+//! descriptive tags into a block, and [`into_tiff`] gives a block's tags back for a page.
 
 const ORIENTATION: u16 = 0x0112;
 const EXIF_IFD: u16 = 0x8769;
@@ -17,6 +20,11 @@ const THUMB_LENGTH: u16 = 0x0202;
 const UNFOLLOWED_OFFSETS: [u16; 5] = [0x0111, 0x0117, 0x0144, 0x0145, 0x014A];
 /// Directories followed, at most (a damaged block can't make reading loop).
 const MAX_IFDS: usize = 16;
+/// The tags of a TIFF page's directory that describe the picture rather than lay out its pixels:
+/// what an EXIF block's main directory holds (names, camera, time, resolution, the EXIF and GPS
+/// directories, rating and the Windows XP fields).
+const DESCRIPTIVE: [u16; 23] =
+    [269, 270, 271, 272, ORIENTATION, 282, 283, 285, 296, 305, 306, 315, 316, 33432, EXIF_IFD, GPS_IFD, 0x4746, 0x4749, 0x9C9B, 0x9C9C, 0x9C9D, 0x9C9E, 0x9C9F];
 const MAX_ENTRIES: usize = 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -47,7 +55,7 @@ fn type_size(kind: u16) -> Option<usize> {
         1 | 2 | 6 | 7 => 1,
         3 | 8 => 2,
         4 | 9 | 11 | 13 => 4,
-        5 | 10 | 12 => 8,
+        5 | 10 | 12 | 16..=18 => 8,
         _ => return None,
     })
 }
@@ -55,6 +63,8 @@ fn type_size(kind: u16) -> Option<usize> {
 struct Reader<'a> {
     b: &'a [u8],
     be: bool,
+    /// BigTIFF layout: 8-byte counts and offsets, 20-byte entries.
+    big: bool,
     ifds: usize,
 }
 
@@ -70,34 +80,49 @@ impl Reader<'_> {
         Some(if self.be { u32::from_be_bytes(a) } else { u32::from_le_bytes(a) })
     }
 
+    fn u64(&self, at: usize) -> Option<u64> {
+        let a: [u8; 8] = self.b.get(at..at + 8)?.try_into().ok()?;
+        Some(if self.be { u64::from_be_bytes(a) } else { u64::from_le_bytes(a) })
+    }
+
+    /// A count or offset: 8 bytes in BigTIFF, else 4.
+    fn word(&self, at: usize) -> Option<usize> {
+        if self.big { usize::try_from(self.u64(at)?).ok() } else { Some(self.u32(at)? as usize) }
+    }
+
     /// The directory at `at` and the offset of the next one (0 for none).
     fn ifd(&mut self, at: usize, depth: usize) -> Option<(Ifd, u32)> {
         self.ifds += 1;
         if self.ifds > MAX_IFDS || depth > 3 {
             return None;
         }
-        let count = self.u16(at)? as usize;
+        let (count, first, size, inline) = if self.big { (self.word(at)?, at + 8, 20, 8) } else { (self.u16(at)? as usize, at + 2, 12, 4) };
         if count > MAX_ENTRIES {
             return None;
         }
         let mut ifd = Ifd::default();
         for i in 0..count {
-            let e = at + 2 + 12 * i;
+            let e = first + size * i;
             let tag = self.u16(e)?;
             let kind = self.u16(e + 2)?;
-            let n = self.u32(e + 4)?;
+            let n = u32::try_from(self.word(e + 4)?).ok()?;
+            let value = e + size - inline;
             let Some(size) = type_size(kind) else { continue };
             let len = (n as usize).checked_mul(size)?;
             if matches!(tag, EXIF_IFD | GPS_IFD | INTEROP_IFD) {
-                let off = self.u32(e + 8)? as usize;
+                let off = if matches!(kind, 16..=18) { usize::try_from(self.u64(value)?).ok()? } else { self.u32(value)? as usize };
                 let Some((sub, _)) = self.ifd(off, depth + 1) else { continue };
                 ifd.entries.push(Entry { tag, kind: 4, count: 1, data: Vec::new(), sub: Some(Box::new(sub)) });
                 continue;
             }
-            let data = if len <= 4 {
-                self.b.get(e + 8..e + 8 + len)?.to_vec()
+            if matches!(kind, 16..=18) {
+                // 8-byte integers exist only in BigTIFF; a block is written in classic layout.
+                continue;
+            }
+            let data = if len <= inline {
+                self.b.get(value..value + len)?.to_vec()
             } else {
-                let off = self.u32(e + 8)? as usize;
+                let off = self.word(value)?;
                 match self.b.get(off..off.checked_add(len)?) {
                     Some(d) => d.to_vec(),
                     // A value past the end: skip the tag, keep the rest.
@@ -106,7 +131,7 @@ impl Reader<'_> {
             };
             ifd.entries.push(Entry { tag, kind, count: n, data, sub: None });
         }
-        let next = self.u32(at + 2 + 12 * count).unwrap_or(0);
+        let next = self.word(first + size * count).unwrap_or(0) as u32;
         Some((ifd, next))
     }
 }
@@ -117,7 +142,7 @@ fn parse(b: &[u8]) -> Option<Block> {
         b"MM" => true,
         _ => return None,
     };
-    let mut r = Reader { b, be, ifds: 0 };
+    let mut r = Reader { b, be, big: false, ifds: 0 };
     if r.u16(2)? != 42 {
         return None;
     }
@@ -151,6 +176,8 @@ fn entry_u32(e: &Entry, be: bool) -> Option<u32> {
 struct Writer {
     out: Vec<u8>,
     be: bool,
+    /// Where `out` will start in the file (offsets written are from the file's start).
+    base: u32,
 }
 
 impl Writer {
@@ -201,22 +228,26 @@ impl Writer {
             let at = if let Some(sub) = &e.sub {
                 self.ifd(sub, None).0
             } else if e.tag == THUMB_OFFSET {
-                let at = self.out.len() as u32;
+                let at = self.offset();
                 self.out.extend_from_slice(thumb_jpeg.unwrap_or(&[]));
                 at
             } else {
-                let at = self.out.len() as u32;
+                let at = self.offset();
                 self.out.extend_from_slice(&e.data);
                 at
             };
             self.put_u32(slot, at);
         }
-        (start as u32, next_slot)
+        (self.base + start as u32, next_slot)
+    }
+
+    fn offset(&self) -> u32 {
+        self.base + self.out.len() as u32
     }
 }
 
 fn write(block: &Block) -> Vec<u8> {
-    let mut w = Writer { out: Vec::new(), be: block.big_endian };
+    let mut w = Writer { out: Vec::new(), be: block.big_endian, base: 0 };
     w.out.extend_from_slice(if block.big_endian { b"MM" } else { b"II" });
     w.u16(42);
     w.u32(8);
@@ -283,6 +314,52 @@ pub fn only_orientation(o: super::Orientation) -> Vec<u8> {
     let mut block = Block { big_endian: false, main: Ifd::default(), thumbnail: None };
     set_orientation(&mut block, o);
     write(&block)
+}
+
+/// The descriptive tags of the TIFF page whose directory is at `ifd` (orientation, names, camera,
+/// time, resolution, the EXIF and GPS directories) as a block in the file's byte order; None when
+/// it has none but the resolution.
+pub(crate) fn from_tiff(file: &[u8], big_endian: bool, bigtiff: bool, ifd: usize) -> Option<Vec<u8>> {
+    let mut r = Reader { b: file, be: big_endian, big: bigtiff, ifds: 0 };
+    let (mut main, _) = r.ifd(ifd, 0)?;
+    main.entries.retain(|e| DESCRIPTIVE.contains(&e.tag));
+    // The resolution alone (most writers give one) is no reason for a block.
+    let only_resolution = main.entries.iter().all(|e| matches!(e.tag, 282 | 283 | 296));
+    (!only_resolution).then(|| write(&Block { big_endian, main, thumbnail: None }))
+}
+
+/// A tag of a TIFF page's directory, its value in the block's byte order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct TiffTag {
+    pub tag: u16,
+    pub kind: u16,
+    pub count: u32,
+    pub data: Vec<u8>,
+}
+
+/// The block's descriptive tags for a TIFF page's directory (orientation left out: the page
+/// writes its own), the block's byte order, and the EXIF and GPS directories they point to,
+/// laid out to be placed at offset `base` of the file (pointers already set). The file must be
+/// written in the block's byte order. None when the block can't be read.
+pub(crate) fn into_tiff(exif: &[u8], base: u32) -> Option<(bool, Vec<TiffTag>, Vec<u8>)> {
+    let block = parse(exif)?;
+    let be = block.big_endian;
+    let mut w = Writer { out: Vec::new(), be, base };
+    let mut tags = Vec::new();
+    for e in &block.main.entries {
+        if !DESCRIPTIVE.contains(&e.tag) || e.tag == ORIENTATION {
+            continue;
+        }
+        if let Some(sub) = &e.sub {
+            let mut sub = (**sub).clone();
+            retain(&mut sub, &|_| true);
+            let at = w.ifd(&sub, None).0;
+            tags.push(TiffTag { tag: e.tag, kind: 4, count: 1, data: if be { at.to_be_bytes() } else { at.to_le_bytes() }.to_vec() });
+        } else {
+            tags.push(TiffTag { tag: e.tag, kind: e.kind, count: e.count, data: e.data.clone() });
+        }
+    }
+    Some((be, tags, w.out))
 }
 
 /// Whether the block holds a GPS directory.

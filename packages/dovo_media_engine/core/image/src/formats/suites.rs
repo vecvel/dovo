@@ -99,6 +99,36 @@ fn conformance_bmp_suite() {
     assert!(failures.is_empty(), "{} failures: {failures:#?}", failures.len());
 }
 
+/// The reference reads 4x4-subsampled Y'CbCr through rows of a whole number of bytes: with 25
+/// blocks of 18 bytes for 4 rows, a row is 112.5 bytes, rounded down, so each 16-row strip is read
+/// 8 bytes short and the last block of each strip loses its last Y samples and both chroma
+/// samples (it comes out green). True when that block is the only difference.
+fn s44_short_strips(ours: &Pam, reference: &Pam) -> bool {
+    let w = ours.width;
+    (0..ours.samples.len()).filter(|&i| ours.samples[i] != reference.samples[i]).all(|i| {
+        let (x, y) = (i / 3 % w, i / 3 / w);
+        x >= w / 4 * 4 && (y % 16 >= 12 || y >= ours.height / 4 * 4)
+    })
+}
+
+/// Whether each JPEG chunk of the page decodes here exactly as the reference JPEG library's
+/// plain-C build gives it (its SIMD build, which the TIFF reference uses, decodes some damaged
+/// data differently).
+fn jpeg_plain_c(env: &crate::conformance::Env, data: &[u8], page: &crate::formats::tiff::Page) -> bool {
+    use crate::formats::jpeg::{self, ColourModel};
+    let colour = if page.photometric == 6 { ColourModel::YCbCr } else { ColourModel::Rgb };
+    let streams = crate::formats::tiff::jpeg_streams(data, page);
+    !streams.is_empty()
+        && streams.iter().enumerate().all(|(i, s)| {
+            let path = std::env::temp_dir().join(format!("dovo-tiff-jpeg-{}-{i}.jpg", std::process::id()));
+            std::fs::write(&path, s).unwrap();
+            let want = crate::conformance::oracle_pam(env, "jpeg_dump_nosimd", &[], &path);
+            let _ = std::fs::remove_file(&path);
+            let ours = jpeg::read_embedded(s, colour, &Limits::DEFAULT).ok().map(|d| crate::conformance::pam(&d.picture.view()));
+            want.is_some() && want == ours
+        })
+}
+
 #[test]
 #[ignore]
 fn conformance_bmp_generated() {
@@ -193,5 +223,287 @@ fn conformance_ico() {
         }
     }
     eprintln!("ICO/CUR: {n} entries identical to the reference renderings");
+    assert!(failures.is_empty(), "{} failures: {failures:#?}", failures.len());
+}
+
+/// One picture of a PAM file (several may follow each other), samples widened to 16 bits.
+#[derive(Debug, PartialEq, Eq)]
+struct Pam {
+    width: usize,
+    height: usize,
+    tuple: String,
+    maxval: u32,
+    samples: Vec<u16>,
+}
+
+/// The pictures of concatenated PAM files.
+fn pams(mut b: &[u8]) -> Vec<Pam> {
+    let mut out = Vec::new();
+    while !b.is_empty() {
+        let end = b.windows(7).position(|w| w == b"ENDHDR\n").expect("PAM header") + 7;
+        let head = std::str::from_utf8(&b[..end]).unwrap();
+        let field = |k: &str| head.lines().find_map(|l| l.strip_prefix(k).map(|v| v.trim().to_string())).unwrap();
+        let (width, height, depth): (usize, usize, usize) =
+            (field("WIDTH ").parse().unwrap(), field("HEIGHT ").parse().unwrap(), field("DEPTH ").parse().unwrap());
+        let maxval: u32 = field("MAXVAL ").parse().unwrap();
+        let n = width * height * depth;
+        let body = &b[end..];
+        let samples = if maxval > 255 {
+            body[..2 * n].as_chunks::<2>().0.iter().map(|&c| u16::from_be_bytes(c)).collect()
+        } else {
+            body[..n].iter().map(|&v| v as u16).collect()
+        };
+        out.push(Pam { width, height, tuple: field("TUPLTYPE "), maxval, samples });
+        b = &body[if maxval > 255 { 2 * n } else { n }..];
+    }
+    out
+}
+
+/// Our picture as the TIFF reference tool writes it. Palette pages come out 8-bit here when the
+/// colour map allows it; the tool always gives them 16-bit (each 8-bit value times 257).
+fn tiff_pam(p: &dovo_base::pixels::PictureRef<'_>, wide: bool) -> Pam {
+    let mut pam = pams(&crate::conformance::pam(p)).remove(0);
+    if wide && pam.maxval == 255 {
+        pam.maxval = 65535;
+        pam.samples.iter_mut().for_each(|v| *v *= 257);
+    }
+    pam
+}
+
+#[test]
+#[ignore]
+fn conformance_tiff() {
+    use crate::formats::tiff;
+    let env = env();
+    let mut paths = crate::conformance::files(&env.suites.join("tiff-gen"), &["tif"]);
+    paths.extend(crate::conformance::files(&env.suites.join("tiff-pics/libtiffpic"), &["tif"]));
+    paths.extend(crate::conformance::files(&env.suites.join("tiff-pics/libtiffpic/depth"), &["tif"]));
+    let damaged = crate::conformance::files(&env.suites.join("tiff-damaged"), &["tif"]);
+    let n_good = paths.len();
+    paths.extend(damaged);
+    let (mut pages_identical, mut files_identical, mut rejected, mut damaged_same) = (0, 0, 0, 0);
+    let (mut unsupported, mut failures, mut known) = (Vec::new(), Vec::new(), Vec::new());
+    let out = std::env::temp_dir().join(format!("dovo-tiff-{}.pam", std::process::id()));
+    let txt = out.with_extension("pam.txt");
+    for (i, path) in paths.iter().enumerate() {
+        let name = path.strip_prefix(&env.suites).unwrap().display().to_string();
+        let data = std::fs::read(path).unwrap();
+        let _ = std::fs::remove_file(&out);
+        let _ = std::fs::remove_file(&txt);
+        let status = std::process::Command::new(env.oracles.join("tiff_tool")).arg("decode").arg(path).arg(&out).status().unwrap();
+        let code = status.code().unwrap_or(-1);
+        let want = pams(&std::fs::read(&out).unwrap_or_default());
+        let lines: Vec<Vec<u64>> =
+            std::fs::read_to_string(&txt).unwrap_or_default().lines().map(|l| l.split_whitespace().map(|v| v.parse().unwrap()).collect()).collect();
+        let info = tiff::info(&data);
+        let mut file_ok = code == 0;
+        for (n, line) in lines.iter().enumerate() {
+            let page_written = n < want.len();
+            let ours = info.as_ref().ok().and_then(|i| i.pages.get(n));
+            let Some(page) = ours else {
+                if page_written {
+                    failures.push(format!("{name} page {n}: not found ({:?})", info.as_ref().err()));
+                }
+                file_ok = false;
+                continue;
+            };
+            let stored = [page.width as u64, page.height as u64, page.samples as u64, page.bits as u64, page.sample_format as u64, page.photometric as u64];
+            if stored[..] != line[..6] {
+                failures.push(format!("{name} page {n}: fields {stored:?}, the reference {line:?}"));
+            }
+            let decoded = tiff::read_page(&data, n, &Limits::DEFAULT);
+            if !page_written {
+                // The reference rejects the page (exit 1) or doesn't convert its kind (exit 3).
+                match (&decoded, code) {
+                    (Err(Error::Unsupported(why)), 3) => unsupported.push(format!("{name}: {why}")),
+                    (Ok(d), 1) if d.damage.is_some() => {}
+                    (Err(_), 1) => {}
+                    (Ok(d), _) if d.damage.is_none() && code == 1 && i >= n_good => {
+                        failures.push(format!("{name} page {n}: read without damage, the reference rejects it"))
+                    }
+                    (other, _) => failures.push(format!("{name} page {n}: exit {code}, ours {:?}", other.as_ref().map(|d| d.damage))),
+                }
+                continue;
+            }
+            let alpha = match page.alpha {
+                Some(dovo_base::pixels::Alpha::Premultiplied) => 1,
+                Some(dovo_base::pixels::Alpha::Straight) => 2,
+                None => 0,
+            };
+            if (alpha, page.orientation as u64) != (line[6], line[7].clamp(1, 8)) {
+                failures.push(format!("{name} page {n}: alpha/orientation {alpha} {:?}, the reference {line:?}", page.orientation));
+            }
+            match decoded {
+                Ok(d) => {
+                    let got = tiff_pam(&d.picture.view(), want[n].maxval > 255);
+                    if got != want[n] && name.ends_with("k03-ycbcr-s44.tif") && s44_short_strips(&got, &want[n]) {
+                        known.push(format!("{name}: the reference's last block of each strip"));
+                        continue;
+                    }
+                    if got != want[n] && page.compression == 7 && jpeg_plain_c(&env, &data, page) {
+                        known.push(format!("{name}: identical to the reference JPEG library's plain-C path"));
+                        continue;
+                    }
+                    if got != want[n] {
+                        let at = got.samples.iter().zip(&want[n].samples).position(|(a, b)| a != b);
+                        failures.push(format!(
+                            "{name} page {n}: {}x{} {} max {} vs {}x{} {} max {}, first difference at sample {at:?}",
+                            got.width, got.height, got.tuple, got.maxval, want[n].width, want[n].height, want[n].tuple, want[n].maxval
+                        ));
+                        file_ok = false;
+                        continue;
+                    }
+                    if d.damage.is_some() {
+                        damaged_same += 1;
+                        file_ok = false;
+                    } else {
+                        pages_identical += 1;
+                    }
+                }
+                Err(Error::Unsupported(why)) => {
+                    unsupported.push(format!("{name}: {why}"));
+                    file_ok = false;
+                }
+                Err(e) => {
+                    failures.push(format!("{name} page {n}: {e:?}"));
+                    file_ok = false;
+                }
+            }
+        }
+        if code != 0 {
+            rejected += 1;
+        }
+        if lines.is_empty() && info.as_ref().is_ok_and(|i| i.pages.iter().any(|p| p.format.is_ok())) && i < n_good {
+            failures.push(format!("{name}: the reference reads no page"));
+        }
+        if file_ok {
+            files_identical += 1;
+            // The main page in bands of 7 rows is the same picture.
+            let main = tiff::read(&data, &Limits::DEFAULT).unwrap();
+            let joined = crate::conformance::joined_bands(main.picture.width, main.picture.height, |f| {
+                tiff::read_bands(&data, &Limits::DEFAULT, 7, f).unwrap();
+            })
+            .unwrap();
+            if joined != main.picture {
+                failures.push(format!("{name}: bands differ"));
+            }
+        }
+    }
+    let _ = std::fs::remove_file(&out);
+    let _ = std::fs::remove_file(&txt);
+    // Metadata: the profile, packet and tags as the generator wrote them, kept through our writer.
+    let data = std::fs::read(env.suites.join("tiff-gen/k03-meta-icc-xmp-exif.tif")).unwrap();
+    let d = tiff::read(&data, &Limits::DEFAULT).unwrap();
+    let m = &d.metadata;
+    let icc = m.icc.as_ref().expect("profile");
+    assert_eq!((icc.len(), u32::from_be_bytes([icc[0], icc[1], icc[2], icc[3]]) as usize, &icc[36..40]), (3144, 3144, &b"acsp"[..]));
+    assert!(m.xmp.as_ref().expect("packet").starts_with(b"<?xpacket begin="));
+    let exif = m.exif.as_ref().expect("tags");
+    let has = |b: &[u8], what: &[u8]| b.windows(what.len()).filter(|w| *w == what).count();
+    assert_eq!((has(exif, b"2026:12:04 12:00:00"), has(exif, b"generated test picture"), has(exif, b"0232")), (2, 1, 1), "EXIF tags");
+    let again = tiff::read(&tiff::write(&[d.picture.view()], m, &tiff::Options::default()).unwrap(), &Limits::DEFAULT).unwrap();
+    assert_eq!((&again.metadata.icc, &again.metadata.xmp), (&m.icc, &m.xmp));
+    let exif2 = again.metadata.exif.unwrap();
+    assert_eq!((has(&exif2, b"2026:12:04 12:00:00"), has(&exif2, b"generated test picture"), has(&exif2, b"0232")), (2, 1, 1), "EXIF tags written back");
+    assert_eq!(again.picture, d.picture);
+    eprintln!(
+        "TIFF conformance: {} files, {files_identical} identical in every page ({pages_identical} pages), {damaged_same} damaged pages identical as far as the reference goes, {rejected} rejected or partly rejected by the reference",
+        paths.len()
+    );
+    for k in &known {
+        eprintln!("  known reference difference: {k}");
+    }
+    for u in &unsupported {
+        eprintln!("  unsupported: {u}");
+    }
+    assert!(failures.is_empty(), "{} failures: {failures:#?}", failures.len());
+}
+
+/// Pictures for the writer runs: Kodak pictures as gray, RGB and RGBA at 8 and 16 bits.
+fn writer_pictures(env: &crate::conformance::Env) -> Vec<(String, dovo_base::pixels::Picture)> {
+    use dovo_base::pixels::{Format, Layout, Picture};
+    let mut out = Vec::new();
+    for k in ["kodim01", "kodim05", "kodim13", "kodim23"] {
+        let d = png::read(&std::fs::read(env.suites.join(format!("kodak/{k}.png"))).unwrap(), &Limits::DEFAULT).unwrap();
+        let src = d.picture.plane_u8(0).unwrap();
+        let (w, h) = (d.picture.width, d.picture.height);
+        let rgb: Vec<u8> = (0..h).flat_map(|y| src.row(y)[..w * 3].to_vec()).collect();
+        let px = |x: usize, y: usize, c: usize| rgb[(y * w + x) * 3 + c];
+        for (layout, bits) in [(Layout::Gray, 8), (Layout::Rgb, 8), (Layout::Rgba, 8), (Layout::Gray, 16), (Layout::Rgb, 16), (Layout::Rgba, 16)] {
+            let ch = layout.channels();
+            // 16-bit: the 8-bit value widened, plus a little fine detail the 8-bit one hasn't.
+            let sample = |x: usize, y: usize, c: usize| -> u16 {
+                let v = match (layout, c) {
+                    (Layout::Gray, _) => ((px(x, y, 0) as u32 * 77 + px(x, y, 1) as u32 * 150 + px(x, y, 2) as u32 * 29) >> 8) as u8,
+                    (_, 3) => px(x, y, 1) ^ px(x, y, 2),
+                    _ => px(x, y, c),
+                };
+                if bits == 8 { v as u16 } else { (v as u16 * 257) ^ ((x * 7 + y * 3 + c) % 61) as u16 }
+            };
+            let samples: Vec<u16> = (0..h).flat_map(|y| (0..w).flat_map(move |x| (0..ch).map(move |c| (x, y, c)))).map(|(x, y, c)| sample(x, y, c)).collect();
+            let f = Format::new(layout, bits);
+            let p =
+                if bits == 8 { Picture::from_u8(w, h, f, samples.iter().map(|&v| v as u8).collect()) } else { Picture::from_u16(w, h, f, samples) }.unwrap();
+            out.push((format!("{k}-{layout:?}{bits}"), p));
+        }
+    }
+    out
+}
+
+/// Our TIFF writer against the reference library: every file we write reads back there exactly,
+/// every file it writes reads here exactly, and the sizes side by side.
+#[test]
+#[ignore]
+fn conformance_tiff_writer() {
+    use crate::formats::tiff::{self, Compression, Options};
+    let env = env();
+    let dir = std::env::temp_dir().join(format!("dovo-tiff-writer-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut failures = Vec::new();
+    let modes = [
+        ("none", Compression::None, false),
+        ("lzw", Compression::Lzw, false),
+        ("lzw-pred", Compression::Lzw, true),
+        ("deflate", Compression::Deflate, false),
+        ("deflate-pred", Compression::Deflate, true),
+    ];
+    let mut sizes = vec![(0usize, 0usize); modes.len()];
+    let mut n = 0;
+    for (name, p) in writer_pictures(&env) {
+        let source = crate::conformance::pam(&p.view());
+        let pam_path = dir.join("in.pam");
+        std::fs::write(&pam_path, &source).unwrap();
+        for (m, &(mode, compression, predictor)) in modes.iter().enumerate() {
+            // Ours, read by the reference.
+            let ours = tiff::write(&[p.view()], &crate::metadata::Metadata::default(), &Options { compression, predictor, ..Options::default() }).unwrap();
+            let ours_path = dir.join("ours.tif");
+            std::fs::write(&ours_path, &ours).unwrap();
+            match crate::conformance::oracle_pam(&env, "tiff_tool", &["decode"], &ours_path) {
+                Some(back) if back == source => {}
+                other => failures.push(format!(
+                    "{name} {mode}: the reference reads ours {}",
+                    other.map_or("as damaged".into(), |b| crate::conformance::first_difference(&b, &source))
+                )),
+            }
+            // Theirs, read by us.
+            let theirs_path = dir.join("theirs.tif");
+            let status =
+                std::process::Command::new(env.oracles.join("tiff_tool")).args(["encode"]).arg(&pam_path).arg(&theirs_path).arg(mode).output().unwrap();
+            assert!(status.status.success(), "{name} {mode}: reference encode");
+            let theirs = std::fs::read(&theirs_path).unwrap();
+            match tiff::read(&theirs, &Limits::DEFAULT) {
+                Ok(d) if d.damage.is_none() && d.picture == p => {}
+                other => failures.push(format!("{name} {mode}: ours reads the reference's file as {:?}", other.map(|d| (d.damage, d.picture == p)))),
+            }
+            sizes[m].0 += ours.len();
+            sizes[m].1 += theirs.len();
+        }
+        n += 1;
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    eprintln!("TIFF writer: {n} pictures, each mode read back exactly both ways; total sizes (ours / reference):");
+    for ((mode, _, _), (a, b)) in modes.iter().zip(&sizes) {
+        eprintln!("  {mode:13} {a:>10} / {b:>10} ({:+.1} %)", (*a as f64 / *b as f64 - 1.0) * 100.0);
+    }
     assert!(failures.is_empty(), "{} failures: {failures:#?}", failures.len());
 }

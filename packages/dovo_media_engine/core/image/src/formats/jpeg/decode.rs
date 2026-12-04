@@ -529,6 +529,14 @@ impl<S: Sample> Output<S> {
 /// The colour conversion the reference decoder chooses by default for the file.
 pub fn convert_for(p: &Parser, frame: &Frame) -> Result<Convert, Error> {
     let ids: Vec<u8> = frame.comps.iter().map(|c| c.id).collect();
+    if let Some(c) = p.given {
+        let n = match c {
+            Convert::Gray => 1,
+            Convert::YccToRgb | Convert::Rgb => 3,
+            Convert::Cmyk | Convert::YcckToCmyk => 4,
+        };
+        return if frame.comps.len() == n { Ok(c) } else { Err(Error::Invalid("component count differs from the container's")) };
+    }
     Ok(match frame.comps.len() {
         1 => Convert::Gray,
         3 if p.jfif => Convert::YccToRgb,

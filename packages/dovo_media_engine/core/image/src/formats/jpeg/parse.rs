@@ -3,6 +3,7 @@
 //! then goes on from wherever the scan's data ended.
 
 use super::arith::Conditioning;
+use super::colour::Convert;
 use super::huffman::next_marker;
 use super::tables::{HuffmanSpec, ZIGZAG};
 use crate::formats::Error;
@@ -104,6 +105,9 @@ pub struct Parser<'a> {
     pub jfif: bool,
     /// The Adobe segment's colour transform.
     pub adobe: Option<u8>,
+    /// The colour conversion a container gives (a TIFF's photometric interpretation), used
+    /// instead of guessing from the markers.
+    pub given: Option<Convert>,
     pub exif: Option<&'a [u8]>,
     pub xmp: Option<&'a [u8]>,
     /// ICC profile pieces: sequence number, count, bytes.
@@ -131,6 +135,7 @@ impl<'a> Parser<'a> {
             frame: None,
             jfif: false,
             adobe: None,
+            given: None,
             exif: None,
             xmp: None,
             icc: Vec::new(),

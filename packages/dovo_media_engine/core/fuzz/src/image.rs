@@ -9,6 +9,10 @@
 //!   picks) and must read back with the same pixels.
 //! - `image_ico`: each input is a file; every entry of the directory (up to 16) is read; small
 //!   undamaged ones are written back as an icon (DIB and PNG entries) and must read back the same.
+//! - `image_tiff`: each input is a file; every page (up to 8) is read, the main page also in
+//!   bands (an undamaged page's bands are its rows). Small undamaged pages are written back (the
+//!   compression and predictor the input picks, as one file of one or two pages) and must read back
+//!   with the same samples.
 //! - `image_metadata`: the first byte picks EXIF, XMP or ICC; the rest is the block. Stripping the
 //!   location must leave none and keep the orientation.
 //! - `compress_inflate`: the first byte picks the framing and the output limit; the rest is the
@@ -19,7 +23,7 @@
 use dovo_base::compress::deflate::{self, Deflater};
 use dovo_base::compress::inflate::{self, Framing, Inflater};
 use dovo_base::pixels::{Layout, Limits, Picture, PictureRef};
-use dovo_image::formats::{Band, Decoded, Error, Flow, bmp, detect, gif, ico, jpeg, png};
+use dovo_image::formats::{Band, Decoded, Error, Flow, bmp, detect, gif, ico, jpeg, png, tiff};
 use dovo_image::metadata::{Keep, Metadata, Orientation, exif, icc, xmp};
 
 /// The image targets.
@@ -30,6 +34,7 @@ pub const IMAGE_TARGETS: &[&str] = &[
     "image_jpeg",
     "image_bmp",
     "image_ico",
+    "image_tiff",
     "image_metadata",
     "compress_inflate",
     "compress_deflate",
@@ -54,6 +59,7 @@ pub fn fuzz_image(name: &str, data: &[u8]) {
         "image_jpeg" => fuzz_jpeg(data),
         "image_bmp" => fuzz_bmp(data),
         "image_ico" => fuzz_ico(data),
+        "image_tiff" => fuzz_tiff(data),
         "image_metadata" => fuzz_metadata(data),
         "compress_inflate" => fuzz_inflate(data),
         "compress_deflate" => fuzz_deflate(data),
@@ -192,6 +198,39 @@ fn fuzz_ico(data: &[u8]) {
         assert!(back.damage.is_none(), "our own file reads back undamaged");
         let (a, b) = (rgba(&p.view()), rgba(&back.picture.view()));
         assert!(a.iter().zip(&b).all(|(x, y)| x == y || (x[3] == 0 && y[3] == 0)), "icon round trip");
+    }
+}
+
+fn fuzz_tiff(data: &[u8]) {
+    let Ok(info) = tiff::info(data) else { return };
+    for i in 0..info.pages.len().min(8) {
+        if let Ok(d) = tiff::read_page(data, i, &LIMITS) {
+            check_decoded(&d);
+        }
+    }
+    let whole = tiff::read(data, &LIMITS);
+    if let Ok(d) = &whole {
+        check_decoded(d);
+    }
+    let bands = read_bands(|f| tiff::read_bands(data, &LIMITS, BAND_ROWS, f));
+    same_bands(&whole, &bands);
+
+    // Written back with the compression the input's last byte picks: the same samples.
+    let Ok(d) = whole else { return };
+    let p = &d.picture;
+    if d.damage.is_some() || p.width * p.height > WRITE_PIXELS {
+        return;
+    }
+    let pick = data.last().copied().unwrap_or(0) as usize;
+    let compression = [tiff::Compression::None, tiff::Compression::Lzw, tiff::Compression::Deflate][pick % 3];
+    let options = tiff::Options { compression, predictor: pick & 4 != 0, keep: Keep::NoLocation };
+    let pages = if pick & 8 != 0 { vec![p.view(), p.view()] } else { vec![p.view()] };
+    let file = tiff::write(&pages, &d.metadata, &options).expect("a page we read writes");
+    for i in 0..pages.len() {
+        let back = tiff::read_page(&file, i, &LIMITS).expect("our own file reads back");
+        assert!(back.damage.is_none(), "our own file reads back undamaged");
+        assert_eq!(&back.picture, p, "TIFF round trip");
+        assert_eq!(back.metadata.icc, d.metadata.icc, "profile kept");
     }
 }
 
@@ -391,6 +430,7 @@ mod tests {
                     "image_jpeg" => super::jpeg::read(&data, &limits),
                     "image_bmp" => super::bmp::read(&data, &limits),
                     "image_ico" => super::ico::read(&data, &limits),
+                    "image_tiff" => super::tiff::read(&data, &limits),
                     _ => continue,
                 };
                 assert!(read.is_ok_and(|d| d.damage.is_none()), "{name} seed damaged");
