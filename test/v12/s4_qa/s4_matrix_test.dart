@@ -525,7 +525,11 @@ Future<void> _visit(_App app, Future<void> Function(String where) check) async {
   await app.tapKey('pdf-organiser-save');
   await check('save choice sheet');
   await app.tapKey('pdf-save-new');
-  for (var i = 0; i < 4 && find.byKey(const ValueKey('pdf-tool-cancel')).evaluate().isEmpty; i++) {
+  // A time limit, not a try count: under a loaded parallel run the job's first progress event
+  // can take well over a second to arrive.
+  final progressWait = Stopwatch()..start();
+  while (find.byKey(const ValueKey('pdf-tool-cancel')).evaluate().isEmpty &&
+      progressWait.elapsed < const Duration(seconds: 10)) {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
     await tester.pump(pdfToolProgressDelay + const Duration(milliseconds: 50));
     await app.settle(frames: 12);
