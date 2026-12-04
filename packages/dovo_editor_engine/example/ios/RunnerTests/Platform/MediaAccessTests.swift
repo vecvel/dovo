@@ -1,7 +1,7 @@
 // OWNER: IOS-15
 //
 // Media access (BUILD_PLAN IOS-15): quickHash equals the core fixtures
-// (dovo_editor_core/test/fixtures/quickhash), stat/hash missing-file semantics, bookmarks that
+// (dovo_video/test/core/fixtures/quickhash), stat/hash missing-file semantics, bookmarks that
 // resolve in a fresh service instance (V-D3 in-process; the real relaunch is re-verified in QA-10),
 // stale refresh after a rename, refcounted security scopes, backup exclusion readable back (V-D4)
 // and the glue refusing directories outside the editor roots.

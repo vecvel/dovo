@@ -16,4 +16,4 @@ The folder rules are checked by `test/architecture/dependency_rules_test.dart` a
 - iOS: `tool/speech/build_ios_xcframework.sh --if-missing` builds `ios/Frameworks/WhisperCore.xcframework`
   (git-ignored) before the first build.
 - FFI bindings: `dart run ffigen --config ffigen.yaml` → `lib/src/speech/ffi/dv_whisper_bindings.g.dart`.
-- Captions quality: `packages/dovo_editor/tool/captions/` (see its README).
+- Captions quality: `packages/dovo_video/tool/captions/` (see its README).

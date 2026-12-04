@@ -24,7 +24,7 @@ table below from the files present).
 
 At most 8 MB added to the compressed iOS and Android download (D-60, ARCH §10.3, V-S11). If a
 measurement exceeds it, drop Noto Naskh Arabic first, then Noto Sans Sinhala. Measure with
-`packages/dovo_editor/tool/measure_font_budget.dart` (see its header).
+`packages/dovo_video/tool/measure_font_budget.dart` (see its header).
 
 Measured 2026-11-22 (AIS-22, V-S11), Flutter 3.50, Xcode 27.2, all 13 families (nothing dropped):
 

@@ -1,0 +1,8 @@
+name: dovo_video
+dependencies:
+  flutter:
+    sdk: flutter
+  dovo_data:
+    path: ../dovo_data
+  dovo_render:
+    path: ../dovo_render

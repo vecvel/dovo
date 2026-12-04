@@ -6,7 +6,7 @@
 #
 # Usage:
 #   scripts/ci/editor/flutter_packages.sh                 # every package + architecture tests
-#   scripts/ci/editor/flutter_packages.sh dovo_editor    # only the named package(s)
+#   scripts/ci/editor/flutter_packages.sh dovo_video     # only the named package(s)
 #   scripts/ci/editor/flutter_packages.sh architecture    # only the root architecture tests
 #
 # Environment:
@@ -20,12 +20,12 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 cd "$ROOT"
 
-# Every editor Flutter package of this release (ARCH §4.1). dovo_editor_core is pure Dart and
-# runs in the dart-core job (core.sh).
+# Every editor Flutter package of this release (ARCH §4.1). The pure-Dart core tests of dovo_video
+# (test/core) run in the dart-core job (core.sh) and are left out here.
 PACKAGES=(
   dovo_render
   dovo_editor_engine
-  dovo_editor
+  dovo_video
 )
 EXCLUDE_TAGS="${DOVO_CI_EXCLUDE_TAGS-nightly}"
 
@@ -103,6 +103,12 @@ run_package() {
   if has_tests "$dir"; then
     local args=()
     while IFS= read -r a; do args+=("$a"); done < <(test_args)
+    # dovo_video's core tests run in core.sh; every other test folder runs here.
+    if [ "$pkg" = dovo_video ]; then
+      for t in "$dir"/test/*; do
+        [ "$t" = "$dir/test/core" ] || args+=("${t#"$dir/"}")
+      done
+    fi
     step "$pkg: flutter test" "$dir" flutter test "${args[@]+"${args[@]}"}" || return 0
   else
     notice "$pkg has no tests yet; analyze only"

@@ -1,0 +1,170 @@
+// OWNER: UX-37
+//
+// Spoken-language choice (ux.md §12.2 step 1, ai.md §11.3, D-19): a search field over whisper's 99
+// languages (matching English name, native name and code), recent languages and the device
+// language at the top, then "Detect automatically" as a secondary row (never the default unless the
+// user chose it before), then every language by English name. Used by the configure step and by
+// "Other language…" of the low-confidence question (where "Detect automatically" is hidden).
+
+import 'package:flutter/widgets.dart';
+import 'package:dovo_ai/transcription.dart' show TranscriptionLanguage;
+import 'package:dovo_video/captions.dart' show AutoLanguage, FixedLanguage, SpokenLanguage;
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+
+import '../../../app/strings/captions_strings.dart';
+
+/// Whether [language] matches the search [query] (English name, native name, whisper code or
+/// BCP-47 tag; case-insensitive).
+bool languageMatches(TranscriptionLanguage language, String query) {
+  final q = query.trim().toLowerCase();
+  if (q.isEmpty) return true;
+  return language.englishName.toLowerCase().contains(q) ||
+      language.nativeName.toLowerCase().contains(q) ||
+      language.whisperCode.toLowerCase() == q ||
+      language.bcp47.toLowerCase() == q;
+}
+
+/// The language list with search.
+class LanguagePicker extends StatefulWidget {
+  /// Creates the picker.
+  const LanguagePicker({
+    super.key,
+    required this.languages,
+    required this.selected,
+    required this.onSelected,
+    this.recent = const [],
+    this.deviceLanguage,
+    this.allowAuto = true,
+    this.onBack,
+  });
+
+  /// Every language (whisper order).
+  final List<TranscriptionLanguage> languages;
+
+  /// The current choice.
+  final SpokenLanguage? selected;
+
+  /// Receives the choice.
+  final ValueChanged<SpokenLanguage> onSelected;
+
+  /// Recent whisper codes, newest first.
+  final List<String> recent;
+
+  /// The device locale's language (D-19), if whisper knows it.
+  final TranscriptionLanguage? deviceLanguage;
+
+  /// Whether "Detect automatically" is offered.
+  final bool allowAuto;
+
+  /// Back to the previous view; null hides the button.
+  final VoidCallback? onBack;
+
+  @override
+  State<LanguagePicker> createState() => _LanguagePickerState();
+}
+
+class _LanguagePickerState extends State<LanguagePicker> {
+  String _query = '';
+
+  bool _isSelected(TranscriptionLanguage l) => switch (widget.selected) {
+        FixedLanguage(:final code) => code == l.whisperCode,
+        _ => false,
+      };
+
+  Widget _tile(TranscriptionLanguage l, {String prefix = ''}) => DovoListTile(
+        key: ValueKey('captions-language-$prefix${l.whisperCode}'),
+        title: l.englishName,
+        subtitle: l.nativeName == l.englishName ? null : l.nativeName,
+        selected: _isSelected(l),
+        dense: true,
+        trailing: _isSelected(l) ? const DovoIcon(DovoIcons.check, size: 18, color: DovoColors.primaryLight) : null,
+        onTap: () => widget.onSelected(FixedLanguage(l.whisperCode)),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final byCode = {for (final l in widget.languages) l.whisperCode: l};
+    final searching = _query.trim().isNotEmpty;
+    final sorted = [...widget.languages]..sort((a, b) => a.englishName.compareTo(b.englishName));
+    final matches = [for (final l in sorted) if (languageMatches(l, _query)) l];
+    final top = <TranscriptionLanguage>[];
+    for (final c in widget.recent) {
+      final l = byCode[c];
+      if (l != null && !top.contains(l)) top.add(l);
+    }
+    final device = widget.deviceLanguage;
+    final showDevice = device != null && !top.contains(device);
+    return Column(
+      key: const ValueKey('captions-language-picker'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            if (widget.onBack != null) ...[
+              DovoIconButton(
+                key: const ValueKey('captions-language-back'),
+                icon: DovoIcons.back,
+                size: 36,
+                iconSize: 18,
+                tooltip: CaptionsStrings.back,
+                onPressed: widget.onBack,
+              ),
+              const SizedBox(width: DovoSpacing.sm),
+            ],
+            Expanded(child: Semantics(header: true, child: Text(CaptionsStrings.chooseLanguage, style: DovoFlowText.headline))),
+          ],
+        ),
+        const SizedBox(height: DovoSpacing.sm),
+        DovoSearchField(
+          key: const ValueKey('captions-language-search'),
+          hint: CaptionsStrings.searchLanguages,
+          semanticLabel: CaptionsStrings.searchLanguages,
+          debounce: Duration.zero,
+          onChanged: (q) => setState(() => _query = q),
+        ),
+        const SizedBox(height: DovoSpacing.sm),
+        if (!searching) ...[
+          if (top.isNotEmpty) ...[
+            _Section(CaptionsStrings.recent),
+            for (final l in top) _tile(l, prefix: 'recent-'),
+          ],
+          if (showDevice) ...[
+            _Section(CaptionsStrings.deviceLanguage),
+            _tile(device, prefix: 'device-'),
+          ],
+          if (widget.allowAuto)
+            DovoListTile(
+              key: const ValueKey('captions-language-auto'),
+              title: CaptionsStrings.detectAutomatically,
+              subtitle: CaptionsStrings.detectHint,
+              subtitleMaxLines: 2,
+              dense: true,
+              leading: const DovoIcon(DovoIcons.listen, size: 18, color: DovoColors.textSecondary),
+              selected: widget.selected is AutoLanguage,
+              onTap: () => widget.onSelected(const AutoLanguage()),
+            ),
+          _Section(CaptionsStrings.allLanguages),
+        ],
+        if (matches.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: DovoSpacing.lg),
+            child: Text(CaptionsStrings.noLanguageFound, key: const ValueKey('captions-language-none'), style: DovoFlowText.secondary),
+          ),
+        for (final l in matches) _tile(l),
+      ],
+    );
+  }
+}
+
+class _Section extends StatelessWidget {
+  const _Section(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: DovoSpacing.md, bottom: DovoSpacing.xs),
+        child: Semantics(header: true, child: Text(title, style: DovoFlowText.section)),
+      );
+}

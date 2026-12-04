@@ -29,5 +29,5 @@ for pkg in dovo_ai dovo_ai_ui dovo_ai_genkit; do
 done
 # The Auto captions eval harness lives with the video editor that owns the captions pipeline.
 group "captions eval harness"
-(cd "$repo/packages/dovo_editor" && flutter pub get && flutter test tool/captions)
+(cd "$repo/packages/dovo_video" && flutter pub get && flutter test tool/captions)
 endgroup

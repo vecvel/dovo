@@ -19,11 +19,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo/main.dart';
-import 'package:dovo_editor/dovo_editor.dart';
+import 'package:dovo_video/editor.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/more/about/legal_texts.dart';
 import 'package:dovo_ai/transcription.dart';
-import 'package:dovo_editor/captions.dart';
+import 'package:dovo_video/captions.dart';
 import 'package:dovo_ai/speech.dart';
 
 import 'editor_wiring_test.dart' as wiring;

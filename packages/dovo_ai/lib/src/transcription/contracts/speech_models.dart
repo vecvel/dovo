@@ -2,7 +2,7 @@
 //
 // The speech-model side of the Auto captions contract: device support, model offers, install and
 // download state, pause reasons and resumable job records. The job contract that reads the video
-// timeline lives with the editor (package:dovo_editor/captions.dart).
+// timeline lives with the editor (package:dovo_video/captions.dart).
 
 import 'package:meta/meta.dart';
 import 'package:dovo_render/plan.dart';

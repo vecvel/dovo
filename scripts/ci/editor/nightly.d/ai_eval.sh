@@ -4,7 +4,7 @@
 # Nightly Auto captions accuracy eval (ai.md §14.2, §16.5; BUILD_PLAN QA-06). Runs from the
 # repository root (scripts/ci/editor/nightly.sh does) or from anywhere.
 #
-#   1. builds the host eval runner (packages/dovo_editor/tool/captions/native: the same shim and
+#   1. builds the host eval runner (packages/dovo_video/tool/captions/native: the same shim and
 #      vendored whisper.cpp as the apps, CPU backend) with CMake (PATH or the Android SDK's);
 #   2. model cache: the pinned tiny/base/small q5_1 models and the Silero VAD (ARCH §16.2), size- and
 #      sha256-checked, shared with whisper_host.sh. They are downloaded only in GitHub Actions or with
@@ -25,11 +25,11 @@
 #   --update-baseline  record this run as tool/captions/baseline.json (after a reviewed improvement)
 # Env:   DOVO_CI_CACHE_DIR (default ~/.cache/dovo-ci), DV_CMAKE, DV_EVAL_THREADS,
 #        DV_EVAL_VAD_THRESHOLD / DV_EVAL_NO_SPEECH_THRESHOLD (tuning sweeps; never gate a release).
-# Reports: packages/dovo_editor/build/ai_eval/{smoke,models}/report.{json,md}.
+# Reports: packages/dovo_video/build/ai_eval/{smoke,models}/report.{json,md}.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
-PKG="$ROOT/packages/dovo_editor"
+PKG="$ROOT/packages/dovo_video"
 EVAL="$PKG/tool/captions"
 BUILD="$PKG/build/eval_runner"
 OUT="$PKG/build/ai_eval"

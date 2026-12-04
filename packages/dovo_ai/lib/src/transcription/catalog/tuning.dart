@@ -3,7 +3,7 @@
 // Decided decoding, VAD, segmentation and device-policy constants for Auto captions (ai.md §4.5,
 // §9.2, §9.4, §14; BUILD_PLAN QA-06). Every value and its status (measured, retained default,
 // provisional) is recorded in docs/v1.1/editor/ai-eval.md, which the eval harness
-// (packages/dovo_editor/tool/captions/) regenerates. Changing a value here requires a nightly eval run
+// (packages/dovo_video/tool/captions/) regenerates. Changing a value here requires a nightly eval run
 // (ai.md §16.5) and an update of that document; the harness's test/tuning_test.dart pins the values against the document and
 // checks that the shim, runtime and segmenter defaults agree with them.
 

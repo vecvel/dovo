@@ -1,7 +1,7 @@
 // OWNER: AI-08
 //
 // Speech models for Auto captions (ARCH §16): catalog, downloads, the resource governor and the
-// transcript cache. The job pipeline that reads the timeline is package:dovo_editor/captions.dart.
+// transcript cache. The job pipeline that reads the timeline is package:dovo_video/captions.dart.
 
 library;
 

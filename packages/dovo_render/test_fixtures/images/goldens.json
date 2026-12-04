@@ -18,7 +18,7 @@
     {
       "name": "minimal_preview",
       "plan": "plans/minimal_preview.json",
-      "origin": "packages/dovo_editor_core/test/fixtures/render_plans/contract/minimal_preview.json",
+      "origin": "packages/dovo_video/test/core/fixtures/render_plans/contract/minimal_preview.json",
       "longSide": 96,
       "size": [96, 54],
       "renderScale": 0.05,
@@ -58,7 +58,7 @@
     {
       "name": "no_audio_export",
       "plan": "plans/no_audio_export.json",
-      "origin": "packages/dovo_editor_core/test/fixtures/render_plans/contract/no_audio_export.json",
+      "origin": "packages/dovo_video/test/core/fixtures/render_plans/contract/no_audio_export.json",
       "longSide": 96,
       "size": [54, 96],
       "renderScale": 0.05,
@@ -93,7 +93,7 @@
     {
       "name": "export_24_from_30",
       "plan": "plans/export_24_from_30.json",
-      "origin": "packages/dovo_editor_core/test/fixtures/render_plans/contract/export_24_from_30.json",
+      "origin": "packages/dovo_video/test/core/fixtures/render_plans/contract/export_24_from_30.json",
       "longSide": 96,
       "size": [96, 54],
       "renderScale": 0.075,
@@ -151,7 +151,7 @@
     {
       "name": "export_48_from_24",
       "plan": "plans/export_48_from_24.json",
-      "origin": "packages/dovo_editor_core/test/fixtures/render_plans/contract/export_48_from_24.json",
+      "origin": "packages/dovo_video/test/core/fixtures/render_plans/contract/export_48_from_24.json",
       "longSide": 96,
       "size": [96, 54],
       "renderScale": 0.05,
@@ -198,7 +198,7 @@
     {
       "name": "grid_cuts_30fps",
       "plan": "plans/grid_cuts_30fps.json",
-      "origin": "packages/dovo_editor_core/test/fixtures/render_plans/contract/grid_cuts_30fps.json",
+      "origin": "packages/dovo_video/test/core/fixtures/render_plans/contract/grid_cuts_30fps.json",
       "longSide": 96,
       "size": [96, 54],
       "renderScale": 0.05,
@@ -261,7 +261,7 @@
     {
       "name": "speed_ramp_multi_segment",
       "plan": "plans/speed_ramp_multi_segment.json",
-      "origin": "packages/dovo_editor_core/test/fixtures/render_plans/contract/speed_ramp_multi_segment.json",
+      "origin": "packages/dovo_video/test/core/fixtures/render_plans/contract/speed_ramp_multi_segment.json",
       "longSide": 96,
       "size": [96, 54],
       "renderScale": 0.05,
@@ -301,7 +301,7 @@
     {
       "name": "reversed_rendition",
       "plan": "plans/reversed_rendition.json",
-      "origin": "packages/dovo_editor_core/test/fixtures/render_plans/contract/reversed_rendition.json",
+      "origin": "packages/dovo_video/test/core/fixtures/render_plans/contract/reversed_rendition.json",
       "longSide": 96,
       "size": [96, 54],
       "renderScale": 0.05,
@@ -334,7 +334,7 @@
     {
       "name": "hold_pending_still",
       "plan": "plans/hold_pending_still.json",
-      "origin": "packages/dovo_editor_core/test/fixtures/render_plans/contract/hold_pending_still.json",
+      "origin": "packages/dovo_video/test/core/fixtures/render_plans/contract/hold_pending_still.json",
       "longSide": 96,
       "size": [96, 54],
       "renderScale": 0.05,
@@ -380,7 +380,7 @@
     {
       "name": "offline_placeholder",
       "plan": "plans/offline_placeholder.json",
-      "origin": "packages/dovo_editor_core/test/fixtures/render_plans/contract/offline_placeholder.json",
+      "origin": "packages/dovo_video/test/core/fixtures/render_plans/contract/offline_placeholder.json",
       "longSide": 96,
       "size": [96, 54],
       "renderScale": 0.05,
@@ -412,7 +412,7 @@
     {
       "name": "transition_cross_dissolve",
       "plan": "plans/transition_cross_dissolve.json",
-      "origin": "packages/dovo_editor_core/test/fixtures/render_plans/contract/transition_cross_dissolve.json",
+      "origin": "packages/dovo_video/test/core/fixtures/render_plans/contract/transition_cross_dissolve.json",
       "longSide": 96,
       "size": [96, 54],
       "renderScale": 0.05,
@@ -467,7 +467,7 @@
     {
       "name": "transition_fade",
       "plan": "plans/transition_fade.json",
-      "origin": "packages/dovo_editor_core/test/fixtures/render_plans/contract/transition_fade.json",
+      "origin": "packages/dovo_video/test/core/fixtures/render_plans/contract/transition_fade.json",
       "longSide": 96,
       "size": [96, 54],
       "renderScale": 0.05,
@@ -520,7 +520,7 @@
     {
       "name": "transition_dip_to_white",
       "plan": "plans/transition_dip_to_white.json",
-      "origin": "packages/dovo_editor_core/test/fixtures/render_plans/contract/transition_dip_to_white.json",
+      "origin": "packages/dovo_video/test/core/fixtures/render_plans/contract/transition_dip_to_white.json",
       "longSide": 96,
       "size": [96, 54],
       "renderScale": 0.05,
@@ -574,7 +574,7 @@
     {
       "name": "transition_slide",
       "plan": "plans/transition_slide.json",
-      "origin": "packages/dovo_editor_core/test/fixtures/render_plans/contract/transition_slide.json",
+      "origin": "packages/dovo_video/test/core/fixtures/render_plans/contract/transition_slide.json",
       "longSide": 96,
       "size": [96, 54],
       "renderScale": 0.05,
@@ -624,7 +624,7 @@
     {
       "name": "transition_wipe",
       "plan": "plans/transition_wipe.json",
-      "origin": "packages/dovo_editor_core/test/fixtures/render_plans/contract/transition_wipe.json",
+      "origin": "packages/dovo_video/test/core/fixtures/render_plans/contract/transition_wipe.json",
       "longSide": 96,
       "size": [96, 54],
       "renderScale": 0.05,
@@ -674,7 +674,7 @@
     {
       "name": "transition_wipe_down_inverted",
       "plan": "plans/transition_wipe_down_inverted.json",
-      "origin": "packages/dovo_editor_core/test/fixtures/render_plans/contract/transition_wipe_down_inverted.json",
+      "origin": "packages/dovo_video/test/core/fixtures/render_plans/contract/transition_wipe_down_inverted.json",
       "longSide": 96,
       "size": [96, 54],
       "renderScale": 0.05,
@@ -724,7 +724,7 @@
     {
       "name": "transition_zoom",
       "plan": "plans/transition_zoom.json",
-      "origin": "packages/dovo_editor_core/test/fixtures/render_plans/contract/transition_zoom.json",
+      "origin": "packages/dovo_video/test/core/fixtures/render_plans/contract/transition_zoom.json",
       "longSide": 96,
       "size": [96, 54],
       "renderScale": 0.05,
@@ -773,7 +773,7 @@
     {
       "name": "effects_every_static_key",
       "plan": "plans/effects_every_static_key.json",
-      "origin": "packages/dovo_editor_core/test/fixtures/render_plans/contract/effects_every_static_key.json",
+      "origin": "packages/dovo_video/test/core/fixtures/render_plans/contract/effects_every_static_key.json",
       "longSide": 96,
       "size": [96, 54],
       "renderScale": 0.05,
@@ -839,7 +839,7 @@
     {
       "name": "anim_every_channel",
       "plan": "plans/anim_every_channel.json",
-      "origin": "packages/dovo_editor_core/test/fixtures/render_plans/contract/anim_every_channel.json",
+      "origin": "packages/dovo_video/test/core/fixtures/render_plans/contract/anim_every_channel.json",
       "longSide": 96,
       "size": [96, 54],
       "renderScale": 0.05,
@@ -885,7 +885,7 @@
     {
       "name": "sprites_export_reveal",
       "plan": "plans/sprites_export_reveal.json",
-      "origin": "packages/dovo_editor_core/test/fixtures/render_plans/contract/sprites_export_reveal.json",
+      "origin": "packages/dovo_video/test/core/fixtures/render_plans/contract/sprites_export_reveal.json",
       "longSide": 96,
       "size": [96, 54],
       "renderScale": 0.075,
@@ -957,7 +957,7 @@
     {
       "name": "audio_gain_envelopes",
       "plan": "plans/audio_gain_envelopes.json",
-      "origin": "packages/dovo_editor_core/test/fixtures/render_plans/contract/audio_gain_envelopes.json",
+      "origin": "packages/dovo_video/test/core/fixtures/render_plans/contract/audio_gain_envelopes.json",
       "longSide": 96,
       "size": [96, 54],
       "renderScale": 0.075,
@@ -983,7 +983,7 @@
     {
       "name": "backdrop_blur_portrait",
       "plan": "plans/backdrop_blur_portrait.json",
-      "origin": "packages/dovo_editor_core/test/fixtures/render_plans/contract/backdrop_blur_portrait.json",
+      "origin": "packages/dovo_video/test/core/fixtures/render_plans/contract/backdrop_blur_portrait.json",
       "longSide": 96,
       "size": [54, 96],
       "renderScale": 0.05,
@@ -1016,7 +1016,7 @@
     {
       "name": "image_solid_layers",
       "plan": "plans/image_solid_layers.json",
-      "origin": "packages/dovo_editor_core/test/fixtures/render_plans/contract/image_solid_layers.json",
+      "origin": "packages/dovo_video/test/core/fixtures/render_plans/contract/image_solid_layers.json",
       "longSide": 96,
       "size": [96, 54],
       "renderScale": 0.05,
@@ -1051,7 +1051,7 @@
     {
       "name": "overlay_pip_chroma_mask",
       "plan": "plans/overlay_pip_chroma_mask.json",
-      "origin": "packages/dovo_editor_core/test/fixtures/render_plans/contract/overlay_pip_chroma_mask.json",
+      "origin": "packages/dovo_video/test/core/fixtures/render_plans/contract/overlay_pip_chroma_mask.json",
       "longSide": 96,
       "size": [96, 54],
       "renderScale": 0.05,
@@ -1100,7 +1100,7 @@
     {
       "name": "uhd_60fps",
       "plan": "plans/uhd_60fps.json",
-      "origin": "packages/dovo_editor_core/test/fixtures/render_plans/contract/uhd_60fps.json",
+      "origin": "packages/dovo_video/test/core/fixtures/render_plans/contract/uhd_60fps.json",
       "longSide": 96,
       "size": [96, 54],
       "renderScale": 0.025,
@@ -1133,7 +1133,7 @@
     {
       "name": "karaoke_cue",
       "plan": "plans/karaoke_cue.json",
-      "origin": "packages/dovo_editor_core/test/fixtures/render_plans/contract/karaoke_cue.json",
+      "origin": "packages/dovo_video/test/core/fixtures/render_plans/contract/karaoke_cue.json",
       "longSide": 96,
       "size": [96, 54],
       "renderScale": 0.075,
@@ -1218,7 +1218,7 @@
     {
       "name": "empty_plan",
       "plan": "plans/empty_plan.json",
-      "origin": "packages/dovo_editor_core/test/fixtures/render_plans/contract/empty_plan.json",
+      "origin": "packages/dovo_video/test/core/fixtures/render_plans/contract/empty_plan.json",
       "longSide": 96,
       "size": [96, 54],
       "renderScale": 0.075,

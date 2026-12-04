@@ -2,7 +2,7 @@
 //
 // ARCH §21.2 scenario 3: create, rename, duplicate and delete a project from the Projects screen.
 
-import 'package:dovo_editor/dovo_editor.dart';
+import 'package:dovo_video/editor.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 

@@ -16,14 +16,14 @@ Kotlin alike), and the test runs every rule against each tree and expects exactl
 | `r20_library_dart_io_outside_allowed` | 20 (×1) | `dart:io` in `lib/src/core/model/` (the `desktop/` and `inbox/` files in the same tree pass) |
 | `r21_plugin_depends_on_dovo_and_sockets` | 21 (×4) | the PDF plugin folder of `dovo_documents` importing `dovo_library`, and `URLSession` (Swift), `HttpURLConnection` (Kotlin), `Socket.connect` (Dart) in shipped code |
 | `r21_face_tracking_downloads_model` | 21 (×1) | a model URL in face tracking code |
-| `r22_documents_depends_on_features_and_search` | 22 (×5), X (×2) | `dovo_ai`, library search and `go_router` imports in the documents viewers, and `dovo_features` and `dovo_editor` imports in their tests (the video editor in a documents test is rule X's too) |
+| `r22_documents_depends_on_features_and_search` | 22 (×5), X (×2) | `dovo_ai`, library search and `go_router` imports in the documents viewers, and `dovo_features` and `dovo_video` imports in their tests (the video editor in a documents test is rule X's too) |
 | `r23_features_imports_ai_and_pdf` | 23 (×2) | `dovo_features` importing the PDF plugin (`dovo_documents/pdf.dart`) and `dovo_ai_ui` (its viewers import passes) |
 | `r24_search_depends_on_flutter` | 24 (×2) | `dovo_documents` and `package:flutter` imports in the search folder (its library core import passes) |
 | `r25_render_pure_folders_import_io_and_flutter` | 25 (×3) | `dart:io` under `dovo_render`'s `lib/src/photo/`, and Flutter and the Flutter barrel under `lib/src/plan/` (the preview folder's Flutter imports and a test's `dart:io` pass) |
 | `r26_library_writes_outside_store` | 26 (×4) | a rename in `lib/src/core/actions/`, the App Group container outside the Inbox, `openOutputStream(uri, "wt")`, `overwrite: true` in the save-out wrapper |
 | `r27_plugin_opens_source_for_writing` | 27 (×4) | `openFileDescriptor(uri, "rw")`, `FileHandle(forUpdating:)`, `RandomAccessFile(path, "rw")`, a PDF `write(to:)` in the viewer |
 | `r28_open_network_consent_outside_sheet` | 28 (×2) | `OpenNetworkConsent.accepted(` in the speed-test screen and a tear-off in dovo_data |
-| `r29_editor_imports_library` | 29 (×2), X | `dovo_editor` depending on `dovo_library` and importing `dovo_documents` (another medium: rule X too) |
+| `r29_editor_imports_library` | 29 (×2), X | `dovo_video` depending on `dovo_library` and importing `dovo_documents` (another medium: rule X too) |
 | `r30_v12_logs_content` | 30 (×4) | logging an interpolated path, a document text, a Swift `\(name)` and a Kotlin `$label` |
 | `r31_v12_material_chrome` | 31 (×3) | `Switch` in documents, `Card` in a new Home tab, `Slider` in a photo tool panel (dovo_photo) |
 | `rF_flag_read_outside_flags_file` | F (×2) | `DOVO_PHOTO_EDITOR` read in a Home file and `DOVO_BEAUTY` in `editor_availability.dart` |

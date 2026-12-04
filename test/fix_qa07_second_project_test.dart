@@ -20,12 +20,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo/app.dart';
 import 'package:dovo/main.dart' show editorAppOverrides;
 import 'package:dovo_data/files.dart' show StoreRoots;
-import 'package:dovo_editor/dovo_editor.dart';
-import 'package:dovo_editor_core/testing.dart' show MemoryStoreFs;
+import 'package:dovo_video/editor.dart';
+import 'package:dovo_video/core/testing.dart' show MemoryStoreFs;
 import 'package:dovo_render/dovo_render.dart' show PickedMedia;
 import 'package:dovo_render/plan.dart' show MediaKind, MediaOrigin, MediaProbe;
 import 'package:dovo_features/edit_hub.dart';
-import 'package:dovo_editor/captions_testing.dart' show FakeTranscriptionService;
+import 'package:dovo_video/captions_testing.dart' show FakeTranscriptionService;
 import 'package:dovo_render/testing.dart' show FakeEditorEngine;
 
 import 'library_test_utils.dart';

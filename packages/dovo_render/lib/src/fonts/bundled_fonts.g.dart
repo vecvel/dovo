@@ -5,7 +5,7 @@
 /// Ids of the content-font families whose files are in this bundle.
 const Set<String> bundledContentFontIds = {'figtree', 'inter', 'montserrat', 'oswald', 'bebas', 'playfair', 'lora', 'caveat', 'pacifico', 'jetbrains', 'noto-sans-arabic', 'noto-naskh-arabic', 'noto-sans-hebrew', 'noto-sans-devanagari', 'noto-sans-bengali', 'noto-sans-gurmukhi', 'noto-sans-gujarati', 'noto-sans-tamil', 'noto-sans-telugu', 'noto-sans-kannada', 'noto-sans-malayalam', 'noto-sans-sinhala', 'noto-sans-thai'};
 
-/// Scripts (`FontScript` names of dovo_editor_core) each bundled family supports, read from
+/// Scripts (`FontScript` names of the dovo_video core) each bundled family supports, read from
 /// the `cmap` of its upright regular file (tool/font_tables.dart).
 const Map<String, List<String>> bundledFontScripts = {
   'figtree': ['latin'],

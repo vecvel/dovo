@@ -1,0 +1,2 @@
+import 'dart:io';
+// The core store lives in lib/src/core/store/, where dart:io is allowed (rules 2 and 25).

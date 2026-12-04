@@ -12,7 +12,7 @@ only on `flutter`, `characters`, `collection`, `crypto`, `meta` and dovo_data's 
 
 Barrels:
 
-- `plan.dart`, `photo.dart`, `beauty.dart`: pure Dart (no Flutter), so dovo_editor_core and the
+- `plan.dart`, `photo.dart`, `beauty.dart`: pure Dart (no Flutter), so the dovo_video core and the
   engines' Dart sides can use them.
 - `dovo_render.dart`: the Flutter engine contract; `fonts.dart`: the content fonts.
 
@@ -34,4 +34,4 @@ Barrels:
 
 D-33 placeholders (`// OWNER:` headers, members throw `UnimplementedError`): `plan_transport.dart`
 (API-02), `math/`, `reference/` (API-03), `render_prep/` (API-04). Plan sync, which compiles the
-video project, lives in dovo_editor (`lib/src/editor/state/plan_sync.dart`).
+video project, lives in dovo_video (`lib/src/editor/state/plan_sync.dart`).

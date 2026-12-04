@@ -18,7 +18,7 @@ final class GoldenCase {
   /// File name (and golden prefix) under `test_fixtures/images/plans/`, without `.json`.
   final String name;
 
-  /// File name inside `dovo_editor_core/test/fixtures/render_plans/contract/`, for corpus plans.
+  /// File name inside `dovo_video/test/core/fixtures/render_plans/contract/`, for corpus plans.
   final String? contractFile;
 
   /// The plan, for API-03's own cases.

@@ -1,7 +1,7 @@
 // OWNER: AND-14
 //
 // MediaAccess on the emulator (BUILD_PLAN AND-14): quickHash equals the core fixtures
-// (packages/dovo_editor_core/test/fixtures/quickhash/quickhash_vectors.json, packed by the ENG-09
+// (packages/dovo_video/test/core/fixtures/quickhash/quickhash_vectors.json, packed by the ENG-09
 // harness; the files are regenerated from the documented pattern) for file paths, file:// URIs,
 // content:// URIs of a test content provider (the engine FileProvider) and a non-seekable stream;
 // stat (size, modification time, missing → null); the grant budget (512 on API 30+, 128 before,
