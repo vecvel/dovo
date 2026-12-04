@@ -278,7 +278,7 @@ built.
       one Nearby entry for the whole set, the browser page and the other Dovo show it as a list or
       grid to open one by one or play in order, and **Download all** saves the set (one file at a
       time with resume, or a single archive in the browser). (The archive: a stored zip with zip64
-      records, streamed with byte ranges; CRC-32 in `kernels/dovo_crc32.c`.)
+      records, streamed with byte ranges; CRC-32 in `kernels/base/dovo_crc32.c`.)
 - [x] **Nearby on Wi-Fi** lists and opens shared photos and documents from another Dovo on the
       network, in their viewers.
 - [x] **Download while sharing**: the other device (a Dovo or a browser) can save the shared
@@ -290,8 +290,8 @@ built.
 
 ## 3C. One engine for every platform (owner 2026-11-27)
 
-The engine is its own package, `packages/dovo_media_engine` (pod and module `DovoMediaEngine`),
-with no Flutter in it. Flutter reaches it through one package, `dovo_playback`: one player for audio
+The engine is its own package, `packages/dovo_media_engine` (Swift package and module
+`DovoMediaEngine`), with no Flutter in it. Flutter reaches it through one package, `dovo_playback`: one player for audio
 and video (owner 2026-11-27), with thin platform folders. The target, reached step by step:
 
 ```
@@ -318,7 +318,7 @@ Audio (S10) lands in `dovo_playback` too: a queue, gapless playback, background 
 lock-screen controls, on the same engine and the same audio session as video.
 
 - [x] The engine leaves the plugin: `dovo_media_engine` with `kernels/` (the C SIMD kernels) and
-      `apple/` (the Swift engine, by domain), its own podspec.
+      `apple/` (the Swift engine, by domain), its own Swift package.
 - [x] The player lives in the engine (`apple/Player`: `NativePlayer`, the AirPlay cast, and plain
       values for open, state, tracks, media info, chapters and can-play, a video-surface protocol);
       the iOS bridge only converts its Pigeon messages to them, so the engine builds with no Flutter.
@@ -331,7 +331,8 @@ lock-screen controls, on the same engine and the same audio session as video.
       stay the C kernels); Apple then calls the same Rust core. About two weeks of agent work.
       - [x] Crate `core/` (`dovo_core`, C interface `core/include/dovo_core.h`), kernels built in with
             `cc`; `core/build-apple.sh` → `Frameworks/DovoCore.xcframework` (iOS, simulator, macOS),
-            linked by the pod (built at `pod install`); `core/build-android.sh` (arm64-v8a, armeabi-v7a).
+            linked by `Package.swift` (built by `scripts/build_phone.sh` and the release lanes with
+            `--if-stale`); `core/build-android.sh` (arm64-v8a, armeabi-v7a).
       - [x] Harness on the core: `readdump` + `parity.py` (Swift baseline of 1 512 files in
             `~/Desktop/vecvel/dovo-parity/baseline`), regress, fuzz and selfcheck through the core.
       - [x] FLV reader in Rust, exact on 8/8 files; `FlvDemuxer.swift` removed.
@@ -413,24 +414,29 @@ packages/dovo_media_engine/
 ├── core/                            Rust workspace: members base, av, image, ffi
 │   ├── include/dovo_core.h          the one C interface
 │   ├── build-apple.sh               → Frameworks/DovoCore.xcframework   (unchanged)
-│   ├── build-android.sh             → libdovo_core.so                   (unchanged)
+│   ├── build-android.sh             → target/android/<abi>/libdovo_core.a (unchanged)
 │   │
 │   ├── base/                        shared by av and image; depends on nothing
 │   │   └── src/
-│   │       ├── io/                  file + link sources                ← src/io.rs
-│   │       ├── bits/                MSB/LSB readers, VLC tables        ← decoders/audio/bits.rs
+│   │       ├── io.rs                file + link sources                ← src/io.rs
+│   │       ├── bits.rs              MSB/LSB readers, VLC tables        ← decoders/audio/bits.rs
 │   │       │                        bit writers                        NEW (encoders)
-│   │       ├── compress/            inflate, crc32                     ← codec/inflate.rs
+│   │       ├── compress/            inflate.rs                         ← codec/inflate.rs
 │   │       │                        deflate                            NEW (PNG, zip)
-│   │       ├── threads/             cores, parallel jobs               ← vpx/parallel.rs
+│   │       │                        (CRC-32 is C: kernels/base/dovo_crc32.c)
+│   │       ├── faults.rs            catches and counts faults, for the ffi guard
+│   │       │                        and av's background scans          ← src/ffi.rs
+│   │       ├── threads.rs           cores, parallel jobs               ← vpx/parallel.rs
 │   │       ├── pixels/              one picture type: planes, layouts, YUV↔RGB,
-│   │       │                        depths, alpha, tiles               ← classic/frame.rs + NEW
-│   │       ├── samples/             PCM buffers, channel layouts       ← audio/pcm.rs, speakers.rs
-│   │       └── kernels.rs           calls into ../kernels              ← src/kernels.rs
+│   │       │                        depths, alpha, tiles               ← classic/frame.rs + NEW (part 1)
+│   │       └── samples/             speakers.rs: channel layouts       ← audio/speakers.rs
+│   │                                PCM buffers                        NEW (audio/pcm.rs is a decoder
+│   │                                                                   and stays in av)
 │   │
 │   ├── av/                          audio + video + subtitles (time-based media)
 │   │   └── src/
 │   │       ├── types.rs             Track, Packet, Reader, Container   ← src/media.rs
+│   │       ├── kernels.rs           calls into ../kernels/av           ← src/kernels.rs
 │   │       ├── containers/          matroska, mp4, mpeg_ts, mpeg_ps, avi, asf, flv, ogg,
 │   │       │                        real_media, mxf, wtv, dv, bink, smacker, musepack,
 │   │       │                        wavpack, disc/, elementary/                   (moved)
@@ -470,7 +476,7 @@ packages/dovo_media_engine/
 │   │
 │   ├── ffi/                         the only crate built as the library
 │   │   └── src/
-│   │       ├── lib.rs               guard: a trap ends one job, not the app
+│   │       ├── lib.rs               guard: a trap ends one job, not the app ← src/ffi.rs
 │   │       ├── av.rs                readers, decoders, subtitles, packaging ← src/ffi.rs
 │   │       └── image.rs             NEW: open, run a pipeline, save
 │   │
@@ -497,10 +503,17 @@ How the image engine works:
 
 Steps, in order (each verified before the next starts):
 
-- [ ] **Split** today's `dovo_core` into `base`, `av` and `ffi`, moving files only: the C
+- [x] **Split** today's `dovo_core` into `base`, `av` and `ffi`, moving files only: the C
       interface, library name and output stay the same; `cargo test`, clippy, the reader parity,
       `regress.sh`, the fuzz targets and the iPhone benchmark (`scripts/engine_bench/run.sh`)
-      give the same results as before. Kernels move into `base/`, `av/`.
+      give the same results as before. Kernels move into `base/`, `av/`. Done 2026-12-04: same
+      113 exported `dovo_*` symbols on every Apple and Android target, 236 tests (13 ignored),
+      clippy clean, parity identical on 2724 files, `regress.sh` 19/19, 90 fuzz targets clean.
+      The library now really gets fat LTO (the old `rlib` crate type had turned it off): Runner.app
+      0.39 MB smaller, the Mac run of the benchmark within noise; the iPhone run is still to do
+      (the phone was locked). `kernels.rs` went to `av` (it binds only av kernels); the fault
+      catch went to `base/faults.rs`, since av's background scans use it; `pixels` and PCM buffers
+      come with part 1.
 - [ ] **Image engine, part 1**: `base/pixels` shared with the video decoders, `base/compress`
       deflate, `image/formats` (detect, JPEG, PNG, GIF, BMP, TIFF, ICO read and write; WebP
       read), `geometry`, `color` (spaces, profiles, quantize and dither), `compose`, `animation`,

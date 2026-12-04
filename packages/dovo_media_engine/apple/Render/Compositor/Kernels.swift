@@ -5,10 +5,8 @@
 // The kernels are PREBUILT `-fcikernel` metallibs (Compositor/Shaders/DovoKernels.metal →
 // Compositor/Prebuilt/dv_kernels.<sdk>.metallib via Shaders/build_kernels.sh; IOS-01 §3, V-N9) shipped
 // with the DovoMediaEngine module: SwiftPM copies them into the module bundle's Prebuilt/
-// (`Bundle.module`); CocoaPods into the `DovoRenderKernels` resource bundle, found next to this
-// module's classes (`Bundle(for:)`; dynamic frameworks put it inside the framework bundle, static
-// linkage in the app bundle), never through `Bundle.main` alone. The simulator or device library is
-// picked with `#if targetEnvironment(simulator)`.
+// (`Bundle.module`). The simulator or device library is picked with
+// `#if targetEnvironment(simulator)`.
 //
 // Every function takes and returns PREMULTIPLIED CIImages in Core Image's y-up space with colour
 // management off (`makeContext`: working/output colour space NSNull). Per-layer order (D-08), used by
@@ -28,21 +26,16 @@ import Metal
 
 final class Kernels {
     enum LoadError: Error, CustomStringConvertible {
-        case bundleMissing
         case metallibMissing(String)
         case kernel(String, String)
 
         var description: String {
             switch self {
-            case .bundleMissing: return "\(Kernels.bundleName).bundle not found next to the engine classes"
             case .metallibMissing(let path): return "\(Kernels.metallibName).metallib missing in \(path)"
             case .kernel(let name, let error): return "kernel \(name) failed to load: \(error)"
             }
         }
     }
-
-    /// The resource bundle holding the metallibs (podspec `resource_bundles`).
-    static let bundleName = "DovoRenderKernels"
 
     /// Every kernel in the metallib (ARCH §13.2).
     static let functionNames = [
@@ -95,32 +88,15 @@ final class Kernels {
         loadMs = (CFAbsoluteTimeGetCurrent() - start) * 1000
     }
 
-    /// Loads the kernels from the pod's resource bundle.
+    /// Loads the kernels from the module bundle.
     convenience init() throws {
         try self.init(metallibData: try Data(contentsOf: try Self.metallibURL()))
     }
 
-    /// The pod's `DovoRenderKernels.bundle`: next to this class (dynamic framework), else in the main
-    /// bundle (static linkage).
-    static func resourceBundle() -> Bundle? {
-        for host in [Bundle(for: Kernels.self), Bundle.main] {
-            if let url = host.url(forResource: bundleName, withExtension: "bundle"), let bundle = Bundle(url: url) {
-                return bundle
-            }
-        }
-        return nil
-    }
-
+    /// The metallib in the module bundle's Prebuilt/.
     static func metallibURL() throws -> URL {
-        #if SWIFT_PACKAGE
-            if let url = Bundle.module.url(forResource: metallibName, withExtension: "metallib", subdirectory: "Prebuilt")
-                ?? Bundle.module.url(forResource: metallibName, withExtension: "metallib") {
-                return url
-            }
-        #endif
-        guard let bundle = resourceBundle() else { throw LoadError.bundleMissing }
-        guard let url = bundle.url(forResource: metallibName, withExtension: "metallib") else {
-            throw LoadError.metallibMissing(bundle.bundlePath)
+        guard let url = Bundle.module.url(forResource: metallibName, withExtension: "metallib", subdirectory: "Prebuilt") else {
+            throw LoadError.metallibMissing(Bundle.module.bundleURL.appendingPathComponent("Prebuilt").path)
         }
         return url
     }

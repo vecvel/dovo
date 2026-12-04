@@ -1,5 +1,5 @@
 # Generates the fixed setup of VP3 (On2's VP3.0 / VP3.1, the codec Theora grew from) for Dovo's
-# Theora decoder: core/dovo_core/src/decoders/video/theora/vp3_tables.rs.
+# Theora decoder: core/av/src/decoders/video/theora/vp3_tables.rs.
 #
 # VP3 streams carry no setup header; the decoder uses fixed tables instead: the base quantization
 # matrices (intra luma, intra chroma, inter), the DC and AC scale factors per quality index, the
@@ -7,7 +7,7 @@
 # are listed on the app's Licences screen. Each code table lists (token, length) pairs in code
 # order: the codes follow from the lengths, each the next one in lexicographic order.
 #
-#   python3 -I gen_vp3_tables.py vp3-reference-tables.json ../../core/dovo_core/src/decoders/video/theora/vp3_tables.rs
+#   python3 -I gen_vp3_tables.py vp3-reference-tables.json ../../core/av/src/decoders/video/theora/vp3_tables.rs
 import json
 import sys
 

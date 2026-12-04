@@ -1,9 +1,9 @@
 // OWNER: IOS-09
 //
-// Kernel loading from the engine's resources (SwiftPM: the module bundle's Prebuilt/; CocoaPods: the
-// DovoRenderKernels bundle) and per-kernel timing (logged; simulator numbers
-// only, device numbers are recorded in QA-04: no device available here). 1080p, Metal CIContext,
-// IOSurface BGRA render target (the compositor's), median of 9 renders after a pre-warm.
+// Kernel loading from the engine's resources (the module bundle's Prebuilt/) and per-kernel timing
+// (logged; simulator numbers only, device numbers are recorded in QA-04: no device available here).
+// 1080p, Metal CIContext, IOSurface BGRA render target (the compositor's), median of 9 renders after
+// a pre-warm.
 
 import CoreImage
 import CoreVideo
@@ -15,7 +15,8 @@ import XCTest
 final class KernelTimingTests: XCTestCase {
     func testKernelsLoadFromTheEngineResources() throws {
         let url = try Kernels.metallibURL()
-        XCTAssertTrue(url.path.contains("DovoRenderKernels.bundle") || url.path.contains("/Prebuilt/"), url.path)
+        XCTAssertEqual(url.deletingLastPathComponent().lastPathComponent, "Prebuilt", url.path)
+        XCTAssertTrue(url.path.contains("DovoMediaEngine_DovoMediaEngine.bundle/"), url.path)
         XCTAssertTrue(url.lastPathComponent.hasPrefix(Kernels.metallibName))
         let k = try Kernels(metallibData: try Data(contentsOf: url))
         XCTAssertNotNil(k.look)

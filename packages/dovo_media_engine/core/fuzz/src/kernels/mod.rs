@@ -1,7 +1,8 @@
-//! Twin checks of the C kernels (`../../kernels`): each `kernel_*` target runs a kernel and its
-//! plain Rust twin on the same fuzzed arguments and buffers and fails on any difference in what
-//! they write. The twins are written from the specifications and the kernels' documented
-//! contracts in safe, sample-at-a-time Rust, so they share no code with the C they check.
+//! Twin checks of the C kernels (`../../kernels/av`, `../../kernels/base`): each `kernel_*` target
+//! runs a kernel and its plain Rust twin on the same fuzzed arguments and buffers and fails on any
+//! difference in what they write. The twins are written from the specifications and the kernels'
+//! documented contracts in safe, sample-at-a-time Rust, so they share no code with the C they
+//! check.
 //!
 //! Buffers hold exactly the samples a kernel may read or write (its block plus the margins its
 //! filter taps reach), each in its own allocation, so the address sanitizer reports any access

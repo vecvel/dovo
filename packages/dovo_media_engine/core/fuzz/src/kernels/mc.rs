@@ -6,7 +6,7 @@
 //! The source block gets exactly the margin each mode's taps reach; block sizes and phases are
 //! the ones the decoders use.
 
-use dovo_core::kernels as k;
+use dovo_av::kernels as k;
 
 use super::{clamp_u8, same, Input, Margin, Plane};
 

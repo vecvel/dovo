@@ -1,0 +1,14 @@
+[package]
+name = "dovo_core"
+version = "1.2.0"
+edition = "2024"
+publish = false
+description = "Dovo media engine core: readers, decoders and packaging behind a C interface."
+license = "LicenseRef-Proprietary"
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+dovo_av = { path = "../av" }
+dovo_base = { path = "../base" }

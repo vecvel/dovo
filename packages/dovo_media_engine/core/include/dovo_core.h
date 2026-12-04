@@ -1,5 +1,5 @@
 // Dovo media engine core: the C interface of the Rust core (packages/dovo_media_engine/core),
-// which every platform layer calls. Kept in step with dovo_core/src/ffi.rs by hand; a unit test
+// which every platform layer calls. Kept in step with ffi/src/ by hand; a unit test
 // there checks the struct layouts this header declares.
 //
 // Threads: a reader belongs to one thread at a time. Pointers a call hands out (track fields,

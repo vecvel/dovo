@@ -1,11 +1,11 @@
-# Writes the tables of Dovo's own DTS decoder: core/dovo_core/src/decoders/audio/dts/tables.rs.
+# Writes the tables of Dovo's own DTS decoder: core/av/src/decoders/audio/dts/tables.rs.
 #
 # Everything the ETSI TS 102 114 V1.6.1 text prints (`pdftotext -layout`) is parsed from it; the
 # DCT matrices are computed. The reference number tables the standard does not print (vector
 # codebooks, integer filter windows and modulation constants, joint scales, the XLL band assembly
 # lattice) come from a JSON file of plain numbers; they are listed on the app's Licences screen.
 #
-#   python3 -I gen_dts_tables.py spec.txt reference-tables.json ../../core/dovo_core/src/decoders/audio/dts/tables.rs
+#   python3 -I gen_dts_tables.py spec.txt reference-tables.json ../../core/av/src/decoders/audio/dts/tables.rs
 import json
 import math
 import re

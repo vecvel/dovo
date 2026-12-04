@@ -6,7 +6,7 @@ views and edits photos and documents, and edits video, all on the device.
 ## Requirements
 
 - Flutter 3.50.1
-- Xcode 27 and CocoaPods (iOS)
+- Xcode 27 (iOS)
 - Rust (stable) with the `aarch64-apple-ios`, `aarch64-apple-ios-sim` and `x86_64-apple-ios` targets
 - CMake 3.28 or newer
 

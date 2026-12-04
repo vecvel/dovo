@@ -562,8 +562,9 @@ raw MPEG-2 ignores pulldown flags; the user frame-rate override has no setting i
 
 Our own NEON kernels for the software decoders' hot loops, written from the codec specifications
 and ARM's documentation. They live in `packages/dovo_media_engine/kernels/` as C with NEON intrinsics, with a
-plain C path for x86_64, and the podspec compiles them. Swift reaches them through the pod's
-umbrella header, or through `-import-objc-header kernels/dovo_simd.h` in the harness. The decoders
+plain C path for x86_64, built into the engine core (`DovoCore.xcframework`). Swift reaches them
+through the Swift package's `DovoMediaEngineKernels` module (`kernels/swiftpm/module.modulemap`,
+headers only), or through `-import-objc-header kernels/base/dovo_simd.h` in the harness. The decoders
 call a kernel while `NativeSimd.enabled` is set. The Swift code they replace stays as the
 reference, and `tool/native_codecs/run.sh simd [name]` checks every kernel against it on random
 and edge input, which must match exactly, then prints the speed-up. Run of 2026-11-25 on an M2:
@@ -629,7 +630,7 @@ paths, so they don't exercise the kernels.
 
 8x8 VP9 blocks of 8-bit video run on eight 16-bit lanes when their absolute coefficient sum is
 within a limit (32767) that `gen_simd_vp9_butterflies16.py` proves from the exact linear form of
-every step of `kernels/dovo_vp9_butterflies.inc` (the 32-bit transforms, which it reads to write the
+every step of `kernels/av/dovo_vp9_butterflies.inc` (the 32-bit transforms, which it reads to write the
 16-bit ones): products and their sums stay in 32 bits, so the result is the reference's bit for bit;
 other blocks take the 32-bit path. 16x16 and 32x32 gain nothing from it and keep the 32-bit path.
 
@@ -1070,18 +1071,21 @@ subtitles, packaging) moves from Swift to Rust, area by area, so one memory-safe
 untrusted files for iOS, Android and later the desktop apps. Swift keeps only what talks to Apple's
 system (VideoToolbox, audio output, Metal, Network.framework, AirPlay, Share).
 
-**Layout.** `packages/dovo_media_engine/core/` is a Cargo workspace with one crate, `dovo_core`
-(static library): `io` (byte sources: local files read by the core itself, any other source through
-the platform's callbacks; the buffered cursor and the saturating integer helpers the readers share),
-`media` (tracks, packets, attachments, chapters, the `Reader` trait), `codec` (parsing the readers
+**Layout.** `packages/dovo_media_engine/core/` is a Cargo workspace whose crates build into one
+static library, `libdovo_core` (ENGINE_TODO §3D). `base` holds what every kind of media shares: `io`
+(byte sources: local files read by the core itself, any other source through the platform's
+callbacks; the buffered cursor and the saturating integer helpers the readers share), `bits` (bit
+readers and VLC tables), `compress` (inflate), `faults` (the fault count and catch), `threads` and
+`samples` (speaker layouts and mixing matrices). `av` holds the audio and video core: `types`
+(tracks, packets, attachments, chapters, the `Reader` trait), `codec` (parsing the readers
 share: bit readers, H.264 / HEVC parameter sets and SPS fields, in-stream HDR signalling and Dolby
 Vision records, audio frame headers and the frame splitter, AAC configs, picture order counts and
-presentation order, MPEG-4 VOL headers, the first-frame codec sniffer), `containers` (one module per reader, including standalone `.wv` WavPack and `.mpc` Musepack SV7/SV8), `decoders` (portable software audio decoders including WavPack `A_WAVPACK4` and Musepack `A_MPC`/`A_MPC8`, plus software video decoders including CineForm `CFHD` / SMPTE ST 2073, Indeo 4/5 `IV41`/`IV50`, and SVQ3 `SVQ3`) and `ffi` (the C interface). The SIMD kernels stay C in `kernels/`: `build.rs` builds them
+presentation order, MPEG-4 VOL headers, the first-frame codec sniffer), `containers` (one module per reader, including standalone `.wv` WavPack and `.mpc` Musepack SV7/SV8), `decoders` (portable software audio decoders including WavPack `A_WAVPACK4` and Musepack `A_MPC`/`A_MPC8`, plus software video decoders including CineForm `CFHD` / SMPTE ST 2073, Indeo 4/5 `IV41`/`IV50`, and SVQ3 `SVQ3`) and `kernels` (the bindings of its C kernels). `ffi` is the C interface and the only crate built as the library. The SIMD kernels stay C in `kernels/base/` and `kernels/av/`: the `build.rs` of `base` and `av` build them
 into the same library with the `cc` crate, so the Rust decoders call them through FFI and the Swift
 decoders still waiting to move link them from there. On 32-bit ARM the kernels take their plain C
 path (their NEON code uses AArch64-only intrinsics, now guarded by `__aarch64__`).
 
-**C interface.** `core/include/dovo_core.h`, kept in step with `ffi.rs` by hand (a unit test checks
+**C interface.** `core/include/dovo_core.h`, kept in step with `ffi/src` by hand (a unit test checks
 the layouts): open a reader over a file path or a platform source (`DovoSource`: size, read, an
 optional reopen for background work, release), read its tracks (a version number changes when a
 reader learns or changes tracks), attachments, duration and capabilities, seek, take packets (the
@@ -1101,9 +1105,10 @@ with extras get a subclass that conforms to the same protocols the Swift readers
 so the player, probe, packager and rewrap writer don't know which language a reader is in. `MediaReaders.open` routes each moved container to the core.
 
 **Builds.** Apple: `core/build-apple.sh` builds iOS device, iOS simulator (arm64 + x86_64) and macOS
-(arm64) and makes `Frameworks/DovoCore.xcframework` (git-ignored), which `DovoMediaEngine.podspec`
-links; `pod install` runs the script when the framework is missing or older than the core's sources
-(run it yourself after changing the core between pod installs). Android: `core/build-android.sh`
+(arm64) and makes `Frameworks/DovoCore.xcframework` (git-ignored), which `Package.swift` links;
+`scripts/build_phone.sh` and the release lanes run it with `--if-stale` (only when a source is newer
+than the framework) before `flutter build ios`; run it yourself after changing the core before any
+other iOS build. Android: `core/build-android.sh`
 (cargo-ndk, API 24) builds `arm64-v8a` and `armeabi-v7a` static libraries for the Android layer's
 JNI build.
 

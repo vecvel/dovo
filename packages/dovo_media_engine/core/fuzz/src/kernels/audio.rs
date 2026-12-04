@@ -7,8 +7,8 @@
 //! multiple of the band count, the tables are the decoder's. TrueHD: orders 0-8 with FIR + IIR at
 //! most 8, coefficients of up to 16 bits, shifts 0-15, any samples, state and mask.
 
-use dovo_core::decoders::audio::dts::tables as dts;
-use dovo_core::kernels::{self as k, DovoDtsTables, DovoTrueHdChannel};
+use dovo_av::decoders::audio::dts::tables as dts;
+use dovo_av::kernels::{self as k, DovoDtsTables, DovoTrueHdChannel};
 
 use super::{same, Input};
 

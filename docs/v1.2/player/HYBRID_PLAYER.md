@@ -11,7 +11,7 @@ dependencies: AVFoundation, AVKit and MediaPlayer only.
 ## Contract (fixed, already generated)
 
 - Package `packages/dovo_playback` (Dovo's player for audio and video; its iOS side is a plugin,
-  `pluginClass: DovoPlaybackPlugin`, over the `DovoMediaEngine` pod).
+  `pluginClass: DovoPlaybackPlugin`, over the `DovoMediaEngine` Swift package).
 - Pigeon surface: `pigeons/avplayer_api.dart` → `lib/src/platform/pigeon/avplayer_api.g.dart` and
   `ios/Classes/Glue/AvPlayerApi.g.swift`. Read the conventions at the top of the Pigeon file.
   Change the contract only together with both sides, and regenerate with
@@ -38,8 +38,8 @@ dependencies: AVFoundation, AVKit and MediaPlayer only.
 
 `packages/dovo_playback/**` (generated files excepted). The package needs:
 
-- **Packaging:** podspec at iOS 15.0 with `-Werror=unguarded-availability-new`; frameworks
-  AVFoundation, AVKit and MediaPlayer; the privacy bundle `dovo_player_privacy`.
+- **Packaging:** Swift package (`ios/dovo_playback/Package.swift`) at iOS 15.0; frameworks
+  AVFoundation, AVKit and MediaPlayer; its own privacy manifest.
 - **Plugin class:** `DovoPlaybackPlugin` registers the host API, the flutter API and both
   platform-view factories.
 - **`AvPlayerSession`**, one per id. It owns:
@@ -187,8 +187,7 @@ Run 2026-11-23 on the Mac (Flutter 3.50.0, Xcode 27.2, iOS SDK 27.2), branch `v1
   (color picker, logo, text field consts; `svg_path.dart` constant names; a test's private
   type), `dovo_features` library / tools consts and keys, `dovo_data` (two consts),
   `dovo_diarization` (above).
-- Swift: the `dovo_playback` sources compile with no warnings in the release build (the podspec
-  keeps `-Werror=unguarded-availability-new`).
+- Swift: the `dovo_playback` sources compile with no warnings in the release build.
 
 ### Tests
 

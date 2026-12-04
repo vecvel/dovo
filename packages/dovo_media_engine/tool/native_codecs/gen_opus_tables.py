@@ -1,5 +1,5 @@
 # Generates the normative number tables of Dovo's own Opus decoder (RFC 6716 with the RFC 8251
-# updates): core/dovo_core/src/decoders/audio/opus/tables.rs.
+# updates): core/av/src/decoders/audio/opus/tables.rs.
 #
 # The tables are the ones the RFC's normative reference source defines (its SILK codebooks and
 # inverse CDFs, the CELT band layout, allocation and probability tables, the 48 kHz mode's window,
@@ -8,7 +8,7 @@
 # they are credited on the app's Licences screen. Everything else (the decoders themselves) is
 # Dovo's own code.
 #
-#   python3 -I gen_opus_tables.py <unpacked release source folder> ../../core/dovo_core/src/decoders/audio/opus/tables.rs
+#   python3 -I gen_opus_tables.py <unpacked release source folder> ../../core/av/src/decoders/audio/opus/tables.rs
 import os
 import re
 import sys

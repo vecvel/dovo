@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes kernels/dovo_vp9_butterflies16.inc from kernels/dovo_vp9_butterflies.inc.
+"""Writes kernels/av/dovo_vp9_butterflies16.inc from kernels/av/dovo_vp9_butterflies.inc.
 
 dovo_vp9_butterflies.inc holds the VP9 one-dimensional inverse transforms as straight-line steps on
 four 32-bit lanes; it is the reference every other path matches. This script runs the 8-point 8-bit
@@ -22,7 +22,7 @@ import os
 import re
 
 here = os.path.dirname(os.path.abspath(__file__))
-kernels = os.path.join(here, "..", "..", "kernels")
+kernels = os.path.join(here, "..", "..", "kernels", "av")
 source = open(os.path.join(kernels, "dovo_vp9_butterflies.inc")).read()
 
 func_re = re.compile(r"static inline void dovo_vp9_(\w+)\(V \*t\) \{$")

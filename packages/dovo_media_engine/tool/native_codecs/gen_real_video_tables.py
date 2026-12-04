@@ -1,5 +1,5 @@
 # Generates the tables of Dovo's own RealVideo 1.0–4.0 decoders (docs/v1.2/player/NATIVE_ENGINE.md,
-# RealMedia): core/dovo_core/src/decoders/video/real/tables.rs.
+# RealMedia): core/av/src/decoders/video/real/tables.rs.
 #
 # RealVideo 1.0 and 2.0 are H.263 with their own picture headers. Beside the baseline H.263 tables
 # they use parts of H.263 version 2: the advanced intra coding table (Annex I), the B-picture
@@ -16,7 +16,7 @@
 # The numbers come from two JSON files of plain numbers; they are listed on the app's Licences screen.
 #
 #   python3 -I gen_real_video_tables.py real-video12-tables.json real-video34-tables.json \
-#       ../../core/dovo_core/src/decoders/video/real/tables.rs
+#       ../../core/av/src/decoders/video/real/tables.rs
 import json
 import sys
 
