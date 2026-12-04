@@ -32,6 +32,10 @@ let package = Package(
             resources: [
                 .process("Resources/PrivacyInfo.xcprivacy")
             ],
+            // Kept at -O (speed): the per-frame and per-sample work around the core's decoders
+            // runs here, and built for size it measured slower. Release builds skip the runtime
+            // exclusivity checks, as in the podspec (which says why).
+            swiftSettings: [.unsafeFlags(["-enforce-exclusivity=unchecked"], .when(configuration: .release))],
             linkerSettings: [
                 .linkedFramework("AVFoundation"),
                 .linkedFramework("AVKit"),
