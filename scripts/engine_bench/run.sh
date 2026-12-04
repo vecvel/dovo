@@ -31,7 +31,6 @@ mkdir -p "$out"
 if [ "$build" = 1 ]; then
   # Flutter hands FLUTTER_XCODE_* to xcodebuild as build settings, for every target.
   FLUTTER_XCODE_SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) DOVO_ENGINE_BENCH' "$repo/scripts/build_phone.sh" "$device"
-  git -C "$repo" checkout -- ios/Podfile.lock 2>/dev/null || true
   if ! grep -rqa -- "--dovo-engine-bench" "$repo/build/ios/iphoneos/Runner.app"; then
     echo "the build has no benchmark (DOVO_ENGINE_BENCH did not reach the engine)" >&2
     exit 1
