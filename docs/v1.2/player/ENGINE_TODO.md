@@ -700,8 +700,26 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
       |---|---|---|
       | App shell | `dovo_features` (slimmed) | tabs, Home shell, More, settings, the Editor hub; the only place that knows several media packages and wires the ports between them |
       | Media | `dovo_video`, `dovo_photo`, `dovo_music` (later), `dovo_documents` | each media type's viewer or player screens, tools and editor; media packages never import each other |
-      | Shared | `dovo_playback`, `dovo_library`, `dovo_ai`, `dovo_data`, `dovo_ui_kit`, `dovo_platform` | what two or more media packages use |
-      | Engine | `dovo_media_engine` | the Rust core (`base`, `av`, `image`, `ffi`, §3D), the native layers and their Dart APIs (the render plan, the image recipe) |
+      | Shared | `dovo_library`, `dovo_ai`, `dovo_data`, `dovo_ui_kit`, `dovo_platform` | what two or more media packages use |
+      | Engine APIs | `dovo_playback` (play), `dovo_render` (produce) | the two Dart doors into the engine, named by job; each is a pure-Dart contract plus a thin native bridge |
+      | Engine | `dovo_media_engine` | the one engine for all media: the Rust core (`base`, `av`, `image`, `ffi`, §3D) and the native layers (Swift/Metal on iOS, Kotlin on Android) that decode, play, render and encode |
+
+      Naming (owner 2026-12-04): every package is about media, so names say the layer and the job,
+      not "media"; only the engine is `dovo_media_engine`, because it is the engine for all media.
+      No package or engine name contains "editor" once step 7 is done.
+
+      `dovo_render` is the contract every media type uses to turn a description into pixels and
+      sound: the render plan types (layers, effects, masks, transitions, text, audio mix; JSON,
+      validator, diff, export and encode settings), the image recipe (crop, perspective, tone,
+      colour, masks, filters, overlays, Ken Burns) and its lowering to plan layers, colour spaces,
+      the face-retouch types, the fonts and text-sprite render prep, the `Engine` interface
+      (preview, seek, frame, export, record, capabilities, failures), the fake engine and the
+      reference renderer that the native engine is checked against pixel by pixel. It has no
+      screens and no media model: the video timeline and its lowering to a plan stay in
+      `dovo_video`; pages, annotations and forms stay in `dovo_documents`. Anything that turns a
+      description into pixels or sound goes through it: the video and photo editors, photo
+      viewing, document scan clean-up, signature clean-up, page and PDF image export, slideshows,
+      and the music mix.
 
       Steps, in order:
 
@@ -714,15 +732,22 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
       | 3 | `dovo_playback` | rename of `dovo_player`: audio and video playback API, Picture in Picture, AirPlay, Share on Wi-Fi (no screens) | [x] 2026-12-04 |
       | 4 | shared homes | undo/redo history and editor chrome move down from the video editor (below) | [x] 2026-12-04 |
       | 5 | `dovo_photo` | new: the photo tools (§3D), the photo viewer (from `dovo_features` library/photo_viewer), the photo editor (from `dovo_editor` editor/photo and `dovo_editor_core` photo/) | [x] 2026-12-04 |
-      | 6 | `dovo_video` | editor, editor_core, editor_engine_api, editor_engine, editor_fonts, and the player screens from `dovo_features` player/. `dovo_editor_core` splits: `plan`, `color`, the photo recipe (`photo`) and `beauty` go down to the engine's Dart API; the video model, ops, session, eval, validate, store, formats and codec join `dovo_video`; the name `dovo_editor_core` goes away | [ ] |
-      | later | `dovo_music` | music player screens and the audio editor | [ ] |
+      | 6 | `dovo_render` | `dovo_editor_engine_api` renamed, plus from `dovo_editor_core`: the plan types (`render_plan`, plan JSON, validator, diff, memo, ranges, export, encode and bitrate settings, sprite requests), `color`, the photo recipe (`photo`) with its lowering (`lowering_photo_clip`, `lowering_beauty`), `beauty`, and `dovo_editor_fonts` | [ ] |
+      | 6 | `dovo_video` | `dovo_editor`, the rest of `dovo_editor_core` (model, ops, session, eval, validate, store, formats, codec, time, ids, and the timeline-to-plan lowering: compiler, `lowering_visual`, `lowering_text`, `lowering_transitions`, `lowering_audio`), and the video player screens from `dovo_features` player/. The generic file helpers `dovo_photo` uses from the core's `store` go down to `dovo_data` first. `dovo_editor_core` goes away | [ ] |
+      | 7 | `dovo_media_engine` | `dovo_editor_engine` folds in: its native rendering (iOS Swift/Metal ≈ 30k lines, Android Kotlin ≈ 68k lines) moves under the engine's `apple/` and `android/` layers; its thin Pigeon bridge and Dart glue (`MobileEditorEngine`) move into `dovo_render`, built like `dovo_playback`. First check `origin/v1.2-android` for unmerged work in `dovo_editor_engine/android`: merge it, then move in one commit so the Android lane rebases at once | [ ] |
+      | later | `dovo_music` | music player screens and the audio editor; its mix renders through `dovo_render` | [ ] |
       | stay apart | secure_keys, diarization, player_mpv | below | |
 
       - `dovo_platform` merges nothing; it stays the home of OS services.
-      - Step 5 kept the photo recipe (model, codec, lowering) in `dovo_editor_core`, today's
-        engine-side Dart API beside the render plan; `dovo_photo` holds the `.dvphoto` document, its
-        history and store, the screens and the tools. Step 6 must not fold the render plan and the
-        recipe into `dovo_video`: they move to the engine's Dart API.
+      - Step 5 kept the photo recipe (model, codec, lowering) in `dovo_editor_core` beside the render
+        plan; `dovo_photo` holds the `.dvphoto` document, its history and store, the screens and the
+        tools. Step 6 moves the recipe and the plan down to `dovo_render` together, never into
+        `dovo_video`.
+      - Engine end state: two Dart doors (`dovo_playback`, `dovo_render`) over one engine
+        (`dovo_media_engine`). Rendering needs decoding and playback needs rendering (subtitles, HDR
+        tone mapping), and both use the Rust core's containers, codecs and NEON kernels, so a
+        separate render engine package would copy that or depend on it. As the compositing and
+        export work moves into the Rust core, the Swift and Kotlin render layers thin out.
       - The Home's photo and video tabs stay in `dovo_library` (browsing covers every media type);
         opening an item goes to the media package through a route.
       - `dovo_secure_keys` stays its own package: only the app root may import the key store and
