@@ -1,6 +1,6 @@
 // OWNER: INT-06
 //
-// The D-45 render-preview additions of the engine contract on FakeEditorEngine (BUILD_PLAN
+// The D-45 render-preview additions of the engine contract on FakeRenderEngine (BUILD_PLAN
 // INT-06): the contract kit's render-preview cases pass; renders write a stub file and cancel
 // deletes it; failures are EngineFailures; rendered ranges are dropped by touching patches and by
 // setPlan; the power state is scripted.
@@ -12,7 +12,7 @@ import 'package:dovo_render/testing.dart';
 
 const _renders = '/fake/cache/dovo/editor/renders';
 
-RenderPreviewContractProbe _probe(FakeEditorEngine e) => RenderPreviewContractProbe(
+RenderPreviewContractProbe _probe(FakeRenderEngine e) => RenderPreviewContractProbe(
       rendersDirectory: _renders,
       fileExists: e.jobs.files.contains,
       activeRanges: (s) => (s as FakePreviewSession).renderedRanges,
@@ -26,7 +26,7 @@ RenderedRange _range(int f0, int f1, String hash) => RenderedRange(
       hash: hash,
     );
 
-Future<FakePreviewSession> _open(FakeEditorEngine e) async {
+Future<FakePreviewSession> _open(FakeRenderEngine e) async {
   final s = await e.openPreview(const PreviewConfig(canvasWidth: 64, canvasHeight: 36, fps: 30)) as FakePreviewSession;
   await s.setPlan(contractKitPlan());
   return s;
@@ -34,20 +34,20 @@ Future<FakePreviewSession> _open(FakeEditorEngine e) async {
 
 void main() {
   group('contract kit', () {
-    test('FakeEditorEngine passes the render-preview cases', () async {
-      final e = FakeEditorEngine();
+    test('FakeRenderEngine passes the render-preview cases', () async {
+      final e = FakeRenderEngine();
       expect(await checkEngineContract(e, renderPreview: _probe(e)), isEmpty);
     });
 
     test('without plan validation too', () async {
-      final e = FakeEditorEngine(validatePlans: false);
+      final e = FakeRenderEngine(validatePlans: false);
       expect(await checkEngineContract(e, renderPreview: _probe(e)), isEmpty);
     });
   });
 
   group('renderPreview', () {
     test('renders instantly to a stub file at the output path', () async {
-      final e = FakeEditorEngine();
+      final e = FakeRenderEngine();
       final job = e.jobs.renderPreview(contractKitPlan(), outputPath: '$_renders/a.mp4');
       expect((job as FakeMediaJob<Object?>).priority, JobPriority.background);
       final progress = <double>[];
@@ -62,7 +62,7 @@ void main() {
     });
 
     test('cancel before the render finishes deletes the output and fails with EngineCancelled', () async {
-      final e = FakeEditorEngine()..jobs.holdRenders = true;
+      final e = FakeRenderEngine()..jobs.holdRenders = true;
       final job = e.jobs.renderPreview(contractKitPlan(), outputPath: '$_renders/b.mp4') as FakeMediaJob<GeneratedAsset>;
       job.complete(GeneratedAsset(path: '$_renders/b.mp4', sizeBytes: 1));
       expect(e.jobs.files, contains('$_renders/b.mp4'));
@@ -75,7 +75,7 @@ void main() {
     });
 
     test('cancel after completion keeps the file', () async {
-      final e = FakeEditorEngine();
+      final e = FakeRenderEngine();
       final job = e.jobs.renderPreview(contractKitPlan(), outputPath: '$_renders/d.mp4');
       await job.result;
       job.cancel();
@@ -83,7 +83,7 @@ void main() {
     });
 
     test('refusals and injected failures are EngineFailures', () async {
-      final e = FakeEditorEngine();
+      final e = FakeRenderEngine();
       await expectLater(
         e.jobs.renderPreview(contractKitPlan().copyWith(target: PlanTarget.export), outputPath: '$_renders/x.mp4').result,
         throwsA(_failure(EngineErrorCode.planInvalid)),
@@ -103,7 +103,7 @@ void main() {
 
   group('rendered ranges', () {
     test('a patch drops exactly the ranges it touches, until the next setRenderedRanges', () async {
-      final e = FakeEditorEngine();
+      final e = FakeRenderEngine();
       final s = await _open(e);
       final head = _range(0, 30, 'head');
       final mid = _range(30, 60, 'mid');
@@ -124,7 +124,7 @@ void main() {
     });
 
     test('setPlan drops every range', () async {
-      final e = FakeEditorEngine();
+      final e = FakeRenderEngine();
       final s = await _open(e);
       await s.setRenderedRanges([_range(0, 30, 'a')]);
       await s.setPlan(contractKitPlan(rev: 5));
@@ -133,7 +133,7 @@ void main() {
     });
 
     test('invalid lists are refused with planInvalid and leave the set unchanged', () async {
-      final e = FakeEditorEngine();
+      final e = FakeRenderEngine();
       final s = await _open(e);
       final a = _range(0, 30, 'a');
       await s.setRenderedRanges([a]);
@@ -179,7 +179,7 @@ void main() {
 
   group('power state', () {
     test('is scripted and changes are emitted once', () async {
-      final e = FakeEditorEngine();
+      final e = FakeRenderEngine();
       expect(await e.background.powerState(), const PowerState(charging: false, lowPowerMode: false));
       final changes = <PowerState>[];
       final sub = e.background.powerStateChanged.listen(changes.add);
@@ -194,7 +194,7 @@ void main() {
     });
 
     test('failures can be injected', () async {
-      final e = FakeEditorEngine();
+      final e = FakeRenderEngine();
       e.failNext['background.powerState'] = EngineFailure.of(EngineErrorCode.notSupportedOnDevice);
       await expectLater(e.background.powerState(), throwsA(_failure(EngineErrorCode.notSupportedOnDevice)));
       expect(await e.background.powerState(), isA<PowerState>());

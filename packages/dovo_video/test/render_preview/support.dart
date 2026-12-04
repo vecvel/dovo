@@ -141,7 +141,7 @@ final class MemoryRenderStore implements RenderPreviewStore {
 
 /// A controller over [engine] and [store] for [tier] with [setting].
 RenderPreviewController controllerFor(
-  FakeEditorEngine engine, {
+  FakeRenderEngine engine, {
   RenderPreviewStore? store,
   RenderTier tier = RenderTier.mid,
   RenderPreviewSetting? setting,
@@ -156,7 +156,7 @@ RenderPreviewController controllerFor(
     );
 
 /// Opens a fake preview session with [plan] applied.
-Future<FakePreviewSession> openSession(FakeEditorEngine engine, RenderPlan plan) async {
+Future<FakePreviewSession> openSession(FakeRenderEngine engine, RenderPlan plan) async {
   final session = await engine.openPreview(const PreviewConfig(canvasWidth: 640, canvasHeight: 360, fps: 30)) as FakePreviewSession;
   await session.setPlan(plan);
   return session;

@@ -1,6 +1,6 @@
 // OWNER: UX-08
 //
-// EditorController with FakeEditorEngine and fake / in-memory repositories (BUILD_PLAN UX-08):
+// EditorController with FakeRenderEngine and fake / in-memory repositories (BUILD_PLAN UX-08):
 // open (exact seek, failures, read-only, migration, recovery), apply/undo/redo, coalescing,
 // transactions (one history entry, per-frame state coalescing, transients, cancel), autosave
 // requested on commit and flushed on hide/close, PlanSync scheduled once per commit, save
@@ -161,7 +161,7 @@ void main() {
             warnings: const [ProjectOpenWarning('repairedOverlap')],
             pendingRecovery: recovery,
           );
-      final engine = FakeEditorEngine(validatePlans: false)
+      final engine = FakeRenderEngine(validatePlans: false)
         ..caps = const EditorCapabilities(supported: true, maxConcurrentVideoLayers: 0, maxVisualSequences: 0);
       final rig = ControllerRig(repository: repo, id: project.id, engine: engine);
       await rig.open();
@@ -176,7 +176,7 @@ void main() {
     test('a preview that fails to start leaves the editor editable with a failed preview', () async {
       final repo = RecordingRepository();
       final project = textProject(repo);
-      final engine = FakeEditorEngine(validatePlans: false);
+      final engine = FakeRenderEngine(validatePlans: false);
       engine.failNext['openPreview'] = EngineFailure.of(EngineErrorCode.gpuUnavailable);
       final rig = ControllerRig(repository: repo, id: project.id, engine: engine);
       await rig.open();
@@ -195,7 +195,7 @@ void main() {
     test('FIX-UX-08-1: "Restart preview" records the new preview\'s seek ack as the open seek', () async {
       final repo = RecordingRepository();
       final project = textProject(repo);
-      final engine = FakeEditorEngine(validatePlans: false);
+      final engine = FakeRenderEngine(validatePlans: false);
       engine.failNext['openPreview'] = EngineFailure.of(EngineErrorCode.gpuUnavailable);
       final rig = ControllerRig(repository: repo, id: project.id, engine: engine);
       await rig.open(initialPlayhead: 1234567);

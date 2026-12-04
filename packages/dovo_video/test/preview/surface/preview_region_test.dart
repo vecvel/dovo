@@ -1,6 +1,6 @@
 // OWNER: UX-18
 //
-// PreviewRegion, PreviewSurface and the status overlays over FakeEditorEngine (BUILD_PLAN UX-18):
+// PreviewRegion, PreviewSurface and the status overlays over FakeRenderEngine (BUILD_PLAN UX-18):
 // every status, the touch preview controls (tap play/pause and double-tap ±1 s only without an item
 // under the finger), fullscreen enter/exit keeping the playback state, wakelock, surface loss and
 // resume, letterboxing, and no overflow on the surface matrix.

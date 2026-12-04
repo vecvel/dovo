@@ -116,11 +116,11 @@ final class _DocsAccess implements MediaAccess {
   Future<String> materializePick(PickedMedia picked, String intoDir) => inner.materializePick(picked, intoDir);
 }
 
-/// [FakeEditorEngine] with [_DocsAccess] as its access (the shape of the platform engine).
-final class _DocsEngine implements EditorEngine {
+/// [FakeRenderEngine] with [_DocsAccess] as its access (the shape of the platform engine).
+final class _DocsEngine implements RenderEngine {
   _DocsEngine(this.inner) : access = _DocsAccess(inner.access);
 
-  final FakeEditorEngine inner;
+  final FakeRenderEngine inner;
 
   @override
   final _DocsAccess access;
@@ -174,11 +174,11 @@ final class _DocsEngine implements EditorEngine {
   Future<void> trimCaches(CacheTrimLevel level) => inner.trimCaches(level);
 }
 
-/// [FakeEditorEngine] with another export service (FIX-QA05-D8-2).
-final class _ExporterEngine implements EditorEngine {
+/// [FakeRenderEngine] with another export service (FIX-QA05-D8-2).
+final class _ExporterEngine implements RenderEngine {
   _ExporterEngine(this.inner, this.exporter);
 
-  final FakeEditorEngine inner;
+  final FakeRenderEngine inner;
 
   @override
   final ExportService exporter;
@@ -239,12 +239,12 @@ Future<void> _settle() async {
 }
 
 void main() {
-  late FakeEditorEngine engine;
+  late FakeRenderEngine engine;
   late _Timers timers;
   late MemoryStoreFs fs;
 
   setUp(() {
-    engine = FakeEditorEngine();
+    engine = FakeRenderEngine();
     timers = _Timers();
     fs = MemoryStoreFs();
   });
@@ -289,7 +289,7 @@ void main() {
           throwsA(isA<ProviderException>().having((e) => e.exception, 'exception', isA<EditorNotConfiguredError>())),
         );
         expect(
-          () => c.read(editorEngineProvider),
+          () => c.read(renderEngineProvider),
           throwsA(isA<ProviderException>().having((e) => e.exception, 'exception', isA<EditorNotConfiguredError>())),
         );
         expect(engine.log.calls, isEmpty, reason: 'a hidden editor never touches the engine');
@@ -302,7 +302,7 @@ void main() {
       final c = containerOf(await create());
       final runtime = c.read(editorRuntimeProvider)!;
 
-      expect(c.read(editorEngineProvider), same(engine));
+      expect(c.read(renderEngineProvider), same(engine));
       expect(c.read(projectRepositoryProvider), same(runtime.repository));
       expect(c.read(projectRepositoryProvider), isA<FileProjectRepository>());
       final pool = c.read(mediaPoolServiceProvider);

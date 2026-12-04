@@ -158,8 +158,8 @@ final class _ManualTimer implements Timer {
 }
 
 /// Opens a fake preview session.
-Future<(FakeEditorEngine, FakePreviewSession)> openFake() async {
-  final engine = FakeEditorEngine();
+Future<(FakeRenderEngine, FakePreviewSession)> openFake() async {
+  final engine = FakeRenderEngine();
   final s = await engine.openPreview(const PreviewConfig(canvasWidth: 1920, canvasHeight: 1080, fps: 30));
   return (engine, s as FakePreviewSession);
 }

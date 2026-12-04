@@ -1,7 +1,7 @@
 // OWNER: UX-13
 //
 // Test rig of the interaction slot: UX-12's `pumpTimeline` (real EditorController over
-// FakeEditorEngine, the gesture project) with `interactionProvider`'s slot taking the drags, plus
+// FakeRenderEngine, the gesture project) with `interactionProvider`'s slot taking the drags, plus
 // a mouse helper, a haptic recorder and a registry action context.
 
 import 'package:flutter/gestures.dart';

@@ -26,7 +26,7 @@ import 'package:dovo_render/dovo_render.dart' show PickedMedia;
 import 'package:dovo_render/plan.dart' show MediaKind, MediaOrigin, MediaProbe;
 import 'package:dovo_features/edit_hub.dart';
 import 'package:dovo_video/captions_testing.dart' show FakeTranscriptionService;
-import 'package:dovo_render/testing.dart' show FakeEditorEngine;
+import 'package:dovo_render/testing.dart' show FakeRenderEngine;
 
 import 'library_test_utils.dart';
 import 'tooltip_finder.dart';
@@ -37,7 +37,7 @@ List<Override>? _world;
 
 const int _s = 1000000;
 final _probe = MediaProbe(kind: MediaKind.video, duration: 10 * _s, hasVideo: true, hasAudio: true, width: 1920, height: 1080);
-final FakeEditorEngine _engine = FakeEditorEngine(validatePlans: false, probes: {
+final FakeRenderEngine _engine = FakeRenderEngine(validatePlans: false, probes: {
   for (final n in ['One', 'Two']) ...{'/fake/documents/$n.mp4': _probe, 'file:///fake/documents/$n.mp4': _probe},
 });
 

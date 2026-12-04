@@ -1,7 +1,7 @@
 // OWNER: UX-34
 //
 // A rig for the voiceover panel tests: the editor harness with a real EditorController opened over
-// FakeEditorEngine (its FakeVoiceRecorder scripts permissions, levels, interruptions and the
+// FakeRenderEngine (its FakeVoiceRecorder scripts permissions, levels, interruptions and the
 // recorded file) and a [RecordingPool] that imports recordings like the real media pool (a
 // project-owned `MediaKind.recording` asset kept in `assets/recordings/`, added as a sticky
 // `AddAssets`). The project (30 fps) has a 12 s main video, a music lane and, optionally, a voice
@@ -182,7 +182,7 @@ class VoiceoverRig {
   final RecordingPool pool;
 
   /// The fake engine.
-  FakeEditorEngine get engine => harness.engine;
+  FakeRenderEngine get engine => harness.engine;
 
   /// The fake recorder.
   FakeVoiceRecorder get recorder => engine.recorder;
@@ -244,7 +244,7 @@ class VoiceoverRig {
     if (readOnly) repo.openResults[project.id] = (p) => LoadedProject(project: p, health: ProjectHealth.readOnlyNewer);
     final ticker = RigTicker();
     final recordings = pool ?? RecordingPool();
-    final engine = FakeEditorEngine(validatePlans: false, caps: fakeDefaultCapabilities.copyWith(voiceRecording: voiceRecording));
+    final engine = FakeRenderEngine(validatePlans: false, caps: fakeDefaultCapabilities.copyWith(voiceRecording: voiceRecording));
     engine.recorder
       ..permissionState = permission
       ..permissionAfterRequest = afterRequest;

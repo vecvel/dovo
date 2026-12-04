@@ -1,6 +1,6 @@
 // OWNER: ENG-03
 //
-// The FakeEditorEngine contract kit (API-01, `checkEngineContract`) against MobileRenderEngine
+// The FakeRenderEngine contract kit (API-01, `checkEngineContract`) against MobileRenderEngine
 // over mocked channels, where applicable to ENG-03: capabilities caching and the job contract
 // (non-empty id, setPriority, idempotent cancel → EngineCancelled) run on the real mobile
 // services; the preview and export parts belong to ENG-02 / ENG-04 and are delegated to the fake
@@ -20,11 +20,11 @@ import 'support/services_harness.dart';
 
 /// MobileRenderEngine for everything ENG-03 owns (and the engine root), the fake for preview and
 /// export.
-final class _Eng03Engine implements EditorEngine {
+final class _Eng03Engine implements RenderEngine {
   _Eng03Engine(this.mobile, this.fake);
 
   final MobileRenderEngine mobile;
-  final FakeEditorEngine fake;
+  final FakeRenderEngine fake;
 
   @override
   Future<EditorCapabilities> capabilities() => mobile.capabilities();
@@ -80,7 +80,7 @@ void main() {
 
   test('checkEngineContract passes with the mobile ENG-03 services over mocked channels', () async {
     final mobile = MobileRenderEngine(config: servicesConfig, limits: noRateLimits);
-    final violations = await checkEngineContract(_Eng03Engine(mobile, FakeEditorEngine()));
+    final violations = await checkEngineContract(_Eng03Engine(mobile, FakeRenderEngine()));
     expect(violations, isEmpty);
     await pumpEventQueue();
     expect(host.count('EngineHostApi', 'capabilities'), 1, reason: 'capabilities are cached');
@@ -101,9 +101,9 @@ void main() {
       ..on('PlatformHostApi', 'acquireBackground', (_) => 'lease')
       ..on('PlatformHostApi', 'releaseBackground', (_) => null);
     final mobile = MobileRenderEngine(config: servicesConfig, limits: noRateLimits);
-    final fake = FakeEditorEngine(editorRoots: const ['/s/dovo/editor', '/c/dovo/editor', '/s/dovo/speech']);
+    final fake = FakeRenderEngine(editorRoots: const ['/s/dovo/editor', '/c/dovo/editor', '/s/dovo/speech']);
 
-    for (final EditorEngine engine in [fake, mobile]) {
+    for (final RenderEngine engine in [fake, mobile]) {
       final name = engine.runtimeType.toString();
       // D-44: backup exclusion inside the editor roots only.
       await engine.access.excludeFromBackup('/s/dovo/editor/media');

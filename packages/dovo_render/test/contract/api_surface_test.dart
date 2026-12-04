@@ -26,7 +26,7 @@ void main() {
   test('every type named in ARCH §12.1-12.5 is exported', () {
     final types = <Type>[
       // 12.1
-      EngineMedia, EditorEngineConfig, EditorEngine, EditCompatibility, Editable, NotEditable, CacheTrimLevel, EngineSignal,
+      EngineMedia, RenderEngineConfig, RenderEngine, EditCompatibility, Editable, NotEditable, CacheTrimLevel, EngineSignal,
       MemoryWarningSignal, ThermalSignal, ThermalLevel,
       // 12.2
       PreviewConfig, PreviewSession, PreviewClock, SeekAck, PlanAck, SeekKind, PreviewQuality, PreviewEditingMode, PreviewEvent,
@@ -56,7 +56,7 @@ void main() {
   });
 
   test('the INT-06 render-preview additions (D-45) are part of the surface', () {
-    final engine = FakeEditorEngine();
+    final engine = FakeRenderEngine();
     final MediaJobs jobs = engine.jobs;
     final MediaJob<GeneratedAsset> Function(RenderPlan, {required String outputPath}) renderPreview = jobs.renderPreview;
     final BackgroundWorkGuard background = engine.background;
@@ -74,7 +74,7 @@ void main() {
   });
 
   test('the INT-07 additions are part of the surface', () {
-    final engine = FakeEditorEngine();
+    final engine = FakeRenderEngine();
     final MediaAccess access = engine.access;
     final Future<String> Function(PickedMedia, String) materializePick = access.materializePick;
     final VoiceRecorder recorder = engine.recorder;
@@ -87,7 +87,7 @@ void main() {
         ExportDetachedHandoff whenDetached,
         ExportNotificationTexts? notificationTexts}) start = exporter.start;
     expect([materializePick, isRecording, recordingChanged, start], everyElement(isNotNull));
-    const config = EditorEngineConfig(cacheRoot: 'c', supportRoot: 's');
+    const config = RenderEngineConfig(cacheRoot: 'c', supportRoot: 's');
     expect(config.exportNotificationTexts, const ExportNotificationTexts());
     expect(IntegrationContractProbe, isNotNull);
   });

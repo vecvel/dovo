@@ -1010,7 +1010,7 @@ RenderBudget renderBudgetOf(EditorCapabilities? caps, {TargetPlatform? platform}
 ///
 /// See ARCH D-45(A), §17.3.
 final renderPreviewControllerProvider = Provider.autoDispose.family<RenderPreviewController, ProjectId>((ref, id) {
-  final engine = ref.watch(editorEngineProvider);
+  final engine = ref.watch(renderEngineProvider);
   final prefs = ref.watch(editorPrefsProvider);
   final store = ref.watch(renderPreviewStoreProvider);
   final session = ref.watch(editorSessionProvider(id));

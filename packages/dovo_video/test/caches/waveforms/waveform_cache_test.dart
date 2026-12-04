@@ -396,7 +396,7 @@ void main() {
     });
 
     test('works over the engine API fake (flat peaks)', () async {
-      final engine = FakeEditorEngine();
+      final engine = FakeRenderEngine();
       final cache = WaveformCache(source: engine.waveforms, resolve: waveResolver().call, builder: (p) async => WaveformPyramid.fromPeaks(p));
       addTearDown(cache.dispose);
       final ctx = paintContext(audioSnap(), height: 40);

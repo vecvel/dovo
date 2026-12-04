@@ -1,6 +1,6 @@
 // OWNER: UX-36
 //
-// The media panel (ux.md §10.1) over the real EditorController and FakeEditorEngine: the bin's
+// The media panel (ux.md §10.1) over the real EditorController and FakeRenderEngine: the bin's
 // order, usage counts, badges and thumbnails, the filters and the search, the preview strip, and
 // every card action (add at the playhead with ripple on and off, add as overlay, replace the
 // selected clip, remove an unused asset and undo it, relink, info), the header pickers with the

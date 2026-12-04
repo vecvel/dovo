@@ -3,7 +3,7 @@
 > **Area:** the editor engine. It covers preview, export, media services (probe, thumbnails, waveforms, proxies, reverse, freeze frame, speech-audio extraction), voice recording, and the platform services the editor needs (pickers, saving, background work). It is built as a Flutter plugin with iOS and Android code behind one Dart contract.
 > **Status:** design draft for the Editor release. This document contains no production code. Dart, Swift, Kotlin, GLSL and Metal snippets are interface sketches.
 > **Date:** 2026-10-07. **Baseline:** `main` @ `19cae59`. Flutter 3.44.2 / Dart 3.12.2, Xcode 26.6 (iOS SDK 26.5) on the dev Mac.
-> **Sibling docs** in `docs/v1.1/editor/design/`: `ux.md` (screens, controllers, and the minimum `EditorEngine` contract in its §2.3), `ai.md` (whisper.cpp; it defines `SpeechAudioExtractor` in §7 and `BackgroundWorkGuard` in §6.3), plus Domain & project model and Persistence & media docs. Those two were not yet written when this doc was drafted. **When a type belongs to another area, that area's name wins.** §12 lists every interface where this area meets another.
+> **Sibling docs** in `docs/v1.1/editor/design/`: `ux.md` (screens, controllers, and the minimum `RenderEngine` contract in its §2.3), `ai.md` (whisper.cpp; it defines `SpeechAudioExtractor` in §7 and `BackgroundWorkGuard` in §6.3), plus Domain & project model and Persistence & media docs. Those two were not yet written when this doc was drafted. **When a type belongs to another area, that area's name wins.** §12 lists every interface where this area meets another.
 >
 > **Markers.** **[VERIFIED]** means I checked it on 2026-10-07 against a primary source: SDK headers in Xcode 26.6, Media3 1.11.1 AAR bytecode (`javap`), Google Maven or pub.dev metadata, the Flutter 3.44.2 engine sources, or this repo. **[VERIFY]** means I believe it but did not check it. Every [VERIFY] item has a ticket acceptance criterion that settles it. **[ASSUMPTION]** marks a guess about a sibling area.
 
@@ -12,7 +12,7 @@
 ## 0. Decisions at a glance
 
 1. **Two packages.**
-   - `packages/dovo_render` is a Flutter package with **no native code**. It holds the platform-neutral `EditorEngine` contract, value types, failures, the RenderPlan **wire codec**, render-prep services (text sprites, LUT normalization), the shared math reference, `FakeEditorEngine`, and a contract test kit.
+   - `packages/dovo_render` is a Flutter package with **no native code**. It holds the platform-neutral `RenderEngine` contract, value types, failures, the RenderPlan **wire codec**, render-prep services (text sprites, LUT normalization), the shared math reference, `FakeRenderEngine`, and a contract test kit.
    - `packages/dovo_render` is a Flutter **plugin** for iOS and Android. It contains `MobileRenderEngine` (Pigeon-based) and the native engines.
    - A later desktop engine implements the same API package. `dovo_editor` (UX) depends only on the API package.
 2. **Domain compiles; native renders.** The Domain area compiles the project into a **RenderPlan**: an immutable, fully resolved description with item render ranges (transition handles applied), speed segments, keyframe arrays, and resolved mute and solo. Native code makes no editing decisions. It maps the plan onto AVFoundation or Media3 and evaluates keyframes per frame with the shared linear formula. **This doc owns the wire schema v1 and the render-math semantics (§4).** Domain owns the Dart types and the compiler.
@@ -77,9 +77,9 @@
 ```
 pubspec.yaml            # flutter, meta, collection, <domain pkg> (RenderPlan types), path
 lib/dovo_render.dart       # public contract
-lib/testing.dart                        # FakeEditorEngine, contract kit, reference renderer
+lib/testing.dart                        # FakeRenderEngine, contract kit, reference renderer
 lib/src/
-  engine.dart            EditorEngine, EngineMedia, EditCompatibility, MediaProbe
+  engine.dart            RenderEngine, EngineMedia, EditCompatibility, MediaProbe
   preview.dart           PreviewSession, PreviewConfig, PreviewClock, SeekAck, PreviewEvent, EditingMode
   media_services.dart    ThumbnailSource, WaveformSource, MediaJobs, MediaJob, GeneratedAsset
   export.dart            ExportService, ExportSettings, ExportJob, ExportProgress, ExportPreflight
@@ -93,7 +93,7 @@ lib/src/
   math/   frame_grid.dart  keyframes.dart  transform2d.dart  grade_math.dart  chroma_math.dart
           mask_math.dart  transitions_math.dart  text_anim_math.dart  gain_math.dart
   reference/ reference_renderer.dart          # CPU implementation of §4.8 for goldens
-  fake/   fake_editor_engine.dart  fake_preview_session.dart  fake_jobs.dart
+  fake/   fake_render_engine.dart  fake_preview_session.dart  fake_jobs.dart
 test/  test_fixtures/{plans,patches,vectors,images,sprites,luts,media}/
 ```
 
@@ -174,7 +174,7 @@ final class EngineMedia {
   final Uint8List? bookmark;     // iOS security-scoped bookmark for opened-in-place files
 }
 
-abstract interface class EditorEngine {
+abstract interface class RenderEngine {
   Future<EditorCapabilities> capabilities();                       // cached after first call
   Future<EditCompatibility> compatibility(String pathOrUri);       // ≤ 300 ms, container + codec checks
   Future<MediaProbe> probe(EngineMedia media);                     // +  import, relink validation
@@ -1085,7 +1085,7 @@ Preview failures are recoverable by recreating the session. The UX shows a "Rest
   - The reference renderer reproduces the committed golden PNGs. Goldens regenerate only through `tool/regen_goldens.dart` with review.
   - `.vsprite`/`.vlut` codecs.
   - Sprite scheduler windowing and time slicing (fake clock).
-  - `FakeEditorEngine` passes the contract kit.
+  - `FakeRenderEngine` passes the contract kit.
 - **Plugin Dart:** `MobileRenderEngine` with mocked Pigeon channels (`TestDefaultBinaryMessenger`):
   - error mapping for every code,
   - out-of-sync retry,
@@ -1174,7 +1174,7 @@ The device lab runs from fastlane lanes (`ios/fastlane`, `android/fastlane`) loc
 | `probe`, `compatibility` | Persistence import, UX player "Edit" | Engine provides | ≤ 300 ms compatibility; probe fields | §3.1 |
 | Generated asset paths (reverse, freeze, recordings) | Persistence | Persistence supplies `outputPath` in the project bundle | Engine writes only there; Persistence registers the asset | §3.3 |
 | Cache dirs, sizes, clear | UX `StorageContributor` | Engine API exposes `EditorCacheDirectories` | Clear disabled while a session is active | §8.1 |
-| `EditorEngine` contract | UX (`ux.md` §2.3) | Engine provides | §3, with the marked additions; `FakeEditorEngine` first | §3 |
+| `RenderEngine` contract | UX (`ux.md` §2.3) | Engine provides | §3, with the marked additions; `FakeRenderEngine` first | §3 |
 | Preview clock / seek ack / events | UX `PlayheadController` | Engine provides | `seq`, `displayedFrame`, 10 Hz clock, exact vs scrub semantics | §3.2 |
 | Export settings, presets, preflight, background kinds | UX export sheet | Engine provides | Presets map to `ExportSettings`; `preflight` warnings | §3.4 |
 | `SpeechAudioExtractor` | AI (`ai.md` §7) | Engine implements | `jobs.extractSpeechAudio` exactly as §7.1; ACs from AI-10 | §5.6, §6.6 |
@@ -1263,7 +1263,7 @@ Mapping from the UX tags:
 
 | ID | Title | Files owned | Depends on | Acceptance criteria |
 |---|---|---|---|---|
-| ENG-01 | Engine API package, value types, failures, fake, contract kit | `packages/dovo_render/{pubspec.yaml, lib/dovo_render.dart, lib/testing.dart, lib/src/{engine,preview,media_services,export,recorder,platform_services,capabilities,failures}.dart, lib/src/fake/*}`, `test/contract/*` | DOM: RenderPlan placeholder types | Analyzes clean. `FakeEditorEngine` passes the contract kit (clock seq rules, exact-seek ack, cancel semantics, transient non-persistence). UX-01 compiles against it. Dependency-rule test updated |
+| ENG-01 | Engine API package, value types, failures, fake, contract kit | `packages/dovo_render/{pubspec.yaml, lib/dovo_render.dart, lib/testing.dart, lib/src/{engine,preview,media_services,export,recorder,platform_services,capabilities,failures}.dart, lib/src/fake/*}`, `test/contract/*` | DOM: RenderPlan placeholder types | Analyzes clean. `FakeRenderEngine` passes the contract kit (clock seq rules, exact-seek ack, cancel semantics, transient non-persistence). UX-01 compiles against it. Dependency-rule test updated |
 | ENG-02 | RenderPlan wire schema v1, codec, patch codec, validator, fixtures | `lib/src/plan/*`, `render_plan_v1.schema.json`, `test_fixtures/{plans,patches}/*` | ENG-01, DOM: RenderPlan types | ≥ 15 fixtures covering every §4.2 field. Encode of 2,000 items in `Isolate.run` ≤ 40 ms (mid). Validator rejects each §4.1 invariant with item id. Classification vectors committed |
 | ENG-03 | Shared math, vectors, Dart reference renderer, goldens | `lib/src/math/*`, `lib/src/reference/*`, `test_fixtures/{vectors,images}/*`, `tool/regen_goldens.dart` | ENG-02 | Vectors for frame grid, keyframes, transform M, every §4.8 row, gain. Goldens generated. Joint test: Domain `FrameRate`/`evaluate`/`boxAt` pass the same vectors (with DOM) |
 | ENG-04 | Plugin scaffold, Pigeon, event router, error mapper, example host, CI | `packages/dovo_render/{pubspec.yaml, pigeons/*, lib/**}`, `ios/{dovo_render.podspec, Classes/{DovoRenderPlugin.swift, Pigeon/*, Core/*}}`, `android/{build.gradle.kts, src/main/AndroidManifest.xml, src/main/kotlin/**/{DovoRenderPlugin.kt, pigeon/*, core/*}}`, `example/**`, `.github/workflows/dovo-ci.yml` | ENG-01 | `capabilities()` round-trips on the iOS simulator and the Android emulator. Every `EngineErrorCode` maps (test). Events delivered and throttled. Pigeon pinned `^29.0.0` with generated files committed. V8 and V14 answered. CI green. App builds still pass (`flutter build ios/apk`) |

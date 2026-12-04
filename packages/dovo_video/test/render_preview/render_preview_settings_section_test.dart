@@ -23,7 +23,7 @@ import 'support.dart';
 const _hash = 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc';
 
 EditorTestHarness _harness({DeviceTier tier = DeviceTier.mid, EditorPrefs? prefs, RenderPreviewStore? store}) => EditorTestHarness(
-      engine: FakeEditorEngine(caps: fakeDefaultCapabilities.copyWith(tier: tier)),
+      engine: FakeRenderEngine(caps: fakeDefaultCapabilities.copyWith(tier: tier)),
       prefs: prefs,
       overrides: [if (store != null) renderPreviewStoreProvider.overrideWithValue(store)],
     );

@@ -71,7 +71,7 @@ final class FontImportEnvironment {
 final fontImportEnvironmentProvider = Provider<FontImportEnvironment?>((ref) {
   final runtime = ref.watch(editorRuntimeProvider);
   if (runtime == null) return null;
-  final engine = ref.watch(editorEngineProvider);
+  final engine = ref.watch(renderEngineProvider);
   return FontImportEnvironment(
     picker: engine.picker,
     picksDir: runtime.roots.picksDir,

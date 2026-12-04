@@ -47,7 +47,7 @@ import 'package:dovo_video/core/testing.dart' show MemoryStoreFs;
 import 'package:dovo_render/plan.dart';
 import 'package:dovo_features/dovo_features.dart' show storageContributorsProvider;
 import 'package:dovo_video/captions_testing.dart' show FakeTranscriptionService;
-import 'package:dovo_render/testing.dart' show FakeEditorEngine;
+import 'package:dovo_render/testing.dart' show FakeRenderEngine;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -139,7 +139,7 @@ Track _richTrack() => Track(
 Future<({EditorRuntime runtime, List<Override> overrides})> _rootComposition(Directory support) async {
   final roots = StoreRoots(support: '${support.path}/support', cache: '${support.path}/cache', documents: '${support.path}/documents');
   final runtime = await EditorBootstrap.createRuntime(
-    engine: FakeEditorEngine(validatePlans: false),
+    engine: FakeRenderEngine(validatePlans: false),
     roots: roots,
     prefs: EditorPrefs.memory(),
     startGc: false,
@@ -185,7 +185,7 @@ final class _App {
     final List<Override> editor;
     if (EditorAvailability.platform is EditorSupported) {
       runtime = await EditorBootstrap.createRuntime(
-        engine: FakeEditorEngine(validatePlans: false),
+        engine: FakeRenderEngine(validatePlans: false),
         roots: const StoreRoots(support: '/fake/support', cache: '/fake/cache', documents: '/fake/documents'),
         prefs: EditorPrefs.memory(),
         fs: fs,

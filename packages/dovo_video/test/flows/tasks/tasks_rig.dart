@@ -1,7 +1,7 @@
 // OWNER: UX-35
 //
 // A rig for the freeze / reverse / replace / clip info / tasks tests: the editor harness with a real
-// EditorController opened over FakeEditorEngine (scriptable media jobs) on a project with a video
+// EditorController opened over FakeRenderEngine (scriptable media jobs) on a project with a video
 // clip, a silent video, an image and audio, every asset resolvable, the real inspector host in the
 // pane region and UX-06's scripted pool for replacements.
 
@@ -158,7 +158,7 @@ class TasksRig {
   final ScriptedPool pool;
 
   /// The fake engine.
-  FakeEditorEngine get engine => harness.engine;
+  FakeRenderEngine get engine => harness.engine;
 
   /// The fake jobs.
   FakeMediaJobs get jobs => engine.jobs;
@@ -211,7 +211,7 @@ class TasksRig {
     MediaClip? video,
     List<MediaAsset> extraAssets = const [],
     InspectorRoute? open,
-    FakeEditorEngine? engine,
+    FakeRenderEngine? engine,
     ScriptedPool? pool,
     bool readTasks = true,
   }) async {
@@ -223,7 +223,7 @@ class TasksRig {
     final pid = project.id;
     final scripted = pool ?? ScriptedPool();
     final harness = EditorTestHarness(
-      engine: engine ?? FakeEditorEngine(validatePlans: false),
+      engine: engine ?? FakeRenderEngine(validatePlans: false),
       repository: repo,
       mediaPool: scripted,
       overrides: [

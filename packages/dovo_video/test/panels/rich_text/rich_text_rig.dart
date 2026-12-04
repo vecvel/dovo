@@ -1,7 +1,7 @@
 // OWNER: AIS-18
 //
 // Helpers of the rich text tests over AIS-17's transcript rig (the real captions panel in the real
-// inspector, a real EditorController over FakeEditorEngine, lane T with t1…t4 and speaker Ana).
+// inspector, a real EditorController over FakeRenderEngine, lane T with t1…t4 and speaker Ana).
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

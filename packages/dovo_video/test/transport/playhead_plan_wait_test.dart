@@ -67,7 +67,7 @@ RenderPlan _compile(EditProject p) => compilePlan(
     ).plan;
 
 class _Rig {
-  late final FakeEditorEngine engine;
+  late final FakeRenderEngine engine;
   late final FakePreviewSession preview;
   late final PlanSync sync;
   late final PlayheadController playhead;
@@ -77,7 +77,7 @@ class _Rig {
 
   /// A preview holding the 90-frame plan, a playhead attached with the plan sync.
   Future<void> open() async {
-    engine = FakeEditorEngine(validatePlans: false);
+    engine = FakeRenderEngine(validatePlans: false);
     preview = await engine.openPreview(const PreviewConfig(canvasWidth: 1920, canvasHeight: 1080, fps: 30)) as FakePreviewSession;
     preview.clampSeeksToPlan = true;
     sync = PlanSync(preview, compile: (p) async {

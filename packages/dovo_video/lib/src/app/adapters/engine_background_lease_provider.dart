@@ -17,7 +17,7 @@ final class EngineBackgroundLeaseProvider implements BackgroundLeaseProvider {
   EngineBackgroundLeaseProvider(this.engine);
 
   /// The engine.
-  final EditorEngine engine;
+  final RenderEngine engine;
 
   @override
   Future<SpeechBackgroundLease?> acquire({required String title, required Stream<double> progress}) async {

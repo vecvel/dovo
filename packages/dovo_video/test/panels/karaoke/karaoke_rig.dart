@@ -1,7 +1,7 @@
 // OWNER: AIS-20
 //
 // A rig for the karaoke and emoji tests: the editor harness with a real EditorController opened
-// over FakeEditorEngine at 30 fps, and the captions panel placed in the inspector region by the
+// over FakeRenderEngine at 30 fps, and the captions panel placed in the inspector region by the
 // real InspectorHost / InspectorDock (as AIS-17's transcript rig), so the track menu, the action
 // registry and the sheets run as in the app.
 //
@@ -192,7 +192,7 @@ class KaraokeRig {
     repo.seed(project);
     final ticker = RigTicker();
     final harness = EditorTestHarness(
-      engine: FakeEditorEngine(validatePlans: false),
+      engine: FakeRenderEngine(validatePlans: false),
       repository: repo,
       overrides: [
         playheadProvider.overrideWith((ref, pid) => createPlayheadController(ref, pid, ticker: ticker, clock: () => Duration.zero)),

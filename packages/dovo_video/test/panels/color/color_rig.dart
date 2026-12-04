@@ -1,7 +1,7 @@
 // OWNER: UX-24
 //
 // A rig for the Adjust and Filters panel tests: the editor harness with a real EditorController
-// opened over FakeEditorEngine on a seeded project, a manual playhead ticker, a resolving plan
+// opened over FakeRenderEngine on a seeded project, a manual playhead ticker, a resolving plan
 // compiler (so transients flow) and `RegionFrame` to place the panel at the spec's rect.
 //
 // The project (30 fps, 1920x1080): main lane with three picture clips (video 0-4 s, image 4-8 s, video
@@ -163,7 +163,7 @@ class ColorRig {
   final ManualTicker ticker;
 
   /// The fake engine.
-  FakeEditorEngine get engine => harness.engine;
+  FakeRenderEngine get engine => harness.engine;
 
   /// The container of the pumped app.
   ProviderContainer get container => harness.containerOf(tester);
@@ -206,7 +206,7 @@ class ColorRig {
     final ticker = ManualTicker();
     final clock = ManualClock();
     final harness = EditorTestHarness(
-      engine: FakeEditorEngine(validatePlans: false),
+      engine: FakeRenderEngine(validatePlans: false),
       repository: repo,
       mediaPool: mediaPool,
       overrides: [

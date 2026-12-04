@@ -23,7 +23,7 @@ import 'package:dovo_render/plan.dart' show ColorTransfer, FrameRate, MediaKind;
 
 import 'support/mock_engine_host.dart';
 
-const _config = EditorEngineConfig(cacheRoot: '/c/dovo/editor', supportRoot: '/s/dovo/editor');
+const _config = RenderEngineConfig(cacheRoot: '/c/dovo/editor', supportRoot: '/s/dovo/editor');
 const _media = EngineMedia(uri: 'file:///d/clip.mov', fingerprint: 'qh_1');
 
 const _deviceCaps = EditorCapabilities(

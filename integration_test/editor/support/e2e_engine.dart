@@ -125,12 +125,12 @@ final class E2eHandoff implements FileHandoff {
 }
 
 /// The production engine with the picker and handoff seams (see the file header).
-final class E2eEditorEngine implements EditorEngine {
+final class E2eRenderEngine implements RenderEngine {
   /// Wraps [inner].
-  E2eEditorEngine(this.inner) : files = E2eHandoff(inner.files);
+  E2eRenderEngine(this.inner) : files = E2eHandoff(inner.files);
 
   /// The production engine.
-  final EditorEngine inner;
+  final RenderEngine inner;
 
   @override
   final E2ePicker picker = E2ePicker();

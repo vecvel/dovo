@@ -421,7 +421,7 @@ final class ImportSpaceCheck {
 /// The preflight used by the import sheet: the engine's free-space probe on the editor's storage
 /// and the import policy of the real media pool service (a guess for other services).
 final importSpaceCheckProvider = Provider<ImportSpaceCheck>((ref) {
-  final engine = ref.watch(editorEngineProvider);
+  final engine = ref.watch(renderEngineProvider);
   final pool = ref.watch(mediaPoolServiceProvider);
   if (pool is FileMediaPoolService) {
     return ImportSpaceCheck(

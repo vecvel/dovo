@@ -3,7 +3,7 @@
 // The rig of the no-overflow matrix suite (BUILD_PLAN QA-09, ARCH §1.3 rule 5, §17.9):
 //
 // * [OverflowEditor] pumps the real EditorScreen (scaffold, every region, an opened
-//   EditorController over FakeEditorEngine) on the long-content project of
+//   EditorController over FakeRenderEngine) on the long-content project of
 //   `overflow_fixtures.dart`, with a manual playhead ticker and a resolving plan compiler.
 // * [expectClean] is the per-state check every test runs: `takeException() == null`
 //   (expectNoOverflow), the fixed chrome inside the screen (expectInside) and every visible
@@ -261,7 +261,7 @@ class OverflowEditor {
     WidgetTester tester,
     EditorSurface surface, {
     EditProject Function(FakeProjectRepository repo)? project,
-    FakeEditorEngine? engine,
+    FakeRenderEngine? engine,
     FakeMediaPoolService? mediaPool,
     FakeTranscriptionService? transcription,
     List<Override> overrides = const [],
@@ -270,7 +270,7 @@ class OverflowEditor {
     final id = (project ?? seedLongProject)(repo).id;
     final ticker = RigTicker();
     final harness = EditorTestHarness(
-      engine: engine ?? FakeEditorEngine(validatePlans: false),
+      engine: engine ?? FakeRenderEngine(validatePlans: false),
       repository: repo,
       mediaPool: mediaPool,
       transcription: transcription,

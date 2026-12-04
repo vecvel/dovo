@@ -1,7 +1,7 @@
 // OWNER: UX-08
 //
 // Helpers for the EditorController tests: a counting PlanSync, a manual frame scheduler, an
-// image asset with a resolvable file, and a controller wired to FakeEditorEngine and a fake or
+// image asset with a resolvable file, and a controller wired to FakeRenderEngine and a fake or
 // in-memory repository.
 
 import 'dart:async';
@@ -90,15 +90,15 @@ PlanAssetResolver resolverFor(EditProject project) => MapPlanAssetResolver(origi
 /// A controller under test with its collaborators.
 class ControllerRig {
   /// Creates the rig over [repository] (default: a FakeProjectRepository-like store given by the
-  /// test) and a fresh FakeEditorEngine.
+  /// test) and a fresh FakeRenderEngine.
   ControllerRig({
     required this.repository,
     required this.id,
-    FakeEditorEngine? engine,
+    FakeRenderEngine? engine,
     EditorPrefs? prefs,
     this.resolve = true,
     TestClock? clock,
-  })  : engine = engine ?? FakeEditorEngine(validatePlans: false),
+  })  : engine = engine ?? FakeRenderEngine(validatePlans: false),
         prefs = prefs ?? EditorPrefs.memory(),
         clock = clock ?? TestClock() {
     controller = EditorController(
@@ -124,7 +124,7 @@ class ControllerRig {
   final ProjectRepository repository;
 
   /// The engine.
-  final FakeEditorEngine engine;
+  final FakeRenderEngine engine;
 
   /// Preferences.
   final EditorPrefs prefs;

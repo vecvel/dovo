@@ -5,8 +5,8 @@ import 'package:dovo_render/testing.dart';
 import 'package:dovo_render/dovo_render.dart';
 
 void main() {
-  test('FakeEditorEngine passes the contract kit', () async {
-    final engine = FakeEditorEngine();
+  test('FakeRenderEngine passes the contract kit', () async {
+    final engine = FakeRenderEngine();
     engine.exporter.records
       ..add(const ExportInterrupted('job-a'))
       ..add(const ExportCompletedWhileDetached('job-b', savedToGallery: true));
@@ -15,15 +15,15 @@ void main() {
   });
 
   test('the kit passes without the export reattach check too', () async {
-    expect(await checkEngineContract(FakeEditorEngine()), isEmpty);
+    expect(await checkEngineContract(FakeRenderEngine()), isEmpty);
   });
 
-  test('FakeEditorEngine without plan validation passes the kit', () async {
-    expect(await checkEngineContract(FakeEditorEngine(validatePlans: false)), isEmpty);
+  test('FakeRenderEngine without plan validation passes the kit', () async {
+    expect(await checkEngineContract(FakeRenderEngine(validatePlans: false)), isEmpty);
   });
 
   test('unsupported capabilities short-circuit the kit', () async {
-    final engine = FakeEditorEngine(caps: EditorCapabilities.unsupported(UnsupportedReasons.platform));
+    final engine = FakeRenderEngine(caps: EditorCapabilities.unsupported(UnsupportedReasons.platform));
     expect(await checkEngineContract(engine), ['engine reports unsupported: platform']);
   });
 
@@ -38,7 +38,7 @@ void main() {
   });
 
   test('excludeFromBackup refuses paths outside the editor roots (D-44)', () async {
-    final engine = FakeEditorEngine();
+    final engine = FakeRenderEngine();
     await engine.access.excludeFromBackup('/fake/support/dovo/editor/media');
     expect(
       () => engine.access.excludeFromBackup('/fake/documents'),
@@ -47,7 +47,7 @@ void main() {
   });
 
   test('export start records whenDetached and resumable jobs resume', () async {
-    final engine = FakeEditorEngine();
+    final engine = FakeRenderEngine();
     final plan = contractKitPlan();
     await engine.exporter.start(
       plan,

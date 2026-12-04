@@ -254,7 +254,7 @@ abstract final class ExportStrings {
   // ---- Android export notifications (INT-07) --------------------------------------------------
 
   /// The texts of the Android export and background-work notifications, from this copy. Handed to
-  /// the engine at start-up (`EditorEngineConfig.exportNotificationTexts`) and with every export job
+  /// the engine at start-up (`RenderEngineConfig.exportNotificationTexts`) and with every export job
   /// (`ExportService.start(notificationTexts:)`), so the notification follows the app's language.
   /// `{percent}` and `{count}` are filled in natively.
   static const ExportNotificationTexts notificationTexts = ExportNotificationTexts(

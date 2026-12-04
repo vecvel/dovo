@@ -218,7 +218,7 @@ class LutImporter {
 
 /// The importer of the app (the engine's picker and the pool service).
 final lutImporterProvider = Provider<LutImporter>(
-  (ref) => LutImporter(picker: ref.watch(editorEngineProvider).picker, pool: ref.watch(mediaPoolServiceProvider)),
+  (ref) => LutImporter(picker: ref.watch(renderEngineProvider).picker, pool: ref.watch(mediaPoolServiceProvider)),
   name: 'lutImporterProvider',
 );
 
