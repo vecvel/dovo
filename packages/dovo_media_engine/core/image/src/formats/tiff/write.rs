@@ -5,7 +5,7 @@
 //! (its values go in as stored).
 
 use dovo_base::compress::deflate::deflate_zlib;
-use dovo_base::pixels::{Alpha, Layout, PictureRef};
+use dovo_base::pixels::{Alpha, Format, Layout, PictureRef};
 
 use super::lzw;
 use crate::formats::{Error, PARALLEL_PIXELS};
@@ -89,44 +89,88 @@ pub fn write(pages: &[PictureRef<'_>], metadata: &Metadata, options: &Options) -
         return Err(Error::Invalid("page count"));
     }
     let meta = metadata.kept(options.keep);
-    let exif_order = meta.exif.as_deref().and_then(|e| exif::into_tiff(e, 0)).map(|t| t.0);
-    let mut out = Out { b: Vec::new(), be: exif_order.unwrap_or(false) };
-    out.b.extend_from_slice(if out.be { b"MM\0*" } else { b"II*\0" });
-    let mut next_slot = out.b.len();
-    out.u32(0);
+    let mut out = start(&meta);
+    let mut next_slot = 4;
     for (index, p) in pages.iter().enumerate() {
-        let first = index == 0;
-        let mut tags = page(&mut out, p, options)?;
+        let mut page = PageWriter::new(&out, p.width, p.height, p.format, options)?;
+        page.push(&mut out, p)?;
+        let mut tags = page.finish(&mut out)?;
         if pages.len() > 1 {
             tags.push(tag(297, 3, 2, out.shorts(&[index as u16, pages.len() as u16])));
         }
-        if let Some(icc) = &meta.icc {
-            tags.push(tag(34675, 7, icc.len(), icc.clone()));
-        }
-        if first {
-            if meta.orientation != Orientation::Normal {
-                tags.push(tag(274, 3, 1, out.shorts(&[meta.orientation as u16])));
-            }
-            if let Some(xmp) = &meta.xmp {
-                tags.push(tag(700, 1, xmp.len(), xmp.clone()));
-            }
-            if let Some(e) = &meta.exif {
-                out.align();
-                if let Some((_, extra, payload)) = exif::into_tiff(e, out.offset()?) {
-                    out.b.extend_from_slice(&payload);
-                    // The block's resolution replaces the default one.
-                    tags.retain(|t| !extra.iter().any(|x| x.tag == t.tag));
-                    tags.extend(extra);
-                }
-            }
-        }
-        out.align();
-        let at = out.offset()?;
-        out.put_u32(next_slot, at);
-        next_slot = directory(&mut out, tags)?;
+        next_slot = page_directory(&mut out, tags, &meta, index == 0, next_slot)?;
     }
     out.offset()?;
     Ok(out.b)
+}
+
+/// A file's header (little-endian, or big-endian when the EXIF block is), its first directory
+/// offset still zero.
+fn start(meta: &Metadata) -> Out {
+    let exif_order = meta.exif.as_deref().and_then(|e| exif::into_tiff(e, 0)).map(|t| t.0);
+    let mut out = Out { b: Vec::new(), be: exif_order.unwrap_or(false) };
+    out.b.extend_from_slice(if out.be { b"MM\0*" } else { b"II*\0" });
+    out.u32(0);
+    out
+}
+
+/// Writes a page's directory (with the metadata tags: the profile on every page, the rest on
+/// the first) and points `slot` at it; returns where the next directory's offset goes.
+fn page_directory(out: &mut Out, mut tags: Vec<TiffTag>, meta: &Metadata, first: bool, slot: usize) -> Result<usize, Error> {
+    if let Some(icc) = &meta.icc {
+        tags.push(tag(34675, 7, icc.len(), icc.clone()));
+    }
+    if first {
+        if meta.orientation != Orientation::Normal {
+            tags.push(tag(274, 3, 1, out.shorts(&[meta.orientation as u16])));
+        }
+        if let Some(xmp) = &meta.xmp {
+            tags.push(tag(700, 1, xmp.len(), xmp.clone()));
+        }
+        if let Some(e) = &meta.exif {
+            out.align();
+            if let Some((_, extra, payload)) = exif::into_tiff(e, out.offset()?) {
+                out.b.extend_from_slice(&payload);
+                // The block's resolution replaces the default one.
+                tags.retain(|t| !extra.iter().any(|x| x.tag == t.tag));
+                tags.extend(extra);
+            }
+        }
+    }
+    out.align();
+    let at = out.offset()?;
+    out.put_u32(slot, at);
+    directory(out, tags)
+}
+
+/// A one-page TIFF file written from rows given top to bottom in bands ([`Encoder::push`]),
+/// holding a few strips at a time and the file.
+pub struct Encoder {
+    out: Out,
+    page: PageWriter,
+    meta: Metadata,
+}
+
+impl Encoder {
+    pub fn new(width: usize, height: usize, format: Format, metadata: &Metadata, options: &Options) -> Result<Encoder, Error> {
+        let meta = metadata.kept(options.keep);
+        let out = start(&meta);
+        let page = PageWriter::new(&out, width, height, format, options)?;
+        Ok(Encoder { out, page, meta })
+    }
+
+    /// Takes the next rows of the picture (the band must continue the rows given so far).
+    pub fn push(&mut self, band: &PictureRef<'_>) -> Result<(), Error> {
+        self.page.push(&mut self.out, band)
+    }
+
+    /// The file. Rows not given are an error.
+    pub fn finish(mut self) -> Result<Vec<u8>, Error> {
+        let tags = self.page.finish(&mut self.out)?;
+        page_directory(&mut self.out, tags, &self.meta, true, 4)?;
+        self.out.offset()?;
+        Ok(self.out.b)
+    }
 }
 
 /// Writes a directory of `tags` (sorted here) at the end, its long values after it; returns
@@ -163,42 +207,93 @@ fn directory(out: &mut Out, mut tags: Vec<TiffTag>) -> Result<usize, Error> {
     Ok(next_slot)
 }
 
-/// Writes the page's strips; returns its layout tags.
-fn page(out: &mut Out, p: &PictureRef<'_>, options: &Options) -> Result<Vec<TiffTag>, Error> {
-    let (w, h) = (p.width, p.height);
-    if w == 0 || h == 0 || w > u32::MAX as usize || h > u32::MAX as usize {
-        return Err(Error::Invalid("picture size"));
+/// One page's strips, written as their rows come in; strips are compressed a batch at a time,
+/// on all cores for large pictures.
+struct PageWriter {
+    width: usize,
+    height: usize,
+    format: Format,
+    photometric: u16,
+    spp: usize,
+    bits: u16,
+    bgr: bool,
+    be: bool,
+    predictor: bool,
+    compression: Compression,
+    row_len: usize,
+    rows_per_strip: usize,
+    threads: usize,
+    /// Strips gathered and not yet written (the last one possibly part full).
+    raw: Vec<Vec<u8>>,
+    next_y: usize,
+    offsets: Vec<u32>,
+    counts: Vec<u32>,
+}
+
+/// Strips compressed together, per thread.
+const BATCH_PER_THREAD: usize = 4;
+
+impl PageWriter {
+    fn new(out: &Out, w: usize, h: usize, format: Format, options: &Options) -> Result<PageWriter, Error> {
+        if w == 0 || h == 0 || w > u32::MAX as usize || h > u32::MAX as usize {
+            return Err(Error::Invalid("picture size"));
+        }
+        let layout = format.layout;
+        let photometric: u16 = match layout {
+            Layout::Gray | Layout::GrayAlpha => 1,
+            Layout::Rgb | Layout::Rgba | Layout::Bgr | Layout::Bgra => 2,
+            Layout::Cmyk => 5,
+            _ => return Err(Error::Unsupported("Y'CbCr pictures (convert to RGB first)")),
+        };
+        let spp = layout.channels();
+        let bits: u16 = if format.bits > 8 { 16 } else { 8 };
+        let row_len = w * spp * bits as usize / 8;
+        let rows_per_strip = (STRIP_BYTES / row_len).clamp(1, h);
+        let strips = h.div_ceil(rows_per_strip);
+        let threads = if options.compression != Compression::None && w * h >= PARALLEL_PIXELS { dovo_base::threads::cores().min(strips) } else { 1 };
+        Ok(PageWriter {
+            width: w,
+            height: h,
+            format,
+            photometric,
+            spp,
+            bits,
+            bgr: matches!(layout, Layout::Bgr | Layout::Bgra),
+            be: out.be,
+            predictor: options.predictor && options.compression != Compression::None,
+            compression: options.compression,
+            row_len,
+            rows_per_strip,
+            threads,
+            raw: Vec::new(),
+            next_y: 0,
+            offsets: Vec::with_capacity(strips),
+            counts: Vec::with_capacity(strips),
+        })
     }
-    let layout = p.format.layout;
-    let photometric: u16 = match layout {
-        Layout::Gray | Layout::GrayAlpha => 1,
-        Layout::Rgb | Layout::Rgba | Layout::Bgr | Layout::Bgra => 2,
-        Layout::Cmyk => 5,
-        _ => return Err(Error::Unsupported("Y'CbCr pictures (convert to RGB first)")),
-    };
-    let spp = layout.channels();
-    let alpha = layout.has_alpha();
-    let wide = p.format.bits > 8;
-    let bits: u16 = if wide { 16 } else { 8 };
-    let bgr = matches!(layout, Layout::Bgr | Layout::Bgra);
-    // Samples of fewer bits than their container are widened to its full range.
-    let max = p.format.max_value() as u64;
-    let full = if wide { 65535 } else { 255 };
-    let widen = move |v: u16| if max == full { v } else { ((v as u64 * full + max / 2) / max) as u16 };
-    let row_len = w * spp * bits as usize / 8;
-    let rows_per_strip = (STRIP_BYTES / row_len).clamp(1, h);
-    let strips = h.div_ceil(rows_per_strip);
-    let (mut offsets, mut counts) = (Vec::with_capacity(strips), Vec::with_capacity(strips));
-    let be = out.be;
-    let predictor = options.predictor && options.compression != Compression::None;
-    // Strip `s`'s samples as stored (byte order, predictor), into `raw`.
-    let fill = |s: usize, raw: &mut Vec<u8>| {
-        let y0 = s * rows_per_strip;
-        let rows = rows_per_strip.min(h - y0);
-        raw.resize(rows * row_len, 0);
-        for (r, dst) in raw.chunks_exact_mut(row_len).enumerate() {
-            if let Some(src) = p.plane_u8(0) {
-                let src = &src.row(y0 + r)[..w * spp];
+
+    fn push(&mut self, out: &mut Out, band: &PictureRef<'_>) -> Result<(), Error> {
+        if band.width != self.width || band.format != self.format || self.next_y + band.height > self.height {
+            return Err(Error::Invalid("rows that don't continue the picture"));
+        }
+        let (w, spp, bgr, be) = (self.width, self.spp, self.bgr, self.be);
+        // Samples of fewer bits than their container are widened to its full range.
+        let max = self.format.max_value() as u64;
+        let full = if self.bits == 16 { 65535 } else { 255 };
+        let widen = move |v: u16| if max == full { v } else { ((v as u64 * full + max / 2) / max) as u16 };
+        for r in 0..band.height {
+            if self.raw.last().is_none_or(|s| s.len() == self.rows_per_strip * self.row_len) {
+                if self.raw.len() == self.threads * BATCH_PER_THREAD {
+                    self.flush(out)?;
+                }
+                self.raw.push(Vec::with_capacity(self.rows_per_strip * self.row_len));
+            }
+            let strip = self.raw.last_mut().expect("a strip");
+            let at = strip.len();
+            strip.resize(at + self.row_len, 0);
+            let dst = &mut strip[at..];
+            if let Some(src) = band.plane_u8(0) {
+                let src = &src.row(r)[..w * spp];
                 if bgr {
                     for (d, s) in dst.chunks_exact_mut(spp).zip(src.chunks_exact(spp)) {
                         d.copy_from_slice(s);
@@ -210,8 +305,8 @@ fn page(out: &mut Out, p: &PictureRef<'_>, options: &Options) -> Result<Vec<Tiff
                 if max != 255 {
                     dst.iter_mut().for_each(|v| *v = widen(*v as u16) as u8);
                 }
-            } else if let Some(src) = p.plane_u16(0) {
-                let src = &src.row(y0 + r)[..w * spp];
+            } else if let Some(src) = band.plane_u16(0) {
+                let src = &src.row(r)[..w * spp];
                 for (i, (d, &v)) in dst.as_chunks_mut::<2>().0.iter_mut().zip(src).enumerate() {
                     // Blue and red trade places in BGR order.
                     let c = i % spp;
@@ -219,81 +314,79 @@ fn page(out: &mut Out, p: &PictureRef<'_>, options: &Options) -> Result<Vec<Tiff
                     let v = widen(v);
                     *d = if be { v.to_be_bytes() } else { v.to_le_bytes() };
                 }
+            } else {
+                return Err(Error::Invalid("picture planes"));
             }
-            if predictor {
-                difference(dst, spp, bits, be);
+            if self.predictor {
+                difference(dst, spp, self.bits, be);
             }
         }
-    };
-    let code = |raw: &[u8]| match options.compression {
-        Compression::None => raw.to_vec(),
-        Compression::Lzw => lzw::encode(raw),
-        Compression::Deflate => deflate_zlib(raw, LEVEL),
-    };
-    let threads = if options.compression != Compression::None && w * h >= PARALLEL_PIXELS { dovo_base::threads::cores().min(strips) } else { 1 };
-    if threads > 1 {
-        // Strips compress on all cores; they are written in order.
-        let coded: Vec<std::sync::Mutex<Vec<u8>>> = (0..strips).map(|_| std::sync::Mutex::new(Vec::new())).collect();
-        let raws: Vec<std::sync::Mutex<Vec<u8>>> = (0..threads).map(|_| std::sync::Mutex::new(Vec::new())).collect();
-        dovo_base::threads::pipeline(strips, threads, |s, thread| {
-            let mut raw = raws[thread].lock().expect("one worker each");
-            fill(s, &mut raw);
-            *coded[s].lock().expect("one job each") = code(&raw);
-        });
-        for c in coded {
-            let data = c.into_inner().expect("done");
-            offsets.push(out.offset()?);
-            counts.push(data.len() as u32);
+        self.next_y += band.height;
+        Ok(())
+    }
+
+    /// Compresses and writes the strips gathered.
+    fn flush(&mut self, out: &mut Out) -> Result<(), Error> {
+        let compression = self.compression;
+        let code = |raw: &[u8]| match compression {
+            Compression::None => raw.to_vec(),
+            Compression::Lzw => lzw::encode(raw),
+            Compression::Deflate => deflate_zlib(raw, LEVEL),
+        };
+        let coded: Vec<std::sync::Mutex<Vec<u8>>> = self.raw.iter().map(|_| std::sync::Mutex::new(Vec::new())).collect();
+        if compression != Compression::None {
+            dovo_base::threads::pipeline(self.raw.len(), self.threads, |s, _| *coded[s].lock().expect("one job each") = code(&self.raw[s]));
+        }
+        for (raw, c) in self.raw.drain(..).zip(coded) {
+            let data = if compression == Compression::None { raw } else { c.into_inner().expect("done") };
+            self.offsets.push(out.offset()?);
+            self.counts.push(data.len() as u32);
             out.b.extend_from_slice(&data);
         }
-    } else {
-        out.b.reserve(if options.compression == Compression::None { row_len * h } else { row_len * h / 2 });
-        let mut raw = Vec::with_capacity(row_len * rows_per_strip);
-        for s in 0..strips {
-            fill(s, &mut raw);
-            offsets.push(out.offset()?);
-            if options.compression == Compression::None {
-                counts.push(raw.len() as u32);
-                out.b.extend_from_slice(&raw);
-            } else {
-                let data = code(&raw);
-                counts.push(data.len() as u32);
-                out.b.extend_from_slice(&data);
-            }
+        Ok(())
+    }
+
+    /// Writes the strips left; returns the page's layout tags.
+    fn finish(mut self, out: &mut Out) -> Result<Vec<TiffTag>, Error> {
+        if self.next_y != self.height {
+            return Err(Error::Truncated);
         }
+        self.flush(out)?;
+        let (w, h, spp, bits) = (self.width, self.height, self.spp, self.bits);
+        let strips = self.offsets.len();
+        let mut tags = vec![
+            tag(256, 4, 1, out.longs(&[w as u32])),
+            tag(257, 4, 1, out.longs(&[h as u32])),
+            tag(258, 3, spp, out.shorts(&vec![bits; spp])),
+            tag(
+                259,
+                3,
+                1,
+                out.shorts(&[match self.compression {
+                    Compression::None => 1,
+                    Compression::Lzw => 5,
+                    Compression::Deflate => 8,
+                }]),
+            ),
+            tag(262, 3, 1, out.shorts(&[self.photometric])),
+            tag(273, 4, strips, out.longs(&self.offsets)),
+            tag(277, 3, 1, out.shorts(&[spp as u16])),
+            tag(278, 4, 1, out.longs(&[self.rows_per_strip as u32])),
+            tag(279, 4, strips, out.longs(&self.counts)),
+            tag(282, 5, 1, out.longs(&[72, 1])),
+            tag(283, 5, 1, out.longs(&[72, 1])),
+            tag(284, 3, 1, out.shorts(&[1])),
+            tag(296, 3, 1, out.shorts(&[2])),
+        ];
+        if self.predictor {
+            tags.push(tag(317, 3, 1, out.shorts(&[2])));
+        }
+        if self.format.layout.has_alpha() {
+            let kind = if self.format.alpha == Alpha::Premultiplied { 1 } else { 2 };
+            tags.push(tag(338, 3, 1, out.shorts(&[kind])));
+        }
+        Ok(tags)
     }
-    let mut tags = vec![
-        tag(256, 4, 1, out.longs(&[w as u32])),
-        tag(257, 4, 1, out.longs(&[h as u32])),
-        tag(258, 3, spp, out.shorts(&vec![bits; spp])),
-        tag(
-            259,
-            3,
-            1,
-            out.shorts(&[match options.compression {
-                Compression::None => 1,
-                Compression::Lzw => 5,
-                Compression::Deflate => 8,
-            }]),
-        ),
-        tag(262, 3, 1, out.shorts(&[photometric])),
-        tag(273, 4, strips, out.longs(&offsets)),
-        tag(277, 3, 1, out.shorts(&[spp as u16])),
-        tag(278, 4, 1, out.longs(&[rows_per_strip as u32])),
-        tag(279, 4, strips, out.longs(&counts)),
-        tag(282, 5, 1, out.longs(&[72, 1])),
-        tag(283, 5, 1, out.longs(&[72, 1])),
-        tag(284, 3, 1, out.shorts(&[1])),
-        tag(296, 3, 1, out.shorts(&[2])),
-    ];
-    if predictor {
-        tags.push(tag(317, 3, 1, out.shorts(&[2])));
-    }
-    if alpha {
-        let kind = if p.format.alpha == Alpha::Premultiplied { 1 } else { 2 };
-        tags.push(tag(338, 3, 1, out.shorts(&[kind])));
-    }
-    Ok(tags)
 }
 
 /// Applies the horizontal predictor to one row (8 or 16-bit samples in the file's byte order).

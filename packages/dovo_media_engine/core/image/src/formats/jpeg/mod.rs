@@ -1,5 +1,6 @@
 //! JPEG: reading ([`read`], [`read_bands`], [`info`], at 1/2, 1/4 or 1/8 size with
-//! [`read_scaled`] and [`read_bands_scaled`]) and writing ([`write`]).
+//! [`read_scaled`] and [`read_bands_scaled`]) and writing ([`write`], or from bands with an
+//! [`Encoder`]).
 //!
 //! Baseline, extended (8- and 12-bit) and progressive files, Huffman or arithmetic coded, every
 //! whole-number chroma subsampling, restart markers, gray, Y'CbCr, RGB, CMYK and YCCK. Pictures come out
@@ -23,7 +24,7 @@ pub(crate) mod write;
 
 use dovo_base::pixels::{Format, Layout, Limits, Picture};
 
-pub use self::write::{Options, Subsampling, Tuning, scaled_table, write};
+pub use self::write::{Encoder, Options, Subsampling, Tuning, scaled_table, write};
 
 use self::colour::Convert;
 use self::idct::Sample;

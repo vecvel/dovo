@@ -77,6 +77,27 @@ fn large_pages_on_all_cores() {
 }
 
 #[test]
+fn bands_write_the_same_file_as_the_whole() {
+    let meta = Metadata { icc: Some(crate::metadata::icc::sample(b"RGB ")), xmp: Some(b"<x/>".to_vec()), ..Metadata::default() };
+    for (w, h, f) in [(1400, 800, Format::new(Layout::Rgb, 8)), (301, 97, Format::new(Layout::Bgra, 16))] {
+        let p = picture(w, h, f, 5);
+        for compression in [Compression::None, Compression::Deflate] {
+            let o = Options { compression, ..Options::default() };
+            let whole = write(&[p.view()], &meta, &o).unwrap();
+            for band in [1, 37, 512] {
+                let mut e = Encoder::new(w, h, f, &meta, &o).unwrap();
+                for y in (0..h).step_by(band) {
+                    e.push(&p.tile(0, y, w, band.min(h - y)).unwrap()).unwrap();
+                }
+                assert!(e.finish().unwrap() == whole, "{f:?} {compression:?} bands of {band}");
+            }
+        }
+    }
+    let e = Encoder::new(10, 10, Format::new(Layout::Gray, 8), &meta, &Options::default()).unwrap();
+    assert_eq!(e.finish(), Err(Error::Truncated));
+}
+
+#[test]
 fn pages_and_metadata() {
     let a = picture(40, 30, Format::new(Layout::Rgb, 8), 1);
     let b = picture(17, 9, Format::new(Layout::Gray, 16), 2);

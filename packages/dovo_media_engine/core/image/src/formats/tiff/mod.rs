@@ -1,4 +1,5 @@
-//! TIFF: reading ([`info`], [`read`], [`read_page`], [`read_bands`]) and writing ([`write`]).
+//! TIFF: reading ([`info`], [`read`], [`read_page`], [`read_bands`]) and writing ([`write`], or one
+//! page from bands with an [`Encoder`]).
 //!
 //! Read: TIFF 6.0 and BigTIFF, either byte order, every page (directory) of the main chain;
 //! strips or tiles, planes contiguous or separate; no compression, PackBits, LZW (both bit
@@ -22,7 +23,7 @@ mod write;
 
 use dovo_base::pixels::{Alpha, Format, Layout, Limits, Picture, PictureRef};
 
-pub use self::write::{Compression, Options, write};
+pub use self::write::{Compression, Encoder, Options, write};
 
 use self::decode::Decoder;
 use crate::formats::{Band, Decoded, Error, Flow, check_size, fax};
