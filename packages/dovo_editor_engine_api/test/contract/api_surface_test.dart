@@ -117,16 +117,16 @@ void main() {
     );
   });
 
-  test('dependency rule 3 (ARCH §4.2): only flutter, collection, meta and dovo_editor_core', () {
+  test("dependency rule 3 (ARCH §4.2): only flutter, collection, meta, dovo_editor_core and dovo_data's files barrel", () {
     final pkg = _pkg();
     final pubspec = File('${pkg.path}/pubspec.yaml').readAsStringSync();
     final deps = RegExp(r'^dependencies:\n((?:  .*\n|\n)*)', multiLine: true).firstMatch(pubspec)!.group(1)!;
     final names = RegExp(r'^  (\w+):', multiLine: true).allMatches(deps).map((m) => m.group(1)).toSet();
-    expect(names, {'flutter', 'collection', 'meta', 'dovo_editor_core'});
+    expect(names, {'flutter', 'collection', 'meta', 'dovo_editor_core', 'dovo_data'});
 
     final bad = <String>[];
     final allowed = RegExp(
-        r'''^(?:import|export)\s+['"](dart:[a-z_]+|package:(flutter|collection|meta|dovo_editor_core|dovo_editor_engine_api|flutter_test)/[^'"]*|[^:'"]+)['"]''');
+        r'''^(?:import|export)\s+['"](dart:[a-z_]+|package:(flutter|collection|meta|dovo_editor_core|dovo_editor_engine_api|flutter_test)/[^'"]*|package:dovo_data/files\.dart|[^:'"]+)['"]''');
     for (final f in Directory('${pkg.path}/lib').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart'))) {
       for (final line in f.readAsLinesSync().where((l) => l.startsWith('import ') || l.startsWith('export '))) {
         if (!allowed.hasMatch(line)) {

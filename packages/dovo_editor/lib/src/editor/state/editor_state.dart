@@ -13,9 +13,9 @@
 //   prefix or `hide MediaUnavailable`.
 
 import 'package:flutter/foundation.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show GapRef, UndoStatus;
-import 'package:dovo_editor_core/store.dart' show StoreFailure, StoreFailureKind;
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart'
     show EngineErrorCode, EngineFailure, MediaAccessFailure, PreviewQuality;
 import 'package:dovo_ai/transcription.dart' show ModelDownloadFailure, ModelDownloadFailureKind, TranscriptionFailure;

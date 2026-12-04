@@ -47,6 +47,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/eval.dart' show MediaClipTimeMap;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart'

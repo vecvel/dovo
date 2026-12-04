@@ -32,6 +32,7 @@ import 'dart:convert';
 import 'dart:ffi' as ffi;
 import 'dart:io';
 
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/codec.dart' show ProjectHeader;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/store.dart';

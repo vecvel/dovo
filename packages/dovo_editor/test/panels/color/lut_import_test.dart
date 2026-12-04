@@ -8,6 +8,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/app/strings/color_strings.dart';
 import 'package:dovo_editor/src/editor/panels/filters_panel.dart';
 import 'package:dovo_editor/src/editor/state/default_plan_compiler.dart' show BundledLookFiles;

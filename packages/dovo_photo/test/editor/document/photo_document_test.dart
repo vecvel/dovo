@@ -9,7 +9,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:dovo_editor_core/codec.dart' show SchemaCompatibility;
+import 'package:dovo_data/files.dart' show SchemaCompatibility;
 import 'package:dovo_editor_core/model.dart' show MediaId;
 import 'package:dovo_editor_core/photo.dart';
 import 'package:dovo_editor_core/testing.dart' show randomRecipe;

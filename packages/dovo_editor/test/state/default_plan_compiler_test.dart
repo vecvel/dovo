@@ -9,6 +9,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/editor/state/default_plan_compiler.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show EditSession;

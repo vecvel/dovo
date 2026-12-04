@@ -66,7 +66,7 @@ packages:
     source: hosted
     version: "3.0.7"
   dovo_data:
-    dependency: transitive
+    dependency: "direct main"
     description:
       path: "../dovo_data"
       relative: true

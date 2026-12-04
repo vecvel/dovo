@@ -13,6 +13,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/editor/flows/import_media_sheet.dart';
 import 'package:dovo_editor/src/projects/new_project_sheet.dart';
 import 'package:dovo_editor/dovo_editor.dart';

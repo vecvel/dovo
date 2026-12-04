@@ -51,7 +51,7 @@ void main() {
 
     test('kitchen_sink: s1/kitchen_sink after s1 -> s2, in canonical form', () {
       final s1 = jsonDecode(File('$_s1/kitchen_sink.body.json').readAsStringSync()) as Map<String, Object?>;
-      final migrated = jsonEncode(Migrations.standard.migrate(s1, from: 1).body);
+      final migrated = jsonEncode(projectMigrations.migrate(s1, from: 1).body);
       expect(codec.encode(codec.decode(migrated).project), migrated, reason: 'the migration writes the canonical s2 form');
       _expectBody('kitchen_sink.body.json', migrated);
     });

@@ -37,11 +37,11 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart' show AssetBundle, rootBundle;
 import 'package:path/path.dart' as p;
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show EditSession;
 import 'package:dovo_editor_core/plan.dart' show MapPlanAssetResolver, ResolvedLut;
-import 'package:dovo_editor_core/store.dart'
-    show ManagedStore, MediaAvailability, MediaAvailabilityReport, StoreRoots;
+import 'package:dovo_editor_core/store.dart' show ManagedStore, MediaAvailability, MediaAvailabilityReport;
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show EditorCapabilities, EngineMedia, PlanTransient, RenderPlan;
 
 import 'plan_compiler_port.dart';

@@ -28,6 +28,7 @@ import 'package:dovo/app.dart';
 import 'package:dovo/main.dart' show editorAppOverrides;
 import 'package:dovo/router/app_router.dart' show editorSettingsLocation, registerAppLicenses;
 import 'package:dovo/wiring/rich_subtitles_wiring.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor/src/editor/actions/editor_action_registry.dart';
 import 'package:dovo_editor/src/editor/contracts/contracts.dart';
@@ -217,7 +218,6 @@ final class _App {
     _resetFlags();
   }
 }
-
 
 /// The page's own (vertical) scroll view; choice tabs inside it may scroll sideways.
 final _pageScroll = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).last;

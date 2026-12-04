@@ -12,6 +12,8 @@ import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 
+import 'package:dovo_data/files.dart';
+
 import 'model.dart';
 import 'ops.dart';
 import 'store.dart';

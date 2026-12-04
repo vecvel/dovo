@@ -7,6 +7,7 @@
 import 'dart:io' show File;
 import 'dart:typed_data';
 
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/formats.dart';
 import 'package:dovo_editor_core/model.dart';
 

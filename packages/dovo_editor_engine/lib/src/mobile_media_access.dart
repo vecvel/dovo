@@ -41,8 +41,8 @@ import 'dart:io' show Directory, Platform;
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_core/store.dart' show OwnershipViolation, StoreFailure, StoreFailureKind;
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
 
 import 'pigeon/conversions.dart';

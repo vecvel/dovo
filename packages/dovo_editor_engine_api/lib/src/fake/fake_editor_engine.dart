@@ -24,6 +24,7 @@ import 'dart:typed_data';
 import 'dart:ui' show Color, Offset, Size;
 
 import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/plan.dart';
 

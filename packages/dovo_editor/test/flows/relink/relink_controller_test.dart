@@ -10,6 +10,7 @@ import 'dart:convert' show base64;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/app/editor_providers.dart';
 import 'package:dovo_editor/src/editor/flows/relink/relink_controller.dart';
 import 'package:dovo_editor/src/editor/state/editor_state.dart';

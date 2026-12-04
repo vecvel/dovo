@@ -31,6 +31,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor/src/editor/contracts/action_ids.dart';
 import 'package:dovo_editor/src/editor/flows/export/export_controller.dart';

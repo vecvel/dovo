@@ -12,6 +12,7 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/editor/state/presets_controller.dart';
 import 'package:dovo_editor/src/editor/text/font_library_controller.dart' show FontLibraryState;
 import 'package:dovo_editor_core/formats.dart';

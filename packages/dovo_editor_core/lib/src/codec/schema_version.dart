@@ -15,6 +15,8 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:meta/meta.dart';
 
+import 'package:dovo_data/files.dart' show DocumentFormatException;
+
 /// The `format` value of every project document header.
 const String projectFormatName = 'dovo.editor.project';
 
@@ -30,24 +32,6 @@ const int currentProjectSchema = 2;
 /// an older app would misread a newer document (ARCH §8.5, D-12). Schema 2 keeps 1: a 1.1.x app
 /// opens a 1.2.0 project read-only and shows plain cue text (D-53).
 const int currentProjectMinReader = 1;
-
-/// A malformed project header or body (wrong JSON shape, missing required field, bad value).
-///
-/// Unknown keys and unknown enum values are **not** format errors: decoders ignore the former and
-/// map the latter to defaults with a `ProjectOpenWarning` (ARCH §8.2).
-final class ProjectFormatException implements Exception {
-  /// Creates the exception; [path] is a JSON-pointer-like location such as `tracks[2].items[0].dur`.
-  const ProjectFormatException(this.message, [this.path = '']);
-
-  /// What is wrong (never contains media paths or user text).
-  final String message;
-
-  /// Where in the document.
-  final String path;
-
-  @override
-  String toString() => 'ProjectFormatException(${path.isEmpty ? '' : '$path: '}$message)';
-}
 
 /// The first line of a `.dnproj` document (ARCH §8.2):
 ///
@@ -150,16 +134,16 @@ final class ProjectHeader {
   /// The header line without its trailing `\n`.
   String encodeLine() => jsonEncode(toJson());
 
-  /// Parses a decoded header object. Throws [ProjectFormatException].
+  /// Parses a decoded header object. Throws [DocumentFormatException].
   static ProjectHeader fromJson(Map<String, Object?> j) {
     final format = _str(j, 'format');
-    if (format != projectFormatName) throw ProjectFormatException('not a project document', 'format');
+    if (format != projectFormatName) throw DocumentFormatException('not a project document', 'format');
     final sha = _str(j, 'bodySha256');
-    if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(sha)) throw const ProjectFormatException('expected 64 hex digits', 'bodySha256');
+    if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(sha)) throw const DocumentFormatException('expected 64 hex digits', 'bodySha256');
     final savedAt = DateTime.tryParse(_str(j, 'savedAt'));
-    if (savedAt == null) throw const ProjectFormatException('expected an ISO-8601 time', 'savedAt');
+    if (savedAt == null) throw const DocumentFormatException('expected an ISO-8601 time', 'savedAt');
     final baseSaveId = j['baseSaveId'];
-    if (baseSaveId != null && baseSaveId is! String) throw const ProjectFormatException('expected a string', 'baseSaveId');
+    if (baseSaveId != null && baseSaveId is! String) throw const DocumentFormatException('expected a string', 'baseSaveId');
     return ProjectHeader(
       format: format,
       schema: _count(j, 'schema'),
@@ -174,29 +158,29 @@ final class ProjectHeader {
     );
   }
 
-  /// Parses one header line (with or without a trailing `\n`). Throws [ProjectFormatException].
+  /// Parses one header line (with or without a trailing `\n`). Throws [DocumentFormatException].
   static ProjectHeader parseLine(String line) {
     final Object? raw;
     try {
       raw = jsonDecode(line.endsWith('\n') ? line.substring(0, line.length - 1) : line);
     } on FormatException catch (e) {
-      throw ProjectFormatException('header is not JSON: ${e.message}');
+      throw DocumentFormatException('header is not JSON: ${e.message}');
     }
-    if (raw is! Map) throw const ProjectFormatException('header is not an object');
+    if (raw is! Map) throw const DocumentFormatException('header is not an object');
     return fromJson(raw.cast<String, Object?>());
   }
 
   /// Reads the header of a whole document (or of any prefix that contains the first `\n`) without
   /// decoding the body: only the bytes before the first `\n` are converted. Throws
-  /// [ProjectFormatException] when there is no complete header line.
+  /// [DocumentFormatException] when there is no complete header line.
   static ProjectHeader readFrom(Uint8List document) {
     final end = headerLineEnd(document);
-    if (end < 0) throw const ProjectFormatException('no header line');
+    if (end < 0) throw const DocumentFormatException('no header line');
     final String line;
     try {
       line = utf8.decode(Uint8List.sublistView(document, 0, end));
     } on FormatException {
-      throw const ProjectFormatException('header is not UTF-8');
+      throw const DocumentFormatException('header is not UTF-8');
     }
     return parseLine(line);
   }
@@ -208,7 +192,7 @@ final class ProjectHeader {
   static ProjectHeader? tryReadFrom(Uint8List document) {
     try {
       return readFrom(document);
-    } on ProjectFormatException {
+    } on DocumentFormatException {
       return null;
     }
   }
@@ -262,13 +246,13 @@ final class ProjectHeader {
   static String _str(Map<String, Object?> j, String k) {
     final v = j[k];
     if (v is String) return v;
-    throw ProjectFormatException('expected a string', k);
+    throw DocumentFormatException('expected a string', k);
   }
 
   static int _count(Map<String, Object?> j, String k) {
     final v = j[k];
     if (v is int && v >= 0) return v;
     if (v is double && v >= 0 && v == v.truncateToDouble()) return v.toInt();
-    throw ProjectFormatException('expected a non-negative integer', k);
+    throw DocumentFormatException('expected a non-negative integer', k);
   }
 }

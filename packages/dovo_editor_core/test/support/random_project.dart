@@ -23,6 +23,7 @@
 import 'dart:math';
 
 import 'package:characters/characters.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/eval.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/src/validate/rich_cue_rules.dart' show isEmojiCluster;

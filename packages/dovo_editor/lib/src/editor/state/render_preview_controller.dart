@@ -51,10 +51,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/plan.dart';
 import 'package:dovo_editor_core/render_cache.dart';
-import 'package:dovo_editor_core/store.dart' show StoreFailure;
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
 
 import '../../app/editor_providers.dart';

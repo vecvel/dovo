@@ -8,8 +8,9 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/model.dart' show MediaOrigin;
-import 'package:dovo_editor_core/store.dart' show OwnershipViolation, PickMaterializer, StoreFailure, StoreFailureKind;
+import 'package:dovo_editor_core/store.dart' show PickMaterializer;
 import 'package:dovo_editor_engine/dovo_editor_engine.dart';
 import 'package:dovo_editor_engine/src/mobile_media_access.dart';
 import 'package:dovo_editor_engine/src/mobile_recorder.dart';

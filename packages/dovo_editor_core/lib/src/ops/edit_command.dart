@@ -44,6 +44,8 @@ import 'package:characters/characters.dart';
 import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
 
+import 'package:dovo_data/files.dart';
+
 import '../eval/clip_time_map.dart';
 import '../eval/cue_text_ops.dart';
 import '../eval/evaluate.dart';

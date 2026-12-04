@@ -39,6 +39,8 @@ import 'dart:math' as math;
 
 import 'package:collection/collection.dart';
 
+import 'package:dovo_data/files.dart';
+
 import '../eval/clip_time_map.dart';
 import '../eval/speed_math.dart';
 import '../ids/ids.dart';
@@ -50,7 +52,6 @@ import '../model/keyframes/property_keys.dart';
 import '../model/marker.dart';
 import '../model/pool/fingerprint.dart';
 import '../model/pool/media_asset.dart';
-import '../model/pool/media_locator.dart';
 import '../model/pool/media_pool.dart';
 import '../model/pool/media_probe.dart';
 import '../model/pool/picked_media.dart';

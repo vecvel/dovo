@@ -7,7 +7,7 @@
 // - the literal-tag case round-trips without becoming bold, through the codec, the s1 → s2 step
 //   and a whole document;
 // - unknown rich enum values decode to defaults with a warning; malformed rich values throw
-//   `ProjectFormatException` with a path;
+//   `DocumentFormatException` with a path;
 // - no persisted string holds a container path (the CORE-22 container test, extended to the
 //   schema-2 strings).
 
@@ -17,6 +17,7 @@ import 'dart:typed_data';
 
 import 'package:json_schema/json_schema.dart';
 import 'package:test/test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/codec.dart';
 import 'package:dovo_editor_core/eval.dart';
 import 'package:dovo_editor_core/model.dart';
@@ -129,7 +130,7 @@ void main() {
         expect(codec.decode(body).project, p);
 
         // Even if the s1 -> s2 step ran on this s2 body (a wrongly stamped document), it changes nothing.
-        final again = Migrations.standard.migrate(jsonDecode(body) as Map<String, Object?>, from: 1).body;
+        final again = projectMigrations.migrate(jsonDecode(body) as Map<String, Object?>, from: 1).body;
         expect(jsonEncode(again), body);
         final cue = codec.decodeJson(again).project.tracks[1].items.single as SubtitleCue;
         expect(cue.text, text);
@@ -137,7 +138,7 @@ void main() {
 
         // And through a whole document opened by this build.
         final doc = DnprojFormat.build(Uint8List.fromList(utf8.encode(body)), app: '1.2.0+1', savedAt: DateTime.utc(2026, 11), docRevision: 1, saveId: 'sv_lit');
-        expect(Migrations.standard.classifyDocument(doc), SchemaCompatibility.current);
+        expect(projectMigrations.classifyDocument(doc), SchemaCompatibility.current);
         final opened = codec.decodeBytes(DnprojFormat.parse(doc).body).project.tracks[1].items.single as SubtitleCue;
         expect(opened.spans, isEmpty);
         expect(opened.text, text);
@@ -208,7 +209,7 @@ void main() {
       expect(track.subtitle!.speakerDisplay, SpeakerDisplay.none);
     });
 
-    test('malformed values throw ProjectFormatException with the path', () {
+    test('malformed values throw DocumentFormatException with the path', () {
       for (final (label, path, mutate) in <(String, String, void Function(Map<String, Object?>))>[
         ('sp not a list', 'tracks[2].items[0].sp', (b) => cueOf(b)['sp'] = {'s': 0}),
         ('span start not an int', 'tracks[2].items[0].sp[0].s', (b) => ((cueOf(b)['sp']! as List).first as Map)['s'] = 'zero'),
@@ -231,7 +232,7 @@ void main() {
         mutate(body);
         expect(
           () => codec.decodeJson(body),
-          throwsA(isA<ProjectFormatException>().having((e) => e.path, 'path', path)),
+          throwsA(isA<DocumentFormatException>().having((e) => e.path, 'path', path)),
           reason: label,
         );
       }

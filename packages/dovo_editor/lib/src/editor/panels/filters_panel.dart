@@ -28,10 +28,11 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/formats.dart' show CubeLut, LutFormatException, lutTooLargeMessage, maxCubeBytes;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show EditSession, SetLook;
-import 'package:dovo_editor_core/store.dart' show ImportRejected, ImportedMedia, ManagedStore, MediaPoolService, StoreRoots;
+import 'package:dovo_editor_core/store.dart' show ImportRejected, ImportedMedia, ManagedStore, MediaPoolService;
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart'
     show LookSpec, MediaPickKind, MediaPickRequest, MediaPickSource, MediaPicker, PreviewSession;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';

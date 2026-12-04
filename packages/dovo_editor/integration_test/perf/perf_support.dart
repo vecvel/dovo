@@ -18,6 +18,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
 
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/debug/debug.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show DeviceTier;

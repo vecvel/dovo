@@ -6,6 +6,7 @@
 import 'dart:async';
 
 import 'package:test/test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/store.dart';
 
 import '../repository/support/repo_support.dart';

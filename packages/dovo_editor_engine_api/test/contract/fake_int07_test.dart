@@ -5,8 +5,9 @@
 // the recording state with the preview mute while recording.
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/model.dart' show MediaOrigin;
-import 'package:dovo_editor_core/store.dart' show PickMaterializer, StoreFailure, StoreFailureKind;
+import 'package:dovo_editor_core/store.dart' show PickMaterializer;
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
 import 'package:dovo_editor_engine_api/testing.dart';
 

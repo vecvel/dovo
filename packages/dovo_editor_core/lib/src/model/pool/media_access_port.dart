@@ -5,7 +5,8 @@
 
 import 'package:meta/meta.dart';
 
-import 'media_locator.dart';
+import 'package:dovo_data/files.dart';
+
 import 'picked_media.dart';
 import 'resolved_media.dart';
 

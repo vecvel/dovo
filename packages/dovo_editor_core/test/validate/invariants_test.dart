@@ -5,6 +5,7 @@
 // and names the fix in its warnings.
 
 import 'package:test/test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/eval.dart';
 import 'package:dovo_editor_core/model.dart';
 

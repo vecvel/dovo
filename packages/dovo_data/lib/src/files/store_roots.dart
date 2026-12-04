@@ -7,7 +7,7 @@
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
-import '../model/pool/media_locator.dart';
+import 'media_locator.dart';
 
 /// The three app roots plus every editor directory derived from them.
 @immutable

@@ -7,6 +7,7 @@
 
 import 'dart:async';
 
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/editor/flows/import_media_sheet.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show EditSession;

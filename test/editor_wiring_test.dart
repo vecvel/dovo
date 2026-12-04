@@ -24,13 +24,13 @@ import 'package:dovo/app.dart';
 import 'package:dovo/main.dart';
 import 'package:dovo/router/app_router.dart';
 import 'package:dovo_data/domain.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/dovo_editor.dart';
 // The launcher override below reuses the wired free-space check, which the barrel does not export.
 // ignore: implementation_imports
 import 'package:dovo_editor/src/editor/flows/import_media_sheet.dart' show importSpaceCheckProvider;
 import 'package:dovo_editor_core/model.dart' show FromPlayerOrigin, MediaKind, MediaProbe, TimeRange;
 import 'package:dovo_editor_core/model.dart' as core show ResolvedMedia;
-import 'package:dovo_editor_core/store.dart' show StoreRoots;
 import 'package:dovo_editor_core/testing.dart' show MemoryStoreFs;
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' hide ThermalLevel;
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' as api show ThermalLevel;

@@ -30,18 +30,15 @@ import 'dart:typed_data';
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
+import 'package:dovo_data/files.dart';
+
 import '../codec/project_json.dart';
 import '../ids/ids.dart';
 import '../model/pool/media_access_port.dart';
 import '../model/pool/media_asset.dart';
-import '../model/pool/media_locator.dart';
 import '../model/project.dart';
 import '../session/session.dart';
-import 'atomic_file.dart';
 import 'autosave_scheduler.dart';
-import 'owned_file_deleter.dart';
-import 'store_fs.dart';
-import 'store_roots.dart';
 import 'dnproj_format.dart';
 
 /// Files and grants a project references (the content of `refs.json`).

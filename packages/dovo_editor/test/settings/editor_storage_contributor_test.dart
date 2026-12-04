@@ -9,6 +9,7 @@
 //   media, `work/`, the speech tree or Documents. Clearing is blocked while a project is open or a
 //   job runs.
 
+import 'package:dovo_data/files.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoIcons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

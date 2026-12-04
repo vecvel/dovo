@@ -3,10 +3,9 @@
 // The deletion guard (ARCH §9.6, D-44): `OwnedFileDeleter` is the **only** delete path of the
 // editor in Dart. A delete is performed only when, after canonicalization (`..` removed, every
 // symbolic link resolved), the target lies strictly inside `editorSupport` or `editorCache`
-// (themselves canonicalized) and outside `documents`; an asset whose ownership is `external` is
-// refused outright. A refusal is a bug in the caller: it is reported to [OwnedFileDeleter.onViolation],
-// asserted in debug builds (`assertOnViolation`), and surfaced as [OwnershipViolation]; nothing is
-// ever deleted.
+// (themselves canonicalized) and outside `documents`. A refusal is a bug in the caller: it is
+// reported to [OwnedFileDeleter.onViolation], asserted in debug builds (`assertOnViolation`), and
+// surfaced as [OwnershipViolation]; nothing is ever deleted.
 //
 // Symbolic links: a link is removed as a link (never its target) and only when both the link's own
 // location and the place it points to are inside the allowed roots, so a link planted inside the
@@ -28,8 +27,7 @@ import 'dart:developer' as developer;
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
-import '../model/pool/media_asset.dart';
-import '../model/pool/media_locator.dart';
+import 'media_locator.dart';
 import 'store_fs.dart';
 import 'store_roots.dart';
 
@@ -88,22 +86,6 @@ final class OwnedFileDeleter {
     final target = await _authorize(path);
     if (target == null) return;
     await _fs.delete(target, recursive: recursive);
-  }
-
-  /// Deletes the file behind [asset]: refused for `external` ownership and for locators that do
-  /// not name a file (bookmarks, content URIs); the file must still pass the same root checks as
-  /// [delete].
-  Future<void> deleteAsset(MediaAsset asset) async {
-    if (asset.ownership == MediaOwnership.external) {
-      throw _refuse(asset.displayName, 'asset is external');
-    }
-    final path = switch (asset.locator) {
-      AppRelativeLocator(:final root, :final relPath) => roots.resolve(AppRelativeLocator(root, relPath)),
-      FileLocator(:final path) => path,
-      _ => null,
-    };
-    if (path == null) throw _refuse(asset.displayName, 'asset has no deletable file locator');
-    await delete(path);
   }
 
   /// Whether [tempPath] is an app-owned temporary file that may be moved into the editor roots.

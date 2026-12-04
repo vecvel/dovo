@@ -6,6 +6,7 @@
 
 import 'dart:async';
 
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/app/editor_providers.dart';
 import 'package:dovo_editor/src/editor/state/editor_controller.dart';
 import 'package:dovo_editor/src/editor/state/editor_state.dart' show EditorPhase;

@@ -5,11 +5,11 @@
 // this test until it gets a sample here (and copy in editor_messages.dart).
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/app/editor_messages.dart';
 import 'package:dovo_editor/src/editor/state/editor_state.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' as ops;
-import 'package:dovo_editor_core/store.dart' show StoreFailure, StoreFailureKind;
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart'
     show EngineErrorCode, EngineFailure, MediaAccessFailure, MediaAccessFailureKind;
 import 'package:dovo_ai/transcription.dart'

@@ -30,6 +30,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/formats.dart' show FontScript;
 import 'package:dovo_editor_core/model.dart' show EditProject, ProjectId;
 import 'package:dovo_editor_core/store.dart';

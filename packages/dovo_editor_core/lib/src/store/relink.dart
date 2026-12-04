@@ -34,13 +34,14 @@ import 'dart:convert' show base64;
 
 import 'package:path/path.dart' as p;
 
+import 'package:dovo_data/files.dart';
+
 import '../eval/clip_time_map.dart';
 import '../ids/ids.dart';
 import '../model/items.dart';
 import '../model/pool/fingerprint.dart';
 import '../model/pool/media_access_port.dart';
 import '../model/pool/media_asset.dart';
-import '../model/pool/media_locator.dart';
 import '../model/pool/media_pool.dart';
 import '../model/pool/media_probe.dart';
 import '../model/pool/picked_media.dart';
@@ -53,9 +54,6 @@ import 'availability.dart';
 import 'import_policy.dart';
 import 'managed_store.dart';
 import 'media_pool_service.dart';
-import 'owned_file_deleter.dart';
-import 'store_fs.dart';
-import 'store_roots.dart';
 
 /// Durations within this tolerance count as equal (±100 ms).
 const int relinkDurationToleranceUs = 100000;

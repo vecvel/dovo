@@ -8,11 +8,11 @@
 
 import 'dart:async';
 
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/editor/state/render_preview_controller.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/plan.dart';
 import 'package:dovo_editor_core/render_cache.dart';
-import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_core/testing.dart';
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
 import 'package:dovo_editor_engine_api/testing.dart';

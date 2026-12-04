@@ -10,6 +10,7 @@
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/app/strings/voiceover_strings.dart';
 import 'package:dovo_editor/src/editor/panels/voiceover_panel.dart';
 import 'package:dovo_editor_core/model.dart';

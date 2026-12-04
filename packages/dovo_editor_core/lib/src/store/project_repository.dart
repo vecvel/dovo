@@ -12,6 +12,8 @@
 
 import 'package:meta/meta.dart';
 
+import 'package:dovo_data/files.dart';
+
 import '../ids/ids.dart';
 import '../model/pool/picked_media.dart';
 import '../model/project.dart';
@@ -21,7 +23,6 @@ import '../time/time.dart';
 import '../validate/validate.dart';
 import 'project_summary.dart';
 import 'storage_report.dart';
-import 'store_fs.dart';
 
 /// How to create a project.
 @immutable

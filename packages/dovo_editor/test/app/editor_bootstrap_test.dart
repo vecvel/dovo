@@ -12,6 +12,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/app/editor_availability.dart';
 import 'package:dovo_editor/src/app/editor_bootstrap.dart';
 import 'package:dovo_editor/src/app/editor_prefs.dart';
@@ -20,8 +21,7 @@ import 'package:dovo_editor/src/app/editor_storage_contributor.dart';
 import 'package:dovo_editor/src/app/strings/export_strings.dart';
 import 'package:dovo_editor/src/editor/state/default_plan_compiler.dart';
 import 'package:dovo_editor/src/editor/state/plan_compiler_port.dart';
-import 'package:dovo_editor_core/model.dart'
-    show AppRelativeLocator, AppRoot, MediaAccessFailure, MediaAccessFailureKind, MediaLocator, MediaStat, PickedMedia, PickedMediaHandle, ResolvedMedia;
+import 'package:dovo_editor_core/model.dart' show MediaAccessFailure, MediaAccessFailureKind, MediaStat, PickedMedia, PickedMediaHandle, ResolvedMedia;
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_core/testing.dart';
 import 'package:dovo_editor_engine_api/testing.dart';

@@ -4,11 +4,11 @@
 // selection pruning, preview/save status values.
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/editor/contracts/contracts.dart';
 import 'package:dovo_editor/src/editor/state/editor_state.dart';
 import 'package:dovo_editor/src/editor/timeline/timeline_metrics.dart';
 import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_core/store.dart' show StoreFailureKind;
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show PreviewQuality;
 
 void main() {
