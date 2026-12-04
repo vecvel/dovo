@@ -25,6 +25,7 @@ import 'package:flutter_riverpod/misc.dart';
 import 'package:dovo_render/dovo_render.dart';
 import 'package:dovo_features/storage.dart' show StorageContributor, storageContributorsProvider;
 import 'package:dovo_ai/transcription.dart';
+import 'package:dovo_editor/captions.dart';
 
 import '../../editor/flows/captions/auto_captions_controller.dart' show AutoCaptionsHost, autoCaptionsHostProvider;
 import '../../editor/flows/export/export_environment.dart' show ExportHost, exportHostProvider;

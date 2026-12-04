@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo/main.dart';
 import 'package:dovo_render/testing.dart' show FakeEditorEngine;
-import 'package:dovo_ai/transcription.dart' show TranscriptionServiceImpl;
+import 'package:dovo_editor/captions.dart';
 import 'package:dovo_ai/speech.dart';
 
 void main() {

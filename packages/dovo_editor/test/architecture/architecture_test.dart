@@ -65,8 +65,10 @@ void main() {
     });
 
     test('dovo_editor tests and tools do not construct consent either', () {
+      // The captions service's own contract tests (test/captions/) check its consent gate, as the
+      // speech-model tests in dovo_ai do; the editor's screen tests go through the consent view.
       final files = [
-        ...dartFilesUnder(root, '$_package/test'),
+        ...dartFilesUnder(root, '$_package/test').where((f) => !f.startsWith('$_package/test/captions/')),
         ...dartFilesUnder(root, '$_package/tool'),
         ...dartFilesUnder(root, '$_package/integration_test'),
       ];

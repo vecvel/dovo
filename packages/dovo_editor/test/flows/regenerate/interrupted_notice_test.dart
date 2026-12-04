@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/editor/flows/captions/interrupted_notice.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_ai/transcription.dart';
+import 'package:dovo_editor/captions.dart';
 import 'package:dovo_render/plan.dart';
 
 import '../../support/support.dart';

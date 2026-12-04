@@ -23,10 +23,9 @@ import 'package:dovo_ai/transcription.dart'
         DeviceResources,
         ModelDownloaderConfig,
         ModelStorePlatform,
-        TranscriptionService,
-        TranscriptionServiceImpl,
         WhisperDeviceModelStorePlatform,
         WhisperDeviceResources;
+import 'package:dovo_editor/captions.dart' show TranscriptionService, TranscriptionServiceImpl;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:dovo_ai/speech.dart';
 import 'app.dart';

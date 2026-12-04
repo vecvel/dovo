@@ -8,6 +8,7 @@
 
 import 'package:dovo_editor_core/model.dart' show SegmentationPreset;
 import 'package:dovo_ai/transcription.dart';
+import 'package:dovo_editor/captions.dart';
 
 /// A failure's copy: what happened, then what to do next.
 final class CaptionsFailureCopy {

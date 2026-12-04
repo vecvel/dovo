@@ -60,6 +60,7 @@ import 'package:dovo_editor_core/formats.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
 import 'package:dovo_ai/transcription.dart';
+import 'package:dovo_editor/captions.dart';
 import 'package:dovo_ai/speech.dart' as whisper show ThermalChanged, ThermalLevel;
 import 'package:dovo_render/plan.dart';
 import 'package:flutter/widgets.dart' show Navigator, ValueKey;

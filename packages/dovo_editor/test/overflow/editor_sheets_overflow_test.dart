@@ -19,7 +19,7 @@ import 'package:dovo_editor/src/editor/layout/editor_layout.dart';
 import 'package:dovo_editor/src/editor/timeline/track_menu_sheet.dart';
 import 'package:dovo_editor/src/app/editor_providers.dart';
 import 'package:dovo_editor_core/store.dart' show MediaAvailability;
-import 'package:dovo_ai/transcription_testing.dart';
+import 'package:dovo_editor/captions_testing.dart';
 import 'package:dovo_render/plan.dart';
 
 import '../support/support.dart';

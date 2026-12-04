@@ -18,6 +18,7 @@ import 'package:flutter/widgets.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoIcons;
 import 'package:dovo_features/storage.dart';
 import 'package:dovo_ai/transcription.dart';
+import 'package:dovo_editor/captions.dart';
 
 import 'strings/captions_strings.dart';
 import 'strings/settings_strings.dart' show StorageStrings;

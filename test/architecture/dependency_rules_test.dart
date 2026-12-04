@@ -555,7 +555,6 @@ final dependencyRules = <DependencyRule>[
         'meta',
         'path',
         'dovo_data',
-        'dovo_editor_core',
         'dovo_render',
       };
       for (final dep in {...pkg.pubspec.dependencies, ...pkg.pubspec.overrides}) {
@@ -606,9 +605,9 @@ final dependencyRules = <DependencyRule>[
   DependencyRule(
     '6',
     'dovo_transcription',
-    "dovo_transcription never depends on the engine, dovo_editor or dovo_features (dovo_render only through its pure barrels); no widget code",
+    "dovo_transcription never depends on the engine, the video editor or its core, or dovo_features (dovo_render only through its pure barrels); no widget code",
     (repo, pkg, report) {
-      const forbidden = {'dovo_editor_engine', 'dovo_editor', 'dovo_features'};
+      const forbidden = {'dovo_editor_engine', 'dovo_editor', 'dovo_editor_core', 'dovo_features'};
       _forbidPackages(pkg, forbidden, report, why: 'transcription is independent of the engine and the UI');
       for (final file in pkg.dartFiles) {
         for (final uri in file.uris) {
@@ -674,7 +673,7 @@ final dependencyRules = <DependencyRule>[
   DependencyRule(
     '10',
     'dovo_ai_studio',
-    'dovo_ai_studio depends on the AI layer, core, transcription, characters, collection, meta, path only; no widgets',
+    'dovo_ai_studio depends on the AI layer, transcription, characters, collection, meta, path only; no widgets',
     (repo, pkg, report) {
       const allowed = {
         'flutter', // only because dovo_transcription needs it; no widget code (below)
@@ -684,13 +683,13 @@ final dependencyRules = <DependencyRule>[
         'path',
         'dovo_ai_core',
         'dovo_ai_providers',
-        'dovo_editor_core',
         'dovo_transcription',
       };
       const forbidden = {
         'dovo_editor_engine',
         'dovo_render',
         'dovo_editor',
+        'dovo_editor_core',
         'dovo_features',
         'dovo_secure_keys',
       };

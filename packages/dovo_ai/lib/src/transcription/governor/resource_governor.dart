@@ -24,7 +24,7 @@ import 'package:dovo_ai/speech.dart';
 import '../catalog/speech_model_catalog.dart';
 import '../catalog/tuning.dart';
 import '../contracts/failures.dart';
-import '../contracts/transcription_service.dart' show PauseReason;
+import '../contracts/speech_models.dart' show PauseReason;
 
 /// Device facts and signals the governor reads (the plugin's device channel in production).
 abstract interface class DeviceResources {

@@ -30,7 +30,7 @@ import 'package:path/path.dart' as p;
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_render/dovo_render.dart';
 import 'package:dovo_features/storage.dart';
-import 'package:dovo_ai/transcription.dart' show TranscriptionService;
+import 'package:dovo_editor/captions.dart';
 
 import 'export_output_sweeper.dart';
 import 'strings/settings_strings.dart';

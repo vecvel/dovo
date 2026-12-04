@@ -4,17 +4,17 @@
 # Nightly Auto captions accuracy eval (ai.md §14.2, §16.5; BUILD_PLAN QA-06). Runs from the
 # repository root (scripts/ci/editor/nightly.sh does) or from anywhere.
 #
-#   1. builds the host eval runner (packages/dovo_ai/tool/transcription/native: the same shim and
+#   1. builds the host eval runner (packages/dovo_editor/tool/captions/native: the same shim and
 #      vendored whisper.cpp as the apps, CPU backend) with CMake (PATH or the Android SDK's);
 #   2. model cache: the pinned tiny/base/small q5_1 models and the Silero VAD (ARCH §16.2), size- and
 #      sha256-checked, shared with whisper_host.sh. They are downloaded only in GitHub Actions or with
 #      --download-models; a local run never downloads anything by default;
-#   3. remote eval clips (tool/transcription/eval_set.json, source "remote") are fetched into the clip cache with
+#   3. remote eval clips (tool/captions/eval_set.json, source "remote") are fetched into the clip cache with
 #      the same rule, checked against their pinned bytes and sha256, and converted to 16 kHz mono
 #      s16 WAV (ffmpeg, or afconvert on macOS);
 #   4. smoke eval with AI-03's deterministic fixture model (always; proves the chain end to end);
 #   5. accuracy eval on every tier whose model is cached, with the regression gate (WER/CER regression
-#      <= +1.0 point per tier and language vs tool/transcription/baseline.json, median cue boundary error
+#      <= +1.0 point per tier and language vs tool/captions/baseline.json, median cue boundary error
 #      <= 200 ms). Without any cached model the accuracy step is skipped with a notice (locally) and
 #      fails in GitHub Actions.
 #
@@ -22,15 +22,15 @@
 #                                               [--tiers fast,balanced,accurate] [--write-doc]
 #                                               [--update-baseline] [--jobs N]
 #   --write-doc        rewrite the generated results section of docs/v1.1/editor/ai-eval.md
-#   --update-baseline  record this run as tool/transcription/baseline.json (after a reviewed improvement)
+#   --update-baseline  record this run as tool/captions/baseline.json (after a reviewed improvement)
 # Env:   DOVO_CI_CACHE_DIR (default ~/.cache/dovo-ci), DV_CMAKE, DV_EVAL_THREADS,
 #        DV_EVAL_VAD_THRESHOLD / DV_EVAL_NO_SPEECH_THRESHOLD (tuning sweeps; never gate a release).
-# Reports: packages/dovo_ai/build/ai_eval/{smoke,models}/report.{json,md}.
+# Reports: packages/dovo_editor/build/ai_eval/{smoke,models}/report.{json,md}.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
-PKG="$ROOT/packages/dovo_ai"
-EVAL="$PKG/tool/transcription"
+PKG="$ROOT/packages/dovo_editor"
+EVAL="$PKG/tool/captions"
 BUILD="$PKG/build/eval_runner"
 OUT="$PKG/build/ai_eval"
 
@@ -105,7 +105,7 @@ endgroup
 if [ "$BUILD_ONLY" = "1" ]; then exit 0; fi
 
 # --- 2. models ------------------------------------------------------------------------------------
-# name|url|bytes|sha256 (ARCH §16.2; the same pins as SpeechModelCatalog, checked by tool/transcription/test/tuning_test.dart)
+# name|url|bytes|sha256 (ARCH §16.2; the same pins as SpeechModelCatalog, checked by tool/captions/test/tuning_test.dart)
 MODELS="ggml-tiny-q5_1.bin|https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny-q5_1.bin|32152673|818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7
 ggml-base-q5_1.bin|https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base-q5_1.bin|59707625|422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898
 ggml-small-q5_1.bin|https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small-q5_1.bin|190085487|ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb
@@ -197,7 +197,7 @@ flutter pub get >/dev/null
 
 group "smoke eval (fixture model)"
 DV_EVAL_RUNNER="$RUNNER" DV_EVAL_SMOKE=1 DV_EVAL_OUT="$OUT/smoke" \
-  flutter test tool/transcription/eval_run_test.dart --reporter expanded
+  flutter test tool/captions/eval_run_test.dart --reporter expanded
 endgroup
 if [ "$SMOKE_ONLY" = "1" ]; then exit 0; fi
 
@@ -221,6 +221,6 @@ if [ "$WRITE_DOC" = "1" ]; then EVAL_ENV+=("DV_EVAL_WRITE_DOC=$ROOT/docs/v1.1/ed
 if [ "$UPDATE_BASELINE" = "1" ]; then EVAL_ENV+=("DV_EVAL_UPDATE_BASELINE=1"); fi
 
 group "accuracy eval (tiers: $have)"
-env "${EVAL_ENV[@]}" flutter test tool/transcription/eval_run_test.dart --reporter expanded
+env "${EVAL_ENV[@]}" flutter test tool/captions/eval_run_test.dart --reporter expanded
 endgroup
 echo "ai_eval: reports in ${OUT#"$ROOT"/}/{smoke,models}/"

@@ -17,6 +17,7 @@ import 'package:dovo_editor/src/app/editor_providers.dart';
 import 'package:dovo_editor/src/editor/flows/captions/regenerate_sheet.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_ai/transcription.dart';
+import 'package:dovo_editor/captions.dart';
 
 import '../../support/support.dart';
 import 'regenerate_rig.dart';

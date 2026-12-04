@@ -7,7 +7,8 @@
 // "Other language…" of the low-confidence question (where "Detect automatically" is hidden).
 
 import 'package:flutter/widgets.dart';
-import 'package:dovo_ai/transcription.dart' show AutoLanguage, FixedLanguage, SpokenLanguage, TranscriptionLanguage;
+import 'package:dovo_ai/transcription.dart' show TranscriptionLanguage;
+import 'package:dovo_editor/captions.dart' show AutoLanguage, FixedLanguage, SpokenLanguage;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../../app/strings/captions_strings.dart';

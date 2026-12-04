@@ -23,6 +23,7 @@ import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/more/about/legal_texts.dart';
 import 'package:dovo_ai/transcription.dart';
+import 'package:dovo_editor/captions.dart';
 import 'package:dovo_ai/speech.dart';
 
 import 'editor_wiring_test.dart' as wiring;
