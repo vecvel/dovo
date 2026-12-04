@@ -380,12 +380,6 @@ abstract final class DovoIcons {
   /// Subtitles off.
   static const DovoIconData subtitlesOff = DovoIconData(IconData(0xE202, fontFamily: _f));
 
-  /// Set the loop start (A).
-  static const DovoIconData loopStart = DovoIconData(IconData(0xE203, fontFamily: _f));
-
-  /// Set the loop end (B).
-  static const DovoIconData loopEnd = DovoIconData(IconData(0xE204, fontFamily: _f));
-
   /// Step back one frame.
   static const DovoIconData frameBack = DovoIconData(IconData(0xE205, fontFamily: _f));
 
@@ -448,6 +442,10 @@ abstract final class DovoIcons {
 
   /// The waveform of a clip (the editor's waveform cache): level bars in a clip.
   static const DovoIconData waveform = DovoIconData(IconData(0xE21A, fontFamily: _f));
+
+  /// The player's Audio & Subtitles menu (audio track and subtitle track in one place): a speech
+  /// bubble with two subtitle lines.
+  static const DovoIconData audioSubtitles = DovoIconData(IconData(0xE21B, fontFamily: _f));
 
   // Device and tools.
 
@@ -1010,8 +1008,6 @@ abstract final class DovoIcons {
     playbackSpeed,
     subtitles,
     subtitlesOff,
-    loopStart,
-    loopEnd,
     frameBack,
     frameForward,
     lock,
@@ -1033,6 +1029,7 @@ abstract final class DovoIcons {
     keyboard,
     adjust,
     waveform,
+    audioSubtitles,
     speedTest,
     storage,
     network,
@@ -1682,14 +1679,6 @@ abstract final class DovoIcons {
       DovoIconPath.erase('M3.5 3.5l17 17'),
       DovoIconPath.stroke('M3.5 3.5l17 17'),
     ]),
-    0xE203: DovoIconDrawing('loopStart', [
-      DovoIconPath.stroke('M6 5v14'),
-      DovoIconPath.stroke('M17.5 6.5 12 12l5.5 5.5'),
-    ]),
-    0xE204: DovoIconDrawing('loopEnd', [
-      DovoIconPath.stroke('M18 5v14'),
-      DovoIconPath.stroke('M6.5 6.5 12 12l-5.5 5.5'),
-    ]),
     0xE205: DovoIconDrawing('frameBack', [
       DovoIconPath.stroke('M14.3 6.5h4.4a1.8 1.8 0 0 1 1.8 1.8v7.4a1.8 1.8 0 0 1 -1.8 1.8h-4.4a1.8 1.8 0 0 1 -1.8 -1.8v-7.4a1.8 1.8 0 0 1 1.8 -1.8z'),
       DovoIconPath.fill('M9.5 8.5v7L4.2 12z'),
@@ -1774,6 +1763,10 @@ abstract final class DovoIcons {
     0xE21A: DovoIconDrawing('waveform', [
       DovoIconPath.stroke('M5 5h14a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1 -2.5 2.5h-14a2.5 2.5 0 0 1 -2.5 -2.5v-9a2.5 2.5 0 0 1 2.5 -2.5z'),
       DovoIconPath.stroke('M7 11v2M9.7 9v6M12.4 10.2v3.6M15.1 8.5v7M17.4 11v2'),
+    ]),
+    0xE21B: DovoIconDrawing('audioSubtitles', [
+      DovoIconPath.stroke('M6 3.5h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-6.5L7.5 21v-3.5H6a3 3 0 0 1-3-3v-8a3 3 0 0 1 3-3z'),
+      DovoIconPath.stroke('M7 9.5h3M13 9.5h4M7 13h6.5M16.5 13h.5'),
     ]),
     0xE300: DovoIconDrawing('speedTest', [
       DovoIconPath.stroke('M4.3 18.5a8.5 8.5 0 1 1 15.4 0'),

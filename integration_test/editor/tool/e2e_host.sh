@@ -23,7 +23,7 @@ APP_ID="com.vecvel.dovo"
 ANDROID_ACTIVITY="$APP_ID/.MainActivity"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 SUITE="integration_test/editor"
-FIXTURES="$ROOT/packages/dovo_editor_engine/test_fixtures/media"
+FIXTURES="$ROOT/packages/dovo_render/test_fixtures/media"
 MODEL_FILES=("ggml-tiny-q5_1.bin" "ggml-silero-v6.2.0.bin")
 
 PLATFORM=""
@@ -164,8 +164,8 @@ android_export_job_ids() {
 # (emulator userdebug images) and run-as (as the app).
 # Returns 0 when at least one start was accepted.
 android_send_export_cancel() {
-  local svc="$APP_ID/com.vecvel.dovo.editor.engine.export.ExportService"
-  local act="com.vecvel.dovo.editor.engine.export.CANCEL" id out sent=1
+  local svc="$APP_ID/com.vecvel.dovo.engine.render.export.ExportService"
+  local act="com.vecvel.dovo.engine.render.export.CANCEL" id out sent=1
   for id in $(android_export_job_ids); do
     for prefix in "" "su 0" "run-as $APP_ID"; do
       out="$(adb -s "$DEVICE" shell "$prefix am startservice -n $svc -a $act --es jobId $id" 2>&1 | tr -d '\r')"

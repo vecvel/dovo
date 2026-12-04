@@ -256,7 +256,10 @@ void main() {
       final updates = await _collect(SpeedTestService(base: server.base, config: config).run());
       expect(watch.elapsed, lessThan(const Duration(seconds: 10)));
       final result = updates.last.result!;
-      expect(result.bytesDownloaded, config.maxDownloadBytes);
+      // Downloads use only the sizes the server accepts, so they stop within one smallest size
+      // under the cap and never above it.
+      expect(result.bytesDownloaded, lessThanOrEqualTo(config.maxDownloadBytes));
+      expect(result.bytesDownloaded, greaterThan(config.maxDownloadBytes - config.downloadRequestSizes.first));
       expect(result.bytesUploaded, config.maxUploadBytes);
       expect(server.bytesReceived, config.maxUploadBytes);
       expect(result.downloadMbps, greaterThan(0));

@@ -1,0 +1,34 @@
+# OWNER: ENG-09
+#
+# Example host of the dovo_render plugin (BUILD_PLAN ENG-09). It exists to build the plugin on iOS
+# and Android, to host the native test harness (example/ios/RunnerTests; the JVM and instrumented
+# tests of the plugin and of the media engine's render layer run through example/android) and to
+# run the engine integration tests in integration_test/. It is not shipped.
+name: dovo_render_example
+description: Example host and native test harness of the dovo_render plugin.
+publish_to: 'none'
+version: 1.1.0+1
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+  flutter: ">=3.22.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  dovo_render:
+    path: ../
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  # integration_test/preset_matrix_test.dart resolves presets like the export flow does (the
+  # core of dovo_video).
+  dovo_video:
+    path: ../../dovo_video
+
+flutter:
+  uses-material-design: false

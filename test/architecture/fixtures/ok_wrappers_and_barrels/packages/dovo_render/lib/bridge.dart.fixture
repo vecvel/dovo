@@ -1,0 +1,1 @@
+export 'src/bridge/native_bridge.dart';

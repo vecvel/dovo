@@ -1,6 +1,5 @@
 # OWNER: UX-01
 # EXTENDED: AIS-01 (dovo_ai: AI Studio and providers, AI_STUDIO_PLAN §3.1 rule 12)
-# EXTENDED: AIS-22 (dev: crypto, SHA-256 of the bundled Noto files in test/text/font_catalog_v2)
 #
 # Dovo video (ENGINE_TODO §7.2): the video editor UI (ARCH §4.6, §17), Auto captions on the
 # timeline, and the editing core in lib/src/core/ (model, commands, persistence and the compiler to

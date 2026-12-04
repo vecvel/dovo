@@ -8,7 +8,7 @@
 //   truncated, empty, header only, a PNG renamed .pdf).
 // - [FakeTextureRegistry] / [FakeSurfaceProducer]: Flutter's SurfaceProducer contract over an RGBA
 //   ImageReader, so the tests read back every frame the texture view draws (the AND-10 pattern of
-//   dovo_editor_engine), and can drive the resetInBackground lifecycle.
+//   dovo_render), and can drive the resetInBackground lifecycle.
 // - Small helpers: main-thread calls, latches over Pigeon callbacks, pixel probes.
 
 package com.vecvel.dovo.documents.viewer

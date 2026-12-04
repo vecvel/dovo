@@ -5,7 +5,7 @@ dependencies:
   http: ^1.2.0
   dovo_video:
     path: ../dovo_video
-  dovo_editor_engine:
-    path: ../dovo_editor_engine
+  dovo_playback:
+    path: ../dovo_playback
   dovo_secure_keys:
     path: ../dovo_secure_keys

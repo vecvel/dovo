@@ -289,7 +289,7 @@ app root (lib/: main.dart, app.dart, router/, **adapters/**)
  │    ├─ **dovo_ai_studio** ──► **dovo_ai**, dovo_video core, dovo_transcription
  │    ├─ **dovo_ai_ui** ──► **dovo_ai**, dovo_ui_kit
  │    └─ dovo_ui_kit, dovo_data, dovo_platform, dovo_domain, dovo_features (chrome/orientation/storage only)
- ├─ dovo_editor_engine (+ Pigeon v2 amendment, Still/, Photo/, Beauty/ native passes) ──► dovo_render
+ ├─ dovo_render bridge + dovo_media_engine render layer (+ Pigeon v2 amendment, Still/, Photo/, Beauty/ native passes) ──► dovo_render
  ├─ dovo_whisper
  ├─ **dovo_ai** (pure Dart: switch, feature registry, AiClient, usage ledger, AiKeyStore port) ──► **dovo_ai_providers**
  ├─ **dovo_ai_providers** (pure Dart + dart:io: contracts, transport, consent tickets, adapters) ──► meta, collection, crypto
@@ -353,7 +353,7 @@ Rules 1–8 are v1.1 ARCH §4.2 and stay as they are. Rules 9–19 are the AIS p
 | `dovo_features` | Home shell and tabs, thumbnails, photo viewer, selection bar, file actions, import sheet, search field and screen, settings sections, speed-test consent and UI copy, legal texts, player "Save to Dovo folder" | HOM-05…HOM-22, AIS-51, ST-04, ST-05, AIS-36, INT-106 |
 | `dovo_video` core | rich cues, schema 2, lanes (AIS); easing (VED) | AIS-02…AIS-47, VED-02…VED-19 |
 | `dovo_render` | render prep v2 (AIS-13), font pick kind (AIS-24), Noto families (AIS-22), still service, landmark and face-track assets, `FaceTrackingPort`, reference passes (VED); since ENGINE_TODO §7.2 step 6 also `photo/`, `color/`, `beauty/`, still lowering, beauty lowering and render-range cost (VED) | AIS-13, AIS-22, AIS-24, INT-102, VED-02…VED-34 |
-| `dovo_editor_engine` | Pigeon v2 amendment and glue (INT-102/102A); `ios/Classes/{Still,Photo,Beauty,StillExport}/`; `android/.../engine/{still,photo,beauty,stillexport}/` | INT-102, INT-102A, VED-03…VED-34A |
+| `dovo_render` bridge and `dovo_media_engine` render layer (ENGINE_TODO §7.2 step 7) | Pigeon v2 amendment and glue (INT-102/102A) in `dovo_render`; `apple/Render/{Still,Photo,Beauty,StillExport}/` and `android/.../engine/render/{still,photo,beauty,stillexport}/` in `dovo_media_engine` | INT-102, INT-102A, VED-03…VED-34A |
 | `dovo_video` editor | rich subtitle UI, AI flows, speaker lanes (AIS); `editor/photo/` workspace, `panels/beauty/`, compare overlay, launcher intents (VED) | AIS-16…AIS-48, VED-01…VED-28 |
 | `dovo_transcription` | words on drafts (AIS-15), `speakers/` (AIS-46) | AIS-15, AIS-46 |
 
@@ -679,7 +679,7 @@ Lane: **M** = Mac (iOS, macOS, Dart), **A** = Windows laptop (Android), per V2-2
 | Still export | ImageIO `CGImageDestination` (JPEG, HEIC, PNG; **WebP encode unsupported on Apple [VERIFY: VED-29]** → WebP hidden on iOS unless verified), metadata copy/strip via `CGImageDestinationAddImageFromSource` options | – | `Bitmap.compress` (JPEG, PNG, WEBP_LOSSY/LOSSLESS), `androidx.heifwriter` for HEIC on capable devices **[VERIFY: VED-29A]**, `ExifInterface` copy/strip | M VED-29, VED-13; A VED-29A, VED-13A |
 | Speed test | pure Dart (`dart:io` HTTP and WebSocket) | same | same | M ST-01…ST-04 |
 
-**Pigeon surfaces** (V2-25): `dovo_library_native` (HOM-02), `dovo_pdf` (HOM-24), `dovo_face_tracking` (VED-16), `dovo_media_analysis` (AIS-50), `dovo_secure_keys` (AIS-11), `dovo_editor_engine` v2 amendment (INT-102). `dovo_diarization` is FFI (AIS-45). Generated files are committed; Windows never runs `pigeon` (v1.1 handoff rule).
+**Pigeon surfaces** (V2-25): `dovo_library_native` (HOM-02), `dovo_pdf` (HOM-24), `dovo_face_tracking` (VED-16), `dovo_media_analysis` (AIS-50), `dovo_secure_keys` (AIS-11), `dovo_render` v2 amendment (INT-102). `dovo_diarization` is FFI (AIS-45). Generated files are committed; Windows never runs `pigeon` (v1.1 handoff rule).
 
 **Platform declarations** (INT-104): iOS — Share Extension target `DovoShare` (bundle id `com.vecvel.dovo.share`), App Group `group.com.vecvel.dovo` on both targets, `CFBundleDocumentTypes` additions (PDF, Office, text, images at rank Alternate), `UTImportedTypeDeclarations` where needed, `NSPhotoLibraryUsageDescription` (Photos tab full view), privacy manifests (`PrivacyInfo.xcprivacy`) for the app and the extension (file timestamp and disk space reasons). Android — intent filters on the main activity for `application/pdf`, Office MIME types, `text/*`, `image/*`; `READ_MEDIA_*` permissions for the Photos tab only; backup rules include `library/` and exclude `library/imports/`, `search/`, `signatures/`. macOS — document types, `com.apple.security.files.user-selected.read-write`, photo library entitlement.
 

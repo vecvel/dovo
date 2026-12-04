@@ -116,18 +116,17 @@ void main() {
     expect(_excluded('dovo_data_extraction_rules.xml', 'device-transfer'), contains('dovo/editor'));
   });
 
-  test('licences: every Noto family is bundled with its OFL text (FONTS.md records the upstream)', () {
+  test('licences: the Noto families download from their pinned upstream; their OFL text ships', () {
     expect(notoFontFamilies, hasLength(13));
+    final ofl = File('packages/dovo_render/noto/OFL.txt');
+    expect(ofl.readAsStringSync(), contains('SIL OPEN FONT LICENSE'));
     for (final f in notoFontFamilies) {
-      expect(f.isBundled, isTrue, reason: f.id);
-      final ofl = File('packages/dovo_render/noto/${f.dir}/OFL.txt');
-      expect(ofl.existsSync(), isTrue, reason: f.dir);
-      expect(ofl.readAsStringSync(), contains('SIL OPEN FONT LICENSE'), reason: f.dir);
-    }
-    final fontsMd = File('packages/dovo_render/FONTS.md').readAsStringSync();
-    expect(fontsMd, contains('SIL Open Font License'));
-    for (final f in notoFontFamilies) {
-      expect(fontsMd, contains('`noto/${f.dir}/'), reason: '${f.family}: provenance row');
+      expect(f.isBundled, isFalse, reason: f.id);
+      expect(f.licenseAsset, 'packages/dovo_render/noto/OFL.txt', reason: f.id);
+      for (final file in f.files) {
+        expect(file.url, matches(RegExp(r'^https://raw\.githubusercontent\.com/notofonts/[^/]+/[0-9a-f]{40}/')), reason: file.name);
+        expect(file.sha256, matches(RegExp(r'^[0-9a-f]{64}$')), reason: file.name);
+      }
     }
   });
 }

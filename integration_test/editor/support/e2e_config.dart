@@ -6,7 +6,7 @@
 //
 //   DOVO_EDITOR=true            the editor itself (D-31; without it the suite fails at boot)
 //   DOVO_AUTO_CAPTIONS=true     Auto captions (scenario 8)
-//   DV_E2E_FIXTURES=<dir>           ENG-05 media (packages/dovo_editor_engine/test_fixtures/media).
+//   DV_E2E_FIXTURES=<dir>           ENG-05 media (packages/dovo_render/test_fixtures/media).
 //                                   iOS Simulator: the host path itself (the simulator shares the
 //                                   Mac file system). Android: defaults to the app's external files
 //                                   folder, where `tool/e2e_host.sh stage` pushes them.

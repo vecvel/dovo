@@ -46,7 +46,7 @@ from pathlib import Path
 APP_ID = "com.vecvel.dovo"
 ROOT = Path(__file__).resolve().parents[3]
 TEST = "integration_test/editor_store/qa10_store_test.dart"
-FIXTURES = ROOT / "packages/dovo_editor_engine/test_fixtures/media"
+FIXTURES = ROOT / "packages/dovo_render/test_fixtures/media"
 BACKUP_XATTR = "com.apple.metadata:com_apple_backup_excludeItem"
 ANDROID_SHARED = f"/sdcard/Android/data/{APP_ID}/files"
 EXCLUDED_TOP = {"e2e_handshake", "e2e_out"}

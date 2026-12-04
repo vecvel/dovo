@@ -73,7 +73,7 @@ import 'package:dovo/wiring/player_wiring.dart' show createPlaybackEngine, playe
 import 'package:dovo_data/data.dart';
 import 'package:dovo_documents/viewers.dart';
 import 'package:dovo_video/editor.dart';
-import 'package:dovo_editor_engine/dovo_editor_engine.dart';
+import 'package:dovo_render/bridge.dart';
 import 'package:dovo_playback/dovo_playback.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/library/file_actions/file_actions.dart';
@@ -357,7 +357,7 @@ Future<_World> _boot() async {
   var editor = EditorBootstrap.unavailable();
   if (EditorAvailability.platform is EditorSupported) {
     final roots = await EditorBootstrap.defaultRoots();
-    final engine = MobileEditorEngine(config: EditorBootstrap.engineConfigOf(roots));
+    final engine = MobileRenderEngine(config: EditorBootstrap.engineConfigOf(roots));
     final runtime = await EditorBootstrap.createRuntime(engine: engine, roots: roots, prefs: await EditorPrefs.load());
     editor = editorAppOverrides(runtime);
   }

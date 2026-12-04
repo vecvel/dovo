@@ -1,6 +1,6 @@
 // AND-01 spike host app. Throwaway (ARCH D-42): instrumented tests under src/androidTest answer
 // V-N1..V-N6, V-N15..V-N19, V-N23..V-N25 on the emulator. The dependency block and the lint
-// opt-in configuration are what ENG-06 copies into packages/dovo_editor_engine/android.
+// opt-in configuration are what ENG-06 copies into packages/dovo_render/android.
 
 plugins {
     id("com.android.application")

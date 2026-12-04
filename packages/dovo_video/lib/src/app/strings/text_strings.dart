@@ -9,6 +9,7 @@ import 'package:dovo_render/fonts.dart' show ContentFontCategory;
 import 'package:dovo_render/plan.dart' show TextAlignH;
 
 import '../../editor/contracts/inspector_routes.dart' show TextPanelTab;
+import '../../editor/text/content_font_store.dart' show ContentFontState;
 
 /// Copy of the text panel (ux.md §10.8).
 abstract final class TextStrings {
@@ -99,6 +100,48 @@ abstract final class TextStrings {
         ContentFontCategory.handwriting => 'handwriting',
         ContentFontCategory.mono => 'monospaced',
       };
+
+  // ---- Font downloads (only Figtree ships; the others download on demand) -----------------------
+
+  /// A download size: "61 KB", "1.8 MB".
+  static String downloadSize(int bytes) => bytes < 1000 * 1000 ? '${(bytes / 1000).ceil()} KB' : '${(bytes / 1000000).toStringAsFixed(1)} MB';
+
+  /// The caption of a font that is not on the device yet.
+  static String fontNotDownloaded(int bytes) => 'Download · ${downloadSize(bytes)}';
+
+  /// The caption of a font while it downloads.
+  static String fontDownloading(double fraction) => 'Downloading ${(fraction * 100).floor()}%';
+
+  /// The caption of a font whose download failed.
+  static const String fontDownloadFailed = "Couldn't download · Tap to try again";
+
+  /// The note above the font list while the device is offline.
+  static const String fontsOffline = "You're offline. Fonts that aren't downloaded yet download when you're back online; the others work now.";
+
+  /// Retries the failed font downloads.
+  static const String fontsTryAgain = 'Try again';
+
+  /// Semantics suffix of a font row in [state].
+  static String fontRowState(ContentFontState state, double progress) => switch (state) {
+        ContentFontState.ready || ContentFontState.downloaded => '',
+        ContentFontState.notDownloaded => ', not downloaded, tap to download',
+        ContentFontState.downloading => ', downloading ${(progress * 100).floor()} percent',
+        ContentFontState.failed => ', download failed, tap to try again',
+      };
+
+  /// The banner while fonts the open project uses download.
+  static String projectFontsDownloading(int count) =>
+      count == 1 ? 'Downloading a font this project uses…' : 'Downloading $count fonts this project uses…';
+
+  /// The banner when fonts the open project uses could not be downloaded.
+  static String projectFontsMissing(int count) =>
+      count == 1 ? "A font this project uses isn't downloaded" : "$count fonts this project uses aren't downloaded";
+
+  /// The banner's second line, while offline.
+  static const String projectFontsOfflineHint = 'Connect to the internet to download it. Until then its text shows in Figtree, and export waits for it.';
+
+  /// The banner's second line, after another failure.
+  static const String projectFontsFailedHint = "The download didn't finish. Until then the text shows in Figtree, and export waits for it.";
 
   // ---- Style ----------------------------------------------------------------------------------
 
