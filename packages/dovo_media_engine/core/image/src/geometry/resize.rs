@@ -167,6 +167,9 @@ pub struct Resizer {
     h: Weights,
     cols: (usize, usize),
     v: Weights,
+    /// For each output row, the first source row it or a later one reads (starts aren't in
+    /// order where zero weights were trimmed).
+    keep: Vec<usize>,
     /// Source rows any output row reads.
     rows: (usize, usize),
     /// Horizontally resampled rows `mid_y0 ..`, `dst_w * ch` floats each.
@@ -222,6 +225,10 @@ impl Resizer {
         let cols = span(&h);
         h.starts.iter_mut().for_each(|s| *s -= cols.0);
         let rows = span(&v);
+        let mut keep = v.starts.clone();
+        for j in (1..keep.len()).rev() {
+            keep[j - 1] = keep[j - 1].min(keep[j]);
+        }
         Ok(Resizer {
             src_w,
             src_h,
@@ -235,6 +242,7 @@ impl Resizer {
             h,
             cols,
             v,
+            keep,
             rows,
             mid: Vec::new(),
             mid_y0: rows.0,
@@ -349,8 +357,8 @@ impl Resizer {
                 return Flow::Stop;
             }
         }
-        // Rows below the first one the next output row needs are done with.
-        let keep_from = if self.next_out < self.dst_h { self.v.starts[self.next_out] } else { self.next_in };
+        // Rows below the first one any later output row needs are done with.
+        let keep_from = if self.next_out < self.dst_h { self.keep[self.next_out] } else { self.next_in };
         if keep_from > self.mid_y0 {
             let drop = (keep_from - self.mid_y0).min(self.mid.len() / row_len);
             self.mid.drain(..drop * row_len);
@@ -521,6 +529,36 @@ mod tests {
             .unwrap();
         }
         assert_eq!(rows, whole.plane_u8(0).unwrap().rows().flatten().copied().collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn bands_in_give_the_same_rows_where_starts_go_back() {
+        // Upscaling sizes whose trimmed weights start a row later than the next one's: the rows
+        // that next one reads must still be there when rows come one at a time.
+        let mut seen = 0;
+        for filter in [Filter::Bilinear, Filter::CatmullRom, Filter::Mitchell, Filter::Lanczos3] {
+            for (src, dst) in (2..24).flat_map(|s| (1..48).map(move |d| (s, d))) {
+                let v = Weights::new(src, dst, filter);
+                if v.starts.windows(2).all(|w| w[0] <= w[1]) {
+                    continue;
+                }
+                seen += 1;
+                let p = gray(3, src, |x, y| ((x * 31 + y * 57) % 256) as u8);
+                let options = Options { filter, linear_light: false };
+                let whole = resize(&p.view(), 2, dst, options, &Limits::DEFAULT).unwrap();
+                let mut r = Resizer::new(3, src, p.format, 2, dst, options, &Limits::DEFAULT).unwrap();
+                let mut rows = Vec::new();
+                for y in 0..src {
+                    r.push(&p.tile(0, y, 3, 1).unwrap(), &mut |b| {
+                        rows.extend(b.picture.plane_u8(0).unwrap().rows().flatten().copied());
+                        Flow::Continue
+                    })
+                    .unwrap();
+                }
+                assert_eq!(rows, whole.plane_u8(0).unwrap().rows().flatten().copied().collect::<Vec<_>>(), "{filter:?} {src} to {dst}");
+            }
+        }
+        assert!(seen > 0, "no sizes with starts out of order");
     }
 
     #[test]
