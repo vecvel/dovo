@@ -16,7 +16,7 @@ use dovo_base::pixels::{Limits, PictureError};
 use super::arith::{Arith, ArithComp};
 use super::colour::{Convert, Upsample, YccTables, convert_row, upsample_row};
 use super::huffman::{Bits, Table};
-use super::idct::{Multipliers, RangeLimit, Sample, idct_block};
+use super::idct::{Multipliers, RangeLimit, Sample, idct_block, idct_scaled};
 use super::parse::{Event, Frame, Parser, Scan};
 use super::tables::{ZIGZAG, standard};
 use crate::formats::{Error, Flow};
@@ -420,6 +420,11 @@ fn ac_refine(bits: &mut Bits, ac: &Table, eobrun: &mut u32, ss: usize, se: usize
 /// One component's part of the output stage.
 struct OutComp<S> {
     method: Upsample,
+    /// Samples each block becomes across and down: 8, or 4, 2 or 1 when scaling down.
+    size: usize,
+    /// The component's size in samples at that block size.
+    width: usize,
+    height: usize,
     /// Three MCU rows of samples (the one being output and its neighbours).
     ring: Vec<S>,
     stride: usize,
@@ -437,36 +442,69 @@ struct Output<S> {
     ycc: YccTables,
     range: RangeLimit<S>,
     row: Vec<S>,
+    /// Output samples a block of the most sampled component becomes (8 at full size).
+    scale: usize,
+    width: usize,
+    height: usize,
+}
+
+/// Output size of `len` samples scaled by `scale` / 8, rounded up.
+pub fn scaled_len(len: usize, scale: usize) -> usize {
+    (len * scale).div_ceil(8)
 }
 
 impl<S: Sample> Output<S> {
-    fn new(frame: &Frame, latched: &[Option<[u16; 64]>], convert: Convert, channels: usize) -> Output<S> {
+    /// The stage for output at `scale` / 8 of full size (8, 4, 2 or 1). As the reference decoder
+    /// does, a subsampled component is brought up by transforming its blocks to more samples
+    /// (up to 8) where that makes its ratio smaller, and interpolated upsampling is used only
+    /// when blocks become more than one sample.
+    fn new(frame: &Frame, latched: &[Option<[u16; 64]>], convert: Convert, channels: usize, scale: usize) -> Output<S> {
         let comps: Vec<OutComp<S>> = frame
             .comps
             .iter()
             .zip(latched)
             .map(|(c, q)| {
-                let method = Upsample::choose(c.h, c.v, frame.hmax, frame.vmax, c.dw).expect("sampling checked before decoding");
+                let mut size = scale;
+                while size < 8 && (frame.hmax * scale).is_multiple_of(c.h * size * 2) && (frame.vmax * scale).is_multiple_of(c.v * size * 2) {
+                    size *= 2;
+                }
+                let width = (frame.width * c.h * size).div_ceil(frame.hmax * 8);
+                let height = (frame.height * c.v * size).div_ceil(frame.vmax * 8);
+                let method = Upsample::choose(c.h * size, c.v * size, frame.hmax * scale, frame.vmax * scale, width).expect("sampling checked before decoding");
+                let method = match method {
+                    Upsample::H2V1 | Upsample::H1V2 | Upsample::H2V2 if scale == 1 => Upsample::Box(method.ratios().0, method.ratios().1),
+                    m => m,
+                };
                 // A component never scanned has no table and no coefficients: it comes out flat.
                 let table = q.unwrap_or([0; 64]);
                 let quant = Multipliers::new::<S>(&table);
-                let (stride, ring_rows) = (c.bw * 8, 24 * c.v);
-                OutComp { method, ring: vec![S::default(); stride * ring_rows], stride, ring_rows, quant, table }
+                let (stride, ring_rows) = (c.bw * size, 3 * size * c.v);
+                OutComp { method, size, width, height, ring: vec![S::default(); stride * ring_rows], stride, ring_rows, quant, table }
             })
             .collect();
-        let up = frame.comps.iter().zip(&comps).map(|(c, oc)| vec![S::default(); c.dw * oc.method.ratios().0 + 2]).collect();
-        Output { comps, up, convert, ycc: YccTables::new(S::BITS), range: RangeLimit::new(), row: vec![S::default(); frame.width * channels] }
+        let up = comps.iter().map(|oc| vec![S::default(); oc.width * oc.method.ratios().0 + 2]).collect();
+        let (width, height) = (scaled_len(frame.width, scale), scaled_len(frame.height, scale));
+        Output { comps, up, convert, ycc: YccTables::new(S::BITS), range: RangeLimit::new(), row: vec![S::default(); width * channels], scale, width, height }
     }
 
     /// Inverse-transforms MCU row `r` into the ring, estimating missing coefficients first when
     /// `smoothing` says so.
     fn transform(&mut self, frame: &Frame, coefs: &Coefs, r: usize, smoothing: Option<&Smoothing>) {
+        let range = &self.range;
         for (ci, (c, oc)) in frame.comps.iter().zip(&mut self.comps).enumerate() {
+            let size = oc.size;
+            let mut put = |blk: &[i16; 64], bx: usize, by: usize| {
+                let at = (by * size % oc.ring_rows) * oc.stride + bx * size;
+                if size == 8 {
+                    idct_block(blk, &oc.quant, range, &mut oc.ring[at..], oc.stride);
+                } else {
+                    idct_scaled(size, blk, &oc.quant, range, &mut oc.ring[at..], oc.stride);
+                }
+            };
             let Some(sm) = smoothing else {
                 for by in r * c.v..((r + 1) * c.v).min(c.hb) {
-                    let base = (by * 8 % oc.ring_rows) * oc.stride;
                     for bx in 0..c.wb {
-                        idct_block(coefs.get(ci, bx, by), &oc.quant, &self.range, &mut oc.ring[base + bx * 8..], oc.stride);
+                        put(coefs.get(ci, bx, by), bx, by);
                     }
                 }
                 continue;
@@ -484,7 +522,6 @@ impl<S: Sample> Output<S> {
                 let n = if ib + 1 < counted { a + 1 } else { a };
                 let nn = if ib + 2 < counted { a + 2 } else { n };
                 let rows = [pp, p, a, n, nn];
-                let base = (a * 8 % oc.ring_rows) * oc.stride;
                 for bx in 0..c.wb {
                     let mut dcs = [0i64; 25];
                     for (k, &row) in rows.iter().enumerate() {
@@ -495,7 +532,7 @@ impl<S: Sample> Output<S> {
                     }
                     let mut blk = *coefs.get(ci, bx, a);
                     smooth_block(&mut blk, &dcs, bits, &oc.table);
-                    idct_block(&blk, &oc.quant, &self.range, &mut oc.ring[base + bx * 8..], oc.stride);
+                    put(&blk, bx, a);
                 }
             }
         }
@@ -503,21 +540,21 @@ impl<S: Sample> Output<S> {
 
     /// Hands out the rows of MCU row `r` (the ring must hold rows `r - 1 ..= r + 1`).
     fn emit(&mut self, frame: &Frame, r: usize, emit: &mut dyn FnMut(usize, &[S]) -> Flow) -> Flow {
-        let rows = 8 * frame.vmax;
-        for y in r * rows..((r + 1) * rows).min(frame.height) {
+        let rows = self.scale * frame.vmax;
+        for y in r * rows..((r + 1) * rows).min(self.height) {
             // Full-size components are read in the ring; the others are upsampled first.
             let mut src: [&[S]; 4] = [&[]; 4];
-            for (i, ((c, oc), up)) in frame.comps.iter().zip(&self.comps).zip(&mut self.up).enumerate() {
+            for (i, (oc, up)) in self.comps.iter().zip(&mut self.up).enumerate() {
                 let (ring, stride, rr) = (&oc.ring, oc.stride, oc.ring_rows);
                 let at = |i: usize| &ring[(i % rr) * stride..(i % rr + 1) * stride];
                 src[i] = if oc.method == Upsample::None {
                     at(y)
                 } else {
-                    upsample_row(oc.method, y, c.dw, c.dh, at, up);
+                    upsample_row(oc.method, y, oc.width, oc.height, at, up);
                     up
                 };
             }
-            convert_row(self.convert, &self.ycc, &src[..frame.comps.len()], frame.width, &mut self.row);
+            convert_row(self.convert, &self.ycc, &src[..frame.comps.len()], self.width, &mut self.row);
             if emit(y, &self.row) == Flow::Stop {
                 return Flow::Stop;
             }
@@ -554,10 +591,10 @@ pub fn convert_for(p: &Parser, frame: &Frame) -> Result<Convert, Error> {
     })
 }
 
-/// Decodes the picture whose first scan is `scan`, handing each output row (top to bottom) to
-/// `emit` until it says stop. Returns what was wrong with the file, if anything; fails only when
-/// nothing could be decoded.
-pub fn decode<S: Sample>(p: &mut Parser, scan: Scan, limits: &Limits, emit: &mut dyn FnMut(usize, &[S]) -> Flow) -> Result<Option<Error>, Error> {
+/// Decodes the picture whose first scan is `scan` at `scale` / 8 of its size (8, 4, 2 or 1),
+/// handing each output row (top to bottom) to `emit` until it says stop. Returns what was wrong
+/// with the file, if anything; fails only when nothing could be decoded.
+pub fn decode<S: Sample>(p: &mut Parser, scan: Scan, scale: usize, limits: &Limits, emit: &mut dyn FnMut(usize, &[S]) -> Flow) -> Result<Option<Error>, Error> {
     let frame = p.frame.clone().ok_or(Error::Invalid("scan before the frame header"))?;
     let convert = convert_for(p, &frame)?;
     if frame.comps.iter().any(|c| Upsample::choose(c.h, c.v, frame.hmax, frame.vmax, c.dw).is_none()) {
@@ -574,7 +611,7 @@ pub fn decode<S: Sample>(p: &mut Parser, scan: Scan, limits: &Limits, emit: &mut
         // One interleaved scan: stream it.
         let mut coefs = Coefs::new(&frame, false);
         let mut sd = ScanDecoder::new(p, &frame, &scan, &mut latched)?;
-        let mut out = Output::<S>::new(&frame, &latched, convert, channels);
+        let mut out = Output::<S>::new(&frame, &latched, convert, channels, scale);
         for r in 0..frame.mcus_y {
             coefs.start_row(&frame, r);
             if sd.comps.len() == 1 {
@@ -654,7 +691,7 @@ pub fn decode<S: Sample>(p: &mut Parser, scan: Scan, limits: &Limits, emit: &mut
             }
         }
     }
-    let mut out = Output::<S>::new(&frame, &latched, convert, channels);
+    let mut out = Output::<S>::new(&frame, &latched, convert, channels, scale);
     let smoothing = Smoothing::new(&frame, &latched, &known, &prev, scans, last_good);
     for r in 0..frame.mcus_y {
         out.transform(&frame, &coefs, r, smoothing.as_ref());

@@ -1,4 +1,5 @@
-//! JPEG: reading ([`read`], [`read_bands`], [`info`]) and writing ([`write`]).
+//! JPEG: reading ([`read`], [`read_bands`], [`info`], at 1/2, 1/4 or 1/8 size with
+//! [`read_scaled`] and [`read_bands_scaled`]) and writing ([`write`]).
 //!
 //! Baseline, extended (8- and 12-bit) and progressive files, Huffman or arithmetic coded, every
 //! whole-number chroma subsampling, restart markers, gray, Y'CbCr, RGB, CMYK and YCCK. Pictures come out
@@ -149,14 +150,52 @@ fn start_given<'a>(data: &'a [u8], given: Option<Convert>, limits: &Limits) -> R
     Ok((p, scan, info))
 }
 
-fn run<S: Store>(p: &mut Parser, scan: Scan, limits: &Limits, mut emit: impl FnMut(usize, &[S]) -> Flow) -> Result<Option<Error>, Error> {
-    decode::decode::<S>(p, scan, limits, &mut emit)
+fn run<S: Store>(p: &mut Parser, scan: Scan, scale: Scale, limits: &Limits, mut emit: impl FnMut(usize, &[S]) -> Flow) -> Result<Option<Error>, Error> {
+    decode::decode::<S>(p, scan, scale.eighths(), limits, &mut emit)
+}
+
+/// The size to decode at: the full picture or 1/2, 1/4 or 1/8 of it (rounded up), made by
+/// smaller inverse transforms as the reference decoder does (`-scale`), so much faster than
+/// decoding whole and resizing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Scale {
+    #[default]
+    Full,
+    Half,
+    Quarter,
+    Eighth,
+}
+
+impl Scale {
+    /// Output samples an 8 × 8 block becomes, across.
+    pub fn eighths(self) -> usize {
+        match self {
+            Scale::Full => 8,
+            Scale::Half => 4,
+            Scale::Quarter => 2,
+            Scale::Eighth => 1,
+        }
+    }
+
+    /// The largest scale whose output is still at least `width × height` for a picture of
+    /// `full_width × full_height`.
+    pub fn at_least(full_width: usize, full_height: usize, width: usize, height: usize) -> Scale {
+        [Scale::Eighth, Scale::Quarter, Scale::Half]
+            .into_iter()
+            .find(|s| decode::scaled_len(full_width, s.eighths()) >= width && decode::scaled_len(full_height, s.eighths()) >= height)
+            .unwrap_or(Scale::Full)
+    }
 }
 
 /// Decodes the picture. A damaged file gives what could be decoded, with `damage` set (the
 /// rest of the picture as the reference decoder fills it: flat gray where data is missing).
 pub fn read(data: &[u8], limits: &Limits) -> Result<Decoded, Error> {
-    read_given(data, None, limits)
+    read_given(data, None, Scale::Full, limits)
+}
+
+/// Decodes the picture at `scale`.
+pub fn read_scaled(data: &[u8], scale: Scale, limits: &Limits) -> Result<Decoded, Error> {
+    read_given(data, None, scale, limits)
 }
 
 /// Decodes a JPEG stream kept inside another format, whose colour model that format gives
@@ -169,19 +208,20 @@ pub(crate) fn read_embedded(data: &[u8], colour: ColourModel, limits: &Limits) -
         ColourModel::Cmyk => Convert::Cmyk,
         ColourModel::Ycck => Convert::YcckToCmyk,
     };
-    read_given(data, Some(given), limits)
+    read_given(data, Some(given), Scale::Full, limits)
 }
 
-fn read_given(data: &[u8], given: Option<Convert>, limits: &Limits) -> Result<Decoded, Error> {
+fn read_given(data: &[u8], given: Option<Convert>, scale: Scale, limits: &Limits) -> Result<Decoded, Error> {
     let (mut p, scan, info) = start_given(data, given, limits)?;
-    let mut picture = Picture::new(info.width as usize, info.height as usize, info.format, limits)?;
+    let (width, height) = (decode::scaled_len(info.width as usize, scale.eighths()), decode::scaled_len(info.height as usize, scale.eighths()));
+    let mut picture = Picture::new(width, height, info.format, limits)?;
     let damage = if info.precision == 8 {
-        run::<u8>(&mut p, scan, limits, |y, row| {
+        run::<u8>(&mut p, scan, scale, limits, |y, row| {
             u8::put(&mut picture, y, row);
             Flow::Continue
         })?
     } else {
-        run::<u16>(&mut p, scan, limits, |y, row| {
+        run::<u16>(&mut p, scan, scale, limits, |y, row| {
             u16::put(&mut picture, y, row);
             Flow::Continue
         })?
@@ -193,9 +233,20 @@ fn read_given(data: &[u8], given: Option<Convert>, limits: &Limits) -> Result<De
 /// file of one interleaved scan (most files) is decoded as it goes, holding only a few rows; a
 /// progressive or multi-scan file needs the coefficients of the whole picture first. Returns the
 /// file's information and what was wrong with it, if anything.
-pub fn read_bands(data: &[u8], limits: &Limits, band_rows: usize, mut f: impl FnMut(Band<'_>) -> Flow) -> Result<(Info, Option<Error>), Error> {
+pub fn read_bands(data: &[u8], limits: &Limits, band_rows: usize, f: impl FnMut(Band<'_>) -> Flow) -> Result<(Info, Option<Error>), Error> {
+    read_bands_scaled(data, Scale::Full, limits, band_rows, f)
+}
+
+/// As [`read_bands`], at `scale` (bands of the scaled picture; the info keeps the file's size).
+pub fn read_bands_scaled(
+    data: &[u8],
+    scale: Scale,
+    limits: &Limits,
+    band_rows: usize,
+    mut f: impl FnMut(Band<'_>) -> Flow,
+) -> Result<(Info, Option<Error>), Error> {
     let (mut p, scan, info) = start(data, limits)?;
-    let (width, height) = (info.width as usize, info.height as usize);
+    let (width, height) = (decode::scaled_len(info.width as usize, scale.eighths()), decode::scaled_len(info.height as usize, scale.eighths()));
     let band_rows = band_rows.clamp(1, height);
     let mut band = Picture::new(width, band_rows, info.format, limits)?;
     let mut y0 = 0;
@@ -209,12 +260,12 @@ pub fn read_bands(data: &[u8], limits: &Limits, band_rows: usize, mut f: impl Fn
         flow
     };
     let damage = if info.precision == 8 {
-        run::<u8>(&mut p, scan, limits, |y, row| {
+        run::<u8>(&mut p, scan, scale, limits, |y, row| {
             u8::put(&mut band, y - y0_of(y, band_rows), row);
             row_done(&mut band, y)
         })?
     } else {
-        run::<u16>(&mut p, scan, limits, |y, row| {
+        run::<u16>(&mut p, scan, scale, limits, |y, row| {
             u16::put(&mut band, y - y0_of(y, band_rows), row);
             row_done(&mut band, y)
         })?
