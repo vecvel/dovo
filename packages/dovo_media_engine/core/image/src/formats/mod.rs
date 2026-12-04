@@ -1,0 +1,63 @@
+//! Image file formats: telling them apart ([`detect`]), reading and writing them.
+//!
+//! Every reader checks the sizes a file gives against [`Limits`] before it allocates, and
+//! decodes damaged files as far as they go: a [`Decoded`] picture says what was wrong with the
+//! file in `damage`, with the rows it couldn't reach left as the reader filled them. Readers that
+//! produce rows in order also hand them out in bands ([`Band`]) as they finish, so a large
+//! picture can be processed without holding it whole.
+
+use dovo_base::pixels::{Limits, Picture, PictureError, PictureRef};
+
+use crate::metadata::Metadata;
+
+pub mod detect;
+pub mod gif;
+pub mod jpeg;
+pub mod png;
+
+/// Why a file couldn't be read (or was read only in part).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Error {
+    /// Not this format, or a structure no valid file has.
+    Invalid(&'static str),
+    /// Valid, but a feature this reader doesn't decode.
+    Unsupported(&'static str),
+    /// The file ends before the picture does.
+    Truncated,
+    /// The picture is larger than the limits allow.
+    TooLarge(PictureError),
+}
+
+impl From<PictureError> for Error {
+    fn from(e: PictureError) -> Error {
+        Error::TooLarge(e)
+    }
+}
+
+/// A decoded still picture.
+#[derive(Clone, Debug)]
+pub struct Decoded {
+    pub picture: Picture,
+    pub metadata: Metadata,
+    /// What was wrong with a damaged file; the picture holds everything decoded before it.
+    pub damage: Option<Error>,
+}
+
+/// Rows `y .. y + picture.height` of a picture being decoded.
+#[derive(Clone, Debug)]
+pub struct Band<'a> {
+    pub y: usize,
+    pub picture: PictureRef<'a>,
+}
+
+/// Whether a reader should go on after a band.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Flow {
+    Continue,
+    Stop,
+}
+
+/// Checks a size a file gives before anything is allocated for it.
+pub(crate) fn check_size(limits: &Limits, width: usize, height: usize, format: dovo_base::pixels::Format) -> Result<(), Error> {
+    limits.check(width, height, format).map_err(Error::TooLarge)
+}

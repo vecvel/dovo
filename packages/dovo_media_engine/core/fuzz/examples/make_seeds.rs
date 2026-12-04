@@ -6,7 +6,9 @@
 //!                                      and first packets for the decoders
 //!
 //! Every file is tried with every reader target; the first container reader that opens it also
-//! yields the decoder seeds. Seeds land in `<out>/<target>/<hash>`.
+//! yields the decoder seeds. Still pictures seed the image targets (and their metadata blocks
+//! `image_metadata`), and the head of every file the deflate targets. Seeds land in
+//! `<out>/<target>/<hash>`.
 
 use std::collections::HashMap;
 use std::fs;
@@ -14,10 +16,15 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
 use dovo_av::types::{Packet, Track};
+use dovo_base::compress::deflate;
+use dovo_base::pixels::{Format, Layout, Picture};
 use dovo_core_fuzz::{
-    DECODER_TARGETS, ELEMENTARY_EXTS, OP_DTS, OP_KEYFRAME, READER_TARGETS, encode_header, encode_packet,
-    open_reader, takes_ext, variant_of,
+    DECODER_TARGETS, ELEMENTARY_EXTS, IMAGE_TARGETS, OP_DTS, OP_KEYFRAME, READER_TARGETS, encode_header,
+    encode_packet, open_reader, takes_ext, variant_of,
 };
+use dovo_image::formats::detect::{self, ImageFormat};
+use dovo_image::formats::{jpeg, png};
+use dovo_image::metadata::{Metadata, Orientation, exif};
 
 /// Reader seeds: whole files up to this size, the head of larger ones.
 const READER_SEED_MAX: usize = 192 * 1024;
@@ -25,6 +32,8 @@ const READER_SEED_MAX: usize = 192 * 1024;
 const DECODER_SEED_MAX: usize = 64 * 1024;
 /// Media files larger than this are skipped.
 const MEDIA_MAX: u64 = 32 << 20;
+/// Deflate seeds: the head of each file.
+const DEFLATE_SEED_MAX: usize = 4 * 1024;
 /// Seeds per target and source kind, so one large folder of one format doesn't swamp a corpus.
 const SEEDS_PER_TARGET: usize = 120;
 
@@ -57,7 +66,12 @@ fn main() {
     for (target, n) in counts {
         println!("{n:5}  {target}");
     }
-    let all: Vec<&str> = READER_TARGETS.iter().copied().chain(DECODER_TARGETS.iter().map(|t| t.name)).collect();
+    let all: Vec<&str> = READER_TARGETS
+        .iter()
+        .copied()
+        .chain(DECODER_TARGETS.iter().map(|t| t.name))
+        .chain(IMAGE_TARGETS.iter().copied())
+        .collect();
     let missing: Vec<&str> = all.into_iter().filter(|t| !out.counts.contains_key(*t)).collect();
     if !missing.is_empty() {
         println!("no seeds: {}", missing.join(" "));
@@ -102,6 +116,7 @@ impl Seeds {
     /// tracks to the decoder targets.
     fn add_file(&mut self, bytes: &[u8], ext: &str, name: &str) {
         let head = &bytes[..bytes.len().min(READER_SEED_MAX)];
+        self.add_image(bytes);
         let ext_byte = ELEMENTARY_EXTS.iter().position(|e| *e == ext).unwrap_or(0) as u8;
         let mut decoded = false;
         for &target in READER_TARGETS {
@@ -131,6 +146,47 @@ impl Seeds {
                 }
                 Ok(None) => {}
                 Err(_) => eprintln!("{target} panicked reading {name}"),
+            }
+        }
+    }
+
+    /// A still picture (the head of a large one) to its format's target, and its metadata blocks
+    /// to `image_metadata`; the head of any file to the deflate targets, compressed at a level its
+    /// hash picks for `compress_inflate`.
+    fn add_image(&mut self, bytes: &[u8]) {
+        let head = &bytes[..bytes.len().min(READER_SEED_MAX)];
+        let metadata = match detect::detect(&bytes[..bytes.len().min(detect::SNIFF_BYTES)]) {
+            Some(ImageFormat::Png | ImageFormat::Apng) => {
+                self.write("image_png", head);
+                png::info(bytes).ok().map(|i| i.metadata)
+            }
+            Some(ImageFormat::Jpeg) => {
+                self.write("image_jpeg", head);
+                jpeg::info(bytes).ok().map(|i| i.metadata)
+            }
+            Some(ImageFormat::Gif) => {
+                self.write("image_gif", head);
+                None
+            }
+            _ => None,
+        };
+        if let Some(m) = metadata {
+            self.add_metadata(&m);
+        }
+        let head = &bytes[..bytes.len().min(DEFLATE_SEED_MAX)];
+        let pick = fnv(head) as u8;
+        let level = pick % (deflate::BEST + 1);
+        self.write("compress_deflate", &[&[pick][..], head].concat());
+        let (framing, stream) =
+            if pick & 1 != 0 { (0x80, deflate::deflate_zlib(head, level)) } else { (0, deflate::deflate(head, level)) };
+        // A limit that holds the whole output (the target picks it by the low 3 bits).
+        self.write("compress_inflate", &[&[framing | 5][..], &stream].concat());
+    }
+
+    fn add_metadata(&mut self, m: &Metadata) {
+        for (which, block) in [(0u8, &m.exif), (1, &m.xmp), (2, &m.icc)] {
+            if let Some(b) = block {
+                self.write("image_metadata", &[&[which][..], b].concat());
             }
         }
     }
@@ -200,6 +256,7 @@ fn synth(out: &mut Seeds) {
     out.add_file(&amr(true), "awb", "synth awb");
     out.add_file(&tta(), "tta", "synth tta");
     out.add_file(&wavpack(), "wv", "synth wv");
+    synth_images(out);
 
     // Decoders whose configuration lives only in the track: RealAudio headers and DTS-UHD.
     let real = |four_cc: &str, interleaver: &str, rate: u16, channels: u16, frame: u16, sub: u16, config: &[u8]| {
@@ -261,6 +318,48 @@ fn synth(out: &mut Seeds) {
         out.add_tracks(&[track], &packets);
         assert_ne!(out.counts.get(target).copied(), before, "{target}: synthesized config not mapped");
     }
+}
+
+/// Small pictures in our own writers' variants, a hand-made GIF, and metadata blocks.
+fn synth_images(out: &mut Seeds) {
+    let picture = |layout: Layout, bits: u8, w: usize, h: usize| {
+        let n = w * h * layout.channels();
+        let data = noise(n * if bits > 8 { 2 } else { 1 }, (w * 31 + h) as u32);
+        let format = Format::new(layout, bits);
+        if bits > 8 {
+            let samples = data.chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+            Picture::from_u16(w, h, format, samples)
+        } else {
+            // Smooth enough to compress, with some noise.
+            let samples = (0..n).map(|i| ((i % (w * layout.channels())) as u8).wrapping_mul(3) ^ (data[i] & 7)).collect();
+            Picture::from_u8(w, h, format, samples)
+        }
+        .expect("a picture")
+    };
+    let meta = Metadata { xmp: Some(b"<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"/>".to_vec()), ..Metadata::default() }
+        .with_exif(exif::only_orientation(Orientation::Rotate90));
+    for (layout, bits, w, h) in [(Layout::Gray, 8, 17, 9), (Layout::Rgb, 8, 33, 20), (Layout::Rgba, 16, 9, 7), (Layout::GrayAlpha, 8, 5, 40)] {
+        let p = picture(layout, bits, w, h);
+        for (effort, interlaced) in [(png::Effort::Fast, false), (png::Effort::Default, true), (png::Effort::Best, false)] {
+            let options = png::Options { effort, interlaced, ..png::Options::default() };
+            out.add_image(&png::write(&p.view(), &meta, &options).expect("png"));
+        }
+        if bits == 8 && matches!(layout, Layout::Gray | Layout::Rgb) {
+            for (subsampling, progressive) in [(jpeg::Subsampling::S420, false), (jpeg::Subsampling::S444, true), (jpeg::Subsampling::S422, false)] {
+                let options = jpeg::Options { subsampling, progressive, quality: 80, ..jpeg::Options::default() };
+                out.add_image(&jpeg::write(&p.view(), &meta, &options).expect("jpeg"));
+            }
+        }
+    }
+    // A 2x2 GIF89a: two-colour table, one frame with a graphic control, LZW codes of 2 bits.
+    let gif: &[u8] = &[
+        b'G', b'I', b'F', b'8', b'9', b'a', 2, 0, 2, 0, 0x80, 0, 0, 0xFF, 0, 0, 0, 0, 0xFF, // header, screen, table
+        0x21, 0xF9, 4, 0, 10, 0, 0, 0, // graphic control: 10 cs
+        0x2C, 0, 0, 0, 0, 2, 0, 2, 0, 0, // image descriptor
+        2, 3, 0x44, 0x02, 0x05, 0, // LZW: clear, 0, 1, 1 (3 bits), 0, end (4 bits)
+        0x3B,
+    ];
+    out.add_image(gif);
 }
 
 fn wav(data: &[u8], channels: u16, rate: u32, bits: u16) -> Vec<u8> {

@@ -15,6 +15,7 @@ members = ["."]
 [dependencies]
 dovo_av = { path = "../av" }
 dovo_base = { path = "../base" }
+dovo_image = { path = "../image" }
 libfuzzer-sys = { version = "0.4", optional = true }
 
 [features]
@@ -220,6 +221,54 @@ doc = false
 bench = false
 
 [[bin]]
+name = "compress_deflate"
+path = "fuzz_targets/compress_deflate.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "compress_inflate"
+path = "fuzz_targets/compress_inflate.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "image_gif"
+path = "fuzz_targets/image_gif.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "image_jpeg"
+path = "fuzz_targets/image_jpeg.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "image_metadata"
+path = "fuzz_targets/image_metadata.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "image_png"
+path = "fuzz_targets/image_png.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "kernel_audio"
 path = "fuzz_targets/kernel_audio.rs"
 required-features = ["libfuzzer-sys"]
@@ -238,6 +287,14 @@ bench = false
 [[bin]]
 name = "kernel_edge_filter"
 path = "fuzz_targets/kernel_edge_filter.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "kernel_jpeg"
+path = "fuzz_targets/kernel_jpeg.rs"
 required-features = ["libfuzzer-sys"]
 test = false
 doc = false
