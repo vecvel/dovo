@@ -1,6 +1,6 @@
 // OWNER: API-01
 //
-// The engine root (ARCH §12.1). Implemented by `MobileEditorEngine` (dovo_editor_engine,
+// The engine root (ARCH §12.1). Implemented by `MobileRenderEngine` (this package's bridge,
 // iOS + Android) and by `FakeEditorEngine` (tests). A later desktop engine implements the same
 // interface (ARCH §25, G7). Only the app root constructs implementations (ARCH §4.1).
 

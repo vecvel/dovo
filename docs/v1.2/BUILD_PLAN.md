@@ -334,7 +334,7 @@ Any prefix of this list has all its dependencies satisfied. v1.1 ticket ids (INT
 
 ## 4. Tickets
 
-Conventions: **Owns (Mac)** and **Owns (Android)** split the paths by machine. Package paths are relative to the repo root; `lib/` inside a ticket's package means that package's `lib/`. `LN/` abbreviates `packages/dovo_library_native/`, `PDF/` abbreviates `packages/dovo_pdf/`, `DOC/` abbreviates `packages/dovo_documents/`, `FEAT/` abbreviates `packages/dovo_features/lib/src/`, `CORE/` abbreviates the former `packages/dovo_editor_core/` (since ENGINE_TODO §7.2 step 6 the core folder of `packages/dovo_video/`: its `lib/` is `lib/core/`, `lib/src/` is `lib/src/core/`, `test/` is `test/core/`), `API/` abbreviates `packages/dovo_render/` (the former engine API package; since ENGINE_TODO §7.2 step 6 it also holds the photo, colour and beauty code and the plan types that earlier tickets placed under `CORE/`), `ENGP/` abbreviates `packages/dovo_editor_engine/`, `ED/` abbreviates `packages/dovo_video/lib/src/`, `FACE/` abbreviates `packages/dovo_face_tracking/`. Android Kotlin roots: `LN/android/src/main/kotlin/com/vecvel/dovo/library/` = `LNK/`, `PDF/android/src/main/kotlin/com/vecvel/dovo/pdf/` = `PDFK/`, `ENGP/android/src/main/kotlin/com/vecvel/dovo/editor/engine/` = `ENGK/`, `FACE/android/src/main/kotlin/com/vecvel/dovo/face/` = `FACEK/`.
+Conventions: **Owns (Mac)** and **Owns (Android)** split the paths by machine. Package paths are relative to the repo root; `lib/` inside a ticket's package means that package's `lib/`. `LN/` abbreviates `packages/dovo_library_native/`, `PDF/` abbreviates `packages/dovo_pdf/`, `DOC/` abbreviates `packages/dovo_documents/`, `FEAT/` abbreviates `packages/dovo_features/lib/src/`, `CORE/` abbreviates the former `packages/dovo_editor_core/` (since ENGINE_TODO §7.2 step 6 the core folder of `packages/dovo_video/`: its `lib/` is `lib/core/`, `lib/src/` is `lib/src/core/`, `test/` is `test/core/`), `API/` abbreviates `packages/dovo_render/` (the former engine API package; since ENGINE_TODO §7.2 step 6 it also holds the photo, colour and beauty code and the plan types that earlier tickets placed under `CORE/`), `ENGP/` abbreviates `packages/dovo_render/` (since ENGINE_TODO §7.2 step 7 the render plugin's bridge and example host), `ENGE/` abbreviates `packages/dovo_media_engine/` (the render layer moved there in step 7), `ED/` abbreviates `packages/dovo_video/lib/src/`, `FACE/` abbreviates `packages/dovo_face_tracking/`. Android Kotlin roots: `LN/android/src/main/kotlin/com/vecvel/dovo/library/` = `LNK/`, `PDF/android/src/main/kotlin/com/vecvel/dovo/pdf/` = `PDFK/`, `ENGE/android/src/main/kotlin/com/vecvel/dovo/engine/render/` = `ENGK/` (the bridge's Kotlin is `ENGP/android/src/main/kotlin/com/vecvel/dovo/render/`), `FACE/android/src/main/kotlin/com/vecvel/dovo/face/` = `FACEK/`.
 
 ### 4.1 AIS tickets: placement and amendments
 
@@ -345,7 +345,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 | AIS-01 | Records decisions and status in `docs/v1.2/ARCHITECTURE.md` (V2-33), not v1.1 ARCH. Otherwise unchanged; INT-101 extends its registry, barrel-part and CI edits afterwards (§5). |
 | AIS-04 | Schema 2 is the **only** 1.2.0 schema (V2-03): pin the lane keys (AIS-47) and reserve `ph`, `bt` and keyframe `e` for VED-15; add 1.1.x-decoder fixtures proving unknown keys survive read-only open (V2-V17). |
 | AIS-11 | Mac + Android: the Android Keystore half is committed by the Windows lane under `packages/dovo_secure_keys/android/`. |
-| AIS-24 | Mac + Android: the Android picker half (`ENGP/android/.../MediaPicker.kt`) by the Windows lane; Pigeon regeneration on the Mac only. |
+| AIS-24 | Mac + Android: the Android picker half (`ENGK/platform/MediaPicker.kt`) by the Windows lane; Pigeon regeneration on the Mac only. |
 | AIS-31, AIS-32 | Own the moved paths (V2-20): `packages/dovo_ai_ui/lib/src/settings/` (AIS-31) and `packages/dovo_ai_ui/lib/src/{ai_send_view,ai_progress_panel,ai_failure_copy}.dart` (AIS-32); the editor-side files `ED/editor/flows/ai/{ai_studio_sheet,ai_studio_controller}.dart` stay with AIS-32; the route is `/settings/ai` (wired by AIS-37). |
 | AIS-36 | Depends on ST-05 (legal text order ST-05 → AIS-36 → INT-106); AIS §6.4's "Added 2026-10-16" bullets move to INT-106. |
 | AIS-37 | Adapters live at the app root (V2-24): `lib/adapters/{secure_key_store_adapter,engine_ai_audio_extractor,prefs_usage_ledger}.dart` replace the `ED/app/adapters/` paths; `editor_bootstrap.dart` stays (extends INT-02). Route `/settings/ai` with a row in Settings › Video editor. |
@@ -708,7 +708,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N3 · **Lane:** Mac · **Area:** Integration
 - **Depends on:** INT-101, VED-33, ENG-06, INT-06, CORE-29
-- **Owns (Mac):** `CORE/lib/src/plan/{render_plan,plan_json,plan_validator}.dart` (extends CORE-29), `CORE/schema/render_plan.v2.schema.json`, `CORE/test/fixtures/render_plans/contract/v2/`, `CORE/test/plan/v2/`, `API/lib/src/still/`, `API/lib/src/face_tracking.dart`, `API/lib/src/capabilities.dart` (extends API-01), `API/lib/src/fake/` (extends API-01), `API/lib/src/reference/passes/registry.dart`, `API/lib/src/reference/reference_renderer.dart` (extends API-03: calls the registry), `API/test/contract/` (extends API-01), `ENGP/pigeons/engine_api.dart`, `ENGP/lib/src/pigeon/`, `ENGP/ios/Classes/Pigeon/`, `ENGP/android/src/main/kotlin/com/vecvel/dovo/editor/engine/pigeon/` (generated only), `ENGP/lib/src/mobile_editor_engine.dart` (extends ENG-01), `ENGP/ios/Classes/Glue/` (extends ENG-07), `ENGP/ios/Classes/Plan/` (extends IOS-08: v2 decode), `ENGP/ios/Classes/Render/LayerRenderer.swift` (extends IOS-10: registry hook), `ENGP/ios/Classes/{Photo,Beauty}/Registry.swift`, `ENGP/test/glue/` (extends ENG-01), `docs/v1.2/ARCHITECTURE.md` (§6.3 final field names; Q-N1/Q-N2 answers)
+- **Owns (Mac):** `CORE/lib/src/plan/{render_plan,plan_json,plan_validator}.dart` (extends CORE-29), `CORE/schema/render_plan.v2.schema.json`, `CORE/test/fixtures/render_plans/contract/v2/`, `CORE/test/plan/v2/`, `API/lib/src/still/`, `API/lib/src/face_tracking.dart`, `API/lib/src/capabilities.dart` (extends API-01), `API/lib/src/fake/` (extends API-01), `API/lib/src/reference/passes/registry.dart`, `API/lib/src/reference/reference_renderer.dart` (extends API-03: calls the registry), `API/test/contract/` (extends API-01), `ENGP/pigeons/engine_api.dart`, `ENGP/lib/src/bridge/pigeon/`, `ENGP/ios/Classes/Glue/`, `ENGP/android/src/main/kotlin/com/vecvel/dovo/render/pigeon/` (generated only), `ENGP/lib/src/bridge/mobile_render_engine.dart` (extends ENG-01), `ENGP/ios/Classes/Glue/` (extends ENG-07), `ENGE/apple/Render/Plan/` (extends IOS-08: v2 decode), `ENGE/apple/Render/Compositor/LayerRenderer.swift` (extends IOS-10: registry hook), `ENGE/apple/Render/{Photo,Beauty}/Registry.swift`, `ENGP/test/bridge/glue/` (extends ENG-01), `docs/v1.2/ARCHITECTURE.md` (§6.3 final field names; Q-N1/Q-N2 answers)
 - **Spec:** ARCH V2-12, §6.3. RenderPlan `v = 2` with the additive fields and asset kinds of §6.3; validators accept v1 and v2; a v1-shaped plan encodes identically except `v` (fixture). Engine API: `StillPreviewSession`, `StillExportService`, `StillEncodeSettings`, `FaceTrackingPort` (`trackImage`, `trackVideo`, `cancel`, progress), capabilities `stillMaxPixels`, `halfFloatTargets`, `beautyTier`, `segmentationAvailable`; fake engine implementations; reference renderer pass registry (passes added by VED tickets). Pigeon amendment (`StillHostApi`, `JobKindMsg.exportStill`, capability fields, landmark/mask asset messages), regenerated; iOS glue and v2 plan decode; the pass registries and the `LayerRenderer` hook calling registered passes in the §6.2 order; placeholders returning pass-through for every VED pass. A lead-approved amendment exactly like v1.1 INT-06.
 - **Acceptance criteria and tests:** contract fixtures decode identically in Dart and Swift; the v1.1 contract and engine suites unchanged; with no passes registered a v2 plan renders pixel-equal to v1; the fake engine passes the extended contract kit.
 
@@ -716,7 +716,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N3 · **Lane:** Android · **Area:** Integration
 - **Depends on:** INT-102
-- **Owns (Android):** `ENGK/glue/` (extends ENG-08), `ENGK/plan/` (extends AND-08: v2 decode), `ENGK/effects/LayerEffectChainFactory.kt` (extends AND-09: registry hook), `ENGK/{photo,beauty}/Registry.kt`, `ENGP/android/src/test/kotlin/com/vecvel/dovo/editor/engine/planv2/`, `ENGP/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/planv2/`
+- **Owns (Android):** `ENGP/android/src/main/kotlin/com/vecvel/dovo/render/glue/` (extends ENG-08), `ENGK/plan/` (extends AND-08: v2 decode), `ENGK/effects/LayerEffectChainFactory.kt` (extends AND-09: registry hook), `ENGK/{photo,beauty}/Registry.kt`, `ENGE/android/src/test/kotlin/com/vecvel/dovo/engine/render/planv2/`, `ENGE/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/planv2/`
 - **Spec:** the Android side of INT-102: glue for the new host API and job kind, v2 decode with the Kotlin validator, the effect-chain hook and pass registries with pass-through placeholders.
 - **Acceptance criteria and tests:** Kotlin decodes every v2 contract fixture identically; the v1.1 Android suites unchanged; a v2 plan with no passes renders pixel-equal to v1 on the emulator.
 
@@ -740,7 +740,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N3 · **Lane:** Mac · **Area:** Engine (Dart + iOS)
 - **Depends on:** VED-02, INT-102, API-03
-- **Owns (Mac):** `API/lib/src/photo/lowering/{still_compiler,stages}.dart`, `API/test/photo/lowering/`, `API/lib/src/reference/passes/still_source.dart`, `ENGP/lib/src/mobile_still.dart`, `ENGP/ios/Classes/Still/Render/`, `ENGP/example/ios/RunnerTests/StillRender/`, `ED/editor/photo/state/`, `packages/dovo_video/test/photo/state/`
+- **Owns (Mac):** `API/lib/src/photo/lowering/{still_compiler,stages}.dart`, `API/test/photo/lowering/`, `API/lib/src/reference/passes/still_source.dart`, `ENGP/lib/src/bridge/mobile_still.dart`, `ENGE/apple/Render/Still/Render/`, `ENGP/example/ios/RunnerTests/StillRender/`, `ED/editor/photo/state/`, `packages/dovo_video/test/photo/state/`
 - **Spec:** ARCH V2-11, §6.2. `StillCompiler` builds a one-frame v2 plan (one image layer, canvas = cropped output size) and runs the photo lowering stages in the §6.2 order (`stages.dart` lists them; each stage file is a placeholder owned by its VED ticket until filled). Mobile Dart implementation of `StillPreviewSession`/`StillExportService` over the Pigeon amendment; iOS still renderer (Core Image on Metal, source decode through ImageIO with orientation, the v1.1 look/place kernels, registry passes); `PhotoEditorController` (recipe state, undo/redo, debounced compile, patch sending, autosave of the recipe).
 - **Acceptance criteria and tests:** an identity recipe renders pixel-equal to the source (within 1/255) in the reference and on the simulator; patches update without re-decoding; undo/redo restores recipes exactly; controller tests with the fake engine.
 
@@ -748,7 +748,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N3 · **Lane:** Android · **Area:** Engine (Android)
 - **Depends on:** VED-03, INT-102A
-- **Owns (Android):** `ENGK/still/render/`, `ENGP/android/src/test/kotlin/com/vecvel/dovo/editor/engine/still/`, `ENGP/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/still/`
+- **Owns (Android):** `ENGK/still/render/`, `ENGE/android/src/test/kotlin/com/vecvel/dovo/engine/render/still/`, `ENGE/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/still/`
 - **Spec:** GLES 3 still renderer: decode (`ImageDecoder` with orientation, HEIC/AVIF where the device supports them), the v1.1 look/place shaders, registry passes, offscreen FBO.
 - **Acceptance criteria and tests:** identity recipe within 1/255 of the source on the emulator; matches the Dart reference within the v1.1 parity tolerance.
 
@@ -756,7 +756,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N3 · **Lane:** Mac · **Area:** Engine (iOS)
 - **Depends on:** VED-03
-- **Owns (Mac):** `ENGP/ios/Classes/Still/Color/`, `ENGP/example/ios/RunnerTests/StillColor/`, `API/lib/src/photo/color_space.dart`, `API/test/photo/color_space_test.dart`
+- **Owns (Mac):** `ENGE/apple/Render/Still/Color/`, `ENGP/example/ios/RunnerTests/StillColor/`, `API/lib/src/photo/color_space.dart`, `API/test/photo/color_space_test.dart`
 - **Spec:** ARCH V2-19. Core Image working format `RGBAh`, linear-light working space in the source gamut (P3 or sRGB), output colour tagging; 10-bit and HDR (gain-map) sources tone-mapped to SDR P3 for display; closes V2-V13's working-format half.
 - **Acceptance criteria and tests:** a 16-bit gradient fixture pushed +3 EV and back shows no banding beyond 1 code value (measured); P3 sources keep P3 in output metadata.
 
@@ -764,7 +764,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N3 · **Lane:** Android · **Area:** Engine (Android)
 - **Depends on:** VED-04, VED-03A
-- **Owns (Android):** `ENGK/still/color/`, `ENGP/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/stillcolor/`
+- **Owns (Android):** `ENGK/still/color/`, `ENGE/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/stillcolor/`
 - **Spec:** `RGBA16F` FBOs where `EXT_color_buffer_half_float` (or GLES 3.2) allows, else `RGB10A2`, else `RGBA8` with ordered dithering (minimal tier); Display P3 output where the device supports wide-gamut bitmaps; the choice reported in `halfFloatTargets`. Closes V2-V12.
 - **Acceptance criteria and tests:** the banding test of VED-04 on the emulator per fallback; capability reported correctly.
 
@@ -772,7 +772,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N3 · **Lane:** Mac · **Area:** UI/UX + iOS
 - **Depends on:** VED-03
-- **Owns (Mac):** `ED/editor/photo/viewport/`, `ENGP/ios/Classes/Still/Tiles/`, `ENGP/example/ios/RunnerTests/StillTiles/`, `packages/dovo_video/test/photo/viewport/`
+- **Owns (Mac):** `ED/editor/photo/viewport/`, `ENGE/apple/Render/Still/Tiles/`, `ENGP/example/ios/RunnerTests/StillTiles/`, `packages/dovo_video/test/photo/viewport/`
 - **Spec:** V2-304. Viewport widget (pinch, double-tap 1:1, pan with inertia) requesting tiles at the zoom's mip level through `StillPreviewSession.renderTiles`; native tile cache, re-render only visible tiles on patches; press-and-hold shows the original (bypass all).
 - **Acceptance criteria and tests:** slider drag on a 24 MP photo updates visible tiles ≤ 16 ms p90 on the mid tier (≤ 33 ms low), recorded; no seams between tiles (golden); memory bounded by the tile cache size.
 
@@ -780,7 +780,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N3 · **Lane:** Android · **Area:** Engine (Android)
 - **Depends on:** VED-05, VED-03A
-- **Owns (Android):** `ENGK/still/tiles/`, `ENGP/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/stilltiles/`
+- **Owns (Android):** `ENGK/still/tiles/`, `ENGE/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/stilltiles/`
 - **Spec:** tile rendering and cache into the Flutter texture.
 - **Acceptance criteria and tests:** as VED-05 on the emulator; no seams.
 
@@ -788,7 +788,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N3 · **Lane:** Mac · **Area:** Core + iOS + UI
 - **Depends on:** VED-03
-- **Owns (Mac):** `API/lib/src/photo/tone/`, `API/lib/src/color/recipe_lut.dart`, `API/test/photo/tone/`, `API/test/color/recipe_lut_test.dart`, `API/lib/src/reference/passes/{tone2,grain}.dart`, `ENGP/ios/Classes/Photo/Tone/`, `ENGP/example/ios/RunnerTests/PhotoTone/`, `ED/editor/photo/tools/tone_panel.dart`, `ED/editor/photo/overlays/clipping_overlay.dart`, `packages/dovo_video/test/photo/tone/`
+- **Owns (Mac):** `API/lib/src/photo/tone/`, `API/lib/src/color/recipe_lut.dart`, `API/test/photo/tone/`, `API/test/color/recipe_lut_test.dart`, `API/lib/src/reference/passes/{tone2,grain}.dart`, `ENGE/apple/Render/Photo/Tone/`, `ENGP/example/ios/RunnerTests/PhotoTone/`, `ED/editor/photo/tools/tone_panel.dart`, `ED/editor/photo/overlays/clipping_overlay.dart`, `packages/dovo_video/test/photo/tone/`
 - **Spec:** V2-305, ARCH §6.2 steps 6, 7, 10. Exposure ±5 EV (0.01 steps), contrast 0.5–2.0 (v1.1 grade), local highlights/shadows recovery, clarity, texture, dehaze (tone v2 from a ¼-res low-pass base), whites and blacks, temperature 2,000–12,000 K and tint, vibrance and saturation, vignette and seeded grain. `recipe_lut.dart` bakes whites, blacks, extended temperature/tint and vibrance, then calls the HSL and curve stages (placeholder files owned by VED-07 and VED-08, identity until filled), 33³ float16 `.vlut` through CORE-21's writer in an isolate. Clipping warnings (blue/red) from a downsampled histogram. Tone panel with kit sliders and numeric fields.
 - **Acceptance criteria and tests:** recipe LUT equals the per-pixel reference functions within 1/1023 on a probe grid; tone v2 and grain reference goldens; iOS output within the v1.1 parity tolerance of the reference; LUT bake ≤ 40 ms (mid); matrix for the panel.
 
@@ -796,7 +796,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N3 · **Lane:** Android · **Area:** Engine (Android)
 - **Depends on:** VED-06, VED-03A
-- **Owns (Android):** `ENGK/photo/tone/`, `ENGP/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/phototone/`
+- **Owns (Android):** `ENGK/photo/tone/`, `ENGE/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/phototone/`
 - **Spec:** GLSL ES 3.00 tone v2 (low-pass base, recovery, clarity, texture, dehaze) and grain passes registered in the photo registry.
 - **Acceptance criteria and tests:** within the v1.1 parity tolerance of the Dart reference on the emulator.
 
@@ -820,7 +820,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N3 · **Lane:** Mac · **Area:** Core + iOS + UI
 - **Depends on:** VED-05
-- **Owns (Mac):** `API/lib/src/photo/geometry/`, `API/test/photo/geometry/`, `API/lib/src/reference/passes/homography.dart`, `ENGP/ios/Classes/Photo/Keystone/`, `ENGP/example/ios/RunnerTests/PhotoKeystone/`, `ED/editor/photo/tools/crop_panel.dart`, `ED/editor/photo/overlays/crop_keystone_overlay.dart`, `packages/dovo_video/test/photo/crop/`
+- **Owns (Mac):** `API/lib/src/photo/geometry/`, `API/test/photo/geometry/`, `API/lib/src/reference/passes/homography.dart`, `ENGE/apple/Render/Photo/Keystone/`, `ENGP/example/ios/RunnerTests/PhotoKeystone/`, `ED/editor/photo/tools/crop_panel.dart`, `ED/editor/photo/overlays/crop_keystone_overlay.dart`, `packages/dovo_video/test/photo/crop/`
 - **Spec:** V2-309. Aspect ratios (Original, Free, 1:1, 4:5, 9:16, 16:9, 3:2, 4:3, 2.39:1), 90° rotation, flips, straighten ±45° with auto-crop, auto-straighten from line detection on a downsampled image (and gyro metadata when present), H/V keystone as a source-space homography (`layer.src.homography`), crop rect kept inside the warped source.
 - **Acceptance criteria and tests:** homography goldens; auto-straighten within 0.5° on fixture horizons; crop never samples outside the source (property test).
 
@@ -828,7 +828,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N3 · **Lane:** Android · **Area:** Engine (Android)
 - **Depends on:** VED-09, VED-05A
-- **Owns (Android):** `ENGK/photo/keystone/`, `ENGP/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/photokeystone/`
+- **Owns (Android):** `ENGK/photo/keystone/`, `ENGE/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/photokeystone/`
 - **Spec:** homography source sampling in GLSL.
 - **Acceptance criteria and tests:** matches the reference within tolerance.
 
@@ -836,7 +836,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N3 · **Lane:** Mac · **Area:** Core + iOS + UI
 - **Depends on:** VED-06
-- **Owns (Mac):** `API/lib/src/photo/masks/`, `API/test/photo/masks/`, `API/lib/src/photo_prep/`, `API/test/photo_prep/`, `API/lib/src/reference/passes/local_adjust.dart`, `ENGP/ios/Classes/Photo/LocalAdjust/`, `ENGP/example/ios/RunnerTests/PhotoLocal/`, `ED/editor/photo/tools/masks_panel.dart`, `ED/editor/photo/overlays/mask_edit_overlay.dart`, `packages/dovo_video/test/photo/masks/`
+- **Owns (Mac):** `API/lib/src/photo/masks/`, `API/test/photo/masks/`, `API/lib/src/photo_prep/`, `API/test/photo_prep/`, `API/lib/src/reference/passes/local_adjust.dart`, `ENGE/apple/Render/Photo/LocalAdjust/`, `ENGP/example/ios/RunnerTests/PhotoLocal/`, `ED/editor/photo/tools/masks_panel.dart`, `ED/editor/photo/overlays/mask_edit_overlay.dart`, `packages/dovo_video/test/photo/masks/`
 - **Spec:** V2-311. Linear, radial and luminance masks (analytic, in the plan) and brush masks (vector strokes rasterized deterministically by `photo_prep/mask_rasterizer.dart` into an alpha `.vsprite` mask asset keyed by content hash); feather, invert, add/subtract; per-mask exposure, contrast, warmth, saturation, sharpness (ARCH §6.2 step 9); up to 8 masks; mask overlay shows the selection tint.
 - **Acceptance criteria and tests:** brush raster deterministic (same strokes → same bytes); local-adjust reference goldens; iOS within tolerance; panel matrix.
 
@@ -844,7 +844,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N3 · **Lane:** Android · **Area:** Engine (Android)
 - **Depends on:** VED-10, VED-06A
-- **Owns (Android):** `ENGK/photo/localadjust/`, `ENGP/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/photolocal/`
+- **Owns (Android):** `ENGK/photo/localadjust/`, `ENGE/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/photolocal/`
 - **Spec:** the local-adjustment pass and mask asset upload in GLSL.
 - **Acceptance criteria and tests:** within tolerance of the reference.
 
@@ -860,7 +860,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N3 · **Lane:** Mac · **Area:** Engine (Dart + iOS)
 - **Depends on:** VED-04
-- **Owns (Mac):** `API/lib/src/photo/export/`, `API/test/photo/export/`, `ENGP/lib/src/mobile_still_export.dart`, `ENGP/ios/Classes/StillExport/Encode/`, `ENGP/example/ios/RunnerTests/StillExport/`, `ED/editor/photo/export/`, `packages/dovo_video/test/photo/export/`
+- **Owns (Mac):** `API/lib/src/photo/export/`, `API/test/photo/export/`, `ENGP/lib/src/bridge/mobile_still_export.dart`, `ENGE/apple/Render/StillExport/Encode/`, `ENGP/example/ios/RunnerTests/StillExport/`, `ED/editor/photo/export/`, `packages/dovo_video/test/photo/export/`
 - **Spec:** ARCH V2-18, §6.2. Tiled render (≤ 4096 px tiles with apron) and encode from tiles via `CGImageDestination` (JPEG, HEIC, PNG 8/16-bit; WebP only if V2-V14 proves an encoder, else hidden on iOS), quality slider, max long side, tier caps with the export-sheet notice; destinations: library (new entry), Photos (add-only), both; exclusive create, never overwrite. Closes V2-V3/V2-V14 Apple halves.
 - **Acceptance criteria and tests:** 24 MP ≤ 3 s and 48 MP ≤ 8 s on the mid tier (device lab), output pixel-equal to a single-pass render of a small fixture; peak memory recorded; the source is unchanged.
 
@@ -868,7 +868,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N3 · **Lane:** Android · **Area:** Engine (Android)
 - **Depends on:** VED-29, VED-04A
-- **Owns (Android):** `ENGK/stillexport/encode/`, `ENGP/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/stillexport/`
+- **Owns (Android):** `ENGK/stillexport/encode/`, `ENGE/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/stillexport/`
 - **Spec:** tiled render and encode: `Bitmap.compress` JPEG/PNG/WebP (lossy and lossless), HEIC through `androidx.heifwriter` where the device has a HEVC encoder (else hidden), streaming row bands to bound memory.
 - **Acceptance criteria and tests:** as VED-29 on the emulator; HEIC availability per device recorded (V2-V14).
 
@@ -884,7 +884,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N3 · **Lane:** Mac · **Area:** Engine (Dart + iOS)
 - **Depends on:** VED-02, VED-29
-- **Owns (Mac):** `API/lib/src/photo/metadata_policy.dart`, `API/test/photo/metadata_policy_test.dart`, `ENGP/ios/Classes/StillExport/Metadata/`, `ENGP/example/ios/RunnerTests/StillMetadata/`, `ED/editor/photo/export/photo_export_sheet.dart` (extends VED-29)
+- **Owns (Mac):** `API/lib/src/photo/metadata_policy.dart`, `API/test/photo/metadata_policy_test.dart`, `ENGE/apple/Render/StillExport/Metadata/`, `ENGP/example/ios/RunnerTests/StillMetadata/`, `ED/editor/photo/export/photo_export_sheet.dart` (extends VED-29)
 - **Spec:** V2-314 (Q-V3 default). Keep EXIF/IPTC/XMP by default with orientation reset to 1 and dimensions updated; "Strip metadata on export" and "Remove location" switches; batch applies the setting.
 - **Acceptance criteria and tests:** fixtures with GPS, camera and IPTC: keep, strip and remove-location outputs verified field by field.
 
@@ -892,7 +892,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N3 · **Lane:** Android · **Area:** Engine (Android)
 - **Depends on:** VED-13, VED-29A
-- **Owns (Android):** `ENGK/stillexport/metadata/`, `ENGP/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/stillmetadata/`
+- **Owns (Android):** `ENGK/stillexport/metadata/`, `ENGE/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/stillmetadata/`
 - **Spec:** `ExifInterface` copy, strip and GPS removal for JPEG, WebP and HEIC.
 - **Acceptance criteria and tests:** as VED-13.
 
@@ -964,7 +964,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N4 · **Lane:** Mac · **Area:** Beauty (core + iOS)
 - **Depends on:** VED-17, INT-102
-- **Owns (Mac):** `API/lib/src/beauty/params/face_shape.dart`, `API/lib/src/beauty/mesh/`, `API/test/beauty/face_shape/`, `API/lib/src/reference/passes/beauty/{mesh_warp,face_shape}.dart`, `ENGP/ios/Classes/Beauty/{Mesh,FaceShape}/`, `ENGP/example/ios/RunnerTests/BeautyFaceShape/`
+- **Owns (Mac):** `API/lib/src/beauty/params/face_shape.dart`, `API/lib/src/beauty/mesh/`, `API/test/beauty/face_shape/`, `API/lib/src/reference/passes/beauty/{mesh_warp,face_shape}.dart`, `ENGE/apple/Render/Beauty/{Mesh,FaceShape}/`, `ENGP/example/ios/RunnerTests/BeautyFaceShape/`
 - **Spec:** VED §5.1: face slimming, V-shape, jawline sharpening, chin width/length/apex, forehead width/height, lower-face slimming, cheekbones, symmetry correction, overall reshape. Shared mesh-warp infrastructure: canonical triangulation of the 478-point topology, displacement fields per parameter normalized to inter-ocular distance, no-flip clamp, background pinning outside the face hull, Metal vertex warp of the source texture before the surface passes (§6.2 step 3).
 - **Acceptance criteria and tests:** reference goldens per parameter at 0.5 and 1.0 on the fixtures; no triangle flips over the parameter grid (property test); iOS within the v1.1 parity tolerance of the reference; preview ≥ 30 fps at 1080p mid tier with all face-shape parameters on.
 
@@ -972,7 +972,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N4 · **Lane:** Android · **Area:** Beauty (Android)
 - **Depends on:** VED-20, VED-17A, INT-102A
-- **Owns (Android):** `ENGK/beauty/{mesh,faceshape}/`, `ENGP/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/beautyfaceshape/`
+- **Owns (Android):** `ENGK/beauty/{mesh,faceshape}/`, `ENGE/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/beautyfaceshape/`
 - **Spec:** GLES mesh warp and face-shape passes.
 - **Acceptance criteria and tests:** within tolerance of the reference; fps recorded.
 
@@ -980,7 +980,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N4 · **Lane:** Mac · **Area:** Beauty (core + iOS)
 - **Depends on:** VED-20
-- **Owns (Mac):** `API/lib/src/beauty/params/eyes_brows.dart`, `API/test/beauty/eyes_brows/`, `API/lib/src/reference/passes/beauty/eyes_brows.dart`, `ENGP/ios/Classes/Beauty/EyesBrows/`, `ENGP/example/ios/RunnerTests/BeautyEyes/`
+- **Owns (Mac):** `API/lib/src/beauty/params/eyes_brows.dart`, `API/test/beauty/eyes_brows/`, `API/lib/src/reference/passes/beauty/eyes_brows.dart`, `ENGE/apple/Render/Beauty/EyesBrows/`, `ENGP/example/ios/RunnerTests/BeautyEyes/`
 - **Spec:** VED §5.2: eye enlargement (iris-centred), shape and canthus angle, spacing and height, brightening (sclera and catchlights), dark circles and eye bags, eyebrow thickness/shape/position, eyelash enhancement (procedural lash strokes along the lid contour).
 - **Acceptance criteria and tests:** as VED-20 per parameter.
 
@@ -988,7 +988,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N4 · **Lane:** Android · **Area:** Beauty (Android)
 - **Depends on:** VED-21, VED-20A
-- **Owns (Android):** `ENGK/beauty/eyesbrows/`, `ENGP/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/beautyeyes/`
+- **Owns (Android):** `ENGK/beauty/eyesbrows/`, `ENGE/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/beautyeyes/`
 - **Spec:** GLSL equivalents.
 - **Acceptance criteria and tests:** within tolerance.
 
@@ -996,7 +996,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N4 · **Lane:** Mac · **Area:** Beauty (core + iOS)
 - **Depends on:** VED-20
-- **Owns (Mac):** `API/lib/src/beauty/params/nose_lips.dart`, `API/test/beauty/nose_lips/`, `API/lib/src/reference/passes/beauty/nose_lips.dart`, `ENGP/ios/Classes/Beauty/NoseLips/`, `ENGP/example/ios/RunnerTests/BeautyNoseLips/`
+- **Owns (Mac):** `API/lib/src/beauty/params/nose_lips.dart`, `API/test/beauty/nose_lips/`, `API/lib/src/reference/passes/beauty/nose_lips.dart`, `ENGE/apple/Render/Beauty/NoseLips/`, `ENGP/example/ios/RunnerTests/BeautyNoseLips/`
 - **Spec:** VED §5.3: nose slimming and alar width, length and bridge, tip; lip size, shape and thickness, Cupid's bow, corners, smile lift.
 - **Acceptance criteria and tests:** as VED-20.
 
@@ -1004,7 +1004,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N4 · **Lane:** Android · **Area:** Beauty (Android)
 - **Depends on:** VED-22, VED-20A
-- **Owns (Android):** `ENGK/beauty/noselips/`, `ENGP/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/beautynoselips/`
+- **Owns (Android):** `ENGK/beauty/noselips/`, `ENGE/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/beautynoselips/`
 - **Spec:** GLSL equivalents.
 - **Acceptance criteria and tests:** within tolerance.
 
@@ -1012,7 +1012,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N4 · **Lane:** Mac · **Area:** Beauty (core + iOS)
 - **Depends on:** VED-17, INT-102
-- **Owns (Mac):** `API/lib/src/beauty/params/skin.dart`, `API/test/beauty/skin/`, `API/lib/src/reference/passes/beauty/skin.dart`, `ENGP/ios/Classes/Beauty/Skin/`, `ENGP/example/ios/RunnerTests/BeautySkin/`, `ED/editor/beauty/heal_brush_overlay.dart`
+- **Owns (Mac):** `API/lib/src/beauty/params/skin.dart`, `API/test/beauty/skin/`, `API/lib/src/reference/passes/beauty/skin.dart`, `ENGE/apple/Render/Beauty/Skin/`, `ENGP/example/ios/RunnerTests/BeautySkin/`, `ED/editor/beauty/heal_brush_overlay.dart`
 - **Spec:** VED §5.4: skin smoothing (frequency separation inside a landmark skin mask that excludes eyes, brows, lips and hair), acne and blemish removal (automatic spot detection plus manual heal spots stored as normalized face-space points so they track on video), dark-spot fading, skin tone shift (palette presets), anti-shine, wrinkle softening, natural glow, teeth whitening (mouth-region mask from lip landmarks).
 - **Acceptance criteria and tests:** reference goldens; texture preserved (high-frequency energy outside blemishes ≥ 70 % at default smoothing, measured); heal spots stay on the face across the moving fixture; iOS within tolerance.
 
@@ -1020,7 +1020,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N4 · **Lane:** Android · **Area:** Beauty (Android)
 - **Depends on:** VED-23, VED-17A, INT-102A
-- **Owns (Android):** `ENGK/beauty/skin/`, `ENGP/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/beautyskin/`
+- **Owns (Android):** `ENGK/beauty/skin/`, `ENGE/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/beautyskin/`
 - **Spec:** GLSL equivalents.
 - **Acceptance criteria and tests:** within tolerance.
 
@@ -1028,7 +1028,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N4 · **Lane:** Mac · **Area:** Beauty (core + iOS)
 - **Depends on:** VED-23
-- **Owns (Mac):** `API/lib/src/beauty/params/makeup.dart`, `API/test/beauty/makeup/`, `API/lib/src/reference/passes/beauty/makeup.dart`, `ENGP/ios/Classes/Beauty/{Makeup,Hair}/`, `ENGP/example/ios/RunnerTests/BeautyMakeup/`, `packages/dovo_video/assets/makeup/`
+- **Owns (Mac):** `API/lib/src/beauty/params/makeup.dart`, `API/test/beauty/makeup/`, `API/lib/src/reference/passes/beauty/makeup.dart`, `ENGE/apple/Render/Beauty/{Makeup,Hair}/`, `ENGP/example/ios/RunnerTests/BeautyMakeup/`, `packages/dovo_video/assets/makeup/`
 - **Spec:** VED §5.5: foundation and concealer (coverage, finish), lipstick (matte, gloss, velvet, ombré; curated shade palettes; feathering), blush and contour, eyeliner (winged, tightline, smokey) and eyeshadow gradients, coloured contact lenses (iris mask from iris landmarks), hair colour (segmentation, V2-17), freckles and beauty marks (face-space placement).
 - **Acceptance criteria and tests:** reference goldens for landmark-driven makeup; hair colour preview equals export on the simulator (segmentation exemption recorded); shade palettes load from assets.
 
@@ -1036,7 +1036,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N4 · **Lane:** Android · **Area:** Beauty (Android)
 - **Depends on:** VED-24, VED-23A
-- **Owns (Android):** `ENGK/beauty/{makeup,hair}/`, `ENGP/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/beautymakeup/`
+- **Owns (Android):** `ENGK/beauty/{makeup,hair}/`, `ENGE/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/beautymakeup/`
 - **Spec:** GLSL equivalents with on-device segmentation for hair.
 - **Acceptance criteria and tests:** landmark-driven passes within tolerance; hair colour preview = export on the emulator.
 
@@ -1044,7 +1044,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N4 · **Lane:** Mac · **Area:** Beauty (core + iOS)
 - **Depends on:** VED-17, INT-102
-- **Owns (Mac):** `API/lib/src/beauty/params/body.dart`, `API/test/beauty/body/`, `API/lib/src/reference/passes/beauty/body.dart`, `ENGP/ios/Classes/Beauty/Body/`, `ENGP/example/ios/RunnerTests/BeautyBody/`
+- **Owns (Mac):** `API/lib/src/beauty/params/body.dart`, `API/test/beauty/body/`, `API/lib/src/reference/passes/beauty/body.dart`, `ENGE/apple/Render/Beauty/Body/`, `ENGP/example/ios/RunnerTests/BeautyBody/`
 - **Spec:** VED §5.6, V2-323 (Q-V5): body reshape, waist, arms and legs, hips and shoulders, leg length anchored to the floor line, height and proportion; a pose-driven coarse mesh with the background pinned outside a dilated body hull (no straight background line bends more than 1 px, D-138); pose track stored in `.dnface` topology 2.
 - **Acceptance criteria and tests:** background straight-line fixture stays within 1 px; reference goldens; iOS within tolerance.
 
@@ -1052,7 +1052,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N4 · **Lane:** Android · **Area:** Beauty (Android)
 - **Depends on:** VED-25, VED-17A, INT-102A
-- **Owns (Android):** `ENGK/beauty/body/`, `ENGP/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/beautybody/`
+- **Owns (Android):** `ENGK/beauty/body/`, `ENGE/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/beautybody/`
 - **Spec:** GLSL equivalent.
 - **Acceptance criteria and tests:** as VED-25.
 
@@ -1060,7 +1060,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N4 · **Lane:** Mac · **Area:** Beauty (core + iOS)
 - **Depends on:** VED-17, VED-11, INT-102
-- **Owns (Mac):** `API/lib/src/beauty/{params/portrait,filters,anchors}.dart`, `API/test/beauty/{portrait,filters,anchors}/`, `API/lib/src/reference/passes/beauty/bokeh.dart`, `ENGP/ios/Classes/Beauty/Portrait/`, `ENGP/example/ios/RunnerTests/BeautyPortrait/`, `packages/dovo_video/assets/{beauty_looks,face_stickers}/`
+- **Owns (Mac):** `API/lib/src/beauty/{params/portrait,filters,anchors}.dart`, `API/test/beauty/{portrait,filters,anchors}/`, `API/lib/src/reference/passes/beauty/bokeh.dart`, `ENGE/apple/Render/Beauty/Portrait/`, `ENGP/example/ios/RunnerTests/BeautyPortrait/`, `packages/dovo_video/assets/{beauty_looks,face_stickers}/`
 - **Spec:** VED §5.7 (added by this plan, ARCH V2-02): beauty filters Natural, Soft, Glam, Vintage 35mm, Pastel, Cinematic as bundled `.vlut` looks plus tone presets; portrait bokeh f/1.4–f/16 with blade count (person segmentation + depth-from-segmentation blur, V2-17); face-anchored stickers, glasses, headbands and frames placed by lowering from the smoothed landmark track (sprite layers, rotation and scale from the face pose).
 - **Acceptance criteria and tests:** stickers follow the moving fixture within 2 px of the landmark anchor; bokeh preview equals export on the simulator; filter LUT licences recorded.
 
@@ -1068,7 +1068,7 @@ The 54 AIS tickets keep the specs of AIS plan §5.5 and §7.9. Their milestones 
 
 - **Milestone:** N4 · **Lane:** Android · **Area:** Beauty (Android)
 - **Depends on:** VED-34, VED-17A, INT-102A
-- **Owns (Android):** `ENGK/beauty/portrait/`, `ENGP/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/beautyportrait/`
+- **Owns (Android):** `ENGK/beauty/portrait/`, `ENGE/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/beautyportrait/`
 - **Spec:** the bokeh pass with on-device segmentation (filters and stickers need no Android code).
 - **Acceptance criteria and tests:** preview equals export on the emulator.
 
@@ -1307,9 +1307,9 @@ These are the only paths edited by more than one ticket. The order is mandatory:
 | `API/lib/src/fake/`, `API/test/contract/` | API-01 → **AIS-24 → INT-102** | font pick in the fake → still, face tracking, capabilities in the fake and contract kit |
 | `API/lib/src/capabilities.dart` | API-01 → **INT-102** | still, half-float, beauty tier, segmentation capabilities |
 | `API/lib/src/reference/reference_renderer.dart` | API-03 → **INT-102** | pass registry call (passes added in their own files) |
-| `ENGP/pigeons/engine_api.dart`, `ENGP/lib/src/pigeon/`, `ENGP/ios/Classes/Pigeon/`, generated Kotlin, `ENGP/lib/src/mobile_editor_engine.dart`, `ENGP/ios/Classes/Glue/` | ENG-01/ENG-06/ENG-07/INT-06 → **AIS-24 → INT-102** | font pick kind → still host API, still export job, capabilities, landmark and mask assets |
-| `ENGK/glue/` | ENG-08/INT-06 → **AIS-24 (Android half) → INT-102A** | font pick → v2 glue |
-| `ENGP/ios/Classes/Plan/`, `ENGP/ios/Classes/Render/LayerRenderer.swift` | IOS-08, IOS-10 → **INT-102** | v2 decode; registry hook |
+| `ENGP/pigeons/engine_api.dart`, `ENGP/lib/src/bridge/pigeon/`, `ENGP/ios/Classes/Glue/`, generated Kotlin, `ENGP/lib/src/bridge/mobile_render_engine.dart`, `ENGP/ios/Classes/Glue/` | ENG-01/ENG-06/ENG-07/INT-06 → **AIS-24 → INT-102** | font pick kind → still host API, still export job, capabilities, landmark and mask assets |
+| `ENGP/android/src/main/kotlin/com/vecvel/dovo/render/glue/` | ENG-08/INT-06 → **AIS-24 (Android half) → INT-102A** | font pick → v2 glue |
+| `ENGE/apple/Render/Plan/`, `ENGE/apple/Render/Compositor/LayerRenderer.swift` | IOS-08, IOS-10 → **INT-102** | v2 decode; registry hook |
 | `ENGK/plan/`, `ENGK/effects/LayerEffectChainFactory.kt` | AND-08, AND-09 → **INT-102A** | v2 decode; registry hook |
 | `ED/app/editor_launcher.dart` | UX-41 → **VED-01** | photo, batch and montage intents |
 | `ED/app/editor_bootstrap.dart` | INT-02 → **AIS-37 → INT-105** | AI Studio service → face tracking, Beauty pack, library media access |

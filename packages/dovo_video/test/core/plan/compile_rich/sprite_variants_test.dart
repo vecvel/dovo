@@ -37,9 +37,9 @@ Map<String, Object?> withoutPaint(Map<String, Object?> json) => {
     };
 
 void main() {
-  test('contentFontsVersion is 2 (bundled fallback chain, §3.4) and every request carries it', () {
-    expect(contentFontsVersion, 2);
-    expect(requestsOf(karaokeProject()).map((r) => r.fontsVersion).toSet(), {2});
+  test('contentFontsVersion is 3 (fonts downloaded on demand, system fallback) and every request carries it', () {
+    expect(contentFontsVersion, 3);
+    expect(requestsOf(karaokeProject()).map((r) => r.fontsVersion).toSet(), {3});
   });
 
   group('karaoke variants', () {

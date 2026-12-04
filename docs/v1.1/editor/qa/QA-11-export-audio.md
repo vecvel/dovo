@@ -4,7 +4,7 @@
 
 This report covers BUILD_PLAN QA-11, ARCH §14.4 and the "Export conformance and audio" row of §21.1, with D-37 and D-38.
 
-The suite has three integration tests in `packages/dovo_editor_engine/example/integration_test/`. Each one runs through the real plugin: `MobileEditorEngine` → Pigeon → the native exporter (iOS IOS-12/17/18/20, Android AND-11/12/19). The tests then check the output file from Dart, so the same rules hold on both platforms.
+The suite has three integration tests in `packages/dovo_render/example/integration_test/`. Each one runs through the real plugin: `MobileRenderEngine` → Pigeon → the native exporter (iOS IOS-12/17/18/20, Android AND-11/12/19). The tests then check the output file from Dart, so the same rules hold on both platforms.
 
 | File | Part | What it checks |
 |---|---|---|
@@ -12,7 +12,7 @@ The suite has three integration tests in `packages/dovo_editor_engine/example/in
 | `preset_matrix_test.dart` | (2) | Every §14.1 preset, as resolved by core `resolveExportSettings` against the device's capabilities, then exported and checked with the same conformance rules. Also the portrait-refusal rule. |
 | `audio_mix_test.dart` | (3) | Keep-pitch FFT, the 3-lane mix against the API-03 reference mixer, 200 % gain and the ramp-seam click test. Preview PCM is noted as deferred. |
 
-Commands, run from `packages/dovo_editor_engine/example`:
+Commands, run from `packages/dovo_render/example`:
 
 ```
 flutter test integration_test/conformance_test.dart   -d <device>
@@ -104,7 +104,7 @@ The retry path itself is covered by IOS-12's `ExportCoordinatorTests` with an in
 
 ## Deferred
 
-- **Android emulator, API 35: deferred to the Windows lane.** The same three files run unchanged. On the Windows laptop, branch `editor-android`, from `packages/dovo_editor_engine/example`:
+- **Android emulator, API 35: deferred to the Windows lane.** The same three files run unchanged. On the Windows laptop, branch `editor-android`, from `packages/dovo_render/example`:
   ```
   flutter test integration_test/conformance_test.dart   -d emulator-5554
   flutter test integration_test/preset_matrix_test.dart -d emulator-5554

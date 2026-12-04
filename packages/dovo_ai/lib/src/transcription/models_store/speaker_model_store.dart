@@ -20,6 +20,7 @@ import 'dart:io';
 
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
+import 'package:dovo_data/download.dart' show sha256OfFile, writeStringAtomic;
 
 import '../catalog/speaker_model_catalog.dart';
 import '../catalog/speech_model_catalog.dart';

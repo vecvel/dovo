@@ -1,6 +1,0 @@
-name: dovo_editor_engine_example
-dependencies:
-  dovo_video:
-    path: ../../dovo_video
-  dovo_features:
-    path: ../../dovo_features

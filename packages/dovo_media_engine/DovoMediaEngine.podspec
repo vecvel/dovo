@@ -11,8 +11,12 @@
 # pod's umbrella header. apple/ is the Swift layer, grouped by
 # domain: Common/ (byte sources, bit readers, the reader API), Containers/ (and Containers/Disc/),
 # Video/<codec>/, Audio/<codec>/, Subtitles/, Streaming/, Share/ and Player/ (the native player, its
-# AirPlay cast and the plain values a host converts its messages to). tool/native_codecs/ is the
-# harness that builds the same sources for macOS (selfcheck, fuzz, corpus, regressions).
+# AirPlay cast and the plain values a host converts its messages to). apple/Render/ is the render
+# layer (composition, compositor and Core Image kernels, preview, export, media jobs): it builds in
+# the dovo_render plugin's module, not in this pod, while it still speaks that plugin's Pigeon
+# messages and Flutter's texture and messenger types. android/ is the Kotlin render layer, built by
+# dovo_render's Gradle module for the same reason. tool/native_codecs/ is the harness that builds the
+# same sources for macOS (selfcheck, fuzz, corpus, regressions).
 Pod::Spec.new do |s|
   s.name             = 'DovoMediaEngine'
   s.version          = '1.2.0'
@@ -23,6 +27,7 @@ Pod::Spec.new do |s|
   s.author           = { 'Vecvel' => 'support@vecvel.com' }
   s.source           = { :path => '.' }
   s.source_files     = 'apple/**/*.swift', 'kernels/*.h', 'core/include/*.h'
+  s.exclude_files    = 'apple/Render/**/*'
   s.public_header_files = 'kernels/*.h', 'core/include/*.h'
   s.platform         = :ios, '15.0'
   s.swift_version    = '5.0'

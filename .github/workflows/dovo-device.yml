@@ -162,8 +162,8 @@ jobs:
           name: android-emulator-results
           if-no-files-found: ignore
           path: |
-            packages/dovo_editor_engine/example/build/dovo_emulator_batches/
-            packages/dovo_editor_engine/example/build/dovo_emulator_suites/
+            packages/dovo_render/example/build/dovo_emulator_batches/
+            packages/dovo_render/example/build/dovo_emulator_suites/
             /tmp/emulator-relaunch-*.log
 
   ios-soak:
@@ -184,8 +184,8 @@ jobs:
         with:
           path: |
             ~/Library/Caches/CocoaPods
-            packages/dovo_editor_engine/example/ios/Pods
-          key: ios-pods-${{ runner.os }}-${{ hashFiles('packages/dovo_editor_engine/example/ios/Podfile.lock', 'packages/dovo_editor_engine/example/ios/Podfile', 'packages/*/ios/*.podspec') }}
+            packages/dovo_render/example/ios/Pods
+          key: ios-pods-${{ runner.os }}-${{ hashFiles('packages/dovo_render/example/ios/Podfile.lock', 'packages/dovo_render/example/ios/Podfile', 'packages/*/ios/*.podspec') }}
           restore-keys: ios-pods-${{ runner.os }}-
       - name: Cache WhisperCore.xcframework
         uses: actions/cache@v6
@@ -225,8 +225,8 @@ jobs:
         with:
           path: |
             ~/Library/Caches/CocoaPods
-            packages/dovo_editor_engine/example/ios/Pods
-          key: ios-pods-${{ runner.os }}-${{ hashFiles('packages/dovo_editor_engine/example/ios/Podfile.lock', 'packages/dovo_editor_engine/example/ios/Podfile', 'packages/*/ios/*.podspec') }}
+            packages/dovo_render/example/ios/Pods
+          key: ios-pods-${{ runner.os }}-${{ hashFiles('packages/dovo_render/example/ios/Podfile.lock', 'packages/dovo_render/example/ios/Podfile', 'packages/*/ios/*.podspec') }}
           restore-keys: ios-pods-${{ runner.os }}-
       - name: Cache WhisperCore.xcframework
         uses: actions/cache@v6

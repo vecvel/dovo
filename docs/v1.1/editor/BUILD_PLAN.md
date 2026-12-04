@@ -29,7 +29,7 @@
 
 ## 2. Ownership rules
 
-- **Exclusive ownership.** Each path in a ticket's `owns` list belongs to that ticket only. A path ending in `/` means the whole directory. Tests are owned explicitly (listed in `owns`); keep new test files inside your owned test directories or prefixed by your owned class names (native tests: one directory per ticket under `example/ios/RunnerTests/<Topic>/`, `android/src/test/kotlin/com/vecvel/dovo/editor/engine/<topic>/` and `android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/<topic>/`).
+- **Exclusive ownership.** Each path in a ticket's `owns` list belongs to that ticket only. A path ending in `/` means the whole directory. Tests are owned explicitly (listed in `owns`); keep new test files inside your owned test directories or prefixed by your owned class names (native tests: one directory per ticket under `example/ios/RunnerTests/<Topic>/`, `android/src/test/kotlin/com/vecvel/dovo/render/<topic>/` and `android/src/androidTest/kotlin/com/vecvel/dovo/render/<topic>/`).
 - **Skeleton tickets and placeholders (D-33).** CORE-01 (every file exported by the core barrels), CORE-09 (the command `part` files), API-01 (plan sync/transport, math, reference, render prep), ENG-01 (the Dart `mobile_*` files), ENG-07 (every iOS service class of ARCH §4.4 returning `notSupportedOnDevice`), ENG-08 (every Android service class of ARCH §4.4 returning `notSupportedOnDevice`), AI-02 (whisper runtime, loader, device, podspec, Gradle, plugin classes), AI-08 (transcription subsystems and `catalog/tuning.dart`) and UX-01 (every dovo_editor file in ARCH §4.6, every `actions/bindings/<feature>_bindings.dart`, `assets/looks/`, and the `dovo_editor_fonts` pubspec) create placeholders for files that later tickets own. A placeholder holds only the declared public names (throwing `UnimplementedError`, a "not available yet" widget, a native stub, or an empty library) and the header `// OWNER: <ticket>`. Placeholders are not listed in the skeleton ticket's `owns`; after the skeleton lands only the named owner edits them.
 - **Barrels and entry points never change after their skeleton ticket.** `dovo_editor_core` barrels export the files in ARCH §4.3 (a directory is exported through `<dir>/<dirname>.dart`, owned by that directory's ticket). A ticket that needs more public files re-exports them from one of its own files.
 - **Per-feature files instead of shared files.** Each dovo_editor feature ticket owns its own `lib/src/editor/actions/bindings/<feature>_bindings.dart` (merged by UX-01's `wiring/action_bindings.dart`) and its own `lib/src/app/strings/<feature>_strings.dart`. There is no shared strings file and no shared bindings file.
@@ -78,7 +78,7 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 | 7 | **CORE-06** | M0 | Core (pure Dart) | Clip time map and speed math | CORE-03 |
 | 8 | **CORE-29** | M0 | Core (pure Dart) | RenderPlan v1 types, JSON codec, JSON Schema, validator, contract fixtures | CORE-02 |
 | 9 | **API-01** | M0 | Engine (Dart) | Engine API package: contract, value types, failures, fake engine, contract kit | CORE-03, CORE-04, CORE-29 |
-| 10 | **ENG-01** | M0 | Engine (Dart) | Engine plugin: Pigeon surface definitions and generated code, MobileEditorEngine, event router, error mapper | API-01, INT-01 |
+| 10 | **ENG-01** | M0 | Engine (Dart) | Engine plugin: Pigeon surface definitions and generated code, MobileRenderEngine, event router, error mapper | API-01, INT-01 |
 | 11 | **ENG-05** | M0 | Engine (Dart) | Test media fixtures and frame barcode readers | ENG-01 |
 | 12 | **ENG-09** | M0 | Engine (Dart) | Example host app, native test harness and editor CI scripts | ENG-01, ENG-05 |
 | 13 | **ENG-07** | M0 | iOS native | iOS plugin glue, engine core and native service placeholders | ENG-09 |
@@ -372,39 +372,39 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M0 · **Area:** Engine (Dart)
 - **Depends on:** CORE-03, CORE-04, CORE-29
 - **Owns:**
-  - `packages/dovo_editor_engine_api/pubspec.yaml`
-  - `packages/dovo_editor_engine_api/lib/dovo_editor_engine_api.dart`
-  - `packages/dovo_editor_engine_api/lib/testing.dart`
-  - `packages/dovo_editor_engine_api/lib/src/engine.dart`
-  - `packages/dovo_editor_engine_api/lib/src/preview.dart`
-  - `packages/dovo_editor_engine_api/lib/src/media_services.dart`
-  - `packages/dovo_editor_engine_api/lib/src/export.dart`
-  - `packages/dovo_editor_engine_api/lib/src/recorder.dart`
-  - `packages/dovo_editor_engine_api/lib/src/platform_services.dart`
-  - `packages/dovo_editor_engine_api/lib/src/capabilities.dart`
-  - `packages/dovo_editor_engine_api/lib/src/failures.dart`
-  - `packages/dovo_editor_engine_api/lib/src/config.dart`
-  - `packages/dovo_editor_engine_api/lib/src/fake/`
-  - `packages/dovo_editor_engine_api/test/contract/`
+  - `packages/dovo_render/pubspec.yaml`
+  - `packages/dovo_render/lib/dovo_render.dart`
+  - `packages/dovo_render/lib/testing.dart`
+  - `packages/dovo_render/lib/src/engine.dart`
+  - `packages/dovo_render/lib/src/preview.dart`
+  - `packages/dovo_render/lib/src/media_services.dart`
+  - `packages/dovo_render/lib/src/export.dart`
+  - `packages/dovo_render/lib/src/recorder.dart`
+  - `packages/dovo_render/lib/src/platform_services.dart`
+  - `packages/dovo_render/lib/src/capabilities.dart`
+  - `packages/dovo_render/lib/src/failures.dart`
+  - `packages/dovo_render/lib/src/config.dart`
+  - `packages/dovo_render/lib/src/fake/`
+  - `packages/dovo_render/test/contract/`
 - **Spec:** Flutter package (no native code), deps flutter, meta, collection, dovo_editor_core. Declare the complete contract of ARCH §12.1-12.5 verbatim: EditorEngine, EditorEngineConfig, PreviewConfig/PreviewSession/PreviewClock/SeekAck/PlanAck/SeekKind/PreviewQuality/PreviewEditingMode/PreviewEvent, ThumbnailSource/ThumbnailRequest/ThumbnailTile/ThumbnailHandle/ThumbPriority, WaveformSource/WaveformPeaks, MediaJobs/MediaJob/JobPriority/GeneratedAsset/ProxyStatus, SpeechAudioJobRequest/ExtractedSpeechAudio, ExportService/ExportPreflight/ExportJob/ExportJobState/ExportProgress/ExportPhase/ExportResult/ExportWarning, VoiceRecorder/RecordingSession/MicPermission/RecordedAsset/RecordingInterruption, MediaPicker/MediaPickRequest, FileHandoff/FileHandoffResult, MediaAccess (implements core MediaAccessPort), BackgroundWorkGuard/BackgroundLease, ExternalDropTarget/ExternalDrop, EngineSignal/CacheTrimLevel, EditorCapabilities, DeviceTier, BackgroundExportKind, EngineErrorCode, sealed EngineFailure. `typedef EngineMedia = ResolvedMedia`; PickedMedia/MediaProbe/EncodeSettings/RenderPlan are re-exported core types (D-27). D-33 skeleton: placeholders for lib/src/{plan_sync,plan_transport}.dart (API-02), lib/src/math/ and lib/src/reference/ (API-03), lib/src/render_prep/ (API-04). FakeEditorEngine (lib/testing.dart): deterministic fake clock, configurable capabilities, applies plans/patches with core applyPatch and checks `from` revisions (planOutOfSync), exact-seek acks on the frame grid, jobs with scripted progress/cancel, failure injection, call log, a fake texture placeholder. test/contract/engine_contract.dart: reusable contract kit (exported from lib/testing.dart) checking clock seq rules, exact-seek ack, patch revision semantics, transient non-persistence, job cancel semantics, export reattach.
 - **Acceptance criteria and tests:** package analyzes clean; FakeEditorEngine passes the contract kit; dependency rules hold (INT-01 test); every public type has dartdoc linking ARCH sections.
 
-#### ENG-01 · Engine plugin: Pigeon surface definitions and generated code, MobileEditorEngine, event router, error mapper
+#### ENG-01 · Engine plugin: Pigeon surface definitions and generated code, MobileRenderEngine, event router, error mapper
 
 - **Milestone:** M0 · **Area:** Engine (Dart)
 - **Depends on:** API-01, INT-01
 - **Owns:**
-  - `packages/dovo_editor_engine/pubspec.yaml`
-  - `packages/dovo_editor_engine/pigeons/engine_api.dart`
-  - `packages/dovo_editor_engine/lib/dovo_editor_engine.dart`
-  - `packages/dovo_editor_engine/lib/src/mobile_editor_engine.dart`
-  - `packages/dovo_editor_engine/lib/src/event_router.dart`
-  - `packages/dovo_editor_engine/lib/src/error_mapper.dart`
-  - `packages/dovo_editor_engine/lib/src/pigeon/`
-  - `packages/dovo_editor_engine/ios/Classes/Pigeon/`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/pigeon/`
-  - `packages/dovo_editor_engine/test/glue/`
-- **Spec:** (Split from the former ENG-01 by the review, D-42.) Flutter plugin package (ios, android; desktop not declared) per ARCH §4.4 and §12.6. pigeons/engine_api.dart with pigeon ^29.0.0 (EngineHostApi, PreviewHostApi, JobsHostApi, ExportHostApi incl. `start(..., whenDetached)`, `resume`, `consumeJobRecord`, RecorderHostApi, PlatformHostApi, EngineEventsApi @EventChannelApi multiplexed stream; capabilities message with tier minimal, maxVisualSequences, maxTextureSize) with generated Dart/Swift/Kotlin committed. MobileEditorEngine implements EditorEngine over Pigeon; error_mapper maps FlutterError codes to EngineFailure (unknown -> internal; never a raw PlatformException); event_router demultiplexes EngineEventMsg by sessionId/jobId with native rate limits (clock <= 10 Hz, progress <= 4 Hz, levels 20 Hz). D-33 skeleton: Dart placeholders for mobile_preview_session/mobile_jobs/mobile_recorder/mobile_platform_services/mobile_media_access/mobile_export, and **minimal native placeholders** so the plugin builds from M0: `ios/dovo_editor_engine.podspec`, `ios/Classes/DovoEditorEnginePlugin.swift`, `android/build.gradle.kts`, `android/src/main/AndroidManifest.xml` and `DovoEditorEnginePlugin.kt` (headers `OWNER: ENG-07` / `OWNER: ENG-08`; the plugin registers no host API, so every call fails with notSupportedOnDevice). The Pigeon surface may still change until ENG-06 freezes it after the spikes.
+  - `packages/dovo_render/pubspec.yaml`
+  - `packages/dovo_render/pigeons/engine_api.dart`
+  - `packages/dovo_render/lib/bridge.dart`
+  - `packages/dovo_render/lib/src/bridge/mobile_render_engine.dart`
+  - `packages/dovo_render/lib/src/bridge/event_router.dart`
+  - `packages/dovo_render/lib/src/bridge/error_mapper.dart`
+  - `packages/dovo_render/lib/src/bridge/pigeon/`
+  - `packages/dovo_render/ios/Classes/Glue/`
+  - `packages/dovo_render/android/src/main/kotlin/com/vecvel/dovo/render/pigeon/`
+  - `packages/dovo_render/test/bridge/glue/`
+- **Spec:** (Split from the former ENG-01 by the review, D-42.) Flutter plugin package (ios, android; desktop not declared) per ARCH §4.4 and §12.6. pigeons/engine_api.dart with pigeon ^29.0.0 (EngineHostApi, PreviewHostApi, JobsHostApi, ExportHostApi incl. `start(..., whenDetached)`, `resume`, `consumeJobRecord`, RecorderHostApi, PlatformHostApi, EngineEventsApi @EventChannelApi multiplexed stream; capabilities message with tier minimal, maxVisualSequences, maxTextureSize) with generated Dart/Swift/Kotlin committed. MobileRenderEngine implements EditorEngine over Pigeon; error_mapper maps FlutterError codes to EngineFailure (unknown -> internal; never a raw PlatformException); event_router demultiplexes EngineEventMsg by sessionId/jobId with native rate limits (clock <= 10 Hz, progress <= 4 Hz, levels 20 Hz). D-33 skeleton: Dart placeholders for mobile_preview_session/mobile_jobs/mobile_recorder/mobile_platform_services/mobile_media_access/mobile_export, and **minimal native placeholders** so the plugin builds from M0: `ios/dovo_render.podspec`, `ios/Classes/DovoRenderPlugin.swift`, `android/build.gradle.kts`, `android/src/main/AndroidManifest.xml` and `DovoRenderPlugin.kt` (headers `OWNER: ENG-07` / `OWNER: ENG-08`; the plugin registers no host API, so every call fails with notSupportedOnDevice). The Pigeon surface may still change until ENG-06 freezes it after the spikes.
 - **Acceptance criteria and tests:** Dart tests with mocked channels: every EngineErrorCode maps; events demultiplexed and throttled; resumable and completedWhileDetached job records decode; Pigeon regeneration produces no diff; package and placeholders analyze clean.
 
 #### ENG-05 · Test media fixtures and frame barcode readers
@@ -412,12 +412,12 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M0 · **Area:** Engine (Dart)
 - **Depends on:** ENG-01
 - **Owns:**
-  - `packages/dovo_editor_engine/tool/make_fixtures.swift`
-  - `packages/dovo_editor_engine/test_fixtures/media/`
-  - `packages/dovo_editor_engine/lib/src/testing/frame_barcode.dart`
-  - `packages/dovo_editor_engine/example/ios/RunnerTests/Support/FrameBarcode.swift`
-  - `packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/support/FrameBarcode.kt`
-  - `packages/dovo_editor_engine/android/src/test/kotlin/com/vecvel/dovo/editor/engine/support/`
+  - `packages/dovo_render/tool/make_fixtures.swift`
+  - `packages/dovo_render/test_fixtures/media/`
+  - `packages/dovo_render/lib/src/bridge/testing/frame_barcode.dart`
+  - `packages/dovo_render/example/ios/RunnerTests/Support/FrameBarcode.swift`
+  - `packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/support/FrameBarcode.kt`
+  - `packages/dovo_media_engine/android/src/test/kotlin/com/vecvel/dovo/engine/render/support/`
 - **Spec:** tool/make_fixtures.swift (macOS, AVAssetWriter + Core Graphics) generates small fixtures into test_fixtures/media/ (total <= 30 MB, committed): frame_counter_1080p30.mp4 (8 s, per-frame barcode + digits), frame_counter_720p25.mp4 and _24 / _48 / _60 variants, clap_flash_av.mp4 (flash frame + click at known times, AAC with edit list and priming), vfr_720p.mp4, hlg_10bit_720p.mov (HEVC Main10 HLG), rotated_90.mov, speech_10s.m4a (synthesized or CC0 speech; licence recorded), surround_5_1.m4a with a centre-only tone, **mono tone fixtures tone_440hz.wav and tone_1khz.wav (10 s, −12 dBFS) and tone_under_video.mp4 (frame_counter video + 1 kHz tone)** for QA-11's pitch and mix checks, still_4k.jpg, alpha.png, mono/stereo WAV. AVFoundation cannot write Matroska or WebM, so **sample_h264_aac.mkv and sample_vp9_opus.webm are small CC0/public-domain files committed with their source URL and licence in the README** (used for iOS refusal paths and Android 'editable when decoders exist'). README with the generation command and, per file, its semantic description (stream layout, durations, barcode ranges). Barcode readers: Dart (decode frame index from an RGBA buffer, used by integration tests via debugCaptureFrame), Swift and Kotlin equivalents for native tests (loading through the example host is verified by ENG-09).
 - **Acceptance criteria and tests:** regeneration is **semantically equivalent** (V-U6: same barcodes per frame, durations ±1 frame, stream layout, tone frequency ±1 Hz), not byte-identical, because hardware encoders and synthesized speech change across OS updates; the Dart reader decodes all 240 frames of frame_counter_1080p30 from frames extracted on the dev Mac and the Kotlin reader does the same from PNG frames in a JVM unit test; the MKV/WebM files probe with the expected streams.
 
@@ -426,13 +426,13 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M0 · **Area:** Engine (Dart)
 - **Depends on:** ENG-01, ENG-05
 - **Owns:**
-  - `packages/dovo_editor_engine/example/pubspec.yaml`
-  - `packages/dovo_editor_engine/example/lib/`
-  - `packages/dovo_editor_engine/example/ios/Runner/`
-  - `packages/dovo_editor_engine/example/ios/Runner.xcodeproj/`
-  - `packages/dovo_editor_engine/example/ios/Podfile`
-  - `packages/dovo_editor_engine/example/android/`
-  - `packages/dovo_editor_engine/example/integration_test/engine_smoke_test.dart`
+  - `packages/dovo_render/example/pubspec.yaml`
+  - `packages/dovo_render/example/lib/`
+  - `packages/dovo_render/example/ios/Runner/`
+  - `packages/dovo_render/example/ios/Runner.xcodeproj/`
+  - `packages/dovo_render/example/ios/Podfile`
+  - `packages/dovo_render/example/android/`
+  - `packages/dovo_render/example/integration_test/engine_smoke_test.dart`
   - `scripts/ci/editor/android_unit.sh`
   - `scripts/ci/editor/android_emulator.sh`
   - `scripts/ci/editor/ios.sh`
@@ -445,16 +445,16 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M0 · **Area:** iOS native
 - **Depends on:** ENG-09
 - **Owns:**
-  - `packages/dovo_editor_engine/ios/dovo_editor_engine.podspec`
-  - `packages/dovo_editor_engine/ios/Resources/PrivacyInfo.xcprivacy`
-  - `packages/dovo_editor_engine/ios/Classes/DovoEditorEnginePlugin.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Glue/`
-  - `packages/dovo_editor_engine/ios/Classes/Core/EngineContext.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Core/ErrorCodes.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Core/EventHub.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Core/Log.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Core/Paths.swift`
-  - `packages/dovo_editor_engine/example/ios/RunnerTests/Glue/`
+  - `packages/dovo_render/ios/dovo_render.podspec`
+  - `packages/dovo_render/ios/Resources/PrivacyInfo.xcprivacy`
+  - `packages/dovo_render/ios/Classes/Glue/DovoRenderPlugin.swift`
+  - `packages/dovo_render/ios/Classes/Glue/`
+  - `packages/dovo_media_engine/apple/Render/Core/EngineContext.swift`
+  - `packages/dovo_media_engine/apple/Render/Core/ErrorCodes.swift`
+  - `packages/dovo_media_engine/apple/Render/Core/EventHub.swift`
+  - `packages/dovo_media_engine/apple/Render/Core/Log.swift`
+  - `packages/dovo_media_engine/apple/Render/Core/Paths.swift`
+  - `packages/dovo_render/example/ios/RunnerTests/Glue/`
 - **Spec:** (Split from the former ENG-01, D-42.) Thin Swift glue for every host API of ARCH §12.6 against ENG-01's generated Pigeon code: validate arguments, hop to engine queues, delegate to service protocols, reply asynchronously, never block. D-33 skeleton: placeholder classes for every iOS service file of ARCH §4.4 (IOS-02..IOS-18, incl. Media/{SegmentedWriter,SegmentConcat,SegmentCheckpoint}, Core/JobInterruption and Audio/{GainTap,TapEnvelope}) returning notSupportedOnDevice. Core: EngineContext, ErrorCodes, EventHub, Log (no paths), Paths (Dart-supplied roots only). podspec: platform :ios '15.0', Swift, source_files Classes/**, `OTHER_CFLAGS` with `-Werror=unguarded-availability-new` (Swift already rejects unguarded newer APIs), resource bundle with PrivacyInfo.xcprivacy (FileTimestamp C617.1, DiskSpace E174.1, SystemBootTime 35F9.1); no bundled media resources (the spacer is generated at runtime by IOS-08).
 - **Acceptance criteria and tests:** `pod lib lint` (static, iOS 15) passes; capabilities() round-trips on the iOS simulator through the example host (placeholder capabilities: supported false); glue tests in RunnerTests/Glue green (argument validation, error code mapping, queue hops); V-N8 recorded.
 
@@ -463,18 +463,18 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M0 · **Area:** Android native
 - **Depends on:** ENG-09
 - **Owns:**
-  - `packages/dovo_editor_engine/android/build.gradle.kts`
-  - `packages/dovo_editor_engine/android/lint.xml`
-  - `packages/dovo_editor_engine/android/src/main/AndroidManifest.xml`
-  - `packages/dovo_editor_engine/android/src/main/res/xml/dovo_editor_file_paths.xml`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/DovoEditorEnginePlugin.kt`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/glue/`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/core/EngineContext.kt`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/core/ErrorCodes.kt`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/core/EventHub.kt`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/core/EngineThreads.kt`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/core/Paths.kt`
-  - `packages/dovo_editor_engine/android/src/test/kotlin/com/vecvel/dovo/editor/engine/glue/`
+  - `packages/dovo_render/android/build.gradle.kts`
+  - `packages/dovo_render/android/lint.xml`
+  - `packages/dovo_render/android/src/main/AndroidManifest.xml`
+  - `packages/dovo_media_engine/android/src/main/res/xml/dovo_editor_file_paths.xml`
+  - `packages/dovo_render/android/src/main/kotlin/com/vecvel/dovo/render/DovoRenderPlugin.kt`
+  - `packages/dovo_render/android/src/main/kotlin/com/vecvel/dovo/render/glue/`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/core/EngineContext.kt`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/core/ErrorCodes.kt`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/core/EventHub.kt`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/core/EngineThreads.kt`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/core/Paths.kt`
+  - `packages/dovo_render/android/src/test/kotlin/com/vecvel/dovo/render/glue/`
 - **Spec:** (Split from the former ENG-01, D-42.) Thin Kotlin glue for every host API against ENG-01's generated Pigeon code. D-33 skeleton: placeholder classes for every Android service file of ARCH §4.4 (AND-02..AND-17, incl. preview/{PausedFrameRenderer,LayerCompositorGl,StructuralDebouncer} and the empty preview/fallback/ package) returning notSupportedOnDevice. Core: EngineContext, ErrorCodes, EventHub, EngineThreads (dovo-preview, dovo-gl, dovo-export, dovo-jobs, dovo-io), Paths. build.gradle.kts: minSdk 24, Media3 1.11.1 (transformer, effect, exoplayer, common, inspector, inspector-frame, muxer), concurrent-futures, activity (V-N14); lint.xml makes `UnstableApi` and `ExperimentalApi` opt-in-required errors so every Media3 file carries `@OptIn(UnstableApi::class, ExperimentalApi::class)`. Plugin manifest per ARCH §20.4 (RECORD_AUDIO, POST_NOTIFICATIONS, FOREGROUND_SERVICE_MEDIA_PROCESSING, FOREGROUND_SERVICE_DATA_SYNC, WRITE_EXTERNAL_STORAGE maxSdk 28, ExportService mediaProcessing|dataSync, FileProvider ${applicationId}.dovo.editor.files, Photo Picker backport ModuleDependencies entry).
 - **Acceptance criteria and tests:** capabilities() round-trips on an Android emulator through the example host; glue JVM tests green; lint fails on a negative fixture missing the opt-in; V-N14 recorded; manifest merge of the example app clean.
 
@@ -554,7 +554,7 @@ A valid execution order: any prefix of this list has all its dependencies satisf
   - `packages/dovo_editor/test/support/`
   - `packages/dovo_editor/test/architecture/`
   - `packages/dovo_editor/test/app/availability/`
-- **Spec:** Create packages/dovo_editor (no go_router dependency: screens take navigation callbacks supplied by the app router; deps: flutter, flutter_riverpod 2, dovo_editor_core, dovo_editor_engine_api, dovo_transcription, dovo_editor_fonts, dovo_ui_kit, dovo_data, dovo_platform, dovo_domain, dovo_features (only via chrome/orientation/storage)). editor_availability: EditorAvailability.platform (synchronous: supported on iOS/Android when DOVO_EDITOR define is true; hidden on desktop, D-17, no teaser state), showsEntryPoints; editorDeviceSupportProvider (async from capabilities). editor_providers: root providers of ARCH §17.3 (overridden by EditorBootstrap) and per-project family declarations; editor_prefs: `editor.` SharedPreferences keys. contracts/: EditorActionId (complete list of ARCH §17.6), ToolId, InspectorRoute. wiring/action_bindings.dart merges the per-feature binding files. debug/: rebuild counters and perf hooks used by QA-04. D-33 skeleton: placeholders (owner header, declared public widget/class names, 'not available yet' UI) for every dovo_editor file listed in ARCH §4.6, every actions/bindings/<feature>_bindings.dart named in BUILD_PLAN, assets/looks/ (README placeholder, folder declared in pubspec) and packages/dovo_editor_fonts/pubspec.yaml (package placeholder owned by UX-30). The pubspec declares every dependency the package needs in this release (incl. dev: flutter_test, integration_test). test/support/: FakeProjectRepository wrapper over core InMemoryProjectRepository (once available; stub until CORE-25), EditorTestHarness (ProviderScope with FakeEditorEngine, fake repo, FakeTranscriptionService), SurfaceMatrix helpers (ARCH §17.9 sizes and text scales, takeException/expectInside/fitsFully), and `expectOwnerUiRules(tester)` (fails when a DovoPressable with a text label has a circular shape, or chrome text resolves to a family other than Figtree; content text inside the preview overlay is exempt). test/architecture/: no-Material-chrome scan of lib/ (ARCH §1.3 list, whole-identifier matching), UserConsent.accepted( call-site restriction (rule 8), pubspec import rule 7.
+- **Spec:** Create packages/dovo_editor (no go_router dependency: screens take navigation callbacks supplied by the app router; deps: flutter, flutter_riverpod 2, dovo_editor_core, dovo_render, dovo_transcription, dovo_editor_fonts, dovo_ui_kit, dovo_data, dovo_platform, dovo_domain, dovo_features (only via chrome/orientation/storage)). editor_availability: EditorAvailability.platform (synchronous: supported on iOS/Android when DOVO_EDITOR define is true; hidden on desktop, D-17, no teaser state), showsEntryPoints; editorDeviceSupportProvider (async from capabilities). editor_providers: root providers of ARCH §17.3 (overridden by EditorBootstrap) and per-project family declarations; editor_prefs: `editor.` SharedPreferences keys. contracts/: EditorActionId (complete list of ARCH §17.6), ToolId, InspectorRoute. wiring/action_bindings.dart merges the per-feature binding files. debug/: rebuild counters and perf hooks used by QA-04. D-33 skeleton: placeholders (owner header, declared public widget/class names, 'not available yet' UI) for every dovo_editor file listed in ARCH §4.6, every actions/bindings/<feature>_bindings.dart named in BUILD_PLAN, assets/looks/ (README placeholder, folder declared in pubspec) and packages/dovo_editor_fonts/pubspec.yaml (package placeholder owned by UX-30). The pubspec declares every dependency the package needs in this release (incl. dev: flutter_test, integration_test). test/support/: FakeProjectRepository wrapper over core InMemoryProjectRepository (once available; stub until CORE-25), EditorTestHarness (ProviderScope with FakeEditorEngine, fake repo, FakeTranscriptionService), SurfaceMatrix helpers (ARCH §17.9 sizes and text scales, takeException/expectInside/fitsFully), and `expectOwnerUiRules(tester)` (fails when a DovoPressable with a text label has a circular shape, or chrome text resolves to a family other than Figtree; content text inside the preview overlay is exempt). test/architecture/: no-Material-chrome scan of lib/ (ARCH §1.3 list, whole-identifier matching), UserConsent.accepted( call-site restriction (rule 8), pubspec import rule 7.
 - **Acceptance criteria and tests:** package and placeholders analyze clean; availability matrix tests (platform × flags; desktop always hidden); architecture tests green and failing on negative fixtures (incl. `TextField` used directly, while `DovoTextField` passes); expectOwnerUiRules fails on a round text button fixture and a non-Figtree chrome fixture; harness boots a placeholder EditorScreen.
 
 #### UX-02 · Orientation owner stack (ScreenOrientationPolicy)
@@ -773,12 +773,12 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M1 · **Area:** Engine (Dart)
 - **Depends on:** API-01, CORE-07, CORE-29
 - **Owns:**
-  - `packages/dovo_editor_engine_api/lib/src/math/`
-  - `packages/dovo_editor_engine_api/lib/src/reference/`
-  - `packages/dovo_editor_engine_api/test_fixtures/vectors/`
-  - `packages/dovo_editor_engine_api/test_fixtures/images/`
-  - `packages/dovo_editor_engine_api/tool/regen_goldens.dart`
-  - `packages/dovo_editor_engine_api/test/reference/`
+  - `packages/dovo_render/lib/src/math/`
+  - `packages/dovo_render/lib/src/reference/`
+  - `packages/dovo_render/test_fixtures/vectors/`
+  - `packages/dovo_render/test_fixtures/images/`
+  - `packages/dovo_render/tool/regen_goldens.dart`
+  - `packages/dovo_render/test/reference/`
 - **Spec:** lib/src/math/: Dart implementation of every ARCH §11.6 stage on straight-alpha gamma-encoded BT.709 values (chroma key + spill, exposure, brightness/contrast, highlights/shadows, saturation, temperature/tint, LUT trilinear over .vlut tables, separable Gaussian blur with σ = blur·0.03·min(W,H) converted by scale, sharpen, vignette, mask SDF (rounded box/ellipse, feather, invert, opacity), placement matrix (must call core geometry), canvas masks, premultiplied source-over, sprite reveal, audio gain interpolation). lib/src/reference/: CPU reference renderer rendering a RenderPlan frame at time t to RGBA (small sizes, used for goldens and parity), and `audio_mix.dart`, the **Dart reference audio mixer** (ARCH §11.6 Audio row: per-sample gain envelopes 0–2, speed maps without pitch processing for analytic cases, downmix, sum, hard clip) used as the oracle by QA-11. test_fixtures/vectors/: JSON vectors for keyframe evaluation, transform M, every render-math row (input pixel -> output pixel), gain envelopes incl. 2.0 (+6.02 dB) and fades/crossfades, mixed audio windows (RMS per 20 ms) for a 3-lane reference project, typewriter reveal, and an 8× scale-keyframed text parity case; test_fixtures/images/: reference PNGs for ~30 plan fixtures × times; tool/regen_goldens.dart regenerates (review required). Joint test: core FrameRate/evaluate/boxAt pass the same vectors.
 - **Acceptance criteria and tests:** vectors and goldens committed; reference renderer deterministic across runs; Swift/Kotlin can load vectors (format documented in test_fixtures/README.md); regen tool produces no diff on a clean tree.
 
@@ -787,16 +787,16 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M1 · **Area:** Engine (Dart)
 - **Depends on:** IOS-01, AND-01, ENG-07, ENG-08
 - **Owns:**
-  - `packages/dovo_editor_engine/ios/dovo_editor_engine.podspec`
-  - `packages/dovo_editor_engine/android/build.gradle.kts`
-  - `packages/dovo_editor_engine/android/lint.xml`
-  - `packages/dovo_editor_engine/pigeons/engine_api.dart`
-  - `packages/dovo_editor_engine/lib/src/pigeon/`
-  - `packages/dovo_editor_engine/ios/Classes/Pigeon/`
-  - `packages/dovo_editor_engine/ios/Classes/Glue/`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/pigeon/`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/glue/`
-  - `packages/dovo_editor_engine/lib/src/mobile_editor_engine.dart`
+  - `packages/dovo_render/ios/dovo_render.podspec`
+  - `packages/dovo_render/android/build.gradle.kts`
+  - `packages/dovo_render/android/lint.xml`
+  - `packages/dovo_render/pigeons/engine_api.dart`
+  - `packages/dovo_render/lib/src/bridge/pigeon/`
+  - `packages/dovo_render/ios/Classes/Glue/`
+  - `packages/dovo_render/ios/Classes/Glue/`
+  - `packages/dovo_render/android/src/main/kotlin/com/vecvel/dovo/render/pigeon/`
+  - `packages/dovo_render/android/src/main/kotlin/com/vecvel/dovo/render/glue/`
+  - `packages/dovo_render/lib/src/bridge/mobile_render_engine.dart`
   - `packages/dovo_editor_core/test/fixtures/vectors/frame_grid.json` (the `androidSeekMsRounding` field only)
   - `docs/v1.1/editor/ARCHITECTURE.md`
 - **Spec:** [INTEGRATION] Runs only after **both extended spikes have reported** (D-42). Applies the IOS-01 and AND-01 results to files owned by ENG-01/ENG-07/ENG-08, then freezes them: podspec build settings for the precompiled Metal CI kernels (-fcikernel metallib build phase or prebuilt metallib, V-N9), any extra frameworks; build.gradle.kts/lint.xml dependency and opt-in changes; Pigeon message amendments the spikes proved necessary (with regenerated code and glue/placeholder updates); writes AND-01's measured `androidSeekMsRounding` into frame_grid.json; records V-N1..V-N6, V-N9..V-N11, V-N15..V-N25 outcomes, the Android go/no-go (R1), the measured Android `maxVisualSequences` tier values (D-14), the iOS background facts (D-22) and the preview A/V latency (§12.7) in ARCHITECTURE §5/§12.5/§13/§14.2/§24.2. On an AND-01 no-go it also activates AND-16 (ticket status) and blocks M1 exit until the owner signs off its degradations (D-43e). After this ticket the Pigeon surface is frozen; later changes need a new lead-approved [INTEGRATION] ticket.
@@ -1007,9 +1007,9 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M2 · **Area:** Engine (Dart)
 - **Depends on:** API-01, CORE-32
 - **Owns:**
-  - `packages/dovo_editor_engine_api/lib/src/plan_sync.dart`
-  - `packages/dovo_editor_engine_api/lib/src/plan_transport.dart`
-  - `packages/dovo_editor_engine_api/test/plan_sync/`
+  - `packages/dovo_render/lib/src/plan_sync.dart`
+  - `packages/dovo_render/lib/src/plan_transport.dart`
+  - `packages/dovo_render/test/plan_sync/`
 - **Spec:** plan_transport.dart: encode RenderPlan/RenderPlanPatch/PlanTransient to UTF-8 JSON bytes (Isolate.run above a size threshold) and decode acks. plan_sync.dart: PlanSync(PreviewSession session, {required Future<RenderPlan> Function(EditProject) compile}) with schedule(project) — at most one compile in flight, latest wins, compile -> diffPlans against the last acknowledged plan -> applyPatch; on EngineFailure(planOutOfSync) sends setPlan(full) once, a second failure -> PreviewFailed event; dropTransientsFor(item) when a commit lands; sendTransient(item, PlanTransient) coalesced to <= 60 Hz and dropped when the item's last committed change was structural; exposes Stream<PlanSyncStatus> (idle, compiling, applying, failed) and lastAck (rev, structural, applyMs) for the UI and QA timing.
 - **Acceptance criteria and tests:** tests with FakeEditorEngine: coalescing (100 schedules -> <= 2 compiles), out-of-sync retry path, double failure surfaces PreviewFailed, transient rate limiting, revision ordering never regresses after undo (session stamps).
 
@@ -1018,9 +1018,9 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M2 · **Area:** Engine (Dart)
 - **Depends on:** API-01, CORE-07, CORE-31
 - **Owns:**
-  - `packages/dovo_editor_engine_api/lib/src/render_prep/`
-  - `packages/dovo_editor_engine_api/test/render_prep/`
-  - `packages/dovo_editor_engine_api/test_fixtures/sprites/`
+  - `packages/dovo_render/lib/src/render_prep/`
+  - `packages/dovo_render/test/render_prep/`
+  - `packages/dovo_render/test_fixtures/sprites/`
 - **Spec:** ARCH §10.3, D-05, D-06. TextLayoutEngine: lays out TextLayoutSpec/cue specs with ui.Paragraph (font resolved through an injected FontResolver(fontId) -> family, unknown -> Figtree), returns glyph boxes and line metrics; the same engine drives the preview overlay (UX-19), manipulation handles and export sprites. TextSpriteRasterizer: renders text with background box, stroke, shadow to premultiplied RGBA at the per-item raster scale from CORE-31 (max animated scale, clamped to maxTextureSize and 2× the output long side) plus the u16 glyph-order map for typewriter (grapheme clusters). VspriteCodec: 'VSPR' v1 encode/decode (zlib in Isolate.run). SpritePrepass: run(List<SpriteRequest>, cacheDir) rasterizes missing sprites in <= 4 ms UI-thread slices, writes <cache>/dovo/editor/sprites/<key>.vsprite, reports progress, returns SpriteManifest; content-addressed reuse.
 - **Acceptance criteria and tests:** glyph boxes equal ui.Paragraph boxes; RTL, CJK and emoji fixtures render with system fallback (V-A11: document Figtree coverage and fallback); reveal map correct for grapheme clusters; codec round-trip; per-slice UI time <= 4 ms; V-D7: 1,000 cues prepared <= 8 s on a mid device (measured in QA-04; host benchmark here).
 
@@ -1029,24 +1029,24 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M2 · **Area:** Engine (Dart)
 - **Depends on:** ENG-06
 - **Owns:**
-  - `packages/dovo_editor_engine/lib/src/mobile_jobs.dart`
-  - `packages/dovo_editor_engine/lib/src/mobile_recorder.dart`
-  - `packages/dovo_editor_engine/lib/src/mobile_platform_services.dart`
-  - `packages/dovo_editor_engine/lib/src/mobile_media_access.dart`
-  - `packages/dovo_editor_engine/test/services/`
-- **Spec:** Dart implementations behind MobileEditorEngine: ThumbnailSource (requestId, priority, cancel, <= 8 tiles in flight), WaveformSource and MediaJobs (startJob/cancel/setPriority, progress from events, typed results incl. extractSpeechAudio), VoiceRecorder/RecordingSession (levels, interruptions), MediaPicker, FileHandoff, MediaAccess (core MediaAccessPort: resolve, stat, quickHash, persist, release, excludeFromBackup — refused with OwnershipViolation for paths outside the editor roots, D-44 —, remainingGrantBudget; requestNotificationPermission), BackgroundWorkGuard leases (acquire/update/release, progress forwarding), ExternalDropTarget (drops stream with logical positions), freeBytes, trimCaches, signals (memoryWarning, thermal). All failures through error_mapper.
-- **Acceptance criteria and tests:** mocked-channel tests for each service incl. cancel races, job result typing, lease lifecycle, excludeFromBackup refusing a Documents path; FakeEditorEngine contract kit passes against MobileEditorEngine with mocked channels where applicable.
+  - `packages/dovo_render/lib/src/bridge/mobile_jobs.dart`
+  - `packages/dovo_render/lib/src/bridge/mobile_recorder.dart`
+  - `packages/dovo_render/lib/src/bridge/mobile_platform_services.dart`
+  - `packages/dovo_render/lib/src/bridge/mobile_media_access.dart`
+  - `packages/dovo_render/test/bridge/services/`
+- **Spec:** Dart implementations behind MobileRenderEngine: ThumbnailSource (requestId, priority, cancel, <= 8 tiles in flight), WaveformSource and MediaJobs (startJob/cancel/setPriority, progress from events, typed results incl. extractSpeechAudio), VoiceRecorder/RecordingSession (levels, interruptions), MediaPicker, FileHandoff, MediaAccess (core MediaAccessPort: resolve, stat, quickHash, persist, release, excludeFromBackup — refused with OwnershipViolation for paths outside the editor roots, D-44 —, remainingGrantBudget; requestNotificationPermission), BackgroundWorkGuard leases (acquire/update/release, progress forwarding), ExternalDropTarget (drops stream with logical positions), freeBytes, trimCaches, signals (memoryWarning, thermal). All failures through error_mapper.
+- **Acceptance criteria and tests:** mocked-channel tests for each service incl. cancel races, job result typing, lease lifecycle, excludeFromBackup refusing a Documents path; FakeEditorEngine contract kit passes against MobileRenderEngine with mocked channels where applicable.
 
 #### IOS-02 · iOS probe, compatibility, device profile, capabilities
 
 - **Milestone:** M2 · **Area:** iOS native
 - **Depends on:** ENG-06, ENG-05
 - **Owns:**
-  - `packages/dovo_editor_engine/ios/Classes/Media/Probe.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Media/Compatibility.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Core/DeviceProfile.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Core/Capabilities.swift`
-  - `packages/dovo_editor_engine/example/ios/RunnerTests/Probe/`
+  - `packages/dovo_media_engine/apple/Render/Media/Probe.swift`
+  - `packages/dovo_media_engine/apple/Render/Media/Compatibility.swift`
+  - `packages/dovo_media_engine/apple/Render/Core/DeviceProfile.swift`
+  - `packages/dovo_media_engine/apple/Render/Core/Capabilities.swift`
+  - `packages/dovo_render/example/ios/RunnerTests/Probe/`
 - **Spec:** ARCH §15 row 'Probe / compatibility' and §12.5. Probe via AVURLAsset async loads (duration, tracks, isPlayable, isComposable, hasProtectedContent), format descriptions (codec, bit depth, transfer -> ColorTransfer, nominal fps + VFR detection), preferredTransform -> rotation and display size, audio streams/channels/sample rate, size; compatibility(uri) <= 300 ms: Dart-side container sniff happens first (UX), natively MKV/WebM/AVI -> NotEditable('container_unsupported_ios'), protected/non-composable -> NotEditable with codes. DeviceProfile: RAM, chip family, tier table (minimal < 3 GB: A9–A11 iPhone 6s/7/8/SE 1st gen, D-40; low 3 GB: iPhone X/SE 2; mid 4-6 GB; high >= 8 GB or A15+ with 6 GB), thermal state, low-power mode. Capabilities: H.264/HEVC hardware probe — under `#available(iOS 17.4, *)` with kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder / kVTCompressionPropertyKey_UsingHardwareAcceleratedVideoEncoder at target sizes; below 17.4 device encoders count as hardware and HEVC is detected with AVOutputSettingsAssistant(preset: .hevc1920x1080) != nil plus a VTCompressionSession create and one-frame test encode at the target size (simulator: software H.264 only) —, movContainer true, maxExportSize/maxFpsByHeight by tier (minimal: 1080p H.264), maxConcurrentVideoLayers 2/3/4/6, maxVisualSequences 16, maxTextureSize 16384, maxPreviewLongSide 640/960/1280/1920, proxiesRecommended forced on minimal, lowMemoryDevice on minimal, backgroundKind honestly per device (`continued` only on iPad iOS 26+ when `BGTaskScheduler.shared.supportedResources.contains(.gpu)` and the entitlement is present; `paused` on every iPhone, D-22), backgroundGpu, voiceRecording, holdFrame, fpsUpconversion, externalDrop, speeds 0.1/10/4, maxLutSize 65, planVersions [1]; supported requires a Metal device.
 - **Acceptance criteria and tests:** probe fields correct on every ENG-05 fixture (rotation, HDR, VFR, 5.1, MKV and WebM refusal); compatibility <= 300 ms on the simulator; capability values per tier table unit-tested with injected profiles incl. minimal and an iPhone on iOS 26 (paused) vs an iPad with GPU (continued); the pre-17.4 HEVC path runs on the iPhone 8 (iOS 16.7) lab device; the target compiles without availability warnings at 15.0.
 
@@ -1055,11 +1055,11 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M2 · **Area:** iOS native
 - **Depends on:** ENG-06, ENG-05
 - **Owns:**
-  - `packages/dovo_editor_engine/ios/Classes/Media/SegmentedWriter.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Media/SegmentConcat.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Media/SegmentCheckpoint.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Core/JobInterruption.swift`
-  - `packages/dovo_editor_engine/example/ios/RunnerTests/Segments/`
+  - `packages/dovo_media_engine/apple/Render/Media/SegmentedWriter.swift`
+  - `packages/dovo_media_engine/apple/Render/Media/SegmentConcat.swift`
+  - `packages/dovo_media_engine/apple/Render/Media/SegmentCheckpoint.swift`
+  - `packages/dovo_media_engine/apple/Render/Core/JobInterruption.swift`
+  - `packages/dovo_render/example/ios/RunnerTests/Segments/`
 - **Spec:** D-22 and ARCH §14.2 (review issue 4): AVAssetWriter loses its encoder in the background and cannot resume, so every long reader/writer job is segment-resumable. SegmentedWriter: closed-GOP video segments of N seconds of output (default 10 s; each its own AVAssetWriter file starting with an IDR, identical encoder settings), an optional whole-duration audio file, atomic SegmentCheckpoint after each finished segment (job kind, input hash, encode settings, completed segments with durations), resume from the next segment start (callers re-create their reader with `timeRange`). SegmentConcat: passthrough (AVAssetReader with nil output settings per segment → one AVAssetWriter input with the first segment's format description as sourceFormatHint; SPS/PPS equality asserted, otherwise the mismatching segment is re-encoded), audio muxed passthrough, each segment deleted after it is appended (peak disk ≈ output + one segment). JobInterruption: observes didEnterBackground/willEnterForeground; on background it stops registered jobs immediately (in-progress segment discarded), keeps checkpoints and reports interruption; on foreground it re-queues them; on a cold start it exposes resumable checkpoints (used by IOS-13's `activeJobs()` → resumable).
 - **Acceptance criteria and tests:** a segmented H.264 export of frame_counter interrupted at random points (simulated by failing the writer with AVFoundationErrorDomain −11847) resumes and concatenates to a file whose barcodes, frame count and PTS equal an uninterrupted export; concat output passes the §14.4 container checks; peak disk measured; checkpoint survives process kill; SPS/PPS mismatch path tested.
 
@@ -1068,9 +1068,9 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M2 · **Area:** iOS native
 - **Depends on:** IOS-02
 - **Owns:**
-  - `packages/dovo_editor_engine/ios/Classes/Media/ThumbnailService.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Media/DiskCache.swift`
-  - `packages/dovo_editor_engine/example/ios/RunnerTests/Thumbnails/`
+  - `packages/dovo_media_engine/apple/Render/Media/ThumbnailService.swift`
+  - `packages/dovo_media_engine/apple/Render/Media/DiskCache.swift`
+  - `packages/dovo_render/example/ios/RunnerTests/Thumbnails/`
 - **Spec:** ThumbnailService: JPEG strips of framesPerTile (8) frames at heightPx for (media|proxy, intervalMs, tileIndex) via AVAssetImageGenerator (appliesPreferredTrackTransform, tolerance per interval, dynamicRangePolicy .forceSDR on iOS 18+), ImageIO JPEG q 0.7; priorities (visible > prefetch), cancellation by requestId, <= 8 concurrent. DiskCache: generic LRU-by-access-time cache under <cache>/dovo/editor/{thumbs,waves,...} keyed by quickHash + params, size caps (thumbs 300 MB, waves 64 MB, sprites 400 MB), pinning of files used by an open session, trim(level) and clear (refused while a session/job is active), wipe of work/ at launch except files of active or resumable jobs and outputs of unconsumed completedWhileDetached records (7-day expiry), with work/picks and work/drops older than 24 h removed (ARCH §15).
 - **Acceptance criteria and tests:** tile shape and frame times correct on frame_counter (barcodes); cache hit <= 20 ms; cancel stops work; LRU cap enforced; miss <= 400 ms on the low-tier device (recorded in QA-04).
 
@@ -1079,10 +1079,10 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M2 · **Area:** iOS native
 - **Depends on:** IOS-02
 - **Owns:**
-  - `packages/dovo_editor_engine/ios/Classes/Media/PcmReader.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Media/WaveformService.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Media/SpeechAudioExtractor.swift`
-  - `packages/dovo_editor_engine/example/ios/RunnerTests/Audio/`
+  - `packages/dovo_media_engine/apple/Render/Media/PcmReader.swift`
+  - `packages/dovo_media_engine/apple/Render/Media/WaveformService.swift`
+  - `packages/dovo_media_engine/apple/Render/Media/SpeechAudioExtractor.swift`
+  - `packages/dovo_render/example/ios/RunnerTests/Audio/`
 - **Spec:** PcmReader: AVAssetReader LPCM Float32 with a sample-accurate timeRange (edit lists and AAC priming honoured). WaveformService: `.dvpk` int8 min/max at 200 pairs/s per audio stream, cached in DiskCache waves/. SpeechAudioExtractor (ai.md §7.2, D-28 port implemented natively): 16 kHz s16 mono WAV for a source range, fixed downmix (mono copy; stereo 0.5/0.5; 5.1 -> 0.5·C + 0.25·(L+R) + 0.125·(Ls+Rs), LFE dropped) + AVAudioConverter (.high), written to the Dart-supplied path; cancel deletes partial output; unsupported codecs -> unsupportedMedia.
 - **Acceptance criteria and tests:** peaks match reference peaks; waveform >= 20× realtime on the low tier; WAV header valid, exactly 16 kHz mono s16, duration = range ± 1 ms; clap_flash fixture click within ±20 ms (V-A6); 5.1 centre kept; throughput >= 60× realtime mid.
 
@@ -1091,10 +1091,10 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M2 · **Area:** iOS native
 - **Depends on:** IOS-02, IOS-17
 - **Owns:**
-  - `packages/dovo_editor_engine/ios/Classes/Core/JobRegistry.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Media/ProxyJob.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Media/ProxyRegistry.swift`
-  - `packages/dovo_editor_engine/example/ios/RunnerTests/Proxy/`
+  - `packages/dovo_media_engine/apple/Render/Core/JobRegistry.swift`
+  - `packages/dovo_media_engine/apple/Render/Media/ProxyJob.swift`
+  - `packages/dovo_media_engine/apple/Render/Media/ProxyRegistry.swift`
+  - `packages/dovo_render/example/ios/RunnerTests/Proxy/`
 - **Spec:** JobRegistry: job ids, priorities (interactive > export-blocking > background), concurrency (1 on minimal/low tier, 2 otherwise), pre-emption by export and interactive jobs, progress events <= 4 Hz, cancellation cleaning `.part` outputs, waveform/proxy/reverse/freeze/speechAudio kinds, and IOS-17's JobInterruption semantics (backgrounding stops every reader/writer job, keeps completed segments/chunks and re-queues it on foreground, D-22). ProxyJob: 540p short side H.264 3 Mbps, GOP 10 frames, SDR (HDR tone-mapped), AAC 128k, identical PTS to the source (VFR preserved), reader -> IOS-17 SegmentedWriter -> concat into `.part` + rename into <cache>/dovo/editor/proxies/<quickHash>-540.mp4. ProxyRegistry: status by fingerprint, LRU cap min(4 GB, 10% free).
 - **Acceptance criteria and tests:** proxy PTS equal to source PTS on the VFR fixture (also across a resumed segment boundary); size/GOP verified with AVAsset inspection; pre-emption and cancel tests; HDR source -> SDR proxy; a simulated background interruption mid-proxy resumes from the last segment.
 
@@ -1103,9 +1103,9 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M2 · **Area:** iOS native
 - **Depends on:** IOS-05
 - **Owns:**
-  - `packages/dovo_editor_engine/ios/Classes/Media/FreezeFrameJob.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Preview/SourceFrameCache.swift`
-  - `packages/dovo_editor_engine/example/ios/RunnerTests/Freeze/`
+  - `packages/dovo_media_engine/apple/Render/Media/FreezeFrameJob.swift`
+  - `packages/dovo_media_engine/apple/Render/Preview/SourceFrameCache.swift`
+  - `packages/dovo_render/example/ios/RunnerTests/Freeze/`
 - **Spec:** FreezeFrameJob: PNG of the exact source frame at sourceTime (AVAssetImageGenerator, zero tolerance, preferred transform, SDR) written to the Dart path (projects/<id>/assets/stills/). SourceFrameCache: small LRU of decoded source frames used by showSourceFrame (trim-edge preview), sampleColor (pre-key source, 3×3 average at a normalized source point) and look stills.
 - **Acceptance criteria and tests:** barcode of the still equals the requested frame on frame_counter; PNG at the output path; sampled colour within ±2/255 of the reference; cache bounded by tier memory budget.
 
@@ -1114,8 +1114,8 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M2 · **Area:** iOS native
 - **Depends on:** IOS-05
 - **Owns:**
-  - `packages/dovo_editor_engine/ios/Classes/Media/ReverseJob.swift`
-  - `packages/dovo_editor_engine/example/ios/RunnerTests/Reverse/`
+  - `packages/dovo_media_engine/apple/Render/Media/ReverseJob.swift`
+  - `packages/dovo_render/example/ios/RunnerTests/Reverse/`
 - **Spec:** ARCH §15 'Reverse' (review issue 14): process the range in GOP-aligned chunks (≈ 2 s of source) **from the end**: each chunk is transcoded to an all-intra H.264 intermediate in <cache>/dovo/editor/work/ and read back with AVAssetReaderTrackOutput (supportsRandomAccess = true, reset(forReadingTimeRanges:), 420v output) in reverse frame order — no second copy of the intermediate, and the intermediate never exceeds one chunk — then encoded with mirrored PTS into the Dart-supplied derived/<specHash>.mp4; audio reversed in 64k-frame blocks -> AAC; preflight refuses ranges > 10 min (LimitExceeded('reverseRange')) and checks freeBytes >= 2 × estimated output + one chunk + 64 MB (diskFull); resumes from the last complete chunk after a background interruption (IOS-17 JobInterruption); progress and cancel via JobRegistry.
 - **Acceptance criteria and tests:** barcode strictly decreasing; duration = range ± 1 frame; click positions mirrored ±20 ms; peak work-dir size <= one chunk intermediate + output; peak memory delta <= 90 MB at 4K and <= 40 MB at 1080p (3 decoded 420v frames + codec working sets); preflight refusals tested; cancel removes work files; interruption resume keeps the barcode sequence continuous.
 
@@ -1124,9 +1124,9 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M2 · **Area:** iOS native
 - **Depends on:** ENG-06, API-03
 - **Owns:**
-  - `packages/dovo_editor_engine/ios/Classes/Audio/GainTap.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Audio/TapEnvelope.swift`
-  - `packages/dovo_editor_engine/example/ios/RunnerTests/AudioTap/`
+  - `packages/dovo_media_engine/apple/Render/Audio/GainTap.swift`
+  - `packages/dovo_media_engine/apple/Render/Audio/TapEnvelope.swift`
+  - `packages/dovo_render/example/ios/RunnerTests/AudioTap/`
 - **Spec:** D-37 (review issues 5, 21): MTAudioProcessingTap (`audioTapProcessor` on AVMutableAudioMixInputParameters) that multiplies every sample by the track's gain envelope (plan `gain`, linear, 0–2) evaluated at the composition time of each sample (from the tap's source time range), with an atomically swappable TapEnvelope so gain-only patches never rebuild the item; works in AVPlayerItem.audioMix and AVAssetReaderAudioMixOutput.audioMix; setVolumeRamp is not used. Ramp-seam option: when QA-11's click test (or this ticket's) shows discontinuities at speed-ramp segment seams, CompositionBuilder (IOS-08) alternates ramp segments across two audio tracks and this tap applies 5 ms equal-power crossfades at each seam (API: `TapEnvelope.withSeamCrossfades(seams)`).
 - **Acceptance criteria and tests:** gain vectors from API-03 reproduced sample-exactly on rendered PCM (±0.01 dB); 200% vs 100% on tone_1khz measures +6.02 ± 0.1 dB in both AVPlayer (offline render via AVAudioEngine manual rendering of the player item or reader output) and AVAssetReaderAudioMixOutput (V-N21); envelope swap is glitch-free (no sample discontinuity > −60 dBFS); fades and volume keyframes match the Dart reference mixer within ±0.5 dB per 20 ms window; ramp-seam click test on a 7-point ramp with keep-pitch: no seam transient > −40 dBFS above the tone envelope (or the crossfade option enabled and passing).
 
@@ -1135,12 +1135,12 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M2 · **Area:** Android native
 - **Depends on:** ENG-06, ENG-05
 - **Owns:**
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/media/Probe.kt`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/media/Compatibility.kt`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/core/DeviceProfile.kt`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/core/Capabilities.kt`
-  - `packages/dovo_editor_engine/android/src/test/kotlin/com/vecvel/dovo/editor/engine/probe/`
-  - `packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/probe/`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/media/Probe.kt`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/media/Compatibility.kt`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/core/DeviceProfile.kt`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/core/Capabilities.kt`
+  - `packages/dovo_media_engine/android/src/test/kotlin/com/vecvel/dovo/engine/render/probe/`
+  - `packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/probe/`
 - **Spec:** ARCH §15 'Probe / compatibility' and §3.2: MetadataRetriever + MediaExtractorCompat probe (duration, tracks, rotation, display size, nominal fps + VFR flag, codecs/profiles, bit depth, transfer HDR, audio streams/channels/rate, size; content:// and file paths, read-only); compatibility <= 300 ms with decoder availability via MediaCodecList per mime/profile/size (MKV/WebM editable when decoders exist; HDR editable with tone mapping and automatic proxy). DeviceProfile: RAM, isLowRamDevice, SoC, codec max instances, thermal listener (PowerManager.OnThermalStatusChangedListener) -> signals. Capabilities: gate API >= 29, GLES 3.0 EGL context (V-N7) and >= 2 GB RAM, else supported=false with 'android_too_old'/'gles3_missing'/'insufficient_memory'; tiers minimal (< 3 GB or isLowRamDevice, D-40) / low / mid / high; H.264/HEVC encode and hardware flags (isHardwareAccelerated), movContainer false, maxExportSize/maxFpsByHeight by tier (minimal: 1080p H.264), maxConcurrentVideoLayers min(2/3/4/6, codec instances - 1), maxVisualSequences min(3/4/6/8 or the AND-01-measured values, codec instances - 1), maxTextureSize = GL_MAX_TEXTURE_SIZE, maxPreviewLongSide 640/960/1280/1920, proxiesRecommended forced and lowMemoryDevice on minimal, backgroundKind foregroundService, voiceRecording, holdFrame, fpsUpconversion (from AND-01), externalDrop, speeds, maxLutSize 65, planVersions [1].
 - **Acceptance criteria and tests:** probe fields correct on fixtures incl. the ENG-05 MKV and WebM (instrumented); gate unit tests incl. insufficient_memory; tier table tests with injected profiles incl. minimal; GLES 3 check on API 29 emulator; maxTextureSize read on the emulator.
 
@@ -1149,10 +1149,10 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M2 · **Area:** Android native
 - **Depends on:** AND-02
 - **Owns:**
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/media/ThumbnailService.kt`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/media/DiskCache.kt`
-  - `packages/dovo_editor_engine/android/src/test/kotlin/com/vecvel/dovo/editor/engine/thumbs/`
-  - `packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/thumbs/`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/media/ThumbnailService.kt`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/media/DiskCache.kt`
+  - `packages/dovo_media_engine/android/src/test/kotlin/com/vecvel/dovo/engine/render/thumbs/`
+  - `packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/thumbs/`
 - **Spec:** Same contract as IOS-03: JPEG strips of 8 frames via FrameExtractor (media3-inspector-frame) with SeekParameters CLOSEST_SYNC and Presentation.createForHeight GPU downscale, Bitmap.compress(JPEG, 70); priorities, cancel, <= 8 concurrent on dovo-jobs. DiskCache: LRU by access time with the same caps, pinning, trim, clear refused while active, work/ wipe at launch with the same exemptions as IOS-03 (active/resumable jobs, unconsumed completedWhileDetached outputs; picks/drops > 24 h removed).
 - **Acceptance criteria and tests:** tile frames correct on frame_counter (barcodes, sync-frame tolerance documented); cache hit <= 20 ms; cancel; LRU cap; miss <= 400 ms on low tier (QA-04).
 
@@ -1161,11 +1161,11 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M2 · **Area:** Android native
 - **Depends on:** AND-02
 - **Owns:**
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/media/PcmDecoder.kt`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/media/WaveformService.kt`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/media/SpeechAudioExtractor.kt`
-  - `packages/dovo_editor_engine/android/src/test/kotlin/com/vecvel/dovo/editor/engine/audio/`
-  - `packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/audio/`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/media/PcmDecoder.kt`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/media/WaveformService.kt`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/media/SpeechAudioExtractor.kt`
+  - `packages/dovo_media_engine/android/src/test/kotlin/com/vecvel/dovo/engine/render/audio/`
+  - `packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/audio/`
 - **Spec:** PcmDecoder: MediaExtractorCompat + async MediaCodec to float PCM with sample-accurate ranges (MP4 edit lists and AAC priming). WaveformService: `.dvpk` int8 min/max at 200 pairs/s. SpeechAudioExtractor: 16 kHz s16 mono WAV via ChannelMixingAudioProcessor (same coefficients as IOS-04) + SonicAudioProcessor(16 kHz); cancel deletes partial output; unsupported codecs -> unsupportedMedia.
 - **Acceptance criteria and tests:** same ACs as IOS-04 (peaks reference, format, ±1 ms duration, clap ±20 ms incl. edit list/priming V-A6, 5.1 centre kept, >= 60× realtime mid).
 
@@ -1174,11 +1174,11 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M2 · **Area:** Android native
 - **Depends on:** AND-02
 - **Owns:**
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/core/JobRegistry.kt`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/media/ProxyJob.kt`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/media/ProxyRegistry.kt`
-  - `packages/dovo_editor_engine/android/src/test/kotlin/com/vecvel/dovo/editor/engine/proxy/`
-  - `packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/proxy/`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/core/JobRegistry.kt`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/media/ProxyJob.kt`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/media/ProxyRegistry.kt`
+  - `packages/dovo_media_engine/android/src/test/kotlin/com/vecvel/dovo/engine/render/proxy/`
+  - `packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/proxy/`
 - **Spec:** Same contract as IOS-05: priorities, concurrency by tier, pre-emption, progress, cancel. ProxyJob: Transformer + Presentation.createForShortSide(540), H.264 3 Mbps, I-frame interval 0.33 s, SDR (HDR tone-mapped), AAC 128k, same PTS as source, `.part` + rename; paused while exporting.
 - **Acceptance criteria and tests:** proxy PTS equal on VFR fixture; HDR -> SDR; paused during export (test with a fake coordinator); cancel cleans up.
 
@@ -1187,10 +1187,10 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M2 · **Area:** Android native
 - **Depends on:** AND-05
 - **Owns:**
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/media/FreezeFrameJob.kt`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/preview/SourceFrameCache.kt`
-  - `packages/dovo_editor_engine/android/src/test/kotlin/com/vecvel/dovo/editor/engine/freeze/`
-  - `packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/freeze/`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/media/FreezeFrameJob.kt`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/preview/SourceFrameCache.kt`
+  - `packages/dovo_media_engine/android/src/test/kotlin/com/vecvel/dovo/engine/render/freeze/`
+  - `packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/freeze/`
 - **Spec:** Same contract as IOS-06 using FrameExtractor with SeekParameters.EXACT: PNG still at the Dart path; SourceFrameCache for showSourceFrame, sampleColor (pre-key, 3×3 average) and look stills (with LayerLookEffect overrides once AND-09 lands; until then unprocessed frames).
 - **Acceptance criteria and tests:** still barcode equals requested frame; sample within ±2/255; bounded memory.
 
@@ -1199,9 +1199,9 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M2 · **Area:** Android native
 - **Depends on:** AND-05
 - **Owns:**
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/media/ReverseJob.kt`
-  - `packages/dovo_editor_engine/android/src/test/kotlin/com/vecvel/dovo/editor/engine/reverse/`
-  - `packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/reverse/`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/media/ReverseJob.kt`
+  - `packages/dovo_media_engine/android/src/test/kotlin/com/vecvel/dovo/engine/render/reverse/`
+  - `packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/reverse/`
 - **Spec:** Same chunked algorithm and preflight as IOS-07 (GOP-aligned chunks from the end, intermediate never larger than one chunk, range cap 10 min, freeBytes check): Transformer all-intra intermediate per chunk in work/, MediaExtractorCompat + MediaCodec reverse-order feed to an encoder surface with mirrored PTS, audio via PcmDecoder -> WAV -> AAC -> Mp4Muxer; output at the Dart-supplied derived path; bounded memory; progress/cancel.
 - **Acceptance criteria and tests:** barcode strictly decreasing; duration ±1 frame; clicks mirrored ±20 ms; peak work-dir size <= one chunk + output; memory bound as IOS-07; preflight refusals; cancel cleans work/.
 
@@ -1284,7 +1284,7 @@ A valid execution order: any prefix of this list has all its dependencies satisf
   - `lib/router/app_router.dart`
   - `pubspec.yaml`
   - `test/editor_routes_test.dart`
-- **Spec:** [INTEGRATION] EditorBootstrap.create({engine?, roots from dovo_data AppStorage, prefs}) -> provider overrides (engine, FileProjectRepository + FileMediaPoolService wired with engine.access and engine.probe, autosave, GC start after 30 s idle with an export gate, capabilities, prefs); on desktop/no engine returns overrides that keep the editor unavailable. DefaultPlanCompiler implements UX-08's PlanCompilerPort with core compileRenderPlan/PlanMemo in Isolate.run above 300 items and an AssetResolver over the session pool, proxies and availability. Root pubspec: add dovo_editor and dovo_editor_engine path deps and the integration_test dev dependency. lib/main.dart: on iOS/Android construct MobileEditorEngine and merge EditorBootstrap overrides; desktop unchanged. app_router.dart: routes /projects and /editor/:projectId?t= (redirect to / unless EditorAvailability.platform is supported and DOVO_EDITOR; unknown id handled by the screen), explicit /settings/editor child route (not a SettingsDestination value), Home onOpenEditor and Settings onOpenEditorSettings wired only when available; StorageContributor registry override with EditorStorageContributor.
+- **Spec:** [INTEGRATION] EditorBootstrap.create({engine?, roots from dovo_data AppStorage, prefs}) -> provider overrides (engine, FileProjectRepository + FileMediaPoolService wired with engine.access and engine.probe, autosave, GC start after 30 s idle with an export gate, capabilities, prefs); on desktop/no engine returns overrides that keep the editor unavailable. DefaultPlanCompiler implements UX-08's PlanCompilerPort with core compileRenderPlan/PlanMemo in Isolate.run above 300 items and an AssetResolver over the session pool, proxies and availability. Root pubspec: add dovo_editor and dovo_render path deps and the integration_test dev dependency. lib/main.dart: on iOS/Android construct MobileRenderEngine and merge EditorBootstrap overrides; desktop unchanged. app_router.dart: routes /projects and /editor/:projectId?t= (redirect to / unless EditorAvailability.platform is supported and DOVO_EDITOR; unknown id handled by the screen), explicit /settings/editor child route (not a SettingsDestination value), Home onOpenEditor and Settings onOpenEditorSettings wired only when available; StorageContributor registry override with EditorStorageContributor.
 - **Acceptance criteria and tests:** route tests (gates per platform/flag, redirect on desktop, deep link /editor/x shows the empty state); macOS-targeted widget and route test (D-17): no edit button in _HomeHeader, no 'Video editor' settings row, no editor storage contributor, /projects and /editor/* redirect to /; app boots on iOS simulator and Android emulator with DOVO_EDITOR=true and opens Projects from Home; desktop builds (macOS/Windows/Linux CI) unaffected; all existing tests green.
 
 #### CORE-34 · Model fuzzer (commands, history, codec, plan diff)
@@ -1302,8 +1302,8 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M3 · **Area:** Engine (Dart)
 - **Depends on:** ENG-06, API-02
 - **Owns:**
-  - `packages/dovo_editor_engine/lib/src/mobile_preview_session.dart`
-  - `packages/dovo_editor_engine/test/preview/`
+  - `packages/dovo_render/lib/src/bridge/mobile_preview_session.dart`
+  - `packages/dovo_render/test/bridge/preview/`
 - **Spec:** MobilePreviewSession implements PreviewSession over PreviewHostApi: textureId and frameSize, setPlan/applyPatch with plan_transport bytes (isolate encode) and PlanAck, setTransient/clearTransient (fire-and-forget, coalesced to one per frame on the Dart side), play/pause/seek (exact|scrub; <= 1 scrub seek in flight, latest wins), setQuality, setUseProxies, setEditingMode, showSourceFrame, sampleColor, renderLookStills, refresh, debugCaptureFrame, clock stream (seq rules of ARCH §12.2), events (firstFrame, stalled, recovered, degraded, surfaceLost, failed), dispose (idempotent; late events dropped).
 - **Acceptance criteria and tests:** mocked-channel tests: seq handling, scrub coalescing, planOutOfSync surfaced as EngineFailure for PlanSync, dispose during in-flight calls; contract kit passes against mocked channels; real-device behaviour verified by IOS-11/AND-10 example integration tests.
 
@@ -1312,9 +1312,9 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M3 · **Area:** iOS native
 - **Depends on:** ENG-06, CORE-29, CORE-32, API-03, IOS-18
 - **Owns:**
-  - `packages/dovo_editor_engine/ios/Classes/Plan/`
-  - `packages/dovo_editor_engine/ios/Classes/Composition/`
-  - `packages/dovo_editor_engine/example/ios/RunnerTests/Composition/`
+  - `packages/dovo_media_engine/apple/Render/Plan/`
+  - `packages/dovo_media_engine/apple/Render/Composition/`
+  - `packages/dovo_render/example/ios/RunnerTests/Composition/`
 - **Spec:** Implements ARCH §11 (which overrides native.md §4.2: flat lowered layers, no lanes, no transition code) and §13.2 'Composition' and 'Audio'. Plan/: JSONDecoder models for RenderPlan/Patch/Transient v1 (unknown keys ignored), validator mirroring ARCH §11.3, ParamSnapshot (immutable per-layer params incl. evaluated anim channels), patch classification matching test/fixtures/render_plans/classification.json, keyframe evaluation matching API-03 vectors. Composition/: CompositionBuilder on previewControlQueue (one AVURLAsset per media with precise timing, loadTracks; media layers placed on the composition video track named by their `seq` (CORE-36 packing); per map segment insertTimeRange(srcRange shifted +500 µs per D-04, at: CMTime(k0, gridFps)) + scaleTimeRange to CMTime(k1 − k0, gridFps) — grid times are never converted to µs CMTimes (D-35); a 16×16 one-frame spacer generated at runtime with AVAssetWriter into <cache>/dovo/editor/engine/spacer_16x16_v1.mov when missing, scaled across CMTime(0…K, gridFps)), InstructionBuilder (DVInstruction per layer boundary with CMTime(k, gridFps) ranges, bottom -> top, required source track ids, isValid in debug), AVMutableVideoComposition (customVideoCompositorClass, frameDuration 1/fps, BT.709), audio segments interval-coloured × pitch with AVMutableAudioMixInputParameters (.timeDomain for keep-pitch, not .spectral — ARCH §13.2, IOS-01 V-N21 — or .varispeed) and IOS-18's GainTap carrying the gain envelope (no setVolumeRamp, D-37); gain-only patches swap the tap envelope; when IOS-18's ramp-seam option is enabled, ramp segments alternate across two audio tracks; security-scoped bookmark access refcounted per session.
 - **Acceptance criteria and tests:** every contract fixture decodes and re-encodes equal; all fixtures build valid compositions; every grid-aligned edit point, scaled duration and instruction range is an exact CMTime(k, gridFps) and source ranges equal the plan's µs; on grid_cuts_30fps.json the instruction found at CMTime(k, 30) for every frame k matches expected_active.json; frame-grid, packing and keyframe vectors pass; tap envelopes equal the plan gain envelopes; a no-audio plan builds a composition with no audio tracks without exceptions; classification vectors pass; build of a 2,000-item plan <= 150 ms (mid).
 
@@ -1323,12 +1323,12 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M3 · **Area:** iOS native
 - **Depends on:** ENG-06, API-03, API-04, CORE-21
 - **Owns:**
-  - `packages/dovo_editor_engine/ios/Classes/Render/Shaders/DovoKernels.metal`
-  - `packages/dovo_editor_engine/ios/Classes/Render/Kernels.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Render/LutStore.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Render/SpriteStore.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Render/ImageLayerCache.swift`
-  - `packages/dovo_editor_engine/example/ios/RunnerTests/Kernels/`
+  - `packages/dovo_media_engine/apple/Render/Compositor/Shaders/DovoKernels.metal`
+  - `packages/dovo_media_engine/apple/Render/Compositor/Kernels.swift`
+  - `packages/dovo_media_engine/apple/Render/Compositor/LutStore.swift`
+  - `packages/dovo_media_engine/apple/Render/Compositor/SpriteStore.swift`
+  - `packages/dovo_media_engine/apple/Render/Compositor/ImageLayerCache.swift`
+  - `packages/dovo_render/example/ios/RunnerTests/Kernels/`
 - **Spec:** Metal Core Image kernels (compiled per IOS-01/ENG-06 settings) implementing ARCH §11.6 in D-08 order: dv_look (crop sampling, chroma + spill, grade, LUT via tiled 2D texture with trilinear sampling), dv_blur_h/dv_blur_v (separable Gaussian, σ in plan-canvas px scaled to render px), dv_sharpen, dv_vignette_mask (vignette + mask SDF), dv_cmask (canvas masks), dv_reveal (sprite glyph-order threshold), dv_matte (chroma matte preview). Kernels.swift wraps them as CIFilter-like functions with colour management off. LutStore loads .vlut (D-07) into tiled textures (N tiles of N×N in a ceil(sqrt N) grid). SpriteStore decodes .vsprite (zlib premultiplied RGBA + reveal map). ImageLayerCache: decoded images/solids at render scale.
 - **Acceptance criteria and tests:** every render-math vector from API-03 passes on 8×8 images through a software CIContext and on the simulator GPU within the ARCH §11.6 tolerance; LUT of size 2, 33, 65 load; sprite fixtures from API-04 decode; per-kernel timing logged.
 
@@ -1337,11 +1337,11 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M3 · **Area:** iOS native
 - **Depends on:** IOS-08, IOS-09
 - **Owns:**
-  - `packages/dovo_editor_engine/ios/Classes/Render/DVCompositor.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Render/DVInstruction.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Render/LayerRenderer.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Render/RedrawCache.swift`
-  - `packages/dovo_editor_engine/example/ios/RunnerTests/Compositor/`
+  - `packages/dovo_media_engine/apple/Render/Compositor/DVCompositor.swift`
+  - `packages/dovo_media_engine/apple/Render/Compositor/DVInstruction.swift`
+  - `packages/dovo_media_engine/apple/Render/Compositor/LayerRenderer.swift`
+  - `packages/dovo_media_engine/apple/Render/Compositor/RedrawCache.swift`
+  - `packages/dovo_render/example/ios/RunnerTests/Compositor/`
 - **Spec:** DVCompositor: AVVideoCompositing with BGRA IOSurface/Metal source buffers, supportsHDRSourceFrames = false, one CIContext(mtlDevice:) with working/output colour space NSNull, LayerRenderer applying per-layer stages and placement (CIImage.transformed with the §11.6 matrix), CISourceOverCompositing onto the opaque bg, canvas masks, sprite and solid layers; each request computes k = round(compositionTime × fps), evaluates layers, anim channels and reveal at timeOfFrame(k) and stamps `dovo.frame = k` on output buffers (D-35). ParamSnapshot swapped atomically, never locked during a render; generation counter cancellation. RedrawCache keeps the last request's source buffers so param patches, transients, editing modes (normal, cropSource(item), matte(item)) and look stills render on the same path while paused (<= 30 ms). Export variant parameters (render size = output, frameDuration = 1/export fps) supported.
 - **Acceptance criteria and tests:** render parity vs API-03 reference goldens for every golden plan within tolerance (simulator, recorded for device in QA-03), including the 8× scale-keyframed text sprite; grid_cuts_30fps.json renders the expected layers at every frame; compose <= 8 ms mid at 1080p with 2 layers + LUT + sprite; redraw-from-cache <= 30 ms; matte and cropSource modes; typewriter reveal; cancellation works.
 
@@ -1350,27 +1350,27 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M3 · **Area:** iOS native
 - **Depends on:** IOS-10, IOS-06, ENG-02
 - **Owns:**
-  - `packages/dovo_editor_engine/ios/Classes/Preview/PreviewSession.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Preview/PreviewSessionManager.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Preview/TextureBridge.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Preview/DisplayLinkDriver.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Preview/SeekController.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Preview/QualityGovernor.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Preview/AudioSessionCoordinator.swift`
-  - `packages/dovo_editor_engine/example/ios/RunnerTests/Preview/`
-  - `packages/dovo_editor_engine/example/integration_test/ios_preview_test.dart`
+  - `packages/dovo_media_engine/apple/Render/Preview/PreviewSession.swift`
+  - `packages/dovo_media_engine/apple/Render/Preview/PreviewSessionManager.swift`
+  - `packages/dovo_media_engine/apple/Render/Preview/TextureBridge.swift`
+  - `packages/dovo_media_engine/apple/Render/Preview/DisplayLinkDriver.swift`
+  - `packages/dovo_media_engine/apple/Render/Preview/SeekController.swift`
+  - `packages/dovo_media_engine/apple/Render/Preview/QualityGovernor.swift`
+  - `packages/dovo_media_engine/apple/Render/Preview/AudioSessionCoordinator.swift`
+  - `packages/dovo_render/example/ios/RunnerTests/Preview/`
+  - `packages/dovo_render/example/integration_test/ios_preview_test.dart`
 - **Spec:** ARCH §13.2 'Session' and §12.2/§12.7 semantics: AVPlayer (automaticallyWaitsToMinimizeStalling false), seekingWaitsForVideoCompositionRendering, AVPlayerItemVideoOutput -> TextureBridge (FlutterTexture copyPixelBuffer, IOSurface BGRA) driven by DisplayLinkDriver at project fps (paused when idle), item time requested for `displayLink.targetTimestamp` + the measured texture latency (§12.7); SeekAck.displayedFrameTime = timeOfFrame(dovo.frame); clock 10 Hz with seq; exact seek CMTime(k, fps) tolerance zero then wait for the buffer whose dovo.frame == k (500 ms timeout) and ack displayed frame; scrub with tolerance and one seek in flight; setPlan/applyPatch (param-only -> snapshot swap + redraw; structural -> new item, replaceCurrentItem, exact seek to the current frame, restore play state, keep old frame until the first new one); transients merged into the snapshot <= 1 per frame; setQuality/QualityGovernor (render scale 1, 1/2, 1/4 capped by maxPreviewLongSide; step down after > 10% missed frames over 2 s, up after 10 s clean; thermal serious forces <= half); setUseProxies; showSourceFrame; sampleColor; renderLookStills; lifecycle (resign active pause + stop display link; background releases CI intermediates; active -> refresh; memory warning trims caches and emits signals); AudioSessionCoordinator sets .playback/.moviePlayback while playing and restores the previous category on dispose (R13). Owner decision 2026-10-11 (D-43(e), D-45): `PreviewQuality.auto` adapts full → 1/2 → 1/4 and recovers (QualityGovernor), pinned qualities never change; where the device decoder limit is hit, the excess tracks play as paused-exact stills during playback only; a rendered-range hook (no-op by default, implemented by IOS-19) lets a rendered range play from its render-preview file.
-- **Acceptance criteria and tests:** example integration test through MobileEditorEngine: seq rules, exact ack 200/200 (incl. every frame around the grid_cuts cuts), scrub coalescing, preview A/V offset <= 1 frame and <= 40 ms on clap_flash (instrumented, device recorded), transient visible <= 2 frames, param patch <= 30 ms and structural <= 250 ms (mid; simulator numbers reported), degraded/recovered events, background/foreground without a black frame after 1 s, dispose releases the texture. **Amended 2026-10-11 (D-43(e)):** a pinned quality is never changed by the governor; paused, scrub and exact seek are exact for every layer even when playback uses stills; the rendered-range hook is called at range boundaries (test double).
+- **Acceptance criteria and tests:** example integration test through MobileRenderEngine: seq rules, exact ack 200/200 (incl. every frame around the grid_cuts cuts), scrub coalescing, preview A/V offset <= 1 frame and <= 40 ms on clap_flash (instrumented, device recorded), transient visible <= 2 frames, param patch <= 30 ms and structural <= 250 ms (mid; simulator numbers reported), degraded/recovered events, background/foreground without a black frame after 1 s, dispose releases the texture. **Amended 2026-10-11 (D-43(e)):** a pinned quality is never changed by the governor; paused, scrub and exact seek are exact for every layer even when playback uses stills; the rendered-range hook is called at range boundaries (test double).
 
 #### AND-08 · Android plan reader, ParamSnapshot, composition mapper, gating, speed and gain providers
 
 - **Milestone:** M3 · **Area:** Android native
 - **Depends on:** ENG-06, CORE-29, CORE-32, API-03
 - **Owns:**
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/plan/`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/composition/`
-  - `packages/dovo_editor_engine/android/src/test/kotlin/com/vecvel/dovo/editor/engine/composition/`
-  - `packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/composition/`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/plan/`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/composition/`
+  - `packages/dovo_media_engine/android/src/test/kotlin/com/vecvel/dovo/engine/render/composition/`
+  - `packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/composition/`
 - **Spec:** ARCH §11 (overrides native.md §4.2) and §13.3 'Sequence stack', 'Items', 'Compositing'. plan/: android.util.JsonReader decoding of RenderPlan/Patch/Transient v1 (unknown keys ignored), validator mirroring §11.3, ParamSnapshot, classification vectors, keyframe evaluation vectors. composition/: CompositionMapper building the multi-sequence Composition (0 = transparent clock band at the output fps built with trackTypes {VIDEO, AUDIO} so a silent audio track always exists, D-38; one video sequence per CORE-36 `seq` slot, ordered top -> bottom, trackTypes {VIDEO}, padded with gaps; background solid; audio-only sequences per interval colour with trackTypes {AUDIO}; no deprecated force-track setters), **every item and gap boundary anchored at P(k) = round(k·1e6/gridFps)** (durations as differences of P; media clipping end adjusted by ≤ 1 µs × rate, D-35), MediaItem ClippingConfiguration from maps with the ε mechanism chosen in AND-01, setRemoveAudio for video, SegmentSpeedProvider(map) with keepPitch, items faster than 1× capped at the project fps with setFrameRate (V-N17), image items with duration and frame rate, GainProcessor(KeyframedGainProvider) sample-exact envelopes (0–2), LayerGatingCompositorSettings (k = frameIndexNearest(pts); alphaScale 0 when no layer of the sequence covers timeOfFrame(k)), Composition.setHdrMode(tone map OpenGL), composition audio Sonic(48 kHz) + ChannelMixing(stereo); every file opts in with @OptIn(UnstableApi::class, ExperimentalApi::class); per-layer effect lists [LayerLookEffect, SeparableBlurEffect?, LayerPlaceEffect] referencing AND-09 classes (placeholders until then); content:// read-only access.
 - **Acceptance criteria and tests:** every contract fixture maps; sequence durations equal durUs and every cumulative item/gap boundary equals P(k) exactly (frame_grid vectors at 24/25/30/48/50/60); on grid_cuts_30fps.json gating at P(k) matches expected_active.json for every frame; packing vectors honoured (sequence count = slot count); a no-audio plan still yields an audio track; z-order and gating unit tests; SegmentSpeedProvider integrates to plan durations ±1 µs; gain envelope sample-exact vs vectors; classification vectors pass; 2,000-item mapping <= 150 ms mid.
 
@@ -1379,10 +1379,10 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M3 · **Area:** Android native
 - **Depends on:** ENG-06, API-03, API-04, CORE-21
 - **Owns:**
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/effects/`
-  - `packages/dovo_editor_engine/android/src/main/assets/dovo_shaders/`
-  - `packages/dovo_editor_engine/android/src/test/kotlin/com/vecvel/dovo/editor/engine/effects/`
-  - `packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/effects/`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/effects/`
+  - `packages/dovo_media_engine/android/src/main/assets/dovo_shaders/`
+  - `packages/dovo_media_engine/android/src/test/kotlin/com/vecvel/dovo/engine/render/effects/`
+  - `packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/effects/`
 - **Spec:** ARCH §13.3 'GL effects' and §11.6 math in GLSL ES 1.00: LayerLookEffect (dv_look.glsl: crop via texcoords, chroma + spill, grade, LUT tiled sampler, matte flag; configure returns min(source, render size ÷ (item scale × max animated scale)) so 4K sources downscale first without softening keyframed zooms), SeparableBlurEffect (only when blur > 0 at any time), LayerPlaceEffect (dv_place.glsl: sharpen, vignette, mask SDF, inverse-mapped placement matrix, opacity, canvas masks, 1 px antialiased edges; outputs canvas-render-size straight-alpha texture), SpriteBandEffect (export: sprite quads with M and reveal map from .vsprite), LUT (.vlut) and sprite texture loaders; params read from AtomicReference<ParamSnapshot> at drawFrame(ptsUs) with k = frameIndexNearest(ptsUs); **early exit**: when timeOfFrame(k) is outside the sequence's layers every effect clears to transparent and skips sampling, LUT and blur (review issue 3); sprite textures respect maxTextureSize; only the dovo-gl thread touches GL (assertion); resources released on effect release. The shader programs are exposed through a small `ShaderPrograms` API so AND-17's PausedFrameRenderer reuses them.
 - **Acceptance criteria and tests:** render-math vectors and parity goldens (API-03) pass on the API 35 emulator within tolerance, incl. the 8× scale-keyframed case; a gated frame costs one clear (GL timer query); GL leak test; 1080p compose <= 8 ms mid (GL timer query, recorded in QA-04).
 
@@ -1391,10 +1391,10 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M3 · **Area:** Android native
 - **Depends on:** AND-08, AND-09, AND-06
 - **Owns:**
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/preview/PausedFrameRenderer.kt`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/preview/LayerCompositorGl.kt`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/preview/StructuralDebouncer.kt`
-  - `packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/paused/`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/preview/PausedFrameRenderer.kt`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/preview/LayerCompositorGl.kt`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/preview/StructuralDebouncer.kt`
+  - `packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/paused/`
 - **Spec:** D-36 (review issue 2): Media3 redraws only input 0 while paused and setComposition rebuilds every player, so paused editing never goes through the player. LayerCompositorGl: renders a list of per-layer source textures through AND-09's shader programs (LayerLook, optional blur, LayerPlace) into canvas-render-size targets and blends them premultiplied source-over onto the background, bottom -> top, on the dovo-gl thread. PausedFrameRenderer: on pause and after each exact seek settles, prefetches EXACT frames (AND-06 SourceFrameCache / FrameExtractor) of the media layers active at timeOfFrame(k) (cancelled by play or seek); while paused, any param patch, transient, editing mode (normal, cropSource, matte) or structural edit renders the current plan + transients at frame k through LayerCompositorGl onto the SurfaceProducer with the player surface detached (the showSourceFrame mechanism); extracting only newly needed layers for structural edits; reattaches the player surface on play or seek. StructuralDebouncer: coalesces structural patches (150 ms trailing, 600 ms max wait) and runs setComposition in the background, swapping to the player surface on its first frame when playing.
 - **Acceptance criteria and tests:** pixels of the paused frame match the player's composed frame for the same plan within the ARCH §11.6 parity tolerance; changing an effect on a secondary sequence while paused updates the frame (the case Media3 redraw misses); transient round trip <= 2 frames mid after prefetch; paused structural edit visible <= 250 ms mid / 400 ms low; debounce coalesces 10 structural patches in 1 s into <= 3 rebuilds; GL resources released on dispose.
 
@@ -1403,24 +1403,24 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M3 · **Area:** Android native
 - **Depends on:** AND-08, AND-09, AND-06, ENG-02, AND-17
 - **Owns:**
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/preview/PreviewSession.kt`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/preview/PreviewSessionManager.kt`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/preview/SurfaceBridge.kt`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/preview/SeekController.kt`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/preview/QualityGovernor.kt`
-  - `packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/preview/`
-  - `packages/dovo_editor_engine/example/integration_test/android_preview_test.dart`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/preview/PreviewSession.kt`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/preview/PreviewSessionManager.kt`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/preview/SurfaceBridge.kt`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/preview/SeekController.kt`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/preview/QualityGovernor.kt`
+  - `packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/preview/`
+  - `packages/dovo_render/example/integration_test/android_preview_test.dart`
 - **Spec:** ARCH §13.3 'Session' and §12.7: PreviewSession hosts a `PreviewBackend` interface (CompositionPlayer backend here; AND-16's multi-player backend only on an AND-01 no-go). CompositionPlayer built with MultipleInputVideoGraph.Factory (WORKING_COLOR_SPACE_ORIGINAL; no replayable cache, D-36), own GL executor and preview HandlerThread, audio focus; SurfaceBridge over TextureRegistry.createSurfaceProducer(resetInBackground) with onSurfaceCleanup detach (main thread waits <= 500 ms on a latch; preview thread never waits on main) and onSurfaceAvailable reattach + redraw; clock polled at 10 Hz with seq; exact seek to P(k) rounded to ms per frame_grid.json's androidSeekMsRounding, acked on the first onVideoFrameAboutToBeRendered with frameIndexNearest(pts) == k (500 ms timeout -> ack actual; D-35); scrubbing mode while dragging; **paused edits go through AND-17's PausedFrameRenderer** (param patches, transients, editing modes and structural edits while paused; experimentalRedrawLastFrame is not used, D-36); **structural patches go through AND-17's StructuralDebouncer** (150 ms trailing, 600 ms max wait), then setComposition(c, positionMs) while the paused frame (or, during playback, the last frame) stays on screen; quality (resize producer + rebuild), thermal SEVERE forces <= half; look stills, sampleColor and trim-edge frames via FrameExtractor EXACT with LayerLookEffect overrides; PreviewSessionManager suspends the session during export on minimal/low/mid tiers. On an AND-01 no-go this ticket ships the shell and PreviewBackend interface, and its playback acceptance criteria are met through AND-16.
-- **Acceptance criteria and tests:** example integration test through MobileEditorEngine with the IOS-11 acceptance list (seq, exact ack 200/200 incl. every frame around the grid_cuts cuts at 24/30/60 fps, scrub coalescing, transient <= 2 frames while paused, param patch <= 30 ms mid) and the renegotiated Android structural budgets of ARCH §13.4 (paused structural edit visible <= 250 ms mid / 400 ms low; playback-ready <= 600 ms mid / 1,000 ms low with <= 4 sequences); preview A/V offset <= 1 frame and <= 40 ms after compensation (V-N23); resetInBackground surface loss recovers, latch never > 500 ms, rebuild keeps the last frame.
+- **Acceptance criteria and tests:** example integration test through MobileRenderEngine with the IOS-11 acceptance list (seq, exact ack 200/200 incl. every frame around the grid_cuts cuts at 24/30/60 fps, scrub coalescing, transient <= 2 frames while paused, param patch <= 30 ms mid) and the renegotiated Android structural budgets of ARCH §13.4 (paused structural edit visible <= 250 ms mid / 400 ms low; playback-ready <= 600 ms mid / 1,000 ms low with <= 4 sequences); preview A/V offset <= 1 frame and <= 40 ms after compensation (V-N23); resetInBackground surface loss recovers, latch never > 500 ms, rebuild keeps the last frame.
 
 #### AND-16 · Android contingency preview engine (conditional: only on an AND-01 no-go)
 
 - **Milestone:** M3 · **Area:** Android native
 - **Depends on:** AND-10, AND-17
 - **Owns:**
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/preview/fallback/`
-  - `packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/fallback/`
-  - `packages/dovo_editor_engine/android/src/main/cpp/` (the JNI shim: `CMakeLists.txt` and its source; assigned by the lead 2026-10-15, ARCH §13.3 Build)
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/preview/fallback/`
+  - `packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/fallback/`
+  - `packages/dovo_media_engine/android/src/main/cpp/` (the JNI shim: `CMakeLists.txt` and its source; assigned by the lead 2026-10-15, ARCH §13.3 Build)
 - **Spec:** Built only if AND-01 records a no-go (ENG-06 activates it); otherwise closed as 'not needed' with AND-01's report attached, like UX-43. ARCH §13.3 'Contingency' (review issue 8): a `MultiPlayerBackend` implementing AND-10's PreviewBackend with one ExoPlayer per packing slot rendering into a SurfaceTexture (OES texture) and one per audio slot (same speed and gain processors), composited by AND-17's LayerCompositorGl on a frame clock at the project fps (Choreographer-driven), which also sets the audio master clock; drift > ½ frame corrects by seeking the late player; gaps and gating follow the plan (no Media3 composition). Export stays on Transformer (AND-11). Sizing: about 1,200–1,500 lines, ~3 weeks of the Android lane (schedule impact recorded by ENG-06). Degradations signed off by the owner on 2026-10-11 (D-43(e)): layers beyond the tier's live decode budget play from paused-exact still frames during playback only (paused, scrub and exact seek are always exact for every layer); exact seek up to +30% against ARCH §13.4, showing the nearest decoded frame at once and then refining to the exact frame; under load a frame is dropped, never shown late or wrong; `maxVisualSequences` limits live preview only (export never refuses, D-45). **JNI shim:** port AND-01's HardwareBuffer → OES import (`spikes/android_engine/app/src/main/cpp/`: `eglCreateImageKHR` + `glEGLImageTargetTexture2DOES`, linking `EGL`, `GLESv2`, `android`, `nativewindow`, `log`) into `src/main/cpp/`; ENG-06's `build.gradle.kts` switches the CMake build on when `src/main/cpp/CMakeLists.txt` exists (ABIs, `android-29`, NDK 28.2.13676358, CMake 3.22.1 and the staging directory are already set there and stay frozen); `System.loadLibrary` only behind the API 29 editor gate. Provides a rendered-range hook (`RenderedRangeHook`, no-op by default) inside `preview/fallback/` that AND-18 implements, so a rendered range plays from its render-preview file (D-45).
 - **Acceptance criteria and tests (when built):** AND-10's playback acceptance list passes through this backend; transitions (cross dissolve, slide, wipe, zoom) and video-over-video PiP play in real time at 30 fps on the mid device with <= 2% dropped; A/V offset <= 1 frame over 10 min; frame-grid and grid-cut barcode cases pass. **Amended 2026-10-11 (owner decision, D-43(e)):** with more active layers than the tier's live budget, the excess play as paused-exact stills during playback and every layer is exact when paused, scrubbing or after an exact seek (barcode test); an exact seek while playing shows the nearest decoded frame first and acks only the exact frame, within the +30% budget; under injected load frames are dropped and none is late or wrong; adaptive quality steps full → 1/2 → 1/4 under load and recovers (degraded/recovered events); the rendered-range hook is called at range boundaries (test double).
 
@@ -1690,8 +1690,8 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M4 · **Area:** Engine (Dart)
 - **Depends on:** ENG-06
 - **Owns:**
-  - `packages/dovo_editor_engine/lib/src/mobile_export.dart`
-  - `packages/dovo_editor_engine/test/export/`
+  - `packages/dovo_render/lib/src/bridge/mobile_export.dart`
+  - `packages/dovo_render/test/bridge/export/`
 - **Spec:** MobileExportService implements ExportService: preflight(plan, encode) (warnings: software encoder, HEVC unavailable, background pauses, layers vs resolution, portrait size refused), start(plan, encode, outputPath, title, whenDetached) -> ExportJob (progress stream <= 4 Hz with phase, frames, backgrounded/pausedInBackground, warnings; result ExportResult; cancel), resume(jobId) for iOS segment-resumable jobs, activeJobs() reattaching running jobs after a hot restart or app relaunch and reporting one-shot `interrupted`, `resumable(jobId, doneFraction)` and `completedWhileDetached(result, savedToGallery)` records (consumed with consumeJobRecord; D-22, D-39).
 - **Acceptance criteria and tests:** mocked-channel tests for progress mapping, cancel, failure codes, reattach, interrupted, resumable and completed-while-detached reporting (each reported exactly once); contract kit export section passes.
 
@@ -1700,11 +1700,11 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M4 · **Area:** iOS native
 - **Depends on:** IOS-10, ENG-04, IOS-11, IOS-17, IOS-18
 - **Owns:**
-  - `packages/dovo_editor_engine/ios/Classes/Export/ExportJob.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Export/ReaderWriterPipeline.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Export/EncoderSettings.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Export/ExportCoordinator.swift`
-  - `packages/dovo_editor_engine/example/ios/RunnerTests/Export/`
+  - `packages/dovo_media_engine/apple/Render/Export/ExportJob.swift`
+  - `packages/dovo_media_engine/apple/Render/Export/ReaderWriterPipeline.swift`
+  - `packages/dovo_media_engine/apple/Render/Export/EncoderSettings.swift`
+  - `packages/dovo_media_engine/apple/Render/Export/ExportCoordinator.swift`
+  - `packages/dovo_render/example/ios/RunnerTests/Export/`
 - **Spec:** ARCH §14.2: AVAssetReader(composition) with AVAssetReaderVideoCompositionOutput (export variant) and — only when plan.audio is non-empty — AVAssetReaderAudioMixOutput (LPCM Float32 48 kHz stereo, .timeDomain for keep-pitch (not .spectral, ARCH §13.2/§14.2, V-N21), IOS-18 gain taps); with no audio segments the audio pump writes silent LPCM across [0, durUs) and never constructs a mix output over zero tracks (D-38); samples clamped to [−1, 1] before the AAC input; video written through IOS-17's SegmentedWriter (10 s closed-GOP segments + checkpoint, concat at the end) feeding AVAssetWriter (.mp4 or .mov, shouldOptimizeForNetworkUse) with H.264 High AutoLevel or HEVC Main AutoLevel (hvc1), AverageBitRate, ExpectedSourceFrameRate, MaxKeyFrameIntervalDuration, BT.709 colour, AAC-LC 48 kHz stereo; no location metadata; serial pump queues with requestMediaDataWhenReady; progress = last video PTS / duration; preflight (software encoder, HEVC availability at size with the pre-17.4 path of IOS-02, layer count vs resolution, free space incl. one segment); on encoderSizeLimit or a refused portrait size, one retry with a landscape-encoded buffer and preferredTransform rotation, then encoderSizeLimit (ARCH §14.1); cancel deletes the partial file and all segments; thermal critical pauses pumps; ExportCoordinator owns jobs (one at a time) and suspends preview on minimal/low/mid tiers through IOS-11's PreviewSessionManager. Preflight never refuses for layer counts (owner decision 2026-10-11, D-43(e) point 7): when a composition track cannot get a decoder (`decoderInitFailed`) or the plan needs more decoders than the device sustains, `ExportCoordinator` hands the job to a multi-pass hook (interface in IOS-12's coordinator, implemented by IOS-20, D-45) instead of failing.
 - **Acceptance criteria and tests:** MP4 and MOV, H.264 (simulator) and HEVC (device) outputs pass conformance checks (container, codec tag, size, fps, frame count ±1, AAC 48 kHz stereo, bitrate ±25%); **conformance fixtures with no audio, with every clip muted or soloed out, and with images/text only** each produce a silent AAC 48 kHz stereo track and never crash; an export plan with gridFps 30 and fps 24 passes; A/V offset <= 1 frame and <= 20 ms on clap_flash; 200% volume measures +6.02 ± 0.1 dB in the output; cancel cleans up; encoder failures map to encoderUnavailable/encoderSizeLimit; the portrait retry path is exercised with an injected refusal. **Amended 2026-10-11 (D-45):** an injected `decoderInitFailed` routes the job to the multi-pass hook (test double until IOS-20 lands) and is never reported as an export failure.
 
@@ -1713,8 +1713,8 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M4 · **Area:** iOS native
 - **Depends on:** ENG-03
 - **Owns:**
-  - `packages/dovo_editor_engine/ios/Classes/Recording/VoiceRecorder.swift`
-  - `packages/dovo_editor_engine/example/ios/RunnerTests/Recording/`
+  - `packages/dovo_media_engine/apple/Render/Recording/VoiceRecorder.swift`
+  - `packages/dovo_render/example/ios/RunnerTests/Recording/`
 - **Spec:** ARCH §15 'Voice recording', D-25: AVAudioEngine input tap -> WAV PCM s16 48 kHz mono at the Dart path, levels at 20 Hz, start latency reported, session .playAndRecord + .defaultToSpeaker + Bluetooth HFP, interruptions/route changes stop and keep the file, permission via AVAudioApplication.requestRecordPermission (17+) / AVAudioSession (15-16), openSettings; preview playback muted while recording; previous audio session restored.
 - **Acceptance criteria and tests:** WAV format verified; levels stream; interruption keeps a valid file; permission flows on the iPhone 8 lab device (iOS 16.7, AVAudioSession path) and on an iOS 18+ simulator (AVAudioApplication path) — no iOS 15/16 simulator runtimes exist for Xcode 26.6 (D-41); latency value plausible (< 100 ms on device).
 
@@ -1723,11 +1723,11 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M4 · **Area:** iOS native
 - **Depends on:** ENG-03
 - **Owns:**
-  - `packages/dovo_editor_engine/ios/Classes/Platform/MediaPicker.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Platform/MediaAccess.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Platform/Permissions.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Platform/BackgroundGuard.swift`
-  - `packages/dovo_editor_engine/example/ios/RunnerTests/Platform/`
+  - `packages/dovo_media_engine/apple/Render/Platform/MediaPicker.swift`
+  - `packages/dovo_media_engine/apple/Render/Platform/MediaAccess.swift`
+  - `packages/dovo_media_engine/apple/Render/Platform/Permissions.swift`
+  - `packages/dovo_media_engine/apple/Render/Platform/BackgroundGuard.swift`
+  - `packages/dovo_render/example/ios/RunnerTests/Platform/`
 - **Spec:** PHPickerViewController (preferredAssetRepresentationMode .current, multi-select, video/image filters; inside NSItemProvider.loadFileRepresentation's completion handler — before it returns, because the system then deletes the file — the temp file is cloned with clonefile (copy fallback) into <cache>/dovo/editor/work/picks/<uuid>/<name> and that path is returned with isTemporaryCopy = true; Dart hashes and moves it into media/, ARCH §9.1) and UIDocumentPickerViewController (asCopy false; video, audio, image, .cube via public.data + extension check, srt/vtt) returning PickedMedia with bookmarks for Files; MediaAccess: createBookmark/resolveBookmark (stale refresh), refcounted startAccessingSecurityScopedResource, stat, quickHash (same algorithm as core, streamed read), excludeFromBackup (NSURLIsExcludedFromBackupKey), remainingGrantBudget (unbounded on iOS); Permissions (notifications N/A, microphone status); BackgroundGuard: beginBackgroundTask lease with pause semantics. No NSPhotoLibraryUsageDescription needed.
 - **Acceptance criteria and tests:** HEVC pick without transcode (.current); the returned work/picks file still exists after the completion handler returned and a 1 s delay; bookmark survives app relaunch (V-D3, re-verified in QA-10); excluded-from-backup flag set on a directory and readable back (V-D4); quickHash equals core fixtures; lease begin/end/expiry events.
 
@@ -1736,8 +1736,8 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M4 · **Area:** iOS native
 - **Depends on:** ENG-03
 - **Owns:**
-  - `packages/dovo_editor_engine/ios/Classes/Platform/DropTarget.swift`
-  - `packages/dovo_editor_engine/example/ios/RunnerTests/Drop/`
+  - `packages/dovo_media_engine/apple/Render/Platform/DropTarget.swift`
+  - `packages/dovo_render/example/ios/RunnerTests/Drop/`
 - **Spec:** D-18: UIDropInteraction on the Flutter view when enabled by setDropTargetEnabled; accepts movie, audio, image and .cube items; NSItemProvider.loadFileRepresentation -> temp copy in <cache>/dovo/editor/work/drops/ -> ExternalDrop events {items (uri, name, isTemporaryCopy true), logical position}; disabled outside the editor.
 - **Acceptance criteria and tests:** unit tests drive the drop delegate with synthesized UIDropSession/NSItemProvider objects (movie, audio, image, .cube, unsupported) and assert items, temp copies and logical positions; disabling removes the interaction; temp copies are cleaned by Dart after import; a cross-app drag from Files/Photos on the iPad simulator is a manual checklist item with recorded evidence (repeated in QA-01).
 
@@ -1746,13 +1746,13 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M4 · **Area:** Android native
 - **Depends on:** AND-09, ENG-04, AND-08, AND-10
 - **Owns:**
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/export/ExportCoordinator.kt`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/export/TransformerExport.kt`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/export/EncoderSettings.kt`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/export/HardwareEncoderSelector.kt`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/export/ActiveExportStore.kt`
-  - `packages/dovo_editor_engine/android/src/test/kotlin/com/vecvel/dovo/editor/engine/export/`
-  - `packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/export/`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/export/ExportCoordinator.kt`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/export/TransformerExport.kt`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/export/EncoderSettings.kt`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/export/HardwareEncoderSelector.kt`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/export/ActiveExportStore.kt`
+  - `packages/dovo_media_engine/android/src/test/kotlin/com/vecvel/dovo/engine/render/export/`
+  - `packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/export/`
 - **Spec:** ARCH §14.3: process-scoped ExportCoordinator owning one Transformer per job on the dovo-export looper (setVideoMimeType H264|H265, AAC, DefaultEncoderFactory with HardwareEncoderSelector hardware-first, requested bitrate and I-frame interval, setEnableFallback(true) with onFallbackApplied -> warning, InAppMp4Muxer.Factory().setAttemptStreamableOutputEnabled(true), ORIGINAL working colour space, setPortraitEncodingEnabled(true)); export composition from the AND-08 mapper with target export (export size, clock band at export fps with trackTypes {VIDEO, AUDIO} so a silent AAC track always exists, gridFps edges, originals, SpriteBandEffect sequences); on a refused portrait size, one retry with a landscape-encoded buffer and rotation metadata, then encoderSizeLimit (ARCH §14.1); progress via getProgress every 250 ms; ExportException codes mapped to EngineErrorCode; preflight; cancel deletes partial output; ActiveExportStore for reattach, one-shot interrupted after process death and completedWhileDetached records (written by AND-12's service, D-39); preview suspended on minimal/low/mid tiers through AND-10's PreviewSessionManager. Preflight never refuses for sequence or layer counts (owner decision 2026-10-11, D-43(e) point 7): when the packed export plan needs more decoders than the device allows, `ExportCoordinator` hands the job to a multi-pass hook (`MultiPassExport` interface in AND-11's coordinator, implemented by AND-19, D-45) instead of failing.
 - **Acceptance criteria and tests:** MP4 H.264/HEVC conformance incl. hvc1 tag (V-N13) on emulator/device; **no-audio, all-muted and images/text-only fixtures produce a silent AAC 48 kHz stereo track (V-N24)**; an export plan with gridFps 30 and fps 24 passes; hardware encoder preferred and software flagged; A/V offset <= 1 frame and <= 20 ms; the portrait retry path is exercised with an injected refusal; error mapping tests; interrupted after process kill. **Amended 2026-10-11 (D-45):** a plan above `maxVisualSequences` is never refused by preflight and is routed to the multi-pass hook (test double until AND-19 lands).
 
@@ -1761,8 +1761,8 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M4 · **Area:** Android native
 - **Depends on:** ENG-03
 - **Owns:**
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/recording/VoiceRecorder.kt`
-  - `packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/recording/`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/recording/VoiceRecorder.kt`
+  - `packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/recording/`
 - **Spec:** D-25: AudioRecord(MIC, 48 kHz, mono, 16-bit) on its own thread writing WAV at the Dart path, levels 20 Hz, start latency from AudioRecord.getTimestamp, RECORD_AUDIO runtime permission flow (rationale handled in Dart), device removal or audio-focus loss stops and keeps the file, preview playback muted while recording.
 - **Acceptance criteria and tests:** WAV format verified; interruption keeps a valid file; permission denied/permanently denied states; latency reported.
 
@@ -1771,10 +1771,10 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M4 · **Area:** Android native
 - **Depends on:** ENG-03
 - **Owns:**
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/platform/MediaPicker.kt`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/platform/MediaAccess.kt`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/platform/Permissions.kt`
-  - `packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/platform/`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/platform/MediaPicker.kt`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/platform/MediaAccess.kt`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/platform/Permissions.kt`
+  - `packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/platform/`
 - **Spec:** Photo Picker PickMultipleVisualMedia (fallback documented for devices without it) and SAF OpenMultipleDocuments for audio, LUT and subtitles, via the plugin's ActivityResult wiring; MediaAccess: takePersistableUriPermission(READ)/release, remainingGrantBudget (persistedUriPermissions count vs 512 on API 30+ / 128 before), ContentResolver stat and streamed quickHash (core algorithm), excludeFromBackup no-op (rules are in CORE-28), notifications permission request; read-only access to originals.
 - **Acceptance criteria and tests:** V-D2: Photo Picker URIs persist across relaunch (or the managed-copy fallback is selected), grant budget computed; quickHash equals core fixtures; permission flows on API 33+.
 
@@ -1783,8 +1783,8 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M4 · **Area:** Android native
 - **Depends on:** ENG-03
 - **Owns:**
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/platform/DropTarget.kt`
-  - `packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/drop/`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/platform/DropTarget.kt`
+  - `packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/drop/`
 - **Spec:** D-18: View.setOnDragListener on the FlutterView when enabled, Activity.requestDragAndDropPermissions, accepted MIME types video/*, audio/*, image/*, .cube; URIs copied into <cache>/dovo/editor/work/drops/ while permissions are held; ExternalDrop events with logical positions; disabled outside the editor.
 - **Acceptance criteria and tests:** instrumented tests dispatch synthesized DragEvents (ACTION_DRAG_STARTED/ENTERED/DROP with ClipData of video, audio, image, .cube and unsupported URIs from a test ContentProvider) and assert items, copies and positions; permissions released after copy; disable works; a cross-app drag from Files on a tablet emulator is a manual checklist item with recorded evidence (repeated in QA-02).
 
@@ -2013,25 +2013,25 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M4 · **Area:** Integration
 - **Depends on:** ENG-06, CORE-37
 - **Owns:** (every path below is shared and edited only for the D-45 additions, §7)
-  - `packages/dovo_editor_engine/pigeons/engine_api.dart`
-  - `packages/dovo_editor_engine/lib/src/pigeon/`
-  - `packages/dovo_editor_engine/ios/Classes/Pigeon/`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/pigeon/`
-  - `packages/dovo_editor_engine/ios/Classes/Glue/`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/glue/`
-  - `packages/dovo_editor_engine/lib/src/mobile_editor_engine.dart`
-  - `packages/dovo_editor_engine/lib/src/mobile_preview_session.dart`
-  - `packages/dovo_editor_engine/lib/src/mobile_jobs.dart`
-  - `packages/dovo_editor_engine/lib/src/mobile_platform_services.dart`
-  - `packages/dovo_editor_engine/test/glue/`
-  - `packages/dovo_editor_engine_api/lib/src/preview.dart`
-  - `packages/dovo_editor_engine_api/lib/src/media_services.dart`
-  - `packages/dovo_editor_engine_api/lib/src/platform_services.dart`
-  - `packages/dovo_editor_engine_api/lib/src/fake/`
-  - `packages/dovo_editor_engine_api/test/contract/`
+  - `packages/dovo_render/pigeons/engine_api.dart`
+  - `packages/dovo_render/lib/src/bridge/pigeon/`
+  - `packages/dovo_render/ios/Classes/Glue/`
+  - `packages/dovo_render/android/src/main/kotlin/com/vecvel/dovo/render/pigeon/`
+  - `packages/dovo_render/ios/Classes/Glue/`
+  - `packages/dovo_render/android/src/main/kotlin/com/vecvel/dovo/render/glue/`
+  - `packages/dovo_render/lib/src/bridge/mobile_render_engine.dart`
+  - `packages/dovo_render/lib/src/bridge/mobile_preview_session.dart`
+  - `packages/dovo_render/lib/src/bridge/mobile_jobs.dart`
+  - `packages/dovo_render/lib/src/bridge/mobile_platform_services.dart`
+  - `packages/dovo_render/test/bridge/glue/`
+  - `packages/dovo_render/lib/src/preview.dart`
+  - `packages/dovo_render/lib/src/media_services.dart`
+  - `packages/dovo_render/lib/src/platform_services.dart`
+  - `packages/dovo_render/lib/src/fake/`
+  - `packages/dovo_render/test/contract/`
   - `docs/v1.1/editor/ARCHITECTURE.md` (§12.2, §12.3, §12.4, §12.6 and D-45 'Contract' only)
-- **Spec:** [INTEGRATION] ARCH D-45 'Contract', §12.2–§12.4, §12.6 (owner decision 2026-10-11, D-43(e) point 4). The lead-approved amendment of the surface ENG-06 froze (§2, D-42); it lands before UX-44, IOS-19 and AND-18 call the engine. (1) **Render-preview job:** `MediaJobs.renderPreview(RenderPlan rangePlan, {required String outputPath})` (a preview plan cut to the range, times relative to its start; `outputPath` inside `<cache>/dovo/editor/renders/`) started and cancelled through the existing job path (`JobKindMsg.renderPreview` and its request fields in `JobRequestMsg`, `cancelJob`), with progress and done/failed reported through the existing `EngineEventMsg` job events (≤ 4 Hz). (2) **Rendered ranges:** `PreviewSession.setRenderedRanges(List<RenderedRange>)` (`RenderedRange {TimeRange range; String uri; String hash}`) as `PreviewHostApi.setRenderedRanges(session, List<RenderedRangeMsg>)`; the contract states that the engine drops any rendered range an applied patch touches until the next call. (3) **Power/idle signal:** `PlatformServices.powerState()` -> `PowerState {bool charging; bool lowPowerMode}` plus a `powerStateChanged` signal event, which UX-44 combines with its own editor-idle timer (no playback, edit or job for 5 s) for the automatic default on minimal/low. (4) Generated Dart/Swift/Kotlin regenerated and committed; iOS and Android glue route the new calls to service classes that are D-33 placeholders returning `notSupportedOnDevice`, created inside IOS-19's `ios/Classes/RenderPreview/` and AND-18's `.../engine/preview/render/` with headers `// OWNER: IOS-19` / `// OWNER: AND-18` (not in this ticket's owns); `MobileEditorEngine` and the `mobile_*` glue map them; API-01's types, `FakeEditorEngine` (renders instantly to a stub file, honours cancel, records rendered ranges and drops them on a touching patch, scripted power state) and the contract kit gain the matching cases. (5) Records in ARCHITECTURE §12.6 (freeze record) that INT-06 is the approved amendment, and updates §12.2–§12.4 and D-45 'Contract'. No service behaviour is implemented here; the RenderPlan schema does not change.
-- **Acceptance criteria and tests:** Pigeon regeneration produces no diff against the committed generated code; Dart glue tests with mocked channels for `renderPreview` start/cancel/progress/done/failed, `setRenderedRanges` and `powerState`/`powerStateChanged`; the contract kit passes on `FakeEditorEngine` with the new cases (a patch touching a rendered range drops it; cancel deletes the output; failures map to `EngineFailure`); `MobileEditorEngine` returns `notSupportedOnDevice` for the new calls until IOS-19 and AND-18 land; the example app builds on iOS and Android and the existing RunnerTests and Android unit tests stay green; the API surface test lists the new names; ARCHITECTURE.md changed only in the sections named above.
+- **Spec:** [INTEGRATION] ARCH D-45 'Contract', §12.2–§12.4, §12.6 (owner decision 2026-10-11, D-43(e) point 4). The lead-approved amendment of the surface ENG-06 froze (§2, D-42); it lands before UX-44, IOS-19 and AND-18 call the engine. (1) **Render-preview job:** `MediaJobs.renderPreview(RenderPlan rangePlan, {required String outputPath})` (a preview plan cut to the range, times relative to its start; `outputPath` inside `<cache>/dovo/editor/renders/`) started and cancelled through the existing job path (`JobKindMsg.renderPreview` and its request fields in `JobRequestMsg`, `cancelJob`), with progress and done/failed reported through the existing `EngineEventMsg` job events (≤ 4 Hz). (2) **Rendered ranges:** `PreviewSession.setRenderedRanges(List<RenderedRange>)` (`RenderedRange {TimeRange range; String uri; String hash}`) as `PreviewHostApi.setRenderedRanges(session, List<RenderedRangeMsg>)`; the contract states that the engine drops any rendered range an applied patch touches until the next call. (3) **Power/idle signal:** `PlatformServices.powerState()` -> `PowerState {bool charging; bool lowPowerMode}` plus a `powerStateChanged` signal event, which UX-44 combines with its own editor-idle timer (no playback, edit or job for 5 s) for the automatic default on minimal/low. (4) Generated Dart/Swift/Kotlin regenerated and committed; iOS and Android glue route the new calls to service classes that are D-33 placeholders returning `notSupportedOnDevice`, created inside IOS-19's `ios/Classes/RenderPreview/` and AND-18's `.../engine/preview/render/` with headers `// OWNER: IOS-19` / `// OWNER: AND-18` (not in this ticket's owns); `MobileRenderEngine` and the `mobile_*` glue map them; API-01's types, `FakeEditorEngine` (renders instantly to a stub file, honours cancel, records rendered ranges and drops them on a touching patch, scripted power state) and the contract kit gain the matching cases. (5) Records in ARCHITECTURE §12.6 (freeze record) that INT-06 is the approved amendment, and updates §12.2–§12.4 and D-45 'Contract'. No service behaviour is implemented here; the RenderPlan schema does not change.
+- **Acceptance criteria and tests:** Pigeon regeneration produces no diff against the committed generated code; Dart glue tests with mocked channels for `renderPreview` start/cancel/progress/done/failed, `setRenderedRanges` and `powerState`/`powerStateChanged`; the contract kit passes on `FakeEditorEngine` with the new cases (a patch touching a rendered range drops it; cancel deletes the output; failures map to `EngineFailure`); `MobileRenderEngine` returns `notSupportedOnDevice` for the new calls until IOS-19 and AND-18 land; the example app builds on iOS and Android and the existing RunnerTests and Android unit tests stay green; the API surface test lists the new names; ARCHITECTURE.md changed only in the sections named above.
 
 #### UX-44 · Render-preview UI: timeline render marker, action, settings, tier defaults
 
@@ -2053,8 +2053,8 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M4 · **Area:** iOS native
 - **Depends on:** IOS-11, INT-06
 - **Owns:**
-  - `packages/dovo_editor_engine/ios/Classes/RenderPreview/`
-  - `packages/dovo_editor_engine/example/ios/RunnerTests/RenderPreview/`
+  - `packages/dovo_media_engine/apple/Render/RenderPreview/`
+  - `packages/dovo_render/example/ios/RunnerTests/RenderPreview/`
 - **Spec:** ARCH D-45, §13.2 (owner decision 2026-10-11, D-43(e) point 4). Replaces the INT-06 placeholders in this directory (`// OWNER: IOS-19`: the render-preview job service, the rendered-range handler and the power/idle signal, which reports charging and low-power state from `UIDevice`/`ProcessInfo`). `RenderPreviewJob` (registered with IOS-05's job registry): renders a range plan through the same composition builder and `DVCompositor` with an `AVAssetReader` → `AVAssetWriter` at the preview render size, project fps on the frame grid, H.264 with every frame a sync sample (or `MaxKeyFrameInterval` 1), video only, to the given output path inside `<cache>/dovo/editor/renders/`; progress, cancel (deletes the partial file), thermal `serious` pauses. `RenderedRangeSwap`: implements IOS-11's rendered-range hook; during playback the cached file replaces the range's video tracks in the preview composition as one segment, switching at the range's exact frame boundaries, audio stays live; paused, scrub and exact seek keep the full composition; a patch that touches a range drops it until the next `setRenderedRanges`.
 - **Acceptance criteria and tests:** XCTest: a rendered range matches the live composition frame by frame (barcode exact, SSIM ≥ 0.99 at preview size); playback across a range boundary shows the right frame at every boundary (grid-cut barcodes 100%); a param patch inside the range falls back to live rendering on the next frame; cancel cleans up; render files are never referenced by an export plan; simulator numbers for a 4-layer chroma-key range (render time, playback dropped frames) recorded in the PR.
 
@@ -2063,8 +2063,8 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M4 · **Area:** iOS native
 - **Depends on:** IOS-12
 - **Owns:**
-  - `packages/dovo_editor_engine/ios/Classes/Export/Precompose/`
-  - `packages/dovo_editor_engine/example/ios/RunnerTests/Precompose/`
+  - `packages/dovo_media_engine/apple/Render/Export/Precompose/`
+  - `packages/dovo_render/example/ios/RunnerTests/Precompose/`
 - **Spec:** ARCH D-45(B), §14.2 'Multi-pass fallback' (owner decision 2026-10-11, D-43(e) point 7; parity with Android). `PrecomposePlanner` decides from the plan and the device decoder limit (and from a `decoderInitFailed` on a composition track at export start) how many bottom tracks to render per pass; `PrecomposePass` renders the background plus those tracks into an opaque, video-only, full-resolution intermediate at the export size (all-intra or ≥ 4× the export bitrate, export frame grid, same Core Image working space) in `work/export-<jobId>/pre-<n>.mov`; the final pass is IOS-12's normal pipeline with the intermediate as the bottom layer; intermediates join the IOS-17 checkpoint so a resumed job never redoes a finished pass; progress is one fraction over all passes; cancel and failure delete them; disk preflight counts them. Plugs into IOS-12's multi-pass hook; never edits IOS-12's files.
 - **Acceptance criteria and tests:** a precomposed export equals a single-pass export of the same plan (SSIM ≥ 0.995 per frame, grid-cut barcodes 100%, identical frame count and audio); a forced decoder limit of 2 exports a 5-track project instead of failing; interrupt during pass 1 and during the final pass resumes correctly; cancel cleans every intermediate; conformance (QA-11 rules) on the output.
 
@@ -2073,9 +2073,9 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M4 · **Area:** Android native
 - **Depends on:** AND-16, AND-10, INT-06
 - **Owns:**
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/preview/render/`
-  - `packages/dovo_editor_engine/android/src/test/kotlin/com/vecvel/dovo/editor/engine/render/`
-  - `packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/render/`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/preview/render/`
+  - `packages/dovo_media_engine/android/src/test/kotlin/com/vecvel/dovo/engine/render/render/`
+  - `packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/render/`
 - **Spec:** ARCH D-45, §13.3 'Over-budget layers and the render-preview cache' (owner decision 2026-10-11, D-43(e) point 4). Replaces the INT-06 placeholders in this directory (`// OWNER: AND-18`: the render-preview job service, the rendered-range handler and the power/idle signal, which reports charging from the battery broadcast and power-save state from `PowerManager`). `RenderPreviewJob` (registered with AND-05's job registry): a `Transformer` export of the range plan through the AND-08 mapper (`target = export` with the preview canvas size and the project fps; same effects, gating and working space) to a temporary intermediate inside `<cache>/dovo/editor/renders/`, H.264 with I-frame interval 0 (all-intra) or ≤ 0.5 s, video only, hardware encoder first; progress, cancel (deletes the partial file), thermal `SEVERE` pauses; never runs while an export runs. `RenderedRangeSwap`: implements AND-16's rendered-range hook; during playback one deck plays the cached file in place of every slot of the range, pre-rolled like a standby deck and switched at the range's exact frame boundaries under the hold/miss rule (drop, never wrong); paused, scrub and exact seek keep the normal decks; a patch touching a range drops it until the next `setRenderedRanges`.
 - **Acceptance criteria and tests:** instrumented: a rendered range matches live composition at preview size (barcode exact, SSIM ≥ 0.99); 0 wrong frames across range boundaries at 24/30/60 fps; a 6-layer chroma-key range on the minimal/low tier settings plays with ≤ 2% dropped frames from its cache where live playback shows still frames (emulator numbers recorded; device numbers QA-04's); a param patch inside the range falls back to live on the next frame; cancel and process death leave no partial file in the index; export plans never reference render files.
 
@@ -2084,9 +2084,9 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M4 · **Area:** Android native
 - **Depends on:** AND-11
 - **Owns:**
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/export/precompose/`
-  - `packages/dovo_editor_engine/android/src/test/kotlin/com/vecvel/dovo/editor/engine/precompose/`
-  - `packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/precompose/`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/export/precompose/`
+  - `packages/dovo_media_engine/android/src/test/kotlin/com/vecvel/dovo/engine/render/precompose/`
+  - `packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/precompose/`
 - **Spec:** ARCH D-45(B), §14.3 'Multi-pass precompose' (owner decision 2026-10-11, D-43(e) point 7; replaces "export refuses until reduced"). `PrecomposePlanner`: from the packed export plan and `maxVisualSequences` / codec `maxSupportedInstances` − 2, decides how many bottom slots each pass renders; `PrecomposePass`: a video-only `Transformer` export of the background plus those slots through the AND-08 mapper (`target = export`, same frame processor, HDR mode and working colour space) at the export size to `work/export-<jobId>/pre-<n>.mp4`, all-intra (I-frame interval 0) or ≥ 4× the export bitrate; repeats until the rest fits; the final pass maps the intermediate as an ordinary bottom video layer on the export frame grid (rule-frame clipping, ARCH §13.3) and mixes audio once. Progress is one fraction over all passes; cancel, failure and process death delete intermediates; disk preflight counts them; AND-12's foreground service covers every pass. Plugs into AND-11's multi-pass hook; never edits AND-11's files.
 - **Acceptance criteria and tests:** instrumented on the emulator: a precomposed export equals a single-pass export of the same plan (SSIM ≥ 0.995 per frame, grid-cut barcodes 100% at 24/30/60 fps, identical frame count, audio PCM within the QA-11 tolerances); with `maxVisualSequences` forced to 2 a 6-slot project exports instead of being refused; HDR/tone-mapped and rotated sources match single pass; cancel during each pass leaves no intermediates; JVM tests for the planner (slot split, disk estimate).
 
@@ -2124,11 +2124,11 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M5 · **Area:** iOS native
 - **Depends on:** IOS-12
 - **Owns:**
-  - `packages/dovo_editor_engine/ios/Classes/Export/BackgroundExecution.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Export/ActiveExportStore.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Platform/PhotosSaver.swift`
-  - `packages/dovo_editor_engine/ios/Classes/Platform/FileHandoff.swift`
-  - `packages/dovo_editor_engine/example/ios/RunnerTests/Background/`
+  - `packages/dovo_media_engine/apple/Render/Export/BackgroundExecution.swift`
+  - `packages/dovo_media_engine/apple/Render/Export/ActiveExportStore.swift`
+  - `packages/dovo_media_engine/apple/Render/Platform/PhotosSaver.swift`
+  - `packages/dovo_media_engine/apple/Render/Platform/FileHandoff.swift`
+  - `packages/dovo_render/example/ios/RunnerTests/Background/`
 - **Spec:** D-22, D-39 and ARCH §14.2 'Background' (review issues 4, 7): BackgroundExecution decides `backgroundKind` per device — iPhone: `paused` (on didEnterBackground the export stops, IOS-17 keeps the checkpoint, progress reports pausedInBackground; on return `resume(jobId)` continues from the last complete segment automatically); iPad on iOS 26+ with `BGTaskScheduler.shared.supportedResources.contains(.gpu)` and the GPU entitlement: `continued` (BGContinuedProcessingTaskRequest('com.vecvel.dovo.export.<jobId>', title, subtitle), strategy .fail, requiredResources .gpu, progress reported to the system, expiration → the same checkpoint interruption). No software-CIContext background path unless IOS-01 proved it (V-N22). ActiveExportStore persists running job records, resumable checkpoints and `completedWhileDetached` records (with the output exempt from the work/ wipe for 7 days), so activeJobs() reattaches, reports resumable or a one-shot interrupted after process death, and reports a completion that happened while no Dart listener was attached; when such a completion happens with `whenDetached = saveToGallery` and add-only Photos access is authorized, the PhotosSaver saves natively. PhotosSaver: PHPhotoLibrary add-only PHAssetCreationRequest (NSPhotoLibraryAddUsageDescription; denied -> permissionDenied). FileHandoff: UIDocumentPickerViewController(forExporting:asCopy:true) and UIActivityViewController.
 - **Acceptance criteria and tests:** on a **real iPhone on iOS 18 and on iOS 26** (lab), backgrounding an export for > 30 s and returning resumes from the last segment and the result passes conformance with continuous barcodes (V-N20); on the simulator the checkpoint/resume logic is tested with an injected writer failure (−11847) since the simulator does not reproduce encoder loss; iPad continued task with progress on device when entitled (V-N12 with INT-03); resumable after kill; completedWhileDetached reported once; Photos add-only works without full library access; Files and share sheets return results; temp file left for Dart to delete via OwnedFileDeleter.
 
@@ -2137,13 +2137,13 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M5 · **Area:** Android native
 - **Depends on:** AND-11
 - **Owns:**
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/export/ExportService.kt`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/export/ExportNotification.kt`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/platform/BackgroundGuard.kt`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/platform/MediaStoreSaver.kt`
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/platform/FileHandoff.kt`
-  - `packages/dovo_editor_engine/android/src/main/res/drawable/dovo_export_notification.xml`
-  - `packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/service/`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/export/ExportService.kt`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/export/ExportNotification.kt`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/platform/BackgroundGuard.kt`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/platform/MediaStoreSaver.kt`
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/platform/FileHandoff.kt`
+  - `packages/dovo_media_engine/android/src/main/res/drawable/dovo_export_notification.xml`
+  - `packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/service/`
 - **Spec:** D-22: ExportService foreground service (type mediaProcessing on API 35+, dataSync on 29-34) started by the coordinator, notification with determinate progress <= 1 Hz and a Cancel action that works with the activity destroyed, API 35 onTimeout -> interrupted, POST_NOTIFICATIONS requested in context by Dart (no notification -> export still runs visibly); BackgroundGuard leases hosted by the same service (used by auto captions on Android). MediaStoreSaver: MediaStore.Video with RELATIVE_PATH Movies/Dovo and IS_PENDING; FileHandoff: SAF ACTION_CREATE_DOCUMENT and ACTION_SEND via FileProvider ${applicationId}.dovo.editor.files. **Detached completion (D-39):** when a job completes and no Dart listener is attached (activity destroyed, app swiped from recents, engine gone), ExportService applies the job's whenDetached handoff natively (default saveToGallery via MediaStoreSaver), writes a completedWhileDetached record to ActiveExportStore, exempts the output from the work/ wipe, and posts a 'Saved to Gallery' notification that opens the app.
 - **Acceptance criteria and tests:** export continues with the activity destroyed; **swiping the app from recents mid-export ends with the video in the Gallery and a completedWhileDetached record offered once on relaunch** (instrumented with UiAutomator plus the QA-02 shell script); notification Cancel cancels; FGS types correct per API (29, 34, 35 emulators); lease lifecycle; gallery insert visible in the Photos app; share intent grants read permission only to the chosen target.
 
@@ -2309,9 +2309,9 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M6 · **Area:** QA
 - **Depends on:** IOS-11, AND-10, IOS-12, AND-11, API-03, ENG-05
 - **Owns:**
-  - `packages/dovo_editor_engine/example/integration_test/parity_test.dart`
-  - `packages/dovo_editor_engine/example/integration_test/accuracy_test.dart`
-  - `packages/dovo_editor_engine/example/integration_test/av_sync_test.dart`
+  - `packages/dovo_render/example/integration_test/parity_test.dart`
+  - `packages/dovo_render/example/integration_test/accuracy_test.dart`
+  - `packages/dovo_render/example/integration_test/av_sync_test.dart`
   - `docs/v1.1/editor/qa/QA-03-parity.md`
 - **Spec:** ARCH §21.1 'Parity, accuracy, A/V sync' on simulator, emulator and the device lab: frame-counter barcode exact seeks 200/200 (also inside speed segments and after structural patches); **grid-cut case (D-35)**: cuts at frames k ≡ 1 and 2 (mod 3) at 24, 30, 48 and 60 fps (frame_counter variants), every frame of a 3 s window around each cut shows the expected barcode in exact-seek preview, in playback capture and in export, on both platforms; clap/flash sync <= 1 frame and <= 20 ms in export and <= 1 frame and <= 40 ms in preview after latency compensation (§12.7, V-N23) at 1×, 2× keep-pitch, 0.5× ramp and across a cross dissolve; render parity of device output (debugCaptureFrame and exported frames) vs the API-03 reference within ARCH §11.6 tolerance, and iOS vs Android, incl. the 8× scale-keyframed text case; reverse barcode strictly decreasing; freeze barcode exact; proxy PTS equal. (Export conformance, presets and audio measurements are QA-11.)
 - **Acceptance criteria and tests:** suite green on iOS simulator + Android emulator in CI (where meaningful) and on the device lab list (iPhone 7 iOS 15.8, iPhone 8 iOS 16.7, iPhone SE 2, iPhone 12, iPhone 15 Pro; 2–3 GB Android Go, 4 GB Android, Pixel 7a, Pixel 9/Galaxy S24, API 29 device); grid-cut case 100% on every device; report attached.
@@ -2321,9 +2321,9 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M6 · **Area:** QA
 - **Depends on:** IOS-13, AND-12, IOS-18, API-03, ENG-05, IOS-20, AND-19, CORE-38
 - **Owns:**
-  - `packages/dovo_editor_engine/example/integration_test/conformance_test.dart`
-  - `packages/dovo_editor_engine/example/integration_test/preset_matrix_test.dart`
-  - `packages/dovo_editor_engine/example/integration_test/audio_mix_test.dart`
+  - `packages/dovo_render/example/integration_test/conformance_test.dart`
+  - `packages/dovo_render/example/integration_test/preset_matrix_test.dart`
+  - `packages/dovo_render/example/integration_test/audio_mix_test.dart`
   - `docs/v1.1/editor/qa/QA-11-export-audio.md`
 - **Spec:** ARCH §14.4 and §21.1 'Export conformance and audio' (review issues 6, 24, 26), split from QA-03 to keep both suites reviewable. (1) Conformance: container, avc1/hvc1, size, display orientation and rotation metadata, fps, frame count = duration × fps ± 1, AAC 48 kHz stereo, bitrate ±25%, hardware-encoder flag; fixtures include no audio, everything muted, everything soloed out and images/text only. (2) **Preset matrix**: every preset (YouTube 1080p, YouTube 4K where capabilities allow, YouTube Shorts 1080×1920, Instagram Reels 1080×1920, Instagram Feed 1080×1350, TikTok 1080×1920, Custom 48 fps) exported on the API 35 emulator, the iOS simulator and the low- and mid-tier lab devices; a refused portrait encoder size must take the landscape-plus-rotation retry or fail visibly with encoderSizeLimit — never silently. (3) **Audio**: (a) tone_1khz exported at 2× and 0.5× with keep-pitch on keeps the dominant FFT bin within ±2% of 1 kHz, with keep-pitch off it moves to 2 kHz / 500 Hz; (b) a 3-lane project (music at 40% with fade in and out, voice with volume keyframes, one muted lane, one soloed lane, a cross dissolve with audio) exported and compared per 20 ms window with the API-03 Dart reference mixer (RMS ±0.5 dB; muted and soloed-out lanes < −60 dBFS); (c) 200% vs 100% = +6.02 ± 0.1 dB; (d) speed-ramp seam click test (7-point ramp, keep pitch: no seam transient > −40 dBFS above the tone envelope); (e) preview PCM where capturable (iOS offline render of the AVPlayerItem mix; Android audio sink tap in debug builds) checked with the same reference.
 - **Acceptance criteria and tests:** suite green on the iOS simulator and Android emulator in CI and on the low/mid lab devices; every preset row recorded with measured values; report attached.
@@ -2333,7 +2333,7 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Milestone:** M6 · **Area:** QA
 - **Depends on:** INT-04, CORE-35, UX-44, AND-18, IOS-19
 - **Owns:**
-  - `packages/dovo_editor_engine/example/integration_test/perf_engine_test.dart`
+  - `packages/dovo_render/example/integration_test/perf_engine_test.dart`
   - `packages/dovo_editor/integration_test/perf/`
   - `docs/v1.1/editor/qa/QA-04-performance.md`
 - **Spec:** Measure every ARCH §18.2 and §13.4/§14.4 budget in profile mode on low/mid/high devices (incl. the renegotiated Android structural budgets of §13.4 at 2/4/6 sequences) and the D-40 minimal-tier promise (no crash/OOM, ≥ 24 fps preview at ≤ 2 layers) on the iPhone 7, iPhone 8 and a 2–3 GB Android Go device: timeline fling/pinch UI and raster times (TimelineSummary), playback rebuild counts (UX-01 debug counters), commit -> preview latencies (PlanAck applyMs + texture frame timing), scrub lag, thumbnail miss latency, Dart heap with 1,000 items, autosave block, editor open -> first frame, Projects first paint, export speed, native compose times (signposts/GL timer queries), sprite pre-pass (V-D7), memory caps. Report includes pass/fail per row and, for misses, the remedy chosen (ARCH §18.2 order) and whether UX-43 is needed.
@@ -2411,12 +2411,12 @@ These are the only paths edited by more than one ticket. The order is mandatory 
 |---|---|---|
 | `ios/Runner.xcodeproj/project.pbxproj` | INT-01 → INT-03 | deployment target 15.0 → entitlements file and Runner privacy manifest references |
 | `lib/main.dart`, `lib/router/app_router.dart` | INT-02 → INT-04 | editor bootstrap, `/projects`, `/editor/:id`, `/settings/editor`, Home/Settings callbacks → transcription service, adapters, player `onEditVideo`, `/settings/licenses`, LicenseRegistry |
-| `pubspec.yaml` (root) | INT-02 → INT-04 → INT-05 | add dovo_editor, dovo_editor_engine, integration_test → add dovo_transcription, dovo_whisper → version 1.1.0+3 |
-| `packages/dovo_editor_engine/{pigeons/, lib/src/pigeon/, lib/src/mobile_editor_engine.dart, ios/Classes/Pigeon/, android/.../pigeon/}` | ENG-01 → ENG-06 → INT-06 | Pigeon surface and Dart engine → spike outcomes, then frozen → `JobKindMsg.renderPreview` and its request fields, `PreviewHostApi.setRenderedRanges`, `powerState` (ARCH D-45), before UX-44, IOS-19 and AND-18 call them |
-| `packages/dovo_editor_engine_api/lib/src/{preview,media_services,platform_services}.dart`, `lib/src/fake/`, `test/contract/`, `packages/dovo_editor_engine/lib/src/{mobile_preview_session,mobile_jobs,mobile_platform_services}.dart`, `ios/Classes/Glue/`, `android/.../glue/` | API-01, ENG-02, ENG-03, ENG-07 / ENG-08 → INT-06 | contract and glue → the D-45 additions only (`renderPreview`, `setRenderedRanges`/`RenderedRange`, `powerState`, fake support, contract-kit cases) |
-| `packages/dovo_editor_engine/{ios/dovo_editor_engine.podspec, ios/Classes/DovoEditorEnginePlugin.swift, android/build.gradle.kts, android/src/main/AndroidManifest.xml, android/.../DovoEditorEnginePlugin.kt}` | ENG-01 (minimal placeholders) → ENG-07 / ENG-08 → ENG-06 (podspec, Gradle) | plugin builds from M0 → real glue, flags and manifest → spike build settings, then frozen |
-| `packages/dovo_editor_engine/{ios/Classes/Glue/, android/.../glue/, android/lint.xml}` | ENG-07 / ENG-08 → ENG-06 | glue and lint opt-ins → spike amendments, then frozen |
-| `packages/dovo_editor_engine/test/glue/` | ENG-01 → INT-06 | glue tests → tests for the D-45 additions |
+| `pubspec.yaml` (root) | INT-02 → INT-04 → INT-05 | add dovo_editor, dovo_render, integration_test → add dovo_transcription, dovo_whisper → version 1.1.0+3 |
+| `packages/dovo_render/{pigeons/, lib/src/pigeon/, lib/src/mobile_render_engine.dart, ios/Classes/Pigeon/, android/.../pigeon/}` | ENG-01 → ENG-06 → INT-06 | Pigeon surface and Dart engine → spike outcomes, then frozen → `JobKindMsg.renderPreview` and its request fields, `PreviewHostApi.setRenderedRanges`, `powerState` (ARCH D-45), before UX-44, IOS-19 and AND-18 call them |
+| `packages/dovo_render/lib/src/{preview,media_services,platform_services}.dart`, `lib/src/fake/`, `test/contract/`, `packages/dovo_render/lib/src/bridge/{mobile_preview_session,mobile_jobs,mobile_platform_services}.dart`, `ios/Classes/Glue/`, `android/.../glue/` | API-01, ENG-02, ENG-03, ENG-07 / ENG-08 → INT-06 | contract and glue → the D-45 additions only (`renderPreview`, `setRenderedRanges`/`RenderedRange`, `powerState`, fake support, contract-kit cases) |
+| `packages/dovo_render/{ios/dovo_render.podspec, ios/Classes/DovoRenderPlugin.swift, android/build.gradle.kts, android/src/main/AndroidManifest.xml, android/.../DovoRenderPlugin.kt}` | ENG-01 (minimal placeholders) → ENG-07 / ENG-08 → ENG-06 (podspec, Gradle) | plugin builds from M0 → real glue, flags and manifest → spike build settings, then frozen |
+| `packages/dovo_render/{ios/Classes/Glue/, android/.../glue/, android/lint.xml}` | ENG-07 / ENG-08 → ENG-06 | glue and lint opt-ins → spike amendments, then frozen |
+| `packages/dovo_render/test/bridge/glue/` | ENG-01 → INT-06 | glue tests → tests for the D-45 additions |
 | `packages/dovo_editor_core/lib/src/ops/limits.dart`, `packages/dovo_editor_core/test/ops/framework/` | CORE-09 → CORE-38 | layer limits enforced after every command → the two layer caps become the informational `aboveLivePreviewCap` state (D-14, D-45(B)); items and duration stay hard limits |
 | `packages/dovo_editor_core/test/fixtures/vectors/frame_grid.json` | CORE-02 → ENG-06 | vectors → the measured `androidSeekMsRounding` field only |
 | `docs/v1.1/editor/ARCHITECTURE.md` | INT-01 → ENG-06 → lead (owner decision 2026-10-11) → INT-06 → INT-05 | D-43 owner sign-off status → spike results in §5/§12.5/§13/§14.2/§24.2 → D-43(e) signed off, D-45 render-preview cache and multi-pass export → INT-06 recorded as the approved amendment in §12.6, §12.2–§12.4 and D-45 'Contract' → release status and [VERIFY] closures |

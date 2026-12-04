@@ -849,7 +849,7 @@ List<DovoMenuEntry> linkSaveMenuEntries(
 /// What the player's ⋯ sheet offers for the playing link (watches its save, so the sheet follows
 /// the progress). "Save to Dovo" shows only once the link plays or is paused with a known length:
 /// while it loads it may still turn out to be a live stream.
-LinkSaveAvailability playerLinkSaveAvailability(WidgetRef ref) {
+LinkSaveAvailability _playerLinkSaveAvailability(WidgetRef ref) {
   final item = ref.watch(queueControllerProvider).currentItem;
   if (item == null || !item.isRemote) return const LinkSaveHidden();
   ref.watch(linkSaveControllerProvider.select((saves) => saves[item.pathOrUri]));
@@ -874,7 +874,7 @@ List<Widget> playerLinkSaveTiles(
   required void Function(VoidCallback action) closeThen,
 }) {
   final item = ref.read(queueControllerProvider).currentItem;
-  return switch (playerLinkSaveAvailability(ref)) {
+  return switch (_playerLinkSaveAvailability(ref)) {
     LinkSaveHidden() => const [],
     LinkSaveOffered() when item != null => [
         DovoListTile(

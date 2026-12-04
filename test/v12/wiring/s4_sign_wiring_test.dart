@@ -183,7 +183,7 @@ void main() {
     final without = ProviderContainer(overrides: pdfToolsOverrides(platform: TargetPlatform.iOS));
     addTearDown(without.dispose);
     expect(without.read(signatureStoreProvider), isNull, reason: 'no support folder, no store');
-    expect(pdfSignatureFonts.map((f) => f.family), ['Caveat', 'Pacifico', 'Playfair Display'], reason: 'OFL fonts the app already bundles');
+    expect(pdfSignatureFonts.map((f) => f.family), ['Caveat', 'Pacifico', 'Playfair Display'], reason: 'OFL fonts of the content-font catalog');
     expect(pdfSignatureFonts.every((f) => f.package == 'dovo_render'), isTrue);
   });
 

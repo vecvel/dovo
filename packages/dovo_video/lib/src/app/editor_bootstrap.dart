@@ -4,7 +4,7 @@
 // runtime's roots ([EditorBootstrap.richSubtitleOverrides]); none with it off)
 //
 // Wires the editor into the app (ARCH §4.1, §8, §9, §17.3). Only the app root constructs the
-// platform engine (`MobileEditorEngine`) and hands it to [EditorBootstrap.create], which returns the
+// platform engine (`MobileRenderEngine`) and hands it to [EditorBootstrap.create], which returns the
 // `ProviderScope` overrides:
 //
 // * `StoreRoots` from dovo_data `AppStorage` (Application Support, Caches/temporary) and the
@@ -468,14 +468,15 @@ abstract final class EditorBootstrap {
 
   /// QA-05 D8: creates the exports folder (`StoreRoots.exportsDir`, under Application Support /
   /// `files/`, so a low-storage purge of the cache cannot delete a running export) and excludes it
-  /// from backups, and recreates the cache's `work/` folders the system may have purged. Never
-  /// throws; each user creates its folder again before use.
+  /// from backups, creates the downloaded content fonts' folder (`StoreRoots.contentFontsDir`,
+  /// also backup-excluded), and recreates the cache's `work/` folders the system may have purged.
+  /// Never throws; each user creates its folder again before use.
   ///
   /// Nothing is moved from the old `<cache>/dovo/editor/work/export-*` location: the engines'
   /// job records hold those absolute paths (a running, kept or detached export), so a move would
   /// break them, and anything else there is a purgeable leftover the cache cleanup removes.
   static Future<void> prepareWorkFolders(StoreRoots roots, {StoreFs fs = const LocalStoreFs(), MediaAccessPort? access}) async {
-    for (final dir in [roots.exportsDir, roots.workDir]) {
+    for (final dir in [roots.exportsDir, roots.workDir, roots.contentFontsDir]) {
       try {
         await fs.createDirectory(dir);
       } on Object catch (e) {
@@ -483,10 +484,12 @@ abstract final class EditorBootstrap {
       }
     }
     if (access == null) return;
-    try {
-      await access.excludeFromBackup(roots.exportsDir);
-    } on Object catch (e) {
-      debugPrint('[EditorBootstrap] Could not exclude exports/ from backups: ${e.runtimeType}');
+    for (final dir in [roots.exportsDir, roots.contentFontsDir]) {
+      try {
+        await access.excludeFromBackup(dir);
+      } on Object catch (e) {
+        debugPrint('[EditorBootstrap] Could not exclude ${p.basename(dir)}/ from backups: ${e.runtimeType}');
+      }
     }
   }
 

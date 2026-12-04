@@ -1,8 +1,9 @@
 // OWNER: UX-30
 //
-// FontCatalog (ARCH §17.8, D-30): the ten curated ids, package-qualified families, unknown and
-// unbundled ids resolve to Figtree (API-04's FontResolver contract), search, and the font picker
-// (each family drawn in itself, search, selection, the empty state, owner UI rules).
+// FontCatalog (ARCH §17.8, D-30): the ten curated ids, package-qualified families, unknown ids and
+// families that are not on the device resolve to Figtree (API-04's FontResolver contract), search,
+// and the font picker (each family drawn in itself, search, selection, the empty state, owner UI
+// rules).
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,7 +17,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../support/support.dart';
 
-final FontCatalog all = FontCatalog(bundled: {for (final f in contentFontFamilies) f.id});
+final FontCatalog all = FontCatalog(ready: {for (final f in contentFontFamilies) f.id});
 
 void main() {
   group('FontCatalog', () {
@@ -28,19 +29,21 @@ void main() {
         'Figtree', 'Inter', 'Montserrat', 'Oswald', 'Bebas Neue', 'Playfair Display', 'Lora', 'Caveat', 'Pacifico', 'JetBrains Mono', //
       ]);
       expect(defaultContentFontId, 'figtree');
-      expect(bundledContentFontIds, contains('figtree'), reason: 'the default is always bundled');
+      expect(bundledContentFontIds, {'figtree'}, reason: 'only the default ships; the others download');
     });
 
-    test('resolve: package-qualified family; unknown, empty and unbundled ids -> Figtree', () {
+    test('resolve: package-qualified family; unknown, empty and not-downloaded ids -> Figtree', () {
       final FontResolver r = all.resolver;
       expect(r('inter'), 'packages/dovo_render/Inter');
       expect(r('playfair'), 'packages/dovo_render/Playfair Display');
       expect(r('noSuchFont'), 'packages/dovo_render/Figtree');
       expect(r(''), 'packages/dovo_render/Figtree');
-      final onlyFigtree = FontCatalog(bundled: {'figtree'});
+      final onlyFigtree = FontCatalog(ready: {'figtree'});
       expect(onlyFigtree.resolve('inter'), 'packages/dovo_render/Figtree');
-      expect(onlyFigtree.available.map((f) => f.id), ['figtree']);
-      expect(onlyFigtree.displayName('inter'), 'Figtree');
+      expect(onlyFigtree.isAvailable('inter'), isFalse);
+      expect(onlyFigtree.available, contentFontFamilies, reason: 'the picker lists every family, downloaded or not');
+      expect(onlyFigtree.displayName('inter'), 'Inter', reason: 'the chosen name shows while it downloads');
+      expect(onlyFigtree.withReady({'figtree', 'inter'}).resolve('inter'), 'packages/dovo_render/Inter');
       expect(all.displayName('bebas'), 'Bebas Neue');
       expect(FontCatalog.instance.resolve('figtree'), 'packages/dovo_render/Figtree');
     });

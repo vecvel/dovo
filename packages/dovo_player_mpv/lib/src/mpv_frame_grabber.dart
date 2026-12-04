@@ -64,7 +64,7 @@ final class MpvFrameGrabber {
       ('cache', 'no'),
       ('sub-auto', 'no'),
       ('audio-file-auto', 'no'),
-      ('hwdec', MpvPlaybackEngine.hwdecFor('auto-safe')),
+      ('hwdec', 'auto-safe'),
       ('screenshot-format', 'png'),
     ]) {
       try {

@@ -6,10 +6,11 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:dovo_data/download.dart' show sha256OfFile;
+
 import '../catalog/speech_model_catalog.dart';
 import '../contracts/failures.dart';
 import 'model_downloader.dart';
-import 'model_file_checks.dart';
 
 /// Runs async sections one after another.
 final class SerialLock {

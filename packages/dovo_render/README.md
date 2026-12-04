@@ -6,9 +6,31 @@ media services and jobs, export (incl. `whenDetached`, `resume`, `consumeJobReco
 recorder, platform services, capabilities (`tier`, `maxVisualSequences`, `maxTextureSize`) and
 typed failures, plus what engines render: the RenderPlan and its codec, validator and diff, time
 and ids, placement geometry, the text layout spec, export and encode settings, the photo recipe,
-colour, beauty and the content fonts. No native code, no `dart:io`, no platform channels (a future bridge goes in `lib/src/bridge/`); depends
-only on `flutter`, `characters`, `collection`, `crypto`, `meta` and dovo_data's files barrel
-(ARCH §4.2 rule 3). The video editor's core compiles its projects to plans with these types.
+colour, beauty and the content fonts. The contract has no `dart:io` and no platform channels; it
+depends only on `flutter`, `characters`, `collection`, `crypto`, `meta` and dovo_data's files
+barrel (ARCH §4.2 rule 3). The video editor's core compiles its projects to plans with these types.
+
+It is also the Flutter plugin (iOS + Android) that bridges the contract to the native render layer
+of `dovo_media_engine` (ENGINE_TODO §7.2 step 7): `lib/bridge.dart` and `lib/src/bridge/` hold
+`MobileRenderEngine`, which implements the engine root over the Pigeon host APIs, the
+`EngineEventRouter` (one event stream, demultiplexed by session and job id with the ARCH §12.6
+rate limits), the mobile services and `error_mapper.dart` (every channel error becomes an
+`EngineFailure`). Only the app root and the plugin's example host import the bridge
+(architecture rules 4 and 7). The native side: `ios/Classes/Glue/` (`DovoRenderPlugin`, the host
+API implementations, the generated `EngineApi.g.swift`) and
+`android/src/main/kotlin/com/vecvel/dovo/render/` (`DovoRenderPlugin`, `glue/`, `pigeon/`). The
+render layer they drive lives in `packages/dovo_media_engine/apple/Render/` and
+`packages/dovo_media_engine/android/src/*/kotlin/com/vecvel/dovo/engine/render/`; it still builds
+in this plugin's module (the SwiftPM sources under `ios/dovo_render/Sources/` link to it, Gradle
+adds it as source sets) because it speaks the Pigeon messages and Flutter's texture types.
+
+The Pigeon surface is `pigeons/engine_api.dart` (pigeon ^29.0.0, callback-style `@asyncCallback`
+host methods). The generated Dart (`lib/src/bridge/pigeon/engine_api.g.dart`), Swift and Kotlin
+files are committed, and `test/bridge/glue/pigeon_regeneration_test.dart` fails when they drift.
+Regenerate from this directory with `dart run pigeon --input pigeons/engine_api.dart`.
+
+`example/` is the plugin's host app: its iOS RunnerTests and Android JVM and instrumented suites
+test the bridge and the engine's render layer, with the shared fixtures in `test_fixtures/`.
 
 Barrels:
 
@@ -27,7 +49,7 @@ Barrels:
 - `checkEngineContract(engine, {settle, exportOutputPath})`: the framework-free contract kit
   (clock `seq` rules, exact-seek acks on the frame grid, patch revision semantics, transients never
   touching the revision, job cancel semantics, export reattach, one-shot records). It returns the
-  list of violations; run it against the fake, a mocked-channel `MobileEditorEngine` and the real
+  list of violations; run it against the fake, a mocked-channel `MobileRenderEngine` and the real
   plugin (ENG-09).
 - `FakeTexturePlaceholder`: stands in for `Texture` in widget tests.
 - `randomRecipe(seed)`: seeded random photo recipes for codec and schema tests.

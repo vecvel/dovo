@@ -2,7 +2,7 @@
 //
 // Reusable engine contract kit (ARCH §12.2 normative semantics, §12.3, §12.4). Framework-free:
 // returns the list of violations so `flutter_test`, `integration_test` (ENG-09 example host) and
-// QA suites can all run it against any [EditorEngine] (the fake, a mocked-channel MobileEditorEngine
+// QA suites can all run it against any [EditorEngine] (the fake, a mocked-channel MobileRenderEngine
 // or the real plugin on a simulator / emulator).
 //
 // The kit checks, in this order: capabilities caching; plan and patch revision semantics;

@@ -14,11 +14,11 @@
 //   the Style section's preset row) over the runtime's roots. Both live in the editor's support
 //   tree, so they follow the editor projects' backup class (in device backups on iPhone and iPad,
 //   out of Android's, v1.1 D-43 f). Off, or on desktop, nothing is wired (the editor is 1.1's).
-// * [registerSubtitleFontLicenses]: the OFL-1.1 text of every bundled Noto script family (AIS-22,
-//   D-60) on Settings › About › Open-source licences, as "<family> (video editor script font)".
-//   The Noto files are assets of `dovo_render` in every build (they are the fallback
-//   chain of every caption and title), so the entries are registered in every build, like the
-//   curated content fonts' (`registerContentFontLicenses`); the router calls it from
+// * [registerSubtitleFontLicenses]: the OFL-1.1 text of every Noto script family (AIS-22, D-60)
+//   on Settings › About › Open-source licences, as "<family> (video editor script font)". The
+//   families download on demand (the content-font catalog of `dovo_render`); their one shared OFL
+//   text ships in every build, so the entries are listed in every build, downloaded or not, like
+//   the curated content fonts' (`registerContentFontLicenses`); the router calls it from
 //   `registerAppLicenses`.
 //
 // Nothing here logs (ARCH v1.2 rule 30).
@@ -30,27 +30,25 @@ import 'package:flutter/services.dart';
 /// Whether this build wires the S5 rich subtitles (`DOVO_AUTO_CAPTIONS`, default false).
 bool get richSubtitlesWired => EditorFlags.autoCaptionsEnabled;
 
-/// The licences-screen name of a bundled Noto family.
+/// The licences-screen name of a Noto family.
 String subtitleFontLicenseName(String family) => '$family (video editor script font)';
 
 bool _licensesRegistered = false;
 
-/// Adds the OFL text of every bundled Noto script family to Flutter's [LicenseRegistry] (read from
-/// [bundle], default the root bundle). Safe to call more than once.
+/// Adds the OFL text of the Noto script families to Flutter's [LicenseRegistry], one entry naming
+/// every family (they share the text; read from [bundle], default the root bundle). Safe to call
+/// more than once.
 void registerSubtitleFontLicenses({AssetBundle? bundle}) {
   if (_licensesRegistered) return;
   _licensesRegistered = true;
   final assets = bundle ?? rootBundle;
   LicenseRegistry.addLicense(() async* {
-    for (final f in notoFontFamilies) {
-      if (!f.isBundled) continue;
-      final String text;
-      try {
-        text = await assets.loadString(f.licenseAsset);
-      } on Object {
-        continue;
-      }
-      yield LicenseEntryWithLineBreaks([subtitleFontLicenseName(f.family)], text);
+    final String text;
+    try {
+      text = await assets.loadString(notoFontFamilies.first.licenseAsset);
+    } on Object {
+      return;
     }
+    yield LicenseEntryWithLineBreaks([for (final f in notoFontFamilies) subtitleFontLicenseName(f.family)], text);
   });
 }

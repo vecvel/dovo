@@ -58,7 +58,7 @@ If a session ended mid-run, the uncommitted work is safe on disk. The Mac's back
 
 ## 3. Rules every agent must follow
 
-1. **Two machines.** The Mac builds iOS and everything else. The Windows laptop builds and tests the Android lane. Never start the Android emulator on the Mac (8 GB RAM). Windows merges `editor-wip` to receive Mac work, and the Mac merges `editor-android`. Android-lane files are `packages/dovo_editor_engine/android/**` and `packages/dovo_whisper/android/**`.
+1. **Two machines.** The Mac builds iOS and everything else. The Windows laptop builds and tests the Android lane. Never start the Android emulator on the Mac (8 GB RAM). Windows merges `editor-wip` to receive Mac work, and the Mac merges `editor-android`. Android-lane files are `packages/dovo_render/android/**` and `packages/dovo_whisper/android/**`.
 2. **Ownership.** Edit only the files the ticket owns (BUILD_PLAN §0–§2). Fix tickets name the files they may touch.
 3. **Commits** carry **no Claude co-author trailer** (owner request).
 4. **One iOS simulator job at a time** on the Mac. Use the iOS 26.5 "iPhone 16" (or iPhone 17) simulator; shut down what you boot. Pass `-parallel-testing-enabled NO` for RunnerTests on 8 GB.
@@ -70,7 +70,7 @@ If a session ended mid-run, the uncommitted work is safe on disk. The Mac's back
 
 ### 4.1 Mac, iOS lane (D7 done; what is left is the QA-01 re-check)
 
-1. **D7 (new, from the QA-05 re-check), iOS export audio read — FIXED 2026-10-17, verified.** Files: `packages/dovo_editor_engine/ios/Classes/Export/ReaderWriterPipeline.swift`, `MixAudioSource.nextAudio()` (IOS-12 / FIX-IOS-EXPORT-STALL follow-up). FIX-IOS-D7 (round 8, in the WIP backups `3ce0b0d`/`e042792`): one serial queue per reader, closures that retain the reader/output/composition, a watchdog that only signals, and a resume on a fresh composition from the next frame. `RunnerTests/Export/ExportD7Tests.swift` covers it and passes 6/6; the seeded soak and the death chain are green in `qa/QA-05-soak.md` §2. What remains is the QA-01 re-check, not the fix.
+1. **D7 (new, from the QA-05 re-check), iOS export audio read — FIXED 2026-10-17, verified.** Files: `packages/dovo_media_engine/apple/Render/Export/ReaderWriterPipeline.swift`, `MixAudioSource.nextAudio()` (IOS-12 / FIX-IOS-EXPORT-STALL follow-up). FIX-IOS-D7 (round 8, in the WIP backups `3ce0b0d`/`e042792`): one serial queue per reader, closures that retain the reader/output/composition, a watchdog that only signals, and a resume on a fresh composition from the next frame. `RunnerTests/Export/ExportD7Tests.swift` covers it and passes 6/6; the seeded soak and the death chain are green in `qa/QA-05-soak.md` §2. What remains is the QA-01 re-check, not the fix.
    - Symptom: in the seeded soak (seed 5150), the same export op either fails with "audio read hung" (exportFailed.unknown) or crashes with SIGSEGV in `AVAssetReaderAudioMixOutput.copyNextSampleBuffer`.
    - Likely cause: the reader is used or cancelled from another thread while `copyNextSampleBuffer` runs (watchdog or cancel racing the pump). Make reader access single-threaded and serialized, never cancel a reader mid-call, and let the watchdog signal instead of touching the reader.
    - ~~Add a seeded RunnerTest, then re-run the QA-05 soak (seed 5150) and the process-death phases. Update `docs/v1.1/editor/qa/QA-05-soak.md`.~~ Done: `ExportD7Tests` (6 tests), soak 965 ops / 0 failed, death chain 7/7, evidence in `qa/QA-05-soak.md` §2.
@@ -169,7 +169,7 @@ cd packages/dovo_editor && flutter test
 # Core benchmark gate (idle machine)
 cd packages/dovo_editor_core && dart run benchmark/run.dart --check
 # iOS RunnerTests (8 GB Mac)
-cd packages/dovo_editor_engine/example/ios && xcodebuild test -workspace Runner.xcworkspace -scheme Runner -destination 'platform=iOS Simulator,name=iPhone 16,OS=26.5' -parallel-testing-enabled NO -only-testing:RunnerTests/<Suite>
+cd packages/dovo_render/example/ios && xcodebuild test -workspace Runner.xcworkspace -scheme Runner -destination 'platform=iOS Simulator,name=iPhone 16,OS=26.5' -parallel-testing-enabled NO -only-testing:RunnerTests/<Suite>
 # Windows: Android E2E (Git Bash, after `source ~/dovo_env.sh`)
 scripts/ci/editor/e2e_android.sh
 ```

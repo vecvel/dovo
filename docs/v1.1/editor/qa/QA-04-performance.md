@@ -17,7 +17,7 @@ Simulator and host numbers are recorded here but never count as passes or misses
 
 | File | Measures | Engine |
 |---|---|---|
-| `packages/dovo_editor_engine/example/integration_test/perf_engine_test.dart` | the native half of the rows: export speed and working set; preview first frame (200 items), exact seek, scrub, param patch, transient, paused structural patch and memory; thumbnail miss; 2-layer playback (D-40); structural edit during playback at 2/4/6 sequences | real plugin (`MobileEditorEngine` → Pigeon → IOS-11/12/17 or AND-11/16) |
+| `packages/dovo_render/example/integration_test/perf_engine_test.dart` | the native half of the rows: export speed and working set; preview first frame (200 items), exact seek, scrub, param patch, transient, paused structural patch and memory; thumbnail miss; 2-layer playback (D-40); structural edit during playback at 2/4/6 sequences | real plugin (`MobileRenderEngine` → Pigeon → IOS-11/12/17 or AND-11/16) |
 | `packages/dovo_editor/integration_test/perf/editor_open_perf_test.dart` | Dart half of editor open → first frame (200 items); Dart heap with 1,000 items; autosave block; commit → patch (property, structural) | API-01 `FakeEditorEngine` (UI only) |
 | `…/perf/timeline_perf_test.dart` | timeline fling and pinch UI/raster per frame (1,000 items); playback with centre-follow: UI per frame and rebuild counts; centre-locked drag → scrub issued | fake engine |
 | `…/perf/projects_perf_test.dart` | Projects first paint, 40 projects | fake repository |
@@ -52,7 +52,7 @@ for f in integration_test/perf/*_test.dart; do flutter test "$f" -d flutter-test
 
 Run the files one at a time. Several integration files in one `flutter test` call on flutter-tester fail to launch ("The log reader failed unexpectedly"); this is a tool limitation, not a test failure.
 
-**iOS simulator.** Run from `packages/dovo_editor_engine/example`:
+**iOS simulator.** Run from `packages/dovo_render/example`:
 
 ```
 flutter test integration_test/perf_engine_test.dart -d <udid>
@@ -83,7 +83,7 @@ Editor suite: add these flags to the `flutter drive` command above:
 **Android (Windows lane, branch `editor-android`).** The same files run unchanged:
 
 ```
-cd packages\dovo_editor_engine\example
+cd packages\dovo_render\example
 flutter test integration_test/perf_engine_test.dart -d emulator-5554
 ```
 
