@@ -15,13 +15,14 @@ use std::time::Instant;
 use dovo_base::compress::{deflate, inflate};
 use dovo_base::pixels::{Format, Layout, Limits, Picture, PictureRef};
 use dovo_image::formats::detect::{ImageFormat, detect};
-use dovo_image::formats::{Decoded, Error, Flow, gif, png};
+use dovo_image::formats::{Decoded, Error, Flow, gif, jpeg, png};
 use dovo_image::metadata::Metadata;
 
 fn decode(data: &[u8]) -> Result<Decoded, Error> {
     match detect(data) {
         Some(ImageFormat::Png | ImageFormat::Apng) => png::read(data, &Limits::DEFAULT),
         Some(ImageFormat::Gif) => gif::read(data, &Limits::DEFAULT),
+        Some(ImageFormat::Jpeg) => jpeg::read(data, &Limits::DEFAULT),
         _ => Err(Error::Unsupported("format")),
     }
 }

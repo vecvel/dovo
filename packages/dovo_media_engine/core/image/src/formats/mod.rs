@@ -12,6 +12,7 @@ use crate::metadata::Metadata;
 
 pub mod detect;
 pub mod gif;
+pub mod jpeg;
 pub mod png;
 
 /// Why a file couldn't be read (or was read only in part).
