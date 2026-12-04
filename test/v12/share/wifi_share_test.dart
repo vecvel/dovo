@@ -650,7 +650,8 @@ void main() {
       final entries = store.reader.allEntries();
       expect(entries.map((e) => e.displayName).toSet(), {'Trip.mov', 'IMG_1.HEIC', 'Plan.pdf'});
       expect(entries.every((e) => e.sourceHint == SourceHint.wifiShare), isTrue);
-      // Nothing is left in the download folder.
+      // Nothing is left in the download folder (its cleanup may finish just after the summary).
+      await settle(() => saves.listSync().isEmpty);
       expect(saves.listSync(), isEmpty);
     });
 
