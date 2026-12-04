@@ -407,8 +407,10 @@ packages/dovo_media_engine/
 │   ├── base/                        dovo_simd.h, dovo_crc32.c/.h                  (moved)
 │   ├── av/                          idct, mpeg2_mc, m4v_mc, vc1_*, wmv, vp9_*,
 │   │                                audio_dts, audio_truehd                       (moved)
-│   ├── image/                       NEW: resize, blur, colour convert, blend,
-│   │                                jpeg dct, png filters, quantize
+│   ├── image/                       dovo_simd_jpeg: jpeg dct, quantise, colour
+│   │                                convert, upsampling (part 1); NEW: resize,
+│   │                                blur, blend, quantize (PNG filters measured:
+│   │                                scalar Rust wins)
 │   └── swiftpm/module.modulemap
 │
 ├── core/                            Rust workspace: members base, av, image, ffi
@@ -455,10 +457,11 @@ packages/dovo_media_engine/
 │   ├── image/                       still pictures; depends on base (+ av for VP8/AV1)
 │   │   └── src/
 │   │       ├── formats/             each: read.rs + write.rs (+ its own parts)
-│   │       │   ├── jpeg/            huffman, dct, progressive, quality tuning
-│   │       │   ├── png/             filters, apng
+│   │       │   ├── jpeg/            parse, huffman, decode (progressive), idct,
+│   │       │   │                    colour, write, trellis (quality tuning), tables
+│   │       │   ├── png/             read (apng), write, filter
 │   │       │   ├── webp/            lossy (VP8), lossless, animation
-│   │       │   ├── gif/             lzw, frames
+│   │       │   ├── gif.rs           lzw, frames (write with quantize, part 2c)
 │   │       │   ├── avif/            (AV1 from av)                         later
 │   │       │   ├── jxl/             read                                  later
 │   │       │   ├── bmp.rs tiff.rs ico.rs tga.rs psd.rs (read) svg.rs (read)
@@ -480,7 +483,8 @@ packages/dovo_media_engine/
 │   │       ├── av.rs                readers, decoders, subtitles, packaging ← src/ffi.rs
 │   │       └── image.rs             NEW: open, run a pipeline, save
 │   │
-│   └── fuzz/fuzz_targets/           av_*.rs (today's), image_*.rs NEW (every format)
+│   └── fuzz/fuzz_targets/           av_*.rs (today's), image_*.rs (every format),
+│                                    compress_*.rs, kernel_jpeg.rs
 │
 ├── apple/Image/                     NEW: CGImage bridge, HEIC via ImageIO, Vision subject
 │                                    masks, text layout
@@ -520,6 +524,28 @@ Steps, in order (each verified before the next starts):
       `pipeline`, `ffi/image.rs`, the Dart binding, `apple/Image` (HEIC, subject masks). Each
       format checked against reference decoders and the format's test images, round-trips exact
       where lossless, fuzzed; speed and memory measured on the iPhone like the engine benchmark.
+      Progress, 2026-12-04 (piece 2a of 2a-2d, branch `claude/image-engine`, not merged yet):
+      `base/pixels` (the picture type, now also the video decoders' plane storage), `base/compress`
+      deflate (levels 0-12, streaming; within about 1 % of the reference zlib's sizes, smaller on
+      most files, as fast or faster) and inflate in pieces, and the `image` crate: detect (every
+      format in the list), JPEG read (baseline, extended 12-bit, progressive, restarts, every
+      subsampling, CMYK/YCCK; arithmetic coding not yet) bit-exact with the reference decoder's
+      default output, JPEG write (optimised tables, progressive, a perceptual tuning about 6 %
+      smaller at equal SSIM), PNG and APNG read bit-exact on the PNG test suite, PNG write (on
+      the Kodak set 0.7 % smaller than the reference at zlib level 6, 4.5 % at best effort
+      against level 9), GIF read (every frame, disposal, delay), and metadata (EXIF, XMP, ICC
+      kept or stripped; stripping removes GPS and maker notes). `kernels/image/dovo_simd_jpeg`
+      holds the JPEG transforms, quantising, colour conversion and upsampling (NEON, plain C
+      elsewhere, each held to its Rust twin); a NEON PNG unfilter measured slower than the scalar
+      Rust, so PNG has none. Readers check sizes against
+      `Limits` before allocating and hand rows out in bands (baseline JPEG streams one MCU row;
+      progressive JPEG keeps its coefficients, as the format needs). Speed on the Mac matches or
+      beats the reference tools for decoding (48 MP JPEG in 168 ms, the reference 170 ms). Fuzz
+      targets `image_png`, `image_gif`, `image_jpeg`, `image_metadata`, `compress_inflate`,
+      `compress_deflate`, `kernel_jpeg`: clean. Not linked into `ffi` yet: the same 113 exports,
+      Runner.app 46.8 MB as before. Left for 2b-2d: BMP, TIFF, ICO read and write, WebP read, `geometry`,
+      `color`, `compose`, `animation`, `pipeline` with tiles, GIF write with quantising,
+      `ffi/image.rs`, the Dart binding, `apple/Image`, and the iPhone measurement.
 - [ ] **Photo tools** (Editor → Photo, built on part 1; the owner's list, 2026-12-03): Convert
       photo, Compress, Resize, Border and frame, Device frame (phone, laptop, browser, window),
       Combine photos, Contact sheet, Split into tiles, Compare two photos, Remove background
