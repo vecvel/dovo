@@ -563,8 +563,7 @@ A valid execution order: any prefix of this list has all its dependencies satisf
 - **Depends on:** —
 - **Owns:**
   - `packages/dovo_features/lib/src/player/dovo_player_actions.dart`
-  - `packages/dovo_features/lib/src/player/screen_orientation_policy.dart`
-  - `packages/dovo_features/lib/orientation.dart`
+  - `packages/dovo_platform/lib/src/screen_orientation_policy.dart` (moved down from dovo_features, 2026-12-04)
   - `test/editor_entry/orientation_policy_test.dart`
 - **Spec:** ux.md §4.5: ScreenOrientationPolicy owner stack with enter(owner, mode)/release(owner)/toggle, OrientationMode (appDefault, playerLandscape, free ...); the top owner's mode is applied; releasing a non-top owner keeps the top; PlayerOrientation keeps its public API as a thin wrapper so existing player code and tests are unchanged. New entry point lib/orientation.dart exports the policy for dovo_editor.
 - **Acceptance criteria and tests:** existing player orientation tests pass unchanged; new tests: editor over player -> pop restores the player mode; non-top release keeps top; app default restored when the stack empties; desktop no-op.

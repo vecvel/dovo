@@ -95,10 +95,24 @@ packages:
       relative: true
     source: path
     version: "1.2.0"
+  dovo_editor_core:
+    dependency: transitive
+    description:
+      path: "../dovo_editor_core"
+      relative: true
+    source: path
+    version: "1.1.0"
   dovo_library:
     dependency: "direct main"
     description:
       path: "../dovo_library"
+      relative: true
+    source: path
+    version: "1.2.0"
+  dovo_photo:
+    dependency: "direct main"
+    description:
+      path: "../dovo_photo"
       relative: true
     source: path
     version: "1.2.0"

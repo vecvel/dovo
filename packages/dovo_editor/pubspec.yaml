@@ -7,7 +7,7 @@
 # needs in this release (BUILD_PLAN §2); adding one needs a lead-approved integration change.
 #
 # ARCH §4.2 rule 7: the engine API only (never the dovo_editor_engine plugin); dovo_features only
-# through package:dovo_features/{chrome,orientation,storage}.dart (architecture tests in
+# through package:dovo_features/{chrome,storage,media_rewrap}.dart (architecture tests in
 # test/architecture/ and the root test/architecture/dependency_rules_test.dart).
 name: dovo_editor
 description: Dovo video editor UI - projects, editor screen, timeline, preview, inspector panels, export and auto captions flows.
@@ -47,6 +47,8 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  dovo_test_support:
+    path: ../dovo_test_support
   integration_test:
     sdk: flutter
   crypto: ^3.0.5

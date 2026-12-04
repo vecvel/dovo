@@ -17,14 +17,10 @@ import 'dart:io';
 import 'package:dovo_features/src/library/files/library_store_providers.dart';
 import 'package:dovo_features/src/more/tools/dovo_media_info_screen.dart' show DovoMediaInfoScreen;
 import 'package:dovo_features/src/library/home/home_callbacks.dart';
-import 'package:dovo_features/src/library/photo_viewer/photo_info.dart';
-import 'package:dovo_features/src/library/photo_viewer/photo_viewer_actions.dart';
-import 'package:dovo_features/src/library/photo_viewer/photo_viewer_entry.dart';
-import 'package:dovo_features/src/library/photo_viewer/photo_viewer_screen.dart';
-import 'package:dovo_features/src/library/photo_viewer/photo_zoom_view.dart';
-import 'package:dovo_features/src/library/photos/photo_grid_item.dart';
-import 'package:dovo_features/src/library/sources/system_photos_source.dart';
+import 'package:dovo_features/files_home.dart' show filesHomePhotoLibrary, openPhotoViewer;
+import 'package:dovo_photo/viewer.dart';
 import 'package:dovo_library/core.dart';
+import 'package:dovo_features/src/library/sources/system_photos_source.dart';
 import 'package:dovo_library/native.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/gestures.dart';
@@ -502,10 +498,10 @@ void main() {
     await env.dispose();
   });
 
-  test('photoInfoProvider family keys by grid item', () {
+  test('photoInfoProvider family keys by grid item and library', () {
     final container = ProviderContainer(overrides: [systemPhotoLibraryProvider.overrideWithValue(null)]);
     addTearDown(container.dispose);
     final item = desktopPhoto('/p/beach.jpg');
-    expect(container.read(photoInfoProvider(item)), isA<AsyncValue<PhotoInfo>>());
+    expect(container.read(photoInfoProvider((item, filesHomePhotoLibrary))), isA<AsyncValue<PhotoInfo>>());
   });
 }

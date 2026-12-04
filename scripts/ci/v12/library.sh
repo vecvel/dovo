@@ -23,7 +23,7 @@ endgroup
 core="$repo/packages/dovo_editor_core"
 group "dovo_editor_core photo, colour and beauty tests"
 targets=(test/purity_test.dart)
-for t in test/photo test/color test/beauty test/ops/photo_bridge test/ops/beauty test/eval/easing test/model/beauty test/plan/beauty test/store/photo_store_test.dart; do
+for t in test/photo test/color test/beauty test/ops/photo_bridge test/ops/beauty test/eval/easing test/model/beauty test/plan/beauty; do
   [ -e "$core/$t" ] && targets+=("$t")
 done
 (cd "$core" && dart pub get && dart analyze --fatal-infos && dart test "${targets[@]}")

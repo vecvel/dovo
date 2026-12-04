@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:dovo_features/orientation.dart';
+import 'package:dovo_platform/dovo_platform.dart';
 import 'package:dovo_features/dovo_features.dart';
 
 const _portrait = ['DeviceOrientation.portraitUp'];

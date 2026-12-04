@@ -12,13 +12,14 @@ manifest. `packages/dovo_data` holds the former `dovo_data` (`lib/src/data/`, se
 the same way; rule `B` checks its manifest and keeps the domain, sqlite and history folders pure. The Files & Media Home is one package too, `packages/dovo_library` (folders
 `core`, `native`, `downloads`, `search`, checked as `dovo_library_core`, `dovo_library_native`,
 `dovo_downloads`, `dovo_search`); rule `L` checks its manifest. The test runs
-every rule (ARCH §4.2 rules 1–7, the 1.2.0 AI rules 9–12, 14 and 15 added by AIS-01, and the
+every rule (ARCH §4.2 rules 1–7, the 1.2.0 AI rules 9–12, 14 and 15 added by AIS-01, the
+ENGINE_TODO §7.2 package rules (`H` for `dovo_photo`, `X` keeping the media packages apart) and the
 ARCH §1.3 Material rule `M`) against each tree and expects
 exactly the rule ids listed in `fixtureExpectations`.
 
 | Fixture | Fires | Proves |
 |---|---|---|
-| `ok_wrappers_and_barrels` | nothing | kit wrappers (`DovoTextField`, `DovoIconButton`), forbidden names in comments/strings, `switch`, `dart:io` under `lib/src/store/` and in `test/`, nested `example/` packages, the three allowed `dovo_features` entry points and the planned `dovo_data` manifest and folder imports, and the core and the PDF markup importing `package:dovo_data/history.dart`, all pass |
+| `ok_wrappers_and_barrels` | nothing | kit wrappers (`DovoTextField`, `DovoIconButton`), forbidden names in comments/strings, `switch`, `dart:io` under `lib/src/store/` and in `test/`, nested `example/` packages, the allowed `dovo_features` entry points and the orientation policy from `dovo_platform`, the planned `dovo_data` manifest and folder imports, and the core and the PDF markup importing `package:dovo_data/history.dart`, all pass |
 | `m_unlisted_file_not_scanned` | nothing | the Material scan covers only the editor-touched file list |
 | `r1_features_depends_on_editor` | 1 | `dovo_features` listing an editor package in `dependencies` |
 | `r1_features_dev_dependency_and_override` | 1 (×2) | the same in `dev_dependencies` and `dependency_overrides` |
@@ -57,6 +58,8 @@ exactly the rule ids listed in `fixtureExpectations`.
 | `rD_features_imports_downloads` | D (×2) | `dovo_features` and another package importing the downloads (the app root and the folder's own tests pass) |
 | `rD_downloads_logs_link` | D (×2) | logging an interpolated URL in Dart and in the folder's Swift (literal logs pass) |
 | `rL_library_depends_on_network_and_ui` | L (×3) | `dovo_library` listing `http` and `dovo_ui_kit`, and a `dovo_features` dev dependency |
+| `rH_photo_depends_on_features_and_ai` | H (×4) | `dovo_photo` listing `dovo_features`, `dovo_ai` and `http`, and Flutter imported in its document folder (the screen's Flutter import passes) |
+| `rX_media_packages_use_each_other` | X (×4) | `dovo_photo` importing `dovo_editor`, `dovo_editor` depending on and importing `dovo_photo`, and the shared `dovo_ui_kit` depending on `dovo_photo` (the app shell `dovo_features` using `dovo_photo` and `dovo_documents` passes) |
 
 Adding a fixture: create the directory, add it to `fixtureExpectations` (and to
 `fixtureViolationCounts` when the count matters), and add a row here.

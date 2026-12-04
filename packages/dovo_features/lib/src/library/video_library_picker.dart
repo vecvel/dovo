@@ -15,7 +15,6 @@ import 'filters/filter_providers.dart' show libraryEntryMetaProvider;
 import 'import/import_providers.dart';
 import 'import/import_sheet.dart';
 import 'library_actions.dart' show showDovoError;
-import 'library_format.dart' show formatClock;
 import 'library_providers.dart';
 import 'library_widgets.dart';
 import 'selection/selection_gestures.dart' show SelectionCheckMark;

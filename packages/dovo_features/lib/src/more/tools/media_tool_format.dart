@@ -1,37 +1,12 @@
 import 'dart:math' as math;
 
 import 'package:dovo_data/data.dart';
+import 'package:dovo_library/core.dart' show formatDataSize, trimmedDecimals, unitSpace;
 
 import '../../library/library_format.dart';
 
-/// [value] with up to [decimals] places and no trailing zeros: `2.25`, `1.5`, `675`.
-String _trimmed(double value, int decimals) {
-  final text = value.toStringAsFixed(decimals);
-  if (!text.contains('.')) return text;
-  return text.replaceFirst(RegExp(r'\.?0+$'), '');
-}
-
-/// Joins a value and its unit so a narrow line never strands the unit (`5` / `Mbps`). Every
-/// formatter below uses it; [mediaInfoSummary] turns it back into a plain space for the clipboard.
-const String _nbsp = '\u00A0';
-
-/// `850 bytes`, `12.4 MB`, `2.25 GB`, in decimal units as storage and data plans count them.
-String formatDataSize(num bytes) {
-  if (bytes < 1000) {
-    final whole = bytes.round();
-    return whole == 1 ? '1${_nbsp}byte' : '$whole${_nbsp}bytes';
-  }
-  const units = ['KB', 'MB', 'GB', 'TB', 'PB'];
-  var value = bytes / 1000;
-  var unit = 0;
-  // 999.6 would print as "1000 KB" with no decimals, so it moves up a unit first.
-  while (value >= 999.5 && unit < units.length - 1) {
-    value /= 1000;
-    unit++;
-  }
-  final decimals = value >= 100 ? 0 : (value >= 10 ? 1 : 2);
-  return '${_trimmed(value, decimals)}$_nbsp${units[unit]}';
-}
+// Sizes are written by the library's formatter, shared with the media packages.
+export 'package:dovo_library/core.dart' show formatDataSize;
 
 /// `1,523,456,789`.
 String formatThousands(int value) {
@@ -46,20 +21,20 @@ String formatThousands(int value) {
 
 /// `5 Mbps`, `12.5 Mbps`.
 String formatMbps(double megabitsPerSecond) =>
-    '${_trimmed(megabitsPerSecond, megabitsPerSecond >= 100 ? 0 : 1)}${_nbsp}Mbps';
+    '${trimmedDecimals(megabitsPerSecond, megabitsPerSecond >= 100 ? 0 : 1)}${unitSpace}Mbps';
 
 /// `8.2 Mbps`, `128 kbps`.
 String formatBitRate(num bitsPerSecond) {
   if (bitsPerSecond >= 1e6) return formatMbps(bitsPerSecond / 1e6);
-  if (bitsPerSecond >= 1e3) return '${(bitsPerSecond / 1e3).round()}${_nbsp}kbps';
-  return '${bitsPerSecond.round()}${_nbsp}bps';
+  if (bitsPerSecond >= 1e3) return '${(bitsPerSecond / 1e3).round()}${unitSpace}kbps';
+  return '${bitsPerSecond.round()}${unitSpace}bps';
 }
 
 /// `23.976 fps`, `29.97 fps`, `30 fps`.
-String formatFrameRate(double fps) => '${_trimmed(fps, 3)}${_nbsp}fps';
+String formatFrameRate(double fps) => '${trimmedDecimals(fps, 3)}${unitSpace}fps';
 
 /// `48 kHz`, `44.1 kHz`.
-String formatSampleRate(int hertz) => '${_trimmed(hertz / 1000, 2)}${_nbsp}kHz';
+String formatSampleRate(int hertz) => '${trimmedDecimals(hertz / 1000, 2)}${unitSpace}kHz';
 
 /// `5.1`, `6.1` or `7.1` for surround layouts; null otherwise.
 String? surroundName(int channels) => const {6: '5.1', 7: '6.1', 8: '7.1'}[channels];
@@ -74,11 +49,11 @@ String formatChannels(int channels) {
 
 /// `4 h 26 min`, `45 min`, `2 h`; `Under a minute` for anything shorter.
 String formatWatchTime(Duration d) {
-  if (d < const Duration(minutes: 1)) return d > Duration.zero ? 'Under a minute' : '0${_nbsp}min';
+  if (d < const Duration(minutes: 1)) return d > Duration.zero ? 'Under a minute' : '0${unitSpace}min';
   final h = d.inHours;
   final m = d.inMinutes.remainder(60);
-  if (h == 0) return '$m${_nbsp}min';
-  return m == 0 ? '$h${_nbsp}h' : '$h${_nbsp}h $m${_nbsp}min';
+  if (h == 0) return '$m${unitSpace}min';
+  return m == 0 ? '$h${unitSpace}h' : '$h${unitSpace}h $m${unitSpace}min';
 }
 
 /// `4K`, `1080p`, `720p`…, named from the longer side so portrait and widescreen videos match
@@ -217,7 +192,7 @@ String mediaInfoSummary(MediaFileInfo info, {bool includeLocation = false}) {
   for (final warning in info.warnings) {
     lines.add('Note: $warning');
   }
-  return lines.join('\n').replaceAll(_nbsp, ' ');
+  return lines.join('\n').replaceAll(unitSpace, ' ');
 }
 
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -239,25 +214,25 @@ String fileNameOf(String path) {
 
 /// `12.2 MP`.
 String formatMegapixels(double megapixels) =>
-    '${_trimmed(megapixels, megapixels >= 10 ? 1 : 2)}${_nbsp}MP';
+    '${trimmedDecimals(megapixels, megapixels >= 10 ? 1 : 2)}${unitSpace}MP';
 
 /// `4032 × 3024 (12.2 MP)`.
 String formatPhotoDimensions(int width, int height) => '$width × $height (${formatMegapixels(width * height / 1e6)})';
 
 /// `ƒ/1.8`.
-String formatAperture(double fNumber) => 'ƒ/${_trimmed(fNumber, 1)}';
+String formatAperture(double fNumber) => 'ƒ/${trimmedDecimals(fNumber, 1)}';
 
 /// `1/120 s`, `0.5 s`, `2 s`.
 String formatShutter(double seconds) {
-  if (seconds <= 0) return '0${_nbsp}s';
-  if (seconds < 0.4) return '1/${(1 / seconds).round()}${_nbsp}s';
-  return '${_trimmed(seconds, 1)}${_nbsp}s';
+  if (seconds <= 0) return '0${unitSpace}s';
+  if (seconds < 0.4) return '1/${(1 / seconds).round()}${unitSpace}s';
+  return '${trimmedDecimals(seconds, 1)}${unitSpace}s';
 }
 
 /// `6.9 mm (24 mm in 35 mm terms)`.
 String formatFocalLength(double? mm, int? equivalent35) {
-  final own = mm == null ? null : '${_trimmed(mm, 1)}${_nbsp}mm';
-  final eq = equivalent35 == null || equivalent35 <= 0 ? null : '$equivalent35${_nbsp}mm in 35${_nbsp}mm terms';
+  final own = mm == null ? null : '${trimmedDecimals(mm, 1)}${unitSpace}mm';
+  final eq = equivalent35 == null || equivalent35 <= 0 ? null : '$equivalent35${unitSpace}mm in 35${unitSpace}mm terms';
   if (own == null) return eq ?? '';
   return eq == null ? own : '$own ($eq)';
 }
@@ -265,8 +240,8 @@ String formatFocalLength(double? mm, int? equivalent35) {
 /// `+0.7 EV`, `0 EV`, `−1 EV`.
 String formatExposureBias(double ev) {
   final rounded = (ev * 10).round() / 10;
-  if (rounded == 0) return '0${_nbsp}EV';
-  return '${rounded > 0 ? '+' : '−'}${_trimmed(rounded.abs(), 1)}${_nbsp}EV';
+  if (rounded == 0) return '0${unitSpace}EV';
+  return '${rounded > 0 ? '+' : '−'}${trimmedDecimals(rounded.abs(), 1)}${unitSpace}EV';
 }
 
 /// The EXIF Flash value in words: `Fired`, `Did not fire (auto)`, `No flash`.
@@ -303,13 +278,13 @@ String formatTaken(DateTime takenAt, String? offset) {
 /// `37.33490° N, 122.00900° W`.
 String formatCoordinates(MediaLocation location) {
   String part(double value, String positive, String negative) =>
-      '${value.abs().toStringAsFixed(5)}°$_nbsp${value >= 0 ? positive : negative}';
+      '${value.abs().toStringAsFixed(5)}°$unitSpace${value >= 0 ? positive : negative}';
   return '${part(location.latitude, 'N', 'S')}, ${part(location.longitude, 'E', 'W')}';
 }
 
 /// `12 m above sea level`, `3 m below sea level`.
 String formatAltitude(double metres) =>
-    '${metres.abs().round()}${_nbsp}m ${metres < 0 ? 'below' : 'above'} sea level';
+    '${metres.abs().round()}${unitSpace}m ${metres < 0 ? 'below' : 'above'} sea level';
 
 /// The location lines of a copied summary.
 List<String> locationSummaryLines(MediaLocation location) => [
@@ -325,14 +300,14 @@ String formatPageSize(double width, double height) {
   bool near(double a, double b) => (a - b).abs() <= 2;
   bool matches(double w, double h) => (near(wMm, w) && near(hMm, h)) || (near(wMm, h) && near(hMm, w));
   final landscape = width > height ? ', landscape' : '';
-  String mm() => '${wMm.round()} × ${hMm.round()}${_nbsp}mm';
+  String mm() => '${wMm.round()} × ${hMm.round()}${unitSpace}mm';
   for (final (name, w, h) in const [('A3', 297.0, 420.0), ('A4', 210.0, 297.0), ('A5', 148.0, 210.0), ('B5', 176.0, 250.0)]) {
     if (matches(w, h)) return '$name (${mm()}$landscape)';
   }
-  String inches() => '${_trimmed(width / 72, 2)} × ${_trimmed(height / 72, 2)}${_nbsp}in';
+  String inches() => '${trimmedDecimals(width / 72, 2)} × ${trimmedDecimals(height / 72, 2)}${unitSpace}in';
   if (matches(215.9, 279.4)) return 'US Letter (${inches()}$landscape)';
   if (matches(215.9, 355.6)) return 'US Legal (${inches()}$landscape)';
-  return '${width.round()} × ${height.round()}${_nbsp}pt (${mm()})';
+  return '${width.round()} × ${height.round()}${unitSpace}pt (${mm()})';
 }
 
 /// `Yes` or `No`.
@@ -377,7 +352,7 @@ String photoInfoSummary(PhotoFileInfo info, {bool includeLocation = false}) {
     if (includeLocation && info.location != null) ...locationSummaryLines(info.location!),
     for (final warning in info.warnings) 'Note: $warning',
   ];
-  return lines.join('\n').replaceAll(_nbsp, ' ');
+  return lines.join('\n').replaceAll(unitSpace, ' ');
 }
 
 /// A plain-text report of a document for the clipboard.
@@ -403,5 +378,5 @@ String documentInfoSummary(DocumentFileInfo info) {
     if (info.locked == true) 'Security: Locked with a password' else if (info.encrypted == true) 'Security: Encrypted',
     for (final warning in info.warnings) 'Note: $warning',
   ];
-  return lines.join('\n').replaceAll(_nbsp, ' ');
+  return lines.join('\n').replaceAll(unitSpace, ' ');
 }

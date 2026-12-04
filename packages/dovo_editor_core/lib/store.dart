@@ -1,6 +1,5 @@
 // OWNER: CORE-01
 // EXTENDED: AIS-01 (export lines for the 1.2.0 files)
-// EXTENDED: VED-02 (export line for the .dvphoto repository)
 //
 // Public barrel: persistence, media pool service, relink and GC (ARCH §8, §9). The only part of
 // dovo_editor_core allowed to use dart:io and dart:isolate (purity test, CORE-01).
@@ -32,6 +31,3 @@ export 'src/store/writer_isolate.dart';
 // 1.2.0 (AIS-01, AI_STUDIO_PLAN §3.2).
 export 'src/store/font_library_store.dart';
 export 'src/store/preset_store.dart';
-
-// 1.2.0 (VED-02, ARCH v1.2 §5.7).
-export 'src/store/photo_store.dart';
