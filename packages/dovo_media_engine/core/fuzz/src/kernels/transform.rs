@@ -5,7 +5,7 @@
 //! Coefficients take any 16-bit value: the kernels promise the same wrapping arithmetic as the
 //! decoders' scalar definitions on every input, not just on conformant streams.
 
-use dovo_core::kernels as k;
+use dovo_av::kernels as k;
 
 use super::{clamp_u8, same, Input, Margin, Plane};
 

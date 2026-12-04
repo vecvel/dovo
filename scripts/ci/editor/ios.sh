@@ -2,13 +2,13 @@
 #
 # ios CI job on the self-hosted Mac (fallback macos-15):
 #
-#   1. toolchain: Xcode, Flutter, CocoaPods and CMake >= 3.28 (fails early with the
+#   1. toolchain: Xcode, Flutter and CMake >= 3.28 (fails early with the
 #      `brew install cmake` instruction; the whisper xcframework needs it, AI-05);
 #   2. check_ios_min_os.sh --self-test (its negative and positive fixtures, D-41);
 #   3. packages/dovo_ai/tool/speech/build_ios_xcframework.sh --if-missing, when that script exists;
 #   4. `flutter build ios --no-codesign` of the engine example host (release, device);
-#   5. check_ios_min_os.sh on the built Runner.app, the engine pod framework and
-#      WhisperCore.xcframework (when built): nothing strongly bound or linked above iOS 15.0;
+#   5. check_ios_min_os.sh on the built Runner.app (the engine and the plugin are linked into it)
+#      and WhisperCore.xcframework (when built): nothing strongly bound or linked above iOS 15.0;
 #   6. RunnerTests (XCTest, Xcode synchronized folder example/ios/RunnerTests) on an iOS simulator,
 #      with -parallel-testing-enabled NO (8 GB machines: parallel clones exhaust memory);
 #   7. the example host's integration_test suites on the same simulator, one `flutter test` per
@@ -227,7 +227,6 @@ fi
 group "toolchain"
 command -v xcodebuild >/dev/null || die "xcodebuild not found: install Xcode 26.6 (scripts/ci/editor/README.md)"
 command -v flutter >/dev/null || die "flutter not found: install Flutter 3.44.2"
-command -v pod >/dev/null || die "CocoaPods not found: brew install cocoapods"
 xcodebuild -version | sed -n 1p
 flutter --version | sed -n 1p
 
@@ -275,10 +274,8 @@ if [ "$DEVICE_BUILD" = true ]; then
   (cd "$EXAMPLE" && flutter build ios --no-codesign --release)
   endgroup
 
-  group "check_ios_min_os.sh (example app, engine pod, WhisperCore.xcframework)"
+  group "check_ios_min_os.sh (example app, WhisperCore.xcframework)"
   declare -a CHECK=("$EXAMPLE/build/ios/iphoneos/Runner.app")
-  pod="$EXAMPLE/build/ios/Release-iphoneos/dovo_render/dovo_render.framework"
-  if [ -e "$pod" ]; then CHECK+=("$pod"); fi
   while IFS= read -r xc; do
     [ -n "$xc" ] && CHECK+=("$xc")
   done < <(find "$ROOT/packages/dovo_ai" -type d -name 'WhisperCore.xcframework' -not -path '*/third_party/*' -prune 2>/dev/null)

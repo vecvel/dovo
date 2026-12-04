@@ -1,9 +1,9 @@
-// Regression tests for the iOS build configuration of the render layer (DovoMediaEngine's
-// Package.swift and podspec, dovo_render's), ported from the IOS-01 spike's linkage and kernel checks
+// Regression tests for the iOS build configuration of the render layer (the Package.swift of
+// DovoMediaEngine and of dovo_render), ported from the IOS-01 spike's linkage and kernel checks
 //:
 //
-// - the prebuilt Core Image kernels ship with the engine (SwiftPM: the DovoMediaEngine module
-//   bundle's Prebuilt/; CocoaPods: the `DovoRenderKernels` resource bundle), and only them;
+// - the prebuilt Core Image kernels ship with the engine (the DovoMediaEngine module bundle's
+//   Prebuilt/), and only them;
 // - every ARCH §13.2 kernel loads with CIKernel(functionName:fromMetalLibraryData:);
 // - the engine's privacy manifest declares the render layer's required-reason APIs, and the plugin
 //   ships its own;
@@ -28,7 +28,7 @@ final class BuildConfigTests: XCTestCase {
 
     private var pluginBundle: Bundle { Bundle(for: DovoRenderPlugin.self) }
 
-    /// The folder holding the kernels (the module bundle's Prebuilt/ or the kernel resource bundle).
+    /// The folder holding the kernels (the module bundle's Prebuilt/).
     private func kernelDirectory() throws -> URL { try Kernels.metallibURL().deletingLastPathComponent() }
 
     /// The resource bundles inside the app (and inside the plugin bundle, for dynamic frameworks).

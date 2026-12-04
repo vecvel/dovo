@@ -1,4 +1,4 @@
-# Writes core/dovo_core/src/decoders/audio/wma/tables.rs, the tables of Dovo's own WMA 7/8,
+# Writes core/av/src/decoders/audio/wma/tables.rs, the tables of Dovo's own WMA 7/8,
 # WMA 9 Pro and WMA 9 Voice decoders.
 #
 # WMA has no public specification, so its Huffman codebooks, band layouts, coupling matrices and
@@ -7,7 +7,7 @@
 # is computed by the decoders instead.
 #
 #   python3 -I gen_wma_tables.py wma-reference-tables.json wmavoice-reference-tables.json \
-#       ../../core/dovo_core/src/decoders/audio/wma/tables.rs
+#       ../../core/av/src/decoders/audio/wma/tables.rs
 import json
 import sys
 

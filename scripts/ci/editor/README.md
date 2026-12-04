@@ -51,7 +51,7 @@ Every script in this directory and in `nightly.d/` must follow these rules:
 - Work from any working directory: resolve the repo root from the script's own location (`"$(dirname "${BASH_SOURCE[0]}")"`). `nightly.sh` runs `nightly.d/*` from the repo root.
 - Exit non-zero on failure. Skip with a notice only when a documented prerequisite of a not-yet-landed ticket is missing (for example a package that doesn't exist yet). Never skip because a tool is missing on a CI runner: fail with the install instruction instead (`ios.sh` fails early with `brew install cmake` when CMake ≥ 3.28 is missing).
 - In GitHub Actions (`GITHUB_ACTIONS=true`), use `::group::`, `::notice::` and `::error::` annotations.
-- Download nothing except package-manager dependency resolution (pub, CocoaPods, Gradle/Maven), apart from what a script's own ticket explicitly allows (AI-03's `whisper_host.sh` fetches ggml-tiny with a sha256 check). Keep downloads under `$DOVO_CI_CACHE_DIR` (default `~/.cache/dovo-ci`), which CI caches.
+- Download nothing except package-manager dependency resolution (pub, Swift packages, Gradle/Maven), apart from what a script's own ticket explicitly allows (AI-03's `whisper_host.sh` fetches ggml-tiny with a sha256 check). Keep downloads under `$DOVO_CI_CACHE_DIR` (default `~/.cache/dovo-ci`), which CI caches.
 - Never log media paths, transcript text or user content.
 
 Inputs the workflow passes:
@@ -93,19 +93,18 @@ DOVO_EMULATOR_DRY_RUN=1 scripts/ci/editor/android_emulator.sh         # print th
 - Java 17 (Temurin) for the Gradle jobs.
 - Xcode **26.6** with the iOS 26 simulator runtime. The oldest simulator runtime in use is iOS 18.2, because Xcode 26.6 offers no iOS 15/16 runtimes.
 - CMake ≥ 3.28 on macOS (whisper xcframework, AI-05). On Android, SDK CMake 3.22.1 or the version AI-04 pins.
-- iOS deployment target **15.0** (ARCH §3.1, D-29): app, RunnerTests, every pod (lifted by the Podfile `post_install` hook) and the new podspecs.
+- iOS deployment target **15.0** (ARCH §3.1, D-29): app, RunnerTests and every plugin's Swift package.
 
 ## macOS runner
 
-The `ios` job and the macOS leg of `whisper-host` run on GitHub's hosted `macos-26` image (Apple silicon; free for this public repository, with a concurrency cap of 5 macOS jobs on the Free plan). Each job selects `/Applications/Xcode_26.6.app` with `xcode-select`; the image's preinstalled CocoaPods and CMake cover the toolchain step, and `ios.sh` picks the first iPhone on the newest iOS runtime (`DOVO_IOS_SIMULATOR` overrides). The gate runs RunnerTests only (minus the device-lane classes); the device lane's `ios-device` job builds for the device and runs every integration suite. The QA-00 E2E suite (`DOVO_E2E=1`, staged speech models) stays a manual run on a developer Mac.
+The `ios` job and the macOS leg of `whisper-host` run on GitHub's hosted `macos-26` image (Apple silicon; free for this public repository, with a concurrency cap of 5 macOS jobs on the Free plan). Each job selects `/Applications/Xcode_26.6.app` with `xcode-select`; the image's preinstalled CMake covers the toolchain step, and `ios.sh` picks the first iPhone on the newest iOS runtime (`DOVO_IOS_SIMULATOR` overrides). The gate runs RunnerTests only (minus the device-lane classes); the device lane's `ios-device` job builds for the device and runs every integration suite. The QA-00 E2E suite (`DOVO_E2E=1`, staged speech models) stays a manual run on a developer Mac.
 
 A self-hosted Mac is no longer required. To bring one back, it needs:
 
 1. A macOS version that runs Xcode 26.6 (the dev Mac runs macOS 26), with **Xcode 26.6** at `/Applications/Xcode_26.6.app` or `/Applications/Xcode.app`. Accept the licence (`sudo xcodebuild -license accept`) and run the first launch (`xcodebuild -runFirstLaunch`).
 2. Simulator runtimes: **iOS 26** (default target, iPhone 17 Pro and iPad Pro) and **iOS 18.2** (QA-01 scenarios 1–3).
-3. `brew install cmake` (≥ 3.28; not installed on the dev Mac today) and CocoaPods 1.16.x (`brew install cocoapods`).
-4. A UTF-8 locale for CocoaPods (`export LANG=en_US.UTF-8` in the runner's `.env`; the `ios` job also sets it).
-5. Register the runner (`./config.sh --labels self-hosted,macOS`) and run it as a service. It needs no signing identity: CI builds use `--no-codesign` and the simulator.
+3. `brew install cmake` (≥ 3.28; not installed on the dev Mac today).
+4. Register the runner (`./config.sh --labels self-hosted,macOS`) and run it as a service. It needs no signing identity: CI builds use `--no-codesign` and the simulator.
 
 ## Device lab
 
@@ -115,4 +114,4 @@ A self-hosted Mac is no longer required. To bring one back, it needs:
 | iPhone 8 | iOS 16.7.x (final) | D-41 smoke on iOS 16 (AI-05, IOS-01, QA-01) | **not available**: as above |
 | One physical iPhone and one physical Android phone | current | QA-10 persistence and reinstall checks, real-device export and background checks | as provided by QA |
 
-Until lab devices exist, iOS 15 and 16 are covered only at build time: both pods compile with `-Werror=unguarded-availability-new`, and `check_ios_min_os.sh` (in `ios.sh` and the release lane) fails on any strongly bound symbol or minimum OS above iOS 15.0.
+Until lab devices exist, iOS 15 and 16 are covered only at build time: Swift's availability checks reject unguarded newer APIs at compile time, and `check_ios_min_os.sh` (in `ios.sh` and the release lane) fails on any strongly bound symbol or minimum OS above iOS 15.0.

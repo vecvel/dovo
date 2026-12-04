@@ -17,8 +17,8 @@
 #      the compiler reports as "only available on iOS N or newer" fails the check. (Weak
 #      references, i.e. code behind `#available` / `__builtin_available`, are fine.) Swift and
 #      C++ mangled symbols are not probed: the Swift and Clang compilers weak-link anything newer
-#      than the target, so those are covered by check 1 plus -Werror=unguarded-availability-new
-#      in the pods.
+#      than the target, so those are covered by check 1 plus the compilers' availability checks
+#.
 #
 # Usage:
 #   scripts/ci/editor/check_ios_min_os.sh [--min 15.0] [--allow-weak NAME]... PATH...
@@ -26,8 +26,8 @@
 #
 # PATH may be an .app, a .framework, an .xcframework (its ios-* slices), a static library, a
 # Mach-O file or any directory (searched recursively; .dSYM bundles are skipped). The script is
-# run by ios.sh on the example host's Runner.app, the engine pod framework and
-# WhisperCore.xcframework, and by INT-05's iOS release lane on the app.
+# run by ios.sh on the example host's Runner.app and WhisperCore.xcframework, and by INT-05's iOS
+# release lane on the app.
 #
 # --self-test builds negative fixtures (a strongly bound iOS 17 symbol at minimum OS 15.0, a
 # binary, an archive member and an embedded framework built for iOS 17, a strongly linked iOS 16

@@ -46,7 +46,6 @@
 #   DV_E2E_LAB_UDIDS         space-separated UDIDs of connected iPhone 7 / iPhone 8 devices
 #   DV_E2E_KEEP_BOOTED=1     leave the simulators this script booted running
 #   DV_E2E_SKIP_WHISPER=1    skip step 2 (the framework is already up to date)
-#   DV_E2E_SKIP_PODS=1       skip the `pod install` that keeps ios/Pods in step with the plugin sources
 #   DV_E2E_EXTRA_DEFINES     extra "KEY=VALUE" defines passed to e2e_host.sh -D (space-separated),
 #                            e.g. DV_E2E_NO_WORKAROUNDS=true
 #   DV_E2E_PHASE_TIMEOUT     per-phase watchdog in seconds (e2e_host.sh; default 900)
@@ -234,13 +233,6 @@ if [ "$DRY" = 0 ]; then
       [ "$("$WHISPER" --status || true)" = missing ] && die "WhisperCore.xcframework could not be built"
       say "WARNING: the WhisperCore.xcframework rebuild failed; continuing with the existing (stale) framework"
     fi
-  fi
-  # `flutter test` re-runs CocoaPods only when the Podfile or the plugin list changes, so a Swift
-  # file added to a plugin pod (e.g. the engine's ios/Classes) is missing from Pods.xcodeproj and
-  # the build fails with "Cannot find type ... in scope". Regenerate the Pods project first.
-  if [ "${DV_E2E_SKIP_PODS:-0}" != 1 ] && [ -f "$ROOT/ios/Podfile" ]; then
-    say "pod install (ios/)"
-    (cd "$ROOT" && flutter pub get >/dev/null && cd ios && pod install >/dev/null) || die "pod install failed"
   fi
 fi
 

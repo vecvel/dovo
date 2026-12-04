@@ -10,10 +10,10 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use dovo_core::containers;
-use dovo_core::decoders::{audio, video};
-use dovo_core::io::{MemorySource, Source};
-use dovo_core::media::{self, Container, Reader, Track, TrackKind};
+use dovo_av::containers;
+use dovo_av::decoders::{audio, video};
+use dovo_av::types::{self, Container, Reader, Track, TrackKind};
+use dovo_base::io::{MemorySource, Source};
 
 pub mod kernels;
 pub use kernels::fuzz_kernel;
@@ -84,8 +84,8 @@ pub fn takes_ext(name: &str) -> bool {
 
 /// Opens one input of reader target `name`.
 pub fn open_reader(name: &str, data: &[u8]) -> Option<Box<dyn Reader>> {
-    use dovo_core::containers::{bink, dv, elementary, musepack, smacker, wavpack};
-    use dovo_core::decoders::audio::{amr, ape, dsd, tta};
+    use dovo_av::containers::{bink, dv, elementary, musepack, smacker, wavpack};
+    use dovo_av::decoders::audio::{amr, ape, dsd, tta};
     fn boxed<R: Reader + 'static>(r: Option<R>) -> Option<Box<dyn Reader>> {
         r.map(|r| Box::new(r) as Box<dyn Reader>)
     }
@@ -155,12 +155,12 @@ pub fn drive_reader(mut reader: Box<dyn Reader>) {
         read_packets(reader.as_mut(), 10);
     }
 
-    if caps & media::CAP_KEYFRAME_INDEX != 0 {
+    if caps & types::CAP_KEYFRAME_INDEX != 0 {
         for t in &tracks {
             let _ = reader.keyframe_times_ns(t.number);
         }
     }
-    if caps & media::CAP_TRACK_FILTER != 0
+    if caps & types::CAP_TRACK_FILTER != 0
         && let Some(first) = tracks.first()
     {
         reader.set_track_filter(Some(HashSet::from([first.number])));
@@ -169,7 +169,7 @@ pub fn drive_reader(mut reader: Box<dyn Reader>) {
         reader.set_track_filter(None);
         read_packets(reader.as_mut(), 20);
     }
-    if caps & media::CAP_MATROSKA_CUES != 0 {
+    if caps & types::CAP_MATROSKA_CUES != 0 {
         for t in &tracks {
             let _ = reader.cue_clusters(t.number, 0, duration);
             if let Some(offsets) = reader.cue_cluster_offsets(t.number) {
@@ -179,12 +179,12 @@ pub fn drive_reader(mut reader: Box<dyn Reader>) {
             }
         }
     }
-    if caps & media::CAP_KEYFRAME_SCAN != 0
+    if caps & types::CAP_KEYFRAME_SCAN != 0
         && let Some(v) = video
     {
         let _ = reader.scan_keyframes(v, &mut |_, _| true);
     }
-    if caps & media::CAP_FORMAT_CHANGE_INDEX != 0
+    if caps & types::CAP_FORMAT_CHANGE_INDEX != 0
         && let Some(v) = video
     {
         let audio: Vec<i64> =

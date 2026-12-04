@@ -6,8 +6,8 @@
 //
 // Deferred (no device available, D-43): the pre-17.4 HEVC path on the iPhone 8 (iOS 16.7) lab
 // device. Here it only runs on the simulator (testPreHardwareKeysPathRuns); iOS 15/16 API use is
-// guarded at compile time (Swift availability + -Werror=unguarded-availability-new +
-// scripts/ci/editor/check_ios_min_os.sh).
+// guarded at compile time (Swift availability) and after the build
+// (scripts/ci/editor/check_ios_min_os.sh).
 
 import AVFoundation
 import XCTest

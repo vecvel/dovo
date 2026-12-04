@@ -1,0 +1,13 @@
+[package]
+name = "dovo_av"
+version = "1.2.0"
+edition = "2024"
+publish = false
+description = "Dovo media engine core, audio and video: container readers, decoders and their SIMD kernels."
+license = "LicenseRef-Proprietary"
+
+[dependencies]
+dovo_base = { path = "../base" }
+
+[build-dependencies]
+cc = "1"

@@ -1,4 +1,4 @@
-# Writes the tables of Dovo's own DTS-UHD decoder: core/dovo_core/src/decoders/audio/dts/uhd_tables.rs.
+# Writes the tables of Dovo's own DTS-UHD decoder: core/av/src/decoders/audio/dts/uhd_tables.rs.
 #
 # Every table is parsed from the ETSI TS 103 491 V1.2.1 text (`pdftotext -layout`); nothing is
 # typed by hand. Fixed-point tables are converted the way the standard's FixedPoint class does it
@@ -9,7 +9,7 @@
 # - The interpolation filter is printed as its first half (512 of 1 024 symmetric taps); the
 #   taps are stored as single-precision floats.
 #
-#   python3 -I gen_dts_uhd_tables.py spec.txt ../../core/dovo_core/src/decoders/audio/dts/uhd_tables.rs
+#   python3 -I gen_dts_uhd_tables.py spec.txt ../../core/av/src/decoders/audio/dts/uhd_tables.rs
 import math
 import re
 import struct

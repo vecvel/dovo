@@ -1,8 +1,8 @@
-# dovo_core fuzzing
+# Core fuzzing
 
-libFuzzer targets (cargo-fuzz) for every container reader and every audio and video decoder in
-`dovo_core`. This is its own cargo workspace: the core's stable `cargo build` / `cargo test` never
-build it. Running needs the nightly toolchain and cargo-fuzz:
+libFuzzer targets (cargo-fuzz) for every container reader and every audio and video decoder in the
+core (`../av`, with `../base`). This is its own cargo workspace: the core's stable `cargo build` /
+`cargo test` never build it. Running needs the nightly toolchain and cargo-fuzz:
 
     rustup toolchain install nightly
     cargo install cargo-fuzz
@@ -17,15 +17,16 @@ build it. Running needs the nightly toolchain and cargo-fuzz:
   codec variant and the track fields (rate, channels, size, codec configuration), then a stream of
   operations: packets, drain/flush, reset, timing queries. Decoded audio must be whole frames with
   one speaker per channel; decoded pictures must hold `height` rows of `stride` samples per plane.
-- `kernel_*`: the C SIMD kernels (`../../kernels`), one target per family: `transform` (MPEG IDCT,
-  VC-1, WMV and X8 transforms, residual writers), `edge_filter` (VC-1 overlap and deblocking, WMV
-  and X8 loop filters), `mc` (VC-1, MPEG-4, MPEG-1/2 and WMV motion compensation), `vp9_itx`,
-  `vp9_filter` (loop filter, sub-pixel and scaled prediction, averaging), `audio` (DTS synthesis
-  and LFE, TrueHD filters) and `crc32`. Each input is a series of kernel calls; every call runs
-  the kernel and its plain Rust twin (`src/kernels/`, written from the specifications) on the same
-  arguments and buffers, and any difference in what they write fails. Arguments stay in the ranges
-  the decoders pass; each buffer is its own allocation holding exactly the samples the kernel may
-  touch, so the sanitizers catch any access past them.
+- `kernel_*`: the C SIMD kernels (`../../kernels/av`, and `../../kernels/base` for `crc32`), one
+  target per family: `transform` (MPEG IDCT, VC-1, WMV and X8 transforms, residual writers),
+  `edge_filter` (VC-1 overlap and deblocking, WMV and X8 loop filters), `mc` (VC-1, MPEG-4, MPEG-1/2
+  and WMV motion compensation), `vp9_itx`, `vp9_filter` (loop filter, sub-pixel and scaled
+  prediction, averaging), `audio` (DTS synthesis and LFE, TrueHD filters) and `crc32`. Each input is
+  a series of kernel calls; every call runs the kernel and its plain Rust twin (`src/kernels/`,
+  written from the specifications) on the same arguments and buffers, and any difference in what
+  they write fails. Arguments stay in the ranges the decoders pass; each buffer is its own
+  allocation holding exactly the samples the kernel may touch, so the sanitizers catch any access
+  past them.
 
 Every target fails on a panic (overflow checks are on), an address- or undefined-behaviour-
 sanitizer report (in the Rust code and in the C kernels), an input that takes over 30 s
@@ -59,7 +60,7 @@ are in `artifacts/<target>/`, logs in `logs/`. Reproduce and minimise one with
     cargo +nightly fuzz run -O --debug-assertions <target> artifacts/<target>/<file>
     cargo +nightly fuzz tmin -O --debug-assertions <target> artifacts/<target>/<file>
 
-then add the minimised bytes as a regression test next to the fix in `dovo_core`. A kernel
+then add the minimised bytes as a regression test next to the fix in the core. A kernel
 finding's input goes into `seeds/kernel_<family>/` instead: `cargo test --no-default-features`
 here replays those seeds (without sanitizers), and every fuzz run starts from them.
 

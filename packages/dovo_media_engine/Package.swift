@@ -39,8 +39,9 @@ let package = Package(
             ],
             // Kept at -O (speed): the per-frame and per-sample work around the core's decoders and
             // the render layer's compositor, preview and export run here, and built for size it
-            // measured slower. Release builds skip the runtime exclusivity checks, as in the podspec
-            // (which says why).
+            // measured slower. Release builds skip the runtime exclusivity checks: the software
+            // decoders' hot loops read and write class state from threads whose work never overlaps
+            // by construction (debug builds keep the checks).
             swiftSettings: [.unsafeFlags(["-enforce-exclusivity=unchecked"], .when(configuration: .release))],
             linkerSettings: [
                 .linkedFramework("AVFoundation"),
