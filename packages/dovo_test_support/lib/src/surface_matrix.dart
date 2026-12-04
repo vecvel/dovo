@@ -15,7 +15,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meta/meta.dart' show isTestGroup;
-import '../../dovo_ui_kit.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 /// One test surface: logical size, text scale, keyboard inset and platform.
 @immutable

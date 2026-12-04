@@ -32,4 +32,6 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  dovo_test_support:
+    path: ../dovo_test_support
   flutter_lints: ^6.0.0

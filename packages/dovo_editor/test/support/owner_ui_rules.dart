@@ -1,11 +1,11 @@
 // OWNER: UX-01
 //
-// The kit's owner UI rules (package:dovo_ui_kit/testing.dart) for editor screens: user content is
+// The kit's owner UI rules (package:dovo_test_support/dovo_test_support.dart) for editor screens: user content is
 // exempt, i.e. anything below `EditorContentTextRegion` or the preview's `TextOverlayLayer`
 // (ARCH §17.8).
 
 import 'package:dovo_editor/src/editor/contracts/content_text.dart';
-import 'package:dovo_ui_kit/testing.dart' as kit;
+import 'package:dovo_test_support/dovo_test_support.dart' as kit;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 

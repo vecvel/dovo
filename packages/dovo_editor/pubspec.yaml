@@ -47,6 +47,8 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  dovo_test_support:
+    path: ../dovo_test_support
   integration_test:
     sdk: flutter
   crypto: ^3.0.5

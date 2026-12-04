@@ -6,7 +6,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import '../../dovo_ui_kit.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 /// Everything a control paints that hover or press could change, in its render subtree.
 List<String> pressableVisualSignature(RenderObject root) {

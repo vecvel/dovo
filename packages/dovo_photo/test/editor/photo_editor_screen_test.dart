@@ -8,7 +8,7 @@
 // 44 px targets, semantics labels) for every state.
 
 import 'package:dovo_photo/editor.dart';
-import 'package:dovo_ui_kit/testing.dart';
+import 'package:dovo_test_support/dovo_test_support.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

@@ -35,6 +35,9 @@ const featureEntryPoints = {
 
 /// The `dovo_*` packages dovo_editor depends on (BUILD_PLAN UX-01; 1.2.0: AI_STUDIO_PLAN
 /// §3.1 rule 12, added by AIS-01).
+/// The shared screen-test checks: a dev dependency, imported only outside lib/.
+const testSupportPackage = 'dovo_test_support';
+
 const allowedDovoDependencies = {
   'dovo_editor_core',
   'dovo_editor_engine_api',
@@ -100,6 +103,8 @@ List<Violation> importViolations(String path, String source) {
       out.add(Violation('7', path, 'imports `$uri`: dovo_editor never uses $pkg (engine API only, no router)'));
     } else if (pkg == 'dovo_features' && !featureEntryPoints.contains(uri)) {
       out.add(Violation('7', path, 'imports `$uri`: use ${featureEntryPoints.join(', ')}'));
+    } else if (pkg == testSupportPackage && !path.contains('/lib/')) {
+      continue;
     } else if (pkg.startsWith('dovo_') && pkg != 'dovo_editor' && !allowedDovoDependencies.contains(pkg)) {
       out.add(Violation('7', path, 'imports `$uri`: $pkg is not a dependency of dovo_editor'));
     }
@@ -115,6 +120,8 @@ List<Violation> pubspecViolations(String path, String yaml) {
     for (final dep in deps) {
       if (forbiddenPackages.contains(dep)) {
         out.add(Violation('7', path, '$section lists `$dep`: dovo_editor never depends on it'));
+      } else if (section == 'dev_dependencies' && dep == testSupportPackage) {
+        continue;
       } else if (dep.startsWith('dovo_') && dep != 'dovo_editor' && !allowedDovoDependencies.contains(dep)) {
         out.add(Violation('7', path, '$section lists `$dep`: not one of ${allowedDovoDependencies.join(', ')}'));
       }

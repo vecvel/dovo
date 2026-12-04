@@ -14,10 +14,11 @@ dependencies:
     path: ../dovo_data
   material_ui: ^1.11.1
   cupertino_ui: ^1.1.7
-  # Only lib/testing.dart (the shared screen-test checks) uses these; app code never imports it.
+  meta: ^1.11.0
+
+dev_dependencies:
   flutter_test:
     sdk: flutter
-  meta: ^1.11.0
 
 flutter:
   assets:

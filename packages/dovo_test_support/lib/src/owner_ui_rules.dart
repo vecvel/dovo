@@ -14,7 +14,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../dovo_ui_kit.dart' show DovoFonts, DovoPressable;
+import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoFonts, DovoPressable;
 
 /// Font family names accepted for chrome text.
 const Set<String> chromeFontFamilies = {DovoFonts.family, 'Figtree'};

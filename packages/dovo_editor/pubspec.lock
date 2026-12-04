@@ -158,6 +158,13 @@ packages:
       relative: true
     source: path
     version: "1.2.0"
+  dovo_test_support:
+    dependency: "direct dev"
+    description:
+      path: "../dovo_test_support"
+      relative: true
+    source: path
+    version: "1.2.0"
   dovo_ui_kit:
     dependency: "direct main"
     description:

@@ -80,8 +80,8 @@ void main() {
     });
 
     test('the scanned list covers the UX-02, UX-03, UX-04, UX-41 and UX-42 owns lists', () {
-      expect(editorTouchedFeatureFiles, hasLength(17));
-      expect(editorTouchedFeatureFiles.toSet(), hasLength(17));
+      expect(editorTouchedFeatureFiles, hasLength(15));
+      expect(editorTouchedFeatureFiles.toSet(), hasLength(15));
       for (final path in editorTouchedFeatureFiles) {
         expect(path, startsWith('packages/dovo_features/lib/'));
         expect(path, endsWith('.dart'));
@@ -269,10 +269,8 @@ const editorPackages = <String>{
 /// The dovo_features files an editor ticket owns (BUILD_PLAN §6 owns lists of UX-02, UX-03,
 /// UX-04, UX-41 and UX-42). Files that don't exist yet are skipped.
 const editorTouchedFeatureFiles = <String>[
-  // UX-02 (the orientation policy has since moved down to dovo_platform; missing files are skipped)
+  // UX-02 (its orientation policy has since moved down to dovo_platform)
   'packages/dovo_features/lib/src/player/dovo_player_actions.dart',
-  'packages/dovo_features/lib/src/player/screen_orientation_policy.dart',
-  'packages/dovo_features/lib/orientation.dart',
   // UX-03
   'packages/dovo_features/lib/src/library/dovo_home_screen.dart',
   'packages/dovo_features/lib/chrome.dart',
@@ -819,7 +817,7 @@ final dependencyRules = <DependencyRule>[
         if (!allowed.contains(dep)) report(pkg.pubspecPath, 'dependency `$dep` is not one of ${allowed.join(', ')}');
       }
       for (final dep in pkg.pubspec.devDependencies) {
-        if (dep.startsWith('dovo_') && !allowed.contains(dep)) report(pkg.pubspecPath, 'dev dependency `$dep` is not allowed');
+        if (dep.startsWith('dovo_') && dep != 'dovo_test_support' && !allowed.contains(dep)) report(pkg.pubspecPath, 'dev dependency `$dep` is not allowed');
       }
       for (final file in pkg.dartFiles.where((f) => f.packagePath.startsWith('lib/src/editor/document/'))) {
         for (final uri in file.uris) {

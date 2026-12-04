@@ -1,0 +1,20 @@
+# Test-only helpers shared by the packages that build on dovo_ui_kit. Listed only under
+# dev_dependencies, so nothing here reaches the app.
+name: dovo_test_support
+description: Shared screen-test checks for Dovo packages (dev dependency only).
+version: 1.2.0
+publish_to: 'none'
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+  flutter: ">=3.22.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_test:
+    sdk: flutter
+  dovo_ui_kit:
+    path: ../dovo_ui_kit
+  material_ui: ^1.11.1
+  meta: ^1.11.0
