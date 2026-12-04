@@ -1,0 +1,10 @@
+[package]
+name = "dovo_image"
+version = "1.2.0"
+edition = "2024"
+publish = false
+description = "Dovo media engine core, still pictures: format detection, readers and writers, metadata."
+license = "LicenseRef-Proprietary"
+
+[dependencies]
+dovo_base = { path = "../base" }
