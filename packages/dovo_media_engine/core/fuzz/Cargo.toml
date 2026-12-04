@@ -237,6 +237,14 @@ doc = false
 bench = false
 
 [[bin]]
+name = "image_bmp"
+path = "fuzz_targets/image_bmp.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "image_gif"
 path = "fuzz_targets/image_gif.rs"
 required-features = ["libfuzzer-sys"]

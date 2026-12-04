@@ -4,6 +4,9 @@
 //!   bands and (PNG, GIF) frame by frame, within small limits; the bands of an undamaged file must
 //!   be the rows of the whole picture. Small undamaged pictures are written back out (PNG
 //!   losslessly, every sample the same after reading; JPEG with settings the input picks).
+//! - `image_bmp`: each input is a file, read whole and in bands (the bands of an undamaged file
+//!   are the whole picture's rows); small undamaged pictures are written back (the depth the input
+//!   picks) and must read back with the same pixels.
 //! - `image_metadata`: the first byte picks EXIF, XMP or ICC; the rest is the block. Stripping the
 //!   location must leave none and keep the orientation.
 //! - `compress_inflate`: the first byte picks the framing and the output limit; the rest is the
@@ -14,11 +17,20 @@
 use dovo_base::compress::deflate::{self, Deflater};
 use dovo_base::compress::inflate::{self, Framing, Inflater};
 use dovo_base::pixels::{Layout, Limits, Picture, PictureRef};
-use dovo_image::formats::{Band, Decoded, Error, Flow, detect, gif, jpeg, png};
+use dovo_image::formats::{Band, Decoded, Error, Flow, bmp, detect, gif, jpeg, png};
 use dovo_image::metadata::{Keep, Metadata, Orientation, exif, icc, xmp};
 
 /// The image targets.
-pub const IMAGE_TARGETS: &[&str] = &["image_png", "image_gif", "image_jpeg", "image_metadata", "compress_inflate", "compress_deflate"];
+#[rustfmt::skip]
+pub const IMAGE_TARGETS: &[&str] = &[
+    "image_png",
+    "image_gif",
+    "image_jpeg",
+    "image_bmp",
+    "image_metadata",
+    "compress_inflate",
+    "compress_deflate",
+];
 
 /// Small enough that a run stays quick and every allocation stays far below the fuzzer's limit;
 /// larger sizes in a file must be refused before anything is allocated for them.
@@ -37,6 +49,7 @@ pub fn fuzz_image(name: &str, data: &[u8]) {
         "image_png" => fuzz_png(data),
         "image_gif" => fuzz_gif(data),
         "image_jpeg" => fuzz_jpeg(data),
+        "image_bmp" => fuzz_bmp(data),
         "image_metadata" => fuzz_metadata(data),
         "compress_inflate" => fuzz_inflate(data),
         "compress_deflate" => fuzz_deflate(data),
@@ -116,6 +129,54 @@ fn fuzz_jpeg(data: &[u8]) {
     if let Some(e) = &back.metadata.exif {
         assert!(!exif::has_location(e), "location kept");
     }
+}
+
+fn fuzz_bmp(data: &[u8]) {
+    let _ = bmp::info(data);
+    let whole = bmp::read(data, &LIMITS);
+    if let Ok(d) = &whole {
+        check_decoded(d);
+    }
+    let bands = read_bands(|f| bmp::read_bands(data, &LIMITS, BAND_ROWS, f));
+    same_bands(&whole, &bands);
+
+    // Written back out at the depth the input's last byte picks: the same pixels read back.
+    let Ok(d) = whole else { return };
+    let p = &d.picture;
+    if d.damage.is_some() || p.width * p.height > WRITE_PIXELS || p.format.bits != 8 {
+        return;
+    }
+    let depth = [bmp::Depth::Auto, bmp::Depth::Palette, bmp::Depth::Rgb24, bmp::Depth::Rgba32][data.last().copied().unwrap_or(0) as usize % 4];
+    let opaque = !p.format.layout.has_alpha() || p.plane_u8(0).expect("8-bit").rows().all(|r| r.as_chunks::<4>().0.iter().all(|px| px[3] == 255));
+    let file = match bmp::write(&p.view(), &d.metadata, &bmp::Options { depth, ..bmp::Options::default() }) {
+        Ok(f) => f,
+        Err(Error::Unsupported(_)) if depth == bmp::Depth::Palette => return,
+        Err(e) => panic!("BMP write: {e:?}"),
+    };
+    let back = bmp::read(&file, &LIMITS).expect("our own file reads back");
+    assert!(back.damage.is_none(), "our own file reads back undamaged");
+    let (q, r) = (rgba(&p.view()), rgba(&back.picture.view()));
+    if depth == bmp::Depth::Rgb24 || (!opaque && depth == bmp::Depth::Palette) {
+        assert!(q.iter().zip(&r).all(|(a, b)| a[..3] == b[..3]), "BMP round trip (colour)");
+    } else {
+        assert_eq!(q, r, "BMP round trip");
+    }
+}
+
+/// 8-bit RGBA pixels of an 8-bit gray, RGB or RGBA picture.
+fn rgba(p: &PictureRef<'_>) -> Vec<[u8; 4]> {
+    let ch = p.format.layout.channels();
+    let plane = p.plane_u8(0).expect("8-bit");
+    plane
+        .rows()
+        .flat_map(|r| r.chunks_exact(ch))
+        .map(|px| match ch {
+            1 => [px[0], px[0], px[0], 255],
+            2 => [px[0], px[0], px[0], px[1]],
+            3 => [px[0], px[1], px[2], 255],
+            _ => [px[0], px[1], px[2], px[3]],
+        })
+        .collect()
 }
 
 /// The bands a reader hands out, put together into a picture, and how the read ended.
@@ -296,6 +357,7 @@ mod tests {
                     "image_png" => super::png::read(&data, &limits),
                     "image_gif" => super::gif::read(&data, &limits),
                     "image_jpeg" => super::jpeg::read(&data, &limits),
+                    "image_bmp" => super::bmp::read(&data, &limits),
                     _ => continue,
                 };
                 assert!(read.is_ok_and(|d| d.damage.is_none()), "{name} seed damaged");

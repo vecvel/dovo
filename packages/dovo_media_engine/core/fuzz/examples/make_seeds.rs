@@ -23,7 +23,7 @@ use dovo_core_fuzz::{
     encode_packet, open_reader, takes_ext, variant_of,
 };
 use dovo_image::formats::detect::{self, ImageFormat};
-use dovo_image::formats::{jpeg, png};
+use dovo_image::formats::{bmp, jpeg, png};
 use dovo_image::metadata::{Metadata, Orientation, exif};
 
 /// Reader seeds: whole files up to this size, the head of larger ones.
@@ -167,6 +167,10 @@ impl Seeds {
             Some(ImageFormat::Gif) => {
                 self.write("image_gif", head);
                 None
+            }
+            Some(ImageFormat::Bmp) => {
+                self.write("image_bmp", head);
+                bmp::info(bytes).ok().map(|i| i.metadata)
             }
             _ => None,
         };
@@ -351,6 +355,28 @@ fn synth_images(out: &mut Seeds) {
             }
         }
     }
+    // BMP: our writer's depths (a profile in the V5 one), and hand-made layouts it doesn't write.
+    for (layout, w, h) in [(Layout::Rgb, 21, 6), (Layout::Rgba, 7, 5), (Layout::Gray, 9, 9)] {
+        let p = picture(layout, 8, w, h);
+        for depth in [bmp::Depth::Auto, bmp::Depth::Rgb24, bmp::Depth::Rgba32] {
+            let icc = Metadata { icc: Some(noise(160, 9)), ..Metadata::default() };
+            out.add_image(&bmp::write(&p.view(), &icc, &bmp::Options { depth, ..bmp::Options::default() }).expect("bmp"));
+        }
+    }
+    let two = Picture::from_u8(6, 3, Format::new(Layout::Gray, 8), [0, 255].repeat(9)).expect("a picture");
+    out.add_image(&bmp::write(&two.view(), &Metadata::default(), &bmp::Options::default()).expect("bmp"));
+    let palette = [[0u8, 0, 255, 0], [0, 255, 0, 0], [255, 0, 0, 0], [9, 9, 9, 0]].concat();
+    // RLE8 and RLE4 with runs, literals, a delta and early ends of line; then bit fields.
+    let rle8 = [3, 1, 0, 3, 2, 0, 1, 0, 0, 2, 1, 1, 0, 0, 2, 3, 0, 1];
+    out.add_image(&bmp_file(40, 5, 3, 8, 1, &[], &palette, &rle8));
+    let rle4 = [5, 0x12, 0, 4, 0x30, 0x12, 0, 0, 0, 2, 2, 0, 3, 0x21, 0, 1];
+    out.add_image(&bmp_file(40, 7, 3, 4, 2, &[], &palette, &rle4));
+    let px16: Vec<u8> = (0u16..24).flat_map(|i| (i.wrapping_mul(2741)).to_le_bytes()).collect();
+    out.add_image(&bmp_file(40, 4, 3, 16, 3, &[0xF800, 0x7E0, 0x1F], &[], &px16));
+    out.add_image(&bmp_file(56, 4, 3, 16, 3, &[0xF00, 0xF0, 0xF, 0xF000], &[], &px16));
+    out.add_image(&bmp_file(124, 2, 3, 32, 3, &[0x3FF0_0000, 0xF_FC00, 0x3FF, 0xC000_0000], &[], &noise(24, 4)));
+    out.add_image(&bmp_file(12, 5, 2, 4, 0, &[], &palette[..12], &noise(8, 5)));
+
     // A 2x2 GIF89a: two-colour table, one frame with a graphic control, LZW codes of 2 bits.
     let gif: &[u8] = &[
         b'G', b'I', b'F', b'8', b'9', b'a', 2, 0, 2, 0, 0x80, 0, 0, 0xFF, 0, 0, 0, 0, 0xFF, // header, screen, table
@@ -360,6 +386,41 @@ fn synth_images(out: &mut Seeds) {
         0x3B,
     ];
     out.add_image(gif);
+}
+
+/// A BMP file: info header of `size` bytes (12 is OS/2 1.x), bit fields (in the header from 52
+/// bytes on, else after it), palette (4 bytes an entry, 3 for OS/2 1.x) and pixel data.
+#[allow(clippy::too_many_arguments)]
+fn bmp_file(size: u32, w: i32, h: i32, bits: u16, compression: u32, masks: &[u32], palette: &[u8], pixels: &[u8]) -> Vec<u8> {
+    let mut hdr = Vec::new();
+    hdr.extend_from_slice(&size.to_le_bytes());
+    if size == 12 {
+        hdr.extend_from_slice(&(w as u16).to_le_bytes());
+        hdr.extend_from_slice(&(h as u16).to_le_bytes());
+    } else {
+        hdr.extend_from_slice(&w.to_le_bytes());
+        hdr.extend_from_slice(&h.to_le_bytes());
+    }
+    hdr.extend_from_slice(&1u16.to_le_bytes());
+    hdr.extend_from_slice(&bits.to_le_bytes());
+    if size > 12 {
+        for v in [compression, pixels.len() as u32, 2835, 2835, (palette.len() / 4) as u32, 0] {
+            hdr.extend_from_slice(&v.to_le_bytes());
+        }
+        let in_header = if size >= 52 { masks.len().min(if size >= 56 { 4 } else { 3 }) } else { 0 };
+        masks[..in_header].iter().for_each(|m| hdr.extend_from_slice(&m.to_le_bytes()));
+        hdr.resize(size as usize, 0);
+        masks[in_header..].iter().for_each(|m| hdr.extend_from_slice(&m.to_le_bytes()));
+    }
+    hdr.extend_from_slice(palette);
+    let offset = 14 + hdr.len() as u32;
+    let mut f = b"BM".to_vec();
+    f.extend_from_slice(&(offset + pixels.len() as u32).to_le_bytes());
+    f.extend_from_slice(&[0; 4]);
+    f.extend_from_slice(&offset.to_le_bytes());
+    f.extend_from_slice(&hdr);
+    f.extend_from_slice(pixels);
+    f
 }
 
 fn wav(data: &[u8], channels: u16, rate: u32, bits: u16) -> Vec<u8> {

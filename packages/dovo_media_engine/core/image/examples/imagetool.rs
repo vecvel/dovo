@@ -25,12 +25,7 @@ use dovo_image::formats::{Decoded, Error, Flow, gif, jpeg, png};
 use dovo_image::metadata::Metadata;
 
 fn decode(data: &[u8]) -> Result<Decoded, Error> {
-    match detect(data) {
-        Some(ImageFormat::Png | ImageFormat::Apng) => png::read(data, &Limits::DEFAULT),
-        Some(ImageFormat::Gif) => gif::read(data, &Limits::DEFAULT),
-        Some(ImageFormat::Jpeg) => jpeg::read(data, &Limits::DEFAULT),
-        _ => Err(Error::Unsupported("format")),
-    }
+    dovo_image::formats::read(data, &Limits::DEFAULT)
 }
 
 fn write_pam(path: &str, p: &PictureRef<'_>) {

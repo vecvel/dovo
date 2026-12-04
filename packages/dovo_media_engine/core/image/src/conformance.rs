@@ -102,3 +102,8 @@ pub fn joined_bands(width: usize, height: usize, read: impl FnOnce(&mut dyn FnMu
     });
     whole
 }
+
+/// A picture as 8-bit straight RGBA pixels, with its size.
+pub fn rgba8_of(p: &PictureRef<'_>) -> (usize, usize, Vec<[u8; 4]>) {
+    (p.width, p.height, crate::formats::bmp::rgba8(p).expect("a gray or RGB picture"))
+}

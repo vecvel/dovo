@@ -10,10 +10,14 @@ use dovo_base::pixels::{Limits, Picture, PictureError, PictureRef};
 
 use crate::metadata::Metadata;
 
+pub mod bmp;
 pub mod detect;
 pub mod gif;
 pub mod jpeg;
 pub mod png;
+
+#[cfg(test)]
+mod suites;
 
 /// Why a file couldn't be read (or was read only in part).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,6 +59,20 @@ pub struct Band<'a> {
 pub enum Flow {
     Continue,
     Stop,
+}
+
+/// Decodes a picture in any format the engine reads (an animation's first frame or default
+/// picture), telling the format from its bytes.
+pub fn read(data: &[u8], limits: &Limits) -> Result<Decoded, Error> {
+    use detect::ImageFormat;
+    match detect::detect(&data[..data.len().min(detect::SNIFF_BYTES)]) {
+        Some(ImageFormat::Jpeg) => jpeg::read(data, limits),
+        Some(ImageFormat::Png | ImageFormat::Apng) => png::read(data, limits),
+        Some(ImageFormat::Gif) => gif::read(data, limits),
+        Some(ImageFormat::Bmp) => bmp::read(data, limits),
+        Some(_) => Err(Error::Unsupported("format")),
+        None => Err(Error::Invalid("not a picture file")),
+    }
 }
 
 /// Checks a size a file gives before anything is allocated for it.

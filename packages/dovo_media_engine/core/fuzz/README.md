@@ -24,6 +24,9 @@ codec. This is its own cargo workspace: the core's stable `cargo build` /
   format says; an undamaged file's bands must be the whole picture's rows. Small undamaged pictures
   are written back out: PNG must read back the same samples, JPEG (settings from the input's last
   byte) the same size and channels, without the location.
+- `image_bmp`: each input is a file, read whole and in bands (the same limits); small undamaged
+  pictures are written back at the depth the input's last byte picks and must read back with the
+  same pixels.
 - `image_metadata`: the first byte picks EXIF, XMP, ICC or all three; stripping the location must
   leave no GPS directory and keep the orientation, and setting the orientation must stick.
 - `compress_inflate`: the first byte picks the framing (raw or zlib) and an output limit; the
