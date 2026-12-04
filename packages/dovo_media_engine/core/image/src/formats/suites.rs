@@ -4,6 +4,9 @@ use std::path::Path;
 
 use dovo_base::pixels::Limits;
 
+use crate::color::profile::Curve;
+use crate::color::transfer::linear_to_srgb;
+use crate::color::{Intent, Profile, Space, Transform};
 use crate::conformance::{env, rgba8_of};
 use crate::formats::{Error, bmp, png};
 
@@ -23,8 +26,8 @@ fn png_rgba(path: &Path) -> (usize, usize, Vec<[u8; 4]>) {
 
 /// Files whose fields are narrower than 8 bits, or which the suite renders from a reduced copy:
 /// the reference renderings round differently, so a difference of one step is allowed.
-/// Files that need their colour profile applied to look as the reference shows: compared once the
-/// profile is applied (colour management converts them to sRGB).
+/// Files that need their colour profile applied to look as the reference shows (see where they
+/// are compared).
 const NEEDS_PROFILE: &[&str] = &["q/rgb24prof2.bmp"];
 
 const SCALED: &[&str] = &["rgb16", "rgba16", "rgb32-111110", "rgb32-7187", "rgba32-1010102", "rgba32-81284", "rgba32-61754", "rgba64"];
@@ -45,8 +48,24 @@ fn conformance_bmp_suite() {
         let data = std::fs::read(root.join(name)).unwrap();
         let ours = match bmp::read(&data, &Limits::DEFAULT) {
             Ok(d) if d.damage.is_none() && NEEDS_PROFILE.contains(&name) => {
-                assert!(d.metadata.icc.is_some(), "{name}: profile");
-                unsupported.push(format!("{name}: compared after colour management"));
+                // Its profile swaps the red and green colorants, on a power 2.2 curve. The reference
+                // rendering only swaps the channels (taking the curve for sRGB's); the conversion also
+                // maps the curve onto sRGB's, so it is compared with the reference's samples put
+                // through that curve change, within one step.
+                let profile = Profile::from_icc(d.metadata.icc.as_deref().expect("a profile")).unwrap();
+                let t = Transform::new(&profile, &Space::Srgb.profile(), Intent::Perceptual).unwrap();
+                let ours = rgba8_of(&t.apply(&d.picture.view(), &Limits::DEFAULT).unwrap().view());
+                let Some((_, [Curve::Gamma(g), ..])) = profile.matrix() else { panic!("{name}: a power curve") };
+                let mut want = png_rgba(&refs.join(wanted[0]));
+                for p in &mut want.2 {
+                    for v in &mut p[..3] {
+                        *v = (linear_to_srgb((*v as f32 / 255.0).powf(*g as f32)) * 255.0).round() as u8;
+                    }
+                }
+                match max_difference(&ours, &want) {
+                    Some(d) if d <= 1 => near += 1,
+                    d => failures.push(format!("{name}: converted by its profile, {d:?} from the reference's swap")),
+                }
                 continue;
             }
             Ok(d) if d.damage.is_none() => rgba8_of(&d.picture.view()),
@@ -92,7 +111,10 @@ fn conformance_bmp_suite() {
             bad += 1;
         }
     }
-    eprintln!("BMP suite: {exact} exact, {near} within one step (narrow fields), {} unsupported, {bad} bad files read without a crash", unsupported.len());
+    eprintln!(
+        "BMP suite: {exact} exact, {near} within one step (narrow fields, a profile), {} unsupported, {bad} bad files read without a crash",
+        unsupported.len()
+    );
     for u in &unsupported {
         eprintln!("  unsupported: {u}");
     }

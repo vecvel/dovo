@@ -1,5 +1,5 @@
 //! ICO and CUR: Windows icons and cursors, reading ([`info`], [`read_entry`], [`read`]) and
-//! writing ([`write`]).
+//! writing ([`write`], or [`write_sizes`] from one picture).
 //!
 //! A file is a directory of pictures of one subject at several sizes and depths, each a PNG file
 //! or a DIB (the BMP info header and pixels, its height counting a 1-bit AND mask after the colour
@@ -11,6 +11,7 @@ use dovo_base::pixels::{Format, Layout, Limits, Picture, PictureRef};
 
 use crate::formats::bmp::{self, Depth, Dib, Purpose};
 use crate::formats::{Decoded, Error, check_size, png};
+use crate::geometry::resize::{Filter, Options as ResizeOptions, fit, resize};
 use crate::metadata::Metadata;
 
 /// One picture of the directory.
@@ -230,9 +231,55 @@ pub fn write(images: &[Image<'_>], options: &Options) -> Result<Vec<u8>, Error> 
     Ok(out)
 }
 
+/// The sizes Windows shows icons at, in pixels a side.
+pub const ICON_SIZES: [usize; 7] = [16, 24, 32, 48, 64, 128, 256];
+
+/// An icon of one picture at each of `sizes` (1 to 256 pixels a side, e.g. [`ICON_SIZES`]): the
+/// picture scaled to fit (Lanczos, colour weighted by alpha) and centred on a transparent square.
+pub fn write_sizes(picture: &PictureRef<'_>, sizes: &[usize], options: &Options, limits: &Limits) -> Result<Vec<u8>, Error> {
+    if sizes.iter().any(|&s| s == 0 || s > 256) {
+        return Err(Error::Invalid("icon size"));
+    }
+    let rgba = Picture::from_u8(picture.width, picture.height, Format::new(Layout::Rgba, 8), crate::raster::rgba8(picture)?.concat())
+        .ok_or(Error::Invalid("picture"))?;
+    let mut squares = Vec::with_capacity(sizes.len());
+    for &s in sizes {
+        let (w, h) = fit(picture.width, picture.height, s, s);
+        let r = resize(&rgba.view(), w, h, ResizeOptions { filter: Filter::Lanczos3, linear_light: false }, limits)?;
+        let mut sq = Picture::new(s, s, r.format, limits)?;
+        let (x0, y0) = ((s - w) / 2, (s - h) / 2);
+        let src = r.plane_u8(0).expect("8-bit");
+        let mut dst = sq.plane_u8_mut(0).expect("8-bit");
+        for y in 0..h {
+            dst.row_mut(y0 + y)[x0 * 4..(x0 + w) * 4].copy_from_slice(src.row(y));
+        }
+        squares.push(sq);
+    }
+    let images: Vec<Image<'_>> = squares.iter().map(|p| Image { picture: p.view(), hotspot: (0, 0) }).collect();
+    write(&images, options)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_picture_at_every_size() {
+        // A wide opaque picture: each entry square, the picture centred, transparent above and below.
+        let p = Picture::from_u8(90, 30, Format::new(Layout::Rgb, 8), [200, 40, 10].repeat(90 * 30)).unwrap();
+        let file = write_sizes(&p.view(), &ICON_SIZES, &Options::default(), &Limits::DEFAULT).unwrap();
+        let info = info(&file).unwrap();
+        assert_eq!(info.entries.iter().map(|e| (e.width, e.height)).collect::<Vec<_>>(), ICON_SIZES.map(|s| (s as u32, s as u32)));
+        for (i, &s) in ICON_SIZES.iter().enumerate() {
+            let e = read_entry(&file, i, &Limits::DEFAULT).unwrap().picture;
+            let px = e.plane_u8(0).unwrap();
+            let h = (s as f64 / 3.0).round().max(1.0) as usize;
+            let top = (s - h) / 2;
+            assert_eq!(&px.row(0)[..4], &[0, 0, 0, 0], "{s}: transparent above");
+            assert_eq!(&px.row(top + h / 2)[s / 2 * 4..][..4], &[200, 40, 10, 255], "{s}: the picture in the middle");
+        }
+        assert!(write_sizes(&p.view(), &[0], &Options::default(), &Limits::DEFAULT).is_err());
+    }
 
     #[test]
     fn round_trip() {
