@@ -27,11 +27,11 @@ import com.vecvel.dovo.engine.render.harness.FixtureTree
 import com.vecvel.dovo.engine.render.harness.TestFixtures
 import com.vecvel.dovo.engine.render.media.DiskCache
 import com.vecvel.dovo.engine.render.media.ThumbnailService
-import com.vecvel.dovo.render.pigeon.CacheTrimLevelMsg
-import com.vecvel.dovo.render.pigeon.ResolvedMediaMsg
-import com.vecvel.dovo.render.pigeon.ThumbPriorityMsg
-import com.vecvel.dovo.render.pigeon.ThumbnailRequestMsg
-import com.vecvel.dovo.render.pigeon.ThumbnailTileMsg
+import com.vecvel.dovo.engine.render.core.CacheTrimLevel
+import com.vecvel.dovo.engine.render.core.ResolvedMedia
+import com.vecvel.dovo.engine.render.core.ThumbPriority
+import com.vecvel.dovo.engine.render.core.ThumbnailRequest
+import com.vecvel.dovo.engine.render.core.ThumbnailTile
 import com.vecvel.dovo.engine.render.support.FrameBarcode
 import com.vecvel.dovo.engine.render.support.FrameBarcodeStatus
 import com.vecvel.dovo.engine.render.support.read
@@ -72,21 +72,21 @@ class ThumbnailServiceTest {
         @AfterClass
         @JvmStatic
         fun tearDown() {
-            service.trim(CacheTrimLevelMsg.CLEAR_ALL)
+            service.trim(CacheTrimLevel.CLEAR_ALL)
             ctx.threads.shutdown()
         }
     }
 
-    private fun request(name: String, intervalMs: Long, tile: Long, heightPx: Long, fingerprint: String = "fp-$name"): ThumbnailRequestMsg {
+    private fun request(name: String, intervalMs: Long, tile: Long, heightPx: Long, fingerprint: String = "fp-$name"): ThumbnailRequest {
         val file = TestFixtures.copyToCache(FixtureTree.ENGINE, "media/$name")
-        return ThumbnailRequestMsg(
-            media = ResolvedMediaMsg(uri = file.absolutePath, fingerprint = fingerprint, isProxy = false),
+        return ThumbnailRequest(
+            media = ResolvedMedia(uri = file.absolutePath, fingerprint = fingerprint, isProxy = false),
             intervalMs = intervalMs, tileIndex = tile, heightPx = heightPx, framesPerTile = 8, proxy = false,
         )
     }
 
-    private fun await(request: ThumbnailRequestMsg, priority: ThumbPriorityMsg = ThumbPriorityMsg.VISIBLE, id: String = "r${ids.incrementAndGet()}"): Pair<Result<ThumbnailTileMsg>, Long> {
-        val result = AtomicReference<Result<ThumbnailTileMsg>>()
+    private fun await(request: ThumbnailRequest, priority: ThumbPriority = ThumbPriority.VISIBLE, id: String = "r${ids.incrementAndGet()}"): Pair<Result<ThumbnailTile>, Long> {
+        val result = AtomicReference<Result<ThumbnailTile>>()
         val latch = CountDownLatch(1)
         val started = System.nanoTime()
         service.requestTile(id, request, priority) { result.set(it); latch.countDown() }
@@ -123,7 +123,7 @@ class ThumbnailServiceTest {
     }
 
     /** The barcode of every cell of [tile]. */
-    private fun cellBarcodes(tile: ThumbnailTileMsg): List<Int?> {
+    private fun cellBarcodes(tile: ThumbnailTile): List<Int?> {
         val strip = BitmapFactory.decodeByteArray(tile.encoded, 0, tile.encoded.size)!!
         val w = tile.frameWidthPx.toInt()
         assertEquals(w * tile.frames.toInt(), strip.width)
@@ -247,8 +247,8 @@ class ThumbnailServiceTest {
             }
         }
         try {
-            val result = AtomicReference<Result<ThumbnailTileMsg>>()
-            service.requestTile(id, req, ThumbPriorityMsg.VISIBLE) { result.set(it); renderDone.countDown() }
+            val result = AtomicReference<Result<ThumbnailTile>>()
+            service.requestTile(id, req, ThumbPriority.VISIBLE) { result.set(it); renderDone.countDown() }
             assertTrue(renderDone.await(30, TimeUnit.SECONDS))
             val error = result.get().exceptionOrNull() as EngineException
             assertEquals(EngineErrorCode.cancelled, error.code)
@@ -265,13 +265,13 @@ class ThumbnailServiceTest {
         // Two renders keep both workers busy; the third request waits and is cancelled while pending.
         val busy = (0 until 2).map { i ->
             val latch = CountDownLatch(1)
-            service.requestTile("busy-$i-${ids.incrementAndGet()}", request("frame_counter_720p48.mp4", 950L + i, 0, 360, "fp-busy-$i"), ThumbPriorityMsg.BACKGROUND) { latch.countDown() }
+            service.requestTile("busy-$i-${ids.incrementAndGet()}", request("frame_counter_720p48.mp4", 950L + i, 0, 360, "fp-busy-$i"), ThumbPriority.BACKGROUND) { latch.countDown() }
             latch
         }
-        val result = AtomicReference<Result<ThumbnailTileMsg>>()
+        val result = AtomicReference<Result<ThumbnailTile>>()
         val latch = CountDownLatch(1)
         val id = "pending-${ids.incrementAndGet()}"
-        service.requestTile(id, request("frame_counter_720p25.mp4", 1000, 0, 360, "fp-pending"), ThumbPriorityMsg.PREFETCH) { result.set(it); latch.countDown() }
+        service.requestTile(id, request("frame_counter_720p25.mp4", 1000, 0, 360, "fp-pending"), ThumbPriority.PREFETCH) { result.set(it); latch.countDown() }
         val started = System.nanoTime()
         service.cancel(id)
         assertTrue(latch.await(1, TimeUnit.SECONDS))
@@ -316,16 +316,16 @@ class ThumbnailServiceTest {
             }
         }
         val answers = CountDownLatch(4)
-        val results = java.util.concurrent.ConcurrentHashMap<String, Result<ThumbnailTileMsg>>()
-        fun submit(key: String, id: String, req: ThumbnailRequestMsg, priority: ThumbPriorityMsg) =
+        val results = java.util.concurrent.ConcurrentHashMap<String, Result<ThumbnailTile>>()
+        fun submit(key: String, id: String, req: ThumbnailRequest, priority: ThumbPriority) =
             service.requestTile(id, req, priority) { results[key] = it; answers.countDown() }
         try {
-            submit("old", dup, request("frame_counter_720p48.mp4", 900, 0, 240, "fp-dup-old"), ThumbPriorityMsg.VISIBLE)
+            submit("old", dup, request("frame_counter_720p48.mp4", 900, 0, 240, "fp-dup-old"), ThumbPriority.VISIBLE)
             assertTrue("old render reached its first frame", oldBlocked.await(30, TimeUnit.SECONDS))
-            submit("new", dup, request("frame_counter_720p24.mp4", 900, 0, 240, "fp-dup-new"), ThumbPriorityMsg.VISIBLE)
+            submit("new", dup, request("frame_counter_720p24.mp4", 900, 0, 240, "fp-dup-new"), ThumbPriority.VISIBLE)
             assertTrue("replacement render reached its first frame", newBlocked.await(30, TimeUnit.SECONDS))
-            submit("x", x, request("frame_counter_720p25.mp4", 900, 0, 240, "fp-dup-x"), ThumbPriorityMsg.BACKGROUND)
-            submit("z", z, request("frame_counter_720p60.mp4", 900, 0, 240, "fp-dup-z"), ThumbPriorityMsg.VISIBLE)
+            submit("x", x, request("frame_counter_720p25.mp4", 900, 0, 240, "fp-dup-x"), ThumbPriority.BACKGROUND)
+            submit("z", z, request("frame_counter_720p60.mp4", 900, 0, 240, "fp-dup-z"), ThumbPriority.VISIBLE)
             holdOld.countDown()
             val deadline = System.nanoTime() + 30_000_000_000
             while (order.isEmpty() && System.nanoTime() < deadline) Thread.sleep(20)
@@ -347,8 +347,8 @@ class ThumbnailServiceTest {
 
     @Test
     fun failuresAreTyped() {
-        val missing = ThumbnailRequestMsg(
-            media = ResolvedMediaMsg(uri = File(TestFixtures.targetContext.cacheDir, "nope/missing.mp4").absolutePath, fingerprint = "fp-missing", isProxy = false),
+        val missing = ThumbnailRequest(
+            media = ResolvedMedia(uri = File(TestFixtures.targetContext.cacheDir, "nope/missing.mp4").absolutePath, fingerprint = "fp-missing", isProxy = false),
             intervalMs = 1000, tileIndex = 0, heightPx = 180, framesPerTile = 8, proxy = false,
         )
         val (gone, _) = await(missing)

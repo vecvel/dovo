@@ -46,8 +46,8 @@ import com.vecvel.dovo.engine.render.core.EngineErrors
 import com.vecvel.dovo.engine.render.core.EngineException
 import com.vecvel.dovo.engine.render.core.fail
 import com.vecvel.dovo.engine.render.core.succeed
-import com.vecvel.dovo.render.pigeon.FileHandoffOutcomeMsg
-import com.vecvel.dovo.render.pigeon.FileHandoffResultMsg
+import com.vecvel.dovo.engine.render.core.FileHandoffOutcome
+import com.vecvel.dovo.engine.render.core.FileHandoffResult
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileNotFoundException
@@ -73,7 +73,7 @@ class FileHandoff(private val ctx: EngineContext) {
         private set
 
     /** Lets the user save a copy of [path] (inside the engine roots) as [suggestedName]. */
-    fun saveToFiles(path: String, suggestedName: String, done: Completion<FileHandoffResultMsg>) {
+    fun saveToFiles(path: String, suggestedName: String, done: Completion<FileHandoffResult>) {
         val file = File(path)
         if (!file.isFile) return done.fail(EngineErrors.from(FileNotFoundException("file missing")))
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
@@ -84,13 +84,13 @@ class FileHandoff(private val ctx: EngineContext) {
             val target = data?.data
             if (resultCode != Activity.RESULT_OK || target == null) {
                 Log.i(TAG, "save to files: cancelled")
-                return@startForResult done.succeed(FileHandoffResultMsg(FileHandoffOutcomeMsg.CANCELLED))
+                return@startForResult done.succeed(FileHandoffResult(FileHandoffOutcome.CANCELLED))
             }
             ctx.threads.io.execute {
                 try {
                     copyInto(file, target)
                     Log.i(TAG, "save to files: done (${file.length()} bytes)")
-                    done.succeed(FileHandoffResultMsg(FileHandoffOutcomeMsg.DONE, target.toString()))
+                    done.succeed(FileHandoffResult(FileHandoffOutcome.DONE, target.toString()))
                 } catch (t: Throwable) {
                     deleteQuietly(target)
                     Log.w(TAG, "save to files: copy failed (${t.javaClass.simpleName})")
@@ -102,7 +102,7 @@ class FileHandoff(private val ctx: EngineContext) {
     }
 
     /** Opens the share sheet for [path] (inside the engine roots). */
-    fun share(path: String, done: Completion<FileHandoffResultMsg>) {
+    fun share(path: String, done: Completion<FileHandoffResult>) {
         val file = File(path)
         if (!file.isFile) return done.fail(EngineErrors.from(FileNotFoundException("file missing")))
         providerUri(file)?.let { return startShare(file.name, it, done) }
@@ -120,7 +120,7 @@ class FileHandoff(private val ctx: EngineContext) {
         }
     }
 
-    private fun startShare(name: String, uri: Uri, done: Completion<FileHandoffResultMsg>) {
+    private fun startShare(name: String, uri: Uri, done: Completion<FileHandoffResult>) {
         val app = ctx.appContext
         val mime = mimeTypeOf(name)
         val send = Intent(Intent.ACTION_SEND)
@@ -157,9 +157,9 @@ class FileHandoff(private val ctx: EngineContext) {
                 // already unregistered
             }
             callback.cancel()
-            val outcome = if (chosen != null) FileHandoffOutcomeMsg.DONE else FileHandoffOutcomeMsg.CANCELLED
+            val outcome = if (chosen != null) FileHandoffOutcome.DONE else FileHandoffOutcome.CANCELLED
             Log.i(TAG, "share: ${if (chosen != null) "target chosen" else "cancelled"}")
-            done.succeed(FileHandoffResultMsg(outcome))
+            done.succeed(FileHandoffResult(outcome))
         }
 
         val started = requests.startForResult(chooser) { _, _ ->

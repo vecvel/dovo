@@ -37,11 +37,11 @@ import com.vecvel.dovo.engine.render.core.EngineErrorCode
 import com.vecvel.dovo.engine.render.core.EngineException
 import com.vecvel.dovo.engine.render.core.fail
 import com.vecvel.dovo.engine.render.core.succeed
-import com.vecvel.dovo.render.pigeon.MediaPickKindMsg
-import com.vecvel.dovo.render.pigeon.MediaPickRequestMsg
-import com.vecvel.dovo.render.pigeon.MediaPickSourceMsg
-import com.vecvel.dovo.render.pigeon.PickOriginMsg
-import com.vecvel.dovo.render.pigeon.PickedMediaMsg
+import com.vecvel.dovo.engine.render.core.MediaPickKind
+import com.vecvel.dovo.engine.render.core.MediaPickRequest
+import com.vecvel.dovo.engine.render.core.MediaPickSource
+import com.vecvel.dovo.engine.render.core.PickOrigin
+import com.vecvel.dovo.engine.render.core.PickedMedia
 
 /** Photo Picker and SAF pickers (ARCH §15 Pickers; AND-14). Called on main. */
 class MediaPicker(private val ctx: EngineContext) {
@@ -49,7 +49,7 @@ class MediaPicker(private val ctx: EngineContext) {
     internal var requests: ActivityRequests = HostActivityRequests(ctx.activityHost)
 
     /** Shows the picker; an empty list means cancelled. */
-    fun pick(request: MediaPickRequestMsg, done: Completion<List<PickedMediaMsg>>) {
+    fun pick(request: MediaPickRequest, done: Completion<List<PickedMedia>>) {
         val plan = PickPlan.of(request)
         val intent = plan.intent(ctx.appContext)
         val started = requests.startForResult(intent) { resultCode, data ->
@@ -69,7 +69,7 @@ class MediaPicker(private val ctx: EngineContext) {
     }
 
     /** The picked item [uri] as a message, or null when it matches none of the requested kinds. */
-    internal fun describe(uri: Uri, plan: PickPlan): PickedMediaMsg? {
+    internal fun describe(uri: Uri, plan: PickPlan): PickedMedia? {
         val resolver = ctx.appContext.contentResolver
         var name: String? = null
         var size: Long? = null
@@ -92,7 +92,7 @@ class MediaPicker(private val ctx: EngineContext) {
             null
         }
         if (!plan.accepts(mime, displayName)) return null
-        return PickedMediaMsg(
+        return PickedMedia(
             uri = uri.toString(),
             displayName = displayName,
             origin = plan.origin,
@@ -109,18 +109,18 @@ class MediaPicker(private val ctx: EngineContext) {
 
 /** How one pick request is shown and filtered. */
 internal class PickPlan private constructor(
-    val kinds: Set<MediaPickKindMsg>,
+    val kinds: Set<MediaPickKind>,
     val multiple: Boolean,
     /** Photo Picker (visual media) rather than SAF. */
     val photoPicker: Boolean,
 ) {
-    val origin: PickOriginMsg get() = if (photoPicker) PickOriginMsg.PHOTOS else PickOriginMsg.FILES
+    val origin: PickOrigin get() = if (photoPicker) PickOrigin.PHOTOS else PickOrigin.FILES
 
     /** The visual media type of the Photo Picker. */
     val visualType: ActivityResultContracts.PickVisualMedia.VisualMediaType
         get() = when {
-            MediaPickKindMsg.VIDEO in kinds && MediaPickKindMsg.IMAGE in kinds -> ActivityResultContracts.PickVisualMedia.ImageAndVideo
-            MediaPickKindMsg.VIDEO in kinds -> ActivityResultContracts.PickVisualMedia.VideoOnly
+            MediaPickKind.VIDEO in kinds && MediaPickKind.IMAGE in kinds -> ActivityResultContracts.PickVisualMedia.ImageAndVideo
+            MediaPickKind.VIDEO in kinds -> ActivityResultContracts.PickVisualMedia.VideoOnly
             else -> ActivityResultContracts.PickVisualMedia.ImageOnly
         }
 
@@ -159,29 +159,29 @@ internal class PickPlan private constructor(
 
     companion object {
         private val MIME_TYPES = mapOf(
-            MediaPickKindMsg.VIDEO to listOf("video/*"),
-            MediaPickKindMsg.AUDIO to listOf("audio/*"),
-            MediaPickKindMsg.IMAGE to listOf("image/*"),
-            MediaPickKindMsg.LUT to listOf("application/octet-stream", "text/plain", "application/x-cube"),
-            MediaPickKindMsg.SUBTITLE to listOf("application/x-subrip", "text/vtt", "text/plain", "application/octet-stream"),
+            MediaPickKind.VIDEO to listOf("video/*"),
+            MediaPickKind.AUDIO to listOf("audio/*"),
+            MediaPickKind.IMAGE to listOf("image/*"),
+            MediaPickKind.LUT to listOf("application/octet-stream", "text/plain", "application/x-cube"),
+            MediaPickKind.SUBTITLE to listOf("application/x-subrip", "text/vtt", "text/plain", "application/octet-stream"),
         )
 
-        fun of(request: MediaPickRequestMsg): PickPlan {
+        fun of(request: MediaPickRequest): PickPlan {
             val kinds = request.kinds.toSet()
-            val visualOnly = kinds.isNotEmpty() && kinds.all { it == MediaPickKindMsg.VIDEO || it == MediaPickKindMsg.IMAGE }
-            return PickPlan(kinds, request.multiple, photoPicker = request.source == MediaPickSourceMsg.PHOTOS && visualOnly)
+            val visualOnly = kinds.isNotEmpty() && kinds.all { it == MediaPickKind.VIDEO || it == MediaPickKind.IMAGE }
+            return PickPlan(kinds, request.multiple, photoPicker = request.source == MediaPickSource.PHOTOS && visualOnly)
         }
 
         /** Whether [mime] / [name] is of [kind]. */
-        fun kindOf(kind: MediaPickKindMsg, mime: String?, name: String): Boolean {
+        fun kindOf(kind: MediaPickKind, mime: String?, name: String): Boolean {
             val type = (mime ?: guessMime(name))?.lowercase()
             val ext = name.substringAfterLast('.', "").lowercase()
             return when (kind) {
-                MediaPickKindMsg.VIDEO -> type?.startsWith("video/") == true
-                MediaPickKindMsg.AUDIO -> type?.startsWith("audio/") == true
-                MediaPickKindMsg.IMAGE -> type?.startsWith("image/") == true
-                MediaPickKindMsg.LUT -> ext == "cube"
-                MediaPickKindMsg.SUBTITLE -> ext == "srt" || ext == "vtt" || type == "application/x-subrip" || type == "text/vtt"
+                MediaPickKind.VIDEO -> type?.startsWith("video/") == true
+                MediaPickKind.AUDIO -> type?.startsWith("audio/") == true
+                MediaPickKind.IMAGE -> type?.startsWith("image/") == true
+                MediaPickKind.LUT -> ext == "cube"
+                MediaPickKind.SUBTITLE -> ext == "srt" || ext == "vtt" || type == "application/x-subrip" || type == "text/vtt"
             }
         }
 

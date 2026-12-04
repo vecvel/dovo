@@ -5,7 +5,7 @@
 // MultiPlayerBackend (`preview/fallback/ContingencyPreviewBackend`, decks + frame clock) plays, while
 // this class owns everything that does not depend on how frames are decoded during playback:
 //
-// - Texture: [SurfaceBridge] over `TextureRegistry.createSurfaceProducer(resetInBackground)`; on
+// - Texture: [SurfaceBridge] over `PreviewSurfaces.createSurfaceProducer()` (reset in background); on
 //   surface cleanup the renderer (and a backend that draws on the Surface) detach while the main
 //   thread waits <= 500 ms; on surface available they reattach and the last frame is presented again.
 // - Plans: setPlan / applyPatch decode (PlanReader), validate (PlanValidator, `planInvalid`) and
@@ -66,20 +66,20 @@ import com.vecvel.dovo.engine.render.core.fail
 import com.vecvel.dovo.engine.render.core.succeed
 import com.vecvel.dovo.engine.render.effects.EffectAssets
 import com.vecvel.dovo.engine.render.effects.RenderGeometry
-import com.vecvel.dovo.render.pigeon.CacheTrimLevelMsg
-import com.vecvel.dovo.render.pigeon.ClockMsg
-import com.vecvel.dovo.render.pigeon.ColorMsg
-import com.vecvel.dovo.render.pigeon.EditingModeMsg
-import com.vecvel.dovo.render.pigeon.LookSpecMsg
-import com.vecvel.dovo.render.pigeon.LoopMsg
-import com.vecvel.dovo.render.pigeon.PlanAckMsg
-import com.vecvel.dovo.render.pigeon.PreviewConfigMsg
-import com.vecvel.dovo.render.pigeon.PreviewEventKindMsg
-import com.vecvel.dovo.render.pigeon.PreviewEventMsg
-import com.vecvel.dovo.render.pigeon.PreviewOpenedMsg
-import com.vecvel.dovo.render.pigeon.PreviewQualityMsg
-import com.vecvel.dovo.render.pigeon.ResolvedMediaMsg
-import com.vecvel.dovo.render.pigeon.SeekAckMsg
+import com.vecvel.dovo.engine.render.core.CacheTrimLevel
+import com.vecvel.dovo.engine.render.core.PreviewClock
+import com.vecvel.dovo.engine.render.core.RgbaColor
+import com.vecvel.dovo.engine.render.core.EditingMode
+import com.vecvel.dovo.engine.render.core.LookSpec
+import com.vecvel.dovo.engine.render.core.LoopRange
+import com.vecvel.dovo.engine.render.core.PlanAck
+import com.vecvel.dovo.engine.render.core.PreviewConfig
+import com.vecvel.dovo.engine.render.core.PreviewEventKind
+import com.vecvel.dovo.engine.render.core.PreviewEvent
+import com.vecvel.dovo.engine.render.core.PreviewOpened
+import com.vecvel.dovo.engine.render.core.PreviewQuality
+import com.vecvel.dovo.engine.render.core.ResolvedMedia
+import com.vecvel.dovo.engine.render.core.SeekAck
 import com.vecvel.dovo.engine.render.plan.FrameGrid
 import com.vecvel.dovo.engine.render.plan.ParamSnapshot
 import com.vecvel.dovo.engine.render.plan.PlanAsset
@@ -96,7 +96,6 @@ import com.vecvel.dovo.engine.render.plan.PlanSize
 import com.vecvel.dovo.engine.render.plan.PlanTarget
 import com.vecvel.dovo.engine.render.plan.PlanValidator
 import com.vecvel.dovo.engine.render.plan.RenderPlan
-import io.flutter.view.TextureRegistry
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executor
 import java.util.concurrent.RejectedExecutionException
@@ -228,7 +227,7 @@ interface PreviewBackend {
     fun capture(done: Completion<PausedFrameRenderer.Captured>)
 
     /** Drops caches per [level]. */
-    fun trim(level: CacheTrimLevelMsg)
+    fun trim(level: CacheTrimLevel)
 
     /** Releases decoders for an export on a weak tier (ARCH §14.3); the session is paused first. */
     fun suspendForExport(done: Completion<Unit>)
@@ -250,9 +249,9 @@ interface PreviewBackend {
 class PreviewSession internal constructor(
     override val sessionId: String,
     override val ctx: EngineContext,
-    config: PreviewConfigMsg,
-    /** The texture registry of the Flutter engine that opened the session (PreviewSessionManager.releaseAll). */
-    val textures: TextureRegistry,
+    config: PreviewConfig,
+    /** The preview surfaces of the host engine that opened the session (PreviewSessionManager.releaseAll). */
+    val textures: PreviewSurfaces,
     /** The playback backend. */
     val backend: PreviewBackend,
     private val effectAssets: EffectAssets?,
@@ -375,7 +374,7 @@ class PreviewSession internal constructor(
     // ---- open ----
 
     /** Creates the texture, attaches the renderer and opens the backend; [done] gets the ids. */
-    internal fun open(done: Completion<PreviewOpenedMsg>) {
+    internal fun open(done: Completion<PreviewOpened>) {
         val (w, h) = targetRenderSize()
         renderer.setRenderSize(w, h)
         renderer.warmUp { r -> r.exceptionOrNull()?.let { Log.w(TAG, "warm-up failed: ${EngineErrors.from(it).code}") } }
@@ -408,7 +407,7 @@ class PreviewSession internal constructor(
                             backend.setUseProxies(useProxies)
                             renderer.setUseProxies(useProxies)
                             opened = true
-                            done.succeed(PreviewOpenedMsg(sessionId, o.textureId))
+                            done.succeed(PreviewOpened(sessionId, o.textureId))
                         }
                     }
                 }
@@ -419,7 +418,7 @@ class PreviewSession internal constructor(
     // ---- plans ----
 
     /** Replaces the plan ([plan] is UTF-8 JSON, `PlanTransport.encodePlan`). */
-    fun setPlan(plan: ByteArray, done: Completion<PlanAckMsg>) {
+    fun setPlan(plan: ByteArray, done: Completion<PlanAck>) {
         if (disposed) return done.fail(cancelled())
         val started = System.nanoTime()
         val next = try {
@@ -437,7 +436,7 @@ class PreviewSession internal constructor(
     }
 
     /** Applies a patch; `planOutOfSync` when `patch.from` != the engine revision. */
-    fun applyPatch(patch: ByteArray, done: Completion<PlanAckMsg>) {
+    fun applyPatch(patch: ByteArray, done: Completion<PlanAck>) {
         if (disposed) return done.fail(cancelled())
         val started = System.nanoTime()
         val old = committed ?: return done.fail(EngineException(EngineErrorCode.planOutOfSync, "no plan"))
@@ -462,7 +461,7 @@ class PreviewSession internal constructor(
         applyCommitted(structural, started, done)
     }
 
-    private fun applyCommitted(structural: Boolean, startedNs: Long, done: Completion<PlanAckMsg>) {
+    private fun applyCommitted(structural: Boolean, startedNs: Long, done: Completion<PlanAck>) {
         val snap = committed ?: return
         val plan = snap.plan
         val canvasChanged = plan.canvas.w != canvas.w || plan.canvas.h != canvas.h || plan.canvas.fps != canvas.fps
@@ -473,7 +472,7 @@ class PreviewSession internal constructor(
         if (!sourceFrameShown) snapshot.set(snap)
         if (structural) debouncer.submit(plan)
         if (canvasChanged) applyQuality(null)
-        fun ack() = done.succeed(PlanAckMsg(plan.rev, structural, (System.nanoTime() - startedNs) / 1_000_000))
+        fun ack() = done.succeed(PlanAck(plan.rev, structural, (System.nanoTime() - startedNs) / 1_000_000))
         if (playing || suspended || sourceFrameShown) {
             if (suspended) renderAfterResume = true
             ack()
@@ -528,7 +527,7 @@ class PreviewSession internal constructor(
     // ---- transport ----
 
     /** Starts playback, optionally looping [loop]; completes with the command seq. */
-    fun play(loop: LoopMsg?, done: Completion<Long>) {
+    fun play(loop: LoopRange?, done: Completion<Long>) {
         if (disposed) return done.fail(cancelled())
         if (suspended) return done.fail(busy())
         val range = loop?.let { loopRange(it) ?: return done.fail(EngineErrors.invalidArgument("loop", "empty")) }
@@ -621,7 +620,7 @@ class PreviewSession internal constructor(
     }
 
     /** Seeks; exact seeks complete after the frame is in the texture (D-35). */
-    fun seek(timeUs: Long, exact: Boolean, done: Completion<SeekAckMsg>) {
+    fun seek(timeUs: Long, exact: Boolean, done: Completion<SeekAck>) {
         if (disposed) return done.fail(cancelled())
         if (suspended) return done.fail(busy())
         val s = ++seq
@@ -634,7 +633,7 @@ class PreviewSession internal constructor(
             playhead = k
             appliedSeq = maxOf(appliedSeq, s)
             emitClock()
-            return done.succeed(SeekAckMsg(timeUs, grid.timeOfFrame(k), k, s))
+            return done.succeed(SeekAck(timeUs, grid.timeOfFrame(k), k, s))
         }
         seeks.request(SeekController.Request(timeUs, k, exact, s) { r ->
             onLane {
@@ -651,7 +650,7 @@ class PreviewSession internal constructor(
                 }
                 appliedSeq = maxOf(appliedSeq, ack.seq)
                 emitClock()
-                done.succeed(SeekAckMsg(timeUs, grid.timeOfFrame(shown), shown, ack.seq))
+                done.succeed(SeekAck(timeUs, grid.timeOfFrame(shown), shown, ack.seq))
                 renderDeferredAfterSeek()
             }
         })
@@ -684,7 +683,7 @@ class PreviewSession internal constructor(
         }
     }
 
-    private fun loopRange(loop: LoopMsg): FrameRange? {
+    private fun loopRange(loop: LoopRange): FrameRange? {
         val first = grid.frameIndexOf(loop.startUs.coerceAtLeast(0))
         var end = grid.frameIndexOf(loop.endUs)
         if (grid.timeOfFrame(end) < loop.endUs) end++
@@ -695,7 +694,7 @@ class PreviewSession internal constructor(
     // ---- quality and proxies ----
 
     /** Sets the preview quality. */
-    fun setQuality(quality: PreviewQualityMsg, done: Completion<Unit>) {
+    fun setQuality(quality: PreviewQuality, done: Completion<Unit>) {
         if (disposed) return done.fail(cancelled())
         val change = governor.setRequested(quality)
         applyQuality(change, done)
@@ -739,9 +738,9 @@ class PreviewSession internal constructor(
     private fun applyQuality(change: QualityGovernor.Change?, done: Completion<Unit>? = null) {
         val (w, h) = targetRenderSize()
         if (change != null && change.reason != QualityGovernor.Reason.REQUEST) {
-            ctx.events.preview(sessionId, PreviewEventMsg(PreviewEventKindMsg.DEGRADED, quality = change.to.msg))
+            ctx.events.preview(sessionId, PreviewEvent(PreviewEventKind.DEGRADED, quality = change.to.msg))
             // Back at full: also report the recovery, as iOS does (QA-05 D11).
-            if (change.to == QualityLevel.FULL) ctx.events.preview(sessionId, PreviewEventMsg(PreviewEventKindMsg.RECOVERED))
+            if (change.to == QualityLevel.FULL) ctx.events.preview(sessionId, PreviewEvent(PreviewEventKind.RECOVERED))
         }
         if (w == surfaceW && h == surfaceH) {
             done?.succeed(Unit)
@@ -756,7 +755,7 @@ class PreviewSession internal constructor(
                 }
                 val drawer = owner
                 replaceSurface(o.surface, o.width, o.height) {
-                    ctx.events.preview(sessionId, PreviewEventMsg(PreviewEventKindMsg.FRAME_SIZE, width = o.width.toLong(), height = o.height.toLong()))
+                    ctx.events.preview(sessionId, PreviewEvent(PreviewEventKind.FRAME_SIZE, width = o.width.toLong(), height = o.height.toLong()))
                     // A backend that draws on the Surface only scales its last frame up: after a
                     // stop reset the renderer composes the paused frame at the new size (D11). The
                     // renderer, when it drew, has already done so in replaceSurface.
@@ -788,7 +787,7 @@ class PreviewSession internal constructor(
     // ---- editing mode, source frames, stills ----
 
     /** Sets the editing mode (normal, crop source, matte). */
-    fun setEditingMode(mode: EditingModeMsg, done: Completion<Unit>) {
+    fun setEditingMode(mode: EditingMode, done: Completion<Unit>) {
         if (disposed) return done.fail(cancelled())
         val m = try {
             PausedEditingMode.of(mode)
@@ -800,7 +799,7 @@ class PreviewSession internal constructor(
     }
 
     /** Shows a source frame of [media] at [sourceTimeUs] instead of the timeline (paused; cleared by seek/play). */
-    fun showSourceFrame(media: ResolvedMediaMsg, sourceTimeUs: Long, done: Completion<Unit>) {
+    fun showSourceFrame(media: ResolvedMedia, sourceTimeUs: Long, done: Completion<Unit>) {
         if (disposed) return done.fail(cancelled())
         if (playing || suspended) return done.fail(busy())
         val longSide = maxOf(surfaceW, surfaceH, 2)
@@ -843,7 +842,7 @@ class PreviewSession internal constructor(
     }
 
     /** 3x3 average of the pre-key source of [itemId] at the normalized point, or null. */
-    fun sampleColor(itemId: String, x: Double, y: Double, done: Completion<ColorMsg?>) {
+    fun sampleColor(itemId: String, x: Double, y: Double, done: Completion<RgbaColor?>) {
         if (disposed) return done.fail(cancelled())
         val snap = committed ?: return done.succeed(null)
         val t = grid.timeOfFrame(playhead)
@@ -871,7 +870,7 @@ class PreviewSession internal constructor(
     }
 
     /** JPEG stills of [itemId], one per look (the item's frame at the playhead, its LUT replaced by each look). */
-    fun renderLookStills(itemId: String, looks: List<LookSpecMsg>, heightPx: Long, done: Completion<List<ByteArray>>) {
+    fun renderLookStills(itemId: String, looks: List<LookSpec>, heightPx: Long, done: Completion<List<ByteArray>>) {
         if (disposed) return done.fail(cancelled())
         val snap = committed ?: return done.fail(EngineErrors.invalidArgument("itemId", "no plan"))
         val t = grid.timeOfFrame(playhead)
@@ -951,7 +950,7 @@ class PreviewSession internal constructor(
     // ---- lifecycle ----
 
     /** Drops caches per [level]. */
-    fun trim(level: CacheTrimLevelMsg) {
+    fun trim(level: CacheTrimLevel) {
         if (disposed) return
         renderer.trim(level)
         backend.trim(level)
@@ -976,7 +975,7 @@ class PreviewSession internal constructor(
                     released?.invoke()
                     onLane {
                         renderer.cancel()
-                        renderer.trim(CacheTrimLevelMsg.BACKGROUND)
+                        renderer.trim(CacheTrimLevel.BACKGROUND)
                         next()
                     }
                 }
@@ -1073,11 +1072,11 @@ class PreviewSession internal constructor(
     }
 
     override fun stalled() = onLane {
-        if (!disposed) ctx.events.preview(sessionId, PreviewEventMsg(PreviewEventKindMsg.STALLED))
+        if (!disposed) ctx.events.preview(sessionId, PreviewEvent(PreviewEventKind.STALLED))
     }
 
     override fun recovered() = onLane {
-        if (!disposed) ctx.events.preview(sessionId, PreviewEventMsg(PreviewEventKindMsg.RECOVERED))
+        if (!disposed) ctx.events.preview(sessionId, PreviewEvent(PreviewEventKind.RECOVERED))
     }
 
     override fun ended(k: Long) = onLane {
@@ -1097,13 +1096,13 @@ class PreviewSession internal constructor(
         if (disposed) return
         val e = EngineErrors.from(error)
         Log.w(TAG, "preview failure: ${e.code}")
-        ctx.events.preview(sessionId, PreviewEventMsg(PreviewEventKindMsg.FAILED, failure = EngineErrors.toFailureMsg(e)))
+        ctx.events.preview(sessionId, PreviewEvent(PreviewEventKind.FAILED, failure = EngineErrors.toFailure(e)))
     }
 
     private fun noteFirstFrame() {
         if (firstFrameSent) return
         firstFrameSent = true
-        ctx.events.preview(sessionId, PreviewEventMsg(PreviewEventKindMsg.FIRST_FRAME, width = surfaceW.toLong(), height = surfaceH.toLong()))
+        ctx.events.preview(sessionId, PreviewEvent(PreviewEventKind.FIRST_FRAME, width = surfaceW.toLong(), height = surfaceH.toLong()))
     }
 
     // ---- clock ----
@@ -1111,7 +1110,7 @@ class PreviewSession internal constructor(
     private fun emitClock() {
         if (disposed) return
         val k = playhead.coerceAtLeast(0)
-        ctx.events.clock(sessionId, ClockMsg(grid.timeOfFrame(k), playing, if (playing) 1.0 else 0.0, appliedSeq))
+        ctx.events.clock(sessionId, PreviewClock(grid.timeOfFrame(k), playing, if (playing) 1.0 else 0.0, appliedSeq))
     }
 
     private fun startTicker() {
@@ -1293,7 +1292,7 @@ class PreviewSession internal constructor(
                     one()
                 }
             }
-            if (!disposed) ctx.events.preview(sessionId, PreviewEventMsg(PreviewEventKindMsg.SURFACE_LOST))
+            if (!disposed) ctx.events.preview(sessionId, PreviewEvent(PreviewEventKind.SURFACE_LOST))
         }
 
         override fun onSurfaceAvailable(surface: Surface, width: Int, height: Int) {
@@ -1302,9 +1301,9 @@ class PreviewSession internal constructor(
                 val resized = width != surfaceW || height != surfaceH
                 replaceSurface(surface, width, height) {
                     if (resized) {
-                        ctx.events.preview(sessionId, PreviewEventMsg(PreviewEventKindMsg.FRAME_SIZE, width = width.toLong(), height = height.toLong()))
+                        ctx.events.preview(sessionId, PreviewEvent(PreviewEventKind.FRAME_SIZE, width = width.toLong(), height = height.toLong()))
                     }
-                    ctx.events.preview(sessionId, PreviewEventMsg(PreviewEventKindMsg.RECOVERED))
+                    ctx.events.preview(sessionId, PreviewEvent(PreviewEventKind.RECOVERED))
                     next()
                 }
             }
@@ -1413,7 +1412,7 @@ class PreviewSession internal constructor(
         }
 
         /** An empty preview plan of the config's canvas (before the first setPlan). */
-        fun emptyPlan(config: PreviewConfigMsg): RenderPlan =
+        fun emptyPlan(config: PreviewConfig): RenderPlan =
             emptyPlan(PlanCanvas(config.canvasWidth.toInt(), config.canvasHeight.toInt(), config.fps.toInt()))
 
         private fun emptyPlan(canvas: PlanCanvas): RenderPlan =

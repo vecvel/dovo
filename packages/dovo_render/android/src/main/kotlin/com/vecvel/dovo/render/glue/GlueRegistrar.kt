@@ -5,7 +5,7 @@
 // Installs the six Pigeon host APIs and the event stream handler of ARCH §12.6 on one Flutter
 // engine's messenger, and removes them when that engine detaches. Every Flutter engine shares the
 // process EngineContext (services, threads, EventHub); each gets its own preview port (its texture
-// registry) and event sink.
+// registry, wrapped once as the engine's PreviewSurfaces) and event sink.
 
 package com.vecvel.dovo.render.glue
 
@@ -70,7 +70,7 @@ class GlueRegistrar private constructor(
             val dispatch = GlueDispatcher(threads.main)
             val paths = { ctx.pathsOrNull }
             val root = ContextEngineRootPort(ctx)
-            val previewPort = ContextPreviewPort(ctx, textures)
+            val previewPort = ContextPreviewPort(ctx, FlutterPreviewSurfaces(textures))
 
             EngineHostApi.setUp(messenger, EngineHostApiImpl(threads, root, dispatch))
             PreviewHostApi.setUp(messenger, PreviewHostApiImpl(threads, previewPort, dispatch, paths))

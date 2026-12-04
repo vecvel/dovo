@@ -36,8 +36,8 @@ import com.vecvel.dovo.engine.render.core.EngineErrors
 import com.vecvel.dovo.engine.render.core.EngineException
 import com.vecvel.dovo.engine.render.core.JobControl
 import com.vecvel.dovo.engine.render.core.isStopRequested
-import com.vecvel.dovo.render.pigeon.ExtractedSpeechAudioMsg
-import com.vecvel.dovo.render.pigeon.JobRequestMsg
+import com.vecvel.dovo.engine.render.core.ExtractedSpeechAudio
+import com.vecvel.dovo.engine.render.core.JobRequest
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -49,7 +49,7 @@ class SpeechAudioExtractor(private val ctx: EngineContext) {
     private val decoder = PcmDecoder(ctx)
 
     /** Writes the WAV of [request] (kind speechAudio) to its outputPath. Blocking; throws an EngineException on failure. */
-    fun extract(request: JobRequestMsg, control: JobControl): ExtractedSpeechAudioMsg {
+    fun extract(request: JobRequest, control: JobControl): ExtractedSpeechAudio {
         val output = ctx.requirePaths().requireWritable(request.outputPath ?: throw EngineErrors.invalidArgument("outputPath", "missing"), "outputPath")
         val start = request.sourceStartUs ?: throw EngineErrors.invalidArgument("sourceStartUs", "missing")
         val end = request.sourceEndUs ?: throw EngineErrors.invalidArgument("sourceEndUs", "missing")
@@ -120,9 +120,9 @@ class SpeechAudioExtractor(private val ctx: EngineContext) {
         val sourceSampleRate: Int,
         val codec: String,
     ) {
-        /** The Pigeon result. */
-        val message: ExtractedSpeechAudioMsg
-            get() = ExtractedSpeechAudioMsg(
+        /** The job result. */
+        val message: ExtractedSpeechAudio
+            get() = ExtractedSpeechAudio(
                 path = path, frames = frames, durationUs = durationUs, sourceChannels = sourceChannels.toLong(),
                 sourceSampleRate = sourceSampleRate.toLong(), codec = codec,
             )

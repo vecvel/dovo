@@ -8,10 +8,10 @@ package com.vecvel.dovo.engine.render.thumbs
 import com.vecvel.dovo.engine.render.media.CacheStore
 import com.vecvel.dovo.engine.render.media.ThumbnailQueue
 import com.vecvel.dovo.engine.render.media.ThumbnailService
-import com.vecvel.dovo.render.pigeon.ResolvedMediaMsg
-import com.vecvel.dovo.render.pigeon.ThumbPriorityMsg
-import com.vecvel.dovo.render.pigeon.ThumbnailRequestMsg
-import com.vecvel.dovo.render.pigeon.ThumbnailTileMsg
+import com.vecvel.dovo.engine.render.core.ResolvedMedia
+import com.vecvel.dovo.engine.render.core.ThumbPriority
+import com.vecvel.dovo.engine.render.core.ThumbnailRequest
+import com.vecvel.dovo.engine.render.core.ThumbnailTile
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -19,8 +19,8 @@ import org.junit.Test
 
 class ThumbnailContractTest {
     private fun request(tile: Long, interval: Long = 1000, height: Long = 180, frames: Long = 8, proxy: Boolean = false) =
-        ThumbnailRequestMsg(
-            media = ResolvedMediaMsg(uri = "/data/x.mp4", fingerprint = "fp-1", isProxy = proxy),
+        ThumbnailRequest(
+            media = ResolvedMedia(uri = "/data/x.mp4", fingerprint = "fp-1", isProxy = proxy),
             intervalMs = interval, tileIndex = tile, heightPx = height, framesPerTile = frames, proxy = proxy,
         )
 
@@ -49,7 +49,7 @@ class ThumbnailContractTest {
     @Test
     fun cachedTileRoundTrips() {
         val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1, 2, 3, 0xFF.toByte(), 0xD9.toByte())
-        val tile = ThumbnailTileMsg(encoded = jpeg, frames = 8, frameWidthPx = 320)
+        val tile = ThumbnailTile(encoded = jpeg, frames = 8, frameWidthPx = 320)
         val bytes = ThumbnailService.encodeCached(tile)
         assertEquals("DVTH", String(bytes, 0, 4, Charsets.US_ASCII))
         assertArrayEquals(byteArrayOf(8, 0, 0, 0, 64, 1, 0, 0), bytes.copyOfRange(4, 12))
@@ -70,17 +70,17 @@ class ThumbnailContractTest {
         assertEquals(180, ThumbnailService.frameWidth(0, 0, 180))
     }
 
-    private data class Item(val id: String, val priority: ThumbPriorityMsg, val seq: Long)
+    private data class Item(val id: String, val priority: ThumbPriority, val seq: Long)
 
     @Test
     fun queueServesVisibleThenPrefetchThenBackgroundFifo() {
         val queue = ThumbnailQueue<Item>({ it.priority }, { it.seq })
-        queue.add(Item("bg1", ThumbPriorityMsg.BACKGROUND, 1))
-        queue.add(Item("pre1", ThumbPriorityMsg.PREFETCH, 2))
-        queue.add(Item("vis1", ThumbPriorityMsg.VISIBLE, 3))
-        queue.add(Item("pre2", ThumbPriorityMsg.PREFETCH, 4))
-        queue.add(Item("vis2", ThumbPriorityMsg.VISIBLE, 5))
-        queue.add(Item("bg2", ThumbPriorityMsg.BACKGROUND, 6))
+        queue.add(Item("bg1", ThumbPriority.BACKGROUND, 1))
+        queue.add(Item("pre1", ThumbPriority.PREFETCH, 2))
+        queue.add(Item("vis1", ThumbPriority.VISIBLE, 3))
+        queue.add(Item("pre2", ThumbPriority.PREFETCH, 4))
+        queue.add(Item("vis2", ThumbPriority.VISIBLE, 5))
+        queue.add(Item("bg2", ThumbPriority.BACKGROUND, 6))
         assertEquals("pre2", queue.removeIf { it.id == "pre2" }?.id)
         assertNull(queue.removeIf { it.id == "missing" })
         val order = generateSequence { queue.poll() }.map { it.id }.toList()

@@ -48,10 +48,10 @@ import com.vecvel.dovo.engine.render.core.EngineException
 import com.vecvel.dovo.engine.render.core.ToneMappingSupport
 import com.vecvel.dovo.engine.render.core.fail
 import com.vecvel.dovo.engine.render.core.succeed
-import com.vecvel.dovo.render.pigeon.ColorTransferMsg
-import com.vecvel.dovo.render.pigeon.MediaKindMsg
-import com.vecvel.dovo.render.pigeon.ProbeMsg
-import com.vecvel.dovo.render.pigeon.ResolvedMediaMsg
+import com.vecvel.dovo.engine.render.core.ColorTransfer
+import com.vecvel.dovo.engine.render.core.MediaKind
+import com.vecvel.dovo.engine.render.core.MediaProbe
+import com.vecvel.dovo.engine.render.core.ResolvedMedia
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -168,7 +168,7 @@ object ProbeIssue {
     const val AUDIO_CODEC_UNSUPPORTED = "audio_codec_unsupported"
 }
 
-/** Codec names as iOS reports them (`ProbeMsg.videoCodec` / `audioCodec`). */
+/** Codec names as iOS reports them (`MediaProbe.videoCodec` / `audioCodec`). */
 object CodecNames {
     /** The name of [mime] (a sample MIME type); [pcmEncoding] names raw audio. */
     fun of(mime: String?, pcmEncoding: Int = Format.NO_VALUE): String? = when (mime) {
@@ -383,7 +383,7 @@ object MediaSources {
 /** Media probe (ARCH §15 Probe; AND-02). Called on dovo-io. */
 class Probe(private val ctx: EngineContext) {
     /** Probes [media] (read-only; content:// and file paths). */
-    fun probe(media: ResolvedMediaMsg, done: Completion<ProbeMsg>) {
+    fun probe(media: ResolvedMedia, done: Completion<MediaProbe>) {
         try {
             done.succeed(probe(media.uri))
         } catch (t: Throwable) {
@@ -392,7 +392,7 @@ class Probe(private val ctx: EngineContext) {
     }
 
     /** Probes [uri] synchronously (blocking; never on main). */
-    fun probe(uri: String): ProbeMsg = probe(ctx.appContext, uri, ctx.deviceProfile.codecs(), ctx.deviceProfile.toneMapping())
+    fun probe(uri: String): MediaProbe = probe(ctx.appContext, uri, ctx.deviceProfile.codecs(), ctx.deviceProfile.toneMapping())
 
     companion object {
         /** Wait limit for Media3's MetadataRetriever futures. */
@@ -402,7 +402,7 @@ class Probe(private val ctx: EngineContext) {
         const val FPS_SAMPLES = 240
 
         /** Probes [uri] with the device's [codecs] and [toneMapping] facts. */
-        fun probe(context: Context, uri: String, codecs: CodecInventory, toneMapping: ToneMappingSupport): ProbeMsg {
+        fun probe(context: Context, uri: String, codecs: CodecInventory, toneMapping: ToneMappingSupport): MediaProbe {
             if (!MediaSources.exists(context, uri)) throw EngineException(EngineErrorCode.mediaOffline, "file not found")
             val size = MediaSources.size(context, uri)
             val container = SniffedContainer.sniff(MediaSources.head(context, uri), MediaSources.hint(context, uri))
@@ -413,7 +413,7 @@ class Probe(private val ctx: EngineContext) {
         // The platform ExifInterface is reliable from API 25 and the editor gates on API 29
         // (androidx.exifinterface is not a dependency of the frozen build).
         @SuppressLint("ExifInterface")
-        private fun probeImage(context: Context, uri: String, container: SniffedContainer, size: Long): ProbeMsg {
+        private fun probeImage(context: Context, uri: String, container: SniffedContainer, size: Long): MediaProbe {
             val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             MediaSources.open(context, uri).use { BitmapFactory.decodeStream(it, null, options) }
             if (options.outWidth <= 0 || options.outHeight <= 0) {
@@ -434,11 +434,11 @@ class Probe(private val ctx: EngineContext) {
             val swap = rotation == 90L || rotation == 270L
             val w = options.outWidth.toLong()
             val h = options.outHeight.toLong()
-            return ProbeMsg(
-                kind = MediaKindMsg.IMAGE, durationUs = 0, hasVideo = false, hasAudio = false,
+            return MediaProbe(
+                kind = MediaKind.IMAGE, durationUs = 0, hasVideo = false, hasAudio = false,
                 width = if (swap) h else w, height = if (swap) w else h, rotation = rotation,
                 variableFrameRate = false, container = container.wireName, audioStreams = 0,
-                bitDepth = 8, transfer = ColorTransferMsg.SDR, sizeBytes = size, editable = true, issues = emptyList(),
+                bitDepth = 8, transfer = ColorTransfer.SDR, sizeBytes = size, editable = true, issues = emptyList(),
             )
         }
 
@@ -449,7 +449,7 @@ class Probe(private val ctx: EngineContext) {
             size: Long,
             codecs: CodecInventory,
             toneMapping: ToneMappingSupport,
-        ): ProbeMsg {
+        ): MediaProbe {
             val (groups, durationUs) = retrieve(context, uri)
             val videos = ArrayList<Format>()
             val audios = ArrayList<Format>()
@@ -478,7 +478,7 @@ class Probe(private val ctx: EngineContext) {
             var height: Long? = null
             var rotation = 0L
             var bitDepth: Long? = null
-            var transfer = ColorTransferMsg.SDR
+            var transfer = ColorTransfer.SDR
             var rate = FrameRateFacts(null, false)
             if (video != null) {
                 rotation = (((video.rotationDegrees % 360) + 360) % 360).toLong()
@@ -496,11 +496,11 @@ class Probe(private val ctx: EngineContext) {
                 if (!codecs.hasDecoder(video)) {
                     issues.add(ProbeIssue.CODEC_UNSUPPORTED)
                     editable = false
-                } else if (transfer != ColorTransferMsg.SDR && !toneMapping.canToneMap(codecs, video)) {
+                } else if (transfer != ColorTransfer.SDR && !toneMapping.canToneMap(codecs, video)) {
                     issues.add(ProbeIssue.HDR_UNSUPPORTED)
                     editable = false
                 }
-                if (transfer != ColorTransferMsg.SDR) issues.add(ProbeIssue.HDR)
+                if (transfer != ColorTransfer.SDR) issues.add(ProbeIssue.HDR)
                 if ((bitDepth ?: 8L) > 8L) issues.add(ProbeIssue.HIGH_BIT_DEPTH)
                 if (rate.variableFrameRate) issues.add(ProbeIssue.VARIABLE_FRAME_RATE)
             }
@@ -512,8 +512,8 @@ class Probe(private val ctx: EngineContext) {
                     issues.add(ProbeIssue.AUDIO_CODEC_UNSUPPORTED)
                 }
             }
-            return ProbeMsg(
-                kind = if (video != null) MediaKindMsg.VIDEO else MediaKindMsg.AUDIO,
+            return MediaProbe(
+                kind = if (video != null) MediaKind.VIDEO else MediaKind.AUDIO,
                 durationUs = durationUs,
                 hasVideo = video != null,
                 hasAudio = audio != null,
@@ -604,10 +604,10 @@ object VideoFormats {
     }
 
     /** HLG/PQ/SDR from the colour info. */
-    fun transfer(format: Format): ColorTransferMsg = when (format.colorInfo?.colorTransfer) {
-        C.COLOR_TRANSFER_HLG -> ColorTransferMsg.HLG
-        C.COLOR_TRANSFER_ST2084 -> ColorTransferMsg.PQ
-        else -> ColorTransferMsg.SDR
+    fun transfer(format: Format): ColorTransfer = when (format.colorInfo?.colorTransfer) {
+        C.COLOR_TRANSFER_HLG -> ColorTransfer.HLG
+        C.COLOR_TRANSFER_ST2084 -> ColorTransfer.PQ
+        else -> ColorTransfer.SDR
     }
 }
 

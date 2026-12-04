@@ -44,10 +44,6 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
 import com.vecvel.dovo.engine.render.media.VideoFormats
-import com.vecvel.dovo.render.pigeon.DeviceTierMsg
-import com.vecvel.dovo.render.pigeon.SignalKindMsg
-import com.vecvel.dovo.render.pigeon.SignalMsg
-import com.vecvel.dovo.render.pigeon.ThermalLevelMsg
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executor
 import java.util.concurrent.FutureTask
@@ -337,7 +333,7 @@ data class DeviceSnapshot(
     val nominalRamGb: Double get() = Tiers.nominalRamGb(totalRamBytes)
 
     /** The device tier (ARCH §12.5, D-40). */
-    val tier: DeviceTierMsg get() = Tiers.tier(this)
+    val tier: DeviceTier get() = Tiers.tier(this)
 
     /** Tone-mapping facts. */
     val toneMapping: ToneMappingSupport get() = ToneMappingSupport(gl?.yuvTarget == true, apiLevel)
@@ -365,18 +361,18 @@ object Tiers {
      * minimal: < 3 GB or isLowRamDevice (D-40); low: 3–4 GB (Android <= 4 GB); mid: the 6 GB class
      * (above 4, below 8); high: >= 8 GB.
      */
-    fun tier(snapshot: DeviceSnapshot): DeviceTierMsg = tier(snapshot.nominalRamGb, snapshot.lowRamDevice)
+    fun tier(snapshot: DeviceSnapshot): DeviceTier = tier(snapshot.nominalRamGb, snapshot.lowRamDevice)
 
     /** The tier of a device with [nominalRamGb] GB that is (or is not) a [lowRamDevice]. */
-    fun tier(nominalRamGb: Double, lowRamDevice: Boolean): DeviceTierMsg = when {
-        lowRamDevice || nominalRamGb < 3.0 -> DeviceTierMsg.MINIMAL
-        nominalRamGb <= 4.0 -> DeviceTierMsg.LOW
-        nominalRamGb < 8.0 -> DeviceTierMsg.MID
-        else -> DeviceTierMsg.HIGH
+    fun tier(nominalRamGb: Double, lowRamDevice: Boolean): DeviceTier = when {
+        lowRamDevice || nominalRamGb < 3.0 -> DeviceTier.MINIMAL
+        nominalRamGb <= 4.0 -> DeviceTier.LOW
+        nominalRamGb < 8.0 -> DeviceTier.MID
+        else -> DeviceTier.HIGH
     }
 }
 
-/** PowerManager thermal status -> ThermalLevelMsg (same mapping as dovo_ai's AI-06 ThermalMapper). */
+/** PowerManager thermal status -> ThermalLevel (same mapping as dovo_ai's AI-06 ThermalMapper). */
 object ThermalLevels {
     /** PowerManager.THERMAL_STATUS_* values (literals so the mapping is JVM-testable). */
     const val STATUS_NONE = 0
@@ -386,12 +382,12 @@ object ThermalLevels {
     const val STATUS_CRITICAL = 4
 
     /** NONE/LIGHT nominal, MODERATE fair, SEVERE serious, CRITICAL and worse critical; negative = no signal. */
-    fun map(status: Int): ThermalLevelMsg? = when {
+    fun map(status: Int): ThermalLevel? = when {
         status < 0 -> null
-        status <= STATUS_LIGHT -> ThermalLevelMsg.NOMINAL
-        status == STATUS_MODERATE -> ThermalLevelMsg.FAIR
-        status == STATUS_SEVERE -> ThermalLevelMsg.SERIOUS
-        else -> ThermalLevelMsg.CRITICAL
+        status <= STATUS_LIGHT -> ThermalLevel.NOMINAL
+        status == STATUS_MODERATE -> ThermalLevel.FAIR
+        status == STATUS_SEVERE -> ThermalLevel.SERIOUS
+        else -> ThermalLevel.CRITICAL
     }
 }
 
@@ -402,7 +398,7 @@ class DeviceProfile(private val ctx: EngineContext) {
     private val glProbe = AtomicReference<FutureTask<GlInfo>?>()
     @Volatile private var thermalListener: Any? = null
     private val thermalLock = Any()
-    private var lastThermal: ThermalLevelMsg = ThermalLevelMsg.NOMINAL
+    private var lastThermal: ThermalLevel = ThermalLevel.NOMINAL
 
     /** The device's codecs (MediaCodecList, read once). */
     fun codecs(): CodecInventory = cachedCodecs ?: synchronized(this) {
@@ -466,7 +462,7 @@ class DeviceProfile(private val ctx: EngineContext) {
     }
 
     /** The device tier (minimal/low/mid/high) without the GL probe. */
-    fun tier(): DeviceTierMsg {
+    fun tier(): DeviceTier {
         val am = ctx.appContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val info = ActivityManager.MemoryInfo()
         am.getMemoryInfo(info)
@@ -501,7 +497,7 @@ class DeviceProfile(private val ctx: EngineContext) {
             if (level == lastThermal) return
             lastThermal = level
             // Emitted under the lock so two listener threads cannot reorder levels.
-            ctx.events.signal(SignalMsg(kind = SignalKindMsg.THERMAL, thermalLevel = level))
+            ctx.events.signal(EngineSignal(kind = EngineSignalKind.THERMAL, thermalLevel = level))
         }
     }
 

@@ -19,8 +19,8 @@ package com.vecvel.dovo.engine.render.export
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.vecvel.dovo.render.pigeon.ExportJobStateKindMsg
-import com.vecvel.dovo.render.pigeon.ExportPhaseMsg
+import com.vecvel.dovo.engine.render.core.ExportJobStateKind
+import com.vecvel.dovo.engine.render.core.ExportPhase
 import com.vecvel.dovo.engine.render.plan.FrameGrid
 import com.vecvel.dovo.engine.render.plan.PlanAsset
 import com.vecvel.dovo.engine.render.plan.PlanAssetKind
@@ -59,11 +59,11 @@ class ExportProcessDeathTest {
         val out = h.output("killed")
         val id = h.start(plan, settings(w = 1920, h = 1080), out)
         val deadline = System.currentTimeMillis() + 120_000
-        while (System.currentTimeMillis() < deadline && h.progress(id).none { it.phase == ExportPhaseMsg.RENDERING && it.fraction > 0.05 }) Thread.sleep(20)
+        while (System.currentTimeMillis() < deadline && h.progress(id).none { it.phase == ExportPhase.RENDERING && it.fraction > 0.05 }) Thread.sleep(20)
         val p = h.progress(id).last()
-        assertEquals(ExportPhaseMsg.RENDERING, p.phase)
+        assertEquals(ExportPhase.RENDERING, p.phase)
         assertTrue("still running", h.coordinator.job(id) != null)
-        assertEquals(listOf(ExportJobStateKindMsg.RUNNING), h.activeJobs().filter { it.jobId == id }.map { it.state })
+        assertEquals(listOf(ExportJobStateKind.RUNNING), h.activeJobs().filter { it.jobId == id }.map { it.state })
         record.writeText(JSONObject().put("jobId", id).put("output", out.absolutePath).toString())
         Log.i(EXPORT_TEST_TAG, "process-death start phase: job $id running at ${(p.fraction * 100).toInt()}%, partial output ${out.length()} bytes; kill the process now")
         // No close(): the export keeps running until the process dies.
@@ -79,7 +79,7 @@ class ExportProcessDeathTest {
         try {
             assertFalse("the launch wipe removed the partial output", out.exists())
             val first = h.activeJobs().filter { it.jobId == id }
-            assertEquals(listOf(ExportJobStateKindMsg.INTERRUPTED), first.map { it.state })
+            assertEquals(listOf(ExportJobStateKind.INTERRUPTED), first.map { it.state })
             assertEquals("reported until consumed", 1, h.activeJobs().count { it.jobId == id })
             h.consume(id)
             assertEquals("one-shot", 0, h.activeJobs().count { it.jobId == id })

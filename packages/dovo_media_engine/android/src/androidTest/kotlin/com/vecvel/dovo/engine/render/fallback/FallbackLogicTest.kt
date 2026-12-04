@@ -10,7 +10,7 @@ package com.vecvel.dovo.engine.render.fallback
 
 import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
-import com.vecvel.dovo.render.pigeon.DeviceTierMsg
+import com.vecvel.dovo.engine.render.core.DeviceTier
 import com.vecvel.dovo.engine.render.plan.AudioSeg
 import com.vecvel.dovo.engine.render.plan.FrameGrid
 import com.vecvel.dovo.engine.render.plan.Keyframes
@@ -61,13 +61,13 @@ class FallbackLogicTest {
 
     @Test
     fun liveBudgetFollowsTheTierAndTheDeviceCap() {
-        assertEquals(2, SlotPlanner.liveBudget(DeviceTierMsg.MINIMAL, null))
-        assertEquals(2, SlotPlanner.liveBudget(DeviceTierMsg.LOW, 3))
-        assertEquals(4, SlotPlanner.liveBudget(DeviceTierMsg.MID, 4))
-        assertEquals(6, SlotPlanner.liveBudget(DeviceTierMsg.HIGH, 6))
-        assertEquals(3, SlotPlanner.liveBudget(DeviceTierMsg.HIGH, 3))
-        assertEquals(1, SlotPlanner.liveBudget(DeviceTierMsg.MINIMAL, 1))
-        assertEquals("an unknown cap (0) does not cap", 4, SlotPlanner.liveBudget(DeviceTierMsg.MID, 0))
+        assertEquals(2, SlotPlanner.liveBudget(DeviceTier.MINIMAL, null))
+        assertEquals(2, SlotPlanner.liveBudget(DeviceTier.LOW, 3))
+        assertEquals(4, SlotPlanner.liveBudget(DeviceTier.MID, 4))
+        assertEquals(6, SlotPlanner.liveBudget(DeviceTier.HIGH, 6))
+        assertEquals(3, SlotPlanner.liveBudget(DeviceTier.HIGH, 3))
+        assertEquals(1, SlotPlanner.liveBudget(DeviceTier.MINIMAL, 1))
+        assertEquals("an unknown cap (0) does not cap", 4, SlotPlanner.liveBudget(DeviceTier.MID, 0))
     }
 
     private fun plan4(): RenderPlan {

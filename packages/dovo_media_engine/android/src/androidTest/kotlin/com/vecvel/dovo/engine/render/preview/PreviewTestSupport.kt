@@ -1,9 +1,9 @@
 // OWNER: AND-10
 //
 // Support for the AND-10 instrumented tests (package preview):
-// - [FakeTextureRegistry] / [FakeSurfaceProducer]: Flutter's SurfaceProducer contract over an
+// - [FakePreviewSurfaces] / [FakeSurfaceProducer]: the engine's PreviewSurfaces contract over an
 //   ImageReader (RGBA_8888), so the tests see every frame the session presents and can drive the
-//   resetInBackground lifecycle (onSurfaceCleanup on the main thread, then a new Surface and
+//   reset-in-background lifecycle (onSurfaceCleanup on the main thread, then a new Surface and
 //   onSurfaceAvailable), the way Flutter's ImageReaderSurfaceProducer does after a trim.
 // - [PreviewHarness]: a PreviewSessionManager on an engine context (AND-06's FreezeEngine roots, the
 //   software-first decoder choice the emulator needs) with one opened session, blocking helpers
@@ -27,21 +27,20 @@ import com.vecvel.dovo.engine.render.effects.EffectFixtures
 import com.vecvel.dovo.engine.render.freeze.FreezeEngine
 import com.vecvel.dovo.engine.render.media.ExactFrames
 import com.vecvel.dovo.engine.render.paused.await
-import com.vecvel.dovo.render.pigeon.CacheTrimLevelMsg
-import com.vecvel.dovo.render.pigeon.ClockMsg
-import com.vecvel.dovo.render.pigeon.EngineEventKindMsg
-import com.vecvel.dovo.render.pigeon.PlanAckMsg
-import com.vecvel.dovo.render.pigeon.PreviewConfigMsg
-import com.vecvel.dovo.render.pigeon.PreviewEventKindMsg
-import com.vecvel.dovo.render.pigeon.PreviewEventMsg
-import com.vecvel.dovo.render.pigeon.PreviewOpenedMsg
-import com.vecvel.dovo.render.pigeon.PreviewQualityMsg
-import com.vecvel.dovo.render.pigeon.SeekAckMsg
+import com.vecvel.dovo.engine.render.core.CacheTrimLevel
+import com.vecvel.dovo.engine.render.core.PreviewClock
+import com.vecvel.dovo.engine.render.core.EngineEventKind
+import com.vecvel.dovo.engine.render.core.PlanAck
+import com.vecvel.dovo.engine.render.core.PreviewConfig
+import com.vecvel.dovo.engine.render.core.PreviewEventKind
+import com.vecvel.dovo.engine.render.core.PreviewEvent
+import com.vecvel.dovo.engine.render.core.PreviewOpened
+import com.vecvel.dovo.engine.render.core.PreviewQuality
+import com.vecvel.dovo.engine.render.core.SeekAck
 import com.vecvel.dovo.engine.render.plan.PlanTransient
 import com.vecvel.dovo.engine.render.plan.PlanWriter
 import com.vecvel.dovo.engine.render.plan.RenderPlan
 import com.vecvel.dovo.engine.render.plan.RenderPlanPatch
-import io.flutter.view.TextureRegistry
 import java.util.Collections
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -52,15 +51,15 @@ const val AND10_TAG = "AND10"
 /** One frame the fake producer received: RGBA top-down, its reader generation and arrival time. */
 class ProducedFrame(val index: Int, val generation: Int, val width: Int, val height: Int, val rgba: ByteArray, val atNs: Long)
 
-/** Flutter's SurfaceProducer over an ImageReader (file header). */
-class FakeSurfaceProducer(private val id: Long, val lifecycle: TextureRegistry.SurfaceLifecycle) : TextureRegistry.SurfaceProducer {
+/** A PreviewSurfaceProducer over an ImageReader (file header). */
+class FakeSurfaceProducer(private val id: Long) : PreviewSurfaceProducer {
     private val thread = HandlerThread("fake-producer-$id").apply { start() }
     private val handler = Handler(thread.looper)
     private var w = 1
     private var h = 1
     private var reader: ImageReader? = null
     private val oldReaders = ArrayList<ImageReader>()
-    @Volatile private var callback: TextureRegistry.SurfaceProducer.Callback? = null
+    @Volatile private var callback: PreviewSurfaceCallback? = null
     private val generation = AtomicInteger()
     private val count = AtomicInteger()
 
@@ -74,7 +73,7 @@ class FakeSurfaceProducer(private val id: Long, val lifecycle: TextureRegistry.S
     @Volatile var released = false
         private set
 
-    /** Calls of getSurface that created a new reader. */
+    /** Reads of [surface] that created a new reader. */
     val generations: Int get() = generation.get()
 
     override fun id(): Long = id
@@ -94,35 +93,25 @@ class FakeSurfaceProducer(private val id: Long, val lifecycle: TextureRegistry.S
         h = height
     }
 
-    override fun getWidth(): Int = w
+    override val width: Int get() = w
 
-    override fun getHeight(): Int = h
+    override val height: Int get() = h
 
-    @Synchronized
-    override fun getSurface(): Surface {
-        val r = reader
-        if (r != null && r.width == w && r.height == h) return r.surface
-        r?.let { oldReaders += it }
-        val next = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3)
-        val gen = generation.incrementAndGet()
-        next.setOnImageAvailableListener({ ir -> read(ir, gen) }, handler)
-        reader = next
-        return next.surface
-    }
+    override val surface: Surface
+        get() = synchronized(this) {
+            val r = reader
+            if (r != null && r.width == w && r.height == h) return r.surface
+            r?.let { oldReaders += it }
+            val next = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3)
+            val gen = generation.incrementAndGet()
+            next.setOnImageAvailableListener({ ir -> read(ir, gen) }, handler)
+            reader = next
+            next.surface
+        }
 
-    override fun getForcedNewSurface(): Surface = synchronized(this) {
-        reader?.let { oldReaders += it }
-        reader = null
-        surface
-    }
-
-    override fun setCallback(callback: TextureRegistry.SurfaceProducer.Callback?) {
+    override fun setCallback(callback: PreviewSurfaceCallback?) {
         this.callback = callback
     }
-
-    override fun scheduleFrame() = Unit
-
-    override fun handlesCropAndRotation(): Boolean = false
 
     private fun read(ir: ImageReader, gen: Int) {
         val image = try {
@@ -194,25 +183,18 @@ class FakeSurfaceProducer(private val id: Long, val lifecycle: TextureRegistry.S
     }
 }
 
-/** A TextureRegistry that only makes [FakeSurfaceProducer]s. */
-class FakeTextureRegistry : TextureRegistry {
+/** PreviewSurfaces that only make [FakeSurfaceProducer]s. */
+class FakePreviewSurfaces : PreviewSurfaces {
     private val ids = AtomicLong(100)
 
     /** Every producer created. */
     val producers: MutableList<FakeSurfaceProducer> = CopyOnWriteArrayList()
 
-    override fun createSurfaceProducer(lifecycle: TextureRegistry.SurfaceLifecycle): TextureRegistry.SurfaceProducer =
-        FakeSurfaceProducer(ids.incrementAndGet(), lifecycle).also { producers += it }
-
-    override fun createSurfaceTexture(): TextureRegistry.SurfaceTextureEntry = throw UnsupportedOperationException()
-
-    override fun registerSurfaceTexture(surfaceTexture: android.graphics.SurfaceTexture): TextureRegistry.SurfaceTextureEntry =
-        throw UnsupportedOperationException()
-
-    override fun createImageTexture(): TextureRegistry.ImageTextureEntry = throw UnsupportedOperationException()
+    override fun createSurfaceProducer(): PreviewSurfaceProducer =
+        FakeSurfaceProducer(ids.incrementAndGet()).also { producers += it }
 }
 
-/** A manager with one opened session over a fake texture registry (file header). */
+/** A manager with one opened session over fake preview surfaces (file header). */
 class PreviewHarness(
     name: String,
     backend: (() -> PreviewBackend)? = null,
@@ -220,14 +202,14 @@ class PreviewHarness(
 ) : AutoCloseable {
     val engine = FreezeEngine(name)
     val ctx: EngineContext get() = engine.ctx
-    val textures = FakeTextureRegistry()
+    val textures = FakePreviewSurfaces()
     val manager = PreviewSessionManager(engine.ctx).apply {
         if (backend != null) backendFactory = backend
         effectAssets = EffectFixtures.assets
         maxPreviewLongSideOverride = longSide
     }
     lateinit var session: PreviewSession
-    lateinit var opened: PreviewOpenedMsg
+    lateinit var opened: PreviewOpened
 
     init {
         engine.ctx.sourceFrames.codecSelector = ExactFrames.softwareFirst
@@ -235,8 +217,8 @@ class PreviewHarness(
 
     val producer: FakeSurfaceProducer get() = textures.producers.last()
 
-    fun open(quality: PreviewQualityMsg = PreviewQualityMsg.FULL, w: Long = 640, h: Long = 360, fps: Long = 24): PreviewOpenedMsg {
-        opened = await { cb -> onPreview { manager.open(PreviewConfigMsg(w, h, fps, quality, false), textures, cb) } }
+    fun open(quality: PreviewQuality = PreviewQuality.FULL, w: Long = 640, h: Long = 360, fps: Long = 24): PreviewOpened {
+        opened = await { cb -> onPreview { manager.open(PreviewConfig(w, h, fps, quality, false), textures, cb) } }
         session = requireNotNull(manager.get(opened.sessionId))
         return opened
     }
@@ -248,9 +230,9 @@ class PreviewHarness(
 
     fun <T> call(timeoutS: Long = 120, block: (PreviewSession, Completion<T>) -> Unit): T = await(timeoutS) { cb -> onPreview { block(session, cb) } }
 
-    fun setPlan(plan: RenderPlan): PlanAckMsg = call { s, cb -> s.setPlan(PlanWriter.planBytes(plan), cb) }
+    fun setPlan(plan: RenderPlan): PlanAck = call { s, cb -> s.setPlan(PlanWriter.planBytes(plan), cb) }
 
-    fun patch(patch: RenderPlanPatch): PlanAckMsg = call { s, cb -> s.applyPatch(PlanWriter.patchJson(patch).toByteArray(), cb) }
+    fun patch(patch: RenderPlanPatch): PlanAck = call { s, cb -> s.applyPatch(PlanWriter.patchJson(patch).toByteArray(), cb) }
 
     fun transient(t: PlanTransient) = onPreview { session.setTransient(t.item, PlanWriter.transientJson(t).toByteArray()) }
 
@@ -258,16 +240,16 @@ class PreviewHarness(
 
     fun pause(): Long = call { s, cb -> s.pause(cb) }
 
-    fun seek(timeUs: Long, exact: Boolean = true): SeekAckMsg = call { s, cb -> s.seek(timeUs, exact, cb) }
+    fun seek(timeUs: Long, exact: Boolean = true): SeekAck = call { s, cb -> s.seek(timeUs, exact, cb) }
 
     fun capture(): ByteArray = call { s, cb -> s.debugCaptureFrame(cb) }
 
-    fun events(): List<com.vecvel.dovo.render.pigeon.EngineEventMsg> = synchronized(engine.events) { engine.events.toList() }
+    fun events(): List<com.vecvel.dovo.engine.render.core.EngineEvent> = synchronized(engine.events) { engine.events.toList() }
 
-    fun previewEvents(kind: PreviewEventKindMsg): List<PreviewEventMsg> =
-        events().filter { it.kind == EngineEventKindMsg.PREVIEW && it.sessionId == opened.sessionId }.mapNotNull { it.previewEvent }.filter { it.kind == kind }
+    fun previewEvents(kind: PreviewEventKind): List<PreviewEvent> =
+        events().filter { it.kind == EngineEventKind.PREVIEW && it.sessionId == opened.sessionId }.mapNotNull { it.previewEvent }.filter { it.kind == kind }
 
-    fun clocks(): List<ClockMsg> = events().filter { it.kind == EngineEventKindMsg.CLOCK && it.sessionId == opened.sessionId }.mapNotNull { it.clock }
+    fun clocks(): List<PreviewClock> = events().filter { it.kind == EngineEventKind.CLOCK && it.sessionId == opened.sessionId }.mapNotNull { it.clock }
 
     /** Waits until [predicate] holds (polling). */
     fun waitUntil(what: String, timeoutMs: Long = 20_000, predicate: () -> Boolean) {
@@ -284,7 +266,7 @@ class PreviewHarness(
             if (this::session.isInitialized) await<Unit> { cb -> onPreview { session.dispose(cb) } }
         } finally {
             try {
-                ctx.sourceFrames.trim(CacheTrimLevelMsg.CLEAR_ALL)
+                ctx.sourceFrames.trim(CacheTrimLevel.CLEAR_ALL)
             } catch (t: Throwable) {
                 Log.w(AND10_TAG, "trim on close failed", t)
             }
@@ -368,7 +350,7 @@ class RecordingBackend : PreviewBackend {
 
     override fun capture(done: Completion<PausedFrameRenderer.Captured>) = done(Result.success(PausedFrameRenderer.Captured(1, 1, ByteArray(4))))
 
-    override fun trim(level: CacheTrimLevelMsg) = Unit
+    override fun trim(level: CacheTrimLevel) = Unit
 
     override fun suspendForExport(done: Completion<Unit>) {
         calls += "suspend"

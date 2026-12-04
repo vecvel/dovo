@@ -19,7 +19,7 @@
 //   32      2·n   int8 min, int8 max per pair
 //
 // AND-05's JobRegistry runs `peaks(...)` as the `waveform` job (cancel, progress) and answers with
-// the returned WaveformPeaksMsg; a pre-emption stops the decode like a cancel (`isStopRequested`).
+// the returned WaveformPeaks; a pre-emption stops the decode like a cancel (`isStopRequested`).
 
 package com.vecvel.dovo.engine.render.media
 
@@ -28,8 +28,8 @@ import com.vecvel.dovo.engine.render.core.EngineErrors
 import com.vecvel.dovo.engine.render.core.EngineException
 import com.vecvel.dovo.engine.render.core.JobControl
 import com.vecvel.dovo.engine.render.core.isStopRequested
-import com.vecvel.dovo.render.pigeon.JobRequestMsg
-import com.vecvel.dovo.render.pigeon.WaveformPeaksMsg
+import com.vecvel.dovo.engine.render.core.JobRequest
+import com.vecvel.dovo.engine.render.core.WaveformPeaks
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -40,7 +40,7 @@ class WaveformService(private val ctx: EngineContext) {
     private val decoder = PcmDecoder(ctx)
 
     /** Computes the peaks of [request].media (kind waveform). Blocking; throws an EngineException on failure. */
-    fun peaks(request: JobRequestMsg, control: JobControl): WaveformPeaksMsg {
+    fun peaks(request: JobRequest, control: JobControl): WaveformPeaks {
         val stream = (request.audioStream ?: 0L).toInt()
         val store = ctx.pathsOrNull?.let { DiskCache.stores(it).waves }
         val key = cacheKey(request.media.fingerprint, stream)
@@ -100,8 +100,8 @@ class WaveformService(private val ctx: EngineContext) {
         /** Number of (min, max) pairs. */
         val pairCount: Int get() = minMax.size / 2
 
-        /** The Pigeon result. */
-        val message: WaveformPeaksMsg get() = WaveformPeaksMsg(minMax = minMax, durationUs = durationUs, pairsPerSecond = PAIRS_PER_SECOND.toLong())
+        /** The job result. */
+        val message: WaveformPeaks get() = WaveformPeaks(minMax = minMax, durationUs = durationUs, pairsPerSecond = PAIRS_PER_SECOND.toLong())
     }
 
     /** Streaming min/max binning at 200 pairs/s (iOS `PeakBinner`). */

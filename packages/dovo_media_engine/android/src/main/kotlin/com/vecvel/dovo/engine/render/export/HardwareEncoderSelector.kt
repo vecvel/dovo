@@ -27,7 +27,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.EncoderSelector
 import androidx.media3.transformer.EncoderUtil
 import com.google.common.collect.ImmutableList
-import com.vecvel.dovo.render.pigeon.ExportWarningMsg
+import com.vecvel.dovo.engine.render.core.ExportWarning
 
 /** One video encoder of the device. [supportsSize] answers for a (width, height) frame. */
 data class EncoderCandidate(
@@ -100,7 +100,7 @@ data class EncoderChoice(
     val codecFallback: Boolean get() = codec != requested
 
     /** Preflight / first progress warnings (codes match ExportStrings.warning on the Dart side). */
-    fun warnings(): List<ExportWarningMsg> = buildList {
+    fun warnings(): List<ExportWarning> = buildList {
         if (codecFallback) add(ExportWarnings.hevcUnavailable())
         if (encoder != null && !encoder.isHardware) add(ExportWarnings.softwareEncoder(encoder.name))
         if (portraitRefused) add(ExportWarnings.portraitRetried())
@@ -197,17 +197,17 @@ object ExportWarnings {
     const val PORTRAIT_RETRIED = "portraitRetried"
     const val FALLBACK_APPLIED = "fallbackApplied"
 
-    fun softwareEncoder(name: String) = ExportWarningMsg(SOFTWARE_ENCODER, "software video encoder ($name)")
+    fun softwareEncoder(name: String) = ExportWarning(SOFTWARE_ENCODER, "software video encoder ($name)")
 
-    fun hevcUnavailable() = ExportWarningMsg(HEVC_UNAVAILABLE, "no HEVC encoder takes this size; H.264 is used")
+    fun hevcUnavailable() = ExportWarning(HEVC_UNAVAILABLE, "no HEVC encoder takes this size; H.264 is used")
 
-    fun layersVsResolution() = ExportWarningMsg(LAYERS_VS_RESOLUTION, "more layers than the device decodes at once; the export runs in several passes")
+    fun layersVsResolution() = ExportWarning(LAYERS_VS_RESOLUTION, "more layers than the device decodes at once; the export runs in several passes")
 
-    fun portraitRetried() = ExportWarningMsg(PORTRAIT_RETRIED, "portrait size encoded landscape with rotation metadata")
+    fun portraitRetried() = ExportWarning(PORTRAIT_RETRIED, "portrait size encoded landscape with rotation metadata")
 
-    fun fallbackApplied() = ExportWarningMsg(FALLBACK_APPLIED, "the encoder applied a fallback configuration")
+    fun fallbackApplied() = ExportWarning(FALLBACK_APPLIED, "the encoder applied a fallback configuration")
 
     /** [list] plus [w] unless a warning with its code is already there. */
-    fun plus(list: List<ExportWarningMsg>, w: ExportWarningMsg): List<ExportWarningMsg> =
+    fun plus(list: List<ExportWarning>, w: ExportWarning): List<ExportWarning> =
         if (list.any { it.code == w.code }) list else list + w
 }

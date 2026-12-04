@@ -4,12 +4,12 @@
 
 package com.vecvel.dovo.render.glue
 
+import com.vecvel.dovo.engine.render.core.EngineEvent
+import com.vecvel.dovo.engine.render.core.EngineEventKind
 import com.vecvel.dovo.engine.render.core.EngineEventSink
+import com.vecvel.dovo.engine.render.core.EngineSignalKind
 import com.vecvel.dovo.engine.render.core.EventHub
 import com.vecvel.dovo.render.pigeon.CacheTrimLevelMsg
-import com.vecvel.dovo.render.pigeon.EngineEventKindMsg
-import com.vecvel.dovo.render.pigeon.EngineEventMsg
-import com.vecvel.dovo.render.pigeon.SignalKindMsg
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -31,7 +31,7 @@ class MemorySignalsTest {
         val trace = Trace()
         val main = FakeMain(trace)
         val hub = EventHub(main)
-        val events = mutableListOf<EngineEventMsg>()
+        val events = mutableListOf<EngineEvent>()
         main.onMain { hub.attach(EngineEventSink { events.add(it) }) }
         val trims = mutableListOf<CacheTrimLevelMsg>()
         val signals = MemorySignals(hub) { trims.add(it) }
@@ -45,8 +45,8 @@ class MemorySignalsTest {
         assertEquals(listOf(CacheTrimLevelMsg.MEMORY_PRESSURE, CacheTrimLevelMsg.MEMORY_PRESSURE, CacheTrimLevelMsg.BACKGROUND), trims)
         assertEquals(2, events.size)
         events.forEach {
-            assertEquals(EngineEventKindMsg.SIGNAL, it.kind)
-            assertEquals(SignalKindMsg.MEMORY_WARNING, it.signal!!.kind)
+            assertEquals(EngineEventKind.SIGNAL, it.kind)
+            assertEquals(EngineSignalKind.MEMORY_WARNING, it.signal!!.kind)
         }
     }
 
@@ -62,10 +62,10 @@ class MemorySignalsTest {
         signals.onTrimMemory(15)
         signals.onTrimMemory(80)
         main.drain()
-        val events = mutableListOf<EngineEventMsg>()
+        val events = mutableListOf<EngineEvent>()
         main.onMain { hub.attach(EngineEventSink { events.add(it) }) }
         assertEquals("no trims before initialize", emptyList<CacheTrimLevelMsg>(), trims)
-        assertEquals("no memory warning buffered for the first listener", emptyList<EngineEventMsg>(), events)
+        assertEquals("no memory warning buffered for the first listener", emptyList<EngineEvent>(), events)
 
         initialized = true
         signals.onTrimMemory(15)

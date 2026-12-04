@@ -8,7 +8,7 @@
 
 package com.vecvel.dovo.engine.render.render
 
-import com.vecvel.dovo.render.pigeon.RenderedRangeMsg
+import com.vecvel.dovo.engine.render.core.RenderedRangeSpec
 import com.vecvel.dovo.engine.render.plan.FrameGrid
 import com.vecvel.dovo.engine.render.plan.ParamSnapshot
 import com.vecvel.dovo.engine.render.plan.PlanAsset
@@ -37,7 +37,7 @@ class RenderedRangeSwapTest {
     private val snapshot = AtomicReference(ParamSnapshot.of(plan))
     private val swap = RenderedRangeSwap(snapshot)
 
-    private fun msg(k0: Long, k1: Long, name: String) = RenderedRangeMsg(t(k0), t(k1), "file:///c/dovo/editor/renders/$name.mp4", "h-$name")
+    private fun msg(k0: Long, k1: Long, name: String) = RenderedRangeSpec(t(k0), t(k1), "file:///c/dovo/editor/renders/$name.mp4", "h-$name")
 
     /** r0 = frames [0, 30), r1 = [60, 100) (the layers of RenderPlans.plan: a [0, 40), b all, c [60, 100)). */
     private fun install() {
@@ -51,11 +51,11 @@ class RenderedRangeSwapTest {
         val g = FrameGrid.of(30)
         val e = RenderRanges.entries(
             listOf(
-                RenderedRangeMsg(t(60), t(100), "/abs/r1.mp4", "h1"),
+                RenderedRangeSpec(t(60), t(100), "/abs/r1.mp4", "h1"),
                 // Off-grid by a few µs (platform rounding): nearest frame.
-                RenderedRangeMsg(t(10) - 3, t(20) + 4, "file:///abs/r0.mp4", "h0"),
+                RenderedRangeSpec(t(10) - 3, t(20) + 4, "file:///abs/r0.mp4", "h0"),
                 // Shorter than one frame: never plays.
-                RenderedRangeMsg(t(30), t(30) + 10_000, "file:///abs/rx.mp4", "hx"),
+                RenderedRangeSpec(t(30), t(30) + 10_000, "file:///abs/rx.mp4", "hx"),
             ),
             g,
         )

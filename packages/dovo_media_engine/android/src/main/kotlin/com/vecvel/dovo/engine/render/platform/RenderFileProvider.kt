@@ -5,7 +5,7 @@
 // clashes with another library that declares androidx.core.content.FileProvider itself. AND-12's
 // FileHandoff builds URIs with `FileProvider.getUriForFile(context, ctx.fileProviderAuthority, file)`.
 
-package com.vecvel.dovo.render.glue
+package com.vecvel.dovo.engine.render.platform
 
 import androidx.core.content.FileProvider
 

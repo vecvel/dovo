@@ -1,17 +1,14 @@
 // OWNER: ENG-08
 //
 // Error codes and their mapping (ARCH §12.5, §12.6, §19): the Kotlin enum equals the Dart
-// EngineErrorCode, throwables map to the right codes, Pigeon errors carry the details map, and
-// messages lose paths and URIs exactly like error_mapper.dart's scrubPaths.
+// EngineErrorCode, throwables map to the right codes, event failures carry the scrubbed message, and
+// messages lose paths and URIs exactly like error_mapper.dart's scrubPaths. The channel-error mapping
+// is the host's (dovo_render: glue/GlueErrorsTest).
 
-package com.vecvel.dovo.render.glue
+package com.vecvel.dovo.engine.render.core
 
-import com.vecvel.dovo.engine.render.core.EngineErrorCode
-import com.vecvel.dovo.engine.render.core.EngineErrors
-import com.vecvel.dovo.engine.render.core.EngineException
 import com.vecvel.dovo.engine.render.harness.FixtureTree
 import com.vecvel.dovo.engine.render.harness.JvmFixtures
-import com.vecvel.dovo.render.pigeon.EnginePigeonError
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -52,8 +49,6 @@ class ErrorCodesTest {
     fun throwablesMapToEngineCodes() {
         fun codeOf(t: Throwable) = EngineErrors.from(t).code
         assertEquals(EngineErrorCode.planOutOfSync, codeOf(EngineException(EngineErrorCode.planOutOfSync, "x")))
-        assertEquals(EngineErrorCode.encoderUnavailable, codeOf(EnginePigeonError("encoderUnavailable", "m")))
-        assertEquals(EngineErrorCode.internal, codeOf(EnginePigeonError("someUnknownCode", "m")))
         assertEquals(EngineErrorCode.cancelled, codeOf(CancellationException()))
         assertEquals(EngineErrorCode.permissionDenied, codeOf(SecurityException("no")))
         assertEquals(EngineErrorCode.mediaOffline, codeOf(FileNotFoundException("/sdcard/a.mp4")))
@@ -72,31 +67,25 @@ class ErrorCodesTest {
     }
 
     @Test
-    fun pigeonErrorsCarryCodeScrubbedMessageAndDetails() {
-        val error = EngineErrors.toPigeon(
-            EngineException(EngineErrorCode.mediaOffline, "missing file:///x/y.mp4", itemId = "item-1", mediaFingerprint = "fp", retryable = true),
+    fun detailsCarryItemFingerprintAndRetryable() {
+        val details = EngineErrors.details(
+            EngineException(EngineErrorCode.mediaOffline, "missing", itemId = "item-1", mediaFingerprint = "fp", retryable = true),
         )
-        assertEquals("mediaOffline", error.code)
-        assertEquals("missing <path>", error.message)
-        val details = error.details as Map<*, *>
         assertEquals("item-1", details["itemId"])
         assertEquals("fp", details["mediaFingerprint"])
         assertEquals(true, details["retryable"])
-
-        val plain = EngineErrors.toPigeon(RuntimeException("boom"))
-        assertEquals("internal", plain.code)
-        val plainDetails = plain.details as Map<*, *>
-        assertNull(plainDetails["itemId"])
-        assertEquals(false, plainDetails["retryable"])
+        val plain = EngineErrors.details(EngineErrors.from(RuntimeException("boom")))
+        assertNull(plain["itemId"])
+        assertEquals(false, plain["retryable"])
     }
 
     @Test
-    fun failureMessagesForEvents() {
-        val msg = EngineErrors.toFailureMsg(EngineException(EngineErrorCode.decodeFailed, "bad frame in content://a/b", itemId = "i"))
-        assertEquals("decodeFailed", msg.code)
-        assertEquals("bad frame in <path>", msg.message)
-        assertEquals("i", msg.itemId)
-        assertFalse(msg.retryable)
+    fun failuresForEvents() {
+        val failure = EngineErrors.toFailure(EngineException(EngineErrorCode.decodeFailed, "bad frame in content://a/b", itemId = "i"))
+        assertEquals("decodeFailed", failure.code)
+        assertEquals("bad frame in <path>", failure.message)
+        assertEquals("i", failure.itemId)
+        assertFalse(failure.retryable)
     }
 
     @Test

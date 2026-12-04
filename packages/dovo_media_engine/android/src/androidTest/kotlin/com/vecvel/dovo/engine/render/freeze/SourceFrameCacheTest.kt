@@ -28,7 +28,7 @@ import com.vecvel.dovo.engine.render.effects.RenderGeometry
 import com.vecvel.dovo.engine.render.harness.FixtureTree
 import com.vecvel.dovo.engine.render.harness.PerfGate
 import com.vecvel.dovo.engine.render.harness.TestFixtures
-import com.vecvel.dovo.render.pigeon.CacheTrimLevelMsg
+import com.vecvel.dovo.engine.render.core.CacheTrimLevel
 import com.vecvel.dovo.engine.render.plan.ParamSnapshot
 import com.vecvel.dovo.engine.render.plan.PlanCrop
 import com.vecvel.dovo.engine.render.plan.PlanReader
@@ -171,11 +171,11 @@ class SourceFrameCacheTest {
         for (k in 40 until 46) cache.frame(counter, "fp-counter", time(k), maxLongSide = 960)
         assertEquals(6, cache.count)
         assertTrue(cache.hasOpenExtractor)
-        cache.trim(CacheTrimLevelMsg.MEMORY_PRESSURE)
+        cache.trim(CacheTrimLevel.MEMORY_PRESSURE)
         assertTrue(cache.totalBytes <= cache.budgetBytes / 4)
         awaitTrue("extractor closed after a trim") { !cache.hasOpenExtractor }
         cache.frame(counter, "fp-counter", time(50), maxLongSide = 960)
-        cache.trim(CacheTrimLevelMsg.BACKGROUND)
+        cache.trim(CacheTrimLevel.BACKGROUND)
         assertEquals(0, cache.count)
         assertEquals(0L, cache.totalBytes)
         // Idle close.

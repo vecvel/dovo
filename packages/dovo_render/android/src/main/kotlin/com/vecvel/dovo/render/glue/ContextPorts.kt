@@ -7,7 +7,8 @@
 // (placeholders failing with `notSupportedOnDevice` until AND-18 lands), one instance per process
 // context (`RenderPreviewServices.of(ctx)`). INT-07: notification texts go to
 // `export/ExportNotificationTexts`, isRecording to the voice recorder, materializePick to
-// `platform/PickMaterializer`.
+// `platform/PickMaterializer`. Arguments and results cross as engine values; each port converts at
+// the call (glue/Messages.kt), once per host call.
 
 package com.vecvel.dovo.render.glue
 
@@ -57,7 +58,6 @@ import com.vecvel.dovo.render.pigeon.ThumbnailTileMsg
 import com.vecvel.dovo.engine.render.platform.PickMaterializer
 import com.vecvel.dovo.engine.render.preview.PreviewSession
 import com.vecvel.dovo.engine.render.preview.render.RenderPreviewServices
-import io.flutter.view.TextureRegistry
 import java.io.File
 
 /** [EngineRootPort] over the engine context. */
@@ -69,11 +69,11 @@ class ContextEngineRootPort(private val ctx: EngineContext) : EngineRootPort {
         done.succeed(Unit)
     }
 
-    override fun capabilities(done: Completion<CapabilitiesMsg>) = ctx.capabilities.load(done)
+    override fun capabilities(done: Completion<CapabilitiesMsg>) = ctx.capabilities.load(done.of { it.toMsg() })
 
-    override fun compatibility(uri: String, done: Completion<CompatibilityMsg>) = ctx.compatibility.check(uri, done)
+    override fun compatibility(uri: String, done: Completion<CompatibilityMsg>) = ctx.compatibility.check(uri, done.of { it.toMsg() })
 
-    override fun probe(media: ResolvedMediaMsg, done: Completion<ProbeMsg>) = ctx.probe.probe(media, done)
+    override fun probe(media: ResolvedMediaMsg, done: Completion<ProbeMsg>) = ctx.probe.probe(media.toEngine(), done.of { it.toMsg() })
 
     override fun freeBytes(path: String, done: Completion<Long>) {
         var dir: File? = File(path)
@@ -85,18 +85,19 @@ class ContextEngineRootPort(private val ctx: EngineContext) : EngineRootPort {
     override fun trimCaches(level: CacheTrimLevelMsg) {
         // Before `initialize` no cache exists; do not start lanes or services just to trim nothing.
         if (ctx.pathsOrNull == null) return
+        val engineLevel = level.toEngine()
         val threads = ctx.threads
-        threads.jobs.execute { guarded { ctx.thumbnails.trim(level) } }
+        threads.jobs.execute { guarded { ctx.thumbnails.trim(engineLevel) } }
         threads.preview.execute {
-            guarded { ctx.previews.trim(level) }
-            guarded { ctx.sourceFrames.trim(level) }
+            guarded { ctx.previews.trim(engineLevel) }
+            guarded { ctx.sourceFrames.trim(engineLevel) }
         }
-        threads.io.execute { guarded { ctx.diskCache.trim(level) } }
+        threads.io.execute { guarded { ctx.diskCache.trim(engineLevel) } }
     }
 
     /** M-19: English defaults from a default-config engine keep another engine's localized texts. */
     override fun setExportTexts(texts: ExportNotificationTextsMsg) {
-        ExportNotificationTexts.setFromInitialize(texts)
+        ExportNotificationTexts.setFromInitialize(texts.toEngine())
     }
 
     private inline fun guarded(block: () -> Unit) {
@@ -108,20 +109,20 @@ class ContextEngineRootPort(private val ctx: EngineContext) : EngineRootPort {
     }
 }
 
-/** [PreviewPort] over the session manager, for the Flutter engine that owns [textures]. */
-class ContextPreviewPort(private val ctx: EngineContext, private val textures: TextureRegistry) : PreviewPort {
+/** [PreviewPort] over the session manager, for the Flutter engine that owns [surfaces]. */
+class ContextPreviewPort(private val ctx: EngineContext, private val surfaces: FlutterPreviewSurfaces) : PreviewPort {
     private fun <T> withSession(sessionId: String, done: Completion<T>, block: (PreviewSession) -> Unit) {
         val session = ctx.previews.get(sessionId)
         if (session == null) done.fail(unknownSession()) else block(session)
     }
 
-    override fun open(config: PreviewConfigMsg, done: Completion<PreviewOpenedMsg>) = ctx.previews.open(config, textures, done)
+    override fun open(config: PreviewConfigMsg, done: Completion<PreviewOpenedMsg>) = ctx.previews.open(config.toEngine(), surfaces, done.of { it.toMsg() })
 
     override fun setPlan(sessionId: String, plan: ByteArray, done: Completion<PlanAckMsg>) =
-        withSession(sessionId, done) { it.setPlan(plan, done) }
+        withSession(sessionId, done) { it.setPlan(plan, done.of { a -> a.toMsg() }) }
 
     override fun applyPatch(sessionId: String, patch: ByteArray, done: Completion<PlanAckMsg>) =
-        withSession(sessionId, done) { it.applyPatch(patch, done) }
+        withSession(sessionId, done) { it.applyPatch(patch, done.of { a -> a.toMsg() }) }
 
     override fun setTransient(sessionId: String, itemId: String, params: ByteArray) {
         ctx.previews.get(sessionId)?.setTransient(itemId, params)
@@ -131,27 +132,27 @@ class ContextPreviewPort(private val ctx: EngineContext, private val textures: T
         ctx.previews.get(sessionId)?.clearTransient(itemId)
     }
 
-    override fun play(sessionId: String, loop: LoopMsg?, done: Completion<Long>) = withSession(sessionId, done) { it.play(loop, done) }
+    override fun play(sessionId: String, loop: LoopMsg?, done: Completion<Long>) = withSession(sessionId, done) { it.play(loop?.toEngine(), done) }
 
     override fun pause(sessionId: String, done: Completion<Long>) = withSession(sessionId, done) { it.pause(done) }
 
     override fun seek(sessionId: String, timeUs: Long, exact: Boolean, done: Completion<SeekAckMsg>) =
-        withSession(sessionId, done) { it.seek(timeUs, exact, done) }
+        withSession(sessionId, done) { it.seek(timeUs, exact, done.of { a -> a.toMsg() }) }
 
     override fun setQuality(sessionId: String, quality: PreviewQualityMsg, done: Completion<Unit>) =
-        withSession(sessionId, done) { it.setQuality(quality, done) }
+        withSession(sessionId, done) { it.setQuality(quality.toEngine(), done) }
 
     override fun setUseProxies(sessionId: String, on: Boolean, done: Completion<Unit>) =
         withSession(sessionId, done) { it.setUseProxies(on, done) }
 
     override fun setEditingMode(sessionId: String, mode: EditingModeMsg, done: Completion<Unit>) =
-        withSession(sessionId, done) { it.setEditingMode(mode, done) }
+        withSession(sessionId, done) { it.setEditingMode(mode.toEngine(), done) }
 
     override fun showSourceFrame(sessionId: String, media: ResolvedMediaMsg, sourceTimeUs: Long, done: Completion<Unit>) =
-        withSession(sessionId, done) { it.showSourceFrame(media, sourceTimeUs, done) }
+        withSession(sessionId, done) { it.showSourceFrame(media.toEngine(), sourceTimeUs, done) }
 
     override fun sampleColor(sessionId: String, itemId: String, x: Double, y: Double, done: Completion<ColorMsg?>) =
-        withSession(sessionId, done) { it.sampleColor(itemId, x, y, done) }
+        withSession(sessionId, done) { it.sampleColor(itemId, x, y, done.of { c -> c?.toMsg() }) }
 
     override fun renderLookStills(
         sessionId: String,
@@ -159,7 +160,7 @@ class ContextPreviewPort(private val ctx: EngineContext, private val textures: T
         looks: List<LookSpecMsg>,
         heightPx: Long,
         done: Completion<List<ByteArray>>,
-    ) = withSession(sessionId, done) { it.renderLookStills(itemId, looks, heightPx, done) }
+    ) = withSession(sessionId, done) { it.renderLookStills(itemId, looks.map { l -> l.toEngine() }, heightPx, done) }
 
     override fun refresh(sessionId: String, done: Completion<Unit>) = withSession(sessionId, done) { it.refresh(done) }
 
@@ -171,10 +172,10 @@ class ContextPreviewPort(private val ctx: EngineContext, private val textures: T
         if (session == null) done.succeed(Unit) else session.dispose(done)
     }
 
-    override fun releaseAll() = ctx.previews.releaseAll(textures)
+    override fun releaseAll() = ctx.previews.releaseAll(surfaces)
 
     override fun setRenderedRanges(sessionId: String, ranges: List<RenderedRangeMsg>, done: Completion<Unit>) =
-        RenderPreviewServices.of(ctx).renderedRanges.setRenderedRanges(sessionId, ranges, done)
+        RenderPreviewServices.of(ctx).renderedRanges.setRenderedRanges(sessionId, ranges.map { it.toEngine() }, done)
 
     private fun unknownSession() = EngineException(EngineErrorCode.internal, "unknown preview session")
 }
@@ -182,26 +183,26 @@ class ContextPreviewPort(private val ctx: EngineContext, private val textures: T
 /** [JobsPort] over thumbnails, the job registry and the proxy registry. */
 class ContextJobsPort(private val ctx: EngineContext) : JobsPort {
     override fun thumbnailTile(requestId: String, request: ThumbnailRequestMsg, priority: ThumbPriorityMsg, done: Completion<ThumbnailTileMsg>) =
-        ctx.thumbnails.requestTile(requestId, request, priority, done)
+        ctx.thumbnails.requestTile(requestId, request.toEngine(), priority.toEngine(), done.of { it.toMsg() })
 
     override fun cancelThumbnail(requestId: String) = ctx.thumbnails.cancel(requestId)
 
-    override fun startJob(request: JobRequestMsg, done: Completion<String>) = ctx.jobs.start(request, done)
+    override fun startJob(request: JobRequestMsg, done: Completion<String>) = ctx.jobs.start(request.toEngine(), done)
 
     override fun cancelJob(jobId: String) = ctx.jobs.cancel(jobId)
 
-    override fun setJobPriority(jobId: String, priority: JobPriorityMsg) = ctx.jobs.setPriority(jobId, priority)
+    override fun setJobPriority(jobId: String, priority: JobPriorityMsg) = ctx.jobs.setPriority(jobId, priority.toEngine())
 
-    override fun proxyStatus(fingerprint: String, done: Completion<ProxyStatusMsg>) = ctx.proxies.status(fingerprint, done)
+    override fun proxyStatus(fingerprint: String, done: Completion<ProxyStatusMsg>) = ctx.proxies.status(fingerprint, done.of { it.toMsg() })
 
     override fun startRenderPreview(request: JobRequestMsg, plan: ByteArray, outputPath: String, done: Completion<String>) =
-        RenderPreviewServices.of(ctx).jobs.start(request, plan, outputPath, done)
+        RenderPreviewServices.of(ctx).jobs.start(request.toEngine(), plan, outputPath, done)
 }
 
 /** [ExportPort] over the export coordinator. */
 class ContextExportPort(private val ctx: EngineContext) : ExportPort {
     override fun preflight(plan: ByteArray, settings: EncodeSettingsMsg, done: Completion<ExportPreflightMsg>) =
-        ctx.exports.preflight(plan, settings, done)
+        ctx.exports.preflight(plan, settings.toEngine(), done.of { it.toMsg() })
 
     override fun start(
         plan: ByteArray,
@@ -210,28 +211,28 @@ class ContextExportPort(private val ctx: EngineContext) : ExportPort {
         title: String,
         whenDetached: DetachedHandoffMsg,
         done: Completion<String>,
-    ) = ctx.exports.start(plan, settings, outputPath, title, whenDetached, done)
+    ) = ctx.exports.start(plan, settings.toEngine(), outputPath, title, whenDetached.toEngine(), done)
 
     override fun cancel(jobId: String, done: Completion<Unit>) = ctx.exports.cancel(jobId, done)
 
-    override fun activeJobs(done: Completion<List<ExportJobRecordMsg>>) = ctx.exports.activeJobs(done)
+    override fun activeJobs(done: Completion<List<ExportJobRecordMsg>>) = ctx.exports.activeJobs(done.of { jobs -> jobs.map { it.toMsg() } })
 
     override fun consumeJobRecord(jobId: String) = ctx.exports.consumeJobRecord(jobId)
 
-    override fun setExportTexts(texts: ExportNotificationTextsMsg) = ExportNotificationTexts.set(texts)
+    override fun setExportTexts(texts: ExportNotificationTextsMsg) = ExportNotificationTexts.set(texts.toEngine())
 }
 
 /** [RecorderPort] over the voice recorder. */
 class ContextRecorderPort(private val ctx: EngineContext) : RecorderPort {
-    override fun permission(done: Completion<MicPermissionMsg>) = ctx.recorder.permission(done)
+    override fun permission(done: Completion<MicPermissionMsg>) = ctx.recorder.permission(done.of { it.toMsg() })
 
-    override fun requestPermission(done: Completion<MicPermissionMsg>) = ctx.recorder.requestPermission(done)
+    override fun requestPermission(done: Completion<MicPermissionMsg>) = ctx.recorder.requestPermission(done.of { it.toMsg() })
 
     override fun openSettings(done: Completion<Unit>) = ctx.recorder.openSettings(done)
 
     override fun start(outputPath: String, done: Completion<String>) = ctx.recorder.start(outputPath, done)
 
-    override fun stop(recordingId: String, done: Completion<RecordedAssetMsg>) = ctx.recorder.stop(recordingId, done)
+    override fun stop(recordingId: String, done: Completion<RecordedAssetMsg>) = ctx.recorder.stop(recordingId, done.of { it.toMsg() })
 
     override fun cancel(recordingId: String, done: Completion<Unit>) = ctx.recorder.cancel(recordingId, done)
 
@@ -246,14 +247,14 @@ class ContextPlatformPort(private val ctx: EngineContext) : PlatformPort {
     /** Cancels the pick copies this engine started (GlueRegistrar.detach). */
     fun cancelMaterializations() = materializer.cancelAll()
 
-    override fun pick(request: MediaPickRequestMsg, done: Completion<List<PickedMediaMsg>>) = ctx.picker.pick(request, done)
+    override fun pick(request: MediaPickRequestMsg, done: Completion<List<PickedMediaMsg>>) = ctx.picker.pick(request.toEngine(), done.of { picked -> picked.map { it.toMsg() } })
 
-    override fun saveToPhotos(path: String, done: Completion<FileHandoffResultMsg>) = ctx.mediaStore.saveToPhotos(path, done)
+    override fun saveToPhotos(path: String, done: Completion<FileHandoffResultMsg>) = ctx.mediaStore.saveToPhotos(path, done.of { it.toMsg() })
 
     override fun saveToFiles(path: String, suggestedName: String, done: Completion<FileHandoffResultMsg>) =
-        ctx.fileHandoff.saveToFiles(path, suggestedName, done)
+        ctx.fileHandoff.saveToFiles(path, suggestedName, done.of { it.toMsg() })
 
-    override fun share(path: String, done: Completion<FileHandoffResultMsg>) = ctx.fileHandoff.share(path, done)
+    override fun share(path: String, done: Completion<FileHandoffResultMsg>) = ctx.fileHandoff.share(path, done.of { it.toMsg() })
 
     override fun persistUriGrant(uri: String, done: Completion<Unit>) = ctx.mediaAccess.persistUriGrant(uri, done)
 
@@ -261,9 +262,9 @@ class ContextPlatformPort(private val ctx: EngineContext) : PlatformPort {
 
     override fun remainingGrantBudget(done: Completion<Long>) = ctx.mediaAccess.remainingGrantBudget(done)
 
-    override fun stat(media: MediaRefMsg, done: Completion<MediaStatMsg?>) = ctx.mediaAccess.stat(media, done)
+    override fun stat(media: MediaRefMsg, done: Completion<MediaStatMsg?>) = ctx.mediaAccess.stat(media.toEngine(), done.of { it?.toMsg() })
 
-    override fun quickHash(media: MediaRefMsg, done: Completion<String>) = ctx.mediaAccess.quickHash(media, done)
+    override fun quickHash(media: MediaRefMsg, done: Completion<String>) = ctx.mediaAccess.quickHash(media.toEngine(), done)
 
     override fun requestNotificationPermission(done: Completion<Boolean>) = ctx.permissions.requestNotificationPermission(done)
 
@@ -276,9 +277,12 @@ class ContextPlatformPort(private val ctx: EngineContext) : PlatformPort {
 
     override fun setDropTargetEnabled(enabled: Boolean, done: Completion<Unit>) = ctx.dropTarget.setEnabled(enabled, done)
 
-    override fun powerState(done: Completion<PowerStateMsg>) = RenderPreviewServices.of(ctx).power.powerState(done)
+    override fun powerState(done: Completion<PowerStateMsg>) = RenderPreviewServices.of(ctx).power.powerState(done.of { it.toMsg() })
 
     /** Hands off to the copy thread at once (M-16); dovo-io stays free during the copy. */
     override fun materializePick(uri: String, intoDir: File, done: Completion<String>) =
         materializer.materialize(uri, intoDir, done)
 }
+
+/** A completion of engine values that answers this one with their messages. */
+private inline fun <E, M> Completion<M>.of(crossinline convert: (E) -> M): Completion<E> = { result -> this(result.map { convert(it) }) }

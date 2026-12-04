@@ -35,13 +35,13 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.vecvel.dovo.engine.render.core.EngineContext
 import com.vecvel.dovo.engine.render.harness.FixtureTree
 import com.vecvel.dovo.engine.render.harness.TestFixtures
-import com.vecvel.dovo.render.pigeon.MediaPickKindMsg
-import com.vecvel.dovo.render.pigeon.MediaPickRequestMsg
-import com.vecvel.dovo.render.pigeon.MediaPickSourceMsg
-import com.vecvel.dovo.render.pigeon.MediaRefMsg
-import com.vecvel.dovo.render.pigeon.MediaStatMsg
-import com.vecvel.dovo.render.pigeon.PickOriginMsg
-import com.vecvel.dovo.render.pigeon.PickedMediaMsg
+import com.vecvel.dovo.engine.render.core.MediaPickKind
+import com.vecvel.dovo.engine.render.core.MediaPickRequest
+import com.vecvel.dovo.engine.render.core.MediaPickSource
+import com.vecvel.dovo.engine.render.core.MediaRef
+import com.vecvel.dovo.engine.render.core.MediaStat
+import com.vecvel.dovo.engine.render.core.PickOrigin
+import com.vecvel.dovo.engine.render.core.PickedMedia
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -196,9 +196,9 @@ class PickerFlowTest {
 
     private fun hashOfBytes(bytes: ByteArray) = bytes.inputStream().use(MediaAccess::hashStream)
 
-    private fun hash(uri: String) = awaitResult<String> { access.quickHash(MediaRefMsg(uri), it) }.getOrThrow()
+    private fun hash(uri: String) = awaitResult<String> { access.quickHash(MediaRef(uri), it) }.getOrThrow()
 
-    private fun stat(uri: String) = awaitResult<MediaStatMsg?> { access.stat(MediaRefMsg(uri), it) }.getOrThrow()
+    private fun stat(uri: String) = awaitResult<MediaStat?> { access.stat(MediaRef(uri), it) }.getOrThrow()
 
     private fun persisted(uri: String) = resolver.persistedUriPermissions.any { it.uri.toString() == uri && it.isReadPermission }
 
@@ -226,8 +226,8 @@ class PickerFlowTest {
         }
         Thread.sleep(1_000)
 
-        val pending = startOnMain<List<PickedMediaMsg>> {
-            picker.pick(MediaPickRequestMsg(MediaPickSourceMsg.PHOTOS, listOf(MediaPickKindMsg.VIDEO, MediaPickKindMsg.IMAGE), multiple = true), it)
+        val pending = startOnMain<List<PickedMedia>> {
+            picker.pick(MediaPickRequest(MediaPickSource.PHOTOS, listOf(MediaPickKind.VIDEO, MediaPickKind.IMAGE), multiple = true), it)
         }
         if (photoPicker) {
             selectInPhotoPicker(2)
@@ -243,7 +243,7 @@ class PickerFlowTest {
         val expected = mapOf(png.size.toLong() to hashOfBytes(png), mp4.size.toLong() to hashOfBytes(mp4))
         for (item in items) {
             assertTrue(item.uri.startsWith("content://"))
-            assertEquals("photos origin also on the fallback", PickOriginMsg.PHOTOS, item.origin)
+            assertEquals("photos origin also on the fallback", PickOrigin.PHOTOS, item.origin)
             assertFalse(item.isTemporaryCopy)
             assertTrue(item.displayName.isNotEmpty())
             assertNotNull(item.sizeBytes)
@@ -298,15 +298,15 @@ class PickerFlowTest {
         val cube = "TITLE \"test\"\nLUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n".toByteArray()
         insert(MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), name, "application/octet-stream", "Download/", cube)
         Thread.sleep(500)
-        val pending = startOnMain<List<PickedMediaMsg>> {
-            picker.pick(MediaPickRequestMsg(MediaPickSourceMsg.FILES, listOf(MediaPickKindMsg.LUT), multiple = false), it)
+        val pending = startOnMain<List<PickedMedia>> {
+            picker.pick(MediaPickRequest(MediaPickSource.FILES, listOf(MediaPickKind.LUT), multiple = false), it)
         }
         selectInDocumentsUi(name)
         val items = pending.await(30_000).getOrThrow()
         assertEquals(1, items.size)
         val item = items[0]
         assertEquals(name, item.displayName)
-        assertEquals(PickOriginMsg.FILES, item.origin)
+        assertEquals(PickOrigin.FILES, item.origin)
         assertEquals(cube.size.toLong(), item.sizeBytes)
         awaitResult<Unit> { access.persistUriGrant(item.uri, it) }.getOrThrow()
         assertTrue(persisted(item.uri))
@@ -318,12 +318,12 @@ class PickerFlowTest {
     @Test
     fun cancelledPickerReturnsEmptyList() {
         assumeTrue(phase == null)
-        val pending = startOnMain<List<PickedMediaMsg>> {
-            picker.pick(MediaPickRequestMsg(MediaPickSourceMsg.PHOTOS, listOf(MediaPickKindMsg.IMAGE), multiple = false), it)
+        val pending = startOnMain<List<PickedMedia>> {
+            picker.pick(MediaPickRequest(MediaPickSource.PHOTOS, listOf(MediaPickKind.IMAGE), multiple = false), it)
         }
         Thread.sleep(2_500)
         SystemUi.device.pressBack()
-        assertEquals(emptyList<PickedMediaMsg>(), pending.await(15_000).getOrThrow())
+        assertEquals(emptyList<PickedMedia>(), pending.await(15_000).getOrThrow())
     }
 
     /** Selects the [count] newest items of the Photo Picker grid and confirms. */

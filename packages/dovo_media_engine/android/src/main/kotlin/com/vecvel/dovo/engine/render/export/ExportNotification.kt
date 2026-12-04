@@ -28,7 +28,7 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import com.vecvel.dovo.render.R
+import com.vecvel.dovo.engine.R
 import com.vecvel.dovo.engine.render.core.Cancellable
 import kotlin.math.roundToInt
 
@@ -172,7 +172,7 @@ class ExportNotification(private val context: Context) {
         private const val OPEN_APP_REQUEST = 0x0D45
 
         /** The ongoing notification's text: "Exporting" / "Working", with the percent when known (INT-07 texts). */
-        fun contentText(texts: com.vecvel.dovo.render.pigeon.ExportNotificationTextsMsg, isExport: Boolean, percent: Int?): String =
+        fun contentText(texts: com.vecvel.dovo.engine.render.core.NotificationTexts, isExport: Boolean, percent: Int?): String =
             when {
                 percent == null -> if (isExport) texts.exporting else texts.working
                 isExport -> ExportNotificationTexts.withPercent(texts.exportingProgress, percent)

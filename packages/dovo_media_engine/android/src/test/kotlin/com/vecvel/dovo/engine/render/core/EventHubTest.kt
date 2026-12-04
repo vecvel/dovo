@@ -5,26 +5,8 @@
 // passing at once, route ordering of non-sample events, terminal ordering, buffering while no Dart
 // listener is attached, and several engines. The rules match event_router.dart (ENG-01).
 
-package com.vecvel.dovo.render.glue
+package com.vecvel.dovo.engine.render.core
 
-import com.vecvel.dovo.engine.render.core.EngineErrorCode
-import com.vecvel.dovo.engine.render.core.EngineEventSink
-import com.vecvel.dovo.engine.render.core.EngineException
-import com.vecvel.dovo.engine.render.core.EventHub
-import com.vecvel.dovo.render.pigeon.ClockMsg
-import com.vecvel.dovo.render.pigeon.EngineEventKindMsg
-import com.vecvel.dovo.render.pigeon.EngineEventMsg
-import com.vecvel.dovo.render.pigeon.ExportPhaseMsg
-import com.vecvel.dovo.render.pigeon.ExportProgressMsg
-import com.vecvel.dovo.render.pigeon.ExportWarningMsg
-import com.vecvel.dovo.render.pigeon.RecordingInterruptionMsg
-import com.vecvel.dovo.render.pigeon.ThermalLevelMsg
-import com.vecvel.dovo.render.pigeon.JobKindMsg
-import com.vecvel.dovo.render.pigeon.JobResultMsg
-import com.vecvel.dovo.render.pigeon.PreviewEventKindMsg
-import com.vecvel.dovo.render.pigeon.PreviewEventMsg
-import com.vecvel.dovo.render.pigeon.SignalKindMsg
-import com.vecvel.dovo.render.pigeon.SignalMsg
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -36,31 +18,31 @@ class EventHubTest {
     private val hub = EventHub(main)
 
     private class Collect(private val trace: Trace) : EngineEventSink {
-        val events = mutableListOf<EngineEventMsg>()
+        val events = mutableListOf<EngineEvent>()
         val onMain = mutableListOf<Boolean>()
-        override fun send(event: EngineEventMsg) {
+        override fun send(event: EngineEvent) {
             events.add(event)
             onMain.add(trace.current == Where.MAIN)
         }
     }
 
     private fun clock(t: Long, playing: Boolean = true, rate: Double = 1.0, seq: Long = 1) =
-        ClockMsg(timeUs = t, playing = playing, rate = rate, seq = seq)
+        PreviewClock(timeUs = t, playing = playing, rate = rate, seq = seq)
 
     private fun export(
         fraction: Double,
-        phase: ExportPhaseMsg = ExportPhaseMsg.RENDERING,
+        phase: ExportPhase = ExportPhase.RENDERING,
         backgrounded: Boolean = false,
         paused: Boolean = false,
-        warnings: List<ExportWarningMsg> = emptyList(),
-    ) = ExportProgressMsg(phase, fraction, (fraction * 100).toLong(), 100, backgrounded, paused, warnings)
+        warnings: List<ExportWarning> = emptyList(),
+    ) = ExportProgress(phase, fraction, (fraction * 100).toLong(), 100, backgrounded, paused, warnings)
 
     private fun attach(): Collect = Collect(trace).also { sink -> main.onMain { hub.attach(sink) } }
 
     @Test
     fun eventsFromAnyThreadAreDeliveredOnMain() {
         val sink = attach()
-        hub.preview("s1", PreviewEventMsg(kind = PreviewEventKindMsg.FIRST_FRAME))
+        hub.preview("s1", PreviewEvent(kind = PreviewEventKind.FIRST_FRAME))
         assertTrue("nothing before main runs", sink.events.isEmpty())
         main.drain()
         assertEquals(1, sink.events.size)
@@ -78,7 +60,7 @@ class EventHubTest {
         }
         // 160 ms of ~60 Hz samples: the first at t=0, then the latest sample at t=100 and t=200.
         main.advance(200)
-        val times = sink.events.filter { it.kind == EngineEventKindMsg.CLOCK }.map { it.clock!!.timeUs }
+        val times = sink.events.filter { it.kind == EngineEventKind.CLOCK }.map { it.clock!!.timeUs }
         assertEquals(listOf(0L, 6 * 16_667L, 9 * 16_667L), times)
         // Another session has its own budget.
         hub.clock("s2", clock(5))
@@ -96,7 +78,7 @@ class EventHubTest {
             main.advance(10)
         }
         main.advance(500)
-        val progress = sink.events.filter { it.kind == EngineEventKindMsg.PROGRESS }
+        val progress = sink.events.filter { it.kind == EngineEventKind.PROGRESS }
         assertTrue("<= 5 deliveries in ~1.25 s, got ${progress.size}", progress.size in 4..6)
         assertEquals(0.99, progress.last().progress!!, 1e-9)
 
@@ -107,22 +89,22 @@ class EventHubTest {
             main.advance(10)
         }
         main.advance(100)
-        val levels = sink.events.filter { it.kind == EngineEventKindMsg.RECORDER_LEVEL }
+        val levels = sink.events.filter { it.kind == EngineEventKind.RECORDER_LEVEL }
         assertTrue("about 20 per second, got ${levels.size}", levels.size in 19..22)
     }
 
     @Test
     fun terminalEventFlushesPendingProgressFirst() {
         val sink = attach()
-        hub.exportProgress("e1", ExportProgressMsg(ExportPhaseMsg.RENDERING, 0.1, 1, 10, false, false, emptyList()))
+        hub.exportProgress("e1", ExportProgress(ExportPhase.RENDERING, 0.1, 1, 10, false, false, emptyList()))
         main.drain()
-        hub.exportProgress("e1", ExportProgressMsg(ExportPhaseMsg.RENDERING, 0.9, 9, 10, false, false, emptyList()))
+        hub.exportProgress("e1", ExportProgress(ExportPhase.RENDERING, 0.9, 9, 10, false, false, emptyList()))
         main.drain()
         assertEquals("the second sample is pending", 1, sink.events.size)
-        hub.jobDone("e1", JobResultMsg(kind = JobKindMsg.EXPORT))
+        hub.jobDone("e1", JobResult(kind = JobKind.EXPORT))
         main.drain()
         assertEquals(
-            listOf(EngineEventKindMsg.EXPORT_PROGRESS, EngineEventKindMsg.EXPORT_PROGRESS, EngineEventKindMsg.JOB_DONE),
+            listOf(EngineEventKind.EXPORT_PROGRESS, EngineEventKind.EXPORT_PROGRESS, EngineEventKind.JOB_DONE),
             sink.events.map { it.kind },
         )
         assertEquals(0.9, sink.events[1].exportProgress!!.fraction, 1e-9)
@@ -146,12 +128,12 @@ class EventHubTest {
     fun eventsWithoutListenerAreBufferedExceptStaleSamples() {
         hub.clock("s1", clock(1))
         hub.progress("j1", 0.5)
-        hub.signal(SignalMsg(kind = SignalKindMsg.MEMORY_WARNING))
-        hub.jobDone("j1", JobResultMsg(kind = JobKindMsg.WAVEFORM))
+        hub.signal(EngineSignal(kind = EngineSignalKind.MEMORY_WARNING))
+        hub.jobDone("j1", JobResult(kind = JobKind.WAVEFORM))
         main.drain()
         assertFalse(hub.hasListener)
         val sink = attach()
-        assertEquals(listOf(EngineEventKindMsg.SIGNAL, EngineEventKindMsg.JOB_DONE), sink.events.map { it.kind })
+        assertEquals(listOf(EngineEventKind.SIGNAL, EngineEventKind.JOB_DONE), sink.events.map { it.kind })
     }
 
     @Test
@@ -168,7 +150,7 @@ class EventHubTest {
     fun everyAttachedEngineReceivesEventsAndDetachStops() {
         val a = attach()
         val b = attach()
-        hub.signal(SignalMsg(kind = SignalKindMsg.THERMAL))
+        hub.signal(EngineSignal(kind = EngineSignalKind.THERMAL))
         main.drain()
         assertEquals(1, a.events.size)
         assertEquals(1, b.events.size)
@@ -220,13 +202,13 @@ class EventHubTest {
         main.drain()
         assertEquals("same state: coalesced", 1, sink.events.size)
 
-        val warning = ExportWarningMsg(code = "w", message = "m")
+        val warning = ExportWarning(code = "w", message = "m")
         val changes = listOf(
-            export(0.3, phase = ExportPhaseMsg.FINISHING),
-            export(0.4, phase = ExportPhaseMsg.FINISHING, backgrounded = true),
-            export(0.5, phase = ExportPhaseMsg.FINISHING, backgrounded = true, paused = true),
-            export(0.6, phase = ExportPhaseMsg.FINISHING, backgrounded = true, paused = true, warnings = listOf(warning)),
-            export(1.0, phase = ExportPhaseMsg.FINISHING, backgrounded = true, paused = true, warnings = listOf(warning)),
+            export(0.3, phase = ExportPhase.FINISHING),
+            export(0.4, phase = ExportPhase.FINISHING, backgrounded = true),
+            export(0.5, phase = ExportPhase.FINISHING, backgrounded = true, paused = true),
+            export(0.6, phase = ExportPhase.FINISHING, backgrounded = true, paused = true, warnings = listOf(warning)),
+            export(1.0, phase = ExportPhase.FINISHING, backgrounded = true, paused = true, warnings = listOf(warning)),
         )
         for (change in changes) {
             main.advance(10)
@@ -261,7 +243,7 @@ class EventHubTest {
         hub.clock("s1", clock(1))
         hub.clock("s2", clock(1))
         main.drain()
-        hub.preview("s1", PreviewEventMsg(kind = PreviewEventKindMsg.FIRST_FRAME))
+        hub.preview("s1", PreviewEvent(kind = PreviewEventKind.FIRST_FRAME))
         main.drain()
         assertEquals(
             listOf("CLOCK s1 0", "CLOCK s2 0", "CLOCK s1 1", "PREVIEW s1"),
@@ -282,12 +264,12 @@ class EventHubTest {
         sink.events.clear()
         hub.clock("s1", clock(2))
         main.drain()
-        hub.preview("s1", PreviewEventMsg(kind = PreviewEventKindMsg.FIRST_FRAME))
+        hub.preview("s1", PreviewEvent(kind = PreviewEventKind.FIRST_FRAME))
         main.drain()
         main.advance(5)
         hub.clock("s1", clock(3))
         main.drain()
-        assertEquals(listOf(EngineEventKindMsg.CLOCK, EngineEventKindMsg.PREVIEW), sink.events.map { it.kind })
+        assertEquals(listOf(EngineEventKind.CLOCK, EngineEventKind.PREVIEW), sink.events.map { it.kind })
         main.advance(1000)
         assertEquals(3L, sink.events.last().clock!!.timeUs)
 
@@ -297,10 +279,10 @@ class EventHubTest {
         main.advance(5)
         hub.recorderLevel("r1", 0.2)
         main.drain()
-        hub.interruption("r1", RecordingInterruptionMsg.INTERRUPTED)
+        hub.interruption("r1", RecordingInterruption.INTERRUPTED)
         main.drain()
         assertEquals(
-            listOf(EngineEventKindMsg.RECORDER_LEVEL, EngineEventKindMsg.RECORDER_LEVEL, EngineEventKindMsg.INTERRUPTION),
+            listOf(EngineEventKind.RECORDER_LEVEL, EngineEventKind.RECORDER_LEVEL, EngineEventKind.INTERRUPTION),
             sink.events.map { it.kind },
         )
         assertEquals(0.2, sink.events[1].recorderLevel!!, 1e-9)
@@ -310,16 +292,16 @@ class EventHubTest {
 
     @Test
     fun onlyTheLatestSignalOfEachKindIsBuffered() {
-        repeat(3) { hub.signal(SignalMsg(kind = SignalKindMsg.MEMORY_WARNING)) }
-        hub.signal(SignalMsg(kind = SignalKindMsg.THERMAL, thermalLevel = ThermalLevelMsg.FAIR))
+        repeat(3) { hub.signal(EngineSignal(kind = EngineSignalKind.MEMORY_WARNING)) }
+        hub.signal(EngineSignal(kind = EngineSignalKind.THERMAL, thermalLevel = ThermalLevel.FAIR))
         hub.leaseExpiring("l1")
-        hub.signal(SignalMsg(kind = SignalKindMsg.THERMAL, thermalLevel = ThermalLevelMsg.SERIOUS))
+        hub.signal(EngineSignal(kind = EngineSignalKind.THERMAL, thermalLevel = ThermalLevel.SERIOUS))
         main.drain()
         val sink = attach()
         assertEquals(
             listOf("SIGNAL MEMORY_WARNING", "LEASE_EXPIRING null", "SIGNAL THERMAL"),
             sink.events.map { "${it.kind.name} ${it.signal?.kind?.name}" },
         )
-        assertEquals(ThermalLevelMsg.SERIOUS, sink.events.last().signal!!.thermalLevel)
+        assertEquals(ThermalLevel.SERIOUS, sink.events.last().signal!!.thermalLevel)
     }
 }

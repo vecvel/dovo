@@ -5,8 +5,8 @@
 # android-emulator CI job (ARCH §22, BUILD_PLAN ENG-09). Runs on a booted emulator or device (CI:
 # API 35 x86_64 through reactivecircus/android-emulator-runner):
 #
-#   1. the plugin's instrumented tests through the example's Gradle build, in batches: one
-#      ./gradlew :dovo_render:connectedDebugAndroidTest per test package (each direct
+#   1. the media engine's instrumented tests through the example's Gradle build, in batches: one
+#      ./gradlew :dovo_media_engine:connectedDebugAndroidTest per test package (each direct
 #      subdirectory of the media engine's android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/ that has
 #      an @Test), filtered with -Pandroid.testInstrumentationRunnerArguments.package=<package>.
 #      Each batch is its own instrumentation process, so a load-dependent failure or a native
@@ -57,7 +57,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 EXAMPLE="$ROOT/packages/dovo_render/example"
 TEST_PKG="com.vecvel.dovo.engine.render"
 TEST_SRC="$ROOT/packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render"
-RESULTS_SRC="$EXAMPLE/build/dovo_render/outputs/androidTest-results/connected"
+RESULTS_SRC="$EXAMPLE/build/dovo_media_engine/outputs/androidTest-results/connected"
 RESULTS_DST="$EXAMPLE/build/dovo_emulator_batches"
 DRY_RUN="${DOVO_EMULATOR_DRY_RUN:-}"
 
@@ -216,11 +216,11 @@ for b in "${BATCHES[@]}"; do
   label="$(echo "$b" | tr ',' '+')"
   pkgs=""
   for p in $(echo "$b" | tr ',' ' '); do pkgs="${pkgs:+$pkgs,}$TEST_PKG.$p"; done
-  group "instrumented tests: $label (:dovo_render:connectedDebugAndroidTest)"
+  group "instrumented tests: $label (:dovo_media_engine:connectedDebugAndroidTest)"
   started=$SECONDS
   status=PASS
   if [ "$DRY_RUN" = 1 ]; then
-    run "$EXAMPLE/android" ./gradlew "${GRADLE_ARGS[@]+"${GRADLE_ARGS[@]}"}" :dovo_render:connectedDebugAndroidTest \
+    run "$EXAMPLE/android" ./gradlew "${GRADLE_ARGS[@]+"${GRADLE_ARGS[@]}"}" :dovo_media_engine:connectedDebugAndroidTest \
       "-Pandroid.testInstrumentationRunnerArguments.package=$pkgs"
     tests="-" failures="-" status=DRY
   else
@@ -228,7 +228,7 @@ for b in "${BATCHES[@]}"; do
       status=PASS
       emulator_ensure || true
       rm -rf "$RESULTS_SRC"
-      if ! run "$EXAMPLE/android" ./gradlew "${GRADLE_ARGS[@]+"${GRADLE_ARGS[@]}"}" :dovo_render:connectedDebugAndroidTest \
+      if ! run "$EXAMPLE/android" ./gradlew "${GRADLE_ARGS[@]+"${GRADLE_ARGS[@]}"}" :dovo_media_engine:connectedDebugAndroidTest \
         "-Pandroid.testInstrumentationRunnerArguments.package=$pkgs"; then
         status=FAIL
       fi

@@ -130,7 +130,7 @@ object Check {
      * INT-07 / M-19: the localized notification texts with every blank or over-256-char string
      * replaced by its English default (never fails: the texts are cosmetic, ExportNotificationTexts).
      */
-    fun notificationTexts(t: ExportNotificationTextsMsg): ExportNotificationTextsMsg = ExportNotificationTexts.withFallbacks(t)
+    fun notificationTexts(t: ExportNotificationTextsMsg): ExportNotificationTextsMsg = ExportNotificationTexts.withFallbacks(t.toEngine()).toMsg()
 
     /** A free-text title (notification text): at most 1024 chars. */
     fun title(name: String, value: String) {
