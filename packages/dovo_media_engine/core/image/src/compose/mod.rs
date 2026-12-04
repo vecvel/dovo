@@ -362,6 +362,13 @@ pub fn composite(dst: &mut Picture, src: &PictureRef<'_>, x: isize, y: isize, ma
     let src_plane = crate::raster::packed(src)?;
     let opacity = paint.opacity.clamp(0.0, 1.0);
     let sx0 = (x0 as isize - x) as usize;
+    if let (Some(kernel), crate::raster::Packed::U8(p)) = (Over8::of(&si, &di, mask, paint), src_plane) {
+        return each_row(dst, (y0, y1), |yy, row| {
+            let RowMut::U8(row) = row else { return };
+            let s = &p.row((yy as isize - y) as usize)[sx0 * 4..][..(x1 - x0) * 4];
+            crate::kernels::over8(s, kernel.src_pre, &mut row[x0 * di.channels..], di.channels, kernel.dst_pre, opacity);
+        });
+    }
     each_row(dst, (y0, y1), |yy, mut row| {
         let sy = (yy as isize - y) as usize;
         let mut s = vec![[0f32; 4]; x1 - x0];
@@ -375,6 +382,21 @@ pub fn composite(dst: &mut Picture, src: &PictureRef<'_>, x: isize, y: isize, ma
         let cover = mask.map(|m| (x0..x1).map(|xx| m.at(xx as isize, yy as isize) as f32 / 255.0).collect::<Vec<_>>());
         put_row(&di, &mut row, x0, Source::Row(&s), cover.as_deref(), paint);
     })
+}
+
+/// The SIMD kernel's case: 8-bit RGB(A) with alpha over 8-bit RGB or RGBA in the same colour
+/// order, plain source-over without a mask.
+struct Over8 {
+    src_pre: bool,
+    dst_pre: bool,
+}
+
+impl Over8 {
+    fn of(si: &Io, di: &Io, mask: Option<&Mask>, paint: Paint) -> Option<Over8> {
+        let plain = mask.is_none() && paint.blend == Blend::Normal && paint.operator == Operator::SourceOver;
+        let shapes = si.channels == 4 && si.alpha == Some(3) && (di.channels == 3 || di.alpha == Some(3)) && si.order == di.order;
+        (plain && shapes && si.max == 255.0 && di.max == 255.0).then_some(Over8 { src_pre: si.premultiplied, dst_pre: di.premultiplied })
+    }
 }
 
 /// Paints `colour` through `mask`'s coverage onto `dst`.
@@ -666,6 +688,51 @@ mod tests {
                 for c in 0..4 {
                     assert!((have[c] - want[c]).abs() * 65535.0 <= 1.5, "({x}, {y}) channel {c}: {} against {}", have[c] * 65535.0, want[c] * 65535.0);
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn simd_source_over_twin() {
+        // Every case the kernel takes, against the scalar path, at lengths around its 16 pixels.
+        for (dst_layout, src_pre, dst_pre) in [
+            (Layout::Rgba, false, false),
+            (Layout::Rgba, true, false),
+            (Layout::Rgba, false, true),
+            (Layout::Rgba, true, true),
+            (Layout::Rgb, false, false),
+            (Layout::Rgb, true, false),
+        ] {
+            for (n, opacity) in [(1, 1.0), (15, 0.37), (16, 1.0), (17, 0.5), (1000, 1.0), (4099, 0.81)] {
+                let alpha = |pre: bool| if pre { Alpha::Premultiplied } else { Alpha::Straight };
+                let mut sf = Format::new(Layout::Rgba, 8);
+                sf.alpha = alpha(src_pre);
+                let mut df = Format::new(dst_layout, 8);
+                if dst_layout == Layout::Rgba {
+                    df.alpha = alpha(dst_pre);
+                }
+                // Premultiplied colour no more than alpha.
+                let legal = |d: Vec<u8>, pre: bool, ch: usize| -> Vec<u8> {
+                    if !pre || ch == 3 {
+                        return d;
+                    }
+                    d.as_chunks::<4>().0.iter().flat_map(|p| [p[0].min(p[3]), p[1].min(p[3]), p[2].min(p[3]), p[3]]).collect()
+                };
+                let ch = dst_layout.channels();
+                let src = Picture::from_u8(n, 1, sf, legal(noise(n * 4, n as u32 + 1), src_pre, 4)).unwrap();
+                let base = legal(noise(n * ch, n as u32 * 3 + 7), dst_pre, ch);
+                let mut got = Picture::from_u8(n, 1, df, base.clone()).unwrap();
+                composite(&mut got, &src.view(), 0, 0, None, Paint { opacity, ..Paint::default() }).unwrap();
+                let (si, di) = (Io::of(&src.view()).unwrap(), Io::of(&got.view()).unwrap());
+                assert!(Over8::of(&si, &di, None, Paint::default()).is_some());
+                let mut s = vec![[0f32; 4]; n];
+                load_row(&si, src.plane_u8(0).unwrap().row(0), &mut s);
+                if opacity < 1.0 {
+                    s.iter_mut().for_each(|v| *v = v.map(|c| c * opacity));
+                }
+                let mut want = base;
+                put_row(&di, &mut RowMut::U8(&mut want), 0, Source::Row(&s), None, Paint::default());
+                assert_eq!(got.plane_u8(0).unwrap().row(0), &want[..], "{dst_layout:?} {src_pre} {dst_pre} {n}");
             }
         }
     }
