@@ -1,0 +1,8 @@
+name: dovo_video
+dependencies:
+  flutter:
+    sdk: flutter
+  dovo_ai_providers:
+    path: ../dovo_ai_providers
+  dovo_ai_studio:
+    path: ../dovo_ai_studio

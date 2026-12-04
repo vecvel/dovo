@@ -1,0 +1,13 @@
+name: dovo_video
+dependencies:
+  flutter:
+    sdk: flutter
+  dovo_editor_engine:
+    path: ../dovo_editor_engine
+  dovo_render:
+    path: ../dovo_render
+dev_dependencies:
+  go_router: ^14.0.0
+dependency_overrides:
+  dovo_playback:
+    path: ../dovo_playback

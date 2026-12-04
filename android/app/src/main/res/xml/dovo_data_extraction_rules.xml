@@ -9,7 +9,7 @@
   selectively, and going over the 25 MB Auto Backup quota would fail the WHOLE app backup
   (player library and profile included). Persisted URI grants and managed copies do not survive a
   restore anyway. Everything else (the player's data) stays included. Verified with the bmgr
-  procedure in packages/dovo_editor_core/test/store/gc/README.md (V-A7, QA-10).
+  procedure in packages/dovo_video/test/core/store/gc/README.md (V-A7, QA-10).
 -->
 <data-extraction-rules>
     <cloud-backup>

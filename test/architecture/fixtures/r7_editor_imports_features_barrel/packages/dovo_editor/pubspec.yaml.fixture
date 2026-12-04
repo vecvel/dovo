@@ -1,4 +1,0 @@
-name: dovo_editor
-dependencies:
-  dovo_features:
-    path: ../dovo_features

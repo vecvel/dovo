@@ -5,7 +5,7 @@
 // accepted items, the temp copies under work/drops/<uuid>/<name>, the logical position, the single
 // `drop` event, that unsupported-only sessions are refused, and that disabling removes the
 // interaction. Dart moving the copies out of work/drops after import is covered by
-// dovo_editor_core test/store/media/media_pool_service_test.dart ("external drop → managed copy
+// dovo_video test/core/store/media/media_pool_service_test.dart ("external drop → managed copy
 // moved out of work/drops").
 //
 // Manual checklist (QA-01): a cross-app drag from Files and from Photos onto the editor on the

@@ -2,7 +2,7 @@
 // (lib/wiring/projects_wiring.dart; DESIGN_SYSTEM §10.3 #3, §10.4).
 
 import 'package:dovo/wiring/projects_wiring.dart';
-import 'package:dovo_editor/dovo_editor.dart' show ProjectHealth, ProjectId, ProjectSummary;
+import 'package:dovo_video/editor.dart' show ProjectHealth, ProjectId, ProjectSummary;
 import 'package:dovo_features/dovo_features.dart' show HomeProject;
 import 'package:dovo_render/plan.dart' as plan show AspectRatio;
 import 'package:flutter_test/flutter_test.dart';

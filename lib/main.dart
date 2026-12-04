@@ -12,7 +12,7 @@ import 'package:flutter_riverpod/misc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dovo_data/data.dart';
-import 'package:dovo_editor/dovo_editor.dart';
+import 'package:dovo_video/editor.dart';
 import 'package:dovo_editor_engine/dovo_editor_engine.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_render/dovo_render.dart'
@@ -23,10 +23,9 @@ import 'package:dovo_ai/transcription.dart'
         DeviceResources,
         ModelDownloaderConfig,
         ModelStorePlatform,
-        TranscriptionService,
-        TranscriptionServiceImpl,
         WhisperDeviceModelStorePlatform,
         WhisperDeviceResources;
+import 'package:dovo_video/captions.dart' show TranscriptionService, TranscriptionServiceImpl;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:dovo_ai/speech.dart';
 import 'app.dart';

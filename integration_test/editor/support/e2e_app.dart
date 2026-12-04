@@ -25,7 +25,7 @@ import 'package:dovo/wiring/documents_wiring.dart' show installIncomingDocumentO
 import 'package:dovo/wiring/files_home_wiring.dart' show FilesHomeRuntime, filesHomeOverrides, openLibraryEntryWith;
 import 'package:dovo/wiring/player_wiring.dart' show createPlaybackEngine, playerOverrides;
 import 'package:dovo_data/data.dart';
-import 'package:dovo_editor/dovo_editor.dart';
+import 'package:dovo_video/editor.dart';
 import 'package:dovo_editor_engine/dovo_editor_engine.dart';
 import 'package:dovo_editor_engine/src/mobile_media_access.dart' show MobileMediaAccess;
 import 'package:dovo_features/dovo_features.dart';

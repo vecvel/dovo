@@ -1,0 +1,10 @@
+name: dovo_video
+dependencies:
+  flutter:
+    sdk: flutter
+  dovo_ai_studio:
+    path: ../dovo_ai_studio
+  dovo_secure_keys:
+    path: ../dovo_secure_keys
+  dovo_diarization:
+    path: ../dovo_diarization

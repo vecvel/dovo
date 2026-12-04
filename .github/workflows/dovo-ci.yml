@@ -19,7 +19,8 @@ name: Dovo CI
 on:
   pull_request:
     paths:
-      - 'packages/dovo_editor*/**'
+      - 'packages/dovo_editor_engine/**'
+      - 'packages/dovo_video/**'
       - 'packages/dovo_ai/**'
       - 'test/architecture/**'
       - 'scripts/ci/editor/**'
@@ -46,7 +47,8 @@ on:
     branches: [main]
     # Same list as pull_request above.
     paths:
-      - 'packages/dovo_editor*/**'
+      - 'packages/dovo_editor_engine/**'
+      - 'packages/dovo_video/**'
       - 'packages/dovo_ai/**'
       - 'test/architecture/**'
       - 'scripts/ci/editor/**'
@@ -130,9 +132,9 @@ jobs:
 
   dart-core-benchmark:
     name: dart-core-benchmark
-    # The core benchmark gate (CORE-35). benchmark/baseline.json is recorded on the dev Mac (Apple M2,
+    # The core benchmark gate (CORE-35). tool/core/benchmark/baseline.json is recorded on the dev Mac (Apple M2,
     # 8 cores); no CI runner matches it, so run.dart scales the baseline by a per-row-kind host factor
-    # measured in the same run (benchmark/src/calibration.dart). The absolute ARCH §18.2 budgets are
+    # measured in the same run (tool/core/benchmark/src/calibration.dart). The absolute ARCH §18.2 budgets are
     # device budgets, gated only with DV_PERF_STRICT=1 (dev Mac); CI gates regressions. ubuntu-latest because
     # its 4 vCPUs time steadily (p90/p50 1.03-1.25); the 3-vCPU macos-26 VM dart-core needs for its
     # JSON goldens is noisier (p90/p50 up to 1.7).
@@ -243,9 +245,9 @@ jobs:
               - 'packages/dovo_render/lib/src/color/**'
               - 'packages/dovo_render/lib/src/beauty/**'
               - 'packages/dovo_render/test/photo/**'
-              - 'packages/dovo_editor_core/lib/src/plan/**'
-              - 'packages/dovo_editor_core/lib/src/ops/**'
-              - 'packages/dovo_editor_core/test/**'
+              - 'packages/dovo_video/lib/src/core/plan/**'
+              - 'packages/dovo_video/lib/src/core/ops/**'
+              - 'packages/dovo_video/test/core/**'
               - 'scripts/ci/v12/library.sh'
               - '.github/workflows/dovo-ci.yml'
             v12_flutter:
@@ -254,9 +256,9 @@ jobs:
               - 'packages/dovo_photo/**'
               - 'packages/dovo_features/**'
               - 'packages/dovo_ui_kit/**'
-              - 'packages/dovo_editor/lib/src/app/flags_v12.dart'
-              - 'packages/dovo_editor/lib/src/editor/contracts/**'
-              - 'packages/dovo_editor/lib/src/editor/wiring/**'
+              - 'packages/dovo_video/lib/src/app/flags_v12.dart'
+              - 'packages/dovo_video/lib/src/editor/contracts/**'
+              - 'packages/dovo_video/lib/src/editor/wiring/**'
               - 'test/architecture/**'
               - 'test/v12/**'
               - 'docs/v1.2/ARCHITECTURE.md'

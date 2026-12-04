@@ -382,8 +382,7 @@ dovo/
 │   ├── dovo_platform/            Window, orientation and wakelock bridges
 │   ├── dovo_features/            Player, library, queue and settings screens
 │   ├── dovo_documents/           Document viewers, PDF tools and the PDFKit / PdfRenderer plugin
-│   ├── dovo_editor/              Editor UI: projects, timeline, preview, panels, export
-│   ├── dovo_editor_core/         Pure Dart editing model, commands, history, RenderPlan, storage
+│   ├── dovo_video/               Video editor: projects, timeline, preview, panels, export, captions; pure Dart core
 │   ├── dovo_render/              Render contract: engine interface, fake engine, reference renderer, fonts
 │   ├── dovo_editor_engine/       Native engines: Swift + Metal (iOS), Kotlin + Media3 (Android)
 │   ├── dovo_library/             Files & Media Home: library, native bridges, link downloads, search

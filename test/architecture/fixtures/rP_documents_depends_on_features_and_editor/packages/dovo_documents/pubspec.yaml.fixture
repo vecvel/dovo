@@ -12,8 +12,8 @@ dependencies:
   dovo_ui_kit:
     path: ../dovo_ui_kit
 dev_dependencies:
-  dovo_editor:
-    path: ../dovo_editor
+  dovo_video:
+    path: ../dovo_video
   flutter_test:
     sdk: flutter
   pigeon: ^29.0.0

@@ -4,7 +4,7 @@
 //
 // The curated content-font set (ARCH §17.8, D-30): stable ids (stored in projects as
 // `TextStyleSpec.fontFamily` / subtitle styles), family names, which styles each family has, and
-// where its files and OFL text live in this package. The editor's FontCatalog (dovo_editor,
+// where its files and OFL text live in this package. The editor's FontCatalog (dovo_video,
 // UX-30) builds on this list; [bundledContentFontIds] says which families are in the bundle.
 //
 // AIS-22 (D-60): [notoFontFamilies] are the bundled Noto script families (files in noto/<dir>/,
@@ -89,7 +89,7 @@ final class ContentFontFamily {
   /// Whether this is one of the Noto script families of D-60.
   bool get isNoto => folder == 'noto';
 
-  /// The scripts the bundled files support (`FontScript` names of dovo_editor_core, from the
+  /// The scripts the bundled files support (`FontScript` names of the dovo_video core, from the
   /// generated table); empty when the family is not bundled.
   List<String> get scripts => bundledFontScripts[id] ?? const [];
 

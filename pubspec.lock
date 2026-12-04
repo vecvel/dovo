@@ -110,20 +110,6 @@ packages:
       relative: true
     source: path
     version: "1.2.0"
-  dovo_editor:
-    dependency: "direct main"
-    description:
-      path: "packages/dovo_editor"
-      relative: true
-    source: path
-    version: "1.1.0"
-  dovo_editor_core:
-    dependency: "direct dev"
-    description:
-      path: "packages/dovo_editor_core"
-      relative: true
-    source: path
-    version: "1.1.0"
   dovo_editor_engine:
     dependency: "direct main"
     description:
@@ -187,6 +173,13 @@ packages:
       relative: true
     source: path
     version: "1.0.0"
+  dovo_video:
+    dependency: "direct main"
+    description:
+      path: "packages/dovo_video"
+      relative: true
+    source: path
+    version: "1.1.0"
   fake_async:
     dependency: transitive
     description:

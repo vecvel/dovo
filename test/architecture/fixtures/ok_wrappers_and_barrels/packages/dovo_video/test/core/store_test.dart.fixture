@@ -1,0 +1,6 @@
+import 'dart:io';
+
+import 'package:test/test.dart';
+import 'package:dovo_video/core/model.dart';
+
+void main() => test('tests may use dart:io', () => expect(Directory.systemTemp, isNotNull));

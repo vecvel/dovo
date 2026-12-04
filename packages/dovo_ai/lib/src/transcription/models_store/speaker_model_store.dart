@@ -25,7 +25,7 @@ import '../catalog/speaker_model_catalog.dart';
 import '../catalog/speech_model_catalog.dart';
 import '../contracts/consent.dart';
 import '../contracts/failures.dart';
-import '../contracts/transcription_service.dart';
+import '../contracts/speech_models.dart';
 import 'model_downloader.dart';
 import 'model_file_checks.dart';
 import 'model_manifest.dart';

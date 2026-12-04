@@ -1,7 +1,7 @@
 // OWNER: IOS-08
 //
 // The frame grid of ARCH §5 (CORE-02 `FrameRate`) and the platform-time rule D-35, mirrored for
-// the iOS engine. Shared vectors: packages/dovo_editor_core/test/fixtures/vectors/frame_grid.json
+// the iOS engine. Shared vectors: packages/dovo_video/test/core/fixtures/vectors/frame_grid.json
 // (RunnerTests/Composition/FrameGridVectorTests.swift).
 //
 // - Plan and model times are integer µs; frame k of an integer rate starts at

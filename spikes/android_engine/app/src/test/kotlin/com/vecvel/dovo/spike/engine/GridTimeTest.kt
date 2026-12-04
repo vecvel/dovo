@@ -10,8 +10,8 @@ class GridTimeTest {
     private fun vectors(): JSONObject {
         // Unit tests run with the module directory as working directory.
         val candidates = listOf(
-            "../../../packages/dovo_editor_core/test/fixtures/vectors/frame_grid.json",
-            "../../packages/dovo_editor_core/test/fixtures/vectors/frame_grid.json",
+            "../../../packages/dovo_video/test/core/fixtures/vectors/frame_grid.json",
+            "../../packages/dovo_video/test/core/fixtures/vectors/frame_grid.json",
         )
         val file = candidates.map(::File).first { it.exists() }
         return JSONObject(file.readText())

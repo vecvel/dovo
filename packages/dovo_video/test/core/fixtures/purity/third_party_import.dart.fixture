@@ -1,0 +1,2 @@
+// Negative fixture: core lib/ code imports only meta, collection, crypto, path and characters.
+import 'package:riverpod/riverpod.dart';

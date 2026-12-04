@@ -464,7 +464,7 @@ driver kept running beside the new one on the same emulator; the numbers above a
 
 #### 7.4 Persistence and the D-3 backup rules (`bmgr`)
 
-Procedure of `packages/dovo_editor_core/test/store/gc/README.md` (V-A7) with the **release** APK
+Procedure of `packages/dovo_video/test/core/store/gc/README.md` (V-A7) with the **release** APK
 of §Release candidate, after the smoke had imported a photo, a video and a PDF (1.73 MB in
 `files/library/files/`): `adb root`, `bmgr enable true`, transport
 `com.android.localtransport/.LocalTransport`, `bmgr backupnow com.vecvel.dovo`, the full-backup
