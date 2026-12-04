@@ -32,6 +32,10 @@ codec. This is its own cargo workspace: the core's stable `cargo build` /
 - `image_tiff`: each input is a file; up to 8 pages are read, the main page also in bands (which
   must match); small undamaged pages are written back (one or two pages, the compression and
   predictor the input's last byte picks) and must read back the same, the ICC profile kept.
+- `image_webp`: each input is a file, read whole, in bands and frame by frame (up to 48 frames,
+  the same limits); the bands must be the whole picture's rows with the same damage, every canvas
+  must hold the rows its format says and frames' end times must add up. An undamaged file's still
+  must be its first frame (the same colours) with the same metadata.
 - `image_metadata`: the first byte picks EXIF, XMP, ICC or all three; stripping the location must
   leave no GPS directory and keep the orientation, and setting the orientation must stick.
 - `compress_inflate`: the first byte picks the framing (raw or zlib) and an output limit; the

@@ -6,7 +6,7 @@ use dovo_base::pixels::{Format, Limits, Picture, PictureRef};
 
 use super::{DEFLATE, DEFLATE_OLD, Info, JPEG, LZW, MIN_IS_BLACK, MIN_IS_WHITE, Mapping, NONE, Order, PACKBITS, Page, RGB, SEPARATED, Storage, YCBCR, lzw};
 use crate::formats::jpeg::{self, ColourModel};
-use crate::formats::{Error, Flow, check_size, fax};
+use crate::formats::{Error, Flow, PARALLEL_PIXELS, check_size, fax};
 
 /// The stored bytes of one chunk of `cw` by `ch` pixels (one plane when `planar`).
 pub(super) fn chunk_bytes(p: &Page, mapping: &Mapping, planar: bool, cw: u32, ch: u32) -> Option<u64> {
@@ -329,9 +329,6 @@ struct Work {
     /// What a fax page's chunks carry from one to the next (such pages decode in order).
     fax: fax::Carry,
 }
-
-/// Pages from this many pixels on are decoded on all cores, a strip or row of tiles each.
-const PARALLEL_PIXELS: usize = 1 << 20;
 
 impl<'a> Decoder<'a> {
     pub fn new(data: &'a [u8], info: &'a Info, page: &'a Page, limits: &'a Limits) -> Result<Decoder<'a>, Error> {

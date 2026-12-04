@@ -13,6 +13,9 @@
 //!   bands (an undamaged page's bands are its rows). Small undamaged pages are written back (the
 //!   compression and predictor the input picks, as one file of one or two pages) and must read back
 //!   with the same samples.
+//! - `image_webp`: each input is a file, read whole, in bands (the whole picture's rows, damaged
+//!   or not) and frame by frame (up to 48 frames); an undamaged file's still is its first frame
+//!   (the same colours) with the same metadata.
 //! - `image_metadata`: the first byte picks EXIF, XMP or ICC; the rest is the block. Stripping the
 //!   location must leave none and keep the orientation.
 //! - `compress_inflate`: the first byte picks the framing and the output limit; the rest is the
@@ -23,7 +26,7 @@
 use dovo_base::compress::deflate::{self, Deflater};
 use dovo_base::compress::inflate::{self, Framing, Inflater};
 use dovo_base::pixels::{Layout, Limits, Picture, PictureRef};
-use dovo_image::formats::{Band, Decoded, Error, Flow, bmp, detect, gif, ico, jpeg, png, tiff};
+use dovo_image::formats::{Band, Decoded, Error, Flow, bmp, detect, gif, ico, jpeg, png, tiff, webp};
 use dovo_image::metadata::{Keep, Metadata, Orientation, exif, icc, xmp};
 
 /// The image targets.
@@ -35,6 +38,7 @@ pub const IMAGE_TARGETS: &[&str] = &[
     "image_bmp",
     "image_ico",
     "image_tiff",
+    "image_webp",
     "image_metadata",
     "compress_inflate",
     "compress_deflate",
@@ -60,6 +64,7 @@ pub fn fuzz_image(name: &str, data: &[u8]) {
         "image_bmp" => fuzz_bmp(data),
         "image_ico" => fuzz_ico(data),
         "image_tiff" => fuzz_tiff(data),
+        "image_webp" => fuzz_webp(data),
         "image_metadata" => fuzz_metadata(data),
         "compress_inflate" => fuzz_inflate(data),
         "compress_deflate" => fuzz_deflate(data),
@@ -231,6 +236,44 @@ fn fuzz_tiff(data: &[u8]) {
         assert!(back.damage.is_none(), "our own file reads back undamaged");
         assert_eq!(&back.picture, p, "TIFF round trip");
         assert_eq!(back.metadata.icc, d.metadata.icc, "profile kept");
+    }
+}
+
+fn fuzz_webp(data: &[u8]) {
+    let whole = webp::read(data, &LIMITS);
+    if let Ok(d) = &whole {
+        check_decoded(d);
+    }
+    // Bands are the whole picture's rows, damaged or not, with the same damage.
+    let bands = read_bands(|f| webp::read_bands(data, &LIMITS, BAND_ROWS, f));
+    if let (Ok(d), Some((bands, damage))) = (&whole, &bands) {
+        assert_eq!(&d.damage, damage, "bands and whole agree on damage");
+        let mut y = 0;
+        for b in bands {
+            assert_eq!(&d.picture.tile(0, y, d.picture.width, b.height).expect("bands inside the picture").to_picture(), b, "band at row {y}");
+            y += b.height;
+        }
+        assert_eq!(y, d.picture.height, "bands cover the picture");
+    }
+    let mut frames = 0;
+    let mut first = None;
+    let framed = webp::read_frames(data, &LIMITS, |f| {
+        check_picture(&f.canvas);
+        assert!(f.end_ms >= f.info.duration_ms as u64, "end times add up");
+        if frames == 0 {
+            first = Some(rgba(&f.canvas));
+        }
+        frames += 1;
+        if frames < FRAMES { Flow::Continue } else { Flow::Stop }
+    });
+    // The still of an undamaged file is its first frame: the same colours (a still without alpha
+    // reads as RGB) and metadata.
+    if let (Ok(d), Ok((info, None)), Some(first)) = (&whole, &framed, &first)
+        && d.damage.is_none()
+    {
+        let still = rgba(&d.picture.view());
+        assert!(still.iter().zip(first).all(|(a, b)| a[..3] == b[..3]) && still.len() == first.len(), "still and first frame");
+        assert_eq!(d.metadata, info.metadata, "still and frame metadata");
     }
 }
 
@@ -432,6 +475,7 @@ mod tests {
                     "image_bmp" => super::bmp::read(&data, &limits),
                     "image_ico" => super::ico::read(&data, &limits),
                     "image_tiff" => super::tiff::read(&data, &limits),
+                    "image_webp" => super::webp::read(&data, &limits),
                     _ => continue,
                 };
                 assert!(read.as_ref().is_ok_and(|d| d.damage.is_none()), "{} damaged: {:?}", path.display(), read.map(|d| d.damage));

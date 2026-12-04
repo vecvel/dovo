@@ -293,6 +293,14 @@ doc = false
 bench = false
 
 [[bin]]
+name = "image_webp"
+path = "fuzz_targets/image_webp.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "kernel_audio"
 path = "fuzz_targets/kernel_audio.rs"
 required-features = ["libfuzzer-sys"]

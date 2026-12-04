@@ -8,7 +8,7 @@ use dovo_base::compress::deflate::deflate_zlib;
 use dovo_base::pixels::{Alpha, Layout, PictureRef};
 
 use super::lzw;
-use crate::formats::Error;
+use crate::formats::{Error, PARALLEL_PIXELS};
 use crate::metadata::exif::{self, TiffTag};
 use crate::metadata::{Keep, Metadata, Orientation};
 
@@ -41,9 +41,6 @@ impl Default for Options {
 const STRIP_BYTES: usize = 64 * 1024;
 /// Deflate effort.
 const LEVEL: u8 = 6;
-/// Pages from this many pixels on are compressed on all cores, a strip each.
-const PARALLEL_PIXELS: usize = 1 << 20;
-
 struct Out {
     b: Vec<u8>,
     be: bool,
