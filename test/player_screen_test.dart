@@ -208,8 +208,19 @@ PlayerSnapshot _stressSnapshot() => const PlayerSnapshot(
       abLoop: AbLoop(a: Duration(minutes: 10), b: Duration(minutes: 20)),
     );
 
+/// Each optional bar control, and its stand-in in the ⋯ sheet: exactly one of the two shows.
+final List<(String, Finder, Finder)> _barControls = [
+  ('Next', find.tooltip('Next'), find.byKey(const ValueKey('player-sheet-next'))),
+  ('Previous', find.tooltip('Previous'), find.byKey(const ValueKey('player-sheet-previous'))),
+  ('Audio & Subtitles', find.tooltip('Audio & Subtitles'), find.byKey(const ValueKey('player-sheet-subtitles'))),
+  ('Speed', find.tooltip('Playback speed ([ / ])'), find.byKey(const ValueKey('player-sheet-speed'))),
+  ('Queue', find.tooltip('Queue (P)'), find.byKey(const ValueKey('player-sheet-queue'))),
+  ('Settings', find.tooltip('Settings'), find.byKey(const ValueKey('player-sheet-settings'))),
+  ('Volume', find.byType(DovoVolumeSlider), find.byKey(const ValueKey('player-sheet-volume'))),
+];
+
 Future<void> _openSettingsCategories(WidgetTester tester, _Surface surface) async {
-  const categories = ['Video', 'Color', 'Audio & Equalizer', 'Subtitles', 'Playback', 'Keyboard Shortcuts'];
+  const categories = ['Video', 'Color', 'Audio & Equalizer', 'Subtitles', 'Keyboard Shortcuts'];
   for (final category in categories) {
     final tile = _inPanel(DovoPlayerOptionsPanel, find.text(category));
     await tester.ensureVisible(tile);
@@ -250,19 +261,20 @@ Future<void> _runFullFlow(WidgetTester tester, _Surface surface, double textScal
   expect(find.byType(DovoControlsOverlay), findsOneWidget);
   expect(find.byIcon(DovoIcons.play), findsWidgets);
 
+  // ⋯ is always on the bar, and every bar control is in exactly one place: on the bar, or in it.
   final more = find.byIcon(DovoIcons.more);
-  if (more.evaluate().isNotEmpty) {
-    await tester.tap(more);
-    await _settle(tester);
-    expect(find.text('Options'), findsOneWidget);
-    expect(find.text('Volume'), findsOneWidget);
-    expect(find.text('Next'), findsOneWidget);
-    await tester.tap(find.tooltip('Close').last);
-    await _settle(tester);
-    expect(find.text('Volume'), findsNothing);
-  } else {
-    expect(find.byType(DovoVolumeSlider), findsOneWidget);
+  expect(more, findsOneWidget);
+  final onBar = {for (final (name, bar, _) in _barControls) name: bar.evaluate().isNotEmpty};
+  await tester.tap(more);
+  await _settle(tester);
+  expect(find.text('Options'), findsOneWidget);
+  for (final (name, bar, sheet) in _barControls) {
+    expect(sheet, onBar[name]! ? findsNothing : findsOneWidget, reason: '$name: on the bar ${onBar[name]}');
+    expect(bar, onBar[name]! ? findsOneWidget : findsNothing, reason: '$name stays where it was');
   }
+  await tester.tap(find.tooltip('Close').last);
+  await _settle(tester);
+  expect(find.text('Options'), findsNothing);
 
   final settingsButton = find.byIcon(DovoIcons.settings);
   if (settingsButton.evaluate().isNotEmpty) {
@@ -353,7 +365,7 @@ void main() {
     }
   }
 
-  testWidgets('wide layout keeps the volume slider, fullscreen and every control inline', (tester) async {
+  testWidgets('wide layout keeps the volume slider, fullscreen and every bar control inline; ⋯ has the rest', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     try {
       final harness = await _pumpPlayer(tester, const _Surface('wide', Size(1280, 800)), 1.0);
@@ -361,13 +373,173 @@ void main() {
       await _settle(tester);
       expect(find.byType(DovoVolumeSlider), findsOneWidget);
       expect(find.byIcon(DovoIcons.fullscreen), findsOneWidget);
-      expect(find.byIcon(DovoIcons.more), findsNothing);
       expect(find.byIcon(DovoIcons.skipNext), findsOneWidget);
       expect(find.byIcon(DovoIcons.orientation), findsNothing);
+      for (final tooltip in ['Audio & Subtitles', 'Playback speed ([ / ])', 'Queue (P)', 'Settings']) {
+        expect(find.tooltip(tooltip), findsOneWidget, reason: tooltip);
+      }
+      // The loop, the sleep timer and the frame tools have no bar button: ⋯ stays for them.
+      await tester.tap(find.byIcon(DovoIcons.more));
+      await _settle(tester);
+      expect(find.byKey(const ValueKey('player-sheet-loop')), findsOneWidget);
+      expect(find.byKey(const ValueKey('player-sheet-sleep')), findsOneWidget);
+      for (final key in ['volume', 'speed', 'subtitles', 'load-subtitles', 'audio-track', 'queue', 'settings', 'next']) {
+        expect(find.byKey(ValueKey('player-sheet-$key')), findsNothing, reason: '$key is on the bar');
+      }
       await harness.engine.dispose();
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
+  });
+
+  testWidgets('a phone in portrait moves the bar controls into ⋯, the narrowest one Audio & Subtitles too', (tester) async {
+    // 402 pt (the test font's wide digits): Audio & Subtitles fits beside the time; Speed, Queue,
+    // Settings and the volume are in ⋯.
+    final harness = await _pumpPlayer(tester, _touchSurfaces[3], 1.0);
+    final container = _container(tester);
+    container.read(playerControllerProvider.notifier).toggleFullscreen();
+    harness.engine.open(MediaSource.file('/videos/a.mkv', title: 'a.mkv'));
+    await _settle(tester);
+    harness.engine.emitMockSnapshot(const PlayerSnapshot(
+      status: PlaybackStatus.paused,
+      duration: Duration(minutes: 3),
+      tracks: TrackSelection(
+        audioTracks: [
+          MediaTrack(id: '1', type: TrackType.audio, language: 'eng'),
+          MediaTrack(id: '2', type: TrackType.audio, language: 'jpn'),
+        ],
+        subtitleTracks: [MediaTrack(id: '1', type: TrackType.subtitle, language: 'eng')],
+        selectedAudioTrackId: '1',
+      ),
+    ));
+    await _settle(tester);
+    expect(find.tooltip('Audio & Subtitles'), findsOneWidget);
+    for (final tooltip in ['Playback speed ([ / ])', 'Queue (P)', 'Settings']) {
+      expect(find.tooltip(tooltip), findsNothing, reason: tooltip);
+    }
+    await tester.tap(find.byIcon(DovoIcons.more));
+    await _settle(tester);
+    for (final key in ['volume', 'speed', 'queue', 'settings']) {
+      expect(find.byKey(ValueKey('player-sheet-$key')), findsOneWidget, reason: key);
+    }
+    for (final key in ['subtitles', 'load-subtitles', 'audio-track']) {
+      expect(find.byKey(ValueKey('player-sheet-$key')), findsNothing, reason: '$key: Audio & Subtitles is on the bar');
+    }
+    await tester.tap(find.tooltip('Close').last);
+    await _settle(tester);
+
+    // At 320 pt Audio & Subtitles goes too, the last of them: ⋯ then has its choices.
+    tester.view.physicalSize = const Size(320, 568);
+    await _settle(tester);
+    expect(find.tooltip('Audio & Subtitles'), findsNothing);
+    await tester.tap(find.byIcon(DovoIcons.more));
+    await _settle(tester);
+    for (final key in ['subtitles', 'load-subtitles', 'audio-track', 'speed', 'queue', 'settings']) {
+      expect(find.byKey(ValueKey('player-sheet-$key')), findsOneWidget, reason: key);
+    }
+    await harness.engine.dispose();
+  });
+
+  testWidgets('Audio & Subtitles is one menu, with Audio only for a second track; C and # switch without it',
+      (tester) async {
+    final harness = await _pumpPlayer(tester, _touchSurfaces[4], 1.0);
+    final container = _container(tester);
+    container.read(playerControllerProvider.notifier).toggleFullscreen();
+    harness.engine.open(MediaSource.file('/videos/a.mkv', title: 'a.mkv'));
+    await _settle(tester);
+    TrackSelection tracksOf(int audio) => TrackSelection(
+          audioTracks: [
+            for (var i = 1; i <= audio; i++) MediaTrack(id: '$i', type: TrackType.audio, title: 'Sound $i'),
+          ],
+          subtitleTracks: const [
+            MediaTrack(id: '1', type: TrackType.subtitle, title: 'Dialogue'),
+            MediaTrack(id: '2', type: TrackType.subtitle, title: 'Signs'),
+          ],
+          selectedAudioTrackId: '1',
+          selectedSubtitleTrackId: 'no',
+        );
+    Future<void> openMenu() async {
+      await tester.tap(find.tooltip('Audio & Subtitles'));
+      await _settle(tester, frames: 3);
+    }
+
+    harness.engine.emitMockSnapshot(PlayerSnapshot(
+      status: PlaybackStatus.paused,
+      duration: const Duration(minutes: 3),
+      tracks: tracksOf(1),
+    ));
+    await _settle(tester);
+    expect(find.tooltip('Subtitles (C)'), findsNothing, reason: 'one button for both');
+    expect(find.tooltip('Audio track (#)'), findsNothing);
+    final button = tester.widget<DovoIconButton>(
+      find.descendant(of: find.byKey(const ValueKey('player-audio-subtitles')), matching: find.byType(DovoIconButton)),
+    );
+    expect(button.icon, DovoIcons.audioSubtitles);
+    expect(tester.getSize(find.byKey(const ValueKey('player-audio-subtitles'))).width, greaterThanOrEqualTo(44));
+
+    await openMenu();
+    expect(find.text('Audio'), findsNothing, reason: 'a single audio track: nothing to pick');
+    expect(find.text('Sound 1'), findsNothing);
+    expect(find.text('Subtitles'), findsOneWidget);
+    expect(find.text('Off'), findsOneWidget);
+    expect(find.text('Load subtitle file…'), findsOneWidget);
+    await tester.tap(find.text('Signs'));
+    await _settle(tester);
+    expect(container.read(playerControllerProvider).tracks.selectedSubtitleTrackId, '2', reason: 'one tap picks');
+
+    harness.engine.emitMockSnapshot(PlayerSnapshot(
+      status: PlaybackStatus.paused,
+      duration: const Duration(minutes: 3),
+      tracks: tracksOf(2),
+    ));
+    await _settle(tester);
+    await openMenu();
+    final audioHeader = find.text('Audio');
+    final subtitlesHeader = find.text('Subtitles');
+    expect(audioHeader, findsOneWidget);
+    expect(tester.getRect(audioHeader).top, lessThan(tester.getRect(subtitlesHeader).top), reason: 'Audio comes first');
+    expect(find.text('Sound 1'), findsOneWidget);
+    await tester.tap(find.text('Sound 2'));
+    await _settle(tester);
+    expect(container.read(playerControllerProvider).tracks.selectedAudioTrackId, '2');
+    expect(find.text('Sound 1'), findsNothing, reason: 'the menu closed');
+
+    // The keys switch directly, without opening the menu.
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await _settle(tester, frames: 2);
+    expect(container.read(playerControllerProvider).tracks.selectedSubtitleTrackId, '1', reason: 'C: Off → Dialogue');
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await _settle(tester, frames: 2);
+    expect(container.read(playerControllerProvider).tracks.selectedSubtitleTrackId, '2', reason: 'C: Dialogue → Signs');
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit3, character: '#');
+    await _settle(tester, frames: 2);
+    expect(container.read(playerControllerProvider).tracks.selectedAudioTrackId, '1', reason: '#: Sound 2 → Sound 1');
+    expect(find.text('Load subtitle file…'), findsNothing, reason: 'no menu opened');
+    await harness.engine.dispose();
+  });
+
+  testWidgets('the bar drops Settings first, then Queue, Speed and Audio & Subtitles', (tester) async {
+    final harness = await _pumpPlayer(tester, const _Surface('wide', Size(874, 402)), 1.0);
+    _container(tester).read(playerControllerProvider.notifier).toggleFullscreen();
+    harness.engine.open(MediaSource.file('/videos/a.mkv', title: 'a.mkv'));
+    await _settle(tester);
+    const order = ['Audio & Subtitles', 'Playback speed ([ / ])', 'Queue (P)', 'Settings'];
+    List<bool> shown() => [for (final t in order) find.tooltip(t).evaluate().isNotEmpty];
+    final seen = <String>{};
+    for (var width = 874.0; width >= 240; width -= 6) {
+      tester.view.physicalSize = Size(width, 402);
+      await tester.pump();
+      await tester.pump();
+      final now = shown();
+      // Whatever is on the bar is a leading run of the order: a later one never stays when an
+      // earlier one has gone.
+      final firstGone = now.indexOf(false);
+      if (firstGone >= 0) expect(now.sublist(firstGone), everyElement(isFalse), reason: '$width pt: $now');
+      seen.add(now.toString());
+    }
+    expect(seen.length, greaterThanOrEqualTo(4), reason: 'the items leave one by one: $seen');
+    expect(tester.takeException(), isNull);
+    await harness.engine.dispose();
   });
 
   testWidgets('queue empty state offers Add videos', (tester) async {
@@ -649,16 +821,17 @@ void main() {
     await engine.dispose();
   });
 
-  testWidgets('the double-tap seek step is chosen in Playback settings and remembered', (tester) async {
-    // At 1.0x the phone bar has room for the settings button (larger text moves it into More).
+  testWidgets('the double-tap seek step is chosen on the Settings page and remembered', (tester) async {
     final harness = await _pumpPlayer(tester, _touchSurfaces[3], 1.0);
     harness.engine.open(MediaSource.file('/videos/a.mkv', title: 'a.mkv'));
     await _settle(tester);
-    await tester.tap(find.tooltip('Settings'));
-    await _settle(tester);
-    await tester.tap(_inPanel(DovoPlayerOptionsPanel, find.text('Playback')));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.comma);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await _settle(tester);
     expect(_inPanel(DovoPlayerOptionsPanel, find.text('Double-tap to seek')), findsOneWidget);
+    await tester.ensureVisible(_inPanel(DovoPlayerOptionsPanel, find.text('15s')));
+    await _settle(tester, frames: 2);
     await tester.tap(_inPanel(DovoPlayerOptionsPanel, find.text('15s')));
     await _settle(tester);
     final container = _container(tester);
@@ -993,9 +1166,9 @@ void main() {
       final harness = await pumpPlaying(tester, surface: _touchSurfaces[1], textScale: 1.35);
       await press(tester, LogicalKeyboardKey.comma, control: true);
       final panel = find.byType(DovoPlayerOptionsPanel);
-      await harness.engine.setSpeed(1.5);
+      await harness.engine.setAudioDelay(const Duration(milliseconds: 250));
       await _settle(tester, frames: 2);
-      expect(_inPanel(DovoPlayerOptionsPanel, find.textContaining('1.5x')), findsWidgets);
+      expect(_inPanel(DovoPlayerOptionsPanel, find.textContaining('+250 ms')), findsWidgets);
 
       final scroll = find.byKey(const ValueKey('player-settings-scroll'));
       await tester.tap(_inPanel(DovoPlayerOptionsPanel, find.text('Color')));

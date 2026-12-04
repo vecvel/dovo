@@ -32,7 +32,7 @@ import 'package:dovo_video/src/editor/toolbar/tool_rail.dart' show ToolRail;
 import 'package:dovo_video/src/editor/toolbar/tool_strip.dart' show ToolStrip;
 import 'package:dovo_video/core/model.dart';
 import 'package:dovo_video/core/ops.dart';
-import 'package:dovo_editor_engine/testing.dart';
+import 'package:dovo_render/testing.dart';
 import 'package:dovo_render/dovo_render.dart';
 import 'package:dovo_render/plan.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;

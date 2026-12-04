@@ -1,6 +1,7 @@
 # iOS release lanes. Run from the ios/ folder:  fastlane ios <lane>
 # Credentials are read from ios/fastlane/.env (git-ignored); see .env.example.
 
+require "fileutils"
 require "open3"
 
 default_platform(:ios)
@@ -67,7 +68,7 @@ platform :ios do
       sh("packages/dovo_ai/tool/speech/build_ios_xcframework.sh", "--if-missing")
       sh("flutter", "build", "ipa", "--release",
          "--export-options-plist=ios/ExportOptions.plist",
-         "--build-number=#{build_number}")
+         "--build-number=#{build_number}", *release_defines, *dart_symbol_args(build_number))
       # D-41: nothing in the app may need more than iOS 15.0 at load time.
       UI.user_error!("Release app not found at #{RELEASE_APP}") unless File.directory?(RELEASE_APP)
       sh("bash", "scripts/ci/editor/check_ios_min_os.sh", "--min", "15.0", RELEASE_APP)
@@ -82,6 +83,20 @@ platform :ios do
         .map(&:strip)
         .reject { |line| line.empty? || line.start_with?("#") }
         .map { |define| "--dart-define=#{define}" }
+  end
+
+  # The Dart code without its debug symbols and with obfuscated names (as scripts/build_phone.sh
+  # builds it). The symbols and the obfuscation map that decode its crash stacks are kept per
+  # build outside the repo, in $DOVO_SYMBOLS_DIR/ios-<label>-<commit> (default
+  # ~/Desktop/vecvel/dovo-symbols): `flutter symbolize -d <dir>/app.ios-arm64.symbols -i <stack>`.
+  def dart_symbol_args(label)
+    commit = `git -C "#{ROOT}" rev-parse --short HEAD`.strip
+    base = ENV["DOVO_SYMBOLS_DIR"] || File.join(Dir.home, "Desktop/vecvel/dovo-symbols")
+    dir = File.join(base, "ios-#{label}-#{commit}")
+    FileUtils.mkdir_p(dir)
+    UI.message("Dart symbols for this build: #{dir}")
+    ["--obfuscate", "--split-debug-info=#{dir}",
+     "--extra-gen-snapshot-options=--save-obfuscation-map=#{File.join(dir, "app.obfuscation.map.json")}"]
   end
 
   # Xcode signs with the App Store Connect key (cloud-managed certificate and profile), so a
@@ -102,7 +117,7 @@ platform :ios do
   lane :ci_check do
     Dir.chdir(ROOT) do
       prepare_native_parts
-      sh("flutter", "build", "ios", "--release", "--no-codesign", *release_defines)
+      sh("flutter", "build", "ios", "--release", "--no-codesign", *release_defines, *dart_symbol_args("check"))
       sh("bash", "scripts/ci/editor/check_ios_min_os.sh", "--min", "15.0", File.join(ROOT, "build/ios/iphoneos/Runner.app"))
     end
   end
@@ -113,7 +128,9 @@ platform :ios do
     archive = File.join(ROOT, "build/ios/archive/Runner.xcarchive")
     Dir.chdir(ROOT) do
       prepare_native_parts
-      sh("flutter", "build", "ios", "--release", "--no-codesign", "--build-number=#{build_number}", *release_defines)
+      # The archive below reuses these flags (flutter build writes them to Generated.xcconfig).
+      sh("flutter", "build", "ios", "--release", "--no-codesign", "--build-number=#{build_number}", *release_defines,
+         *dart_symbol_args(build_number))
       sh("xcodebuild", "-workspace", "ios/Runner.xcworkspace", "-scheme", "Runner", "-configuration", "Release",
          "-destination", "generic/platform=iOS", "-archivePath", archive, "archive", *xcode_signing_args)
       sh("xcodebuild", "-exportArchive", "-archivePath", archive, "-exportOptionsPlist", "ios/ExportOptions.plist",

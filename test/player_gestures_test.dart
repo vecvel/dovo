@@ -622,11 +622,30 @@ void main() {
     await h.engine.dispose();
   });
 
-  testWidgets('the subtitle sheet offers loading an external file', (tester) async {
+  testWidgets('loading a subtitle file is in the Audio & Subtitles menu, and in ⋯ only once the button has no room',
+      (tester) async {
     final h = await _pump(tester);
     await _open(tester, h);
+    final button = find.byKey(const ValueKey('player-audio-subtitles'));
+    expect(button, findsOneWidget, reason: 'one audio track and no subtitles: loading a file is still a choice');
+    await tester.tap(button);
+    await _settle(tester, frames: 3);
+    expect(find.text('Load subtitle file…'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await _settle(tester, frames: 3);
+    await _openSheet(tester);
+    expect(find.byKey(const ValueKey('player-sheet-load-subtitles')), findsNothing, reason: 'the bar has it');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await _settle(tester);
+
+    // A narrow portrait phone has no room for the button: the sheet takes its choices.
+    tester.view.physicalSize = const Size(320, 640);
+    await _settle(tester);
+    expect(button, findsNothing);
     await _openSheet(tester);
     expect(find.byKey(const ValueKey('player-sheet-load-subtitles')), findsOneWidget);
+    expect(find.byKey(const ValueKey('player-sheet-subtitles')), findsOneWidget);
+    expect(find.byKey(const ValueKey('player-sheet-audio-track')), findsNothing, reason: 'a single audio track');
     await h.engine.dispose();
   });
 
@@ -634,7 +653,7 @@ void main() {
     final h = await _pump(tester);
     await _open(tester, h);
     await _openSheet(tester);
-    expect(find.text('Volume'), findsOneWidget);
+    expect(find.text('Options'), findsOneWidget);
     Future<void> settingsShortcut() async {
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.comma);
@@ -643,7 +662,7 @@ void main() {
     }
 
     await settingsShortcut();
-    expect(find.text('Volume'), findsNothing);
+    expect(find.text('Options'), findsNothing);
     expect(find.byType(DovoPlayerOptionsPanel), findsOneWidget);
     expect(find.byType(DovoSheetHeader), findsOneWidget);
     await settingsShortcut();

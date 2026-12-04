@@ -64,12 +64,12 @@ if [ "${DV_PERF_STRICT:-}" = 1 ]; then export TEST_RUNNER_DV_PERF_STRICT=1; fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 CI_DIR="$ROOT/scripts/ci/editor"
-EXAMPLE="$ROOT/packages/dovo_editor_engine/example"
+EXAMPLE="$ROOT/packages/dovo_render/example"
 WHISPER_SCRIPT="$ROOT/packages/dovo_ai/tool/speech/build_ios_xcframework.sh"
 export LANG="${LANG:-en_US.UTF-8}"
 export LC_ALL="${LC_ALL:-en_US.UTF-8}"
 
-MEDIA="$ROOT/packages/dovo_editor_engine/test_fixtures/media"
+MEDIA="$ROOT/packages/dovo_render/test_fixtures/media"
 GOLDENS="$ROOT/packages/dovo_render/test_fixtures/images"
 SUITE_OUT="$EXAMPLE/build/dovo_ios_suites"
 E2E_HOST="$ROOT/integration_test/editor/tool/e2e_host.sh"
@@ -277,7 +277,7 @@ if [ "$DEVICE_BUILD" = true ]; then
 
   group "check_ios_min_os.sh (example app, engine pod, WhisperCore.xcframework)"
   declare -a CHECK=("$EXAMPLE/build/ios/iphoneos/Runner.app")
-  pod="$EXAMPLE/build/ios/Release-iphoneos/dovo_editor_engine/dovo_editor_engine.framework"
+  pod="$EXAMPLE/build/ios/Release-iphoneos/dovo_render/dovo_render.framework"
   if [ -e "$pod" ]; then CHECK+=("$pod"); fi
   while IFS= read -r xc; do
     [ -n "$xc" ] && CHECK+=("$xc")

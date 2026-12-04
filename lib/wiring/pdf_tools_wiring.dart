@@ -27,6 +27,7 @@ import 'package:dovo_library/native.dart'
 import 'package:dovo_documents/pdf.dart';
 import 'package:dovo_photo/viewer.dart' show PhotoViewerEntry;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoToast, DovoToastKind;
+import 'package:dovo_video/editor.dart' show contentFontReadyIdsProvider, contentFontStoreProvider;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
@@ -81,13 +82,41 @@ final signaturePhotoPickerProvider = Provider<SignaturePhotoPicker?>((ref) => nu
 /// The file picker of "New signature › Import" ("Browse Files"); the app root overrides it.
 final signatureFilePickerProvider = Provider<SignaturePhotoPicker?>((ref) => null);
 
-/// Typed signatures: script fonts under the SIL Open Font Licence that the app already bundles
-/// (dovo_render, `fonts/*/OFL.txt`); nothing is downloaded.
+/// Typed signatures: script fonts under the SIL Open Font Licence from the content-font catalog
+/// (dovo_render, `fonts/*/OFL.txt`). They download on demand like the editor's fonts
+/// ([pdfSignatureFontsProvider]).
 const List<SignatureFont> pdfSignatureFonts = [
   SignatureFont('Caveat', 'Caveat', package: 'dovo_render', weight: FontWeight.w500),
   SignatureFont('Pacifico', 'Pacifico', package: 'dovo_render'),
   SignatureFont('Playfair italic', 'Playfair Display', package: 'dovo_render', italic: true),
 ];
+
+/// The catalog id of each family of [pdfSignatureFonts].
+const Map<String, String> pdfSignatureFontIds = {'Caveat': 'caveat', 'Pacifico': 'pacifico', 'Playfair Display': 'playfair'};
+
+/// The [pdfSignatureFonts] that are on this device; asks the content-font store for the others, so
+/// they are offered once downloaded. With none ready (offline on first use, or no store) the sign
+/// sheet offers its italic default font.
+final pdfSignatureFontsProvider = Provider<List<SignatureFont>>((ref) {
+  final store = ref.watch(contentFontStoreProvider);
+  if (store == null) return const [];
+  final ready = ref.watch(contentFontReadyIdsProvider);
+  final missing = [
+    for (final f in pdfSignatureFonts)
+      if (!ready.contains(pdfSignatureFontIds[f.family])) pdfSignatureFontIds[f.family]!,
+  ];
+  if (missing.isNotEmpty) {
+    scheduleMicrotask(() {
+      for (final id in missing) {
+        unawaited(store.ensureReady(id));
+      }
+    });
+  }
+  return [
+    for (final f in pdfSignatureFonts)
+      if (ready.contains(pdfSignatureFontIds[f.family])) f,
+  ];
+});
 
 /// The page tools' environment: needs the engine, the library and its import queue.
 final pdfToolsEnvironmentProvider = Provider<PdfToolsEnvironment?>((ref) {
@@ -113,7 +142,7 @@ final pdfToolsEnvironmentProvider = Provider<PdfToolsEnvironment?>((ref) {
     },
     annotate: engine.annotate,
     signatures: ref.watch(signatureStoreProvider),
-    signatureFonts: pdfSignatureFonts,
+    signatureFonts: ref.watch(pdfSignatureFontsProvider),
     pickSignaturePhoto: ref.watch(signaturePhotoPickerProvider),
     pickSignatureFile: ref.watch(signatureFilePickerProvider),
     colors: ref.watch(pdfColorMemoryProvider),

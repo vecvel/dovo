@@ -36,8 +36,8 @@ Future<void> loadRichOverlayFonts() async {
   final arabic = File('../dovo_render/test_fixtures/fonts/NotoNaskhArabic-Regular.ttf');
   expect(arabic.existsSync(), isTrue, reason: 'the OFL Arabic test font is vendored with the engine API');
   await ui.loadFontFromList(arabic.readAsBytesSync(), fontFamily: arabicFamily);
-  final playfair = File('../dovo_render/fonts/playfairdisplay/PlayfairDisplay-VF.ttf');
-  expect(playfair.existsSync(), isTrue, reason: 'Playfair Display is bundled in dovo_render');
+  final playfair = File('../dovo_render/test_fixtures/fonts/catalog/fonts/playfairdisplay/PlayfairDisplay-VF.ttf');
+  expect(playfair.existsSync(), isTrue, reason: 'the test copy of the downloaded Playfair Display');
   await ui.loadFontFromList(playfair.readAsBytesSync(), fontFamily: playfairFamily);
   _rich = true;
 }

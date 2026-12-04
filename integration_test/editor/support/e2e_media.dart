@@ -41,7 +41,7 @@ abstract final class E2eMedia {
     final source = File('${E2eConfig.fixturesDir}/$name');
     if (!source.existsSync()) {
       throw StateError('Fixture $name is not staged in ${E2eConfig.fixturesDir}. Pass --dart-define=DV_E2E_FIXTURES=<abs path of '
-          'packages/dovo_editor_engine/test_fixtures/media> (iOS Simulator) or run tool/e2e_host.sh stage (Android).');
+          'packages/dovo_render/test_fixtures/media> (iOS Simulator) or run tool/e2e_host.sh stage (Android).');
     }
     target.parent.createSync(recursive: true);
     source.copySync(target.path);

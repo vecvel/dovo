@@ -11,6 +11,8 @@ import 'package:dovo_video/src/app/editor_prefs.dart';
 import 'package:dovo_video/src/app/strings/fonts_strings.dart';
 import 'package:dovo_video/src/app/strings/text_strings.dart';
 import 'package:dovo_video/src/editor/panels/font_picker.dart';
+import 'package:dovo_video/src/editor/text/content_font_store.dart' show contentFontReadyIdsProvider;
+import 'package:dovo_render/fonts.dart' show allContentFontFamilies;
 import 'package:dovo_video/src/editor/text/font_catalog.dart';
 import 'package:dovo_video/src/editor/text/font_import_flow.dart';
 import 'package:dovo_video/src/editor/text/font_library_controller.dart';
@@ -38,6 +40,7 @@ Future<PickerRig> pumpPicker(
   FontWorld? world,
   EditorPrefs? prefs,
   Future<void> Function(FontWorld world)? seed,
+  Set<String>? ready,
 }) async {
   final w = world ?? FontWorld();
   if (seed != null) await seed(w);
@@ -47,6 +50,8 @@ Future<PickerRig> pumpPicker(
     prefs: p,
     overrides: [
       ...w.overrides,
+      // Every catalog family as if downloaded (the download states have their own tests).
+      contentFontReadyIdsProvider.overrideWithValue(ready ?? {for (final f in allContentFontFamilies) f.id}),
       if (!withImport) fontImportEnvironmentProvider.overrideWithValue(null),
     ],
   );
@@ -97,7 +102,7 @@ Future<LibraryFont> seedBebas(FontWorld w) => w.seed('BebasNeue-Regular.ttf', di
 void main() {
   setUp(enableFontsV2);
 
-  test('selectionOf keeps imported ids and maps the rest to the bundled family', () {
+  test('selectionOf keeps imported and catalog ids (downloaded or not) and maps the rest to Figtree', () {
     final catalog = FontCatalog.instance;
     expect(FontPicker.selectionOf(catalog, 'usr_0123456789abcdef'), 'usr_0123456789abcdef');
     expect(FontPicker.selectionOf(catalog, 'lora'), 'lora');
@@ -224,7 +229,7 @@ void main() {
     final preview = tester.widget<Text>(find.byKey(FontPicker.previewKey('lora')));
     expect(preview.data, 'Hello world');
     expect(preview.style!.fontFamily, lora.packagedFamily);
-    expect(preview.style!.fontFamilyFallback, FontCatalog.instance.fallbackChain(), reason: 'scripts fall back like the engine');
+    expect(preview.style!.fontFamilyFallback, isNull, reason: 'other scripts fall back to the system fonts, like the engine');
     expect(find.descendant(of: find.byKey(FontPicker.rowKey('lora')), matching: find.textContaining(lora.family)), findsOneWidget);
     expect(find.descendant(of: find.byKey(FontPicker.rowKey('lora')), matching: find.byIcon(DovoIcons.check)), findsOneWidget);
     expectOwnerUiRules(tester);

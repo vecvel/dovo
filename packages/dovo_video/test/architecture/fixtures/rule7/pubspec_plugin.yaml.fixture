@@ -2,8 +2,8 @@ name: dovo_video
 dependencies:
   flutter:
     sdk: flutter
-  dovo_editor_engine:
-    path: ../dovo_editor_engine
+  dovo_photo:
+    path: ../dovo_photo
   dovo_render:
     path: ../dovo_render
   dovo_features:

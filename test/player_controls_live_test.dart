@@ -9,6 +9,7 @@ import 'package:dovo_player_mpv/dovo_player_mpv.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/player/player_options.dart' show playerSleepTimerProvider, SleepTimerKind;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -180,7 +181,7 @@ void main() {
     for (final paused in [false, true]) {
       final when = paused ? 'paused' : 'playing';
 
-      testWidgets('Video, Color and Playback controls reach the engine at once ($when)', (tester) async {
+      testWidgets('Video and Color controls reach the engine at once ($when)', (tester) async {
         final engine = await _pumpPlaying(tester, paused: paused);
         await _openSettings(tester);
 
@@ -209,18 +210,6 @@ void main() {
         await _tap(tester, _inSettings(find.text('Reset colors')));
         expect(engine.calls.last, 'adjust:0/0/0/0/0');
         expect(_container(tester).read(playerControllerProvider).adjust.brightness, 0);
-
-        engine.calls.clear();
-        await _category(tester, 'Playback');
-        await _slide(tester, 'Playback speed', 1.75);
-        expect(engine.calls, ['speed:1.75']);
-        expect(_container(tester).read(playerControllerProvider).speed, 1.75);
-        await _tap(tester, _inSettings(find.text('Set A')));
-        await _tap(tester, _inSettings(find.text('Set B')));
-        await _tap(tester, _inSettings(find.text('Clear')));
-        expect(engine.calls.where((c) => c.startsWith('ab:')), hasLength(3));
-        expect(engine.calls.last, 'ab:null-null');
-        expect(_container(tester).read(playerControllerProvider).abLoop, isNull);
         // Paused stays paused.
         expect(_container(tester).read(playerControllerProvider).isPlaying, !paused);
         await engine.dispose();
@@ -267,6 +256,43 @@ void main() {
         await engine.dispose();
       });
     }
+
+    testWidgets('Settings is for tuning: no subtitle track, speed or A-B loop (they are on the bar and in ⋯)',
+        (tester) async {
+      final engine = await _pumpPlaying(tester);
+      await _openSettings(tester);
+      expect(_inSettings(find.text('Playback')), findsNothing);
+      for (final category in ['Video', 'Color', 'Audio & Equalizer', 'Subtitles', 'Keyboard Shortcuts']) {
+        expect(_inSettings(find.text(category)), findsOneWidget, reason: category);
+      }
+      // Touch screens keep the double-tap step on the main page.
+      expect(_inSettings(find.text('Double-tap to seek')), findsOneWidget);
+      expect(_slider('Playback speed'), findsNothing);
+      expect(_inSettings(find.textContaining('A-B')), findsNothing);
+      expect(_inSettings(find.text('Set A')), findsNothing);
+
+      await _category(tester, 'Subtitles');
+      expect(_inSettings(find.text('Track')), findsNothing);
+      expect(_inSettings(find.byType(DovoDropdown<String>)), findsNothing);
+      for (final section in ['Delay', 'Font size', 'Outline', 'Text color', 'Background', 'Position']) {
+        expect(_inSettings(find.text(section)), findsOneWidget, reason: section);
+      }
+      expect(_inSettings(find.text('Reset subtitle style')), findsOneWidget);
+      await engine.dispose();
+    });
+
+    testWidgets('on a desktop the Settings page lists only the categories', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      try {
+        final engine = await _pumpPlaying(tester);
+        await _openSettings(tester);
+        expect(_inSettings(find.text('Double-tap to seek')), findsNothing);
+        expect(_inSettings(find.byType(DovoListTile)), findsNWidgets(5));
+        await engine.dispose();
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
 
     testWidgets('night mode and loudness are offered only where the engine can do them', (tester) async {
       final engine = await _pumpPlaying(tester, dynamics: false);

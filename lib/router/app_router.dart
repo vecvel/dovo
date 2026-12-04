@@ -46,7 +46,8 @@ String moreSettingsLocation({SettingsSectionSlot? section}) =>
     Uri(path: settingsLocation, queryParameters: {'from': 'more', if (section != null) 'section': section.name}).toString();
 
 /// Registers the licence texts the page shows beyond Flutter's NOTICES: the Figtree app font, the
-/// editor's content fonts and the bundled Noto script fonts (OFL-1.1). Idempotent.
+/// editor's content fonts and the Noto script fonts (OFL-1.1; all but Figtree download on demand).
+/// Idempotent.
 void registerAppLicenses() {
   registerDovoLicenses();
   registerContentFontLicenses();

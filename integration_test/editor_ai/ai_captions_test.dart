@@ -1,5 +1,5 @@
 // Auto captions on-device E2E. Runs against the real
-// app wiring of the shared E2E suite (integration_test/editor/support: real MobileEditorEngine,
+// app wiring of the shared E2E suite (integration_test/editor/support: real MobileRenderEngine,
 // real TranscriptionServiceImpl over dovo_ai's speech runtime, real model store) on a simulator, emulator
 // or device. Results: docs/v1.1/editor/qa/QA-07-ai.md.
 //

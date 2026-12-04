@@ -327,17 +327,18 @@ const LegalSection richSubtitlesTermsSection = LegalSection('Fonts and caption s
   LegalBlock.paragraph(
     'On iPhone, iPad and Android, only import fonts you have the right to use in the videos you make and '
     "share. Some font licences don't allow this. Dovo points out a font whose licence restricts "
-    "embedding, but it doesn't check your licence. The Noto fonts Dovo includes for other writing "
-    'systems are open-source fonts listed with their licences in '
-    '$openSourceLicencesLocation.',
+    "embedding, but it doesn't check your licence. The fonts Dovo offers for titles and captions, "
+    'including the Noto fonts for other writing systems, are open-source fonts listed with their '
+    'licences in $openSourceLicencesLocation.',
   ),
 ]);
 
 const LegalDocumentText privacyPolicyText = LegalDocumentText(
   title: 'Privacy Policy',
   summary: 'Dovo keeps everything on your device. There are no accounts, no analytics, no ads and no '
-      'tracking, and nothing you watch, edit or type is sent to us. The only extra download is the optional '
-      'speech model for Auto captions, and only after you agree.',
+      'tracking, and nothing you watch, edit or type is sent to us. The only extra downloads are fonts for '
+      'titles and captions when you first use them, and the optional speech model for Auto captions, only '
+      'after you agree.',
   contactPrompt: 'Questions about this policy?',
   sections: [
     LegalSection('Who we are', [
@@ -441,6 +442,15 @@ const LegalDocumentText privacyPolicyText = LegalDocumentText(
           'sent. Hugging Face sees the usual details of the connection, such as your IP address, and handles them '
           'under its own policies. After the download, captions are created entirely on your device, even when '
           'you are offline.',
+        ),
+        LegalBullet(
+          lead: 'Fonts for titles and captions',
+          'On iPhone, iPad and Android, Dovo includes one font and downloads the others the first time you need '
+          'them: when you open the font list, choose a font, open a project that uses one, or type a signature. '
+          'Each font (about 20 KB to 2 MB) comes from GitHub (raw.githubusercontent.com), where the font makers '
+          "publish them. The request contains only the font's file name. No text, video or personal data are "
+          'sent. GitHub sees the usual details of the connection, such as your IP address, and handles them '
+          'under its own policies. Downloaded fonts stay on your device and work offline.',
         ),
       ]),
       LegalBlock.paragraph(

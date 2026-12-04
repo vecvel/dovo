@@ -1,0 +1,6 @@
+name: dovo_render_example
+dependencies:
+  dovo_video:
+    path: ../../dovo_video
+  dovo_features:
+    path: ../../dovo_features

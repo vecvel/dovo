@@ -5,7 +5,7 @@
 #   1. `flutter build apk` of the editor engine example host (release by default; the example
 #      signs release builds with the debug key);
 #   2. the plugin's JVM unit tests through the example's Gradle build:
-#      ./gradlew :dovo_editor_engine:testDebugUnitTest. The example's dovo_test_harness.gradle
+#      ./gradlew :dovo_render:testDebugUnitTest. The example's dovo_test_harness.gradle
 #      adds the ENG-05 barcode reader source root and passes the shared fixture roots
 #      (dovo.fixtures*, see JvmFixtures.kt).
 #
@@ -18,7 +18,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-EXAMPLE="$ROOT/packages/dovo_editor_engine/example"
+EXAMPLE="$ROOT/packages/dovo_render/example"
 MODE="${DOVO_ANDROID_APK_MODE:-release}"
 
 GHA="${GITHUB_ACTIONS:-}"
@@ -59,8 +59,8 @@ esac
 
 [ -x "$EXAMPLE/android/gradlew" ] || die "example/android/gradlew missing after the Flutter build"
 
-group "plugin JVM unit tests (:dovo_editor_engine:testDebugUnitTest)"
-(cd "$EXAMPLE/android" && ./gradlew "${GRADLE_ARGS[@]+"${GRADLE_ARGS[@]}"}" :dovo_editor_engine:testDebugUnitTest)
+group "plugin JVM unit tests (:dovo_render:testDebugUnitTest)"
+(cd "$EXAMPLE/android" && ./gradlew "${GRADLE_ARGS[@]+"${GRADLE_ARGS[@]}"}" :dovo_render:testDebugUnitTest)
 endgroup
 
 echo "android-unit: OK"

@@ -2,7 +2,7 @@
 // session and library repositories, `EditorBootstrap.createRuntime`, `editorAppOverrides` with Auto
 // captions, then S2-W's `filesHomeOverrides`: the wired library, thumbnails and import, FIX-S2Q-5;
 // and S3-W's `installIncomingDocumentOpen`, the Open with interceptor, FIX-S3Q-5), with the
-// production `MobileEditorEngine` wrapped by `E2eEditorEngine` (picker and handoff seams only). The
+// production `MobileRenderEngine` wrapped by `E2eEditorEngine` (picker and handoff seams only). The
 // wiring is built once per test process; every `testWidgets` pumps a new `ProviderScope` +
 // `DovoApp` over it.
 //
@@ -24,8 +24,8 @@ import 'package:dovo/wiring/files_home_wiring.dart' show FilesHomeRuntime, files
 import 'package:dovo/wiring/player_wiring.dart' show createPlaybackEngine, playerOverrides;
 import 'package:dovo_data/data.dart';
 import 'package:dovo_video/editor.dart';
-import 'package:dovo_editor_engine/dovo_editor_engine.dart';
-import 'package:dovo_editor_engine/src/mobile_media_access.dart' show MobileMediaAccess;
+import 'package:dovo_render/bridge.dart';
+import 'package:dovo_render/src/bridge/mobile_media_access.dart' show MobileMediaAccess;
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_platform/dovo_platform.dart';
 import 'package:dovo_ai/transcription.dart' show SpeechModelCatalog;
@@ -98,7 +98,7 @@ abstract final class E2eApp {
     await player.initialize();
 
     final roots = await EditorBootstrap.defaultRoots();
-    final mobile = MobileEditorEngine(config: EditorBootstrap.engineConfigOf(roots));
+    final mobile = MobileRenderEngine(config: EditorBootstrap.engineConfigOf(roots));
     // Workaround for FIX-INT-02-1 (blocker): nothing in the app sets
     // `MobileMediaAccess.documentsRoot`, so every media under Documents (all Files imports,
     // ARCH §9.1 `documentsReference`) resolves as "accessLost: documents root not available" and

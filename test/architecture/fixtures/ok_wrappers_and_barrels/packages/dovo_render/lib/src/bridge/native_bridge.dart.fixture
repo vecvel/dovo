@@ -1,4 +1,6 @@
 import 'package:flutter/services.dart';
 
-// The bridge folder may hold a platform channel.
+import '../../engine_api.dart';
+
+// The bridge folder may hold a platform channel and use the contract.
 const bridge = MethodChannel('dovo/render/bridge');

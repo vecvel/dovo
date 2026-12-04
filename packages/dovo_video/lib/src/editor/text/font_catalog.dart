@@ -4,30 +4,25 @@
 //
 // * Ids are the ones of package:dovo_render (`figtree`, `inter`, `playfair`, …,
 //   `noto-sans-arabic`, …) plus imported fonts (`usr_<16 hex>`, D-61). An unknown id, an empty id,
-//   a family that is not in the bundle, or an imported id the catalog does not hold resolves to
-//   the bundled Figtree, as API-04 requires ("unknown -> Figtree").
+//   a family that is not ready on this device (not downloaded yet), or an imported id the catalog
+//   does not hold resolves to the bundled Figtree, as API-04 requires ("unknown -> Figtree").
+// * Ready families ([FontCatalog.isAvailable]) are Figtree plus the downloaded and registered ones
+//   (`contentFontReadyIdsProvider`, ContentFontStore); [fontCatalogProvider] rebuilds when that set
+//   changes, so the preview redraws in the real font once it is ready.
 // * Resolved names are package-qualified (`packages/dovo_render/Inter`), so content
 //   Figtree never depends on the UI kit's chrome font.
-// * The v1 picker lists [FontCatalog.available]: the bundled curated families only, as in
-//   1.1, whatever the flags. Search matches the display name, the id and the category, ignoring
-//   case, spaces, hyphens and underscores. The bundled Noto families are listed only by picker v2
-//   (AIS-25, behind the rich-subtitles flag) through [FontCatalog.pickerFamilies]; they resolve by
-//   id everywhere ([FontCatalog.isAvailable], [FontCatalog.resolve], [FontCatalog.entries] and the
-//   fallback chain).
+// * The v1 picker lists [FontCatalog.available]: the ten curated families, downloaded or
+//   not. Search matches the display name, the id and the category, ignoring case, spaces, hyphens
+//   and underscores. The Noto families are listed only by picker v2 (AIS-25, behind the
+//   rich-subtitles flag) through [FontCatalog.pickerFamilies].
 //
 // v2 (AIS-22, D-60):
 // * [FontCatalog.entries] describe every font the catalog knows: id, Flutter family, display
-//   name, category, scripts (from the generated table of dovo_render, the same rule as
-//   AIS-23's sfnt inspector), weights and the source (`bundled | imported | system`).
-// * [FontCatalog.fallbackChain] is the bundled chain of D-56/D-60: Inter, then Noto Sans Arabic,
-//   Hebrew, Devanagari, Bengali, Gurmukhi, Gujarati, Tamil, Telugu, Kannada, Malayalam, Sinhala
-//   and Thai; the system fallback follows (CJK, emoji). [FontCatalog.textLayoutEngine] builds API-04's
-//   `TextLayoutEngine` with the resolver and that chain as `fallbackFamilies`; the preview engine
-//   provider (`previewTextEngineProvider`, UX-19) and the export sprites (`ExportEnvironment`,
-//   UX-39) use it, so Arabic or Devanagari text in a Figtree cue draws with the bundled Noto, the
-//   same in preview and export and on every device.
-// * [FontCatalog.fontsVersion] is the version of the bundled set and chain that sprite keys carry;
-//   it equals AIS-14's `contentFontsVersion` (2).
+//   name, category, scripts, weights and the source (`bundled | download | imported | system`).
+// * Scripts a font lacks fall back to the system fonts, which cover every script of the catalog's
+//   Noto families on iOS and Android (and CJK and emoji), in the preview and the export alike.
+// * [FontCatalog.fontsVersion] is the version of the font set that sprite keys carry; it equals
+//   AIS-14's `contentFontsVersion` (3).
 // * Imported fonts (D-61): AIS-25's font loader registers each imported font's bytes under
 //   [FontCatalog.importedFamilyOf] (`ui.loadFontFromList(bytes, fontFamily: …)`) and builds the
 //   catalog with [FontCatalog.withImported]; the resolver then returns that family.
@@ -39,8 +34,8 @@
 // Bold: Flutter applies the `wght` axis of a variable font for `FontWeight.w700` (checked on
 // Flutter 3.44: identical ink to `FontVariation('wght', 700)`), so no explicit variation is needed.
 // Licences: the app's Settings > About > Open-source licences screen (FIX-LICENSES) calls
-// `registerContentFontLicenses()` from the router, so the OFL text of every bundled curated family
-// is listed there; the Noto entries are registered by AIS-37. The package barrel exports it.
+// `registerContentFontLicenses()` from the router, so the OFL text of every curated family is
+// listed there, downloaded or not; the Noto entries are registered by AIS-37.
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -53,24 +48,20 @@ import 'package:dovo_render/plan.dart' show contentFontsVersion;
 import 'font_library_controller.dart' show libraryFontCatalog;
 
 export 'package:dovo_render/fonts.dart'
-    show
-        ContentFontCategory,
-        ContentFontFamily,
-        contentFallbackFamilyIds,
-        contentFontFamilies,
-        defaultContentFontId,
-        notoFontFamilies,
-        registerContentFontLicenses;
+    show ContentFontCategory, ContentFontFamily, contentFontFamilies, defaultContentFontId, notoFontFamilies, registerContentFontLicenses;
 
 /// The content-font catalog of the editor (the text panel and font picker read it; tests and
-/// INT-02 may override it). AIS-25: the bundled catalog plus the imported fonts that are registered
-/// ([libraryFontCatalog]; just the bundled catalog while the library is unavailable).
+/// INT-02 may override it): the families ready on this device plus the imported fonts that are
+/// registered ([libraryFontCatalog]).
 final Provider<FontCatalog> fontCatalogProvider = Provider<FontCatalog>(libraryFontCatalog);
 
 /// Where a catalog font comes from.
 enum FontSource {
   /// Shipped in package:dovo_render.
   bundled,
+
+  /// A catalog family that downloads on demand (ContentFontStore).
+  download,
 
   /// Imported by the user into the font library (D-61).
   imported,
@@ -94,12 +85,12 @@ final class FontCatalogEntry {
     this.hasItalic = false,
   });
 
-  /// The entry of a bundled family.
-  factory FontCatalogEntry.bundled(ContentFontFamily f) => FontCatalogEntry(
+  /// The entry of a catalog family (shipped or downloaded on demand).
+  factory FontCatalogEntry.catalog(ContentFontFamily f) => FontCatalogEntry(
         id: f.id,
         family: f.packagedFamily,
         displayName: f.family,
-        source: FontSource.bundled,
+        source: f.isBundled ? FontSource.bundled : FontSource.download,
         category: f.category,
         scripts: scriptsByName(f.scripts),
         weights: List.unmodifiable(f.weights),
@@ -120,7 +111,7 @@ final class FontCatalogEntry {
   /// Stable id stored in projects.
   final String id;
 
-  /// The Flutter font family this entry resolves to (package-qualified for bundled families).
+  /// The Flutter font family this entry resolves to (package-qualified for catalog families).
   final String family;
 
   /// The name shown in the font picker.
@@ -129,7 +120,7 @@ final class FontCatalogEntry {
   /// Where the font comes from.
   final FontSource source;
 
-  /// The look of a bundled family; null for imported and system fonts.
+  /// The look of a catalog family; null for imported and system fonts.
   final ContentFontCategory? category;
 
   /// The scripts the font supports.
@@ -168,18 +159,18 @@ final class FontCatalogEntry {
 
 /// Content-font ids -> families.
 final class FontCatalog {
-  /// A catalog over the curated [families] and the Noto [noto] families; [bundled] is the set of
-  /// ids whose files are bundled. [imported] are the user's imported fonts and [system] named
-  /// system families (both empty by default).
+  /// A catalog over the curated [families] and the Noto [noto] families; [ready] is the set of
+  /// ids that render as themselves now (default: the bundled ones). [imported] are the user's
+  /// imported fonts and [system] named system families (both empty by default).
   FontCatalog({
     List<ContentFontFamily>? families,
     List<ContentFontFamily>? noto,
-    Set<String>? bundled,
+    Set<String>? ready,
     List<FontCatalogEntry> imported = const [],
     List<FontCatalogEntry> system = const [],
   })  : families = List.unmodifiable(families ?? contentFontFamilies),
         noto = List.unmodifiable(noto ?? notoFontFamilies),
-        _bundled = bundled ?? bundledContentFontIds,
+        _ready = ready ?? bundledContentFontIds,
         imported = List.unmodifiable([
           for (final e in imported)
             if (e.source == FontSource.imported) e,
@@ -191,11 +182,11 @@ final class FontCatalog {
     assert(this.families.any((f) => f.id == defaultContentFontId), 'the catalog needs the default family');
   }
 
-  /// The catalog of the app (the curated set, the Noto families and the bundle).
+  /// The catalog with only the shipped families ready.
   static final FontCatalog instance = FontCatalog();
 
-  /// The version of the bundled set and fallback chain that export sprite keys carry (equals
-  /// AIS-14's `contentFontsVersion`). Bump both together when the bundle or chain changes.
+  /// The version of the font set that export sprite keys carry (equals AIS-14's
+  /// `contentFontsVersion`). Bump both together when the fonts or their fallback change.
   static const int fontsVersion = contentFontsVersion;
 
   /// The family an imported font's bytes are registered under (`ui.loadFontFromList`, AIS-25).
@@ -210,26 +201,33 @@ final class FontCatalog {
   /// The user's imported fonts (D-61), in library order.
   final List<FontCatalogEntry> imported;
 
-  /// Named system families (not shipped; never in the fallback chain, which ends in the system
-  /// fallback anyway).
+  /// Named system families (not shipped).
   final List<FontCatalogEntry> system;
 
-  final Set<String> _bundled;
+  final Set<String> _ready;
+
+  /// The ids of the catalog families that render as themselves now.
+  Set<String> get readyIds => {
+        for (final f in [...families, ...noto])
+          if (_ready.contains(f.id)) f.id,
+      };
 
   /// This catalog with [fonts] as its imported fonts (AIS-25 rebuilds it when the library changes).
   FontCatalog withImported(Iterable<LibraryFont> fonts) => FontCatalog(
         families: families,
         noto: noto,
-        bundled: _bundled,
+        ready: _ready,
         imported: [for (final f in fonts) FontCatalogEntry.imported(f)],
         system: system,
       );
 
-  /// Every font of the catalog: the bundled curated families, the bundled Noto families, the
+  /// This catalog with [ready] as the ready catalog families.
+  FontCatalog withReady(Set<String> ready) => FontCatalog(families: families, noto: noto, ready: ready, imported: imported, system: system);
+
+  /// Every font of the catalog: the curated families, the Noto families (downloaded or not), the
   /// imported fonts, then the system ones.
   List<FontCatalogEntry> get entries => [
-        for (final f in [...families, ...noto])
-          if (_bundled.contains(f.id)) FontCatalogEntry.bundled(f),
+        for (final f in [...families, ...noto]) FontCatalogEntry.catalog(f),
         ...imported,
         ...system,
       ];
@@ -248,23 +246,18 @@ final class FontCatalog {
           if (e.scripts.contains(script)) e,
       ];
 
-  /// The families the v1 picker offers: the bundled curated families, in picker order. The
-  /// Noto families are not among them (picker v2 lists them, [pickerFamilies]).
-  List<ContentFontFamily> get available => [
-        for (final f in families)
-          if (_bundled.contains(f.id)) f,
-      ];
+  /// The families the v1 picker offers: the curated families, in picker order, downloaded
+  /// or not. The Noto families are not among them (picker v2 lists them, [pickerFamilies]).
+  List<ContentFontFamily> get available => families;
 
-  /// The bundled families picker v2 offers: the curated ones, then the Noto ones.
-  List<ContentFontFamily> get pickerFamilies => [
-        for (final f in [...families, ...noto])
-          if (isAvailable(f.id)) f,
-      ];
+  /// The families picker v2 offers: the curated ones, then the Noto ones.
+  List<ContentFontFamily> get pickerFamilies => [...families, ...noto];
 
-  /// Whether [id] names a bundled family (curated or Noto; what [resolve] renders as itself).
-  bool isAvailable(String id) => _bundled.contains(id) && (families.any((f) => f.id == id) || noto.any((f) => f.id == id));
+  /// Whether [id] names a catalog family that renders as itself now (shipped, or downloaded and
+  /// registered).
+  bool isAvailable(String id) => _ready.contains(id) && byId(id) != null;
 
-  /// The bundled family of [id] (curated or Noto), or null when [id] is not one of them.
+  /// The catalog family of [id] (curated or Noto), or null when [id] is not one of them.
   ContentFontFamily? byId(String id) {
     for (final f in families) {
       if (f.id == id) return f;
@@ -278,7 +271,7 @@ final class FontCatalog {
   /// The default family (Figtree).
   ContentFontFamily get fallback => byId(defaultContentFontId)!;
 
-  /// The family [id] renders with: itself when bundled, else Figtree.
+  /// The family [id] renders with now: itself when ready, else Figtree.
   ContentFontFamily familyFor(String id) {
     final f = byId(id);
     return f != null && isAvailable(f.id) ? f : fallback;
@@ -294,29 +287,20 @@ final class FontCatalog {
     return null;
   }
 
-  /// The Flutter font family of [id] (package-qualified for bundled families, the registered
-  /// family for imported ones); unknown -> Figtree. A [FontResolver].
+  /// The Flutter font family of [id] (package-qualified for catalog families, the registered
+  /// family for imported ones); unknown or not ready -> Figtree. A [FontResolver].
   String resolve(String fontId) => _importedOrSystem(fontId)?.family ?? familyFor(fontId).packagedFamily;
 
   /// [resolve] as a [FontResolver] for API-04's TextLayoutEngine.
   FontResolver get resolver => resolve;
 
-  /// The bundled fallback chain (D-56, D-60): the families of [contentFallbackFamilyIds] that are
-  /// bundled, in that order. Injected as `TextLayoutEngine.fallbackFamilies`, ahead of the system
-  /// fallback.
-  List<String> fallbackChain() => [
-        for (final id in contentFallbackFamilyIds)
-          if (isAvailable(id)) byId(id)!.packagedFamily,
-      ];
+  /// API-04's text layout engine over this catalog: [resolve] as the font resolver; scripts a font
+  /// lacks fall back to the system fonts (the preview engine provider and export sprites).
+  TextLayoutEngine textLayoutEngine({int cacheSize = 512}) => TextLayoutEngine(fontResolver: resolve, cacheSize: cacheSize);
 
-  /// API-04's text layout engine over this catalog: [resolve] as the font resolver and
-  /// [fallbackChain] as `fallbackFamilies` (the preview engine provider and export sprites).
-  TextLayoutEngine textLayoutEngine({int cacheSize = 512}) =>
-      TextLayoutEngine(fontResolver: resolve, fallbackFamilies: fallbackChain(), cacheSize: cacheSize);
-
-  /// Display name of [id] ("Playfair Display", an imported font's name); an unknown id shows as
-  /// Figtree's name.
-  String displayName(String id) => _importedOrSystem(id)?.displayName ?? familyFor(id).family;
+  /// Display name of [id] ("Playfair Display", also while it downloads; an imported font's name);
+  /// an unknown id shows as Figtree's name.
+  String displayName(String id) => _importedOrSystem(id)?.displayName ?? (byId(id) ?? fallback).family;
 
   /// The [available] families (the v1 picker's) matching [query] (all of them for a blank query).
   List<ContentFontFamily> search(String query) {

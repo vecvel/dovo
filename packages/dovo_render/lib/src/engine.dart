@@ -1,4 +1,4 @@
-// The engine root. Implemented by `MobileEditorEngine` (dovo_editor_engine,
+// The engine root. Implemented by `MobileRenderEngine` (this package's bridge,
 // iOS + Android) and by `FakeEditorEngine` (tests). A later desktop engine implements the same
 // interface. Only the app root constructs implementations.
 

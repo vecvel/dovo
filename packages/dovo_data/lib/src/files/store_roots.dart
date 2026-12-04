@@ -53,6 +53,11 @@ final class StoreRoots {
   /// `files/dovo/editor`; iOS through `MediaAccessPort.excludeFromBackup`).
   String get exportsDir => p.join(editorSupport, 'exports');
 
+  /// `<support>/dovo/editor/content_fonts`: the text fonts downloaded on demand (one folder per
+  /// family). Application Support, so the system never purges them under the user; backup-excluded
+  /// (they download again).
+  String get contentFontsDir => p.join(editorSupport, 'content_fonts');
+
   /// `<cache>/dovo/editor/work` (picks, drops and the engines' own temporary job files; the
   /// engines require `materializePick` targets inside it). Purgeable: recreate it before use.
   String get workDir => p.join(editorCache, 'work');

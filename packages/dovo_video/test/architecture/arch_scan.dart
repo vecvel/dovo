@@ -36,10 +36,15 @@ const allowedDovoDependencies = {
   'dovo_ai',
 };
 
-/// Packages dovo_video must never depend on or import: the engine plugin (rule 7), the app shell
-/// above it (ENGINE_TODO §7.2; its chrome, storage contract and rewrap port moved to the shared
-/// packages) and the router (screens take navigation callbacks).
-const forbiddenPackages = {'dovo_editor_engine', 'dovo_features', 'go_router'};
+/// Packages dovo_video must never depend on or import: the app shell above it (ENGINE_TODO §7.2; its
+/// chrome, storage contract and rewrap port moved to the shared packages) and the router (screens
+/// take navigation callbacks).
+const forbiddenPackages = {'dovo_features', 'go_router'};
+
+/// Whether [uri] is the plugin side of dovo_render (its `bridge.dart` barrel and `lib/src/bridge/`),
+/// which only the app root uses to construct the engine (rule 7).
+bool isRenderBridge(String uri) =>
+    uri == 'package:dovo_render/bridge.dart' || uri.startsWith('package:dovo_render/src/bridge/');
 
 /// One rule violation.
 class Violation {
@@ -86,7 +91,9 @@ List<Violation> importViolations(String path, String source) {
   for (final uri in directiveUris(source)) {
     final pkg = packageOf(uri);
     if (pkg == null) continue;
-    if (forbiddenPackages.contains(pkg)) {
+    if (isRenderBridge(uri)) {
+      out.add(Violation('7', path, 'imports `$uri`: dovo_video never uses the engine plugin (render contract only)'));
+    } else if (forbiddenPackages.contains(pkg)) {
       out.add(Violation('7', path, 'imports `$uri`: dovo_video never uses $pkg (engine API only, no app shell, no router)'));
     } else if (pkg == testSupportPackage && !path.contains('/lib/')) {
       continue;

@@ -1,5 +1,5 @@
 import 'package:go_router/go_router.dart';
-import 'package:dovo_editor_engine/dovo_editor_engine.dart';
+import 'package:dovo_render/bridge.dart';
 import 'package:dovo_features/src/library/library_widgets.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/chrome.dart';

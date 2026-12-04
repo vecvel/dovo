@@ -23,6 +23,7 @@ import 'package:dovo_features/src/more/about/legal_texts.dart';
 import 'package:dovo_ai/transcription.dart';
 import 'package:dovo_video/captions.dart';
 import 'package:dovo_ai/speech.dart';
+import 'package:dovo_render/fonts.dart' show allContentFontFamilies;
 
 import 'editor_wiring_test.dart' as wiring;
 import 'library_test_utils.dart';
@@ -121,6 +122,17 @@ void main() {
       }
       expect(SpeechModelCatalog.cdnHost, 'hf.co');
       expect(policy, contains(SpeechModelCatalog.cdnHost));
+    });
+
+    test('names the host every downloadable font comes from', () {
+      final hosts = {
+        for (final f in allContentFontFamilies)
+          for (final file in f.files) Uri.parse(file.url).host,
+      };
+      expect(hosts, {'raw.githubusercontent.com'});
+      for (final host in hosts) {
+        expect(policy, contains(host));
+      }
     });
 
     test('the consent disclosure shows the same hosts the policy names', () {

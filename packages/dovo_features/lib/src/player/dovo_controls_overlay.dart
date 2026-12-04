@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,7 +16,7 @@ import '../share/wifi_share.dart';
 import '../share/wifi_share_saves.dart';
 import '../share/wifi_share_sheets.dart';
 import 'dovo_player_actions.dart';
-import 'link_save.dart' show LinkSaveHidden, playerLinkSaveAvailability, playerLinkSaveTiles;
+import 'link_save.dart' show playerLinkSaveTiles;
 import 'player_airplay_button.dart';
 import 'player_gesture_surface.dart';
 import 'player_native_state.dart';
@@ -30,7 +31,10 @@ enum TimeDisplayMode {
   remaining,
 }
 
-enum _BarItem { previous, next, volume, subtitles, audio, speed, queue, settings }
+/// The bottom bar's optional controls, in priority order: when the row runs out of room the last
+/// ones move into the ⋯ sheet first (owner 2026-12-04: Settings, then Queue, then Speed, then
+/// Audio & Subtitles; Next and Previous stay longest and the volume slider goes before all).
+enum _BarItem { next, previous, audioSubtitles, speed, queue, settings, volume }
 
 enum _SeekSide { back, forward }
 
@@ -50,8 +54,9 @@ class DovoControlsOverlay extends ConsumerStatefulWidget {
   /// Space taken at the top by the desktop title bar, which also shows the title.
   final double topInset;
 
-  /// Opens the video editor. Null hides the top-bar Edit button and the Options
-  /// sheet's "Edit video" row; the screen passes null for remote media and while locked.
+  /// Opens the video editor. Null hides the top-bar Edit button (and the Options
+  /// sheet's "Edit video" row, offered only when the top bar has no room for the button); the
+  /// screen passes null for remote media and while locked.
   final VoidCallback? onEditVideo;
 
   /// Opens the ⋯ Options sheet, so the player shows one sheet at a time; without it the sheet is
@@ -108,6 +113,12 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
 
   Offset? _doubleTapPosition;
   final ValueNotifier<PlayerHud?> _hud = ValueNotifier<PlayerHud?>(null);
+
+  /// What the bars show, so the ⋯ sheet offers exactly the rest (owner 2026-12-04: each control in
+  /// one place), and follows when the bars change while it is open.
+  final ValueNotifier<Set<_BarItem>> _barShown = ValueNotifier<Set<_BarItem>>(const {});
+  final ValueNotifier<bool> _topBarShowsEdit = ValueNotifier<bool>(false);
+
   Timer? _noticeTimer;
   _SeekSide _seekSide = _SeekSide.forward;
   bool _seekActive = false;
@@ -157,6 +168,8 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
     _seekStreakTimer?.cancel();
     _noticeTimer?.cancel();
     _hud.dispose();
+    _barShown.dispose();
+    _topBarShowsEdit.dispose();
     super.dispose();
   }
 
@@ -451,7 +464,7 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
     return Padding(
       padding: EdgeInsets.fromLTRB(8 + padding.left, padding.top + widget.topInset + 6, 8 + padding.right, 12),
       child: LayoutBuilder(builder: (context, constraints) {
-        // Every top-bar button is one touch target wide. On the narrowest screens Edit (also in the
+        // Every top-bar button is one touch target wide. On the narrowest screens Edit (then in the
         // Options sheet) and then Stats give way before the row could overflow.
         final slot = context.isTouchPlatform ? DovoSpacing.minTapTarget : 40.0;
         final fixed = (widget.onBack != null ? 1 : 0) +
@@ -461,6 +474,7 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
         var room = ((constraints.maxWidth / slot).floor() - fixed).clamp(0, 2);
         final showEdit = hasMedia && widget.onEditVideo != null && room-- > 0;
         final showStats = hasMedia && room > 0;
+        _publishAfterFrame(_topBarShowsEdit, showEdit);
         return Row(
           children: [
             if (widget.onBack != null)
@@ -591,8 +605,21 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
     );
   }
 
-  /// Lays out the control row for [width]: essentials always stay inline, the rest are added by
-  /// priority while they fit, and everything else is reachable from the "more" sheet.
+  /// Sets [notifier] to [value] after this frame: the bars learn their layout while laying out,
+  /// when listeners (the open ⋯ sheet) can't rebuild yet.
+  void _publishAfterFrame<T>(ValueNotifier<T> notifier, T value) {
+    final current = notifier.value;
+    final same = value is Set && current is Set ? setEquals(value, current) : value == current;
+    if (same) return;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted) notifier.value = value;
+    });
+  }
+
+  /// Lays out the control row for [width]: Play, the time, rotate (phones), fullscreen (desktop)
+  /// and ⋯ always stay inline; the [_BarItem]s follow in priority order while they fit, and the
+  /// first one that doesn't fit takes every later one into the ⋯ sheet with it, so they leave in
+  /// the order the owner set. The sheet offers exactly what the row leaves out.
   Widget _buildControlsRow(BuildContext context, PlayerState state, QueueState queue, double width) {
     final playerCtrl = ref.read(playerControllerProvider.notifier);
     final queueCtrl = ref.read(queueControllerProvider.notifier);
@@ -607,40 +634,27 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
     final candidates = <_BarItem, double>{
       if (queue.hasNext) _BarItem.next: button,
       if (hasPrevious) _BarItem.previous: button,
-      _BarItem.settings: button,
-      _BarItem.subtitles: button,
-      _BarItem.queue: button,
+      _BarItem.audioSubtitles: button,
       _BarItem.speed: _textWidth(context, speedLabel, _speedStyle) + 42 + 8,
-      if (state.tracks.audioTracks.length > 1) _BarItem.audio: button,
+      _BarItem.queue: button,
+      _BarItem.settings: button,
       if (!compact) _BarItem.volume: (touch ? DovoSpacing.minTapTarget : 36) + 96 + 40 + 4,
     };
 
     final fullTime = _formatTime(state.position, state.duration, _timeMode);
     final fullTimeWidth = _timeExtent(context, state.duration);
-    final mandatory = button + (rotate ? button : 0) + (fullscreen ? button : 0);
-    final everything = mandatory + fullTimeWidth + candidates.values.fold(0.0, (sum, w) => sum + w);
-    // HOM-21: "Save to Dovo folder" lives in the More sheet, so the sheet is reachable at every
-    // width while it is offered (the library open, a local file playing; D-S3W-2).
-    // LNK-02: so is "Save to Dovo" for a direct video link (and its progress while it saves).
-    final canSave = (ref.watch(importServiceProvider) != null && saveableCurrentMedia(ref) != null) ||
-        playerLinkSaveAvailability(ref) is! LinkSaveHidden;
-    // Touch layouts always offer the Options sheet: rotate, loop, sleep timer and the frame tools
-    // live only there.
-    final showMore = touch || compact || everything > width || canSave;
-
+    // Play, rotate or fullscreen, and ⋯: the sheet always has the loop, the sleep timer and the
+    // frame tools, which have no bar button.
+    final mandatory = button + (rotate ? button : 0) + (fullscreen ? button : 0) + button;
     final shown = <_BarItem>{};
-    if (showMore) {
-      var used = mandatory + button + fullTimeWidth;
-      for (final MapEntry(key: item, value: extent) in candidates.entries) {
-        if (used + extent <= width) {
-          shown.add(item);
-          used += extent;
-        }
-      }
-    } else {
-      shown.addAll(candidates.keys);
+    var used = mandatory + fullTimeWidth;
+    for (final MapEntry(key: item, value: extent) in candidates.entries) {
+      if (used + extent > width) break;
+      shown.add(item);
+      used += extent;
     }
-    final timeFits = mandatory + (showMore ? button : 0) + fullTimeWidth <= width;
+    _publishAfterFrame(_barShown, shown);
+    final timeFits = mandatory + fullTimeWidth <= width;
     final timeLabel = timeFits || _timeMode == TimeDisplayMode.remaining
         ? fullTime
         : formatPlaybackDuration(state.position);
@@ -691,8 +705,7 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
             child: _buildTime(timeLabel),
           ),
         ),
-        if (shown.contains(_BarItem.subtitles)) _buildSubtitleButton(state, playerCtrl),
-        if (shown.contains(_BarItem.audio)) _buildAudioButton(state, playerCtrl),
+        if (shown.contains(_BarItem.audioSubtitles)) _buildAudioSubtitlesButton(state, playerCtrl),
         if (shown.contains(_BarItem.speed))
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -737,13 +750,12 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
             tooltip: 'Fullscreen (F)',
             onPressed: playerCtrl.toggleFullscreen,
           ),
-        if (showMore)
-          DovoIconButton(
-            icon: DovoIcons.more,
-            iconSize: 24,
-            tooltip: 'More options',
-            onPressed: () => _showMoreSheet(context),
-          ),
+        DovoIconButton(
+          icon: DovoIcons.more,
+          iconSize: 24,
+          tooltip: 'More options',
+          onPressed: () => _showMoreSheet(context),
+        ),
       ],
     );
   }
@@ -764,29 +776,35 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
     );
   }
 
-  Widget _buildSubtitleButton(PlayerState state, PlayerController playerCtrl) {
+  /// One button for the audio track and the subtitles, like the system player.
+  /// It is offered whenever a video plays, since a subtitle file can be loaded onto any video; its
+  /// Audio section shows only when there is another track to switch to. C and # still switch
+  /// directly, without the menu.
+  Widget _buildAudioSubtitlesButton(PlayerState state, PlayerController playerCtrl) {
     final tracks = state.tracks;
     final selectedId = tracks.selectedSubtitleTrackId;
-    final isOn = selectedId != null && selectedId != 'no';
-    final second = tracks.selectedSecondarySubtitleTrackId;
-    final secondId = second == null || second == 'no' ? null : second;
-    final first = tracks.subtitleTracks.where((t) => t.id == selectedId).firstOrNull;
-    final secondCandidates = [
-      for (final t in tracks.subtitleTracks)
-        if (t.id != selectedId) t,
-    ]..sort((a, b) {
-        int differs(MediaTrack t) => t.language != null && t.language != first?.language ? 0 : 1;
-        return differs(a).compareTo(differs(b));
-      });
+    final isOn = _subtitlesOn(tracks);
+    final secondId = _secondSubtitleId(tracks);
+    final secondCandidates = _secondSubtitleCandidates(tracks);
     return DovoMenuIconTrigger(
-      icon: isOn ? DovoIcons.subtitles : DovoIcons.subtitlesOff,
-      iconSize: 20,
-      tooltip: 'Subtitles (C)',
-      menuWidth: 240,
+      key: const ValueKey('player-audio-subtitles'),
+      icon: DovoIcons.audioSubtitles,
+      iconSize: 22,
+      tooltip: 'Audio & Subtitles',
+      menuWidth: 260,
       entries: [
+        if (tracks.audioTracks.length > 1) ...[
+          const DovoMenuHeader('Audio'),
+          for (final track in tracks.audioTracks)
+            DovoMenuItem(
+              label: tracks.trackLabel(track),
+              selected: track.id == tracks.selectedAudioTrackId,
+              onTap: () => playerCtrl.setAudioTrack(track.id),
+            ),
+          const DovoMenuDivider(),
+        ],
         const DovoMenuHeader('Subtitles'),
         DovoMenuItem(label: 'Off', selected: !isOn, onTap: () => playerCtrl.setSubtitleTrack('no')),
-        if (tracks.subtitleTracks.isNotEmpty) const DovoMenuDivider(),
         for (final track in tracks.subtitleTracks)
           DovoMenuItem(
             label: tracks.trackLabel(track),
@@ -794,7 +812,7 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
             onTap: () => playerCtrl.setSubtitleTrack(track.id),
           ),
         // A second line at the top of the picture (two languages at once), once a first one is on
-        // and the file has another: tracks in another language than the first come first.
+        // and the file has another.
         if (isOn && secondCandidates.isNotEmpty) ...[
           const DovoMenuDivider(),
           const DovoMenuHeader('Second subtitle (top)'),
@@ -820,250 +838,307 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
     );
   }
 
-  Widget _buildAudioButton(PlayerState state, PlayerController playerCtrl) {
-    final tracks = state.tracks;
-    return DovoMenuIconTrigger(
-      icon: DovoIcons.audio,
-      iconSize: 20,
-      tooltip: 'Audio track (#)',
-      menuWidth: 240,
-      entries: [
-        const DovoMenuHeader('Audio track'),
-        for (final track in tracks.audioTracks)
-          DovoMenuItem(
-            label: tracks.trackLabel(track),
-            selected: track.id == tracks.selectedAudioTrackId,
-            onTap: () => playerCtrl.setAudioTrack(track.id),
-          ),
-      ],
-    );
+  static bool _subtitlesOn(TrackSelection tracks) {
+    final id = tracks.selectedSubtitleTrackId;
+    return id != null && id != 'no';
   }
 
+  static String? _secondSubtitleId(TrackSelection tracks) {
+    final second = tracks.selectedSecondarySubtitleTrackId;
+    return second == null || second == 'no' ? null : second;
+  }
+
+  /// The tracks the second subtitle line can show: every track but the first line's, those in
+  /// another language leading.
+  static List<MediaTrack> _secondSubtitleCandidates(TrackSelection tracks) {
+    final selectedId = tracks.selectedSubtitleTrackId;
+    final first = tracks.subtitleTracks.where((t) => t.id == selectedId).firstOrNull;
+    int differs(MediaTrack t) => t.language != null && t.language != first?.language ? 0 : 1;
+    return [
+      for (final t in tracks.subtitleTracks)
+        if (t.id != selectedId) t,
+    ]..sort((a, b) => differs(a).compareTo(differs(b)));
+  }
+
+  /// The ⋯ Options sheet: what the bars leave out at this width, then the actions that never have
+  /// a bar button (loop, sleep timer, rotate view, frame and save tools). It follows the bars while
+  /// open, so a rotation that changes them changes the sheet too.
   void _showMoreSheet(BuildContext context) {
     // The save outlives the sheet: its toast shows from the overlay's context.
     final overlayContext = this.context;
-    Widget builder(BuildContext sheetContext) => Consumer(
-        builder: (context, ref, _) {
-          final state = ref.watch(playerControllerProvider);
-          final vol = ref.watch(playerVolumeProvider);
-          final volCtrl = ref.read(playerVolumeProvider.notifier);
-          final queue = ref.watch(queueControllerProvider);
-          final playerCtrl = ref.read(playerControllerProvider.notifier);
-          final queueCtrl = ref.read(queueControllerProvider.notifier);
-          final tracks = state.tracks;
-          final hasPrevious = queue.hasPrevious || state.position.inSeconds > 5;
-          final count = queue.items.length;
-          final loopMode = playerLoopModeOf(state, queue);
-          final sleep = ref.watch(playerSleepTimerProvider);
-          final view = ref.watch(playerViewProvider);
-          final frameDestination = playerFrameDestination(ref);
-          final supportsBackground = ref.watch(playerSystemPortProvider).supportsBackgroundAudio;
-
-          void closeThen(VoidCallback action) {
-            Navigator.of(sheetContext).pop();
-            action();
-          }
-
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (hasPrevious || queue.hasNext) ...[
-                const SizedBox(height: 4),
-                DovoButtonBar(
-                  reverseWhenStacked: false,
-                  children: [
-                    if (hasPrevious)
-                      DovoButton.secondary(
-                        label: 'Previous',
-                        icon: DovoIcons.skipPrevious,
-                        onPressed: () => closeThen(queueCtrl.previous),
-                      ),
-                    if (queue.hasNext)
-                      DovoButton.secondary(
-                        label: 'Next',
-                        icon: DovoIcons.skipNext,
-                        onPressed: () => closeThen(queueCtrl.next),
-                      ),
-                  ],
-                ),
-              ],
-              const _SheetLabel('Volume'),
-              _SheetVolumeRow(
-                volume: vol.volume,
-                muted: vol.muted,
-                onChangeStart: volCtrl.beginDrag,
-                onChangeEnd: volCtrl.endDrag,
-                onChanged: (v) => unawaited(volCtrl.setVolume(v, fromDrag: true)),
-                onToggleMute: () => unawaited(volCtrl.toggleMute()),
-              ),
-              const _SheetLabel('Speed'),
-              DovoSegmentedControl<double>(
-                value: state.speed,
-                options: [for (final s in _sheetSpeeds) DovoOption(value: s, label: formatPlaybackSpeed(s))],
-                onChanged: playerCtrl.setSpeed,
-              ),
-              const _SheetLabel('Subtitles'),
-              DovoDropdown<String>(
-                value: tracks.selectedSubtitleTrackId ?? 'no',
-                expand: true,
-                icon: DovoIcons.subtitles,
-                placeholder: 'Auto',
-                options: [
-                  const DovoOption(value: 'no', label: 'Off'),
-                  for (final track in tracks.subtitleTracks) DovoOption(value: track.id, label: tracks.trackLabel(track)),
-                ],
-                onChanged: playerCtrl.setSubtitleTrack,
-              ),
-              const SizedBox(height: 8),
-              DovoButton.secondary(
-                key: const ValueKey('player-sheet-load-subtitles'),
-                label: 'Load subtitle file…',
-                icon: DovoIcons.fileAdd,
-                expand: true,
-                onPressed: () => closeThen(() => unawaited(loadExternalSubtitle(overlayContext, this.ref))),
-              ),
-              if (tracks.audioTracks.isNotEmpty) ...[
-                const _SheetLabel('Audio track'),
-                DovoDropdown<String>(
-                  value: tracks.selectedAudioTrackId ?? '',
-                  expand: true,
-                  icon: DovoIcons.audio,
-                  placeholder: 'Default',
-                  enabled: tracks.audioTracks.length > 1,
-                  options: [
-                    for (final track in tracks.audioTracks) DovoOption(value: track.id, label: tracks.trackLabel(track)),
-                  ],
-                  onChanged: playerCtrl.setAudioTrack,
-                ),
-              ],
-              const _SheetLabel('Loop'),
-              DovoSegmentedControl<PlayerLoopMode>(
-                key: const ValueKey('player-sheet-loop'),
-                value: loopMode,
-                options: const [
-                  DovoOption(value: PlayerLoopMode.off, label: 'Off'),
-                  DovoOption(value: PlayerLoopMode.one, label: 'This video'),
-                  DovoOption(value: PlayerLoopMode.ab, label: 'A–B'),
-                ],
-                onChanged: (mode) => unawaited(setPlayerLoopMode(ref, mode)),
-              ),
-              if (state.abLoop case final loop?) ...[
-                const SizedBox(height: 8),
-                Text(
-                  'A ${formatPlaybackDuration(loop.a)} · B ${loop.b == null ? '–' : formatPlaybackDuration(loop.b!)}',
-                  key: const ValueKey('player-sheet-ab-status'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: DovoTextStyles.body.copyWith(color: DovoColors.textSecondary),
-                ),
-                const SizedBox(height: 8),
-                DovoButton.secondary(
-                  key: const ValueKey('player-sheet-set-b'),
-                  label: loop.b == null ? 'Set B here' : 'Move B here',
-                  expand: true,
-                  onPressed: () => unawaited(setPlayerLoopB(ref)),
-                ),
-              ],
-              const _SheetLabel('Sleep timer'),
-              DovoSegmentedControl<int>(
-                key: const ValueKey('player-sheet-sleep'),
-                value: sleep.choice,
-                options: [for (final c in sleepTimerChoices) DovoOption(value: c, label: sleepTimerChoiceLabel(c))],
-                onChanged: ref.read(playerSleepTimerProvider.notifier).choose,
-              ),
-              if (sleepTimerStatus(sleep, DateTime.now()) case final status?) ...[
-                const SizedBox(height: 8),
-                Text(
-                  status,
-                  key: const ValueKey('player-sheet-sleep-status'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: DovoTextStyles.body.copyWith(color: DovoColors.textSecondary),
-                ),
-              ],
-              const SizedBox(height: 16),
-              Container(height: DovoBorders.width, color: DovoColors.hairline),
-              const SizedBox(height: 8),
-              DovoListTile(
-                key: const ValueKey('player-sheet-rotate'),
-                leading: const DovoIconTile(DovoIcons.rotateRight),
-                title: 'Rotate view',
-                subtitle: view.isRotated ? 'Turned ${view.quarterTurns * 90}° · the file is unchanged' : 'Turn the picture 90°',
-                onTap: () => closeThen(_rotateView),
-              ),
-              if (frameDestination != null)
-                DovoListTile(
-                  key: const ValueKey('player-sheet-save-frame'),
-                  leading: const DovoIconTile(DovoIcons.photoAdd),
-                  title: 'Save frame as photo',
-                  subtitle: frameDestination == FrameDestination.library ? 'To your Dovo folders' : 'To Photos',
-                  onTap: () => closeThen(() => unawaited(savePlayerFrame(overlayContext, this.ref))),
-                ),
-              if (supportsBackground)
-                DovoSwitchRow(
-                  key: const ValueKey('player-sheet-background-audio'),
-                  leading: const DovoIconTile(DovoIcons.headphones),
-                  title: 'Play in background',
-                  subtitle: 'Keep the sound going outside Dovo',
-                  value: ref.watch(playerBackgroundAudioProvider),
-                  onChanged: (on) => unawaited(ref.read(playerBackgroundAudioProvider.notifier).set(on)),
-                ),
-              // HYB-03: Picture in Picture by itself when leaving the app while a video plays.
-              if (ref.watch(playerNativeControlsProvider))
-                DovoSwitchRow(
-                  key: const ValueKey('player-sheet-auto-pip'),
-                  leading: const DovoIconTile(DovoIcons.pip),
-                  title: 'Picture in Picture automatically',
-                  subtitle: 'Keep watching in a small window when you leave Dovo',
-                  value: ref.watch(playerAutoPipProvider),
-                  onChanged: (on) => unawaited(ref.read(playerAutoPipProvider.notifier).set(on)),
-                ),
-              if (widget.onEditVideo case final onEdit?)
-                DovoListTile(
-                  key: const ValueKey('player-sheet-edit-video'),
-                  leading: const DovoIconTile(DovoIcons.editVideo),
-                  title: 'Edit video',
-                  subtitle: 'Trim, add text, captions and more',
-                  showChevron: true,
-                  onTap: () => closeThen(onEdit),
-                ),
-              if (ref.watch(importServiceProvider) != null && saveableCurrentMedia(ref) != null)
-                DovoListTile(
-                  key: const ValueKey('player-sheet-save-to-dovo'),
-                  leading: const DovoIconTile(DovoIcons.import),
-                  title: 'Save to Dovo folder',
-                  subtitle: 'Keep a copy in your Dovo folders',
-                  onTap: () => closeThen(() => unawaited(saveToDovoFolder(overlayContext, this.ref))),
-                ),
-              // LNK-02: a direct video link: "Save to Dovo", or "Saving… N %" with Cancel.
-              ...playerLinkSaveTiles(ref, actionRef: this.ref, toastContext: overlayContext, closeThen: closeThen),
-              // S11: Share on Wi-Fi for a file on this device; Watch together while following a share.
-              if (FeatureFlags.wifiShareEnabled) ..._wifiShareTiles(ref, overlayContext, closeThen),
-              DovoListTile(
-                leading: const DovoIconTile(DovoIcons.queue),
-                title: 'Queue',
-                subtitle: count == 1 ? '1 video' : '$count videos',
-                showChevron: true,
-                onTap: () => closeThen(widget.onOpenQueue),
-              ),
-              DovoListTile(
-                leading: const DovoIconTile(DovoIcons.settings),
-                title: 'Settings',
-                subtitle: 'Video, audio, subtitles and more',
-                showChevron: true,
-                onTap: () => closeThen(widget.onOpenSettings),
-              ),
-            ],
-          );
-        },
-      );
+    Widget builder(BuildContext sheetContext) => ListenableBuilder(
+          listenable: Listenable.merge([_barShown, _topBarShowsEdit]),
+          builder: (context, _) => Consumer(
+            builder: (context, ref, _) => _buildMoreSheet(sheetContext, overlayContext, ref),
+          ),
+        );
     final sheets = widget.sheets;
     if (sheets != null) {
       sheets.show(context, PlayerSheet.more, title: 'Options', builder: builder);
     } else {
       showDovoSheet<void>(context, title: 'Options', builder: builder);
     }
+  }
+
+  Widget _buildMoreSheet(BuildContext sheetContext, BuildContext overlayContext, WidgetRef ref) {
+    final onBar = _barShown.value;
+    final state = ref.watch(playerControllerProvider);
+    final queue = ref.watch(queueControllerProvider);
+    final playerCtrl = ref.read(playerControllerProvider.notifier);
+    final queueCtrl = ref.read(queueControllerProvider.notifier);
+    final tracks = state.tracks;
+    final showPrevious = (queue.hasPrevious || state.position.inSeconds > 5) && !onBar.contains(_BarItem.previous);
+    final showNext = queue.hasNext && !onBar.contains(_BarItem.next);
+    final count = queue.items.length;
+    final loopMode = playerLoopModeOf(state, queue);
+    final sleep = ref.watch(playerSleepTimerProvider);
+    final view = ref.watch(playerViewProvider);
+    final frameDestination = playerFrameDestination(ref);
+    final supportsBackground = ref.watch(playerSystemPortProvider).supportsBackgroundAudio;
+
+    void closeThen(VoidCallback action) {
+      Navigator.of(sheetContext).pop();
+      action();
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (showPrevious || showNext) ...[
+          const SizedBox(height: 4),
+          DovoButtonBar(
+            reverseWhenStacked: false,
+            children: [
+              if (showPrevious)
+                DovoButton.secondary(
+                  key: const ValueKey('player-sheet-previous'),
+                  label: 'Previous',
+                  icon: DovoIcons.skipPrevious,
+                  onPressed: () => closeThen(queueCtrl.previous),
+                ),
+              if (showNext)
+                DovoButton.secondary(
+                  key: const ValueKey('player-sheet-next'),
+                  label: 'Next',
+                  icon: DovoIcons.skipNext,
+                  onPressed: () => closeThen(queueCtrl.next),
+                ),
+            ],
+          ),
+        ],
+        if (!onBar.contains(_BarItem.volume)) ...[
+          const _SheetLabel('Volume'),
+          Consumer(builder: (context, ref, _) {
+            final vol = ref.watch(playerVolumeProvider);
+            final volCtrl = ref.read(playerVolumeProvider.notifier);
+            return _SheetVolumeRow(
+              key: const ValueKey('player-sheet-volume'),
+              volume: vol.volume,
+              muted: vol.muted,
+              onChangeStart: volCtrl.beginDrag,
+              onChangeEnd: volCtrl.endDrag,
+              onChanged: (v) => unawaited(volCtrl.setVolume(v, fromDrag: true)),
+              onToggleMute: () => unawaited(volCtrl.toggleMute()),
+            );
+          }),
+        ],
+        if (!onBar.contains(_BarItem.speed)) ...[
+          const _SheetLabel('Speed'),
+          DovoSegmentedControl<double>(
+            key: const ValueKey('player-sheet-speed'),
+            value: state.speed,
+            options: [for (final s in _sheetSpeeds) DovoOption(value: s, label: formatPlaybackSpeed(s))],
+            onChanged: playerCtrl.setSpeed,
+          ),
+        ],
+        if (!onBar.contains(_BarItem.audioSubtitles)) ..._sheetAudioSubtitles(tracks, playerCtrl, overlayContext, closeThen),
+        const _SheetLabel('Loop'),
+        DovoSegmentedControl<PlayerLoopMode>(
+          key: const ValueKey('player-sheet-loop'),
+          value: loopMode,
+          options: const [
+            DovoOption(value: PlayerLoopMode.off, label: 'Off'),
+            DovoOption(value: PlayerLoopMode.one, label: 'This video'),
+            DovoOption(value: PlayerLoopMode.ab, label: 'A–B'),
+          ],
+          onChanged: (mode) => unawaited(setPlayerLoopMode(ref, mode)),
+        ),
+        if (state.abLoop case final loop?) ...[
+          const SizedBox(height: 8),
+          Text(
+            'A ${formatPlaybackDuration(loop.a)} · B ${loop.b == null ? '–' : formatPlaybackDuration(loop.b!)}',
+            key: const ValueKey('player-sheet-ab-status'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: DovoTextStyles.body.copyWith(color: DovoColors.textSecondary),
+          ),
+          const SizedBox(height: 8),
+          DovoButton.secondary(
+            key: const ValueKey('player-sheet-set-b'),
+            label: loop.b == null ? 'Set B here' : 'Move B here',
+            expand: true,
+            onPressed: () => unawaited(setPlayerLoopB(ref)),
+          ),
+        ],
+        const _SheetLabel('Sleep timer'),
+        DovoSegmentedControl<int>(
+          key: const ValueKey('player-sheet-sleep'),
+          value: sleep.choice,
+          options: [for (final c in sleepTimerChoices) DovoOption(value: c, label: sleepTimerChoiceLabel(c))],
+          onChanged: ref.read(playerSleepTimerProvider.notifier).choose,
+        ),
+        if (sleepTimerStatus(sleep, DateTime.now()) case final status?) ...[
+          const SizedBox(height: 8),
+          Text(
+            status,
+            key: const ValueKey('player-sheet-sleep-status'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: DovoTextStyles.body.copyWith(color: DovoColors.textSecondary),
+          ),
+        ],
+        const SizedBox(height: 16),
+        Container(height: DovoBorders.width, color: DovoColors.hairline),
+        const SizedBox(height: 8),
+        DovoListTile(
+          key: const ValueKey('player-sheet-rotate'),
+          leading: const DovoIconTile(DovoIcons.rotateRight),
+          title: 'Rotate view',
+          subtitle: view.isRotated ? 'Turned ${view.quarterTurns * 90}° · the file is unchanged' : 'Turn the picture 90°',
+          onTap: () => closeThen(_rotateView),
+        ),
+        if (frameDestination != null)
+          DovoListTile(
+            key: const ValueKey('player-sheet-save-frame'),
+            leading: const DovoIconTile(DovoIcons.photoAdd),
+            title: 'Save frame as photo',
+            subtitle: frameDestination == FrameDestination.library ? 'To your Dovo folders' : 'To Photos',
+            onTap: () => closeThen(() => unawaited(savePlayerFrame(overlayContext, this.ref))),
+          ),
+        if (supportsBackground)
+          DovoSwitchRow(
+            key: const ValueKey('player-sheet-background-audio'),
+            leading: const DovoIconTile(DovoIcons.headphones),
+            title: 'Play in background',
+            subtitle: 'Keep the sound going outside Dovo',
+            value: ref.watch(playerBackgroundAudioProvider),
+            onChanged: (on) => unawaited(ref.read(playerBackgroundAudioProvider.notifier).set(on)),
+          ),
+        // HYB-03: Picture in Picture by itself when leaving the app while a video plays.
+        if (ref.watch(playerNativeControlsProvider))
+          DovoSwitchRow(
+            key: const ValueKey('player-sheet-auto-pip'),
+            leading: const DovoIconTile(DovoIcons.pip),
+            title: 'Picture in Picture automatically',
+            subtitle: 'Keep watching in a small window when you leave Dovo',
+            value: ref.watch(playerAutoPipProvider),
+            onChanged: (on) => unawaited(ref.read(playerAutoPipProvider.notifier).set(on)),
+          ),
+        if (widget.onEditVideo case final onEdit? when !_topBarShowsEdit.value)
+          DovoListTile(
+            key: const ValueKey('player-sheet-edit-video'),
+            leading: const DovoIconTile(DovoIcons.editVideo),
+            title: 'Edit video',
+            subtitle: 'Trim, add text, captions and more',
+            showChevron: true,
+            onTap: () => closeThen(onEdit),
+          ),
+        if (ref.watch(importServiceProvider) != null && saveableCurrentMedia(ref) != null)
+          DovoListTile(
+            key: const ValueKey('player-sheet-save-to-dovo'),
+            leading: const DovoIconTile(DovoIcons.import),
+            title: 'Save to Dovo folder',
+            subtitle: 'Keep a copy in your Dovo folders',
+            onTap: () => closeThen(() => unawaited(saveToDovoFolder(overlayContext, this.ref))),
+          ),
+        // LNK-02: a direct video link: "Save to Dovo", or "Saving… N %" with Cancel.
+        ...playerLinkSaveTiles(ref, actionRef: this.ref, toastContext: overlayContext, closeThen: closeThen),
+        // S11: Share on Wi-Fi for a file on this device; Watch together while following a share.
+        if (FeatureFlags.wifiShareEnabled) ..._wifiShareTiles(ref, overlayContext, closeThen),
+        if (!onBar.contains(_BarItem.queue))
+          DovoListTile(
+            key: const ValueKey('player-sheet-queue'),
+            leading: const DovoIconTile(DovoIcons.queue),
+            title: 'Queue',
+            subtitle: count == 1 ? '1 video' : '$count videos',
+            showChevron: true,
+            onTap: () => closeThen(widget.onOpenQueue),
+          ),
+        if (!onBar.contains(_BarItem.settings))
+          DovoListTile(
+            key: const ValueKey('player-sheet-settings'),
+            leading: const DovoIconTile(DovoIcons.settings),
+            title: 'Settings',
+            subtitle: 'Video, audio, subtitles and more',
+            showChevron: true,
+            onTap: () => closeThen(widget.onOpenSettings),
+          ),
+      ],
+    );
+  }
+
+  /// The Audio & Subtitles button's choices for the ⋯ sheet, while the bar has no room for it.
+  List<Widget> _sheetAudioSubtitles(
+    TrackSelection tracks,
+    PlayerController playerCtrl,
+    BuildContext overlayContext,
+    void Function(VoidCallback) closeThen,
+  ) {
+    final secondCandidates = _secondSubtitleCandidates(tracks);
+    return [
+      if (tracks.audioTracks.length > 1) ...[
+        const _SheetLabel('Audio track'),
+        DovoDropdown<String>(
+          key: const ValueKey('player-sheet-audio-track'),
+          value: tracks.selectedAudioTrackId ?? '',
+          expand: true,
+          icon: DovoIcons.audio,
+          placeholder: 'Default',
+          options: [
+            for (final track in tracks.audioTracks) DovoOption(value: track.id, label: tracks.trackLabel(track)),
+          ],
+          onChanged: playerCtrl.setAudioTrack,
+        ),
+      ],
+      const _SheetLabel('Subtitles'),
+      DovoDropdown<String>(
+        key: const ValueKey('player-sheet-subtitles'),
+        value: tracks.selectedSubtitleTrackId ?? 'no',
+        expand: true,
+        icon: DovoIcons.subtitles,
+        placeholder: 'Auto',
+        options: [
+          const DovoOption(value: 'no', label: 'Off'),
+          for (final track in tracks.subtitleTracks) DovoOption(value: track.id, label: tracks.trackLabel(track)),
+        ],
+        onChanged: playerCtrl.setSubtitleTrack,
+      ),
+      if (_subtitlesOn(tracks) && secondCandidates.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        DovoDropdown<String>(
+          key: const ValueKey('player-sheet-second-subtitles'),
+          value: _secondSubtitleId(tracks) ?? 'no',
+          expand: true,
+          icon: DovoIcons.subtitles,
+          placeholder: 'Second subtitle (top)',
+          options: [
+            const DovoOption(value: 'no', label: 'No second subtitle'),
+            for (final track in secondCandidates)
+              DovoOption(value: track.id, label: 'Top: ${tracks.trackLabel(track)}'),
+          ],
+          onChanged: playerCtrl.setSecondarySubtitleTrack,
+        ),
+      ],
+      const SizedBox(height: 8),
+      DovoButton.secondary(
+        key: const ValueKey('player-sheet-load-subtitles'),
+        label: 'Load subtitle file…',
+        icon: DovoIcons.fileAdd,
+        expand: true,
+        onPressed: () => closeThen(() => unawaited(loadExternalSubtitle(overlayContext, ref))),
+      ),
+    ];
   }
 
   /// Share on Wi-Fi (S11): sharing what plays, and Watch together while following a share.
@@ -1234,6 +1309,7 @@ class _SheetLabel extends StatelessWidget {
 
 class _SheetVolumeRow extends StatelessWidget {
   const _SheetVolumeRow({
+    super.key,
     required this.volume,
     required this.muted,
     required this.onChanged,

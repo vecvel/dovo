@@ -23,7 +23,6 @@ cd "$ROOT"
 # (test/core) run in the dart-core job (core.sh) and are left out here.
 PACKAGES=(
   dovo_render
-  dovo_editor_engine
   dovo_video
 )
 EXCLUDE_TAGS="${DOVO_CI_EXCLUDE_TAGS-nightly}"

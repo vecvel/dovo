@@ -5,16 +5,16 @@
 # API 35 x86_64 through reactivecircus/android-emulator-runner):
 #
 #   1. the plugin's instrumented tests through the example's Gradle build, in batches: one
-#      ./gradlew :dovo_editor_engine:connectedDebugAndroidTest per test package (each direct
-#      subdirectory of android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/ that has
+#      ./gradlew :dovo_render:connectedDebugAndroidTest per test package (each direct
+#      subdirectory of the media engine's android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/ that has
 #      an @Test), filtered with -Pandroid.testInstrumentationRunnerArguments.package=<package>.
 #      Each batch is its own instrumentation process, so a load-dependent failure or a native
 #      crash in one batch cannot abort the others. A failed batch does not stop the run; a
 #      per-batch summary (package, tests, failures, time) is printed at the end and the script
 #      exits non-zero if any batch failed. Each batch's JUnit XML and logs are copied to
 #      example/build/dovo_emulator_batches/<batch>/. The example's dovo_test_harness.gradle
-#      packs the shared fixtures into the test APK's assets (fixtures/engine, fixtures/core,
-#      fixtures/engine_api; see TestFixtures.kt);
+#      packs the shared fixtures into the test APK's assets (fixtures/engine and fixtures/core;
+#      see TestFixtures.kt);
 #   2. the example host's integration_test suites on the same device (they run even when a batch
 #      failed), one `flutter test --no-uninstall` per file (FIX-CI-SUITES, from QA-03 / QA-11):
 #      engine_smoke, android_preview, QA-03's accuracy, av_sync and parity, and
@@ -53,10 +53,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-EXAMPLE="$ROOT/packages/dovo_editor_engine/example"
-TEST_PKG="com.vecvel.dovo.editor.engine"
-TEST_SRC="$ROOT/packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine"
-RESULTS_SRC="$EXAMPLE/build/dovo_editor_engine/outputs/androidTest-results/connected"
+EXAMPLE="$ROOT/packages/dovo_render/example"
+TEST_PKG="com.vecvel.dovo.engine.render"
+TEST_SRC="$ROOT/packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render"
+RESULTS_SRC="$EXAMPLE/build/dovo_render/outputs/androidTest-results/connected"
 RESULTS_DST="$EXAMPLE/build/dovo_emulator_batches"
 DRY_RUN="${DOVO_EMULATOR_DRY_RUN:-}"
 
@@ -93,9 +93,9 @@ fi
 [ "${#BATCHES[@]}" -gt 0 ] || die "no instrumented test packages found under ${TEST_SRC#"$ROOT"/}"
 
 # Step 2 suites: validated up front so a bad selection or missing media fails before the batches.
-APP_ID="com.vecvel.dovo.editor.engine.example"
+APP_ID="com.vecvel.dovo.render.example"
 DEVICE_FILES="/sdcard/Android/data/$APP_ID/files"
-MEDIA="$ROOT/packages/dovo_editor_engine/test_fixtures/media"
+MEDIA="$ROOT/packages/dovo_render/test_fixtures/media"
 GOLDENS="$ROOT/packages/dovo_render/test_fixtures/images"
 PEER_IOS="$ROOT/docs/v1.1/editor/qa/QA-03-parity/ios"
 SUITE_OUT="$EXAMPLE/build/dovo_emulator_suites"
@@ -215,11 +215,11 @@ for b in "${BATCHES[@]}"; do
   label="$(echo "$b" | tr ',' '+')"
   pkgs=""
   for p in $(echo "$b" | tr ',' ' '); do pkgs="${pkgs:+$pkgs,}$TEST_PKG.$p"; done
-  group "instrumented tests: $label (:dovo_editor_engine:connectedDebugAndroidTest)"
+  group "instrumented tests: $label (:dovo_render:connectedDebugAndroidTest)"
   started=$SECONDS
   status=PASS
   if [ "$DRY_RUN" = 1 ]; then
-    run "$EXAMPLE/android" ./gradlew "${GRADLE_ARGS[@]+"${GRADLE_ARGS[@]}"}" :dovo_editor_engine:connectedDebugAndroidTest \
+    run "$EXAMPLE/android" ./gradlew "${GRADLE_ARGS[@]+"${GRADLE_ARGS[@]}"}" :dovo_render:connectedDebugAndroidTest \
       "-Pandroid.testInstrumentationRunnerArguments.package=$pkgs"
     tests="-" failures="-" status=DRY
   else
@@ -227,7 +227,7 @@ for b in "${BATCHES[@]}"; do
       status=PASS
       emulator_ensure || true
       rm -rf "$RESULTS_SRC"
-      if ! run "$EXAMPLE/android" ./gradlew "${GRADLE_ARGS[@]+"${GRADLE_ARGS[@]}"}" :dovo_editor_engine:connectedDebugAndroidTest \
+      if ! run "$EXAMPLE/android" ./gradlew "${GRADLE_ARGS[@]+"${GRADLE_ARGS[@]}"}" :dovo_render:connectedDebugAndroidTest \
         "-Pandroid.testInstrumentationRunnerArguments.package=$pkgs"; then
         status=FAIL
       fi

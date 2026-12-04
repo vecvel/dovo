@@ -1,6 +1,6 @@
 // Built-ins apply exactly (AI_STUDIO_PLAN AIS-26): a cue on a track the presets sheet styled with
 // each built-in (the same `ApplySubtitlePreset` a tile tap sends) renders through the preview
-// overlay with the bundled content fonts (Figtree, Montserrat, Lora, Inter) as the golden shows,
+// overlay with the content fonts (Figtree, Montserrat, Lora, Inter; registered as after their download) as the golden shows,
 // and the sheet's tile previews (`PresetPreviewPainter`, the same `cueLayoutSpecOf` + API-04
 // layout) render the five built-ins side by side. The preview engine's cache holds each tile's
 // block (a repaint lays nothing out again).
@@ -8,7 +8,6 @@
 // Regenerate (after reviewing the change) with:
 //   flutter test --update-goldens test/panels/presets/presets_golden_test.dart
 
-import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
@@ -16,33 +15,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_video/src/editor/panels/presets/preset_tile.dart';
 import 'package:dovo_video/src/editor/preview/text_overlay_painter.dart' show TextOverlayScene;
 import 'package:dovo_video/src/editor/state/presets_controller.dart';
-import 'package:dovo_video/src/editor/text/font_catalog.dart';
 import 'package:dovo_video/core/model.dart';
 import 'package:dovo_video/core/ops.dart';
 import 'package:dovo_render/dovo_render.dart' show TextLayoutEngine;
-import 'package:dovo_render/fonts.dart' show contentFontsPackage;
 
 import '../../preview/rich_overlay/rich_overlay_support.dart';
+import '../../support/content_fonts.dart';
 import '../karaoke/karaoke_rig.dart' show singWords;
-
-bool _loaded = false;
-
-/// Loads every bundled content family under its package-qualified family (what FontCatalog
-/// resolves to).
-Future<void> _loadContentFonts() async {
-  if (_loaded) return;
-  final manifest = await rootBundle.loadStructuredData<List<Object?>>('FontManifest.json', (s) async => json.decode(s) as List<Object?>);
-  for (final entry in manifest.cast<Map<String, Object?>>()) {
-    final family = entry['family']! as String;
-    if (!family.startsWith('packages/$contentFontsPackage/')) continue;
-    final loader = FontLoader(family);
-    for (final f in (entry['fonts']! as List<Object?>).cast<Map<String, Object?>>()) {
-      loader.addFont(rootBundle.load(f['asset']! as String));
-    }
-    await loader.load();
-  }
-  _loaded = true;
-}
 
 const String _text = 'Sing along now';
 
@@ -69,10 +48,10 @@ Future<ui.Image> _tiles(TextLayoutEngine engine) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUpAll(_loadContentFonts);
+  setUpAll(loadAllContentFonts);
 
   late TextLayoutEngine engine;
-  setUp(() => engine = FontCatalog.instance.textLayoutEngine());
+  setUp(() => engine = allContentFontsReady.textLayoutEngine());
 
   for (final preset in BuiltInSubtitlePresets.all) {
     test('golden: a cue styled by ${preset.id}', () async {

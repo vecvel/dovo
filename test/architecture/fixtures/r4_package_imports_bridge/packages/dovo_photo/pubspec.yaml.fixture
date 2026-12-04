@@ -1,0 +1,6 @@
+name: dovo_photo
+dependencies:
+  flutter:
+    sdk: flutter
+  dovo_render:
+    path: ../dovo_render

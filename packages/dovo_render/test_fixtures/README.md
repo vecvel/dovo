@@ -2,7 +2,7 @@
 # dovo_render test fixtures
 
 Shared by the Dart tests of this package, the Swift (`example/ios/RunnerTests`) and Kotlin
-(`android/src/test`, `android/src/androidTest`) suites of `dovo_editor_engine`, and the QA suites.
+(`android/src/test`, `android/src/androidTest`) suites of `dovo_render`, and the QA suites.
 Every file is plain JSON, PNG or a documented binary format so Swift and Kotlin load them without
 Dart.
 

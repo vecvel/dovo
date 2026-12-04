@@ -22,6 +22,7 @@ final class LibraryMigration {
 /// Every step, in version order. Version 1 is the initial schema.
 const List<LibraryMigration> libraryMigrations = [
   LibraryMigration(1, librarySchemaV1),
+  LibraryMigration(2, librarySchemaV2),
 ];
 
 /// What opening and migrating a database found.

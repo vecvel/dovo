@@ -121,9 +121,8 @@ final selectionActionGroupsProvider = Provider<List<SelectionGroupBuilder>>((ref
 /// media_kit_libs_macos_video 1.1.4 libmpv with `vo=null`, `image-display-duration=1`): a JPEG
 /// in a video playlist opens through mpv's `mf` demuxer with the `mjpeg` decoder and lasts exactly
 /// `image-display-duration`; PNG, TIFF, GIF and BMP are demuxed but fail with "no decoders",
-/// and HEIC doesn't open at all. media_kit_libs_ios_video 1.1.4 is the same libmpv-darwin build
-/// (its Avcodec carries the same `mjpeg` decoder strings and no PNG decoder), so iOS gives the
-/// same answer: **JPEG only** ([playerDecodesPhoto]). The player (v1.0/1.1 package) never sets
+/// and HEIC doesn't open at all: **JPEG only** ([playerDecodesPhoto]). iOS plays with Dovo's own
+/// engine (no libmpv), which has no photo slideshow either. The player (v1.0/1.1 package) never sets
 /// `image-display-duration`, so a photo would flash for mpv's 1 s default, and most iPhone photos
 /// are HEIC; "Play all" therefore still skips photos with a notice everywhere. Android
 /// (media_kit_libs_android_video 1.3.8, fetched at Gradle time) is recorded by the Windows lane;

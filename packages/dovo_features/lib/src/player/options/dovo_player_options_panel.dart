@@ -7,7 +7,6 @@ import 'package:dovo_playback/dovo_playback.dart' show isDefaultSubtitleStyle;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import '../../controllers/player_controller.dart';
 import '../../controllers/providers.dart';
-import '../dovo_player_actions.dart';
 import '../player_picture.dart';
 
 enum PlayerOptionsCategory {
@@ -16,7 +15,6 @@ enum PlayerOptionsCategory {
   color,
   audio,
   subtitles,
-  playback,
   shortcuts,
 }
 
@@ -31,17 +29,14 @@ class DovoPlayerOptionsPanel extends ConsumerStatefulWidget {
   /// Lists "E – Edit video" in the Keyboard Shortcuts cheat sheet (the player has an Edit action).
   final bool showEditShortcut;
 
-  /// The category shown first.
-  final PlayerOptionsCategory initialCategory;
-
-  const DovoPlayerOptionsPanel({super.key, this.showEditShortcut = false, this.initialCategory = PlayerOptionsCategory.main});
+  const DovoPlayerOptionsPanel({super.key, this.showEditShortcut = false});
 
   @override
   ConsumerState<DovoPlayerOptionsPanel> createState() => _DovoSettingsPanelState();
 }
 
 class _DovoSettingsPanelState extends ConsumerState<DovoPlayerOptionsPanel> {
-  late PlayerOptionsCategory _category = widget.initialCategory;
+  PlayerOptionsCategory _category = PlayerOptionsCategory.main;
   final ScrollController _scroll = ScrollController();
 
   static const TextStyle _valueStyle = TextStyle(
@@ -94,13 +89,12 @@ class _DovoSettingsPanelState extends ConsumerState<DovoPlayerOptionsPanel> {
                   final state = ref.watch(playerControllerProvider);
                   final playerCtrl = ref.read(playerControllerProvider.notifier);
                   return switch (_category) {
-                    PlayerOptionsCategory.main => _buildMainMenu(state, playerCtrl),
+                    PlayerOptionsCategory.main => _buildMainMenu(ref, state, playerCtrl),
                     PlayerOptionsCategory.video => _buildVideoMenu(state, playerCtrl),
                     PlayerOptionsCategory.color => _buildColorMenu(state, playerCtrl),
                     PlayerOptionsCategory.audio =>
                       _buildAudioMenu(state, playerCtrl, dynamics: ref.watch(playerAudioDynamicsProvider)),
                     PlayerOptionsCategory.subtitles => _buildSubtitlesMenu(state, playerCtrl),
-                    PlayerOptionsCategory.playback => _buildPlaybackMenu(ref, state, playerCtrl),
                     PlayerOptionsCategory.shortcuts => _buildShortcutsMenu(),
                   };
                 },
@@ -119,7 +113,6 @@ class _DovoSettingsPanelState extends ConsumerState<DovoPlayerOptionsPanel> {
       PlayerOptionsCategory.color => 'Color Adjustments',
       PlayerOptionsCategory.audio => 'Audio & Equalizer',
       PlayerOptionsCategory.subtitles => 'Subtitles',
-      PlayerOptionsCategory.playback => 'Playback & A-B Loop',
       PlayerOptionsCategory.shortcuts => 'Keyboard Shortcuts',
     };
     return DovoSheetHeader(
@@ -151,10 +144,12 @@ class _DovoSettingsPanelState extends ConsumerState<DovoPlayerOptionsPanel> {
     );
   }
 
-  Widget _buildMainMenu(PlayerState state, PlayerController playerCtrl) {
+  /// The categories, then the one playback setting (touch screens only): the double-tap seek step.
+  /// The subtitle and audio tracks, the speed and the loop live on the bar and in the ⋯ sheet
+  ///.
+  Widget _buildMainMenu(WidgetRef ref, PlayerState state, PlayerController playerCtrl) {
     final preset = _activePreset(state.audioFilter);
     final aspect = state.transform.aspectOverride ?? 'Auto';
-    final loop = state.abLoop == null ? 'A-B loop off' : 'A-B loop on';
 
     Widget tile(IconData icon, String title, String subtitle, PlayerOptionsCategory category) {
       return DovoListTile(
@@ -181,9 +176,18 @@ class _DovoSettingsPanelState extends ConsumerState<DovoPlayerOptionsPanel> {
             'Subtitles',
             '${state.subtitleStyle.fontSize.round()} pt · Delay ${_formatMs(state.subtitleDelay)}',
             PlayerOptionsCategory.subtitles),
-        tile(DovoIcons.playbackSpeed, 'Playback', '${formatPlaybackSpeed(state.speed)} · $loop',
-            PlayerOptionsCategory.playback),
         tile(DovoIcons.keyboard, 'Keyboard Shortcuts', 'Hotkey cheat sheet', PlayerOptionsCategory.shortcuts),
+        if (context.isTouchPlatform) ...[
+          _section('Double-tap to seek', value: '${ref.watch(doubleTapSeekProvider)}s'),
+          DovoSegmentedControl<int>(
+            key: const ValueKey('player-settings-double-tap-seek'),
+            value: ref.watch(doubleTapSeekProvider),
+            options: [
+              for (final seconds in SessionRepository.doubleTapSeekOptions) DovoOption(value: seconds, label: '${seconds}s'),
+            ],
+            onChanged: (seconds) => ref.read(doubleTapSeekProvider.notifier).set(seconds),
+          ),
+        ],
       ],
     );
   }
@@ -340,24 +344,11 @@ class _DovoSettingsPanelState extends ConsumerState<DovoPlayerOptionsPanel> {
 
   Widget _buildSubtitlesMenu(PlayerState state, PlayerController playerCtrl) {
     final style = state.subtitleStyle;
-    final tracks = state.tracks;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _section('Track', first: true),
-        DovoDropdown<String>(
-          value: tracks.selectedSubtitleTrackId ?? 'no',
-          expand: true,
-          icon: DovoIcons.subtitles,
-          placeholder: 'Auto',
-          options: [
-            const DovoOption(value: 'no', label: 'Off'),
-            for (final track in tracks.subtitleTracks) DovoOption(value: track.id, label: track.displayName),
-          ],
-          onChanged: playerCtrl.setSubtitleTrack,
-        ),
-        _section('Delay', value: _formatMs(state.subtitleDelay)),
+        _section('Delay', value: _formatMs(state.subtitleDelay), first: true),
         DovoSlider(
           value: state.subtitleDelay.inMilliseconds.toDouble().clamp(-5000.0, 5000.0),
           min: -5000,
@@ -445,64 +436,6 @@ class _DovoSettingsPanelState extends ConsumerState<DovoPlayerOptionsPanel> {
   static bool _hasBackground(SubtitleStyle style) => (style.backgroundColor >> 24) & 0xFF != 0;
 
   static String _positionLabel(int position) => position >= 100 ? 'Bottom' : '${100 - position}% up';
-
-  Widget _buildPlaybackMenu(WidgetRef ref, PlayerState state, PlayerController playerCtrl) {
-    final loop = state.abLoop;
-    final loopLabel = switch (loop) {
-      null => 'Off',
-      AbLoop(:final a, b: null) => 'A ${formatPlaybackDuration(a)}',
-      AbLoop(:final a, :final b?) => '${formatPlaybackDuration(a)} – ${formatPlaybackDuration(b)}',
-    };
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _section('Speed', value: formatPlaybackSpeed(state.speed), first: true),
-        DovoSlider(
-          value: state.speed.clamp(0.25, 3.0),
-          min: 0.25,
-          max: 3.0,
-          divisions: 11,
-          origin: 1.0,
-          semanticLabel: 'Playback speed',
-          semanticFormatter: formatPlaybackSpeed,
-          onChanged: playerCtrl.setSpeed,
-        ),
-        if (context.isTouchPlatform) ...[
-          _section('Double-tap to seek', value: '${ref.watch(doubleTapSeekProvider)}s'),
-          DovoSegmentedControl<int>(
-            value: ref.watch(doubleTapSeekProvider),
-            options: [
-              for (final seconds in SessionRepository.doubleTapSeekOptions)
-                DovoOption(value: seconds, label: '${seconds}s'),
-            ],
-            onChanged: (seconds) => ref.read(doubleTapSeekProvider.notifier).set(seconds),
-          ),
-        ],
-        _section('A-B loop', value: loopLabel),
-        DovoButtonBar(
-          reverseWhenStacked: false,
-          children: [
-            DovoButton.secondary(
-              label: 'Set A',
-              icon: DovoIcons.loopStart,
-              onPressed: () => playerCtrl.setAbLoop(playerCtrl.currentPosition, null),
-            ),
-            DovoButton.secondary(
-              label: 'Set B',
-              icon: DovoIcons.loopEnd,
-              onPressed: loop == null ? null : () => playerCtrl.setAbLoop(loop.a, playerCtrl.currentPosition),
-            ),
-            DovoButton.ghost(
-              label: 'Clear',
-              icon: DovoIcons.clear,
-              onPressed: loop == null ? null : () => playerCtrl.setAbLoop(null, null),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
 
   Widget _buildShortcutsMenu() {
     final apple = defaultTargetPlatform == TargetPlatform.macOS || defaultTargetPlatform == TargetPlatform.iOS;

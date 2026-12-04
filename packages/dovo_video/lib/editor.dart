@@ -21,5 +21,7 @@ export 'src/editor/editor_screen.dart';
 // and lists the families (FIX-LICENSES, FIX-TESTS-R6).
 export 'src/editor/text/font_catalog.dart'
     show ContentFontFamily, contentFontFamilies, notoFontFamilies, registerContentFontLicenses;
+// The downloaded content fonts (PDF typed signatures ask the store for their script fonts).
+export 'src/editor/text/content_font_store.dart' show ContentFontStore, contentFontReadyIdsProvider, contentFontStoreProvider;
 export 'src/projects/projects_screen.dart';
 export 'src/settings/editor_settings_screen.dart';

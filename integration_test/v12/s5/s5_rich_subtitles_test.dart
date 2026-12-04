@@ -2,7 +2,7 @@
 // AIS-39's karaoke frame check) on the iOS Simulator, with the real app: the QA-00 suite's boot
 // (`integration_test/editor/support`: lib/main.dart's wiring, `editorAppOverrides` →
 // `EditorBootstrap.richSubtitleOverrides` with the real font library and preset store over the app's
-// own roots, the production `MobileEditorEngine`, the real Whisper pipeline with the tiny model
+// own roots, the production `MobileRenderEngine`, the real Whisper pipeline with the tiny model
 // installed from a local file). Only the system pickers and the export handoff go through the
 // suite's seams (`E2ePicker`, `E2eHandoff`).
 //

@@ -1,5 +1,5 @@
 // Editor-side ARCH §18.2 rows with the API-01 fake engine (the Dart half of each row; the native
-// half is measured by packages/dovo_editor_engine/example/integration_test/perf_engine_test.dart
+// half is measured by packages/dovo_render/example/integration_test/perf_engine_test.dart
 // and the report adds the two):
 //
 //   ui.editorOpen200      editor open → first preview frame, 200 items (UX-08's

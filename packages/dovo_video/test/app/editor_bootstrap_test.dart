@@ -323,6 +323,13 @@ void main() {
       expect(engine.access.excluded, contains(_roots.exportsDir));
     });
 
+    test('wiring creates the downloaded fonts folder under support, backup-excluded', () async {
+      containerOf(await create());
+      expect(_roots.contentFontsDir, '/fake/support/dovo/editor/content_fonts');
+      expect((await fs.stat(_roots.contentFontsDir)).type, StoreEntityType.directory);
+      expect(engine.access.excluded, contains(_roots.contentFontsDir));
+    });
+
     test('QA-05 D8: work folders purged behind the app are made again; a failing exclusion never stops wiring', () async {
       await EditorBootstrap.prepareWorkFolders(_roots, fs: fs, access: engine.access);
       await fs.delete(_roots.editorCache, recursive: true);

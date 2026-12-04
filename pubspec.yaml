@@ -30,8 +30,6 @@ dependencies:
     path: packages/dovo_features
   dovo_video:
     path: packages/dovo_video
-  dovo_editor_engine:
-    path: packages/dovo_editor_engine
   dovo_render:
     path: packages/dovo_render
   # Dovo AI: the app root builds the speech-model store behind Auto captions and feeds its governor
@@ -51,11 +49,12 @@ dependencies:
   dovo_photo:
     path: packages/dovo_photo
 
-  # Native libraries for media_kit (the app must carry these; dovo_playback and dovo_features
-  # depend on media_kit and media_kit_video themselves).
+  # Native libraries for media_kit (the app must carry these; dovo_player_mpv, the player on
+  # Android, macOS, Windows and Linux, depends on media_kit and media_kit_video itself).
   # Not media_kit_libs_video: that bundle carries libmpv for iOS too, and the iOS app plays with
   # Dovo's own native engine. Without libmpv on iOS,
-  # media_kit_video builds its iOS stub and the app links no FFmpeg or libmpv there.
+  # media_kit_video builds its iOS stub and the app links no FFmpeg or libmpv there; the iOS AOT
+  # build tree-shakes dovo_player_mpv and media_kit's Dart code (only reached off iOS).
   media_kit_libs_android_video: ^1.3.8
   media_kit_libs_macos_video: ^1.1.4
   media_kit_libs_windows_video: ^1.0.11
@@ -74,6 +73,14 @@ dev_dependencies:
   path: ^1.9.0
 
 dependency_overrides:
+  # media_kit from the same upstream commit as media_kit_video: there its web player script
+  # (hls.js, 0.4 MB) is a web-only asset, so the iOS, Android and desktop apps no longer carry it.
+  # Back to pub.dev once a release ships that change (1.2.6 bundles the script on every platform).
+  media_kit:
+    git:
+      url: https://github.com/media-kit/media-kit.git
+      path: media_kit
+      ref: 16ea5564266ae7e6a53df62c6cff4ba69e9288d9
   # media_kit_video 2.0.1 on pub.dev predates its upstream Swift Package Manager manifest; pin to
   # upstream main until an official pub.dev release ships Package.swift.
   media_kit_video:

@@ -110,12 +110,13 @@ void main() {
     expect(pdfBox.text, contains('Adobe Glyph List'));
     expect(dovoBundledNotices.where((n) => n.name == 'Bouncy Castle'), hasLength(1));
 
-    // Typed signatures use only bundled OFL content fonts; the licences screen registers the OFL
-    // text of every bundled one (registerContentFontLicenses, "<family> (video editor content font)").
-    final bundled = {for (final f in contentFontFamilies) if (f.isBundled) f.family};
+    // Typed signatures use only OFL content fonts of the catalog (downloaded on demand); the
+    // licences screen registers the OFL text of every one (registerContentFontLicenses,
+    // "<family> (video editor content font)").
+    final catalog = {for (final f in contentFontFamilies) f.family};
     for (final font in pdfSignatureFonts) {
       expect(font.package, contentFontsPackage, reason: font.family);
-      expect(bundled, contains(font.family), reason: '${font.family} is bundled, so its OFL text is listed');
+      expect(catalog, contains(font.family), reason: '${font.family} is in the catalog, so its OFL text is listed');
     }
     for (final dir in ['caveat', 'pacifico', 'playfairdisplay']) {
       expect(File('packages/dovo_render/fonts/$dir/OFL.txt').existsSync(), isTrue, reason: dir);

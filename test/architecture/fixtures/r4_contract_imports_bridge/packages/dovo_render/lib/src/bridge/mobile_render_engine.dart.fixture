@@ -1,0 +1,4 @@
+// The bridge itself may use the contract.
+import 'package:flutter/services.dart';
+
+import '../engine.dart';

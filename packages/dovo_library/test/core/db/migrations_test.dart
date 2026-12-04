@@ -15,29 +15,51 @@ void main() {
   setUp(() => db = dovoSqlite.openInMemory());
   tearDown(() => db.dispose());
 
-  test('an empty database is created at schema v1 with every table and index of §5.3', () {
+  test('an empty database is created at the current schema with every table and index of §5.3', () {
     expect(migrateLibrary(db), MigrationOutcome.created);
     expect(schemaVersionOf(db), librarySchemaVersion);
     final names = {for (final r in db.select('SELECT name FROM sqlite_master')) r['name'] as String};
-    expect(names, containsAll(['meta', 'folders', 'entries', 'entry_meta', 'recents', 'import_jobs', 'refs', 'recents_cap']));
+    expect(names, containsAll(['meta', 'folders', 'entries', 'entry_meta', 'recents', 'import_jobs', 'refs', 'recents_cap', 'recent_items', 'recent_items_cap']));
     expect(names, containsAll(['entries_folder', 'entries_kind', 'entries_added', 'entries_name', 'folders_parent']));
     expect(migrateLibrary(db), MigrationOutcome.upToDate);
   });
 
   test('steps run forward only, each in one transaction', () {
     const steps = [
-      LibraryMigration(1, librarySchemaV1),
-      LibraryMigration(2, ['ALTER TABLE entries ADD COLUMN extra TEXT']),
+      ...libraryMigrations,
+      LibraryMigration(librarySchemaVersion + 1, ['ALTER TABLE entries ADD COLUMN extra TEXT']),
     ];
     expect(migrateLibrary(db), MigrationOutcome.created);
     expect(migrateLibrary(db, migrations: steps), MigrationOutcome.migrated);
-    expect(schemaVersionOf(db), 2);
+    expect(schemaVersionOf(db), librarySchemaVersion + 1);
     expect(migrateLibrary(db, migrations: steps), MigrationOutcome.upToDate);
 
-    const failing = [...steps, LibraryMigration(3, ['CREATE TABLE t3(x)', 'THIS IS NOT SQL'])];
+    const failing = [...steps, LibraryMigration(librarySchemaVersion + 2, ['CREATE TABLE t3(x)', 'THIS IS NOT SQL'])];
     expect(() => migrateLibrary(db, migrations: failing), throwsA(isA<SqliteException>()));
-    expect(schemaVersionOf(db), 2);
+    expect(schemaVersionOf(db), librarySchemaVersion + 1);
     expect(db.select("SELECT 1 FROM sqlite_master WHERE name = 't3'"), isEmpty, reason: 'rolled back');
+  });
+
+  group('v1 databases get recent_items (v2)', () {
+    bool hasRecentItems() =>
+        db.select("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'recent_items'").isNotEmpty;
+
+    test('one made before recent_items existed gains the table, index and cap', () {
+      migrateLibrary(db, migrations: const [LibraryMigration(1, librarySchemaV1)]);
+      expect(hasRecentItems(), isFalse);
+      expect(migrateLibrary(db), MigrationOutcome.migrated);
+      expect(schemaVersionOf(db), 2);
+      expect(hasRecentItems(), isTrue);
+      final names = {for (final r in db.select('SELECT name FROM sqlite_master')) r['name'] as String};
+      expect(names, containsAll(['recent_items_opened', 'recent_items_cap']));
+    });
+
+    test('one whose v1 already had it (builds of 2026-11-27 to 12-04) migrates without error', () {
+      migrateLibrary(db, migrations: const [LibraryMigration(1, [...librarySchemaV1, ...librarySchemaV2])]);
+      db.execute("INSERT INTO recent_items VALUES ('project:a', 'project', 'a', 1)");
+      expect(migrateLibrary(db), MigrationOutcome.migrated);
+      expect(db.select('SELECT item_key FROM recent_items').single['item_key'], 'project:a');
+    });
   });
 
   test('a newer database is never migrated', () {

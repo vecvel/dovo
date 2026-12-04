@@ -35,7 +35,7 @@ void main() {
   });
 
   test('the barrels reach only existing files of their own folder', () {
-    for (final area in ['data', 'domain', 'sqlite', 'history']) {
+    for (final area in ['data', 'domain', 'sqlite', 'history', 'download']) {
       final barrel = 'lib/$area.dart';
       for (final f in _reachable(barrel).difference({barrel})) {
         expect(File(f).existsSync(), isTrue, reason: '$barrel exports missing $f');

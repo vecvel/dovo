@@ -29,9 +29,16 @@ let package = Package(
                 "DovoCore",
             ] + (hasDav1d ? ["Dav1d"] : []),
             path: "apple",
+            // apple/Render/ is the render layer: it builds in the dovo_render plugin's module while it
+            // still speaks the plugin's Pigeon messages and Flutter's texture and messenger types.
+            exclude: ["Render"],
             resources: [
                 .process("Resources/PrivacyInfo.xcprivacy")
             ],
+            // Kept at -O (speed): the per-frame and per-sample work around the core's decoders
+            // runs here, and built for size it measured slower. Release builds skip the runtime
+            // exclusivity checks, as in the podspec (which says why).
+            swiftSettings: [.unsafeFlags(["-enforce-exclusivity=unchecked"], .when(configuration: .release))],
             linkerSettings: [
                 .linkedFramework("AVFoundation"),
                 .linkedFramework("AVKit"),

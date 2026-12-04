@@ -64,7 +64,7 @@ final class EditorNotConfiguredError extends StateError {
 // Root providers (overridden by EditorBootstrap)
 // -------------------------------------------------------------------------------------------------
 
-/// The engine (`MobileEditorEngine` on iOS/Android, `FakeEditorEngine` in tests).
+/// The engine (`MobileRenderEngine` on iOS/Android, `FakeEditorEngine` in tests).
 ///
 /// See ARCH §17.3, §12.1.
 final editorEngineProvider = Provider<EditorEngine>(

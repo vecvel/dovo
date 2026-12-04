@@ -174,7 +174,7 @@ void main() {
       expect(items.last.subtitle, '1 licence');
     });
 
-    testWidgets('the real registry carries the Figtree app font and every bundled content font (OFL-1.1)',
+    testWidgets('the real registry carries the Figtree app font and every content font, downloaded or not (OFL-1.1)',
         (tester) async {
       registerDovoLicenses();
       registerDovoLicenses();
@@ -184,9 +184,8 @@ void main() {
       final byName = {for (final i in items) i.name: i};
       expect(byName[figtreeAppFontLicensePackage]?.text, contains('SIL Open Font License'));
       expect(entries.where((e) => e.packages.contains(figtreeAppFontLicensePackage)), hasLength(1));
-      final bundled = contentFontFamilies.where((f) => f.isBundled).toList();
-      expect(bundled, hasLength(10));
-      for (final f in bundled) {
+      expect(contentFontFamilies, hasLength(10));
+      for (final f in contentFontFamilies) {
         final item = byName['${f.family} (video editor content font)'];
         expect(item, isNotNull, reason: f.family);
         expect(item!.text, contains('SIL Open Font License'), reason: f.family);

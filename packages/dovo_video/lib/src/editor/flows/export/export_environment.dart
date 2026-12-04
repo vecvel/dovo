@@ -30,6 +30,7 @@ import '../../../app/export_output_sweeper.dart' show ExportOutputLeases;
 import '../../state/default_plan_compiler.dart' show DefaultSessionPlanCompiler;
 import '../../state/editor_session.dart';
 import '../../state/plan_compiler_port.dart' show ResolvingSessionPlanCompiler;
+import '../../text/content_font_store.dart' show ContentFontStore, contentFontStoreProvider, projectDownloadFontIds;
 import '../../text/font_catalog.dart' show FontCatalog, fontCatalogProvider;
 
 /// Core export capabilities of a device.
@@ -157,6 +158,10 @@ Future<PlanAssetResolver> defaultExportAssetResolver(EditorSession session, Edit
   return MapPlanAssetResolver.empty;
 }
 
+/// Makes the downloadable content fonts [project] uses ready; returns the ids
+/// that are still not on the device (the export then fails rather than draw them in Figtree).
+typedef ExportFontsCheck = Future<Set<String>> Function(EditProject project);
+
 /// Holds or releases the screen wakelock (ux.md §11.4: held while an export runs).
 typedef ExportWakelock = void Function(bool on);
 
@@ -178,6 +183,7 @@ final class ExportEnvironment {
     this.notificationPermissionTimeout = defaultNotificationPermissionTimeout,
     this.outputLeases,
     this.onJobEnded,
+    this.ensureFonts,
   });
 
   /// The default of [notificationPermissionTimeout].
@@ -185,13 +191,14 @@ final class ExportEnvironment {
 
   /// The environment over the app's storage roots and the local file system. Export sprites lay
   /// text out with [fontResolver] (default: UX-30's `FontCatalog.instance`), the resolver of the
-  /// preview overlay, so the exported text uses the chosen content font (FIX-FONTS), and with
-  /// [fallbackFamilies] (default: the catalog's bundled Noto chain, AIS-22) like the preview.
+  /// preview overlay, so the exported text uses the chosen content font (FIX-FONTS); scripts a font
+  /// lacks fall back to the system fonts, like the preview. [ensureFonts] downloads the project's
+  /// fonts first.
   factory ExportEnvironment.local(
     StoreRoots roots, {
     StoreFs fs = const LocalStoreFs(),
     FontResolver? fontResolver,
-    List<String>? fallbackFamilies,
+    ExportFontsCheck? ensureFonts,
     ExportAssetResolver resolveAssets = defaultExportAssetResolver,
     ExportCompile compile = defaultExportCompile,
     ExportWakelock wakelock = _defaultWakelock,
@@ -205,13 +212,7 @@ final class ExportEnvironment {
         deleter: OwnedFileDeleter(roots, fs: fs),
         spriteRunner: (caps) => PrepassSpriteRunner(
           SpritePrepass(
-            // AIS-22: the bundled Noto fallback chain, as in the preview engine (D-56/D-60).
-            rasterizer: TextSpriteRasterizer(
-              engine: TextLayoutEngine(
-                fontResolver: fontResolver ?? FontCatalog.instance.resolve,
-                fallbackFamilies: fallbackFamilies ?? FontCatalog.instance.fallbackChain(),
-              ),
-            ),
+            rasterizer: TextSpriteRasterizer(engine: TextLayoutEngine(fontResolver: fontResolver ?? FontCatalog.instance.resolve)),
             maxTextureSize: caps.maxTextureSize,
             fs: fs,
           ),
@@ -221,6 +222,7 @@ final class ExportEnvironment {
         wakelock: wakelock,
         outputLeases: outputLeases,
         onJobEnded: onJobEnded,
+        ensureFonts: ensureFonts,
       );
 
   /// App roots.
@@ -267,6 +269,10 @@ final class ExportEnvironment {
   /// Called when an export job reaches a terminal state (the runtime's export sweep, FIX-QA05-D8-2).
   final void Function()? onJobEnded;
 
+  /// Downloads the content fonts a project uses before its text is drawn; null when every font is
+  /// on the device already (no store).
+  final ExportFontsCheck? ensureFonts;
+
   /// The platform in effect.
   TargetPlatform get targetPlatform => platform ?? defaultTargetPlatform;
 
@@ -298,14 +304,32 @@ final class ExportEnvironment {
 final exportEnvironmentProvider = Provider<ExportEnvironment>((ref) {
   final runtime = ref.watch(editorRuntimeProvider);
   if (runtime == null) throw EditorNotConfiguredError('exportEnvironmentProvider');
+  final catalog = ref.watch(fontCatalogProvider);
+  final fonts = ref.watch(contentFontStoreProvider);
   return ExportEnvironment.local(
     runtime.roots,
-    fontResolver: ref.watch(fontCatalogProvider).resolve,
-    fallbackFamilies: ref.watch(fontCatalogProvider).fallbackChain(), // AIS-22
+    // The export controller keeps its environment, so fonts that become ready while it prepares
+    // (ensureFonts) are read from the store when the sprites resolve them.
+    fontResolver: fonts == null ? catalog.resolve : _liveResolver(catalog, fonts),
+    ensureFonts: fonts == null ? null : (project) => fonts.ensureAllReady(projectDownloadFontIds(project)),
     outputLeases: runtime.exportLeases,
     onJobEnded: runtime.exportSweeper.sweepSoon,
   );
 }, name: 'exportEnvironmentProvider');
+
+/// Resolves through [catalog] plus the families [store] has made ready since [catalog] was built.
+FontResolver _liveResolver(FontCatalog catalog, ContentFontStore store) {
+  var ready = catalog.readyIds;
+  var live = catalog;
+  return (id) {
+    final now = store.readyIds;
+    if (!ready.containsAll(now)) {
+      ready = {...ready, ...now};
+      live = catalog.withReady(ready);
+    }
+    return live.resolve(id);
+  };
+}
 
 /// Navigation the router supplies for the export flow. Every callback is optional.
 @immutable

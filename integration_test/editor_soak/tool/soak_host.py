@@ -76,7 +76,7 @@ ANDROID_ACTIVITY = f"{APP_ID}/.MainActivity"
 ROOT = Path(__file__).resolve().parents[3]
 SOAK_TEST = "integration_test/editor_soak/soak_test.dart"
 DEATH_TEST = "integration_test/editor_soak/process_death_test.dart"
-FIXTURES = ROOT / "packages/dovo_editor_engine/test_fixtures/media"
+FIXTURES = ROOT / "packages/dovo_render/test_fixtures/media"
 ANDROID_APP_DATA = f"/sdcard/Android/data/{APP_ID}"
 ANDROID_SHARED = f"{ANDROID_APP_DATA}/files"
 # W4b: the folders scripts/ci/editor/e2e_android.sh prepare_shared() opens to the app, same order.

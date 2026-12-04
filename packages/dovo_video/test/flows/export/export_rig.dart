@@ -251,6 +251,7 @@ class ExportRig {
     bool withHost = true,
     List<Override> overrides = const [],
     Duration notificationPermissionTimeout = ExportEnvironment.defaultNotificationPermissionTimeout,
+    ExportFontsCheck? ensureFonts,
   })  : repo = FakeProjectRepository(),
         scripted = ScriptedFiles(),
         fake = FakeEditorEngine(caps: caps, validatePlans: false),
@@ -275,6 +276,7 @@ class ExportRig {
       notificationPermissionTimeout: notificationPermissionTimeout,
       outputLeases: leases,
       onJobEnded: () => jobEnded++,
+      ensureFonts: ensureFonts,
     );
     engine = RigEngine(fake, scripted);
     harness = EditorTestHarness(

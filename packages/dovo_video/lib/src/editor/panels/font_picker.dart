@@ -23,8 +23,17 @@
 // * "Import font…" runs the import flow (picker, validation, rights reminder, done toast) and
 //   switches to the Imported tab. Empty states per tab; the CJK chip explains that CJK text uses the
 //   device's fonts (D-60).
-// * [FontPicker.selectionOf] maps a stored font id to the row id to select: imported ids stay
-//   themselves (a bundled-only mapping would select Figtree).
+// * [FontPicker.selectionOf] maps a stored font id to the row id to select: imported and catalog
+//   ids stay themselves (downloaded or not); anything else selects Figtree.
+//
+// Downloads: only Figtree ships. A family that is not on the device
+// previews in Figtree with "Download · 330 KB" and a download glyph; it downloads once its row is
+// laid out in (or near) the viewport ([FontVisibilityLoad]), so opening the picker fetches what the
+// user sees. While it downloads the row shows the percentage and a thin progress bar; a failed
+// download says so and a tap tries again. Tapping a family that is not ready downloads it first
+// (ahead of the others) and selects it once it is ready, unless another font was picked meanwhile.
+// Offline, a note above the list says so with Try again; Figtree and the downloaded fonts keep
+// working. Without a store (no editor runtime) rows select at once.
 
 import 'dart:async';
 
@@ -37,6 +46,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import '../../app/strings/fonts_strings.dart';
 import '../../app/strings/text_strings.dart';
 import '../contracts/content_text.dart';
+import '../text/content_font_store.dart';
 import '../text/font_catalog.dart';
 import '../text/font_import_flow.dart' show fontImportAvailable, runFontImport;
 import '../text/font_library_controller.dart';
@@ -95,9 +105,15 @@ class FontPicker extends StatefulWidget {
   /// v2: the key of the Import font… button.
   static const ValueKey<String> importKey = ValueKey<String>('text.font.import');
 
-  /// The row id to select for the stored [fontId]: imported ids stay themselves, anything else is
-  /// the bundled family it renders with.
-  static String selectionOf(FontCatalog catalog, String fontId) => isImportedFontId(fontId) ? fontId : catalog.familyFor(fontId).id;
+  /// The key of the offline note.
+  static const ValueKey<String> offlineKey = ValueKey<String>('text.font.offline');
+
+  /// The key of the download progress bar of [id].
+  static ValueKey<String> progressKey(String id) => ValueKey<String>('text.font.progress.$id');
+
+  /// The row id to select for the stored [fontId]: imported and catalog ids stay themselves
+  /// (downloaded or not), anything else is the default family.
+  static String selectionOf(FontCatalog catalog, String fontId) => isImportedFontId(fontId) ? fontId : (catalog.byId(fontId) ?? catalog.fallback).id;
 
   @override
   State<FontPicker> createState() => _FontPickerState();
@@ -107,6 +123,9 @@ class _FontPickerState extends State<FontPicker> {
   String _query = '';
   FontPickerTab _tab = FontPickerTab.all;
   FontScriptFilter? _script;
+
+  /// The family a tap is downloading before it is selected.
+  String? _pending;
 
   FontCatalog get _catalog => widget.catalog ?? FontCatalog.instance;
 
@@ -121,13 +140,93 @@ class _FontPickerState extends State<FontPicker> {
 
   @override
   Widget build(BuildContext context) {
-    if (!fontsV2Enabled || !_hasScope(context)) return _v1(context);
+    if (!_hasScope(context)) return _v1(context, null);
     return Consumer(builder: (context, ref, _) {
-      final library = ref.watch(fontLibraryControllerProvider);
-      final picks = ref.watch(fontPicksProvider);
-      final canImport = fontImportAvailable(ref);
-      final controller = ref.read(fontLibraryControllerProvider.notifier);
-      Widget body(FontPicks? picks) => _v2(
+      final store = ref.watch(contentFontStoreProvider);
+      if (fontsV2Enabled) return _v2Scoped(context, ref, store);
+      return _withStore(store, () => _v1(context, store));
+    });
+  }
+
+  /// [build] again whenever [store] changes (download states and progress).
+  static Widget _withStore(ContentFontStore? store, Widget Function() build) =>
+      store == null ? build() : ListenableBuilder(listenable: store, builder: (context, _) => build());
+
+  // ---- Downloads ------------------------------------------------------------------------------
+
+  /// The download state of the catalog family [id] (ready when the catalog renders it as itself).
+  ContentFontStatus _statusOf(String id, ContentFontStore? store) {
+    if (_catalog.isAvailable(id)) return ContentFontStatus.ready;
+    final status = store?.statusOf(id) ?? ContentFontStatus.notDownloaded;
+    // Registered, but the catalog has not rebuilt yet.
+    return status.isReady ? ContentFontStatus.downloaded : status;
+  }
+
+  /// Whether a visible row of [status] should ask the store for its family.
+  static bool _wantsDownload(ContentFontStatus status) => status.state == ContentFontState.notDownloaded || status.state == ContentFontState.downloaded;
+
+  /// Picks the catalog family [id]: at once when it is ready (or there is no store), else after
+  /// its download, unless another font was picked meanwhile.
+  void _pick(String id, ContentFontStore? store, {void Function(String id)? onUsed}) {
+    if (store == null || _catalog.isAvailable(id)) {
+      _pending = null;
+      onUsed?.call(id);
+      widget.onSelected(id);
+      return;
+    }
+    _pending = id;
+    unawaited(store.ensureReady(id, priority: true).then((ok) {
+      if (!ok || !mounted || _pending != id) return;
+      _pending = null;
+      onUsed?.call(id);
+      widget.onSelected(id);
+    }));
+  }
+
+  /// The offline note with Try again (null unless a download failed for lack of a connection).
+  Widget? _offlineNote(ContentFontStore? store, List<ContentFontFamily> families) {
+    if (store == null || !store.offline) return null;
+    return Padding(
+      key: FontPicker.offlineKey,
+      padding: const EdgeInsets.only(bottom: DovoSpacing.xs),
+      child: Semantics(
+        container: true,
+        liveRegion: true,
+        child: Row(
+          children: [
+            const DovoIcon(DovoIcons.cloudOff, size: 18, color: DovoColors.textSecondary),
+            const SizedBox(width: DovoSpacing.sm),
+            Expanded(
+              child: Text(
+                TextStrings.fontsOffline,
+                style: DovoTextStyles.caption.copyWith(fontFamily: DovoFonts.family, color: DovoColors.textSecondary),
+              ),
+            ),
+            DovoButton.text(
+              label: TextStrings.fontsTryAgain,
+              size: DovoButtonSize.sm,
+              onPressed: widget.enabled
+                  ? () {
+                      for (final f in families) {
+                        if (store.statusOf(f.id).state == ContentFontState.failed) unawaited(store.ensureReady(f.id));
+                      }
+                    }
+                  : null,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _v2Scoped(BuildContext context, WidgetRef ref, ContentFontStore? store) {
+    final library = ref.watch(fontLibraryControllerProvider);
+    final picks = ref.watch(fontPicksProvider);
+    final canImport = fontImportAvailable(ref);
+    final controller = ref.read(fontLibraryControllerProvider.notifier);
+    Widget body(FontPicks? picks) => _withStore(
+          store,
+          () => _v2(
             context,
             _V2Data(
               library: library,
@@ -137,17 +236,19 @@ class _FontPickerState extends State<FontPicker> {
               onUsed: picks == null ? null : (id) => unawaited(picks.noteUsed(id)),
               onImport: canImport ? () => runFontImport(context, ref) : null,
               ensureLoaded: (id) => unawaited(controller.ensureLoaded(id)),
+              store: store,
             ),
-          );
-      if (picks == null) return body(null);
-      return ListenableBuilder(listenable: picks.prefs, builder: (context, _) => body(picks));
-    });
+          ),
+        );
+    if (picks == null) return body(null);
+    return ListenableBuilder(listenable: picks.prefs, builder: (context, _) => body(picks));
   }
 
   // ---- v1 -----------------------------------------------------------------------------
 
-  Widget _v1(BuildContext context) {
+  Widget _v1(BuildContext context, ContentFontStore? store) {
     final matches = [for (final f in _catalog.search(_query)) if (fontsV2Enabled || !f.isNoto) f]; // EXTENDED: S5-W
+    final offline = _offlineNote(store, matches);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -160,6 +261,7 @@ class _FontPickerState extends State<FontPicker> {
           onChanged: (q) => setState(() => _query = q),
         ),
         const SizedBox(height: DovoSpacing.sm),
+        if (offline != null) offline,
         if (matches.isEmpty)
           Padding(
             key: FontPicker.emptyKey,
@@ -170,12 +272,18 @@ class _FontPickerState extends State<FontPicker> {
             ),
           ),
         for (final f in matches)
-          _FontRow(
+          FontVisibilityLoad(
             key: FontPicker.rowKey(f.id),
-            family: f,
-            selected: f.id == widget.selectedId,
-            enabled: widget.enabled,
-            onTap: () => widget.onSelected(f.id),
+            active: store != null && _wantsDownload(_statusOf(f.id, store)),
+            onVisible: () => unawaited(store?.ensureReady(f.id)),
+            child: _FontRow(
+              family: f,
+              status: _statusOf(f.id, store),
+              placeholderFamily: _catalog.fallback.packagedFamily,
+              selected: f.id == widget.selectedId,
+              enabled: widget.enabled,
+              onTap: () => _pick(f.id, store),
+            ),
           ),
       ],
     );
@@ -183,8 +291,8 @@ class _FontPickerState extends State<FontPicker> {
 
   // ---- v2 ----------------------------------------------------------------------------
 
-  List<_PickerFont> _allFonts(FontLibraryState library) => [
-        for (final f in _catalog.pickerFamilies) _PickerFont.bundled(f), // EXTENDED: AIS-22 (curated + Noto)
+  List<_PickerFont> _allFonts(FontLibraryState library, ContentFontStore? store) => [
+        for (final f in _catalog.pickerFamilies) _PickerFont.catalog(f, _statusOf(f.id, store)), // EXTENDED: AIS-22 (curated + Noto)
         for (final f in library.fonts) _PickerFont.imported(f, library.loadStateOf(f.id)),
       ];
 
@@ -233,7 +341,8 @@ class _FontPickerState extends State<FontPicker> {
   }
 
   Widget _v2(BuildContext context, _V2Data data) {
-    final all = _allFonts(data.library);
+    final all = _allFonts(data.library, data.store);
+    final store = data.store;
     final q = FontCatalog.normalize(_query);
     final script = _script;
     final matches = [
@@ -246,7 +355,7 @@ class _FontPickerState extends State<FontPicker> {
     ];
     final favourites = data.favourites.toSet();
     final preview = _previewOf(widget.previewText);
-    final fallback = _catalog.fallbackChain();
+    final offline = _offlineNote(store, _catalog.pickerFamilies);
 
     final search = DovoSearchField(
       key: FontPicker.searchKey,
@@ -265,21 +374,23 @@ class _FontPickerState extends State<FontPicker> {
             onPressed: widget.enabled ? () => unawaited(_import(data)) : null,
           );
 
-    // Lazy loading: an imported font loads when its row reaches the viewport (file header).
+    // Lazy loading: an imported font loads, and a catalog family downloads, when its row reaches the
+    // viewport (file header).
     Widget row(_PickerFont f) => FontVisibilityLoad(
           key: FontPicker.rowKey(f.id),
-          active: f.imported && f.loadState == FontLoadState.idle,
-          onVisible: () => data.ensureLoaded(f.id),
+          active: f.imported ? f.loadState == FontLoadState.idle : store != null && _wantsDownload(f.download),
+          onVisible: () => f.imported ? data.ensureLoaded(f.id) : unawaited(store?.ensureReady(f.id)),
           child: _FontRowV2(
             font: f,
             placeholderFamily: _catalog.fallback.packagedFamily,
             preview: preview,
-            fallback: fallback,
             selected: f.id == widget.selectedId,
             favourite: favourites.contains(f.id),
             enabled: widget.enabled,
             onTap: () {
-              if (f.imported) data.ensureLoaded(f.id);
+              if (!f.imported) return _pick(f.id, store, onUsed: data.onUsed);
+              _pending = null;
+              data.ensureLoaded(f.id);
               data.onUsed?.call(f.id);
               widget.onSelected(f.id);
             },
@@ -338,6 +449,7 @@ class _FontPickerState extends State<FontPicker> {
             ),
           ),
           const SizedBox(height: DovoSpacing.xs),
+          if (offline != null) offline,
           if (matches.isEmpty)
             Padding(
               key: FontPicker.emptyKey,
@@ -379,6 +491,7 @@ final class _V2Data {
     required this.onUsed,
     required this.onImport,
     required this.ensureLoaded,
+    required this.store,
   });
 
   final FontLibraryState library;
@@ -388,6 +501,7 @@ final class _V2Data {
   final void Function(String id)? onUsed;
   final Future<LibraryFont?> Function()? onImport;
   final void Function(String id) ensureLoaded;
+  final ContentFontStore? store;
 }
 
 /// One font of the v2 picker.
@@ -400,15 +514,19 @@ final class _PickerFont {
     required this.scripts,
     required this.imported,
     this.loadState = FontLoadState.loaded,
+    this.download = ContentFontStatus.ready,
+    this.downloadBytes = 0,
   });
 
-  factory _PickerFont.bundled(ContentFontFamily f) => _PickerFont(
+  factory _PickerFont.catalog(ContentFontFamily f, ContentFontStatus download) => _PickerFont(
         id: f.id,
         family: f.packagedFamily,
         name: f.family,
         kind: TextStrings.categoryName(f.category),
         scripts: FontCatalogEntry.scriptsByName(f.scripts),
         imported: false,
+        download: download,
+        downloadBytes: f.downloadBytes,
       );
 
   factory _PickerFont.imported(LibraryFont f, FontLoadState state) => _PickerFont(
@@ -429,15 +547,46 @@ final class _PickerFont {
   final bool imported;
   final FontLoadState loadState;
 
+  /// The download state of a catalog family (ready for imported fonts).
+  final ContentFontStatus download;
+
+  /// The bytes a catalog family downloads.
+  final int downloadBytes;
+
+  /// Whether the font renders as itself now.
+  bool get ready => imported ? loadState == FontLoadState.loaded : download.isReady;
+
   List<FontScriptFilter> get filters => FontScriptFilter.of(scripts);
 }
+
+/// The caption of a catalog family in [status] (null when it is on the device).
+String? _downloadCaption(ContentFontStatus status, int bytes) => switch (status.state) {
+      ContentFontState.ready || ContentFontState.downloaded => null,
+      ContentFontState.notDownloaded => TextStrings.fontNotDownloaded(bytes),
+      ContentFontState.downloading => TextStrings.fontDownloading(status.progress),
+      ContentFontState.failed => TextStrings.fontDownloadFailed,
+    };
+
+/// The trailing glyph of a row: the check when selected, the download glyph when not on the device.
+Widget? _trailing(ContentFontStatus status, {required bool selected}) {
+  if (selected) return const DovoIcon(DovoIcons.check, size: 20, color: DovoColors.primary);
+  if (status.state == ContentFontState.notDownloaded || status.state == ContentFontState.failed) {
+    return const DovoIcon(DovoIcons.download, size: 18, color: DovoColors.textSecondary);
+  }
+  return null;
+}
+
+/// The thin progress bar under a downloading row.
+Widget _progress(String id, ContentFontStatus status) => Padding(
+      padding: const EdgeInsets.only(top: DovoSpacing.xxs),
+      child: DovoProgressBar(key: FontPicker.progressKey(id), value: status.progress, height: 2),
+    );
 
 class _FontRowV2 extends StatelessWidget {
   const _FontRowV2({
     required this.font,
     required this.placeholderFamily,
     required this.preview,
-    required this.fallback,
     required this.selected,
     required this.favourite,
     required this.enabled,
@@ -450,7 +599,6 @@ class _FontRowV2 extends StatelessWidget {
   /// The family the preview draws in until an imported font is registered (Figtree).
   final String placeholderFamily;
   final String? preview;
-  final List<String> fallback;
   final bool selected;
   final bool favourite;
   final bool enabled;
@@ -460,11 +608,14 @@ class _FontRowV2 extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scripts = FontsStrings.scriptBadge(font.filters);
-    final status = switch (font.loadState) {
-      FontLoadState.idle || FontLoadState.loading => FontsStrings.loading,
-      FontLoadState.failed => FontsStrings.notLoaded,
-      FontLoadState.loaded => null,
-    };
+    final status = font.imported
+        ? switch (font.loadState) {
+            FontLoadState.idle || FontLoadState.loading => FontsStrings.loading,
+            FontLoadState.failed => FontsStrings.notLoaded,
+            FontLoadState.loaded => null,
+          }
+        : _downloadCaption(font.download, font.downloadBytes);
+    final downloading = font.download.state == ContentFontState.downloading;
     final caption = [
       if (preview != null) font.name,
       font.kind,
@@ -488,7 +639,8 @@ class _FontRowV2 extends StatelessWidget {
                 onTap: enabled ? onTap : null,
                 enabled: enabled,
                 selected: selected,
-                semanticLabel: FontsStrings.row(font.name, kind: font.kind, scripts: scripts, selected: selected, favourite: favourite),
+                semanticLabel: FontsStrings.row(font.name, kind: font.kind, scripts: scripts, selected: selected, favourite: favourite) +
+                    TextStrings.fontRowState(font.download.state, font.download.progress),
                 borderRadius: DovoRadius.controlAll,
                 child: Container(
                   constraints: const BoxConstraints(minHeight: DovoSpacing.minTapTarget),
@@ -509,8 +661,7 @@ class _FontRowV2 extends StatelessWidget {
                                   softWrap: false,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontFamily: font.loadState == FontLoadState.loaded ? font.family : placeholderFamily,
-                                    fontFamilyFallback: fallback,
+                                    fontFamily: font.ready ? font.family : placeholderFamily,
                                     fontSize: 18,
                                     height: 1.3,
                                     color: DovoColors.textPrimary,
@@ -528,13 +679,11 @@ class _FontRowV2 extends StatelessWidget {
                                   Flexible(child: _ScriptBadge(scripts)),
                                 ],
                               ),
+                              if (downloading) _progress(font.id, font.download),
                             ],
                           ),
                         ),
-                        SizedBox(
-                          width: 24,
-                          child: selected ? const DovoIcon(DovoIcons.check, size: 20, color: DovoColors.primary) : null,
-                        ),
+                        SizedBox(width: 24, child: _trailing(font.download, selected: selected)),
                       ],
                     ),
                   ),
@@ -580,9 +729,22 @@ class _ScriptBadge extends StatelessWidget {
 }
 
 class _FontRow extends StatelessWidget {
-  const _FontRow({super.key, required this.family, required this.selected, required this.enabled, required this.onTap});
+  const _FontRow({
+    required this.family,
+    required this.status,
+    required this.placeholderFamily,
+    required this.selected,
+    required this.enabled,
+    required this.onTap,
+  });
 
   final ContentFontFamily family;
+
+  /// The family's download state.
+  final ContentFontStatus status;
+
+  /// The family the name draws in until the family is ready (Figtree).
+  final String placeholderFamily;
   final bool selected;
   final bool enabled;
   final VoidCallback onTap;
@@ -590,13 +752,44 @@ class _FontRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fg = selected ? DovoColors.textPrimary : DovoColors.textSecondary;
+    final caption = _downloadCaption(status, family.downloadBytes) ?? TextStrings.categoryName(family.category);
+    final row = Row(
+      children: [
+        Expanded(
+          child: EditorContentTextRegion(
+            child: Text(
+              family.family,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: status.isReady ? family.packagedFamily : placeholderFamily,
+                fontSize: 18,
+                height: 1.3,
+                color: DovoColors.textPrimary,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: DovoSpacing.sm),
+        Flexible(
+          child: Text(
+            caption,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.end,
+            style: DovoTextStyles.caption.copyWith(fontFamily: DovoFonts.family, color: fg),
+          ),
+        ),
+        SizedBox(width: 28, child: Align(alignment: AlignmentDirectional.centerEnd, child: _trailing(status, selected: selected))),
+      ],
+    );
     return Padding(
       padding: const EdgeInsets.only(bottom: DovoSpacing.xxs),
       child: DovoPressable(
         onTap: enabled ? onTap : null,
         enabled: enabled,
         selected: selected,
-        semanticLabel: TextStrings.fontRow(family.family, family.category, selected: selected),
+        semanticLabel: TextStrings.fontRow(family.family, family.category, selected: selected) + TextStrings.fontRowState(status.state, status.progress),
         borderRadius: DovoRadius.controlAll,
         child: Container(
           constraints: const BoxConstraints(minHeight: DovoSpacing.minTapTarget),
@@ -606,34 +799,7 @@ class _FontRow extends StatelessWidget {
             borderRadius: DovoRadius.controlAll,
           ),
           child: ExcludeSemantics(
-            child: Row(
-              children: [
-                Expanded(
-                  child: EditorContentTextRegion(
-                    child: Text(
-                      family.family,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontFamily: family.packagedFamily, fontSize: 18, height: 1.3, color: DovoColors.textPrimary),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: DovoSpacing.sm),
-                Flexible(
-                  child: Text(
-                    TextStrings.categoryName(family.category),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.end,
-                    style: DovoTextStyles.caption.copyWith(fontFamily: DovoFonts.family, color: fg),
-                  ),
-                ),
-                SizedBox(
-                  width: 28,
-                  child: selected ? const DovoIcon(DovoIcons.check, size: 20, color: DovoColors.primary) : null,
-                ),
-              ],
-            ),
+            child: status.state == ContentFontState.downloading ? Column(mainAxisSize: MainAxisSize.min, children: [row, _progress(family.id, status)]) : row,
           ),
         ),
       ),
