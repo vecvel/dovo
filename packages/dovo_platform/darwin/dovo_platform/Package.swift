@@ -22,6 +22,8 @@ let package = Package(
             resources: [
                 .process("Resources/PrivacyInfo.xcprivacy")
             ],
+            // Glue and UI code, nothing per frame or per sample: built for size in release.
+            swiftSettings: [.unsafeFlags(["-Osize"], .when(configuration: .release))],
             linkerSettings: [
                 .linkedFramework("UniformTypeIdentifiers"),
                 .linkedFramework("UIKit", .when(platforms: [.iOS])),

@@ -12,22 +12,6 @@ import 'mpv_events.dart';
 class MpvPlaybackEngine implements PlaybackEngine {
   MpvPlaybackEngine({this.subtitleFontAssets = const []});
 
-  /// Whether media_kit draws video through its GPU path. On iPhone and iPad that path is OpenGL ES,
-  /// which shows no picture on current iOS (sound plays, the texture stays black), so iOS uses
-  /// media_kit's software output; decoding stays on the hardware through [hwdecFor].
-  static bool get useHardwareVideoOutput => !Platform.isIOS;
-
-  /// The mpv `hwdec` value for a requested [mode] on this platform. With the software output the
-  /// hardware decoder must copy frames back to memory, so the automatic modes become
-  /// `videotoolbox-copy` on iOS; `no` stays software decoding.
-  static String hwdecFor(String mode) => !useHardwareVideoOutput && mode.startsWith('auto') ? 'videotoolbox-copy' : mode;
-
-  /// Whether libmpv applies the color adjustments (brightness, contrast, saturation, gamma, hue)
-  /// itself. Its GPU output does; the software output (iOS, [useHardwareVideoOutput] false) has no
-  /// video equalizer, and this libmpv build has no `eq`/`hue` filters, so the player's viewport
-  /// draws them over the picture instead.
-  static bool get appliesVideoAdjust => useHardwareVideoOutput;
-
   /// Whether libmpv draws the subtitles itself (libass, with the bundled fonts), so the player's
   /// subtitle style (font, size, color, outline, box, position) shows on screen. Without it
   /// media_kit hides libmpv's subtitles and its Flutter subtitle view draws plain white text that
@@ -35,9 +19,9 @@ class MpvPlaybackEngine implements PlaybackEngine {
   static bool get drawsSubtitles => !Platform.isAndroid;
 
   /// Whether the bundled libavfilter has the dynamics filters night mode (`dynaudnorm`) and loudness
-  /// normalization (`loudnorm`) need. The iOS and macOS builds of media_kit's libmpv carry only
+  /// normalization (`loudnorm`) need. The macOS build of media_kit's libmpv carries only
   /// `equalizer` among audio filters, so those two are unavailable there.
-  static bool get supportsAudioDynamics => !Platform.isIOS && !Platform.isMacOS;
+  static bool get supportsAudioDynamics => !Platform.isMacOS;
 
   /// The libmpv `af` chain for [filter]: one `equalizer` per band that is not flat (octave wide,
   /// the filter every libmpv build carries), then the dynamics filters when [dynamics] is on.
@@ -112,10 +96,7 @@ class MpvPlaybackEngine implements PlaybackEngine {
 
     _player = mk.Player(configuration: playerConfig);
     if (_diag) unawaited(_startDiag());
-    _videoController = mkv.VideoController(
-      _player!,
-      configuration: mkv.VideoControllerConfiguration(enableHardwareAcceleration: useHardwareVideoOutput),
-    );
+    _videoController = mkv.VideoController(_player!);
 
     // Not awaited: media_kit's setProperty waits for the VideoController's
     // native texture, which is only created once the Video widget mounts after
@@ -163,7 +144,7 @@ class MpvPlaybackEngine implements PlaybackEngine {
       await setProperty('audio-file-auto', config.audioFileAuto);
       await setProperty('demuxer-max-bytes', '${config.demuxerMaxBytes}');
       await setProperty('demuxer-readahead-secs', '${config.demuxerReadaheadSecs}');
-      await setProperty('hwdec', hwdecFor(config.hwdec));
+      await setProperty('hwdec', config.hwdec);
     } catch (e) {
       debugPrint('[MpvPlaybackEngine] Note: mpv initial options config: $e');
     }
@@ -179,7 +160,7 @@ class MpvPlaybackEngine implements PlaybackEngine {
   Future<void> _startDiag() async {
     final f = File('${(await getApplicationSupportDirectory()).path}/mpv_diag.log');
     final sink = f.openWrite(mode: FileMode.append);
-    sink.writeln('--- start ${DateTime.now().toIso8601String()} hwOutput=$useHardwareVideoOutput');
+    sink.writeln('--- start ${DateTime.now().toIso8601String()}');
     _subscriptions.add(_player!.stream.log.listen((l) => sink.writeln('[${l.level}] ${l.prefix}: ${l.text.trim()}')));
     _subscriptions.add(_player!.stream.error.listen((e) => sink.writeln('[ERROR] $e')));
     _videoController!.id.addListener(() => sink.writeln('[texture] id=${_videoController!.id.value}'));
@@ -641,8 +622,6 @@ class MpvPlaybackEngine implements PlaybackEngine {
   @override
   Future<void> setVideoAdjust(VideoAdjust adjust) async {
     _emitSnapshot(_currentSnapshot = _currentSnapshot.copyWith(adjust: adjust));
-    // Without a GPU output these do nothing; the viewport draws the colors (see appliesVideoAdjust).
-    if (!appliesVideoAdjust) return;
     await setProperty('brightness', '${adjust.brightness.round()}');
     await setProperty('contrast', '${adjust.contrast.round()}');
     await setProperty('saturation', '${adjust.saturation.round()}');
@@ -667,7 +646,7 @@ class MpvPlaybackEngine implements PlaybackEngine {
 
   @override
   Future<void> setHwdec(HwdecMode mode) async {
-    await setProperty('hwdec', hwdecFor(mode.mpvValue));
+    await setProperty('hwdec', mode.mpvValue);
   }
 
   @override
