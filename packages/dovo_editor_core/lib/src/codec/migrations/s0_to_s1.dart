@@ -18,8 +18,8 @@
 // idempotent: an s1 body, or an s0 body it already converted, comes back equal.
 //
 // It is exported by the codec barrel so the repository tests (CORE-25) and the QA fixtures can
-// register it with `Migrations([testMigrationS0ToS1, ...Migrations.standard.chain])`; it is **not**
-// part of [Migrations.standard].
+// register it with `Migrations([testMigrationS0ToS1, ...projectMigrations.chain])`; it is **not**
+// part of [projectMigrations].
 
 part of 'migrations.dart';
 
@@ -28,7 +28,7 @@ const MigrationStep testMigrationS0ToS1 = MigrationStep(from: 0, name: 's0-to-s1
 
 /// A [Migrations] whose chain is [testMigrationS0ToS1] followed by the production chain
 /// ([migrationS1ToS2]), so it reaches the schema this build writes.
-Migrations testMigrationsS0ToS1() => Migrations(const [testMigrationS0ToS1, migrationS1ToS2]);
+Migrations testMigrationsS0ToS1() => Migrations(const [testMigrationS0ToS1, migrationS1ToS2], target: currentProjectSchema);
 
 Map<String, Object?> _s0ToS1(Map<String, Object?> body) {
   const metaKeys = ['name', 'created', 'updated', 'edits', 'origin'];
@@ -108,6 +108,6 @@ void _msToUs(Map<String, Object?> m, String from, String to) {
   } else if (v is double && v.isFinite) {
     m[to] = (v * 1000).round();
   } else {
-    throw ProjectFormatException('expected a number of milliseconds', from);
+    throw DocumentFormatException('expected a number of milliseconds', from);
   }
 }

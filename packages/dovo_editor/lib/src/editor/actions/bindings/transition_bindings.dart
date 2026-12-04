@@ -12,7 +12,8 @@
 //   direction and "Apply to all cuts" dispatch CORE-16 commands directly.
 
 import 'package:dovo_editor_core/eval.dart' show TransitionLimits;
-import 'package:dovo_editor_core/model.dart' show EditProject, TimeUs, TrackKind, TransitionRef;
+import 'package:dovo_editor_core/model.dart' show EditProject, TrackKind, TransitionRef;
+import 'package:dovo_render/plan.dart' show TimeUs;
 
 import '../../../app/editor_providers.dart';
 import '../../../app/strings/transition_strings.dart';

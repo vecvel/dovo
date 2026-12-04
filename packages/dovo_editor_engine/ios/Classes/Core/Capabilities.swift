@@ -47,7 +47,7 @@ final class Capabilities: CapabilitiesProviding {
     }
 
     /// Placeholder capabilities: not supported (`engine_not_available`), the same values as
-    /// `EditorCapabilities.unsupported` in dovo_editor_engine_api (glue tests and fakes).
+    /// `EditorCapabilities.unsupported` in dovo_render (glue tests and fakes).
     static let placeholder = CapabilitiesMsg(
         supported: false,
         unsupportedReason: "engine_not_available",

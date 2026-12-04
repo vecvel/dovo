@@ -33,6 +33,8 @@
 import 'package:characters/characters.dart';
 import 'package:collection/collection.dart' show mergeSort;
 
+import 'package:dovo_render/plan.dart';
+
 import '../model/cue_rich.dart';
 import '../model/items.dart';
 import '../model/subtitle.dart';

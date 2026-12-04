@@ -14,7 +14,7 @@ import 'package:dovo_editor/src/app/editor_providers.dart';
 import 'package:dovo_editor/src/editor/contracts/contracts.dart';
 import 'package:dovo_editor/src/editor/preview/manipulation_overlay.dart' show ManipulationStrings;
 import 'package:dovo_editor/src/editor/timeline/timeline_semantics.dart';
-import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../support/support.dart';
 import 'a11y_support.dart';

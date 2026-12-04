@@ -5,6 +5,7 @@ import 'dart:ui' show Size, TextDirection;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_ai/transcription.dart';
+import 'package:dovo_render/plan.dart';
 
 CaptionLayout layout(SegmentationPreset preset, ScriptProfile script, {bool portrait = false, SegmentationSettings? settings}) =>
     CaptionLayout.resolve((settings ?? const SegmentationSettings()).copyWith(preset: settings == null ? preset : settings.preset), script, portrait: portrait);

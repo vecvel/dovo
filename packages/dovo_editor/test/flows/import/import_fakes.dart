@@ -7,11 +7,13 @@
 
 import 'dart:async';
 
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/editor/flows/import_media_sheet.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show EditSession;
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_core/testing.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../support/support.dart';
 

@@ -10,7 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/editor/actions/editor_shortcuts.dart';
-import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoMenuAnchor;
 
 import 'gesture_support.dart';

@@ -5,9 +5,11 @@
 // the pool entries, freeze placement, and the InvalidValue ranges.
 
 import 'package:test/test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/eval.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../framework/ops_support.dart';
 import 'speed_fixtures.dart';

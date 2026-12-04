@@ -17,10 +17,10 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart' show Scaffold;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:dovo_editor_core/model.dart' show ProjectId, TimeUs;
 import 'package:dovo_editor_core/store.dart' show ProjectSummary;
 import 'package:dovo_features/chrome.dart';
 import 'package:dovo_features/storage.dart' show formatDataSize;
+import 'package:dovo_render/plan.dart' show ProjectId, TimeUs;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../app/editor_availability.dart';

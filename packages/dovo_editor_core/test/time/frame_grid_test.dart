@@ -6,7 +6,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:test/test.dart';
-import 'package:dovo_editor_core/model.dart';
+
+import 'package:dovo_render/plan.dart';
 
 import '../../tool/gen_frame_vectors.dart' as gen;
 

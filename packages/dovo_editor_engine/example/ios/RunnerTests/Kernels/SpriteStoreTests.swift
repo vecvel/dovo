@@ -1,7 +1,7 @@
 // OWNER: IOS-09
 //
 // SpriteStore / VspriteDecoder (ARCH §10.3, D-06): every API-04 fixture
-// (packages/dovo_editor_engine_api/test_fixtures/sprites/) decodes with the size, scale, reveal flag,
+// (packages/dovo_render/test_fixtures/sprites/) decodes with the size, scale, reveal flag,
 // Adler-32 checksums and sample pixels of sprites.json; the CIImage form keeps the premultiplied bytes;
 // dv_reveal hides glyphs ≥ shown; malformed files are rejected.
 

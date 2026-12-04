@@ -64,6 +64,7 @@ import 'package:dovo_editor_core/ops.dart'
         ShiftCues,
         SplitCue,
         SubtitleNoticeCodes;
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../app/editor_availability.dart' show EditorFlags;

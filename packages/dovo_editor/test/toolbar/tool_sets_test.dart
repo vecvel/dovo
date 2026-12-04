@@ -4,12 +4,14 @@
 // re-targeting (ux.md §9.3).
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/editor/contracts/contracts.dart';
 import 'package:dovo_editor/src/editor/state/editor_state.dart';
 import 'package:dovo_editor/src/editor/toolbar/tool_sets.dart';
 import 'package:dovo_editor/src/editor/toolbar/toolbar_strings.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show GapRef;
+import 'package:dovo_render/plan.dart';
 
 const int s = microsPerSecond;
 

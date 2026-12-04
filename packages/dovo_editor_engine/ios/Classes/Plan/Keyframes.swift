@@ -3,7 +3,7 @@
 // The plan's one animation primitive (ARCH §11.1 rule 2): `[[tUs, v], …]` in absolute timeline µs,
 // linear between keys, held outside them; no keys = the static value. Evaluated at
 // `timeOfFrame(k)` of the output rate, never at a raw platform time (D-35). Vectors:
-// packages/dovo_editor_engine_api/test_fixtures/vectors/keyframes.json (API-03).
+// packages/dovo_render/test_fixtures/vectors/keyframes.json (API-03).
 
 import Foundation
 

@@ -5,7 +5,7 @@ import 'dart:async';
 
 import 'package:dovo/wiring/photo_wiring.dart';
 import 'package:dovo_editor/dovo_editor.dart' show EditorMediaRef, editorCapabilitiesProvider, photoEditorOpenerProvider;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show EditorCapabilities;
+import 'package:dovo_render/dovo_render.dart' show EditorCapabilities;
 import 'package:dovo_photo/editor.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

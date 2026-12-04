@@ -16,7 +16,8 @@ import 'package:dovo_editor/src/editor/panels/overlay_panel.dart';
 import 'package:dovo_editor/src/editor/wiring/action_bindings.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show SetTrackFlags;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show MediaPickKind, MediaPickSource;
+import 'package:dovo_render/dovo_render.dart' show MediaPickKind, MediaPickSource;
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../inspector/inspector_rig.dart' show RegionFrame;

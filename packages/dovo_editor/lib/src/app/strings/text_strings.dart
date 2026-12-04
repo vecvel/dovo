@@ -4,8 +4,9 @@
 // with a next step where one exists (ARCH §19). Every choice has a text label; glyphs never carry
 // meaning alone.
 
-import 'package:dovo_editor_core/model.dart' show TextAlignH, TextAnimKind, TextSlideDirection;
-import 'package:dovo_editor_fonts/dovo_editor_fonts.dart' show ContentFontCategory;
+import 'package:dovo_editor_core/model.dart' show TextAnimKind, TextSlideDirection;
+import 'package:dovo_render/fonts.dart' show ContentFontCategory;
+import 'package:dovo_render/plan.dart' show TextAlignH;
 
 import '../../editor/contracts/inspector_routes.dart' show TextPanelTab;
 

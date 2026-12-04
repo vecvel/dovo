@@ -122,23 +122,16 @@ packages:
     source: hosted
     version: "3.1.9"
   dovo_data:
-    dependency: transitive
+    dependency: "direct main"
     description:
       path: "../dovo_data"
       relative: true
     source: path
     version: "1.0.0"
-  dovo_editor_core:
+  dovo_render:
     dependency: "direct main"
     description:
-      path: "../dovo_editor_core"
-      relative: true
-    source: path
-    version: "1.1.0"
-  dovo_editor_engine_api:
-    dependency: "direct main"
-    description:
-      path: "../dovo_editor_engine_api"
+      path: "../dovo_render"
       relative: true
     source: path
     version: "1.1.0"

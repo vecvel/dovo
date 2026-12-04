@@ -26,16 +26,13 @@ import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
+import 'package:dovo_render/plan.dart';
+
 import '../eval/cue_text_ops.dart' show VttStyleClasses, graphemeBounds, normalizeCueSpans, parseMarkupColor;
-import '../eval/text_layout_spec.dart' show TextDirectionHint, resolveTextDirection;
 import '../model/cue_rich.dart';
-import '../plan/export_settings.dart';
-import '../time/time.dart';
 import 'srt.dart';
 import 'text_decoding.dart';
 import 'vtt.dart';
-
-export '../plan/export_settings.dart' show SubtitleFileOptions;
 
 /// A subtitle file format.
 enum SubtitleFormat {

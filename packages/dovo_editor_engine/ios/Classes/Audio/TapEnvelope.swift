@@ -5,7 +5,7 @@
 // the track's GainTap (GainTap.swapEnvelope), so the AVPlayerItem is never rebuilt.
 //
 // Semantics mirror the Dart reference (`AudioMath.gainAt`, API-03; vectors in
-// packages/dovo_editor_engine_api/test_fixtures/vectors/gain.json):
+// packages/dovo_render/test_fixtures/vectors/gain.json):
 //
 // - `gain` is the plan's linear envelope (0–2, i.e. up to +6.02 dB) as [tUs, g] keys in composition
 //   (timeline) µs, linear between keys and held outside; no keys = unity. Values are not clamped

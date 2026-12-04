@@ -24,9 +24,10 @@ import 'package:dovo_editor/src/editor/timeline/timeline_semantics.dart' show Ed
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show EditSession;
 import 'package:dovo_editor_core/plan.dart' show MapPlanAssetResolver;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart'
+import 'package:dovo_render/dovo_render.dart'
     show EditorCapabilities, EngineError, EngineErrorCode, EngineMedia, GeneratedAsset, PlanTransient, RenderPlan;
-import 'package:dovo_editor_engine_api/testing.dart';
+import 'package:dovo_render/plan.dart';
+import 'package:dovo_render/testing.dart';
 
 import '../../support/support.dart';
 import 'tasks_rig.dart';

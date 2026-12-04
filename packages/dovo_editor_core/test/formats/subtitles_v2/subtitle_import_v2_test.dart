@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:dovo_editor_core/formats.dart';
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:test/test.dart';
 
 Uint8List fx(String name) => File('test/fixtures/subtitles_v2/$name').readAsBytesSync();

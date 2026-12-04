@@ -57,16 +57,17 @@
 import 'dart:async';
 import 'dart:io' show File;
 
+import 'package:dovo_data/files.dart';
 import 'package:dovo_features/media_rewrap.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart' show Theme;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:dovo_editor_core/model.dart'
-    show ContentUriLocator, FileLocator, FrameRate, FromPlayerOrigin, MediaAccessFailure, MediaAccessPort, MediaLocator, MediaOrigin, PickedMedia, ProjectId, ProjectOrigin, TimeUs;
+import 'package:dovo_editor_core/model.dart' show FromPlayerOrigin, ProjectOrigin;
 import 'package:dovo_editor_core/ops.dart' show EditSession;
 import 'package:dovo_editor_core/store.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../editor/flows/import_media_sheet.dart';

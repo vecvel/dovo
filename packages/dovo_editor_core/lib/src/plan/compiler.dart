@@ -25,17 +25,15 @@
 
 import 'package:meta/meta.dart';
 
-import '../eval/geometry.dart';
+import 'package:dovo_render/plan.dart';
+
 import '../eval/visual_packing.dart';
-import '../ids/ids.dart';
 import '../model/items.dart';
 import '../model/project.dart';
 import '../model/settings.dart';
 import '../model/track.dart';
 import 'asset_resolver.dart';
 import 'lowering_visual.dart';
-import 'plan_validator.dart';
-import 'render_plan.dart';
 import 'z_order.dart';
 
 /// Item count above which callers compile in `Isolate.run` (ARCH §11.1 rule 3).

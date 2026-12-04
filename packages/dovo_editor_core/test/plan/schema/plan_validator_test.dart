@@ -4,8 +4,8 @@
 // out one by one, and the exact semantics of ordering, grids, ranges and bands.
 
 import 'package:test/test.dart';
-import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_core/plan.dart';
+
+import 'package:dovo_render/plan.dart';
 
 const _vid = PlanAsset(kind: PlanAssetKind.video, uri: 'file:///a.mp4', fp: 'ab', w: 1920, h: 1080, durUs: 8000000);
 const _aud = PlanAsset(kind: PlanAssetKind.audio, uri: 'file:///a.m4a');

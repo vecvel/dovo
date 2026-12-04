@@ -9,6 +9,7 @@ import 'package:dovo_editor/src/editor/state/edit_transaction.dart' show EditApp
 import 'package:dovo_editor/src/editor/timeline/marker_sheet.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
+import 'package:dovo_render/plan.dart';
 
 import 'marker_support.dart';
 

@@ -23,12 +23,10 @@
 
 import 'package:meta/meta.dart';
 
+import 'package:dovo_render/plan.dart';
+
 import '../model/items.dart';
-import '../model/settings.dart';
 import '../model/text_style.dart';
-import '../time/time.dart';
-import 'geometry.dart';
-import 'text_layout_spec.dart';
 
 /// Number of linear segments the ease-out cubic is sampled at.
 const int textEaseSegments = 6;

@@ -7,10 +7,11 @@
 import 'package:material_ui/material_ui.dart' show Scaffold;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/editor/editor_scope.dart';
 import 'package:dovo_editor/src/editor/flows/relink/editor_health_host.dart';
-import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/store.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../support/support.dart';
 import 'relink_support.dart';

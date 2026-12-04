@@ -10,6 +10,7 @@ import 'dart:math' as math;
 import 'package:test/test.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/plan.dart';
+import 'package:dovo_render/plan.dart';
 
 import 'lowering_support.dart';
 

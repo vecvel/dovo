@@ -11,8 +11,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/editor/state/edit_transaction.dart';
 import 'package:dovo_editor/src/editor/state/editor_state.dart';
 import 'package:dovo_editor_core/ops.dart' hide MediaUnavailable;
-import 'package:dovo_editor_engine_api/testing.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' hide MediaAccessFailure;
+import 'package:dovo_render/testing.dart';
+import 'package:dovo_render/dovo_render.dart' hide MediaAccessFailure;
 
 import 'editor_controller_test.dart' show RecordingRepository, textProject;
 import 'state_support.dart';

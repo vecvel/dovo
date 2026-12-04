@@ -5,7 +5,8 @@
 import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
 
-import '../time/time.dart';
+import 'package:dovo_render/plan.dart';
+
 import 'marker.dart';
 import 'settings.dart';
 import 'track.dart';

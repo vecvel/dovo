@@ -14,10 +14,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/editor/flows/import_media_sheet.dart';
 import 'package:dovo_editor/src/projects/new_project_sheet.dart';
 import 'package:dovo_editor/dovo_editor.dart';
-import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_core/testing.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../support/support.dart';

@@ -10,11 +10,11 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/dovo_editor.dart';
-import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_core/testing.dart';
-import 'package:dovo_editor_engine_api/testing.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/testing.dart';
+import 'package:dovo_render/dovo_render.dart';
 import 'package:dovo_features/storage.dart';
 
 import '../support/fake_project_repository.dart';

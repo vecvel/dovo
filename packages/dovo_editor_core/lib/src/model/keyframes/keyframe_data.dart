@@ -5,8 +5,7 @@
 import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
 
-import '../../ids/ids.dart';
-import '../../time/time.dart';
+import 'package:dovo_render/plan.dart';
 
 /// One key: value [v] at item-local time [t] (on the project grid). Interpolation is linear.
 @immutable

@@ -5,6 +5,7 @@
 
 import 'package:dovo_editor_core/eval.dart';
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:test/test.dart';
 
 import 'support.dart';

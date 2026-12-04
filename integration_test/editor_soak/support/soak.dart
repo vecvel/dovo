@@ -26,6 +26,7 @@ import 'package:dovo_editor/src/editor/state/media_health_controller.dart';
 import 'package:dovo_editor/src/editor/state/tasks_controller.dart';
 import 'package:dovo_editor_core/eval.dart' show validate;
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

@@ -2,6 +2,7 @@
 
 import 'package:dovo_editor_core/formats.dart';
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 CueSpan _s(int s, int e, CueStyleOverride st) => CueSpan(GraphemeRange(s, e), st);
 CueWord _w(int s, int e, int t0Ms, int t1Ms) => CueWord(GraphemeRange(s, e), t0Ms * 1000, t1Ms * 1000);

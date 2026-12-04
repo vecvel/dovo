@@ -1,0 +1,4 @@
+import 'package:flutter/services.dart';
+
+// The bridge folder may hold a platform channel.
+const bridge = MethodChannel('dovo/render/bridge');

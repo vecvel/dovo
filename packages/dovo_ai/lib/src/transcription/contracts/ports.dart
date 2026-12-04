@@ -5,7 +5,7 @@
 // differently from the engine API's own types so the adapters import both without clashes.
 
 import 'package:meta/meta.dart';
-import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 /// A request for 16 kHz s16 mono WAV of one source range (ai.md §7.1).
 @immutable

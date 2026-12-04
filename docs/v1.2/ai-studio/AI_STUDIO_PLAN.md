@@ -76,17 +76,17 @@ When AI Studio is off (the default), the editor works exactly as in v1: on devic
 | Subtitle model | `SubtitleCue {text, origin, editedAfterGeneration}` with `\n` breaks and inline `<i>`/`<b>` only (`packages/dovo_editor_core/lib/src/model/items.dart`, CORE-03, ARCH §6.3). `SubtitleTrackData {language, style, position, burnIn, provenance}`, `SubtitleStyle` (font, size, bold/italic, colour, box, outline, shadow, maxLines 1..3, maxWidth, align), `SubtitlePosition` sealed `bottom \| top \| custom(yFraction)`, `CaptionProvenance` (whisper fields, schema 1), `SubtitleCueDraft(range, text)` (`model/subtitle.dart`, CORE-03, ARCH §6.6) | Style spans over grapheme ranges, cue-level overrides and placement, word timings, emotion, speakers, translation provenance (D-52, D-53) |
 | Subtitle commands | `AddCue, SetCueText, SetCueRange, SplitCue, MergeCues, DeleteCues, ShiftCues, ImportSubtitles, SetSubtitleStyle/Position/BurnIn/Language, AddGeneratedCaptionTrack, ReplaceGeneratedCaptions` (`ops/commands/{subtitle,caption}_commands.dart`, CORE-15, ARCH §7.2) | Span-aware versions plus new style, placement, batch-AI, derived-track and emoji commands (AIS-05, AIS-06) |
 | Text layout spec | `TextLayoutSpec` with `TextRun(text, bold, italic)` runs; `parseCueMarkup` turns `<b>/<i>` into runs; `cueLayoutSpecOf(cue, track, canvas)`; `resolveTextDirection` (first strong character); `textGraphemeCount` via `package:characters` (`eval/text_layout_spec.dart`, CORE-07) | Runs carrying full style overrides, placement, karaoke variants (AIS-12) |
-| Text rendering path | **Preview and export are both rendered by Flutter** (checked): D-05 draws preview text with a Flutter overlay (`TextOverlayLayer`, UX-19, `previewTextEngineProvider`), and D-06 rasterizes export sprites with the same `TextLayoutEngine` (`packages/dovo_editor_engine_api/lib/src/render_prep/text_layout_engine.dart`, API-04: "preview overlay, manipulation handles and export sprites all lay out a core `TextLayoutSpec` here with `ui.Paragraph`"). ai.md §10.4 still says export uses CoreText or a native overlay; ARCH D-05/D-06 supersede that. V-A11 was measured in API-04: Figtree has no Greek, Cyrillic, Hebrew, Arabic, Devanagari, Thai, CJK or emoji, so those use Flutter's per-character system fallback in both paths, and `TextLayoutEngine.fallbackFamilies` already exists | Per-run styles, decorations, highlight, per-run outline and shadow, karaoke highlight sprite, bundled script fallbacks (AIS-13) |
+| Text rendering path | **Preview and export are both rendered by Flutter** (checked): D-05 draws preview text with a Flutter overlay (`TextOverlayLayer`, UX-19, `previewTextEngineProvider`), and D-06 rasterizes export sprites with the same `TextLayoutEngine` (`packages/dovo_render/lib/src/render_prep/text_layout_engine.dart`, API-04: "preview overlay, manipulation handles and export sprites all lay out a core `TextLayoutSpec` here with `ui.Paragraph`"). ai.md §10.4 still says export uses CoreText or a native overlay; ARCH D-05/D-06 supersede that. V-A11 was measured in API-04: Figtree has no Greek, Cyrillic, Hebrew, Arabic, Devanagari, Thai, CJK or emoji, so those use Flutter's per-character system fallback in both paths, and `TextLayoutEngine.fallbackFamilies` already exists | Per-run styles, decorations, highlight, per-run outline and shadow, karaoke highlight sprite, bundled script fallbacks (AIS-13) |
 | RenderPlan and sprites | Cues lower to export-only sprite layers `<cueId>#c` placed by `cueCenter` from the track position (`plan/lowering_text.dart`, CORE-31). `.vsprite` v1 holds premultiplied RGBA plus an optional u16 glyph-order map, and the `reveal` channel draws glyph `< floor(reveal(t))` (ARCH §10.3, §11.6). Sprite key = `sha1(TextLayoutSpec JSON, scale, canvas, fontsVersion)` with `contentFontsVersion = 1` (`plan/sprite_requests.dart`). `ZOrder.of` allows `sub` −5…5 (`plan/z_order.dart`). Preview plans have no text layers (D-05) | Karaoke as a second sprite layer with a `reveal` channel at `sub` +1, so the plan schema and engines stay unchanged (D-68, AIS-14) |
 | AI pipeline | Whisper words in **source µs** (`TranscriptWord`, AI-10) are cached under `<support>/dovo/speech/transcripts/` with a 64 MiB LRU, backup-excluded (D-20). `WordMapper` maps words to the timeline through `ClipTimeMap` (AI-12). `DpCaptionSegmenter` turns `TimedWord`s into `SubtitleCueDraft(range, text)`, **dropping word timings** (AI-11). `AddGeneratedCaptionTrack` carries `CaptionProvenance` (AI-13, CORE-15). Speech audio comes from `MediaJobs.extractSpeechAudio(SpeechAudioJobRequest(media, range, outputPath, audioStream))` as a 16 kHz s16 mono WAV (ARCH §12.3, D-28) | Persist word timings on cues (D-69, AIS-15). Reuse extraction for voice-tone clips (D-50) |
 | Consent model | `ConsentDisclosure.of(spec)` is exactly what the view shows; `UserConsent.accepted(` is allowed only in `model_consent_view.dart` (ARCH §4.2 rule 8, §16.3, §20.2). Consent is never remembered, and the downloader re-checks the disclosure | The same pattern for sends (`AiSendConsent`) and for key checks (`ProviderProbeConsent`) (D-45) |
 | Privacy | "Dovo keeps everything on your device…"; every editor bullet in `legal_texts.dart` starts "On iPhone, iPad and Android"; the speech model is the only extra download; INT-04's `HttpOverrides` spy proves zero network before consent (ARCH §20.3) | New disclosures, an "AI Studio with your own key" entry, and a network guard for AI (§6.4, AIS-36, AIS-37) |
 | Project codec and migrations | Two-line `.dnproj` with `schema` and `minReader` in the header; header-only classification (D-12); `Migrations.chain` of pure, idempotent raw-JSON steps with an **empty production chain** and a test-only s0→s1 step; pre-migration backup on first save; `currentProjectSchema = 1`, `currentProjectMinReader = 1` (`codec/schema_version.dart`, `codec/migrations/migrations.dart`, CORE-22, CORE-23, ARCH §8.5) | The first production step, s1→s2 (D-53, AIS-04) |
-| Font catalog | 10 OFL families bundled in `packages/dovo_editor_fonts` for user content only. `FontCatalog` maps ids to families and supplies the `FontResolver`. Unknown ids fall back to Figtree (ARCH §17.8, D-30, UX-30) | More bundled scripts, imported fonts, search, favourites and live preview (D-60, D-61, AIS-22 … AIS-25) |
+| Font catalog | 10 OFL families bundled in `packages/dovo_render` (`fonts/`) for user content only. `FontCatalog` maps ids to families and supplies the `FontResolver`. Unknown ids fall back to Figtree (ARCH §17.8, D-30, UX-30) | More bundled scripts, imported fonts, search, favourites and live preview (D-60, D-61, AIS-22 … AIS-25) |
 | Undo and history | Snapshot history of the `Timeline` root, 200 entries or about 48 MB, not persisted; transactions add one entry; coalescing keys (ARCH §7.3, CORE-19); every mutation goes through `EditorController.apply` (ARCH §17.3, UX-08) | Accepting a suggestion is a command, so undo comes for free. Pending suggestions live outside history (D-64) |
 | Action registry, inspector, tools | `EditorActionId` enum (complete v1 list, ARCH §17.6) in `contracts/action_ids.dart` (UX-01). Handlers live in per-feature `actions/bindings/<feature>_bindings.dart`, merged by `wiring/action_bindings.dart`. Inspector routes are in `contracts/inspector_routes.dart`, with `SubtitlesInspector(track, cue, section)` and `SubtitlesPanelSection {cues, style, position}`. Tool strip, inspector host and dock are UX-16; the subtitles panel is UX-31; SRT/VTT UI is UX-32; export sheet is UX-39 | New action ids, panel sections and binding files (AIS-01), plus panels and flows (S2–S4) |
 
-**State of v1 at the time of writing (2026-10-11, `editor-wip`).** Several v1 UX files are still D-33 placeholders: `editor/text/font_catalog.dart`, `editor/panels/{font_picker,text_panel,subtitles_panel}.dart`, `editor/flows/captions/model_consent_view.dart`, and the `dovo_editor_fonts` package. Core, engine API, render prep and transcription code exist. 1.2.0 starts after INT-05, so the dependencies above will be real by then. Where this plan describes a v1 type, it follows the code on `editor-wip`, which matches ARCH.
+**State of v1 at the time of writing (2026-10-11, `editor-wip`).** Several v1 UX files are still D-33 placeholders: `editor/text/font_catalog.dart`, `editor/panels/{font_picker,text_panel,subtitles_panel}.dart`, `editor/flows/captions/model_consent_view.dart`, and the content fonts package (now folded into `dovo_render`). Core, engine API, render prep and transcription code exist. 1.2.0 starts after INT-05, so the dependencies above will be real by then. Where this plan describes a v1 type, it follows the code on `editor-wip`, which matches ARCH.
 
 ---
 
@@ -427,7 +427,7 @@ Owner confirms the label set, colours and emoji pools.
 
 **Budget.** At most **8 MB** added to the compressed iOS and Android download (measured by AIS-22 on IPA and AAB, [VERIFY]). v1 already bundles about 3–4 MB (ARCH §17.8).
 
-**Add** (OFL-1.1, Regular and Bold static TTF, from the Noto project at a pinned upstream commit with SHA-256 recorded in `dovo_editor_fonts/FONTS.md`): Noto Sans Arabic, Noto Naskh Arabic, Noto Sans Hebrew, Noto Sans Devanagari, Noto Sans Bengali, Noto Sans Gurmukhi, Noto Sans Gujarati, Noto Sans Tamil, Noto Sans Telugu, Noto Sans Kannada, Noto Sans Malayalam, Noto Sans Sinhala, Noto Sans Thai. If the measurement exceeds the budget, drop Naskh and Sinhala first. Greek, Cyrillic and Vietnamese are covered by Inter (already bundled), which is added to the fallback chain.
+**Add** (OFL-1.1, Regular and Bold static TTF, from the Noto project at a pinned upstream commit with SHA-256 recorded in `dovo_render/FONTS.md`): Noto Sans Arabic, Noto Naskh Arabic, Noto Sans Hebrew, Noto Sans Devanagari, Noto Sans Bengali, Noto Sans Gurmukhi, Noto Sans Gujarati, Noto Sans Tamil, Noto Sans Telugu, Noto Sans Kannada, Noto Sans Malayalam, Noto Sans Sinhala, Noto Sans Thai. If the measurement exceeds the budget, drop Naskh and Sinhala first. Greek, Cyrillic and Vietnamese are covered by Inter (already bundled), which is added to the fallback chain.
 
 **CJK options.**
 - (a) System CJK fonts. This is the v1 behaviour, and it renders correctly in preview and export on the device.
@@ -559,11 +559,10 @@ app root (lib/: main.dart, app.dart, router/)
  ├─ dovo_features ─────────► (unchanged deps; legal_texts.dart gains AI/font text)
  ├─ dovo_editor (UX)
  │    ├─ dovo_editor_core (pure Dart; rich cues, schema 2, commands, sfnt inspector, font/preset stores)
- │    ├─ dovo_editor_engine_api (render prep v2)
+ │    ├─ dovo_render (render prep v2, content fonts + Noto families)
  │    ├─ dovo_transcription (segmenter with words)
  │    ├─ **dovo_ai_studio** (Dart, no widgets) ──► dovo_ai_providers, dovo_editor_core, dovo_transcription
  │    ├─ **dovo_ai_providers** (pure Dart + dart:io) ──► meta, collection, crypto only
- │    ├─ dovo_editor_fonts (+ Noto families)
  │    └─ dovo_ui_kit, dovo_data, dovo_platform, dovo_domain, dovo_features (chrome/orientation/storage only)
  ├─ dovo_editor_engine (font pick kind)
  ├─ dovo_whisper
@@ -627,10 +626,10 @@ packages/dovo_editor_core/
   ops/speech_snap.dart                                                                                          [AIS-19]
   formats/sfnt_inspector.dart, store/{font_library_store,preset_store}.dart, model/subtitle_presets.dart,
     store/file_project_repository.dart (extends CORE-25: refs.json fonts)                                         [AIS-23]
-packages/dovo_editor_engine_api/lib/src/render_prep/ (extends API-04)                                           [AIS-13]
-packages/dovo_editor_engine_api/lib/src/platform_services.dart (extends API-01) + engine Pigeon/native pickers  [AIS-24]
+packages/dovo_render/lib/src/render_prep/ (extends API-04)                                                     [AIS-13]
+packages/dovo_render/lib/src/platform_services.dart (extends API-01) + engine Pigeon/native pickers            [AIS-24]
 packages/dovo_transcription/lib/src/segmentation/ (extends AI-11), pipeline/pipeline.dart (extends AI-13)       [AIS-15]
-packages/dovo_editor_fonts/ (extends UX-30), lib/src/editor/text/font_catalog.dart (extends UX-30)              [AIS-22]
+packages/dovo_render/fonts/ (extends UX-30), lib/src/editor/text/font_catalog.dart (extends UX-30)              [AIS-22]
 packages/dovo_editor/lib/src/
   editor/preview/{text_overlay_layer,text_overlay_painter} (extends UX-19), manipulation_overlay (extends UX-22),
     preview/cue_drag_controller.dart                                                                            [AIS-16]
@@ -1261,7 +1260,7 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Depends on:** AIS-03, CORE-20, CORE-33
 - **Owns:**
   - `packages/dovo_editor_core/lib/src/formats/subtitle_codec.dart`, `srt.dart`, `vtt.dart` (extends CORE-20)
-  - `packages/dovo_editor_core/lib/src/plan/export_settings.dart` (extends CORE-33: `SubtitleFileOptions{keepStyling, speakerNames, karaokeTimings, rtlMarks}` on `ExportSettings`)
+  - `packages/dovo_render/lib/src/plan/export_settings.dart` (extends CORE-33: `SubtitleFileOptions{keepStyling, speakerNames, karaokeTimings, rtlMarks}` on `ExportSettings`)
   - `packages/dovo_editor_core/test/formats/subtitles_v2/`, `packages/dovo_editor_core/test/fixtures/subtitles_v2/`
 - **Spec:** The D-54 table.
   - The parser maps `<u>`, SRT `<font color>`, VTT `STYLE` classes (colour and background only), `<v Name>`, VTT timestamp tags (→ words) and the SRT `NAME:` speaker prefix heuristic (≥ 80%) into rich drafts, and strips U+200E/U+200F.
@@ -1372,10 +1371,10 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Milestone:** S2 · **Area:** Engine (Dart)
 - **Depends on:** AIS-12, API-04
 - **Owns:**
-  - `packages/dovo_editor_engine_api/lib/src/render_prep/text_layout_engine.dart`, `text_sprite_rasterizer.dart`, `sprite_prepass.dart` (extends API-04)
-  - `packages/dovo_editor_engine_api/test/render_prep/rich/`
-  - `packages/dovo_editor_engine_api/test_fixtures/sprites/rich/`
-  - `packages/dovo_editor_engine_api/test_fixtures/fonts/` (OFL test fonts with licence files)
+  - `packages/dovo_render/lib/src/render_prep/text_layout_engine.dart`, `text_sprite_rasterizer.dart`, `sprite_prepass.dart` (extends API-04)
+  - `packages/dovo_editor/test/render_contract/rich/` (the rich cue tests start from a video project, so they live above the core)
+  - `packages/dovo_render/test_fixtures/sprites/rich/`
+  - `packages/dovo_render/test_fixtures/fonts/` (OFL test fonts with licence files)
 - **Spec:**
   - Per-run `ui.TextStyle`:
     - family through `FontResolver`, size, weight, style;
@@ -1400,7 +1399,7 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Depends on:** AIS-12, CORE-29, CORE-30, CORE-31
 - **Owns:**
   - `packages/dovo_editor_core/lib/src/plan/lowering_text.dart`, `sprite_requests.dart` (extends CORE-31)
-  - `packages/dovo_editor_core/lib/src/plan/sprite_request.dart` (extends CORE-29: `variant` in the key)
+  - `packages/dovo_render/lib/src/plan/sprite_request.dart` (extends CORE-29: `variant` in the key)
   - `packages/dovo_editor_core/lib/src/plan/z_order.dart` (extends CORE-30: `karaokeSub = 1`)
   - `packages/dovo_editor_core/test/fixtures/render_plans/contract/karaoke_cue.json` (extends CORE-29's corpus with one file)
   - `packages/dovo_editor_core/test/plan/compile_rich/`
@@ -1564,7 +1563,7 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Milestone:** S3 · **Area:** UI/UX
 - **Depends on:** AIS-13, AIS-14, UX-30
 - **Owns:**
-  - `packages/dovo_editor_fonts/` (extends UX-30: Noto families, `FONTS.md` with upstream commit and SHA-256 per file, OFL texts)
+  - `packages/dovo_render/` fonts (extends UX-30: Noto families, `FONTS.md` with upstream commit and SHA-256 per file, OFL texts)
   - `packages/dovo_editor/lib/src/editor/text/font_catalog.dart` (extends UX-30)
   - `packages/dovo_editor/tool/measure_font_budget.dart`
   - `packages/dovo_editor/test/text/font_catalog_v2/`
@@ -1607,8 +1606,8 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Milestone:** S3 · **Area:** Integration
 - **Depends on:** AIS-01, API-01, ENG-03, ENG-06, IOS-15, AND-14
 - **Owns:**
-  - `packages/dovo_editor_engine_api/lib/src/platform_services.dart` (extends API-01: `MediaPickKind.font`)
-  - `packages/dovo_editor_engine_api/lib/src/fake/fake_editor_engine.dart` (extends API-01)
+  - `packages/dovo_render/lib/src/platform_services.dart` (extends API-01: `MediaPickKind.font`)
+  - `packages/dovo_render/lib/src/fake/fake_editor_engine.dart` (extends API-01)
   - `packages/dovo_editor_engine/pigeons/engine_api.dart` and the generated files (extends ENG-01/ENG-06)
   - `packages/dovo_editor_engine/lib/src/mobile_platform_services.dart` (extends ENG-03)
   - `packages/dovo_editor_engine/ios/Classes/Platform/MediaPicker.swift` (extends IOS-15)
@@ -2002,14 +2001,14 @@ These v1 files are edited by 1.2.0 tickets. Each row is edited by exactly one 1.
 | `dovo_editor_core/lib/src/ops/commands/subtitle_commands.dart` | CORE-15 | AIS-05 |
 | `dovo_editor_core/lib/src/ops/commands/caption_commands.dart` | CORE-15 | AIS-06 |
 | `dovo_editor_core/lib/src/formats/{subtitle_codec,srt,vtt}.dart` | CORE-20 | AIS-07 |
-| `dovo_editor_core/lib/src/plan/export_settings.dart` | CORE-33 | AIS-07 |
+| `dovo_render/lib/src/plan/export_settings.dart` | CORE-33 | AIS-07 |
 | `dovo_editor_core/lib/src/eval/text_layout_spec.dart` | CORE-07 | AIS-12 |
 | `dovo_editor_core/lib/src/plan/{lowering_text,sprite_requests}.dart` | CORE-31 | AIS-14 |
-| `dovo_editor_core/lib/src/plan/sprite_request.dart`, `test/fixtures/render_plans/contract/` (one new file) | CORE-29 | AIS-14 |
+| `dovo_render/lib/src/plan/sprite_request.dart`, `test/fixtures/render_plans/contract/` (one new file) | CORE-29 | AIS-14 |
 | `dovo_editor_core/lib/src/plan/z_order.dart` | CORE-30 | AIS-14 |
 | `dovo_editor_core/lib/src/store/file_project_repository.dart` | CORE-25 | AIS-23 |
-| `dovo_editor_engine_api/lib/src/render_prep/` | API-04 | AIS-13 |
-| `dovo_editor_engine_api/lib/src/{platform_services,fake/fake_editor_engine}.dart` | API-01 | AIS-24 |
+| `dovo_render/lib/src/render_prep/` | API-04 | AIS-13 |
+| `dovo_render/lib/src/{platform_services,fake/fake_editor_engine}.dart` | API-01 | AIS-24 |
 | `dovo_editor_engine/pigeons/`, generated Pigeon files, `lib/src/mobile_platform_services.dart`, `ios/.../MediaPicker.swift`, `android/.../MediaPicker.kt` | ENG-01/ENG-06, ENG-03, IOS-15, AND-14 | AIS-24 ([INTEGRATION]) |
 | `dovo_transcription/lib/src/segmentation/`, `pipeline/pipeline.dart` | AI-11, AI-13 | AIS-15 |
 | `dovo_editor/pubspec.yaml`, `contracts/*`, `wiring/action_bindings.dart`, `app/{editor_providers,editor_availability}.dart` | UX-01 | AIS-01 |
@@ -2019,7 +2018,7 @@ These v1 files are edited by 1.2.0 tickets. Each row is edited by exactly one 1.
 | `dovo_editor/lib/src/editor/timeline/snapping.dart` | UX-13 | AIS-19 |
 | `dovo_editor/lib/src/editor/panels/subtitle_io.dart` | UX-32 | AIS-21 |
 | `dovo_editor/lib/src/editor/flows/export/export_sheet.dart` | UX-39 | AIS-21 |
-| `dovo_editor_fonts/`, `dovo_editor/lib/src/editor/text/font_catalog.dart` | UX-30 | AIS-22 |
+| `dovo_render/fonts/`, `dovo_editor/lib/src/editor/text/font_catalog.dart` | UX-30 | AIS-22 |
 | `dovo_editor/lib/src/editor/panels/font_picker.dart` | UX-30 | AIS-25 |
 | `dovo_editor/lib/src/settings/editor_settings_screen.dart` | UX-04 | AIS-31 |
 | `dovo_editor/lib/src/app/editor_bootstrap.dart` | INT-02 | AIS-37 |

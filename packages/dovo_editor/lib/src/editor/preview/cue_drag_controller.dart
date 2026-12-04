@@ -23,9 +23,10 @@
 library;
 
 import 'package:flutter/foundation.dart';
-import 'package:dovo_editor_core/eval.dart' show Offset2, Size2, subtitleSafeMargin;
+import 'package:dovo_editor_core/eval.dart' show subtitleSafeMargin;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show SetCuePlacement;
+import 'package:dovo_render/plan.dart';
 
 import 'snap_guides.dart';
 

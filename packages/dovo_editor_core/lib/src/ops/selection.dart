@@ -8,11 +8,11 @@
 // * split targeting, "select all on track", items under the playhead, and restoring a
 //   `SelectionHint` after undo/redo (only ids that still exist).
 
-import '../ids/ids.dart';
+import 'package:dovo_render/plan.dart';
+
 import '../model/items.dart';
 import '../model/project.dart';
 import '../model/track.dart';
-import '../time/time.dart';
 import 'outcome.dart';
 
 /// Pure selection helpers.

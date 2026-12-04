@@ -10,6 +10,7 @@ import 'dart:convert' show base64;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/app/editor_providers.dart';
 import 'package:dovo_editor/src/editor/flows/relink/relink_controller.dart';
 import 'package:dovo_editor/src/editor/state/editor_state.dart';
@@ -17,7 +18,8 @@ import 'package:dovo_editor/src/editor/state/media_health_controller.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show CompositeCommand, DeleteItems, TrimItem;
 import 'package:dovo_editor_core/store.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show MediaPickKind, MediaPickSource;
+import 'package:dovo_render/dovo_render.dart' show MediaPickKind, MediaPickSource;
+import 'package:dovo_render/plan.dart';
 
 import 'relink_support.dart';
 

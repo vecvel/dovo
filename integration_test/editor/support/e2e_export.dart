@@ -18,9 +18,8 @@ import 'package:dovo_data/data.dart';
 import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor/src/editor/contracts/action_ids.dart';
 import 'package:dovo_editor/src/editor/flows/export/export_controller.dart';
-import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_core/plan.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'e2e_app.dart';

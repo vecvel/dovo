@@ -1,7 +1,7 @@
 // OWNER: AND-08
 //
 // The frame grid and the platform-time rule (ARCH §5, D-35), the Kotlin twin of core's
-// `FrameRate` (packages/dovo_editor_core/lib/src/time/time.dart). Plans use
+// `FrameRate` (packages/dovo_render/lib/src/time/time.dart). Plans use
 // `timeOfFrame(k) = ceil(k·1e6/fps)`; Media3 stamps frame k at `P(k) = round(k·1e6/fps)`; every
 // platform time τ becomes a frame with `frameIndexNearest(τ) = round(τ·fps/1e6)` and is evaluated at
 // `timeOfFrame(k)` of the output rate, never at τ. Products stay below 2.2·10^16 for projects ≤ 24 h.

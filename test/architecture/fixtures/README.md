@@ -19,7 +19,7 @@ exactly the rule ids listed in `fixtureExpectations`.
 
 | Fixture | Fires | Proves |
 |---|---|---|
-| `ok_wrappers_and_barrels` | nothing | kit wrappers (`DovoTextField`, `DovoIconButton`), forbidden names in comments/strings, `switch`, `dart:io` under `lib/src/store/` and in `test/`, nested `example/` packages, the allowed `dovo_features` entry points and the orientation policy from `dovo_platform`, the planned `dovo_data` manifest and folder imports, and the core and the PDF markup importing `package:dovo_data/history.dart`, all pass |
+| `ok_wrappers_and_barrels` | nothing | kit wrappers (`DovoTextField`, `DovoIconButton`), forbidden names in comments/strings, `switch`, `dart:io` under `lib/src/store/` and in `test/`, nested `example/` packages, the allowed `dovo_features` entry points and the orientation policy from `dovo_platform`, the planned `dovo_data` manifest and folder imports, the core and the PDF markup importing `package:dovo_data/history.dart`, the core, the AI code and the engine on `dovo_render` (the core and the AI code through `package:dovo_render/plan.dart`), and a platform channel in `dovo_render`'s `lib/src/bridge/` (channel names in comments and strings elsewhere), all pass |
 | `m_unlisted_file_not_scanned` | nothing | the Material scan covers only the editor-touched file list |
 | `r1_features_depends_on_editor` | 1 | `dovo_features` listing an editor package in `dependencies` |
 | `r1_features_dev_dependency_and_override` | 1 (×2) | the same in `dev_dependencies` and `dependency_overrides` |
@@ -27,10 +27,12 @@ exactly the rule ids listed in `fixtureExpectations`.
 | `r2_core_depends_on_flutter` | 2 (×2) | `flutter` dependency and `flutter_test` dev dependency in the core |
 | `r2_core_imports_dovo_package` | 2 | the core importing a `dovo_*` package |
 | `r2_core_imports_history_internals` | 2 (×2) | the core importing dovo_data other than through `package:dovo_data/history.dart` (a history internal and the data barrel) |
+| `r2_core_imports_render_contract` | 2 | the core importing `package:dovo_render/dovo_render.dart` (the pure `plan.dart` barrel passes) |
 | `r2_core_dart_io_outside_store` | 2 (×1) | `dart:io` outside `lib/src/store/` (the store file in the same tree passes) |
 | `r2_core_imports_dart_ui_and_third_party` | 2 (×2) | `dart:ui` and a package outside meta/collection/crypto/path/characters |
-| `r3_engine_api_extra_dependency` | 3 | an engine API dependency outside flutter/meta/collection/core |
-| `r3_engine_api_imports_plugin` | 3 | the engine API importing the plugin |
+| `r3_render_extra_dependency` | 3 (×3) | `dovo_render` listing `path_provider` and the core (the core twice: outside the allowed list and a forbidden `dovo_*`) |
+| `r3_render_depends_on_core_and_plugin` | 3 | `dovo_render` depending on the core and importing the core and the plugin |
+| `r3_render_platform_channel` | 3 (×4) | `MethodChannel`, `EventChannel`, `BinaryMessenger` and `dart:ffi` in `dovo_render`'s lib outside `lib/src/bridge/` (the bridge file and names in comments and strings pass) |
 | `r4_engine_depends_on_editor` | 4 | the plugin depending on `dovo_editor` |
 | `r4_engine_imports_transcription` | 4 | the plugin importing `dovo_transcription` |
 | `r5_whisper_imports_dovo` | 5 | `dovo_whisper` importing a `dovo_*` package |
@@ -42,7 +44,7 @@ exactly the rule ids listed in `fixtureExpectations`.
 | `m_features_material_chrome` | M (×5) | `Switch`, `Slider`, `TextButton`, `showDialog`, `AlertDialog` in an editor-touched file |
 | `m_features_material_in_interpolation` | M | a forbidden name inside `${…}` string interpolation is code |
 | `ok_ai_packages_clean` | nothing | 1.2.0 (AIS-01): the planned AI manifests and imports, `HttpClient()` only in `http_transport.dart`, `HttpClient` in comments/strings/types, literal logs, `math.log`/`ledger.log`, and tests (not scanned by 14/15) all pass |
-| `rA_ai_depends_on_engine_editor_and_keys` | A (×4) | `dovo_ai` listing `http`, `dovo_editor`, the engine API and the key store |
+| `rA_ai_depends_on_engine_editor_and_keys` | A (×5) | `dovo_ai` listing `http`, `dovo_editor`, the engine plugin and the key store, and importing `dovo_render`'s Flutter barrel (its `plan.dart` passes) |
 | `rB_data_depends_on_ui_and_impure_folders` | B (×6) | `dovo_data` listing `dovo_ui_kit` and a `dovo_*` dev dependency; its domain folder importing Flutter and the data folder; its sqlite folder importing `meta`; a sqlite test on `flutter_test` |
 | `rB_history_folder_imports_flutter_and_data` | B (×3) | the history folder importing Flutter and the domain folder; a history test on `flutter_test` |
 | `r9_providers_imports_flutter_and_dovo` | 9 (×3) | `package:flutter`, a `dovo_*` package and a third-party package imported by the providers |
@@ -58,7 +60,7 @@ exactly the rule ids listed in `fixtureExpectations`.
 | `rD_features_imports_downloads` | D (×2) | `dovo_features` and another package importing the downloads (the app root and the folder's own tests pass) |
 | `rD_downloads_logs_link` | D (×2) | logging an interpolated URL in Dart and in the folder's Swift (literal logs pass) |
 | `rL_library_depends_on_network_and_ui` | L (×3) | `dovo_library` listing `http` and `dovo_ui_kit`, and a `dovo_features` dev dependency |
-| `rH_photo_depends_on_features_and_ai` | H (×4) | `dovo_photo` listing `dovo_features`, `dovo_ai` and `http`, and Flutter imported in its document folder (the screen's Flutter import passes) |
+| `rH_photo_depends_on_features_and_ai` | H (×6) | `dovo_photo` listing the video core, `dovo_features`, `dovo_ai` and `http`, and its document folder importing Flutter and the video core (the screen's Flutter import and `package:dovo_render/photo.dart` pass) |
 | `rX_media_packages_use_each_other` | X (×4) | `dovo_photo` importing `dovo_editor`, `dovo_editor` depending on and importing `dovo_photo`, and the shared `dovo_ui_kit` depending on `dovo_photo` (the app shell `dovo_features` using `dovo_photo` and `dovo_documents` passes) |
 
 Adding a fixture: create the directory, add it to `fixtureExpectations` (and to

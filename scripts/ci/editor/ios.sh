@@ -71,7 +71,7 @@ export LANG="${LANG:-en_US.UTF-8}"
 export LC_ALL="${LC_ALL:-en_US.UTF-8}"
 
 MEDIA="$ROOT/packages/dovo_editor_engine/test_fixtures/media"
-GOLDENS="$ROOT/packages/dovo_editor_engine_api/test_fixtures/images"
+GOLDENS="$ROOT/packages/dovo_render/test_fixtures/images"
 SUITE_OUT="$EXAMPLE/build/dovo_ios_suites"
 E2E_HOST="$ROOT/integration_test/editor/tool/e2e_host.sh"
 ALL_SUITES="smoke ios_preview accuracy av_sync parity conformance preset_matrix audio_mix"

@@ -13,9 +13,11 @@ import 'package:characters/characters.dart';
 import 'package:collection/collection.dart';
 import 'package:json_schema/json_schema.dart';
 import 'package:test/test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/codec.dart';
 import 'package:dovo_editor_core/eval.dart';
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../support/random_project.dart';
 import '../support/fixtures.dart';
@@ -179,7 +181,7 @@ void main() {
         ],
       });
       body['future'] = {'k': '<i>v</i>'};
-      final out = Migrations.standard.migrate(body, from: 1).body;
+      final out = projectMigrations.migrate(body, from: 1).body;
       final text = (((out['tracks']! as List)[1] as Map)['items'] as List).single as Map;
       expect(text['text'], '<b>not a cue</b>');
       expect(out['future'], {'k': '<i>v</i>'});
@@ -187,7 +189,7 @@ void main() {
     });
 
     test('idempotent on every committed fixture and on 200 random s1 bodies', () {
-      final step = Migrations.standard.chain.single;
+      final step = projectMigrations.chain.single;
       final bodies = <(String, Map<String, Object?>)>[
         for (final spec in allFixtures.where((s) => s.schema >= 1))
           ('s${spec.schema}/${spec.name}', jsonDecode(File(spec.bodyPath).readAsStringSync()) as Map<String, Object?>),
@@ -203,7 +205,7 @@ void main() {
         final once = step.apply(deepCopyJson(body));
         final twice = step.apply(deepCopyJson(once));
         expect(jsonEncode(twice), jsonEncode(once), reason: '$label: step(step(x)) == step(x), key order included');
-        final again = Migrations.standard.migrate(once, from: 1).body;
+        final again = projectMigrations.migrate(once, from: 1).body;
         expect(_eq.equals(again, once), isTrue, reason: '$label: re-running the chain changes nothing');
       }
     });
@@ -214,7 +216,7 @@ void main() {
       final codec = ProjectJsonCodec();
       for (var k = 0; k < 500; k++) {
         final markup = [for (var n = rnd.nextInt(12); n >= 0; n--) pieces[rnd.nextInt(pieces.length)]].join();
-        final body = Migrations.standard.migrate(_body([_cue(markup)]), from: 1).body;
+        final body = projectMigrations.migrate(_body([_cue(markup)]), from: 1).body;
         final cueJson = (((body['tracks']! as List).single as Map)['items'] as List).single as Map<String, Object?>;
         final project = codec.decodeJson(body).project;
         final cue = project.tracks.single.items.single as SubtitleCue;
@@ -238,7 +240,7 @@ void main() {
     for (final spec in allFixtures.where((s) => s.schema == 1)) {
       test('s1/${spec.name} migrates, validates, re-encodes and round-trips; idempotent', () {
         final body = jsonDecode(File(spec.bodyPath).readAsStringSync()) as Map<String, Object?>;
-        final result = Migrations.standard.migrate(body, from: 1);
+        final result = projectMigrations.migrate(body, from: 1);
         expect(result.applied, ['s1-to-s2']);
         expect(result.migratedFrom, 1);
         expect(result.preMigrationBackupName, 'pre-migration-s1.dnproj');
@@ -249,13 +251,13 @@ void main() {
         final text = codec.encode(decoded.project);
         expect(text, jsonEncode(result.body), reason: 'the migrated body is canonical');
         expect(codec.decode(text).project, decoded.project);
-        expect(_eq.equals(Migrations.standard.migrate(result.body, from: 1).body, result.body), isTrue);
+        expect(_eq.equals(projectMigrations.migrate(result.body, from: 1).body, result.body), isTrue);
       });
     }
 
     test('s1/kitchen_sink: "<i>Hello</i> there" becomes italic "Hello" in plain "Hello there"', () {
       final body = jsonDecode(File('$projectFixtureRoot/s1/kitchen_sink.body.json').readAsStringSync()) as Map<String, Object?>;
-      final project = codec.decodeJson(Migrations.standard.migrate(body, from: 1).body).project;
+      final project = codec.decodeJson(projectMigrations.migrate(body, from: 1).body).project;
       final cue = project.tracks.firstWhere((t) => t.kind == TrackKind.subtitle).items.first as SubtitleCue;
       expect(cue.text, 'Hello there');
       expect(cue.spans, [const CueSpan(GraphemeRange(0, 5), CueStyleOverride(italic: true))]);

@@ -22,7 +22,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
 import 'package:dovo_features/storage.dart' show StorageContributor, storageContributorsProvider;
 import 'package:dovo_ai/transcription.dart';
 

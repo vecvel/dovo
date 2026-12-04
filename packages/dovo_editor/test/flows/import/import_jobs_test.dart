@@ -13,6 +13,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/editor/flows/import_media_sheet.dart';
 import 'package:dovo_editor/src/projects/new_project_sheet.dart';
 import 'package:dovo_editor/dovo_editor.dart';
@@ -20,6 +21,7 @@ import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show EditSession;
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_core/testing.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../support/support.dart';
 import 'import_fakes.dart';

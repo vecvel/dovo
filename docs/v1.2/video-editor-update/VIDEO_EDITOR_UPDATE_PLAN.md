@@ -56,7 +56,7 @@ Dovo 1.2.0 establishes complete visual media symmetry by expanding the main edit
 2. **Video Timeline Mode**: When a user selects a video clip, a project, or chooses to assemble a story, the editor presents the full multi-track timeline with frame-accurate trimming, transitions, audio mixing, and temporal One-Euro landmark tracking for moving video retouching.
 3. **Seamless Transition**: With a single tap ("Add to Timeline / Make Video"), any edited still photo can instantly become an animated clip on a video track, complete with Ken Burns pan-and-zoom motion presets.
 
-Both modes share 100% of the underlying GPU shader infrastructure (`dovo_editor_engine_api`), the `.vlut` 3D LUT evaluator, the `TextLayoutEngine`, and the **complete 8-category Beauty, Face Reshaping, Virtual Makeup, Body Slimming, and AI Retouching Suite**.
+Both modes share 100% of the underlying GPU shader infrastructure (`dovo_render`), the `.vlut` 3D LUT evaluator, the `TextLayoutEngine`, and the **complete 8-category Beauty, Face Reshaping, Virtual Makeup, Body Slimming, and AI Retouching Suite**.
 
 ### 1.2 Goals
 
@@ -486,7 +486,7 @@ In both Still Photo Mode and Video Timeline Mode, activating **Compare Split** r
 |---|---|---|
 | **VED-01** | Refactor `dovo_editor` router and entry point for intent-based routing (Still Photo vs. Video Timeline). | v1.1 Editor |
 | **VED-02** | Create non-destructive `.dvphoto` project domain model, JSON codec, and migration handler. | VED-01 |
-| **VED-03** | Adapt `dovo_editor_engine_api` GPU shader graph to execute visual layer shaders on still textures. | v1.1 Engine |
+| **VED-03** | Adapt `dovo_render` GPU shader graph to execute visual layer shaders on still textures. | v1.1 Engine |
 | **VED-04** | Implement 16-bit half-float (`RGBA16F`) render pipeline with Display P3 color space support. | VED-03 |
 | **VED-05** | Build interactive still-photo viewport with 60 fps tiled pan and pinch-to-zoom scaling. | VED-03 |
 | **VED-06** | Implement Pro Tone adjustments (Exposure, Contrast, Highlights, Shadows, Whites, Blacks, Clarity, Dehaze). | VED-03 |

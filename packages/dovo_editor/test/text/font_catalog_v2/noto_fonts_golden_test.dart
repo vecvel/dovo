@@ -28,7 +28,7 @@ import 'package:dovo_editor_core/eval.dart' show cueLayoutSpecOf;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show SetSubtitlePosition;
 import 'package:dovo_editor_core/testing.dart' show MemoryStoreFs;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
 
 import '../../flows/export/export_rig.dart' show rigCaps, rigRoots;
 import '../../preview/rich_overlay/rich_overlay_support.dart'
@@ -69,7 +69,7 @@ const Map<String, String> samples = {
   'noto-sans-thai': 'สวัสดีชาวโลก',
 };
 
-Directory get _fontsPackage => Directory('${Directory.current.path}/../dovo_editor_fonts');
+Directory get _fontsPackage => Directory('${Directory.current.path}/../dovo_render');
 
 bool _loaded = false;
 

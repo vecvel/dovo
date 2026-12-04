@@ -1,7 +1,7 @@
 <!-- Scaffold stub; owners: ENG-01 (Dart), ENG-07 (iOS), ENG-08 (Android), ENG-09 (example + CI). -->
 # dovo_editor_engine
 
-Flutter plugin (iOS + Android) implementing `dovo_editor_engine_api` (ARCH §4.4, §12–§15):
+Flutter plugin (iOS + Android) implementing `dovo_render` (ARCH §4.4, §12–§15):
 AVFoundation + Core Image/Metal on iOS, AndroidX Media3 on Android, hardware H.264/H.265, no
 FFmpeg. Desktop is not declared; a later `dovo_editor_engine_desktop` implements the same API.
 

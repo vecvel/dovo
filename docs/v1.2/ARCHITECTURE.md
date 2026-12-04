@@ -283,14 +283,13 @@ app root (lib/: main.dart, app.dart, router/, **adapters/**)
  │    │    └─ **dovo_pdf** (plugin iOS/macOS/Android, Pigeon: PDFKit / PdfRenderer + HOM-27 write path, text extraction) ──► no dovo_*
  │    └─ **dovo_search** (query types and the search UI's controller only; AI search runs through an app-root callback)
  ├─ dovo_editor (UX; + photo/ workspace, panels/beauty/, speaker lanes UI)
- │    ├─ dovo_editor_core (+ photo/, color/, beauty/, schema 2, rich cues, lanes, easing)
- │    ├─ dovo_editor_engine_api (+ still preview/export service, landmark assets, reference passes, render prep v2)
+ │    ├─ dovo_editor_core (+ schema 2, rich cues, lanes, easing) ──► dovo_render (pure barrels)
+ │    ├─ dovo_render (+ photo/, color/, beauty/, still preview/export service, landmark assets, reference passes, render prep v2, content fonts with Noto)
  │    ├─ dovo_transcription (+ words on drafts, speakers/)
  │    ├─ **dovo_ai_studio** ──► **dovo_ai**, dovo_editor_core, dovo_transcription
  │    ├─ **dovo_ai_ui** ──► **dovo_ai**, dovo_ui_kit
- │    ├─ dovo_editor_fonts (+ Noto)
  │    └─ dovo_ui_kit, dovo_data, dovo_platform, dovo_domain, dovo_features (chrome/orientation/storage only)
- ├─ dovo_editor_engine (+ Pigeon v2 amendment, Still/, Photo/, Beauty/ native passes) ──► engine_api, core
+ ├─ dovo_editor_engine (+ Pigeon v2 amendment, Still/, Photo/, Beauty/ native passes) ──► dovo_render
  ├─ dovo_whisper
  ├─ **dovo_ai** (pure Dart: switch, feature registry, AiClient, usage ledger, AiKeyStore port) ──► **dovo_ai_providers**
  ├─ **dovo_ai_providers** (pure Dart + dart:io: contracts, transport, consent tickets, adapters) ──► meta, collection, crypto
@@ -324,11 +323,11 @@ Rules 1–8 are v1.1 ARCH §4.2 and stay as they are. Rules 9–19 are the AIS p
 22. `dovo_documents` → `dovo_ui_kit`, `dovo_library`, `dovo_pdf`, `dovo_library_native`, `flutter_riverpod`, `characters`. Never `dovo_features`, editor packages, AI packages or `dovo_search`.
 23. `dovo_features` may add `dovo_library`, `dovo_library_native`, `dovo_documents` and `dovo_search`. It never imports an AI package (`dovo_ai*`, `dovo_secure_keys`), `dovo_pdf` (only through `dovo_documents`) or any editor package (rule 1 stands). Editor and AI entry points stay callbacks (`onEditPhoto`, `onMakeMontage`, `onSearchWithAi`, …) wired at the app root (INT-103, INT-105).
 24. `dovo_search` is pure Dart: `dovo_library`, `dovo_ai`, `sqlite3`, `meta`, `collection`, `characters`. It reaches Vision/ML Kit and PDF text only through its own ports (`MediaAnalysisPort`, `DocumentTextPort`), implemented at the app root.
-25. The photo and beauty code in `dovo_editor_core` keeps the core purity test (no Flutter; `dart:io` only under `lib/src/store/`).
+25. `dovo_render`'s pure barrels (`plan.dart`, `photo.dart`, `beauty.dart`) and their folders (plan types, time and ids, geometry, text spec, media ports, colour, photo, beauty) use no Flutter, no `dart:io` or `dart:isolate`, and no `dovo_*` except `dovo_data`'s files barrel. The core, the AI code and the photo document use `dovo_render` only through these barrels (rules 2, A, 6, H). `dovo_render` itself depends only on `flutter`, `characters`, `collection`, `crypto`, `meta` and `dovo_data`'s files barrel, never the core, an editor, a media package or the app shell, and only a future `lib/src/bridge/` may hold a platform channel (rule 3, ENGINE_TODO §7.2 step 6).
 26. **Library writes.** Only `dovo_library/lib/src/store/` and `lib/src/import/` write under the library root; only `dovo_library_native`'s `Inbox` class reads or deletes in the App Group container; no package writes to a URI it didn't create (architecture test on the native wrapper APIs: Save-out calls are create-new only).
 27. **Source files are opened read-only.** Import, thumbnail, viewer, PDF tool, still render and tracking code open external sources with read-only modes (`O_RDONLY`, `openFileDescriptor(uri, "r")`, `PDFDocument(url:)` without writing back); PDF tools write only new files in the library or a temporary directory (grep tests in each plugin, INT-101 fixtures).
 28. `OpenNetworkConsent.accepted(` only in `packages/dovo_features/lib/src/more/tools/speed_consent_sheet.dart`; the M-Lab provider refuses to run without a ticket from it.
-29. `dovo_editor` reaches the face tracker only through `FaceTrackingPort` (engine API package) and library files only through `MediaAccessPort` (v1.1), both adapted at the app root.
+29. `dovo_editor` reaches the face tracker only through `FaceTrackingPort` (`dovo_render`) and library files only through `MediaAccessPort` (v1.1), both adapted at the app root.
 30. No package logs file names, paths, document text, OCR text, labels, landmarks, captions or search queries (v1.1 BP §1 rule 4 extended; grep test with an allow-list).
 31. Material chrome ban extended to the new UI files (§1.4).
 
@@ -352,12 +351,11 @@ Rules 1–8 are v1.1 ARCH §4.2 and stay as they are. Rules 9–19 are the AIS p
 | `dovo_data` | `network/speed/` providers, coordinator, health store; `speed_test.dart` becomes a facade | ST-01…ST-03 |
 | `dovo_platform` | `incoming_media_bridge.dart` routes documents and photos to the library import; videos still play at once | HOM-21 |
 | `dovo_features` | Home shell and tabs, thumbnails, photo viewer, selection bar, file actions, import sheet, search field and screen, settings sections, speed-test consent and UI copy, legal texts, player "Save to Dovo folder" | HOM-05…HOM-22, AIS-51, ST-04, ST-05, AIS-36, INT-106 |
-| `dovo_editor_core` | rich cues, schema 2, lanes (AIS); `photo/`, `color/`, `beauty/`, `formats/dnface.dart`, easing, still lowering, beauty lowering, render-range cost (VED) | AIS-02…AIS-47, VED-02…VED-19 |
-| `dovo_editor_engine_api` | render prep v2 (AIS-13), font pick kind (AIS-24), still service, landmark and face-track assets, `FaceTrackingPort`, reference passes (VED) | AIS-13, AIS-24, INT-102, VED-03…VED-34 |
+| `dovo_editor_core` | rich cues, schema 2, lanes (AIS); easing (VED) | AIS-02…AIS-47, VED-02…VED-19 |
+| `dovo_render` | render prep v2 (AIS-13), font pick kind (AIS-24), Noto families (AIS-22), still service, landmark and face-track assets, `FaceTrackingPort`, reference passes (VED); since ENGINE_TODO §7.2 step 6 also `photo/`, `color/`, `beauty/`, still lowering, beauty lowering and render-range cost (VED) | AIS-13, AIS-22, AIS-24, INT-102, VED-02…VED-34 |
 | `dovo_editor_engine` | Pigeon v2 amendment and glue (INT-102/102A); `ios/Classes/{Still,Photo,Beauty,StillExport}/`; `android/.../engine/{still,photo,beauty,stillexport}/` | INT-102, INT-102A, VED-03…VED-34A |
 | `dovo_editor` | rich subtitle UI, AI flows, speaker lanes (AIS); `editor/photo/` workspace, `panels/beauty/`, compare overlay, launcher intents (VED) | AIS-16…AIS-48, VED-01…VED-28 |
 | `dovo_transcription` | words on drafts (AIS-15), `speakers/` (AIS-46) | AIS-15, AIS-46 |
-| `dovo_editor_fonts` | Noto families (AIS-22) | AIS-22 |
 
 ---
 

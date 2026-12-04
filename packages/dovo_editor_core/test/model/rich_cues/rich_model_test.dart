@@ -5,6 +5,7 @@
 
 import 'package:test/test.dart';
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 void main() {
   final when = DateTime.utc(2026, 10, 16);

@@ -23,9 +23,8 @@ cd "$ROOT"
 # Every editor Flutter package of this release (ARCH §4.1). dovo_editor_core is pure Dart and
 # runs in the dart-core job (core.sh).
 PACKAGES=(
-  dovo_editor_engine_api
+  dovo_render
   dovo_editor_engine
-  dovo_editor_fonts
   dovo_editor
 )
 EXCLUDE_TAGS="${DOVO_CI_EXCLUDE_TAGS-nightly}"
