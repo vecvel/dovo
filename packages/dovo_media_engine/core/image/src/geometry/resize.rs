@@ -96,18 +96,25 @@ pub(crate) struct Weights {
 }
 
 impl Weights {
+    #[cfg(test)]
     pub fn new(src: usize, dst: usize, filter: Filter) -> Weights {
-        let scale = src as f64 / dst as f64;
+        Weights::window(src, 0.0, src as f64, dst, filter)
+    }
+
+    /// The weights that resample the span `from .. to` of `src` samples (within `0 ..= src`,
+    /// `from < to`) to `dst`.
+    pub fn window(src: usize, from: f64, to: f64, dst: usize, filter: Filter) -> Weights {
+        let scale = (to - from) / dst as f64;
         if filter == Filter::Nearest {
-            let starts = (0..dst).map(|i| (((i as f64 + 0.5) * scale) as usize).min(src - 1)).collect();
+            let starts = (0..dst).map(|i| ((from + (i as f64 + 0.5) * scale) as usize).min(src - 1)).collect();
             return Weights { starts, taps: 1, weights: vec![1.0; dst] };
         }
         let mut rows: Vec<(usize, Vec<f64>)> = Vec::with_capacity(dst);
         for i in 0..dst {
-            let center = (i as f64 + 0.5) * scale;
+            let center = from + (i as f64 + 0.5) * scale;
             let (lo, w) = if filter == Filter::Area {
                 // Exact overlap of [j, j + 1] with the output pixel's footprint.
-                let (a, b) = (i as f64 * scale, (i + 1) as f64 * scale);
+                let (a, b) = (from + i as f64 * scale, from + (i + 1) as f64 * scale);
                 let lo = (a.floor() as usize).min(src - 1);
                 let hi = (b.ceil() as usize).clamp(lo + 1, src);
                 (lo, (lo..hi).map(|j| (b.min(j as f64 + 1.0) - a.max(j as f64)).max(0.0)).collect::<Vec<_>>())
@@ -156,8 +163,12 @@ pub struct Resizer {
     alpha: Option<usize>,
     linear: bool,
     max: f32,
+    /// Across: starts counted from column `cols.0`; only columns `cols` are read.
     h: Weights,
+    cols: (usize, usize),
     v: Weights,
+    /// Source rows any output row reads.
+    rows: (usize, usize),
     /// Horizontally resampled rows `mid_y0 ..`, `dst_w * ch` floats each.
     mid: Vec<f32>,
     mid_y0: usize,
@@ -173,16 +184,44 @@ const IN_BAND: usize = 64;
 
 impl Resizer {
     pub fn new(src_w: usize, src_h: usize, format: Format, dst_w: usize, dst_h: usize, options: Options, limits: &Limits) -> Result<Resizer, OpError> {
+        Resizer::window(src_w, src_h, format, [0.0, 0.0, src_w as f64, src_h as f64], dst_w, dst_h, options, limits)
+    }
+
+    /// Resizes the part `[x0, y0, x1, y1]` of the source (fractions of pixels allowed, within
+    /// the picture) to `dst_w` × `dst_h`: cropping and resizing in one step. Filter taps beyond
+    /// the window read the pixels there.
+    #[allow(clippy::too_many_arguments)]
+    pub fn window(
+        src_w: usize,
+        src_h: usize,
+        format: Format,
+        window: [f64; 4],
+        dst_w: usize,
+        dst_h: usize,
+        options: Options,
+        limits: &Limits,
+    ) -> Result<Resizer, OpError> {
         if format.layout.is_yuv() {
             return Err(OpError::Layout("Y'CbCr pictures (convert to RGB first)"));
         }
         if src_w == 0 || src_h == 0 {
             return Err(OpError::Invalid("an empty picture"));
         }
+        let [x0, y0, x1, y1] = window;
+        let inside = |a: f64, b: f64, len: usize| a.is_finite() && b.is_finite() && 0.0 <= a && a < b && b <= len as f64;
+        if !inside(x0, x1, src_w) || !inside(y0, y1, src_h) {
+            return Err(OpError::Invalid("a window outside the picture"));
+        }
         limits.check(dst_w, dst_h, format)?;
         let ch = format.layout.channels();
         let linear = options.linear_light && format.layout != Layout::Cmyk;
         let out = new_like(dst_w, OUT_BAND.min(dst_h), format, limits)?;
+        let mut h = Weights::window(src_w, x0, x1, dst_w, options.filter);
+        let v = Weights::window(src_h, y0, y1, dst_h, options.filter);
+        let span = |w: &Weights| (w.starts[0], w.starts.iter().max().map_or(0, |&s| s + w.taps));
+        let cols = span(&h);
+        h.starts.iter_mut().for_each(|s| *s -= cols.0);
+        let rows = span(&v);
         Ok(Resizer {
             src_w,
             src_h,
@@ -193,10 +232,12 @@ impl Resizer {
             alpha: alpha_index(format.layout),
             linear,
             max: format.max_value() as f32,
-            h: Weights::new(src_w, dst_w, options.filter),
-            v: Weights::new(src_h, dst_h, options.filter),
+            h,
+            cols,
+            v,
+            rows,
             mid: Vec::new(),
-            mid_y0: 0,
+            mid_y0: rows.0,
             next_in: 0,
             next_out: 0,
             out,
@@ -215,9 +256,13 @@ impl Resizer {
             return Err(OpError::Invalid("rows that don't continue the picture"));
         }
         let plane = packed(band)?;
-        let mut y = 0;
-        while y < band.height {
-            let n = IN_BAND.min(band.height - y);
+        // Only the rows some output row reads are resampled.
+        let first = self.rows.0.saturating_sub(self.next_in).min(band.height);
+        let last = self.rows.1.saturating_sub(self.next_in).min(band.height);
+        self.next_in += first;
+        let mut y = first;
+        while y < last {
+            let n = IN_BAND.min(last - y);
             match plane {
                 Packed::U8(p) => self.across(|r| p.row(y + r), n),
                 Packed::U16(p) => self.across(|r| p.row(y + r), n),
@@ -227,6 +272,7 @@ impl Resizer {
                 return Ok(Flow::Stop);
             }
         }
+        self.next_in += band.height - last.max(first);
         Ok(Flow::Continue)
     }
 
@@ -236,13 +282,13 @@ impl Resizer {
         let at = self.mid.len();
         self.mid.resize(at + n * row_len, 0.0);
         let mid = &mut self.mid[at..];
-        let (h, ch, alpha, linear, max, src_w) = (&self.h, self.ch, self.alpha, self.linear, self.max, self.src_w);
-        let threads = threads_for(src_w * n, n);
+        let (h, ch, alpha, linear, max, (c0, c1)) = (&self.h, self.ch, self.alpha, self.linear, self.max, self.cols);
+        let threads = threads_for((c1 - c0) * n, n);
         let per = n.div_ceil(threads);
         let work = |r0: usize, out: &mut [f32]| {
-            let mut buf = vec![0f32; src_w * ch];
+            let mut buf = vec![0f32; (c1 - c0) * ch];
             for (i, out) in out.chunks_exact_mut(row_len).enumerate() {
-                to_float(row(r0 + i), &mut buf, ch, alpha, linear, max);
+                to_float(&row(r0 + i)[c0 * ch..c1 * ch], &mut buf, ch, alpha, linear, max);
                 match ch {
                     1 => across_row::<1>(&buf, h, out),
                     2 => across_row::<2>(&buf, h, out),
@@ -475,5 +521,37 @@ mod tests {
             .unwrap();
         }
         assert_eq!(rows, whole.plane_u8(0).unwrap().rows().flatten().copied().collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn windows_crop_and_resize_in_one_step() {
+        let p = gray(60, 41, |x, y| ((x * 7 + y * 13 + x * y) % 256) as u8);
+        let run = |window: [f64; 4], w: usize, h: usize, filter: Filter, band: usize| {
+            let mut r = Resizer::window(60, 41, p.format, window, w, h, Options { filter, linear_light: false }, &Limits::DEFAULT).unwrap();
+            let mut rows = Vec::new();
+            for y in (0..41).step_by(band) {
+                r.push(&p.tile(0, y, 60, band.min(41 - y)).unwrap(), &mut |b| {
+                    rows.extend(b.picture.plane_u8(0).unwrap().rows().flatten().copied());
+                    Flow::Continue
+                })
+                .unwrap();
+            }
+            assert_eq!(r.rows_out(), h);
+            rows
+        };
+        // An area window on whole pixels is the crop resized.
+        let crop = crate::geometry::crop(&p.view(), 11, 5, 30, 24).unwrap();
+        let want = resize(&crop.view(), 13, 9, Options { filter: Filter::Area, linear_light: false }, &Limits::DEFAULT).unwrap();
+        for band in [1, 7, 41] {
+            assert_eq!(run([11.0, 5.0, 41.0, 29.0], 13, 9, Filter::Area, band), want.plane_u8(0).unwrap().rows().flatten().copied().collect::<Vec<_>>());
+        }
+        // At the same size, any filter gives the crop itself.
+        for filter in [Filter::Nearest, Filter::Bilinear, Filter::CatmullRom, Filter::Lanczos3] {
+            assert_eq!(run([11.0, 5.0, 41.0, 29.0], 30, 24, filter, 5), crop.plane_u8(0).unwrap().rows().flatten().copied().collect::<Vec<_>>(), "{filter:?}");
+        }
+        // A fractional window: half a pixel in from a whole-pixel one shifts the samples.
+        let a = run([0.5, 0.0, 60.0, 41.0], 59, 41, Filter::Bilinear, 3);
+        assert_eq!(a.len(), 59 * 41);
+        assert!(Resizer::window(60, 41, p.format, [0.0, 0.0, 61.0, 41.0], 5, 5, Options::default(), &Limits::DEFAULT).is_err());
     }
 }

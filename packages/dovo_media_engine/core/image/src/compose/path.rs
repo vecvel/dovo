@@ -193,6 +193,11 @@ impl Path {
         self
     }
 
+    /// The path moved by an affine map: (x, y) to (a x + b y + c, d x + e y + f).
+    pub fn transformed(&self, [a, b, c, d, e, f]: [f64; 6]) -> Path {
+        Path { contours: self.contours.iter().map(|k| k.iter().map(|&[x, y]| [a * x + b * y + c, d * x + e * y + f]).collect()).collect() }
+    }
+
     pub fn rect(x: f64, y: f64, w: f64, h: f64) -> Path {
         let mut p = Path::new();
         p.move_to(x, y).line_to(x + w, y).line_to(x + w, y + h).line_to(x, y + h).close();
@@ -548,5 +553,22 @@ mod tests {
         q.move_to(f64::NAN, 0.0).line_to(1.0, 1.0).line_to(0.0, 1.0);
         assert!(q.fill(FillRule::NonZero, 50, 50, &Limits::DEFAULT).is_err());
         assert_eq!(Path::new().fill(FillRule::EvenOdd, 50, 50, &Limits::DEFAULT).unwrap().width, 0);
+    }
+
+    #[test]
+    fn bands_of_a_moved_path_are_the_whole_fill() {
+        let disc = Path::ellipse(20.3, 14.7, 11.0, 8.5);
+        let whole = disc.fill(FillRule::NonZero, 40, 30, &Limits::DEFAULT).unwrap();
+        for y0 in [0usize, 7, 13, 25] {
+            let band = disc.transformed([1.0, 0.0, 0.0, 0.0, 1.0, -(y0 as f64)]).fill(FillRule::NonZero, 40, 5, &Limits::DEFAULT).unwrap();
+            for y in 0..5 {
+                for x in 0..40 {
+                    assert_eq!(band.at(x, y), whole.at(x, y + y0 as isize), "{x},{} ", y + y0 as isize);
+                }
+            }
+        }
+        let half = disc.transformed([0.5, 0.0, 0.0, 0.0, 0.5, 0.0]).bounds().unwrap();
+        let full = disc.bounds().unwrap();
+        assert!(half.iter().zip(full).all(|(h, f)| (h - f / 2.0).abs() < 1e-12));
     }
 }

@@ -9,6 +9,7 @@
 
 use dovo_base::pixels::{Limits, Picture, PictureRef, PlaneMut, PlaneRef};
 
+use super::split::Rect;
 use crate::raster::{OpError, Packed, PackedMut, Sample, alpha_index, new_like, packed, packed_mut, rows_mut};
 
 /// A projective map: (x, y) to ((a x + b y + c) / (g x + h y + i), (d x + e y + f) / (g x + h y + i)).
@@ -112,15 +113,77 @@ pub enum Edge {
 /// Warps `src` to a `width` × `height` picture: output point p shows source point `map(p)`.
 pub fn warp(src: &PictureRef<'_>, width: usize, height: usize, map: &Homography, sampling: Sampling, edge: Edge, limits: &Limits) -> Result<Picture, OpError> {
     let mut out = new_like(width, height, src.format, limits)?;
-    let ch = src.format.layout.channels();
-    let alpha = alpha_index(src.format.layout);
-    let max = src.format.max_value() as f32;
-    match (packed(src)?, packed_mut(&mut out)?) {
-        (Packed::U8(s), PackedMut::U8(d)) => warp_plane(&s, d, ch, alpha, max, map, sampling, edge),
-        (Packed::U16(s), PackedMut::U16(d)) => warp_plane(&s, d, ch, alpha, max, map, sampling, edge),
+    let whole = Region { x: 0, y: 0, width: src.width, height: src.height };
+    warp_region(src, whole, &mut out, (0, 0), map, sampling, edge)?;
+    Ok(out)
+}
+
+/// Where a piece of a larger picture sits: its top left and the larger picture's size.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Region {
+    pub x: usize,
+    pub y: usize,
+    /// The whole picture's size.
+    pub width: usize,
+    pub height: usize,
+}
+
+/// A piece of [`warp`]'s output: `out`, whose top left is `(ox, oy)` in the whole output, from
+/// `piece`, the part of the source at `region` (it must hold every source pixel `out` reaches
+/// that is inside the whole source). The same samples as warping the whole picture.
+pub fn warp_region(
+    piece: &PictureRef<'_>,
+    region: Region,
+    out: &mut Picture,
+    (ox, oy): (usize, usize),
+    map: &Homography,
+    sampling: Sampling,
+    edge: Edge,
+) -> Result<(), OpError> {
+    if out.format != piece.format {
+        return Err(OpError::Invalid("pictures of different formats"));
+    }
+    let ch = piece.format.layout.channels();
+    let alpha = alpha_index(piece.format.layout);
+    let max = piece.format.max_value() as f32;
+    let at = Placement { region, offset: (ox, oy) };
+    match (packed(piece)?, packed_mut(out)?) {
+        (Packed::U8(s), PackedMut::U8(d)) => warp_plane(&s, d, at, ch, alpha, max, map, sampling, edge),
+        (Packed::U16(s), PackedMut::U16(d)) => warp_plane(&s, d, at, ch, alpha, max, map, sampling, edge),
         _ => unreachable!("same format"),
     }
-    Ok(out)
+    Ok(())
+}
+
+/// The part of a `src_w` × `src_h` source that output rectangle `out` of [`warp`] samples (the
+/// whole source when the map takes part of `out` to infinity).
+pub fn source_rect(map: &Homography, out: Rect, src_w: usize, src_h: usize) -> Rect {
+    let whole = Rect { x: 0, y: 0, width: src_w, height: src_h };
+    let (x0, y0) = (out.x as f64, out.y as f64);
+    let (x1, y1) = (x0 + out.width as f64, y0 + out.height as f64);
+    let mut b = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+    for (x, y) in [(x0, y0), (x1, y0), (x0, y1), (x1, y1)] {
+        match map.map(x, y) {
+            Some((u, v)) if u.is_finite() && v.is_finite() => b = [b[0].min(u), b[1].min(v), b[2].max(u), b[3].max(v)],
+            _ => return whole,
+        }
+    }
+    // Bicubic taps reach two pixels beyond the sample point, and rounding one more.
+    const MARGIN: f64 = 3.0;
+    let span = |lo: f64, hi: f64, len: usize| {
+        let a = (lo - MARGIN).floor().clamp(0.0, (len - 1) as f64) as usize;
+        let b = ((hi + MARGIN).ceil().max(0.0) as usize).clamp(a + 1, len);
+        (a, b - a)
+    };
+    let ((x, width), (y, height)) = (span(b[0], b[2], src_w), span(b[1], b[3], src_h));
+    Rect { x, y, width, height }
+}
+
+/// Where the source piece and the output sit in the whole pictures.
+#[derive(Clone, Copy)]
+struct Placement {
+    region: Region,
+    offset: (usize, usize),
 }
 
 /// Straightens the quadrilateral `corners` of `src` (top left, top right, bottom right, bottom
@@ -172,6 +235,7 @@ pub fn rotation_map(width: usize, height: usize, degrees: f64, expand: bool) -> 
 fn warp_plane<T: Sample>(
     src: &PlaneRef<'_, T>,
     dst: PlaneMut<'_, T>,
+    at: Placement,
     ch: usize,
     alpha: Option<usize>,
     max: f32,
@@ -180,10 +244,10 @@ fn warp_plane<T: Sample>(
     edge: Edge,
 ) {
     match ch {
-        1 => warp_px::<T, 1>(src, dst, alpha, max, map, sampling, edge),
-        2 => warp_px::<T, 2>(src, dst, alpha, max, map, sampling, edge),
-        3 => warp_px::<T, 3>(src, dst, alpha, max, map, sampling, edge),
-        _ => warp_px::<T, 4>(src, dst, alpha, max, map, sampling, edge),
+        1 => warp_px::<T, 1>(src, dst, at, alpha, max, map, sampling, edge),
+        2 => warp_px::<T, 2>(src, dst, at, alpha, max, map, sampling, edge),
+        3 => warp_px::<T, 3>(src, dst, at, alpha, max, map, sampling, edge),
+        _ => warp_px::<T, 4>(src, dst, at, alpha, max, map, sampling, edge),
     }
 }
 
@@ -192,16 +256,22 @@ fn catmull_rom(t: f32) -> [f32; 4] {
     [(-t3 + 2.0 * t2 - t) * 0.5, (3.0 * t3 - 5.0 * t2 + 2.0) * 0.5, (-3.0 * t3 + 4.0 * t2 + t) * 0.5, (t3 - t2) * 0.5]
 }
 
+#[allow(clippy::too_many_arguments)]
 fn warp_px<T: Sample, const C: usize>(
     src: &PlaneRef<'_, T>,
     dst: PlaneMut<'_, T>,
+    at: Placement,
     alpha: Option<usize>,
     max: f32,
     map: &Homography,
     sampling: Sampling,
     edge: Edge,
 ) {
-    let (sw, sh) = ((src.width / C) as isize, src.height as isize);
+    // Whole-picture coordinates throughout; the piece holds [rx, rx + rw) × [ry, ry + rh).
+    let (sw, sh) = (at.region.width as isize, at.region.height as isize);
+    let (rx, ry) = (at.region.x as isize, at.region.y as isize);
+    let (rw, rh) = ((src.width / C) as isize, src.height as isize);
+    let (ox, oy) = at.offset;
     let (dw, dh, stride) = (dst.width / C, dst.height, dst.stride);
     let inv = 1.0 / max;
     let premultiply = |mut px: [f32; C]| {
@@ -218,7 +288,7 @@ fn warp_px<T: Sample, const C: usize>(
         Edge::Colour(c) => Some(premultiply(std::array::from_fn(|i| c[i.min(3)]))),
         Edge::Clamp => None,
     };
-    // A source pixel inside the picture (premultiplied, 0..1).
+    // A source pixel inside the piece (premultiplied, 0..1), by its place in the piece.
     let inside = |x: usize, y: usize| -> [f32; C] {
         let at = y * src.stride + x * C;
         premultiply(std::array::from_fn(|c| src.data[at + c].to_f32() * inv))
@@ -227,18 +297,18 @@ fn warp_px<T: Sample, const C: usize>(
     let pixel = |x: isize, y: isize| -> [f32; C] {
         match fill {
             Some(f) if x < 0 || y < 0 || x >= sw || y >= sh => f,
-            _ => inside(x.clamp(0, sw - 1) as usize, y.clamp(0, sh - 1) as usize),
+            _ => inside((x.clamp(0, sw - 1) - rx).clamp(0, rw - 1) as usize, (y.clamp(0, sh - 1) - ry).clamp(0, rh - 1) as usize),
         }
     };
     // Taps of a k × k neighbourhood at (x0, y0) with weights wx, wy.
     let taps = |x0: isize, y0: isize, wx: &[f32], wy: &[f32]| -> [f32; C] {
         let k = wx.len() as isize;
         let mut acc = [0f32; C];
-        let interior = x0 >= 0 && y0 >= 0 && x0 + k <= sw && y0 + k <= sh;
+        let interior = x0 >= rx && y0 >= ry && x0 + k <= rx + rw && y0 + k <= ry + rh;
         for (j, &wj) in wy.iter().enumerate() {
             let mut row = [0f32; C];
             for (i, &wi) in wx.iter().enumerate() {
-                let p = if interior { inside(x0 as usize + i, y0 as usize + j) } else { pixel(x0 + i as isize, y0 + j as isize) };
+                let p = if interior { inside((x0 - rx) as usize + i, (y0 - ry) as usize + j) } else { pixel(x0 + i as isize, y0 + j as isize) };
                 for c in 0..C {
                     row[c] += wi * p[c];
                 }
@@ -268,9 +338,15 @@ fn warp_px<T: Sample, const C: usize>(
     let outside = fill.unwrap_or([0.0; C]);
     let h = &map.0;
     rows_mut(dst.data, stride, dh, dw * dh, |y, row| {
+        let y = y + oy;
         let cy = y as f64 + 0.5;
-        for x0 in (0..dw).step_by(BLOCK) {
-            let x1 = (x0 + BLOCK).min(dw);
+        // Blocks at multiples of BLOCK in whole-picture columns, so a piece samples as the whole.
+        let mut x0 = ox;
+        while x0 < ox + dw {
+            let x1 = ((x0 / BLOCK + 1) * BLOCK).min(ox + dw);
+            let block = (x0, x1);
+            x0 = x1;
+            let (x0, x1) = block;
             // Samples per side over a block: one per source pixel the footprint spans (from
             // 1.5 on), the largest at the block's ends (the stretch changes smoothly).
             let n = map.footprint(x0 as f64 + 0.5, cy).max(map.footprint(x1 as f64 - 0.5, cy)).round().clamp(1.0, 4.0) as usize;
@@ -306,7 +382,7 @@ fn warp_px<T: Sample, const C: usize>(
                     }
                 }
                 for c in 0..C {
-                    row[x * C + c] = T::from_f32(px[c] * max, max);
+                    row[(x - ox) * C + c] = T::from_f32(px[c] * max, max);
                 }
             }
         }
@@ -362,5 +438,33 @@ mod tests {
         let p = pic(40, 20);
         let o = rotate_by(&p.view(), 45.0, false, Sampling::Bilinear, Edge::Colour([1.0, 0.0, 0.0, 1.0]), &Limits::DEFAULT).unwrap();
         assert_eq!(&o.plane_u8(0).unwrap().row(0)[..3], &[255, 0, 0]);
+    }
+
+    #[test]
+    fn pieces_warp_as_the_whole() {
+        let p = pic(70, 45);
+        let shrink =
+            Homography::from_points([(0.0, 0.0), (30.0, 0.0), (30.0, 20.0), (0.0, 20.0)], [(2.0, 1.0), (68.0, 5.0), (60.0, 44.0), (4.0, 40.0)]).unwrap();
+        let (rw, rh, turn) = rotation_map(70, 45, 17.0, true);
+        for (w, h, map) in [(rw, rh, turn), (30, 20, shrink)] {
+            for s in [Sampling::Nearest, Sampling::Bilinear, Sampling::Bicubic] {
+                for edge in [Edge::Clamp, Edge::Colour([0.2, 0.4, 0.6, 1.0])] {
+                    let whole = warp(&p.view(), w, h, &map, s, edge, &Limits::DEFAULT).unwrap();
+                    let mut pieced = new_like(w, h, p.format, &Limits::DEFAULT).unwrap();
+                    for t in super::super::split::grid(w, h, 3, 2) {
+                        let r = source_rect(&map, t, 70, 45);
+                        let piece = p.tile(r.x, r.y, r.width, r.height).unwrap();
+                        let mut out = new_like(t.width, t.height, p.format, &Limits::DEFAULT).unwrap();
+                        warp_region(&piece, Region { x: r.x, y: r.y, width: 70, height: 45 }, &mut out, (t.x, t.y), &map, s, edge).unwrap();
+                        let src = out.plane_u8(0).unwrap();
+                        let mut dst = pieced.plane_u8_mut(0).unwrap();
+                        for y in 0..t.height {
+                            dst.row_mut(t.y + y)[t.x * 3..(t.x + t.width) * 3].copy_from_slice(src.row(y));
+                        }
+                    }
+                    assert_eq!(pieced, whole, "{s:?} {edge:?} {w}x{h}");
+                }
+            }
+        }
     }
 }
