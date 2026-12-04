@@ -713,12 +713,16 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
       | 2 | `dovo_documents` | documents, pdf | [x] 2026-12-03 |
       | 3 | `dovo_playback` | rename of `dovo_player`: audio and video playback API, Picture in Picture, AirPlay, Share on Wi-Fi (no screens) | [x] 2026-12-04 |
       | 4 | shared homes | undo/redo history and editor chrome move down from the video editor (below) | [x] 2026-12-04 |
-      | 5 | `dovo_photo` | new: the photo tools (§3D), the photo viewer (from `dovo_features` library/photo_viewer), the photo editor (from `dovo_editor` editor/photo and `dovo_editor_core` photo/) | [ ] |
+      | 5 | `dovo_photo` | new: the photo tools (§3D), the photo viewer (from `dovo_features` library/photo_viewer), the photo editor (from `dovo_editor` editor/photo and `dovo_editor_core` photo/) | [x] 2026-12-04 |
       | 6 | `dovo_video` | editor, editor_core, editor_engine_api, editor_engine, editor_fonts, and the player screens from `dovo_features` player/ | [ ] |
       | later | `dovo_music` | music player screens and the audio editor | [ ] |
       | stay apart | secure_keys, diarization, player_mpv | below | |
 
       - `dovo_platform` merges nothing; it stays the home of OS services.
+      - Step 5 kept the photo recipe (model, codec, lowering) in `dovo_editor_core`, today's
+        engine-side Dart API beside the render plan; `dovo_photo` holds the `.dvphoto` document, its
+        history and store, the screens and the tools. Step 6 must not fold the render plan and the
+        recipe into `dovo_video`: they move to the engine's Dart API.
       - The Home's photo and video tabs stay in `dovo_library` (browsing covers every media type);
         opening an item goes to the media package through a route.
       - `dovo_secure_keys` stays its own package: only the app root may import the key store and

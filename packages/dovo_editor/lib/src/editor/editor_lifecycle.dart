@@ -37,7 +37,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:dovo_editor_core/model.dart' show TimeUs;
 import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show DeviceTier;
-import 'package:dovo_features/orientation.dart';
+import 'package:dovo_platform/dovo_platform.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import 'layout/editor_shell_strings.dart';

@@ -18,7 +18,6 @@ import '../library/files/library_store_providers.dart';
 import '../library/import/import_providers.dart';
 import '../library/media_picker.dart';
 import 'link_save.dart' show mediaAlreadyInDovo;
-import 'screen_orientation_policy.dart';
 
 /// Height the bottom control bar occupies above the safe area, plus a small gap.
 double playerControlsReserve(BuildContext context) => context.isTouchPlatform ? 118 : 98;

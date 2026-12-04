@@ -11,7 +11,7 @@
 
 import 'dart:io';
 
-import 'package:dovo_features/src/library/photo_viewer/photo_info.dart';
+import 'package:dovo_photo/viewer.dart';
 import 'package:dovo_library/core.dart';
 import 'package:flutter_test/flutter_test.dart';
 

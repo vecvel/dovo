@@ -1,0 +1,2 @@
+// The photo package reads DOVO_BEAUTY in its flags file only.
+const bool beauty = bool.fromEnvironment('DOVO_BEAUTY');

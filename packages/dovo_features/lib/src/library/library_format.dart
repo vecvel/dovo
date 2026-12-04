@@ -1,16 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:dovo_data/domain.dart';
+import 'package:dovo_library/core.dart' show formatClock;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
-String formatCount(int count, String noun) => count == 1 ? '1 $noun' : '$count ${noun}s';
+// Clock times are written by the library's formatter, shared with the media packages.
+export 'package:dovo_library/core.dart' show formatClock;
 
-/// `1:02:03` or `4:05`.
-String formatClock(Duration d) {
-  final h = d.inHours;
-  final m = d.inMinutes.remainder(60);
-  final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
-  return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$s' : '$m:$s';
-}
+String formatCount(int count, String noun) => count == 1 ? '1 $noun' : '$count ${noun}s';
 
 /// `1h 5m`, `2h`, `12m`, or `10s` under a minute (never below `1s`).
 String formatShortDuration(Duration d) {

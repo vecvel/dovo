@@ -24,7 +24,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../badges/media_badge_overlay.dart';
-import '../badges/media_badges.dart';
 import '../file_actions/media_item_menu.dart';
 import '../files/library_store_providers.dart';
 import '../home/home_media_card.dart';

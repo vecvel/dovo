@@ -20,6 +20,7 @@
 // shell's own Videos page; the Folders screen without a body shows the 1.1 Folders section
 // unchanged (P-5).
 
+import 'package:dovo_platform/dovo_platform.dart' show editorPlatform;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -60,10 +61,6 @@ enum HomeDestination {
   final String label;
 }
 
-/// Whether the platform runs the editor (iOS and Android; desktop hides it, v1.1 D-17).
-bool homeEditorPlatform(TargetPlatform platform) =>
-    platform == TargetPlatform.iOS || platform == TargetPlatform.android;
-
 /// The visible tabs, in order: `Documents` follows [showDocuments].
 List<HomeTab> visibleHomeTabs({bool showDocuments = true}) => [
       for (final tab in HomeTab.values)
@@ -73,7 +70,7 @@ List<HomeTab> visibleHomeTabs({bool showDocuments = true}) => [
 /// Whether the editor's projects (the Videos tab's Projects row and the Projects screen) exist:
 /// [projectsAvailable] (the app passed a projects callback or body) on an editor platform.
 bool homeProjectsShown({required TargetPlatform platform, required bool projectsAvailable}) =>
-    projectsAvailable && homeEditorPlatform(platform);
+    projectsAvailable && editorPlatform(platform);
 
 /// Asks the Home shell to show [tab]. Any page or slot can dispatch it (the Recent photos tray's
 /// See all does when it has no `onSeeAll`); `DovoHomeScreen` selects the tab when it is

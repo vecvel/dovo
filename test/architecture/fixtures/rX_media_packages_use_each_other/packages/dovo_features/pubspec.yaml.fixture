@@ -1,0 +1,8 @@
+name: dovo_features
+dependencies:
+  flutter:
+    sdk: flutter
+  dovo_documents:
+    path: ../dovo_documents
+  dovo_photo:
+    path: ../dovo_photo

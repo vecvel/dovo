@@ -2,5 +2,6 @@ import 'package:go_router/go_router.dart';
 import 'package:dovo_editor_engine/dovo_editor_engine.dart';
 import 'package:dovo_features/src/library/library_widgets.dart';
 import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/orientation.dart';
 export 'package:dovo_diarization/dovo_diarization.dart';
 import 'package:dovo_playback/dovo_playback.dart' if (dart.library.html) 'stub.dart';
