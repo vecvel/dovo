@@ -825,13 +825,14 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
 - [ ] Not worth moving (run once, or wait on disk or network): LUT and subtitle parsing, media and
       document inspection, speed-test byte handling.
 
-### 7.5 Size budget: about 75–85 MB through 1.3 (owner 2026-11-26)
+### 7.5 Size budget: at most 85 MB through 1.3 (owner 2026-11-26, clarified 2026-12-04)
 
 Today 63.6 MB (app bundle, clean release build; S11 Share on Wi-Fi and iOS system SQLite already
 landed). Remaining planned work through 1.3 would reach about 100–110 MB without mitigations:
 remaining engine work +3–5, S6 +27–28 (the stock sherpa-onnx runtime alone +26), S7 +1–2, S8 +3–5,
-S9 +1–3, S10 +1–2, 1.3 camera/scan/OCR/QR +2–4. The owner's budget is
-**about 75–85 MB**. How we stay inside it:
+S9 +1–3, S10 +1–2, 1.3 camera/scan/OCR/QR +2–4. The owner's budget is a ceiling:
+**at most 85 MB**, and smaller is always better (staying near today's size, or going below it, is
+the aim; there is no lower bound to fill). How we stay under it:
 
 - [ ] **Speaker labels on Core ML instead of the bundled sherpa-onnx runtime on iOS** (saves about
       25 MB, the biggest lever). A spike at the start of resuming S6: convert the pyannote
