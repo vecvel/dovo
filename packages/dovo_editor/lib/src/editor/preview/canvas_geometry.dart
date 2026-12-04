@@ -15,7 +15,8 @@ import 'dart:math' as math;
 import 'dart:ui' show Offset, Path, Rect, Size;
 
 import 'package:flutter/foundation.dart';
-import 'package:dovo_editor_core/eval.dart' show ItemBox, Offset2, Size2;
+import 'package:dovo_editor_core/eval.dart' show ItemBox;
+import 'package:dovo_render/plan.dart' show Offset2, Size2;
 
 /// Letterbox mapping between the view and the canvas (ux.md §7.2).
 @immutable

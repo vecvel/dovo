@@ -16,6 +16,7 @@
 
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show AddCue;
+import 'package:dovo_render/plan.dart';
 
 import '../../../app/editor_providers.dart';
 import '../../../app/strings/subtitle_strings.dart';

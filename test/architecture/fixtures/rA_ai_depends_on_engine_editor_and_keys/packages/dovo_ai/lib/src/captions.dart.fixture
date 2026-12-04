@@ -1,0 +1,3 @@
+// The plan barrel passes; the engine contract barrel does not.
+import 'package:dovo_render/plan.dart';
+import 'package:dovo_render/dovo_render.dart';

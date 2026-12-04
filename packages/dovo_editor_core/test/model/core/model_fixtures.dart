@@ -3,6 +3,7 @@
 // Shared builders for the core model tests.
 
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 const FrameRate r30 = FrameRate.fps30;
 

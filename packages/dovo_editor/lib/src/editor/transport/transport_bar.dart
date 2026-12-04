@@ -33,8 +33,8 @@ import 'package:flutter/foundation.dart' show ValueListenable, immutable;
 import 'package:material_ui/material_ui.dart' show Theme;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:dovo_editor_core/model.dart' show FrameRate, TimeUs, Timecode;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show PreviewQuality;
+import 'package:dovo_render/dovo_render.dart' show PreviewQuality;
+import 'package:dovo_render/plan.dart' show FrameRate, TimeUs, Timecode;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../app/editor_providers.dart';

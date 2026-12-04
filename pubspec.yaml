@@ -32,8 +32,8 @@ dependencies:
     path: packages/dovo_editor
   dovo_editor_engine:
     path: packages/dovo_editor_engine
-  dovo_editor_engine_api:
-    path: packages/dovo_editor_engine_api
+  dovo_render:
+    path: packages/dovo_render
   # Dovo AI: the app root builds the Auto captions TranscriptionServiceImpl and feeds its governor
   # from the device channel (INT-04).
   dovo_ai:

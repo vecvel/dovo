@@ -27,11 +27,13 @@ import 'dart:convert' show base64;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart'
     show CompositeCommand, DeleteItems, EditCommand, EditSession, ReplaceMedia, TrimEdge, TrimItem;
 import 'package:dovo_editor_core/store.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show MediaPickKind, MediaPickRequest, MediaPickSource;
+import 'package:dovo_render/dovo_render.dart' show MediaPickKind, MediaPickRequest, MediaPickSource;
+import 'package:dovo_render/plan.dart';
 
 import '../../../app/editor_messages.dart' show EditorMessage, EditorMessages;
 import '../../../app/editor_providers.dart';

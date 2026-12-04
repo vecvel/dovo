@@ -11,8 +11,8 @@ import 'dart:typed_data';
 
 import 'package:json_schema/json_schema.dart';
 import 'package:test/test.dart';
-import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_core/plan.dart';
+
+import 'package:dovo_render/plan.dart';
 
 const _dir = 'test/fixtures/render_plans/contract';
 

@@ -13,6 +13,7 @@ import 'package:dovo_editor/src/editor/flows/history_sheet.dart';
 import 'package:dovo_editor/src/editor/timeline/timeline_semantics.dart' show EditorAnnouncer;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show AddMarker, SetBackground, SetCanvas;
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../support/support.dart';

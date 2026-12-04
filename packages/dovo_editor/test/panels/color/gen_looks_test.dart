@@ -9,10 +9,10 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/files.dart' show StoreRoots;
 import 'package:dovo_editor/src/editor/panels/filters_panel.dart';
 import 'package:dovo_editor/src/editor/state/default_plan_compiler.dart' show BundledLookFiles, vlutTableSizeOf;
-import 'package:dovo_editor_core/formats.dart';
-import 'package:dovo_editor_core/store.dart' show StoreRoots;
+import 'package:dovo_render/plan.dart';
 
 import '../../../tool/gen_looks.dart';
 import 'filters_support.dart';

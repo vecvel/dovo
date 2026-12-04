@@ -12,9 +12,11 @@
 
 import 'dart:async';
 
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show EditSession;
 import 'package:dovo_editor_core/store.dart';
+import 'package:dovo_render/plan.dart';
 
 /// An in-memory [ProjectRepository] for widget tests.
 class FakeProjectRepository implements ProjectRepository {

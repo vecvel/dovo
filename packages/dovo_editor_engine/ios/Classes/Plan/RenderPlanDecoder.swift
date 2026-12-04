@@ -1,7 +1,7 @@
 // OWNER: IOS-08
 //
 // Decoding of RenderPlan / Patch / Transient v1 (ARCH §11.1 rule 4, §11.2), mirroring
-// packages/dovo_editor_core/lib/src/plan/plan_json.dart (CORE-29): the same defaults, the same
+// packages/dovo_render/lib/src/plan/plan_json.dart (CORE-29): the same defaults, the same
 // accepted forms (integral doubles where ints are expected, `#RRGGBB` colours) and the same error
 // paths. Unknown keys are ignored; JSON `null` counts as absent. Runs on `previewControlQueue` (or
 // the export queue), never on the main thread.

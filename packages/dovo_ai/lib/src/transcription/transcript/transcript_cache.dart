@@ -11,7 +11,7 @@ import 'dart:io';
 
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
-import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 import 'transcript_key.dart';
 import 'transcript_models.dart';

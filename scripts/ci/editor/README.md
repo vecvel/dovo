@@ -71,7 +71,7 @@ Inputs the workflow passes:
 scripts/ci/editor/core.sh                              # dart-core + dart-core-benchmark (test | benchmark for one)
 scripts/ci/editor/flutter_packages.sh                  # every editor Flutter package + test/architecture
 scripts/ci/editor/flutter_packages.sh architecture     # only the root architecture tests
-scripts/ci/editor/flutter_packages.sh dovo_editor_engine_api
+scripts/ci/editor/flutter_packages.sh dovo_render
 scripts/ci/editor/nightly.sh --list                    # nightly.d scripts
 scripts/ci/editor/nightly.sh overflow_full             # one nightly script (the command printed on failure)
 ```
@@ -85,7 +85,7 @@ DOVO_EMULATOR_DRY_RUN=1 scripts/ci/editor/android_emulator.sh         # print th
 
 `android_emulator.sh` needs a booted emulator or device (`ANDROID_SERIAL` picks one). It runs the engine's instrumented tests in batches, one `:dovo_editor_engine:connectedDebugAndroidTest` per test package: each direct subdirectory of `packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/` that has an `@Test`, filtered with `-Pandroid.testInstrumentationRunnerArguments.package=`. Each batch is its own instrumentation process, so a load-dependent failure or a native codec crash in one package can't abort the rest (owner decision 2026-10-15; the single-process run of the whole suite failed load-dependent tests and crashed after about 245 tests). A failed batch doesn't stop the run. The script prints a per-batch summary (batch, result, tests, failures, time), copies each batch's JUnit XML and logs to `packages/dovo_editor_engine/example/build/dovo_emulator_batches/<batch>/`, runs `integration_test/engine_smoke_test.dart` unless `DOVO_SKIP_SMOKE=1`, and exits non-zero if any batch failed. `DOVO_EMULATOR_BATCHES` takes space-separated batches; a comma joins packages into one batch. `DOVO_GRADLE_ARGS` adds Gradle arguments (CI adds `--no-daemon`).
 
-`flutter_packages.sh` covers `dovo_editor_engine_api`, `dovo_editor_engine` (and its `example/` when present), `dovo_editor_fonts` and `dovo_editor`: `flutter pub get`, `flutter analyze --fatal-infos --fatal-warnings`, `flutter test`. Missing packages are skipped. It then runs `flutter analyze` and `flutter test` on `test/architecture/` at the repo root (`dependency_rules_test.dart`, ARCH §4.2 rules 1–7 and the ARCH §1.3 Material scan). `dovo_editor_core` is pure Dart and runs in `core.sh`.
+`flutter_packages.sh` covers `dovo_render`, `dovo_editor_engine` (and its `example/` when present) and `dovo_editor`: `flutter pub get`, `flutter analyze --fatal-infos --fatal-warnings`, `flutter test`. Missing packages are skipped. It then runs `flutter analyze` and `flutter test` on `test/architecture/` at the repo root (`dependency_rules_test.dart`, ARCH §4.2 rules 1–7 and the ARCH §1.3 Material scan). `dovo_editor_core` is pure Dart and runs in `core.sh`.
 
 ## Toolchain pins
 

@@ -7,6 +7,7 @@ import 'dart:async';
 
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/store.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../support/support.dart';
 

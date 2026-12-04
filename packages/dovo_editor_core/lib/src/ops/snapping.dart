@@ -26,13 +26,13 @@ import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
-import '../ids/ids.dart';
+import 'package:dovo_render/plan.dart';
+
 import '../model/items.dart';
 import '../model/keyframes/keyframes.dart';
 import '../model/marker.dart';
 import '../model/project.dart';
 import '../model/track.dart';
-import '../time/time.dart';
 
 /// What a snap target is (the UI picks the guide colour and the haptic from it).
 enum SnapKind {

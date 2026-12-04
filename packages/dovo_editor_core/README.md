@@ -1,10 +1,11 @@
 <!-- OWNER: CORE-35 -->
 # dovo_editor_core
 
-The pure-Dart editing core of the Dovo video editor (ARCH §4.3). It holds the time model and
-frame grid, the immutable domain model, editing commands and snapshot history, the SRT/VTT and LUT
-formats, project persistence, the media pool, and the RenderPlan v1 contract that the native
-engines share.
+The pure-Dart editing core of the Dovo video editor (ARCH §4.3). It holds the immutable domain
+model, editing commands and snapshot history, the SRT/VTT formats, project persistence, the media
+pool, and the compiler that lowers a project to the RenderPlan v1 contract. The contract itself
+(plan types, time and ids, colour, the photo recipe and beauty) lives one layer down in
+`dovo_render`, which the core depends on (ENGINE_TODO §7.2 step 6).
 
 Run the checks with `dart pub get && dart analyze --fatal-infos && dart test`, or run
 `scripts/ci/editor/core.sh`. That script is the dart-core CI job, and it also runs the frame-grid
@@ -13,22 +14,23 @@ vector check and the benchmark gate.
 ## Package boundaries
 
 - **Dependencies (ARCH §4.2 rule 2).** The package depends only on `meta`, `collection`,
-  `crypto`, `path` and `characters`. It never depends on `package:flutter` or any `dovo_*`
-  package. `dart:io` and `dart:isolate` are allowed only under `lib/src/store/` (and
-  `lib/store.dart`). `test/purity_test.dart` enforces these rules, the exact dependency list, the
+  `crypto`, `path`, `characters`, `dovo_data` (its `history.dart` and `files.dart` barrels) and
+  `dovo_render` (its pure `plan.dart`, `photo.dart` and `beauty.dart` barrels). It never depends on
+  `package:flutter` or any other `dovo_*` package. `dart:io` and `dart:isolate` are allowed only
+  under `lib/src/store/` (and `lib/store.dart`). `test/purity_test.dart` enforces these rules, the exact dependency list, the
   strict analyzer settings, the barrels and the `// OWNER:` header that every `lib/` file needs.
 - **Public barrels.** These are the only imports other packages may use:
 
   | Barrel | Contents |
   |---|---|
-  | `model.dart` | ids, time and frame grid, project/timeline/track/item model, keyframes, media pool |
+  | `model.dart` | project/timeline/track/item model, keyframes, media pool (ids and time come from `package:dovo_render/plan.dart`) |
   | `ops.dart` | `EditCommand`s, `applyCommand` / `dryRun`, rejections, placement, snapping, clipboard, `EditSession` + history |
   | `eval.dart` | evaluation (clip time maps, speed math, geometry, text animation, packing), `validate` / `repair` |
-  | `formats.dart` | SRT, VTT, `.cube` → `.vlut` |
-  | `plan.dart` | RenderPlan v1 types, compiler, lowering stages, `PlanMemo`, diff/patch, transients, validator, export compile |
+  | `formats.dart` | SRT, VTT, sfnt inspection, emoji |
+  | `plan.dart` | compiler, lowering stages, `PlanMemo`, transients, z-order, sprite request collection, export compile (the plan types, diff/patch and validator are in `dovo_render`) |
   | `codec.dart` | project body codec, `.dnproj` header model, schema versions, migrations |
   | `store.dart` | repository, atomic files, journal and recovery, autosave, GC, media pool service, writer isolate |
-  | `render_cache.dart` | render-range hashing and the render-cache index |
+  | `render_cache.dart` | the render-cache index (render-range hashing is in `dovo_render`) |
   | `testing.dart` | test support only: `MemoryStoreFs`, `InMemoryProjectRepository` (never import it from production code) |
 
 - **Where work runs (ARCH §18.1).** Commands, `dryRun`, incremental compile + diff (≤ 300 items)

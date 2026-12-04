@@ -1,10 +1,11 @@
+
+import 'package:dovo_render/plan.dart' show AspectRatio, FrameRate;
+
 // OWNER: UX-29
 //
 // Copy of the Format panel, the Project sheet, the History sheet and the project actions
 // (ux.md §6.4, §10.14, §14.2-14.3): plain, specific and with a next step where one exists
 // (ARCH §19).
-
-import 'package:dovo_editor_core/model.dart' show AspectRatio, FrameRate;
 
 /// Copy of the Format panel, the Project sheet and the History sheet (UX-29).
 abstract final class ProjectStrings {
@@ -158,7 +159,6 @@ abstract final class ProjectStrings {
 
   /// Confirm button of the rename prompt.
   static const String renameConfirm = 'Rename';
-
 
   /// Toast when the store cannot rename the open project.
   static const String renameBusy = 'Couldn\'t rename the project while it\'s open. Rename it from Projects.';

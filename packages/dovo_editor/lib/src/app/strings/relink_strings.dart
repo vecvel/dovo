@@ -6,7 +6,8 @@
 // paths: a row shows the file's name and at most its last known folder, middle-ellipsized.
 
 import 'package:flutter/foundation.dart' show TargetPlatform;
-import 'package:dovo_editor_core/model.dart' show MediaKind, TimeUs;
+
+import 'package:dovo_render/plan.dart' show MediaKind, TimeUs;
 
 import 'import_strings.dart' show ImportStrings;
 
@@ -154,8 +155,6 @@ abstract final class RelinkStrings {
   /// Confirm button.
   static const String removeClipsConfirm = 'Remove clips';
 
-
-
   /// The row's staged file is dropped.
   static const String clearPick = 'Remove the picked file';
 
@@ -215,7 +214,6 @@ abstract final class RelinkStrings {
 
   /// The primary button of the sheet: `Relink 3 files`.
   static String relinkFiles(int count) => count == 1 ? 'Relink 1 file' : 'Relink $count files';
-
 
   /// Toast when some clips were shortened by the relink.
   static const String clipsShortened = 'Some clips were shortened to fit the new files.';
@@ -342,8 +340,6 @@ abstract final class RelinkStrings {
 
   /// Discard confirmation button.
   static const String discardConfirm = 'Discard changes';
-
-
 
   /// A recovery action failed.
   static const String recoveryActionFailed = "That didn't work. Nothing was changed. Try again.";

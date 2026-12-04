@@ -6,7 +6,9 @@
 // names and notes) over every lane kind, with a cross dissolve, so each surface is rendered with the
 // worst realistic content.
 
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../support/support.dart';
 

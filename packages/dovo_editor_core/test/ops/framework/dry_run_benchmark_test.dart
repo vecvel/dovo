@@ -10,12 +10,12 @@ import 'dart:io' show Platform;
 import 'package:test/test.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../support/random_project.dart';
 
 /// Allowed slowdown of the CI host against the budget.
 const int ciFactor = 3;
-
 
 /// DV_PERF_STRICT=1 (a quiet dev Mac) asserts the budget × [ciFactor]; otherwise (a loaded CI
 /// runner) [_looseFactor] times that.

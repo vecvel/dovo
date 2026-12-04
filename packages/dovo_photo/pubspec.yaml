@@ -19,13 +19,13 @@ dependencies:
   path: ^1.9.0
   dovo_data:
     path: ../dovo_data
-  # The photo recipe and its codec live next to the render plan, on the engine side.
-  dovo_editor_core:
-    path: ../dovo_editor_core
   dovo_library:
     path: ../dovo_library
   dovo_platform:
     path: ../dovo_platform
+  # The photo recipe and its codec live next to the render plan, on the engine side.
+  dovo_render:
+    path: ../dovo_render
   dovo_ui_kit:
     path: ../dovo_ui_kit
 

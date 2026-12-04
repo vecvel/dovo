@@ -10,8 +10,8 @@
 
 import 'dart:io';
 
-import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/plan.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:test/test.dart';
 
 import '../../purity_test.dart' show purityViolations;
@@ -66,15 +66,18 @@ void main() {
   });
 
   test('purity of the CORE-37 files', () {
-    const files = ['lib/render_cache.dart', 'lib/src/plan/render_ranges.dart', 'lib/src/store/render_cache_index.dart'];
+    const files = ['lib/render_cache.dart', 'lib/src/store/render_cache_index.dart'];
     for (final path in files) {
       final src = File(path).readAsStringSync();
       expect(purityViolations(path, src), isEmpty, reason: path);
       expect(src, startsWith('// OWNER: CORE-37'), reason: path);
     }
-    expect(File('lib/src/plan/render_ranges.dart').readAsStringSync(), isNot(contains("import 'dart:io'")));
+    // The range model lives with the render plan in dovo_render.
+    final ranges = File('../dovo_render/lib/src/plan/render_ranges.dart').readAsStringSync();
+    expect(ranges, startsWith('// OWNER: CORE-37'));
+    expect(ranges, isNot(contains("import 'dart:io'")));
     final barrel = File('lib/render_cache.dart').readAsStringSync();
     final exports = RegExp(r"^export '([^']+)';", multiLine: true).allMatches(barrel).map((m) => m[1]).toList();
-    expect(exports, ['src/plan/render_ranges.dart', 'src/store/render_cache_index.dart']);
+    expect(exports, ['src/store/render_cache_index.dart']);
   });
 }

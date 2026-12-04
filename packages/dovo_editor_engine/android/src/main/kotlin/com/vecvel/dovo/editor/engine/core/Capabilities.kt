@@ -97,7 +97,7 @@ class Capabilities(private val ctx: EngineContext) {
     }
 
     companion object {
-        /** `UnsupportedReasons.engineNotAvailable` (dovo_editor_engine_api). */
+        /** `UnsupportedReasons.engineNotAvailable` (dovo_render). */
         const val ENGINE_NOT_AVAILABLE = "engine_not_available"
 
         /** `UnsupportedReasons.androidTooOld`. */

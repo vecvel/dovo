@@ -23,7 +23,8 @@ import 'package:dovo_editor/src/editor/preview/text_overlay_layer.dart';
 import 'package:dovo_editor_core/eval.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../support/support.dart' show FakeProjectRepository;
 import '../surface/preview_rig.dart' show PreviewRig, previewProject;

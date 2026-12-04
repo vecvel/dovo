@@ -13,6 +13,7 @@ import 'package:test/test.dart';
 import 'package:dovo_editor_core/eval.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/plan.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../support/random_project.dart';
 import 'support.dart';
@@ -94,7 +95,7 @@ void main() {
   group('shared code: every layer is placed by geometry.boxAt\'s matrix', () {
     test('lowering_visual derives base and centre from geometry (baseSize, positionToCanvas)', () {
       final src = File('lib/src/plan/lowering_visual.dart').readAsStringSync();
-      expect(src, contains("import '../eval/geometry.dart';"));
+      expect(src, contains("import 'package:dovo_render/plan.dart';"));
       expect(src, contains('baseSize(fit: fit, crop: crop, source: picture, canvas: canvas)'));
       expect(src, contains('positionToCanvas(transform.position, ctx.projectCanvas)'));
     });

@@ -7,12 +7,10 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:meta/meta.dart';
 
-import '../../ids/ids.dart';
-import '../../time/time.dart';
+import 'package:dovo_data/files.dart';
+import 'package:dovo_render/plan.dart';
+
 import 'fingerprint.dart';
-import 'media_locator.dart';
-import 'media_probe.dart';
-import 'picked_media.dart';
 
 const Object _keep = Object();
 

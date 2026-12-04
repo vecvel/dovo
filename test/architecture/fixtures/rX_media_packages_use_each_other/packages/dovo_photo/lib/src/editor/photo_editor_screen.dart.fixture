@@ -1,2 +1,2 @@
-import 'package:dovo_editor_core/photo.dart';
+import 'package:dovo_render/photo.dart';
 import 'package:dovo_editor/dovo_editor.dart';

@@ -28,6 +28,7 @@ import 'package:dovo/app.dart';
 import 'package:dovo/main.dart' show editorAppOverrides;
 import 'package:dovo/router/app_router.dart' show editorSettingsLocation, registerAppLicenses;
 import 'package:dovo/wiring/rich_subtitles_wiring.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor/src/editor/actions/editor_action_registry.dart';
 import 'package:dovo_editor/src/editor/contracts/contracts.dart';
@@ -43,9 +44,10 @@ import 'package:dovo_editor_core/formats.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_core/testing.dart' show MemoryStoreFs;
-import 'package:dovo_editor_engine_api/testing.dart' show FakeEditorEngine;
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_features/dovo_features.dart' show storageContributorsProvider;
 import 'package:dovo_ai/transcription_testing.dart' show FakeTranscriptionService;
+import 'package:dovo_render/testing.dart' show FakeEditorEngine;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -217,7 +219,6 @@ final class _App {
     _resetFlags();
   }
 }
-
 
 /// The page's own (vertical) scroll view; choice tabs inside it may scroll sideways.
 final _pageScroll = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).last;
@@ -453,7 +454,7 @@ void main() {
       expect(matching, hasLength(1), reason: name);
       final text = matching.single.paragraphs.map((p) => p.text).join('\n');
       expect(text, contains('SIL Open Font License'), reason: name);
-      expect(File('packages/dovo_editor_fonts/noto/${f.dir}/OFL.txt').existsSync(), isTrue, reason: f.dir);
+      expect(File('packages/dovo_render/noto/${f.dir}/OFL.txt').existsSync(), isTrue, reason: f.dir);
     }
     // The curated content fonts stay listed as before.
     for (final f in contentFontFamilies.where((f) => f.isBundled)) {

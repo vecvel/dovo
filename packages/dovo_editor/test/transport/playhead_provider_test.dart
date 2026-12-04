@@ -11,10 +11,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/app/editor_providers.dart';
 import 'package:dovo_editor/src/editor/state/editor_controller.dart';
 import 'package:dovo_editor/src/editor/state/playhead_controller.dart';
-import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show AddText;
-import 'package:dovo_editor_engine_api/testing.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show EngineErrorCode, EngineFailure;
+import 'package:dovo_render/plan.dart';
+import 'package:dovo_render/dovo_render.dart' show EngineErrorCode, EngineFailure;
+import 'package:dovo_render/testing.dart';
 
 import '../support/support.dart';
 import 'transport_rig.dart';

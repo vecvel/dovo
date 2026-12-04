@@ -1,11 +1,11 @@
+
+import 'package:dovo_render/plan.dart' show HeavyReason, RangeState, RenderPreviewSetting, TimeUs, microsPerSecond;
+
 // OWNER: UX-44
 //
 // Copy of the render-preview UI (ARCH D-45, §17.5, §17.10): the timeline render marker, the
 // "Render preview" action and its outcomes, and the Render preview settings section. Plain,
 // specific, with a next step (ARCH §19). Times are spoken as minutes and seconds.
-
-import 'package:dovo_editor_core/model.dart' show TimeUs, microsPerSecond;
-import 'package:dovo_editor_core/render_cache.dart' show HeavyReason, RangeState, RenderPreviewSetting;
 
 /// Copy of the render-preview UI.
 abstract final class RenderPreviewStrings {

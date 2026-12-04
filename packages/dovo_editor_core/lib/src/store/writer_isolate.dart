@@ -25,11 +25,9 @@ import 'dart:typed_data';
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
+import 'package:dovo_data/files.dart';
+
 import '../codec/schema_version.dart';
-import 'atomic_file.dart';
-import 'owned_file_deleter.dart';
-import 'store_fs.dart';
-import 'store_roots.dart';
 import 'dnproj_format.dart';
 
 /// Header fields of a document write (the body hash and length are computed by the writer).

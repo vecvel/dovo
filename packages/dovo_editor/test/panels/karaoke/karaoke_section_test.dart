@@ -15,6 +15,7 @@ import 'package:dovo_editor/src/editor/panels/subtitles_panel.dart';
 import 'package:dovo_editor_core/eval.dart' show isMetricsNeutralHighlight;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show SetSubtitleStyle;
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import 'karaoke_rig.dart';

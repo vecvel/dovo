@@ -1,0 +1,2 @@
+// Positive fixture: dovo_data's generic file helpers barrel may be used by core.
+import 'package:dovo_data/files.dart';

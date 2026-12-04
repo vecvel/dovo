@@ -361,7 +361,7 @@ Visual signatures (an image, not a certificate, §8.6).
 - **New signature** sheet (kit sheet, segmented Draw / Type / Import): **Draw** on a paper pad
   (Flutter canvas, an eager pan so the sheet never scrolls while drawing, quadratic-curve smoothing,
   round caps), ink black or dark blue, Undo stroke and Clear; **Type** the name in Caveat, Pacifico
-  or Playfair Display italic, the OFL fonts the app already bundles in `dovo_editor_fonts`
+  or Playfair Display italic, the OFL fonts the app already bundles in `dovo_render`
   (passed in by the app wiring, so `dovo_documents` takes no editor dependency; the fallback
   with none is the app font Figtree in italic), each previewed on paper; **Import** a photo through
   the system photo picker (the file picker on macOS), decoded at ≤ 1600 px, the background removed

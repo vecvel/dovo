@@ -8,7 +8,7 @@
 // `PhotoEditorController` (VED-03) owns one.
 
 import 'package:dovo_data/history.dart';
-import 'package:dovo_editor_core/photo.dart' show PhotoRecipe;
+import 'package:dovo_render/photo.dart' show PhotoRecipe;
 
 /// Snapshot undo/redo over one recipe (see the file header).
 final class PhotoHistory extends SnapshotHistory<PhotoRecipe> {

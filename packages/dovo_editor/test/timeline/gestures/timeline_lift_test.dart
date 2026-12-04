@@ -10,8 +10,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/editor/timeline/timeline_gestures.dart';
 import 'package:dovo_editor/src/editor/timeline/timeline_hit.dart';
-import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
+import 'package:dovo_render/plan.dart';
 
 import 'gesture_support.dart';
 

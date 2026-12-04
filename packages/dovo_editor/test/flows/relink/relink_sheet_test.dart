@@ -6,16 +6,17 @@
 // confirm list (10 Photos assets in one pick session), Remove clips and Replace, and that relinking
 // is one history entry.
 
-
 import 'package:material_ui/material_ui.dart' show Scaffold;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/editor/editor_scope.dart';
 import 'package:dovo_editor/src/editor/flows/relink/editor_health_host.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show DeleteItems;
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_features/storage.dart' show formatDataSize;
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoButton, DovoColors, DovoIcons, DovoSurface, DovoSwitch;
 
 import '../../support/support.dart';

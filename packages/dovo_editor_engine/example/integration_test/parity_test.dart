@@ -33,7 +33,7 @@
 //     --dart-define=QA03_MEDIA=$PWD/../test_fixtures/media [--dart-define=QA03_OUT=<dir>] [--dart-define=QA03_PEER=<dir>]
 //
 // The contract-corpus plans are read from the API-03 fixture tree next to the media
-// (QA03_GOLDENS, default `<QA03_MEDIA>/../../../dovo_editor_engine_api/test_fixtures/images`);
+// (QA03_GOLDENS, default `<QA03_MEDIA>/../../../dovo_render/test_fixtures/images`);
 // without it only API-03's own plans (compiled into the package) run.
 
 // ignore_for_file: depend_on_referenced_packages, implementation_imports
@@ -43,12 +43,10 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:dovo_editor_core/eval.dart' show Offset2, cosSinDeg;
-import 'package:dovo_editor_core/model.dart' show FrameRate;
-import 'package:dovo_editor_core/plan.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
-import 'package:dovo_editor_engine_api/src/reference/fixtures/golden_cases.dart';
-import 'package:dovo_editor_engine_api/testing.dart';
+import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart';
+import 'package:dovo_render/src/reference/fixtures/golden_cases.dart';
+import 'package:dovo_render/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
@@ -304,7 +302,7 @@ final class Prepared {
 String? _goldenDir() {
   const define = String.fromEnvironment('QA03_GOLDENS');
   final media = acc.Qa03Media.dir;
-  final dir = define.isNotEmpty ? define : (media == null ? null : '$media/../../../dovo_editor_engine_api/test_fixtures/images');
+  final dir = define.isNotEmpty ? define : (media == null ? null : '$media/../../../dovo_render/test_fixtures/images');
   return dir != null && File('$dir/goldens.json').existsSync() ? dir : null;
 }
 

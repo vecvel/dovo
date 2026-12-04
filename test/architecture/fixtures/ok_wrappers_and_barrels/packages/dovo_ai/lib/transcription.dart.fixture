@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ai/speech.dart';
 
 /// Mentions StatelessWidget only in a comment and in a 'extends StatelessWidget' string.

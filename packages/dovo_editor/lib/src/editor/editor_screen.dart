@@ -37,8 +37,9 @@ import 'package:material_ui/material_ui.dart' show Scaffold;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
-import 'package:dovo_editor_core/model.dart' show ProjectId, TimeUs;
-import 'package:dovo_editor_core/store.dart' show ProjectRepository, ProjectSummary, StoreFailure, StoreFailureKind;
+import 'package:dovo_data/files.dart' show StoreFailure, StoreFailureKind;
+import 'package:dovo_editor_core/store.dart' show ProjectRepository, ProjectSummary;
+import 'package:dovo_render/plan.dart' show ProjectId, TimeUs;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../app/editor_providers.dart';

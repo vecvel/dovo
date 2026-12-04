@@ -24,13 +24,13 @@
 // on the grid when they lie within a quarter frame of a frame start ([lengthGridToleranceUs]):
 // drift never reaches that, while a genuinely mid-frame key does.
 
+import 'package:dovo_render/plan.dart';
+
 import '../eval/clip_time_map.dart';
-import '../ids/ids.dart';
 import '../model/items.dart';
 import '../model/keyframes/keyframe_data.dart';
 import '../model/keyframes/property_keys.dart';
 import '../model/pool/media_pool.dart';
-import '../model/pool/media_probe.dart';
 import '../model/project.dart';
 import '../model/project_index.dart';
 import '../model/settings.dart';
@@ -39,7 +39,6 @@ import '../model/text_style.dart';
 import '../model/timeline.dart';
 import '../model/track.dart';
 import '../model/visual_props.dart';
-import '../time/time.dart';
 import 'rich_cue_rules.dart';
 import 'transition_bounds.dart';
 import 'violation.dart';

@@ -14,7 +14,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
-import 'package:dovo_editor_core/model.dart' show TimeUs;
+
+import 'package:dovo_render/plan.dart' show TimeUs;
 
 import 'timeline_metrics.dart';
 import 'timeline_style.dart';

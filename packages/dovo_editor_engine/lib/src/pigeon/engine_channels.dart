@@ -8,7 +8,7 @@
 
 import 'package:flutter/services.dart';
 import 'package:meta/meta.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
 
 import '../error_mapper.dart';
 import '../event_router.dart';

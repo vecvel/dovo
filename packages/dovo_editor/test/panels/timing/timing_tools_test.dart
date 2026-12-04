@@ -13,6 +13,7 @@ import 'package:dovo_editor/src/editor/contracts/contracts.dart';
 import 'package:dovo_editor/src/editor/panels/transcript/timing_tools.dart';
 import 'package:dovo_editor/src/editor/timeline/timeline_hit.dart' show TrimEdge;
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../timeline/interaction/interaction_support.dart' as ix;

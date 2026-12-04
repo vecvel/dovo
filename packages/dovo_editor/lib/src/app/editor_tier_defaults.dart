@@ -14,8 +14,8 @@
 // the engine has reported its capabilities the mid-tier defaults apply (the safe, lighter choice).
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:dovo_editor_core/render_cache.dart' show RenderPolicy, RenderPreviewSetting, RenderTier;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show DeviceTier, EditorCapabilities;
+import 'package:dovo_render/dovo_render.dart' show DeviceTier, EditorCapabilities;
+import 'package:dovo_render/plan.dart' show RenderPolicy, RenderPreviewSetting, RenderTier;
 
 import 'editor_prefs.dart';
 import 'editor_providers.dart';

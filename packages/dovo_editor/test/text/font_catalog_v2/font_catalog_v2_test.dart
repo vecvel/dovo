@@ -24,17 +24,17 @@ import 'package:dovo_editor/src/editor/flows/export/export_environment.dart';
 import 'package:dovo_editor/src/editor/preview/text_overlay_layer.dart';
 import 'package:dovo_editor/src/editor/text/font_catalog.dart';
 import 'package:dovo_editor_core/formats.dart';
-import 'package:dovo_editor_core/plan.dart' show contentFontsVersion;
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_core/testing.dart' show MemoryStoreFs;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
-import 'package:dovo_editor_fonts/dovo_editor_fonts.dart'
+import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/fonts.dart'
     show bundledContentFontIds, bundledFontScripts, bundledNotoFontFamilies, contentFontsPackage;
+import 'package:dovo_render/plan.dart';
 
 import '../../flows/export/export_rig.dart' show rigCaps, rigRoots;
 
-/// The package directory of dovo_editor_fonts (tests run with the package as cwd).
-Directory get fontsPackage => Directory('${Directory.current.path}/../dovo_editor_fonts');
+/// The package directory of dovo_render (tests run with the package as cwd).
+Directory get fontsPackage => Directory('${Directory.current.path}/../dovo_render');
 
 String pkg(String family) => 'packages/$contentFontsPackage/$family';
 

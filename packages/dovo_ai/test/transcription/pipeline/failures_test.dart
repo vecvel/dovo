@@ -4,9 +4,9 @@
 // synchronously), with the documented recovery: corrupt model marked, GPU inference retried once
 // on the CPU, unsupported codecs skipped with a summary note, records kept only when retryable.
 
-import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_ai/transcription.dart';
 import 'package:dovo_ai/speech.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../timeline/timeline_fixtures.dart';

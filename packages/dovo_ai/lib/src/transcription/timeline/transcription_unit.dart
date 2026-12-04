@@ -5,7 +5,7 @@
 
 import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
-import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../contracts/transcription_service.dart' show SkippedClip;
 

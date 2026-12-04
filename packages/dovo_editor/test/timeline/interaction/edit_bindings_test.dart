@@ -24,6 +24,7 @@ import 'package:dovo_editor/src/editor/state/editor_state.dart' show SelectMode;
 import 'package:dovo_editor/src/editor/wiring/action_bindings.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
+import 'package:dovo_render/plan.dart';
 
 import 'interaction_support.dart';
 

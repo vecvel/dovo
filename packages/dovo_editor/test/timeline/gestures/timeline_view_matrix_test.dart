@@ -12,7 +12,7 @@ import 'package:dovo_editor/src/editor/timeline/render_timeline_canvas.dart';
 import 'package:dovo_editor/src/editor/timeline/ruler.dart';
 import 'package:dovo_editor/src/editor/timeline/timeline_semantics.dart';
 import 'package:dovo_editor/src/editor/timeline/timeline_view.dart';
-import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../support/support.dart';
 import 'gesture_support.dart';

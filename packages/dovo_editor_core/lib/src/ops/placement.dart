@@ -14,10 +14,10 @@
 
 import 'package:meta/meta.dart';
 
-import '../ids/ids.dart';
+import 'package:dovo_render/plan.dart';
+
 import '../model/items.dart';
 import '../model/track.dart';
-import '../time/time.dart';
 
 /// A lane that a command will create (reported in `EditPreview.createsTracks`).
 @immutable

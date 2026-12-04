@@ -184,7 +184,7 @@ void main() {
     addTearDown(without.dispose);
     expect(without.read(signatureStoreProvider), isNull, reason: 'no support folder, no store');
     expect(pdfSignatureFonts.map((f) => f.family), ['Caveat', 'Pacifico', 'Playfair Display'], reason: 'OFL fonts the app already bundles');
-    expect(pdfSignatureFonts.every((f) => f.package == 'dovo_editor_fonts'), isTrue);
+    expect(pdfSignatureFonts.every((f) => f.package == 'dovo_render'), isTrue);
   });
 
   group('wired', () {
