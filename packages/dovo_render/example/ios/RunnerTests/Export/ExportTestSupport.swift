@@ -9,6 +9,7 @@
 import AVFoundation
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 // MARK: - Plans
@@ -103,9 +104,9 @@ enum ExportPlans {
             layers: [mediaLayer("it_fc000000001#v", asset: "md_fc0000000001", seq: 0, t0: 0, t1: durUs, w: Double(w), h: Double(h))])
     }
 
-    static func settings(_ w: Int, _ h: Int, fps: Int, container: ExportContainerMsg = .mp4, codec: VideoCodecMsg = .h264,
-                         videoBitrate: Int64 = 1_500_000, audioBitrate: Int64 = 192_000) -> EncodeSettingsMsg {
-        EncodeSettingsMsg(
+    static func settings(_ w: Int, _ h: Int, fps: Int, container: ExportContainer = .mp4, codec: VideoCodec = .h264,
+                         videoBitrate: Int64 = 1_500_000, audioBitrate: Int64 = 192_000) -> EncodeSettings {
+        EncodeSettings(
             container: container, codec: codec, width: Int64(w), height: Int64(h), fps: Int64(fps), videoBitrate: videoBitrate,
             audioBitrate: audioBitrate, audioSampleRate: 48_000, audioChannels: 2, keyframeIntervalMs: 1_000, stripLocation: true)
     }
@@ -122,7 +123,7 @@ final class ExportHarness {
 
     struct Options {
         var probe: EncoderProbe = .system
-        var tier: DeviceTierMsg = .high
+        var tier: DeviceTier = .high
         var decoderLimit = 16
         var listenerAttached = true
         var segmentDurationUs: Int64 = 1_000_000
@@ -171,24 +172,24 @@ final class ExportHarness {
         return try XCTUnwrap(box.result, "no reply").get()
     }
 
-    func start(_ test: XCTestCase, plan: Data, settings: EncodeSettingsMsg, output: URL,
-               whenDetached: DetachedHandoffMsg = .saveToGallery) throws -> String {
+    func start(_ test: XCTestCase, plan: Data, settings: EncodeSettings, output: URL,
+               whenDetached: DetachedHandoff = .saveToGallery) throws -> String {
         try call(test) { coordinator.start(plan: plan, settings: settings, outputURL: output, title: "Test", whenDetached: whenDetached, reply: $0) }
     }
 
     /// Starts and waits for the end; returns the job id.
     @discardableResult
-    func export(_ test: XCTestCase, plan: Data, settings: EncodeSettingsMsg, output: URL, timeout: TimeInterval = 180) throws -> String {
+    func export(_ test: XCTestCase, plan: Data, settings: EncodeSettings, output: URL, timeout: TimeInterval = 180) throws -> String {
         let id = try start(test, plan: plan, settings: settings, output: output)
         recorder.waitForEnd(id, test: test, timeout: timeout)
         return id
     }
 
-    func preflight(_ test: XCTestCase, plan: Data, settings: EncodeSettingsMsg) throws -> ExportPreflightMsg {
+    func preflight(_ test: XCTestCase, plan: Data, settings: EncodeSettings) throws -> ExportPreflight {
         try call(test) { coordinator.preflight(plan: plan, settings: settings, reply: $0) }
     }
 
-    func activeJobs(_ test: XCTestCase) throws -> [ExportJobRecordMsg] {
+    func activeJobs(_ test: XCTestCase) throws -> [ExportJobRecord] {
         try call(test) { coordinator.activeJobs(reply: $0) }
     }
 
@@ -200,7 +201,7 @@ final class ExportHarness {
     func onExportQueue<T>(_ body: () -> T) -> T { context.queues.export.sync(execute: body) }
 
     /// Export progress events of [jobId].
-    func progress(_ jobId: String) -> [ExportProgressMsg] {
+    func progress(_ jobId: String) -> [ExportProgress] {
         recorder.events.filter { $0.jobId == jobId }.compactMap(\.exportProgress)
     }
 
@@ -325,7 +326,7 @@ enum ExportConformance {
 
     /// Asserts the §14.4 conformance rules for an export of [settings] over [durUs].
     @discardableResult
-    static func check(_ url: URL, settings: EncodeSettingsMsg, durUs: Int64, brand: String, codec: String,
+    static func check(_ url: URL, settings: EncodeSettings, durUs: Int64, brand: String, codec: String,
                       checkBitrate: Bool = true, file: StaticString = #filePath, line: UInt = #line) throws -> Facts {
         let f = try inspect(url)
         XCTAssertEqual(f.brand, brand, "container brand", file: file, line: line)

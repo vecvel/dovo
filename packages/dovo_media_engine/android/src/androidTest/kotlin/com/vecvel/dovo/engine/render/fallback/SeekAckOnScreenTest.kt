@@ -24,13 +24,13 @@ import com.vecvel.dovo.engine.render.harness.TestFixtures
 import com.vecvel.dovo.engine.render.media.ExactFrames
 import com.vecvel.dovo.engine.render.paused.PausedPlans
 import com.vecvel.dovo.engine.render.paused.await
-import com.vecvel.dovo.render.pigeon.DeviceTierMsg
-import com.vecvel.dovo.render.pigeon.JobKindMsg
-import com.vecvel.dovo.render.pigeon.JobPriorityMsg
-import com.vecvel.dovo.render.pigeon.JobRequestMsg
-import com.vecvel.dovo.render.pigeon.PreviewQualityMsg
-import com.vecvel.dovo.render.pigeon.ResolvedMediaMsg
-import com.vecvel.dovo.render.pigeon.SeekAckMsg
+import com.vecvel.dovo.engine.render.core.DeviceTier
+import com.vecvel.dovo.engine.render.core.JobKind
+import com.vecvel.dovo.engine.render.core.JobPriority
+import com.vecvel.dovo.engine.render.core.JobRequest
+import com.vecvel.dovo.engine.render.core.PreviewQuality
+import com.vecvel.dovo.engine.render.core.ResolvedMedia
+import com.vecvel.dovo.engine.render.core.SeekAck
 import com.vecvel.dovo.engine.render.plan.PlanLayer
 import com.vecvel.dovo.engine.render.plan.PlanWriter
 import com.vecvel.dovo.engine.render.preview.PreviewHarness
@@ -49,7 +49,7 @@ class SeekAckOnScreenTest {
 
     private fun harness(name: String): PreviewHarness {
         val config = ContingencyPreviewBackend.Config(liveBudget = 6, effectAssets = EffectFixtures.assets, codecSelector = ExactFrames.softwareFirst)
-        return PreviewHarness(name, backend = { ContingencyPreviewBackend(config) }).apply { open(PreviewQualityMsg.FULL) }
+        return PreviewHarness(name, backend = { ContingencyPreviewBackend(config) }).apply { open(PreviewQuality.FULL) }
     }
 
     /** The session state the storm keeps in step with the engine. */
@@ -57,7 +57,7 @@ class SeekAckOnScreenTest {
         var rev = 1L
         var offset = PreviewPlans.SOURCE_OFFSET
         var boxX = 120.0
-        var quality = PreviewQualityMsg.FULL
+        var quality = PreviewQuality.FULL
         val problems = ArrayList<String>()
         val latencies = ArrayList<Double>()
         var seeks = 0
@@ -70,11 +70,11 @@ class SeekAckOnScreenTest {
         }
 
         /** Posts the seek and then [during] on dovo-preview, in this order, and waits for the ack. */
-        fun seek(k: Long, during: During): SeekAckMsg {
+        fun seek(k: Long, during: During): SeekAck {
             val before = h.producer.frameCount
             val t0 = System.nanoTime()
             var expectOffset = offset
-            val ack = await<SeekAckMsg>(60) { cb ->
+            val ack = await<SeekAck>(60) { cb ->
                 h.onPreview {
                     val s = h.session
                     s.seek(PreviewPlans.grid.timeOfFrame(k), true, cb)
@@ -93,7 +93,7 @@ class SeekAckOnScreenTest {
                         }
                         During.REFRESH -> s.refresh { }
                         During.QUALITY_STEP -> {
-                            quality = if (quality == PreviewQualityMsg.FULL) PreviewQualityMsg.HALF else PreviewQualityMsg.FULL
+                            quality = if (quality == PreviewQuality.FULL) PreviewQuality.HALF else PreviewQuality.FULL
                             s.setQuality(quality) { }
                         }
                     }
@@ -146,7 +146,7 @@ class SeekAckOnScreenTest {
 
     private fun media(name: String) = TestFixtures.copyToCache(FixtureTree.ENGINE, "media/$name")
 
-    private fun startAndCancel(h: PreviewHarness, request: JobRequestMsg, afterMs: Long) {
+    private fun startAndCancel(h: PreviewHarness, request: JobRequest, afterMs: Long) {
         val id = h.engine.start(request)
         Thread.sleep(afterMs)
         h.ctx.jobs.cancel(id)
@@ -167,17 +167,17 @@ class SeekAckOnScreenTest {
     @Test
     fun exactSeeksAckTheFrameOnScreenAfterCancelledJobs() {
         harness("d10_jobs").use { h ->
-            h.manager.suspendTiers = DeviceTierMsg.entries.toSet()
+            h.manager.suspendTiers = DeviceTier.entries.toSet()
             val storm = Storm(h)
             storm.start()
             storm.run(10, Random(121))
             repeat(2) { cycle ->
                 startAndCancel(
                     h,
-                    JobRequestMsg(
-                        kind = JobKindMsg.REVERSE,
-                        media = ResolvedMediaMsg(uri = media("frame_counter_1080p30.mp4").absolutePath, fingerprint = "fp-d10-rev", isProxy = false),
-                        priority = JobPriorityMsg.INTERACTIVE,
+                    JobRequest(
+                        kind = JobKind.REVERSE,
+                        media = ResolvedMedia(uri = media("frame_counter_1080p30.mp4").absolutePath, fingerprint = "fp-d10-rev", isProxy = false),
+                        priority = JobPriority.INTERACTIVE,
                         sourceStartUs = 0,
                         sourceEndUs = 6_000_000,
                         outputPath = File(h.engine.paths.derived, "d10_rev_$cycle.mp4").absolutePath,
@@ -186,10 +186,10 @@ class SeekAckOnScreenTest {
                 )
                 startAndCancel(
                     h,
-                    JobRequestMsg(
-                        kind = JobKindMsg.FREEZE,
-                        media = ResolvedMediaMsg(uri = media("frame_counter_1080p30.mp4").absolutePath, fingerprint = "fp-d10-freeze", isProxy = false),
-                        priority = JobPriorityMsg.INTERACTIVE,
+                    JobRequest(
+                        kind = JobKind.FREEZE,
+                        media = ResolvedMedia(uri = media("frame_counter_1080p30.mp4").absolutePath, fingerprint = "fp-d10-freeze", isProxy = false),
+                        priority = JobPriority.INTERACTIVE,
                         sourceTimeUs = 1_000_000L + cycle * 100_000L,
                         outputPath = h.engine.still("d10_$cycle").absolutePath,
                     ),

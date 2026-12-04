@@ -25,7 +25,7 @@ import com.vecvel.dovo.engine.render.harness.FixtureTree
 import com.vecvel.dovo.engine.render.harness.TestFixtures
 import com.vecvel.dovo.engine.render.media.ExactFrames
 import com.vecvel.dovo.engine.render.paused.await
-import com.vecvel.dovo.render.pigeon.CacheTrimLevelMsg
+import com.vecvel.dovo.engine.render.core.CacheTrimLevel
 import com.vecvel.dovo.engine.render.plan.FrameGrid
 import com.vecvel.dovo.engine.render.plan.MapSegment
 import com.vecvel.dovo.engine.render.plan.ParamSnapshot
@@ -376,7 +376,7 @@ class BackendHarness(
         } finally {
             sink.close()
             try {
-                engine.ctx.sourceFrames.trim(CacheTrimLevelMsg.CLEAR_ALL)
+                engine.ctx.sourceFrames.trim(CacheTrimLevel.CLEAR_ALL)
             } catch (_: Throwable) {
             }
             SourceFrameIndex.clear()

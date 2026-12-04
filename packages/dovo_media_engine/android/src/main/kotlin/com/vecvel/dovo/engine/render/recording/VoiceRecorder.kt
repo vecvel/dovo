@@ -56,9 +56,9 @@ import com.vecvel.dovo.engine.render.core.EngineErrorCode
 import com.vecvel.dovo.engine.render.core.EngineException
 import com.vecvel.dovo.engine.render.core.fail
 import com.vecvel.dovo.engine.render.core.succeed
-import com.vecvel.dovo.render.pigeon.MicPermissionMsg
-import com.vecvel.dovo.render.pigeon.RecordedAssetMsg
-import com.vecvel.dovo.render.pigeon.RecordingInterruptionMsg
+import com.vecvel.dovo.engine.render.core.MicPermission
+import com.vecvel.dovo.engine.render.core.RecordedAsset
+import com.vecvel.dovo.engine.render.core.RecordingInterruption
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -106,13 +106,13 @@ class VoiceRecorder(private val ctx: EngineContext) {
     // ---- permission ----
 
     /** The microphone permission state. */
-    fun permission(done: Completion<MicPermissionMsg>) = done.succeed(currentPermission())
+    fun permission(done: Completion<MicPermission>) = done.succeed(currentPermission())
 
     /** Requests the microphone permission in context. */
-    fun requestPermission(done: Completion<MicPermissionMsg>) {
+    fun requestPermission(done: Completion<MicPermission>) {
         if (isGranted()) {
             remember(granted = true)
-            return done.succeed(MicPermissionMsg.GRANTED)
+            return done.succeed(MicPermission.GRANTED)
         }
         prefs.edit().putBoolean(KEY_ASKED, true).apply()
         val started = requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO)) { _, results ->
@@ -123,7 +123,7 @@ class VoiceRecorder(private val ctx: EngineContext) {
             }
             if (results[0] == PackageManager.PERMISSION_GRANTED || isGranted()) {
                 remember(granted = true)
-                done.succeed(MicPermissionMsg.GRANTED)
+                done.succeed(MicPermission.GRANTED)
             } else {
                 done.succeed(afterDenial())
             }
@@ -142,29 +142,29 @@ class VoiceRecorder(private val ctx: EngineContext) {
         }
     }
 
-    private fun currentPermission(): MicPermissionMsg {
-        if (isGranted()) return MicPermissionMsg.GRANTED
-        if (!prefs.getBoolean(KEY_ASKED, false)) return MicPermissionMsg.UNDETERMINED
+    private fun currentPermission(): MicPermission {
+        if (isGranted()) return MicPermission.GRANTED
+        if (!prefs.getBoolean(KEY_ASKED, false)) return MicPermission.UNDETERMINED
         // Granted earlier (e.g. "only this time") and revoked by the system: the system asks again.
-        if (prefs.getBoolean(KEY_LAST_GRANTED, false)) return MicPermissionMsg.UNDETERMINED
+        if (prefs.getBoolean(KEY_LAST_GRANTED, false)) return MicPermission.UNDETERMINED
         val deniedOnce = prefs.getBoolean(KEY_DENIED_WITH_RATIONALE, false)
         return when (showRationale()) {
-            true -> MicPermissionMsg.DENIED
-            false -> if (deniedOnce) MicPermissionMsg.PERMANENTLY_DENIED else MicPermissionMsg.UNDETERMINED
-            null -> stored() ?: if (deniedOnce) MicPermissionMsg.DENIED else MicPermissionMsg.UNDETERMINED
+            true -> MicPermission.DENIED
+            false -> if (deniedOnce) MicPermission.PERMANENTLY_DENIED else MicPermission.UNDETERMINED
+            null -> stored() ?: if (deniedOnce) MicPermission.DENIED else MicPermission.UNDETERMINED
         }
     }
 
     /** Classifies a denial that just came back from the system dialog. */
-    private fun afterDenial(): MicPermissionMsg {
+    private fun afterDenial(): MicPermission {
         val rationale = showRationale()
         val deniedOnce = prefs.getBoolean(KEY_DENIED_WITH_RATIONALE, false)
         val state = when {
-            rationale == true -> MicPermissionMsg.DENIED
-            deniedOnce -> MicPermissionMsg.PERMANENTLY_DENIED
+            rationale == true -> MicPermission.DENIED
+            deniedOnce -> MicPermission.PERMANENTLY_DENIED
             // First answer without the rationale flag: the dialog was dismissed (API 30+), or a
             // device policy denies it. Report denied; the next denial decides.
-            else -> MicPermissionMsg.DENIED
+            else -> MicPermission.DENIED
         }
         prefs.edit()
             .putBoolean(KEY_LAST_GRANTED, false)
@@ -175,11 +175,11 @@ class VoiceRecorder(private val ctx: EngineContext) {
     }
 
     private fun remember(granted: Boolean) {
-        prefs.edit().putBoolean(KEY_LAST_GRANTED, granted).putInt(KEY_LAST_STATE, MicPermissionMsg.GRANTED.raw).apply()
+        prefs.edit().putBoolean(KEY_LAST_GRANTED, granted).putInt(KEY_LAST_STATE, MicPermission.GRANTED.raw).apply()
     }
 
-    private fun stored(): MicPermissionMsg? =
-        MicPermissionMsg.ofRaw(prefs.getInt(KEY_LAST_STATE, -1))?.takeIf { it != MicPermissionMsg.GRANTED }
+    private fun stored(): MicPermission? =
+        MicPermission.ofRaw(prefs.getInt(KEY_LAST_STATE, -1))?.takeIf { it != MicPermission.GRANTED }
 
     // ---- recording ----
 
@@ -206,7 +206,7 @@ class VoiceRecorder(private val ctx: EngineContext) {
     }
 
     /** Stops [recordingId] and completes with the recorded asset. */
-    fun stop(recordingId: String, done: Completion<RecordedAssetMsg>) {
+    fun stop(recordingId: String, done: Completion<RecordedAsset>) {
         val recording = synchronized(lock) { recordings.remove(recordingId) }
             ?: return done.fail(EngineException(EngineErrorCode.internal, "unknown recording"))
         try {
@@ -288,7 +288,7 @@ class VoiceRecorder(private val ctx: EngineContext) {
         private val writer: WavWriter,
     ) : Runnable {
         @Volatile private var stopRequested = false
-        @Volatile private var interruption: RecordingInterruptionMsg? = null
+        @Volatile private var interruption: RecordingInterruption? = null
         @Volatile var isCapturing = false
             private set
         @Volatile private var failure: Throwable? = null
@@ -301,7 +301,7 @@ class VoiceRecorder(private val ctx: EngineContext) {
             private set
         private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
             if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-                interrupt(RecordingInterruptionMsg.INTERRUPTED)
+                interrupt(RecordingInterruption.INTERRUPTED)
             }
         }
 
@@ -309,7 +309,7 @@ class VoiceRecorder(private val ctx: EngineContext) {
         val deviceCallback = object : AudioDeviceCallback() {
             override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
                 val routed = routedDeviceId ?: record.routedDevice?.id ?: return
-                if (removedDevices.any { it.id == routed }) interrupt(RecordingInterruptionMsg.DEVICE_REMOVED)
+                if (removedDevices.any { it.id == routed }) interrupt(RecordingInterruption.DEVICE_REMOVED)
             }
         }
 
@@ -366,7 +366,7 @@ class VoiceRecorder(private val ctx: EngineContext) {
             focusRequest = null
         }
 
-        fun interrupt(kind: RecordingInterruptionMsg) {
+        fun interrupt(kind: RecordingInterruption) {
             if (stopRequested) return
             interruption = kind
             stopRequested = true
@@ -380,7 +380,7 @@ class VoiceRecorder(private val ctx: EngineContext) {
                 while (!stopRequested) {
                     val n = record.read(block, 0, block.size, AudioRecord.READ_BLOCKING)
                     if (n < 0) {
-                        interruption = RecordingInterruptionMsg.INTERRUPTED
+                        interruption = RecordingInterruption.INTERRUPTED
                         break
                     }
                     if (n == 0) continue
@@ -399,10 +399,10 @@ class VoiceRecorder(private val ctx: EngineContext) {
                 }
             } catch (e: IOException) {
                 failure = EngineException(EngineErrorCode.io, "recording write failed", cause = e)
-                interruption = RecordingInterruptionMsg.INTERRUPTED
+                interruption = RecordingInterruption.INTERRUPTED
             } catch (e: Throwable) {
                 failure = e
-                interruption = RecordingInterruptionMsg.INTERRUPTED
+                interruption = RecordingInterruption.INTERRUPTED
             } finally {
                 close()
             }
@@ -477,7 +477,7 @@ class VoiceRecorder(private val ctx: EngineContext) {
             }
         }
 
-        fun asset(): RecordedAssetMsg = RecordedAssetMsg(
+        fun asset(): RecordedAsset = RecordedAsset(
             path = file.absolutePath,
             durationUs = (frames * 1_000_000L + SAMPLE_RATE / 2) / SAMPLE_RATE,
             startLatencyUs = latencyUs,

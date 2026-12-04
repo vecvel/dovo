@@ -822,16 +822,16 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
         (`apple/Render/`: audio, composition, compositor with the Core Image kernels, export,
         media jobs, plan, platform services, preview, recording, render preview;
         `android/src/{main,test,androidTest}/kotlin/com/vecvel/dovo/engine/render/` with the
-        shaders, the JNI shim and the resources), but it still builds in the `dovo_render` plugin
-        module: on iOS through the links under `dovo_render/ios/dovo_render/Sources/` (the
-        `DovoMediaEngine` target excludes `Render/`), on Android through the plugin's Gradle source
-        sets. It speaks the Pigeon messages and Flutter's texture, messenger and error types
-        throughout, so it cannot build inside `DovoMediaEngine` yet. [ ] Next: engine-owned value
-        types replace the Pigeon messages in the render layer, and Flutter's textures, messenger
-        and view controller sit behind engine protocols the bridge implements; then the layer
-        builds in the engine target and the plugin keeps only `Classes/Glue/` and the Kotlin
-        `glue/` and `pigeon/`. The plugin's example host (`dovo_render/example`) runs the native
-        test suites of both; the render API's fixtures and the engine's media fixtures are one tree
+        shaders, the JNI shim and the resources) and builds there: on iOS in the `DovoMediaEngine`
+        target (same -O and release flags as the rest of the engine; the prebuilt kernels and the
+        privacy reasons ship in the engine's resource bundle), on Android in the engine's own
+        Gradle module `:dovo_media_engine`. [x] 2026-12-04: engine-owned value types
+        (`EngineValues.swift`, `core/EngineValues.kt`) replace the Pigeon messages, and Flutter's
+        textures, event sink, views and errors sit behind engine protocols the plugin implements;
+        `dovo_render` keeps only `Classes/Glue/` and the Kotlin `glue/` and `pigeon/`, which convert
+        at the channel (the Android module's first compile and test run is the Windows lane's).
+        The plugin's example host (`dovo_render/example`) runs the native test
+        suites of both; the render API's fixtures and the engine's media fixtures are one tree
         (`dovo_render/test_fixtures`).
       - Engine end state: two Dart doors (`dovo_playback`, `dovo_render`) over one engine
         (`dovo_media_engine`). Rendering needs decoding and playback needs rendering (subtitles, HDR

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds the native codec harness for macOS from the app's own Swift files and runs it: the
 # harness files (main.swift, the disc fixtures and checks) plus every engine source in apple/ (all
-# its domain folders but the render layer in Render/, which builds with the dovo_render plugin)
+# its domain folders but the render layer in Render/, which needs UIKit, Metal and Core Image)
 # except the AirPlay cast and the ones that need UIKit/AVKit (the player, the subtitle renderer
 # with what draws through it), the engine core (core/, Rust, built for this Mac
 # with the SIMD kernels of kernels/ in it; Swift sees dovo_core.h and dovo_simd.h, as the pod's

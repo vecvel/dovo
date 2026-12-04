@@ -38,7 +38,7 @@ import com.vecvel.dovo.engine.render.export.ExportHarness
 import com.vecvel.dovo.engine.render.export.ExportNotification
 import com.vecvel.dovo.engine.render.export.ExportPlans
 import com.vecvel.dovo.engine.render.export.ExportService
-import com.vecvel.dovo.render.pigeon.EngineEventKindMsg
+import com.vecvel.dovo.engine.render.core.EngineEventKind
 import com.vecvel.dovo.engine.render.plan.FrameGrid
 import com.vecvel.dovo.engine.render.plan.PlanAsset
 import com.vecvel.dovo.engine.render.plan.PlanAssetKind
@@ -141,7 +141,7 @@ object ServiceTest {
 
     /** Whether [h] received a terminal event for [jobId]. */
     fun ended(h: ExportHarness, jobId: String): Boolean =
-        h.events.any { it.jobId == jobId && (it.kind == EngineEventKindMsg.JOB_DONE || it.kind == EngineEventKindMsg.FAILURE) }
+        h.events.any { it.jobId == jobId && (it.kind == EngineEventKind.JOB_DONE || it.kind == EngineEventKind.FAILURE) }
 
     /** A MediaStore row of our gallery insert. */
     data class GalleryRow(val id: Long, val name: String, val relativePath: String?, val pending: Int, val size: Long, val mime: String?)

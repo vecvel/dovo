@@ -18,8 +18,8 @@ import androidx.test.uiautomator.Until
 import com.vecvel.dovo.engine.render.core.EngineContext
 import com.vecvel.dovo.engine.render.harness.FixtureTree
 import com.vecvel.dovo.engine.render.harness.TestFixtures
-import com.vecvel.dovo.render.pigeon.FileHandoffOutcomeMsg
-import com.vecvel.dovo.render.pigeon.FileHandoffResultMsg
+import com.vecvel.dovo.engine.render.core.FileHandoffOutcome
+import com.vecvel.dovo.engine.render.core.FileHandoffResult
 import com.vecvel.dovo.engine.render.platform.PlatformTestEngine
 import com.vecvel.dovo.engine.render.platform.SystemUi
 import com.vecvel.dovo.engine.render.platform.awaitResult
@@ -57,13 +57,13 @@ class MediaStoreSaverTest {
         return out
     }
 
-    private fun save(path: String): Result<FileHandoffResultMsg> = awaitResult { done -> ctx.threads.io.execute { ctx.mediaStore.saveToPhotos(path, done) } }
+    private fun save(path: String): Result<FileHandoffResult> = awaitResult { done -> ctx.threads.io.execute { ctx.mediaStore.saveToPhotos(path, done) } }
 
     @Test
     fun saveToPhotosPublishesUnderMoviesDovo() {
         val file = source("and12_gallery_${System.currentTimeMillis()}.mp4")
         val r = save(file.absolutePath).getOrThrow()
-        assertEquals(FileHandoffOutcomeMsg.DONE, r.outcome)
+        assertEquals(FileHandoffOutcome.DONE, r.outcome)
         val uri = Uri.parse(r.savedUri!!)
         inserted += uri
         val row = ServiceTest.galleryRow(uri)

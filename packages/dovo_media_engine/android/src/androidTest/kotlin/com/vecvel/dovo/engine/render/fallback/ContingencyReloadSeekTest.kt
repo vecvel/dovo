@@ -19,9 +19,9 @@ import com.vecvel.dovo.engine.render.effects.EffectFixtures
 import com.vecvel.dovo.engine.render.media.ExactFrames
 import com.vecvel.dovo.engine.render.paused.PausedPlans
 import com.vecvel.dovo.engine.render.paused.await
-import com.vecvel.dovo.render.pigeon.DeviceTierMsg
-import com.vecvel.dovo.render.pigeon.PreviewQualityMsg
-import com.vecvel.dovo.render.pigeon.SeekAckMsg
+import com.vecvel.dovo.engine.render.core.DeviceTier
+import com.vecvel.dovo.engine.render.core.PreviewQuality
+import com.vecvel.dovo.engine.render.core.SeekAck
 import com.vecvel.dovo.engine.render.plan.PlanTransform
 import com.vecvel.dovo.engine.render.plan.PlanWriter
 import com.vecvel.dovo.engine.render.preview.PreviewHarness
@@ -38,8 +38,8 @@ class ContingencyReloadSeekTest {
 
     private fun harness(name: String): PreviewHarness =
         PreviewHarness(name, backend = { ContingencyPreviewBackend(config) }).apply {
-            manager.suspendTiers = DeviceTierMsg.entries.toSet()
-            open(PreviewQualityMsg.FULL)
+            manager.suspendTiers = DeviceTier.entries.toSet()
+            open(PreviewQuality.FULL)
         }
 
     private fun stats(h: PreviewHarness): EngineStats = await { cb -> (h.session.backend as ContingencyPreviewBackend).stats(cb) }
@@ -47,7 +47,7 @@ class ContingencyReloadSeekTest {
     private val pip = PausedPlans.media("pip#v", 20, 1, 0, PreviewPlans.FRAMES, 150, xf = PlanTransform(cx = 480.0, cy = 270.0, s = 0.3))
 
     /** Exact seek to [k] and, in the same lane turn, a structural patch: the reload races the seek. */
-    private fun seekDuringReload(h: PreviewHarness, k: Long, from: Long): SeekAckMsg = await(60) { cb ->
+    private fun seekDuringReload(h: PreviewHarness, k: Long, from: Long): SeekAck = await(60) { cb ->
         h.onPreview {
             h.session.seek(PreviewPlans.grid.timeOfFrame(k), true, cb)
             h.session.applyPatch(PlanWriter.patchJson(PreviewPlans.upsert(from, pip)).toByteArray()) { }

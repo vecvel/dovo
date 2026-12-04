@@ -47,8 +47,8 @@ import androidx.annotation.VisibleForTesting
 import androidx.core.app.ServiceCompat
 import com.vecvel.dovo.engine.render.core.Cancellable
 import com.vecvel.dovo.engine.render.core.EngineContext
-import com.vecvel.dovo.render.pigeon.DetachedHandoffMsg
-import com.vecvel.dovo.render.pigeon.ExportProgressMsg
+import com.vecvel.dovo.engine.render.core.DetachedHandoff
+import com.vecvel.dovo.engine.render.core.ExportProgress
 
 /** Export foreground service (file header). */
 class ExportService : Service() {
@@ -225,7 +225,7 @@ private object ServiceState {
     private class Hooks(val ctx: EngineContext) : ExportJobListener {
         override fun onJobStarted(job: ExportJobInfo) = post { add(this, job) }
 
-        override fun onJobProgress(jobId: String, progress: ExportProgressMsg) = post {
+        override fun onJobProgress(jobId: String, progress: ExportProgress) = post {
             jobs[jobId]?.let {
                 it.fraction = progress.fraction
                 refresh()
@@ -333,7 +333,7 @@ class DetachedGalleryHandoff(private val ctx: EngineContext) : DetachedCompletio
     override fun onCompletedWhileDetached(completion: DetachedCompletion) {
         val jobId = completion.job.jobId
         var saved: Uri? = null
-        if (completion.job.whenDetached == DetachedHandoffMsg.SAVE_TO_GALLERY) {
+        if (completion.job.whenDetached == DetachedHandoff.SAVE_TO_GALLERY) {
             saved = try {
                 ctx.mediaStore.insert(completion.output)
             } catch (t: Throwable) {

@@ -9,6 +9,7 @@
 import Flutter
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 // MARK: - Messenger
@@ -143,76 +144,76 @@ final class FakeServices:
     }
 
     // Engine root
-    func capabilities(reply: @escaping EngineReply<CapabilitiesMsg>) {
+    func capabilities(reply: @escaping EngineReply<EngineCapabilities>) {
         respond("capabilities", Capabilities.placeholder, reply)
     }
-    func compatibility(of url: URL, reply: @escaping EngineReply<CompatibilityMsg>) {
+    func compatibility(of url: URL, reply: @escaping EngineReply<MediaCompatibility>) {
         note(url: url)
-        respond("compatibility", CompatibilityMsg(editable: true), reply)
+        respond("compatibility", MediaCompatibility(editable: true), reply)
     }
-    func probe(_ media: ResolvedMediaMsg, url: URL, reply: @escaping EngineReply<ProbeMsg>) {
+    func probe(_ media: ResolvedMedia, url: URL, reply: @escaping EngineReply<MediaProbe>) {
         note(url: url)
-        respond("probe", FakeServices.probeMsg, reply)
+        respond("probe", FakeServices.probe, reply)
     }
     func engineDidInitialize(paths: Paths) { record("engineDidInitialize") }
-    func trim(_ level: CacheTrimLevelMsg) { record("trim") }
+    func trim(_ level: CacheTrimLevel) { record("trim") }
 
     // Jobs
     func tile(
-        requestId: String, request: ThumbnailRequestMsg, mediaURL: URL, priority: ThumbPriorityMsg,
-        reply: @escaping EngineReply<ThumbnailTileMsg>
+        requestId: String, request: ThumbnailRequest, mediaURL: URL, priority: ThumbPriority,
+        reply: @escaping EngineReply<ThumbnailTile>
     ) {
         note(url: mediaURL)
-        respond("tile", ThumbnailTileMsg(encoded: FlutterStandardTypedData(bytes: Data([1])), frames: 8, frameWidthPx: 10), reply)
+        respond("tile", ThumbnailTile(encoded: Data([1]), frames: 8, frameWidthPx: 10), reply)
     }
     func cancel(requestId: String) { record("cancelThumbnail") }
-    func start(_ request: JobRequestMsg, mediaURL: URL, outputURL: URL?, reply: @escaping EngineReply<String>) {
+    func start(_ request: JobRequest, mediaURL: URL, outputURL: URL?, reply: @escaping EngineReply<String>) {
         note(url: mediaURL, output: outputURL)
         respond("startJob", "job-1", reply)
     }
     func cancel(jobId: String) { record("cancelJob") }
-    func setPriority(jobId: String, priority: JobPriorityMsg) { record("setJobPriority") }
-    func status(fingerprint: String, reply: @escaping EngineReply<ProxyStatusMsg>) {
-        respond("proxyStatus", ProxyStatusMsg.noProxy, reply)
+    func setPriority(jobId: String, priority: JobPriority) { record("setJobPriority") }
+    func status(fingerprint: String, reply: @escaping EngineReply<ProxyStatus>) {
+        respond("proxyStatus", ProxyStatus.noProxy, reply)
     }
 
     // Preview
-    func open(_ config: PreviewConfigMsg, reply: @escaping EngineReply<PreviewOpenedMsg>) {
-        respond("open", PreviewOpenedMsg(sessionId: "s1", textureId: 7), reply)
+    func open(_ config: PreviewConfig, reply: @escaping EngineReply<PreviewOpened>) {
+        respond("open", PreviewOpened(sessionId: "s1", textureId: 7), reply)
     }
-    func setPlan(sessionId: String, plan: Data, reply: @escaping EngineReply<PlanAckMsg>) {
-        respond("setPlan", PlanAckMsg(rev: 1, structural: true, applyMs: 1), reply)
+    func setPlan(sessionId: String, plan: Data, reply: @escaping EngineReply<PlanAck>) {
+        respond("setPlan", PlanAck(rev: 1, structural: true, applyMs: 1), reply)
     }
-    func applyPatch(sessionId: String, patch: Data, reply: @escaping EngineReply<PlanAckMsg>) {
-        respond("applyPatch", PlanAckMsg(rev: 2, structural: false, applyMs: 1), reply)
+    func applyPatch(sessionId: String, patch: Data, reply: @escaping EngineReply<PlanAck>) {
+        respond("applyPatch", PlanAck(rev: 2, structural: false, applyMs: 1), reply)
     }
     func setTransient(sessionId: String, itemId: String, params: Data) { record("setTransient") }
     func clearTransient(sessionId: String, itemId: String) { record("clearTransient") }
-    func play(sessionId: String, loop: LoopMsg?, reply: @escaping EngineReply<Int64>) { respond("play", 1, reply) }
+    func play(sessionId: String, loop: LoopRange?, reply: @escaping EngineReply<Int64>) { respond("play", 1, reply) }
     func pause(sessionId: String, reply: @escaping EngineReply<Int64>) { respond("pause", 2, reply) }
-    func seek(sessionId: String, timeUs: Int64, exact: Bool, reply: @escaping EngineReply<SeekAckMsg>) {
-        respond("seek", SeekAckMsg(requestedUs: timeUs, displayedFrameTimeUs: timeUs, displayedFrame: 0, seq: 3), reply)
+    func seek(sessionId: String, timeUs: Int64, exact: Bool, reply: @escaping EngineReply<SeekAck>) {
+        respond("seek", SeekAck(requestedUs: timeUs, displayedFrameTimeUs: timeUs, displayedFrame: 0, seq: 3), reply)
     }
-    func setQuality(sessionId: String, quality: PreviewQualityMsg, reply: @escaping EngineReply<Void>) {
+    func setQuality(sessionId: String, quality: PreviewQuality, reply: @escaping EngineReply<Void>) {
         respond("setQuality", (), reply)
     }
     func setUseProxies(sessionId: String, on: Bool, reply: @escaping EngineReply<Void>) {
         respond("setUseProxies", (), reply)
     }
-    func setEditingMode(sessionId: String, mode: EditingModeMsg, reply: @escaping EngineReply<Void>) {
+    func setEditingMode(sessionId: String, mode: EditingMode, reply: @escaping EngineReply<Void>) {
         respond("setEditingMode", (), reply)
     }
     func showSourceFrame(
-        sessionId: String, media: ResolvedMediaMsg, mediaURL: URL, sourceTimeUs: Int64, reply: @escaping EngineReply<Void>
+        sessionId: String, media: ResolvedMedia, mediaURL: URL, sourceTimeUs: Int64, reply: @escaping EngineReply<Void>
     ) {
         note(url: mediaURL)
         respond("showSourceFrame", (), reply)
     }
-    func sampleColor(sessionId: String, itemId: String, x: Double, y: Double, reply: @escaping EngineReply<ColorMsg?>) {
-        respond("sampleColor", ColorMsg(red: 1, green: 0, blue: 0, alpha: 1), reply)
+    func sampleColor(sessionId: String, itemId: String, x: Double, y: Double, reply: @escaping EngineReply<RgbaColor?>) {
+        respond("sampleColor", RgbaColor(red: 1, green: 0, blue: 0, alpha: 1), reply)
     }
     func renderLookStills(
-        sessionId: String, itemId: String, looks: [LookSpecMsg], lutURLs: [URL], heightPx: Int64,
+        sessionId: String, itemId: String, looks: [LookSpec], lutURLs: [URL], heightPx: Int64,
         reply: @escaping EngineReply<[Data]>
     ) {
         respond("renderLookStills", lutURLs.map { _ in Data([0xFF, 0xD8]) }, reply)
@@ -224,11 +225,11 @@ final class FakeServices:
     func dispose(sessionId: String, reply: @escaping EngineReply<Void>) { respond("dispose", (), reply) }
 
     // Export
-    func preflight(plan: Data, settings: EncodeSettingsMsg, reply: @escaping EngineReply<ExportPreflightMsg>) {
-        respond("preflight", ExportPreflightMsg(ok: true, warnings: []), reply)
+    func preflight(plan: Data, settings: EncodeSettings, reply: @escaping EngineReply<ExportPreflight>) {
+        respond("preflight", ExportPreflight(ok: true, warnings: []), reply)
     }
     func start(
-        plan: Data, settings: EncodeSettingsMsg, outputURL: URL, title: String, whenDetached: DetachedHandoffMsg,
+        plan: Data, settings: EncodeSettings, outputURL: URL, title: String, whenDetached: DetachedHandoff,
         reply: @escaping EngineReply<String>
     ) {
         note(output: outputURL)
@@ -236,44 +237,44 @@ final class FakeServices:
     }
     func resume(jobId: String, reply: @escaping EngineReply<String>) { respond("resume", jobId, reply) }
     func cancel(jobId: String, reply: @escaping EngineReply<Void>) { respond("exportCancel", (), reply) }
-    func activeJobs(reply: @escaping EngineReply<[ExportJobRecordMsg]>) { respond("activeJobs", [], reply) }
+    func activeJobs(reply: @escaping EngineReply<[ExportJobRecord]>) { respond("activeJobs", [], reply) }
     func consumeJobRecord(jobId: String) { record("consumeJobRecord") }
 
     // Recorder
-    func permission(reply: @escaping EngineReply<MicPermissionMsg>) { respond("permission", .granted, reply) }
-    func requestPermission(reply: @escaping EngineReply<MicPermissionMsg>) { respond("requestPermission", .granted, reply) }
+    func permission(reply: @escaping EngineReply<MicPermission>) { respond("permission", .granted, reply) }
+    func requestPermission(reply: @escaping EngineReply<MicPermission>) { respond("requestPermission", .granted, reply) }
     func openSettings(reply: @escaping EngineReply<Void>) { respond("openSettings", (), reply) }
     func start(outputURL: URL, reply: @escaping EngineReply<String>) {
         note(output: outputURL)
         respond("recorderStart", "rec-1", reply)
     }
-    func stop(recordingId: String, reply: @escaping EngineReply<RecordedAssetMsg>) {
-        respond("recorderStop", RecordedAssetMsg(path: "x.wav", durationUs: 1, startLatencyUs: 1), reply)
+    func stop(recordingId: String, reply: @escaping EngineReply<RecordedAsset>) {
+        respond("recorderStop", RecordedAsset(path: "x.wav", durationUs: 1, startLatencyUs: 1), reply)
     }
     func cancel(recordingId: String, reply: @escaping EngineReply<Void>) { respond("recorderCancel", (), reply) }
 
     // Platform
-    func pick(_ request: MediaPickRequestMsg, reply: @escaping EngineReply<[PickedMediaMsg]>) { respond("pick", [], reply) }
-    func saveToPhotos(fileURL: URL, reply: @escaping EngineReply<FileHandoffResultMsg>) {
-        respond("saveToPhotos", FileHandoffResultMsg(outcome: .done), reply)
+    func pick(_ request: MediaPickRequest, reply: @escaping EngineReply<[PickedMedia]>) { respond("pick", [], reply) }
+    func saveToPhotos(fileURL: URL, reply: @escaping EngineReply<FileHandoffResult>) {
+        respond("saveToPhotos", FileHandoffResult(outcome: .done), reply)
     }
-    func saveToFiles(fileURL: URL, suggestedName: String, reply: @escaping EngineReply<FileHandoffResultMsg>) {
-        respond("saveToFiles", FileHandoffResultMsg(outcome: .done), reply)
+    func saveToFiles(fileURL: URL, suggestedName: String, reply: @escaping EngineReply<FileHandoffResult>) {
+        respond("saveToFiles", FileHandoffResult(outcome: .done), reply)
     }
-    func share(fileURL: URL, reply: @escaping EngineReply<FileHandoffResultMsg>) {
-        respond("share", FileHandoffResultMsg(outcome: .done), reply)
+    func share(fileURL: URL, reply: @escaping EngineReply<FileHandoffResult>) {
+        respond("share", FileHandoffResult(outcome: .done), reply)
     }
     func createBookmark(fileURL: URL, reply: @escaping EngineReply<Data>) { respond("createBookmark", Data([9]), reply) }
-    func resolveBookmark(_ bookmark: Data, reply: @escaping EngineReply<ResolvedBookmarkMsg>) {
-        respond("resolveBookmark", ResolvedBookmarkMsg(uri: "file:///x", stale: false), reply)
+    func resolveBookmark(_ bookmark: Data, reply: @escaping EngineReply<ResolvedBookmark>) {
+        respond("resolveBookmark", ResolvedBookmark(uri: "file:///x", stale: false), reply)
     }
     func persistUriGrant(uri: String, reply: @escaping EngineReply<Void>) { respond("persistUriGrant", (), reply) }
     func releaseUriGrant(uri: String, reply: @escaping EngineReply<Void>) { respond("releaseUriGrant", (), reply) }
     func remainingGrantBudget(reply: @escaping EngineReply<Int64>) { respond("remainingGrantBudget", Int64.max, reply) }
-    func stat(_ media: MediaRefMsg, fileURL: URL, reply: @escaping EngineReply<MediaStatMsg?>) {
-        respond("stat", MediaStatMsg(sizeBytes: 1), reply)
+    func stat(_ media: MediaRef, fileURL: URL, reply: @escaping EngineReply<MediaStat?>) {
+        respond("stat", MediaStat(sizeBytes: 1), reply)
     }
-    func quickHash(_ media: MediaRefMsg, fileURL: URL, reply: @escaping EngineReply<String>) {
+    func quickHash(_ media: MediaRef, fileURL: URL, reply: @escaping EngineReply<String>) {
         respond("quickHash", "hash", reply)
     }
     func excludeFromBackup(directoryURL: URL, reply: @escaping EngineReply<Void>) {
@@ -290,7 +291,7 @@ final class FakeServices:
     func release(leaseId: String, reply: @escaping EngineReply<Void>) { respond("releaseBackground", (), reply) }
     func setEnabled(_ enabled: Bool, reply: @escaping EngineReply<Void>) { respond("setDropTargetEnabled", (), reply) }
 
-    static let probeMsg = ProbeMsg(
+    static let probe = MediaProbe(
         kind: .video, durationUs: 1_000_000, hasVideo: true, hasAudio: false, rotation: 0, variableFrameRate: false,
         audioStreams: 0, transfer: .sdr, sizeBytes: 1, editable: true, issues: [])
 }
@@ -306,8 +307,8 @@ final class GlueFixture {
 
     init(services: EngineServices? = nil, events: EventHub = EventHub()) throws {
         roots = try TempRoots()
-        context = EngineContext(messenger: messenger, textures: nil, events: events, presentingViewController: { nil })
-        glue = EngineGlue(context: context, services: services ?? EngineServices.make(context: context))
+        context = EngineContext(textures: nil, events: events, presentingViewController: { nil })
+        glue = EngineGlue(messenger: messenger, context: context, services: services ?? EngineServices.make(context: context))
     }
 
     /// Runs `initialize` with the temporary roots and waits for its reply.

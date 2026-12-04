@@ -21,7 +21,7 @@
 
 package com.vecvel.dovo.engine.render.preview.fallback
 
-import com.vecvel.dovo.render.pigeon.DeviceTierMsg
+import com.vecvel.dovo.engine.render.core.DeviceTier
 import com.vecvel.dovo.engine.render.plan.AudioSeg
 import com.vecvel.dovo.engine.render.plan.FrameGrid
 import com.vecvel.dovo.engine.render.plan.Keyframes
@@ -222,14 +222,14 @@ object SlotPlanner {
     const val CLIP_TAIL_US: Long = 250_000L
 
     /** Live decode slots per tier (AND-01 §7 bullet 1, D-43(e)): minimal/low 2, mid 4, high 6. */
-    fun tierBudget(tier: DeviceTierMsg): Int = when (tier) {
-        DeviceTierMsg.MINIMAL, DeviceTierMsg.LOW -> 2
-        DeviceTierMsg.MID -> 4
-        DeviceTierMsg.HIGH -> 6
+    fun tierBudget(tier: DeviceTier): Int = when (tier) {
+        DeviceTier.MINIMAL, DeviceTier.LOW -> 2
+        DeviceTier.MID -> 4
+        DeviceTier.HIGH -> 6
     }
 
     /** The live budget: the tier's slots, capped by the device's `maxVisualSequences` (>= 1). */
-    fun liveBudget(tier: DeviceTierMsg, maxVisualSequences: Long?): Int {
+    fun liveBudget(tier: DeviceTier, maxVisualSequences: Long?): Int {
         val t = tierBudget(tier)
         val cap = maxVisualSequences?.takeIf { it > 0 }?.toInt() ?: t
         return minOf(t, cap).coerceAtLeast(1)

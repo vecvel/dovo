@@ -1,14 +1,15 @@
 // OWNER: ENG-06
 //
-// Regression tests for the frozen iOS build configuration (dovo_render.podspec), ported from
-// the IOS-01 spike's linkage and kernel checks (docs/editor/spikes/IOS-01.md §2.1, §3; V-N9):
+// Regression tests for the iOS build configuration of the render layer (DovoMediaEngine's
+// Package.swift and podspec, dovo_render's), ported from the IOS-01 spike's linkage and kernel checks
+// (docs/editor/spikes/IOS-01.md §2.1, §3; V-N9):
 //
-// - the prebuilt Core Image kernels ship in the `DovoRenderKernels` resource bundle INSIDE the pod's
-//   own bundle (the example host uses `use_frameworks!`, i.e. dynamic frameworks, so the pod bundle
-//   is App.app/Frameworks/dovo_render.framework and Bundle.main does not have it);
-// - once IOS-09 ships dv_kernels.<sdk>.metallib, every ARCH §13.2 kernel loads from the bundle with
-//   CIKernel(functionName:fromMetalLibraryData:) (skipped until then);
-// - the pod is built for the iOS 15.0 floor (D-29, D-41) and the frameworks the engine needs resolve.
+// - the prebuilt Core Image kernels ship with the engine (SwiftPM: the DovoMediaEngine module
+//   bundle's Prebuilt/; CocoaPods: the `DovoRenderKernels` resource bundle), and only them;
+// - every ARCH §13.2 kernel loads with CIKernel(functionName:fromMetalLibraryData:);
+// - the engine's privacy manifest declares the render layer's required-reason APIs, and the plugin
+//   ships its own;
+// - the host is built for the iOS 15.0 floor (D-29, D-41) and the frameworks the engine needs resolve.
 
 import AVFoundation
 import BackgroundTasks
@@ -18,6 +19,7 @@ import MediaToolbox
 import VideoToolbox
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 final class BuildConfigTests: XCTestCase {
@@ -26,58 +28,53 @@ final class BuildConfigTests: XCTestCase {
         "dv_look", "dv_blur_h", "dv_blur_v", "dv_sharpen", "dv_vignette_mask", "dv_cmask", "dv_reveal", "dv_matte",
     ]
 
-    private var podBundle: Bundle { Bundle(for: DovoRenderPlugin.self) }
+    private var pluginBundle: Bundle { Bundle(for: DovoRenderPlugin.self) }
 
-    private var kernelBundle: Bundle? {
-        podBundle.url(forResource: "DovoRenderKernels", withExtension: "bundle").flatMap(Bundle.init(url:))
+    /// The folder holding the kernels (the module bundle's Prebuilt/ or the kernel resource bundle).
+    private func kernelDirectory() throws -> URL { try Kernels.metallibURL().deletingLastPathComponent() }
+
+    /// The resource bundles inside the app (and inside the plugin bundle, for dynamic frameworks).
+    private func resourceBundles() -> [URL] {
+        var urls: [URL] = []
+        for host in [Bundle.main, pluginBundle] {
+            urls += host.urls(forResourcesWithExtension: "bundle", subdirectory: nil) ?? []
+        }
+        return urls
     }
 
-    func testKernelResourceBundleShipsInsideThePodBundle() throws {
-        XCTAssertNotEqual(podBundle.bundleURL, Bundle.main.bundleURL, "the example host links the pod as a dynamic framework")
-        XCTAssertEqual(podBundle.bundleURL.lastPathComponent, "dovo_render.framework")
-        let bundle = try XCTUnwrap(kernelBundle, "DovoRenderKernels.bundle missing from the pod bundle (podspec resource_bundles)")
-        XCTAssertEqual(bundle.bundleURL.deletingLastPathComponent().standardizedFileURL, podBundle.bundleURL.standardizedFileURL)
-        XCTAssertNil(
-            Bundle.main.url(forResource: "DovoRenderKernels", withExtension: "bundle"),
-            "with dynamic frameworks the kernels are not in Bundle.main: the loader must use Bundle(for:)"
-        )
-    }
-
-    func testOnlyMetallibsShipInTheKernelBundle() throws {
-        let bundle = try XCTUnwrap(kernelBundle)
-        let files = try FileManager.default.contentsOfDirectory(atPath: try XCTUnwrap(bundle.resourcePath))
+    func testOnlyMetallibsShipInTheKernelFolder() throws {
+        let files = try FileManager.default.contentsOfDirectory(atPath: try kernelDirectory().path)
         let payload = files.filter { $0 != "Info.plist" && $0 != "_CodeSignature" }
+        XCTAssertFalse(payload.isEmpty)
         for name in payload {
-            XCTAssertTrue(name.hasSuffix(".metallib"), "unexpected file in DovoRenderKernels.bundle: \(name)")
+            XCTAssertTrue(name.hasSuffix(".metallib"), "unexpected file next to the kernels: \(name)")
             XCTAssertTrue(name.hasPrefix("dv_kernels."), "unexpected metallib name: \(name)")
         }
     }
 
-    func testPrivacyManifestBundleShips() throws {
-        let url = try XCTUnwrap(podBundle.url(forResource: "dovo_render_privacy", withExtension: "bundle"))
-        let bundle = try XCTUnwrap(Bundle(url: url))
-        XCTAssertNotNil(bundle.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"))
+    func testPrivacyManifestsShip() throws {
+        let manifests = resourceBundles().compactMap { Bundle(url: $0)?.url(forResource: "PrivacyInfo", withExtension: "xcprivacy") }
+        let engine = try XCTUnwrap(
+            manifests.first { $0.path.contains("DovoMediaEngine") || $0.path.contains("dovo_media_engine") },
+            "the engine's privacy manifest is missing")
+        let plist = try XCTUnwrap(NSDictionary(contentsOf: engine))
+        let types = (plist["NSPrivacyAccessedAPITypes"] as? [[String: Any]] ?? []).compactMap { $0["NSPrivacyAccessedAPIType"] as? String }
+        XCTAssertEqual(
+            Set(types),
+            ["NSPrivacyAccessedAPICategoryFileTimestamp", "NSPrivacyAccessedAPICategoryDiskSpace", "NSPrivacyAccessedAPICategorySystemBootTime"])
+        XCTAssertNotNil(manifests.first { $0.path.contains("dovo_render") }, "the plugin's privacy manifest is missing")
     }
 
-    func testKernelsLoadFromTheBundleWhenIOS09HasShippedThem() throws {
-        #if targetEnvironment(simulator)
-            let name = "dv_kernels.iphonesimulator"
-        #else
-            let name = "dv_kernels.iphoneos"
-        #endif
-        let bundle = try XCTUnwrap(kernelBundle)
-        guard let url = bundle.url(forResource: name, withExtension: "metallib") else {
-            throw XCTSkip("\(name).metallib not shipped yet (IOS-09 builds the kernels)")
-        }
-        let data = try Data(contentsOf: url)
+    func testEveryKernelLoads() throws {
+        let data = try Data(contentsOf: try Kernels.metallibURL())
         XCTAssertFalse(data.isEmpty)
         for kernel in Self.kernelNames {
             XCTAssertNoThrow(try CIKernel(functionName: kernel, fromMetalLibraryData: data), kernel)
         }
     }
 
-    func testPodIsBuiltForTheIOS15Floor() throws {
-        let minimum = try XCTUnwrap(podBundle.object(forInfoDictionaryKey: "MinimumOSVersion") as? String)
+    func testHostIsBuiltForTheIOS15Floor() throws {
+        let minimum = try XCTUnwrap(pluginBundle.object(forInfoDictionaryKey: "MinimumOSVersion") as? String)
         XCTAssertEqual(minimum, "15.0")
     }
 

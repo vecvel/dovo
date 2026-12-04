@@ -21,13 +21,13 @@ import com.vecvel.dovo.engine.render.core.EngineException
 import com.vecvel.dovo.engine.render.paused.PausedPlans
 import com.vecvel.dovo.engine.render.paused.Stats
 import com.vecvel.dovo.engine.render.paused.await
-import com.vecvel.dovo.render.pigeon.DeviceTierMsg
-import com.vecvel.dovo.render.pigeon.EditingModeKindMsg
-import com.vecvel.dovo.render.pigeon.EditingModeMsg
-import com.vecvel.dovo.render.pigeon.LookSpecMsg
-import com.vecvel.dovo.render.pigeon.PreviewEventKindMsg
-import com.vecvel.dovo.render.pigeon.PreviewQualityMsg
-import com.vecvel.dovo.render.pigeon.ResolvedMediaMsg
+import com.vecvel.dovo.engine.render.core.DeviceTier
+import com.vecvel.dovo.engine.render.core.EditingModeKind
+import com.vecvel.dovo.engine.render.core.EditingMode
+import com.vecvel.dovo.engine.render.core.LookSpec
+import com.vecvel.dovo.engine.render.core.PreviewEventKind
+import com.vecvel.dovo.engine.render.core.PreviewQuality
+import com.vecvel.dovo.engine.render.core.ResolvedMedia
 import com.vecvel.dovo.engine.render.plan.FrameGrid
 import com.vecvel.dovo.engine.render.plan.PatchSet
 import com.vecvel.dovo.engine.render.plan.PlanCanvas
@@ -80,13 +80,12 @@ object PreviewPlans {
 class PreviewSessionTest {
     private fun barcode(frame: ProducedFrame): Int? = FrameBarcode.decode(frame.rgba, frame.width, frame.height)
 
-    private fun opened(name: String, quality: PreviewQualityMsg = PreviewQualityMsg.FULL): PreviewHarness =
+    private fun opened(name: String, quality: PreviewQuality = PreviewQuality.FULL): PreviewHarness =
         PreviewHarness(name, backend = { StillFramesBackend() }).apply { open(quality) }
 
     @Test
     fun openShowsTheFirstFrameAndPausedEditsGoThroughThePausedRenderer() {
         opened("and10_paused").use { h ->
-            assertEquals(TextureRegistryLifecycle.RESET_IN_BACKGROUND, h.producer.lifecycle.name)
             assertEquals(h.producer.id(), h.opened.textureId)
             assertEquals("stills", h.session.backend.name)
             val before = h.producer.frameCount
@@ -96,8 +95,8 @@ class PreviewSessionTest {
             val first = h.producer.awaitFrame(before)
             assertEquals(640, first.width)
             assertEquals(PreviewPlans.SOURCE_OFFSET.toInt(), barcode(first))
-            h.waitUntil("firstFrame") { h.previewEvents(PreviewEventKindMsg.FIRST_FRAME).isNotEmpty() }
-            assertEquals(640L, h.previewEvents(PreviewEventKindMsg.FIRST_FRAME).single().width)
+            h.waitUntil("firstFrame") { h.previewEvents(PreviewEventKind.FIRST_FRAME).isNotEmpty() }
+            assertEquals(640L, h.previewEvents(PreviewEventKind.FIRST_FRAME).single().width)
             Log.i(AND10_TAG, "setPlan -> first frame: ${ack.applyMs} ms (emulator, cold extraction)")
 
             // Param patch: one GL pass through the paused renderer, nothing fetched.
@@ -133,10 +132,10 @@ class PreviewSessionTest {
             h.patch(RenderPlanPatch(from = 2, to = 3, layers = PatchSet(upsert = listOf(PreviewPlans.main().copy(crop = PlanCrop(0.2, 0.2, 0.8, 0.8), xf = PlanTransform(s = 0.5))))))
             val n3 = h.producer.frameCount
             val beforeMode = requireNotNull(h.producer.last())
-            h.call<Unit> { s, cb -> s.setEditingMode(EditingModeMsg(EditingModeKindMsg.CROP_SOURCE, "main"), cb) }
+            h.call<Unit> { s, cb -> s.setEditingMode(EditingMode(EditingModeKind.CROP_SOURCE, "main"), cb) }
             val crop = h.producer.awaitFrame(n3)
             assertTrue("cropSource shows the uncropped source", meanDiff(beforeMode.rgba, crop.rgba) > 1.0)
-            h.call<Unit> { s, cb -> s.setEditingMode(EditingModeMsg(EditingModeKindMsg.NORMAL), cb) }
+            h.call<Unit> { s, cb -> s.setEditingMode(EditingMode(EditingModeKind.NORMAL), cb) }
             val r = h.session.renderer.renderCount
             h.call<Unit> { s, cb -> s.refresh(cb) }
             assertTrue(h.session.renderer.renderCount > r)
@@ -220,7 +219,7 @@ class PreviewSessionTest {
             assertEquals(PreviewPlans.FRAMES - 1, h.seek(60_000_000).displayedFrame)
             // A burst of scrubs: every ack reports a frame that was shown; the last one is on screen.
             val acks = (0 until 6).map { i ->
-                await<com.vecvel.dovo.render.pigeon.SeekAckMsg> { cb -> h.onPreview { h.session.seek(PreviewPlans.grid.timeOfFrame(20L + i * 5), false, cb) } }
+                await<com.vecvel.dovo.engine.render.core.SeekAck> { cb -> h.onPreview { h.session.seek(PreviewPlans.grid.timeOfFrame(20L + i * 5), false, cb) } }
             }
             for (a in acks) assertTrue(a.displayedFrame in 0 until PreviewPlans.FRAMES)
             val final = h.seek(PreviewPlans.grid.timeOfFrame(45))
@@ -293,23 +292,23 @@ class PreviewSessionTest {
 
     @Test
     fun autoQualityStepsDownWhenStillsPlaybackDropsFrames() {
-        opened("and10_auto", PreviewQualityMsg.AUTO).use { h ->
+        opened("and10_auto", PreviewQuality.AUTO).use { h ->
             h.setPlan(PreviewPlans.plan(listOf(PreviewPlans.main()), rev = 1))
             h.producer.awaitFrame(0)
             h.play()
-            h.waitUntil("degraded", 10_000) { h.previewEvents(PreviewEventKindMsg.DEGRADED).isNotEmpty() }
+            h.waitUntil("degraded", 10_000) { h.previewEvents(PreviewEventKind.DEGRADED).isNotEmpty() }
             h.waitUntil("half-size frames") { h.producer.last()?.width == 320 }
-            h.waitUntil("frameSize event") { h.previewEvents(PreviewEventKindMsg.FRAME_SIZE).any { it.width == 320L } }
+            h.waitUntil("frameSize event") { h.previewEvents(PreviewEventKind.FRAME_SIZE).any { it.width == 320L } }
             val ratio = h.sync { h.session.governor.windowDropRatio }
-            val degraded = h.previewEvents(PreviewEventKindMsg.DEGRADED)
-            assertEquals(PreviewQualityMsg.HALF, degraded.first().quality)
-            assertTrue("no recovery while degraded", h.previewEvents(PreviewEventKindMsg.RECOVERED).isEmpty())
+            val degraded = h.previewEvents(PreviewEventKind.DEGRADED)
+            assertEquals(PreviewQuality.HALF, degraded.first().quality)
+            assertTrue("no recovery while degraded", h.previewEvents(PreviewEventKind.RECOVERED).isEmpty())
             // QA-05 D11: the pause returns auto to full and the paused frame is drawn at full size.
             h.pause()
             h.waitUntil("full-size paused frame") { h.producer.last()?.width == 640 }
             assertEquals(640 to 360, h.sync { h.session.renderSize })
-            assertEquals(PreviewQualityMsg.FULL, h.previewEvents(PreviewEventKindMsg.DEGRADED).last().quality)
-            assertEquals(1, h.previewEvents(PreviewEventKindMsg.RECOVERED).size)
+            assertEquals(PreviewQuality.FULL, h.previewEvents(PreviewEventKind.DEGRADED).last().quality)
+            assertEquals(1, h.previewEvents(PreviewEventKind.RECOVERED).size)
             val k = h.sync { h.session.playhead }
             assertEquals((PreviewPlans.SOURCE_OFFSET + k).toInt(), barcode(requireNotNull(h.producer.last())))
             Log.i(AND10_TAG, "auto quality under StillFramesBackend load (emulator): ${degraded.map { it.quality }}, drop ratio ${"%.2f".format(ratio)}")
@@ -327,8 +326,8 @@ class PreviewSessionTest {
     @Test
     fun aStopReturnsAutoToTheRequestedQualityOnceAndRedrawsThePausedFrame() {
         val b = RecordingBackend()
-        PreviewHarness("and10_d11", backend = { b }).apply { open(PreviewQualityMsg.AUTO) }.use { h ->
-            fun events(kind: PreviewEventKindMsg) = h.previewEvents(kind)
+        PreviewHarness("and10_d11", backend = { b }).apply { open(PreviewQuality.AUTO) }.use { h ->
+            fun events(kind: PreviewEventKind) = h.previewEvents(kind)
             h.setPlan(PreviewPlans.plan(listOf(PreviewPlans.main()), rev = 1))
             h.producer.awaitFrame(0)
             // Pause while not degraded: no quality event.
@@ -336,24 +335,24 @@ class PreviewSessionTest {
             b.show(3)
             h.pause()
             Thread.sleep(200)
-            assertTrue(events(PreviewEventKindMsg.DEGRADED).isEmpty())
-            assertTrue(events(PreviewEventKindMsg.RECOVERED).isEmpty())
+            assertTrue(events(PreviewEventKind.DEGRADED).isEmpty())
+            assertTrue(events(PreviewEventKind.RECOVERED).isEmpty())
 
             // Degrade during playback, then pause.
             h.play()
             b.show(8)
             overload(h, 8)
             h.waitUntil("half size while playing") { h.sync { h.session.renderSize } == 320 to 180 }
-            assertEquals(listOf(PreviewQualityMsg.HALF), events(PreviewEventKindMsg.DEGRADED).map { it.quality })
+            assertEquals(listOf(PreviewQuality.HALF), events(PreviewEventKind.DEGRADED).map { it.quality })
             val n = h.producer.frameCount
             h.pause()
             val f = h.producer.awaitFrame(n)
             assertEquals("the paused frame is drawn again at the requested size", 640, f.width)
             assertEquals((PreviewPlans.SOURCE_OFFSET + 8).toInt(), barcode(f))
             assertEquals(640 to 360, h.sync { h.session.renderSize })
-            assertEquals(listOf(PreviewQualityMsg.HALF, PreviewQualityMsg.FULL), events(PreviewEventKindMsg.DEGRADED).map { it.quality })
-            assertEquals(1, events(PreviewEventKindMsg.RECOVERED).size)
-            h.waitUntil("frameSize back at full") { events(PreviewEventKindMsg.FRAME_SIZE).lastOrNull()?.width == 640L }
+            assertEquals(listOf(PreviewQuality.HALF, PreviewQuality.FULL), events(PreviewEventKind.DEGRADED).map { it.quality })
+            assertEquals(1, events(PreviewEventKind.RECOVERED).size)
+            h.waitUntil("frameSize back at full") { events(PreviewEventKind.FRAME_SIZE).lastOrNull()?.width == 640L }
 
             // Play again: it starts at the requested level.
             h.play()
@@ -365,8 +364,8 @@ class PreviewSessionTest {
             b.show(12)
             h.pause()
             Thread.sleep(300)
-            assertEquals(2, events(PreviewEventKindMsg.DEGRADED).size)
-            assertEquals(1, events(PreviewEventKindMsg.RECOVERED).size)
+            assertEquals(2, events(PreviewEventKind.DEGRADED).size)
+            assertEquals(1, events(PreviewEventKind.RECOVERED).size)
             // A paused seek renders at the requested size.
             val ack = h.seek(PreviewPlans.grid.timeOfFrame(30))
             assertEquals(30L, ack.displayedFrame)
@@ -377,16 +376,16 @@ class PreviewSessionTest {
     @Test
     fun bTheEndOfThePlanAfterDegradingReturnsAutoToFullAtTheLastFrame() {
         val b = RecordingBackend()
-        PreviewHarness("and10_d11_end", backend = { b }).apply { open(PreviewQualityMsg.AUTO) }.use { h ->
-            fun events(kind: PreviewEventKindMsg) = h.previewEvents(kind)
+        PreviewHarness("and10_d11_end", backend = { b }).apply { open(PreviewQuality.AUTO) }.use { h ->
+            fun events(kind: PreviewEventKind) = h.previewEvents(kind)
             h.setPlan(PreviewPlans.plan(listOf(PreviewPlans.main()), rev = 1))
             h.producer.awaitFrame(0)
             val playSeq = h.play()
             b.show(80)
             overload(h, 80)
             h.waitUntil("half size while playing") { h.sync { h.session.renderSize } == 320 to 180 }
-            assertEquals(listOf(PreviewQualityMsg.HALF), events(PreviewEventKindMsg.DEGRADED).map { it.quality })
-            assertTrue(events(PreviewEventKindMsg.RECOVERED).isEmpty())
+            assertEquals(listOf(PreviewQuality.HALF), events(PreviewEventKind.DEGRADED).map { it.quality })
+            assertTrue(events(PreviewEventKind.RECOVERED).isEmpty())
             // The backend reaches the end of the plan without a loop.
             val last = PreviewPlans.FRAMES - 1
             val n = h.producer.frameCount
@@ -399,22 +398,22 @@ class PreviewSessionTest {
             assertEquals(640 to 360, h.sync { h.session.renderSize })
             assertEquals(QualityLevel.FULL, h.sync { h.session.governor.level })
             assertEquals(last, h.sync { h.session.playhead })
-            assertEquals(listOf(PreviewQualityMsg.HALF, PreviewQualityMsg.FULL), events(PreviewEventKindMsg.DEGRADED).map { it.quality })
-            assertEquals(1, events(PreviewEventKindMsg.RECOVERED).size)
-            h.waitUntil("frameSize back at full") { events(PreviewEventKindMsg.FRAME_SIZE).lastOrNull()?.width == 640L }
+            assertEquals(listOf(PreviewQuality.HALF, PreviewQuality.FULL), events(PreviewEventKind.DEGRADED).map { it.quality })
+            assertEquals(1, events(PreviewEventKind.RECOVERED).size)
+            h.waitUntil("frameSize back at full") { events(PreviewEventKind.FRAME_SIZE).lastOrNull()?.width == 640L }
             // A pause after the end finds nothing to reset: no more events.
             h.pause()
             Thread.sleep(300)
-            assertEquals(2, events(PreviewEventKindMsg.DEGRADED).size)
-            assertEquals(1, events(PreviewEventKindMsg.RECOVERED).size)
+            assertEquals(2, events(PreviewEventKind.DEGRADED).size)
+            assertEquals(1, events(PreviewEventKind.RECOVERED).size)
         }
     }
 
     @Test
     fun cAThermallyCappedStopResetsAutoToHalfWithoutRecovery() {
         val b = RecordingBackend()
-        PreviewHarness("and10_d11_thermal", backend = { b }).apply { open(PreviewQualityMsg.AUTO) }.use { h ->
-            fun events(kind: PreviewEventKindMsg) = h.previewEvents(kind)
+        PreviewHarness("and10_d11_thermal", backend = { b }).apply { open(PreviewQuality.AUTO) }.use { h ->
+            fun events(kind: PreviewEventKind) = h.previewEvents(kind)
             h.setPlan(PreviewPlans.plan(listOf(PreviewPlans.main()), rev = 1))
             h.producer.awaitFrame(0)
             // Thermal SEVERE: play polls it and caps the level at half.
@@ -422,7 +421,7 @@ class PreviewSessionTest {
             h.play()
             h.waitUntil("thermal half") { h.sync { h.session.renderSize } == 320 to 180 }
             assertTrue(h.sync { h.session.governor.thermalCapped })
-            assertEquals(listOf(PreviewQualityMsg.HALF), events(PreviewEventKindMsg.DEGRADED).map { it.quality })
+            assertEquals(listOf(PreviewQuality.HALF), events(PreviewEventKind.DEGRADED).map { it.quality })
             // Degrade during playback: auto full → half (hidden by the cap), then → quarter, which
             // shows. Steps are at least one window (2 s) apart from the thermal change.
             Thread.sleep(2_100)
@@ -430,7 +429,7 @@ class PreviewSessionTest {
             overload(h, 8)
             overload(h, 8)
             h.waitUntil("quarter size while playing") { h.sync { h.session.renderSize } == 160 to 90 }
-            assertEquals(listOf(PreviewQualityMsg.HALF, PreviewQualityMsg.QUARTER), events(PreviewEventKindMsg.DEGRADED).map { it.quality })
+            assertEquals(listOf(PreviewQuality.HALF, PreviewQuality.QUARTER), events(PreviewEventKind.DEGRADED).map { it.quality })
             // Pause: auto resets, but only to half while capped; no recovery.
             val n = h.producer.frameCount
             h.pause()
@@ -439,10 +438,10 @@ class PreviewSessionTest {
             assertEquals((PreviewPlans.SOURCE_OFFSET + 8).toInt(), barcode(f))
             assertEquals(320 to 180, h.sync { h.session.renderSize })
             assertEquals(QualityLevel.HALF, h.sync { h.session.governor.level })
-            assertEquals(listOf(PreviewQualityMsg.HALF, PreviewQualityMsg.QUARTER, PreviewQualityMsg.HALF), events(PreviewEventKindMsg.DEGRADED).map { it.quality })
-            h.waitUntil("frameSize at half") { events(PreviewEventKindMsg.FRAME_SIZE).lastOrNull()?.width == 320L }
+            assertEquals(listOf(PreviewQuality.HALF, PreviewQuality.QUARTER, PreviewQuality.HALF), events(PreviewEventKind.DEGRADED).map { it.quality })
+            h.waitUntil("frameSize at half") { events(PreviewEventKind.FRAME_SIZE).lastOrNull()?.width == 320L }
             Thread.sleep(300)
-            assertTrue("no recovery while thermally capped", events(PreviewEventKindMsg.RECOVERED).isEmpty())
+            assertTrue("no recovery while thermally capped", events(PreviewEventKind.RECOVERED).isEmpty())
         }
     }
 
@@ -452,14 +451,14 @@ class PreviewSessionTest {
             h.setPlan(PreviewPlans.plan(listOf(PreviewPlans.main()), rev = 1))
             h.producer.awaitFrame(0)
             val n = h.producer.frameCount
-            h.call<Unit> { s, cb -> s.setQuality(PreviewQualityMsg.HALF, cb) }
+            h.call<Unit> { s, cb -> s.setQuality(PreviewQuality.HALF, cb) }
             val half = h.producer.awaitFrame(n)
             assertEquals(320, half.width)
             assertEquals(180, half.height)
             assertEquals(320 to 180, h.sync { h.session.renderSize })
-            h.waitUntil("frameSize event") { h.previewEvents(PreviewEventKindMsg.FRAME_SIZE).any { it.width == 320L } }
-            assertTrue("a requested quality is not a degradation", h.previewEvents(PreviewEventKindMsg.DEGRADED).isEmpty())
-            h.call<Unit> { s, cb -> s.setQuality(PreviewQualityMsg.AUTO, cb) }
+            h.waitUntil("frameSize event") { h.previewEvents(PreviewEventKind.FRAME_SIZE).any { it.width == 320L } }
+            assertTrue("a requested quality is not a degradation", h.previewEvents(PreviewEventKind.DEGRADED).isEmpty())
+            h.call<Unit> { s, cb -> s.setQuality(PreviewQuality.AUTO, cb) }
             h.waitUntil("full-size frame") { h.producer.last()?.width == 640 }
             assertEquals(640 to 360, h.sync { h.session.renderSize })
         }
@@ -468,7 +467,7 @@ class PreviewSessionTest {
     @Test
     fun exportSuspensionPausesAndDefersWork() {
         opened("and10_suspend").use { h ->
-            h.manager.suspendTiers = DeviceTierMsg.entries.toSet()
+            h.manager.suspendTiers = DeviceTier.entries.toSet()
             h.setPlan(PreviewPlans.plan(listOf(PreviewPlans.main(), PreviewPlans.box()), rev = 1))
             h.producer.awaitFrame(0)
             h.play()
@@ -500,8 +499,8 @@ class PreviewSessionTest {
             h.setPlan(PreviewPlans.plan(listOf(PreviewPlans.main(), image), rev = 1))
             h.producer.awaitFrame(0)
             val looks = listOf(
-                LookSpecMsg("none", "", 0, 1.0),
-                LookSpecMsg("warm", "file:///and17/look.vlut", 33, 1.0),
+                LookSpec("none", "", 0, 1.0),
+                LookSpec("warm", "file:///and17/look.vlut", 33, 1.0),
             )
             val stills = h.call<List<ByteArray>> { s, cb -> s.renderLookStills("main", looks, 90, cb) }
             assertEquals(2, stills.size)
@@ -511,19 +510,19 @@ class PreviewSessionTest {
             val a = IntArray(160 * 90).also { bitmaps[0].getPixels(it, 0, 160, 0, 0, 160, 90) }
             val b = IntArray(160 * 90).also { bitmaps[1].getPixels(it, 0, 160, 0, 0, 160, 90) }
             assertTrue("the LUT look differs from none", a.indices.count { a[it] != b[it] } > a.size / 4)
-            val color = h.call<com.vecvel.dovo.render.pigeon.ColorMsg?> { s, cb -> s.sampleColor("main", 0.5, 0.3, cb) }
+            val color = h.call<com.vecvel.dovo.engine.render.core.RgbaColor?> { s, cb -> s.sampleColor("main", 0.5, 0.3, cb) }
             assertNotNull(color)
             assertEquals(1.0, color!!.alpha, 1e-9)
-            val img = h.call<com.vecvel.dovo.render.pigeon.ColorMsg?> { s, cb -> s.sampleColor("img", 0.5, 0.5, cb) }
+            val img = h.call<com.vecvel.dovo.engine.render.core.RgbaColor?> { s, cb -> s.sampleColor("img", 0.5, 0.5, cb) }
             assertNotNull(img)
-            assertNull(h.call<com.vecvel.dovo.render.pigeon.ColorMsg?> { s, cb -> s.sampleColor("nope", 0.5, 0.5, cb) })
+            assertNull(h.call<com.vecvel.dovo.engine.render.core.RgbaColor?> { s, cb -> s.sampleColor("nope", 0.5, 0.5, cb) })
             val e = runCatching { h.call<List<ByteArray>> { s, cb -> s.renderLookStills("img", looks, 90, cb) } }.exceptionOrNull() as EngineException
             assertEquals(EngineErrorCode.unsupportedMedia, e.code)
 
             // Trim-edge source frame: shown instead of the timeline, cleared by the next seek.
             val uri = PausedPlans.assets().getValue("counter").uri
             val n = h.producer.frameCount
-            h.call<Unit> { s, cb -> s.showSourceFrame(ResolvedMediaMsg(uri, "fp-counter24", null, false), PreviewPlans.grid.timeOfFrame(150), cb) }
+            h.call<Unit> { s, cb -> s.showSourceFrame(ResolvedMedia(uri, "fp-counter24", null, false), PreviewPlans.grid.timeOfFrame(150), cb) }
             val src = h.producer.awaitFrame(n)
             assertEquals(150, barcode(src))
             assertEquals(37L, h.seek(PreviewPlans.grid.timeOfFrame(37)).displayedFrame)
@@ -545,8 +544,8 @@ class PreviewSessionTest {
             val e = runCatching { h.play() }.exceptionOrNull() as EngineException
             assertEquals(EngineErrorCode.cancelled, e.code)
             // A second session on the same registry, then releaseAll for that registry.
-            val other = await<com.vecvel.dovo.render.pigeon.PreviewOpenedMsg> { cb ->
-                h.onPreview { h.manager.open(com.vecvel.dovo.render.pigeon.PreviewConfigMsg(640, 360, 24, PreviewQualityMsg.AUTO, false), h.textures, cb) }
+            val other = await<com.vecvel.dovo.engine.render.core.PreviewOpened> { cb ->
+                h.onPreview { h.manager.open(com.vecvel.dovo.engine.render.core.PreviewConfig(640, 360, 24, PreviewQuality.AUTO, false), h.textures, cb) }
             }
             assertNotNull(h.manager.get(other.sessionId))
             h.onPreview { h.manager.releaseAll(h.textures) }
@@ -559,9 +558,5 @@ class PreviewSessionTest {
                 fail("close: $t")
             }
         }
-    }
-
-    private object TextureRegistryLifecycle {
-        const val RESET_IN_BACKGROUND = "resetInBackground"
     }
 }

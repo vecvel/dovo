@@ -5,6 +5,7 @@
 // here; the rest delegates to the IOS-02/IOS-03 services. The localized export notification texts
 // of `initialize` (INT-07) are validated and ignored: iOS shows no export notification.
 
+import DovoMediaEngine
 import Foundation
 
 final class EngineHostApiImpl: EngineHostApi {
@@ -40,7 +41,7 @@ final class EngineHostApiImpl: EngineHostApi {
 
     func capabilities(completion: @escaping (Result<CapabilitiesMsg, Error>) -> Void) {
         GlueDispatch.hop("capabilities", on: queue, completion: completion) { [services = self.services] reply in
-            services.capabilities.capabilities(reply: reply)
+            services.capabilities.capabilities(reply: converting(reply, CapabilitiesMsg.init))
         }
     }
 
@@ -49,7 +50,7 @@ final class EngineHostApiImpl: EngineHostApi {
             "compatibility", on: queue, completion: completion,
             validate: { try Paths.fileURL(fromPathOrUri: uri, name: "uri") }
         ) { [services = self.services] url, reply in
-            services.compatibility.compatibility(of: url, reply: reply)
+            services.compatibility.compatibility(of: url, reply: converting(reply, CompatibilityMsg.init))
         }
     }
 
@@ -58,7 +59,7 @@ final class EngineHostApiImpl: EngineHostApi {
             "probe", on: queue, completion: completion,
             validate: { try Validate.media(media) }
         ) { [services = self.services] url, reply in
-            services.probe.probe(media, url: url, reply: reply)
+            services.probe.probe(ResolvedMedia(media), url: url, reply: converting(reply, ProbeMsg.init))
         }
     }
 
@@ -73,7 +74,7 @@ final class EngineHostApiImpl: EngineHostApi {
 
     func trimCaches(level: CacheTrimLevelMsg) throws {
         try GlueDispatch.post("trimCaches", on: queue, validate: { level }) { [services = self.services] level in
-            services.caches.trim(level)
+            services.caches.trim(CacheTrimLevel(level))
         }
     }
 }

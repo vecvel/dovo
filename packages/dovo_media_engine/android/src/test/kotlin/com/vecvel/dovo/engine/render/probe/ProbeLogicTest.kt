@@ -21,8 +21,8 @@ import com.vecvel.dovo.engine.render.media.CodecNames
 import com.vecvel.dovo.engine.render.media.FrameRateFacts
 import com.vecvel.dovo.engine.render.media.SniffedContainer
 import com.vecvel.dovo.engine.render.media.VideoFormats
-import com.vecvel.dovo.render.pigeon.ColorTransferMsg
-import com.vecvel.dovo.render.pigeon.ThermalLevelMsg
+import com.vecvel.dovo.engine.render.core.ColorTransfer
+import com.vecvel.dovo.engine.render.core.ThermalLevel
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -130,29 +130,29 @@ class ProbeLogicTest {
             .setColorInfo(ColorInfo.Builder().setColorTransfer(C.COLOR_TRANSFER_HLG).setLumaBitdepth(10).build())
             .build()
         assertEquals(10, VideoFormats.bitDepth(hlg))
-        assertEquals(ColorTransferMsg.HLG, VideoFormats.transfer(hlg))
+        assertEquals(ColorTransfer.HLG, VideoFormats.transfer(hlg))
         val main10 = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H265).setCodecs("hvc1.2.4.L93.B0").build()
         assertEquals(10, VideoFormats.bitDepth(main10))
         val vp9p2 = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_VP9).setCodecs("vp09.02.10.10").build()
         assertEquals(10, VideoFormats.bitDepth(vp9p2))
         val pq = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H265)
             .setColorInfo(ColorInfo.Builder().setColorTransfer(C.COLOR_TRANSFER_ST2084).build()).build()
-        assertEquals(ColorTransferMsg.PQ, VideoFormats.transfer(pq))
+        assertEquals(ColorTransfer.PQ, VideoFormats.transfer(pq))
         assertEquals(10, VideoFormats.bitDepth(pq))
         val sdr = Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H264).setCodecs("avc1.640028").build()
         assertEquals(8, VideoFormats.bitDepth(sdr))
-        assertEquals(ColorTransferMsg.SDR, VideoFormats.transfer(sdr))
+        assertEquals(ColorTransfer.SDR, VideoFormats.transfer(sdr))
     }
 
     @Test
     fun thermalMappingMatchesAi06() {
-        assertEquals(ThermalLevelMsg.NOMINAL, ThermalLevels.map(0))
-        assertEquals(ThermalLevelMsg.NOMINAL, ThermalLevels.map(1))
-        assertEquals(ThermalLevelMsg.FAIR, ThermalLevels.map(2))
-        assertEquals(ThermalLevelMsg.SERIOUS, ThermalLevels.map(3))
-        assertEquals(ThermalLevelMsg.CRITICAL, ThermalLevels.map(4))
-        assertEquals(ThermalLevelMsg.CRITICAL, ThermalLevels.map(5))
-        assertEquals(ThermalLevelMsg.CRITICAL, ThermalLevels.map(6))
+        assertEquals(ThermalLevel.NOMINAL, ThermalLevels.map(0))
+        assertEquals(ThermalLevel.NOMINAL, ThermalLevels.map(1))
+        assertEquals(ThermalLevel.FAIR, ThermalLevels.map(2))
+        assertEquals(ThermalLevel.SERIOUS, ThermalLevels.map(3))
+        assertEquals(ThermalLevel.CRITICAL, ThermalLevels.map(4))
+        assertEquals(ThermalLevel.CRITICAL, ThermalLevels.map(5))
+        assertEquals(ThermalLevel.CRITICAL, ThermalLevels.map(6))
         assertNull(ThermalLevels.map(-1))
     }
 

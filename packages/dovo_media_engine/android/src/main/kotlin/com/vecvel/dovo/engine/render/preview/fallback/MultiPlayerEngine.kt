@@ -59,7 +59,7 @@ import com.vecvel.dovo.engine.render.core.Lane
 import com.vecvel.dovo.engine.render.effects.EffectAssets
 import com.vecvel.dovo.engine.render.effects.RenderGeometry
 import com.vecvel.dovo.engine.render.effects.SourceTexture
-import com.vecvel.dovo.render.pigeon.CacheTrimLevelMsg
+import com.vecvel.dovo.engine.render.core.CacheTrimLevel
 import com.vecvel.dovo.engine.render.plan.FrameGrid
 import com.vecvel.dovo.engine.render.plan.LayerParams
 import com.vecvel.dovo.engine.render.plan.ParamSnapshot
@@ -1323,15 +1323,15 @@ internal class MultiPlayerEngine(
 
     // ---- lifecycle ----
 
-    fun trim(level: CacheTrimLevelMsg) {
-        if (level == CacheTrimLevelMsg.MEMORY_PRESSURE || level == CacheTrimLevelMsg.BACKGROUND || level == CacheTrimLevelMsg.CLEAR_ALL) {
+    fun trim(level: CacheTrimLevel) {
+        if (level == CacheTrimLevel.MEMORY_PRESSURE || level == CacheTrimLevel.BACKGROUND || level == CacheTrimLevel.CLEAR_ALL) {
             val g = gl ?: return
             for (st in stills.values) g.delete(st.texture)
             stills.clear()
             for (tex in images.values) g.delete(tex)
             images.clear()
             frameSource.clear()
-            if (level == CacheTrimLevelMsg.CLEAR_ALL) SourceFrameIndex.clear()
+            if (level == CacheTrimLevel.CLEAR_ALL) SourceFrameIndex.clear()
         }
     }
 

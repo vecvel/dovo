@@ -64,8 +64,8 @@ final class ExportJob: InterruptibleJob, PipelineControl {
         var videoEncoderName: String
         var hardwareEncoder: Bool
 
-        var msg: ExportResultMsg {
-            ExportResultMsg(
+        var msg: ExportResult {
+            ExportResult(
                 path: path, bytes: bytes, durationUs: durationUs, videoEncoderName: videoEncoderName,
                 hardwareEncoder: hardwareEncoder)
         }
@@ -89,7 +89,7 @@ final class ExportJob: InterruptibleJob, PipelineControl {
         var savedToGallery = false
         var createdAt: Date
 
-        var detachedHandoff: DetachedHandoffMsg { whenDetached == "keepForLater" ? .keepForLater : .saveToGallery }
+        var detachedHandoff: DetachedHandoff { whenDetached == "keepForLater" ? .keepForLater : .saveToGallery }
     }
 
     static let jobKind = "export"
@@ -123,7 +123,7 @@ final class ExportJob: InterruptibleJob, PipelineControl {
     private var _lastPtsUs: Int64 = -1
     private var _backgrounded = false
     private var _pausedInBackground = false
-    private var _warnings: [ExportWarningMsg] = []
+    private var _warnings: [ExportWarning] = []
     private var _thermalPauses = 0
     private var _window: (start: Double, span: Double) = (0, 1)
     private var _lastActivity = Date()
@@ -372,7 +372,7 @@ final class ExportJob: InterruptibleJob, PipelineControl {
         onChange?()
     }
 
-    func addWarning(_ warning: ExportWarningMsg) {
+    func addWarning(_ warning: ExportWarning) {
         lock.lock()
         let added = !_warnings.contains { $0.code == warning.code }
         if added { _warnings.append(warning) }
@@ -380,7 +380,7 @@ final class ExportJob: InterruptibleJob, PipelineControl {
         if added { onChange?() }
     }
 
-    var warnings: [ExportWarningMsg] {
+    var warnings: [ExportWarning] {
         lock.lock()
         defer { lock.unlock() }
         return _warnings
@@ -406,7 +406,7 @@ final class ExportJob: InterruptibleJob, PipelineControl {
     }
 
     /// The progress event payload.
-    func progressMsg() -> ExportProgressMsg {
+    func progressReport() -> ExportProgress {
         lock.lock()
         let phase = _phase
         let last = _lastPtsUs
@@ -419,7 +419,7 @@ final class ExportJob: InterruptibleJob, PipelineControl {
         let done: Int64 = last < 0 ? 0 : min(total, plan.canvas.outputGrid.frameIndexNearest(last) + 1)
         let pass = phase == .finishing ? 1 : (total > 0 ? Double(done) / Double(total) : 0)
         let fraction = window.start + window.span * pass
-        return ExportProgressMsg(
+        return ExportProgress(
             phase: phase == .preparing ? .preparing : (phase == .rendering ? .rendering : .finishing),
             fraction: min(1, max(0, fraction)), framesDone: phase == .finishing ? total : done, framesTotal: total,
             backgrounded: backgrounded, pausedInBackground: paused, warnings: warnings)

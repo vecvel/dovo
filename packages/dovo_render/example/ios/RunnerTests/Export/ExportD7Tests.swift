@@ -27,6 +27,7 @@
 import AVFoundation
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 // MARK: - Plans
@@ -219,13 +220,13 @@ final class ExportD7Tests: XCTestCase {
         return h
     }
 
-    private func settings(_ w: Int, _ h: Int) -> EncodeSettingsMsg {
+    private func settings(_ w: Int, _ h: Int) -> EncodeSettings {
         ExportPlans.settings(w, h, fps: 30, videoBitrate: w >= 1280 ? 5_000_000 : 1_000_000, audioBitrate: 192_000)
     }
 
     private typealias Run = (id: String, output: URL, ended: Bool)
 
-    private func export(_ h: ExportHarness, _ plan: Data, _ s: EncodeSettingsMsg, timeout: TimeInterval = 180,
+    private func export(_ h: ExportHarness, _ plan: Data, _ s: EncodeSettings, timeout: TimeInterval = 180,
                         file: StaticString = #filePath, line: UInt = #line) throws -> Run {
         let out = h.outputURL()
         let id = try h.start(self, plan: plan, settings: s, output: out)
@@ -234,7 +235,7 @@ final class ExportD7Tests: XCTestCase {
         return (id, out, ended)
     }
 
-    private func assertCompleted(_ h: ExportHarness, _ r: Run, durUs: Int64, s: EncodeSettingsMsg,
+    private func assertCompleted(_ h: ExportHarness, _ r: Run, durUs: Int64, s: EncodeSettings,
                                  file: StaticString = #filePath, line: UInt = #line) throws {
         // CI round 6: when AVFoundation's time-pitch unit spoiled every audio read (the soak's
         // keep-pitch pieces under load), the export fails typed instead of shipping the dropout.

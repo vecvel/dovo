@@ -17,6 +17,7 @@
 import AVFoundation
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 /// Helpers of the IOS-17 tests.

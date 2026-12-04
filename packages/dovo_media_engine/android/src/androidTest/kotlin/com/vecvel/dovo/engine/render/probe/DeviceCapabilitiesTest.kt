@@ -27,8 +27,8 @@ import com.vecvel.dovo.engine.render.core.Tiers
 import com.vecvel.dovo.engine.render.harness.FixtureTree
 import com.vecvel.dovo.engine.render.harness.TestFixtures
 import com.vecvel.dovo.engine.render.media.Compatibility
-import com.vecvel.dovo.render.pigeon.CapabilitiesMsg
-import com.vecvel.dovo.render.pigeon.CompatibilityMsg
+import com.vecvel.dovo.engine.render.core.EngineCapabilities
+import com.vecvel.dovo.engine.render.core.MediaCompatibility
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -112,7 +112,7 @@ class DeviceCapabilitiesTest {
 
     @Test
     fun capabilitiesOnThisDevice() {
-        val result = AtomicReference<Result<CapabilitiesMsg>>()
+        val result = AtomicReference<Result<EngineCapabilities>>()
         val latch = CountDownLatch(1)
         ctx.threads.io.execute { ctx.capabilities.load { result.set(it); latch.countDown() } }
         assertTrue(latch.await(30, TimeUnit.SECONDS))
@@ -143,8 +143,8 @@ class DeviceCapabilitiesTest {
         assertEquals(listOf(1L), caps.planVersions)
     }
 
-    private fun compatibility(uri: String): Pair<CompatibilityMsg, Long> {
-        val result = AtomicReference<Result<CompatibilityMsg>>()
+    private fun compatibility(uri: String): Pair<MediaCompatibility, Long> {
+        val result = AtomicReference<Result<MediaCompatibility>>()
         val latch = CountDownLatch(1)
         val started = System.nanoTime()
         ctx.threads.io.execute { ctx.compatibility.check(uri) { result.set(it); latch.countDown() } }
@@ -193,7 +193,7 @@ class DeviceCapabilitiesTest {
 
     @Test
     fun thermalStatusBecomesASignal() {
-        val received = java.util.Collections.synchronizedList(ArrayList<com.vecvel.dovo.render.pigeon.EngineEventMsg>())
+        val received = java.util.Collections.synchronizedList(ArrayList<com.vecvel.dovo.engine.render.core.EngineEvent>())
         val sink = com.vecvel.dovo.engine.render.core.EngineEventSink { received.add(it) }
         val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
         // A context of its own whose real PowerManager listener is never registered, so only the
@@ -207,13 +207,13 @@ class DeviceCapabilitiesTest {
             profile.onThermalStatus(4) // CRITICAL -> critical
             profile.onThermalStatus(0) // NONE -> nominal
             instrumentation.waitForIdleSync()
-            val levels = received.filter { it.kind == com.vecvel.dovo.render.pigeon.EngineEventKindMsg.SIGNAL }
+            val levels = received.filter { it.kind == com.vecvel.dovo.engine.render.core.EngineEventKind.SIGNAL }
                 .map { it.signal!!.thermalLevel }
             assertEquals(
                 listOf(
-                    com.vecvel.dovo.render.pigeon.ThermalLevelMsg.SERIOUS,
-                    com.vecvel.dovo.render.pigeon.ThermalLevelMsg.CRITICAL,
-                    com.vecvel.dovo.render.pigeon.ThermalLevelMsg.NOMINAL,
+                    com.vecvel.dovo.engine.render.core.ThermalLevel.SERIOUS,
+                    com.vecvel.dovo.engine.render.core.ThermalLevel.CRITICAL,
+                    com.vecvel.dovo.engine.render.core.ThermalLevel.NOMINAL,
                 ),
                 levels,
             )

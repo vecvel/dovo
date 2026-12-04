@@ -9,7 +9,7 @@ import com.vecvel.dovo.engine.render.core.Paths
 import com.vecvel.dovo.engine.render.media.CacheStore
 import com.vecvel.dovo.engine.render.media.DiskCache
 import com.vecvel.dovo.engine.render.media.WorkExemptions
-import com.vecvel.dovo.render.pigeon.CacheTrimLevelMsg
+import com.vecvel.dovo.engine.render.core.CacheTrimLevel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -107,9 +107,9 @@ class DiskCacheTest {
         val stores = DiskCache.stores(paths)
         stores.thumbs.capBytes = 400
         for (i in 0 until 4) stores.thumbs.write(bytes(100), "t$i", "dvth", nowMs = now + i)
-        assertTrue(DiskCache.trim(CacheTrimLevelMsg.MEMORY_PRESSURE, paths))
+        assertTrue(DiskCache.trim(CacheTrimLevel.MEMORY_PRESSURE, paths))
         assertEquals(400L, stores.thumbs.totalBytes)
-        assertTrue(DiskCache.trim(CacheTrimLevelMsg.BACKGROUND, paths))
+        assertTrue(DiskCache.trim(CacheTrimLevel.BACKGROUND, paths))
         assertEquals(200L, stores.thumbs.totalBytes)
         stores.thumbs.capBytes = DiskCache.THUMBS_CAP
     }
@@ -120,10 +120,10 @@ class DiskCacheTest {
         stores.waves.write(bytes(10), "w", "dvpk")
         stores.proxies.write(bytes(10), "fp-540", "mp4")
         DiskCache.beginActivity()
-        assertFalse(DiskCache.trim(CacheTrimLevelMsg.CLEAR_ALL, paths))
+        assertFalse(DiskCache.trim(CacheTrimLevel.CLEAR_ALL, paths))
         assertTrue(stores.waves.file("w", "dvpk").isFile)
         DiskCache.endActivity()
-        assertTrue(DiskCache.trim(CacheTrimLevelMsg.CLEAR_ALL, paths))
+        assertTrue(DiskCache.trim(CacheTrimLevel.CLEAR_ALL, paths))
         assertFalse(stores.waves.file("w", "dvpk").isFile)
         assertFalse("clear includes proxies", stores.proxies.file("fp-540", "mp4").isFile)
     }

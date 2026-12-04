@@ -3,7 +3,7 @@
 // `EngineEventsApi` (@EventChannelApi, ARCH §12.6): one stream handler per Flutter engine. Dart's
 // `engineEvents()` subscription (EngineEventRouter.start after initialize) attaches the engine's
 // sink to the process EventHub; cancel detaches it. Flutter calls both on the main thread, where the
-// hub also delivers.
+// hub also delivers; each event becomes its Pigeon message there (glue/Messages.kt).
 
 package com.vecvel.dovo.render.glue
 
@@ -19,7 +19,7 @@ class EngineEventsHandler(private val hub: EventHub) : EngineEventsStreamHandler
 
     override fun onListen(p0: Any?, sink: PigeonEventSink<EngineEventMsg>) {
         this.sink?.let { hub.detach(it) }
-        val bridge = EngineEventSink { event -> sink.success(event) }
+        val bridge = EngineEventSink { event -> sink.success(event.toMsg()) }
         this.sink = bridge
         hub.attach(bridge)
         GlueLog.info("engine event stream: listener attached")

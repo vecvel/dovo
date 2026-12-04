@@ -14,6 +14,7 @@
 import AVFoundation
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 /// manifest.json of the ENG-05 fixtures.
@@ -28,7 +29,7 @@ enum ProbeFixtures {
         try XCTUnwrap(TestFixtures.url(.engine, "media/\(name)"), "fixture \(name) missing")
     }
 
-    static func probe(_ name: String) throws -> ProbeMsg {
+    static func probe(_ name: String) throws -> MediaProbe {
         let url = try url(name)
         return try MediaBlocking.await { try await Probe.probe(url: url) }
     }
@@ -153,9 +154,9 @@ final class ProbeTests: XCTestCase {
 }
 
 final class CompatibilityTests: XCTestCase {
-    private func check(_ url: URL) throws -> (CompatibilityMsg, TimeInterval) {
+    private func check(_ url: URL) throws -> (MediaCompatibility, TimeInterval) {
         let done = expectation(description: "compatibility")
-        var result: Result<CompatibilityMsg, Error>?
+        var result: Result<MediaCompatibility, Error>?
         let started = Date()
         var elapsed: TimeInterval = 0
         Compatibility.check(url) {
@@ -323,9 +324,9 @@ final class CapabilitiesTests: XCTestCase {
     func testSimulatorCapabilities() throws {
         let roots = try TempRoots()
         defer { roots.remove() }
-        let context = EngineContext(messenger: FakeMessenger(), textures: nil)
+        let context = EngineContext(textures: nil)
         let done = expectation(description: "capabilities")
-        var caps: CapabilitiesMsg?
+        var caps: EngineCapabilities?
         Capabilities(context: context).capabilities {
             caps = try? $0.get()
             done.fulfill()

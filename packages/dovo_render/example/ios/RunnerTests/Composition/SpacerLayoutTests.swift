@@ -16,6 +16,7 @@
 import AVFoundation
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 final class SpacerLayoutTests: XCTestCase {
@@ -237,7 +238,7 @@ final class SpacerLayoutTests: XCTestCase {
             deps.maxPreviewLongSide = 640
             deps.audioSession = FakeAudioSession()
             deps.observeLifecycle = false
-            let config = PreviewConfigMsg(canvasWidth: 640, canvasHeight: 360, fps: fps, quality: .full, useProxies: false)
+            let config = PreviewConfig(canvasWidth: 640, canvasHeight: 360, fps: fps, quality: .full, useProxies: false)
             session = try PreviewSession(id: "pv_spacer_\(fps)", config: config, queue: queue, dependencies: deps)
         }
 
@@ -269,11 +270,11 @@ final class SpacerLayoutTests: XCTestCase {
             _ = try await p.call(timeout: 10) { (s: PreviewSession, r: @escaping EngineReply<Int64>) in s.registerTexture { r(.success($0)) } }
             let plan = try Self.plan(fps: fps, k: k, target: "preview", w: 640, h: 360)
             let data = PlanEncoder.encode(plan)
-            _ = try await p.call { (s: PreviewSession, r: @escaping EngineReply<PlanAckMsg>) in s.setPlan(data, reply: r) }
+            _ = try await p.call { (s: PreviewSession, r: @escaping EngineReply<PlanAck>) in s.setPlan(data, reply: r) }
             XCTAssertEqual(p.onQueue { $0.frameCount }, k, "\(fps)×\(k)")
             // Seek into the spacer edit (0.5 s at 48 fps, 2.0 s at 60 fps: the starts that hung).
             let t = FrameGrid(fps).timeOfFrame(from)
-            let ack = try await p.call { (s: PreviewSession, r: @escaping EngineReply<SeekAckMsg>) in s.seek(timeUs: t, exact: true, reply: r) }
+            let ack = try await p.call { (s: PreviewSession, r: @escaping EngineReply<SeekAck>) in s.seek(timeUs: t, exact: true, reply: r) }
             XCTAssertEqual(ack.displayedFrame, from, "\(fps)×\(k): seek ack")
             _ = try await p.call { (s: PreviewSession, r: @escaping EngineReply<Int64>) in s.play(loop: nil, reply: r) }
             let started = await PreviewHarness.wait(3) { p.onQueue { $0.playing } }

@@ -9,6 +9,7 @@
 import AVFoundation
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 final class QualityGovernorTests: XCTestCase {
@@ -92,7 +93,7 @@ final class QualityGovernorTests: XCTestCase {
         let r = play(g, from: 0, seconds: 2.5, missEvery: 3)
         XCTAssertEqual(r.steps, [.quarter])
         XCTAssertEqual(g.playbackStopped(), .half, "hot: back to the cap, not to full")
-        for q in [PreviewQualityMsg.full, .half, .quarter] {
+        for q in [PreviewQuality.full, .half, .quarter] {
             let p = QualityGovernor(requested: q)
             p.playbackStarted(at: 0)
             _ = play(p, from: 0, seconds: 5, missEvery: 2)
@@ -102,7 +103,7 @@ final class QualityGovernorTests: XCTestCase {
     }
 
     func testPinnedQualitiesNeverChange() {
-        for q in [PreviewQualityMsg.full, .half, .quarter] {
+        for q in [PreviewQuality.full, .half, .quarter] {
             let g = QualityGovernor(requested: q)
             g.playbackStarted(at: 0)
             XCTAssertEqual(play(g, from: 0, seconds: 10, missEvery: 2).steps, [], "\(q)")

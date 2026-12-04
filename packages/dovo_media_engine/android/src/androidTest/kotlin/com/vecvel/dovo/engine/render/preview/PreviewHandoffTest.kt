@@ -10,7 +10,7 @@
 package com.vecvel.dovo.engine.render.preview
 
 import com.vecvel.dovo.engine.render.paused.await
-import com.vecvel.dovo.render.pigeon.SeekAckMsg
+import com.vecvel.dovo.engine.render.core.SeekAck
 import com.vecvel.dovo.engine.render.support.FrameBarcode
 import com.vecvel.dovo.engine.render.harness.PerfGate
 import org.junit.Assert.assertEquals
@@ -68,7 +68,7 @@ class PreviewHandoffTest {
         harness("and10_seekack", b).use { h ->
             h.setPlan(PreviewPlans.plan(listOf(PreviewPlans.main()), rev = 1))
             h.producer.awaitFrame(0)
-            var ack: SeekAckMsg? = null
+            var ack: SeekAck? = null
             h.onPreview { h.session.seek(PreviewPlans.grid.timeOfFrame(30) + 7, true) { ack = it.getOrThrow() } }
             h.waitUntil("seek issued") { b.calls.any { it.startsWith("seek:30") } }
             h.onPreview { b.show(29) } // nearest frame first: not acked

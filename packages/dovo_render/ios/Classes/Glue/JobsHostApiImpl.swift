@@ -6,6 +6,7 @@
 // through the render-preview service (IOS-19, which registers them with the JobRegistry), so
 // `cancelJob` and `setJobPriority` reach them through the registry like every other job.
 
+import DovoMediaEngine
 import Foundation
 
 final class JobsHostApiImpl: JobsHostApi {
@@ -31,7 +32,9 @@ final class JobsHostApiImpl: JobsHostApi {
                 return try Validate.thumbnailRequest(request)
             }
         ) { [thumbnails = services.thumbnails] url, reply in
-            thumbnails.tile(requestId: requestId, request: request, mediaURL: url, priority: priority, reply: reply)
+            thumbnails.tile(
+                requestId: requestId, request: ThumbnailRequest(request), mediaURL: url, priority: ThumbPriority(priority),
+                reply: converting(reply, ThumbnailTileMsg.init))
         }
     }
 
@@ -50,7 +53,7 @@ final class JobsHostApiImpl: JobsHostApi {
                 "jobs.startJob(renderPreview)", on: queue, completion: completion,
                 validate: { try Validate.renderPreviewRequest(request, paths: context.requirePaths()) }
             ) { [renderPreviews = services.renderPreviews] valid, reply in
-                renderPreviews.start(request, plan: valid.plan, outputURL: valid.output, reply: reply)
+                renderPreviews.start(JobRequest(request), plan: valid.plan, outputURL: valid.output, reply: reply)
             }
             return
         }
@@ -58,7 +61,7 @@ final class JobsHostApiImpl: JobsHostApi {
             "jobs.startJob", on: queue, completion: completion,
             validate: { try Validate.jobRequest(request, paths: context.requirePaths()) }
         ) { [jobs = services.jobs] urls, reply in
-            jobs.start(request, mediaURL: urls.media, outputURL: urls.output, reply: reply)
+            jobs.start(JobRequest(request), mediaURL: urls.media, outputURL: urls.output, reply: reply)
         }
     }
 
@@ -76,7 +79,7 @@ final class JobsHostApiImpl: JobsHostApi {
             "jobs.setJobPriority", on: queue,
             validate: { try Validate.id(jobId, "jobId") }
         ) { [jobs = services.jobs] _ in
-            jobs.setPriority(jobId: jobId, priority: priority)
+            jobs.setPriority(jobId: jobId, priority: JobPriority(priority))
         }
     }
 
@@ -85,7 +88,7 @@ final class JobsHostApiImpl: JobsHostApi {
             "jobs.proxyStatus", on: queue, completion: completion,
             validate: { try Validate.id(fingerprint, "fingerprint") }
         ) { [proxies = services.proxies] _, reply in
-            proxies.status(fingerprint: fingerprint, reply: reply)
+            proxies.status(fingerprint: fingerprint, reply: converting(reply, ProxyStatusMsg.init))
         }
     }
 }

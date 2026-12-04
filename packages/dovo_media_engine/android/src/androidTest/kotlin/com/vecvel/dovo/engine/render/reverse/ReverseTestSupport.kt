@@ -35,8 +35,8 @@ import com.vecvel.dovo.engine.render.harness.FixtureTree
 import com.vecvel.dovo.engine.render.harness.TestFixtures
 import com.vecvel.dovo.engine.render.media.PcmDecoder
 import com.vecvel.dovo.engine.render.media.ReverseMath
-import com.vecvel.dovo.render.pigeon.EngineEventKindMsg
-import com.vecvel.dovo.render.pigeon.EngineEventMsg
+import com.vecvel.dovo.engine.render.core.EngineEventKind
+import com.vecvel.dovo.engine.render.core.EngineEvent
 import com.vecvel.dovo.engine.render.support.FrameBarcode
 import com.vecvel.dovo.engine.render.support.decode
 import org.junit.Assert.fail
@@ -62,7 +62,7 @@ class ReverseControl(override val jobId: String = "reverse-test") : JobControl {
 class ReverseEngine(name: String) {
     val ctx: EngineContext
     val paths: Paths
-    val events: MutableList<EngineEventMsg> = Collections.synchronizedList(ArrayList())
+    val events: MutableList<EngineEvent> = Collections.synchronizedList(ArrayList())
     private val sink = EngineEventSink { events.add(it) }
 
     init {
@@ -89,11 +89,11 @@ class ReverseEngine(name: String) {
     fun workLeftovers(): List<String> = paths.work.list()?.filter { it.startsWith("reverse-") }.orEmpty()
 
     /** The job's final event (done or failure). */
-    fun awaitTerminal(jobId: String, timeoutMs: Long = 300_000): EngineEventMsg {
+    fun awaitTerminal(jobId: String, timeoutMs: Long = 300_000): EngineEvent {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             synchronized(events) {
-                events.lastOrNull { it.jobId == jobId && (it.kind == EngineEventKindMsg.JOB_DONE || it.kind == EngineEventKindMsg.FAILURE) }
+                events.lastOrNull { it.jobId == jobId && (it.kind == EngineEventKind.JOB_DONE || it.kind == EngineEventKind.FAILURE) }
             }?.let { return it }
             Thread.sleep(20)
         }
@@ -103,7 +103,7 @@ class ReverseEngine(name: String) {
 
     /** The highest progress reported for [jobId]. */
     fun progress(jobId: String): Double = synchronized(events) {
-        events.filter { it.jobId == jobId && it.kind == EngineEventKindMsg.PROGRESS }.maxOfOrNull { it.progress ?: 0.0 } ?: 0.0
+        events.filter { it.jobId == jobId && it.kind == EngineEventKind.PROGRESS }.maxOfOrNull { it.progress ?: 0.0 } ?: 0.0
     }
 }
 

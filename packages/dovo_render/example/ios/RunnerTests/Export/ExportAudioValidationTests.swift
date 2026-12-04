@@ -11,6 +11,7 @@
 import AVFoundation
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 final class ExportAudioValidationTests: XCTestCase {
@@ -88,8 +89,8 @@ final class ExportAudioValidationTests: XCTestCase {
         let pipeline: ReaderWriterPipeline?
         let output: URL
         let sources: [MixAudioSource]
-        let done: JobResultMsg?
-        let failure: FailureMsg?
+        let done: JobResult?
+        let failure: EngineFailure?
     }
 
     /// Exports [data]; [corrupt] gives each attempt's injected fault (nil: the read as AVFoundation

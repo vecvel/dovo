@@ -27,8 +27,8 @@ import com.vecvel.dovo.engine.render.effects.EffectFixtures
 import com.vecvel.dovo.engine.render.media.ExactFrames
 import com.vecvel.dovo.engine.render.paused.PausedPlans
 import com.vecvel.dovo.engine.render.paused.await
-import com.vecvel.dovo.render.pigeon.DeviceTierMsg
-import com.vecvel.dovo.render.pigeon.PreviewQualityMsg
+import com.vecvel.dovo.engine.render.core.DeviceTier
+import com.vecvel.dovo.engine.render.core.PreviewQuality
 import com.vecvel.dovo.engine.render.plan.PlanTransform
 import com.vecvel.dovo.engine.render.plan.PlanWriter
 import com.vecvel.dovo.engine.render.preview.PreviewHarness
@@ -51,8 +51,8 @@ class ContingencyCloseTest {
                 ContingencyPreviewBackend.Config(liveBudget = 6, effectAssets = EffectFixtures.assets, codecSelector = ExactFrames.softwareFirst),
             )
         }).apply {
-            manager.suspendTiers = DeviceTierMsg.entries.toSet()
-            open(PreviewQualityMsg.FULL)
+            manager.suspendTiers = DeviceTier.entries.toSet()
+            open(PreviewQuality.FULL)
         }
 
     private fun backend(h: PreviewHarness) = h.session.backend as ContingencyPreviewBackend

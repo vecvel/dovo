@@ -1,28 +1,28 @@
 // OWNER: ENG-09
 //
-// Native test harness of the dovo_render plugin and the media engine's Kotlin render layer, applied
-// by ../build.gradle.kts to the plugin module `:dovo_render` once its com.android.library plugin is
-// applied. It lives in the
-// example host (not in the plugin's build.gradle.kts, which ENG-08/ENG-06 own) and only adds test
-// configuration; it never changes what the plugin ships.
+// Native test harness of Dovo's media engine (Android library `:dovo_media_engine`,
+// packages/dovo_media_engine/android), applied by ../build.gradle.kts once its com.android.library
+// plugin is applied. It lives in the example host (not in the engine's build.gradle.kts) and only
+// adds test configuration; it never changes what the library ships. dovo_render's glue tests need
+// none of it (they run on the plugin's own test dependencies).
 //
 //  * src/test (JVM): junit, the JDK's java.awt/javax.imageio classes at compile time (see
 //    extractDovoJdkDesktopClasses), plus the pure-JVM frame barcode reader from
-//    the engine layer's src/androidTest/kotlin/.../support (ENG-05) as an extra source root. The
-//    fixture roots are passed as system properties: dovo.fixtures (dovo_render/test_fixtures/media,
-//    ENG-05's FrameBarcodeTest), dovo.fixtures.engine (dovo_render/test_fixtures) and
-//    dovo.fixtures.core (dovo_video/test/core/fixtures).
+//    src/androidTest/kotlin/.../support (ENG-05) as an extra source root. The fixture roots are
+//    passed as system properties: dovo.fixtures (dovo_render/test_fixtures/media, ENG-05's
+//    FrameBarcodeTest), dovo.fixtures.engine (dovo_render/test_fixtures) and dovo.fixtures.core
+//    (dovo_video/test/core/fixtures).
 //  * src/androidTest (instrumented): AndroidJUnitRunner, androidx.test, and the same two fixture
 //    trees as assets under fixtures/engine/ and fixtures/core/ (copied into
 //    build/generated/dovoTestFixtures by syncDovoTestFixtures, so the trees never collide).
 //
-// Every addition is skipped when the plugin's own build already declares it, so ENG-08 may move
-// any of it into the plugin's build.gradle.kts later without a duplicate source root.
+// Every addition is skipped when the module's own build already declares it, so the engine's
+// build.gradle.kts may take any of it over later without a duplicate source root. Paths are
+// relative to this host (rootDir = packages/dovo_render/example/android).
 
-def engineFixtures = file("${projectDir}/../test_fixtures")
-def coreFixtures = file("${projectDir}/../../dovo_video/test/core/fixtures")
-def engineLayer = file("${projectDir}/../../dovo_media_engine/android/src")
-def barcodeSupport = file("${engineLayer}/androidTest/kotlin/com/vecvel/dovo/engine/render/support")
+def engineFixtures = file("${rootDir}/../../test_fixtures")
+def coreFixtures = file("${rootDir}/../../../dovo_video/test/core/fixtures")
+def barcodeSupport = file("${projectDir}/src/androidTest/kotlin/com/vecvel/dovo/engine/render/support")
 def generatedAssets = layout.buildDirectory.dir("generated/dovoTestFixtures").get().asFile
 
 def syncFixtures = tasks.register("syncDovoTestFixtures", Sync) {
@@ -47,10 +47,9 @@ androidComponents {
         }
         def test = android.sourceSets.getByName("test")
         addSrcDir(test.java, file("${projectDir}/src/test/kotlin"))
-        addSrcDir(test.java, file("${engineLayer}/test/kotlin"))
         addSrcDir(test.java, barcodeSupport)
         def androidTest = android.sourceSets.getByName("androidTest")
-        addSrcDir(androidTest.java, file("${engineLayer}/androidTest/kotlin"))
+        addSrcDir(androidTest.java, file("${projectDir}/src/androidTest/kotlin"))
         addSrcDir(androidTest.assets, generatedAssets)
     }
 }
@@ -108,7 +107,7 @@ def extractJdkDesktop = tasks.register("extractDovoJdkDesktopClasses") {
     }
 }
 
-// Duplicates of what the plugin's build declares are harmless (Gradle dedupes them).
+// Duplicates of what the engine's build declares are harmless (Gradle dedupes them).
 dependencies {
     testCompileOnly files(jdkDesktopJar) { builtBy(extractJdkDesktop) }
     testImplementation "junit:junit:4.13.2"

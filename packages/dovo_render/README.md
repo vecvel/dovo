@@ -16,13 +16,15 @@ of `dovo_media_engine` (ENGINE_TODO §7.2 step 7): `lib/bridge.dart` and `lib/sr
 `EngineEventRouter` (one event stream, demultiplexed by session and job id with the ARCH §12.6
 rate limits), the mobile services and `error_mapper.dart` (every channel error becomes an
 `EngineFailure`). Only the app root and the plugin's example host import the bridge
-(architecture rules 4 and 7). The native side: `ios/Classes/Glue/` (`DovoRenderPlugin`, the host
-API implementations, the generated `EngineApi.g.swift`) and
+(architecture rules 4 and 7). The native side is a thin adapter: `ios/Classes/Glue/`
+(`DovoRenderPlugin`, the host API implementations, the generated `EngineApi.g.swift`, the
+conversions between the messages and the engine's values in `EngineMessages.swift`, and Flutter's
+side of the engine's seams in `FlutterHost.swift`) and
 `android/src/main/kotlin/com/vecvel/dovo/render/` (`DovoRenderPlugin`, `glue/`, `pigeon/`). The
-render layer they drive lives in `packages/dovo_media_engine/apple/Render/` and
-`packages/dovo_media_engine/android/src/*/kotlin/com/vecvel/dovo/engine/render/`; it still builds
-in this plugin's module (the SwiftPM sources under `ios/dovo_render/Sources/` link to it, Gradle
-adds it as source sets) because it speaks the Pigeon messages and Flutter's texture types.
+render layer they drive is media engine code with its own plain values and no Flutter types:
+`packages/dovo_media_engine/apple/Render/` (built in the `DovoMediaEngine` Swift package and pod)
+and `packages/dovo_media_engine/android/src/*/kotlin/com/vecvel/dovo/engine/render/` (the
+`:dovo_media_engine` Gradle module).
 
 The Pigeon surface is `pigeons/engine_api.dart` (pigeon ^29.0.0, callback-style `@asyncCallback`
 host methods). The generated Dart (`lib/src/bridge/pigeon/engine_api.g.dart`), Swift and Kotlin

@@ -9,6 +9,7 @@
 import AVFoundation
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 enum RenderPreviewFixtures {
@@ -218,7 +219,7 @@ final class RenderPreviewHarness {
     }
 
     /// Runs [job] synchronously on the calling thread.
-    func run(_ job: RenderPreviewJob) throws -> JobResultMsg {
+    func run(_ job: RenderPreviewJob) throws -> JobResult {
         try job.run(JobControl(jobId: "test"))
     }
 

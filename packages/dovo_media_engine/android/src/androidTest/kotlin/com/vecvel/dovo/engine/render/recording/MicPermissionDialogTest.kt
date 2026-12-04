@@ -25,7 +25,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
-import com.vecvel.dovo.render.pigeon.MicPermissionMsg
+import com.vecvel.dovo.engine.render.core.MicPermission
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -54,22 +54,22 @@ class MicPermissionDialogTest {
         recorder.requestPermissions = { p, cb -> relay.request(p, cb) }
         val device = UiDevice.getInstance(instrumentation)
         try {
-            assertEquals(MicPermissionMsg.UNDETERMINED, awaitResult<MicPermissionMsg> { recorder.permission(it) }.getOrThrow())
+            assertEquals(MicPermission.UNDETERMINED, awaitResult<MicPermission> { recorder.permission(it) }.getOrThrow())
 
             val first = requestAndDeny(recorder, device, permanent = false)
-            assertEquals(MicPermissionMsg.DENIED, first)
-            assertEquals(MicPermissionMsg.DENIED, awaitResult<MicPermissionMsg> { recorder.permission(it) }.getOrThrow())
+            assertEquals(MicPermission.DENIED, first)
+            assertEquals(MicPermission.DENIED, awaitResult<MicPermission> { recorder.permission(it) }.getOrThrow())
 
             val second = requestAndDeny(recorder, device, permanent = true)
-            assertEquals(MicPermissionMsg.PERMANENTLY_DENIED, second)
-            assertEquals(MicPermissionMsg.PERMANENTLY_DENIED, awaitResult<MicPermissionMsg> { recorder.permission(it) }.getOrThrow())
+            assertEquals(MicPermission.PERMANENTLY_DENIED, second)
+            assertEquals(MicPermission.PERMANENTLY_DENIED, awaitResult<MicPermission> { recorder.permission(it) }.getOrThrow())
 
             // The system no longer prompts: the answer comes straight back.
-            val third = awaitOnMain<MicPermissionMsg>(10_000) { recorder.requestPermission(it) }.getOrThrow()
-            assertEquals(MicPermissionMsg.PERMANENTLY_DENIED, third)
+            val third = awaitOnMain<MicPermission>(10_000) { recorder.requestPermission(it) }.getOrThrow()
+            assertEquals(MicPermission.PERMANENTLY_DENIED, third)
 
             instrumentation.uiAutomation.grantRuntimePermission(app.packageName, Manifest.permission.RECORD_AUDIO)
-            assertEquals(MicPermissionMsg.GRANTED, awaitResult<MicPermissionMsg> { recorder.permission(it) }.getOrThrow())
+            assertEquals(MicPermission.GRANTED, awaitResult<MicPermission> { recorder.permission(it) }.getOrThrow())
             Log.i("DovoRecorderTest", "AND-13 real dialog on API ${Build.VERSION.SDK_INT}: denied, permanentlyDenied, granted")
         } finally {
             relay.finish()
@@ -77,8 +77,8 @@ class MicPermissionDialogTest {
         }
     }
 
-    private fun requestAndDeny(recorder: VoiceRecorder, device: UiDevice, permanent: Boolean): MicPermissionMsg {
-        var answer: Result<MicPermissionMsg>? = null
+    private fun requestAndDeny(recorder: VoiceRecorder, device: UiDevice, permanent: Boolean): MicPermission {
+        var answer: Result<MicPermission>? = null
         instrumentation.runOnMainSync { recorder.requestPermission { answer = it } }
         // API 29 offers "Deny & don't ask again" on the second request; API 30+ "Don't allow".
         val patterns = if (permanent && Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {

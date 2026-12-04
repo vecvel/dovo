@@ -11,7 +11,7 @@
 // RAM comes from a model table when the model is known (the simulator reports the Mac's memory,
 // so its SIMULATOR_MODEL_IDENTIFIER is looked up as well), otherwise from
 // `ProcessInfo.physicalMemory` rounded up to the nominal size (devices report a little less than
-// their nominal RAM). Pure values: `Capabilities` turns a profile into `CapabilitiesMsg`, and tests
+// their nominal RAM). Pure values: `Capabilities` turns a profile into `EngineCapabilities`, and tests
 // inject profiles.
 
 import Foundation
@@ -49,10 +49,10 @@ struct DeviceProfile: Equatable {
     // MARK: Tier (D-40)
 
     /// The device tier of this profile.
-    var tier: DeviceTierMsg { DeviceProfile.tier(ramGB: nominalRamGB, chipGeneration: chipGeneration) }
+    var tier: DeviceTier { DeviceProfile.tier(ramGB: nominalRamGB, chipGeneration: chipGeneration) }
 
     /// The tier table of ARCH §12.5.
-    static func tier(ramGB: Int, chipGeneration: Int?) -> DeviceTierMsg {
+    static func tier(ramGB: Int, chipGeneration: Int?) -> DeviceTier {
         if ramGB < 3 { return .minimal }
         if ramGB >= 8 { return .high }
         if ramGB >= 6, let chip = chipGeneration, chip >= 15 { return .high }

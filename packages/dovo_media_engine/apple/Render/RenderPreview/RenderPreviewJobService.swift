@@ -1,7 +1,7 @@
 // OWNER: IOS-19
 //
 // The render-preview job service (ARCH D-45, §12.3; the D-33 placeholder of INT-06). The glue
-// (JobsHostApiImpl, `startJob` with `JobKindMsg.renderPreview`) has already checked the payload and
+// (JobsHostApiImpl, `startJob` with `JobKind.renderPreview`) has already checked the payload and
 // that `outputURL` lies inside `<cache>/dovo/editor/renders/`; this service decodes the range
 // plan (`planInvalid` for an invalid or non-preview plan), builds a RenderPreviewJob and queues it
 // on IOS-05's JobRegistry with the request's priority (the Dart side defaults to `background`), so
@@ -30,7 +30,7 @@ final class RenderPreviewJobService: RenderPreviewStarting {
         return Int(Capabilities.TierLimits.of(profile.tier).maxPreviewLongSide)
     }
 
-    func start(_ request: JobRequestMsg, plan: Data, outputURL: URL, reply: @escaping EngineReply<String>) {
+    func start(_ request: JobRequest, plan: Data, outputURL: URL, reply: @escaping EngineReply<String>) {
         do {
             let paths = try context.requirePaths()
             let range = try RenderPreviewJob.decode(plan)

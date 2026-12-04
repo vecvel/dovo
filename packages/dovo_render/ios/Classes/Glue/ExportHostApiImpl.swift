@@ -6,6 +6,7 @@
 // INT-07: `start` carries optional localized notification texts; iOS shows no export notification,
 // so they are only validated (bounded text) and otherwise ignored.
 
+import DovoMediaEngine
 import Flutter
 import Foundation
 
@@ -31,7 +32,7 @@ final class ExportHostApiImpl: ExportHostApi {
                 return try Validate.plan(plan, "plan")
             }
         ) { [exports = services.exports] bytes, reply in
-            exports.preflight(plan: bytes, settings: settings, reply: reply)
+            exports.preflight(plan: bytes, settings: EncodeSettings(settings), reply: converting(reply, ExportPreflightMsg.init))
         }
     }
 
@@ -52,8 +53,8 @@ final class ExportHostApiImpl: ExportHostApi {
             }
         ) { [exports = services.exports] value, reply in
             exports.start(
-                plan: value.0, settings: settings, outputURL: value.1, title: title, whenDetached: whenDetached,
-                reply: reply)
+                plan: value.0, settings: EncodeSettings(settings), outputURL: value.1, title: title,
+                whenDetached: DetachedHandoff(whenDetached), reply: reply)
         }
     }
 
@@ -77,7 +78,7 @@ final class ExportHostApiImpl: ExportHostApi {
 
     func activeJobs(completion: @escaping (Result<[ExportJobRecordMsg], Error>) -> Void) {
         GlueDispatch.hop("export.activeJobs", on: queue, completion: completion) { [exports = services.exports] reply in
-            exports.activeJobs(reply: reply)
+            exports.activeJobs(reply: converting(reply) { $0.map(ExportJobRecordMsg.init) })
         }
     }
 

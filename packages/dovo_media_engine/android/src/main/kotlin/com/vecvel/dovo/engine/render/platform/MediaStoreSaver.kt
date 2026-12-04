@@ -27,8 +27,8 @@ import com.vecvel.dovo.engine.render.core.EngineContext
 import com.vecvel.dovo.engine.render.core.EngineErrors
 import com.vecvel.dovo.engine.render.core.fail
 import com.vecvel.dovo.engine.render.core.succeed
-import com.vecvel.dovo.render.pigeon.FileHandoffOutcomeMsg
-import com.vecvel.dovo.render.pigeon.FileHandoffResultMsg
+import com.vecvel.dovo.engine.render.core.FileHandoffOutcome
+import com.vecvel.dovo.engine.render.core.FileHandoffResult
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileNotFoundException
@@ -38,10 +38,10 @@ import java.io.IOException
 /** Gallery insert through MediaStore with IS_PENDING (ARCH §14.3; AND-12). Called on dovo-io. */
 class MediaStoreSaver(private val ctx: EngineContext) {
     /** Inserts the video at [path] (inside the engine roots) into Movies/Dovo. */
-    fun saveToPhotos(path: String, done: Completion<FileHandoffResultMsg>) {
+    fun saveToPhotos(path: String, done: Completion<FileHandoffResult>) {
         try {
             val uri = insert(File(path))
-            done.succeed(FileHandoffResultMsg(FileHandoffOutcomeMsg.DONE, uri.toString()))
+            done.succeed(FileHandoffResult(FileHandoffOutcome.DONE, uri.toString()))
         } catch (t: Throwable) {
             done.fail(EngineErrors.from(t))
         }

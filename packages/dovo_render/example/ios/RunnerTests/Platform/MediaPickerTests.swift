@@ -9,11 +9,11 @@
 // Manual (no UI automation of the system pickers): picking an HEVC clip from Photos on a device
 // returns the original file (QA-00 import scenario).
 
-import Flutter
 import PhotosUI
 import UniformTypeIdentifiers
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 final class MediaPickerTests: XCTestCase {
@@ -27,8 +27,8 @@ final class MediaPickerTests: XCTestCase {
         fixture.remove()
     }
 
-    private func request(_ source: MediaPickSourceMsg, _ kinds: [MediaPickKindMsg], multiple: Bool = true) -> MediaPickRequestMsg {
-        MediaPickRequestMsg(source: source, kinds: kinds, multiple: multiple)
+    private func request(_ source: MediaPickSource, _ kinds: [MediaPickKind], multiple: Bool = true) -> MediaPickRequest {
+        MediaPickRequest(source: source, kinds: kinds, multiple: multiple)
     }
 
     // MARK: Photos
@@ -52,7 +52,7 @@ final class MediaPickerTests: XCTestCase {
         let provider = try XCTUnwrap(NSItemProvider(contentsOf: source))
         provider.suggestedName = "IMG_0042"
         let done = expectation(description: "loaded")
-        var result: Result<[PickedMediaMsg], Error>?
+        var result: Result<[PickedMedia], Error>?
         ItemProviderImport.load([provider], kinds: [.video, .image], into: fixture.paths.workPicks, origin: .photos) {
             result = $0
             done.fulfill()
@@ -86,7 +86,7 @@ final class MediaPickerTests: XCTestCase {
         let unsupported = try XCTUnwrap(NSItemProvider(contentsOf: text))
         let video = try XCTUnwrap(NSItemProvider(contentsOf: try ProbeFixtures.url("frame_counter_720p24.mp4")))
         let done = expectation(description: "loaded")
-        var items: [PickedMediaMsg] = []
+        var items: [PickedMedia] = []
         ItemProviderImport.load([image, unsupported, video], kinds: [.video, .image], into: fixture.paths.workPicks, origin: .photos) {
             items = (try? $0.get()) ?? []
             done.fulfill()
@@ -105,7 +105,7 @@ final class MediaPickerTests: XCTestCase {
             try writePatternFile(url, size: 16)
             return try XCTUnwrap(NSItemProvider(contentsOf: url))
         }
-        let all: Set<MediaPickKindMsg> = [.video, .audio, .image, .lut, .subtitle]
+        let all: Set<MediaPickKind> = [.video, .audio, .image, .lut, .subtitle]
         XCTAssertEqual(ItemProviderImport.classify(try provider("a.mov"), kinds: all)?.kind, .video)
         XCTAssertEqual(ItemProviderImport.classify(try provider("a.m4a"), kinds: all)?.kind, .audio)
         XCTAssertEqual(ItemProviderImport.classify(try provider("a.png"), kinds: all)?.kind, .image)
@@ -159,13 +159,13 @@ final class MediaPickerTests: XCTestCase {
             XCTAssertFalse(item.isTemporaryCopy)
             XCTAssertEqual(item.sizeBytes, 64)
             let bookmark = try XCTUnwrap(item.bookmark)
-            let resolved = try MediaAccess(context: fixture.context).resolve(bookmark.data)
+            let resolved = try MediaAccess(context: fixture.context).resolve(bookmark)
             XCTAssertEqual(resolved.url.lastPathComponent, item.displayName)
         }
     }
 
     func testPickWithoutPresenterFails() throws {
-        let context = EngineContext(messenger: FakeMessenger(), textures: nil, presentingViewController: { nil })
+        let context = EngineContext(textures: nil, presentingViewController: { nil })
         try context.configure(cacheRoot: fixture.roots.cache.path, supportRoot: fixture.roots.support.path)
         let picker = MediaPicker(context: context)
         let error = awaitFailure(self) { picker.pick(request(.files, [.video]), reply: $0) }

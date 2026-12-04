@@ -8,6 +8,7 @@
 import AVFoundation
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 private final class FakeBackgroundTasks: BackgroundTaskSystem {

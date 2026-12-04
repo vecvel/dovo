@@ -110,11 +110,11 @@ final class JobControl {
 
 /// The work of one job. Blocking: `run` executes on a registry worker thread.
 protocol MediaJobBody: AnyObject {
-    var kind: JobKindMsg { get }
+    var kind: JobKind { get }
     /// Jobs with the same non-nil key never run at the same time (proxies of one media).
     var exclusiveKey: String? { get }
     /// Runs or resumes the job. Throws `EngineError.cancelled` / `JobControl.paused` when stopped.
-    func run(_ control: JobControl) throws -> JobResultMsg
+    func run(_ control: JobControl) throws -> JobResult
     /// Deletes partial outputs and work files (after a cancel or a failure).
     func cleanUp()
 }
@@ -130,12 +130,12 @@ final class JobRegistry: JobScheduling {
     }
 
     /// Builds the body of a request (injectable for tests).
-    typealias BodyFactory = (_ request: JobRequestMsg, _ mediaURL: URL, _ outputURL: URL?, _ paths: Paths) throws -> MediaJobBody
+    typealias BodyFactory = (_ request: JobRequest, _ mediaURL: URL, _ outputURL: URL?, _ paths: Paths) throws -> MediaJobBody
 
     private final class Entry {
         let id: String
         let body: MediaJobBody
-        var priority: JobPriorityMsg
+        var priority: JobPriority
         let seq: Int
         var state: State = .queued
         var control: JobControl?
@@ -147,7 +147,7 @@ final class JobRegistry: JobScheduling {
         var lastProgressSent: TimeInterval = 0
         var pendingProgress: Double?
 
-        init(id: String, body: MediaJobBody, priority: JobPriorityMsg, seq: Int) {
+        init(id: String, body: MediaJobBody, priority: JobPriority, seq: Int) {
             self.id = id
             self.body = body
             self.priority = priority
@@ -215,7 +215,7 @@ final class JobRegistry: JobScheduling {
     }
 
     /// Jobs at a time per tier (ARCH §15).
-    static func concurrency(for tier: DeviceTierMsg) -> Int {
+    static func concurrency(for tier: DeviceTier) -> Int {
         switch tier {
         case .minimal, .low: return 1
         case .mid, .high: return 2
@@ -223,7 +223,7 @@ final class JobRegistry: JobScheduling {
     }
 
     /// The production bodies of every job kind.
-    static func defaultBody(_ request: JobRequestMsg, mediaURL: URL, outputURL: URL?, paths: Paths) throws -> MediaJobBody {
+    static func defaultBody(_ request: JobRequest, mediaURL: URL, outputURL: URL?, paths: Paths) throws -> MediaJobBody {
         switch request.kind {
         case .waveform:
             return WaveformJobBody(url: mediaURL, fingerprint: request.media.fingerprint,
@@ -257,7 +257,7 @@ final class JobRegistry: JobScheduling {
 
     // MARK: JobScheduling
 
-    func start(_ request: JobRequestMsg, mediaURL: URL, outputURL: URL?, reply: @escaping EngineReply<String>) {
+    func start(_ request: JobRequest, mediaURL: URL, outputURL: URL?, reply: @escaping EngineReply<String>) {
         do {
             let paths = try context.requirePaths()
             let body = try makeBody(request, mediaURL, outputURL, paths)
@@ -270,7 +270,7 @@ final class JobRegistry: JobScheduling {
 
     /// Queues [body] and returns its job id (tests and the glue).
     @discardableResult
-    func enqueue(_ body: MediaJobBody, priority: JobPriorityMsg) -> String {
+    func enqueue(_ body: MediaJobBody, priority: JobPriority) -> String {
         let id = UUID().uuidString.lowercased()
         DiskCache.beginActivity()
         stateQueue.sync {
@@ -300,7 +300,7 @@ final class JobRegistry: JobScheduling {
         }
     }
 
-    func setPriority(jobId: String, priority: JobPriorityMsg) {
+    func setPriority(jobId: String, priority: JobPriority) {
         stateQueue.async { [self] in
             guard let entry = entries[jobId], entry.priority != priority else { return }
             entry.priority = priority
@@ -331,7 +331,7 @@ final class JobRegistry: JobScheduling {
 
     // MARK: Scheduling (stateQueue)
 
-    private static func rank(_ priority: JobPriorityMsg) -> Int {
+    private static func rank(_ priority: JobPriority) -> Int {
         switch priority {
         case .interactive: return 0
         case .normal: return 1
@@ -400,7 +400,7 @@ final class JobRegistry: JobScheduling {
             ProxyRegistry.mark(fingerprint: proxy.fingerprint, .running)
         }
         workers.async { [self] in
-            let outcome: Result<JobResultMsg, Error>
+            let outcome: Result<JobResult, Error>
             do {
                 outcome = .success(try entry.body.run(control))
             } catch {
@@ -410,7 +410,7 @@ final class JobRegistry: JobScheduling {
         }
     }
 
-    private func completed(_ entry: Entry, control: JobControl, outcome: Result<JobResultMsg, Error>) {
+    private func completed(_ entry: Entry, control: JobControl, outcome: Result<JobResult, Error>) {
         interruption.unregister(jobId: entry.id)
         entry.control = nil
         entry.handle = nil
@@ -505,7 +505,7 @@ final class JobRegistry: JobScheduling {
         }
     }
 
-    private func finish(_ entry: Entry, result: JobResultMsg) {
+    private func finish(_ entry: Entry, result: JobResult) {
         if result.kind == .proxy, let proxy = entry.body as? ProxyJob {
             ProxyRegistry.mark(fingerprint: proxy.fingerprint, nil)
         }
@@ -544,7 +544,7 @@ private final class RegistryJobHandle: InterruptibleJob {
 
 /// Waveform peaks (IOS-04 WaveformService, cached in waves/). Restarts after a pause.
 final class WaveformJobBody: MediaJobBody {
-    let kind = JobKindMsg.waveform
+    let kind = JobKind.waveform
     private let url: URL
     private let fingerprint: String
     private let audioStream: Int
@@ -559,12 +559,12 @@ final class WaveformJobBody: MediaJobBody {
 
     var exclusiveKey: String? { "waveform-\(fingerprint)-\(audioStream)" }
 
-    func run(_ control: JobControl) throws -> JobResultMsg {
+    func run(_ control: JobControl) throws -> JobResult {
         do {
             let peaks = try WaveformService.peaks(
                 url: url, fingerprint: fingerprint, audioStream: audioStream, store: DiskCache.stores(for: paths).waves,
                 cancellation: control.cancellation, progress: control.progress)
-            return JobResultMsg(kind: .waveform, peaks: peaks)
+            return JobResult(kind: .waveform, peaks: peaks)
         } catch {
             try control.check()
             throw error
@@ -576,7 +576,7 @@ final class WaveformJobBody: MediaJobBody {
 
 /// 16 kHz speech audio (IOS-04 SpeechAudioExtractor); the extractor deletes its partial output.
 final class SpeechAudioJobBody: MediaJobBody {
-    let kind = JobKindMsg.speechAudio
+    let kind = JobKind.speechAudio
     private let url: URL
     private let startUs: Int64
     private let endUs: Int64
@@ -591,13 +591,13 @@ final class SpeechAudioJobBody: MediaJobBody {
         self.output = output
     }
 
-    func run(_ control: JobControl) throws -> JobResultMsg {
+    func run(_ control: JobControl) throws -> JobResult {
         do {
             try FileManager.default.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
             let result = try SpeechAudioExtractor.extract(
                 url: url, startUs: startUs, endUs: endUs, audioStream: audioStream, output: output,
                 cancellation: control.cancellation, progress: control.progress)
-            return JobResultMsg(kind: .speechAudio, speech: result.message)
+            return JobResult(kind: .speechAudio, speech: result.message)
         } catch {
             try control.check()
             throw error

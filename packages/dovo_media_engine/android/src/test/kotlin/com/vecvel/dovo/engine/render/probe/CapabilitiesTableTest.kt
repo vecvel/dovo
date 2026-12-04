@@ -9,8 +9,8 @@ import com.vecvel.dovo.engine.render.core.Capabilities
 import com.vecvel.dovo.engine.render.core.CodecInventory
 import com.vecvel.dovo.engine.render.core.GlInfo
 import com.vecvel.dovo.engine.render.core.Tiers
-import com.vecvel.dovo.render.pigeon.BackgroundExportKindMsg
-import com.vecvel.dovo.render.pigeon.DeviceTierMsg
+import com.vecvel.dovo.engine.render.core.BackgroundExportKind
+import com.vecvel.dovo.engine.render.core.DeviceTier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -62,7 +62,7 @@ class CapabilitiesTableTest {
         val caps = Capabilities.compute(Devices.snapshot(api = 29, gb = 2))
         assertTrue(caps.supported)
         assertNull(caps.unsupportedReason)
-        assertEquals(DeviceTierMsg.MINIMAL, caps.tier)
+        assertEquals(DeviceTier.MINIMAL, caps.tier)
     }
 
     // ---- tiers ----
@@ -85,20 +85,20 @@ class CapabilitiesTableTest {
 
     @Test
     fun tierTable() {
-        assertEquals(DeviceTierMsg.MINIMAL, Devices.snapshot(gb = 2).tier)
-        assertEquals(DeviceTierMsg.LOW, Devices.snapshot(gb = 3).tier)
-        assertEquals(DeviceTierMsg.LOW, Devices.snapshot(gb = 4).tier)
-        assertEquals(DeviceTierMsg.MID, Devices.snapshot(gb = 6).tier)
-        assertEquals(DeviceTierMsg.HIGH, Devices.snapshot(gb = 8).tier)
-        assertEquals(DeviceTierMsg.HIGH, Devices.snapshot(gb = 12).tier)
+        assertEquals(DeviceTier.MINIMAL, Devices.snapshot(gb = 2).tier)
+        assertEquals(DeviceTier.LOW, Devices.snapshot(gb = 3).tier)
+        assertEquals(DeviceTier.LOW, Devices.snapshot(gb = 4).tier)
+        assertEquals(DeviceTier.MID, Devices.snapshot(gb = 6).tier)
+        assertEquals(DeviceTier.HIGH, Devices.snapshot(gb = 8).tier)
+        assertEquals(DeviceTier.HIGH, Devices.snapshot(gb = 12).tier)
         // Android Go devices are minimal whatever their RAM (D-40).
-        assertEquals(DeviceTierMsg.MINIMAL, Devices.snapshot(gb = 4, lowRam = true).tier)
+        assertEquals(DeviceTier.MINIMAL, Devices.snapshot(gb = 4, lowRam = true).tier)
     }
 
     @Test
     fun minimalTier() {
         val caps = Capabilities.compute(Devices.snapshot(gb = 2))
-        assertEquals(DeviceTierMsg.MINIMAL, caps.tier)
+        assertEquals(DeviceTier.MINIMAL, caps.tier)
         assertTrue(caps.lowMemoryDevice)
         assertTrue(caps.proxiesRecommended)
         assertTrue(caps.h264Encode)
@@ -115,7 +115,7 @@ class CapabilitiesTableTest {
     @Test
     fun lowTier() {
         val caps = Capabilities.compute(Devices.snapshot(gb = 4))
-        assertEquals(DeviceTierMsg.LOW, caps.tier)
+        assertEquals(DeviceTier.LOW, caps.tier)
         assertFalse(caps.lowMemoryDevice)
         assertFalse(caps.proxiesRecommended)
         assertTrue(caps.hevcEncode)
@@ -129,7 +129,7 @@ class CapabilitiesTableTest {
     @Test
     fun midTier() {
         val caps = Capabilities.compute(Devices.snapshot(gb = 6))
-        assertEquals(DeviceTierMsg.MID, caps.tier)
+        assertEquals(DeviceTier.MID, caps.tier)
         assertEquals(2560L to 1440L, caps.maxExportWidth to caps.maxExportHeight)
         assertEquals(mapOf(1080L to 60L, 1440L to 30L), caps.maxFpsByHeight)
         assertEquals(4L, caps.maxConcurrentVideoLayers)
@@ -140,7 +140,7 @@ class CapabilitiesTableTest {
     @Test
     fun highTier() {
         val caps = Capabilities.compute(Devices.snapshot(gb = 8))
-        assertEquals(DeviceTierMsg.HIGH, caps.tier)
+        assertEquals(DeviceTier.HIGH, caps.tier)
         assertEquals(3840L to 2160L, caps.maxExportWidth to caps.maxExportHeight)
         assertEquals(mapOf(1440L to 60L, 2160L to 60L), caps.maxFpsByHeight)
         assertEquals(6L, caps.maxConcurrentVideoLayers)
@@ -221,7 +221,7 @@ class CapabilitiesTableTest {
         assertTrue(caps.supported)
         assertEquals(8192L, caps.maxTextureSize)
         assertFalse(caps.movContainer)
-        assertEquals(BackgroundExportKindMsg.FOREGROUND_SERVICE, caps.backgroundKind)
+        assertEquals(BackgroundExportKind.FOREGROUND_SERVICE, caps.backgroundKind)
         assertTrue(caps.backgroundGpu)
         assertTrue(caps.voiceRecording)
         assertTrue(caps.holdFrame)

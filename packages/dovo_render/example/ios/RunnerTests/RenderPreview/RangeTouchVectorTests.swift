@@ -15,6 +15,7 @@
 
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 final class RangeTouchVectorTests: XCTestCase {

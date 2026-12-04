@@ -22,18 +22,18 @@ final class Compatibility: CompatibilityChecking {
     /// Timeout of the AVFoundation loads (the whole answer must fit in 300 ms).
     static let loadTimeout: TimeInterval = 0.25
 
-    func compatibility(of url: URL, reply: @escaping EngineReply<CompatibilityMsg>) {
+    func compatibility(of url: URL, reply: @escaping EngineReply<MediaCompatibility>) {
         Compatibility.check(url, reply: reply)
     }
 
-    static func notEditable(_ code: String, _ message: String) -> CompatibilityMsg {
-        CompatibilityMsg(editable: false, code: code, message: message)
+    static func notEditable(_ code: String, _ message: String) -> MediaCompatibility {
+        MediaCompatibility(editable: false, code: code, message: message)
     }
 
-    static let editable = CompatibilityMsg(editable: true)
+    static let editable = MediaCompatibility(editable: true)
 
     /// Answers [reply] exactly once within about [loadTimeout] + a few ms.
-    static func check(_ url: URL, reply: @escaping EngineReply<CompatibilityMsg>) {
+    static func check(_ url: URL, reply: @escaping EngineReply<MediaCompatibility>) {
         guard FileManager.default.fileExists(atPath: url.path) else {
             reply(.success(notEditable(ProbeIssue.notFound, "file not found")))
             return

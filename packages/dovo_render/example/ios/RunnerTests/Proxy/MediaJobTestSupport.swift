@@ -7,6 +7,7 @@
 import AVFoundation
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 enum MediaJobTestSupport {
@@ -22,7 +23,7 @@ enum MediaJobTestSupport {
 
     /// An engine context on [roots] with DiskCache initialised.
     static func context(_ roots: TempRoots, events: EventHub = EventHub()) throws -> EngineContext {
-        let context = EngineContext(messenger: FakeMessenger(), textures: nil, events: events, presentingViewController: { nil })
+        let context = EngineContext(textures: nil, events: events, presentingViewController: { nil })
         try context.configure(cacheRoot: roots.cache.path, supportRoot: roots.support.path)
         DiskCache(context: context).engineDidInitialize(paths: try context.requirePaths())
         return context
@@ -180,14 +181,14 @@ enum MediaJobTestSupport {
 /// Records job events delivered by an EventHub (main thread).
 final class JobEventRecorder {
     let hub: EventHub
-    private(set) var events: [EngineEventMsg] = []
+    private(set) var events: [EngineEvent] = []
     private(set) var progressTimes: [String: [TimeInterval]] = [:]
     private var waiters: [(String, XCTestExpectation)] = []
 
     init() {
         hub = EventHub()
-        hub.onListen(withArguments: nil, sink: PigeonEventSink<EngineEventMsg> { [weak self] value in
-            guard let self = self, let event = value as? EngineEventMsg else { return }
+        hub.listen { [weak self] event in
+            guard let self = self else { return }
             self.events.append(event)
             if let id = event.jobId {
                 if event.progress != nil { self.progressTimes[id, default: []].append(ProcessInfo.processInfo.systemUptime) }
@@ -196,11 +197,11 @@ final class JobEventRecorder {
                     self.waiters.removeAll { $0.0 == id }
                 }
             }
-        })
+        }
     }
 
-    func done(_ jobId: String) -> JobResultMsg? { events.first { $0.jobId == jobId && $0.jobDone != nil }?.jobDone }
-    func failure(_ jobId: String) -> FailureMsg? { events.first { $0.jobId == jobId && $0.failure != nil }?.failure }
+    func done(_ jobId: String) -> JobResult? { events.first { $0.jobId == jobId && $0.jobDone != nil }?.jobDone }
+    func failure(_ jobId: String) -> EngineFailure? { events.first { $0.jobId == jobId && $0.failure != nil }?.failure }
     func ended(_ jobId: String) -> Bool { done(jobId) != nil || failure(jobId) != nil }
 
     /// Waits on the main run loop until [jobId] ends.

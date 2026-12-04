@@ -10,6 +10,7 @@
 import AVFoundation
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 final class ExportConformanceTests: XCTestCase {
@@ -24,7 +25,7 @@ final class ExportConformanceTests: XCTestCase {
         harness = nil
     }
 
-    private func assertDone(_ id: String, file: StaticString = #filePath, line: UInt = #line) throws -> ExportResultMsg {
+    private func assertDone(_ id: String, file: StaticString = #filePath, line: UInt = #line) throws -> ExportResult {
         if let failure = harness.recorder.failure(id) {
             XCTFail("export failed: \(failure.code) \(failure.message)", file: file, line: line)
         }

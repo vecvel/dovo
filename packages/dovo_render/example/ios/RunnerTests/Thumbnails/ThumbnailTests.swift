@@ -8,19 +8,19 @@
 // Deferred (no device available, D-43): miss <= 400 ms on the low-tier device (QA-04 records it);
 // the simulator miss time is printed.
 
-import Flutter
 import ImageIO
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 enum ThumbTestSupport {
     static func request(
         fingerprint: String = "fc1080", uri: String, intervalMs: Int64, tileIndex: Int64, heightPx: Int64,
         framesPerTile: Int64 = 8
-    ) -> ThumbnailRequestMsg {
-        ThumbnailRequestMsg(
-            media: ResolvedMediaMsg(uri: uri, fingerprint: fingerprint, isProxy: false), intervalMs: intervalMs,
+    ) -> ThumbnailRequest {
+        ThumbnailRequest(
+            media: ResolvedMedia(uri: uri, fingerprint: fingerprint, isProxy: false), intervalMs: intervalMs,
             tileIndex: tileIndex, heightPx: heightPx, framesPerTile: framesPerTile, proxy: false)
     }
 
@@ -31,18 +31,18 @@ enum ThumbTestSupport {
 
     /// An engine context whose roots are [roots] (DiskCache initialised).
     static func context(_ roots: TempRoots) throws -> EngineContext {
-        let context = EngineContext(messenger: FakeMessenger(), textures: nil)
+        let context = EngineContext(textures: nil)
         try context.configure(cacheRoot: roots.cache.path, supportRoot: roots.support.path)
         DiskCache(context: context).engineDidInitialize(paths: try context.requirePaths())
         return context
     }
 
     static func tile(
-        _ service: ThumbnailService, id: String, _ request: ThumbnailRequestMsg, url: URL,
-        priority: ThumbPriorityMsg = .visible, test: XCTestCase
-    ) throws -> (ThumbnailTileMsg, TimeInterval) {
+        _ service: ThumbnailService, id: String, _ request: ThumbnailRequest, url: URL,
+        priority: ThumbPriority = .visible, test: XCTestCase
+    ) throws -> (ThumbnailTile, TimeInterval) {
         let done = test.expectation(description: "tile \(id)")
-        var result: Result<ThumbnailTileMsg, Error>?
+        var result: Result<ThumbnailTile, Error>?
         let started = Date()
         var elapsed: TimeInterval = 0
         service.tile(requestId: id, request: request, mediaURL: url, priority: priority) {
@@ -62,7 +62,7 @@ final class ThumbnailTests: XCTestCase {
         let tile = try ThumbnailService.render(url: url, request: request, isCancelled: { false })
         XCTAssertEqual(tile.frames, 8)
         XCTAssertEqual(tile.frameWidthPx, 480)
-        let image = try ThumbTestSupport.decodeJPEG(tile.encoded.data)
+        let image = try ThumbTestSupport.decodeJPEG(tile.encoded)
         XCTAssertEqual(image.width, 480 * 8)
         XCTAssertEqual(image.height, 270)
         for k in 0..<8 {
@@ -92,7 +92,7 @@ final class ThumbnailTests: XCTestCase {
             url: rotated, request: ThumbTestSupport.request(uri: rotated.path, intervalMs: 250, tileIndex: 0, heightPx: 128),
             isCancelled: { false })
         XCTAssertEqual(tile.frameWidthPx, 72, "720x1280 display at 128 px high")
-        let image = try ThumbTestSupport.decodeJPEG(tile.encoded.data)
+        let image = try ThumbTestSupport.decodeJPEG(tile.encoded)
         XCTAssertEqual(image.width, 72 * Int(tile.frames))
 
         let still = try ProbeFixtures.url("still_4k.jpg")
@@ -129,7 +129,7 @@ final class ThumbnailTests: XCTestCase {
         defer { roots.remove() }
         let service = ThumbnailService(context: try ThumbTestSupport.context(roots))
         let url = try ProbeFixtures.url("frame_counter_1080p30.mp4")
-        var outcomes: [String: Result<ThumbnailTileMsg, Error>] = [:]
+        var outcomes: [String: Result<ThumbnailTile, Error>] = [:]
         let lock = NSLock()
         var peak = 0
         let all = expectation(description: "all replies")
@@ -189,7 +189,7 @@ final class ThumbnailTests: XCTestCase {
         done.expectedFulfillmentCount = 10
         var order: [String] = []
         let lock = NSLock()
-        func submit(_ id: String, _ tile: Int64, _ priority: ThumbPriorityMsg) {
+        func submit(_ id: String, _ tile: Int64, _ priority: ThumbPriority) {
             let request = ThumbTestSupport.request(fingerprint: "prio", uri: url.path, intervalMs: 100, tileIndex: tile, heightPx: 270)
             service.tile(requestId: id, request: request, mediaURL: url, priority: priority) { _ in
                 lock.lock()
@@ -234,8 +234,8 @@ final class DiskCacheTests: XCTestCase {
         XCTAssertEqual(CacheStore.fileName("abc-1.x"), "abc-1.x")
         XCTAssertEqual(CacheStore.fileName("a/b").count, 32)
         XCTAssertEqual(ThumbnailService.decodeCached(ThumbnailService.encodeCached(
-            ThumbnailTileMsg(encoded: FlutterStandardTypedData(bytes: Data([1, 2, 3])), frames: 8, frameWidthPx: 160))),
-            ThumbnailTileMsg(encoded: FlutterStandardTypedData(bytes: Data([1, 2, 3])), frames: 8, frameWidthPx: 160))
+            ThumbnailTile(encoded: Data([1, 2, 3]), frames: 8, frameWidthPx: 160))),
+            ThumbnailTile(encoded: Data([1, 2, 3]), frames: 8, frameWidthPx: 160))
     }
 
     func testClearIsRefusedWhileActive() throws {

@@ -18,7 +18,6 @@
 // Errors never carry paths (EngineError scrubs; messages name only the operation).
 
 import CryptoKit
-import Flutter
 import Foundation
 
 /// Refcounted `startAccessingSecurityScopedResource` per standardized path.
@@ -95,17 +94,17 @@ final class MediaAccess: MediaAccessing {
         reply(Result { try createBookmark(fileURL) })
     }
 
-    func resolveBookmark(_ bookmark: Data, reply: @escaping EngineReply<ResolvedBookmarkMsg>) {
+    func resolveBookmark(_ bookmark: Data, reply: @escaping EngineReply<ResolvedBookmark>) {
         reply(Result {
             let resolved = try resolve(bookmark)
-            var refreshed: FlutterStandardTypedData?
+            var refreshed: Data?
             if resolved.stale {
                 // Recreate while access is held; a failure keeps the stale (still usable) bookmark.
                 if let data = try? scopes.with(resolved.url, { try MediaAccess.bookmarkData(resolved.url) }) {
-                    refreshed = FlutterStandardTypedData(bytes: data)
+                    refreshed = data
                 }
             }
-            return ResolvedBookmarkMsg(uri: resolved.url.absoluteString, stale: resolved.stale, refreshedBookmark: refreshed)
+            return ResolvedBookmark(uri: resolved.url.absoluteString, stale: resolved.stale, refreshedBookmark: refreshed)
         })
     }
 
@@ -164,7 +163,7 @@ final class MediaAccess: MediaAccessing {
 
     // MARK: Stat and hash
 
-    func stat(_ media: MediaRefMsg, fileURL: URL, reply: @escaping EngineReply<MediaStatMsg?>) {
+    func stat(_ media: MediaRef, fileURL: URL, reply: @escaping EngineReply<MediaStat?>) {
         reply(Result {
             let url: URL
             do {
@@ -176,7 +175,7 @@ final class MediaAccess: MediaAccessing {
         })
     }
 
-    func quickHash(_ media: MediaRefMsg, fileURL: URL, reply: @escaping EngineReply<String>) {
+    func quickHash(_ media: MediaRef, fileURL: URL, reply: @escaping EngineReply<String>) {
         reply(Result {
             let url = try target(media, fileURL)
             return try scopes.with(url) { try MediaAccess.quickHash(of: url) }
@@ -184,19 +183,19 @@ final class MediaAccess: MediaAccessing {
     }
 
     /// The URL to read: the resolved bookmark when there is one, else [fileURL].
-    private func target(_ media: MediaRefMsg, _ fileURL: URL) throws -> URL {
+    private func target(_ media: MediaRef, _ fileURL: URL) throws -> URL {
         guard let bookmark = media.bookmark else { return fileURL }
-        return try resolve(bookmark.data).url
+        return try resolve(bookmark).url
     }
 
     /// Size and modification time of [url]; nil when it does not exist.
-    static func stat(_ url: URL) throws -> MediaStatMsg? {
+    static func stat(_ url: URL) throws -> MediaStat? {
         do {
             let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
             if let type = attributes[.type] as? FileAttributeType, type == .typeDirectory { return nil }
             let size = (attributes[.size] as? NSNumber)?.int64Value ?? 0
             let modified = (attributes[.modificationDate] as? Date).map { Int64(($0.timeIntervalSince1970 * 1000).rounded()) }
-            return MediaStatMsg(sizeBytes: size, modifiedMs: modified)
+            return MediaStat(sizeBytes: size, modifiedMs: modified)
         } catch {
             let mapped = EngineError.from(error)
             if mapped.code == .mediaOffline { return nil }

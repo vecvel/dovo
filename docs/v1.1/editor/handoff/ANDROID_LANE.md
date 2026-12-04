@@ -57,11 +57,11 @@ The laptop builds the Android half of the editor's native engine inside the `dov
 Statuses: **DONE** means finished and on `origin/editor-wip`. **MAC (pending)** means the Mac still has to land it on `editor-wip`. **WINDOWS** means this lane.
 
 Verification keys:
-- **GRADLE**: the example host builds the plugin (`flutter build apk` inside `android_unit.sh`).
-- **JVM**: `:dovo_render:testDebugUnitTest`.
-- **EMU**: `:dovo_render:connectedDebugAndroidTest` on the API 35 emulator. Run the ticket's test package first, then the full `android_emulator.sh`.
+- **GRADLE**: the example host builds the plugin and the engine module `:dovo_media_engine` (`flutter build apk` inside `android_unit.sh`).
+- **JVM**: `:dovo_media_engine:testDebugUnitTest` (the render layer) and `:dovo_render:testDebugUnitTest` (the glue).
+- **EMU**: `:dovo_media_engine:connectedDebugAndroidTest` on the API 35 emulator. Run the ticket's test package first, then the full `android_emulator.sh`.
 - **IT**: an example `integration_test/` run on the emulator.
-- **LINT**: `:dovo_render:lintDebug`.
+- **LINT**: `:dovo_media_engine:lintDebug` and `:dovo_render:lintDebug`.
 - **NDK**: the whisper native build plus `check_native_libs.sh` on an AAB.
 
 Commands are in §9.
@@ -674,10 +674,10 @@ git switch editor-android && git merge --no-edit origin/editor-wip
 DOVO_ANDROID_APK_MODE=debug bash scripts/ci/editor/android_unit.sh   # APK build + all JVM tests
 bash scripts/ci/editor/android_emulator.sh                            # all instrumented tests + engine smoke test
 cd packages/dovo_render/example/android
-./gradlew :dovo_render:testDebugUnitTest --tests 'com.vecvel.dovo.engine.render.thumbs.*'
-./gradlew :dovo_render:connectedDebugAndroidTest \
+./gradlew :dovo_media_engine:testDebugUnitTest --tests 'com.vecvel.dovo.engine.render.thumbs.*'
+./gradlew :dovo_media_engine:connectedDebugAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.package=com.vecvel.dovo.engine.render.thumbs
-./gradlew :dovo_render:lintDebug
+./gradlew :dovo_media_engine:lintDebug :dovo_render:lintDebug
 cd -
 
 # AND-10 integration test (serial from `adb devices`)
