@@ -191,7 +191,7 @@ fn fdct_quantise(input: &mut Input) {
             0 => input.u8(),
             // Checkerboards of the extremes give the largest coefficients.
             1 => {
-                if (i / stride + i % stride) % 2 == 0 {
+                if (i / stride + i % stride).is_multiple_of(2) {
                     0
                 } else {
                     255
