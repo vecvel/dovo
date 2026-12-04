@@ -25,14 +25,6 @@ const consentCallSite = 'packages/dovo_video/lib/src/editor/flows/captions/model
 /// The file declaring `UserConsent.accepted` (its constructor declaration is not a call).
 const consentDeclaration = 'packages/dovo_ai/lib/src/transcription/contracts/consent.dart';
 
-/// `dovo_features` libraries dovo_video may import (ARCH §4.2 rule 7).
-const featureEntryPoints = {
-  'package:dovo_features/chrome.dart',
-  'package:dovo_features/storage.dart',
-  // The MKV / WebM rewrap port the editor's import takes (NATIVE_ENGINE.md, foundation).
-  'package:dovo_features/media_rewrap.dart',
-};
-
 /// The `dovo_*` packages dovo_video depends on (BUILD_PLAN UX-01; 1.2.0: AI_STUDIO_PLAN
 /// §3.1 rule 12, added by AIS-01).
 /// The shared screen-test checks: a dev dependency, imported only outside lib/.
@@ -43,14 +35,14 @@ const allowedDovoDependencies = {
   'dovo_ui_kit',
   'dovo_data',
   'dovo_platform',
-  'dovo_features',
   // 1.2.0 (AIS-01): the AI layer.
   'dovo_ai',
 };
 
-/// Packages dovo_video must never depend on or import: the engine plugin (rule 7) and the router
-/// (screens take navigation callbacks).
-const forbiddenPackages = {'dovo_editor_engine', 'go_router'};
+/// Packages dovo_video must never depend on or import: the engine plugin (rule 7), the app shell
+/// above it (ENGINE_TODO §7.2; its chrome, storage contract and rewrap port moved to the shared
+/// packages) and the router (screens take navigation callbacks).
+const forbiddenPackages = {'dovo_editor_engine', 'dovo_features', 'go_router'};
 
 /// One rule violation.
 class Violation {
@@ -98,9 +90,7 @@ List<Violation> importViolations(String path, String source) {
     final pkg = packageOf(uri);
     if (pkg == null) continue;
     if (forbiddenPackages.contains(pkg)) {
-      out.add(Violation('7', path, 'imports `$uri`: dovo_video never uses $pkg (engine API only, no router)'));
-    } else if (pkg == 'dovo_features' && !featureEntryPoints.contains(uri)) {
-      out.add(Violation('7', path, 'imports `$uri`: use ${featureEntryPoints.join(', ')}'));
+      out.add(Violation('7', path, 'imports `$uri`: dovo_video never uses $pkg (engine API only, no app shell, no router)'));
     } else if (pkg == testSupportPackage && !path.contains('/lib/')) {
       continue;
     } else if (pkg.startsWith('dovo_') && pkg != 'dovo_video' && !allowedDovoDependencies.contains(pkg)) {

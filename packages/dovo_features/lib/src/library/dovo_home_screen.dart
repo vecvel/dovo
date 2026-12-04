@@ -28,6 +28,7 @@ import 'package:dovo_data/domain.dart';
 import 'package:dovo_library/core.dart' show LibraryStorageUsage;
 import 'package:dovo_library/core.dart' as lib show LibraryFolder;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:dovo_platform/dovo_platform.dart';
 
 import '../controllers/providers.dart';
 import '../flags.dart';
@@ -58,7 +59,6 @@ import 'home/home_media_card.dart';
 import 'home/home_video_playlists.dart';
 import 'home/home_projects.dart';
 import 'home/home_tab_host.dart';
-import 'home/leading_space_trim.dart';
 import 'home/home_tab_strip.dart';
 import 'home/home_tabs.dart';
 import 'import/import_providers.dart';

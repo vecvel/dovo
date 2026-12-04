@@ -3,8 +3,7 @@
 import 'package:dovo_documents/viewers.dart' show SavedSignaturesSettingsSection, SignatureStore;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../library/library_widgets.dart' show DovoFrameScrollView, DovoLibraryFrame, DovoLibraryTopBar, dovoInnerTopInset;
+import 'package:dovo_platform/dovo_platform.dart';
 
 /// Opens Edit › Document › Saved signatures on [store] (add, rename, delete).
 Future<void> openEditHubSavedSignatures(BuildContext context, SignatureStore store) =>

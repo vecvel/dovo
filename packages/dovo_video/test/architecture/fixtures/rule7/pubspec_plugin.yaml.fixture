@@ -6,6 +6,8 @@ dependencies:
     path: ../dovo_editor_engine
   dovo_render:
     path: ../dovo_render
+  dovo_features:
+    path: ../dovo_features
 dev_dependencies:
   go_router: ^14.0.0
 dependency_overrides:

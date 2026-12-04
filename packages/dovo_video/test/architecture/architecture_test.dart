@@ -5,7 +5,7 @@
 // * ARCH §4.2 rule 8: `UserConsent.accepted(` only in flows/captions/model_consent_view.dart, checked
 //   over every lib/ tree of the repo.
 // * ARCH §4.2 rule 7: the manifest and every Dart file of the package use the engine API only (never
-//   the plugin), no router, and dovo_features only through chrome/storage/media_rewrap.dart.
+//   the plugin), no router, and never the app shell dovo_features.
 // Each rule is proven to fire by the fixtures in fixtures/ (see its README.md).
 
 import 'dart:io';
@@ -26,7 +26,7 @@ final _fixtures = <String, (List<Violation> Function(String path, String source)
   'consent/comment_and_string.dart.fixture': (consentViolations, '$_package/lib/src/editor/flows/captions/language_picker.dart', 0),
   'rule7/imports_forbidden.dart.fixture': (importViolations, '$_package/lib/src/x.dart', 7),
   'rule7/imports_allowed.dart.fixture': (importViolations, '$_package/lib/src/x.dart', 0),
-  'rule7/pubspec_plugin.yaml.fixture': (pubspecViolations, '$_package/pubspec.yaml', 3),
+  'rule7/pubspec_plugin.yaml.fixture': (pubspecViolations, '$_package/pubspec.yaml', 4),
 };
 
 void main() {
@@ -82,7 +82,7 @@ void main() {
   });
 
   group('ARCH §4.2 rule 7: dependencies of dovo_video', () {
-    test('pubspec: engine API only, no router, only the planned dovo packages', () {
+    test('pubspec: engine API only, no app shell, no router, only the planned dovo packages', () {
       final violations = pubspecViolations('$_package/pubspec.yaml', read('$_package/pubspec.yaml'));
       expect(violations, isEmpty, reason: describe(violations));
     });
@@ -98,7 +98,7 @@ void main() {
       expect(sections['dependency_overrides'], isEmpty);
     });
 
-    test('every Dart file imports dovo_features only through its entry points and never the plugin', () {
+    test('no Dart file imports the app shell dovo_features, the plugin or the router', () {
       final files = [
         ...dartFilesUnder(root, '$_package/lib'),
         ...dartFilesUnder(root, '$_package/test'),

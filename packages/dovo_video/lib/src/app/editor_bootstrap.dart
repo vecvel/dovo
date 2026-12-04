@@ -53,7 +53,7 @@ import 'package:dovo_data/files.dart';
 import 'package:dovo_video/core/render_cache.dart' show RenderCacheIndex;
 import 'package:dovo_video/core/store.dart';
 import 'package:dovo_render/dovo_render.dart';
-import 'package:dovo_features/storage.dart' show StorageContributor, storageContributorsProvider;
+import 'package:dovo_data/data.dart' show StorageContributor;
 import 'package:dovo_render/plan.dart';
 
 import '../editor/state/default_plan_compiler.dart';
@@ -252,7 +252,7 @@ abstract final class EditorBootstrap {
   /// engine): no storage contributors and no runtime. The root providers stay unconfigured; the
   /// router never reaches the editor screens (D-17).
   static List<Override> unavailable() => [
-        storageContributorsProvider.overrideWithValue(const <StorageContributor>[]),
+        editorStorageContributorsProvider.overrideWithValue(const <StorageContributor>[]),
         editorRuntimeProvider.overrideWithValue(null),
       ];
 
@@ -435,7 +435,7 @@ abstract final class EditorBootstrap {
       if (caps != null) editorCapabilitiesProvider.overrideWith((ref) async => caps),
       ...richSubtitleOverrides(runtime, fs: fs ?? runtime.fs), // EXTENDED: S5-W
       if (includeStorageContributors)
-        storageContributorsProvider.overrideWithValue(
+        editorStorageContributorsProvider.overrideWithValue(
           onOpenProjects == null
               ? const <StorageContributor>[]
               : EditorStorageContributor.all(

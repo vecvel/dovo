@@ -1,0 +1,4 @@
+name: dovo_ui_kit
+dependencies:
+  flutter:
+    sdk: flutter

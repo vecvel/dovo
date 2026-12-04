@@ -20,7 +20,6 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_video/core/store.dart' show LibraryFont, normalizeFontDisplayName;
-import 'package:dovo_features/chrome.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../app/strings/fonts_strings.dart';

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:dovo_data/domain.dart';
 
 import '../../library/library_widgets.dart';
 import 'media_data_usage.dart';

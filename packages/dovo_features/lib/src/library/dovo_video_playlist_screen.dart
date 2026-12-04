@@ -7,6 +7,7 @@ import 'package:dovo_data/data.dart';
 import 'package:dovo_data/domain.dart';
 import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:dovo_platform/dovo_platform.dart';
 
 import '../controllers/providers.dart';
 import '../links/link_open.dart' show openAnyLink;
