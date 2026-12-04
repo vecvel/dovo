@@ -95,13 +95,6 @@ packages:
       relative: true
     source: path
     version: "1.0.0"
-  dovo_documents:
-    dependency: transitive
-    description:
-      path: "../../dovo_documents"
-      relative: true
-    source: path
-    version: "1.2.0"
   dovo_editor_engine:
     dependency: "direct main"
     description:
@@ -109,27 +102,6 @@ packages:
       relative: true
     source: path
     version: "1.1.0"
-  dovo_features:
-    dependency: transitive
-    description:
-      path: "../../dovo_features"
-      relative: true
-    source: path
-    version: "1.0.0"
-  dovo_library:
-    dependency: transitive
-    description:
-      path: "../../dovo_library"
-      relative: true
-    source: path
-    version: "1.2.0"
-  dovo_photo:
-    dependency: transitive
-    description:
-      path: "../../dovo_photo"
-      relative: true
-    source: path
-    version: "1.2.0"
   dovo_platform:
     dependency: transitive
     description:
@@ -137,13 +109,6 @@ packages:
       relative: true
     source: path
     version: "1.0.0"
-  dovo_playback:
-    dependency: transitive
-    description:
-      path: "../../dovo_playback"
-      relative: true
-    source: path
-    version: "1.2.0"
   dovo_render:
     dependency: "direct main"
     description:

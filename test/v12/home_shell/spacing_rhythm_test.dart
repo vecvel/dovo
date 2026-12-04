@@ -5,7 +5,6 @@
 import 'package:dovo_features/src/library/home/home_grid.dart' show homeCardGridGap;
 import 'package:dovo_features/src/library/home/home_media_card.dart' show homeMediaCardGap;
 import 'package:dovo_features/src/library/home/home_tab_host.dart' show homeTabTopInset;
-import 'package:dovo_features/src/library/library_widgets.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

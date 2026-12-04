@@ -12,6 +12,7 @@ import 'package:go_router/go_router.dart';
 import 'package:dovo/app.dart';
 import 'package:dovo/router/app_router.dart';
 import 'package:dovo/wiring/projects_wiring.dart' show homeProjectsOverrides;
+import 'package:dovo/wiring/storage_wiring.dart' show storageContributorOverrides;
 import 'package:dovo_data/files.dart' show StoreRoots;
 import 'package:dovo_video/editor.dart';
 import 'package:dovo_video/core/store.dart' show EmptyProjectSpec;
@@ -44,8 +45,10 @@ Future<_App> _pumpApp(WidgetTester tester, {required TargetPlatform platform, re
     listenToLifecycle: false,
     onOpenProjects: openProjects,
   );
-  // The Home's and the Edit hub's project cards read the editor's store, as main.dart wires them.
-  final container = ProviderContainer(overrides: [...env.overrides, ...editor, if (flag) ...homeProjectsOverrides()]);
+  // The Home's and the Edit hub's project cards read the editor's store, and Settings › Storage
+  // lists its rows, as main.dart wires them.
+  final container = ProviderContainer(
+      overrides: [...env.overrides, ...editor, ...storageContributorOverrides(), if (flag) ...homeProjectsOverrides()]);
   await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const DovoApp()));
   await pumpFrames(tester);
   return _App(tester, env, container, engine);

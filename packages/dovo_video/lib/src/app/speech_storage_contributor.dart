@@ -9,14 +9,14 @@
 // project-derived text and are not deleted here; they age out on their own.
 //
 // The models live under `<support>/dovo/speech`, outside the app's cache folders, so the row owns
-// no cache paths. The router (INT-04) lists it in `storageContributorsProvider` on iOS/Android when
-// Auto captions are available.
+// no cache paths. The router (INT-04) lists it in `editorStorageContributorsProvider` on
+// iOS/Android when Auto captions are available.
 
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoIcons;
-import 'package:dovo_features/storage.dart';
+import 'package:dovo_data/data.dart' show StorageClearAction, StorageClearOutcome, StorageContributor, StorageContributorUsage, StorageGroup;
 import 'package:dovo_ai/transcription.dart';
 import 'package:dovo_video/captions.dart';
 

@@ -16,7 +16,7 @@ Kotlin alike), and the test runs every rule against each tree and expects exactl
 | `r20_library_dart_io_outside_allowed` | 20 (×1) | `dart:io` in `lib/src/core/model/` (the `desktop/` and `inbox/` files in the same tree pass) |
 | `r21_plugin_depends_on_dovo_and_sockets` | 21 (×4) | the PDF plugin folder of `dovo_documents` importing `dovo_library`, and `URLSession` (Swift), `HttpURLConnection` (Kotlin), `Socket.connect` (Dart) in shipped code |
 | `r21_face_tracking_downloads_model` | 21 (×1) | a model URL in face tracking code |
-| `r22_documents_depends_on_features_and_search` | 22 (×5), X (×2) | `dovo_ai`, library search and `go_router` imports in the documents viewers, and `dovo_features` and `dovo_video` imports in their tests (the video editor in a documents test is rule X's too) |
+| `r22_documents_depends_on_features_and_search` | 22 (×5), X (×2), S | `dovo_ai`, library search and `go_router` imports in the documents viewers, and `dovo_features` and `dovo_video` imports in their tests (the video editor in a documents test is rule X's too, `dovo_features` in one is rule S's) |
 | `r23_features_imports_ai_and_pdf` | 23 (×2) | `dovo_features` importing the PDF plugin (`dovo_documents/pdf.dart`) and `dovo_ai_ui` (its viewers import passes) |
 | `r24_search_depends_on_flutter` | 24 (×2) | `dovo_documents` and `package:flutter` imports in the search folder (its library core import passes) |
 | `r25_render_pure_folders_import_io_and_flutter` | 25 (×3) | `dart:io` under `dovo_render`'s `lib/src/photo/`, and Flutter and the Flutter barrel under `lib/src/plan/` (the preview folder's Flutter imports and a test's `dart:io` pass) |

@@ -377,10 +377,11 @@ void main() {
       await rig.env.library.setPendingLinkSave(id, {'url': url, 'title': 'night.mp4', 'dest': dest});
       await rig.env.library.setPendingLinkSave('lnk_gone', {'url': 'https://example.com/gone.mp4', 'title': 'gone.mp4', 'dest': '${rig.staging.path}/none.mp4'});
       rig.controller; // created: picks up the pending saves
-      for (var i = 0; i < 100 && rig.store.reader.allEntries().isEmpty; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-      }
-      for (var i = 0; i < 100 && rig.env.library.pendingLinkSaves().isNotEmpty; i++) {
+      // A time limit, not a try count: the import does real file I/O, which a loaded parallel run
+      // can stretch past a couple of seconds.
+      final wait = Stopwatch()..start();
+      while ((rig.store.reader.allEntries().isEmpty || rig.env.library.pendingLinkSaves().isNotEmpty) &&
+          wait.elapsed < const Duration(seconds: 10)) {
         await Future<void>.delayed(const Duration(milliseconds: 20));
       }
       expect(rig.store.reader.allEntries().single.displayName, 'night.mp4');

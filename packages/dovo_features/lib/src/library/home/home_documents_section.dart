@@ -10,7 +10,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../filters/entry_widgets.dart';
 import '../filters/filter_providers.dart';
 import '../filters/library_filters.dart';
-import '../library_widgets.dart';
 import 'home_tabs.dart';
 
 /// The Documents section of the Overview.

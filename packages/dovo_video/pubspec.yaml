@@ -7,8 +7,8 @@
 # dovo_render's plan). Screens take navigation callbacks from the app router, so there is no
 # go_router dependency.
 #
-# A media package: shared packages and the engine side only; dovo_features only through
-# package:dovo_features/{chrome,storage,media_rewrap}.dart, never the engine plugin (rules 7 and X).
+# A media package: shared packages and the engine side only; never the app shell dovo_features nor
+# the engine plugin (rules 7, X and S).
 # The core folder stays pure Dart (rule 2): no Flutter, dovo_data's history and files barrels and
 # dovo_render's pure barrels only (test/architecture/dependency_rules_test.dart at the repo root).
 name: dovo_video
@@ -37,8 +37,6 @@ dependencies:
     path: ../dovo_data
   dovo_render:
     path: ../dovo_render
-  dovo_features:
-    path: ../dovo_features
   dovo_platform:
     path: ../dovo_platform
   dovo_ui_kit:

@@ -20,7 +20,6 @@ export 'src/library/import/device_import.dart';
 export 'src/library/import/import_pickers.dart';
 export 'src/library/import/import_providers.dart';
 export 'src/library/import/incoming_intents.dart';
-export 'src/library/library_widgets.dart' show DovoLibraryFrameScope;
 export 'src/library/organise/organise_providers.dart';
 export 'src/library/organise/organise_widgets.dart';
 export 'src/library/photos/photo_viewer_launch.dart';

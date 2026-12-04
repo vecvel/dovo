@@ -11,6 +11,7 @@
 // the formatting is unit tested. Location is never shown or read here (§9.4). Nothing is logged
 // (rule 30).
 
+import 'package:dovo_data/domain.dart' show formatDataSize;
 import 'package:dovo_library/core.dart';
 import 'package:dovo_library/native.dart';
 import 'package:flutter/foundation.dart';

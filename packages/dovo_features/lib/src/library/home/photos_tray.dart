@@ -25,7 +25,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_library/core.dart';
 
-import '../library_widgets.dart';
 import '../photos/photos_tab_providers.dart';
 import '../photos/photos_tab_widgets.dart' show photoCellLabel;
 import '../sources/desktop_photos_source.dart';
