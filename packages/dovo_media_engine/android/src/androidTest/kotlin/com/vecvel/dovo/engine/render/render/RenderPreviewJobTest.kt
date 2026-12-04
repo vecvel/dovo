@@ -17,8 +17,8 @@ import com.vecvel.dovo.engine.render.core.JobRegistry
 import com.vecvel.dovo.engine.render.core.ThermalLevels
 import com.vecvel.dovo.engine.render.fallback.FallbackPlans
 import com.vecvel.dovo.engine.render.freeze.FreezeEngine
-import com.vecvel.dovo.render.pigeon.EngineEventKindMsg
-import com.vecvel.dovo.render.pigeon.JobPriorityMsg
+import com.vecvel.dovo.engine.render.core.EngineEventKind
+import com.vecvel.dovo.engine.render.core.JobPriority
 import com.vecvel.dovo.engine.render.plan.PlanAsset
 import com.vecvel.dovo.engine.render.plan.PlanAssetKind
 import com.vecvel.dovo.engine.render.plan.PlanTarget
@@ -59,7 +59,7 @@ class RenderPreviewJobTest {
 
     /** Whether job [id] reported progress above [min] (the muxer may create its file late). */
     private fun progressed(r: RenderRig, id: String, min: Double = 0.05): Boolean =
-        r.events(id).any { it.kind == EngineEventKindMsg.PROGRESS && (it.progress ?: 0.0) > min }
+        r.events(id).any { it.kind == EngineEventKind.PROGRESS && (it.progress ?: 0.0) > min }
 
     private fun startCode(r: RenderRig, plan: RenderPlan, out: File): String? = try {
         r.start(plan, out)
@@ -92,11 +92,11 @@ class RenderPreviewJobTest {
         val id = r.start(plan, out)
         val end = r.engine.awaitTerminal(id, 300_000)
         val secs = (System.nanoTime() - t0) / 1e9
-        assertEquals("${end.failure?.code}", EngineEventKindMsg.JOB_DONE, end.kind)
-        val progress = r.events(id).filter { it.kind == EngineEventKindMsg.PROGRESS }.map { it.progress!! }
+        assertEquals("${end.failure?.code}", EngineEventKind.JOB_DONE, end.kind)
+        val progress = r.events(id).filter { it.kind == EngineEventKind.PROGRESS }.map { it.progress!! }
         val asset = end.jobDone!!.asset!!
         log18("render job (emulator): ${progress.size} progress events in %.1f s (%s), asset %d bytes, %d µs".format(secs, progress.map { "%.2f".format(it) }, asset.sizeBytes, asset.durationUs))
-        assertEquals(com.vecvel.dovo.render.pigeon.JobKindMsg.RENDER_PREVIEW, end.jobDone!!.kind)
+        assertEquals(com.vecvel.dovo.engine.render.core.JobKind.RENDER_PREVIEW, end.jobDone!!.kind)
         assertEquals(out.absolutePath, asset.path)
         assertEquals(out.length(), asset.sizeBytes)
         assertEquals("the range's duration", plan.durUs, asset.durationUs)
@@ -120,7 +120,7 @@ class RenderPreviewJobTest {
         val end = r.engine.awaitTerminal(id, 60_000)
         Thread.sleep(1_500)
         log18("cancel (emulator): part file existed ($partBytes bytes); after cancel part=${part.exists()} output=${out.exists()}")
-        assertEquals(EngineEventKindMsg.FAILURE, end.kind)
+        assertEquals(EngineEventKind.FAILURE, end.kind)
         assertEquals("cancelled", end.failure!!.code)
         assertFalse("no part file after cancel", part.exists())
         assertFalse("no output after cancel", out.exists())
@@ -134,7 +134,7 @@ class RenderPreviewJobTest {
         val out = r.output("paused")
         val part = RenderPreviewSpecs.partFile(out)
         // A running render is stopped by an export, its part file deleted, and it waits.
-        val id = r.start(longRange(), out, JobPriorityMsg.NORMAL)
+        val id = r.start(longRange(), out, JobPriority.NORMAL)
         waitFor("the render runs") { progressed(r, id) }
         jobs.setExportActive("ex_and18", true)
         waitFor("the render is re-queued") { jobs.state(id) == JobRegistry.State.QUEUED }
@@ -153,8 +153,8 @@ class RenderPreviewJobTest {
         val end2 = r.engine.awaitTerminal(id2, 300_000)
         log18("export pre-emption (emulator): render restarted $restarts time(s) after the export; outcomes ${end.kind} / ${end2.kind}")
         assertEquals(1, restarts)
-        assertEquals("${end.failure?.code}", EngineEventKindMsg.JOB_DONE, end.kind)
-        assertEquals("${end2.failure?.code}", EngineEventKindMsg.JOB_DONE, end2.kind)
+        assertEquals("${end.failure?.code}", EngineEventKind.JOB_DONE, end.kind)
+        assertEquals("${end2.failure?.code}", EngineEventKind.JOB_DONE, end2.kind)
         assertTrue(out.exists() && out2.exists())
     }
 
@@ -191,7 +191,7 @@ class RenderPreviewJobTest {
         heat.set(ThermalLevels.STATUS_MODERATE)
         val end = r.engine.awaitTerminal(id, 300_000)
         log18("thermal pause (emulator): $log")
-        assertEquals("${end.failure?.code}", EngineEventKindMsg.JOB_DONE, end.kind)
+        assertEquals("${end.failure?.code}", EngineEventKind.JOB_DONE, end.kind)
         assertEquals(listOf("start 0", "pause", "start 1"), log.take(3))
         assertNotNull(log.firstOrNull { it.startsWith("done") })
         assertTrue(out.exists())

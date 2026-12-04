@@ -220,7 +220,7 @@ class _NewProjectSheetState extends ConsumerState<NewProjectSheet> {
       _notice = null;
     });
     try {
-      final picker = ref.read(editorEngineProvider).picker;
+      final picker = ref.read(renderEngineProvider).picker;
       final picked = await picker.pick(MediaPickRequest(source: source, kinds: newProjectPickKinds));
       if (!mounted) return;
       setState(() {

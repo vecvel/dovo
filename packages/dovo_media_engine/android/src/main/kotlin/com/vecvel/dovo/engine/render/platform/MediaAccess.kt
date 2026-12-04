@@ -37,8 +37,8 @@ import com.vecvel.dovo.engine.render.core.EngineException
 import com.vecvel.dovo.engine.render.core.fail
 import com.vecvel.dovo.engine.render.core.succeed
 import com.vecvel.dovo.engine.render.media.MediaSources
-import com.vecvel.dovo.render.pigeon.MediaRefMsg
-import com.vecvel.dovo.render.pigeon.MediaStatMsg
+import com.vecvel.dovo.engine.render.core.MediaRef
+import com.vecvel.dovo.engine.render.core.MediaStat
 import java.io.FileInputStream
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -77,10 +77,10 @@ class MediaAccess(private val ctx: EngineContext) {
     fun remainingGrantBudget(done: Completion<Long>) = run(done) { remainingBudget().toLong() }
 
     /** Size and modification time; null when missing, `permissionDenied` when access was lost. */
-    fun stat(media: MediaRefMsg, done: Completion<MediaStatMsg?>) = run(done) { statOf(media.uri) }
+    fun stat(media: MediaRef, done: Completion<MediaStat?>) = run(done) { statOf(media.uri) }
 
     /** quickHash of the media (the fingerprint of ARCH §9). */
-    fun quickHash(media: MediaRefMsg, done: Completion<String>) = run(done) { hashOf(media.uri) }
+    fun quickHash(media: MediaRef, done: Completion<String>) = run(done) { hashOf(media.uri) }
 
     // ---- implementation (synchronous; also used by tests) ----
 
@@ -89,12 +89,12 @@ class MediaAccess(private val ctx: EngineContext) {
 
     internal fun remainingBudget(): Int = (grantLimit - resolver.persistedUriPermissions.size).coerceAtLeast(0)
 
-    internal fun statOf(uri: String): MediaStatMsg? {
+    internal fun statOf(uri: String): MediaStat? {
         val file = MediaSources.localFile(uri)
         if (file != null) {
             if (!file.exists()) return null
             if (!file.canRead()) throw EngineException(EngineErrorCode.permissionDenied, "file not readable")
-            return MediaStatMsg(sizeBytes = file.length(), modifiedMs = file.lastModified().takeIf { it > 0 })
+            return MediaStat(sizeBytes = file.length(), modifiedMs = file.lastModified().takeIf { it > 0 })
         }
         val parsed = Uri.parse(uri)
         var size: Long? = null
@@ -121,7 +121,7 @@ class MediaAccess(private val ctx: EngineContext) {
                 return null
             }
         }
-        return MediaStatMsg(sizeBytes = size!!, modifiedMs = modified)
+        return MediaStat(sizeBytes = size!!, modifiedMs = modified)
     }
 
     internal fun hashOf(uri: String): String {

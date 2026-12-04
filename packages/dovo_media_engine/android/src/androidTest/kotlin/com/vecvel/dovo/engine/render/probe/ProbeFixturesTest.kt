@@ -20,9 +20,9 @@ import com.vecvel.dovo.engine.render.core.ToneMappingSupport
 import com.vecvel.dovo.engine.render.harness.FixtureTree
 import com.vecvel.dovo.engine.render.harness.TestFixtures
 import com.vecvel.dovo.engine.render.media.Probe
-import com.vecvel.dovo.render.pigeon.ColorTransferMsg
-import com.vecvel.dovo.render.pigeon.MediaKindMsg
-import com.vecvel.dovo.render.pigeon.ProbeMsg
+import com.vecvel.dovo.engine.render.core.ColorTransfer
+import com.vecvel.dovo.engine.render.core.MediaKind
+import com.vecvel.dovo.engine.render.core.MediaProbe
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -52,7 +52,7 @@ class ProbeFixturesTest {
         }
     }
 
-    private fun probe(name: String): ProbeMsg {
+    private fun probe(name: String): MediaProbe {
         val file = TestFixtures.copyToCache(FixtureTree.ENGINE, "media/$name")
         val started = System.nanoTime()
         val result = Probe.probe(TestFixtures.targetContext, file.absolutePath, codecs, toneMapping)
@@ -63,7 +63,7 @@ class ProbeFixturesTest {
     private fun JSONObject.optObject(key: String): JSONObject? = if (isNull(key)) null else optJSONObject(key)
 
     /** Checks the generic manifest fields of an audio/video fixture. */
-    private fun checkAv(name: String, probe: ProbeMsg) {
+    private fun checkAv(name: String, probe: MediaProbe) {
         val entry = files.getJSONObject(name)
         val video = entry.optObject("video")
         val audio = entry.optObject("audio")
@@ -71,7 +71,7 @@ class ProbeFixturesTest {
         assertTrue("$name duration ${probe.durationUs} vs $durationUs", abs(probe.durationUs - durationUs) <= 60_000)
         assertEquals("$name hasVideo", video != null, probe.hasVideo)
         assertEquals("$name hasAudio", audio != null, probe.hasAudio)
-        assertEquals("$name kind", if (video != null) MediaKindMsg.VIDEO else MediaKindMsg.AUDIO, probe.kind)
+        assertEquals("$name kind", if (video != null) MediaKind.VIDEO else MediaKind.AUDIO, probe.kind)
         assertEquals("$name audioStreams", if (audio != null) 1L else 0L, probe.audioStreams)
         if (video != null) {
             val width = if (video.has("displayWidth")) video.getLong("displayWidth") else video.getLong("width")
@@ -115,7 +115,7 @@ class ProbeFixturesTest {
             val probe = probe(name)
             checkAv(name, probe)
             assertEquals("mp4", probe.container)
-            assertEquals(ColorTransferMsg.SDR, probe.transfer)
+            assertEquals(ColorTransfer.SDR, probe.transfer)
             assertEquals(8L, probe.bitDepth)
             assertTrue("$name editable", probe.editable)
             assertTrue(probe.issues.isEmpty())
@@ -152,7 +152,7 @@ class ProbeFixturesTest {
     fun hlgIsHdrTenBit() {
         val probe = probe("hlg_10bit_720p.mov")
         checkAv("hlg_10bit_720p.mov", probe)
-        assertEquals(ColorTransferMsg.HLG, probe.transfer)
+        assertEquals(ColorTransfer.HLG, probe.transfer)
         assertEquals(10L, probe.bitDepth)
         assertTrue(probe.issues.containsAll(listOf("hdr", "high_bit_depth")))
         // Editable exactly when this device has a 10-bit HEVC decoder and a tone map (AND-01 V-N5).
@@ -193,12 +193,12 @@ class ProbeFixturesTest {
     @Test
     fun images() {
         val jpeg = probe("still_4k.jpg")
-        assertEquals(MediaKindMsg.IMAGE, jpeg.kind)
+        assertEquals(MediaKind.IMAGE, jpeg.kind)
         assertEquals(3840L to 2160L, jpeg.width to jpeg.height)
         assertEquals("jpeg", jpeg.container)
         assertTrue(jpeg.editable)
         val png = probe("alpha.png")
-        assertEquals(MediaKindMsg.IMAGE, png.kind)
+        assertEquals(MediaKind.IMAGE, png.kind)
         assertEquals(512L to 512L, png.width to png.height)
         assertEquals("png", png.container)
     }

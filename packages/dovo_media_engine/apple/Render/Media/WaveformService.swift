@@ -16,10 +16,9 @@
 //   32      2·n   int8 min, int8 max per pair
 //
 // IOS-05's JobRegistry runs `peaks(...)` as the `waveform` job (cancel, progress) and answers
-// with the returned WaveformPeaksMsg.
+// with the returned WaveformPeaks.
 
 import Accelerate
-import Flutter
 import Foundation
 
 final class WaveformService {
@@ -36,9 +35,9 @@ final class WaveformService {
         var audioStream: Int
         var pairCount: Int { minMax.count / 2 }
 
-        var message: WaveformPeaksMsg {
-            WaveformPeaksMsg(
-                minMax: FlutterStandardTypedData(bytes: minMax), durationUs: durationUs,
+        var message: WaveformPeaks {
+            WaveformPeaks(
+                minMax: minMax, durationUs: durationUs,
                 pairsPerSecond: Int64(WaveformService.pairsPerSecond))
         }
     }
@@ -51,7 +50,7 @@ final class WaveformService {
     static func peaks(
         url: URL, fingerprint: String, audioStream: Int = 0, store: CacheStore?,
         cancellation: MediaCancellation? = nil, progress: ((Double) -> Void)? = nil
-    ) throws -> WaveformPeaksMsg {
+    ) throws -> WaveformPeaks {
         let key = cacheKey(fingerprint: fingerprint, audioStream: audioStream)
         if let store = store, let data = store.read(key: key, ext: fileExtension), let cached = decode(data) {
             progress?(1)

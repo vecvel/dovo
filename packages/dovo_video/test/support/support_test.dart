@@ -51,7 +51,7 @@ void main() {
       final h = EditorTestHarness();
       await h.pumpEditor(tester);
       final c = h.containerOf(tester);
-      expect(c.read(editorEngineProvider), same(h.engine));
+      expect(c.read(renderEngineProvider), same(h.engine));
       expect(c.read(projectRepositoryProvider), same(h.repository));
       expect(c.read(mediaPoolServiceProvider), same(h.mediaPool));
       expect(c.read(transcriptionServiceProvider), same(h.transcription));

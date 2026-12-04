@@ -5,7 +5,7 @@
 package com.vecvel.dovo.engine.render.freeze
 
 import com.vecvel.dovo.engine.render.media.ExactFrames
-import com.vecvel.dovo.render.pigeon.DeviceTierMsg
+import com.vecvel.dovo.engine.render.core.DeviceTier
 import com.vecvel.dovo.engine.render.preview.ColorSampling
 import com.vecvel.dovo.engine.render.preview.FrameLru
 import com.vecvel.dovo.engine.render.preview.Sizing
@@ -74,14 +74,14 @@ class SourceFrameMathTest {
     @Test
     fun tierBudgetsMatchIosAndHoldTwo1080pFramesOnTheWeakestTier() {
         val mb = 1024L * 1024L
-        assertEquals(16 * mb, SourceFrameCache.budgetFor(DeviceTierMsg.MINIMAL))
-        assertEquals(24 * mb, SourceFrameCache.budgetFor(DeviceTierMsg.LOW))
-        assertEquals(64 * mb, SourceFrameCache.budgetFor(DeviceTierMsg.MID))
-        assertEquals(192 * mb, SourceFrameCache.budgetFor(DeviceTierMsg.HIGH))
+        assertEquals(16 * mb, SourceFrameCache.budgetFor(DeviceTier.MINIMAL))
+        assertEquals(24 * mb, SourceFrameCache.budgetFor(DeviceTier.LOW))
+        assertEquals(64 * mb, SourceFrameCache.budgetFor(DeviceTier.MID))
+        assertEquals(192 * mb, SourceFrameCache.budgetFor(DeviceTier.HIGH))
         val frame1080 = 1920L * 1080 * 4
-        assertEquals(2L, SourceFrameCache.budgetFor(DeviceTierMsg.MINIMAL) / frame1080)
+        assertEquals(2L, SourceFrameCache.budgetFor(DeviceTier.MINIMAL) / frame1080)
         // A cache built with an explicit budget never reads the device tier.
-        val lru = FrameLru<Int, Frame>(SourceFrameCache.budgetFor(DeviceTierMsg.MINIMAL)) { it.bytes }
+        val lru = FrameLru<Int, Frame>(SourceFrameCache.budgetFor(DeviceTier.MINIMAL)) { it.bytes }
         repeat(10) { lru.put(it, Frame(frame1080)) }
         assertEquals(2, lru.size)
     }

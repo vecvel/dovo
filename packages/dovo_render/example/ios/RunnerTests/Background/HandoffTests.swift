@@ -10,6 +10,7 @@ import Photos
 import UIKit
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 final class HandoffTests: XCTestCase {
@@ -132,7 +133,7 @@ final class HandoffTests: XCTestCase {
     func testSaveToFilesExportsACopyUnderTheSuggestedName() throws {
         var shown: UIViewController?
         let files = handoff { shown = $0 }
-        var result: Result<FileHandoffResultMsg, Error>?
+        var result: Result<FileHandoffResult, Error>?
         files.saveToFiles(fileURL: source, suggestedName: "Holiday 2026") { result = $0 }
         let picker = try XCTUnwrap(shown as? UIDocumentPickerViewController)
         XCTAssertTrue(picker.delegate === files)
@@ -156,7 +157,7 @@ final class HandoffTests: XCTestCase {
     func testSaveToFilesCancelledAndBusy() throws {
         var shown: UIViewController?
         let files = handoff { shown = $0 }
-        var result: Result<FileHandoffResultMsg, Error>?
+        var result: Result<FileHandoffResult, Error>?
         files.saveToFiles(fileURL: source, suggestedName: "export-ex_test.mp4") { result = $0 }
         XCTAssertTrue(stagingDirectories().isEmpty, "same name: no staging copy")
         XCTAssertEqual(awaitFailure(self) { files.share(fileURL: source, reply: $0) }?.code, .busy)
@@ -187,7 +188,7 @@ final class HandoffTests: XCTestCase {
         var shown: UIViewController?
         let files = handoff { shown = $0 }
 
-        var result: Result<FileHandoffResultMsg, Error>?
+        var result: Result<FileHandoffResult, Error>?
         files.share(fileURL: source) { result = $0 }
         var sheet = try XCTUnwrap(shown as? UIActivityViewController)
         sheet.completionWithItemsHandler?(.airDrop, true, nil, nil)

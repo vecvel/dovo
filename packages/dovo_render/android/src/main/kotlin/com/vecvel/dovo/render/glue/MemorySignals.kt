@@ -10,10 +10,10 @@ package com.vecvel.dovo.render.glue
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.res.Configuration
+import com.vecvel.dovo.engine.render.core.EngineSignal
+import com.vecvel.dovo.engine.render.core.EngineSignalKind
 import com.vecvel.dovo.engine.render.core.EventHub
 import com.vecvel.dovo.render.pigeon.CacheTrimLevelMsg
-import com.vecvel.dovo.render.pigeon.SignalKindMsg
-import com.vecvel.dovo.render.pigeon.SignalMsg
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** What the engine does for one `onTrimMemory` level. */
@@ -37,7 +37,7 @@ class MemorySignals(
 
     private fun react(reaction: MemoryReaction) {
         if (!active()) return
-        if (reaction.signal) hub.signal(SignalMsg(kind = SignalKindMsg.MEMORY_WARNING))
+        if (reaction.signal) hub.signal(EngineSignal(kind = EngineSignalKind.MEMORY_WARNING))
         reaction.trim?.let { level ->
             try {
                 trim(level)

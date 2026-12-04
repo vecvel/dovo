@@ -2,7 +2,7 @@
 // session and library repositories, `EditorBootstrap.createRuntime`, `editorAppOverrides` with Auto
 // captions, then S2-W's `filesHomeOverrides`: the wired library, thumbnails and import, FIX-S2Q-5;
 // and S3-W's `installIncomingDocumentOpen`, the Open with interceptor, FIX-S3Q-5), with the
-// production `MobileRenderEngine` wrapped by `E2eEditorEngine` (picker and handoff seams only). The
+// production `MobileRenderEngine` wrapped by `E2eRenderEngine` (picker and handoff seams only). The
 // wiring is built once per test process; every `testWidgets` pumps a new `ProviderScope` +
 // `DovoApp` over it.
 //
@@ -53,7 +53,7 @@ final class E2eWorld {
   });
 
   /// The editor engine with the test seams.
-  final E2eEditorEngine engine;
+  final E2eRenderEngine engine;
 
   /// The editor runtime (store, pool, compiler, GC).
   final EditorRuntime runtime;
@@ -108,7 +108,7 @@ abstract final class E2eApp {
     if (_workaroundDocumentsRoot && access is MobileMediaAccess && access.documentsRoot == null) {
       access.documentsRoot = roots.documents;
     }
-    final engine = E2eEditorEngine(mobile);
+    final engine = E2eRenderEngine(mobile);
     final runtime = await EditorBootstrap.createRuntime(engine: engine, roots: roots, prefs: await EditorPrefs.load());
     final captions = EditorAppWiring.autoCaptionsEnabled ? createAutoCaptions(engine: engine, supportDirectory: roots.support) : null;
     if (captions != null) await captions.service.initialize();

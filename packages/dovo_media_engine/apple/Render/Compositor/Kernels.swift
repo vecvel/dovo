@@ -1,8 +1,8 @@
 // Core Image kernel wrappers.
 //
 // The kernels are PREBUILT `-fcikernel` metallibs (Compositor/Shaders/DovoKernels.metal →
-// dv_kernels.<sdk>.metallib via Shaders/build_kernels.sh; IOS-01 §3, V-N9) shipped with the dovo_render
-// module that builds this layer: SwiftPM copies them into the module bundle's Prebuilt/
+// Compositor/Prebuilt/dv_kernels.<sdk>.metallib via Shaders/build_kernels.sh; IOS-01 §3, V-N9) shipped
+// with the DovoMediaEngine module: SwiftPM copies them into the module bundle's Prebuilt/
 // (`Bundle.module`); CocoaPods into the `DovoRenderKernels` resource bundle, found next to this
 // module's classes (`Bundle(for:)`; dynamic frameworks put it inside the framework bundle, static
 // linkage in the app bundle), never through `Bundle.main` alone. The simulator or device library is

@@ -169,7 +169,7 @@ void main() {
 
     test('exportEnvironmentProvider (INT-02 runtime) uses fontCatalogProvider', () async {
       final overrides = await EditorBootstrap.create(
-        engine: FakeEditorEngine(),
+        engine: FakeRenderEngine(),
         roots: const StoreRoots(support: '/fake/support', cache: '/fake/cache', documents: '/fake/documents'),
         prefs: EditorPrefs.memory(),
         platform: const EditorSupported(),

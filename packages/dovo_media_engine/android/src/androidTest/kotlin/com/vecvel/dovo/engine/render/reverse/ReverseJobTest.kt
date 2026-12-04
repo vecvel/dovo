@@ -29,12 +29,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vecvel.dovo.engine.render.core.EngineErrorCode
 import com.vecvel.dovo.engine.render.core.EngineException
 import com.vecvel.dovo.engine.render.media.ReverseMath
-import com.vecvel.dovo.render.pigeon.EngineEventKindMsg
-import com.vecvel.dovo.render.pigeon.GeneratedAssetMsg
-import com.vecvel.dovo.render.pigeon.JobKindMsg
-import com.vecvel.dovo.render.pigeon.JobPriorityMsg
-import com.vecvel.dovo.render.pigeon.JobRequestMsg
-import com.vecvel.dovo.render.pigeon.ResolvedMediaMsg
+import com.vecvel.dovo.engine.render.core.EngineEventKind
+import com.vecvel.dovo.engine.render.core.GeneratedAsset
+import com.vecvel.dovo.engine.render.core.JobKind
+import com.vecvel.dovo.engine.render.core.JobPriority
+import com.vecvel.dovo.engine.render.core.JobRequest
+import com.vecvel.dovo.engine.render.core.ResolvedMedia
 import com.vecvel.dovo.engine.render.support.FrameBarcode
 import com.vecvel.dovo.engine.render.support.decode
 import org.junit.AfterClass
@@ -72,9 +72,9 @@ class ReverseJobTest {
     /** The chunk reports of the last [reverse] run. */
     private val chunkReports = java.util.concurrent.CopyOnWriteArrayList<com.vecvel.dovo.engine.render.media.ReverseJob.ChunkReport>()
 
-    private fun request(fixture: String, startUs: Long, endUs: Long, name: String, priority: JobPriorityMsg = JobPriorityMsg.INTERACTIVE) = JobRequestMsg(
-        kind = JobKindMsg.REVERSE,
-        media = ResolvedMediaMsg(uri = ReverseFixtures.file(fixture).absolutePath, fingerprint = "fp-$fixture", isProxy = false),
+    private fun request(fixture: String, startUs: Long, endUs: Long, name: String, priority: JobPriority = JobPriority.INTERACTIVE) = JobRequest(
+        kind = JobKind.REVERSE,
+        media = ResolvedMedia(uri = ReverseFixtures.file(fixture).absolutePath, fingerprint = "fp-$fixture", isProxy = false),
         priority = priority,
         sourceStartUs = startUs,
         sourceEndUs = endUs,
@@ -88,7 +88,7 @@ class ReverseJobTest {
         name: String,
         chunkUs: Long = ReverseMath.DEFAULT_CHUNK_US,
         control: ReverseControl = ReverseControl(),
-    ): GeneratedAssetMsg {
+    ): GeneratedAsset {
         val job = engine.ctx.reverse
         job.chunkDurationUs = chunkUs
         intermediateBytes.clear()
@@ -309,7 +309,7 @@ class ReverseJobTest {
             assertTrue("work exists mid-job", engine.workLeftovers().isNotEmpty())
             engine.ctx.jobs.cancel(jobId)
             val end = engine.awaitTerminal(jobId)
-            assertEquals(EngineEventKindMsg.FAILURE, end.kind)
+            assertEquals(EngineEventKind.FAILURE, end.kind)
             assertEquals(EngineErrorCode.cancelled.name, end.failure!!.code)
         } finally {
             job.chunkDurationUs = ReverseMath.DEFAULT_CHUNK_US
@@ -329,7 +329,7 @@ class ReverseJobTest {
         }
         assertTrue(latch.await(10, java.util.concurrent.TimeUnit.SECONDS))
         val end = engine.awaitTerminal(id!!.getOrThrow())
-        assertEquals(EngineEventKindMsg.JOB_DONE, end.kind)
+        assertEquals(EngineEventKind.JOB_DONE, end.kind)
         val asset = end.jobDone!!.asset
         assertNotNull(asset)
         assertEquals(engine.output("registry").absolutePath, asset!!.path)

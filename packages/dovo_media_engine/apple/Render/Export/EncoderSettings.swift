@@ -6,7 +6,7 @@
 // themselves are IOS-17's `SegmentEncodeSettings` (every segment of a job must share them, so
 // they share SPS/PPS).
 //
-// - `EncoderSettings(msg:)` turns the glue's `EncodeSettingsMsg` into the job's settings. Audio is
+// - `EncoderSettings(msg:)` turns the glue's `EncodeSettings` into the job's settings. Audio is
 //   always AAC-LC 48 kHz stereo; the AAC bitrate is clamped to 64–320 kbps.
 // - `EncoderProbe` asks VideoToolbox whether an encoder takes a codec at a size (IOS-02's one-frame
 //   test encode, cached per process). Tests inject refusals.
@@ -69,7 +69,7 @@ struct EncoderSettings: Codable, Equatable {
     }
 
     /// The settings of [msg] (already range-checked by the glue's `Validate.encodeSettings`).
-    init(msg: EncodeSettingsMsg) throws {
+    init(msg: EncodeSettings) throws {
         guard msg.width >= 16, msg.height >= 16, msg.width % 2 == 0, msg.height % 2 == 0 else {
             throw EngineError.invalidArgument("settings", "size must be even and at least 16 px")
         }
@@ -87,8 +87,8 @@ struct EncoderSettings: Codable, Equatable {
     }
 
     /// The settings as the glue message (records, `activeJobs`).
-    var msg: EncodeSettingsMsg {
-        EncodeSettingsMsg(
+    var msg: EncodeSettings {
+        EncodeSettings(
             container: container == .mov ? .mov : .mp4, codec: codec == .hevc ? .hevc : .h264, width: Int64(width),
             height: Int64(height), fps: Int64(fps), videoBitrate: Int64(videoBitrate), audioBitrate: Int64(audioBitrate),
             audioSampleRate: Int64(EncoderSettings.audioSampleRate), audioChannels: Int64(EncoderSettings.audioChannels),

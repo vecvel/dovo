@@ -41,12 +41,12 @@ import com.vecvel.dovo.engine.render.export.settings
 import com.vecvel.dovo.engine.render.harness.FixtureTree
 import com.vecvel.dovo.engine.render.harness.TestFixtures
 import com.vecvel.dovo.engine.render.media.ProxyRegistry
-import com.vecvel.dovo.render.pigeon.EngineEventKindMsg
-import com.vecvel.dovo.render.pigeon.EngineEventMsg
-import com.vecvel.dovo.render.pigeon.JobKindMsg
-import com.vecvel.dovo.render.pigeon.JobPriorityMsg
-import com.vecvel.dovo.render.pigeon.JobRequestMsg
-import com.vecvel.dovo.render.pigeon.ResolvedMediaMsg
+import com.vecvel.dovo.engine.render.core.EngineEventKind
+import com.vecvel.dovo.engine.render.core.EngineEvent
+import com.vecvel.dovo.engine.render.core.JobKind
+import com.vecvel.dovo.engine.render.core.JobPriority
+import com.vecvel.dovo.engine.render.core.JobRequest
+import com.vecvel.dovo.engine.render.core.ResolvedMedia
 import com.vecvel.dovo.engine.render.plan.AudioSeg
 import com.vecvel.dovo.engine.render.plan.FrameGrid
 import com.vecvel.dovo.engine.render.plan.Keyframes
@@ -75,12 +75,12 @@ import java.util.concurrent.TimeUnit
 class CancelledJobCodecsTest {
     private lateinit var ctx: EngineContext
     private lateinit var paths: Paths
-    private val events: MutableList<EngineEventMsg> = Collections.synchronizedList(ArrayList())
+    private val events: MutableList<EngineEvent> = Collections.synchronizedList(ArrayList())
 
     /** Thread names at each job's terminal event, taken in the sink when the event is delivered. */
     private val atTerminal = ConcurrentHashMap<String, Map<String, Int>>()
 
-    private fun isTerminal(e: EngineEventMsg) = e.kind == EngineEventKindMsg.JOB_DONE || e.kind == EngineEventKindMsg.FAILURE
+    private fun isTerminal(e: EngineEvent) = e.kind == EngineEventKind.JOB_DONE || e.kind == EngineEventKind.FAILURE
 
     private val sink = EngineEventSink { e ->
         if (isTerminal(e)) e.jobId?.let { atTerminal.putIfAbsent(it, CodecCensus.threadNames()) }
@@ -121,7 +121,7 @@ class CancelledJobCodecsTest {
 
     private fun media(name: String) = TestFixtures.copyToCache(FixtureTree.ENGINE, "media/$name")
 
-    private fun start(jobs: com.vecvel.dovo.engine.render.core.JobRegistry, request: JobRequestMsg): String {
+    private fun start(jobs: com.vecvel.dovo.engine.render.core.JobRegistry, request: JobRequest): String {
         val latch = CountDownLatch(1)
         var id: Result<String>? = null
         jobs.start(request) {
@@ -132,15 +132,15 @@ class CancelledJobCodecsTest {
         return id!!.getOrThrow()
     }
 
-    private fun terminal(jobId: String, list: List<EngineEventMsg> = events): EngineEventMsg? = synchronized(list) {
+    private fun terminal(jobId: String, list: List<EngineEvent> = events): EngineEvent? = synchronized(list) {
         list.lastOrNull { it.jobId == jobId && isTerminal(it) }
     }
 
-    private fun progress(jobId: String, list: List<EngineEventMsg> = events): Double = synchronized(list) {
-        list.filter { it.jobId == jobId && it.kind == EngineEventKindMsg.PROGRESS }.maxOfOrNull { it.progress ?: 0.0 } ?: 0.0
+    private fun progress(jobId: String, list: List<EngineEvent> = events): Double = synchronized(list) {
+        list.filter { it.jobId == jobId && it.kind == EngineEventKind.PROGRESS }.maxOfOrNull { it.progress ?: 0.0 } ?: 0.0
     }
 
-    private fun awaitTerminal(jobId: String, list: List<EngineEventMsg> = events, timeoutMs: Long = 120_000): EngineEventMsg {
+    private fun awaitTerminal(jobId: String, list: List<EngineEvent> = events, timeoutMs: Long = 120_000): EngineEvent {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             terminal(jobId, list)?.let { return it }
@@ -150,7 +150,7 @@ class CancelledJobCodecsTest {
     }
 
     /** Starts [request], cancels it once it has progressed to [atProgress] (or after [maxWaitMs]) and waits for its end. */
-    private fun startAndCancel(request: JobRequestMsg, atProgress: Double, maxWaitMs: Long): EngineEventMsg {
+    private fun startAndCancel(request: JobRequest, atProgress: Double, maxWaitMs: Long): EngineEvent {
         val id = start(ctx.jobs, request)
         val deadline = System.currentTimeMillis() + maxWaitMs
         while (progress(id) < atProgress && terminal(id) == null && System.currentTimeMillis() < deadline) Thread.sleep(10)
@@ -182,28 +182,28 @@ class CancelledJobCodecsTest {
         if (settled.clients.isNotEmpty() || settled.codecLoopers != 0) problems += "$line: codecs not released within $CODEC_SETTLE_MS ms"
     }
 
-    private fun reverse(cycle: Int) = JobRequestMsg(
-        kind = JobKindMsg.REVERSE,
-        media = ResolvedMediaMsg(uri = media("frame_counter_1080p30.mp4").absolutePath, fingerprint = "fp-d9-rev", isProxy = false),
-        priority = JobPriorityMsg.INTERACTIVE,
+    private fun reverse(cycle: Int) = JobRequest(
+        kind = JobKind.REVERSE,
+        media = ResolvedMedia(uri = media("frame_counter_1080p30.mp4").absolutePath, fingerprint = "fp-d9-rev", isProxy = false),
+        priority = JobPriority.INTERACTIVE,
         sourceStartUs = 0,
         sourceEndUs = 6_000_000,
         outputPath = File(paths.derived, "d9_rev_$cycle.mp4").absolutePath,
     )
 
-    private fun proxy(fp: String, p: Paths, priority: JobPriorityMsg = JobPriorityMsg.INTERACTIVE): JobRequestMsg {
+    private fun proxy(fp: String, p: Paths, priority: JobPriority = JobPriority.INTERACTIVE): JobRequest {
         ProxyRegistry.proxyFile(fp, p).delete()
-        return JobRequestMsg(
-            kind = JobKindMsg.PROXY,
-            media = ResolvedMediaMsg(uri = media("frame_counter_1080p30.mp4").absolutePath, fingerprint = fp, isProxy = false),
+        return JobRequest(
+            kind = JobKind.PROXY,
+            media = ResolvedMedia(uri = media("frame_counter_1080p30.mp4").absolutePath, fingerprint = fp, isProxy = false),
             priority = priority,
         )
     }
 
-    private fun freeze(cycle: Int) = JobRequestMsg(
-        kind = JobKindMsg.FREEZE,
-        media = ResolvedMediaMsg(uri = media("frame_counter_1080p30.mp4").absolutePath, fingerprint = "fp-d9-freeze", isProxy = false),
-        priority = JobPriorityMsg.INTERACTIVE,
+    private fun freeze(cycle: Int) = JobRequest(
+        kind = JobKind.FREEZE,
+        media = ResolvedMedia(uri = media("frame_counter_1080p30.mp4").absolutePath, fingerprint = "fp-d9-freeze", isProxy = false),
+        priority = JobPriority.INTERACTIVE,
         sourceTimeUs = 1_000_000L + cycle * 100_000L,
         outputPath = File(paths.projects, "p1/assets/stills/d9_$cycle.png").absolutePath,
     )
@@ -227,7 +227,7 @@ class CancelledJobCodecsTest {
     private fun exportAndCancel(cycle: Int, afterMs: Long) {
         val id = exports.start(exportPlan(), settings(fps = 30), exports.output("cancel_$cycle"))
         val deadline = System.currentTimeMillis() + afterMs
-        while (System.currentTimeMillis() < deadline && exports.events.none { it.jobId == id && it.kind != EngineEventKindMsg.EXPORT_PROGRESS }) Thread.sleep(10)
+        while (System.currentTimeMillis() < deadline && exports.events.none { it.jobId == id && it.kind != EngineEventKind.EXPORT_PROGRESS }) Thread.sleep(10)
         exports.cancel(id)
         val end = exports.await(id, timeoutSec = 120)
         checkReleased(id, "EXPORT ${end.failure?.code ?: "done"} (${end.wallMs} ms)")
@@ -320,7 +320,7 @@ class CancelledJobCodecsTest {
             var probe: FirstEncoderProbe? = null
             exports.coordinator.encoderFactoryDecorator = { base -> FirstEncoderProbe(base).also { probe = it } }
             // A proxy job (paused during exports) running with its Transformer and codecs.
-            val proxyId = start(exports.ctx.jobs, proxy("fp-d9-handover-$run", exports.paths, JobPriorityMsg.NORMAL))
+            val proxyId = start(exports.ctx.jobs, proxy("fp-d9-handover-$run", exports.paths, JobPriority.NORMAL))
             val deadline = System.currentTimeMillis() + 30_000
             while (progress(proxyId, proxyEvents) < 0.05 && terminal(proxyId, proxyEvents) == null && System.currentTimeMillis() < deadline) Thread.sleep(10)
             assertTrue("the proxy is transcoding before the export starts", progress(proxyId, proxyEvents) >= 0.05 && terminal(proxyId, proxyEvents) == null)

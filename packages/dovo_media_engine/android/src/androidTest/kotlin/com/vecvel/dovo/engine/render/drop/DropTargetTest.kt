@@ -1,6 +1,6 @@
-// External drop target on the emulator. A FlutterView (no engine attached)
-// sits in androidx.test's EmptyActivity, which the plugin's ActivityHost sees through a test
-// ActivityPluginBinding. Synthesized DragEvents (DragEvents.kt) with ClipData of content:// URIs from
+// External drop target on the emulator. A host view (standing in for the
+// plugin's FlutterView, found through ActivityHost.hostViews) sits in androidx.test's EmptyActivity,
+// which the ActivityHost has attached. Synthesized DragEvents (DragEvents.kt) with ClipData of content:// URIs from
 // a test content provider (the engine's FileProvider over test files: a video, an audio file, an
 // image, a .cube LUT and an unsupported .txt; the library test APK has no manifest of its own to
 // declare another provider) are dispatched to the view: STARTED/ENTERED are accepted only for
@@ -24,17 +24,15 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.vecvel.dovo.engine.render.core.Completion
 import com.vecvel.dovo.engine.render.core.EngineContext
 import com.vecvel.dovo.engine.render.core.EngineThreads
+import com.vecvel.dovo.engine.render.core.HostViewProvider
 import com.vecvel.dovo.engine.render.core.Paths
 import com.vecvel.dovo.engine.render.harness.FixtureTree
 import com.vecvel.dovo.engine.render.harness.TestFixtures
-import com.vecvel.dovo.render.pigeon.DropMsg
-import com.vecvel.dovo.render.pigeon.EngineEventKindMsg
-import com.vecvel.dovo.render.pigeon.EngineEventMsg
-import com.vecvel.dovo.render.pigeon.PickOriginMsg
+import com.vecvel.dovo.engine.render.core.MediaDrop
+import com.vecvel.dovo.engine.render.core.EngineEventKind
+import com.vecvel.dovo.engine.render.core.EngineEvent
+import com.vecvel.dovo.engine.render.core.PickOrigin
 import com.vecvel.dovo.engine.render.platform.DropTarget
-import io.flutter.embedding.android.FlutterView
-import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
-import io.flutter.plugin.common.PluginRegistry
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -55,27 +53,10 @@ class DropTargetTest {
     private val app get() = instrumentation.targetContext.applicationContext
     private lateinit var ctx: EngineContext
     private lateinit var activity: Activity
-    private lateinit var flutterView: FlutterView
+    private lateinit var hostView: FrameLayout
     private lateinit var target: DropTarget
     private lateinit var src: File
-    private val events = ArrayList<EngineEventMsg>()
-
-    private class TestBinding(private val activity: Activity) : ActivityPluginBinding {
-        override fun getActivity() = activity
-        override fun getLifecycle(): Any = Any()
-        override fun addRequestPermissionsResultListener(listener: PluginRegistry.RequestPermissionsResultListener) = Unit
-        override fun removeRequestPermissionsResultListener(listener: PluginRegistry.RequestPermissionsResultListener) = Unit
-        override fun addActivityResultListener(listener: PluginRegistry.ActivityResultListener) = Unit
-        override fun removeActivityResultListener(listener: PluginRegistry.ActivityResultListener) = Unit
-        override fun addOnNewIntentListener(listener: PluginRegistry.NewIntentListener) = Unit
-        override fun removeOnNewIntentListener(listener: PluginRegistry.NewIntentListener) = Unit
-        override fun addOnUserLeaveHintListener(listener: PluginRegistry.UserLeaveHintListener) = Unit
-        override fun removeOnUserLeaveHintListener(listener: PluginRegistry.UserLeaveHintListener) = Unit
-        override fun addOnWindowFocusChangedListener(listener: PluginRegistry.WindowFocusChangedListener) = Unit
-        override fun removeOnWindowFocusChangedListener(listener: PluginRegistry.WindowFocusChangedListener) = Unit
-        override fun addOnSaveStateListener(listener: ActivityPluginBinding.OnSaveInstanceStateListener) = Unit
-        override fun removeOnSaveStateListener(listener: ActivityPluginBinding.OnSaveInstanceStateListener) = Unit
-    }
+    private val events = ArrayList<EngineEvent>()
 
     @Before
     fun setUp() {
@@ -92,10 +73,11 @@ class DropTargetTest {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         activity = instrumentation.startActivitySync(intent)
         instrumentation.runOnMainSync {
-            flutterView = FlutterView(activity)
+            hostView = FrameLayout(activity)
             val content = activity.findViewById<ViewGroup>(android.R.id.content)
-            content.addView(flutterView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-            ctx.activityHost.attach(TestBinding(activity))
+            content.addView(hostView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            ctx.activityHost.hostViews = HostViewProvider { if (it === activity) hostView else null }
+            ctx.activityHost.attach(activity)
         }
         target = DropTarget(ctx)
     }
@@ -125,14 +107,14 @@ class DropTargetTest {
 
     private fun dispatch(event: DragEvent): Boolean {
         var r = false
-        onMain { r = flutterView.dispatchDragEvent(event) }
+        onMain { r = hostView.dispatchDragEvent(event) }
         return r
     }
 
     /** Dispatches a DROP and waits for the target to finish (copies done, permissions released). */
-    private fun drop(clip: ClipData, description: ClipDescription, x: Float, y: Float, binder: FakePermissionsBinder): Pair<Boolean, DropMsg?> {
+    private fun drop(clip: ClipData, description: ClipDescription, x: Float, y: Float, binder: FakePermissionsBinder): Pair<Boolean, MediaDrop?> {
         val latch = CountDownLatch(1)
-        var handled: DropMsg? = null
+        var handled: MediaDrop? = null
         target.onDropHandled = {
             handled = it
             latch.countDown()
@@ -150,7 +132,7 @@ class DropTargetTest {
         val cube = file("look.cube", "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n".toByteArray())
         val txt = file("notes.txt", "hello".toByteArray())
         enable(true)
-        assertSame("listener on the FlutterView", flutterView, target.attachedView)
+        assertSame("listener on the host view", hostView, target.attachedView)
 
         val mimes = arrayOf("video/mp4", "audio/mp4", "image/png", "application/octet-stream", "text/plain")
         val description = ClipDescription("files", mimes)
@@ -158,7 +140,7 @@ class DropTargetTest {
         // ViewGroup routes ENTERED/EXITED through hidden enter/exit dispatch from ViewRootImpl, so it
         // is delivered to the installed listener directly; STARTED and DROP go through dispatchDragEvent.
         var entered = false
-        onMain { entered = target.listener.onDrag(flutterView, DragEvents.obtain(DragEvent.ACTION_DRAG_ENTERED, 10f, 10f, description, null)) }
+        onMain { entered = target.listener.onDrag(hostView, DragEvents.obtain(DragEvent.ACTION_DRAG_ENTERED, 10f, 10f, description, null)) }
         assertTrue("entered", entered)
 
         val clip = ClipData(description, ClipData.Item(uri(mp4))).apply {
@@ -178,7 +160,7 @@ class DropTargetTest {
         val sources = listOf(mp4, m4a, png, cube)
         val dropsRoot = ctx.requirePaths().workDrops.canonicalPath
         drop.items.forEachIndexed { i, item ->
-            assertEquals(PickOriginMsg.DROP, item.origin)
+            assertEquals(PickOrigin.DROP, item.origin)
             assertTrue(item.isTemporaryCopy)
             val copy = File(item.uri)
             assertTrue("copy under work/drops", copy.canonicalPath.startsWith("$dropsRoot/"))
@@ -187,9 +169,9 @@ class DropTargetTest {
         }
         // The same drop reached Dart's event stream.
         val end = System.currentTimeMillis() + 5_000
-        var delivered: EngineEventMsg? = null
+        var delivered: EngineEvent? = null
         while (delivered == null && System.currentTimeMillis() < end) {
-            delivered = synchronized(events) { events.firstOrNull { it.kind == EngineEventKindMsg.DROP } }
+            delivered = synchronized(events) { events.firstOrNull { it.kind == EngineEventKind.DROP } }
             if (delivered == null) Thread.sleep(20)
         }
         assertEquals(drop, delivered!!.drop)
@@ -210,7 +192,7 @@ class DropTargetTest {
         assertNull("nothing usable", msg)
         assertTrue(binder.released)
         Thread.sleep(200)
-        assertTrue(synchronized(events) { events.none { it.kind == EngineEventKindMsg.DROP } })
+        assertTrue(synchronized(events) { events.none { it.kind == EngineEventKind.DROP } })
         assertTrue(ctx.requirePaths().workDrops.listFiles().isNullOrEmpty())
     }
 
@@ -227,10 +209,10 @@ class DropTargetTest {
         val clip = ClipData(description, ClipData.Item(uri(mp4)))
         assertFalse(dispatch(DragEvents.obtain(DragEvent.ACTION_DROP, 1f, 1f, description, clip, FakePermissionsBinder())))
         Thread.sleep(300)
-        assertTrue(synchronized(events) { events.none { it.kind == EngineEventKindMsg.DROP } })
+        assertTrue(synchronized(events) { events.none { it.kind == EngineEventKind.DROP } })
         // Enabling again attaches to the same view.
         enable(true)
-        assertSame(flutterView, target.attachedView)
+        assertSame(hostView, target.attachedView)
     }
 
     @Test

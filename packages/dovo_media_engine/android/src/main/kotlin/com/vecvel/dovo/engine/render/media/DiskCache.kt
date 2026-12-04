@@ -37,7 +37,7 @@ import com.vecvel.dovo.engine.render.core.EngineErrorCode
 import com.vecvel.dovo.engine.render.core.EngineErrors
 import com.vecvel.dovo.engine.render.core.EngineException
 import com.vecvel.dovo.engine.render.core.Paths
-import com.vecvel.dovo.render.pigeon.CacheTrimLevelMsg
+import com.vecvel.dovo.engine.render.core.CacheTrimLevel
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -263,7 +263,7 @@ class DiskCache(private val ctx: EngineContext) {
     }
 
     /** Trims per [level] on dovo-io; `clearAll` empties the caches unless a session or job is active. */
-    fun trim(level: CacheTrimLevelMsg) {
+    fun trim(level: CacheTrimLevel) {
         val paths = ctx.pathsOrNull ?: return
         trim(level, paths)
     }
@@ -349,12 +349,12 @@ class DiskCache(private val ctx: EngineContext) {
          * evict every store to half its cap; clearAll: delete every unpinned cached file (proxies
          * included), refused while a session or job is active. Returns false when a clear was refused.
          */
-        fun trim(level: CacheTrimLevelMsg, paths: Paths): Boolean {
+        fun trim(level: CacheTrimLevel, paths: Paths): Boolean {
             val stores = stores(paths)
             when (level) {
-                CacheTrimLevelMsg.MEMORY_PRESSURE -> Unit
-                CacheTrimLevelMsg.BACKGROUND -> for (store in stores.capped) store.evict(store.capBytes / 2)
-                CacheTrimLevelMsg.CLEAR_ALL -> {
+                CacheTrimLevel.MEMORY_PRESSURE -> Unit
+                CacheTrimLevel.BACKGROUND -> for (store in stores.capped) store.evict(store.capBytes / 2)
+                CacheTrimLevel.CLEAR_ALL -> {
                     if (isActive) {
                         Log.i(EngineContext.TAG, "clear refused: a session or job is active")
                         return false

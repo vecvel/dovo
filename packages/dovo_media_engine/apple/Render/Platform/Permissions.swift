@@ -29,8 +29,8 @@ final class Permissions: PermissionRequesting {
         case undetermined, granted, denied
     }
 
-    /// The `MicPermissionMsg` of [state] (iOS denials are permanent).
-    static func micPermission(_ state: RecordPermission) -> MicPermissionMsg {
+    /// The `MicPermission` of [state] (iOS denials are permanent).
+    static func micPermission(_ state: RecordPermission) -> MicPermission {
         switch state {
         case .undetermined: return .undetermined
         case .granted: return .granted

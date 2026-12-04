@@ -67,7 +67,7 @@ final class PreviewSessionManager: PreviewSessionManaging {
         let profile = DeviceProfile.current(hasMetal: true)
         let limits = Capabilities.TierLimits.of(profile.tier)
         var d = PreviewSession.Dependencies(
-            registry: context.textures.map { FlutterTextureRegistryAdapter($0) }, events: context.events,
+            registry: context.textures, events: context.events,
             spacerDirectory: paths.engineAssets)
         d.tier = profile.tier
         d.maxPreviewLongSide = Int(limits.maxPreviewLongSide)
@@ -83,7 +83,7 @@ final class PreviewSessionManager: PreviewSessionManaging {
         body(s)
     }
 
-    func open(_ config: PreviewConfigMsg, reply: @escaping EngineReply<PreviewOpenedMsg>) {
+    func open(_ config: PreviewConfig, reply: @escaping EngineReply<PreviewOpened>) {
         let paths: Paths
         do { paths = try context.requirePaths() } catch { return reply(.failure(error)) }
         let id = "pv_" + UUID().uuidString.lowercased()
@@ -103,15 +103,15 @@ final class PreviewSessionManager: PreviewSessionManaging {
         for _ in 0..<exportSuspensions { session.suspendForExport() }
         let queue = context.queues.previewControl
         session.registerTexture { textureId in
-            queue.async { reply(.success(PreviewOpenedMsg(sessionId: id, textureId: textureId))) }
+            queue.async { reply(.success(PreviewOpened(sessionId: id, textureId: textureId))) }
         }
     }
 
-    func setPlan(sessionId: String, plan: Data, reply: @escaping EngineReply<PlanAckMsg>) {
+    func setPlan(sessionId: String, plan: Data, reply: @escaping EngineReply<PlanAck>) {
         with(sessionId, { reply(.failure($0)) }) { $0.setPlan(plan, reply: reply) }
     }
 
-    func applyPatch(sessionId: String, patch: Data, reply: @escaping EngineReply<PlanAckMsg>) {
+    func applyPatch(sessionId: String, patch: Data, reply: @escaping EngineReply<PlanAck>) {
         with(sessionId, { reply(.failure($0)) }) { $0.applyPatch(patch, reply: reply) }
     }
 
@@ -123,7 +123,7 @@ final class PreviewSessionManager: PreviewSessionManaging {
         sessions[sessionId]?.clearTransient(itemId: itemId)
     }
 
-    func play(sessionId: String, loop: LoopMsg?, reply: @escaping EngineReply<Int64>) {
+    func play(sessionId: String, loop: LoopRange?, reply: @escaping EngineReply<Int64>) {
         with(sessionId, { reply(.failure($0)) }) { $0.play(loop: loop, reply: reply) }
     }
 
@@ -131,11 +131,11 @@ final class PreviewSessionManager: PreviewSessionManaging {
         with(sessionId, { reply(.failure($0)) }) { $0.pause(reply: reply) }
     }
 
-    func seek(sessionId: String, timeUs: Int64, exact: Bool, reply: @escaping EngineReply<SeekAckMsg>) {
+    func seek(sessionId: String, timeUs: Int64, exact: Bool, reply: @escaping EngineReply<SeekAck>) {
         with(sessionId, { reply(.failure($0)) }) { $0.seek(timeUs: timeUs, exact: exact, reply: reply) }
     }
 
-    func setQuality(sessionId: String, quality: PreviewQualityMsg, reply: @escaping EngineReply<Void>) {
+    func setQuality(sessionId: String, quality: PreviewQuality, reply: @escaping EngineReply<Void>) {
         with(sessionId, { reply(.failure($0)) }) { $0.setQuality(quality, reply: reply) }
     }
 
@@ -143,12 +143,12 @@ final class PreviewSessionManager: PreviewSessionManaging {
         with(sessionId, { reply(.failure($0)) }) { $0.setUseProxies(on, reply: reply) }
     }
 
-    func setEditingMode(sessionId: String, mode: EditingModeMsg, reply: @escaping EngineReply<Void>) {
+    func setEditingMode(sessionId: String, mode: EditingMode, reply: @escaping EngineReply<Void>) {
         with(sessionId, { reply(.failure($0)) }) { $0.setEditingMode(mode, reply: reply) }
     }
 
     func showSourceFrame(
-        sessionId: String, media: ResolvedMediaMsg, mediaURL: URL, sourceTimeUs: Int64,
+        sessionId: String, media: ResolvedMedia, mediaURL: URL, sourceTimeUs: Int64,
         reply: @escaping EngineReply<Void>
     ) {
         with(sessionId, { reply(.failure($0)) }) {
@@ -156,12 +156,12 @@ final class PreviewSessionManager: PreviewSessionManaging {
         }
     }
 
-    func sampleColor(sessionId: String, itemId: String, x: Double, y: Double, reply: @escaping EngineReply<ColorMsg?>) {
+    func sampleColor(sessionId: String, itemId: String, x: Double, y: Double, reply: @escaping EngineReply<RgbaColor?>) {
         with(sessionId, { reply(.failure($0)) }) { $0.sampleColor(itemId: itemId, x: x, y: y, reply: reply) }
     }
 
     func renderLookStills(
-        sessionId: String, itemId: String, looks: [LookSpecMsg], lutURLs: [URL], heightPx: Int64,
+        sessionId: String, itemId: String, looks: [LookSpec], lutURLs: [URL], heightPx: Int64,
         reply: @escaping EngineReply<[Data]>
     ) {
         with(sessionId, { reply(.failure($0)) }) {

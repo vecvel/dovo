@@ -49,7 +49,7 @@ struct RenderPreviewOptions {
 }
 
 final class RenderPreviewJob: MediaJobBody {
-    let kind = JobKindMsg.renderPreview
+    let kind = JobKind.renderPreview
     let plan: RenderPlan
     let outputURL: URL
     let options: RenderPreviewOptions
@@ -149,7 +149,7 @@ final class RenderPreviewJob: MediaJobBody {
 
     // MARK: MediaJobBody
 
-    func run(_ control: JobControl) throws -> JobResultMsg {
+    func run(_ control: JobControl) throws -> JobResult {
         let start = CFAbsoluteTimeGetCurrent()
         framesWritten = 0
         let fm = FileManager.default
@@ -168,9 +168,9 @@ final class RenderPreviewJob: MediaJobBody {
         }
         renderMs = (CFAbsoluteTimeGetCurrent() - start) * 1000
         let bytes = (try? fm.attributesOfItem(atPath: outputURL.path)[.size] as? NSNumber)?.int64Value ?? 0
-        return JobResultMsg(
+        return JobResult(
             kind: .renderPreview,
-            asset: GeneratedAssetMsg(path: outputURL.path, sizeBytes: bytes, durationUs: plan.durUs))
+            asset: GeneratedAsset(path: outputURL.path, sizeBytes: bytes, durationUs: plan.durUs))
     }
 
     func cleanUp() {

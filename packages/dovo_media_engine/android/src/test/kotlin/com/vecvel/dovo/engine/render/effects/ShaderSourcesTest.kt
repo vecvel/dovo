@@ -17,7 +17,7 @@ class ShaderSourcesTest {
         var dir: File? = File(System.getProperty("user.dir")).absoluteFile
         while (dir != null) {
             if (File(dir, "src/main/assets/${ShaderSources.DIR}").isDirectory) return@lazy dir
-            val nested = File(dir, "packages/dovo_render/android")
+            val nested = File(dir, "packages/dovo_media_engine/android")
             if (File(nested, "src/main/assets/${ShaderSources.DIR}").isDirectory) return@lazy nested
             dir = dir.parentFile
         }

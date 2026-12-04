@@ -288,7 +288,7 @@ class _MediaPanelState extends ConsumerState<MediaPanel> {
         MediaPickKind.audio,
         if (source == MediaPickSource.files) MediaPickKind.lut,
       };
-      final picked = await ref.read(editorEngineProvider).picker.pick(MediaPickRequest(source: source, kinds: kinds));
+      final picked = await ref.read(renderEngineProvider).picker.pick(MediaPickRequest(source: source, kinds: kinds));
       if (!mounted || picked.isEmpty) return;
       final edit = ops.session.editOrNull;
       if (edit == null) return;
@@ -714,7 +714,7 @@ class _MediaThumbState extends ConsumerState<_MediaThumb> {
       final project = session.committedProject;
       final media = project == null ? null : session.compiler?.resolve(project, asset.id);
       if (media == null) return;
-      final handle = ref.read(editorEngineProvider).thumbnails.request(
+      final handle = ref.read(renderEngineProvider).thumbnails.request(
             ThumbnailRequest(media: media, intervalMs: 1000, tileIndex: 0, heightPx: widget.heightPx, framesPerTile: 1),
             priority: ThumbPriority.visible,
           );

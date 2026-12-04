@@ -174,7 +174,7 @@ Future<void> _addMusic(EditorActionContext ctx) async {
   final context = ctx.context;
   try {
     final picked = await ctx
-        .read(editorEngineProvider)
+        .read(renderEngineProvider)
         .picker
         .pick(const MediaPickRequest(source: MediaPickSource.files, kinds: {MediaPickKind.audio}));
     if (picked.isEmpty || !context.mounted) return;

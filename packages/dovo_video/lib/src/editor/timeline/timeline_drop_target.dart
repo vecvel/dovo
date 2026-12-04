@@ -29,7 +29,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_video/core/model.dart';
 import 'package:dovo_video/core/ops.dart';
-import 'package:dovo_render/dovo_render.dart' show EditorEngine, ExternalDrop;
+import 'package:dovo_render/dovo_render.dart' show RenderEngine, ExternalDrop;
 import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
@@ -140,7 +140,7 @@ class TimelineDropTargetState extends ConsumerState<TimelineDropTarget> with Sin
   final GlobalKey _area = GlobalKey(debugLabel: 'TimelineDropTarget');
   final ValueNotifier<DropGhost?> _ghost = ValueNotifier<DropGhost?>(null);
 
-  EditorEngine? _engine;
+  RenderEngine? _engine;
   StreamSubscription<ExternalDrop>? _drops;
   Future<void> _dropQueue = Future<void>.value();
   TimelineSnapping? _snap;
@@ -161,7 +161,7 @@ class TimelineDropTargetState extends ConsumerState<TimelineDropTarget> with Sin
   @override
   void initState() {
     super.initState();
-    final EditorEngine engine = ref.read(editorEngineProvider);
+    final RenderEngine engine = ref.read(renderEngineProvider);
     _engine = engine;
     _drops = engine.drops.drops.listen(_onExternalDrop, onError: (Object _) {});
   }
@@ -193,7 +193,7 @@ class TimelineDropTargetState extends ConsumerState<TimelineDropTarget> with Sin
     super.dispose();
   }
 
-  Future<void> _enableDrops(EditorEngine engine, bool on) async {
+  Future<void> _enableDrops(RenderEngine engine, bool on) async {
     try {
       await engine.drops.setEnabled(on);
     } on Object catch (e) {

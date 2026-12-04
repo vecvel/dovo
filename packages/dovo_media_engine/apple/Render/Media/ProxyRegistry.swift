@@ -21,7 +21,7 @@ final class ProxyRegistry: ProxyStatusProviding {
     static let suffix = "-540"
     static let fileExtension = "mp4"
 
-    func status(fingerprint: String, reply: @escaping EngineReply<ProxyStatusMsg>) {
+    func status(fingerprint: String, reply: @escaping EngineReply<ProxyStatus>) {
         guard let paths = context.paths else {
             reply(.failure(EngineError.notInitialized))
             return
@@ -29,7 +29,7 @@ final class ProxyRegistry: ProxyStatusProviding {
         reply(.success(ProxyRegistry.status(fingerprint: fingerprint, paths: paths)))
     }
 
-    static func status(fingerprint: String, paths: Paths) -> ProxyStatusMsg {
+    static func status(fingerprint: String, paths: Paths) -> ProxyStatus {
         if FileManager.default.fileExists(atPath: proxyURL(fingerprint: fingerprint, paths: paths).path) {
             return .ready
         }
@@ -41,10 +41,10 @@ final class ProxyRegistry: ProxyStatusProviding {
     // MARK: Job tracking (JobRegistry)
 
     private static let lock = NSLock()
-    private static var tracked: [String: ProxyStatusMsg] = [:]
+    private static var tracked: [String: ProxyStatus] = [:]
 
     /// Records the job state of [fingerprint] (nil forgets it: done or cancelled).
-    static func mark(fingerprint: String, _ status: ProxyStatusMsg?) {
+    static func mark(fingerprint: String, _ status: ProxyStatus?) {
         lock.lock()
         tracked[fingerprint] = status
         lock.unlock()

@@ -23,8 +23,8 @@ import 'support.dart';
 
 const _hash = 'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd';
 
-Future<(RenderPreviewController, FakeEditorEngine)> _controller() async {
-  final engine = FakeEditorEngine();
+Future<(RenderPreviewController, FakeRenderEngine)> _controller() async {
+  final engine = FakeRenderEngine();
   final store = MemoryRenderStore();
   final session = await openSession(engine, basePlan());
   final c = controllerFor(engine, store: store)..attach(session);
@@ -38,7 +38,7 @@ void main() {
     await store.open();
     await store.put(_hash, store.stagingPathFor(_hash));
     final h = EditorTestHarness(
-      engine: FakeEditorEngine(caps: fakeDefaultCapabilities.copyWith(tier: DeviceTier.low)),
+      engine: FakeRenderEngine(caps: fakeDefaultCapabilities.copyWith(tier: DeviceTier.low)),
       overrides: [renderPreviewStoreProvider.overrideWithValue(store)],
     );
     await h.pumpApp(

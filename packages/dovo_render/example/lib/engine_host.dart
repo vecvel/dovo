@@ -15,7 +15,7 @@ MobileRenderEngine createExampleEngine({Directory? base}) {
   final root = base ?? Directory('${Directory.systemTemp.path}/dovo_engine_example');
   final cache = Directory('${root.path}/cache/dovo/editor')..createSync(recursive: true);
   final support = Directory('${root.path}/support/dovo/editor')..createSync(recursive: true);
-  return MobileRenderEngine(config: EditorEngineConfig(cacheRoot: cache.path, supportRoot: support.path));
+  return MobileRenderEngine(config: RenderEngineConfig(cacheRoot: cache.path, supportRoot: support.path));
 }
 
 /// What the example screen and the smoke test read back from the engine.
@@ -39,7 +39,7 @@ final class EngineReport {
 }
 
 /// Loads the capabilities of [engine]; an [EngineFailure] becomes a report with its code.
-Future<EngineReport> probeEngine(EditorEngine engine) async {
+Future<EngineReport> probeEngine(RenderEngine engine) async {
   try {
     return EngineReport(capabilities: await engine.capabilities());
   } on EngineFailure catch (f) {

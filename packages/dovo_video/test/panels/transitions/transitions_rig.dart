@@ -1,5 +1,5 @@
 // A rig for the transitions panel tests: the editor harness with a real EditorController opened
-// over FakeEditorEngine at 30 fps, and the panel placed in the inspector region by the real
+// over FakeRenderEngine at 30 fps, and the panel placed in the inspector region by the real
 // InspectorHost / InspectorDock.
 //
 // Main lane: A 0-4 s and B 4-8 s (10 s into 60 s sources: long handles), C 8-12 s (0.3 s into its
@@ -147,7 +147,7 @@ class TransitionsRig {
   final RigTicker ticker;
 
   /// The fake engine.
-  FakeEditorEngine get engine => harness.engine;
+  FakeRenderEngine get engine => harness.engine;
 
   /// The fake preview session of the engine.
   FakePreviewSession get preview => engine.sessions.last;
@@ -191,7 +191,7 @@ class TransitionsRig {
     final project = transitionsProject(empty.id, mainOnlyOneClip: mainOnlyOneClip);
     repo.seed(project);
     final ticker = RigTicker();
-    final engine = FakeEditorEngine(validatePlans: false);
+    final engine = FakeRenderEngine(validatePlans: false);
     final harness = EditorTestHarness(
       engine: engine,
       repository: repo,

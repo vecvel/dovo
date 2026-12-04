@@ -1,5 +1,5 @@
 // The edit actions (ux.md §8.9, §14.4) through the registry and the keyboard, over the real
-// controller and FakeEditorEngine: split (playhead, selection, cues, nothing there), delete vs
+// controller and FakeRenderEngine: split (playhead, selection, cues, nothing there), delete vs
 // ripple delete vs delete gap, copy / cut / paste / duplicate with the in-app clipboard, select
 // all, the Esc chain, multi-select, move to track and the snapping / ripple toggles. Every edit is
 // one history entry.

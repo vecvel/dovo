@@ -17,7 +17,7 @@ import 'package:dovo_render/testing.dart';
 
 import 'support/mock_engine_host.dart';
 
-const _config = EditorEngineConfig(cacheRoot: '/c/dovo/editor', supportRoot: '/s/dovo/editor');
+const _config = RenderEngineConfig(cacheRoot: '/c/dovo/editor', supportRoot: '/s/dovo/editor');
 const _work = '/c/dovo/editor/work';
 const _settings = EncodeSettings(width: 1280, height: 720, fps: 30, videoBitrate: 5000000);
 
@@ -86,7 +86,7 @@ void main() {
     group('export notification texts', () {
       test('initialize carries the config texts', () async {
         host.on('EngineHostApi', 'capabilities', (_) => null);
-        const config = EditorEngineConfig(
+        const config = RenderEngineConfig(
           cacheRoot: '/c/dovo/editor',
           supportRoot: '/s/dovo/editor',
           exportNotificationTexts: ExportNotificationTexts(cancel: 'Abbrechen', exportingProgress: 'Export · {percent} %'),

@@ -37,14 +37,14 @@ import com.vecvel.dovo.engine.render.export.precompose.IntermediateColor
 import com.vecvel.dovo.engine.render.export.precompose.PrecomposeExport
 import com.vecvel.dovo.engine.render.export.precompose.PrecomposeObserver
 import com.vecvel.dovo.engine.render.export.precompose.PrecomposePlan
-import com.vecvel.dovo.render.glue.FakeThreads
+import com.vecvel.dovo.engine.render.core.FakeThreads
 import com.vecvel.dovo.engine.render.media.DiskCache
-import com.vecvel.dovo.render.pigeon.DetachedHandoffMsg
-import com.vecvel.dovo.render.pigeon.EngineEventKindMsg
-import com.vecvel.dovo.render.pigeon.EngineEventMsg
-import com.vecvel.dovo.render.pigeon.ExportPhaseMsg
-import com.vecvel.dovo.render.pigeon.ExportProgressMsg
-import com.vecvel.dovo.render.pigeon.ExportWarningMsg
+import com.vecvel.dovo.engine.render.core.DetachedHandoff
+import com.vecvel.dovo.engine.render.core.EngineEventKind
+import com.vecvel.dovo.engine.render.core.EngineEvent
+import com.vecvel.dovo.engine.render.core.ExportPhase
+import com.vecvel.dovo.engine.render.core.ExportProgress
+import com.vecvel.dovo.engine.render.core.ExportWarning
 import com.vecvel.dovo.engine.render.plan.RenderPlan
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -64,13 +64,13 @@ class PrecomposeExportTest {
 
     private val fake = FakeThreads()
     private val ctx = EngineContext(ContextWrapper(null), fake.threads)
-    private val events = mutableListOf<EngineEventMsg>()
+    private val events = mutableListOf<EngineEvent>()
     private val env = FakeEnvironment(budget = DecoderBudget(maxVisualSequences = 2, maxDecoderInstances = 0))
     private val runner = RecordingRunner()
     private val single = PassDouble()
     private val planned = mutableListOf<Pair<PrecomposePlan, DiskEstimate>>()
     private val passLog = mutableListOf<String>()
-    private val listened = mutableListOf<Pair<String, ExportProgressMsg>>()
+    private val listened = mutableListOf<Pair<String, ExportProgress>>()
     private lateinit var paths: Paths
     private lateinit var coordinator: ExportCoordinator
     private lateinit var precompose: PrecomposeExport
@@ -90,7 +90,7 @@ class PrecomposeExportTest {
             timelineFactory = { FakeSourceTimeline() }
         }
         coordinator.addJobListener(object : ExportJobListener {
-            override fun onJobProgress(jobId: String, progress: ExportProgressMsg) {
+            override fun onJobProgress(jobId: String, progress: ExportProgress) {
                 listened += jobId to progress
             }
         })
@@ -121,18 +121,18 @@ class PrecomposeExportTest {
 
     private fun start(): String {
         var r: Result<String>? = null
-        coordinator.start(ByteArray(1), Settings.msg(), output.absolutePath, "My title", DetachedHandoffMsg.SAVE_TO_GALLERY) { r = it }
+        coordinator.start(ByteArray(1), Settings.msg(), output.absolutePath, "My title", DetachedHandoff.SAVE_TO_GALLERY) { r = it }
         fake.settle()
         return checkNotNull(r).getOrThrow()
     }
 
     private fun workDir(jobId: String) = File(paths.work, "export-$jobId")
 
-    private fun progress(jobId: String): List<ExportProgressMsg> =
-        events.filter { it.kind == EngineEventKindMsg.EXPORT_PROGRESS && it.jobId == jobId }.mapNotNull { it.exportProgress }
+    private fun progress(jobId: String): List<ExportProgress> =
+        events.filter { it.kind == EngineEventKind.EXPORT_PROGRESS && it.jobId == jobId }.mapNotNull { it.exportProgress }
 
-    private fun terminal(jobId: String): EngineEventMsg =
-        events.single { it.jobId == jobId && (it.kind == EngineEventKindMsg.JOB_DONE || it.kind == EngineEventKindMsg.FAILURE) }
+    private fun terminal(jobId: String): EngineEvent =
+        events.single { it.jobId == jobId && (it.kind == EngineEventKind.JOB_DONE || it.kind == EngineEventKind.FAILURE) }
 
     private fun settle(block: () -> Unit) {
         block()
@@ -195,7 +195,7 @@ class PrecomposeExportTest {
         settle { runner.complete("c2.qti.avc.encoder", bytes = 5000) }
 
         val end = terminal(id)
-        assertEquals(EngineEventKindMsg.JOB_DONE, end.kind)
+        assertEquals(EngineEventKind.JOB_DONE, end.kind)
         assertEquals(output.absolutePath, end.jobDone!!.exportResult!!.path)
         assertEquals(5000L, end.jobDone!!.exportResult!!.bytes)
         assertEquals("c2.qti.avc.encoder", end.jobDone!!.exportResult!!.videoEncoderName)
@@ -209,9 +209,9 @@ class PrecomposeExportTest {
         val fractions = samples.map { it.fraction }
         assertTrue(fractions.zipWithNext().all { (a, b) -> b >= a })
         assertEquals(1.0, fractions.last(), 0.0)
-        assertEquals(ExportPhaseMsg.FINISHING, samples.last().phase)
+        assertEquals(ExportPhase.FINISHING, samples.last().phase)
         assertEquals(1.0, progress(id).last().fraction, 0.0)
-        val rendering = samples.filter { it.phase == ExportPhaseMsg.RENDERING }.map { it.fraction }
+        val rendering = samples.filter { it.phase == ExportPhase.RENDERING }.map { it.fraction }
         assertTrue("several distinct fractions across the passes: $rendering", rendering.toSet().size >= 9)
         assertTrue(rendering.all { it < 1.0 })
         assertTrue(progress(id).last().warnings.any { it.code == ExportWarnings.LAYERS_VS_RESOLUTION })
@@ -229,7 +229,7 @@ class PrecomposeExportTest {
             settle { coordinator.cancel(id) {} }
             assertEquals("pass $cancelIn stopped", 1, runner.current.cancelled)
             val end = terminal(id)
-            assertEquals(EngineEventKindMsg.FAILURE, end.kind)
+            assertEquals(EngineEventKind.FAILURE, end.kind)
             assertEquals(EngineErrorCode.cancelled.name, end.failure!!.code)
             assertFalse("pass $cancelIn: intermediates deleted", dir.exists())
             assertFalse("pass $cancelIn: output deleted", output.exists())
@@ -250,7 +250,7 @@ class PrecomposeExportTest {
             for (n in 1 until failIn) settle { runner.complete() }
             settle { runner.current.listener.onFailed(EngineException(EngineErrorCode.decoderInitFailed, "no decoder")) }
             val end = terminal(id)
-            assertEquals(EngineEventKindMsg.FAILURE, end.kind)
+            assertEquals(EngineEventKind.FAILURE, end.kind)
             assertEquals(EngineErrorCode.decoderInitFailed.name, end.failure!!.code)
             assertFalse("pass $failIn: intermediates deleted", dir.exists())
             assertFalse(output.exists())
@@ -316,7 +316,7 @@ class PrecomposeExportTest {
         val outcome = mutableListOf<String>()
         precompose.start(job, object : ExportPassListener {
             override fun onProgress(fraction: Double) {}
-            override fun onWarning(warning: ExportWarningMsg) {}
+            override fun onWarning(warning: ExportWarning) {}
             override fun onCompleted(videoEncoderName: String?) { outcome += "done $videoEncoderName" }
             override fun onFailed(error: Throwable) { outcome += "failed" }
         })

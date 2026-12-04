@@ -13,7 +13,6 @@
 
 import AVFoundation
 import CoreGraphics
-import Flutter
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -31,16 +30,16 @@ final class ThumbnailService: ThumbnailProviding {
 
     private final class Request {
         let id: String
-        let message: ThumbnailRequestMsg
+        let message: ThumbnailRequest
         let url: URL
-        let priority: ThumbPriorityMsg
+        let priority: ThumbPriority
         let sequence: Int
-        let reply: ReplyOnce<ThumbnailTileMsg>
+        let reply: ReplyOnce<ThumbnailTile>
         private let lock = NSLock()
         private var cancelledFlag = false
 
-        init(id: String, message: ThumbnailRequestMsg, url: URL, priority: ThumbPriorityMsg, sequence: Int,
-             reply: @escaping EngineReply<ThumbnailTileMsg>) {
+        init(id: String, message: ThumbnailRequest, url: URL, priority: ThumbPriority, sequence: Int,
+             reply: @escaping EngineReply<ThumbnailTile>) {
             self.id = id
             self.message = message
             self.url = url
@@ -80,8 +79,8 @@ final class ThumbnailService: ThumbnailProviding {
     // MARK: ThumbnailProviding
 
     func tile(
-        requestId: String, request: ThumbnailRequestMsg, mediaURL: URL, priority: ThumbPriorityMsg,
-        reply: @escaping EngineReply<ThumbnailTileMsg>
+        requestId: String, request: ThumbnailRequest, mediaURL: URL, priority: ThumbPriority,
+        reply: @escaping EngineReply<ThumbnailTile>
     ) {
         let store: CacheStore?
         if let paths = context.paths {
@@ -164,29 +163,29 @@ final class ThumbnailService: ThumbnailProviding {
 
     // MARK: Cache format
 
-    static func cacheKey(_ request: ThumbnailRequestMsg) -> String {
+    static func cacheKey(_ request: ThumbnailRequest) -> String {
         CacheStore.stableHash(
             "\(request.media.fingerprint)|\(request.intervalMs)|\(request.heightPx)|\(request.tileIndex)|\(request.framesPerTile)|\(request.proxy ? 1 : 0)")
     }
 
-    static func encodeCached(_ tile: ThumbnailTileMsg) -> Data {
+    static func encodeCached(_ tile: ThumbnailTile) -> Data {
         var data = Data("DVTH".utf8)
         var frames = UInt32(tile.frames).littleEndian
         var width = UInt32(tile.frameWidthPx).littleEndian
         data.append(Data(bytes: &frames, count: 4))
         data.append(Data(bytes: &width, count: 4))
-        data.append(tile.encoded.data)
+        data.append(tile.encoded)
         return data
     }
 
-    static func decodeCached(_ data: Data) -> ThumbnailTileMsg? {
+    static func decodeCached(_ data: Data) -> ThumbnailTile? {
         guard data.count > 12, data.prefix(4) == Data("DVTH".utf8) else { return nil }
         let bytes = [UInt8](data.prefix(12))
         let frames = UInt32(bytes[4]) | UInt32(bytes[5]) << 8 | UInt32(bytes[6]) << 16 | UInt32(bytes[7]) << 24
         let width = UInt32(bytes[8]) | UInt32(bytes[9]) << 8 | UInt32(bytes[10]) << 16 | UInt32(bytes[11]) << 24
         guard frames > 0, width > 0 else { return nil }
-        return ThumbnailTileMsg(
-            encoded: FlutterStandardTypedData(bytes: data.subdata(in: 12..<data.count)),
+        return ThumbnailTile(
+            encoded: data.subdata(in: 12..<data.count),
             frames: Int64(frames), frameWidthPx: Int64(width))
     }
 
@@ -264,7 +263,7 @@ final class ThumbnailService: ThumbnailProviding {
     // MARK: Rendering
 
     /// The request times (ms) of tile [request] that lie before [durationMs].
-    static func frameTimesMs(_ request: ThumbnailRequestMsg, durationMs: Double) -> [Int64] {
+    static func frameTimesMs(_ request: ThumbnailRequest, durationMs: Double) -> [Int64] {
         let first = request.tileIndex * request.framesPerTile
         return (0..<request.framesPerTile).map { (first + $0) * request.intervalMs }.filter { Double($0) < durationMs }
     }
@@ -276,7 +275,7 @@ final class ThumbnailService: ThumbnailProviding {
     }
 
     /// Renders one strip (blocking; checks [isCancelled] before every frame).
-    static func render(url: URL, request: ThumbnailRequestMsg, isCancelled: () -> Bool) throws -> ThumbnailTileMsg {
+    static func render(url: URL, request: ThumbnailRequest, isCancelled: () -> Bool) throws -> ThumbnailTile {
         if SniffedContainer.sniff(url).isImage {
             return try renderStill(url: url, request: request)
         }
@@ -313,7 +312,7 @@ final class ThumbnailService: ThumbnailProviding {
         return try result.get()
     }
 
-    private static func renderStill(url: URL, request: ThumbnailRequestMsg) throws -> ThumbnailTileMsg {
+    private static func renderStill(url: URL, request: ThumbnailRequest) throws -> ThumbnailTile {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
@@ -329,7 +328,7 @@ final class ThumbnailService: ThumbnailProviding {
     }
 
     /// Draws [images] aspect-fit into cells of frameWidth × heightPx and encodes the JPEG.
-    static func strip(_ images: [CGImage], frameWidth: Int, heightPx: Int) throws -> ThumbnailTileMsg {
+    static func strip(_ images: [CGImage], frameWidth: Int, heightPx: Int) throws -> ThumbnailTile {
         let width = frameWidth * images.count
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(
@@ -354,8 +353,8 @@ final class ThumbnailService: ThumbnailProviding {
         }
         CGImageDestinationAddImage(destination, strip, [kCGImageDestinationLossyCompressionQuality: jpegQuality] as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { throw EngineError(.internal, "jpeg encode") }
-        return ThumbnailTileMsg(
-            encoded: FlutterStandardTypedData(bytes: data as Data), frames: Int64(images.count),
+        return ThumbnailTile(
+            encoded: data as Data, frames: Int64(images.count),
             frameWidthPx: Int64(frameWidth))
     }
 }

@@ -53,19 +53,19 @@ final class BackgroundExecution {
 
     /// The background kind of a device (D-22). [gpuResource] is
     /// `BGTaskScheduler.supportedResources.contains(.gpu)` with the task identifier permitted.
-    static func decideKind(idiom: DeviceProfile.Idiom, iOS26: Bool, gpuResource: Bool) -> BackgroundExportKindMsg {
+    static func decideKind(idiom: DeviceProfile.Idiom, iOS26: Bool, gpuResource: Bool) -> BackgroundExportKind {
         idiom == .pad && iOS26 && gpuResource ? .continued : .paused
     }
 
     /// The kind of this device.
-    static func currentKind() -> BackgroundExportKindMsg {
+    static func currentKind() -> BackgroundExportKind {
         let profile = DeviceProfile.current(hasMetal: true)
         return decideKind(
             idiom: profile.idiom, iOS26: profile.osAtLeast(26),
             gpuResource: Capabilities.backgroundGpuAvailable(profile: profile))
     }
 
-    let kind: BackgroundExportKindMsg
+    let kind: BackgroundExportKind
     private let scheduler: ContinuedTaskScheduling?
     private let progressInterval: TimeInterval
     private let timerQueue = DispatchQueue(label: "com.vecvel.dovo.render.export.background", qos: .utility)
@@ -98,7 +98,7 @@ final class BackgroundExecution {
         self.init(kind: kind, scheduler: scheduler)
     }
 
-    init(kind: BackgroundExportKindMsg, scheduler: ContinuedTaskScheduling?, progressInterval: TimeInterval = 1) {
+    init(kind: BackgroundExportKind, scheduler: ContinuedTaskScheduling?, progressInterval: TimeInterval = 1) {
         self.kind = kind
         self.scheduler = scheduler
         self.progressInterval = progressInterval

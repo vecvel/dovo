@@ -19,19 +19,19 @@ import com.vecvel.dovo.engine.render.core.EngineContext
 import com.vecvel.dovo.engine.render.core.EngineErrorCode
 import com.vecvel.dovo.engine.render.core.EngineException
 import com.vecvel.dovo.engine.render.core.Paths
-import com.vecvel.dovo.render.glue.FakeThreads
+import com.vecvel.dovo.engine.render.core.FakeThreads
 import com.vecvel.dovo.engine.render.media.WorkExemptions
-import com.vecvel.dovo.render.pigeon.DetachedHandoffMsg
-import com.vecvel.dovo.render.pigeon.EngineEventKindMsg
-import com.vecvel.dovo.render.pigeon.EngineEventMsg
-import com.vecvel.dovo.render.pigeon.ExportContainerMsg
-import com.vecvel.dovo.render.pigeon.ExportJobRecordMsg
-import com.vecvel.dovo.render.pigeon.ExportJobStateKindMsg
-import com.vecvel.dovo.render.pigeon.ExportPhaseMsg
-import com.vecvel.dovo.render.pigeon.ExportPreflightMsg
-import com.vecvel.dovo.render.pigeon.ExportProgressMsg
-import com.vecvel.dovo.render.pigeon.JobKindMsg
-import com.vecvel.dovo.render.pigeon.VideoCodecMsg
+import com.vecvel.dovo.engine.render.core.DetachedHandoff
+import com.vecvel.dovo.engine.render.core.EngineEventKind
+import com.vecvel.dovo.engine.render.core.EngineEvent
+import com.vecvel.dovo.engine.render.core.ExportContainer
+import com.vecvel.dovo.engine.render.core.ExportJobRecord
+import com.vecvel.dovo.engine.render.core.ExportJobStateKind
+import com.vecvel.dovo.engine.render.core.ExportPhase
+import com.vecvel.dovo.engine.render.core.ExportPreflight
+import com.vecvel.dovo.engine.render.core.ExportProgress
+import com.vecvel.dovo.engine.render.core.JobKind
+import com.vecvel.dovo.engine.render.core.VideoCodec
 import com.vecvel.dovo.engine.render.plan.PlanAsset
 import com.vecvel.dovo.engine.render.plan.PlanAssetKind
 import com.vecvel.dovo.engine.render.plan.PlanRequirements
@@ -55,7 +55,7 @@ class ExportCoordinatorTest {
 
     private val fake = FakeThreads()
     private val ctx = EngineContext(ContextWrapper(null), fake.threads)
-    private val events = mutableListOf<EngineEventMsg>()
+    private val events = mutableListOf<EngineEvent>()
     private val env = FakeEnvironment()
     private val single = PassDouble()
     private val multi = MultiPassDouble()
@@ -93,22 +93,22 @@ class ExportCoordinatorTest {
         return checkNotNull(r) { "no completion" }
     }
 
-    private fun preflight(settings: com.vecvel.dovo.render.pigeon.EncodeSettingsMsg = Settings.msg()): Result<ExportPreflightMsg> =
+    private fun preflight(settings: com.vecvel.dovo.engine.render.core.EncodeSettings = Settings.msg()): Result<ExportPreflight> =
         call { coordinator.preflight(ByteArray(1), settings, it) }
 
     private fun start(
-        settings: com.vecvel.dovo.render.pigeon.EncodeSettingsMsg = Settings.msg(),
-        whenDetached: DetachedHandoffMsg = DetachedHandoffMsg.SAVE_TO_GALLERY,
+        settings: com.vecvel.dovo.engine.render.core.EncodeSettings = Settings.msg(),
+        whenDetached: DetachedHandoff = DetachedHandoff.SAVE_TO_GALLERY,
         out: File = output,
     ): Result<String> = call { coordinator.start(ByteArray(1), settings, out.absolutePath, "My title", whenDetached, it) }
 
-    private fun activeJobs(): List<ExportJobRecordMsg> = call<List<ExportJobRecordMsg>> { coordinator.activeJobs(it) }.getOrThrow()
+    private fun activeJobs(): List<ExportJobRecord> = call<List<ExportJobRecord>> { coordinator.activeJobs(it) }.getOrThrow()
 
-    private fun progressEvents(jobId: String): List<ExportProgressMsg> =
-        events.filter { it.kind == EngineEventKindMsg.EXPORT_PROGRESS && it.jobId == jobId }.mapNotNull { it.exportProgress }
+    private fun progressEvents(jobId: String): List<ExportProgress> =
+        events.filter { it.kind == EngineEventKind.EXPORT_PROGRESS && it.jobId == jobId }.mapNotNull { it.exportProgress }
 
-    private fun terminal(jobId: String): EngineEventMsg =
-        events.single { it.jobId == jobId && (it.kind == EngineEventKindMsg.JOB_DONE || it.kind == EngineEventKindMsg.FAILURE) }
+    private fun terminal(jobId: String): EngineEvent =
+        events.single { it.jobId == jobId && (it.kind == EngineEventKind.JOB_DONE || it.kind == EngineEventKind.FAILURE) }
 
     // ---- preflight ----
 
@@ -137,7 +137,7 @@ class ExportCoordinatorTest {
             Codecs.catalog(Codecs.encoder("c2.qti.avc.encoder", Codecs.AVC, true, maxW = 1920, maxH = 1920, landscapeOnly = true)),
         )
         plan = Plans.media(w = 1080, h = 1920)
-        val p = preflight(Settings.msg(w = 1080, h = 1920, codec = VideoCodecMsg.HEVC)).getOrThrow()
+        val p = preflight(Settings.msg(w = 1080, h = 1920, codec = VideoCodec.HEVC)).getOrThrow()
         assertTrue(p.ok)
         assertEquals(listOf(ExportWarnings.HEVC_UNAVAILABLE, ExportWarnings.PORTRAIT_RETRIED), p.warnings.map { it.code })
     }
@@ -153,7 +153,7 @@ class ExportCoordinatorTest {
 
     @Test
     fun preflightOfMovIsNotOk() {
-        val p = preflight(Settings.msg(container = ExportContainerMsg.MOV)).getOrThrow()
+        val p = preflight(Settings.msg(container = ExportContainer.MOV)).getOrThrow()
         assertFalse(p.ok)
         assertEquals(listOf(ExportCoordinator.CONTAINER_UNAVAILABLE), p.warnings.map { it.code })
     }
@@ -172,7 +172,7 @@ class ExportCoordinatorTest {
         assertEquals(EngineErrorCode.internal, (start(Settings.msg(fps = 30)).exceptionOrNull() as EngineException).code)
         // gridFps 30 with output fps 24 is a valid export.
         assertTrue(start(Settings.msg(fps = 24)).isSuccess)
-        assertEquals(0, events.count { it.kind == EngineEventKindMsg.FAILURE })
+        assertEquals(0, events.count { it.kind == EngineEventKind.FAILURE })
     }
 
     @Test
@@ -213,7 +213,7 @@ class ExportCoordinatorTest {
         multi.progress(0.5)
         multi.complete("c2.qti.avc.encoder")
         fake.settle()
-        assertEquals(EngineEventKindMsg.JOB_DONE, terminal(id).kind)
+        assertEquals(EngineEventKind.JOB_DONE, terminal(id).kind)
     }
 
     @Test
@@ -271,25 +271,25 @@ class ExportCoordinatorTest {
         val id = start().getOrThrow()
         assertTrue(id.startsWith("ex_"))
         assertEquals(listOf("started:$id"), env.calls)
-        assertEquals(listOf(ExportJobStateKindMsg.RUNNING), activeJobs().map { it.state })
+        assertEquals(listOf(ExportJobStateKind.RUNNING), activeJobs().map { it.state })
         val first = progressEvents(id).first()
-        assertEquals(ExportPhaseMsg.PREPARING, first.phase)
+        assertEquals(ExportPhase.PREPARING, first.phase)
         assertEquals(60L, first.framesTotal)
         fake.main.advance(300)
         single.progress(0.5)
         fake.settle()
         val half = progressEvents(id).last()
-        assertEquals(ExportPhaseMsg.RENDERING, half.phase)
+        assertEquals(ExportPhase.RENDERING, half.phase)
         assertEquals(0.5, half.fraction, 0.0)
         assertEquals(30L, half.framesDone)
         single.complete("c2.qti.avc.encoder", bytes = 2048)
         fake.settle()
         val last = progressEvents(id).last()
-        assertEquals(ExportPhaseMsg.FINISHING, last.phase)
+        assertEquals(ExportPhase.FINISHING, last.phase)
         assertEquals(1.0, last.fraction, 0.0)
         val done = terminal(id)
-        assertEquals(EngineEventKindMsg.JOB_DONE, done.kind)
-        assertEquals(JobKindMsg.EXPORT, done.jobDone!!.kind)
+        assertEquals(EngineEventKind.JOB_DONE, done.kind)
+        assertEquals(JobKind.EXPORT, done.jobDone!!.kind)
         val r = done.jobDone!!.exportResult!!
         assertEquals(output.absolutePath, r.path)
         assertEquals(2048L, r.bytes)
@@ -332,7 +332,7 @@ class ExportCoordinatorTest {
         )
         fake.settle()
         val failure = terminal(id)
-        assertEquals(EngineEventKindMsg.FAILURE, failure.kind)
+        assertEquals(EngineEventKind.FAILURE, failure.kind)
         assertEquals(EngineErrorCode.encoderUnavailable.name, failure.failure!!.code)
         assertFalse(output.exists())
         assertFalse(File(paths.work, "export-$id").exists())
@@ -418,7 +418,7 @@ class ExportCoordinatorTest {
         assertTrue(call<Unit> { coordinator.cancel(id, it) }.isSuccess)
         single.complete("c2.qti.avc.encoder")
         fake.settle()
-        assertEquals(1, events.count { it.jobId == id && (it.kind == EngineEventKindMsg.JOB_DONE || it.kind == EngineEventKindMsg.FAILURE) })
+        assertEquals(1, events.count { it.jobId == id && (it.kind == EngineEventKind.JOB_DONE || it.kind == EngineEventKind.FAILURE) })
         assertTrue(call<Unit> { coordinator.cancel("ex_unknown", it) }.isSuccess)
     }
 
@@ -429,7 +429,7 @@ class ExportCoordinatorTest {
         fake.settle()
         assertEquals(EngineErrorCode.interrupted.name, terminal(id).failure!!.code)
         assertTrue(terminal(id).failure!!.retryable)
-        assertEquals(listOf(ExportJobStateKindMsg.INTERRUPTED), activeJobs().map { it.state })
+        assertEquals(listOf(ExportJobStateKind.INTERRUPTED), activeJobs().map { it.state })
         coordinator.consumeJobRecord(id)
         assertEquals(emptyList<Any>(), activeJobs())
     }
@@ -437,11 +437,11 @@ class ExportCoordinatorTest {
     @Test
     fun completionWithoutADartListenerKeepsAOneShotRecord() {
         env.listener = false
-        val id = start(whenDetached = DetachedHandoffMsg.KEEP_FOR_LATER).getOrThrow()
+        val id = start(whenDetached = DetachedHandoff.KEEP_FOR_LATER).getOrThrow()
         single.complete("c2.qti.avc.encoder")
         fake.settle()
         val record = activeJobs().single()
-        assertEquals(ExportJobStateKindMsg.COMPLETED_WHILE_DETACHED, record.state)
+        assertEquals(ExportJobStateKind.COMPLETED_WHILE_DETACHED, record.state)
         assertEquals(output.absolutePath, record.result!!.path)
         assertFalse(record.savedToGallery)
         assertTrue(output.isFile)
@@ -469,8 +469,8 @@ class ExportCoordinatorTest {
     @Test
     fun aJobOfADeadProcessIsReportedInterruptedOnce() {
         ActiveExportStore(File(paths.cacheRoot, ActiveExportStore.FILE_NAME), "previous-process")
-            .begin("ex_dead", File(paths.work, "export-ex_dead.mp4"), Settings.msg(), DetachedHandoffMsg.SAVE_TO_GALLERY)
-        assertEquals(listOf("ex_dead" to ExportJobStateKindMsg.INTERRUPTED), activeJobs().map { it.jobId to it.state })
+            .begin("ex_dead", File(paths.work, "export-ex_dead.mp4"), Settings.msg(), DetachedHandoff.SAVE_TO_GALLERY)
+        assertEquals(listOf("ex_dead" to ExportJobStateKind.INTERRUPTED), activeJobs().map { it.jobId to it.state })
         assertEquals(1, activeJobs().size)
         coordinator.consumeJobRecord("ex_dead")
         assertEquals(emptyList<Any>(), activeJobs())
@@ -482,7 +482,7 @@ class ExportCoordinatorTest {
         assertEquals(EngineErrorCode.permissionDenied, (start(out = outside).exceptionOrNull() as EngineException).code)
         coordinator.selector = HardwareEncoderSelector(Codecs.catalog())
         assertEquals(EngineErrorCode.encoderUnavailable, (start().exceptionOrNull() as EngineException).code)
-        assertEquals(EngineErrorCode.notSupportedOnDevice, (start(Settings.msg(container = ExportContainerMsg.MOV)).exceptionOrNull() as EngineException).code)
+        assertEquals(EngineErrorCode.notSupportedOnDevice, (start(Settings.msg(container = ExportContainer.MOV)).exceptionOrNull() as EngineException).code)
         assertEquals(emptyList<Any>(), env.calls)
         assertEquals(emptyList<Any>(), activeJobs())
     }
@@ -490,7 +490,7 @@ class ExportCoordinatorTest {
     @Test
     fun hevcFallsBackToH264ForTheRun() {
         coordinator.selector = HardwareEncoderSelector(Codecs.catalog(Codecs.encoder("c2.qti.avc.encoder", Codecs.AVC, true)))
-        val id = start(Settings.msg(codec = VideoCodecMsg.HEVC)).getOrThrow()
+        val id = start(Settings.msg(codec = VideoCodec.HEVC)).getOrThrow()
         assertEquals(ExportVideoCodec.H264, single.job!!.settings.codec)
         assertEquals(ExportVideoCodec.H264, single.job!!.passConfig.settings.codec)
         assertEquals(listOf(ExportWarnings.HEVC_UNAVAILABLE), progressEvents(id).first().warnings.map { it.code })
@@ -504,7 +504,7 @@ class ExportCoordinatorTest {
                 log += "started:${job.title}:${job.whenDetached}"
             }
 
-            override fun onJobProgress(jobId: String, progress: ExportProgressMsg) {
+            override fun onJobProgress(jobId: String, progress: ExportProgress) {
                 log += "progress:${progress.phase}"
             }
 

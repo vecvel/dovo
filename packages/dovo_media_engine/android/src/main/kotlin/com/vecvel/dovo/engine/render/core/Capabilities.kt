@@ -2,7 +2,7 @@
 //
 // Device capabilities and the editor gate.
 // `load` reads the DeviceProfile snapshot (RAM, codecs, GL) on dovo-io and `compute` turns it
-// into CapabilitiesMsg. `compute` and `gate` are pure, so the tier table and the gate are
+// into EngineCapabilities. `compute` and `gate` are pure, so the tier table and the gate are
 // JVM-tested with injected snapshots (src/test/.../probe/CapabilitiesTableTest.kt).
 //
 // Gate, in this order: API >= 29 ('android_too_old'), an EGL context with GLES 3.0
@@ -41,16 +41,13 @@ import androidx.annotation.OptIn
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.common.util.UnstableApi
-import com.vecvel.dovo.render.pigeon.BackgroundExportKindMsg
-import com.vecvel.dovo.render.pigeon.CapabilitiesMsg
-import com.vecvel.dovo.render.pigeon.DeviceTierMsg
 
 /** Device capabilities and the editor gate. */
 class Capabilities(private val ctx: EngineContext) {
-    @Volatile private var cached: CapabilitiesMsg? = null
+    @Volatile private var cached: EngineCapabilities? = null
 
     /** Loads the capabilities. Called on dovo-io by `EngineHostApi.capabilities`. */
-    fun load(done: Completion<CapabilitiesMsg>) {
+    fun load(done: Completion<EngineCapabilities>) {
         try {
             done.succeed(current())
         } catch (t: Throwable) {
@@ -59,7 +56,7 @@ class Capabilities(private val ctx: EngineContext) {
     }
 
     /** The capabilities (computed once per process; blocking on first use). */
-    fun current(): CapabilitiesMsg {
+    fun current(): EngineCapabilities {
         cached?.let { return it }
         val snapshot = ctx.deviceProfile.snapshot()
         val result = compute(snapshot)
@@ -86,11 +83,11 @@ class Capabilities(private val ctx: EngineContext) {
     ) {
         companion object {
             /** The table row of [tier]. */
-            fun of(tier: DeviceTierMsg): TierLimits = when (tier) {
-                DeviceTierMsg.MINIMAL -> TierLimits(1920, 1080, mapOf(720L to 30L, 1080L to 30L), 2, 2, 640)
-                DeviceTierMsg.LOW -> TierLimits(1920, 1080, mapOf(720L to 60L, 1080L to 30L), 3, 3, 960)
-                DeviceTierMsg.MID -> TierLimits(2560, 1440, mapOf(1080L to 60L, 1440L to 30L), 4, 4, 1280)
-                DeviceTierMsg.HIGH -> TierLimits(3840, 2160, mapOf(1440L to 60L, 2160L to 60L), 6, 6, 1920)
+            fun of(tier: DeviceTier): TierLimits = when (tier) {
+                DeviceTier.MINIMAL -> TierLimits(1920, 1080, mapOf(720L to 30L, 1080L to 30L), 2, 2, 640)
+                DeviceTier.LOW -> TierLimits(1920, 1080, mapOf(720L to 60L, 1080L to 30L), 3, 3, 960)
+                DeviceTier.MID -> TierLimits(2560, 1440, mapOf(1080L to 60L, 1440L to 30L), 4, 4, 1280)
+                DeviceTier.HIGH -> TierLimits(3840, 2160, mapOf(1440L to 60L, 2160L to 60L), 6, 6, 1920)
             }
         }
     }
@@ -123,11 +120,11 @@ class Capabilities(private val ctx: EngineContext) {
         }
 
         /** The capabilities of [snapshot] (pure). */
-        fun compute(snapshot: DeviceSnapshot): CapabilitiesMsg {
+        fun compute(snapshot: DeviceSnapshot): EngineCapabilities {
             gate(snapshot)?.let { return unsupported(it) }
             val tier = snapshot.tier
             val limits = TierLimits.of(tier)
-            val minimal = tier == DeviceTierMsg.MINIMAL
+            val minimal = tier == DeviceTier.MINIMAL
             val codecs = snapshot.codecs
             val instances = codecs.maxDecoderInstances
             val layers = if (instances > 0) minOf(limits.maxConcurrentVideoLayers, (instances - 1).toLong()) else limits.maxConcurrentVideoLayers
@@ -145,7 +142,7 @@ class Capabilities(private val ctx: EngineContext) {
                 exportH = 720
             }
             val fpsByHeight = limits.maxFpsByHeight.filterKeys { it <= exportH }.ifEmpty { mapOf(exportH to 30L) }
-            return CapabilitiesMsg(
+            return EngineCapabilities(
                 supported = true,
                 unsupportedReason = null,
                 tier = tier,
@@ -162,7 +159,7 @@ class Capabilities(private val ctx: EngineContext) {
                 maxVisualSequences = sequences.coerceAtLeast(1),
                 maxTextureSize = (snapshot.gl?.maxTextureSize ?: 0).toLong().takeIf { it > 0 } ?: 4096,
                 maxPreviewLongSide = limits.maxPreviewLongSide,
-                backgroundKind = BackgroundExportKindMsg.FOREGROUND_SERVICE,
+                backgroundKind = BackgroundExportKind.FOREGROUND_SERVICE,
                 backgroundGpu = true,
                 voiceRecording = snapshot.microphone,
                 proxiesRecommended = minimal || !codecs.hasHardwareDecoder(MimeTypes.VIDEO_H264),
@@ -178,10 +175,10 @@ class Capabilities(private val ctx: EngineContext) {
         }
 
         /** The capabilities of a device that cannot edit (mirrors Dart `EditorCapabilities.unsupported`). */
-        fun unsupported(reason: String): CapabilitiesMsg = CapabilitiesMsg(
+        fun unsupported(reason: String): EngineCapabilities = EngineCapabilities(
             supported = false,
             unsupportedReason = reason,
-            tier = DeviceTierMsg.MINIMAL,
+            tier = DeviceTier.MINIMAL,
             lowMemoryDevice = false,
             h264Encode = false,
             hevcEncode = false,
@@ -195,7 +192,7 @@ class Capabilities(private val ctx: EngineContext) {
             maxVisualSequences = 0,
             maxTextureSize = 4096,
             maxPreviewLongSide = 960,
-            backgroundKind = BackgroundExportKindMsg.NO_BACKGROUND,
+            backgroundKind = BackgroundExportKind.NO_BACKGROUND,
             backgroundGpu = false,
             voiceRecording = false,
             proxiesRecommended = false,

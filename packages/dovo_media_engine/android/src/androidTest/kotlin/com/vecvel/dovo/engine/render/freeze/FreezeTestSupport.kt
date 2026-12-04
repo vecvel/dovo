@@ -26,8 +26,8 @@ import com.vecvel.dovo.engine.render.core.Paths
 import com.vecvel.dovo.engine.render.harness.FixtureTree
 import com.vecvel.dovo.engine.render.harness.PerfGate
 import com.vecvel.dovo.engine.render.harness.TestFixtures
-import com.vecvel.dovo.render.pigeon.EngineEventKindMsg
-import com.vecvel.dovo.render.pigeon.EngineEventMsg
+import com.vecvel.dovo.engine.render.core.EngineEventKind
+import com.vecvel.dovo.engine.render.core.EngineEvent
 import com.vecvel.dovo.engine.render.support.FrameBarcode
 import com.vecvel.dovo.engine.render.support.decode
 import org.junit.Assert.assertTrue
@@ -56,7 +56,7 @@ class FreezeControl(override val jobId: String = "freeze-test") : JobControl {
 class FreezeEngine(name: String) {
     val ctx: EngineContext
     val paths: Paths
-    val events: MutableList<EngineEventMsg> = Collections.synchronizedList(ArrayList())
+    val events: MutableList<EngineEvent> = Collections.synchronizedList(ArrayList())
     private val sink = EngineEventSink { events.add(it) }
 
     init {
@@ -80,11 +80,11 @@ class FreezeEngine(name: String) {
     fun still(name: String): File = File(paths.projects, "p1/assets/stills/$name.png")
 
     /** The job's final event (done or failure). */
-    fun awaitTerminal(jobId: String, timeoutMs: Long = 120_000): EngineEventMsg {
+    fun awaitTerminal(jobId: String, timeoutMs: Long = 120_000): EngineEvent {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             synchronized(events) {
-                events.lastOrNull { it.jobId == jobId && (it.kind == EngineEventKindMsg.JOB_DONE || it.kind == EngineEventKindMsg.FAILURE) }
+                events.lastOrNull { it.jobId == jobId && (it.kind == EngineEventKind.JOB_DONE || it.kind == EngineEventKind.FAILURE) }
             }?.let { return it }
             Thread.sleep(20)
         }
@@ -93,7 +93,7 @@ class FreezeEngine(name: String) {
     }
 
     /** Starts [request] through the registry and returns the job id. */
-    fun start(request: com.vecvel.dovo.render.pigeon.JobRequestMsg): String {
+    fun start(request: com.vecvel.dovo.engine.render.core.JobRequest): String {
         val latch = CountDownLatch(1)
         var id: Result<String>? = null
         ctx.jobs.start(request) {

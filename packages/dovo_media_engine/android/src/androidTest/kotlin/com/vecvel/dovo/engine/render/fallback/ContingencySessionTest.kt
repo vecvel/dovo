@@ -21,10 +21,10 @@ import com.vecvel.dovo.engine.render.harness.PerfGate
 import com.vecvel.dovo.engine.render.media.ExactFrames
 import com.vecvel.dovo.engine.render.paused.PausedPlans
 import com.vecvel.dovo.engine.render.paused.await
-import com.vecvel.dovo.render.pigeon.DeviceTierMsg
-import com.vecvel.dovo.render.pigeon.LoopMsg
-import com.vecvel.dovo.render.pigeon.PreviewEventKindMsg
-import com.vecvel.dovo.render.pigeon.PreviewQualityMsg
+import com.vecvel.dovo.engine.render.core.DeviceTier
+import com.vecvel.dovo.engine.render.core.LoopRange
+import com.vecvel.dovo.engine.render.core.PreviewEventKind
+import com.vecvel.dovo.engine.render.core.PreviewQuality
 import com.vecvel.dovo.engine.render.plan.PlanTransform
 import com.vecvel.dovo.engine.render.preview.PreviewHarness
 import com.vecvel.dovo.engine.render.preview.PreviewPlans
@@ -45,7 +45,7 @@ class ContingencySessionTest {
         codecSelector = ExactFrames.softwareFirst,
     )
 
-    private fun harness(name: String, config: ContingencyPreviewBackend.Config = config(), quality: PreviewQualityMsg = PreviewQualityMsg.FULL): PreviewHarness =
+    private fun harness(name: String, config: ContingencyPreviewBackend.Config = config(), quality: PreviewQuality = PreviewQuality.FULL): PreviewHarness =
         PreviewHarness(name, backend = { ContingencyPreviewBackend(config) }).apply { open(quality) }
 
     private fun backend(h: PreviewHarness) = h.session.backend as ContingencyPreviewBackend
@@ -153,39 +153,39 @@ class ContingencySessionTest {
     @Test
     fun adaptiveQualityStepsDownUnderLoadAndRecovers() {
         val cfg = config()
-        harness("and16_quality", cfg, PreviewQualityMsg.AUTO).use { h ->
+        harness("and16_quality", cfg, PreviewQuality.AUTO).use { h ->
             h.setPlan(PreviewPlans.plan(listOf(PreviewPlans.main()), rev = 1))
             h.producer.awaitFrame(0)
             cfg.injectedCompositeDelayMs = 90
             // Loop the whole plan: the governor needs continuous playback (2 s windows, 10 s clean).
-            val loop = LoopMsg(0, PreviewPlans.grid.timeOfFrame(PreviewPlans.FRAMES))
+            val loop = LoopRange(0, PreviewPlans.grid.timeOfFrame(PreviewPlans.FRAMES))
             h.call<Long> { s, cb -> s.play(loop, cb) }
-            h.waitUntil("half", PerfGate.boundMs(15_000)) { h.previewEvents(PreviewEventKindMsg.DEGRADED).any { it.quality == PreviewQualityMsg.HALF } }
-            h.waitUntil("quarter", PerfGate.boundMs(15_000)) { h.previewEvents(PreviewEventKindMsg.DEGRADED).any { it.quality == PreviewQualityMsg.QUARTER } }
+            h.waitUntil("half", PerfGate.boundMs(15_000)) { h.previewEvents(PreviewEventKind.DEGRADED).any { it.quality == PreviewQuality.HALF } }
+            h.waitUntil("quarter", PerfGate.boundMs(15_000)) { h.previewEvents(PreviewEventKind.DEGRADED).any { it.quality == PreviewQuality.QUARTER } }
             h.waitUntil("quarter-size frames") { h.producer.last()?.width == 160 }
             cfg.injectedCompositeDelayMs = 0
             // Loop playback so the governor sees clean playback (10 s per step up).
             // Recovery: one level up per 10 s of clean playback (the emulator itself may drop more
             // than 10% in a window now and then, which restarts the 10 s).
             val full = runCatching {
-                h.waitUntil("recovered to full", PerfGate.boundMs(60_000)) { h.previewEvents(PreviewEventKindMsg.DEGRADED).any { it.quality == PreviewQualityMsg.FULL } }
+                h.waitUntil("recovered to full", PerfGate.boundMs(60_000)) { h.previewEvents(PreviewEventKind.DEGRADED).any { it.quality == PreviewQuality.FULL } }
             }.isSuccess
             h.pause()
-            val steps = h.previewEvents(PreviewEventKindMsg.DEGRADED).map { it.quality }
+            val steps = h.previewEvents(PreviewEventKind.DEGRADED).map { it.quality }
             Log.i(AND16_TAG, "adaptive quality under injected load (emulator): $steps (back to full: $full)")
-            assertEquals(listOf(PreviewQualityMsg.HALF, PreviewQualityMsg.QUARTER), steps.take(2))
+            assertEquals(listOf(PreviewQuality.HALF, PreviewQuality.QUARTER), steps.take(2))
             // Recovery needs 10 s of clean playback per level, which a loaded emulator may never give:
             // required with DV_PERF_STRICT=1; without it, a recovery that happens must still go up
             // one level at a time (QUARTER -> HALF), never straight to FULL.
             if (PerfGate.strict) {
-                assertTrue("recovered at least one level: $steps", steps.drop(2).firstOrNull() == PreviewQualityMsg.HALF)
+                assertTrue("recovered at least one level: $steps", steps.drop(2).firstOrNull() == PreviewQuality.HALF)
             } else {
-                assertTrue("a recovery steps up one level first: $steps", steps.drop(2).firstOrNull().let { it == null || it == PreviewQualityMsg.HALF })
+                assertTrue("a recovery steps up one level first: $steps", steps.drop(2).firstOrNull().let { it == null || it == PreviewQuality.HALF })
             }
-            assertTrue(h.previewEvents(PreviewEventKindMsg.FRAME_SIZE).any { it.width == 160L })
+            assertTrue(h.previewEvents(PreviewEventKind.FRAME_SIZE).any { it.width == 160L })
             val wantW = when (steps.last()) {
-                PreviewQualityMsg.QUARTER -> 160
-                PreviewQualityMsg.HALF -> 320
+                PreviewQuality.QUARTER -> 160
+                PreviewQuality.HALF -> 320
                 else -> 640
             }
             h.waitUntil("frames at the last level's size") { h.producer.last()?.width == wantW }
@@ -195,7 +195,7 @@ class ContingencySessionTest {
     @Test
     fun anExportSuspensionReleasesEveryDecoder() {
         harness("and16_suspend").use { h ->
-            h.manager.suspendTiers = DeviceTierMsg.entries.toSet()
+            h.manager.suspendTiers = DeviceTier.entries.toSet()
             val pip = PausedPlans.media("pip#v", 20, 1, 0, PreviewPlans.FRAMES, 150, xf = PlanTransform(cx = 480.0, cy = 270.0, s = 0.3))
             h.setPlan(PreviewPlans.plan(listOf(PreviewPlans.main(), pip), rev = 1))
             h.producer.awaitFrame(0)
@@ -229,10 +229,10 @@ class ContingencySessionTest {
             Thread.sleep(300)
             val gen = h.producer.generations
             val waited = h.producer.simulateCleanup()
-            h.waitUntil("surfaceLost") { h.previewEvents(PreviewEventKindMsg.SURFACE_LOST).isNotEmpty() }
+            h.waitUntil("surfaceLost") { h.previewEvents(PreviewEventKind.SURFACE_LOST).isNotEmpty() }
             Thread.sleep(200)
             h.producer.simulateAvailable()
-            h.waitUntil("recovered") { h.previewEvents(PreviewEventKindMsg.RECOVERED).isNotEmpty() }
+            h.waitUntil("recovered") { h.previewEvents(PreviewEventKind.RECOVERED).isNotEmpty() }
             val seen = watch(h, 1_200)
             h.pause()
             Log.i(AND16_TAG, "surface loss during contingency playback: main thread waited %.1f ms (emulator)".format(waited))

@@ -14,6 +14,7 @@ let package = Package(
         .package(name: "DovoMediaEngine", path: "DovoMediaEngine"),
     ],
     targets: [
+        // The Flutter glue of the render API; the render layer is DovoMediaEngine code.
         .target(
             name: "dovo_render",
             dependencies: [
@@ -21,18 +22,10 @@ let package = Package(
                 .product(name: "DovoMediaEngine", package: "DovoMediaEngine"),
             ],
             resources: [
-                .process("Resources/PrivacyInfo.xcprivacy"),
-                .copy("Prebuilt"),
+                .process("Resources/PrivacyInfo.xcprivacy")
             ],
             linkerSettings: [
-                .linkedFramework("AVFoundation"),
-                .linkedFramework("BackgroundTasks"),
-                .linkedFramework("CoreImage"),
-                .linkedFramework("CoreMedia"),
-                .linkedFramework("CoreVideo"),
-                .linkedFramework("MediaToolbox"),
-                .linkedFramework("Metal"),
-                .linkedFramework("VideoToolbox"),
+                .linkedFramework("UIKit")
             ]
         )
     ]

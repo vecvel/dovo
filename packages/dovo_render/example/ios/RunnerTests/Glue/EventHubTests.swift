@@ -6,12 +6,13 @@
 import Flutter
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 final class EventHubTests: XCTestCase {
     private var time: TimeInterval = 0
     private var timers: [(due: TimeInterval, work: () -> Void)] = []
-    private var delivered: [EngineEventMsg] = []
+    private var delivered: [EngineEvent] = []
     private var hub: EventHub!
 
     override func setUp() {
@@ -24,9 +25,7 @@ final class EventHubTests: XCTestCase {
     }
 
     private func listen() {
-        hub.onListen(withArguments: nil, sink: PigeonEventSink<EngineEventMsg> { [unowned self] value in
-            if let event = value as? EngineEventMsg { self.delivered.append(event) }
-        })
+        hub.listen { [unowned self] event in self.delivered.append(event) }
     }
 
     /// Advances the fake clock to [t] and runs due timers.
@@ -37,8 +36,8 @@ final class EventHubTests: XCTestCase {
         due.forEach { $0.work() }
     }
 
-    private func clock(_ us: Int64, seq: Int64 = 1, playing: Bool = true) -> ClockMsg {
-        ClockMsg(timeUs: us, playing: playing, rate: 1, seq: seq)
+    private func clock(_ us: Int64, seq: Int64 = 1, playing: Bool = true) -> PreviewClock {
+        PreviewClock(timeUs: us, playing: playing, rate: 1, seq: seq)
     }
 
     func testClockIsLimitedToTenHertzAndKeepsTheLatestSample() {
@@ -94,8 +93,8 @@ final class EventHubTests: XCTestCase {
 
     func testExportPhaseChangesPassAtOnce() {
         listen()
-        func progress(_ phase: ExportPhaseMsg, _ fraction: Double, paused: Bool = false) -> ExportProgressMsg {
-            ExportProgressMsg(
+        func progress(_ phase: ExportPhase, _ fraction: Double, paused: Bool = false) -> ExportProgress {
+            ExportProgress(
                 phase: phase, fraction: fraction, framesDone: 0, framesTotal: 100, backgrounded: paused,
                 pausedInBackground: paused, warnings: [])
         }
@@ -126,7 +125,7 @@ final class EventHubTests: XCTestCase {
         hub.emitProgress(jobId: "j1", 0.1)
         advance(to: 0.05)
         hub.emitProgress(jobId: "j1", 0.5)
-        hub.emitJobDone(jobId: "j1", JobResultMsg(kind: .waveform))
+        hub.emitJobDone(jobId: "j1", JobResult(kind: .waveform))
         XCTAssertEqual(delivered.map(\.kind), [.progress, .progress, .jobDone])
         XCTAssertEqual(delivered[1].progress, 0.5)
         // Late events of the ended job are dropped, and the scheduled flush has nothing to send.
@@ -146,15 +145,15 @@ final class EventHubTests: XCTestCase {
     }
 
     func testEventsBeforeListenAreReplayedInOrder() {
-        hub.emitSignal(SignalMsg(kind: .memoryWarning))
-        hub.emitJobDone(jobId: "j1", JobResultMsg(kind: .freeze))
+        hub.emitSignal(EngineSignal(kind: .memoryWarning))
+        hub.emitJobDone(jobId: "j1", JobResult(kind: .freeze))
         hub.emitLeaseExpiring(leaseId: "lease-1")
         XCTAssertEqual(hub.backlogCount, 3)
         listen()
         XCTAssertEqual(delivered.map(\.kind), [.signal, .jobDone, .leaseExpiring])
         XCTAssertEqual(hub.backlogCount, 0)
-        hub.onCancel(withArguments: nil)
-        hub.emitDrop(DropMsg(items: [], x: 1, y: 2))
+        hub.cancel()
+        hub.emitDrop(MediaDrop(items: [], x: 1, y: 2))
         XCTAssertEqual(hub.backlogCount, 1)
     }
 
@@ -171,11 +170,11 @@ final class EventHubTests: XCTestCase {
         let real = EventHub()
         let done = expectation(description: "event")
         var onMain = false
-        real.onListen(withArguments: nil, sink: PigeonEventSink<EngineEventMsg> { _ in
+        real.listen { _ in
             onMain = Thread.isMainThread
             done.fulfill()
-        })
-        DispatchQueue.global().async { real.emitSignal(SignalMsg(kind: .thermal, thermalLevel: .serious)) }
+        }
+        DispatchQueue.global().async { real.emitSignal(EngineSignal(kind: .thermal, thermalLevel: .serious)) }
         wait(for: [done], timeout: 5)
         XCTAssertTrue(onMain)
     }

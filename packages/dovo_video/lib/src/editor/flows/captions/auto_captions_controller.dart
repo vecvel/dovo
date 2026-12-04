@@ -433,7 +433,7 @@ class AutoCaptionsController extends Notifier<AutoCaptionsState> {
       final session = ref.watch(editorSessionProvider(projectId));
       final editor = ref.watch(editorControllerProvider(projectId).notifier);
       final service = ref.watch(transcriptionServiceProvider);
-      final engine = ref.watch(editorEngineProvider);
+      final engine = ref.watch(renderEngineProvider);
       KeepAliveLink? link;
       _service = service;
       _editor = editor;

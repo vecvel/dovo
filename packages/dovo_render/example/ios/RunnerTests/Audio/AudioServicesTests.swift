@@ -11,6 +11,7 @@
 
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 enum AudioTestSupport {
@@ -172,7 +173,7 @@ final class WaveformTests: XCTestCase {
         XCTAssertEqual(String(data: data.prefix(4), encoding: .ascii), "DVPK")
         let decoded = try XCTUnwrap(WaveformService.decode(data))
         XCTAssertEqual(decoded.sampleRate, 44_100)
-        XCTAssertEqual(decoded.minMax, first.minMax.data)
+        XCTAssertEqual(decoded.minMax, first.minMax)
         let hit = try WaveformService.peaks(url: URL(fileURLWithPath: "/nonexistent"), fingerprint: "speech10", store: store)
         XCTAssertEqual(hit, first, "second call is served from waves/")
     }

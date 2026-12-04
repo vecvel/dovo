@@ -68,8 +68,8 @@ import com.vecvel.dovo.engine.render.core.Paths
 import com.vecvel.dovo.engine.render.core.RegistryJobControl
 import com.vecvel.dovo.engine.render.core.ToneMappingSupport
 import com.vecvel.dovo.engine.render.core.isStopRequested
-import com.vecvel.dovo.render.pigeon.GeneratedAssetMsg
-import com.vecvel.dovo.render.pigeon.JobRequestMsg
+import com.vecvel.dovo.engine.render.core.GeneratedAsset
+import com.vecvel.dovo.engine.render.core.JobRequest
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -86,7 +86,7 @@ class ProxyJob(private val ctx: EngineContext) {
     var assetLoaderFactory: ((Context) -> AssetLoader.Factory)? = null
 
     /** Builds the proxy of [request].media (kind proxy). Blocking; throws an EngineException on failure. */
-    fun run(request: JobRequestMsg, control: JobControl): GeneratedAssetMsg {
+    fun run(request: JobRequest, control: JobControl): GeneratedAsset {
         val paths = ctx.requirePaths()
         val fingerprint = request.media.fingerprint
         try {
@@ -102,10 +102,10 @@ class ProxyJob(private val ctx: EngineContext) {
     }
 
     /** Builds (or reuses) the proxy of [uri] for [fingerprint]. */
-    fun build(uri: String, fingerprint: String, paths: Paths, control: JobControl): GeneratedAssetMsg {
+    fun build(uri: String, fingerprint: String, paths: Paths, control: JobControl): GeneratedAsset {
         ProxyRegistry.readyProxy(fingerprint, paths)?.let { existing ->
             control.reportProgress(1.0)
-            return GeneratedAssetMsg(path = existing.absolutePath, sizeBytes = existing.length(), durationUs = durationUs(existing))
+            return GeneratedAsset(path = existing.absolutePath, sizeBytes = existing.length(), durationUs = durationUs(existing))
         }
         control.throwIfCancelled()
         val formats = Compatibility.trackFormats(ctx.appContext, uri)
@@ -132,7 +132,7 @@ class ProxyJob(private val ctx: EngineContext) {
                 "proxy done: ${result.width}x${result.height}, ${result.videoFrameCount} frames, " +
                     "${result.averageVideoBitrate / 1000} kb/s, tone map ${settings.hdrMode}",
             )
-            return GeneratedAssetMsg(path = target.absolutePath, sizeBytes = target.length(), durationUs = durationUs(target))
+            return GeneratedAsset(path = target.absolutePath, sizeBytes = target.length(), durationUs = durationUs(target))
         } finally {
             part.delete()
             DiskCache.unmarkActive(part)

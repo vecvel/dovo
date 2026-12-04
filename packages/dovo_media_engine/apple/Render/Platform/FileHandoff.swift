@@ -26,7 +26,7 @@ final class FileHandoff: NSObject, FileHandingOff, UIDocumentPickerDelegate, UIA
     private let stagingRoot: () -> URL?
 
     /// The sheet on screen (main thread).
-    private var pending: (controller: UIViewController, staging: URL?, reply: EngineReply<FileHandoffResultMsg>)?
+    private var pending: (controller: UIViewController, staging: URL?, reply: EngineReply<FileHandoffResult>)?
 
     init(context: EngineContext) {
         self.context = context
@@ -53,7 +53,7 @@ final class FileHandoff: NSObject, FileHandingOff, UIDocumentPickerDelegate, UIA
 
     // MARK: FileHandingOff
 
-    func saveToFiles(fileURL: URL, suggestedName: String, reply: @escaping EngineReply<FileHandoffResultMsg>) {
+    func saveToFiles(fileURL: URL, suggestedName: String, reply: @escaping EngineReply<FileHandoffResult>) {
         guard pending == nil else { return reply(.failure(EngineError(.busy, "another sheet is open", retryable: true))) }
         guard FileManager.default.fileExists(atPath: fileURL.path) else {
             return reply(.failure(EngineError(.mediaOffline, "the file to save does not exist")))
@@ -71,22 +71,22 @@ final class FileHandoff: NSObject, FileHandingOff, UIDocumentPickerDelegate, UIA
         show(picker, staging: staging, reply: reply)
     }
 
-    func share(fileURL: URL, reply: @escaping EngineReply<FileHandoffResultMsg>) {
+    func share(fileURL: URL, reply: @escaping EngineReply<FileHandoffResult>) {
         guard pending == nil else { return reply(.failure(EngineError(.busy, "another sheet is open", retryable: true))) }
         guard FileManager.default.fileExists(atPath: fileURL.path) else {
             return reply(.failure(EngineError(.mediaOffline, "the file to share does not exist")))
         }
         let sheet = UIActivityViewController(activityItems: [fileURL], applicationActivities: nil)
         sheet.completionWithItemsHandler = { [weak self] activity, completed, _, error in
-            let result: Result<FileHandoffResultMsg, Error>
+            let result: Result<FileHandoffResult, Error>
             if let error = error {
                 let ns = error as NSError
                 Log.error(.platform, "share failed: \(ns.domain) \(ns.code)")
                 result = .failure(EngineError(.io, "share failed (\(ns.code))"))
             } else if completed {
-                result = .success(FileHandoffResultMsg(outcome: .done, savedUri: activity?.rawValue))
+                result = .success(FileHandoffResult(outcome: .done, savedUri: activity?.rawValue))
             } else {
-                result = .success(FileHandoffResultMsg(outcome: .cancelled))
+                result = .success(FileHandoffResult(outcome: .cancelled))
             }
             self?.finish(sheet, result)
         }
@@ -95,7 +95,7 @@ final class FileHandoff: NSObject, FileHandingOff, UIDocumentPickerDelegate, UIA
 
     // MARK: Presentation
 
-    private func show(_ controller: UIViewController, staging: URL?, reply: @escaping EngineReply<FileHandoffResultMsg>) {
+    private func show(_ controller: UIViewController, staging: URL?, reply: @escaping EngineReply<FileHandoffResult>) {
         pending = (controller, staging, reply)
         guard present(controller) else {
             pending = nil
@@ -106,7 +106,7 @@ final class FileHandoff: NSObject, FileHandingOff, UIDocumentPickerDelegate, UIA
     }
 
     /// Answers the sheet [controller] once and cleans its staging copy (main thread).
-    private func finish(_ controller: UIViewController, _ result: Result<FileHandoffResultMsg, Error>) {
+    private func finish(_ controller: UIViewController, _ result: Result<FileHandoffResult, Error>) {
         guard let current = pending, current.controller === controller else { return }
         pending = nil
         FileHandoff.removeStaging(current.staging)
@@ -125,11 +125,11 @@ final class FileHandoff: NSObject, FileHandingOff, UIDocumentPickerDelegate, UIA
     // MARK: UIDocumentPickerDelegate
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-        finish(controller, .success(FileHandoffResultMsg(outcome: .done, savedUri: urls.first?.absoluteString)))
+        finish(controller, .success(FileHandoffResult(outcome: .done, savedUri: urls.first?.absoluteString)))
     }
 
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-        finish(controller, .success(FileHandoffResultMsg(outcome: .cancelled)))
+        finish(controller, .success(FileHandoffResult(outcome: .cancelled)))
     }
 
     // MARK: UIAdaptivePresentationControllerDelegate
@@ -138,7 +138,7 @@ final class FileHandoff: NSObject, FileHandingOff, UIDocumentPickerDelegate, UIA
         // Swiped away without an answer from the sheet itself.
         let controller = presentationController.presentedViewController
         if controller is UIActivityViewController { return }  // its completion handler answers
-        finish(controller, .success(FileHandoffResultMsg(outcome: .cancelled)))
+        finish(controller, .success(FileHandoffResult(outcome: .cancelled)))
     }
 
     // MARK: Staging

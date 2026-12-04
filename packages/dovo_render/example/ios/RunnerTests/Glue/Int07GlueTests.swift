@@ -6,6 +6,7 @@
 import Flutter
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 /// A preview manager that records the mute state it is given (every other call is unused here).
@@ -24,27 +25,27 @@ private final class MutingPreviews: PreviewSessionManaging, PreviewRecordingMuti
         lock.unlock()
     }
 
-    func open(_ config: PreviewConfigMsg, reply: @escaping EngineReply<PreviewOpenedMsg>) {
-        reply(.success(PreviewOpenedMsg(sessionId: "s1", textureId: 1)))
+    func open(_ config: PreviewConfig, reply: @escaping EngineReply<PreviewOpened>) {
+        reply(.success(PreviewOpened(sessionId: "s1", textureId: 1)))
     }
-    func setPlan(sessionId: String, plan: Data, reply: @escaping EngineReply<PlanAckMsg>) { reply(.failure(EngineError(.internal, "unused"))) }
-    func applyPatch(sessionId: String, patch: Data, reply: @escaping EngineReply<PlanAckMsg>) { reply(.failure(EngineError(.internal, "unused"))) }
+    func setPlan(sessionId: String, plan: Data, reply: @escaping EngineReply<PlanAck>) { reply(.failure(EngineError(.internal, "unused"))) }
+    func applyPatch(sessionId: String, patch: Data, reply: @escaping EngineReply<PlanAck>) { reply(.failure(EngineError(.internal, "unused"))) }
     func setTransient(sessionId: String, itemId: String, params: Data) {}
     func clearTransient(sessionId: String, itemId: String) {}
-    func play(sessionId: String, loop: LoopMsg?, reply: @escaping EngineReply<Int64>) { reply(.success(0)) }
+    func play(sessionId: String, loop: LoopRange?, reply: @escaping EngineReply<Int64>) { reply(.success(0)) }
     func pause(sessionId: String, reply: @escaping EngineReply<Int64>) { reply(.success(0)) }
-    func seek(sessionId: String, timeUs: Int64, exact: Bool, reply: @escaping EngineReply<SeekAckMsg>) {
+    func seek(sessionId: String, timeUs: Int64, exact: Bool, reply: @escaping EngineReply<SeekAck>) {
         reply(.failure(EngineError(.internal, "unused")))
     }
-    func setQuality(sessionId: String, quality: PreviewQualityMsg, reply: @escaping EngineReply<Void>) { reply(.success(())) }
+    func setQuality(sessionId: String, quality: PreviewQuality, reply: @escaping EngineReply<Void>) { reply(.success(())) }
     func setUseProxies(sessionId: String, on: Bool, reply: @escaping EngineReply<Void>) { reply(.success(())) }
-    func setEditingMode(sessionId: String, mode: EditingModeMsg, reply: @escaping EngineReply<Void>) { reply(.success(())) }
-    func showSourceFrame(sessionId: String, media: ResolvedMediaMsg, mediaURL: URL, sourceTimeUs: Int64, reply: @escaping EngineReply<Void>) {
+    func setEditingMode(sessionId: String, mode: EditingMode, reply: @escaping EngineReply<Void>) { reply(.success(())) }
+    func showSourceFrame(sessionId: String, media: ResolvedMedia, mediaURL: URL, sourceTimeUs: Int64, reply: @escaping EngineReply<Void>) {
         reply(.success(()))
     }
-    func sampleColor(sessionId: String, itemId: String, x: Double, y: Double, reply: @escaping EngineReply<ColorMsg?>) { reply(.success(nil)) }
+    func sampleColor(sessionId: String, itemId: String, x: Double, y: Double, reply: @escaping EngineReply<RgbaColor?>) { reply(.success(nil)) }
     func renderLookStills(
-        sessionId: String, itemId: String, looks: [LookSpecMsg], lutURLs: [URL], heightPx: Int64, reply: @escaping EngineReply<[Data]>
+        sessionId: String, itemId: String, looks: [LookSpec], lutURLs: [URL], heightPx: Int64, reply: @escaping EngineReply<[Data]>
     ) { reply(.success([])) }
     func refresh(sessionId: String, reply: @escaping EngineReply<Void>) { reply(.success(())) }
     func debugCaptureFrame(sessionId: String, reply: @escaping EngineReply<Data>) { reply(.success(Data())) }
@@ -55,7 +56,7 @@ final class Int07GlueTests: XCTestCase {
     private var fake: FakeServices!
     private var previews: MutingPreviews!
     private var fixture: GlueFixture!
-    private var delivered: [EngineEventMsg] = []
+    private var delivered: [EngineEvent] = []
 
     override func setUpWithError() throws {
         fake = FakeServices()
@@ -63,9 +64,7 @@ final class Int07GlueTests: XCTestCase {
         var services = fake.services
         services.previews = previews
         let hub = EventHub()
-        hub.onListen(withArguments: nil, sink: PigeonEventSink<EngineEventMsg> { [unowned self] value in
-            if let event = value as? EngineEventMsg { self.delivered.append(event) }
-        })
+        hub.listen { [unowned self] event in self.delivered.append(event) }
         fixture = try GlueFixture(services: services, events: hub)
         try fixture.initialize(self)
     }
@@ -238,7 +237,7 @@ final class Int07GlueTests: XCTestCase {
             return d
         }
         let queue = harness.context.queues.previewControl
-        let config = PreviewConfigMsg(canvasWidth: 64, canvasHeight: 36, fps: 30, quality: .auto, useProxies: false)
+        let config = PreviewConfig(canvasWidth: 64, canvasHeight: 36, fps: 30, quality: .auto, useProxies: false)
         var opened: [String] = []
         for i in 0..<2 {
             let result = wait("open \(i)") { reply in queue.async { manager.open(config, reply: reply) } }

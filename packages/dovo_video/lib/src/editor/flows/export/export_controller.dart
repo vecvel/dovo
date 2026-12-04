@@ -105,7 +105,7 @@ class ExportController extends Notifier<ExportUiState> {
   ExportController({
     required this.id,
     required EditorSession session,
-    required EditorEngine engine,
+    required RenderEngine engine,
     required EditorPrefs prefs,
     required ExportEnvironment Function() environment,
     required EditorState Function() editorState,
@@ -138,7 +138,7 @@ class ExportController extends Notifier<ExportUiState> {
   final ProjectId id;
   final bool _overrideFromRef;
   final EditorSession? _overrideSession;
-  final EditorEngine? _overrideEngine;
+  final RenderEngine? _overrideEngine;
   final EditorPrefs? _overridePrefs;
   final ExportEnvironment Function()? _overrideEnvironment;
   final EditorState Function()? _overrideEditorState;
@@ -146,7 +146,7 @@ class ExportController extends Notifier<ExportUiState> {
   final ExportHost Function()? _overrideHost;
 
   late EditorSession _session = _overrideSession!;
-  late EditorEngine _engine = _overrideEngine!;
+  late RenderEngine _engine = _overrideEngine!;
   late EditorPrefs _prefs = _overridePrefs!;
   late ExportEnvironment Function() _environment = _overrideEnvironment!;
   late EditorState Function() _editorState = _overrideEditorState!;
@@ -162,7 +162,7 @@ class ExportController extends Notifier<ExportUiState> {
     _attached = true;
     if (_overrideFromRef) {
       _session = ref.watch(editorSessionProvider(id));
-      _engine = ref.read(editorEngineProvider);
+      _engine = ref.read(renderEngineProvider);
       _prefs = ref.read(editorPrefsProvider);
       _environment = () => ref.read(exportEnvironmentProvider);
       _editorState = () => ref.read(editorControllerProvider(id));

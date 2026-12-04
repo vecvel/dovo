@@ -187,6 +187,8 @@ final class AvPlayerSession: NSObject {
   private var readyHandled = false
   private var error: AvMappedError?
   private var ended = false
+  /// Set while a play at the very end seeks back to the start (see rateChanged).
+  private var restartingFromEnd = false
   private var startedOnce = false
   private var wantsPlay = false
   private var pendingSeekMs: Int64?
@@ -441,6 +443,7 @@ final class AvPlayerSession: NSObject {
     pendingOpen = false
     error = nil
     ended = false
+    restartingFromEnd = false
     startedOnce = false
     pendingSeekMs = nil
     tracks = []
@@ -467,7 +470,7 @@ final class AvPlayerSession: NSObject {
         nativeOnMain { self?.timeControlChanged() }
       },
       player.observe(\.rate, options: [.new]) { [weak self] _, _ in
-        nativeOnMain { self?.scheduleState() }
+        nativeOnMain { self?.rateChanged() }
       },
       player.observe(\.isExternalPlaybackActive, options: [.new]) { [weak self] _, _ in
         nativeOnMain {
@@ -515,7 +518,7 @@ final class AvPlayerSession: NSObject {
     let center = NotificationCenter.default
     itemTokens = [
       center.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
-        guard let self else { return }
+        guard let self, !self.restartingFromEnd else { return }
         self.ended = true
         self.wantsPlay = false
         self.pushNow()
@@ -604,6 +607,27 @@ final class AvPlayerSession: NSObject {
     scheduleState()
   }
 
+  /// Picture in Picture's play button sets the rate directly. At the end of the video that would
+  /// stay on the last frame, so it starts again from the beginning, as Play does.
+  private func rateChanged() {
+    if player.rate != 0, cast == nil, native == nil, let item, item.status == .readyToPlay,
+       item.duration.isNumeric, item.duration.seconds > 0,
+       item.currentTime().seconds >= item.duration.seconds - 0.05 {
+      ended = false
+      wantsPlay = true
+      restartingFromEnd = true
+      item.seek(to: .zero) { [weak self] finished in
+        nativeOnMain {
+          guard let self, self.restartingFromEnd else { return }
+          self.restartingFromEnd = false
+          if finished, self.player.rate == 0 { self.player.rate = self.desiredRate }
+          self.scheduleState()
+        }
+      }
+    }
+    scheduleState()
+  }
+
   private func addTimeObserver() {
     guard timeObserver == nil else { return }
     let interval = CMTime(value: 250, timescale: 1000)
@@ -650,6 +674,7 @@ final class AvPlayerSession: NSObject {
 
   func pause() {
     resumeAfterPipRestore = false
+    restartingFromEnd = false
     if let cast { return cast.pause() }
     if let native { return native.pause() }
     wantsPlay = false

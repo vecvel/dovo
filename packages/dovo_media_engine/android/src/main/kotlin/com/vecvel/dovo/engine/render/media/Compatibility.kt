@@ -34,7 +34,7 @@ import com.vecvel.dovo.engine.render.core.EngineErrorCode
 import com.vecvel.dovo.engine.render.core.EngineErrors
 import com.vecvel.dovo.engine.render.core.EngineException
 import com.vecvel.dovo.engine.render.core.ToneMappingSupport
-import com.vecvel.dovo.render.pigeon.CompatibilityMsg
+import com.vecvel.dovo.engine.render.core.MediaCompatibility
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadPoolExecutor
@@ -50,9 +50,9 @@ class Compatibility(private val ctx: EngineContext) {
     }
 
     /** Whether [uri] is editable on this device. */
-    fun check(uri: String, done: Completion<CompatibilityMsg>) {
+    fun check(uri: String, done: Completion<MediaCompatibility>) {
         val once = AtomicBoolean(false)
-        val reply: (Result<CompatibilityMsg>) -> Unit = { result -> if (once.compareAndSet(false, true)) done(result) }
+        val reply: (Result<MediaCompatibility>) -> Unit = { result -> if (once.compareAndSet(false, true)) done(result) }
         val timer = ctx.threads.main.postDelayed({ reply(Result.success(EDITABLE)) }, TIMEOUT_MS)
         workers.execute {
             val result = runCatching {
@@ -68,13 +68,13 @@ class Compatibility(private val ctx: EngineContext) {
         const val TIMEOUT_MS = 250L
 
         /** The editable answer. */
-        val EDITABLE = CompatibilityMsg(editable = true)
+        val EDITABLE = MediaCompatibility(editable = true)
 
         /** A NotEditable answer. */
-        fun notEditable(code: String, message: String) = CompatibilityMsg(editable = false, code = code, message = message)
+        fun notEditable(code: String, message: String) = MediaCompatibility(editable = false, code = code, message = message)
 
         /** The blocking check of [uri]. */
-        fun check(context: Context, uri: String, codecs: CodecInventory, toneMapping: ToneMappingSupport): CompatibilityMsg {
+        fun check(context: Context, uri: String, codecs: CodecInventory, toneMapping: ToneMappingSupport): MediaCompatibility {
             if (!MediaSources.exists(context, uri)) return notEditable(ProbeIssue.NOT_FOUND, "file not found")
             val container = SniffedContainer.sniff(MediaSources.head(context, uri), MediaSources.hint(context, uri))
             if (container.isImage) {
@@ -97,14 +97,14 @@ class Compatibility(private val ctx: EngineContext) {
         }
 
         /** The verdict for the track [formats] of a file (pure; JVM-tested). */
-        fun decide(formats: TrackFormats, codecs: CodecInventory, toneMapping: ToneMappingSupport): CompatibilityMsg {
+        fun decide(formats: TrackFormats, codecs: CodecInventory, toneMapping: ToneMappingSupport): MediaCompatibility {
             if (formats.video.isEmpty() && formats.audio.isEmpty()) {
                 return notEditable(ProbeIssue.CODEC_UNSUPPORTED, "no audio or video tracks")
             }
             if (formats.protected) return notEditable(ProbeIssue.PROTECTED_CONTENT, "protected content")
             val video = formats.video.firstOrNull()
             if (video != null) {
-                if (VideoFormats.transfer(video) != com.vecvel.dovo.render.pigeon.ColorTransferMsg.SDR) {
+                if (VideoFormats.transfer(video) != com.vecvel.dovo.engine.render.core.ColorTransfer.SDR) {
                     if (!codecs.hasDecoder(video)) return notEditable(ProbeIssue.CODEC_UNSUPPORTED, "no decoder for this HDR video")
                     if (!toneMapping.canToneMap(codecs, video)) {
                         return notEditable(ProbeIssue.HDR_UNSUPPORTED, "HDR tone mapping is not available on this device")

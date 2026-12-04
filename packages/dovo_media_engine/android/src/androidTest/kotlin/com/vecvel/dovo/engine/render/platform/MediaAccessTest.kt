@@ -17,8 +17,8 @@ import com.vecvel.dovo.engine.render.core.EngineErrorCode
 import com.vecvel.dovo.engine.render.core.EngineException
 import com.vecvel.dovo.engine.render.harness.FixtureTree
 import com.vecvel.dovo.engine.render.harness.TestFixtures
-import com.vecvel.dovo.render.pigeon.MediaRefMsg
-import com.vecvel.dovo.render.pigeon.MediaStatMsg
+import com.vecvel.dovo.engine.render.core.MediaRef
+import com.vecvel.dovo.engine.render.core.MediaStat
 import org.json.JSONObject
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
@@ -61,9 +61,9 @@ class MediaAccessTest {
         }
     }
 
-    private fun hash(uri: String): String = awaitResult<String> { access.quickHash(MediaRefMsg(uri), it) }.getOrThrow()
+    private fun hash(uri: String): String = awaitResult<String> { access.quickHash(MediaRef(uri), it) }.getOrThrow()
 
-    private fun stat(uri: String): MediaStatMsg? = awaitResult<MediaStatMsg?> { access.stat(MediaRefMsg(uri), it) }.getOrThrow()
+    private fun stat(uri: String): MediaStat? = awaitResult<MediaStat?> { access.stat(MediaRef(uri), it) }.getOrThrow()
 
     @Test
     fun quickHashEqualsCoreFixturesForPathsFileUrisAndContentUris() {
@@ -119,7 +119,7 @@ class MediaAccessTest {
         assertNull(stat(File(dir, "gone.mp4").absolutePath))
         val goneContent = PlatformTestEngine.contentUri(ctx, File(dir, "gone2.mp4")).toString()
         assertNull(stat(goneContent))
-        val missingHash = awaitResult<String> { access.quickHash(MediaRefMsg(File(dir, "gone.mp4").absolutePath), it) }
+        val missingHash = awaitResult<String> { access.quickHash(MediaRef(File(dir, "gone.mp4").absolutePath), it) }
         assertEquals(EngineErrorCode.mediaOffline, (missingHash.exceptionOrNull() as EngineException).code)
     }
 

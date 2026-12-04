@@ -13,11 +13,11 @@ package com.vecvel.dovo.engine.render.freeze
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vecvel.dovo.engine.render.core.EngineErrorCode
 import com.vecvel.dovo.engine.render.core.EngineException
-import com.vecvel.dovo.render.pigeon.EngineEventKindMsg
-import com.vecvel.dovo.render.pigeon.JobKindMsg
-import com.vecvel.dovo.render.pigeon.JobPriorityMsg
-import com.vecvel.dovo.render.pigeon.JobRequestMsg
-import com.vecvel.dovo.render.pigeon.ResolvedMediaMsg
+import com.vecvel.dovo.engine.render.core.EngineEventKind
+import com.vecvel.dovo.engine.render.core.JobKind
+import com.vecvel.dovo.engine.render.core.JobPriority
+import com.vecvel.dovo.engine.render.core.JobRequest
+import com.vecvel.dovo.engine.render.core.ResolvedMedia
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -109,17 +109,17 @@ class FreezeFrameTest {
     fun freezeJobThroughTheRegistry() {
         val out = engine.still("registry")
         val id = engine.start(
-            JobRequestMsg(
-                kind = JobKindMsg.FREEZE,
-                media = ResolvedMediaMsg(uri = FreezeFixtures.file("frame_counter_1080p30.mp4").absolutePath, fingerprint = "fp-freeze", isProxy = false),
-                priority = JobPriorityMsg.INTERACTIVE,
+            JobRequest(
+                kind = JobKind.FREEZE,
+                media = ResolvedMedia(uri = FreezeFixtures.file("frame_counter_1080p30.mp4").absolutePath, fingerprint = "fp-freeze", isProxy = false),
+                priority = JobPriority.INTERACTIVE,
                 sourceTimeUs = 4_000_000,
                 outputPath = out.absolutePath,
             ),
         )
         val end = engine.awaitTerminal(id)
-        assertEquals(EngineEventKindMsg.JOB_DONE, end.kind)
-        assertEquals(JobKindMsg.FREEZE, end.jobDone!!.kind)
+        assertEquals(EngineEventKind.JOB_DONE, end.kind)
+        assertEquals(JobKind.FREEZE, end.jobDone!!.kind)
         assertEquals(out.absolutePath, end.jobDone!!.asset!!.path)
         assertEquals(120, FreezeFixtures.barcode(out))
     }
@@ -140,17 +140,17 @@ class FreezeFrameTest {
         // Cancel through the registry right after the start.
         val out2 = engine.still("cancelled2")
         val id = engine.start(
-            JobRequestMsg(
-                kind = JobKindMsg.FREEZE,
-                media = ResolvedMediaMsg(uri = FreezeFixtures.file("frame_counter_1080p30.mp4").absolutePath, fingerprint = "fp-cancel", isProxy = false),
-                priority = JobPriorityMsg.INTERACTIVE,
+            JobRequest(
+                kind = JobKind.FREEZE,
+                media = ResolvedMedia(uri = FreezeFixtures.file("frame_counter_1080p30.mp4").absolutePath, fingerprint = "fp-cancel", isProxy = false),
+                priority = JobPriority.INTERACTIVE,
                 sourceTimeUs = 2_000_000,
                 outputPath = out2.absolutePath,
             ),
         )
         engine.ctx.jobs.cancel(id)
         val end = engine.awaitTerminal(id)
-        if (end.kind == EngineEventKindMsg.FAILURE) {
+        if (end.kind == EngineEventKind.FAILURE) {
             assertEquals(EngineErrorCode.cancelled.name, end.failure!!.code)
             assertFalse(out2.exists())
         }
@@ -159,10 +159,10 @@ class FreezeFrameTest {
 
     @Test
     fun failuresAreTyped() {
-        val missing = JobRequestMsg(
-            kind = JobKindMsg.FREEZE,
-            media = ResolvedMediaMsg(uri = File(engine.paths.media, "gone.mp4").absolutePath, fingerprint = "fp-gone", isProxy = false),
-            priority = JobPriorityMsg.INTERACTIVE,
+        val missing = JobRequest(
+            kind = JobKind.FREEZE,
+            media = ResolvedMedia(uri = File(engine.paths.media, "gone.mp4").absolutePath, fingerprint = "fp-gone", isProxy = false),
+            priority = JobPriority.INTERACTIVE,
             sourceTimeUs = 0,
             outputPath = engine.still("gone").absolutePath,
         )
@@ -174,7 +174,7 @@ class FreezeFrameTest {
             assertEquals("fp-gone", e.mediaFingerprint)
         }
         val outside = missing.copy(
-            media = ResolvedMediaMsg(uri = FreezeFixtures.file("frame_counter_1080p30.mp4").absolutePath, fingerprint = "fp", isProxy = false),
+            media = ResolvedMedia(uri = FreezeFixtures.file("frame_counter_1080p30.mp4").absolutePath, fingerprint = "fp", isProxy = false),
             outputPath = File(engine.ctx.appContext.cacheDir, "elsewhere/still.png").absolutePath,
         )
         try {

@@ -1,6 +1,6 @@
-// The single multiplexed engine event stream (ARCH §12.6, Pigeon `@EventChannelApi`
-// `EngineEventsApi.engineEvents`; V-N8: the generated Swift `EngineEventsStreamHandler` registers
-// and delivers on iOS, proven by RunnerTests/Glue/EventChannelGlueTests).
+// The single multiplexed engine event stream. The host attaches one sink with
+// `listen(_:)` and detaches it with `cancel()` (dovo_render: the Pigeon `EngineEventsApi.engineEvents`
+// stream handler, which converts each event to its message on delivery).
 //
 // Services call the typed `emit…` helpers from any thread. Everything else happens on the main
 // thread: events are delivered on main with the native rate limits of ARCH §12.6, the same rules
@@ -14,24 +14,32 @@
 // - Every other kind passes at once, after any pending sample of the same route (order is kept).
 // - A job route ends with its first terminal event (`jobDone`, or `failure` with a jobId); later
 //   events for that job id are dropped.
-// - Events emitted before Dart listens (or between a hot restart's cancel and listen) are kept in a
+// - Events emitted before the host listens (or between a hot restart's cancel and listen) are kept in a
 //   bounded backlog and replayed to the next listener.
 
-import Flutter
 import Foundation
 import QuartzCore
 
-/// Engine event hub: the native end of `EngineEventsApi.engineEvents`.
-final class EventHub: EngineEventsStreamHandler {
+/// Receives the engine's events, one at a time, on the main thread.
+public typealias EngineEventSink = (EngineEvent) -> Void
+
+/// Engine event hub: the engine end of the host's event stream.
+public final class EventHub {
     /// Minimum intervals between delivered samples of one route.
-    struct RateLimits {
-        var clock: TimeInterval = 0.1
-        var progress: TimeInterval = 0.25
-        var recorderLevel: TimeInterval = 0.05
+    public struct RateLimits {
+        public var clock: TimeInterval
+        public var progress: TimeInterval
+        public var recorderLevel: TimeInterval
+
+        public init(clock: TimeInterval = 0.1, progress: TimeInterval = 0.25, recorderLevel: TimeInterval = 0.05) {
+            self.clock = clock
+            self.progress = progress
+            self.recorderLevel = recorderLevel
+        }
     }
 
     /// Runs `work` on the main thread after `delay` seconds.
-    typealias Scheduler = (_ delay: TimeInterval, _ work: @escaping () -> Void) -> Void
+    public typealias Scheduler = (_ delay: TimeInterval, _ work: @escaping () -> Void) -> Void
 
     /// Events kept while nobody listens.
     static let maxBacklog = 512
@@ -43,13 +51,13 @@ final class EventHub: EngineEventsStreamHandler {
     private let schedule: Scheduler
 
     // Main-thread state.
-    private var sink: PigeonEventSink<EngineEventMsg>?
-    private var backlog: [EngineEventMsg] = []
+    private var sink: EngineEventSink?
+    private var backlog: [EngineEvent] = []
     private var samples: [SampleKey: SampleState] = [:]
     private var endedJobs: [String] = []
     private var endedJobSet: Set<String> = []
 
-    init(
+    public init(
         limits: RateLimits = RateLimits(),
         now: @escaping () -> TimeInterval = { CACurrentMediaTime() },
         schedule: @escaping Scheduler = { delay, work in
@@ -59,91 +67,92 @@ final class EventHub: EngineEventsStreamHandler {
         self.limits = limits
         self.now = now
         self.schedule = schedule
-        super.init()
     }
 
-    /// Whether Dart listens to the stream (main thread).
-    var isListening: Bool { sink != nil }
+    /// Whether the host listens to the stream (main thread).
+    public var isListening: Bool { sink != nil }
 
     /// Events waiting for a listener (main thread; tests).
     var backlogCount: Int { backlog.count }
 
-    // MARK: Stream handler (main thread)
+    // MARK: Listening (main thread)
 
-    override func onListen(withArguments arguments: Any?, sink: PigeonEventSink<EngineEventMsg>) {
+    /// Attaches [sink] and replays the backlog to it.
+    public func listen(_ sink: @escaping EngineEventSink) {
         self.sink = sink
         let replay = backlog
         backlog.removeAll()
         Log.debug(.events, "listen: replaying \(replay.count) events")
         for event in replay {
-            sink.success(event)
+            sink(event)
         }
     }
 
-    override func onCancel(withArguments arguments: Any?) {
+    /// Detaches the sink; later events wait in the backlog.
+    public func cancel() {
         sink = nil
         Log.debug(.events, "cancel")
     }
 
     // MARK: Typed emitters (any thread)
 
-    func emitClock(sessionId: String, _ clock: ClockMsg) {
-        emit(EngineEventMsg(kind: .clock, sessionId: sessionId, clock: clock))
+    public func emitClock(sessionId: String, _ clock: PreviewClock) {
+        emit(EngineEvent(kind: .clock, sessionId: sessionId, clock: clock))
     }
 
-    func emitPreviewEvent(sessionId: String, _ event: PreviewEventMsg) {
-        emit(EngineEventMsg(kind: .preview, sessionId: sessionId, previewEvent: event))
+    public func emitPreviewEvent(sessionId: String, _ event: PreviewEvent) {
+        emit(EngineEvent(kind: .preview, sessionId: sessionId, previewEvent: event))
     }
 
     /// A failure of preview session [sessionId] (not terminal for the session).
-    func emitSessionFailure(sessionId: String, _ error: EngineError) {
-        emit(EngineEventMsg(kind: .failure, sessionId: sessionId, failure: error.failureMsg))
+    public func emitSessionFailure(sessionId: String, _ error: EngineError) {
+        emit(EngineEvent(kind: .failure, sessionId: sessionId, failure: error.failure))
     }
 
     /// Job progress in 0...1.
-    func emitProgress(jobId: String, _ fraction: Double) {
+    public func emitProgress(jobId: String, _ fraction: Double) {
         let value = fraction.isFinite ? min(1, max(0, fraction)) : 0
-        emit(EngineEventMsg(kind: .progress, jobId: jobId, progress: value))
+        emit(EngineEvent(kind: .progress, jobId: jobId, progress: value))
     }
 
     /// Terminal success of job [jobId].
-    func emitJobDone(jobId: String, _ result: JobResultMsg) {
-        emit(EngineEventMsg(kind: .jobDone, jobId: jobId, jobDone: result))
+    public func emitJobDone(jobId: String, _ result: JobResult) {
+        emit(EngineEvent(kind: .jobDone, jobId: jobId, jobDone: result))
     }
 
     /// Terminal failure of job, export, recording or lease [jobId].
-    func emitJobFailure(jobId: String, _ error: EngineError) {
-        emit(EngineEventMsg(kind: .failure, jobId: jobId, failure: error.failureMsg))
+    public func emitJobFailure(jobId: String, _ error: EngineError) {
+        emit(EngineEvent(kind: .failure, jobId: jobId, failure: error.failure))
     }
 
-    func emitExportProgress(jobId: String, _ progress: ExportProgressMsg) {
-        emit(EngineEventMsg(kind: .exportProgress, jobId: jobId, exportProgress: progress))
+    public func emitExportProgress(jobId: String, _ progress: ExportProgress) {
+        emit(EngineEvent(kind: .exportProgress, jobId: jobId, exportProgress: progress))
     }
 
     /// Recorder input level in 0...1.
-    func emitRecorderLevel(recordingId: String, _ level: Double) {
+    public func emitRecorderLevel(recordingId: String, _ level: Double) {
         let value = level.isFinite ? min(1, max(0, level)) : 0
-        emit(EngineEventMsg(kind: .recorderLevel, jobId: recordingId, recorderLevel: value))
+        emit(EngineEvent(kind: .recorderLevel, jobId: recordingId, recorderLevel: value))
     }
 
-    func emitInterruption(recordingId: String, _ interruption: RecordingInterruptionMsg) {
-        emit(EngineEventMsg(kind: .interruption, jobId: recordingId, interruption: interruption))
+    public func emitInterruption(recordingId: String, _ interruption: RecordingInterruption) {
+        emit(EngineEvent(kind: .interruption, jobId: recordingId, interruption: interruption))
     }
 
-    func emitSignal(_ signal: SignalMsg) {
-        emit(EngineEventMsg(kind: .signal, signal: signal))
+    public func emitSignal(_ signal: EngineSignal) {
+        emit(EngineEvent(kind: .signal, signal: signal))
     }
 
-    func emitDrop(_ drop: DropMsg) {
-        emit(EngineEventMsg(kind: .drop, drop: drop))
+    public func emitDrop(_ drop: MediaDrop) {
+        emit(EngineEvent(kind: .drop, drop: drop))
     }
 
-    func emitLeaseExpiring(leaseId: String) {
-        emit(EngineEventMsg(kind: .leaseExpiring, jobId: leaseId))
+    public func emitLeaseExpiring(leaseId: String) {
+        emit(EngineEvent(kind: .leaseExpiring, jobId: leaseId))
     }
 
     /// Emits [event] (any thread). Delivery happens on the main thread.
-    func emit(_ event: EngineEventMsg) {
+    public func emit(_ event: EngineEvent) {
         if Thread.isMainThread {
             route(event)
         } else {
@@ -156,17 +165,17 @@ final class EventHub: EngineEventsStreamHandler {
     private struct SampleKey: Hashable {
         let isJob: Bool
         let id: String
-        let kind: EngineEventKindMsg
+        let kind: EngineEventKind
     }
 
     private struct SampleState {
         var lastSent: TimeInterval?
-        var lastDelivered: EngineEventMsg?
-        var pending: EngineEventMsg?
+        var lastDelivered: EngineEvent?
+        var pending: EngineEvent?
         var flushScheduled = false
     }
 
-    private func route(_ event: EngineEventMsg) {
+    private func route(_ event: EngineEvent) {
         if let jobId = event.jobId, endedJobSet.contains(jobId) {
             Log.debug(.events, "dropped \(event.kind) for an ended job")
             return
@@ -182,7 +191,7 @@ final class EventHub: EngineEventsStreamHandler {
         }
     }
 
-    private func routeSample(_ event: EngineEventMsg, key: SampleKey, interval: TimeInterval) {
+    private func routeSample(_ event: EngineEvent, key: SampleKey, interval: TimeInterval) {
         var state = samples[key] ?? SampleState()
         let t = now()
         let due = state.lastSent.map { t - $0 >= interval - 1e-9 } ?? true
@@ -241,7 +250,7 @@ final class EventHub: EngineEventsStreamHandler {
     }
 
     /// Forgets the session samples of [sessionId] (preview dispose).
-    func releaseSession(_ sessionId: String) {
+    public func releaseSession(_ sessionId: String) {
         let release = { [weak self] in
             guard let self = self else { return }
             self.flushPending(isJob: false, id: sessionId)
@@ -250,9 +259,9 @@ final class EventHub: EngineEventsStreamHandler {
         if Thread.isMainThread { release() } else { DispatchQueue.main.async(execute: release) }
     }
 
-    private func deliver(_ event: EngineEventMsg) {
+    private func deliver(_ event: EngineEvent) {
         if let sink = sink {
-            sink.success(event)
+            sink(event)
             return
         }
         backlog.append(event)
@@ -261,7 +270,7 @@ final class EventHub: EngineEventsStreamHandler {
         }
     }
 
-    private func sampleKey(_ event: EngineEventMsg) -> SampleKey? {
+    private func sampleKey(_ event: EngineEvent) -> SampleKey? {
         switch event.kind {
         case .clock:
             guard let id = event.sessionId else { return nil }
@@ -274,7 +283,7 @@ final class EventHub: EngineEventsStreamHandler {
         }
     }
 
-    private func interval(for kind: EngineEventKindMsg) -> TimeInterval? {
+    private func interval(for kind: EngineEventKind) -> TimeInterval? {
         switch kind {
         case .clock: return limits.clock
         case .progress, .exportProgress: return limits.progress
@@ -283,7 +292,7 @@ final class EventHub: EngineEventsStreamHandler {
         }
     }
 
-    private func changesState(_ event: EngineEventMsg, since last: EngineEventMsg?) -> Bool {
+    private func changesState(_ event: EngineEvent, since last: EngineEvent?) -> Bool {
         switch event.kind {
         case .clock:
             guard let c = event.clock else { return false }
@@ -301,7 +310,7 @@ final class EventHub: EngineEventsStreamHandler {
         }
     }
 
-    private func isTerminal(_ event: EngineEventMsg) -> Bool {
+    private func isTerminal(_ event: EngineEvent) -> Bool {
         event.kind == .jobDone || (event.kind == .failure && event.jobId != nil)
     }
 }

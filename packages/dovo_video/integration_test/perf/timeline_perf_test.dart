@@ -34,7 +34,7 @@ import 'perf_support.dart';
 const String _timecode = 'TimecodeText';
 
 Future<(EditorTestHarness, ProjectId)> _open(WidgetTester tester) async {
-  final h = EditorTestHarness(engine: FakeEditorEngine(validatePlans: false));
+  final h = EditorTestHarness(engine: FakeRenderEngine(validatePlans: false));
   final project = perfProject(items: 1000);
   final id = h.repository.seed(project);
   await h.pumpEditor(tester, projectId: id, surface: SurfaceMatrix.phone);

@@ -1,5 +1,5 @@
 // A rig for the Keyframes panel tests: the editor harness with a real EditorController opened over
-// FakeEditorEngine on a 30 fps project, and the panel placed in the inspector region by the real
+// FakeRenderEngine on a 30 fps project, and the panel placed in the inspector region by the real
 // InspectorHost / InspectorDock.
 //
 // The project:
@@ -202,7 +202,7 @@ class KfRig {
     final project = keyframesProject(empty.id);
     repo.seed(project);
     final ticker = RigTicker();
-    final engine = FakeEditorEngine(validatePlans: false);
+    final engine = FakeRenderEngine(validatePlans: false);
     final harness = EditorTestHarness(
       engine: engine,
       repository: repo,

@@ -4,8 +4,9 @@
 #
 #   1. `flutter build apk` of the editor engine example host (release by default; the example
 #      signs release builds with the debug key);
-#   2. the plugin's JVM unit tests through the example's Gradle build:
-#      ./gradlew :dovo_render:testDebugUnitTest. The example's dovo_test_harness.gradle
+#   2. the JVM unit tests of the media engine's render layer and of the plugin through the
+#      example's Gradle build: ./gradlew :dovo_media_engine:testDebugUnitTest
+#      :dovo_render:testDebugUnitTest. The example's dovo_test_harness.gradle
 #      adds the ENG-05 barcode reader source root and passes the shared fixture roots
 #      (dovo.fixtures*, see JvmFixtures.kt).
 #
@@ -59,8 +60,8 @@ esac
 
 [ -x "$EXAMPLE/android/gradlew" ] || die "example/android/gradlew missing after the Flutter build"
 
-group "plugin JVM unit tests (:dovo_render:testDebugUnitTest)"
-(cd "$EXAMPLE/android" && ./gradlew "${GRADLE_ARGS[@]+"${GRADLE_ARGS[@]}"}" :dovo_render:testDebugUnitTest)
+group "engine and plugin JVM unit tests (:dovo_media_engine:testDebugUnitTest :dovo_render:testDebugUnitTest)"
+(cd "$EXAMPLE/android" && ./gradlew "${GRADLE_ARGS[@]+"${GRADLE_ARGS[@]}"}" :dovo_media_engine:testDebugUnitTest :dovo_render:testDebugUnitTest)
 endgroup
 
 echo "android-unit: OK"

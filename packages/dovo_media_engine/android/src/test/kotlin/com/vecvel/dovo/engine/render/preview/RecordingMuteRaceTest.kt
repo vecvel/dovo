@@ -18,7 +18,7 @@ import com.vecvel.dovo.engine.render.core.Lane
 import com.vecvel.dovo.engine.render.core.LaneSpec
 import com.vecvel.dovo.engine.render.core.MainScheduler
 import com.vecvel.dovo.engine.render.core.succeed
-import com.vecvel.dovo.render.pigeon.CacheTrimLevelMsg
+import com.vecvel.dovo.engine.render.core.CacheTrimLevel
 import com.vecvel.dovo.engine.render.plan.ParamSnapshot
 import com.vecvel.dovo.engine.render.plan.RenderPlan
 import com.vecvel.dovo.engine.render.preview.fallback.ContingencyPreviewBackend
@@ -38,7 +38,7 @@ class RecordingMuteRaceTest {
         backend.setMuted(true)
         backend.setRenderSize(640, 360)
         backend.setUseProxies(true)
-        backend.trim(CacheTrimLevelMsg.MEMORY_PRESSURE)
+        backend.trim(CacheTrimLevel.MEMORY_PRESSURE)
         assertTrue(backend.mutedForNewEngine)
 
         var opened: Result<Unit>? = null
@@ -111,7 +111,7 @@ class RecordingMuteRaceTest {
         override fun setRenderSize(width: Int, height: Int) = Unit
         override fun setUseProxies(on: Boolean) = Unit
         override fun capture(done: Completion<PausedFrameRenderer.Captured>) = Unit
-        override fun trim(level: CacheTrimLevelMsg) = Unit
+        override fun trim(level: CacheTrimLevel) = Unit
         override fun suspendForExport(done: Completion<Unit>) = done.succeed(Unit)
         override fun resumeAfterExport(done: Completion<Unit>) = done.succeed(Unit)
         override fun release(done: Completion<Unit>) = done.succeed(Unit)

@@ -1,7 +1,7 @@
 // The voiceover action bindings (merged by wiring/action_bindings.dart, ARCH §17.6, ux.md §10.5).
 //
 // * `recordVoiceover` opens the voiceover panel (VoiceoverInspector). It is shown only when the
-//   engine has a voice recorder (`EditorEngine.voiceRecorder != null`), and enabled while the
+//   engine has a voice recorder (`RenderEngine.voiceRecorder != null`), and enabled while the
 //   project accepts edits and is not open read-only (a recording adds media and a clip).
 // * Labels, icons and shortcuts come from the registry; copy from `VoiceoverStrings`.
 
@@ -12,7 +12,7 @@ import '../../state/editor_controller.dart';
 
 EditorController _editor(EditorActionContext ctx) => ctx.read(editorControllerProvider(ctx.projectId).notifier);
 
-bool _hasRecorder(EditorActionContext ctx) => ctx.read(editorEngineProvider).voiceRecorder != null;
+bool _hasRecorder(EditorActionContext ctx) => ctx.read(renderEngineProvider).voiceRecorder != null;
 
 bool _canRecord(EditorActionContext ctx) => _hasRecorder(ctx) && _editor(ctx).canEdit && !_editor(ctx).readOnly;
 

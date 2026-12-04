@@ -15,11 +15,11 @@ import com.vecvel.dovo.engine.render.harness.TestFixtures
 import com.vecvel.dovo.engine.render.media.DiskCache
 import com.vecvel.dovo.engine.render.media.Downmix
 import com.vecvel.dovo.engine.render.media.WaveformService
-import com.vecvel.dovo.render.pigeon.JobKindMsg
-import com.vecvel.dovo.render.pigeon.JobPriorityMsg
-import com.vecvel.dovo.render.pigeon.JobRequestMsg
-import com.vecvel.dovo.render.pigeon.ResolvedMediaMsg
-import com.vecvel.dovo.render.pigeon.WaveformPeaksMsg
+import com.vecvel.dovo.engine.render.core.JobKind
+import com.vecvel.dovo.engine.render.core.JobPriority
+import com.vecvel.dovo.engine.render.core.JobRequest
+import com.vecvel.dovo.engine.render.core.ResolvedMedia
+import com.vecvel.dovo.engine.render.core.WaveformPeaks
 import org.junit.AfterClass
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -51,17 +51,17 @@ class WaveformTest {
         }
     }
 
-    private fun request(name: String, fingerprint: String = "fp-$name", stream: Long? = null): JobRequestMsg {
+    private fun request(name: String, fingerprint: String = "fp-$name", stream: Long? = null): JobRequest {
         val file = TestFixtures.copyToCache(FixtureTree.ENGINE, "media/$name")
-        return JobRequestMsg(
-            kind = JobKindMsg.WAVEFORM,
-            media = ResolvedMediaMsg(uri = file.absolutePath, fingerprint = fingerprint, isProxy = false),
-            priority = JobPriorityMsg.BACKGROUND,
+        return JobRequest(
+            kind = JobKind.WAVEFORM,
+            media = ResolvedMedia(uri = file.absolutePath, fingerprint = fingerprint, isProxy = false),
+            priority = JobPriority.BACKGROUND,
             audioStream = stream,
         )
     }
 
-    private fun peaks(name: String, fingerprint: String = "fp-$name"): WaveformPeaksMsg {
+    private fun peaks(name: String, fingerprint: String = "fp-$name"): WaveformPeaks {
         val control = TestJobControl()
         val started = System.nanoTime()
         val peaks = ctx.waveforms.peaks(request(name, fingerprint), control)
@@ -173,7 +173,7 @@ class WaveformTest {
         }
         val ac3 = Ac3Fixture.write(File(TestFixtures.targetContext.cacheDir, "dovo_test_fixtures/ac3"))
         try {
-            ctx.waveforms.peaks(request("tone_1khz.wav").copy(media = ResolvedMediaMsg(uri = ac3.absolutePath, fingerprint = "fp-ac3", isProxy = false)), TestJobControl())
+            ctx.waveforms.peaks(request("tone_1khz.wav").copy(media = ResolvedMedia(uri = ac3.absolutePath, fingerprint = "fp-ac3", isProxy = false)), TestJobControl())
             fail("AC-3 has no decoder")
         } catch (e: EngineException) {
             assertEquals(EngineErrorCode.unsupportedMedia, e.code)

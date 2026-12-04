@@ -16,10 +16,10 @@ import com.vecvel.dovo.engine.render.harness.FixtureTree
 import com.vecvel.dovo.engine.render.harness.TestFixtures
 import com.vecvel.dovo.engine.render.media.PcmDecoder
 import com.vecvel.dovo.engine.render.media.SpeechResampler
-import com.vecvel.dovo.render.pigeon.JobKindMsg
-import com.vecvel.dovo.render.pigeon.JobPriorityMsg
-import com.vecvel.dovo.render.pigeon.JobRequestMsg
-import com.vecvel.dovo.render.pigeon.ResolvedMediaMsg
+import com.vecvel.dovo.engine.render.core.JobKind
+import com.vecvel.dovo.engine.render.core.JobPriority
+import com.vecvel.dovo.engine.render.core.JobRequest
+import com.vecvel.dovo.engine.render.core.ResolvedMedia
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -56,12 +56,12 @@ class SpeechAudioTest {
 
     private fun output(name: String): File = File(ctx.requirePaths().speechRoot, "work/$name.wav")
 
-    private fun request(name: String, startUs: Long, endUs: Long, out: File, audioStream: Long? = null): JobRequestMsg {
+    private fun request(name: String, startUs: Long, endUs: Long, out: File, audioStream: Long? = null): JobRequest {
         val file = TestFixtures.copyToCache(FixtureTree.ENGINE, "media/$name")
-        return JobRequestMsg(
-            kind = JobKindMsg.SPEECH_AUDIO,
-            media = ResolvedMediaMsg(uri = file.absolutePath, fingerprint = "fp-$name", isProxy = false),
-            priority = JobPriorityMsg.INTERACTIVE,
+        return JobRequest(
+            kind = JobKind.SPEECH_AUDIO,
+            media = ResolvedMedia(uri = file.absolutePath, fingerprint = "fp-$name", isProxy = false),
+            priority = JobPriority.INTERACTIVE,
             audioStream = audioStream,
             sourceStartUs = startUs,
             sourceEndUs = endUs,
@@ -69,7 +69,7 @@ class SpeechAudioTest {
         )
     }
 
-    private fun extract(name: String, startUs: Long, endUs: Long): Pair<Wav, com.vecvel.dovo.render.pigeon.ExtractedSpeechAudioMsg> {
+    private fun extract(name: String, startUs: Long, endUs: Long): Pair<Wav, com.vecvel.dovo.engine.render.core.ExtractedSpeechAudio> {
         val out = output("${name.substringBefore('.')}-$startUs-$endUs")
         val control = TestJobControl()
         val started = System.nanoTime()
@@ -172,7 +172,7 @@ class SpeechAudioTest {
     fun unsupportedCodecsAndMissingAudioAreUnsupportedMedia() {
         val ac3 = Ac3Fixture.write(File(TestFixtures.targetContext.cacheDir, "dovo_test_fixtures/ac3"))
         val out = output("ac3")
-        val request = request("tone_1khz.wav", 0, 400_000, out).copy(media = ResolvedMediaMsg(uri = ac3.absolutePath, fingerprint = "fp-ac3", isProxy = false))
+        val request = request("tone_1khz.wav", 0, 400_000, out).copy(media = ResolvedMedia(uri = ac3.absolutePath, fingerprint = "fp-ac3", isProxy = false))
         try {
             ctx.speechAudio.extract(request, TestJobControl())
             fail("AC-3 has no decoder on this device")

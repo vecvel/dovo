@@ -1,5 +1,5 @@
 // Device capabilities. `capabilities()` combines the
-// DeviceProfile tier table, the encoder probe and the background facts into `CapabilitiesMsg`.
+// DeviceProfile tier table, the encoder probe and the background facts into `EngineCapabilities`.
 // `Capabilities.compute` is pure so RunnerTests/Probe checks every tier with injected profiles.
 //
 // Encoder probe:
@@ -46,7 +46,7 @@ final class Capabilities: CapabilitiesProviding {
 
     /// Placeholder capabilities: not supported (`engine_not_available`), the same values as
     /// `EditorCapabilities.unsupported` in dovo_render (glue tests and fakes).
-    static let placeholder = CapabilitiesMsg(
+    static let placeholder = EngineCapabilities(
         supported: false,
         unsupportedReason: "engine_not_available",
         tier: .minimal,
@@ -79,7 +79,7 @@ final class Capabilities: CapabilitiesProviding {
     /// RenderPlan versions this engine decodes.
     static let planVersions: [Int64] = [1]
 
-    func capabilities(reply: @escaping EngineReply<CapabilitiesMsg>) {
+    func capabilities(reply: @escaping EngineReply<EngineCapabilities>) {
         let metal = MTLCreateSystemDefaultDevice() != nil
         let profile = DeviceProfile.current(hasMetal: metal)
         let encoders = Capabilities.encoderSupport(profile: profile)
@@ -97,7 +97,7 @@ final class Capabilities: CapabilitiesProviding {
         var maxConcurrentVideoLayers: Int64
         var maxPreviewLongSide: Int64
 
-        static func of(_ tier: DeviceTierMsg) -> TierLimits {
+        static func of(_ tier: DeviceTier) -> TierLimits {
             switch tier {
             case .minimal:
                 return TierLimits(
@@ -122,7 +122,7 @@ final class Capabilities: CapabilitiesProviding {
 
     /// The capabilities of [profile] with the probed [encoders]. [backgroundGpu] is the
     /// `supportedResources.contains(.gpu)` + entitlement fact.
-    static func compute(profile: DeviceProfile, encoders: EncoderSupport, backgroundGpu: Bool) -> CapabilitiesMsg {
+    static func compute(profile: DeviceProfile, encoders: EncoderSupport, backgroundGpu: Bool) -> EngineCapabilities {
         let tier = profile.tier
         let limits = TierLimits.of(tier)
         let minimal = tier == .minimal
@@ -130,7 +130,7 @@ final class Capabilities: CapabilitiesProviding {
         let hevc = encoders.hevc && !minimal
         let continued = profile.idiom == .pad && profile.osAtLeast(26) && backgroundGpu
         let supported = profile.hasMetal && encoders.h264
-        return CapabilitiesMsg(
+        return EngineCapabilities(
             supported: supported,
             unsupportedReason: supported ? nil : (profile.hasMetal ? "encoder_unavailable" : "no_metal"),
             tier: tier,

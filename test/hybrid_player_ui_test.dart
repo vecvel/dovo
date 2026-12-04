@@ -137,6 +137,7 @@ Future<void> _play(
   WidgetTester tester,
   _HybridFake engine, {
   PlaybackEngineKind kind = PlaybackEngineKind.avPlayer,
+  PlaybackStatus status = PlaybackStatus.playing,
   bool pipPossible = false,
   bool pipActive = false,
   bool airPlayActive = false,
@@ -145,7 +146,7 @@ Future<void> _play(
 }) async {
   engine.handle = kind == PlaybackEngineKind.avPlayer ? const AvVideoHandle(7) : null;
   engine.emitMockSnapshot(PlayerSnapshot(
-    status: PlaybackStatus.playing,
+    status: status,
     duration: const Duration(minutes: 3),
     transform: VideoTransform(aspectOverride: aspect),
     engineKind: kind,
@@ -332,6 +333,16 @@ void main() {
       final h = await _pump(tester);
       await _play(tester, h.engine, pipActive: true);
       expect(find.text('Playing in Picture in Picture'), findsOneWidget);
+    });
+
+    testWidgets('at the end, Replay waits for the picture to come back from Picture in Picture', (tester) async {
+      final h = await _pump(tester);
+      await _play(tester, h.engine, status: PlaybackStatus.ended, pipActive: true);
+      expect(find.text('Playing in Picture in Picture'), findsOneWidget);
+      expect(find.tooltip('Replay'), findsNothing, reason: 'the small window has its own play button');
+
+      await _play(tester, h.engine, status: PlaybackStatus.ended);
+      expect(find.tooltip('Replay'), findsOneWidget);
     });
 
     testWidgets('the state fits at 280 pt with text scale 1.35', (tester) async {

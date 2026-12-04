@@ -36,7 +36,7 @@ import 'package:dovo_video/core/model.dart';
 import 'package:dovo_render/dovo_render.dart';
 import 'package:dovo_render/plan.dart';
 
-import '../../app/editor_providers.dart' show editorCapabilitiesProvider, editorEngineProvider, editorSessionProvider;
+import '../../app/editor_providers.dart' show editorCapabilitiesProvider, renderEngineProvider, editorSessionProvider;
 import '../state/editor_session.dart' show EditorSession;
 import '../timeline/render_timeline_canvas.dart' show TimelineClipPaint, TimelineThumbnailHook;
 import '../timeline/timeline_snapshot.dart' show ItemModel, ItemVisualKind;
@@ -791,7 +791,7 @@ ThumbnailMediaResolver sessionThumbnailResolver(EditorSession session) => (id, {
 /// `TimelineContentHooks(thumbnails: ref.watch(thumbnailCacheProvider(id)), ...)`.
 final thumbnailCacheProvider = Provider.autoDispose.family<ThumbnailCache, ProjectId>(
   (ref, id) {
-    final engine = ref.watch(editorEngineProvider);
+    final engine = ref.watch(renderEngineProvider);
     final session = ref.watch(editorSessionProvider(id));
     final low = ref.read(editorCapabilitiesProvider).value?.lowMemoryDevice ?? false;
     final cache = ThumbnailCache(source: engine.thumbnails, resolve: sessionThumbnailResolver(session), lowMemoryDevice: low);

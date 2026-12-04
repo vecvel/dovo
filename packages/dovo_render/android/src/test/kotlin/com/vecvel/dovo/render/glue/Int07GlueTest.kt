@@ -10,6 +10,8 @@ package com.vecvel.dovo.render.glue
 import android.content.ContextWrapper
 import com.vecvel.dovo.engine.render.core.Completion
 import com.vecvel.dovo.engine.render.core.EngineContext
+import com.vecvel.dovo.engine.render.core.EngineEvent
+import com.vecvel.dovo.engine.render.core.EngineEventKind
 import com.vecvel.dovo.engine.render.core.EventHub
 import com.vecvel.dovo.engine.render.core.succeed
 import com.vecvel.dovo.engine.render.export.ExportNotification
@@ -17,8 +19,6 @@ import com.vecvel.dovo.engine.render.export.ExportNotificationTexts
 import com.vecvel.dovo.render.pigeon.DetachedHandoffMsg
 import com.vecvel.dovo.render.pigeon.EncodeSettingsMsg
 import com.vecvel.dovo.render.pigeon.EngineConfigMsg
-import com.vecvel.dovo.render.pigeon.EngineEventKindMsg
-import com.vecvel.dovo.render.pigeon.EngineEventMsg
 import com.vecvel.dovo.render.pigeon.ExportContainerMsg
 import com.vecvel.dovo.render.pigeon.ExportNotificationTextsMsg
 import com.vecvel.dovo.render.pigeon.VideoCodecMsg
@@ -73,7 +73,7 @@ class Int07GlueTest {
 
     private fun localized(cancel: String = "Abbrechen") = ExportNotificationTexts.DEFAULTS.copy(
         cancel = cancel, exportingProgress = "Export · {percent} %", more = "+{count} weitere",
-    )
+    ).toMsg()
 
     @After
     fun resetTexts() = ExportNotificationTexts.reset()
@@ -157,19 +157,19 @@ class Int07GlueTest {
     @Test
     fun aDefaultConfigEngineKeepsTheLocalizedTextsOfAnother() {
         val port = ContextEngineRootPort(EngineContext(ContextWrapper(null), fake.threads))
-        port.setExportTexts(ExportNotificationTexts.withFallbacks(localized()))
+        port.setExportTexts(ExportNotificationTexts.withFallbacks(localized().toEngine()).toMsg())
         assertEquals("Abbrechen", ExportNotificationTexts.current.cancel)
         // A second Flutter engine initializes with the default (English) config: no process-wide reset.
-        port.setExportTexts(ExportNotificationTexts.DEFAULTS)
+        port.setExportTexts(ExportNotificationTexts.DEFAULTS.toMsg())
         assertEquals("Abbrechen", ExportNotificationTexts.current.cancel)
         assertEquals(false, ExportNotificationTexts.setFromInitialize(ExportNotificationTexts.DEFAULTS))
         // Other localized texts from an initialize still apply; so do English texts an export start carries.
-        assertEquals(true, ExportNotificationTexts.setFromInitialize(localized(cancel = "Annuler")))
+        assertEquals(true, ExportNotificationTexts.setFromInitialize(localized(cancel = "Annuler").toEngine()))
         assertEquals("Annuler", ExportNotificationTexts.current.cancel)
         ExportNotificationTexts.set(ExportNotificationTexts.DEFAULTS)
         assertEquals(ExportNotificationTexts.DEFAULTS, ExportNotificationTexts.current)
         // set() applies the per-string fallbacks too.
-        ExportNotificationTexts.set(localized(cancel = ""))
+        ExportNotificationTexts.set(localized(cancel = "").toEngine())
         assertEquals(ExportNotificationTexts.DEFAULTS.cancel, ExportNotificationTexts.current.cancel)
         assertEquals("+{count} weitere", ExportNotificationTexts.current.more)
     }
@@ -201,7 +201,7 @@ class Int07GlueTest {
         assertEquals(ExportNotification.FINISHED_TITLE, ExportNotificationTexts.DEFAULTS.exportFinished)
         assertEquals(ExportNotification.DEFAULT_EXPORT_TITLE, ExportNotificationTexts.DEFAULTS.exportTitle)
         assertEquals(ExportNotification.DEFAULT_WORK_TITLE, ExportNotificationTexts.DEFAULTS.workTitle)
-        ExportNotificationTexts.set(localized())
+        ExportNotificationTexts.set(localized().toEngine())
         assertEquals("Export · 7 %", ExportNotification.contentText(ExportNotificationTexts.current, true, 7))
         assertEquals("Exporting", ExportNotification.contentText(ExportNotificationTexts.current, true, null))
         assertEquals("+2 weitere", ExportNotificationTexts.withCount(ExportNotificationTexts.current.more, 2))
@@ -213,7 +213,7 @@ class Int07GlueTest {
     fun theBridgeEmitsOnceperChangeAndMutes() {
         val main = FakeMain(fake.trace)
         val hub = EventHub(main)
-        val events = mutableListOf<EngineEventMsg>()
+        val events = mutableListOf<EngineEvent>()
         main.onMain { hub.attach { events.add(it) } }
         val muted = mutableListOf<Boolean>()
         val bridge = RecordingSignals(hub) { muted.add(it) }
@@ -223,7 +223,7 @@ class Int07GlueTest {
             bridge.onRecording(false)
         }
         main.drain()
-        val changes = events.filter { it.kind == EngineEventKindMsg.RECORDING_CHANGED }
+        val changes = events.filter { it.kind == EngineEventKind.RECORDING_CHANGED }
         assertEquals(listOf(true, false), changes.map { it.recording })
         assertEquals(listOf(true, false), muted)
     }

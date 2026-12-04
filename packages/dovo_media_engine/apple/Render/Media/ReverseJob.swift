@@ -50,7 +50,7 @@ final class ReverseJob: MediaJobBody {
     /// Message token of the range refusal (Dart: `LimitExceeded('reverseRange')`).
     static let rangeLimitToken = "reverseRange"
 
-    let kind = JobKindMsg.reverse
+    let kind = JobKind.reverse
     let mediaURL: URL
     let fingerprint: String
     let startUs: Int64
@@ -141,7 +141,7 @@ final class ReverseJob: MediaJobBody {
 
     // MARK: Run
 
-    func run(_ control: JobControl) throws -> JobResultMsg {
+    func run(_ control: JobControl) throws -> JobResult {
         if endUs - startUs > ReverseJob.maxRangeUs {
             throw EngineError(.unsupportedMedia, "limitExceeded \(ReverseJob.rangeLimitToken) \(ReverseJob.maxRangeUs)")
         }
@@ -222,7 +222,7 @@ final class ReverseJob: MediaJobBody {
         }
         try? FileManager.default.removeItem(at: directory)
         control.progress(1)
-        return JobResultMsg(kind: .reverse, asset: GeneratedAssetMsg(
+        return JobResult(kind: .reverse, asset: GeneratedAsset(
             path: output.path, sizeBytes: SegmentedWriter.fileSize(output), durationUs: durationUs))
     }
 

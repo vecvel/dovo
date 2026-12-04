@@ -15,7 +15,7 @@ import Metal
 import UniformTypeIdentifiers
 
 final class FreezeFrameJob: MediaJobBody {
-    let kind = JobKindMsg.freeze
+    let kind = JobKind.freeze
     let mediaURL: URL
     let sourceTimeUs: Int64
     let output: URL
@@ -28,7 +28,7 @@ final class FreezeFrameJob: MediaJobBody {
 
     var partialURL: URL { output.appendingPathExtension("part") }
 
-    func run(_ control: JobControl) throws -> JobResultMsg {
+    func run(_ control: JobControl) throws -> JobResult {
         let image = try FrameGrab.exactFrame(url: mediaURL, sourceTimeUs: sourceTimeUs, maximumSize: nil, control: control)
         try control.check()
         control.progress(0.6)
@@ -49,7 +49,7 @@ final class FreezeFrameJob: MediaJobBody {
             throw EngineError.from(error)
         }
         control.progress(1)
-        return JobResultMsg(kind: .freeze, asset: GeneratedAssetMsg(
+        return JobResult(kind: .freeze, asset: GeneratedAsset(
             path: output.path, sizeBytes: SegmentedWriter.fileSize(output), durationUs: nil))
     }
 

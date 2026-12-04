@@ -1,12 +1,14 @@
 // Installs the glue of one Flutter engine: the six host APIs generated in
-// Pigeon/EngineApi.g.swift, the `EngineEventsApi.engineEvents` stream handler (EventHub) and the
-// system signal observers. `uninstall` clears every handler (plugin detach). INT-07 adds the
+// EngineApi.g.swift, the `EngineEventsApi.engineEvents` stream handler (the engine's EventHub, through
+// EngineEventStream) and the engine's system signal observers. `uninstall` clears every handler (plugin detach). INT-07 adds the
 // recording bridge (`recordingChanged` events and the preview mute while recording).
 
+import DovoMediaEngine
 import Flutter
 import Foundation
 
 final class EngineGlue {
+    let messenger: FlutterBinaryMessenger
     let context: EngineContext
     let services: EngineServices
     let engineApi: EngineHostApiImpl
@@ -17,8 +19,10 @@ final class EngineGlue {
     let platformApi: PlatformHostApiImpl
     let signals: SystemSignals
     let recordingMute: RecordingMuteBridge
+    let eventStream: EngineEventStream
 
-    init(context: EngineContext, services: EngineServices) {
+    init(messenger: FlutterBinaryMessenger, context: EngineContext, services: EngineServices) {
+        self.messenger = messenger
         self.context = context
         self.services = services
         engineApi = EngineHostApiImpl(context: context, services: services)
@@ -29,18 +33,18 @@ final class EngineGlue {
         platformApi = PlatformHostApiImpl(context: context, services: services)
         signals = SystemSignals(context: context, services: services)
         recordingMute = RecordingMuteBridge(context: context, services: services)
+        eventStream = EngineEventStream(hub: context.events)
     }
 
-    /// Registers every host API and the event stream on the context's messenger (main thread).
+    /// Registers every host API and the event stream on the messenger (main thread).
     func install() {
-        let messenger = context.messenger
         EngineHostApiSetup.setUp(binaryMessenger: messenger, api: engineApi)
         PreviewHostApiSetup.setUp(binaryMessenger: messenger, api: previewApi)
         JobsHostApiSetup.setUp(binaryMessenger: messenger, api: jobsApi)
         ExportHostApiSetup.setUp(binaryMessenger: messenger, api: exportApi)
         RecorderHostApiSetup.setUp(binaryMessenger: messenger, api: recorderApi)
         PlatformHostApiSetup.setUp(binaryMessenger: messenger, api: platformApi)
-        EngineEventsStreamHandler.register(with: messenger, streamHandler: context.events)
+        EngineEventsStreamHandler.register(with: messenger, streamHandler: eventStream)
         signals.start()
         recordingMute.start()
         Log.debug(.glue, "installed")
@@ -48,7 +52,6 @@ final class EngineGlue {
 
     /// Removes every handler (main thread).
     func uninstall() {
-        let messenger = context.messenger
         EngineHostApiSetup.setUp(binaryMessenger: messenger, api: nil)
         PreviewHostApiSetup.setUp(binaryMessenger: messenger, api: nil)
         JobsHostApiSetup.setUp(binaryMessenger: messenger, api: nil)
@@ -58,7 +61,7 @@ final class EngineGlue {
         // The generated register() keeps no channel object, and FlutterEventChannel.setStreamHandler(nil)
         // only cleans up its own connection, so the handler is removed on the messenger directly.
         _ = messenger.setMessageHandlerOnChannel(EngineGlue.eventChannelName, binaryMessageHandler: nil)
-        context.events.onCancel(withArguments: nil)
+        context.events.cancel()
         signals.stop()
         recordingMute.stop()
         Log.debug(.glue, "uninstalled")

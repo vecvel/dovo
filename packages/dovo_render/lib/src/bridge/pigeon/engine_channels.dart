@@ -36,7 +36,7 @@ final class EngineChannels {
         router = EngineEventRouter(events ?? (() => engineEvents(instanceName: messageChannelSuffix)), limits: limits, now: now);
 
   /// Engine roots handed to native by `EngineHostApi.initialize`.
-  final EditorEngineConfig config;
+  final RenderEngineConfig config;
 
   /// Engine root API (initialize, capabilities, compatibility, probe, freeBytes, trimCaches).
   final EngineHostApi engine;

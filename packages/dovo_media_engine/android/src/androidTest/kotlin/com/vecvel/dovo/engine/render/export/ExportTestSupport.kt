@@ -28,17 +28,17 @@ import com.vecvel.dovo.engine.render.core.Paths
 import com.vecvel.dovo.engine.render.harness.FixtureTree
 import com.vecvel.dovo.engine.render.harness.TestFixtures
 import com.vecvel.dovo.engine.render.media.PcmDecoder
-import com.vecvel.dovo.render.pigeon.DetachedHandoffMsg
-import com.vecvel.dovo.render.pigeon.EncodeSettingsMsg
-import com.vecvel.dovo.render.pigeon.EngineEventKindMsg
-import com.vecvel.dovo.render.pigeon.EngineEventMsg
-import com.vecvel.dovo.render.pigeon.ExportContainerMsg
-import com.vecvel.dovo.render.pigeon.ExportJobRecordMsg
-import com.vecvel.dovo.render.pigeon.ExportPreflightMsg
-import com.vecvel.dovo.render.pigeon.ExportProgressMsg
-import com.vecvel.dovo.render.pigeon.ExportResultMsg
-import com.vecvel.dovo.render.pigeon.FailureMsg
-import com.vecvel.dovo.render.pigeon.VideoCodecMsg
+import com.vecvel.dovo.engine.render.core.DetachedHandoff
+import com.vecvel.dovo.engine.render.core.EncodeSettings
+import com.vecvel.dovo.engine.render.core.EngineEventKind
+import com.vecvel.dovo.engine.render.core.EngineEvent
+import com.vecvel.dovo.engine.render.core.ExportContainer
+import com.vecvel.dovo.engine.render.core.ExportJobRecord
+import com.vecvel.dovo.engine.render.core.ExportPreflight
+import com.vecvel.dovo.engine.render.core.ExportProgress
+import com.vecvel.dovo.engine.render.core.ExportResult
+import com.vecvel.dovo.engine.render.core.EngineFailure
+import com.vecvel.dovo.engine.render.core.VideoCodec
 import com.vecvel.dovo.engine.render.plan.FrameGrid
 import com.vecvel.dovo.engine.render.plan.MapSegment
 import com.vecvel.dovo.engine.render.plan.PlanLayer
@@ -62,7 +62,7 @@ class ExportHarness(name: String, fixedRoot: Boolean = false) : Closeable {
     val root = File(app.cacheDir, if (fixedRoot) "and11/$name" else "and11/$name-${System.nanoTime()}")
     val paths: Paths = Paths.fromDart(File(root, "cache/dovo/editor").absolutePath, File(root, "files/dovo/editor").absolutePath)
     val ctx = EngineContext(app, EngineThreads.android())
-    val events = CopyOnWriteArrayList<EngineEventMsg>()
+    val events = CopyOnWriteArrayList<EngineEvent>()
     private val sink = EngineEventSink { events.add(it) }
     private var attached = false
     val coordinator: ExportCoordinator get() = ctx.exports
@@ -105,15 +105,15 @@ class ExportHarness(name: String, fixedRoot: Boolean = false) : Closeable {
         return out.get().getOrThrow()
     }
 
-    fun preflight(plan: RenderPlan, settings: EncodeSettingsMsg): ExportPreflightMsg =
+    fun preflight(plan: RenderPlan, settings: EncodeSettings): ExportPreflight =
         onExportLane { coordinator.preflight(PlanWriter.planBytes(plan), settings, it) }
 
-    fun start(plan: RenderPlan, settings: EncodeSettingsMsg, out: File, whenDetached: DetachedHandoffMsg = DetachedHandoffMsg.SAVE_TO_GALLERY): String =
+    fun start(plan: RenderPlan, settings: EncodeSettings, out: File, whenDetached: DetachedHandoff = DetachedHandoff.SAVE_TO_GALLERY): String =
         onExportLane { coordinator.start(PlanWriter.planBytes(plan), settings, out.absolutePath, "Export test", whenDetached, it) }
 
     fun cancel(jobId: String) = onExportLane<Unit> { coordinator.cancel(jobId, it) }
 
-    fun activeJobs(): List<ExportJobRecordMsg> = onExportLane { coordinator.activeJobs(it) }
+    fun activeJobs(): List<ExportJobRecord> = onExportLane { coordinator.activeJobs(it) }
 
     fun consume(jobId: String) = onExportLane<Unit> {
         coordinator.consumeJobRecord(jobId)
@@ -121,20 +121,20 @@ class ExportHarness(name: String, fixedRoot: Boolean = false) : Closeable {
     }
 
     /** A finished job: its result or failure, every progress sample, and the wall time. */
-    class Outcome(val jobId: String, val result: ExportResultMsg?, val failure: FailureMsg?, val progress: List<ExportProgressMsg>, val wallMs: Long) {
+    class Outcome(val jobId: String, val result: ExportResult?, val failure: EngineFailure?, val progress: List<ExportProgress>, val wallMs: Long) {
         val warnings: Set<String> get() = progress.flatMap { p -> p.warnings.map { it.code } }.toSet()
 
-        fun requireResult(): ExportResultMsg = result ?: throw AssertionError("export failed: ${failure?.code} ${failure?.message}")
+        fun requireResult(): ExportResult = result ?: throw AssertionError("export failed: ${failure?.code} ${failure?.message}")
     }
 
-    fun progress(jobId: String): List<ExportProgressMsg> =
-        events.filter { it.jobId == jobId && it.kind == EngineEventKindMsg.EXPORT_PROGRESS }.mapNotNull { it.exportProgress }
+    fun progress(jobId: String): List<ExportProgress> =
+        events.filter { it.jobId == jobId && it.kind == EngineEventKind.EXPORT_PROGRESS }.mapNotNull { it.exportProgress }
 
     /** Waits for the terminal event of [jobId]. */
     fun await(jobId: String, timeoutSec: Long = 600, started: Long = System.nanoTime()): Outcome {
         val deadline = System.nanoTime() + timeoutSec * 1_000_000_000L
         while (System.nanoTime() < deadline) {
-            val end = events.firstOrNull { it.jobId == jobId && (it.kind == EngineEventKindMsg.JOB_DONE || it.kind == EngineEventKindMsg.FAILURE) }
+            val end = events.firstOrNull { it.jobId == jobId && (it.kind == EngineEventKind.JOB_DONE || it.kind == EngineEventKind.FAILURE) }
             if (end != null) {
                 return Outcome(jobId, end.jobDone?.exportResult, end.failure, progress(jobId), (System.nanoTime() - started) / 1_000_000)
             }
@@ -144,7 +144,7 @@ class ExportHarness(name: String, fixedRoot: Boolean = false) : Closeable {
     }
 
     /** Starts and awaits one export. */
-    fun export(plan: RenderPlan, settings: EncodeSettingsMsg, name: String): Outcome {
+    fun export(plan: RenderPlan, settings: EncodeSettings, name: String): Outcome {
         val t0 = System.nanoTime()
         val id = start(plan, settings, output(name))
         val o = await(id, started = t0)
@@ -164,11 +164,11 @@ fun settings(
     w: Int = 1280,
     h: Int = 720,
     fps: Int = 30,
-    codec: VideoCodecMsg = VideoCodecMsg.H264,
+    codec: VideoCodec = VideoCodec.H264,
     videoBitrate: Long = 5_000_000,
     keyframeIntervalMs: Long = 1000,
-) = EncodeSettingsMsg(
-    container = ExportContainerMsg.MP4,
+) = EncodeSettings(
+    container = ExportContainer.MP4,
     codec = codec,
     width = w.toLong(),
     height = h.toLong(),

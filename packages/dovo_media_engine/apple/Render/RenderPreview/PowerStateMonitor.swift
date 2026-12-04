@@ -34,7 +34,7 @@ final class PowerStateMonitor: PowerStateProviding {
     private var observers: [NSObjectProtocol] = []
     private var started = false
     /// The last state reported (signals fire only on a change).
-    private(set) var lastState: PowerStateMsg?
+    private(set) var lastState: PowerState?
 
     convenience init(context: EngineContext) {
         self.init(context: context, source: SystemPowerStateSource(), center: .default)
@@ -56,16 +56,16 @@ final class PowerStateMonitor: PowerStateProviding {
     }
 
     /// Maps the device facts to the message.
-    static func state(battery: UIDevice.BatteryState, lowPowerMode: Bool) -> PowerStateMsg {
-        PowerStateMsg(charging: battery == .charging || battery == .full, lowPowerMode: lowPowerMode)
+    static func state(battery: UIDevice.BatteryState, lowPowerMode: Bool) -> PowerState {
+        PowerState(charging: battery == .charging || battery == .full, lowPowerMode: lowPowerMode)
     }
 
     /// The current state (main thread).
-    func currentState() -> PowerStateMsg {
+    func currentState() -> PowerState {
         PowerStateMonitor.state(battery: source.batteryState, lowPowerMode: source.isLowPowerModeEnabled)
     }
 
-    func powerState(reply: @escaping EngineReply<PowerStateMsg>) {
+    func powerState(reply: @escaping EngineReply<PowerState>) {
         let run = { [self] in
             start()
             let state = currentState()
@@ -99,6 +99,6 @@ final class PowerStateMonitor: PowerStateProviding {
         let state = currentState()
         guard state != lastState else { return }
         lastState = state
-        context.events.emitSignal(SignalMsg(kind: .powerStateChanged, powerState: state))
+        context.events.emitSignal(EngineSignal(kind: .powerStateChanged, powerState: state))
     }
 }

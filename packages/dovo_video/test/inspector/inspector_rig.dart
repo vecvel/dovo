@@ -1,5 +1,5 @@
 // A rig for the toolbar and inspector widget tests: the editor harness with a real
-// EditorController opened on a seeded project over FakeEditorEngine, a manual playhead ticker, and
+// EditorController opened on a seeded project over FakeRenderEngine, a manual playhead ticker, and
 // `RegionFrame`, which resolves the EditorLayoutSpec for the test surface and places one widget in
 // one region rect (so the toolbar and inspector are tested without the other regions).
 
@@ -158,7 +158,7 @@ class InspectorRig {
     final project = inspectorProject(repo);
     final ticker = RigTicker();
     final harness = EditorTestHarness(
-      engine: FakeEditorEngine(validatePlans: false),
+      engine: FakeRenderEngine(validatePlans: false),
       repository: repo,
       overrides: [
         playheadProvider.overrideWith((ref, pid) => createPlayheadController(ref, pid, ticker: ticker, clock: () => Duration.zero)),

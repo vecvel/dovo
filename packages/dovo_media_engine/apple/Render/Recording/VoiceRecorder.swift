@@ -35,7 +35,7 @@ import UIKit
 /// The microphone input: delivers buffers in its own format until stopped.
 protocol RecorderInput: AnyObject {
     /// Called when the input stopped by itself (engine configuration change).
-    var onInterruption: ((RecordingInterruptionMsg) -> Void)? { get set }
+    var onInterruption: ((RecordingInterruption) -> Void)? { get set }
     /// Starts delivering buffers; returns their format.
     func start(_ onBuffer: @escaping (AVAudioPCMBuffer, AVAudioTime) -> Void) throws -> AVAudioFormat
     /// Stops delivery (idempotent). No buffer is delivered after it returns.
@@ -61,7 +61,7 @@ extension RecorderAudioSession {
 
 /// AVAudioEngine's input node as a RecorderInput.
 final class AudioEngineInput: RecorderInput {
-    var onInterruption: ((RecordingInterruptionMsg) -> Void)?
+    var onInterruption: ((RecordingInterruption) -> Void)?
     private let engine = AVAudioEngine()
     private var observer: NSObjectProtocol?
     private var running = false
@@ -279,7 +279,7 @@ final class VoiceRecorder: VoiceRecording {
 
     /// Recorder-queue state.
     private var current: Recording?
-    private var finished: [String: RecordedAssetMsg] = [:]
+    private var finished: [String: RecordedAsset] = [:]
     private var cancelled: Set<String> = []
 
     convenience init(context: EngineContext) {
@@ -311,11 +311,11 @@ final class VoiceRecorder: VoiceRecording {
 
     // MARK: Permission (main)
 
-    func permission(reply: @escaping EngineReply<MicPermissionMsg>) {
+    func permission(reply: @escaping EngineReply<MicPermission>) {
         reply(.success(Permissions.micPermission(permissionStatus())))
     }
 
-    func requestPermission(reply: @escaping EngineReply<MicPermissionMsg>) {
+    func requestPermission(reply: @escaping EngineReply<MicPermission>) {
         let status = permissionStatus()
         guard status == .undetermined else {
             reply(.success(Permissions.micPermission(status)))
@@ -384,7 +384,7 @@ final class VoiceRecorder: VoiceRecording {
         }
     }
 
-    func stop(recordingId: String, reply: @escaping EngineReply<RecordedAssetMsg>) {
+    func stop(recordingId: String, reply: @escaping EngineReply<RecordedAsset>) {
         onQueue { [self] in
             if let recording = current, recording.id == recordingId {
                 reply(Result { try finish(recording) })
@@ -419,7 +419,7 @@ final class VoiceRecorder: VoiceRecording {
 
     /// Stops [recording], restores the session and returns its asset (deleted when ![keep]).
     @discardableResult
-    private func finish(_ recording: Recording, keep: Bool = true) throws -> RecordedAssetMsg {
+    private func finish(_ recording: Recording, keep: Bool = true) throws -> RecordedAsset {
         unobserve(recording)
         if current === recording { current = nil }
         defer {
@@ -437,7 +437,7 @@ final class VoiceRecorder: VoiceRecording {
     }
 
     /// Stops [recording] by itself, keeps the file and tells Dart.
-    private func interrupt(_ recording: Recording, _ reason: RecordingInterruptionMsg) {
+    private func interrupt(_ recording: Recording, _ reason: RecordingInterruption) {
         onQueue(async: true) { [self] in
             guard current === recording else { return }
             Log.info(.recorder, "recording \(recording.id) interrupted: \(reason)")
@@ -574,7 +574,7 @@ private final class Recording {
     }
 
     /// Stops the input and finalizes the WAV.
-    func end() throws -> RecordedAssetMsg {
+    func end() throws -> RecordedAsset {
         input.stop()
         return try writeQueue.sync {
             ended = true
@@ -585,7 +585,7 @@ private final class Recording {
             if let first = firstSampleHost, first > startHost {
                 latencyUs = Int64((AVAudioTime.seconds(forHostTime: first - startHost) * 1_000_000).rounded())
             }
-            return RecordedAssetMsg(path: url.path, durationUs: durationUs, startLatencyUs: latencyUs)
+            return RecordedAsset(path: url.path, durationUs: durationUs, startLatencyUs: latencyUs)
         }
     }
 

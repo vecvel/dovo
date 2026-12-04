@@ -1,8 +1,8 @@
 // The process-scoped engine (ARCH §4.4, §14.3: ExportCoordinator and the export service outlive the
-// activity and the Flutter engine). One EngineContext per process holds the application Context,
+// activity and the host's UI engine). One EngineContext per process holds the application Context,
 // the Dart-supplied roots (Paths), the threads, the event hub, the current activity, and the
-// service singletons of ARCH §4.4. Each Flutter engine that attaches the plugin adds its event
-// sink and texture registry; services reach each other through this class.
+// service singletons of ARCH §4.4. Each host engine that attaches (dovo_render: one per Flutter
+// engine) adds its event sink and preview surfaces; services reach each other through this class.
 //
 // Service classes take `(ctx: EngineContext)` and are created lazily on first use. The glue only
 // calls the methods declared in the D-33 placeholders; service tickets (AND-02..AND-17)
@@ -14,6 +14,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import android.view.View
 import com.vecvel.dovo.engine.render.export.ExportCoordinator
 import com.vecvel.dovo.engine.render.media.Compatibility
 import com.vecvel.dovo.engine.render.media.DiskCache
@@ -35,8 +36,6 @@ import com.vecvel.dovo.engine.render.platform.Permissions
 import com.vecvel.dovo.engine.render.preview.PreviewSessionManager
 import com.vecvel.dovo.engine.render.preview.SourceFrameCache
 import com.vecvel.dovo.engine.render.recording.VoiceRecorder
-import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
-import io.flutter.plugin.common.PluginRegistry
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Asynchronous completion of a service call. Call exactly once, from any thread. */
@@ -68,47 +67,57 @@ interface JobControl {
     }
 }
 
+/** Finds the view of [activity] that shows the host's UI (where external drops land). Main thread. */
+fun interface HostViewProvider {
+    /** The host's view in [activity], or null to use the activity's content view. */
+    fun hostView(activity: Activity): View?
+}
+
 /**
- * The activity of the attached Flutter engine, plus activity-result and permission-result routing
- * for pickers, SAF, share and runtime permissions (AND-12..AND-15). The plugin forwards Flutter's
- * callbacks here; services start requests through [startActivityForResult] and
+ * The current activity, plus activity-result and permission-result routing for pickers, SAF, share
+ * and runtime permissions (AND-12..AND-15). The host (dovo_render's plugin) attaches the activity
+ * and forwards its activity-result and permission-result callbacks to [onActivityResult] and
+ * [onRequestPermissionsResult]; services start requests through [startActivityForResult] and
  * [requestPermissions]. Main thread only.
  */
 class ActivityHost {
-    private var binding: ActivityPluginBinding? = null
+    private var current: Activity? = null
     private val nextCode = AtomicInteger(REQUEST_CODE_BASE)
     private val resultCallbacks = HashMap<Int, (Int, Intent?) -> Unit>()
     private val permissionCallbacks = HashMap<Int, (Array<out String>, IntArray) -> Unit>()
 
     /** The current activity, or null (no UI attached). */
-    val activity: Activity? get() = binding?.activity
+    val activity: Activity? get() = current
 
-    /** Flutter's activity-result listener; registered by the plugin. */
-    val resultListener = PluginRegistry.ActivityResultListener { requestCode, resultCode, data ->
-        val callback = resultCallbacks.remove(requestCode) ?: return@ActivityResultListener false
+    /** Finds the host's view for the drop target; set by the host before it attaches an activity. */
+    @Volatile var hostViews: HostViewProvider = HostViewProvider { null }
+
+    /** An activity result; true when it answered one of this host's requests. */
+    fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        val callback = resultCallbacks.remove(requestCode) ?: return false
         callback(resultCode, data)
-        true
+        return true
     }
 
-    /** Flutter's permission-result listener; registered by the plugin. */
-    val permissionListener = PluginRegistry.RequestPermissionsResultListener { requestCode, permissions, grantResults ->
-        val callback = permissionCallbacks.remove(requestCode) ?: return@RequestPermissionsResultListener false
+    /** A permission result; true when it answered one of this host's requests. */
+    fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray): Boolean {
+        val callback = permissionCallbacks.remove(requestCode) ?: return false
         callback(permissions, grantResults)
-        true
+        return true
     }
 
-    /** Called by the plugin when an activity attaches. */
-    fun attach(binding: ActivityPluginBinding) {
-        this.binding = binding
+    /** Called by the host when an activity attaches. */
+    fun attach(activity: Activity) {
+        current = activity
     }
 
     /**
-     * Called by the plugin when the activity detaches. With [cancelPending] (the activity is gone
+     * Called by the host when the activity detaches. With [cancelPending] (the activity is gone
      * for good) pending requests complete as cancelled; for a configuration change they stay, and
      * the recreated activity delivers their results.
      */
     fun detach(cancelPending: Boolean = true) {
-        binding = null
+        current = null
         if (!cancelPending) return
         val results = resultCallbacks.values.toList().also { resultCallbacks.clear() }
         val permissions = permissionCallbacks.values.toList().also { permissionCallbacks.clear() }

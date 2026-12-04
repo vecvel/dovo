@@ -1,9 +1,9 @@
 // Shared helpers of the IOS-14/15/16 native tests: an engine context with temporary roots whose
 // event hub records every delivered event, and synchronous service calls.
 
-import Flutter
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 /// An engine context over fresh temporary roots; [events] collects what the hub delivers.
@@ -11,19 +11,19 @@ final class RecordingEngineFixture {
     let roots: TempRoots
     let context: EngineContext
     private let lock = NSLock()
-    private var delivered: [EngineEventMsg] = []
+    private var delivered: [EngineEvent] = []
 
     init() throws {
         roots = try TempRoots()
-        context = EngineContext(messenger: FakeMessenger(), textures: nil)
+        context = EngineContext(textures: nil)
         try context.configure(cacheRoot: roots.cache.path, supportRoot: roots.support.path)
         let listen = {
-            self.context.events.onListen(withArguments: nil, sink: PigeonEventSink<EngineEventMsg> { [weak self] value in
-                guard let self = self, let event = value as? EngineEventMsg else { return }
+            self.context.events.listen { [weak self] event in
+                guard let self = self else { return }
                 self.lock.lock()
                 self.delivered.append(event)
                 self.lock.unlock()
-            })
+            }
         }
         if Thread.isMainThread { listen() } else { DispatchQueue.main.sync(execute: listen) }
     }
@@ -31,7 +31,7 @@ final class RecordingEngineFixture {
     var paths: Paths { context.paths! }
 
     /// Events delivered so far.
-    var events: [EngineEventMsg] {
+    var events: [EngineEvent] {
         lock.lock()
         defer { lock.unlock() }
         return delivered

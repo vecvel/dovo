@@ -1,13 +1,12 @@
-// Engine error codes and their mapping to Pigeon errors and event failures (ARCH §12.5, §12.6,
-// §19). Every error that leaves the engine is `FlutterError(code = EngineErrorCode.name, message
-// without paths, details = {itemId?, mediaFingerprint?, retryable})`; error_mapper.dart turns it
+// Engine error codes and their mapping to channel errors and event failures (ARCH §12.5, §12.6,
+// §19). Every error that leaves the engine carries `code = EngineErrorCode.name`, a message without
+// paths and `details = {itemId?, mediaFingerprint?, retryable}` ([EngineErrors.details]); the host
+// turns that into its channel error (dovo_render: a Pigeon error), and error_mapper.dart turns it
 // into an `EngineFailure`. Messages are scrubbed of paths and URIs here (ARCH §20.1, BUILD_PLAN §1
 // rule 4); error_mapper.dart scrubs again as defence in depth.
 
 package com.vecvel.dovo.engine.render.core
 
-import com.vecvel.dovo.render.pigeon.EnginePigeonError
-import com.vecvel.dovo.render.pigeon.FailureMsg
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.concurrent.CancellationException
@@ -40,8 +39,8 @@ enum class EngineErrorCode {
 }
 
 /**
- * A typed engine failure. Services throw it or pass it to a [Completion]; the glue turns
- * it into an [EnginePigeonError] and the event hub into a [FailureMsg]. [message] must not contain
+ * A typed engine failure. Services throw it or pass it to a [Completion]; the host turns
+ * it into its channel error and the event hub into an [EngineFailure]. [message] must not contain
  * paths, URIs or user content (it is scrubbed anyway).
  */
 class EngineException(
@@ -76,7 +75,7 @@ object EngineErrors {
 
     /**
      * Converts any [Throwable] to an [EngineException]:
-     * [EngineException] as is; [EnginePigeonError] by its code; [CancellationException] →
+     * [EngineException] as is; [CancellationException] →
      * `cancelled`; [SecurityException] → `permissionDenied`; a [FileNotFoundException] whose message
      * says EACCES / EPERM ([isPermissionDenied]) → `permissionDenied`, ENOSPC ([isNoSpace]) →
      * `diskFull`, any other → `mediaOffline` (the file is gone); an [IOException] whose message says
@@ -86,10 +85,6 @@ object EngineErrors {
      */
     fun from(error: Throwable): EngineException = when (error) {
         is EngineException -> error
-        is EnginePigeonError -> {
-            val code = EngineErrorCode.entries.firstOrNull { it.name == error.code } ?: EngineErrorCode.internal
-            EngineException(code, error.message ?: error.code, cause = error)
-        }
         is CancellationException -> EngineException(EngineErrorCode.cancelled, "cancelled", cause = error)
         is SecurityException -> EngineException(EngineErrorCode.permissionDenied, "access denied", cause = error)
         is FileNotFoundException -> when {
@@ -122,20 +117,14 @@ object EngineErrors {
             text.contains("Operation not permitted", ignoreCase = true)
     }
 
-    /** The Pigeon error for [error]: code = `EngineErrorCode.name`, scrubbed message, details map. */
-    fun toPigeon(error: Throwable): EnginePigeonError {
-        val e = from(error)
-        return EnginePigeonError(
-            e.code.name,
-            scrub(e.message.orEmpty()),
-            mapOf("itemId" to e.itemId, "mediaFingerprint" to e.mediaFingerprint, "retryable" to e.retryable),
-        )
-    }
+    /** The `details` of a channel error for [e]: `{itemId, mediaFingerprint, retryable}`. */
+    fun details(e: EngineException): Map<String, Any?> =
+        mapOf("itemId" to e.itemId, "mediaFingerprint" to e.mediaFingerprint, "retryable" to e.retryable)
 
     /** The event payload for [error] (job and session failures, ARCH §12.6). */
-    fun toFailureMsg(error: Throwable): FailureMsg {
+    fun toFailure(error: Throwable): EngineFailure {
         val e = from(error)
-        return FailureMsg(
+        return EngineFailure(
             code = e.code.name,
             message = scrub(e.message.orEmpty()),
             itemId = e.itemId,

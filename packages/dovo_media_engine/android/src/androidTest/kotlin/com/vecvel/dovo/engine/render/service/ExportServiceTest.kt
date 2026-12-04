@@ -38,9 +38,9 @@ import com.vecvel.dovo.engine.render.export.ExportNotification
 import com.vecvel.dovo.engine.render.export.ExportService
 import com.vecvel.dovo.engine.render.export.settings
 import com.vecvel.dovo.engine.render.media.WorkExemptions
-import com.vecvel.dovo.render.pigeon.DetachedHandoffMsg
-import com.vecvel.dovo.render.pigeon.EngineEventKindMsg
-import com.vecvel.dovo.render.pigeon.ExportJobStateKindMsg
+import com.vecvel.dovo.engine.render.core.DetachedHandoff
+import com.vecvel.dovo.engine.render.core.EngineEventKind
+import com.vecvel.dovo.engine.render.core.ExportJobStateKind
 import com.vecvel.dovo.engine.render.platform.FragmentRequests
 import com.vecvel.dovo.engine.render.platform.SystemUi
 import org.junit.After
@@ -238,7 +238,7 @@ class ExportServiceTest {
         try {
             val out = h.output("swipe")
             val gate = gate(h)
-            val id = h.start(ServiceTest.counterPlan(480, 1920, 1080, fps = 60), settings(w = 1920, h = 1080, fps = 60), out, DetachedHandoffMsg.SAVE_TO_GALLERY)
+            val id = h.start(ServiceTest.counterPlan(480, 1920, 1080, fps = 60), settings(w = 1920, h = 1080, fps = 60), out, DetachedHandoff.SAVE_TO_GALLERY)
             ServiceTest.awaitForeground()
             awaitHeldRunning(gate, h, id)
             swipeAppFromRecents(relay)
@@ -281,7 +281,7 @@ class ExportServiceTest {
             h.attach()
             val offered = h.activeJobs().filter { it.jobId == id }
             assertEquals(1, offered.size)
-            assertEquals(ExportJobStateKindMsg.COMPLETED_WHILE_DETACHED, offered[0].state)
+            assertEquals(ExportJobStateKind.COMPLETED_WHILE_DETACHED, offered[0].state)
             assertTrue(offered[0].savedToGallery)
             assertEquals(saved.toString(), offered[0].savedUri)
             assertEquals(out.absolutePath, offered[0].result?.path)
@@ -301,7 +301,7 @@ class ExportServiceTest {
         val out = h.output("keep")
         val before = ServiceTest.galleryIds().toSet()
         val gate = gate(h)
-        val id = h.start(ServiceTest.counterPlan(45), settings(), out, DetachedHandoffMsg.KEEP_FOR_LATER)
+        val id = h.start(ServiceTest.counterPlan(45), settings(), out, DetachedHandoff.KEEP_FOR_LATER)
         awaitHeldRunning(gate, h, id)
         h.detach()
         assertRunning("detached", h, id)
@@ -345,12 +345,12 @@ class ExportServiceTest {
         assertFalse("partial output deleted", out.exists())
         assertTrue(
             "leaseExpiring emitted",
-            ServiceTest.waitFor(5_000) { h.events.any { it.kind == EngineEventKindMsg.LEASE_EXPIRING && it.jobId == lease } },
+            ServiceTest.waitFor(5_000) { h.events.any { it.kind == EngineEventKind.LEASE_EXPIRING && it.jobId == lease } },
         )
         assertTrue("lease dropped", ServiceTest.onMain { h.ctx.backgroundGuard.activeLeases().isEmpty() })
         assertTrue("service stopped", ServiceTest.awaitStopped())
         val records = h.activeJobs().filter { it.jobId == id }
-        assertEquals(listOf(ExportJobStateKindMsg.INTERRUPTED), records.map { it.state })
+        assertEquals(listOf(ExportJobStateKind.INTERRUPTED), records.map { it.state })
         h.consume(id)
         assertTrue("one-shot", h.activeJobs().none { it.jobId == id })
     }

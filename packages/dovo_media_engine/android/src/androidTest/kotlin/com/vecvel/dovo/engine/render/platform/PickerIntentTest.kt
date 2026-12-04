@@ -17,16 +17,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.vecvel.dovo.engine.render.core.EngineErrorCode
 import com.vecvel.dovo.engine.render.core.EngineException
-import com.vecvel.dovo.render.pigeon.MediaPickKindMsg
-import com.vecvel.dovo.render.pigeon.MediaPickKindMsg.AUDIO
-import com.vecvel.dovo.render.pigeon.MediaPickKindMsg.IMAGE
-import com.vecvel.dovo.render.pigeon.MediaPickKindMsg.LUT
-import com.vecvel.dovo.render.pigeon.MediaPickKindMsg.SUBTITLE
-import com.vecvel.dovo.render.pigeon.MediaPickKindMsg.VIDEO
-import com.vecvel.dovo.render.pigeon.MediaPickRequestMsg
-import com.vecvel.dovo.render.pigeon.MediaPickSourceMsg
-import com.vecvel.dovo.render.pigeon.PickOriginMsg
-import com.vecvel.dovo.render.pigeon.PickedMediaMsg
+import com.vecvel.dovo.engine.render.core.MediaPickKind
+import com.vecvel.dovo.engine.render.core.MediaPickKind.AUDIO
+import com.vecvel.dovo.engine.render.core.MediaPickKind.IMAGE
+import com.vecvel.dovo.engine.render.core.MediaPickKind.LUT
+import com.vecvel.dovo.engine.render.core.MediaPickKind.SUBTITLE
+import com.vecvel.dovo.engine.render.core.MediaPickKind.VIDEO
+import com.vecvel.dovo.engine.render.core.MediaPickRequest
+import com.vecvel.dovo.engine.render.core.MediaPickSource
+import com.vecvel.dovo.engine.render.core.PickOrigin
+import com.vecvel.dovo.engine.render.core.PickedMedia
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -40,17 +40,17 @@ import java.io.File
 class PickerIntentTest {
     private val app get() = PlatformTestEngine.app
 
-    private fun plan(source: MediaPickSourceMsg, vararg kinds: MediaPickKindMsg, multiple: Boolean = true) =
-        PickPlan.of(MediaPickRequestMsg(source, kinds.toList(), multiple))
+    private fun plan(source: MediaPickSource, vararg kinds: MediaPickKind, multiple: Boolean = true) =
+        PickPlan.of(MediaPickRequest(source, kinds.toList(), multiple))
 
     @Test
     fun visualPhotoRequestsUseThePhotoPicker() {
-        val p = plan(MediaPickSourceMsg.PHOTOS, VIDEO, IMAGE)
+        val p = plan(MediaPickSource.PHOTOS, VIDEO, IMAGE)
         assertTrue(p.photoPicker)
-        assertEquals(PickOriginMsg.PHOTOS, p.origin)
+        assertEquals(PickOrigin.PHOTOS, p.origin)
         assertEquals(ActivityResultContracts.PickVisualMedia.ImageAndVideo, p.visualType)
-        assertEquals(ActivityResultContracts.PickVisualMedia.VideoOnly, plan(MediaPickSourceMsg.PHOTOS, VIDEO).visualType)
-        assertEquals(ActivityResultContracts.PickVisualMedia.ImageOnly, plan(MediaPickSourceMsg.PHOTOS, IMAGE).visualType)
+        assertEquals(ActivityResultContracts.PickVisualMedia.VideoOnly, plan(MediaPickSource.PHOTOS, VIDEO).visualType)
+        assertEquals(ActivityResultContracts.PickVisualMedia.ImageOnly, plan(MediaPickSource.PHOTOS, IMAGE).visualType)
         val intent = p.intent(app)
         val available = ActivityResultContracts.PickVisualMedia.isPhotoPickerAvailable(app)
         if (Build.VERSION.SDK_INT >= 33) assertTrue(available)
@@ -61,22 +61,22 @@ class PickerIntentTest {
             // Documented fallback: Play services' picker or ACTION_OPEN_DOCUMENT with the same types.
             assertTrue(intent.action, intent.action == Intent.ACTION_OPEN_DOCUMENT || intent.action!!.contains("PICK_IMAGES"))
         }
-        assertFalse(plan(MediaPickSourceMsg.PHOTOS, IMAGE, multiple = false).intent(app).hasExtra(MediaStore.EXTRA_PICK_IMAGES_MAX))
+        assertFalse(plan(MediaPickSource.PHOTOS, IMAGE, multiple = false).intent(app).hasExtra(MediaStore.EXTRA_PICK_IMAGES_MAX))
     }
 
     @Test
     fun filesAndNonVisualKindsUseSaf() {
-        val audio = plan(MediaPickSourceMsg.PHOTOS, AUDIO, IMAGE)
+        val audio = plan(MediaPickSource.PHOTOS, AUDIO, IMAGE)
         assertFalse("audio is never in the Photo Picker", audio.photoPicker)
-        assertEquals(PickOriginMsg.FILES, audio.origin)
-        val i = plan(MediaPickSourceMsg.FILES, VIDEO, AUDIO, IMAGE, LUT, SUBTITLE).intent(app)
+        assertEquals(PickOrigin.FILES, audio.origin)
+        val i = plan(MediaPickSource.FILES, VIDEO, AUDIO, IMAGE, LUT, SUBTITLE).intent(app)
         assertEquals(Intent.ACTION_OPEN_DOCUMENT, i.action)
         assertTrue(i.hasCategory(Intent.CATEGORY_OPENABLE))
         assertTrue(i.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false))
         val types = i.getStringArrayExtra(Intent.EXTRA_MIME_TYPES)!!.toList()
         assertTrue(types.containsAll(listOf("video/*", "audio/*", "image/*", "application/octet-stream", "application/x-subrip", "text/vtt")))
         assertEquals("*/*", i.type)
-        val single = plan(MediaPickSourceMsg.FILES, AUDIO, multiple = false).intent(app)
+        val single = plan(MediaPickSource.FILES, AUDIO, multiple = false).intent(app)
         assertEquals("audio/*", single.type)
         assertFalse(single.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, true))
         assertArrayEquals(arrayOf("audio/*"), single.getStringArrayExtra(Intent.EXTRA_MIME_TYPES))
@@ -94,14 +94,14 @@ class PickerIntentTest {
         assertTrue(PickPlan.kindOf(SUBTITLE, "application/x-subrip", "a.srt"))
         assertTrue(PickPlan.kindOf(SUBTITLE, "text/plain", "a.vtt"))
         assertFalse(PickPlan.kindOf(SUBTITLE, "text/plain", "a.txt"))
-        val p = plan(MediaPickSourceMsg.FILES, LUT)
+        val p = plan(MediaPickSource.FILES, LUT)
         assertTrue(p.accepts("text/plain", "look.cube"))
         assertFalse(p.accepts("video/mp4", "a.mp4"))
     }
 
     @Test
     fun resultsParseFromDataAndClipData() {
-        val p = plan(MediaPickSourceMsg.FILES, VIDEO)
+        val p = plan(MediaPickSource.FILES, VIDEO)
         val a = Uri.parse("content://x/a")
         val b = Uri.parse("content://x/b")
         val multi = Intent().apply {
@@ -121,11 +121,11 @@ class PickerIntentTest {
             val video = File(dir, "clip.mp4").apply { writeBytes(ByteArray(321)) }
             val text = File(dir, "notes.txt").apply { writeBytes(ByteArray(5)) }
             val picker = MediaPicker(ctx)
-            val p = plan(MediaPickSourceMsg.FILES, VIDEO)
+            val p = plan(MediaPickSource.FILES, VIDEO)
             val item = picker.describe(PlatformTestEngine.contentUri(ctx, video), p)!!
             assertEquals("clip.mp4", item.displayName)
             assertEquals(321L, item.sizeBytes)
-            assertEquals(PickOriginMsg.FILES, item.origin)
+            assertEquals(PickOrigin.FILES, item.origin)
             assertNull(picker.describe(PlatformTestEngine.contentUri(ctx, text), p))
         } finally {
             ctx.threads.shutdown()
@@ -137,8 +137,8 @@ class PickerIntentTest {
         val ctx = PlatformTestEngine.create()
         try {
             val picker = MediaPicker(ctx) // production ActivityHost, no activity attached
-            val r = startOnMain<List<PickedMediaMsg>> {
-                picker.pick(MediaPickRequestMsg(MediaPickSourceMsg.PHOTOS, listOf(IMAGE), false), it)
+            val r = startOnMain<List<PickedMedia>> {
+                picker.pick(MediaPickRequest(MediaPickSource.PHOTOS, listOf(IMAGE), false), it)
             }.await()
             assertEquals(EngineErrorCode.internal, (r.exceptionOrNull() as EngineException).code)
         } finally {

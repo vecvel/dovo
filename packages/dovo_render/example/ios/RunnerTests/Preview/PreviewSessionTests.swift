@@ -18,6 +18,7 @@
 import AVFoundation
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 final class PreviewSessionTests: XCTestCase {
@@ -35,7 +36,7 @@ final class PreviewSessionTests: XCTestCase {
         try await super.tearDown()
     }
 
-    private func open(quality: PreviewQualityMsg = .full, budget: Int = 4, hook: RenderedRangeHook = NoRenderedRanges()) async throws -> PreviewHarness {
+    private func open(quality: PreviewQuality = .full, budget: Int = 4, hook: RenderedRangeHook = NoRenderedRanges()) async throws -> PreviewHarness {
         let h = try PreviewHarness(quality: quality, budget: budget, hook: hook)
         harness = h
         await h.start()
@@ -116,7 +117,7 @@ final class PreviewSessionTests: XCTestCase {
     func testScrubsCoalesceWithOneSeekInFlight() async throws {
         let h = try await open()
         let before = h.onQueue { $0.seeks.issuedScrubs }
-        let results = Locked<[SeekAckMsg]>([])
+        let results = Locked<[SeekAck]>([])
         let done = expectation(description: "scrubs")
         done.expectedFulfillmentCount = 30
         h.queue.async {
@@ -299,7 +300,7 @@ final class PreviewSessionTests: XCTestCase {
     // MARK: Quality reset on stop (QA-05 D11)
 
     /// Quality events from index [from] on.
-    private func qualityEvents(_ h: PreviewHarness, from: Int) -> [PreviewEventMsg] {
+    private func qualityEvents(_ h: PreviewHarness, from: Int) -> [PreviewEvent] {
         Array(h.previewEvents.dropFirst(from)).filter { $0.kind == .degraded || $0.kind == .recovered }
     }
 
@@ -502,7 +503,7 @@ final class PreviewSessionTests: XCTestCase {
         let h = try await open()
         _ = try await h.seek(frame: 10)
         let url = try CompositorTestSupport.media("frame_counter_720p25.mp4")
-        let media = ResolvedMediaMsg(uri: url.absoluteString, fingerprint: "bbbb", isProxy: false)
+        let media = ResolvedMedia(uri: url.absoluteString, fingerprint: "bbbb", isProxy: false)
         try await h.call { (s: PreviewSession, r: @escaping EngineReply<Void>) in
             s.showSourceFrame(media: media, mediaURL: url, sourceTimeUs: 2_000_000, reply: r)
         }
@@ -514,18 +515,18 @@ final class PreviewSessionTests: XCTestCase {
         XCTAssertEqual(ack.displayedFrame, 10)
         XCTAssertEqual(try PreviewHarness.check(frame(h), k: 10, plan: plan), [], "seek clears the source frame")
 
-        let color = try await h.call { (s: PreviewSession, r: @escaping EngineReply<ColorMsg?>) in
+        let color = try await h.call { (s: PreviewSession, r: @escaping EngineReply<RgbaColor?>) in
             s.sampleColor(itemId: "it_gridA0000001", x: 0.5, y: 0.9, reply: r)
         }
         XCTAssertNotNil(color)
-        let none = try await h.call { (s: PreviewSession, r: @escaping EngineReply<ColorMsg?>) in
+        let none = try await h.call { (s: PreviewSession, r: @escaping EngineReply<RgbaColor?>) in
             s.sampleColor(itemId: "it_unknown", x: 0.5, y: 0.5, reply: r)
         }
         XCTAssertNil(none)
 
         let lut = try XCTUnwrap(TestFixtures.url(.engine, "images/sources/lut_17.vlut"))
-        let looks = [LookSpecMsg(id: "a", lutUri: lut.absoluteString, lutSize: 17, intensity: 1),
-                     LookSpecMsg(id: "b", lutUri: lut.absoluteString, lutSize: 17, intensity: 0.5)]
+        let looks = [LookSpec(id: "a", lutUri: lut.absoluteString, lutSize: 17, intensity: 1),
+                     LookSpec(id: "b", lutUri: lut.absoluteString, lutSize: 17, intensity: 0.5)]
         let stills = try await h.call { (s: PreviewSession, r: @escaping EngineReply<[Data]>) in
             s.renderLookStills(itemId: "it_gridA0000001", looks: looks, lutURLs: [lut, lut], heightPx: 90, reply: r)
         }

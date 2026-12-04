@@ -342,7 +342,11 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
                         ),
                       ),
                       Positioned(top: 0, left: 0, right: 0, child: topBar),
-                      if (!state.isPlaying && !showSpinner && (state.isEnded || _hasPlayed || _openGraceOver))
+                      // In Picture in Picture the small window has its own play button.
+                      if (!state.isPlaying &&
+                          !showSpinner &&
+                          !ref.watch(playerNativeStateProvider).pipActive &&
+                          (state.isEnded || _hasPlayed || _openGraceOver))
                         Center(child: _buildCenterPlay(state, playerCtrl)),
                       Positioned(left: 0, right: 0, bottom: 0, child: _buildBottomBar(state, queue, padding)),
                     ],

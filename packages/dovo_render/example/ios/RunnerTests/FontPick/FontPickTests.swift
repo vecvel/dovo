@@ -7,10 +7,10 @@
 // Manual (no UI automation of the system picker): "Import font" on the simulator picks a `.ttf`
 // from Files and the font library imports the copy.
 
-import Flutter
 import UniformTypeIdentifiers
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 final class FontPickTests: XCTestCase {
@@ -49,7 +49,7 @@ final class FontPickTests: XCTestCase {
         XCTAssertEqual(Set(MediaPicker.documentTypes([.video, .audio, .image])), [.movie, .audio, .image])
         XCTAssertTrue(MediaPicker.documentTypes([.lut]).contains(.data))
         XCTAssertTrue(MediaPicker.documentTypes([.subtitle]).contains(.data))
-        for kinds: Set<MediaPickKindMsg> in [[.video], [.audio], [.image], [.lut], [.subtitle]] {
+        for kinds: Set<MediaPickKind> in [[.video], [.audio], [.image], [.lut], [.subtitle]] {
             XCTAssertTrue(Set(MediaPicker.documentTypes(kinds)).isDisjoint(with: MediaPicker.fontTypes), "\(kinds)")
         }
         let mixed = MediaPicker.documentTypes([.font, .lut])
@@ -58,7 +58,7 @@ final class FontPickTests: XCTestCase {
     }
 
     func testKindOfAcceptsOnlyTtfAndOtfWhenFontsAreRequested() {
-        func kind(_ ext: String, _ kinds: Set<MediaPickKindMsg>) -> MediaPickKindMsg? {
+        func kind(_ ext: String, _ kinds: Set<MediaPickKind>) -> MediaPickKind? {
             ItemProviderImport.kind(of: UTType(filenameExtension: ext), extension: ext, kinds: kinds)
         }
         XCTAssertEqual(ItemProviderImport.fontExtensions, ["ttf", "otf"])
@@ -69,7 +69,7 @@ final class FontPickTests: XCTestCase {
         XCTAssertNil(kind("dfont", [.font]))
         XCTAssertNil(kind("ttf", [.video, .audio, .image, .lut, .subtitle]), "font kind not requested")
         // Existing kinds keep their classification with fonts requested too.
-        let all: Set<MediaPickKindMsg> = [.video, .audio, .image, .lut, .subtitle, .font]
+        let all: Set<MediaPickKind> = [.video, .audio, .image, .lut, .subtitle, .font]
         XCTAssertEqual(kind("mov", all), .video)
         XCTAssertEqual(kind("m4a", all), .audio)
         XCTAssertEqual(kind("png", all), .image)
@@ -78,7 +78,7 @@ final class FontPickTests: XCTestCase {
     }
 
     func testPhotosRefusesAFontOnlyRequest() {
-        XCTAssertThrowsError(try MediaPicker.photosConfiguration(MediaPickRequestMsg(source: .photos, kinds: [.font], multiple: false)))
+        XCTAssertThrowsError(try MediaPicker.photosConfiguration(MediaPickRequest(source: .photos, kinds: [.font], multiple: false)))
     }
 
     // MARK: Copies

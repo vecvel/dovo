@@ -23,8 +23,8 @@ import com.vecvel.dovo.engine.render.core.EngineContext
 import com.vecvel.dovo.engine.render.core.EngineException
 import com.vecvel.dovo.engine.render.harness.FixtureTree
 import com.vecvel.dovo.engine.render.harness.TestFixtures
-import com.vecvel.dovo.render.pigeon.FileHandoffOutcomeMsg
-import com.vecvel.dovo.render.pigeon.FileHandoffResultMsg
+import com.vecvel.dovo.engine.render.core.FileHandoffOutcome
+import com.vecvel.dovo.engine.render.core.FileHandoffResult
 import com.vecvel.dovo.engine.render.platform.ActivityRequests
 import com.vecvel.dovo.engine.render.platform.FileHandoff
 import com.vecvel.dovo.engine.render.platform.FragmentRequests
@@ -86,20 +86,20 @@ class FileHandoffTest {
         val f = handoff()
         val file = workFile("source.mp4")
         val name = "dovo_and12_${System.currentTimeMillis()}.mp4"
-        val pending = startOnMain<FileHandoffResultMsg> { f.saveToFiles(file.absolutePath, name, it) }
+        val pending = startOnMain<FileHandoffResult> { f.saveToFiles(file.absolutePath, name, it) }
         clickSave()
         val r = pending.await(30_000).getOrThrow()
-        assertEquals(FileHandoffOutcomeMsg.DONE, r.outcome)
+        assertEquals(FileHandoffOutcome.DONE, r.outcome)
         val uri = Uri.parse(r.savedUri!!)
         documents += uri
         val bytes = ServiceTest.app.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
         assertArrayEquals("the document holds the export", file.readBytes(), bytes)
         Log.i(SERVICE_TEST_TAG, "save to files: ${bytes.size} bytes written through DocumentsUI")
 
-        val cancelled = startOnMain<FileHandoffResultMsg> { f.saveToFiles(file.absolutePath, "cancelled.mp4", it) }
+        val cancelled = startOnMain<FileHandoffResult> { f.saveToFiles(file.absolutePath, "cancelled.mp4", it) }
         findSaveButton()
         SystemUi.device.pressBack()
-        assertEquals(FileHandoffOutcomeMsg.CANCELLED, cancelled.await(30_000).getOrThrow().outcome)
+        assertEquals(FileHandoffOutcome.CANCELLED, cancelled.await(30_000).getOrThrow().outcome)
     }
 
     /** Clicks Save on DocumentsUI's save screen (re-found after each UI refresh). */
@@ -143,14 +143,14 @@ class FileHandoffTest {
         val chosenLabel = "(?i)^messages$"
         assertTrue("Messages is a share target on this image ($targets)", chosenPkg in targets)
 
-        val pending = startOnMain<FileHandoffResultMsg> { f.share(file.absolutePath, it) }
+        val pending = startOnMain<FileHandoffResult> { f.share(file.absolutePath, it) }
         val target = SystemUi.waitAny(20_000, SystemUi.byText(chosenLabel)) ?: error("no Messages target in the chooser:\n" + SystemUi.dump())
         for (p in targets) assertEquals("$p holds no grant before the choice", PackageManager.PERMISSION_DENIED, read(uri!!, p))
         val share = f.lastShareIntent!!
         assertEquals(Intent.FLAG_GRANT_READ_URI_PERMISSION, share.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION))
         target.click()
         val r = pending.await(30_000).getOrThrow()
-        assertEquals(FileHandoffOutcomeMsg.DONE, r.outcome)
+        assertEquals(FileHandoffOutcome.DONE, r.outcome)
         assertEquals(chosenPkg, f.lastChosenPackage)
         assertTrue(
             "the chosen target holds READ",
@@ -168,14 +168,14 @@ class FileHandoffTest {
         val outside = File(ctx.requirePaths().supportRoot, "and12-outside/clip.mp4").apply { parentFile!!.mkdirs() }
         TestFixtures.copyToCache(FixtureTree.ENGINE, "media/frame_counter_720p24.mp4").copyTo(outside, overwrite = true)
         assertNull("not served directly", f.providerUri(outside))
-        val pending = startOnMain<FileHandoffResultMsg> { f.share(outside.absolutePath, it) }
+        val pending = startOnMain<FileHandoffResult> { f.share(outside.absolutePath, it) }
         assertTrue("chooser shown", ServiceTest.waitFor(20_000) { f.lastShareIntent != null })
         Thread.sleep(2_000)
         val shared = androidx.core.content.IntentCompat.getParcelableExtra(f.lastShareIntent!!, Intent.EXTRA_STREAM, Uri::class.java)!!
         assertEquals("content", shared.scheme)
         assertTrue("staged under work/handoff", shared.path!!.contains("/handoff/"))
         SystemUi.device.pressBack()
-        assertEquals(FileHandoffOutcomeMsg.CANCELLED, pending.await(30_000).getOrThrow().outcome)
+        assertEquals(FileHandoffOutcome.CANCELLED, pending.await(30_000).getOrThrow().outcome)
         outside.parentFile!!.deleteRecursively()
     }
 
@@ -189,11 +189,11 @@ class FileHandoffTest {
             }
         }
         val file = workFile("noactivity.mp4")
-        val save = startOnMain<FileHandoffResultMsg> { f.saveToFiles(file.absolutePath, "x.mp4", it) }.await()
+        val save = startOnMain<FileHandoffResult> { f.saveToFiles(file.absolutePath, "x.mp4", it) }.await()
         assertEquals("internal", (save.exceptionOrNull() as EngineException).code.name)
-        val share = startOnMain<FileHandoffResultMsg> { f.share(file.absolutePath, it) }.await()
+        val share = startOnMain<FileHandoffResult> { f.share(file.absolutePath, it) }.await()
         assertEquals("internal", (share.exceptionOrNull() as EngineException).code.name)
-        val missing = startOnMain<FileHandoffResultMsg> { f.share(File(file.parentFile, "missing.mp4").absolutePath, it) }.await()
+        val missing = startOnMain<FileHandoffResult> { f.share(File(file.parentFile, "missing.mp4").absolutePath, it) }.await()
         assertEquals("mediaOffline", (missing.exceptionOrNull() as EngineException).code.name)
     }
 

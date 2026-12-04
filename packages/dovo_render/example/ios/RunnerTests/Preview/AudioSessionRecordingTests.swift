@@ -8,6 +8,7 @@
 import AVFoundation
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 /// A session fake that records calls and posts `routeChangeNotification(.categoryChange)` on
@@ -81,7 +82,7 @@ private final class SharedFakeSession: AudioSessionPort, RecorderAudioSession {
 
 /// A sine microphone (48 kHz mono Float32).
 private final class SineInput: RecorderInput {
-    var onInterruption: ((RecordingInterruptionMsg) -> Void)?
+    var onInterruption: ((RecordingInterruption) -> Void)?
     let inputLatency: TimeInterval = 0.005
     private let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
     private let lock = NSLock()
@@ -272,7 +273,7 @@ final class AudioSessionRecordingTests: XCTestCase {
         XCTAssertTrue(input.push(seconds: 0.5), "the input is still running")
         XCTAssertFalse(fixture.events.contains { $0.kind == .interruption && $0.jobId == id })
 
-        let asset: RecordedAssetMsg = try awaitReply(self) { recorder.stop(recordingId: id, reply: $0) }
+        let asset: RecordedAsset = try awaitReply(self) { recorder.stop(recordingId: id, reply: $0) }
         XCTAssertEqual(Double(asset.durationUs), 1_000_000, accuracy: 30_000)
         XCTAssertFalse(fixture.events.contains { $0.kind == .interruption && $0.jobId == id })
 

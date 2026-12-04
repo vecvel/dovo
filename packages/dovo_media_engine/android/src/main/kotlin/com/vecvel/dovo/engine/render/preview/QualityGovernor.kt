@@ -24,15 +24,15 @@
 package com.vecvel.dovo.engine.render.preview
 
 import android.os.SystemClock
-import com.vecvel.dovo.render.pigeon.PreviewQualityMsg
+import com.vecvel.dovo.engine.render.core.PreviewQuality
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 /** A preview render level: canvas ÷ [divisor]. */
-enum class QualityLevel(val divisor: Int, val msg: PreviewQualityMsg) {
-    FULL(1, PreviewQualityMsg.FULL),
-    HALF(2, PreviewQualityMsg.HALF),
-    QUARTER(4, PreviewQualityMsg.QUARTER),
+enum class QualityLevel(val divisor: Int, val msg: PreviewQuality) {
+    FULL(1, PreviewQuality.FULL),
+    HALF(2, PreviewQuality.HALF),
+    QUARTER(4, PreviewQuality.QUARTER),
     ;
 
     /** The next coarser level (QUARTER stays). */
@@ -43,11 +43,11 @@ enum class QualityLevel(val divisor: Int, val msg: PreviewQualityMsg) {
 
     companion object {
         /** The pinned level of [q], or null for `auto`. */
-        fun pinned(q: PreviewQualityMsg): QualityLevel? = when (q) {
-            PreviewQualityMsg.AUTO -> null
-            PreviewQualityMsg.FULL -> FULL
-            PreviewQualityMsg.HALF -> HALF
-            PreviewQualityMsg.QUARTER -> QUARTER
+        fun pinned(q: PreviewQuality): QualityLevel? = when (q) {
+            PreviewQuality.AUTO -> null
+            PreviewQuality.FULL -> FULL
+            PreviewQuality.HALF -> HALF
+            PreviewQuality.QUARTER -> QUARTER
         }
 
         /** The coarser of [a] and [b]. */
@@ -57,7 +57,7 @@ enum class QualityLevel(val divisor: Int, val msg: PreviewQualityMsg) {
 
 /** Adaptive preview quality (file header). */
 class QualityGovernor(
-    requested: PreviewQualityMsg,
+    requested: PreviewQuality,
     /** Monotonic ms. */
     private val clock: () -> Long = { SystemClock.uptimeMillis() },
     private val policy: Policy = Policy(),
@@ -77,7 +77,7 @@ class QualityGovernor(
     data class Change(val from: QualityLevel, val to: QualityLevel, val reason: Reason)
 
     /** The requested quality (auto or a pinned level). */
-    var requested: PreviewQualityMsg = requested
+    var requested: PreviewQuality = requested
         private set
 
     // The automatic level (auto only); a pinned request ignores it.
@@ -98,13 +98,13 @@ class QualityGovernor(
         }
 
     /** Whether the level is chosen automatically. */
-    val isAuto: Boolean get() = requested == PreviewQualityMsg.AUTO
+    val isAuto: Boolean get() = requested == PreviewQuality.AUTO
 
     /** Whether a thermal cap is active. */
     val thermalCapped: Boolean get() = thermalCap != null
 
     /** Sets the requested quality (setQuality); the automatic level restarts at full. */
-    fun setRequested(q: PreviewQualityMsg): Change? = changeBy(Reason.REQUEST) {
+    fun setRequested(q: PreviewQuality): Change? = changeBy(Reason.REQUEST) {
         requested = q
         autoLevel = QualityLevel.FULL
         resetWindow()

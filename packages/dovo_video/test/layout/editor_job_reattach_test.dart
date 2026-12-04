@@ -28,17 +28,17 @@ Future<void> _settle(WidgetTester tester) async {
   }
 }
 
-int _activeJobsCalls(FakeEditorEngine engine) => engine.calls.where((c) => c == 'exporter.activeJobs').length;
+int _activeJobsCalls(FakeRenderEngine engine) => engine.calls.where((c) => c == 'exporter.activeJobs').length;
 
 Finder get _sheet => find.byKey(const ValueKey('export-sheet'));
 
 /// A harness whose project has one video clip (so the editor opens ready with something on it).
-(EditorTestHarness, ProjectId) _harness({FakeEditorEngine? engine, EditProject Function(ProjectId id)? project}) {
+(EditorTestHarness, ProjectId) _harness({FakeRenderEngine? engine, EditProject Function(ProjectId id)? project}) {
   final repo = FakeProjectRepository();
   final id = repo.seedEmpty('Reattach').id;
   repo.seed(project?.call(id) ?? tasksProject(id));
   final h = EditorTestHarness(
-    engine: engine ?? FakeEditorEngine(validatePlans: false),
+    engine: engine ?? FakeRenderEngine(validatePlans: false),
     repository: repo,
     overrides: [planCompilerPortProvider.overrideWithValue(allOnline)],
   );

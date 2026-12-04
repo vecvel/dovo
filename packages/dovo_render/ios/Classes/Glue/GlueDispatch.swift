@@ -4,6 +4,7 @@
 // `EngineErrorCode` name, a path-free message and `{itemId?, mediaFingerprint?, retryable}`) and
 // delivered to Dart exactly once, on the main thread.
 
+import DovoMediaEngine
 import Foundation
 
 enum GlueDispatch {
@@ -107,4 +108,11 @@ final class OnceGate {
         entered = true
         return true
     }
+}
+
+/// A service reply in engine values that answers [reply] with the messages [convert] makes of them.
+func converting<Value, Message>(
+    _ reply: @escaping EngineReply<Message>, _ convert: @escaping (Value) -> Message
+) -> EngineReply<Value> {
+    { reply($0.map(convert)) }
 }

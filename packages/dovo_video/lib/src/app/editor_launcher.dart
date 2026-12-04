@@ -4,7 +4,7 @@
 //   2. Device gate (`EditorCapabilities.supported`): below the gate (android_too_old,
 //      gles3_missing, insufficient_memory, …) explain why and stop.
 //   3. Compatibility pre-check, each step bounded by 300 ms: `File.exists` (content URIs skip it)
-//      and `EditorEngine.compatibility`. A missing file shows the player's toast; `NotEditable`
+//      and `RenderEngine.compatibility`. A missing file shows the player's toast; `NotEditable`
 //      shows "This video can't be edited" with platform-specific copy (R7: MKV/WebM/AVI on iOS).
 //      A step that doesn't answer in time doesn't block: the import's probe decides later.
 //   4. Reuse `findUntouchedProjectFor(path)` (Edit twice never litters Projects) or create one
@@ -350,7 +350,7 @@ class EditorLauncher {
         _photoEditorOpener = photoEditorOpener;
 
   /// The engine (compatibility pre-check).
-  final EditorEngine engine;
+  final RenderEngine engine;
 
   /// The project store (reuse or create).
   final ProjectRepository repository;
@@ -1019,7 +1019,7 @@ final editorLauncherProvider = Provider<EditorLauncher>((ref) {
   final repository = ref.watch(projectRepositoryProvider);
   final pool = ref.watch(mediaPoolServiceProvider);
   return EditorLauncher(
-    engine: ref.watch(editorEngineProvider),
+    engine: ref.watch(renderEngineProvider),
     repository: repository,
     capabilities: () => ref.read(editorCapabilitiesProvider.future),
     spaceCheck: () => ref.read(importSpaceCheckProvider),

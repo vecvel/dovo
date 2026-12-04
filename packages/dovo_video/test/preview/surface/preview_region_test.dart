@@ -1,4 +1,4 @@
-// PreviewRegion, PreviewSurface and the status overlays over FakeEditorEngine:
+// PreviewRegion, PreviewSurface and the status overlays over FakeRenderEngine:
 // every status, the touch preview controls (tap play/pause and double-tap ±1 s only without an item
 // under the finger), fullscreen enter/exit keeping the playback state, wakelock, surface loss and
 // resume, letterboxing, and no overflow on the surface matrix.

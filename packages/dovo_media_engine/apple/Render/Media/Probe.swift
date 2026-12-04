@@ -122,7 +122,7 @@ final class Probe: MediaProbing {
         self.context = context
     }
 
-    func probe(_ media: ResolvedMediaMsg, url: URL, reply: @escaping EngineReply<ProbeMsg>) {
+    func probe(_ media: ResolvedMedia, url: URL, reply: @escaping EngineReply<MediaProbe>) {
         Task.detached(priority: .userInitiated) {
             do {
                 reply(.success(try await Probe.probe(url: url)))
@@ -135,7 +135,7 @@ final class Probe: MediaProbing {
     // MARK: Probe
 
     /// Probes [url].
-    static func probe(url: URL) async throws -> ProbeMsg {
+    static func probe(url: URL) async throws -> MediaProbe {
         let attributes: [FileAttributeKey: Any]
         do {
             attributes = try FileManager.default.attributesOfItem(atPath: url.path)
@@ -154,15 +154,15 @@ final class Probe: MediaProbing {
     }
 
     /// Containers AVFoundation cannot open: editable = false, nothing loaded.
-    static func refused(container: SniffedContainer, size: Int64) -> ProbeMsg {
+    static func refused(container: SniffedContainer, size: Int64) -> MediaProbe {
         let audioOnly = container == .ogg
-        return ProbeMsg(
+        return MediaProbe(
             kind: audioOnly ? .audio : .video, durationUs: 0, hasVideo: !audioOnly, hasAudio: audioOnly,
             rotation: 0, variableFrameRate: false, container: container.rawValue, audioStreams: 0,
             transfer: .sdr, sizeBytes: size, editable: false, issues: [ProbeIssue.containerUnsupportedIOS])
     }
 
-    static func probeImage(url: URL, container: SniffedContainer, size: Int64) throws -> ProbeMsg {
+    static func probeImage(url: URL, container: SniffedContainer, size: Int64) throws -> MediaProbe {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               CGImageSourceGetCount(source) > 0,
               let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
@@ -181,14 +181,14 @@ final class Probe: MediaProbing {
         }
         let swap = rotation == 90 || rotation == 270
         let depth = (props[kCGImagePropertyDepth] as? NSNumber)?.int64Value
-        return ProbeMsg(
+        return MediaProbe(
             kind: .image, durationUs: 0, hasVideo: false, hasAudio: false,
             width: swap ? height : width, height: swap ? width : height, rotation: rotation,
             variableFrameRate: false, container: container.rawValue, audioStreams: 0,
             bitDepth: depth, transfer: .sdr, sizeBytes: size, editable: true, issues: [])
     }
 
-    static func probeAV(url: URL, container: SniffedContainer, size: Int64) async throws -> ProbeMsg {
+    static func probeAV(url: URL, container: SniffedContainer, size: Int64) async throws -> MediaProbe {
         let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         let (duration, playable, composable, protected) = try await asset.load(
             .duration, .isPlayable, .isComposable, .hasProtectedContent)
@@ -212,7 +212,7 @@ final class Probe: MediaProbing {
             editable = false
         }
 
-        var message = ProbeMsg(
+        var message = MediaProbe(
             kind: videoTracks.isEmpty ? .audio : .video,
             durationUs: microseconds(duration),
             hasVideo: !videoTracks.isEmpty, hasAudio: !audioTracks.isEmpty,
@@ -258,7 +258,7 @@ final class Probe: MediaProbing {
         var variableFrameRate: Bool
         var codec: String?
         var bitDepth: Int64?
-        var transfer: ColorTransferMsg
+        var transfer: ColorTransfer
     }
 
     static func videoFacts(_ track: AVAssetTrack) async throws -> VideoFacts {
@@ -368,7 +368,7 @@ final class Probe: MediaProbing {
         return 8
     }
 
-    static func transfer(_ description: CMFormatDescription) -> ColorTransferMsg {
+    static func transfer(_ description: CMFormatDescription) -> ColorTransfer {
         let extensions = CMFormatDescriptionGetExtensions(description) as? [CFString: Any] ?? [:]
         guard let value = extensions[kCMFormatDescriptionExtension_TransferFunction] as? String else { return .sdr }
         if value == (kCMFormatDescriptionTransferFunction_ITU_R_2100_HLG as String) { return .hlg }

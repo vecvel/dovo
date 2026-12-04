@@ -37,10 +37,10 @@ import com.vecvel.dovo.engine.render.core.EngineContext
 import com.vecvel.dovo.engine.render.core.EngineErrorCode
 import com.vecvel.dovo.engine.render.core.EngineThreads
 import com.vecvel.dovo.engine.render.media.WorkExemptions
-import com.vecvel.dovo.render.pigeon.DetachedHandoffMsg
-import com.vecvel.dovo.render.pigeon.ExportJobStateKindMsg
-import com.vecvel.dovo.render.pigeon.ExportPhaseMsg
-import com.vecvel.dovo.render.pigeon.VideoCodecMsg
+import com.vecvel.dovo.engine.render.core.DetachedHandoff
+import com.vecvel.dovo.engine.render.core.ExportJobStateKind
+import com.vecvel.dovo.engine.render.core.ExportPhase
+import com.vecvel.dovo.engine.render.core.VideoCodec
 import com.vecvel.dovo.engine.render.plan.AudioSeg
 import com.vecvel.dovo.engine.render.plan.FrameGrid
 import com.vecvel.dovo.engine.render.plan.Keyframes
@@ -126,7 +126,7 @@ class ExportConformanceTest {
      * Conformance of one codec at [w] x [h] (the emulator's software HEVC encoder takes at most
      * 512x512, so HEVC is checked at 512x288).
      */
-    private fun conformance(codec: VideoCodecMsg, mime: String, entry: String, notEntry: String?, w: Int = 1280, h0: Int = 720) {
+    private fun conformance(codec: VideoCodec, mime: String, entry: String, notEntry: String?, w: Int = 1280, h0: Int = 720) {
         val h = harness("conf_${codec.name}")
         val plan = counterPlan(w = w, h = h0)
         val s = settings(w = w, h = h0, codec = codec, videoBitrate = if (w >= 1280) 5_000_000 else 1_500_000)
@@ -158,18 +158,18 @@ class ExportConformanceTest {
         Log.i(EXPORT_TEST_TAG, "$codec conformance ${w}x$h0: ${r.videoEncoderName} hardware=${r.hardwareEncoder}, ${r.bytes} bytes (~$kbps kb/s total for ${s.videoBitrate / 1000} kb/s requested), audio track ${ExportedFile.audio(out).format.getLong(MediaFormat.KEY_DURATION)} us, video track ${video.format.getLong(MediaFormat.KEY_DURATION)} us, ${o.wallMs} ms wall (emulator)")
         h.app.getExternalFilesDir(null)?.let { dir -> out.copyTo(File(dir, "and11_conf_${codec.name}.mp4"), overwrite = true) }
         // Progress: preparing first, finishing at 1.0 last.
-        assertEquals(ExportPhaseMsg.PREPARING, o.progress.first().phase)
-        assertEquals(ExportPhaseMsg.FINISHING, o.progress.last().phase)
+        assertEquals(ExportPhase.PREPARING, o.progress.first().phase)
+        assertEquals(ExportPhase.FINISHING, o.progress.last().phase)
         assertEquals(1.0, o.progress.last().fraction, 0.0)
         assertEquals(60L, o.progress.last().framesTotal)
         assertEquals(emptyList<Any>(), h.activeJobs())
     }
 
     @Test
-    fun h264Conformance() = conformance(VideoCodecMsg.H264, "video/avc", "avc1", null)
+    fun h264Conformance() = conformance(VideoCodec.H264, "video/avc", "avc1", null)
 
     @Test
-    fun hevcConformanceWritesHvc1_vn13() = conformance(VideoCodecMsg.HEVC, "video/hevc", "hvc1", "hev1", w = 512, h0 = 288)
+    fun hevcConformanceWritesHvc1_vn13() = conformance(VideoCodec.HEVC, "video/hevc", "hvc1", "hev1", w = 512, h0 = 288)
 
     @Test
     fun hevcAboveEveryHevcEncoderSizeIsWrittenAsH264WithTheWarning() {
@@ -178,10 +178,10 @@ class ExportConformanceTest {
         val tooLarge = sel.ranked("video/hevc").none { it.supportsSize(1280, 720) || it.supportsSize(720, 1280) }
         org.junit.Assume.assumeTrue("needs a device whose HEVC encoders all refuse 1280x720 (the x86_64 emulator: max 512x512)", tooLarge)
         val plan = counterPlan()
-        val pre = h.preflight(plan, settings(codec = VideoCodecMsg.HEVC))
+        val pre = h.preflight(plan, settings(codec = VideoCodec.HEVC))
         assertTrue(pre.ok)
         assertTrue(pre.warnings.any { it.code == ExportWarnings.HEVC_UNAVAILABLE })
-        val o = h.export(plan, settings(codec = VideoCodecMsg.HEVC), "hevc_fallback")
+        val o = h.export(plan, settings(codec = VideoCodec.HEVC), "hevc_fallback")
         assertEquals("video/avc", ExportedFile.video(File(o.requireResult().path)).mime)
         assertTrue(o.warnings.contains(ExportWarnings.HEVC_UNAVAILABLE))
     }
@@ -426,9 +426,9 @@ class ExportConformanceTest {
         val out = h.output("cancel")
         val id = h.start(plan, settings(w = 1920, h = 1080), out)
         val deadline = System.currentTimeMillis() + 120_000
-        while (System.currentTimeMillis() < deadline && h.progress(id).none { it.phase == ExportPhaseMsg.RENDERING && it.fraction > 0.05 }) Thread.sleep(20)
+        while (System.currentTimeMillis() < deadline && h.progress(id).none { it.phase == ExportPhase.RENDERING && it.fraction > 0.05 }) Thread.sleep(20)
         val reached = h.progress(id).last()
-        assertEquals("export was rendering before the cancel", ExportPhaseMsg.RENDERING, reached.phase)
+        assertEquals("export was rendering before the cancel", ExportPhase.RENDERING, reached.phase)
         h.cancel(id)
         val o = h.await(id)
         assertEquals(EngineErrorCode.cancelled.name, o.failure!!.code)
@@ -464,13 +464,13 @@ class ExportConformanceTest {
         val h = harness("detached")
         val plan = counterPlan(frames = 30)
         val out = h.output("detached")
-        val id = h.start(plan, settings(), out, DetachedHandoffMsg.KEEP_FOR_LATER)
+        val id = h.start(plan, settings(), out, DetachedHandoff.KEEP_FOR_LATER)
         h.detach() // the Dart listener goes away mid-export
         val deadline = System.currentTimeMillis() + 300_000
         while (System.currentTimeMillis() < deadline && h.coordinator.job(id) != null) Thread.sleep(50)
         assertNull("job finished", h.coordinator.job(id))
         val record = h.activeJobs().single()
-        assertEquals(ExportJobStateKindMsg.COMPLETED_WHILE_DETACHED, record.state)
+        assertEquals(ExportJobStateKind.COMPLETED_WHILE_DETACHED, record.state)
         assertEquals(out.absolutePath, record.result!!.path)
         assertTrue(out.isFile)
         assertTrue(WorkExemptions.live(h.paths).contains(out.name))
@@ -490,8 +490,8 @@ class ExportConformanceTest {
     fun aRecordOfADeadProcessIsReportedInterruptedOnce() {
         val h = harness("dead_record")
         ActiveExportStore(File(h.paths.cacheRoot, ActiveExportStore.FILE_NAME), "a-process-that-died")
-            .begin("ex_dead", h.output("dead"), settings(), DetachedHandoffMsg.SAVE_TO_GALLERY)
-        assertEquals(listOf("ex_dead" to ExportJobStateKindMsg.INTERRUPTED), h.activeJobs().map { it.jobId to it.state })
+            .begin("ex_dead", h.output("dead"), settings(), DetachedHandoff.SAVE_TO_GALLERY)
+        assertEquals(listOf("ex_dead" to ExportJobStateKind.INTERRUPTED), h.activeJobs().map { it.jobId to it.state })
         assertEquals(1, h.activeJobs().size)
         h.consume("ex_dead")
         assertEquals(emptyList<Any>(), h.activeJobs())

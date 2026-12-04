@@ -1,4 +1,5 @@
-// Kernel loading from the pod's DovoRenderKernels bundle and per-kernel timing (logged; simulator numbers
+// Kernel loading from the engine's resources (SwiftPM: the module bundle's Prebuilt/; CocoaPods: the
+// DovoRenderKernels bundle) and per-kernel timing (logged; simulator numbers
 // only, device numbers are recorded in QA-04: no device available here). 1080p, Metal CIContext,
 // IOSurface BGRA render target (the compositor's), median of 9 renders after a pre-warm.
 
@@ -6,12 +7,13 @@ import CoreImage
 import CoreVideo
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 final class KernelTimingTests: XCTestCase {
-    func testKernelsLoadFromPodBundle() throws {
+    func testKernelsLoadFromTheEngineResources() throws {
         let url = try Kernels.metallibURL()
-        XCTAssertTrue(url.path.contains("DovoRenderKernels.bundle"), url.path)
+        XCTAssertTrue(url.path.contains("DovoRenderKernels.bundle") || url.path.contains("/Prebuilt/"), url.path)
         XCTAssertTrue(url.lastPathComponent.hasPrefix(Kernels.metallibName))
         let k = try Kernels(metallibData: try Data(contentsOf: url))
         XCTAssertNotNil(k.look)

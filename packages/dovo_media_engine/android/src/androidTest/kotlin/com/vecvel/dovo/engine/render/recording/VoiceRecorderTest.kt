@@ -21,10 +21,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.vecvel.dovo.engine.render.core.EngineContext
 import com.vecvel.dovo.engine.render.core.EngineErrorCode
 import com.vecvel.dovo.engine.render.core.EngineException
-import com.vecvel.dovo.render.pigeon.EngineEventKindMsg
-import com.vecvel.dovo.render.pigeon.MicPermissionMsg
-import com.vecvel.dovo.render.pigeon.RecordedAssetMsg
-import com.vecvel.dovo.render.pigeon.RecordingInterruptionMsg
+import com.vecvel.dovo.engine.render.core.EngineEventKind
+import com.vecvel.dovo.engine.render.core.MicPermission
+import com.vecvel.dovo.engine.render.core.RecordedAsset
+import com.vecvel.dovo.engine.render.core.RecordingInterruption
 import com.vecvel.dovo.engine.render.harness.PerfGate
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Until
@@ -90,7 +90,7 @@ class VoiceRecorderTest {
 
     private fun start(file: File): String = awaitResult<String> { recorder.start(file.absolutePath, it) }.getOrThrow()
 
-    private fun stop(id: String): RecordedAssetMsg = awaitResult<RecordedAssetMsg> { recorder.stop(id, it) }.getOrThrow()
+    private fun stop(id: String): RecordedAsset = awaitResult<RecordedAsset> { recorder.stop(id, it) }.getOrThrow()
 
     private fun assertValidWav(file: File): WavHeader {
         val h = WavHeader.read(file)
@@ -127,7 +127,7 @@ class VoiceRecorderTest {
         // timing (as written with DV_PERF_STRICT=1, 4x on a loaded emulator).
         assertTrue("duration ${asset.durationUs} µs (${PerfGate.mode})", asset.durationUs in 1_000_000L..PerfGate.boundMs(3_000) * 1_000)
         assertTrue("latency ${asset.startLatencyUs} µs (${PerfGate.mode})", asset.startLatencyUs in 0L..PerfGate.boundMs(1_000) * 1_000)
-        val levels = collector.snapshot().filter { it.kind == EngineEventKindMsg.RECORDER_LEVEL && it.jobId == id }
+        val levels = collector.snapshot().filter { it.kind == EngineEventKind.RECORDER_LEVEL && it.jobId == id }
         val minLevels = PerfGate.atLeast(10, 3)
         assertTrue("levels ${levels.size} in 1.5 s (need $minLevels, ${PerfGate.mode})", levels.size >= minLevels)
         assertTrue(levels.all { (it.recorderLevel ?: -1.0) in 0.0..1.0 })
@@ -162,9 +162,9 @@ class VoiceRecorderTest {
             .build()
         try {
             assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, audio.requestAudioFocus(competitor))
-            val event = collector.await(3_000) { it.kind == EngineEventKindMsg.INTERRUPTION && it.jobId == id }
+            val event = collector.await(3_000) { it.kind == EngineEventKind.INTERRUPTION && it.jobId == id }
             assertNotNull("interruption event", event)
-            assertEquals(RecordingInterruptionMsg.INTERRUPTED, event!!.interruption)
+            assertEquals(RecordingInterruption.INTERRUPTED, event!!.interruption)
             assertFalse(recorder.isRecording)
             // The file is complete before stop is called.
             val h = assertValidWav(file)
@@ -197,9 +197,9 @@ class VoiceRecorderTest {
         Thread.sleep(200)
         assertTrue("unrelated removal ignored", recorder.isRecording)
         InstrumentationRegistry.getInstrumentation().runOnMainSync { callback!!.onAudioDevicesRemoved(routed.toTypedArray()) }
-        val event = collector.await(3_000) { it.kind == EngineEventKindMsg.INTERRUPTION && it.jobId == id }
+        val event = collector.await(3_000) { it.kind == EngineEventKind.INTERRUPTION && it.jobId == id }
         assertNotNull("interruption event", event)
-        assertEquals(RecordingInterruptionMsg.DEVICE_REMOVED, event!!.interruption)
+        assertEquals(RecordingInterruption.DEVICE_REMOVED, event!!.interruption)
         val h = assertValidWav(file)
         assertTrue(h.dataSize > 0)
         val asset = stop(id)
@@ -215,7 +215,7 @@ class VoiceRecorderTest {
         awaitResult<Unit> { recorder.cancel(id, it) }.getOrThrow()
         assertFalse(file.exists())
         assertFalse(recorder.isRecording)
-        val unknown = awaitResult<RecordedAssetMsg> { recorder.stop(id, it) }
+        val unknown = awaitResult<RecordedAsset> { recorder.stop(id, it) }
         assertEquals(EngineErrorCode.internal, (unknown.exceptionOrNull() as EngineException).code)
     }
 
@@ -270,47 +270,47 @@ class VoiceRecorderTest {
         }
     }
 
-    private fun permission() = awaitResult<MicPermissionMsg> { recorder.permission(it) }.getOrThrow()
+    private fun permission() = awaitResult<MicPermission> { recorder.permission(it) }.getOrThrow()
 
-    private fun request() = awaitResult<MicPermissionMsg> { recorder.requestPermission(it) }.getOrThrow()
+    private fun request() = awaitResult<MicPermission> { recorder.requestPermission(it) }.getOrThrow()
 
     @Test
     fun deniedThenPermanentlyDenied() {
         val denied = android.content.pm.PackageManager.PERMISSION_DENIED
         fakePermissions { denied }
-        assertEquals(MicPermissionMsg.UNDETERMINED, permission())
+        assertEquals(MicPermission.UNDETERMINED, permission())
         rationale = true // after the first denial the system sets the rationale flag
-        assertEquals(MicPermissionMsg.DENIED, request())
-        assertEquals(MicPermissionMsg.DENIED, permission())
+        assertEquals(MicPermission.DENIED, request())
+        assertEquals(MicPermission.DENIED, permission())
         rationale = false // second denial: the system stops asking
-        assertEquals(MicPermissionMsg.PERMANENTLY_DENIED, request())
-        assertEquals(MicPermissionMsg.PERMANENTLY_DENIED, permission())
+        assertEquals(MicPermission.PERMANENTLY_DENIED, request())
+        assertEquals(MicPermission.PERMANENTLY_DENIED, permission())
         rationale = null // no activity attached: the remembered answer
-        assertEquals(MicPermissionMsg.PERMANENTLY_DENIED, permission())
+        assertEquals(MicPermission.PERMANENTLY_DENIED, permission())
     }
 
     @Test
     fun dismissedFirstDialogIsNotPermanent() {
         fakePermissions { android.content.pm.PackageManager.PERMISSION_DENIED }
         rationale = false
-        assertEquals(MicPermissionMsg.DENIED, request())
-        assertEquals(MicPermissionMsg.UNDETERMINED, permission())
+        assertEquals(MicPermission.DENIED, request())
+        assertEquals(MicPermission.UNDETERMINED, permission())
     }
 
     @Test
     fun grantedAndSystemRevokedOneTimeGrant() {
         fakePermissions { android.content.pm.PackageManager.PERMISSION_GRANTED }
-        assertEquals(MicPermissionMsg.GRANTED, request())
-        assertEquals(MicPermissionMsg.GRANTED, permission())
+        assertEquals(MicPermission.GRANTED, request())
+        assertEquals(MicPermission.GRANTED, permission())
         granted = false // a one-time grant revoked by the system: the system asks again
         rationale = false
-        assertEquals(MicPermissionMsg.UNDETERMINED, permission())
+        assertEquals(MicPermission.UNDETERMINED, permission())
     }
 
     @Test
     fun requestWithoutActivityFails() {
         fakePermissions { null }
-        val r = awaitResult<MicPermissionMsg> { recorder.requestPermission(it) }
+        val r = awaitResult<MicPermission> { recorder.requestPermission(it) }
         assertEquals(EngineErrorCode.internal, (r.exceptionOrNull() as EngineException).code)
     }
 

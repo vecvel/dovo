@@ -1,19 +1,20 @@
-// SurfaceBridge: the preview texture is a Flutter SurfaceProducer
-// created with `SurfaceLifecycle.resetInBackground`, so Flutter may destroy its Surface while the
-// app is in the background (trim memory) and hand out a new one when it returns:
+// SurfaceBridge: the preview texture is a host SurfaceProducer
+// ([PreviewSurfaces]; in dovo_render a Flutter SurfaceProducer created with
+// `SurfaceLifecycle.resetInBackground`), so the host may destroy its Surface while the app is in
+// the background (trim memory) and hand out a new one when it returns:
 //
 // - `onSurfaceCleanup` (main thread) asks the session, on dovo-preview, to stop drawing on the
 //   Surface (destroy the paused renderer's EGL window surface; AND-16's frame clock detaches the
 //   same way) and waits for that on a latch for at most [latchTimeoutMs] (500 ms). The main thread
 //   never waits longer; the preview thread never waits on main (every main-thread step here is
 //   posted, never awaited, from the preview side). A latch that times out is counted
-//   ([latchTimeouts]); the Surface is released by Flutter anyway.
+//   ([latchTimeouts]); the Surface is released by the host anyway.
 // - `onSurfaceAvailable` (main thread) fetches the new Surface and posts it to the session, which
 //   reattaches and redraws the last frame.
 // - Every SurfaceProducer call (create, setSize, getSurface, release) runs on the main thread, the
-//   thread Flutter's texture registry expects; results come back to dovo-preview by post.
+//   thread the host's texture registry expects; results come back to dovo-preview by post.
 //
-// Quality changes resize the producer ([resize]): Flutter then hands out a new Surface of the new
+// Quality changes resize the producer ([resize]): the host then hands out a new Surface of the new
 // size, which the session attaches like a recovered one. Never logs content.
 
 package com.vecvel.dovo.engine.render.preview
@@ -25,7 +26,6 @@ import com.vecvel.dovo.engine.render.core.EngineErrorCode
 import com.vecvel.dovo.engine.render.core.EngineException
 import com.vecvel.dovo.engine.render.core.Lane
 import com.vecvel.dovo.engine.render.core.MainScheduler
-import io.flutter.view.TextureRegistry
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
@@ -39,7 +39,7 @@ class SurfaceBridge(
     private val listener: Listener,
     /** Longest main-thread wait in onSurfaceCleanup. */
     private val latchTimeoutMs: Long = LATCH_TIMEOUT_MS,
-) : TextureRegistry.SurfaceProducer.Callback {
+) : PreviewSurfaceCallback {
     /** What the bridge tells the session; both calls arrive on dovo-preview. */
     interface Listener {
         /** Stop drawing on the current Surface now; call [done] (any thread) once nothing renders to it. */
@@ -52,7 +52,7 @@ class SurfaceBridge(
     /** The opened producer: its texture id, Surface and size. */
     data class Opened(val textureId: Long, val surface: Surface, val width: Int, val height: Int)
 
-    @Volatile private var producer: TextureRegistry.SurfaceProducer? = null
+    @Volatile private var producer: PreviewSurfaceProducer? = null
     @Volatile private var released = false
 
     private val latches = AtomicInteger()
@@ -81,13 +81,13 @@ class SurfaceBridge(
         private set
 
     /**
-     * Creates the producer on [textures] (resetInBackground) at [width] × [height] on the main
+     * Creates the producer on [textures] (reset in the background) at [width] × [height] on the main
      * thread; [done] is called on dovo-preview.
      */
-    fun open(textures: TextureRegistry, width: Int, height: Int, done: Completion<Opened>) {
+    fun open(textures: PreviewSurfaces, width: Int, height: Int, done: Completion<Opened>) {
         onMain(done) {
             check(!released) { "released" }
-            val p = textures.createSurfaceProducer(TextureRegistry.SurfaceLifecycle.resetInBackground)
+            val p = textures.createSurfaceProducer()
             p.setSize(width, height)
             p.setCallback(this)
             producer = p
@@ -117,7 +117,7 @@ class SurfaceBridge(
         }
     }
 
-    // ---- SurfaceProducer.Callback (main thread) ----
+    // ---- PreviewSurfaceCallback (main thread) ----
 
     override fun onSurfaceCleanup() {
         if (released || producer == null) return

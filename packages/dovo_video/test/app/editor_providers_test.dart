@@ -15,7 +15,7 @@ void main() {
     final c = ProviderContainer();
     addTearDown(c.dispose);
     final roots = <String, ProviderListenable<Object?>>{
-      'editorEngineProvider': editorEngineProvider,
+      'renderEngineProvider': renderEngineProvider,
       'projectRepositoryProvider': projectRepositoryProvider,
       'mediaPoolServiceProvider': mediaPoolServiceProvider,
       'transcriptionServiceProvider': transcriptionServiceProvider,
@@ -37,7 +37,7 @@ void main() {
   test('harness overrides supply every root; capabilities come from the engine', () async {
     final h = EditorTestHarness();
     final c = h.container();
-    expect(c.read(editorEngineProvider), same(h.engine));
+    expect(c.read(renderEngineProvider), same(h.engine));
     expect(c.read(projectRepositoryProvider), same(h.repository));
     expect(c.read(mediaPoolServiceProvider), same(h.mediaPool));
     expect(c.read(transcriptionServiceProvider), same(h.transcription));

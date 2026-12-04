@@ -3,6 +3,7 @@
 // quickHash, backup exclusion and Photos saves on the io queue. `excludeFromBackup` refuses
 // directories outside the editor and speech roots with `permissionDenied` (D-44).
 
+import DovoMediaEngine
 import Flutter
 import Foundation
 
@@ -25,7 +26,7 @@ final class PlatformHostApiImpl: PlatformHostApi {
                 try Validate.pickRequest(request)
             }
         ) { [picker = services.picker] _, reply in
-            picker.pick(request, reply: reply)
+            picker.pick(MediaPickRequest(request), reply: converting(reply) { $0.map(PickedMediaMsg.init) })
         }
     }
 
@@ -34,7 +35,7 @@ final class PlatformHostApiImpl: PlatformHostApi {
             "platform.saveToPhotos", on: io, completion: completion,
             validate: { try Paths.absoluteURL(path, name: "path") }
         ) { [photos = services.photos] url, reply in
-            photos.saveToPhotos(fileURL: url, reply: reply)
+            photos.saveToPhotos(fileURL: url, reply: converting(reply, FileHandoffResultMsg.init))
         }
     }
 
@@ -46,7 +47,7 @@ final class PlatformHostApiImpl: PlatformHostApi {
                 return try Paths.absoluteURL(path, name: "path")
             }
         ) { [files = services.files] url, reply in
-            files.saveToFiles(fileURL: url, suggestedName: suggestedName, reply: reply)
+            files.saveToFiles(fileURL: url, suggestedName: suggestedName, reply: converting(reply, FileHandoffResultMsg.init))
         }
     }
 
@@ -55,7 +56,7 @@ final class PlatformHostApiImpl: PlatformHostApi {
             "platform.share", on: .main, completion: completion,
             validate: { try Paths.absoluteURL(path, name: "path") }
         ) { [files = services.files] url, reply in
-            files.share(fileURL: url, reply: reply)
+            files.share(fileURL: url, reply: converting(reply, FileHandoffResultMsg.init))
         }
     }
 
@@ -73,7 +74,7 @@ final class PlatformHostApiImpl: PlatformHostApi {
             "platform.resolveBookmark", on: io, completion: completion,
             validate: { try Validate.bookmark(bookmark, "bookmark") }
         ) { [access = services.access] data, reply in
-            access.resolveBookmark(data, reply: reply)
+            access.resolveBookmark(data, reply: converting(reply, ResolvedBookmarkMsg.init))
         }
     }
 
@@ -106,7 +107,7 @@ final class PlatformHostApiImpl: PlatformHostApi {
             "platform.stat", on: io, completion: completion,
             validate: { try Validate.mediaRef(media) }
         ) { [access = services.access] url, reply in
-            access.stat(media, fileURL: url, reply: reply)
+            access.stat(MediaRef(media), fileURL: url, reply: converting(reply) { $0.map(MediaStatMsg.init) })
         }
     }
 
@@ -115,7 +116,7 @@ final class PlatformHostApiImpl: PlatformHostApi {
             "platform.quickHash", on: io, completion: completion,
             validate: { try Validate.mediaRef(media) }
         ) { [access = services.access] url, reply in
-            access.quickHash(media, fileURL: url, reply: reply)
+            access.quickHash(MediaRef(media), fileURL: url, reply: reply)
         }
     }
 
@@ -189,7 +190,7 @@ final class PlatformHostApiImpl: PlatformHostApi {
 
     func powerState(completion: @escaping (Result<PowerStateMsg, Error>) -> Void) {
         GlueDispatch.hop("platform.powerState", on: .main, completion: completion) { [power = services.power] reply in
-            power.powerState(reply: reply)
+            power.powerState(reply: converting(reply, PowerStateMsg.init))
         }
     }
 }

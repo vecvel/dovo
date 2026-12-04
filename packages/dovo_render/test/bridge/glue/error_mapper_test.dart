@@ -11,7 +11,7 @@ import 'package:dovo_render/dovo_render.dart';
 
 import 'support/mock_engine_host.dart';
 
-const _config = EditorEngineConfig(cacheRoot: '/c/dovo/editor', supportRoot: '/s/dovo/editor');
+const _config = RenderEngineConfig(cacheRoot: '/c/dovo/editor', supportRoot: '/s/dovo/editor');
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

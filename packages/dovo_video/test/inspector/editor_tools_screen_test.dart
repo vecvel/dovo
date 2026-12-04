@@ -1,5 +1,5 @@
 // The toolbar and the inspector inside the real EditorScreen (scaffold, regions, an opened
-// EditorController over FakeEditorEngine): the strip switches to context tools on selection, a
+// EditorController over FakeRenderEngine): the strip switches to context tools on selection, a
 // panel tool opens the dock (compactPortrait) or the side pane, and nothing overflows on the PR
 // surfaces.
 
@@ -28,7 +28,7 @@ void main() {
     final items = RigItems(project);
     final ticker = RigTicker();
     final harness = EditorTestHarness(
-      engine: FakeEditorEngine(validatePlans: false),
+      engine: FakeRenderEngine(validatePlans: false),
       repository: repo,
       overrides: [
         playheadProvider.overrideWith((ref, pid) => createPlayheadController(ref, pid, ticker: ticker, clock: () => Duration.zero)),

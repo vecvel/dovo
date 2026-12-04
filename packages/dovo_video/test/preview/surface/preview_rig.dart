@@ -1,5 +1,5 @@
 // A rig for the preview tests (UX-18 surface, UX-19 text overlay, UX-22 manipulation): the editor
-// harness with a real EditorController opened over FakeEditorEngine on a seeded project with an
+// harness with a real EditorController opened over FakeRenderEngine on a seeded project with an
 // image clip (half scale, centred) and a text item, a manual playhead ticker and clock, the fake
 // texture placeholder, a recording wakelock and a resolving plan compiler (so transients flow).
 
@@ -117,7 +117,7 @@ class PreviewRig {
   final WakelockLog wakelock;
 
   /// The harness' fake engine.
-  FakeEditorEngine get engine => harness.engine;
+  FakeRenderEngine get engine => harness.engine;
 
   /// The live fake preview.
   FakePreviewSession get preview => engine.sessions.last;
@@ -156,7 +156,7 @@ class PreviewRig {
     final clock = ManualClock();
     final wakelock = WakelockLog();
     final harness = EditorTestHarness(
-      engine: FakeEditorEngine(validatePlans: false),
+      engine: FakeRenderEngine(validatePlans: false),
       repository: repo,
       overrides: [
         playheadProvider.overrideWith((ref, pid) => createPlayheadController(ref, pid, ticker: ticker, clock: clock.call)),

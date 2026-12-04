@@ -1,5 +1,5 @@
 // The engine root. Implemented by `MobileRenderEngine` (this package's bridge,
-// iOS + Android) and by `FakeEditorEngine` (tests). A later desktop engine implements the same
+// iOS + Android) and by `FakeRenderEngine` (tests). A later desktop engine implements the same
 // interface. Only the app root constructs implementations.
 
 import 'package:meta/meta.dart';
@@ -109,7 +109,7 @@ final class ThermalSignal extends EngineSignal {
 /// The editor's rendering engine.
 ///
 /// See ARCH §12.1.
-abstract interface class EditorEngine {
+abstract interface class RenderEngine {
   /// Device capabilities (cached after the first call).
   Future<EditorCapabilities> capabilities();
 

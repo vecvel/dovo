@@ -1,5 +1,6 @@
-// Example host app of the editor engine plugin (never shipped). The plugin's own JVM and
-// instrumented tests run through this Gradle build; see ../dovo_test_harness.gradle.
+// Example host app of the dovo_render plugin (never shipped). The plugin's glue tests and the media
+// engine library's JVM and instrumented tests run through this Gradle build; see
+// ../dovo_test_harness.gradle.
 
 plugins {
     id("com.android.application")
@@ -19,7 +20,7 @@ android {
 
     defaultConfig {
         applicationId = "com.vecvel.dovo.render.example"
-        // The plugin's floor (minSdk 24); the editor itself gates on API 29 at runtime.
+        // The plugin's floor (minSdk 24); rendering gates on API 29 at runtime.
         minSdk = flutter.minSdkVersion
         targetSdk = 36
         versionCode = flutter.versionCode

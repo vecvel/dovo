@@ -35,12 +35,12 @@ import 'pigeon/engine_channels.dart';
 /// The iOS + Android editor engine. Only the app root constructs it.
 ///
 /// See ARCH §12.1, §12.6, BUILD_PLAN ENG-01.
-final class MobileRenderEngine implements EditorEngine {
+final class MobileRenderEngine implements RenderEngine {
   /// Creates the engine for [config]. The other parameters are for tests: [binaryMessenger] and
   /// [messageChannelSuffix] reach every Pigeon host API, [events] replaces the native event
   /// stream, [now] the event router clock.
   MobileRenderEngine({
-    required EditorEngineConfig config,
+    required RenderEngineConfig config,
     @visibleForTesting BinaryMessenger? binaryMessenger,
     @visibleForTesting String messageChannelSuffix = '',
     @visibleForTesting Stream<EngineEventMsg> Function()? events,
@@ -66,7 +66,7 @@ final class MobileRenderEngine implements EditorEngine {
   final EngineChannels channels;
 
   /// Engine directories.
-  EditorEngineConfig get config => channels.config;
+  RenderEngineConfig get config => channels.config;
 
   EditorCapabilities? _caps;
   Future<EditorCapabilities>? _capsLoading;

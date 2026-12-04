@@ -4,9 +4,9 @@
 // stale refresh after a rename, refcounted security scopes, backup exclusion readable back (V-D4)
 // and the glue refusing directories outside the editor roots.
 
-import Flutter
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 final class MediaAccessTests: XCTestCase {
@@ -22,8 +22,8 @@ final class MediaAccessTests: XCTestCase {
         fixture.remove()
     }
 
-    private func media(_ url: URL, bookmark: Data? = nil) -> MediaRefMsg {
-        MediaRefMsg(uri: url.absoluteString, bookmark: bookmark.map { FlutterStandardTypedData(bytes: $0) })
+    private func media(_ url: URL, bookmark: Data? = nil) -> MediaRef {
+        MediaRef(uri: url.absoluteString, bookmark: bookmark)
     }
 
     // MARK: quickHash
@@ -119,7 +119,7 @@ final class MediaAccessTests: XCTestCase {
         XCTAssertEqual(URL(string: resolved.uri)?.resolvingSymlinksInPath().path, renamed.resolvingSymlinksInPath().path)
         if resolved.stale {
             let refreshed = try XCTUnwrap(resolved.refreshedBookmark, "a stale bookmark must be recreated")
-            let again = try access.resolve(refreshed.data)
+            let again = try access.resolve(refreshed)
             XCTAssertEqual(again.url.resolvingSymlinksInPath().path, renamed.resolvingSymlinksInPath().path)
         }
     }

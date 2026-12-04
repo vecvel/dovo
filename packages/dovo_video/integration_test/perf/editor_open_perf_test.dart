@@ -33,7 +33,7 @@ import 'perf_support.dart';
 
 /// Pumps the editor on [project] and waits until it is ready with a plan on the fake session.
 Future<(EditorTestHarness, ProjectId)> _openEditor(WidgetTester tester, EditProject project) async {
-  final h = EditorTestHarness(engine: FakeEditorEngine(validatePlans: false));
+  final h = EditorTestHarness(engine: FakeRenderEngine(validatePlans: false));
   final id = h.repository.seed(project);
   await h.pumpEditor(tester, projectId: id);
   final ready = await pumpUntil(tester, () {
@@ -46,7 +46,7 @@ Future<(EditorTestHarness, ProjectId)> _openEditor(WidgetTester tester, EditProj
 
 /// Wall time until the fake session has received [calls] more `preview.applyPatch` or
 /// `preview.setPlan` calls than [before], pumping frames meanwhile.
-Future<double> _untilPlanCall(WidgetTester tester, FakeEditorEngine engine, int before) async {
+Future<double> _untilPlanCall(WidgetTester tester, FakeRenderEngine engine, int before) async {
   final sw = Stopwatch()..start();
   int count() => engine.calls.where((c) => c == 'preview.applyPatch' || c == 'preview.setPlan').length;
   while (count() <= before) {
@@ -57,7 +57,7 @@ Future<double> _untilPlanCall(WidgetTester tester, FakeEditorEngine engine, int 
   return sw.elapsedMicroseconds / 1000;
 }
 
-int _planCalls(FakeEditorEngine e) => e.calls.where((c) => c == 'preview.applyPatch' || c == 'preview.setPlan').length;
+int _planCalls(FakeRenderEngine e) => e.calls.where((c) => c == 'preview.applyPatch' || c == 'preview.setPlan').length;
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();

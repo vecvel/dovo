@@ -20,7 +20,7 @@ final class EngineSpeechAudioExtractor implements SpeechAudioExtractor {
   EngineSpeechAudioExtractor(this.engine);
 
   /// The engine.
-  final EditorEngine engine;
+  final RenderEngine engine;
 
   @override
   SpeechAudioExtraction extract(SpeechAudioRequest request) {

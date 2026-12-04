@@ -14,6 +14,7 @@
 import AVFoundation
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 final class RenderedRangeSwapTests: XCTestCase {
@@ -295,7 +296,7 @@ final class RenderedRangeSwapTests: XCTestCase {
         swap.planProvider = { plan }
         let handler = RenderedRangeHandler(context: harness.context)
         let url = RenderPreviewFixtures.renderURL(harness.paths, "hh")
-        let msg = RenderedRangeMsg(startUs: a, endUs: b, uri: url.absoluteString, hash: "hh")
+        let msg = RenderedRangeSpec(startUs: a, endUs: b, uri: url.absoluteString, hash: "hh")
         var reply: Result<Void, Error>?
         handler.setRenderedRanges(sessionId: "pv_1", ranges: [msg], fileURLs: [url]) { reply = $0 }
         XCTAssertNoThrow(try reply?.get())

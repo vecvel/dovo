@@ -1,4 +1,4 @@
-// Engine-facing entry points of the plan reader: decode the Pigeon
+// Engine-facing entry points of the plan reader: decode the plan
 // payload bytes and turn every format error or invariant violation into `planInvalid`
 // (EngineException; message = the JSON path or violation code plus the layer id, never content).
 // Patches additionally check their base revision (`planOutOfSync`). Callers run on dovo-preview /

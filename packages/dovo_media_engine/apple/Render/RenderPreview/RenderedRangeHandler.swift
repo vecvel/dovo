@@ -16,7 +16,7 @@ final class RenderedRangeHandler: RenderedRangeSetting {
     }
 
     /// The ranges of the messages with their validated file URLs.
-    static func ranges(_ ranges: [RenderedRangeMsg], fileURLs: [URL]) throws -> [RenderedRange] {
+    static func ranges(_ ranges: [RenderedRangeSpec], fileURLs: [URL]) throws -> [RenderedRange] {
         guard ranges.count == fileURLs.count else {
             throw EngineError.invalidArgument("ranges", "\(ranges.count) ranges for \(fileURLs.count) files")
         }
@@ -25,7 +25,7 @@ final class RenderedRangeHandler: RenderedRangeSetting {
         }
     }
 
-    func setRenderedRanges(sessionId: String, ranges: [RenderedRangeMsg], fileURLs: [URL], reply: @escaping EngineReply<Void>) {
+    func setRenderedRanges(sessionId: String, ranges: [RenderedRangeSpec], fileURLs: [URL], reply: @escaping EngineReply<Void>) {
         do {
             let next = try RenderedRangeHandler.ranges(ranges, fileURLs: fileURLs)
             RenderedRangeRegistry.of(context).swap(for: sessionId).setRanges(next)

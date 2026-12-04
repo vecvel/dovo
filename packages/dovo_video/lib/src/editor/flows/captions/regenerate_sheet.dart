@@ -453,7 +453,7 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
   CaptionRegenerator _regenerator() {
     final id = widget.projectId;
     final session = ref.read(editorSessionProvider(id));
-    final engine = ref.read(editorEngineProvider);
+    final engine = ref.read(renderEngineProvider);
     return CaptionRegenerator(
       service: ref.read(transcriptionServiceProvider),
       editor: ref.read(editorControllerProvider(id).notifier),

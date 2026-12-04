@@ -16,6 +16,7 @@ import AVFoundation
 import Photos
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 final class BackgroundExportTests: XCTestCase {
@@ -378,7 +379,7 @@ final class BackgroundExportTests: XCTestCase {
         store.exportStarted(jobId: "ex_old", settings: ExportPlans.settings(320, 180, fps: 25), title: "t", whenDetached: .saveToGallery)
         XCTAssertTrue(store.exportCompleted(
             jobId: "ex_old",
-            result: ExportResultMsg(path: output.path, bytes: 3, durationUs: 1_000_000, videoEncoderName: "e", hardwareEncoder: false),
+            result: ExportResult(path: output.path, bytes: 3, durationUs: 1_000_000, videoEncoderName: "e", hardwareEncoder: false),
             listenerAttached: false, whenDetached: .saveToGallery))
         XCTAssertEqual(store.records().map(\.state), [.completedWhileDetached])
         DiskCache.wipeWork(paths: h.paths, now: clock.addingTimeInterval(6 * 24 * 3600))

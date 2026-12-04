@@ -73,7 +73,7 @@ abstract interface class RecordingSession {
   Future<void> cancel();
 }
 
-/// Microphone recorder (`EditorEngine.voiceRecorder` is null when unsupported).
+/// Microphone recorder (`RenderEngine.voiceRecorder` is null when unsupported).
 ///
 /// See ARCH §12.4, §15.
 abstract interface class VoiceRecorder {

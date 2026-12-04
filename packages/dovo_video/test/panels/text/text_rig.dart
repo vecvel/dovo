@@ -1,5 +1,5 @@
 // A rig for the text panel tests: the editor harness with a real EditorController opened over
-// FakeEditorEngine at 30 fps, and the panel placed in the inspector region by the real
+// FakeRenderEngine at 30 fps, and the panel placed in the inspector region by the real
 // InspectorHost / InspectorDock.
 //
 // Main lane: video A 0-10 s. Text lane: "Hello" 1-4 s (it_t1) and "Second" 6-8 s (it_t2). Locked
@@ -92,7 +92,7 @@ class TextRig {
   final RigTicker ticker;
 
   /// The fake engine.
-  FakeEditorEngine get engine => harness.engine;
+  FakeRenderEngine get engine => harness.engine;
 
   /// The container of the pumped app.
   ProviderContainer get container => harness.containerOf(tester);
@@ -131,7 +131,7 @@ class TextRig {
     final project = textProject(empty.id);
     repo.seed(project);
     final ticker = RigTicker();
-    final engine = FakeEditorEngine(validatePlans: false);
+    final engine = FakeRenderEngine(validatePlans: false);
     final harness = EditorTestHarness(
       engine: engine,
       repository: repo,

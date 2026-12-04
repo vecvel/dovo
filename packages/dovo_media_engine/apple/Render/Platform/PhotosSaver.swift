@@ -75,7 +75,7 @@ final class PhotosSaver: PhotosSaving {
         status == .authorized || status == .limited
     }
 
-    func saveToPhotos(fileURL: URL, reply: @escaping EngineReply<FileHandoffResultMsg>) {
+    func saveToPhotos(fileURL: URL, reply: @escaping EngineReply<FileHandoffResult>) {
         guard FileManager.default.fileExists(atPath: fileURL.path) else {
             return reply(.failure(EngineError(.mediaOffline, "the video to save does not exist")))
         }
@@ -110,11 +110,11 @@ final class PhotosSaver: PhotosSaving {
 
     private static let denied = EngineError(.permissionDenied, "Photos add-only access denied")
 
-    private func add(_ fileURL: URL, reply: @escaping EngineReply<FileHandoffResultMsg>) {
+    private func add(_ fileURL: URL, reply: @escaping EngineReply<FileHandoffResult>) {
         library.addVideo(fileURL) { result in
             switch result {
             case .success(let identifier):
-                reply(.success(FileHandoffResultMsg(outcome: .done, savedUri: identifier)))
+                reply(.success(FileHandoffResult(outcome: .done, savedUri: identifier)))
             case .failure(let error):
                 let ns = error as NSError
                 if ns.domain == PHPhotosErrorDomain,

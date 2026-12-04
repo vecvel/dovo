@@ -71,10 +71,10 @@ class _Mutant implements PreviewSession {
 }
 
 /// An engine whose sessions are [_Mutant]s; everything else is the fake.
-class _MutantEngine implements EditorEngine {
+class _MutantEngine implements RenderEngine {
   _MutantEngine(this.configure);
 
-  final FakeEditorEngine fake = FakeEditorEngine();
+  final FakeRenderEngine fake = FakeRenderEngine();
   final void Function(_Mutant) configure;
 
   @override
@@ -132,7 +132,7 @@ RenderPreviewContractProbe _probe(_MutantEngine engine) => RenderPreviewContract
 void main() {
   Future<List<String>> run(void Function(_Mutant) configure) => checkEngineContract(_MutantEngine(configure));
 
-  Future<List<String>> runRender(void Function(_Mutant) configure, {void Function(FakeEditorEngine)? setup}) {
+  Future<List<String>> runRender(void Function(_Mutant) configure, {void Function(FakeRenderEngine)? setup}) {
     final engine = _MutantEngine(configure);
     setup?.call(engine.fake);
     return checkEngineContract(engine, renderPreview: _probe(engine));

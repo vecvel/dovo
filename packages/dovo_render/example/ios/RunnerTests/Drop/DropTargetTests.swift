@@ -12,6 +12,7 @@
 import UIKit
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 /// A synthesized drop session.
@@ -101,7 +102,7 @@ final class DropTargetTests: XCTestCase {
         XCTAssertTrue(target.dropInteraction(interaction, canHandle: session))
         XCTAssertEqual(target.dropInteraction(interaction, sessionDidUpdate: session).operation, .copy)
 
-        var handled: DropMsg??
+        var handled: MediaDrop??
         target.onDropHandled = { handled = .some($0) }
         target.dropInteraction(interaction, performDrop: session)
         XCTAssertTrue(spin(until: { handled != nil }, timeout: 30))

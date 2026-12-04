@@ -12,7 +12,7 @@
 // * `FileMediaPoolService` over `engine.access`/`engine.probe` with the free-space preflight
 //   (`engine.freeBytes`) and CORE-28's `MediaRelinkService` (availability re-checked on app resume);
 //   both copy non-persistable picks through `engine.access.materializePick`.
-// * `EditorEngineConfig` carries `ExportStrings.notificationTexts`.
+// * `RenderEngineConfig` carries `ExportStrings.notificationTexts`.
 // * `FileProjectRepository` with the pool, the engine's access, `allow2160` from the capabilities,
 //   the poster capture and the GC hook; autosave runs with the repository's default policy.
 // * `MediaGarbageCollector` + `GcScheduler`: the first run starts after 30 s idle; every run first
@@ -119,7 +119,7 @@ final class EditorRuntime {
   });
 
   /// The platform engine.
-  final EditorEngine engine;
+  final RenderEngine engine;
 
   /// App roots.
   final StoreRoots roots;
@@ -221,7 +221,7 @@ abstract final class EditorBootstrap {
   }
 
   /// The engine's directories under [roots].
-  static EditorEngineConfig engineConfigOf(StoreRoots roots) => EditorEngineConfig(
+  static RenderEngineConfig engineConfigOf(StoreRoots roots) => RenderEngineConfig(
         cacheRoot: roots.editorCache,
         supportRoot: roots.editorSupport,
         exportNotificationTexts: ExportStrings.notificationTexts,
@@ -260,7 +260,7 @@ abstract final class EditorBootstrap {
   /// Storage contributors are listed. [fs], [timer], [useIsolates] and [listenToLifecycle] are for
   /// tests. Never throws: a failure while wiring logs and returns [unavailable].
   static Future<List<Override>> create({
-    EditorEngine? engine,
+    RenderEngine? engine,
     StoreRoots? roots,
     EditorPrefs? prefs,
     void Function(BuildContext context)? onOpenProjects,
@@ -295,7 +295,7 @@ abstract final class EditorBootstrap {
 
   /// Builds the runtime (store, pool, relink, GC, compiler) for [engine].
   static Future<EditorRuntime> createRuntime({
-    required EditorEngine engine,
+    required RenderEngine engine,
     required StoreRoots roots,
     required EditorPrefs prefs,
     StoreFs fs = const LocalStoreFs(),
@@ -421,7 +421,7 @@ abstract final class EditorBootstrap {
     final engine = runtime.engine;
     return [
       editorRuntimeProvider.overrideWithValue(runtime),
-      editorEngineProvider.overrideWithValue(engine),
+      renderEngineProvider.overrideWithValue(engine),
       projectRepositoryProvider.overrideWithValue(repository),
       mediaPoolServiceProvider.overrideWithValue(runtime.pool),
       editorPrefsProvider.overrideWithValue(runtime.prefs),
@@ -488,7 +488,7 @@ abstract final class EditorBootstrap {
     }
   }
 
-  static Future<EditorCapabilities?> _capabilitiesOf(EditorEngine engine) async {
+  static Future<EditorCapabilities?> _capabilitiesOf(RenderEngine engine) async {
     try {
       return await engine.capabilities().timeout(capabilitiesTimeout);
     } on Object catch (e) {

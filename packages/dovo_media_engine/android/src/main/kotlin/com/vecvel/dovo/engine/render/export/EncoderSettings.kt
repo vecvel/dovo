@@ -2,7 +2,7 @@
 
 // Engine-level encode settings of one export. Dart's
 // CORE-33 has already applied the presets, capability clamps and the auto-bitrate table, so this
-// class only turns EncodeSettingsMsg into what Transformer needs:
+// class only turns EncodeSettings into what Transformer needs:
 // - video MIME (H.264 or HEVC; HEVC falls back to H.264 when the device has no HEVC encoder at all,
 //   with the `hevcUnavailable` warning, HardwareEncoderSelector.choose);
 // - requested VideoEncoderSettings (bitrate, I-frame interval = keyframeIntervalMs / 1000) and
@@ -25,9 +25,9 @@ import androidx.media3.transformer.VideoEncoderSettings
 import com.vecvel.dovo.engine.render.core.EngineErrorCode
 import com.vecvel.dovo.engine.render.core.EngineException
 import com.vecvel.dovo.engine.render.plan.FrameGrid
-import com.vecvel.dovo.render.pigeon.EncodeSettingsMsg
-import com.vecvel.dovo.render.pigeon.ExportContainerMsg
-import com.vecvel.dovo.render.pigeon.VideoCodecMsg
+import com.vecvel.dovo.engine.render.core.EncodeSettings
+import com.vecvel.dovo.engine.render.core.ExportContainer
+import com.vecvel.dovo.engine.render.core.VideoCodec
 
 /** Video codecs an Android export can write. */
 enum class ExportVideoCodec(val mimeType: String) {
@@ -96,13 +96,13 @@ data class EncoderSettings(
         /** `MimeTypes.AUDIO_AAC`. */
         const val AUDIO_MIME_TYPE: String = MimeTypes.AUDIO_AAC
 
-        /** Settings from the Pigeon message; throws notSupportedOnDevice for MOV (file header). */
-        fun from(msg: EncodeSettingsMsg): EncoderSettings {
-            if (msg.container == ExportContainerMsg.MOV) {
+        /** Settings from the [EncodeSettings] value; throws notSupportedOnDevice for MOV (file header). */
+        fun from(msg: EncodeSettings): EncoderSettings {
+            if (msg.container == ExportContainer.MOV) {
                 throw EngineException(EngineErrorCode.notSupportedOnDevice, "MOV export is not available on Android")
             }
             return EncoderSettings(
-                codec = if (msg.codec == VideoCodecMsg.HEVC) ExportVideoCodec.HEVC else ExportVideoCodec.H264,
+                codec = if (msg.codec == VideoCodec.HEVC) ExportVideoCodec.HEVC else ExportVideoCodec.H264,
                 width = msg.width.toInt(),
                 height = msg.height.toInt(),
                 fps = msg.fps.toInt(),

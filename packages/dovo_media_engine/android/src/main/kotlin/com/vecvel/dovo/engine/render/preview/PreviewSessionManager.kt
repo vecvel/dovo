@@ -1,7 +1,7 @@
 // Preview sessions of the process. The glue calls it on
-// dovo-preview: `open` creates a [PreviewSession] over a SurfaceProducer of the calling Flutter
-// engine's TextureRegistry, `get` finds one, `releaseAll` disposes the sessions of a detached
-// Flutter engine, `trim` forwards memory trims. Export suspension:
+// dovo-preview: `open` creates a [PreviewSession] over a SurfaceProducer of the calling host
+// engine's [PreviewSurfaces], `get` finds one, `releaseAll` disposes the sessions of a detached
+// host engine, `trim` forwards memory trims. Export suspension:
 // `suspendForExport(jobId)` / `resumeAfterExport(jobId)` (thread-safe) pause the sessions and
 // release their decoders while an export runs on a minimal, low or mid tier; high-tier devices
 // keep previewing. INT-07: `setRecordingMuted` mutes every session's audio while a voice recording
@@ -29,14 +29,13 @@ import com.vecvel.dovo.engine.render.core.EngineErrors
 import com.vecvel.dovo.engine.render.core.fail
 import com.vecvel.dovo.engine.render.core.succeed
 import com.vecvel.dovo.engine.render.effects.EffectAssets
-import com.vecvel.dovo.render.pigeon.CacheTrimLevelMsg
-import com.vecvel.dovo.render.pigeon.DeviceTierMsg
-import com.vecvel.dovo.render.pigeon.PreviewConfigMsg
-import com.vecvel.dovo.render.pigeon.PreviewOpenedMsg
+import com.vecvel.dovo.engine.render.core.CacheTrimLevel
+import com.vecvel.dovo.engine.render.core.DeviceTier
+import com.vecvel.dovo.engine.render.core.PreviewConfig
+import com.vecvel.dovo.engine.render.core.PreviewOpened
 import com.vecvel.dovo.engine.render.plan.FrameGrid
 import com.vecvel.dovo.engine.render.plan.RenderPlan
 import com.vecvel.dovo.engine.render.preview.fallback.ContingencyPreviewBackend
-import io.flutter.view.TextureRegistry
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
@@ -70,13 +69,13 @@ class PreviewSessionManager(private val ctx: EngineContext) {
     /** Tiers whose sessions are suspended during an export. */
     @VisibleForTesting
     @Volatile
-    var suspendTiers: Set<DeviceTierMsg> = setOf(DeviceTierMsg.MINIMAL, DeviceTierMsg.LOW, DeviceTierMsg.MID)
+    var suspendTiers: Set<DeviceTier> = setOf(DeviceTier.MINIMAL, DeviceTier.LOW, DeviceTier.MID)
 
     /**
-     * Opens a session whose texture comes from [textures] (the registry of the Flutter engine that
+     * Opens a session whose texture comes from [textures] (the preview surfaces of the host engine that
      * called) and completes with its session and texture ids.
      */
-    fun open(config: PreviewConfigMsg, textures: TextureRegistry, done: Completion<PreviewOpenedMsg>) {
+    fun open(config: PreviewConfig, textures: PreviewSurfaces, done: Completion<PreviewOpened>) {
         val backend = try {
             backendFactory()
         } catch (t: Throwable) {
@@ -115,13 +114,13 @@ class PreviewSessionManager(private val ctx: EngineContext) {
     /** Open sessions (tests). */
     val openSessions: List<PreviewSession> get() = sessions.values.toList()
 
-    /** Disposes every session whose texture came from [textures] (that Flutter engine detached). */
-    fun releaseAll(textures: TextureRegistry) {
+    /** Disposes every session whose texture came from [textures] (that host engine detached). */
+    fun releaseAll(textures: PreviewSurfaces) {
         for (s in sessions.values.toList()) if (s.textures === textures) s.dispose { }
     }
 
     /** Drops caches per [level] (`EngineHostApi.trimCaches`, memory warnings); called on dovo-preview. */
-    fun trim(level: CacheTrimLevelMsg) {
+    fun trim(level: CacheTrimLevel) {
         for (s in sessions.values) s.trim(level)
     }
 
@@ -286,7 +285,7 @@ class StillFramesBackend : PreviewBackend {
 
     override fun capture(done: Completion<PausedFrameRenderer.Captured>) = host.renderer.capture(done)
 
-    override fun trim(level: CacheTrimLevelMsg) = Unit
+    override fun trim(level: CacheTrimLevel) = Unit
 
     override fun suspendForExport(done: Completion<Unit>) {
         playing = false

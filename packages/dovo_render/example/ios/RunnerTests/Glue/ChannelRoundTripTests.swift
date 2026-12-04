@@ -8,6 +8,7 @@
 import Flutter
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 final class ChannelRoundTripTests: XCTestCase {
@@ -89,7 +90,7 @@ final class ChannelRoundTripTests: XCTestCase {
         let done = expectation(description: "capabilities in process")
         var direct: CapabilitiesMsg?
         Capabilities(context: fixture.context).capabilities { result in
-            direct = try? result.get()
+            direct = (try? result.get()).map(CapabilitiesMsg.init)
             done.fulfill()
         }
         wait(for: [done], timeout: 5)
@@ -188,7 +189,7 @@ final class ChannelRoundTripTests: XCTestCase {
         let channel = EngineGlue.eventChannelName
 
         // Emitted before Dart listens: kept and replayed.
-        fixture.context.events.emitSignal(SignalMsg(kind: .thermal, thermalLevel: .serious))
+        fixture.context.events.emitSignal(EngineSignal(kind: .thermal, thermalLevel: .serious))
 
         let listened = expectation(description: "listen")
         var listenReply: Any?

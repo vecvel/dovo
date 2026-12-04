@@ -1,24 +1,24 @@
 // Localized texts of the export and background-work notifications (INT-07, ARCH §12.4, §14.3).
-// Dart owns all user-facing copy: `EngineHostApi.initialize` (EngineConfigMsg.exportTexts) sets the
+// Dart owns all user-facing copy: `EngineHostApi.initialize` (the config's `exportTexts`) sets the
 // process-wide texts and `ExportHostApi.start` may replace them for that job on (a language change).
 // ExportNotification reads [current]; before Dart sent any, the English defaults below apply (the
 // same strings as the Dart `ExportNotificationTexts` defaults). Channel names are applied when the
 // channels are (re)created, so a later language change renames them too.
 // M-19: texts are cosmetic and never fail a call. A string that is blank or longer than
 // [MAX_LENGTH] chars falls back to its English default, for that string only ([withFallbacks]).
-// The texts are process-wide while every Flutter engine sends its own config, so an `initialize`
+// The texts are process-wide while every host engine sends its own config, so an `initialize`
 // whose texts equal the English defaults (a second engine started with the default config) does
 // not replace localized texts another engine set ([setFromInitialize]); an export `start` that
 // carries texts always replaces them (its own job uses them).
 
 package com.vecvel.dovo.engine.render.export
 
-import com.vecvel.dovo.render.pigeon.ExportNotificationTextsMsg
+import com.vecvel.dovo.engine.render.core.NotificationTexts
 
 /** The notification texts in use (file header). Thread-safe. */
 object ExportNotificationTexts {
     /** The English defaults (Dart `ExportNotificationTexts()`). */
-    val DEFAULTS = ExportNotificationTextsMsg(
+    val DEFAULTS = NotificationTexts(
         exportTitle = "Exporting video",
         workTitle = "Working in the background",
         exporting = "Exporting",
@@ -36,19 +36,19 @@ object ExportNotificationTexts {
     )
 
     @Volatile
-    private var texts: ExportNotificationTextsMsg = DEFAULTS
+    private var texts: NotificationTexts = DEFAULTS
 
     /** The texts in use. */
-    val current: ExportNotificationTextsMsg get() = texts
+    val current: NotificationTexts get() = texts
 
     /** Longest accepted string (chars); longer ones fall back to the default. */
     const val MAX_LENGTH = 256
 
     /** [value] with every blank or over-[MAX_LENGTH] string replaced by its English default. */
-    fun withFallbacks(value: ExportNotificationTextsMsg): ExportNotificationTextsMsg {
+    fun withFallbacks(value: NotificationTexts): NotificationTexts {
         val d = DEFAULTS
         fun pick(text: String, default: String) = if (text.isBlank() || text.length > MAX_LENGTH) default else text
-        return ExportNotificationTextsMsg(
+        return NotificationTexts(
             exportTitle = pick(value.exportTitle, d.exportTitle),
             workTitle = pick(value.workTitle, d.workTitle),
             exporting = pick(value.exporting, d.exporting),
@@ -67,7 +67,7 @@ object ExportNotificationTexts {
     }
 
     /** Replaces the texts (an export start that carried texts), with per-string fallbacks. */
-    fun set(value: ExportNotificationTextsMsg) {
+    fun set(value: NotificationTexts) {
         texts = withFallbacks(value)
     }
 
@@ -75,7 +75,7 @@ object ExportNotificationTexts {
      * The texts of an `initialize` (with per-string fallbacks). English defaults do not replace
      * localized texts already set by another engine (file header). Returns whether they applied.
      */
-    fun setFromInitialize(value: ExportNotificationTextsMsg): Boolean {
+    fun setFromInitialize(value: NotificationTexts): Boolean {
         val clean = withFallbacks(value)
         synchronized(this) {
             if (clean == DEFAULTS && texts != DEFAULTS) return false

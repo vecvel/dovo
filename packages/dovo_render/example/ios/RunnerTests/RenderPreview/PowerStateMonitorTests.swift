@@ -5,6 +5,7 @@
 import UIKit
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 private final class ScriptedPowerSource: PowerStateSource {
@@ -25,15 +26,15 @@ final class PowerStateMonitorTests: XCTestCase {
         roots?.remove()
     }
 
-    private func signals(_ recorder: JobEventRecorder) -> [PowerStateMsg] {
+    private func signals(_ recorder: JobEventRecorder) -> [PowerState] {
         recorder.events.compactMap { $0.signal?.kind == .powerStateChanged ? $0.signal?.powerState : nil }
     }
 
     func testMapsBatteryAndLowPowerState() {
-        XCTAssertEqual(PowerStateMonitor.state(battery: .charging, lowPowerMode: false), PowerStateMsg(charging: true, lowPowerMode: false))
-        XCTAssertEqual(PowerStateMonitor.state(battery: .full, lowPowerMode: true), PowerStateMsg(charging: true, lowPowerMode: true))
-        XCTAssertEqual(PowerStateMonitor.state(battery: .unplugged, lowPowerMode: false), PowerStateMsg(charging: false, lowPowerMode: false))
-        XCTAssertEqual(PowerStateMonitor.state(battery: .unknown, lowPowerMode: true), PowerStateMsg(charging: false, lowPowerMode: true))
+        XCTAssertEqual(PowerStateMonitor.state(battery: .charging, lowPowerMode: false), PowerState(charging: true, lowPowerMode: false))
+        XCTAssertEqual(PowerStateMonitor.state(battery: .full, lowPowerMode: true), PowerState(charging: true, lowPowerMode: true))
+        XCTAssertEqual(PowerStateMonitor.state(battery: .unplugged, lowPowerMode: false), PowerState(charging: false, lowPowerMode: false))
+        XCTAssertEqual(PowerStateMonitor.state(battery: .unknown, lowPowerMode: true), PowerState(charging: false, lowPowerMode: true))
     }
 
     func testAnswersAndSignalsChanges() throws {
@@ -44,14 +45,14 @@ final class PowerStateMonitorTests: XCTestCase {
         let monitor = PowerStateMonitor(context: context, source: source, center: center)
         XCTAssertTrue(source.monitoringEnabled, "battery monitoring is switched on")
 
-        var reply: Result<PowerStateMsg, Error>?
+        var reply: Result<PowerState, Error>?
         monitor.powerState { reply = $0 }
-        XCTAssertEqual(try reply?.get(), PowerStateMsg(charging: false, lowPowerMode: false))
+        XCTAssertEqual(try reply?.get(), PowerState(charging: false, lowPowerMode: false))
 
         source.batteryState = .charging
         center.post(name: UIDevice.batteryStateDidChangeNotification, object: nil)
         XCTAssertTrue(JobEventRecorder.spin(timeout: 5) { self.signals(recorder).count == 1 })
-        XCTAssertEqual(signals(recorder).last, PowerStateMsg(charging: true, lowPowerMode: false))
+        XCTAssertEqual(signals(recorder).last, PowerState(charging: true, lowPowerMode: false))
 
         // No change: no signal.
         center.post(name: UIDevice.batteryStateDidChangeNotification, object: nil)
@@ -60,17 +61,17 @@ final class PowerStateMonitorTests: XCTestCase {
         DispatchQueue.global().async { center.post(name: .NSProcessInfoPowerStateDidChange, object: nil) }
         XCTAssertTrue(JobEventRecorder.spin(timeout: 5) { self.signals(recorder).count == 2 })
         XCTAssertEqual(signals(recorder), [
-            PowerStateMsg(charging: true, lowPowerMode: false), PowerStateMsg(charging: true, lowPowerMode: true),
+            PowerState(charging: true, lowPowerMode: false), PowerState(charging: true, lowPowerMode: true),
         ])
 
         monitor.powerState { reply = $0 }
-        XCTAssertEqual(try reply?.get(), PowerStateMsg(charging: true, lowPowerMode: true))
+        XCTAssertEqual(try reply?.get(), PowerState(charging: true, lowPowerMode: true))
     }
 
     func testSystemMonitorAnswersOnTheSimulator() throws {
         let context = try MediaJobTestSupport.context(roots)
         let monitor = PowerStateMonitor(context: context)
-        var reply: Result<PowerStateMsg, Error>?
+        var reply: Result<PowerState, Error>?
         monitor.powerState { reply = $0 }
         XCTAssertTrue(JobEventRecorder.spin(timeout: 5) { reply != nil })
         XCTAssertNoThrow(try reply?.get())

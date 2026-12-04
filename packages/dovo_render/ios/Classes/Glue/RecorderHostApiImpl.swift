@@ -2,8 +2,9 @@
 // (AVAudioSession / UIApplication), start/stop/cancel on the recorder queue; VoiceRecorder
 // emits levels and interruptions keyed by the recording id. The WAV output path must lie inside the
 // editor roots (`projects/<id>/assets/recordings/`). `isRecording` answers
-// `VoiceRecorder.isRecording` on main; changes are `recordingChanged` events (RecordingMute.swift).
+// `RecordingMuteBridge.isRecording` on main; changes are `recordingChanged` events (RecordingMute.swift).
 
+import DovoMediaEngine
 import Foundation
 
 final class RecorderHostApiImpl: RecorderHostApi {
@@ -12,7 +13,7 @@ final class RecorderHostApiImpl: RecorderHostApi {
 
     private let recording: () -> Bool
 
-    init(context: EngineContext, services: EngineServices, isRecording: @escaping () -> Bool = { VoiceRecorder.isRecording }) {
+    init(context: EngineContext, services: EngineServices, isRecording: @escaping () -> Bool = { RecordingMuteBridge.isRecording }) {
         self.context = context
         self.services = services
         self.recording = isRecording
@@ -26,13 +27,13 @@ final class RecorderHostApiImpl: RecorderHostApi {
 
     func permission(completion: @escaping (Result<MicPermissionMsg, Error>) -> Void) {
         GlueDispatch.hop("recorder.permission", on: .main, completion: completion) { [recorder = services.recorder] reply in
-            recorder.permission(reply: reply)
+            recorder.permission(reply: converting(reply, MicPermissionMsg.init))
         }
     }
 
     func requestPermission(completion: @escaping (Result<MicPermissionMsg, Error>) -> Void) {
         GlueDispatch.hop("recorder.requestPermission", on: .main, completion: completion) { [recorder = services.recorder] reply in
-            recorder.requestPermission(reply: reply)
+            recorder.requestPermission(reply: converting(reply, MicPermissionMsg.init))
         }
     }
 
@@ -56,7 +57,7 @@ final class RecorderHostApiImpl: RecorderHostApi {
             "recorder.stop", on: context.queues.recorder, completion: completion,
             validate: { try Validate.id(recordingId, "recordingId") }
         ) { [recorder = services.recorder] _, reply in
-            recorder.stop(recordingId: recordingId, reply: reply)
+            recorder.stop(recordingId: recordingId, reply: converting(reply, RecordedAssetMsg.init))
         }
     }
 

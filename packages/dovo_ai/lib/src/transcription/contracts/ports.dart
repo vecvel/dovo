@@ -1,5 +1,5 @@
 // Ports implemented outside this package (D-28): dovo_video adapts them to
-// `EditorEngine.jobs.extractSpeechAudio` and `EditorEngine.background` (INT-04 adapters). Named
+// `RenderEngine.jobs.extractSpeechAudio` and `RenderEngine.background` (INT-04 adapters). Named
 // differently from the engine API's own types so the adapters import both without clashes.
 
 import 'package:meta/meta.dart';

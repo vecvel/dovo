@@ -49,8 +49,8 @@ import com.vecvel.dovo.engine.render.core.JobControl
 import com.vecvel.dovo.engine.render.core.JobRegistry
 import com.vecvel.dovo.engine.render.core.RegistryJobControl
 import com.vecvel.dovo.engine.render.core.isStopRequested
-import com.vecvel.dovo.render.pigeon.GeneratedAssetMsg
-import com.vecvel.dovo.render.pigeon.JobRequestMsg
+import com.vecvel.dovo.engine.render.core.GeneratedAsset
+import com.vecvel.dovo.engine.render.core.JobRequest
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -71,7 +71,7 @@ class FreezeFrameJob(private val ctx: EngineContext) {
     var codecSelector: MediaCodecSelector? = null
 
     /** Writes the PNG still of [request] (kind freeze) to its outputPath. Blocking; throws an EngineException on failure. */
-    fun run(request: JobRequestMsg, control: JobControl): GeneratedAssetMsg {
+    fun run(request: JobRequest, control: JobControl): GeneratedAsset {
         val paths = ctx.requirePaths()
         val outputPath = request.outputPath ?: throw EngineErrors.invalidArgument("outputPath", "missing")
         val sourceTimeUs = request.sourceTimeUs ?: throw EngineErrors.invalidArgument("sourceTimeUs", "missing")
@@ -86,7 +86,7 @@ class FreezeFrameJob(private val ctx: EngineContext) {
     }
 
     /** Extracts the frame of [uri] at [sourceTimeUs] and writes it as a PNG to [output] (`.part` + rename). */
-    fun write(uri: String, sourceTimeUs: Long, output: File, control: JobControl): GeneratedAssetMsg {
+    fun write(uri: String, sourceTimeUs: Long, output: File, control: JobControl): GeneratedAsset {
         control.throwIfCancelled()
         val frame = ExactFrames.extract(ctx.appContext, uri, sourceTimeUs, emptyList(), control, codecSelector)
         val bitmap = frame.bitmap
@@ -111,7 +111,7 @@ class FreezeFrameJob(private val ctx: EngineContext) {
             }
             control.reportProgress(1.0)
             Log.i(EngineContext.TAG, "freeze still done: ${bitmap.width}x${bitmap.height}")
-            return GeneratedAssetMsg(path = output.absolutePath, sizeBytes = output.length(), durationUs = null)
+            return GeneratedAsset(path = output.absolutePath, sizeBytes = output.length(), durationUs = null)
         } finally {
             bitmap.recycle()
         }

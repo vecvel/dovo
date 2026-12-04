@@ -1,5 +1,5 @@
 // A rig for the Format panel, Project sheet and History sheet tests: the editor harness with a real
-// EditorController opened over FakeEditorEngine (its PlanSyncs count `schedule` calls), the
+// EditorController opened over FakeRenderEngine (its PlanSyncs count `schedule` calls), the
 // inspector region (real InspectorHost / InspectorDock) and a launcher element whose context runs
 // actions the way the top bar does.
 //
@@ -147,7 +147,7 @@ class ProjectRig {
   RecordingRepository get repository => harness.repository as RecordingRepository;
 
   /// The fake engine.
-  FakeEditorEngine get engine => harness.engine;
+  FakeRenderEngine get engine => harness.engine;
 
   /// The container of the pumped app.
   ProviderContainer get container => harness.containerOf(tester);
@@ -199,7 +199,7 @@ class ProjectRig {
     repo.seed(project);
     if (readOnly) repo.openResults[project.id] = (p) => LoadedProject(project: p, health: ProjectHealth.readOnlyNewer);
     final ticker = RigTicker();
-    final engine = FakeEditorEngine(validatePlans: false);
+    final engine = FakeRenderEngine(validatePlans: false);
     if (caps != null) engine.caps = caps;
     late final ProjectRig rig;
     final harness = EditorTestHarness(

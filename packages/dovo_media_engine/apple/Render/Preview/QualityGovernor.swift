@@ -31,7 +31,7 @@ final class QualityGovernor {
             }
         }
 
-        var msg: PreviewQualityMsg {
+        var msg: PreviewQuality {
             switch self {
             case .full: return .full
             case .half: return .half
@@ -39,7 +39,7 @@ final class QualityGovernor {
             }
         }
 
-        static func of(_ q: PreviewQualityMsg) -> Level {
+        static func of(_ q: PreviewQuality) -> Level {
             switch q {
             case .auto, .full: return .full
             case .half: return .half
@@ -62,14 +62,14 @@ final class QualityGovernor {
     }
 
     let config: Config
-    private(set) var requested: PreviewQualityMsg
+    private(set) var requested: PreviewQuality
     private(set) var level: Level
     private(set) var thermalCapped = false
     private var samples: [(t: TimeInterval, missed: Bool)] = []
     private var windowStart: TimeInterval?
     private var cleanSince: TimeInterval?
 
-    init(requested: PreviewQualityMsg, config: Config = Config()) {
+    init(requested: PreviewQuality, config: Config = Config()) {
         self.config = config
         self.requested = requested
         self.level = Level.of(requested)
@@ -79,7 +79,7 @@ final class QualityGovernor {
 
     /// Sets the requested quality. Returns the new level when it changed.
     @discardableResult
-    func setRequested(_ q: PreviewQualityMsg, at t: TimeInterval) -> Level? {
+    func setRequested(_ q: PreviewQuality, at t: TimeInterval) -> Level? {
         requested = q
         resetStats(at: t)
         let next = isAuto ? (thermalCapped ? max(Level.full, .half) : .full) : Level.of(q)

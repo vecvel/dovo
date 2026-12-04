@@ -21,7 +21,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.vecvel.dovo.engine.render.export.ExportHarness
 import com.vecvel.dovo.engine.render.export.settings
-import com.vecvel.dovo.render.pigeon.ExportJobStateKindMsg
+import com.vecvel.dovo.engine.render.core.ExportJobStateKind
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -56,7 +56,7 @@ class PrecomposeProcessDeathTest {
         // InAppMp4Muxer creates pre-2.mp4 late (AND-11 hand-off: 0 bytes at 50%), so only pre-1 is required.
         assertTrue("pre-1 complete while pass 2 renders: $alive", alive.contains("pre-1.mp4") && File(dir, "pre-1.mp4").length() > 0)
         assertTrue("still running", p.h.coordinator.job(id) != null)
-        assertEquals(listOf(ExportJobStateKindMsg.RUNNING), p.h.activeJobs().filter { it.jobId == id }.map { it.state })
+        assertEquals(listOf(ExportJobStateKind.RUNNING), p.h.activeJobs().filter { it.jobId == id }.map { it.state })
         record.writeText(JSONObject().put("jobId", id).put("workDir", dir.absolutePath).put("output", out.absolutePath).toString())
         Compare.log("precompose process-death start phase: job $id in pass 2, work dir holds $alive; kill the process now")
         // No close(): the export keeps running until the process dies.
@@ -73,7 +73,7 @@ class PrecomposeProcessDeathTest {
         try {
             assertFalse("the launch wipe removed the intermediates", dir.exists())
             assertFalse("the launch wipe removed the partial output", out.exists())
-            assertEquals(listOf(ExportJobStateKindMsg.INTERRUPTED), h.activeJobs().filter { it.jobId == id }.map { it.state })
+            assertEquals(listOf(ExportJobStateKind.INTERRUPTED), h.activeJobs().filter { it.jobId == id }.map { it.state })
             h.consume(id)
             assertEquals(0, h.activeJobs().count { it.jobId == id })
             Compare.log("precompose process-death verify phase: job $id reported interrupted once; work dir and partial output wiped")

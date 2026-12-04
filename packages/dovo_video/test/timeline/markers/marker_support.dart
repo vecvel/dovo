@@ -1,5 +1,5 @@
 // Test support for the marker sheet and the marker actions: the transport rig (a real
-// EditorController over FakeEditorEngine, the playhead and the transport) with a host widget that
+// EditorController over FakeRenderEngine, the playhead and the transport) with a host widget that
 // opens the sheet, a few markers with names, colours and notes, and the registry with every
 // binding merged.
 

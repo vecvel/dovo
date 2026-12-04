@@ -1,6 +1,6 @@
 // Test rig for the Auto captions flow: a project with a 60 s main video clip (with audio), a music
 // track and, optionally, an earlier generated captions lane; the editor harness with a real
-// EditorController over FakeEditorEngine and a FakeTranscriptionService; a host that records
+// EditorController over FakeRenderEngine and a FakeTranscriptionService; a host that records
 // the wakelock and the privacy link and reports `en-US` as the device locale.
 
 import 'package:material_ui/material_ui.dart' show Scaffold;
@@ -128,7 +128,7 @@ class CaptionsRig {
     id = empty.id;
     repo.seed(captionsProject(id, generated: generated, locked: locked));
     harness = EditorTestHarness(
-      engine: FakeEditorEngine(validatePlans: false),
+      engine: FakeRenderEngine(validatePlans: false),
       repository: repo,
       transcription: transcription,
       prefs: EditorPrefs.memory(prefs),

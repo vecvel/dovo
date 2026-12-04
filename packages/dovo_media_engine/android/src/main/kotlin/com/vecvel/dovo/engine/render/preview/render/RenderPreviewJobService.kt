@@ -69,10 +69,10 @@ import com.vecvel.dovo.engine.render.export.ExportErrors
 import com.vecvel.dovo.engine.render.export.HardwareEncoderSelector
 import com.vecvel.dovo.engine.render.export.TransformerExport
 import com.vecvel.dovo.engine.render.media.SourceFrameStills
-import com.vecvel.dovo.render.pigeon.GeneratedAssetMsg
-import com.vecvel.dovo.render.pigeon.JobKindMsg
-import com.vecvel.dovo.render.pigeon.JobRequestMsg
-import com.vecvel.dovo.render.pigeon.JobResultMsg
+import com.vecvel.dovo.engine.render.core.GeneratedAsset
+import com.vecvel.dovo.engine.render.core.JobKind
+import com.vecvel.dovo.engine.render.core.JobRequest
+import com.vecvel.dovo.engine.render.core.JobResult
 import com.vecvel.dovo.engine.render.plan.ParamSnapshot
 import com.vecvel.dovo.engine.render.plan.PlanDecoding
 import com.vecvel.dovo.engine.render.plan.RenderPlan
@@ -130,7 +130,7 @@ class RenderPreviewJobService(private val ctx: EngineContext) {
     @Volatile private var swept = false
 
     /** Starts a render of [plan] (UTF-8 JSON range plan) into [outputPath]; completes with the job id. */
-    fun start(request: JobRequestMsg, plan: ByteArray, outputPath: String, done: Completion<String>) {
+    fun start(request: JobRequest, plan: ByteArray, outputPath: String, done: Completion<String>) {
         val job = try {
             val paths = ctx.requirePaths()
             sweep(paths)
@@ -202,7 +202,7 @@ class RenderPreviewJob internal constructor(
     private val durationUs: Long,
     private val output: File,
 ) : MediaJobBody {
-    override val kind: JobKindMsg = JobKindMsg.RENDER_PREVIEW
+    override val kind: JobKind = JobKind.RENDER_PREVIEW
     override val pausedDuringExport: Boolean = true
 
     /** One render per output file at a time. */
@@ -212,7 +212,7 @@ class RenderPreviewJob internal constructor(
 
     private val part: File get() = RenderPreviewSpecs.partFile(output)
 
-    override fun run(control: RegistryJobControl): JobResultMsg {
+    override fun run(control: RegistryJobControl): JobResult {
         replied.await(RenderPreviewJobService.REPLY_WAIT_MS, TimeUnit.MILLISECONDS)
         val ctx = service.context
         var attempt = 0
@@ -228,7 +228,7 @@ class RenderPreviewJob internal constructor(
                     service.observer?.onCompleted(control.jobId, outcome.frames)
                     Log.i(EngineContext.TAG, "render preview ${control.jobId}: done, ${outcome.frames} frames for a $frames-frame range, encoder ${outcome.encoder}")
                     control.reportProgress(1.0)
-                    return JobResultMsg(kind, asset = GeneratedAssetMsg(output.absolutePath, output.length(), durationUs))
+                    return JobResult(kind, asset = GeneratedAsset(output.absolutePath, output.length(), durationUs))
                 }
                 Outcome.Hot -> {
                     part.delete()

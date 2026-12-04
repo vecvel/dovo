@@ -23,11 +23,11 @@ import com.vecvel.dovo.engine.render.core.EngineErrorCode
 import com.vecvel.dovo.engine.render.core.EngineException
 import com.vecvel.dovo.engine.render.core.Paths
 import com.vecvel.dovo.engine.render.core.ToneMappingSupport
-import com.vecvel.dovo.render.glue.FakeThreads
+import com.vecvel.dovo.engine.render.core.FakeThreads
 import com.vecvel.dovo.engine.render.media.DiskCache
 import com.vecvel.dovo.engine.render.media.ProxyJob
 import com.vecvel.dovo.engine.render.media.ProxyRegistry
-import com.vecvel.dovo.render.pigeon.ProxyStatusMsg
+import com.vecvel.dovo.engine.render.core.ProxyStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -74,32 +74,32 @@ class ProxyRegistryTest {
 
     @Test
     fun statusIsReadyThenTrackedThenNoProxy() {
-        assertEquals(ProxyStatusMsg.NO_PROXY, ProxyRegistry.status("s1", paths))
-        ProxyRegistry.mark("s1", ProxyStatusMsg.QUEUED)
-        assertEquals(ProxyStatusMsg.QUEUED, ProxyRegistry.status("s1", paths))
-        ProxyRegistry.mark("s1", ProxyStatusMsg.RUNNING)
-        assertEquals(ProxyStatusMsg.RUNNING, ProxyRegistry.status("s1", paths))
-        ProxyRegistry.mark("s1", ProxyStatusMsg.FAILED)
-        assertEquals(ProxyStatusMsg.FAILED, ProxyRegistry.status("s1", paths))
+        assertEquals(ProxyStatus.NO_PROXY, ProxyRegistry.status("s1", paths))
+        ProxyRegistry.mark("s1", ProxyStatus.QUEUED)
+        assertEquals(ProxyStatus.QUEUED, ProxyRegistry.status("s1", paths))
+        ProxyRegistry.mark("s1", ProxyStatus.RUNNING)
+        assertEquals(ProxyStatus.RUNNING, ProxyRegistry.status("s1", paths))
+        ProxyRegistry.mark("s1", ProxyStatus.FAILED)
+        assertEquals(ProxyStatus.FAILED, ProxyRegistry.status("s1", paths))
         writeProxy("s1", 10, 1_000)
-        assertEquals("the file wins over the tracked state", ProxyStatusMsg.READY, ProxyRegistry.status("s1", paths))
+        assertEquals("the file wins over the tracked state", ProxyStatus.READY, ProxyRegistry.status("s1", paths))
         ProxyRegistry.mark("s1", null)
-        assertEquals(ProxyStatusMsg.READY, ProxyRegistry.status("s1", paths))
+        assertEquals(ProxyStatus.READY, ProxyRegistry.status("s1", paths))
         assertTrue(ProxyRegistry.proxyFile("s1", paths).delete())
-        assertEquals(ProxyStatusMsg.NO_PROXY, ProxyRegistry.status("s1", paths))
+        assertEquals(ProxyStatus.NO_PROXY, ProxyRegistry.status("s1", paths))
     }
 
     @Test
     fun statusThroughTheServiceAnswersAndNeedsInitialize() {
         val fake = FakeThreads()
         val ctx = EngineContext(ContextWrapper(null), fake.threads)
-        val early = mutableListOf<Result<ProxyStatusMsg>>()
+        val early = mutableListOf<Result<ProxyStatus>>()
         ProxyRegistry(ctx).status("s2") { early.add(it) }
         assertTrue(early.single().isFailure)
         ctx.installRoots(paths)
-        val answers = mutableListOf<Result<ProxyStatusMsg>>()
+        val answers = mutableListOf<Result<ProxyStatus>>()
         ProxyRegistry(ctx).status("s2") { answers.add(it) }
-        assertEquals(ProxyStatusMsg.NO_PROXY, answers.single().getOrThrow())
+        assertEquals(ProxyStatus.NO_PROXY, answers.single().getOrThrow())
     }
 
     @Test
@@ -139,7 +139,7 @@ class ProxyRegistryTest {
             ProxyRegistry.unpin(pinned, paths)
         }
         // Clear editor cache removes proxies too (when nothing is active).
-        assertTrue(DiskCache.trim(com.vecvel.dovo.render.pigeon.CacheTrimLevelMsg.CLEAR_ALL, paths))
+        assertTrue(DiskCache.trim(com.vecvel.dovo.engine.render.core.CacheTrimLevel.CLEAR_ALL, paths))
         assertFalse(pinned.exists())
     }
 

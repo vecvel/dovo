@@ -7,8 +7,8 @@ package com.vecvel.dovo.engine.render.export
 
 import com.vecvel.dovo.engine.render.core.EngineErrorCode
 import com.vecvel.dovo.engine.render.core.EngineException
-import com.vecvel.dovo.render.pigeon.ExportContainerMsg
-import com.vecvel.dovo.render.pigeon.VideoCodecMsg
+import com.vecvel.dovo.engine.render.core.ExportContainer
+import com.vecvel.dovo.engine.render.core.VideoCodec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -21,7 +21,7 @@ class EncoderSelectionTest {
 
     @Test
     fun settingsMapFromTheMessage() {
-        val s = EncoderSettings.from(Settings.msg(w = 1080, h = 1920, fps = 24, codec = VideoCodecMsg.HEVC, videoBitrate = 8_000_000))
+        val s = EncoderSettings.from(Settings.msg(w = 1080, h = 1920, fps = 24, codec = VideoCodec.HEVC, videoBitrate = 8_000_000))
         assertEquals(ExportVideoCodec.HEVC, s.codec)
         assertEquals("video/hevc", s.videoMimeType)
         assertEquals(1080, s.width)
@@ -45,7 +45,7 @@ class EncoderSelectionTest {
     @Test
     fun movIsNotWrittenOnAndroid() {
         try {
-            EncoderSettings.from(Settings.msg(container = ExportContainerMsg.MOV))
+            EncoderSettings.from(Settings.msg(container = ExportContainer.MOV))
             fail("MOV accepted")
         } catch (e: EngineException) {
             assertEquals(EngineErrorCode.notSupportedOnDevice, e.code)

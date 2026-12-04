@@ -15,7 +15,7 @@ import 'package:dovo_data/files.dart' show StoreRoots;
 import 'package:dovo_video/editor.dart';
 import 'package:dovo_video/core/store.dart' show EmptyProjectSpec;
 import 'package:dovo_video/core/testing.dart' show MemoryStoreFs;
-import 'package:dovo_render/testing.dart' show FakeEditorEngine;
+import 'package:dovo_render/testing.dart' show FakeRenderEngine;
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/edit_hub.dart';
 // ignore: implementation_imports
@@ -33,7 +33,7 @@ Future<_App> _pumpApp(WidgetTester tester, {required TargetPlatform platform, re
   EditorFlags.debugEditorOverride = flag;
   useSurface(tester, const TestSurface(Size(390, 844), 1.0));
   final env = await LibraryTestEnv.create();
-  final engine = FakeEditorEngine();
+  final engine = FakeRenderEngine();
   final editor = await EditorBootstrap.create(
     engine: EditorAvailability.platform is EditorSupported ? engine : null,
     roots: _roots,
@@ -58,7 +58,7 @@ class _App {
   final WidgetTester tester;
   final LibraryTestEnv env;
   final ProviderContainer container;
-  final FakeEditorEngine engine;
+  final FakeRenderEngine engine;
 
   GoRouter get router => GoRouter.of(tester.element(find.byType(Navigator).first));
 

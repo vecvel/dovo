@@ -22,7 +22,7 @@ import com.vecvel.dovo.engine.render.effects.GlTestEnv
 import com.vecvel.dovo.engine.render.effects.RenderGeometry
 import com.vecvel.dovo.engine.render.effects.ShaderPrograms
 import com.vecvel.dovo.engine.render.effects.SourceTexture
-import com.vecvel.dovo.render.pigeon.CacheTrimLevelMsg
+import com.vecvel.dovo.engine.render.core.CacheTrimLevel
 import com.vecvel.dovo.engine.render.plan.ParamSnapshot
 import com.vecvel.dovo.engine.render.preview.LayerCompositorGl
 import org.junit.Assert.assertEquals
@@ -50,7 +50,7 @@ class PausedLifecycleGlTest {
                 await<Unit> { h.renderer.attachSurface(reader.surface, PausedPlans.W, PausedPlans.H, it) }
                 h.setPlan(PausedPlans.plan(plan.layers + PausedPlans.media("x#v", 10005, 2, 0, PausedPlans.FRAMES, 40), rev = 2), setOf("x#v"))
                 h.render()
-                h.renderer.trim(CacheTrimLevelMsg.MEMORY_PRESSURE)
+                h.renderer.trim(CacheTrimLevel.MEMORY_PRESSURE)
                 h.render()
                 await<Unit> { h.renderer.detachSurface(it) }
                 h.render()

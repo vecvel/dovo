@@ -22,6 +22,7 @@
 import AVFoundation
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 // MARK: - Plans
@@ -193,13 +194,13 @@ final class ExportStallTests: XCTestCase {
         return h
     }
 
-    private func settings(_ w: Int, _ h: Int) -> EncodeSettingsMsg {
+    private func settings(_ w: Int, _ h: Int) -> EncodeSettings {
         ExportPlans.settings(w, h, fps: 30, videoBitrate: w >= 1280 ? 5_000_000 : 1_500_000, audioBitrate: 192_000)
     }
 
     /// Starts [plan] and waits (bounded) for its end; fails the test when it does not end.
     @discardableResult
-    private func export(_ h: ExportHarness, _ plan: Data, _ s: EncodeSettingsMsg, timeout: TimeInterval = 150,
+    private func export(_ h: ExportHarness, _ plan: Data, _ s: EncodeSettings, timeout: TimeInterval = 150,
                         file: StaticString = #filePath, line: UInt = #line) throws -> (id: String, output: URL, ended: Bool) {
         let out = h.outputURL()
         let id = try h.start(self, plan: plan, settings: s, output: out)
@@ -211,7 +212,7 @@ final class ExportStallTests: XCTestCase {
         return (id, out, ended)
     }
 
-    private func assertCompleted(_ h: ExportHarness, _ id: String, _ out: URL, durUs: Int64, s: EncodeSettingsMsg,
+    private func assertCompleted(_ h: ExportHarness, _ id: String, _ out: URL, durUs: Int64, s: EncodeSettings,
                                  file: StaticString = #filePath, line: UInt = #line) throws {
         XCTAssertNotNil(h.recorder.done(id), "failed: \(h.recorder.failure(id)?.message ?? "-")", file: file, line: line)
         guard h.recorder.done(id) != nil else { return }

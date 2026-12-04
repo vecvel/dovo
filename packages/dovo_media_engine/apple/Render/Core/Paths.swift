@@ -11,16 +11,16 @@
 import Foundation
 
 /// The engine's directories. Immutable; created by `EngineContext.configure`.
-final class Paths: Equatable {
+public final class Paths: Equatable {
     /// `<cache>/dovo/editor`.
-    let cacheRoot: URL
+    public let cacheRoot: URL
     /// `<support>/dovo/editor`.
-    let supportRoot: URL
+    public let supportRoot: URL
     /// `<support>/dovo/speech` (sibling of [supportRoot]).
-    let speechRoot: URL
+    public let speechRoot: URL
 
     /// Validates the Dart-supplied roots.
-    init(cacheRoot: String, supportRoot: String) throws {
+    public init(cacheRoot: String, supportRoot: String) throws {
         let cache = try Paths.absoluteURL(cacheRoot, name: "cacheRoot")
         let support = try Paths.absoluteURL(supportRoot, name: "supportRoot")
         if cache.path == support.path {
@@ -34,41 +34,41 @@ final class Paths: Equatable {
         self.speechRoot = support.deletingLastPathComponent().appendingPathComponent("speech", isDirectory: true)
     }
 
-    static func == (lhs: Paths, rhs: Paths) -> Bool {
+    public static func == (lhs: Paths, rhs: Paths) -> Bool {
         lhs.cacheRoot == rhs.cacheRoot && lhs.supportRoot == rhs.supportRoot
     }
 
     // MARK: Engine-owned directories
 
     /// Thumbnail strips (300 MB LRU).
-    var thumbs: URL { cacheRoot.appendingPathComponent("thumbs", isDirectory: true) }
+    public var thumbs: URL { cacheRoot.appendingPathComponent("thumbs", isDirectory: true) }
     /// Waveform peaks (64 MB LRU).
-    var waves: URL { cacheRoot.appendingPathComponent("waves", isDirectory: true) }
+    public var waves: URL { cacheRoot.appendingPathComponent("waves", isDirectory: true) }
     /// Proxies (`<quickHash>-540.mp4`).
-    var proxies: URL { cacheRoot.appendingPathComponent("proxies", isDirectory: true) }
+    public var proxies: URL { cacheRoot.appendingPathComponent("proxies", isDirectory: true) }
     /// Decoded text sprites (400 MB LRU).
-    var sprites: URL { cacheRoot.appendingPathComponent("sprites", isDirectory: true) }
+    public var sprites: URL { cacheRoot.appendingPathComponent("sprites", isDirectory: true) }
     /// Look stills.
-    var looks: URL { cacheRoot.appendingPathComponent("looks", isDirectory: true) }
+    public var looks: URL { cacheRoot.appendingPathComponent("looks", isDirectory: true) }
     /// Engine assets generated at runtime (the composition spacer, IOS-08).
-    var engineAssets: URL { cacheRoot.appendingPathComponent("engine", isDirectory: true) }
+    public var engineAssets: URL { cacheRoot.appendingPathComponent("engine", isDirectory: true) }
     /// Scratch space wiped at launch except active/resumable job files.
-    var work: URL { cacheRoot.appendingPathComponent("work", isDirectory: true) }
+    public var work: URL { cacheRoot.appendingPathComponent("work", isDirectory: true) }
     /// Picker copies (24 h).
-    var workPicks: URL { work.appendingPathComponent("picks", isDirectory: true) }
+    public var workPicks: URL { work.appendingPathComponent("picks", isDirectory: true) }
     /// Drop copies (24 h).
-    var workDrops: URL { work.appendingPathComponent("drops", isDirectory: true) }
+    public var workDrops: URL { work.appendingPathComponent("drops", isDirectory: true) }
     /// Reversed renditions (`derived/<specHash>.mp4`).
-    var derived: URL { supportRoot.appendingPathComponent("derived", isDirectory: true) }
+    public var derived: URL { supportRoot.appendingPathComponent("derived", isDirectory: true) }
 
     /// Roots the engine may write below.
-    var writableRoots: [URL] { [cacheRoot, supportRoot, speechRoot] }
+    public var writableRoots: [URL] { [cacheRoot, supportRoot, speechRoot] }
 
     /// Roots `excludeFromBackup` accepts (D-44).
-    var backupExclusionRoots: [URL] { [cacheRoot, supportRoot, speechRoot] }
+    public var backupExclusionRoots: [URL] { [cacheRoot, supportRoot, speechRoot] }
 
     /// Creates [url] and its parents when missing.
-    func ensureDirectory(_ url: URL) throws {
+    public func ensureDirectory(_ url: URL) throws {
         do {
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         } catch {
@@ -79,12 +79,12 @@ final class Paths: Equatable {
     // MARK: Validation of Dart-supplied paths
 
     /// The URL of a Dart-supplied output path, which must lie inside one of [writableRoots].
-    func requireWritable(_ path: String, name: String) throws -> URL {
+    public func requireWritable(_ path: String, name: String) throws -> URL {
         try requireInside(path, roots: writableRoots, name: name)
     }
 
     /// The URL of [path] if it lies inside one of [roots]; `permissionDenied` otherwise.
-    func requireInside(_ path: String, roots: [URL], name: String) throws -> URL {
+    public func requireInside(_ path: String, roots: [URL], name: String) throws -> URL {
         let url = try Paths.absoluteURL(path, name: name)
         let resolved = Paths.resolvedURL(url)
         for root in roots {
@@ -97,7 +97,7 @@ final class Paths: Equatable {
     }
 
     /// A `file://` URI or an absolute path as a standardized file URL (no `..`, no NUL).
-    static func fileURL(fromPathOrUri value: String, name: String) throws -> URL {
+    public static func fileURL(fromPathOrUri value: String, name: String) throws -> URL {
         if value.hasPrefix("file:") {
             guard let url = URL(string: value), url.isFileURL, !url.path.isEmpty else {
                 throw EngineError.invalidArgument(name, "not a file URI")
@@ -111,7 +111,7 @@ final class Paths: Equatable {
     }
 
     /// An absolute path as a standardized file URL. Refuses empty, relative, `..` and NUL paths.
-    static func absoluteURL(_ path: String, name: String) throws -> URL {
+    public static func absoluteURL(_ path: String, name: String) throws -> URL {
         guard !path.isEmpty else { throw EngineError.invalidArgument(name, "empty path") }
         guard path.hasPrefix("/") else { throw EngineError.invalidArgument(name, "not an absolute path") }
         guard !path.contains("\u{0}") else { throw EngineError.invalidArgument(name, "contains NUL") }
@@ -124,7 +124,7 @@ final class Paths: Equatable {
     }
 
     /// Whether [child] lies strictly below [parent] (component-wise, no string-prefix tricks).
-    static func contains(_ parent: URL, _ child: URL) -> Bool {
+    public static func contains(_ parent: URL, _ child: URL) -> Bool {
         let p = parent.standardizedFileURL.pathComponents
         let c = child.standardizedFileURL.pathComponents
         return c.count > p.count && Array(c.prefix(p.count)) == p
@@ -132,7 +132,7 @@ final class Paths: Equatable {
 
     /// [url] with the symlinks of its deepest existing ancestor resolved by `realpath`, and the
     /// missing tail appended (outputs usually do not exist yet).
-    static func resolvedURL(_ url: URL) -> URL {
+    public static func resolvedURL(_ url: URL) -> URL {
         var existing = url.standardizedFileURL
         var tail: [String] = []
         while existing.path != "/" && !FileManager.default.fileExists(atPath: existing.path) {
@@ -153,7 +153,7 @@ final class Paths: Equatable {
     // MARK: Disk space (privacy manifest DiskSpace E174.1)
 
     /// Free bytes for important usage on the volume of [path] (the deepest existing ancestor).
-    static func freeBytes(at path: String) throws -> Int64 {
+    public static func freeBytes(at path: String) throws -> Int64 {
         var url = try absoluteURL(path, name: "path")
         while url.path != "/" && !FileManager.default.fileExists(atPath: url.path) {
             url = url.deletingLastPathComponent()

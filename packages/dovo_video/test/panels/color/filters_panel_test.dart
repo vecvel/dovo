@@ -71,7 +71,7 @@ Future<ColorRig> pumpFilters(
 }) async {
   late ColorRig rig;
   final pickerOverrides = [
-    lutImporterProvider.overrideWith((ref) => LutImporter(picker: ref.watch(editorEngineProvider).picker, pool: pool ?? ApplyingPool())),
+    lutImporterProvider.overrideWith((ref) => LutImporter(picker: ref.watch(renderEngineProvider).picker, pool: pool ?? ApplyingPool())),
     if (stills != null) lookStillServiceProvider.overrideWithValue(stills),
   ];
   rig = await ColorRig.pump(tester, inspectorFrame, surface: surface, project: project, overrides: pickerOverrides);

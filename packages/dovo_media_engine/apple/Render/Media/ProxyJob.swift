@@ -27,7 +27,7 @@ final class ProxyJob: MediaJobBody {
     /// Settings version folded into the checkpoint input hash.
     static let settingsVersion = "540v1"
 
-    let kind = JobKindMsg.proxy
+    let kind = JobKind.proxy
     let mediaURL: URL
     let fingerprint: String
     private let paths: Paths
@@ -60,7 +60,7 @@ final class ProxyJob: MediaJobBody {
         return width <= height ? (even(targetShort), even(targetLong)) : (even(targetLong), even(targetShort))
     }
 
-    func run(_ control: JobControl) throws -> JobResultMsg {
+    func run(_ control: JobControl) throws -> JobResult {
         if let ready = ProxyRegistry.readyProxy(fingerprint: fingerprint, paths: paths) {
             return result(ready, durationUs: nil)
         }
@@ -136,9 +136,9 @@ final class ProxyJob: MediaJobBody {
         return result(final, durationUs: durationUs)
     }
 
-    private func result(_ url: URL, durationUs: Int64?) -> JobResultMsg {
+    private func result(_ url: URL, durationUs: Int64?) -> JobResult {
         let duration = durationUs ?? (try? VideoTrackInfo.load(url).endUs)
-        return JobResultMsg(kind: .proxy, asset: GeneratedAssetMsg(
+        return JobResult(kind: .proxy, asset: GeneratedAsset(
             path: url.path, sizeBytes: SegmentedWriter.fileSize(url), durationUs: duration))
     }
 

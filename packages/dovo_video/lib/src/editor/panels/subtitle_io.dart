@@ -51,7 +51,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../app/editor_availability.dart' show EditorFlags; // EXTENDED: S5-W
 import '../../app/editor_bootstrap.dart' show editorRuntimeProvider;
-import '../../app/editor_providers.dart' show EditorNotConfiguredError, editorEngineProvider;
+import '../../app/editor_providers.dart' show EditorNotConfiguredError, renderEngineProvider;
 import '../../app/strings/captions_strings.dart' show CaptionsStrings;
 import '../../app/strings/subtitle_file_strings.dart';
 import '../../app/strings/subtitle_io_strings.dart';
@@ -146,7 +146,7 @@ final class SubtitleIoEnvironment {
 final subtitleIoEnvironmentProvider = Provider<SubtitleIoEnvironment>((ref) {
   final runtime = ref.watch(editorRuntimeProvider);
   if (runtime == null) throw EditorNotConfiguredError('subtitleIoEnvironmentProvider');
-  final engine = ref.watch(editorEngineProvider);
+  final engine = ref.watch(renderEngineProvider);
   const fs = LocalStoreFs();
   return SubtitleIoEnvironment(
     picker: engine.picker,

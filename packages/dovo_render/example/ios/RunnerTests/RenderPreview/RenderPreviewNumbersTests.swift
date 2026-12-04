@@ -9,6 +9,7 @@ import AVFoundation
 import QuartzCore
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 final class RenderPreviewNumbersTests: XCTestCase {

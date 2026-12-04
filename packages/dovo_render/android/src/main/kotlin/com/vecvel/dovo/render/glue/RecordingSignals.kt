@@ -11,9 +11,9 @@
 package com.vecvel.dovo.render.glue
 
 import com.vecvel.dovo.engine.render.core.EngineContext
+import com.vecvel.dovo.engine.render.core.EngineEvent
+import com.vecvel.dovo.engine.render.core.EngineEventKind
 import com.vecvel.dovo.engine.render.core.EventHub
-import com.vecvel.dovo.render.pigeon.EngineEventKindMsg
-import com.vecvel.dovo.render.pigeon.EngineEventMsg
 import java.util.Collections
 import java.util.WeakHashMap
 
@@ -27,7 +27,7 @@ class RecordingSignals(private val hub: EventHub, private val mute: (Boolean) ->
             if (last == active) return
             last = active
         }
-        hub.emit(EngineEventMsg(kind = EngineEventKindMsg.RECORDING_CHANGED, recording = active))
+        hub.emit(EngineEvent(kind = EngineEventKind.RECORDING_CHANGED, recording = active))
         try {
             mute(active)
         } catch (t: Throwable) {

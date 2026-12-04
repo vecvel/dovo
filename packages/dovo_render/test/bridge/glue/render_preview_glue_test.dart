@@ -18,7 +18,7 @@ import 'package:dovo_render/testing.dart';
 
 import 'support/mock_engine_host.dart';
 
-const _config = EditorEngineConfig(cacheRoot: '/c/dovo/editor', supportRoot: '/s/dovo/editor');
+const _config = RenderEngineConfig(cacheRoot: '/c/dovo/editor', supportRoot: '/s/dovo/editor');
 const _renders = '/c/dovo/editor/renders';
 
 Matcher _failure(EngineErrorCode code) => isA<EngineFailure>().having((f) => f.code, 'code', code);
@@ -219,7 +219,7 @@ void main() {
         expect(host.count('PlatformHostApi', 'powerState'), 1);
       });
 
-      test('powerStateChanged signals reach powerStateChanged and never EditorEngine.signals', () async {
+      test('powerStateChanged signals reach powerStateChanged and never RenderEngine.signals', () async {
         final engine = MobileRenderEngine(config: _config);
         final power = <PowerState>[];
         final signals = <EngineSignal>[];

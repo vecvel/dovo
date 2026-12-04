@@ -67,9 +67,9 @@ void main() {
   }
 
   test('the provider uses the mid-tier defaults until capabilities arrive, then the device tier', () async {
-    final engine = FakeEditorEngine(caps: fakeDefaultCapabilities.copyWith(tier: DeviceTier.low));
+    final engine = FakeRenderEngine(caps: fakeDefaultCapabilities.copyWith(tier: DeviceTier.low));
     final container = ProviderContainer(overrides: [
-      editorEngineProvider.overrideWithValue(engine),
+      renderEngineProvider.overrideWithValue(engine),
       editorPrefsProvider.overrideWithValue(EditorPrefs.memory()),
     ]);
     addTearDown(container.dispose);

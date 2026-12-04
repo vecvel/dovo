@@ -19,6 +19,7 @@
 import AVFoundation
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 final class PreviewRenderedRangeTests: XCTestCase {
@@ -82,35 +83,35 @@ final class PreviewRenderedRangeTests: XCTestCase {
     private func onQueue<T>(_ body: () -> T) -> T { queue.sync(execute: body) }
 
     private func open(_ plan: RenderPlan) async throws -> (id: String, session: PreviewSession) {
-        let config = PreviewConfigMsg(
+        let config = PreviewConfig(
             canvasWidth: Int64(plan.canvas.w), canvasHeight: Int64(plan.canvas.h), fps: Int64(plan.canvas.fps), quality: .full,
             useProxies: false)
         let manager = self.manager!
-        let msg = try await call { (r: @escaping EngineReply<PreviewOpenedMsg>) in manager.open(config, reply: r) }
+        let msg = try await call { (r: @escaping EngineReply<PreviewOpened>) in manager.open(config, reply: r) }
         opened.append(msg.sessionId)
         let session = try XCTUnwrap(onQueue { manager.session(msg.sessionId) })
         return (msg.sessionId, session)
     }
 
-    private func setPlan(_ id: String, _ plan: RenderPlan) async throws -> PlanAckMsg {
+    private func setPlan(_ id: String, _ plan: RenderPlan) async throws -> PlanAck {
         let data = PlanEncoder.encode(plan)
         let manager = self.manager!
         return try await call { manager.setPlan(sessionId: id, plan: data, reply: $0) }
     }
 
-    private func patch(_ id: String, _ patch: RenderPlanPatch) async throws -> PlanAckMsg {
+    private func patch(_ id: String, _ patch: RenderPlanPatch) async throws -> PlanAck {
         let data = PlanEncoder.encode(patch)
         let manager = self.manager!
         return try await call { manager.applyPatch(sessionId: id, patch: data, reply: $0) }
     }
 
-    private func seek(_ id: String, frame k: Int64, fps: Int64 = 25) async throws -> SeekAckMsg {
+    private func seek(_ id: String, frame k: Int64, fps: Int64 = 25) async throws -> SeekAck {
         let manager = self.manager!
         let t = FrameGrid(fps: fps).timeOfFrame(k)
         return try await call { manager.seek(sessionId: id, timeUs: t, exact: true, reply: $0) }
     }
 
-    private func play(_ id: String, loop: LoopMsg? = nil) async throws {
+    private func play(_ id: String, loop: LoopRange? = nil) async throws {
         let manager = self.manager!
         _ = try await call { manager.play(sessionId: id, loop: loop, reply: $0) }
     }
@@ -122,7 +123,7 @@ final class PreviewRenderedRangeTests: XCTestCase {
 
     private func setRanges(_ id: String, _ ranges: [RenderedRange]) async throws {
         let handler = RenderedRangeHandler(context: harness.context)
-        let msgs = ranges.map { RenderedRangeMsg(startUs: $0.startUs, endUs: $0.endUs, uri: $0.fileURL.absoluteString, hash: $0.hash) }
+        let msgs = ranges.map { RenderedRangeSpec(startUs: $0.startUs, endUs: $0.endUs, uri: $0.fileURL.absoluteString, hash: $0.hash) }
         let urls = ranges.map(\.fileURL)
         try await call { handler.setRenderedRanges(sessionId: id, ranges: msgs, fileURLs: urls, reply: $0) }
     }
@@ -290,7 +291,7 @@ final class PreviewRenderedRangeTests: XCTestCase {
         let (id, session) = try await open(plan)
         _ = try await setPlan(id, plan)
         try await setRanges(id, [range])
-        try await play(id, loop: LoopMsg(startUs: 0, endUs: plan.durUs))
+        try await play(id, loop: LoopRange(startUs: 0, endUs: plan.durUs))
         let rendered = await PreviewHarness.wait(5) { self.onQueue { session.playing && session.playingRenderedRanges } }
         XCTAssertTrue(rendered)
 

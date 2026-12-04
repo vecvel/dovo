@@ -29,11 +29,11 @@ const String _vectors = 'test/core/fixtures/vectors/range_touch.json';
 
 String _hashAt(RenderPlan plan, int k) => rangeHash(plan, splitRanges(plan).firstWhere((r) => r.start == f(k)));
 
-int _sends(FakeEditorEngine engine) => engine.calls.where((c) => c == 'preview.setRenderedRanges').length;
+int _sends(FakeRenderEngine engine) => engine.calls.where((c) => c == 'preview.setRenderedRanges').length;
 
-void _run(void Function(FakeAsync async, FakeEditorEngine engine, MemoryRenderStore store, FakePreviewSession session) body) {
+void _run(void Function(FakeAsync async, FakeRenderEngine engine, MemoryRenderStore store, FakePreviewSession session) body) {
   fakeAsync((async) {
-    final engine = FakeEditorEngine();
+    final engine = FakeRenderEngine();
     final store = MemoryRenderStore();
     late FakePreviewSession session;
     unawaited(openSession(engine, basePlan()).then((s) => session = s));
@@ -43,7 +43,7 @@ void _run(void Function(FakeAsync async, FakeEditorEngine engine, MemoryRenderSt
   });
 }
 
-RenderPreviewController _controller(FakeEditorEngine engine, MemoryRenderStore store, bool Function(RenderPlan)? holds) =>
+RenderPreviewController _controller(FakeRenderEngine engine, MemoryRenderStore store, bool Function(RenderPlan)? holds) =>
     RenderPreviewController(
       jobs: engine.jobs,
       power: engine.background,

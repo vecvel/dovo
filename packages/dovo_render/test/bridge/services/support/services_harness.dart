@@ -15,7 +15,7 @@ import '../../glue/support/mock_engine_host.dart';
 export '../../glue/support/mock_engine_host.dart';
 
 /// Engine roots used by every service test.
-const EditorEngineConfig servicesConfig = EditorEngineConfig(cacheRoot: '/c/dovo/editor', supportRoot: '/s/dovo/editor');
+const RenderEngineConfig servicesConfig = RenderEngineConfig(cacheRoot: '/c/dovo/editor', supportRoot: '/s/dovo/editor');
 
 /// A media reference used by the tests.
 const EngineMedia servicesMedia = EngineMedia(uri: 'file:///d/clip.mov', fingerprint: 'qh_1');
@@ -28,7 +28,7 @@ final class ServicesHarness {
   ServicesHarness._(this.host, this.events, this.channels);
 
   /// Installs the mock (accepting `initialize`) and creates channels over it.
-  factory ServicesHarness({EditorEngineConfig config = servicesConfig}) {
+  factory ServicesHarness({RenderEngineConfig config = servicesConfig}) {
     final host = MockEngineHost()..acceptInitialize();
     final events = host.installEvents();
     return ServicesHarness._(host, events, EngineChannels(config: config, limits: noRateLimits));

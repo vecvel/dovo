@@ -1,5 +1,5 @@
 // A rig for the audio panel tests: the editor harness with a real EditorController opened over
-// FakeEditorEngine and UX-06's ScriptedPool (Add music imports) on a project with a video with
+// FakeRenderEngine and UX-06's ScriptedPool (Add music imports) on a project with a video with
 // sound, a silent video, a music clip, an "original" lane and a locked lane (30 fps), and the panel
 // placed in the inspector region by the real InspectorHost / InspectorDock.
 
@@ -137,7 +137,7 @@ class AudioRig {
   final ScriptedPool pool;
 
   /// The fake engine.
-  FakeEditorEngine get engine => harness.engine;
+  FakeRenderEngine get engine => harness.engine;
 
   /// The container of the pumped app.
   ProviderContainer get container => harness.containerOf(tester);
@@ -185,7 +185,7 @@ class AudioRig {
     final ticker = RigTicker();
     final scripted = pool ?? ScriptedPool();
     final harness = EditorTestHarness(
-      engine: FakeEditorEngine(validatePlans: false),
+      engine: FakeRenderEngine(validatePlans: false),
       repository: repo,
       mediaPool: scripted,
       overrides: [

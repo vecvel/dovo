@@ -29,20 +29,20 @@ import com.vecvel.dovo.engine.render.effects.EffectFixtures
 import com.vecvel.dovo.engine.render.fallback.DirectHost
 import com.vecvel.dovo.engine.render.fallback.Region
 import com.vecvel.dovo.engine.render.media.ExactFrames
-import com.vecvel.dovo.render.pigeon.CacheTrimLevelMsg
+import com.vecvel.dovo.engine.render.core.CacheTrimLevel
 import com.vecvel.dovo.engine.render.preview.fallback.ContingencyPreviewBackend
 import com.vecvel.dovo.engine.render.preview.fallback.EngineStats
 import com.vecvel.dovo.engine.render.preview.fallback.SourceFrameIndex
 import com.vecvel.dovo.engine.render.support.FrameBarcode
 import com.vecvel.dovo.engine.render.freeze.FreezeEngine
 import com.vecvel.dovo.engine.render.paused.await
-import com.vecvel.dovo.render.pigeon.EngineEventKindMsg
-import com.vecvel.dovo.render.pigeon.EngineEventMsg
-import com.vecvel.dovo.render.pigeon.JobKindMsg
-import com.vecvel.dovo.render.pigeon.JobPriorityMsg
-import com.vecvel.dovo.render.pigeon.JobRequestMsg
-import com.vecvel.dovo.render.pigeon.RenderedRangeMsg
-import com.vecvel.dovo.render.pigeon.ResolvedMediaMsg
+import com.vecvel.dovo.engine.render.core.EngineEventKind
+import com.vecvel.dovo.engine.render.core.EngineEvent
+import com.vecvel.dovo.engine.render.core.JobKind
+import com.vecvel.dovo.engine.render.core.JobPriority
+import com.vecvel.dovo.engine.render.core.JobRequest
+import com.vecvel.dovo.engine.render.core.RenderedRangeSpec
+import com.vecvel.dovo.engine.render.core.ResolvedMedia
 import com.vecvel.dovo.engine.render.plan.FrameGrid
 import com.vecvel.dovo.engine.render.plan.MapSegment
 import com.vecvel.dovo.engine.render.plan.PlanTarget
@@ -111,16 +111,16 @@ class RenderRig(val engine: FreezeEngine, softwareDecoders: Boolean = true) {
 
     fun output(name: String): File = File(rendersDir, "$name.mp4")
 
-    fun request(out: File, plan: RenderPlan, priority: JobPriorityMsg = JobPriorityMsg.BACKGROUND) = JobRequestMsg(
-        kind = JobKindMsg.RENDER_PREVIEW,
-        media = ResolvedMediaMsg("file://" + out.absolutePath, "render", isProxy = false),
+    fun request(out: File, plan: RenderPlan, priority: JobPriority = JobPriority.BACKGROUND) = JobRequest(
+        kind = JobKind.RENDER_PREVIEW,
+        media = ResolvedMedia("file://" + out.absolutePath, "render", isProxy = false),
         priority = priority,
         outputPath = out.absolutePath,
         plan = PlanWriter.planBytes(plan),
     )
 
     /** Starts a render of [range] into [out]; returns the job id (or throws the start failure). */
-    fun start(range: RenderPlan, out: File, priority: JobPriorityMsg = JobPriorityMsg.BACKGROUND): String {
+    fun start(range: RenderPlan, out: File, priority: JobPriority = JobPriority.BACKGROUND): String {
         val req = request(out, range, priority)
         return await { cb -> engine.ctx.threads.jobs.execute { service.start(req, req.plan!!, req.outputPath!!, cb) } }
     }
@@ -132,7 +132,7 @@ class RenderRig(val engine: FreezeEngine, softwareDecoders: Boolean = true) {
         val id = start(range, out)
         val end = engine.awaitTerminal(id, timeoutMs)
         val ms = (System.nanoTime() - t0) / 1_000_000
-        assertEquals("render $name: ${end.failure?.code} ${end.failure?.message}", EngineEventKindMsg.JOB_DONE, end.kind)
+        assertEquals("render $name: ${end.failure?.code} ${end.failure?.message}", EngineEventKind.JOB_DONE, end.kind)
         val asset = end.jobDone!!.asset!!
         assertEquals(out.absolutePath, asset.path)
         assertEquals(out.length(), asset.sizeBytes)
@@ -141,11 +141,11 @@ class RenderRig(val engine: FreezeEngine, softwareDecoders: Boolean = true) {
     }
 
     /** Events of [jobId]. */
-    fun events(jobId: String): List<EngineEventMsg> = synchronized(engine.events) { engine.events.filter { it.jobId == jobId } }
+    fun events(jobId: String): List<EngineEvent> = synchronized(engine.events) { engine.events.filter { it.jobId == jobId } }
 
-    /** A `RenderedRangeMsg` of output frames [first, end) on [grid] playing [file]. */
-    fun msg(first: Long, end: Long, grid: FrameGrid, file: File): RenderedRangeMsg =
-        RenderedRangeMsg(grid.timeOfFrame(first), grid.timeOfFrame(end), "file://" + file.absolutePath, file.nameWithoutExtension)
+    /** A `RenderedRangeSpec` of output frames [first, end) on [grid] playing [file]. */
+    fun msg(first: Long, end: Long, grid: FrameGrid, file: File): RenderedRangeSpec =
+        RenderedRangeSpec(grid.timeOfFrame(first), grid.timeOfFrame(end), "file://" + file.absolutePath, file.nameWithoutExtension)
 }
 
 /** Facts of a render file (file header). */
@@ -405,7 +405,7 @@ class RangeHarness(
     }
 
     /** AND-18's binding with [ranges] (the code RenderedRangeHandler runs for a PreviewSession). */
-    fun bind(ranges: List<RenderedRangeMsg>): RenderedRangeBinding {
+    fun bind(ranges: List<RenderedRangeSpec>): RenderedRangeBinding {
         val handler = requireNotNull(engine.ctx.threads.preview.handler)
         val binding = await<RenderedRangeBinding> { cb ->
             onPreview {
@@ -428,7 +428,7 @@ class RangeHarness(
         } finally {
             sink.close()
             try {
-                engine.ctx.sourceFrames.trim(CacheTrimLevelMsg.CLEAR_ALL)
+                engine.ctx.sourceFrames.trim(CacheTrimLevel.CLEAR_ALL)
             } catch (_: Throwable) {
             }
             SourceFrameIndex.clear()

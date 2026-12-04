@@ -49,7 +49,7 @@ class EditorSession {
   final ValueNotifier<bool> _closing = ValueNotifier<bool>(false);
   EditSession? _edit;
   LoadedProject? _loaded;
-  EditorEngine? _engine;
+  RenderEngine? _engine;
   EditorCapabilities? _capabilities;
   PreviewSession? _preview;
   PlanSync? _planSync;
@@ -113,7 +113,7 @@ class EditorSession {
   EditProject? get committedProject => _edit?.committedProject;
 
   /// The engine the preview runs on, or null before open.
-  EditorEngine? get engine => _engine;
+  RenderEngine? get engine => _engine;
 
   /// Device capabilities used for this session, or null before open.
   EditorCapabilities? get capabilities => _capabilities;
@@ -150,7 +150,7 @@ class EditorSession {
   void attach({
     required EditSession edit,
     required LoadedProject loaded,
-    required EditorEngine engine,
+    required RenderEngine engine,
     required EditorCapabilities capabilities,
     required SessionPlanCompiler compiler,
     PreviewSession? preview,

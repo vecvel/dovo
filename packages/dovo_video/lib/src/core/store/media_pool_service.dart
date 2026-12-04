@@ -235,7 +235,7 @@ abstract interface class MediaRelinkDelegate {
   Future<List<RelinkCandidate>> findInSameFolder(EditSession session, PickedMedia anchor);
 }
 
-/// Probes a resolved media file through the engine (`EditorEngine.probe`).
+/// Probes a resolved media file through the engine (`RenderEngine.probe`).
 typedef MediaProber = Future<MediaProbe> Function(ResolvedMedia media);
 
 /// Free bytes on the volume of [directory], or null when unknown (no preflight then).

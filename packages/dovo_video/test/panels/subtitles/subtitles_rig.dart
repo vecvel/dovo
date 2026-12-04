@@ -1,5 +1,5 @@
 // A rig for the captions panel tests: the editor harness with a real EditorController opened over
-// FakeEditorEngine at 30 fps, and the panel placed in the inspector region by the real
+// FakeRenderEngine at 30 fps, and the panel placed in the inspector region by the real
 // InspectorHost / InspectorDock.
 //
 // Lanes (bottom to top): the main video lane (one 60 s clip), the locked subtitle lane L (one cue),
@@ -131,7 +131,7 @@ class SubtitlesRig {
   final RigTicker ticker;
 
   /// The fake engine.
-  FakeEditorEngine get engine => harness.engine;
+  FakeRenderEngine get engine => harness.engine;
 
   /// The container of the pumped app.
   ProviderContainer get container => harness.containerOf(tester);
@@ -189,7 +189,7 @@ class SubtitlesRig {
     repo.seed(project);
     final ticker = RigTicker();
     final harness = EditorTestHarness(
-      engine: FakeEditorEngine(validatePlans: false),
+      engine: FakeRenderEngine(validatePlans: false),
       repository: repo,
       overrides: [
         playheadProvider.overrideWith((ref, pid) => createPlayheadController(ref, pid, ticker: ticker, clock: () => Duration.zero)),

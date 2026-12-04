@@ -1,5 +1,5 @@
 // A rig for the Transform, Crop and Mask panel tests and the crop, mask and eyedropper preview
-// modes: the editor harness with a real EditorController opened over FakeEditorEngine on a seeded
+// modes: the editor harness with a real EditorController opened over FakeRenderEngine on a seeded
 // project, a manual playhead ticker, a resolving plan compiler (so transients flow) and a frame that
 // places the inspector (side pane or dock) and a preview area with the `PreviewToolLayer` at their
 // layout rects.
@@ -149,7 +149,7 @@ class TransformRig {
   final ManualTicker ticker;
 
   /// The fake engine.
-  FakeEditorEngine get engine => harness.engine;
+  FakeRenderEngine get engine => harness.engine;
 
   /// The fake preview session.
   FakePreviewSession get preview => engine.sessions.last;
@@ -209,7 +209,7 @@ class TransformRig {
     final ticker = ManualTicker();
     final clock = ManualClock();
     final harness = EditorTestHarness(
-      engine: FakeEditorEngine(validatePlans: false),
+      engine: FakeRenderEngine(validatePlans: false),
       repository: repo,
       overrides: [
         playheadProvider.overrideWith((ref, pid) => createPlayheadController(ref, pid, ticker: ticker, clock: clock.call)),

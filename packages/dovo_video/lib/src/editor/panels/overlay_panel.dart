@@ -69,7 +69,7 @@ class _OverlayPanelState extends ConsumerState<OverlayPanel> {
     setState(() => _picking = true);
     try {
       final picked = await ref
-          .read(editorEngineProvider)
+          .read(renderEngineProvider)
           .picker
           .pick(MediaPickRequest(source: MediaPickSource.photos, kinds: {video ? MediaPickKind.video : MediaPickKind.image}));
       if (!mounted || picked.isEmpty) return;

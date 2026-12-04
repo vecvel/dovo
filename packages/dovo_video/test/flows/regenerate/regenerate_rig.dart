@@ -1,7 +1,7 @@
 // Test rig for Regenerate captions, the interrupted-job notice and the captions settings:
 // a project with a main video clip of [minutes] minutes (with audio), a music track and a generated
 // Spanish captions lane with one cue every 2.5 s; the editor harness of the Auto captions rig
-// with a real EditorController over FakeEditorEngine and a FakeTranscriptionService.
+// with a real EditorController over FakeRenderEngine and a FakeTranscriptionService.
 
 import 'package:material_ui/material_ui.dart' show Scaffold;
 import 'package:flutter/widgets.dart';
@@ -157,7 +157,7 @@ class RegenRig {
     id = empty.id;
     repo.seed((project ?? regenProject)(id));
     harness = EditorTestHarness(
-      engine: FakeEditorEngine(validatePlans: false),
+      engine: FakeRenderEngine(validatePlans: false),
       repository: repo,
       transcription: this.transcription,
       prefs: EditorPrefs.memory(prefs),
@@ -202,7 +202,7 @@ class RegenRig {
   CaptionRegenerator regenerator() {
     final c = container;
     final session = c.read(editorSessionProvider(id));
-    final engine = c.read(editorEngineProvider);
+    final engine = c.read(renderEngineProvider);
     return CaptionRegenerator(
       service: c.read(transcriptionServiceProvider),
       editor: c.read(editorControllerProvider(id).notifier),

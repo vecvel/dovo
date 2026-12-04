@@ -64,12 +64,12 @@ final class EditorNotConfiguredError extends StateError {
 // Root providers (overridden by EditorBootstrap)
 // -------------------------------------------------------------------------------------------------
 
-/// The engine (`MobileRenderEngine` on iOS/Android, `FakeEditorEngine` in tests).
+/// The engine (`MobileRenderEngine` on iOS/Android, `FakeRenderEngine` in tests).
 ///
 /// See ARCH §17.3, §12.1.
-final editorEngineProvider = Provider<EditorEngine>(
-  (ref) => throw EditorNotConfiguredError('editorEngineProvider'),
-  name: 'editorEngineProvider',
+final renderEngineProvider = Provider<RenderEngine>(
+  (ref) => throw EditorNotConfiguredError('renderEngineProvider'),
+  name: 'renderEngineProvider',
 );
 
 /// The project store (`FileProjectRepository`, CORE-25).
@@ -108,7 +108,7 @@ final editorPrefsProvider = Provider<EditorPrefs>(
 ///
 /// See ARCH §17.3, §12.5.
 final editorCapabilitiesProvider = FutureProvider<EditorCapabilities>(
-  (ref) => ref.watch(editorEngineProvider).capabilities(),
+  (ref) => ref.watch(renderEngineProvider).capabilities(),
   retry: (_, __) => null,
   name: 'editorCapabilitiesProvider',
 );

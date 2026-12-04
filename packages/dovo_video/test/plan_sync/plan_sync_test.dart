@@ -1,4 +1,4 @@
-// PlanSync against FakeEditorEngine: coalescing (100 schedules → ≤ 2
+// PlanSync against FakeRenderEngine: coalescing (100 schedules → ≤ 2
 // compiles), the planOutOfSync → full-plan retry, a double failure surfacing PreviewFailed,
 // transient rate limiting and dropping, and revisions that never regress after undo.
 

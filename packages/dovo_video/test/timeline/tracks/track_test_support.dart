@@ -1,6 +1,6 @@
 // Test support for the track headers, the track menu and the track bindings: lane fixtures for
 // every kind and state, a recording command sink, and a rig that opens a real EditorController
-// (ControllerRig over FakeEditorEngine) behind the providers the headers and the sheet read.
+// (ControllerRig over FakeRenderEngine) behind the providers the headers and the sheet read.
 
 import 'package:material_ui/material_ui.dart' show MaterialApp;
 import 'package:flutter/widgets.dart';
@@ -173,7 +173,7 @@ Future<TrackRig> pumpTrackRig(
   final scope = ProviderScope(
     overrides: [
       editorPrefsProvider.overrideWithValue(EditorPrefs.memory()),
-      editorEngineProvider.overrideWithValue(rig.engine),
+      renderEngineProvider.overrideWithValue(rig.engine),
       editorSessionProvider.overrideWith((ref, id) => rig.session),
       editorControllerProvider.overrideWith2((id) => rig.controller),
       if (bindings != null) editorActionBindingsProvider.overrideWithValue(bindings),

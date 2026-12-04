@@ -1,5 +1,5 @@
 // Test rig for the export flow: a seeded project (an image clip, a text item and a captions track),
-// the editor harness with a real EditorController on FakeEditorEngine, and an `ExportEnvironment`
+// the editor harness with a real EditorController on FakeRenderEngine, and an `ExportEnvironment`
 // over an in-memory file system with scripted collaborators: a sprite runner, a file handoff whose
 // outcomes the test chooses, a recording wakelock and host, a manual clock and a compile hook that
 // can report pending media.
@@ -37,7 +37,7 @@ import '../../state/state_support.dart' show TestClock, imageAsset, resolverFor;
 import '../../support/support.dart';
 
 export 'package:dovo_video/src/app/export_output_sweeper.dart' show ExportOutputLeases;
-export 'package:dovo_render/testing.dart' show FakeEditorEngine, FakeExportJob;
+export 'package:dovo_render/testing.dart' show FakeRenderEngine, FakeExportJob;
 
 const int s = microsPerSecond;
 
@@ -156,12 +156,12 @@ class ScriptedFiles implements FileHandoff {
 }
 
 /// The fake engine with scripted file handoff (everything else is the fake's).
-class RigEngine implements EditorEngine {
+class RigEngine implements RenderEngine {
   /// Wraps [inner].
   RigEngine(this.inner, this.scriptedFiles);
 
   /// The fake.
-  final FakeEditorEngine inner;
+  final FakeRenderEngine inner;
 
   /// The file handoff.
   final ScriptedFiles scriptedFiles;
@@ -254,7 +254,7 @@ class ExportRig {
     ExportFontsCheck? ensureFonts,
   })  : repo = FakeProjectRepository(),
         scripted = ScriptedFiles(),
-        fake = FakeEditorEngine(caps: caps, validatePlans: false),
+        fake = FakeRenderEngine(caps: caps, validatePlans: false),
         platform = platform {
     id = (project ?? exportProject)(repo).id;
     mem = MemoryStoreFs();
@@ -283,7 +283,7 @@ class ExportRig {
       engine: fake,
       repository: repo,
       overrides: [
-        editorEngineProvider.overrideWithValue(engine),
+        renderEngineProvider.overrideWithValue(engine),
         exportEnvironmentProvider.overrideWithValue(env),
         if (withHost)
           exportHostProvider.overrideWithValue(ExportHost(
@@ -304,7 +304,7 @@ class ExportRig {
   final ScriptedFiles scripted;
 
   /// The fake engine.
-  final FakeEditorEngine fake;
+  final FakeRenderEngine fake;
 
   /// The platform of the environment.
   final TargetPlatform platform;

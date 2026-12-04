@@ -9,7 +9,6 @@ import android.util.Log
 import com.vecvel.dovo.engine.render.core.Completion
 import com.vecvel.dovo.engine.render.core.EngineContext
 import com.vecvel.dovo.engine.render.core.EngineErrorCode
-import com.vecvel.dovo.engine.render.core.EngineErrors
 import com.vecvel.dovo.engine.render.core.EngineException
 import com.vecvel.dovo.engine.render.core.MainScheduler
 import java.util.concurrent.Executor
@@ -20,7 +19,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 object GlueLog {
     /** Logs a swallowed failure of [what]. */
     fun warn(what: String, error: Throwable) {
-        val e = EngineErrors.from(error)
+        val e = GlueErrors.from(error)
         Log.w(EngineContext.TAG, "$what failed: ${e.code.name}")
     }
 
@@ -71,7 +70,7 @@ class GlueDispatcher(private val main: MainScheduler) {
         try {
             check()
         } catch (t: Throwable) {
-            throw EngineErrors.toPigeon(t)
+            throw GlueErrors.toPigeon(t)
         }
         try {
             lane.execute {
@@ -96,7 +95,7 @@ private class OnceReply<T>(private val main: MainScheduler, private val reply: (
             Log.w(EngineContext.TAG, "a host call completed twice; the second completion was ignored")
             return
         }
-        val mapped: Result<T> = result.exceptionOrNull()?.let { Result.failure(EngineErrors.toPigeon(it)) } ?: result
+        val mapped: Result<T> = result.exceptionOrNull()?.let { Result.failure(GlueErrors.toPigeon(it)) } ?: result
         main.execute { reply(mapped) }
     }
 }

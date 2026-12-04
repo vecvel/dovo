@@ -357,7 +357,7 @@ const List<({String kind, EditorSurface surface})> layoutSurfaces = [
 ];
 
 /// The real `EditorScreen` over [a11yProject] (every item kind, a transition, keyframes, a marker)
-/// with an opened `EditorController`, `FakeEditorEngine` and a manual playhead ticker.
+/// with an opened `EditorController`, `FakeRenderEngine` and a manual playhead ticker.
 class A11yEditorRig {
   A11yEditorRig._(this.tester, this.harness, this.id);
 
@@ -404,7 +404,7 @@ class A11yEditorRig {
     final id = repo.seed(project ?? a11yProject());
     final ticker = RigTicker();
     final harness = EditorTestHarness(
-      engine: FakeEditorEngine(validatePlans: false),
+      engine: FakeRenderEngine(validatePlans: false),
       repository: repo,
       overrides: [
         playheadProvider.overrideWith((ref, pid) => createPlayheadController(ref, pid, ticker: ticker, clock: () => Duration.zero)),

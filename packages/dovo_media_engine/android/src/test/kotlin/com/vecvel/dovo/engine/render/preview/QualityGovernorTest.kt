@@ -6,7 +6,7 @@
 
 package com.vecvel.dovo.engine.render.preview
 
-import com.vecvel.dovo.render.pigeon.PreviewQualityMsg
+import com.vecvel.dovo.engine.render.core.PreviewQuality
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -14,7 +14,7 @@ import org.junit.Test
 class QualityGovernorTest {
     private var now = 0L
 
-    private fun governor(q: PreviewQualityMsg) = QualityGovernor(q, clock = { now })
+    private fun governor(q: PreviewQuality) = QualityGovernor(q, clock = { now })
 
     /** [seconds] of 30 fps playback, every [dropEvery]th frame dropped (0: none); the levels stepped to. */
     private fun play(g: QualityGovernor, seconds: Double, dropEvery: Int): List<QualityLevel> {
@@ -28,7 +28,7 @@ class QualityGovernorTest {
 
     @Test
     fun aStopAfterDegradingReturnsAutoToTheRequestedLevel() {
-        val g = governor(PreviewQualityMsg.AUTO)
+        val g = governor(PreviewQuality.AUTO)
         g.onPlaybackStarted()
         assertEquals(listOf(QualityLevel.HALF, QualityLevel.QUARTER), play(g, 4.5, dropEvery = 3))
         assertEquals(
@@ -46,7 +46,7 @@ class QualityGovernorTest {
 
     @Test
     fun aStopWhileNotDegradedReportsNothing() {
-        val g = governor(PreviewQualityMsg.AUTO)
+        val g = governor(PreviewQuality.AUTO)
         g.onPlaybackStarted()
         assertEquals(emptyList<QualityLevel>(), play(g, 3.0, dropEvery = 30))
         assertNull(g.onPlaybackStopped())
@@ -55,7 +55,7 @@ class QualityGovernorTest {
 
     @Test
     fun repeatedPausePlayDoesNotReportAgain() {
-        val g = governor(PreviewQualityMsg.AUTO)
+        val g = governor(PreviewQuality.AUTO)
         g.onPlaybackStarted()
         play(g, 2.0, dropEvery = 3)
         assertEquals(QualityLevel.FULL, g.onPlaybackStopped()?.to)
@@ -68,7 +68,7 @@ class QualityGovernorTest {
 
     @Test
     fun pinnedLevelsNeverChangeOnStop() {
-        for (q in listOf(PreviewQualityMsg.FULL, PreviewQualityMsg.HALF, PreviewQualityMsg.QUARTER)) {
+        for (q in listOf(PreviewQuality.FULL, PreviewQuality.HALF, PreviewQuality.QUARTER)) {
             val g = governor(q)
             g.onPlaybackStarted()
             assertEquals("$q", emptyList<QualityLevel>(), play(g, 5.0, dropEvery = 2))
@@ -79,7 +79,7 @@ class QualityGovernorTest {
 
     @Test
     fun aThermalCapReturnsToHalfNotFull() {
-        val g = governor(PreviewQualityMsg.AUTO)
+        val g = governor(PreviewQuality.AUTO)
         assertEquals(QualityLevel.HALF, g.setThermalStatus(QualityGovernor.THERMAL_STATUS_SEVERE)?.to)
         g.onPlaybackStarted()
         assertEquals(listOf(QualityLevel.QUARTER), play(g, 4.5, dropEvery = 3))
@@ -93,7 +93,7 @@ class QualityGovernorTest {
 
     @Test
     fun aRestartWithoutAStopKeepsTheLevel() {
-        val g = governor(PreviewQualityMsg.AUTO)
+        val g = governor(PreviewQuality.AUTO)
         g.onPlaybackStarted()
         assertEquals(listOf(QualityLevel.HALF), play(g, 2.0, dropEvery = 3))
         // Play while playing (a restart, no stop): the statistics restart, the level stays.

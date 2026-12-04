@@ -61,9 +61,9 @@ import com.vecvel.dovo.engine.render.effects.LayerLookEffect
 import com.vecvel.dovo.engine.render.effects.RasterSizing
 import com.vecvel.dovo.engine.render.effects.RenderGeometry
 import com.vecvel.dovo.engine.render.media.ExactFrames
-import com.vecvel.dovo.render.pigeon.CacheTrimLevelMsg
-import com.vecvel.dovo.render.pigeon.ColorMsg
-import com.vecvel.dovo.render.pigeon.DeviceTierMsg
+import com.vecvel.dovo.engine.render.core.CacheTrimLevel
+import com.vecvel.dovo.engine.render.core.RgbaColor
+import com.vecvel.dovo.engine.render.core.DeviceTier
 import com.vecvel.dovo.engine.render.plan.LayerParams
 import com.vecvel.dovo.engine.render.plan.PlanLayer
 import com.vecvel.dovo.engine.render.plan.RenderPlan
@@ -176,7 +176,7 @@ class SourceFrameCache(
      * The 3x3 average colour of the pre-key source (the full-size frame, no effects) at normalized
      * ([x], [y]) (0..1, top-left origin, display orientation): R'G'B' as decoded, alpha 1 for video.
      */
-    fun sampleColor(uri: String, fingerprint: String?, sourceTimeUs: Long, x: Double, y: Double, control: JobControl? = null): ColorMsg {
+    fun sampleColor(uri: String, fingerprint: String?, sourceTimeUs: Long, x: Double, y: Double, control: JobControl? = null): RgbaColor {
         if (!x.isFinite() || !y.isFinite()) throw EngineErrors.invalidArgument("point", "not finite")
         val bitmap = frame(uri, fingerprint, sourceTimeUs, null, control)
         val w = bitmap.width
@@ -260,10 +260,10 @@ class SourceFrameCache(
      * keeps a quarter of the budget, background and clearAll drop everything; the open extractor is
      * closed in every case. Called on dovo-preview; never blocks on a decode.
      */
-    fun trim(level: CacheTrimLevelMsg) {
+    fun trim(level: CacheTrimLevel) {
         when (level) {
-            CacheTrimLevelMsg.MEMORY_PRESSURE -> frames.trimTo(budgetBytes / 4)
-            CacheTrimLevelMsg.BACKGROUND, CacheTrimLevelMsg.CLEAR_ALL -> frames.trimTo(0)
+            CacheTrimLevel.MEMORY_PRESSURE -> frames.trimTo(budgetBytes / 4)
+            CacheTrimLevel.BACKGROUND, CacheTrimLevel.CLEAR_ALL -> frames.trimTo(0)
         }
         closeExtractorLater()
     }
@@ -410,11 +410,11 @@ class SourceFrameCache(
         private const val MB = 1024L * 1024L
 
         /** Byte budget per tier (same values as iOS IOS-06). */
-        fun budgetFor(tier: DeviceTierMsg): Long = when (tier) {
-            DeviceTierMsg.MINIMAL -> 16 * MB
-            DeviceTierMsg.LOW -> 24 * MB
-            DeviceTierMsg.MID -> 64 * MB
-            DeviceTierMsg.HIGH -> 192 * MB
+        fun budgetFor(tier: DeviceTier): Long = when (tier) {
+            DeviceTier.MINIMAL -> 16 * MB
+            DeviceTier.LOW -> 24 * MB
+            DeviceTier.MID -> 64 * MB
+            DeviceTier.HIGH -> 192 * MB
         }
 
         private fun cancelled() = EngineException(EngineErrorCode.cancelled, "cancelled")
@@ -453,9 +453,9 @@ object ColorSampling {
         return Window(x0, y0, rw, rh)
     }
 
-    /** The average of [argb] pixels (non-premultiplied ARGB ints) as a ColorMsg (components 0..1). */
-    fun average(argb: IntArray): ColorMsg {
-        if (argb.isEmpty()) return ColorMsg(0.0, 0.0, 0.0, 0.0)
+    /** The average of [argb] pixels (non-premultiplied ARGB ints) as a RgbaColor (components 0..1). */
+    fun average(argb: IntArray): RgbaColor {
+        if (argb.isEmpty()) return RgbaColor(0.0, 0.0, 0.0, 0.0)
         var r = 0.0
         var g = 0.0
         var b = 0.0
@@ -467,7 +467,7 @@ object ColorSampling {
             b += p and 0xFF
         }
         val n = argb.size * 255.0
-        return ColorMsg(red = r / n, green = g / n, blue = b / n, alpha = a / n)
+        return RgbaColor(red = r / n, green = g / n, blue = b / n, alpha = a / n)
     }
 }
 

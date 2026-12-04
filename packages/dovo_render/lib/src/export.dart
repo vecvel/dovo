@@ -1,7 +1,7 @@
 // Export contract. Pigeon `ExportHostApi` mirrors it:
 // preflight, start(…, whenDetached, texts), resume, cancel, activeJobs, consumeJobRecord.
 // INT-07 added the localized notification texts ([ExportNotificationTexts]): engine-wide through
-// `EditorEngineConfig.exportNotificationTexts`, per job through `ExportService.start`.
+// `RenderEngineConfig.exportNotificationTexts`, per job through `ExportService.start`.
 
 import 'package:meta/meta.dart';
 
@@ -21,7 +21,7 @@ enum ExportDetachedHandoff {
 /// Localized texts of the Android export and background-work notifications.
 ///
 /// Dart owns all user-facing copy, so the app passes these engine-wide in
-/// `EditorEngineConfig.exportNotificationTexts` and, optionally, per job in
+/// `RenderEngineConfig.exportNotificationTexts` and, optionally, per job in
 /// [ExportService.start] (a later language change). The engine falls back to the English
 /// defaults below. iOS shows no export notification and ignores them. `{percent}` in
 /// [exportingProgress] / [workingProgress] and `{count}` in [more] are replaced natively.

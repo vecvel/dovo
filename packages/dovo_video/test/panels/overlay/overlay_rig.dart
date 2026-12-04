@@ -1,5 +1,5 @@
 // A rig for the Overlay and Chroma key panel tests: UX-36's MediaRig (editor harness with a real
-// EditorController over FakeEditorEngine, UX-06's ScriptedPool as the media pool service, a manual
+// EditorController over FakeRenderEngine, UX-06's ScriptedPool as the media pool service, a manual
 // playhead) around UX-23's frame (the inspector in the side pane or the dock, and a preview area
 // with the `PreviewToolLayer`), over a seeded project with three overlay lanes.
 //
@@ -120,7 +120,7 @@ class OverlayRig {
   WidgetTester get tester => media.tester;
 
   /// The fake engine.
-  FakeEditorEngine get engine => media.engine;
+  FakeRenderEngine get engine => media.engine;
 
   /// The fake preview session.
   FakePreviewSession get preview => engine.sessions.last;

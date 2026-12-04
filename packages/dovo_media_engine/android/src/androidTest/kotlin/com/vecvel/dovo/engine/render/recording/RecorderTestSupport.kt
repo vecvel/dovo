@@ -14,7 +14,7 @@ import com.vecvel.dovo.engine.render.core.Completion
 import com.vecvel.dovo.engine.render.core.EngineContext
 import com.vecvel.dovo.engine.render.core.EngineThreads
 import com.vecvel.dovo.engine.render.core.Paths
-import com.vecvel.dovo.render.pigeon.EngineEventMsg
+import com.vecvel.dovo.engine.render.core.EngineEvent
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
@@ -37,16 +37,16 @@ object RecorderTestEngine {
 
 /** Collects the events the hub delivers (on main). */
 class EventCollector {
-    private val events = ArrayList<EngineEventMsg>()
+    private val events = ArrayList<EngineEvent>()
 
     fun attach(ctx: EngineContext) = ctx.events.attach { e -> synchronized(events) { events.add(e) } }
 
-    fun snapshot(): List<EngineEventMsg> = synchronized(events) { events.toList() }
+    fun snapshot(): List<EngineEvent> = synchronized(events) { events.toList() }
 
     fun clear() = synchronized(events) { events.clear() }
 
     /** Waits until [predicate] holds for some event; returns it or null after [timeoutMs]. */
-    fun await(timeoutMs: Long, predicate: (EngineEventMsg) -> Boolean): EngineEventMsg? {
+    fun await(timeoutMs: Long, predicate: (EngineEvent) -> Boolean): EngineEvent? {
         val end = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < end) {
             snapshot().firstOrNull(predicate)?.let { return it }

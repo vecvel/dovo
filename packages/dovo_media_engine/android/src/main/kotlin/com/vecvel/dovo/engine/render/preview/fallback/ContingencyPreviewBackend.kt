@@ -41,7 +41,7 @@ import com.vecvel.dovo.engine.render.core.EngineErrorCode
 import com.vecvel.dovo.engine.render.core.EngineErrors
 import com.vecvel.dovo.engine.render.core.EngineException
 import com.vecvel.dovo.engine.render.effects.EffectAssets
-import com.vecvel.dovo.render.pigeon.CacheTrimLevelMsg
+import com.vecvel.dovo.engine.render.core.CacheTrimLevel
 import com.vecvel.dovo.engine.render.plan.RenderPlan
 import com.vecvel.dovo.engine.render.preview.FrameRange
 import com.vecvel.dovo.engine.render.preview.PausedFrameRenderer
@@ -276,7 +276,7 @@ class ContingencyPreviewBackend(private val config: Config) : PreviewBackend {
         onEngine(done) { it.capture() }
     }
 
-    override fun trim(level: CacheTrimLevelMsg) {
+    override fun trim(level: CacheTrimLevel) {
         delegate?.let { return it.trim(level) }
         if (!engineApi() || !opened()) return
         onEngine { it.trim(level) }

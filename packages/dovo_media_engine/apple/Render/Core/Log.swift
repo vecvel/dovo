@@ -7,12 +7,12 @@ import Foundation
 import os
 
 /// The engine's logger. Thread-safe.
-enum Log {
+public enum Log {
     /// Subsystem shown in Console.app.
     static let subsystem = "com.vecvel.dovo.render"
 
     /// Log categories (one per engine area).
-    enum Category: String, CaseIterable {
+    public enum Category: String, CaseIterable {
         case glue, engine, events, preview, jobs, export, media, platform, recorder
     }
 
@@ -33,21 +33,21 @@ enum Log {
         return map
     }()
 
-    static func debug(_ category: Category, _ message: @autoclosure () -> String) {
+    public static func debug(_ category: Category, _ message: @autoclosure () -> String) {
         #if DEBUG
         write(.debug, category, message())
         #endif
     }
 
-    static func info(_ category: Category, _ message: @autoclosure () -> String) {
+    public static func info(_ category: Category, _ message: @autoclosure () -> String) {
         write(.info, category, message())
     }
 
-    static func error(_ category: Category, _ message: @autoclosure () -> String) {
+    public static func error(_ category: Category, _ message: @autoclosure () -> String) {
         write(.error, category, message())
     }
 
-    static func fault(_ category: Category, _ message: @autoclosure () -> String) {
+    public static func fault(_ category: Category, _ message: @autoclosure () -> String) {
         write(.fault, category, message())
     }
 
@@ -69,7 +69,7 @@ enum Log {
         pattern: #"(file|content)://\S+|(?<![\w.])/(?:[^\s/'"]+/)+[^\s'"]*"#)
 
     /// Replaces anything that looks like a file path or a file/content URI with `<path>`.
-    static func scrub(_ text: String) -> String {
+    public static func scrub(_ text: String) -> String {
         guard let regex = pathPattern, !text.isEmpty else { return text }
         let range = NSRange(text.startIndex..<text.endIndex, in: text)
         return regex.stringByReplacingMatches(in: text, options: [], range: range, withTemplate: "<path>")

@@ -13,11 +13,12 @@
 import AVFoundation
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 /// Synthesized microphone input.
 private final class FakeRecorderInput: RecorderInput {
-    var onInterruption: ((RecordingInterruptionMsg) -> Void)?
+    var onInterruption: ((RecordingInterruption) -> Void)?
     let format: AVAudioFormat
     var inputLatency: TimeInterval = 0.005
     private(set) var started = false
@@ -164,7 +165,7 @@ final class VoiceRecorderTests: XCTestCase {
         try awaitReply(self) { recorder.start(outputURL: output, reply: $0) }
     }
 
-    private func stop(_ id: String) throws -> RecordedAssetMsg {
+    private func stop(_ id: String) throws -> RecordedAsset {
         try awaitReply(self) { recorder.stop(recordingId: id, reply: $0) }
     }
 
@@ -252,7 +253,7 @@ final class VoiceRecorderTests: XCTestCase {
 
     func testRouteChangesStopAndKeepTheFile() throws {
         for (reason, expected) in [
-            (AVAudioSession.RouteChangeReason.oldDeviceUnavailable, RecordingInterruptionMsg.deviceRemoved),
+            (AVAudioSession.RouteChangeReason.oldDeviceUnavailable, RecordingInterruption.deviceRemoved),
             (.newDeviceAvailable, .routeChanged),
         ] {
             let id = try start()

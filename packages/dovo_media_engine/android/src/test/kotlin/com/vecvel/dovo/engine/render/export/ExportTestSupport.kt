@@ -4,10 +4,10 @@
 package com.vecvel.dovo.engine.render.export
 
 import com.vecvel.dovo.engine.render.core.Cancellable
-import com.vecvel.dovo.render.pigeon.EncodeSettingsMsg
-import com.vecvel.dovo.render.pigeon.ExportContainerMsg
-import com.vecvel.dovo.render.pigeon.ExportWarningMsg
-import com.vecvel.dovo.render.pigeon.VideoCodecMsg
+import com.vecvel.dovo.engine.render.core.EncodeSettings
+import com.vecvel.dovo.engine.render.core.ExportContainer
+import com.vecvel.dovo.engine.render.core.ExportWarning
+import com.vecvel.dovo.engine.render.core.VideoCodec
 import com.vecvel.dovo.engine.render.plan.FrameGrid
 import com.vecvel.dovo.engine.render.plan.MapSegment
 import com.vecvel.dovo.engine.render.plan.PlanAsset
@@ -61,10 +61,10 @@ object Settings {
         w: Long = 1280,
         h: Long = 720,
         fps: Long = 30,
-        codec: VideoCodecMsg = VideoCodecMsg.H264,
-        container: ExportContainerMsg = ExportContainerMsg.MP4,
+        codec: VideoCodec = VideoCodec.H264,
+        container: ExportContainer = ExportContainer.MP4,
         videoBitrate: Long = 5_000_000,
-    ) = EncodeSettingsMsg(
+    ) = EncodeSettings(
         container = container,
         codec = codec,
         width = w,
@@ -159,7 +159,7 @@ open class PassDouble : ExportPass {
 
     fun progress(f: Double) = listener!!.onProgress(f)
 
-    fun warn(w: ExportWarningMsg) = listener!!.onWarning(w)
+    fun warn(w: ExportWarning) = listener!!.onWarning(w)
 }
 
 /** A [MultiPassExport] double (AND-19 stands in). */

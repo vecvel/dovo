@@ -31,12 +31,6 @@ import android.os.Process
 import android.util.Log
 import com.vecvel.dovo.engine.render.media.DiskCache
 import com.vecvel.dovo.engine.render.media.ProxyRegistry
-import com.vecvel.dovo.render.pigeon.DeviceTierMsg
-import com.vecvel.dovo.render.pigeon.JobKindMsg
-import com.vecvel.dovo.render.pigeon.JobPriorityMsg
-import com.vecvel.dovo.render.pigeon.JobRequestMsg
-import com.vecvel.dovo.render.pigeon.JobResultMsg
-import com.vecvel.dovo.render.pigeon.ProxyStatusMsg
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
@@ -122,7 +116,7 @@ val JobControl.isStopRequested: Boolean get() = (this as? RegistryJobControl)?.i
 /** The work of one job. [run] blocks a registry worker thread. */
 interface MediaJobBody {
     /** The job kind (the result's kind). */
-    val kind: JobKindMsg
+    val kind: JobKind
 
     /** Jobs with the same non-null key never run at the same time (proxies of one media). */
     val exclusiveKey: String? get() = null
@@ -134,7 +128,7 @@ interface MediaJobBody {
     val pausedDuringExport: Boolean get() = false
 
     /** Runs (or restarts) the job. Throws an EngineException; stops promptly when [control] says so. */
-    fun run(control: RegistryJobControl): JobResultMsg
+    fun run(control: RegistryJobControl): JobResult
 
     /** Deletes partial outputs and work files (after a cancel or a failure). Must not throw. */
     fun cleanUp() = Unit
@@ -148,7 +142,7 @@ class JobRegistry(
     /** Where job bodies run (a background thread pool by default; tests inject one). */
     workers: Executor? = null,
     /** Builds the body of a request (tests inject fakes). */
-    bodies: ((JobRequestMsg) -> MediaJobBody)? = null,
+    bodies: ((JobRequest) -> MediaJobBody)? = null,
 ) {
     /** Job state as seen by tests. */
     enum class State { QUEUED, RUNNING }
@@ -156,7 +150,7 @@ class JobRegistry(
     private class Entry(
         val id: String,
         val body: MediaJobBody,
-        var priority: JobPriorityMsg,
+        var priority: JobPriority,
         val seq: Long,
     ) {
         var state = State.QUEUED
@@ -177,7 +171,7 @@ class JobRegistry(
     val concurrency: Int by lazy { maxOf(1, fixedConcurrency ?: concurrencyFor(ctx.deviceProfile.tier())) }
 
     /** Starts a job of [request]'s kind (never `export`) and completes with its id. */
-    fun start(request: JobRequestMsg, done: Completion<String>) {
+    fun start(request: JobRequest, done: Completion<String>) {
         val id = try {
             ctx.requirePaths()
             enqueue(makeBody(request), request.priority, launch = false)
@@ -191,10 +185,10 @@ class JobRegistry(
     }
 
     /** Queues [body] and returns its job id (the glue path is [start]; tests call this directly). */
-    fun enqueue(body: MediaJobBody, priority: JobPriorityMsg, launch: Boolean = true): String {
+    fun enqueue(body: MediaJobBody, priority: JobPriority, launch: Boolean = true): String {
         val id = UUID.randomUUID().toString()
         DiskCache.beginActivity()
-        body.proxyFingerprint?.let { ProxyRegistry.mark(it, ProxyStatusMsg.QUEUED) }
+        body.proxyFingerprint?.let { ProxyRegistry.mark(it, ProxyStatus.QUEUED) }
         synchronized(lock) {
             entries[id] = Entry(id, body, priority, nextSeq++)
             Log.i(TAG, "job ${body.kind.name} queued (${priority.name})")
@@ -226,7 +220,7 @@ class JobRegistry(
     }
 
     /** Changes the priority of [jobId]. Unknown ids are ignored. */
-    fun setPriority(jobId: String, priority: JobPriorityMsg) {
+    fun setPriority(jobId: String, priority: JobPriority) {
         synchronized(lock) {
             val entry = entries[jobId] ?: return
             if (entry.priority == priority) return
@@ -306,7 +300,7 @@ class JobRegistry(
     // ---- scheduling (under lock) ----
 
     private fun heldByExport(entry: Entry): Boolean =
-        activeExports.isNotEmpty() && (entry.priority == JobPriorityMsg.BACKGROUND || entry.body.pausedDuringExport)
+        activeExports.isNotEmpty() && (entry.priority == JobPriority.BACKGROUND || entry.body.pausedDuringExport)
 
     private fun pump() {
         // Exports stop running background and proxy jobs.
@@ -327,7 +321,7 @@ class JobRegistry(
                 continue
             }
             // Interactive jobs pre-empt the lowest running job of lower priority (one at a time).
-            if (next.priority == JobPriorityMsg.INTERACTIVE && running.none { it.control?.stopReason == JobStopReason.PREEMPT }) {
+            if (next.priority == JobPriority.INTERACTIVE && running.none { it.control?.stopReason == JobStopReason.PREEMPT }) {
                 val victim = running
                     .filter { rank(it.priority) > rank(next.priority) && it.control?.stopReason == null }
                     .maxWithOrNull(compareBy<Entry>({ rank(it.priority) }, { it.seq }))
@@ -344,7 +338,7 @@ class JobRegistry(
         val control = RegistryJobControl(entry.id) { fraction -> onProgress(entry, fraction) }
         entry.control = control
         entry.state = State.RUNNING
-        entry.body.proxyFingerprint?.let { ProxyRegistry.mark(it, ProxyStatusMsg.RUNNING) }
+        entry.body.proxyFingerprint?.let { ProxyRegistry.mark(it, ProxyStatus.RUNNING) }
         try {
             pool.execute {
                 Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
@@ -363,7 +357,7 @@ class JobRegistry(
         }
     }
 
-    private fun completed(entry: Entry, control: RegistryJobControl, outcome: Result<JobResultMsg>) {
+    private fun completed(entry: Entry, control: RegistryJobControl, outcome: Result<JobResult>) {
         var failure: EngineException? = null
         var cleanUp = false
         val result = outcome.getOrNull()
@@ -384,7 +378,7 @@ class JobRegistry(
                         entry.restarts++
                         entry.lastProgress = -1.0
                         cleanUp = true
-                        entry.body.proxyFingerprint?.let { ProxyRegistry.mark(it, ProxyStatusMsg.QUEUED) }
+                        entry.body.proxyFingerprint?.let { ProxyRegistry.mark(it, ProxyStatus.QUEUED) }
                         Log.i(TAG, "job ${entry.body.kind.name} paused (pre-empted)")
                     }
                     null -> {
@@ -423,7 +417,7 @@ class JobRegistry(
         ctx.events.progress(entry.id, value)
     }
 
-    private fun finishSuccess(entry: Entry, result: JobResultMsg) {
+    private fun finishSuccess(entry: Entry, result: JobResult) {
         entry.body.proxyFingerprint?.let { ProxyRegistry.mark(it, null) }
         Log.i(TAG, "job ${entry.body.kind.name} done")
         ctx.events.jobDone(entry.id, result)
@@ -432,7 +426,7 @@ class JobRegistry(
 
     private fun finishFailure(entry: Entry, failure: EngineException) {
         entry.body.proxyFingerprint?.let {
-            ProxyRegistry.mark(it, if (failure.code == EngineErrorCode.cancelled) null else ProxyStatusMsg.FAILED)
+            ProxyRegistry.mark(it, if (failure.code == EngineErrorCode.cancelled) null else ProxyStatus.FAILED)
         }
         Log.i(TAG, "job ${entry.body.kind.name} ended: ${failure.code.name}")
         ctx.events.jobFailed(entry.id, failure)
@@ -449,47 +443,47 @@ class JobRegistry(
 
     // ---- bodies ----
 
-    private fun defaultBody(request: JobRequestMsg): MediaJobBody = when (request.kind) {
-        JobKindMsg.WAVEFORM -> WaveformBody(ctx, request)
-        JobKindMsg.SPEECH_AUDIO -> SpeechAudioBody(ctx, request)
-        JobKindMsg.PROXY -> {
+    private fun defaultBody(request: JobRequest): MediaJobBody = when (request.kind) {
+        JobKind.WAVEFORM -> WaveformBody(ctx, request)
+        JobKind.SPEECH_AUDIO -> SpeechAudioBody(ctx, request)
+        JobKind.PROXY -> {
             if (request.media.isProxy) throw EngineErrors.invalidArgument("media", "a proxy cannot have a proxy")
             ProxyBody(ctx, request)
         }
-        JobKindMsg.FREEZE -> OutputBody(JobKindMsg.FREEZE, request) { control -> JobResultMsg(JobKindMsg.FREEZE, asset = ctx.freezeFrames.run(request, control)) }
-        JobKindMsg.REVERSE -> OutputBody(JobKindMsg.REVERSE, request) { control -> JobResultMsg(JobKindMsg.REVERSE, asset = ctx.reverse.run(request, control)) }
-        JobKindMsg.EXPORT -> throw EngineErrors.invalidArgument("kind", "exports start through ExportHostApi")
+        JobKind.FREEZE -> OutputBody(JobKind.FREEZE, request) { control -> JobResult(JobKind.FREEZE, asset = ctx.freezeFrames.run(request, control)) }
+        JobKind.REVERSE -> OutputBody(JobKind.REVERSE, request) { control -> JobResult(JobKind.REVERSE, asset = ctx.reverse.run(request, control)) }
+        JobKind.EXPORT -> throw EngineErrors.invalidArgument("kind", "exports start through ExportHostApi")
         // INT-06 (D-45): render previews start through preview/render/RenderPreviewJobService.
-        JobKindMsg.RENDER_PREVIEW -> throw EngineErrors.invalidArgument("kind", "render previews start through the render-preview service")
+        JobKind.RENDER_PREVIEW -> throw EngineErrors.invalidArgument("kind", "render previews start through the render-preview service")
     }
 
     /** Waveform peaks (AND-04 WaveformService, cached in waves/). Restarts after a pre-emption. */
-    private class WaveformBody(private val ctx: EngineContext, private val request: JobRequestMsg) : MediaJobBody {
-        override val kind = JobKindMsg.WAVEFORM
+    private class WaveformBody(private val ctx: EngineContext, private val request: JobRequest) : MediaJobBody {
+        override val kind = JobKind.WAVEFORM
         override val exclusiveKey = "waveform-${request.media.fingerprint}-${request.audioStream ?: 0L}"
-        override fun run(control: RegistryJobControl) = JobResultMsg(kind, peaks = ctx.waveforms.peaks(request, control))
+        override fun run(control: RegistryJobControl) = JobResult(kind, peaks = ctx.waveforms.peaks(request, control))
     }
 
     /** 16 kHz speech audio (AND-04 SpeechAudioExtractor, which deletes its own `.part`). */
-    private class SpeechAudioBody(private val ctx: EngineContext, private val request: JobRequestMsg) : MediaJobBody {
-        override val kind = JobKindMsg.SPEECH_AUDIO
-        override fun run(control: RegistryJobControl) = JobResultMsg(kind, speech = ctx.speechAudio.extract(request, control))
+    private class SpeechAudioBody(private val ctx: EngineContext, private val request: JobRequest) : MediaJobBody {
+        override val kind = JobKind.SPEECH_AUDIO
+        override fun run(control: RegistryJobControl) = JobResult(kind, speech = ctx.speechAudio.extract(request, control))
         override fun cleanUp() {
             request.outputPath?.let { Paths.normalize(it) }?.let { File(it.path + PART_SUFFIX).delete() }
         }
     }
 
     /** 540p proxy (AND-05 ProxyJob). One per media at a time; stopped while exporting. */
-    private class ProxyBody(private val ctx: EngineContext, private val request: JobRequestMsg) : MediaJobBody {
-        override val kind = JobKindMsg.PROXY
+    private class ProxyBody(private val ctx: EngineContext, private val request: JobRequest) : MediaJobBody {
+        override val kind = JobKind.PROXY
         override val exclusiveKey = "proxy-${request.media.fingerprint}"
         override val proxyFingerprint: String = request.media.fingerprint
         override val pausedDuringExport = true
         @Volatile private var jobId: String? = null
 
-        override fun run(control: RegistryJobControl): JobResultMsg {
+        override fun run(control: RegistryJobControl): JobResult {
             jobId = control.jobId
-            return JobResultMsg(kind, asset = ctx.proxyJob.run(request, control))
+            return JobResult(kind, asset = ctx.proxyJob.run(request, control))
         }
 
         override fun cleanUp() {
@@ -500,9 +494,9 @@ class JobRegistry(
 
     /** Freeze frames and reverse renditions: the `<outputPath>.part` convention. */
     private class OutputBody(
-        override val kind: JobKindMsg,
-        private val request: JobRequestMsg,
-        private val body: (RegistryJobControl) -> JobResultMsg,
+        override val kind: JobKind,
+        private val request: JobRequest,
+        private val body: (RegistryJobControl) -> JobResult,
     ) : MediaJobBody {
         override fun run(control: RegistryJobControl) = body(control)
         override fun cleanUp() {
@@ -520,16 +514,16 @@ class JobRegistry(
         const val PART_SUFFIX = ".part"
 
         /** Jobs at a time per tier: 1 on minimal and low, 2 otherwise. */
-        fun concurrencyFor(tier: DeviceTierMsg): Int = when (tier) {
-            DeviceTierMsg.MINIMAL, DeviceTierMsg.LOW -> 1
-            DeviceTierMsg.MID, DeviceTierMsg.HIGH -> 2
+        fun concurrencyFor(tier: DeviceTier): Int = when (tier) {
+            DeviceTier.MINIMAL, DeviceTier.LOW -> 1
+            DeviceTier.MID, DeviceTier.HIGH -> 2
         }
 
         /** Scheduling rank: lower runs first. */
-        fun rank(priority: JobPriorityMsg): Int = when (priority) {
-            JobPriorityMsg.INTERACTIVE -> 0
-            JobPriorityMsg.NORMAL -> 1
-            JobPriorityMsg.BACKGROUND -> 2
+        fun rank(priority: JobPriority): Int = when (priority) {
+            JobPriority.INTERACTIVE -> 0
+            JobPriority.NORMAL -> 1
+            JobPriority.BACKGROUND -> 2
         }
 
         private const val TAG = EngineContext.TAG

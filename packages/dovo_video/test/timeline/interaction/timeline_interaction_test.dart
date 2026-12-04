@@ -1,4 +1,4 @@
-// The interaction slot driven by real gestures over the timeline (FakeEditorEngine): every drag's
+// The interaction slot driven by real gestures over the timeline (FakeRenderEngine): every drag's
 // ghost is the dryRun placement of the command the drop commits, each gesture is one history
 // entry, and trims, ripple offsets, cue edges, fades, keyframes and markers go through the
 // commands of ux.md §8.9. A refused drop changes nothing and says why.

@@ -1,11 +1,11 @@
 // Manual checklist helper: a cross-app drag from Files on a
 // tablet. Not part of a normal connected run: it is skipped unless `-e dovoManualDrop true` is
-// passed. It shows a FlutterView in androidx.test's EmptyActivity with the drop target enabled
-// through the plugin's ActivityHost, then waits up to `dovoManualDropSeconds` (default 120)
+// passed. It shows a host view (standing in for the plugin's FlutterView) in androidx.test's
+// EmptyActivity with the drop target enabled through the ActivityHost, then waits up to `dovoManualDropSeconds` (default 120)
 // for a person (or `adb shell input draganddrop`) to drag a file from the Files app onto it, with
 // both apps in split screen (Overview > Split). Entering split screen resizes and recreates the
 // activity; like the plugin (onReattachedToActivityForConfigChanges), the test then rebuilds the
-// FlutterView and re-attaches the host, and DropTarget moves its listener to the new view on resume.
+// host view and re-attaches the activity, and DropTarget moves its listener to the new view on resume.
 // It logs only counts, extensions and the logical position under DovoDropManual, and asserts
 // that the dropped items were copied into work/drops/ (a cross-app content:// URI is readable only
 // while the drag permissions are held).
@@ -23,12 +23,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.vecvel.dovo.engine.render.core.EngineContext
 import com.vecvel.dovo.engine.render.core.EngineThreads
+import com.vecvel.dovo.engine.render.core.HostViewProvider
 import com.vecvel.dovo.engine.render.core.Paths
-import com.vecvel.dovo.render.pigeon.DropMsg
+import com.vecvel.dovo.engine.render.core.MediaDrop
 import com.vecvel.dovo.engine.render.platform.DropTarget
-import io.flutter.embedding.android.FlutterView
-import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
-import io.flutter.plugin.common.PluginRegistry
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -53,20 +51,24 @@ class CrossAppDropManualTest {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val target = DropTarget(ctx)
         val latch = CountDownLatch(1)
-        var dropped: DropMsg? = null
+        var dropped: MediaDrop? = null
         target.onDropHandled = {
             dropped = it
             if (it != null) latch.countDown()
         }
         var current: Activity? = null
+        var hostView: FrameLayout? = null
+        ctx.activityHost.hostViews = HostViewProvider { if (it === current) hostView else null }
         fun install(activity: Activity) {
             if (current === activity) return
             current = activity
+            val view = FrameLayout(activity)
             activity.findViewById<ViewGroup>(android.R.id.content).addView(
-                FlutterView(activity),
+                view,
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
             )
-            ctx.activityHost.attach(Binding(activity))
+            hostView = view
+            ctx.activityHost.attach(activity)
         }
         val recreation = object : Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
@@ -107,23 +109,6 @@ class CrossAppDropManualTest {
             }
             ctx.threads.shutdown()
         }
-    }
-
-    private class Binding(private val activity: Activity) : ActivityPluginBinding {
-        override fun getActivity() = activity
-        override fun getLifecycle(): Any = Any()
-        override fun addRequestPermissionsResultListener(listener: PluginRegistry.RequestPermissionsResultListener) = Unit
-        override fun removeRequestPermissionsResultListener(listener: PluginRegistry.RequestPermissionsResultListener) = Unit
-        override fun addActivityResultListener(listener: PluginRegistry.ActivityResultListener) = Unit
-        override fun removeActivityResultListener(listener: PluginRegistry.ActivityResultListener) = Unit
-        override fun addOnNewIntentListener(listener: PluginRegistry.NewIntentListener) = Unit
-        override fun removeOnNewIntentListener(listener: PluginRegistry.NewIntentListener) = Unit
-        override fun addOnUserLeaveHintListener(listener: PluginRegistry.UserLeaveHintListener) = Unit
-        override fun removeOnUserLeaveHintListener(listener: PluginRegistry.UserLeaveHintListener) = Unit
-        override fun addOnWindowFocusChangedListener(listener: PluginRegistry.WindowFocusChangedListener) = Unit
-        override fun removeOnWindowFocusChangedListener(listener: PluginRegistry.WindowFocusChangedListener) = Unit
-        override fun addOnSaveStateListener(listener: ActivityPluginBinding.OnSaveInstanceStateListener) = Unit
-        override fun removeOnSaveStateListener(listener: ActivityPluginBinding.OnSaveInstanceStateListener) = Unit
     }
 
     companion object {

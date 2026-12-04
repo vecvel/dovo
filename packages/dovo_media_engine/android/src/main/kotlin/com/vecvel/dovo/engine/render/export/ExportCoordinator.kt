@@ -97,16 +97,16 @@ import com.vecvel.dovo.engine.render.effects.LayerEffectChainFactory
 import com.vecvel.dovo.engine.render.media.DiskCache
 import com.vecvel.dovo.engine.render.media.SourceFrameStills
 import com.vecvel.dovo.engine.render.media.WorkExemptions
-import com.vecvel.dovo.render.pigeon.DetachedHandoffMsg
-import com.vecvel.dovo.render.pigeon.EncodeSettingsMsg
-import com.vecvel.dovo.render.pigeon.ExportJobRecordMsg
-import com.vecvel.dovo.render.pigeon.ExportPhaseMsg
-import com.vecvel.dovo.render.pigeon.ExportPreflightMsg
-import com.vecvel.dovo.render.pigeon.ExportProgressMsg
-import com.vecvel.dovo.render.pigeon.ExportResultMsg
-import com.vecvel.dovo.render.pigeon.ExportWarningMsg
-import com.vecvel.dovo.render.pigeon.JobKindMsg
-import com.vecvel.dovo.render.pigeon.JobResultMsg
+import com.vecvel.dovo.engine.render.core.DetachedHandoff
+import com.vecvel.dovo.engine.render.core.EncodeSettings
+import com.vecvel.dovo.engine.render.core.ExportJobRecord
+import com.vecvel.dovo.engine.render.core.ExportPhase
+import com.vecvel.dovo.engine.render.core.ExportPreflight
+import com.vecvel.dovo.engine.render.core.ExportProgress
+import com.vecvel.dovo.engine.render.core.ExportResult
+import com.vecvel.dovo.engine.render.core.ExportWarning
+import com.vecvel.dovo.engine.render.core.JobKind
+import com.vecvel.dovo.engine.render.core.JobResult
 import com.vecvel.dovo.engine.render.plan.FrameGrid
 import com.vecvel.dovo.engine.render.plan.ParamSnapshot
 import com.vecvel.dovo.engine.render.plan.PlanDecoding
@@ -144,7 +144,7 @@ interface ExportPassListener {
     fun onProgress(fraction: Double)
 
     /** A progress warning (ExportWarnings codes). */
-    fun onWarning(warning: ExportWarningMsg)
+    fun onWarning(warning: ExportWarning)
 
     /** The output file is complete; [videoEncoderName] is ExportResult.videoEncoderName of the final pass. */
     fun onCompleted(videoEncoderName: String?)
@@ -298,8 +298,8 @@ data class ExportJobInfo(
     /** The notification title from Dart (user content: never log it). */
     val title: String,
     val outputPath: String,
-    val settings: EncodeSettingsMsg,
-    val whenDetached: DetachedHandoffMsg,
+    val settings: EncodeSettings,
+    val whenDetached: DetachedHandoff,
 )
 
 /** How a job ended. */
@@ -309,7 +309,7 @@ enum class ExportOutcome { COMPLETED, COMPLETED_WHILE_DETACHED, FAILED, CANCELLE
 interface ExportJobListener {
     fun onJobStarted(job: ExportJobInfo) {}
 
-    fun onJobProgress(jobId: String, progress: ExportProgressMsg) {}
+    fun onJobProgress(jobId: String, progress: ExportProgress) {}
 
     fun onJobEnded(jobId: String, outcome: ExportOutcome) {}
 }
@@ -317,7 +317,7 @@ interface ExportJobListener {
 /** A job that completed with no Dart listener attached (D-39). */
 class DetachedCompletion(
     val job: ExportJobInfo,
-    val result: ExportResultMsg,
+    val result: ExportResult,
     val output: File,
     val store: ActiveExportStore,
     val paths: Paths,
@@ -531,13 +531,13 @@ class ExportCoordinator(private val ctx: EngineContext) {
     // ---- glue API ----
 
     /** Checks [plan] (UTF-8 JSON) against [settings] (file header). Never refuses for layer counts. */
-    fun preflight(plan: ByteArray, settings: EncodeSettingsMsg, done: Completion<ExportPreflightMsg>) {
+    fun preflight(plan: ByteArray, settings: EncodeSettings, done: Completion<ExportPreflight>) {
         try {
             val s = try {
                 EncoderSettings.from(settings)
             } catch (e: EngineException) {
                 if (e.code != EngineErrorCode.notSupportedOnDevice) throw e
-                return done.succeed(ExportPreflightMsg(ok = false, maxHeightForPlan = null, warnings = listOf(ExportWarningMsg(CONTAINER_UNAVAILABLE, "MOV is not written on Android"))))
+                return done.succeed(ExportPreflight(ok = false, maxHeightForPlan = null, warnings = listOf(ExportWarning(CONTAINER_UNAVAILABLE, "MOV is not written on Android"))))
             }
             val p = planDecoder(plan)
             checkPlan(p, s)
@@ -548,7 +548,7 @@ class ExportCoordinator(private val ctx: EngineContext) {
             }
             val maxShort = selector.maxShortSide(s, choice.codec)
             done.succeed(
-                ExportPreflightMsg(
+                ExportPreflight(
                     ok = choice.available && choice.sizeSupported,
                     maxHeightForPlan = maxShort?.toLong(),
                     warnings = warnings,
@@ -562,10 +562,10 @@ class ExportCoordinator(private val ctx: EngineContext) {
     /** Starts an export to [outputPath] (inside the engine roots); completes with the job id. */
     fun start(
         plan: ByteArray,
-        settings: EncodeSettingsMsg,
+        settings: EncodeSettings,
         outputPath: String,
         title: String,
-        whenDetached: DetachedHandoffMsg,
+        whenDetached: DetachedHandoff,
         done: Completion<String>,
     ) {
         val running = try {
@@ -595,10 +595,10 @@ class ExportCoordinator(private val ctx: EngineContext) {
     }
 
     /** Running jobs plus one-shot records until consumed (D-22, D-39). */
-    fun activeJobs(done: Completion<List<ExportJobRecordMsg>>) {
+    fun activeJobs(done: Completion<List<ExportJobRecord>>) {
         try {
             val paths = ctx.pathsOrNull ?: return done.succeed(emptyList())
-            done.succeed(ActiveExportStore.of(paths).recordMsgs())
+            done.succeed(ActiveExportStore.of(paths).jobRecords())
         } catch (t: Throwable) {
             done.fail(EngineErrors.from(t))
         }
@@ -638,8 +638,8 @@ class ExportCoordinator(private val ctx: EngineContext) {
 
     private class Running(val info: ExportJobInfo, val job: ExportJob, val store: ActiveExportStore, val paths: Paths, val multiPassRoute: Boolean) {
         var handle: Cancellable? = null
-        var warnings: List<ExportWarningMsg> = emptyList()
-        var phase: ExportPhaseMsg = ExportPhaseMsg.PREPARING
+        var warnings: List<ExportWarning> = emptyList()
+        var phase: ExportPhase = ExportPhase.PREPARING
         var fraction: Double = 0.0
         var ended = false
     }
@@ -660,7 +660,7 @@ class ExportCoordinator(private val ctx: EngineContext) {
         }
     }
 
-    private fun prepare(planBytes: ByteArray, msg: EncodeSettingsMsg, outputPath: String, title: String, whenDetached: DetachedHandoffMsg): Running {
+    private fun prepare(planBytes: ByteArray, msg: EncodeSettings, outputPath: String, title: String, whenDetached: DetachedHandoff): Running {
         val paths = ctx.requirePaths()
         val output = paths.requireWritable(outputPath, "outputPath")
         val requested = EncoderSettings.from(msg)
@@ -752,12 +752,12 @@ class ExportCoordinator(private val ctx: EngineContext) {
     private fun laneListener(r: Running): ExportPassListener = object : ExportPassListener {
         override fun onProgress(fraction: Double) = onLane {
             if (r.ended) return@onLane
-            r.phase = ExportPhaseMsg.RENDERING
+            r.phase = ExportPhase.RENDERING
             r.fraction = fraction.coerceIn(0.0, 1.0)
             emitProgress(r)
         }
 
-        override fun onWarning(warning: ExportWarningMsg) = onLane {
+        override fun onWarning(warning: ExportWarning) = onLane {
             if (r.ended) return@onLane
             r.warnings = ExportWarnings.plus(r.warnings, warning)
             emitProgress(r)
@@ -770,9 +770,9 @@ class ExportCoordinator(private val ctx: EngineContext) {
         }
     }
 
-    private fun progressMsg(r: Running): ExportProgressMsg {
+    private fun progressMsg(r: Running): ExportProgress {
         val total = r.job.framesTotal
-        return ExportProgressMsg(
+        return ExportProgress(
             phase = r.phase,
             fraction = r.fraction,
             framesDone = Math.round(r.fraction * total),
@@ -804,14 +804,14 @@ class ExportCoordinator(private val ctx: EngineContext) {
         val name = encoderName ?: r.job.choice.encoder?.name.orEmpty()
         val hardware = selector.isHardware(name)
         if (!hardware && name.isNotEmpty()) r.warnings = ExportWarnings.plus(r.warnings, ExportWarnings.softwareEncoder(name))
-        val result = ExportResultMsg(
+        val result = ExportResult(
             path = output.absolutePath,
             bytes = output.length(),
             durationUs = r.job.plan.durUs,
             videoEncoderName = name,
             hardwareEncoder = hardware,
         )
-        r.phase = ExportPhaseMsg.FINISHING
+        r.phase = ExportPhase.FINISHING
         r.fraction = 1.0
         emitProgress(r)
         r.ended = true
@@ -829,7 +829,7 @@ class ExportCoordinator(private val ctx: EngineContext) {
         } else {
             r.store.finish(r.info.jobId)
         }
-        ctx.events.jobDone(r.info.jobId, JobResultMsg(kind = JobKindMsg.EXPORT, exportResult = result))
+        ctx.events.jobDone(r.info.jobId, JobResult(kind = JobKind.EXPORT, exportResult = result))
         environment.exportEnded(r.info.jobId, output)
         val outcome = if (detached) ExportOutcome.COMPLETED_WHILE_DETACHED else ExportOutcome.COMPLETED
         for (l in listeners) guardedListener { l.onJobEnded(r.info.jobId, outcome) }

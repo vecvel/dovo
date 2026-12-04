@@ -1,4 +1,4 @@
-// RenderPreviewController against API-01's FakeEditorEngine and CORE-37's real cache index on an
+// RenderPreviewController against API-01's FakeRenderEngine and CORE-37's real cache index on an
 // in-memory file system:
 //
 // * an edit inside a rendered range removes it from setRenderedRanges before the new plan plays
@@ -37,10 +37,10 @@ final class _None implements RenderCacheLookup {
 }
 
 /// Runs [body] in fake time with a fresh engine, store and session on [plan].
-void _run(void Function(FakeAsync async, FakeEditorEngine engine, MemoryRenderStore store, FakePreviewSession session) body,
+void _run(void Function(FakeAsync async, FakeRenderEngine engine, MemoryRenderStore store, FakePreviewSession session) body,
     {RenderPlan? plan}) {
   fakeAsync((async) {
-    final engine = FakeEditorEngine();
+    final engine = FakeRenderEngine();
     final store = MemoryRenderStore();
     late FakePreviewSession session;
     unawaited(openSession(engine, plan ?? basePlan()).then((s) => session = s));
@@ -278,7 +278,7 @@ void main() {
   });
 
   group('jobs cancel', () {
-    void startHeld(FakeAsync async, FakeEditorEngine engine, RenderPreviewController c, {TimeRange? span}) {
+    void startHeld(FakeAsync async, FakeRenderEngine engine, RenderPreviewController c, {TimeRange? span}) {
       engine.jobs.holdRenders = true;
       unawaited(c.planChanged(basePlan()));
       async.flushMicrotasks();
@@ -287,7 +287,7 @@ void main() {
       expect(c.value.active, isNotNull);
     }
 
-    FakeMediaJob<Object?> lastJob(FakeEditorEngine engine) => engine.jobs.created.last;
+    FakeMediaJob<Object?> lastJob(FakeRenderEngine engine) => engine.jobs.created.last;
 
     test('on playback start (a manual render resumes after)', () {
       _run((async, engine, store, session) {
