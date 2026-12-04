@@ -87,6 +87,8 @@ pub(crate) struct Dib<'a> {
     fields: [Field; 4],
     /// The pixel data, to the end of the file.
     pixels: &'a [u8],
+    /// Where the pixel data starts in the bytes parsed.
+    start: usize,
 }
 
 fn le16(d: &[u8], at: usize) -> u16 {
@@ -259,7 +261,7 @@ impl<'a> Dib<'a> {
         if info.width > i32::MAX as u32 || info.height > i32::MAX as u32 {
             return Err(Error::Invalid("BMP size"));
         }
-        Ok(Dib { info, palette, fields, pixels: &d[start..] })
+        Ok(Dib { info, palette, fields, pixels: &d[start..], start })
     }
 
     fn width(&self) -> usize {
@@ -268,6 +270,16 @@ impl<'a> Dib<'a> {
 
     fn height(&self) -> usize {
         self.info.height as usize
+    }
+
+    /// Where the pixel data starts in the bytes parsed.
+    pub fn pixel_offset(&self) -> usize {
+        self.start
+    }
+
+    /// Bytes of a stored row.
+    pub fn data_stride(&self) -> usize {
+        self.stride()
     }
 
     /// Bytes of a stored row.

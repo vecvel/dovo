@@ -27,6 +27,8 @@ codec. This is its own cargo workspace: the core's stable `cargo build` /
 - `image_bmp`: each input is a file, read whole and in bands (the same limits); small undamaged
   pictures are written back at the depth the input's last byte picks and must read back with the
   same pixels.
+- `image_ico`: each input is a file; every entry (up to 16) is read as RGBA; small undamaged ones
+  are written back (DIB or PNG entries, the input's length picks) and must read back the same.
 - `image_metadata`: the first byte picks EXIF, XMP, ICC or all three; stripping the location must
   leave no GPS directory and keep the orientation, and setting the orientation must stick.
 - `compress_inflate`: the first byte picks the framing (raw or zlib) and an output limit; the

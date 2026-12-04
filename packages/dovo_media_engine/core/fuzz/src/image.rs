@@ -7,6 +7,8 @@
 //! - `image_bmp`: each input is a file, read whole and in bands (the bands of an undamaged file
 //!   are the whole picture's rows); small undamaged pictures are written back (the depth the input
 //!   picks) and must read back with the same pixels.
+//! - `image_ico`: each input is a file; every entry of the directory (up to 16) is read; small
+//!   undamaged ones are written back as an icon (DIB and PNG entries) and must read back the same.
 //! - `image_metadata`: the first byte picks EXIF, XMP or ICC; the rest is the block. Stripping the
 //!   location must leave none and keep the orientation.
 //! - `compress_inflate`: the first byte picks the framing and the output limit; the rest is the
@@ -17,7 +19,7 @@
 use dovo_base::compress::deflate::{self, Deflater};
 use dovo_base::compress::inflate::{self, Framing, Inflater};
 use dovo_base::pixels::{Layout, Limits, Picture, PictureRef};
-use dovo_image::formats::{Band, Decoded, Error, Flow, bmp, detect, gif, jpeg, png};
+use dovo_image::formats::{Band, Decoded, Error, Flow, bmp, detect, gif, ico, jpeg, png};
 use dovo_image::metadata::{Keep, Metadata, Orientation, exif, icc, xmp};
 
 /// The image targets.
@@ -27,6 +29,7 @@ pub const IMAGE_TARGETS: &[&str] = &[
     "image_gif",
     "image_jpeg",
     "image_bmp",
+    "image_ico",
     "image_metadata",
     "compress_inflate",
     "compress_deflate",
@@ -50,6 +53,7 @@ pub fn fuzz_image(name: &str, data: &[u8]) {
         "image_gif" => fuzz_gif(data),
         "image_jpeg" => fuzz_jpeg(data),
         "image_bmp" => fuzz_bmp(data),
+        "image_ico" => fuzz_ico(data),
         "image_metadata" => fuzz_metadata(data),
         "compress_inflate" => fuzz_inflate(data),
         "compress_deflate" => fuzz_deflate(data),
@@ -160,6 +164,34 @@ fn fuzz_bmp(data: &[u8]) {
         assert!(q.iter().zip(&r).all(|(a, b)| a[..3] == b[..3]), "BMP round trip (colour)");
     } else {
         assert_eq!(q, r, "BMP round trip");
+    }
+}
+
+fn fuzz_ico(data: &[u8]) {
+    let Ok(info) = ico::info(data) else { return };
+    let mut pictures = Vec::new();
+    for i in 0..info.entries.len().min(16) {
+        if let Ok(d) = ico::read_entry(data, i, &LIMITS) {
+            check_decoded(&d);
+            let p = d.picture;
+            assert_eq!(p.format.layout, Layout::Rgba, "icon entries are RGBA");
+            if d.damage.is_none() && p.width <= 256 && p.height <= 256 && pictures.len() < 3 {
+                pictures.push(p);
+            }
+        }
+    }
+    let _ = ico::read(data, &LIMITS);
+    if pictures.is_empty() {
+        return;
+    }
+    let images: Vec<ico::Image> = pictures.iter().map(|p| ico::Image { picture: p.view(), hotspot: (1, 2) }).collect();
+    let options = ico::Options { cursor: info.cursor, all_png: data.len() % 2 == 1 };
+    let file = ico::write(&images, &options).expect("entries up to 256 pixels write");
+    for (i, p) in pictures.iter().enumerate() {
+        let back = ico::read_entry(&file, i, &LIMITS).expect("our own file reads back");
+        assert!(back.damage.is_none(), "our own file reads back undamaged");
+        let (a, b) = (rgba(&p.view()), rgba(&back.picture.view()));
+        assert!(a.iter().zip(&b).all(|(x, y)| x == y || (x[3] == 0 && y[3] == 0)), "icon round trip");
     }
 }
 
@@ -358,6 +390,7 @@ mod tests {
                     "image_gif" => super::gif::read(&data, &limits),
                     "image_jpeg" => super::jpeg::read(&data, &limits),
                     "image_bmp" => super::bmp::read(&data, &limits),
+                    "image_ico" => super::ico::read(&data, &limits),
                     _ => continue,
                 };
                 assert!(read.is_ok_and(|d| d.damage.is_none()), "{name} seed damaged");

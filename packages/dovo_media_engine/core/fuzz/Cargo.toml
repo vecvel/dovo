@@ -253,6 +253,14 @@ doc = false
 bench = false
 
 [[bin]]
+name = "image_ico"
+path = "fuzz_targets/image_ico.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "image_jpeg"
 path = "fuzz_targets/image_jpeg.rs"
 required-features = ["libfuzzer-sys"]

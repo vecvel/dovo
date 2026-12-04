@@ -23,7 +23,7 @@ use dovo_core_fuzz::{
     encode_packet, open_reader, takes_ext, variant_of,
 };
 use dovo_image::formats::detect::{self, ImageFormat};
-use dovo_image::formats::{bmp, jpeg, png};
+use dovo_image::formats::{bmp, ico, jpeg, png};
 use dovo_image::metadata::{Metadata, Orientation, exif};
 
 /// Reader seeds: whole files up to this size, the head of larger ones.
@@ -166,6 +166,10 @@ impl Seeds {
             }
             Some(ImageFormat::Gif) => {
                 self.write("image_gif", head);
+                None
+            }
+            Some(ImageFormat::Ico) => {
+                self.write("image_ico", head);
                 None
             }
             Some(ImageFormat::Bmp) => {
@@ -365,6 +369,12 @@ fn synth_images(out: &mut Seeds) {
     }
     let two = Picture::from_u8(6, 3, Format::new(Layout::Gray, 8), [0, 255].repeat(9)).expect("a picture");
     out.add_image(&bmp::write(&two.view(), &Metadata::default(), &bmp::Options::default()).expect("bmp"));
+    // Icons and cursors: DIB and PNG entries.
+    let icons = [picture(Layout::Rgba, 8, 16, 16), picture(Layout::Rgba, 8, 7, 5), picture(Layout::Rgba, 8, 32, 32)];
+    let images: Vec<ico::Image> = icons.iter().map(|p| ico::Image { picture: p.view(), hotspot: (3, 4) }).collect();
+    for (cursor, all_png) in [(false, false), (true, false), (false, true)] {
+        out.add_image(&ico::write(&images, &ico::Options { cursor, all_png }).expect("ico"));
+    }
     let palette = [[0u8, 0, 255, 0], [0, 255, 0, 0], [255, 0, 0, 0], [9, 9, 9, 0]].concat();
     // RLE8 and RLE4 with runs, literals, a delta and early ends of line; then bit fields.
     let rle8 = [3, 1, 0, 3, 2, 0, 1, 0, 0, 2, 1, 1, 0, 0, 2, 3, 0, 1];

@@ -13,6 +13,7 @@ use crate::metadata::Metadata;
 pub mod bmp;
 pub mod detect;
 pub mod gif;
+pub mod ico;
 pub mod jpeg;
 pub mod png;
 
@@ -70,6 +71,7 @@ pub fn read(data: &[u8], limits: &Limits) -> Result<Decoded, Error> {
         Some(ImageFormat::Png | ImageFormat::Apng) => png::read(data, limits),
         Some(ImageFormat::Gif) => gif::read(data, limits),
         Some(ImageFormat::Bmp) => bmp::read(data, limits),
+        Some(ImageFormat::Ico) => ico::read(data, limits),
         Some(_) => Err(Error::Unsupported("format")),
         None => Err(Error::Invalid("not a picture file")),
     }

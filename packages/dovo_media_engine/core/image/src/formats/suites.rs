@@ -151,3 +151,47 @@ fn conformance_bmp_generated() {
     eprintln!("BMP generated: {n} match the second reference");
     assert!(failures.is_empty(), "{} failures: {failures:#?}", failures.len());
 }
+
+#[test]
+#[ignore]
+fn conformance_ico() {
+    use crate::formats::ico;
+    let env = env();
+    let dir = env.suites.join("ico-gen");
+    let (mut n, mut failures) = (0, Vec::new());
+    for path in crate::conformance::files(&dir, &["ico", "cur"]) {
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        let data = std::fs::read(&path).unwrap();
+        let info = match ico::info(&data) {
+            Ok(i) => i,
+            Err(e) => {
+                failures.push(format!("{name}: {e:?}"));
+                continue;
+            }
+        };
+        assert_eq!(info.cursor, name.ends_with(".cur"), "{name}");
+        for i in 0..info.entries.len() {
+            let ours = match ico::read_entry(&data, i, &Limits::DEFAULT) {
+                Ok(d) if d.damage.is_none() => rgba8_of(&d.picture.view()),
+                other => {
+                    failures.push(format!("{name} entry {i}: {:?}", other.map(|d| d.damage)));
+                    continue;
+                }
+            };
+            let mut want = png_rgba(&dir.join("ref").join(format!("{name}-{i}.png")));
+            if name.contains("zeroalpha") {
+                // Every alpha byte is 0: Windows then takes transparency from the AND mask (292
+                // of its 1024 bits set here); the reference rendering shows the whole entry
+                // transparent, so only the colour is taken from it.
+                assert_eq!(ours.2.iter().filter(|p| p[3] == 255).count(), 1024 - 292, "{name}: mask");
+                want.2.iter_mut().zip(&ours.2).for_each(|(w, o)| w[3] = o[3]);
+            }
+            match max_difference(&ours, &want) {
+                Some(0) => n += 1,
+                d => failures.push(format!("{name} entry {i}: difference {d:?}")),
+            }
+        }
+    }
+    eprintln!("ICO/CUR: {n} entries identical to the reference renderings");
+    assert!(failures.is_empty(), "{} failures: {failures:#?}", failures.len());
+}
