@@ -29,7 +29,7 @@ fi
 DOVO_KERNEL_CFLAGS="$DOVO_HARNESS_CFLAGS" CARGO_TARGET_DIR="$target" \
   "${CARGO:-$HOME/.cargo/bin/cargo}" build --quiet --profile "$profile" --locked --manifest-path "$core/Cargo.toml"
 bridge="$out.bridge.h"
-printf '#include "%s"\n#include "%s"\n' "$kernels/dovo_simd.h" "$core/include/dovo_core.h" > "$bridge"
+printf '#include "%s"\n#include "%s"\n' "$kernels/base/dovo_simd.h" "$core/include/dovo_core.h" > "$bridge"
 sources=$(find "$src" -path "$src/Render" -prune -o -name "*.swift" -print0 | xargs -0 grep -L "^import UIKit\|^import AVKit\|^import Flutter" | grep -v "/NativeSubtitles.swift$" | grep -v "/NativeAirPlayCast.swift$")
 # shellcheck disable=SC2086
 xcrun swiftc -O -enforce-exclusivity=unchecked $DOVO_HARNESS_FLAGS -I "$core/include" -import-objc-header "$bridge" -o "$out" \

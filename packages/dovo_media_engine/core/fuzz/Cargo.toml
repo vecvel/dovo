@@ -1,5 +1,5 @@
-# Fuzz targets for dovo_core's readers and decoders (cargo-fuzz, nightly). Its own workspace, so
-# the core's stable build and tests never see it. See README.md.
+# Fuzz targets for the core's readers, decoders and C kernels (cargo-fuzz, nightly). Its own
+# workspace, so the core's stable build and tests never see it. See README.md.
 [package]
 name = "dovo_core_fuzz"
 version = "0.0.0"
@@ -13,7 +13,8 @@ cargo-fuzz = true
 members = ["."]
 
 [dependencies]
-dovo_core = { path = "../dovo_core" }
+dovo_av = { path = "../av" }
+dovo_base = { path = "../base" }
 libfuzzer-sys = { version = "0.4", optional = true }
 
 [features]

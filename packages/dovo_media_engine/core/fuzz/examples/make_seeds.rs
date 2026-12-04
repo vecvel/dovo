@@ -13,7 +13,7 @@ use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
-use dovo_core::media::{Packet, Track};
+use dovo_av::types::{Packet, Track};
 use dovo_core_fuzz::{
     DECODER_TARGETS, ELEMENTARY_EXTS, OP_DTS, OP_KEYFRAME, READER_TARGETS, encode_header, encode_packet,
     open_reader, takes_ext, variant_of,
@@ -247,7 +247,7 @@ fn synth(out: &mut Seeds) {
     ];
     for (target, codec_id, mut track, packet) in configs {
         track.codec_id = codec_id.to_string();
-        track.kind = dovo_core::media::TrackKind::Audio;
+        track.kind = dovo_av::types::TrackKind::Audio;
         let packets: Vec<Packet> = (0..6)
             .map(|i| {
                 let mut data = noise(packet, i + 10);

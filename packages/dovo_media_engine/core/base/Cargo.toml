@@ -1,0 +1,10 @@
+[package]
+name = "dovo_base"
+version = "1.2.0"
+edition = "2024"
+publish = false
+description = "Dovo media engine core, shared parts: byte sources, bit readers, inflate, the fault guard, threads, channel layouts."
+license = "LicenseRef-Proprietary"
+
+[build-dependencies]
+cc = "1"

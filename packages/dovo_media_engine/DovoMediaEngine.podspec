@@ -30,8 +30,11 @@ Pod::Spec.new do |s|
   s.license          = { :type => 'Proprietary', :text => 'Copyright Vecvel' }
   s.author           = { 'Vecvel' => 'support@vecvel.com' }
   s.source           = { :path => '.' }
-  s.source_files     = 'apple/**/*.swift', 'kernels/*.h', 'core/include/*.h'
-  s.public_header_files = 'kernels/*.h', 'core/include/*.h'
+  # The kernels' headers one by one (the umbrella header imports each): kernels/base/dovo_simd.h,
+  # which gathers them for the SwiftPM module and the harness, includes them from ../av, a path the
+  # pod's flattened headers don't keep.
+  s.source_files     = 'apple/**/*.swift', 'kernels/av/*.h', 'kernels/base/dovo_crc32.h', 'core/include/*.h'
+  s.public_header_files = 'kernels/av/*.h', 'kernels/base/dovo_crc32.h', 'core/include/*.h'
   s.platform         = :ios, '15.0'
   s.swift_version    = '5.0'
   # Linked statically into the app with the player (one binary, dead-stripped across both): two
