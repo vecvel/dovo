@@ -3,6 +3,7 @@
 
 unsafe extern "C" {
     fn dovo_img_jpeg_idct(coef: *const i16, quant: *const i16, qmax: i32, out: *mut u8, stride: isize) -> i32;
+    fn dovo_img_jpeg_idct4(coef: *const i16, quant: *const i16, out: *mut u8, stride: isize) -> i32;
     fn dovo_img_jpeg_fdct(samples: *const u8, stride: isize, out: *mut i32);
     fn dovo_img_jpeg_quantise(coef: *const i32, half: *const u16, recip: *const u16, shift: *const u16, out: *mut i16);
     fn dovo_img_jpeg_nonzero(blk: *const i16) -> u64;
@@ -20,6 +21,15 @@ pub fn jpeg_idct(coef: &[i16; 64], quant: &[i16; 64], qmax: i32, out: &mut [u8],
     debug_assert_eq!(qmax, quant.iter().map(|&q| (q as i32).abs()).max().unwrap_or(0));
     // SAFETY: both arrays are 64 entries and `out` holds the 8 rows the kernel writes.
     unsafe { dovo_img_jpeg_idct(coef.as_ptr(), quant.as_ptr(), qmax, out.as_mut_ptr(), stride as isize) != 0 }
+}
+
+/// The reduced inverse DCT for half-size output: 4 rows of 4 samples into `out`, `stride` apart;
+/// false (nothing written) when the values are out of the kernel's range.
+#[inline]
+pub fn jpeg_idct4(coef: &[i16; 64], quant: &[i16; 64], out: &mut [u8], stride: usize) -> bool {
+    assert!(stride >= 4 && out.len() >= 3 * stride + 4, "4 rows of 4");
+    // SAFETY: both arrays are 64 entries and `out` holds the 4 rows the kernel writes.
+    unsafe { dovo_img_jpeg_idct4(coef.as_ptr(), quant.as_ptr(), out.as_mut_ptr(), stride as isize) != 0 }
 }
 
 /// The forward DCT of 8 rows of 8 samples at `samples`, `stride` apart, level-shifted, into
@@ -284,5 +294,38 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn idct4_twin() {
+        use crate::formats::jpeg::idct::{Multipliers, idct_scaled};
+        let mut rng = Rng(0x2545_F491_4F6C_DD1D);
+        let range = RangeLimit::<u8>::new();
+        let (mut done, mut declined) = (0, 0);
+        for round in 0..40_000 {
+            let (cmax, qmax, density) = match round % 4 {
+                0 => (60, 60, 8),
+                1 => (40, 20, 64),
+                2 => (2000, 8, 20),
+                _ => (32767, 32767, 64),
+            };
+            let mut coef = [0i16; 64];
+            for c in coef.iter_mut() {
+                if rng.range(0, 63) < density {
+                    *c = rng.range(-cmax, cmax) as i16;
+                }
+            }
+            let quant: [u16; 64] = std::array::from_fn(|_| rng.range(1, qmax) as u16);
+            let mut want = [7u8; 40];
+            idct_scaled(4, &coef, &Multipliers::new::<u8>(&quant), &range, &mut want, 10);
+            let mut got = [7u8; 40];
+            if jpeg_idct4(&coef, &quant.map(|q| q as i16), &mut got, 10) {
+                assert_eq!(got, want, "round {round}");
+                done += 1;
+            } else {
+                declined += 1;
+            }
+        }
+        assert!(done > 15_000 && declined > 5_000, "{done} done, {declined} declined");
     }
 }

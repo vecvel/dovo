@@ -193,6 +193,17 @@ pub fn idct_scalar<S: Sample>(coef: &[i16; 64], quant: &[i32; 64], range: &Range
 /// row and column 4, the 2-point form only rows and columns 0, 1, 3, 5 and 7, and the 1-point
 /// form the DC alone; the constants are √2 times sums of the cosines the 8-point odd part uses.
 pub fn idct_scaled<S: Sample>(size: usize, coef: &[i16; 64], quant: &Multipliers, range: &RangeLimit<S>, out: &mut [S], stride: usize) {
+    if size == 4
+        && let Some(bytes) = S::bytes_mut(out)
+        && crate::kernels::jpeg_idct4(coef, &quant.narrow, bytes, stride)
+    {
+        return;
+    }
+    idct_scaled_scalar(size, coef, quant, range, out, stride)
+}
+
+/// [`idct_scaled`] without the SIMD kernel.
+pub fn idct_scaled_scalar<S: Sample>(size: usize, coef: &[i16; 64], quant: &Multipliers, range: &RangeLimit<S>, out: &mut [S], stride: usize) {
     let pass1: u32 = if S::BITS == 8 { 2 } else { 1 };
     let q = |i: usize| coef[i] as i64 * quant.wide[i] as i64;
     match size {
