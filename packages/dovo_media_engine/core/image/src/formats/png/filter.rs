@@ -31,11 +31,15 @@ pub fn unfilter(kind: u8, bpp: usize, row: &mut [u8], prev: &[u8]) -> bool {
     let prev = &prev[..n];
     match kind {
         NONE => {}
-        SUB => {
-            for i in bpp..n {
-                row[i] = row[i].wrapping_add(row[i - bpp]);
+        SUB => match bpp {
+            3 => carry_run::<3>(row, prev, |a, _, _| a),
+            4 => carry_run::<4>(row, prev, |a, _, _| a),
+            _ => {
+                for i in bpp..n {
+                    row[i] = row[i].wrapping_add(row[i - bpp]);
+                }
             }
-        }
+        },
         UP => {
             for (r, &p) in row.iter_mut().zip(prev) {
                 *r = r.wrapping_add(p);
@@ -46,9 +50,15 @@ pub fn unfilter(kind: u8, bpp: usize, row: &mut [u8], prev: &[u8]) -> bool {
             for i in 0..head {
                 row[i] = row[i].wrapping_add(prev[i] >> 1);
             }
-            for i in head..n {
-                let avg = ((row[i - bpp] as u16 + prev[i] as u16) >> 1) as u8;
-                row[i] = row[i].wrapping_add(avg);
+            let avg = |a: u8, b: u8, _| ((a as u16 + b as u16) >> 1) as u8;
+            match bpp {
+                3 => carry_run::<3>(row, prev, avg),
+                4 => carry_run::<4>(row, prev, avg),
+                _ => {
+                    for i in head..n {
+                        row[i] = row[i].wrapping_add(avg(row[i - bpp], prev[i], 0));
+                    }
+                }
             }
         }
         PAETH => {
@@ -58,8 +68,8 @@ pub fn unfilter(kind: u8, bpp: usize, row: &mut [u8], prev: &[u8]) -> bool {
                 row[i] = row[i].wrapping_add(prev[i]);
             }
             match bpp {
-                3 => paeth_run::<3>(row, prev),
-                4 => paeth_run::<4>(row, prev),
+                3 => carry_run::<3>(row, prev, paeth),
+                4 => carry_run::<4>(row, prev, paeth),
                 _ => {
                     for i in head..n {
                         row[i] = row[i].wrapping_add(paeth(row[i - bpp], prev[i], prev[i - bpp]));
@@ -72,9 +82,11 @@ pub fn unfilter(kind: u8, bpp: usize, row: &mut [u8], prev: &[u8]) -> bool {
     true
 }
 
-/// Paeth over whole pixels of `B` bytes, carrying the left and above-left pixels in registers.
+/// A filter whose prediction `predict(a, b, c)` uses the byte to the left, over whole pixels of
+/// `B` bytes after the first, carrying the left and above-left pixels in registers (no reading
+/// back what was just written).
 #[inline(always)]
-fn paeth_run<const B: usize>(row: &mut [u8], prev: &[u8]) {
+fn carry_run<const B: usize>(row: &mut [u8], prev: &[u8], predict: impl Fn(u8, u8, u8) -> u8) {
     let n = row.len();
     if n <= B {
         return;
@@ -87,7 +99,7 @@ fn paeth_run<const B: usize>(row: &mut [u8], prev: &[u8]) {
     while i + B <= n {
         for k in 0..B {
             let b = prev[i + k];
-            let v = row[i + k].wrapping_add(paeth(a[k], b, c[k]));
+            let v = row[i + k].wrapping_add(predict(a[k], b, c[k]));
             row[i + k] = v;
             a[k] = v;
             c[k] = b;
@@ -96,7 +108,7 @@ fn paeth_run<const B: usize>(row: &mut [u8], prev: &[u8]) {
     }
     // A partial pixel can't happen (rows are whole pixels), but stay total.
     while i < n {
-        row[i] = row[i].wrapping_add(paeth(row[i - B], prev[i], prev[i - B]));
+        row[i] = row[i].wrapping_add(predict(row[i - B], prev[i], prev[i - B]));
         i += 1;
     }
 }
