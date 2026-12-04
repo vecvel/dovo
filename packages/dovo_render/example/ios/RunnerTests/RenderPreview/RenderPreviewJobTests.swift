@@ -13,6 +13,7 @@
 import AVFoundation
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 final class RenderPreviewJobTests: XCTestCase {
@@ -183,9 +184,9 @@ final class RenderPreviewJobTests: XCTestCase {
 
     // MARK: Service
 
-    private func request(_ output: URL, priority: JobPriorityMsg = .background) -> JobRequestMsg {
-        JobRequestMsg(
-            kind: .renderPreview, media: ResolvedMediaMsg(uri: output.absoluteString, fingerprint: "render", isProxy: false),
+    private func request(_ output: URL, priority: JobPriority = .background) -> JobRequest {
+        JobRequest(
+            kind: .renderPreview, media: ResolvedMedia(uri: output.absoluteString, fingerprint: "render", isProxy: false),
             priority: priority, outputPath: output.path)
     }
 
@@ -236,7 +237,7 @@ final class RenderPreviewJobTests: XCTestCase {
     }
 
     func testProductionServicesUseTheRenderPreviewClasses() {
-        let context = EngineContext(messenger: FakeMessenger(), textures: nil, presentingViewController: { nil })
+        let context = EngineContext(textures: nil, presentingViewController: { nil })
         let services = EngineServices.make(context: context)
         XCTAssertTrue(services.renderPreviews is RenderPreviewJobService)
         XCTAssertTrue(services.renderedRanges is RenderedRangeHandler)

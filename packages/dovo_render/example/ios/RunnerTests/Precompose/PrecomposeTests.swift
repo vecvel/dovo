@@ -16,6 +16,7 @@
 import AVFoundation
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 final class PrecomposeTests: XCTestCase {
@@ -41,7 +42,7 @@ final class PrecomposeTests: XCTestCase {
     private func decoded(_ data: Data) throws -> RenderPlan { try RenderPlanDecoder.decodePlan(data) }
 
     /// A single-pass reference export of [plan].
-    private func reference(_ plan: Data, settings: EncodeSettingsMsg, probe: EncoderProbe = .system) throws -> URL {
+    private func reference(_ plan: Data, settings: EncodeSettings, probe: EncoderProbe = .system) throws -> URL {
         let h = try ExportHarness(ExportHarness.Options(probe: probe, segmentDurationUs: PrecomposeFixtures.segmentDurationUs))
         plain.append(h)
         let output = h.outputURL()

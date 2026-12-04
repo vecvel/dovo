@@ -1,6 +1,6 @@
 // OWNER: INT-07
 //
-// `PlatformHostApi.materializePick` on iOS (INT-07, ARCH §9.1, §12.4): copies a picked file that
+// `PlatformHostApi.materializePick` on iOS (called by the dovo_render glue) (INT-07, ARCH §9.1, §12.4): copies a picked file that
 // Dart cannot keep by reference into `<intoDir>/<uuid>/<name>` and returns the copy's path.
 // - `intoDir` must lie inside `<cache>/dovo/editor/work/` (`permissionDenied` otherwise).
 // - A `file://` URI (or absolute path) already under `work/` (the iOS pickers' and the drop
@@ -13,9 +13,9 @@
 
 import Foundation
 
-enum PickMaterializer {
+public enum PickMaterializer {
     /// The copy of [uri] in a new directory under [intoDir] (already validated inside `work/`).
-    static func materialize(uri: String, intoDir: URL, paths: Paths, fileManager: FileManager = .default) throws -> String {
+    public static func materialize(uri: String, intoDir: URL, paths: Paths, fileManager: FileManager = .default) throws -> String {
         guard uri.hasPrefix("/") || URL(string: uri)?.isFileURL == true else {
             throw EngineError.notSupportedOnDevice("materializing this URI scheme")
         }

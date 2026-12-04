@@ -1,8 +1,10 @@
 // OWNER: IOS-11
 //
-// TextureBridge (ARCH §12.7, §13.2 'Session'): the FlutterTexture of one preview session.
+// TextureBridge (ARCH §12.7, §13.2 'Session'): the texture of one preview session, registered with
+// the host's texture registry (dovo_render: a FlutterTexture through an extension in its glue).
 //
-// - `copyPixelBuffer` returns the latest BGRA IOSurface-backed buffer (+1), zero-copy into Impeller:
+// - `copyPixelBuffer` returns the latest BGRA IOSurface-backed buffer (+1), zero-copy into the host's
+//   compositor (Impeller):
 //   the very buffer the compositor rendered (AVPlayerItemVideoOutput vends the compositor's buffer
 //   unchanged because its attributes match the render context, IOS-01 4/4).
 // - Buffers arrive from the display link (playback, `pull`), from exact/scrub seeks (paused) and
@@ -17,30 +19,18 @@
 
 import AVFoundation
 import CoreVideo
-import Flutter
 import Foundation
 
-/// The texture registry seam: `FlutterTextureRegistry` in the app, a recorder in RunnerTests.
-protocol PreviewTextureRegistry: AnyObject {
-    func register(_ texture: FlutterTexture) -> Int64
+/// The host's texture registry (main thread only): the Flutter engine's in dovo_render, a recorder
+/// in RunnerTests. The host shows a registered texture by calling its `copyPixelBuffer()` after
+/// `textureFrameAvailable`.
+public protocol PreviewTextureRegistry: AnyObject {
+    func register(_ texture: TextureBridge) -> Int64
     func textureFrameAvailable(_ textureId: Int64)
     func unregisterTexture(_ textureId: Int64)
 }
 
-/// Adapts the engine's `FlutterTextureRegistry` (main thread only).
-final class FlutterTextureRegistryAdapter: PreviewTextureRegistry {
-    private let registry: FlutterTextureRegistry
-
-    init(_ registry: FlutterTextureRegistry) {
-        self.registry = registry
-    }
-
-    func register(_ texture: FlutterTexture) -> Int64 { registry.register(texture) }
-    func textureFrameAvailable(_ textureId: Int64) { registry.textureFrameAvailable(textureId) }
-    func unregisterTexture(_ textureId: Int64) { registry.unregisterTexture(textureId) }
-}
-
-final class TextureBridge: NSObject, FlutterTexture {
+public final class TextureBridge: NSObject {
     /// Same attributes as the compositor's render context, so the video output never converts.
     static var outputAttributes: [String: Any] { DVRenderSession.pixelBufferAttributes as [String: Any] }
 
@@ -209,9 +199,10 @@ final class TextureBridge: NSObject, FlutterTexture {
         return serial
     }
 
-    // MARK: FlutterTexture (raster thread)
+    // MARK: Host texture (the host's raster thread)
 
-    func copyPixelBuffer() -> Unmanaged<CVPixelBuffer>? {
+    /// The frame on screen, retained for the caller (the host's texture callback).
+    @objc public func copyPixelBuffer() -> Unmanaged<CVPixelBuffer>? {
         lock.lock()
         defer { lock.unlock() }
         guard let b = latest?.buffer else { return nil }

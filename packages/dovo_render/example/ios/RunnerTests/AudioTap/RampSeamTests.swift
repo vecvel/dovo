@@ -18,6 +18,7 @@
 import AVFoundation
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 final class RampSeamTests: XCTestCase {

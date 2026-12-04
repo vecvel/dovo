@@ -7,19 +7,19 @@
 import Foundation
 import UIKit
 
-final class SystemSignals {
+public final class SystemSignals {
     private let context: EngineContext
     private let services: EngineServices
     private var observers: [NSObjectProtocol] = []
-    private var lastThermal: ThermalLevelMsg?
+    private var lastThermal: ThermalLevel?
 
-    init(context: EngineContext, services: EngineServices) {
+    public init(context: EngineContext, services: EngineServices) {
         self.context = context
         self.services = services
     }
 
     /// Starts observing (main thread).
-    func start() {
+    public func start() {
         guard observers.isEmpty else { return }
         let center = NotificationCenter.default
         observers.append(
@@ -33,7 +33,7 @@ final class SystemSignals {
     }
 
     /// Stops observing (main thread).
-    func stop() {
+    public func stop() {
         observers.forEach(NotificationCenter.default.removeObserver)
         observers.removeAll()
     }
@@ -44,7 +44,7 @@ final class SystemSignals {
 
     func memoryWarning() {
         Log.info(.engine, "memory warning")
-        context.events.emitSignal(SignalMsg(kind: .memoryWarning))
+        context.events.emitSignal(EngineSignal(kind: .memoryWarning))
         let caches = services.caches
         context.queues.engine.async { caches.trim(.memoryPressure) }
     }
@@ -54,10 +54,10 @@ final class SystemSignals {
         guard level != lastThermal else { return }
         lastThermal = level
         Log.info(.engine, "thermal \(level)")
-        context.events.emitSignal(SignalMsg(kind: .thermal, thermalLevel: level))
+        context.events.emitSignal(EngineSignal(kind: .thermal, thermalLevel: level))
     }
 
-    static func thermalLevel(_ state: ProcessInfo.ThermalState) -> ThermalLevelMsg {
+    static func thermalLevel(_ state: ProcessInfo.ThermalState) -> ThermalLevel {
         switch state {
         case .nominal: return .nominal
         case .fair: return .fair

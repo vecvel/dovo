@@ -9,30 +9,30 @@
 import Foundation
 
 /// Services behind the host APIs (ServiceProtocols.swift).
-struct EngineServices {
-    var capabilities: CapabilitiesProviding
-    var compatibility: CompatibilityChecking
-    var probe: MediaProbing
-    var caches: CacheMaintaining
-    var thumbnails: ThumbnailProviding
-    var jobs: JobScheduling
-    var proxies: ProxyStatusProviding
-    var previews: PreviewSessionManaging
-    var exports: ExportCoordinating
-    var recorder: VoiceRecording
-    var picker: MediaPicking
-    var photos: PhotosSaving
-    var files: FileHandingOff
-    var access: MediaAccessing
-    var permissions: PermissionRequesting
-    var background: BackgroundLeasing
-    var drops: DropTargeting
-    var renderPreviews: RenderPreviewStarting = NotSupportedRenderPreview()
-    var renderedRanges: RenderedRangeSetting = NotSupportedRenderPreview()
-    var power: PowerStateProviding = NotSupportedRenderPreview()
+public struct EngineServices {
+    public var capabilities: CapabilitiesProviding
+    public var compatibility: CompatibilityChecking
+    public var probe: MediaProbing
+    public var caches: CacheMaintaining
+    public var thumbnails: ThumbnailProviding
+    public var jobs: JobScheduling
+    public var proxies: ProxyStatusProviding
+    public var previews: PreviewSessionManaging
+    public var exports: ExportCoordinating
+    public var recorder: VoiceRecording
+    public var picker: MediaPicking
+    public var photos: PhotosSaving
+    public var files: FileHandingOff
+    public var access: MediaAccessing
+    public var permissions: PermissionRequesting
+    public var background: BackgroundLeasing
+    public var drops: DropTargeting
+    public var renderPreviews: RenderPreviewStarting = NotSupportedRenderPreview()
+    public var renderedRanges: RenderedRangeSetting = NotSupportedRenderPreview()
+    public var power: PowerStateProviding = NotSupportedRenderPreview()
 
     /// The production services of [context].
-    static func make(context: EngineContext) -> EngineServices {
+    public static func make(context: EngineContext) -> EngineServices {
         EngineServices(
             capabilities: Capabilities(context: context),
             compatibility: Compatibility(context: context),
@@ -59,16 +59,18 @@ struct EngineServices {
 
 /// The D-45 render-preview services of an `EngineServices` built without them (glue tests):
 /// every call fails with `notSupportedOnDevice` (INT-06).
-final class NotSupportedRenderPreview: RenderPreviewStarting, RenderedRangeSetting, PowerStateProviding {
-    func start(_ request: JobRequestMsg, plan: Data, outputURL: URL, reply: @escaping EngineReply<String>) {
+public final class NotSupportedRenderPreview: RenderPreviewStarting, RenderedRangeSetting, PowerStateProviding {
+    public init() {}
+
+    public func start(_ request: JobRequest, plan: Data, outputURL: URL, reply: @escaping EngineReply<String>) {
         reply(.failure(EngineError.notSupportedOnDevice("render preview")))
     }
 
-    func setRenderedRanges(sessionId: String, ranges: [RenderedRangeMsg], fileURLs: [URL], reply: @escaping EngineReply<Void>) {
+    public func setRenderedRanges(sessionId: String, ranges: [RenderedRangeSpec], fileURLs: [URL], reply: @escaping EngineReply<Void>) {
         reply(.failure(EngineError.notSupportedOnDevice("rendered ranges")))
     }
 
-    func powerState(reply: @escaping EngineReply<PowerStateMsg>) {
+    public func powerState(reply: @escaping EngineReply<PowerState>) {
         reply(.failure(EngineError.notSupportedOnDevice("power state")))
     }
 }

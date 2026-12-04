@@ -7,8 +7,8 @@
 //  - mutes or unmutes every preview session's player on the previewControl queue
 //    (`PreviewRecordingMuting`, implemented for IOS-11's PreviewSessionManager below with
 //    `AVPlayer.isMuted`, which survives player-item rebuilds).
-// A session opened while a recording captures is muted by the preview glue after `open`
-// (`PreviewHostApiImpl`), which applies the current state to every session.
+// A session opened while a recording captures is muted by the host glue after `open`
+// (dovo_render's `PreviewHostApiImpl`), which applies the current state to every session.
 
 import AVFoundation
 import Foundation
@@ -26,21 +26,21 @@ extension PreviewSessionManager: PreviewRecordingMuting {
     }
 }
 
-final class RecordingMuteBridge {
+public final class RecordingMuteBridge {
     private let context: EngineContext
     private let services: EngineServices
     private let isRecording: () -> Bool
     private var observer: NSObjectProtocol?
     private var last: Bool?
 
-    init(context: EngineContext, services: EngineServices, isRecording: @escaping () -> Bool = { VoiceRecorder.isRecording }) {
+    public init(context: EngineContext, services: EngineServices, isRecording: @escaping () -> Bool = { RecordingMuteBridge.isRecording }) {
         self.context = context
         self.services = services
         self.isRecording = isRecording
     }
 
     /// Starts observing the recorder (main thread).
-    func start() {
+    public func start() {
         guard observer == nil else { return }
         observer = NotificationCenter.default.addObserver(forName: VoiceRecorder.activityDidChange, object: nil, queue: .main) {
             [weak self] note in
@@ -50,7 +50,7 @@ final class RecordingMuteBridge {
     }
 
     /// Stops observing (main thread).
-    func stop() {
+    public func stop() {
         if let observer = observer { NotificationCenter.default.removeObserver(observer) }
         observer = nil
         last = nil
@@ -64,12 +64,15 @@ final class RecordingMuteBridge {
     func recordingChanged(_ active: Bool) {
         guard active != last else { return }
         last = active
-        context.events.emit(EngineEventMsg(kind: .recordingChanged, recording: active))
+        context.events.emit(EngineEvent(kind: .recordingChanged, recording: active))
         RecordingMuteBridge.apply(active, to: services.previews, on: context.queues.previewControl)
     }
 
+    /// Whether a recording captures right now (any thread).
+    public static var isRecording: Bool { VoiceRecorder.isRecording }
+
     /// Applies [muted] to every session of [previews] on [queue] (no-op for managers that cannot mute).
-    static func apply(_ muted: Bool, to previews: PreviewSessionManaging, on queue: DispatchQueue) {
+    public static func apply(_ muted: Bool, to previews: PreviewSessionManaging, on queue: DispatchQueue) {
         guard let muting = previews as? PreviewRecordingMuting else { return }
         queue.async { muting.setRecordingMuted(muted) }
     }

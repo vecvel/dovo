@@ -9,6 +9,7 @@
 import AVFoundation
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 enum PrecomposeFixtures {
@@ -45,7 +46,7 @@ enum PrecomposeFixtures {
             audio: withAudio ? [ExportPlans.audioSeg("it_tone0000001#a", asset: "md_tone00000001", t0: 0, t1: durUs, gain: [(0, 0.5)])] : [])
     }
 
-    static func settings(w: Int = 640, h: Int = 360) -> EncodeSettingsMsg {
+    static func settings(w: Int = 640, h: Int = 360) -> EncodeSettings {
         ExportPlans.settings(w, h, fps: fps, videoBitrate: 6_000_000)
     }
 }

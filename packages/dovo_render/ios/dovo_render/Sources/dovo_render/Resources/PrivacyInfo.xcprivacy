@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- OWNER: ENG-07. Privacy manifest of the dovo_render pod (ARCH §20.4): no tracking, no
-     collected data; required-reason APIs: file timestamps (C617.1, files inside the app container
-     and user-picked files), disk space (E174.1, export/proxy/reverse preflight and freeBytes) and
-     system boot time (35F9.1, CACurrentMediaTime/mach time for frame timing and rate limits). -->
+<!-- OWNER: ENG-07. Privacy manifest of the dovo_render plugin (ARCH §20.4): no tracking, no
+     collected data. The plugin is the Flutter glue of the render API; the render layer that uses
+     required-reason APIs (file timestamps, disk space, system boot time) is DovoMediaEngine code,
+     declared in the engine's own manifest. -->
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
@@ -13,31 +13,6 @@
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array/>
 	<key>NSPrivacyAccessedAPITypes</key>
-	<array>
-		<dict>
-			<key>NSPrivacyAccessedAPIType</key>
-			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
-			<key>NSPrivacyAccessedAPITypeReasons</key>
-			<array>
-				<string>C617.1</string>
-			</array>
-		</dict>
-		<dict>
-			<key>NSPrivacyAccessedAPIType</key>
-			<string>NSPrivacyAccessedAPICategoryDiskSpace</string>
-			<key>NSPrivacyAccessedAPITypeReasons</key>
-			<array>
-				<string>E174.1</string>
-			</array>
-		</dict>
-		<dict>
-			<key>NSPrivacyAccessedAPIType</key>
-			<string>NSPrivacyAccessedAPICategorySystemBootTime</string>
-			<key>NSPrivacyAccessedAPITypeReasons</key>
-			<array>
-				<string>35F9.1</string>
-			</array>
-		</dict>
-	</array>
+	<array/>
 </dict>
 </plist>

@@ -16,6 +16,7 @@ import AVFoundation
 import ImageIO
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 final class FreezeFrameTests: XCTestCase {
@@ -139,8 +140,8 @@ final class FreezeFrameTests: XCTestCase {
         let registry = JobRegistry(context: context, concurrency: 1, interruption: interruption, startInterruption: false)
         interruption.start()
         let output = stillPath("registry")
-        let request = JobRequestMsg(
-            kind: .freeze, media: ResolvedMediaMsg(uri: "file://x", fingerprint: "fp", isProxy: false), priority: .interactive,
+        let request = JobRequest(
+            kind: .freeze, media: ResolvedMedia(uri: "file://x", fingerprint: "fp", isProxy: false), priority: .interactive,
             sourceTimeUs: 4_000_000, outputPath: output.path)
         var jobId: String?
         registry.start(request, mediaURL: try ProbeFixtures.url("frame_counter_1080p30.mp4"), outputURL: output) {
@@ -342,7 +343,7 @@ final class FreezeFrameTests: XCTestCase {
     }
 
     func testCacheIsBoundedByTheTierBudget() throws {
-        for tier in [DeviceTierMsg.minimal, .low, .mid, .high] {
+        for tier in [DeviceTier.minimal, .low, .mid, .high] {
             XCTAssertGreaterThan(SourceFrameCache.budgetBytes(for: tier), 0)
         }
         XCTAssertLessThan(SourceFrameCache.budgetBytes(for: .minimal), SourceFrameCache.budgetBytes(for: .high))

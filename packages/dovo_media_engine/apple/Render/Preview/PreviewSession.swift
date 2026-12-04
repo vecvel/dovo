@@ -174,7 +174,7 @@ final class PreviewSession {
         var spacerDirectory: URL
         /// Asset → URL (default: MediaURLResolver with the session's scoped access).
         var resolveURL: ((String, PlanAsset) throws -> URL)?
-        var tier: DeviceTierMsg = .mid
+        var tier: DeviceTier = .mid
         var maxPreviewLongSide: Int = 1280
         /// Media layers decoded live during playback (`maxConcurrentVideoLayers`).
         var liveDecodeBudget: Int = 4
@@ -253,7 +253,7 @@ final class PreviewSession {
     }
 
     let id: String
-    let config: PreviewConfigMsg
+    let config: PreviewConfig
     let queue: DispatchQueue
     private let deps: Dependencies
     let bridge: TextureBridge
@@ -278,7 +278,7 @@ final class PreviewSession {
     private(set) var seq: Int64 = 0
     private(set) var playing = false
     private var wantsPlaying = false
-    private var loop: LoopMsg?
+    private var loop: LoopRange?
     /// The output frame on screen (paused) or last displayed (playing).
     private(set) var currentFrame: Int64 = 0
     private(set) var renderSize: CGSize
@@ -319,7 +319,7 @@ final class PreviewSession {
     private(set) var lastRebuildPhases: [String: Double] = [:]
     private var rebuildStart: TimeInterval = 0
 
-    init(id: String, config: PreviewConfigMsg, queue: DispatchQueue, dependencies: Dependencies) throws {
+    init(id: String, config: PreviewConfig, queue: DispatchQueue, dependencies: Dependencies) throws {
         self.id = id
         self.config = config
         self.queue = queue
@@ -395,7 +395,7 @@ final class PreviewSession {
 
     // MARK: Plans
 
-    func setPlan(_ data: Data, reply: @escaping EngineReply<PlanAckMsg>) {
+    func setPlan(_ data: Data, reply: @escaping EngineReply<PlanAck>) {
         guard !disposed else { return reply(.failure(EngineError.cancelled)) }
         let start = deps.now()
         let next: RenderPlan
@@ -411,11 +411,11 @@ final class PreviewSession {
         transients.removeAll()
         rebuild(frame: currentFrame) { [weak self] result in
             guard let self else { return }
-            reply(result.map { PlanAckMsg(rev: next.rev, structural: true, applyMs: self.ms(since: start)) })
+            reply(result.map { PlanAck(rev: next.rev, structural: true, applyMs: self.ms(since: start)) })
         }
     }
 
-    func applyPatch(_ data: Data, reply: @escaping EngineReply<PlanAckMsg>) {
+    func applyPatch(_ data: Data, reply: @escaping EngineReply<PlanAck>) {
         guard !disposed else { return reply(.failure(EngineError.cancelled)) }
         let start = deps.now()
         guard let current = plan else {
@@ -446,21 +446,21 @@ final class PreviewSession {
         if structural {
             rebuild(frame: currentFrame) { [weak self] result in
                 guard let self else { return }
-                reply(result.map { PlanAckMsg(rev: next.rev, structural: true, applyMs: self.ms(since: start)) })
+                reply(result.map { PlanAck(rev: next.rev, structural: true, applyMs: self.ms(since: start)) })
             }
             return
         }
         if rebuilding {
             // The landing rebuild swaps in a snapshot of the latest plan.
-            return reply(.success(PlanAckMsg(rev: next.rev, structural: false, applyMs: ms(since: start))))
+            return reply(.success(PlanAck(rev: next.rev, structural: false, applyMs: ms(since: start))))
         }
         snapshots.swap(makeSnapshot())
         guard !playing, built != nil else {
-            return reply(.success(PlanAckMsg(rev: next.rev, structural: false, applyMs: ms(since: start))))
+            return reply(.success(PlanAck(rev: next.rev, structural: false, applyMs: ms(since: start))))
         }
         scheduleRedraw { [weak self] _ in
             guard let self else { return }
-            reply(.success(PlanAckMsg(rev: next.rev, structural: false, applyMs: self.ms(since: start))))
+            reply(.success(PlanAck(rev: next.rev, structural: false, applyMs: self.ms(since: start))))
         }
     }
 
@@ -673,7 +673,7 @@ final class PreviewSession {
         rebuilding = false
         if case .failure(let error) = result {
             wantsPlaying = false
-            deps.events.emitPreviewEvent(sessionId: id, PreviewEventMsg(kind: .failed, failure: EngineError.from(error).failureMsg))
+            deps.events.emitPreviewEvent(sessionId: id, PreviewEvent(kind: .failed, failure: EngineError.from(error).failure))
         } else {
             // Params patched while the rebuild was in flight.
             snapshots.swap(makeSnapshot())
@@ -708,11 +708,11 @@ final class PreviewSession {
             firstFrameSent = true
             reportedSize = size
             deps.events.emitPreviewEvent(
-                sessionId: id, PreviewEventMsg(kind: .firstFrame, width: Int64(size.width), height: Int64(size.height)))
+                sessionId: id, PreviewEvent(kind: .firstFrame, width: Int64(size.width), height: Int64(size.height)))
         } else if reportedSize != size {
             reportedSize = size
             deps.events.emitPreviewEvent(
-                sessionId: id, PreviewEventMsg(kind: .frameSize, width: Int64(size.width), height: Int64(size.height)))
+                sessionId: id, PreviewEvent(kind: .frameSize, width: Int64(size.width), height: Int64(size.height)))
         }
     }
 
@@ -785,7 +785,7 @@ final class PreviewSession {
 
     // MARK: Transport
 
-    func play(loop: LoopMsg?, reply: @escaping EngineReply<Int64>) {
+    func play(loop: LoopRange?, reply: @escaping EngineReply<Int64>) {
         guard !disposed else { return reply(.failure(EngineError.cancelled)) }
         seq += 1
         let mySeq = seq
@@ -866,7 +866,7 @@ final class PreviewSession {
         }
     }
 
-    func seek(timeUs: Int64, exact: Bool, reply: @escaping EngineReply<SeekAckMsg>) {
+    func seek(timeUs: Int64, exact: Bool, reply: @escaping EngineReply<SeekAck>) {
         guard !disposed else { return reply(.failure(EngineError.cancelled)) }
         seq += 1
         let mySeq = seq
@@ -879,7 +879,7 @@ final class PreviewSession {
                 guard let self else { return }
                 self.currentFrame = o.frame
                 if self.playing { self.tick.setMinFrame(o.frame) }
-                reply(.success(SeekAckMsg(
+                reply(.success(SeekAck(
                     requestedUs: timeUs, displayedFrameTimeUs: self.grid.timeOfFrame(o.frame), displayedFrame: o.frame,
                     seq: mySeq)))
                 self.emitClock()
@@ -996,8 +996,8 @@ final class PreviewSession {
     }
 
     private func reportQualityStep(_ level: QualityGovernor.Level) {
-        deps.events.emitPreviewEvent(sessionId: id, PreviewEventMsg(kind: .degraded, quality: level.msg))
-        if level == .full { deps.events.emitPreviewEvent(sessionId: id, PreviewEventMsg(kind: .recovered)) }
+        deps.events.emitPreviewEvent(sessionId: id, PreviewEvent(kind: .degraded, quality: level.msg))
+        if level == .full { deps.events.emitPreviewEvent(sessionId: id, PreviewEvent(kind: .recovered)) }
     }
 
     // MARK: Clock
@@ -1005,7 +1005,7 @@ final class PreviewSession {
     private func emitClock() {
         guard !disposed else { return }
         deps.events.emitClock(
-            sessionId: id, ClockMsg(timeUs: clockTimeUs(), playing: playing, rate: playing ? Double(player.rate) : 0, seq: seq))
+            sessionId: id, PreviewClock(timeUs: clockTimeUs(), playing: playing, rate: playing ? Double(player.rate) : 0, seq: seq))
     }
 
     private func clockTimeUs() -> Int64 {
@@ -1117,7 +1117,7 @@ final class PreviewSession {
 
     // MARK: Quality and proxies
 
-    func setQuality(_ quality: PreviewQualityMsg, reply: @escaping EngineReply<Void>) {
+    func setQuality(_ quality: PreviewQuality, reply: @escaping EngineReply<Void>) {
         guard !disposed else { return reply(.failure(EngineError.cancelled)) }
         if governor.setRequested(quality, at: deps.now()) != nil || currentLevelSize() != renderSize {
             applyRenderSize { reply(.success(())) }
@@ -1176,7 +1176,7 @@ final class PreviewSession {
 
     // MARK: Editing modes, source frames, colours, stills
 
-    func setEditingMode(_ mode: EditingModeMsg, reply: @escaping EngineReply<Void>) {
+    func setEditingMode(_ mode: EditingMode, reply: @escaping EngineReply<Void>) {
         guard !disposed else { return reply(.failure(EngineError.cancelled)) }
         switch mode.kind {
         case .normal: render.mode = .normal
@@ -1187,7 +1187,7 @@ final class PreviewSession {
         scheduleRedraw { _ in reply(.success(())) }
     }
 
-    func showSourceFrame(media: ResolvedMediaMsg, mediaURL: URL, sourceTimeUs: Int64, reply: @escaping EngineReply<Void>) {
+    func showSourceFrame(media: ResolvedMedia, mediaURL: URL, sourceTimeUs: Int64, reply: @escaping EngineReply<Void>) {
         guard !disposed else { return reply(.failure(EngineError.cancelled)) }
         sourceFrameToken &+= 1
         let token = sourceFrameToken
@@ -1238,7 +1238,7 @@ final class PreviewSession {
         return Int64(s.rounded(.down)) + CompositionBuilder.epsilonUs - 1
     }
 
-    func sampleColor(itemId: String, x: Double, y: Double, reply: @escaping EngineReply<ColorMsg?>) {
+    func sampleColor(itemId: String, x: Double, y: Double, reply: @escaping EngineReply<RgbaColor?>) {
         guard !disposed else { return reply(.failure(EngineError.cancelled)) }
         guard let (layer, k) = mediaLayer(item: itemId), layer.kind == .media, let assetId = layer.asset,
               let asset = plan?.assets[assetId], let us = sourceRequestUs(layer, k: k) else {
@@ -1257,7 +1257,7 @@ final class PreviewSession {
         }
     }
 
-    func renderLookStills(itemId: String, looks: [LookSpecMsg], lutURLs: [URL], heightPx: Int64,
+    func renderLookStills(itemId: String, looks: [LookSpec], lutURLs: [URL], heightPx: Int64,
                           reply: @escaping EngineReply<[Data]>) {
         guard !disposed else { return reply(.failure(EngineError.cancelled)) }
         guard let plan, let (layer, k) = mediaLayer(item: itemId) else {

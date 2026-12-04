@@ -329,7 +329,7 @@ final class DiskCache: CacheMaintaining {
         Log.info(.engine, "caches ready: work wipe removed \(wiped) item(s) in \(Int(Date().timeIntervalSince(started) * 1000)) ms")
     }
 
-    func trim(_ level: CacheTrimLevelMsg) {
+    func trim(_ level: CacheTrimLevel) {
         guard let paths = context.paths else { return }
         DiskCache.trim(level, paths: paths)
     }
@@ -338,7 +338,7 @@ final class DiskCache: CacheMaintaining {
     /// caps; clearAll: delete every unpinned file, refused while a session or job is active.
     /// Returns false when a clear was refused.
     @discardableResult
-    static func trim(_ level: CacheTrimLevelMsg, paths: Paths) -> Bool {
+    static func trim(_ level: CacheTrimLevel, paths: Paths) -> Bool {
         let stores = stores(for: paths)
         switch level {
         case .memoryPressure:

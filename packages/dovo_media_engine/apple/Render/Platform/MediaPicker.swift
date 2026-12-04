@@ -25,7 +25,6 @@
 // `ItemProviderImport` is shared with the drop target (IOS-16): it classifies providers by kind,
 // and loads/clones them into a work directory.
 
-import Flutter
 import Foundation
 import PhotosUI
 import UIKit
@@ -42,7 +41,7 @@ enum ItemProviderImport {
 
     /// The type identifier to load from [provider] and the kind it matched, or nil when no
     /// registered representation is one of [kinds].
-    static func classify(_ provider: NSItemProvider, kinds: Set<MediaPickKindMsg>) -> (typeIdentifier: String, kind: MediaPickKindMsg)? {
+    static func classify(_ provider: NSItemProvider, kinds: Set<MediaPickKind>) -> (typeIdentifier: String, kind: MediaPickKind)? {
         let suggestedExtension = provider.suggestedName.map { ($0 as NSString).pathExtension.lowercased() } ?? ""
         for identifier in provider.registeredTypeIdentifiers {
             guard let type = UTType(identifier) else { continue }
@@ -54,7 +53,7 @@ enum ItemProviderImport {
     }
 
     /// The kind of a file of [type] / [ext] among [kinds].
-    static func kind(of type: UTType?, extension ext: String, kinds: Set<MediaPickKindMsg>) -> MediaPickKindMsg? {
+    static func kind(of type: UTType?, extension ext: String, kinds: Set<MediaPickKind>) -> MediaPickKind? {
         let typeExtension = type?.preferredFilenameExtension?.lowercased() ?? ""
         let extensions: Set<String> = [ext.lowercased(), typeExtension]
         if kinds.contains(.lut), !extensions.isDisjoint(with: lutExtensions) { return .lut }
@@ -71,12 +70,12 @@ enum ItemProviderImport {
     /// failed items are skipped). [completion] runs once on an arbitrary queue with the items, or
     /// with the first error when every supported item failed.
     static func load(
-        _ providers: [NSItemProvider], kinds: Set<MediaPickKindMsg>, into directory: URL, origin: PickOriginMsg,
-        completion: @escaping (Result<[PickedMediaMsg], Error>) -> Void
+        _ providers: [NSItemProvider], kinds: Set<MediaPickKind>, into directory: URL, origin: PickOrigin,
+        completion: @escaping (Result<[PickedMedia], Error>) -> Void
     ) {
         let group = DispatchGroup()
         let lock = NSLock()
-        var results = [PickedMediaMsg?](repeating: nil, count: providers.count)
+        var results = [PickedMedia?](repeating: nil, count: providers.count)
         var firstError: Error?
         var attempted = 0
         for (index, provider) in providers.enumerated() {
@@ -91,7 +90,7 @@ enum ItemProviderImport {
                     let name = displayName(suggested: provider.suggestedName, file: url)
                     let copy = try cloneIntoWork(url, directory: directory, name: name)
                     let size = (try? FileManager.default.attributesOfItem(atPath: copy.path)[.size] as? NSNumber)?.int64Value
-                    let item = PickedMediaMsg(
+                    let item = PickedMedia(
                         uri: copy.absoluteString, displayName: name, origin: origin, isTemporaryCopy: true, bookmark: nil,
                         sizeBytes: size)
                     lock.lock()
@@ -185,7 +184,7 @@ final class MediaPicker: NSObject, MediaPicking {
         self.context = context
     }
 
-    func pick(_ request: MediaPickRequestMsg, reply: @escaping EngineReply<[PickedMediaMsg]>) {
+    func pick(_ request: MediaPickRequest, reply: @escaping EngineReply<[PickedMedia]>) {
         guard active == nil else {
             reply(.failure(EngineError(.busy, "a picker is already open", retryable: true)))
             return
@@ -195,7 +194,7 @@ final class MediaPicker: NSObject, MediaPicking {
             guard let presenter = context.presentingViewController() else {
                 throw EngineError(.internal, "no view controller to present the picker")
             }
-            let finish: EngineReply<[PickedMediaMsg]> = { [weak self] result in
+            let finish: EngineReply<[PickedMedia]> = { [weak self] result in
                 DispatchQueue.main.async {
                     self?.active = nil
                     reply(result)
@@ -227,7 +226,7 @@ final class MediaPicker: NSObject, MediaPicking {
     }
 
     /// The PHPicker configuration of [request] (no library: no permission prompt).
-    static func photosConfiguration(_ request: MediaPickRequestMsg) throws -> PHPickerConfiguration {
+    static func photosConfiguration(_ request: MediaPickRequest) throws -> PHPickerConfiguration {
         var configuration = PHPickerConfiguration()
         configuration.preferredAssetRepresentationMode = .current
         configuration.selectionLimit = request.multiple ? 0 : 1
@@ -243,7 +242,7 @@ final class MediaPicker: NSObject, MediaPicking {
     }
 
     /// Content types the document picker offers for [kinds].
-    static func documentTypes(_ kinds: Set<MediaPickKindMsg>) -> [UTType] {
+    static func documentTypes(_ kinds: Set<MediaPickKind>) -> [UTType] {
         var types: [UTType] = []
         if kinds.contains(.video) { types.append(.movie) }
         if kinds.contains(.audio) { types.append(.audio) }
@@ -270,17 +269,17 @@ final class MediaPicker: NSObject, MediaPicking {
     /// the bookmark and size are read). Fonts are copied into [picksDirectory] (skipped without
     /// one, or when the copy fails); see [filesResult].
     static func filesItems(
-        _ urls: [URL], kinds: Set<MediaPickKindMsg>, picksDirectory: URL? = nil, scopes: ScopedAccessRegistry = .shared
-    ) -> [PickedMediaMsg] {
+        _ urls: [URL], kinds: Set<MediaPickKind>, picksDirectory: URL? = nil, scopes: ScopedAccessRegistry = .shared
+    ) -> [PickedMedia] {
         (try? filesResult(urls, kinds: kinds, picksDirectory: picksDirectory, scopes: scopes).get()) ?? []
     }
 
     /// [filesItems] with failures: the items in order, or the first error when every supported
     /// item failed (a font copy; the other kinds are kept by reference and cannot fail).
     static func filesResult(
-        _ urls: [URL], kinds: Set<MediaPickKindMsg>, picksDirectory: URL?, scopes: ScopedAccessRegistry = .shared
-    ) -> Result<[PickedMediaMsg], Error> {
-        var items: [PickedMediaMsg] = []
+        _ urls: [URL], kinds: Set<MediaPickKind>, picksDirectory: URL?, scopes: ScopedAccessRegistry = .shared
+    ) -> Result<[PickedMedia], Error> {
+        var items: [PickedMedia] = []
         var firstError: Error?
         for url in urls {
             let ext = url.pathExtension
@@ -302,9 +301,9 @@ final class MediaPicker: NSObject, MediaPicking {
                 scopes.with(url) {
                     let bookmark = try? MediaAccess.bookmarkData(url)
                     let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? NSNumber)?.int64Value
-                    return PickedMediaMsg(
+                    return PickedMedia(
                         uri: url.standardizedFileURL.absoluteString, displayName: url.lastPathComponent, origin: .files,
-                        isTemporaryCopy: false, bookmark: bookmark.map { FlutterStandardTypedData(bytes: $0) }, sizeBytes: size)
+                        isTemporaryCopy: false, bookmark: bookmark, sizeBytes: size)
                 })
         }
         if items.isEmpty, let error = firstError { return .failure(EngineError.from(error)) }
@@ -314,7 +313,7 @@ final class MediaPicker: NSObject, MediaPicking {
     /// Copies the picked font [url] (security scope held by the caller) into a new
     /// `<directory>/<uuid>/<name>`, reading through a file coordinator so a file provider can
     /// materialize it first, and returns the temporary-copy message.
-    static func copyFont(_ url: URL, into directory: URL) throws -> PickedMediaMsg {
+    static func copyFont(_ url: URL, into directory: URL) throws -> PickedMedia {
         let name = ItemProviderImport.sanitize(url.lastPathComponent)
         var coordinationError: NSError?
         var result: Result<URL, Error> = .failure(EngineError(.io, "font was not read"))
@@ -324,18 +323,18 @@ final class MediaPicker: NSObject, MediaPicking {
         if let error = coordinationError { throw EngineError.from(error) }
         let copy = try result.get()
         let size = (try? FileManager.default.attributesOfItem(atPath: copy.path)[.size] as? NSNumber)?.int64Value
-        return PickedMediaMsg(
+        return PickedMedia(
             uri: copy.absoluteString, displayName: name, origin: .files, isTemporaryCopy: true, bookmark: nil, sizeBytes: size)
     }
 }
 
 /// One PHPicker presentation.
 private final class PhotosPickSession: NSObject, PHPickerViewControllerDelegate, UIAdaptivePresentationControllerDelegate {
-    private let kinds: Set<MediaPickKindMsg>
+    private let kinds: Set<MediaPickKind>
     private let directory: URL
-    private var reply: EngineReply<[PickedMediaMsg]>?
+    private var reply: EngineReply<[PickedMedia]>?
 
-    init(kinds: Set<MediaPickKindMsg>, directory: URL, reply: @escaping EngineReply<[PickedMediaMsg]>) {
+    init(kinds: Set<MediaPickKind>, directory: URL, reply: @escaping EngineReply<[PickedMedia]>) {
         self.kinds = kinds
         self.directory = directory
         self.reply = reply
@@ -361,11 +360,11 @@ private final class PhotosPickSession: NSObject, PHPickerViewControllerDelegate,
 
 /// One document picker presentation.
 private final class FilesPickSession: NSObject, UIDocumentPickerDelegate, UIAdaptivePresentationControllerDelegate {
-    private let kinds: Set<MediaPickKindMsg>
+    private let kinds: Set<MediaPickKind>
     private let picksDirectory: URL
-    private var reply: EngineReply<[PickedMediaMsg]>?
+    private var reply: EngineReply<[PickedMedia]>?
 
-    init(kinds: Set<MediaPickKindMsg>, picksDirectory: URL, reply: @escaping EngineReply<[PickedMediaMsg]>) {
+    init(kinds: Set<MediaPickKind>, picksDirectory: URL, reply: @escaping EngineReply<[PickedMedia]>) {
         self.kinds = kinds
         self.picksDirectory = picksDirectory
         self.reply = reply

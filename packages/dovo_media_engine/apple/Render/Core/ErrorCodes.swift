@@ -1,19 +1,19 @@
 // OWNER: ENG-07 (frozen with the glue by ENG-06)
 //
 // Native side of the engine error contract (ARCH §12.5, §12.6, §19). Every failure that leaves the
-// plugin is `FlutterError(code: EngineErrorCode.name, message: debug text without paths,
-// details: {itemId?, mediaFingerprint?, retryable})`, or a `FailureMsg` with the same fields on the
-// event stream. error_mapper.dart turns both into `EngineFailure`; unknown codes become `internal`.
+// engine is an `EngineError` (code, debug text without paths, {itemId?, mediaFingerprint?,
+// retryable}), or an `EngineFailure` with the same fields on the event stream. The host turns both
+// into its channel errors (dovo_render's error_mapper.dart reads them as `EngineFailure`; unknown
+// codes become `internal`).
 //
 // `EngineError.from(_:)` maps the system errors services meet (Cocoa file errors, POSIX, URL
 // loading, AVFoundation) to codes. Messages carry only the error domain and number, never a
 // `localizedDescription` (it often names the file), and are scrubbed again by `Log.scrub`.
 
-import Flutter
 import Foundation
 
 /// `EngineErrorCode` of dovo_render (ARCH §12.5). Raw values are the Dart enum names.
-enum EngineErrorCode: String, CaseIterable {
+public enum EngineErrorCode: String, CaseIterable {
     case mediaOffline
     case permissionDenied
     case unsupportedMedia
@@ -35,23 +35,28 @@ enum EngineErrorCode: String, CaseIterable {
     case `internal`
 
     /// The code for a Dart enum name; unknown names map to `internal` (as error_mapper.dart does).
-    static func fromName(_ name: String?) -> EngineErrorCode {
+    public static func fromName(_ name: String?) -> EngineErrorCode {
         guard let name = name, let code = EngineErrorCode(rawValue: name) else { return .internal }
         return code
     }
 }
 
-/// A typed engine failure. Services fail their replies with it (or with any `Error`, which
-/// `EngineError.from` maps); the glue turns it into a `FlutterError` or a `FailureMsg`.
-struct EngineError: Error, Equatable, CustomStringConvertible {
-    let code: EngineErrorCode
-    /// Debug text without paths (scrubbed on construction).
-    let message: String
-    let itemId: String?
-    let mediaFingerprint: String?
-    let retryable: Bool
+/// An error type of a host (its channel errors) that maps itself to the engine contract.
+public protocol EngineErrorConvertible: Error {
+    var engineError: EngineError { get }
+}
 
-    init(
+/// A typed engine failure. Services fail their replies with it (or with any `Error`, which
+/// `EngineError.from` maps); the host turns it into its channel error or an `EngineFailure`.
+public struct EngineError: Error, Equatable, CustomStringConvertible {
+    public let code: EngineErrorCode
+    /// Debug text without paths (scrubbed on construction).
+    public let message: String
+    public let itemId: String?
+    public let mediaFingerprint: String?
+    public let retryable: Bool
+
+    public init(
         _ code: EngineErrorCode,
         _ message: String = "",
         itemId: String? = nil,
@@ -65,66 +70,52 @@ struct EngineError: Error, Equatable, CustomStringConvertible {
         self.retryable = retryable
     }
 
-    var description: String { "EngineError(\(code.rawValue): \(message))" }
+    public var description: String { "EngineError(\(code.rawValue): \(message))" }
 
     // MARK: Common failures
 
     /// The feature is not built on this device or in this app version (D-33 placeholders).
-    static func notSupportedOnDevice(_ what: String) -> EngineError {
+    public static func notSupportedOnDevice(_ what: String) -> EngineError {
         EngineError(.notSupportedOnDevice, "\(what) is not available on this device yet")
     }
 
     /// A Dart argument broke the host API contract (a caller bug): `internal`, never retryable.
-    static func invalidArgument(_ name: String, _ reason: String) -> EngineError {
+    public static func invalidArgument(_ name: String, _ reason: String) -> EngineError {
         EngineError(.internal, "invalid argument \(name): \(reason)")
     }
 
     /// The engine was called before `EngineHostApi.initialize` supplied its roots.
-    static let notInitialized = EngineError(.internal, "engine not initialized: call initialize first")
+    public static let notInitialized = EngineError(.internal, "engine not initialized: call initialize first")
 
     /// The operation was cancelled by the caller (not a failure for the UI, ARCH §19).
-    static let cancelled = EngineError(.cancelled, "cancelled")
+    public static let cancelled = EngineError(.cancelled, "cancelled")
 
     // MARK: Channel forms
 
-    /// `details` of the `FlutterError`: `{itemId?, mediaFingerprint?, retryable}`.
-    var details: [String: any Sendable] {
+    /// `details` of a channel error: `{itemId?, mediaFingerprint?, retryable}`.
+    public var details: [String: any Sendable] {
         var map: [String: any Sendable] = ["retryable": retryable]
         if let itemId = itemId { map["itemId"] = itemId }
         if let fingerprint = mediaFingerprint { map["mediaFingerprint"] = fingerprint }
         return map
     }
 
-    /// The error a host API reply carries (the generated `wrapError` sends code, message, details).
-    var pigeonError: EnginePigeonError {
-        EnginePigeonError(code: code.rawValue, message: message, details: details)
-    }
-
-    /// The same failure as a `FlutterError` (stream errors, tests).
-    var flutterError: FlutterError {
-        FlutterError(code: code.rawValue, message: message, details: details)
-    }
-
     /// The failure an event carries.
-    var failureMsg: FailureMsg {
-        FailureMsg(code: code.rawValue, message: message, itemId: itemId, mediaFingerprint: mediaFingerprint, retryable: retryable)
+    public var failure: EngineFailure {
+        EngineFailure(code: code.rawValue, message: message, itemId: itemId, mediaFingerprint: mediaFingerprint, retryable: retryable)
     }
 
     // MARK: Mapping
 
     /// Maps any error a service reports to an `EngineError`.
-    static func from(_ error: Error) -> EngineError {
+    public static func from(_ error: Error) -> EngineError {
         if let engineError = error as? EngineError { return engineError }
-        if let flutterError = error as? FlutterError {
-            return fromChannelError(code: flutterError.code, message: flutterError.message, details: flutterError.details)
-        }
-        if let pigeonError = error as? EnginePigeonError {
-            return fromChannelError(code: pigeonError.code, message: pigeonError.message, details: pigeonError.details)
-        }
+        if let convertible = error as? EngineErrorConvertible { return convertible.engineError }
         return fromNSError(error as NSError)
     }
 
-    private static func fromChannelError(code raw: String, message: String?, details: Any?) -> EngineError {
+    /// The error a channel error (code name, message, `details` map) stands for.
+    public static func fromChannelError(code raw: String, message: String?, details: Any?) -> EngineError {
         let code = EngineErrorCode.fromName(raw)
         let map = details as? [String: Any] ?? [:]
         var text = message ?? ""
