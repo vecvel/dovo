@@ -16,7 +16,7 @@ import com.vecvel.dovo.engine.render.core.EngineErrorCode
 import com.vecvel.dovo.engine.render.core.EngineException
 import com.vecvel.dovo.engine.render.harness.FixtureTree
 import com.vecvel.dovo.engine.render.harness.TestFixtures
-import com.vecvel.dovo.render.pigeon.PreviewQualityMsg
+import com.vecvel.dovo.engine.render.core.PreviewQuality
 import com.vecvel.dovo.engine.render.plan.FrameGrid
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -71,7 +71,7 @@ class QualityAndSeekLogicTest {
     @Test
     fun autoStepsDownUnderLoadAndRecoversAfterTenCleanSeconds() {
         var now = 0L
-        val g = QualityGovernor(PreviewQualityMsg.AUTO, clock = { now })
+        val g = QualityGovernor(PreviewQuality.AUTO, clock = { now })
         g.onPlaybackStarted()
         assertEquals(QualityLevel.FULL, g.level)
         // 30 fps with every 4th frame dropped (25% > 10%).
@@ -101,7 +101,7 @@ class QualityAndSeekLogicTest {
     @Test
     fun aFewDropsOrShortWindowsDoNotStepDown() {
         var now = 0L
-        val g = QualityGovernor(PreviewQualityMsg.AUTO, clock = { now })
+        val g = QualityGovernor(PreviewQuality.AUTO, clock = { now })
         g.onPlaybackStarted()
         // 1 drop in 30 (3%): fine.
         for (i in 0 until 300) {
@@ -109,7 +109,7 @@ class QualityAndSeekLogicTest {
             assertNull(g.onFrame(dropped = i % 30 == 0))
         }
         // Fewer frames than minFrames in the window (4 fps, all dropped): no evidence yet.
-        val sparse = QualityGovernor(PreviewQualityMsg.AUTO, clock = { now })
+        val sparse = QualityGovernor(PreviewQuality.AUTO, clock = { now })
         for (i in 0 until 7) {
             now += 250
             assertNull(sparse.onFrame(dropped = true))
@@ -119,7 +119,7 @@ class QualityAndSeekLogicTest {
     @Test
     fun pinnedLevelsNeverMoveUnderLoadButThermalSevereCapsAtHalf() {
         var now = 0L
-        val g = QualityGovernor(PreviewQualityMsg.FULL, clock = { now })
+        val g = QualityGovernor(PreviewQuality.FULL, clock = { now })
         for (i in 0 until 300) {
             now += 33
             assertNull("pinned full never degrades", g.onFrame(dropped = true))
@@ -129,13 +129,13 @@ class QualityAndSeekLogicTest {
         assertNull("moderate keeps the cap until below severe", g.setThermalStatus(3))
         assertEquals(QualityLevel.FULL, g.setThermalStatus(2)?.to)
         // A pinned quarter stays quarter under the thermal cap.
-        val q = QualityGovernor(PreviewQualityMsg.QUARTER, clock = { now })
+        val q = QualityGovernor(PreviewQuality.QUARTER, clock = { now })
         assertNull(q.setThermalStatus(5))
         assertEquals(QualityLevel.QUARTER, q.level)
         // setRequested switches between auto and pinned.
-        assertEquals(QualityLevel.HALF, g.setRequested(PreviewQualityMsg.HALF)?.to)
+        assertEquals(QualityLevel.HALF, g.setRequested(PreviewQuality.HALF)?.to)
         assertFalse(g.isAuto)
-        assertEquals(QualityLevel.FULL, g.setRequested(PreviewQualityMsg.AUTO)?.to)
+        assertEquals(QualityLevel.FULL, g.setRequested(PreviewQuality.AUTO)?.to)
         assertTrue(g.isAuto)
     }
 

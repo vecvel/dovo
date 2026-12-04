@@ -32,7 +32,7 @@ import com.vecvel.dovo.engine.render.core.EngineErrors
 import com.vecvel.dovo.engine.render.core.EngineException
 import com.vecvel.dovo.engine.render.core.fail
 import com.vecvel.dovo.engine.render.core.succeed
-import com.vecvel.dovo.render.pigeon.RenderedRangeMsg
+import com.vecvel.dovo.engine.render.core.RenderedRangeSpec
 import com.vecvel.dovo.engine.render.plan.FrameGrid
 import com.vecvel.dovo.engine.render.preview.PreviewSession
 import com.vecvel.dovo.engine.render.preview.fallback.ContingencyPreviewBackend
@@ -52,7 +52,7 @@ class RenderedRangeHandler(private val ctx: EngineContext) {
     var sessions: (String) -> PreviewSession? = { ctx.previews.get(it) }
 
     /** Replaces the rendered ranges of session [sessionId]. */
-    fun setRenderedRanges(sessionId: String, ranges: List<RenderedRangeMsg>, done: Completion<Unit>) {
+    fun setRenderedRanges(sessionId: String, ranges: List<RenderedRangeSpec>, done: Completion<Unit>) {
         synchronized(bindings) { prune() }
         val session = sessions(sessionId)
             ?: return done.fail(EngineException(EngineErrorCode.internal, "unknown preview session"))
@@ -127,7 +127,7 @@ object RenderRanges {
      * The entries of [ranges] on [grid]: frames [nearest(startUs), nearest(endUs)) (D-35); a range
      * that covers no whole frame is left out (it would never play).
      */
-    fun entries(ranges: List<RenderedRangeMsg>, grid: FrameGrid): List<RenderedRangeSwap.Entry> = ranges.mapNotNull { r ->
+    fun entries(ranges: List<RenderedRangeSpec>, grid: FrameGrid): List<RenderedRangeSwap.Entry> = ranges.mapNotNull { r ->
         val first = grid.frameIndexNearest(r.startUs)
         val end = grid.frameIndexNearest(r.endUs)
         if (first < 0 || end <= first) {

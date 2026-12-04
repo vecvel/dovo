@@ -11,11 +11,12 @@
 import AVFoundation
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 /// A job body that blocks until released or stopped.
 final class FakeJobBody: MediaJobBody {
-    let kind: JobKindMsg
+    let kind: JobKind
     let name: String
     var exclusiveKey: String?
     private let lock = NSLock()
@@ -28,7 +29,7 @@ final class FakeJobBody: MediaJobBody {
     static var log: [String] = []
     static let logLock = NSLock()
 
-    init(_ name: String, kind: JobKindMsg = .waveform) {
+    init(_ name: String, kind: JobKind = .waveform) {
         self.name = name
         self.kind = kind
     }
@@ -57,7 +58,7 @@ final class FakeJobBody: MediaJobBody {
         lock.unlock()
     }
 
-    func run(_ control: JobControl) throws -> JobResultMsg {
+    func run(_ control: JobControl) throws -> JobResult {
         lock.lock()
         runs += 1
         lock.unlock()
@@ -84,7 +85,7 @@ final class FakeJobBody: MediaJobBody {
         FakeJobBody.logLock.lock()
         FakeJobBody.log.append("end \(name)")
         FakeJobBody.logLock.unlock()
-        return JobResultMsg(kind: kind, asset: GeneratedAssetMsg(path: "/tmp/\(name)", sizeBytes: 0))
+        return JobResult(kind: kind, asset: GeneratedAsset(path: "/tmp/\(name)", sizeBytes: 0))
     }
 
     func cleanUp() {

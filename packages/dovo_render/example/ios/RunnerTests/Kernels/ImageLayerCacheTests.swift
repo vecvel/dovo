@@ -8,6 +8,7 @@ import ImageIO
 import UniformTypeIdentifiers
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 final class ImageLayerCacheTests: XCTestCase {

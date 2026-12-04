@@ -19,18 +19,18 @@ import com.vecvel.dovo.engine.render.core.MediaJobBody
 import com.vecvel.dovo.engine.render.core.Paths
 import com.vecvel.dovo.engine.render.core.RegistryJobControl
 import com.vecvel.dovo.engine.render.core.isStopRequested
-import com.vecvel.dovo.render.glue.FakeThreads
+import com.vecvel.dovo.engine.render.core.FakeThreads
 import com.vecvel.dovo.engine.render.media.DiskCache
 import com.vecvel.dovo.engine.render.media.ProxyRegistry
-import com.vecvel.dovo.render.pigeon.EngineEventKindMsg
-import com.vecvel.dovo.render.pigeon.EngineEventMsg
-import com.vecvel.dovo.render.pigeon.GeneratedAssetMsg
-import com.vecvel.dovo.render.pigeon.JobKindMsg
-import com.vecvel.dovo.render.pigeon.JobPriorityMsg
-import com.vecvel.dovo.render.pigeon.JobRequestMsg
-import com.vecvel.dovo.render.pigeon.JobResultMsg
-import com.vecvel.dovo.render.pigeon.ProxyStatusMsg
-import com.vecvel.dovo.render.pigeon.ResolvedMediaMsg
+import com.vecvel.dovo.engine.render.core.EngineEventKind
+import com.vecvel.dovo.engine.render.core.EngineEvent
+import com.vecvel.dovo.engine.render.core.GeneratedAsset
+import com.vecvel.dovo.engine.render.core.JobKind
+import com.vecvel.dovo.engine.render.core.JobPriority
+import com.vecvel.dovo.engine.render.core.JobRequest
+import com.vecvel.dovo.engine.render.core.JobResult
+import com.vecvel.dovo.engine.render.core.ProxyStatus
+import com.vecvel.dovo.engine.render.core.ResolvedMedia
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -68,7 +68,7 @@ class ManualExecutor : Executor {
  */
 class FakeBody(
     val name: String,
-    override val kind: JobKindMsg = JobKindMsg.WAVEFORM,
+    override val kind: JobKind = JobKind.WAVEFORM,
     override val exclusiveKey: String? = null,
     override val proxyFingerprint: String? = null,
     override val pausedDuringExport: Boolean = false,
@@ -78,13 +78,13 @@ class FakeBody(
     var runs = 0
     var cleanUps = 0
 
-    override fun run(control: RegistryJobControl): JobResultMsg {
+    override fun run(control: RegistryJobControl): JobResult {
         runs++
         log.add("run $name")
         control.throwIfCancelled()
         script(control)
         control.throwIfCancelled()
-        return JobResultMsg(kind, asset = GeneratedAssetMsg(path = "/out/$name", sizeBytes = 1))
+        return JobResult(kind, asset = GeneratedAsset(path = "/out/$name", sizeBytes = 1))
     }
 
     override fun cleanUp() {
@@ -113,7 +113,7 @@ class JobRegistryTest {
     private val ctx = EngineContext(ContextWrapper(null), fake.threads)
     private val executor = ManualExecutor()
     private val log = mutableListOf<String>()
-    private val events = mutableListOf<EngineEventMsg>()
+    private val events = mutableListOf<EngineEvent>()
     private lateinit var paths: Paths
 
     @Before
@@ -129,30 +129,30 @@ class JobRegistryTest {
         while (DiskCache.isActive) DiskCache.endActivity()
     }
 
-    private fun registry(concurrency: Int = 1, bodies: ((JobRequestMsg) -> MediaJobBody)? = null) =
+    private fun registry(concurrency: Int = 1, bodies: ((JobRequest) -> MediaJobBody)? = null) =
         JobRegistry(ctx, concurrency = concurrency, workers = executor, bodies = bodies)
 
-    private fun body(name: String, kind: JobKindMsg = JobKindMsg.WAVEFORM, key: String? = null, proxy: String? = null) =
+    private fun body(name: String, kind: JobKind = JobKind.WAVEFORM, key: String? = null, proxy: String? = null) =
         FakeBody(name, kind, key, proxy, pausedDuringExport = proxy != null, log = log)
 
     /** Delivers the events emitted so far (fake main thread, rate limits elapsed). */
-    private fun deliver(): List<EngineEventMsg> {
+    private fun deliver(): List<EngineEvent> {
         fake.main.advance(1_000)
         return events
     }
 
-    private fun terminal(jobId: String): EngineEventMsg? =
-        deliver().lastOrNull { it.jobId == jobId && (it.kind == EngineEventKindMsg.JOB_DONE || it.kind == EngineEventKindMsg.FAILURE) }
+    private fun terminal(jobId: String): EngineEvent? =
+        deliver().lastOrNull { it.jobId == jobId && (it.kind == EngineEventKind.JOB_DONE || it.kind == EngineEventKind.FAILURE) }
 
-    private fun request(kind: JobKindMsg, priority: JobPriorityMsg = JobPriorityMsg.NORMAL, isProxy: Boolean = false) =
-        JobRequestMsg(kind = kind, media = ResolvedMediaMsg(uri = "file:///m.mp4", fingerprint = "fp", isProxy = isProxy), priority = priority)
+    private fun request(kind: JobKind, priority: JobPriority = JobPriority.NORMAL, isProxy: Boolean = false) =
+        JobRequest(kind = kind, media = ResolvedMedia(uri = "file:///m.mp4", fingerprint = "fp", isProxy = isProxy), priority = priority)
 
     @Test
     fun startAnswersTheIdBeforeAnyEventOfTheJob() {
         val b = body("a")
         val jobs = registry(bodies = { b })
         val replies = mutableListOf<Result<String>>()
-        jobs.start(request(JobKindMsg.WAVEFORM)) { result ->
+        jobs.start(request(JobKind.WAVEFORM)) { result ->
             replies.add(result)
             // The job has not run (nor emitted) when the id is answered.
             assertEquals(0, b.runs)
@@ -161,8 +161,8 @@ class JobRegistryTest {
         assertTrue(id.isNotEmpty())
         executor.runAll()
         val done = terminal(id)!!
-        assertEquals(EngineEventKindMsg.JOB_DONE, done.kind)
-        assertEquals(JobKindMsg.WAVEFORM, done.jobDone!!.kind)
+        assertEquals(EngineEventKind.JOB_DONE, done.kind)
+        assertEquals(JobKind.WAVEFORM, done.jobDone!!.kind)
         assertEquals(0, jobs.jobCount)
     }
 
@@ -170,14 +170,14 @@ class JobRegistryTest {
     fun startFailsTypedForExportsProxiesOfProxiesAndBeforeInitialize() {
         val jobs = registry()
         val export = mutableListOf<Result<String>>()
-        jobs.start(request(JobKindMsg.EXPORT)) { export.add(it) }
+        jobs.start(request(JobKind.EXPORT)) { export.add(it) }
         assertEquals(EngineErrorCode.internal, (export.single().exceptionOrNull() as EngineException).code)
         val proxyOfProxy = mutableListOf<Result<String>>()
-        jobs.start(request(JobKindMsg.PROXY, isProxy = true)) { proxyOfProxy.add(it) }
+        jobs.start(request(JobKind.PROXY, isProxy = true)) { proxyOfProxy.add(it) }
         assertTrue(proxyOfProxy.single().isFailure)
         val bare = EngineContext(ContextWrapper(null), FakeThreads().threads)
         val early = mutableListOf<Result<String>>()
-        JobRegistry(bare, concurrency = 1, workers = executor).start(request(JobKindMsg.WAVEFORM)) { early.add(it) }
+        JobRegistry(bare, concurrency = 1, workers = executor).start(request(JobKind.WAVEFORM)) { early.add(it) }
         assertTrue(early.single().isFailure)
         assertEquals(0, executor.pending)
         assertFalse("no activity left behind", DiskCache.isActive)
@@ -186,13 +186,13 @@ class JobRegistryTest {
     @Test
     fun prioritiesThenStartOrderWithOneSlot() {
         val jobs = registry(concurrency = 1)
-        jobs.enqueue(body("first"), JobPriorityMsg.NORMAL)
-        jobs.enqueue(body("bg1"), JobPriorityMsg.BACKGROUND)
-        jobs.enqueue(body("n1"), JobPriorityMsg.NORMAL)
-        jobs.enqueue(body("bg2"), JobPriorityMsg.BACKGROUND)
-        val late = jobs.enqueue(body("late"), JobPriorityMsg.BACKGROUND)
+        jobs.enqueue(body("first"), JobPriority.NORMAL)
+        jobs.enqueue(body("bg1"), JobPriority.BACKGROUND)
+        jobs.enqueue(body("n1"), JobPriority.NORMAL)
+        jobs.enqueue(body("bg2"), JobPriority.BACKGROUND)
+        val late = jobs.enqueue(body("late"), JobPriority.BACKGROUND)
         assertEquals(1, jobs.runningCount)
-        jobs.setPriority(late, JobPriorityMsg.NORMAL)
+        jobs.setPriority(late, JobPriority.NORMAL)
         executor.runAll()
         assertEquals(listOf("run first", "run n1", "run late", "run bg1", "run bg2"), log)
         assertEquals(0, jobs.jobCount)
@@ -200,12 +200,12 @@ class JobRegistryTest {
 
     @Test
     fun concurrencyIsOneOnMinimalAndLowAndTwoOtherwise() {
-        assertEquals(1, JobRegistry.concurrencyFor(com.vecvel.dovo.render.pigeon.DeviceTierMsg.MINIMAL))
-        assertEquals(1, JobRegistry.concurrencyFor(com.vecvel.dovo.render.pigeon.DeviceTierMsg.LOW))
-        assertEquals(2, JobRegistry.concurrencyFor(com.vecvel.dovo.render.pigeon.DeviceTierMsg.MID))
-        assertEquals(2, JobRegistry.concurrencyFor(com.vecvel.dovo.render.pigeon.DeviceTierMsg.HIGH))
+        assertEquals(1, JobRegistry.concurrencyFor(com.vecvel.dovo.engine.render.core.DeviceTier.MINIMAL))
+        assertEquals(1, JobRegistry.concurrencyFor(com.vecvel.dovo.engine.render.core.DeviceTier.LOW))
+        assertEquals(2, JobRegistry.concurrencyFor(com.vecvel.dovo.engine.render.core.DeviceTier.MID))
+        assertEquals(2, JobRegistry.concurrencyFor(com.vecvel.dovo.engine.render.core.DeviceTier.HIGH))
         val jobs = registry(concurrency = 2)
-        repeat(3) { jobs.enqueue(body("j$it"), JobPriorityMsg.NORMAL) }
+        repeat(3) { jobs.enqueue(body("j$it"), JobPriority.NORMAL) }
         assertEquals(2, jobs.runningCount)
         assertEquals(2, executor.pending)
         executor.runNext()
@@ -217,9 +217,9 @@ class JobRegistryTest {
     @Test
     fun jobsWithTheSameKeyNeverRunTogether() {
         val jobs = registry(concurrency = 2)
-        jobs.enqueue(body("p1", JobKindMsg.PROXY, key = "proxy-fp"), JobPriorityMsg.NORMAL)
-        jobs.enqueue(body("p2", JobKindMsg.PROXY, key = "proxy-fp"), JobPriorityMsg.NORMAL)
-        jobs.enqueue(body("w", key = "waveform-fp-0"), JobPriorityMsg.NORMAL)
+        jobs.enqueue(body("p1", JobKind.PROXY, key = "proxy-fp"), JobPriority.NORMAL)
+        jobs.enqueue(body("p2", JobKind.PROXY, key = "proxy-fp"), JobPriority.NORMAL)
+        jobs.enqueue(body("w", key = "waveform-fp-0"), JobPriority.NORMAL)
         assertEquals(2, jobs.runningCount)
         executor.runAll()
         assertEquals(listOf("run p1", "run w", "run p2"), log)
@@ -228,8 +228,8 @@ class JobRegistryTest {
     @Test
     fun interactiveJobPreemptsTheLowestRunningJobWhichRestartsLater() {
         val jobs = registry(concurrency = 1)
-        val bg = jobs.enqueue(body("bg"), JobPriorityMsg.BACKGROUND)
-        val ui = jobs.enqueue(body("ui"), JobPriorityMsg.INTERACTIVE)
+        val bg = jobs.enqueue(body("bg"), JobPriority.BACKGROUND)
+        val ui = jobs.enqueue(body("ui"), JobPriority.INTERACTIVE)
         // bg holds the slot; the interactive job asked it to stop.
         assertEquals(JobRegistry.State.RUNNING, jobs.state(bg))
         assertEquals(JobRegistry.State.QUEUED, jobs.state(ui))
@@ -239,16 +239,16 @@ class JobRegistryTest {
         assertEquals(JobRegistry.State.RUNNING, jobs.state(ui))
         executor.runAll()
         assertEquals(listOf("run bg", "cleanUp bg", "run ui", "run bg"), log)
-        assertEquals(EngineEventKindMsg.JOB_DONE, terminal(ui)!!.kind)
-        assertEquals("pre-emption is not a cancel", EngineEventKindMsg.JOB_DONE, terminal(bg)!!.kind)
-        assertEquals(1, deliver().count { it.jobId == bg && it.kind != EngineEventKindMsg.PROGRESS })
+        assertEquals(EngineEventKind.JOB_DONE, terminal(ui)!!.kind)
+        assertEquals("pre-emption is not a cancel", EngineEventKind.JOB_DONE, terminal(bg)!!.kind)
+        assertEquals(1, deliver().count { it.jobId == bg && it.kind != EngineEventKind.PROGRESS })
     }
 
     @Test
     fun interactiveJobDoesNotPreemptAnInteractiveOrANormalJobOfHigherRank() {
         val jobs = registry(concurrency = 1)
-        val first = jobs.enqueue(body("ui1"), JobPriorityMsg.INTERACTIVE)
-        jobs.enqueue(body("ui2"), JobPriorityMsg.INTERACTIVE)
+        val first = jobs.enqueue(body("ui1"), JobPriority.INTERACTIVE)
+        jobs.enqueue(body("ui2"), JobPriority.INTERACTIVE)
         executor.runAll()
         assertEquals(listOf("run ui1", "run ui2"), log)
         assertEquals(0, jobs.restarts(first))
@@ -259,9 +259,9 @@ class JobRegistryTest {
         // QA-05 D9: an export starts its codecs only after the jobs it paused have stopped.
         val jobs = registry(concurrency = 3)
         val coordinator = FakeExportCoordinator(jobs)
-        val proxy = jobs.enqueue(body("proxy", JobKindMsg.PROXY, key = "proxy-fp", proxy = "fp"), JobPriorityMsg.NORMAL)
-        jobs.enqueue(body("wave"), JobPriorityMsg.BACKGROUND)
-        val ui = jobs.enqueue(body("ui"), JobPriorityMsg.INTERACTIVE)
+        val proxy = jobs.enqueue(body("proxy", JobKind.PROXY, key = "proxy-fp", proxy = "fp"), JobPriority.NORMAL)
+        jobs.enqueue(body("wave"), JobPriority.BACKGROUND)
+        val ui = jobs.enqueue(body("ui"), JobPriority.INTERACTIVE)
         assertEquals(3, jobs.runningCount)
         coordinator.startExport()
         var released = 0
@@ -286,7 +286,7 @@ class JobRegistryTest {
     fun heldJobsStoppedWaitersAreReleasedWhenTheExportEnds() {
         val jobs = registry(concurrency = 1)
         val coordinator = FakeExportCoordinator(jobs)
-        jobs.enqueue(body("wave"), JobPriorityMsg.BACKGROUND)
+        jobs.enqueue(body("wave"), JobPriority.BACKGROUND)
         val export = coordinator.startExport()
         var released = 0
         jobs.whenHeldJobsStopped { released++ }
@@ -302,18 +302,18 @@ class JobRegistryTest {
     fun exportPausesBackgroundAndProxyJobsAndResumesThemAfterwards() {
         val jobs = registry(concurrency = 2)
         val coordinator = FakeExportCoordinator(jobs)
-        val proxy = jobs.enqueue(body("proxy", JobKindMsg.PROXY, key = "proxy-fp", proxy = "fp"), JobPriorityMsg.NORMAL)
-        val wave = jobs.enqueue(body("wave"), JobPriorityMsg.BACKGROUND)
-        assertEquals(ProxyStatusMsg.RUNNING, ProxyRegistry.status("fp", paths))
+        val proxy = jobs.enqueue(body("proxy", JobKind.PROXY, key = "proxy-fp", proxy = "fp"), JobPriority.NORMAL)
+        val wave = jobs.enqueue(body("wave"), JobPriority.BACKGROUND)
+        assertEquals(ProxyStatus.RUNNING, ProxyRegistry.status("fp", paths))
         val export = coordinator.startExport()
         assertTrue(jobs.isExportActive)
         executor.runAll() // both notice the pause and stop
         assertEquals(JobRegistry.State.QUEUED, jobs.state(proxy))
         assertEquals(JobRegistry.State.QUEUED, jobs.state(wave))
-        assertEquals(ProxyStatusMsg.QUEUED, ProxyRegistry.status("fp", paths))
+        assertEquals(ProxyStatus.QUEUED, ProxyRegistry.status("fp", paths))
         // Nothing paused by the export starts while it runs, but normal non-proxy jobs still do.
-        val normal = jobs.enqueue(body("normal"), JobPriorityMsg.NORMAL)
-        val late = jobs.enqueue(body("lateBg"), JobPriorityMsg.BACKGROUND)
+        val normal = jobs.enqueue(body("normal"), JobPriority.NORMAL)
+        val late = jobs.enqueue(body("lateBg"), JobPriority.BACKGROUND)
         assertEquals(1, jobs.runningCount)
         executor.runAll()
         assertNull(jobs.state(normal))
@@ -323,11 +323,11 @@ class JobRegistryTest {
         assertEquals(2, jobs.runningCount)
         executor.runAll()
         executor.runAll()
-        assertEquals(EngineEventKindMsg.JOB_DONE, terminal(proxy)!!.kind)
-        assertEquals(EngineEventKindMsg.JOB_DONE, terminal(wave)!!.kind)
-        assertEquals(EngineEventKindMsg.JOB_DONE, terminal(late)!!.kind)
+        assertEquals(EngineEventKind.JOB_DONE, terminal(proxy)!!.kind)
+        assertEquals(EngineEventKind.JOB_DONE, terminal(wave)!!.kind)
+        assertEquals(EngineEventKind.JOB_DONE, terminal(late)!!.kind)
         assertEquals("the proxy restarted once", 2, log.count { it == "run proxy" })
-        assertEquals(ProxyStatusMsg.NO_PROXY, ProxyRegistry.status("fp", paths))
+        assertEquals(ProxyStatus.NO_PROXY, ProxyRegistry.status("fp", paths))
         assertFalse(DiskCache.isActive)
     }
 
@@ -336,27 +336,27 @@ class JobRegistryTest {
         val jobs = registry(concurrency = 1)
         val coordinator = FakeExportCoordinator(jobs)
         val export = coordinator.startExport()
-        val proxy = jobs.enqueue(body("proxy", JobKindMsg.PROXY, key = "proxy-fp2", proxy = "fp2"), JobPriorityMsg.INTERACTIVE)
+        val proxy = jobs.enqueue(body("proxy", JobKind.PROXY, key = "proxy-fp2", proxy = "fp2"), JobPriority.INTERACTIVE)
         assertEquals(JobRegistry.State.QUEUED, jobs.state(proxy))
         assertEquals(0, executor.pending)
-        assertEquals(ProxyStatusMsg.QUEUED, ProxyRegistry.status("fp2", paths))
+        assertEquals(ProxyStatus.QUEUED, ProxyRegistry.status("fp2", paths))
         coordinator.finishExport(export)
         executor.runAll()
-        assertEquals(EngineEventKindMsg.JOB_DONE, terminal(proxy)!!.kind)
+        assertEquals(EngineEventKind.JOB_DONE, terminal(proxy)!!.kind)
     }
 
     @Test
     fun cancelOfAQueuedJobEndsItAtOnceAndCleansUp() {
         val jobs = registry(concurrency = 1)
-        jobs.enqueue(body("running"), JobPriorityMsg.NORMAL)
+        jobs.enqueue(body("running"), JobPriority.NORMAL)
         val queuedBody = body("queued")
-        val queued = jobs.enqueue(queuedBody, JobPriorityMsg.NORMAL)
+        val queued = jobs.enqueue(queuedBody, JobPriority.NORMAL)
         jobs.cancel(queued)
         assertNull(jobs.state(queued))
         assertEquals(0, queuedBody.runs)
         assertEquals(1, queuedBody.cleanUps)
         val failure = terminal(queued)!!
-        assertEquals(EngineEventKindMsg.FAILURE, failure.kind)
+        assertEquals(EngineEventKind.FAILURE, failure.kind)
         assertEquals("cancelled", failure.failure!!.code)
         executor.runAll()
         assertEquals(listOf("run running", "cleanUp queued").sorted(), log.sorted())
@@ -381,7 +381,7 @@ class JobRegistryTest {
                 part.delete()
             }
         }
-        id = jobs.enqueue(withCleanUp, JobPriorityMsg.NORMAL)
+        id = jobs.enqueue(withCleanUp, JobPriority.NORMAL)
         executor.runAll()
         assertFalse(".part removed", part.exists())
         val failure = terminal(id)!!
@@ -422,37 +422,37 @@ class JobRegistryTest {
             control.reportProgress(0.7)
             control.reportProgress(2.0) // clamped
         }
-        val id = jobs.enqueue(b, JobPriorityMsg.NORMAL)
+        val id = jobs.enqueue(b, JobPriority.NORMAL)
         executor.runAll()
         val mine = deliver().filter { it.jobId == id }
-        val progress = mine.filter { it.kind == EngineEventKindMsg.PROGRESS }.map { it.progress!! }
+        val progress = mine.filter { it.kind == EngineEventKind.PROGRESS }.map { it.progress!! }
         assertTrue("some progress delivered", progress.isNotEmpty())
         assertEquals(progress.sorted(), progress)
         assertEquals(1.0, progress.last(), 0.0)
-        assertEquals(EngineEventKindMsg.JOB_DONE, mine.last().kind)
+        assertEquals(EngineEventKind.JOB_DONE, mine.last().kind)
     }
 
     @Test
     fun failuresAreTypedCleanedUpAndMarkTheProxyFailed() {
         val jobs = registry(concurrency = 1)
-        val b = body("broken", JobKindMsg.PROXY, key = "proxy-fp3", proxy = "fp3")
+        val b = body("broken", JobKind.PROXY, key = "proxy-fp3", proxy = "fp3")
         b.script = { throw EngineException(EngineErrorCode.decodeFailed, "bad sample") }
-        val id = jobs.enqueue(b, JobPriorityMsg.BACKGROUND)
+        val id = jobs.enqueue(b, JobPriority.BACKGROUND)
         executor.runAll()
         val failure = terminal(id)!!
         assertEquals("decodeFailed", failure.failure!!.code)
         assertEquals(1, b.cleanUps)
-        assertEquals(ProxyStatusMsg.FAILED, ProxyRegistry.status("fp3", paths))
+        assertEquals(ProxyStatus.FAILED, ProxyRegistry.status("fp3", paths))
         // A body that claims `cancelled` without a cancel is a bug, reported as internal.
         val liar = body("liar")
         liar.script = { throw EngineException(EngineErrorCode.cancelled, "cancelled") }
-        val liarId = jobs.enqueue(liar, JobPriorityMsg.NORMAL)
+        val liarId = jobs.enqueue(liar, JobPriority.NORMAL)
         executor.runAll()
         assertEquals("internal", terminal(liarId)!!.failure!!.code)
         // A crash is internal and leaves the registry usable.
         val crash = body("crash")
         crash.script = { throw IllegalStateException("boom") }
-        val crashId = jobs.enqueue(crash, JobPriorityMsg.NORMAL)
+        val crashId = jobs.enqueue(crash, JobPriority.NORMAL)
         executor.runAll()
         assertEquals("internal", terminal(crashId)!!.failure!!.code)
         assertEquals(0, jobs.jobCount)
@@ -463,8 +463,8 @@ class JobRegistryTest {
     fun jobsKeepTheCacheActiveUntilTheyEnd() {
         val jobs = registry(concurrency = 1)
         assertFalse(DiskCache.isActive)
-        val a = jobs.enqueue(body("a"), JobPriorityMsg.NORMAL)
-        jobs.enqueue(body("b"), JobPriorityMsg.NORMAL)
+        val a = jobs.enqueue(body("a"), JobPriority.NORMAL)
+        jobs.enqueue(body("b"), JobPriority.NORMAL)
         assertTrue("clear editor cache is refused while jobs exist", DiskCache.isActive)
         jobs.cancel(a)
         executor.runAll()

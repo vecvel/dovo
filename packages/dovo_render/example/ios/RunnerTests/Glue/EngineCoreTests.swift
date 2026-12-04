@@ -7,6 +7,7 @@
 import Flutter
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 final class EngineCoreTests: XCTestCase {
@@ -56,7 +57,7 @@ final class EngineCoreTests: XCTestCase {
     }
 
     func testContextConfigureIsIdempotentAndRequiresRoots() throws {
-        let context = EngineContext(messenger: FakeMessenger(), textures: nil, presentingViewController: { nil })
+        let context = EngineContext(textures: nil, presentingViewController: { nil })
         XCTAssertNil(context.paths)
         XCTAssertThrowsError(try context.requirePaths()) { error in
             XCTAssertEqual((error as? EngineError)?.code, .internal)
@@ -82,10 +83,8 @@ final class EngineCoreTests: XCTestCase {
     func testMemoryWarningEmitsASignalAndTrimsCaches() throws {
         let fake = FakeServices()
         let fixture = try GlueFixture(services: fake.services)
-        var events: [EngineEventMsg] = []
-        fixture.context.events.onListen(withArguments: nil, sink: PigeonEventSink<EngineEventMsg> {
-            if let e = $0 as? EngineEventMsg { events.append(e) }
-        })
+        var events: [EngineEvent] = []
+        fixture.context.events.listen { events.append($0) }
         let trimmed = expectation(description: "trim")
         fake.onCall = { if $0.method == "trim" { trimmed.fulfill() } }
         fixture.glue.signals.memoryWarning()

@@ -10,6 +10,7 @@
 // rendered-range list that is unsorted, overlapping or has an empty range is `planInvalid`
 // (D-45). Messages never contain the value of a path argument.
 
+import DovoMediaEngine
 import Flutter
 import Foundation
 

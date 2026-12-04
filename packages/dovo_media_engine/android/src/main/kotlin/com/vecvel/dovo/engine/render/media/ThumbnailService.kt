@@ -53,10 +53,10 @@ import com.vecvel.dovo.engine.render.core.EngineErrors
 import com.vecvel.dovo.engine.render.core.EngineException
 import com.vecvel.dovo.engine.render.core.fail
 import com.vecvel.dovo.engine.render.core.succeed
-import com.vecvel.dovo.render.pigeon.CacheTrimLevelMsg
-import com.vecvel.dovo.render.pigeon.ThumbPriorityMsg
-import com.vecvel.dovo.render.pigeon.ThumbnailRequestMsg
-import com.vecvel.dovo.render.pigeon.ThumbnailTileMsg
+import com.vecvel.dovo.engine.render.core.CacheTrimLevel
+import com.vecvel.dovo.engine.render.core.ThumbPriority
+import com.vecvel.dovo.engine.render.core.ThumbnailRequest
+import com.vecvel.dovo.engine.render.core.ThumbnailTile
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.LinkedBlockingQueue
@@ -75,17 +75,17 @@ class ThumbnailService(private val ctx: EngineContext) {
     /** One tile request. */
     private class Request(
         val id: String,
-        val message: ThumbnailRequestMsg,
-        val priority: ThumbPriorityMsg,
+        val message: ThumbnailRequest,
+        val priority: ThumbPriority,
         val sequence: Long,
-        done: Completion<ThumbnailTileMsg>,
+        done: Completion<ThumbnailTile>,
     ) {
         private val reply = AtomicBoolean(false)
         private val completion = done
         val cancelled = AtomicBoolean(false)
 
         /** Completes once; later calls are ignored. Returns whether this call completed. */
-        fun complete(result: Result<ThumbnailTileMsg>): Boolean {
+        fun complete(result: Result<ThumbnailTile>): Boolean {
             if (!reply.compareAndSet(false, true)) return false
             completion(result)
             return true
@@ -115,7 +115,7 @@ class ThumbnailService(private val ctx: EngineContext) {
     @Volatile internal var onFrameDecoded: ((requestId: String, index: Int) -> Unit)? = null
 
     /** Produces the tile for [request]; a cancelled request completes with `cancelled`. */
-    fun requestTile(requestId: String, request: ThumbnailRequestMsg, priority: ThumbPriorityMsg, done: Completion<ThumbnailTileMsg>) {
+    fun requestTile(requestId: String, request: ThumbnailRequest, priority: ThumbPriority, done: Completion<ThumbnailTile>) {
         val paths = ctx.pathsOrNull
         val store = paths?.let { DiskCache.stores(it).thumbs }
         if (store != null) {
@@ -144,7 +144,7 @@ class ThumbnailService(private val ctx: EngineContext) {
     }
 
     /** Drops in-memory state per [level] (`EngineHostApi.trimCaches`, memory warnings): closes the frame extractors. */
-    fun trim(level: CacheTrimLevelMsg) {
+    fun trim(level: CacheTrimLevel) {
         workers.execute { extractors.closeAll() }
     }
 
@@ -187,7 +187,7 @@ class ThumbnailService(private val ctx: EngineContext) {
         }
     }
 
-    private fun renderTile(request: Request): ThumbnailTileMsg {
+    private fun renderTile(request: Request): ThumbnailTile {
         val message = request.message
         val uri = message.media.uri
         val context = ctx.appContext
@@ -355,7 +355,7 @@ class ThumbnailService(private val ctx: EngineContext) {
         private fun cancelledError() = EngineException(EngineErrorCode.cancelled, "cancelled")
 
         /** The request times (ms) of [request] that lie before [durationMs]. */
-        fun frameTimesMs(request: ThumbnailRequestMsg, durationMs: Double): List<Long> {
+        fun frameTimesMs(request: ThumbnailRequest, durationMs: Double): List<Long> {
             val first = request.tileIndex * request.framesPerTile
             return (0 until request.framesPerTile).map { (first + it) * request.intervalMs }.filter { it.toDouble() < durationMs }
         }
@@ -365,12 +365,12 @@ class ThumbnailService(private val ctx: EngineContext) {
             if (width <= 0 || height <= 0) heightPx else max(1, (width.toDouble() * heightPx / height).roundToInt())
 
         /** The cache key of [request] (same string and hash as iOS `ThumbnailService.cacheKey`). */
-        fun cacheKey(request: ThumbnailRequestMsg): String = CacheStore.stableHash(
+        fun cacheKey(request: ThumbnailRequest): String = CacheStore.stableHash(
             "${request.media.fingerprint}|${request.intervalMs}|${request.heightPx}|${request.tileIndex}|${request.framesPerTile}|${if (request.proxy) 1 else 0}",
         )
 
         /** "DVTH" + frames (u32 LE) + frame width (u32 LE) + JPEG. */
-        fun encodeCached(tile: ThumbnailTileMsg): ByteArray {
+        fun encodeCached(tile: ThumbnailTile): ByteArray {
             val out = ByteArray(12 + tile.encoded.size)
             "DVTH".toByteArray(Charsets.US_ASCII).copyInto(out)
             writeU32(out, 4, tile.frames)
@@ -380,12 +380,12 @@ class ThumbnailService(private val ctx: EngineContext) {
         }
 
         /** Decodes [encodeCached] output; null when malformed. */
-        fun decodeCached(data: ByteArray): ThumbnailTileMsg? {
+        fun decodeCached(data: ByteArray): ThumbnailTile? {
             if (data.size <= 12 || String(data, 0, 4, Charsets.US_ASCII) != "DVTH") return null
             val frames = readU32(data, 4)
             val width = readU32(data, 8)
             if (frames <= 0 || width <= 0) return null
-            return ThumbnailTileMsg(encoded = data.copyOfRange(12, data.size), frames = frames, frameWidthPx = width)
+            return ThumbnailTile(encoded = data.copyOfRange(12, data.size), frames = frames, frameWidthPx = width)
         }
 
         private fun writeU32(out: ByteArray, offset: Int, value: Long) {
@@ -396,7 +396,7 @@ class ThumbnailService(private val ctx: EngineContext) {
             (0 until 4).fold(0L) { acc, i -> acc or ((data[offset + i].toLong() and 0xFF) shl (8 * i)) }
 
         /** Draws [frames] aspect-fit into cells of frameWidth x heightPx on black and encodes the JPEG. */
-        fun strip(frames: List<Bitmap>, frameWidth: Int, heightPx: Int): ThumbnailTileMsg {
+        fun strip(frames: List<Bitmap>, frameWidth: Int, heightPx: Int): ThumbnailTile {
             val strip = Bitmap.createBitmap(frameWidth * frames.size, heightPx, Bitmap.Config.ARGB_8888)
             try {
                 val canvas = Canvas(strip)
@@ -414,7 +414,7 @@ class ThumbnailService(private val ctx: EngineContext) {
                 if (!strip.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)) {
                     throw EngineException(EngineErrorCode.internal, "jpeg encode failed")
                 }
-                return ThumbnailTileMsg(encoded = out.toByteArray(), frames = frames.size.toLong(), frameWidthPx = frameWidth.toLong())
+                return ThumbnailTile(encoded = out.toByteArray(), frames = frames.size.toLong(), frameWidthPx = frameWidth.toLong())
             } finally {
                 strip.recycle()
             }
@@ -457,7 +457,7 @@ class ThumbnailService(private val ctx: EngineContext) {
  * Pending thumbnail requests: highest priority first (visible > prefetch > background), FIFO within
  * a priority (by [sequenceOf]). Not thread-safe; ThumbnailService guards it.
  */
-class ThumbnailQueue<T>(private val priorityOf: (T) -> ThumbPriorityMsg, private val sequenceOf: (T) -> Long) {
+class ThumbnailQueue<T>(private val priorityOf: (T) -> ThumbPriority, private val sequenceOf: (T) -> Long) {
     private val items = ArrayList<T>()
 
     /** Adds [item]. */
@@ -481,9 +481,9 @@ class ThumbnailQueue<T>(private val priorityOf: (T) -> ThumbPriorityMsg, private
     /** Pending items. */
     val size: Int get() = items.size
 
-    private fun rank(priority: ThumbPriorityMsg): Int = when (priority) {
-        ThumbPriorityMsg.VISIBLE -> 0
-        ThumbPriorityMsg.PREFETCH -> 1
-        ThumbPriorityMsg.BACKGROUND -> 2
+    private fun rank(priority: ThumbPriority): Int = when (priority) {
+        ThumbPriority.VISIBLE -> 0
+        ThumbPriority.PREFETCH -> 1
+        ThumbPriority.BACKGROUND -> 2
     }
 }

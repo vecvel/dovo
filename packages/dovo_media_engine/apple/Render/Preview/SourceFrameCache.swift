@@ -36,13 +36,13 @@ final class SourceFrameCache {
         self.budgetBytes = max(0, budgetBytes)
     }
 
-    convenience init(tier: DeviceTierMsg) {
+    convenience init(tier: DeviceTier) {
         self.init(budgetBytes: SourceFrameCache.budgetBytes(for: tier))
     }
 
     /// Memory budget per tier: two to four full 1080p RGBA frames on weak devices, about six 4K
     /// frames on the high tier.
-    static func budgetBytes(for tier: DeviceTierMsg) -> Int {
+    static func budgetBytes(for tier: DeviceTier) -> Int {
         let mb = 1_048_576
         switch tier {
         case .minimal: return 16 * mb
@@ -101,14 +101,14 @@ final class SourceFrameCache {
 
     /// The 3×3 average colour at normalized ([x], [y]) (0...1, top-left origin, display
     /// orientation) of the full-size frame, as decoded R'G'B' (no colour conversion).
-    func sampleColor(url: URL, media: String? = nil, sourceTimeUs: Int64, x: Double, y: Double) throws -> ColorMsg {
+    func sampleColor(url: URL, media: String? = nil, sourceTimeUs: Int64, x: Double, y: Double) throws -> RgbaColor {
         guard x.isFinite, y.isFinite else { throw EngineError.invalidArgument("point", "not finite") }
         let image = try frame(url: url, media: media, sourceTimeUs: sourceTimeUs, maxLongSide: nil)
         return try SourceFrameCache.averageColor(of: image, x: x, y: y)
     }
 
     /// 3×3 average around the pixel at normalized ([x], [y]) of [image], in the image's own RGB space.
-    static func averageColor(of image: CGImage, x: Double, y: Double) throws -> ColorMsg {
+    static func averageColor(of image: CGImage, x: Double, y: Double) throws -> RgbaColor {
         let w = image.width, h = image.height
         guard w > 0, h > 0 else { throw EngineError(.decodeFailed, "empty frame") }
         let cx = min(w - 1, max(0, Int((min(1, max(0, x)) * Double(w)).rounded(.down))))
@@ -140,7 +140,7 @@ final class SourceFrameCache {
         let alpha = sum[3] / n
         // Un-premultiply (source frames are opaque, alpha is 1).
         let scale = alpha > 0 ? 1 / alpha : 0
-        return ColorMsg(red: min(1, sum[0] / n * scale), green: min(1, sum[1] / n * scale),
+        return RgbaColor(red: min(1, sum[0] / n * scale), green: min(1, sum[1] / n * scale),
                         blue: min(1, sum[2] / n * scale), alpha: alpha)
     }
 

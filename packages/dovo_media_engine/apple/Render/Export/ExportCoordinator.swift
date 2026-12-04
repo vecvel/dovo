@@ -132,12 +132,12 @@ protocol MultiPassExporting: AnyObject {
 /// Export lifecycle observer (IOS-13's ActiveExportStore). Called on the export queue.
 protocol ExportJobLifecycle: AnyObject {
     init(context: EngineContext)
-    func exportStarted(jobId: String, settings: EncodeSettingsMsg, title: String, whenDetached: DetachedHandoffMsg)
+    func exportStarted(jobId: String, settings: EncodeSettings, title: String, whenDetached: DetachedHandoff)
     /// Returns true when the hook took over the detached handoff and its record (D-39).
-    func exportCompleted(jobId: String, result: ExportResultMsg, listenerAttached: Bool, whenDetached: DetachedHandoffMsg) -> Bool
+    func exportCompleted(jobId: String, result: ExportResult, listenerAttached: Bool, whenDetached: DetachedHandoff) -> Bool
     /// The job failed or was cancelled.
     func exportEnded(jobId: String)
-    func records() -> [ExportJobRecordMsg]
+    func records() -> [ExportJobRecord]
     func consume(jobId: String)
 }
 
@@ -175,10 +175,10 @@ final class NotificationPreviewSuspender: ExportPreviewSuspending {
 
 /// Device facts and system services of the coordinator (tests inject their own).
 struct ExportEnvironment {
-    var tier: () -> DeviceTierMsg
+    var tier: () -> DeviceTier
     var encoders: () -> EncoderSupport
     var probe: EncoderProbe
-    var backgroundKind: () -> BackgroundExportKindMsg
+    var backgroundKind: () -> BackgroundExportKind
     /// Free bytes of the volume holding a path.
     var freeBytes: (URL) throws -> Int64
     /// Composition tracks decoded at once before the multi-pass precompose (iOS: 16, ARCH §12.5).
@@ -230,32 +230,32 @@ struct ExportEnvironment {
 
 /// Export warning codes (match `ExportStrings.warning` on the Dart side and Android's).
 enum ExportWarnings {
-    static func softwareEncoder() -> ExportWarningMsg {
-        ExportWarningMsg(code: "softwareEncoder", message: "software video encoder")
+    static func softwareEncoder() -> ExportWarning {
+        ExportWarning(code: "softwareEncoder", message: "software video encoder")
     }
 
-    static func hevcUnavailable() -> ExportWarningMsg {
-        ExportWarningMsg(code: "hevcUnavailable", message: "no HEVC encoder takes this size; H.264 is used")
+    static func hevcUnavailable() -> ExportWarning {
+        ExportWarning(code: "hevcUnavailable", message: "no HEVC encoder takes this size; H.264 is used")
     }
 
-    static func backgroundPauses() -> ExportWarningMsg {
-        ExportWarningMsg(code: "backgroundPauses", message: "the export pauses in the background and resumes on return")
+    static func backgroundPauses() -> ExportWarning {
+        ExportWarning(code: "backgroundPauses", message: "the export pauses in the background and resumes on return")
     }
 
-    static func layersVsResolution(multiPass: Bool) -> ExportWarningMsg {
-        ExportWarningMsg(
+    static func layersVsResolution(multiPass: Bool) -> ExportWarning {
+        ExportWarning(
             code: "layersVsResolution",
             message: multiPass
                 ? "more layers than the device decodes at once; the export runs in several passes"
                 : "many layers for this resolution; the export may be slow")
     }
 
-    static func portraitRetried() -> ExportWarningMsg {
-        ExportWarningMsg(code: "portraitRetried", message: "portrait size encoded landscape with rotation metadata")
+    static func portraitRetried() -> ExportWarning {
+        ExportWarning(code: "portraitRetried", message: "portrait size encoded landscape with rotation metadata")
     }
 
-    static func lowDisk() -> ExportWarningMsg {
-        ExportWarningMsg(code: "lowDisk", message: "not enough free space for this export")
+    static func lowDisk() -> ExportWarning {
+        ExportWarning(code: "lowDisk", message: "not enough free space for this export")
     }
 }
 
@@ -294,7 +294,7 @@ final class ExportCoordinator: ExportCoordinating {
         var suspendedPreview = false
         let throttle = NSLock()
         var lastEmit: TimeInterval = 0
-        var lastMsg: ExportProgressMsg?
+        var lastProgress: ExportProgress?
         /// Set once the job ended (normally, by cancel grace or by the watchdog).
         var ended = false
         /// Runs of the pipeline started for this job (a late completion of an older run is ignored).
@@ -417,7 +417,7 @@ final class ExportCoordinator: ExportCoordinating {
     }
 
     /// The settings actually used: HEVC falls back to H.264 when no HEVC encoder takes the size.
-    private func effectiveSettings(_ requested: EncoderSettings, warnings: inout [ExportWarningMsg]) -> EncoderSettings {
+    private func effectiveSettings(_ requested: EncoderSettings, warnings: inout [ExportWarning]) -> EncoderSettings {
         guard requested.codec == .hevc else { return requested }
         let support = environment.encoders()
         if support.hevc, (try? EncodeLayout.choose(requested, probe: environment.probe)) != nil { return requested }
@@ -430,8 +430,8 @@ final class ExportCoordinator: ExportCoordinating {
         return codec == .hevc ? support.hardwareHevc : support.hardwareH264
     }
 
-    private func baseWarnings(_ settings: EncoderSettings, plan: RenderPlan) -> [ExportWarningMsg] {
-        var warnings: [ExportWarningMsg] = []
+    private func baseWarnings(_ settings: EncoderSettings, plan: RenderPlan) -> [ExportWarning] {
+        var warnings: [ExportWarning] = []
         if !hardware(settings.codec) { warnings.append(ExportWarnings.softwareEncoder()) }
         if environment.backgroundKind() == .paused { warnings.append(ExportWarnings.backgroundPauses()) }
         if ExportCoordinator.decoderTracks(plan) > environment.decoderLimit {
@@ -442,13 +442,13 @@ final class ExportCoordinator: ExportCoordinating {
 
     // MARK: ExportCoordinating
 
-    func preflight(plan: Data, settings: EncodeSettingsMsg, reply: @escaping EngineReply<ExportPreflightMsg>) {
+    func preflight(plan: Data, settings: EncodeSettings, reply: @escaping EngineReply<ExportPreflight>) {
         queue.async { [self] in
             do {
                 let requested = try EncoderSettings(msg: settings)
                 let decoded = try RenderPlanDecoder.decodePlan(plan)
                 try ExportCoordinator.checkPlan(decoded, requested)
-                var warnings: [ExportWarningMsg] = []
+                var warnings: [ExportWarning] = []
                 let used = effectiveSettings(requested, warnings: &warnings)
                 var ok = true
                 do {
@@ -471,7 +471,7 @@ final class ExportCoordinator: ExportCoordinating {
                         warnings.append(ExportWarnings.lowDisk())
                     }
                 }
-                reply(.success(ExportPreflightMsg(ok: ok, maxHeightForPlan: maxShort.map(Int64.init), warnings: warnings)))
+                reply(.success(ExportPreflight(ok: ok, maxHeightForPlan: maxShort.map(Int64.init), warnings: warnings)))
             } catch {
                 reply(.failure(EngineError.from(error)))
             }
@@ -479,7 +479,7 @@ final class ExportCoordinator: ExportCoordinating {
     }
 
     func start(
-        plan: Data, settings: EncodeSettingsMsg, outputURL: URL, title: String, whenDetached: DetachedHandoffMsg,
+        plan: Data, settings: EncodeSettings, outputURL: URL, title: String, whenDetached: DetachedHandoff,
         reply: @escaping EngineReply<String>
     ) {
         queue.async { [self] in
@@ -500,14 +500,14 @@ final class ExportCoordinator: ExportCoordinating {
 
     /// Validates, creates the job directory and registers the job (export queue).
     private func prepare(
-        plan data: Data, settings: EncodeSettingsMsg, outputURL: URL, title: String, whenDetached: DetachedHandoffMsg
+        plan data: Data, settings: EncodeSettings, outputURL: URL, title: String, whenDetached: DetachedHandoff
     ) throws -> Running {
         let paths = try context.requirePaths()
         guard jobs.isEmpty else { throw EngineError(.busy, "another export is running", retryable: true) }
         let requested = try EncoderSettings(msg: settings)
         let plan = try RenderPlanDecoder.decodePlan(data)
         try ExportCoordinator.checkPlan(plan, requested)
-        var warnings: [ExportWarningMsg] = []
+        var warnings: [ExportWarning] = []
         let used = effectiveSettings(requested, warnings: &warnings)
         let layout = try EncodeLayout.choose(used, probe: environment.probe)
         if layout == .rotated { warnings.append(ExportWarnings.portraitRetried()) }
@@ -613,14 +613,14 @@ final class ExportCoordinator: ExportCoordinating {
         }
     }
 
-    func activeJobs(reply: @escaping EngineReply<[ExportJobRecordMsg]>) {
+    func activeJobs(reply: @escaping EngineReply<[ExportJobRecord]>) {
         queue.async { [self] in
-            var out: [ExportJobRecordMsg] = []
+            var out: [ExportJobRecord] = []
             var seen = Set<String>()
             for running in jobs.values.sorted(by: { $0.job.record.createdAt < $1.job.record.createdAt }) {
                 let job = running.job
                 seen.insert(job.id)
-                out.append(ExportJobRecordMsg(
+                out.append(ExportJobRecord(
                     jobId: job.id, state: .running, doneFraction: job.fraction, result: nil, savedToGallery: false,
                     savedUri: nil, settings: job.record.settings.msg))
             }
@@ -639,21 +639,21 @@ final class ExportCoordinator: ExportCoordinating {
     }
 
     /// Records of the job directories under [work] (jobs not running in this process).
-    static func diskRecords(work: URL) -> [ExportJobRecordMsg] {
+    static func diskRecords(work: URL) -> [ExportJobRecord] {
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: work.path) else { return [] }
-        var out: [(Date, ExportJobRecordMsg)] = []
+        var out: [(Date, ExportJobRecord)] = []
         for name in names where name.hasPrefix(ExportJob.directoryPrefix) {
             let directory = work.appendingPathComponent(name, isDirectory: true)
             guard let record = ExportJob.loadRecord(directory) else { continue }
             switch record.state {
             case .completedDetached:
-                out.append((record.createdAt, ExportJobRecordMsg(
+                out.append((record.createdAt, ExportJobRecord(
                     jobId: record.jobId, state: .completedWhileDetached, doneFraction: 1, result: record.result?.msg,
                     savedToGallery: record.savedToGallery, savedUri: nil, settings: record.settings.msg)))
             case .running:
                 let checkpoint = SegmentCheckpoint.load(from: directory)
                 let done = checkpoint?.completed.contains { $0.frames > 0 } ?? false
-                out.append((record.createdAt, ExportJobRecordMsg(
+                out.append((record.createdAt, ExportJobRecord(
                     jobId: record.jobId, state: done ? .resumable : .interrupted,
                     doneFraction: checkpoint?.doneFraction ?? 0, result: nil, savedToGallery: false, savedUri: nil,
                     settings: record.settings.msg)))
@@ -889,7 +889,7 @@ final class ExportCoordinator: ExportCoordinating {
     private func finish(_ running: Running, result: ReaderWriterPipeline.Result, listenerAttached attached: Bool) {
         let job = running.job
         let settings = job.record.settings
-        let msg = ExportResultMsg(
+        let msg = ExportResult(
             path: result.path, bytes: result.bytes, durationUs: result.durationUs, videoEncoderName: settings.encoderName,
             hardwareEncoder: hardware(settings.codec))
         let handled = lifecycle?.exportCompleted(
@@ -912,7 +912,7 @@ final class ExportCoordinator: ExportCoordinating {
         }
         Log.info(.export, "export \(job.id): done (\(result.frames) frames, \(result.bytes) bytes, listener=\(attached))")
         emitProgress(running, force: true)
-        context.events.emitJobDone(jobId: job.id, JobResultMsg(kind: .export, exportResult: msg))
+        context.events.emitJobDone(jobId: job.id, JobResult(kind: .export, exportResult: msg))
         release(running)
     }
 
@@ -963,16 +963,16 @@ final class ExportCoordinator: ExportCoordinating {
     static let progressInterval: TimeInterval = 0.1
 
     private func emitProgress(_ running: Running, force: Bool) {
-        let msg = running.job.progressMsg()
+        let msg = running.job.progressReport()
         let now = CACurrentMediaTime()
         running.throttle.lock()
-        let last = running.lastMsg
+        let last = running.lastProgress
         let changed = last == nil || last!.phase != msg.phase || last!.pausedInBackground != msg.pausedInBackground
             || last!.backgrounded != msg.backgrounded || last!.warnings != msg.warnings
         let due = force || changed || now - running.lastEmit >= ExportCoordinator.progressInterval
         if due {
             running.lastEmit = now
-            running.lastMsg = msg
+            running.lastProgress = msg
         }
         running.throttle.unlock()
         if due { context.events.emitExportProgress(jobId: running.job.id, msg) }

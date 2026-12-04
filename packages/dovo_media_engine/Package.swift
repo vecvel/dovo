@@ -29,22 +29,29 @@ let package = Package(
                 "DovoCore",
             ] + (hasDav1d ? ["Dav1d"] : []),
             path: "apple",
-            // apple/Render/ is the render layer: it builds in the dovo_render plugin's module while it
-            // still speaks the plugin's Pigeon messages and Flutter's texture and messenger types.
-            exclude: ["Render"],
+            // The render layer's Core Image kernels ship prebuilt (Render/Compositor/Prebuilt/, copied
+            // into the module bundle's Prebuilt/); their Metal source and build script are not part of
+            // the build (Xcode 26 ships no Metal toolchain).
+            exclude: ["Render/Compositor/Shaders"],
             resources: [
-                .process("Resources/PrivacyInfo.xcprivacy")
+                .process("Resources/PrivacyInfo.xcprivacy"),
+                .copy("Render/Compositor/Prebuilt"),
             ],
-            // Kept at -O (speed): the per-frame and per-sample work around the core's decoders
-            // runs here, and built for size it measured slower. Release builds skip the runtime
-            // exclusivity checks, as in the podspec (which says why).
+            // Kept at -O (speed): the per-frame and per-sample work around the core's decoders and
+            // the render layer's compositor, preview and export run here, and built for size it
+            // measured slower. Release builds skip the runtime exclusivity checks, as in the podspec
+            // (which says why).
             swiftSettings: [.unsafeFlags(["-enforce-exclusivity=unchecked"], .when(configuration: .release))],
             linkerSettings: [
                 .linkedFramework("AVFoundation"),
                 .linkedFramework("AVKit"),
                 .linkedFramework("AudioToolbox"),
+                .linkedFramework("BackgroundTasks"),
+                .linkedFramework("CoreImage"),
                 .linkedFramework("CoreMedia"),
                 .linkedFramework("CoreVideo"),
+                .linkedFramework("MediaToolbox"),
+                .linkedFramework("Metal"),
                 .linkedFramework("Network"),
                 .linkedFramework("UIKit"),
                 .linkedFramework("VideoToolbox"),

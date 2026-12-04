@@ -7,6 +7,7 @@
 // INT-07: after a successful `open` the current recording state is applied to every session, so a
 // session opened while a recording captures plays muted (RecordingMute.swift).
 
+import DovoMediaEngine
 import Flutter
 import Foundation
 
@@ -30,11 +31,11 @@ final class PreviewHostApiImpl: PreviewHostApi {
                 try Validate.previewConfig(config)
             }
         ) { [manager = self.manager, queue = self.queue] _, reply in
-            manager.open(config) { result in
+            manager.open(PreviewConfig(config)) { result in
                 if case .success = result {
-                    RecordingMuteBridge.apply(VoiceRecorder.isRecording, to: manager, on: queue)
+                    RecordingMuteBridge.apply(RecordingMuteBridge.isRecording, to: manager, on: queue)
                 }
-                reply(result)
+                reply(result.map(PreviewOpenedMsg.init))
             }
         }
     }
@@ -47,7 +48,7 @@ final class PreviewHostApiImpl: PreviewHostApi {
                 return try Validate.plan(plan, "plan")
             }
         ) { [manager = self.manager] bytes, reply in
-            manager.setPlan(sessionId: sessionId, plan: bytes, reply: reply)
+            manager.setPlan(sessionId: sessionId, plan: bytes, reply: converting(reply, PlanAckMsg.init))
         }
     }
 
@@ -59,7 +60,7 @@ final class PreviewHostApiImpl: PreviewHostApi {
                 return try Validate.plan(patch, "patch")
             }
         ) { [manager = self.manager] bytes, reply in
-            manager.applyPatch(sessionId: sessionId, patch: bytes, reply: reply)
+            manager.applyPatch(sessionId: sessionId, patch: bytes, reply: converting(reply, PlanAckMsg.init))
         }
     }
 
@@ -96,7 +97,7 @@ final class PreviewHostApiImpl: PreviewHostApi {
                 try Validate.loop(loop)
             }
         ) { [manager = self.manager] _, reply in
-            manager.play(sessionId: sessionId, loop: loop, reply: reply)
+            manager.play(sessionId: sessionId, loop: loop.map(LoopRange.init), reply: reply)
         }
     }
 
@@ -117,7 +118,7 @@ final class PreviewHostApiImpl: PreviewHostApi {
                 try Validate.timeUs(timeUs, "timeUs")
             }
         ) { [manager = self.manager] _, reply in
-            manager.seek(sessionId: sessionId, timeUs: timeUs, exact: exact, reply: reply)
+            manager.seek(sessionId: sessionId, timeUs: timeUs, exact: exact, reply: converting(reply, SeekAckMsg.init))
         }
     }
 
@@ -126,7 +127,7 @@ final class PreviewHostApiImpl: PreviewHostApi {
             "preview.setQuality", on: queue, completion: completion,
             validate: { try Validate.id(sessionId, "sessionId") }
         ) { [manager = self.manager] _, reply in
-            manager.setQuality(sessionId: sessionId, quality: quality, reply: reply)
+            manager.setQuality(sessionId: sessionId, quality: PreviewQuality(quality), reply: reply)
         }
     }
 
@@ -147,7 +148,7 @@ final class PreviewHostApiImpl: PreviewHostApi {
                 return try Validate.renderedRanges(ranges, paths: context.requirePaths())
             }
         ) { [handler = services.renderedRanges] urls, reply in
-            handler.setRenderedRanges(sessionId: sessionId, ranges: ranges, fileURLs: urls, reply: reply)
+            handler.setRenderedRanges(sessionId: sessionId, ranges: ranges.map(RenderedRangeSpec.init), fileURLs: urls, reply: reply)
         }
     }
 
@@ -159,7 +160,7 @@ final class PreviewHostApiImpl: PreviewHostApi {
                 try Validate.editingMode(mode)
             }
         ) { [manager = self.manager] _, reply in
-            manager.setEditingMode(sessionId: sessionId, mode: mode, reply: reply)
+            manager.setEditingMode(sessionId: sessionId, mode: EditingMode(mode), reply: reply)
         }
     }
 
@@ -174,7 +175,8 @@ final class PreviewHostApiImpl: PreviewHostApi {
                 return try Validate.media(media)
             }
         ) { [manager = self.manager] url, reply in
-            manager.showSourceFrame(sessionId: sessionId, media: media, mediaURL: url, sourceTimeUs: sourceTimeUs, reply: reply)
+            manager.showSourceFrame(
+                sessionId: sessionId, media: ResolvedMedia(media), mediaURL: url, sourceTimeUs: sourceTimeUs, reply: reply)
         }
     }
 
@@ -190,7 +192,7 @@ final class PreviewHostApiImpl: PreviewHostApi {
                 try Validate.unit(y, "y")
             }
         ) { [manager = self.manager] _, reply in
-            manager.sampleColor(sessionId: sessionId, itemId: itemId, x: x, y: y, reply: reply)
+            manager.sampleColor(sessionId: sessionId, itemId: itemId, x: x, y: y, reply: converting(reply) { $0.map(ColorMsg.init) })
         }
     }
 
@@ -207,7 +209,9 @@ final class PreviewHostApiImpl: PreviewHostApi {
                 return try Validate.looks(looks, paths: context.requirePaths())
             }
         ) { [manager = self.manager] urls, reply in
-            manager.renderLookStills(sessionId: sessionId, itemId: itemId, looks: looks, lutURLs: urls, heightPx: heightPx) {
+            manager.renderLookStills(
+                sessionId: sessionId, itemId: itemId, looks: looks.map(LookSpec.init), lutURLs: urls, heightPx: heightPx
+            ) {
                 reply($0.map { stills in stills.map { FlutterStandardTypedData(bytes: $0) } })
             }
         }

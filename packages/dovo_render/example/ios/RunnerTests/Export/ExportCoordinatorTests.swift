@@ -12,6 +12,7 @@ import AVFoundation
 import VideoToolbox
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 /// Multi-pass test double: records the call and runs the final pass over the unchanged plan.
@@ -517,7 +518,7 @@ final class ExportCoordinatorTests: XCTestCase {
     }
 
     func testPreviewSuspendedOnMinimalLowMidTiersOnly() throws {
-        for (tier, expected) in [(DeviceTierMsg.minimal, 1), (.low, 1), (.mid, 1), (.high, 0)] {
+        for (tier, expected) in [(DeviceTier.minimal, 1), (.low, 1), (.mid, 1), (.high, 0)] {
             let h = try make(ExportHarness.Options(tier: tier))
             let suspender = CountingSuspender()
             h.coordinator.previewSuspender = suspender

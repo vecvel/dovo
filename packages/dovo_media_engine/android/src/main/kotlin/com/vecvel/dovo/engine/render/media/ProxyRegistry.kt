@@ -18,13 +18,13 @@ import com.vecvel.dovo.engine.render.core.EngineErrors
 import com.vecvel.dovo.engine.render.core.Paths
 import com.vecvel.dovo.engine.render.core.fail
 import com.vecvel.dovo.engine.render.core.succeed
-import com.vecvel.dovo.render.pigeon.ProxyStatusMsg
+import com.vecvel.dovo.engine.render.core.ProxyStatus
 import java.io.File
 
 /** Proxy status by fingerprint and LRU cap (ARCH §9.5, §15; AND-05). Called on dovo-io. */
 class ProxyRegistry(private val ctx: EngineContext) {
     /** The proxy status of the media with [fingerprint]. */
-    fun status(fingerprint: String, done: Completion<ProxyStatusMsg>) {
+    fun status(fingerprint: String, done: Completion<ProxyStatus>) {
         val paths = ctx.pathsOrNull
         if (paths == null) {
             done.fail(EngineErrors.notInitialized())
@@ -49,16 +49,16 @@ class ProxyRegistry(private val ctx: EngineContext) {
         const val EXTENSION = "mp4"
 
         private val lock = Any()
-        private val tracked = HashMap<String, ProxyStatusMsg>()
+        private val tracked = HashMap<String, ProxyStatus>()
 
         /** The status of [fingerprint]: ready (file exists), the tracked job state, or noProxy. */
-        fun status(fingerprint: String, paths: Paths): ProxyStatusMsg {
-            if (proxyFile(fingerprint, paths).isFile) return ProxyStatusMsg.READY
-            return synchronized(lock) { tracked[fingerprint] } ?: ProxyStatusMsg.NO_PROXY
+        fun status(fingerprint: String, paths: Paths): ProxyStatus {
+            if (proxyFile(fingerprint, paths).isFile) return ProxyStatus.READY
+            return synchronized(lock) { tracked[fingerprint] } ?: ProxyStatus.NO_PROXY
         }
 
         /** Records the job state of [fingerprint] (JobRegistry); null forgets it (done or cancelled). */
-        fun mark(fingerprint: String, status: ProxyStatusMsg?) {
+        fun mark(fingerprint: String, status: ProxyStatus?) {
             synchronized(lock) {
                 if (status == null) tracked.remove(fingerprint) else tracked[fingerprint] = status
             }

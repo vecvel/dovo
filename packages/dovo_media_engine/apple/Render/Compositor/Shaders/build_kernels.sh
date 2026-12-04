@@ -2,9 +2,9 @@
 # OWNER: IOS-09
 #
 # Prebuilds the Dovo Core Image kernels (DovoKernels.metal) into one `-fcikernel` metallib per
-# SDK in the dovo_render plugin's resources (packages/dovo_render/ios/dovo_render/Sources/dovo_render/
-# Prebuilt/, the folder the module bundle copies), plus BUILD_INFO.txt next to this script with the
-# source and output SHA-256 (IOS-01 §3, V-N9, ARCH §13.2). The app build never compiles .metal files
+# SDK in the engine's resources (../Prebuilt/, the folder the DovoMediaEngine module bundle copies),
+# plus BUILD_INFO.txt next to this script with the source and output SHA-256 (IOS-01 §3, V-N9,
+# ARCH §13.2). The app build never compiles .metal files
 # (Xcode 26 ships no Metal toolchain); run this by hand whenever DovoKernels.metal changes and commit
 # the metallibs and BUILD_INFO.txt.
 #
@@ -13,7 +13,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SRC="$HERE/DovoKernels.metal"
-OUT="$HERE/../../../../../dovo_render/ios/dovo_render/Sources/dovo_render/Prebuilt"
+OUT="$HERE/../Prebuilt"
 BASE=dv_kernels
 MIN_IOS=15.0
 

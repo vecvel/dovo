@@ -71,9 +71,9 @@ import com.vecvel.dovo.engine.render.effects.RenderGeometry
 import com.vecvel.dovo.engine.render.effects.ShaderPrograms
 import com.vecvel.dovo.engine.render.effects.ShaderSources
 import com.vecvel.dovo.engine.render.effects.SourceTexture
-import com.vecvel.dovo.render.pigeon.CacheTrimLevelMsg
-import com.vecvel.dovo.render.pigeon.EditingModeKindMsg
-import com.vecvel.dovo.render.pigeon.EditingModeMsg
+import com.vecvel.dovo.engine.render.core.CacheTrimLevel
+import com.vecvel.dovo.engine.render.core.EditingModeKind
+import com.vecvel.dovo.engine.render.core.EditingMode
 import com.vecvel.dovo.engine.render.plan.LayerParams
 import com.vecvel.dovo.engine.render.plan.ParamSnapshot
 import com.vecvel.dovo.engine.render.plan.PlanAdjust
@@ -124,11 +124,11 @@ sealed class PausedEditingMode {
     }
 
     companion object {
-        /** The mode of a Pigeon message (an item id is required for cropSource and matte). */
-        fun of(msg: EditingModeMsg): PausedEditingMode = when (msg.kind) {
-            EditingModeKindMsg.NORMAL -> Normal
-            EditingModeKindMsg.CROP_SOURCE -> CropSource(requireNotNull(msg.itemId) { "cropSource without item" })
-            EditingModeKindMsg.MATTE -> Matte(requireNotNull(msg.itemId) { "matte without item" })
+        /** The mode of an [EditingMode] value (an item id is required for cropSource and matte). */
+        fun of(msg: EditingMode): PausedEditingMode = when (msg.kind) {
+            EditingModeKind.NORMAL -> Normal
+            EditingModeKind.CROP_SOURCE -> CropSource(requireNotNull(msg.itemId) { "cropSource without item" })
+            EditingModeKind.MATTE -> Matte(requireNotNull(msg.itemId) { "matte without item" })
         }
     }
 }
@@ -837,8 +837,8 @@ class PausedFrameRenderer(
      * Drops held pictures and their textures on memory pressure (the next render fetches again);
      * the shown frame stays on the surface.
      */
-    fun trim(level: CacheTrimLevelMsg) {
-        if (level == CacheTrimLevelMsg.MEMORY_PRESSURE || level == CacheTrimLevelMsg.BACKGROUND || level == CacheTrimLevelMsg.CLEAR_ALL) {
+    fun trim(level: CacheTrimLevel) {
+        if (level == CacheTrimLevel.MEMORY_PRESSURE || level == CacheTrimLevel.BACKGROUND || level == CacheTrimLevel.CLEAR_ALL) {
             worker.execute {
                 held = HashMap()
                 failed.clear()

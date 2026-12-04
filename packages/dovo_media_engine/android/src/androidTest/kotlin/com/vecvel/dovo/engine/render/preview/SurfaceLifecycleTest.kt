@@ -11,7 +11,7 @@ package com.vecvel.dovo.engine.render.preview
 import android.util.Log
 import com.vecvel.dovo.engine.render.paused.PausedPlans
 import com.vecvel.dovo.engine.render.paused.Stats
-import com.vecvel.dovo.render.pigeon.PreviewEventKindMsg
+import com.vecvel.dovo.engine.render.core.PreviewEventKind
 import com.vecvel.dovo.engine.render.plan.PlanTransform
 import com.vecvel.dovo.engine.render.support.FrameBarcode
 import com.vecvel.dovo.engine.render.harness.PerfGate
@@ -33,7 +33,7 @@ class SurfaceLifecycleTest {
                 // Busy cycles: a cold seek (EXACT extraction + GL) is in flight when the cleanup comes.
                 if (cycle % 2 == 1) h.onPreview { h.session.seek(PreviewPlans.grid.timeOfFrame(10L + cycle * 7), true) { } }
                 waits += h.producer.simulateCleanup()
-                h.waitUntil("surfaceLost") { h.previewEvents(PreviewEventKindMsg.SURFACE_LOST).size == cycle + 1 }
+                h.waitUntil("surfaceLost") { h.previewEvents(PreviewEventKind.SURFACE_LOST).size == cycle + 1 }
                 // Edits while the surface is gone render offscreen and must show after recovery.
                 if (cycle % 3 == 0) {
                     h.patch(PreviewPlans.upsert(rev, PreviewPlans.box(cx = 100.0 + cycle * 50)))
@@ -43,7 +43,7 @@ class SurfaceLifecycleTest {
                 h.producer.simulateAvailable()
                 val recovered = h.producer.awaitFrame(n)
                 assertEquals("new surface generation", gen + 1, recovered.generation)
-                h.waitUntil("recovered") { h.previewEvents(PreviewEventKindMsg.RECOVERED).size == cycle + 1 }
+                h.waitUntil("recovered") { h.previewEvents(PreviewEventKind.RECOVERED).size == cycle + 1 }
                 val k = h.sync { h.session.playhead }
                 // The redraw shows the current frame (the paused frame, or the frame the seek settled on).
                 h.waitUntil("settled") { h.sync { !h.session.seeks.isBusy } }
@@ -82,7 +82,7 @@ class SurfaceLifecycleTest {
             assertEquals(1, h.session.bridge.latchTimeouts)
             assertTrue(h.session.bridge.maxLatchMs <= PerfGate.bound(520.0))
             // The deferred detach still runs, and the session recovers on the next surface.
-            h.waitUntil("surfaceLost") { h.previewEvents(PreviewEventKindMsg.SURFACE_LOST).isNotEmpty() }
+            h.waitUntil("surfaceLost") { h.previewEvents(PreviewEventKind.SURFACE_LOST).isNotEmpty() }
             val n = h.producer.frameCount
             h.producer.simulateAvailable()
             val f = h.producer.awaitFrame(n)

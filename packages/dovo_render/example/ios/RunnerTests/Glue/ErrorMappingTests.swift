@@ -8,6 +8,7 @@
 import Flutter
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 final class ErrorMappingTests: XCTestCase {
@@ -36,13 +37,10 @@ final class ErrorMappingTests: XCTestCase {
         XCTAssertEqual(details?["itemId"] as? String, "it1")
         XCTAssertEqual(details?["mediaFingerprint"] as? String, "fp1")
         XCTAssertEqual(details?["retryable"] as? Bool, true)
-        let failure = error.failureMsg
+        let failure = error.failure
         XCTAssertEqual(failure.code, "decodeFailed")
         XCTAssertEqual(failure.itemId, "it1")
         XCTAssertTrue(failure.retryable)
-        let flutter = error.flutterError
-        XCTAssertEqual(flutter.code, "decodeFailed")
-        XCTAssertEqual(flutter.message, "frame 12 of <path> failed")
     }
 
     func testDetailsOmitAbsentIds() {

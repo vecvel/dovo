@@ -33,13 +33,13 @@
 package com.vecvel.dovo.engine.render.export
 
 import com.vecvel.dovo.engine.render.core.Paths
-import com.vecvel.dovo.render.pigeon.DetachedHandoffMsg
-import com.vecvel.dovo.render.pigeon.EncodeSettingsMsg
-import com.vecvel.dovo.render.pigeon.ExportContainerMsg
-import com.vecvel.dovo.render.pigeon.ExportJobRecordMsg
-import com.vecvel.dovo.render.pigeon.ExportJobStateKindMsg
-import com.vecvel.dovo.render.pigeon.ExportResultMsg
-import com.vecvel.dovo.render.pigeon.VideoCodecMsg
+import com.vecvel.dovo.engine.render.core.DetachedHandoff
+import com.vecvel.dovo.engine.render.core.EncodeSettings
+import com.vecvel.dovo.engine.render.core.ExportContainer
+import com.vecvel.dovo.engine.render.core.ExportJobRecord
+import com.vecvel.dovo.engine.render.core.ExportJobStateKind
+import com.vecvel.dovo.engine.render.core.ExportResult
+import com.vecvel.dovo.engine.render.core.VideoCodec
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -73,20 +73,20 @@ class ActiveExportStore(
         val state: State,
         val process: String,
         val output: String,
-        val whenDetached: DetachedHandoffMsg,
-        val settings: EncodeSettingsMsg?,
-        val result: ExportResultMsg? = null,
+        val whenDetached: DetachedHandoff,
+        val settings: EncodeSettings?,
+        val result: ExportResult? = null,
         val savedToGallery: Boolean = false,
         val savedUri: String? = null,
         val updatedMs: Long,
     ) {
         /** The record as `ExportHostApi.activeJobs` reports it. */
-        fun toMsg(): ExportJobRecordMsg = ExportJobRecordMsg(
+        fun toJobRecord(): ExportJobRecord = ExportJobRecord(
             jobId = jobId,
             state = when (state) {
-                State.RUNNING -> ExportJobStateKindMsg.RUNNING
-                State.INTERRUPTED -> ExportJobStateKindMsg.INTERRUPTED
-                State.COMPLETED_WHILE_DETACHED -> ExportJobStateKindMsg.COMPLETED_WHILE_DETACHED
+                State.RUNNING -> ExportJobStateKind.RUNNING
+                State.INTERRUPTED -> ExportJobStateKind.INTERRUPTED
+                State.COMPLETED_WHILE_DETACHED -> ExportJobStateKind.COMPLETED_WHILE_DETACHED
             },
             result = if (state == State.COMPLETED_WHILE_DETACHED) result else null,
             savedToGallery = state == State.COMPLETED_WHILE_DETACHED && savedToGallery,
@@ -98,7 +98,7 @@ class ActiveExportStore(
     private val lock: Any = synchronized(LOCKS) { LOCKS.getOrPut(file.absoluteFile.invariantSeparatorsPath) { Any() } }
 
     /** Records a started job (running, this process). */
-    fun begin(jobId: String, output: File, settings: EncodeSettingsMsg?, whenDetached: DetachedHandoffMsg) = update { jobs ->
+    fun begin(jobId: String, output: File, settings: EncodeSettings?, whenDetached: DetachedHandoff) = update { jobs ->
         jobs.removeAll { it.jobId == jobId }
         jobs += Record(jobId, State.RUNNING, processToken, output.absolutePath, whenDetached, settings, updatedMs = nowMs())
     }
@@ -118,9 +118,9 @@ class ActiveExportStore(
      * by ExportCoordinator's default handler or by AND-12's ExportService. A job without a running
      * record gets a new one (output from [result]).
      */
-    fun recordCompletedWhileDetached(jobId: String, result: ExportResultMsg?, savedToGallery: Boolean, savedUri: String?) = update { jobs ->
+    fun recordCompletedWhileDetached(jobId: String, result: ExportResult?, savedToGallery: Boolean, savedUri: String?) = update { jobs ->
         val i = jobs.indexOfFirst { it.jobId == jobId }
-        val base = if (i >= 0) jobs[i] else Record(jobId, State.RUNNING, processToken, result?.path.orEmpty(), DetachedHandoffMsg.SAVE_TO_GALLERY, null, updatedMs = nowMs())
+        val base = if (i >= 0) jobs[i] else Record(jobId, State.RUNNING, processToken, result?.path.orEmpty(), DetachedHandoff.SAVE_TO_GALLERY, null, updatedMs = nowMs())
         val done = base.copy(state = State.COMPLETED_WHILE_DETACHED, result = result, savedToGallery = savedToGallery, savedUri = savedUri, updatedMs = nowMs())
         if (i >= 0) jobs[i] = done else jobs += done
     }
@@ -138,8 +138,8 @@ class ActiveExportStore(
         jobs
     }
 
-    /** [records] as `activeJobs` messages. */
-    fun recordMsgs(): List<ExportJobRecordMsg> = records().map { it.toMsg() }
+    /** [records] as `activeJobs` reports them. */
+    fun jobRecords(): List<ExportJobRecord> = records().map { it.toJobRecord() }
 
     /** Removes the one-shot record of [jobId]; returns it (null when there was none). */
     fun consume(jobId: String): Record? = synchronized(lock) {
@@ -232,7 +232,7 @@ class ActiveExportStore(
             .put("state", r.state.wire)
             .put("process", r.process)
             .put("output", r.output)
-            .put("whenDetached", if (r.whenDetached == DetachedHandoffMsg.KEEP_FOR_LATER) "keepForLater" else "saveToGallery")
+            .put("whenDetached", if (r.whenDetached == DetachedHandoff.KEEP_FOR_LATER) "keepForLater" else "saveToGallery")
             .put("updatedMs", r.updatedMs)
             .put("savedToGallery", r.savedToGallery)
             .apply {
@@ -251,7 +251,7 @@ class ActiveExportStore(
                     state = state,
                     process = o.optString("process"),
                     output = o.optString("output"),
-                    whenDetached = if (o.optString("whenDetached") == "keepForLater") DetachedHandoffMsg.KEEP_FOR_LATER else DetachedHandoffMsg.SAVE_TO_GALLERY,
+                    whenDetached = if (o.optString("whenDetached") == "keepForLater") DetachedHandoff.KEEP_FOR_LATER else DetachedHandoff.SAVE_TO_GALLERY,
                     settings = o.optJSONObject("settings")?.let(::decodeSettings),
                     result = o.optJSONObject("result")?.let(::decodeResult),
                     savedToGallery = o.optBoolean("savedToGallery", false),
@@ -263,9 +263,9 @@ class ActiveExportStore(
             }
         }
 
-        private fun encodeSettings(s: EncodeSettingsMsg): JSONObject = JSONObject()
-            .put("container", if (s.container == ExportContainerMsg.MOV) "mov" else "mp4")
-            .put("codec", if (s.codec == VideoCodecMsg.HEVC) "hevc" else "h264")
+        private fun encodeSettings(s: EncodeSettings): JSONObject = JSONObject()
+            .put("container", if (s.container == ExportContainer.MOV) "mov" else "mp4")
+            .put("codec", if (s.codec == VideoCodec.HEVC) "hevc" else "h264")
             .put("width", s.width)
             .put("height", s.height)
             .put("fps", s.fps)
@@ -276,9 +276,9 @@ class ActiveExportStore(
             .put("keyframeIntervalMs", s.keyframeIntervalMs)
             .put("stripLocation", s.stripLocation)
 
-        private fun decodeSettings(o: JSONObject): EncodeSettingsMsg = EncodeSettingsMsg(
-            container = if (o.getString("container") == "mov") ExportContainerMsg.MOV else ExportContainerMsg.MP4,
-            codec = if (o.getString("codec") == "hevc") VideoCodecMsg.HEVC else VideoCodecMsg.H264,
+        private fun decodeSettings(o: JSONObject): EncodeSettings = EncodeSettings(
+            container = if (o.getString("container") == "mov") ExportContainer.MOV else ExportContainer.MP4,
+            codec = if (o.getString("codec") == "hevc") VideoCodec.HEVC else VideoCodec.H264,
             width = o.getLong("width"),
             height = o.getLong("height"),
             fps = o.getLong("fps"),
@@ -290,14 +290,14 @@ class ActiveExportStore(
             stripLocation = o.getBoolean("stripLocation"),
         )
 
-        private fun encodeResult(r: ExportResultMsg): JSONObject = JSONObject()
+        private fun encodeResult(r: ExportResult): JSONObject = JSONObject()
             .put("path", r.path)
             .put("bytes", r.bytes)
             .put("durationUs", r.durationUs)
             .put("videoEncoderName", r.videoEncoderName)
             .put("hardwareEncoder", r.hardwareEncoder)
 
-        private fun decodeResult(o: JSONObject): ExportResultMsg = ExportResultMsg(
+        private fun decodeResult(o: JSONObject): ExportResult = ExportResult(
             path = o.getString("path"),
             bytes = o.getLong("bytes"),
             durationUs = o.getLong("durationUs"),

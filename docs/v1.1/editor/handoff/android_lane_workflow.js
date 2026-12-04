@@ -248,10 +248,10 @@ EMULATOR: one emulator at a time, default Pixel_9_Pro_XL_API_35. Up to ${MAX_PAR
 - Never run two emulators at once.
 
 VERIFICATION (every group; report the commands and their final result lines):
-- The engine builds through the example host (packages/dovo_render/example/android: gradlew.bat :dovo_render:assembleDebug, or flutter build apk --debug in the example).
-- JVM unit tests: :dovo_render:testDebugUnitTest. Scope them with --tests while iterating; run the full suite once at the end.
-- Lint (:dovo_render:lintDebug), which enforces the Media3 opt-in.
-- Instrumented tests on the emulator, under the lock: :dovo_render:connectedDebugAndroidTest scoped with -Pandroid.testInstrumentationRunnerArguments.package=com.vecvel.dovo.render.<topic>.
+- The engine builds through the example host (packages/dovo_render/example/android: gradlew.bat :dovo_media_engine:assembleDebug :dovo_render:assembleDebug, or flutter build apk --debug in the example).
+- JVM unit tests: :dovo_media_engine:testDebugUnitTest (the render layer) and :dovo_render:testDebugUnitTest (the glue). Scope them with --tests while iterating; run the full suite once at the end.
+- Lint (:dovo_media_engine:lintDebug, which enforces the Media3 opt-in, and :dovo_render:lintDebug).
+- Instrumented tests on the emulator, under the lock: :dovo_media_engine:connectedDebugAndroidTest scoped with -Pandroid.testInstrumentationRunnerArguments.package=com.vecvel.dovo.engine.render.<topic>.
 - At the end of the group, once each: scripts/ci/editor/android_unit.sh and android_emulator.sh (the latter under the lock).
 - flutter analyze and flutter test for any Dart you touch.
 When done, every acceptance criterion of your tickets must be met or explicitly listed in deferred with the reason.
@@ -662,7 +662,7 @@ For each finding below:
 - Fix the real ones with minimal changes inside the owning lane tickets' files.
 - Skip the rest with a reason.
 - Findings in Mac-owned or frozen files are needs_mac: describe them in forMac and do not edit those files.
-Then rerun, all green: the Gradle build through the example host, the full :dovo_render:testDebugUnitTest, lint, and the affected instrumented tests on the emulator (under the lock; stop the emulator afterwards if no lock exists). Report each finding as fixed, skipped or needs_mac, with the files you changed.
+Then rerun, all green: the Gradle build through the example host, the full :dovo_media_engine:testDebugUnitTest and :dovo_render:testDebugUnitTest, lint, and the affected instrumented tests on the emulator (under the lock; stop the emulator afterwards if no lock exists). Report each finding as fixed, skipped or needs_mac, with the files you changed.
 Findings:
 ${findings.map((f, i) => `${i + 1}. [${f.severity}] ${f.ticket} ${f.file}: ${f.issue}\n   evidence: ${f.evidence}\n   fix: ${f.fix}`).join('\n')}`, { label: 'fix', phase: 'Fix', schema: FIX_SCHEMA, model: 'opus' }) : null
 

@@ -37,13 +37,13 @@ import com.vecvel.dovo.engine.render.core.Paths
 import com.vecvel.dovo.engine.render.harness.FixtureTree
 import com.vecvel.dovo.engine.render.harness.TestFixtures
 import com.vecvel.dovo.engine.render.media.ProxyRegistry
-import com.vecvel.dovo.render.pigeon.EngineEventKindMsg
-import com.vecvel.dovo.render.pigeon.EngineEventMsg
-import com.vecvel.dovo.render.pigeon.JobKindMsg
-import com.vecvel.dovo.render.pigeon.JobPriorityMsg
-import com.vecvel.dovo.render.pigeon.JobRequestMsg
-import com.vecvel.dovo.render.pigeon.ProxyStatusMsg
-import com.vecvel.dovo.render.pigeon.ResolvedMediaMsg
+import com.vecvel.dovo.engine.render.core.EngineEventKind
+import com.vecvel.dovo.engine.render.core.EngineEvent
+import com.vecvel.dovo.engine.render.core.JobKind
+import com.vecvel.dovo.engine.render.core.JobPriority
+import com.vecvel.dovo.engine.render.core.JobRequest
+import com.vecvel.dovo.engine.render.core.ProxyStatus
+import com.vecvel.dovo.engine.render.core.ResolvedMedia
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -132,7 +132,7 @@ class ProxyJobTest {
         private const val TAG = "DovoProxyTest"
         private lateinit var ctx: EngineContext
         private lateinit var paths: Paths
-        private val events: MutableList<EngineEventMsg> = Collections.synchronizedList(ArrayList())
+        private val events: MutableList<EngineEvent> = Collections.synchronizedList(ArrayList())
         private val sink = EngineEventSink { events.add(it) }
 
         @BeforeClass
@@ -160,13 +160,13 @@ class ProxyJobTest {
 
     private fun source(name: String): File = TestFixtures.copyToCache(FixtureTree.ENGINE, "media/$name")
 
-    private fun request(name: String, fingerprint: String, priority: JobPriorityMsg = JobPriorityMsg.NORMAL) = JobRequestMsg(
-        kind = JobKindMsg.PROXY,
-        media = ResolvedMediaMsg(uri = source(name).absolutePath, fingerprint = fingerprint, isProxy = false),
+    private fun request(name: String, fingerprint: String, priority: JobPriority = JobPriority.NORMAL) = JobRequest(
+        kind = JobKind.PROXY,
+        media = ResolvedMedia(uri = source(name).absolutePath, fingerprint = fingerprint, isProxy = false),
         priority = priority,
     )
 
-    private fun start(jobs: JobRegistry, request: JobRequestMsg): String {
+    private fun start(jobs: JobRegistry, request: JobRequest): String {
         ProxyRegistry.proxyFile(request.media.fingerprint, paths).delete()
         val latch = CountDownLatch(1)
         var id: Result<String>? = null
@@ -178,11 +178,11 @@ class ProxyJobTest {
         return id!!.getOrThrow()
     }
 
-    private fun terminal(jobId: String): EngineEventMsg? = synchronized(events) {
-        events.lastOrNull { it.jobId == jobId && (it.kind == EngineEventKindMsg.JOB_DONE || it.kind == EngineEventKindMsg.FAILURE) }
+    private fun terminal(jobId: String): EngineEvent? = synchronized(events) {
+        events.lastOrNull { it.jobId == jobId && (it.kind == EngineEventKind.JOB_DONE || it.kind == EngineEventKind.FAILURE) }
     }
 
-    private fun awaitTerminal(jobId: String, timeoutMs: Long = 180_000): EngineEventMsg {
+    private fun awaitTerminal(jobId: String, timeoutMs: Long = 180_000): EngineEvent {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
             terminal(jobId)?.let { return it }
@@ -211,16 +211,16 @@ class ProxyJobTest {
         val started = System.nanoTime()
         val id = start(jobs, request(name, fingerprint))
         val end = awaitTerminal(id)
-        assertEquals("job ${end.failure?.code} ${end.failure?.message}", EngineEventKindMsg.JOB_DONE, end.kind)
+        assertEquals("job ${end.failure?.code} ${end.failure?.message}", EngineEventKind.JOB_DONE, end.kind)
         val asset = end.jobDone!!.asset!!
         lastDurationUs = asset.durationUs
         val file = File(asset.path)
         assertEquals(ProxyRegistry.proxyFile(fingerprint, paths).absoluteFile, file.absoluteFile)
         assertTrue(file.isFile)
         assertEquals(file.length(), asset.sizeBytes)
-        assertEquals(ProxyStatusMsg.READY, ProxyRegistry.status(fingerprint, paths))
+        assertEquals(ProxyStatus.READY, ProxyRegistry.status(fingerprint, paths))
         assertTrue("no partial output left", partFiles().isEmpty())
-        val progress = synchronized(events) { events.filter { it.jobId == id && it.kind == EngineEventKindMsg.PROGRESS }.map { it.progress!! } }
+        val progress = synchronized(events) { events.filter { it.jobId == id && it.kind == EngineEventKind.PROGRESS }.map { it.progress!! } }
         assertEquals("progress never moves backwards", progress.sorted(), progress)
         Log.i(TAG, "$name proxy: ${file.length() / 1024} KB in ${(System.nanoTime() - started) / 1_000_000} ms (emulator), duration ${asset.durationUs} µs")
         return file
@@ -323,11 +323,11 @@ class ProxyJobTest {
         await(".part to appear", 30_000) { partFiles().isNotEmpty() }
         jobs.cancel(id)
         val end = awaitTerminal(id)
-        assertEquals(EngineEventKindMsg.FAILURE, end.kind)
+        assertEquals(EngineEventKind.FAILURE, end.kind)
         assertEquals("cancelled", end.failure!!.code)
         assertTrue("no .part left: ${partFiles().map { it.name }}", partFiles().isEmpty())
         assertFalse(ProxyRegistry.proxyFile("fp-cancel", paths).exists())
-        assertEquals(ProxyStatusMsg.NO_PROXY, ProxyRegistry.status("fp-cancel", paths))
+        assertEquals(ProxyStatus.NO_PROXY, ProxyRegistry.status("fp-cancel", paths))
         assertEquals(0, jobs.jobCount)
     }
 
@@ -335,13 +335,13 @@ class ProxyJobTest {
     fun proxyIsPausedWhileAnExportRunsAndCompletesAfterwards() {
         val jobs = JobRegistry(ctx, concurrency = 1)
         val coordinator = FakeExportCoordinator(jobs)
-        val id = start(jobs, request("frame_counter_1080p30.mp4", "fp-export", JobPriorityMsg.BACKGROUND))
+        val id = start(jobs, request("frame_counter_1080p30.mp4", "fp-export", JobPriority.BACKGROUND))
         await(".part to appear", 30_000) { partFiles().isNotEmpty() }
-        assertEquals(ProxyStatusMsg.RUNNING, ProxyRegistry.status("fp-export", paths))
+        assertEquals(ProxyStatus.RUNNING, ProxyRegistry.status("fp-export", paths))
         coordinator.startExport("export-1")
         await("the proxy to stop", 30_000) { jobs.state(id) == JobRegistry.State.QUEUED && partFiles().isEmpty() }
         assertEquals(1, jobs.restarts(id))
-        assertEquals(ProxyStatusMsg.QUEUED, ProxyRegistry.status("fp-export", paths))
+        assertEquals(ProxyStatus.QUEUED, ProxyRegistry.status("fp-export", paths))
         assertEquals("not a cancel: no terminal event", null, terminal(id))
         // It stays paused while the export runs.
         Thread.sleep(1_500)
@@ -350,10 +350,10 @@ class ProxyJobTest {
         assertFalse(ProxyRegistry.proxyFile("fp-export", paths).exists())
         coordinator.finishExport("export-1")
         val end = awaitTerminal(id)
-        assertEquals(EngineEventKindMsg.JOB_DONE, end.kind)
+        assertEquals(EngineEventKind.JOB_DONE, end.kind)
         val proxy = VideoTrack.read(File(end.jobDone!!.asset!!.path))
         assertSamePts(VideoTrack.read(source("frame_counter_1080p30.mp4")), proxy, "restarted proxy")
-        assertEquals(ProxyStatusMsg.READY, ProxyRegistry.status("fp-export", paths))
+        assertEquals(ProxyStatus.READY, ProxyRegistry.status("fp-export", paths))
     }
 
     @Test
@@ -364,7 +364,7 @@ class ProxyJobTest {
         val id = start(jobs, request("hlg_10bit_720p.mov", "fp-hlg"))
         val end = awaitTerminal(id)
         Log.i(TAG, "HLG proxy on API ${android.os.Build.VERSION.SDK_INT}: 10-bit HEVC decoder=$canDecode, tone map ${ctx.deviceProfile.toneMapping()} -> ${end.kind} ${end.failure?.code}")
-        if (end.kind == EngineEventKindMsg.JOB_DONE) {
+        if (end.kind == EngineEventKind.JOB_DONE) {
             val proxy = VideoTrack.read(File(end.jobDone!!.asset!!.path))
             assertEquals(MediaFormat.MIMETYPE_VIDEO_AVC, proxy.mime)
             assertTrue("SDR transfer: ${proxy.colorTransfer}", proxy.colorTransfer == null || proxy.colorTransfer == MediaFormat.COLOR_TRANSFER_SDR_VIDEO)
@@ -376,7 +376,7 @@ class ProxyJobTest {
                 end.failure!!.code in setOf("unsupportedMedia", "decoderInitFailed", "decodeFailed"),
             )
             assertEquals("fp-hlg", end.failure!!.mediaFingerprint)
-            assertEquals(ProxyStatusMsg.FAILED, ProxyRegistry.status("fp-hlg", paths))
+            assertEquals(ProxyStatus.FAILED, ProxyRegistry.status("fp-hlg", paths))
             assertFalse(ProxyRegistry.proxyFile("fp-hlg", paths).exists())
         }
         assertTrue(partFiles().isEmpty())

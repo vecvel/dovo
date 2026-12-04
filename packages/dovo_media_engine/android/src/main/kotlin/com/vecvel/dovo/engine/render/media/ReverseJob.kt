@@ -115,8 +115,8 @@ import com.vecvel.dovo.engine.render.core.JobRegistry
 import com.vecvel.dovo.engine.render.core.Paths
 import com.vecvel.dovo.engine.render.core.RegistryJobControl
 import com.vecvel.dovo.engine.render.core.isStopRequested
-import com.vecvel.dovo.render.pigeon.GeneratedAssetMsg
-import com.vecvel.dovo.render.pigeon.JobRequestMsg
+import com.vecvel.dovo.engine.render.core.GeneratedAsset
+import com.vecvel.dovo.engine.render.core.JobRequest
 import java.io.Closeable
 import java.io.File
 import java.io.FileOutputStream
@@ -174,7 +174,7 @@ class ReverseJob(private val ctx: EngineContext) {
     var onWorkSample: ((stage: String, workBytes: Long) -> Unit)? = null
 
     /** Writes the reversed rendition of [request] (kind reverse) to its outputPath. Blocking; throws an EngineException on failure. */
-    fun run(request: JobRequestMsg, control: JobControl): GeneratedAssetMsg {
+    fun run(request: JobRequest, control: JobControl): GeneratedAsset {
         val paths = ctx.requirePaths()
         val outputPath = request.outputPath ?: throw EngineErrors.invalidArgument("outputPath", "missing")
         val start = request.sourceStartUs ?: throw EngineErrors.invalidArgument("sourceStartUs", "missing")
@@ -190,7 +190,7 @@ class ReverseJob(private val ctx: EngineContext) {
     }
 
     /** Reverses [startUs, endUs) of [uri] into [output] (see the file header). */
-    fun reverse(uri: String, startUs: Long, endUs: Long, audioStream: Int, output: File, paths: Paths, control: JobControl): GeneratedAssetMsg {
+    fun reverse(uri: String, startUs: Long, endUs: Long, audioStream: Int, output: File, paths: Paths, control: JobControl): GeneratedAsset {
         ReverseMath.checkRange(endUs - startUs)
         control.throwIfCancelled()
         val context = ctx.appContext
@@ -274,7 +274,7 @@ class ReverseJob(private val ctx: EngineContext) {
             if (!part.renameTo(output)) throw EngineException(EngineErrorCode.io, "cannot move the reversed clip into place")
             control.reportProgress(1.0)
             Log.i(EngineContext.TAG, "reverse done: ${timeline.frames.size} frames in ${chunks.size} chunks")
-            return GeneratedAssetMsg(path = output.absolutePath, sizeBytes = output.length(), durationUs = durationUs)
+            return GeneratedAsset(path = output.absolutePath, sizeBytes = output.length(), durationUs = durationUs)
         } finally {
             looper.quitSafely()
             // QA-05 D9: the Transformers' looper is gone before the job reports its end.

@@ -6,20 +6,20 @@
 // control queue (as the glue does).
 
 import AVFoundation
-import Flutter
 import XCTest
 
+@testable import DovoMediaEngine
 @testable import dovo_render
 
 /// Records registrations, frame-available calls and unregistrations.
 final class RecordingTextureRegistry: PreviewTextureRegistry {
     private let lock = NSLock()
     private var next: Int64 = 41
-    private(set) var registered: [Int64: FlutterTexture] = [:]
+    private(set) var registered: [Int64: TextureBridge] = [:]
     private(set) var unregistered: [Int64] = []
     private var available = 0
 
-    func register(_ texture: FlutterTexture) -> Int64 {
+    func register(_ texture: TextureBridge) -> Int64 {
         lock.lock()
         defer { lock.unlock() }
         next += 1
@@ -127,13 +127,13 @@ final class PreviewHarness: @unchecked Sendable {
     let audio = FakeAudioSession()
     let session: PreviewSession
     let queue = DispatchQueue(label: "test.previewControl", qos: .userInteractive)
-    let events = Locked<[EngineEventMsg]>([])
+    let events = Locked<[EngineEvent]>([])
     private(set) var textureId: Int64 = -1
 
     /// grid_cuts_30fps.json at 960×540 (maxPreviewLongSide 960).
     static func gridCutsPlan() throws -> RenderPlan { try CompositionTestSupport.plan("grid_cuts_30fps.json") }
 
-    init(quality: PreviewQualityMsg = .full, maxLongSide: Int = 960, budget: Int = 4,
+    init(quality: PreviewQuality = .full, maxLongSide: Int = 960, budget: Int = 4,
          hook: RenderedRangeHook = NoRenderedRanges(), canvas: (w: Int64, h: Int64) = (1920, 1080)) throws {
         hub = EventHub(limits: EventHub.RateLimits(clock: 0, progress: 0, recorderLevel: 0))
         var deps = PreviewSession.Dependencies(
@@ -148,7 +148,7 @@ final class PreviewHarness: @unchecked Sendable {
         deps.renderedRanges = hook
         deps.audioSession = audio
         deps.observeLifecycle = false
-        let config = PreviewConfigMsg(canvasWidth: canvas.w, canvasHeight: canvas.h, fps: 30, quality: quality, useProxies: false)
+        let config = PreviewConfig(canvasWidth: canvas.w, canvasHeight: canvas.h, fps: 30, quality: quality, useProxies: false)
         session = try PreviewSession(id: "pv_test", config: config, queue: queue, dependencies: deps)
     }
 
@@ -156,9 +156,7 @@ final class PreviewHarness: @unchecked Sendable {
     func start() async {
         let events = self.events
         await MainActor.run {
-            hub.onListen(withArguments: nil, sink: PigeonEventSink<EngineEventMsg> { value in
-                if let e = value as? EngineEventMsg { events.mutate { $0.append(e) } }
-            })
+            hub.listen { e in events.mutate { $0.append(e) } }
         }
         textureId = (try? await call(timeout: 10) { (s: PreviewSession, r: @escaping EngineReply<Int64>) in
             s.registerTexture { r(.success($0)) }
@@ -195,30 +193,30 @@ final class PreviewHarness: @unchecked Sendable {
     /// Reads session state on the control queue.
     func onQueue<T>(_ body: @escaping (PreviewSession) -> T) -> T { queue.sync { body(session) } }
 
-    func setPlan(_ plan: RenderPlan) async throws -> PlanAckMsg {
+    func setPlan(_ plan: RenderPlan) async throws -> PlanAck {
         let data = PlanEncoder.encode(plan)
         return try await call { s, r in s.setPlan(data, reply: r) }
     }
 
-    func patch(_ patch: RenderPlanPatch) async throws -> PlanAckMsg {
+    func patch(_ patch: RenderPlanPatch) async throws -> PlanAck {
         let data = PlanEncoder.encode(patch)
         return try await call { s, r in s.applyPatch(data, reply: r) }
     }
 
-    func seek(frame k: Int64, offsetUs: Int64 = 0, exact: Bool = true) async throws -> SeekAckMsg {
+    func seek(frame k: Int64, offsetUs: Int64 = 0, exact: Bool = true) async throws -> SeekAck {
         let t = FrameGrid(30).timeOfFrame(k) + offsetUs
         return try await call { s, r in s.seek(timeUs: t, exact: exact, reply: r) }
     }
 
-    func play(loop: LoopMsg? = nil) async throws -> Int64 { try await call { s, r in s.play(loop: loop, reply: r) } }
+    func play(loop: LoopRange? = nil) async throws -> Int64 { try await call { s, r in s.play(loop: loop, reply: r) } }
     func pause() async throws -> Int64 { try await call { s, r in s.pause(reply: r) } }
 
     func dispose() async {
         _ = try? await call(timeout: 10) { (s: PreviewSession, r: @escaping EngineReply<Void>) in s.dispose { r(.success(())) } }
     }
 
-    var previewEvents: [PreviewEventMsg] { events.value.compactMap { $0.kind == .preview ? $0.previewEvent : nil } }
-    var clocks: [ClockMsg] { events.value.compactMap { $0.kind == .clock ? $0.clock : nil } }
+    var previewEvents: [PreviewEvent] { events.value.compactMap { $0.kind == .preview ? $0.previewEvent : nil } }
+    var clocks: [PreviewClock] { events.value.compactMap { $0.kind == .clock ? $0.clock : nil } }
 
     /// Waits until [condition] holds (polling every 5 ms) or [timeout] passes; returns whether it held.
     @discardableResult

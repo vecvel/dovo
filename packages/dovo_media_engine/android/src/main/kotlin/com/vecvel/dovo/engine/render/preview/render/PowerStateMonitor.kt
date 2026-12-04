@@ -28,18 +28,18 @@ import com.vecvel.dovo.engine.render.core.EngineContext
 import com.vecvel.dovo.engine.render.core.EngineErrors
 import com.vecvel.dovo.engine.render.core.fail
 import com.vecvel.dovo.engine.render.core.succeed
-import com.vecvel.dovo.render.pigeon.PowerStateMsg
-import com.vecvel.dovo.render.pigeon.SignalKindMsg
-import com.vecvel.dovo.render.pigeon.SignalMsg
+import com.vecvel.dovo.engine.render.core.PowerState
+import com.vecvel.dovo.engine.render.core.EngineSignalKind
+import com.vecvel.dovo.engine.render.core.EngineSignal
 
 /** Charging and battery-saver state (file header). */
 class PowerStateMonitor(private val ctx: EngineContext) {
     private val lock = Any()
     private var receiver: BroadcastReceiver? = null
-    private var last: PowerStateMsg? = null
+    private var last: PowerState? = null
 
     /** The current charging and battery-saver state; starts watching for changes. */
-    fun powerState(done: Completion<PowerStateMsg>) {
+    fun powerState(done: Completion<PowerState>) {
         try {
             start()
             done.succeed(read(null))
@@ -97,15 +97,15 @@ class PowerStateMonitor(private val ctx: EngineContext) {
     }
 
     /** Emits `signal(powerStateChanged)` when [now] differs from the last state (tests call it). */
-    internal fun emitIfChanged(now: PowerStateMsg) {
+    internal fun emitIfChanged(now: PowerState) {
         synchronized(lock) {
             if (now == last) return
             last = now
-            ctx.events.signal(SignalMsg(kind = SignalKindMsg.POWER_STATE_CHANGED, powerState = now))
+            ctx.events.signal(EngineSignal(kind = EngineSignalKind.POWER_STATE_CHANGED, powerState = now))
         }
     }
 
-    private fun read(battery: Intent?): PowerStateMsg {
+    private fun read(battery: Intent?): PowerState {
         val app = ctx.appContext
         val sticky = battery ?: try {
             app.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -113,7 +113,7 @@ class PowerStateMonitor(private val ctx: EngineContext) {
             null
         }
         val pm = app.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        return PowerStateMsg(charging = PowerStates.charging(sticky), lowPowerMode = pm?.isPowerSaveMode == true)
+        return PowerState(charging = PowerStates.charging(sticky), lowPowerMode = pm?.isPowerSaveMode == true)
     }
 
     private fun register(r: BroadcastReceiver, filter: IntentFilter) {

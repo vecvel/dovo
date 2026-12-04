@@ -14,8 +14,8 @@ package com.vecvel.dovo.engine.render.paused
 
 import com.vecvel.dovo.engine.render.effects.LayerFrames
 import com.vecvel.dovo.engine.render.effects.RenderGeometry
-import com.vecvel.dovo.render.pigeon.EditingModeKindMsg
-import com.vecvel.dovo.render.pigeon.EditingModeMsg
+import com.vecvel.dovo.engine.render.core.EditingModeKind
+import com.vecvel.dovo.engine.render.core.EditingMode
 import com.vecvel.dovo.engine.render.plan.FrameGrid
 import com.vecvel.dovo.engine.render.plan.Keyframes
 import com.vecvel.dovo.engine.render.plan.MapSegment
@@ -176,9 +176,9 @@ class PausedFramesTest {
         val normal = PausedFrames.applyMode(PausedEditingMode.Normal, p)
         assertSame(p, normal.first)
         assertFalse(normal.second.matte)
-        assertEquals(PausedEditingMode.Matte("x"), PausedEditingMode.of(EditingModeMsg(EditingModeKindMsg.MATTE, "x")))
-        assertEquals(PausedEditingMode.CropSource("x"), PausedEditingMode.of(EditingModeMsg(EditingModeKindMsg.CROP_SOURCE, "x")))
-        assertEquals(PausedEditingMode.Normal, PausedEditingMode.of(EditingModeMsg(EditingModeKindMsg.NORMAL, null)))
+        assertEquals(PausedEditingMode.Matte("x"), PausedEditingMode.of(EditingMode(EditingModeKind.MATTE, "x")))
+        assertEquals(PausedEditingMode.CropSource("x"), PausedEditingMode.of(EditingMode(EditingModeKind.CROP_SOURCE, "x")))
+        assertEquals(PausedEditingMode.Normal, PausedEditingMode.of(EditingMode(EditingModeKind.NORMAL, null)))
     }
 
     @Test

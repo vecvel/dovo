@@ -12,7 +12,6 @@
 // or codecs fail with unsupportedMedia. IOS-05's JobRegistry runs it as the `speechAudio` job.
 
 import AVFoundation
-import Flutter
 import Foundation
 
 final class SpeechAudioExtractor {
@@ -26,8 +25,8 @@ final class SpeechAudioExtractor {
         var sourceSampleRate: Int
         var codec: String
 
-        var message: ExtractedSpeechAudioMsg {
-            ExtractedSpeechAudioMsg(
+        var message: ExtractedSpeechAudio {
+            ExtractedSpeechAudio(
                 path: path, frames: Int64(frames), durationUs: durationUs, sourceChannels: Int64(sourceChannels),
                 sourceSampleRate: Int64(sourceSampleRate), codec: codec)
         }

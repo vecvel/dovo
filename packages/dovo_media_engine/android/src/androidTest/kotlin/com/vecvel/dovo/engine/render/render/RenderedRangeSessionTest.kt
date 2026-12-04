@@ -24,10 +24,10 @@ import com.vecvel.dovo.engine.render.fallback.FallbackPlans
 import com.vecvel.dovo.engine.render.freeze.FreezeEngine
 import com.vecvel.dovo.engine.render.media.ExactFrames
 import com.vecvel.dovo.engine.render.paused.await
-import com.vecvel.dovo.render.pigeon.EngineEventKindMsg
-import com.vecvel.dovo.render.pigeon.PowerStateMsg
-import com.vecvel.dovo.render.pigeon.RenderedRangeMsg
-import com.vecvel.dovo.render.pigeon.SignalKindMsg
+import com.vecvel.dovo.engine.render.core.EngineEventKind
+import com.vecvel.dovo.engine.render.core.PowerState
+import com.vecvel.dovo.engine.render.core.RenderedRangeSpec
+import com.vecvel.dovo.engine.render.core.EngineSignalKind
 import com.vecvel.dovo.engine.render.plan.FrameGrid
 import com.vecvel.dovo.engine.render.plan.PatchSet
 import com.vecvel.dovo.engine.render.plan.PlanLayer
@@ -53,7 +53,7 @@ class RenderedRangeSessionTest {
     private fun handler(h: PreviewHarness): RenderedRangeHandler =
         RenderPreviewServices.of(h.ctx).renderedRanges.apply { sessions = { h.manager.get(it) } }
 
-    private fun set(h: PreviewHarness, handler: RenderedRangeHandler, msgs: List<RenderedRangeMsg>) =
+    private fun set(h: PreviewHarness, handler: RenderedRangeHandler, msgs: List<RenderedRangeSpec>) =
         h.call<Unit> { s, cb -> handler.setRenderedRanges(s.sessionId, msgs, cb) }
 
     private fun edges(plan: RenderPlan): List<Long> {
@@ -149,11 +149,11 @@ class RenderedRangeSessionTest {
     fun powerStateFollowsChargingAndBatterySaver() {
         val engine = FreezeEngine("and18_power")
         val power = RenderPreviewServices.of(engine.ctx).power
-        fun state(): PowerStateMsg = await { cb -> InstrumentationRegistry.getInstrumentation().runOnMainSync { power.powerState(cb) } }
-        fun signals(): List<PowerStateMsg> = synchronized(engine.events) {
-            engine.events.filter { it.kind == EngineEventKindMsg.SIGNAL && it.signal?.kind == SignalKindMsg.POWER_STATE_CHANGED }.mapNotNull { it.signal?.powerState }
+        fun state(): PowerState = await { cb -> InstrumentationRegistry.getInstrumentation().runOnMainSync { power.powerState(cb) } }
+        fun signals(): List<PowerState> = synchronized(engine.events) {
+            engine.events.filter { it.kind == EngineEventKind.SIGNAL && it.signal?.kind == EngineSignalKind.POWER_STATE_CHANGED }.mapNotNull { it.signal?.powerState }
         }
-        fun waitSignal(what: String, cond: (PowerStateMsg) -> Boolean): PowerStateMsg {
+        fun waitSignal(what: String, cond: (PowerState) -> Boolean): PowerState {
             val deadline = System.currentTimeMillis() + 15_000
             while (System.currentTimeMillis() < deadline) {
                 signals().lastOrNull()?.takeIf(cond)?.let { return it }
@@ -177,7 +177,7 @@ class RenderedRangeSessionTest {
             shell("settings put global low_power 1")
             val saver = waitSignal("battery saver on") { it.lowPowerMode }
             assertFalse(saver.charging)
-            assertEquals(PowerStateMsg(charging = false, lowPowerMode = true), state())
+            assertEquals(PowerState(charging = false, lowPowerMode = true), state())
             shell("settings put global low_power 0")
             waitSignal("battery saver off") { !it.lowPowerMode && !it.charging }
             // One signal per change: no two consecutive signals carry the same state.

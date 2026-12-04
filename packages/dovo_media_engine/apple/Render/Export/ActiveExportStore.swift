@@ -91,7 +91,7 @@ final class ActiveExportStore: ExportJobLifecycle {
 
     // MARK: ExportJobLifecycle
 
-    func exportStarted(jobId: String, settings: EncodeSettingsMsg, title: String, whenDetached: DetachedHandoffMsg) {
+    func exportStarted(jobId: String, settings: EncodeSettings, title: String, whenDetached: DetachedHandoff) {
         let entry = Entry(
             jobId: jobId, state: .running, settings: try? EncoderSettings(msg: settings),
             whenDetached: ActiveExportStore.name(whenDetached), result: nil, createdAt: now(), expiresAt: nil)
@@ -110,7 +110,7 @@ final class ActiveExportStore: ExportJobLifecycle {
             })
     }
 
-    func exportCompleted(jobId: String, result: ExportResultMsg, listenerAttached: Bool, whenDetached: DetachedHandoffMsg) -> Bool {
+    func exportCompleted(jobId: String, result: ExportResult, listenerAttached: Bool, whenDetached: DetachedHandoff) -> Bool {
         background.end(jobId: jobId, success: true)
         guard !listenerAttached, let paths = paths() else {
             withEntries { $0.removeAll { $0.jobId == jobId } }
@@ -153,7 +153,7 @@ final class ActiveExportStore: ExportJobLifecycle {
         withEntries { $0.removeAll { $0.jobId == jobId } }
     }
 
-    func records() -> [ExportJobRecordMsg] {
+    func records() -> [ExportJobRecord] {
         guard let paths = paths() else { return [] }
         let current = now()
         var expired: [Entry] = []
@@ -169,13 +169,13 @@ final class ActiveExportStore: ExportJobLifecycle {
             let settings = entry.settings?.msg
             switch entry.state {
             case .completedDetached:
-                return ExportJobRecordMsg(
+                return ExportJobRecord(
                     jobId: entry.jobId, state: .completedWhileDetached, doneFraction: 1, result: entry.result?.msg,
                     savedToGallery: entry.savedToGallery, savedUri: entry.savedUri, settings: settings)
             case .running:
                 let checkpoint = SegmentCheckpoint.load(from: ExportJob.directory(for: entry.jobId, work: paths.work))
                 let resumable = checkpoint?.completed.contains { $0.frames > 0 } ?? false
-                return ExportJobRecordMsg(
+                return ExportJobRecord(
                     jobId: entry.jobId, state: resumable ? .resumable : .interrupted,
                     doneFraction: resumable ? checkpoint?.doneFraction : 0, result: nil, savedToGallery: false, savedUri: nil,
                     settings: settings)
@@ -235,7 +235,7 @@ final class ActiveExportStore: ExportJobLifecycle {
         }
     }
 
-    private static func name(_ handoff: DetachedHandoffMsg) -> String {
+    private static func name(_ handoff: DetachedHandoff) -> String {
         handoff == .keepForLater ? "keepForLater" : "saveToGallery"
     }
 }
