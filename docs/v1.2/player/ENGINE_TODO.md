@@ -714,7 +714,7 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
       | 3 | `dovo_playback` | rename of `dovo_player`: audio and video playback API, Picture in Picture, AirPlay, Share on Wi-Fi (no screens) | [x] 2026-12-04 |
       | 4 | shared homes | undo/redo history and editor chrome move down from the video editor (below) | [x] 2026-12-04 |
       | 5 | `dovo_photo` | new: the photo tools (§3D), the photo viewer (from `dovo_features` library/photo_viewer), the photo editor (from `dovo_editor` editor/photo and `dovo_editor_core` photo/) | [x] 2026-12-04 |
-      | 6 | `dovo_video` | editor, editor_core, editor_engine_api, editor_engine, editor_fonts, and the player screens from `dovo_features` player/ | [ ] |
+      | 6 | `dovo_video` | editor, editor_core, editor_engine_api, editor_engine, editor_fonts, and the player screens from `dovo_features` player/. `dovo_editor_core` splits: `plan`, `color`, the photo recipe (`photo`) and `beauty` go down to the engine's Dart API; the video model, ops, session, eval, validate, store, formats and codec join `dovo_video`; the name `dovo_editor_core` goes away | [ ] |
       | later | `dovo_music` | music player screens and the audio editor | [ ] |
       | stay apart | secure_keys, diarization, player_mpv | below | |
 
