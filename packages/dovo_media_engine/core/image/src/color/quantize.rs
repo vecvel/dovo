@@ -370,6 +370,13 @@ pub fn palette(pixels: &[[u8; 4]], options: Options) -> Palette {
 
 /// Each pixel's palette index, `width` a row.
 pub fn remap(pixels: &[[u8; 4]], width: usize, palette: &Palette, dither: Dither) -> Vec<u8> {
+    remap_where(pixels, width, palette, dither, None)
+}
+
+/// Each pixel's palette index, `width` a row, for the pixels `drawn` marks (when given); the
+/// others get index 0 and pass no error on (what they show isn't drawn from the palette).
+pub fn remap_where(pixels: &[[u8; 4]], width: usize, palette: &Palette, dither: Dither, drawn: Option<&[bool]>) -> Vec<u8> {
+    let drawn = |i: usize| drawn.is_none_or(|d| d[i]);
     let near = Nearest::new(&palette.colours);
     let pts: Vec<Point> = palette.colours.iter().map(|&c| point(c)).collect();
     let mut out = vec![0u8; pixels.len()];
@@ -379,23 +386,28 @@ pub fn remap(pixels: &[[u8; 4]], width: usize, palette: &Palette, dither: Dither
     let height = pixels.len() / width;
     match dither {
         Dither::None | Dither::Ordered => {
-            // Rows across cores; plain mapping remembers recent colours in a small direct-mapped
-            // table. Ordered: offsets from the 8 × 8 threshold pattern, as large as half the
-            // palette's typical gap.
+            // Rows across cores; the nearest colours of recent pixels are kept in a small
+            // direct-mapped table. Ordered: pixels without an exact colour are offset by the
+            // 8 × 8 threshold pattern, as much as half the palette's typical gap.
             let amp = 255.0 / (palette.colours.len() as f32).cbrt() * 0.5;
             let rows = spread(height, 64, |range| {
                 let mut out = vec![0u8; range.len() * width];
-                // Empty slots hold a key no pixel has (transparent pixels are all keyed 0).
-                let mut cache = vec![(1u32, 0u8); 1 << 12];
+                // Empty slots hold a key no pixel has (transparent pixels are all keyed 0):
+                // (key, nearest, whether it is exact).
+                let mut cache = vec![(1u32, 0u8, false); 1 << 12];
                 let mut hint = usize::MAX;
                 for (y, row) in range.clone().zip(out.chunks_exact_mut(width)) {
                     for (x, (o, px)) in row.iter_mut().zip(&pixels[y * width..(y + 1) * width]).enumerate() {
-                        *o = if dither == Dither::None {
-                            let key = u32::from_le_bytes(if px[3] == 0 { [0; 4] } else { *px });
-                            let slot = &mut cache[(key.wrapping_mul(0x9e37_79b9) >> 20) as usize];
-                            if slot.0 != key {
-                                *slot = (key, near.find_from(&point(*px), &mut hint).0);
-                            }
+                        if !drawn(y * width + x) {
+                            continue;
+                        }
+                        let key = u32::from_le_bytes(if px[3] == 0 { [0; 4] } else { *px });
+                        let slot = &mut cache[(key.wrapping_mul(0x9e37_79b9) >> 20) as usize];
+                        if slot.0 != key {
+                            let (i, d) = near.find_from(&point(*px), &mut hint);
+                            *slot = (key, i, d == 0.0);
+                        }
+                        *o = if dither == Dither::None || slot.2 {
                             slot.1
                         } else {
                             let t = ((ORDERED_8[y & 7][x & 7] as f32 + 0.5) / 64.0 - 0.5) * amp;
@@ -419,6 +431,9 @@ pub fn remap(pixels: &[[u8; 4]], width: usize, palette: &Palette, dither: Dither
                 let back = y & 1 == 1;
                 for i in 0..width {
                     let x = if back { width - 1 - i } else { i };
+                    if !drawn(y * width + x) {
+                        continue;
+                    }
                     let p = point(pixels[y * width + x]);
                     let e = cur[x + 1];
                     let q: Point = std::array::from_fn(|c| (p[c] + e[c].clamp(-48.0, 48.0)).clamp(0.0, 255.0));

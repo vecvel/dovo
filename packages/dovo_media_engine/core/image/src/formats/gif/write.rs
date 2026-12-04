@@ -13,7 +13,7 @@
 use dovo_base::pixels::{Limits, PictureRef};
 
 use super::Dispose;
-use crate::color::quantize::{Dither, Nearest, Options as Quantize, palette, remap};
+use crate::color::quantize::{Dither, Nearest, Options as Quantize, palette, remap_where};
 use crate::formats::Error;
 
 /// Writer settings.
@@ -123,11 +123,13 @@ impl Writer {
         // Pixels to draw: opaque and not already showing this source pixel.
         let draws = |i: usize| target[i][3] != 0 && (self.shown[i][3] == 0 || self.source[i] != target[i]);
         let Some((x0, y0, x1, y1)) = bounds(w, self.height, draws) else {
-            // Nothing changes: the frame before stays up longer.
             match &mut self.pending {
-                Some(p) => p.delay_cs = p.delay_cs.saturating_add(delay_cs),
-                None => {
-                    // An empty first frame: one transparent pixel.
+                // Nothing changes: the frame before stays up longer.
+                Some(p) if clear.is_none() => p.delay_cs = p.delay_cs.saturating_add(delay_cs),
+                _ => {
+                    // An empty first frame, or one that only clears (the frame before clears
+                    // as it goes): one transparent pixel.
+                    self.flush();
                     self.pending = Some(Pending {
                         x: 0,
                         y: 0,
@@ -155,16 +157,8 @@ impl Writer {
         let needs_transparent = drawn.iter().any(|&d| !d);
         let colours: Vec<[u8; 4]> = region.iter().zip(&drawn).filter(|(_, d)| **d).map(|(p, _)| *p).collect();
         let pal = palette(&colours, Quantize { colours: self.options.colours.clamp(2, 256) - needs_transparent as usize, passes: 10 });
-        // Undrawn pixels take the colour shown under them, so dithering around them sees what
-        // the viewer will.
-        let seen: Vec<[u8; 4]> = region
-            .iter()
-            .zip(&drawn)
-            .enumerate()
-            .map(|(k, (p, &d))| if d { *p } else { self.shown[(y0 + k / fw) * w + x0 + k % fw] })
-            .map(|p| if p[3] == 0 { [0, 0, 0, 255] } else { p })
-            .collect();
-        let mut indices = remap(&seen, fw, &pal, self.options.dither);
+        // Undrawn pixels keep what is shown: they carry no dithering error.
+        let mut indices = remap_where(&region, fw, &pal, self.options.dither, Some(&drawn));
         let transparent = needs_transparent.then_some(pal.colours.len() as u8);
         for (k, (idx, &d)) in indices.iter_mut().zip(&drawn).enumerate() {
             let i = (y0 + k / fw) * w + x0 + k % fw;
@@ -422,6 +416,20 @@ mod tests {
         })
         .unwrap();
         assert_eq!(delays, [7, 7, 14, 7, 7]);
+    }
+
+    #[test]
+    fn a_frame_that_only_clears_is_shown() {
+        let (w, h) = (6, 4);
+        let solid = |c: [u8; 4]| Picture::from_u8(w, h, Format::new(Layout::Rgba, 8), c.repeat(w * h)).unwrap();
+        let (red, clear) = (solid([255, 0, 0, 255]), solid([0; 4]));
+        let mut wr = Writer::new(w, h, Options::default(), &Limits::DEFAULT).unwrap();
+        for p in [&red, &clear, &red] {
+            wr.add(&p.view(), 5).unwrap();
+        }
+        let got = frames_of(&wr.finish().unwrap());
+        let rows = |p: &Picture| -> Vec<u8> { p.plane_u8(0).unwrap().rows().flatten().copied().collect() };
+        assert_eq!(got, [rows(&red), rows(&clear), rows(&red)]);
     }
 
     #[test]
