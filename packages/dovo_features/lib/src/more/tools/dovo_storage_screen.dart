@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:dovo_data/data.dart'
+    show StorageClearAction, StorageContributor, StorageContributorUsage, StorageGroup;
 import 'package:dovo_data/domain.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
@@ -29,12 +31,6 @@ export 'storage_usage.dart'
     show
         CacheClearResult,
         FolderUsage,
-        StorageClearAction,
-        StorageClearOutcome,
-        StorageContributor,
-        StorageContributorUsage,
-        StorageGroup,
-        StorageOpenAction,
         StorageUsage,
         StorageUsageService,
         storageContributorsProvider,

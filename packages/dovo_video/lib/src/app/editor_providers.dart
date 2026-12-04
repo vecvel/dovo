@@ -21,9 +21,13 @@
 //   | relinkControllerProvider         | RelinkController.forProject      | UX-40 |
 //
 // App-level providers that are not in ARCH §17.3 (projects controller, launcher, clipboard,
-// caches) are declared by their owners in their own files.
+// caches) are declared by their owners in their own files. Two are slots the app root fills: the
+// MP4 rewrap port for the import, and the editor's Settings › Storage rows, which the app root hands
+// to the app's Storage screen.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:dovo_data/data.dart' show StorageContributor;
+import 'package:dovo_data/files.dart' show MediaRewrapPort;
 import 'package:dovo_ai/studio.dart' show AiStudioOff, AiStudioService;
 import 'package:dovo_video/core/store.dart';
 import 'package:dovo_render/dovo_render.dart';
@@ -135,6 +139,17 @@ final fontLibraryProvider = Provider<FontLibraryStore>(
 final subtitlePresetStoreProvider = Provider<PresetStore>(
   (ref) => throw EditorNotConfiguredError('subtitlePresetStoreProvider'),
   name: 'subtitlePresetStoreProvider',
+);
+
+/// The MP4 rewrap port for an MKV, WebM, TS, AVI or FLV import; null keeps the "can't edit
+/// MKV" message. The app root fills it with the port the library uses.
+final editorRewrapPortProvider = Provider<MediaRewrapPort?>((ref) => null, name: 'editorRewrapPortProvider');
+
+/// The editor's Settings › Storage rows: empty unless `EditorBootstrap` lists them.
+/// The app root hands them to the app's Storage screen.
+final editorStorageContributorsProvider = Provider<List<StorageContributor>>(
+  (ref) => const [],
+  name: 'editorStorageContributorsProvider',
 );
 
 // -------------------------------------------------------------------------------------------------

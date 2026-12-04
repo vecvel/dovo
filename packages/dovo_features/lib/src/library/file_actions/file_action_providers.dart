@@ -3,8 +3,10 @@
 // getting-files-out port (the native plugin on iOS, macOS and Android; the app root overrides it
 // with a [DesktopFileOut] on Windows and Linux) and the optional "Merge into PDF" handler that
 // HOM-28 supplies through the app root, and the "Compress…" handler of HOM-31. Labels and icons of every action live here too,
-// so the single-file menu and the multi-select bar say the same thing.
+// so the single-file menu and the multi-select bar say the same thing. The MP4 rewrap port
+// behind Save as MP4 and Save to Photos is dovo_data's; the app root fills its provider here.
 
+import 'package:dovo_data/files.dart' show MediaRewrapPort;
 import 'package:dovo_library/core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -22,6 +24,9 @@ FileOutPlatform fileOutPlatformOf(TargetPlatform platform) => switch (platform) 
       TargetPlatform.windows => FileOutPlatform.windows,
       TargetPlatform.linux || TargetPlatform.fuchsia => FileOutPlatform.linux,
     };
+
+/// The MP4 rewrap port of Save as MP4 and Save to Photos, or null where there is none.
+final mediaRewrapPortProvider = Provider<MediaRewrapPort?>((ref) => null);
 
 /// The library-side file actions, or null without a library store.
 final libraryFileActionsProvider = Provider<LibraryFileActions?>((ref) {

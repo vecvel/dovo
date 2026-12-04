@@ -1,8 +1,7 @@
 import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
-
-import '../../library/library_widgets.dart';
+import 'package:dovo_data/domain.dart';
 
 /// One library file Media info can open.
 @immutable

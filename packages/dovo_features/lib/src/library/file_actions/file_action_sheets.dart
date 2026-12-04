@@ -16,7 +16,6 @@ import '../../share/wifi_share_sheets.dart' show WifiShareLabels, shareOnWifi;
 import '../../more/tools/dovo_media_info_screen.dart' show openMediaInfo;
 import 'file_action_providers.dart';
 import 'file_action_runner.dart';
-import 'media_rewrap_port.dart';
 
 /// The single-file actions [item] gets with [port] (null: nothing can leave the app);
 /// [pdfTools] adds "Organise pages" and "Merge with…" for a PDF, [canCompress]

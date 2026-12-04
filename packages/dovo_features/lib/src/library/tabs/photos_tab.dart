@@ -30,7 +30,6 @@ import '../filters/home_tab_options.dart';
 import '../home/home_empty.dart';
 import '../home/home_tab_host.dart' show homeTabTopInset;
 import '../home/home_tabs.dart';
-import '../library_widgets.dart' show DovoFrameTopInsetSliver, DovoLibraryFrameScope;
 import '../photos/photo_date_groups.dart' show PhotoDateGroup;
 import '../photos/photo_masonry_layout.dart';
 import '../photos/photos_tab_providers.dart';

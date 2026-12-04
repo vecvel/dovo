@@ -8,6 +8,7 @@
 
 import 'dart:io';
 
+import 'package:dovo_data/files.dart' show RewrapCancellation, MediaRewrapPort, mp4NameFor, rewrapTempDir;
 import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,7 +20,6 @@ import '../import/import_providers.dart';
 import '../selection/selection_model.dart';
 import 'file_action_providers.dart';
 import 'file_action_sheets.dart';
-import 'media_rewrap_port.dart';
 
 /// The popover anchor of the widget at [context], in global logical pixels (null before layout).
 OutAnchor? anchorOf(BuildContext context) {

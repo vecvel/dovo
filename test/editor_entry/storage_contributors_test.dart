@@ -8,6 +8,8 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/data.dart'
+    show StorageClearAction, StorageClearOutcome, StorageContributor, StorageContributorUsage, StorageGroup, StorageOpenAction;
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 

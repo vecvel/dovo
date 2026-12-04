@@ -5,10 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_data/data.dart';
 import 'package:dovo_data/domain.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:dovo_platform/dovo_platform.dart';
 
 import '../../controllers/providers.dart';
-import '../../library/home/leading_space_trim.dart';
-import '../../library/library_widgets.dart';
 import '../about/app_info.dart';
 import '../profile/profile_controller.dart';
 import '../more_destination.dart';

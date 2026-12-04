@@ -8,13 +8,14 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart' show Scaffold;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_video/src/app/editor_providers.dart' show editorRewrapPortProvider;
 import 'package:dovo_video/src/editor/flows/import_media_sheet.dart';
 import 'package:dovo_video/core/ops.dart' show EditSession;
 import 'package:dovo_video/core/testing.dart';
-import 'package:dovo_features/media_rewrap.dart';
-import 'package:dovo_features/storage.dart' show formatDataSize;
+import 'package:dovo_data/files.dart' show MediaRewrapPort, RewrapCancellation, RewrapToMp4, mp4NameFor;
 import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:dovo_data/domain.dart';
 
 import '../../support/support.dart';
 import 'import_fakes.dart';
@@ -101,7 +102,7 @@ void main() {
 
     testWidgets('an MKV is converted to an MP4 first (with progress), then imported as a temporary copy', (tester) async {
       final port = _FakeRewrap();
-      final h = EditorTestHarness(overrides: [mediaRewrapPortProvider.overrideWithValue(port)]);
+      final h = EditorTestHarness(overrides: [editorRewrapPortProvider.overrideWithValue(port)]);
       List<PickedMedia>? seen;
       Future<ImportJobResult> job(ImportRun run) async {
         seen = run.picks;
@@ -124,7 +125,7 @@ void main() {
 
     testWidgets('a rewrap that fails leaves the MKV as it was (the job explains it)', (tester) async {
       final port = _FakeRewrap()..fail = true;
-      final h = EditorTestHarness(overrides: [mediaRewrapPortProvider.overrideWithValue(port)]);
+      final h = EditorTestHarness(overrides: [editorRewrapPortProvider.overrideWithValue(port)]);
       List<PickedMedia>? seen;
       Future<ImportJobResult> job(ImportRun run) async {
         seen = run.picks;

@@ -15,10 +15,10 @@ import 'package:dovo_data/files.dart' show StoreRoots;
 import 'package:dovo_video/editor.dart';
 import 'package:dovo_video/core/testing.dart' show MemoryStoreFs;
 import 'package:dovo_render/testing.dart' show FakeEditorEngine;
-import 'package:dovo_features/chrome.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/library/home/home_destination_screen.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:dovo_platform/dovo_platform.dart';
 
 import 'library_test_utils.dart';
 

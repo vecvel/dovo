@@ -1,0 +1,2 @@
+// The app shell may use its own entry points.
+import 'package:dovo_features/files_home.dart';

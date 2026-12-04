@@ -16,7 +16,7 @@
 //   deleted, whatever its age; it is blocked like the cache while a project is open or a job runs.
 //
 // The router builds them through [EditorStorageContributor.all] and lists them in
-// `storageContributorsProvider` on iOS/Android only (D-17).
+// `editorStorageContributorsProvider` on iOS/Android only (D-17).
 
 import 'dart:async';
 import 'dart:isolate';
@@ -27,7 +27,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoIcons;
 import 'package:path/path.dart' as p;
 import 'package:dovo_video/core/store.dart';
 import 'package:dovo_render/dovo_render.dart';
-import 'package:dovo_features/storage.dart';
+import 'package:dovo_data/data.dart' show StorageClearAction, StorageClearOutcome, StorageContributor, StorageContributorUsage, StorageGroup, StorageOpenAction;
 import 'package:dovo_video/captions.dart';
 
 import 'export_output_sweeper.dart';

@@ -17,7 +17,6 @@ import '../filters/entry_widgets.dart' show LibraryEntryLeading;
 import '../home/home_callbacks.dart' show HomeCallbacksScope;
 import '../home/home_projects.dart' show homeProjectsProvider;
 import '../library_providers.dart' show libraryControllerProvider;
-import '../library_widgets.dart' show DovoLibrarySectionHeader;
 import 'organise_providers.dart';
 
 /// The icon of a file kind (folders draw the kit's folder glyph).

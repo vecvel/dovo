@@ -26,10 +26,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_video/core/model.dart' show MediaAsset;
 import 'package:dovo_video/core/ops.dart' show EditSession;
 import 'package:dovo_video/core/store.dart';
-import 'package:dovo_features/media_rewrap.dart';
-import 'package:dovo_features/storage.dart' show formatDataSize;
+import 'package:dovo_data/files.dart' show RewrapCancellation, mp4NameFor;
 import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:dovo_data/domain.dart';
 
 import '../../app/editor_providers.dart';
 import '../../app/strings/import_strings.dart';
@@ -606,7 +606,7 @@ class _ImportMediaSheetState extends ConsumerState<ImportMediaSheet> {
   /// explains why it can't be added. The MP4s are temporary copies the import moves into the
   /// project.
   Future<List<PickedMedia>> _rewrapToMp4(List<PickedMedia> picks, ImportCancellation cancellation) async {
-    final port = ref.read(mediaRewrapPortProvider);
+    final port = ref.read(editorRewrapPortProvider);
     if (port == null) return picks;
     final out = [...picks];
     for (final (i, pick) in picks.indexed) {

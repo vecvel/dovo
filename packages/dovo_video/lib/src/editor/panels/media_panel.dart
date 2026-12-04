@@ -29,9 +29,9 @@ import 'package:dovo_video/core/model.dart';
 import 'package:dovo_video/core/store.dart' show MediaAvailability;
 import 'package:dovo_render/dovo_render.dart'
     show MediaPickKind, MediaPickRequest, MediaPickSource, ThumbPriority, ThumbnailHandle, ThumbnailRequest;
-import 'package:dovo_features/storage.dart' show formatDataSize;
 import 'package:dovo_render/plan.dart' hide AspectRatio;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:dovo_data/domain.dart';
 
 import '../../app/editor_providers.dart';
 import '../../app/strings/media_strings.dart';

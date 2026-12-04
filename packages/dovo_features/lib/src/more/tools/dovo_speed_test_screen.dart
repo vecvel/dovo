@@ -5,9 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_data/data.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:dovo_platform/dovo_platform.dart';
+import 'package:dovo_data/domain.dart';
 
 import '../../library/library_widgets.dart';
-import 'media_tool_format.dart' show formatDataSize;
 import 'network_format.dart';
 import 'network_tool_providers.dart';
 import 'speed_consent_sheet.dart';

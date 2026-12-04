@@ -2,12 +2,13 @@
 // amount, or everything above the first line of text (a section title sits a few points inside its
 // header row, which is as tall as its action).
 
-import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/rendering.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../theme/dovo_tokens.dart';
 
 /// Drops the top spacing [amount] of a page's first content, so the page's own top padding
-/// ([homeTabTopInset]) alone places it: the child is laid out as is and drawn [amount] higher, and
+/// (the Home tabs' `homeTabTopInset`) alone places it: the child is laid out as is and drawn [amount] higher, and
 /// its height shrinks by as much. Wrapped around the Home's sections, whichever section shows
 /// first is the one trimmed (hidden sections take no space). The child keeps its own pixels: this
 /// is a repaint boundary whose paint bounds include the trimmed band, so a section still captures

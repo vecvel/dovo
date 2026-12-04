@@ -8,7 +8,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_data/data.dart';
 import 'package:dovo_data/domain.dart';
 import 'package:dovo_playback/dovo_playback.dart';
-import 'package:dovo_features/chrome.dart' show DovoLibraryTopBar;
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/library/thumbs/library_thumbnail.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';

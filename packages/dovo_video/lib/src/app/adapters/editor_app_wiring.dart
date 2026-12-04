@@ -21,7 +21,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:dovo_render/dovo_render.dart';
-import 'package:dovo_features/storage.dart' show StorageContributor, storageContributorsProvider;
+import 'package:dovo_data/data.dart' show StorageContributor;
 import 'package:dovo_ai/transcription.dart';
 import 'package:dovo_video/captions.dart';
 
@@ -29,7 +29,7 @@ import '../../editor/flows/captions/auto_captions_controller.dart' show AutoCapt
 import '../../editor/flows/export/export_environment.dart' show ExportHost, exportHostProvider;
 import '../editor_availability.dart' show EditorFlags;
 import '../editor_bootstrap.dart';
-import '../editor_providers.dart' show transcriptionServiceProvider;
+import '../editor_providers.dart' show editorStorageContributorsProvider, transcriptionServiceProvider;
 import '../editor_storage_contributor.dart';
 import '../speech_storage_contributor.dart';
 import 'engine_background_lease_provider.dart';
@@ -139,7 +139,7 @@ abstract final class EditorAppWiring {
         if (transcription != null) transcriptionServiceProvider.overrideWithValue(transcription),
         autoCaptionsHostProvider.overrideWithValue(AutoCaptionsHost(onOpenPrivacyPolicy: onOpenPrivacyPolicy)),
         exportHostProvider.overrideWithValue(exportHost),
-        storageContributorsProvider.overrideWithValue(
+        editorStorageContributorsProvider.overrideWithValue(
           storageContributors(runtime: runtime, transcription: transcription, onOpenProjects: onOpenProjects),
         ),
       ];

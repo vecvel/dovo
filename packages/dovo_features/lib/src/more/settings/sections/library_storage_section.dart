@@ -8,11 +8,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:dovo_data/domain.dart';
 
 import '../../../library/files/library_store_providers.dart';
 import '../../../library/library_format.dart';
 import '../../../library/library_widgets.dart';
-import '../../tools/media_tool_format.dart';
 
 /// For `SettingsSections(libraryStorage: buildLibraryStorageSettingsSection)`.
 Widget buildLibraryStorageSettingsSection(BuildContext context) => const LibraryStorageSettingsSection();

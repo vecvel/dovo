@@ -7,8 +7,8 @@
 
 import 'package:material_ui/material_ui.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:dovo_platform/dovo_platform.dart';
 
-import '../library/library_widgets.dart';
 import '../shell/dovo_tab_shell.dart';
 import 'about/app_info.dart';
 import 'settings/dovo_settings_screen.dart' show ProfileCard;

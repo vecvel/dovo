@@ -4,7 +4,7 @@
 import 'dart:io';
 
 import 'package:dovo_playback/dovo_playback.dart';
-import 'package:dovo_features/media_rewrap.dart';
+import 'package:dovo_data/files.dart' show RewrapCancellation;
 // ignore: implementation_imports
 import 'package:dovo_features/src/flags.dart';
 import 'package:dovo/wiring/media_rewrap_wiring.dart';
@@ -36,7 +36,7 @@ void main() {
     FeatureFlags.debugNativeEngineOverride = false;
     expect(mediaRewrapOverrides(platform: TargetPlatform.iOS), isEmpty);
     FeatureFlags.debugNativeEngineOverride = true;
-    expect(mediaRewrapOverrides(platform: TargetPlatform.iOS), hasLength(1));
+    expect(mediaRewrapOverrides(platform: TargetPlatform.iOS), hasLength(2)); // the library's and the editor's
     expect(mediaRewrapOverrides(platform: TargetPlatform.android), isEmpty);
   });
 

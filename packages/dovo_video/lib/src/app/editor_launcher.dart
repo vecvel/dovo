@@ -32,8 +32,8 @@
 // that falls back to the saved view state still lands on the player's frame. Debug builds log `at`,
 // the grid time and the saved playhead.
 //
-// `dovo_features` never imports the editor, and the editor sees `dovo_features` only through
-// chrome/orientation/storage, so the request and the player are ports here:
+// `dovo_features` never imports the editor, and the editor never imports the app shell (ARCH §4.2
+// rule 7, ENGINE_TODO §7.2), so the request and the player are ports here:
 // the app root adapts `PlayerEditRequest` and `PlayerController.suspendForEditor` /
 // `resumeAfterEditor` to [EditorLaunchRequest] and [PlayerHandoff].
 //
@@ -54,7 +54,6 @@ import 'dart:async';
 import 'dart:io' show File;
 
 import 'package:dovo_data/files.dart';
-import 'package:dovo_features/media_rewrap.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart' show Theme;
 import 'package:flutter/widgets.dart';
@@ -665,7 +664,7 @@ class EditorLauncher {
     // An MKV, WebM, TS, AVI or FLV the app can rewrap into an MP4 goes through the import sheet,
     // which converts it.
     if (!context.mounted) return EditorLaunchOutcome.cancelled;
-    final rewrap = ProviderScope.containerOf(context, listen: false).read(mediaRewrapPortProvider);
+    final rewrap = ProviderScope.containerOf(context, listen: false).read(editorRewrapPortProvider);
     final converts = compat is NotEditable &&
         compat.code == EditCompatibilityCodes.containerUnsupportedIos &&
         path != null &&

@@ -2,11 +2,10 @@
 // TS, AVI or FLV the native engine reads becomes an MP4 with the picture copied as is (audio AAC). The app root
 // provides it on iOS with the native engine on; null hides "Save as MP4", leaves Save to Photos as
 // it was, and keeps the editor's "can't edit MKV" message. One port serves the library and the
-// editor's import. Nothing is logged (rule 30).
+// editor's import, each reading it from its own provider that the app root fills. Nothing is
+// logged (rule 30).
 
 import 'dart:io';
-
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Lets a caller stop a running rewrap.
 final class RewrapCancellation {
@@ -46,9 +45,6 @@ abstract interface class MediaRewrapPort {
   Future<RewrapToMp4> toMp4(String path, {String? outputDir, void Function(double fraction)? onProgress,
       RewrapCancellation? cancellation});
 }
-
-/// The rewrap port, or null where there is none.
-final mediaRewrapPortProvider = Provider<MediaRewrapPort?>((ref) => null);
 
 /// [name] with its extension replaced by `.mp4`.
 String mp4NameFor(String name) {

@@ -9,8 +9,8 @@ import 'dart:math' as math;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
+import 'package:dovo_platform/dovo_platform.dart';
 
-import '../library_widgets.dart';
 import '../media_picker.dart' show canPickFolders;
 import 'home_tabs.dart';
 

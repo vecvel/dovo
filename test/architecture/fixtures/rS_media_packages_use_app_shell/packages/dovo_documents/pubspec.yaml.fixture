@@ -1,0 +1,6 @@
+name: dovo_documents
+dependencies:
+  flutter:
+    sdk: flutter
+  dovo_ui_kit:
+    path: ../dovo_ui_kit

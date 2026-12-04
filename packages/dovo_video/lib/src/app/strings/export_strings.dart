@@ -5,8 +5,8 @@
 
 import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:dovo_render/dovo_render.dart' show BackgroundExportKind, ExportNotificationTexts, ExportPhase;
-import 'package:dovo_features/storage.dart' show formatDataSize;
 import 'package:dovo_render/plan.dart' show AspectRatio, ExportContainer, ExportPresetId, ExportQuality, SideFileFormat, VideoCodec;
+import 'package:dovo_data/domain.dart';
 
 /// Copy of the export sheet and its controller.
 abstract final class ExportStrings {

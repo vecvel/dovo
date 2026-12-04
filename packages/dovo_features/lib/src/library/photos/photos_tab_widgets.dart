@@ -15,7 +15,6 @@ import 'package:dovo_library/core.dart';
 
 
 import '../badges/media_badge_overlay.dart';
-import '../library_widgets.dart' show dovoLibraryInsets;
 import '../selection/selection_gestures.dart';
 import '../selection/selection_model.dart';
 import '../sources/system_photos_source.dart';

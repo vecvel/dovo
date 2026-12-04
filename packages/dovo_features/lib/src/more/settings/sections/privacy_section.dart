@@ -8,7 +8,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
-import '../../../library/library_widgets.dart';
 import '../../tools/network_tool_providers.dart';
 
 /// For `SettingsSections(privacy: buildPrivacySettingsSection)`.

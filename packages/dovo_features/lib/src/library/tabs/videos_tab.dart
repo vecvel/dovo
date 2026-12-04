@@ -17,10 +17,8 @@ import '../home/home_grid.dart';
 import '../home/home_media_card.dart';
 import '../home/home_video_playlists.dart' show VideoPlaylistsList;
 import '../home/home_tab_host.dart' show homeTabTopInset;
-import '../home/leading_space_trim.dart';
 import '../home/home_empty.dart';
 import '../home/home_tabs.dart';
-import '../library_widgets.dart';
 import 'all_tab.dart' show LibraryFilterEmpty;
 
 /// The `Videos` tab.

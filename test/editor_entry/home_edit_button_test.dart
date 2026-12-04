@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:dovo_features/chrome.dart' as chrome;
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
@@ -202,19 +201,5 @@ void main() {
     expect(_titleSlot(tester).width, closeTo(280 - 32 - 28 - 8 - 52, 0.01));
     expect(tester.takeException(), isNull);
     await _finish(tester, env);
-  });
-
-  testWidgets('the features chrome entry point exports the shared library chrome', (tester) async {
-    // Compile-time proof that `package:dovo_features/chrome.dart` exposes what dovo_video reuses.
-    expect(chrome.dovoLibraryInsets(390), isA<EdgeInsets>());
-    final types = <Type>[
-      chrome.DovoLibraryFrame,
-      chrome.DovoLibraryTopBar,
-      chrome.DovoLibrarySectionHeader,
-      chrome.DovoLibraryGroup,
-      chrome.DovoInlineEmpty,
-      chrome.DovoRefreshOnReturn,
-    ];
-    expect(types.toSet(), hasLength(6));
   });
 }

@@ -15,9 +15,9 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_video/core/eval.dart' show MediaClipTimeMap;
 import 'package:dovo_video/core/model.dart';
-import 'package:dovo_features/storage.dart' show formatDataSize;
 import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:dovo_data/domain.dart';
 
 import '../../app/editor_providers.dart';
 import '../../app/strings/clip_strings.dart';

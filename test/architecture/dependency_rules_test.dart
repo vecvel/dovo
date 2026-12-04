@@ -30,7 +30,9 @@
 // ENGINE_TODO §7.2 (one package per part of the app): rule H keeps dovo_photo on the shared packages
 // and the engine side, and rule X keeps the media packages (video, photo, documents) apart: a media
 // package never uses another medium's package, and only the app shell (dovo_features and the app
-// root) uses a media package. Cross-media actions are ports the app root fills.
+// root) uses a media package. Cross-media actions are ports the app root fills. Rule S keeps the app
+// shell on top: only the app root uses dovo_features, so no media package (nor any other) sits
+// above a package that sits above it.
 //
 // No dependency beyond `flutter_test` and `dart:io`: the root pubspec is an integration file, so the
 // pubspec reader below handles the block-style YAML subset pub manifests use.
@@ -75,20 +77,20 @@ void main() {
     });
 
     test('the scanned list covers the UX-02, UX-03, UX-04, UX-41 and UX-42 owns lists', () {
-      expect(editorTouchedFeatureFiles, hasLength(15));
-      expect(editorTouchedFeatureFiles.toSet(), hasLength(15));
+      expect(editorTouchedFeatureFiles, hasLength(12));
+      expect(editorTouchedFeatureFiles.toSet(), hasLength(12));
       for (final path in editorTouchedFeatureFiles) {
         expect(path, startsWith('packages/dovo_features/lib/'));
         expect(path, endsWith('.dart'));
       }
     });
 
-    test('the scanned list equals every dovo_features Dart file owned in BUILD_PLAN §6', () {
+    test('the scanned list equals every dovo_features Dart file owned in BUILD_PLAN §6 that exists', () {
       final plan = repo.readFile('docs/v1.1/editor/BUILD_PLAN.md');
       // The planning docs are not part of a release checkout.
       if (plan == null) return;
       final owned = featureFilesOwnedInPlan(plan);
-      expect(owned.keys.toSet(), editorTouchedFeatureFiles.toSet());
+      expect(owned.keys.where((path) => repo.readFile(path) != null).toSet(), editorTouchedFeatureFiles.toSet());
       expect(owned.values.toSet(), <String>{'UX-02', 'UX-03', 'UX-04', 'UX-41', 'UX-42'});
     });
   });
@@ -107,7 +109,7 @@ void main() {
       expect(onDisk.toSet(), fixtureExpectations.keys.toSet());
     });
 
-    test('every rule (1–12, 14, 15, A, D, H, L, X and M) has at least one negative fixture', () {
+    test('every rule (1–12, 14, 15, A, D, H, L, X, S and M) has at least one negative fixture', () {
       final covered = fixtureExpectations.values.expand((ids) => ids).toSet();
       expect(covered, containsAll(<String>[...dependencyRules.map((r) => r.id), ...repoRules.map((r) => r.id), materialRule.id]));
     });
@@ -261,18 +263,18 @@ const editorPackages = <String>{
 };
 
 /// The dovo_features files an editor ticket owns (BUILD_PLAN §6 owns lists of UX-02, UX-03,
-/// UX-04, UX-41 and UX-42). Files that don't exist yet are skipped.
+/// UX-04, UX-41 and UX-42) that still exist: the `chrome.dart` and `storage.dart` entry points went
+/// when their contents moved down to the shared packages, and
+/// `licenses.dart` is `licences.dart` now.
 const editorTouchedFeatureFiles = <String>[
   // UX-02 (its orientation policy has since moved down to dovo_platform)
   'packages/dovo_features/lib/src/player/dovo_player_actions.dart',
   // UX-03
   'packages/dovo_features/lib/src/library/dovo_home_screen.dart',
-  'packages/dovo_features/lib/chrome.dart',
   // UX-04
   'packages/dovo_features/lib/src/more/tools/storage_usage.dart',
   'packages/dovo_features/lib/src/more/tools/dovo_storage_screen.dart',
   'packages/dovo_features/lib/src/more/settings/dovo_settings_screen.dart',
-  'packages/dovo_features/lib/storage.dart',
   // UX-41
   'packages/dovo_features/lib/src/player/dovo_controls_overlay.dart',
   'packages/dovo_features/lib/src/player/dovo_player_screen.dart',
@@ -282,7 +284,6 @@ const editorTouchedFeatureFiles = <String>[
   'packages/dovo_features/lib/src/more/about/legal_texts.dart',
   'packages/dovo_features/lib/src/more/about/dovo_licences_screen.dart',
   'packages/dovo_features/lib/src/more/about/dovo_about_screen.dart',
-  'packages/dovo_features/lib/licenses.dart',
 ];
 
 /// ARCH §1.3 rule 1: Material chrome that editor surfaces must not use (whole identifiers).
@@ -319,21 +320,19 @@ const fixtureExpectations = <String, Set<String>>{
   'r6_transcription_widget_code': {'6'},
   'r6_transcription_widget_class_without_import': {'6'},
   'r7_editor_depends_on_plugin': {'7'},
-  'r7_editor_imports_features_internals': {'7'},
-  'r7_editor_imports_features_barrel': {'7'},
   'm_features_material_chrome': {'M'},
   'm_features_material_in_interpolation': {'M'},
   // 1.2.0.
   'ok_ai_packages_clean': <String>{},
   'rA_ai_depends_on_engine_editor_and_keys': {'A'},
-  'rB_data_depends_on_ui_and_impure_folders': {'B'},
+  'rB_data_depends_on_ui_and_impure_folders': {'B', 'S'},
   'rB_history_folder_imports_flutter_and_data': {'B'},
   'r9_providers_imports_flutter_and_dovo': {'9'},
   'r10_studio_widget_code': {'10'},
   'r11_secure_keys_depends_on_dovo': {'11'},
   'r11_features_imports_secure_keys': {'11'},
   'r12_editor_imports_native_plugins': {'12'},
-  'rP_documents_depends_on_features_and_editor': {'P'},
+  'rP_documents_depends_on_features_and_editor': {'P', 'S'},
   'r14_http_client_outside_transport': {'14'},
   'r15_key_in_url': {'15'},
   'r15_logs_content': {'15'},
@@ -341,10 +340,14 @@ const fixtureExpectations = <String, Set<String>>{
   'rD_features_imports_downloads': {'D'},
   'rD_downloads_logs_link': {'D'},
   // The Files & Media Home package's manifest (rule L).
-  'rL_library_depends_on_network_and_ui': {'L'},
+  'rL_library_depends_on_network_and_ui': {'L', 'S'},
   // The photo package (rule H) and the media packages kept apart (rule X; ENGINE_TODO §7.2).
-  'rH_photo_depends_on_features_and_ai': {'H', 'X'},
+  'rH_photo_depends_on_features_and_ai': {'H', 'X', 'S'},
   'rX_media_packages_use_each_other': {'X'},
+  // Only the app root uses the app shell (rule S; ENGINE_TODO §7.2).
+  'rS_video_imports_features_internals': {'S'},
+  'rS_video_imports_features_barrel': {'S'},
+  'rS_media_packages_use_app_shell': {'S'},
 };
 
 /// Exact violation counts for fixtures where the count itself proves something (every offending
@@ -360,23 +363,26 @@ const fixtureViolationCounts = <String, int>{
   'r3_render_platform_channel': 4,
   'm_features_material_chrome': 5,
   'rA_ai_depends_on_engine_editor_and_keys': 5,
-  'rB_data_depends_on_ui_and_impure_folders': 6,
+  'rB_data_depends_on_ui_and_impure_folders': 7,
   'rB_history_folder_imports_flutter_and_data': 3,
   'r9_providers_imports_flutter_and_dovo': 3,
   'r10_studio_widget_code': 2,
   'r11_secure_keys_depends_on_dovo': 2,
   'r11_features_imports_secure_keys': 2,
   'r12_editor_imports_native_plugins': 3,
-  'rP_documents_depends_on_features_and_editor': 4,
+  'rP_documents_depends_on_features_and_editor': 5,
   'r14_http_client_outside_transport': 3,
   'r15_key_in_url': 2,
   'r15_logs_content': 4,
   'rD_downloads_depends_on_dovo': 2,
   'rD_features_imports_downloads': 2,
   'rD_downloads_logs_link': 2,
-  'rL_library_depends_on_network_and_ui': 3,
-  'rH_photo_depends_on_features_and_ai': 8,
+  'rL_library_depends_on_network_and_ui': 4,
+  'rH_photo_depends_on_features_and_ai': 9,
   'rX_media_packages_use_each_other': 4,
+  'rS_video_imports_features_internals': 3,
+  'rS_video_imports_features_barrel': 2,
+  'rS_media_packages_use_app_shell': 4,
 };
 
 /// One rule violation: which rule, where, and what.
@@ -613,25 +619,13 @@ final dependencyRules = <DependencyRule>[
       _forbidWidgetCode(pkg, report);
     },
   ),
+  // The app shell (dovo_features) is rule S's: no package below the root uses it.
   DependencyRule(
     '7',
     'dovo_video',
-    'dovo_video never depends on the plugin; dovo_features only via chrome/storage/media_rewrap.dart',
+    'dovo_video never depends on the plugin',
     (repo, pkg, report) {
       _forbidPackages(pkg, {'dovo_editor_engine'}, report, why: 'dovo_video talks to the engine through dovo_render only');
-      const featureEntryPoints = {
-        'package:dovo_features/chrome.dart',
-        'package:dovo_features/storage.dart',
-        // NAT-02: the MKV → MP4 rewrap port for the import sheet.
-        'package:dovo_features/media_rewrap.dart',
-      };
-      for (final file in pkg.dartFiles) {
-        for (final uri in file.uris) {
-          if (packageOf(uri) == 'dovo_features' && !featureEntryPoints.contains(uri)) {
-            report(file.repoPath, 'imports `$uri`: use ${featureEntryPoints.join(', ')}');
-          }
-        }
-      }
     },
   ),
   // 1.2.0 (AIS-01; AI_STUDIO_PLAN §3.1, ARCH v1.2 §4.2).
@@ -880,9 +874,23 @@ const mediaGroups = <String, Set<String>>{
   'video': {'dovo_video', 'dovo_editor_core', 'dovo_editor_engine'},
   'photo': {'dovo_photo'},
   'documents': {'dovo_documents', 'dovo_documents_viewers', 'dovo_pdf'},
+  // Not built yet; the rules hold it to the same layer from its first file.
+  'music': {'dovo_music'},
 };
 
-/// The app shell package: with the app root (lib/), the only code that uses every media package.
+/// The shared layer and the engine's Dart doors, below the media packages.
+const sharedPackages = <String>{
+  'dovo_library',
+  'dovo_ai',
+  'dovo_data',
+  'dovo_ui_kit',
+  'dovo_platform',
+  'dovo_playback',
+  'dovo_render',
+};
+
+/// The app shell package: with the app root (lib/), the only code that uses every media package,
+/// and used by the app root alone (rule S).
 const appShellPackage = 'dovo_features';
 
 /// The 1.2.0 AI packages (AI_STUDIO_PLAN §3.1, ARCH v1.2 §4.1); rules 14 and 15 scan their lib/ and
@@ -1011,6 +1019,29 @@ final repoRules = <RepoRule>[
           why: own.isEmpty
               ? 'only the app shell uses a media package; shared code takes a port the app root fills (rule X)'
               : 'media packages never use each other; shared needs go down to a shared package, actions across media are ports (rule X)',
+        );
+      }
+    },
+  ),
+  // ENGINE_TODO §7.2 layers: the app shell is the top layer, under the app root only. What a media
+  // package needs from it (page chrome, the storage contract, the rewrap port) moves down to a
+  // shared package, and the root wires the shell to the media packages.
+  RepoRule(
+    'S',
+    {appShellPackage, for (final group in mediaGroups.values) ...group, ...sharedPackages},
+    'only the app root (lib/) uses the app shell dovo_features: no media package (video, photo, documents, music) and no other package depends on or imports it',
+    (repo, report) {
+      // Whole packages, merged ones included: their manifests and every folder's files.
+      for (final name in repo.packageNames) {
+        if (name == appShellPackage) continue;
+        final media = mediaGroups.values.any((g) => g.contains(name));
+        _forbidPackages(
+          repo.package(name)!,
+          {appShellPackage},
+          report,
+          why: media
+              ? 'a media package sits below the app shell; what it needs from it moves down to a shared package (rule S)'
+              : 'only the app root uses the app shell (rule S)',
         );
       }
     },
@@ -1619,7 +1650,7 @@ const v12FixtureExpectations = <String, Set<String>>{
   'r21_plugin_depends_on_dovo_and_sockets': {'21'},
   'r21_face_tracking_downloads_model': {'21'},
   // The documents viewers' test and the editor reaching into each other's medium fire X as well.
-  'r22_documents_depends_on_features_and_search': {'22', 'X'},
+  'r22_documents_depends_on_features_and_search': {'22', 'X', 'S'},
   'r23_features_imports_ai_and_pdf': {'23'},
   'r24_search_depends_on_flutter': {'24'},
   'r25_render_pure_folders_import_io_and_flutter': {'25'},
@@ -1641,7 +1672,7 @@ const v12FixtureViolationCounts = <String, int>{
   'r20_library_dart_io_outside_allowed': 1,
   'r21_plugin_depends_on_dovo_and_sockets': 4,
   'r21_face_tracking_downloads_model': 1,
-  'r22_documents_depends_on_features_and_search': 7,
+  'r22_documents_depends_on_features_and_search': 8,
   'r23_features_imports_ai_and_pdf': 2,
   'r24_search_depends_on_flutter': 2,
   'r25_render_pure_folders_import_io_and_flutter': 3,
