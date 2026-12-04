@@ -735,7 +735,9 @@ impl Mp4Reader {
                     let delta = t.dts[k + 1] - t.dts[k];
                     *counts.entry(delta).or_insert(0) += 1;
                 }
-                if let Some((&delta, _)) = counts.iter().max_by_key(|&(_, &c)| c)
+                // The commonest step; between equally common ones the shortest (map order is
+                // random, so a tie must not be left to it).
+                if let Some((&delta, _)) = counts.iter().max_by_key(|&(&d, &c)| (c, std::cmp::Reverse(d)))
                     && delta > 0 {
                         m.default_duration_ns = Some(t.ns(delta));
                     }
