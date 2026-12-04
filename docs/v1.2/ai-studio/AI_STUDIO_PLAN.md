@@ -73,7 +73,7 @@ When AI Studio is off (the default), the editor works exactly as in v1: on devic
 
 | v1 area | What exists (file, ticket, section) | What 1.2.0 needs on top |
 |---|---|---|
-| Subtitle model | `SubtitleCue {text, origin, editedAfterGeneration}` with `\n` breaks and inline `<i>`/`<b>` only (`packages/dovo_editor_core/lib/src/model/items.dart`, CORE-03, ARCH §6.3). `SubtitleTrackData {language, style, position, burnIn, provenance}`, `SubtitleStyle` (font, size, bold/italic, colour, box, outline, shadow, maxLines 1..3, maxWidth, align), `SubtitlePosition` sealed `bottom \| top \| custom(yFraction)`, `CaptionProvenance` (whisper fields, schema 1), `SubtitleCueDraft(range, text)` (`model/subtitle.dart`, CORE-03, ARCH §6.6) | Style spans over grapheme ranges, cue-level overrides and placement, word timings, emotion, speakers, translation provenance (D-52, D-53) |
+| Subtitle model | `SubtitleCue {text, origin, editedAfterGeneration}` with `\n` breaks and inline `<i>`/`<b>` only (`packages/dovo_video/lib/src/core/model/items.dart`, CORE-03, ARCH §6.3). `SubtitleTrackData {language, style, position, burnIn, provenance}`, `SubtitleStyle` (font, size, bold/italic, colour, box, outline, shadow, maxLines 1..3, maxWidth, align), `SubtitlePosition` sealed `bottom \| top \| custom(yFraction)`, `CaptionProvenance` (whisper fields, schema 1), `SubtitleCueDraft(range, text)` (`model/subtitle.dart`, CORE-03, ARCH §6.6) | Style spans over grapheme ranges, cue-level overrides and placement, word timings, emotion, speakers, translation provenance (D-52, D-53) |
 | Subtitle commands | `AddCue, SetCueText, SetCueRange, SplitCue, MergeCues, DeleteCues, ShiftCues, ImportSubtitles, SetSubtitleStyle/Position/BurnIn/Language, AddGeneratedCaptionTrack, ReplaceGeneratedCaptions` (`ops/commands/{subtitle,caption}_commands.dart`, CORE-15, ARCH §7.2) | Span-aware versions plus new style, placement, batch-AI, derived-track and emoji commands (AIS-05, AIS-06) |
 | Text layout spec | `TextLayoutSpec` with `TextRun(text, bold, italic)` runs; `parseCueMarkup` turns `<b>/<i>` into runs; `cueLayoutSpecOf(cue, track, canvas)`; `resolveTextDirection` (first strong character); `textGraphemeCount` via `package:characters` (`eval/text_layout_spec.dart`, CORE-07) | Runs carrying full style overrides, placement, karaoke variants (AIS-12) |
 | Text rendering path | **Preview and export are both rendered by Flutter** (checked): D-05 draws preview text with a Flutter overlay (`TextOverlayLayer`, UX-19, `previewTextEngineProvider`), and D-06 rasterizes export sprites with the same `TextLayoutEngine` (`packages/dovo_render/lib/src/render_prep/text_layout_engine.dart`, API-04: "preview overlay, manipulation handles and export sprites all lay out a core `TextLayoutSpec` here with `ui.Paragraph`"). ai.md §10.4 still says export uses CoreText or a native overlay; ARCH D-05/D-06 supersede that. V-A11 was measured in API-04: Figtree has no Greek, Cyrillic, Hebrew, Arabic, Devanagari, Thai, CJK or emoji, so those use Flutter's per-character system fallback in both paths, and `TextLayoutEngine.fallbackFamilies` already exists | Per-run styles, decorations, highlight, per-run outline and shadow, karaoke highlight sprite, bundled script fallbacks (AIS-13) |
@@ -147,7 +147,7 @@ Each decision lists options, a recommendation and its consequences. **[OWNER]** 
 
   Only the **Send** button sends. **Test key** and **Load models** send no project content and carry a one-line disclosure of their own.
 - **Nothing automatic.** Auto captions, import, open and resume never start an AI action. A job interrupted by an app kill is never resumed without a new disclosure and Send. Failed batches are retried automatically only inside the running job, with identical bytes (D-51).
-- **Enforcement** mirrors ARCH §4.2 rule 8. `AiSendConsent.accepted(` may appear only in `packages/dovo_editor/lib/src/editor/flows/ai/ai_send_view.dart`, and `ProviderProbeConsent.accepted(` only in `packages/dovo_editor/lib/src/settings/ai/provider_sheet.dart` (architecture tests, AIS-01). The transport refuses any body whose SHA-256 is not in the consent's list (AIS-08).
+- **Enforcement** mirrors ARCH §4.2 rule 8. `AiSendConsent.accepted(` may appear only in `packages/dovo_video/lib/src/editor/flows/ai/ai_send_view.dart`, and `ProviderProbeConsent.accepted(` only in `packages/dovo_video/lib/src/settings/ai/provider_sheet.dart` (architecture tests, AIS-01). The transport refuses any body whose SHA-256 is not in the consent's list (AIS-08).
 - **Logging.** Keys, caption text, prompts, responses and audio are never logged (grep test, AIS-08).
 - **Policy text.** See §6.4: summary, storage, "When Dovo uses the internet", terms.
 
@@ -584,7 +584,7 @@ New dependency rules, numbered after ARCH §4.2's eight and enforced by `test/ar
 10. `dovo_ai_studio` depends on `dovo_ai_providers`, `dovo_editor_core`, `dovo_transcription`, `characters`, `collection`, `meta`. Never the engine packages, `dovo_editor`, `dovo_features` or `dovo_secure_keys`. No widget code.
 11. `dovo_secure_keys` depends on no `dovo_*` package. Only the app root imports it.
 12. `dovo_editor` may import `dovo_ai_studio` and `dovo_ai_providers` (types only). It never imports `dovo_secure_keys`.
-13. `AiSendConsent.accepted(` appears only in `packages/dovo_editor/lib/src/editor/flows/ai/ai_send_view.dart`, and `ProviderProbeConsent.accepted(` only in `packages/dovo_editor/lib/src/settings/ai/provider_sheet.dart`.
+13. `AiSendConsent.accepted(` appears only in `packages/dovo_video/lib/src/editor/flows/ai/ai_send_view.dart`, and `ProviderProbeConsent.accepted(` only in `packages/dovo_video/lib/src/settings/ai/provider_sheet.dart`.
 14. `HttpClient(` is constructed in the AI packages only in `packages/dovo_ai_providers/lib/src/transport/http_transport.dart`.
 15. No AI package source contains `?key=`, and no `print`/`debugPrint`/`log` call in the AI packages takes a request body, response body, key or caption text (grep test with an allow-list of format strings).
 
@@ -630,7 +630,7 @@ packages/dovo_render/lib/src/render_prep/ (extends API-04)                      
 packages/dovo_render/lib/src/platform_services.dart (extends API-01) + engine Pigeon/native pickers            [AIS-24]
 packages/dovo_transcription/lib/src/segmentation/ (extends AI-11), pipeline/pipeline.dart (extends AI-13)       [AIS-15]
 packages/dovo_render/fonts/ (extends UX-30), lib/src/editor/text/font_catalog.dart (extends UX-30)              [AIS-22]
-packages/dovo_editor/lib/src/
+packages/dovo_video/lib/src/
   editor/preview/{text_overlay_layer,text_overlay_painter} (extends UX-19), manipulation_overlay (extends UX-22),
     preview/cue_drag_controller.dart                                                                            [AIS-16]
   editor/panels/transcript/{transcript_view,transcript_row,transcript_controller,rich_cue_editor,rich_cue_controller}.dart,
@@ -1093,13 +1093,13 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
   - `packages/dovo_ai_providers/{pubspec.yaml, analysis_options.yaml, lib/dovo_ai_providers.dart, lib/testing.dart}`
   - `packages/dovo_ai_studio/{pubspec.yaml, analysis_options.yaml, lib/dovo_ai_studio.dart, lib/testing.dart}`
   - `packages/dovo_editor_core/lib/{model,ops,eval,formats,plan,codec,store}.dart` (extends CORE-01: export lines for the new files)
-  - `packages/dovo_editor_core/lib/src/ops/edit_command.dart` (extends CORE-09: `part` directives for `rich_cue_commands.dart`, `ai_cue_commands.dart`)
-  - `packages/dovo_editor/pubspec.yaml` (extends UX-01)
-  - `packages/dovo_editor/lib/src/editor/contracts/action_ids.dart`, `inspector_routes.dart`, `tool_ids.dart` (extends UX-01)
-  - `packages/dovo_editor/lib/src/editor/wiring/action_bindings.dart` (extends UX-01)
-  - `packages/dovo_editor/lib/src/app/editor_providers.dart`, `editor_availability.dart` (extends UX-01)
+  - `packages/dovo_video/lib/src/core/ops/edit_command.dart` (extends CORE-09: `part` directives for `rich_cue_commands.dart`, `ai_cue_commands.dart`)
+  - `packages/dovo_video/pubspec.yaml` (extends UX-01)
+  - `packages/dovo_video/lib/src/editor/contracts/action_ids.dart`, `inspector_routes.dart`, `tool_ids.dart` (extends UX-01)
+  - `packages/dovo_video/lib/src/editor/wiring/action_bindings.dart` (extends UX-01)
+  - `packages/dovo_video/lib/src/app/editor_providers.dart`, `editor_availability.dart` (extends UX-01)
   - `test/architecture/dependency_rules_test.dart` (extends INT-01)
-  - `packages/dovo_editor/test/architecture/ai_call_sites_test.dart`
+  - `packages/dovo_video/test/architecture/ai_call_sites_test.dart`
   - `.github/workflows/dovo-ci.yml` (extends INT-01), `scripts/ci/editor/ai.sh`
   - `docs/v1.1/editor/ARCHITECTURE.md` ([INTEGRATION]: D-45…D-70 with the owner's answers, §4 additions)
 - **Spec:**
@@ -1130,13 +1130,13 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Milestone:** S1 · **Area:** Core (pure Dart)
 - **Depends on:** AIS-01, CORE-03, CORE-08
 - **Owns:**
-  - `packages/dovo_editor_core/lib/src/model/cue_rich.dart`
-  - `packages/dovo_editor_core/lib/src/model/items.dart` (extends CORE-03)
-  - `packages/dovo_editor_core/lib/src/model/subtitle.dart` (extends CORE-03)
-  - `packages/dovo_editor_core/lib/src/model/text_style.dart` (extends CORE-03: `Opt<T>` helper only if shared)
-  - `packages/dovo_editor_core/lib/src/validate/` (extends CORE-08)
-  - `packages/dovo_editor_core/test/support/random_project.dart` (extends CORE-08)
-  - `packages/dovo_editor_core/test/model/rich_cues/`, `packages/dovo_editor_core/test/validate/rich_cues/`
+  - `packages/dovo_video/lib/src/core/model/cue_rich.dart`
+  - `packages/dovo_video/lib/src/core/model/items.dart` (extends CORE-03)
+  - `packages/dovo_video/lib/src/core/model/subtitle.dart` (extends CORE-03)
+  - `packages/dovo_video/lib/src/core/model/text_style.dart` (extends CORE-03: `Opt<T>` helper only if shared)
+  - `packages/dovo_video/lib/src/core/validate/` (extends CORE-08)
+  - `packages/dovo_video/test/core/support/random_project.dart` (extends CORE-08)
+  - `packages/dovo_video/test/core/model/rich_cues/`, `packages/dovo_video/test/core/validate/rich_cues/`
 - **Spec:**
   - Types exactly as D-52: `GraphemeRange`, `CueStyleOverride` with `Opt<T>` (inherit | off | value), `CueSpan`, `CuePlacement`, `CueWord`, `CueEmotion` + `EmotionLabel` (D-58) + `EmotionSource`, `Speaker`/`SpeakerId` (`sp_` prefix, ids from `IdGenerator`).
   - `SubtitleCue` gains `spans`, `emojiMarks`, `override`, `placement`, `words`, `emotion`, `speaker`, all with defaults, immutable lists, `copyWith` and equality. `CueOrigin.translated`.
@@ -1156,10 +1156,10 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Milestone:** S1 · **Area:** Core (pure Dart)
 - **Depends on:** AIS-02, CORE-07
 - **Owns:**
-  - `packages/dovo_editor_core/lib/src/eval/cue_text_ops.dart`
-  - `packages/dovo_editor_core/lib/src/formats/emoji.dart`
-  - `packages/dovo_editor_core/test/eval/cue_text_ops/`
-  - `packages/dovo_editor_core/test/formats/emoji/`
+  - `packages/dovo_video/lib/src/core/eval/cue_text_ops.dart`
+  - `packages/dovo_video/lib/src/core/formats/emoji.dart`
+  - `packages/dovo_video/test/core/eval/cue_text_ops/`
+  - `packages/dovo_video/test/core/formats/emoji/`
 - **Spec:** Pure functions (D-52):
   - `graphemes(text)`;
   - `applyStyle(spans, range, patch)` and `clearStyle(spans, range, fields?)`, which normalize;
@@ -1180,13 +1180,13 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Milestone:** S1 · **Area:** Core (pure Dart)
 - **Depends on:** AIS-02, AIS-03, CORE-22, CORE-23
 - **Owns:**
-  - `packages/dovo_editor_core/lib/src/codec/project_json.dart` (extends CORE-22)
-  - `packages/dovo_editor_core/lib/src/codec/schema_version.dart` (extends CORE-22)
-  - `packages/dovo_editor_core/lib/src/codec/migrations/migrations.dart` (extends CORE-23)
-  - `packages/dovo_editor_core/lib/src/codec/migrations/s1_to_s2.dart`
-  - `packages/dovo_editor_core/schema/project.v2.schema.json`
-  - `packages/dovo_editor_core/test/fixtures/projects/s2/`
-  - `packages/dovo_editor_core/test/codec_migrations/s1_to_s2/`, `packages/dovo_editor_core/test/codec/rich_cues/`
+  - `packages/dovo_video/lib/src/core/codec/project_json.dart` (extends CORE-22)
+  - `packages/dovo_video/lib/src/core/codec/schema_version.dart` (extends CORE-22)
+  - `packages/dovo_video/lib/src/core/codec/migrations/migrations.dart` (extends CORE-23)
+  - `packages/dovo_video/lib/src/core/codec/migrations/s1_to_s2.dart`
+  - `packages/dovo_video/schema/project.v2.schema.json`
+  - `packages/dovo_video/test/core/fixtures/projects/s2/`
+  - `packages/dovo_video/test/core/codec_migrations/s1_to_s2/`, `packages/dovo_video/test/core/codec/rich_cues/`
 - **Spec:** D-53.
   - `currentProjectSchema = 2`, `currentProjectMinReader = 1`.
   - Encode and decode every field added by AIS-02 with short keys pinned in `project.v2.schema.json`, following the ARCH §8.2 conventions (defaults omitted, fixed key order, colours `#RRGGBBAA`, unknown enums → default plus warning). Literal-tag rule: write `"sp":[]` when the plain text contains a literal `<b>`, `<i>` or `<u>`.
@@ -1207,10 +1207,10 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Milestone:** S1 · **Area:** Core (pure Dart)
 - **Depends on:** AIS-02, AIS-03, CORE-15, CORE-19, CORE-34
 - **Owns:**
-  - `packages/dovo_editor_core/lib/src/ops/commands/subtitle_commands.dart` (extends CORE-15)
-  - `packages/dovo_editor_core/lib/src/ops/commands/rich_cue_commands.dart`
-  - `packages/dovo_editor_core/test/ops/subtitles_rich/`
-  - `packages/dovo_editor_core/test/fuzz/rich_cue_fuzz_test.dart`
+  - `packages/dovo_video/lib/src/core/ops/commands/subtitle_commands.dart` (extends CORE-15)
+  - `packages/dovo_video/lib/src/core/ops/commands/rich_cue_commands.dart`
+  - `packages/dovo_video/test/core/ops/subtitles_rich/`
+  - `packages/dovo_video/test/core/fuzz/rich_cue_fuzz_test.dart`
 - **Spec:**
   - **Existing commands made span-aware.**
     - `SetCueText` remaps spans, marks and words (AIS-03).
@@ -1237,9 +1237,9 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Milestone:** S1 · **Area:** Core (pure Dart)
 - **Depends on:** AIS-05
 - **Owns:**
-  - `packages/dovo_editor_core/lib/src/ops/commands/ai_cue_commands.dart`
-  - `packages/dovo_editor_core/lib/src/ops/commands/caption_commands.dart` (extends CORE-15)
-  - `packages/dovo_editor_core/test/ops/ai_cues/`
+  - `packages/dovo_video/lib/src/core/ops/commands/ai_cue_commands.dart`
+  - `packages/dovo_video/lib/src/core/ops/commands/caption_commands.dart` (extends CORE-15)
+  - `packages/dovo_video/test/core/ops/ai_cues/`
 - **Spec:**
   - `ApplyCueEdits(track, edits: List<CueEdit{cue, baseHash, text?, spans?, marks?, emotion?, speaker?, override?}>, record: AiEditRecord?)`: one entry. Stale items (current hash ≠ `baseHash`) are skipped with an `EditNotice`, and the rest apply atomically. `cueContentHash(cue)` is exported for D-64.
   - `AddDerivedSubtitleTrack(sourceTrack, drafts (rich), data)`: new track directly above the source, `CueOrigin.translated`, burn-in off, provenance as D-57.
@@ -1259,9 +1259,9 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Milestone:** S1 · **Area:** Core (pure Dart)
 - **Depends on:** AIS-03, CORE-20, CORE-33
 - **Owns:**
-  - `packages/dovo_editor_core/lib/src/formats/subtitle_codec.dart`, `srt.dart`, `vtt.dart` (extends CORE-20)
+  - `packages/dovo_video/lib/src/core/formats/subtitle_codec.dart`, `srt.dart`, `vtt.dart` (extends CORE-20)
   - `packages/dovo_render/lib/src/plan/export_settings.dart` (extends CORE-33: `SubtitleFileOptions{keepStyling, speakerNames, karaokeTimings, rtlMarks}` on `ExportSettings`)
-  - `packages/dovo_editor_core/test/formats/subtitles_v2/`, `packages/dovo_editor_core/test/fixtures/subtitles_v2/`
+  - `packages/dovo_video/test/core/formats/subtitles_v2/`, `packages/dovo_video/test/core/fixtures/subtitles_v2/`
 - **Spec:** The D-54 table.
   - The parser maps `<u>`, SRT `<font color>`, VTT `STYLE` classes (colour and background only), `<v Name>`, VTT timestamp tags (→ words) and the SRT `NAME:` speaker prefix heuristic (≥ 80%) into rich drafts, and strips U+200E/U+200F.
   - `serialize(cues, format, options)`. "Keep basic styling" off reproduces v1's bytes exactly.
@@ -1350,9 +1350,9 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Milestone:** S2 · **Area:** Core (pure Dart)
 - **Depends on:** AIS-02, AIS-03, CORE-07
 - **Owns:**
-  - `packages/dovo_editor_core/lib/src/eval/text_layout_spec.dart` (extends CORE-07)
-  - `packages/dovo_editor_core/lib/src/eval/karaoke_eval.dart`
-  - `packages/dovo_editor_core/test/eval/layout_v2/`
+  - `packages/dovo_video/lib/src/core/eval/text_layout_spec.dart` (extends CORE-07)
+  - `packages/dovo_video/lib/src/core/eval/karaoke_eval.dart`
+  - `packages/dovo_video/test/core/eval/layout_v2/`
 - **Spec:**
   - `TextRun` gains `fontFamily?`, `fontSizePx?`, `color?`, `underline`, `strike`, `highlight?`, `stroke?` (`TextStrokeSpec`, or "none"), `shadow?`, `script hint`. `toJson` writes the new fields only when they are not the defaults (plain cues keep v1 JSON).
   - `effectiveCueStyle(cue, track, emotionTable)` implements the D-52 layer table.
@@ -1372,7 +1372,7 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Depends on:** AIS-12, API-04
 - **Owns:**
   - `packages/dovo_render/lib/src/render_prep/text_layout_engine.dart`, `text_sprite_rasterizer.dart`, `sprite_prepass.dart` (extends API-04)
-  - `packages/dovo_editor/test/render_contract/rich/` (the rich cue tests start from a video project, so they live above the core)
+  - `packages/dovo_video/test/render_contract/rich/` (the rich cue tests start from a video project, so they live above the core)
   - `packages/dovo_render/test_fixtures/sprites/rich/`
   - `packages/dovo_render/test_fixtures/fonts/` (OFL test fonts with licence files)
 - **Spec:**
@@ -1398,11 +1398,11 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Milestone:** S2 · **Area:** Core (pure Dart)
 - **Depends on:** AIS-12, CORE-29, CORE-30, CORE-31
 - **Owns:**
-  - `packages/dovo_editor_core/lib/src/plan/lowering_text.dart`, `sprite_requests.dart` (extends CORE-31)
+  - `packages/dovo_video/lib/src/core/plan/lowering_text.dart`, `sprite_requests.dart` (extends CORE-31)
   - `packages/dovo_render/lib/src/plan/sprite_request.dart` (extends CORE-29: `variant` in the key)
-  - `packages/dovo_editor_core/lib/src/plan/z_order.dart` (extends CORE-30: `karaokeSub = 1`)
-  - `packages/dovo_editor_core/test/fixtures/render_plans/contract/karaoke_cue.json` (extends CORE-29's corpus with one file)
-  - `packages/dovo_editor_core/test/plan/compile_rich/`
+  - `packages/dovo_video/lib/src/core/plan/z_order.dart` (extends CORE-30: `karaokeSub = 1`)
+  - `packages/dovo_video/test/core/fixtures/render_plans/contract/karaoke_cue.json` (extends CORE-29's corpus with one file)
+  - `packages/dovo_video/test/core/plan/compile_rich/`
 - **Spec:** D-68 and §3.4.
   - `lowerCue` uses `cueAnchorOf`.
   - Karaoke cues add a `<cueId>#k` sprite layer at the cue lane's z + 1, with `reveal` keys from `karaokeRevealKeys` shifted to absolute µs.
@@ -1439,10 +1439,10 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Milestone:** S2 · **Area:** UI/UX
 - **Depends on:** AIS-13, AIS-05, UX-19, UX-22
 - **Owns:**
-  - `packages/dovo_editor/lib/src/editor/preview/text_overlay_layer.dart`, `text_overlay_painter.dart` (extends UX-19)
-  - `packages/dovo_editor/lib/src/editor/preview/manipulation_overlay.dart` (extends UX-22)
-  - `packages/dovo_editor/lib/src/editor/preview/cue_drag_controller.dart`
-  - `packages/dovo_editor/test/preview/rich_overlay/`
+  - `packages/dovo_video/lib/src/editor/preview/text_overlay_layer.dart`, `text_overlay_painter.dart` (extends UX-19)
+  - `packages/dovo_video/lib/src/editor/preview/manipulation_overlay.dart` (extends UX-22)
+  - `packages/dovo_video/lib/src/editor/preview/cue_drag_controller.dart`
+  - `packages/dovo_video/test/preview/rich_overlay/`
 - **Spec:**
   - The overlay paints rich cues through AIS-12/13, applies per-cue placement, and paints karaoke as base plus the highlight clipped with `revealClip(karaokeRevealAt)`. It repaints only on frame change (v1 rule).
   - `ghostProject` input: the review panel's preview of a suggestion (overlay only; never PlanSync).
@@ -1458,11 +1458,11 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Milestone:** S2 · **Area:** UI/UX
 - **Depends on:** AIS-05, UX-31, UX-14
 - **Owns:**
-  - `packages/dovo_editor/lib/src/editor/panels/transcript/transcript_view.dart`, `transcript_row.dart`, `transcript_controller.dart`, `rich_cue_editor.dart`, `rich_cue_controller.dart`
-  - `packages/dovo_editor/lib/src/editor/panels/subtitles_panel.dart` (extends UX-31: hosts the transcript, review and cue sections and the U4 header buttons)
-  - `packages/dovo_editor/lib/src/editor/actions/bindings/transcript_bindings.dart`
-  - `packages/dovo_editor/lib/src/app/strings/transcript_strings.dart`
-  - `packages/dovo_editor/test/panels/transcript/`
+  - `packages/dovo_video/lib/src/editor/panels/transcript/transcript_view.dart`, `transcript_row.dart`, `transcript_controller.dart`, `rich_cue_editor.dart`, `rich_cue_controller.dart`
+  - `packages/dovo_video/lib/src/editor/panels/subtitles_panel.dart` (extends UX-31: hosts the transcript, review and cue sections and the U4 header buttons)
+  - `packages/dovo_video/lib/src/editor/actions/bindings/transcript_bindings.dart`
+  - `packages/dovo_video/lib/src/app/strings/transcript_strings.dart`
+  - `packages/dovo_video/test/panels/transcript/`
 - **Spec:** U4 and U11.
   - `RichCueController` (a `TextEditingController` with `buildTextSpan` from spans using the §4.1 display rules; the composing region unstyled).
   - Edits → `SetCueText` (coalesced, spans remapped).
@@ -1482,11 +1482,11 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Milestone:** S2 · **Area:** UI/UX
 - **Depends on:** AIS-17, AIS-16, AIS-06, UX-30
 - **Owns:**
-  - `packages/dovo_editor/lib/src/editor/panels/transcript/style_toolbar.dart`
-  - `packages/dovo_editor/lib/src/editor/panels/cue/` (`cue_section.dart`, `cue_placement_row.dart`, `cue_override_rows.dart`, `speaker_editor.dart`, `emotion_chip.dart`)
-  - `packages/dovo_editor/lib/src/editor/actions/bindings/rich_text_bindings.dart`
-  - `packages/dovo_editor/lib/src/app/strings/rich_text_strings.dart`
-  - `packages/dovo_editor/test/panels/rich_text/`
+  - `packages/dovo_video/lib/src/editor/panels/transcript/style_toolbar.dart`
+  - `packages/dovo_video/lib/src/editor/panels/cue/` (`cue_section.dart`, `cue_placement_row.dart`, `cue_override_rows.dart`, `speaker_editor.dart`, `emotion_chip.dart`)
+  - `packages/dovo_video/lib/src/editor/actions/bindings/rich_text_bindings.dart`
+  - `packages/dovo_video/lib/src/app/strings/rich_text_strings.dart`
+  - `packages/dovo_video/test/panels/rich_text/`
 - **Spec:** U12 and U13.
   - Toolbar controls dispatch `ApplyCueStyle`/`ClearCueStyle` for a range or whole cues. ⌘B/⌘I/⌘U in the editor. Font button opens the v1 `FontPicker` (AIS-25 upgrades it behind the same API).
   - Cue section: placement row, alignment, override rows with Reset, speaker picker plus the speaker table editor (`SetTrackSpeakers`/`AssignSpeaker`), emotion chip (manual set or clear: `ApplyCueEdits` with source manual), word-timing status.
@@ -1502,11 +1502,11 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Milestone:** S2 · **Area:** UI/UX
 - **Depends on:** AIS-15, AIS-17, UX-13, UX-21, CORE-18
 - **Owns:**
-  - `packages/dovo_editor_core/lib/src/ops/speech_snap.dart`
-  - `packages/dovo_editor/lib/src/editor/panels/transcript/timing_tools.dart`
-  - `packages/dovo_editor/lib/src/editor/timeline/snapping.dart` (extends UX-13: word boundaries of the edited cue's track as snap targets while dragging a cue edge)
-  - `packages/dovo_editor/lib/src/editor/actions/bindings/timing_bindings.dart`
-  - `packages/dovo_editor_core/test/ops/speech_snap/`, `packages/dovo_editor/test/panels/timing/`
+  - `packages/dovo_video/lib/src/core/ops/speech_snap.dart`
+  - `packages/dovo_video/lib/src/editor/panels/transcript/timing_tools.dart`
+  - `packages/dovo_video/lib/src/editor/timeline/snapping.dart` (extends UX-13: word boundaries of the edited cue's track as snap targets while dragging a cue edge)
+  - `packages/dovo_video/lib/src/editor/actions/bindings/timing_bindings.dart`
+  - `packages/dovo_video/test/core/ops/speech_snap/`, `packages/dovo_video/test/panels/timing/`
 - **Spec:**
   - `SpeechSnapIndex` from the cues' words (non-estimated first) plus an optional `EnergyEnvelope` (RMS from UX-21's waveform peaks of the audible clip, adapted in the editor).
   - `snapCueEdges(cue, tol 400 ms)`: start → first word start or speech onset within tolerance, end → last word end + 120 ms linger, capped by the next cue − 2 frames; on grid.
@@ -1523,11 +1523,11 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Milestone:** S2 · **Area:** UI/UX
 - **Depends on:** AIS-14, AIS-16, AIS-17, AIS-06
 - **Owns:**
-  - `packages/dovo_editor/lib/src/editor/panels/subtitles/karaoke_section.dart`
-  - `packages/dovo_editor/lib/src/editor/flows/emoji/` (`remove_emojis_sheet.dart`, `emoji_review_sheet.dart`)
-  - `packages/dovo_editor/lib/src/editor/actions/bindings/emoji_bindings.dart`
-  - `packages/dovo_editor/lib/src/app/strings/karaoke_strings.dart`
-  - `packages/dovo_editor/test/panels/karaoke/`, `packages/dovo_editor/test/flows/emoji/`
+  - `packages/dovo_video/lib/src/editor/panels/subtitles/karaoke_section.dart`
+  - `packages/dovo_video/lib/src/editor/flows/emoji/` (`remove_emojis_sheet.dart`, `emoji_review_sheet.dart`)
+  - `packages/dovo_video/lib/src/editor/actions/bindings/emoji_bindings.dart`
+  - `packages/dovo_video/lib/src/app/strings/karaoke_strings.dart`
+  - `packages/dovo_video/test/panels/karaoke/`, `packages/dovo_video/test/flows/emoji/`
 - **Spec:**
   - U14: mode, highlight fields (metrics-neutral only), timed/estimated counts, Estimate missing timings (`SetCueWords` composite, one entry), loop preview.
   - U15: Remove all emojis (counts from `emojiRangesOf`, AI-only vs all, empty-cue warning; `RemoveEmojis`). Review emojis stepper (seek per cue; remove one emoji → `SetCueText`).
@@ -1542,9 +1542,9 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Milestone:** S2 · **Area:** UI/UX
 - **Depends on:** AIS-07, UX-32, UX-39
 - **Owns:**
-  - `packages/dovo_editor/lib/src/editor/panels/subtitle_io.dart` (extends UX-32)
-  - `packages/dovo_editor/lib/src/editor/flows/export/export_sheet.dart` (extends UX-39)
-  - `packages/dovo_editor/test/panels/subtitle_io_v2/`
+  - `packages/dovo_video/lib/src/editor/panels/subtitle_io.dart` (extends UX-32)
+  - `packages/dovo_video/lib/src/editor/flows/export/export_sheet.dart` (extends UX-39)
+  - `packages/dovo_video/test/panels/subtitle_io_v2/`
 - **Spec:** U18.
   - SRT/VTT export options (`SubtitleFileOptions`, defaults per D-54).
   - The import summary lists mapped styles, speakers and karaoke timings.
@@ -1564,9 +1564,9 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Depends on:** AIS-13, AIS-14, UX-30
 - **Owns:**
   - `packages/dovo_render/` fonts (extends UX-30: Noto families, `FONTS.md` with upstream commit and SHA-256 per file, OFL texts)
-  - `packages/dovo_editor/lib/src/editor/text/font_catalog.dart` (extends UX-30)
-  - `packages/dovo_editor/tool/measure_font_budget.dart`
-  - `packages/dovo_editor/test/text/font_catalog_v2/`
+  - `packages/dovo_video/lib/src/editor/text/font_catalog.dart` (extends UX-30)
+  - `packages/dovo_video/tool/measure_font_budget.dart`
+  - `packages/dovo_video/test/text/font_catalog_v2/`
 - **Spec:** D-60.
   - Add the listed Noto families (Regular and Bold).
   - `FontCatalog` v2: entries carry id, family, category, scripts (from a generated table), weights, `bundled|imported|system`.
@@ -1584,12 +1584,12 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Milestone:** S3 · **Area:** Core (pure Dart)
 - **Depends on:** AIS-02, CORE-24, CORE-25
 - **Owns:**
-  - `packages/dovo_editor_core/lib/src/formats/sfnt_inspector.dart`
-  - `packages/dovo_editor_core/lib/src/store/font_library_store.dart`, `preset_store.dart`
-  - `packages/dovo_editor_core/lib/src/model/subtitle_presets.dart`
-  - `packages/dovo_editor_core/lib/src/store/file_project_repository.dart` (extends CORE-25: `refs.json` gains `fonts`)
-  - `packages/dovo_editor_core/test/formats/sfnt/`, `packages/dovo_editor_core/test/store/{fonts,presets}/`
-  - `packages/dovo_editor_core/test/fixtures/fonts/` (hand-built minimal sfnt files and one OFL font)
+  - `packages/dovo_video/lib/src/core/formats/sfnt_inspector.dart`
+  - `packages/dovo_video/lib/src/core/store/font_library_store.dart`, `preset_store.dart`
+  - `packages/dovo_video/lib/src/core/model/subtitle_presets.dart`
+  - `packages/dovo_video/lib/src/core/store/file_project_repository.dart` (extends CORE-25: `refs.json` gains `fonts`)
+  - `packages/dovo_video/test/core/formats/sfnt/`, `packages/dovo_video/test/core/store/{fonts,presets}/`
+  - `packages/dovo_video/test/core/fixtures/fonts/` (hand-built minimal sfnt files and one OFL font)
 - **Spec:**
   - D-61 validation and metadata (`SfntInfo{family, style, weightClass, italic, scripts, fsType, glyphCount}`), with errors as data.
   - `FontLibraryStore` (`<support>/dovo/editor/fonts/`): import from a picked temp file (copy, hash, dedupe, `index.json` atomic), list, rename the display name, delete (through `OwnedFileDeleter`), `usage()` from all `refs.json`.
@@ -1629,11 +1629,11 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Milestone:** S3 · **Area:** UI/UX
 - **Depends on:** AIS-22, AIS-23, AIS-24
 - **Owns:**
-  - `packages/dovo_editor/lib/src/editor/panels/font_picker.dart` (extends UX-30)
-  - `packages/dovo_editor/lib/src/editor/text/font_library_controller.dart`, `font_import_flow.dart`, `font_loader.dart`
-  - `packages/dovo_editor/lib/src/settings/fonts_settings_section.dart`
-  - `packages/dovo_editor/lib/src/app/strings/fonts_strings.dart`
-  - `packages/dovo_editor/test/text/fonts_v2/`
+  - `packages/dovo_video/lib/src/editor/panels/font_picker.dart` (extends UX-30)
+  - `packages/dovo_video/lib/src/editor/text/font_library_controller.dart`, `font_import_flow.dart`, `font_loader.dart`
+  - `packages/dovo_video/lib/src/settings/fonts_settings_section.dart`
+  - `packages/dovo_video/lib/src/app/strings/fonts_strings.dart`
+  - `packages/dovo_video/test/text/fonts_v2/`
 - **Spec:** U16 and D-61.
   - Search, tabs, script chips, favourites/recent (prefs `editor.fonts.favourites`, `editor.fonts.recent`), and a live preview using the current selection text (paragraph cache, lazy).
   - Import: pick → inspector → rights reminder (with the stronger line for restricted fonts) → library → `ui.loadFontFromList` → done.
@@ -1652,11 +1652,11 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Milestone:** S3 · **Area:** UI/UX
 - **Depends on:** AIS-23, AIS-18, AIS-13
 - **Owns:**
-  - `packages/dovo_editor/lib/src/editor/panels/presets/` (`presets_sheet.dart`, `preset_tile.dart`)
-  - `packages/dovo_editor/lib/src/editor/state/presets_controller.dart`
-  - `packages/dovo_editor/lib/src/editor/actions/bindings/presets_bindings.dart`
-  - `packages/dovo_editor/lib/src/app/strings/presets_strings.dart`
-  - `packages/dovo_editor/test/panels/presets/`
+  - `packages/dovo_video/lib/src/editor/panels/presets/` (`presets_sheet.dart`, `preset_tile.dart`)
+  - `packages/dovo_video/lib/src/editor/state/presets_controller.dart`
+  - `packages/dovo_video/lib/src/editor/actions/bindings/presets_bindings.dart`
+  - `packages/dovo_video/lib/src/app/strings/presets_strings.dart`
+  - `packages/dovo_video/test/panels/presets/`
 - **Spec:** U17 and D-62.
   - Tiles rendered with `TextLayoutEngine` (cached).
   - Apply → `ApplySubtitlePreset` (one entry). Save current, rename, duplicate built-in, delete.
@@ -1673,9 +1673,9 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Milestone:** S3 · **Area:** UI/UX
 - **Depends on:** AIS-22, AIS-25, AI-09
 - **Owns:**
-  - `packages/dovo_editor/lib/src/editor/text/font_packs/`
-  - `packages/dovo_editor_core/lib/src/store/font_pack_store.dart`
-  - `packages/dovo_editor/test/text/font_packs/`
+  - `packages/dovo_video/lib/src/editor/text/font_packs/`
+  - `packages/dovo_video/lib/src/core/store/font_pack_store.dart`
+  - `packages/dovo_video/test/text/font_packs/`
 - **Spec:**
   - A catalog of pinned files (host, path, size, SHA-256).
   - A consent view with a `FontPackConsent.accepted(` call-site rule (same pattern as §16.3).
@@ -1764,10 +1764,10 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Milestone:** S4 · **Area:** UI/UX
 - **Depends on:** AIS-28, AIS-43, UX-04 (since 2026-10-16 the settings screen lives in `dovo_ai_ui` at Settings › AI Studio, D-70a)
 - **Owns:**
-  - `packages/dovo_editor/lib/src/settings/ai/` (`ai_settings_screen.dart`, `provider_sheet.dart`, `model_picker.dart`, `usage_section.dart`)
-  - `packages/dovo_editor/lib/src/settings/editor_settings_screen.dart` (extends UX-04: "AI Studio" row through an `onOpenAiSettings` callback)
-  - `packages/dovo_editor/lib/src/app/strings/ai_settings_strings.dart`
-  - `packages/dovo_editor/test/settings/ai/`
+  - `packages/dovo_video/lib/src/settings/ai/` (`ai_settings_screen.dart`, `provider_sheet.dart`, `model_picker.dart`, `usage_section.dart`)
+  - `packages/dovo_video/lib/src/settings/editor_settings_screen.dart` (extends UX-04: "AI Studio" row through an `onOpenAiSettings` callback)
+  - `packages/dovo_video/lib/src/app/strings/ai_settings_strings.dart`
+  - `packages/dovo_video/test/settings/ai/`
 - **Spec:** U1–U3, D-45, D-46 and D-49.
   - The master switch is stored in prefs `editor.ai.enabled`.
   - The provider sheet is the only `ProviderProbeConsent.accepted(` site. Key entry (obscured, paste), Save → `AiKeyStore.set`, Test key, Load models, Remove key, default model (`editor.ai.<provider>.model`), the provider privacy policy link (system browser).
@@ -1784,10 +1784,10 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Milestone:** S4 · **Area:** UI/UX
 - **Depends on:** AIS-29, AIS-31, AIS-43, AIS-17 (the send view itself lives in `dovo_ai_ui`, rule 17)
 - **Owns:**
-  - `packages/dovo_editor/lib/src/editor/flows/ai/ai_studio_sheet.dart`, `ai_studio_controller.dart`, `ai_send_view.dart`, `ai_progress_panel.dart`, `ai_failure_copy.dart`
-  - `packages/dovo_editor/lib/src/editor/actions/bindings/ai_bindings.dart`
-  - `packages/dovo_editor/lib/src/app/strings/ai_strings.dart`
-  - `packages/dovo_editor/test/flows/ai/`
+  - `packages/dovo_video/lib/src/editor/flows/ai/ai_studio_sheet.dart`, `ai_studio_controller.dart`, `ai_send_view.dart`, `ai_progress_panel.dart`, `ai_failure_copy.dart`
+  - `packages/dovo_video/lib/src/editor/actions/bindings/ai_bindings.dart`
+  - `packages/dovo_video/lib/src/app/strings/ai_strings.dart`
+  - `packages/dovo_video/test/flows/ai/`
 - **Spec:** U5–U7 and §3.9.
   - The controller state machine: choose → options → planning (audio extraction progress) → disclose → sending (batches) → result | failure | partial.
   - `AiSendView` is the only `AiSendConsent.accepted(` site, with the second tap above 200k tokens.
@@ -1805,10 +1805,10 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Milestone:** S4 · **Area:** UI/UX
 - **Depends on:** AIS-28, AIS-16, AIS-17
 - **Owns:**
-  - `packages/dovo_editor/lib/src/editor/panels/review/` (`review_panel.dart`, `suggestion_row.dart`, `diff_text.dart`, `review_controller.dart`)
-  - `packages/dovo_editor/lib/src/editor/actions/bindings/review_bindings.dart`
-  - `packages/dovo_editor/lib/src/app/strings/review_strings.dart`
-  - `packages/dovo_editor/test/panels/review/`
+  - `packages/dovo_video/lib/src/editor/panels/review/` (`review_panel.dart`, `suggestion_row.dart`, `diff_text.dart`, `review_controller.dart`)
+  - `packages/dovo_video/lib/src/editor/actions/bindings/review_bindings.dart`
+  - `packages/dovo_video/lib/src/app/strings/review_strings.dart`
+  - `packages/dovo_video/test/panels/review/`
 - **Spec:** U8 and D-64.
   - Filters, rows, accept/reject/edit, Accept all per group (one `ApplyCueEdits`).
   - Stale handling. Ghost preview (AIS-16 `ghostProject`).
@@ -1828,8 +1828,8 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Milestone:** S4 · **Area:** UI/UX
 - **Depends on:** AIS-30, AIS-32, AIS-33, AIS-18
 - **Owns:**
-  - `packages/dovo_editor/lib/src/editor/flows/ai/ask_ai_sheet.dart`, `ask_ai_controller.dart`
-  - `packages/dovo_editor/test/flows/ask_ai/`
+  - `packages/dovo_video/lib/src/editor/flows/ai/ask_ai_sheet.dart`, `ask_ai_controller.dart`
+  - `packages/dovo_video/test/flows/ask_ai/`
 - **Spec:** U9 and D-67.
   - Entry from the style toolbar, the line-selection bar, cue context menus and ⌘⇧A.
   - Preset chips and the free-text field.
@@ -1848,8 +1848,8 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Milestone:** S4 · **Area:** UI/UX
 - **Depends on:** AIS-30, AIS-32, AIS-33
 - **Owns:**
-  - `packages/dovo_editor/lib/src/editor/flows/ai/translate_sheet.dart`, `translate_controller.dart`, `language_search.dart`
-  - `packages/dovo_editor/test/flows/translate/`
+  - `packages/dovo_video/lib/src/editor/flows/ai/translate_sheet.dart`, `translate_controller.dart`, `language_search.dart`
+  - `packages/dovo_video/test/flows/translate/`
 - **Spec:** U10 and D-57.
   - Language search (recent languages in prefs `editor.ai.recentLanguages`), options, disclosure, progress.
   - Side-by-side review with inline edits and line rejects.
@@ -1887,8 +1887,8 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Depends on:** AIS-09, AIS-10, AIS-11, AIS-25, AIS-28, AIS-31, AIS-32, AIS-36, AIS-43, INT-04
 - **Owns:**
   - `lib/main.dart`, `lib/router/app_router.dart`, `pubspec.yaml` (root; [INTEGRATION] after INT-05)
-  - `packages/dovo_editor/lib/src/app/adapters/secure_key_store_adapter.dart`, `engine_ai_audio_extractor.dart`, `prefs_usage_ledger.dart`
-  - `packages/dovo_editor/lib/src/app/editor_bootstrap.dart` (extends INT-02)
+  - `packages/dovo_video/lib/src/app/adapters/secure_key_store_adapter.dart`, `engine_ai_audio_extractor.dart`, `prefs_usage_ledger.dart`
+  - `packages/dovo_video/lib/src/app/editor_bootstrap.dart` (extends INT-02)
   - `test/ai_wiring_test.dart`, `test/ai_network_guard_test.dart`, `test/privacy_policy_ai_hosts_test.dart`
 - **Spec:**
   - The root pubspec adds `dovo_secure_keys`.
@@ -1913,7 +1913,7 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Owns:**
   - `integration_test/editor/ai_studio/`, `integration_test/editor/rich_subtitles/`
   - `scripts/ci/editor/ai_e2e.sh`
-  - `packages/dovo_editor/test/overflow/ai_studio/`
+  - `packages/dovo_video/test/overflow/ai_studio/`
   - `docs/v1.2/ai-studio/qa/e2e_report.md`
 - **Spec:**
   - Run on the iOS Simulator (iPhone 17 Pro, iPad Pro with keyboard) and the Android Emulator (API 35 Pixel, API 29 minimal), with a loopback fake provider started by the test (`DOVO_AI_FAKE_HOST`) serving hand-written fixtures.
@@ -1939,7 +1939,7 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Depends on:** AIS-37, AIS-14, AIS-16, AIS-22, AIS-25
 - **Owns:**
   - `integration_test/editor/rich_parity/`
-  - `packages/dovo_editor/test/parity/rich_text/`
+  - `packages/dovo_video/test/parity/rich_text/`
   - `docs/v1.2/ai-studio/qa/parity_and_performance.md`
 - **Spec:**
   - On the simulator, the emulator and the device lab (iPhone SE 2 and the 4 GB Android): compare the preview overlay capture with export frames at cue midpoints and karaoke word boundaries for Latin, Arabic, Hebrew, Devanagari, Thai, CJK (system), mixed bidi and emoji (the QA-03 parity method, text regions only).
@@ -1993,35 +1993,35 @@ These v1 files are edited by 1.2.0 tickets. Each row is edited by exactly one 1.
 | Path | v1 owner | 1.2.0 ticket(s), in order |
 |---|---|---|
 | `dovo_editor_core/lib/{model,ops,eval,formats,plan,codec,store}.dart` | CORE-01 | AIS-01 |
-| `dovo_editor_core/lib/src/ops/edit_command.dart` | CORE-09 | AIS-01 |
-| `dovo_editor_core/lib/src/model/{items,subtitle,text_style}.dart` | CORE-03 | AIS-02 |
-| `dovo_editor_core/lib/src/validate/`, `test/support/random_project.dart` | CORE-08 | AIS-02 |
-| `dovo_editor_core/lib/src/codec/{project_json,schema_version}.dart` | CORE-22 | AIS-04 |
-| `dovo_editor_core/lib/src/codec/migrations/migrations.dart` | CORE-23 | AIS-04 |
-| `dovo_editor_core/lib/src/ops/commands/subtitle_commands.dart` | CORE-15 | AIS-05 |
-| `dovo_editor_core/lib/src/ops/commands/caption_commands.dart` | CORE-15 | AIS-06 |
-| `dovo_editor_core/lib/src/formats/{subtitle_codec,srt,vtt}.dart` | CORE-20 | AIS-07 |
+| `dovo_video/lib/src/core/ops/edit_command.dart` | CORE-09 | AIS-01 |
+| `dovo_video/lib/src/core/model/{items,subtitle,text_style}.dart` | CORE-03 | AIS-02 |
+| `dovo_video/lib/src/core/validate/`, `test/support/random_project.dart` | CORE-08 | AIS-02 |
+| `dovo_video/lib/src/core/codec/{project_json,schema_version}.dart` | CORE-22 | AIS-04 |
+| `dovo_video/lib/src/core/codec/migrations/migrations.dart` | CORE-23 | AIS-04 |
+| `dovo_video/lib/src/core/ops/commands/subtitle_commands.dart` | CORE-15 | AIS-05 |
+| `dovo_video/lib/src/core/ops/commands/caption_commands.dart` | CORE-15 | AIS-06 |
+| `dovo_video/lib/src/core/formats/{subtitle_codec,srt,vtt}.dart` | CORE-20 | AIS-07 |
 | `dovo_render/lib/src/plan/export_settings.dart` | CORE-33 | AIS-07 |
-| `dovo_editor_core/lib/src/eval/text_layout_spec.dart` | CORE-07 | AIS-12 |
-| `dovo_editor_core/lib/src/plan/{lowering_text,sprite_requests}.dart` | CORE-31 | AIS-14 |
+| `dovo_video/lib/src/core/eval/text_layout_spec.dart` | CORE-07 | AIS-12 |
+| `dovo_video/lib/src/core/plan/{lowering_text,sprite_requests}.dart` | CORE-31 | AIS-14 |
 | `dovo_render/lib/src/plan/sprite_request.dart`, `test/fixtures/render_plans/contract/` (one new file) | CORE-29 | AIS-14 |
-| `dovo_editor_core/lib/src/plan/z_order.dart` | CORE-30 | AIS-14 |
-| `dovo_editor_core/lib/src/store/file_project_repository.dart` | CORE-25 | AIS-23 |
+| `dovo_video/lib/src/core/plan/z_order.dart` | CORE-30 | AIS-14 |
+| `dovo_video/lib/src/core/store/file_project_repository.dart` | CORE-25 | AIS-23 |
 | `dovo_render/lib/src/render_prep/` | API-04 | AIS-13 |
 | `dovo_render/lib/src/{platform_services,fake/fake_editor_engine}.dart` | API-01 | AIS-24 |
 | `dovo_editor_engine/pigeons/`, generated Pigeon files, `lib/src/mobile_platform_services.dart`, `ios/.../MediaPicker.swift`, `android/.../MediaPicker.kt` | ENG-01/ENG-06, ENG-03, IOS-15, AND-14 | AIS-24 ([INTEGRATION]) |
 | `dovo_transcription/lib/src/segmentation/`, `pipeline/pipeline.dart` | AI-11, AI-13 | AIS-15 |
 | `dovo_editor/pubspec.yaml`, `contracts/*`, `wiring/action_bindings.dart`, `app/{editor_providers,editor_availability}.dart` | UX-01 | AIS-01 |
-| `dovo_editor/lib/src/editor/preview/{text_overlay_layer,text_overlay_painter}.dart` | UX-19 | AIS-16 |
-| `dovo_editor/lib/src/editor/preview/manipulation_overlay.dart` | UX-22 | AIS-16 |
-| `dovo_editor/lib/src/editor/panels/subtitles_panel.dart` | UX-31 | AIS-17 |
-| `dovo_editor/lib/src/editor/timeline/snapping.dart` | UX-13 | AIS-19 |
-| `dovo_editor/lib/src/editor/panels/subtitle_io.dart` | UX-32 | AIS-21 |
-| `dovo_editor/lib/src/editor/flows/export/export_sheet.dart` | UX-39 | AIS-21 |
-| `dovo_render/fonts/`, `dovo_editor/lib/src/editor/text/font_catalog.dart` | UX-30 | AIS-22 |
-| `dovo_editor/lib/src/editor/panels/font_picker.dart` | UX-30 | AIS-25 |
-| `dovo_editor/lib/src/settings/editor_settings_screen.dart` | UX-04 | AIS-31 |
-| `dovo_editor/lib/src/app/editor_bootstrap.dart` | INT-02 | AIS-37 |
+| `dovo_video/lib/src/editor/preview/{text_overlay_layer,text_overlay_painter}.dart` | UX-19 | AIS-16 |
+| `dovo_video/lib/src/editor/preview/manipulation_overlay.dart` | UX-22 | AIS-16 |
+| `dovo_video/lib/src/editor/panels/subtitles_panel.dart` | UX-31 | AIS-17 |
+| `dovo_video/lib/src/editor/timeline/snapping.dart` | UX-13 | AIS-19 |
+| `dovo_video/lib/src/editor/panels/subtitle_io.dart` | UX-32 | AIS-21 |
+| `dovo_video/lib/src/editor/flows/export/export_sheet.dart` | UX-39 | AIS-21 |
+| `dovo_render/fonts/`, `dovo_video/lib/src/editor/text/font_catalog.dart` | UX-30 | AIS-22 |
+| `dovo_video/lib/src/editor/panels/font_picker.dart` | UX-30 | AIS-25 |
+| `dovo_video/lib/src/settings/editor_settings_screen.dart` | UX-04 | AIS-31 |
+| `dovo_video/lib/src/app/editor_bootstrap.dart` | INT-02 | AIS-37 |
 | `dovo_features/lib/src/more/about/legal_texts.dart` | UX-42 | AIS-36 |
 | `lib/main.dart`, `lib/router/app_router.dart`, root `pubspec.yaml` | INT-02/INT-04/INT-05 | AIS-37 → AIS-41 (version only) |
 | `test/architecture/dependency_rules_test.dart`, `.github/workflows/dovo-ci.yml` | INT-01 | AIS-01 |
@@ -2410,7 +2410,7 @@ When AI Studio is on and the chosen model has `audioInput`, "Detect speakers" of
 
 - **Milestone:** S6 · **Area:** Core (pure Dart)
 - **Depends on:** AIS-46, AIS-06, AIS-07, AIS-14
-- **Owns:** `packages/dovo_editor_core/lib/src/ops/commands/speaker_lane_commands.dart`, lane fields in `model/subtitle.dart` (extends AIS-02, coordinated with AIS-04's schema keys), lane stacking in `plan/lowering_text.dart` (extends AIS-14), group export in `formats/` (extends AIS-07)
+- **Owns:** `packages/dovo_video/lib/src/core/ops/commands/speaker_lane_commands.dart`, lane fields in `model/subtitle.dart` (extends AIS-02, coordinated with AIS-04's schema keys), lane stacking in `plan/lowering_text.dart` (extends AIS-14), group export in `formats/` (extends AIS-07)
 - **Spec:** D-70f. Lane model, commands, stacking for concurrent lanes (dynamic stacking only if the spike in this ticket proves it; else fixed slots), single-file and per-speaker SRT/VTT export.
 - **Acceptance criteria and tests:** goldens for two and three concurrent lanes (no collisions); one history entry per command; overlapping SRT/VTT round trip; v1 tracks unchanged.
 
@@ -2418,7 +2418,7 @@ When AI Studio is on and the chosen model has `audioInput`, "Detect speakers" of
 
 - **Milestone:** S6 · **Area:** UI/UX
 - **Depends on:** AIS-47, AIS-18
-- **Owns:** `packages/dovo_editor/lib/src/editor/panels/speakers/`, the "Detect speakers" option in the Auto captions flow
+- **Owns:** `packages/dovo_video/lib/src/editor/panels/speakers/`, the "Detect speakers" option in the Auto captions flow
 - **Spec:** "Detect speakers" (on device, or with a provider when AI Studio is on), lane headers on the timeline with speaker names and colours, per-lane style, rename and merge, an overlap review list that jumps to every "needs text" cue.
 - **Acceptance criteria and tests:** widget tests for every state (pack missing, downloading, running, done, failed); matrix tests at 280–1280 px and text 0.85–1.35; a11y labels announce speaker names.
 
