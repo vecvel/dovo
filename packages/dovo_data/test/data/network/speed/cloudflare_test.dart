@@ -57,6 +57,10 @@ class _Fake {
   /// Delay before answering the first zero-byte request.
   Duration firstLatencyDelay = Duration.zero;
 
+  /// Sized downloads whose byte count this returns true for are refused with 403, as the real
+  /// server does for some sizes.
+  bool Function(int bytes) refuseSize = (_) => false;
+
   /// Sized downloads send a little and then stall.
   bool stallDownload = false;
   Duration downChunkDelay = Duration.zero;
@@ -91,8 +95,8 @@ class _Fake {
         response.contentLength = 0;
         return response.close();
       }
-      if (downStatus != 200) {
-        response.statusCode = downStatus;
+      if (downStatus != 200 || refuseSize(bytes)) {
+        response.statusCode = downStatus != 200 ? downStatus : 403;
         return response.close();
       }
       response.contentLength = bytes;
@@ -161,7 +165,7 @@ void main() {
       expect(c.connections, 4);
       expect(c.latencySamples, 10);
       expect(c.initialRequestBytes, 256 * 1024);
-      expect(c.maxDownloadRequestBytes, 25 * 1000 * 1000);
+      expect(c.downloadRequestSizes, [250000, 1000000, 2500000, 5000000, 10000000, 25000000]);
       expect(c.maxUploadRequestBytes, 8 * 1000 * 1000);
       expect(c.stallTimeout, const Duration(seconds: 4));
       expect(c.maxTotalBytes, 140 * 1000 * 1000);
@@ -203,7 +207,7 @@ void main() {
       expect(progress.last.latencyMs, result.latencyMs);
     });
 
-    test('download: parallel requests that start at 256 KB, bytes and Mbps reported', () async {
+    test('download: parallel requests that start at 250 KB, bytes and Mbps reported', () async {
       final progress = <SpeedPhaseProgress>[];
       final result = await provider().download(cancel: NetworkCancelToken(), onProgress: progress.add);
       expect(result.phase, SpeedTestPhase.download);
@@ -214,9 +218,37 @@ void main() {
       expect(progress, isNotEmpty);
       expect(progress.last.bytes, lessThanOrEqualTo(result.bytes));
       final sizes = fake.requests.map((u) => int.parse(u.queryParameters['bytes']!)).toList();
-      expect(sizes.take(_quick.connections), everyElement(_quick.initialRequestBytes));
-      expect(sizes, everyElement(lessThanOrEqualTo(_quick.maxDownloadRequestBytes)));
+      expect(sizes.take(_quick.connections), everyElement(_quick.downloadRequestSizes.first));
+      expect(sizes, everyElement(isIn(_quick.downloadRequestSizes)));
       expect(fake.maxConcurrentDown, _quick.connections);
+    });
+
+    test('download: never asks for a size between the allowed ones, even for the last request', () async {
+      // The real server answers 403 to about 11–20 MB; doubling 256 KB used to land on 16.7 MB.
+      fake.refuseSize = (bytes) => bytes > 10500000 && bytes < 20000000;
+      const config = SpeedTestConfig(
+        connections: 2,
+        downloadDuration: Duration(seconds: 3),
+        maxDownloadBytes: 63 * 1000 * 1000,
+        warmUp: Duration(milliseconds: 200),
+        sampleInterval: Duration(milliseconds: 50),
+        requestTimeout: Duration(seconds: 2),
+        stallTimeout: Duration(seconds: 1),
+      );
+      final result = await provider(config).download(cancel: NetworkCancelToken());
+      expect(result.bytes, greaterThan(0));
+      final sizes = fake.requests.map((u) => int.parse(u.queryParameters['bytes']!)).toList();
+      expect(sizes, everyElement(isIn(config.downloadRequestSizes)));
+    });
+
+    test('download: a size the server refuses once data moves steps down instead of failing', () async {
+      fake.refuseSize = (bytes) => bytes >= 5000000;
+      final result = await provider().download(cancel: NetworkCancelToken());
+      expect(result.providerId, 'cloudflare');
+      expect(result.bytes, greaterThan(0));
+      final sizes = fake.requests.map((u) => int.parse(u.queryParameters['bytes']!)).toList();
+      expect(sizes, contains(5000000), reason: 'the refused step was tried');
+      expect(sizes.where((b) => b < 5000000), isNotEmpty);
     });
 
     test('upload: posts to /__up up to the cap', () async {
