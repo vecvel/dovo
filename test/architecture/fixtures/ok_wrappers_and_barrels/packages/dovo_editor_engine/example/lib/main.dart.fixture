@@ -1,2 +1,2 @@
-import 'package:dovo_editor/dovo_editor.dart';
+import 'package:dovo_video/editor.dart';
 import 'package:dovo_features/src/player/dovo_player_screen.dart';

@@ -14,8 +14,8 @@
 
 import 'dart:io';
 
-import 'package:dovo_editor/src/app/strings/fonts_strings.dart';
-import 'package:dovo_editor/src/app/strings/presets_strings.dart';
+import 'package:dovo_video/src/app/strings/fonts_strings.dart';
+import 'package:dovo_video/src/app/strings/presets_strings.dart';
 import 'package:dovo_render/fonts.dart' show notoFontFamilies;
 import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/more/about/legal_texts.dart';

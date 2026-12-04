@@ -105,7 +105,7 @@ Beyond the fixtures (all 50, negative ones and positive controls, fire exactly t
 **real tree**: a copy of the repository sources (in the scratch directory, never in the repo) got one
 planted violation at a time, and the root architecture checks (`checkAll` of
 `test/architecture/dependency_rules_test.dart`) and the rule 13/17 scan
-(`aiConsentViolations` of `packages/dovo_editor/test/architecture/ai_call_sites_test.dart`) were
+(`aiConsentViolations` of `packages/dovo_video/test/architecture/ai_call_sites_test.dart`) were
 run on it. The unmodified copy reports only the rule 28 false positive (FIX-S1Q-1), which is
 subtracted from each result.
 

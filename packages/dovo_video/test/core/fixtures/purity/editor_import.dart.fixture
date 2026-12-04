@@ -1,0 +1,3 @@
+// Negative fixture: the core never uses the editor or Auto captions of its own package.
+import 'package:dovo_video/editor.dart';
+import '../../editor/editor_screen.dart';

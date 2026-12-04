@@ -20,10 +20,10 @@
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:dovo_editor/src/editor/contracts/action_ids.dart';
-import 'package:dovo_editor_core/formats.dart';
-import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_core/ops.dart';
+import 'package:dovo_video/src/editor/contracts/action_ids.dart';
+import 'package:dovo_video/core/formats.dart';
+import 'package:dovo_video/core/model.dart';
+import 'package:dovo_video/core/ops.dart';
 import 'package:dovo_editor_engine/testing.dart';
 import 'package:dovo_render/plan.dart';
 import 'package:flutter_test/flutter_test.dart';

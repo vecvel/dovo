@@ -16,12 +16,12 @@
 
 import 'dart:io';
 
-import 'package:dovo_editor/src/app/strings/captions_strings.dart';
-import 'package:dovo_editor/src/app/strings/subtitle_io_strings.dart';
-import 'package:dovo_editor/src/editor/contracts/action_binding.dart';
-import 'package:dovo_editor/src/editor/contracts/action_ids.dart';
-import 'package:dovo_editor_core/formats.dart';
-import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_video/src/app/strings/captions_strings.dart';
+import 'package:dovo_video/src/app/strings/subtitle_io_strings.dart';
+import 'package:dovo_video/src/editor/contracts/action_binding.dart';
+import 'package:dovo_video/src/editor/contracts/action_ids.dart';
+import 'package:dovo_video/core/formats.dart';
+import 'package:dovo_video/core/model.dart';
 import 'package:flutter/widgets.dart' show ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';

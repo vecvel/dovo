@@ -21,13 +21,13 @@ and of INT-106 (privacy, terms, licences).
 |---|---|
 | `lib/wiring/rich_subtitles_wiring.dart` (new, `OWNER: S5-W`) | `richSubtitlesWired`; `registerSubtitleFontLicenses()`: the OFL text of every bundled Noto family on the licences screen as "<family> (video editor script font)", in every build |
 | `lib/router/app_router.dart` (`EXTENDED: S5-W`) | `registerAppLicenses()` also calls `registerSubtitleFontLicenses()` |
-| `packages/dovo_editor/lib/src/app/editor_bootstrap.dart` (`EXTENDED: S5-W`) | `EditorBootstrap.richSubtitleOverrides(runtime)`, included in `overridesFor`: with the flag on, `fontLibraryProvider` = `FileFontLibraryStore` and `subtitlePresetStoreProvider` = `FilePresetStore` over the runtime's roots; empty with the flag off. `lib/main.dart` needs nothing new (`editorAppOverrides` → `overridesFor`) |
-| `packages/dovo_editor/lib/src/editor/panels/subtitle_io.dart` (`EXTENDED: S5-W`) | **Fix (D-S5W-1):** with the flag off the import reads the v1 cues (`draftsOf`, `draftSpeakersOf`), the result sheet lists no mapping, the caption file export sheet shows no option rows and `fileBytesOf` writes `SubtitleFileOptions.v1` (the 1.1 bytes) |
-| `packages/dovo_editor/lib/src/editor/flows/export/export_sheet.dart` (`EXTENDED: S5-W`) | **Fix (D-S5W-1):** the video export's side-file option rows only with the flag (the side files themselves go through `fileBytesOf`, so they are v1 with it off) |
-| `packages/dovo_editor/lib/src/editor/panels/font_picker.dart` (`EXTENDED: S5-W`) | **Fix (D-S5W-2):** the v1 picker lists the 13 Noto families only with the flag; off, it is 1.1's ten curated families |
+| `packages/dovo_video/lib/src/app/editor_bootstrap.dart` (`EXTENDED: S5-W`) | `EditorBootstrap.richSubtitleOverrides(runtime)`, included in `overridesFor`: with the flag on, `fontLibraryProvider` = `FileFontLibraryStore` and `subtitlePresetStoreProvider` = `FilePresetStore` over the runtime's roots; empty with the flag off. `lib/main.dart` needs nothing new (`editorAppOverrides` → `overridesFor`) |
+| `packages/dovo_video/lib/src/editor/panels/subtitle_io.dart` (`EXTENDED: S5-W`) | **Fix (D-S5W-1):** with the flag off the import reads the v1 cues (`draftsOf`, `draftSpeakersOf`), the result sheet lists no mapping, the caption file export sheet shows no option rows and `fileBytesOf` writes `SubtitleFileOptions.v1` (the 1.1 bytes) |
+| `packages/dovo_video/lib/src/editor/flows/export/export_sheet.dart` (`EXTENDED: S5-W`) | **Fix (D-S5W-1):** the video export's side-file option rows only with the flag (the side files themselves go through `fileBytesOf`, so they are v1 with it off) |
+| `packages/dovo_video/lib/src/editor/panels/font_picker.dart` (`EXTENDED: S5-W`) | **Fix (D-S5W-2):** the v1 picker lists the 13 Noto families only with the flag; off, it is 1.1's ten curated families |
 | `packages/dovo_features/lib/src/flags.dart` (`EXTENDED: S5-W`) | `FeatureFlags.richSubtitles` (`DOVO_AUTO_CAPTIONS`) with its test override, read only by the legal text |
 | `packages/dovo_features/lib/src/more/about/legal_texts.dart` (`EXTENDED: S5-W`) | S5 privacy and terms blocks, only in builds with the flag (below) |
-| `packages/dovo_editor/test/panels/subtitle_io_v2/{subtitle_file_options,subtitle_file_sheets,export_side_files_v2}_test.dart`, `test/text/font_catalog_v2/font_picker_noto_test.dart` (`EXTENDED: S5-W`) | The AIS-21 / AIS-22 tests turn the flag on in `setUp` (they test the flag-on surfaces); the Noto picker test gains the flag-off case |
+| `packages/dovo_video/test/panels/subtitle_io_v2/{subtitle_file_options,subtitle_file_sheets,export_side_files_v2}_test.dart`, `test/text/font_catalog_v2/font_picker_noto_test.dart` (`EXTENDED: S5-W`) | The AIS-21 / AIS-22 tests turn the flag on in `setUp` (they test the flag-on surfaces); the Noto picker test gains the flag-off case |
 | `test/v12/wiring/s5_wiring_test.dart`, `test/v12/legal/s5_rich_subtitles_text_test.dart` (new) | Gate tests |
 
 ### What is wired (flag on)
@@ -201,7 +201,7 @@ findings are low (FIX-S5Q-2 test infrastructure, O-S5Q-1 / O-S5Q-2 product quest
 | `dovo_editor_engine`: services (AIS-24's font pick kind) | `flutter test -j 1 test/services` | — | **85 pass** |
 | Root S5 wiring and legal: `test/v12/wiring/s5_wiring_test.dart`, `test/v12/legal/s5_rich_subtitles_text_test.dart` | `flutter test -j 1`, plain and with `DOVO_EDITOR`, `DOVO_AUTO_CAPTIONS`, `DOVO_FILES_HOME` | — | **23 pass; 23 pass** |
 | HOM-15 preservation suite | `scripts/ci/v12/home_preservation.sh -j 1` (flag off and on inside) | — | **403 pass** |
-| S5-Q matrix `packages/dovo_editor/test/s5_qa/s5_a11y_matrix_test.dart` (§5) | `flutter test -j 1 test/s5_qa` | clean | **45 pass** |
+| S5-Q matrix `packages/dovo_video/test/s5_qa/s5_a11y_matrix_test.dart` (§5) | `flutter test -j 1 test/s5_qa` | clean | **45 pass** |
 | Ticket matrices on the **full** ARCH §17.9 matrix (14 sizes × 0.85 / 1.0 / 1.35 × keyboard) | `flutter test -j 2 --dart-define=DOVO_SURFACE_MATRIX=full` transcript, rich text, presets, timing, emoji/karaoke matrices | — | **1 597 pass** |
 | Analyze of S5-Q's files | `flutter analyze --fatal-infos integration_test/v12/s5`; `packages/dovo_editor`: `test/s5_qa` | clean | — |
 
@@ -277,7 +277,7 @@ and out of Android's backups (S5-W). Device backup / restore: deferred: no devic
 The S5 tickets' own matrices (transcript, rich text with the speaker and emotion editors, timing,
 presets, karaoke and emoji, subtitle file sheets, fonts) check overflow, the owner UI rules, neutral
 borders and 44 px heights on the ARCH §17.9 surfaces; none of them ran Flutter's accessibility
-guidelines. S5-Q adds `packages/dovo_editor/test/s5_qa/s5_a11y_matrix_test.dart`
+guidelines. S5-Q adds `packages/dovo_video/test/s5_qa/s5_a11y_matrix_test.dart`
 (`// OWNER: S5-Q`): every new surface opened through its real entry (registry action, panel route,
 sheet button) in the tickets' rigs.
 
@@ -327,7 +327,7 @@ block the iOS gate.
 |---|---|
 | `integration_test/v12/s5/s5_rich_subtitles_test.dart` (new) | The S5 E2E (§2) |
 | `integration_test/v12/s5/tool/run_s5_e2e_ios.sh` (new) | Runs it on the booted device with `--no-uninstall` and puts the installed app, its data, its App Group container and its preferences back afterwards; never boots, shuts down or erases a simulator |
-| `packages/dovo_editor/test/s5_qa/s5_a11y_matrix_test.dart` (new) | The S5 accessibility matrix (§5) |
+| `packages/dovo_video/test/s5_qa/s5_a11y_matrix_test.dart` (new) | The S5 accessibility matrix (§5) |
 | `packages/dovo_render/lib/src/render_prep/text_layout_engine.dart` | FIX-S5Q-1: one dartdoc line (AIS-13's `GlyphHighlight`) |
 
 ## Release candidate

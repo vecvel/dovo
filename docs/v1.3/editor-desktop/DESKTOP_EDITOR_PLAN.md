@@ -40,7 +40,7 @@ The Dart side does not change: the core, RenderPlan, commands, history, autosave
 | # | Goal | Where it is guaranteed |
 |---|---|---|
 | G-D1 | **Phone parity.** Every editor feature of 1.1 and 1.2 works on all three desktops, or the parity table (§4) says why it is not needed there | §4; DSK-39 parity checklist |
-| G-D2 | **No core or UI fork.** Desktop uses the same `dovo_editor_core`, RenderPlan schema, commands and UI, with desktop layouts added | ARCH §25; DSK-30…DSK-35 |
+| G-D2 | **No core or UI fork.** Desktop uses the same `dovo_video` core, RenderPlan schema, commands and UI, with desktop layouts added | ARCH §25; DSK-30…DSK-35 |
 | G-D3 | **Render parity.** A project exports the same on desktop as on iOS and Android within the v1 parity tolerance (SSIM ≥ 0.99 per frame, identical frame count and timestamps) | DSK-36 |
 | G-D4 | **No crashes from engine code or media files.** Safe Rust in the Windows/Linux engine, a crash fence on every Dart↔native call, FFmpeg only in a separate process, fuzzed parsers | D-73, D-76, D-80; DSK-37 |
 | G-D5 | **Fast.** Hardware decode and encode first, GPU composition, zero-copy hand-off to Flutter where the platform allows it, 4K preview without proxies on mid/high tiers | D-72, D-74, §7 |
@@ -463,7 +463,7 @@ Each spec lists **Owns**, **Spec** and **Acceptance**. Paths are relative to the
 - **Acceptance:** macOS-targeted route tests (replacing INT-02's "hidden on desktop" tests when the flag is on); player regression suite green.
 
 #### DSK-28…DSK-35 · Desktop UX
-- **DSK-28** workspace (owns `packages/dovo_editor/lib/src/editor/desktop/workspace/`), **DSK-29** timeline interactions, **DSK-30** cursor tools, **DSK-31** core `SlipItem` command (owns `packages/dovo_editor_core/lib/src/ops/commands/slip.dart` re-exported per BP §2) and shuttle/marks, **DSK-32** menus, **DSK-33** scopes engine (Rust `src/scopes/` and Metal `darwin/Classes/Scopes/`), **DSK-34** batch export queue (`flows/export/batch/`), **DSK-35** scopes panel.
+- **DSK-28** workspace (owns `packages/dovo_video/lib/src/editor/desktop/workspace/`), **DSK-29** timeline interactions, **DSK-30** cursor tools, **DSK-31** core `SlipItem` command (owns `packages/dovo_video/lib/src/core/ops/commands/slip.dart` re-exported per BP §2) and shuttle/marks, **DSK-32** menus, **DSK-33** scopes engine (Rust `src/scopes/` and Metal `darwin/Classes/Scopes/`), **DSK-34** batch export queue (`flows/export/batch/`), **DSK-35** scopes panel.
 - **Acceptance (all):** widget tests with mouse, wheel, hover and keyboard; shortcut table test against UX-15's registry; slip command property tests (history, ripple, links); scopes match CPU-computed reference histograms on fixtures; batch queue survives restart; overflow matrix (DSK-38).
 
 #### DSK-36…DSK-40 · QA and release

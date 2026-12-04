@@ -5,7 +5,7 @@
 // * [photoEngineSupportedProvider]: the photo tray hides every tool on a device whose editor
 //   engine can't run (stills render through it).
 
-import 'package:dovo_editor/dovo_editor.dart' show EditorMediaRef, editorCapabilitiesProvider, photoEditorOpenerProvider;
+import 'package:dovo_video/editor.dart' show EditorMediaRef, editorCapabilitiesProvider, photoEditorOpenerProvider;
 import 'package:dovo_photo/editor.dart' show PhotoEditorItem, PhotoEditorSession, photoEngineSupportedProvider, pushPhotoEditor;
 import 'package:flutter_riverpod/misc.dart' show Override;
 

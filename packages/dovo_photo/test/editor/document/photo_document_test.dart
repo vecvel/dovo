@@ -16,7 +16,7 @@ import 'package:dovo_render/plan.dart' show MediaId;
 import 'package:dovo_render/testing.dart' show randomRecipe;
 import 'package:flutter_test/flutter_test.dart';
 
-// The fixtures sit with the recipe codec in dovo_editor_core; the schema test reads their bodies too.
+// The fixtures sit with the recipe codec in dovo_render; the schema test reads their bodies too.
 const String _dir = '../dovo_render/test_fixtures/photos';
 
 Uint8List fixture(String name) => File('$_dir/$name').readAsBytesSync();
