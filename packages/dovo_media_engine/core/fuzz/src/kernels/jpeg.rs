@@ -12,6 +12,7 @@ use super::{Input, same};
 
 unsafe extern "C" {
     fn dovo_img_jpeg_idct(coef: *const i16, quant: *const i16, qmax: i32, out: *mut u8, stride: isize) -> i32;
+    fn dovo_img_jpeg_idct4(coef: *const i16, quant: *const i16, out: *mut u8, stride: isize) -> i32;
     fn dovo_img_jpeg_fdct(samples: *const u8, stride: isize, out: *mut i32);
     fn dovo_img_jpeg_quantise(coef: *const i32, half: *const u16, recip: *const u16, shift: *const u16, out: *mut i16);
     fn dovo_img_jpeg_nonzero(blk: *const i16) -> u64;
@@ -22,8 +23,9 @@ unsafe extern "C" {
 }
 
 pub fn check(input: &mut Input) {
-    match input.u8() % 7 {
+    match input.u8() % 8 {
         0 => idct(input),
+        7 => idct4(input),
         1 => fdct_quantise(input),
         2 => nonzero(input),
         3 => rgb_ycc(input),
@@ -105,8 +107,9 @@ fn idct_twin(coef: &[i16; 64], quant: &[i16; 64]) -> [u8; 64] {
     out
 }
 
-fn idct(input: &mut Input) {
-    // Realistic blocks keep to the values valid files give; the rest takes any 16-bit values.
+/// A block and quantisation table: realistic ones keep to the values valid files give; the rest
+/// take any 16-bit values.
+fn block(input: &mut Input) -> ([i16; 64], [i16; 64]) {
     let (cmax, qmax) = match input.u8() % 4 {
         0 => (64, 64),
         1 => (1023, 8),
@@ -121,6 +124,11 @@ fn idct(input: &mut Input) {
         }
     }
     let quant: [i16; 64] = std::array::from_fn(|_| input.edgy(if qmax > 255 { -qmax } else { 1 }, qmax - 1) as i16);
+    (coef, quant)
+}
+
+fn idct(input: &mut Input) {
+    let (coef, quant) = block(input);
     let qbig = quant.iter().map(|&q| (q as i32).abs()).max().unwrap_or(0);
     let stride = input.range(8, 24) as usize;
     let fill = input.u8();
@@ -136,6 +144,51 @@ fn idct(input: &mut Input) {
         twin[r * stride..r * stride + 8].copy_from_slice(&want[r * 8..r * 8 + 8]);
     }
     same("idct", &out, &twin);
+}
+
+/// The reduced inverse transform: output k is the dot product of row k with inputs 0 to 7 (4
+/// unused), times 2^14 (the decoder's 13-bit constants, its even part shifted one bit further).
+const REDUCED: [[i64; 8]; 4] = [
+    [16384, 20995, 15137, 7373, 0, -4926, -6270, -4176],
+    [16384, 8697, -15137, -17799, 0, 11893, 6270, -1730],
+    [16384, -8697, -15137, 17799, 0, -11893, 6270, 1730],
+    [16384, -20995, 15137, -7373, 0, 4926, -6270, 4176],
+];
+
+fn idct4_twin(coef: &[i16; 64], quant: &[i16; 64]) -> [u8; 16] {
+    let dot = |row: &[i64; 8], x: &dyn Fn(usize) -> i64| row.iter().enumerate().map(|(i, k)| k * x(i)).sum::<i64>();
+    // Columns (all but column 4) to 4 rows, 2 extra bits kept; then each row to 4 samples.
+    let mut mid = [[0i64; 8]; 4];
+    for c in (0..8).filter(|&c| c != 4) {
+        for (r, row) in REDUCED.iter().enumerate() {
+            mid[r][c] = round_shift(dot(row, &|i| coef[i * 8 + c] as i64 * quant[i * 8 + c] as i64), BITS + 1 - PASS);
+        }
+    }
+    let mut out = [0u8; 16];
+    for r in 0..4 {
+        for (c, row) in REDUCED.iter().enumerate() {
+            out[r * 4 + c] = to_sample(round_shift(dot(row, &|i| mid[r][i]), BITS + 1 + PASS + 3));
+        }
+    }
+    out
+}
+
+fn idct4(input: &mut Input) {
+    let (coef, quant) = block(input);
+    let stride = input.range(4, 20) as usize;
+    let fill = input.u8();
+    let mut out = vec![fill; 3 * stride + 4];
+    let done = unsafe { dovo_img_jpeg_idct4(coef.as_ptr(), quant.as_ptr(), out.as_mut_ptr(), stride as isize) };
+    if done == 0 {
+        assert!(out.iter().all(|&v| v == fill), "idct4 declined but wrote");
+        return;
+    }
+    let want = idct4_twin(&coef, &quant);
+    let mut twin = vec![fill; 3 * stride + 4];
+    for r in 0..4 {
+        twin[r * stride..r * stride + 4].copy_from_slice(&want[r * 4..r * 4 + 4]);
+    }
+    same("idct4", &out, &twin);
 }
 
 /// The 8-point forward transform of `x`: outputs 0 and 4 unscaled, the others times 2^13.

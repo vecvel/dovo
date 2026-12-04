@@ -18,6 +18,7 @@ use dovo_base::io::{MemorySource, Source};
 
 pub mod image;
 pub mod kernels;
+pub mod ops;
 pub use image::{IMAGE_TARGETS, fuzz_image};
 pub use kernels::fuzz_kernel;
 

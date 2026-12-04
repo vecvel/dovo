@@ -23,7 +23,8 @@ codec. This is its own cargo workspace: the core's stable `cargo build` /
   past them must be refused before anything is allocated. Every plane must hold the rows its
   format says; an undamaged file's bands must be the whole picture's rows. Small undamaged pictures
   are written back out: PNG must read back the same samples, JPEG (settings from the input's last
-  byte) the same size and channels, without the location.
+  byte) the same size and channels, without the location. JPEG inputs are at most 64 KB (seeds
+  and runs), as every byte is decoded three ways.
 - `image_bmp`: each input is a file, read whole and in bands (the same limits); small undamaged
   pictures are written back at the depth the input's last byte picks and must read back with the
   same pixels.
@@ -38,18 +39,31 @@ codec. This is its own cargo workspace: the core's stable `cargo build` /
   must be its first frame (the same colours) with the same metadata.
 - `image_metadata`: the first byte picks EXIF, XMP, ICC or all three; stripping the location must
   leave no GPS directory and keep the orientation, and setting the orientation must stick.
+- `image_ops`, `image_pipeline`, `image_icc`, `image_animation` (`src/ops.rs`): structured inputs.
+  `image_ops` runs up to 8 whole-picture operations on a small picture of any packed layout and
+  depth: resizes (also fed in bands, which must give the same rows), orientations, quarter turns
+  and flips (undone exactly), crops and splits (the picture's own samples), warps and turns,
+  `.cube` looks, profile conversions, quantising, compositing, shapes, blurs and shadows.
+  `image_pipeline` runs a chain of up to 6 operations of every kind from the picture, from a PNG
+  of it and with its tiles in a scratch folder (all three the same picture, the size the chain
+  says), previews it (one at least as large as the export is the export), cancels it and runs it
+  from a damaged file. `image_icc` parses a profile, converts with it both ways and checks a
+  display profile written back converts the same. `image_animation` writes up to 6 frames as an
+  animated PNG (read back exactly) and a GIF (the frames that change something, delays adding up,
+  exact when a frame has few colours).
 - `compress_inflate`: the first byte picks the framing (raw or zlib) and an output limit; the
   stream is decoded in one call and in pieces (input split in two, output read in chunks). Neither
   may go past its limit, and the two must agree on valid raw streams.
 - `compress_deflate`: the first byte picks the level (0 to 12) and how the rest is split; the rest
   is compressed raw, zlib and in pieces, and must inflate back unchanged (trailer checked).
-- `kernel_*`: the C SIMD kernels (`../../kernels/av`, `../../kernels/image` for `jpeg`, and
+- `kernel_*`: the C SIMD kernels (`../../kernels/av`, `../../kernels/image` for `jpeg` and `compose`, and
   `../../kernels/base` for `crc32`), one
   target per family: `transform` (MPEG IDCT, VC-1, WMV and X8 transforms, residual writers),
   `edge_filter` (VC-1 overlap and deblocking, WMV and X8 loop filters), `mc` (VC-1, MPEG-4, MPEG-1/2
   and WMV motion compensation), `vp9_itx`, `vp9_filter` (loop filter, sub-pixel and scaled
   prediction, averaging), `audio` (DTS synthesis and LFE, TrueHD filters), `jpeg` (inverse and
-  forward DCT, quantising, nonzero masks, colour conversion both ways, 2:1 upsampling) and `crc32`. Each input is
+  forward DCT, the reduced inverse DCT, quantising, nonzero masks, colour conversion both ways,
+  2:1 upsampling), `compose` (source-over of 8-bit pixels) and `crc32`. Each input is
   a series of kernel calls; every call runs the kernel and its plain Rust twin (`src/kernels/`,
   written from the specifications) on the same arguments and buffers, and any difference in what
   they write fails. Arguments stay in the ranges the decoders pass; each buffer is its own
@@ -110,8 +124,9 @@ here replays those seeds (without sanitizers), and every fuzz run starts from th
   `make_seeds media ~/Desktop/vecvel/dovo-test-media/atrac3/seeds <out>`. `audio_atrac3` covers
   both configurations the decoder takes: the RealAudio header and the WAVE format 0x0270.
 - `seeds/image_*`, `seeds/compress_*` (committed): small pictures from our own PNG and JPEG
-  writers (each layout and mode), a hand-made two-colour GIF, their metadata blocks, and deflate
-  inputs and streams from the synthesized files, written by `make_seeds synth`.
+  writers (each layout and mode), a hand-made two-colour GIF, their metadata blocks, the standard
+  colour profiles, noise for the structured targets, and deflate inputs and streams from the
+  synthesized files, written by `make_seeds synth`.
   `cargo test --no-default-features` replays them and checks the pictures read undamaged.
 - `seeds/kernel_*` (committed): inputs of fixed kernel findings.
 - `corpus/` (local, ignored): derived from third-party test media by `seed-corpus.sh`; never

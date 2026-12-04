@@ -21,6 +21,7 @@ use dovo_base::pixels::{Format, Layout, Picture};
 use dovo_core_fuzz::{
     DECODER_TARGETS, ELEMENTARY_EXTS, IMAGE_TARGETS, OP_DTS, OP_KEYFRAME, READER_TARGETS, encode_header, encode_packet, open_reader, takes_ext, variant_of,
 };
+use dovo_image::color::Space;
 use dovo_image::formats::detect::{self, ImageFormat};
 use dovo_image::formats::{bmp, ico, jpeg, png, tiff};
 use dovo_image::metadata::{Metadata, Orientation, exif};
@@ -33,6 +34,9 @@ const DECODER_SEED_MAX: usize = 64 * 1024;
 const MEDIA_MAX: u64 = 32 << 20;
 /// Deflate seeds: the head of each file.
 const DEFLATE_SEED_MAX: usize = 4 * 1024;
+/// JPEG seeds: whole files up to this size, the head of larger ones (a JPEG's every byte is
+/// decoded, read whole, in bands and written back, so large seeds slow every run).
+const JPEG_SEED_MAX: usize = 64 * 1024;
 /// Seeds per target and source kind, so one large folder of one format doesn't swamp a corpus.
 const SEEDS_PER_TARGET: usize = 120;
 
@@ -153,11 +157,15 @@ impl Seeds {
                 png::info(bytes).ok().map(|i| i.metadata)
             }
             Some(ImageFormat::Jpeg) => {
-                self.write("image_jpeg", head);
+                self.write("image_jpeg", &bytes[..bytes.len().min(JPEG_SEED_MAX)]);
                 jpeg::info(bytes).ok().map(|i| i.metadata)
             }
             Some(ImageFormat::Gif) => {
                 self.write("image_gif", head);
+                None
+            }
+            Some(ImageFormat::WebP) => {
+                self.write("image_webp", head);
                 None
             }
             Some(ImageFormat::Ico) => {
@@ -190,6 +198,9 @@ impl Seeds {
         for (which, block) in [(0u8, &m.exif), (1, &m.xmp), (2, &m.icc)] {
             if let Some(b) = block {
                 self.write("image_metadata", &[&[which][..], b].concat());
+                if which == 2 {
+                    self.write("image_icc", b);
+                }
             }
         }
     }
@@ -381,6 +392,16 @@ fn synth_images(out: &mut Seeds) {
     out.add_image(&bmp_file(56, 4, 3, 16, 3, &[0xF00, 0xF0, 0xF, 0xF000], &[], &px16));
     out.add_image(&bmp_file(124, 2, 3, 32, 3, &[0x3FF0_0000, 0xF_FC00, 0x3FF, 0xC000_0000], &[], &noise(24, 4)));
     out.add_image(&bmp_file(12, 5, 2, 4, 0, &[], &palette[..12], &noise(8, 5)));
+
+    // Structured inputs (any bytes are one): noise of a few lengths; the standard profiles.
+    for (i, len) in [64, 300, 1000, 2500].into_iter().enumerate() {
+        for target in ["image_ops", "image_pipeline", "image_animation"] {
+            out.write(target, &noise(len, 77 + i as u32));
+        }
+    }
+    for space in [Space::Srgb, Space::DisplayP3, Space::Rec2020, Space::LinearSrgb, Space::GraySrgb, Space::LinearGray] {
+        out.write("image_icc", &space.icc());
+    }
 
     // A 2x2 GIF89a: two-colour table, one frame with a graphic control, LZW codes of 2 bits.
     let gif: &[u8] = &[

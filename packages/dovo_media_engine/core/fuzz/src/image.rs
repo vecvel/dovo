@@ -18,6 +18,8 @@
 //!   (the same colours) with the same metadata.
 //! - `image_metadata`: the first byte picks EXIF, XMP or ICC; the rest is the block. Stripping the
 //!   location must leave none and keep the orientation.
+//! - `image_ops`, `image_pipeline`, `image_icc`, `image_animation`: operations, chains, profiles
+//!   and the animation writers on structured inputs (see [`crate::ops`]).
 //! - `compress_inflate`: the first byte picks the framing and the output limit; the rest is the
 //!   compressed stream. Read in pieces, it must give what the one-call decoder gives.
 //! - `compress_deflate`: the first byte picks the level and how the input is split; the rest is
@@ -40,13 +42,17 @@ pub const IMAGE_TARGETS: &[&str] = &[
     "image_tiff",
     "image_webp",
     "image_metadata",
+    "image_ops",
+    "image_pipeline",
+    "image_icc",
+    "image_animation",
     "compress_inflate",
     "compress_deflate",
 ];
 
 /// Small enough that a run stays quick and every allocation stays far below the fuzzer's limit;
 /// larger sizes in a file must be refused before anything is allocated for them.
-const LIMITS: Limits = Limits { max_width: 8192, max_height: 8192, max_pixels: 1 << 21, max_bytes: 32 << 20 };
+pub(crate) const LIMITS: Limits = Limits { max_width: 8192, max_height: 8192, max_pixels: 1 << 21, max_bytes: 32 << 20 };
 /// Rows per band.
 const BAND_ROWS: usize = 16;
 /// Frames of an animation drawn per input.
@@ -66,6 +72,10 @@ pub fn fuzz_image(name: &str, data: &[u8]) {
         "image_tiff" => fuzz_tiff(data),
         "image_webp" => fuzz_webp(data),
         "image_metadata" => fuzz_metadata(data),
+        "image_ops" => crate::ops::fuzz_ops(data),
+        "image_pipeline" => crate::ops::fuzz_pipeline(data),
+        "image_icc" => crate::ops::fuzz_icc(data),
+        "image_animation" => crate::ops::fuzz_animation(data),
         "compress_inflate" => fuzz_inflate(data),
         "compress_deflate" => fuzz_deflate(data),
         _ => panic!("unknown image target {name}"),
@@ -278,7 +288,7 @@ fn fuzz_webp(data: &[u8]) {
 }
 
 /// 8-bit RGBA pixels of an 8-bit gray, RGB or RGBA picture.
-fn rgba(p: &PictureRef<'_>) -> Vec<[u8; 4]> {
+pub(crate) fn rgba(p: &PictureRef<'_>) -> Vec<[u8; 4]> {
     let ch = p.format.layout.channels();
     let plane = p.plane_u8(0).expect("8-bit");
     plane
@@ -331,7 +341,7 @@ fn check_decoded(d: &Decoded) {
 }
 
 /// Every plane holds the rows its format says it has.
-fn check_picture(p: &PictureRef<'_>) {
+pub(crate) fn check_picture(p: &PictureRef<'_>) {
     assert!(p.width <= LIMITS.max_width as usize && p.height <= LIMITS.max_height as usize, "past the limits");
     assert_eq!(p.planes.len(), p.format.layout.plane_count(), "plane count");
     for (i, plane) in p.planes.iter().enumerate() {
