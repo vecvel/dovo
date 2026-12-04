@@ -634,9 +634,35 @@ impl Profile {
             return Err(OpError::Invalid("matrix profile with a Lab connection space"));
         }
         // Version 2 display profiles have their media white at D50.
-        let wtpt = xyz(b"wtpt")?.filter(|w| w[1] > 0.0);
+        let wtpt = xyz(b"wtpt")?.filter(|w| w.iter().all(|&v| v > 0.0));
         let media_white = if &h.class == b"mntr" && h.version.0 < 4 { D50 } else { wtpt.unwrap_or(D50) };
-        Ok(Profile { space: h.colour_space, pcs, class: h.class, version: h.version, media_white, kind })
+        let p = Profile { space: h.colour_space, pcs, class: h.class, version: h.version, media_white, kind };
+        if !p.converts_finitely() {
+            return Err(OpError::Invalid("a profile whose conversions overflow"));
+        }
+        Ok(p)
+    }
+
+    /// Whether conversions both ways give finite values: tried at every corner and the middle of
+    /// the device range (the curves are monotone between, the tables bounded) and at black, gray
+    /// and white in the connection space. Damaged profiles (a curve's power in the thousands, say)
+    /// overflow.
+    fn converts_finitely(&self) -> bool {
+        let n = self.channels();
+        let device: Vec<Vec<f64>> = if n <= 4 {
+            (0..3usize.pow(n as u32)).map(|k| (0..n).map(|c| (k / 3usize.pow(c as u32) % 3) as f64 / 2.0).collect()).collect()
+        } else {
+            [0.0, 0.5, 1.0].iter().map(|&v| vec![v; n]).collect()
+        };
+        let pcs: [[f64; 3]; 3] = match self.pcs {
+            Pcs::Xyz => [[0.0; 3], D50.map(|v| v * 0.18), D50],
+            Pcs::Lab => [[0.0; 3], [50.0, 0.0, 0.0], [100.0, 0.0, 0.0]],
+        };
+        let mut out = vec![0f64; n.max(3)];
+        [Intent::Perceptual, Intent::RelativeColorimetric, Intent::Saturation].into_iter().all(|intent| {
+            device.iter().all(|d| self.to_pcs(intent, d).is_none_or(|v| v.iter().all(|x| x.is_finite())))
+                && pcs.iter().all(|&v| self.from_pcs(intent, v, &mut out[..n]).is_none() || out[..n].iter().all(|x| x.is_finite()))
+        })
     }
 
     /// A display profile from a matrix (rows: X, Y, Z of linear R, G, B; D50-adapted) and curves.
@@ -949,5 +975,22 @@ mod tests {
         let (m, _) = q.matrix().unwrap();
         assert!(m.iter().zip(p.matrix().unwrap().0).all(|(a, b)| (a - b).abs() < 1e-4));
         assert!(Profile::from_icc(&icc[..100]).is_err());
+    }
+
+    #[test]
+    fn profiles_that_overflow_are_refused() {
+        // sRGB with its curves' power raised to 25346 and their scale to 1.25 (a damaged file's
+        // values): (1.25 x + 0.052)^25346 is infinite at x = 1.
+        let mut icc = crate::color::spaces::Space::Srgb.icc();
+        assert!(Profile::from_icc(&icc).is_ok());
+        let mut at = 0;
+        while let Some(k) = icc[at..].windows(4).position(|w| w == b"para") {
+            let g = at + k + 12;
+            icc[g..g + 4].copy_from_slice(&(25346i32 << 16).to_be_bytes());
+            icc[g + 4..g + 8].copy_from_slice(&(5i32 << 14).to_be_bytes());
+            at += k + 4;
+        }
+        assert!(at > 0, "parametric curves");
+        assert_eq!(Profile::from_icc(&icc), Err(OpError::Invalid("a profile whose conversions overflow")));
     }
 }

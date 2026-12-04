@@ -118,7 +118,8 @@ impl Transform {
             out.iter_mut().for_each(|v| *v = 0.0);
         }
         for v in &mut out[..n] {
-            *v = v.clamp(0.0, 1.0);
+            // Read profiles convert finitely; one built in code with absurd curves may not.
+            *v = if v.is_nan() { 0.0 } else { v.clamp(0.0, 1.0) };
         }
     }
 
