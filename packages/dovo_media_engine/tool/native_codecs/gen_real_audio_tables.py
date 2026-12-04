@@ -1,5 +1,5 @@
 # Generates the number tables of Dovo's own RealAudio decoders (docs/v1.2/player/NATIVE_ENGINE.md,
-# RealMedia): core/dovo_core/src/decoders/audio/real/tables.rs.
+# RealMedia): core/av/src/decoders/audio/real/tables.rs.
 #
 # - Cook (RealAudio G2 / 8): the bit costs of the categories, the reconstruction centroids and
 #   noise levels, the vector, envelope and coupling code tables, the coupling band map and gains.
@@ -19,7 +19,7 @@
 # Windows, transforms, scale factors and gain curves are computed by the decoders.
 #
 #   python3 -I gen_real_audio_tables.py cook-reference-tables.json atrac3-reference-tables.json \
-#       real-speech-reference-tables.json ../../core/dovo_core/src/decoders/audio/real/tables.rs
+#       real-speech-reference-tables.json ../../core/av/src/decoders/audio/real/tables.rs
 import json
 import sys
 

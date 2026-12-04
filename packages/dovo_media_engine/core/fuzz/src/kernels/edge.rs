@@ -6,7 +6,7 @@
 //! QSCALE around 1-31 (the kernel clamps); X8 quantisers 1-127. Overlap smoothing works on the
 //! signed reconstruction, any 16-bit value.
 
-use dovo_core::kernels as k;
+use dovo_av::kernels as k;
 
 use super::{clamp_u8, same, Input, Margin, Plane};
 

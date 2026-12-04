@@ -2,7 +2,8 @@
 # PlaybackEngine API the screens use, the routing and the engines behind it (AVPlayer with Dovo's
 # media engine on iOS, the libmpv fallback elsewhere); lib/src/platform/ the Pigeon API, the video
 # surface, the AirPlay button and the Share on Wi-Fi channel; ios/ the thin Swift bridge to the
-# DovoMediaEngine pod (packages/dovo_media_engine). android/ joins with the Android engine layer.
+# DovoMediaEngine Swift package (packages/dovo_media_engine). android/ joins with the Android engine
+# layer.
 name: dovo_playback
 description: Dovo's player - audio and video playback for the player screens, with the iOS bridge to Dovo's media engine, Picture in Picture, AirPlay and Share on Wi-Fi.
 version: 1.2.0

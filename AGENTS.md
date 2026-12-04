@@ -77,7 +77,7 @@ Keep the app small: remove old, dead and deprecated code as part of the work, no
 
 ## Rust core correctness (standing rule from the owner, 2026-12-02)
 
-Applies to every reader and decoder in `packages/dovo_media_engine/core/dovo_core`.
+Applies to every reader and decoder in `packages/dovo_media_engine/core` (the `av` crate).
 
 - Write each reader and decoder from its specification. Where none is public, the original decoder's
   behaviour is the specification. No special cases added only to pass a byte comparison.

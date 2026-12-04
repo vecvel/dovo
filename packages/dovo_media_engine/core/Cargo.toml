@@ -1,9 +1,11 @@
 # Dovo's portable media engine core: container readers, decoders, subtitles and packaging in Rust,
-# with a C interface every platform layer calls (include/dovo_core.h). The C SIMD kernels in
-# ../kernels are built into the same library. Apple: build-apple.sh makes the xcframework the pod
-# links; Android: build-android.sh (cargo-ndk).
+# with a C interface every platform layer calls (include/dovo_core.h). One workspace, one library:
+# base (what every kind of media shares), av (audio, video and subtitles) and ffi (the C interface,
+# the only crate built as the library, libdovo_core). The C SIMD kernels in ../kernels/base and
+# ../kernels/av are built into the same library. Apple: build-apple.sh makes the xcframework
+# ../Package.swift links; Android: build-android.sh (cargo-ndk).
 [workspace]
-members = ["dovo_core"]
+members = ["base", "av", "ffi"]
 resolver = "3"
 
 [profile.release]

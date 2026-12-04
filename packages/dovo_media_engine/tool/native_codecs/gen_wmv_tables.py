@@ -1,6 +1,6 @@
 # Writes the code tables of Dovo's own Windows Media Video 7 / 8 and MS-MPEG-4 v1-v3 decoder,
-# core/dovo_core/src/decoders/video/wmv/tables.rs, and the IntraX8 tables that WMV 8 J-frames and
-# WMV 9 X8 pictures share, core/dovo_core/src/decoders/video/intrax8/tables.rs.
+# core/av/src/decoders/video/wmv/tables.rs, and the IntraX8 tables that WMV 8 J-frames and
+# WMV 9 X8 pictures share, core/av/src/decoders/video/intrax8/tables.rs.
 #
 # These formats have no published specification; their code tables (macroblock patterns, the four
 # coefficient tables beside the MPEG-4 ones, the two motion vector tables, the DC tables and the
@@ -8,8 +8,8 @@
 # Licences screen. The scans are the VC-1 ones (vc1/tables.rs).
 #
 #   python3 -I gen_wmv_tables.py wmv-reference-tables.json \
-#       ../../core/dovo_core/src/decoders/video/wmv/tables.rs \
-#       ../../core/dovo_core/src/decoders/video/intrax8/tables.rs
+#       ../../core/av/src/decoders/video/wmv/tables.rs \
+#       ../../core/av/src/decoders/video/intrax8/tables.rs
 import json
 import sys
 

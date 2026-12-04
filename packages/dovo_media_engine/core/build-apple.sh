@@ -1,8 +1,8 @@
 #!/bin/sh
 # Builds the core (with the C kernels) for iOS devices, the iOS simulator (arm64 and x86_64) and
-# macOS (arm64), and wraps the static libraries in ../Frameworks/DovoCore.xcframework, which
-# DovoMediaEngine.podspec links (git-ignored; `pod install` runs this script when the framework
-# is missing or older than the core's sources).
+# macOS (arm64), and wraps the static libraries in ../Frameworks/DovoCore.xcframework (git-ignored),
+# which ../Package.swift links. scripts/build_phone.sh and the release lanes (ios/fastlane) run it
+# with --if-stale before `flutter build ios`; run it yourself after changing the core's sources.
 #
 #   core/build-apple.sh             build
 #   core/build-apple.sh --if-stale  build only when a source is newer than the framework
@@ -11,7 +11,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 out="$here/../Frameworks/DovoCore.xcframework"
 stamp="$out/Info.plist"
 if [ "$1" = "--if-stale" ] && [ -f "$stamp" ]; then
-  newer=$(find "$here/Cargo.toml" "$here/Cargo.lock" "$here/dovo_core" "$here/include" "$here/../kernels" -newer "$stamp" -type f 2>/dev/null | head -1)
+  newer=$(find "$here/Cargo.toml" "$here/Cargo.lock" "$here/base" "$here/av" "$here/ffi" "$here/include" "$here/../kernels" -newer "$stamp" -type f 2>/dev/null | head -1)
   [ -z "$newer" ] && exit 0
 fi
 # Xcode's environment (SDKROOT, ARCHS…) names one platform; cargo picks each target's own.

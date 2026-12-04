@@ -8,8 +8,8 @@
 //! 8 + BitDepth bits, where wrapping never happens). Loop filter limits: limit 0-63, blimit
 //! 0-255, thresh 0-63. Filter taps: the decoder's sub-pixel kernels, or any 16-bit taps.
 
-use dovo_core::decoders::video::vpx::vp9::tables::SUBPEL_FILTERS;
-use dovo_core::kernels as k;
+use dovo_av::decoders::video::vpx::vp9::tables::SUBPEL_FILTERS;
+use dovo_av::kernels as k;
 
 use super::{same, Input, Margin, Plane};
 
