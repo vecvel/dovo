@@ -240,8 +240,8 @@ Failures in `test/store/**` and in the two `container_paths_test.dart` files are
 
 **B6. Flutter packages**
 ```bash
-bash scripts/ci/editor/flutter_packages.sh dovo_editor_engine_api architecture   # summary: failed: none
-bash scripts/ci/editor/flutter_packages.sh dovo_editor_engine
+bash scripts/ci/editor/flutter_packages.sh dovo_render architecture   # summary: failed: none
+bash scripts/ci/editor/flutter_packages.sh dovo_render
 ```
 In the first run, a last-digit mismatch in `test/reference/regen_check_test.dart` would be P15, not a toolchain problem.
 In the second run, the only expected failure is `committed Pigeon output equals a fresh regeneration` (P11). Its ffmpeg tests (`test/testing/frame_barcode_test.dart`, `test/fixtures/fixtures_semantic_test.dart`) must run, not skip. A skip means `FFMPEG` or `FFPROBE` isn't set (P12).
@@ -257,7 +257,7 @@ This compiles the spike's C++ with NDK 28.2.13676358 and CMake 3.22.1. The first
 
 The spike has no `gradlew.bat` and no `local.properties` (it's git-ignored), so it needs Git Bash and `ANDROID_HOME` (P16).
 
-**B8. Example host and JVM tests** (the `android-unit` CI job; needs ENG-09's `packages/dovo_editor_engine/example/`)
+**B8. Example host and JVM tests** (the `android-unit` CI job; needs ENG-09's `packages/dovo_render/example/`)
 ```bash
 DOVO_ANDROID_APK_MODE=debug bash scripts/ci/editor/android_unit.sh   # android-unit: OK
 ```
@@ -299,7 +299,7 @@ Each pitfall has a tag: **Blocker** (fix during setup), **Mac-only**, **Expected
   - `packages/dovo_editor_core/test/plan/compile_lowering/goldens/`, `.../compile_visual/goldens/` and `test/ops/*/goldens/*.golden`;
   - `packages/dovo_editor_core/test/codec/fixtures/kitchen_sink.dnproj` (its header carries `bodyBytes` and `bodySha256`);
   - `packages/dovo_transcription/test/segmentation/goldens/`;
-  - the committed Pigeon output in `packages/dovo_editor_engine` (compared with a fresh run);
+  - the committed Pigeon output in `packages/dovo_render` (compared with a fresh run);
   - `packages/dovo_whisper/third_party/whisper.cpp` (tree digest in `vendor_whisper.sh`);
   - `test/architecture/fixtures/`.
 
@@ -327,7 +327,7 @@ Each pitfall has a tag: **Blocker** (fix during setup), **Mac-only**, **Expected
 
 **P5. Long paths.** Risk.
 - **Symptom:** git reports "Filename too long". CMake warns or fails about object paths. aapt2 or `flutter clean` can't create or delete files.
-- **Cause:** Gradle intermediates get very deep. On the Mac, one file under `packages/dovo_editor_engine/example/build/dovo_editor_engine/.transforms/…/bundleLibRuntimeToDirDebug_global-synthetics/…` sits 360 characters below the repo root, and Windows' classic limit is 260 for the whole path. Java (Gradle, D8, Kotlin) handles long paths itself; native tools may not. The longest tracked path is 138 characters, so checkout itself is fine.
+- **Cause:** Gradle intermediates get very deep. On the Mac, one file under `packages/dovo_render/example/build/dovo_render/.transforms/…/bundleLibRuntimeToDirDebug_global-synthetics/…` sits 360 characters below the repo root, and Windows' classic limit is 260 for the whole path. Java (Gradle, D8, Kotlin) handles long paths itself; native tools may not. The longest tracked path is 138 characters, so checkout itself is fine.
 - **Fix:** `core.longpaths true` (A6), LongPathsEnabled (A4.3) and the short root `C:\dev\dovo`. If a tool still fails, report the path. Don't move the repo deeper.
 
 ### C2. Mac-only (hand these to the Mac)
@@ -339,7 +339,7 @@ Each pitfall has a tag: **Blocker** (fix during setup), **Mac-only**, **Expected
 - Windows has no host compiler (the NDK's clang only targets Android), so the configure step fails even though `cmake` is on PATH.
 - For AI-04: keep changes inside AI-04's own files (`packages/dovo_whisper/android/build.gradle.kts`, `android/src/main/AndroidManifest.xml`, `src/cmake/android.cmake`, `src/dv_exports.map`, `scripts/ci/editor/check_native_libs.sh`). If a shim source `packages/dovo_whisper/src/dv_*` must change, ask the Mac to run `whisper_host.sh` before the merge.
 
-**P7. Engine media fixtures.** `packages/dovo_editor_engine/tool/make_fixtures.swift` (ENG-05) needs macOS: AVFoundation, Core Text and `say` (see `test_fixtures/media/README.md`). Use the committed files and never regenerate them on Windows. If a lane ticket needs new media, generate it locally with ffmpeg in Git Bash. No downloads.
+**P7. Engine media fixtures.** `packages/dovo_render/tool/make_fixtures.swift` (ENG-05) needs macOS: AVFoundation, Core Text and `say` (see `test_fixtures/media/README.md`). Use the committed files and never regenerate them on Windows. If a lane ticket needs new media, generate it locally with ffmpeg in Git Bash. No downloads.
 
 **P8. iOS.** Leave all of it to the Mac: `ios/`, `packages/*/ios/`, `scripts/ci/editor/ios.sh`, `check_ios_min_os.sh`, XCTest and CocoaPods.
 
@@ -356,14 +356,14 @@ Each pitfall has a tag: **Blocker** (fix during setup), **Mac-only**, **Expected
 - **Fix:** none on Windows. The CORE tickets belong to the Mac, so never edit core to make these pass. Compare against the B5 baseline. Any `packages/dovo_editor` widget test that uses the in-memory fake repository may fail the same way.
 
 **P11. The Pigeon regeneration test fails.**
-- **Cause:** `packages/dovo_editor_engine/test/glue/pigeon_regeneration_test.dart` runs `<flutter>/bin/dart`. On Windows that file is a bash script, so `Process.run` throws.
+- **Cause:** `packages/dovo_render/test/bridge/glue/pigeon_regeneration_test.dart` runs `<flutter>/bin/dart`. On Windows that file is a bash script, so `Process.run` throws.
 - **On Windows:** record it as expected and move on. Don't run Pigeon here: it writes straight into the generated files, which belong to ENG-01/ENG-06. The Mac and CI run this test.
 - **Mac follow-up:** the test's owner (ENG-01) could use `bin\dart.bat` with `runInShell: true`, or `bin/cache/dart-sdk/bin/dart.exe`, on Windows.
 
 **P12. Skipped tests.**
-- **ffmpeg tests:** `packages/dovo_editor_engine/test/fixtures/support/media_tools.dart` searches `/opt/homebrew/bin`, `/usr/local/bin` and `/usr/bin`, and splits PATH on `:` without adding `.exe`. Without `FFMPEG` and `FFPROBE` (A5), every ffmpeg test skips.
+- **ffmpeg tests:** `packages/dovo_render/test/bridge/fixtures/support/media_tools.dart` searches `/opt/homebrew/bin`, `/usr/local/bin` and `/usr/bin`, and splits PATH on `:` without adding `.exe`. Without `FFMPEG` and `FFPROBE` (A5), every ffmpeg test skips.
 - **ffigen:** `packages/dovo_whisper/test/abi/ffigen_regen_test.dart` skips because it runs `dart` (a `.bat` on Windows) and needs libclang. The Mac and Linux CI run it.
-- **Fallback fonts:** `packages/dovo_editor_engine_api/test/render_prep/support.dart` only knows macOS and Linux font paths, so those cases skip.
+- **Fallback fonts:** `packages/dovo_render/test/render_prep/support.dart` only knows macOS and Linux font paths, so those cases skip.
 - **macOS-only:** `packages/dovo_whisper/test/device/ios_profiler_host_test.dart` and the fixture regeneration group skip.
 
 **P13. This emulator isn't the Mac's, CI's or a phone.**
@@ -378,7 +378,7 @@ Each pitfall has a tag: **Blocker** (fix during setup), **Mac-only**, **Expected
 - Defender scanning adds load. Rerun once before you treat a failure as real.
 
 **P15. Last-digit golden differences.** Risk.
-- **Cause:** plan goldens hold full-precision doubles and are compared as exact strings. Some of these values go through `dart:math` `sin`, `cos`, `exp` and `log` (`lib/src/plan/lowering_audio.dart`, `lowering_transitions.dart`, `lib/src/eval/speed_math.dart`), and the math library can round the last bit differently on Windows. The API-03 tool already allows for this in PNGs (`packages/dovo_editor_engine_api/tool/regen_goldens.dart`), but compares JSON and binaries byte for byte.
+- **Cause:** plan goldens hold full-precision doubles and are compared as exact strings. Some of these values go through `dart:math` `sin`, `cos`, `exp` and `log` (`lib/src/plan/lowering_audio.dart`, `lowering_transitions.dart`, `lib/src/eval/speed_math.dart`), and the math library can round the last bit differently on Windows. The API-03 tool already allows for this in PNGs (`packages/dovo_render/tool/regen_goldens.dart`), but compares JSON and binaries byte for byte.
 - **Fix:** if a golden fails only in trailing digits, record it in the baseline and tell the Mac. Never run `DOVO_UPDATE_GOLDENS=1` or `regen_goldens.dart` on Windows.
 
 **P16. The AND-01 spike tools assume the Mac.**
@@ -409,7 +409,7 @@ Each pitfall has a tag: **Blocker** (fix during setup), **Mac-only**, **Expected
 - **Line separator.**
   - Set Android Studio > Settings > Editor > Code Style > Line separator to "Unix and macOS (\n)".
   - `.gitattributes` normalises commits, but some tests read the files in the working tree, such as `test/architecture/dependency_rules_test.dart` and `packages/dovo_editor_core/test/purity_test.dart`.
-- **Prefer the example host for Android checks.** The root app's Android build downloads libmpv jars from GitHub through the Gradle script of `media_kit_libs_android_video` 1.3.8 (MD5-checked; the Mac does the same). The example (`packages/dovo_editor_engine/example/pubspec.yaml`) has no media_kit.
+- **Prefer the example host for Android checks.** The root app's Android build downloads libmpv jars from GitHub through the Gradle script of `media_kit_libs_android_video` 1.3.8 (MD5-checked; the Mac does the same). The example (`packages/dovo_render/example/pubspec.yaml`) has no media_kit.
 - **Java.** `android_unit.sh` says "install JDK 17" in its error text, but it only checks that `java` exists. JDK 21 is fine (see A2).
 
 ---
@@ -418,12 +418,12 @@ Each pitfall has a tag: **Blocker** (fix during setup), **Mac-only**, **Expected
 
 | Area | Checked | Result |
 |---|---|---|
-| Symlinks in git | `git ls-tree -r origin/editor-wip` | three, iOS only: `packages/dovo_editor_engine/example/ios/TestFixtures/{core,engine,engine_api}`. Windows may check them out as small text files; never commit changes to them |
+| Symlinks in git | `git ls-tree -r origin/editor-wip` | two, iOS only: `packages/dovo_render/example/ios/TestFixtures/{core,engine}`. Windows may check them out as small text files; never commit changes to them |
 | Names that clash on Windows | the whole tree, for case-only duplicates, `CON`/`NUL`/`AUX`/`COMn`/`LPTn`, and `<>:"\|?*` | none |
 | Longest tracked path | the whole tree | 138 characters (`test/architecture/fixtures/m_features_material_in_interpolation/…`) |
 | Files containing CR | tracked and new files | only `packages/dovo_editor_core/test/fixtures/{subtitles,luts}/…`, covered by `-text` |
 | `.bat`/`.cmd`/`.ps1` | the whole tree | only `tool/handoff/install_claude_memory.ps1` (ASCII, CRLF by rule) |
-| Gradle setup | `android/`, `packages/dovo_editor_engine{,/example}/android`, `packages/dovo_whisper/android`, `spikes/android_engine` | AGP 9.0.1, Kotlin 2.3.20, Gradle wrapper 9.1.0, `compileSdk` 36. NDK is `flutter.ndkVersion` (28.2.13676358) or pinned 28.2 in the spike; CMake is pinned 3.22.1. `sdk.dir` comes from untracked `local.properties`: Flutter writes it for the app and the example, and the spike needs `ANDROID_HOME` |
+| Gradle setup | `android/`, `packages/dovo_render{,/example}/android`, `packages/dovo_whisper/android`, `spikes/android_engine` | AGP 9.0.1, Kotlin 2.3.20, Gradle wrapper 9.1.0, `compileSdk` 36. NDK is `flutter.ndkVersion` (28.2.13676358) or pinned 28.2 in the spike; CMake is pinned 3.22.1. `sdk.dir` comes from untracked `local.properties`: Flutter writes it for the app and the example, and the spike needs `ANDROID_HOME` |
 | Host tests that handle `\` correctly | `test/architecture/dependency_rules_test.dart`, `packages/dovo_editor_core/test/purity_test.dart`, `packages/dovo_whisper/test/abi/abi_contract_test.dart`, `packages/dovo_editor/test/architecture/arch_scan.dart`, `packages/dovo_transcription/lib/src/models_store/model_manifest.dart` | they normalise or reject `\` |
 | Host tests that don't | see P10, P11, P12 | expected on Windows |
 | Test HTTP servers | `packages/dovo_transcription/test/models_store/support/fake_model_server.dart` | bind loopback only, so no firewall prompt |

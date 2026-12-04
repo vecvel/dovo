@@ -1,6 +1,6 @@
 // OWNER: QA-00
 //
-// The real `MobileEditorEngine` with two seams for the system UI an integration test cannot drive:
+// The real `MobileRenderEngine` with two seams for the system UI an integration test cannot drive:
 //
 // * the system pickers (PHPicker / document picker / Photo Picker / SAF): [E2ePicker] returns the
 //   fixtures the scenario queued, as `PickedMedia` of the Files origin pointing at the sandbox copies

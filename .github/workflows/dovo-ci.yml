@@ -19,7 +19,8 @@ name: Dovo CI
 on:
   pull_request:
     paths:
-      - 'packages/dovo_editor_engine/**'
+      - 'packages/dovo_render/**'
+      - 'packages/dovo_media_engine/**'
       - 'packages/dovo_video/**'
       - 'packages/dovo_ai/**'
       - 'test/architecture/**'
@@ -47,7 +48,8 @@ on:
     branches: [main]
     # Same list as pull_request above.
     paths:
-      - 'packages/dovo_editor_engine/**'
+      - 'packages/dovo_render/**'
+      - 'packages/dovo_media_engine/**'
       - 'packages/dovo_video/**'
       - 'packages/dovo_ai/**'
       - 'test/architecture/**'
@@ -463,8 +465,8 @@ jobs:
         with:
           path: |
             ~/Library/Caches/CocoaPods
-            packages/dovo_editor_engine/example/ios/Pods
-          key: ios-pods-${{ runner.os }}-${{ hashFiles('packages/dovo_editor_engine/example/ios/Podfile.lock', 'packages/dovo_editor_engine/example/ios/Podfile', 'packages/*/ios/*.podspec') }}
+            packages/dovo_render/example/ios/Pods
+          key: ios-pods-${{ runner.os }}-${{ hashFiles('packages/dovo_render/example/ios/Podfile.lock', 'packages/dovo_render/example/ios/Podfile', 'packages/*/ios/*.podspec') }}
           restore-keys: ios-pods-${{ runner.os }}-
       - name: Cache WhisperCore.xcframework
         if: steps.script.outputs.present == 'true'
@@ -493,7 +495,7 @@ jobs:
           name: ios-runner-tests-results
           if-no-files-found: ignore
           path: |
-            packages/dovo_editor_engine/example/build/RunnerTests.xcresult
+            packages/dovo_render/example/build/RunnerTests.xcresult
             ~/Library/Logs/DiagnosticReports/
 
   # Dispatch with device_lane=true: the nightly device lane on the dispatched ref, through

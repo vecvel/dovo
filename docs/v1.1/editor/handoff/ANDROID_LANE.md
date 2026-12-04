@@ -6,7 +6,7 @@
 
 ## 1. Summary
 
-The laptop builds the Android half of the editor's native engine inside the `dovo_editor_engine` plugin (`packages/dovo_editor_engine/android/`), plus the Android build of the on-device speech library (`packages/dovo_whisper`). That covers the plugin glue that connects Dart to Kotlin (ENG-08), the whisper `.so` build (AI-04), and the media services: probe, thumbnails, waveforms, speech audio, proxies, freeze frames and reverse (AND-02..07). It also covers the live preview: plan reader, GL effects, paused-frame renderer, preview session, and the contingency preview engine AND-16, which is active because AND-01 was a NO-GO for Media3's `CompositionPlayer`. Last come export, the export foreground service, the voice recorder, pickers and drag-and-drop (AND-11 to AND-15), then the render-preview renderer (AND-18) and the multi-pass export precompose (AND-19), both added by the owner's D-43(e) decision of 2026-10-11 (ARCH D-45). Everything is checked with Gradle builds, JVM unit tests and instrumented tests on the Android emulator. Anything that needs a real phone is written down as "deferred: no device available". The Mac builds everything else, including ENG-06, which freezes the plugin's Gradle file and glue after ENG-08. The Mac merges the laptop's branch.
+The laptop builds the Android half of the editor's native engine inside the `dovo_render` plugin (`packages/dovo_render/android/`), plus the Android build of the on-device speech library (`packages/dovo_whisper`). That covers the plugin glue that connects Dart to Kotlin (ENG-08), the whisper `.so` build (AI-04), and the media services: probe, thumbnails, waveforms, speech audio, proxies, freeze frames and reverse (AND-02..07). It also covers the live preview: plan reader, GL effects, paused-frame renderer, preview session, and the contingency preview engine AND-16, which is active because AND-01 was a NO-GO for Media3's `CompositionPlayer`. Last come export, the export foreground service, the voice recorder, pickers and drag-and-drop (AND-11 to AND-15), then the render-preview renderer (AND-18) and the multi-pass export precompose (AND-19), both added by the owner's D-43(e) decision of 2026-10-11 (ARCH D-45). Everything is checked with Gradle builds, JVM unit tests and instrumented tests on the Android emulator. Anything that needs a real phone is written down as "deferred: no device available". The Mac builds everything else, including ENG-06, which freezes the plugin's Gradle file and glue after ENG-08. The Mac merges the laptop's branch.
 
 ## 2. Owner checklist (plain language)
 
@@ -23,7 +23,7 @@ The laptop builds the Android half of the editor's native engine inside the `dov
 5. **Optional.** The root app's Android build makes `media_kit_libs_android_video` download its libmpv jars from github.com (its own `build.gradle`; this is not pub or Maven). Windows will not build the root app unless you allow it. Only one AI-04 check needs that build ("no libc++_shared clash with media_kit"). Without your OK, the Mac covers it when INT-02 wires whisper into the app.
 
 **For the Mac to settle in ENG-06** (Windows does not decide these):
-- **AND-16 needs a ~60-line JNI shim** (HardwareBuffer → OES texture) built with CMake (AND-01 §6.3). **Settled 2026-10-15:** AND-16 owns `packages/dovo_editor_engine/android/src/main/cpp/` (BUILD_PLAN AND-16 owns, ARCH §13.3 Build). ENG-06's frozen `build.gradle.kts` already declares the CMake build and turns it on when `src/main/cpp/CMakeLists.txt` exists; port the spike's shim from `spikes/android_engine/app/src/main/cpp/`. `AND16-SHIM` may go in `landed`.
+- **AND-16 needs a ~60-line JNI shim** (HardwareBuffer → OES texture) built with CMake (AND-01 §6.3). **Settled 2026-10-15:** AND-16 owns `packages/dovo_media_engine/android/src/main/cpp/` (BUILD_PLAN AND-16 owns, ARCH §13.3 Build). ENG-06's frozen `build.gradle.kts` already declares the CMake build and turns it on when `src/main/cpp/CMakeLists.txt` exists; port the spike's shim from `spikes/android_engine/app/src/main/cpp/`. `AND16-SHIM` may go in `landed`.
 - **`minSdk` conflict.** ENG-08's spec and ARCH §3.2 keep the plugin at minSdk 24: the app is minSdk 24 and gates the editor at runtime. AND-01 §6.3 says 29. ENG-08 ships 24, and ENG-06 decides.
 - **Ignore `.cxx/`.** The root `.gitignore` covers `**/build/` but not `.cxx/`, where AGP stages CMake builds inside plugin modules. Add `**/.cxx/` before AND-16's shim build. AI-04 keeps its own staging folder under `build/`.
 - **AND-01.md still has `{{…}}` measurement placeholders** from the Mac's final reruns. The NO-GO verdict and the rules in its §6 do not depend on them.
@@ -34,7 +34,7 @@ The laptop builds the Android half of the editor's native engine inside the `dov
 - **Line endings.** `.gitattributes` keeps LF everywhere and marks fixtures `-text`. Check with `git ls-files --eol scripts/ci/editor/android_unit.sh`, which should print `i/lf w/lf`.
 - **Edit only your ticket's `owns` paths** (§5 below, copied from BUILD_PLAN §6), plus files whose header says `// OWNER: <your ticket>`. Need a change in someone else's file? Report it as a defect against that ticket (BUILD_PLAN §1 rule 3) and tell the owner. Never edit:
   - `docs/v1.1/editor/**`, `spikes/**`
-  - `packages/dovo_editor_engine/{pigeons,lib,example,test_fixtures}/**`, except AND-10's one integration test file
+  - `packages/dovo_render/{pigeons,lib,example,test_fixtures}/**`, except AND-10's one integration test file
   - the root `pubspec.yaml` and `android/app/**`
 - **Never run `pigeon` or `tool/make_fixtures.swift`.** The generated code and fixtures belong to Mac tickets.
 - **No downloads except pub, Gradle and Maven resolution.** Never download speech models or media. Generate test media locally (ffmpeg, or in code) inside your owned test directories. If a build tries to fetch an NDK, CMake, a system image or a GitHub file, stop and ask the owner.
@@ -58,10 +58,10 @@ Statuses: **DONE** means finished and on `origin/editor-wip`. **MAC (pending)** 
 
 Verification keys:
 - **GRADLE**: the example host builds the plugin (`flutter build apk` inside `android_unit.sh`).
-- **JVM**: `:dovo_editor_engine:testDebugUnitTest`.
-- **EMU**: `:dovo_editor_engine:connectedDebugAndroidTest` on the API 35 emulator. Run the ticket's test package first, then the full `android_emulator.sh`.
+- **JVM**: `:dovo_render:testDebugUnitTest`.
+- **EMU**: `:dovo_render:connectedDebugAndroidTest` on the API 35 emulator. Run the ticket's test package first, then the full `android_emulator.sh`.
 - **IT**: an example `integration_test/` run on the emulator.
-- **LINT**: `:dovo_editor_engine:lintDebug`.
+- **LINT**: `:dovo_render:lintDebug`.
 - **NDK**: the whisper native build plus `check_native_libs.sh` on an AAB.
 
 Commands are in §9.
@@ -143,22 +143,22 @@ On-device loading is AI-07's (Mac), not AI-04's.
 ### ENG-08 · Android plugin glue, engine core, Gradle, manifest and native service placeholders (eng08)
 
 ```
-packages/dovo_editor_engine/android/build.gradle.kts
-packages/dovo_editor_engine/android/lint.xml
-packages/dovo_editor_engine/android/src/main/AndroidManifest.xml
-packages/dovo_editor_engine/android/src/main/res/xml/dovo_editor_file_paths.xml
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/DovoEditorEnginePlugin.kt
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/glue/
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/core/EngineContext.kt
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/core/ErrorCodes.kt
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/core/EventHub.kt
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/core/EngineThreads.kt
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/core/Paths.kt
-packages/dovo_editor_engine/android/src/test/kotlin/com/vecvel/dovo/editor/engine/glue/
+packages/dovo_render/android/build.gradle.kts
+packages/dovo_render/android/lint.xml
+packages/dovo_render/android/src/main/AndroidManifest.xml
+packages/dovo_media_engine/android/src/main/res/xml/dovo_editor_file_paths.xml
+packages/dovo_render/android/src/main/kotlin/com/vecvel/dovo/render/DovoRenderPlugin.kt
+packages/dovo_render/android/src/main/kotlin/com/vecvel/dovo/render/glue/
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/core/EngineContext.kt
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/core/ErrorCodes.kt
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/core/EventHub.kt
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/core/EngineThreads.kt
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/core/Paths.kt
+packages/dovo_render/android/src/test/kotlin/com/vecvel/dovo/render/glue/
 ```
 
 **§7 files:**
-- `build.gradle.kts`, `AndroidManifest.xml`, `DovoEditorEnginePlugin.kt`, `glue/` and `lint.xml` all follow the order ENG-01 (placeholder) → **ENG-08** → ENG-06 (Mac), then freeze.
+- `build.gradle.kts`, `AndroidManifest.xml`, `DovoRenderPlugin.kt`, `glue/` and `lint.xml` all follow the order ENG-01 (placeholder) → **ENG-08** → ENG-06 (Mac), then freeze.
 - `pigeon/EngineApi.g.kt` is ENG-01/ENG-06's: use it, never regenerate it.
 - Also creates the placeholders for every Android service file of ARCH §4.4, AND-02..AND-17. That includes `preview/{PausedFrameRenderer,LayerCompositorGl,StructuralDebouncer}` and an AND-16 placeholder in `preview/fallback/`. Each placeholder returns `notSupportedOnDevice` and carries a `// OWNER: AND-xx` header.
 
@@ -186,12 +186,12 @@ packages/dovo_editor_engine/android/src/test/kotlin/com/vecvel/dovo/editor/engin
 ### AND-02 · Android probe, compatibility, device profile, capabilities (and-m2a)
 
 ```
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/media/Probe.kt
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/media/Compatibility.kt
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/core/DeviceProfile.kt
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/core/Capabilities.kt
-packages/dovo_editor_engine/android/src/test/kotlin/com/vecvel/dovo/editor/engine/probe/
-packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/probe/
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/media/Probe.kt
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/media/Compatibility.kt
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/core/DeviceProfile.kt
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/core/Capabilities.kt
+packages/dovo_media_engine/android/src/test/kotlin/com/vecvel/dovo/engine/render/probe/
+packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/probe/
 ```
 
 **§7 files:** none.
@@ -215,10 +215,10 @@ packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/edito
 ### AND-03 · Android thumbnails and disk cache (and-m2a)
 
 ```
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/media/ThumbnailService.kt
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/media/DiskCache.kt
-packages/dovo_editor_engine/android/src/test/kotlin/com/vecvel/dovo/editor/engine/thumbs/
-packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/thumbs/
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/media/ThumbnailService.kt
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/media/DiskCache.kt
+packages/dovo_media_engine/android/src/test/kotlin/com/vecvel/dovo/engine/render/thumbs/
+packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/thumbs/
 ```
 
 **§7 files:** none.
@@ -235,11 +235,11 @@ packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/edito
 ### AND-04 · Android PCM decoder, waveforms, speech audio extraction (and-m2a)
 
 ```
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/media/PcmDecoder.kt
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/media/WaveformService.kt
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/media/SpeechAudioExtractor.kt
-packages/dovo_editor_engine/android/src/test/kotlin/com/vecvel/dovo/editor/engine/audio/
-packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/audio/
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/media/PcmDecoder.kt
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/media/WaveformService.kt
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/media/SpeechAudioExtractor.kt
+packages/dovo_media_engine/android/src/test/kotlin/com/vecvel/dovo/engine/render/audio/
+packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/audio/
 ```
 
 **§7 files:** none.
@@ -257,11 +257,11 @@ packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/edito
 ### AND-05 · Android job registry, proxy job and registry (and-m2a)
 
 ```
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/core/JobRegistry.kt
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/media/ProxyJob.kt
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/media/ProxyRegistry.kt
-packages/dovo_editor_engine/android/src/test/kotlin/com/vecvel/dovo/editor/engine/proxy/
-packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/proxy/
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/core/JobRegistry.kt
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/media/ProxyJob.kt
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/media/ProxyRegistry.kt
+packages/dovo_media_engine/android/src/test/kotlin/com/vecvel/dovo/engine/render/proxy/
+packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/proxy/
 ```
 
 **§7 files:** none.
@@ -276,10 +276,10 @@ packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/edito
 ### AND-06 · Android freeze frame and source-frame cache (and-m2b)
 
 ```
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/media/FreezeFrameJob.kt
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/preview/SourceFrameCache.kt
-packages/dovo_editor_engine/android/src/test/kotlin/com/vecvel/dovo/editor/engine/freeze/
-packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/freeze/
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/media/FreezeFrameJob.kt
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/preview/SourceFrameCache.kt
+packages/dovo_media_engine/android/src/test/kotlin/com/vecvel/dovo/engine/render/freeze/
+packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/freeze/
 ```
 
 **§7 files:** none.
@@ -295,9 +295,9 @@ All of this is emulator-verifiable.
 ### AND-07 · Android reverse rendition job (and-m2b)
 
 ```
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/media/ReverseJob.kt
-packages/dovo_editor_engine/android/src/test/kotlin/com/vecvel/dovo/editor/engine/reverse/
-packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/reverse/
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/media/ReverseJob.kt
+packages/dovo_media_engine/android/src/test/kotlin/com/vecvel/dovo/engine/render/reverse/
+packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/reverse/
 ```
 
 **§7 files:** none.
@@ -316,10 +316,10 @@ All of this is emulator-verifiable.
 ### AND-08 · Android plan reader, ParamSnapshot, composition mapper, gating, speed and gain providers (and-m3-render)
 
 ```
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/plan/
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/composition/
-packages/dovo_editor_engine/android/src/test/kotlin/com/vecvel/dovo/editor/engine/composition/
-packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/composition/
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/plan/
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/composition/
+packages/dovo_media_engine/android/src/test/kotlin/com/vecvel/dovo/engine/render/composition/
+packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/composition/
 ```
 
 **§7 files:** none.
@@ -350,10 +350,10 @@ packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/edito
 ### AND-09 · Android GL effects, shaders, LUT and sprite textures (and-m3-text)
 
 ```
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/effects/
-packages/dovo_editor_engine/android/src/main/assets/dovo_shaders/
-packages/dovo_editor_engine/android/src/test/kotlin/com/vecvel/dovo/editor/engine/effects/
-packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/effects/
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/effects/
+packages/dovo_media_engine/android/src/main/assets/dovo_shaders/
+packages/dovo_media_engine/android/src/test/kotlin/com/vecvel/dovo/engine/render/effects/
+packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/effects/
 ```
 
 **§7 files:** none. Reads API-03's vectors and goldens and API-04's `.vsprite` format.
@@ -369,10 +369,10 @@ packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/edito
 ### AND-17 · Android paused-frame renderer, layer GL compositor and structural debounce (and-m3-paused)
 
 ```
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/preview/PausedFrameRenderer.kt
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/preview/LayerCompositorGl.kt
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/preview/StructuralDebouncer.kt
-packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/paused/
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/preview/PausedFrameRenderer.kt
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/preview/LayerCompositorGl.kt
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/preview/StructuralDebouncer.kt
+packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/paused/
 ```
 
 **§7 files:** none.
@@ -390,13 +390,13 @@ packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/edito
 ### AND-10 · Android preview session (and-m3-preview)
 
 ```
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/preview/PreviewSession.kt
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/preview/PreviewSessionManager.kt
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/preview/SurfaceBridge.kt
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/preview/SeekController.kt
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/preview/QualityGovernor.kt
-packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/preview/
-packages/dovo_editor_engine/example/integration_test/android_preview_test.dart
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/preview/PreviewSession.kt
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/preview/PreviewSessionManager.kt
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/preview/SurfaceBridge.kt
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/preview/SeekController.kt
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/preview/QualityGovernor.kt
+packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/preview/
+packages/dovo_render/example/integration_test/android_preview_test.dart
 ```
 
 **§7 files:** none. The integration test sits inside ENG-09's (Mac) `example/`; touch nothing else there.
@@ -421,8 +421,8 @@ packages/dovo_editor_engine/example/integration_test/android_preview_test.dart
 ### AND-16 · Android contingency preview engine (and-m3-fallback, active)
 
 ```
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/preview/fallback/
-packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/fallback/
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/preview/fallback/
+packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/fallback/
 ```
 
 **§7 files:**
@@ -454,8 +454,8 @@ packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/edito
 ### AND-13 · Android voice recorder (and-m4-services)
 
 ```
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/recording/VoiceRecorder.kt
-packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/recording/
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/recording/VoiceRecorder.kt
+packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/recording/
 ```
 
 **§7 files:** none. `RECORD_AUDIO` is already in ENG-08's manifest.
@@ -471,10 +471,10 @@ packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/edito
 ### AND-14 · Android pickers, URI grants (media access), permissions (and-m4-services)
 
 ```
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/platform/MediaPicker.kt
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/platform/MediaAccess.kt
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/platform/Permissions.kt
-packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/platform/
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/platform/MediaPicker.kt
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/platform/MediaAccess.kt
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/platform/Permissions.kt
+packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/platform/
 ```
 
 **§7 files:** none.
@@ -490,8 +490,8 @@ All of this is emulator-verifiable.
 ### AND-15 · Android external drop target (and-m4-services)
 
 ```
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/platform/DropTarget.kt
-packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/drop/
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/platform/DropTarget.kt
+packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/drop/
 ```
 
 **§7 files:** none.
@@ -505,13 +505,13 @@ packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/edito
 ### AND-11 · Android export (and-m4-export)
 
 ```
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/export/ExportCoordinator.kt
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/export/TransformerExport.kt
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/export/EncoderSettings.kt
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/export/HardwareEncoderSelector.kt
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/export/ActiveExportStore.kt
-packages/dovo_editor_engine/android/src/test/kotlin/com/vecvel/dovo/editor/engine/export/
-packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/export/
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/export/ExportCoordinator.kt
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/export/TransformerExport.kt
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/export/EncoderSettings.kt
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/export/HardwareEncoderSelector.kt
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/export/ActiveExportStore.kt
+packages/dovo_media_engine/android/src/test/kotlin/com/vecvel/dovo/engine/render/export/
+packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/export/
 ```
 
 **§7 files:** none.
@@ -533,13 +533,13 @@ packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/edito
 ### AND-12 · Android export foreground service, notification, background guard, MediaStore, file handoff (and-m5)
 
 ```
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/export/ExportService.kt
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/export/ExportNotification.kt
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/platform/BackgroundGuard.kt
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/platform/MediaStoreSaver.kt
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/platform/FileHandoff.kt
-packages/dovo_editor_engine/android/src/main/res/drawable/dovo_export_notification.xml
-packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/service/
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/export/ExportService.kt
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/export/ExportNotification.kt
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/platform/BackgroundGuard.kt
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/platform/MediaStoreSaver.kt
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/platform/FileHandoff.kt
+packages/dovo_media_engine/android/src/main/res/drawable/dovo_export_notification.xml
+packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/service/
 ```
 
 **§7 files:** none. The `ExportService` and `FileProvider` entries live in ENG-08's frozen manifest. If they are wrong, report a defect; do not edit the manifest.
@@ -556,9 +556,9 @@ packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/edito
 ### AND-18 · Android render-preview renderer and playback swap-in (and-m4-rpreview)
 
 ```
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/preview/render/
-packages/dovo_editor_engine/android/src/test/kotlin/com/vecvel/dovo/editor/engine/render/
-packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/render/
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/preview/render/
+packages/dovo_media_engine/android/src/test/kotlin/com/vecvel/dovo/engine/render/render/
+packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/render/
 ```
 
 **§7 files:** none. It is called through `JobKindMsg.renderPreview`, `PreviewHostApi.setRenderedRanges` and the power signal (`powerState`), which the Mac's INT-06 ([INTEGRATION]) adds to the frozen Pigeon surface and glue (ARCH D-45, §12.6); AND-18 depends on INT-06 and starts only after it is merged. INT-06 leaves `notSupportedOnDevice` placeholders headed `// OWNER: AND-18` in `preview/render/` (the render-preview job service, the rendered-range handler and the power signal); replace them, keeping their names and signatures. Never edit Pigeon or glue files; a signature mismatch is a defect report against INT-06. Never edit AND-16's, AND-10's or AND-11's files: plug into AND-16's `RenderedRangeHook`.
@@ -579,9 +579,9 @@ packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/edito
 ### AND-19 · Android multi-pass export precompose (and-m4-precomp)
 
 ```
-packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/export/precompose/
-packages/dovo_editor_engine/android/src/test/kotlin/com/vecvel/dovo/editor/engine/precompose/
-packages/dovo_editor_engine/android/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/precompose/
+packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/export/precompose/
+packages/dovo_media_engine/android/src/test/kotlin/com/vecvel/dovo/engine/render/precompose/
+packages/dovo_media_engine/android/src/androidTest/kotlin/com/vecvel/dovo/engine/render/precompose/
 ```
 
 **§7 files:** none. Plug into AND-11's `MultiPassExport` hook; never edit AND-11's files (a missing hook is a FIX-AND-11 request).
@@ -615,16 +615,16 @@ Nothing else can start until ENG-06. Do not start AND tickets against the unfroz
 
 | Path | Who edits, in order | Rule for Windows |
 |---|---|---|
-| `packages/dovo_editor_engine/android/build.gradle.kts`, `android/lint.xml` | ENG-01 → **ENG-08 (Windows)** → ENG-06 (Mac), then frozen | Edit only in ENG-08. After that, every dependency, NDK, CMake or test-dependency need goes to the owner as a request for the Mac. |
-| `android/src/main/AndroidManifest.xml`, `.../engine/DovoEditorEnginePlugin.kt`, `.../engine/glue/` | ENG-01 → **ENG-08** → ENG-06 (glue amendments), then frozen → INT-06 (Mac, [INTEGRATION]: `renderPreview` job kind, `setRenderedRanges`, `powerState`) | Edit only in ENG-08. Service tickets implement the classes the glue already calls. A signature mismatch is a defect report, not an edit. |
-| `pigeons/`, `lib/src/pigeon/`, `lib/src/mobile_editor_engine.dart`, `android/.../engine/pigeon/` | ENG-01 → ENG-06 (Mac only) | Read-only. Never regenerate. |
+| `packages/dovo_render/android/build.gradle.kts`, `android/lint.xml` | ENG-01 → **ENG-08 (Windows)** → ENG-06 (Mac), then frozen | Edit only in ENG-08. After that, every dependency, NDK, CMake or test-dependency need goes to the owner as a request for the Mac. |
+| `android/src/main/AndroidManifest.xml`, `.../engine/DovoRenderPlugin.kt`, `.../engine/glue/` | ENG-01 → **ENG-08** → ENG-06 (glue amendments), then frozen → INT-06 (Mac, [INTEGRATION]: `renderPreview` job kind, `setRenderedRanges`, `powerState`) | Edit only in ENG-08. Service tickets implement the classes the glue already calls. A signature mismatch is a defect report, not an edit. |
+| `pigeons/`, `lib/src/pigeon/`, `lib/src/mobile_render_engine.dart`, `android/.../engine/pigeon/` | ENG-01 → ENG-06 (Mac only) | Read-only. Never regenerate. |
 | `ENG-08` placeholders (`// OWNER: AND-xx`) | ENG-08 creates them → ENG-06 may update them with Pigeon amendments → the AND ticket replaces them | Merge `origin/editor-wip` after ENG-06 before starting any AND ticket. |
 | `packages/dovo_editor_core/test/fixtures/vectors/frame_grid.json` | CORE-02 → ENG-06 (`androidSeekMsRounding` only) | Read-only (AND-08 and AND-10 read it). |
 | `docs/v1.1/editor/ARCHITECTURE.md` | INT-01 → ENG-06 → INT-05 (Mac) | Read-only. Put V-item answers in the commit body; the Mac records them. |
 | `packages/dovo_whisper/android/build.gradle.kts`, `.../src/main/AndroidManifest.xml` | AI-02 skeleton → AI-06 lines (Mac, done) → **AI-04** | Keep AI-06's `junit` and `ACCESS_NETWORK_STATE` lines (both are on `origin/editor-wip`). |
 | `packages/dovo_whisper/src/CMakeLists.txt` | AI-03 (Mac) | Read-only. AI-04 works through `src/cmake/android.cmake`. |
-| `packages/dovo_editor_engine/example/**`, `scripts/ci/editor/{android_unit,android_emulator}.sh` | ENG-09 (Mac) | Read-only. The one exception is AND-10's `example/integration_test/android_preview_test.dart`. |
-| `packages/dovo_editor_engine/test_fixtures/media/` | ENG-05 (Mac; generated with Swift and AVFoundation) | Read-only. Windows can't regenerate it. Ask the Mac for new shared fixtures, or generate ticket-local ones inside owned test directories. |
+| `packages/dovo_render/example/**`, `scripts/ci/editor/{android_unit,android_emulator}.sh` | ENG-09 (Mac) | Read-only. The one exception is AND-10's `example/integration_test/android_preview_test.dart`. |
+| `packages/dovo_render/test_fixtures/media/` | ENG-05 (Mac; generated with Swift and AVFoundation) | Read-only. Windows can't regenerate it. Ask the Mac for new shared fixtures, or generate ticket-local ones inside owned test directories. |
 | `android/src/main/cpp/` (AND-16's JNI shim) | AND-16 (assigned 2026-10-15) | AND-16 creates `CMakeLists.txt` and the shim source here. |
 | `spikes/android_engine/`, `docs/v1.1/editor/spikes/AND-01.md` | AND-01 (Mac, final reruns) | Read-only reference. |
 | Root `pubspec.yaml`, `lib/`, `android/app/**` | INT-02, INT-04, INT-05, CORE-28 (Mac) | Never commit. A local verification edit (owner item 5) must be reverted with `git restore`. |
@@ -638,7 +638,7 @@ Nothing else can start until ENG-06. Do not start AND tickets against the unfroz
    - the ticket's androidTest package on the API 35 emulator (plus API 29 or 34 where listed);
    - then the full `scripts/ci/editor/android_unit.sh` and `scripts/ci/editor/android_emulator.sh` (no regressions);
    - `lintDebug` clean;
-   - `bash scripts/ci/editor/flutter_packages.sh dovo_editor_engine` (or `dovo_whisper` for AI-04).
+   - `bash scripts/ci/editor/flutter_packages.sh dovo_render` (or `dovo_whisper` for AI-04).
 3. **Ownership.** Stage owned paths explicitly; never `git add -A`. After committing, `git show --name-only --format= HEAD` lists only paths from the ticket's owns in §5, or files whose header names the ticket. `git status --porcelain` shows no leftover edits to files you don't own.
 4. **Content.**
    - Media3 opt-in on every Media3 file.
@@ -662,7 +662,7 @@ export PATH="$ANDROID_HOME/platform-tools:$PATH"
 # Gate checks (read-only)
 git fetch origin
 git cat-file -e origin/editor-wip:packages/dovo_whisper/src/dv_whisper.cpp && echo "AI-03 present (AI-04 can start)"
-git cat-file -e origin/editor-wip:packages/dovo_editor_engine/example/android/dovo_test_harness.gradle && echo "ENG-09 present (ENG-08 can start)"
+git cat-file -e origin/editor-wip:packages/dovo_render/example/android/dovo_test_harness.gradle && echo "ENG-09 present (ENG-08 can start)"
 git show origin/editor-wip:packages/dovo_editor_core/test/fixtures/vectors/frame_grid.json | grep androidSeekMsRounding
 #   null before ENG-06, "floor" after. Also wait for the owner's word.
 #   ENG-02, ENG-03, ENG-04, INT-06: the owner's word.
@@ -673,15 +673,15 @@ git switch editor-android && git merge --no-edit origin/editor-wip
 # Plugin tests (from the repo root)
 DOVO_ANDROID_APK_MODE=debug bash scripts/ci/editor/android_unit.sh   # APK build + all JVM tests
 bash scripts/ci/editor/android_emulator.sh                            # all instrumented tests + engine smoke test
-cd packages/dovo_editor_engine/example/android
-./gradlew :dovo_editor_engine:testDebugUnitTest --tests 'com.vecvel.dovo.editor.engine.thumbs.*'
-./gradlew :dovo_editor_engine:connectedDebugAndroidTest \
-  -Pandroid.testInstrumentationRunnerArguments.package=com.vecvel.dovo.editor.engine.thumbs
-./gradlew :dovo_editor_engine:lintDebug
+cd packages/dovo_render/example/android
+./gradlew :dovo_render:testDebugUnitTest --tests 'com.vecvel.dovo.engine.render.thumbs.*'
+./gradlew :dovo_render:connectedDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.package=com.vecvel.dovo.engine.render.thumbs
+./gradlew :dovo_render:lintDebug
 cd -
 
 # AND-10 integration test (serial from `adb devices`)
-cd packages/dovo_editor_engine/example && flutter test integration_test/android_preview_test.dart -d emulator-5554
+cd packages/dovo_render/example && flutter test integration_test/android_preview_test.dart -d emulator-5554
 
 # API 29 / API 34 / tablet runs (AND-02, AND-12, AND-15): one emulator at a time, under the workflow's lock
 emulator -list-avds              # Pixel_9_Pro_XL_API_35, Pixel_API_29, Pixel_API_34, Pixel_Tablet_API_35
@@ -716,4 +716,4 @@ Test packages per ticket:
 | AND-18 | `render` |
 | AND-19 | `precompose` |
 
-Each package is under `com.vecvel.dovo.editor.engine`.
+Each package is under `com.vecvel.dovo.render`.

@@ -564,7 +564,7 @@ app root (lib/: main.dart, app.dart, router/)
  │    ├─ **dovo_ai_studio** (Dart, no widgets) ──► dovo_ai_providers, dovo_editor_core, dovo_transcription
  │    ├─ **dovo_ai_providers** (pure Dart + dart:io) ──► meta, collection, crypto only
  │    └─ dovo_ui_kit, dovo_data, dovo_platform, dovo_domain, dovo_features (chrome/orientation/storage only)
- ├─ dovo_editor_engine (font pick kind)
+ ├─ dovo_render (font pick kind)
  ├─ dovo_whisper
  ├─ **dovo_secure_keys** (Flutter plugin iOS+Android, Pigeon) ──► no dovo_* package
  │
@@ -1608,12 +1608,12 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
 - **Owns:**
   - `packages/dovo_render/lib/src/platform_services.dart` (extends API-01: `MediaPickKind.font`)
   - `packages/dovo_render/lib/src/fake/fake_editor_engine.dart` (extends API-01)
-  - `packages/dovo_editor_engine/pigeons/engine_api.dart` and the generated files (extends ENG-01/ENG-06)
-  - `packages/dovo_editor_engine/lib/src/mobile_platform_services.dart` (extends ENG-03)
-  - `packages/dovo_editor_engine/ios/Classes/Platform/MediaPicker.swift` (extends IOS-15)
-  - `packages/dovo_editor_engine/android/src/main/kotlin/com/vecvel/dovo/editor/engine/platform/MediaPicker.kt` (extends AND-14)
-  - `packages/dovo_editor_engine/example/ios/RunnerTests/FontPick/`
-  - `packages/dovo_editor_engine/android/src/test/kotlin/com/vecvel/dovo/editor/engine/fontpick/`
+  - `packages/dovo_render/pigeons/engine_api.dart` and the generated files (extends ENG-01/ENG-06)
+  - `packages/dovo_render/lib/src/bridge/mobile_platform_services.dart` (extends ENG-03)
+  - `packages/dovo_media_engine/apple/Render/Platform/MediaPicker.swift` (extends IOS-15)
+  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/platform/MediaPicker.kt` (extends AND-14)
+  - `packages/dovo_render/example/ios/RunnerTests/FontPick/`
+  - `packages/dovo_media_engine/android/src/test/kotlin/com/vecvel/dovo/engine/render/fontpick/`
 - **Spec:**
   - A new enum value through the frozen Pigeon surface: a lead-approved [INTEGRATION] change per BP §2.
   - **iOS:** `UIDocumentPickerViewController` with `public.truetype-ttf-font`, `public.opentype-font`, `public.font` [VERIFY UTType ids], copy into `work/picks/` as for LUTs.
@@ -2009,7 +2009,7 @@ These v1 files are edited by 1.2.0 tickets. Each row is edited by exactly one 1.
 | `dovo_video/lib/src/core/store/file_project_repository.dart` | CORE-25 | AIS-23 |
 | `dovo_render/lib/src/render_prep/` | API-04 | AIS-13 |
 | `dovo_render/lib/src/{platform_services,fake/fake_editor_engine}.dart` | API-01 | AIS-24 |
-| `dovo_editor_engine/pigeons/`, generated Pigeon files, `lib/src/mobile_platform_services.dart`, `ios/.../MediaPicker.swift`, `android/.../MediaPicker.kt` | ENG-01/ENG-06, ENG-03, IOS-15, AND-14 | AIS-24 ([INTEGRATION]) |
+| `dovo_render/pigeons/`, generated Pigeon files, `lib/src/mobile_platform_services.dart`, `ios/.../MediaPicker.swift`, `android/.../MediaPicker.kt` | ENG-01/ENG-06, ENG-03, IOS-15, AND-14 | AIS-24 ([INTEGRATION]) |
 | `dovo_transcription/lib/src/segmentation/`, `pipeline/pipeline.dart` | AI-11, AI-13 | AIS-15 |
 | `dovo_editor/pubspec.yaml`, `contracts/*`, `wiring/action_bindings.dart`, `app/{editor_providers,editor_availability}.dart` | UX-01 | AIS-01 |
 | `dovo_video/lib/src/editor/preview/{text_overlay_layer,text_overlay_painter}.dart` | UX-19 | AIS-16 |

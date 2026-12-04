@@ -383,8 +383,8 @@ dovo/
 │   ├── dovo_features/            Player, library, queue and settings screens
 │   ├── dovo_documents/           Document viewers, PDF tools and the PDFKit / PdfRenderer plugin
 │   ├── dovo_video/               Video editor: projects, timeline, preview, panels, export, captions; pure Dart core
-│   ├── dovo_render/              Render contract: engine interface, fake engine, reference renderer, fonts
-│   ├── dovo_editor_engine/       Native engines: Swift + Metal (iOS), Kotlin + Media3 (Android)
+│   ├── dovo_render/              Render API: engine contract, fake engine, reference renderer, fonts, native bridge
+│   ├── dovo_media_engine/        Media engine: Rust core, Swift + Metal (iOS) and Kotlin + Media3 (Android) layers
 │   ├── dovo_library/             Files & Media Home: library, native bridges, link downloads, search
 │   └── dovo_ai/                  AI layer: providers, AI Studio, captions, on-device speech, faces
 ├── docs/

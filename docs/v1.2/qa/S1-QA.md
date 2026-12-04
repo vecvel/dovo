@@ -389,7 +389,7 @@ false (S1 adds none). `WhisperCore.xcframework` was present (vendored build, not
 |---|---|
 | `Runner.app` on disk | 61.5 MB (62 956 KB) |
 | `Payload/Runner.app` zipped (`zip -9`, an unsigned stand-in for the IPA) | 24.2 MB (24 237 779 B) |
-| Largest frameworks | App 21.8 MB, Flutter 9.8 MB, Harfbuzz 6.4 MB, dovo_editor_engine 5.0 MB, dovo_whisper 3.5 MB, Avcodec 3.4 MB |
+| Largest frameworks | App 21.8 MB, Flutter 9.8 MB, Harfbuzz 6.4 MB, dovo_render 5.0 MB, dovo_whisper 3.5 MB, Avcodec 3.4 MB |
 
 **No 1.1.0 release build is recorded** (the 1.1 checklist leaves "IPA growth" open and compares App
 Store Connect file-size reports, which only exist after an upload). The only older IPA on this Mac is a

@@ -6,5 +6,5 @@ import 'package:dovo_data/files.dart' show MediaRewrapPort;
 import 'package:dovo_platform/dovo_platform.dart' show DovoLibraryFrame;
 import 'package:dovo_ai/transcription.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
-// import 'package:dovo_editor_engine/dovo_editor_engine.dart';
+// import 'package:dovo_render/bridge.dart';
 const doc = "import 'package:go_router/go_router.dart';";

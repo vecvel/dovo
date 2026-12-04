@@ -17,7 +17,7 @@ Until then it stays off by default (D-31). Every device and Android item below i
 
 | Path | What it is |
 |---|---|
-| `integration_test/editor_ai/ai_captions_test.dart` | The QA-07 suite. It uses QA-00's harness (`integration_test/editor/support`): the real `MobileEditorEngine`, the real `TranscriptionServiceImpl` over dovo_whisper, and the real model store. Models are staged with `installFromFile`, so nothing is downloaded unless a download phase is asked for. |
+| `integration_test/editor_ai/ai_captions_test.dart` | The QA-07 suite. It uses QA-00's harness (`integration_test/editor/support`): the real `MobileRenderEngine`, the real `TranscriptionServiceImpl` over dovo_whisper, and the real model store. Models are staged with `installFromFile`, so nothing is downloaded unless a download phase is asked for. |
 | `integration_test/editor/tool/e2e_host.sh` (QA-00) | Host driver: staging, `--dart-define`s, the file handshake (background, kill, screenshots) and evidence. |
 | `integration_test/editor_ai/ai_benchmark_test.dart` (QA-06) | The device benchmark that fills ai-eval.md §5. It is run on the same devices as §5 below. |
 

@@ -110,13 +110,6 @@ packages:
       relative: true
     source: path
     version: "1.2.0"
-  dovo_editor_engine:
-    dependency: "direct main"
-    description:
-      path: "packages/dovo_editor_engine"
-      relative: true
-    source: path
-    version: "1.1.0"
   dovo_features:
     dependency: "direct main"
     description:

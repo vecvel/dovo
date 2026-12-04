@@ -109,7 +109,7 @@ and Android" (the editor is hidden on desktop):
 | Store item | S5 delta |
 |---|---|
 | App Store App Privacy | Unchanged: "Data Not Collected". Imported fonts and presets stay on the device, never sent |
-| Privacy manifests | Unchanged. The font pick (AIS-24) copies through the existing `MediaPicker` (`attributesOfItem` for the size); `dovo_editor_engine`'s manifest already declares FileTimestamp, DiskSpace and SystemBootTime |
+| Privacy manifests | Unchanged. The font pick (AIS-24) copies through the existing `MediaPicker` (`attributesOfItem` for the size); `dovo_render`'s manifest already declares FileTimestamp, DiskSpace and SystemBootTime |
 | App Store review note | None needed (no new permission, account or network use). Optional line: "Users can import their own .ttf/.otf fonts for captions; they are stored on the device only." |
 | Export compliance | Unchanged |
 | Google Play Data safety | Unchanged: no data collected or shared |
@@ -198,7 +198,7 @@ findings are low (FIX-S5Q-2 test infrastructure, O-S5Q-1 / O-S5Q-2 product quest
 | `dovo_editor_core`: cue text ops, layout v2, rich cue validation, rich compile, rich codec, preset and font stores, rich commands, sfnt, emoji, s1→s2 migration, speech snap, AI cue commands, rich model | `flutter analyze --fatal-infos`; `flutter test -j 2` on those 14 directories | clean | **682 pass** |
 | `dovo_transcription`: word timings (AIS-15) | `flutter test -j 2 test/segmentation/words test/pipeline/words` | clean | **57 pass** |
 | `dovo_render`: rich render prep, API contract | `flutter test -j 2 test/render_prep/rich test/contract` | clean | **152 pass, 1 fail → FIX-S5Q-1 → 153 pass** |
-| `dovo_editor_engine`: services (AIS-24's font pick kind) | `flutter test -j 1 test/services` | — | **85 pass** |
+| `dovo_render`: services (AIS-24's font pick kind) | `flutter test -j 1 test/services` | — | **85 pass** |
 | Root S5 wiring and legal: `test/v12/wiring/s5_wiring_test.dart`, `test/v12/legal/s5_rich_subtitles_text_test.dart` | `flutter test -j 1`, plain and with `DOVO_EDITOR`, `DOVO_AUTO_CAPTIONS`, `DOVO_FILES_HOME` | — | **23 pass; 23 pass** |
 | HOM-15 preservation suite | `scripts/ci/v12/home_preservation.sh -j 1` (flag off and on inside) | — | **403 pass** |
 | S5-Q matrix `packages/dovo_video/test/s5_qa/s5_a11y_matrix_test.dart` (§5) | `flutter test -j 1 test/s5_qa` | clean | **45 pass** |
@@ -207,7 +207,7 @@ findings are low (FIX-S5Q-2 test infrastructure, O-S5Q-1 / O-S5Q-2 product quest
 
 Not re-run (lean QA): the v1.1 suites, the other `test/v12` directories, the goldens of the S5 tickets
 outside the directories above, the native XCTests (S5 adds no native code beyond AIS-24's pick kind,
-covered by `dovo_editor_engine/test/services`).
+covered by `dovo_render/test/bridge/services`).
 
 ### 2. S5 E2E on the iOS Simulator (iPhone 17 Pro, iOS 26.5)
 
@@ -215,7 +215,7 @@ covered by `dovo_editor_engine/test/services`).
 `lib/main.dart` does through the QA-00 suite's support (`integration_test/editor/support`: real
 router, `editorAppOverrides` → `EditorBootstrap.richSubtitleOverrides` with the real
 `FileFontLibraryStore` and `FilePresetStore` over the app's own roots, the production
-`MobileEditorEngine`, the real Whisper pipeline). Only the system pickers and the export handoff go
+`MobileRenderEngine`, the real Whisper pipeline). Only the system pickers and the export handoff go
 through the suite's seams. Inputs are local: the ENG-05 media (`frame_counter_1080p30.mp4`,
 `speech_10s.m4a`), the tiny model and the VAD staged from `~/dovo-models` through
 `ModelStore.installFromFile` (no download), the SRT/VTT v2 fixtures and the OFL `BebasNeue-Regular.ttf`
@@ -295,7 +295,7 @@ VoiceOver on the S5 screens: deferred: no device available.
 
 - S5 adds **no host** (on-device only; ARCH v1.2 §9.1 unchanged; the CJK pack host N-5 unused).
   Static scan of the 103 files owned or extended by AIS-02…AIS-27 (`dovo_editor_core`,
-  `dovo_editor`, `dovo_transcription`, `dovo_editor_engine`, `dovo_render`,
+  `dovo_editor`, `dovo_transcription`, `dovo_render`,
   `lib/`) for `HttpClient`, `package:http`, sockets, `URLSession`, `NSURLConnection`, `Uri.http(s)` and
   URLs outside comments: **none**. (`dovo_render/tool/fetch_fonts.dart` is AIS-22's
   build-time fetch of the Noto files from the official upstream, not shipped.)
@@ -369,7 +369,7 @@ The S5 flag set of §Wiring "Flag set of the S5 build" (the S4 set: S5 adds no d
 | Info.plist (archived `Runner.app`) | `1.0.0` / `1`, `MinimumOSVersion 15.0`, `com.vecvel.dovo`; `NSPhotoLibraryUsageDescription`, `NSPhotoLibraryAddUsageDescription` the S2 texts; `LSSupportsOpeningDocumentsInPlace true`, `UIFileSharingEnabled true`. S5 adds no key (no permission: fonts come through the document picker) |
 | Document types | all five as S3/S4: Video Media **Owner**; Image, PDF Document, Office Document, Text Document **Alternate** |
 | Share Extension | `PlugIns/DovoShare.appex` (172 KB): `com.vecvel.dovo.share`, `1.0.0` / `1`, min 15.0, `com.apple.share-services` |
-| Privacy manifests | unchanged from S4: app and appex (FileTimestamp `C617.1`, DiskSpace `E174.1`, no tracking), `dovo_pdf_privacy` (FileTimestamp `C617.1`, DiskSpace `E174.1`), `dovo_editor_engine` (FileTimestamp, DiskSpace, SystemBootTime: covers AIS-24's font pick, §Wiring "Store-answer deltas"), `dovo_library_native`, `dovo_whisper`, Flutter, file_selector, shared_preferences, wakelock_plus, package_info_plus; 11 manifests, no collected data |
+| Privacy manifests | unchanged from S4: app and appex (FileTimestamp `C617.1`, DiskSpace `E174.1`, no tracking), `dovo_pdf_privacy` (FileTimestamp `C617.1`, DiskSpace `E174.1`), `dovo_render` (FileTimestamp, DiskSpace, SystemBootTime: covers AIS-24's font pick, §Wiring "Store-answer deltas"), `dovo_library_native`, `dovo_whisper`, Flutter, file_selector, shared_preferences, wakelock_plus, package_info_plus; 11 manifests, no collected data |
 | `check_ios_min_os.sh --min 15.0` on the archived `Runner.app` | **OK**: 30 binaries (S4 30), 1608 strongly bound symbols probed (S4 1608), weak allowlist BackgroundTasks; the weak-linked list as S4 (incl. Flutter 3.50's `_Translation_SwiftUI`) |
 | `nm -um` `NEWLAPACK` on `Runner`, `Frameworks/*` and the appex | none |
 | Bundled Noto set (AIS-22) | in `App.framework/flutter_assets/packages/dovo_render/noto/`: 13 families, 26 `.ttf` (2 630 256 B) + 13 `OFL.txt`, 2 687 118 B in all, byte-identical to the S4 candidate's |

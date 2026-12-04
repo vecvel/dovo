@@ -13,7 +13,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dovo_data/data.dart';
 import 'package:dovo_video/editor.dart';
-import 'package:dovo_editor_engine/dovo_editor_engine.dart';
+import 'package:dovo_render/bridge.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_render/dovo_render.dart'
     show EditorEngine, EngineSignal, MemoryWarningSignal, ThermalSignal;
@@ -117,7 +117,7 @@ Future<List<Override>> _editorOverrides() async {
   if (EditorAvailability.platform is! EditorSupported) return EditorBootstrap.unavailable();
   try {
     final roots = await EditorBootstrap.defaultRoots();
-    final editorEngine = MobileEditorEngine(config: EditorBootstrap.engineConfigOf(roots));
+    final editorEngine = MobileRenderEngine(config: EditorBootstrap.engineConfigOf(roots));
     final runtime = await EditorBootstrap.createRuntime(engine: editorEngine, roots: roots, prefs: await EditorPrefs.load());
     final captions = EditorAppWiring.autoCaptionsEnabled ? createAutoCaptions(engine: editorEngine, supportDirectory: roots.support) : null;
     if (captions != null) unawaited(captions.service.initialize());
