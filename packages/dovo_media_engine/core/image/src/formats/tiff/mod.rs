@@ -678,6 +678,7 @@ pub fn read_bands(data: &[u8], limits: &Limits, band_rows: usize, mut f: impl Fn
     let page = &info.pages[main_page(&info)];
     let format = page.format?;
     let (w, h) = (page.width as usize, page.height as usize);
+    check_size(limits, w, h, format)?;
     let band_rows = band_rows.clamp(1, h);
     let mut band = Picture::new(w, band_rows, format, limits)?;
     let (mut y0, mut filled) = (0, 0);

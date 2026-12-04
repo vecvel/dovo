@@ -227,4 +227,6 @@ fn damaged_files() {
     // Limits are checked before anything is allocated.
     let small = Limits { max_pixels: 1000, ..Limits::DEFAULT };
     assert!(matches!(read(&good, &small), Err(Error::TooLarge(_))));
+    // In bands too, though a band would fit: a header can't ask for billions of rows.
+    assert!(matches!(read_bands(&good, &small, 1, |_| Flow::Continue), Err(Error::TooLarge(_))));
 }
