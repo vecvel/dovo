@@ -148,6 +148,8 @@ pub struct Vp8Decoder {
 
     pool: VpxPicturePool<u8>,
     references: [Option<Arc<VpxPicture<u8>>>; 4],
+    /// The last frame read past the end of a partition it decoded from.
+    ran_out: bool,
 }
 
 impl Vp8Decoder {
@@ -211,6 +213,7 @@ impl Vp8Decoder {
             filter_params: [Vp8EdgeParams::default(); 64],
             pool: VpxPicturePool::new(48),
             references: [None, None, None, None],
+            ran_out: false,
         })
     }
 
@@ -219,6 +222,7 @@ impl Vp8Decoder {
     /// deltas, probabilities); the picture size and references only change once the frame's
     /// partitions are known to be there.
     fn decode_frame(&mut self, data: &[u8]) -> Result<Option<Arc<VpxPicture<u8>>>, ()> {
+        self.ran_out = false;
         let result = self.decode_frame_parts(data);
         if result.is_err() {
             self.have_key_frame = false;
@@ -294,7 +298,7 @@ impl Vp8Decoder {
         picture.bit_depth = 8;
         Self::prepare_intra_borders(&picture);
 
-        self.decode_macroblocks(&picture, bool, partitions, partition_count);
+        self.ran_out = self.decode_macroblocks(&picture, bool, partitions, partition_count);
         picture.extend_edges(self.mb_cols * 16, self.mb_rows * 16);
 
         if !self.refresh_entropy {
@@ -338,13 +342,16 @@ impl Vp8Decoder {
         self.pool.clear();
     }
 
+    /// Decodes the frame's macroblocks; returns whether the first partition or a token partition
+    /// a macroblock row decoded from ran out of data, or the last partition is empty.
     fn decode_macroblocks<'a, 'b>(
         &'b mut self,
         picture: &'b VpxPicture<u8>,
         modes_reader: BoolDecoder<'a>,
         mut partitions: [BoolDecoder<'a>; 8],
         partition_count: usize,
-    ) {
+    ) -> bool {
+        let last_empty = partitions[partition_count - 1].is_empty();
         self.above_tokens.fill(0);
         let filter = self.filter_level > 0;
         if filter {
@@ -447,7 +454,15 @@ impl Vp8Decoder {
         let filtered = 2 * rows;
         let per_row = if filter { 3 } else { 2 };
         let jobs = rows * per_row + if filter { 1 } else { 0 };
-        let threads = if rows <= 4 { 1 } else { cores() };
+        // Rows of one token partition decode one after another, so a frame keeps about one
+        // thread per partition busy, plus one for modes and filtering; more only wait (a
+        // 48-megapixel single-partition frame on 8 cores: 2 threads 3% faster than 1, 3 threads
+        // 24% slower).
+        let threads = if rows <= 4 {
+            1
+        } else {
+            cores().min(partition_count + 1)
+        };
 
         pipeline(jobs, threads, |job, _| {
             let r = job / per_row;
@@ -473,6 +488,19 @@ impl Vp8Decoder {
                 }
             }
         });
+        let modes_ran_out = unsafe { mode_ctx.get_mut() }.0.ran_out();
+        last_empty
+            || modes_ran_out
+            || partitions[..partition_count.min(rows)]
+                .iter()
+                .any(BoolDecoder::ran_out)
+    }
+
+    /// Whether the last frame decoded needed data past the end of a partition it read (or its
+    /// last partition is empty). Such a frame decodes with zeros in place of the missing bits;
+    /// a still-picture reader treats it as damaged, as the format's reference decoder does.
+    pub fn ran_out(&self) -> bool {
+        self.ran_out
     }
 
     // MARK: Header parts
