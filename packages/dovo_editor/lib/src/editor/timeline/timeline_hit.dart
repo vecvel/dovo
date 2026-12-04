@@ -18,6 +18,7 @@ import 'dart:ui' show Offset, Rect;
 import 'package:flutter/foundation.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show TrimEdge;
+import 'package:dovo_render/plan.dart';
 
 import 'ruler.dart' show RulerPainter;
 import 'timeline_metrics.dart';

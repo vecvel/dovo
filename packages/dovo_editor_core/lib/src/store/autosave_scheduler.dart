@@ -12,7 +12,7 @@ import 'dart:async';
 
 import 'package:meta/meta.dart';
 
-import 'store_fs.dart';
+import 'package:dovo_data/files.dart';
 
 /// Creates a one-shot timer (default: `Timer.new`).
 typedef StoreTimerFactory = Timer Function(Duration duration, void Function() callback);

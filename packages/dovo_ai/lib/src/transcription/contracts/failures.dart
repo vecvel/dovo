@@ -2,7 +2,7 @@
 // `captions_strings.dart`. Messages never contain transcript text or paths.
 
 import 'package:meta/meta.dart';
-import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../catalog/speech_model_catalog.dart';
 

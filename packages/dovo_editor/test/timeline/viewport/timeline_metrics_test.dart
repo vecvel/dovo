@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/editor/layout/editor_layout.dart' show EditorLayoutKind;
 import 'package:dovo_editor/src/editor/timeline/timeline_metrics.dart';
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 void main() {
   test('ruler height is max(24, 8 + 11·s·1.2), whole pixels', () {

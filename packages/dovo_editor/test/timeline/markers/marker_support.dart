@@ -18,6 +18,7 @@ import 'package:dovo_editor/src/editor/state/editor_state.dart';
 import 'package:dovo_editor/src/editor/wiring/action_bindings.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../support/support.dart';
 import '../../transport/transport_rig.dart';

@@ -8,6 +8,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/app/editor_messages.dart';
 import 'package:dovo_editor/src/app/editor_providers.dart';
 import 'package:dovo_editor/src/editor/contracts/contracts.dart';
@@ -16,13 +17,15 @@ import 'package:dovo_editor/src/editor/state/editor_controller.dart';
 import 'package:dovo_editor/src/editor/state/editor_session.dart';
 import 'package:dovo_editor/src/editor/state/editor_state.dart';
 import 'package:dovo_editor/src/editor/state/plan_compiler_port.dart';
+import 'package:dovo_editor/src/editor/state/plan_sync.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' hide MediaUnavailable;
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_core/testing.dart';
 import 'package:dovo_editor_core/eval.dart' show ProjectOpenWarning;
-import 'package:dovo_editor_engine_api/testing.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' hide MediaAccessFailure;
+import 'package:dovo_render/plan.dart';
+import 'package:dovo_render/dovo_render.dart' hide MediaAccessFailure;
+import 'package:dovo_render/testing.dart';
 
 import '../support/support.dart';
 import 'state_support.dart';

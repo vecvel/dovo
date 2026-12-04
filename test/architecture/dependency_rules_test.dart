@@ -255,9 +255,8 @@ flutter:
 const editorPackages = <String>{
   'dovo_editor',
   'dovo_editor_core',
-  'dovo_editor_engine_api',
+  'dovo_render',
   'dovo_editor_engine',
-  'dovo_editor_fonts',
   'dovo_transcription',
   'dovo_whisper',
 };
@@ -311,8 +310,10 @@ const fixtureExpectations = <String, Set<String>>{
   'r2_core_dart_io_outside_store': {'2'},
   'r2_core_imports_dart_ui_and_third_party': {'2'},
   'r2_core_imports_history_internals': {'2'},
-  'r3_engine_api_extra_dependency': {'3'},
-  'r3_engine_api_imports_plugin': {'3'},
+  'r2_core_imports_render_contract': {'2'},
+  'r3_render_extra_dependency': {'3'},
+  'r3_render_depends_on_core_and_plugin': {'3'},
+  'r3_render_platform_channel': {'3'},
   'r4_engine_depends_on_editor': {'4'},
   'r4_engine_imports_transcription': {'4'},
   'r5_whisper_imports_dovo': {'5'},
@@ -355,8 +356,11 @@ const fixtureViolationCounts = <String, int>{
   'r2_core_dart_io_outside_store': 1,
   'r2_core_imports_dart_ui_and_third_party': 2,
   'r2_core_imports_history_internals': 2,
+  'r2_core_imports_render_contract': 1,
+  'r3_render_extra_dependency': 3,
+  'r3_render_platform_channel': 4,
   'm_features_material_chrome': 5,
-  'rA_ai_depends_on_engine_editor_and_keys': 4,
+  'rA_ai_depends_on_engine_editor_and_keys': 5,
   'rB_data_depends_on_ui_and_impure_folders': 6,
   'rB_history_folder_imports_flutter_and_data': 3,
   'r9_providers_imports_flutter_and_dovo': 3,
@@ -372,7 +376,7 @@ const fixtureViolationCounts = <String, int>{
   'rD_features_imports_downloads': 2,
   'rD_downloads_logs_link': 2,
   'rL_library_depends_on_network_and_ui': 3,
-  'rH_photo_depends_on_features_and_ai': 4,
+  'rH_photo_depends_on_features_and_ai': 6,
   'rX_media_packages_use_each_other': 4,
 };
 
@@ -439,11 +443,11 @@ final dependencyRules = <DependencyRule>[
   DependencyRule(
     '2',
     'dovo_editor_core',
-    "dovo_editor_core is pure Dart (meta, collection, crypto, path, characters, dovo_data's history barrel; dart:io/isolate only in lib/src/store/)",
+    "dovo_editor_core is pure Dart (meta, collection, crypto, path, characters, dovo_data's history and files barrels, dovo_render's pure barrels; dart:io/isolate only in lib/src/store/)",
     (repo, pkg, report) {
       const allowed = {'meta', 'collection', 'crypto', 'path', 'characters'};
       for (final dep in pkg.pubspec.dependencies) {
-        if (!allowed.contains(dep) && dep != 'dovo_data') {
+        if (!allowed.contains(dep) && dep != 'dovo_data' && dep != 'dovo_render') {
           report(pkg.pubspecPath, 'dependency `$dep` is not one of ${allowed.join(', ')}');
         }
       }
@@ -459,8 +463,10 @@ final dependencyRules = <DependencyRule>[
           final p = packageOf(uri);
           if (uri == 'dart:ui' || p == 'flutter' || p == 'flutter_test' || p == 'sky_engine') {
             report(file.repoPath, 'imports `$uri`: no Flutter in dovo_editor_core');
-          } else if (p == 'dovo_history') {
-            if (uri != historyBarrel) report(file.repoPath, 'imports `$uri`: use $historyBarrel');
+          } else if (p == 'dovo_history' || p == 'dovo_files') {
+            if (uri != historyBarrel && uri != filesBarrel) report(file.repoPath, 'imports `$uri`: use $historyBarrel or $filesBarrel');
+          } else if (p == 'dovo_render') {
+            if (!renderPureBarrels.contains(uri)) report(file.repoPath, 'imports `$uri`: use ${renderPureBarrels.join(', ')}');
           } else if (p != null && p.startsWith('dovo_') && p != pkg.name) {
             report(file.repoPath, 'imports `$uri`: no dovo_* package in dovo_editor_core');
           } else if (inLib && p != null && p != pkg.name && !allowed.contains(p)) {
@@ -474,21 +480,38 @@ final dependencyRules = <DependencyRule>[
   ),
   DependencyRule(
     '3',
-    'dovo_editor_engine_api',
-    'dovo_editor_engine_api depends only on flutter, meta, collection, dovo_editor_core',
+    'dovo_render',
+    "dovo_render depends only on flutter, characters, collection, crypto, meta and dovo_data's files barrel; no platform channels outside lib/src/bridge/",
     (repo, pkg, report) {
-      const allowed = {'flutter', 'meta', 'collection', 'dovo_editor_core'};
-      const forbidden = {'dovo_editor_engine', 'dovo_editor', 'dovo_transcription', 'dovo_features'};
+      const allowed = {'flutter', 'characters', 'collection', 'crypto', 'meta', 'dovo_data', 'dovo_files'};
       for (final dep in pkg.pubspec.dependencies) {
         if (!allowed.contains(dep)) report(pkg.pubspecPath, 'dependency `$dep` is not one of ${allowed.join(', ')}');
       }
-      _forbidPackages(pkg, forbidden, report, why: 'the engine API never depends on the plugin, UX, AI or features');
-      for (final file in pkg.dartFiles.where((f) => f.packagePath.startsWith('lib/'))) {
+      // Never the core, the engine, a media package, the app shell or the AI packages, in any file.
+      _forbidPackages(
+        pkg,
+        null,
+        report,
+        allowDovo: const {'dovo_data', 'dovo_files'},
+        why: 'dovo_render sits below the editors, engines and media packages',
+      );
+      for (final file in pkg.dartFiles) {
+        final inLib = file.packagePath.startsWith('lib/');
         for (final uri in file.uris) {
           final p = packageOf(uri);
-          if (p != null && p != pkg.name && !allowed.contains(p) && !forbidden.contains(p)) {
+          if (inLib && p != null && p != pkg.name && !allowed.contains(p) && !p.startsWith('dovo_')) {
             report(file.repoPath, 'imports `$uri`: lib/ may import only ${allowed.join(', ')}');
+          } else if (p == 'dovo_files' && uri != filesBarrel) {
+            report(file.repoPath, 'imports `$uri`: use $filesBarrel');
           }
+        }
+        if (inLib && !file.packagePath.startsWith('lib/src/bridge/')) {
+          final code = blankNonCode(file.source, blankStrings: true);
+          for (final m in _platformChannel.allMatches(code)) {
+            report('${file.repoPath}:${_lineAt(code, m.start)}',
+                'uses `${m[0]}`: the reference renderer and the contract talk to no platform; a bridge goes in lib/src/bridge/');
+          }
+          if (file.uris.contains('dart:ffi')) report(file.repoPath, 'imports `dart:ffi` outside lib/src/bridge/');
         }
       }
     },
@@ -496,15 +519,20 @@ final dependencyRules = <DependencyRule>[
   DependencyRule(
     '4',
     'dovo_editor_engine',
-    'dovo_editor_engine depends on dovo_editor_engine_api and dovo_editor_core only (no dovo_editor, features, transcription)',
+    "dovo_editor_engine depends on dovo_render and dovo_data's files barrel only (no dovo_editor_core, dovo_editor, features, transcription)",
     (repo, pkg, report) {
-      const allowedDovo = {'dovo_editor_engine_api', 'dovo_editor_core'};
+      const allowedDovo = {'dovo_render', 'dovo_data', 'dovo_files'};
+      for (final file in pkg.dartFiles) {
+        for (final uri in file.uris) {
+          if (packageOf(uri) == 'dovo_files' && uri != filesBarrel) report(file.repoPath, 'imports `$uri`: use $filesBarrel');
+        }
+      }
       _forbidPackages(
         pkg,
         null,
         report,
         allowDovo: allowedDovo,
-        why: 'the plugin depends only on the engine API and core among dovo packages',
+        why: 'the plugin depends only on the render contract among dovo packages',
       );
     },
   ),
@@ -523,6 +551,7 @@ final dependencyRules = <DependencyRule>[
         'path',
         'dovo_data',
         'dovo_editor_core',
+        'dovo_render',
       };
       for (final dep in {...pkg.pubspec.dependencies, ...pkg.pubspec.overrides}) {
         if (!allowed.contains(dep)) report(pkg.pubspecPath, 'dependency `$dep` is not one of ${allowed.join(', ')}');
@@ -530,12 +559,19 @@ final dependencyRules = <DependencyRule>[
       for (final dep in pkg.pubspec.devDependencies) {
         if (dep.startsWith('dovo_') && !allowed.contains(dep)) report(pkg.pubspecPath, 'dev dependency `$dep` is not allowed');
       }
+      for (final file in pkg.dartFiles) {
+        for (final uri in file.uris) {
+          if (packageOf(uri) == 'dovo_render' && !renderPureBarrels.contains(uri)) {
+            report(file.repoPath, 'imports `$uri`: AI code uses only ${renderPureBarrels.join(', ')}');
+          }
+        }
+      }
     },
   ),
   DependencyRule(
     'B',
     'dovo_data',
-    'dovo_data depends only on what its folders may use; its domain, sqlite and history folders stay pure Dart (no Flutter, no other folder)',
+    'dovo_data depends only on what its folders may use; its domain, sqlite, history and files folders stay pure Dart (no Flutter, no other folder)',
     (repo, pkg, report) {
       const allowed = {'flutter', 'crypto', 'meta', 'path', 'path_provider', 'shared_preferences'};
       for (final dep in {...pkg.pubspec.dependencies, ...pkg.pubspec.overrides}) {
@@ -550,6 +586,7 @@ final dependencyRules = <DependencyRule>[
         ('dovo_domain', {'meta'}),
         ('dovo_sqlite', <String>{}),
         ('dovo_history', {'meta'}),
+        ('dovo_files', {'meta', 'path'}),
       ]) {
         final view = repo.package(folder);
         if (view == null) continue;
@@ -564,10 +601,17 @@ final dependencyRules = <DependencyRule>[
   DependencyRule(
     '6',
     'dovo_transcription',
-    'dovo_transcription never depends on the engine packages, dovo_editor or dovo_features; no widget code',
+    "dovo_transcription never depends on the engine, dovo_editor or dovo_features (dovo_render only through its pure barrels); no widget code",
     (repo, pkg, report) {
-      const forbidden = {'dovo_editor_engine', 'dovo_editor_engine_api', 'dovo_editor', 'dovo_features'};
+      const forbidden = {'dovo_editor_engine', 'dovo_editor', 'dovo_features'};
       _forbidPackages(pkg, forbidden, report, why: 'transcription is independent of the engine and the UI');
+      for (final file in pkg.dartFiles) {
+        for (final uri in file.uris) {
+          if (packageOf(uri) == 'dovo_render' && !renderPureBarrels.contains(uri)) {
+            report(file.repoPath, 'imports `$uri`: transcription uses only ${renderPureBarrels.join(', ')}');
+          }
+        }
+      }
       _forbidWidgetCode(pkg, report);
     },
   ),
@@ -576,7 +620,7 @@ final dependencyRules = <DependencyRule>[
     'dovo_editor',
     'dovo_editor never depends on the plugin; dovo_features only via chrome/storage/media_rewrap.dart',
     (repo, pkg, report) {
-      _forbidPackages(pkg, {'dovo_editor_engine'}, report, why: 'dovo_editor talks to the engine API only');
+      _forbidPackages(pkg, {'dovo_editor_engine'}, report, why: 'dovo_editor talks to the engine through dovo_render only');
       const featureEntryPoints = {
         'package:dovo_features/chrome.dart',
         'package:dovo_features/storage.dart',
@@ -640,7 +684,7 @@ final dependencyRules = <DependencyRule>[
       };
       const forbidden = {
         'dovo_editor_engine',
-        'dovo_editor_engine_api',
+        'dovo_render',
         'dovo_editor',
         'dovo_features',
         'dovo_secure_keys',
@@ -793,7 +837,7 @@ final dependencyRules = <DependencyRule>[
   DependencyRule(
     'H',
     'dovo_photo',
-    'dovo_photo depends only on the shared packages and the engine side; its document folder is pure Dart',
+    'dovo_photo depends only on the shared packages and dovo_render (never the video core); its document folder is pure Dart',
     (repo, pkg, report) {
       const allowed = {
         'flutter',
@@ -802,9 +846,9 @@ final dependencyRules = <DependencyRule>[
         'meta',
         'path',
         'dovo_data',
-        'dovo_editor_core',
         'dovo_library',
         'dovo_platform',
+        'dovo_render',
         'dovo_ui_kit',
       };
       for (final dep in {...pkg.pubspec.dependencies, ...pkg.pubspec.overrides}) {
@@ -813,11 +857,18 @@ final dependencyRules = <DependencyRule>[
       for (final dep in pkg.pubspec.devDependencies) {
         if (dep.startsWith('dovo_') && dep != 'dovo_test_support' && !allowed.contains(dep)) report(pkg.pubspecPath, 'dev dependency `$dep` is not allowed');
       }
+      for (final file in pkg.dartFiles) {
+        for (final uri in file.uris) {
+          if (packageOf(uri) == 'dovo_editor_core') report(file.repoPath, 'imports `$uri`: the photo editor never uses the video core (rule H)');
+        }
+      }
       for (final file in pkg.dartFiles.where((f) => f.packagePath.startsWith('lib/src/editor/document/'))) {
         for (final uri in file.uris) {
           final p = packageOf(uri);
           if (uri == 'dart:ui' || p == 'flutter' || p == 'flutter_riverpod' || p == 'material_ui') {
             report(file.repoPath, 'imports `$uri`: the photo document, history and store are pure Dart (rule H)');
+          } else if (p == 'dovo_render' && !renderPureBarrels.contains(uri)) {
+            report(file.repoPath, 'imports `$uri`: the photo document uses only ${renderPureBarrels.join(', ')} (rule H)');
           }
         }
       }
@@ -828,7 +879,7 @@ final dependencyRules = <DependencyRule>[
 /// The media packages by medium, with the folders of a merged package as the
 /// packages they were. A media package never uses another medium's package (rule X).
 const mediaGroups = <String, Set<String>>{
-  'video': {'dovo_editor', 'dovo_editor_engine_api', 'dovo_editor_engine', 'dovo_editor_fonts'},
+  'video': {'dovo_editor', 'dovo_editor_engine'},
   'photo': {'dovo_photo'},
   'documents': {'dovo_documents', 'dovo_documents_viewers', 'dovo_pdf'},
 };
@@ -1041,11 +1092,11 @@ const v12ScannedDirs = <String>[
   'packages/dovo_editor/lib/src/editor/beauty/',
 ];
 
-/// Rule 30's core directories (content: recipes, landmarks).
+/// Rule 30's render directories (content: recipes, landmarks).
 const v12CoreDirs = <String>[
-  'packages/dovo_editor_core/lib/src/photo/',
-  'packages/dovo_editor_core/lib/src/color/',
-  'packages/dovo_editor_core/lib/src/beauty/',
+  'packages/dovo_render/lib/src/photo/',
+  'packages/dovo_render/lib/src/color/',
+  'packages/dovo_render/lib/src/beauty/',
 ];
 
 /// The speed-test files of ST-04 (rule 31).
@@ -1324,23 +1375,19 @@ final v12RepoRules = <RepoRule>[
   ),
   RepoRule(
     '25',
-    {'dovo_editor_core'},
-    'the core photo, colour and beauty code is pure (no Flutter, no dovo_*, no dart:io or dart:isolate)',
+    {'dovo_render'},
+    "dovo_render's pure barrels (plan, photo, beauty) and their folders use no Flutter, no dart:io or dart:isolate and no dovo_* but dovo_data's files barrel",
     (repo, report) {
-      final pkg = repo.package('dovo_editor_core')!;
+      final pkg = repo.package('dovo_render')!;
       bool inScope(String p) =>
-          p == 'lib/photo.dart' ||
-          p == 'lib/beauty.dart' ||
-          p.startsWith('lib/src/photo/') ||
-          p.startsWith('lib/src/color/') ||
-          p.startsWith('lib/src/beauty/') ||
-          p == 'lib/src/plan/lowering_photo_clip.dart' ||
-          p == 'lib/src/plan/lowering_beauty.dart';
+          renderPureBarrels.any((b) => p == 'lib/${b.split('/').last}') || renderPureFolders.any((d) => p.startsWith('lib/src/$d/'));
       for (final file in pkg.dartFiles.where((f) => inScope(f.packagePath))) {
         for (final uri in file.uris) {
           final p = packageOf(uri);
-          if (uri == 'dart:io' || uri == 'dart:isolate' || uri == 'dart:ui' || p == 'flutter' || (p != null && p.startsWith('dovo_') && p != pkg.name && uri != historyBarrel)) {
-            report(file.repoPath, 'imports `$uri`: photo and beauty code is pure Dart without dart:io (rule 25)');
+          final otherDovo = p != null && p.startsWith('dovo_') && p != pkg.name && uri != filesBarrel;
+          final flutterBarrel = p == pkg.name && !renderPureBarrels.contains(uri);
+          if (uri == 'dart:io' || uri == 'dart:isolate' || uri == 'dart:ui' || p == 'flutter' || otherDovo || flutterBarrel) {
+            report(file.repoPath, 'imports `$uri`: the plan, photo and beauty data is pure Dart without dart:io (rule 25)');
           }
         }
       }
@@ -1475,7 +1522,7 @@ final v12RepoRules = <RepoRule>[
   ),
   RepoRule(
     '30',
-    {...v12NewPackages, 'dovo_features', 'dovo_editor', 'dovo_editor_core', 'dovo_photo'},
+    {...v12NewPackages, 'dovo_features', 'dovo_editor', 'dovo_render', 'dovo_photo'},
     'no 1.2.0 package or surface logs names, paths, document or OCR text, labels, landmarks, captions or queries',
     (repo, report) {
       final dartFiles = <DartFileView>[
@@ -1577,7 +1624,7 @@ const v12FixtureExpectations = <String, Set<String>>{
   'r22_documents_depends_on_features_and_search': {'22', 'X'},
   'r23_features_imports_ai_and_pdf': {'23'},
   'r24_search_depends_on_flutter': {'24'},
-  'r25_core_photo_imports_io': {'2', '25'},
+  'r25_render_pure_folders_import_io_and_flutter': {'25'},
   'r26_library_writes_outside_store': {'26'},
   'r27_plugin_opens_source_for_writing': {'27'},
   'r28_open_network_consent_outside_sheet': {'28'},
@@ -1599,7 +1646,7 @@ const v12FixtureViolationCounts = <String, int>{
   'r22_documents_depends_on_features_and_search': 7,
   'r23_features_imports_ai_and_pdf': 2,
   'r24_search_depends_on_flutter': 2,
-  'r25_core_photo_imports_io': 2,
+  'r25_render_pure_folders_import_io_and_flutter': 3,
   'r26_library_writes_outside_store': 4,
   'r27_plugin_opens_source_for_writing': 4,
   'r28_open_network_consent_outside_sheet': 2,
@@ -1706,8 +1753,29 @@ Map<String, String> featureFilesOwnedInPlan(String plan) {
   return out;
 }
 
-/// The barrel of dovo_data's history folder: the only dovo_data import the editor core may use.
+/// The barrel of dovo_data's history folder.
 const historyBarrel = 'package:dovo_data/history.dart';
+
+/// The barrel of dovo_data's files folder: the file system port, atomic writes, the deletion
+/// guard, app roots, locators and the document schema framework.
+const filesBarrel = 'package:dovo_data/files.dart';
+
+/// dovo_render's pure Dart barrels (no Flutter): the plan data, the photo recipe and beauty. The
+/// core, the AI code and the photo document use only these; `dovo_render.dart` and `fonts.dart`
+/// are the Flutter side.
+const renderPureBarrels = {
+  'package:dovo_render/plan.dart',
+  'package:dovo_render/photo.dart',
+  'package:dovo_render/beauty.dart',
+};
+
+/// The lib/src folders behind [renderPureBarrels] (rule 25).
+const renderPureFolders = ['beauty', 'color', 'geometry', 'ids', 'media', 'photo', 'plan', 'text', 'time'];
+
+/// Platform channel and native interop names that only dovo_render's lib/src/bridge/ may use (rule 3).
+final _platformChannel = RegExp(
+  r'(?<![A-Za-z0-9_$])(?:MethodChannel|OptionalMethodChannel|EventChannel|BasicMessageChannel|BinaryMessenger|defaultBinaryMessenger|PlatformViewLink|AndroidView|UiKitView)(?![A-Za-z0-9_$])',
+);
 
 /// The package a `package:` URI belongs to. Inside a merged package ([mergedPackages]) each
 /// folder counts as the package it was before the merge, so the old rules still hold between them.
@@ -1755,6 +1823,8 @@ const mergedPackages = <String, Map<String, MergedArea>>{
     'sqlite': MergedArea('dovo_sqlite', ['src/', 'android/']),
     // The one undo history of the video, photo and PDF editors (pure Dart).
     'history': MergedArea('dovo_history'),
+    // Generic file helpers of every media package (pure Dart with dart:io).
+    'files': MergedArea('dovo_files'),
   },
   // The namesake folder is `core` (its rules target `dovo_library_core`); the downloads folder owns
   // its directories inside the native trees.

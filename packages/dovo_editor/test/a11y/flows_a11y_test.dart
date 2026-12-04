@@ -26,8 +26,8 @@ import 'package:dovo_editor/src/editor/panels/subtitle_io.dart';
 import 'package:dovo_editor/src/editor/timeline/marker_sheet.dart';
 import 'package:dovo_editor/src/editor/timeline/render_marker_strip.dart' show showRenderRangeSheet;
 import 'package:dovo_editor/src/editor/timeline/track_menu_sheet.dart';
-import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/store.dart' show RecoverableSession;
+import 'package:dovo_render/plan.dart';
 
 import '../flows/import/import_fakes.dart' show ScriptedPool, pickOf;
 import '../support/support.dart';

@@ -24,9 +24,9 @@ bool _enabled(WidgetTester tester, Finder f) => switch (tester.widget(f)) {
     };
 
 const _fonts = [
-  SignatureFont('Caveat', 'Caveat', package: 'dovo_editor_fonts'),
-  SignatureFont('Pacifico', 'Pacifico', package: 'dovo_editor_fonts'),
-  SignatureFont('Playfair italic', 'Playfair Display', package: 'dovo_editor_fonts', italic: true),
+  SignatureFont('Caveat', 'Caveat', package: 'dovo_render'),
+  SignatureFont('Pacifico', 'Pacifico', package: 'dovo_render'),
+  SignatureFont('Playfair italic', 'Playfair Display', package: 'dovo_render', italic: true),
 ];
 
 void main() {
@@ -120,7 +120,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Ada Lovelace'), findsNWidgets(_fonts.length + 1), reason: 'the field and one preview per font');
     final preview = tester.widget<Text>(find.descendant(of: _key('signature-type-font-1'), matching: find.text('Ada Lovelace')));
-    expect(preview.style?.fontFamily, 'packages/dovo_editor_fonts/Pacifico');
+    expect(preview.style?.fontFamily, 'packages/dovo_render/Pacifico');
     await tap(tester, 'signature-type-font-1');
     await tap(tester, 'signature-ink-ff1a2f8a');
     await tap(tester, 'signature-create-save');

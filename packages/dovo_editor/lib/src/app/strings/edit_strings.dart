@@ -1,8 +1,9 @@
+
+import 'package:dovo_render/plan.dart' show FrameRate, TimeUs, Timecode;
+
 // Copy of the timeline editing gestures and the edit actions (ux.md §8.9, §14.4): move, trim,
 // split, delete, ripple, snapping and the in-app clipboard. Plain and specific, with a next step
 // where one exists. No ids or paths appear in the text.
-
-import 'package:dovo_editor_core/model.dart' show FrameRate, TimeUs, Timecode;
 
 /// Copy of the edit actions and the drag pills (ux.md §8.9).
 abstract final class EditStrings {

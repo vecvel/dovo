@@ -4,6 +4,7 @@
 import 'dart:math';
 
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 /// One named corruption; returns null when it does not apply to the project.
 typedef Corruption = EditProject? Function(EditProject p, Random rnd);

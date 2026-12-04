@@ -13,7 +13,7 @@
 // this file never binds an id it does not own; [renderPreviewActionId] finds it by name.
 
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
-import 'package:dovo_editor_core/model.dart' show TimeRange, TimeUs;
+import 'package:dovo_render/plan.dart' show TimeRange, TimeUs;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../../app/editor_providers.dart';

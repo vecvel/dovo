@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # v12-dart CI job: analyze (--fatal-infos) and test
 # dovo_library (the Files & Media Home: library core, native, downloads and search; Dart side,
-# native tests run in the ios job and on the Android lane), then the core photo, colour and beauty
-# tests of dovo_editor_core (VED tickets) with the core's purity and barrel contract. Nothing is
-# downloaded beyond pub dependency resolution; no test reaches the network.
+# native tests run in the ios job and on the Android lane), then the photo, colour and beauty tests
+# of dovo_render (VED tickets) and the core's purity and barrel contract. Nothing is downloaded
+# beyond pub dependency resolution; no test reaches the network.
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
@@ -19,10 +19,19 @@ group "dovo_library (flutter)"
 (cd "$dir" && flutter pub get && flutter analyze --fatal-infos && flutter test -x benchmark && flutter test -t benchmark -j 1)
 endgroup
 
+render="$repo/packages/dovo_render"
+group "dovo_render photo, colour and beauty tests"
+targets=()
+for t in test/photo test/color test/beauty; do
+  [ -e "$render/$t" ] && targets+=("$t")
+done
+(cd "$render" && flutter pub get && flutter analyze --fatal-infos && flutter test "${targets[@]}")
+endgroup
+
 core="$repo/packages/dovo_editor_core"
-group "dovo_editor_core photo, colour and beauty tests"
+group "dovo_editor_core purity and barrel contract"
 targets=(test/purity_test.dart)
-for t in test/photo test/color test/beauty test/ops/photo_bridge test/ops/beauty test/eval/easing test/model/beauty test/plan/beauty; do
+for t in test/ops/photo_bridge test/ops/beauty test/eval/easing test/model/beauty test/plan/beauty; do
   [ -e "$core/$t" ] && targets+=("$t")
 done
 (cd "$core" && dart pub get && dart analyze --fatal-infos && dart test "${targets[@]}")

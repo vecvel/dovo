@@ -17,6 +17,7 @@ import 'package:dovo_editor/src/editor/contracts/contracts.dart';
 import 'package:dovo_editor/src/editor/toolbar/tool_sets.dart';
 import 'package:dovo_editor/src/editor/wiring/action_bindings.dart';
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../support/support.dart';

@@ -3,6 +3,7 @@
 
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../ops/framework/ops_support.dart';
 

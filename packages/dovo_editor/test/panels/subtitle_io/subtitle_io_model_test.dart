@@ -14,8 +14,9 @@ import 'package:dovo_editor_core/formats.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show SubtitleImportMode;
 import 'package:dovo_editor_core/testing.dart' show MemoryStoreFs;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
-import 'package:dovo_editor_engine_api/testing.dart' show FakeMediaPicker;
+import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart';
+import 'package:dovo_render/testing.dart' show FakeMediaPicker;
 
 import 'subtitle_io_rig.dart';
 

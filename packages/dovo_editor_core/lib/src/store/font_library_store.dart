@@ -35,12 +35,10 @@ import 'package:crypto/crypto.dart';
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
+import 'package:dovo_data/files.dart';
+
 import '../formats/sfnt_inspector.dart';
-import 'atomic_file.dart';
 import 'file_project_repository.dart' show decodeProjectRefsFonts;
-import 'owned_file_deleter.dart';
-import 'store_fs.dart';
-import 'store_roots.dart';
 
 /// Prefix of imported-font ids.
 const String importedFontIdPrefix = 'usr_';

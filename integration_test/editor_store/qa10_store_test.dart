@@ -29,6 +29,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor/src/editor/contracts/action_ids.dart';
 import 'package:dovo_editor/src/editor/flows/export/export_controller.dart';
@@ -38,8 +39,8 @@ import 'package:dovo_editor/src/editor/state/media_health_controller.dart';
 import 'package:dovo_editor_core/codec.dart' show currentProjectMinReader, currentProjectSchema;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show AddMarker, EditSession, SetText;
-import 'package:dovo_editor_core/plan.dart';
 import 'package:dovo_editor_core/store.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 

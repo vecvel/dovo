@@ -17,6 +17,7 @@ import 'package:dovo_editor/src/editor/timeline/timeline_semantics.dart';
 import 'package:dovo_editor/src/editor/timeline/timeline_view.dart';
 import 'package:dovo_editor/src/editor/timeline/timeline_viewport.dart';
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../state/state_support.dart';
 import '../../support/support.dart';

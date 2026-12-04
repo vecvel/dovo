@@ -14,6 +14,7 @@ import 'package:dovo_editor_core/eval.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
 import 'package:dovo_editor_core/plan.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../preview/rich_overlay/rich_overlay_support.dart';
 import 'karaoke_rig.dart' show Kr, helloWords, karaokeLane, singWords;

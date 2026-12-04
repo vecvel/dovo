@@ -6,6 +6,7 @@ import 'package:dovo_editor_core/eval.dart';
 import 'package:dovo_editor_core/formats.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/src/validate/rich_cue_rules.dart' show checkRichCue;
+import 'package:dovo_render/plan.dart';
 
 /// Graphemes drawn for random text: Latin, accents (precomposed and combining), CJK, emoji with
 /// modifiers and ZWJ, a flag, a keycap and spaces.

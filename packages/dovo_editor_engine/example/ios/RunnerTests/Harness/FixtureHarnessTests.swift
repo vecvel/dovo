@@ -8,7 +8,7 @@
 //
 //   engine/      packages/dovo_editor_engine/test_fixtures      (media/, manifest.json)
 //   core/        packages/dovo_editor_core/test/fixtures
-//   engine_api/  packages/dovo_editor_engine_api/test_fixtures
+//   engine_api/  packages/dovo_render/test_fixtures
 
 import AVFoundation
 import XCTest

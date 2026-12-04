@@ -11,8 +11,8 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/widgets.dart';
-import 'package:dovo_editor_core/model.dart' as core show AspectRatio;
 import 'package:dovo_editor_core/store.dart' show ProjectHealth, ProjectSummary;
+import 'package:dovo_render/plan.dart' as plan show AspectRatio;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../app/strings/projects_strings.dart';
@@ -352,7 +352,7 @@ class ProjectPoster extends StatelessWidget {
   final String? path;
 
   /// The project's canvas aspect.
-  final core.AspectRatio aspect;
+  final plan.AspectRatio aspect;
 
   @override
   Widget build(BuildContext context) {

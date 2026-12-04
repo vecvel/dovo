@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:collection/collection.dart';
 import 'package:test/test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/codec.dart';
 import 'package:dovo_editor_core/store.dart';
 
@@ -26,7 +27,7 @@ Map<String, Object?> _snapshot(Map<String, Object?> m) => jsonDecode(jsonEncode(
 
 void main() {
   group('classification (D-12), from the header alone', () {
-    final standard = Migrations.standard;
+    final standard = projectMigrations;
     final withS0 = testMigrationsS0ToS1();
 
     test('schema equals the build: current', () {
@@ -73,18 +74,18 @@ void main() {
 
     test('a newer app may have changed everything in the header except format, schema, minReader', () {
       final doc = _document(schema: 6, minReader: 1, extra: {'app': 99, 'bodySha256': 'sha3:xyz', 'compression': 'zstd', 'savedAt': null});
-      expect(() => ProjectHeader.readFrom(doc), throwsA(isA<ProjectFormatException>()), reason: 'the strict header parser rejects it');
+      expect(() => ProjectHeader.readFrom(doc), throwsA(isA<DocumentFormatException>()), reason: 'the strict header parser rejects it');
       expect(standard.classifyDocument(doc), SchemaCompatibility.readOnlyNewer);
     });
 
-    test('malformed headers throw ProjectFormatException', () {
-      expect(() => standard.classifyDocument(Uint8List.fromList(utf8.encode('{"format":"dovo.editor.project"}'))), throwsA(isA<ProjectFormatException>()), reason: 'no newline');
-      expect(() => standard.classifyDocument(Uint8List.fromList(utf8.encode('not json\n'))), throwsA(isA<ProjectFormatException>()));
-      expect(() => standard.classifyDocument(Uint8List.fromList([0xFF, 0xFF, 0x0A])), throwsA(isA<ProjectFormatException>()));
-      expect(() => standard.classifyDocument(Uint8List.fromList(utf8.encode('{"format":"other","schema":1,"minReader":1}\n'))), throwsA(isA<ProjectFormatException>()));
-      expect(() => standard.classifyDocument(Uint8List.fromList(utf8.encode('{"format":"dovo.editor.project","schema":-1,"minReader":1}\n'))), throwsA(isA<ProjectFormatException>()));
-      expect(() => standard.classifyDocument(Uint8List.fromList(utf8.encode('{"format":"dovo.editor.project","schema":"1","minReader":1}\n'))), throwsA(isA<ProjectFormatException>()));
-      expect(() => standard.classifyDocument(Uint8List.fromList(utf8.encode('[1,2]\n'))), throwsA(isA<ProjectFormatException>()));
+    test('malformed headers throw DocumentFormatException', () {
+      expect(() => standard.classifyDocument(Uint8List.fromList(utf8.encode('{"format":"dovo.editor.project"}'))), throwsA(isA<DocumentFormatException>()), reason: 'no newline');
+      expect(() => standard.classifyDocument(Uint8List.fromList(utf8.encode('not json\n'))), throwsA(isA<DocumentFormatException>()));
+      expect(() => standard.classifyDocument(Uint8List.fromList([0xFF, 0xFF, 0x0A])), throwsA(isA<DocumentFormatException>()));
+      expect(() => standard.classifyDocument(Uint8List.fromList(utf8.encode('{"format":"other","schema":1,"minReader":1}\n'))), throwsA(isA<DocumentFormatException>()));
+      expect(() => standard.classifyDocument(Uint8List.fromList(utf8.encode('{"format":"dovo.editor.project","schema":-1,"minReader":1}\n'))), throwsA(isA<DocumentFormatException>()));
+      expect(() => standard.classifyDocument(Uint8List.fromList(utf8.encode('{"format":"dovo.editor.project","schema":"1","minReader":1}\n'))), throwsA(isA<DocumentFormatException>()));
+      expect(() => standard.classifyDocument(Uint8List.fromList(utf8.encode('[1,2]\n'))), throwsA(isA<DocumentFormatException>()));
     });
 
     test('a real committed document classifies as current', () {
@@ -141,7 +142,7 @@ void main() {
       expect(chain3.classify(schema: 4, minReader: 3), SchemaCompatibility.readOnlyNewer);
       expect(chain3.classify(schema: 4, minReader: 4), SchemaCompatibility.needsNewerApp);
       expect(chain3.oldestMigratable, 0);
-      expect(Migrations.standard.oldestMigratable, 1, reason: 'schema 1 is the first shipped schema');
+      expect(projectMigrations.oldestMigratable, 1, reason: 'schema 1 is the first shipped schema');
     });
 
     test('the caller\'s body is never modified and the result shares nothing with it', () {
@@ -162,7 +163,7 @@ void main() {
       expect(result.migratedFrom, 0);
       expect(result.needsPreMigrationBackup, isTrue);
       expect(result.preMigrationBackupName, 'pre-migration-s0.dnproj');
-      expect(Migrations.preMigrationBackupName(7), 'pre-migration-s7.dnproj');
+      expect(preMigrationBackupNameOf(7), 'pre-migration-s7.dnproj');
       final m = testMigrationsS0ToS1();
       expect(m.needsPreMigrationBackup(0), isTrue);
       expect(m.needsPreMigrationBackup(1), isTrue);
@@ -172,16 +173,16 @@ void main() {
       expect(none.preMigrationBackupName, isNull);
     });
 
-    test('documents the chain cannot reach are refused with ProjectFormatException', () {
-      expect(() => Migrations.standard.migrate({}, from: 0), throwsA(isA<ProjectFormatException>()));
-      expect(() => testMigrationsS0ToS1().migrate({}, from: 3), throwsA(isA<ProjectFormatException>()), reason: 'newer than the build');
+    test('documents the chain cannot reach are refused with DocumentFormatException', () {
+      expect(() => projectMigrations.migrate({}, from: 0), throwsA(isA<DocumentFormatException>()));
+      expect(() => testMigrationsS0ToS1().migrate({}, from: 3), throwsA(isA<DocumentFormatException>()), reason: 'newer than the build');
       final s2only = Migrations([s2ToS3], target: 3);
-      expect(() => s2only.migrate({}, from: 1), throwsA(isA<ProjectFormatException>()), reason: 'below the oldest step');
+      expect(() => s2only.migrate({}, from: 1), throwsA(isA<DocumentFormatException>()), reason: 'below the oldest step');
       expect(s2only.migrate({'meta': {}}, from: 2).applied, ['s2-to-s3']);
       expect(s2only.classify(schema: 1, minReader: 1), SchemaCompatibility.unsupportedOld);
     });
 
-    test('a step that fails on a malformed body surfaces as ProjectFormatException naming the step', () {
+    test('a step that fails on a malformed body surfaces as DocumentFormatException naming the step', () {
       final bad = <String, Object?>{
         'id': 'pr_x',
         'tracks': [
@@ -192,17 +193,17 @@ void main() {
       Object? error;
       try {
         testMigrationsS0ToS1().migrate(bad, from: 0);
-      } on ProjectFormatException catch (e) {
+      } on DocumentFormatException catch (e) {
         error = e;
       }
-      expect(error, isA<ProjectFormatException>());
-      expect((error! as ProjectFormatException).path, 'startMs');
+      expect(error, isA<DocumentFormatException>());
+      expect((error! as DocumentFormatException).path, 'startMs');
       expect(_eq.equals(bad, before), isTrue);
 
       final crash = Migrations([MigrationStep(from: 0, name: 'boom', apply: (b) => throw StateError('x'))], target: 1);
       expect(
         () => crash.migrate({}, from: 0),
-        throwsA(isA<ProjectFormatException>().having((e) => e.message, 'message', contains('boom'))),
+        throwsA(isA<DocumentFormatException>().having((e) => e.message, 'message', contains('boom'))),
       );
     });
 
@@ -213,9 +214,9 @@ void main() {
       expect(() => Migrations([step(0), step(1)], target: 3), throwsArgumentError, reason: 'ends below the target');
       expect(() => Migrations([step(1)], target: 1), throwsArgumentError, reason: 'starts at the target');
       expect(() => Migrations([step(0)], target: 1), returnsNormally);
-      expect(() => Migrations(const []), returnsNormally);
-      expect(Migrations.standard.chain.map((s) => s.name), ['s1-to-s2']);
-      expect(() => Migrations.standard.chain.add(step(0)), throwsUnsupportedError, reason: 'the chain is unmodifiable');
+      expect(() => Migrations(const [], target: currentProjectSchema), returnsNormally);
+      expect(projectMigrations.chain.map((s) => s.name), ['s1-to-s2']);
+      expect(() => projectMigrations.chain.add(step(0)), throwsUnsupportedError, reason: 'the chain is unmodifiable');
     });
   });
 

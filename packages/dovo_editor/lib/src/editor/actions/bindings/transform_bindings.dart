@@ -9,8 +9,8 @@
 // * Each is enabled while the project accepts edits and the selection's primary item supports the
 //   panel (`ToolSets.supports`) on an unlocked track; disabled tiles say why.
 
-import 'package:dovo_editor_core/model.dart' show ItemId;
 import 'package:dovo_editor_core/ops.dart' show ResetTransform;
+import 'package:dovo_render/plan.dart' show ItemId;
 
 import '../../../app/editor_providers.dart';
 import '../../../app/strings/transform_strings.dart';

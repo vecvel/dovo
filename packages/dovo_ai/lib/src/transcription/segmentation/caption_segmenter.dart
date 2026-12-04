@@ -26,6 +26,7 @@ import 'dart:typed_data';
 
 import 'package:characters/characters.dart';
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../languages/languages.dart';
 import 'caption_layout.dart';

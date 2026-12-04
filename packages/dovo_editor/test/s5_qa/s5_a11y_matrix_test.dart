@@ -27,7 +27,7 @@ import 'package:dovo_editor/src/editor/panels/presets/preset_tile.dart' show Pre
 import 'package:dovo_editor/src/editor/panels/subtitles_panel.dart';
 import 'package:dovo_editor/src/editor/panels/transcript/transcript_view.dart' show TranscriptViewKeys;
 import 'package:dovo_editor/src/settings/fonts_settings_section.dart';
-import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../panels/karaoke/karaoke_rig.dart';

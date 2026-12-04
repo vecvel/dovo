@@ -10,14 +10,15 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' hide AspectRatio;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/debug/perf_hooks.dart';
 import 'package:dovo_editor/src/projects/project_card.dart';
 import 'package:dovo_editor/src/projects/projects_controller.dart';
 import 'package:dovo_editor/src/projects/recovery_banner.dart';
 import 'package:dovo_editor/dovo_editor.dart';
-import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/store.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../support/support.dart';

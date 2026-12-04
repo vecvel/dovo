@@ -4,10 +4,9 @@
 // Never includes media paths; failure copy itself comes from `EditorMessages` (editor_messages.dart).
 
 import 'package:flutter/foundation.dart' show TargetPlatform;
-import 'package:dovo_editor_core/model.dart' show AspectRatio;
-import 'package:dovo_editor_core/plan.dart' show ExportContainer, ExportPresetId, ExportQuality, SideFileFormat, VideoCodec;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show BackgroundExportKind, ExportNotificationTexts, ExportPhase;
+import 'package:dovo_render/dovo_render.dart' show BackgroundExportKind, ExportNotificationTexts, ExportPhase;
 import 'package:dovo_features/storage.dart' show formatDataSize;
+import 'package:dovo_render/plan.dart' show AspectRatio, ExportContainer, ExportPresetId, ExportQuality, SideFileFormat, VideoCodec;
 
 /// Copy of the export sheet and its controller.
 abstract final class ExportStrings {
@@ -345,7 +344,6 @@ abstract final class ExportStrings {
 
   /// Keep going.
   static const String keepExporting = 'Keep exporting';
-
 
   /// Background copy for the running export, by what the device does when backgrounded (D-22).
   static String backgroundCopy(BackgroundExportKind kind) => switch (kind) {

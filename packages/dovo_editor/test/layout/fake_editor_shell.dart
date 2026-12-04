@@ -9,7 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/editor/editor_screen.dart';
 import 'package:dovo_editor/src/editor/layout/editor_layout.dart';
 import 'package:dovo_editor/src/editor/layout/editor_layout_scope.dart';
-import 'package:dovo_editor_core/model.dart' show TimeUs;
+import 'package:dovo_render/plan.dart' show TimeUs;
 
 /// A fake open editor.
 class FakeEditorShell implements EditorShellDelegate {

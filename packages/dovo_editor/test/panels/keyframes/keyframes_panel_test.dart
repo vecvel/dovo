@@ -6,6 +6,7 @@
 // surface matrix. Every edit is checked against the CORE-13 command it dispatches (the model change
 // and its history entry).
 
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoIconButton, DovoIcons;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction, SemanticsAction, SemanticsActionEvent, SemanticsBinding, SemanticsNode;
 import 'package:flutter/widgets.dart';

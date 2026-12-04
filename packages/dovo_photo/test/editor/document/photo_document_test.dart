@@ -7,15 +7,15 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:dovo_editor_core/codec.dart' show SchemaCompatibility;
-import 'package:dovo_editor_core/model.dart' show MediaId;
-import 'package:dovo_editor_core/photo.dart';
-import 'package:dovo_editor_core/testing.dart' show randomRecipe;
+import 'package:dovo_data/files.dart' show SchemaCompatibility;
 import 'package:dovo_photo/editor.dart';
+import 'package:dovo_render/photo.dart';
+import 'package:dovo_render/plan.dart' show MediaId;
+import 'package:dovo_render/testing.dart' show randomRecipe;
 import 'package:flutter_test/flutter_test.dart';
 
 // The fixtures sit with the recipe codec in dovo_editor_core; the schema test reads their bodies too.
-const String _dir = '../dovo_editor_core/test/fixtures/photos';
+const String _dir = '../dovo_render/test_fixtures/photos';
 
 Uint8List fixture(String name) => File('$_dir/$name').readAsBytesSync();
 

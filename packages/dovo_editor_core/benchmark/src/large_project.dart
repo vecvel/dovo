@@ -14,8 +14,10 @@
 
 import 'dart:math';
 
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/eval.dart';
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 /// Shape of the large fixture (checked by `run.dart --check` and `--write-fixture`).
 abstract final class LargeShape {

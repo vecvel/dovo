@@ -6,7 +6,7 @@ import 'package:dovo_editor/src/app/strings/render_preview_strings.dart';
 import 'package:dovo_editor/src/editor/actions/bindings/render_preview_bindings.dart';
 import 'package:dovo_editor/src/editor/contracts/action_ids.dart';
 import 'package:dovo_editor/src/editor/state/render_preview_controller.dart';
-import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 

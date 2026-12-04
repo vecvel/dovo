@@ -12,8 +12,9 @@ import 'package:dovo_editor/src/editor/panels/mask_panel.dart';
 import 'package:dovo_editor/src/editor/preview/canvas_geometry.dart';
 import 'package:dovo_editor/src/editor/preview/crop_overlay.dart';
 import 'package:dovo_editor/src/editor/preview/mask_overlay.dart';
-import 'package:dovo_editor_core/eval.dart' show ItemBox, Offset2, Size2;
+import 'package:dovo_editor_core/eval.dart' show ItemBox;
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../support/support.dart';

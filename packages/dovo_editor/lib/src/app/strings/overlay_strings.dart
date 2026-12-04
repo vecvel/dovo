@@ -1,8 +1,9 @@
+
+import 'package:dovo_render/plan.dart' show TimeUs, microsPerSecond;
+
 // Copy of the Overlay (picture-in-picture) and Chroma key panels and the overlay actions
 // (ux.md §10.10, §10.13): plain and specific, with a next step where one exists. History
 // labels name what changed. No ids or paths appear in the text.
-
-import 'package:dovo_editor_core/model.dart' show TimeUs, microsPerSecond;
 
 /// Copy of the Overlay panel and the overlay actions.
 abstract final class OverlayStrings {

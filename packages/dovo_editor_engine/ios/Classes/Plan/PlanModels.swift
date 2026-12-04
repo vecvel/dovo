@@ -1,5 +1,5 @@
 // RenderPlan contract v1 value types, mirroring
-// packages/dovo_editor_core/lib/src/plan/render_plan.dart. Immutable values with
+// packages/dovo_render/lib/src/plan/render_plan.dart. Immutable values with
 // value equality; decoded by `RenderPlanDecoder`, re-encoded canonically by `PlanEncoder`.
 // Times are integer µs; colours are ARGB UInt32 (`"#RRGGBBAA"` on the wire).
 

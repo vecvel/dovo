@@ -13,7 +13,7 @@ import 'package:dovo_editor/src/editor/inspector/inspector_header.dart';
 import 'package:dovo_editor/src/editor/inspector/inspector_host.dart';
 import 'package:dovo_editor/src/editor/layout/editor_layout.dart';
 import 'package:dovo_editor_core/eval.dart' show validate;
-import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../support/support.dart';
 import 'overflow_fixtures.dart';

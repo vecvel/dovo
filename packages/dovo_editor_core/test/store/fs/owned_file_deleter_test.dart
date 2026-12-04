@@ -7,22 +7,9 @@ import 'dart:math';
 
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
-import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_core/store.dart';
+import 'package:dovo_data/files.dart';
 
 import 'support/harness.dart';
-
-MediaAsset _asset(MediaLocator locator, MediaOwnership own, {String name = 'clip.mov'}) => MediaAsset(
-      id: const MediaId('md_test'),
-      kind: MediaKind.video,
-      displayName: name,
-      locator: locator,
-      ownership: own,
-      fingerprint: const MediaFingerprint(sizeBytes: 10, quickHash: 'aaaa'),
-      probe: MediaProbe(kind: MediaKind.video, duration: 1000000, hasVideo: true),
-      origin: MediaOrigin.files,
-      addedAt: DateTime.utc(2026),
-    );
 
 /// A populated container: editor files, protected files and links.
 final class World {
@@ -286,43 +273,6 @@ void main() {
       // The exact spelling works.
       await d.delete(editorFile.path);
       expect(editorFile.existsSync(), isFalse);
-    });
-  });
-
-  group('assets', () {
-    test('external assets are refused whatever the locator', () async {
-      final before = w.protectedFiles;
-      final rel = AppRelativeLocator(AppRoot.support, p.posix.joinAll(p.split(p.relative(w.editorFile, from: c.roots.support))));
-      for (final loc in [rel, FileLocator(w.editorFile), FileLocator(w.docFile), const BookmarkLocator('Ym9v'), const ContentUriLocator('content://x/1')]) {
-        await expectLater(deleter.deleteAsset(_asset(loc, MediaOwnership.external)), throwsA(isA<OwnershipViolation>()));
-      }
-      expect(File(w.editorFile).existsSync(), isTrue, reason: 'even an external asset that happens to sit under the editor root');
-      w.expectProtectedIntact(before, 'external');
-    });
-
-    test('managed and project-owned assets under the roots are deleted', () async {
-      final rel = AppRelativeLocator(AppRoot.support, p.posix.joinAll(p.split(p.relative(w.editorFile, from: c.roots.support))));
-      await deleter.deleteAsset(_asset(rel, MediaOwnership.managedCopy));
-      expect(File(w.editorFile).existsSync(), isFalse);
-      await deleter.deleteAsset(_asset(FileLocator(w.cacheFile), MediaOwnership.projectOwned));
-      expect(File(w.cacheFile).existsSync(), isFalse);
-    });
-
-    test('non-external assets that point outside the editor roots or have no file are refused', () async {
-      final before = w.protectedFiles;
-      for (final loc in [
-        const AppRelativeLocator(AppRoot.documents, 'Movie.mp4'),
-        const AppRelativeLocator(AppRoot.documents, 'Exports/Out.mp4'),
-        const AppRelativeLocator(AppRoot.support, 'dovo/editor/../../other/keep.db'),
-        const AppRelativeLocator(AppRoot.support, '../outside/secret.txt'),
-        const AppRelativeLocator(AppRoot.cache, '../documents/Movie.mp4'),
-        FileLocator(w.outside),
-        const BookmarkLocator('Ym9v', lastKnownPath: '/x'),
-        const ContentUriLocator('content://x/1'),
-      ]) {
-        await expectLater(deleter.deleteAsset(_asset(loc, MediaOwnership.managedCopy)), throwsA(isA<OwnershipViolation>()), reason: '$loc');
-      }
-      w.expectProtectedIntact(before, 'assets');
     });
   });
 

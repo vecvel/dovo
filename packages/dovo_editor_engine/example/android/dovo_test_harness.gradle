@@ -9,7 +9,7 @@
 //    passed as system properties: dovo.fixtures (engine test_fixtures/media, ENG-05's
 //    FrameBarcodeTest), dovo.fixtures.engine (engine test_fixtures),
 //    dovo.fixtures.core (dovo_editor_core/test/fixtures) and dovo.fixtures.engine_api
-//    (dovo_editor_engine_api/test_fixtures).
+//    (dovo_render/test_fixtures).
 //  * src/androidTest (instrumented): AndroidJUnitRunner, androidx.test, and the same three fixture
 //    trees as assets under fixtures/engine/, fixtures/core/ and fixtures/engine_api/ (copied into
 //    build/generated/dovoTestFixtures by syncDovoTestFixtures, so the trees never collide).
@@ -19,7 +19,7 @@
 
 def engineFixtures = file("${projectDir}/../test_fixtures")
 def coreFixtures = file("${projectDir}/../../dovo_editor_core/test/fixtures")
-def engineApiFixtures = file("${projectDir}/../../dovo_editor_engine_api/test_fixtures")
+def engineApiFixtures = file("${projectDir}/../../dovo_render/test_fixtures")
 def barcodeSupport = file("${projectDir}/src/androidTest/kotlin/com/vecvel/dovo/editor/engine/support")
 def generatedAssets = layout.buildDirectory.dir("generated/dovoTestFixtures").get().asFile
 

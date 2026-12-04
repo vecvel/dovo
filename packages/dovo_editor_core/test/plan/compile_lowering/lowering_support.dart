@@ -3,9 +3,9 @@
 // project builders for text, cues and audio. The visual builders come from CORE-30's
 // `compile_visual/support.dart`.
 
-import 'package:dovo_editor_core/eval.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/plan.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../compile_visual/support.dart';
 

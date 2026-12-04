@@ -10,7 +10,7 @@ import 'package:dovo_data/data.dart';
 import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor_engine/dovo_editor_engine.dart';
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart'
+import 'package:dovo_render/dovo_render.dart'
     show EditorEngine, EngineSignal, MemoryWarningSignal, ThermalSignal;
 import 'package:dovo_platform/dovo_platform.dart';
 import 'package:dovo_ai/transcription.dart'

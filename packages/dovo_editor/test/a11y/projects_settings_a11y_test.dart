@@ -13,8 +13,8 @@ import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor/src/editor/state/render_preview_controller.dart' show renderPreviewStoreProvider;
 import 'package:dovo_editor/src/projects/project_card.dart';
 import 'package:dovo_editor/src/projects/projects_controller.dart';
-import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/store.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../projects/projects_test_support.dart';

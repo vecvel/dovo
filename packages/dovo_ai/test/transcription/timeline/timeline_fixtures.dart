@@ -1,7 +1,9 @@
 // Builders shared by the timeline tests: pool assets, clips, tracks and projects (times in ms).
 
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_ai/transcription.dart';
+import 'package:dovo_render/plan.dart';
 
 /// Milliseconds as µs.
 TimeUs ms(int v) => v * 1000;

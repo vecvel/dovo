@@ -35,10 +35,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' hide MediaUnavailable;
 import 'package:dovo_editor_core/store.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' hide MediaAccessFailure;
+import 'package:dovo_render/dovo_render.dart' hide MediaAccessFailure;
+import 'package:dovo_render/plan.dart';
 
 import '../../app/editor_messages.dart';
 import '../../app/editor_prefs.dart';
@@ -52,6 +54,7 @@ import 'editor_events.dart';
 import 'editor_session.dart';
 import 'editor_state.dart';
 import 'plan_compiler_port.dart';
+import 'plan_sync.dart';
 import 'tasks_controller.dart' show tasksControllerProvider;
 
 export 'edit_transaction.dart';

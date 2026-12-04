@@ -2,8 +2,10 @@
 
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/store.dart';
+import 'package:dovo_render/plan.dart';
 
 const roots = StoreRoots(support: '/c/support', cache: '/c/cache', documents: '/c/documents');
 

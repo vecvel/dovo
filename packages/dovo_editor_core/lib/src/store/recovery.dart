@@ -20,13 +20,12 @@ import 'dart:convert';
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
+import 'package:dovo_data/files.dart';
+import 'package:dovo_render/plan.dart';
+
 import '../codec/schema_version.dart';
-import '../ids/ids.dart';
-import 'atomic_file.dart';
 import 'journal.dart';
-import 'owned_file_deleter.dart';
 import 'project_repository.dart';
-import 'store_fs.dart';
 import 'dnproj_format.dart';
 
 /// A journal slot that can be restored, with the main document it is compared with.

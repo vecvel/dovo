@@ -12,7 +12,7 @@ import 'package:dovo_editor/src/editor/flows/export/export_controller.dart';
 import 'package:dovo_editor/src/editor/panels/subtitle_io.dart' show SubtitleIo;
 import 'package:dovo_editor_core/formats.dart';
 import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_core/plan.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoSwitchRow;
 
 import '../../flows/export/export_rig.dart';

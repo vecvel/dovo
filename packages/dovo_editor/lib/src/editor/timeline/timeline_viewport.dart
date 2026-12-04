@@ -26,7 +26,8 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart' show BouncingScrollSimulation, ClampingScrollSimulation, Size;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:dovo_editor_core/model.dart' show FrameRate, PlayheadFollowMode, ProjectId, TimeRange, TimeUs, ViewState, microsPerSecond;
+import 'package:dovo_editor_core/model.dart' show PlayheadFollowMode, ViewState;
+import 'package:dovo_render/plan.dart' show FrameRate, ProjectId, TimeRange, TimeUs, microsPerSecond;
 
 import '../../app/editor_providers.dart' show editorPrefsProvider;
 import 'timeline_metrics.dart';

@@ -17,21 +17,14 @@
 
 import 'package:meta/meta.dart';
 
-import '../eval/geometry.dart';
+import 'package:dovo_render/plan.dart';
+
 import '../model/project.dart';
-import '../model/settings.dart';
-import '../time/time.dart';
 import 'asset_resolver.dart';
-import 'bitrate.dart';
 import 'compiler.dart';
-import 'encode_settings.dart';
-import 'export_presets.dart';
-import 'export_settings.dart';
 import 'lowering_audio.dart';
 import 'lowering_text.dart';
 import 'lowering_transitions.dart';
-import 'render_plan.dart';
-import 'sprite_request.dart';
 import 'sprite_requests.dart';
 
 /// Why the export sheet shows a notice.

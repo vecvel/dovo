@@ -15,10 +15,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show EditSession;
-import 'package:dovo_editor_core/plan.dart' as plan show CompileOptions, PlanTarget, standardLoweringStages, transientFor;
+import 'package:dovo_editor_core/plan.dart' as plan show CompileOptions, standardLoweringStages, transientFor;
 import 'package:dovo_editor_core/plan.dart' show MapPlanAssetResolver, PlanAssetResolver, defaultMaxAudioSpeed;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart'
-    show EditorCapabilities, EngineMedia, PlanTransient, PreviewPlanCompiler, RenderPlan;
+import 'package:dovo_render/dovo_render.dart' show EditorCapabilities, EngineMedia, PlanTransient, RenderPlan;
+import 'package:dovo_render/plan.dart';
+import 'package:dovo_render/plan.dart' as plan show PlanTarget;
+
+import 'plan_sync.dart' show PreviewPlanCompiler;
 
 /// Compiles projects into RenderPlans for PlanSync. One per opened project.
 abstract interface class PlanCompilerPort {

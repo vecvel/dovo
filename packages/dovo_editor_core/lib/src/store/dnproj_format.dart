@@ -16,9 +16,9 @@ import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
+import 'package:dovo_data/files.dart';
+
 import '../codec/schema_version.dart';
-import 'atomic_file.dart';
-import 'store_fs.dart';
 
 /// Why a `.dnproj` byte sequence is not a valid document.
 enum DnprojIssue {
@@ -118,7 +118,7 @@ abstract final class DnprojFormat {
     final ProjectHeader header;
     try {
       header = ProjectHeader.readFrom(document);
-    } on ProjectFormatException catch (e) {
+    } on DocumentFormatException catch (e) {
       throw DnprojException(DnprojIssue.badHeader, e.message);
     }
     final start = end + 1;
@@ -186,7 +186,7 @@ final class DnprojFiles {
     if (end < 0 || end > DnprojFormat.maxHeaderBytes) throw const DnprojException(DnprojIssue.noHeader, 'no header line');
     try {
       return ProjectHeader.readFrom(prefix);
-    } on ProjectFormatException catch (e) {
+    } on DocumentFormatException catch (e) {
       throw DnprojException(DnprojIssue.badHeader, e.message);
     }
   }

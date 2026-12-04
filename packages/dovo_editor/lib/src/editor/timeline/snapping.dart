@@ -23,6 +23,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
+import 'package:dovo_render/plan.dart';
 
 export 'package:dovo_editor_core/ops.dart' show SnapHit, SnapIndex, SnapKind, SnapSide, SpeechSnapIndex;
 

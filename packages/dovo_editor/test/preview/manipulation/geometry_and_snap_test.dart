@@ -9,6 +9,7 @@ import 'package:dovo_editor/src/editor/preview/canvas_geometry.dart';
 import 'package:dovo_editor/src/editor/preview/manipulation_painter.dart';
 import 'package:dovo_editor/src/editor/preview/snap_guides.dart';
 import 'package:dovo_editor_core/eval.dart';
+import 'package:dovo_render/plan.dart';
 
 void main() {
   group('CanvasGeometry', () {

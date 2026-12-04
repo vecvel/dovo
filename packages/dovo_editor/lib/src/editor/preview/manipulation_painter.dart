@@ -21,7 +21,8 @@ import 'package:flutter/foundation.dart' show immutable;
 import 'package:flutter/painting.dart';
 import 'package:flutter/rendering.dart' show CustomPainter;
 import 'package:flutter/widgets.dart' show IconData;
-import 'package:dovo_editor_core/eval.dart' show ItemBox, Offset2;
+import 'package:dovo_editor_core/eval.dart' show ItemBox;
+import 'package:dovo_render/plan.dart' show Offset2;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import 'canvas_geometry.dart';

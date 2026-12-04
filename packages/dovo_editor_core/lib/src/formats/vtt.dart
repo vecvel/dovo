@@ -1,7 +1,10 @@
 // WebVTT reader/writer. Requires the WEBVTT header, skips NOTE/STYLE/REGION blocks,
 // ignores cue settings, decodes entities, keeps balanced <i>/<b> and strips other tags.
 
+import 'package:dovo_render/plan.dart' show SubtitleFileOptions;
+
 import '../eval/cue_text_ops.dart' show VttStyleClasses;
+
 import 'subtitle_codec.dart';
 
 bool _isBlockKeyword(String line, String kw) =>

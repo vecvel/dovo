@@ -3,9 +3,7 @@
 
 import 'package:meta/meta.dart';
 
-import '../ids/ids.dart';
-import '../model/settings.dart';
-import '../time/time.dart';
+import 'package:dovo_render/plan.dart';
 
 /// Health of a stored project.
 enum ProjectHealth {

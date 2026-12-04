@@ -3,7 +3,8 @@
 // threading it through constructors. Dependents rebuild only when the id changes.
 
 import 'package:flutter/widgets.dart';
-import 'package:dovo_editor_core/model.dart' show ProjectId;
+
+import 'package:dovo_render/plan.dart' show ProjectId;
 
 /// Supplies the open project's id to the editor's widgets.
 class EditorScope extends InheritedWidget {

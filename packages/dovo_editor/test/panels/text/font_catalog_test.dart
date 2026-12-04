@@ -8,8 +8,8 @@ import 'package:dovo_editor/src/app/strings/text_strings.dart';
 import 'package:dovo_editor/src/editor/contracts/content_text.dart';
 import 'package:dovo_editor/src/editor/panels/font_picker.dart';
 import 'package:dovo_editor/src/editor/text/font_catalog.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show FontResolver, TextLayoutEngine;
-import 'package:dovo_editor_fonts/dovo_editor_fonts.dart' show bundledContentFontIds;
+import 'package:dovo_render/dovo_render.dart' show FontResolver, TextLayoutEngine;
+import 'package:dovo_render/fonts.dart' show bundledContentFontIds;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../support/support.dart';
@@ -31,21 +31,21 @@ void main() {
 
     test('resolve: package-qualified family; unknown, empty and unbundled ids -> Figtree', () {
       final FontResolver r = all.resolver;
-      expect(r('inter'), 'packages/dovo_editor_fonts/Inter');
-      expect(r('playfair'), 'packages/dovo_editor_fonts/Playfair Display');
-      expect(r('noSuchFont'), 'packages/dovo_editor_fonts/Figtree');
-      expect(r(''), 'packages/dovo_editor_fonts/Figtree');
+      expect(r('inter'), 'packages/dovo_render/Inter');
+      expect(r('playfair'), 'packages/dovo_render/Playfair Display');
+      expect(r('noSuchFont'), 'packages/dovo_render/Figtree');
+      expect(r(''), 'packages/dovo_render/Figtree');
       final onlyFigtree = FontCatalog(bundled: {'figtree'});
-      expect(onlyFigtree.resolve('inter'), 'packages/dovo_editor_fonts/Figtree');
+      expect(onlyFigtree.resolve('inter'), 'packages/dovo_render/Figtree');
       expect(onlyFigtree.available.map((f) => f.id), ['figtree']);
       expect(onlyFigtree.displayName('inter'), 'Figtree');
       expect(all.displayName('bebas'), 'Bebas Neue');
-      expect(FontCatalog.instance.resolve('figtree'), 'packages/dovo_editor_fonts/Figtree');
+      expect(FontCatalog.instance.resolve('figtree'), 'packages/dovo_render/Figtree');
     });
 
     test('the resolver plugs into API-04 TextLayoutEngine', () {
       final engine = TextLayoutEngine(fontResolver: all.resolve);
-      expect(engine.fontResolver('lora'), 'packages/dovo_editor_fonts/Lora');
+      expect(engine.fontResolver('lora'), 'packages/dovo_render/Lora');
     });
 
     test('search: display name, id and category; case, spaces and hyphens ignored', () {

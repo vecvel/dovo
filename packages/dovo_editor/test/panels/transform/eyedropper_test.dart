@@ -12,6 +12,7 @@ import 'package:dovo_editor/src/editor/contracts/inspector_routes.dart';
 import 'package:dovo_editor/src/editor/preview/crop_overlay.dart';
 import 'package:dovo_editor/src/editor/preview/eyedropper_overlay.dart';
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../support/support.dart';
 import 'transform_rig.dart';

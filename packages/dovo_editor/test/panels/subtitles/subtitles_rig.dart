@@ -10,6 +10,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/app/editor_providers.dart';
 import 'package:dovo_editor/src/editor/actions/editor_action_registry.dart';
 import 'package:dovo_editor/src/editor/contracts/contracts.dart';
@@ -22,7 +23,8 @@ import 'package:dovo_editor/src/editor/state/editor_state.dart';
 import 'package:dovo_editor/src/editor/state/playhead_controller.dart';
 import 'package:dovo_editor/src/editor/state/transport_controller.dart';
 import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_engine_api/testing.dart';
+import 'package:dovo_render/plan.dart';
+import 'package:dovo_render/testing.dart';
 
 import '../../inspector/inspector_rig.dart' show RegionFrame, RigTicker;
 import '../../support/support.dart';

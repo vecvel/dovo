@@ -9,7 +9,7 @@ import XCTest
 @testable import dovo_editor_engine
 
 final class ErrorMappingTests: XCTestCase {
-    /// The Dart `EngineErrorCode` values (dovo_editor_engine_api/lib/src/failures.dart), in order.
+    /// The Dart `EngineErrorCode` values (dovo_render/lib/src/failures.dart), in order.
     private let dartCodes = [
         "mediaOffline", "permissionDenied", "unsupportedMedia", "decoderInitFailed", "decodeFailed", "encoderUnavailable",
         "encoderSizeLimit", "encodingFailed", "diskFull", "io", "planInvalid", "planOutOfSync", "gpuUnavailable", "surfaceLost",

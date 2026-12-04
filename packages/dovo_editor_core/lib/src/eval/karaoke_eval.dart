@@ -19,10 +19,11 @@ library;
 
 import 'dart:math' as math;
 
+import 'package:dovo_render/plan.dart';
+
 import '../model/cue_rich.dart';
 import '../model/items.dart';
 import '../model/subtitle.dart';
-import '../time/time.dart';
 import 'cue_text_ops.dart' show estimateWordTimings;
 import 'text_layout_spec.dart';
 

@@ -8,6 +8,7 @@ import 'dart:math' as math;
 import 'package:test/test.dart';
 import 'package:dovo_editor_core/eval.dart';
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 const FrameRate rate = FrameRate.fps30;
 TimeUs f(int k) => rate.timeOfFrame(k);

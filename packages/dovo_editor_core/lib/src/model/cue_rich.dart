@@ -12,8 +12,8 @@
 
 import 'package:meta/meta.dart';
 
-import '../ids/ids.dart';
-import '../time/time.dart';
+import 'package:dovo_render/plan.dart';
+
 import 'subtitle.dart';
 import 'text_style.dart';
 
@@ -21,64 +21,6 @@ const Object _keep = Object();
 
 // ---------------------------------------------------------------------------------------------
 // Opt<T>.
-// ---------------------------------------------------------------------------------------------
-
-/// A tri-state style field: inherit the lower layer's value, switch the feature off, or use a
-/// value (D-52: highlight, outline and shadow of a [CueStyleOverride]).
-@immutable
-final class Opt<T extends Object> {
-  /// Inherit the value of the layer below (the default).
-  const Opt.inherit()
-      : _state = 0,
-        _value = null;
-
-  /// Switch the feature off at this layer.
-  const Opt.off()
-      : _state = 1,
-        _value = null;
-
-  /// Use [value] at this layer.
-  const Opt.value(T value)
-      : _state = 2,
-        _value = value;
-
-  final int _state;
-  final T? _value;
-
-  /// Whether this layer inherits.
-  bool get isInherit => _state == 0;
-
-  /// Whether this layer switches the feature off.
-  bool get isOff => _state == 1;
-
-  /// Whether this layer sets a value.
-  bool get hasValue => _state == 2;
-
-  /// The value, or null when inheriting or off.
-  T? get valueOrNull => _value;
-
-  /// The value; throws when there is none.
-  T get value {
-    final v = _value;
-    if (v == null) throw StateError('Opt has no value');
-    return v;
-  }
-
-  /// [other] when it does not inherit, else this (the later layer wins).
-  Opt<T> overriddenBy(Opt<T> other) => other.isInherit ? this : other;
-
-  @override
-  bool operator ==(Object other) => other is Opt<T> && other._state == _state && other._value == _value;
-
-  @override
-  int get hashCode => Object.hash(_state, _value);
-
-  @override
-  String toString() => switch (_state) { 0 => 'inherit', 1 => 'off', _ => 'value($_value)' };
-}
-
-// ---------------------------------------------------------------------------------------------
-// Ranges, spans and overrides.
 // ---------------------------------------------------------------------------------------------
 
 /// `[start, end)` in extended grapheme clusters of a cue's plain text.
@@ -556,7 +498,14 @@ enum SubtitleDirection {
   ltr,
 
   /// Right to left.
-  rtl,
+  rtl;
+
+  /// The layout direction hint of this setting (the render contract's twin of this enum).
+  TextDirectionHint get hint => switch (this) {
+        SubtitleDirection.auto => TextDirectionHint.auto,
+        SubtitleDirection.ltr => TextDirectionHint.ltr,
+        SubtitleDirection.rtl => TextDirectionHint.rtl,
+      };
 }
 
 /// How speakers are shown (D-59).

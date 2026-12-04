@@ -20,6 +20,7 @@ import 'dart:math';
 import 'package:path/path.dart' as p;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_ai/speech.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../catalog/speech_model_catalog.dart';
 import '../contracts/consent.dart';

@@ -22,7 +22,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
-import 'package:dovo_editor_core/model.dart' show FrameRate, Marker, MarkerId, TimeUs, Timecode, microsPerSecond;
+import 'package:dovo_editor_core/model.dart' show Marker;
+import 'package:dovo_render/plan.dart' show FrameRate, MarkerId, TimeUs, Timecode, microsPerSecond;
 
 import 'timeline_metrics.dart';
 import 'timeline_style.dart';

@@ -6,8 +6,8 @@
 import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor/src/app/strings/settings_strings.dart';
 import 'package:dovo_editor/src/settings/render_preview_settings_section.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
-import 'package:dovo_editor_engine_api/testing.dart';
+import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/testing.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

@@ -1,5 +1,5 @@
 // Conversions between the Pigeon messages (pigeons/engine_api.dart) and the engine API types
-// (dovo_editor_engine_api, ARCH §12). Every enum mapping is an exhaustive switch, so a Pigeon or
+// (dovo_render, ARCH §12). Every enum mapping is an exhaustive switch, so a Pigeon or
 // API change fails to compile here instead of mis-mapping at runtime. Used by MobileEditorEngine
 // and the mobile services (ENG-02/03/04). INT-06 added the D-45 render-preview and power-state
 // conversions; INT-07 the export notification texts; AIS-24 the font pick kind.
@@ -7,9 +7,8 @@
 import 'dart:typed_data';
 import 'dart:ui' show Color, Offset, Size;
 
-import 'package:dovo_editor_core/model.dart'
-    show ColorTransfer, FrameRate, MediaKind, MediaOrigin, MediaProbe, MediaStat, PickedMedia, ResolvedMedia, TimeRange;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart' show ColorTransfer, FrameRate, MediaKind, MediaOrigin, MediaProbe, MediaStat, PickedMedia, ResolvedMedia, TimeRange;
 
 import '../error_mapper.dart' show failureFromMsg;
 import 'engine_api.g.dart';

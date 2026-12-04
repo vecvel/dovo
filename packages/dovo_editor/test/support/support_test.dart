@@ -5,6 +5,7 @@
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/editor/contracts/content_text.dart';
 import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor_core/model.dart' show FromPlayerOrigin;

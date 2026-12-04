@@ -2,8 +2,8 @@
 // confirmations, toasts, failures and the empty, error and unsupported-device states. Plain,
 // specific, with a next step. Never includes media paths.
 
-import 'package:dovo_editor_core/model.dart' show AspectRatio, TimeUs;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show UnsupportedReasons;
+import 'package:dovo_render/dovo_render.dart' show UnsupportedReasons;
+import 'package:dovo_render/plan.dart' show AspectRatio, TimeUs;
 
 import '../editor_prefs.dart' show ProjectSortPreference;
 
@@ -201,9 +201,6 @@ abstract final class ProjectsStrings {
     if (n > maxNameLength) return 'Use $maxNameLength characters or fewer.';
     return null;
   }
-
-
-
 
   /// Delete confirmation title.
   static String deleteTitle(String name) => 'Delete "$name"?';

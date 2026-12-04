@@ -12,7 +12,8 @@ import 'package:dovo_editor/src/editor/inspector/inspector_header.dart';
 import 'package:dovo_editor/src/editor/panels/chroma_panel.dart';
 import 'package:dovo_editor/src/editor/preview/crop_overlay.dart';
 import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show MatteMode, NormalPreviewMode;
+import 'package:dovo_render/dovo_render.dart' show MatteMode, NormalPreviewMode;
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import 'overlay_rig.dart';

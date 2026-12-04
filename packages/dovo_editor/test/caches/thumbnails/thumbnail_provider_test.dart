@@ -10,7 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/app/editor_providers.dart';
 import 'package:dovo_editor/src/editor/caches/thumbnail_cache.dart';
 import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../state/state_support.dart';
 import '../../support/support.dart';

@@ -4,7 +4,7 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:dovo_editor_core/model.dart' show FrameRate, TimeUs, Timecode;
+import 'package:dovo_render/plan.dart' show FrameRate, TimeUs, Timecode;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../debug/rebuild_counters.dart';

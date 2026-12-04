@@ -70,10 +70,10 @@ void main() {
   test('zipEntries and notoFilesOfArchive read compressed sizes from the central directory', () {
     const app = 'Payload/Runner.app/Frameworks/App.framework/flutter_assets/packages';
     final zip = zipOf({
-      '$app/dovo_editor_fonts/noto/notosansthai/NotoSansThai-Regular.ttf': (filler(5000), true),
-      '$app/dovo_editor_fonts/noto/notosansthai/OFL.txt': (List.filled(4000, 65), true),
-      '$app/dovo_editor_fonts/noto/notosansthai/': (const [], false),
-      '$app/dovo_editor_fonts/fonts/inter/Inter-VF.ttf': (filler(3000), false),
+      '$app/dovo_render/noto/notosansthai/NotoSansThai-Regular.ttf': (filler(5000), true),
+      '$app/dovo_render/noto/notosansthai/OFL.txt': (List.filled(4000, 65), true),
+      '$app/dovo_render/noto/notosansthai/': (const [], false),
+      '$app/dovo_render/fonts/inter/Inter-VF.ttf': (filler(3000), false),
       'Payload/Runner.app/Runner': (filler(100), false),
     });
     final entries = zipEntries(zip);
@@ -115,7 +115,7 @@ void main() {
   });
 
   test('the bundled Noto set fits the 8 MB budget (estimate) and has every D-60 family', () {
-    final package = Directory('${Directory.current.path}/../dovo_editor_fonts');
+    final package = Directory('${Directory.current.path}/../dovo_render');
     final files = notoFilesOfDirectory(package, packageLayout: true);
     final report = NotoBudgetReport(files);
     expect(report.compressedByFamily.keys.toSet(), {

@@ -19,6 +19,7 @@ import 'package:dovo_editor_core/eval.dart' show stripEmojis;
 import 'package:dovo_editor_core/formats.dart' show emojiRangesOf;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show AiCueNoticeCodes, RemoveEmojis;
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../../app/editor_providers.dart';

@@ -21,11 +21,9 @@ import 'dart:typed_data';
 import 'package:characters/characters.dart';
 import 'package:path/path.dart' as p;
 
+import 'package:dovo_data/files.dart';
+
 import '../model/subtitle_presets.dart';
-import 'atomic_file.dart';
-import 'owned_file_deleter.dart';
-import 'store_fs.dart';
-import 'store_roots.dart';
 
 /// Thrown when saving a preset would exceed [maxUserSubtitlePresets].
 final class PresetLimitReached implements Exception {

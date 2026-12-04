@@ -32,16 +32,14 @@ import 'dart:math' as math;
 import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
 
-import '../ids/ids.dart';
+import 'package:dovo_render/plan.dart';
+
 import '../model/items.dart';
-import '../model/pool/media_probe.dart';
 import '../model/track.dart';
-import '../time/time.dart';
 import 'asset_resolver.dart';
 import 'compiler.dart';
 import 'lowering_transitions.dart';
 import 'lowering_visual.dart';
-import 'render_plan.dart';
 
 /// Default `capabilities.maxAudioSpeed` (D-15): audio is muted where the clip plays faster.
 const double defaultMaxAudioSpeed = 4;

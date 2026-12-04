@@ -8,6 +8,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/src/formats/sfnt_inspector.dart';
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_core/testing.dart';

@@ -2,9 +2,9 @@
 // continuations, and a hash that is stable across a codec round trip, `rev`, `uri`/bookmark/proxy
 // changes and edits outside the range, but changes with anything that alters the range's pixels.
 
-import 'package:dovo_editor_core/plan.dart';
-import 'package:dovo_editor_core/render_cache.dart';
 import 'package:test/test.dart';
+
+import 'package:dovo_render/plan.dart';
 
 import 'support.dart';
 

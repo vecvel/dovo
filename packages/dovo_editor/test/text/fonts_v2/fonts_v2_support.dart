@@ -11,15 +11,16 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/app/editor_availability.dart';
 import 'package:dovo_editor/src/app/editor_providers.dart';
 import 'package:dovo_editor/src/editor/text/font_import_flow.dart';
 import 'package:dovo_editor/src/editor/text/font_library_controller.dart';
 import 'package:dovo_editor/src/editor/text/font_loader.dart';
-import 'package:dovo_editor_core/model.dart' show MediaOrigin, PickedMedia;
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_core/testing.dart' show MemoryStoreFs;
-import 'package:dovo_editor_engine_api/testing.dart' show FakeMediaPicker;
+import 'package:dovo_render/plan.dart';
+import 'package:dovo_render/testing.dart' show FakeMediaPicker;
 import 'package:path/path.dart' as p;
 
 /// Roots of the in-memory library.

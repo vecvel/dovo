@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/editor/actions/editor_shortcuts.dart';
 import 'package:dovo_editor/src/editor/editor_lifecycle.dart';
 import 'package:dovo_editor/src/editor/timeline/timeline_view.dart';
-import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../layout/fake_editor_shell.dart';
 import '../../support/support.dart';

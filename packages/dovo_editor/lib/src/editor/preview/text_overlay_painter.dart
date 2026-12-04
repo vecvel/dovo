@@ -32,7 +32,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:dovo_editor_core/eval.dart';
 import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show TextBlockLayout, TextLayoutEngine;
+import 'package:dovo_render/dovo_render.dart' show TextBlockLayout, TextLayoutEngine;
+import 'package:dovo_render/plan.dart';
 
 import '../../debug/rebuild_counters.dart';
 import 'canvas_geometry.dart';

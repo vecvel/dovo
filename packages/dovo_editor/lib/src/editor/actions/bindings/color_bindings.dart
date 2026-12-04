@@ -14,6 +14,7 @@
 
 import 'package:flutter/widgets.dart';
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../../app/editor_providers.dart';
 import '../../../app/strings/color_strings.dart';

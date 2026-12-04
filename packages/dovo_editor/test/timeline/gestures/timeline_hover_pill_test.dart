@@ -4,8 +4,8 @@
 import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show DeleteItems, SplitItems;
+import 'package:dovo_render/plan.dart';
 
 import 'gesture_support.dart';
 

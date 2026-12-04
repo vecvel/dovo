@@ -3,7 +3,7 @@
 //
 //   fixtures/engine/      packages/dovo_editor_engine/test_fixtures      (media/, manifest.json)
 //   fixtures/core/        packages/dovo_editor_core/test/fixtures
-//   fixtures/engine_api/  packages/dovo_editor_engine_api/test_fixtures
+//   fixtures/engine_api/  packages/dovo_render/test_fixtures
 //
 // Media services need real file paths, so copyToCache() materialises a fixture in the target
 // app's cache directory (deleted with the app data).

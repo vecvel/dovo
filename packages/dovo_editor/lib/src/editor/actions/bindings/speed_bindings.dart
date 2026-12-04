@@ -8,7 +8,7 @@
 //   run those actions through the registry.
 // * Labels, icons and shortcuts come from the registry; copy from `SpeedStrings`.
 
-import 'package:dovo_editor_core/model.dart' show ItemId;
+import 'package:dovo_render/plan.dart' show ItemId;
 
 import '../../../app/editor_providers.dart';
 import '../../../app/strings/speed_strings.dart';

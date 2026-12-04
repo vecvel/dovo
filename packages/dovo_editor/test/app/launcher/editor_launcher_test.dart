@@ -17,6 +17,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart' show Scaffold;
 import 'package:flutter/widgets.dart' hide AspectRatio;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/app/strings/import_strings.dart';
 import 'package:dovo_editor/src/app/strings/launcher_strings.dart';
 import 'package:dovo_editor/src/editor/flows/import_media_sheet.dart';
@@ -25,9 +26,10 @@ import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show EditSession;
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_core/testing.dart' show InMemoryProjectRepository;
-import 'package:dovo_editor_engine_api/testing.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/plan.dart';
+import 'package:dovo_render/dovo_render.dart';
 import 'package:dovo_platform/dovo_platform.dart';
+import 'package:dovo_render/testing.dart';
 
 import '../../support/support.dart';
 

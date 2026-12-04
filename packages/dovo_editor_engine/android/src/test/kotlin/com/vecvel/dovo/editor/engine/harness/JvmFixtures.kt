@@ -14,8 +14,8 @@ enum class FixtureTree(val property: String, val relativeToPackages: String) {
     /** packages/dovo_editor_core/test/fixtures (vectors, luts, render_plans, ...). */
     CORE("dovo.fixtures.core", "dovo_editor_core/test/fixtures"),
 
-    /** packages/dovo_editor_engine_api/test_fixtures (vectors, images). */
-    ENGINE_API("dovo.fixtures.engine_api", "dovo_editor_engine_api/test_fixtures"),
+    /** packages/dovo_render/test_fixtures (vectors, images). */
+    ENGINE_API("dovo.fixtures.engine_api", "dovo_render/test_fixtures"),
 }
 
 /** Resolves fixture files for JVM tests. */

@@ -15,6 +15,7 @@ import 'package:dovo_editor/src/editor/panels/subtitles_panel.dart';
 import 'package:dovo_editor/src/editor/panels/transcript/style_toolbar.dart';
 import 'package:dovo_editor_core/eval.dart' show CueStyleField;
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 import 'rich_text_rig.dart';
 

@@ -19,8 +19,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/app/strings/render_preview_strings.dart';
 import 'package:dovo_editor/src/editor/state/render_preview_controller.dart';
 import 'package:dovo_editor/src/editor/timeline/render_marker_strip.dart';
-import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_core/render_cache.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../render_preview/support.dart' show basePlan;

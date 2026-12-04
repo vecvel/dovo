@@ -1,12 +1,12 @@
 // The content fonts load: every bundled family's files and OFL text are in the
-// asset bundle of package:dovo_editor_fonts, load into the engine under their
+// asset bundle of package:dovo_render, load into the engine under their
 // package-qualified family (the name FontCatalog resolves), render as real glyphs (not the test
 // font's boxes), and appear in the licence registry. The golden shows each bundled family in
 // regular, bold and italic as the preview overlay and export sprites will draw it.
 //
 // FIX-FONTS-BUNDLE (2026-10-15): all ten §17.8 families are bundled (Figtree from the UI kit, the
 // other nine fetched from google/fonts by tool/fetch_fonts.dart, provenance in
-// dovo_editor_fonts/fonts/SOURCES.json). Bold is checked by ink, not width (JetBrains Mono is
+// dovo_render/fonts/SOURCES.json). Bold is checked by ink, not width (JetBrains Mono is
 // monospaced): a family with a bold face draws clearly heavier at w700, and for the variable
 // files w700 draws exactly as `FontVariation('wght', 700)` (Flutter maps fontWeight onto the wght
 // axis). The bundle size is guarded against ARCH §17.8.
@@ -23,7 +23,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/editor/text/font_catalog.dart';
-import 'package:dovo_editor_fonts/dovo_editor_fonts.dart'
+import 'package:dovo_render/fonts.dart'
     show bundledContentFontFamilies, contentFontFamilies, contentFontsPackage, registerContentFontLicenses;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
@@ -114,8 +114,8 @@ Future<int> inkOf(String text, String family, {FontWeight weight = FontWeight.w4
   return sum;
 }
 
-/// The package directory of dovo_editor_fonts (tests run with the package as cwd).
-Directory get _fontsDir => Directory('${Directory.current.path}/../dovo_editor_fonts/fonts');
+/// The package directory of dovo_render (tests run with the package as cwd).
+Directory get _fontsDir => Directory('${Directory.current.path}/../dovo_render/fonts');
 
 void main() {
   setUp(() {
@@ -156,7 +156,7 @@ void main() {
     TestWidgetsFlutterBinding.ensureInitialized();
     final files = await bundledFontFiles();
     for (final f in bundledContentFontFamilies) {
-      expect(files.keys, contains(f.packagedFamily), reason: '${f.family} is declared by dovo_editor_fonts');
+      expect(files.keys, contains(f.packagedFamily), reason: '${f.family} is declared by dovo_render');
       expect(f.packagedFamily, FontCatalog.instance.resolve(f.id));
       for (final asset in files[f.packagedFamily]!) {
         expect((await rootBundle.load(asset)).lengthInBytes, greaterThan(10000), reason: asset);

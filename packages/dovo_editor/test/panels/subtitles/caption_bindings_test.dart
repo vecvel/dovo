@@ -17,6 +17,7 @@ import 'package:dovo_editor/src/editor/state/editor_state.dart' show EditorSelec
 import 'package:dovo_editor/src/editor/timeline/timeline_semantics.dart' show EditorAnnouncer;
 import 'package:dovo_editor/src/editor/wiring/action_bindings.dart';
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 import 'subtitles_rig.dart';
 

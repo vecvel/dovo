@@ -2,7 +2,8 @@
 // (ux.md §10.15, §16.2, ARCH §19): plain, specific, with a next step where one exists. Task labels
 // never name files ("Reversing a clip", not "Reversing beach.mp4").
 
-import 'package:dovo_editor_core/model.dart' show MediaKind, MediaOwnership;
+import 'package:dovo_editor_core/model.dart' show MediaOwnership;
+import 'package:dovo_render/plan.dart' show MediaKind;
 
 import '../../editor/state/editor_state.dart' show EditorTaskKind;
 

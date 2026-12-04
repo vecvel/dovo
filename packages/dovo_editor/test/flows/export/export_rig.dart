@@ -12,6 +12,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/app/editor_providers.dart';
 import 'package:dovo_editor/src/app/export_output_sweeper.dart';
 import 'package:dovo_editor/src/editor/actions/editor_action_registry.dart';
@@ -21,14 +22,14 @@ import 'package:dovo_editor/src/editor/flows/export/export_environment.dart';
 import 'package:dovo_editor/src/editor/flows/export/export_sheet.dart';
 import 'package:dovo_editor/src/editor/state/editor_controller.dart';
 import 'package:dovo_editor/src/editor/state/plan_compiler_port.dart';
-import 'package:dovo_editor_core/eval.dart' show TextMetricsProvider;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
 import 'package:dovo_editor_core/plan.dart';
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_core/testing.dart';
-import 'package:dovo_editor_engine_api/testing.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/plan.dart';
+import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/testing.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../actions/action_test_support.dart';
@@ -36,7 +37,7 @@ import '../../state/state_support.dart' show TestClock, imageAsset, resolverFor;
 import '../../support/support.dart';
 
 export 'package:dovo_editor/src/app/export_output_sweeper.dart' show ExportOutputLeases;
-export 'package:dovo_editor_engine_api/testing.dart' show FakeEditorEngine, FakeExportJob;
+export 'package:dovo_render/testing.dart' show FakeEditorEngine, FakeExportJob;
 
 const int s = microsPerSecond;
 

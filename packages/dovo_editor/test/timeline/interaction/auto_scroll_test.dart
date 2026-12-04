@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/app/editor_providers.dart';
 import 'package:dovo_editor/src/editor/timeline/timeline_hit.dart';
 import 'package:dovo_editor/src/editor/timeline/timeline_interaction.dart';
-import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 import 'interaction_support.dart';
 

@@ -18,8 +18,8 @@
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
-import 'owned_file_deleter.dart';
-import 'store_fs.dart';
+import 'package:dovo_data/files.dart';
+
 import 'dnproj_format.dart';
 
 /// One of the two journal slots.

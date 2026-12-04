@@ -1,5 +1,5 @@
 // RenderPlan invariants, mirroring
-// packages/dovo_editor_core/lib/src/plan/plan_validator.dart rule for rule, with the
+// packages/dovo_render/lib/src/plan/plan_validator.dart rule for rule, with the
 // same violation codes and ids, so the `invalid/` contract fixtures report the same offender
 // natively. A violation is `planInvalid` (a bug: logged with the layer id; preview keeps the last
 // good frame).

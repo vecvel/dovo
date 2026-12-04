@@ -1,0 +1,11 @@
+import 'dart:convert';
+
+import 'package:collection/collection.dart';
+import 'package:meta/meta.dart';
+
+// A MethodChannel named in a comment does not count, nor 'EventChannel' in a string.
+@immutable
+class RenderPlan {
+  const RenderPlan();
+  String get note => 'MethodChannel ${jsonEncode(const ListEquality<int>().hash([1]))}';
+}

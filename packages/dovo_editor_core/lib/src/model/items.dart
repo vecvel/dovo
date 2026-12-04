@@ -3,8 +3,8 @@
 
 import 'package:meta/meta.dart';
 
-import '../ids/ids.dart';
-import '../time/time.dart';
+import 'package:dovo_render/plan.dart';
+
 import 'audio_props.dart';
 import 'cue_rich.dart';
 import 'keyframes/keyframe_data.dart';

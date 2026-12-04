@@ -1,5 +1,5 @@
 // Canonical encoding of RenderPlan / Patch / Transient v1, byte-identical to
-// `PlanJson.encode*Bytes` of packages/dovo_editor_core/lib/src/plan/plan_json.dart:
+// `PlanJson.encode*Bytes` of packages/dovo_render/lib/src/plan/plan_json.dart:
 // fixed key order per object (the order of the ARCH §11.2 tables), `assets` ids and `anim` channel
 // names sorted, default-valued optional keys omitted, integral doubles written as integers, other
 // doubles in Dart's shortest round-trip form, colours `"#RRGGBBAA"` (chroma key `"#RRGGBB"`).

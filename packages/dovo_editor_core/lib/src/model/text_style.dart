@@ -3,21 +3,9 @@
 
 import 'package:meta/meta.dart';
 
-import '../time/time.dart';
+import 'package:dovo_render/plan.dart';
 
 const Object _keep = Object();
-
-/// Horizontal alignment of text lines.
-enum TextAlignH {
-  /// Left-aligned (start in LTR).
-  left,
-
-  /// Centred.
-  center,
-
-  /// Right-aligned.
-  right,
-}
 
 /// Background box behind text.
 @immutable

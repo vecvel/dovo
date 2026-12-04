@@ -5,6 +5,7 @@
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/projects/projects_controller.dart';
 import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor_core/store.dart';

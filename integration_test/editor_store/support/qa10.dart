@@ -30,9 +30,10 @@ import 'dart:convert';
 import 'dart:ffi' as ffi;
 import 'dart:io';
 
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/codec.dart' show ProjectHeader;
-import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/store.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../editor/support/e2e.dart';

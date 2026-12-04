@@ -5,9 +5,9 @@
 // `SemanticsService.sendAnnouncement`. Events carry no media paths and no user text beyond labels.
 
 import 'package:flutter/foundation.dart';
-import 'package:dovo_editor_core/model.dart' show ItemId;
 import 'package:dovo_editor_core/ops.dart' show EditRejection, HistoryDirection, LimitExceeded;
 import 'package:dovo_editor_core/store.dart' show RecoverableSession;
+import 'package:dovo_render/plan.dart' show ItemId;
 
 import '../../app/editor_messages.dart';
 import 'edit_transaction.dart' show EditApplied;

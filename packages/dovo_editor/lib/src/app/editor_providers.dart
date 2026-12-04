@@ -25,10 +25,10 @@
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_ai/studio.dart' show AiStudioOff, AiStudioService;
-import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/store.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
 import 'package:dovo_ai/transcription.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../editor/flows/captions/auto_captions_controller.dart';
 import '../editor/flows/export/export_controller.dart';

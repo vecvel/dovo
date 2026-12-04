@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
-import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/store.dart';
 
 import 'support/media_fixtures.dart';

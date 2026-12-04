@@ -19,13 +19,13 @@ import 'package:material_ui/material_ui.dart' show Theme;
 import 'package:flutter/services.dart' show LengthLimitingTextInputFormatter, TextInputAction;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:dovo_editor_core/model.dart' as core show AspectRatio;
-import 'package:dovo_editor_core/model.dart'
-    show CanvasSpec, MediaAsset, MediaId, MediaKind, MediaOrigin, MediaProbe, PickedMedia, ProjectId;
+import 'package:dovo_editor_core/model.dart' show MediaAsset;
 import 'package:dovo_editor_core/ops.dart' show EditSession, InsertMedia, SetCanvas, SetFrameRate;
 import 'package:dovo_editor_core/store.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show MediaPickKind, MediaPickRequest, MediaPickSource;
+import 'package:dovo_render/dovo_render.dart' show MediaPickKind, MediaPickRequest, MediaPickSource;
 import 'package:dovo_features/storage.dart' show formatDataSize;
+import 'package:dovo_render/plan.dart' as plan show AspectRatio;
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../app/editor_prefs.dart';
@@ -39,27 +39,27 @@ enum NewProjectFormat {
   auto(null),
 
   /// 16:9.
-  landscape16x9(core.AspectRatio.landscape16x9),
+  landscape16x9(plan.AspectRatio.landscape16x9),
 
   /// 9:16.
-  portrait9x16(core.AspectRatio.portrait9x16),
+  portrait9x16(plan.AspectRatio.portrait9x16),
 
   /// 1:1.
-  square(core.AspectRatio.square),
+  square(plan.AspectRatio.square),
 
   /// 4:5.
-  portrait4x5(core.AspectRatio.portrait4x5),
+  portrait4x5(plan.AspectRatio.portrait4x5),
 
   /// 4:3.
-  classic4x3(core.AspectRatio.classic4x3),
+  classic4x3(plan.AspectRatio.classic4x3),
 
   /// 21:9.
-  cinema21x9(core.AspectRatio.cinema21x9);
+  cinema21x9(plan.AspectRatio.cinema21x9);
 
   const NewProjectFormat(this.aspect);
 
   /// The fixed aspect, or null for Auto.
-  final core.AspectRatio? aspect;
+  final plan.AspectRatio? aspect;
 
   /// Label (`Auto`, `16:9`).
   String get label {
@@ -271,7 +271,7 @@ class _NewProjectSheetState extends ConsumerState<NewProjectSheet> {
       _notice = null;
     });
     try {
-      final aspect = _format.aspect ?? core.AspectRatio.landscape16x9;
+      final aspect = _format.aspect ?? plan.AspectRatio.landscape16x9;
       final id = await ref.read(projectRepositoryProvider).create(EmptyProjectSpec(name: name, canvas: CanvasSpec(aspect: aspect)));
       if (mounted) _done(id);
     } on Object catch (e) {

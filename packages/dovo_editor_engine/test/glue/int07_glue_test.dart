@@ -6,14 +6,14 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:dovo_editor_core/model.dart' show MediaOrigin;
-import 'package:dovo_editor_core/store.dart' show OwnershipViolation, PickMaterializer, StoreFailure, StoreFailureKind;
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_engine/dovo_editor_engine.dart';
 import 'package:dovo_editor_engine/src/mobile_media_access.dart';
 import 'package:dovo_editor_engine/src/mobile_recorder.dart';
 import 'package:dovo_editor_engine/src/pigeon/engine_api.g.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
-import 'package:dovo_editor_engine_api/testing.dart';
+import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart' show MediaOrigin;
+import 'package:dovo_render/testing.dart';
 
 import 'support/mock_engine_host.dart';
 
@@ -42,7 +42,7 @@ void main() {
       test('sends the URI and the normalized directory and returns the native copy path', () async {
         host.on('PlatformHostApi', 'materializePick', (args) => '${args[1]}/u1/clip.mp4');
         final engine = MobileEditorEngine(config: _config);
-        final PickMaterializer m = engine.access.materializePick;
+        final Future<String> Function(PickedMedia picked, String intoDir) m = engine.access.materializePick;
         final path = await m(const PickedMedia(uri: 'content://media/42', displayName: 'clip.mp4'), '$_work/picks/');
         expect(path, '$_work/picks/u1/clip.mp4');
         expect(host.args['PlatformHostApi.materializePick']!.single, ['content://media/42', '$_work/picks']);

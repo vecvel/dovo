@@ -22,6 +22,7 @@ import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
 import 'package:dovo_editor_core/store.dart' show ImportedMedia, ImportOutcome, MediaPoolService;
+import 'package:dovo_render/plan.dart';
 
 import '../../../app/editor_providers.dart';
 import '../../../app/strings/media_strings.dart';

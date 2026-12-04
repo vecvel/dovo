@@ -2,7 +2,7 @@
 
 import 'package:meta/meta.dart';
 
-import '../time/time.dart';
+import 'package:dovo_render/plan.dart';
 
 /// Audio properties of a media clip.
 ///

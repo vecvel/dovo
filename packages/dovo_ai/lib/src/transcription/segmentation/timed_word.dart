@@ -5,6 +5,7 @@ import 'dart:ui' show Size, TextDirection;
 import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../languages/languages.dart';
 import 'caption_text.dart';

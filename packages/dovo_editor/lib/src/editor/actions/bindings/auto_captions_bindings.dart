@@ -6,8 +6,9 @@
 // * It is hidden unless `DOVO_AUTO_CAPTIONS` is on (D-31) and the transcription service offers
 //   at least one tier on this device; it is enabled once the project has opened and is editable.
 
-import 'package:dovo_editor_core/model.dart' show ItemId, MediaClip;
+import 'package:dovo_editor_core/model.dart' show MediaClip;
 import 'package:dovo_ai/transcription.dart' show ClipScope, TranscriptionScope;
+import 'package:dovo_render/plan.dart' show ItemId;
 
 import '../../../app/editor_availability.dart' show EditorFlags;
 import '../../../app/editor_providers.dart';

@@ -41,17 +41,16 @@ import 'package:characters/characters.dart';
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
+import 'package:dovo_data/files.dart';
+import 'package:dovo_render/plan.dart';
+
 import '../codec/migrations/migrations.dart';
 import '../codec/project_json.dart';
 import '../codec/schema_version.dart';
-import '../ids/ids.dart';
 import '../model/items.dart';
 import '../model/pool/fingerprint.dart';
-import '../model/pool/media_access_port.dart';
 import '../model/pool/media_asset.dart';
-import '../model/pool/media_locator.dart';
 import '../model/pool/media_pool.dart';
-import '../model/pool/media_probe.dart';
 import '../model/project.dart';
 import '../model/settings.dart';
 import '../model/timeline.dart';
@@ -59,21 +58,16 @@ import '../model/track.dart';
 import '../model/view_state.dart';
 import '../ops/edit_command.dart';
 import '../session/session.dart';
-import '../time/time.dart';
 import '../validate/validate.dart';
-import 'atomic_file.dart';
 import 'autosave_scheduler.dart';
 import 'gc.dart';
 import 'journal.dart';
 import 'import_policy.dart';
 import 'media_pool_service.dart';
-import 'owned_file_deleter.dart';
 import 'project_repository.dart';
 import 'project_summary.dart';
 import 'recovery.dart';
 import 'storage_report.dart';
-import 'store_fs.dart';
-import 'store_roots.dart';
 import 'dnproj_format.dart';
 import 'font_library_store.dart' show isImportedFontId;
 import 'writer_isolate.dart';
@@ -432,7 +426,7 @@ Future<_Loaded> _loadProject(StoreFs fs, StoreRoots roots, Migrations migrations
   int? migratedFrom;
   try {
     final raw = jsonDecode(utf8.decode(read.document.body));
-    if (raw is! Map<String, Object?>) throw const ProjectFormatException('body is not an object');
+    if (raw is! Map<String, Object?>) throw const DocumentFormatException('body is not an object');
     var body = raw;
     if (compat == SchemaCompatibility.needsMigration) {
       final m = migrations.migrate(raw, from: header.schema);
@@ -710,7 +704,7 @@ final class FileProjectRepository implements ProjectRepository {
         _writerOverride = writer,
         _ids = ids ?? SecureIdGenerator(),
         _clock = clock ?? _utcNow,
-        migrations = migrations ?? Migrations.standard,
+        migrations = migrations ?? projectMigrations,
         _timer = timer;
 
   static DateTime _utcNow() => DateTime.now().toUtc();
@@ -1177,7 +1171,7 @@ final class FileProjectRepository implements ProjectRepository {
   /// `backups/pre-migration-s<N>.dnproj` before anything of the new schema is written.
   Future<void> _preMigrationBackup(String dir, int? from, String? original) async {
     if (from == null || original == null) return;
-    final backup = p.join(dir, 'backups', Migrations.preMigrationBackupName(from));
+    final backup = p.join(dir, 'backups', preMigrationBackupNameOf(from));
     await _fs.createDirectory(p.dirname(backup));
     await _fs.copyExclusive(original, backup);
   }

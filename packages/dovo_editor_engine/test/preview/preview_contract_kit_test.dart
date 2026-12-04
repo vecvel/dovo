@@ -6,8 +6,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor_engine/src/mobile_preview_session.dart';
 import 'package:dovo_editor_engine/dovo_editor_engine.dart';
-import 'package:dovo_editor_engine_api/testing.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/testing.dart';
+import 'package:dovo_render/dovo_render.dart';
 
 import '../glue/support/mock_engine_host.dart';
 import 'support/native_preview_double.dart';

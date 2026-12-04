@@ -4,8 +4,8 @@
 
 import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
-import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_ai/speech.dart' show RawSegment;
+import 'package:dovo_render/plan.dart';
 
 import 'transcript_json.dart';
 

@@ -5,7 +5,7 @@
 // Rich subtitles ride `DOVO_AUTO_CAPTIONS` until slice S5 ships: with it off
 // the action is hidden and the editor looks exactly like 1.1.
 
-import 'package:dovo_editor_core/model.dart' show TrackId;
+import 'package:dovo_render/plan.dart' show TrackId;
 
 import '../../../app/editor_availability.dart' show EditorFlags;
 import '../../../app/editor_providers.dart';

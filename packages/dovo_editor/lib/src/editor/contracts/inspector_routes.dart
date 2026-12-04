@@ -3,9 +3,9 @@
 // Markers, the track menu, history, export, captions and relink are sheets, not inspector routes.
 
 import 'package:flutter/foundation.dart';
-import 'package:dovo_editor_core/beauty.dart' show BeautyCategory;
 import 'package:dovo_editor_core/model.dart';
-
+import 'package:dovo_render/beauty.dart' show BeautyCategory;
+import 'package:dovo_render/plan.dart';
 
 /// Which tab the text panel opens on.
 ///

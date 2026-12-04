@@ -3,9 +3,9 @@
 
 import 'package:meta/meta.dart';
 
-import '../ids/ids.dart';
+import 'package:dovo_render/plan.dart';
+
 import '../model/pool/media_pool.dart';
-import '../time/time.dart';
 import 'limits.dart';
 
 /// What happens when a non-ripple move, paste or insert lands on occupied space.

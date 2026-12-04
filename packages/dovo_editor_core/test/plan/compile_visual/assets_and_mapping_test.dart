@@ -4,9 +4,9 @@
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
-import 'package:dovo_editor_core/eval.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/plan.dart';
+import 'package:dovo_render/plan.dart';
 
 import 'support.dart';
 

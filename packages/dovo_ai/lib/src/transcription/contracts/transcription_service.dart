@@ -5,6 +5,7 @@
 
 import 'package:meta/meta.dart';
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../catalog/speech_model_catalog.dart';
 import '../languages/languages.dart';

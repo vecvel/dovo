@@ -28,9 +28,11 @@ import 'package:dovo_editor_core/eval.dart' show ClipTimeMap;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show EditCommand, EditPreview, EditSession, HistoryEntry, ItemNotFound;
 import 'package:dovo_editor_core/store.dart' show LoadedProject;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart';
 
 import 'plan_compiler_port.dart';
+import 'plan_sync.dart';
 
 /// The open editing session of one project.
 class EditorSession {

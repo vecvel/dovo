@@ -15,8 +15,8 @@ const _contentColourFiles = {
   'packages/dovo_editor_core/lib/src/eval/cue_text_ops.dart',
   'packages/dovo_editor_core/lib/src/eval/text_layout_spec.dart',
   'packages/dovo_editor_core/lib/src/formats/subtitle_codec.dart',
-  'packages/dovo_editor_engine_api/lib/src/fake/engine_contract.dart',
-  'packages/dovo_editor_engine_api/lib/src/fake/fake_editor_engine.dart',
+  'packages/dovo_render/lib/src/fake/engine_contract.dart',
+  'packages/dovo_render/lib/src/fake/fake_editor_engine.dart',
   // Timeline lane-type colours (audio teal, subtitle sage): a category code, not a state.
   'packages/dovo_editor/lib/src/editor/timeline/timeline_style.dart',
 };

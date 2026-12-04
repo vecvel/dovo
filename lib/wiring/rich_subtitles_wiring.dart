@@ -14,7 +14,7 @@
 //   out of Android's, v1.1 D-43 f). Off, or on desktop, nothing is wired (the editor is 1.1's).
 // * [registerSubtitleFontLicenses]: the OFL-1.1 text of every bundled Noto script family (AIS-22,
 //   D-60) on Settings › About › Open-source licences, as "<family> (video editor script font)".
-//   The Noto files are assets of `dovo_editor_fonts` in every build (they are the fallback
+//   The Noto files are assets of `dovo_render` in every build (they are the fallback
 //   chain of every caption and title), so the entries are registered in every build, like the
 //   curated content fonts' (`registerContentFontLicenses`); the router calls it from
 //   `registerAppLicenses`.

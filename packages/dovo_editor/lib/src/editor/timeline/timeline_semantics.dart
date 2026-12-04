@@ -27,6 +27,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../state/editor_controller.dart';
 import '../state/editor_state.dart' show EditorSelection, EditorState, SelectMode;

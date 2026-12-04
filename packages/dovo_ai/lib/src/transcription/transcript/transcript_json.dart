@@ -1,7 +1,7 @@
 // Strict JSON readers shared by the transcript sub-library (not exported): a wrong type is a
 // [FormatException], never a cast error, so corrupt cache files are recognised and regenerated.
 
-import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 /// A string, or [FormatException].
 String jsonString(Object? v, String name) {

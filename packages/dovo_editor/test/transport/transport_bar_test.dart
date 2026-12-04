@@ -11,7 +11,7 @@ import 'package:dovo_editor/src/editor/layout/editor_layout_scope.dart';
 import 'package:dovo_editor/src/editor/transport/timecode_text.dart';
 import 'package:dovo_editor/src/editor/transport/transport_bar.dart';
 import 'package:dovo_editor/src/editor/transport/transport_strings.dart';
-import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../support/support.dart';

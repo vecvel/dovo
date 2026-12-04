@@ -28,21 +28,18 @@
 // A request without a manifest file is skipped here; `compileExport` refuses to compile
 // in that case and returns `ExportBlocked` with the missing keys instead.
 
-import '../eval/geometry.dart';
+import 'package:dovo_render/plan.dart';
+
 import '../eval/karaoke_eval.dart';
 import '../eval/text_layout_spec.dart';
 import '../eval/text_animation_eval.dart';
-import '../ids/ids.dart';
 import '../model/items.dart';
-import '../model/settings.dart';
 import '../model/subtitle.dart';
 import '../model/text_style.dart';
 import '../model/track.dart';
 import 'compiler.dart';
 import 'lowering_transitions.dart';
 import 'lowering_visual.dart';
-import 'render_plan.dart';
-import 'sprite_request.dart';
 import 'sprite_requests.dart';
 
 /// Prefix of sprite asset ids (`sp_<key>`).

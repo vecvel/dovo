@@ -8,15 +8,15 @@ import 'dart:async';
 import 'package:flutter/painting.dart' show Size;
 import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/app/editor_messages.dart';
 import 'package:dovo_editor/src/app/strings/export_strings.dart';
 import 'package:dovo_editor/src/editor/flows/export/export_controller.dart';
 import 'package:dovo_editor/src/editor/state/editor_state.dart';
 import 'package:dovo_editor_core/formats.dart';
-import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/plan.dart';
-import 'package:dovo_editor_core/store.dart' show StoreEntityType;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' hide MediaAccessFailure;
+import 'package:dovo_render/dovo_render.dart' hide MediaAccessFailure;
+import 'package:dovo_render/plan.dart';
 
 import 'export_rig.dart';
 

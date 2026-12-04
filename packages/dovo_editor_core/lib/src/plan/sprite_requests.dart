@@ -31,33 +31,16 @@
 // [CueLayoutVariant.karaokeHighlight] layout with `reveal: true` and the base request's raster
 // scale (the highlight only changes paint, so the metrics are the base's).
 
-import 'dart:convert';
+import 'package:dovo_render/plan.dart';
 
-import 'package:crypto/crypto.dart';
-
-import '../eval/geometry.dart';
 import '../eval/text_animation_eval.dart';
 import '../eval/karaoke_eval.dart';
 import '../eval/text_layout_spec.dart';
-import '../ids/ids.dart';
 import '../model/items.dart';
 import '../model/project.dart';
-import '../model/settings.dart';
 import '../model/subtitle.dart';
 import '../model/text_style.dart';
 import '../model/track.dart';
-import 'sprite_request.dart';
-
-/// Version of the bundled content fonts; part of every sprite key (bump when fonts change).
-/// 2 since 1.2.0: the bundled fallback chain changes how cues render (AI_STUDIO_PLAN §3.4).
-const int contentFontsVersion = 2;
-
-/// Default `capabilities.maxTextureSize` when the caller has none (a common low-end GLES limit).
-const int defaultMaxTextureSize = 4096;
-
-/// Average advance of one grapheme as a fraction of the font size, used by
-/// [estimateTextBlockSize] (generous for Latin text in Figtree; CJK is about 1.0).
-const double estimatedAdvanceEm = 0.62;
 
 /// The model channel of transform scale keyframes.
 const String _scaleChannel = 'transform.scale';
@@ -79,75 +62,6 @@ double maxAnimatedScale(TextItem item) {
   }
   // Text animations scale from 0.6 up to 1 (never above), so they never raise the maximum.
   return m > 0 ? m : 0.01;
-}
-
-/// A conservative size of [spec] laid out, in layout px, for the raster-scale clamp when no
-/// [TextMetricsProvider] is available: each explicit line wraps at `maxWidthPx` with
-/// [estimatedAdvanceEm] per grapheme; lines × `lineHeight × fontSizePx` tall (at most
-/// `maxLines`); plus the box padding, the outline and the shadow extent on every side.
-Size2 estimateTextBlockSize(TextLayoutSpec spec) {
-  final font = spec.fontSizePx;
-  final advance = font * estimatedAdvanceEm + spec.letterSpacingPx;
-  final wrap = spec.maxWidthPx > 0 ? spec.maxWidthPx : double.infinity;
-  var width = 0.0;
-  var lines = 0;
-  for (final line in spec.text.split('\n')) {
-    final w = textGraphemeCount(line) * advance;
-    if (w <= wrap) {
-      lines += 1;
-      if (w > width) width = w;
-    } else {
-      lines += (w / wrap).ceil();
-      width = wrap;
-    }
-  }
-  final maxLines = spec.maxLines;
-  if (maxLines != null && lines > maxLines) lines = maxLines;
-  if (lines < 1) lines = 1;
-  var pad = 0.0;
-  final box = spec.box;
-  if (box != null) pad += box.paddingPx;
-  final stroke = spec.stroke;
-  if (stroke != null) pad += stroke.widthPx;
-  final shadow = spec.shadow;
-  if (shadow != null) {
-    final dx = shadow.offset.dx.abs();
-    final dy = shadow.offset.dy.abs();
-    pad += (dx > dy ? dx : dy) + shadow.blurPx;
-  }
-  final height = lines * spec.lineHeight * font;
-  return Size2(width + 2 * pad, height + 2 * pad);
-}
-
-/// The raster scale of a sprite of [block] layout px wanted at [wanted] sprite px per layout px:
-/// reduced so the longer sprite side stays within `min(maxTextureSize, 2 × outputLongSide)`.
-double clampRasterScale(double wanted, Size2 block, {required int maxTextureSize, required double outputLongSide}) {
-  final limit = maxTextureSize < 2 * outputLongSide ? maxTextureSize.toDouble() : 2 * outputLongSide;
-  final side = block.longSide;
-  if (!(side > 0) || side * wanted <= limit) return wanted;
-  return limit / side;
-}
-
-/// The content key of a sprite (file header). [variant] is written only for a karaoke highlight,
-/// so base keys keep the v1 formula.
-String spriteKeyOf(
-  TextLayoutSpec spec,
-  double scale,
-  int canvasWidth,
-  int canvasHeight,
-  int fontsVersion,
-  bool reveal, {
-  CueLayoutVariant variant = CueLayoutVariant.base,
-}) {
-  final json = jsonEncode({
-    'spec': spec.toJson(),
-    'scale': scale,
-    'canvas': [canvasWidth, canvasHeight],
-    'fontsVersion': fontsVersion,
-    'reveal': reveal,
-    if (variant != CueLayoutVariant.base) 'variant': variant.name,
-  });
-  return sha1.convert(utf8.encode(json)).toString();
 }
 
 /// [data] with its karaoke highlight restricted to the metrics-neutral fields (colour, glyph
@@ -241,11 +155,3 @@ List<SpriteRequest> collectSpriteRequests(
   return out;
 }
 
-/// `exportScale` of a project canvas [project] shown on an output canvas [output] (letterbox fit:
-/// `min(W/w, H/h)`).
-double exportScaleOf(CanvasSpec project, Size2 output) {
-  final p = project.sizePx;
-  final sx = output.width / p.width;
-  final sy = output.height / p.height;
-  return sx < sy ? sx : sy;
-}

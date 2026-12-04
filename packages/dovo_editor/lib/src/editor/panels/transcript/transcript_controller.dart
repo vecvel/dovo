@@ -14,6 +14,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show TextRange;
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 /// The index of the cue of [cues] (sorted, disjoint) that contains [t], or null.
 int? cueIndexAt(List<SubtitleCue> cues, TimeUs t) {

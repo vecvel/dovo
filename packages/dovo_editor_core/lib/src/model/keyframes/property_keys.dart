@@ -9,7 +9,8 @@
 
 import 'package:meta/meta.dart';
 
-import '../../time/time.dart';
+import 'package:dovo_render/plan.dart';
+
 import '../audio_props.dart';
 import '../items.dart';
 import '../text_style.dart';

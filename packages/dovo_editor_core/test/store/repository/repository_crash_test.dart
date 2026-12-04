@@ -4,9 +4,11 @@
 // was not part of the operation changes.
 
 import 'package:test/test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_core/testing.dart';
+import 'package:dovo_render/plan.dart';
 
 import 'support/repo_support.dart';
 

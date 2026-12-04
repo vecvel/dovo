@@ -19,12 +19,14 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/codec.dart';
 import 'package:dovo_editor_core/eval.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
 import 'package:dovo_editor_core/plan.dart';
 import 'package:dovo_editor_core/store.dart';
+import 'package:dovo_render/plan.dart';
 
 import 'calibration.dart';
 import 'harness.dart';
@@ -239,7 +241,7 @@ Uint8List documentOf(Uint8List body) =>
 /// The core open pipeline of `FileProjectRepository` without I/O: parse and verify the
 /// document, check the schema, migrate when needed, decode and repair (validation inside).
 EditProject openDocument(Uint8List document, {Migrations? migrations}) {
-  final m = migrations ?? Migrations.standard;
+  final m = migrations ?? projectMigrations;
   final doc = DnprojFormat.parse(document);
   final compat = m.classifyHeader(doc.header);
   if (compat == SchemaCompatibility.needsNewerApp || compat == SchemaCompatibility.unsupportedOld) {

@@ -4,7 +4,8 @@
 import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
 
-import '../../ids/ids.dart';
+import 'package:dovo_render/plan.dart';
+
 import 'media_asset.dart';
 
 /// All assets of a project, insertion-ordered.

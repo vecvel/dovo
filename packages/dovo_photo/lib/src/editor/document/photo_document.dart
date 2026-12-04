@@ -17,8 +17,8 @@ import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 
-import 'package:dovo_editor_core/codec.dart' show Migrations, SchemaCompatibility;
-import 'package:dovo_editor_core/photo.dart';
+import 'package:dovo_data/files.dart' show Migrations, SchemaCompatibility;
+import 'package:dovo_render/photo.dart';
 
 /// The photo format's migrations: an empty chain to [currentPhotoSchema] (CORE-23 framework).
 final Migrations photoMigrations = Migrations(const [], target: currentPhotoSchema);

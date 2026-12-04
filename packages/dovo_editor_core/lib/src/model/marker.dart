@@ -1,7 +1,6 @@
 import 'package:meta/meta.dart';
 
-import '../ids/ids.dart';
-import '../time/time.dart';
+import 'package:dovo_render/plan.dart';
 
 const Object _keep = Object();
 

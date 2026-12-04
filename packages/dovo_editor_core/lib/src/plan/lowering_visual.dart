@@ -25,20 +25,17 @@
 
 import 'package:meta/meta.dart';
 
+import 'package:dovo_render/plan.dart';
+
 import '../eval/clip_time_map.dart';
-import '../eval/geometry.dart';
-import '../ids/ids.dart';
 import '../model/items.dart';
 import '../model/keyframes/keyframe_data.dart';
 import '../model/keyframes/property_keys.dart';
 import '../model/pool/media_asset.dart';
 import '../model/pool/media_pool.dart';
-import '../model/pool/media_probe.dart';
 import '../model/settings.dart';
 import '../model/visual_props.dart';
-import '../time/time.dart';
 import 'asset_resolver.dart';
-import 'render_plan.dart';
 
 /// Colour of the solid that stands in for missing or offline media: dark grey.
 const int offlinePlaceholderColor = 0xFF303030;

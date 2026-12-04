@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart' show Scaffold;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/app/strings/relink_strings.dart';
 import 'package:dovo_editor/src/editor/editor_lifecycle.dart';
 import 'package:dovo_editor/src/editor/editor_scope.dart';
@@ -15,8 +16,8 @@ import 'package:dovo_editor/src/editor/flows/relink/editor_health_host.dart';
 import 'package:dovo_editor/src/editor/state/editor_state.dart';
 import 'package:dovo_editor/src/projects/projects_controller.dart';
 import 'package:dovo_editor/src/projects/recovery_banner.dart';
-import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/store.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../projects/projects_test_support.dart' show ProjectsRepository, projectNamed;
 import '../../support/support.dart';

@@ -1,6 +1,6 @@
 // iOS + Android implementation of the editor engine contract. Only the app root
 // constructs [MobileEditorEngine]; everything else talks to `EditorEngine` from
-// dovo_editor_engine_api.
+// dovo_render.
 
 library;
 

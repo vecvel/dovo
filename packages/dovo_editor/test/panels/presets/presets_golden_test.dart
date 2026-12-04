@@ -19,8 +19,8 @@ import 'package:dovo_editor/src/editor/state/presets_controller.dart';
 import 'package:dovo_editor/src/editor/text/font_catalog.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show TextLayoutEngine;
-import 'package:dovo_editor_fonts/dovo_editor_fonts.dart' show contentFontsPackage;
+import 'package:dovo_render/dovo_render.dart' show TextLayoutEngine;
+import 'package:dovo_render/fonts.dart' show contentFontsPackage;
 
 import '../../preview/rich_overlay/rich_overlay_support.dart';
 import '../karaoke/karaoke_rig.dart' show singWords;

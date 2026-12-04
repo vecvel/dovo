@@ -7,7 +7,7 @@
 import 'dart:io';
 
 import 'package:dovo_editor_engine/dovo_editor_engine.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
 
 /// Creates the engine over directories inside the system temp directory (the example has no
 /// persistent state; the app root uses the real cache and support roots, ARCH §8.1).

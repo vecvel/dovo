@@ -8,8 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/editor/contracts/contracts.dart';
 import 'package:dovo_editor/src/editor/flows/tasks_sheet.dart';
 import 'package:dovo_editor/src/editor/state/editor_state.dart';
-import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show EngineFailure, EngineErrorCode;
+import 'package:dovo_render/dovo_render.dart' show EngineFailure, EngineErrorCode;
+import 'package:dovo_render/plan.dart';
 
 import '../../support/support.dart';
 import 'tasks_rig.dart';

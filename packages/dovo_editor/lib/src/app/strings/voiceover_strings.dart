@@ -1,8 +1,9 @@
+
+import 'package:dovo_render/plan.dart' show TimeUs, microsPerSecond;
+
 // Copy of the voiceover panel and the Record voiceover action (ux.md §10.5): the microphone
 // explanation, the denied state, the countdown, recording, finishing, interruptions and failures.
 // Plain, specific and with a next step where one exists.
-
-import 'package:dovo_editor_core/model.dart' show TimeUs, microsPerSecond;
 
 /// Copy of the voiceover panel (ux.md §10.5).
 abstract final class VoiceoverStrings {

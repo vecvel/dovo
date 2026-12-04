@@ -18,7 +18,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:dovo_editor_core/model.dart' show EditProject, ProjectId, TimeRange, TimeUs, Timeline, microsPerSecond;
+import 'package:dovo_editor_core/model.dart' show EditProject, Timeline;
+import 'package:dovo_render/plan.dart' show ProjectId, TimeRange, TimeUs, microsPerSecond;
 
 import '../../app/editor_providers.dart';
 import 'playhead_controller.dart';

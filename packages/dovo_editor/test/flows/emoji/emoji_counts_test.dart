@@ -9,6 +9,7 @@ import 'package:dovo_editor/src/editor/flows/emoji/emoji_review_sheet.dart';
 import 'package:dovo_editor/src/editor/flows/emoji/remove_emojis_sheet.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../panels/karaoke/karaoke_rig.dart' show Kr, karaokeLane, karaokeProject;
 

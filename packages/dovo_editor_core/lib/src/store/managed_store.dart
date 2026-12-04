@@ -31,11 +31,8 @@ import 'package:characters/characters.dart';
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
-import '../model/pool/media_access_port.dart';
-import '../model/pool/media_locator.dart';
-import 'owned_file_deleter.dart';
-import 'store_fs.dart';
-import 'store_roots.dart';
+import 'package:dovo_data/files.dart';
+import 'package:dovo_render/plan.dart';
 
 /// Where a managed or project-owned file landed.
 @immutable

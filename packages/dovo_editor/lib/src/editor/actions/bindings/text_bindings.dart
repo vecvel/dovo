@@ -8,8 +8,8 @@
 // * The text panel's tabs dispatch CORE-14 commands directly (SetText, SetTextStyle,
 //   SetTextAnimation) and the tool tiles of a selected text item open its tabs.
 
-import 'package:dovo_editor_core/model.dart' show ItemId;
 import 'package:dovo_editor_core/ops.dart' show AddText;
+import 'package:dovo_render/plan.dart' show ItemId;
 
 import '../../../app/editor_providers.dart';
 import '../../../app/strings/text_strings.dart';

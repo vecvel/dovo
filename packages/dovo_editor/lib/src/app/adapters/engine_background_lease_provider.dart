@@ -6,7 +6,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
 import 'package:dovo_ai/transcription.dart';
 
 /// Background leases for transcription through the engine (D-28).

@@ -3,8 +3,8 @@
 
 import 'package:meta/meta.dart';
 
-import '../ids/ids.dart';
-import '../time/time.dart';
+import 'package:dovo_render/plan.dart';
+
 import 'marker.dart';
 import 'pool/media_pool.dart';
 import 'project_index.dart';

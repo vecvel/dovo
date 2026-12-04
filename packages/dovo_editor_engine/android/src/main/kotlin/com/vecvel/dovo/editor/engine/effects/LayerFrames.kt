@@ -7,7 +7,7 @@
 //                          vignette, item mask, opacity, canvas masks, 1 px antialiased edge;
 //   sprite (dv_look.glsl with DV_REVEAL, then dv_place.glsl): the sprite resampled onto its
 //                          raster with the reveal map, then placed like a picture raster.
-// It mirrors API-03's reference renderer (packages/dovo_editor_engine_api, ReferenceRenderer
+// It mirrors API-03's reference renderer (packages/dovo_render, ReferenceRenderer
 // and RenderMath): a layer raster at round(base·|s|·renderScale) px ("footprint" sizing; sprites
 // always), box-filtered by ≤ 8×8 bilinear taps per texel, then placed with one bilinear sample per
 // output pixel. The Media3 effects allocate their texture once in `configure` for the layer's

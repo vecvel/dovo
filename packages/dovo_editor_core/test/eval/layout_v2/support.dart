@@ -3,9 +3,9 @@
 
 import 'dart:convert';
 
-import 'package:dovo_editor_core/eval.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/src/codec/migrations/s1_to_s2.dart' show migrateCueMarkup;
+import 'package:dovo_render/plan.dart';
 
 /// v1's `cueLayoutSpecOf` (CORE-07, 1.1.x), verbatim: runs from the inline markup, the subtitle
 /// style resolved to canvas px.

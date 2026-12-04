@@ -4,6 +4,7 @@
 // transport; the registry's built-ins (undo, redo, save) work on the real editor; focus on the
 // transport's own buttons does not stop the editor keys.
 
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoIcons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -14,7 +15,6 @@ import 'package:dovo_editor/src/editor/contracts/contracts.dart';
 import 'package:dovo_editor/src/editor/state/editor_state.dart';
 import 'package:dovo_editor/src/editor/transport/transport_bar.dart';
 import 'package:dovo_editor/src/editor/wiring/action_bindings.dart';
-import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show AddText;
 
 import '../actions/action_test_support.dart';

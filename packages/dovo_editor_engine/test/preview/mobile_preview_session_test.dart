@@ -1,5 +1,5 @@
 // MobilePreviewSession over mocked Pigeon channels: plan transport and
-// acks, planOutOfSync for PlanSync, clock seq rules, scrub coalescing (<= 1 in flight, latest
+// acks, planOutOfSync and the full-plan recovery plan sync relies on, clock seq rules, scrub coalescing (<= 1 in flight, latest
 // wins), transient coalescing, events and frame size, the remaining calls, and dispose during
 // in-flight calls.
 
@@ -7,14 +7,13 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_core/plan.dart';
 import 'package:dovo_editor_engine/src/mobile_preview_session.dart';
 import 'package:dovo_editor_engine/src/pigeon/engine_api.g.dart';
 import 'package:dovo_editor_engine/src/pigeon/engine_channels.dart';
 import 'package:dovo_editor_engine/dovo_editor_engine.dart';
-import 'package:dovo_editor_engine_api/testing.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/plan.dart';
+import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/testing.dart';
 
 import '../glue/support/mock_engine_host.dart';
 import 'support/native_preview_double.dart';
@@ -140,29 +139,26 @@ void main() {
       await session.dispose();
     });
 
-    test('PlanSync recovers a planOutOfSync patch with one full plan through the session', () async {
+    test('a planOutOfSync patch is recovered with one full plan through the session', () async {
       final double = NativePreviewDouble(host, events);
       final engine = MobileEditorEngine.withChannels(channels);
       final session = await engine.openPreview(_preview);
       final fake = double.sessions.values.single;
-      final plans = <int, RenderPlan>{
-        1: contractKitPlan(rev: 1),
-        2: contractKitPlan(rev: 2).copyWithLayers(),
-      };
-      final sync = PlanSync(session, compile: (p) async => plans[p.timeline.revision]!);
-      sync.schedule(_emptyProject(1));
-      await sync.flush();
+      final first = contractKitPlan(rev: 1);
+      final second = contractKitPlan(rev: 2).copyWithLayers();
+      expect((await session.setPlan(first)).rev, 1);
       expect(fake.plan!.rev, 1);
       // The native engine lost the revision (e.g. it rebuilt after a surface loss).
       fake.plan = contractKitPlan(rev: 40);
-      sync.schedule(_emptyProject(2));
-      await sync.flush();
-      expect(sync.stats.outOfSyncRecoveries, 1);
+      await expectLater(
+        session.applyPatch(diffPlans(first, second)),
+        throwsA(isA<EngineFailure>().having((f) => f.code, 'code', EngineErrorCode.planOutOfSync)),
+      );
+      // Plan sync answers with the full plan once.
+      expect((await session.setPlan(second)).rev, 2);
       expect(host.calls.where((c) => c.startsWith('$_api.applyPatch') || c.startsWith('$_api.setPlan')),
           ['$_api.setPlan', '$_api.applyPatch', '$_api.setPlan']);
       expect(fake.plan!.rev, 2);
-      expect(sync.currentStatus, PlanSyncStatus.idle);
-      await sync.dispose();
       await session.dispose();
       await double.dispose();
     });
@@ -510,13 +506,6 @@ void main() {
     });
   });
 }
-
-EditProject _emptyProject(int revision) => EditProject(
-      id: const ProjectId('pr_eng02'),
-      meta: ProjectMeta(name: 'eng02', createdAt: DateTime.utc(2026, 10, 11), updatedAt: DateTime.utc(2026, 10, 11)),
-      timeline: Timeline(settings: const ProjectSettings(), revision: revision, tracks: const []),
-      pool: MediaPool(const {}),
-    );
 
 extension on RenderPlan {
   /// This plan plus the kit patch's second solid layer (a structural change).

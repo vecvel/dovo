@@ -6,7 +6,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/editor/state/editor_state.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart'
+import 'package:dovo_render/dovo_render.dart'
     show EngineErrorCode, EngineFailure, PreviewDegraded, PreviewFailedEvent, PreviewQuality, PreviewRecovered;
 
 import '../flows/tasks/tasks_rig.dart';

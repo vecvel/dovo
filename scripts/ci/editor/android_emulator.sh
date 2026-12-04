@@ -96,7 +96,7 @@ fi
 APP_ID="com.vecvel.dovo.editor.engine.example"
 DEVICE_FILES="/sdcard/Android/data/$APP_ID/files"
 MEDIA="$ROOT/packages/dovo_editor_engine/test_fixtures/media"
-GOLDENS="$ROOT/packages/dovo_editor_engine_api/test_fixtures/images"
+GOLDENS="$ROOT/packages/dovo_render/test_fixtures/images"
 PEER_IOS="$ROOT/docs/v1.1/editor/qa/QA-03-parity/ios"
 SUITE_OUT="$EXAMPLE/build/dovo_emulator_suites"
 E2E_HOST="$ROOT/integration_test/editor/tool/e2e_host.sh"

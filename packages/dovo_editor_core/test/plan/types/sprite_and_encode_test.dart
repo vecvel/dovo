@@ -1,7 +1,8 @@
 // SpriteRequest/SpriteManifest and EncodeSettings value types.
 
 import 'package:test/test.dart';
-import 'package:dovo_editor_core/plan.dart';
+
+import 'package:dovo_render/plan.dart';
 
 void main() {
   group('SpriteRequest', () {

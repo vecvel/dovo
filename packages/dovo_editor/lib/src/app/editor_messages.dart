@@ -8,8 +8,8 @@
 // core ops is imported with the `ops` prefix here.
 
 import 'package:flutter/foundation.dart';
+import 'package:dovo_data/files.dart' show StoreFailureKind;
 import 'package:dovo_editor_core/ops.dart' as ops;
-import 'package:dovo_editor_core/store.dart' show StoreFailureKind;
 import 'package:dovo_ai/transcription.dart' show ModelDownloadFailureKind;
 
 import '../editor/state/editor_state.dart';
@@ -84,7 +84,6 @@ EditorMessage editRejectionMessage(ops.EditRejection rejection) => EditorMessage
 /// Copy for failures, rejections and editor notices.
 abstract final class EditorMessages {
   // ---- Fixed messages ----
-
 
   /// A project saved by a newer app opened read-only (D-12).
   static const EditorMessage openedReadOnly = EditorMessage(

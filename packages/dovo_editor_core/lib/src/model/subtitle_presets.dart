@@ -20,6 +20,8 @@
 import 'package:characters/characters.dart';
 import 'package:meta/meta.dart';
 
+import 'package:dovo_render/plan.dart';
+
 import 'cue_rich.dart';
 import 'subtitle.dart';
 import 'text_style.dart';

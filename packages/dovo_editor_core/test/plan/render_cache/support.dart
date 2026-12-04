@@ -1,7 +1,7 @@
-// Builders for the render-cache tests: small hand-made preview plans on a 30 fps grid.
 
-import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_core/plan.dart';
+import 'package:dovo_render/plan.dart';
+//
+// Builders for the render-cache tests: small hand-made preview plans on a 30 fps grid.
 
 /// 30 fps grid.
 const FrameRate grid = FrameRate.fps30;

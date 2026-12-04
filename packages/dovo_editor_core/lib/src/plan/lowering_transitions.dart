@@ -36,18 +36,15 @@ import 'dart:math' as math;
 
 import 'package:meta/meta.dart';
 
-import '../eval/geometry.dart';
-import '../ids/ids.dart';
+import 'package:dovo_render/plan.dart';
+
 import '../model/items.dart';
 import '../model/track.dart';
 import '../model/transition.dart';
-import '../time/time.dart';
 import 'compiler.dart';
 import 'lowering_audio.dart';
 import 'lowering_text.dart';
 import 'lowering_visual.dart';
-import 'render_plan.dart';
-import 'sprite_request.dart';
 
 /// Scale reached by the zooming picture of a zoom transition (in: outgoing grows to it; out:
 /// incoming starts from it).

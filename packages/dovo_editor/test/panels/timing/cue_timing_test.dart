@@ -12,6 +12,7 @@ import 'package:dovo_editor/src/editor/timeline/snapping.dart';
 import 'package:dovo_editor_core/eval.dart' show validate;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
+import 'package:dovo_render/plan.dart';
 
 import 'timing_rig.dart';
 

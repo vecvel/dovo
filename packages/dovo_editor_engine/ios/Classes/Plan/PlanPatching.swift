@@ -1,5 +1,5 @@
 // Patch application and classification, mirroring
-// packages/dovo_editor_core/lib/src/plan/plan_diff.dart. Shared vectors:
+// packages/dovo_render/lib/src/plan/plan_diff.dart. Shared vectors:
 // packages/dovo_editor_core/test/fixtures/render_plans/classification.json.
 //
 // - A patch applies only when `from` equals the engine's current `rev` (`planOutOfSync`

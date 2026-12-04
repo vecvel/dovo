@@ -9,6 +9,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/app/editor_providers.dart';
 import 'package:dovo_editor/src/editor/flows/relink/relink_controller.dart';
 import 'package:dovo_editor/src/editor/state/default_plan_compiler.dart';
@@ -16,10 +17,11 @@ import 'package:dovo_editor/src/editor/state/media_health_controller.dart';
 import 'package:dovo_editor/src/editor/state/plan_compiler_port.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show EditOutcome, EditSession;
-import 'package:dovo_editor_core/plan.dart' show PlanLayerKind, RenderPlan, offlinePlaceholderColor;
+import 'package:dovo_editor_core/plan.dart' show offlinePlaceholderColor;
 import 'package:dovo_editor_core/store.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show MediaPickSource;
-import 'package:dovo_editor_engine_api/testing.dart';
+import 'package:dovo_render/dovo_render.dart' show MediaPickSource;
+import 'package:dovo_render/plan.dart';
+import 'package:dovo_render/testing.dart';
 
 import 'relink_support.dart';
 

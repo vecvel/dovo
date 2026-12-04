@@ -11,7 +11,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 const String _path = 'test/fixtures/vectors/frame_grid.json';
 

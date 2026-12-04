@@ -10,6 +10,7 @@ import 'package:dovo_editor/src/editor/panels/media_panel.dart';
 import 'package:dovo_editor/src/editor/timeline/render_timeline_canvas.dart';
 import 'package:dovo_editor/src/editor/timeline/timeline_drop_target.dart';
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../timeline/gestures/gesture_support.dart' show gestureProject;
 import 'media_support.dart';

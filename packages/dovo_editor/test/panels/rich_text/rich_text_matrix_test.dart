@@ -14,6 +14,7 @@ import 'package:dovo_editor/src/editor/panels/transcript/style_toolbar.dart';
 import 'package:dovo_editor/src/editor/panels/transcript/transcript_view.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../support/support.dart';
 import 'rich_text_rig.dart';

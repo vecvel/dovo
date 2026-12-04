@@ -4,12 +4,12 @@
 // contract kit's font case is green on MobileMediaPicker over mocked channels and on the fake.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:dovo_editor_core/model.dart' show MediaOrigin, PickedMedia;
 import 'package:dovo_editor_engine/src/mobile_platform_services.dart';
 import 'package:dovo_editor_engine/src/pigeon/conversions.dart';
 import 'package:dovo_editor_engine/src/pigeon/engine_api.g.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
-import 'package:dovo_editor_engine_api/testing.dart';
+import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart' show MediaOrigin, PickedMedia;
+import 'package:dovo_render/testing.dart';
 
 import 'support/services_harness.dart';
 

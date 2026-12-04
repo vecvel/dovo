@@ -12,6 +12,7 @@ import 'dart:io';
 import 'package:collection/collection.dart';
 import 'package:json_schema/json_schema.dart';
 import 'package:test/test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/codec.dart';
 import 'package:dovo_editor_core/eval.dart';
 import 'package:dovo_editor_core/store.dart';
@@ -66,7 +67,7 @@ void main() {
         final compat = migrations.classifyDocument(bytes);
         expect(compat, old ? SchemaCompatibility.needsMigration : SchemaCompatibility.current);
         if (spec.schema >= 1) {
-          expect(Migrations.standard.classifyDocument(bytes), compat, reason: 'the shipped chain classifies alike');
+          expect(projectMigrations.classifyDocument(bytes), compat, reason: 'the shipped chain classifies alike');
         }
 
         final doc = DnprojFormat.parse(bytes);
@@ -100,7 +101,7 @@ void main() {
 
   test('s0/rich migrates to exactly the CORE-22 kitchen sink body (then s1 -> s2)', () {
     final s0 = jsonDecode(File('$projectFixtureRoot/s0/rich.body.json').readAsStringSync()) as Map<String, Object?>;
-    final s1 = Migrations.standard
+    final s1 = projectMigrations
         .migrate(jsonDecode(File('$projectFixtureRoot/s1/kitchen_sink.body.json').readAsStringSync()) as Map<String, Object?>, from: 1)
         .body;
     final migrated = migrations.migrate(s0, from: 0).body;

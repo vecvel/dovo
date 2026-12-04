@@ -7,9 +7,11 @@
 // copy compiles against today's model. Otherwise the body is verbatim, so do not "fix" it when the
 // live decoder evolves.
 
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/codec.dart';
 import 'package:dovo_editor_core/eval.dart' show ProjectOpenWarning;
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 /// `CueOrigin` as 1.1.x knew it.
 const List<CueOrigin> _v11CueOrigins = [CueOrigin.manual, CueOrigin.imported, CueOrigin.generated];
@@ -92,10 +94,10 @@ final class V11Decoder {
       var aspect = AspectRatio.landscape16x9;
       if (c['aspect'] != null) {
         final a = _list(c['aspect'], 'settings.canvas.aspect');
-        if (a.length != 2) throw const ProjectFormatException('expected [w, h]', 'settings.canvas.aspect');
+        if (a.length != 2) throw const DocumentFormatException('expected [w, h]', 'settings.canvas.aspect');
         final w = _asInt(a[0], 'settings.canvas.aspect[0]');
         final h = _asInt(a[1], 'settings.canvas.aspect[1]');
-        if (w <= 0 || h <= 0) throw const ProjectFormatException('aspect terms must be positive', 'settings.canvas.aspect');
+        if (w <= 0 || h <= 0) throw const DocumentFormatException('aspect terms must be positive', 'settings.canvas.aspect');
         aspect = AspectRatio(w, h);
       }
       canvas = CanvasSpec(aspect: aspect, baseShortSide: _optInt(c, 'short', 'settings.canvas') ?? 1080);
@@ -333,7 +335,7 @@ final class V11Decoder {
       final points = <SpeedPoint>[];
       for (final (i, raw) in _list(j['ramp'], '$p.ramp').indexed) {
         final pt = _list(raw, '$p.ramp[$i]');
-        if (pt.length != 2) throw ProjectFormatException('expected [x, y]', '$p.ramp[$i]');
+        if (pt.length != 2) throw DocumentFormatException('expected [x, y]', '$p.ramp[$i]');
         points.add(SpeedPoint(_asDouble(pt[0], '$p.ramp[$i][0]'), _asDouble(pt[1], '$p.ramp[$i][1]')));
       }
       return SpeedRamp(points, presetId: _optStr(j, 'preset', p));
@@ -346,7 +348,7 @@ final class V11Decoder {
     var crop = CropRect.full;
     if (j['crop'] != null) {
       final c = _list(j['crop'], '$p.crop');
-      if (c.length != 4) throw ProjectFormatException('expected [l, t, r, b]', '$p.crop');
+      if (c.length != 4) throw DocumentFormatException('expected [l, t, r, b]', '$p.crop');
       crop = CropRect(
         left: _asDouble(c[0], '$p.crop[0]'),
         top: _asDouble(c[1], '$p.crop[1]'),
@@ -451,7 +453,7 @@ final class V11Decoder {
         for (final (i, raw) in _list(e.value, cp).indexed)
           () {
             final k = _list(raw, '$cp[$i]');
-            if (k.length != 2) throw ProjectFormatException('expected [t, v]', '$cp[$i]');
+            if (k.length != 2) throw DocumentFormatException('expected [t, v]', '$cp[$i]');
             return Keyframe(_asInt(k[0], '$cp[$i][0]'), _asDouble(k[1], '$cp[$i][1]'));
           }(),
       ]);
@@ -620,7 +622,7 @@ final class V11Decoder {
   /// naming [field] (a path pattern without indices) and the value.
   T _enum<T extends Enum>(List<T> values, Object? raw, T def, String field, String p) {
     if (raw == null) return def;
-    if (raw is! String) throw ProjectFormatException('expected a string', p);
+    if (raw is! String) throw DocumentFormatException('expected a string', p);
     final v = _byName(values, raw);
     if (v != null) return v;
     _warn(ProjectCodecWarnings.unknownEnum, '$field: "${_clip(raw)}"');
@@ -630,7 +632,7 @@ final class V11Decoder {
   /// Like [_enum] for nullable fields whose default is null.
   T? _optEnum<T extends Enum>(List<T> values, Object? raw, String field) {
     if (raw == null) return null;
-    if (raw is! String) throw ProjectFormatException('expected a string', field);
+    if (raw is! String) throw DocumentFormatException('expected a string', field);
     final v = _byName(values, raw);
     if (v == null) _warn(ProjectCodecWarnings.unknownEnum, '$field: "${_clip(raw)}"');
     return v;
@@ -643,13 +645,13 @@ final class V11Decoder {
   static Map<String, Object?> _obj(Object? raw, String p) {
     if (raw is Map<String, Object?>) return raw;
     if (raw is Map) return raw.cast<String, Object?>();
-    throw ProjectFormatException('expected an object', p);
+    throw DocumentFormatException('expected an object', p);
   }
 
   static List<Object?> _list(Object? raw, String p) {
     if (raw is List<Object?>) return raw;
     if (raw is List) return raw.cast<Object?>();
-    throw ProjectFormatException('expected an array', p);
+    throw DocumentFormatException('expected an array', p);
   }
 
   static List<Object?> _optList(Map<String, Object?> j, String k, String p) =>
@@ -659,19 +661,19 @@ final class V11Decoder {
     if (j[k] == null) return const [];
     final path = _at(p, k);
     return [
-      for (final (i, e) in _list(j[k], path).indexed) e is String ? e : throw ProjectFormatException('expected a string', '$path[$i]'),
+      for (final (i, e) in _list(j[k], path).indexed) e is String ? e : throw DocumentFormatException('expected a string', '$path[$i]'),
     ];
   }
 
   static int _asInt(Object? v, String p) {
     if (v is int) return v;
     if (v is double && v.isFinite && v == v.truncateToDouble()) return v.toInt();
-    throw ProjectFormatException('expected an integer', p);
+    throw DocumentFormatException('expected an integer', p);
   }
 
   static double _asDouble(Object? v, String p) {
     if (v is num) return v.toDouble();
-    throw ProjectFormatException('expected a number', p);
+    throw DocumentFormatException('expected a number', p);
   }
 
   static int _int(Map<String, Object?> j, String k, String p) => _asInt(j[k], _at(p, k));
@@ -687,48 +689,48 @@ final class V11Decoder {
     final v = j[k];
     if (v == null) return def;
     if (v is bool) return v;
-    throw ProjectFormatException('expected a boolean', _at(p, k));
+    throw DocumentFormatException('expected a boolean', _at(p, k));
   }
 
   static String _str(Map<String, Object?> j, String k, String p) {
     final v = j[k];
     if (v is String) return v;
-    throw ProjectFormatException('expected a string', _at(p, k));
+    throw DocumentFormatException('expected a string', _at(p, k));
   }
 
   static String? _optStr(Map<String, Object?> j, String k, String p) => j[k] == null ? null : _str(j, k, p);
 
   static DateTime _date(Map<String, Object?> j, String k, String p) {
     final d = DateTime.tryParse(_str(j, k, p));
-    if (d == null) throw ProjectFormatException('expected an ISO-8601 time', _at(p, k));
+    if (d == null) throw DocumentFormatException('expected an ISO-8601 time', _at(p, k));
     return d.toUtc();
   }
 
   static Vec2 _vec(Object? raw, String p) {
     final v = _list(raw, p);
-    if (v.length != 2) throw ProjectFormatException('expected [x, y]', p);
+    if (v.length != 2) throw DocumentFormatException('expected [x, y]', p);
     return Vec2(_asDouble(v[0], '$p[0]'), _asDouble(v[1], '$p[1]'));
   }
 
   static TimeRange _range(Object? raw, String p) {
     final v = _list(raw, p);
-    if (v.length != 2) throw ProjectFormatException('expected [start, end]', p);
+    if (v.length != 2) throw DocumentFormatException('expected [start, end]', p);
     final s = _asInt(v[0], '$p[0]');
     final e = _asInt(v[1], '$p[1]');
-    if (e < s) throw ProjectFormatException('range ends before it starts', p);
+    if (e < s) throw DocumentFormatException('range ends before it starts', p);
     return TimeRange(s, e);
   }
 
   static FrameRate _rate(Object? raw, String p) {
     if (raw is List) {
-      if (raw.length != 2) throw ProjectFormatException('expected [num, den]', p);
+      if (raw.length != 2) throw DocumentFormatException('expected [num, den]', p);
       final n = _asInt(raw[0], '$p[0]');
       final d = _asInt(raw[1], '$p[1]');
-      if (n <= 0 || d <= 0) throw ProjectFormatException('frame rate terms must be positive', p);
+      if (n <= 0 || d <= 0) throw DocumentFormatException('frame rate terms must be positive', p);
       return FrameRate(n, d);
     }
     final n = _asInt(raw, p);
-    if (n <= 0) throw ProjectFormatException('frame rate must be positive', p);
+    if (n <= 0) throw DocumentFormatException('frame rate must be positive', p);
     return FrameRate(n, 1);
   }
 
@@ -737,7 +739,7 @@ final class V11Decoder {
   /// ARGB int for `"#RRGGBBAA"` (`"#RRGGBB"` reads as opaque).
   static int _color(String s, String p) {
     final m = _hexColor.firstMatch(s);
-    if (m == null) throw ProjectFormatException('expected "#RRGGBBAA"', p);
+    if (m == null) throw DocumentFormatException('expected "#RRGGBBAA"', p);
     final a = m[2] == null ? 0xFF : int.parse(m[2]!, radix: 16);
     return (a << 24) | int.parse(m[1]!, radix: 16);
   }
@@ -745,7 +747,7 @@ final class V11Decoder {
   /// RGB int for `"#RRGGBB"` (`"#RRGGBBAA"` keeps the high byte).
   static int _rgb(String s, String p) {
     final m = _hexColor.firstMatch(s);
-    if (m == null) throw ProjectFormatException('expected "#RRGGBB"', p);
+    if (m == null) throw DocumentFormatException('expected "#RRGGBB"', p);
     final a = m[2] == null ? 0 : int.parse(m[2]!, radix: 16);
     return (a << 24) | int.parse(m[1]!, radix: 16);
   }

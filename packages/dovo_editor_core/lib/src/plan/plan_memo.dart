@@ -24,6 +24,8 @@
 // snapshots that hold them; nothing is ever stale because every lookup compares the full key.
 // Hit and miss counters are for tests and benchmarks.
 
+import 'package:dovo_render/plan.dart';
+
 import '../model/items.dart';
 import '../model/project.dart';
 import 'asset_resolver.dart';
@@ -31,8 +33,6 @@ import 'compiler.dart';
 import 'lowering_audio.dart';
 import 'lowering_transitions.dart';
 import 'lowering_visual.dart';
-import 'render_plan.dart';
-import 'sprite_request.dart';
 
 /// The memo of one editing session (file header).
 final class PlanMemo implements ClipLoweringMemo {

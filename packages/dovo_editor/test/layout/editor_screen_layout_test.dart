@@ -24,7 +24,7 @@ import 'package:dovo_editor/src/editor/timeline/timeline_view.dart';
 import 'package:dovo_editor/src/editor/toolbar/tool_rail.dart';
 import 'package:dovo_editor/src/editor/toolbar/tool_strip.dart';
 import 'package:dovo_editor/src/editor/transport/transport_bar.dart';
-import 'package:dovo_editor_core/model.dart' show ProjectId;
+import 'package:dovo_render/plan.dart' show ProjectId;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../support/support.dart';

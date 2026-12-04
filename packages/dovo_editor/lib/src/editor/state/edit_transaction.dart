@@ -12,8 +12,9 @@
 //   inactive cancels the open one. Calls on a closed transaction are no-ops.
 
 import 'package:flutter/foundation.dart';
-import 'package:dovo_editor_core/model.dart' show EditProject, ItemId, TrackId;
+import 'package:dovo_editor_core/model.dart' show EditProject;
 import 'package:dovo_editor_core/ops.dart' show EditCommand, EditNotice, EditPreview, EditRejection;
+import 'package:dovo_render/plan.dart' show ItemId, TrackId;
 
 /// The result of a mutation (ux.md §16.3).
 @immutable

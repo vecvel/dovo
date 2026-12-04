@@ -6,6 +6,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/codec.dart';
 import 'package:dovo_editor_core/store.dart';
 
@@ -174,7 +175,7 @@ void main() {
       ]);
       c.put(c.projectFile, newer);
       final header = await DnprojFiles().readHeader(c.projectFile);
-      expect(Migrations.standard.classifyHeader(header), SchemaCompatibility.readOnlyNewer);
+      expect(projectMigrations.classifyHeader(header), SchemaCompatibility.readOnlyNewer);
       await expectLater(DnprojFiles().read(c.projectFile), throwsA(isA<StoreFailure>().having((e) => e.kind, 'kind', StoreFailureKind.corrupt)));
     });
 

@@ -15,8 +15,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:dovo_editor_core/model.dart' show ProjectId;
 import 'package:dovo_editor_core/store.dart' show RecoverableSession;
+import 'package:dovo_render/plan.dart' show ProjectId;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../app/strings/relink_strings.dart';

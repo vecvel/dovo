@@ -3,7 +3,8 @@
 import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
 
-import '../ids/ids.dart';
+import 'package:dovo_render/plan.dart';
+
 import 'items.dart';
 import 'subtitle.dart';
 import 'transition.dart';

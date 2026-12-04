@@ -12,14 +12,14 @@
 import 'package:collection/collection.dart';
 import 'package:meta/meta.dart';
 
-import '../ids/ids.dart';
+import 'package:dovo_render/plan.dart';
+
 import '../model/items.dart';
 import '../model/pool/media_asset.dart';
 import '../model/project.dart';
 import '../model/track.dart';
 import '../model/transition.dart';
 import '../model/visual_props.dart';
-import '../time/time.dart';
 import 'edit_command.dart';
 
 /// A source lane of a [ClipboardPayload]: its kind and audio role.

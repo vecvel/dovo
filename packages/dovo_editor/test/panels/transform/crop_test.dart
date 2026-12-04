@@ -9,9 +9,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/editor/contracts/inspector_routes.dart';
 import 'package:dovo_editor/src/editor/preview/canvas_geometry.dart';
 import 'package:dovo_editor/src/editor/preview/crop_overlay.dart';
-import 'package:dovo_editor_core/eval.dart' show Size2;
 import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show CropSourceMode, NormalPreviewMode;
+import 'package:dovo_render/dovo_render.dart' show CropSourceMode, NormalPreviewMode;
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoCropHandle;
 
 import '../../support/support.dart';

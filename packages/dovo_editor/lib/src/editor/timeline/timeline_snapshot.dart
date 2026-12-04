@@ -15,6 +15,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_editor_core/eval.dart' show speedTimeFactor;
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../app/editor_providers.dart' show editorControllerProvider, editorSessionProvider;
 import '../state/editor_state.dart' show EditorState, MediaHealth;

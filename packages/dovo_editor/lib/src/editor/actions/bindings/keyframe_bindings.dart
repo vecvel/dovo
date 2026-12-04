@@ -11,6 +11,7 @@
 // * Both explain themselves when disabled.
 
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../../app/editor_providers.dart';
 import '../../../app/strings/keyframe_strings.dart';

@@ -9,7 +9,7 @@
 //   ... --budget=<bytes>                                        # another budget (default 8 MB)
 //
 // * --archive reads the archive's zip central directory and sums the compressed sizes of the
-//   entries below `dovo_editor_fonts/noto/`: exactly what those files add to that archive
+//   entries below `dovo_render/noto/`: exactly what those files add to that archive
 //   (the font and asset manifests grow by a few hundred bytes more, reported as overhead).
 //   `flutter build ipa --release --no-codesign` writes no .ipa, so zip the archive's
 //   `Products/Applications/Runner.app` as `Payload/Runner.app` first, or pass the .app to --app.
@@ -28,7 +28,7 @@ const int notoBudgetBytes = 8 * 1024 * 1024;
 const List<String> notoDropOrder = ['notonaskharabic', 'notosanssinhala'];
 
 /// The path marker of the bundled Noto files inside a build (asset keys keep the package name).
-const String notoAssetMarker = 'dovo_editor_fonts/noto/';
+const String notoAssetMarker = 'dovo_render/noto/';
 
 /// One Noto file of a measurement.
 typedef NotoFile = ({String path, int rawBytes, int compressedBytes});
@@ -179,21 +179,21 @@ List<ZipEntry> zipEntries(Uint8List bytes) {
 List<NotoFile> notoFilesOfArchive(Uint8List bytes) => [
       for (final e in zipEntries(bytes))
         if (e.name.contains(notoAssetMarker) && !e.name.endsWith('/'))
-          (path: e.name.substring(e.name.indexOf(notoAssetMarker) + 'dovo_editor_fonts/'.length), rawBytes: e.rawBytes, compressedBytes: e.compressedBytes),
+          (path: e.name.substring(e.name.indexOf(notoAssetMarker) + 'dovo_render/'.length), rawBytes: e.rawBytes, compressedBytes: e.compressedBytes),
     ];
 
 /// The deflated size of [bytes] (zlib level 6, raw deflate as in zip).
 int deflatedSize(List<int> bytes) => ZLibCodec(raw: true, level: 6).encode(bytes).length;
 
 /// The Noto files below [dir] (any depth; a path must contain `noto/<family>/`), deflated.
-/// [packageLayout]: [dir] is the dovo_editor_fonts package itself (files under `noto/`).
+/// [packageLayout]: [dir] is the dovo_render package itself (files under `noto/`).
 List<NotoFile> notoFilesOfDirectory(Directory dir, {bool packageLayout = false}) {
   final out = <NotoFile>[];
   for (final f in dir.listSync(recursive: true, followLinks: false).whereType<File>()) {
     final rel = f.path.substring(dir.path.length).replaceAll(r'\', '/');
     final i = packageLayout ? rel.indexOf('/noto/') : rel.indexOf('/$notoAssetMarker');
     if (i < 0 || (packageLayout && i != 0)) continue;
-    final path = rel.substring(packageLayout ? 1 : i + 1 + 'dovo_editor_fonts/'.length);
+    final path = rel.substring(packageLayout ? 1 : i + 1 + 'dovo_render/'.length);
     final bytes = f.readAsBytesSync();
     out.add((path: path, rawBytes: bytes.length, compressedBytes: deflatedSize(bytes)));
   }
@@ -215,9 +215,9 @@ Future<void> main(List<String> args) async {
       files = notoFilesOfDirectory(Directory(app));
       source = 'build ${app.split('/').where((s) => s.isNotEmpty).last} (deflate level 6)';
     } else {
-      final package = Directory('${File.fromUri(Platform.script).parent.parent.parent.path}/dovo_editor_fonts');
+      final package = Directory('${File.fromUri(Platform.script).parent.parent.parent.path}/dovo_render');
       files = notoFilesOfDirectory(package, packageLayout: true);
-      source = 'package dovo_editor_fonts/noto (estimate, deflate level 6)';
+      source = 'package dovo_render/noto (estimate, deflate level 6)';
     }
   } on Object catch (e) {
     stderr.writeln('measure_font_budget: ${e.runtimeType}');

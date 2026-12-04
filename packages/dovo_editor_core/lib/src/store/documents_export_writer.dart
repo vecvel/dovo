@@ -19,9 +19,7 @@ import 'dart:convert';
 
 import 'package:path/path.dart' as p;
 
-import 'owned_file_deleter.dart';
-import 'store_fs.dart';
-import 'store_roots.dart';
+import 'package:dovo_data/files.dart';
 
 /// Copies a finished export into `Documents/Exports/` without ever overwriting (D-44).
 final class DocumentsExportWriter {

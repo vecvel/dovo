@@ -13,11 +13,13 @@ import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/codec.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_core/testing.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../codec/rich_cues/support/rich_projects.dart';
 import '../../store/repository/support/repo_support.dart';
@@ -37,8 +39,8 @@ void main() {
   test('this build writes schema 2 with minReader 1', () {
     expect(currentProjectSchema, 2);
     expect(currentProjectMinReader, 1);
-    expect(Migrations.standard.target, 2);
-    expect(Migrations.standard.supportedMinReader, 2);
+    expect(projectMigrations.target, 2);
+    expect(projectMigrations.supportedMinReader, 2);
   });
 
   group('classification from the header alone', () {
@@ -52,17 +54,17 @@ void main() {
     });
 
     test('this build: s1 needs migration, s2 is current, a later schema is read-only or blocked', () {
-      expect(Migrations.standard.classifyDocument(_header(schema: 1, minReader: 1, tail: [0xFF])), SchemaCompatibility.needsMigration);
-      expect(Migrations.standard.classifyDocument(_header(schema: 2, minReader: 1, tail: [0xFF])), SchemaCompatibility.current);
-      expect(Migrations.standard.classifyDocument(_header(schema: 3, minReader: 2, tail: [0xFF])), SchemaCompatibility.readOnlyNewer);
-      expect(Migrations.standard.classifyDocument(_header(schema: 3, minReader: 3, tail: [0xFF])), SchemaCompatibility.needsNewerApp);
+      expect(projectMigrations.classifyDocument(_header(schema: 1, minReader: 1, tail: [0xFF])), SchemaCompatibility.needsMigration);
+      expect(projectMigrations.classifyDocument(_header(schema: 2, minReader: 1, tail: [0xFF])), SchemaCompatibility.current);
+      expect(projectMigrations.classifyDocument(_header(schema: 3, minReader: 2, tail: [0xFF])), SchemaCompatibility.readOnlyNewer);
+      expect(projectMigrations.classifyDocument(_header(schema: 3, minReader: 3, tail: [0xFF])), SchemaCompatibility.needsNewerApp);
       for (final spec in allFixtures) {
         final expected = switch (spec.schema) {
           0 => SchemaCompatibility.unsupportedOld,
           1 => SchemaCompatibility.needsMigration,
           _ => SchemaCompatibility.current,
         };
-        expect(Migrations.standard.classifyDocument(readDocument(spec)), expected, reason: 's${spec.schema}/${spec.name}');
+        expect(projectMigrations.classifyDocument(readDocument(spec)), expected, reason: 's${spec.schema}/${spec.name}');
       }
     });
   });

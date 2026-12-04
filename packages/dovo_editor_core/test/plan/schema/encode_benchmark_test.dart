@@ -6,8 +6,8 @@ import 'dart:io' show Platform;
 import 'dart:isolate';
 
 import 'package:test/test.dart';
-import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_core/plan.dart';
+
+import 'package:dovo_render/plan.dart';
 
 /// DV_PERF_STRICT=1 (a quiet dev Mac) asserts the absolute budget; otherwise (a loaded CI runner)
 /// [_looseFactor] times it.

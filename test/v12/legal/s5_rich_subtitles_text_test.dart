@@ -14,7 +14,7 @@ import 'dart:io';
 
 import 'package:dovo_editor/src/app/strings/fonts_strings.dart';
 import 'package:dovo_editor/src/app/strings/presets_strings.dart';
-import 'package:dovo_editor_fonts/dovo_editor_fonts.dart' show notoFontFamilies;
+import 'package:dovo_render/fonts.dart' show notoFontFamilies;
 import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_features/src/more/about/legal_texts.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -118,11 +118,11 @@ void main() {
     expect(notoFontFamilies, hasLength(13));
     for (final f in notoFontFamilies) {
       expect(f.isBundled, isTrue, reason: f.id);
-      final ofl = File('packages/dovo_editor_fonts/noto/${f.dir}/OFL.txt');
+      final ofl = File('packages/dovo_render/noto/${f.dir}/OFL.txt');
       expect(ofl.existsSync(), isTrue, reason: f.dir);
       expect(ofl.readAsStringSync(), contains('SIL OPEN FONT LICENSE'), reason: f.dir);
     }
-    final fontsMd = File('packages/dovo_editor_fonts/FONTS.md').readAsStringSync();
+    final fontsMd = File('packages/dovo_render/FONTS.md').readAsStringSync();
     expect(fontsMd, contains('SIL Open Font License'));
     for (final f in notoFontFamilies) {
       expect(fontsMd, contains('`noto/${f.dir}/'), reason: '${f.family}: provenance row');

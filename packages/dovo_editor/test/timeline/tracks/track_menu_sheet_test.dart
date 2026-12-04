@@ -11,6 +11,7 @@ import 'package:dovo_editor/src/editor/contracts/contracts.dart';
 import 'package:dovo_editor/src/editor/timeline/timeline_metrics.dart';
 import 'package:dovo_editor/src/editor/timeline/track_menu_sheet.dart';
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../actions/action_test_support.dart' show ActionLog, recordingBindings;

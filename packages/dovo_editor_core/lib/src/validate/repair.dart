@@ -36,9 +36,11 @@ import 'dart:math' as math;
 
 import 'package:collection/collection.dart';
 
+import 'package:dovo_data/files.dart';
+import 'package:dovo_render/plan.dart';
+
 import '../eval/clip_time_map.dart';
 import '../eval/speed_math.dart';
-import '../ids/ids.dart';
 import '../model/audio_props.dart';
 import '../model/items.dart';
 import '../model/keyframes/keyframe_data.dart';
@@ -47,10 +49,7 @@ import '../model/keyframes/property_keys.dart';
 import '../model/marker.dart';
 import '../model/pool/fingerprint.dart';
 import '../model/pool/media_asset.dart';
-import '../model/pool/media_locator.dart';
 import '../model/pool/media_pool.dart';
-import '../model/pool/media_probe.dart';
-import '../model/pool/picked_media.dart';
 import '../model/project.dart';
 import '../model/settings.dart';
 import '../model/speed_spec.dart';
@@ -58,7 +57,6 @@ import '../model/subtitle.dart';
 import '../model/track.dart';
 import '../model/transition.dart';
 import '../model/visual_props.dart';
-import '../time/time.dart';
 import 'rich_cue_rules.dart';
 import 'validate.dart';
 

@@ -16,6 +16,7 @@
 //   (Audio: Add music, Record voiceover, Extract audio).
 
 import 'package:flutter/foundation.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoIcons;
 import 'package:flutter/widgets.dart' show IconData;
 import 'package:dovo_editor_core/model.dart';

@@ -6,7 +6,8 @@
 import 'dart:io' show Platform;
 
 import 'package:test/test.dart';
-import 'package:dovo_editor_core/model.dart';
+
+import 'package:dovo_render/plan.dart';
 
 import 'support/repo_support.dart';
 

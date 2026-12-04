@@ -11,6 +11,7 @@ import 'dart:math';
 import 'package:test/test.dart';
 import 'package:dovo_editor_core/codec.dart';
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../support/random_project.dart';
 import '../support/codec_projects.dart';

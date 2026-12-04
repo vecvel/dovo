@@ -3,7 +3,9 @@
 // keyframes, fades, volume keys, locked and hidden lanes, a transition, a "+" cut, main-lane gaps),
 // plus a large generated project for the visible-window tests.
 
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 const int s = microsPerSecond;
 

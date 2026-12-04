@@ -18,6 +18,7 @@ import 'package:dovo_editor/src/editor/timeline/track_headers.dart';
 import 'package:dovo_editor/src/editor/wiring/action_bindings.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show EditCommand;
+import 'package:dovo_render/plan.dart';
 
 import '../../state/state_support.dart';
 import '../../support/support.dart';

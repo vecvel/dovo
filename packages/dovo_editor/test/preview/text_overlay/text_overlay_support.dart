@@ -14,8 +14,8 @@ import 'package:dovo_editor/src/editor/preview/text_overlay_painter.dart';
 import 'package:dovo_editor_core/eval.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
-import 'package:dovo_editor_core/plan.dart' show SpriteRequest, SpriteSource, contentFontsVersion, spriteKeyOf;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart';
 
 const int us = microsPerSecond;
 
