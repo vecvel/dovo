@@ -180,3 +180,47 @@ pub fn widen(p: &Picture) -> Picture {
     let d = p.plane_u8(0).expect("8-bit").rows().flatten().map(|&v| v as u16 * 257).collect();
     Picture::from_u16(p.width, p.height, Format { bits: 16, ..p.format }, d).expect("same size")
 }
+
+/// Two 12-frame 320 × 240 RGBA animations cut from Kodak pictures: "pan", a window moving 8
+/// pixels a frame (every pixel changes), and "sprite", a block moving over a still background
+/// with a transparent disc moving the other way.
+pub fn animations(env: &Env) -> Vec<(&'static str, Vec<Picture>)> {
+    use dovo_base::pixels::{Format, Layout};
+    let read =
+        |n: u32| crate::formats::png::read(&std::fs::read(env.suites.join(format!("kodak/kodim{n:02}.png"))).unwrap(), &Limits::DEFAULT).unwrap().picture;
+    let (a, b) = (read(23), read(5));
+    let (w, h) = (320, 240);
+    // Pan: a window moving 8 pixels a frame over kodim23.
+    let pan = (0..12)
+        .map(|t| {
+            let s = a.plane_u8(0).unwrap();
+            let d = (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).flat_map(|(x, y)| {
+                let px = &s.row(100 + y)[(t * 8 + x) * 3..][..3];
+                [px[0], px[1], px[2], 255]
+            });
+            Picture::from_u8(w, h, Format::new(Layout::Rgba, 8), d.collect()).unwrap()
+        })
+        .collect();
+    // Sprite: a 48 × 48 block of kodim05 moving over a still kodim23, and a transparent disc
+    // moving the other way.
+    let sprite = (0..12)
+        .map(|t| {
+            let (s, k) = (a.plane_u8(0).unwrap(), b.plane_u8(0).unwrap());
+            let (sx, sy) = (20 + t * 20, 40 + t * 10);
+            let (cx, cy) = (280.0 - t as f64 * 18.0, 160.0);
+            let d = (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).flat_map(|(x, y)| {
+                if ((x as f64 - cx).powi(2) + (y as f64 - cy).powi(2)).sqrt() < 30.0 {
+                    return [0, 0, 0, 0];
+                }
+                let px = if (sx..sx + 48).contains(&x) && (sy..sy + 48).contains(&y) {
+                    &k.row(200 + y - sy)[(300 + x - sx) * 3..][..3]
+                } else {
+                    &s.row(50 + y)[(200 + x) * 3..][..3]
+                };
+                [px[0], px[1], px[2], 255]
+            });
+            Picture::from_u8(w, h, Format::new(Layout::Rgba, 8), d.collect()).unwrap()
+        })
+        .collect();
+    vec![("pan", pan), ("sprite", sprite)]
+}
