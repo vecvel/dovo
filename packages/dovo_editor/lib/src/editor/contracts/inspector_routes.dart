@@ -3,9 +3,9 @@
 // Markers, the track menu, history, export, captions and relink are sheets, not inspector routes.
 
 import 'package:flutter/foundation.dart';
+import 'package:dovo_editor_core/beauty.dart' show BeautyCategory;
 import 'package:dovo_editor_core/model.dart';
 
-import 'tool_ids.dart';
 
 /// Which tab the text panel opens on.
 ///
@@ -376,71 +376,9 @@ final class TransitionInspector extends InspectorRoute {
 }
 
 // -------------------------------------------------------------------------------------------------
-// 1.2.0: Still Photo Mode routes (VED plan §6.1, §6.2; BUILD_PLAN VED-01, VED-26).
+// 1.2.0: the Beauty clip inspector (VED plan §6.2; BUILD_PLAN VED-26). Its tabs
+// ([BeautyCategory]) live in the core, shared with the photo editor's Beauty tool.
 // -------------------------------------------------------------------------------------------------
-
-/// A category tab of the Beauty & Retouching inspector (VED plan §6.2, BUILD_PLAN VED-26), shared
-/// by the clip inspector and the photo tool tray.
-///
-/// See VED plan §6.2.
-enum BeautyCategory {
-  /// Face shape and slimming.
-  faceShape,
-
-  /// Eyes and eyebrows.
-  eyesBrows,
-
-  /// Nose and lips.
-  noseLips,
-
-  /// Skin retouching and teeth.
-  skin,
-
-  /// Virtual makeup and appearance.
-  makeup,
-
-  /// Body reshaping.
-  body,
-
-  /// Filters, portrait bokeh and stickers.
-  filters,
-
-  /// Beauty presets and automatic enhancement.
-  presets,
-}
-
-/// The panel of the Still Photo Mode screen: one tray tool of the open photo. Stills have
-/// no timeline item, so these routes are separate from [InspectorRoute] and the photo screen hosts
-/// them itself.
-///
-/// See VED plan §6.1, ARCH v1.2 §6.1.
-@immutable
-final class PhotoToolRoute {
-  /// Creates the route; [beautyCategory] is the open tab of the [PhotoToolId.beauty] tool.
-  const PhotoToolRoute(this.tool, {this.beautyCategory = BeautyCategory.faceShape});
-
-  /// The tray tool.
-  final PhotoToolId tool;
-
-  /// The open beauty tab (meaningful for [PhotoToolId.beauty] only).
-  final BeautyCategory beautyCategory;
-
-  /// This route with the beauty tab [category].
-  PhotoToolRoute withBeautyCategory(BeautyCategory category) => PhotoToolRoute(tool, beautyCategory: category);
-
-  @override
-  bool operator ==(Object other) =>
-      other is PhotoToolRoute &&
-      other.tool == tool &&
-      (tool != PhotoToolId.beauty || other.beautyCategory == beautyCategory);
-
-  @override
-  int get hashCode => tool == PhotoToolId.beauty ? Object.hash(tool, beautyCategory) : tool.hashCode;
-
-  @override
-  String toString() =>
-      tool == PhotoToolId.beauty ? 'PhotoToolRoute(${tool.name}, ${beautyCategory.name})' : 'PhotoToolRoute(${tool.name})';
-}
 
 /// The Beauty & Retouching tab of the clip inspector for one timeline clip (VED plan §6.2,
 /// BUILD_PLAN VED-26), opened by `EditorActionId.beauty` while `DOVO_BEAUTY` is on.

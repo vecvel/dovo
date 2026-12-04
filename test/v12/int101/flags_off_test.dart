@@ -14,9 +14,11 @@ import 'package:dovo_editor/src/editor/actions/editor_action_registry.dart';
 import 'package:dovo_editor/src/editor/contracts/contracts.dart';
 import 'package:dovo_editor/src/editor/toolbar/tool_sets.dart';
 import 'package:dovo_editor/src/editor/wiring/action_bindings.dart';
+import 'package:dovo_editor_core/beauty.dart' show BeautyCategory;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/flags.dart';
+import 'package:dovo_photo/editor.dart' show PhotoFlags, PhotoToolId, PhotoToolRoute;
 
 import '../../library_test_utils.dart';
 
@@ -106,18 +108,27 @@ void main() {
       );
     });
 
+    test('dovo_photo', () {
+      expect(PhotoFlags.beauty, isFalse);
+      expect(PhotoFlags.beautyEnabled, isFalse);
+    });
+
     test('test overrides are effective and reset', () {
       FeatureFlags.debugPhotoEditorOverride = true;
       EditorFlagsV12.debugBeautyOverride = true;
+      PhotoFlags.debugBeautyOverride = true;
       EditorFlags.debugAiStudioOverride = true;
       expect(FeatureFlags.photoEditorEnabled, isTrue);
       expect(EditorFlagsV12.beautyEnabled, isTrue);
+      expect(PhotoFlags.beautyEnabled, isTrue);
       expect(EditorFlagsV12.aiStudioEnabled, isTrue);
       FeatureFlags.debugReset();
       EditorFlagsV12.debugReset();
+      PhotoFlags.debugReset();
       EditorFlags.debugAiStudioOverride = null;
       expect(FeatureFlags.photoEditorEnabled, isFalse);
       expect(EditorFlagsV12.beautyEnabled, isFalse);
+      expect(PhotoFlags.beautyEnabled, isFalse);
       expect(EditorFlagsV12.aiStudioEnabled, isFalse);
     });
   });
@@ -149,7 +160,7 @@ void main() {
     }
 
     test('the photo tray has no Beauty tool and the editor binds no photo or beauty action', () {
-      final tray = PhotoToolId.tray(beauty: EditorFlagsV12.beautyEnabled);
+      final tray = PhotoToolId.tray(beauty: PhotoFlags.beautyEnabled);
       expect(tray, isNot(contains(PhotoToolId.beauty)));
       expect(tray, [
         PhotoToolId.crop,

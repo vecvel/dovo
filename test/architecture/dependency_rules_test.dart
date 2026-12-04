@@ -28,6 +28,11 @@
 //   trees mirror the repo layout with a `.fixture` suffix on every file, so neither the analyzer
 //   nor pub treat them as real packages or sources.
 //
+// ENGINE_TODO §7.2 (one package per part of the app): rule H keeps dovo_photo on the shared packages
+// and the engine side, and rule X keeps the media packages (video, photo, documents) apart: a media
+// package never uses another medium's package, and only the app shell (dovo_features and the app
+// root) uses a media package. Cross-media actions are ports the app root fills.
+//
 // No dependency beyond `flutter_test` and `dart:io`: the root pubspec is an integration file, so the
 // pubspec reader below handles the block-style YAML subset pub manifests use.
 
@@ -71,8 +76,8 @@ void main() {
     });
 
     test('the scanned list covers the UX-02, UX-03, UX-04, UX-41 and UX-42 owns lists', () {
-      expect(editorTouchedFeatureFiles, hasLength(17));
-      expect(editorTouchedFeatureFiles.toSet(), hasLength(17));
+      expect(editorTouchedFeatureFiles, hasLength(15));
+      expect(editorTouchedFeatureFiles.toSet(), hasLength(15));
       for (final path in editorTouchedFeatureFiles) {
         expect(path, startsWith('packages/dovo_features/lib/'));
         expect(path, endsWith('.dart'));
@@ -103,7 +108,7 @@ void main() {
       expect(onDisk.toSet(), fixtureExpectations.keys.toSet());
     });
 
-    test('every rule (1–12, 14, 15, A, D, L and M) has at least one negative fixture', () {
+    test('every rule (1–12, 14, 15, A, D, H, L, X and M) has at least one negative fixture', () {
       final covered = fixtureExpectations.values.expand((ids) => ids).toSet();
       expect(covered, containsAll(<String>[...dependencyRules.map((r) => r.id), ...repoRules.map((r) => r.id), materialRule.id]));
     });
@@ -260,10 +265,8 @@ const editorPackages = <String>{
 /// The dovo_features files an editor ticket owns (BUILD_PLAN §6 owns lists of UX-02, UX-03,
 /// UX-04, UX-41 and UX-42). Files that don't exist yet are skipped.
 const editorTouchedFeatureFiles = <String>[
-  // UX-02
+  // UX-02 (its orientation policy has since moved down to dovo_platform)
   'packages/dovo_features/lib/src/player/dovo_player_actions.dart',
-  'packages/dovo_features/lib/src/player/screen_orientation_policy.dart',
-  'packages/dovo_features/lib/orientation.dart',
   // UX-03
   'packages/dovo_features/lib/src/library/dovo_home_screen.dart',
   'packages/dovo_features/lib/chrome.dart',
@@ -339,6 +342,9 @@ const fixtureExpectations = <String, Set<String>>{
   'rD_downloads_logs_link': {'D'},
   // The Files & Media Home package's manifest (rule L).
   'rL_library_depends_on_network_and_ui': {'L'},
+  // The photo package (rule H) and the media packages kept apart (rule X; ENGINE_TODO §7.2).
+  'rH_photo_depends_on_features_and_ai': {'H'},
+  'rX_media_packages_use_each_other': {'X'},
 };
 
 /// Exact violation counts for fixtures where the count itself proves something (every offending
@@ -366,6 +372,8 @@ const fixtureViolationCounts = <String, int>{
   'rD_features_imports_downloads': 2,
   'rD_downloads_logs_link': 2,
   'rL_library_depends_on_network_and_ui': 3,
+  'rH_photo_depends_on_features_and_ai': 4,
+  'rX_media_packages_use_each_other': 4,
 };
 
 /// One rule violation: which rule, where, and what.
@@ -566,12 +574,11 @@ final dependencyRules = <DependencyRule>[
   DependencyRule(
     '7',
     'dovo_editor',
-    'dovo_editor never depends on the plugin; dovo_features only via chrome/orientation/storage/media_rewrap.dart',
+    'dovo_editor never depends on the plugin; dovo_features only via chrome/storage/media_rewrap.dart',
     (repo, pkg, report) {
       _forbidPackages(pkg, {'dovo_editor_engine'}, report, why: 'dovo_editor talks to the engine API only');
       const featureEntryPoints = {
         'package:dovo_features/chrome.dart',
-        'package:dovo_features/orientation.dart',
         'package:dovo_features/storage.dart',
         // NAT-02: the MKV → MP4 rewrap port for the import sheet.
         'package:dovo_features/media_rewrap.dart',
@@ -780,7 +787,54 @@ final dependencyRules = <DependencyRule>[
       }
     },
   ),
+  // The photo package: the viewer, the editor and the tools, on the
+  // shared packages and the engine side only. Its document folder (the `.dvphoto` file, history
+  // and store) stays pure Dart, as it was in the core.
+  DependencyRule(
+    'H',
+    'dovo_photo',
+    'dovo_photo depends only on the shared packages and the engine side; its document folder is pure Dart',
+    (repo, pkg, report) {
+      const allowed = {
+        'flutter',
+        'flutter_riverpod',
+        'material_ui',
+        'meta',
+        'path',
+        'dovo_data',
+        'dovo_editor_core',
+        'dovo_library',
+        'dovo_platform',
+        'dovo_ui_kit',
+      };
+      for (final dep in {...pkg.pubspec.dependencies, ...pkg.pubspec.overrides}) {
+        if (!allowed.contains(dep)) report(pkg.pubspecPath, 'dependency `$dep` is not one of ${allowed.join(', ')}');
+      }
+      for (final dep in pkg.pubspec.devDependencies) {
+        if (dep.startsWith('dovo_') && dep != 'dovo_test_support' && !allowed.contains(dep)) report(pkg.pubspecPath, 'dev dependency `$dep` is not allowed');
+      }
+      for (final file in pkg.dartFiles.where((f) => f.packagePath.startsWith('lib/src/editor/document/'))) {
+        for (final uri in file.uris) {
+          final p = packageOf(uri);
+          if (uri == 'dart:ui' || p == 'flutter' || p == 'flutter_riverpod' || p == 'material_ui') {
+            report(file.repoPath, 'imports `$uri`: the photo document, history and store are pure Dart (rule H)');
+          }
+        }
+      }
+    },
+  ),
 ];
+
+/// The media packages by medium, with the folders of a merged package as the
+/// packages they were. A media package never uses another medium's package (rule X).
+const mediaGroups = <String, Set<String>>{
+  'video': {'dovo_editor', 'dovo_editor_engine_api', 'dovo_editor_engine', 'dovo_editor_fonts'},
+  'photo': {'dovo_photo'},
+  'documents': {'dovo_documents', 'dovo_documents_viewers', 'dovo_pdf'},
+};
+
+/// The app shell package: with the app root (lib/), the only code that uses every media package.
+const appShellPackage = 'dovo_features';
 
 /// The 1.2.0 AI packages (AI_STUDIO_PLAN §3.1, ARCH v1.2 §4.1); rules 14 and 15 scan their lib/ and
 /// tool/ code. `dovo_ai`, `dovo_ai_ui` and `dovo_ai_genkit` arrive with AIS-43/AIS-42.
@@ -891,6 +945,27 @@ final repoRules = <RepoRule>[
       }
     },
   ),
+  RepoRule(
+    'X',
+    {for (final group in mediaGroups.values) ...group},
+    'media packages never use each other, and only the app shell (dovo_features, the app root) uses one',
+    (repo, report) {
+      final media = {for (final group in mediaGroups.values) ...group};
+      for (final name in _unmergedPackageNames(repo)) {
+        if (name == appShellPackage) continue;
+        final own = mediaGroups.values.firstWhere((g) => g.contains(name), orElse: () => const <String>{});
+        _forbidPackages(
+          repo.package(name)!,
+          null,
+          report,
+          isForbidden: (dep) => media.contains(dep) && !own.contains(dep),
+          why: own.isEmpty
+              ? 'only the app shell uses a media package; shared code takes a port the app root fills (rule X)'
+              : 'media packages never use each other; shared needs go down to a shared package, actions across media are ports (rule X)',
+        );
+      }
+    },
+  ),
 ];
 
 // ---------------------------------------------------------------------------------------------
@@ -942,7 +1017,7 @@ bool _shipped(String packagePath) =>
 
 /// Rule 30's and rule 31's 1.2.0 UI and content code outside the new packages: the new
 /// dovo_features library directories and settings sections, the speed-test files ST-04 touches,
-/// the core photo/colour/beauty code and the editor's photo and beauty code.
+/// the core photo/colour/beauty code, the photo package and the editor's beauty code.
 const v12ScannedDirs = <String>[
   'packages/dovo_features/lib/src/library/files/',
   'packages/dovo_features/lib/src/library/sources/',
@@ -951,7 +1026,6 @@ const v12ScannedDirs = <String>[
   'packages/dovo_features/lib/src/library/home/',
   'packages/dovo_features/lib/src/library/tabs/',
   'packages/dovo_features/lib/src/library/photos/',
-  'packages/dovo_features/lib/src/library/photo_viewer/',
   'packages/dovo_features/lib/src/library/selection/',
   'packages/dovo_features/lib/src/library/badges/',
   'packages/dovo_features/lib/src/library/filters/',
@@ -961,7 +1035,7 @@ const v12ScannedDirs = <String>[
   'packages/dovo_features/lib/src/library/import/',
   'packages/dovo_features/lib/src/library/file_actions/',
   'packages/dovo_features/lib/src/more/settings/sections/',
-  'packages/dovo_editor/lib/src/editor/photo/',
+  'packages/dovo_photo/lib/',
   'packages/dovo_editor/lib/src/editor/panels/beauty/',
   'packages/dovo_editor/lib/src/editor/panels/beauty_presets/',
   'packages/dovo_editor/lib/src/editor/beauty/',
@@ -994,6 +1068,7 @@ const v12FlagFiles = <String, Set<String>>{
   'packages/dovo_features/lib/src/flags.dart': v12Flags,
   'packages/dovo_editor/lib/src/app/flags_v12.dart': {'DOVO_PHOTO_EDITOR', 'DOVO_BEAUTY'},
   'packages/dovo_editor/lib/src/app/editor_availability.dart': {'DOVO_AI_STUDIO'},
+  'packages/dovo_photo/lib/src/photo_flags.dart': {'DOVO_BEAUTY'},
 };
 
 /// Native and Dart log-call arguments rule 30 accepts although they are not plain literals (exact
@@ -1400,7 +1475,7 @@ final v12RepoRules = <RepoRule>[
   ),
   RepoRule(
     '30',
-    {...v12NewPackages, 'dovo_features', 'dovo_editor', 'dovo_editor_core'},
+    {...v12NewPackages, 'dovo_features', 'dovo_editor', 'dovo_editor_core', 'dovo_photo'},
     'no 1.2.0 package or surface logs names, paths, document or OCR text, labels, landmarks, captions or queries',
     (repo, report) {
       final dartFiles = <DartFileView>[
@@ -1449,7 +1524,7 @@ final v12RepoRules = <RepoRule>[
   ),
   RepoRule(
     '31',
-    {'dovo_documents_viewers', 'dovo_ai_ui', 'dovo_features', 'dovo_editor'},
+    {'dovo_documents_viewers', 'dovo_ai_ui', 'dovo_features', 'dovo_editor', 'dovo_photo'},
     'no Material chrome in the 1.2.0 UI files (documents, AI UI, new Home and settings files, speed test, photo and beauty)',
     (repo, report) {
       final pattern = RegExp('(?<![A-Za-z0-9_\$])(${forbiddenMaterialNames.join('|')})(?![A-Za-z0-9_\$])');
@@ -1468,7 +1543,7 @@ final v12RepoRules = <RepoRule>[
   ),
   RepoRule(
     'F',
-    {'dovo_features', 'dovo_editor'},
+    {'dovo_features', 'dovo_editor', 'dovo_photo'},
     'the 1.2.0 flags are read only in each package\'s flags file (V2-04)',
     (repo, report) {
       final read = RegExp(r'''(?:bool|int|String)\s*\.\s*(?:fromEnvironment|hasEnvironment)\s*\(\s*['"](DOVO_[A-Z_]+)['"]''');
@@ -1498,14 +1573,15 @@ const v12FixtureExpectations = <String, Set<String>>{
   'r20_library_dart_io_outside_allowed': {'20'},
   'r21_plugin_depends_on_dovo_and_sockets': {'21'},
   'r21_face_tracking_downloads_model': {'21'},
-  'r22_documents_depends_on_features_and_search': {'22'},
+  // The documents viewers' test and the editor reaching into each other's medium fire X as well.
+  'r22_documents_depends_on_features_and_search': {'22', 'X'},
   'r23_features_imports_ai_and_pdf': {'23'},
   'r24_search_depends_on_flutter': {'24'},
   'r25_core_photo_imports_io': {'2', '25'},
   'r26_library_writes_outside_store': {'26'},
   'r27_plugin_opens_source_for_writing': {'27'},
   'r28_open_network_consent_outside_sheet': {'28'},
-  'r29_editor_imports_library': {'29'},
+  'r29_editor_imports_library': {'29', 'X'},
   'r30_v12_logs_content': {'30'},
   'r31_v12_material_chrome': {'31'},
   'rF_flag_read_outside_flags_file': {'F'},
@@ -1520,20 +1596,20 @@ const v12FixtureViolationCounts = <String, int>{
   'r20_library_dart_io_outside_allowed': 1,
   'r21_plugin_depends_on_dovo_and_sockets': 4,
   'r21_face_tracking_downloads_model': 1,
-  'r22_documents_depends_on_features_and_search': 5,
+  'r22_documents_depends_on_features_and_search': 7,
   'r23_features_imports_ai_and_pdf': 2,
   'r24_search_depends_on_flutter': 2,
   'r25_core_photo_imports_io': 2,
   'r26_library_writes_outside_store': 4,
   'r27_plugin_opens_source_for_writing': 4,
   'r28_open_network_consent_outside_sheet': 2,
-  'r29_editor_imports_library': 2,
+  'r29_editor_imports_library': 3,
   'r30_v12_logs_content': 4,
   'r31_v12_material_chrome': 3,
   'rF_flag_read_outside_flags_file': 2,
 };
 
-/// Runs every rule (1–12, 14–16, 18–31, F and M) against [repo].
+/// Runs every rule (1–12, 14–16, 18–31, A, B, D, F, H, L, P, X and M) against [repo].
 List<Violation> checkAll(RepoTree repo) => <Violation>[
       for (final rule in dependencyRules) ...rule.check(repo),
       for (final rule in repoRules) ...rule.check(repo),

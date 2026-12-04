@@ -3,7 +3,7 @@
 // * ARCH §4.2 rule 8: `UserConsent.accepted(` only in flows/captions/model_consent_view.dart, checked
 //   over every lib/ tree of the repo.
 // * ARCH §4.2 rule 7: the manifest and every Dart file of the package use the engine API only (never
-//   the plugin), no router, and dovo_features only through chrome/orientation/storage/media_rewrap.dart.
+//   the plugin), no router, and dovo_features only through chrome/storage/media_rewrap.dart.
 // Each rule is proven to fire by the fixtures in fixtures/ (see its README.md).
 
 import 'dart:io';
@@ -22,7 +22,7 @@ final _fixtures = <String, (List<Violation> Function(String path, String source)
   'consent/call_outside.dart.fixture': (consentViolations, '$_package/lib/src/editor/flows/captions/auto_captions_controller.dart', 1),
   'consent/tear_off.dart.fixture': (consentViolations, '$_package/lib/src/editor/flows/captions/auto_captions_sheet.dart', 1),
   'consent/comment_and_string.dart.fixture': (consentViolations, '$_package/lib/src/editor/flows/captions/language_picker.dart', 0),
-  'rule7/imports_forbidden.dart.fixture': (importViolations, '$_package/lib/src/x.dart', 6),
+  'rule7/imports_forbidden.dart.fixture': (importViolations, '$_package/lib/src/x.dart', 7),
   'rule7/imports_allowed.dart.fixture': (importViolations, '$_package/lib/src/x.dart', 0),
   'rule7/pubspec_plugin.yaml.fixture': (pubspecViolations, '$_package/pubspec.yaml', 3),
 };

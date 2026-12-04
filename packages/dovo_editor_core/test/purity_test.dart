@@ -118,7 +118,7 @@ void main() {
         }
       }
 
-      for (final b in ['model', 'ops', 'eval', 'formats', 'plan', 'codec', 'store', 'render_cache', 'photo', 'beauty']) {
+      for (final b in ['model', 'ops', 'eval', 'formats', 'plan', 'codec', 'store', 'render_cache', 'photo', 'beauty', 'testing']) {
         walk('lib/$b.dart');
       }
       final all = _dartFiles('lib/src').map(_rel).toSet();

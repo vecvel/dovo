@@ -47,6 +47,9 @@ dependencies:
   # router (lib/wiring/documents_wiring.dart). dovo_features may not import its PDF plugin (rule 23).
   dovo_documents:
     path: packages/dovo_documents
+  # Photos: the viewer, Still Photo Mode and the quick photo tools.
+  dovo_photo:
+    path: packages/dovo_photo
 
   # Native libraries for media_kit (the app must carry these; dovo_playback and dovo_features
   # depend on media_kit and media_kit_video themselves).

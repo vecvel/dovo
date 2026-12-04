@@ -19,13 +19,13 @@ import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:dovo_photo/tools.dart' show RotatedCopyOutcome, saveRotatedCopyOf;
+import 'package:dovo_photo/viewer.dart' show resolvePhotoViewerEntry;
 
 import '../library/file_actions/file_action_providers.dart' show compressPdfHandlerProvider;
 import '../library/files/library_store_providers.dart' show libraryStoreProvider;
 import '../library/import/device_import.dart' show DevicePickKind;
 import '../library/import/import_providers.dart' show importServiceProvider;
-import '../library/photo_viewer/photo_rotation.dart' show RotatedCopyOutcome, saveRotatedCopyOf;
-import '../library/photo_viewer/photo_viewer_entry.dart' show resolvePhotoViewerEntry;
 import '../library/photos/photos_tab_providers.dart' show readDovoPhotos;
 import '../library/thumbs/library_thumbnail.dart' show LibraryThumbnail;
 import 'edit_hub_model.dart';

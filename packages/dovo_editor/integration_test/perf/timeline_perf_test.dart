@@ -25,9 +25,9 @@ import 'package:dovo_editor_engine_api/testing.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:dovo_test_support/dovo_test_support.dart';
 
 import '../../test/support/editor_test_harness.dart';
-import '../../test/support/surface_matrix.dart';
 import 'perf_support.dart';
 
 /// `TimecodeText`'s rebuild counter, the one widget allowed to rebuild per playback frame.

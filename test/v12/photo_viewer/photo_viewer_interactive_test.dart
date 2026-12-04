@@ -4,12 +4,10 @@
 // ignore_for_file: depend_on_referenced_packages
 
 import 'package:dovo_features/src/library/files/library_store_providers.dart';
-import 'package:dovo_features/src/library/photo_viewer/photo_viewer_actions.dart';
-import 'package:dovo_features/src/library/photo_viewer/photo_viewer_entry.dart';
-import 'package:dovo_features/src/library/photo_viewer/photo_viewer_screen.dart';
-import 'package:dovo_features/src/library/photos/photo_grid_item.dart';
-import 'package:dovo_features/src/library/sources/system_photos_source.dart';
+import 'package:dovo_features/files_home.dart' show openPhotoViewer;
+import 'package:dovo_photo/viewer.dart';
 import 'package:dovo_library/core.dart';
+import 'package:dovo_features/src/library/sources/system_photos_source.dart';
 import 'package:dovo_library/native.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/services.dart';

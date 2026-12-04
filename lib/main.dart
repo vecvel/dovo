@@ -31,6 +31,7 @@ import 'wiring/documents_wiring.dart' show contextInsideOverlay, installIncoming
 import 'wiring/files_home_wiring.dart' show filesHomeOverrides, openLibraryEntryWith;
 import 'wiring/link_save_wiring.dart' show linkSaveOverrides;
 import 'wiring/media_rewrap_wiring.dart';
+import 'wiring/photo_wiring.dart' show photoEditorOverrides;
 import 'wiring/player_wiring.dart' show createPlaybackEngine, playerOverrides;
 import 'wiring/projects_wiring.dart' show homeProjectsOverrides;
 import 'wiring/share_wiring.dart' show wifiShareOverrides;
@@ -89,6 +90,8 @@ Future<void> main([List<String> args = const []]) async {
         sessionRepositoryProvider.overrideWithValue(sessionRepo),
         libraryRepositoryProvider.overrideWithValue(libraryRepo),
         ...editorOverrides,
+        // Still Photo Mode (dovo_photo) for the editor's photo intents.
+        ...photoEditorOverrides(),
         ...filesHome.overrides,
         ...linkSave,
         // MKV / WebM → MP4 for the editor, Save as MP4 and Save to Photos (native engine).

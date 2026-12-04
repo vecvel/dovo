@@ -11,8 +11,8 @@ import 'package:dovo_library/native.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:dovo_library/core.dart';
 
-import 'package:dovo_library/core.dart' show MediaItem;
 
 import '../badges/media_badge_overlay.dart';
 import '../library_widgets.dart' show dovoLibraryInsets;
@@ -22,7 +22,6 @@ import '../sources/system_photos_source.dart';
 import '../thumbs/library_thumbnail.dart';
 import '../thumbs/thumb_key.dart';
 import 'photo_date_groups.dart';
-import 'photo_grid_item.dart';
 import 'photo_masonry_layout.dart';
 import 'photos_tab_providers.dart';
 

@@ -111,7 +111,6 @@ export 'home/home_tabs.dart'
         HomeTab,
         HomeTabRequestNotification,
         HomeTabSlots,
-        homeEditorPlatform,
         homeTabRequestProvider,
         homeProjectsShown,
         visibleHomeTabs;

@@ -25,6 +25,7 @@ import 'package:dovo_library/core.dart';
 import 'package:dovo_library/native.dart'
     show LibraryNativeErrorCode, LibraryNativeException, NativeBackupFlags, NativePickers, PhotoPickFilter, PickedItem;
 import 'package:dovo_documents/pdf.dart';
+import 'package:dovo_photo/viewer.dart' show PhotoViewerEntry;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoToast, DovoToastKind;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

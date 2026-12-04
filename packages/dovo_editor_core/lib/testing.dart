@@ -14,6 +14,8 @@ import 'model.dart';
 import 'ops.dart';
 import 'store.dart';
 
+export 'src/photo/testing/random_recipe.dart' show randomRecipe;
+
 /// A file system held in memory (no symbolic links). Modification times strictly increase with
 /// every write so "newest copy" decisions are deterministic.
 ///

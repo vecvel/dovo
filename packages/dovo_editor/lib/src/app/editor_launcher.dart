@@ -38,8 +38,9 @@
 // `resumeAfterEditor` to [EditorLaunchRequest] and [PlayerHandoff].
 //
 // 1.2.0 intents (VED-01, ARCH v1.2 §6.1): `openPhoto(EditorMediaRef)` and `openPhotoBatch` open the
-// Still Photo Mode screen (`editor/photo/photo_editor_screen.dart`) while `DOVO_PHOTO_EDITOR`
-// is on; with the flag off, or when an item is a video, they fall back to the v1.1 behaviour: "Add
+// Still Photo Mode screen (the photo package's, through the [PhotoEditorOpener] port the app shell
+// fills) while `DOVO_PHOTO_EDITOR` is on; with the flag off, without an opener, or when an item is
+// a video, they fall back to the v1.1 behaviour: "Add
 // to new project" (a project made from the items, opened in the timeline). `newMontage` (photos and
 // videos in chronological order) and `openProject` always open the v1.1 timeline; `openFromPlayer`
 // (the player's Edit, "editAtPosition") is unchanged. [EditorLauncher.launch] dispatches an
@@ -65,7 +66,6 @@ import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../editor/flows/import_media_sheet.dart';
-import '../editor/photo/photo_editor_screen.dart' show PhotoEditorScreen;
 import '../editor/state/editor_state.dart' show EditorFailure, EditorFailures, ImportFailed;
 import 'editor_messages.dart';
 import 'editor_providers.dart';
@@ -187,42 +187,6 @@ final class EditorMediaRef {
   String toString() => 'EditorMediaRef(${kind.name}${width == null || height == null ? '' : ', ${width}x$height'})';
 }
 
-/// The photo (or photos) open in Still Photo Mode: a batch is navigated one photo at a time.
-///
-/// See ARCH v1.2 §6.1.
-@immutable
-final class PhotoEditorSession {
-  /// Creates a session on [photos] (not empty) showing [index].
-  PhotoEditorSession({required List<EditorMediaRef> photos, this.index = 0})
-      : assert(photos.isNotEmpty, 'a photo session needs a photo'),
-        assert(index >= 0 && index < photos.length, 'index out of range'),
-        photos = List.unmodifiable(photos);
-
-  /// Every photo of the session, in the order given.
-  final List<EditorMediaRef> photos;
-
-  /// The photo shown.
-  final int index;
-
-  /// The photo shown.
-  EditorMediaRef get photo => photos[index];
-
-  /// Whether this is a batch (more than one photo).
-  bool get isBatch => photos.length > 1;
-
-  /// This session showing [index].
-  PhotoEditorSession at(int index) => PhotoEditorSession(photos: photos, index: index);
-
-  @override
-  bool operator ==(Object other) => other is PhotoEditorSession && other.index == index && listEquals(other.photos, photos);
-
-  @override
-  int get hashCode => Object.hash(index, Object.hashAll(photos));
-
-  @override
-  String toString() => 'PhotoEditorSession(${index + 1} of ${photos.length})';
-}
-
 /// A typed request to open the editor.
 ///
 /// See ARCH v1.2 §6.1, D-130.
@@ -292,10 +256,14 @@ enum EditorMode {
   timeline,
 }
 
-/// Opens the Still Photo Mode screen on [session] and completes when it closes.
+/// Opens the Still Photo Mode screen on [photos] (a batch when more than one) and completes when
+/// it closes. The photo editor is another media package, so the app shell supplies this.
 ///
 /// See ARCH v1.2 §6.1.
-typedef PhotoEditorOpener = Future<void> Function(PhotoEditorSession session);
+typedef PhotoEditorOpener = Future<void> Function(BuildContext context, List<EditorMediaRef> photos);
+
+/// The app shell's [PhotoEditorOpener]; null leaves photo intents on the v1.1 timeline.
+final photoEditorOpenerProvider = Provider<PhotoEditorOpener?>((ref) => null, name: 'photoEditorOpenerProvider');
 
 /// Copy of the photo and montage intents. Never includes names or paths.
 ///
@@ -373,11 +341,13 @@ class EditorLauncher {
     this.preparingDelay = const Duration(milliseconds: 300),
     TargetPlatform? platform,
     bool? photoEditor,
+    PhotoEditorOpener? photoEditorOpener,
   })  : _fileExists = fileExists ?? _defaultExists,
         _fileSize = fileSize ?? _defaultSize,
         _playerOrigin = playerOrigin,
         _platform = platform,
-        _photoEditor = photoEditor;
+        _photoEditor = photoEditor,
+        _photoEditorOpener = photoEditorOpener;
 
   /// The engine (compatibility pre-check).
   final EditorEngine engine;
@@ -409,6 +379,9 @@ class EditorLauncher {
   final bool? _photoEditor;
 
   bool get _photoEditorOn => _photoEditor ?? EditorFlagsV12.photoEditorEnabled;
+
+  /// Opens Still Photo Mode (the app shell's); null keeps photo intents on the timeline.
+  final PhotoEditorOpener? _photoEditorOpener;
 
   bool _running = false;
 
@@ -468,7 +441,7 @@ class EditorLauncher {
   }
 
   /// Runs [intent]. [openEditor] opens the v1.1 timeline on a project; [openPhotoEditor] opens
-  /// Still Photo Mode (default [pushPhotoEditor] on [context]'s navigator). Never throws.
+  /// Still Photo Mode (default: the launcher's opener). Never throws.
   Future<EditorLaunchOutcome> launch(
     EditorIntent intent,
     BuildContext context, {
@@ -504,15 +477,14 @@ class EditorLauncher {
   }) =>
       _guarded(context, () async {
         if (photos.isEmpty) return EditorLaunchOutcome.cancelled;
-        final still = modeFor(OpenPhotoBatchIntent(photos), photoEditor: _photoEditorOn) == EditorMode.still;
+        final opener = openPhotoEditor ?? _photoEditorOpener;
+        final still = opener != null && modeFor(OpenPhotoBatchIntent(photos), photoEditor: _photoEditorOn) == EditorMode.still;
         final caps = await _deviceGate(context, photos: still);
         if (caps == null) return EditorLaunchOutcome.deviceUnsupported;
         if (!context.mounted) return EditorLaunchOutcome.cancelled;
         if (still) {
-          final session = PhotoEditorSession(photos: photos);
           if (kDebugMode) debugPrint('[EditorLauncher] Still Photo Mode: ${photos.length} photo(s)');
-          final PhotoEditorOpener opener = openPhotoEditor ?? (s) => pushPhotoEditor(context, s);
-          await opener(session);
+          await opener(context, photos);
           return EditorLaunchOutcome.opened;
         }
         return _createAndOpen(
@@ -549,12 +521,6 @@ class EditorLauncher {
       _running = false;
     }
   }
-
-  /// Pushes Still Photo Mode on [session] over [context]'s navigator, with the providers of
-  /// [context]'s container, and completes when it pops.
-  static Future<void> pushPhotoEditor(BuildContext context, PhotoEditorSession session) => Navigator.of(context).push<void>(
-        PhotoEditorScreen.route(container: ProviderScope.containerOf(context, listen: false), session: session),
-      );
 
   /// [items] in montage order: dated items by date (stable), then undated ones in their order.
   static List<EditorMediaRef> montageOrder(List<EditorMediaRef> items) {
@@ -1057,6 +1023,7 @@ final editorLauncherProvider = Provider<EditorLauncher>((ref) {
     repository: repository,
     capabilities: () => ref.read(editorCapabilitiesProvider.future),
     spaceCheck: () => ref.read(importSpaceCheckProvider),
+    photoEditorOpener: ref.watch(photoEditorOpenerProvider),
     access: switch ((pool, repository)) {
       (final FileMediaPoolService p, _) => p.access,
       (_, final FileProjectRepository r) => r.access,

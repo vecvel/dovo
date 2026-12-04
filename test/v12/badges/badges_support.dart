@@ -2,7 +2,7 @@
 // and dark frames) with the badge overlay on top, inside the kit's dark theme.
 
 import 'package:dovo_features/src/library/badges/media_badge_overlay.dart';
-import 'package:dovo_features/src/library/badges/media_badges.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 

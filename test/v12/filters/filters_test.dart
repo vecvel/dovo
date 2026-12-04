@@ -15,7 +15,7 @@
 // ignore_for_file: depend_on_referenced_packages
 
 import 'package:dovo_features/dovo_features.dart';
-import 'package:dovo_features/src/library/badges/media_badges.dart';
+import 'package:dovo_library/core.dart';
 import 'package:dovo_features/src/library/filters/entry_widgets.dart';
 import 'package:dovo_features/src/library/filters/filter_providers.dart';
 import 'package:dovo_features/src/library/filters/home_tab_options.dart';
@@ -25,7 +25,6 @@ import 'package:dovo_features/src/library/home/home_tab_strip.dart' show HomeTab
 import 'package:dovo_features/src/library/tabs/all_tab.dart';
 import 'package:dovo_features/src/library/tabs/documents_tab.dart';
 import 'package:dovo_features/src/library/tabs/videos_tab.dart';
-import 'package:dovo_library/core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';

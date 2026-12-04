@@ -28,6 +28,3 @@ export 'src/store/writer_isolate.dart';
 // 1.2.0 (AIS-01, AI_STUDIO_PLAN §3.2).
 export 'src/store/font_library_store.dart';
 export 'src/store/preset_store.dart';
-
-// 1.2.0 (VED-02, ARCH v1.2 §5.7).
-export 'src/store/photo_store.dart';

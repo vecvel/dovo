@@ -9,8 +9,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/app/editor_providers.dart';
 import 'package:dovo_editor/src/editor/timeline/timeline_hit.dart';
 
+import 'package:dovo_test_support/dovo_test_support.dart' hide expectOwnerUiRules, ownerUiViolations;
+
 import '../../support/owner_ui_rules.dart';
-import '../../support/surface_matrix.dart';
 import 'interaction_support.dart';
 
 const List<EditorSurface> _surfaces = [

@@ -7,10 +7,10 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:dovo_platform/dovo_platform.dart' show editorPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../home/home_callbacks.dart';
-import '../home/home_tabs.dart';
 import 'media_actions.dart';
 import 'selection_model.dart';
 
@@ -42,7 +42,7 @@ final class SelectionActionContext {
   final VoidCallback? onOpenPlayer;
 
   /// Whether this platform runs the editor (montage and batch edit).
-  bool get editorAvailable => homeEditorPlatform(platform);
+  bool get editorAvailable => editorPlatform(platform);
 }
 
 /// What an action receives when it is invoked.

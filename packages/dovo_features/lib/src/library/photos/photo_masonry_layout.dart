@@ -18,7 +18,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'photo_date_groups.dart';
-import 'photo_grid_item.dart';
+import 'package:dovo_library/core.dart';
 
 /// Density levels of the grid, densest last: the target cell width in logical pixels.
 const List<double> photoGridDensityTargets = [180, 120, 92, 79];

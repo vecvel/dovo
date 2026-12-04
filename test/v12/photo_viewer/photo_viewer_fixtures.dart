@@ -9,7 +9,6 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:dovo_features/src/library/photos/photo_grid_item.dart';
 import 'package:dovo_library/core.dart';
 import 'package:dovo_library/native.dart';
 import 'package:flutter_test/flutter_test.dart';

@@ -1,0 +1,11 @@
+name: dovo_photo
+dependencies:
+  flutter:
+    sdk: flutter
+  dovo_editor_core:
+    path: ../dovo_editor_core
+  dovo_features:
+    path: ../dovo_features
+  dovo_ai:
+    path: ../dovo_ai
+  http: ^1.2.0

@@ -9,7 +9,7 @@
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'media_badges.dart';
+import 'package:dovo_library/core.dart';
 
 /// The pill scrim: black at 72 % opacity. Over a pure white thumbnail it composites to #474747,
 /// on which white text measures about 9:1; the floor that still gives 4.5:1 over white is about
