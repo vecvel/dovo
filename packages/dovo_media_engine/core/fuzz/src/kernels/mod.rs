@@ -1,4 +1,4 @@
-//! Twin checks of the C kernels (`../../kernels/av`, `../../kernels/base`): each `kernel_*` target
+//! Twin checks of the C kernels (`../../kernels/av`, `../../kernels/base`, `../../kernels/image`): each `kernel_*` target
 //! runs a kernel and its plain Rust twin on the same fuzzed arguments and buffers and fails on any
 //! difference in what they write. The twins are written from the specifications and the kernels'
 //! documented contracts in safe, sample-at-a-time Rust, so they share no code with the C they
@@ -12,6 +12,7 @@
 mod audio;
 mod crc;
 mod edge;
+mod jpeg;
 mod mc;
 mod transform;
 mod vp9;
@@ -28,6 +29,7 @@ pub const KERNEL_TARGETS: &[(&str, Check)] = &[
     ("kernel_vp9_filter", vp9::check_filter),
     ("kernel_audio", audio::check),
     ("kernel_crc32", crc::check),
+    ("kernel_jpeg", jpeg::check),
 ];
 
 /// Runs one input of kernel target `name`: a series of kernel calls until the input runs out.

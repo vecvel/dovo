@@ -1,7 +1,8 @@
 # Core fuzzing
 
 libFuzzer targets (cargo-fuzz) for every container reader and every audio and video decoder in the
-core (`../av`, with `../base`). This is its own cargo workspace: the core's stable `cargo build` /
+core (`../av`, with `../base`), the still-picture readers and writers (`../image`) and the deflate
+codec. This is its own cargo workspace: the core's stable `cargo build` /
 `cargo test` never build it. Running needs the nightly toolchain and cargo-fuzz:
 
     rustup toolchain install nightly
@@ -17,11 +18,26 @@ core (`../av`, with `../base`). This is its own cargo workspace: the core's stab
   codec variant and the track fields (rate, channels, size, codec configuration), then a stream of
   operations: packets, drain/flush, reset, timing queries. Decoded audio must be whole frames with
   one speaker per channel; decoded pictures must hold `height` rows of `stride` samples per plane.
-- `kernel_*`: the C SIMD kernels (`../../kernels/av`, and `../../kernels/base` for `crc32`), one
+- `image_png`, `image_gif`, `image_jpeg`: each input is a file, read whole, in bands and (PNG with
+  its APNG frames, GIF) frame by frame, within small limits (8192 a side, 2 MP, 32 MB), so a size
+  past them must be refused before anything is allocated. Every plane must hold the rows its
+  format says; an undamaged file's bands must be the whole picture's rows. Small undamaged pictures
+  are written back out: PNG must read back the same samples, JPEG (settings from the input's last
+  byte) the same size and channels, without the location.
+- `image_metadata`: the first byte picks EXIF, XMP, ICC or all three; stripping the location must
+  leave no GPS directory and keep the orientation, and setting the orientation must stick.
+- `compress_inflate`: the first byte picks the framing (raw or zlib) and an output limit; the
+  stream is decoded in one call and in pieces (input split in two, output read in chunks). Neither
+  may go past its limit, and the two must agree on valid raw streams.
+- `compress_deflate`: the first byte picks the level (0 to 12) and how the rest is split; the rest
+  is compressed raw, zlib and in pieces, and must inflate back unchanged (trailer checked).
+- `kernel_*`: the C SIMD kernels (`../../kernels/av`, `../../kernels/image` for `jpeg`, and
+  `../../kernels/base` for `crc32`), one
   target per family: `transform` (MPEG IDCT, VC-1, WMV and X8 transforms, residual writers),
   `edge_filter` (VC-1 overlap and deblocking, WMV and X8 loop filters), `mc` (VC-1, MPEG-4, MPEG-1/2
   and WMV motion compensation), `vp9_itx`, `vp9_filter` (loop filter, sub-pixel and scaled
-  prediction, averaging), `audio` (DTS synthesis and LFE, TrueHD filters) and `crc32`. Each input is
+  prediction, averaging), `audio` (DTS synthesis and LFE, TrueHD filters), `jpeg` (inverse and
+  forward DCT, quantising, nonzero masks, colour conversion both ways, 2:1 upsampling) and `crc32`. Each input is
   a series of kernel calls; every call runs the kernel and its plain Rust twin (`src/kernels/`,
   written from the specifications) on the same arguments and buffers, and any difference in what
   they write fails. Arguments stay in the ranges the decoders pass; each buffer is its own
@@ -43,7 +59,8 @@ so every target, not only `kernel_*`, runs sanitized C. With `-p` it builds the 
 paths (`-U__aarch64__`, into `target/plain-c`), the code other CPUs run.
 
 Adding a reader or decoder: add it to `READER_TARGETS` or `DECODER_TARGETS` in `src/lib.rs` (a
-kernel: `KERNEL_TARGETS` in `src/kernels/mod.rs` with its twin), then run `./gen-targets.sh` to
+still-picture format: `IMAGE_TARGETS` in `src/image.rs`; a kernel: `KERNEL_TARGETS` in
+`src/kernels/mod.rs` with its twin), then run `./gen-targets.sh` to
 write its `fuzz_targets/` file and `Cargo.toml` entry.
 
 ## Running
@@ -80,6 +97,10 @@ here replays those seeds (without sanitizers), and every fuzz run starts from th
   encoder (the scripts in `~/Desktop/vecvel/dovo-test-media/tools`), turned into seeds by
   `make_seeds media ~/Desktop/vecvel/dovo-test-media/atrac3/seeds <out>`. `audio_atrac3` covers
   both configurations the decoder takes: the RealAudio header and the WAVE format 0x0270.
+- `seeds/image_*`, `seeds/compress_*` (committed): small pictures from our own PNG and JPEG
+  writers (each layout and mode), a hand-made two-colour GIF, their metadata blocks, and deflate
+  inputs and streams from the synthesized files, written by `make_seeds synth`.
+  `cargo test --no-default-features` replays them and checks the pictures read undamaged.
 - `seeds/kernel_*` (committed): inputs of fixed kernel findings.
 - `corpus/` (local, ignored): derived from third-party test media by `seed-corpus.sh`; never
   commit it.

@@ -41,6 +41,8 @@ UNORDERED = {
 # replaced on both sides before comparing.
 NORMALIZE = {
     "fate-suite/mov/vfr-7-12-1-sequence.mp4": [(r"frame=(7000000000|12000000000) ", "frame=* ")],
+    # Three frame steps tie; the core now takes the shortest every run.
+    "video/qtrle/apple-animation-variable-fps-bug.mov": [(r"frame=\d+ ", "frame=* ")],
 }
 SKIP_SUFFIXES = (".txt", ".md5", ".idx", ".ifo")
 
