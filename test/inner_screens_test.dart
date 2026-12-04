@@ -14,7 +14,7 @@ import 'package:dovo/router/app_router.dart';
 import 'package:dovo_data/files.dart' show StoreRoots;
 import 'package:dovo_video/editor.dart';
 import 'package:dovo_video/core/testing.dart' show MemoryStoreFs;
-import 'package:dovo_render/testing.dart' show FakeEditorEngine;
+import 'package:dovo_render/testing.dart' show FakeRenderEngine;
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/library/home/home_destination_screen.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
@@ -122,7 +122,7 @@ void main() {
       useSurface(tester, const TestSurface(Size(402, 874), 1.0, padding: EdgeInsets.only(top: 47, bottom: 34)));
       final env = await LibraryTestEnv.create();
       final editor = await EditorBootstrap.create(
-        engine: FakeEditorEngine(),
+        engine: FakeRenderEngine(),
         roots: _roots,
         prefs: EditorPrefs.memory(),
         fs: MemoryStoreFs(),

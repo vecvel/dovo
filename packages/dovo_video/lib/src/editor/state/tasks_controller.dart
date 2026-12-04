@@ -717,7 +717,7 @@ TasksController createTasksController(Ref ref, ProjectId id) {
     projectId: id,
     editor: editor,
     session: session,
-    jobs: ref.watch(editorEngineProvider).jobs,
+    jobs: ref.watch(renderEngineProvider).jobs,
     resolvePath: runtime == null ? TasksController.unconfiguredPath : runtime.roots.resolve,
   );
   KeepAliveLink? link = ref.keepAlive();

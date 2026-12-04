@@ -6,7 +6,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo/main.dart';
-import 'package:dovo_render/testing.dart' show FakeEditorEngine;
+import 'package:dovo_render/testing.dart' show FakeRenderEngine;
 import 'package:dovo_video/captions.dart';
 import 'package:dovo_ai/speech.dart';
 
@@ -40,7 +40,7 @@ void main() {
 
   test('the governor still sees background/foreground after the runtime listens to device events', () async {
     final captions = createAutoCaptions(
-      engine: FakeEditorEngine(),
+      engine: FakeRenderEngine(),
       supportDirectory: '/nonexistent/support',
       channel: WhisperDeviceChannel(enabled: true),
     );
@@ -72,7 +72,7 @@ void main() {
 
   test('the production service factory opens the runtime over the shared channel', () async {
     final device = WhisperDeviceChannel(enabled: false);
-    final captions = createAutoCaptions(engine: FakeEditorEngine(), supportDirectory: '/nonexistent/support', channel: device);
+    final captions = createAutoCaptions(engine: FakeRenderEngine(), supportDirectory: '/nonexistent/support', channel: device);
     // On the host the runtime is unavailable (desktop); support() opens it without throwing.
     final support = await captions.service.support();
     expect(support, isNotNull);

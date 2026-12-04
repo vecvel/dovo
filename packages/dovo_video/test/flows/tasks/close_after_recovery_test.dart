@@ -125,7 +125,7 @@ final class _Rig {
   final _GatedPort port;
   Future<void>? opening;
 
-  FakeEditorEngine get engine => harness.engine;
+  FakeRenderEngine get engine => harness.engine;
   EditorController get editor => harness.containerOf(tester).read(editorControllerProvider(id).notifier);
   EditorState get state => harness.containerOf(tester).read(editorControllerProvider(id));
   EditorSession get session => harness.containerOf(tester).read(editorSessionProvider(id));
@@ -150,7 +150,7 @@ final class _Rig {
     repo.recoverableSessions.add(killed);
     final port = _GatedPort();
     final harness = EditorTestHarness(
-      engine: FakeEditorEngine(validatePlans: false),
+      engine: FakeRenderEngine(validatePlans: false),
       repository: repo,
       mediaPool: ScriptedPool(),
       overrides: [planCompilerPortProvider.overrideWithValue(port)],
@@ -243,7 +243,7 @@ Future<void> _screenCloseAfterRestore(WidgetTester tester, {required bool dirty}
   repo.recoverableSessions.add(killed);
   final port = _GatedPort();
   final harness = EditorTestHarness(
-    engine: FakeEditorEngine(validatePlans: false),
+    engine: FakeRenderEngine(validatePlans: false),
     repository: repo,
     mediaPool: ScriptedPool(),
     overrides: [planCompilerPortProvider.overrideWithValue(port)],

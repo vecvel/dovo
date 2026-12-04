@@ -25,7 +25,7 @@ ProxyMediaMode _proxyShown(WidgetTester tester) => tester
 
 Future<void> _pump(WidgetTester tester, DeviceTier tier, {Map<String, Object> stored = const {}}) async {
   final h = EditorTestHarness(
-    engine: FakeEditorEngine(caps: fakeDefaultCapabilities.copyWith(tier: tier)),
+    engine: FakeRenderEngine(caps: fakeDefaultCapabilities.copyWith(tier: tier)),
     prefs: EditorPrefs.memory(stored),
   );
   await h.pumpApp(tester, EditorSettingsScreen(key: UniqueKey(), onBack: () {}));

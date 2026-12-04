@@ -1,7 +1,7 @@
 // OWNER: UX-12
 //
 // Test rig for the timeline view and its gesture arbiter: a real EditorController (ControllerRig,
-// FakeEditorEngine) opened on a small project, a TimelineView filling the screen, and helpers that
+// FakeRenderEngine) opened on a small project, a TimelineView filling the screen, and helpers that
 // turn (time, lane) into global positions through the canvas geometry.
 
 import 'package:material_ui/material_ui.dart' show MaterialApp;
@@ -167,7 +167,7 @@ Future<TimelineRig> pumpTimeline(
   final scope = ProviderScope(
     overrides: [
       editorPrefsProvider.overrideWithValue(prefs),
-      editorEngineProvider.overrideWithValue(rig.engine),
+      renderEngineProvider.overrideWithValue(rig.engine),
       editorSessionProvider.overrideWith((ref, id) => rig.session),
       editorControllerProvider.overrideWith2((id) => rig.controller),
       if (basicOnly) interactionProvider.overrideWith((ref, id) => throw UnsupportedError('no interaction slot in this rig')),

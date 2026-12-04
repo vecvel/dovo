@@ -917,8 +917,8 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
 
 ### 7.5 Size budget: at most 85 MB through 1.3 (owner 2026-11-26, clarified 2026-12-04)
 
-Today 52.9 MB (app bundle, clean release build, 2026-12-04, after the 7.1 quick wins; it was
-63.8 MB before them). Remaining planned work through 1.3 would reach about 90–100 MB without
+Today 44.9 MB (phone release build, 2026-12-04, after the 7.1 quick wins and the text fonts
+moving to downloads; it was 63.8 MB that morning). Remaining planned work through 1.3 would reach about 82–92 MB without
 mitigations: remaining engine work +3–5, S6 +27–28 (the stock sherpa-onnx runtime alone +26),
 S7 +1–2, S8 +3–5, S9 +1–3, S10 +1–2, 1.3 camera/scan/OCR/QR +2–4. The owner's budget is a ceiling:
 **at most 85 MB**, and smaller is always better (staying near today's size, or going below it, is

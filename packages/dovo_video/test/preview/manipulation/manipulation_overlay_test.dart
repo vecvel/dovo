@@ -1,7 +1,7 @@
 // OWNER: UX-22
 //
 // ManipulationOverlay gestures (ux.md §7.3 rows, §7.4 snapping) on the preview region over the real
-// EditorController and FakeEditorEngine: tap select and cycling, double-tap text, one-finger move,
+// EditorController and FakeRenderEngine: tap select and cycling, double-tap text, one-finger move,
 // two-finger scale/rotate/transform, corner and rotate handles, trackpad pan-zoom, long-press menu,
 // keyframe-aware writes at the playhead, captions' custom Y, transients ≤ 1 per frame, one history
 // entry per gesture, cancel through the back order, semantics actions, and a golden of the handles.

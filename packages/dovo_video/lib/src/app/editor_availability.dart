@@ -7,7 +7,7 @@
 //   without awaiting: supported on iOS/Android when the compile-time `DOVO_EDITOR` define is true,
 //   hidden everywhere else. Desktop is always hidden; there is no "coming soon" teaser (D-17).
 // * The device gate is asynchronous ([editorDeviceSupportProvider], from
-//   `EditorEngine.capabilities()`): checked when the Projects screen or the editor opens. Entry
+//   `RenderEngine.capabilities()`): checked when the Projects screen or the editor opens. Entry
 //   points stay visible on unsupported devices so the explanation is reachable.
 
 import 'package:flutter/foundation.dart';
@@ -178,7 +178,7 @@ abstract final class EditorAvailability {
 }
 
 /// The asynchronous device gate (ARCH §3.3): the platform gate first (hidden platforms never touch
-/// the engine), then `EditorEngine.capabilities()`. An engine that is missing or fails reports
+/// the engine), then `RenderEngine.capabilities()`. An engine that is missing or fails reports
 /// `EditorUnsupported(engine_not_available)`; it never throws.
 ///
 /// See ARCH §3.3, §12.5.

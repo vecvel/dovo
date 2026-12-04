@@ -1,7 +1,7 @@
 // OWNER: UX-36
 //
 // TimelineDropTarget (ux.md §15.3, D-18) over the real TimelineView, EditorController and
-// FakeEditorEngine: an in-app drag shows a drop ghost that is the dryRun of the command the drop
+// FakeRenderEngine: an in-app drag shows a drop ghost that is the dryRun of the command the drop
 // commits (snapping, new lanes, ripple, lane kinds, refused lanes, auto-scroll), and external
 // drops from engine.drops are imported through the import sheet (preflight, errors, cancel) and
 // placed at the drop position.

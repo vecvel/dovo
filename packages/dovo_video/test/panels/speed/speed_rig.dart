@@ -1,7 +1,7 @@
 // OWNER: UX-25
 //
 // A rig for the speed panel tests: the editor harness with a real EditorController opened over
-// FakeEditorEngine on a project with video, audio, silent and image clips (12 s of a 60 s source
+// FakeRenderEngine on a project with video, audio, silent and image clips (12 s of a 60 s source
 // at 30 fps), and the panel placed in the inspector region by the real InspectorHost / InspectorDock.
 
 import 'package:flutter/widgets.dart';
@@ -132,7 +132,7 @@ class SpeedRig {
   final RigTicker ticker;
 
   /// The fake engine (its capabilities are what the panel reads).
-  FakeEditorEngine get engine => harness.engine;
+  FakeRenderEngine get engine => harness.engine;
 
   /// The container of the pumped app.
   ProviderContainer get container => harness.containerOf(tester);
@@ -171,7 +171,7 @@ class SpeedRig {
     final project = speedProject(empty.id, video: video, ripple: ripple);
     repo.seed(project);
     final ticker = RigTicker();
-    final engine = FakeEditorEngine(validatePlans: false);
+    final engine = FakeRenderEngine(validatePlans: false);
     if (caps != null) engine.caps = caps;
     final harness = EditorTestHarness(
       engine: engine,

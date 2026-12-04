@@ -15,7 +15,7 @@
 4. **The native preview is the master clock.** `PlayheadController` is a `ValueListenable<TimeUs>` kept *outside* Riverpod state. It extrapolates native clock samples on every vsync. Scrubbing coalesces seeks so only the latest one is sent, and it ends with an exact seek on release. Every time shown on screen is quantized to the project frame grid.
 5. **Every mutation goes through `EditorController.apply(EditCommand)`.** Continuous gestures (sliders, preview manipulation, clip drags, trims) run inside an `EditTransaction`. While the gesture runs, native receives *transient* overrides at most 60 Hz, latest-wins. On commit the gesture produces **one** history entry, one RenderPlan patch, and one autosave trigger.
 6. **One action registry drives every way of invoking an action.** `EditorActionId` maps to label, icon, shortcuts, enablement and handler. The same registry feeds the toolbar tiles, context menus, keyboard shortcuts, semantics custom actions and the shortcut help sheet, so they cannot drift apart.
-7. **Desktop is gated.** On macOS, Windows and Linux the entry points are hidden and `/projects` and `/editor/*` redirect to `/`. A flag can switch this to a "coming soon" dialog. All UI talks to a platform-neutral `EditorEngine` interface, so a desktop engine can be added later with no UI changes. Mouse, keyboard and drag-and-drop support is built now and already works on iPad and Android with a keyboard or trackpad.
+7. **Desktop is gated.** On macOS, Windows and Linux the entry points are hidden and `/projects` and `/editor/*` redirect to `/`. A flag can switch this to a "coming soon" dialog. All UI talks to a platform-neutral `RenderEngine` interface, so a desktop engine can be added later with no UI changes. Mouse, keyboard and drag-and-drop support is built now and already works on iPad and Android with a keyboard or trackpad.
 8. **Player "Edit" works on local files.** Before a project is created, the app checks whether the file can be edited. Without FFmpeg, iOS cannot edit MKV, WebM or AVI. In that case the app explains why instead of silently hiding the action (§4.4).
 9. **Privacy policy and terms are updated** to cover the speech-model download host, the microphone, photo-library access, files the editor creates, and third-party presets and models (§20).
 
@@ -51,7 +51,7 @@
 |---|---|---|---|
 | **Domain & model** (pure Dart) | `EditProject`, tracks, items, keyframes, transitions, `EditCommand`s and their validation, history, `dryRun` previews, geometry evaluation, RenderPlan compiler and diff | Immutable model with structural sharing (unchanged tracks and items keep their identity). Commands that return a rejection *reason*, never an exception. `dryRun` for drag ghosts. `evaluate(item, prop, t)`. `ItemGeometry.boxAt` for preview handles. `compileRenderPlan` + `diff`. Undo/redo labels | §8, §14, §16 |
 | **Persistence & media** | Project bundle on disk, autosave journal, recovery, schema migration, media pool (import, dedupe, bookmarks/URI grants), availability check, relink validation, deletion semantics | `ProjectRepository` (CRUD + `watchSummaries`), `LoadedProject` carrying migration and recovery info, `MediaPoolService.import`, `availability` stream, `checkRelink` | §5, §13 |
-| **iOS / Android engines** (behind one Dart `EditorEngine` interface) | Preview texture and clock, plan application, transient overrides, seek, thumbnails, waveforms, export jobs, proxies, reverse, freeze frame, voice recording, color sampling, capabilities, probe | Everything in §2.3. The UI never calls a platform channel directly | §7, §11, §17 |
+| **iOS / Android engines** (behind one Dart `RenderEngine` interface) | Preview texture and clock, plan application, transient overrides, seek, thumbnails, waveforms, export jobs, proxies, reverse, freeze frame, voice recording, color sampling, capabilities, probe | Everything in §2.3. The UI never calls a platform channel directly | §7, §11, §17 |
 | **AI subtitles** | Model manifest, download and verify, language list, PCM extraction request to native, whisper inference, segmentation, cue drafts | `TranscriptionService` (§2.4) | §12 |
 | **This area (UX)** | Screens, widgets, layout, gestures, Riverpod controllers, caches *client side* (thumbnail images, waveform mipmaps, paragraphs), shortcuts, accessibility, entry points, routes, settings and storage integration, legal copy changes | n/a | all |
 
@@ -122,7 +122,7 @@ RenderPlanPatch diffPlans(RenderPlan previous, RenderPlan next);
 ```dart
 abstract interface class ProjectRepository {
   Stream<List<ProjectSummary>> watchSummaries();
-  Future<ProjectId> create(NewProjectSpec spec);           // probes media via EditorEngine
+  Future<ProjectId> create(NewProjectSpec spec);           // probes media via RenderEngine
   Future<LoadedProject> open(ProjectId id);                // runs migration; never mutates originals
   Future<SaveReceipt> save(EditProject p, {required SaveReason reason}); // autosave | manual | exit
   Future<void> rename(ProjectId id, String name);
@@ -152,7 +152,7 @@ abstract interface class MediaPoolService {
 ### 2.3 Engine contract (minimum; iOS and Android docs implement it, plus a fake)
 
 ```dart
-abstract interface class EditorEngine {
+abstract interface class RenderEngine {
   Future<EditorCapabilities> capabilities();
   Future<EditCompatibility> compatibility(String pathOrUri);   // fast; may use container sniffing
   Future<PreviewSession> openPreview(PreviewConfig config);
@@ -372,7 +372,7 @@ abstract final class EditorAvailability {
   static bool get showsEntryPoints;                        // false on desktop when hidden
 }
 
-/// Device-level check (OS version, GPU, codecs) from EditorEngine.capabilities().
+/// Device-level check (OS version, GPU, codecs) from RenderEngine.capabilities().
 final editorDeviceSupportProvider = FutureProvider<EditorSupport>((ref) async { /* ... */ });
 ```
 
@@ -460,7 +460,7 @@ Top-bar width check at 280 px: back 44 + edit 44 + lock 44 + info 44 + paddings 
 1. `PlayerController.pause()`. `position` is taken from the request (the player's last snapshot).
 2. **Compatibility pre-check.** Both steps must answer within 300 ms:
    * `File(media.pathOrUri).exists()`. If false, show the existing player toast "Couldn't find this video. It may have been moved or deleted."
-   * `EditorEngine.compatibility(path)`. The engine may use `MediaInspector` for the container and codec plus a platform table. If unsupported, show `DovoDialog(icon: Icons.movie_edit, title: "This video can't be edited", message: compat.reason)`. Example copy for iOS + MKV: *"Dovo can play MKV files, but iPhone and iPad can only edit MP4, MOV and M4V videos. Convert it to MP4 to edit it."* The single action is "OK".
+   * `RenderEngine.compatibility(path)`. The engine may use `MediaInspector` for the container and codec plus a platform table. If unsupported, show `DovoDialog(icon: Icons.movie_edit, title: "This video can't be edited", message: compat.reason)`. Example copy for iOS + MKV: *"Dovo can play MKV files, but iPhone and iPad can only edit MP4, MOV and M4V videos. Convert it to MP4 to edit it."* The single action is "OK".
 3. **Reuse or create:**
    * If `ProjectRepository.findUntouchedProjectFor(path)` returns an id (a project created from this file with no edits yet), reuse it. Tapping Edit twice must not litter the Projects list.
    * Otherwise `create(NewProjectSpec.fromMedia(path, name: media.title, initialPlayhead: position))`. The canvas size, aspect and frame rate come from the probe; rotation metadata is respected.
@@ -597,7 +597,7 @@ Preferences are stored through the existing `SessionRepository`/`AppStorage` pat
 
 `showDovoSheet(title: 'New project')`, scroll-controlled:
 
-1. **Add media** (`DovoButtonBar`): `Photos` (iOS) or `Gallery` (Android) with `Icons.photo_library_rounded`, and `Files` with `Icons.folder_open_rounded`. Both call `EditorEngine.pickMedia(MediaPickRequest(kinds: {video, image, audio}, multiple: true))`. Picked items are listed as removable chips with thumbnail and duration.
+1. **Add media** (`DovoButtonBar`): `Photos` (iOS) or `Gallery` (Android) with `Icons.photo_library_rounded`, and `Files` with `Icons.folder_open_rounded`. Both call `RenderEngine.pickMedia(MediaPickRequest(kinds: {video, image, audio}, multiple: true))`. Picked items are listed as removable chips with thumbnail and duration.
 2. **Format:** `DovoSegmentedControl` (wraps to a `DovoChipGroup` under 360 px): Auto (from first video), 16:9, 9:16, 1:1, 4:5, 4:3, 21:9.
 3. **Name** (optional): `DovoTextField`, hint "Untitled project".
 4. Primary button "Create" (disabled while importing). A secondary "Start empty" creates a project with no media.
@@ -1285,7 +1285,7 @@ The owner's list names Brightness/Contrast/Saturation/Exposure/Highlights/Shadow
 
 ### 10.1 Media panel
 
-* **Header actions:** `Photos`/`Gallery` and `Files` buttons → `EditorEngine.pickMedia`. Results go to the media bin and, with "Add to timeline" checked (default when the timeline is empty), are inserted at the playhead on the main lane (ripple insert when ripple is on).
+* **Header actions:** `Photos`/`Gallery` and `Files` buttons → `RenderEngine.pickMedia`. Results go to the media bin and, with "Add to timeline" checked (default when the timeline is empty), are inserted at the playhead on the main lane (ripple insert when ripple is on).
 * **Bin:** `GridView.builder` of media cards. Each card has a thumbnail, a type glyph, duration and a "used ×N" count. Badges: Missing (error), Optimizing (proxy progress), Proxy ready.
 * **Card actions:** tap = preview in place (no timeline change); "+" = add at playhead; long-press/drag = `LongPressDraggable<MediaDragData>` onto the timeline (§15.3); menu = Add as overlay, Replace selected clip, Relink…, Info, Remove from project (only when unused). Filters: All, Video, Photos, Audio. Search appears when the bin has more than 12 items.
 
@@ -1764,12 +1764,12 @@ Covered in §8.4 and §8.8: wheel and trackpad scroll and zoom, hover cursors, r
 
 ```dart
 // Roots (overridden in lib/main.dart; fakes in tests)
-final editorEngineProvider          = Provider<EditorEngine>((ref) => throw UnimplementedError());
+final renderEngineProvider          = Provider<RenderEngine>((ref) => throw UnimplementedError());
 final projectRepositoryProvider     = Provider<ProjectRepository>((ref) => throw UnimplementedError());
 final mediaPoolServiceProvider      = Provider<MediaPoolService>((ref) => throw UnimplementedError());
 final transcriptionServiceProvider  = Provider<TranscriptionService>((ref) => throw UnimplementedError());
 final editorPrefsProvider           = Provider<EditorPrefs>((ref) => throw UnimplementedError());
-final editorCapabilitiesProvider    = FutureProvider<EditorCapabilities>((ref) => ref.watch(editorEngineProvider).capabilities());
+final editorCapabilitiesProvider    = FutureProvider<EditorCapabilities>((ref) => ref.watch(renderEngineProvider).capabilities());
 
 // App-level
 final editorLauncherProvider        = Provider<EditorLauncher>(...);
@@ -2196,10 +2196,10 @@ and changing the closing paragraph to:
 | Legal texts | policy mentions `SpeechModelSpec.host`; effective date updated |
 | Dependency rule | `dovo_features/pubspec.yaml` does not list `dovo_editor` |
 
-### 21.2 Widget tests (`test/widget/`) with `FakeEditorEngine`, `FakeProjectRepository`, `FakeTranscriptionService`
+### 21.2 Widget tests (`test/widget/`) with `FakeRenderEngine`, `FakeProjectRepository`, `FakeTranscriptionService`
 
 * **Fakes:**
-  * `FakeEditorEngine` has a deterministic clock (`emitClock(t, playing)`), records calls (`seeks`, `transients`, `patches`), controllable failures, and fake thumbnail tiles (solid-color images).
+  * `FakeRenderEngine` has a deterministic clock (`emitClock(t, playing)`), records calls (`seeks`, `transients`, `patches`), controllable failures, and fake thumbnail tiles (solid-color images).
   * `FakeProjectRepository` is in-memory with failure injection.
   * `FakeTranscriptionService` scripts progress.
 * **Flows:**

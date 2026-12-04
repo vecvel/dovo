@@ -42,7 +42,7 @@ Future<TasksRig> _pumpWithPending(WidgetTester tester, {bool still = false}) asy
     video: still ? rigClip('it_video', 'md_still', 0, 2 * s) : _reversedVideo,
     extraAssets: [still ? _staleStill() : _staleRendition()],
     readTasks: false,
-    engine: FakeEditorEngine(validatePlans: false),
+    engine: FakeRenderEngine(validatePlans: false),
   );
   return rig;
 }
@@ -90,7 +90,7 @@ void main() {
     });
 
     testWidgets('an engine that cannot run jobs does not break the open', (tester) async {
-      final engine = FakeEditorEngine(validatePlans: false);
+      final engine = FakeRenderEngine(validatePlans: false);
       engine.log.failNext['jobs.reverse'] = const EngineError(EngineErrorCode.notSupportedOnDevice, debugDetail: 'no jobs');
       final rig = await TasksRig.pump(tester, video: _reversedVideo, extraAssets: [_staleRendition()], readTasks: false, engine: engine);
       await rig.settle();

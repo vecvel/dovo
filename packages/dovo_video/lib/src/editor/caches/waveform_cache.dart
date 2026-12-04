@@ -32,7 +32,7 @@ import 'package:dovo_video/core/model.dart';
 import 'package:dovo_render/dovo_render.dart';
 import 'package:dovo_render/plan.dart';
 
-import '../../app/editor_providers.dart' show editorEngineProvider, editorSessionProvider;
+import '../../app/editor_providers.dart' show renderEngineProvider, editorSessionProvider;
 import '../state/editor_session.dart' show EditorSession;
 import '../timeline/render_timeline_canvas.dart' show TimelineClipPaint, TimelineWaveformHook;
 import '../timeline/timeline_snapshot.dart' show ItemBadges, ItemModel;
@@ -566,7 +566,7 @@ WaveformMediaResolver sessionWaveformResolver(EditorSession session) => (id) {
 /// `TimelineContentHooks(waveforms: ref.watch(waveformCacheProvider(id)), ...)`.
 final waveformCacheProvider = Provider.autoDispose.family<WaveformCache, ProjectId>(
   (ref, id) {
-    final engine = ref.watch(editorEngineProvider);
+    final engine = ref.watch(renderEngineProvider);
     final session = ref.watch(editorSessionProvider(id));
     final cache = WaveformCache(source: engine.waveforms, resolve: sessionWaveformResolver(session));
     final signals = engine.signals.listen((signal) {

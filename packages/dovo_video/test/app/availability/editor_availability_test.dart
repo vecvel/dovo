@@ -120,13 +120,13 @@ void main() {
       UnsupportedReasons.metalMissing,
     ]) {
       test('unsupported device ($reason) -> EditorUnsupported($reason)', () async {
-        final h = EditorTestHarness(engine: FakeEditorEngine(caps: EditorCapabilities.unsupported(reason)));
+        final h = EditorTestHarness(engine: FakeRenderEngine(caps: EditorCapabilities.unsupported(reason)));
         expect(await h.container().read(editorDeviceSupportProvider.future), EditorUnsupported(reason));
       });
     }
 
     test('unsupported without a reason -> engine_not_available', () async {
-      final h = EditorTestHarness(engine: FakeEditorEngine(caps: const EditorCapabilities(supported: false)));
+      final h = EditorTestHarness(engine: FakeRenderEngine(caps: const EditorCapabilities(supported: false)));
       expect(await h.container().read(editorDeviceSupportProvider.future), const EditorUnsupported(UnsupportedReasons.engineNotAvailable));
     });
 
@@ -143,7 +143,7 @@ void main() {
       final bare = ProviderContainer();
       addTearDown(bare.dispose);
       expect(
-        () => bare.read(editorEngineProvider),
+        () => bare.read(renderEngineProvider),
         throwsA(isA<ProviderException>().having((e) => e.exception, 'exception', isA<EditorNotConfiguredError>())),
       );
       expect(await bare.read(editorDeviceSupportProvider.future), const EditorUnsupported(UnsupportedReasons.engineNotAvailable));

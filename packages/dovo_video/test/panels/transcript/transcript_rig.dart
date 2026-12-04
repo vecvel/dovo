@@ -2,7 +2,7 @@
 // EXTENDED: AIS-26 (TranscriptRig.pump takes extra overrides)
 //
 // A rig for the transcript tests: the editor harness with a real EditorController opened over
-// FakeEditorEngine at 30 fps, and the captions panel placed in the inspector region by the real
+// FakeRenderEngine at 30 fps, and the captions panel placed in the inspector region by the real
 // InspectorHost / InspectorDock (as UX-31's rig), with rich cues.
 //
 // Lanes (bottom to top): the main video lane (one clip), the locked subtitle lane L (one cue), the
@@ -222,7 +222,7 @@ class TranscriptRig {
     repo.seed(project);
     final ticker = RigTicker();
     final harness = EditorTestHarness(
-      engine: FakeEditorEngine(validatePlans: false),
+      engine: FakeRenderEngine(validatePlans: false),
       repository: repo,
       overrides: [
         playheadProvider.overrideWith((ref, pid) => createPlayheadController(ref, pid, ticker: ticker, clock: () => Duration.zero)),

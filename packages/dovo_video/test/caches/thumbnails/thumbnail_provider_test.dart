@@ -33,7 +33,7 @@ void main() {
     final rig = ControllerRig(repository: repo, id: id);
     await rig.open();
     final container = ProviderContainer(overrides: [
-      editorEngineProvider.overrideWithValue(rig.engine),
+      renderEngineProvider.overrideWithValue(rig.engine),
       editorSessionProvider.overrideWith((ref, id) => rig.session),
     ]);
     addTearDown(container.dispose);
@@ -71,7 +71,7 @@ void main() {
     final rig = ControllerRig(repository: repo, id: id);
     await rig.open();
     final container = ProviderContainer(overrides: [
-      editorEngineProvider.overrideWithValue(rig.engine),
+      renderEngineProvider.overrideWithValue(rig.engine),
       editorSessionProvider.overrideWith((ref, id) => rig.session),
     ]);
     addTearDown(container.dispose);

@@ -273,7 +273,7 @@ void main() {
       Link('${support.path}/media/evil').createSync(docs.path);
 
       final real = EngineChannels(
-        config: EditorEngineConfig(cacheRoot: '${tmp.path}/cache/dovo/editor', supportRoot: support.path),
+        config: RenderEngineConfig(cacheRoot: '${tmp.path}/cache/dovo/editor', supportRoot: support.path),
       );
       addTearDown(real.dispose);
       final fsAccess = MobileMediaAccess(real, documentsRoot: '${tmp.path}/Documents', onViolation: violations.add);

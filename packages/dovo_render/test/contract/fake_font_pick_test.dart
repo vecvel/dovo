@@ -10,10 +10,10 @@ import 'package:dovo_render/dovo_render.dart';
 import 'package:dovo_render/plan.dart' show MediaOrigin, PickedMedia;
 import 'package:dovo_render/testing.dart';
 
-FontPickContractProbe _probeOf(FakeEditorEngine e) => FontPickContractProbe(arrangeNextPick: (items) => e.picker.nextPicks = items);
+FontPickContractProbe _probeOf(FakeRenderEngine e) => FontPickContractProbe(arrangeNextPick: (items) => e.picker.nextPicks = items);
 
 /// An engine whose picker is [picker]; nothing else is used by the font case.
-final class _PickerOnlyEngine implements EditorEngine {
+final class _PickerOnlyEngine implements RenderEngine {
   _PickerOnlyEngine(this.picker);
 
   @override
@@ -71,7 +71,7 @@ void main() {
 
   group('FakeMediaPicker', () {
     test('refuses a font pick from Photos as a caller bug, keeping the scripted picks', () async {
-      final e = FakeEditorEngine();
+      final e = FakeRenderEngine();
       const pick = PickedMedia(uri: 'file:///c/dovo/editor/work/picks/u/a.ttf', displayName: 'a.ttf', origin: MediaOrigin.files, isTemporaryCopy: true);
       e.picker.nextPicks = const [pick];
       await expectLater(
@@ -86,7 +86,7 @@ void main() {
     });
 
     test('existing kinds keep their behaviour (Photos video and image, Files LUT and subtitle)', () async {
-      final e = FakeEditorEngine();
+      final e = FakeRenderEngine();
       for (final request in const [
         MediaPickRequest(source: MediaPickSource.photos, kinds: {MediaPickKind.video, MediaPickKind.image}),
         MediaPickRequest(source: MediaPickSource.files, kinds: {MediaPickKind.lut}),
@@ -99,7 +99,7 @@ void main() {
     });
 
     test('an injected failure still wins', () async {
-      final e = FakeEditorEngine();
+      final e = FakeRenderEngine();
       e.failNext['picker.pick'] = EngineFailure.of(EngineErrorCode.busy);
       await expectLater(
         e.picker.pick(const MediaPickRequest(source: MediaPickSource.files, kinds: {MediaPickKind.font})),
@@ -110,9 +110,9 @@ void main() {
 
   group('contract kit font case', () {
     test('is green on the fake, alone and as part of checkEngineContract', () async {
-      final e = FakeEditorEngine();
+      final e = FakeRenderEngine();
       expect(await checkFontPickContract(e, _probeOf(e)), isEmpty);
-      final full = FakeEditorEngine();
+      final full = FakeRenderEngine();
       expect(await checkEngineContract(full, fontPick: _probeOf(full)), isEmpty);
       expect(full.picker.requests.where((r) => r.kinds.contains(MediaPickKind.font)), hasLength(3));
     });

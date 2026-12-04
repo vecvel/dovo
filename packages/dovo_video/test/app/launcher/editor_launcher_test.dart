@@ -127,7 +127,7 @@ Future<_Run> _pump(
   Duration position = const Duration(seconds: 12, milliseconds: 345),
 }) async {
   final repo = repository ?? _GatedRepository();
-  final engine = FakeEditorEngine(caps: caps, compatibilityByPath: Map.of(compat));
+  final engine = FakeRenderEngine(caps: caps, compatibilityByPath: Map.of(compat));
   final space = check ?? _check();
   final h = EditorTestHarness(engine: engine, repository: repo, overrides: [importSpaceCheckProvider.overrideWithValue(space)]);
   final launcher = EditorLauncher(
@@ -270,7 +270,7 @@ Future<(EditorLaunchOutcome?, _StoreRoute)> _editOnStore(
   bool copies = true,
   bool honoursT = true,
 }) async {
-  final engine = FakeEditorEngine(caps: fakeDefaultCapabilities);
+  final engine = FakeRenderEngine(caps: fakeDefaultCapabilities);
   final space = _check(copies: copies, free: 10 * 1024 * _mb);
   final h = EditorTestHarness(engine: engine, overrides: [importSpaceCheckProvider.overrideWithValue(space)]);
   final launcher = EditorLauncher(

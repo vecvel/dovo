@@ -1,6 +1,6 @@
 // OWNER: UX-14 / UX-15
 //
-// The playback actions end to end: a real EditorController on FakeEditorEngine, the real merged
+// The playback actions end to end: a real EditorController on FakeRenderEngine, the real merged
 // action bindings (wiring/action_bindings.dart), `EditorShortcuts` and the transport bar. Space/K,
 // arrows, Shift+arrows, Up/Down, Home/End and F reach the preview, the playhead and the
 // transport; the registry's built-ins (undo, redo, save) work on the real editor; focus on the

@@ -159,7 +159,7 @@ void main() {
       await rig.open();
       final c = rig.container;
       final session = c.read(editorSessionProvider(rig.id));
-      final engine = c.read(editorEngineProvider);
+      final engine = c.read(renderEngineProvider);
       final r = CaptionRegenerator(
         service: _EvictedService(fake),
         editor: rig.editor,

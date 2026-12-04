@@ -1,6 +1,6 @@
 // OWNER: UX-14
 //
-// `playheadProvider` / `transportProvider` wiring on a real EditorController over FakeEditorEngine:
+// `playheadProvider` / `transportProvider` wiring on a real EditorController over FakeRenderEngine:
 // the playhead starts at the opened position, follows the session's preview (attached when the
 // editor opens, replaced by "Restart preview", detached on close), tracks the project's duration,
 // writes the settled position to the view state and autosave, and both providers end with the
@@ -34,13 +34,13 @@ class Wired {
   PlayheadController get playhead => container.read(playheadProvider(id));
   FakePreviewSession get preview => harness.engine.sessions.last;
 
-  static Wired create({FakeEditorEngine? engine}) {
+  static Wired create({FakeRenderEngine? engine}) {
     final repo = FakeProjectRepository();
     final id = sampleProject(repo).id;
     final ticker = ManualTicker();
     final clock = ManualClock();
     final harness = EditorTestHarness(
-      engine: engine ?? FakeEditorEngine(validatePlans: false),
+      engine: engine ?? FakeRenderEngine(validatePlans: false),
       repository: repo,
       overrides: [playheadProvider.overrideWith((ref, pid) => createPlayheadController(ref, pid, ticker: ticker, clock: clock.call))],
     );
@@ -119,7 +119,7 @@ void main() {
   });
 
   test('"Restart preview" re-attaches the playhead to the new preview', () async {
-    final engine = FakeEditorEngine(validatePlans: false);
+    final engine = FakeRenderEngine(validatePlans: false);
     engine.failNext['openPreview'] = EngineFailure.of(EngineErrorCode.gpuUnavailable);
     final w = Wired.create(engine: engine);
     await w.editor.open();

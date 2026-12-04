@@ -121,7 +121,7 @@ class SpritePrepass {
   /// Stats of the last run.
   SpritePrepassStats stats = SpritePrepassStats();
 
-  /// The sprite directory under the editor cache root (`EditorEngineConfig.cacheRoot`,
+  /// The sprite directory under the editor cache root (`RenderEngineConfig.cacheRoot`,
   /// `<cache>/dovo/editor`).
   static String spritesDirOf(String editorCacheRoot) => '$editorCacheRoot/sprites';
 

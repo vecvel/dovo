@@ -180,7 +180,7 @@ class EditorController extends Notifier<EditorState> implements EditorShellDeleg
     required this.id,
     required EditorSession session,
     required ProjectRepository repository,
-    required EditorEngine engine,
+    required RenderEngine engine,
     EditorPrefs? prefs,
     PlanCompilerPort? compilers,
     EditorFrameScheduler frames = EditorFrameScheduler.binding,
@@ -234,7 +234,7 @@ class EditorController extends Notifier<EditorState> implements EditorShellDeleg
   final bool _overrideFromRef;
   final EditorSession? _overrideSession;
   final ProjectRepository? _overrideRepository;
-  final EditorEngine? _overrideEngine;
+  final RenderEngine? _overrideEngine;
   final EditorPrefs? _overridePrefs;
   final PlanCompilerPort? _overrideCompilers;
 
@@ -248,7 +248,7 @@ class EditorController extends Notifier<EditorState> implements EditorShellDeleg
 
   late EditorSession _session = _overrideSession!;
   late ProjectRepository _repository = _overrideRepository!;
-  late EditorEngine _engine = _overrideEngine!;
+  late RenderEngine _engine = _overrideEngine!;
   late EditorPrefs? _prefs = _overridePrefs;
   late PlanCompilerPort _compilers = _overrideCompilers!;
   final EditorFrameScheduler _frames;
@@ -269,7 +269,7 @@ class EditorController extends Notifier<EditorState> implements EditorShellDeleg
       final link = ref.keepAlive();
       _session = session;
       _repository = ref.read(projectRepositoryProvider);
-      _engine = ref.read(editorEngineProvider);
+      _engine = ref.read(renderEngineProvider);
       _prefs = ref.read(editorPrefsProvider);
       _compilers = ref.read(planCompilerPortProvider);
       _flushTimeoutOf = () {

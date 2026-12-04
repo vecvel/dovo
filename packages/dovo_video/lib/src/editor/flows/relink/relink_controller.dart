@@ -429,7 +429,7 @@ class RelinkController extends Notifier<RelinkState> {
       final health = ref.read(mediaHealthControllerProvider(projectId).notifier);
       _pool = ref.watch(mediaPoolServiceProvider);
       _editor = ref.read(editorControllerProvider(projectId).notifier);
-      _pickFiles = ref.read(editorEngineProvider).picker.pick;
+      _pickFiles = ref.read(renderEngineProvider).picker.pick;
       _refreshHealth = health.refresh;
       ref.listen<MediaHealthState>(mediaHealthControllerProvider(projectId), (_, next) => onHealth(next));
       initial = _localState = _applyHealth(ref.read(mediaHealthControllerProvider(projectId)), initial);

@@ -1,7 +1,7 @@
 <!-- OWNER: API-01 (API-02 plan sync/transport, API-03 math + reference renderer, API-04 render prep own their directories). -->
 # dovo_render
 
-The render contract of the video and photo editors (ARCH §12): `EditorEngine`, preview sessions,
+The render contract of the video and photo editors (ARCH §12): `RenderEngine`, preview sessions,
 media services and jobs, export (incl. `whenDetached`, `resume`, `consumeJobRecord`; D-22, D-39),
 recorder, platform services, capabilities (`tier`, `maxVisualSequences`, `maxTextureSize`) and
 typed failures, plus what engines render: the RenderPlan and its codec, validator and diff, time
@@ -40,7 +40,7 @@ Barrels:
 
 `package:dovo_render/testing.dart` exports:
 
-- `FakeEditorEngine`: deterministic, in-memory. The preview clock moves only through
+- `FakeRenderEngine`: deterministic, in-memory. The preview clock moves only through
   `FakePreviewSession.advanceFrames`; plans are validated like a native engine (`planInvalid`);
   patches check `from` (`planOutOfSync`) and classify structural changes; jobs and exports are
   scriptable (`FakeMediaJob.report/complete/fail`, `FakeExportJob`, `exporter.records`);

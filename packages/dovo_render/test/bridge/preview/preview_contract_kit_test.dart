@@ -14,7 +14,7 @@ import 'package:dovo_render/dovo_render.dart';
 import '../glue/support/mock_engine_host.dart';
 import 'support/native_preview_double.dart';
 
-const _config = EditorEngineConfig(cacheRoot: '/c/dovo/editor', supportRoot: '/s/dovo/editor');
+const _config = RenderEngineConfig(cacheRoot: '/c/dovo/editor', supportRoot: '/s/dovo/editor');
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -23,7 +23,7 @@ void main() {
     final host = MockEngineHost();
     final native = NativePreviewDouble(host, host.installEvents());
     final mobile = MobileRenderEngine(config: _config);
-    final engine = PreviewOverMobileEngine(mobile, FakeEditorEngine());
+    final engine = PreviewOverMobileEngine(mobile, FakeRenderEngine());
     try {
       final violations = await checkEngineContract(engine, settle: const Duration(milliseconds: 20));
       expect(violations, isEmpty);
@@ -46,7 +46,7 @@ void main() {
       ..on('PreviewHostApi', 'play', (_) => 0)
       ..on('PreviewHostApi', 'pause', (_) => 0);
     final mobile = MobileRenderEngine(config: _config);
-    final engine = PreviewOverMobileEngine(mobile, FakeEditorEngine());
+    final engine = PreviewOverMobileEngine(mobile, FakeRenderEngine());
     try {
       final violations = await checkEngineContract(engine, settle: const Duration(milliseconds: 20));
       expect(violations, isNotEmpty);

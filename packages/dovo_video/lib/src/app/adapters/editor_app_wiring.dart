@@ -89,7 +89,7 @@ abstract final class EditorAppWiring {
   /// inject a whisper runtime there, which dovo_video cannot name), [downloaderConfig]
   /// replaces the production downloader settings.
   static AutoCaptionsRuntime transcriptionService({
-    required EditorEngine engine,
+    required RenderEngine engine,
     required String supportDirectory,
     required DeviceResources device,
     required ModelStorePlatform storePlatform,

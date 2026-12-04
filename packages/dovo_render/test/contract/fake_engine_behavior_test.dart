@@ -1,6 +1,6 @@
 // OWNER: API-01
 //
-// FakeEditorEngine behaviour that UI and controller tests rely on: deterministic clock, exact-seek
+// FakeRenderEngine behaviour that UI and controller tests rely on: deterministic clock, exact-seek
 // acks, patches with revision checks, failure injection, scripted jobs and exports, call log.
 
 import 'dart:async';
@@ -16,7 +16,7 @@ import 'package:dovo_render/testing.dart';
 const _media = ResolvedMedia(uri: 'file:///m.mp4', fingerprint: 'fp');
 const _settings = EncodeSettings(width: 1280, height: 720, fps: 30, videoBitrate: 4000000);
 
-Future<FakePreviewSession> _open(FakeEditorEngine e, {bool plan = true}) async {
+Future<FakePreviewSession> _open(FakeRenderEngine e, {bool plan = true}) async {
   final s = await e.openPreview(const PreviewConfig(canvasWidth: 64, canvasHeight: 36, fps: 30)) as FakePreviewSession;
   if (plan) {
     await s.setPlan(contractKitPlan());
@@ -29,7 +29,7 @@ Matcher _failure(EngineErrorCode code) => isA<EngineFailure>().having((f) => f.c
 void main() {
   group('preview session', () {
     test('texture ids are unique per session and frameSize follows the plan', () async {
-      final e = FakeEditorEngine();
+      final e = FakeRenderEngine();
       final a = await _open(e, plan: false);
       final b = await _open(e, plan: false);
       expect(a.textureId, isNot(b.textureId));
@@ -39,7 +39,7 @@ void main() {
     });
 
     test('first plan raises firstFrame once', () async {
-      final e = FakeEditorEngine();
+      final e = FakeRenderEngine();
       final s = await _open(e, plan: false);
       final events = <PreviewEvent>[];
       s.events.listen(events.add);
@@ -50,7 +50,7 @@ void main() {
     });
 
     test('exact seeks land on the frame grid of the plan (gridFps, D-35)', () async {
-      final s = await _open(FakeEditorEngine());
+      final s = await _open(FakeRenderEngine());
       final ack = await s.seek(contractKitGrid.timeOfFrame(7) + 5);
       expect(ack.displayedFrame, 7);
       expect(ack.displayedFrameTime, contractKitGrid.timeOfFrame(7));
@@ -58,7 +58,7 @@ void main() {
     });
 
     test('the clock is deterministic: it moves only through advanceFrames', () async {
-      final s = await _open(FakeEditorEngine());
+      final s = await _open(FakeRenderEngine());
       final samples = <PreviewClock>[];
       s.clock.listen(samples.add);
       await s.play();
@@ -77,7 +77,7 @@ void main() {
     });
 
     test('playback loops inside the loop range and stops at the plan end', () async {
-      final s = await _open(FakeEditorEngine());
+      final s = await _open(FakeRenderEngine());
       final loop = TimeRange(contractKitGrid.timeOfFrame(10), contractKitGrid.timeOfFrame(20));
       await s.seek(contractKitGrid.timeOfFrame(18));
       await s.play(loop: loop);
@@ -94,7 +94,7 @@ void main() {
     });
 
     test('patches check `from`, bump the revision and classify structural changes', () async {
-      final s = await _open(FakeEditorEngine());
+      final s = await _open(FakeRenderEngine());
       final ack = await s.applyPatch(contractKitPatch(1));
       expect(ack.rev, 2);
       expect(ack.structural, isTrue);
@@ -115,12 +115,12 @@ void main() {
     });
 
     test('patch before any plan is out of sync', () async {
-      final s = await _open(FakeEditorEngine(), plan: false);
+      final s = await _open(FakeRenderEngine(), plan: false);
       await expectLater(s.applyPatch(RenderPlanPatch(from: 0, to: 1)), throwsA(_failure(EngineErrorCode.planOutOfSync)));
     });
 
     test('transients never change the revision and die with a plan or a touching patch', () async {
-      final s = await _open(FakeEditorEngine());
+      final s = await _open(FakeRenderEngine());
       final t = PlanTransient(item: 'it_kit00000002', layers: const [TransientLayer(id: 'it_kit00000002#tx0', xf: PlanTransform(op: 0.5))]);
       s.setTransient(const ItemId('it_kit00000002'), t);
       expect(s.plan!.rev, 1);
@@ -137,7 +137,7 @@ void main() {
     });
 
     test('invalid plans are rejected with planInvalid like a native engine', () async {
-      final s = await _open(FakeEditorEngine(), plan: false);
+      final s = await _open(FakeRenderEngine(), plan: false);
       final bad = RenderPlan(
         rev: 1,
         target: PlanTarget.preview,
@@ -150,7 +150,7 @@ void main() {
     });
 
     test('modes, quality, proxies, source frames and looks are recorded', () async {
-      final e = FakeEditorEngine();
+      final e = FakeRenderEngine();
       final s = await _open(e);
       await s.setEditingMode(const CropSourceMode(ItemId('it_x')));
       await s.setQuality(PreviewQuality.half);
@@ -170,7 +170,7 @@ void main() {
     });
 
     test('dispose closes the streams and marks the session', () async {
-      final s = await _open(FakeEditorEngine());
+      final s = await _open(FakeRenderEngine());
       var done = false;
       s.clock.listen((_) {}, onDone: () => done = true);
       await s.dispose();
@@ -182,7 +182,7 @@ void main() {
 
   group('failure injection and call log', () {
     test('failNext fires once per method name, across sessions and services', () async {
-      final e = FakeEditorEngine();
+      final e = FakeRenderEngine();
       e.failNext['probe'] = EngineFailure.of(EngineErrorCode.decoderInitFailed);
       await expectLater(e.probe(_media), throwsA(_failure(EngineErrorCode.decoderInitFailed)));
       await expectLater(e.probe(_media), throwsA(_failure(EngineErrorCode.mediaOffline)));
@@ -207,7 +207,7 @@ void main() {
     });
 
     test('job-creating calls deliver the injected failure through the job', () async {
-      final e = FakeEditorEngine();
+      final e = FakeRenderEngine();
       e.failNext['jobs.proxy'] = EngineFailure.of(EngineErrorCode.encodingFailed);
       final job = e.jobs.proxy(_media);
       await expectLater(job.result, throwsA(_failure(EngineErrorCode.encodingFailed)));
@@ -221,7 +221,7 @@ void main() {
     });
 
     test('capabilities, compatibility and probes are scriptable', () async {
-      final e = FakeEditorEngine(
+      final e = FakeRenderEngine(
         probes: {'file:///m.mp4': MediaProbe(kind: MediaKind.video, duration: 1000000)},
         compatibilityByPath: {'/bad.mkv': const NotEditable('container_unsupported_ios')},
       );
@@ -236,7 +236,7 @@ void main() {
     });
 
     test('signals, cache trims and free space', () async {
-      final e = FakeEditorEngine()..freeBytesValue = 5;
+      final e = FakeRenderEngine()..freeBytesValue = 5;
       final signals = <EngineSignal>[];
       e.signals.listen(signals.add);
       e.emitSignal(const MemoryWarningSignal());
@@ -251,7 +251,7 @@ void main() {
 
   group('jobs, exports and platform services', () {
     test('jobs progress and complete when the test drives them; cancel completes with EngineCancelled', () async {
-      final e = FakeEditorEngine();
+      final e = FakeRenderEngine();
       final job = e.jobs.proxy(_media);
       final progress = <double>[];
       job.progress.listen(progress.add);
@@ -275,7 +275,7 @@ void main() {
     });
 
     test('waveforms complete at once; thumbnails can be cancelled before they resolve', () async {
-      final e = FakeEditorEngine();
+      final e = FakeRenderEngine();
       expect((await e.waveforms.peaks(_media).result).pairsPerSecond, 200);
       final h = e.thumbnails.request(
         const ThumbnailRequest(media: _media, intervalMs: 500, tileIndex: 2, heightPx: 90),
@@ -295,7 +295,7 @@ void main() {
     });
 
     test('export: progress, finish, reattach listing, cancel and preflight', () async {
-      final e = FakeEditorEngine();
+      final e = FakeRenderEngine();
       final job = await e.exporter.start(contractKitPlan(), _settings, outputPath: '/fake/cache/dovo/editor/work/e.mp4', title: 'Trip');
       final fake = e.exporter.started.single;
       final progress = <ExportProgress>[];
@@ -324,7 +324,7 @@ void main() {
     });
 
     test('one-shot records are consumed; resumable and running ones are not', () async {
-      final e = FakeEditorEngine();
+      final e = FakeRenderEngine();
       e.exporter.records.addAll(const [
         ExportInterrupted('a'),
         ExportCompletedWhileDetached('b', savedToGallery: true, savedUri: 'ph://1'),
@@ -337,7 +337,7 @@ void main() {
     });
 
     test('recorder: permission flow, levels, interruptions and stop', () async {
-      final e = FakeEditorEngine();
+      final e = FakeRenderEngine();
       final r = e.voiceRecorder! as FakeVoiceRecorder;
       r.permissionState = MicPermission.undetermined;
       r.permissionAfterRequest = MicPermission.denied;
@@ -362,7 +362,7 @@ void main() {
     });
 
     test('picker returns scripted picks once; handoff, background guard and drops work', () async {
-      final e = FakeEditorEngine();
+      final e = FakeRenderEngine();
       e.picker.nextPicks = const [PickedMedia(uri: 'file:///a.mp4', displayName: 'a', isTemporaryCopy: true)];
       const req = MediaPickRequest(source: MediaPickSource.photos, kinds: {MediaPickKind.video});
       expect(await e.picker.pick(req), hasLength(1));
@@ -389,7 +389,7 @@ void main() {
     });
 
     test('media access: resolve, stat, missing files and notification permission', () async {
-      final e = FakeEditorEngine();
+      final e = FakeRenderEngine();
       const loc = FileLocator('/fake/a.mp4');
       final r = await e.access.resolve(loc);
       expect(r.uri, 'file:///fake/a.mp4');
@@ -467,8 +467,8 @@ void main() {
   test('failure and config value types', () {
     expect(EngineFailure.of(EngineErrorCode.io).toString(), 'EngineFailure(io)');
     expect(EngineFailure.of(EngineErrorCode.io, debugDetail: 'x').toString(), 'EngineFailure(io: x)');
-    const a = EditorEngineConfig(cacheRoot: 'a', supportRoot: 'b');
-    const b = EditorEngineConfig(cacheRoot: 'a', supportRoot: 'b');
+    const a = RenderEngineConfig(cacheRoot: 'a', supportRoot: 'b');
+    const b = RenderEngineConfig(cacheRoot: 'a', supportRoot: 'b');
     expect(a, b);
     expect(a.hashCode, b.hashCode);
   });

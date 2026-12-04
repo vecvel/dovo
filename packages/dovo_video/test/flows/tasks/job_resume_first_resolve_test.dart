@@ -98,14 +98,14 @@ final class _Rig {
   final _LateResolvingPort port;
   Future<void>? opening;
 
-  FakeEditorEngine get engine => harness.engine;
+  FakeRenderEngine get engine => harness.engine;
   EditorController get editor => harness.containerOf(tester).read(editorControllerProvider(id).notifier);
   EditorState get state => harness.containerOf(tester).read(editorControllerProvider(id));
   MediaAsset asset(String id) => state.project!.pool[MediaId(id)]!;
   List<FakeMediaJob<Object?>> jobs(String kind) => [for (final j in engine.jobs.created) if (j.id.startsWith('$kind-')) j];
 
   /// Pumps the editor and starts opening it (the first plan waits for [_LateResolvingPort.firstResolve]).
-  static Future<_Rig> pump(WidgetTester tester, {MediaClip? video, List<MediaAsset> extraAssets = const [], FakeEditorEngine? engine}) async {
+  static Future<_Rig> pump(WidgetTester tester, {MediaClip? video, List<MediaAsset> extraAssets = const [], FakeRenderEngine? engine}) async {
     EditorAnnouncer.instance.reset();
     final repo = FakeProjectRepository();
     final empty = repo.seedEmpty('Tasks');
@@ -113,7 +113,7 @@ final class _Rig {
     repo.seed(project);
     final port = _LateResolvingPort();
     final harness = EditorTestHarness(
-      engine: engine ?? FakeEditorEngine(validatePlans: false),
+      engine: engine ?? FakeRenderEngine(validatePlans: false),
       repository: repo,
       mediaPool: ScriptedPool(),
       overrides: [planCompilerPortProvider.overrideWithValue(port)],
@@ -217,7 +217,7 @@ void main() {
   });
 
   testWidgets('without a preview the media still resolves once, and the jobs resume', (tester) async {
-    final engine = FakeEditorEngine(validatePlans: false);
+    final engine = FakeRenderEngine(validatePlans: false);
     engine.failNext['openPreview'] = const EngineError(EngineErrorCode.internal, debugDetail: 'no preview');
     final rig = await _Rig.pump(tester, video: _reversedVideo, extraAssets: [_staleRendition()], engine: engine);
     expect(rig.state.preview.phase, PreviewPhase.failed);
