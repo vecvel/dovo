@@ -16,9 +16,9 @@ import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:dovo_platform/dovo_platform.dart';
 
 import '../library/library_actions.dart' show dovoPlayItems;
-import '../library/library_widgets.dart';
 import '../library/photos/photo_viewer_launch.dart' show openPhotoViewer;
 import 'wifi_share.dart';
 import 'wifi_share_items.dart';

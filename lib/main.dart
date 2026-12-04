@@ -39,6 +39,7 @@ import 'wiring/photo_wiring.dart' show photoEditorOverrides;
 import 'wiring/player_wiring.dart' show createPlaybackEngine, playerOverrides;
 import 'wiring/projects_wiring.dart' show homeProjectsOverrides;
 import 'wiring/share_wiring.dart' show wifiShareOverrides;
+import 'wiring/storage_wiring.dart' show storageContributorOverrides;
 
 Future<void> main([List<String> args = const []]) async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -145,6 +146,8 @@ List<Override> editorAppOverrides(
       ),
       // The Home's Projects section and tab read the same store (DESIGN_SYSTEM §10.3 #3).
       ...homeProjectsOverrides(),
+      // The editor's rows on Settings › Storage.
+      ...storageContributorOverrides(),
     ];
 
 /// The Auto captions service of the app (ARCH §16): speech folders under

@@ -7,8 +7,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
-import '../../../library/home/leading_space_trim.dart';
-import '../../../library/library_widgets.dart';
 import '../media_tool_widgets.dart';
 import 'speaker_care_controller.dart';
 import 'speaker_care_port.dart';

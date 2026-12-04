@@ -19,7 +19,7 @@ import 'package:dovo_video/core/store.dart';
 import 'package:dovo_video/core/testing.dart';
 import 'package:dovo_render/testing.dart';
 import 'package:dovo_render/dovo_render.dart';
-import 'package:dovo_features/storage.dart';
+import 'package:dovo_data/data.dart' show StorageContributorUsage, StorageGroup;
 import 'package:dovo_video/captions.dart';
 
 import '../support/support.dart';

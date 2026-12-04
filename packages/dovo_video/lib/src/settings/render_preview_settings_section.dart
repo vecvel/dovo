@@ -17,7 +17,6 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:dovo_features/chrome.dart';
 import 'package:dovo_render/plan.dart' show RenderPreviewSetting;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 

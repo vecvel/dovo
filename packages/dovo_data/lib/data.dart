@@ -14,3 +14,4 @@ export 'src/data/scanner/media_identity.dart';
 export 'src/data/scanner/natural_sort.dart';
 export 'src/data/storage/app_storage.dart';
 export 'src/data/storage/library_storage.dart';
+export 'src/data/storage/storage_contributor.dart';

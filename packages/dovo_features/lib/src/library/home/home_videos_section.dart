@@ -10,7 +10,6 @@ import 'package:material_ui/material_ui.dart';
 import '../filters/entry_widgets.dart';
 import '../filters/filter_providers.dart';
 import '../filters/library_filters.dart';
-import '../library_widgets.dart';
 import 'home_media_card.dart';
 import 'home_tabs.dart';
 

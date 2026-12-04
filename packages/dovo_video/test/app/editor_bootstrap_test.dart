@@ -25,7 +25,6 @@ import 'package:dovo_video/core/store.dart';
 import 'package:dovo_video/core/testing.dart';
 import 'package:dovo_render/plan.dart';
 import 'package:dovo_render/dovo_render.dart';
-import 'package:dovo_features/storage.dart';
 import 'package:dovo_render/testing.dart';
 
 const _roots = StoreRoots(support: '/fake/support', cache: '/fake/cache', documents: '/fake/documents');
@@ -284,7 +283,7 @@ void main() {
       test('$name: no runtime, no contributors, root providers unconfigured', () async {
         final c = containerOf(await create(platform: platform, noEngine: noEngine, onOpenProjects: (_) {}));
         expect(c.read(editorRuntimeProvider), isNull);
-        expect(c.read(storageContributorsProvider), isEmpty);
+        expect(c.read(editorStorageContributorsProvider), isEmpty);
         expect(
           () => c.read(projectRepositoryProvider),
           throwsA(isA<ProviderException>().having((e) => e.exception, 'exception', isA<EditorNotConfiguredError>())),
@@ -348,14 +347,14 @@ void main() {
     test('Settings › Storage lists the projects and cache contributors only with Projects navigation', () async {
       var opened = 0;
       final withNav = containerOf(await create(onOpenProjects: (_) => opened++));
-      final contributors = withNav.read(storageContributorsProvider);
+      final contributors = withNav.read(editorStorageContributorsProvider);
       expect(contributors.map((c) => c.id), ['editor.projects', 'editor.waves', 'editor.cache', 'editor.exports']);
       expect(contributors.first, isA<EditorProjectsStorageContributor>());
       expect(contributors[2].ownedPaths, {_roots.editorCache});
       expect(contributors.last, isA<EditorExportsStorageContributor>(), reason: 'FIX-QA05-D8-2');
 
       final withoutNav = containerOf(await create());
-      expect(withoutNav.read(storageContributorsProvider), isEmpty);
+      expect(withoutNav.read(editorStorageContributorsProvider), isEmpty);
       expect(opened, 0);
     });
 

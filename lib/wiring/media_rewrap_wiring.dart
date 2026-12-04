@@ -3,12 +3,16 @@
 // The MP4 rewrap port (docs/v1.2/player/NATIVE_ENGINE.md, foundation): on iOS with the native
 // engine on, dovo_playback's native writer turns an MKV, WebM, TS, AVI or FLV into an MP4 (picture
 // copied as is, audio AAC) for the editor's import, Save as MP4 and Save to Photos. Elsewhere the port is null:
-// "Save as MP4" stays hidden and the editor keeps its "can't edit MKV" message. Nothing is logged.
+// "Save as MP4" stays hidden and the editor keeps its "can't edit MKV" message. The port is
+// dovo_data's; the library and the editor each read it from their own provider, both filled here
+// with the same port. Nothing is logged.
 
 import 'dart:io' show File;
 
+import 'package:dovo_data/files.dart' show MediaRewrapPort, RewrapCancellation, RewrapToMp4, mp4NameFor, rewrapTempDir;
 import 'package:dovo_playback/dovo_playback.dart';
-import 'package:dovo_features/media_rewrap.dart';
+import 'package:dovo_features/files_home.dart' show mediaRewrapPortProvider;
+import 'package:dovo_video/editor.dart' show editorRewrapPortProvider;
 // The app root reads the package's flags file directly, like the other wiring files.
 // ignore: implementation_imports
 import 'package:dovo_features/flags.dart';
@@ -40,9 +44,14 @@ final class NativeMediaRewrapPort implements MediaRewrapPort {
   }
 }
 
-/// The rewrap port's override on iOS with `DOVO_NATIVE_ENGINE`; none elsewhere.
+/// The rewrap port's overrides (the library's and the editor's) on iOS with `DOVO_NATIVE_ENGINE`;
+/// none elsewhere.
 List<Override> mediaRewrapOverrides({TargetPlatform? platform, MediaRewrapPort? port}) {
   final target = platform ?? defaultTargetPlatform;
   if (kIsWeb || target != TargetPlatform.iOS || !FeatureFlags.nativeEngineEnabled) return const [];
-  return [mediaRewrapPortProvider.overrideWithValue(port ?? NativeMediaRewrapPort())];
+  final rewrap = port ?? NativeMediaRewrapPort();
+  return [
+    mediaRewrapPortProvider.overrideWithValue(rewrap),
+    editorRewrapPortProvider.overrideWithValue(rewrap),
+  ];
 }

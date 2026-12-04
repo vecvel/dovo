@@ -15,7 +15,7 @@ import 'package:dovo_video/editor.dart';
 import 'package:dovo_video/core/testing.dart';
 import 'package:dovo_render/testing.dart';
 import 'package:dovo_render/dovo_render.dart';
-import 'package:dovo_features/storage.dart';
+import 'package:dovo_data/data.dart' show StorageContributor;
 
 import '../support/fake_project_repository.dart';
 

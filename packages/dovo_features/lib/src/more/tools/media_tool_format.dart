@@ -1,12 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:dovo_data/data.dart';
-import 'package:dovo_library/core.dart' show formatDataSize, trimmedDecimals, unitSpace;
+import 'package:dovo_data/domain.dart' show formatDataSize, trimmedDecimals, unitSpace;
 
 import '../../library/library_format.dart';
-
-// Sizes are written by the library's formatter, shared with the media packages.
-export 'package:dovo_library/core.dart' show formatDataSize;
 
 /// `1,523,456,789`.
 String formatThousands(int value) {

@@ -11,7 +11,6 @@ import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/library/files/library_store_providers.dart';
 import 'package:dovo_features/src/library/filters/entry_widgets.dart' show LibraryEntryRow;
 import 'package:dovo_features/src/library/home/home_tab_host.dart' show homeTabTopInset;
-import 'package:dovo_features/src/library/library_widgets.dart' show DovoLibraryFrame;
 import 'package:dovo_features/src/library/photos/photos_tab_widgets.dart' show PhotoLibraryOptInRow;
 import 'package:dovo_features/src/library/tabs/documents_tab.dart';
 import 'package:dovo_features/src/library/tabs/photos_tab.dart';
@@ -19,6 +18,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:dovo_platform/dovo_platform.dart';
 
 import '../../library_test_utils.dart';
 import '../filters/filters_support.dart';

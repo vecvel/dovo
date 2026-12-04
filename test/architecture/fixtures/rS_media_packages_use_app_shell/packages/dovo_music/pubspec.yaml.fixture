@@ -1,0 +1,6 @@
+name: dovo_music
+dependencies:
+  flutter:
+    sdk: flutter
+  dovo_features:
+    path: ../dovo_features
