@@ -491,6 +491,30 @@ void main() {
       expect(rig.started, hasLength(1));
     });
 
+    test('fonts the project uses download first; one that cannot fails the export, nothing drawn in Figtree', () async {
+      final asked = <Object>[];
+      var missing = <String>{'lora'};
+      final rig = ExportRig(ensureFonts: (project) async {
+        asked.add(project);
+        return missing;
+      });
+      final c = await readyNoNotice(rig);
+      await c.start();
+      expect(asked, hasLength(1), reason: 'the fonts are checked before the sprites');
+      expect((c.state as ExportUiFailed).failure, const ExportFailed(ExportFailureKind.fontsUnavailable));
+      expect(editorFailureMessage(const ExportFailed(ExportFailureKind.fontsUnavailable)).title, "Some fonts in this project aren't downloaded");
+      expect(rig.sprites.runs, isEmpty, reason: 'no text was rasterized');
+      expect(rig.started, isEmpty);
+
+      // Once the font is on the device the export runs.
+      missing = {};
+      c.backToSetup();
+      await c.start();
+      await _until<ExportUiRunning>(rig, c);
+      expect(asked, hasLength(2));
+      expect(rig.sprites.runs, hasLength(1));
+    });
+
     test('a preflight refusal is an encoder size failure with the lower-resolution fallback', () async {
       final rig = ExportRig(caps: rigCaps.copyWith(maxExportSize: const Size(3840, 2160)));
       rig.exporter.preflightResult = const ExportPreflight(ok: false, maxHeightForPlan: 1080);

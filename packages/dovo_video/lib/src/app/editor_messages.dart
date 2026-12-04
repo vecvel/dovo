@@ -279,6 +279,11 @@ abstract final class EditorMessages {
             detail: 'Allow access in Settings, or choose a different place.',
             action: EditorMessageAction.openSettings,
           ),
+        ExportFailureKind.fontsUnavailable => const EditorMessage(
+            "Some fonts in this project aren't downloaded",
+            detail: 'Connect to the internet and export again.',
+            action: EditorMessageAction.tryAgain,
+          ),
         ExportFailureKind.unknown => const EditorMessage(
             "The export didn't finish",
             detail: 'Try again. If it keeps failing, lower the resolution.',

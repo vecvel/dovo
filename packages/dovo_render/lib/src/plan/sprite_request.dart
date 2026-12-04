@@ -145,9 +145,9 @@ final class SpriteManifest {
   SpriteFile? operator [](String key) => files[key];
 }
 
-/// Version of the bundled content fonts; part of every sprite key (bump when fonts change).
-/// 2 since 1.2.0: the bundled fallback chain (AIS-22) changes how cues render (AI_STUDIO_PLAN §3.4).
-const int contentFontsVersion = 2;
+/// Version of the content fonts; part of every sprite key (bump when fonts change).
+/// 3 since the fonts download on demand: text falls back to the system fonts, not a bundled chain.
+const int contentFontsVersion = 3;
 
 /// Default `capabilities.maxTextureSize` when the caller has none (a common low-end GLES limit).
 const int defaultMaxTextureSize = 4096;

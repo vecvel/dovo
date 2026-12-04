@@ -44,7 +44,7 @@ const String _figtree = 'packages/dovo_render/Figtree';
 const String _playfair = 'packages/dovo_render/Playfair Display';
 
 /// The catalog of these tests: Figtree and Playfair Display "bundled".
-final FontCatalog _catalog = FontCatalog(bundled: {'figtree', 'playfair'});
+final FontCatalog _catalog = FontCatalog(ready: {'figtree', 'playfair'});
 
 bool _loaded = false;
 

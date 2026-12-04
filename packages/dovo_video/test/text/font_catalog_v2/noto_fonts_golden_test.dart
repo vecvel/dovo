@@ -1,21 +1,19 @@
 // OWNER: AIS-22
 //
-// The bundled Noto families render (AI_STUDIO_PLAN AIS-22, D-56, D-60):
+// The Noto families render (AI_STUDIO_PLAN AIS-22, D-56, D-60; downloaded on demand):
 //
-// * each family loads, Regular and Bold, and draws real glyphs of its script (not the test font),
-//   Bold visibly heavier; the golden shows every family in both weights;
-// * Arabic and Devanagari text in a Figtree cue draws with the bundled Noto through the catalog's
-//   fallback chain (glyph family check: the same advance and ink as the text laid out directly in
-//   the Noto family, and not what the engine draws without the chain), in the preview overlay and
-//   in the export sprite alike.
+// * each family registers, Regular and Bold, and draws real glyphs of its script (not the test
+//   font), Bold visibly heavier; the golden shows every family in both weights;
+// * Arabic and Devanagari cues set in their Noto family draw with it once it is downloaded (glyph
+//   family check: the same advances as the text laid out directly in the Noto family), and in
+//   Figtree before; the preview overlay and the export sprite agree.
 //
-// flutter_tester has no bundled fonts loaded, so the test registers the package's files from disk
-// under the package-qualified family names FontCatalog resolves.
+// The test registers the families the way the app registers a downloaded family, from the
+// byte-identical test copies (support/content_fonts.dart).
 //
 // Regenerate (after reviewing the change) with:
 //   flutter test --update-goldens test/text/font_catalog_v2/noto_fonts_golden_test.dart
 
-import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -26,11 +24,12 @@ import 'package:dovo_video/src/editor/preview/text_overlay_painter.dart';
 import 'package:dovo_video/src/editor/text/font_catalog.dart';
 import 'package:dovo_video/core/eval.dart' show cueLayoutSpecOf;
 import 'package:dovo_video/core/model.dart';
-import 'package:dovo_video/core/ops.dart' show SetSubtitlePosition;
+import 'package:dovo_video/core/ops.dart' show SetSubtitlePosition, SetSubtitleStyle;
 import 'package:dovo_video/core/testing.dart' show MemoryStoreFs;
 import 'package:dovo_render/dovo_render.dart';
 
 import '../../flows/export/export_rig.dart' show rigCaps, rigRoots;
+import '../../support/content_fonts.dart';
 import '../../preview/rich_overlay/rich_overlay_support.dart'
     show cueProject, expectWithin1px, exportLikeCueRgba, inkBounds, overlayImage, rgbaOf, us;
 
@@ -68,31 +67,6 @@ const Map<String, String> samples = {
   'noto-sans-sinhala': 'ආයුබෝවන් ලෝකය',
   'noto-sans-thai': 'สวัสดีชาวโลก',
 };
-
-Directory get _fontsPackage => Directory('${Directory.current.path}/../dovo_render');
-
-bool _loaded = false;
-
-/// Registers content Figtree, Inter and every Noto family from the package's files.
-Future<void> loadBundledFonts() async {
-  if (_loaded) return;
-  Future<void> load(String path, String family) async {
-    final f = File('${_fontsPackage.path}/$path');
-    expect(f.existsSync(), isTrue, reason: path);
-    await ui.loadFontFromList(f.readAsBytesSync(), fontFamily: family);
-  }
-
-  final figtree = FontCatalog.instance.byId('figtree')!.packagedFamily;
-  await load('fonts/figtree/Figtree-Regular.ttf', figtree);
-  await load('fonts/figtree/Figtree-Bold.ttf', figtree);
-  await load('fonts/inter/Inter-VF.ttf', FontCatalog.instance.byId('inter')!.packagedFamily);
-  for (final f in notoFontFamilies) {
-    final base = f.family.replaceAll(' ', '');
-    await load('noto/${f.dir}/$base-Regular.ttf', f.packagedFamily);
-    await load('noto/${f.dir}/$base-Bold.ttf', f.packagedFamily);
-  }
-  _loaded = true;
-}
 
 ui.Paragraph paragraph(String text, String family, {FontWeight weight = FontWeight.w400, List<String>? fallback}) {
   final b = ui.ParagraphBuilder(ui.ParagraphStyle())
@@ -145,7 +119,7 @@ void main() {
 
   testWidgets('each Noto family loads and draws real glyphs, Regular and Bold (golden)', (tester) async {
     await tester.runAsync(() async {
-      await loadBundledFonts();
+      await loadAllContentFonts();
       for (final f in notoFontFamilies) {
         final text = samples[f.id]!;
         final regular = paragraph(text, f.packagedFamily);
@@ -202,33 +176,33 @@ void main() {
     await expectLater(find.byKey(const ValueKey<String>('golden')), matchesGoldenFile('goldens/noto_fonts.png'));
   });
 
-  group('Arabic and Devanagari in a Figtree cue draw with the bundled Noto (glyph family check)', () {
+  group('Arabic and Devanagari cues in their Noto family (glyph family check)', () {
     for (final (script, text, notoId) in [
       ('Arabic', 'مرحبا بالعالم', 'noto-sans-arabic'),
       ('Devanagari', 'नमस्ते दुनिया', 'noto-sans-devanagari'),
     ]) {
       test(script, () async {
-        await loadBundledFonts();
-        final catalog = FontCatalog.instance;
-        final withChain = catalog.textLayoutEngine();
-        final withoutChain = TextLayoutEngine(fontResolver: catalog.resolve);
-        final notoDirect = TextLayoutEngine(fontResolver: (_) => catalog.resolve(notoId));
+        await loadAllContentFonts();
+        final ready = allContentFontsReady;
+        final notoDirect = TextLayoutEngine(fontResolver: (_) => ready.resolve(notoId));
 
         // Custom Y places the block by its centre in both paths (bottom anchoring: see AIS-16).
-        final (project, ids) = cueProject(text, extra: (ids) => [SetSubtitlePosition(ids.track, const CustomSubtitlePosition(0.6))]);
+        final (project, ids) = cueProject(text, extra: (ids) => [
+              SetSubtitleStyle(ids.track, SubtitleStyle(fontFamily: notoId)),
+              SetSubtitlePosition(ids.track, const CustomSubtitlePosition(0.6)),
+            ]);
         final loc = project.index.locate(ids.cue)!;
         final data = loc.track.subtitle!;
-        expect(data.style.fontFamily, 'figtree', reason: 'a Figtree cue');
+        expect(data.style.fontFamily, notoId);
         final c = project.settings.canvas;
         final spec = cueLayoutSpecOf(loc.item as SubtitleCue, data, c);
 
-        // Every non-space cluster has the advance it has in the Noto family itself (the space
-        // stays Figtree's, which the primary family has).
-        final chained = withChain.layoutSpec(spec);
+        // Every non-space cluster has the advance it has in the Noto family itself.
+        final downloaded = ready.textLayoutEngine().layoutSpec(spec);
         final direct = notoDirect.layoutSpec(spec);
-        final without = withoutChain.layoutSpec(spec);
+        final notYet = FontCatalog.instance.textLayoutEngine().layoutSpec(spec);
         final clusters = [
-          for (final g in chained.glyphs)
+          for (final g in downloaded.glyphs)
             if (text.substring(g.start, g.end).trim().isNotEmpty) g,
         ];
         expect(clusters.length, greaterThan(3));
@@ -236,20 +210,20 @@ void main() {
           final d = direct.glyphs.singleWhere((x) => x.start == g.start);
           expect(g.bounds!.width, closeTo(d.bounds!.width, 0.5), reason: '$script cluster ${g.index} drawn by $notoId');
         }
-        // Without the chain the tester's fallback draws something else.
+        expect(FontCatalog.instance.resolve(notoId), FontCatalog.instance.fallback.packagedFamily, reason: 'Figtree until downloaded');
         final differs = [
           for (final g in clusters)
-            if ((without.glyphs.singleWhere((x) => x.start == g.start).bounds?.width ?? 0) != g.bounds!.width) g,
+            if ((notYet.glyphs.singleWhere((x) => x.start == g.start).bounds?.width ?? 0) != g.bounds!.width) g,
         ];
-        expect(differs, isNotEmpty, reason: 'without the chain $script is not drawn by the bundled Noto');
+        expect(differs, isNotEmpty, reason: 'before the download $script is not drawn by $notoId');
 
-        final image = await overlayImage(TextOverlayScene(withChain), project, 1 * us);
+        final image = await overlayImage(TextOverlayScene(ready.textLayoutEngine()), project, 1 * us);
         final overlay = await rgbaOf(image);
         image.dispose();
         expect(inkBounds(overlay, c.widthPx, c.heightPx), isNotNull);
 
-        // The export sprite uses the same chain and matches the preview overlay within 1 px.
-        final env = ExportEnvironment.local(rigRoots, fs: MemoryStoreFs());
+        // The export sprite resolves through the same catalog and matches the preview within 1 px.
+        final env = ExportEnvironment.local(rigRoots, fs: MemoryStoreFs(), fontResolver: ready.resolve);
         final rasterizer = (env.spriteRunner(rigCaps) as PrepassSpriteRunner).prepass.rasterizer;
         final exported = await exportLikeCueRgba(rasterizer, project, ids.cue, 1 * us);
         expectWithin1px(exported, overlay, c.widthPx, c.heightPx, reason: 'export == preview');

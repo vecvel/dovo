@@ -17,4 +17,13 @@ fonts are missing; see `test/render_prep/rich/support.dart`. Their goldens are t
 goldens.
 
 Figtree comes from `packages/dovo_ui_kit/fonts` and Playfair Display (a per-run family) from
-`packages/dovo_render/fonts/playfairdisplay`, both OFL and already in the repository.
+`catalog/fonts/playfairdisplay`, both OFL.
+
+## `catalog/`
+
+Byte-identical copies of the content fonts the app downloads on demand (`lib/src/fonts/
+content_fonts.dart`): `catalog/fonts/<dir>/` for the curated families and `catalog/noto/<dir>/` for
+the Noto script families. They are test files only, never app assets: the catalog test checks each
+catalog entry's size and SHA-256 against them, and the editor tests register them the way the app
+registers a downloaded family. Their OFL texts are the app's licence assets,
+`packages/dovo_render/fonts/<dir>/OFL.txt` and `packages/dovo_render/noto/OFL.txt`.

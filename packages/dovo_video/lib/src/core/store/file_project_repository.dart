@@ -75,12 +75,18 @@ import 'dnproj_format.dart';
 import 'font_library_store.dart' show isImportedFontId;
 import 'writer_isolate.dart';
 
-/// The imported-font ids (D-61) [project] uses: track styles, karaoke highlights, cue overrides,
-/// cue spans and text items. Bundled font ids are not included.
-Set<String> importedFontIdsOf(EditProject project) {
+/// The imported-font ids (D-61) [project] uses ([fontIdsOf] without the catalog ids).
+Set<String> importedFontIdsOf(EditProject project) => {
+      for (final id in fontIdsOf(project))
+        if (isImportedFontId(id)) id,
+    };
+
+/// Every font id [project] uses: track styles, karaoke highlights, cue overrides, cue spans and
+/// text items (catalog ids and imported ids alike).
+Set<String> fontIdsOf(EditProject project) {
   final out = <String>{};
   void add(String? id) {
-    if (id != null && isImportedFontId(id)) out.add(id);
+    if (id != null && id.isNotEmpty) out.add(id);
   }
 
   for (final t in project.tracks) {

@@ -442,22 +442,23 @@ void main() {
     }
   });
 
-  testWidgets('licences: every bundled Noto script font is listed with its OFL text, in every build', (tester) async {
+  testWidgets('licences: every Noto script font is listed with its OFL text, in every build, downloaded or not', (tester) async {
     registerAppLicenses();
     registerAppLicenses();
     final entries = (await tester.runAsync(() => LicenseRegistry.licenses.toList()))!;
-    final bundled = notoFontFamilies.where((f) => f.isBundled).toList();
-    expect(bundled, hasLength(13), reason: 'AIS-22 bundles the 13 Noto families of D-60');
-    for (final f in bundled) {
+    expect(notoFontFamilies, hasLength(13), reason: 'the 13 Noto families of D-60, downloaded on demand');
+    expect(notoFontFamilies.where((f) => f.isBundled), isEmpty);
+    for (final f in notoFontFamilies) {
       final name = subtitleFontLicenseName(f.family);
       final matching = entries.where((e) => e.packages.contains(name)).toList();
       expect(matching, hasLength(1), reason: name);
       final text = matching.single.paragraphs.map((p) => p.text).join('\n');
       expect(text, contains('SIL Open Font License'), reason: name);
-      expect(File('packages/dovo_render/noto/${f.dir}/OFL.txt').existsSync(), isTrue, reason: f.dir);
+      expect(f.licenseAsset, 'packages/dovo_render/noto/OFL.txt', reason: 'one shared text');
     }
-    // The curated content fonts stay listed as before.
-    for (final f in contentFontFamilies.where((f) => f.isBundled)) {
+    expect(File('packages/dovo_render/noto/OFL.txt').existsSync(), isTrue);
+    // The curated content fonts stay listed, downloaded or not.
+    for (final f in contentFontFamilies) {
       expect(entries.where((e) => e.packages.contains('${f.family} (video editor content font)')), hasLength(1), reason: f.family);
     }
   });

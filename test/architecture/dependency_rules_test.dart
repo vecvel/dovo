@@ -580,7 +580,7 @@ final dependencyRules = <DependencyRule>[
   DependencyRule(
     'B',
     'dovo_data',
-    'dovo_data depends only on what its folders may use; its domain, sqlite, history and files folders stay pure Dart (no Flutter, no other folder)',
+    'dovo_data depends only on what its folders may use; its domain, sqlite, history, files and download folders stay pure Dart (no Flutter, no other folder)',
     (repo, pkg, report) {
       const allowed = {'flutter', 'crypto', 'meta', 'path', 'path_provider', 'shared_preferences'};
       for (final dep in {...pkg.pubspec.dependencies, ...pkg.pubspec.overrides}) {
@@ -596,6 +596,7 @@ final dependencyRules = <DependencyRule>[
         ('dovo_sqlite', <String>{}),
         ('dovo_history', {'meta'}),
         ('dovo_files', {'meta', 'path'}),
+        ('dovo_download', {'meta', 'crypto'}),
       ]) {
         final view = repo.package(folder);
         if (view == null) continue;
@@ -1860,6 +1861,8 @@ const mergedPackages = <String, Map<String, MergedArea>>{
     'history': MergedArea('dovo_history'),
     // Generic file helpers of every media package (pure Dart with dart:io).
     'files': MergedArea('dovo_files'),
+    // Resumable, verified downloads of pinned files (pure Dart with dart:io).
+    'download': MergedArea('dovo_download'),
   },
   // The video editor with its pure-Dart core folder (lib/src/core/, barrels in lib/core/), checked
   // as the former core package by rule 2.

@@ -15,7 +15,8 @@
 // * [libraryFontCatalog] is what `fontCatalogProvider` returns: the bundled catalog plus the
 //   imported fonts that are registered, so the preview overlay, the handles, the picker and export
 //   sprites resolve an imported id to its family once it is loaded, and to Figtree before that or
-//   when the font is missing (D-61).
+//   when the font is missing (D-61). The catalog fonts that are ready (shipped, or downloaded,
+//   ContentFontStore) resolve to themselves the same way.
 // * [projectFontsProvider] lists the imported fonts the open project uses (the same walk as
 //   `refs.json`), asks the loader for them when the editor opens, and reports the missing ones
 //   (not in the library, or failed to load) for the missing-font banner.
@@ -34,12 +35,14 @@ import 'package:dovo_data/files.dart';
 import 'package:dovo_video/core/formats.dart' show FontScript;
 import 'package:dovo_video/core/model.dart' show EditProject;
 import 'package:dovo_video/core/store.dart';
+import 'package:dovo_render/fonts.dart' show bundledContentFontIds;
 import 'package:dovo_render/plan.dart';
 
 import '../../app/editor_availability.dart' show EditorFlags;
 import '../../app/editor_bootstrap.dart' show editorRuntimeProvider;
 import '../../app/editor_prefs.dart';
 import '../../app/editor_providers.dart';
+import 'content_font_store.dart' show contentFontReadyIdsProvider;
 import 'font_catalog.dart';
 import 'font_loader.dart';
 
@@ -500,10 +503,13 @@ final fontLibraryControllerProvider = NotifierProvider<FontLibraryController, Fo
   name: 'fontLibraryControllerProvider',
 );
 
-/// What `fontCatalogProvider` returns: the bundled catalog plus the registered imported fonts.
+/// What `fontCatalogProvider` returns: the catalog with the families ready on this device
+/// (`contentFontReadyIdsProvider`) plus the registered imported fonts.
 FontCatalog libraryFontCatalog(Ref ref) {
+  final ready = ref.watch(contentFontReadyIdsProvider);
   final loaded = ref.watch(fontLibraryControllerProvider.select((s) => s.loadedFonts));
-  return loaded.isEmpty ? FontCatalog.instance : FontCatalog.instance.withImported(loaded);
+  final catalog = setEquals(ready, bundledContentFontIds) ? FontCatalog.instance : FontCatalog(ready: ready);
+  return loaded.isEmpty ? catalog : catalog.withImported(loaded);
 }
 
 /// Favourites and recent fonts of the editor preferences, or null when they are not wired.
