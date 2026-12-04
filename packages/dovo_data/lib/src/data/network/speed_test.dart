@@ -178,7 +178,7 @@ class SpeedTestConfig {
     this.maxDownloadBytes = 100 * _mb,
     this.maxUploadBytes = 40 * _mb,
     this.initialRequestBytes = 256 * 1024,
-    this.maxDownloadRequestBytes = 25 * _mb,
+    this.downloadRequestSizes = const [250 * _kb, 1 * _mb, 2500 * _kb, 5 * _mb, 10 * _mb, 25 * _mb],
     this.maxUploadRequestBytes = 8 * _mb,
     this.warmUp = const Duration(seconds: 1),
     this.sampleInterval = const Duration(milliseconds: 250),
@@ -188,6 +188,7 @@ class SpeedTestConfig {
 
   /// Decimal, as mobile data plans count it.
   static const int _mb = 1000 * 1000;
+  static const int _kb = 1000;
 
   /// Sequential probes after one warm-up request that pays for DNS, TCP and TLS.
   final int latencySamples;
@@ -202,10 +203,14 @@ class SpeedTestConfig {
   final int maxDownloadBytes;
   final int maxUploadBytes;
 
-  /// Requests start this small and double while they finish quickly, up to the per-request maxima.
+  /// Uploads start this small and double while they finish quickly, up to [maxUploadRequestBytes].
   final int initialRequestBytes;
-  final int maxDownloadRequestBytes;
   final int maxUploadRequestBytes;
+
+  /// Download request sizes, smallest first: a download starts on the first and moves one step up
+  /// while requests finish quickly. Only sizes the speed-test server accepts: it answers 403 to
+  /// some sizes in between (about 11–20 MB, 2026-12-04), so downloads never double into them.
+  final List<int> downloadRequestSizes;
 
   /// Throughput while TCP ramps up is left out of the result.
   final Duration warmUp;

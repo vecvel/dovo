@@ -160,7 +160,10 @@ class CloudflareSpeedProvider implements SpeedTestProvider {
     final phase = upload ? SpeedTestPhase.upload : SpeedTestPhase.download;
     final duration = upload ? config.uploadDuration : config.downloadDuration;
     final cap = upload ? config.maxUploadBytes : config.maxDownloadBytes;
-    final maxRequest = upload ? config.maxUploadRequestBytes : config.maxDownloadRequestBytes;
+    final ladder = config.downloadRequestSizes;
+    // The largest step every connection may use; lowered for all of them when the server refuses
+    // a size.
+    var top = ladder.length - 1;
     final phaseClock = Stopwatch()..start();
     final samples = <_Sample>[(micros: 0, bytes: 0)];
     var transferred = 0;
@@ -203,8 +206,20 @@ class CloudflareSpeedProvider implements SpeedTestProvider {
 
     Future<void> loop() async {
       var size = config.initialRequestBytes;
+      var step = 0;
       while (!stopped) {
-        final bytes = math.min(size, cap - reserved);
+        final room = cap - reserved;
+        final int bytes;
+        if (upload) {
+          bytes = math.min(size, room);
+        } else {
+          // The largest allowed size that fits what's left of the cap, never one in between.
+          var i = math.min(step, top);
+          while (i >= 0 && ladder[i] > room) {
+            i--;
+          }
+          bytes = i < 0 ? 0 : ladder[i];
+        }
         if (bytes <= 0) return;
         reserved += bytes;
         final watch = Stopwatch()..start();
@@ -216,6 +231,15 @@ class CloudflareSpeedProvider implements SpeedTestProvider {
           }
         } catch (error) {
           if (stopped || cancel.isCancelled) return;
+          // A refused size once data is moving: the server limits that size, not this client, so
+          // every connection stays below it instead of the whole provider failing.
+          final refusedStep = upload ? -1 : ladder.indexOf(bytes);
+          if (error is _StatusError && error.status == HttpStatus.forbidden && transferred > 0 && refusedStep > 0) {
+            reserved -= bytes;
+            top = math.min(top, refusedStep - 1);
+            step = top;
+            continue;
+          }
           // A dropped connection mid-test is retried; a test that can't get going fails.
           failures++;
           if (transferred == 0 || failures >= 3 || error is _StatusError) {
@@ -225,7 +249,10 @@ class CloudflareSpeedProvider implements SpeedTestProvider {
           continue;
         }
         // Bigger requests keep the pipe full once the link has shown it is fast.
-        if (watch.elapsed < const Duration(milliseconds: 1500)) size = math.min(size * 2, maxRequest);
+        if (watch.elapsed < const Duration(milliseconds: 1500)) {
+          size = math.min(size * 2, config.maxUploadRequestBytes);
+          step = math.min(step + 1, top);
+        }
       }
     }
 
