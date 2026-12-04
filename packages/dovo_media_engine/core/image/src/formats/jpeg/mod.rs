@@ -1,13 +1,14 @@
 //! JPEG: reading ([`read`], [`read_bands`], [`info`]) and writing ([`write`]).
 //!
-//! Baseline, extended (8- and 12-bit) and progressive Huffman-coded files, every whole-number
-//! chroma subsampling, restart markers, gray, Y'CbCr, RGB, CMYK and YCCK. Pictures come out
+//! Baseline, extended (8- and 12-bit) and progressive files, Huffman or arithmetic coded, every
+//! whole-number chroma subsampling, restart markers, gray, Y'CbCr, RGB, CMYK and YCCK. Pictures come out
 //! exactly as the reference decoder's default path gives them: accurate integer inverse DCT,
 //! interpolated ("fancy") chroma upsampling, its colour conversion; gray as Gray, colour as RGB,
 //! four components as CMYK (inverted when [`Info::cmyk_inverted`] says so, as Adobe software
 //! writes them), 12-bit files as 12-bit samples. The EXIF orientation is reported in the
 //! metadata, never applied.
 
+mod arith;
 pub(crate) mod colour;
 mod decode;
 #[cfg(test)]
@@ -57,6 +58,8 @@ pub struct Info {
     /// Bits per sample: 8 or 12.
     pub precision: u8,
     pub coding: Coding,
+    /// Arithmetic coding (rather than Huffman).
+    pub arithmetic: bool,
     pub colour: ColourModel,
     /// Horizontal and vertical sampling factors of each component.
     pub sampling: Vec<(u8, u8)>,
@@ -86,7 +89,7 @@ fn info_of(p: &Parser) -> Result<Info, Error> {
         Convert::YcckToCmyk => (ColourModel::Ycck, Layout::Cmyk),
     };
     let coding = match frame.marker {
-        0xC2 => Coding::Progressive,
+        0xC2 | 0xCA => Coding::Progressive,
         0xC0 => Coding::Baseline,
         _ => Coding::Extended,
     };
@@ -99,6 +102,7 @@ fn info_of(p: &Parser) -> Result<Info, Error> {
         height: frame.height as u32,
         precision: frame.precision,
         coding,
+        arithmetic: frame.arithmetic(),
         colour,
         sampling: frame.comps.iter().map(|c| (c.h as u8, c.v as u8)).collect(),
         cmyk_inverted: layout == Layout::Cmyk && p.adobe.is_some(),

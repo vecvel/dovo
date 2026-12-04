@@ -13,6 +13,7 @@
 
 use dovo_base::pixels::{Limits, PictureError};
 
+use super::arith::{Arith, ArithComp};
 use super::colour::{Convert, Upsample, YccTables, convert_row, upsample_row};
 use super::huffman::{Bits, Table};
 use super::idct::{Multipliers, RangeLimit, Sample, idct_block};
@@ -75,7 +76,10 @@ struct ScanComp {
 
 /// One scan being decoded.
 struct ScanDecoder<'a> {
+    /// The scan's data: Huffman codes, or the bytes the arithmetic decoder takes.
     bits: Bits<'a>,
+    /// The arithmetic decoder, for arithmetic-coded files.
+    arith: Option<Box<Arith>>,
     comps: Vec<ScanComp>,
     mode: Mode,
     ss: usize,
@@ -120,11 +124,15 @@ impl<'a> ScanDecoder<'a> {
             };
             Table::new(&spec.counts, &spec.values, !ac).ok_or(Error::Invalid("Huffman table"))
         };
+        let arithmetic = frame.arithmetic();
         let mut comps = Vec::with_capacity(scan.comps.len());
         for sc in &scan.comps {
             let c = &frame.comps[sc.index];
-            let dc = matches!(mode, Mode::Sequential | Mode::DcFirst).then(|| table(false, sc.td)).transpose()?;
-            let ac = matches!(mode, Mode::Sequential | Mode::AcFirst | Mode::AcRefine).then(|| table(true, sc.ta)).transpose()?;
+            let (mut dc, mut ac) = (None, None);
+            if !arithmetic {
+                dc = matches!(mode, Mode::Sequential | Mode::DcFirst).then(|| table(false, sc.td)).transpose()?;
+                ac = matches!(mode, Mode::Sequential | Mode::AcFirst | Mode::AcRefine).then(|| table(true, sc.ta)).transpose()?;
+            }
             comps.push(ScanComp { index: sc.index, h: c.h, v: c.v, dc, ac });
         }
         for sc in &scan.comps {
@@ -134,8 +142,11 @@ impl<'a> ScanDecoder<'a> {
             }
         }
         let interval = p.restart_interval as usize;
+        let mut bits = Bits::new(p.data, scan.data);
+        let arith = arithmetic.then(|| Box::new(Arith::new(&mut bits, p.conditioning, scan.comps.iter().map(|c| ArithComp::new(c.td, c.ta)).collect())));
         Ok(ScanDecoder {
-            bits: Bits::new(p.data, scan.data),
+            bits,
+            arith,
             comps,
             mode,
             ss: scan.ss as usize,
@@ -184,8 +195,19 @@ impl<'a> ScanDecoder<'a> {
 
     #[inline(always)]
     fn note_good(&mut self, row: usize) {
-        if !self.bits.ran_out() {
+        // The arithmetic decoder never runs short of data (it reads zeros at a marker).
+        if self.arith.is_some() || !self.bits.ran_out() {
             self.last_good = row;
+        }
+    }
+
+    /// Whether the data ran out (Huffman) or the arithmetic decoder stopped for the rest of the
+    /// restart interval.
+    #[inline(always)]
+    fn ran_out(&self) -> bool {
+        match &self.arith {
+            None => self.bits.ran_out(),
+            Some(a) => a.skipping,
         }
     }
 
@@ -195,6 +217,10 @@ impl<'a> ScanDecoder<'a> {
         if self.interval > 0 {
             if self.to_go == 0 {
                 self.bits.restart(self.next_rst);
+                if let Some(a) = &mut self.arith {
+                    let dc = matches!(self.mode, Mode::Sequential | Mode::DcFirst);
+                    a.restart(&mut self.bits, dc, self.ss > 0 || self.mode == Mode::Sequential);
+                }
                 self.next_rst = (self.next_rst + 1) & 7;
                 self.pred = [0; 4];
                 self.eobrun = 0;
@@ -202,11 +228,14 @@ impl<'a> ScanDecoder<'a> {
             }
             self.to_go -= 1;
         }
-        !self.bits.ran_out()
+        !self.ran_out()
     }
 
     #[inline(always)]
     fn block(&mut self, i: usize, blk: &mut [i16; 64]) {
+        if let Some(a) = &mut self.arith {
+            return arith_block(a, &mut self.bits, self.mode, i, self.ss, self.se, self.al, &mut self.pred[i], blk);
+        }
         let comp = &self.comps[i];
         let b = &mut self.bits;
         match self.mode {
@@ -233,6 +262,17 @@ impl<'a> ScanDecoder<'a> {
 
     /// What was wrong with the scan's data, if anything.
     fn damage(&self, data_len: usize) -> Option<Error> {
+        if let Some(a) = &self.arith {
+            // The arithmetic decoder reads zeros at the closing marker as a matter of course; only
+            // the end of the file, a code past a block or a restart out of turn is damage.
+            return if self.bits.pos >= data_len {
+                Some(Error::Truncated)
+            } else if a.damaged || self.bits.bad {
+                Some(Error::Invalid("damaged scan data"))
+            } else {
+                None
+            };
+        }
         if self.bits.ran_out() {
             Some(if self.bits.pos >= data_len { Error::Truncated } else { Error::Invalid("scan data ends early") })
         } else if self.bits.bad {
@@ -240,6 +280,28 @@ impl<'a> ScanDecoder<'a> {
         } else {
             None
         }
+    }
+}
+
+/// One block of an arithmetic-coded scan.
+#[allow(clippy::too_many_arguments)]
+#[inline(always)]
+fn arith_block(a: &mut Arith, bits: &mut Bits, mode: Mode, i: usize, ss: usize, se: usize, al: u32, pred: &mut i32, blk: &mut [i16; 64]) {
+    if a.skipping {
+        return;
+    }
+    match mode {
+        Mode::Sequential | Mode::DcFirst => {
+            let Some(diff) = a.dc_diff(bits, i) else { return };
+            *pred = pred.wrapping_add(diff);
+            blk[0] = pred.wrapping_shl(al) as i16;
+            if mode == Mode::Sequential && !a.skipping {
+                a.ac_first(bits, i, 1, 63, 0, blk);
+            }
+        }
+        Mode::DcRefine => a.dc_refine(bits, al, blk),
+        Mode::AcFirst => a.ac_first(bits, i, ss, se, al, blk),
+        Mode::AcRefine => a.ac_refine(bits, i, ss, se, al, blk),
     }
 }
 
