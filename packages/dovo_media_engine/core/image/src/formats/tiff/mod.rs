@@ -2,8 +2,9 @@
 //!
 //! Read: TIFF 6.0 and BigTIFF, either byte order, every page (directory) of the main chain;
 //! strips or tiles, planes contiguous or separate; no compression, PackBits, LZW (both bit
-//! orders), Deflate (both tag values) and JPEG (with shared tables); the horizontal and the
-//! floating-point predictor; fill order either way; 1 to 32-bit integer samples (unsigned or
+//! orders), Deflate (both tag values), JPEG (with shared tables) and CCITT fax (RLE, word-aligned
+//! RLE, Group 3 one- and two-dimensional, Group 4); the horizontal and the floating-point
+//! predictor (with LZW and Deflate, as the other codecs ignore it); fill order either way; 1 to 32-bit integer samples (unsigned or
 //! signed) and 16, 32 and 64-bit floats; gray (either polarity), palette, RGB, CMYK and Y'CbCr
 //! (subsampled 1, 2 or 4 each way), with the first extra sample as alpha (associated or not).
 //! The ICC profile, XMP packet and descriptive tags (as an EXIF block) of each page come with it;
@@ -24,7 +25,7 @@ use dovo_base::pixels::{Alpha, Format, Layout, Limits, Picture, PictureRef};
 pub use self::write::{Compression, Options, write};
 
 use self::decode::Decoder;
-use crate::formats::{Band, Decoded, Error, Flow, check_size};
+use crate::formats::{Band, Decoded, Error, Flow, check_size, fax};
 use crate::metadata::{Metadata, Orientation, exif};
 
 /// Directories followed at most (a damaged chain can't make reading loop).
@@ -59,6 +60,7 @@ const JPEG_TABLES: u16 = 347;
 const YCC_COEFFICIENTS: u16 = 529;
 const YCC_SUBSAMPLING: u16 = 530;
 const REFERENCE_LEVELS: u16 = 532;
+const T4_OPTIONS: u16 = 292;
 const XMP: u16 = 700;
 const DATA_TYPE: u16 = 32996;
 const ICC: u16 = 34675;
@@ -73,9 +75,13 @@ const YCBCR: u16 = 6;
 
 // Compression schemes.
 const NONE: u16 = 1;
+const FAX_RLE: u16 = 2;
+const FAX_GROUP3: u16 = 3;
+const FAX_GROUP4: u16 = 4;
 const LZW: u16 = 5;
 const JPEG: u16 = 7;
 const DEFLATE: u16 = 8;
+const FAX_RLE_WORD: u16 = 32771;
 const PACKBITS: u16 = 32773;
 const DEFLATE_OLD: u16 = 32946;
 
@@ -250,6 +256,8 @@ struct Storage {
     lsb_first: bool,
     /// The JPEG tables shared by the chunks (an abbreviated stream).
     jpeg_tables: Option<(usize, usize)>,
+    /// How fax-compressed rows are coded.
+    fax: Option<fax::Coding>,
     mapping: Mapping,
 }
 
@@ -449,14 +457,21 @@ fn storage(d: &[u8], l: Order, dir: &Directory, p: &Page) -> Result<(Format, Sto
     let planar = int(PLANAR)?.unwrap_or(1) == 2 && p.samples > 1;
     let planes = if planar { p.samples } else { 1 };
     let compression = p.compression;
-    if !matches!(compression, NONE | LZW | JPEG | DEFLATE | PACKBITS | DEFLATE_OLD) {
-        return Err(Error::Unsupported(match compression {
-            2..=4 => "CCITT fax compression",
-            6 => "old-style JPEG compression",
-            _ => "compression",
-        }));
+    let fax = match compression {
+        FAX_RLE => Some(fax::Coding::Rle { word: false }),
+        FAX_RLE_WORD => Some(fax::Coding::Rle { word: true }),
+        FAX_GROUP3 => Some(fax::Coding::Group3 { two_d: int(T4_OPTIONS)?.unwrap_or(0) & 1 != 0 }),
+        FAX_GROUP4 => Some(fax::Coding::Group4),
+        NONE | LZW | JPEG | DEFLATE | PACKBITS | DEFLATE_OLD => None,
+        6 => return Err(Error::Unsupported("old-style JPEG compression")),
+        34676 | 34677 => return Err(Error::Unsupported("LogLuv compression")),
+        _ => return Err(Error::Unsupported("compression")),
+    };
+    if fax.is_some() && (p.bits != 1 || float || planes == 1 && p.samples != 1) {
+        return Err(Error::Invalid("fax compression of more than one bit a pixel"));
     }
-    let predictor = int(PREDICTOR)?.unwrap_or(1).min(u16::MAX as u64) as u16;
+    // Only the LZW and Deflate codecs take a predictor; others ignore the tag.
+    let predictor = if matches!(compression, LZW | DEFLATE | DEFLATE_OLD) { int(PREDICTOR)?.unwrap_or(1).min(u16::MAX as u64) as u16 } else { 1 };
     match (predictor, float) {
         (1, _) => {}
         (2, false) if matches!(p.bits, 8 | 16 | 32) => {}
@@ -612,6 +627,7 @@ fn storage(d: &[u8], l: Order, dir: &Directory, p: &Page) -> Result<(Format, Sto
         predictor,
         lsb_first: int(FILL_ORDER)?.unwrap_or(1) == 2,
         jpeg_tables,
+        fax,
         mapping,
     };
     Ok((format, storage))

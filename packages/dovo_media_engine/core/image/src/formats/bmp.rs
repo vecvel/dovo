@@ -15,7 +15,7 @@
 
 use dovo_base::pixels::{Alpha, Format, Layout, Limits, Picture, PictureRef};
 
-use crate::formats::{Band, Decoded, Error, Flow, check_size, jpeg, png};
+use crate::formats::{Band, Decoded, Error, Flow, check_size, fax, jpeg, png};
 use crate::metadata::{Keep, Metadata};
 
 /// How the pixels are stored.
@@ -30,7 +30,7 @@ pub enum Compression {
     AlphaBitfields,
     /// OS/2 2.x: runs of 24-bit pixels.
     Rle24,
-    /// OS/2 2.x: CCITT modified Huffman (not decoded).
+    /// OS/2 2.x: rows of CCITT modified Huffman code (fax Group 3, one-dimensional).
     Huffman1d,
     /// A whole JPEG file holds the picture.
     Jpeg,
@@ -504,7 +504,18 @@ impl<'a> Dib<'a> {
                 }
                 Ok(d)
             }
-            Compression::Huffman1d => Err(Error::Unsupported("BMP Huffman 1D compression")),
+            Compression::Huffman1d => {
+                // Decoded to packed rows in the file's order, then read as an uncompressed
+                // 1-bit picture.
+                let st = self.stride();
+                let mut rows = vec![0u8; st * h];
+                let coding = fax::Coding::Group3 { two_d: false };
+                let (_, damage) = fax::decode(self.pixels, false, coding, &mut fax::Carry::default(), w, h, st, &mut rows);
+                let plain = Dib { info: Info { compression: Compression::Rgb, ..self.info.clone() }, pixels: &rows, ..self.clone() };
+                let mut picture = Picture::new(w, h, self.info.format, data_limits)?;
+                plain.rows_into(&mut picture, 0, h);
+                Ok(Decoded { picture, metadata: self.info.metadata.clone(), damage })
+            }
             Compression::Rle8 | Compression::Rle4 | Compression::Rle24 => {
                 check_size(data_limits, w, h, Format::new(Layout::Rgba, 8))?;
                 let (pic, damage) = self.run_length(data_limits)?;

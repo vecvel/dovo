@@ -422,7 +422,8 @@ mod tests {
         for name in super::IMAGE_TARGETS {
             let Ok(dir) = std::fs::read_dir(seeds.join(name)) else { continue };
             for file in dir {
-                let data = std::fs::read(file.unwrap().path()).unwrap();
+                let path = file.unwrap().path();
+                let data = std::fs::read(&path).unwrap();
                 super::fuzz_image(name, &data);
                 let read = match *name {
                     "image_png" => super::png::read(&data, &limits),
@@ -433,7 +434,7 @@ mod tests {
                     "image_tiff" => super::tiff::read(&data, &limits),
                     _ => continue,
                 };
-                assert!(read.is_ok_and(|d| d.damage.is_none()), "{name} seed damaged");
+                assert!(read.as_ref().is_ok_and(|d| d.damage.is_none()), "{} damaged: {:?}", path.display(), read.map(|d| d.damage));
             }
         }
     }

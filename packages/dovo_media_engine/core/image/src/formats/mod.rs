@@ -12,6 +12,7 @@ use crate::metadata::Metadata;
 
 pub mod bmp;
 pub mod detect;
+mod fax;
 pub mod gif;
 pub mod ico;
 pub mod jpeg;

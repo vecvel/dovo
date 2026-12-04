@@ -111,6 +111,20 @@ fn s44_short_strips(ours: &Pam, reference: &Pam) -> bool {
     })
 }
 
+/// The reference loses its place in word-aligned CCITT rows (compression 32771) whenever a row
+/// ends with 8 or more bits in its bit buffer, so it can't read the files its own writer makes.
+/// True when our page equals the reference's reading of the same picture written with
+/// byte-aligned rows (the generated `-rle` twin), which it reads right.
+fn rlew_as_rle(env: &crate::conformance::Env, path: &std::path::Path, ours: &Pam) -> bool {
+    let twin = path.with_file_name(path.file_name().unwrap().to_str().unwrap().replace("-rlew", "-rle"));
+    let out = std::env::temp_dir().join(format!("dovo-tiff-rle-{}.pam", std::process::id()));
+    let ok = std::process::Command::new(env.oracles.join("tiff_tool")).arg("decode").arg(&twin).arg(&out).status().is_ok_and(|s| s.success());
+    let want = pams(&std::fs::read(&out).unwrap_or_default());
+    let _ = std::fs::remove_file(&out);
+    let _ = std::fs::remove_file(out.with_extension("pam.txt"));
+    ok && want.first() == Some(ours)
+}
+
 /// Whether each JPEG chunk of the page decodes here exactly as the reference JPEG library's
 /// plain-C build gives it (its SIMD build, which the TIFF reference uses, decodes some damaged
 /// data differently).
@@ -278,7 +292,9 @@ fn conformance_tiff() {
     let mut paths = crate::conformance::files(&env.suites.join("tiff-gen"), &["tif"]);
     paths.extend(crate::conformance::files(&env.suites.join("tiff-pics/libtiffpic"), &["tif"]));
     paths.extend(crate::conformance::files(&env.suites.join("tiff-pics/libtiffpic/depth"), &["tif"]));
-    let damaged = crate::conformance::files(&env.suites.join("tiff-damaged"), &["tif"]);
+    paths.extend(crate::conformance::files(&env.suites.join("tiff-fax"), &["tif"]));
+    let mut damaged = crate::conformance::files(&env.suites.join("tiff-damaged"), &["tif"]);
+    damaged.extend(crate::conformance::files(&env.suites.join("tiff-fax-damaged"), &["tif"]));
     let n_good = paths.len();
     paths.extend(damaged);
     let (mut pages_identical, mut files_identical, mut rejected, mut damaged_same) = (0, 0, 0, 0);
@@ -316,6 +332,11 @@ fn conformance_tiff() {
                 // The reference rejects the page (exit 1) or doesn't convert its kind (exit 3).
                 match (&decoded, code) {
                     (Err(Error::Unsupported(why)), 3) => unsupported.push(format!("{name}: {why}")),
+                    (Ok(d), 1)
+                        if page.compression == 32771 && i < n_good && d.damage.is_none() && rlew_as_rle(&env, path, &tiff_pam(&d.picture.view(), false)) =>
+                    {
+                        known.push(format!("{name}: the reference's word alignment (it rejects the file)"))
+                    }
                     (Ok(d), 1) if d.damage.is_some() => {}
                     (Err(_), 1) => {}
                     (Ok(d), _) if d.damage.is_none() && code == 1 && i >= n_good => {
@@ -340,6 +361,10 @@ fn conformance_tiff() {
                         known.push(format!("{name}: the reference's last block of each strip"));
                         continue;
                     }
+                    if got != want[n] && page.compression == 32771 && i < n_good && rlew_as_rle(&env, path, &got) && d.damage.is_none() {
+                        known.push(format!("{name}: the reference's word alignment"));
+                        continue;
+                    }
                     if got != want[n] && page.compression == 7 && jpeg_plain_c(&env, &data, page) {
                         known.push(format!("{name}: identical to the reference JPEG library's plain-C path"));
                         continue;
@@ -354,6 +379,9 @@ fn conformance_tiff() {
                         continue;
                     }
                     if d.damage.is_some() {
+                        if i < n_good {
+                            failures.push(format!("{name} page {n}: damage {:?} in a file the reference reads", d.damage));
+                        }
                         damaged_same += 1;
                         file_ok = false;
                     } else {

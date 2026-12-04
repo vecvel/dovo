@@ -6,7 +6,7 @@ use dovo_base::pixels::{Format, Limits, Picture, PictureRef};
 
 use super::{DEFLATE, DEFLATE_OLD, Info, JPEG, LZW, MIN_IS_BLACK, MIN_IS_WHITE, Mapping, NONE, Order, PACKBITS, Page, RGB, SEPARATED, Storage, YCBCR, lzw};
 use crate::formats::jpeg::{self, ColourModel};
-use crate::formats::{Error, Flow, check_size};
+use crate::formats::{Error, Flow, check_size, fax};
 
 /// The stored bytes of one chunk of `cw` by `ch` pixels (one plane when `planar`).
 pub(super) fn chunk_bytes(p: &Page, mapping: &Mapping, planar: bool, cw: u32, ch: u32) -> Option<u64> {
@@ -86,6 +86,23 @@ impl YccTables {
 /// The value of a stored integer sample on its own scale (signed ones offset to unsigned).
 /// Samples of 8, 16, 24, 32 and 64 bits are whole bytes in the file's byte order; others are
 /// packed most significant bit first.
+/// 1-bit gray as 8-bit: the 8 pixels of each byte, white 255 (inverted for MinIsWhite).
+const fn bilevel_table(invert: bool) -> [[u8; 8]; 256] {
+    let mut t = [[0u8; 8]; 256];
+    let mut i = 0;
+    while i < 256 {
+        let mut k = 0;
+        while k < 8 {
+            t[i][k] = if (i >> (7 - k) & 1 == 1) != invert { 255 } else { 0 };
+            k += 1;
+        }
+        i += 1;
+    }
+    t
+}
+
+static BILEVEL: [[[u8; 8]; 256]; 2] = [bilevel_table(false), bilevel_table(true)];
+
 fn unpack(row: &[u8], bits: u16, be: bool, n: usize, out: &mut [u64]) {
     let out = &mut out[..n];
     match bits {
@@ -309,6 +326,8 @@ struct Work {
     scratch: Vec<u8>,
     samples: Vec<u64>,
     damage: Option<Error>,
+    /// What a fax page's chunks carry from one to the next (such pages decode in order).
+    fax: fax::Carry,
 }
 
 /// Pages from this many pixels on are decoded on all cores, a strip or row of tiles each.
@@ -349,6 +368,7 @@ impl<'a> Decoder<'a> {
             scratch: Vec::new(),
             samples: Vec::new(),
             damage: None,
+            fax: fax::Carry::default(),
         })
     }
 
@@ -370,7 +390,8 @@ impl<'a> Decoder<'a> {
     pub fn run_into(self, picture: &mut Picture) -> Result<Option<Error>, Error> {
         let (w, h) = (self.page.width as usize, self.page.height as usize);
         let down = self.s.down as usize;
-        let threads = if w * h >= PARALLEL_PIXELS { dovo_base::threads::cores().min(down) } else { 1 };
+        let in_order = matches!(self.s.fax, Some(fax::Coding::Group3 { .. } | fax::Coding::Group4));
+        let threads = if w * h >= PARALLEL_PIXELS && !in_order { dovo_base::threads::cores().min(down) } else { 1 };
         if threads <= 1 {
             return self.run(&mut |y, rows| {
                 super::copy_rows(rows, picture, y);
@@ -421,7 +442,7 @@ impl<'a> Decoder<'a> {
     /// can't decode is zero.
     fn chunk_into(&self, w: &mut Work, index: usize, len: usize, rows: usize) {
         let out = &mut w.chunk[..len];
-        let (written, damage) = self.decompress(index, out, rows);
+        let (written, damage) = self.decompress(index, out, rows, &mut w.fax);
         if let Some(e) = damage {
             w.damage.get_or_insert(e);
         }
@@ -438,7 +459,7 @@ impl<'a> Decoder<'a> {
     }
 
     /// Decompresses chunk `index` into `out`; returns the bytes written and what was wrong.
-    fn decompress(&self, index: usize, out: &mut [u8], rows: usize) -> (usize, Option<Error>) {
+    fn decompress(&self, index: usize, out: &mut [u8], rows: usize, carry: &mut fax::Carry) -> (usize, Option<Error>) {
         let (Some(&off), Some(&count)) = (self.s.offsets.get(index), self.s.counts.get(index)) else {
             return (0, Some(Error::Invalid("missing chunk")));
         };
@@ -463,7 +484,13 @@ impl<'a> Decoder<'a> {
             LZW => lzw::decode(src, out),
             DEFLATE | DEFLATE_OLD => inflate(src, out),
             JPEG => self.jpeg(src, out, rows),
-            _ => (0, Some(Error::Unsupported("compression"))),
+            _ => match self.s.fax {
+                Some(coding) => {
+                    let (rows, damage) = fax::decode(src, start % 2 == 1, coding, carry, self.s.chunk_width as usize, rows, self.row_len, out);
+                    (rows * self.row_len, damage)
+                }
+                None => (0, Some(Error::Unsupported("compression"))),
+            },
         }
     }
 
@@ -579,8 +606,23 @@ impl<'a> Decoder<'a> {
                 let plain = !c.float && !c.signed && !*invert;
                 let n = cols * spp;
                 samples.resize(n, 0);
+                let bilevel = c.bits == 1 && spp == 1 && out_ch == 1 && c.narrow && !c.float && !c.signed;
                 for y in 0..rows {
                     let src = &chunk[y * self.row_len..];
+                    if bilevel {
+                        // A byte of 8 pixels at a time.
+                        let table = &BILEVEL[*invert as usize];
+                        let mut dst = band.plane_u8_mut(0).expect("8-bit");
+                        let (whole, rest) = dst.row_mut(y)[x0..x0 + cols].as_chunks_mut::<8>();
+                        let n = whole.len();
+                        for (o, &b) in whole.iter_mut().zip(src) {
+                            *o = table[b as usize];
+                        }
+                        if !rest.is_empty() {
+                            rest.copy_from_slice(&table[src[n] as usize][..rest.len()]);
+                        }
+                        continue;
+                    }
                     if plain && c.bits == 8 && c.narrow {
                         let mut dst = band.plane_u8_mut(0).expect("8-bit");
                         let row = &mut dst.row_mut(y)[x0 * out_ch..(x0 + cols) * out_ch];
