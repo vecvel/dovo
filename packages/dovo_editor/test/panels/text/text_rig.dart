@@ -23,6 +23,7 @@ import 'package:dovo_editor/src/editor/state/editor_state.dart';
 import 'package:dovo_editor/src/editor/state/playhead_controller.dart';
 import 'package:dovo_editor/src/editor/state/transport_controller.dart';
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_render/testing.dart';
 
 import '../../inspector/inspector_rig.dart' show RegionFrame, RigTicker;

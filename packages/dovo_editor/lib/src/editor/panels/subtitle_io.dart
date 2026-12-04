@@ -52,6 +52,7 @@ import 'package:dovo_editor_core/ops.dart'
 import 'package:dovo_editor_core/store.dart' show ImportPolicy;
 import 'package:dovo_render/dovo_render.dart'
     show FileHandoff, FileHandoffOutcome, MediaPickKind, MediaPickRequest, MediaPickSource, MediaPicker;
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../app/editor_availability.dart' show EditorFlags; // EXTENDED: S5-W
@@ -266,7 +267,7 @@ abstract final class SubtitleIo {
     final data = track.subtitle ?? const SubtitleTrackData();
     final cues = [for (final i in track.items) if (i is SubtitleCue) i];
     return options.resolvedForTrack(
-      direction: data.direction,
+      direction: data.direction.hint,
       showsPrefix: data.speakerDisplay.showsPrefix,
       hasSpeakers: cues.any((c) => c.speaker != null && data.speakerById(c.speaker!) != null),
       cueTexts: [for (final c in cues) c.text],

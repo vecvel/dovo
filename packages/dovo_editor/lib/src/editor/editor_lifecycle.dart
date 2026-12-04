@@ -35,9 +35,9 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:dovo_editor_core/model.dart' show TimeUs;
 import 'package:dovo_render/dovo_render.dart' show DeviceTier;
 import 'package:dovo_platform/dovo_platform.dart';
+import 'package:dovo_render/plan.dart' show TimeUs;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import 'layout/editor_shell_strings.dart';

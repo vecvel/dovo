@@ -8,8 +8,8 @@
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/editor/state/playhead_controller.dart';
-import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart';
 
 import 'transport_support.dart';
 

@@ -19,6 +19,7 @@ import 'package:dovo_editor_core/ops.dart' show GapRef, UndoStatus;
 import 'package:dovo_render/dovo_render.dart'
     show EngineErrorCode, EngineFailure, MediaAccessFailure, PreviewQuality;
 import 'package:dovo_ai/transcription.dart' show ModelDownloadFailure, ModelDownloadFailureKind, TranscriptionFailure;
+import 'package:dovo_render/plan.dart';
 
 import '../contracts/contracts.dart';
 import '../timeline/timeline_metrics.dart' show LaneHeightPreset;

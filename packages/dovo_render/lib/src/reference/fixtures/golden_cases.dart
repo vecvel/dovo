@@ -1,3 +1,5 @@
+
+import 'package:dovo_render/plan.dart';
 // OWNER: API-03
 //
 // The golden corpus of the Dart reference renderer (ARCH §11.6, §21.1 "Reference renderer
@@ -6,9 +8,6 @@
 // masks, typewriter reveal and the 8× scale-keyframed text parity case), each at a few output
 // frames. `tool/regen_goldens.dart` copies or encodes the plans to `test_fixtures/images/plans/`,
 // renders the PNGs and writes `test_fixtures/images/goldens.json`.
-
-import 'package:dovo_editor_core/model.dart' show TimeUs;
-import 'package:dovo_editor_core/plan.dart';
 
 /// One golden plan and the output frames rendered from it (ARCH §11.6, API-03).
 final class GoldenCase {

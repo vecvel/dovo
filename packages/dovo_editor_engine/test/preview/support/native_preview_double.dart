@@ -10,11 +10,11 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
-import 'package:dovo_editor_core/model.dart' show ItemId, TimeRange;
 import 'package:dovo_editor_engine/src/pigeon/conversions.dart';
 import 'package:dovo_editor_engine/src/pigeon/engine_api.g.dart';
-import 'package:dovo_render/testing.dart';
+import 'package:dovo_render/plan.dart' show ItemId, TimeRange;
 import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/testing.dart';
 
 import '../../glue/support/mock_engine_host.dart';
 

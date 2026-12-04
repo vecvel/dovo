@@ -30,6 +30,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_render/dovo_render.dart' show PreviewQuality;
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../app/editor_providers.dart';

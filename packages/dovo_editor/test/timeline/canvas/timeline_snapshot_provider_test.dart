@@ -13,6 +13,7 @@ import 'package:dovo_editor/src/editor/timeline/timeline_metrics.dart';
 import 'package:dovo_editor/src/editor/timeline/timeline_snapshot.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' hide MediaUnavailable;
+import 'package:dovo_render/plan.dart';
 
 import '../../support/support.dart';
 import '../../state/state_support.dart';

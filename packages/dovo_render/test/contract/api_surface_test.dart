@@ -6,8 +6,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:dovo_editor_core/model.dart' show TimeRange;
 import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart' show TimeRange;
 import 'package:dovo_render/testing.dart';
 
 Directory _pkg() {
@@ -44,11 +44,11 @@ void main() {
       // 12.5
       EditorCapabilities, DeviceTier, BackgroundExportKind, EngineErrorCode, EngineFailure, EngineError, EngineCancelled,
       UnsupportedReasons,
-      // re-exported core types (D-27)
+      // re-exported plan and media types (D-27)
       PickedMedia, MediaProbe, EncodeSettings, RenderPlan, RenderPlanPatch, PlanTransient, MediaAccessPort, ResolvedMedia,
       ExportContainer, VideoCodec,
       // D-33 placeholders
-      PlanSync, PlanSyncStatus, PlanTransport, RenderMath, FontResolver, TextLayoutEngine, TextSpriteRasterizer, VspriteCodec,
+      PlanTransport, RenderMath, FontResolver, TextLayoutEngine, TextSpriteRasterizer, VspriteCodec,
       SpritePrepass,
     ];
     expect(types, everyElement(isNotNull));
@@ -117,16 +117,16 @@ void main() {
     );
   });
 
-  test("dependency rule 3 (ARCH §4.2): only flutter, collection, meta, dovo_editor_core and dovo_data's files barrel", () {
+  test("dependency rule 3 (ARCH §4.2): only flutter, characters, collection, crypto, meta and dovo_data's files barrel", () {
     final pkg = _pkg();
     final pubspec = File('${pkg.path}/pubspec.yaml').readAsStringSync();
     final deps = RegExp(r'^dependencies:\n((?:  .*\n|\n)*)', multiLine: true).firstMatch(pubspec)!.group(1)!;
     final names = RegExp(r'^  (\w+):', multiLine: true).allMatches(deps).map((m) => m.group(1)).toSet();
-    expect(names, {'flutter', 'collection', 'meta', 'dovo_editor_core', 'dovo_data'});
+    expect(names, {'flutter', 'characters', 'collection', 'crypto', 'meta', 'dovo_data'});
 
     final bad = <String>[];
     final allowed = RegExp(
-        r'''^(?:import|export)\s+['"](dart:[a-z_]+|package:(flutter|collection|meta|dovo_editor_core|dovo_render|flutter_test)/[^'"]*|package:dovo_data/files\.dart|[^:'"]+)['"]''');
+        r'''^(?:import|export)\s+['"](dart:[a-z_]+|package:(flutter|characters|collection|crypto|meta|dovo_render|flutter_test)/[^'"]*|package:dovo_data/files\.dart|[^:'"]+)['"]''');
     for (final f in Directory('${pkg.path}/lib').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart'))) {
       for (final line in f.readAsLinesSync().where((l) => l.startsWith('import ') || l.startsWith('export '))) {
         if (!allowed.hasMatch(line)) {
@@ -150,12 +150,17 @@ void main() {
     }
   });
 
-  test('every public top-level type has dartdoc that links an ARCH section or decision', () {
+  test('every public top-level type of the engine contract has dartdoc that links an ARCH section or decision', () {
     final pkg = _pkg();
     final decl = RegExp(r'^(?:(?:abstract|sealed|final|base|interface|mixin|class)\s+)*(?:class|enum|typedef|mixin)\s+([A-Za-z]\w*)');
+    // The pure plan data (plan.dart, photo.dart, beauty.dart barrels) documents its types by field.
+    const dataFolders = ['beauty', 'color', 'geometry', 'ids', 'media', 'photo', 'plan', 'text', 'time'];
     final missing = <String>[];
     var count = 0;
     for (final f in Directory('${pkg.path}/lib/src').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart'))) {
+      if (dataFolders.contains(f.path.split('lib/src/').last.split('/').first)) {
+        continue;
+      }
       final lines = f.readAsLinesSync();
       for (var i = 0; i < lines.length; i++) {
         final m = decl.firstMatch(lines[i]);

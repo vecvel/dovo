@@ -12,7 +12,8 @@
 //   project is open and has a subtitle lane; a read-only project or a locked lane opens the sheets
 //   with editing disabled. None of them sends anything anywhere (not AI-flagged, D-65).
 
-import 'package:dovo_editor_core/model.dart' show ItemId, SubtitleCue, TrackId;
+import 'package:dovo_editor_core/model.dart' show SubtitleCue;
+import 'package:dovo_render/plan.dart' show ItemId, TrackId;
 
 import '../../../app/editor_availability.dart' show EditorFlags;
 import '../../../app/editor_providers.dart';

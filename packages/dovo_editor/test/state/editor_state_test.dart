@@ -10,6 +10,7 @@ import 'package:dovo_editor/src/editor/state/editor_state.dart';
 import 'package:dovo_editor/src/editor/timeline/timeline_metrics.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_render/dovo_render.dart' show PreviewQuality;
+import 'package:dovo_render/plan.dart';
 
 void main() {
   test('the opening state', () {

@@ -17,6 +17,7 @@ import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_core/testing.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../support/support.dart';
 import '../rich_text/rich_text_rig.dart';

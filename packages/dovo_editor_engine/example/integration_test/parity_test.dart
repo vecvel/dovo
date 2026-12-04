@@ -43,10 +43,8 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:dovo_editor_core/eval.dart' show Offset2, cosSinDeg;
-import 'package:dovo_editor_core/model.dart' show FrameRate;
-import 'package:dovo_editor_core/plan.dart';
 import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_render/src/reference/fixtures/golden_cases.dart';
 import 'package:dovo_render/testing.dart';
 import 'package:flutter_test/flutter_test.dart';

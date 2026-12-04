@@ -15,6 +15,7 @@ import 'package:dovo_editor/src/editor/timeline/timeline_interaction.dart';
 import 'package:dovo_editor/src/editor/timeline/timeline_view.dart';
 import 'package:dovo_editor/src/editor/wiring/action_bindings.dart';
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../gestures/gesture_support.dart';
 

@@ -6,8 +6,8 @@
 import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
-import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_core/plan.dart' show RenderPlan;
+
+import 'package:dovo_render/plan.dart';
 
 import 'engine.dart';
 

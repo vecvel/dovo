@@ -6,8 +6,8 @@
 // sensitive to a picker that breaks it.
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:dovo_editor_core/model.dart' show MediaOrigin, PickedMedia;
 import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart' show MediaOrigin, PickedMedia;
 import 'package:dovo_render/testing.dart';
 
 FontPickContractProbe _probeOf(FakeEditorEngine e) => FontPickContractProbe(arrangeNextPick: (items) => e.picker.nextPicks = items);

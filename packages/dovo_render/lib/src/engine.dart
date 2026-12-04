@@ -5,7 +5,8 @@
 // interface (ARCH §25, G7). Only the app root constructs implementations (ARCH §4.1).
 
 import 'package:meta/meta.dart';
-import 'package:dovo_editor_core/model.dart';
+
+import 'package:dovo_render/plan.dart';
 
 import 'capabilities.dart';
 import 'export.dart';

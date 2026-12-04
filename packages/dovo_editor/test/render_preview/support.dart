@@ -10,11 +10,10 @@ import 'dart:async';
 
 import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/editor/state/render_preview_controller.dart';
-import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_core/plan.dart';
 import 'package:dovo_editor_core/render_cache.dart';
 import 'package:dovo_editor_core/testing.dart';
 import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_render/testing.dart';
 
 /// 30 fps grid.

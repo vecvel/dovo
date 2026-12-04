@@ -11,6 +11,7 @@ import 'package:dovo_editor/src/editor/toolbar/tool_sets.dart';
 import 'package:dovo_editor/src/editor/toolbar/toolbar_strings.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show GapRef;
+import 'package:dovo_render/plan.dart';
 
 const int s = microsPerSecond;
 

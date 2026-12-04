@@ -24,6 +24,7 @@ import 'package:dovo_editor/src/editor/state/editor_state.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
 import 'package:dovo_editor_core/codec.dart' show ProjectJsonCodec;
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_render/testing.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

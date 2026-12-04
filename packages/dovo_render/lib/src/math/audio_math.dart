@@ -8,8 +8,7 @@
 
 import 'dart:math' as math;
 
-import 'package:dovo_editor_core/model.dart' show TimeUs;
-import 'package:dovo_editor_core/plan.dart' show AnimKey, MapSegment, evaluateAnimKeys;
+import 'package:dovo_render/plan.dart' show AnimKey, MapSegment, TimeUs, evaluateAnimKeys;
 
 /// Gain, timing, downmix and level math of the ARCH §11.6 Audio row (D-37).
 abstract final class AudioMath {

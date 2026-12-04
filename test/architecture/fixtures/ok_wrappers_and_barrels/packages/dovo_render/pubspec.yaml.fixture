@@ -2,10 +2,12 @@ name: dovo_render
 dependencies:
   flutter:
     sdk: flutter
+  characters: ^1.3.0
   collection: ^1.18.0
+  crypto: ^3.0.3
   meta: ^1.11.0
-  dovo_editor_core:
-    path: ../dovo_editor_core
+  dovo_data:
+    path: ../dovo_data
 dev_dependencies:
   flutter_test:
     sdk: flutter

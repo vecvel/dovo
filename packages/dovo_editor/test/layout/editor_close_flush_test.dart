@@ -24,6 +24,7 @@ import 'package:dovo_editor_core/ops.dart' hide MediaUnavailable;
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_render/dovo_render.dart' show DeviceTier;
 import 'package:dovo_platform/dovo_platform.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../state/state_support.dart';
 import '../support/support.dart';

@@ -14,6 +14,7 @@ import 'package:dovo_editor/src/editor/state/tasks_controller.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show unstartedJobId;
 import 'package:dovo_render/dovo_render.dart' show EngineFailure, EngineErrorCode, JobPriority;
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_render/testing.dart';
 
 import 'tasks_rig.dart';

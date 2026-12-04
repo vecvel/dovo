@@ -8,10 +8,12 @@
 import 'dart:async';
 
 import 'package:dovo_data/files.dart';
+import 'package:dovo_editor/src/editor/state/plan_sync.dart';
 import 'package:dovo_editor/src/editor/state/playhead_controller.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/plan.dart';
 import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_render/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 

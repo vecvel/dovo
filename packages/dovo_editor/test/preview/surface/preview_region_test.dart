@@ -19,8 +19,9 @@ import 'package:dovo_editor/src/editor/state/editor_state.dart';
 import 'package:dovo_editor/src/editor/transport/transport_strings.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show AddText, EditSession;
-import 'package:dovo_render/testing.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/testing.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../support/support.dart';

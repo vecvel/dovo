@@ -24,12 +24,12 @@ import 'package:dovo_editor/src/editor/flows/export/export_environment.dart';
 import 'package:dovo_editor/src/editor/preview/text_overlay_layer.dart';
 import 'package:dovo_editor/src/editor/text/font_catalog.dart';
 import 'package:dovo_editor_core/formats.dart';
-import 'package:dovo_editor_core/plan.dart' show contentFontsVersion;
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_core/testing.dart' show MemoryStoreFs;
 import 'package:dovo_render/dovo_render.dart';
 import 'package:dovo_render/fonts.dart'
     show bundledContentFontIds, bundledFontScripts, bundledNotoFontFamilies, contentFontsPackage;
+import 'package:dovo_render/plan.dart';
 
 import '../../flows/export/export_rig.dart' show rigCaps, rigRoots;
 

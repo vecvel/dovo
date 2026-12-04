@@ -9,7 +9,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:dovo_editor_core/plan.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../math/lut_table.dart';
 import '../math/raster.dart';

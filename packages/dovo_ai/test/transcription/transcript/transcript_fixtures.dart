@@ -4,8 +4,8 @@
 
 import 'dart:io';
 
-import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_ai/transcription.dart';
+import 'package:dovo_render/plan.dart';
 
 /// A segment of [text] spread evenly over `[startMs, endMs]`, words split on spaces.
 TranscriptSegment seg(

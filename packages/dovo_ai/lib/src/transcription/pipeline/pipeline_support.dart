@@ -12,6 +12,7 @@ import 'dart:developer' as developer;
 import 'package:path/path.dart' as p;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../contracts/transcription_service.dart';
 import '../languages/languages.dart';

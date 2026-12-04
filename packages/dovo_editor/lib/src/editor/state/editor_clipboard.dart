@@ -20,6 +20,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
+import 'package:dovo_render/plan.dart';
 
 /// The in-app clipboard contents (ux.md §14.4).
 @immutable

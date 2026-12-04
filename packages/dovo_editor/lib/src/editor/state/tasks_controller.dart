@@ -54,6 +54,7 @@ import 'package:dovo_editor_core/ops.dart'
     show CompositeCommand, DeleteItems, EditCommand, FreezeFrame, SetReversed, unstartedJobId;
 import 'package:dovo_editor_core/store.dart' show ManagedStore;
 import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../app/editor_bootstrap.dart' show editorRuntimeProvider;
 import '../../app/editor_providers.dart';

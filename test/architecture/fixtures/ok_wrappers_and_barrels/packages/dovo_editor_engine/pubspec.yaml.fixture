@@ -3,8 +3,6 @@ dependencies:
   flutter:
     sdk: flutter
   meta: ^1.11.0
-  dovo_editor_core:
-    path: ../dovo_editor_core
   dovo_render:
     path: ../dovo_render
 dev_dependencies:

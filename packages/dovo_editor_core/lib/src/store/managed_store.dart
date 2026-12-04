@@ -34,8 +34,7 @@ import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
 import 'package:dovo_data/files.dart';
-
-import '../model/pool/media_access_port.dart';
+import 'package:dovo_render/plan.dart';
 
 /// Where a managed or project-owned file landed.
 @immutable

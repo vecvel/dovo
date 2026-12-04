@@ -12,6 +12,7 @@ import 'package:test/test.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
 import 'package:dovo_editor_core/plan.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../support/random_project.dart';
 import '../compile_visual/support.dart' show resolverFor;
@@ -19,7 +20,6 @@ import 'diff_support.dart';
 
 const int ciFactor = 3;
 const int budgetUs = 3000;
-
 
 /// DV_PERF_STRICT=1 (a quiet dev Mac) asserts the budget × [ciFactor]; otherwise (a loaded CI
 /// runner) [_looseFactor] times that.

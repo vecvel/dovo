@@ -17,6 +17,7 @@ import 'package:dovo_editor/src/editor/inspector/keyframe_toggle.dart';
 import 'package:dovo_editor/src/editor/panels/filters_panel.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_render/dovo_render.dart' show MediaPickKind, MediaPickSource;
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../support/support.dart';

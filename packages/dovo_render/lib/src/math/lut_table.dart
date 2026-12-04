@@ -7,7 +7,7 @@
 
 import 'dart:typed_data';
 
-import 'package:dovo_editor_core/formats.dart' show VlutTable;
+import 'package:dovo_render/plan.dart' show VlutTable;
 
 /// A decoded LUT: [size]³ RGB entries, red fastest, input domain [0, 1] (ARCH §10.2, §11.6, D-07).
 final class RenderLut {

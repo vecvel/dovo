@@ -23,7 +23,7 @@ import 'package:dovo_editor/src/editor/layout/editor_top_bar.dart';
 import 'package:dovo_editor/src/editor/timeline/render_timeline_canvas.dart';
 import 'package:dovo_editor/src/editor/timeline/timeline_semantics.dart';
 import 'package:dovo_editor/src/editor/timeline/track_headers.dart';
-import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../support/support.dart';

@@ -15,8 +15,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor_core/eval.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
-import 'package:dovo_editor_core/plan.dart' show SpriteRequest, SpriteSource, contentFontsVersion, cueSpriteRasterMarginOf, spriteKeyOf;
+import 'package:dovo_editor_core/plan.dart' show cueSpriteRasterMarginOf;
 import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../text_overlay/text_overlay_support.dart';
 

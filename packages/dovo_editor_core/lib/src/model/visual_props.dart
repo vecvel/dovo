@@ -5,37 +5,9 @@
 
 import 'package:meta/meta.dart';
 
-import '../ids/ids.dart';
+import 'package:dovo_render/plan.dart';
 
 const Object _keep = Object();
-
-/// A 2-D vector of doubles (canvas fractions or item-local normalized units, by context).
-@immutable
-final class Vec2 {
-  /// Creates `(x, y)`.
-  const Vec2(this.x, this.y);
-
-  /// `(0, 0)`.
-  static const Vec2 zero = Vec2(0, 0);
-
-  /// Horizontal component.
-  final double x;
-
-  /// Vertical component (y grows downward).
-  final double y;
-
-  /// A copy with the given components replaced.
-  Vec2 copyWith({double? x, double? y}) => Vec2(x ?? this.x, y ?? this.y);
-
-  @override
-  bool operator ==(Object other) => other is Vec2 && other.x == x && other.y == y;
-
-  @override
-  int get hashCode => Object.hash(x, y);
-
-  @override
-  String toString() => 'Vec2($x, $y)';
-}
 
 /// Placement of an item on the canvas.
 ///
@@ -105,59 +77,6 @@ final class Transform2D {
 
   @override
   int get hashCode => Object.hash(position, scale, rotationDeg, flipH, flipV, opacity);
-}
-
-/// How the (cropped) source maps onto the canvas before the transform.
-enum FitMode {
-  /// Letterbox inside the canvas (default for the main lane).
-  fit,
-
-  /// Cover the canvas, cropping the overflow.
-  fill,
-
-  /// Stretch to the canvas aspect ratio.
-  stretch,
-}
-
-/// A crop rectangle in normalized, display-oriented source coordinates (left, top, right,
-/// bottom in [0, 1], right > left, bottom > top).
-@immutable
-final class CropRect {
-  /// Creates a crop; the default is the full source.
-  const CropRect({this.left = 0, this.top = 0, this.right = 1, this.bottom = 1});
-
-  /// The full source (no crop).
-  static const CropRect full = CropRect();
-
-  /// Left edge.
-  final double left;
-
-  /// Top edge.
-  final double top;
-
-  /// Right edge.
-  final double right;
-
-  /// Bottom edge.
-  final double bottom;
-
-  /// Whether this crop keeps the whole source.
-  bool get isFull => left == 0 && top == 0 && right == 1 && bottom == 1;
-
-  /// A copy with the given edges replaced.
-  CropRect copyWith({double? left, double? top, double? right, double? bottom}) => CropRect(
-        left: left ?? this.left,
-        top: top ?? this.top,
-        right: right ?? this.right,
-        bottom: bottom ?? this.bottom,
-      );
-
-  @override
-  bool operator ==(Object other) =>
-      other is CropRect && other.left == left && other.top == top && other.right == right && other.bottom == bottom;
-
-  @override
-  int get hashCode => Object.hash(left, top, right, bottom);
 }
 
 /// Colour adjustments shared by "Video Effects" and "Color & LUT" (ARCH §6.5). Each value is in

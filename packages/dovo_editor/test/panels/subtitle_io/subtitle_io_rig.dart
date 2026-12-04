@@ -34,6 +34,7 @@ import 'package:dovo_editor_core/formats.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/testing.dart' show MemoryStoreFs;
 import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_render/testing.dart';
 
 import '../../inspector/inspector_rig.dart' show RegionFrame, RigTicker;

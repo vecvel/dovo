@@ -23,8 +23,9 @@
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:dovo_editor_core/model.dart' show EditProject, ProjectId;
+import 'package:dovo_editor_core/model.dart' show EditProject;
 import 'package:dovo_render/dovo_render.dart' show TextLayoutEngine;
+import 'package:dovo_render/plan.dart' show ProjectId;
 
 import '../../app/editor_providers.dart';
 import '../contracts/content_text.dart';

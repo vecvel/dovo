@@ -27,6 +27,7 @@ import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show SetSubtitlePosition, SetSubtitleStyle;
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:path/path.dart' as p;
 
 import '../../preview/rich_overlay/rich_overlay_support.dart'

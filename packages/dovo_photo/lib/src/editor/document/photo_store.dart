@@ -23,7 +23,7 @@ import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
 import 'package:dovo_data/files.dart' show AtomicFile, AtomicRead, AtomicSource, LocalStoreFs, OwnedFileDeleter, SchemaCompatibility, StoreEntityType, StoreFailure, StoreFailureKind, StoreFs, StoreRoots;
-import 'package:dovo_editor_core/photo.dart';
+import 'package:dovo_render/photo.dart';
 
 import 'photo_document.dart';
 

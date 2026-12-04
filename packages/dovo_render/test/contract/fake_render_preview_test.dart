@@ -5,11 +5,9 @@
 // deletes it; failures are EngineFailures; rendered ranges are dropped by touching patches and by
 // setPlan; the power state is scripted.
 
-
 import 'package:flutter_test/flutter_test.dart';
-import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_core/plan.dart';
 import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_render/testing.dart';
 
 const _renders = '/fake/cache/dovo/editor/renders';

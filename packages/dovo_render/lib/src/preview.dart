@@ -23,8 +23,8 @@ import 'dart:ui' show Color, Offset, Size;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:meta/meta.dart';
-import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_core/plan.dart';
+
+import 'package:dovo_render/plan.dart';
 
 import 'engine.dart';
 import 'failures.dart';

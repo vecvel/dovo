@@ -5,6 +5,7 @@
 import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_ai/transcription.dart';
+import 'package:dovo_render/plan.dart';
 
 /// Milliseconds as µs.
 TimeUs ms(int v) => v * 1000;

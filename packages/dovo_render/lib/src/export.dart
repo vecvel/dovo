@@ -6,8 +6,8 @@
 // `EditorEngineConfig.exportNotificationTexts`, per job through `ExportService.start`.
 
 import 'package:meta/meta.dart';
-import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_core/plan.dart';
+
+import 'package:dovo_render/plan.dart';
 
 /// What the engine does with a finished export when no Dart listener is attached (D-39).
 ///

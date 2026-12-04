@@ -1,0 +1,6 @@
+import 'dart:ffi';
+
+import 'package:flutter/services.dart';
+
+// The bridge folder is the one place a channel may live.
+const bridge = MethodChannel('dovo/render/bridge');

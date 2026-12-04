@@ -1,5 +1,5 @@
 # OWNER: API-01
-# EXTENDED: UX-30, AIS-22 (the content fonts, folded in from dovo_render)
+# EXTENDED: UX-30, AIS-22 (the content fonts, folded in from the former fonts package)
 #
 # The content fonts (ARCH §17.8, D-30, D-60) live in fonts/ and noto/: the curated OFL-1.1
 # families users pick for text overlays and subtitles, and the Noto script families of the
@@ -15,22 +15,22 @@ environment:
   sdk: '>=3.5.0 <4.0.0'
   flutter: ">=3.22.0"
 
-# ARCH §4.2 rule 3: flutter, meta, collection, dovo_editor_core and dovo_data's files barrel only.
+# ARCH §4.2 rule 3: flutter, meta, collection, crypto, characters and dovo_data's files barrel only.
 dependencies:
   flutter:
     sdk: flutter
+  characters: ^1.3.0
   collection: ^1.18.0
+  crypto: ^3.0.3
   meta: ^1.11.0
   dovo_data:
     path: ../dovo_data
-  dovo_editor_core:
-    path: ../dovo_editor_core
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  crypto: ^3.0.5 # tool/fetch_fonts.dart (sha256 of the bundled files)
   flutter_lints: ^6.0.0
+  json_schema: ^5.2.0
 
 flutter:
   # BEGIN GENERATED FONTS (tool/fetch_fonts.dart)

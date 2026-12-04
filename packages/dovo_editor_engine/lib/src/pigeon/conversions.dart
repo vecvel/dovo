@@ -9,9 +9,8 @@
 import 'dart:typed_data';
 import 'dart:ui' show Color, Offset, Size;
 
-import 'package:dovo_editor_core/model.dart'
-    show ColorTransfer, FrameRate, MediaKind, MediaOrigin, MediaProbe, MediaStat, PickedMedia, ResolvedMedia, TimeRange;
 import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart' show ColorTransfer, FrameRate, MediaKind, MediaOrigin, MediaProbe, MediaStat, PickedMedia, ResolvedMedia, TimeRange;
 
 import '../error_mapper.dart' show failureFromMsg;
 import 'engine_api.g.dart';

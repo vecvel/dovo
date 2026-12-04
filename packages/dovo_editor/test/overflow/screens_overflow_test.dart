@@ -20,8 +20,8 @@ import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor/src/editor/flows/relink/recovery_dialog.dart';
 import 'package:dovo_editor/src/projects/project_actions.dart';
 import 'package:dovo_editor/src/projects/projects_controller.dart';
-import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/store.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../projects/projects_test_support.dart';
 import '../support/support.dart';

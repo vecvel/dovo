@@ -23,9 +23,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:dovo_editor_core/eval.dart' show Affine2;
-import 'package:dovo_editor_core/model.dart' show FrameRate, TimeUs;
-import 'package:dovo_editor_core/plan.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../math/layer_params.dart';
 import '../math/lut_table.dart';

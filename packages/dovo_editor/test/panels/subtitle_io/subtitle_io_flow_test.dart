@@ -18,6 +18,7 @@ import 'package:dovo_editor/src/editor/timeline/timeline_semantics.dart' show Ed
 import 'package:dovo_editor_core/formats.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_render/dovo_render.dart' show FileHandoffOutcome, MediaPickKind, PickedMedia;
+import 'package:dovo_render/plan.dart';
 
 import '../../support/support.dart';
 import 'subtitle_io_rig.dart';

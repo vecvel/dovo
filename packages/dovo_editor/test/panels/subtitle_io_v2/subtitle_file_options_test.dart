@@ -16,6 +16,7 @@ import 'package:dovo_editor/src/editor/panels/subtitle_io.dart';
 import 'package:dovo_editor_core/formats.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/testing.dart' show MemoryStoreFs;
+import 'package:dovo_render/plan.dart';
 
 import '../subtitle_io/subtitle_io_rig.dart' show RecordingHandoff, memEnvironment;
 import 'v2_fixtures.dart';

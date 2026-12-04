@@ -22,8 +22,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:dovo_editor_core/model.dart' show FrameRate;
-import 'package:dovo_editor_core/plan.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_render/src/reference/fixtures/golden_cases.dart';
 import 'package:dovo_render/src/reference/fixtures/reference_vectors.dart';
 import 'package:dovo_render/src/reference/reference_renderer.dart';

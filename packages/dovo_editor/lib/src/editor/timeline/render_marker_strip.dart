@@ -19,8 +19,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:dovo_editor_core/model.dart' show ProjectId, TimeUs;
-import 'package:dovo_editor_core/render_cache.dart' show RangeState, RangeStatus;
+import 'package:dovo_render/plan.dart' show ProjectId, RangeState, RangeStatus, TimeUs;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../app/editor_providers.dart';

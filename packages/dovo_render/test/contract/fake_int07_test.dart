@@ -6,9 +6,8 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_data/files.dart';
-import 'package:dovo_editor_core/model.dart' show MediaOrigin;
-import 'package:dovo_editor_core/store.dart' show PickMaterializer;
 import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart' show MediaOrigin;
 import 'package:dovo_render/testing.dart';
 
 const _work = '/fake/cache/dovo/editor/work';
@@ -121,9 +120,9 @@ void main() {
       expect(engine.access.materialized, [path]);
     });
 
-    test('can be passed as the core PickMaterializer', () async {
+    test("has the shape of the media pool's pick materializer", () async {
       final engine = FakeEditorEngine();
-      final PickMaterializer m = engine.access.materializePick;
+      final Future<String> Function(PickedMedia picked, String intoDir) m = engine.access.materializePick;
       expect(await m(const PickedMedia(uri: 'content://x/1', displayName: 'a/b.mp4'), '$_work/picks/b/'), '$_work/picks/b/m0/a_b.mp4');
     });
 

@@ -21,6 +21,7 @@ import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_core/testing.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../codec/rich_cues/support/rich_projects.dart';
 import '../../store/repository/support/repo_support.dart';

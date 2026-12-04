@@ -76,8 +76,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:meta/meta.dart';
-import 'package:dovo_editor_core/eval.dart';
-import 'package:dovo_editor_core/model.dart' show TextAlignH;
+
+import 'package:dovo_render/plan.dart';
 
 /// Maps a content-font id to a font family; unknown ids resolve to Figtree (ARCH §10.3, D-30).
 typedef FontResolver = String Function(String fontId);

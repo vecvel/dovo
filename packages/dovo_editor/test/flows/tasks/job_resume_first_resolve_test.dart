@@ -26,6 +26,7 @@ import 'package:dovo_editor_core/ops.dart' show EditSession;
 import 'package:dovo_editor_core/plan.dart' show MapPlanAssetResolver;
 import 'package:dovo_render/dovo_render.dart'
     show EditorCapabilities, EngineError, EngineErrorCode, EngineMedia, GeneratedAsset, PlanTransient, RenderPlan;
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_render/testing.dart';
 
 import '../../support/support.dart';

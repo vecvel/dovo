@@ -6,6 +6,7 @@
 import 'dart:convert';
 
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:test/test.dart';
 
 SubtitlePresetValues roundTrip(SubtitlePresetValues v) => SubtitlePresetValues.tryFromJson(jsonDecode(jsonEncode(v.toJson())))!;

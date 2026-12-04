@@ -51,6 +51,7 @@ import 'package:dovo_editor_core/ops.dart' show AddText, EditSession;
 import 'package:dovo_editor_core/plan.dart' show MapPlanAssetResolver;
 import 'package:dovo_editor_core/store.dart' show RecoverableSession;
 import 'package:dovo_render/dovo_render.dart' show EditorCapabilities, EngineMedia, PlanTransient, RenderPlan;
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_render/testing.dart';
 
 import '../../support/support.dart';

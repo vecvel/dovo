@@ -7,8 +7,8 @@
 import 'package:dovo_editor/src/app/editor_providers.dart';
 import 'package:dovo_editor/src/app/editor_tier_defaults.dart';
 import 'package:dovo_editor/src/editor/state/render_preview_controller.dart';
-import 'package:dovo_editor_core/render_cache.dart';
 import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_render/testing.dart';
 import 'package:flutter/widgets.dart' show SizedBox;
 import 'package:flutter_test/flutter_test.dart';

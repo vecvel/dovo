@@ -16,6 +16,7 @@ import 'package:dovo_editor/src/editor/panels/voiceover_panel.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_render/dovo_render.dart'
     show EngineErrorCode, EngineFailure, MicPermission, RecordedAsset, RecordingInterruption;
+import 'package:dovo_render/plan.dart';
 
 import '../../support/support.dart';
 import 'voiceover_rig.dart';

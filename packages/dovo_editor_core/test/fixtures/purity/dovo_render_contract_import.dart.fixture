@@ -1,0 +1,2 @@
+// Negative fixture: core must not use dovo_render's Flutter engine contract.
+import 'package:dovo_render/dovo_render.dart';

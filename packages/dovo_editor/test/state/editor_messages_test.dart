@@ -8,12 +8,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/app/editor_messages.dart';
 import 'package:dovo_editor/src/editor/state/editor_state.dart';
-import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' as ops;
 import 'package:dovo_render/dovo_render.dart'
     show EngineErrorCode, EngineFailure, MediaAccessFailure, MediaAccessFailureKind;
 import 'package:dovo_ai/transcription.dart'
     show ModelDownloadFailure, ModelDownloadFailureKind, NoSpeechFailure, InferenceFailure, TranscriptionFailure;
+import 'package:dovo_render/plan.dart';
 
 /// The subtype name of [f] (exhaustive: no wildcard).
 String failureKind(EditorFailure f) => switch (f) {

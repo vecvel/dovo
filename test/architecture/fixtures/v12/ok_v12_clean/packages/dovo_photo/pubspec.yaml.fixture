@@ -5,11 +5,11 @@ dependencies:
   flutter_riverpod: ^3.5.0
   dovo_data:
     path: ../dovo_data
-  dovo_editor_core:
-    path: ../dovo_editor_core
   dovo_library:
     path: ../dovo_library
   dovo_platform:
     path: ../dovo_platform
+  dovo_render:
+    path: ../dovo_render
   dovo_ui_kit:
     path: ../dovo_ui_kit

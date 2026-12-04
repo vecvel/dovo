@@ -14,6 +14,7 @@ import 'package:dovo_editor/src/editor/timeline/timeline_snapshot.dart';
 import 'package:dovo_editor/src/editor/timeline/timeline_style.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../timeline/canvas/canvas_fixtures.dart';
 

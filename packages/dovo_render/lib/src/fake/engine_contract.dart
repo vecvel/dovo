@@ -23,8 +23,7 @@
 
 import 'dart:async';
 
-import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_core/plan.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../engine.dart';
 import '../export.dart';

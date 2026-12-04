@@ -21,12 +21,12 @@ import 'package:dovo_editor/src/app/editor_storage_contributor.dart';
 import 'package:dovo_editor/src/app/strings/export_strings.dart';
 import 'package:dovo_editor/src/editor/state/default_plan_compiler.dart';
 import 'package:dovo_editor/src/editor/state/plan_compiler_port.dart';
-import 'package:dovo_editor_core/model.dart' show MediaAccessFailure, MediaAccessFailureKind, MediaStat, PickedMedia, PickedMediaHandle, ResolvedMedia;
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_core/testing.dart';
-import 'package:dovo_render/testing.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_render/dovo_render.dart';
 import 'package:dovo_features/storage.dart';
+import 'package:dovo_render/testing.dart';
 
 const _roots = StoreRoots(support: '/fake/support', cache: '/fake/cache', documents: '/fake/documents');
 

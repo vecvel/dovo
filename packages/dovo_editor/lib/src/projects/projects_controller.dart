@@ -11,8 +11,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_data/files.dart';
-import 'package:dovo_editor_core/model.dart' show ProjectId;
 import 'package:dovo_editor_core/store.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../app/editor_messages.dart' show EditorMessage;
 import '../app/editor_prefs.dart';

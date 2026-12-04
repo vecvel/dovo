@@ -21,6 +21,7 @@ import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
 import 'package:dovo_editor_core/store.dart' show ProjectHealth, LoadedProject;
 import 'package:dovo_render/dovo_render.dart' show ExternalDrop;
+import 'package:dovo_render/plan.dart';
 
 import '../../timeline/gestures/gesture_support.dart' show gestureProject;
 import '../../timeline/interaction/interaction_support.dart' show HapticRecorder;

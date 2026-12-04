@@ -32,8 +32,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/formats.dart' show FontScript;
-import 'package:dovo_editor_core/model.dart' show EditProject, ProjectId;
+import 'package:dovo_editor_core/model.dart' show EditProject;
 import 'package:dovo_editor_core/store.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../app/editor_availability.dart' show EditorFlags;
 import '../../app/editor_bootstrap.dart' show editorRuntimeProvider;

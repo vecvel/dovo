@@ -4,9 +4,9 @@
 // §17.10): Auto renders only on minimal/low while idle and charging; Manual never auto-renders;
 // the manual action is allowed on every tier.
 
-import 'package:dovo_editor_core/plan.dart';
-import 'package:dovo_editor_core/render_cache.dart';
 import 'package:test/test.dart';
+
+import 'package:dovo_render/plan.dart';
 
 import 'support.dart';
 

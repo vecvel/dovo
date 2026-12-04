@@ -42,8 +42,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:dovo_data/files.dart';
-import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart';
 
 import 'pigeon/conversions.dart';
 import 'pigeon/engine_api.g.dart';

@@ -20,8 +20,8 @@
 import 'dart:io';
 
 import 'package:dovo_editor/src/editor/flows/export/export_controller.dart';
-import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 

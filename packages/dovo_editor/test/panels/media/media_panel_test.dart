@@ -27,6 +27,7 @@ import 'package:dovo_editor_core/plan.dart' show MapPlanAssetResolver, PlanAsset
 import 'package:dovo_editor_core/store.dart' show MediaAvailability;
 import 'package:dovo_render/dovo_render.dart' show EngineError, EngineErrorCode, MediaPickKind, MediaPickSource;
 import 'package:dovo_features/storage.dart' show formatDataSize;
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import 'media_support.dart';

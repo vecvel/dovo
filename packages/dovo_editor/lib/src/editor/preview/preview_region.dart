@@ -34,6 +34,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_render/dovo_render.dart' show PreviewEvent, PreviewSession, PreviewSurfaceLost;
 import 'package:dovo_platform/dovo_platform.dart' show PlatformBridge;
+import 'package:dovo_render/plan.dart';
 
 import '../../app/editor_providers.dart';
 import '../../debug/rebuild_counters.dart';

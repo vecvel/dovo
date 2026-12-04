@@ -19,13 +19,15 @@ import 'package:dovo_editor/src/editor/state/editor_controller.dart';
 import 'package:dovo_editor/src/editor/state/editor_session.dart';
 import 'package:dovo_editor/src/editor/state/editor_state.dart';
 import 'package:dovo_editor/src/editor/state/plan_compiler_port.dart';
+import 'package:dovo_editor/src/editor/state/plan_sync.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' hide MediaUnavailable;
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_core/testing.dart';
 import 'package:dovo_editor_core/eval.dart' show ProjectOpenWarning;
-import 'package:dovo_render/testing.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_render/dovo_render.dart' hide MediaAccessFailure;
+import 'package:dovo_render/testing.dart';
 
 import '../support/support.dart';
 import 'state_support.dart';

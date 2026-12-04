@@ -9,7 +9,8 @@
 import 'dart:ui' show Offset;
 
 import 'package:meta/meta.dart';
-import 'package:dovo_editor_core/model.dart';
+
+import 'package:dovo_render/plan.dart';
 
 /// Where to pick from.
 ///

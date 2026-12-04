@@ -8,6 +8,7 @@ import 'package:characters/characters.dart';
 import 'package:dovo_editor_core/eval.dart' show normalizeCueSpans;
 import 'package:dovo_editor_core/formats.dart';
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:test/test.dart';
 
 /// DV_PERF_STRICT=1 (a quiet dev Mac) asserts the absolute budget; otherwise (a loaded machine)

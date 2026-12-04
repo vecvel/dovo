@@ -10,6 +10,7 @@ import 'package:dovo_editor/src/editor/state/editor_state.dart' show EditorTaskK
 import 'package:dovo_editor/src/editor/state/tasks_controller.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_render/dovo_render.dart' show EngineError, EngineErrorCode, GeneratedAsset;
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_render/testing.dart';
 
 import 'tasks_rig.dart';

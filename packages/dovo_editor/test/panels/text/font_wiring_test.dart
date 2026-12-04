@@ -34,6 +34,7 @@ import 'package:dovo_editor_core/eval.dart' show textLayoutSpecOf;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/testing.dart';
 import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_render/testing.dart';
 
 import '../../flows/export/export_rig.dart' show rigCaps, rigRoots;

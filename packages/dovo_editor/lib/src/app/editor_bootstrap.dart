@@ -50,11 +50,11 @@ import 'package:flutter_riverpod/misc.dart';
 import 'package:path/path.dart' as p;
 import 'package:dovo_data/data.dart' show AppStorage;
 import 'package:dovo_data/files.dart';
-import 'package:dovo_editor_core/model.dart' show ProjectId;
 import 'package:dovo_editor_core/render_cache.dart' show RenderCacheIndex;
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_render/dovo_render.dart';
 import 'package:dovo_features/storage.dart' show StorageContributor, storageContributorsProvider;
+import 'package:dovo_render/plan.dart';
 
 import '../editor/state/default_plan_compiler.dart';
 import '../editor/state/editor_session.dart' show EditorPosterCapture;

@@ -12,10 +12,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:dovo_editor_core/eval.dart';
-import 'package:dovo_editor_core/formats.dart' show readVlut;
-import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_core/plan.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../math/audio_math.dart';
 import '../../math/layer_params.dart';

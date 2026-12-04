@@ -23,6 +23,7 @@ import 'package:flutter/foundation.dart' show immutable;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
 import 'package:dovo_editor_core/store.dart' show MediaPoolService;
+import 'package:dovo_render/plan.dart';
 
 import '../../../app/editor_providers.dart';
 import '../../../app/strings/overlay_strings.dart';

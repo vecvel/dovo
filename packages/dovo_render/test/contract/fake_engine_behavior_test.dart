@@ -9,10 +9,9 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_data/files.dart';
-import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_core/plan.dart';
-import 'package:dovo_render/testing.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/testing.dart';
 
 const _media = ResolvedMedia(uri: 'file:///m.mp4', fingerprint: 'fp');
 const _settings = EncodeSettings(width: 1280, height: 720, fps: 30, videoBitrate: 4000000);

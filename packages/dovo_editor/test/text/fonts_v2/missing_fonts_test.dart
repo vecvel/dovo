@@ -30,6 +30,7 @@ import 'package:dovo_editor/src/editor/text/font_loader.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show SetSubtitleStyle;
 import 'package:dovo_editor_core/store.dart' show importedFontIdOf;
+import 'package:dovo_render/plan.dart';
 
 import '../../preview/rich_overlay/rich_overlay_support.dart' show cueProject;
 import '../../support/support.dart';

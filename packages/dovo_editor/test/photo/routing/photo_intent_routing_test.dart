@@ -15,9 +15,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/dovo_editor.dart';
 import 'package:dovo_editor/src/app/flags_v12.dart';
 import 'package:dovo_editor/src/editor/flows/import_media_sheet.dart';
-import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_render/testing.dart';
 
 import '../../support/support.dart';

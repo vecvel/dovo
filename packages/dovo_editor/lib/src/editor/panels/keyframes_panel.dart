@@ -34,6 +34,7 @@ import 'package:dovo_editor_core/eval.dart' show evaluate;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart'
     show AddKeyframe, ClearKeyframes, CompositeCommand, EditCommand, MoveKeyframe, RemoveKeyframe, SetKeyframeValue;
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../app/editor_providers.dart';

@@ -1,7 +1,7 @@
 // OWNER: IOS-08
 //
 // RenderPlan contract v1 value types (ARCH §11.2), mirroring
-// packages/dovo_editor_core/lib/src/plan/render_plan.dart (CORE-29). Immutable values with
+// packages/dovo_render/lib/src/plan/render_plan.dart (CORE-29). Immutable values with
 // value equality; decoded by `RenderPlanDecoder`, re-encoded canonically by `PlanEncoder`.
 // Times are integer µs; colours are ARGB UInt32 (`"#RRGGBBAA"` on the wire).
 

@@ -22,11 +22,11 @@ import 'package:dovo_editor/src/debug/debug.dart';
 import 'package:dovo_editor/src/editor/state/editor_state.dart';
 import 'package:dovo_editor/src/editor/timeline/timeline_view.dart';
 import 'package:dovo_editor/src/editor/preview/text_overlay_painter.dart';
-import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_render/testing.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
+import 'package:dovo_render/testing.dart';
 import 'package:dovo_test_support/dovo_test_support.dart';
 
 import '../../test/support/editor_test_harness.dart';

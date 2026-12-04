@@ -24,6 +24,7 @@ import 'package:dovo_editor/src/editor/preview/text_overlay_layer.dart';
 import 'package:dovo_editor_core/eval.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../surface/preview_rig.dart';
 

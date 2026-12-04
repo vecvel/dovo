@@ -9,7 +9,7 @@ import 'dart:math' as math;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/editor/timeline/ruler.dart';
 import 'package:dovo_editor/src/editor/timeline/timeline_style.dart';
-import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 const _s = microsPerSecond;
 

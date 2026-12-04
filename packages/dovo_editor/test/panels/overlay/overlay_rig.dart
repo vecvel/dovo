@@ -15,6 +15,7 @@ import 'package:dovo_editor/src/editor/contracts/inspector_routes.dart';
 import 'package:dovo_editor/src/editor/preview/canvas_geometry.dart';
 import 'package:dovo_editor/src/editor/preview/crop_overlay.dart';
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_render/testing.dart';
 
 import '../media/media_support.dart';

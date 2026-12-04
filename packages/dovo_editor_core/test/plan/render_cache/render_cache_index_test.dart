@@ -14,6 +14,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/render_cache.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 

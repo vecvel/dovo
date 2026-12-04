@@ -18,8 +18,8 @@ import 'package:dovo_editor/src/editor/flows/relink/editor_health_host.dart';
 import 'package:dovo_editor/src/editor/state/editor_state.dart';
 import 'package:dovo_editor/src/projects/projects_controller.dart';
 import 'package:dovo_editor/src/projects/recovery_banner.dart';
-import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/store.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../projects/projects_test_support.dart' show ProjectsRepository, projectNamed;
 import '../../support/support.dart';

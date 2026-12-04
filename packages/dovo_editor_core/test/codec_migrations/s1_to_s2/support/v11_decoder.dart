@@ -13,6 +13,7 @@ import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/codec.dart';
 import 'package:dovo_editor_core/eval.dart' show ProjectOpenWarning;
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 /// `CueOrigin` as 1.1.x knew it.
 const List<CueOrigin> _v11CueOrigins = [CueOrigin.manual, CueOrigin.imported, CueOrigin.generated];

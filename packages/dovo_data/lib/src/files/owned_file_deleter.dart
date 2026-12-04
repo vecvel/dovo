@@ -27,7 +27,6 @@ import 'dart:developer' as developer;
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
-import 'media_locator.dart';
 import 'store_fs.dart';
 import 'store_roots.dart';
 

@@ -15,7 +15,7 @@
 
 import 'package:characters/characters.dart';
 import 'package:meta/meta.dart';
-import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../catalog/tuning.dart';
 import '../languages/languages.dart';

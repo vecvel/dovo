@@ -73,7 +73,7 @@ packages:
     source: path
     version: "1.0.0"
   dovo_editor_core:
-    dependency: transitive
+    dependency: "direct dev"
     description:
       path: "../../dovo_editor_core"
       relative: true

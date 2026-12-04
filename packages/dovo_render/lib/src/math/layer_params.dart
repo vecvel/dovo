@@ -6,8 +6,8 @@
 // Callers holding a platform time map it first with `frameTime` (D-35).
 
 import 'package:meta/meta.dart';
-import 'package:dovo_editor_core/model.dart' show FrameRate, TimeUs;
-import 'package:dovo_editor_core/plan.dart';
+
+import 'package:dovo_render/plan.dart';
 
 /// One layer's effective parameters at one plan time (ARCH §11.2 Animatable channels, D-35).
 @immutable

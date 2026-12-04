@@ -7,9 +7,8 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:dovo_editor_core/eval.dart';
-import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_core/plan.dart';
+
+import 'package:dovo_render/plan.dart';
 
 /// Family name the host fallback font is registered under.
 const String hostFallbackFamily = 'DovoHostFallback';

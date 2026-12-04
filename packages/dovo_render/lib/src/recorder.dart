@@ -6,7 +6,8 @@
 // project sound is not recorded.
 
 import 'package:meta/meta.dart';
-import 'package:dovo_editor_core/model.dart';
+
+import 'package:dovo_render/plan.dart';
 
 /// Microphone permission state.
 ///

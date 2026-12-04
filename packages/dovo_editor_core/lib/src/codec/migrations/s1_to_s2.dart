@@ -22,8 +22,7 @@
 import 'package:characters/characters.dart';
 
 import 'package:dovo_data/files.dart' show MigrationStep;
-
-import '../../eval/text_layout_spec.dart' show parseCueMarkup;
+import 'package:dovo_render/plan.dart' show parseCueMarkup;
 
 /// The production migration from schema 1 to schema 2 (see the file header).
 const MigrationStep migrationS1ToS2 = MigrationStep(from: 1, name: 's1-to-s2', apply: _s1ToS2);

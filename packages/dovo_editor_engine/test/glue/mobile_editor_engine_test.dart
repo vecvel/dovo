@@ -9,7 +9,6 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:dovo_editor_core/model.dart' show ColorTransfer, FrameRate, MediaKind;
 import 'package:dovo_editor_engine/src/mobile_export.dart';
 import 'package:dovo_editor_engine/src/mobile_jobs.dart';
 import 'package:dovo_editor_engine/src/mobile_media_access.dart';
@@ -20,6 +19,7 @@ import 'package:dovo_editor_engine/src/pigeon/conversions.dart';
 import 'package:dovo_editor_engine/src/pigeon/engine_api.g.dart';
 import 'package:dovo_editor_engine/dovo_editor_engine.dart';
 import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart' show ColorTransfer, FrameRate, MediaKind;
 
 import 'support/mock_engine_host.dart';
 

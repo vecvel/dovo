@@ -23,8 +23,8 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
-import 'package:dovo_editor_core/eval.dart' show Affine2, Size2, cosSinDeg, planPlacementMatrix;
-import 'package:dovo_editor_core/plan.dart';
+
+import 'package:dovo_render/plan.dart';
 
 import 'lut_table.dart';
 import 'raster.dart';

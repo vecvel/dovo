@@ -28,7 +28,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:dovo_editor_core/plan.dart';
+import 'package:dovo_render/plan.dart';
 
 import 'text_layout_engine.dart';
 import 'vsprite_codec.dart';

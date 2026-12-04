@@ -6,7 +6,7 @@
 
 import 'package:meta/meta.dart';
 
-import '../ids/ids.dart';
+import 'package:dovo_render/plan.dart';
 
 /// The project invariants of ARCH §6.9, plus I10/I11 of AI_STUDIO_PLAN §3.3 (1.2.0).
 enum Invariant {

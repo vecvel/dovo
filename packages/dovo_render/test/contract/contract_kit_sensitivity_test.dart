@@ -7,9 +7,9 @@ import 'dart:ui' show Color, Offset, Size;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_render/testing.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/testing.dart';
 
 /// Delegates to a fake session and lets a test replace single behaviours.
 class _Mutant implements PreviewSession {

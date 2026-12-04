@@ -11,11 +11,11 @@ import 'package:material_ui/material_ui.dart' show Scaffold;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/editor/flows/import_media_sheet.dart';
-import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show EditSession;
 import 'package:dovo_editor_core/testing.dart';
 import 'package:dovo_features/media_rewrap.dart';
 import 'package:dovo_features/storage.dart' show formatDataSize;
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../support/support.dart';
@@ -369,7 +369,6 @@ void main() {
     });
   });
 }
-
 
 /// A rewrap port that "converts" by naming an MP4 next to nothing: progress 40 %, then [gate].
 class _FakeRewrap implements MediaRewrapPort {

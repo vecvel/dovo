@@ -24,14 +24,14 @@ import 'package:dovo_editor/src/editor/flows/export/export_environment.dart';
 import 'package:dovo_editor/src/editor/flows/export/export_sheet.dart';
 import 'package:dovo_editor/src/editor/state/editor_controller.dart';
 import 'package:dovo_editor/src/editor/state/plan_compiler_port.dart';
-import 'package:dovo_editor_core/eval.dart' show TextMetricsProvider;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
 import 'package:dovo_editor_core/plan.dart';
 import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_core/testing.dart';
-import 'package:dovo_render/testing.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/testing.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../actions/action_test_support.dart';

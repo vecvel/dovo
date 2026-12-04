@@ -50,10 +50,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_editor_core/formats.dart' show FontScript;
-import 'package:dovo_editor_core/plan.dart' show contentFontsVersion;
 import 'package:dovo_editor_core/store.dart' show LibraryFont;
 import 'package:dovo_render/dovo_render.dart' show FontResolver, TextLayoutEngine;
 import 'package:dovo_render/fonts.dart';
+import 'package:dovo_render/plan.dart' show contentFontsVersion;
 
 import 'font_library_controller.dart' show libraryFontCatalog;
 

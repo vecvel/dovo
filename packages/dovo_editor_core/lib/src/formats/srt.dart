@@ -5,6 +5,8 @@
 // ',' or '.', have 1-3 digits, hours may exceed 99, trailing coordinates are ignored, and cues
 // without a separating blank line are split on their timing lines.
 
+import 'package:dovo_render/plan.dart' show SubtitleFileOptions;
+
 import 'subtitle_codec.dart';
 
 /// Reads SRT [lines] into [acc].

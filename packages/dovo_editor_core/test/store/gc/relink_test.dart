@@ -12,6 +12,7 @@ import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
 import 'package:dovo_editor_core/store.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../ops/framework/ops_support.dart' show f, lane, sec, vclip;
 import '../media/support/media_fixtures.dart';

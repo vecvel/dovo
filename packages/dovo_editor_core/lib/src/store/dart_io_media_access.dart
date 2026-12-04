@@ -15,11 +15,9 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as p;
 
 import 'package:dovo_data/files.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../model/pool/fingerprint.dart';
-import '../model/pool/media_access_port.dart';
-import '../model/pool/picked_media.dart';
-import '../model/pool/resolved_media.dart';
 import 'import_policy.dart';
 
 /// `MediaAccessPort` over plain paths (see the file header).

@@ -17,6 +17,7 @@ import 'package:dovo_editor/src/editor/flows/emoji/remove_emojis_sheet.dart';
 import 'package:dovo_editor/src/editor/panels/subtitles/karaoke_section.dart';
 import 'package:dovo_editor/src/editor/panels/subtitles_panel.dart';
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../panels/karaoke/karaoke_rig.dart';
 import '../../support/support.dart';

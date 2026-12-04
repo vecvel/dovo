@@ -12,8 +12,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/editor/caches/waveform_cache.dart';
 import 'package:dovo_editor/src/editor/timeline/timeline_snapshot.dart';
 import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_render/testing.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/testing.dart';
 
 import '../../timeline/canvas/canvas_fixtures.dart';
 import '../thumbnails/thumbnail_fixtures.dart' show paintContext, pixel, render, settle, snapshotOf;

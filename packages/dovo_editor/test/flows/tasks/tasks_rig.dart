@@ -25,6 +25,7 @@ import 'package:dovo_editor/src/editor/timeline/timeline_semantics.dart' show Ed
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/plan.dart' show MapPlanAssetResolver;
 import 'package:dovo_render/dovo_render.dart' show GeneratedAsset;
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_render/testing.dart';
 
 import '../import/import_fakes.dart';

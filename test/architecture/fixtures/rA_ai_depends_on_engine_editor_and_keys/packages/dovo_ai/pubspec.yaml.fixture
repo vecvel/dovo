@@ -5,7 +5,7 @@ dependencies:
   http: ^1.2.0
   dovo_editor:
     path: ../dovo_editor
-  dovo_render:
-    path: ../dovo_render
+  dovo_editor_engine:
+    path: ../dovo_editor_engine
   dovo_secure_keys:
     path: ../dovo_secure_keys

@@ -22,8 +22,7 @@ import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
 import 'package:dovo_data/files.dart';
-
-import '../plan/render_ranges.dart';
+import 'package:dovo_render/plan.dart';
 
 /// How hard [RenderCacheIndex.trim] cuts.
 enum RenderCacheTrimLevel {

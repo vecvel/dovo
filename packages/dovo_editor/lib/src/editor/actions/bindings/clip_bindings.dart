@@ -16,6 +16,7 @@
 // Labels, icons and shortcuts come from the registry (UX-15); copy from `ClipStrings`.
 
 import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoIcons, DovoToast, DovoToastKind;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show EditNoticeCodes, ReplaceMedia;

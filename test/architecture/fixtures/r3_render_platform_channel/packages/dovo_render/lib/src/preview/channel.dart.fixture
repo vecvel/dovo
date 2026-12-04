@@ -1,0 +1,8 @@
+import 'dart:ffi';
+
+import 'package:flutter/services.dart';
+
+// A MethodChannel named in a comment does not count, nor 'EventChannel' in a string.
+const preview = MethodChannel('dovo/render');
+final frames = EventChannel('dovo/render/frames');
+BinaryMessenger? messenger;

@@ -8,11 +8,10 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_core/plan.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_render/src/reference/fixtures/golden_cases.dart';
-import 'package:dovo_render/testing.dart';
 import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/testing.dart';
 
 const PlanCanvas canvas = PlanCanvas(w: 32, h: 16, fps: 30);
 

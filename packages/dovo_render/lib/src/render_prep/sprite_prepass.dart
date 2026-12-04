@@ -33,7 +33,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:dovo_data/files.dart' show LocalStoreFs, StoreFailure, StoreFs;
-import 'package:dovo_editor_core/plan.dart';
+import 'package:dovo_render/plan.dart';
 
 import 'text_sprite_rasterizer.dart';
 import 'vsprite_codec.dart';

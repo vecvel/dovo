@@ -47,7 +47,7 @@ import 'package:dovo_editor/src/editor/state/tasks_controller.dart' show TasksCo
 import 'package:dovo_editor_core/codec.dart' show ProjectJsonCodec;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
-import 'package:dovo_editor_core/plan.dart' show ExportContainer, ExportPresetId, VideoCodec;
+import 'package:dovo_render/plan.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
