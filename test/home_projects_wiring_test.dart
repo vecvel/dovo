@@ -3,8 +3,8 @@
 
 import 'package:dovo/wiring/projects_wiring.dart';
 import 'package:dovo_editor/dovo_editor.dart' show ProjectHealth, ProjectId, ProjectSummary;
-import 'package:dovo_editor_core/model.dart' as core show AspectRatio;
 import 'package:dovo_features/dovo_features.dart' show HomeProject;
+import 'package:dovo_render/plan.dart' as plan show AspectRatio;
 import 'package:flutter_test/flutter_test.dart';
 
 ProjectSummary _summary(
@@ -13,7 +13,7 @@ ProjectSummary _summary(
   ProjectHealth health = ProjectHealth.ok,
   String? poster,
   int duration = 0,
-  core.AspectRatio aspect = core.AspectRatio.landscape16x9,
+  plan.AspectRatio aspect = plan.AspectRatio.landscape16x9,
 }) =>
     ProjectSummary(
       id: ProjectId(id),
@@ -38,7 +38,7 @@ void main() {
 
   test("the length and aspect the Projects screen card shows, and the poster's aspect", () {
     final at = DateTime.utc(2026, 10, 28);
-    final project = homeProjectOf(_summary('v', at, duration: 84 * 1000000, aspect: core.AspectRatio.portrait9x16));
+    final project = homeProjectOf(_summary('v', at, duration: 84 * 1000000, aspect: plan.AspectRatio.portrait9x16));
     expect(project.details, '1:24 · 9:16');
     expect(project.aspectRatio, 9 / 16);
   });

@@ -1,7 +1,7 @@
 // OWNER: IOS-08
 //
 // RenderPlan invariants (ARCH §11.3), mirroring
-// packages/dovo_editor_core/lib/src/plan/plan_validator.dart (CORE-29) rule for rule, with the
+// packages/dovo_render/lib/src/plan/plan_validator.dart (CORE-29) rule for rule, with the
 // same violation codes and ids, so the `invalid/` contract fixtures report the same offender
 // natively. A violation is `planInvalid` (a bug: logged with the layer id; preview keeps the last
 // good frame).

@@ -98,7 +98,7 @@ and Android" (the editor is hidden on desktop):
   embedding but doesn't check your licence; the bundled Noto fonts are listed with their licences.
 - No host is named or added (S5 is on-device only; ARCH v1.2 §9.1 unchanged; the CJK pack host N-5
   is not used). `legalEffectiveDate` stays with the owner at S5-R.
-- **Licences:** the 13 Noto families (OFL-1.1, Noto Project Authors; `dovo_editor_fonts/noto/*/OFL.txt`,
+- **Licences:** the 13 Noto families (OFL-1.1, Noto Project Authors; `dovo_render/noto/*/OFL.txt`,
   provenance and SHA-256 in `FONTS.md`) were bundled by AIS-22 but their entries were left to AIS-37,
   so the licences screen did not list them (D-S5W-3). S5-W registers them in every build (the files
   ship in every build) as "<family> (video editor script font)"; the curated content fonts stay
@@ -197,7 +197,7 @@ findings are low (FIX-S5Q-2 test infrastructure, O-S5Q-1 / O-S5Q-2 product quest
 | `dovo_editor`: transcript, rich text, presets, timing, subtitle IO v1 + v2, karaoke, emoji, fonts v2, font catalog v2, rich overlay, settings, font wiring | `flutter analyze --fatal-infos`; `flutter test -j 2 --dart-define=DOVO_EDITOR=true --dart-define=DOVO_AUTO_CAPTIONS=true test/panels/{transcript,rich_text,presets,timing,subtitle_io,subtitle_io_v2,karaoke} test/flows/emoji test/text/{fonts_v2,font_catalog_v2} test/preview/rich_overlay test/settings test/panels/text/font_wiring_test.dart` | clean | **630 pass** |
 | `dovo_editor_core`: cue text ops, layout v2, rich cue validation, rich compile, rich codec, preset and font stores, rich commands, sfnt, emoji, s1→s2 migration, speech snap, AI cue commands, rich model | `flutter analyze --fatal-infos`; `flutter test -j 2` on those 14 directories | clean | **682 pass** |
 | `dovo_transcription`: word timings (AIS-15) | `flutter test -j 2 test/segmentation/words test/pipeline/words` | clean | **57 pass** |
-| `dovo_editor_engine_api`: rich render prep, API contract | `flutter test -j 2 test/render_prep/rich test/contract` | clean | **152 pass, 1 fail → FIX-S5Q-1 → 153 pass** |
+| `dovo_render`: rich render prep, API contract | `flutter test -j 2 test/render_prep/rich test/contract` | clean | **152 pass, 1 fail → FIX-S5Q-1 → 153 pass** |
 | `dovo_editor_engine`: services (AIS-24's font pick kind) | `flutter test -j 1 test/services` | — | **85 pass** |
 | Root S5 wiring and legal: `test/v12/wiring/s5_wiring_test.dart`, `test/v12/legal/s5_rich_subtitles_text_test.dart` | `flutter test -j 1`, plain and with `DOVO_EDITOR`, `DOVO_AUTO_CAPTIONS`, `DOVO_FILES_HOME` | — | **23 pass; 23 pass** |
 | HOM-15 preservation suite | `scripts/ci/v12/home_preservation.sh -j 1` (flag off and on inside) | — | **403 pass** |
@@ -295,9 +295,9 @@ VoiceOver on the S5 screens: deferred: no device available.
 
 - S5 adds **no host** (on-device only; ARCH v1.2 §9.1 unchanged; the CJK pack host N-5 unused).
   Static scan of the 103 files owned or extended by AIS-02…AIS-27 (`dovo_editor_core`,
-  `dovo_editor`, `dovo_transcription`, `dovo_editor_engine(_api)`, `dovo_editor_fonts`,
+  `dovo_editor`, `dovo_transcription`, `dovo_editor_engine`, `dovo_render`,
   `lib/`) for `HttpClient`, `package:http`, sockets, `URLSession`, `NSURLConnection`, `Uri.http(s)` and
-  URLs outside comments: **none**. (`dovo_editor_fonts/tool/fetch_fonts.dart` is AIS-22's
+  URLs outside comments: **none**. (`dovo_render/tool/fetch_fonts.dart` is AIS-22's
   build-time fetch of the Noto files from the official upstream, not shipped.)
 - Rule 30 scan of the same files for `print`, `debugPrint`, `NSLog`, `os_log`: every line logs a
   type, a code or a count; no file name, path, font name or cue text. The E2E's device log holds no cue
@@ -314,7 +314,7 @@ block the iOS gate.
 
 | # | Item | Evidence | Owner | Status |
 |---|---|---|---|---|
-| FIX-S5Q-1 | `dovo_editor_engine_api` API contract test failed: `GlyphHighlight` (added by AIS-13 to `render_prep/text_layout_engine.dart`) had no dartdoc link to an ARCH section or decision | `test/contract/api_surface_test.dart` "every public top-level type has dartdoc that links an ARCH section or decision" | AIS-13 | **fixed in S5-Q** (the dartdoc names D-52 and D-68; 153 pass) |
+| FIX-S5Q-1 | `dovo_render` API contract test failed: `GlyphHighlight` (added by AIS-13 to `render_prep/text_layout_engine.dart`) had no dartdoc link to an ARCH section or decision | `test/contract/api_surface_test.dart` "every public top-level type has dartdoc that links an ARCH section or decision" | AIS-13 | **fixed in S5-Q** (the dartdoc names D-52 and D-68; 153 pass) |
 | FIX-S5Q-2 | The QA-00 E2E driver's `E2eApp.openProjectsFromHome` waits for the Projects screen after the Home's Editor button, but with `DOVO_FILES_HOME` on that button opens the Edit hub (owner 2026-11-22): every QA-00 scenario that creates a project times out with the S2+ flag set. S5-Q's test goes through the hub's "See all" itself | first S5 run: "Timed out after 30 s waiting for Projects screen" with the hub on screen | QA-00 support (`integration_test/editor/support/e2e_app.dart`) with the Edit hub ticket | open, low (test infrastructure) |
 | O-S5Q-1 | Applying a preset resets the track's speaker display (D-62: a preset holds style, karaoke, position, **speaker display** and emotion styles), so after "YouTube classic" a track that showed "Anna:" shows no names and its VTT export drops `<v Anna>` until the display is set again | §2: "display after the presets none" | AIS-26 / lead (D-62) | open, low (by design; consider keeping a track's speaker display when the preset's is the default) |
 | O-S5Q-2 | "Save current style as preset" saves the values but leaves the track linked to the preset it came from (shown as "Modified"); the new preset is applied only when picked | §2: reopened track's `presetRef` is `builtin.youtubeClassic` | AIS-26 | open, low (product question) |
@@ -328,7 +328,7 @@ block the iOS gate.
 | `integration_test/v12/s5/s5_rich_subtitles_test.dart` (new) | The S5 E2E (§2) |
 | `integration_test/v12/s5/tool/run_s5_e2e_ios.sh` (new) | Runs it on the booted device with `--no-uninstall` and puts the installed app, its data, its App Group container and its preferences back afterwards; never boots, shuts down or erases a simulator |
 | `packages/dovo_editor/test/s5_qa/s5_a11y_matrix_test.dart` (new) | The S5 accessibility matrix (§5) |
-| `packages/dovo_editor_engine_api/lib/src/render_prep/text_layout_engine.dart` | FIX-S5Q-1: one dartdoc line (AIS-13's `GlyphHighlight`) |
+| `packages/dovo_render/lib/src/render_prep/text_layout_engine.dart` | FIX-S5Q-1: one dartdoc line (AIS-13's `GlyphHighlight`) |
 
 ## Release candidate
 
@@ -372,7 +372,7 @@ The S5 flag set of §Wiring "Flag set of the S5 build" (the S4 set: S5 adds no d
 | Privacy manifests | unchanged from S4: app and appex (FileTimestamp `C617.1`, DiskSpace `E174.1`, no tracking), `dovo_pdf_privacy` (FileTimestamp `C617.1`, DiskSpace `E174.1`), `dovo_editor_engine` (FileTimestamp, DiskSpace, SystemBootTime: covers AIS-24's font pick, §Wiring "Store-answer deltas"), `dovo_library_native`, `dovo_whisper`, Flutter, file_selector, shared_preferences, wakelock_plus, package_info_plus; 11 manifests, no collected data |
 | `check_ios_min_os.sh --min 15.0` on the archived `Runner.app` | **OK**: 30 binaries (S4 30), 1608 strongly bound symbols probed (S4 1608), weak allowlist BackgroundTasks; the weak-linked list as S4 (incl. Flutter 3.50's `_Translation_SwiftUI`) |
 | `nm -um` `NEWLAPACK` on `Runner`, `Frameworks/*` and the appex | none |
-| Bundled Noto set (AIS-22) | in `App.framework/flutter_assets/packages/dovo_editor_fonts/noto/`: 13 families, 26 `.ttf` (2 630 256 B) + 13 `OFL.txt`, 2 687 118 B in all, byte-identical to the S4 candidate's |
+| Bundled Noto set (AIS-22) | in `App.framework/flutter_assets/packages/dovo_render/noto/`: 13 families, 26 `.ttf` (2 630 256 B) + 13 `OFL.txt`, 2 687 118 B in all, byte-identical to the S4 candidate's |
 | App Group entitlement | not in the unsigned bundle (`--no-codesign`); sources unchanged since S3 (`group.com.vecvel.dovo` in both targets). Confirm on the owner's signed archive (checklist item 6) |
 
 **Size** (unsigned, archive's `Runner.app`, same method as S2–S4):

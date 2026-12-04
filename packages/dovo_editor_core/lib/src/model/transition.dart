@@ -5,7 +5,7 @@
 
 import 'package:meta/meta.dart';
 
-import '../ids/ids.dart';
+import 'package:dovo_render/plan.dart';
 
 /// The seven owner transitions.
 enum TransitionKind {

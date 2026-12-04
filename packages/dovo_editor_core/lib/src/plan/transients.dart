@@ -12,7 +12,8 @@
 // transient field), and the item's layers are read back. The cost is a few clips regardless of
 // the project size.
 
-import '../ids/ids.dart';
+import 'package:dovo_render/plan.dart';
+
 import '../model/items.dart';
 import '../model/project.dart';
 import '../model/track.dart';
@@ -20,7 +21,6 @@ import 'asset_resolver.dart';
 import 'compiler.dart';
 import 'lowering_audio.dart';
 import 'lowering_transitions.dart';
-import 'render_plan.dart';
 
 /// The param-only fields of [layer] as a transient override.
 TransientLayer transientLayerOf(PlanLayer layer) => TransientLayer(

@@ -35,11 +35,13 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:dovo_editor_core/model.dart' show FrameRate, ProjectId, TimeRange, TimeUs;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show PlanSync, PreviewClock, PreviewSession, SeekAck, SeekKind;
+import 'package:dovo_editor/src/editor/state/plan_sync.dart' show PlanSync;
+import 'package:dovo_render/dovo_render.dart' show PreviewClock, PreviewSession, SeekAck, SeekKind;
+import 'package:dovo_render/plan.dart' show FrameRate, ProjectId, TimeRange, TimeUs;
 
 import '../../app/editor_providers.dart';
 import 'editor_state.dart';
+import 'plan_sync.dart';
 
 /// A monotonic clock (µs since an arbitrary start); injected so tests control time.
 typedef PlayheadClock = Duration Function();

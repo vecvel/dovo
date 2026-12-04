@@ -26,9 +26,10 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:dovo_editor_core/model.dart' show EditProject, MediaId, ProjectId;
+import 'package:dovo_editor_core/model.dart' show EditProject;
 import 'package:dovo_editor_core/ops.dart' show mediaReferencedBy;
 import 'package:dovo_editor_core/store.dart' show MediaAvailability, MediaAvailabilityReport, MediaPoolService;
+import 'package:dovo_render/plan.dart' show MediaId, ProjectId;
 
 import '../../app/editor_providers.dart';
 import 'editor_session.dart';

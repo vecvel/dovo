@@ -6,9 +6,9 @@
 // the cache folders. These tests need UX-04's amendment (2026-10-11: `renders` in
 // `EditorCacheCleaner.folders`).
 
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/app/editor_storage_contributor.dart';
 import 'package:dovo_editor_core/render_cache.dart';
-import 'package:dovo_editor_core/store.dart';
 import 'package:dovo_editor_core/testing.dart';
 import 'package:flutter_test/flutter_test.dart';
 

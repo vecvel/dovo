@@ -40,8 +40,7 @@ const testSupportPackage = 'dovo_test_support';
 
 const allowedDovoDependencies = {
   'dovo_editor_core',
-  'dovo_editor_engine_api',
-  'dovo_editor_fonts',
+  'dovo_render',
   'dovo_ui_kit',
   'dovo_data',
   'dovo_platform',

@@ -8,15 +8,16 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor/src/app/strings/color_strings.dart';
 import 'package:dovo_editor/src/editor/panels/filters_panel.dart';
 import 'package:dovo_editor/src/editor/state/default_plan_compiler.dart' show BundledLookFiles;
-import 'package:dovo_editor_core/formats.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
 import 'package:dovo_editor_core/store.dart';
-import 'package:dovo_editor_engine_api/testing.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show LookSpec, MediaPickKind, MediaPickSource, PreviewSession;
+import 'package:dovo_render/plan.dart';
+import 'package:dovo_render/dovo_render.dart' show LookSpec, MediaPickKind, MediaPickSource, PreviewSession;
+import 'package:dovo_render/testing.dart';
 
 import 'color_rig.dart';
 import 'filters_support.dart';

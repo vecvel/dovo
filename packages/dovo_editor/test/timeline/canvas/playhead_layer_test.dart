@@ -14,6 +14,7 @@ import 'package:dovo_editor/src/editor/timeline/playhead_layer.dart';
 import 'package:dovo_editor/src/editor/timeline/timeline_metrics.dart';
 import 'package:dovo_editor/src/editor/timeline/timeline_viewport.dart';
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 const _s = microsPerSecond;
 

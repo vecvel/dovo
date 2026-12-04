@@ -16,7 +16,7 @@ import java.util.concurrent.CancellationException
 
 /**
  * The engine error codes. Names equal the Dart `EngineErrorCode` values exactly (ARCH §12.5);
- * `ErrorCodesTest` checks them against packages/dovo_editor_engine_api/lib/src/failures.dart.
+ * `ErrorCodesTest` checks them against packages/dovo_render/lib/src/failures.dart.
  */
 @Suppress("EnumEntryName")
 enum class EngineErrorCode {

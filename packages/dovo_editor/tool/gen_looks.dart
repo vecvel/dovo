@@ -20,7 +20,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:dovo_editor_core/formats.dart' show writeVlut;
+import 'package:dovo_render/plan.dart' show writeVlut;
 
 /// Edge length N of every generated table (33³ × 3 half floats ≈ 210 KB per look).
 const int lookTableSize = 33;

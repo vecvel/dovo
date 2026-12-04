@@ -44,13 +44,15 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/formats.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart'
     show AssignSpeaker, CompositeCommand, EditCommand, ImportSubtitles, SetSpeakerDisplay, SetTrackSpeakers, SubtitleImportMode;
-import 'package:dovo_editor_core/store.dart' show ImportPolicy, LocalStoreFs, OwnedFileDeleter, StoreEntityType, StoreFailure, StoreFs;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart'
+import 'package:dovo_editor_core/store.dart' show ImportPolicy;
+import 'package:dovo_render/dovo_render.dart'
     show FileHandoff, FileHandoffOutcome, MediaPickKind, MediaPickRequest, MediaPickSource, MediaPicker;
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 
 import '../../app/editor_availability.dart' show EditorFlags; // EXTENDED: S5-W
@@ -265,7 +267,7 @@ abstract final class SubtitleIo {
     final data = track.subtitle ?? const SubtitleTrackData();
     final cues = [for (final i in track.items) if (i is SubtitleCue) i];
     return options.resolvedForTrack(
-      direction: data.direction,
+      direction: data.direction.hint,
       showsPrefix: data.speakerDisplay.showsPrefix,
       hasSpeakers: cues.any((c) => c.speaker != null && data.speakerById(c.speaker!) != null),
       cueTexts: [for (final c in cues) c.text],

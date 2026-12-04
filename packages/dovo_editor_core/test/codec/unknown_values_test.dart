@@ -4,7 +4,7 @@
 // warning not failure"): unknown keys are ignored; unknown enum values decode to the field default
 // with an `unknownEnum` warning; unknown variants, item tags, track kinds and asset kinds produce
 // warnings and defaults or drop the node; nothing of that kind throws, and `repair()` then opens
-// the result. A body that is structurally broken throws `ProjectFormatException` with a path.
+// the result. A body that is structurally broken throws `DocumentFormatException` with a path.
 
 import 'dart:convert';
 import 'dart:io';
@@ -12,9 +12,11 @@ import 'dart:typed_data';
 
 import 'package:json_schema/json_schema.dart';
 import 'package:test/test.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/codec.dart';
 import 'package:dovo_editor_core/eval.dart';
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 import 'support/codec_projects.dart';
 
@@ -140,19 +142,19 @@ void main() {
     expect(w.message.length, lessThan(80));
   });
 
-  group('malformed bodies throw ProjectFormatException with a path', () {
+  group('malformed bodies throw DocumentFormatException with a path', () {
     Map<String, Object?> body() => jsonDecode(codec.encode(kitchenSinkProject())) as Map<String, Object?>;
     Map<String, Object?> clip(Map<String, Object?> b) =>
         ((((b['tracks']! as List<Object?>).first! as Map<String, Object?>)['items']! as List<Object?>).first!) as Map<String, Object?>;
 
     void expectFormatError(Object? Function() decode, String path) {
-      expect(decode, throwsA(isA<ProjectFormatException>().having((e) => e.path, 'path', path)));
+      expect(decode, throwsA(isA<DocumentFormatException>().having((e) => e.path, 'path', path)));
     }
 
     test('not JSON, not an object, not UTF-8', () {
-      expect(() => codec.decode('{"id":'), throwsA(isA<ProjectFormatException>()));
-      expect(() => codec.decode('[1,2]'), throwsA(isA<ProjectFormatException>()));
-      expect(() => codec.decodeBytes(Uint8List.fromList([0x7B, 0xFF, 0xFE, 0x7D])), throwsA(isA<ProjectFormatException>()));
+      expect(() => codec.decode('{"id":'), throwsA(isA<DocumentFormatException>()));
+      expect(() => codec.decode('[1,2]'), throwsA(isA<DocumentFormatException>()));
+      expect(() => codec.decodeBytes(Uint8List.fromList([0x7B, 0xFF, 0xFE, 0x7D])), throwsA(isA<DocumentFormatException>()));
     });
 
     test('wrong field types', () {

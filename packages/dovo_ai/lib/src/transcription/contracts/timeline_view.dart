@@ -7,6 +7,7 @@
 import 'dart:ui' show Size;
 
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 /// One track as the pipeline sees it.
 abstract interface class TrackView {

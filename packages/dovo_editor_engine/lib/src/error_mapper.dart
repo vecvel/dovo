@@ -7,7 +7,7 @@
 // must not send paths in the first place).
 
 import 'package:flutter/services.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
 
 import 'pigeon/engine_api.g.dart' show FailureMsg;
 

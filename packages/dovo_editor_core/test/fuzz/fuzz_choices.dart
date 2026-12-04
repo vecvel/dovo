@@ -15,7 +15,7 @@
 
 import 'dart:math';
 
-import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 /// A recorded or replayed stream of bounded integer choices.
 final class Choices {

@@ -16,16 +16,15 @@
 //   the speed at that edge (mirrored for reversed clips); images and stills have unbounded
 //   handles; a missing asset has no handle.
 
+import 'package:dovo_render/plan.dart';
+
 import '../eval/clip_time_map.dart';
-import '../ids/ids.dart';
 import '../eval/speed_math.dart';
 import '../model/items.dart';
 import '../model/pool/media_pool.dart';
-import '../model/pool/media_probe.dart';
 import '../model/speed_spec.dart';
 import '../model/track.dart';
 import '../model/transition.dart';
-import '../time/time.dart';
 
 /// Transition length bounds in frames (see the file header).
 abstract final class TransitionBounds {

@@ -26,7 +26,7 @@ import 'package:dovo_editor/src/editor/panels/subtitle_io.dart';
 import 'package:dovo_editor_core/formats.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show SetTrackSpeakers;
-import 'package:dovo_editor_core/plan.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../flows/export/export_rig.dart';
 import '../../support/support.dart' show FakeProjectRepository;

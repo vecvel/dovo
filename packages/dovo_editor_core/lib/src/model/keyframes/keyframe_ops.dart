@@ -20,9 +20,9 @@
 // D-35, so nothing downstream can tell). Operations that must pick new frames (speed change,
 // boundary keys) take the item's start (`itemStart`, default 0) to snap in absolute time.
 
-import '../../time/time.dart';
+import 'package:dovo_render/plan.dart';
+
 import '../items.dart';
-import '../visual_props.dart';
 import 'keyframe_data.dart';
 import 'property_keys.dart';
 

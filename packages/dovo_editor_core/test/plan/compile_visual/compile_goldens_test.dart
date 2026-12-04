@@ -16,6 +16,7 @@ import 'package:test/test.dart';
 import 'package:dovo_editor_core/eval.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/plan.dart';
+import 'package:dovo_render/plan.dart';
 
 import 'support.dart';
 
@@ -568,7 +569,6 @@ void main() {
     group(g.name, () {
       late CompiledPlan compiled;
       setUpAll(() => compiled = compileCase(g));
-
 
       test('matches goldens/${g.name}.json', () {
         final file = File('test/plan/compile_visual/goldens/${g.name}.json');

@@ -9,7 +9,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart' show TextScaler;
-import 'package:dovo_editor_core/model.dart' show TrackKind, TimeUs, microsPerSecond;
+import 'package:dovo_editor_core/model.dart' show TrackKind;
+import 'package:dovo_render/plan.dart' show TimeUs, microsPerSecond;
 
 import '../layout/editor_layout.dart' show EditorLayoutKind;
 

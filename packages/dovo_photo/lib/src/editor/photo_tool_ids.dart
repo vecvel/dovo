@@ -3,8 +3,9 @@
 // The tools of the Still Photo Mode tray and the route of its open panel (VED plan §6.1, §6.2).
 // The photo screen is not the timeline: these tools never join the timeline's tool strip.
 
-import 'package:dovo_editor_core/beauty.dart' show BeautyCategory;
 import 'package:flutter/foundation.dart';
+
+import 'package:dovo_render/beauty.dart' show BeautyCategory;
 
 /// A tool of the Still Photo Mode tray (VED plan §6.1, BUILD_PLAN VED-01).
 ///

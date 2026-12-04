@@ -14,7 +14,8 @@ import 'package:dovo_editor/src/editor/contracts/contracts.dart';
 import 'package:dovo_editor/src/editor/panels/audio_panel.dart';
 import 'package:dovo_editor/src/editor/wiring/action_bindings.dart';
 import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show MediaPickKind, MediaPickSource;
+import 'package:dovo_render/dovo_render.dart' show MediaPickKind, MediaPickSource;
+import 'package:dovo_render/plan.dart';
 
 import '../../support/support.dart';
 import 'audio_rig.dart';

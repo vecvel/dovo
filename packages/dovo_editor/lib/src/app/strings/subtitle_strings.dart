@@ -5,7 +5,7 @@
 // next step where one exists (ARCH §19). Glyphs never carry meaning alone; every icon-only control
 // has a semantics label here.
 
-import 'package:dovo_editor_core/model.dart' show TextAlignH;
+import 'package:dovo_render/plan.dart' show TextAlignH;
 
 import '../../editor/contracts/inspector_routes.dart' show SubtitlesPanelSection;
 

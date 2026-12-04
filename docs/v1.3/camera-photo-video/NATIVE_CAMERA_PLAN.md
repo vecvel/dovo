@@ -81,7 +81,7 @@ Live beauty in the camera, beauty in the editor and beauty in exports run the **
 
 | ID | Decision | Status |
 |---|---|---|
-| **D-99** | **Capture module inside each engine**, not a separate camera engine: `packages/dovo_editor_engine` gains `capture/` in the Darwin, Android and Rust engines, and a Dart `CaptureSession` API in `dovo_editor_engine_api`. A thin `dovo_camera` Flutter package holds the camera UI and controller | owner 2026-10-15 |
+| **D-99** | **Capture module inside each engine**, not a separate camera engine: `packages/dovo_editor_engine` gains `capture/` in the Darwin, Android and Rust engines, and a Dart `CaptureSession` API in `dovo_render`. A thin `dovo_camera` Flutter package holds the camera UI and controller | owner 2026-10-15 |
 | **D-100** | **Android: CameraX + Camera2Interop.** CameraX owns the session lifecycle, device quirks, concurrent cameras, OEM extensions, zero-shutter-lag capture and effects; Camera2Interop / `Camera2CameraControl` set manual sensor values (ISO, exposure time, focus distance, white balance gains). Raw Camera2 only where CameraX blocks a feature **[VERIFY: CAM-03]** | owner 2026-10-15 |
 | **D-101** | **Zero-copy frame path.** iOS/macOS: `CVPixelBuffer` → `CVMetalTextureCache` → Metal/Core Image → IOSurface-backed buffer to `FlutterTexture` and AVAssetWriter. Android: camera → `SurfaceTexture` (OES) → GLES effect chain → Flutter `SurfaceProducer` and MediaCodec input surface. Windows/Linux: as DSK D-75 | – |
 | **D-102** | **Two render resolutions.** Effects run at viewfinder size for preview; the recording path renders at the encode size; photos are processed at full sensor resolution after capture | – |
@@ -123,7 +123,7 @@ Live beauty in the camera, beauty in the editor and beauty in exports run the **
 dovo_camera (Flutter)            camera screen, controls, dial, layouts, My Modes, review screen
         │  CaptureController (state, intents, persistence)
         ▼
-dovo_editor_engine_api           CaptureSession, CaptureCapabilities, CaptureSettings, CaptureEvent (new, CAM-05)
+dovo_render           CaptureSession, CaptureCapabilities, CaptureSettings, CaptureEvent (new, CAM-05)
         ▼
 dovo_editor_engine               capture/ module per engine
   darwin/Classes/Capture/            AVFoundation session, photo/video outputs, controls, Metal effect chain
@@ -329,7 +329,7 @@ Same process as v1 (BP §0–§2): exclusive file ownership, tests shipped with 
 | 2 | **CAM-02** | IOS | iOS spike: zero-copy viewfinder with VED beauty at 60 fps, ZSL timings, MultiCam + beauty load, Apple Log/ProRes, Cinematic Video API on iOS 26, `AVCaptureControl`, Locked Camera Capture extension. *Report with numbers and go/no-go per feature.* | CAM-01 |
 | 3 | **CAM-03** | AND | Android spike: CameraX + Camera2Interop manual values on Pixel/Samsung/budget phone, `CameraEffect` GLES chain cost, ZSL, concurrent cameras, extensions vs our effects, RAW path, `AudioPlaybackCapture`. *Report with a device matrix.* | CAM-01 |
 | 4 | **CAM-04** | DART | [INTEGRATION] Spike outcomes: tier values, feature gates per device class, recorded in this plan and ARCH. | CAM-02, CAM-03 |
-| 5 | **CAM-05** | DART | [INTEGRATION] Capture API in `dovo_editor_engine_api` (`CaptureSession`, `CaptureCapabilities`, `CaptureSettings`, `CaptureEvent`, photo/video results), Pigeon additions, `FakeCaptureSession`, contract kit. *Phone builds green; contract kit runs against the fake.* | CAM-04 |
+| 5 | **CAM-05** | DART | [INTEGRATION] Capture API in `dovo_render` (`CaptureSession`, `CaptureCapabilities`, `CaptureSettings`, `CaptureEvent`, photo/video results), Pigeon additions, `FakeCaptureSession`, contract kit. *Phone builds green; contract kit runs against the fake.* | CAM-04 |
 | 6 | **CAM-06** | IOS | iOS session: device discovery, virtual/physical lenses, smooth zoom, focus/exposure points, AE/AF lock, capability probe. *Probe output matches recorded device profiles; lens switches without a black frame.* | CAM-05 |
 | 7 | **CAM-07** | IOS | iOS effect chain and viewfinder: `CVMetalTextureCache`, VED tracker + core beauty, grade/LUT/filters, overlays, IOSurface to `FlutterTexture`, preview/encode branches. *60 fps core beauty on iPhone 16, ≤ 2 frames added latency.* | CAM-06 |
 | 8 | **CAM-08** | DART | Capability model and hidden-control rules shared by all platforms. *Table tests: every control hidden when its capability is absent.* | CAM-05 |

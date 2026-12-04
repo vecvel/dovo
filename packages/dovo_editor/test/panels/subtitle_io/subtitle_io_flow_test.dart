@@ -17,7 +17,8 @@ import 'package:dovo_editor/src/editor/contracts/contracts.dart';
 import 'package:dovo_editor/src/editor/timeline/timeline_semantics.dart' show EditorAnnouncer;
 import 'package:dovo_editor_core/formats.dart';
 import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show FileHandoffOutcome, MediaPickKind, PickedMedia;
+import 'package:dovo_render/dovo_render.dart' show FileHandoffOutcome, MediaPickKind, PickedMedia;
+import 'package:dovo_render/plan.dart';
 
 import '../../support/support.dart';
 import 'subtitle_io_rig.dart';

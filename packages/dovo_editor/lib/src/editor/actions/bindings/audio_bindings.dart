@@ -20,7 +20,8 @@
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show ExtractAudio;
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart' show MediaPickKind, MediaPickRequest, MediaPickSource;
+import 'package:dovo_render/dovo_render.dart' show MediaPickKind, MediaPickRequest, MediaPickSource;
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoIcons, DovoToast, DovoToastKind;
 
 import '../../../app/editor_providers.dart';

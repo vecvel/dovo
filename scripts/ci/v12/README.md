@@ -7,7 +7,7 @@ and needs only Flutter 3.44.2; nothing is downloaded beyond pub dependency resol
 
 | Script | Job | Owner | What it runs |
 |---|---|---|---|
-| `library.sh` | `v12-dart` | INT-101 | `dovo_library` (flutter analyze `--fatal-infos`, flutter test, timing tests one at a time), then the core photo, colour and beauty tests of `dovo_editor_core` with its purity test |
+| `library.sh` | `v12-dart` | INT-101 | `dovo_library` (flutter analyze `--fatal-infos`, flutter test, timing tests one at a time), then the photo, colour and beauty tests of `dovo_render` and the purity test of `dovo_editor_core` |
 | `documents.sh` | `v12-flutter` | INT-101 | `dovo_documents` and `dovo_photo` (flutter analyze `--fatal-infos`, flutter test), `dovo_features` analyze, and the root `test/architecture` and `test/v12` |
 | `home_preservation.sh` | `home-preservation` | HOM-15 | the HOM-06…HOM-08 hub, playlist and folder tests of the Files & Media Home (ARCH v1.2 V2-32); the job prints a skip notice until HOM-15 creates it |
 | `documents_e2e.sh` | (QA, device) | HOM-32 | documents E2E on the iOS Simulator |

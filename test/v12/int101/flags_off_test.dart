@@ -16,11 +16,12 @@ import 'package:dovo_editor/src/editor/actions/editor_action_registry.dart';
 import 'package:dovo_editor/src/editor/contracts/contracts.dart';
 import 'package:dovo_editor/src/editor/toolbar/tool_sets.dart';
 import 'package:dovo_editor/src/editor/wiring/action_bindings.dart';
-import 'package:dovo_editor_core/beauty.dart' show BeautyCategory;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/src/flags.dart';
 import 'package:dovo_photo/editor.dart' show PhotoFlags, PhotoToolId, PhotoToolRoute;
+import 'package:dovo_render/beauty.dart' show BeautyCategory;
+import 'package:dovo_render/plan.dart';
 
 import '../../library_test_utils.dart';
 

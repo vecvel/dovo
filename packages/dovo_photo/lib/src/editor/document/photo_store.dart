@@ -22,10 +22,8 @@ import 'dart:typed_data';
 import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
-import 'package:dovo_editor_core/codec.dart' show SchemaCompatibility;
-import 'package:dovo_editor_core/photo.dart';
-import 'package:dovo_editor_core/store.dart'
-    show AtomicFile, AtomicRead, AtomicSource, LocalStoreFs, OwnedFileDeleter, StoreEntityType, StoreFailure, StoreFailureKind, StoreFs, StoreRoots;
+import 'package:dovo_data/files.dart' show AtomicFile, AtomicRead, AtomicSource, LocalStoreFs, OwnedFileDeleter, SchemaCompatibility, StoreEntityType, StoreFailure, StoreFailureKind, StoreFs, StoreRoots;
+import 'package:dovo_render/photo.dart';
 
 import 'photo_document.dart';
 

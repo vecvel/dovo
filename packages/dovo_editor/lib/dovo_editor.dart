@@ -8,7 +8,7 @@
 
 library;
 
-export 'package:dovo_editor_core/model.dart' show ProjectId, TimeUs;
+export 'package:dovo_render/plan.dart' show ProjectId, TimeUs;
 
 export 'src/app/adapters/adapters.dart';
 export 'src/app/editor_availability.dart';

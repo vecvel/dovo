@@ -32,6 +32,7 @@ import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show AddGeneratedCaptionTrack, EditCommand, EditRejection, ReplaceGeneratedCaptions;
 import 'package:dovo_platform/dovo_platform.dart' show PlatformBridge;
 import 'package:dovo_ai/transcription.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../../../app/editor_prefs.dart';
 import '../../../app/editor_providers.dart';

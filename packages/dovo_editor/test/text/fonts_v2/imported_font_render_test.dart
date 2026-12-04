@@ -26,7 +26,8 @@ import 'package:dovo_editor_core/eval.dart' show cueLayoutSpecOf;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show SetSubtitlePosition, SetSubtitleStyle;
 import 'package:dovo_editor_core/store.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart';
+import 'package:dovo_render/dovo_render.dart';
+import 'package:dovo_render/plan.dart';
 import 'package:path/path.dart' as p;
 
 import '../../preview/rich_overlay/rich_overlay_support.dart'
@@ -60,7 +61,7 @@ Future<void> loadContentFigtree() async {
   if (_figtree) return;
   final family = FontCatalog.instance.byId('figtree')!.packagedFamily;
   for (final f in ['Figtree-Regular.ttf', 'Figtree-Bold.ttf']) {
-    final file = File(p.join('..', 'dovo_editor_fonts', 'fonts', 'figtree', f));
+    final file = File(p.join('..', 'dovo_render', 'fonts', 'figtree', f));
     expect(file.existsSync(), isTrue, reason: f);
     await ui.loadFontFromList(file.readAsBytesSync(), fontFamily: family);
   }

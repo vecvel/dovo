@@ -8,7 +8,7 @@
 // real-time factor of the tier, after that the measured compute/processed ratio, exponentially
 // smoothed (alpha 0.3), times the audio left. No ETA while paused.
 
-import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 import '../catalog/speech_model_catalog.dart';
 

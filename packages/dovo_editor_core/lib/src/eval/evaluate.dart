@@ -7,12 +7,12 @@
 // model but ignored here. The one implementation used by the preview overlay, handles and the
 // compiler.
 
+import 'package:dovo_render/plan.dart';
+
 import '../model/keyframes/keyframe_data.dart';
 import '../model/keyframes/keyframe_ops.dart';
 import '../model/keyframes/property_keys.dart';
 import '../model/items.dart';
-import '../model/visual_props.dart';
-import '../time/time.dart';
 
 /// The value of [track] at item-local [t] for an item of [duration], or null when the track has
 /// no key inside `[0, duration)`.

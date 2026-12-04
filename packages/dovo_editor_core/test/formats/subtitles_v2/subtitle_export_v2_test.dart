@@ -6,7 +6,7 @@ import 'dart:math' as math;
 
 import 'package:dovo_editor_core/formats.dart';
 import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_core/plan.dart' show ExportSettings;
+import 'package:dovo_render/plan.dart';
 import 'package:test/test.dart';
 
 import 'export_sample.dart';
@@ -229,21 +229,21 @@ void main() {
     test('resolvedForTrack', () {
       const d = SubtitleFileOptions();
       final rtlTrack =
-          d.resolvedForTrack(direction: SubtitleDirection.rtl, showsPrefix: SpeakerDisplay.prefix.showsPrefix, hasSpeakers: true);
+          d.resolvedForTrack(direction: SubtitleDirection.rtl.hint, showsPrefix: SpeakerDisplay.prefix.showsPrefix, hasSpeakers: true);
       expect(rtlTrack.rtlMarks, isTrue);
       expect(rtlTrack.speakerNames, isTrue);
-      final noSpeakers = d.resolvedForTrack(direction: SubtitleDirection.ltr, showsPrefix: true, hasSpeakers: false);
+      final noSpeakers = d.resolvedForTrack(direction: SubtitleDirection.ltr.hint, showsPrefix: true, hasSpeakers: false);
       expect(noSpeakers.speakerNames, isFalse);
       expect(noSpeakers.rtlMarks, isFalse);
       final colourOnly = d.resolvedForTrack(
-          direction: SubtitleDirection.auto,
+          direction: SubtitleDirection.auto.hint,
           showsPrefix: SpeakerDisplay.color.showsPrefix,
           hasSpeakers: true,
           cueTexts: ['שלום', 'עולם', 'hello']);
       expect(colourOnly.speakerNames, isFalse);
       expect(colourOnly.rtlMarks, isTrue);
       expect(
-          d.resolvedForTrack(direction: SubtitleDirection.auto, showsPrefix: false, hasSpeakers: false, cueTexts: ['a', 'ש'])
+          d.resolvedForTrack(direction: SubtitleDirection.auto.hint, showsPrefix: false, hasSpeakers: false, cueTexts: ['a', 'ש'])
               .rtlMarks,
           isFalse);
     });

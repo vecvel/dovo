@@ -127,7 +127,7 @@ subtracted from each result.
 | 22 | `dovo_documents` imports `dovo_search` | 22 |
 | 23 | `dovo_features` imports `dovo_pdf`; imports `dovo_ai_studio` | 23, 23 |
 | 24 | `dovo_search` imports Flutter | 24 |
-| 25 | `dart:io` in `dovo_editor_core/lib/src/photo/` | 2, 25 (rule 2 overlap, expected) |
+| 25 | `dart:io` in `dovo_render/lib/src/photo/` (the photo code moved from the core in ENGINE_TODO §7.2 step 6) | 25 |
 | 26 | `deleteSync` in `dovo_library/lib/src/actions/`; App Group id in `dovo_pdf` Swift | 26, 26 |
 | 27 | `FileHandle(forUpdating:)` in `dovo_pdf` Swift | 27 |
 | 28 | `OpenNetworkConsent.accepted(` in `dovo_features/lib/src/` and in the app `lib/` | 28, 28 |

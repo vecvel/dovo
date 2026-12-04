@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart' show TextRange;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_editor/src/editor/panels/transcript/transcript_controller.dart';
 import 'package:dovo_editor_core/model.dart';
+import 'package:dovo_render/plan.dart';
 
 const int _s = microsPerSecond;
 

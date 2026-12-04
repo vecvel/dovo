@@ -14,7 +14,8 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show HapticFeedback, HardwareKeyboard;
-import 'package:dovo_editor_core/eval.dart' show ItemBox, Offset2, Rect2, Size2;
+import 'package:dovo_editor_core/eval.dart' show ItemBox;
+import 'package:dovo_render/plan.dart' show Offset2, Rect2, Size2;
 
 /// Orientation of a guide line.
 enum SnapAxis {

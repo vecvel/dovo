@@ -6,7 +6,8 @@
 // specific, with a next step where one exists (ARCH §19). No ids or paths appear in the text.
 
 import 'package:flutter/foundation.dart' show TargetPlatform;
-import 'package:dovo_editor_core/model.dart' show MediaKind;
+
+import 'package:dovo_render/plan.dart' show MediaKind;
 
 /// Copy of the media panel and the drop flows.
 abstract final class MediaStrings {

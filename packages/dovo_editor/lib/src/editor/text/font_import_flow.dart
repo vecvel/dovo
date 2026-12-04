@@ -25,11 +25,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:dovo_data/files.dart';
 import 'package:dovo_editor_core/formats.dart' show SfntInfo;
-import 'package:dovo_editor_core/model.dart' show PickedMedia, ProjectId;
 import 'package:dovo_editor_core/store.dart';
-import 'package:dovo_editor_engine_api/dovo_editor_engine_api.dart'
+import 'package:dovo_render/dovo_render.dart'
     show MediaPickKind, MediaPickRequest, MediaPickSource, MediaPicker, isFontPickName;
+import 'package:dovo_render/plan.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:path/path.dart' as p;
 

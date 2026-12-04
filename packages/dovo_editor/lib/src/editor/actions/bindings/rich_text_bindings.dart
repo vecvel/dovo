@@ -14,6 +14,7 @@
 import 'package:dovo_editor_core/eval.dart' show CueStyleField;
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart' show EditCommand;
+import 'package:dovo_render/plan.dart';
 
 import '../../../app/editor_availability.dart' show EditorFlags;
 import '../../../app/editor_providers.dart';

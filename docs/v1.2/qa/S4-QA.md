@@ -102,7 +102,7 @@ gate tests reach the S4 providers through their `lib/src/` entry files with
   tools and **Apache PDFBox's NOTICE** (Apache-2.0 §4 d; text from PdfBox-Android's `NOTICE.txt`,
   plus the AAR's Liberation Sans OFL font and Adobe resources, as `LICENSE-THIRD-PARTY.md` lists
   them). Bouncy Castle (MIT) stays. **Signature fonts:** Caveat, Pacifico and Playfair Display are
-  the bundled OFL content fonts of `dovo_editor_fonts`; `registerAppLicenses` already registers
+  the bundled OFL content fonts of `dovo_render`; `registerAppLicenses` already registers
   their OFL text in every build ("<family> (video editor content font)"), so no new entry is
   needed. Nothing new is downloaded (typed signatures use bundled fonts only).
 
@@ -517,7 +517,7 @@ the version files were not touched (`pubspec.yaml` `1.0.0+1`, `app_info.dart` `1
 downloaded. This report is the only file S4-R2 changed.
 
 **Tree.** The release archive was built on `abe9760c` plus the uncommitted S5 editor work of the
-builders working in the same checkout (18 files of `dovo_editor/lib`, `dovo_editor_fonts/FONTS.md`;
+builders working in the same checkout (18 files of `dovo_editor/lib`, `dovo_render/FONTS.md`;
 the backup job committed them as `f8c5e4af` at 23:24, and `karaoke_section.dart` changed while the
 archive built). The smoke build is `f8c5e4af` (library code clean, only S5 tests uncommitted). See
 N-S4R-1: the S5 code is in the candidate by design.
@@ -555,7 +555,7 @@ vendored tree and script); used as is, nothing rebuilt or downloaded (N-S4R-2).
 |---|---|---|---|
 | `Runner.app` on disk | 66.1 MB (67 736 KB) | **71.4 MB (73 156 KB)** | +5.3 MB (+8.0 %) |
 | `Payload/Runner.app` zipped (`zip -9`) | 26.1 MB (26 066 864 B) | **28.3 MB (28 323 978 B)** | +2.26 MB (+8.7 %) |
-| Parts | App 23.3 MB, `dovo_pdf` 732 KB, appex 172 KB | App 28.7 MB (Dart 16.8 MB, assets 11.8 MB), `dovo_pdf` 1 200 KB, appex 172 KB | App +5.4 MB, of which **2.7 MB are S5's bundled Noto script fonts** (AIS-22, `dovo_editor_fonts/noto`, 13 families) and the rest S4 + S5 Dart; `dovo_pdf` +468 KB (the S4 native tools); other frameworks slightly smaller (Flutter 3.50) |
+| Parts | App 23.3 MB, `dovo_pdf` 732 KB, appex 172 KB | App 28.7 MB (Dart 16.8 MB, assets 11.8 MB), `dovo_pdf` 1 200 KB, appex 172 KB | App +5.4 MB, of which **2.7 MB are S5's bundled Noto script fonts** (AIS-22, `dovo_render/noto`, 13 families) and the rest S4 + S5 Dart; `dovo_pdf` +468 KB (the S4 native tools); other frameworks slightly smaller (Flutter 3.50) |
 
 Without the S5 fonts the S4 growth would be about +2.6 MB on disk; the S4 tools themselves cost about
 0.5 MB native plus their Dart.

@@ -16,6 +16,7 @@ import 'package:dovo_editor/src/editor/timeline/timeline_view.dart';
 import 'package:dovo_editor_core/model.dart';
 import 'package:dovo_editor_core/ops.dart';
 import 'package:dovo_editor_core/store.dart' show MediaAvailability;
+import 'package:dovo_render/plan.dart';
 
 import '../../timeline/gestures/gesture_support.dart' show gestureProject;
 import 'media_support.dart';

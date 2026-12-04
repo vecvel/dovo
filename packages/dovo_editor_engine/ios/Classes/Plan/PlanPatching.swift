@@ -1,7 +1,7 @@
 // OWNER: IOS-08
 //
 // Patch application and classification (ARCH §11.2 "Patch", "Patch classification"), mirroring
-// packages/dovo_editor_core/lib/src/plan/plan_diff.dart (CORE-32). Shared vectors:
+// packages/dovo_render/lib/src/plan/plan_diff.dart (CORE-32). Shared vectors:
 // packages/dovo_editor_core/test/fixtures/render_plans/classification.json.
 //
 // - A patch applies only when `from` equals the engine's current `rev` (`planOutOfSync`
