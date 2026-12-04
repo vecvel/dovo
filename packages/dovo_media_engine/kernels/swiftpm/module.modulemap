@@ -1,6 +1,6 @@
 // The kernels' headers for Swift Package Manager builds: their code is compiled into the engine
-// core (DovoCore.xcframework), so this module only declares it. It sits in its own folder so other
-// builds that include the headers directly (the pod's umbrella header, the harness) don't see it.
+// core (DovoCore.xcframework), so this module only declares it. It sits in its own folder so the
+// harness, which includes the headers directly, doesn't see it.
 module DovoMediaEngineKernels {
   header "../base/dovo_simd.h"
   export *

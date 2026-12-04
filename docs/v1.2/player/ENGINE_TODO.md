@@ -290,8 +290,8 @@ built.
 
 ## 3C. One engine for every platform (owner 2026-11-27)
 
-The engine is its own package, `packages/dovo_media_engine` (pod and module `DovoMediaEngine`),
-with no Flutter in it. Flutter reaches it through one package, `dovo_playback`: one player for audio
+The engine is its own package, `packages/dovo_media_engine` (Swift package and module
+`DovoMediaEngine`), with no Flutter in it. Flutter reaches it through one package, `dovo_playback`: one player for audio
 and video (owner 2026-11-27), with thin platform folders. The target, reached step by step:
 
 ```
@@ -318,7 +318,7 @@ Audio (S10) lands in `dovo_playback` too: a queue, gapless playback, background 
 lock-screen controls, on the same engine and the same audio session as video.
 
 - [x] The engine leaves the plugin: `dovo_media_engine` with `kernels/` (the C SIMD kernels) and
-      `apple/` (the Swift engine, by domain), its own podspec.
+      `apple/` (the Swift engine, by domain), its own Swift package.
 - [x] The player lives in the engine (`apple/Player`: `NativePlayer`, the AirPlay cast, and plain
       values for open, state, tracks, media info, chapters and can-play, a video-surface protocol);
       the iOS bridge only converts its Pigeon messages to them, so the engine builds with no Flutter.
@@ -331,7 +331,8 @@ lock-screen controls, on the same engine and the same audio session as video.
       stay the C kernels); Apple then calls the same Rust core. About two weeks of agent work.
       - [x] Crate `core/` (`dovo_core`, C interface `core/include/dovo_core.h`), kernels built in with
             `cc`; `core/build-apple.sh` → `Frameworks/DovoCore.xcframework` (iOS, simulator, macOS),
-            linked by the pod (built at `pod install`); `core/build-android.sh` (arm64-v8a, armeabi-v7a).
+            linked by `Package.swift` (built by `scripts/build_phone.sh` and the release lanes with
+            `--if-stale`); `core/build-android.sh` (arm64-v8a, armeabi-v7a).
       - [x] Harness on the core: `readdump` + `parity.py` (Swift baseline of 1 512 files in
             `~/Desktop/vecvel/dovo-parity/baseline`), regress, fuzz and selfcheck through the core.
       - [x] FLV reader in Rust, exact on 8/8 files; `FlvDemuxer.swift` removed.

@@ -22,7 +22,7 @@ conversions between the messages and the engine's values in `EngineMessages.swif
 side of the engine's seams in `FlutterHost.swift`) and
 `android/src/main/kotlin/com/vecvel/dovo/render/` (`DovoRenderPlugin`, `glue/`, `pigeon/`). The
 render layer they drive is media engine code with its own plain values and no Flutter types:
-`packages/dovo_media_engine/apple/Render/` (built in the `DovoMediaEngine` Swift package and pod)
+`packages/dovo_media_engine/apple/Render/` (built in the `DovoMediaEngine` Swift package)
 and `packages/dovo_media_engine/android/src/*/kotlin/com/vecvel/dovo/engine/render/` (the
 `:dovo_media_engine` Gradle module).
 

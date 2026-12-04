@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- OWNER: HYB-01. Privacy manifest of the DovoMediaEngine pod and Swift package (ARCH §20.4): no
+<!-- OWNER: HYB-01. Privacy manifest of the DovoMediaEngine Swift package (ARCH §20.4): no
      tracking and no collected data (the engine plays, renders and exports the user's own files and
      the streams they open; nothing leaves the device through it). Required-reason APIs, all in the
      render layer (apple/Render/): file timestamps (C617.1, files inside the app container and

@@ -3,8 +3,8 @@
 // Test doubles of the iOS glue tests (BUILD_PLAN ENG-07): a binary messenger that records channel
 // handlers and outgoing messages, fake services that record the engine queue each call runs on,
 // and temporary editor roots. RunnerTests is an Xcode synchronized folder, so these files join the
-// target without pbxproj edits; the plugin's internal types are reached with @testable (the pod is
-// built with ENABLE_TESTABILITY in Debug).
+// target without pbxproj edits; the plugin's internal types are reached with @testable (the Swift
+// packages are built with testability in Debug).
 
 import Flutter
 import XCTest

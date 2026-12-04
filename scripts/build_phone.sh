@@ -2,8 +2,8 @@
 # Builds the iOS release app from a clean build folder and installs it on the iPhone, keeping its
 # data (devicectl replaces the app; `flutter install` would uninstall it first).
 #
-# Always clean: an incremental build keeps frameworks a later pod install no longer produces and
-# packs them into the app (65.0 MB once rebuilt clean from a 67.3 MB incremental build).
+# Always clean: an incremental build keeps frameworks a later build no longer produces and packs
+# them into the app (65.0 MB once rebuilt clean from a 67.3 MB incremental build).
 #
 # The Dart code is built without its debug symbols and with its names obfuscated (smaller and
 # harder to read). What decodes its crash stacks and names is kept per build, outside the repo, in
@@ -25,8 +25,8 @@ mkdir -p "$symbols"
 
 rm -rf build/ios
 flutter pub get
-# The engine core builds when CocoaPods reads its podspec, but `flutter build` skips `pod install`
-# while the Podfile is unchanged, so rebuild it here whenever its Rust or C sources are newer.
+# The media engine's Package.swift links the prebuilt engine core (Frameworks/DovoCore.xcframework)
+# and Xcode doesn't build it, so rebuild it here whenever its Rust or C sources are newer.
 packages/dovo_media_engine/core/build-apple.sh --if-stale
 defines=()
 while IFS= read -r line; do

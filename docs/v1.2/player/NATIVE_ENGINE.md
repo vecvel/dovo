@@ -562,8 +562,9 @@ raw MPEG-2 ignores pulldown flags; the user frame-rate override has no setting i
 
 Our own NEON kernels for the software decoders' hot loops, written from the codec specifications
 and ARM's documentation. They live in `packages/dovo_media_engine/kernels/` as C with NEON intrinsics, with a
-plain C path for x86_64, and the podspec compiles them. Swift reaches them through the pod's
-umbrella header, or through `-import-objc-header kernels/base/dovo_simd.h` in the harness. The decoders
+plain C path for x86_64, built into the engine core (`DovoCore.xcframework`). Swift reaches them
+through the Swift package's `DovoMediaEngineKernels` module (`kernels/swiftpm/module.modulemap`,
+headers only), or through `-import-objc-header kernels/base/dovo_simd.h` in the harness. The decoders
 call a kernel while `NativeSimd.enabled` is set. The Swift code they replace stays as the
 reference, and `tool/native_codecs/run.sh simd [name]` checks every kernel against it on random
 and edge input, which must match exactly, then prints the speed-up. Run of 2026-11-25 on an M2:
@@ -1104,9 +1105,10 @@ with extras get a subclass that conforms to the same protocols the Swift readers
 so the player, probe, packager and rewrap writer don't know which language a reader is in. `MediaReaders.open` routes each moved container to the core.
 
 **Builds.** Apple: `core/build-apple.sh` builds iOS device, iOS simulator (arm64 + x86_64) and macOS
-(arm64) and makes `Frameworks/DovoCore.xcframework` (git-ignored), which `DovoMediaEngine.podspec`
-links; `pod install` runs the script when the framework is missing or older than the core's sources
-(run it yourself after changing the core between pod installs). Android: `core/build-android.sh`
+(arm64) and makes `Frameworks/DovoCore.xcframework` (git-ignored), which `Package.swift` links;
+`scripts/build_phone.sh` and the release lanes run it with `--if-stale` (only when a source is newer
+than the framework) before `flutter build ios`; run it yourself after changing the core before any
+other iOS build. Android: `core/build-android.sh`
 (cargo-ndk, API 24) builds `arm64-v8a` and `armeabi-v7a` static libraries for the Android layer's
 JNI build.
 

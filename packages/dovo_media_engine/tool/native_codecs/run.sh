@@ -4,8 +4,8 @@
 # its domain folders but the render layer in Render/, which needs UIKit, Metal and Core Image)
 # except the AirPlay cast and the ones that need UIKit/AVKit (the player, the subtitle renderer
 # with what draws through it), the engine core (core/, Rust, built for this Mac
-# with the SIMD kernels of kernels/ in it; Swift sees dovo_core.h and dovo_simd.h, as the pod's
-# umbrella header does in the app) and the kernel checks in tool/native_codecs/simd.
+# with the SIMD kernels of kernels/ in it; Swift sees dovo_core.h and dovo_simd.h, as the Swift
+# package's modules do in the app) and the kernel checks in tool/native_codecs/simd.
 # DOVO_HARNESS_OUT names the binary (drivers build once and run it many times); DOVO_HARNESS_FLAGS
 # adds Swift compiler flags (-g, -sanitize=address for the fuzzer) and DOVO_HARNESS_CFLAGS clang
 # flags for the C kernels (-g -fsanitize=address, so the address sanitizer covers them too);
