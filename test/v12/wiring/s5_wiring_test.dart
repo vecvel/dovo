@@ -27,24 +27,24 @@ import 'package:dovo/main.dart' show editorAppOverrides;
 import 'package:dovo/router/app_router.dart' show editorSettingsLocation, registerAppLicenses;
 import 'package:dovo/wiring/rich_subtitles_wiring.dart';
 import 'package:dovo_data/files.dart';
-import 'package:dovo_editor/dovo_editor.dart';
-import 'package:dovo_editor/src/editor/actions/editor_action_registry.dart';
-import 'package:dovo_editor/src/editor/contracts/contracts.dart';
-import 'package:dovo_editor/src/editor/panels/font_picker.dart';
-import 'package:dovo_editor/src/editor/panels/subtitle_io.dart';
-import 'package:dovo_editor/src/editor/state/presets_controller.dart' show presetStoreOrNullProvider, presetsControllerProvider;
-import 'package:dovo_editor/src/editor/text/font_catalog.dart' show FontCatalog;
-import 'package:dovo_editor/src/editor/text/font_library_controller.dart'
+import 'package:dovo_video/editor.dart';
+import 'package:dovo_video/src/editor/actions/editor_action_registry.dart';
+import 'package:dovo_video/src/editor/contracts/contracts.dart';
+import 'package:dovo_video/src/editor/panels/font_picker.dart';
+import 'package:dovo_video/src/editor/panels/subtitle_io.dart';
+import 'package:dovo_video/src/editor/state/presets_controller.dart' show presetStoreOrNullProvider, presetsControllerProvider;
+import 'package:dovo_video/src/editor/text/font_catalog.dart' show FontCatalog;
+import 'package:dovo_video/src/editor/text/font_library_controller.dart'
     show fontLibraryControllerProvider, fontLibraryStoreOrNullProvider;
-import 'package:dovo_editor/src/settings/captions_settings_section.dart' show CaptionsSettingsSection;
-import 'package:dovo_editor/src/settings/fonts_settings_section.dart' show FontsSettingsSection;
-import 'package:dovo_editor_core/formats.dart';
-import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_core/store.dart';
-import 'package:dovo_editor_core/testing.dart' show MemoryStoreFs;
+import 'package:dovo_video/src/settings/captions_settings_section.dart' show CaptionsSettingsSection;
+import 'package:dovo_video/src/settings/fonts_settings_section.dart' show FontsSettingsSection;
+import 'package:dovo_video/core/formats.dart';
+import 'package:dovo_video/core/model.dart';
+import 'package:dovo_video/core/store.dart';
+import 'package:dovo_video/core/testing.dart' show MemoryStoreFs;
 import 'package:dovo_render/plan.dart';
 import 'package:dovo_features/dovo_features.dart' show storageContributorsProvider;
-import 'package:dovo_ai/transcription_testing.dart' show FakeTranscriptionService;
+import 'package:dovo_video/captions_testing.dart' show FakeTranscriptionService;
 import 'package:dovo_render/testing.dart' show FakeEditorEngine;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/foundation.dart';
@@ -100,7 +100,7 @@ final class _BareContext implements EditorActionContext {
   EditorActionSource get source => EditorActionSource.button;
 }
 
-Uint8List _fixture(String name) => File('packages/dovo_editor_core/test/fixtures/subtitles_v2/$name').readAsBytesSync();
+Uint8List _fixture(String name) => File('packages/dovo_video/test/core/fixtures/subtitles_v2/$name').readAsBytesSync();
 
 const SpeakerId _anna = SpeakerId('sp_anna');
 
@@ -345,7 +345,7 @@ void main() {
 
         // A real round trip in the app's folders: a font imported into the library, a preset saved.
         final picked = '${temp.path}/BebasNeue-Regular.ttf';
-        File('packages/dovo_editor_core/test/fixtures/fonts/BebasNeue-Regular.ttf').copySync(picked);
+        File('packages/dovo_video/test/core/fixtures/fonts/BebasNeue-Regular.ttf').copySync(picked);
         final outcome = await fonts.importFile(picked, fileName: 'BebasNeue-Regular.ttf');
         expect(outcome, isA<FontImported>());
         expect(await fonts.list(), hasLength(1));

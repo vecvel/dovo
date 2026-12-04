@@ -1,4 +1,4 @@
-// RenderPlan contract corpus on the JVM (ARCH §11.9; packages/dovo_editor_core/test/fixtures/
+// RenderPlan contract corpus on the JVM (ARCH §11.9; packages/dovo_video/test/core/fixtures/
 // render_plans/contract, CORE-29): every valid fixture decodes, passes the validator and
 // re-encodes byte-identically; every invalid/ fixture reports exactly the expected code on the
 // expected id; every invalid_format/ fixture fails at the expected JSON path; tolerant/ inputs

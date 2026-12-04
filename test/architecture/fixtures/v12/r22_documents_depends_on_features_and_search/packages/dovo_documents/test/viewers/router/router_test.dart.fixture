@@ -1,4 +1,4 @@
 import 'package:dovo_documents/viewers.dart';
-import 'package:dovo_editor/dovo_editor.dart';
+import 'package:dovo_video/editor.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:flutter_test/flutter_test.dart';

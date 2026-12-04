@@ -1,7 +1,7 @@
 // Public barrel of the render contract's data: the RenderPlan v1 and its codec,
 // validator and diff, render ranges, export and encode settings, sprite requests, time, ids,
 // placement geometry, the text layout spec, media ports and the LUT formats. Pure Dart; no
-// dart:io, no Flutter. The video editor's compiler (dovo_editor_core) and the photo editor build
+// dart:io, no Flutter. The video editor's compiler (the dovo_video core) and the photo editor build
 // plans from these types; engines and the reference renderer read them.
 
 library;

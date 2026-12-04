@@ -5,7 +5,7 @@
 // layer's kind / z / t / asset / map / hold / seq, any audio change except `gain`, canvas, durUs,
 // the asset set or an asset entry other than a LUT. Param-only = xf, crop, base, fx, anim, cmasks,
 // color, audio gain and LUT asset entries: those swap the ParamSnapshot and redraw. Shared vectors:
-// packages/dovo_editor_core/test/fixtures/render_plans/classification.json.
+// packages/dovo_video/test/core/fixtures/render_plans/classification.json.
 
 package com.vecvel.dovo.editor.engine.plan
 

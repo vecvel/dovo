@@ -17,7 +17,7 @@
 
 import 'dart:io';
 
-import 'package:dovo_editor/src/editor/flows/export/export_controller.dart';
+import 'package:dovo_video/src/editor/flows/export/export_controller.dart';
 import 'package:dovo_render/dovo_render.dart';
 import 'package:dovo_render/plan.dart';
 import 'package:flutter_test/flutter_test.dart';

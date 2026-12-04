@@ -1,4 +1,4 @@
-// Render math of ARCH §11.6 (normative restatement: dovo_editor_core `schema/effects_reference.md`):
+// Render math of ARCH §11.6 (normative restatement: dovo_video `schema/effects_reference.md`):
 // every per-layer stage on straight-alpha gamma-encoded BT.709 values, the layer parameter
 // snapshot, LUT tables, a float raster and the audio gain math. Implemented identically by the
 // Metal kernels, the GLSL shaders and the Dart reference renderer

@@ -7,8 +7,8 @@ environment:
   sdk: '>=3.5.0 <4.0.0'
   flutter: ">=3.22.0"
 
-# ARCH §4.2 rule 4: dovo_render and dovo_data's files barrel only (never dovo_editor_core,
-# dovo_editor, dovo_features or dovo_ai).
+# ARCH §4.2 rule 4: dovo_render and dovo_data's files barrel only (never dovo_video,
+# dovo_features or dovo_ai).
 dependencies:
   flutter:
     sdk: flutter

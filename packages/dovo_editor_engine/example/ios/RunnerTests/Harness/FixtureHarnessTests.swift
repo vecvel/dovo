@@ -7,7 +7,7 @@
 // are relative symlinks resolved when Xcode copies them):
 //
 //   engine/      packages/dovo_editor_engine/test_fixtures      (media/, manifest.json)
-//   core/        packages/dovo_editor_core/test/fixtures
+//   core/        packages/dovo_video/test/core/fixtures
 //   engine_api/  packages/dovo_render/test_fixtures
 
 import AVFoundation

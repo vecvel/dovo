@@ -12,7 +12,7 @@ import 'dart:io';
 
 import 'package:dovo/main.dart' as app;
 import 'package:dovo_data/domain.dart';
-import 'package:dovo_editor/dovo_editor.dart';
+import 'package:dovo_video/editor.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

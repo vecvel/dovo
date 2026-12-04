@@ -3,20 +3,20 @@
 # Nightly no-overflow matrix. Runs, over the FULL
 # matrix (14 sizes x text scale 0.85/1.0/1.35 x keyboard none/40% = 84 surfaces,
 # `--dart-define=DOVO_SURFACE_MATRIX=full`):
-#   1. packages/dovo_editor/test/overflow/ (QA-09's long-content suite with real fonts), and
-#   2. every other dovo_editor test file with per-ticket matrix tests (files outside test/support/ calling
+#   1. packages/dovo_video/test/overflow/ (QA-09's long-content suite with real fonts), and
+#   2. every other dovo_video test file with per-ticket matrix tests (files outside test/support/ calling
 #      `testSurfaces(`, discovered at run time, so new matrix tests join automatically);
 #   3. at the repository root, the Home header, player and licences matrix tests (dovo_features
 #      surfaces): test/editor_entry/home_edit_button_test.dart, test/editor_entry/player_edit_action_test.dart
 #      and test/editor_entry/licenses_screen_test.dart.
-# flutter-packages CI runs the same dovo_editor tests over the 6-surface PR subset.
+# flutter-packages CI runs the same dovo_video tests over the 6-surface PR subset.
 #
 # Usage:
 #   scripts/ci/editor/nightly.d/overflow_full.sh                       # everything above
 #   scripts/ci/editor/nightly.d/overflow_full.sh --suite               # only test/overflow/
 #   scripts/ci/editor/nightly.d/overflow_full.sh --root                # only the root entry tests
 #   scripts/ci/editor/nightly.d/overflow_full.sh [--name '<test name>'] [--surface '<surface>'] <file>...
-#                                                                      # chosen dovo_editor files
+#                                                                      # chosen dovo_video files
 # A failure prints, for each failing test, the single command that reproduces it, e.g.
 #   scripts/ci/editor/nightly.d/overflow_full.sh --name 'editor with every inspector panel [280x500 @1.35 kb40% android]' test/overflow/editor_inspector_overflow_test.dart
 #
@@ -27,11 +27,11 @@
 #   --strict              also fail on the open known defects of test/overflow/overflow_rig.dart
 #   OVERFLOW_STRICT=1     same as --strict (default 0: known defects print as KNOWN DEFECT)
 #   OVERFLOW_JOBS         test files run in parallel (default 2; the matrix is memory-heavy)
-#   OVERFLOW_OUT          log directory (default packages/dovo_editor/build/overflow_full)
+#   OVERFLOW_OUT          log directory (default packages/dovo_video/build/overflow_full)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)"
-PKG="$ROOT/packages/dovo_editor"
+PKG="$ROOT/packages/dovo_video"
 SELF="scripts/ci/editor/nightly.d/overflow_full.sh"
 ROOT_TESTS=(test/editor_entry/home_edit_button_test.dart test/editor_entry/player_edit_action_test.dart test/editor_entry/licenses_screen_test.dart)
 
@@ -64,7 +64,7 @@ while [ "$#" -gt 0 ]; do
       echo "unknown option $1 (see --help)" >&2
       exit 2
       ;;
-    *) FILES+=("${1#packages/dovo_editor/}") ;;
+    *) FILES+=("${1#packages/dovo_video/}") ;;
   esac
   shift
 done
@@ -111,14 +111,14 @@ run_package() {
   if [ "$STRICT" = 1 ]; then args+=(--dart-define=DOVO_OVERFLOW_STRICT=true); fi
   if [ -n "$SURFACE" ]; then args+=("--dart-define=DOVO_OVERFLOW_SURFACE=$SURFACE"); fi
   if [ -n "$NAME" ]; then args+=(--plain-name "$NAME"); fi
-  group "dovo_editor: $label ($# file(s), full matrix)"
+  group "dovo_video: $label ($# file(s), full matrix)"
   local rc=0
   (cd "$PKG" && flutter test "${args[@]}" "$@") 2>&1 | tee "$log" || rc=$?
   if [ "$rc" -eq 0 ] && grep -q 'Some tests failed' "$log"; then rc=1; fi
   endgroup
   if [ "$rc" -ne 0 ]; then
     status=1
-    failure "dovo_editor $label: failing tests (log $log)"
+    failure "dovo_video $label: failing tests (log $log)"
     local single=""
     if [ "$#" -eq 1 ]; then single="$1"; fi
     while IFS= read -r cmd; do FAILED_CMDS+=("$cmd"); done < <(reproduce_from_log "$log" "$single")

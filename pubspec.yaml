@@ -28,13 +28,13 @@ dependencies:
     path: packages/dovo_platform
   dovo_features:
     path: packages/dovo_features
-  dovo_editor:
-    path: packages/dovo_editor
+  dovo_video:
+    path: packages/dovo_video
   dovo_editor_engine:
     path: packages/dovo_editor_engine
   dovo_render:
     path: packages/dovo_render
-  # Dovo AI: the app root builds the Auto captions TranscriptionServiceImpl and feeds its governor
+  # Dovo AI: the app root builds the speech-model store behind Auto captions and feeds its governor
   # from the device channel.
   dovo_ai:
     path: packages/dovo_ai
@@ -69,9 +69,6 @@ dev_dependencies:
     sdk: flutter
   integration_test:
     sdk: flutter
-  # Test fakes of the editor (FakeEditorEngine, MemoryStoreFs) for the route tests.
-  dovo_editor_core:
-    path: packages/dovo_editor_core
   flutter_lints: ^6.0.0
   # Paths in the tests.
   path: ^1.9.0

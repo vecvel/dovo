@@ -26,7 +26,7 @@ import 'package:dovo_ai/speech.dart' show AppStateChanged, BackgroundTaskExpirin
 
 import '../catalog/speech_model_catalog.dart';
 import '../contracts/failures.dart';
-import '../contracts/transcription_service.dart';
+import '../contracts/speech_models.dart';
 import 'model_file_checks.dart';
 import 'model_manifest.dart';
 import 'model_store_ports.dart';

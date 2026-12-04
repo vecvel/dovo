@@ -7,7 +7,7 @@
 // - the Photos tab permissions: READ_MEDIA_IMAGES/VIDEO (13+), READ_MEDIA_VISUAL_USER_SELECTED (14+),
 //   READ_EXTERNAL_STORAGE only up to API 32; no ACCESS_MEDIA_LOCATION and no write permission in the app
 //   manifest (the editor engine's plugin manifest still merges its WRITE_EXTERNAL_STORAGE ≤ 28).
-// CORE-28's packages/dovo_editor_core/test/store/gc/backup_rules_test.dart keeps the full list.
+// CORE-28's packages/dovo_video/test/core/store/gc/backup_rules_test.dart keeps the full list.
 
 import 'dart:io';
 

@@ -13,9 +13,9 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:dovo_data/data.dart';
-import 'package:dovo_editor/dovo_editor.dart';
-import 'package:dovo_editor/src/editor/contracts/action_ids.dart';
-import 'package:dovo_editor/src/editor/flows/export/export_controller.dart';
+import 'package:dovo_video/editor.dart';
+import 'package:dovo_video/src/editor/contracts/action_ids.dart';
+import 'package:dovo_video/src/editor/flows/export/export_controller.dart';
 import 'package:dovo_render/dovo_render.dart';
 import 'package:dovo_render/plan.dart';
 import 'package:flutter_test/flutter_test.dart';

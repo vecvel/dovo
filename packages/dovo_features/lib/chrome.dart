@@ -1,4 +1,4 @@
-/// Shared screen chrome that `dovo_editor` (Projects screen, settings rows) reuses so it looks
+/// Shared screen chrome that `dovo_video` (Projects screen, settings rows) reuses so it looks
 /// like the rest of the library screens. Entry point: `package:dovo_features/chrome.dart`.
 ///
 /// `dovo_features` never imports editor packages; this file only re-exports widgets that

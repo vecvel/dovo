@@ -1,0 +1,4 @@
+name: dovo_video
+dependencies:
+  dovo_features:
+    path: ../dovo_features

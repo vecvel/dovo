@@ -1,0 +1,60 @@
+# Dovo video: the video editor UI, Auto captions on the
+# timeline, and the editing core in lib/src/core/ (model, commands, persistence and the compiler to
+# dovo_render's plan). Screens take navigation callbacks from the app router, so there is no
+# go_router dependency.
+#
+# A media package: shared packages and the engine side only; dovo_features only through
+# package:dovo_features/{chrome,storage,media_rewrap}.dart, never the engine plugin (rules 7 and X).
+# The core folder stays pure Dart (rule 2): no Flutter, dovo_data's history and files barrels and
+# dovo_render's pure barrels only (test/architecture/dependency_rules_test.dart at the repo root).
+name: dovo_video
+description: Dovo video - the video editor (projects, timeline, preview, panels, export, Auto captions) and its pure-Dart editing core.
+version: 1.1.0
+publish_to: 'none'
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+  flutter: ">=3.22.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  characters: ^1.3.0
+  collection: ^1.18.0
+  crypto: ^3.0.3
+  flutter_riverpod: ^3.5.0
+  meta: ^1.11.0
+  path: ^1.9.0
+  shared_preferences: ^2.2.3
+  # AI Studio and Auto captions (rule 12: never dovo_secure_keys).
+  dovo_ai:
+    path: ../dovo_ai
+  dovo_data:
+    path: ../dovo_data
+  dovo_render:
+    path: ../dovo_render
+  dovo_features:
+    path: ../dovo_features
+  dovo_platform:
+    path: ../dovo_platform
+  dovo_ui_kit:
+    path: ../dovo_ui_kit
+  material_ui: ^1.11.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  dovo_test_support:
+    path: ../dovo_test_support
+  integration_test:
+    sdk: flutter
+  fake_async: ^1.3.1
+  flutter_lints: ^6.0.0
+  # The core's tests run without Flutter (rule 2) and check the JSON schemas.
+  json_schema: ^5.2.0
+  test: ^1.25.0
+
+flutter:
+  # Built-in looks (UX-24 generates the 12 .vlut files with tool/gen_looks.dart).
+  assets:
+    - assets/looks/

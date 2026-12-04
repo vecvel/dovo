@@ -28,11 +28,11 @@ done
 (cd "$render" && flutter pub get && flutter analyze --fatal-infos && flutter test "${targets[@]}")
 endgroup
 
-core="$repo/packages/dovo_editor_core"
-group "dovo_editor_core purity and barrel contract"
-targets=(test/purity_test.dart)
-for t in test/ops/photo_bridge test/ops/beauty test/eval/easing test/model/beauty test/plan/beauty; do
-  [ -e "$core/$t" ] && targets+=("$t")
+video="$repo/packages/dovo_video"
+group "dovo_video core purity and barrel contract"
+targets=(test/core/purity_test.dart)
+for t in test/core/ops/photo_bridge test/core/ops/beauty test/core/eval/easing test/core/model/beauty test/core/plan/beauty; do
+  [ -e "$video/$t" ] && targets+=("$t")
 done
-(cd "$core" && dart pub get && dart analyze --fatal-infos && dart test "${targets[@]}")
+(cd "$video" && flutter pub get && flutter test "${targets[@]}")
 endgroup

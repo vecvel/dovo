@@ -90,7 +90,7 @@ class JsonTreeTokens(text: String) : JsonTokens {
 object PlanFixtures {
     const val CONTRACT = "render_plans/contract"
 
-    /** The core fixture file [relative] (under packages/dovo_editor_core/test/fixtures). */
+    /** The core fixture file [relative] (under packages/dovo_video/test/core/fixtures). */
     fun core(relative: String): File = JvmFixtures.file(FixtureTree.CORE, relative)
 
     /** The engine_api fixture file [relative]. */

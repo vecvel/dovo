@@ -48,7 +48,7 @@ object PlatformTestEngine {
     fun contentUri(ctx: EngineContext, file: File) = FileProvider.getUriForFile(app, ctx.fileProviderAuthority, file)
 }
 
-/** The core quickHash fixture pattern (packages/dovo_editor_core/test/fixtures/quickhash/README.md). */
+/** The core quickHash fixture pattern (packages/dovo_video/test/core/fixtures/quickhash/README.md). */
 fun quickHashPattern(size: Int) = ByteArray(size) { i -> ((i * 31 + (i shr 8) * 7 + 5) and 0xff).toByte() }
 
 fun <T> awaitResult(timeoutMs: Long = 20_000, block: (Completion<T>) -> Unit): Result<T> {

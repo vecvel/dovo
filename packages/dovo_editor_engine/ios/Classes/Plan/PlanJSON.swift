@@ -2,7 +2,7 @@
 //. Plans arrive as UTF-8 JSON bytes and are decoded off the main thread.
 //
 // Why not Foundation's JSONSerialization / JSONDecoder: the contract corpus must re-encode byte for
-// byte (packages/dovo_editor_core/test/fixtures/render_plans/contract/README.md), which needs
+// byte (packages/dovo_video/test/core/fixtures/render_plans/contract/README.md), which needs
 //   - integers and doubles kept apart (`1` vs `1.5`, integral doubles accepted where ints are),
 //   - doubles parsed with correct rounding (`Double(String)`; NSJSONSerialization may hand back
 //     NSDecimalNumber for long literals),

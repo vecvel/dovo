@@ -7,7 +7,7 @@
 //   stat/hash calls and other services never stop each other's access.
 // - `stat`: size + modification time, nil when the file is missing, `permissionDenied` when
 //   access was lost.
-// - `quickHash`: the core algorithm (dovo_editor_core `computeQuickHash`, ARCH §6.8) with a
+// - `quickHash`: the core algorithm (the dovo_video core `computeQuickHash`, ARCH §6.8) with a
 //   streamed read of at most 2 × 64 KiB: sha1(head + tail + ":<size>"), tail only when
 //   size > 64 KiB, empty file -> "".
 // - `excludeFromBackup`: sets NSURLIsExcludedFromBackupKey on the directory (created when

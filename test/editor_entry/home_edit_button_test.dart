@@ -205,7 +205,7 @@ void main() {
   });
 
   testWidgets('the features chrome entry point exports the shared library chrome', (tester) async {
-    // Compile-time proof that `package:dovo_features/chrome.dart` exposes what dovo_editor reuses.
+    // Compile-time proof that `package:dovo_features/chrome.dart` exposes what dovo_video reuses.
     expect(chrome.dovoLibraryInsets(390), isA<EdgeInsets>());
     final types = <Type>[
       chrome.DovoLibraryFrame,

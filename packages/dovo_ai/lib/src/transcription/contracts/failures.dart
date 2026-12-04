@@ -1,4 +1,4 @@
-// Typed Auto captions failures. Mapped to copy in dovo_editor's
+// Typed Auto captions failures. Mapped to copy in dovo_video's
 // `captions_strings.dart`. Messages never contain transcript text or paths.
 
 import 'package:meta/meta.dart';

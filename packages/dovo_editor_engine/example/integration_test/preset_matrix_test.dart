@@ -20,8 +20,8 @@
 
 import 'dart:io';
 
-import 'package:dovo_editor_core/model.dart';
-import 'package:dovo_editor_core/plan.dart';
+import 'package:dovo_video/core/model.dart';
+import 'package:dovo_video/core/plan.dart';
 import 'package:dovo_render/dovo_render.dart'
     show EditorCapabilities, EngineErrorCode, EncodeSettings;
 import 'package:dovo_render/plan.dart';

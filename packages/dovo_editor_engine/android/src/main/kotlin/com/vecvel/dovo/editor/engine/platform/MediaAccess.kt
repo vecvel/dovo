@@ -13,7 +13,7 @@
 //   plus Document.COLUMN_LAST_MODIFIED (ms) or MediaColumns.DATE_MODIFIED (s), the size falling back
 //   to the descriptor's length. null when the item is gone; `permissionDenied` when access was
 //   revoked (Dart: accessLost).
-// - quickHash: the core algorithm (packages/dovo_editor_core fingerprint.dart computeQuickHash,
+// - quickHash: the core algorithm (packages/dovo_video core fingerprint.dart computeQuickHash,
 //   byte-identical to dovo_data's MediaIdentityService): sha1(head + tail + utf8(":<size>")),
 //   head = the first min(size, 64 KiB) bytes, tail = the last 64 KiB only when size > 64 KiB, hex
 //   lower case; an empty file hashes to "". Seekable descriptors read only head and tail; a pipe

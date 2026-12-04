@@ -11,8 +11,8 @@ enum class FixtureTree(val property: String, val relativeToPackages: String) {
     /** packages/dovo_editor_engine/test_fixtures (media/ with manifest.json). */
     ENGINE("dovo.fixtures.engine", "dovo_editor_engine/test_fixtures"),
 
-    /** packages/dovo_editor_core/test/fixtures (vectors, luts, render_plans, ...). */
-    CORE("dovo.fixtures.core", "dovo_editor_core/test/fixtures"),
+    /** packages/dovo_video/test/core/fixtures (vectors, luts, render_plans, ...). */
+    CORE("dovo.fixtures.core", "dovo_video/test/core/fixtures"),
 
     /** packages/dovo_render/test_fixtures (vectors, images). */
     ENGINE_API("dovo.fixtures.engine_api", "dovo_render/test_fixtures"),

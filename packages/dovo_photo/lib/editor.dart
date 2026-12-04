@@ -1,6 +1,6 @@
 // Public barrel of the photo editor, Still Photo Mode: the screen, its tray and
 // tools, and the `.dvphoto` document with its history and store. The recipe the editor builds lives
-// with the render plan in dovo_editor_core (package:dovo_render/photo.dart).
+// with the render plan in dovo_render (package:dovo_render/photo.dart).
 
 library;
 

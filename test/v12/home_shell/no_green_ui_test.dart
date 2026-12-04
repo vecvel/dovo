@@ -11,14 +11,14 @@ const _contentColourFiles = {
   'packages/dovo_documents/lib/src/viewers/pdf/annotate/pdf_annotate_toolbar.dart',
   'packages/dovo_ui_kit/lib/src/components/dovo_color_picker.dart',
   'packages/dovo_ui_kit/lib/src/components/dovo_logo.dart',
-  'packages/dovo_editor/lib/src/editor/panels/filters_panel.dart',
-  'packages/dovo_editor_core/lib/src/eval/cue_text_ops.dart',
-  'packages/dovo_editor_core/lib/src/eval/text_layout_spec.dart',
-  'packages/dovo_editor_core/lib/src/formats/subtitle_codec.dart',
+  'packages/dovo_video/lib/src/editor/panels/filters_panel.dart',
+  'packages/dovo_video/lib/src/core/eval/cue_text_ops.dart',
+  'packages/dovo_video/lib/src/core/eval/text_layout_spec.dart',
+  'packages/dovo_video/lib/src/core/formats/subtitle_codec.dart',
   'packages/dovo_render/lib/src/fake/engine_contract.dart',
   'packages/dovo_render/lib/src/fake/fake_editor_engine.dart',
   // Timeline lane-type colours (audio teal, subtitle sage): a category code, not a state.
-  'packages/dovo_editor/lib/src/editor/timeline/timeline_style.dart',
+  'packages/dovo_video/lib/src/editor/timeline/timeline_style.dart',
 };
 
 bool _isGreen(int argb) {

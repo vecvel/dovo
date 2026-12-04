@@ -1,7 +1,7 @@
 // SpritePrepass: files and manifest, content-addressed reuse, UI
 // slices ≤ 4 ms, progress and cancellation. The hand-off to `compileExport` and the V-D7 host
 // benchmark build a video project, so they live with the video editor
-// (dovo_editor/test/render_contract/sprite_export_test.dart). The wall-clock host limits are 4×
+// (dovo_video/test/render_contract/sprite_export_test.dart). The wall-clock host limits are 4×
 // looser without DV_PERF_STRICT=1.
 
 import 'dart:io';

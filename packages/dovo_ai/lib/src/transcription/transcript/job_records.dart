@@ -11,7 +11,7 @@ import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 import 'package:dovo_render/plan.dart';
 
-import '../contracts/transcription_service.dart' show ResumableTranscription;
+import '../contracts/speech_models.dart' show ResumableTranscription;
 import 'transcript_json.dart';
 
 /// Job record schema.

@@ -21,7 +21,7 @@
 //
 // Nothing here logs.
 
-import 'package:dovo_editor/dovo_editor.dart' show EditorFlags, notoFontFamilies;
+import 'package:dovo_video/editor.dart' show EditorFlags, notoFontFamilies;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 

@@ -4,5 +4,5 @@ dependencies:
     sdk: flutter
   dovo_ui_kit:
     path: ../dovo_ui_kit
-  dovo_editor_core:
-    path: ../dovo_editor_core
+  dovo_video:
+    path: ../dovo_video

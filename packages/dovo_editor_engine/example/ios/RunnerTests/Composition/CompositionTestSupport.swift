@@ -1,5 +1,5 @@
 // Shared helpers of the IOS-08 tests: the contract corpus and vectors from the fixture trees
-// (FixtureHarnessTests: core/ = packages/dovo_editor_core/test/fixtures, engine_api/ =
+// (FixtureHarnessTests: core/ = packages/dovo_video/test/core/fixtures, engine_api/ =
 // packages/dovo_render/test_fixtures) and a synthetic long source written once per run
 // (64 s, 64×64 H.264 at 30 fps, two mono 48 kHz PCM audio tracks), so every contract plan's source
 // ranges and audio streams exist whatever the fixture URIs say.

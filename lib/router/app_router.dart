@@ -4,7 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:dovo_data/data.dart' show LibraryRepository;
-import 'package:dovo_editor/dovo_editor.dart';
+import 'package:dovo_video/editor.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_features/edit_hub.dart' show EditHubScreen;
 import 'package:dovo_features/files_home.dart' show importServiceProvider, libraryOrganiserProvider, libraryStoreProvider;

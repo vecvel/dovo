@@ -29,7 +29,7 @@ void main() {
 
     test('about 30 plans, every CORE-29 valid contract plan included, each with frames', () {
       expect(goldens.length, greaterThanOrEqualTo(30));
-      final contract = Directory('${packageRoot().path}/../dovo_editor_core/test/fixtures/render_plans/contract')
+      final contract = Directory('${packageRoot().path}/../dovo_video/test/core/fixtures/render_plans/contract')
           .listSync()
           .whereType<File>()
           .map((f) => f.uri.pathSegments.last)

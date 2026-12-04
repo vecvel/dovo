@@ -1,6 +1,6 @@
 // Model download consent. `UserConsent.accepted(` may be called
-// only in packages/dovo_editor/lib/src/editor/flows/captions/model_consent_view.dart (ARCH §4.2
-// rule 8; enforced by dovo_editor's architecture test). Consent is per download; nothing is
+// only in packages/dovo_video/lib/src/editor/flows/captions/model_consent_view.dart (ARCH §4.2
+// rule 8; enforced by dovo_video's architecture test). Consent is per download; nothing is
 // remembered.
 
 import 'package:meta/meta.dart';
