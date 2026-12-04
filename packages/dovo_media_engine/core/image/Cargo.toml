@@ -8,3 +8,6 @@ license = "LicenseRef-Proprietary"
 
 [dependencies]
 dovo_base = { path = "../base" }
+
+[build-dependencies]
+cc = "1"

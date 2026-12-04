@@ -7,13 +7,16 @@
 //! which is what the reference decoder does with truncated and damaged files.
 
 /// Bits looked up at once.
-const LOOKAHEAD: u32 = 9;
+const LOOKAHEAD: u32 = 10;
 
 /// A decoding table built from a DHT segment.
 #[derive(Clone)]
 pub struct Table {
     /// For each `LOOKAHEAD`-bit prefix: code length << 8 | symbol, or 0 when the code is longer.
     lookup: Box<[u16; 1 << LOOKAHEAD]>,
+    /// For each prefix that holds a whole code and the magnitude bits after it: the value << 16 |
+    /// symbol << 8 | bits used; 0 otherwise (and for AC end-of-block and zero-run symbols).
+    fast: Box<[i32; 1 << LOOKAHEAD]>,
     /// Largest code of each length (-1: none); index 17 is a sentinel that ends every search.
     maxcode: [i32; 18],
     /// Symbol index of each length's first code, minus that code.
@@ -34,7 +37,8 @@ impl Table {
         if dc && values[..total].iter().any(|&v| v > 15) {
             return None;
         }
-        let mut t = Table { lookup: Box::new([0; 1 << LOOKAHEAD]), maxcode: [-1; 18], valoffset: [0; 18], values: [0; 256] };
+        let mut t =
+            Table { lookup: Box::new([0; 1 << LOOKAHEAD]), fast: Box::new([0; 1 << LOOKAHEAD]), maxcode: [-1; 18], valoffset: [0; 18], values: [0; 256] };
         t.values[..total].copy_from_slice(&values[..total]);
         let mut code = 0i32;
         let mut k = 0usize;
@@ -60,8 +64,24 @@ impl Table {
             code <<= 1;
         }
         t.maxcode[17] = i32::MAX;
+        for (prefix, &e) in t.lookup.iter().enumerate() {
+            let (len, symbol) = ((e >> 8) as u32, (e & 0xFF) as u32);
+            let size = symbol & 15;
+            if e == 0 || (size == 0 && !dc) || len + size > LOOKAHEAD {
+                continue;
+            }
+            let bits = (prefix as u32 >> (LOOKAHEAD - len - size)) & ((1 << size) - 1);
+            t.fast[prefix] = extend(bits, size) << 16 | (symbol << 8 | (len + size)) as i32;
+        }
         Some(t)
     }
+}
+
+/// `bits` (`size` of them) as the signed value of a JPEG magnitude category.
+#[inline(always)]
+fn extend(bits: u32, size: u32) -> i32 {
+    let v = bits as i32;
+    if size == 0 || v >= 1 << (size - 1) { v } else { v - (1 << size) + 1 }
 }
 
 /// Whether any byte of `w` is 0xFF.
@@ -71,26 +91,30 @@ fn has_ff(w: u64) -> bool {
     (x.wrapping_sub(0x0101_0101_0101_0101) & !x & 0x8080_8080_8080_8080) != 0
 }
 
-/// Bits of a scan's entropy-coded data, most significant first.
+/// Bits of a scan's entropy-coded data, most significant first. The hot loops work on a copy
+/// held in registers and store it back after each unit, so the rare paths take and return the
+/// state by value rather than through a pointer.
+#[derive(Clone, Copy)]
 pub struct Bits<'a> {
     data: &'a [u8],
     /// The next byte to read; at a marker, the marker's 0xFF.
     pub pos: usize,
     buf: u64,
     count: u32,
-    /// Bits at the top of the buffer that came from the data (the rest are padding zeros).
-    real: u32,
+    /// Padding zeros at the bottom of the buffer. Using one leaves fewer bits buffered than this,
+    /// and that stays so (padding only ever follows padding), which is how running out is found.
+    pad: u32,
     /// A marker (or the end of the file) was reached: zeros are supplied from then on.
     pub at_marker: bool,
-    /// Padding zeros were used (reset at a restart).
-    pub ran_out: bool,
+    /// Padding zeros were used before the last discard (reset at a restart).
+    ran_out: bool,
     /// A code no table has, or a restart marker out of turn, was met.
     pub bad: bool,
 }
 
 impl<'a> Bits<'a> {
     pub fn new(data: &'a [u8], pos: usize) -> Bits<'a> {
-        Bits { data, pos, buf: 0, count: 0, real: 0, at_marker: false, ran_out: false, bad: false }
+        Bits { data, pos, buf: 0, count: 0, pad: 0, at_marker: false, ran_out: false, bad: false }
     }
 
     /// Fills the buffer to more than 56 bits.
@@ -102,24 +126,25 @@ impl<'a> Bits<'a> {
                 let n = (64 - self.count) / 8;
                 self.buf |= (w >> (64 - 8 * n)) << (64 - self.count - 8 * n);
                 self.count += 8 * n;
-                self.real += 8 * n;
                 self.pos += n as usize;
                 return;
             }
         }
-        self.fill_slow();
+        *self = self.fill_slow();
     }
 
     #[cold]
-    fn fill_slow(&mut self) {
+    #[inline(never)]
+    fn fill_slow(mut self) -> Self {
         while self.count <= 56 {
             let (byte, real) = self.next_byte();
             self.buf |= (byte as u64) << (56 - self.count);
             self.count += 8;
-            if real {
-                self.real += 8;
+            if !real {
+                self.pad += 8;
             }
         }
+        self
     }
 
     /// The next data byte, or a padding zero (false) at a marker.
@@ -169,12 +194,12 @@ impl<'a> Bits<'a> {
     pub fn skip(&mut self, n: u32) {
         self.buf <<= n;
         self.count -= n;
-        if n > self.real {
-            self.ran_out = true;
-            self.real = 0;
-        } else {
-            self.real -= n;
-        }
+    }
+
+    /// Whether padding zeros were used (since the last restart).
+    #[inline(always)]
+    pub fn ran_out(&self) -> bool {
+        self.ran_out || self.count < self.pad
     }
 
     /// `n` bits (0..=16) as a number.
@@ -191,11 +216,36 @@ impl<'a> Bits<'a> {
     /// `n` bits as the signed value of a JPEG magnitude category.
     #[inline(always)]
     pub fn receive_extend(&mut self, n: u32) -> i32 {
-        if n == 0 {
-            return 0;
+        extend(self.get(n), n)
+    }
+
+    /// One symbol through `t` and the value of the magnitude bits after it (0 for none): from
+    /// one lookup when both fit in it.
+    #[inline(always)]
+    pub fn symbol_value(&mut self, t: &Table) -> (u32, i32) {
+        let f = self.lookup_fast(t);
+        if f != 0 {
+            self.skip((f & 0xFF) as u32);
+            return (((f >> 8) & 0xFF) as u32, f >> 16);
         }
-        let v = self.get(n) as i32;
-        if v < 1 << (n - 1) { v - (1 << n) + 1 } else { v }
+        self.symbol_value_slow(t)
+    }
+
+    /// The fast-table entry of the next bits (see [`Table`]; 0: not there), with at least 32 bits
+    /// buffered. A code and its magnitude bits take at most 31, so nothing after it refills.
+    #[inline(always)]
+    pub fn lookup_fast(&mut self, t: &Table) -> i32 {
+        if self.count < 32 {
+            self.fill();
+        }
+        t.fast[(self.buf >> (64 - LOOKAHEAD)) as usize]
+    }
+
+    /// [`Bits::symbol_value`] for a code [`Bits::lookup_fast`] didn't have.
+    #[inline(always)]
+    pub fn symbol_value_slow(&mut self, t: &Table) -> (u32, i32) {
+        let symbol = self.decode(t) as u32;
+        (symbol, self.receive_extend(symbol & 15))
     }
 
     /// One symbol through `t`. A code no table entry has (damaged data) gives 0 after 17 bits.
@@ -209,11 +259,14 @@ impl<'a> Bits<'a> {
             self.skip((e >> 8) as u32);
             return e as u8;
         }
-        self.decode_long(t)
+        let (bits, symbol) = self.decode_long(t);
+        *self = bits;
+        symbol
     }
 
     #[cold]
-    fn decode_long(&mut self, t: &Table) -> u8 {
+    #[inline(never)]
+    fn decode_long(mut self, t: &Table) -> (Self, u8) {
         let mut len = LOOKAHEAD + 1;
         let mut code = self.peek(len) as i32;
         while code > t.maxcode[len as usize] {
@@ -223,17 +276,18 @@ impl<'a> Bits<'a> {
         self.skip(len);
         if len > 16 {
             self.bad = true;
-            return 0;
+            return (self, 0);
         }
-        t.values[((code + t.valoffset[len as usize]) & 0xFF) as usize]
+        (self, t.values[((code + t.valoffset[len as usize]) & 0xFF) as usize])
     }
 
     /// Drops the buffered bits (at a restart). Bytes read ahead never hold a marker, so the
     /// search for the next one can start at `pos`.
     pub fn discard(&mut self) {
+        self.ran_out = self.ran_out();
         self.buf = 0;
         self.count = 0;
-        self.real = 0;
+        self.pad = 0;
     }
 
     /// Steps over a restart marker: finds the next marker (skipping any bytes before it) and,
@@ -326,9 +380,9 @@ mod tests {
         assert_eq!(got, b"abcde");
         assert_eq!(b.get(2), 0b11);
         assert_eq!(b.get(8), 0xFF);
-        assert!(!b.ran_out);
+        assert!(!b.ran_out());
         assert_eq!(b.get(1), 0);
-        assert!(b.ran_out && b.at_marker && b.pos == 5);
+        assert!(b.ran_out() && b.at_marker && b.pos == 5);
         assert_eq!(Bits::new(&[0b0010_0000], 0).receive_extend(3), -6);
         assert_eq!(Bits::new(&[0b1101_0000], 0).receive_extend(3), 6);
         // Overfull counts are rejected; DC tables hold sizes up to 15.

@@ -39,6 +39,7 @@ dependencies = [
 name = "dovo_image"
 version = "1.2.0"
 dependencies = [
+ "cc",
  "dovo_base",
 ]
 

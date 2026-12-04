@@ -8,6 +8,8 @@
 //!                                                <out.pam>.txt); exit 1 when unreadable, 3 when
 //!                                                read with damage
 //!     imagetool time-decode <file> <runs>       best-of milliseconds
+//!     imagetool time-bands <file.jpg> <runs>    best-of milliseconds decoding in bands of 16
+//!                                                rows, nothing kept (as a row-reading decoder)
 //!     imagetool png-encode <in.pam> <out.png> fast|default|best
 //!                                                size and best-of-3 milliseconds
 //!     imagetool jpeg-encode <in.pam> <out.jpg> <quality> 444|422|420 base|base-std|prog std|perc
@@ -175,6 +177,12 @@ fn main() {
             let data = std::fs::read(arg(1)).expect("read input");
             let runs: usize = arg(2).parse().expect("runs");
             let (_, ms) = best_of(runs, || decode(&data).expect("readable"));
+            println!("{ms:.3}");
+        }
+        "time-bands" => {
+            let data = std::fs::read(arg(1)).expect("read input");
+            let runs: usize = arg(2).parse().expect("runs");
+            let (_, ms) = best_of(runs, || jpeg::read_bands(&data, &Limits::DEFAULT, 16, |_| Flow::Continue).expect("readable"));
             println!("{ms:.3}");
         }
         "png-encode" => {

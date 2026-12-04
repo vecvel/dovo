@@ -8,15 +8,16 @@
 //! writes them), 12-bit files as 12-bit samples. The EXIF orientation is reported in the
 //! metadata, never applied.
 
-mod colour;
+pub(crate) mod colour;
 mod decode;
-mod fdct;
+#[cfg(test)]
+pub(crate) mod fdct;
 mod huffman;
-mod idct;
+pub(crate) mod idct;
 mod parse;
-mod tables;
+pub(crate) mod tables;
 mod trellis;
-mod write;
+pub(crate) mod write;
 
 use dovo_base::pixels::{Format, Layout, Limits, Picture};
 

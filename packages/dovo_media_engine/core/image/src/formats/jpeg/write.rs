@@ -5,10 +5,10 @@
 
 use dovo_base::pixels::{Layout, PictureRef};
 
-use super::fdct::fdct;
 use super::tables::{CHROMA_QUANT, HuffmanSpec, LUMA_QUANT, ZIGZAG, standard};
 use super::trellis::{self, Rates};
 use crate::formats::Error;
+use crate::kernels::Quantiser;
 use crate::metadata::{Keep, Metadata};
 
 /// Chroma resolution.
@@ -67,81 +67,102 @@ struct Comp {
     v: usize,
     /// Table slot: 0 luma, 1 chroma.
     slot: usize,
-    /// Blocks stored across and down (the MCU grid) and those holding samples.
+    /// Blocks across and down (the MCU grid) and those holding samples.
     bw: usize,
     bh: usize,
     wb: usize,
     hb: usize,
+    /// Quantised coefficients, zigzag order, of block rows from `first` on: the whole picture,
+    /// or one MCU row when the file is written as it goes.
     blocks: Vec<[i16; 64]>,
+    first: usize,
 }
 
 impl Comp {
     fn block(&self, bx: usize, by: usize) -> &[i16; 64] {
-        &self.blocks[by * self.bw + bx]
+        &self.blocks[(by - self.first) * self.bw + bx]
     }
 }
 
-/// Converts the picture to component samples, transforms and quantises every block.
-fn transform(p: &PictureRef<'_>, comps: &mut [Comp], quant: &[[u16; 64]; 2], rates: Option<&[Rates; 2]>, hmax: usize, vmax: usize) {
-    let (w, h) = (p.width, p.height);
-    let layout = p.format.layout;
-    let plane = p.plane_u8(0).expect("8-bit picture");
-    let ch = layout.channels();
-    let gray = comps.len() == 1;
-    let (mcus_x, mcus_y) = (comps[0].bw / comps[0].h, comps[0].bh / comps[0].v);
-    let full_w = mcus_x * hmax * 8;
-    // Full-resolution Y, Cb, Cr rows of one MCU row, edges repeated.
-    let rows = vmax * 8;
-    let mut full: Vec<Vec<i32>> = (0..comps.len()).map(|_| vec![0; full_w * rows]).collect();
-    let (ri, bi) = match layout {
-        Layout::Bgr | Layout::Bgra => (2, 0),
-        _ => (0, 2),
-    };
-    let mut block = [0i32; 64];
-    for my in 0..mcus_y {
-        for r in 0..rows {
-            let y = (my * rows + r).min(h - 1);
-            let src = plane.row(y);
-            for x in 0..full_w {
-                let px = &src[x.min(w - 1) * ch..];
-                let at = r * full_w + x;
-                if gray {
-                    full[0][at] = px[0] as i32;
+/// Converts the picture to component samples, transforms and quantises its blocks, some MCU rows
+/// at a time, reusing its buffers.
+struct Stage {
+    hmax: usize,
+    vmax: usize,
+    mcus_x: usize,
+    /// Full-resolution Y, Cb, Cr rows of one MCU row, edges repeated, and the subsampled ones.
+    full: Vec<Vec<u8>>,
+    sub: Vec<Vec<u8>>,
+    quant: [[u16; 64]; 2],
+    quantisers: [Quantiser; 2],
+}
+
+impl Stage {
+    fn new(comps: &[Comp], quant: [[u16; 64]; 2], hmax: usize, vmax: usize) -> Stage {
+        let mcus_x = comps[0].bw / comps[0].h;
+        let full_w = mcus_x * hmax * 8;
+        Stage {
+            hmax,
+            vmax,
+            mcus_x,
+            full: comps.iter().map(|_| vec![0; full_w * vmax * 8]).collect(),
+            sub: comps.iter().map(|c| vec![0; c.bw * 8 * c.v * 8]).collect(),
+            quant,
+            quantisers: quant.map(|q| Quantiser::new(&q)),
+        }
+    }
+
+    /// MCU rows `rows` into the components' blocks (block rows counted from their `first`),
+    /// each coefficient rounded, or chosen with `rates` (perceptual tuning).
+    fn run(&mut self, p: &PictureRef<'_>, comps: &mut [Comp], rates: Option<&[Rates; 2]>, rows: std::ops::Range<usize>) {
+        let (w, h) = (p.width, p.height);
+        let layout = p.format.layout;
+        let plane = p.plane_u8(0).expect("8-bit picture");
+        let ch = layout.channels();
+        let (hmax, vmax) = (self.hmax, self.vmax);
+        let full_w = self.mcus_x * hmax * 8;
+        let bgr = matches!(layout, Layout::Bgr | Layout::Bgra);
+        let (full, sub) = (&mut self.full, &mut self.sub);
+        let mut block = [0i32; 64];
+        for my in rows {
+            for r in 0..vmax * 8 {
+                let src = plane.row((my * vmax * 8 + r).min(h - 1));
+                let at = r * full_w;
+                if comps.len() == 1 {
+                    let y = &mut full[0][at..at + full_w];
+                    for (o, px) in y.iter_mut().zip(src.chunks_exact(ch)) {
+                        *o = px[0];
+                    }
+                    let last = y[w - 1];
+                    y[w..].fill(last);
+                    continue;
+                }
+                let [y, cb, cr] = &mut full[..] else { unreachable!("three components") };
+                let (y, cb, cr) = (&mut y[at..at + full_w], &mut cb[at..at + full_w], &mut cr[at..at + full_w]);
+                crate::kernels::jpeg_rgb_ycc(src, ch, bgr, &mut y[..w], &mut cb[..w], &mut cr[..w]);
+                for c in [y, cb, cr] {
+                    let last = c[w - 1];
+                    c[w..].fill(last);
+                }
+            }
+            for (c, comp) in comps.iter_mut().enumerate() {
+                let (fx, fy) = (hmax / comp.h, vmax / comp.v);
+                let sw = comp.bw * 8;
+                let samples: &[u8] = if fx == 1 && fy == 1 {
+                    &full[c]
                 } else {
-                    let (r_, g, b) = (px[ri] as i32, px[1] as i32, px[bi] as i32);
-                    full[0][at] = (19595 * r_ + 38470 * g + 7471 * b + 32768) >> 16;
-                    full[1][at] = (-11059 * r_ - 21709 * g + 32768 * b + (128 << 16) + 32767) >> 16;
-                    full[2][at] = (32768 * r_ - 27439 * g - 5329 * b + (128 << 16) + 32767) >> 16;
-                }
-            }
-        }
-        for (c, comp) in comps.iter_mut().enumerate() {
-            let (fx, fy) = (hmax / comp.h, vmax / comp.v);
-            let q = &quant[comp.slot];
-            for by in 0..comp.v {
-                for bx in 0..comp.bw {
-                    for (i, v) in block.iter_mut().enumerate() {
-                        let (x, y) = (bx * 8 + i % 8, by * 8 + i / 8);
-                        let s = if fx == 1 && fy == 1 {
-                            full[c][y * full_w + x]
-                        } else {
-                            // Box average, rounding alternately down and up across the row.
-                            let mut sum = 0;
-                            for dy in 0..fy {
-                                for dx in 0..fx {
-                                    sum += full[c][(y * fy + dy) * full_w + x * fx + dx];
-                                }
-                            }
-                            let n = (fx * fy) as i32;
-                            (sum + n / 2 - 1 + (x as i32 & 1)) / n
-                        };
-                        *v = s - 128;
-                    }
-                    fdct(&mut block);
-                    let out = &mut comp.blocks[(my * comp.v + by) * comp.bw + bx];
-                    match rates {
-                        None => quantise(&block, q, out),
-                        Some(r) => trellis::quantise(&block, q, &r[comp.slot], out),
+                    downsample(&full[c], full_w, fx, fy, &mut sub[c]);
+                    &sub[c]
+                };
+                let quantiser = &self.quantisers[comp.slot];
+                for by in 0..comp.v {
+                    let at = (my * comp.v + by - comp.first) * comp.bw;
+                    for (bx, out) in comp.blocks[at..at + comp.bw].iter_mut().enumerate() {
+                        crate::kernels::jpeg_fdct(&samples[by * 8 * sw + bx * 8..], sw, &mut block);
+                        match rates {
+                            None => quantiser.quantise(&block, out),
+                            Some(r) => trellis::quantise(&block, &self.quant[comp.slot], &r[comp.slot], out),
+                        }
                     }
                 }
             }
@@ -149,26 +170,66 @@ fn transform(p: &PictureRef<'_>, comps: &mut [Comp], quant: &[[u16; 64]; 2], rat
     }
 }
 
-/// Each coefficient (8 times the DCT's) to its nearest step, natural order.
-pub fn quantise(coef: &[i32; 64], q: &[u16; 64], out: &mut [i16; 64]) {
-    for k in 0..64 {
-        let d = 8 * q[k] as i32;
-        let c = coef[k];
-        let v = if c >= 0 { (c + d / 2) / d } else { -((d / 2 - c) / d) };
-        out[k] = v.clamp(-1023, 1023) as i16;
+/// Averages `fx` x `fy` boxes (each 1 or 2) of `full` (rows `full_w` wide) into `out`, rounding
+/// alternately down and up across each row.
+fn downsample(full: &[u8], full_w: usize, fx: usize, fy: usize, out: &mut [u8]) {
+    let ow = full_w / fx;
+    let shift = (fx * fy).trailing_zeros();
+    let base = (1 << shift >> 1) - 1;
+    for (oy, row) in out.chunks_exact_mut(ow).enumerate() {
+        let a = &full[oy * fy * full_w..][..full_w];
+        let b = &full[(oy * fy + fy - 1) * full_w..][..full_w];
+        for (x, o) in row.iter_mut().enumerate() {
+            let sum = if fx == 2 {
+                let (i, j) = (2 * x, 2 * x + 1);
+                a[i] as u32 + a[j] as u32 + if fy == 2 { b[i] as u32 + b[j] as u32 } else { 0 }
+            } else {
+                a[x] as u32 + b[x] as u32
+            };
+            *o = ((sum + base + (x as u32 & 1)) >> shift) as u8;
+        }
     }
+}
+
+/// Y', Cb and Cr of an RGB colour, the JFIF equations in 16-bit fixed point (the colour
+/// conversion kernel's scalar twin).
+#[cfg(test)]
+pub fn rgb_ycc_scalar(r: u8, g: u8, b: u8) -> [u8; 3] {
+    let (r, g, b) = (r as i32, g as i32, b as i32);
+    [
+        ((19595 * r + 38470 * g + 7471 * b + 32768) >> 16) as u8,
+        ((-11059 * r - 21709 * g + 32768 * b + (128 << 16) + 32767) >> 16) as u8,
+        ((32768 * r - 27439 * g - 5329 * b + (128 << 16) + 32767) >> 16) as u8,
+    ]
 }
 
 /// Where entropy-coded symbols and bits go: counted (to build tables) or written.
 trait Sink {
+    /// What a run of a few blocks (an MCU at most) is coded into: the sink itself, or a packer
+    /// that keeps the bit state in registers.
+    type Run<'r>: Sink
+    where
+        Self: 'r;
+    fn run(&mut self, f: impl FnOnce(&mut Self::Run<'_>));
     fn symbol(&mut self, table: usize, s: u8);
     fn bits(&mut self, v: u32, n: u32);
+    /// A symbol and `n` (at most 16) bits after it.
+    #[inline(always)]
+    fn symbol_bits(&mut self, table: usize, s: u8, v: u32, n: u32) {
+        self.symbol(table, s);
+        self.bits(v, n);
+    }
 }
 
 /// Symbol counts per table (0, 1: DC luma and chroma; 2, 3: AC).
 struct Counter([[u32; 256]; 4]);
 
 impl Sink for Counter {
+    type Run<'r> = Counter;
+    #[inline(always)]
+    fn run(&mut self, f: impl FnOnce(&mut Counter)) {
+        f(self)
+    }
     #[inline(always)]
     fn symbol(&mut self, table: usize, s: u8) {
         self.0[table][s as usize] += 1;
@@ -177,18 +238,25 @@ impl Sink for Counter {
     fn bits(&mut self, _: u32, _: u32) {}
 }
 
+/// Code and length of each symbol, per table.
+type Codes = [[(u16, u8); 256]; 4];
+
+/// The most bytes one run of blocks can give: 6 blocks of at most 64 codes of 27 bits, every
+/// byte stuffed, and the bits held before.
+const RUN_BYTES: usize = 4096;
+
 /// Entropy-coded bytes, with a zero stuffed after each 0xFF.
 struct BitWriter {
     out: Vec<u8>,
     acc: u64,
     n: u32,
-    /// Code and length of each symbol, per table.
-    codes: [[(u16, u8); 256]; 4],
+    codes: Codes,
+    buf: Box<[u8; RUN_BYTES]>,
 }
 
 impl BitWriter {
     fn new(out: Vec<u8>) -> BitWriter {
-        BitWriter { out, acc: 0, n: 0, codes: [[(0, 0); 256]; 4] }
+        BitWriter { out, acc: 0, n: 0, codes: [[(0, 0); 256]; 4], buf: Box::new([0; RUN_BYTES]) }
     }
 
     fn set_table(&mut self, table: usize, spec: &HuffmanSpec) {
@@ -205,10 +273,11 @@ impl BitWriter {
         }
     }
 
-    #[inline(always)]
-    fn put(&mut self, v: u32, n: u32) {
-        self.acc = (self.acc << n) | (v as u64 & ((1 << n) - 1));
-        self.n += n;
+    /// Writes the bits held, the last byte padded with one bits.
+    fn finish_scan(&mut self) {
+        let pad = (8 - self.n % 8) % 8;
+        self.acc = (self.acc << pad) | ((1 << pad) - 1);
+        self.n += pad;
         while self.n >= 8 {
             self.n -= 8;
             let b = (self.acc >> self.n) as u8;
@@ -217,17 +286,78 @@ impl BitWriter {
                 self.out.push(0);
             }
         }
-    }
-
-    /// Pads the last byte with one bits.
-    fn finish_scan(&mut self) {
-        let pad = (8 - self.n) % 8;
-        self.put((1 << pad) - 1, pad);
         self.acc = 0;
     }
 }
 
 impl Sink for BitWriter {
+    type Run<'r> = Packer<'r>;
+    #[inline(always)]
+    fn run(&mut self, f: impl FnOnce(&mut Packer<'_>)) {
+        let mut p = Packer { codes: &self.codes, buf: &mut self.buf, len: 0, acc: self.acc, n: self.n };
+        f(&mut p);
+        let (len, acc, n) = (p.len, p.acc, p.n);
+        self.out.extend_from_slice(&self.buf[..len]);
+        (self.acc, self.n) = (acc, n);
+    }
+    fn symbol(&mut self, table: usize, s: u8) {
+        self.run(|p| p.symbol(table, s));
+    }
+    fn bits(&mut self, v: u32, n: u32) {
+        self.run(|p| p.bits(v, n));
+    }
+}
+
+/// A [`BitWriter`]'s state for a run of blocks, its bytes gathered in the writer's buffer.
+struct Packer<'a> {
+    codes: &'a Codes,
+    buf: &'a mut [u8; RUN_BYTES],
+    len: usize,
+    acc: u64,
+    n: u32,
+}
+
+impl Packer<'_> {
+    /// Appends the low `n` bits of `v` (at most 32).
+    #[inline(always)]
+    fn put(&mut self, v: u32, n: u32) {
+        self.acc = (self.acc << n) | (v as u64 & ((1u64 << n) - 1));
+        self.n += n;
+        if self.n >= 32 {
+            self.n -= 32;
+            let w = (self.acc >> self.n) as u32;
+            if (!w).wrapping_sub(0x0101_0101) & w & 0x8080_8080 == 0 {
+                self.buf[self.len..self.len + 4].copy_from_slice(&w.to_be_bytes());
+                self.len += 4;
+            } else {
+                self.bytes_with_ff(w);
+            }
+        }
+    }
+
+    /// Four bytes, some 0xFF, each of those followed by a stuffed zero.
+    #[cold]
+    fn bytes_with_ff(&mut self, w: u32) {
+        for b in w.to_be_bytes() {
+            self.buf[self.len] = b;
+            self.len += 1;
+            if b == 0xFF {
+                self.buf[self.len] = 0;
+                self.len += 1;
+            }
+        }
+    }
+}
+
+impl<'a> Sink for Packer<'a> {
+    type Run<'r>
+        = Packer<'a>
+    where
+        Self: 'r;
+    #[inline(always)]
+    fn run(&mut self, f: impl FnOnce(&mut Packer<'a>)) {
+        f(self)
+    }
     #[inline(always)]
     fn symbol(&mut self, table: usize, s: u8) {
         let (code, len) = self.codes[table][s as usize];
@@ -239,6 +369,12 @@ impl Sink for BitWriter {
         if n > 0 {
             self.put(v, n);
         }
+    }
+    #[inline(always)]
+    fn symbol_bits(&mut self, table: usize, s: u8, v: u32, n: u32) {
+        let (code, len) = self.codes[table][s as usize];
+        debug_assert!(len > 0, "symbol {s:#x} missing from table {table}");
+        self.put((code as u32) << n | (v & ((1 << n) - 1)), len as u32 + n);
     }
 }
 
@@ -256,51 +392,51 @@ fn sequential_block(sink: &mut impl Sink, slot: usize, pred: &mut i32, blk: &[i1
     let diff = blk[0] as i32 - *pred;
     *pred = blk[0] as i32;
     let (n, b) = magnitude(diff);
-    sink.symbol(slot, n as u8);
-    sink.bits(b, n);
-    let mut run = 0;
-    for &pos in &ZIGZAG[1..64] {
-        let v = blk[pos] as i32;
-        if v == 0 {
-            run += 1;
-            continue;
-        }
+    sink.symbol_bits(slot, n as u8, b, n);
+    // The nonzero AC coefficients, one bit each, visited in order.
+    let mut nonzero = crate::kernels::jpeg_nonzero(blk) & !1;
+    let mut last = 0;
+    while nonzero != 0 {
+        let k = nonzero.trailing_zeros() as usize;
+        nonzero &= nonzero - 1;
+        let mut run = k - last - 1;
         while run > 15 {
             sink.symbol(2 + slot, 0xF0);
             run -= 16;
         }
-        let (n, b) = magnitude(v);
-        sink.symbol(2 + slot, (run << 4 | n) as u8);
-        sink.bits(b, n);
-        run = 0;
+        let (n, b) = magnitude(blk[k] as i32);
+        sink.symbol_bits(2 + slot, (run << 4) as u8 | n as u8, b, n);
+        last = k;
     }
-    if run > 0 {
+    if last < 63 {
         sink.symbol(2 + slot, 0);
     }
 }
 
-/// The whole of a baseline (one interleaved scan) file's entropy-coded data.
-fn sequential_scan(sink: &mut impl Sink, comps: &[Comp]) {
-    let mut pred = [0i32; 3];
+/// MCU rows `rows` of a baseline (one interleaved scan) file's entropy-coded data, with the DC
+/// predictions carried from the rows before.
+fn sequential_scan(sink: &mut impl Sink, comps: &[Comp], pred: &mut [i32; 3], rows: std::ops::Range<usize>) {
     if comps.len() == 1 {
         let c = &comps[0];
-        for by in 0..c.hb {
+        for by in rows.start..rows.end.min(c.hb) {
             for bx in 0..c.wb {
-                sequential_block(sink, c.slot, &mut pred[0], c.block(bx, by));
+                sink.run(|s| sequential_block(s, c.slot, &mut pred[0], c.block(bx, by)));
             }
         }
         return;
     }
-    let (mcus_x, mcus_y) = (comps[0].bw / comps[0].h, comps[0].bh / comps[0].v);
-    for my in 0..mcus_y {
+    let mcus_x = comps[0].bw / comps[0].h;
+    for my in rows {
         for mx in 0..mcus_x {
-            for (i, c) in comps.iter().enumerate() {
-                for by in 0..c.v {
-                    for bx in 0..c.h {
-                        sequential_block(sink, c.slot, &mut pred[i], c.block(mx * c.h + bx, my * c.v + by));
+            sink.run(|s| {
+                for (i, c) in comps.iter().enumerate() {
+                    for by in 0..c.v {
+                        for bx in 0..c.h {
+                            sequential_block(s, c.slot, &mut pred[i], c.block(mx * c.h + bx, my * c.v + by));
+                        }
                     }
                 }
-            }
+            });
         }
     }
 }
@@ -344,65 +480,68 @@ const MAX_HELD_BITS: usize = 900;
 
 /// Coding state of a progressive AC scan: the pending end-of-band run and the correction bits
 /// that go with it.
-struct Bands<'s, K: Sink> {
-    sink: &'s mut K,
+struct Bands {
     table: usize,
     eobrun: u32,
     held: Vec<u8>,
 }
 
-impl<K: Sink> Bands<'_, K> {
-    fn flush(&mut self) {
+impl Bands {
+    fn flush(&mut self, sink: &mut impl Sink) {
         if self.eobrun > 0 {
             let n = 31 - self.eobrun.leading_zeros();
-            self.sink.symbol(self.table, (n << 4) as u8);
-            self.sink.bits(self.eobrun, n);
+            sink.symbol(self.table, (n << 4) as u8);
+            sink.bits(self.eobrun, n);
             self.eobrun = 0;
             for &b in &self.held {
-                self.sink.bits(b as u32, 1);
+                sink.bits(b as u32, 1);
             }
             self.held.clear();
         }
     }
 
-    fn first(&mut self, blk: &[i16; 64], ss: usize, se: usize, al: u32) {
-        let mut run = 0;
-        for &pos in &ZIGZAG[ss..=se] {
-            let c = blk[pos] as i32;
+    fn first(&mut self, sink: &mut impl Sink, blk: &[i16; 64], ss: usize, se: usize, al: u32) {
+        // The coefficients still nonzero at this precision, one bit each.
+        let mut nonzero = 0u64;
+        for (k, &c) in blk.iter().enumerate().take(se + 1).skip(ss) {
+            nonzero |= ((c.unsigned_abs() >> al != 0) as u64) << k;
+        }
+        let mut next = ss;
+        while nonzero != 0 {
+            let k = nonzero.trailing_zeros() as usize;
+            nonzero &= nonzero - 1;
+            let c = blk[k] as i32;
             let v = if c < 0 { -((-c) >> al) } else { c >> al };
-            if v == 0 {
-                run += 1;
-                continue;
-            }
-            self.flush();
+            self.flush(sink);
+            let mut run = k - next;
             while run > 15 {
-                self.sink.symbol(self.table, 0xF0);
+                sink.symbol(self.table, 0xF0);
                 run -= 16;
             }
             let (n, b) = magnitude(v);
-            self.sink.symbol(self.table, (run << 4 | n) as u8);
-            self.sink.bits(b, n);
-            run = 0;
+            sink.symbol_bits(self.table, (run << 4) as u8 | n as u8, b, n);
+            next = k + 1;
         }
-        if run > 0 {
+        if next <= se {
             self.eobrun += 1;
             if self.eobrun == 0x7FFF {
-                self.flush();
+                self.flush(sink);
             }
         }
     }
 
-    fn refine(&mut self, blk: &[i16; 64], ss: usize, se: usize, al: u32) {
+    fn refine(&mut self, sink: &mut impl Sink, blk: &[i16; 64], ss: usize, se: usize, al: u32) {
         let mut abs = [0u32; 64];
         let mut last_new = None;
         for k in ss..=se {
-            abs[k] = blk[ZIGZAG[k]].unsigned_abs() as u32 >> al;
+            abs[k] = blk[k].unsigned_abs() as u32 >> al;
             if abs[k] == 1 {
                 last_new = Some(k);
             }
         }
         let mut run = 0;
-        let mut pending: Vec<u8> = Vec::new();
+        // Correction bits of coefficients already nonzero, sent after the next symbol.
+        let (mut pending, mut held) = ([0u8; 64], 0);
         for k in ss..=se {
             let a = abs[k];
             if a == 0 {
@@ -412,26 +551,29 @@ impl<K: Sink> Bands<'_, K> {
             // Zero runs ahead of a coefficient that becomes nonzero here are coded; trailing
             // ones go into the end-of-band run.
             while run > 15 && last_new.is_some_and(|e| k <= e) {
-                self.flush();
-                self.sink.symbol(self.table, 0xF0);
+                self.flush(sink);
+                sink.symbol(self.table, 0xF0);
                 run -= 16;
-                pending.drain(..).for_each(|b| self.sink.bits(b as u32, 1));
+                pending[..held].iter().for_each(|&b| sink.bits(b as u32, 1));
+                held = 0;
             }
             if a > 1 {
-                pending.push((a & 1) as u8);
+                pending[held] = (a & 1) as u8;
+                held += 1;
                 continue;
             }
-            self.flush();
-            self.sink.symbol(self.table, (run << 4 | 1) as u8);
-            self.sink.bits((blk[ZIGZAG[k]] >= 0) as u32, 1);
-            pending.drain(..).for_each(|b| self.sink.bits(b as u32, 1));
+            self.flush(sink);
+            sink.symbol(self.table, (run << 4 | 1) as u8);
+            sink.bits((blk[k] >= 0) as u32, 1);
+            pending[..held].iter().for_each(|&b| sink.bits(b as u32, 1));
+            held = 0;
             run = 0;
         }
-        if run > 0 || !pending.is_empty() {
+        if run > 0 || held > 0 {
             self.eobrun += 1;
-            self.held.append(&mut pending);
+            self.held.extend_from_slice(&pending[..held]);
             if self.eobrun == 0x7FFF || self.held.len() > MAX_HELD_BITS {
-                self.flush();
+                self.flush(sink);
             }
         }
     }
@@ -457,39 +599,48 @@ fn progressive_scan(sink: &mut impl Sink, comps: &[Comp], scan: &ScanSpec) {
         if scan.comps.len() == 1 {
             let c = &comps[scan.comps[0]];
             for by in 0..c.hb {
-                for bx in 0..c.wb {
-                    dc_band(sink, scan, &mut pred[0], c, c.block(bx, by));
+                // A row of DC values at a time: at most 27 bits each.
+                for x0 in (0..c.wb).step_by(64) {
+                    sink.run(|s| {
+                        for bx in x0..(x0 + 64).min(c.wb) {
+                            dc_band(s, scan, &mut pred[0], c, c.block(bx, by));
+                        }
+                    });
                 }
             }
         } else {
             let (mcus_x, mcus_y) = (comps[0].bw / comps[0].h, comps[0].bh / comps[0].v);
             for my in 0..mcus_y {
                 for mx in 0..mcus_x {
-                    for (i, &ci) in scan.comps.iter().enumerate() {
-                        let c = &comps[ci];
-                        for by in 0..c.v {
-                            for bx in 0..c.h {
-                                dc_band(sink, scan, &mut pred[i], c, c.block(mx * c.h + bx, my * c.v + by));
+                    sink.run(|s| {
+                        for (i, &ci) in scan.comps.iter().enumerate() {
+                            let c = &comps[ci];
+                            for by in 0..c.v {
+                                for bx in 0..c.h {
+                                    dc_band(s, scan, &mut pred[i], c, c.block(mx * c.h + bx, my * c.v + by));
+                                }
                             }
                         }
-                    }
+                    });
                 }
             }
         }
         return;
     }
     let c = &comps[scan.comps[0]];
-    let mut bands = Bands { sink, table: 2 + c.slot, eobrun: 0, held: Vec::new() };
+    let mut bands = Bands { table: 2 + c.slot, eobrun: 0, held: Vec::new() };
     for by in 0..c.hb {
         for bx in 0..c.wb {
-            if scan.ah == 0 {
-                bands.first(c.block(bx, by), scan.ss, scan.se, scan.al);
-            } else {
-                bands.refine(c.block(bx, by), scan.ss, scan.se, scan.al);
-            }
+            sink.run(|s| {
+                if scan.ah == 0 {
+                    bands.first(s, c.block(bx, by), scan.ss, scan.se, scan.al);
+                } else {
+                    bands.refine(s, c.block(bx, by), scan.ss, scan.se, scan.al);
+                }
+            });
         }
     }
-    bands.flush();
+    sink.run(|s| bands.flush(s));
 }
 
 /// Huffman code lengths for `freq` (at most 16 bits, no code of all ones), as a DHT gives them:
@@ -657,23 +808,30 @@ pub fn write(picture: &PictureRef<'_>, metadata: &Metadata, options: &Options) -
     };
     let (mcus_x, mcus_y) = (w.div_ceil(8 * hmax), h.div_ceil(8 * vmax));
     let layout: &[(u8, usize, usize, usize)] = if gray { &[(1, 1, 1, 0)] } else { &[(1, hmax, vmax, 0), (2, 1, 1, 1), (3, 1, 1, 1)] };
+    let streamed = !options.progressive && !options.optimize && options.tuning == Tuning::Standard;
     let mut comps: Vec<Comp> = layout
         .iter()
         .map(|&(id, ch, cv, slot)| {
             let (bw, bh) = (mcus_x * ch, mcus_y * cv);
             let wb = (w * ch).div_ceil(hmax).div_ceil(8);
             let hb = (h * cv).div_ceil(vmax).div_ceil(8);
-            Comp { id, h: ch, v: cv, slot, bw, bh, wb, hb, blocks: vec![[0; 64]; bw * bh] }
+            // Standard tables and plain rounding need no look at the whole picture first: the
+            // file is written one MCU row at a time.
+            let held = if streamed { cv } else { bh };
+            Comp { id, h: ch, v: cv, slot, bw, bh, wb, hb, blocks: vec![[0; 64]; bw * held], first: 0 }
         })
         .collect();
     let quant = [scaled_table(&LUMA_QUANT, options.quality), scaled_table(&CHROMA_QUANT, options.quality)];
-    transform(picture, &mut comps, &quant, None, hmax, vmax);
+    let mut stage = Stage::new(&comps, quant, hmax, vmax);
+    if !streamed {
+        stage.run(picture, &mut comps, None, 0..mcus_y);
+    }
     if options.tuning == Tuning::Perceptual {
         // Bit costs from the picture's own statistics, then the coefficients chosen again.
         let mut counter = Counter([[0; 256]; 4]);
-        sequential_scan(&mut counter, &comps);
+        sequential_scan(&mut counter, &comps, &mut [0; 3], 0..mcus_y);
         let rates = [2, 3].map(|t| Rates::from_lengths(code_lengths(&optimal_table(&counter.0[t]))));
-        transform(picture, &mut comps, &quant, Some(&rates), hmax, vmax);
+        stage.run(picture, &mut comps, Some(&rates), 0..mcus_y);
     }
 
     let mut out = vec![0xFF, 0xD8];
@@ -708,7 +866,7 @@ pub fn write(picture: &PictureRef<'_>, metadata: &Metadata, options: &Options) -
     if !options.progressive {
         let specs: Vec<HuffmanSpec> = if options.optimize {
             let mut counter = Counter([[0; 256]; 4]);
-            sequential_scan(&mut counter, &comps);
+            sequential_scan(&mut counter, &comps, &mut [0; 3], 0..mcus_y);
             counter.0.iter().map(optimal_table).collect()
         } else {
             (0..4).map(|t| standard(t >= 2, t % 2 == 1)).collect()
@@ -720,7 +878,18 @@ pub fn write(picture: &PictureRef<'_>, metadata: &Metadata, options: &Options) -
         for (t, spec) in used {
             bw.set_table(t, spec);
         }
-        sequential_scan(&mut bw, &comps);
+        let mut pred = [0; 3];
+        if streamed {
+            for my in 0..mcus_y {
+                for c in comps.iter_mut() {
+                    c.first = my * c.v;
+                }
+                stage.run(picture, &mut comps, None, my..my + 1);
+                sequential_scan(&mut bw, &comps, &mut pred, my..my + 1);
+            }
+        } else {
+            sequential_scan(&mut bw, &comps, &mut pred, 0..mcus_y);
+        }
         bw.finish_scan();
         out = bw.out;
     } else {

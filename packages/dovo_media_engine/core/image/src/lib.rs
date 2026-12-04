@@ -5,6 +5,7 @@
 //! out in bands as they finish, so a later stage can work on a large picture a piece at a time.
 
 pub mod formats;
+mod kernels;
 pub mod metadata;
 
 #[cfg(test)]

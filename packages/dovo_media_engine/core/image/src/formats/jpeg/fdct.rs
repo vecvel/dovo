@@ -1,6 +1,7 @@
 //! The accurate integer forward DCT: the same separable 8-point factorisation as the inverse
 //! ([`super::idct`]) run the other way, rows first with 2 extra bits of precision, results scaled
-//! up by 8. 32-bit arithmetic is enough for 8-bit samples.
+//! up by 8. 32-bit arithmetic is enough for 8-bit samples. The writer runs the SIMD kernel; this is
+//! its scalar twin, which the kernel tests hold it to.
 
 const CONST_BITS: u32 = 13;
 const PASS1_BITS: u32 = 2;
@@ -85,7 +86,7 @@ pub fn fdct(block: &mut [i32; 64]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::formats::jpeg::idct::{RangeLimit, idct_block};
+    use crate::formats::jpeg::idct::{RangeLimit, idct_scalar};
 
     #[test]
     fn forward_then_inverse() {
@@ -99,7 +100,7 @@ mod tests {
             fdct(&mut b);
             let coef: [i16; 64] = b.map(|c| ((c + 4 * c.signum()) / 8) as i16);
             let mut out = [0u8; 64];
-            idct_block(&coef, &[1; 64], &RangeLimit::<u8>::new(), &mut out, 8);
+            idct_scalar(&coef, &[1; 64], &RangeLimit::<u8>::new(), &mut out, 8);
             for (o, s) in out.iter().zip(orig) {
                 assert!((*o as i32 - 128 - s).abs() <= 1, "{o} vs {s}");
             }

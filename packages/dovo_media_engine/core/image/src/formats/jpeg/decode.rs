@@ -15,7 +15,7 @@ use dovo_base::pixels::{Limits, PictureError};
 
 use super::colour::{Convert, Upsample, YccTables, convert_row, upsample_row};
 use super::huffman::{Bits, Table};
-use super::idct::{RangeLimit, Sample, idct_block, multipliers};
+use super::idct::{Multipliers, RangeLimit, Sample, idct_block};
 use super::parse::{Event, Frame, Parser, Scan};
 use super::tables::{ZIGZAG, standard};
 use crate::formats::{Error, Flow};
@@ -184,7 +184,7 @@ impl<'a> ScanDecoder<'a> {
 
     #[inline(always)]
     fn note_good(&mut self, row: usize) {
-        if !self.bits.ran_out {
+        if !self.bits.ran_out() {
             self.last_good = row;
         }
     }
@@ -202,7 +202,7 @@ impl<'a> ScanDecoder<'a> {
             }
             self.to_go -= 1;
         }
-        !self.bits.ran_out
+        !self.bits.ran_out()
     }
 
     #[inline(always)]
@@ -210,10 +210,14 @@ impl<'a> ScanDecoder<'a> {
         let comp = &self.comps[i];
         let b = &mut self.bits;
         match self.mode {
-            Mode::Sequential => sequential(b, comp.dc.as_ref().expect("DC table"), comp.ac.as_ref().expect("AC table"), &mut self.pred[i], blk),
+            Mode::Sequential => {
+                // On a copy, so the reader's state stays in registers.
+                let mut local = *b;
+                sequential(&mut local, comp.dc.as_ref().expect("DC table"), comp.ac.as_ref().expect("AC table"), &mut self.pred[i], blk);
+                *b = local;
+            }
             Mode::DcFirst => {
-                let s = b.decode(comp.dc.as_ref().expect("DC table")) as u32;
-                let diff = b.receive_extend(s);
+                let (_, diff) = b.symbol_value(comp.dc.as_ref().expect("DC table"));
                 self.pred[i] = self.pred[i].wrapping_add(diff);
                 blk[0] = self.pred[i].wrapping_shl(self.al) as i16;
             }
@@ -229,7 +233,7 @@ impl<'a> ScanDecoder<'a> {
 
     /// What was wrong with the scan's data, if anything.
     fn damage(&self, data_len: usize) -> Option<Error> {
-        if self.bits.ran_out {
+        if self.bits.ran_out() {
             Some(if self.bits.pos >= data_len { Error::Truncated } else { Error::Invalid("scan data ends early") })
         } else if self.bits.bad {
             Some(Error::Invalid("damaged scan data"))
@@ -241,17 +245,24 @@ impl<'a> ScanDecoder<'a> {
 
 #[inline(always)]
 fn sequential(b: &mut Bits, dc: &Table, ac: &Table, pred: &mut i32, blk: &mut [i16; 64]) {
-    let s = b.decode(dc) as u32;
-    let diff = b.receive_extend(s);
+    let (_, diff) = b.symbol_value(dc);
     *pred = pred.wrapping_add(diff);
     blk[0] = *pred as i16;
     let mut k = 1;
     while k < 64 {
-        let rs = b.decode(ac);
-        let (r, s) = ((rs >> 4) as usize, (rs & 15) as u32);
+        let f = b.lookup_fast(ac);
+        if f != 0 {
+            b.skip((f & 0xFF) as u32);
+            k += ((f >> 12) & 15) as usize;
+            blk[ZIGZAG[k] & 63] = (f >> 16) as i16;
+            k += 1;
+            continue;
+        }
+        let (rs, value) = b.symbol_value_slow(ac);
+        let (r, s) = ((rs >> 4) as usize, rs & 15);
         if s != 0 {
             k += r;
-            blk[ZIGZAG[k]] = b.receive_extend(s) as i16;
+            blk[ZIGZAG[k] & 63] = value as i16;
         } else if r == 15 {
             k += 15;
         } else {
@@ -261,18 +272,20 @@ fn sequential(b: &mut Bits, dc: &Table, ac: &Table, pred: &mut i32, blk: &mut [i
     }
 }
 
-fn ac_first(b: &mut Bits, ac: &Table, eobrun: &mut u32, ss: usize, se: usize, al: u32, blk: &mut [i16; 64]) {
+fn ac_first(bits: &mut Bits, ac: &Table, eobrun: &mut u32, ss: usize, se: usize, al: u32, blk: &mut [i16; 64]) {
     if *eobrun > 0 {
         *eobrun -= 1;
         return;
     }
+    let mut local = *bits;
+    let b = &mut local;
     let mut k = ss;
     while k <= se {
-        let rs = b.decode(ac);
-        let (r, s) = ((rs >> 4) as u32, (rs & 15) as u32);
+        let (rs, value) = b.symbol_value(ac);
+        let (r, s) = (rs >> 4, rs & 15);
         if s != 0 {
             k += r as usize;
-            blk[ZIGZAG[k]] = b.receive_extend(s).wrapping_shl(al) as i16;
+            blk[ZIGZAG[k] & 63] = value.wrapping_shl(al) as i16;
         } else if r == 15 {
             k += 15;
         } else {
@@ -281,9 +294,12 @@ fn ac_first(b: &mut Bits, ac: &Table, eobrun: &mut u32, ss: usize, se: usize, al
         }
         k += 1;
     }
+    *bits = local;
 }
 
-fn ac_refine(b: &mut Bits, ac: &Table, eobrun: &mut u32, ss: usize, se: usize, al: u32, blk: &mut [i16; 64]) {
+fn ac_refine(bits: &mut Bits, ac: &Table, eobrun: &mut u32, ss: usize, se: usize, al: u32, blk: &mut [i16; 64]) {
+    let mut local = *bits;
+    let b = &mut local;
     let p1 = 1i16 << al;
     let m1 = -1i16 << al;
     // Adds a correction bit to a coefficient already nonzero.
@@ -336,6 +352,7 @@ fn ac_refine(b: &mut Bits, ac: &Table, eobrun: &mut u32, ss: usize, se: usize, a
         }
         *eobrun -= 1;
     }
+    *bits = local;
 }
 
 /// One component's part of the output stage.
@@ -345,7 +362,7 @@ struct OutComp<S> {
     ring: Vec<S>,
     stride: usize,
     ring_rows: usize,
-    quant: [i32; 64],
+    quant: Multipliers,
     /// The latched table as the file gives it (for smoothing).
     table: [u16; 64],
 }
@@ -353,7 +370,7 @@ struct OutComp<S> {
 /// The output stage: inverse transform, upsampling and colour conversion.
 struct Output<S> {
     comps: Vec<OutComp<S>>,
-    up: Vec<Vec<i32>>,
+    up: Vec<Vec<S>>,
     convert: Convert,
     ycc: YccTables,
     range: RangeLimit<S>,
@@ -370,12 +387,12 @@ impl<S: Sample> Output<S> {
                 let method = Upsample::choose(c.h, c.v, frame.hmax, frame.vmax, c.dw).expect("sampling checked before decoding");
                 // A component never scanned has no table and no coefficients: it comes out flat.
                 let table = q.unwrap_or([0; 64]);
-                let quant = multipliers::<S>(&table);
+                let quant = Multipliers::new::<S>(&table);
                 let (stride, ring_rows) = (c.bw * 8, 24 * c.v);
                 OutComp { method, ring: vec![S::default(); stride * ring_rows], stride, ring_rows, quant, table }
             })
             .collect();
-        let up = frame.comps.iter().zip(&comps).map(|(c, oc)| vec![0; c.dw * oc.method.ratios().0 + 2]).collect();
+        let up = frame.comps.iter().zip(&comps).map(|(c, oc)| vec![S::default(); c.dw * oc.method.ratios().0 + 2]).collect();
         Output { comps, up, convert, ycc: YccTables::new(S::BITS), range: RangeLimit::new(), row: vec![S::default(); frame.width * channels] }
     }
 
@@ -426,11 +443,19 @@ impl<S: Sample> Output<S> {
     fn emit(&mut self, frame: &Frame, r: usize, emit: &mut dyn FnMut(usize, &[S]) -> Flow) -> Flow {
         let rows = 8 * frame.vmax;
         for y in r * rows..((r + 1) * rows).min(frame.height) {
-            for ((c, oc), up) in frame.comps.iter().zip(&self.comps).zip(&mut self.up) {
+            // Full-size components are read in the ring; the others are upsampled first.
+            let mut src: [&[S]; 4] = [&[]; 4];
+            for (i, ((c, oc), up)) in frame.comps.iter().zip(&self.comps).zip(&mut self.up).enumerate() {
                 let (ring, stride, rr) = (&oc.ring, oc.stride, oc.ring_rows);
-                upsample_row(oc.method, y, c.dw, c.dh, |i| &ring[(i % rr) * stride..(i % rr + 1) * stride], up);
+                let at = |i: usize| &ring[(i % rr) * stride..(i % rr + 1) * stride];
+                src[i] = if oc.method == Upsample::None {
+                    at(y)
+                } else {
+                    upsample_row(oc.method, y, c.dw, c.dh, at, up);
+                    up
+                };
             }
-            convert_row(self.convert, &self.ycc, &self.up, frame.width, &mut self.row);
+            convert_row(self.convert, &self.ycc, &src[..frame.comps.len()], frame.width, &mut self.row);
             if emit(y, &self.row) == Flow::Stop {
                 return Flow::Stop;
             }

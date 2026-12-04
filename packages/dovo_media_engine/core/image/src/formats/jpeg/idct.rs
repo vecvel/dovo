@@ -31,6 +31,9 @@ pub trait Sample: Copy + Default + Send + Sync + 'static {
     const BITS: u32;
     fn from_u16(v: u16) -> Self;
     fn get(self) -> i32;
+    /// The samples as bytes when they are 8-bit, for the SIMD kernels.
+    fn bytes(s: &[Self]) -> Option<&[u8]>;
+    fn bytes_mut(s: &mut [Self]) -> Option<&mut [u8]>;
 }
 
 impl Sample for u8 {
@@ -43,6 +46,14 @@ impl Sample for u8 {
     fn get(self) -> i32 {
         self as i32
     }
+    #[inline(always)]
+    fn bytes(s: &[u8]) -> Option<&[u8]> {
+        Some(s)
+    }
+    #[inline(always)]
+    fn bytes_mut(s: &mut [u8]) -> Option<&mut [u8]> {
+        Some(s)
+    }
 }
 
 impl Sample for u16 {
@@ -54,6 +65,14 @@ impl Sample for u16 {
     #[inline(always)]
     fn get(self) -> i32 {
         self as i32
+    }
+    #[inline(always)]
+    fn bytes(_: &[u16]) -> Option<&[u8]> {
+        None
+    }
+    #[inline(always)]
+    fn bytes_mut(_: &mut [u16]) -> Option<&mut [u8]> {
+        None
     }
 }
 
@@ -91,15 +110,38 @@ impl<S: Sample> RangeLimit<S> {
 
 /// A quantisation table as the transform multiplies by it: 8-bit decoding takes the entries as
 /// signed 16-bit numbers (as the reference does), 12-bit decoding as they are.
-pub fn multipliers<S: Sample>(quant: &[u16; 64]) -> [i32; 64] {
-    quant.map(|q| if S::BITS == 8 { q as i16 as i32 } else { q as i32 })
+#[derive(Clone)]
+pub struct Multipliers {
+    wide: [i32; 64],
+    /// The 8-bit entries for the SIMD kernel, and the largest magnitude among them.
+    narrow: [i16; 64],
+    narrow_max: i32,
+}
+
+impl Multipliers {
+    pub fn new<S: Sample>(quant: &[u16; 64]) -> Multipliers {
+        let narrow = quant.map(|q| q as i16);
+        let narrow_max = narrow.iter().map(|&q| (q as i32).abs()).max().unwrap_or(0);
+        Multipliers { wide: quant.map(|q| if S::BITS == 8 { q as i16 as i32 } else { q as i32 }), narrow, narrow_max }
+    }
 }
 
 /// Inverse-transforms one block of quantised coefficients (natural order) with its quantisation
-/// multipliers ([`multipliers`]) into 8 rows of 8 samples at `out` (rows `stride` apart). The
-/// intermediate results are kept to 32 bits, as the reference keeps them, so even damaged data
-/// gives the same samples.
-pub fn idct_block<S: Sample>(coef: &[i16; 64], quant: &[i32; 64], range: &RangeLimit<S>, out: &mut [S], stride: usize) {
+/// multipliers into 8 rows of 8 samples at `out` (rows `stride` apart): 8-bit samples through the
+/// SIMD kernel when the values suit it, everything else on the scalar path.
+#[inline]
+pub fn idct_block<S: Sample>(coef: &[i16; 64], quant: &Multipliers, range: &RangeLimit<S>, out: &mut [S], stride: usize) {
+    if let Some(bytes) = S::bytes_mut(out)
+        && crate::kernels::jpeg_idct(coef, &quant.narrow, quant.narrow_max, bytes, stride)
+    {
+        return;
+    }
+    idct_scalar(coef, &quant.wide, range, out, stride);
+}
+
+/// The scalar inverse transform. The intermediate results are kept to 32 bits, as the reference
+/// keeps them, so even damaged data gives the same samples.
+pub fn idct_scalar<S: Sample>(coef: &[i16; 64], quant: &[i32; 64], range: &RangeLimit<S>, out: &mut [S], stride: usize) {
     let pass1: u32 = if S::BITS == 8 { 2 } else { 1 };
     let mut ws = [0i32; 64];
     for col in 0..8 {
@@ -177,7 +219,7 @@ mod tests {
     #[test]
     fn flat_blocks_and_range() {
         let range = RangeLimit::<u8>::new();
-        let quant = [1i32; 64];
+        let quant = Multipliers::new::<u8>(&[1; 64]);
         let mut out = [0u8; 64];
         // DC 0 is mid-gray; DC -1024 (x8 scale) is black; large values clamp.
         for (dc, want) in [(0i16, 128u8), (-1024, 0), (1016, 255), (2000, 255), (-80, 118)] {
@@ -196,7 +238,7 @@ mod tests {
         let mut o12 = [0u16; 64];
         let mut c = [0i16; 64];
         c[0] = 8;
-        idct_block(&c, &quant, &r12, &mut o12, 8);
+        idct_block(&c, &Multipliers::new::<u16>(&[1; 64]), &r12, &mut o12, 8);
         assert!(o12.iter().all(|&v| v == 2049));
     }
 }

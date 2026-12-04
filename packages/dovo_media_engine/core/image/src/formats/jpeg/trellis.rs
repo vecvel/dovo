@@ -31,8 +31,9 @@ const LAMBDA: f64 = 0.004;
 /// raises its λ.
 const ACTIVITY: f64 = 1.5;
 
-/// Quantises `coef` (8 times the DCT's, natural order) with `q` into `out`: the DC coefficient
-/// rounded, the AC coefficients chosen for the least error plus λ times bits.
+/// Quantises `coef` (8 times the DCT's, natural order) with `q` (natural order) into `out` (zigzag
+/// order): the DC coefficient rounded, the AC coefficients chosen for the least error plus λ times
+/// bits.
 pub fn quantise(coef: &[i32; 64], q: &[u16; 64], rates: &Rates, out: &mut [i16; 64]) {
     let step = |k: usize| 8 * q[ZIGZAG[k]] as i64;
     let dc_step = 8 * q[0] as i32;
@@ -108,8 +109,7 @@ pub fn quantise(coef: &[i32; 64], q: &[u16; 64], rates: &Rates, out: &mut [i16; 
     }
     let mut k = last;
     while k > 0 {
-        let p = ZIGZAG[k];
-        out[p] = if coef[p] < 0 { -value[k] } else { value[k] } as i16;
+        out[k] = if coef[ZIGZAG[k]] < 0 { -value[k] } else { value[k] } as i16;
         k = from[k];
     }
 }
@@ -130,7 +130,7 @@ mod tests {
         quantise(&coef, &q, &rates, &mut out);
         assert_eq!(out[0], 10);
         assert!((out[1] - 50).abs() <= 1);
-        assert_eq!(out[ZIGZAG[60]], 0);
+        assert_eq!(out[60], 0);
         // All-zero blocks stay zero.
         let mut out = [5i16; 64];
         quantise(&[0; 64], &q, &rates, &mut out);
