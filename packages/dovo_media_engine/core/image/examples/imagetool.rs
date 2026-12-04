@@ -3,7 +3,9 @@
 //!
 //!     imagetool deflate <file> <level> [out]   size and best-of-5 milliseconds, zlib framing
 //!     imagetool inflate <file.z> [expected]    inflate (and compare), best-of-5 milliseconds
-//!     imagetool decode <file> <out.pam>         the picture as PAM; exit 1 when unreadable, 3 when
+//!     imagetool decode <file> <out.pam>         the picture as PAM (GIF: every frame's canvas,
+//!                                                concatenated, delays and disposals in
+//!                                                <out.pam>.txt); exit 1 when unreadable, 3 when
 //!                                                read with damage
 //!     imagetool time-decode <file> <runs>       best-of milliseconds
 //!     imagetool png-encode <in.pam> <out.png> fast|default|best
@@ -13,12 +15,13 @@ use std::time::Instant;
 use dovo_base::compress::{deflate, inflate};
 use dovo_base::pixels::{Format, Layout, Limits, Picture, PictureRef};
 use dovo_image::formats::detect::{ImageFormat, detect};
-use dovo_image::formats::{Decoded, Error, png};
+use dovo_image::formats::{Decoded, Error, Flow, gif, png};
 use dovo_image::metadata::Metadata;
 
 fn decode(data: &[u8]) -> Result<Decoded, Error> {
     match detect(data) {
         Some(ImageFormat::Png | ImageFormat::Apng) => png::read(data, &Limits::DEFAULT),
+        Some(ImageFormat::Gif) => gif::read(data, &Limits::DEFAULT),
         _ => Err(Error::Unsupported("format")),
     }
 }
@@ -114,6 +117,38 @@ fn main() {
                 }
             }
             println!("{:.3}", ms);
+        }
+        "decode" if detect(&std::fs::read(arg(1)).expect("read input")) == Some(ImageFormat::Gif) => {
+            let data = std::fs::read(arg(1)).expect("read input");
+            let mut pam = Vec::new();
+            let mut txt = String::new();
+            let result = gif::read_frames(&data, &Limits::DEFAULT, |f| {
+                let tmp = std::env::temp_dir().join(format!("imagetool-{}.pam", std::process::id()));
+                write_pam(tmp.to_str().expect("path"), &f.canvas);
+                pam.extend(std::fs::read(&tmp).expect("read back"));
+                let _ = std::fs::remove_file(tmp);
+                let dispose = match f.info.dispose {
+                    gif::Dispose::Keep => 0,
+                    gif::Dispose::Background => 1,
+                    gif::Dispose::Previous => 2,
+                };
+                txt += &format!("{} {} {}\n", f.info.delay_cs, dispose, f.info.transparent.map_or(-1, i32::from));
+                Flow::Continue
+            });
+            match result {
+                Ok((_, damage)) => {
+                    std::fs::write(arg(2), pam).expect("write PAM");
+                    std::fs::write(format!("{}.txt", arg(2)), txt).expect("write frame list");
+                    if let Some(e) = damage {
+                        eprintln!("damaged: {e:?}");
+                        std::process::exit(3);
+                    }
+                }
+                Err(e) => {
+                    eprintln!("error: {e:?}");
+                    std::process::exit(1);
+                }
+            }
         }
         "decode" => {
             let data = std::fs::read(arg(1)).expect("read input");

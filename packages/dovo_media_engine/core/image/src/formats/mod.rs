@@ -11,6 +11,7 @@ use dovo_base::pixels::{Limits, Picture, PictureError, PictureRef};
 use crate::metadata::Metadata;
 
 pub mod detect;
+pub mod gif;
 pub mod png;
 
 /// Why a file couldn't be read (or was read only in part).
