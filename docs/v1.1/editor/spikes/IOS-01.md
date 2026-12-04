@@ -244,14 +244,14 @@ multiplies by 2.0.
     ProMotion; the device number (60 Hz and 120 Hz, wired and Bluetooth audio routes;
     `AVAudioSession.outputLatency` was 0.1 ms on the simulator) is deferred (§5).
 
-## 3. Build settings ENG-06 must apply (dovo_editor_engine podspec)
+## 3. Build settings ENG-06 must apply (dovo_render podspec)
 
 ```ruby
 s.platform         = :ios, '15.0'
 s.frameworks       = 'AVFoundation', 'CoreImage', 'CoreMedia', 'CoreVideo', 'Metal',
                      'MediaToolbox', 'VideoToolbox', 'BackgroundTasks'
 # Prebuilt Core Image kernels (no Metal compiler in the app build; Xcode 26 ships none):
-s.resource_bundles = { 'DVEditorKernels' => ['Kernels/Prebuilt/*.metallib'] }
+s.resource_bundles = { 'DovoRenderKernels' => ['Kernels/Prebuilt/*.metallib'] }
 s.preserve_paths   = 'Kernels/*.ci.metal', 'Kernels/Prebuilt/BUILD_INFO.txt'
 s.pod_target_xcconfig = {
   'DEFINES_MODULE' => 'YES',
@@ -265,7 +265,7 @@ s.pod_target_xcconfig = {
   `spikes/ios_engine/tools/build_metallibs.sh` plus a CI check that `BUILD_INFO.txt`'s source hash
   matches the `.ci.metal` source. Do **not** use `MTL_COMPILER_FLAGS`/`MTLLINKER_FLAGS` build
   settings (they need the Metal Toolchain on every build machine).
-- Loader: `Bundle(for:)` → `DVEditorKernels.bundle`, pick `.iphonesimulator`/`.iphoneos` with
+- Loader: `Bundle(for:)` → `DovoRenderKernels.bundle`, pick `.iphonesimulator`/`.iphoneos` with
   `#if targetEnvironment(simulator)`, `CIKernel(functionName:fromMetalLibraryData:)` /
   `CIColorKernel(functionName:fromMetalLibraryData:)`.
 - Works with static libraries and with `use_frameworks!` (static and dynamic): verified by

@@ -29,6 +29,9 @@ let package = Package(
                 "DovoCore",
             ] + (hasDav1d ? ["Dav1d"] : []),
             path: "apple",
+            // apple/Render/ is the render layer: it builds in the dovo_render plugin's module while it
+            // still speaks the plugin's Pigeon messages and Flutter's texture and messenger types.
+            exclude: ["Render"],
             resources: [
                 .process("Resources/PrivacyInfo.xcprivacy")
             ],

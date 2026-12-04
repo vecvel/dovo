@@ -39,7 +39,7 @@ Shape:
 
 ### iOS (done)
 
-`packages/dovo_editor_engine/example/ios/RunnerTests/RenderPreview/RangeTouchVectorTests.swift`
+`packages/dovo_render/example/ios/RunnerTests/RenderPreview/RangeTouchVectorTests.swift`
 asserts these points:
 
 - `RenderedRangeRules.changeTouches(before:after:range:) == touched` for each range of each case.
@@ -49,7 +49,7 @@ asserts these points:
 ### Android (deferred to the Windows lane: FIX-AND-18-1)
 
 The file is ready to write as
-`packages/dovo_editor_engine/android/src/test/kotlin/com/vecvel/dovo/editor/engine/render/RangeTouchVectorTest.kt`.
+`packages/dovo_media_engine/android/src/test/kotlin/com/vecvel/dovo/engine/render/render/RangeTouchVectorTest.kt`.
 It is a JVM unit test with header `// OWNER: AND-18`. A new file keeps `RangeTouchTest.kt`
 unchanged. The tests can also go into that file. Write it like this:
 
@@ -60,10 +60,10 @@ unchanged. The tests can also go into that file. Write it like this:
 // dovo_video/test/core/fixtures/vectors/range_touch.json (Dart rangeTouched; iOS replays the
 // same file in RangeTouchVectorTests.swift).
 
-package com.vecvel.dovo.editor.engine.render
+package com.vecvel.dovo.engine.render.render
 
-import com.vecvel.dovo.editor.engine.composition.PlanFixtures
-import com.vecvel.dovo.editor.engine.preview.render.RangeTouch
+import com.vecvel.dovo.engine.render.composition.PlanFixtures
+import com.vecvel.dovo.engine.render.preview.render.RangeTouch
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -102,5 +102,5 @@ Optional, and the same check as on iOS: bind the ranges to `before` in the Andro
 (`RenderedRangeSession` or its range holder). Bump `after.rev` when it equals `before.rev`, then
 check that reconciling against `after` keeps exactly the ranges whose `touched` is `false`.
 
-Run it with `./gradlew :dovo_editor_engine:testDebugUnitTest --tests '*RangeTouchVectorTest*'`
-from `packages/dovo_editor_engine/example/android`.
+Run it with `./gradlew :dovo_render:testDebugUnitTest --tests '*RangeTouchVectorTest*'`
+from `packages/dovo_render/example/android`.

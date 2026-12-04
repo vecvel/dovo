@@ -30,8 +30,6 @@ dependencies:
     path: packages/dovo_features
   dovo_video:
     path: packages/dovo_video
-  dovo_editor_engine:
-    path: packages/dovo_editor_engine
   dovo_render:
     path: packages/dovo_render
   # Dovo AI: the app root builds the speech-model store behind Auto captions and feeds its governor

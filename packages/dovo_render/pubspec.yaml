@@ -7,7 +7,7 @@
 # The font section between the GENERATED markers is written by `dart run tool/fetch_fonts.dart`
 # from the files present in fonts/ and noto/ (with lib/src/fonts/bundled_fonts.g.dart).
 name: dovo_render
-description: Dovo's render contract - the engine interface, failures, a fake engine and the reference renderer, and the content fonts. No native code.
+description: Dovo's render API - the engine interface, failures, a fake engine and the reference renderer, the content fonts, and the Flutter plugin bridge to the render layer of Dovo's media engine.
 version: 1.1.0
 publish_to: 'none'
 
@@ -15,6 +15,11 @@ environment:
   sdk: '>=3.5.0 <4.0.0'
   flutter: ">=3.22.0"
 
+# The plugin (ENGINE_TODO §7.2 step 7): lib/src/bridge/ is the Dart side of the Pigeon bridge
+# (pigeons/engine_api.dart) to the render layer of Dovo's media engine; ios/ and android/ hold the
+# plugin class and the generated glue, and build the engine's render layer
+# (packages/dovo_media_engine/apple/Render/, android/) until it moves into the engine's own build.
+#
 # ARCH §4.2 rule 3: flutter, meta, collection, crypto, characters and dovo_data's files barrel only.
 dependencies:
   flutter:
@@ -27,12 +32,23 @@ dependencies:
     path: ../dovo_data
 
 dev_dependencies:
+  fake_async: ^1.3.1
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
   json_schema: ^5.2.0
+  # Pinned to the 29.x line (ARCH §12.6); generated files are committed and checked by
+  # test/bridge/glue/pigeon_regeneration_test.dart.
+  pigeon: ^29.0.0
 
 flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.vecvel.dovo.render
+        pluginClass: DovoRenderPlugin
+      ios:
+        pluginClass: DovoRenderPlugin
   # BEGIN GENERATED FONTS (tool/fetch_fonts.dart)
   assets:
     - fonts/figtree/OFL.txt

@@ -264,7 +264,7 @@ downloads nothing. The SHA-256 values were checked on 2026-10-16, and both match
 | `ggml-tiny-q5_1.bin` | 32 152 673 | `818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7` |
 | `ggml-silero-v6.2.0.bin` | 885 098 | `2aa269b785eeb53a82983a20501ddf7c1d9c48e33ab63a41391ac6c9f7fb6987` |
 
-**Test media.** The ENG-05 fixtures from `packages/dovo_editor_engine/test_fixtures/media/`.
+**Test media.** The ENG-05 fixtures from `packages/dovo_render/test_fixtures/media/`.
 `e2e_host.sh stage` pushes them to `Android/data/com.vecvel.dovo/files/e2e_fixtures/`.
 
 **Builds.** Debug builds, the build `flutter test` makes for integration tests. They use the
@@ -1351,10 +1351,10 @@ Screenshots go to `build/e2e/android/manual/` (`build/` is not committed). Name 
 5. **Test media:**
 
    ```bash
-   adb -s SERIAL push packages/dovo_editor_engine/test_fixtures/media/frame_counter_1080p30.mp4 /sdcard/Download/
-   adb -s SERIAL push packages/dovo_editor_engine/test_fixtures/media/tone_440hz.wav /sdcard/Download/
-   adb -s SERIAL push packages/dovo_editor_engine/test_fixtures/media/clap_flash_av.mp4 /sdcard/Movies/
-   adb -s SERIAL push packages/dovo_editor_engine/test_fixtures/media/still_4k.jpg /sdcard/Pictures/
+   adb -s SERIAL push packages/dovo_render/test_fixtures/media/frame_counter_1080p30.mp4 /sdcard/Download/
+   adb -s SERIAL push packages/dovo_render/test_fixtures/media/tone_440hz.wav /sdcard/Download/
+   adb -s SERIAL push packages/dovo_render/test_fixtures/media/clap_flash_av.mp4 /sdcard/Movies/
+   adb -s SERIAL push packages/dovo_render/test_fixtures/media/still_4k.jpg /sdcard/Pictures/
    adb -s SERIAL shell content call --method scan_volume --uri content://media --arg external_primary
    ```
 

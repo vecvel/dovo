@@ -732,9 +732,9 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
       | 3 | `dovo_playback` | rename of `dovo_player`: audio and video playback API, Picture in Picture, AirPlay, Share on Wi-Fi (no screens) | [x] 2026-12-04 |
       | 4 | shared homes | undo/redo history and editor chrome move down from the video editor (below) | [x] 2026-12-04 |
       | 5 | `dovo_photo` | new: the photo tools (§3D), the photo viewer (from `dovo_features` library/photo_viewer), the photo editor (from `dovo_editor` editor/photo and `dovo_editor_core` photo/) | [x] 2026-12-04 |
-      | 6 | `dovo_render` | `dovo_editor_engine_api` renamed, plus from `dovo_editor_core`: the plan types (`render_plan`, plan JSON, validator, diff, ranges, export, encode and bitrate settings, sprite requests), `color` with the LUT formats, the photo recipe (`photo`) with its lowering (`lowering_photo_clip`, `lowering_beauty`), `beauty`, the generic values (`time`, `ids`, canvas and geometry math, the text layout spec, the media ports), and `dovo_editor_fonts` | [x] 2026-12-04 |
+      | 6 | `dovo_render` | the engine API package renamed, plus from `dovo_editor_core`: the plan types (`render_plan`, plan JSON, validator, diff, ranges, export, encode and bitrate settings, sprite requests), `color` with the LUT formats, the photo recipe (`photo`) with its lowering (`lowering_photo_clip`, `lowering_beauty`), `beauty`, the generic values (`time`, `ids`, canvas and geometry math, the text layout spec, the media ports), and `dovo_editor_fonts` | [x] 2026-12-04 |
       | 6 | `dovo_video` | `dovo_editor`, the rest of `dovo_editor_core` (model, ops, session, eval, validate, store, formats, codec, and the timeline-to-plan lowering: compiler, `plan_memo`, `lowering_visual`, `lowering_text`, `lowering_transitions`, `lowering_audio`), and the video player screens from `dovo_features` player/. The generic file helpers `dovo_photo` used from the core's `store` are already in `dovo_data` (files barrel). `dovo_editor_core` goes away. Player screens deferred (below) | [x] 2026-12-04 |
-      | 7 | `dovo_media_engine` | `dovo_editor_engine` folds in: its native rendering (iOS Swift/Metal ≈ 30k lines, Android Kotlin ≈ 68k lines) moves under the engine's `apple/` and `android/` layers; its thin Pigeon bridge and Dart glue (`MobileEditorEngine`) move into `dovo_render`, built like `dovo_playback`. First check `origin/v1.2-android` for unmerged work in `dovo_editor_engine/android`: merge it, then move in one commit so the Android lane rebases at once | [ ] |
+      | 7 | `dovo_media_engine` | the editor engine plugin folds in: its native rendering (iOS Swift/Metal ≈ 30k lines, Android Kotlin ≈ 68k lines) moves under the engine's `apple/Render/` and `android/` layers (Kotlin package `com.vecvel.dovo.engine.render`); its thin Pigeon bridge and Dart glue (`MobileRenderEngine`, `lib/bridge.dart`) move into `dovo_render`, which becomes a plugin built like `dovo_playback` (`DovoRenderPlugin`, `com.vecvel.dovo.render`). `origin/v1.2-android` had no unmerged work for it; moved in one commit | [x] 2026-12-04 |
       | later | `dovo_music` | music player screens and the audio editor; its mix renders through `dovo_render` | [ ] |
       | stay apart | secure_keys, diarization, player_mpv | below | |
 
@@ -751,7 +751,7 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
         export compile and plan sync (now in `dovo_video`). Video-model types (`VisualProps`,
         `Transform2D`, `TextStyleSpec`, `ProjectSettings`, `MediaAsset`, `MediaPool`) stay too;
         their generic parts (canvas values, `TextAlignH`, `Opt`, the media ports) went down.
-        `dovo_photo` and `dovo_editor_engine` no longer depend on the core.
+        `dovo_photo` and `dovo_render` no longer depend on the core.
       - Step 6 (`dovo_video`, done): `dovo_editor` became `dovo_video` (`lib/editor.dart`), and
         `dovo_editor_core` became its core folder: `lib/src/core/` with the barrels in `lib/core/`,
         tests in `test/core/`, tools and the benchmark in `tool/core/`, the schemas in `schema/`.
@@ -789,6 +789,21 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
         the queue and the shared player chrome go down to the shared layer, then the video
         screens go to `dovo_video` and the audio screens to `dovo_music`, with the app shell
         reaching them through routes.
+      - Step 7 (`dovo_media_engine`, done): the render layer's code lives in the engine
+        (`apple/Render/`: audio, composition, compositor with the Core Image kernels, export,
+        media jobs, plan, platform services, preview, recording, render preview;
+        `android/src/{main,test,androidTest}/kotlin/com/vecvel/dovo/engine/render/` with the
+        shaders, the JNI shim and the resources), but it still builds in the `dovo_render` plugin
+        module: on iOS through the links under `dovo_render/ios/dovo_render/Sources/` (the
+        `DovoMediaEngine` target excludes `Render/`), on Android through the plugin's Gradle source
+        sets. It speaks the Pigeon messages and Flutter's texture, messenger and error types
+        throughout, so it cannot build inside `DovoMediaEngine` yet. [ ] Next: engine-owned value
+        types replace the Pigeon messages in the render layer, and Flutter's textures, messenger
+        and view controller sit behind engine protocols the bridge implements; then the layer
+        builds in the engine target and the plugin keeps only `Classes/Glue/` and the Kotlin
+        `glue/` and `pigeon/`. The plugin's example host (`dovo_render/example`) runs the native
+        test suites of both; the render API's fixtures and the engine's media fixtures are one tree
+        (`dovo_render/test_fixtures`).
       - Engine end state: two Dart doors (`dovo_playback`, `dovo_render`) over one engine
         (`dovo_media_engine`). Rendering needs decoding and playback needs rendering (subtitles, HDR
         tone mapping), and both use the Rust core's containers, codecs and NEON kernels, so a

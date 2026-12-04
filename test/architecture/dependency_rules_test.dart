@@ -261,7 +261,6 @@ const editorPackages = <String>{
   'dovo_video',
   'dovo_editor_core',
   'dovo_render',
-  'dovo_editor_engine',
   'dovo_transcription',
   'dovo_whisper',
 };
@@ -318,12 +317,12 @@ const fixtureExpectations = <String, Set<String>>{
   'r3_render_extra_dependency': {'3'},
   'r3_render_depends_on_core_and_plugin': {'3'},
   'r3_render_platform_channel': {'3'},
-  'r4_engine_depends_on_editor': {'4'},
-  'r4_engine_imports_transcription': {'4'},
+  'r4_contract_imports_bridge': {'4'},
+  'r4_package_imports_bridge': {'4'},
   'r5_whisper_imports_dovo': {'5'},
   'r6_transcription_widget_code': {'6'},
   'r6_transcription_widget_class_without_import': {'6'},
-  'r7_editor_depends_on_plugin': {'7'},
+  'r7_editor_imports_bridge': {'7'},
   'm_features_material_chrome': {'M'},
   'm_features_material_in_interpolation': {'M'},
   // 1.2.0 (AIS-01).
@@ -366,6 +365,8 @@ const fixtureViolationCounts = <String, int>{
   'r2_core_imports_render_contract': 1,
   'r3_render_extra_dependency': 3,
   'r3_render_platform_channel': 4,
+  'r4_contract_imports_bridge': 2,
+  'r7_editor_imports_bridge': 2,
   'm_features_material_chrome': 5,
   'rA_ai_depends_on_engine_editor_and_keys': 5,
   'rB_data_depends_on_ui_and_impure_folders': 7,
@@ -528,22 +529,25 @@ final dependencyRules = <DependencyRule>[
   ),
   DependencyRule(
     '4',
-    'dovo_editor_engine',
-    "dovo_editor_engine depends on dovo_render and dovo_data's files barrel only (no dovo_video, features, transcription)",
+    'dovo_render',
+    "dovo_render's bridge (bridge.dart, lib/src/bridge/) is the plugin's Dart side: the contract and the pure barrels never import it, and no other package does (only the app root constructs the engine)",
     (repo, pkg, report) {
-      const allowedDovo = {'dovo_render', 'dovo_data', 'dovo_files'};
-      for (final file in pkg.dartFiles) {
+      for (final file in pkg.dartFiles.where((f) => f.packagePath.startsWith('lib/') && !_inRenderBridge(f.packagePath))) {
         for (final uri in file.uris) {
-          if (packageOf(uri) == 'dovo_files' && uri != filesBarrel) report(file.repoPath, 'imports `$uri`: use $filesBarrel');
+          if (_isRenderBridgeUri(uri, file.packagePath)) {
+            report(file.repoPath, 'imports `$uri`: the render contract and the pure barrels never reach the plugin bridge');
+          }
         }
       }
-      _forbidPackages(
-        pkg,
-        null,
-        report,
-        allowDovo: allowedDovo,
-        why: 'the plugin depends only on the render contract among dovo packages',
-      );
+      // dovo_video is rule 7's.
+      for (final name in repo.packageNames) {
+        if (name == pkg.name || name == 'dovo_video') continue;
+        for (final file in repo.package(name)!.dartFiles) {
+          for (final uri in file.uris) {
+            if (_isRenderBridgeUri(uri, null)) report(file.repoPath, 'imports `$uri`: only the app root constructs the engine');
+          }
+        }
+      }
     },
   ),
   DependencyRule(
@@ -612,7 +616,7 @@ final dependencyRules = <DependencyRule>[
     'dovo_transcription',
     "dovo_transcription never depends on the engine, the video editor or its core, or dovo_features (dovo_render only through its pure barrels); no widget code",
     (repo, pkg, report) {
-      const forbidden = {'dovo_editor_engine', 'dovo_video', 'dovo_editor_core', 'dovo_features'};
+      const forbidden = {'dovo_video', 'dovo_editor_core', 'dovo_features'};
       _forbidPackages(pkg, forbidden, report, why: 'transcription is independent of the engine and the UI');
       for (final file in pkg.dartFiles) {
         for (final uri in file.uris) {
@@ -628,9 +632,15 @@ final dependencyRules = <DependencyRule>[
   DependencyRule(
     '7',
     'dovo_video',
-    'dovo_video never depends on the plugin',
+    "dovo_video never uses the plugin side of dovo_render (bridge.dart, lib/src/bridge/)",
     (repo, pkg, report) {
-      _forbidPackages(pkg, {'dovo_editor_engine'}, report, why: 'dovo_video talks to the engine through dovo_render only');
+      for (final file in pkg.dartFiles) {
+        for (final uri in file.uris) {
+          if (_isRenderBridgeUri(uri, null)) {
+            report(file.repoPath, 'imports `$uri`: dovo_video talks to the engine through the render contract only');
+          }
+        }
+      }
     },
   ),
   // 1.2.0 (AIS-01; AI_STUDIO_PLAN §3.1, ARCH v1.2 §4.2).
@@ -679,7 +689,6 @@ final dependencyRules = <DependencyRule>[
         'dovo_transcription',
       };
       const forbidden = {
-        'dovo_editor_engine',
         'dovo_render',
         'dovo_video',
         'dovo_editor_core',
@@ -877,7 +886,7 @@ final dependencyRules = <DependencyRule>[
 /// The media packages by medium (ENGINE_TODO §7.2), with the folders of a merged package as the
 /// packages they were. A media package never uses another medium's package (rule X).
 const mediaGroups = <String, Set<String>>{
-  'video': {'dovo_video', 'dovo_editor_core', 'dovo_editor_engine'},
+  'video': {'dovo_video', 'dovo_editor_core'},
   'photo': {'dovo_photo'},
   'documents': {'dovo_documents', 'dovo_documents_viewers', 'dovo_pdf'},
   // Not built yet; the rules hold it to the same layer from its first file.
@@ -1806,6 +1815,19 @@ const renderPureBarrels = {
 
 /// The lib/src folders behind [renderPureBarrels] (rule 25).
 const renderPureFolders = ['beauty', 'color', 'geometry', 'ids', 'media', 'photo', 'plan', 'text', 'time'];
+
+/// Whether [packagePath] (relative to `packages/dovo_render/`) is the plugin side of dovo_render: its
+/// barrel `bridge.dart` and `lib/src/bridge/` (rules 3, 4 and 7).
+bool _inRenderBridge(String packagePath) => packagePath == 'lib/bridge.dart' || packagePath.startsWith('lib/src/bridge/');
+
+/// Whether [uri] reaches dovo_render's plugin side: a `package:dovo_render/` URI of the bridge, or,
+/// for a file of dovo_render at [fromPackagePath], a relative URI into it.
+bool _isRenderBridgeUri(String uri, String? fromPackagePath) {
+  const prefix = 'package:dovo_render/';
+  if (uri.startsWith(prefix)) return _inRenderBridge('lib/${uri.substring(prefix.length)}');
+  if (fromPackagePath == null || uri.contains(':')) return false;
+  return _inRenderBridge(Uri.parse('file:///$fromPackagePath').resolve(uri).path.substring(1));
+}
 
 /// Platform channel and native interop names that only dovo_render's lib/src/bridge/ may use (rule 3).
 final _platformChannel = RegExp(

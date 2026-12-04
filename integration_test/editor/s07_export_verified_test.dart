@@ -24,7 +24,7 @@ import 'package:dovo_video/src/editor/contracts/action_ids.dart';
 import 'package:dovo_video/core/formats.dart';
 import 'package:dovo_video/core/model.dart';
 import 'package:dovo_video/core/ops.dart';
-import 'package:dovo_editor_engine/testing.dart';
+import 'package:dovo_render/testing.dart';
 import 'package:dovo_render/plan.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';

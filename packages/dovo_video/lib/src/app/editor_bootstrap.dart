@@ -4,7 +4,7 @@
 // runtime's roots ([EditorBootstrap.richSubtitleOverrides]); none with it off)
 //
 // Wires the editor into the app (ARCH §4.1, §8, §9, §17.3). Only the app root constructs the
-// platform engine (`MobileEditorEngine`) and hands it to [EditorBootstrap.create], which returns the
+// platform engine (`MobileRenderEngine`) and hands it to [EditorBootstrap.create], which returns the
 // `ProviderScope` overrides:
 //
 // * `StoreRoots` from dovo_data `AppStorage` (Application Support, Caches/temporary) and the

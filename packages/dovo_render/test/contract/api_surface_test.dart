@@ -127,12 +127,19 @@ void main() {
     final bad = <String>[];
     final allowed = RegExp(
         r'''^(?:import|export)\s+['"](dart:[a-z_]+|package:(flutter|characters|collection|crypto|meta|dovo_render|flutter_test)/[^'"]*|package:dovo_data/files\.dart|[^:'"]+)['"]''');
-    for (final f in Directory('${pkg.path}/lib').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart'))) {
+    // The plugin bridge (lib/bridge.dart, lib/src/bridge/) is not the contract: it talks to the
+    // native engine and may use dart:io; the root architecture test keeps everyone but the app
+    // root and the example host off it (rule 4).
+    for (final f in Directory('${pkg.path}/lib')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.dart') && !f.path.endsWith('/lib/bridge.dart') && !f.path.contains('/lib/src/bridge/'))) {
       for (final line in f.readAsLinesSync().where((l) => l.startsWith('import ') || l.startsWith('export '))) {
         if (!allowed.hasMatch(line)) {
           bad.add('${f.path}: $line');
         }
-        if (const ['package:flutter/material.dart', 'package:flutter/cupertino.dart', 'package:material_ui/', 'package:cupertino_ui/'].any(line.contains)) {
+        if (const ['package:flutter/material.dart', 'package:flutter/cupertino.dart', 'package:material_ui/', 'package:cupertino_ui/']
+            .any(line.contains)) {
           bad.add('Material/Cupertino chrome: ${f.path}: $line');
         }
         if (line.contains("'dart:io'") || line.contains('"dart:io"')) {
@@ -153,8 +160,9 @@ void main() {
   test('every public top-level type of the engine contract has dartdoc that links an ARCH section or decision', () {
     final pkg = _pkg();
     final decl = RegExp(r'^(?:(?:abstract|sealed|final|base|interface|mixin|class)\s+)*(?:class|enum|typedef|mixin)\s+([A-Za-z]\w*)');
-    // The pure plan data (plan.dart, photo.dart, beauty.dart barrels) documents its types by field.
-    const dataFolders = ['beauty', 'color', 'geometry', 'ids', 'media', 'photo', 'plan', 'text', 'time'];
+    // The pure plan data (plan.dart, photo.dart, beauty.dart barrels) documents its types by field;
+    // the plugin bridge holds the generated Pigeon messages and is not the contract.
+    const dataFolders = ['beauty', 'bridge', 'color', 'geometry', 'ids', 'media', 'photo', 'plan', 'text', 'time'];
     final missing = <String>[];
     var count = 0;
     for (final f in Directory('${pkg.path}/lib/src').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart'))) {

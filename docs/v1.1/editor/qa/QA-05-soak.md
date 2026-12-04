@@ -283,7 +283,7 @@ backtrace:
 The faulting address is the destination of the copy (`rdi` = `rax` = fault address).
 `tombstone_08` shows the other side: thread `dovo-job-5` (the reverse job, the same tid that
 logged "reverse intermediate"/"reverse: frames of a chunk were not decoded" from 17:59:22) is in
-`com.vecvel.dovo.editor.engine.media.PcmStream.close` → `Thread.join`, so `codec.stop()` and
+`com.vecvel.dovo.engine.render.media.PcmStream.close` → `Thread.join`, so `codec.stop()` and
 `codec.release()` have already returned.
 
 **Cause (hypothesis, strongly supported).** `PcmDecoder` (AND-04) runs MediaCodec in async mode
@@ -299,7 +299,7 @@ and the copy faults. Reverse, `SpeechAudioExtractor` (captions) and `WaveformSer
 
 **It recurs.** The same emulator's `/data/tombstones` also has `tombstone_01` (2026-10-14 19:40)
 and `tombstone_03` (2026-10-15 15:16): the same `dovo-pcm` thread crashing in
-`com.vecvel.dovo.editor.engine.test` (the engine instrumentation tests). The a1 crash of the
+`com.vecvel.dovo.engine.render.test` (the engine instrumentation tests). The a1 crash of the
 034a0d3 round (§A0.3, `tombstone_05`) has the same native signature (`memcpy` ←
 `GetByteArrayRegion` writing into a codec buffer) on an `ExoPlayer:Playback` thread during an export
 cancel, so it is probably the same class of race (a writer into a codec buffer after the codec is
@@ -765,7 +765,7 @@ not checked op by op. Taken together, this points to codecs left without
 a proper release when an engine job is cancelled, so a later encoder creation tries to reclaim a
 codec whose looper is gone. That is a hypothesis, not proven. In run a, the same op #166 export did
 complete, but took 191 s. The owner is the Android engine's export and job code
-(`packages/dovo_editor_engine/android/`). It was not fixed in this round: it is not a small,
+(`packages/dovo_render/android/`). It was not fixed in this round: it is not a small,
 safe change, and the 20-minute budget per root cause ran out. Next step for the Android lane:
 replay seed 5150 to op #166, check that every cancelled reverse, export and proxy job stops and
 releases its `Transformer` and codecs on the thread that owns them, and keep a thread dump at the
@@ -809,7 +809,7 @@ FIX-IOS-D7 is under test: every reader is created, read, cancelled and released 
 its own, its closures hold the reader, the output and the composition, the audio watchdog only signals
 instead of cancelling mid-call, and a hung read resumes on a fresh composition from the frame after the
 last delivered buffer. The same fix covers QA-01's FIX-IOS-12-1 (back-to-back exports share nothing).
-The unit-level evidence is `packages/dovo_editor_engine/example/ios/RunnerTests/Export/ExportD7Tests.swift`:
+The unit-level evidence is `packages/dovo_render/example/ios/RunnerTests/Export/ExportD7Tests.swift`:
 all 6 tests pass, and its probe still measures the AVFoundation hang (1 of 8 fresh reads of the soak
 composition stopped for good on this run, after 26 buffers at 4.12 s) while every export completes.
 
@@ -852,7 +852,7 @@ Ops in run a (ran/skipped/failed):
 - reopen 39
 
 The suite was not changed for this re-run; the only code under test is FIX-IOS-D7 in
-`packages/dovo_editor_engine/ios/Classes/Export/ReaderWriterPipeline.swift`.
+`packages/dovo_media_engine/apple/Render/Export/ReaderWriterPipeline.swift`.
 
 ### 2.2 Process death per job type
 
@@ -937,7 +937,7 @@ Run b went through the same sequence, with ops shifted by one (`duplicate` at #8
 
 **D7 · iOS export: the audio mix read hangs, and the watchdog's cleanup can crash the app (new).** This reproduced at the same op in both seeded runs: the first "complete" export after about 800 ops, on project #4. That project's main lane has 11 clips, 5 of them reversed at 2×. It also has 4 texts and one audio-lane clip (the project is in `rerun2-soak-a/soak-failed-800.json`).
 
-- **Run a.** The simulator log shows three cycles about 30 s apart (22:57:56, 22:58:26, 22:58:57). Each cycle is an AVFoundation `remakerFamily_renderPipelineRanDry … track source id 4`, then a reader invalidate. Then the engine logs `export ex_1f05…: failed decodeFailed: audio read hung`. That is the watchdog in `MixAudioSource.nextAudio()` (`packages/dovo_editor_engine/ios/Classes/Export/ReaderWriterPipeline.swift`, about line 750) firing on each retry. The Dart side shows it as `exportFailed.unknown` ("The export didn't finish").
+- **Run a.** The simulator log shows three cycles about 30 s apart (22:57:56, 22:58:26, 22:58:57). Each cycle is an AVFoundation `remakerFamily_renderPipelineRanDry … track source id 4`, then a reader invalidate. Then the engine logs `export ex_1f05…: failed decodeFailed: audio read hung`. That is the watchdog in `MixAudioSource.nextAudio()` (`packages/dovo_media_engine/apple/Render/Export/ReaderWriterPipeline.swift`, about line 750) firing on each retry. The Dart side shows it as `exportFailed.unknown` ("The export didn't finish").
 - **Run b.** At the same point the app died: `EXC_BAD_ACCESS / SIGSEGV`, `KERN_INVALID_ADDRESS (possible pointer authentication failure)`, on queue `com.vecvel.dovo.editor.export.audioread`. The stack is `pthread_mutex_unlock` ← `FigSemaphoreWaitRelative` ← `assetReader_ExtractAndRetainNextSampleBuffer` ← `-[AVAssetReaderOutput copyNextSampleBuffer]` ← closure in `MixAudioSource.nextAudio()`. The report is in `rerun2-soak-b/Runner-2026-10-16-231837.ips`.
 
 Reading of the code: after the watchdog times out, `nextAudio()` calls `reader.cancelReading()`, waits at most 5 s for the blocked `copyNextSampleBuffer`, and throws (retryable). The closure on `readQueue` holds only the `output`. An `AVAssetReaderOutput` does not keep its reader alive, so when the retry replaces or releases the reader, the still-blocked copy can wake up inside a freed reader. That is a use-after-free, which matches run b's crash. The underlying stall is the D1 family: an audio mix pipeline that "runs dry" on one track of a reversed and speed-changed composition. FIX-IOS-EXPORT-STALL turned the endless hang into a bounded failure, but not into a success. The owner is IOS-12 (`ReaderWriterPipeline.swift`, which has the `// OWNER: IOS-12` header) and the FIX-IOS-EXPORT-STALL follow-up. Two things are needed:
