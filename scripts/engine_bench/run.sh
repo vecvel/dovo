@@ -49,15 +49,18 @@ fi
 
 total=$(find "$out/media" -type f | wc -l | tr -d ' ')
 rm -f "$out/results.json" "$out/done.json"
+# The phone's clock may run a little behind the Mac's: allow a minute.
+launched=$(date -u -v-60S +%Y-%m-%dT%H:%M:%SZ)
 xcrun devicectl device process launch --device "$device" --terminate-existing "$bundle" --dovo-engine-bench >/dev/null
 echo "running on the phone: $total files"
 fetch() {
   xcrun devicectl device copy from --device "$device" --domain-type appDataContainer \
     --domain-identifier "$bundle" --source "$remote/$1" --destination "$out/$1" >/dev/null 2>&1
 }
-# done.json from an earlier run may still be on the phone; wait for this run's (every file in it).
+# done.json from an earlier run may still be on the phone: wait for one this run started, with
+# every file in it.
 finished() {
-  fetch done.json && python3 -c "import json,sys;sys.exit(len(json.load(open(sys.argv[1]))['files'])<int(sys.argv[2]))" "$out/done.json" "$total"
+  fetch done.json && python3 -c "import json,sys;d=json.load(open(sys.argv[1]));sys.exit(d.get('started','')<sys.argv[3] or len(d['files'])<int(sys.argv[2]))" "$out/done.json" "$total" "$launched"
 }
 while ! finished; do
   sleep 20
