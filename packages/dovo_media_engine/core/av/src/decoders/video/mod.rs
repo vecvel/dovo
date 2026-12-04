@@ -26,23 +26,9 @@ pub struct VideoColour {
     pub full_range: bool,
 }
 
-#[derive(Clone, Debug)]
-pub enum PicturePlanes {
-    U8 {
-        y: Vec<u8>,
-        cb: Vec<u8>,
-        cr: Vec<u8>,
-        y_stride: usize,
-        c_stride: usize,
-    },
-    U16 {
-        y: Vec<u16>,
-        cb: Vec<u16>,
-        cr: Vec<u16>,
-        y_stride: usize,
-        c_stride: usize,
-    },
-}
+/// The decoders' plane storage lives with the shared picture types.
+pub use dovo_base::pixels::PicturePlanes;
+use dovo_base::pixels::{Matrix, PictureRef, Range, YuvSpec};
 
 #[derive(Clone, Debug)]
 pub struct VideoPicture {
@@ -60,6 +46,23 @@ pub struct VideoPicture {
     pub colour: VideoColour,
     pub chroma_siting: ChromaSiting,
     pub sar: Option<(u32, u32)>,
+}
+
+impl VideoPicture {
+    /// The picture's samples as a shared Y'CbCr picture (its matrix from the colour metadata,
+    /// BT.601 when unsignalled), or None for RGB pictures and planes that don't hold the size.
+    pub fn picture(&self) -> Option<PictureRef<'_>> {
+        if self.is_rgb {
+            return None;
+        }
+        let matrix = match self.colour.matrix {
+            Some(1) => Matrix::Bt709,
+            Some(9) | Some(10) => Matrix::Bt2020,
+            _ => Matrix::Bt601,
+        };
+        let range = if self.colour.full_range { Range::Full } else { Range::Limited };
+        self.planes.view(self.width, self.height, self.chroma_shift_x, self.chroma_shift_y, self.bit_depth, YuvSpec { matrix, range })
+    }
 }
 
 pub trait VideoDecoder: Send {
