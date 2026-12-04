@@ -1,6 +1,6 @@
 // OWNER: AI-08
 //
-// Typed Auto captions failures (ARCH §16.5, ai.md §8.7). Mapped to copy in dovo_editor's
+// Typed Auto captions failures (ARCH §16.5, ai.md §8.7). Mapped to copy in dovo_video's
 // `captions_strings.dart` (UX-37). Messages never contain transcript text or paths.
 
 import 'package:meta/meta.dart';

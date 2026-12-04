@@ -1,8 +1,0 @@
-name: dovo_editor
-dependencies:
-  flutter:
-    sdk: flutter
-  dovo_render:
-    path: ../dovo_render
-  dovo_editor_engine:
-    path: ../dovo_editor_engine

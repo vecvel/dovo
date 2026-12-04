@@ -8,7 +8,7 @@
 #   2. runs `flutter test --no-uninstall` with the S5 build's defines (DOVO_EDITOR and
 #      DOVO_AUTO_CAPTIONS on; DOVO_AI_STUDIO off) and the local inputs:
 #      the ENG-05 media, the Whisper tiny model + VAD from ~/dovo-models (no download), the
-#      SRT/VTT v2 fixtures and the OFL font fixture of dovo_editor_core;
+#      SRT/VTT v2 fixtures and the OFL font fixture of the dovo_video core;
 #   3. terminates the app, reinstalls the copied Runner.app and puts the data and App Group
 #      contents back exactly (rsync --delete), the preferences through cfprefsd;
 #   4. checks that the binary and the data match the copies.
@@ -27,8 +27,8 @@ APP_ID="com.vecvel.dovo"
 GROUP_ID="group.com.vecvel.dovo"
 MEDIA="$ROOT/packages/dovo_editor_engine/test_fixtures/media"
 MODELS="${DV_E2E_MODELS:-$HOME/dovo-models}"
-SUBS="$ROOT/packages/dovo_editor_core/test/fixtures/subtitles_v2"
-FONT="$ROOT/packages/dovo_editor_core/test/fixtures/fonts/BebasNeue-Regular.ttf"
+SUBS="$ROOT/packages/dovo_video/test/core/fixtures/subtitles_v2"
+FONT="$ROOT/packages/dovo_video/test/core/fixtures/fonts/BebasNeue-Regular.ttf"
 OUT="$ROOT/build/e2e/s5_out/$UDID"
 BACKUP="$(mktemp -d "${TMPDIR:-/tmp}/s5_e2e_backup.XXXXXX")"
 

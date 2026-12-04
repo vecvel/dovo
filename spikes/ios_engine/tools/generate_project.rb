@@ -38,9 +38,9 @@ add_sources(project, ui, 'DVSpikeUITests')
 
 # Contract fixtures (CORE-29) are read from the repo, not copied, so the spike checks the real
 # grid-cut plan and its expected-active table.
-fixtures = project.main_group.new_group('ContractFixtures', '../../packages/dovo_editor_core/test/fixtures/render_plans/contract')
+fixtures = project.main_group.new_group('ContractFixtures', '../../packages/dovo_video/test/core/fixtures/render_plans/contract')
 %w[grid_cuts_30fps.json grid_cuts_30fps.expected_active.json].each do |name|
-  ref = fixtures.new_reference(File.expand_path(File.join('../../packages/dovo_editor_core/test/fixtures/render_plans/contract', name), ROOT))
+  ref = fixtures.new_reference(File.expand_path(File.join('../../packages/dovo_video/test/core/fixtures/render_plans/contract', name), ROOT))
   unit.resources_build_phase.add_file_reference(ref)
 end
 

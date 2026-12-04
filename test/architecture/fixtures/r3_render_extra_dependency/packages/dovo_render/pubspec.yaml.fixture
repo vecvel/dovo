@@ -4,5 +4,5 @@ dependencies:
     sdk: flutter
   meta: ^1.11.0
   path_provider: ^2.1.0
-  dovo_editor_core:
-    path: ../dovo_editor_core
+  dovo_video:
+    path: ../dovo_video

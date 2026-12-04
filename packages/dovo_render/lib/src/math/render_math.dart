@@ -1,6 +1,6 @@
 // OWNER: API-03
 //
-// Render math of ARCH §11.6 (restated normatively in dovo_editor_core
+// Render math of ARCH §11.6 (restated normatively in dovo_video
 // `schema/effects_reference.md`): every per-layer stage on straight-alpha, gamma-encoded BT.709
 // values in [0, 1] with colour management off. The Metal Core Image kernels (IOS-09/IOS-10), the
 // GLSL ES shaders (AND-09/AND-17) and the Dart reference renderer (`../reference/`) implement the

@@ -25,6 +25,9 @@ for pkg in dovo_ai dovo_ai_ui dovo_ai_genkit; do
   fi
   group "$pkg"
   (cd "$dir" && flutter pub get && flutter analyze --fatal-infos && flutter test)
-  if [ "$pkg" = dovo_ai ]; then (cd "$dir" && flutter test tool/transcription); fi
   endgroup
 done
+# The Auto captions eval harness lives with the video editor that owns the captions pipeline.
+group "captions eval harness"
+(cd "$repo/packages/dovo_video" && flutter pub get && flutter test tool/captions)
+endgroup

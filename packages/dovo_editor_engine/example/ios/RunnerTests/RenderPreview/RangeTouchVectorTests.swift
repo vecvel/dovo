@@ -1,7 +1,7 @@
 // OWNER: FIX-IOS-RANGE-VECTORS
 //
 // FIX-IOS-19-1 (BUILD_STATE.md, filed by the review of FIX-RANGE-RULE): the iOS rendered-range
-// drop rule replays the shared vectors `dovo_editor_core/test/fixtures/vectors/range_touch.json`
+// drop rule replays the shared vectors `dovo_video/test/core/fixtures/vectors/range_touch.json`
 // (written by core's `test/plan/render_cache/range_rule_test.dart`, the Dart mirror
 // `rangeTouched`). For every plan pair and every range of `before`,
 // `RenderedRangeRules.changeTouches(before, after, range)` must equal the vector's `touched`, so

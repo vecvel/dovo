@@ -1,7 +1,7 @@
 package com.vecvel.dovo.spike.engine
 
 /**
- * Kotlin port of the frame grid of ARCH §5 / D-35 (mirrors packages/dovo_editor_core
+ * Kotlin port of the frame grid of ARCH §5 / D-35 (mirrors the dovo_video core
  * lib/src/time/time.dart). Plans use `timeOfFrame(k) = ceil(k·1e6/fps)`; Media3's clock band
  * stamps frame k at `P(k) = round(k·1e6/fps)`; platform times map back with
  * `frameIndexNearest(τ) = round(τ·fps/1e6)`.

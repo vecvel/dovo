@@ -1,7 +1,7 @@
 // OWNER: AND-18
 //
 // FIX-AND-18-1: RangeTouch.changeTouches replays the shared vectors
-// dovo_editor_core/test/fixtures/vectors/range_touch.json (Dart rangeTouched; iOS replays the
+// dovo_video/test/core/fixtures/vectors/range_touch.json (Dart rangeTouched; iOS replays the
 // same file in RangeTouchVectorTests.swift).
 
 package com.vecvel.dovo.editor.engine.render

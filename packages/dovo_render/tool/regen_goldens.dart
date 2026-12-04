@@ -82,7 +82,7 @@ final class _Out {
 
 const String _vectors = 'test_fixtures/vectors';
 const String _images = 'test_fixtures/images';
-const String _contractDir = '../dovo_editor_core/test/fixtures/render_plans/contract';
+const String _contractDir = '../dovo_video/test/core/fixtures/render_plans/contract';
 
 /// Builds every fixture in memory, compares it with the tree under [root] and (when [write])
 /// writes changed files and deletes stale ones in the generated directories.
@@ -106,7 +106,7 @@ RegenResult regenerate(String root, {required bool write}) {
     final String origin;
     if (g.contractFile != null) {
       planBytes = File('$root/$_contractDir/${g.contractFile}').readAsBytesSync();
-      origin = 'packages/dovo_editor_core/test/fixtures/render_plans/contract/${g.contractFile}';
+      origin = 'packages/dovo_video/test/core/fixtures/render_plans/contract/${g.contractFile}';
     } else {
       planBytes = _utf8('${PlanJson.canonicalString(PlanJson.encodePlan(g.plan!))}\n');
       origin = 'packages/dovo_render/lib/src/reference/fixtures/golden_cases.dart';

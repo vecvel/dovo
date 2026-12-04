@@ -27,9 +27,10 @@ dev_dependencies:
   integration_test:
     sdk: flutter
   flutter_lints: ^6.0.0
-  # integration_test/preset_matrix_test.dart resolves presets like the export flow does.
-  dovo_editor_core:
-    path: ../../dovo_editor_core
+  # integration_test/preset_matrix_test.dart resolves presets like the export flow does (the
+  # core of dovo_video).
+  dovo_video:
+    path: ../../dovo_video
 
 flutter:
   uses-material-design: false

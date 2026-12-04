@@ -5,7 +5,7 @@
 // editor's only where the editor runs and was wired (`editorAppOverrides` in main.dart); elsewhere
 // `homeProjectsProvider` stays empty and the Home hides its Projects section.
 
-import 'package:dovo_editor/dovo_editor.dart'
+import 'package:dovo_video/editor.dart'
     show ProjectHealth, ProjectSummary, ProjectsStrings, projectRepositoryProvider;
 import 'package:dovo_features/dovo_features.dart' show HomeProject, homeProjectsProvider;
 import 'package:flutter_riverpod/flutter_riverpod.dart';

@@ -3,8 +3,8 @@ dependencies:
   flutter:
     sdk: flutter
   http: ^1.2.0
-  dovo_editor:
-    path: ../dovo_editor
+  dovo_video:
+    path: ../dovo_video
   dovo_editor_engine:
     path: ../dovo_editor_engine
   dovo_secure_keys:

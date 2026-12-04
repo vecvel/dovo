@@ -23,7 +23,7 @@ output-ownership bug the Windows lane reported. Integration rights: the slice's 
 | `packages/dovo_features/lib/src/more/about/legal_texts.dart` (`// EXTENDED: S4-W`) | S4 privacy and terms text, only in builds with the flag (below); the S3 terms sentence now reads "viewing never changes them" so it stays true next to Replace |
 | `packages/dovo_features/lib/src/more/about/dovo_licences_screen.dart` (`// EXTENDED: S4-W`) | PdfBox-Android's entry names the PDF tools and carries Apache PDFBox's NOTICE; Bouncy Castle's use names protected tool results |
 | `android/app/src/main/res/xml/dovo_backup_rules.xml`, `dovo_data_extraction_rules.xml` (`EXTENDED: S4-W`) | `<exclude domain="file" path="signatures"/>` in Auto Backup (API ≤ 30), cloud backup and device transfer (API 31+): the saved signatures (`filesDir/signatures`) are never backed up, as the privacy text says (HOM-30A's contract item, done here so the text is true on every platform before Android signs) |
-| `packages/dovo_editor_core/test/store/gc/backup_rules_test.dart` (`EXTENDED: S4-W`) | CORE-28's full rule list gains the signatures rule (6 → 8 file rules in the API 31+ file) |
+| `packages/dovo_video/test/core/store/gc/backup_rules_test.dart` (`EXTENDED: S4-W`) | CORE-28's full rule list gains the signatures rule (6 → 8 file rules in the API 31+ file) |
 | `packages/dovo_pdf/darwin/Resources/PrivacyInfo.xcprivacy` (new), `dovo_pdf.podspec`, `ios/Podfile.lock` | **Store fix:** the pod had no privacy manifest while the S4 tools call required-reason APIs (`attributesOfItem`: file timestamp C617.1; `volumeAvailableCapacity`: disk space E174.1). Bundled as `dovo_pdf_privacy`, as FIX-S2R-1 did for `dovo_library_native`; the iOS lock's checksum follows the podspec (`macos/Podfile.lock` was already stale for both pods and is left to the next macOS `pod install`) |
 | `packages/dovo_pdf/darwin/Classes/Tools/PdfNewFiles.swift` (new), `Tools/PdfPageToolsCore.swift`, `Annotate/PdfAnnotateCore.swift`, `Compress/PdfCompressCore.swift` (`EXTENDED: S4-W`) | **iOS fix** (Windows lane report): outputs are created exclusively and only the job's own files are deleted (below) |
 | `packages/dovo_pdf/darwin/Tests/Tools/Core/PdfOutputOwnershipTests.swift` (new), `Tests/Compress/PdfCompressCoreTests.swift`, `Tests/Viewer/run_xctests.sh`, `Tests/Compress/run_compress_xctests.sh` | XCTests of the fix; the runners compile the new helper |
@@ -175,7 +175,7 @@ Also run green: `test/v12/wiring/` (S1 plain only, as before; S2, S3, S4 tickets
 the flag), `test/v12/legal/`, `test/editor_entry/legal_texts_test.dart`,
 `test/editor_entry/licenses_screen_test.dart`, `test/privacy_policy_host_test.dart`,
 `test/architecture/dependency_rules_test.dart`, `test/v12/file_actions`, `test/v12/selection`,
-`test/v12/library_storage`, `packages/dovo_editor_core/test/store/gc/backup_rules_test.dart`,
+`test/v12/library_storage`, `packages/dovo_video/test/core/store/gc/backup_rules_test.dart`,
 `scripts/ci/v12/home_preservation.sh`; `flutter analyze` clean.
 
 ### Defects and open items

@@ -2,13 +2,13 @@
 //
 // Font-file tables for tool/fetch_fonts.dart (AI_STUDIO_PLAN AIS-22, D-60): the scripts a font
 // supports, read from its Unicode `cmap`, for the generated `bundledFontScripts` table that
-// FontCatalog v2 (dovo_editor) carries per entry.
+// FontCatalog v2 (dovo_video) carries per entry.
 //
-// The rule is the one of dovo_editor_core's `inspectSfnt` (AIS-23, D-61): a script counts as
+// The rule is the one of the dovo_video core's `inspectSfnt` (AIS-23, D-61): a script counts as
 // supported when the font maps at least the given number of the script's core letters. Script
 // names are `FontScript` enum names. This package sits below the core package and cannot depend
 // on it, so the rule is repeated here;
-// dovo_editor/test/text/font_catalog_v2/font_catalog_v2_test.dart checks that the generated
+// dovo_video/test/text/font_catalog_v2/font_catalog_v2_test.dart checks that the generated
 // table equals `inspectSfnt(...).scripts` for every bundled file, so the two cannot drift.
 
 import 'dart:typed_data';

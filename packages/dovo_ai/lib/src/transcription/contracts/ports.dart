@@ -1,6 +1,6 @@
 // OWNER: AI-08
 //
-// Ports implemented outside this package (D-28): dovo_editor adapts them to
+// Ports implemented outside this package (D-28): dovo_video adapts them to
 // `EditorEngine.jobs.extractSpeechAudio` and `EditorEngine.background` (INT-04 adapters). Named
 // differently from the engine API's own types so the adapters import both without clashes.
 
