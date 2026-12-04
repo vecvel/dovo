@@ -1,0 +1,642 @@
+//! Writing PNG files.
+//!
+//! Before encoding, the picture is looked at for lossless reductions: 16-bit samples that are
+//! 8-bit values, an alpha channel that is all opaque, colour that is all gray, and pictures of
+//! at most 256 colours (written as a palette, packed to 1, 2 or 4 bits when few enough). Rows are
+//! then filtered (each with the filter whose output looks most compressible, or the same filter
+//! for all rows when that compresses better) and streamed through the deflate encoder.
+
+use std::collections::HashMap;
+
+use dovo_base::compress::checksum::crc32;
+use dovo_base::compress::deflate::Deflater;
+use dovo_base::pixels::{Layout, PictureRef, PlaneRef};
+
+use super::filter::{self, filter};
+use super::read::ColourInfo;
+use super::{ADAM7, ColourType, SIGNATURE};
+use crate::formats::Error;
+use crate::metadata::{Keep, Metadata};
+
+/// How hard the encoder works for a smaller file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Effort {
+    /// Fast compression, no reductions.
+    Fast,
+    /// Reductions, per-row adaptive filters, the default compression level.
+    Default,
+    /// Reductions, the best of several filter choices, the strongest compression.
+    Best,
+}
+
+/// Writer settings.
+#[derive(Clone, Debug)]
+pub struct Options {
+    pub effort: Effort,
+    /// Which metadata the file keeps.
+    pub keep: Keep,
+    /// Colour chunks to write (gamma, chromaticities, sRGB intent); the profile comes from the
+    /// metadata.
+    pub colour: ColourInfo,
+    /// Adam7 interlacing (larger files; pictures show coarse-to-fine while loading).
+    pub interlaced: bool,
+}
+
+impl Default for Options {
+    fn default() -> Options {
+        Options { effort: Effort::Default, keep: Keep::All, colour: ColourInfo::default(), interlaced: false }
+    }
+}
+
+/// Largest IDAT chunk written.
+const IDAT_SIZE: usize = 1 << 20;
+/// Above this many bytes of filtered data, best effort compresses at level 9, not the optimal
+/// parse (which takes seconds per megabyte).
+const OPTIMAL_LIMIT: usize = 32 << 20;
+/// Rows best effort tries its filter choices on, at most (spread over the picture).
+const SAMPLE_BYTES: usize = 2 << 20;
+
+/// The picture's samples as `[c0, c1, ...]` per pixel, gray or RGB order, alpha last.
+struct Source<'a> {
+    width: usize,
+    height: usize,
+    /// Samples per pixel.
+    channels: usize,
+    has_alpha: bool,
+    /// BGR(A) order in memory.
+    swap: bool,
+    rows8: Option<PlaneRef<'a, u8>>,
+    rows16: Option<PlaneRef<'a, u16>>,
+    /// Significant bits of 16-bit storage.
+    bits: u8,
+}
+
+impl Source<'_> {
+    /// Pixel x of row y as up to 4 samples widened to 16 bits (8-bit samples as they are).
+    #[inline]
+    fn pixel(&self, y: usize, x: usize) -> [u16; 4] {
+        let c = self.channels;
+        let mut px = [0u16; 4];
+        if let Some(r) = &self.rows8 {
+            let row = &r.row(y)[x * c..x * c + c];
+            for k in 0..c {
+                px[k] = row[k] as u16;
+            }
+        } else if let Some(r) = &self.rows16 {
+            let row = &r.row(y)[x * c..x * c + c];
+            for k in 0..c {
+                px[k] = scale_to_16(row[k], self.bits);
+            }
+        }
+        if self.swap {
+            px.swap(0, 2);
+        }
+        px
+    }
+}
+
+/// A sample of `bits` significant bits as 16 bits, by repeating its bits (exact for 16).
+#[inline]
+fn scale_to_16(v: u16, bits: u8) -> u16 {
+    if bits >= 16 {
+        return v;
+    }
+    let v = v as u32 & ((1 << bits) - 1);
+    let mut out = 0u32;
+    let mut have = 0;
+    while have < 16 {
+        out = out << bits | v;
+        have += bits as u32;
+    }
+    (out >> (have - 16)) as u16
+}
+
+/// What the file stores.
+struct Plan {
+    colour: ColourType,
+    depth: u8,
+    /// Palette entries (RGBA) for indexed output.
+    palette: Vec<[u8; 4]>,
+    /// Pixel colour (packed RGBA 8-bit) to palette index.
+    index: HashMap<u32, u8>,
+    /// Significant bits when the source had fewer than its storage.
+    sbit: Option<u8>,
+}
+
+#[inline]
+fn pack(px: [u16; 4]) -> u32 {
+    u32::from_le_bytes([px[0] as u8, px[1] as u8, px[2] as u8, px[3] as u8])
+}
+
+/// Looks at every pixel for the reductions.
+fn plan(src: &Source<'_>, effort: Effort) -> Plan {
+    let wide = src.rows16.is_some();
+    let colour_in = |alpha: bool, gray: bool| match (gray, alpha) {
+        (true, false) => ColourType::Gray,
+        (true, true) => ColourType::GrayAlpha,
+        (false, false) => ColourType::Rgb,
+        (false, true) => ColourType::Rgba,
+    };
+    let gray_in = src.channels <= 2;
+    let sbit = (wide && src.bits < 16).then_some(src.bits);
+    let unreduced = Plan {
+        colour: colour_in(src.has_alpha, gray_in),
+        depth: if wide { 16 } else { 8 },
+        palette: Vec::new(),
+        index: HashMap::new(),
+        sbit,
+    };
+    if effort == Effort::Fast || sbit.is_some() {
+        return unreduced;
+    }
+    let mut fits8 = true;
+    let mut opaque = true;
+    let mut gray = true;
+    let mut colours: HashMap<u32, u8> = HashMap::new();
+    let mut too_many = false;
+    let mut last = None;
+    for y in 0..src.height {
+        for x in 0..src.width {
+            let mut px = src.pixel(y, x);
+            if !gray_in {
+                gray &= px[0] == px[1] && px[1] == px[2];
+            } else {
+                px = [px[0], px[0], px[0], px[1]];
+            }
+            if !src.has_alpha {
+                px[3] = if wide { 0xFFFF } else { 255 };
+            }
+            if wide {
+                fits8 &= px.iter().all(|&v| v % 257 == 0);
+                if !fits8 && !too_many {
+                    too_many = true;
+                    colours.clear();
+                }
+                px = px.map(|v| v / 257);
+            }
+            opaque &= px[3] == 255;
+            if !too_many && last != Some(px) {
+                last = Some(px);
+                let n = colours.len();
+                if n <= 256 {
+                    colours.entry(pack(px)).or_insert(0);
+                }
+                too_many = colours.len() > 256;
+            }
+        }
+        if too_many && !fits8 && !opaque && !gray {
+            break;
+        }
+    }
+    if wide && !fits8 {
+        return Plan { colour: colour_in(src.has_alpha && !opaque, gray_in || gray), ..unreduced };
+    }
+    let alpha = src.has_alpha && !opaque;
+    let gray = gray_in || gray;
+    let direct = Plan { colour: colour_in(alpha, gray), depth: 8, ..unreduced };
+    if too_many {
+        return direct;
+    }
+    // Gray without alpha: fewer bits when every level is a multiple of the step.
+    if gray && !alpha {
+        let levels: Vec<u8> = colours.keys().map(|&c| c as u8).collect();
+        for depth in [1u8, 2, 4] {
+            let step = 255 / ((1u16 << depth) - 1) as u8;
+            if levels.iter().all(|&v| v % step == 0) {
+                return Plan { colour: ColourType::Gray, depth, ..direct };
+            }
+        }
+        // Gray of more than 16 levels: 8-bit gray beats a palette.
+        return direct;
+    }
+    // A palette: entries with alpha first (tRNS stops at the last one), then by frequency order
+    // of first appearance (stable).
+    let mut entries: Vec<u32> = colours.keys().copied().collect();
+    entries.sort_by_key(|&c| (c >> 24 == 255, c));
+    let n = entries.len();
+    let depth = match n {
+        0..=2 => 1,
+        3..=4 => 2,
+        5..=16 => 4,
+        _ => 8,
+    };
+    // An 8-bit palette of RGB pixels only pays when it is a third the size of the pixels.
+    if depth == 8 && gray && src.width * src.height < 1024 {
+        return direct;
+    }
+    let palette: Vec<[u8; 4]> = entries.iter().map(|c| c.to_le_bytes()).collect();
+    let index = entries.iter().enumerate().map(|(i, &c)| (c, i as u8)).collect();
+    Plan { colour: ColourType::Indexed, depth, palette, index, sbit: None }
+}
+
+/// Writes row y (pixels x0, x0 + dx, ...) of the planned output into `out` (packed bytes).
+fn raw_row(src: &Source<'_>, plan: &Plan, y: usize, x0: usize, dx: usize, out: &mut Vec<u8>) {
+    out.clear();
+    let gray_in = src.channels <= 2;
+    let wide_out = plan.depth == 16;
+    let wide_in = src.rows16.is_some();
+    let narrow = |v: u16| if wide_in { (v / 257) as u8 } else { v as u8 };
+    let mut acc = 0u8;
+    let mut nbits = 0u8;
+    let mut x = x0;
+    while x < src.width {
+        let mut px = src.pixel(y, x);
+        if gray_in {
+            px = [px[0], px[0], px[0], px[1]];
+        } else if !src.has_alpha {
+            px[3] = if wide_in { 0xFFFF } else { 255 };
+        }
+        if gray_in && !src.has_alpha {
+            px[3] = if wide_in { 0xFFFF } else { 255 };
+        }
+        match plan.colour {
+            ColourType::Indexed | ColourType::Gray if plan.depth < 8 => {
+                let v = if plan.colour == ColourType::Indexed {
+                    plan.index[&pack(px.map(narrow).map(u16::from))]
+                } else {
+                    narrow(px[0]) / (255 / ((1u16 << plan.depth) - 1) as u8)
+                };
+                acc |= v << (8 - plan.depth - nbits);
+                nbits += plan.depth;
+                if nbits == 8 {
+                    out.push(acc);
+                    acc = 0;
+                    nbits = 0;
+                }
+            }
+            ColourType::Indexed => out.push(plan.index[&pack(px.map(narrow).map(u16::from))]),
+            colour => {
+                let samples: &[usize] = match colour {
+                    ColourType::Gray => &[0],
+                    ColourType::GrayAlpha => &[0, 3],
+                    ColourType::Rgb => &[0, 1, 2],
+                    _ => &[0, 1, 2, 3],
+                };
+                for &k in samples {
+                    if wide_out {
+                        out.extend_from_slice(&px[k].to_be_bytes());
+                    } else {
+                        out.push(narrow(px[k]));
+                    }
+                }
+            }
+        }
+        x += dx;
+    }
+    if nbits > 0 {
+        out.push(acc);
+    }
+}
+
+/// How rows are filtered.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Filters {
+    /// Each row's own choice: the smallest sum of its bytes taken as signed.
+    Adaptive,
+    /// The same filter for every row.
+    All(u8),
+}
+
+/// Filters `row` (the row above: `prev`) into `out` (filter byte first).
+fn filter_row(choice: Filters, bpp: usize, row: &[u8], prev: &[u8], out: &mut Vec<u8>, scratch: &mut [u8]) {
+    out.clear();
+    let n = row.len();
+    match choice {
+        Filters::All(kind) => {
+            out.push(kind);
+            out.resize(n + 1, 0);
+            filter(kind, bpp, row, prev, &mut out[1..]);
+        }
+        Filters::Adaptive => {
+            let cost = |b: &[u8]| b.iter().map(|&v| (v as i8).unsigned_abs() as u32).sum::<u32>();
+            let mut best = (cost(row), filter::NONE);
+            for kind in [filter::SUB, filter::UP, filter::AVERAGE, filter::PAETH] {
+                filter(kind, bpp, row, prev, &mut scratch[..n]);
+                let c = cost(&scratch[..n]);
+                if c < best.0 {
+                    best = (c, kind);
+                }
+            }
+            out.push(best.1);
+            out.resize(n + 1, 0);
+            filter(best.1, bpp, row, prev, &mut out[1..]);
+        }
+    }
+}
+
+/// Every filtered row of the planned output, in file order, to `sink`.
+fn filtered_rows(src: &Source<'_>, plan: &Plan, interlaced: bool, choice: Filters, rows: Option<&[usize]>, sink: &mut dyn FnMut(&[u8])) {
+    let channels = match plan.colour {
+        ColourType::Gray | ColourType::Indexed => 1,
+        ColourType::GrayAlpha => 2,
+        ColourType::Rgb => 3,
+        ColourType::Rgba => 4,
+    };
+    let bpp = (channels * plan.depth as usize / 8).max(1);
+    let choice = if plan.colour == ColourType::Indexed || plan.depth < 8 { Filters::All(filter::NONE) } else { choice };
+    let passes: &[(usize, usize, usize, usize)] = if interlaced { &ADAM7 } else { &[(0, 0, 1, 1)] };
+    let (mut cur, mut prev, mut out) = (Vec::new(), Vec::new(), Vec::new());
+    let mut scratch = Vec::new();
+    for &(x0, y0, dx, dy) in passes {
+        if x0 >= src.width || y0 >= src.height {
+            continue;
+        }
+        prev.clear();
+        let ys: Box<dyn Iterator<Item = usize>> = match rows {
+            Some(r) => Box::new(r.iter().copied()),
+            None => Box::new((y0..src.height).step_by(dy)),
+        };
+        for y in ys {
+            raw_row(src, plan, y, x0, dx, &mut cur);
+            if prev.len() != cur.len() {
+                prev.clear();
+                prev.resize(cur.len(), 0);
+                scratch.resize(cur.len(), 0);
+            }
+            filter_row(choice, bpp, &cur, &prev, &mut out, &mut scratch);
+            sink(&out);
+            std::mem::swap(&mut cur, &mut prev);
+        }
+    }
+}
+
+fn chunk(file: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
+    file.extend_from_slice(&(data.len() as u32).to_be_bytes());
+    let start = file.len();
+    file.extend_from_slice(kind);
+    file.extend_from_slice(data);
+    let crc = crc32(0, &file[start..]);
+    file.extend_from_slice(&crc.to_be_bytes());
+}
+
+fn zlib(data: &[u8], level: u8) -> Vec<u8> {
+    dovo_base::compress::deflate::deflate_zlib(data, level)
+}
+
+/// The picture as a PNG file. Layouts: gray, RGB and BGR, with or without alpha, at any depth up
+/// to 16 bits (depths other than 8 and 16 are stored at 16 bits with an sBIT chunk). Straight
+/// alpha only.
+pub fn write(picture: &PictureRef<'_>, metadata: &Metadata, options: &Options) -> Result<Vec<u8>, Error> {
+    let f = picture.format;
+    let (channels, has_alpha, swap) = match f.layout {
+        Layout::Gray => (1, false, false),
+        Layout::GrayAlpha => (2, true, false),
+        Layout::Rgb => (3, false, false),
+        Layout::Rgba => (4, true, false),
+        Layout::Bgr => (3, false, true),
+        Layout::Bgra => (4, true, true),
+        _ => return Err(Error::Unsupported("layout")),
+    };
+    if f.alpha == dovo_base::pixels::Alpha::Premultiplied && has_alpha {
+        return Err(Error::Unsupported("premultiplied alpha"));
+    }
+    if picture.width == 0 || picture.height == 0 || picture.width > i32::MAX as usize || picture.height > i32::MAX as usize {
+        return Err(Error::Invalid("size"));
+    }
+    let src = Source {
+        width: picture.width,
+        height: picture.height,
+        channels,
+        has_alpha,
+        swap,
+        rows8: if f.wide() { None } else { picture.plane_u8(0) },
+        rows16: if f.wide() { picture.plane_u16(0) } else { None },
+        bits: f.bits,
+    };
+    if src.rows8.is_none() && src.rows16.is_none() {
+        return Err(Error::Invalid("picture planes"));
+    }
+    if !f.wide() && f.bits != 8 {
+        return Err(Error::Unsupported("sample depth"));
+    }
+    let plan = plan(&src, options.effort);
+
+    let mut file = SIGNATURE.to_vec();
+    let mut ihdr = Vec::with_capacity(13);
+    ihdr.extend_from_slice(&(src.width as u32).to_be_bytes());
+    ihdr.extend_from_slice(&(src.height as u32).to_be_bytes());
+    ihdr.extend_from_slice(&[plan.depth, plan.colour as u8, 0, 0, options.interlaced as u8]);
+    chunk(&mut file, b"IHDR", &ihdr);
+
+    let meta = metadata.kept(options.keep);
+    let c = &options.colour;
+    if let Some(icc) = &meta.icc {
+        let mut d = c.icc_name.clone().filter(|n| !n.is_empty() && n.len() < 80 && !n.contains(&0)).unwrap_or_else(|| b"ICC profile".to_vec());
+        d.extend_from_slice(&[0, 0]);
+        d.extend_from_slice(&zlib(icc, 9));
+        chunk(&mut file, b"iCCP", &d);
+    } else if let Some(intent) = c.srgb_intent {
+        chunk(&mut file, b"sRGB", &[intent]);
+    }
+    if let Some(g) = c.gamma {
+        chunk(&mut file, b"gAMA", &g.to_be_bytes());
+    }
+    if let Some(ch) = c.chromaticities {
+        let d: Vec<u8> = ch.iter().flat_map(|v| v.to_be_bytes()).collect();
+        chunk(&mut file, b"cHRM", &d);
+    }
+    if let Some(bits) = plan.sbit {
+        let n = match plan.colour {
+            ColourType::Gray => 1,
+            ColourType::GrayAlpha => 2,
+            ColourType::Rgb => 3,
+            _ => 4,
+        };
+        chunk(&mut file, b"sBIT", &vec![bits; n]);
+    }
+    if let Some(exif) = &meta.exif {
+        chunk(&mut file, b"eXIf", exif);
+    }
+    if let Some(xmp) = &meta.xmp {
+        let mut d = b"XML:com.adobe.xmp\0\0\0\0\0".to_vec();
+        d.extend_from_slice(xmp);
+        chunk(&mut file, b"iTXt", &d);
+    }
+    if plan.colour == ColourType::Indexed {
+        let rgb: Vec<u8> = plan.palette.iter().flat_map(|e| [e[0], e[1], e[2]]).collect();
+        chunk(&mut file, b"PLTE", &rgb);
+        let alphas = plan.palette.iter().rposition(|e| e[3] != 255).map_or(0, |i| i + 1);
+        if alphas > 0 {
+            let t: Vec<u8> = plan.palette[..alphas].iter().map(|e| e[3]).collect();
+            chunk(&mut file, b"tRNS", &t);
+        }
+    }
+
+    let (choice, level) = match options.effort {
+        Effort::Fast => (Filters::Adaptive, 2),
+        Effort::Default => (Filters::Adaptive, 6),
+        Effort::Best => (best_filters(&src, &plan, options.interlaced), 0),
+    };
+    let level = if options.effort == Effort::Best {
+        let row_bytes = (src.width * plan.depth as usize * channel_count(plan.colour)).div_ceil(8) + 1;
+        if row_bytes * src.height <= OPTIMAL_LIMIT { dovo_base::compress::deflate::BEST } else { 9 }
+    } else {
+        level
+    };
+    let mut deflater = Deflater::zlib(level);
+    let mut z = Vec::new();
+    filtered_rows(&src, &plan, options.interlaced, choice, None, &mut |row| {
+        deflater.write(row, &mut z);
+        if z.len() >= IDAT_SIZE {
+            chunk(&mut file, b"IDAT", &z);
+            z.clear();
+        }
+    });
+    deflater.finish(&mut z);
+    for piece in z.chunks(IDAT_SIZE) {
+        chunk(&mut file, b"IDAT", piece);
+    }
+    chunk(&mut file, b"IEND", &[]);
+    Ok(file)
+}
+
+fn channel_count(c: ColourType) -> usize {
+    c.channels()
+}
+
+/// Best effort's filter choice: each candidate compresses a sample of the rows, the smallest
+/// wins.
+fn best_filters(src: &Source<'_>, plan: &Plan, interlaced: bool) -> Filters {
+    if plan.colour == ColourType::Indexed || plan.depth < 8 {
+        return Filters::All(filter::NONE);
+    }
+    let row_bytes = (src.width * plan.depth as usize * plan.colour.channels()).div_ceil(8) + 1;
+    // Sampled rows: runs of 16 consecutive rows spread evenly (filters look at the row above).
+    let wanted = (SAMPLE_BYTES / row_bytes).max(16);
+    let rows: Option<Vec<usize>> = (!interlaced && wanted < src.height).then(|| {
+        let runs = wanted / 16;
+        let gap = src.height / runs.max(1);
+        (0..runs).flat_map(|r| (r * gap..(r * gap + 16).min(src.height)).collect::<Vec<_>>()).collect()
+    });
+    let mut best = (usize::MAX, Filters::Adaptive);
+    for choice in [Filters::Adaptive, Filters::All(0), Filters::All(1), Filters::All(2), Filters::All(3), Filters::All(4)] {
+        let mut d = Deflater::zlib(6);
+        let mut z = Vec::new();
+        filtered_rows(src, plan, interlaced, choice, rows.as_deref(), &mut |row| d.write(row, &mut z));
+        d.finish(&mut z);
+        if z.len() < best.0 {
+            best = (z.len(), choice);
+        }
+    }
+    best.1
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::read::{info, read};
+    use super::*;
+    use dovo_base::pixels::{Format, Limits, Picture};
+
+    fn picture(layout: Layout, bits: u8, w: usize, h: usize, f: impl Fn(usize, usize, usize) -> u16) -> Picture {
+        let format = Format::new(layout, bits);
+        let mut p = Picture::new(w, h, format, &Limits::DEFAULT).unwrap();
+        let ch = layout.channels();
+        if bits > 8 {
+            let mut plane = p.plane_u16_mut(0).unwrap();
+            for y in 0..h {
+                for (i, v) in plane.row_mut(y).iter_mut().enumerate() {
+                    *v = f(i / ch, y, i % ch);
+                }
+            }
+        } else {
+            let mut plane = p.plane_u8_mut(0).unwrap();
+            for y in 0..h {
+                for (i, v) in plane.row_mut(y).iter_mut().enumerate() {
+                    *v = f(i / ch, y, i % ch) as u8;
+                }
+            }
+        }
+        p
+    }
+
+    fn round_trip(p: &Picture, effort: Effort, interlaced: bool) -> (Picture, ColourType, u8) {
+        let file = write(&p.view(), &Metadata::default(), &Options { effort, interlaced, ..Options::default() }).unwrap();
+        let i = info(&file).unwrap();
+        (read(&file, &Limits::DEFAULT).unwrap().picture, i.header.colour, i.header.depth)
+    }
+
+    #[test]
+    fn reductions_round_trip() {
+        let noise = |x: usize, y: usize, c: usize| (((x * 73_856_093) ^ (y * 19_349_663) ^ (c * 83_492_791)).wrapping_mul(2_654_435_761) >> 13) as u16;
+        let cases: Vec<(Picture, ColourType, u8)> = vec![
+            (picture(Layout::Rgb, 8, 37, 21, |x, y, c| noise(x, y, c) & 0xFF), ColourType::Rgb, 8),
+            (picture(Layout::Rgba, 8, 37, 21, |x, y, c| if c == 3 { 255 } else { noise(x, y, c) & 0xFF }), ColourType::Rgb, 8),
+            (picture(Layout::Rgba, 8, 37, 21, |x, y, c| noise(x, y, c) & 0xFF), ColourType::Rgba, 8),
+            (picture(Layout::Rgb, 8, 37, 21, |x, y, _| noise(x, y, 0) & 0xFF), ColourType::Gray, 8),
+            (picture(Layout::Gray, 8, 37, 21, |x, y, _| if (x + y) % 3 == 0 { 255 } else { 0 }), ColourType::Gray, 1),
+            (picture(Layout::Gray, 8, 37, 21, |x, y, _| ((x + y) % 4 * 85) as u16), ColourType::Gray, 2),
+            (picture(Layout::Rgb, 8, 37, 21, |x, _, c| [[255, 0, 0], [0, 9, 200], [1, 2, 3]][x % 3][c]), ColourType::Indexed, 2),
+            (picture(Layout::Rgba, 8, 40, 40, |x, y, c| [[255, 0, 0, 128], [0, 9, 200, 255], [7, 7, 7, 0]][(x + y) % 3][c]), ColourType::Indexed, 2),
+            (picture(Layout::Rgb, 16, 19, 9, |x, y, c| noise(x, y, c).wrapping_mul(977)), ColourType::Rgb, 16),
+            (picture(Layout::Rgb, 16, 37, 21, |x, y, c| (noise(x, y, c) & 0xFF) * 257), ColourType::Rgb, 8),
+            (picture(Layout::GrayAlpha, 16, 19, 9, |x, y, c| if c == 1 { 0xFFFF } else { noise(x, y, c).wrapping_mul(511) }), ColourType::Gray, 16),
+        ];
+        for (p, colour, depth) in cases {
+            for effort in [Effort::Fast, Effort::Default, Effort::Best] {
+                for interlaced in [false, true] {
+                    let (back, c, d) = round_trip(&p, effort, interlaced);
+                    if effort != Effort::Fast {
+                        assert_eq!((c, d), (colour, depth), "{:?} {effort:?}", p.format.layout);
+                    }
+                    // Same pixels; reductions may drop an opaque alpha or widen gray to RGB.
+                    for y in 0..p.height {
+                        for x in 0..p.width {
+                            let a = Source::of(&p.view()).pixel(y, x);
+                            let b = Source::of(&back.view()).pixel(y, x);
+                            let norm = |s: &Source, mut px: [u16; 4]| {
+                                if s.channels <= 2 {
+                                    px = [px[0], px[0], px[0], px[1]];
+                                }
+                                if !s.has_alpha {
+                                    px[3] = if s.rows16.is_some() { 0xFFFF } else { 255 };
+                                }
+                                if s.rows16.is_some() { px } else { px.map(|v| v * 257) }
+                            };
+                            assert_eq!(
+                                norm(&Source::of(&p.view()), a),
+                                norm(&Source::of(&back.view()), b),
+                                "{:?} {effort:?} {interlaced} at {x},{y}",
+                                p.format.layout
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn odd_depths_and_metadata() {
+        let p = picture(Layout::Gray, 10, 5, 3, |x, y, _| (x * 200 + y) as u16);
+        let meta = Metadata { icc: Some(crate::metadata::icc::sample(b"GRAY")), xmp: Some(b"<x/>".to_vec()), ..Metadata::default() }
+            .with_exif(crate::metadata::exif::only_orientation(crate::metadata::Orientation::Rotate90));
+        let file = write(&p.view(), &meta, &Options::default()).unwrap();
+        let i = info(&file).unwrap();
+        assert_eq!(i.header.depth, 16);
+        assert_eq!(i.colour.significant_bits.as_deref(), Some(&[10u8][..]));
+        assert_eq!(i.metadata, meta);
+        let back = read(&file, &Limits::DEFAULT).unwrap().picture;
+        assert_eq!(back.plane_u16(0).unwrap().row(0)[1], scale_to_16(200, 10));
+        assert_eq!(scale_to_16(1023, 10), 0xFFFF);
+        assert_eq!(scale_to_16(0x2AB, 10), 0xAAEA);
+        let stripped = write(&p.view(), &meta, &Options { keep: Keep::ColourOnly, ..Options::default() }).unwrap();
+        let m = info(&stripped).unwrap().metadata;
+        assert!(m.exif.is_none() && m.xmp.is_none() && m.icc.is_some());
+    }
+
+    impl<'a> Source<'a> {
+        fn of(p: &PictureRef<'a>) -> Source<'a> {
+            let l = p.format.layout;
+            Source {
+                width: p.width,
+                height: p.height,
+                channels: l.channels(),
+                has_alpha: l.has_alpha(),
+                swap: matches!(l, Layout::Bgr | Layout::Bgra),
+                rows8: p.plane_u8(0),
+                rows16: p.plane_u16(0),
+                bits: p.format.bits,
+            }
+        }
+    }
+}
