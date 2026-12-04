@@ -24,9 +24,7 @@ pub struct Env {
 
 pub fn env() -> Env {
     let media = std::env::var_os("DOVO_TEST_MEDIA").map(PathBuf::from).expect("DOVO_TEST_MEDIA must name the test-media folder for this run");
-    let oracles = std::env::var_os("DOVO_IMAGE_ORACLES")
-        .map(PathBuf::from)
-        .expect("DOVO_IMAGE_ORACLES must name the folder of reference tools for this run");
+    let oracles = std::env::var_os("DOVO_IMAGE_ORACLES").map(PathBuf::from).expect("DOVO_IMAGE_ORACLES must name the folder of reference tools for this run");
     let suites = media.join("image/suites");
     assert!(suites.is_dir(), "{} is not a folder", suites.display());
     assert!(oracles.is_dir(), "DOVO_IMAGE_ORACLES {} is not a folder", oracles.display());
@@ -65,7 +63,8 @@ pub fn pam(p: &PictureRef<'_>) -> Vec<u8> {
         Layout::Cmyk => (4, "CMYK"),
         other => panic!("no PAM for {other:?}"),
     };
-    let mut out = format!("P7\nWIDTH {}\nHEIGHT {}\nDEPTH {depth}\nMAXVAL {}\nTUPLTYPE {tuple}\nENDHDR\n", p.width, p.height, p.format.max_value()).into_bytes();
+    let mut out =
+        format!("P7\nWIDTH {}\nHEIGHT {}\nDEPTH {depth}\nMAXVAL {}\nTUPLTYPE {tuple}\nENDHDR\n", p.width, p.height, p.format.max_value()).into_bytes();
     if let Some(plane) = p.plane_u8(0) {
         plane.rows().for_each(|r| out.extend_from_slice(r));
     } else if let Some(plane) = p.plane_u16(0) {
@@ -106,4 +105,78 @@ pub fn joined_bands(width: usize, height: usize, read: impl FnOnce(&mut dyn FnMu
 /// A picture as 8-bit straight RGBA pixels, with its size.
 pub fn rgba8_of(p: &PictureRef<'_>) -> (usize, usize, Vec<[u8; 4]>) {
     (p.width, p.height, crate::formats::bmp::rgba8(p).expect("a gray or RGB picture"))
+}
+
+/// A PAM file as the reference tools write it (8- or 16-bit, gray, gray + alpha, RGB, RGBA or
+/// CMYK), or None when it isn't one.
+pub fn read_pam(d: &[u8]) -> Option<Picture> {
+    use dovo_base::pixels::{Format, Layout};
+    let end = d.windows(7).position(|w| w == b"ENDHDR\n")? + 7;
+    let head = std::str::from_utf8(&d[3..end - 7]).ok()?;
+    let field = |k: &str| head.lines().find_map(|l| l.strip_prefix(k).map(|v| v.trim().to_string()));
+    let (w, h): (usize, usize) = (field("WIDTH ")?.parse().ok()?, field("HEIGHT ")?.parse().ok()?);
+    let depth: usize = field("DEPTH ")?.parse().ok()?;
+    let max: u32 = field("MAXVAL ")?.parse().ok()?;
+    let layout = match (depth, field("TUPLTYPE ").as_deref()) {
+        (1, _) => Layout::Gray,
+        (2, _) => Layout::GrayAlpha,
+        (3, _) => Layout::Rgb,
+        (4, Some("CMYK")) => Layout::Cmyk,
+        (4, _) => Layout::Rgba,
+        _ => return None,
+    };
+    let n = w * h * depth;
+    if max <= 255 {
+        Picture::from_u8(w, h, Format::new(layout, 8), d.get(end..end + n)?.to_vec())
+    } else {
+        let s = d.get(end..end + 2 * n)?;
+        Picture::from_u16(w, h, Format::new(layout, 16), s.as_chunks::<2>().0.iter().map(|&b| u16::from_be_bytes(b)).collect())
+    }
+}
+
+/// Runs a reference tool that prints its best time in milliseconds; its output file read as a
+/// PAM.
+pub fn run_timed(cmd: &mut Command, out: &Path) -> (Picture, f64) {
+    let o = cmd.output().expect("run the reference tool");
+    assert!(o.status.success(), "{cmd:?}: {}", String::from_utf8_lossy(&o.stderr));
+    let ms = String::from_utf8_lossy(&o.stdout).trim().lines().last().and_then(|l| l.split_whitespace().last()?.parse().ok()).unwrap_or(f64::NAN);
+    let p = read_pam(&std::fs::read(out).expect("reference output")).expect("a PAM");
+    let _ = std::fs::remove_file(out);
+    (p, ms)
+}
+
+/// Largest sample difference and PSNR (dB, on the samples' own scale) of two packed pictures of
+/// the same size and layout.
+pub fn compare(a: &Picture, b: &Picture) -> (u32, f64) {
+    assert_eq!((a.width, a.height, a.format.layout), (b.width, b.height, b.format.layout), "same size");
+    let samples = |p: &Picture| -> Vec<u32> {
+        match &p.planes[0].data {
+            dovo_base::pixels::PlaneData::U8(d) => d.iter().map(|&v| v as u32).collect(),
+            dovo_base::pixels::PlaneData::U16(d) => d.iter().map(|&v| v as u32).collect(),
+        }
+    };
+    let (x, y) = (samples(a), samples(b));
+    let max = a.format.max_value().max(b.format.max_value()) as f64;
+    let (mut worst, mut se) = (0, 0f64);
+    for (&p, &q) in x.iter().zip(&y) {
+        let d = p.abs_diff(q);
+        worst = worst.max(d);
+        se += (d as f64) * (d as f64);
+    }
+    let mse = se / x.len() as f64;
+    (worst, if mse == 0.0 { f64::INFINITY } else { 10.0 * (max * max / mse).log10() })
+}
+
+/// Writes a picture as a PAM to a temporary file and gives its path.
+pub fn temp_pam(p: &PictureRef<'_>, name: &str) -> PathBuf {
+    let path = std::env::temp_dir().join(format!("dovo-{}-{name}.pam", std::process::id()));
+    std::fs::write(&path, pam(p)).expect("write a temporary PAM");
+    path
+}
+
+/// The same picture at 16 bits (each 8-bit sample times 257).
+pub fn widen(p: &Picture) -> Picture {
+    use dovo_base::pixels::Format;
+    let d = p.plane_u8(0).expect("8-bit").rows().flatten().map(|&v| v as u16 * 257).collect();
+    Picture::from_u16(p.width, p.height, Format { bits: 16, ..p.format }, d).expect("same size")
 }
