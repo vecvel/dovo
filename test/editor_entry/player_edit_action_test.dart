@@ -15,6 +15,7 @@ import 'package:dovo_data/data.dart';
 import 'package:dovo_data/domain.dart';
 import 'package:dovo_playback/dovo_playback.dart';
 import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/player/player_system_port.dart' show playerAirPlayAvailableProvider;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import '../tooltip_finder.dart';
 
@@ -46,6 +47,7 @@ Future<_Player> _pump(
   Size size = const Size(402, 874),
   double textScale = 1.0,
   MediaRef? media = _local,
+  bool airPlay = false,
 }) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
@@ -62,6 +64,7 @@ Future<_Player> _pump(
         playbackEngineProvider.overrideWithValue(engine),
         sessionRepositoryProvider.overrideWithValue(SessionRepository(prefs)),
         libraryRepositoryProvider.overrideWithValue(LibraryRepository(prefs)),
+        playerAirPlayAvailableProvider.overrideWithValue(airPlay),
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
@@ -306,20 +309,27 @@ void main() {
       await _finish(tester, player);
     });
 
-    testWidgets('the Playback sheet row sits above Queue and closes the sheet first', (tester) async {
-      final player = await _pump(tester, size: const Size(280, 560), textScale: 1.35);
-      await _pausedAt(tester, player, const Duration(seconds: 42));
+    testWidgets('a top bar with no room for Edit puts it in the ⋯ sheet, which closes first', (tester) async {
+      // Back, AirPlay and Lock fill a 170 pt top bar: Edit gives way and the sheet offers it.
+      // Playing: the paused centre cluster (frame steps around Play) is wider than this screen.
+      final player = await _pump(tester, size: const Size(170, 700), airPlay: true);
+      player.engine.emitMockSnapshot(const PlayerSnapshot(
+        status: PlaybackStatus.playing,
+        position: Duration(seconds: 42),
+        duration: Duration(minutes: 10),
+      ));
+      await _settle(tester, frames: 2);
+      expect(find.byKey(_editKey), findsNothing);
       await _openMoreSheet(tester);
       final row = find.byKey(_sheetRowKey);
       await tester.ensureVisible(row);
       await _settle(tester, frames: 2);
       expect(find.text('Edit video'), findsOneWidget);
       expect(find.text('Trim, add text, captions and more'), findsOneWidget);
-      expect(tester.getRect(row).bottom, lessThanOrEqualTo(tester.getRect(find.text('Queue')).top));
       await tester.tap(row);
       await _settle(tester);
-      expect(find.text('Volume'), findsNothing, reason: 'the sheet closed');
-      expect(player.requests.single.position, const Duration(seconds: 42));
+      expect(find.text('Options'), findsNothing, reason: 'the sheet closed');
+      expect(player.requests.single.position.inSeconds, inInclusiveRange(42, 45));
       await _finish(tester, player);
     });
   });
@@ -346,7 +356,7 @@ void main() {
 
   group('no overflow at 280 px and 1.35x', () {
     for (final size in const [Size(280, 560), Size(560, 280)]) {
-      testWidgets('${size.width.toInt()}x${size.height.toInt()}: top bar and the Playback sheet row', (tester) async {
+      testWidgets('${size.width.toInt()}x${size.height.toInt()}: Edit on the top bar, not again in the ⋯ sheet', (tester) async {
         final player = await _pump(tester, size: size, textScale: 1.35);
         expect(find.byKey(_editKey), findsOneWidget);
         final bar = tester.getRect(find.byKey(_editKey));
@@ -355,12 +365,8 @@ void main() {
         final title = find.text(_local.title);
         expect(tester.getSize(title).width, greaterThan(40), reason: 'the ellipsized title keeps room');
         await _openMoreSheet(tester);
-        final row = find.byKey(_sheetRowKey);
-        await tester.ensureVisible(row);
-        await _settle(tester, frames: 2);
-        final rect = tester.getRect(row);
-        expect(rect.left, greaterThanOrEqualTo(0));
-        expect(rect.right, lessThanOrEqualTo(size.width));
+        expect(find.text('Options'), findsOneWidget);
+        expect(find.byKey(_sheetRowKey), findsNothing, reason: 'the top bar has it');
         expect(tester.takeException(), isNull);
         await _finish(tester, player);
       });

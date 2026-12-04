@@ -86,7 +86,8 @@ class DovoPlayerScreen extends ConsumerStatefulWidget {
   final VoidCallback? onBack;
 
   /// Opens the video editor on the current local video (ARCH §17.1). Null hides the Edit action
-  /// everywhere: the top-bar button, the Playback sheet row, the E key and its cheat-sheet line.
+  /// everywhere: the top-bar button (or the ⋯ sheet row when the top bar has no room for it), the
+  /// E key and its cheat-sheet line.
   final ValueChanged<PlayerEditRequest>? onEditVideo;
 
   const DovoPlayerScreen({super.key, this.onBack, this.onEditVideo});
@@ -528,6 +529,8 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     onEdit(PlayerEditRequest(media: state.currentMediaRef!, position: position, wasPlaying: state.isPlaying));
   }
 
+  /// C: the next subtitle track (Off included), straight from the keyboard; the bar's Audio &
+  /// Subtitles menu offers the same choices.
   void _cycleSubtitles() {
     final tracks = ref.read(playerControllerProvider).tracks;
     final ids = ['no', for (final track in tracks.subtitleTracks) track.id];
@@ -535,6 +538,7 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     _playerCtrl.setSubtitleTrack(ids[(current + 1) % ids.length]);
   }
 
+  /// #: the next audio track, when there is more than one.
   void _cycleAudioTracks() {
     final tracks = ref.read(playerControllerProvider).tracks;
     final ids = [for (final track in tracks.audioTracks) track.id];
