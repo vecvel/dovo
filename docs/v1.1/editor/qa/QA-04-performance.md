@@ -18,7 +18,7 @@ Simulator and host numbers are recorded here but never count as passes or misses
 | File | Measures | Engine |
 |---|---|---|
 | `packages/dovo_render/example/integration_test/perf_engine_test.dart` | the native half of the rows: export speed and working set; preview first frame (200 items), exact seek, scrub, param patch, transient, paused structural patch and memory; thumbnail miss; 2-layer playback (D-40); structural edit during playback at 2/4/6 sequences | real plugin (`MobileRenderEngine` → Pigeon → IOS-11/12/17 or AND-11/16) |
-| `packages/dovo_editor/integration_test/perf/editor_open_perf_test.dart` | Dart half of editor open → first frame (200 items); Dart heap with 1,000 items; autosave block; commit → patch (property, structural) | API-01 `FakeEditorEngine` (UI only) |
+| `packages/dovo_editor/integration_test/perf/editor_open_perf_test.dart` | Dart half of editor open → first frame (200 items); Dart heap with 1,000 items; autosave block; commit → patch (property, structural) | API-01 `FakeRenderEngine` (UI only) |
 | `…/perf/timeline_perf_test.dart` | timeline fling and pinch UI/raster per frame (1,000 items); playback with centre-follow: UI per frame and rebuild counts; centre-locked drag → scrub issued | fake engine |
 | `…/perf/projects_perf_test.dart` | Projects first paint, 40 projects | fake repository |
 | `…/perf/sprite_prepass_perf_test.dart` | V-D7: sprite pre-pass with 3,000 cues (cold and cached) | API-04 `SpritePrepass` + UX-30 fonts |

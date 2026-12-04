@@ -1,7 +1,7 @@
 // OWNER: UX-34
 //
 // The voiceover panel (ux.md §10.5, Audio tool › Record voiceover), offered only when the engine has
-// a voice recorder (`EditorEngine.voiceRecorder != null`).
+// a voice recorder (`RenderEngine.voiceRecorder != null`).
 //
 // * Permission: the first tap on Record with the permission undetermined shows the explanation
 //   ("Dovo uses the microphone only while you record…"); Continue asks the OS. Denied shows
@@ -565,7 +565,7 @@ class _VoiceoverPanelState extends ConsumerState<VoiceoverPanel> {
     if (existing != null) return existing;
     final id = EditorScope.idOf(context);
     final c = VoiceoverController(
-      recorder: ref.read(editorEngineProvider).voiceRecorder,
+      recorder: ref.read(renderEngineProvider).voiceRecorder,
       editor: ref.read(editorControllerProvider(id).notifier),
       session: ref.read(editorSessionProvider(id)),
       pool: ref.read(mediaPoolServiceProvider),

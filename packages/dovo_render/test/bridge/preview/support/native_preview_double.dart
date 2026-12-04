@@ -155,18 +155,18 @@ final class NativePreviewDouble {
   }
 }
 
-/// An [EditorEngine] whose capabilities and preview are [mobile] (over mocked channels) and whose
+/// An [RenderEngine] whose capabilities and preview are [mobile] (over mocked channels) and whose
 /// jobs and export are [fake] (ENG-03/ENG-04 own their mocked-channel kits): lets the API-01
 /// contract kit exercise MobilePreviewSession end to end.
-final class PreviewOverMobileEngine implements EditorEngine {
+final class PreviewOverMobileEngine implements RenderEngine {
   /// Creates the engine.
   PreviewOverMobileEngine(this.mobile, this.fake);
 
   /// The engine under test.
-  final EditorEngine mobile;
+  final RenderEngine mobile;
 
   /// Stand-in for the non-preview services.
-  final FakeEditorEngine fake;
+  final FakeRenderEngine fake;
 
   @override
   Future<EditorCapabilities> capabilities() => mobile.capabilities();

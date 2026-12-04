@@ -12,7 +12,7 @@ import 'package:dovo_render/testing.dart';
 
 const _work = '/fake/cache/dovo/editor/work';
 
-IntegrationContractProbe _probe(FakeEditorEngine engine) => IntegrationContractProbe(
+IntegrationContractProbe _probe(FakeRenderEngine engine) => IntegrationContractProbe(
       workDirectory: _work,
       temporaryCopyPath: '$_work/drops/u1/clip.mp4',
       recordingOutputPath: '/fake/support/dovo/editor/projects/p/assets/recordings/kit.wav',
@@ -44,9 +44,9 @@ final class _SilentRecorder implements VoiceRecorder {
 }
 
 /// The fake with a broken recorder.
-final class _BrokenEngine implements EditorEngine {
+final class _BrokenEngine implements RenderEngine {
   _BrokenEngine(this.inner);
-  final FakeEditorEngine inner;
+  final FakeRenderEngine inner;
 
   @override
   VoiceRecorder? get voiceRecorder => _SilentRecorder(inner.recorder);
@@ -86,13 +86,13 @@ final class _BrokenEngine implements EditorEngine {
 
 void main() {
   group('contract kit', () {
-    test('FakeEditorEngine passes the INT-07 cases', () async {
-      final engine = FakeEditorEngine(caps: fakeDefaultCapabilities.copyWith(voiceRecording: true));
+    test('FakeRenderEngine passes the INT-07 cases', () async {
+      final engine = FakeRenderEngine(caps: fakeDefaultCapabilities.copyWith(voiceRecording: true));
       expect(await checkEngineContract(engine, integration: _probe(engine)), isEmpty);
     });
 
     test('the kit catches a recorder that never reports its state', () async {
-      final engine = FakeEditorEngine();
+      final engine = FakeRenderEngine();
       final v = await checkEngineContract(_BrokenEngine(engine), integration: _probe(engine));
       expect(v, containsAll(<String>[
         'isRecording() must be true while a recording captures',
@@ -101,7 +101,7 @@ void main() {
     });
 
     test('the kit catches a preview that stays audible while recording', () async {
-      final engine = FakeEditorEngine();
+      final engine = FakeRenderEngine();
       final v = await checkEngineContract(engine,
           integration: IntegrationContractProbe(
             recordingOutputPath: '/fake/support/dovo/editor/kit.wav',
@@ -113,7 +113,7 @@ void main() {
 
   group('materializePick', () {
     test('copies a content:// pick into a work/ directory and records it', () async {
-      final engine = FakeEditorEngine();
+      final engine = FakeRenderEngine();
       const pick = PickedMedia(uri: 'content://media/42', displayName: 'Beach day.mp4');
       final path = await engine.access.materializePick(pick, '$_work/picks/a');
       expect(path, '$_work/picks/a/m0/Beach day.mp4');
@@ -121,20 +121,20 @@ void main() {
     });
 
     test("has the shape of the media pool's pick materializer", () async {
-      final engine = FakeEditorEngine();
+      final engine = FakeRenderEngine();
       final Future<String> Function(PickedMedia picked, String intoDir) m = engine.access.materializePick;
       expect(await m(const PickedMedia(uri: 'content://x/1', displayName: 'a/b.mp4'), '$_work/picks/b/'), '$_work/picks/b/m0/a_b.mp4');
     });
 
     test('returns a temporary copy under work/ as is', () async {
-      final engine = FakeEditorEngine();
+      final engine = FakeRenderEngine();
       const pick = PickedMedia(uri: '$_work/drops/u/a.mov', displayName: 'a.mov', origin: MediaOrigin.drop, isTemporaryCopy: true);
       expect(await engine.access.materializePick(pick, '$_work/picks/c'), '$_work/drops/u/a.mov');
       expect(engine.access.materialized, isEmpty);
     });
 
     test('fails like the media access port: outside work/, missing picks, unknown schemes, disk full', () async {
-      final engine = FakeEditorEngine();
+      final engine = FakeRenderEngine();
       const pick = PickedMedia(uri: 'content://media/1', displayName: 'a.mp4');
       Matcher kind(MediaAccessFailureKind k) => throwsA(isA<MediaAccessFailure>().having((f) => f.kind, 'kind', k));
       expect(() => engine.access.materializePick(pick, '/fake/cache/dovo/editor/media'), kind(MediaAccessFailureKind.outsideEditorRoots));
@@ -162,15 +162,15 @@ void main() {
     });
 
     test('the engine config carries them', () {
-      const a = EditorEngineConfig(cacheRoot: 'c', supportRoot: 's');
-      const b = EditorEngineConfig(cacheRoot: 'c', supportRoot: 's', exportNotificationTexts: ExportNotificationTexts(cancel: 'Annuler'));
+      const a = RenderEngineConfig(cacheRoot: 'c', supportRoot: 's');
+      const b = RenderEngineConfig(cacheRoot: 'c', supportRoot: 's', exportNotificationTexts: ExportNotificationTexts(cancel: 'Annuler'));
       expect(a.exportNotificationTexts, const ExportNotificationTexts());
       expect(a, isNot(b));
       expect(b.exportNotificationTexts.cancel, 'Annuler');
     });
 
     test('the fake records the texts of each start', () async {
-      final engine = FakeEditorEngine();
+      final engine = FakeRenderEngine();
       const settings = EncodeSettings(width: 1280, height: 720, fps: 30, videoBitrate: 5000000);
       await engine.exporter.start(contractKitPlan(), settings, outputPath: '$_work/export-1.mp4', title: 'A');
       await engine.exporter.start(contractKitPlan(), settings,
@@ -181,7 +181,7 @@ void main() {
 
   group('recording state', () {
     test('isRecording and recordingChanged follow start, stop, cancel and interruptions', () async {
-      final engine = FakeEditorEngine(caps: fakeDefaultCapabilities.copyWith(voiceRecording: true));
+      final engine = FakeRenderEngine(caps: fakeDefaultCapabilities.copyWith(voiceRecording: true));
       final rec = engine.voiceRecorder!;
       final changes = <bool>[];
       rec.recordingChanged.listen(changes.add);
@@ -206,7 +206,7 @@ void main() {
     });
 
     test('preview sessions are muted while a recording captures, including ones opened meanwhile', () async {
-      final engine = FakeEditorEngine(caps: fakeDefaultCapabilities.copyWith(voiceRecording: true));
+      final engine = FakeRenderEngine(caps: fakeDefaultCapabilities.copyWith(voiceRecording: true));
       const config = PreviewConfig(canvasWidth: 64, canvasHeight: 36, fps: 30);
       final before = await engine.openPreview(config) as FakePreviewSession;
       expect(before.audioMuted, isFalse);

@@ -1,7 +1,7 @@
 // OWNER: UX-32
 //
 // A rig for the SRT/VTT import and export tests: the editor harness with a real EditorController
-// opened over FakeEditorEngine at 30 fps and the real inspector (so the captions panel opens after
+// opened over FakeRenderEngine at 30 fps and the real inspector (so the captions panel opens after
 // an import), plus a [SubtitleIoEnvironment] over an in-memory file system under `/mem` roots, the
 // fake engine's picker, a [RecordingHandoff] and an inline parser (the isolate parser is tested
 // on its own with real async).
@@ -181,7 +181,7 @@ class SubtitleIoRig {
   final RecordingHandoff handoff;
 
   /// The fake engine.
-  FakeEditorEngine get engine => harness.engine;
+  FakeRenderEngine get engine => harness.engine;
 
   /// The container of the pumped app.
   ProviderContainer get container => harness.containerOf(tester);
@@ -269,7 +269,7 @@ class SubtitleIoRig {
     final ticker = RigTicker();
     final fs = MemoryStoreFs();
     final handoff = RecordingHandoff(fs);
-    final engine = FakeEditorEngine(validatePlans: false);
+    final engine = FakeRenderEngine(validatePlans: false);
     final env = memEnvironment(fs, picker: engine.picker, files: handoff);
     final harness = EditorTestHarness(
       engine: engine,

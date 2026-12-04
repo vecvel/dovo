@@ -2,7 +2,7 @@
 //
 // Reusable engine contract kit (ARCH §12.2 normative semantics, §12.3, §12.4). Framework-free:
 // returns the list of violations so `flutter_test`, `integration_test` (ENG-09 example host) and
-// QA suites can all run it against any [EditorEngine] (the fake, a mocked-channel MobileRenderEngine
+// QA suites can all run it against any [RenderEngine] (the fake, a mocked-channel MobileRenderEngine
 // or the real plugin on a simulator / emulator).
 //
 // The kit checks, in this order: capabilities caching; plan and patch revision semantics;
@@ -147,7 +147,7 @@ final class FontPickContractProbe {
 /// * [integration]: when set, also checks the INT-07 additions it names.
 /// * [fontPick]: when set, also checks the AIS-24 font pick kind.
 Future<List<String>> checkEngineContract(
-  EditorEngine engine, {
+  RenderEngine engine, {
   Duration settle = Duration.zero,
   String? exportOutputPath,
   bool checkExportRecords = true,
@@ -184,11 +184,11 @@ Future<List<String>> checkEngineContract(
   return v;
 }
 
-/// The AIS-24 font case of [checkEngineContract] on its own (it only uses [EditorEngine.picker]);
+/// The AIS-24 font case of [checkEngineContract] on its own (it only uses [RenderEngine.picker]);
 /// returns violations (empty = pass).
 ///
 /// See ARCH §12.4, AI_STUDIO_PLAN D-61.
-Future<List<String>> checkFontPickContract(EditorEngine engine, FontPickContractProbe probe) async {
+Future<List<String>> checkFontPickContract(RenderEngine engine, FontPickContractProbe probe) async {
   final v = <String>[];
   // Font picks come from Files only: a Photos request is a caller bug, refused before a picker shows.
   try {
@@ -234,7 +234,7 @@ Future<List<String>> checkFontPickContract(EditorEngine engine, FontPickContract
   return v;
 }
 
-Future<void> _checkMaterialize(EditorEngine engine, List<String> v, IntegrationContractProbe probe) async {
+Future<void> _checkMaterialize(RenderEngine engine, List<String> v, IntegrationContractProbe probe) async {
   final work = probe.workDirectory;
   if (work == null) return;
   final dir = work.endsWith('/') ? work.substring(0, work.length - 1) : work;
@@ -262,7 +262,7 @@ Future<void> _checkMaterialize(EditorEngine engine, List<String> v, IntegrationC
   }
 }
 
-Future<void> _checkRecordingState(EditorEngine engine, List<String> v, IntegrationContractProbe probe, Duration settle) async {
+Future<void> _checkRecordingState(RenderEngine engine, List<String> v, IntegrationContractProbe probe, Duration settle) async {
   final out = probe.recordingOutputPath;
   final recorder = engine.voiceRecorder;
   if (out == null || recorder == null) return;
@@ -291,7 +291,7 @@ Future<void> _checkRecordingState(EditorEngine engine, List<String> v, Integrati
   }
 }
 
-Future<void> _checkRenderJobs(EditorEngine engine, List<String> v, RenderPreviewContractProbe probe, Duration settle) async {
+Future<void> _checkRenderJobs(RenderEngine engine, List<String> v, RenderPreviewContractProbe probe, Duration settle) async {
   final dir = probe.rendersDirectory.endsWith('/') ? probe.rendersDirectory.substring(0, probe.rendersDirectory.length - 1) : probe.rendersDirectory;
 
   // A render writes its output.
@@ -333,7 +333,7 @@ Future<void> _checkRenderJobs(EditorEngine engine, List<String> v, RenderPreview
   );
 }
 
-Future<void> _checkRenderedRanges(EditorEngine engine, List<String> v, RenderPreviewContractProbe probe, Duration settle) async {
+Future<void> _checkRenderedRanges(RenderEngine engine, List<String> v, RenderPreviewContractProbe probe, Duration settle) async {
   const grid = contractKitGrid;
   final session = await engine.openPreview(const PreviewConfig(canvasWidth: 64, canvasHeight: 36, fps: 30));
   try {
@@ -376,7 +376,7 @@ Future<void> _checkRenderedRanges(EditorEngine engine, List<String> v, RenderPre
   }
 }
 
-Future<void> _checkPowerState(EditorEngine engine, List<String> v) async {
+Future<void> _checkPowerState(RenderEngine engine, List<String> v) async {
   try {
     final PowerState state = await engine.background.powerState();
     if (state != await engine.background.powerState()) v.add('powerState() must be stable while nothing changes');
@@ -403,7 +403,7 @@ Future<void> _expectFailure(List<String> v, String what, EngineErrorCode code, F
   }
 }
 
-Future<void> _checkPreview(EditorEngine engine, List<String> v, Duration settle) async {
+Future<void> _checkPreview(RenderEngine engine, List<String> v, Duration settle) async {
   const grid = contractKitGrid;
   final session = await engine.openPreview(const PreviewConfig(canvasWidth: 64, canvasHeight: 36, fps: 30));
   final clock = <PreviewClock>[];
@@ -536,7 +536,7 @@ Future<void> _checkPreview(EditorEngine engine, List<String> v, Duration settle)
   }
 }
 
-Future<void> _checkJobs(EditorEngine engine, List<String> v) async {
+Future<void> _checkJobs(RenderEngine engine, List<String> v) async {
   const media = ResolvedMedia(uri: 'file:///kit.mp4', fingerprint: 'kit');
   final job = engine.jobs.freezeFrame(media, 0, outputPath: '/kit.png');
   if (job.id.isEmpty) {
@@ -557,7 +557,7 @@ Future<void> _checkJobs(EditorEngine engine, List<String> v) async {
   }
 }
 
-Future<void> _checkExport(EditorEngine engine, List<String> v, String? outputPath, bool checkRecords) async {
+Future<void> _checkExport(RenderEngine engine, List<String> v, String? outputPath, bool checkRecords) async {
   final exporter = engine.exporter;
   if (outputPath != null) {
     final settings = const EncodeSettings(width: 64, height: 36, fps: 30, videoBitrate: 1000000);

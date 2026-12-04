@@ -9,9 +9,9 @@ import 'export.dart';
 
 /// Directories the engine may write to (Dart-supplied, ARCH §20.1).
 @immutable
-final class EditorEngineConfig {
+final class RenderEngineConfig {
   /// Creates a config.
-  const EditorEngineConfig({
+  const RenderEngineConfig({
     required this.cacheRoot,
     required this.supportRoot,
     this.exportNotificationTexts = const ExportNotificationTexts(),
@@ -28,7 +28,7 @@ final class EditorEngineConfig {
 
   @override
   bool operator ==(Object other) =>
-      other is EditorEngineConfig &&
+      other is RenderEngineConfig &&
       other.cacheRoot == cacheRoot &&
       other.supportRoot == supportRoot &&
       other.exportNotificationTexts == exportNotificationTexts;

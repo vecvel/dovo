@@ -15,11 +15,11 @@ import 'package:dovo_render/dovo_render.dart';
 import 'support/native_export.dart';
 
 /// The fake engine with the mobile export service.
-final class _Eng04Engine implements EditorEngine {
+final class _Eng04Engine implements RenderEngine {
   _Eng04Engine(this.mobile, this.fake);
 
   final MobileRenderEngine mobile;
-  final FakeEditorEngine fake;
+  final FakeRenderEngine fake;
 
   @override
   Future<EditorCapabilities> capabilities() => fake.capabilities();
@@ -80,7 +80,7 @@ void main() {
       );
     final mobile = MobileRenderEngine(config: servicesConfig, limits: noRateLimits);
     final violations = await checkEngineContract(
-      _Eng04Engine(mobile, FakeEditorEngine()),
+      _Eng04Engine(mobile, FakeRenderEngine()),
       exportOutputPath: '/c/dovo/editor/work/export-kit.mp4',
     );
     expect(violations, isEmpty);
@@ -102,7 +102,7 @@ void main() {
     native.records['exp-int'] = ExportJobRecordMsg(jobId: 'exp-int', state: ExportJobStateKindMsg.interrupted, savedToGallery: false);
     final mobile = MobileRenderEngine(config: servicesConfig, limits: noRateLimits);
     final violations = await checkEngineContract(
-      _Eng04Engine(mobile, FakeEditorEngine()),
+      _Eng04Engine(mobile, FakeRenderEngine()),
       exportOutputPath: '/c/dovo/editor/work/export-kit.mp4',
     );
     expect(violations, isEmpty);

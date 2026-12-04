@@ -16,7 +16,7 @@ import 'package:dovo_video/editor.dart';
 import 'package:dovo_render/bridge.dart';
 import 'package:dovo_features/dovo_features.dart';
 import 'package:dovo_render/dovo_render.dart'
-    show EditorEngine, EngineSignal, MemoryWarningSignal, ThermalSignal;
+    show RenderEngine, EngineSignal, MemoryWarningSignal, ThermalSignal;
 import 'package:dovo_platform/dovo_platform.dart';
 import 'package:dovo_ai/transcription.dart'
     show
@@ -117,9 +117,9 @@ Future<List<Override>> _editorOverrides() async {
   if (EditorAvailability.platform is! EditorSupported) return EditorBootstrap.unavailable();
   try {
     final roots = await EditorBootstrap.defaultRoots();
-    final editorEngine = MobileRenderEngine(config: EditorBootstrap.engineConfigOf(roots));
-    final runtime = await EditorBootstrap.createRuntime(engine: editorEngine, roots: roots, prefs: await EditorPrefs.load());
-    final captions = EditorAppWiring.autoCaptionsEnabled ? createAutoCaptions(engine: editorEngine, supportDirectory: roots.support) : null;
+    final renderEngine = MobileRenderEngine(config: EditorBootstrap.engineConfigOf(roots));
+    final runtime = await EditorBootstrap.createRuntime(engine: renderEngine, roots: roots, prefs: await EditorPrefs.load());
+    final captions = EditorAppWiring.autoCaptionsEnabled ? createAutoCaptions(engine: renderEngine, supportDirectory: roots.support) : null;
     if (captions != null) unawaited(captions.service.initialize());
     return editorAppOverrides(runtime, transcription: captions?.service);
   } catch (e) {
@@ -155,7 +155,7 @@ List<Override> editorAppOverrides(
 /// dovo_ai device channel and the engine's memory and thermal signals. [channel],
 /// [storePlatform], [createService] and [downloaderConfig] are test seams.
 AutoCaptionsRuntime createAutoCaptions({
-  required EditorEngine engine,
+  required RenderEngine engine,
   required String supportDirectory,
   WhisperDeviceChannel? channel,
   ModelStorePlatform? storePlatform,
@@ -200,7 +200,7 @@ final class EngineSignalDeviceResources implements DeviceResources {
   /// The plugin's device facts and events.
   final DeviceResources device;
 
-  /// `EditorEngine.signals`.
+  /// `RenderEngine.signals`.
   final Stream<EngineSignal> signals;
 
   Stream<WhisperDeviceEvent>? _events;

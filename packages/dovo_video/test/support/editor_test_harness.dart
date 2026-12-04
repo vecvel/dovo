@@ -1,6 +1,6 @@
 // OWNER: UX-01
 //
-// EditorTestHarness: a ProviderScope whose root providers (ARCH §17.3) are fakes: FakeEditorEngine
+// EditorTestHarness: a ProviderScope whose root providers (ARCH §17.3) are fakes: FakeRenderEngine
 // (engine API), FakeProjectRepository, FakeMediaPoolService, FakeTranscriptionService and in-memory
 // EditorPrefs. Widget tests of every editor ticket build on it:
 //
@@ -45,13 +45,13 @@ List<Override> mergeEditorOverrides(Iterable<Override> overrides) {
 class EditorTestHarness {
   /// Creates the harness; pass a fake to script it, or use the defaults.
   EditorTestHarness({
-    FakeEditorEngine? engine,
+    FakeRenderEngine? engine,
     FakeProjectRepository? repository,
     FakeMediaPoolService? mediaPool,
     FakeTranscriptionService? transcription,
     EditorPrefs? prefs,
     List<Override> overrides = const [],
-  })  : engine = engine ?? FakeEditorEngine(),
+  })  : engine = engine ?? FakeRenderEngine(),
         repository = repository ?? FakeProjectRepository(),
         mediaPool = mediaPool ?? FakeMediaPoolService(),
         transcription = transcription ?? FakeTranscriptionService(),
@@ -59,7 +59,7 @@ class EditorTestHarness {
         extraOverrides = List.unmodifiable(overrides);
 
   /// The engine.
-  final FakeEditorEngine engine;
+  final FakeRenderEngine engine;
 
   /// The project store.
   final FakeProjectRepository repository;
@@ -84,7 +84,7 @@ class EditorTestHarness {
 
   /// The root overrides (ARCH §17.3) followed by [extraOverrides].
   List<Override> get overrides => mergeEditorOverrides([
-        editorEngineProvider.overrideWithValue(engine),
+        renderEngineProvider.overrideWithValue(engine),
         projectRepositoryProvider.overrideWithValue(repository),
         mediaPoolServiceProvider.overrideWithValue(mediaPool),
         transcriptionServiceProvider.overrideWithValue(transcription),

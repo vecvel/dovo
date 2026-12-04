@@ -93,7 +93,7 @@ void main() {
   MediaAvailabilityReport? report;
 
   setUp(() {
-    access = FakeEditorEngine().access;
+    access = FakeRenderEngine().access;
     existing = {};
     report = null;
   });

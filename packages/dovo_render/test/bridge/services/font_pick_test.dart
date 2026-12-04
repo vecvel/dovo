@@ -16,7 +16,7 @@ import 'package:dovo_render/testing.dart';
 import 'support/services_harness.dart';
 
 /// An engine whose picker is [picker]; the font case uses nothing else.
-final class _PickerOnlyEngine implements EditorEngine {
+final class _PickerOnlyEngine implements RenderEngine {
   _PickerOnlyEngine(this.picker);
 
   @override
@@ -114,7 +114,7 @@ void main() {
       await checkFontPickContract(mobile, FontPickContractProbe(arrangeNextPick: (items) => next = items, workDirectory: '/c/dovo/editor/work')),
       isEmpty,
     );
-    final fake = FakeEditorEngine();
+    final fake = FakeRenderEngine();
     expect(await checkFontPickContract(fake, FontPickContractProbe(arrangeNextPick: (items) => fake.picker.nextPicks = items)), isEmpty);
   });
 }

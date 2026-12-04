@@ -778,7 +778,7 @@ final class ProjectSummary { /* ux.md §2.2 fields */ ProjectId id; String name;
 
 ### 10.1 Import policy (originals are never touched)
 
-| Source (from `EditorEngine.pickMedia` / player) | What the engine hands over | Stored as | Ownership |
+| Source (from `RenderEngine.pickMedia` / player) | What the engine hands over | Stored as | Ownership |
 |---|---|---|---|
 | iOS Photos (`PHPickerViewController`) | Temp file from `loadFileRepresentation`, deleted when the callback returns | Engine moves or copies it into `media/…` **inside the callback** (APFS clone when possible [VERIFY]) | managedCopy |
 | iOS Files (document picker, open in place, `asCopy: false`) | Security-scoped URL | `BookmarkLocator` (bookmark created while access is active; no copy) | external |
@@ -1080,7 +1080,7 @@ PlanTransient transientFor(EditProject working, ItemId item);  // compiled layer
   * It must be diffed, golden-tested, dumped into bug reports and produced in isolates.
   * JSON gives one human-readable contract that Swift `Codable` and Kotlin `kotlinx.serialization` (or `org.json`) decode directly.
 * **Cost.** A full 2,000-item plan is about 0.8 MB. Encoding takes about 20 ms in an isolate, and native decoding about 10–30 ms [estimate]. Full plans are sent only at open, after canvas or frame-rate changes, and on `planRejected`. Patches are a few KB.
-* **Versioning.** Every plan and patch carries `"v"`. `EditorEngine.capabilities()` reports `planVersions: [1]`. The compiler emits the highest common version. Additive fields need no version bump, because decoders ignore unknown keys. A meaning change bumps `v`, and the compiler keeps the previous emitter for one release.
+* **Versioning.** Every plan and patch carries `"v"`. `RenderEngine.capabilities()` reports `planVersions: [1]`. The compiler emits the highest common version. Additive fields need no version bump, because decoders ignore unknown keys. A meaning change bumps `v`, and the compiler keeps the previous emitter for one release.
 
 ### 12.9 Contract tests (cross-language)
 
@@ -1177,7 +1177,7 @@ The design target matches ux.md §17.6: 2,000 items, 32 lanes, 3 h, 300 media fi
 | Formats | SRT/VTT corpus incl. BOMs, UTF-16, CJK, RTL, malformed; `.cube` corpus (Resolve, Adobe, 1D, domain ranges, 65³) | `test/formats/` |
 | RenderPlan | Compile goldens; JSON Schema validation; lowering tables (§12.4) per transition kind; sprite placement | `test/plan/`, `fixtures/render_plans/` |
 | Cross-language contract | Swift and Kotlin decode/re-encode every plan fixture; golden frames | Engine tickets (§12.9) |
-| Widget | None in this package. UX widget tests use the real `EditSession` with `FakeEditorEngine` (ux.md §21.2) | ux.md |
+| Widget | None in this package. UX widget tests use the real `EditSession` with `FakeRenderEngine` (ux.md §21.2) | ux.md |
 | On-device | `integration_test/editor_store_test.dart` (in dovo_editor): crash-recovery (abandon session → reopen → recoverable); large-project save/open timing; bookmark (iOS) and persisted-grant (Android) survival across app restart via native instrumentation | DOM-34, jointly with the engine areas |
 | Performance | `benchmark/*` thresholds (§14) | CI `editor-core.yml` |
 

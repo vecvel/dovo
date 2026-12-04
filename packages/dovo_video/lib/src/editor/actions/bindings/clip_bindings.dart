@@ -166,7 +166,7 @@ Future<void> _replace(EditorActionContext ctx) async {
   final context = ctx.context;
   final kinds = replacePickKinds(track.kind);
   try {
-    final picked = await ctx.read(editorEngineProvider).picker.pick(MediaPickRequest(
+    final picked = await ctx.read(renderEngineProvider).picker.pick(MediaPickRequest(
           source: track.kind == TrackKind.audio ? MediaPickSource.files : MediaPickSource.photos,
           kinds: kinds,
           multiple: false,

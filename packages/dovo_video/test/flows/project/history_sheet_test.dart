@@ -2,7 +2,7 @@
 //
 // The History sheet (ux.md §14.2): the last 50 labels newest first with the current position
 // marked; a tap jumps N steps as ONE controller call that patches the plan once (a counting
-// PlanSync over FakeEditorEngine); undone entries redo; the `history` action; surface matrix.
+// PlanSync over FakeRenderEngine); undone entries redo; the `history` action; surface matrix.
 
 import 'package:flutter/widgets.dart' hide AspectRatio;
 import 'package:flutter_test/flutter_test.dart';

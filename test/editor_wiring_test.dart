@@ -67,7 +67,7 @@ Future<WiredApp> pumpWiredApp(
   bool flag = true,
   bool captions = true,
   TranscriptionService? transcription,
-  FakeEditorEngine? engine,
+  FakeRenderEngine? engine,
   Size size = const Size(390, 844),
 }) async {
   debugDefaultTargetPlatformOverride = platform;
@@ -75,7 +75,7 @@ Future<WiredApp> pumpWiredApp(
   EditorFlags.debugAutoCaptionsOverride = captions;
   useSurface(tester, TestSurface(size, 1.0));
   final env = await LibraryTestEnv.create();
-  final fake = engine ?? FakeEditorEngine(validatePlans: false);
+  final fake = engine ?? FakeRenderEngine(validatePlans: false);
   final fs = MemoryStoreFs();
   final service = transcription ?? FakeTranscriptionService();
   EditorRuntime? runtime;
@@ -122,7 +122,7 @@ class WiredApp {
   final WidgetTester tester;
   final LibraryTestEnv env;
   final ProviderContainer container;
-  final FakeEditorEngine engine;
+  final FakeRenderEngine engine;
   final MemoryStoreFs fs;
   final EditorRuntime? runtime;
 
@@ -155,8 +155,8 @@ class WiredApp {
   }
 }
 
-/// The FakeEditorEngine the app tests use: the played video probes as 60 s with audio.
-FakeEditorEngine wiredEngine() => FakeEditorEngine(validatePlans: false, probes: {
+/// The FakeRenderEngine the app tests use: the played video probes as 60 s with audio.
+FakeRenderEngine wiredEngine() => FakeRenderEngine(validatePlans: false, probes: {
       _videoPath: _probe,
       'file://$_videoPath': _probe,
     });
@@ -170,7 +170,7 @@ final class _ThrowingJobs implements MediaJobs {
   dynamic noSuchMethod(Invocation invocation) => throw const EngineError(EngineErrorCode.busy);
 }
 
-final class _EngineWithJobs implements EditorEngine {
+final class _EngineWithJobs implements RenderEngine {
   _EngineWithJobs(this.jobs);
 
   @override
@@ -188,7 +188,7 @@ final class _ThrowingGuard implements BackgroundWorkGuard {
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError(invocation.memberName.toString());
 }
 
-final class _EngineWithGuard implements EditorEngine {
+final class _EngineWithGuard implements RenderEngine {
   _EngineWithGuard(this.background);
 
   @override
@@ -234,7 +234,7 @@ void main() {
   // ---------------------------------------------------------------------------------------------
   group('EngineSpeechAudioExtractor (D-28)', () {
     test('maps the request to engine.jobs.extractSpeechAudio and the result back', () async {
-      final engine = FakeEditorEngine();
+      final engine = FakeRenderEngine();
       final extraction = EngineSpeechAudioExtractor(engine).extract(const SpeechAudioRequest(
         media: _media,
         range: TimeRange(2 * _s, 5 * _s),
@@ -263,7 +263,7 @@ void main() {
     });
 
     test('cancel cancels the engine job; the result is a typed cancellation', () async {
-      final engine = FakeEditorEngine();
+      final engine = FakeRenderEngine();
       final extraction = EngineSpeechAudioExtractor(engine)
           .extract(const SpeechAudioRequest(media: _media, range: TimeRange(0, _s), outputPath: '/o.wav'));
       final job = engine.jobs.created.single;
@@ -290,7 +290,7 @@ void main() {
         EngineCancelled(): SpeechAudioFailureKind.cancelled,
       };
       for (final entry in cases.entries) {
-        final engine = FakeEditorEngine();
+        final engine = FakeRenderEngine();
         final extraction = EngineSpeechAudioExtractor(engine)
             .extract(const SpeechAudioRequest(media: _media, range: TimeRange(0, _s), outputPath: '/o.wav'));
         engine.jobs.created.single.fail(entry.key);
@@ -314,7 +314,7 @@ void main() {
   // ---------------------------------------------------------------------------------------------
   group('EngineBackgroundLeaseProvider (D-28)', () {
     test('acquires an engine lease and releases it once', () async {
-      final engine = FakeEditorEngine();
+      final engine = FakeRenderEngine();
       final guard = engine.background;
       final lease = await EngineBackgroundLeaseProvider(engine).acquire(title: 'Creating captions', progress: const Stream.empty());
       expect(lease, isNotNull);
@@ -356,7 +356,7 @@ void main() {
 
     test('EngineSignalDeviceResources merges engine memory and thermal signals into the device events', () async {
       final device = _Device();
-      final engine = FakeEditorEngine();
+      final engine = FakeRenderEngine();
       final merged = EngineSignalDeviceResources(device, engine.signals);
       final events = <WhisperDeviceEvent>[];
       final sub = merged.events.listen(events.add);
@@ -374,7 +374,7 @@ void main() {
     });
 
     test('the real service built by createAutoCaptions offers tiers from the device profile', () async {
-      final engine = FakeEditorEngine();
+      final engine = FakeRenderEngine();
       final device = _Device();
       final captions = createAutoCaptions(
         engine: engine,

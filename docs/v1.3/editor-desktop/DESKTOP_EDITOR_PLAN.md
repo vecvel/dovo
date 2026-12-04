@@ -93,7 +93,7 @@ The Dart side does not change: the core, RenderPlan, commands, history, autosave
 ```
 packages/dovo_render/                   (existing plugin; gains three platforms)
   lib/                                      Dart: MobileRenderEngine (iOS, Android, macOS)
-    src/desktop/rust_editor_engine.dart     NEW: RustEditorEngine (Windows, Linux) over flutter_rust_bridge
+    src/desktop/rust_render_engine.dart     NEW: RustRenderEngine (Windows, Linux) over flutter_rust_bridge
   darwin/Classes/                           MOVED from ios/Classes (shared iOS + macOS Swift)
   android/                                  unchanged
   windows/                                  NEW: C++ plugin shim (texture registrar, window events)
@@ -105,7 +105,7 @@ packages/dovo_render/                   (existing plugin; gains three platforms)
 packages/dovo_whisper/                  gains macos/, windows/, linux/ builds (DSK-23)
 ```
 
-The pubspec declares `macos: {pluginClass, sharedDarwinSource: true}`, `windows: {pluginClass}` and `linux: {pluginClass}`. The app's engine override (ARCH §25.4) picks `MobileRenderEngine` on iOS, Android and macOS and `RustEditorEngine` on Windows and Linux.
+The pubspec declares `macos: {pluginClass, sharedDarwinSource: true}`, `windows: {pluginClass}` and `linux: {pluginClass}`. The app's engine override (ARCH §25.4) picks `MobileRenderEngine` on iOS, Android and macOS and `RustRenderEngine` on Windows and Linux.
 
 ### 3.2 macOS engine
 
@@ -119,7 +119,7 @@ The pubspec declares `macos: {pluginClass, sharedDarwinSource: true}`, `windows:
 
 ```mermaid
 graph TD
-  D[Dart RustEditorEngine] -->|flutter_rust_bridge, crash fence| API[dv_engine API]
+  D[Dart RustRenderEngine] -->|flutter_rust_bridge, crash fence| API[dv_engine API]
   API --> PLAN[Plan decoder + ParamSnapshot]
   API --> JOBS[Job registry]
   PLAN --> COMP[wgpu compositor: WGSL effect chain]
@@ -168,7 +168,7 @@ graph TD
 
 | Phone ticket(s) | Feature | macOS | Windows / Linux |
 |---|---|---|---|
-| ENG-01…04, ENG-07/08 | Engine glue (Pigeon, preview, jobs, export, platform services) | DSK-06 (shared Swift; Pigeon macOS target) | DSK-10 (Rust API), DSK-26 (Dart `RustEditorEngine`) |
+| ENG-01…04, ENG-07/08 | Engine glue (Pigeon, preview, jobs, export, platform services) | DSK-06 (shared Swift; Pigeon macOS target) | DSK-10 (Rust API), DSK-26 (Dart `RustRenderEngine`) |
 | ENG-05, ENG-09 | Fixtures, example host, native test harness, CI | DSK-01 | DSK-01 |
 | ENG-06, INT-06 | Contract freezes and amendments | DSK-05 | DSK-05 |
 | IOS-01 / AND-01 | Engine spikes | DSK-04 | DSK-02 (Windows), DSK-03 (Linux) |
@@ -255,7 +255,7 @@ Values are starting points; DSK-02/03/04 measure and DSK-05 records them, as ENG
 2. **Untrusted media:** the platform probe runs with timeouts; FFmpeg only in the helper (D-80); the probe and helper are fuzzed in CI with a corrupted-file corpus (truncated, wrong sizes, absurd dimensions, random bytes) on every pull request touching them, and nightly at longer duration.
 3. **Unsafe Rust:** allowed only in the platform layers (Media Foundation, GStreamer, texture shim, shared memory), each block documented with its safety contract; `cargo clippy -D warnings`, `cargo deny` (licences and advisories), `cargo audit` in CI; Miri on the pure-Rust modules.
 4. **Projects are never at risk:** autosave, journal and crash recovery (CORE-25/26) already protect the project; the engine never writes to project files.
-5. **Contract and parity:** API-01's contract kit runs against `RustEditorEngine` and the macOS engine; DSK-36 renders the shared parity projects on all five platforms.
+5. **Contract and parity:** API-01's contract kit runs against `RustRenderEngine` and the macOS engine; DSK-36 renders the shared parity projects on all five platforms.
 6. **CI:** macOS self-hosted runner (as v1); Windows and Linux GitHub-hosted runners for build, unit tests, headless `wgpu` rendering (WARP on Windows, lavapipe on Linux) and the fuzzers; GPU playback and hardware encode on the Windows laptop and, for Linux, real hardware before the tier can be raised (D-83).
 7. **Soak and leaks:** 2-hour playback/scrub soak and 20 back-to-back exports without memory growth > 5% (DSK-37).
 
@@ -305,7 +305,7 @@ Same process as v1 (BP §0–§2): each ticket owns its files, ships tests, and 
 | 23 | **DSK-23** | WIN | whisper desktop builds: Metal (macOS), Vulkan + CPU (Windows/Linux), runtime selection, packaging | DSK-01 |
 | 24 | **DSK-24** | WIN | Face tracking (ONNX Runtime) and beauty shaders in WGSL | DSK-12 |
 | 25 | **DSK-25** | WIN | Photo mode engine on Windows/Linux: still decode, RGBA16F pipeline, tone/HSL/curves/masks/keystone, still export | DSK-12 |
-| 26 | **DSK-26** | DART | Dart `RustEditorEngine` and event bridge; contract kit green on Windows and Linux | DSK-18, DSK-19 |
+| 26 | **DSK-26** | DART | Dart `RustRenderEngine` and event bridge; contract kit green on Windows and Linux | DSK-18, DSK-19 |
 | 27 | **DSK-27** | DART | [INTEGRATION] App wiring: desktop availability behind the flag, engine override, routes, Home and player entry points, settings, Diagnostics | DSK-26, DSK-07, DSK-21 |
 | 28 | **DSK-28** | DART | Three-pane workspace and splitters | DSK-27 |
 | 29 | **DSK-29** | DART | Desktop timeline interactions (wheel, resize, context menus, hover) | DSK-28 |
@@ -405,7 +405,7 @@ Each spec lists **Owns**, **Spec** and **Acceptance**. Paths are relative to the
 #### DSK-16 · Media services II
 - **Owns:** `ENG/rust/dv_engine/src/services/{jobs,proxies,freeze,reverse}/`.
 - **Spec:** job registry with priorities and cancellation; 540p proxies; freeze-frame stills; reverse renditions, as IOS-05/06/07 and AND-05/06/07.
-- **Acceptance:** the phone tickets' acceptance lists pass through `RustEditorEngine`.
+- **Acceptance:** the phone tickets' acceptance lists pass through `RustRenderEngine`.
 
 #### DSK-17 · Audio engine
 - **Owns:** `ENG/rust/dv_engine/src/audio/`.
@@ -415,7 +415,7 @@ Each spec lists **Owns**, **Spec** and **Acceptance**. Paths are relative to the
 #### DSK-18 · Preview session
 - **Owns:** `ENG/rust/dv_engine/src/preview/`, `ENG/windows/texture_sink.*`, `ENG/linux/texture_sink.*`.
 - **Spec:** texture sink per DSK-05; clock; scrub with one seek in flight; exact seek acked with the displayed frame; patches and transients; `setRate` (J-K-L; reverse from cached frames); window minimise/occlusion pauses rendering; render-preview swap-in at exact boundaries; scopes hook (DSK-33).
-- **Acceptance:** ENG-02's preview acceptance list through `RustEditorEngine`; 4K preview at 30 fps with ≤ 2% drops on the Windows laptop (mid tier); no frame shown late or wrong under load.
+- **Acceptance:** ENG-02's preview acceptance list through `RustRenderEngine`; 4K preview at 30 fps with ≤ 2% drops on the Windows laptop (mid tier); no frame shown late or wrong under load.
 
 #### DSK-19 · Export
 - **Owns:** `ENG/rust/dv_engine/src/export/`.
@@ -452,9 +452,9 @@ Each spec lists **Owns**, **Spec** and **Acceptance**. Paths are relative to the
 - **Spec:** still decode (WIC on Windows; GStreamer/`image`, libheif, LibRaw on Linux), RGBA16F pipeline, VED tone/HSL/curves/masks/keystone shaders, tiled viewport rendering, still export JPEG/PNG/WebP (+HEIC where possible).
 - **Acceptance:** VED's photo goldens match; 48 MP image edits stay within the tier's memory budget.
 
-#### DSK-26 · Dart `RustEditorEngine`
+#### DSK-26 · Dart `RustRenderEngine`
 - **Owns:** `ENG/lib/src/desktop/`.
-- **Spec:** implements `EditorEngine` over FRB; event streams; error mapping; plan transport (API-02).
+- **Spec:** implements `RenderEngine` over FRB; event streams; error mapping; plan transport (API-02).
 - **Acceptance:** API-01 contract kit green on Windows and Linux.
 
 #### DSK-27 · [INTEGRATION] App wiring

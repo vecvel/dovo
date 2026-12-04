@@ -20,7 +20,7 @@ import 'package:dovo_render/testing.dart';
 import '../glue/support/mock_engine_host.dart';
 import 'support/native_preview_double.dart';
 
-const _config = EditorEngineConfig(cacheRoot: '/c/dovo/editor', supportRoot: '/s/dovo/editor');
+const _config = RenderEngineConfig(cacheRoot: '/c/dovo/editor', supportRoot: '/s/dovo/editor');
 const _preview = PreviewConfig(canvasWidth: 64, canvasHeight: 36, fps: 30);
 const _api = 'PreviewHostApi';
 const _sid = 'p1';

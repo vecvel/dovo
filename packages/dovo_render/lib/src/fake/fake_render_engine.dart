@@ -1,7 +1,7 @@
 // OWNER: API-01
 //
 // Deterministic in-memory engine for widget and unit tests (BUILD_PLAN API-01). No timers run
-// unless a test drives them; every call is logged in [FakeEditorEngine.calls].
+// unless a test drives them; every call is logged in [FakeRenderEngine.calls].
 //
 // D-45 render-preview additions (INT-06): `FakeMediaJobs.renderPreview` renders instantly (next
 // microtask) to a stub file recorded in `FakeMediaJobs.files` and honours cancel (the stub is
@@ -48,7 +48,7 @@ const EditorCapabilities fakeDefaultCapabilities = EditorCapabilities(
   externalDrop: true,
 );
 
-/// Call log and failure injection shared by a [FakeEditorEngine] and every service it owns.
+/// Call log and failure injection shared by a [FakeRenderEngine] and every service it owns.
 ///
 /// Every engine, preview, job, export, recorder, picker and handoff method records its name
 /// (`'capabilities'`, `'preview.seek'`, `'exporter.start'`, …) in [calls]; a failure registered in
@@ -76,13 +76,13 @@ final class FakeCallLog {
   }
 }
 
-/// A deterministic fake [EditorEngine] (ARCH §12; BUILD_PLAN API-01).
+/// A deterministic fake [RenderEngine] (ARCH §12; BUILD_PLAN API-01).
 ///
 /// Time never advances by itself: the preview clock moves only when a test calls
 /// [FakePreviewSession.advanceFrames]; jobs and exports progress only when a test drives them.
-final class FakeEditorEngine implements EditorEngine {
+final class FakeRenderEngine implements RenderEngine {
   /// Creates the fake.
-  FakeEditorEngine({
+  FakeRenderEngine({
     this.caps = fakeDefaultCapabilities,
     Map<String, MediaProbe>? probes,
     Map<String, EditCompatibility>? compatibilityByPath,
@@ -261,7 +261,7 @@ final class FakePreviewSession implements PreviewSession {
   late bool useProxies = config.useProxies;
 
   /// Whether the session's audio is muted because a voice recording captures (INT-07; set by
-  /// [FakeEditorEngine]).
+  /// [FakeRenderEngine]).
   bool audioMuted = false;
 
   /// Whether playing.

@@ -114,7 +114,7 @@ lib/ (app root: providers overrides, routes)
      │   ├─ <editor domain pkg> (Domain area)         TimeUs, TimeRange, FrameRate, MediaClip, SubtitleCue, EditCommand
      │   ├─ dovo_data                                NetworkCancelToken, AppStorage dirs
      │   └─ crypto, path, characters, meta, collection
-     └─ <editor engine pkg> (iOS/Android engine areas)  implements SpeechAudioExtractor (§7) via EditorEngine.jobs
+     └─ <editor engine pkg> (iOS/Android engine areas)  implements SpeechAudioExtractor (§7) via RenderEngine.jobs
 ```
 
 Rules:
@@ -133,7 +133,7 @@ AutoCaptionsSheet ──► AutoCaptionsController (dovo_editor, UI isolate, Sta
    ┌──────────────┬───────────────┬──────────────────┬────────────────┬───────────────┬───────────────┐
    ▼              ▼               ▼                  ▼                ▼               ▼
 SpeechModelStore  TranscriptionPlanner  SpeechAudioExtractor  WhisperRuntime   TranscriptCache   CaptionSegmenter
-(HttpClient,      (TimelineView →       (port → EditorEngine  (FFI, polls     (JSON files,     (Isolate.run when
+(HttpClient,      (TimelineView →       (port → RenderEngine  (FFI, polls     (JSON files,     (Isolate.run when
  Isolate.run       units; pure)          native decoder)       native jobs)    checkpoints)     > 4k words)
  SHA-256)                                    │                     │
                                      AVAssetReader /         native worker thread ─► whisper_full_with_state
@@ -809,7 +809,7 @@ enum SpeechAudioFailureKind { mediaOffline, permissionDenied, noAudioTrack, unsu
   diskFull, cancelled }
 ```
 
-**Proposed engine binding** [ASSUMPTION; the engine docs decide]: add `extractSpeechAudio(SpeechAudioRequest) → MediaJob<ExtractedSpeechAudio>` to `EditorEngine.jobs` (`ux.md` §2.3 `MediaJobs`), next to proxies, reverse and freeze frame. Channel errors map to `SpeechAudioFailureKind`, never a raw `PlatformException`.
+**Proposed engine binding** [ASSUMPTION; the engine docs decide]: add `extractSpeechAudio(SpeechAudioRequest) → MediaJob<ExtractedSpeechAudio>` to `RenderEngine.jobs` (`ux.md` §2.3 `MediaJobs`), next to proxies, reverse and freeze frame. Channel errors map to `SpeechAudioFailureKind`, never a raw `PlatformException`.
 
 **Source choice:** always the **original** media. If the original is offline but a proxy exists, use the proxy's audio (proxies keep audio and timing [ASSUMPTION, Persistence/engine]) and note "using preview copy" in diagnostics.
 
@@ -1471,7 +1471,7 @@ All failures are typed. Raw `PlatformException`s and `WhisperException`s are map
 | Project schema bump (additive fields) | Persistence | Persistence owns | Migration defaults | §10.2 |
 | `MediaRef` resolution (paths, `content://`, security-scoped bookmarks), availability, `mediaFingerprint` | Persistence / media pool | AI consumes | Stable fingerprint string per media | §8.2 |
 | Backup rules XML (Android), app-support dir policy | Persistence | Co-owned | Exclusion lines for `dovo/speech/{models,jobs,work}` | §5.4 |
-| `SpeechAudioExtractor` (`EditorEngine.jobs.extractSpeechAudio`) | iOS and Android engines | AI defines, engines implement | 16 kHz mono s16 WAV, sample-accurate range, progress, cancel, typed errors | §7 |
+| `SpeechAudioExtractor` (`RenderEngine.jobs.extractSpeechAudio`) | iOS and Android engines | AI defines, engines implement | 16 kHz mono s16 WAV, sample-accurate range, progress, cancel, typed errors | §7 |
 | `BackgroundWorkGuard` (foreground service / iOS background task), `exportActive` signal | Engines / UX tasks | AI consumes | Lease API; export activity stream | §6.3 |
 | Subtitle rendering (explicit `\n`, font fallback, RTL) in preview and burn-in; SRT/VTT codec | Subtitles feature (Domain + engines + UX) | AI consumes | §10.4 requirements | §10.4 |
 | Privacy text, licences screen, store notes | UX §20 / owner | AI provides text | §12, §13 | §12–13 |

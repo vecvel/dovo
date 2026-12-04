@@ -78,7 +78,7 @@ final class DefaultPlanCompiler implements PlanCompilerPort {
     this.isolateThreshold = 300,
   }) : looks = looks ?? BundledLookFiles(roots: roots).resolve;
 
-  /// The platform media access (`EditorEngine.access`).
+  /// The platform media access (`RenderEngine.access`).
   final MediaAccessPort access;
 
   /// App roots.

@@ -482,8 +482,8 @@ void main() {
   });
 
   group('engine API fake', () {
-    test('works against FakeEditorEngine.thumbnails (requests are logged, strips decode and cache)', () async {
-      final engine = FakeEditorEngine();
+    test('works against FakeRenderEngine.thumbnails (requests are logged, strips decode and cache)', () async {
+      final engine = FakeRenderEngine();
       final cache = ThumbnailCache(
         source: engine.thumbnails,
         resolve: resolverOf().call,
@@ -500,7 +500,7 @@ void main() {
     });
 
     test('engine failures from the fake are counted, not thrown', () async {
-      final engine = FakeEditorEngine();
+      final engine = FakeRenderEngine();
       engine.failNext['thumbnails.request'] = const EngineError(EngineErrorCode.io);
       final cache = ThumbnailCache(source: engine.thumbnails, resolve: resolverOf().call, decoder: decodeScripted);
       addTearDown(cache.dispose);

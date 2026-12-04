@@ -1,7 +1,7 @@
 // OWNER: UX-14
 //
 // A rig for widget tests of the transport bar and the shortcuts: the editor harness with a real
-// EditorController opened on a seeded project over FakeEditorEngine, a manual ticker and clock for
+// EditorController opened on a seeded project over FakeRenderEngine, a manual ticker and clock for
 // the playhead, and helpers for the fake preview.
 
 import 'package:flutter/widgets.dart';
@@ -51,7 +51,7 @@ class TransportRig {
   final ManualClock time;
 
   /// The harness' fake engine.
-  FakeEditorEngine get engine => harness.engine;
+  FakeRenderEngine get engine => harness.engine;
 
   /// The live fake preview.
   FakePreviewSession get preview => engine.sessions.last;
@@ -83,7 +83,7 @@ class TransportRig {
     final ticker = ManualTicker();
     final clock = ManualClock();
     final harness = EditorTestHarness(
-      engine: FakeEditorEngine(validatePlans: false),
+      engine: FakeRenderEngine(validatePlans: false),
       repository: repo,
       overrides: [
         playheadProvider.overrideWith((ref, pid) => createPlayheadController(ref, pid, ticker: ticker, clock: clock.call)),

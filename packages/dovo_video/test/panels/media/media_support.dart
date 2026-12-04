@@ -1,6 +1,6 @@
 // OWNER: UX-36
 //
-// Test rig of the media panel and the timeline drop target: the editor harness (FakeEditorEngine,
+// Test rig of the media panel and the timeline drop target: the editor harness (FakeRenderEngine,
 // FakeProjectRepository, UX-06's ScriptedPool as the media pool service) around a real, opened
 // EditorController over a seeded project, with a manual playhead ticker. Helpers build bin assets,
 // seed projects with clips and turn (time, lane) into global positions through the canvas geometry.
@@ -128,7 +128,7 @@ class MediaRig {
   final ScriptedPool pool;
 
   /// The engine.
-  FakeEditorEngine get engine => harness.engine;
+  FakeRenderEngine get engine => harness.engine;
 
   /// The container of the pumped app.
   ProviderContainer get container => harness.containerOf(tester);
@@ -164,7 +164,7 @@ class MediaRig {
     EditProject Function(FakeProjectRepository repo)? project,
     EditorSurface surface = SurfaceMatrix.phone,
     ScriptedPool? pool,
-    FakeEditorEngine? engine,
+    FakeRenderEngine? engine,
     List<Override> overrides = const [],
   }) async {
     final repo = FakeProjectRepository();
@@ -172,7 +172,7 @@ class MediaRig {
     final ticker = RigTicker();
     final scripted = pool ?? ScriptedPool();
     final harness = EditorTestHarness(
-      engine: engine ?? FakeEditorEngine(validatePlans: false),
+      engine: engine ?? FakeRenderEngine(validatePlans: false),
       repository: repo,
       mediaPool: scripted,
       overrides: [

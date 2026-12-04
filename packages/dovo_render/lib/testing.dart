@@ -7,7 +7,7 @@
 library;
 
 export 'src/fake/engine_contract.dart';
-export 'src/fake/fake_editor_engine.dart';
+export 'src/fake/fake_render_engine.dart';
 export 'src/fake/fake_texture.dart';
 export 'src/photo/testing/random_recipe.dart' show randomRecipe;
 export 'src/reference/reference.dart';

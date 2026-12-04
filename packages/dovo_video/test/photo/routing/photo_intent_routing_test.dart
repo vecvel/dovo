@@ -77,7 +77,7 @@ Future<_Run> _pump(
   EditorSurface surface = SurfaceMatrix.phone,
   bool launcherOpener = false,
 }) async {
-  final engine = FakeEditorEngine(caps: caps);
+  final engine = FakeRenderEngine(caps: caps);
   final routes = _Routes();
   final space = ImportSpaceCheck(freeBytes: () async => null, needsCopy: (_) async => copies);
   final h = EditorTestHarness(engine: engine, overrides: [importSpaceCheckProvider.overrideWithValue(space)]);

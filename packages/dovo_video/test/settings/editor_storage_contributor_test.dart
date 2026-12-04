@@ -235,7 +235,7 @@ void main() {
     });
 
     test('reports a running or resumable export', () async {
-      final engine = FakeEditorEngine();
+      final engine = FakeRenderEngine();
       final check = editorCacheUseOf(openProjects: () => const [], exporter: engine.exporter);
       expect(await check(), EditorCacheUse.none);
       engine.exporter.records.add(const ExportResumable('job-1', doneFraction: 0.4));

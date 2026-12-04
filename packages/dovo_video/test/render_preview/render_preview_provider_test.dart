@@ -20,7 +20,7 @@ void main() {
   testWidgets('the provider follows the session, the preference and playback', (tester) async {
     final store = MemoryRenderStore();
     final h = EditorTestHarness(
-      engine: FakeEditorEngine(caps: fakeDefaultCapabilities.copyWith(tier: DeviceTier.low)),
+      engine: FakeRenderEngine(caps: fakeDefaultCapabilities.copyWith(tier: DeviceTier.low)),
       overrides: [renderPreviewStoreProvider.overrideWithValue(store)],
     );
     final id = await h.pumpEditor(tester);

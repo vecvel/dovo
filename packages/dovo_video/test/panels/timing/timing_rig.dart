@@ -1,7 +1,7 @@
 // OWNER: AIS-19
 //
 // A rig for the timing tools: the editor harness with a real EditorController opened over
-// FakeEditorEngine at 30 fps, with [TimingTools] for one cue in a scroll view, a ticker-driven
+// FakeRenderEngine at 30 fps, with [TimingTools] for one cue in a scroll view, a ticker-driven
 // playhead and an overridable speech energy source.
 //
 // Lanes (bottom to top): the main video lane (one clip with audio), the locked lane L (one cue) and
@@ -182,7 +182,7 @@ class TimingRig {
     repo.seed(project);
     final ticker = RigTicker();
     final harness = EditorTestHarness(
-      engine: FakeEditorEngine(validatePlans: false),
+      engine: FakeRenderEngine(validatePlans: false),
       repository: repo,
       overrides: [
         playheadProvider.overrideWith((ref, pid) => createPlayheadController(ref, pid, ticker: ticker, clock: () => Duration.zero)),

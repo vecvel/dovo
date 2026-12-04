@@ -478,7 +478,7 @@ final class Qa04Env {
 }
 
 /// The engine as these tests use it.
-typedef MobileRenderEngineLike = EditorEngine;
+typedef MobileRenderEngineLike = RenderEngine;
 
 // =================================================================================================
 // Tests

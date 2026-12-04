@@ -21,7 +21,7 @@ void main() {
   test('the preview stays starting until the opening seek shows the saved frame', () async {
     final repo = RecordingRepository();
     final project = textProject(repo);
-    final engine = FakeEditorEngine(validatePlans: false);
+    final engine = FakeRenderEngine(validatePlans: false);
     final gate = Completer<void>();
     engine.previewSeekGate = gate.future;
     final rig = ControllerRig(repository: repo, id: project.id, engine: engine);
@@ -41,7 +41,7 @@ void main() {
   test('"Restart preview" is ready only after its seek', () async {
     final repo = RecordingRepository();
     final project = textProject(repo);
-    final engine = FakeEditorEngine(validatePlans: false);
+    final engine = FakeRenderEngine(validatePlans: false);
     engine.failNext['openPreview'] = EngineFailure.of(EngineErrorCode.gpuUnavailable);
     final rig = ControllerRig(repository: repo, id: project.id, engine: engine);
     await rig.open(initialPlayhead: 1000000);
