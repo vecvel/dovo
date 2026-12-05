@@ -9,6 +9,7 @@ use std::sync::Once;
 use dovo_base::faults;
 
 pub mod av;
+pub mod image;
 
 // MARK: - Faults
 

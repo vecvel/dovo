@@ -11,7 +11,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 out="$here/../Frameworks/DovoCore.xcframework"
 stamp="$out/Info.plist"
 if [ "$1" = "--if-stale" ] && [ -f "$stamp" ]; then
-  newer=$(find "$here/Cargo.toml" "$here/Cargo.lock" "$here/base" "$here/av" "$here/ffi" "$here/include" "$here/../kernels" -newer "$stamp" -type f 2>/dev/null | head -1)
+  newer=$(find "$here/Cargo.toml" "$here/Cargo.lock" "$here/base" "$here/av" "$here/image" "$here/ffi" "$here/include" "$here/../kernels" -newer "$stamp" -type f 2>/dev/null | head -1)
   [ -z "$newer" ] && exit 0
 fi
 # Xcode's environment (SDKROOT, ARCHS…) names one platform; cargo picks each target's own.

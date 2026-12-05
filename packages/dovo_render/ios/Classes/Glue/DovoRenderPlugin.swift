@@ -17,6 +17,8 @@ public final class DovoRenderPlugin: NSObject, FlutterPlugin {
     }
 
     public static func register(with registrar: FlutterPluginRegistrar) {
+        // The image engine's HEIC, subject and text functions (the Dart layer calls the core).
+        ImagePlatform.install()
         let context = EngineContext(
             textures: FlutterPreviewTextures(registrar.textures()),
             presentingViewController: { [weak registrar] in

@@ -131,6 +131,9 @@ void main() {
       expect(text('FFmpeg'), contains('https://ffmpeg.org/download.html'));
       expect(text('mpv'), contains('GNU Lesser General Public License'));
       expect(text('AndroidX Media3'), contains('Apache License, Version 2.0'));
+      // The IJG licence asks binary distributions to say so in their documentation.
+      expect(text('Image format references (JPEG, TIFF fax, WebP, colour)'),
+          allOf(contains('based in part on the work of the Independent JPEG Group'), contains('Sam Leffler'), contains('Google Inc.')));
       expect(dovoBundledNotices.map((n) => n.name).toSet(), hasLength(dovoBundledNotices.length));
     });
 

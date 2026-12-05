@@ -438,6 +438,146 @@ int32_t dovo_video_decoder_picture(const DovoVideoDecoder *decoder, size_t index
 void dovo_video_decoder_reset(DovoVideoDecoder *decoder);
 void dovo_video_decoder_free(DovoVideoDecoder *decoder);
 
+
+// MARK: - Images
+//
+// Pictures are opened as sources (a file's bytes, described without decoding), then worked on by
+// recipes: one binary description of a whole job (what to start from, the operations, how to
+// save), written by the platform layer and read by the core (format: image/src/recipe/mod.rs).
+// Work runs in a job: its limits, cancel flag, progress and the last result's code and message.
+// The calls that do the work block, so call them off the UI thread; cancel, progress and error
+// may be called from another thread meanwhile. Sources may be shared between threads.
+
+#define DOVO_IMG_OK 0
+/// The recipe can't be read, or asks for something its inputs don't have.
+#define DOVO_IMG_RECIPE 1
+/// An input is damaged or isn't a picture.
+#define DOVO_IMG_INVALID 2
+/// A format or feature this engine (or this device) doesn't have.
+#define DOVO_IMG_UNSUPPORTED 3
+#define DOVO_IMG_TOO_LARGE 4
+#define DOVO_IMG_CANCELLED 5
+/// A file couldn't be read or written.
+#define DOVO_IMG_IO 6
+/// The platform tried and failed (HEIC, subject, text).
+#define DOVO_IMG_PLATFORM 7
+/// A fault in the core's own code.
+#define DOVO_IMG_FAULT 8
+/// A NULL handle or an argument out of range.
+#define DOVO_IMG_ARGUMENT 9
+
+/// Tightly packed 8-bit samples, `frames` pictures of `width` x `height` stacked top to bottom:
+/// release with dovo_img_pixels_free.
+typedef struct DovoImgPixels {
+  uint8_t *ptr;
+  size_t len;
+  size_t cap;
+  uint32_t width;
+  uint32_t height;
+  /// 1 gray, 4 RGBA (straight alpha).
+  uint32_t channels;
+  uint32_t frames;
+} DovoImgPixels;
+
+/// Zeroed pixels (1 or 4 channels) for the platform to fill and hand back; empty when too large.
+DovoImgPixels dovo_img_pixels_new(uint32_t width, uint32_t height, uint32_t channels);
+void dovo_img_pixels_free(DovoImgPixels pixels);
+/// Zeroed bytes for the platform to fill and hand back; empty past 1 GB.
+DovoBuffer dovo_img_buffer_new(size_t len);
+
+/// What the platform layer does itself; a NULL entry is a feature this device doesn't have. Each
+/// returns 0 on success. Outputs are made with dovo_img_pixels_new / dovo_img_buffer_new and
+/// become the core's, on failure too. Called from any thread.
+typedef struct DovoImgPlatform {
+  /// Decodes a file the core has no reader for (HEIC), as stored (not turned upright), into
+  /// RGBA; `max_pixels` (0: full size) allows a smaller copy. Sets the EXIF orientation (1-8)
+  /// and the ICC profile of the space it decoded into (left empty: sRGB).
+  int32_t (*decode)(const uint8_t *data, size_t len, uint64_t max_pixels, DovoImgPixels *out,
+                    uint32_t *orientation, DovoBuffer *icc);
+  /// Writes a HEIC file of a gray or RGBA picture in the space `icc` describes (empty: sRGB),
+  /// with the EXIF and XMP of `carrier` (a tiny JPEG holding them; empty: none).
+  int32_t (*encode_heic)(const DovoImgPixels *picture, const uint8_t *icc, size_t icc_len,
+                         const uint8_t *carrier, size_t carrier_len, uint8_t quality,
+                         DovoBuffer *out);
+  /// A gray matte of the RGBA picture's subject, the picture's size: 255 on the subject.
+  int32_t (*subject_matte)(const DovoImgPixels *picture, DovoImgPixels *out);
+  /// The outlines of UTF-8 `text` in `font` (a font file's path or a font's name; empty: the
+  /// system font) at `size` pixels, its first line's top at y = 0, y down, lines broken at
+  /// `max_width` (0: only at line breaks), aligned 0 start, 1 centre, 2 end; written as a recipe
+  /// path (count u32, then the commands).
+  int32_t (*text_path)(const uint8_t *text, size_t text_len, const uint8_t *font, size_t font_len,
+                       double size, double max_width, int32_t align, DovoBuffer *out);
+} DovoImgPlatform;
+
+/// Sets the platform's table (copied); NULL removes it.
+void dovo_img_set_platform(const DovoImgPlatform *table);
+
+#define DOVO_IMG_FEATURE_DECODE 1
+#define DOVO_IMG_FEATURE_HEIC 2
+#define DOVO_IMG_FEATURE_SUBJECT 4
+#define DOVO_IMG_FEATURE_TEXT 8
+
+/// What the platform does: DOVO_IMG_FEATURE_* bits.
+uint32_t dovo_img_features(void);
+
+/// Sets the size in bytes of the cache of pictures reused while a recipe is edited (layers,
+/// subject mattes); 0 empties it. 96 MB at first.
+void dovo_img_cache_limit(uint64_t bytes);
+
+typedef struct DovoImgSource DovoImgSource;
+
+/// Opens the picture file at `path`: NULL with `*error` set when it can't be read or
+/// isn't a picture the core knows.
+DovoImgSource *dovo_img_open_path(const char *path, int32_t *error);
+/// Opens a picture file held in memory (copied).
+DovoImgSource *dovo_img_open_memory(const uint8_t *data, size_t len, int32_t *error);
+void dovo_img_source_free(DovoImgSource *source);
+
+/// What the file says about itself, as a UTF-8 JSON object (release with dovo_buffer_free):
+/// format, width, height (as stored), orientation (1-8), displayWidth, displayHeight (upright),
+/// frames, animated, loops (null: plays once; 0: forever), durationMs, hasAlpha, bits, bytes,
+/// hasProfile, hasExif, hasXmp, hasLocation, profile, make, model, taken (null when absent).
+DovoBuffer dovo_img_info(const DovoImgSource *source);
+
+typedef struct DovoImgJob DovoImgJob;
+
+DovoImgJob *dovo_img_job_new(void);
+/// Released after its work returned.
+void dovo_img_job_free(DovoImgJob *job);
+/// Caps the pictures the job reads or makes: pixels and bytes of samples (0: the default,
+/// 400 MP and 2 GB).
+void dovo_img_job_set_limits(DovoImgJob *job, uint64_t max_pixels, uint64_t max_bytes);
+/// A folder for tiles of steps that read out of order (rotations, perspective); NULL: none.
+void dovo_img_job_set_scratch(DovoImgJob *job, const char *path);
+/// Stops the job's work at its next check (it returns DOVO_IMG_CANCELLED); stays set.
+void dovo_img_job_cancel(const DovoImgJob *job);
+/// The share of the current work done, 0 to 1.
+float dovo_img_job_progress(const DovoImgJob *job);
+/// The last work's result (DOVO_IMG_OK or an error), its message copied NUL-terminated into
+/// `out` (at most `cap` bytes).
+int32_t dovo_img_job_error(const DovoImgJob *job, char *out, size_t cap);
+
+/// The recipe's result at most `max_pixels` large, as RGBA in the picture's own colour space:
+/// the result code.
+int32_t dovo_img_preview(const DovoImgJob *job, const uint8_t *recipe, size_t recipe_len,
+                         const DovoImgSource *const *sources, size_t count, uint64_t max_pixels,
+                         DovoImgPixels *out);
+/// Frames `first ..` (at most `count`) of an animated GIF, PNG or WebP, each fitted into
+/// `max_pixels` (0: full size), as RGBA stacked in `out`, and their delays in `delays_ms`
+/// (`count` entries; NULL: not wanted).
+int32_t dovo_img_frames(const DovoImgJob *job, const DovoImgSource *source, uint32_t first,
+                        uint32_t count, uint64_t max_pixels, DovoImgPixels *out,
+                        uint32_t *delays_ms);
+/// Runs the recipe and saves it as its OUTPUT says into `path`. A recipe that saves one
+/// file per frame needs `{n}` in the path, replaced by each frame's number from 1 (zero-padded
+/// to the same width). Files are written beside their path and moved into place when complete.
+int32_t dovo_img_run(const DovoImgJob *job, const uint8_t *recipe, size_t recipe_len,
+                     const DovoImgSource *const *sources, size_t count, const char *path);
+/// Runs a recipe that saves one file into `out` (release with dovo_buffer_free).
+int32_t dovo_img_run_to_buffer(const DovoImgJob *job, const uint8_t *recipe, size_t recipe_len,
+                               const DovoImgSource *const *sources, size_t count,
+                               DovoBuffer *out);
+
 #ifdef __cplusplus
 }
 #endif

@@ -51,6 +51,10 @@ codec. This is its own cargo workspace: the core's stable `cargo build` /
   display profile written back converts the same. `image_animation` writes up to 6 frames as an
   animated PNG (read back exactly) and a GIF (the frames that change something, delays adding up,
   exact when a frame has few colours).
+- `image_recipe` (`src/recipe.rs`): an input is a recipe's records (the header is added). A
+  recipe that reads is previewed and, with an output, run over three small inputs (a turned camera
+  JPEG, a three-frame GIF, an RGBA PNG) with a platform that finds subjects and sets text; saved
+  files must read back whole, previews keep to the limits, and a cancelled run stops.
 - `compress_inflate`: the first byte picks the framing (raw or zlib) and an output limit; the
   stream is decoded in one call and in pieces (input split in two, output read in chunks). Neither
   may go past its limit, and the two must agree on valid raw streams.
