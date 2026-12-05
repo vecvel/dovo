@@ -11,7 +11,11 @@
 // * Scheduling: at most [maxConcurrent] jobs run; the queue is newest-first, so after a fling the
 //   cells now on screen are served before the ones flung past.
 // * Failures (corrupt file, unsupported source, iCloud-only asset) are remembered for the session,
-//   so a cell scrolling back does not ask again; the cell shows its type icon.
+//   so a cell scrolling back does not ask again; the cell shows its type icon. A video frame the
+//   fallback could not grab is often transient (the native engine was busy with an import or
+//   playback and timed out), so that failure expires: it is retried after a backoff
+//   ([fallbackRetryDelays]), then remembered for the rest of the session. Nothing is remembered
+//   across app starts.
 // * Format fallback: a freshly generated non-JPEG thumbnail (HEIC) that the engine cannot decode
 //   is regenerated as JPEG, and the session asks JPEG from then on (V2-28).
 // * Prefetch: [updatePrefetch] moves the native window (`PHCachingImageManager`) for `ph:` items.
@@ -146,7 +150,7 @@ final class ThumbnailStats {
   /// Requests that joined a running or queued job.
   int coalesced = 0;
 
-  /// Failures remembered for the session.
+  /// Failures remembered (for the session, or until a backoff ends).
   int failures = 0;
 
   /// Freshly generated thumbnails that did not decode in the requested format and were
@@ -174,7 +178,9 @@ final class ThumbnailService {
     NativeThumbnailFormat? format,
     this.quality = 0.8,
     this.videoFallback,
+    DateTime Function()? clock,
   })  : _decoder = decoder,
+        _now = clock ?? DateTime.now,
         memory = memory ?? ThumbMemoryCache(),
         format = format ?? thumbnailFormatFor(defaultTargetPlatform),
         assert(maxConcurrent > 0);
@@ -204,10 +210,19 @@ final class ThumbnailService {
   /// Reads a frame of a video file the platform thumbnailers could not open; null for none.
   final VideoFrameFallback? videoFallback;
 
+  /// How long a video whose fallback frame grab failed waits before it is asked again, after its
+  /// first, second and third miss; after one more it stays failed for the session.
+  static const List<Duration> fallbackRetryDelays = [
+    Duration(seconds: 20),
+    Duration(minutes: 1),
+    Duration(minutes: 5),
+  ];
+
   final ThumbDecoder _decoder;
+  final DateTime Function() _now;
   final Map<ThumbKey, _ThumbJob> _jobs = {};
   final ListQueue<_ThumbJob> _queue = ListQueue<_ThumbJob>();
-  final Set<ThumbKey> _failed = {};
+  final Map<ThumbKey, _Failure> _failed = {};
   int _running = 0;
   int _ids = 0;
   bool _disposed = false;
@@ -226,8 +241,25 @@ final class ThumbnailService {
   /// null. Lets a cell paint in its first frame.
   ThumbBitmap? peek(ThumbRequest request) => memory.get(request.key)?.clone();
 
-  /// True when [request] failed earlier in this session (show the type icon).
-  bool hasFailed(ThumbRequest request) => _failed.contains(request.key);
+  /// True when [request] failed earlier in this session and is not due for a retry (show the type
+  /// icon).
+  bool hasFailed(ThumbRequest request) => _isFailed(request.key);
+
+  /// How long until [request]'s failure expires and a load asks again; null when it has not failed
+  /// or stays failed for the session.
+  Duration? retryIn(ThumbRequest request) {
+    final until = _failed[request.key]?.retryAt;
+    if (until == null) return null;
+    final left = until.difference(_now());
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  bool _isFailed(ThumbKey key) {
+    final failure = _failed[key];
+    if (failure == null) return false;
+    final until = failure.retryAt;
+    return until == null || _now().isBefore(until);
+  }
 
   /// Loads [request] through the tiers.
   ThumbHandle load(ThumbRequest request) {
@@ -237,7 +269,7 @@ final class ThumbnailService {
       stats.memoryHits++;
       return ThumbHandle._done(hit);
     }
-    if (_disposed || _failed.contains(key)) return ThumbHandle._done(null);
+    if (_disposed || _isFailed(key)) return ThumbHandle._done(null);
     var job = _jobs[key];
     // A running job whose callers all left is finishing as cancelled; start a fresh one.
     if (job != null && job.cancelled) job = null;
@@ -279,7 +311,7 @@ final class ThumbnailService {
   /// Forgets everything held for [itemId] in memory and on disk (it was deleted or replaced).
   Future<void> forgetItem(String itemId) {
     memory.removeItem(itemId);
-    _failed.removeWhere((k) => k.itemId == itemId);
+    _failed.removeWhere((k, _) => k.itemId == itemId);
     return disk.evictItem(itemId);
   }
 
@@ -346,7 +378,11 @@ final class ThumbnailService {
       h._deliver(bitmap);
     }
     job.handles.clear();
-    if (bitmap != null) memory.put(job.key, bitmap);
+    if (bitmap != null) {
+      // A retry that worked starts the backoff over.
+      _failed.remove(job.key);
+      memory.put(job.key, bitmap);
+    }
     _pump();
   }
 
@@ -449,13 +485,15 @@ final class ThumbnailService {
   }
 
   /// Tries [videoFallback] for a video file the platform could not read; otherwise remembers the
-  /// failure. The fallback's frame goes through the platform thumbnailer like any video frame
-  /// (sized for the class, black borders trimmed) and is committed in [fmt].
+  /// failure (a missed frame grab only until its backoff ends). The fallback's frame goes through
+  /// the platform thumbnailer like any video frame (sized for the class, black borders trimmed) and
+  /// is committed in [fmt].
   Future<({String path, NativeThumbnailFormat format})?> _fallbackOrFail(_ThumbJob job, String part, NativeThumbnailFormat fmt) async {
     final key = job.key;
     final r = job.request;
     final fallback = videoFallback;
-    if (fallback != null && !job.cancelled && r.kind == ThumbSourceKind.media && isFallbackVideo(r.source)) {
+    final grabs = fallback != null && r.kind == ThumbSourceKind.media && isFallbackVideo(r.source);
+    if (grabs && !job.cancelled) {
       final grabbed = await disk.partPathFor(key);
       try {
         final ok = await fallback.grab(path: r.source, maxPixels: r.sizeClass.pixels, outputPath: grabbed);
@@ -490,7 +528,7 @@ final class ThumbnailService {
       }
     }
     await disk.discard(part);
-    if (!job.cancelled) _fail(key);
+    if (!job.cancelled) _fail(key, retries: grabs);
     return null;
   }
 
@@ -514,8 +552,20 @@ final class ThumbnailService {
     'h264', '264', 'avc', 'h265', 'hevc', '265', 'vvc', '266', 'ivf', 'obu', 'y4m', 'm2v', 'mpv', 'vc1', 'rcv', 'h263', '263',
   };
 
-  void _fail(ThumbKey key) {
-    _failed.add(key);
+  /// Remembers [key] as failed: for the session, or with [retries] (a missed fallback frame grab)
+  /// until the backoff of its miss count ends.
+  void _fail(ThumbKey key, {bool retries = false}) {
+    final misses = (_failed[key]?.misses ?? 0) + 1;
+    final delay = retries && misses <= fallbackRetryDelays.length ? fallbackRetryDelays[misses - 1] : null;
+    _failed[key] = _Failure(misses, delay == null ? null : _now().add(delay));
     stats.failures++;
   }
+}
+
+/// A remembered failure: [misses] so far, retried at [retryAt] (null: not this session).
+final class _Failure {
+  const _Failure(this.misses, this.retryAt);
+
+  final int misses;
+  final DateTime? retryAt;
 }
