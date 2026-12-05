@@ -15,6 +15,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 
 import '../kit/quick_tool.dart';
+import '../kit/quick_tool_framing.dart';
 import '../kit/quick_tool_input.dart';
 import '../kit/quick_tool_output.dart';
 import '../kit/quick_tool_preview.dart';
@@ -144,6 +145,7 @@ final class CombineSettings {
     this.radius = 0,
     this.background = CombineBackground.white,
     this.size = CombineSize.full,
+    this.framings = const {},
   });
 
   /// How the photos are arranged.
@@ -176,8 +178,14 @@ final class CombineSettings {
   /// The size.
   final CombineSize size;
 
+  /// The part of each filling photo its cell shows, where moved from the middle.
+  final Map<QuickToolInput, QuickFraming> framings;
+
   /// How [photo] sits in its cell.
   QuickCellFit fitOf(QuickToolInput photo) => fits[photo] ?? fit;
+
+  /// The part of [photo] its cell shows when it fills it.
+  QuickFraming framingOf(QuickToolInput photo) => framings[photo] ?? QuickFraming.centred;
 
   /// A copy with the fields given.
   CombineSettings copyWith({
@@ -191,6 +199,7 @@ final class CombineSettings {
     double? radius,
     CombineBackground? background,
     CombineSize? size,
+    Map<QuickToolInput, QuickFraming>? framings,
   }) =>
       CombineSettings(
         arrangement: arrangement ?? this.arrangement,
@@ -203,6 +212,7 @@ final class CombineSettings {
         radius: radius ?? this.radius,
         background: background ?? this.background,
         size: size ?? this.size,
+        framings: framings ?? this.framings,
       );
 }
 
@@ -230,6 +240,9 @@ abstract final class CombineKeys {
 
   /// A size chip.
   static ValueKey<String> size(CombineSize s) => ValueKey('combine-size-${s.name}');
+
+  /// A filled cell on the preview, where its photo is moved (by the photo's place in the strip).
+  static ValueKey<String> cell(int photo) => ValueKey('combine-cell-$photo');
 }
 
 /// The engine's limits for one picture the tool makes.
@@ -240,10 +253,13 @@ const double _maxSide = 16384;
 /// typical size (what spacing and margin are fractions of).
 typedef CombineLayout = ({QuickLayout layout, double scale, double unit});
 
-/// The layout of [photos] (each its chain input, what it says and how it sits) with [s]; null
-/// without photos.
-CombineLayout? combineLayout(List<(int, ImageFileInfo, QuickCellFit)> photos, CombineSettings s) {
-  final usable = [for (final p in photos) if (p.$2.displayWidth > 0 && p.$2.displayHeight > 0) p];
+/// The layout of [photos] (each its chain input, what it says and how it sits) with [s], each
+/// filling photo showing the part [framings] gives for its input; null without photos.
+CombineLayout? combineLayout(List<(int, ImageFileInfo, QuickCellFit)> photos, CombineSettings s, {Map<int, QuickFraming> framings = const {}}) {
+  final usable = [
+    for (final p in photos)
+      if (p.$2.displayWidth > 0 && p.$2.displayHeight > 0) p
+  ];
   final n = usable.length;
   if (n == 0) return null;
   double aspect(ImageFileInfo i) => i.displayWidth / i.displayHeight;
@@ -304,7 +320,8 @@ CombineLayout? combineLayout(List<(int, ImageFileInfo, QuickCellFit)> photos, Co
     background: s.background.colour,
     radius: s.radius * shortest,
     placements: [
-      for (var i = 0; i < n; i++) QuickPlacement(input: usable[i].$1, info: usable[i].$2, cell: boxes[i], fit: usable[i].$3),
+      for (var i = 0; i < n; i++)
+        QuickPlacement(input: usable[i].$1, info: usable[i].$2, cell: boxes[i], fit: usable[i].$3, framing: framings[usable[i].$1] ?? QuickFraming.centred),
     ],
   );
   final long = math.max(width, height);
@@ -346,6 +363,12 @@ final class CombinePhotosSpec extends QuickToolSpec<CombineSettings> {
           if (context.infoOf(i) case final info?) (i, info, s.fitOf(context.photos[i])),
       ];
 
+  /// Each photo's framing by its place in the strip.
+  Map<int, QuickFraming> _framings(QuickToolContext context, CombineSettings s) => {
+        for (var i = 0; i < context.photos.length; i++)
+          if (s.framings[context.photos[i]] case final f?) i: f,
+      };
+
   @override
   Widget? options(BuildContext context, QuickToolContext tool, CombineSettings settings, ValueChanged<CombineSettings> update) {
     final s = settings;
@@ -366,6 +389,7 @@ final class CombinePhotosSpec extends QuickToolSpec<CombineSettings> {
       children: [
         DovoExportOptionRow(
           label: 'Layout',
+          caption: 'Drag a photo in the preview to move it in its cell, pinch to zoom, double-tap to centre.',
           child: DovoExportChoices(
             choices: [
               for (final a in CombineArrangement.values)
@@ -403,7 +427,8 @@ final class CombinePhotosSpec extends QuickToolSpec<CombineSettings> {
         if (uniform)
           DovoExportOptionRow(
             label: 'Fill or fit',
-            caption: 'Photo ${tool.current + 1}: ${currentFit == QuickCellFit.fill ? 'cropped to its cell' : 'all of it shown'}. Choose another photo above to set it.',
+            caption:
+                'Photo ${tool.current + 1}: ${currentFit == QuickCellFit.fill ? 'cropped to its cell' : 'all of it shown'}. Choose another photo above to set it.',
             child: DovoExportChoices(
               choices: [
                 for (final f in QuickCellFit.values)
@@ -478,10 +503,33 @@ final class CombinePhotosSpec extends QuickToolSpec<CombineSettings> {
   }
 
   @override
+  Widget? previewView(BuildContext context, QuickToolContext tool, CombineSettings settings, ValueChanged<CombineSettings> update, QuickPreviewView card) {
+    final combined = combineLayout(_photos(tool, settings), settings);
+    if (combined == null) return null;
+    final layout = combined.layout;
+    return card.withOverlay(QuickFramingStage(
+      aspect: layout.width / layout.height,
+      label: 'Combined preview. Drag a photo to move it in its cell, pinch to zoom, double-tap to centre.',
+      slots: [
+        for (final p in layout.placements)
+          if (p.fit == QuickCellFit.fill)
+            QuickFrameSlot<QuickFraming>(
+              key: CombineKeys.cell(p.input),
+              rect: Rect.fromLTWH(p.cell.x / layout.width, p.cell.y / layout.height, p.cell.w / layout.width, p.cell.h / layout.height),
+              value: settings.framingOf(tool.photos[p.input]),
+              move: (f, g) => f.moved(p.info.displayWidth, p.info.displayHeight, p.cell.w / p.cell.h, dx: g.dx, dy: g.dy, zoomBy: g.zoomBy, focal: g.focal),
+              centred: QuickFraming.centred,
+              onChanged: (f) => update(settings.copyWith(framings: {...settings.framings, tool.photos[p.input]: f})),
+            ),
+      ],
+    ));
+  }
+
+  @override
   QuickPreviewRequest? preview(QuickToolContext context, CombineSettings settings, QuickOutputSettings output) {
     final s = settings;
     final photos = _photos(context, s);
-    final combined = combineLayout(photos, s);
+    final combined = combineLayout(photos, s, framings: _framings(context, s));
     if (combined == null) return null;
     final (layout, scale) = (combined.layout, combined.scale);
     final shown = math.min(scale, layout.scaleFor(quickPreviewMaxPixels));
@@ -490,7 +538,7 @@ final class CombinePhotosSpec extends QuickToolSpec<CombineSettings> {
     return QuickPreviewRequest.onCopies(
       inputs: [for (final p in layout.placements) context.photos[p.input]],
       // The copies are the chain's inputs, in placement order; the layout keeps the photos' sizes.
-      build: (_) => _reindexed(layout).chainAt(shown, copies: true, extra: output.formatOps(canvas)),
+      build: (copies) => _reindexed(layout).chainAt(shown, copies: true, inputs: copies, extra: output.formatOps(canvas)),
       copyPixels: layout.largestPhotoAt(shown),
       saveAs: output.imageOutput(canvas, still: true),
       size: size,
@@ -500,14 +548,21 @@ final class CombinePhotosSpec extends QuickToolSpec<CombineSettings> {
   @override
   List<QuickToolJob> jobs(QuickToolContext context, CombineSettings settings, QuickOutputSettings output) {
     final s = settings;
-    final readable = [for (var i = 0; i < context.photos.length; i++) if (context.infoOf(i) != null) i];
+    final readable = [
+      for (var i = 0; i < context.photos.length; i++)
+        if (context.infoOf(i) != null) i
+    ];
     if (readable.length < 2) return const [];
     return [
       QuickToolJob(
         inputs: readable,
         name: quickNameWith(context.photos[readable.first].name, 'combined'),
         chain: (infos) {
-          final combined = combineLayout([for (var k = 0; k < readable.length; k++) (k, infos[k], s.fitOf(context.photos[readable[k]]))], s)!;
+          final combined = combineLayout(
+            [for (var k = 0; k < readable.length; k++) (k, infos[k], s.fitOf(context.photos[readable[k]]))],
+            s,
+            framings: {for (var k = 0; k < readable.length; k++) k: s.framingOf(context.photos[readable[k]])},
+          )!;
           final size = combined.layout.sizeAt(combined.scale);
           final canvas = quickCanvasInfo(size.$1, size.$2);
           return combined.layout.chainAt(combined.scale, extra: output.formatOps(canvas)).savedAs(output.imageOutput(canvas, still: true));
@@ -525,7 +580,6 @@ QuickLayout _reindexed(QuickLayout layout) => QuickLayout(
       background: layout.background,
       radius: layout.radius,
       placements: [
-        for (var k = 0; k < layout.placements.length; k++)
-          QuickPlacement(input: k, info: layout.placements[k].info, cell: layout.placements[k].cell, fit: layout.placements[k].fit),
+        for (var k = 0; k < layout.placements.length; k++) layout.placements[k].asInput(k),
       ],
     );

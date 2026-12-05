@@ -19,7 +19,10 @@ const _screenshot = ImageFileInfo(format: 'png', width: 1179, height: 2556);
 const _wide = ImageFileInfo(format: 'png', width: 2880, height: 1800);
 
 /// The saved files' chains (not the previews), in order.
-List<ImageChain> _files(QuickToolHarness h) => [for (final s in h.fake.saved) if (s.$2 != null) s.$1];
+List<ImageChain> _files(QuickToolHarness h) => [
+      for (final s in h.fake.saved)
+        if (s.$2 != null) s.$1
+    ];
 
 (int, int) _canvas(ImageChain chain) {
   final d = ByteData.sublistView(chain.encode());
@@ -77,12 +80,33 @@ void main() {
       final under = laptop.ops.whereType<ImageShape>().where((s) => s.paint.operator == ImageOperator.destinationOver).toList();
       expect(under, hasLength(2), reason: 'the colour, then a JPEG’s white');
 
-      final clear = deviceFrameChain(_wide, const DeviceFrameSettings(device: DeviceKind.window, background: DeviceBackground.clear), const QuickOutputSettings(format: QuickOutputFormat.png));
+      final clear = deviceFrameChain(_wide, const DeviceFrameSettings(device: DeviceKind.window, background: DeviceBackground.clear),
+          const QuickOutputSettings(format: QuickOutputFormat.png));
       expect(clear.ops.whereType<ImageShape>().where((s) => s.paint.operator == ImageOperator.destinationOver), isEmpty);
 
-      ImageColour body(DeviceTone t) =>
-          deviceFrameChain(_wide, DeviceFrameSettings(device: DeviceKind.browser, tone: t), const QuickOutputSettings()).ops.whereType<ImageShape>().first.colour;
+      ImageColour body(DeviceTone t) => deviceFrameChain(_wide, DeviceFrameSettings(device: DeviceKind.browser, tone: t), const QuickOutputSettings())
+          .ops
+          .whereType<ImageShape>()
+          .first
+          .colour;
       expect(body(DeviceTone.light).r, greaterThan(body(DeviceTone.dark).r));
+    });
+
+    test('a photo moved and zoomed on the screen: its part is cut, then sized to the screen', () {
+      final s = DeviceFrameSettings(device: DeviceKind.laptop, aspect: deviceAspects[DeviceKind.laptop]![1]);
+      final c = deviceFrameChain(_wide, s, const QuickOutputSettings(), framing: const QuickFraming(zoom: 2, x: 1, y: -1));
+      final layer = _layer(c);
+      final crop = layer.ops.whereType<ImageCrop>().single;
+      expect((crop.x, crop.y, crop.width, crop.height), (1440, 0, 1440, 810), reason: 'the top right quarter of the 16:9 part');
+      final size = layer.ops.whereType<ImageResize>().single;
+      expect((size.width, size.height), (2880, 1620), reason: 'the screen keeps the photo’s pixels');
+      // Where the screen is on the picture, for moving the photo on the preview.
+      final (:screen, :aspect, :ratio) = deviceFrameScreen(2880, 1800, s);
+      final (w, h) = _canvas(c);
+      expect(aspect, closeTo(w / h, 1e-9));
+      expect(ratio, closeTo(16 / 9, 1e-9));
+      expect((screen.left * w).round(), layer.x);
+      expect((screen.top * h).round(), layer.y);
     });
 
     test('a huge photo is brought down to about 24 MP; an animation becomes one picture', () {
@@ -157,6 +181,24 @@ void main() {
       await s.saveTo(tester, QuickSaveTarget.share);
       await s.run(tester);
       expect(s.fileOut.shares.single, ['app framed.jpg']);
+    });
+
+    testWidgets('dragging the photo on the preview’s screen moves it in that photo only', (tester) async {
+      final h = QuickToolHarness();
+      await h.pump(
+          tester, deviceFrameTool, [h.photo('a.png', format: 'png', width: 2880, height: 1800), h.photo('b.png', format: 'png', width: 2880, height: 1800)]);
+      await h.tap(tester, find.byKey(DeviceFrameKeys.deviceChip(DeviceKind.window)));
+      await h.tap(tester, find.byKey(DeviceFrameKeys.aspectChip(deviceAspects[DeviceKind.window]![2])));
+      tester.state<ScrollableState>(find.byType(Scrollable).first).position.jumpTo(0);
+      await tester.pump();
+      await tester.drag(find.byKey(DeviceFrameKeys.screen), const Offset(40, 0));
+      await h.settle(tester);
+      await h.run(tester);
+      final files = _files(h);
+      final cuts = [for (final c in files) _layer(c).ops.whereType<ImageCrop>().single];
+      expect(cuts[0].x, lessThan(cuts[1].x), reason: 'only the photo on screen moved');
+      expect(cuts[1].x, (2880 - 1800) ~/ 2, reason: 'the other stays in the middle');
+      await h.tap(tester, find.byKey(QuickResultKeys.done));
     });
 
     testWidgets('a photo that fails is listed; the others are saved', (tester) async {
