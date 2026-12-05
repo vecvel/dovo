@@ -18,6 +18,8 @@ fn main() {
         }
     }
     println!("cargo:rerun-if-env-changed=DOVO_KERNEL_CFLAGS");
+    // The folder too, so an added kernel file is built.
+    println!("cargo:rerun-if-changed={}", kernels.display());
     let mut sources: Vec<PathBuf> = std::fs::read_dir(&kernels)
         .expect("kernels folder")
         .filter_map(|e| e.ok().map(|e| e.path()))
