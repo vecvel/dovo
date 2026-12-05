@@ -9,7 +9,10 @@ library;
 
 export 'src/image_engine.dart';
 export 'src/photo_flags.dart' show PhotoFlags;
+export 'src/tools/border/border_frame.dart';
+export 'src/tools/compress/compress_photo.dart';
 export 'src/tools/convert/convert_photo.dart';
+export 'src/tools/device_frame/device_frame.dart';
 export 'src/tools/kit/quick_tool.dart';
 export 'src/tools/kit/quick_tool_catalog.dart';
 export 'src/tools/kit/quick_tool_input.dart';
@@ -24,3 +27,4 @@ export 'src/tools/kit/quick_tool_screen.dart';
 export 'src/tools/kit/quick_tool_spec.dart';
 export 'src/tools/kit/quick_tool_widgets.dart';
 export 'src/tools/photo_rotation.dart';
+export 'src/tools/resize/resize_photo.dart';
