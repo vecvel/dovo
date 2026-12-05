@@ -5,12 +5,11 @@
 // the selection ring, which sits outside its thumbnail so it is never clipped.
 
 import 'dart:async';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:dovo_data/domain.dart' show formatDataSize;
 import 'package:dovo_library/core.dart' show SaveOutTarget;
-import 'package:dovo_render/image.dart' show ImageFrame;
+import 'package:dovo_render/image.dart' show ImageFrame, ImagePixels;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 
@@ -30,6 +29,9 @@ abstract final class QuickToolKeys {
   static const photos = ValueKey('quick-tool-photos');
   static const add = ValueKey('quick-tool-add');
   static const remove = ValueKey('quick-tool-remove');
+
+  /// Change, for a tool that holds as many photos as it takes.
+  static const change = ValueKey('quick-tool-change');
 
   /// The output panel's rows.
   static const format = ValueKey('quick-tool-format');
@@ -79,6 +81,10 @@ class QuickPreviewView extends StatefulWidget {
   /// The card's height.
   final double height;
 
+  /// This card with [overlay] over it (null: none).
+  QuickPreviewView withOverlay(Widget? overlay) =>
+      QuickPreviewView(key: key, preview: preview, busy: busy, error: error, height: height, overlay: overlay);
+
   @override
   State<QuickPreviewView> createState() => _QuickPreviewViewState();
 }
@@ -126,9 +132,8 @@ class _QuickPreviewViewState extends State<QuickPreviewView> {
     final pixels = preview?.pixels;
     final ticket = ++_decoding;
     if (pixels == null || pixels.width <= 0 || pixels.height <= 0) return;
-    final rgba = _rgbaOf(pixels.bytes, pixels.channels, pixels.width * pixels.height);
-    final alpha = pixels.channels == 4 && _hasAlpha(rgba);
-    ui.decodeImageFromPixels(rgba, pixels.width, pixels.height, ui.PixelFormat.rgba8888, (image) {
+    final alpha = quickPixelsHaveAlpha(pixels);
+    decodeQuickPixels(pixels).then((image) {
       if (!mounted || ticket != _decoding) {
         image.dispose();
         return;
@@ -151,8 +156,7 @@ class _QuickPreviewViewState extends State<QuickPreviewView> {
     final decoded = List<ui.Image?>.filled(frames.length, null);
     var left = frames.length;
     for (var i = 0; i < frames.length; i++) {
-      final p = frames[i].pixels;
-      ui.decodeImageFromPixels(_rgbaOf(p.bytes, p.channels, p.width * p.height), p.width, p.height, ui.PixelFormat.rgba8888, (image) {
+      unawaited(decodeQuickPixels(frames[i].pixels).then((image) {
         if (!mounted || ticket != _decoding) {
           image.dispose();
           return;
@@ -164,7 +168,7 @@ class _QuickPreviewViewState extends State<QuickPreviewView> {
           _frame = 0;
         });
         _schedule();
-      });
+      }));
     }
   }
 
@@ -201,7 +205,7 @@ class _QuickPreviewViewState extends State<QuickPreviewView> {
                   child: AspectRatio(
                     aspectRatio: image.width / image.height,
                     child: CustomPaint(
-                      painter: _alpha ? const _CheckerPainter() : null,
+                      painter: _alpha ? const QuickCheckerPainter() : null,
                       child: RawImage(image: image, fit: BoxFit.contain, filterQuality: FilterQuality.medium),
                     ),
                   ),
@@ -233,20 +237,17 @@ class _QuickPreviewViewState extends State<QuickPreviewView> {
   }
 }
 
-Uint8List _rgbaOf(Uint8List bytes, int channels, int pixels) {
-  if (channels == 4) return bytes;
-  final out = Uint8List(pixels * 4);
-  for (var i = 0, o = 0; i < pixels; i++, o += 4) {
-    final v = bytes[i];
-    out[o] = v;
-    out[o + 1] = v;
-    out[o + 2] = v;
-    out[o + 3] = 255;
-  }
-  return out;
+/// [pixels] (a preview's) as an image to draw.
+Future<ui.Image> decodeQuickPixels(ImagePixels pixels) {
+  final done = Completer<ui.Image>();
+  ui.decodeImageFromPixels(quickRgba(pixels), pixels.width, pixels.height, ui.PixelFormat.rgba8888, done.complete);
+  return done.future;
 }
 
-bool _hasAlpha(Uint8List rgba) {
+/// Whether [pixels] has see-through parts.
+bool quickPixelsHaveAlpha(ImagePixels pixels) {
+  if (pixels.channels != 4) return false;
+  final rgba = pixels.bytes;
   // Every 7th pixel is enough to tell a see-through picture from an opaque one.
   for (var i = 3; i < rgba.length; i += 28) {
     if (rgba[i] != 255) return true;
@@ -255,8 +256,9 @@ bool _hasAlpha(Uint8List rgba) {
 }
 
 /// The two-tone squares behind see-through pixels.
-class _CheckerPainter extends CustomPainter {
-  const _CheckerPainter();
+class QuickCheckerPainter extends CustomPainter {
+  /// The squares.
+  const QuickCheckerPainter();
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -271,13 +273,14 @@ class _CheckerPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_CheckerPainter oldDelegate) => false;
+  bool shouldRepaint(QuickCheckerPainter oldDelegate) => false;
 }
 
-/// The strip of photos: each a thumbnail (the one on screen ringed), then Add.
+/// The strip of photos: each a thumbnail (the one on screen ringed), then Add. With [onReorder] a
+/// photo is moved by holding and dragging it.
 class QuickPhotoStrip extends StatelessWidget {
   /// The strip of [photos], [current] ringed.
-  const QuickPhotoStrip({super.key, required this.photos, required this.current, required this.onSelect, this.thumbnail, this.onAdd});
+  const QuickPhotoStrip({super.key, required this.photos, required this.current, required this.onSelect, this.thumbnail, this.onAdd, this.onReorder});
 
   /// The photos.
   final List<QuickToolInput> photos;
@@ -294,6 +297,9 @@ class QuickPhotoStrip extends StatelessWidget {
   /// Adds photos (null: no Add tile).
   final VoidCallback? onAdd;
 
+  /// Moves the photo at the first index to the second, counted before the move (null: fixed order).
+  final void Function(int from, int to)? onReorder;
+
   static const double _size = 56;
   static const double _ring = 2;
   static const double _gap = 2;
@@ -302,46 +308,62 @@ class QuickPhotoStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     // Room around each thumbnail for its ring, so the list never clips it.
     const pad = _ring + _gap;
+    Widget thumb(int i) => Padding(
+          key: ValueKey(photos[i]),
+          padding: const EdgeInsets.only(right: DovoSpacing.sm - pad),
+          child: _Thumb(
+            key: QuickToolKeys.photo(i),
+            photo: photos[i],
+            // The ring says which photo the preview shows; one photo needs none.
+            selected: photos.length > 1 && i == current,
+            thumbnail: thumbnail,
+            size: _size,
+            pad: pad,
+            label: onReorder == null ? 'Photo ${i + 1} of ${photos.length}' : 'Photo ${i + 1} of ${photos.length}, hold to move',
+            onTap: () => onSelect(i),
+          ),
+        );
+    final addTile = switch (onAdd) {
+      final add? => Padding(
+          padding: const EdgeInsets.all(pad),
+          child: DovoPressable(
+            key: QuickToolKeys.add,
+            onTap: add,
+            semanticLabel: 'Add photos',
+            child: Container(
+              width: _size,
+              height: _size,
+              alignment: Alignment.center,
+              decoration: DovoDepth.iconTile(borderRadius: DovoRadius.thumbAll),
+              child: const DovoIcon(DovoIcons.add, size: 20, color: DovoColors.textPrimary),
+            ),
+          ),
+        ),
+      null => null,
+    };
+    final reorder = onReorder;
     return SizedBox(
       key: QuickToolKeys.photos,
       height: _size + pad * 2,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        clipBehavior: Clip.none,
-        children: [
-          for (var i = 0; i < photos.length; i++)
-            Padding(
-              padding: const EdgeInsets.only(right: DovoSpacing.sm - pad),
-              child: _Thumb(
-                key: QuickToolKeys.photo(i),
-                photo: photos[i],
-                // The ring says which photo the preview shows; one photo needs none.
-                selected: photos.length > 1 && i == current,
-                thumbnail: thumbnail,
-                size: _size,
-                pad: pad,
-                label: 'Photo ${i + 1} of ${photos.length}',
-                onTap: () => onSelect(i),
-              ),
-            ),
-          if (onAdd case final add?)
-            Padding(
-              padding: const EdgeInsets.all(pad),
-              child: DovoPressable(
-                key: QuickToolKeys.add,
-                onTap: add,
-                semanticLabel: 'Add photos',
-                child: Container(
-                  width: _size,
-                  height: _size,
-                  alignment: Alignment.center,
-                  decoration: DovoDepth.iconTile(borderRadius: DovoRadius.thumbAll),
-                  child: const DovoIcon(DovoIcons.add, size: 20, color: DovoColors.textPrimary),
+      child: reorder == null
+          ? ListView(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              children: [for (var i = 0; i < photos.length; i++) thumb(i), if (addTile != null) addTile],
+            )
+          : CustomScrollView(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              slivers: [
+                SliverReorderableList(
+                  itemCount: photos.length,
+                  onReorderItem: reorder,
+                  proxyDecorator: (child, index, animation) => child,
+                  itemBuilder: (context, i) => ReorderableDelayedDragStartListener(key: ValueKey(photos[i]), index: i, child: thumb(i)),
                 ),
-              ),
+                if (addTile != null) SliverToBoxAdapter(child: addTile),
+              ],
             ),
-        ],
-      ),
     );
   }
 }
