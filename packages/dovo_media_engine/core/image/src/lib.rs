@@ -13,6 +13,7 @@ mod kernels;
 pub mod metadata;
 pub mod pipeline;
 pub mod raster;
+pub mod recipe;
 
 #[cfg(test)]
 mod conformance;

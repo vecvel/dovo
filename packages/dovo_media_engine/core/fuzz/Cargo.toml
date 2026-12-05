@@ -317,6 +317,14 @@ doc = false
 bench = false
 
 [[bin]]
+name = "image_recipe"
+path = "fuzz_targets/image_recipe.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "image_tiff"
 path = "fuzz_targets/image_tiff.rs"
 required-features = ["libfuzzer-sys"]

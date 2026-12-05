@@ -38,6 +38,10 @@ public final class DovoPlaybackPlugin: NSObject, FlutterPlugin {
       UIApplication.shared.isIdleTimerDisabled = true
       EngineBench.start()
     }
+    if ProcessInfo.processInfo.arguments.contains(ImageBench.argument) {
+      UIApplication.shared.isIdleTimerDisabled = true
+      ImageBench.start()
+    }
     #endif
     let messenger = registrar.messenger()
     let plugin = DovoPlaybackPlugin(messenger: messenger)

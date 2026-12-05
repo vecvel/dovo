@@ -635,7 +635,7 @@ fn storage(d: &[u8], l: Order, dir: &Directory, p: &Page) -> Result<(Format, Sto
 }
 
 /// The page's metadata: ICC profile, XMP packet, descriptive tags as an EXIF block, orientation.
-fn metadata(d: &[u8], info: &Info, page: &Page) -> Metadata {
+pub fn metadata(d: &[u8], info: &Info, page: &Page) -> Metadata {
     let l = Order { be: info.big_endian, big: info.bigtiff };
     let dir = directory(d, l, page.ifd).ok();
     let blob = |tag| dir.as_ref().and_then(|dir| dir.get(tag)).and_then(|e| bytes(d, e)).filter(|b| !b.is_empty()).map(<[u8]>::to_vec);

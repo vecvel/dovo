@@ -33,6 +33,7 @@ version = "1.2.0"
 dependencies = [
  "dovo_av",
  "dovo_base",
+ "dovo_image",
 ]
 
 [[package]]
