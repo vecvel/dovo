@@ -323,15 +323,19 @@ class _SignatureCreatePanelState extends State<SignatureCreatePanel> {
 
   List<Widget> _body() => switch (_mode) {
         SignatureCreateMode.draw => [
-            LayoutBuilder(
-              builder: (context, c) {
-                final height = (c.maxWidth / 2.6).clamp(140.0, 240.0);
-                _padSize = Size(c.maxWidth, height);
-                return SizedBox(
-                  height: height,
-                  child: SignaturePad(key: const ValueKey('signature-pad'), controller: _pad, color: Color(_ink), enabled: !_working),
-                );
-              },
+            // Edge to edge across the sheet, like a photo tool's preview band.
+            DovoRowBleed.edgeToEdge(
+              context,
+              LayoutBuilder(
+                builder: (context, c) {
+                  final height = (c.maxWidth / 2.6).clamp(140.0, 240.0);
+                  _padSize = Size(c.maxWidth, height);
+                  return SizedBox(
+                    height: height,
+                    child: SignaturePad(key: const ValueKey('signature-pad'), controller: _pad, color: Color(_ink), enabled: !_working),
+                  );
+                },
+              ),
             ),
             const SizedBox(height: DovoSpacing.xs),
             Wrap(

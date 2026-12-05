@@ -32,7 +32,7 @@ void main() {
     testWidgets('rows, columns and square tiles; ten or more tiles get two-digit numbers', (tester) async {
       final h = QuickToolHarness();
       await h.pump(tester, splitTilesTool, [h.photo('pano.png', format: 'png', width: 4000, height: 1000)]);
-      expect(await chipSelected(tester, h, QuickToolKeys.formatChip(QuickOutputFormat.png)), isTrue, reason: 'a PNG stays a PNG');
+      expect(await chipSelected(tester, h, QuickToolKeys.keepFormat), isTrue, reason: 'a PNG stays a PNG');
       await slideTo(tester, h, SplitKeys.rows, 0);
       await slideTo(tester, h, SplitKeys.columns, 1);
       await h.tap(tester, find.byKey(SplitKeys.square));
@@ -68,14 +68,25 @@ void main() {
       expect(crops.first.y, (4000 - 1250) ~/ 2);
     });
 
-    testWidgets('several photos: each cut, each tile named after its photo', (tester) async {
+    testWidgets('several photos: each cut in its own format, each tile named after its photo', (tester) async {
       final h = QuickToolHarness();
       await h.pump(tester, splitTilesTool, [h.photo('a.jpg'), h.photo('b.heic', format: 'heif')]);
       await h.tap(tester, find.byKey(SplitKeys.mode(SplitMode.carousel)));
       await h.saveTo(tester, QuickSaveTarget.share);
       await h.run(tester);
-      expect(h.fileOut.shares.single, ['a 1.jpg', 'a 2.jpg', 'a 3.jpg', 'b 1.jpg', 'b 2.jpg', 'b 3.jpg']);
+      expect(h.fileOut.shares.single, ['a 1.jpg', 'a 2.jpg', 'a 3.jpg', 'b 1.heic', 'b 2.heic', 'b 3.heic'], reason: 'a mixed batch keeps each format');
       expect(find.text('Shared 6 photos'), findsOneWidget);
+    });
+
+    testWidgets('a format chosen over "Original" applies to every photo', (tester) async {
+      final h = QuickToolHarness();
+      await h.pump(tester, splitTilesTool, [h.photo('a.png', format: 'png'), h.photo('b.heic', format: 'heif')]);
+      await h.tap(tester, find.byKey(SplitKeys.mode(SplitMode.carousel)));
+      await h.tap(tester, find.byKey(QuickToolKeys.formatChip(QuickOutputFormat.jpeg)));
+      expect(await chipSelected(tester, h, QuickToolKeys.keepFormat), isFalse);
+      await h.saveTo(tester, QuickSaveTarget.share);
+      await h.run(tester);
+      expect(h.fileOut.shares.single, ['a 1.jpg', 'a 2.jpg', 'a 3.jpg', 'b 1.jpg', 'b 2.jpg', 'b 3.jpg']);
     });
 
     testWidgets('a tile that fails is listed; the others are saved', (tester) async {

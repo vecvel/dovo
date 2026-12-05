@@ -171,11 +171,12 @@ final class SplitTilesSpec extends QuickToolSpec<SplitSettings> {
   @override
   SplitSettings initialSettings(QuickToolContext context) => const SplitSettings();
 
-  /// A JPEG or PNG stays one; anything else becomes a JPEG.
+  /// Each photo's tiles in its own format, where the engine writes it.
   @override
-  QuickOutputSettings initialOutput(QuickToolContext context) => QuickOutputSettings(
-        format: QuickOutputFormat.ofSource(context.info?.format ?? '') == QuickOutputFormat.png ? QuickOutputFormat.png : QuickOutputFormat.jpeg,
-      );
+  QuickOutputSettings initialOutput(QuickToolContext context) => QuickOutputSettings.ownFormat(context.features);
+
+  @override
+  QuickOutputPanel? get outputPanel => const QuickOutputPanel(keep: true);
 
   @override
   String actionLabel(int photos) => photos == 1 ? 'Split photo' : 'Split ${quickPhotoCount(photos)}';
