@@ -43,15 +43,12 @@ final class QuickPreviewRequest {
 /// A preview to draw.
 @immutable
 final class QuickPreview {
-  /// [pixels], and with a saved look the bytes it took at [pixels]'s size and the full size's
-  /// [estimatedBytes].
-  const QuickPreview(this.pixels, {this.savedBytes, this.estimatedBytes});
+  /// [pixels], and with a saved look a rough size of the full picture saved that way.
+  const QuickPreview(this.pixels, {this.estimatedBytes});
 
   /// The picture.
   final ImagePixels pixels;
 
-  /// What the screen-size copy took in the chosen format.
-  final int? savedBytes;
 
   /// A rough size of the full picture in that format (scaled by the pixel count).
   final int? estimatedBytes;
@@ -158,7 +155,7 @@ final class QuickPreviewScheduler {
       try {
         final pixels = await engine.preview(ImageChain.input(), [saved], maxPixels: maxPixels, task: task);
         if (stale()) return;
-        onPreview(QuickPreview(pixels, savedBytes: bytes.length, estimatedBytes: (bytes.length / (scale * scale)).round()));
+        onPreview(QuickPreview(pixels, estimatedBytes: (bytes.length / (scale * scale)).round()));
       } finally {
         engine.close(saved);
       }

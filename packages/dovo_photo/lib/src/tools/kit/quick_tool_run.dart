@@ -149,8 +149,6 @@ final class QuickToolRun {
   ImageTask? _task;
   bool _cancelled = false;
 
-  /// Whether [cancel] was called.
-  bool get isCancelled => _cancelled;
 
   /// Stops the running job and the rest; [run] then ends cancelled.
   void cancel() {

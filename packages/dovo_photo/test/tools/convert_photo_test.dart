@@ -3,6 +3,8 @@
 // each target, names, details, per-file failures, a refused Photos access, Add and Remove, the
 // result sheet, the catalog and the chooser, and the surface matrix with the owner's UI rules.
 
+import 'dart:async';
+
 import 'package:dovo_library/core.dart';
 import 'package:dovo_photo/tools.dart';
 import 'package:dovo_render/image.dart';
@@ -156,6 +158,26 @@ void main() {
       await h.run(tester);
       expect(h.fileOut.shares.single, ['a.png', 'c.png']);
       expect(find.text('Shared 2 photos'), findsOneWidget);
+    });
+
+    testWidgets('a run shows which photo it is on; Cancel stops it and keeps nothing', (tester) async {
+      final h = QuickToolHarness()..holdSaves = Completer<void>();
+      await h.pump(tester, convertPhotoTool, [h.photo('a.jpg'), h.photo('b.jpg')]);
+      await tester.tap(find.byKey(QuickToolKeys.run));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Converting 1 of 2…'), findsOneWidget);
+      expect(find.byKey(QuickToolKeys.progress), findsOneWidget);
+      expect(find.byKey(QuickToolKeys.run), findsNothing);
+      await tester.tap(find.byKey(QuickToolKeys.cancel));
+      await tester.pump();
+      expect(find.text('Cancelling…'), findsOneWidget);
+      h.holdSaves!.complete();
+      await h.settle(tester);
+      expect(find.byKey(QuickToolKeys.run), findsOneWidget, reason: 'back to the options');
+      expect(find.byKey(QuickResultKeys.done), findsNothing, reason: 'no result sheet after Cancel');
+      expect(h.librarySaves, isEmpty);
+      expect(h.fake.openSources, lessThanOrEqualTo(1), reason: 'only the preview keeps its photo open');
     });
 
     testWidgets('without the image engine the tool says so', (tester) async {

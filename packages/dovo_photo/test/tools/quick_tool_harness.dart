@@ -11,6 +11,7 @@
 // The engine is the fake (dovo_render/testing.dart); saves write [QuickToolHarness.savedBytes]
 // bytes so sizes and the result sheet are real. Nothing here waits on real asynchronous I/O.
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -38,6 +39,9 @@ final class QuickToolHarness {
 
   /// What a saved file weighs.
   int savedBytes = 1000;
+
+  /// While set, every save waits for it (a run in progress, for Cancel).
+  Completer<void>? holdSaves;
 
   /// Whether saving into Dovo succeeds.
   bool libraryWorks;
@@ -261,6 +265,7 @@ final class _WritingEngine implements ImageEngine {
 
   @override
   Future<void> save(ImageChain chain, List<ImageSource> inputs, String path, {ImageTask? task}) async {
+    await h.holdSaves?.future;
     await _f.save(chain, inputs, path, task: task);
     File(path).writeAsBytesSync(Uint8List(h.savedBytes));
   }
