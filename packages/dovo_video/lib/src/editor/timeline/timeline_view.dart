@@ -26,8 +26,8 @@
 //   from the action registry.
 // * Back (and Esc while the `escape` action is unbound) cancels a drag, then leaves multi-select
 //   mode before the selection is cleared.
-// * Thumbnails and waveforms come from `timelineContentHooksProvider` (UX-20/UX-21 or the
-//   bootstrap override it) or the constructor.
+// * Thumbnails and waveforms come from `timelineContentHooksProvider` (the project's thumbnail
+//   and waveform caches) or the constructor.
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -45,6 +45,8 @@ import '../../app/editor_messages.dart';
 import '../../app/editor_providers.dart';
 import '../actions/editor_action_registry.dart';
 import '../caches/paragraph_cache.dart';
+import '../caches/thumbnail_cache.dart' show thumbnailCacheProvider;
+import '../caches/waveform_cache.dart' show waveformCacheProvider;
 import '../contracts/contracts.dart';
 import '../editor_lifecycle.dart' show EditorBackDispatcher, EditorBackStep;
 import '../editor_scope.dart';
@@ -129,9 +131,13 @@ final class TimelineContentHooks {
   final TimelineWaveformHook? waveforms;
 }
 
-/// The canvas hooks of a project's timeline; none until UX-20/UX-21 (or the bootstrap) override it.
+/// The canvas hooks of a project's timeline: its thumbnail cache (UX-20) and waveform cache
+/// (UX-21), alive while the timeline is open.
 final timelineContentHooksProvider = Provider.autoDispose.family<TimelineContentHooks, ProjectId>(
-  (ref, id) => const TimelineContentHooks(),
+  (ref, id) => TimelineContentHooks(
+    thumbnails: ref.watch(thumbnailCacheProvider(id)),
+    waveforms: ref.watch(waveformCacheProvider(id)),
+  ),
   name: 'timelineContentHooksProvider',
 );
 

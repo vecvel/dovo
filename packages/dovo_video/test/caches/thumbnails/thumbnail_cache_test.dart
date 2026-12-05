@@ -511,6 +511,49 @@ void main() {
     });
   });
 
+  group('media resolve passes', () {
+    test('a clip whose media did not resolve is repainted after the next pass, others are not', () async {
+      final offline = {'m_a'};
+      final cache = make(offline: offline);
+      var notified = 0;
+      cache.changes.addListener(() => notified++);
+      final ctx = paintContext(longClip());
+
+      cache.onMediaResolved();
+      expect(notified, 0, reason: 'nothing was painted unresolved');
+
+      cache.beginPaint(const TimeRange(0, 20 * s));
+      late bool painted;
+      await render(360, 60, (c) => painted = cache.paintThumbnails(c, ctx));
+      cache.endPaint();
+      expect(painted, isFalse);
+      expect(source.requests, isEmpty, reason: 'the media did not resolve yet (no plan compile)');
+
+      offline.clear();
+      cache.onMediaResolved();
+      expect(notified, 1, reason: 'the first compile resolved the media: repaint');
+      cache.onMediaResolved();
+      expect(notified, 1, reason: 'once per unresolved paint');
+
+      cache.beginPaint(const TimeRange(0, 20 * s));
+      await render(360, 60, (c) => cache.paintThumbnails(c, ctx));
+      cache.endPaint();
+      expect(source.requests, isNotEmpty, reason: 'the repaint requests the strips');
+      cache.onMediaResolved();
+      expect(notified, 1, reason: 'an edit (another compile) costs no extra repaint');
+    });
+
+    test('a disposed cache ignores passes, clears and evictions', () async {
+      final cache = make(offline: {'m_a'});
+      cache.beginPaint(const TimeRange(0, 20 * s));
+      await render(360, 60, (c) => cache.paintThumbnails(c, paintContext(longClip())));
+      cache.dispose();
+      cache.onMediaResolved();
+      cache.clear();
+      cache.evictMedia('fp-m_a');
+    });
+  });
+
   group('failures', () {
     test('a failed tile is not retried before the delay, then is', () async {
       final cache = make();
@@ -531,6 +574,43 @@ void main() {
       clock = clock.add(const Duration(seconds: 6));
       await render(360, 60, (c) => cache.paintThumbnails(c, ctx));
       expect(source.requests.length, before + 1);
+    });
+
+    test('a tile that keeps failing waits twice as long each time, up to 5 min', () async {
+      final cache = make();
+      final ctx = paintContext(longClip(seconds: 10));
+      Future<bool> paintRequests() async {
+        final before = source.requests.length;
+        cache.beginPaint(const TimeRange(0, 10 * s));
+        await render(360, 60, (c) => cache.paintThumbnails(c, ctx));
+        return source.requests.length > before;
+      }
+
+      Future<void> failAll() async {
+        for (final h in source.live.toList()) {
+          h.fail();
+        }
+        await settle();
+      }
+
+      expect(await paintRequests(), isTrue);
+      await failAll();
+      clock = clock.add(const Duration(seconds: 6));
+      expect(await paintRequests(), isTrue, reason: 'first wait: 5 s');
+      await failAll();
+      clock = clock.add(const Duration(seconds: 6));
+      expect(await paintRequests(), isFalse, reason: 'second wait: 10 s');
+      clock = clock.add(const Duration(seconds: 5));
+      expect(await paintRequests(), isTrue);
+      for (var i = 0; i < 10; i++) {
+        await failAll();
+        clock = clock.add(const Duration(minutes: 5));
+        expect(await paintRequests(), isTrue, reason: 'never longer than 5 min');
+      }
+      await failAll();
+      clock = clock.add(const Duration(minutes: 4));
+      expect(await paintRequests(), isFalse, reason: 'still waiting the full 5 min');
+      expect(cache.failedCount, 13);
     });
 
     test('a decode failure is a failure too', () async {

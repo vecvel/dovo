@@ -11,6 +11,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_video/src/app/editor_providers.dart';
 import 'package:dovo_video/src/editor/caches/thumbnail_cache.dart';
+import 'package:dovo_video/src/editor/caches/waveform_cache.dart';
+import 'package:dovo_video/src/editor/timeline/timeline_view.dart' show timelineContentHooksProvider;
 import 'package:dovo_video/core/model.dart';
 import 'package:dovo_render/dovo_render.dart';
 import 'package:dovo_render/plan.dart';
@@ -81,6 +83,39 @@ void main() {
     cache.beginPaint(const TimeRange(0, 10 * s));
     await render(360, 60, (c) => cache.paintThumbnails(c, paintContext(snap)));
     expect(rig.engine.thumbnails.requests, isEmpty, reason: 'the project does not know the media');
+    await rig.controller.close();
+  });
+
+  test('the timeline paints through the project caches; a media-resolve pass repaints unresolved clips', () async {
+    final repo = FakeProjectRepository();
+    final id = repo.seedEmpty('Empty').id;
+    final rig = ControllerRig(repository: repo, id: id);
+    await rig.open();
+    final container = ProviderContainer(overrides: [
+      renderEngineProvider.overrideWithValue(rig.engine),
+      editorSessionProvider.overrideWith((ref, id) => rig.session),
+    ]);
+    addTearDown(container.dispose);
+    final sub = container.listen(timelineContentHooksProvider(id), (_, __) {});
+    final hooks = sub.read();
+    final thumbnails = container.read(thumbnailCacheProvider(id));
+    final waveforms = container.read(waveformCacheProvider(id));
+    expect(hooks.thumbnails, same(thumbnails));
+    expect(hooks.waveforms, same(waveforms));
+
+    var repaints = 0;
+    thumbnails.changes.addListener(() => repaints++);
+    final snap = snapshotOf([clip('it_1', 'm_gone', 0, 10 * s)], assets: [asset('m_gone')]);
+    thumbnails.beginPaint(const TimeRange(0, 10 * s));
+    await render(360, 60, (c) => thumbnails.paintThumbnails(c, paintContext(snap)));
+    thumbnails.endPaint();
+    rig.session.markMediaResolved(rig.session.compiler!);
+    expect(repaints, 1, reason: 'the session resolved its media again: the unresolved clip repaints');
+
+    sub.close();
+    await settle();
+    rig.session.markMediaResolved(rig.session.compiler!);
+    expect(repaints, 1, reason: 'closing the timeline released the caches and their listeners');
     await rig.controller.close();
   });
 

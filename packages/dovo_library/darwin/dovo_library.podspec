@@ -13,7 +13,7 @@ Pod::Spec.new do |s|
   s.summary          = 'Dovo library plugin (photo library, pickers, save out, share, open in, Quick Look, thumbnails, inbox, link downloads).'
   s.description      = 'Dovo library plugin (photo library, pickers, save out, share, open in, Quick Look, thumbnails, inbox, link downloads).'
   s.homepage         = 'https://vecvel.com'
-  s.license          = { :type => 'Proprietary', :text => 'Copyright Vecvel' }
+  s.license          = { :type => 'Proprietary', :text => 'Copyright Dovo' }
   s.author           = { 'Vecvel' => 'support@vecvel.com' }
   s.source           = { :path => '.' }
   s.source_files     = 'Classes/**/*.swift'
