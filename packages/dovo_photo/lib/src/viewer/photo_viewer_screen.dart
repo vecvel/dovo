@@ -864,6 +864,9 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
                     child: _Toolbar(
                       actions: actions,
                       favourite: favourite,
+                      // On a device with Live Text the button keeps its place for every photo, so
+                      // the bar's icons don't shift; it is enabled once text is found.
+                      liveText: _liveTextSupported,
                       onLiveText: canLiveText ? startLiveText : null,
                       onInvoke: (a) => unawaited(_invoke(a, entry)),
                     ),
@@ -1141,12 +1144,18 @@ class _Toolbar extends StatelessWidget {
     required this.actions,
     required this.favourite,
     required this.onInvoke,
+    required this.liveText,
     this.onLiveText,
   });
 
   final List<PhotoViewerAction> actions;
   final bool favourite;
   final ValueChanged<PhotoViewerAction> onInvoke;
+
+  /// Whether the Live Text button shows (the device supports Live Text).
+  final bool liveText;
+
+  /// Starts Live Text; null while the photo is being probed or has no text (the button dims).
   final VoidCallback? onLiveText;
 
   @override
@@ -1177,13 +1186,14 @@ class _Toolbar extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: [
         for (final a in actions) Flexible(child: button(a)),
-        if (onLiveText != null)
+        if (liveText)
           Flexible(
             child: DovoIconButton(
               key: const ValueKey('photo-viewer-live-text'),
               icon: DovoIcons.liveText,
               size: DovoSpacing.minTapTarget,
               tooltip: 'Live Text',
+              semanticLabel: onLiveText == null ? 'Live Text, unavailable' : 'Live Text',
               onPressed: onLiveText,
             ),
           ),

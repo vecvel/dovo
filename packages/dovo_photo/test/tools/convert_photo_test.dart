@@ -250,7 +250,7 @@ void main() {
         ),
       ));
       await h.tap(tester, find.byKey(const ValueKey('open-chooser')));
-      expect(find.text('For this photo'), findsOneWidget);
+      expect(find.text('For this photo'), findsNothing, reason: 'one photo: no line');
       await h.tap(tester, find.byKey(const ValueKey('quick-tool-choose-convert')));
       expect(h.screenOpen, isTrue);
       expect(tester.takeException(), isNull);

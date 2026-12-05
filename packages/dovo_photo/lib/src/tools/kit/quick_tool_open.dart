@@ -31,15 +31,15 @@ Future<void> showQuickToolChooser(BuildContext context, List<QuickToolDefinition
   final chosen = await showDovoSheet<QuickToolDefinition>(
     context,
     title: 'Photo tools',
-    // The line stays over the tools, which scroll under it when they don't fit.
+    // Several photos get a line saying how many; it stays over the tools, which scroll under it
+    // when they don't fit. One photo needs no line.
     builder: (sheetContext) => DovoSheetBody(
-      top: Padding(
-        padding: const EdgeInsets.only(bottom: DovoSpacing.md),
-        child: Text(
-          inputs.length == 1 ? 'For this photo' : 'For ${inputs.length} photos',
-          style: DovoTextStyles.bodySecondary,
-        ),
-      ),
+      top: inputs.length == 1
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(bottom: DovoSpacing.md),
+              child: Text('For ${inputs.length} photos', style: DovoTextStyles.bodySecondary),
+            ),
       child: DovoGroupedList(
         children: [
           for (final tool in offered)
