@@ -339,6 +339,10 @@ abstract class AvPlayerHostApi {
   /// `aspect` (fit), `fill` (stretch) or `cover` (crop).
   void setGravity(int playerId, String gravity);
 
+  /// The player's controls cover the bottom [bottom] points of the screen (0: hidden). The native
+  /// engine's subtitles move up out from under them over [animationMs], the controls' fade.
+  void setControlsInset(int playerId, double bottom, int animationMs);
+
   /// [kind] `audio` or `subtitle`; a null [trackId] turns subtitles off (audio ignores null).
   void selectTrack(int playerId, String kind, String? trackId);
 

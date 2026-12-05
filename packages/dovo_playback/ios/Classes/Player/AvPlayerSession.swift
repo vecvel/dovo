@@ -36,6 +36,8 @@ final class AvPlayerLayerView: UIView, NativeVideoSurface {
 
   override func didMoveToWindow() {
     super.didMoveToWindow()
+    // The subtitles' lift above the controls is measured in the window.
+    setNeedsLayout()
     onWindowChange?()
   }
 
@@ -130,8 +132,53 @@ final class AvPlayerLayerView: UIView, NativeVideoSurface {
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     subtitleLayer.contents = image
-    subtitleLayer.frame = nativeVideoRect
+    subtitleLayer.frame = subtitleFrame
     CATransaction.commit()
+  }
+
+  // MARK: Subtitles above the controls
+
+  /// The bottom of the window, in points, that the player's controls cover while they show (0
+  /// while they are hidden).
+  private var controlsInset: CGFloat = 0
+
+  /// The controls' fade curve (ease-out cubic), which the subtitles move with.
+  private static let liftTiming = CAMediaTimingFunction(controlPoints: 0.215, 0.61, 0.355, 1)
+
+  /// The primary subtitles' canvas: the picture, moved up by as much as the controls cover of its
+  /// bottom, so a line at the bottom of the picture sits just above them. A picture that ends above
+  /// the controls (portrait) keeps its subtitles in place. Only the canvas moves; the subtitles keep
+  /// their size and style. The secondary subtitle, at the top, stays.
+  private var subtitleFrame: CGRect {
+    let rect = nativeVideoRect
+    guard controlsInset > 0, let window else { return rect }
+    // Measured in the window, so a picture boxed to a ratio, zoomed or turned on screen lifts by
+    // what the controls really cover, and moves up on screen.
+    let covered = convert(rect, to: nil).maxY - (window.bounds.height - controlsInset)
+    guard covered > 0 else { return rect }
+    let origin = convert(CGPoint.zero, from: nil)
+    let up = convert(CGPoint(x: 0, y: -covered), from: nil)
+    return rect.offsetBy(dx: up.x - origin.x, dy: up.y - origin.y)
+  }
+
+  /// The controls now cover [inset] points of the window's bottom: the subtitles move above them
+  /// (or back down) over [animation] seconds.
+  func setControlsInset(_ inset: CGFloat, animation: TimeInterval) {
+    guard inset != controlsInset else { return }
+    controlsInset = inset
+    let from = subtitleLayer.presentation()?.position ?? subtitleLayer.position
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    subtitleLayer.frame = subtitleFrame
+    CATransaction.commit()
+    let to = subtitleLayer.position
+    guard animation > 0, from != to, subtitleLayer.superlayer != nil else { return }
+    let move = CABasicAnimation(keyPath: "position")
+    move.fromValue = NSValue(cgPoint: from)
+    move.toValue = NSValue(cgPoint: to)
+    move.duration = animation
+    move.timingFunction = Self.liftTiming
+    subtitleLayer.add(move, forKey: "lift")
   }
 
   func showNative(_ layer: CALayer) {
@@ -168,7 +215,7 @@ final class AvPlayerLayerView: UIView, NativeVideoSurface {
     CATransaction.setDisableActions(true)
     avLayer?.frame = bounds
     nativeLayer?.frame = bounds
-    subtitleLayer.frame = nativeVideoRect
+    subtitleLayer.frame = subtitleFrame
     secondarySubtitleLayer.frame = nativeVideoRect
     CATransaction.commit()
   }
@@ -211,6 +258,8 @@ final class AvPlayerSession: NSObject {
 
   // Surface and Picture in Picture.
   private weak var surface: AvPlayerLayerView?
+  /// What the controls cover of the window's bottom, kept for a surface attached later.
+  private var controlsInset: CGFloat = 0
   private var pipController: AVPictureInPictureController?
   private var pipObservation: NSKeyValueObservation?
   private var pipActive = false
@@ -1043,6 +1092,7 @@ final class AvPlayerSession: NSObject {
   func attach(_ view: AvPlayerLayerView, gravityName: String) {
     gravity = Self.gravity(gravityName)
     surface = view
+    view.setControlsInset(controlsInset, animation: 0)
     view.onWindowChange = { [weak self, weak view] in
       guard let self, let view else { return }
       self.surfaceWindowChanged(view)
@@ -1148,6 +1198,13 @@ final class AvPlayerSession: NSObject {
     CATransaction.setDisableActions(true)
     playerLayer.videoGravity = gravity
     CATransaction.commit()
+  }
+
+  /// The player's controls cover the bottom [inset] points of the window (0: hidden); the native
+  /// engine's subtitles move above them over [animation] seconds.
+  func setControlsInset(_ inset: CGFloat, animation: TimeInterval) {
+    controlsInset = inset
+    surface?.setControlsInset(inset, animation: animation)
   }
 
   static func gravity(_ name: String) -> AVLayerVideoGravity {

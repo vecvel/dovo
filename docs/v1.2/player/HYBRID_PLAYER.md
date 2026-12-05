@@ -57,6 +57,10 @@ dependencies: AVFoundation, AVKit and MediaPlayer only.
   - `stepFrames` via `AVPlayerItem.step(byCount:)`;
   - `snapshot` via `AVPlayerItemVideoOutput` → PNG;
   - `setGravity` on the layer;
+  - `setControlsInset`: while the player's controls cover the bottom of the screen, the native
+    engine's subtitles move up by as much as the controls cover of the picture, over the
+    controls' fade, and drop back when they hide (the picture in portrait ends above them, so
+    nothing moves there);
   - `allowsExternalPlayback` set to true by default.
 - **`canPlay`:** `AVURLAsset` loads `isPlayable`, `hasProtectedContent` and its tracks with
   `loadValuesAsynchronously`. It is playable only if playable, not protected, and with at least

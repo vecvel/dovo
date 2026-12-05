@@ -1307,6 +1307,25 @@ class AvPlayerHostApi {
     ;
   }
 
+  /// The player's controls cover the bottom [bottom] points of the screen (0: hidden). The native
+  /// engine's subtitles move up out from under them over [animationMs], the controls' fade.
+  Future<void> setControlsInset(int playerId, double bottom, int animationMs) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.dovo_playback.AvPlayerHostApi.setControlsInset$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[playerId, bottom, animationMs]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+  }
+
   /// [kind] `audio` or `subtitle`; a null [trackId] turns subtitles off (audio ignores null).
   Future<void> selectTrack(int playerId, String kind, String? trackId) async {
     final pigeonVar_channelName = 'dev.flutter.pigeon.dovo_playback.AvPlayerHostApi.selectTrack$pigeonVar_messageChannelSuffix';
