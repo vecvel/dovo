@@ -12,7 +12,12 @@
 //   interpolated linearly), clamped to the lane; a muted clip or lane is drawn dimmed. The thin
 //   volume line itself belongs to the canvas.
 // * Not ready (peaks loading or failed) -> `paintWaveform` returns false and the canvas draws a
-//   centre line. A failed media is not retried for [retryDelay].
+//   centre line. A failed media is not retried for [retryDelay], doubled after each further
+//   failure up to [maxRetryDelay], so playback scrolling the timeline never re-extracts a broken
+//   file every few seconds.
+// * A clip whose media the session cannot resolve yet (before its first plan compile, or right
+//   after a relink) draws the centre line; the next media-resolve pass ([onMediaResolved])
+//   repaints.
 // * At most [maxConcurrent] peak extractions run; the most recently painted media goes first.
 
 import 'dart:async';
@@ -235,6 +240,7 @@ class WaveformCache with TimelineWaveformHook {
     WaveformPyramidBuilder? builder,
     DateTime Function()? now,
     this.retryDelay = const Duration(seconds: 10),
+    this.maxRetryDelay = const Duration(minutes: 5),
   })  : assert(maxConcurrent > 0),
         _source = source,
         _resolve = resolve,
@@ -254,11 +260,14 @@ class WaveformCache with TimelineWaveformHook {
   final _Notifier _changes = _Notifier();
   final LinkedHashMap<WaveformKey, WaveformPyramid> _pyramids = LinkedHashMap();
   final Map<WaveformKey, _Job> _jobs = {};
-  final Map<WaveformKey, DateTime> _failed = {};
+  final Map<WaveformKey, ({int count, DateTime retryAt})> _failed = {};
   final Expando<ClipTimeMap> _maps = Expando<ClipTimeMap>('waveform time maps');
   int _bytes = 0;
   int _touchSeq = 0;
   bool _disposed = false;
+
+  /// A paint since the last media-resolve pass met a clip whose media did not resolve.
+  bool _unresolvedPainted = false;
 
   /// Memory budget of the pyramids in bytes.
   final int budgetBytes;
@@ -266,8 +275,11 @@ class WaveformCache with TimelineWaveformHook {
   /// Most peak extractions running at once.
   final int maxConcurrent;
 
-  /// How long a failed media is left alone.
+  /// How long a failed media is left alone after its first failure.
   final Duration retryDelay;
+
+  /// The longest a media that keeps failing is left alone.
+  final Duration maxRetryDelay;
 
   /// Peak extractions requested from the engine since creation.
   int requestedCount = 0;
@@ -304,7 +316,10 @@ class WaveformCache with TimelineWaveformHook {
     final id = item.media;
     if (id == null || !item.hasAudio || item.offline || item.pending) return false;
     final media = _resolve(id);
-    if (media == null) return false;
+    if (media == null) {
+      _unresolvedPainted = true;
+      return false;
+    }
     final source = item.source;
     final stream = source is MediaClip ? (source.audioStream ?? 0) : 0;
     final key = WaveformKey(media.fingerprint, stream);
@@ -397,11 +412,8 @@ class WaveformCache with TimelineWaveformHook {
       existing.touched = _touchSeq++;
       return;
     }
-    final failedAt = _failed[key];
-    if (failedAt != null) {
-      if (_now().difference(failedAt) < retryDelay) return;
-      _failed.remove(key);
-    }
+    final failure = _failed[key];
+    if (failure != null && _now().isBefore(failure.retryAt)) return;
     _jobs[key] = _Job(key, media, stream, _touchSeq++);
     _pump();
   }
@@ -452,6 +464,7 @@ class WaveformCache with TimelineWaveformHook {
     }
     if (_disposed || _jobs[job.key] != job) return;
     _jobs.remove(job.key);
+    _failed.remove(job.key);
     _insert(job.key, pyramid);
     _changes.notify();
     _pump();
@@ -466,7 +479,10 @@ class WaveformCache with TimelineWaveformHook {
 
   void _fail(WaveformKey key) {
     failedCount++;
-    _failed[key] = _now();
+    final count = (_failed[key]?.count ?? 0) + 1;
+    final us = retryDelay.inMicroseconds * (1 << math.min(count - 1, 20));
+    final wait = us >= maxRetryDelay.inMicroseconds ? maxRetryDelay : Duration(microseconds: us);
+    _failed[key] = (count: count, retryAt: _now().add(wait));
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -503,8 +519,18 @@ class WaveformCache with TimelineWaveformHook {
     _trimTo((budgetBytes * pressureFraction).floor());
   }
 
+  /// The session finished a media-resolve pass (a plan compile): clips drawn with a centre line
+  /// because their media did not resolve yet are painted again. Nothing happens when every
+  /// painted clip resolved, so ordinary edits cost no extra repaint.
+  void onMediaResolved() {
+    if (_disposed || !_unresolvedPainted) return;
+    _unresolvedPainted = false;
+    _changes.notify();
+  }
+
   /// Drops the pyramids and pending work of the media with [fingerprint] (replaced or relinked).
   void evictMedia(String fingerprint) {
+    if (_disposed) return;
     for (final j in _jobs.values.where((j) => j.key.fingerprint == fingerprint).toList()) {
       j.job?.cancel();
       _jobs.remove(j.key);
@@ -518,6 +544,7 @@ class WaveformCache with TimelineWaveformHook {
 
   /// Drops every pyramid and cancels every extraction.
   void clear() {
+    if (_disposed) return;
     for (final j in _jobs.values) {
       j.job?.cancel();
     }
@@ -558,10 +585,9 @@ WaveformMediaResolver sessionWaveformResolver(EditorSession session) => (id) {
     };
 
 /// The waveform cache of an open project (ux.md §17.4): over `engine.waveforms`, 24 MB, trimmed
-/// on the engine's memory warning and on the system's, disposed with the project.
-///
-/// Wire it into the timeline with `timelineContentHooksProvider`:
-/// `TimelineContentHooks(waveforms: ref.watch(waveformCacheProvider(id)), ...)`.
+/// on the engine's memory warning and on the system's, repainted after the session's
+/// media-resolve passes, disposed with the project. The timeline paints through it
+/// (`timelineContentHooksProvider`).
 final waveformCacheProvider = Provider.autoDispose.family<WaveformCache, ProjectId>(
   (ref, id) {
     final engine = ref.watch(renderEngineProvider);
@@ -572,7 +598,9 @@ final waveformCacheProvider = Provider.autoDispose.family<WaveformCache, Project
     });
     final observer = _MemoryPressureObserver(cache.onMemoryPressure);
     WidgetsBinding.instance.addObserver(observer);
+    session.mediaResolves.addListener(cache.onMediaResolved);
     ref.onDispose(() {
+      session.mediaResolves.removeListener(cache.onMediaResolved);
       WidgetsBinding.instance.removeObserver(observer);
       unawaited(signals.cancel());
       cache.dispose();

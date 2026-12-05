@@ -35,7 +35,7 @@ Pod::Spec.new do |s|
   s.summary          = 'On-device speech recognition (whisper.cpp) for Dovo Auto captions.'
   s.description      = 'FFI plugin wrapping a small C ABI over whisper.cpp; iOS and Android only.'
   s.homepage         = 'https://vecvel.com'
-  s.license          = { :type => 'Proprietary', :text => 'Copyright Vecvel; third-party notices in LICENSE-THIRD-PARTY.md' }
+  s.license          = { :type => 'Proprietary', :text => 'Copyright Dovo; third-party notices in LICENSE-THIRD-PARTY.md' }
   s.author           = { 'Vecvel' => 'support@vecvel.com' }
   s.source           = { :path => '.' }
   s.source_files     = 'Classes/**/*.{swift,cpp,h}'

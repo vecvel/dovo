@@ -10,7 +10,7 @@ Pod::Spec.new do |s|
   s.summary          = 'Dovo on-device speaker diarization (runtime host API).'
   s.description      = 'Dovo on-device speaker diarization: reports whether the linked sherpa-onnx runtime is usable, plus the device facts of the speed gate.'
   s.homepage         = 'https://vecvel.com'
-  s.license          = { :type => 'Proprietary', :text => 'Copyright Vecvel' }
+  s.license          = { :type => 'Proprietary', :text => 'Copyright Dovo' }
   s.author           = { 'Vecvel' => 'support@vecvel.com' }
   s.source           = { :path => '.' }
   s.source_files     = 'Classes/**/*.swift'

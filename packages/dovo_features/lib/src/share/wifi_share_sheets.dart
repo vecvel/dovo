@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../library/thumbs/local_file_thumb_tile.dart';
 import 'wifi_share.dart';
 import 'wifi_share_items.dart';
 
@@ -233,13 +234,12 @@ class _WifiShareSheetState extends ConsumerState<WifiShareSheet> {
                 DovoListTile(
                   key: ValueKey('wifi-share-item-${item.path}'),
                   dense: true,
-                  leading: DovoIconTile(
-                    switch (item.kind) {
-                      SharedKind.video => DovoIcons.video,
-                      SharedKind.photo => DovoIcons.photo,
-                      SharedKind.document => DovoIcons.document,
-                    },
-                  ),
+                  leading: switch (item.kind) {
+                    // A frame of the video, the photo itself; the icon while it loads.
+                    SharedKind.video => LocalFileThumbTile(pathOrUri: item.path, icon: DovoIcons.video),
+                    SharedKind.photo => LocalFileThumbTile(pathOrUri: item.path, icon: DovoIcons.photo),
+                    SharedKind.document => const DovoIconTile(DovoIcons.document),
+                  },
                   title: item.name,
                   subtitle: switch (item.kind) {
                     SharedKind.video when item.duration > Duration.zero => 'Video · ${_shareDuration(item.duration)}',

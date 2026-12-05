@@ -10,7 +10,9 @@ import '../../flags.dart';
 /// Where the app shows the third-party licences (the Auto captions terms point here, ARCH §20.3).
 const String openSourceLicencesLocation = 'Settings › About › Open-source licences';
 
-const String dovoCopyright = 'Copyright © 2026 vecvel. All rights reserved.';
+/// The footer of About, the Privacy Policy and the Terms of Use; the store listings' copyright is
+/// "2026 Dovo".
+const String dovoCopyright = '© 2026 Dovo';
 
 /// Bumped to the release date of the version that ships the video editor.
 const String legalEffectiveDate = '11 October 2026';
@@ -544,8 +546,8 @@ const LegalDocumentText termsOfUseText = LegalDocumentText(
     ]),
     LegalSection('License', [
       LegalBlock.paragraph(
-        'Dovo is proprietary software. $dovoCopyright You may view and test the app for personal and '
-        'evaluation purposes only. You may not:',
+        'Dovo is proprietary software. $dovoCopyright. All rights reserved. You may view and test the app for '
+        'personal and evaluation purposes only. You may not:',
       ),
       LegalBlock.bullets([
         LegalBullet(

@@ -4,7 +4,7 @@ Pod::Spec.new do |s|
   s.summary          = 'In-house native window, file dialog, and drag-and-drop platform plugin for Dovo.'
   s.description      = 'In-house native window management, file/folder pickers, and desktop drop target for iOS and macOS.'
   s.homepage         = 'https://vecvel.com'
-  s.license          = { :type => 'Proprietary', :text => 'Copyright Vecvel' }
+  s.license          = { :type => 'Proprietary', :text => 'Copyright Dovo' }
   s.author           = { 'Vecvel' => 'support@vecvel.com' }
   s.source           = { :path => '.' }
   s.source_files     = 'dovo_platform/Sources/dovo_platform/**/*.swift'

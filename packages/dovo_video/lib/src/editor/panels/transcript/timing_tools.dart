@@ -381,7 +381,7 @@ EnergyEnvelope? speechEnergyOf(EditProject project, TimeRange window, ClipPeaksL
 }
 
 /// The speech energy of a project: waveform pyramids the timeline's waveform cache holds,
-/// none when the timeline has no waveform cache. Tests override it.
+/// none when the timeline's hooks carry another waveform painter. Tests override it.
 final speechEnergyProvider = Provider.autoDispose.family<SpeechEnergySource, ProjectId>(
   (ref, id) {
     final hooks = ref.watch(timelineContentHooksProvider(id));

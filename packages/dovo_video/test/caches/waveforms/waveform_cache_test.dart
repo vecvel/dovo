@@ -384,6 +384,55 @@ void main() {
       expect(source.jobs, hasLength(2));
     });
 
+    test('a media that keeps failing waits twice as long each time, up to 5 min', () async {
+      final cache = make();
+      final ctx = paintContext(audioSnap(), height: 40);
+      Future<bool> paintRequests() async {
+        final before = source.jobs.length;
+        await render(360, 40, (c) => cache.paintWaveform(c, ctx, const Rect.fromLTWH(0, 0, 360, 40), _white));
+        return source.jobs.length > before;
+      }
+
+      Future<void> failLast() async {
+        source.jobs.last.fail(const EngineError(EngineErrorCode.decodeFailed));
+        await settle();
+      }
+
+      expect(await paintRequests(), isTrue);
+      await failLast();
+      clock = clock.add(const Duration(seconds: 11));
+      expect(await paintRequests(), isTrue, reason: 'first wait: 10 s');
+      await failLast();
+      clock = clock.add(const Duration(seconds: 11));
+      expect(await paintRequests(), isFalse, reason: 'second wait: 20 s');
+      clock = clock.add(const Duration(seconds: 10));
+      expect(await paintRequests(), isTrue);
+      for (var i = 0; i < 8; i++) {
+        await failLast();
+        clock = clock.add(const Duration(minutes: 5));
+        expect(await paintRequests(), isTrue, reason: 'never longer than 5 min');
+      }
+    });
+
+    test('a clip whose media did not resolve is repainted after the next resolve pass only', () async {
+      final offline = {'m_snd'};
+      final cache = make(offline: offline);
+      var notified = 0;
+      cache.changes.addListener(() => notified++);
+      final ctx = paintContext(audioSnap(), height: 40);
+      cache.onMediaResolved();
+      expect(notified, 0);
+      await render(360, 40, (c) => cache.paintWaveform(c, ctx, const Rect.fromLTWH(0, 0, 360, 40), _white));
+      expect(source.jobs, isEmpty);
+      offline.clear();
+      cache.onMediaResolved();
+      expect(notified, 1);
+      await render(360, 40, (c) => cache.paintWaveform(c, ctx, const Rect.fromLTWH(0, 0, 360, 40), _white));
+      expect(source.jobs, hasLength(1));
+      cache.onMediaResolved();
+      expect(notified, 1, reason: 'an edit (another compile) costs no extra repaint');
+    });
+
     test('a failing builder is a failure', () async {
       final cache = make(builder: (_) => Future<WaveformPyramid>.error(StateError('x')));
       await render(360, 40, (c) => cache.paintWaveform(c, paintContext(audioSnap(), height: 40), const Rect.fromLTWH(0, 0, 360, 40), _white));
