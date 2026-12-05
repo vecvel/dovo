@@ -1,10 +1,12 @@
-// Steps the layout and viewing tools' tests share: reading a canvas chain's size, a chip's state
-// and moving a slider row.
+// Steps the layout and viewing tools' tests share: reading a canvas chain's size, a chip's state,
+// moving a slider row and dragging a photo in the strip.
 
 import 'dart:typed_data';
 
+import 'package:dovo_photo/tools.dart';
 import 'package:dovo_render/image.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -43,4 +45,18 @@ Future<void> slideTo(WidgetTester tester, QuickToolHarness h, Key key, double fr
 Future<void> scrollToTop(WidgetTester tester, QuickToolHarness h) async {
   await tester.drag(find.byType(Scrollable).first, const Offset(0, 4000));
   await h.settle(tester);
+}
+
+/// Holds the strip's photo [from] and drags it left onto photo [to]; the caller settles.
+Future<void> dragPhoto(WidgetTester tester, int from, int to) async {
+  final start = tester.getCenter(find.byKey(QuickToolKeys.photo(from)));
+  final end = tester.getCenter(find.byKey(QuickToolKeys.photo(to)));
+  final gesture = await tester.startGesture(start);
+  await tester.pump(kLongPressTimeout + const Duration(milliseconds: 100));
+  for (var x = start.dx; x > end.dx - 30; x -= 10) {
+    await gesture.moveTo(Offset(x, start.dy));
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+  await tester.pump(const Duration(milliseconds: 300));
+  await gesture.up();
 }

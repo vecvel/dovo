@@ -6,7 +6,6 @@
 import 'package:dovo_photo/tools.dart';
 import 'package:dovo_render/image.dart';
 import 'package:dovo_test_support/dovo_test_support.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -97,15 +96,7 @@ void main() {
       expect(h.picks.single, ('Choose a photo', false));
       expect(find.descendant(of: find.byType(Table), matching: find.text('PNG')), findsOneWidget, reason: 'the new photo in the table');
 
-      final from = tester.getCenter(find.byKey(QuickToolKeys.photo(1)));
-      final to = tester.getCenter(find.byKey(QuickToolKeys.photo(0)));
-      final gesture = await tester.startGesture(from);
-      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 100));
-      for (var x = from.dx; x > to.dx - 30; x -= 10) {
-        await gesture.moveTo(Offset(x, from.dy));
-        await tester.pump(const Duration(milliseconds: 16));
-      }
-      await gesture.up();
+      await dragPhoto(tester, 1, 0);
       await h.settle(tester);
       await h.saveTo(tester, QuickSaveTarget.files);
       await h.run(tester);

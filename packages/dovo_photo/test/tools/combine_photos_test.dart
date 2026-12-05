@@ -6,7 +6,6 @@
 import 'package:dovo_photo/tools.dart';
 import 'package:dovo_render/image.dart';
 import 'package:dovo_test_support/dovo_test_support.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'quick_tool_harness.dart';
@@ -118,16 +117,7 @@ void main() {
     testWidgets('dragging a photo in the strip puts it first', (tester) async {
       final h = QuickToolHarness();
       await h.pump(tester, combinePhotosTool, [h.photo('a.jpg'), h.photo('b.jpg'), h.photo('c.jpg')]);
-      final from = tester.getCenter(find.byKey(QuickToolKeys.photo(1)));
-      final to = tester.getCenter(find.byKey(QuickToolKeys.photo(0)));
-      final gesture = await tester.startGesture(from);
-      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 100));
-      for (var x = from.dx; x > to.dx - 30; x -= 10) {
-        await gesture.moveTo(Offset(x, from.dy));
-        await tester.pump(const Duration(milliseconds: 16));
-      }
-      await tester.pump(const Duration(milliseconds: 300));
-      await gesture.up();
+      await dragPhoto(tester, 1, 0);
       await h.settle(tester);
       expect([for (final p in tester.widget<QuickPhotoStrip>(find.byType(QuickPhotoStrip)).photos) p.name], ['b.jpg', 'a.jpg', 'c.jpg']);
       await h.saveTo(tester, QuickSaveTarget.files);
