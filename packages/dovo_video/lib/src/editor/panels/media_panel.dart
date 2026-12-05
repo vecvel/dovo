@@ -22,6 +22,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart' show Theme;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart' show HapticFeedback;
@@ -655,7 +656,9 @@ final class _ThumbStore {
 }
 
 /// A poster of [asset] from the engine's thumbnail source, or [fallback] while it loads, when it
-/// can't be made (offline, audio, a LUT) or when the engine returns nothing.
+/// can't be made (offline, audio, a LUT) or when the engine returns nothing. A card whose media
+/// doesn't resolve yet (built before the plan compile that sees it) asks again after the session's
+/// next media-resolve pass.
 class _MediaThumb extends ConsumerStatefulWidget {
   const _MediaThumb({required this.projectId, required this.asset, required this.heightPx, required this.store, required this.fallback});
 
@@ -672,6 +675,9 @@ class _MediaThumb extends ConsumerStatefulWidget {
 class _MediaThumbState extends ConsumerState<_MediaThumb> {
   Uint8List? _bytes;
   ThumbnailHandle? _handle;
+
+  /// The session's resolve passes, listened to while the media didn't resolve.
+  ValueListenable<int>? _resolves;
 
   @override
   void initState() {
@@ -700,6 +706,14 @@ class _MediaThumbState extends ConsumerState<_MediaThumb> {
   void _cancel() {
     _handle?.cancel();
     _handle = null;
+    _resolves?.removeListener(_onResolved);
+    _resolves = null;
+  }
+
+  void _onResolved() {
+    _resolves?.removeListener(_onResolved);
+    _resolves = null;
+    if (mounted && _bytes == null && _handle == null) _load();
   }
 
   void _load() {
@@ -715,7 +729,13 @@ class _MediaThumbState extends ConsumerState<_MediaThumb> {
       final session = ref.read(editorSessionProvider(widget.projectId));
       final project = session.committedProject;
       final media = project == null ? null : session.compiler?.resolve(project, asset.id);
-      if (media == null) return;
+      if (media == null) {
+        // The compiler's snapshot has the media only after a plan compile that saw it (none yet
+        // when the project just opened, or the media was just imported): ask again after the next
+        // one. That is a map lookup, so media that stays offline costs nothing.
+        _resolves = session.mediaResolves..addListener(_onResolved);
+        return;
+      }
       final handle = ref.read(renderEngineProvider).thumbnails.request(
             ThumbnailRequest(media: media, intervalMs: 1000, tileIndex: 0, heightPx: widget.heightPx, framesPerTile: 1),
             priority: ThumbPriority.visible,
