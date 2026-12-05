@@ -134,6 +134,10 @@ final class AvPlayerHostApiImpl: NSObject, AvPlayerHostApi, AvStateSink {
 
   func setGravity(playerId: Int64, gravity: String) throws { sessions[playerId]?.setGravity(gravity) }
 
+  func setControlsInset(playerId: Int64, bottom: Double, animationMs: Int64) throws {
+    sessions[playerId]?.setControlsInset(CGFloat(bottom), animation: Double(animationMs) / 1000)
+  }
+
   func selectTrack(playerId: Int64, kind: String, trackId: String?) throws {
     sessions[playerId]?.selectTrack(kind: kind, trackId: trackId)
   }

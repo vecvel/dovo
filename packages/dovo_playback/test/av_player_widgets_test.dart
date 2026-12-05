@@ -1,7 +1,8 @@
 // OWNER: HYB-01
 //
 // The Dart side of dovo_playback: the surface and AirPlay platform views carry the contract's view
-// types and creation params, gravity changes reach the live layer through the host API, the
+// types and creation params, gravity changes reach the live layer through the host API, what the
+// controls cover of the screen reaches the native player (for its subtitles), the
 // AirPlay button is a 44 × 44 labelled target that keeps its taps, and other platforms build no
 // platform view.
 
@@ -38,12 +39,17 @@ class _PlatformViews {
   }
 }
 
-/// Records gravity changes (the only host call the widgets make).
+/// Records gravity and controls-inset changes (the only host calls the widgets make).
 class _FakeHost extends AvPlayerHostApi {
   final gravities = <(int, String)>[];
+  final insets = <(int, double, int)>[];
 
   @override
   Future<void> setGravity(int playerId, String gravity) async => gravities.add((playerId, gravity));
+
+  @override
+  Future<void> setControlsInset(int playerId, double bottom, int animationMs) async =>
+      insets.add((playerId, bottom, animationMs));
 }
 
 Widget _host(Widget child) => Directionality(textDirection: TextDirection.ltr, child: Center(child: child));
@@ -106,6 +112,44 @@ void main() {
       expect(views.created, hasLength(2));
       expect(views.created.last.params, {'playerId': 4, 'gravity': 'fill'});
       expect(views.disposed, hasLength(1));
+    });
+
+    testWidgets('what the controls cover goes to the player: animated as they fade, at once for a new player',
+        (tester) async {
+      _PlatformViews().install(tester);
+      final host = _FakeHost();
+      Widget surface(int id, double inset) => _host(SizedBox(
+            width: 100,
+            height: 100,
+            child: AvPlayerSurface(
+              playerId: id,
+              controlsInset: inset,
+              controlsInsetAnimation: const Duration(milliseconds: 250),
+              api: host,
+              platform: TargetPlatform.iOS,
+            ),
+          ));
+      await tester.pumpWidget(surface(3, 0));
+      expect(host.insets, [(3, 0.0, 0)], reason: 'a new surface clears what a closed player screen left');
+      await tester.pumpWidget(surface(3, 139));
+      await tester.pumpWidget(surface(3, 139));
+      await tester.pumpWidget(surface(3, 0));
+      expect(host.insets, [(3, 0.0, 0), (3, 139.0, 250), (3, 0.0, 250)]);
+      // A new player hears the current inset at once, without a move.
+      await tester.pumpWidget(surface(4, 0));
+      expect(host.insets.last, (4, 0.0, 0));
+      host.insets.clear();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(surface(5, 139));
+      expect(host.insets, [(5, 139.0, 0)], reason: 'a surface that mounts under the controls');
+      // Off iOS there is no native player to tell.
+      host.insets.clear();
+      await tester.pumpWidget(_host(SizedBox(
+        width: 100,
+        height: 100,
+        child: AvPlayerSurface(playerId: 6, controlsInset: 139, api: host, platform: TargetPlatform.android),
+      )));
+      expect(host.insets, isEmpty);
     });
 
     testWidgets('builds black without a platform view off iOS', (tester) async {

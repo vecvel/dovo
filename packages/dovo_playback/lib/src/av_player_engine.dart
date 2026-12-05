@@ -752,7 +752,7 @@ class AvPlayerEngine implements PlaybackEngine {
   @override
   Future<void> setHwdec(HwdecMode mode) async {}
 
-  // ---- Subtitles (AVPlayer's legible media-selection group, drawn by iOS)
+  // ---- Subtitles (AVPlayer's legible media-selection group, drawn natively in iOS's caption style)
 
   @override
   Future<void> setSubtitleTrack(String? id) async {
@@ -808,7 +808,8 @@ class AvPlayerEngine implements PlaybackEngine {
     await _native((pid) => host.setSecondarySubtitle(pid, track));
   }
 
-  /// iOS draws AVPlayer's captions; colors never apply here (they move the file to libmpv).
+  /// AVPlayer's captions are drawn natively from its legible output; colors never apply here
+  /// (they move the file to libmpv).
   @override
   Future<void> setEngineDrawsSubtitles(bool draws) async {}
 

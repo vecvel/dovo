@@ -6,8 +6,11 @@
 // Leaving the tree (a grid cell scrolled out of the viewport) cancels the request, so a fling
 // never queues work for cells that are gone. Until a thumbnail exists — or when there is none
 // (no service, unsupported type, corrupt file) — it shows the dark kit surface
-// with the caller's [placeholder] (a type icon). It fills whatever box its parent gives it, so it
+// with the caller's [placeholder] (a type icon); a failure the service retries later (a video frame
+// the native engine was too busy to grab) is asked again when its backoff ends. It fills whatever box its parent gives it, so it
 // never overflows; it is decorative unless given a [semanticLabel].
+
+import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -67,6 +70,7 @@ class _LibraryThumbnailState extends ConsumerState<LibraryThumbnail> {
   ThumbnailService? _service;
   ThumbHandle? _handle;
   ThumbBitmap? _bitmap;
+  Timer? _retry;
 
   @override
   void dispose() {
@@ -75,6 +79,8 @@ class _LibraryThumbnailState extends ConsumerState<LibraryThumbnail> {
   }
 
   void _release() {
+    _retry?.cancel();
+    _retry = null;
     _handle?.cancel();
     _handle = null;
     _bitmap?.dispose();
@@ -92,7 +98,10 @@ class _LibraryThumbnailState extends ConsumerState<LibraryThumbnail> {
       _bitmap = hit;
       return;
     }
-    if (service.hasFailed(request)) return;
+    if (service.hasFailed(request)) {
+      _retryLater(service, request);
+      return;
+    }
     final handle = service.load(request);
     _handle = handle;
     handle.result.then((b) {
@@ -101,8 +110,23 @@ class _LibraryThumbnailState extends ConsumerState<LibraryThumbnail> {
         return;
       }
       _handle = null;
-      if (b == null) return;
+      if (b == null) {
+        if (!handle.isCancelled) _retryLater(service, request);
+        return;
+      }
       setState(() => _bitmap = b);
+    });
+  }
+
+  /// Asks again for [request] when its failure expires (no timer when it stays failed).
+  void _retryLater(ThumbnailService service, ThumbRequest request) {
+    final wait = service.retryIn(request);
+    if (wait == null) return;
+    _retry?.cancel();
+    _retry = Timer(wait, () {
+      if (!mounted || !identical(_service, service) || _request != request) return;
+      // Forgetting the request makes the next build load it again.
+      setState(() => _request = null);
     });
   }
 
