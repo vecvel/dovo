@@ -344,7 +344,13 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
                 child: DovoFrameScrollView(
                   padding: insets.copyWith(top: dovoInnerTopInset, bottom: DovoSpacing.lg),
                   children: [
-                    QuickPreviewView(preview: _preview, busy: _previewBusy, error: _previewError, height: previewHeight),
+                    QuickPreviewView(
+                      preview: _preview,
+                      busy: _previewBusy,
+                      error: _previewError,
+                      height: previewHeight,
+                      overlay: _info == null ? null : spec.previewOverlay(context, ctx, _settings, _setSettings),
+                    ),
                     const SizedBox(height: DovoSpacing.md),
                     ..._photoRows(port),
                     if (options != null) ...[options, const SizedBox(height: DovoSpacing.xs)],

@@ -38,6 +38,9 @@ final class QuickToolHarness {
   /// The engine the screen uses: [fake], whose saves also write a file of [savedBytes] bytes.
   late final ImageEngine engine = _WritingEngine(this);
 
+  /// Every chain the preview drew on screen, oldest first.
+  final List<ImageChain> previewed = [];
+
   /// What a saved file weighs.
   int savedBytes = 1000;
 
@@ -269,8 +272,10 @@ final class _WritingEngine implements ImageEngine {
   void close(ImageSource source) => _f.close(source);
 
   @override
-  Future<ImagePixels> preview(ImageChain chain, List<ImageSource> inputs, {int maxPixels = 1 << 20, ImageTask? task}) =>
-      _f.preview(chain, inputs, maxPixels: maxPixels, task: task);
+  Future<ImagePixels> preview(ImageChain chain, List<ImageSource> inputs, {int maxPixels = 1 << 20, ImageTask? task}) {
+    h.previewed.add(chain);
+    return _f.preview(chain, inputs, maxPixels: maxPixels, task: task);
+  }
 
   @override
   Future<List<ImageFrame>> frames(ImageSource source, {int first = 0, int count = 1, int maxPixels = 0, ImageTask? task}) =>

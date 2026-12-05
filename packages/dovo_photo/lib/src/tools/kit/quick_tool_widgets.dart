@@ -59,7 +59,13 @@ abstract final class QuickToolKeys {
 /// coming, [error] when the photo can't be shown.
 class QuickPreviewView extends StatefulWidget {
   /// The card.
-  const QuickPreviewView({super.key, required this.preview, required this.busy, this.error, this.height = 280});
+  const QuickPreviewView({super.key, required this.preview, required this.busy, this.error, this.height = 280, this.overlay});
+
+  /// The space between the card's edge and the picture.
+  static const double inset = DovoSpacing.sm;
+
+  /// A tool's layer over the card (gestures that place the photo).
+  final Widget? overlay;
 
   /// The newest preview.
   final QuickPreview? preview;
@@ -190,7 +196,7 @@ class _QuickPreviewViewState extends State<QuickPreviewView> {
           children: [
             if (image != null)
               Padding(
-                padding: const EdgeInsets.all(DovoSpacing.sm),
+                padding: const EdgeInsets.all(QuickPreviewView.inset),
                 child: Center(
                   child: AspectRatio(
                     aspectRatio: image.width / image.height,
@@ -217,6 +223,7 @@ class _QuickPreviewViewState extends State<QuickPreviewView> {
               )
             else if (image == null)
               const Center(child: DovoSpinner(size: 24, semanticLabel: 'Making the preview')),
+            if (widget.overlay case final overlay? when error == null) Positioned.fill(child: overlay),
             if (widget.busy && image != null)
               const Positioned(right: DovoSpacing.md, top: DovoSpacing.md, child: DovoSpinner(size: 16, semanticLabel: 'Updating the preview')),
           ],

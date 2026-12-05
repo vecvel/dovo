@@ -87,6 +87,11 @@ abstract class QuickToolSpec<S> {
   /// The tool's own options under the preview; null: none. Call [update] with new settings.
   Widget? options(BuildContext context, QuickToolContext tool, S settings, ValueChanged<S> update) => null;
 
+  /// A layer over the preview card (as large as the card) for a tool placed by dragging on it (a
+  /// photo moved and zoomed in a frame); null: none. The picture shows centred in the card, inside
+  /// [QuickPreviewView.inset].
+  Widget? previewOverlay(BuildContext context, QuickToolContext tool, S settings, ValueChanged<S> update) => null;
+
   /// The preview of the photo on screen; null shows no preview.
   QuickPreviewRequest? preview(QuickToolContext context, S settings, QuickOutputSettings output);
 

@@ -10,6 +10,8 @@ import 'package:dovo_library/core.dart';
 import 'package:dovo_photo/tools.dart';
 import 'package:dovo_render/image.dart';
 import 'package:dovo_render/testing.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'quick_tool_harness.dart';
@@ -296,7 +298,55 @@ void main() {
     });
   });
 
+  testWidgets('a layer over the preview changes the settings, and the preview with them', (tester) async {
+    final h = QuickToolHarness();
+    await h.pump(tester, _overlayTool, [h.photo('a.jpg')]);
+    expect(find.byKey(_OverlaySpec.layer), findsOneWidget);
+    expect(h.previewed.last.ops.whereType<ImageCrop>().single.x, 0);
+    await tester.tap(find.byKey(_OverlaySpec.layer));
+    await h.settle(tester);
+    expect(h.previewed.last.ops.whereType<ImageCrop>().single.x, 1, reason: 'the tapped setting is in the newest preview');
+  });
+
   test('the fake engine is the one the harness wraps', () {
     expect(QuickToolHarness(engine: FakeImageEngine(features: ImageFeatures.none)).engine.features.writeHeic, isFalse);
   });
+}
+
+const _overlayTool = QuickToolDefinition(
+  id: QuickToolId.convert,
+  title: 'Overlay',
+  description: 'A layer over the preview',
+  icon: DovoIcons.photo,
+  keywords: [],
+  builder: _overlayScreen,
+);
+
+Widget _overlayScreen(BuildContext context, QuickToolDefinition tool, List<QuickToolInput> inputs) =>
+    QuickToolScreen<int>(tool: tool, spec: const _OverlaySpec(), inputs: inputs);
+
+final class _OverlaySpec extends QuickToolSpec<int> {
+  const _OverlaySpec();
+
+  static const layer = ValueKey('overlay-layer');
+
+  @override
+  int initialSettings(QuickToolContext context) => 0;
+
+  @override
+  String actionLabel(int photos) => 'Run';
+
+  @override
+  String get runningLabel => 'Running';
+
+  @override
+  Widget? previewOverlay(BuildContext context, QuickToolContext tool, int settings, ValueChanged<int> update) =>
+      GestureDetector(key: layer, behavior: HitTestBehavior.opaque, onTap: () => update(settings + 1));
+
+  @override
+  QuickPreviewRequest? preview(QuickToolContext context, int settings, QuickOutputSettings output) =>
+      QuickPreviewRequest(inputs: [context.photo], chain: ImageChain.input(ops: [ImageCrop(settings, 0, 100, 100)]));
+
+  @override
+  List<QuickToolJob> jobs(QuickToolContext context, int settings, QuickOutputSettings output) => const [];
 }
