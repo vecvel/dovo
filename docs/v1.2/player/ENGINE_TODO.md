@@ -715,8 +715,8 @@ Steps, in order (each verified before the next starts):
         and `QuickPreviewRequest.built` (a chain made with the engine first: a matte, a measured
         crop, frames fitted one by one), `outputPanelFor` (the panel per setting), `afterRun` (keeps
         a result elsewhere and adds a line to the result sheet), animated previews, one file per
-        frame (`ImageFrames.each`), `previewOverlay` (drag and pinch on the preview),
-        `preferredTarget` (where it saves first), `inspect` and `QuickPdfPages` (tools taking PDFs,
+        frame (`ImageFrames.each`), `previewView` with `QuickPreviewView.withOverlay` (drag and
+        pinch on the preview), `preferredTarget` (where it saves first), `inspect` and `QuickPdfPages` (tools taking PDFs,
         offered where the app draws PDF pages). Signature mode adds to the sign tool's Saved
         signatures; a PDF's file menu has "Save pages as photos". Engine follow-up: a sparse frame
         list (every Nth frame) decodes from the start for each frame in `chain_frames`.

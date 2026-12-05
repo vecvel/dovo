@@ -279,10 +279,52 @@ void main() {
       expect(p.pixels.width * p.pixels.height, lessThanOrEqualTo(1 << 20));
       await scheduler.dispose();
     });
+
+    test('a layout reads screen-size copies: each made once, the photos closed, a larger one when asked', () async {
+      final h = QuickToolHarness();
+      final a = h.photo('a.jpg', width: 8000, height: 6000);
+      final b = h.photo('b.heic', format: 'heif');
+      final shown = <QuickPreview>[];
+      final scheduler = QuickPreviewScheduler(engine: h.engine, onPreview: shown.add, debounce: Duration.zero);
+      Future<void> ask(int pixels) async {
+        scheduler.request(QuickPreviewRequest.onCopies(
+          inputs: [a, b],
+          build: (_) => ImageChain.canvas(400, 200, ops: [const ImageLayer(1, x: 200)]),
+          copyPixels: pixels,
+        ));
+        await pumpEventQueue();
+      }
+
+      await ask(1 << 18);
+      expect(shown, hasLength(1));
+      // Two copies (preview, then opened as a file), then the layout's preview.
+      expect(h.fake.calls.where((c) => c == 'openBytes'), hasLength(2));
+      expect(h.fake.calls.where((c) => c == 'preview'), hasLength(3));
+      expect(h.fake.openSources, 2, reason: 'only the copies stay open, not the photos');
+      final layout = h.fake.calls.length;
+      await ask(1 << 18);
+      expect(h.fake.calls.length, layout, reason: 'the same picture again needs no engine work');
+      expect(shown, hasLength(2));
+      expect(identical(shown[0], shown[1]), isTrue);
+      await ask(1 << 20);
+      expect(h.fake.calls.where((c) => c == 'openBytes'), hasLength(4), reason: 'larger copies for larger cells');
+      expect(h.fake.openSources, 2, reason: 'the smaller copies are closed');
+      await scheduler.dispose();
+      expect(h.fake.openSources, 0);
+    });
+
+    test('describe reads a photo without keeping it open', () async {
+      final h = QuickToolHarness();
+      final photo = h.photo('a.jpg', width: 640, height: 480);
+      final scheduler = QuickPreviewScheduler(engine: h.engine, onPreview: (_) {});
+      expect((await scheduler.describe(photo)).width, 640);
+      expect(h.fake.openSources, 0);
+      await scheduler.dispose();
+    });
   });
 
   group('previews on copies', () {
-    test('a layered chain is built over a screen-size copy, made once and closed with the photo', () async {
+    test('a layered chain is built over a screen-size copy, made once, the photo closed once copied', () async {
       final h = QuickToolHarness();
       final photo = h.photo('big.jpg', width: 8000, height: 6000);
       final shown = <QuickPreview>[];
@@ -304,8 +346,8 @@ void main() {
       expect(copy.width / copy.height, closeTo(8000 / 6000, 0.01));
       expect((copy.orientation, copy.format), (1, 'jpeg'));
       expect(h.fake.calls.where((c) => c == 'openBytes'), hasLength(1), reason: 'the copy is made once');
-      expect(h.fake.calls.where((c) => c == 'preview'), hasLength(3), reason: 'the copy, then one preview per request');
-      expect(h.fake.openSources, 2, reason: 'the photo and its copy stay open for the next preview');
+      expect(h.fake.calls.where((c) => c == 'preview'), hasLength(2), reason: 'the copy, then one preview: the same picture again needs no engine work');
+      expect(h.fake.openSources, 1, reason: 'only the copy stays open for the next preview');
       await scheduler.release();
       expect(h.fake.openSources, 0);
       await scheduler.dispose();
@@ -438,8 +480,8 @@ final class _OverlaySpec extends QuickToolSpec<int> {
   String get runningLabel => 'Running';
 
   @override
-  Widget? previewOverlay(BuildContext context, QuickToolContext tool, int settings, ValueChanged<int> update) =>
-      GestureDetector(key: layer, behavior: HitTestBehavior.opaque, onTap: () => update(settings + 1));
+  Widget? previewView(BuildContext context, QuickToolContext tool, int settings, ValueChanged<int> update, QuickPreviewView card) =>
+      card.withOverlay(GestureDetector(key: layer, behavior: HitTestBehavior.opaque, onTap: () => update(settings + 1)));
 
   @override
   QuickPreviewRequest? preview(QuickToolContext context, int settings, QuickOutputSettings output) =>
