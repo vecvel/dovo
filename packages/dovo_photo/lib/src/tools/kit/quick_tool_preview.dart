@@ -5,13 +5,15 @@
 // saved file's look (JPEG or HEIC quality, a GIF's palette): the screen-size picture is saved in the
 // chosen format in memory and read back, which also gives its size for an estimate.
 //
-// The sources a preview reads stay open between requests and are closed once no request uses them.
-// A tool that lays several photos out (Combine, Contact sheet, Compare) asks for screen-size copies
-// of them instead ([QuickPreviewRequest.proxyPixels]): each photo is previewed once, small, upright
-// and in sRGB, and handed back to the engine as an in-memory file, so a layout's preview never
-// reads a full-size picture and stays quick while its options change. A request that asks for the
-// same picture as the last one shown gets that picture again without engine work.
+// A tool whose chain puts a photo in as a layer (the engine works layers out at full size) asks
+// for its preview on screen-size copies instead ([QuickPreviewRequest.onCopies]): each photo is
+// previewed upright in sRGB once, wrapped as a bitmap and opened from memory, and the tool's chain
+// is built over the copies, so a chain made from sizes relative to the photo looks as the export.
+// A layout of many photos asks for smaller copies ([QuickPreviewRequest.copyPixels]); once a photo's
+// copy exists the photo itself is closed, so only the copies stay in memory.
 //
+// The sources a preview reads stay open between requests and are closed once no request uses them.
+// A request for the same picture as the one last shown gets it again without engine work.
 // Pure Dart; nothing is logged.
 
 import 'dart:async';
@@ -31,15 +33,31 @@ const int quickPreviewMaxPixels = 2 << 20;
 final class QuickPreviewRequest {
   /// [chain] (its output is ignored) over [inputs]. With [saveAs] the picture is shown as that
   /// format saves it; [size] is the chain's full-size result (width, height), so the copy saved
-  /// for that is screen-size too. With [proxyPixels] the chain reads copies of the inputs at most
-  /// that large, already upright and in sRGB (their orientation is 1 and they have no profile).
-  const QuickPreviewRequest({required this.inputs, required this.chain, this.saveAs, this.size, this.proxyPixels});
+  /// for that is screen-size too.
+  const QuickPreviewRequest({required ImageChain this.chain, required this.inputs, this.saveAs, this.size})
+      : build = null,
+        copyPixels = null;
+
+  /// The chain [build] makes over screen-size copies of [inputs] (upright, in sRGB, no larger than
+  /// the preview), given what each copy says about itself: for chains that put a photo in as a
+  /// layer, which the engine would otherwise decode at full size. [size] stays the full-size
+  /// result's. [copyPixels] caps each copy below the preview's size (a contact sheet's cells).
+  const QuickPreviewRequest.onCopies({
+    required ImageChain Function(List<ImageFileInfo> infos) this.build,
+    required this.inputs,
+    this.saveAs,
+    this.size,
+    this.copyPixels,
+  }) : chain = null;
 
   /// The photos the chain reads, in its input order.
   final List<QuickToolInput> inputs;
 
-  /// What to show.
-  final ImageChain chain;
+  /// What to show, over the photos themselves.
+  final ImageChain? chain;
+
+  /// What to show, over copies of the photos.
+  final ImageChain Function(List<ImageFileInfo> infos)? build;
 
   /// Shows the picture as saved this way (null: as the chain makes it).
   final ImageOutput? saveAs;
@@ -47,21 +65,12 @@ final class QuickPreviewRequest {
   /// The chain's full-size result, when known.
   final (int, int)? size;
 
-  /// The largest copy of each input the chain reads (null: the inputs themselves).
-  final int? proxyPixels;
-
-  /// What the request asks for at [maxPixels], to tell it apart from another.
-  List<Object?> _signature(int maxPixels) => [
-        ...inputs,
-        proxyPixels,
-        size,
-        maxPixels,
-        Object.hashAll((saveAs == null ? chain : chain.savedAs(saveAs!)).encode()),
-      ];
+  /// The largest copy of each photo [build] reads, in pixels (null: the preview's size).
+  final int? copyPixels;
 }
 
-/// The smallest copy of a photo a preview asks for, and the largest (a phone screen).
-const int _minProxyPixels = 1 << 16;
+/// The smallest copy of a photo a preview makes.
+const int _minCopyPixels = 1 << 16;
 
 /// A preview to draw.
 @immutable
@@ -109,7 +118,7 @@ final class QuickPreviewScheduler {
   int maxPixels;
 
   final Map<QuickToolInput, Future<ImageSource>> _sources = {};
-  final Map<QuickToolInput, ({int pixels, Future<ImageSource> source})> _proxies = {};
+  final Map<QuickToolInput, ({int pixels, Future<ImageSource> source})> _copies = {};
   List<Object?>? _shownSignature;
   QuickPreview? _shown;
   Timer? _timer;
@@ -164,41 +173,77 @@ final class QuickPreviewScheduler {
     return open;
   }
 
+  /// A copy of [input] at most [pixels] large (the preview's size when null): its preview, upright
+  /// in sRGB, as a bitmap opened from memory; the photo itself is closed once the copy exists. Made
+  /// once and shared by the requests after it (a larger one replaces it), so no request's cancel
+  /// stops it.
+  Future<ImageSource> _copy(QuickToolInput input, int? pixels) {
+    final wanted = math.min(maxPixels, math.max(_minCopyPixels, pixels ?? maxPixels));
+    final known = _copies[input];
+    if (known != null && known.pixels >= wanted) return known.source;
+    final open = () async {
+      final source = await _open(input);
+      final pixels = await engine.preview(
+        ImageChain.input(ops: const [ImageOrient.upright(), ImageConvert(ImageColourSpace.srgb)]),
+        [source],
+        maxPixels: wanted,
+      );
+      final copy = await engine.openBytes(quickBitmapOf(pixels));
+      // The copy stands in for the photo from now on.
+      if (_sources.remove(input) case final original?) await _closeQuietly(original);
+      return ImageSource(copy.handle, _copyInfo(source.info, pixels));
+    }();
+    _copies[input] = (pixels: wanted, source: open);
+    // A failed copy is forgotten, so a later request tries again; a smaller one it replaced is
+    // closed once the new one exists.
+    open.then((_) {
+      if (known != null) unawaited(_closeQuietly(known.source));
+    }, onError: (Object _) {
+      if (identical(_copies[input]?.source, open)) _copies.remove(input);
+    });
+    return open;
+  }
+
   Future<void> _run(int generation, QuickPreviewRequest request) async {
     bool stale() => _disposed || generation != _generation;
     final task = _task = ImageTask();
     try {
-      final signature = request._signature(maxPixels);
-      if (_shown != null && _listEquals(signature, _shownSignature)) {
-        if (!stale()) onPreview(_shown!);
-        return;
-      }
-      final proxy = request.proxyPixels;
-      final sources = [
-        for (final input in request.inputs) proxy == null ? await _open(input) : await _proxy(input, proxy),
-      ];
+      final build = request.build;
+      final sources = [for (final input in request.inputs) build == null ? await _open(input) : await _copy(input, request.copyPixels)];
       if (stale()) return;
       // Sources no request reads any more are closed.
       await _closeAllBut(request.inputs);
+      final chain = build == null ? request.chain! : build([for (final s in sources) s.info]);
+      final saveAs = request.saveAs;
+      final signature = [
+        ...request.inputs,
+        build == null ? null : request.copyPixels,
+        request.size,
+        maxPixels,
+        Object.hashAll((saveAs == null ? chain : chain.savedAs(saveAs)).encode()),
+      ];
+      if (_shown case final shown? when _listEquals(signature, _shownSignature)) {
+        onPreview(shown);
+        return;
+      }
       void show(QuickPreview preview) {
         _shown = preview;
         _shownSignature = signature;
         onPreview(preview);
       }
 
-      final saveAs = request.saveAs;
       if (saveAs == null) {
-        final pixels = await engine.preview(request.chain, sources, maxPixels: maxPixels, task: task);
+        final pixels = await engine.preview(chain, sources, maxPixels: maxPixels, task: task);
         if (!stale()) show(QuickPreview(pixels));
         return;
       }
-      var chain = request.chain;
+      var encoded = chain;
       var scale = 1.0;
       if (request.size case (final w, final h) when w * h > maxPixels) {
         scale = math.sqrt(maxPixels / (w * h));
-        chain = chain.then(ImageResize(math.max(1, (w * scale).round()), math.max(1, (h * scale).round()), filter: ImageResizeFilter.area));
+        encoded = encoded.then(ImageResize(math.max(1, (w * scale).round()), math.max(1, (h * scale).round()), filter: ImageResizeFilter.area));
       }
-      final bytes = await engine.encode(chain.savedAs(saveAs), sources, task: task);
+      final bytes = await engine.encode(encoded.savedAs(saveAs), sources, task: task);
       if (stale()) return;
       final saved = await engine.openBytes(bytes);
       try {
@@ -218,44 +263,13 @@ final class QuickPreviewScheduler {
     }
   }
 
-  /// A copy of [input] at least [pixels] large (or the whole photo when smaller), upright and in
-  /// sRGB. Made once from a screen-size preview; the photo itself is closed once its copy exists.
-  /// A newer request may wait on a copy an older one started, so making it isn't cancelled.
-  Future<ImageSource> _proxy(QuickToolInput input, int pixels) {
-    final wanted = pixels.clamp(_minProxyPixels, quickPreviewMaxPixels);
-    final known = _proxies[input];
-    if (known != null && known.pixels >= wanted) return known.source;
-    final made = () async {
-      final original = await _open(input);
-      final info = original.info;
-      final picture = await engine.preview(
-        ImageChain.input(ops: [const ImageOrient.upright(), if (info.hasProfile) const ImageConvert(ImageColourSpace.srgb)]),
-        [original],
-        maxPixels: wanted,
-      );
-      final proxy = await engine.openBytes(quickPixelsFile(picture));
-      // The copy stands in for the photo from now on.
-      if (_sources.remove(input) case final open?) await _closeQuietly(open);
-      return proxy;
-    }();
-    _proxies[input] = (pixels: wanted, source: made);
-    // A failed copy is forgotten, so a later request tries again; a smaller one it replaced is
-    // closed once the new one exists.
-    made.then((_) {
-      if (known != null) unawaited(_closeQuietly(known.source));
-    }, onError: (Object _) {
-      if (identical(_proxies[input]?.source, made)) _proxies.remove(input);
-    });
-    return made;
-  }
-
   Future<void> _closeAllBut(Iterable<QuickToolInput> keep) async {
     final kept = keep.toSet();
+    for (final input in _copies.keys.where((k) => !kept.contains(k)).toList()) {
+      await _closeQuietly(_copies.remove(input)!.source);
+    }
     for (final input in _sources.keys.where((k) => !kept.contains(k)).toList()) {
       await _closeQuietly(_sources.remove(input)!);
-    }
-    for (final input in _proxies.keys.where((k) => !kept.contains(k)).toList()) {
-      await _closeQuietly(_proxies.remove(input)!.source);
     }
   }
 
@@ -291,35 +305,65 @@ Uint8List quickRgba(ImagePixels pixels) {
   return out;
 }
 
-/// [pixels] as a file the engine opens: an uncompressed 32-bit bitmap, top row first, in sRGB, its
-/// channel masks set to the RGBA byte order so the rows are copied as they are.
-Uint8List quickPixelsFile(ImagePixels pixels) {
+/// What a screen-size copy of a photo described by [info] says about itself: the copy's size,
+/// upright; the photo's format and file size.
+ImageFileInfo _copyInfo(ImageFileInfo info, ImagePixels pixels) => ImageFileInfo(
+      format: info.format,
+      width: pixels.width,
+      height: pixels.height,
+      bytes: info.bytes,
+      hasAlpha: info.hasAlpha,
+    );
+
+/// [pixels] as a BMP file: 24-bit when every pixel is opaque (as a photo without alpha reads), else
+/// 32-bit with an alpha mask, rows top down (a picture the engine opens again from memory).
+Uint8List quickBitmapOf(ImagePixels pixels) {
+  final w = pixels.width, h = pixels.height, n = w * h;
+  final src = pixels.bytes;
+  final gray = pixels.channels == 1;
+  var opaque = true;
+  if (!gray) {
+    for (var i = 3; i < n * 4; i += 4) {
+      if (src[i] != 255) {
+        opaque = false;
+        break;
+      }
+    }
+  }
   const header = 14 + 108;
-  final (w, h) = (pixels.width, pixels.height);
-  final rgba = quickRgba(pixels);
-  final out = Uint8List(header + rgba.length);
-  final d = ByteData.sublistView(out);
-  const le = Endian.little;
-  out
-    ..[0] = 0x42 // "BM"
-    ..[1] = 0x4D;
-  d
-    ..setUint32(2, out.length, le)
-    ..setUint32(10, header, le)
-    ..setUint32(14, 108, le) // BITMAPV4HEADER
-    ..setInt32(18, w, le)
-    ..setInt32(22, -h, le) // top row first
-    ..setUint16(26, 1, le)
-    ..setUint16(28, 32, le)
-    ..setUint32(30, 3, le) // bit fields
-    ..setUint32(34, rgba.length, le)
-    ..setUint32(38, 2835, le) // 72 dpi
-    ..setUint32(42, 2835, le)
-    ..setUint32(54, 0x000000FF, le) // red, green, blue, alpha: the bytes in order
-    ..setUint32(58, 0x0000FF00, le)
-    ..setUint32(62, 0x00FF0000, le)
-    ..setUint32(66, 0xFF000000, le)
-    ..setUint32(70, 0x73524742, le); // sRGB
-  out.setRange(header, out.length, rgba);
+  final stride = opaque ? (w * 3 + 3) & ~3 : w * 4;
+  final out = Uint8List(header + stride * h);
+  final d = ByteData.sublistView(out)
+    ..setUint8(0, 0x42)
+    ..setUint8(1, 0x4D)
+    ..setUint32(2, out.length, Endian.little)
+    ..setUint32(10, header, Endian.little)
+    ..setUint32(14, 108, Endian.little)
+    ..setInt32(18, w, Endian.little)
+    ..setInt32(22, -h, Endian.little)
+    ..setUint16(26, 1, Endian.little)
+    ..setUint16(28, opaque ? 24 : 32, Endian.little)
+    ..setUint32(30, opaque ? 0 : 3, Endian.little)
+    ..setUint32(34, stride * h, Endian.little)
+    ..setUint32(70, 0x73524742, Endian.little); // 'sRGB'
+  if (opaque) {
+    for (var y = 0, o = header; y < h; y++, o = header + y * stride) {
+      for (var x = 0; x < w; x++, o += 3) {
+        final i = gray ? y * w + x : (y * w + x) * 4;
+        // BGR.
+        out[o] = src[gray ? i : i + 2];
+        out[o + 1] = src[gray ? i : i + 1];
+        out[o + 2] = src[i];
+      }
+    }
+  } else {
+    // RGBA in memory order, through bit fields.
+    d
+      ..setUint32(54, 0x000000FF, Endian.little)
+      ..setUint32(58, 0x0000FF00, Endian.little)
+      ..setUint32(62, 0x00FF0000, Endian.little)
+      ..setUint32(66, 0xFF000000, Endian.little);
+    out.setRange(header, header + n * 4, src);
+  }
   return out;
 }

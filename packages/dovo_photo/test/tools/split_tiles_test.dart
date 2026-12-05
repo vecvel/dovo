@@ -92,11 +92,11 @@ void main() {
       const info = ImageFileInfo(format: 'jpeg', width: 3000, height: 2000);
       final context = QuickToolContext(photos: [const QuickToolInput(path: '/p/a.jpg', name: 'a.jpg')], current: 0, features: ImageFeatures.none, info: info);
       final plain = const SplitTilesSpec().preview(context, const SplitSettings(), const QuickOutputSettings())!;
-      final shapes = plain.chain.ops.whereType<ImageShape>().toList();
+      final shapes = plain.chain!.ops.whereType<ImageShape>().toList();
       expect(shapes, hasLength(1), reason: 'the cuts only');
       expect(shapes.single.path.length, 12, reason: 'six tiles have a cut on their left, six on their top');
       final square = const SplitTilesSpec().preview(context, const SplitSettings(square: true), const QuickOutputSettings())!;
-      expect(square.chain.ops.whereType<ImageShape>(), hasLength(2), reason: 'the dimmed edges and the cuts');
+      expect(square.chain!.ops.whereType<ImageShape>(), hasLength(2), reason: 'the dimmed edges and the cuts');
     });
 
     test('tiles cover the used part exactly, whatever the division', () {

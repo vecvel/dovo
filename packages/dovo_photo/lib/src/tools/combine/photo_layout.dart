@@ -2,7 +2,7 @@
 // a cell it fills (cropped to it) or fits (all of it shown), with rounded corners, painted as
 // layers on a canvas by the image engine. A layout is worked out once in full-size pixels as
 // fractions, then made into a chain at any scale: the run's full size, or the preview's screen size
-// reading the screen-size copies the preview scheduler makes (QuickPreviewRequest.proxyPixels), so
+// reading the screen-size copies the preview scheduler makes (QuickPreviewRequest.onCopies), so
 // the preview never reads a full-size photo.
 //
 // Photos are turned upright and brought into sRGB in their layer, so photos with different colour
@@ -80,12 +80,12 @@ final class QuickLayout {
   double scaleFor(int pixels) => math.min(1.0, math.sqrt(pixels / (width * height)));
 
   /// The chain painting the layout at [scale], then [extra] (captions, a divider; in pixels at that
-  /// scale). With [proxies] the inputs are the preview's copies: already upright and in sRGB.
-  ImageChain chainAt(double scale, {bool proxies = false, List<ImageOp> extra = const []}) {
+  /// scale). With [copies] the inputs are the preview's copies: already upright and in sRGB.
+  ImageChain chainAt(double scale, {bool copies = false, List<ImageOp> extra = const []}) {
     final (w, h) = sizeAt(scale);
     final ops = <ImageOp>[];
     for (final p in placements) {
-      final drawn = quickCellDrawing(p, scale, proxies: proxies);
+      final drawn = quickCellDrawing(p, scale, copies: copies);
       if (drawn == null) continue;
       ops.add(ImageLayer(p.input, x: drawn.x, y: drawn.y, ops: drawn.ops));
       final r = radius * scale;
@@ -126,7 +126,7 @@ double quickCellScale(QuickPlacement p, double scale) {
 
 /// Where [p]'s photo is drawn at [scale] (its top left and size in whole pixels) and the steps
 /// that make it; null when it has no size.
-({int x, int y, int w, int h, List<ImageOp> ops})? quickCellDrawing(QuickPlacement p, double scale, {bool proxies = false}) {
+({int x, int y, int w, int h, List<ImageOp> ops})? quickCellDrawing(QuickPlacement p, double scale, {bool copies = false}) {
   final s = quickCellScale(p, scale);
   if (s <= 0) return null;
   final cx = (p.cell.x * scale).round();
@@ -137,8 +137,8 @@ double quickCellScale(QuickPlacement p, double scale) {
   final rw = math.max(1, (info.displayWidth * s).round());
   final rh = math.max(1, (info.displayHeight * s).round());
   final base = <ImageOp>[
-    if (!proxies) const ImageOrient.upright(),
-    if (!proxies && quickNeedsSrgb(info)) const ImageConvert(ImageColourSpace.srgb),
+    if (!copies) const ImageOrient.upright(),
+    if (!copies && quickNeedsSrgb(info)) const ImageConvert(ImageColourSpace.srgb),
   ];
   if (p.fit == QuickCellFit.fill) {
     final (w, h) = (math.max(rw, cw), math.max(rh, ch));

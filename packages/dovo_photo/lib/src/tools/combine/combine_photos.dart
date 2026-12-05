@@ -487,11 +487,11 @@ final class CombinePhotosSpec extends QuickToolSpec<CombineSettings> {
     final shown = math.min(scale, layout.scaleFor(quickPreviewMaxPixels));
     final size = layout.sizeAt(scale);
     final canvas = quickCanvasInfo(size.$1, size.$2);
-    return QuickPreviewRequest(
+    return QuickPreviewRequest.onCopies(
       inputs: [for (final p in layout.placements) context.photos[p.input]],
-      // The copies are the chain's inputs, in placement order.
-      chain: _reindexed(layout).chainAt(shown, proxies: true, extra: output.formatOps(canvas)),
-      proxyPixels: layout.largestPhotoAt(shown),
+      // The copies are the chain's inputs, in placement order; the layout keeps the photos' sizes.
+      build: (_) => _reindexed(layout).chainAt(shown, copies: true, extra: output.formatOps(canvas)),
+      copyPixels: layout.largestPhotoAt(shown),
       saveAs: output.imageOutput(canvas, still: true),
       size: size,
     );

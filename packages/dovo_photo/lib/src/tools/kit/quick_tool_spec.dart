@@ -19,7 +19,7 @@ final class QuickToolContext {
   /// The photos, the one on screen ([current]) and what it says about itself ([info], null while
   /// it opens or when it can't be read), on a device whose engine has [features]. A tool that
   /// [QuickToolSpec.readsAllPhotos] also gets every photo's in [infos].
-  const QuickToolContext({required this.photos, required this.current, required this.features, this.info, this.infos = const []});
+  const QuickToolContext({required this.photos, required this.current, required this.features, this.info, this.infos = const [], this.estimate});
 
   /// The photos the tool works on.
   final List<QuickToolInput> photos;
@@ -39,6 +39,9 @@ final class QuickToolContext {
 
   /// What the photo at [index] says about itself, when known.
   ImageFileInfo? infoOf(int index) => index == current && info != null ? info : (index < infos.length ? infos[index] : null);
+
+  /// A rough size of the photo on screen as saved, from a preview that shows the saved look.
+  final int? estimate;
 
   /// The photo on screen.
   QuickToolInput get photo => photos[current];

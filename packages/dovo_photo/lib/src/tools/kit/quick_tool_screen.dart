@@ -90,6 +90,7 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
         info: _info,
         features: _engine?.features ?? ImageFeatures.none,
         infos: widget.spec.readsAllPhotos ? [for (final p in _photos) _infos[p]] : const [],
+        estimate: _preview?.estimatedBytes,
       );
 
   /// Whether every photo a tool that reads them all has been opened (or found unreadable).

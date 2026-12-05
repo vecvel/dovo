@@ -264,10 +264,10 @@ final class ComparePhotosSpec extends QuickToolSpec<CompareSettings> {
     if (a == null || b == null || context.photos.length < 2) return null;
     final (:layout, scale: _) = compareLayout(a, b);
     final shown = layout.scaleFor(quickPreviewMaxPixels);
-    return QuickPreviewRequest(
+    return QuickPreviewRequest.onCopies(
       inputs: [context.photos[0], context.photos[1]],
-      chain: layout.chainAt(shown, proxies: true),
-      proxyPixels: layout.largestPhotoAt(shown),
+      build: (_) => layout.chainAt(shown, copies: true),
+      copyPixels: layout.largestPhotoAt(shown),
     );
   }
 

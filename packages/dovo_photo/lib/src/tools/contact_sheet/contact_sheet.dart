@@ -158,10 +158,10 @@ ContactGrid contactGrid(ContactSheetSettings s, {required bool captions}) {
 /// One photo on a sheet: its chain input, what it says, its name and when it last changed.
 typedef ContactPhoto = ({int input, ImageFileInfo info, String name, DateTime? modified});
 
-/// A sheet of [photos] (at most a page's) with [s], at [scale]: proxies when previewing; the
+/// A sheet of [photos] (at most a page's) with [s], at [scale]: copies when previewing; the
 /// captions only where the device sets text.
 ImageChain contactSheetChain(List<ContactPhoto> photos, ContactSheetSettings s, double scale,
-    {required bool text, bool proxies = false, List<ImageOp> extra = const []}) {
+    {required bool text, bool copies = false, List<ImageOp> extra = const []}) {
   final captions = text && s.caption != ContactCaption.none;
   final grid = contactGrid(s, captions: captions);
   final layout = QuickLayout(
@@ -174,7 +174,7 @@ ImageChain contactSheetChain(List<ContactPhoto> photos, ContactSheetSettings s, 
     ],
   );
   final font = grid.font * scale;
-  return layout.chainAt(scale, proxies: proxies, extra: [
+  return layout.chainAt(scale, copies: copies, extra: [
     if (captions)
       for (var i = 0; i < photos.length && i < grid.cells.length; i++)
         ImageText(
@@ -329,11 +329,11 @@ final class ContactSheetSpec extends QuickToolSpec<ContactSheetSettings> {
     final grid = contactGrid(settings, captions: false);
     final cell = grid.cells.first.w * scale;
     final canvas = quickCanvasInfo(settings.page.width, settings.page.height);
-    return QuickPreviewRequest(
+    return QuickPreviewRequest.onCopies(
       inputs: [for (final i in page) context.photos[i]],
-      chain: contactSheetChain(_photosOf(context, page, infos), settings, scale,
-          text: context.features.text, proxies: true, extra: output.formatOps(canvas)),
-      proxyPixels: (cell * cell).ceil(),
+      build: (_) => contactSheetChain(_photosOf(context, page, infos), settings, scale,
+          text: context.features.text, copies: true, extra: output.formatOps(canvas)),
+      copyPixels: (cell * cell).ceil(),
       saveAs: output.imageOutput(canvas, still: true),
       size: (settings.page.width, settings.page.height),
     );

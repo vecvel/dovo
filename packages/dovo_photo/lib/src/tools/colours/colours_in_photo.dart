@@ -138,7 +138,7 @@ Future<List<PaletteColour>> extractPalette(ImageEngine engine, String path, Imag
   } finally {
     engine.close(source);
   }
-  final copy = await engine.openBytes(quickPixelsFile(small));
+  final copy = await engine.openBytes(quickBitmapOf(small));
   Uint8List png;
   try {
     png = await engine.encode(

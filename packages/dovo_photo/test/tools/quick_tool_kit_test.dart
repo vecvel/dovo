@@ -107,6 +107,28 @@ void main() {
       expect(h.fake.openSources, 0);
     });
 
+    test('a job may measure candidates in memory, then saves the one it picks', () async {
+      final photos = [h.photo('a.jpg')];
+      final measured = <int>[];
+      final job = QuickToolJob.single(
+        0,
+        name: 'a',
+        chain: const QuickOutputSettings().chainFor,
+        refine: (info, measure) async {
+          for (final q in [90, 40]) {
+            measured.add(await measure(QuickOutputSettings(quality: q).chainFor(info)));
+          }
+          return const QuickOutputSettings(quality: 40).chainFor(info);
+        },
+      );
+      final result = await QuickToolRun(engine: h.engine, photos: photos, jobs: [job], directory: dir.path).run();
+      expect(measured, [4, 4], reason: "the fake engine's files are 4 bytes");
+      expect(h.fake.calls.where((c) => c == 'encode' || c == 'save'), ['encode', 'encode', 'save']);
+      expect(h.fake.saved.last.$1.output?.quality, 40);
+      expect(result.outputs.single.name, 'a.jpg');
+      expect(h.fake.openSources, 0);
+    });
+
     test('cancel stops the run and keeps nothing', () async {
       final photos = [h.photo('a.jpg'), h.photo('b.jpg'), h.photo('c.jpg')];
       final run = QuickToolRun(engine: h.engine, photos: photos, jobs: jobs(3), directory: dir.path);
@@ -164,8 +186,12 @@ void main() {
       final b = h.photo('b.heic', format: 'heif');
       final shown = <QuickPreview>[];
       final scheduler = QuickPreviewScheduler(engine: h.engine, onPreview: shown.add, debounce: Duration.zero);
-      Future<void> ask(int proxy) async {
-        scheduler.request(QuickPreviewRequest(inputs: [a, b], chain: ImageChain.canvas(400, 200, ops: [const ImageLayer(1, x: 200)]), proxyPixels: proxy));
+      Future<void> ask(int pixels) async {
+        scheduler.request(QuickPreviewRequest.onCopies(
+          inputs: [a, b],
+          build: (_) => ImageChain.canvas(400, 200, ops: [const ImageLayer(1, x: 200)]),
+          copyPixels: pixels,
+        ));
         await pumpEventQueue();
       }
 
@@ -195,15 +221,54 @@ void main() {
       expect(h.fake.openSources, 0);
       await scheduler.dispose();
     });
+  });
 
-    test('a copy is a top-down 32-bit bitmap whose bytes are the pixels as they were', () {
-      final file = quickPixelsFile(ImagePixels(2, 1, 4, Uint8List.fromList([1, 2, 3, 4, 5, 6, 7, 8])));
-      final d = ByteData.sublistView(file);
-      expect(file.sublist(0, 2), 'BM'.codeUnits);
-      expect((d.getUint32(2, Endian.little), d.getUint32(10, Endian.little)), (file.length, 122));
-      expect((d.getInt32(18, Endian.little), d.getInt32(22, Endian.little), d.getUint16(28, Endian.little)), (2, -1, 32));
-      expect(file.sublist(122), [1, 2, 3, 4, 5, 6, 7, 8]);
-      expect(quickPixelsFile(ImagePixels(1, 1, 1, Uint8List.fromList([9]))).sublist(122), [9, 9, 9, 255], reason: 'gray becomes RGBA');
+  group('previews on copies', () {
+    test('a layered chain is built over a screen-size copy, made once, the photo closed once copied', () async {
+      final h = QuickToolHarness();
+      final photo = h.photo('big.jpg', width: 8000, height: 6000);
+      final shown = <QuickPreview>[];
+      final built = <ImageFileInfo>[];
+      final scheduler = QuickPreviewScheduler(engine: h.engine, onPreview: shown.add, debounce: Duration.zero, maxPixels: 1 << 20);
+      for (var i = 0; i < 2; i++) {
+        scheduler.request(QuickPreviewRequest.onCopies(
+          inputs: [photo],
+          build: (infos) {
+            built.add(infos.single);
+            return ImageChain.canvas(infos.single.width, infos.single.height, ops: [ImageLayer(0)]);
+          },
+        ));
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(shown, hasLength(2));
+      final copy = built.first;
+      expect(copy.width * copy.height, lessThanOrEqualTo(1 << 20), reason: 'never the full-size photo');
+      expect(copy.width / copy.height, closeTo(8000 / 6000, 0.01));
+      expect((copy.orientation, copy.format), (1, 'jpeg'));
+      expect(h.fake.calls.where((c) => c == 'openBytes'), hasLength(1), reason: 'the copy is made once');
+      expect(h.fake.calls.where((c) => c == 'preview'), hasLength(2), reason: 'the copy, then one preview: the same picture again needs no engine work');
+      expect(h.fake.openSources, 1, reason: 'only the copy stays open for the next preview');
+      await scheduler.release();
+      expect(h.fake.openSources, 0);
+      await scheduler.dispose();
+    });
+
+    test('the copy is a bitmap: 24-bit when opaque, 32-bit with an alpha mask otherwise', () {
+      ByteData header(Uint8List b) => ByteData.sublistView(b);
+      final opaque = quickBitmapOf(ImagePixels(3, 2, 4, Uint8List.fromList([for (var i = 0; i < 6; i++) ...[10, 20, 30, 255]])));
+      final o = header(opaque);
+      expect(String.fromCharCodes(opaque.sublist(0, 2)), 'BM');
+      expect((o.getInt32(18, Endian.little), o.getInt32(22, Endian.little), o.getUint16(28, Endian.little)), (3, -2, 24));
+      expect(opaque.length, 122 + 12 * 2, reason: 'rows padded to four bytes');
+      expect(opaque.sublist(122, 125), [30, 20, 10], reason: 'blue, green, red');
+
+      final clear = quickBitmapOf(ImagePixels(2, 1, 4, Uint8List.fromList([1, 2, 3, 0, 4, 5, 6, 128])));
+      final c = header(clear);
+      expect((c.getUint16(28, Endian.little), c.getUint32(30, Endian.little), c.getUint32(66, Endian.little)), (32, 3, 0xFF000000));
+      expect(clear.sublist(122), [1, 2, 3, 0, 4, 5, 6, 128]);
+
+      final gray = quickBitmapOf(ImagePixels(1, 1, 1, Uint8List.fromList([77])));
+      expect(gray.sublist(122, 125), [77, 77, 77]);
     });
   });
 
