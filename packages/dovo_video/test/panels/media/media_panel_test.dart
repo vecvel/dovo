@@ -12,6 +12,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meta/meta.dart' show isTestGroup;
+import 'package:dovo_video/src/app/editor_providers.dart' show editorSessionProvider;
 import 'package:dovo_video/src/app/strings/media_strings.dart';
 import 'package:dovo_video/src/editor/actions/bindings/media_bindings.dart';
 import 'package:dovo_video/src/editor/actions/editor_action_registry.dart';
@@ -197,6 +198,33 @@ void main() {
       final requests = rig.engine.thumbnails.requests;
       expect(requests.map((r) => r.media.uri), unorderedEquals(['file:///fake/vid_a', 'file:///fake/img_a']));
       expect(requests.every((r) => r.framesPerTile == 1 && r.tileIndex == 0), isTrue);
+    });
+  });
+
+  group('thumbnails after resolve', () {
+    _test('REGRESSION: a card whose media did not resolve yet asks again after the next resolve pass', (tester) async {
+      // The compiler's snapshot has a media only after a plan compile that saw it. A card built
+      // before (a just-opened project, a just-imported file) kept its placeholder icon for good.
+      var warm = false;
+      final rig = await _pump(
+        tester,
+        overrides: [
+          planCompilerPortProvider.overrideWithValue(ResolvingPlanCompilerPort((_, p) => warm ? _resolver(p) : MapPlanAssetResolver.empty)),
+        ],
+      );
+      expect(rig.engine.thumbnails.requests, isEmpty, reason: 'nothing resolves yet');
+      final session = rig.container.read(editorSessionProvider(rig.id));
+      session.markMediaResolved(session.compiler!);
+      await tester.pump();
+      expect(rig.engine.thumbnails.requests, isEmpty, reason: 'a pass that still has no media asks nothing');
+      warm = true;
+      session.markMediaResolved(session.compiler!);
+      await tester.pump();
+      expect(rig.engine.thumbnails.requests.map((r) => r.media.uri), unorderedEquals(['file:///fake/vid_a', 'file:///fake/vid_b', 'file:///fake/img_a']));
+      final before = rig.engine.thumbnails.requests.length;
+      session.markMediaResolved(session.compiler!);
+      await tester.pump();
+      expect(rig.engine.thumbnails.requests, hasLength(before), reason: 'resolved cards do not ask again');
     });
   });
 
