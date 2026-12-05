@@ -30,7 +30,6 @@ import 'package:dovo_library/native.dart'
 import 'package:dovo_documents/pdf.dart';
 import 'package:dovo_photo/tools.dart'
     show QuickPdfDocument, QuickPdfPages, QuickToolInput, openQuickTool, pdfToPhotosTool, quickPdfPagesProvider, quickToolsProvider, savedSignatureAdderProvider;
-import 'package:dovo_photo/viewer.dart' show PhotoViewerEntry;
 import 'package:dovo_render/image.dart' show ImageEngineException, ImageErrorCode;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoToast, DovoToastKind;
 import 'package:dovo_video/editor.dart' show contentFontReadyIdsProvider, contentFontStoreProvider;
@@ -394,32 +393,27 @@ List<Override> pdfToolsOverrides({required TargetPlatform platform, PdfToolsEngi
   ];
 }
 
-/// The photo viewer's Make PDF where the PDF tools can merge: turns the Dovo photo [entry] into a
-/// one-page PDF beside it (the merge tool with one image), then says where it went with an Open
-/// action, since nothing on the photo's screen shows the new file.
-Future<void> Function(BuildContext context, PhotoViewerEntry entry)? photoMakePdfHandler(Ref ref) {
-  final environment = ref.watch(pdfToolsEnvironmentProvider);
-  final merges = ref.watch(pdfToolsSupportedProvider).value?.contains(PdfTool.merge) ?? false;
-  final store = ref.watch(libraryStoreProvider);
-  if (environment == null || !merges || store == null) return null;
-  return (context, entry) async {
-    final id = entry.entryId;
-    final file = id == null ? null : store.reader.entry(id);
-    if (file == null) return;
-    final photo = PdfMergeItem(path: store.paths.entryFile(file.id, file.displayName), displayName: file.displayName, isImage: true, entryId: file.id);
-    final saved = await makePdfFromPhotos(context, environment, [photo]);
-    if (saved == null || !context.mounted) return;
-    final savedEntry = saved.entryId == null ? null : store.reader.entry(saved.entryId!);
-    final read = ProviderScope.containerOf(context, listen: false).read;
-    DovoToast.show(
-      context,
-      'Saved as ${saved.displayName}',
-      kind: DovoToastKind.success,
-      actionLabel: savedEntry == null ? null : 'Open',
-      onAction: savedEntry == null
-          ? null
-          : () => unawaited(openDocumentViewer(
-              context, read, viewerFileOfEntry(savedEntry, store.paths.entryFile(savedEntry.id, savedEntry.displayName)))),
-    );
-  };
+/// Photos to PDF on library [photos] (Editor › Photo, a Photo tools sheet): one photo becomes a
+/// one-page PDF beside it at once (the merge tool with one image), then a toast says where it went
+/// with an Open action, since nothing on screen shows the new file; several open the merge screen.
+Future<void> makePdfOfPhotos(BuildContext context, PdfToolsEnvironment environment, List<PdfMergeItem> photos) async {
+  if (photos.length > 1) {
+    await openPdfMerge(context, environment, photos);
+    return;
+  }
+  final saved = await makePdfFromPhotos(context, environment, photos);
+  if (saved == null || !context.mounted) return;
+  final read = ProviderScope.containerOf(context, listen: false).read;
+  final store = read(libraryStoreProvider);
+  final savedEntry = saved.entryId == null ? null : store?.reader.entry(saved.entryId!);
+  DovoToast.show(
+    context,
+    'Saved as ${saved.displayName}',
+    kind: DovoToastKind.success,
+    actionLabel: savedEntry == null ? null : 'Open',
+    onAction: savedEntry == null || store == null
+        ? null
+        : () => unawaited(openDocumentViewer(
+            context, read, viewerFileOfEntry(savedEntry, store.paths.entryFile(savedEntry.id, savedEntry.displayName)))),
+  );
 }

@@ -130,7 +130,7 @@ void main() {
         expectNoErrors(tester);
       });
 
-      testWidgets('chips fit, and a segmented control too narrow for its labels scrolls its tabs', (tester) async {
+      testWidgets('chips fit, and a segmented control too narrow for its pills scrolls them', (tester) async {
         var selected = 'a';
         var segment = 1;
         await pumpKit(
@@ -180,12 +180,12 @@ void main() {
         );
         expectNoErrors(tester);
         final longControl = find.byKey(const ValueKey('long'));
-        expect(find.descendant(of: longControl, matching: find.byType(DovoChoiceChip)), findsNothing, reason: 'no pills');
+        expect(find.descendant(of: longControl, matching: find.byType(DovoChoiceChip)), findsNWidgets(6), reason: 'one pill each');
         final row = find.descendant(of: longControl, matching: find.byType(SingleChildScrollView));
         expect(tester.widget<SingleChildScrollView>(row).scrollDirection, Axis.horizontal);
-        expect(find.descendant(of: longControl, matching: find.text('$longText 1')), findsOneWidget, reason: 'whole labels');
+        expect(find.descendant(of: longControl, matching: find.text('$longText 1')), findsOneWidget);
         final shortControl = find.byKey(const ValueKey('short'));
-        expect(find.descendant(of: shortControl, matching: find.byType(DovoChoiceChip)), findsNothing);
+        expect(find.descendant(of: shortControl, matching: find.byType(DovoChoiceChip)), findsNWidgets(3));
 
         await tester.tap(find.text('C'));
         await tester.pumpAndSettle();
@@ -356,54 +356,4 @@ void main() {
       });
     });
   }
-
-  testWidgets('segmented control drops its icons before its tabs scroll', (tester) async {
-    const surface = Surface('wide', Size(1200, 800), 1.0, TargetPlatform.macOS);
-    late TextStyle base;
-    await pumpKit(tester, surface, Builder(builder: (context) {
-      base = DefaultTextStyle.of(context).style;
-      return const SizedBox();
-    }));
-    final painter = TextPainter(
-      text: TextSpan(text: 'Option', style: base.merge(const TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    final label = painter.width;
-    painter.dispose();
-
-    Future<void> pumpAt(double segment) => pumpKit(
-          tester,
-          surface,
-          Center(
-            child: SizedBox(
-              // Two segments plus the 3pt inset on each side.
-              width: segment * 2 + 6,
-              child: DovoSegmentedControl<int>(
-                value: 0,
-                onChanged: (_) {},
-                options: const [
-                  DovoOption(value: 0, label: 'Option', icon: Icons.star),
-                  DovoOption(value: 1, label: 'Option', icon: Icons.bolt),
-                ],
-              ),
-            ),
-          ),
-        );
-
-    // Label, 6pt gap and 15pt icon, plus 10pt padding each side.
-    await pumpAt(label + 21 + 20 + 4);
-    expect(find.byIcon(Icons.star), findsOneWidget);
-    expect(find.byType(DovoChoiceChip), findsNothing);
-
-    await pumpAt(label + 20 + 8);
-    expect(find.byIcon(Icons.star), findsNothing, reason: 'the icons make way for the labels');
-    expect(find.byType(DovoChoiceChip), findsNothing, reason: 'still a segmented control');
-    expect(find.text('Option'), findsNWidgets(2));
-
-    await pumpAt(label + 20 - 8);
-    expect(find.byType(DovoChoiceChip), findsNothing, reason: 'no pills');
-    expect(find.byType(SingleChildScrollView), findsOneWidget, reason: 'the tabs scroll');
-    expect(find.text('Option'), findsNWidgets(2));
-    expectNoErrors(tester);
-  });
 }

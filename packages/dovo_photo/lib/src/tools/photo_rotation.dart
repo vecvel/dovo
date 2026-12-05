@@ -1,14 +1,13 @@
-// "Save rotated copy" of the photo viewer: the viewer's Rotate button only turns the photo on
-// screen; this makes a new file that shows the same turn everywhere, and the original is never
-// written (rule 27).
+// Rotate photo's turned copy: the photo viewer's Rotate button only turns the photo on screen;
+// this makes a new file that shows a turn everywhere, and the original is never written (rule 27).
 //
 // A JPEG keeps every pixel and every tag: only its EXIF Orientation changes (the way iOS Photos
 // stores a rotation), patched in place or added as a minimal Exif segment when the file has none.
 // Any other format (or a JPEG whose Exif lacks the tag) is decoded, turned on a canvas and saved as
 // PNG, capped at [photoRotatedCopyCap] px on the long side. Nothing is logged (rule 30).
 //
-// [saveRotatedCopyOf] runs the whole save (build, stage, import next to the original); the viewer's
-// "Save rotated copy" and the Edit hub's "Rotate and save a copy" share it.
+// [saveRotatedCopyOf] runs the whole save (build, stage, import next to the original) for Rotate
+// photo, from Editor › Photo or a Photo tools sheet.
 
 import 'dart:io' show Directory, File;
 import 'dart:typed_data';

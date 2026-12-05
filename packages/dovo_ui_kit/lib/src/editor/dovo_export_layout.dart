@@ -110,7 +110,7 @@ final class DovoExportNoticeAction {
   final Key? key;
 }
 
-/// Chips of a choice row, wrapping.
+/// Chips of a choice row: one line that scrolls sideways ([DovoChipGroup]).
 class DovoExportChoices extends StatelessWidget {
   /// Creates the row of [choices].
   const DovoExportChoices({super.key, required this.choices});

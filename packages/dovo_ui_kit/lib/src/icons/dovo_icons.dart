@@ -312,7 +312,8 @@ abstract final class DovoIcons {
   /// Compress a file (make it smaller): a page with two corner arrows pointing into its middle.
   static const DovoIconData compress = DovoIconData(IconData(0xE13E, fontFamily: _f));
 
-  /// Copy (to the clipboard or to another folder): a page with a large folded corner and lines.
+  /// Copy (to the clipboard or to another folder): two pages with folded corners, the second one
+  /// behind the first, up and to the right.
   static const DovoIconData copy = DovoIconData(IconData(0xE13F, fontFamily: _f));
 
   /// Duplicate or extract a copy: two sheets with a plus.
@@ -1638,10 +1639,12 @@ abstract final class DovoIcons {
       DovoIconPath.stroke('M8.5 10.5l2.6 2.6M11.1 10.6v2.5H8.6M15.5 18l-2.6-2.6M12.9 17.9v-2.5h2.5'),
     ]),
     0xE13F: DovoIconDrawing('copy', [
-      DovoIconPath.stroke('M12.5 4h-6A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5 -2.5v-6L12.5 4z'),
-      DovoIconPath.fill('M12.5 4v5a2.5 2.5 0 0 0 2.5 2.5h5z'),
-      DovoIconPath.stroke('M12.5 4v5a2.5 2.5 0 0 0 2.5 2.5h5z'),
-      DovoIconPath.stroke('M8 15h8M8 11.5h1.5'),
+      DovoIconPath.stroke('M6 7h6l4 4v8.5a2 2 0 0 1 -2 2H6a2 2 0 0 1 -2 -2V9a2 2 0 0 1 2 -2z'),
+      DovoIconPath.fill('M12 7v3a1 1 0 0 0 1 1h3z'),
+      DovoIconPath.stroke('M12 7v3a1 1 0 0 0 1 1h3z'),
+      DovoIconPath.stroke('M9 7V4.5a2 2 0 0 1 2 -2h5l4 4v9a2 2 0 0 1 -2 2h-2'),
+      DovoIconPath.fill('M16 2.5v3a1 1 0 0 0 1 1h3z'),
+      DovoIconPath.stroke('M16 2.5v3a1 1 0 0 0 1 1h3z'),
     ]),
     0xE140: DovoIconDrawing('duplicate', [
       DovoIconPath.stroke('M11 8.5h7a2.5 2.5 0 0 1 2.5 2.5v7a2.5 2.5 0 0 1 -2.5 2.5h-7a2.5 2.5 0 0 1 -2.5 -2.5v-7a2.5 2.5 0 0 1 2.5 -2.5z'),

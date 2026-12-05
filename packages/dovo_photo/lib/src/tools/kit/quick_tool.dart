@@ -35,7 +35,7 @@ enum QuickToolId {
   /// Resize: new pixel sizes.
   resize,
 
-  /// Rotate photo (the viewer's Save rotated copy): the app shell runs it.
+  /// Rotate photo: a turned copy; the app shell runs it.
   rotate,
 
   /// Photos to PDF (the PDF tools' merge): the app shell runs it.

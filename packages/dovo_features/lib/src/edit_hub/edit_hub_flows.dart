@@ -2,9 +2,10 @@
 // the app:
 //
 // * Photo: the photo tools of dovo_photo's catalog open their own screen (Convert photo and the
-//   rest, quick_tool_screen.dart); "Rotate photo" (the photo viewer's Save rotated copy,
-//   photo_rotation.dart) and "Photos to PDF" (HOM-28's images-as-pages merge) run here. Each first
-//   picks photos through HOM-28's picker sheet: from the library, or from the device's photo
+//   rest, quick_tool_screen.dart); "Rotate photo" (a turned copy, photo_rotation.dart) and "Photos
+//   to PDF" (HOM-28's images-as-pages merge) run here ([runEditHubShellPhotoTool]), from the hub
+//   and from a Photo tools sheet (the photo viewer's ⋯ menu, the library's selection bar). The hub
+//   first picks photos through HOM-28's picker sheet: from the library, or from the device's photo
 //   library or Files (imported into the library first, through the app's device picks). "Edit
 //   photo" waits for the photo editor (S8) behind `editHubPhotoEditorEnabled`.
 // * Document: Merge PDFs, Organise pages, Annotate, Sign and Compress (HOM-28…HOM-31); each first
@@ -89,6 +90,7 @@ Future<List<PdfMergeItem>> _pickPhotos(
   bool many = false,
   int min = 2,
   String confirm = 'Merge',
+  String Function(int picked)? confirmFor,
 }) {
   final device = actions?.devicePicks?.call(context, DevicePickKind.photos);
   return showPdfMergePicker(
@@ -99,6 +101,7 @@ Future<List<PdfMergeItem>> _pickPhotos(
     emptyTitle: 'No photos in Dovo yet',
     emptyIcon: DovoIcons.photos,
     confirmLabel: many ? confirm : 'Choose',
+    confirmLabelFor: many ? confirmFor : null,
     minPicks: many ? min : 1,
     single: !many,
     pickFromPhotos: device?.photos,
@@ -191,8 +194,8 @@ Future<void> runEditHubDocumentTool(BuildContext context, WidgetRef ref, EditHub
 }
 
 /// Runs [tool]: picks library photos (PDFs for PDF to photos), then runs the tool on them: its
-/// own screen for the catalog's tools, the hub's flows for Rotate photo, Photos to PDF and Edit
-/// photo.
+/// own screen for the catalog's tools, [runEditHubShellPhotoTool] for Rotate photo and Photos to
+/// PDF, the photo editor for Edit photo.
 Future<void> runEditHubPhotoTool(BuildContext context, WidgetRef ref, QuickToolDefinition tool) async {
   final store = ref.read(libraryStoreProvider);
   if (store == null) return;
@@ -217,16 +220,18 @@ Future<void> runEditHubPhotoTool(BuildContext context, WidgetRef ref, QuickToolD
   }
   switch (tool.id) {
     case QuickToolId.photosToPdf:
-      final merge = actions?.mergePdfs;
-      if (merge == null) return;
-      final picked = await _pickPhotos(context, actions, store, title: tool.title, many: true);
-      if (picked.length < 2 || !context.mounted) return;
-      await merge(context, picked);
+      if (actions?.photosToPdf == null) return;
+      final picked = await _pickPhotos(context, actions, store, title: tool.title, many: true, min: tool.inputs.min,
+          // One photo makes a PDF beside it; several open the merge screen.
+          confirmFor: (n) => n <= 1 ? 'Make PDF' : 'Merge $n');
+      final photos = [for (final item in picked) if (_entryOf(store, item) case final entry?) entry];
+      if (photos.isEmpty || !context.mounted) return;
+      await runEditHubShellPhotoTool(context, tool, photos);
     case QuickToolId.rotate:
       final picked = await _pickPhotos(context, actions, store, title: 'Choose a photo');
       final entry = picked.isEmpty ? null : _entryOf(store, picked.first);
       if (entry == null || !context.mounted) return;
-      await _rotateAndSaveCopy(context, ref, entry);
+      await runEditHubShellPhotoTool(context, tool, [entry]);
     case QuickToolId.editPhoto:
       final edit = ref.read(editHubEditPhotoHandlerProvider);
       if (edit == null) return;
@@ -239,6 +244,27 @@ Future<void> runEditHubPhotoTool(BuildContext context, WidgetRef ref, QuickToolD
   }
 }
 
+/// Runs Rotate photo or Photos to PDF on library [photos] already chosen (in the hub's picker or a
+/// Photo tools sheet): Rotate photo asks which way and saves a turned copy beside the photo; Photos
+/// to PDF makes one PDF of them, a page each ([EditHubActions.photosToPdf]).
+Future<void> runEditHubShellPhotoTool(BuildContext context, QuickToolDefinition tool, List<FileEntry> photos) async {
+  if (photos.isEmpty) return;
+  final read = ProviderScope.containerOf(context, listen: false).read;
+  final store = read(libraryStoreProvider);
+  if (store == null) return;
+  switch (tool.id) {
+    case QuickToolId.photosToPdf:
+      await read(editHubActionsProvider)?.photosToPdf?.call(context, [
+        for (final e in photos)
+          PdfMergeItem(path: store.paths.entryFile(e.id, e.displayName), displayName: e.displayName, isImage: true, entryId: e.id),
+      ]);
+    case QuickToolId.rotate:
+      await _rotateAndSaveCopy(context, photos.first);
+    default:
+      return;
+  }
+}
+
 /// The turns "Rotate and save a copy" offers, in sheet order.
 const List<(int turns, String label, IconData icon)> _rotations = [
   (1, 'Rotate right', DovoIcons.rotateRight),
@@ -246,11 +272,12 @@ const List<(int turns, String label, IconData icon)> _rotations = [
   (2, 'Upside down', DovoIcons.rotateUpsideDown),
 ];
 
-/// Asks which way to turn the library photo [entry], then saves the rotated copy next to it (the
-/// photo viewer's Save rotated copy); the original never changes.
-Future<void> _rotateAndSaveCopy(BuildContext context, WidgetRef ref, FileEntry entry) async {
-  final imports = ref.read(importServiceProvider);
-  final store = ref.read(libraryStoreProvider);
+/// Asks which way to turn the library photo [entry], then saves the rotated copy next to it; the
+/// original never changes.
+Future<void> _rotateAndSaveCopy(BuildContext context, FileEntry entry) async {
+  final read = ProviderScope.containerOf(context, listen: false).read;
+  final imports = read(importServiceProvider);
+  final store = read(libraryStoreProvider);
   if (imports == null || store == null) return;
   final turns = await showDovoSheet<int>(
     context,

@@ -224,7 +224,7 @@ class DovoStripBleed extends InheritedWidget {
   /// [child] widened by [of] on both sides.
   static Widget wrap(BuildContext context, Widget child) {
     final bleed = of(context);
-    return bleed <= 0 ? child : _RowBleedBox(bleed: bleed, child: child);
+    return bleed <= 0 ? child : _RowBleedBox(bleed: bleed, strip: true, child: child);
   }
 
   @override
@@ -232,21 +232,29 @@ class DovoStripBleed extends InheritedWidget {
 }
 
 class _RowBleedBox extends SingleChildRenderObjectWidget {
-  const _RowBleedBox({required this.bleed, required super.child});
+  const _RowBleedBox({required this.bleed, this.strip = false, required super.child});
 
   final double bleed;
 
-  @override
-  RenderObject createRenderObject(BuildContext context) => _RenderRowBleed(bleed);
+  /// A sideways strip (a row of pills) rather than a list row: a sheet's top gap measures the
+  /// pills it draws instead of a row's inset.
+  final bool strip;
 
   @override
-  void updateRenderObject(BuildContext context, _RenderRowBleed renderObject) => renderObject.bleed = bleed;
+  RenderObject createRenderObject(BuildContext context) => _RenderRowBleed(bleed, strip: strip);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderRowBleed renderObject) => renderObject
+    ..bleed = bleed
+    ..strip = strip;
 }
 
 /// Lays its child out [bleed] wider on both sides and paints it shifted by -[bleed]; it takes the
 /// parent's width and the child's height. Taps in the widened margins don't reach the child.
 class _RenderRowBleed extends RenderProxyBox {
-  _RenderRowBleed(this._bleed);
+  _RenderRowBleed(this._bleed, {this.strip = false});
+
+  bool strip;
 
   double _bleed;
   set bleed(double value) {
@@ -372,7 +380,7 @@ class _RenderSheetTopGap extends RenderProxyBox {
     ({double top, bool headerOnly})? visit(RenderObject node, int depth) {
       if (depth > 64 || !node.attached) return null;
       if (node is RenderBox && !node.hasSize) return null;
-      if (node is _RenderRowBleed) return (top: topOf(node) + DovoRowMetrics.inset, headerOnly: false);
+      if (node is _RenderRowBleed && !node.strip) return (top: topOf(node) + DovoRowMetrics.inset, headerOnly: false);
       if (node is _RenderTopInset) return (top: topOf(node) + node.inset, headerOnly: true);
       final paints = node is RenderDecoratedBox || node is RenderPhysicalModel || node is RenderPhysicalShape ||
           node is RenderParagraph || node is RenderImage || node is RenderCustomPaint || node is RenderEditable ||

@@ -96,8 +96,14 @@ final class _Tools implements PdfPageTools {
   @override
   Future<Set<PdfTool>> supported() async => tools;
 
+  /// How many inputs each merge got.
+  static final List<int> merges = [];
+
   @override
-  PdfToolJob merge(List<PdfToolInput> inputs, {required String outPath}) => _never();
+  PdfToolJob merge(List<PdfToolInput> inputs, {required String outPath}) {
+    merges.add(inputs.length);
+    return _never();
+  }
 
   @override
   PdfToolJob split(PdfToolInput input, List<PdfPageRange> ranges, {required List<String> outPaths}) => _never();
@@ -471,6 +477,50 @@ void main() {
       await pumpFrames(tester, count: 6);
       expect(routes.pushed, contains('pdf-merge'));
       expect(find.text('2 files'), findsOneWidget);
+    });
+
+    testWidgets('Photos to PDF takes one photo too: it becomes a PDF at once, no merge screen', (tester) async {
+      _Tools.merges.clear();
+      await setUpLibrary(tester);
+      await pump(tester, overrides: pdfOverrides());
+      await tapTile(tester, editHubPhotoToolKey(QuickToolId.photosToPdf));
+      await pick(tester, 'Beach.jpg');
+      expect(find.text('Make PDF'), findsOneWidget, reason: 'one photo reads as making a PDF, not "Merge 1"');
+      await tester.tap(find.byKey(const ValueKey('pdf-merge-picker-add')));
+      for (var i = 0; i < 200 && _Tools.merges.isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(routes.pushed, isNot(contains('pdf-merge')));
+      expect(_Tools.merges, [1], reason: 'the merge tool made a one-page PDF of it');
+      await pumpFrames(tester, count: 8);
+    });
+
+    testWidgets('a Photo tools sheet gets Rotate photo and Photos to PDF from the hub, which runs them on the chosen photos',
+        (tester) async {
+      await setUpLibrary(tester);
+      final container = await pump(tester, overrides: [
+        ...pdfOverrides(),
+        quickToolsPortProvider.overrideWith((ref) => ref.watch(editHubQuickToolsPortProvider)),
+      ]);
+      final port = container.read(editHubQuickToolsPortProvider);
+      expect([for (final t in port.shellTools) t.id], [QuickToolId.rotate, QuickToolId.photosToPdf]);
+      final context = tester.element(find.byKey(EditHubKeys.photo));
+      QuickToolInput input(String name) => QuickToolInput.ofEntry(files[name]!, lib.store.paths.entryFile(files[name]!.id, name));
+
+      // Several photos: one PDF of them, through the merge screen as from the hub.
+      unawaited(port.runShellTool!(context, photosToPdfTool, [input('Beach.jpg'), input('Portrait.heic')]));
+      await pumpFrames(tester, count: 8);
+      expect(routes.pushed, contains('pdf-merge'));
+      expect(find.text('2 files'), findsOneWidget);
+      Navigator.of(tester.element(find.text('2 files'))).pop();
+      await pumpFrames(tester, count: 8);
+
+      // Rotate photo: the hub's sheet asks which way.
+      unawaited(port.runShellTool!(context, rotatePhotoTool, [input('Beach.jpg')]));
+      await pumpFrames(tester, count: 8);
+      expect(find.text('Rotate and save a copy'), findsOneWidget);
+      expect(find.byKey(const ValueKey('edit-hub-rotate-1')), findsOneWidget);
     });
 
     group('photo tools (DOVO_PHOTO_TOOLS)', () {

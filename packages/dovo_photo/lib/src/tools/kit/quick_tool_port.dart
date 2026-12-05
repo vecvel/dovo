@@ -10,6 +10,7 @@ import 'package:dovo_library/core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'quick_tool.dart';
 import 'quick_tool_input.dart';
 
 /// What a tool's picker offers.
@@ -46,11 +47,23 @@ typedef QuickToolOpener = Future<void> Function(BuildContext context, List<FileE
 /// A square thumbnail of [input], [size] points.
 typedef QuickToolThumbnail = Widget Function(QuickToolInput input, {required double size});
 
+/// Runs [tool], one the app shell runs (Rotate photo, Photos to PDF), on [inputs] already chosen:
+/// the flow Editor › Photo runs once its picker is done.
+typedef QuickShellToolRun = Future<void> Function(BuildContext context, QuickToolDefinition tool, List<QuickToolInput> inputs);
+
 /// The library and file flows the photo tools use; a null one hides what needs it.
 @immutable
 final class QuickToolsPort {
   /// A port.
-  const QuickToolsPort({this.pick, this.saveToLibrary, this.fileOut, this.openSaved, this.thumbnail});
+  const QuickToolsPort({
+    this.pick,
+    this.saveToLibrary,
+    this.fileOut,
+    this.openSaved,
+    this.thumbnail,
+    this.shellTools = const [],
+    this.runShellTool,
+  });
 
   /// The picker ("Add photos", "Change photo").
   final QuickToolPicker? pick;
@@ -66,6 +79,13 @@ final class QuickToolsPort {
 
   /// The library's thumbnails (a neutral tile without).
   final QuickToolThumbnail? thumbnail;
+
+  /// The tools without a screen of their own that the app shell runs on photos already chosen
+  /// (Rotate photo, Photos to PDF), where it can; the Photo tools sheet lists them too.
+  final List<QuickToolDefinition> shellTools;
+
+  /// Runs one of [shellTools]; null offers none of them.
+  final QuickShellToolRun? runShellTool;
 }
 
 /// The photo tools' port; the app shell overrides it.

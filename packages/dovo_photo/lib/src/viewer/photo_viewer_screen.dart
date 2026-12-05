@@ -7,12 +7,12 @@
 // * a single tap hides and shows the chrome; swiping down shrinks the photo and lets go of the
 //   viewer past a short distance (or a flick), springing back otherwise; Escape or Close leaves;
 // * the top bar names the photo, its position ("3 of 20"), shows the Live Photo indicator, starts
-//   the slideshow (3 s per photo, crossfading) and opens the ⋯ menu: Copy to…, Save to Photos,
-//   Photo tools (quick_tool_open.dart) and Save rotated copy for Dovo photos, and Share on Wi-Fi
-//   (this photo or all open here, S11);
+//   the slideshow (3 s per photo, crossfading) and opens the ⋯ menu: Copy to…, Save to Photos and
+//   Photo tools (quick_tool_open.dart: the tools with their own screen, Rotate photo and Photos to
+//   PDF) for Dovo photos, and Share on Wi-Fi (this photo or all open here, S11);
 // * the bottom toolbar holds Share, Favourite, File info, Rotate and Delete
 //   (photo_viewer_actions.dart decides which are shown: hidden, not disabled). Rotate turns the
-//   photo on screen only; "Save rotated copy" writes a new file next to it (photo_rotation.dart);
+//   photo on screen only (Photo tools › Rotate photo saves a turned copy);
 // * opening a Dovo photo records it in Recents (HOM-19's hook, once per photo per visit).
 //
 // The viewer is a route above the Home; the app shell opens it with the library's port
@@ -34,7 +34,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../tools/kit/quick_tool_catalog.dart';
 import '../tools/kit/quick_tool_input.dart';
 import '../tools/kit/quick_tool_open.dart';
-import '../tools/photo_rotation.dart';
+import '../tools/kit/quick_tool_port.dart';
 import 'photo_info_sheet.dart';
 import 'photo_library_port.dart';
 import 'photo_viewer_actions.dart';
@@ -410,62 +410,22 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
     DovoToast.show(context, 'Copied text', kind: DovoToastKind.success, icon: DovoIcons.copy);
   }
 
-  /// Saves a new file showing the current turn, next to the original (Dovo photos) or in
-  /// Library root; the original never changes.
-  Future<void> saveRotatedCopy(PhotoViewerEntry entry) async {
-    final imports = ref.read(_library.imports);
-    final turns = quarterTurnsOf(entry.id);
-    if (imports == null || turns == 0 || _busy) return;
-    _busy = true;
-    try {
-      final outcome = await saveRotatedCopyOf(imports, entry, turns);
-      if (!mounted) return;
-      final ok = outcome == RotatedCopyOutcome.saved;
-      DovoToast.show(
-        context,
-        switch (outcome) {
-          RotatedCopyOutcome.saved => 'Saved a rotated copy',
-          RotatedCopyOutcome.notMade => 'The rotated copy couldn’t be made',
-          RotatedCopyOutcome.notSaved => 'The rotated copy couldn’t be saved',
-        },
-        kind: ok ? DovoToastKind.success : DovoToastKind.error,
-        icon: ok ? DovoIcons.rotateRight : null,
-      );
-    } finally {
-      _busy = false;
-    }
-  }
-
-  /// The ⋯ menu: Copy to… and Save to Photos for Dovo photos, Save rotated copy once turned.
+  /// The ⋯ menu, about the photo itself: Copy to…, Save to Photos and Photo tools for Dovo photos
+  /// (Rotate photo and Photos to PDF among the tools), and Share on Wi-Fi.
   List<DovoMenuEntry> _menuFor(PhotoViewerEntry entry) {
     final dovo = entry.entryId != null && ref.read(_library.fileActionsReady);
-    final canRotatedCopy = quarterTurnsOf(entry.id) != 0 && entry.filePath != null && ref.read(_library.imports) != null;
-    final makePdf = dovo && entry.filePath != null ? ref.read(photoViewerHooksProvider).makePdf : null;
     final tools = ref.read(quickToolsProvider);
-    final photoTools = dovo && quickToolsFor(tools, 1).isNotEmpty ? _toolInput(entry) : null;
+    final port = ref.read(quickToolsPortProvider);
+    final photoTools = dovo && quickToolsFor(tools, 1, port: port).isNotEmpty ? _toolInput(entry) : null;
     // Selecting and copying text live on the toolbar's text button (its mode has Copy all).
     return [
       if (dovo) ..._library.fileMenu(context, ref, () => entry.toPhotoMediaItem(store: ref.read(_library.store))),
-      if (makePdf != null)
-        DovoMenuItem(
-          label: 'Make PDF',
-          icon: DovoIcons.photosToPdf,
-          subtitle: 'A PDF of this photo, saved beside it',
-          onTap: () => unawaited(makePdf(context, entry)),
-        ),
       if (photoTools != null)
         DovoMenuItem(
           label: 'Photo tools',
           icon: DovoIcons.photoTools,
           subtitle: 'Convert, resize and more; the original stays as it is',
           onTap: () => unawaited(showQuickToolChooser(context, tools, [photoTools])),
-        ),
-      if (canRotatedCopy)
-        DovoMenuItem(
-          label: 'Save rotated copy',
-          icon: DovoIcons.rotateRight,
-          subtitle: 'A new file; the original stays as it is',
-          onTap: () => unawaited(saveRotatedCopy(entry)),
         ),
       // S11: Share on Wi-Fi, this photo or every photo open here.
       ..._library.shareMenu(
@@ -862,6 +822,9 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
                     child: _Toolbar(
                       actions: actions,
                       favourite: favourite,
+                      // On a device with Live Text the button keeps its place for every photo, so
+                      // the bar's icons don't shift; it is enabled once text is found.
+                      liveText: _liveTextSupported,
                       onLiveText: canLiveText ? startLiveText : null,
                       onInvoke: (a) => unawaited(_invoke(a, entry)),
                     ),
@@ -1139,12 +1102,18 @@ class _Toolbar extends StatelessWidget {
     required this.actions,
     required this.favourite,
     required this.onInvoke,
+    required this.liveText,
     this.onLiveText,
   });
 
   final List<PhotoViewerAction> actions;
   final bool favourite;
   final ValueChanged<PhotoViewerAction> onInvoke;
+
+  /// Whether the Live Text button shows (the device supports Live Text).
+  final bool liveText;
+
+  /// Starts Live Text; null while the photo is being probed or has no text (the button dims).
   final VoidCallback? onLiveText;
 
   @override
@@ -1175,13 +1144,14 @@ class _Toolbar extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: [
         for (final a in actions) Flexible(child: button(a)),
-        if (onLiveText != null)
+        if (liveText)
           Flexible(
             child: DovoIconButton(
               key: const ValueKey('photo-viewer-live-text'),
               icon: DovoIcons.liveText,
               size: DovoSpacing.minTapTarget,
               tooltip: 'Live Text',
+              semanticLabel: onLiveText == null ? 'Live Text, unavailable' : 'Live Text',
               onPressed: onLiveText,
             ),
           ),

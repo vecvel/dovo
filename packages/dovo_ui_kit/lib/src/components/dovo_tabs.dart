@@ -11,7 +11,8 @@ import 'dovo_row_layout.dart';
 /// Text tabs that switch between sections of one panel or sheet: the labels
 /// sit in a row from the content edge, the selected one in the primary text colour with a 2 pt red
 /// line under it, the others secondary, all over one hairline. Choosing a value (a quality, a mode
-/// that changes the media) stays a [DovoSegmentedControl]; tabs only change what is shown.
+/// that changes the media) stays a [DovoSegmentedControl], a row of pills; tabs only change what is
+/// shown.
 ///
 /// The row scrolls sideways when the labels are wider than the space. A [trailing] control (a
 /// compare button) sits at the row's end, and the hairline runs under it too, from edge to edge of

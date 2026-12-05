@@ -244,7 +244,15 @@ final class _App {
     await settle();
   }
 
-  Future<void> tapKey(String key) => tapFinder(find.byKey(ValueKey<String>(key)).hitTestable());
+  /// Taps the widget keyed [key], scrolling it into view first (a chip past the end of its row).
+  Future<void> tapKey(String key) async {
+    final keyed = find.byKey(ValueKey<String>(key));
+    if (keyed.evaluate().length == 1) {
+      await tester.ensureVisible(keyed);
+      await tester.pump();
+    }
+    await tapFinder(keyed.hitTestable());
+  }
 
   Future<void> tapTooltip(String tooltip) => tapFinder(find.tooltip(tooltip).hitTestable());
 

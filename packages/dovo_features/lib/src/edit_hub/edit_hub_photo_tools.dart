@@ -8,6 +8,8 @@
 // * Saving into Dovo: the import queue, next to the original; out of Dovo: the file-out port (Save
 //   to Photos, Save to Files or Downloads, share).
 // * Opening saved photos: the photo viewer on them; thumbnails: the library's.
+// * The tools the hub runs itself (Rotate photo, Photos to PDF) on photos chosen in a Photo tools
+//   sheet: the hub's flows ([runEditHubShellPhotoTool]).
 //
 // Nothing here logs a name or a path.
 
@@ -15,7 +17,14 @@ import 'dart:async';
 
 import 'package:dovo_library/core.dart';
 import 'package:dovo_photo/tools.dart'
-    show QuickToolAccepts, QuickToolInput, QuickToolsPort, importQuickToolOutputs, quickToolsProvider, showQuickToolChooser;
+    show
+        QuickToolAccepts,
+        QuickToolId,
+        QuickToolInput,
+        QuickToolsPort,
+        importQuickToolOutputs,
+        quickToolsProvider,
+        showQuickToolChooser;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,8 +37,8 @@ import '../library/photos/photos_tab_providers.dart' show readDovoPhotos;
 import '../library/selection/selection_actions.dart';
 import '../library/thumbs/library_thumbnail.dart' show LibraryThumbnail;
 import '../library/thumbs/thumb_key.dart' show ThumbSizeClass;
-import 'edit_hub_flows.dart' show pickEditHubQuickToolInputs;
-import 'edit_hub_providers.dart' show editHubActionsProvider;
+import 'edit_hub_flows.dart' show pickEditHubQuickToolInputs, runEditHubShellPhotoTool;
+import 'edit_hub_providers.dart' show editHubActionsProvider, editHubPhotoToolsProvider;
 
 /// The photo tools' port over the library and the app's file flows; empty without a library.
 final editHubQuickToolsPortProvider = Provider<QuickToolsPort>((ref) {
@@ -55,6 +64,15 @@ final editHubQuickToolsPortProvider = Provider<QuickToolsPort>((ref) {
       return openPhotoViewer(context, photos, 0);
     },
     thumbnail: _thumbnail,
+    shellTools: [
+      for (final tool in ref.watch(editHubPhotoToolsProvider))
+        if (tool.id == QuickToolId.rotate || tool.id == QuickToolId.photosToPdf) tool,
+    ],
+    runShellTool: (context, tool, inputs) => runEditHubShellPhotoTool(context, tool, [
+      for (final input in inputs)
+        if (input.entryId case final id?)
+          if (store.reader.entry(id) case final entry? when !entry.isTrashed) entry,
+    ]),
   );
 }, name: 'editHubQuickToolsPortProvider');
 
