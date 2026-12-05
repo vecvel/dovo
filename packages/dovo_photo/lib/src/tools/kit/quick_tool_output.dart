@@ -147,6 +147,19 @@ final class QuickOutputSettings {
     return own != null && writable.contains(own) ? own : format;
   }
 
+  /// Whether saving a picture described by [info] unchanged would only copy it: it keeps its own
+  /// format (an animation stays one) and loses none of the details it has. A tool skips such a
+  /// photo rather than save a copy that differs in nothing.
+  bool keepsAsIs(ImageFileInfo info) {
+    final format = formatFor(info);
+    if (format != QuickOutputFormat.ofSource(info.format) || (info.animated && !format.animates)) return false;
+    return switch (details) {
+      QuickDetails.all => true,
+      QuickDetails.noLocation => !info.hasLocation,
+      QuickDetails.none => !info.hasExif && !info.hasXmp,
+    };
+  }
+
   /// The engine's output for a picture described by [info]: an animation stays one where the
   /// format holds it, unless [still].
   ImageOutput imageOutput(ImageFileInfo info, {bool still = false}) {
