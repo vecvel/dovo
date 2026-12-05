@@ -207,6 +207,50 @@ fn reads_what_the_writer_writes_and_refuses_the_rest() {
     assert!(parse(&Writer::new().input(0, 0).u32s(0x10, &[0, 0, 4], &[]).out).is_err());
 }
 
+/// The chain the Dart layer's encoder writes with every operation (dovo_render's shared fixture,
+/// compared byte for byte there): read here as the Dart side means it.
+#[test]
+fn reads_the_dart_layers_chain_of_every_operation() {
+    use crate::color::{Intent, Space};
+    use crate::compose::{Blend, FillRule, Operator};
+    let data = include_bytes!("../../../../../dovo_render/test_fixtures/image/chain_v1.dvir");
+    let r = parse(data).unwrap();
+    assert_eq!(r.base, Base::Input { input: 0, frame: 0 });
+    let o = r.output.as_ref().unwrap();
+    assert_eq!((o.format, o.quality, o.keep, o.frames, o.colours, o.loops), (Format::Png, 80, Keep::ColourOnly, Frames::Animation, 64, Some(0)));
+    assert_eq!(o.icon_sizes, [16, 32]);
+    assert_eq!(r.frames, [FrameRef { input: 0, frame: 0, delay_ms: 100 }, FrameRef { input: 1, frame: 3, delay_ms: 40 }]);
+    let kinds: Vec<String> = r.steps.iter().map(|s| format!("{s:?}").split([' ', '(', '{']).next().unwrap_or_default().to_owned()).collect();
+    assert_eq!(kinds, ["Orient", "Crop", "Resize", "Orient", "Rotate", "Perspective", "Warp", "Convert", "Profile", "Lut", "Shape", "Shadow", "Layer", "Matte", "Subject", "Text"]);
+    assert_eq!(r.steps[1], Step::Crop { x: 2, y: 3, width: 100, height: 80 });
+    assert_eq!(r.steps[3], Step::Orient(Some(Orientation::Rotate90)));
+    assert!(matches!(r.steps[4], Step::Rotate { degrees: 12.5, expand: false, .. }));
+    assert!(matches!(r.steps[5], Step::Perspective { size: Some((40, 30)), .. }));
+    assert_eq!(r.steps[7], Step::Convert { space: Space::DisplayP3, intent: Intent::RelativeColorimetric });
+    match &r.steps[10] {
+        Step::Shape { colour, paint, .. } => {
+            assert_eq!(*colour, [0.0, 0.5, 1.0, 1.0]);
+            assert_eq!((paint.blend, paint.operator, paint.opacity), (Blend::Multiply, Operator::SourceOver, 0.5));
+        }
+        s => panic!("{s:?}"),
+    }
+    assert!(matches!(&r.steps[11], Step::Shadow { dx: 2.0, dy: 3.0, sigma: 4.0, rule: FillRule::NonZero, .. }));
+    match &r.steps[12] {
+        Step::Layer { input: 1, frame: 2, x: -3, y: 4, paint, steps } => {
+            assert_eq!(paint.operator, Operator::SourceAtop);
+            assert!(matches!(steps[..], [Step::Resize { width: 10, height: 10, .. }]));
+        }
+        s => panic!("{s:?}"),
+    }
+    assert!(matches!(r.steps[13], Step::Matte { input: 1, invert: true, .. }));
+    match &r.steps[15] {
+        Step::Text { text, font, size, x, y, max_width, align, .. } => {
+            assert_eq!((text.as_str(), font.as_str(), *size, *x, *y, *max_width, *align), ("Dovo ÄÖ", "Figtree", 20.0, 4.0, 5.0, 100.0, TextAlign::Centre));
+        }
+        s => panic!("{s:?}"),
+    }
+}
+
 #[test]
 fn saves_a_camera_photo_upright_smaller_and_without_its_location() {
     let (jpeg, decoded) = camera_jpeg();

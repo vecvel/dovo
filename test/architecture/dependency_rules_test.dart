@@ -1421,7 +1421,7 @@ final v12RepoRules = <RepoRule>[
   RepoRule(
     '25',
     {'dovo_render'},
-    "dovo_render's pure barrels (plan, photo, beauty) and their folders use no Flutter, no dart:io or dart:isolate and no dovo_* but dovo_data's files barrel",
+    "dovo_render's pure barrels (plan, photo, beauty, image) and their folders use no Flutter, no dart:io or dart:isolate and no dovo_* but dovo_data's files barrel",
     (repo, report) {
       final pkg = repo.package('dovo_render')!;
       bool inScope(String p) =>
@@ -1805,17 +1805,18 @@ const historyBarrel = 'package:dovo_data/history.dart';
 /// guard, app roots, locators and the document schema framework.
 const filesBarrel = 'package:dovo_data/files.dart';
 
-/// dovo_render's pure Dart barrels (no Flutter): the plan data, the photo recipe and beauty. The
-/// core, the AI code and the photo document use only these; `dovo_render.dart` and `fonts.dart`
-/// are the Flutter side.
+/// dovo_render's pure Dart barrels (no Flutter): the plan data, the photo recipe, beauty and the
+/// image engine's contract. The core, the AI code and the photo document use only these;
+/// `dovo_render.dart` and `fonts.dart` are the Flutter side.
 const renderPureBarrels = {
   'package:dovo_render/plan.dart',
   'package:dovo_render/photo.dart',
   'package:dovo_render/beauty.dart',
+  'package:dovo_render/image.dart',
 };
 
 /// The lib/src folders behind [renderPureBarrels] (rule 25).
-const renderPureFolders = ['beauty', 'color', 'geometry', 'ids', 'media', 'photo', 'plan', 'text', 'time'];
+const renderPureFolders = ['beauty', 'color', 'geometry', 'ids', 'image', 'media', 'photo', 'plan', 'text', 'time'];
 
 /// Whether [packagePath] (relative to `packages/dovo_render/`) is the plugin side of dovo_render: its
 /// barrel `bridge.dart` and `lib/src/bridge/` (rules 3, 4 and 7).

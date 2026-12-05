@@ -4,9 +4,11 @@
 // * [photoEditorOpenerProvider]: the launcher's photo intents push Still Photo Mode on their photos.
 // * [photoEngineSupportedProvider]: the photo tray hides every tool on a device whose editor
 //   engine can't run (stills render through it).
+// * [imageEngineProvider]: the image engine over the core linked into the app.
 
 import 'package:dovo_video/editor.dart' show EditorMediaRef, editorCapabilitiesProvider, photoEditorOpenerProvider;
-import 'package:dovo_photo/editor.dart' show PhotoEditorItem, PhotoEditorSession, photoEngineSupportedProvider, pushPhotoEditor;
+import 'package:dovo_photo/editor.dart' show PhotoEditorItem, PhotoEditorSession, imageEngineProvider, photoEngineSupportedProvider, pushPhotoEditor;
+import 'package:dovo_render/bridge.dart' show FfiImageEngine;
 import 'package:flutter_riverpod/misc.dart' show Override;
 
 /// The photo editor's overrides of the app root.
@@ -15,6 +17,7 @@ List<Override> photoEditorOverrides() => [
         (context, photos) => pushPhotoEditor(context, PhotoEditorSession(photos: [for (final p in photos) photoEditorItemOf(p)])),
       ),
       photoEngineSupportedProvider.overrideWith((ref) => ref.watch(editorCapabilitiesProvider).value?.supported),
+      imageEngineProvider.overrideWith((ref) => FfiImageEngine.load()),
     ];
 
 /// [ref] as an item of Still Photo Mode.
