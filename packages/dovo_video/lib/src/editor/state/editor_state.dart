@@ -553,6 +553,7 @@ final class EditModes {
     this.centerPlayhead = true,
     this.safeGuides = false,
     this.laneHeight = LaneHeightPreset.normal,
+    this.showWaveforms = true,
   });
 
   /// Ripple editing.
@@ -573,9 +574,18 @@ final class EditModes {
   /// Lane height preset.
   final LaneHeightPreset laneHeight;
 
+  /// Timeline option "Show waveforms": the waveform band of clips with sound on every lane.
+  final bool showWaveforms;
+
   /// A copy with the given fields replaced.
   EditModes copyWith(
-          {bool? ripple, bool? snapping, bool? multiSelect, bool? centerPlayhead, bool? safeGuides, LaneHeightPreset? laneHeight}) =>
+          {bool? ripple,
+          bool? snapping,
+          bool? multiSelect,
+          bool? centerPlayhead,
+          bool? safeGuides,
+          LaneHeightPreset? laneHeight,
+          bool? showWaveforms}) =>
       EditModes(
         ripple: ripple ?? this.ripple,
         snapping: snapping ?? this.snapping,
@@ -583,6 +593,7 @@ final class EditModes {
         centerPlayhead: centerPlayhead ?? this.centerPlayhead,
         safeGuides: safeGuides ?? this.safeGuides,
         laneHeight: laneHeight ?? this.laneHeight,
+        showWaveforms: showWaveforms ?? this.showWaveforms,
       );
 
   @override
@@ -593,14 +604,15 @@ final class EditModes {
       other.multiSelect == multiSelect &&
       other.centerPlayhead == centerPlayhead &&
       other.safeGuides == safeGuides &&
-      other.laneHeight == laneHeight;
+      other.laneHeight == laneHeight &&
+      other.showWaveforms == showWaveforms;
 
   @override
-  int get hashCode => Object.hash(ripple, snapping, multiSelect, centerPlayhead, safeGuides, laneHeight);
+  int get hashCode => Object.hash(ripple, snapping, multiSelect, centerPlayhead, safeGuides, laneHeight, showWaveforms);
 
   @override
   String toString() => 'EditModes(ripple: $ripple, snapping: $snapping, multi: $multiSelect, centre: $centerPlayhead, '
-      'guides: $safeGuides, ${laneHeight.name})';
+      'guides: $safeGuides, ${laneHeight.name}, waveforms: $showWaveforms)';
 }
 
 /// Phase of the live preview (ux.md §16.2, ARCH §17.5).

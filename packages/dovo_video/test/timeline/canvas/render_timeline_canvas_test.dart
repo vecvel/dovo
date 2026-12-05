@@ -112,6 +112,7 @@ Future<RenderTimelineCanvas> _pump(
   TimelineCanvasInteraction? interaction,
   ValueListenable<TimeUs>? playhead,
   bool showAllKeyframes = false,
+  bool showWaveforms = true,
   TimelineSemanticsDecorator? decorator,
   ParagraphCache? paragraphs,
 }) async {
@@ -135,6 +136,7 @@ Future<RenderTimelineCanvas> _pump(
           interaction: interaction,
           playhead: playhead,
           showAllKeyframes: showAllKeyframes,
+          showWaveforms: showWaveforms,
           semanticsDecorator: decorator,
           paragraphs: paragraphs,
           style: _style,
@@ -281,6 +283,19 @@ void main() {
           expect(area.bottom, body.bottom, reason: 'along the bottom edge');
           expect(area.height, closeTo(body.height * TimelineCanvasPainter.videoWaveformShare, 0.01));
         }
+      }
+    });
+
+    testWidgets('Show waveforms off: no waveform on any lane, thumbnails still drawn', (tester) async {
+      for (final height in LaneHeightPreset.values) {
+        final snap = TimelineSnapshotBuilder().build(richProject(), laneHeight: height);
+        final viewport = _viewport(snap, width: 1800, height: 420);
+        addTearDown(viewport.dispose);
+        final thumbs = _Thumbs(), waves = _Waves();
+        await _pump(tester,
+            snapshot: snap, viewport: viewport, width: 1800, height: 420, thumbnails: thumbs, waveforms: waves, showWaveforms: false);
+        expect(waves.painted, isEmpty, reason: '$height');
+        expect(thumbs.painted, contains(const ItemId('it_v1')), reason: '$height');
       }
     });
   });

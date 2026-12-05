@@ -27,7 +27,8 @@
 // * Back (and Esc while the `escape` action is unbound) cancels a drag, then leaves multi-select
 //   mode before the selection is cleared.
 // * Thumbnails and waveforms come from `timelineContentHooksProvider` (the project's thumbnail
-//   and waveform caches) or the constructor.
+//   and waveform caches) or the constructor; the "Show waveforms" mode (`EditModes.showWaveforms`,
+//   switched in the track menu) hides every waveform band.
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -790,6 +791,7 @@ class TimelineViewState extends ConsumerState<TimelineView> with TickerProviderS
                 interaction: interaction,
                 playhead: playhead,
                 showAllKeyframes: showAllKeyframes,
+                showWaveforms: modes.showWaveforms,
                 semanticsDecorator: _itemSemantics!.decorate,
               ),
             ),
