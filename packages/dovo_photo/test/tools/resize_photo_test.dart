@@ -65,7 +65,7 @@ void main() {
       expect(plan(800, 600, story.copyWith(fit: ResizeFit.fit)), (800, 600, null));
       expect(plan(800, 600, story.copyWith(fit: ResizeFit.stretch)), (338, 600, null));
       expect(resizePlanFor(800, 600, story.copyWith(fit: ResizeFit.fit)).ops(800, 600), isEmpty, reason: 'nothing to do');
-      expect(resizeResultLine(800, 600, resizePlanFor(800, 600, story.copyWith(fit: ResizeFit.fit))), 'Stays 800 × 600');
+      expect(resizeResultLine(800, 600, resizePlanFor(800, 600, story.copyWith(fit: ResizeFit.fit))), 'Stays 800 × 600: saved only for another format or fewer details');
     });
   });
 
@@ -147,6 +147,28 @@ void main() {
       await s.tap(tester, find.byKey(ResizePhotoKeys.fitChip(ResizeFit.stretch)));
       await s.run(tester);
       expect((_crop(_files(s).single), _resize(_files(s).single)), (null, (1920, 500)));
+    });
+
+    testWidgets('a photo already that size is left as it is, not copied', (tester) async {
+      final h = QuickToolHarness();
+      await h.pump(tester, resizePhotoTool, [h.photo('done.jpg', width: 1920, height: 1440)]);
+      expect(tester.widget<Text>(find.byKey(ResizePhotoKeys.result)).data, 'Stays 1920 × 1440: saved only for another format or fewer details');
+      expect(tester.widget<DovoButton>(find.byKey(QuickToolKeys.run)).onPressed, isNull, reason: 'nothing to save');
+      await h.tap(tester, find.byKey(QuickToolKeys.formatChip(QuickOutputFormat.png)));
+      expect(tester.widget<DovoButton>(find.byKey(QuickToolKeys.run)).onPressed, isNotNull, reason: 'another format is a new file');
+      await h.run(tester);
+      expect(_resize(_files(h).single), isNull);
+      expect(_files(h).single.output?.format, ImageFileFormat.png);
+    });
+
+    testWidgets('a batch saves only the photos that change and says how many were left', (tester) async {
+      final h = QuickToolHarness();
+      await h.pump(tester, resizePhotoTool, [h.photo('big.jpg'), h.photo('done.jpg', width: 1920, height: 1080)]);
+      await h.run(tester);
+      expect([for (final c in _files(h)) _resize(c)], [(1920, 1440)]);
+      expect(h.librarySaves.single.$1.name, 'big resized.jpg');
+      expect(find.text('Saved 1 photo'), findsOneWidget);
+      expect(find.text('1 photo was already that size and is left as it is.'), findsOneWidget);
     });
 
     testWidgets('a photo that fails is listed; the others are saved', (tester) async {

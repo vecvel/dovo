@@ -377,8 +377,12 @@ final class _App {
     await pumpFrames(tester);
   }
 
+  /// Closes the topmost route: a sheet or page on the root navigator (sheets cover the tab bar
+  /// there) before anything on a tab's own navigator.
   Future<void> popTop() async {
-    Navigator.of(tester.element(find.byType(Navigator).last)).maybePop();
+    final root = Navigator.of(tester.element(find.byType(Navigator).first), rootNavigator: true);
+    final top = root.canPop() ? root : Navigator.of(tester.element(find.byType(Navigator).last));
+    top.maybePop();
     await settle();
   }
 

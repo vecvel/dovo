@@ -82,6 +82,20 @@ void main() {
       expect(own.copyWith(keepFormat: false).formatFor(heic), QuickOutputFormat.png);
       expect(own.copyWith(format: QuickOutputFormat.jpeg).keepFormat, isTrue, reason: 'only the chips turn it off');
     });
+
+    test('a photo saved unchanged is only a copy in its own format with every detail it has', () {
+      const plain = ImageFileInfo(format: 'jpeg', width: 10, height: 10);
+      const placed = ImageFileInfo(format: 'jpeg', width: 10, height: 10, hasExif: true, hasLocation: true);
+      const moving = ImageFileInfo(format: 'gif', width: 10, height: 10, frames: 4, animated: true);
+      final own = QuickOutputSettings.ownFormat(ImageFeatures.none);
+      expect(own.keepsAsIs(plain), isTrue);
+      expect(own.keepsAsIs(placed), isFalse, reason: 'its location goes');
+      expect(own.copyWith(details: QuickDetails.all).keepsAsIs(placed), isTrue);
+      expect(own.copyWith(details: QuickDetails.none).keepsAsIs(plain), isTrue, reason: 'no details to lose');
+      expect(own.copyWith(details: QuickDetails.none, keepFormat: false).keepsAsIs(plain), isTrue, reason: 'JPEG is its own format');
+      expect(own.copyWith(format: QuickOutputFormat.png, keepFormat: false).keepsAsIs(plain), isFalse, reason: 'another format');
+      expect(own.keepsAsIs(moving), isTrue, reason: 'GIF keeps the animation');
+    });
   });
 
   group('run', () {
