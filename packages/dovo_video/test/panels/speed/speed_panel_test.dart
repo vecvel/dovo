@@ -129,12 +129,12 @@ void main() {
         final rig = await SpeedRig.pump(tester);
         final before = rig.entries;
         if (r == 1) {
-          await tester.tap(chip(2));
+          await tap(tester, chip(2));
           await tester.pump();
           now = now.add(const Duration(seconds: 2));
         }
         final entries = rig.entries;
-        await tester.tap(chip(r));
+        await tap(tester, chip(r));
         await tester.pump();
         final clip = rig.clip(SpeedIds.video);
         expect(clip.speed, ConstantSpeed(r));
@@ -152,7 +152,7 @@ void main() {
 
     testSpeed('undo restores the speed and the duration', (tester) async {
       final rig = await SpeedRig.pump(tester);
-      await tester.tap(chip(2));
+      await tap(tester, chip(2));
       await tester.pump();
       expect(rig.clip(SpeedIds.video).duration, 6 * s);
       rig.editor.undo();
@@ -230,10 +230,10 @@ void main() {
     testSpeed('shows the length at normal speed and the core duration now', (tester) async {
       final rig = await SpeedRig.pump(tester);
       expect(find.text('Duration 00:12:00 → 00:12:00'), findsOneWidget);
-      await tester.tap(chip(2));
+      await tap(tester, chip(2));
       await tester.pump();
       expect(find.text('Duration 00:12:00 → 00:06:00'), findsOneWidget);
-      await tester.tap(chip(0.25));
+      await tap(tester, chip(0.25));
       await tester.pump();
       expect(find.text('Duration 00:12:00 → 00:48:00'), findsOneWidget);
       expect(rig.clip(SpeedIds.video).duration, 48 * s);
@@ -243,7 +243,7 @@ void main() {
       final rig = await SpeedRig.pump(tester);
       for (final r in [...speedPresets, 1.37, 7.3, 0.13]) {
         if (speedPresets.contains(r)) {
-          await tester.tap(chip(r));
+          await tap(tester, chip(r));
         } else {
           await tester.enterText(fieldOf('speed.custom'), '$r');
           await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -259,7 +259,7 @@ void main() {
     testSpeed('a curve shows its core duration too', (tester) async {
       final rig = await SpeedRig.pump(tester);
       await switchToCurve(tester);
-      await tester.tap(preset('bullet'));
+      await tap(tester, preset('bullet'));
       await tester.pump();
       final clip = rig.clip(SpeedIds.video);
       expect(clip.duration, coreDuration(clip));
@@ -272,7 +272,7 @@ void main() {
   group('mode', () {
     testSpeed('Curve starts from a flat curve at the current speed; Constant goes to 1x', (tester) async {
       final rig = await SpeedRig.pump(tester);
-      await tester.tap(chip(2));
+      await tap(tester, chip(2));
       await tester.pump();
       await switchToCurve(tester);
       final r = rampOf(rig);
@@ -314,7 +314,7 @@ void main() {
         final rig = await SpeedRig.pump(tester);
         await switchToCurve(tester);
         final before = rig.entries;
-        await tester.tap(preset(id));
+        await tap(tester, preset(id));
         await tester.pump();
         expect(rampOf(rig), SpeedRampPresets.byId(id));
         expect(rampOf(rig).presetId, id);
@@ -339,7 +339,7 @@ void main() {
     testSpeed('editing a point makes the curve custom: Custom is selected and the preset is not', (tester) async {
       final rig = await SpeedRig.pump(tester);
       await switchToCurve(tester);
-      await tester.tap(preset('hero'));
+      await tap(tester, preset('hero'));
       await tester.pump();
       await tap(tester, key('speed.addPoint'));
       expect(rampOf(rig).presetId, isNull);
@@ -350,10 +350,10 @@ void main() {
     testSpeed('the Custom chip marks the preset custom without changing the curve', (tester) async {
       final rig = await SpeedRig.pump(tester);
       await switchToCurve(tester);
-      await tester.tap(preset('bullet'));
+      await tap(tester, preset('bullet'));
       await tester.pump();
       final points = rampOf(rig).points;
-      await tester.tap(preset('custom'));
+      await tap(tester, preset('custom'));
       await tester.pump();
       expect(rampOf(rig).presetId, isNull);
       expect(rampOf(rig).points, points);
@@ -362,7 +362,7 @@ void main() {
     testSpeed('presets are limited to the device speed range', (tester) async {
       final rig = await SpeedRig.pump(tester, caps: const EditorCapabilities(supported: true, maxSpeed: 4));
       await switchToCurve(tester);
-      await tester.tap(preset('flashIn'));
+      await tap(tester, preset('flashIn'));
       await tester.pump();
       final r = rampOf(rig);
       expect(r.points.map((p) => p.y).reduce((a, b) => a > b ? a : b), 4, reason: 'flash in starts at 8x');
@@ -377,10 +377,10 @@ void main() {
     Future<SpeedRig> heroRig(WidgetTester tester, {EditorSurface surface = surface}) async {
       final rig = await SpeedRig.pump(tester, surface: surface);
       await switchToCurve(tester);
-      await tester.tap(preset('hero'));
-      await tester.pump();
-      await tester.ensureVisible(key('speed.curve'));
-      await tester.pump();
+      await tap(tester, preset('hero'));
+      // Reaching the chip may scroll the panel; the curve goes back to the middle, all on screen.
+      await Scrollable.ensureVisible(tester.element(key('speed.curve')), alignment: 0.5);
+      await tester.pumpAndSettle();
       return rig;
     }
 
@@ -460,6 +460,8 @@ void main() {
       expect(tester.widget<DovoNumberField>(key('speed.pointSpeed')).value, 3);
       expect(rig.entries, before);
       await tester.tapAt(lineAt(tester, 0.9, 8));
+      // The tap competes with the curve's double tap, so it only lands once that window closes.
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey<String>('speed.pointSpeed')), findsNothing);
       expect(rig.entries, before);
@@ -678,7 +680,7 @@ void main() {
   group('keep audio pitch', () {
     testSpeed('toggles maintainPitch without changing the speed (one entry)', (tester) async {
       final rig = await SpeedRig.pump(tester);
-      await tester.tap(chip(2));
+      await tap(tester, chip(2));
       await tester.pump();
       final before = rig.entries;
       expect(rig.clip(SpeedIds.video).maintainPitch, isTrue);
@@ -705,21 +707,21 @@ void main() {
     testSpeed('shown when a constant speed is above maxAudioSpeed, not at or below it', (tester) async {
       await SpeedRig.pump(tester);
       expect(find.text(note), findsNothing);
-      await tester.tap(chip(4));
+      await tap(tester, chip(4));
       await tester.pump();
       expect(find.text(note), findsNothing, reason: '4x is still played');
       await tester.enterText(fieldOf('speed.custom'), '5');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pump();
       expect(find.text(note), findsOneWidget);
-      await tester.tap(chip(0.5));
+      await tap(tester, chip(0.5));
       await tester.pump();
       expect(find.text(note), findsNothing);
     });
 
     testSpeed('names the device limit', (tester) async {
       await SpeedRig.pump(tester, caps: const EditorCapabilities(supported: true, maxAudioSpeed: 2));
-      await tester.tap(chip(3));
+      await tap(tester, chip(3));
       await tester.pump();
       expect(find.text('Audio is muted above 2× on this device'), findsOneWidget);
     });
@@ -756,10 +758,10 @@ void main() {
     testSpeed('a curve names the spans: shown when any point is above the limit', (tester) async {
       await SpeedRig.pump(tester);
       await switchToCurve(tester);
-      await tester.tap(preset('bullet'));
+      await tap(tester, preset('bullet'));
       await tester.pump();
       expect(find.textContaining('Audio is muted'), findsNothing, reason: 'bullet peaks at 3x');
-      await tester.tap(preset('flashIn'));
+      await tap(tester, preset('flashIn'));
       await tester.pump();
       expect(find.text('Audio is muted where the speed is above 4× on this device'), findsOneWidget);
     });
@@ -833,7 +835,7 @@ void main() {
     testSpeed('the header offers Reset only away from 1x; it returns to 1x as one entry', (tester) async {
       final rig = await SpeedRig.pump(tester);
       expect(find.tooltip(InspectorStrings.reset), findsNothing);
-      await tester.tap(chip(3));
+      await tap(tester, chip(3));
       await tester.pump();
       await tester.pump();
       expect(find.tooltip(InspectorStrings.reset), findsOneWidget);
@@ -849,7 +851,7 @@ void main() {
     testSpeed('resets a curve to 1x constant', (tester) async {
       final rig = await SpeedRig.pump(tester);
       await switchToCurve(tester);
-      await tester.tap(preset('montage'));
+      await tap(tester, preset('montage'));
       await tester.pump();
       await tester.pump();
       await tester.tap(find.tooltip(InspectorStrings.reset));
@@ -863,7 +865,7 @@ void main() {
     testSpeed('an audio clip: chips work and the duration readout follows', (tester) async {
       final rig = await SpeedRig.pump(tester, open: SpeedIds.audio);
       expect(find.text('Duration 00:10:00 → 00:10:00'), findsOneWidget);
-      await tester.tap(chip(2));
+      await tap(tester, chip(2));
       await tester.pump();
       expect(rig.clip(SpeedIds.audio).speed, const ConstantSpeed(2));
       expect(find.text('Duration 00:10:00 → 00:05:00'), findsOneWidget);
@@ -906,7 +908,7 @@ void main() {
   group('ripple', () {
     testSpeed('with ripple on, the following clips move by the duration change', (tester) async {
       final rig = await SpeedRig.pump(tester);
-      await tester.tap(chip(2));
+      await tap(tester, chip(2));
       await tester.pump();
       expect(rig.clip(SpeedIds.silent).start, 6 * s);
       expect(rig.clip(SpeedIds.image).start, 8 * s);
@@ -914,7 +916,7 @@ void main() {
 
     testSpeed('with ripple off, a slow-down stops at the next clip', (tester) async {
       final rig = await SpeedRig.pump(tester, ripple: false);
-      await tester.tap(chip(0.5));
+      await tap(tester, chip(0.5));
       await tester.pump();
       expect(rig.clip(SpeedIds.silent).start, 12 * s);
       expect(rig.clip(SpeedIds.video).duration, 12 * s);
