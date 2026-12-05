@@ -250,12 +250,12 @@ void main() {
     await _pump(tester);
     await _tapRow(tester, SpeakerCareKeys.toneGenerator);
     expect(tester.widget<Text>(find.byKey(SpeakerCareSheetKeys.frequency)).data, '440 Hz');
-    expect(find.byType(DovoChoiceChip), findsNothing, reason: 'the presets are text tabs, not pills');
+    expect(find.byType(DovoChoiceChip), findsWidgets, reason: 'the presets are pills');
     await tester.tap(find.widgetWithText(DovoButton, 'Play'));
     await pumpFrames(tester, count: 2);
     expect(_port.played.single.sound.f0, 440);
     expect(_port.played.single.route, CareOutput.speaker);
-    // The test font is wide, so the preset tabs scroll sideways here.
+    // The test font is wide, so the preset pills scroll sideways here.
     await tester.ensureVisible(find.text('10.0 kHz'));
     await tester.pump();
     await tester.tap(find.text('10.0 kHz'));
@@ -308,8 +308,11 @@ void main() {
         () => showCareRunSheet(context, careTests.firstWhere((p) => p.highTones)),
         find.text(careHearingNote),
       ),
-      // Its mic tabs draw nothing above their labels: the gap runs to the labels.
-      'the microphone test': (() => showMicTestSheet(context), find.text('Bottom')),
+      // Its mic pills: the gap runs to the pill, not to its 44 pt target.
+      'the microphone test': (
+        () => showMicTestSheet(context),
+        find.descendant(of: find.widgetWithText(DovoChoiceChip, 'Bottom'), matching: find.byType(AnimatedContainer)),
+      ),
       'Auto check': (() => showAutoCheckSheet(context), find.byType(Text)),
       'the tone generator': (() => showToneSheet(context), find.byKey(SpeakerCareSheetKeys.frequency)),
     };

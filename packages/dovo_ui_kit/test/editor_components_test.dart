@@ -940,13 +940,15 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.tooltip('Close'));
       expect(closed, 1);
-      final decorated = tester
+      final decorations = tester
           .widgetList<DecoratedBox>(find.descendant(of: find.byType(DovoDockedPanel), matching: find.byType(DecoratedBox)))
           .map((box) => box.decoration)
-          .whereType<BoxDecoration>()
           .toList();
+      final decorated = decorations.whereType<BoxDecoration>().toList();
       expect(decorated.any((d) => d.color == DovoColors.surface && d.borderRadius == DovoRadius.sheetTop), isTrue);
-      expect(decorated.any((d) => d.border == DovoBorders.all), isTrue);
+      // The hairline runs over the top and sides; the bottom meets the screen edge or the keyboard.
+      final edge = decorations.whereType<DovoOpenBottomDecoration>().single;
+      expect((edge.edge as BoxDecoration).border, DovoBorders.all);
     });
   });
 

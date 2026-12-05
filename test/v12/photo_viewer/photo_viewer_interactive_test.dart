@@ -3,6 +3,9 @@
 // The root package reaches dovo_library(_native) through dovo_features.
 // ignore_for_file: depend_on_referenced_packages
 
+import 'dart:async';
+import 'dart:ui' show Tristate;
+
 import 'package:dovo_features/src/library/files/library_store_providers.dart';
 import 'package:dovo_features/files_home.dart' show openPhotoViewer;
 import 'package:dovo_photo/viewer.dart';
@@ -261,7 +264,7 @@ void main() {
     await env.dispose();
   });
 
-  testWidgets('Live Text button stays hidden when photo has no recognized text', variant: iosVariant, (tester) async {
+  testWidgets('Live Text button keeps its place, disabled, when the photo has no recognized text', variant: iosVariant, (tester) async {
     useSurface(tester, librarySurfaces[2]);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(ocrChannel, (call) async {
@@ -279,11 +282,75 @@ void main() {
     await tester.pumpWidget(_app(env, _launcher(photos), store: lib.store));
     await _open(tester, 0);
 
-    expect(find.byKey(const ValueKey('photo-viewer-live-text')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('photo-viewer-more')));
+    final button = find.byKey(const ValueKey('photo-viewer-live-text'));
+    expect(button, findsOneWidget, reason: 'the bar keeps its icons in place');
+    expect(tester.widget<DovoIconButton>(button).onPressed, isNull, reason: 'disabled: no text');
+    final semantics = tester.getSemantics(find.bySemanticsLabel('Live Text, unavailable'));
+    expect(semantics.flagsCollection.isEnabled, Tristate.isFalse);
+    await tester.tap(button, warnIfMissed: false);
     await tester.pumpAndSettle();
-    expect(find.text('Select text'), findsNothing);
-    expect(find.text('Copy text'), findsNothing);
+    expect(find.byKey(const ValueKey('photo-viewer-live-text-overlay')), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await lib.close(tester);
+    await env.dispose();
+  });
+
+  testWidgets('Live Text button is disabled while the photo is probed, then enabled once text is found', variant: iosVariant,
+      (tester) async {
+    useSurface(tester, librarySurfaces[2]);
+    final probe = Completer<String?>();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(ocrChannel, (call) async {
+      return switch (call.method) {
+        'isLiveTextSupported' => true,
+        'recognizeText' => probe.future,
+        _ => null,
+      };
+    });
+
+    final env = await LibraryTestEnv.create();
+    final lib = await ViewerLib.open(tester);
+    await lib.addPhoto(tester, 'receipt.jpg', DateTime(2026, 10, 2));
+    final photos = dovoItems(lib.store);
+    await tester.pumpWidget(_app(env, _launcher(photos), store: lib.store));
+    await _open(tester, 0);
+
+    final button = find.byKey(const ValueKey('photo-viewer-live-text'));
+    expect(button, findsOneWidget);
+    final probing = tester.getRect(button);
+    expect(tester.widget<DovoIconButton>(button).onPressed, isNull, reason: 'still being probed');
+
+    probe.complete('Receipt');
+    await tester.pumpAndSettle();
+    expect(tester.widget<DovoIconButton>(button).onPressed, isNotNull, reason: 'text found');
+    expect(tester.getSemantics(find.bySemanticsLabel('Live Text')).flagsCollection.isEnabled, Tristate.isTrue);
+    expect(tester.getRect(button), probing, reason: 'nothing on the bar moves');
+
+    await tester.pumpWidget(const SizedBox());
+    await lib.close(tester);
+    await env.dispose();
+  });
+
+  testWidgets('Live Text button stays hidden where the device has no Live Text', variant: iosVariant, (tester) async {
+    useSurface(tester, librarySurfaces[2]);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(ocrChannel, (call) async {
+      return switch (call.method) {
+        'isLiveTextSupported' => false,
+        'recognizeText' => 'Receipt',
+        _ => null,
+      };
+    });
+
+    final env = await LibraryTestEnv.create();
+    final lib = await ViewerLib.open(tester);
+    await lib.addPhoto(tester, 'receipt.jpg', DateTime(2026, 10, 2));
+    final photos = dovoItems(lib.store);
+    await tester.pumpWidget(_app(env, _launcher(photos), store: lib.store));
+    await _open(tester, 0);
+
+    expect(find.byKey(const ValueKey('photo-viewer-live-text')), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
     await lib.close(tester);

@@ -12,10 +12,8 @@
 //   S8 ([photoViewerEditEnabled]), then shown only when that callback is set and the platform runs
 //   the editor (iOS and Android).
 // * File info opens the info sheet (EXIF and file facts).
-// * Rotate turns the photo a quarter clockwise on screen; the top bar's ⋯ menu then offers "Save
-//   rotated copy" (a new file; the original never changes).
-// * The ⋯ menu's Make PDF turns a Dovo photo into a one-page PDF beside it through
-//   [PhotoViewerHooks.makePdf] (the PDF tools' merge); hidden without the hook.
+// * Rotate turns the photo a quarter clockwise on screen only; the ⋯ menu's Photo tools save a
+//   turned copy (Rotate photo) or a PDF of it (Photos to PDF), through the app shell's flows.
 // * Delete moves a Dovo photo to Recently deleted after a confirmation that names the
 //   projects using it (V2-08); a system photo is deleted only through
 //   [PhotoViewerHooks.deleteSystemPhoto] (the platform's own confirmation), otherwise hidden.
@@ -32,7 +30,7 @@ import 'photo_viewer_entry.dart';
 @immutable
 final class PhotoViewerHooks {
   /// Hooks; null ones hide their buttons.
-  const PhotoViewerHooks({this.share, this.deleteSystemPhoto, this.makePdf});
+  const PhotoViewerHooks({this.share, this.deleteSystemPhoto});
 
   /// No hooks.
   static const PhotoViewerHooks none = PhotoViewerHooks();
@@ -42,10 +40,6 @@ final class PhotoViewerHooks {
 
   /// Deletes a system-library photo through the platform; true when it was deleted.
   final Future<bool> Function(BuildContext context, PhotoViewerEntry entry)? deleteSystemPhoto;
-
-  /// Makes a one-page PDF of a Dovo photo with the PDF tools' merge and saves it beside the photo
-  /// (the ⋯ menu's Make PDF; hidden without it).
-  final Future<void> Function(BuildContext context, PhotoViewerEntry entry)? makePdf;
 }
 
 /// The viewer's hooks. The app root overrides it (HOM-22's share sheet).

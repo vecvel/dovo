@@ -35,7 +35,6 @@ final class PhotoLibraryPort {
     required this.store,
     required this.revision,
     required this.systemPhotos,
-    required this.imports,
     required this.organiser,
     required this.isFavourite,
     required this.recordOpen,
@@ -54,9 +53,6 @@ final class PhotoLibraryPort {
 
   /// The system photo library of this platform, or null where there is none.
   final ProviderListenable<SystemPhotoLibrary?> systemPhotos;
-
-  /// The import service (saves new files into the library), or null.
-  final ProviderListenable<ImportService?> imports;
 
   /// Favourites and recents, or null without a store.
   final ProviderListenable<LibraryOrganiser?> organiser;
