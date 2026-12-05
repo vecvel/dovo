@@ -597,7 +597,7 @@ fn fitted(p: Picture, (w, h): (usize, usize), limits: &Limits) -> Result<Picture
     }
     let (fw, fh) = fit(p.width, p.height, w, h);
     let r = crate::geometry::resize(&p.view(), fw.max(1), fh.max(1), ResizeOptions { filter: Filter::Lanczos3, linear_light: false }, limits)?;
-    let rgba = Picture::from_u8(r.width, r.height, PixelFormat::new(Layout::Rgba, 8), crate::raster::rgba8(&r.view())?.concat()).ok_or(OpError::Invalid("frame"))?;
+    let rgba = Picture::from_u8(r.width, r.height, PixelFormat::new(Layout::Rgba, 8), crate::raster::rgba8(&r.view())?.into_flattened()).ok_or(OpError::Invalid("frame"))?;
     let mut out = Picture::new(w, h, PixelFormat::new(Layout::Rgba, 8), limits)?;
     crate::compose::composite(&mut out, &rgba.view(), ((w - fw) / 2) as isize, ((h - fh) / 2) as isize, None, Default::default())?;
     Ok(out)
@@ -763,6 +763,10 @@ fn convert(p: &PictureRef<'_>, to: PixelFormat) -> Result<Picture, Error> {
     } else {
         crate::raster::rgba8(p)?
     };
+    if to.layout == Layout::Rgba {
+        // Already the samples, in place.
+        return Ok(Picture::from_u8(p.width, p.height, to, px.into_flattened()).ok_or(OpError::Invalid("picture"))?);
+    }
     let ch = to.layout.channels();
     let mut out = Vec::with_capacity(px.len() * ch);
     for c in px {

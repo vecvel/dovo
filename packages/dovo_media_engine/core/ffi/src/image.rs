@@ -10,7 +10,7 @@ use std::ptr;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use dovo_base::pixels::{Format as PixelFormat, Layout, Limits, Picture, PictureRef, bytes_for};
+use dovo_base::pixels::{Format as PixelFormat, Layout, Limits, Picture, PictureRef, Plane, PlaneData, bytes_for};
 use dovo_image::compose::Path as Outline;
 use dovo_image::formats::detect::ImageFormat;
 use dovo_image::formats::probe::{Probe, probe};
@@ -105,6 +105,19 @@ impl DovoImgPixels {
 }
 
 /// 8-bit gray or RGBA copies of pictures, stacked.
+/// One 8-bit picture handed over without a copy when its rows are tightly packed.
+fn hand_over(p: Picture) -> Result<DovoImgPixels, Error> {
+    let channels = p.format.layout.channels();
+    let (w, h) = (p.width, p.height);
+    match <[Plane; 1]>::try_from(p.planes) {
+        Ok([Plane { data: PlaneData::U8(v), stride }]) if stride == w * channels && v.len() == stride * h => {
+            Ok(DovoImgPixels::from_vec(v, w, h, channels as u32, 1))
+        }
+        Ok([plane]) => pack(&[Picture { width: w, height: h, format: p.format, planes: vec![plane] }]),
+        Err(_) => Err(Error::Op(OpError::Layout("pixels"))),
+    }
+}
+
 fn pack(pictures: &[Picture]) -> Result<DovoImgPixels, Error> {
     let Some(first) = pictures.first() else { return Ok(DovoImgPixels::EMPTY) };
     let (w, h) = (first.width, first.height);
@@ -725,8 +738,13 @@ pub unsafe extern "C" fn dovo_img_preview(
         if out.is_null() {
             return fail(ARGUMENT, "out");
         }
-        let (picture, _) = engine(recipe::preview(&r, &inputs, max_pixels.clamp(1, 1 << 28) as usize, &Hooks::current(), &Shared, j))?;
-        let pixels = engine(recipe::rgba8(&picture.view()).and_then(|p| pack(&[p])))?;
+        // The result is converted (or kept, when RGBA already) and handed over as it is: a
+        // full-size preview of a 48 MP photo holds two copies at most, not four.
+        let rgba = {
+            let (picture, _) = engine(recipe::preview(&r, &inputs, max_pixels.clamp(1, 1 << 28) as usize, &Hooks::current(), &Shared, j))?;
+            if picture.format == PixelFormat::new(Layout::Rgba, 8) { picture } else { engine(recipe::rgba8(&picture.view()))? }
+        };
+        let pixels = engine(hand_over(rgba))?;
         unsafe { put(out, pixels) };
         Ok(())
     })
