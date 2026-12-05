@@ -15,7 +15,6 @@
 // * Layout: the kit's DovoToolTray (the tool tiles of the timeline strip, centred when they fit,
 //   else scrolling). Only the open tool carries a fill; no hover or press effect (owner rule).
 
-import 'package:dovo_render/image.dart' show ImageEngine;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -55,10 +54,6 @@ final photoToolPanelsProvider = Provider<Map<PhotoToolId, PhotoToolPanelBuilder>
 /// Whether the device runs the editor engine (stills render through it): null while unknown. The
 /// app shell fills it from the engine's capabilities.
 final photoEngineSupportedProvider = Provider<bool?>((ref) => null, name: 'photoEngineSupportedProvider');
-
-/// The image engine (opening, previewing and saving pictures through the core): null where the
-/// app has none. The app root provides the device's.
-final imageEngineProvider = Provider<ImageEngine?>((ref) => null, name: 'imageEngineProvider');
 
 /// Labels and icons of the photo tools (the strings of Still Photo Mode's tray).
 ///

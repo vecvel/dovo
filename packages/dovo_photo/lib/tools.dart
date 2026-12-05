@@ -1,7 +1,26 @@
 // OWNER: HOM-11
 //
-// Public barrel of the quick photo tools that work without the editor (rotate and save a copy).
+// Public barrel of the photo tools that work without the editor (ENGINE_TODO §3D): the catalog the
+// Edit hub lists, the shared kit every tool is built from (input, preview, run, output, save,
+// result) and the tools themselves. Types are named QuickTool… so they never clash with the S8
+// editor's PhotoTool… types.
 
 library;
 
+export 'src/image_engine.dart';
+export 'src/photo_flags.dart' show PhotoFlags;
+export 'src/tools/convert/convert_photo.dart';
+export 'src/tools/kit/quick_tool.dart';
+export 'src/tools/kit/quick_tool_catalog.dart';
+export 'src/tools/kit/quick_tool_input.dart';
+export 'src/tools/kit/quick_tool_open.dart';
+export 'src/tools/kit/quick_tool_output.dart';
+export 'src/tools/kit/quick_tool_port.dart';
+export 'src/tools/kit/quick_tool_preview.dart';
+export 'src/tools/kit/quick_tool_result.dart';
+export 'src/tools/kit/quick_tool_run.dart';
+export 'src/tools/kit/quick_tool_save.dart';
+export 'src/tools/kit/quick_tool_screen.dart';
+export 'src/tools/kit/quick_tool_spec.dart';
+export 'src/tools/kit/quick_tool_widgets.dart';
 export 'src/tools/photo_rotation.dart';

@@ -1,0 +1,90 @@
+// What the photo tools need from the library and the app's file flows, as a port the app shell
+// fills (ENGINE_TODO §7.2: a media package never imports the app shell): the photo picker (the
+// library's, with "From Photos" and "From Files"), saving into the Dovo library, getting files out
+// (Save to Photos, Save to Files, share), opening saved photos and the library's thumbnails.
+// Without a port the tools pick nothing and save nowhere (widget tests fill a fake one).
+
+import 'package:dovo_library/core.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'quick_tool_input.dart';
+
+/// What a tool's picker offers.
+enum QuickToolAccepts {
+  /// Photos.
+  photos,
+
+  /// PDFs (a tool that makes photos from PDF pages).
+  pdfs,
+}
+
+/// Picks photos (or PDFs) for a tool: from the library, the photo library or Files (device picks
+/// arrive imported into the library). [multiple] allows several, at least [min]; empty when
+/// cancelled.
+typedef QuickToolPicker = Future<List<QuickToolInput>> Function(
+  BuildContext context, {
+  required String title,
+  required bool multiple,
+  int min,
+  QuickToolAccepts accepts,
+});
+
+/// A new file to save into the library: [path] (moved in), shown as [name], into [folder] (null:
+/// the library root).
+typedef QuickLibraryItem = ({String path, String name, String mime, FolderId? folder});
+
+/// Saves [items] into the library, a name clash keeping both; each item's entry, or null where it
+/// failed.
+typedef QuickToolLibrarySave = Future<List<FileEntry?>> Function(List<QuickLibraryItem> items);
+
+/// Opens saved library photos (the photo viewer on [entries]).
+typedef QuickToolOpener = Future<void> Function(BuildContext context, List<FileEntry> entries);
+
+/// A square thumbnail of [input], [size] points.
+typedef QuickToolThumbnail = Widget Function(QuickToolInput input, {required double size});
+
+/// The library and file flows the photo tools use; a null one hides what needs it.
+@immutable
+final class QuickToolsPort {
+  /// A port.
+  const QuickToolsPort({this.pick, this.saveToLibrary, this.fileOut, this.openSaved, this.thumbnail});
+
+  /// The picker ("Add photos", "Change photo").
+  final QuickToolPicker? pick;
+
+  /// Saving into the Dovo library.
+  final QuickToolLibrarySave? saveToLibrary;
+
+  /// Save to Photos, Save to Files (or Downloads) and share.
+  final FileOutPort? fileOut;
+
+  /// Opens saved library photos from the result sheet.
+  final QuickToolOpener? openSaved;
+
+  /// The library's thumbnails (a neutral tile without).
+  final QuickToolThumbnail? thumbnail;
+}
+
+/// The photo tools' port; the app shell overrides it.
+final quickToolsPortProvider = Provider<QuickToolsPort>((ref) => const QuickToolsPort(), name: 'quickToolsPortProvider');
+
+/// Saves [items] through [imports] (moving each file in, a name clash keeping both); each item's
+/// entry, or null where its import failed. The app shell's [QuickToolsPort.saveToLibrary].
+Future<List<FileEntry?>> importQuickToolOutputs(ImportService imports, List<QuickLibraryItem> items) async {
+  final ids = [
+    for (final item in items)
+      imports.enqueue(
+        ImportSource.file(item.path, displayName: item.name, mime: item.mime, stagedCopy: true),
+        target: item.folder,
+        duplicates: DuplicatePolicy.keepBoth,
+      ),
+  ];
+  return [
+    for (final id in ids)
+      await imports.result(id).then<FileEntry?>(
+            (item) => item.state == ImportItemState.done ? item.entry : null,
+            onError: (Object _) => null,
+          ),
+  ];
+}
