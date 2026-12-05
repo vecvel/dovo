@@ -13,9 +13,11 @@ import 'dart:math' as math;
 
 import 'package:dovo_render/image.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/widgets.dart';
 
 import '../kit/quick_tool.dart';
+import '../kit/quick_tool_framing.dart';
 import '../kit/quick_tool_input.dart';
 import '../kit/quick_tool_output.dart';
 import '../kit/quick_tool_preview.dart';
@@ -158,6 +160,7 @@ final class DeviceFrameSettings {
     this.colour = const Color(0xFFF2F2F4),
     this.tone = DeviceTone.dark,
     this.shadow = true,
+    this.framings = const {},
   });
 
   /// The device.
@@ -181,6 +184,12 @@ final class DeviceFrameSettings {
   /// Whether the device casts a shadow.
   final bool shadow;
 
+  /// The part of each photo its screen shows, where moved from the middle.
+  final Map<QuickToolInput, QuickFraming> framings;
+
+  /// The part of [photo] its screen shows.
+  QuickFraming framingOf(QuickToolInput photo) => framings[photo] ?? QuickFraming.centred;
+
   /// A copy with the fields given; [aspect] is set with [setAspect] (null is a value).
   DeviceFrameSettings copyWith({
     DeviceKind? device,
@@ -191,6 +200,7 @@ final class DeviceFrameSettings {
     Color? colour,
     DeviceTone? tone,
     bool? shadow,
+    Map<QuickToolInput, QuickFraming>? framings,
   }) =>
       DeviceFrameSettings(
         device: device ?? this.device,
@@ -200,6 +210,7 @@ final class DeviceFrameSettings {
         colour: colour ?? this.colour,
         tone: tone ?? this.tone,
         shadow: shadow ?? this.shadow,
+        framings: framings ?? this.framings,
       );
 
   @override
@@ -211,10 +222,12 @@ final class DeviceFrameSettings {
       other.gradient == gradient &&
       other.colour == colour &&
       other.tone == tone &&
-      other.shadow == shadow;
+      other.shadow == shadow &&
+      mapEquals(other.framings, framings);
 
   @override
-  int get hashCode => Object.hash(device, aspect, background, gradient, colour, tone, shadow);
+  int get hashCode => Object.hash(
+      device, aspect, background, gradient, colour, tone, shadow, Object.hashAllUnordered(framings.entries.map((e) => Object.hash(e.key, e.value))));
 }
 
 /// Keys of Device frame's own parts (tests).
@@ -241,6 +254,9 @@ abstract final class DeviceFrameKeys {
 
   /// The shadow switch.
   static const shadow = ValueKey('device-frame-shadow');
+
+  /// The screen on the preview, where the photo is moved.
+  static const screen = ValueKey('device-frame-screen');
 }
 
 /// The device for a photo of [w] × [h] under [kind]: Auto puts tall and very wide photos in a
@@ -395,9 +411,7 @@ _Drawing _phone(double sw, double sh, _Tone tone) {
   final bt = 0.012 * short, out = 0.008 * short;
   final buttons = [
     for (final (right, at, len) in [(true, 0.22, 0.1), (false, 0.18, 0.06), (false, 0.27, 0.1)])
-      upright
-          ? _Box(right ? bw - bt + out : -out, at * long, bt, len * long, bt / 2)
-          : _Box(at * long, right ? -out : bh - bt + out, len * long, bt, bt / 2),
+      upright ? _Box(right ? bw - bt + out : -out, at * long, bt, len * long, bt / 2) : _Box(at * long, right ? -out : bh - bt + out, len * long, bt, bt / 2),
   ];
   final d = _Drawing(
     screenAt: (inset, inset),
@@ -463,17 +477,24 @@ _Drawing _window(double sw, double sh, _Tone tone, {required bool browser}) {
     d.over
       ..add(_fill(tone.mark, [_Box(x1 - g / 2, mid - line / 2, g, line)]))
       ..add((parts: [_Box(x2 - g / 2, mid - g / 2, g, g)], colour: tone.mark, stroke: line))
-      ..add((parts: [_Line(x3 - g / 2, mid - g / 2, x3 + g / 2, mid + g / 2), _Line(x3 + g / 2, mid - g / 2, x3 - g / 2, mid + g / 2)], colour: tone.mark, stroke: line));
+      ..add((
+        parts: [_Line(x3 - g / 2, mid - g / 2, x3 + g / 2, mid + g / 2), _Line(x3 + g / 2, mid - g / 2, x3 - g / 2, mid + g / 2)],
+        colour: tone.mark,
+        stroke: line
+      ));
   }
   return d;
 }
 
-/// The chain putting a photo described by [info] in a device under [s], saved as [output] says.
-ImageChain deviceFrameChain(ImageFileInfo info, DeviceFrameSettings s, QuickOutputSettings output) {
-  final (w, h) = (info.displayWidth, info.displayHeight);
+/// Where a photo goes in its device: the drawing (moved by [ox], [oy]), the picture's size, the
+/// screen's top left and size in whole pixels, and the screen's shape.
+typedef _Layout = ({_Drawing d, double ox, double oy, int width, int height, int sx, int sy, int sw, int sh, double ratio});
+
+/// The layout for a [w] × [h] photo under [s].
+_Layout _layout(int w, int h, DeviceFrameSettings s) {
   final kind = deviceKindFor(w, h, s.device);
   final ratio = deviceScreenRatio(w, h, kind, s.aspect);
-  // The part of the photo the screen shows: all of it, or the screen's shape from its middle.
+  // The largest part of the photo of the screen's shape: all of it when the shapes agree.
   final (cw, ch) = w / h > ratio ? ((h * ratio).round().clamp(1, w), h) : (w, (w / ratio).round().clamp(1, h));
   final tone = s.tone == DeviceTone.dark ? _Tone.dark : _Tone.light;
   _Drawing draw(double sw, double sh) => switch (kind) {
@@ -494,6 +515,29 @@ ImageChain deviceFrameChain(ImageFileInfo info, DeviceFrameSettings s, QuickOutp
   // The device moved so its bounds sit inside the margin; the screen on whole pixels.
   final ox = (m - d.bounds.x).roundToDouble(), oy = (m - d.bounds.y).roundToDouble();
   final sx = (ox + d.screenAt.$1).round(), sy = (oy + d.screenAt.$2).round();
+  return (d: d, ox: ox, oy: oy, width: width, height: height, sx: sx, sy: sy, sw: sw, sh: sh, ratio: ratio);
+}
+
+/// Where the screen is on the picture made from a [w] × [h] photo under [s] (fractions of the
+/// picture), the picture's width over height, and the screen's width over height.
+({Rect screen, double aspect, double ratio}) deviceFrameScreen(int w, int h, DeviceFrameSettings s) {
+  final l = _layout(w, h, s);
+  return (
+    screen: Rect.fromLTWH(l.sx / l.width, l.sy / l.height, l.sw / l.width, l.sh / l.height),
+    aspect: l.width / l.height,
+    ratio: l.ratio,
+  );
+}
+
+/// The chain putting a photo described by [info] in a device under [s], the part [framing] says
+/// on its screen, saved as [output] says.
+ImageChain deviceFrameChain(ImageFileInfo info, DeviceFrameSettings s, QuickOutputSettings output, {QuickFraming framing = QuickFraming.centred}) {
+  final (w, h) = (info.displayWidth, info.displayHeight);
+  final (:d, :ox, :oy, :width, :height, :sx, :sy, :sw, :sh, :ratio) = _layout(w, h, s);
+  // The part of the photo on the screen, in whole pixels.
+  final part = framing.windowOf(w, h, ratio);
+  final px = part.left.round().clamp(0, w - 1), py = part.top.round().clamp(0, h - 1);
+  final pw = part.width.round().clamp(1, w - px), ph = part.height.round().clamp(1, h - py);
   final big = math.max(d.bounds.w, d.bounds.h);
   ImageShape shape(_Shape s) => ImageShape(_path(s.parts, ox, oy), s.colour, strokeWidth: s.stroke);
   const under = ImagePaint(operator: ImageOperator.destinationOver);
@@ -503,8 +547,8 @@ ImageChain deviceFrameChain(ImageFileInfo info, DeviceFrameSettings s, QuickOutp
     ImageLayer(0, x: sx, y: sy, ops: [
       const ImageOrient.upright(),
       const ImageConvert(ImageColourSpace.srgb),
-      if (cw != w || ch != h) ImageCrop((w - cw) ~/ 2, (h - ch) ~/ 2, cw, ch),
-      if (sw != cw || sh != ch) ImageResize(sw, sh),
+      if (pw != w || ph != h) ImageCrop(px, py, pw, ph),
+      if (sw != pw || sh != ph) ImageResize(sw, sh),
     ]),
     // The screen's corners: what surrounds the screen, drawn over the photo's square corners.
     if (d.screenRadius > 0)
@@ -601,7 +645,9 @@ final class DeviceFrameSpec extends QuickToolSpec<DeviceFrameSettings> {
           DovoExportOptionRow(
             key: DeviceFrameKeys.aspect,
             label: 'Screen',
-            caption: settings.aspect == null ? 'Shaped like the photo, as far as the device goes.' : 'The photo fills the screen from its middle.',
+            caption: settings.aspect == null
+                ? 'Shaped like the photo, as far as the device goes. Pinch the screen above to zoom in on the photo.'
+                : 'Drag the photo on the screen above to move it, pinch to zoom, double-tap to centre.',
             child: DovoExportChoices(choices: [
               DovoExportChoice(
                 key: DeviceFrameKeys.ownAspect,
@@ -673,7 +719,34 @@ final class DeviceFrameSpec extends QuickToolSpec<DeviceFrameSettings> {
   @override
   QuickPreviewRequest? preview(QuickToolContext context, DeviceFrameSettings settings, QuickOutputSettings output) {
     if (context.info == null) return null;
-    return QuickPreviewRequest.onCopies(inputs: [context.photo], build: (infos) => deviceFrameChain(infos.single, settings, output));
+    return QuickPreviewRequest.onCopies(
+      inputs: [context.photo],
+      build: (infos) => deviceFrameChain(infos.single, settings, output, framing: settings.framingOf(context.photo)),
+    );
+  }
+
+  @override
+  Widget? previewView(
+      BuildContext context, QuickToolContext tool, DeviceFrameSettings settings, ValueChanged<DeviceFrameSettings> update, QuickPreviewView card) {
+    final info = tool.info;
+    if (info == null) return null;
+    final (w, h) = (info.displayWidth, info.displayHeight);
+    final (:screen, :aspect, :ratio) = deviceFrameScreen(w, h, settings);
+    final photo = tool.photo;
+    return card.withOverlay(QuickFramingStage(
+      aspect: aspect,
+      label: 'Device preview. Drag the photo on the screen to move it, pinch to zoom, double-tap to centre.',
+      slots: [
+        QuickFrameSlot<QuickFraming>(
+          key: DeviceFrameKeys.screen,
+          rect: screen,
+          value: settings.framingOf(photo),
+          move: (f, g) => f.moved(w, h, ratio, dx: g.dx, dy: g.dy, zoomBy: g.zoomBy, focal: g.focal),
+          centred: QuickFraming.centred,
+          onChanged: (f) => update(settings.copyWith(framings: {...settings.framings, photo: f})),
+        ),
+      ],
+    ));
   }
 
   @override
@@ -682,7 +755,7 @@ final class DeviceFrameSpec extends QuickToolSpec<DeviceFrameSettings> {
           QuickToolJob.single(
             i,
             name: deviceFrameOutputName(context.photos[i].name),
-            chain: (info) => deviceFrameChain(info, settings, output),
+            chain: (info) => deviceFrameChain(info, settings, output, framing: settings.framingOf(context.photos[i])),
           ),
       ];
 }

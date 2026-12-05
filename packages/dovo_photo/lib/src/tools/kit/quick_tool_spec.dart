@@ -12,6 +12,7 @@ import 'quick_tool_output.dart';
 import 'quick_tool_preview.dart';
 import 'quick_tool_run.dart';
 import 'quick_tool_save.dart';
+import 'quick_tool_framing.dart' show QuickFramingStage;
 import 'quick_tool_widgets.dart' show QuickPreviewView;
 
 /// What a tool knows while its screen is open.
@@ -110,8 +111,9 @@ abstract class QuickToolSpec<S> {
 
   /// The preview card; null shows the shared [card]. A tool whose preview people work on builds
   /// its own from the card's preview, busy flag, error and height (drag a divider, tap a colour),
-  /// or puts a layer over it with [QuickPreviewView.withOverlay] (a photo moved and zoomed in a
-  /// frame; the picture shows centred in the band, edge to edge).
+  /// or puts a layer over it with [QuickPreviewView.withOverlay] (a photo moved in its slot with
+  /// [QuickFramingStage]; the picture shows centred in the band, edge to edge, and the layer zooms
+  /// with it when the band is pinched).
   Widget? previewView(BuildContext context, QuickToolContext tool, S settings, ValueChanged<S> update, QuickPreviewView card) => null;
 
   /// Where the screen saves until the person picks a place, when the device offers it (null: the
