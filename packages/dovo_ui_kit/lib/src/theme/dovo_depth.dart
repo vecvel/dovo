@@ -252,3 +252,59 @@ abstract final class DovoDepth {
   static Widget clip({required BorderRadius borderRadius, required Widget child}) =>
       ClipRSuperellipse(borderRadius: borderRadius, child: child);
 }
+
+/// [edge] (a hairline border) painted on the top and sides only, for a surface whose bottom
+/// always meets the screen edge or the keyboard (a sheet, a docked panel): a line there would
+/// show across the keyboard. The bottom [lineWidth] of [edge] is left unpainted.
+class DovoOpenBottomDecoration extends Decoration {
+  const DovoOpenBottomDecoration(this.edge, {this.lineWidth = DovoBorders.width});
+
+  /// The border, drawn on all sides.
+  final Decoration edge;
+
+  /// How much of [edge]'s bottom is left unpainted: its line.
+  final double lineWidth;
+
+  @override
+  EdgeInsetsGeometry get padding => edge.padding;
+
+  @override
+  bool hitTest(Size size, Offset position, {TextDirection? textDirection}) =>
+      edge.hitTest(size, position, textDirection: textDirection);
+
+  @override
+  BoxPainter createBoxPainter([VoidCallback? onChanged]) =>
+      _OpenBottomPainter(onChanged == null ? edge.createBoxPainter() : edge.createBoxPainter(onChanged), lineWidth);
+
+  @override
+  bool operator ==(Object other) =>
+      other is DovoOpenBottomDecoration && other.edge == edge && other.lineWidth == lineWidth;
+
+  @override
+  int get hashCode => Object.hash(edge, lineWidth);
+}
+
+class _OpenBottomPainter extends BoxPainter {
+  _OpenBottomPainter(this._edge, this._lineWidth);
+
+  final BoxPainter _edge;
+  final double _lineWidth;
+
+  @override
+  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
+    final size = configuration.size;
+    if (size == null) return _edge.paint(canvas, offset, configuration);
+    canvas
+      ..save()
+      ..clipRect(Rect.fromLTRB(offset.dx - _lineWidth, offset.dy - _lineWidth, offset.dx + size.width + _lineWidth,
+          offset.dy + size.height - _lineWidth));
+    _edge.paint(canvas, offset, configuration);
+    canvas.restore();
+  }
+
+  @override
+  void dispose() {
+    _edge.dispose();
+    super.dispose();
+  }
+}

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../foundation/dovo_internal.dart';
+import '../theme/dovo_depth.dart';
 import '../theme/dovo_theme.dart';
 import '../theme/dovo_tokens.dart';
 import 'dovo_keyboard_skirt.dart';
@@ -294,9 +295,12 @@ class _DovoDockedPanelState extends State<DovoDockedPanel> {
     // The keyboard's rounded corners show this surface, not what lies under it.
     final panel = DovoKeyboardSkirt(
       color: DovoColors.surface,
+      // The hairline runs over the top and down the sides only: the bottom meets the screen edge
+      // or the keyboard.
       child: DecoratedBox(
+      key: const ValueKey('dovo-docked-panel-edge'),
       position: DecorationPosition.foreground,
-      decoration: const BoxDecoration(borderRadius: DovoRadius.sheetTop, border: DovoBorders.all),
+      decoration: const DovoOpenBottomDecoration(BoxDecoration(borderRadius: DovoRadius.sheetTop, border: DovoBorders.all)),
       child: DecoratedBox(
         decoration: const BoxDecoration(
           color: DovoColors.surface,
