@@ -18,7 +18,7 @@
 
 [At a glance](#-at-a-glance) · [Release](#-release-100) · [Roadmap](#%EF%B8%8F-roadmap) · [Engine](#-the-media-engine) · [Features](#-features) · [Platforms](#-platforms) · [Privacy](#-privacy) · [Build](#-getting-started)
 
-<img src="assets/branding/store/feature_graphic.svg?v=2" alt="Dovo: view and play, edit and create, private by default" width="100%">
+<img src="assets/branding/store/feature_graphic.svg?v=3" alt="Dovo: one place for media and docs" width="100%">
 
 </div>
 
