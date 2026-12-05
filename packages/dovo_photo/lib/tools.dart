@@ -27,3 +27,4 @@ export 'src/tools/kit/quick_tool_screen.dart';
 export 'src/tools/kit/quick_tool_spec.dart';
 export 'src/tools/kit/quick_tool_widgets.dart';
 export 'src/tools/photo_rotation.dart';
+export 'src/tools/split/split_tiles.dart';

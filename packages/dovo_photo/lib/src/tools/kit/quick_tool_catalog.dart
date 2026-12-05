@@ -12,6 +12,7 @@ import '../../photo_flags.dart';
 import '../combine/combine_photos.dart';
 import '../contact_sheet/contact_sheet.dart';
 import '../convert/convert_photo.dart';
+import '../split/split_tiles.dart';
 import 'quick_tool.dart';
 
 /// The definition of [id], or null while it isn't built.
@@ -36,7 +37,7 @@ QuickToolDefinition? quickToolOf(QuickToolId id) => switch (id) {
 
       QuickToolId.contactSheet => contactSheetTool,
 
-      QuickToolId.splitTiles => null,
+      QuickToolId.splitTiles => splitTilesTool,
 
       QuickToolId.wallpaper => null,
 
