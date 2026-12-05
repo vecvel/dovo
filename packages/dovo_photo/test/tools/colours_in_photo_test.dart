@@ -7,6 +7,7 @@ import 'package:dovo_photo/tools.dart';
 import 'package:dovo_render/image.dart';
 import 'package:dovo_render/testing.dart';
 import 'package:dovo_test_support/dovo_test_support.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -97,6 +98,7 @@ void main() {
       h.fake.failNext['encode'] = const ImageEngineException(ImageErrorCode.fault, 'fault');
       await h.pump(tester, coloursInPhotoTool, [h.photo('beach.jpg')]);
       await h.reveal(tester, find.text('The colours couldn’t be found in this photo.'));
+      expect(tester.widget<DovoButton>(find.byKey(QuickToolKeys.run)).onPressed, isNull, reason: 'nothing to save');
       await h.run(tester);
       expect(h.librarySaves, isEmpty);
       expect(h.fake.openSources, lessThanOrEqualTo(1));

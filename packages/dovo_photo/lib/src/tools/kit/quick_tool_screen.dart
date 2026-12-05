@@ -488,13 +488,14 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
   Widget _bottomBar(BuildContext context, QuickSaveTarget? target) {
     final insets = DovoSpacing.pageInsets(MediaQuery.sizeOf(context).width);
     final bottom = MediaQuery.paddingOf(context).bottom;
-    final ready = (_info != null || _infoFailed) && _allRead;
+    // Nothing to run (a tool still working out what it makes) leaves the button off.
+    final ready = (_info != null || _infoFailed) && _allRead && _photos.isNotEmpty && widget.spec.jobs(_context, _settings, _output).isNotEmpty;
     final Widget child = switch (_phase) {
       _Phase.editing => DovoButton.primary(
           key: QuickToolKeys.run,
           label: widget.spec.actionLabel(_photos.length),
           expand: true,
-          onPressed: ready && target != null && _photos.isNotEmpty ? () => unawaited(_start()) : null,
+          onPressed: ready && target != null ? () => unawaited(_start()) : null,
         ),
       _Phase.running => QuickRunProgress(
           label: _cancelling
