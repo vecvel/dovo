@@ -123,6 +123,12 @@ void main() {
       r.add(const Color(0xFF000004));
       expect(r.value, [const Color(0xFF000004), const Color(0xFF000003), const Color(0xFF000001)]);
     });
+
+    test('colours kept from an earlier run go after those picked since, once each, within the limit', () {
+      final r = DovoRecentColors(limit: 3)..add(const Color(0xFF000002));
+      r.restore(const [Color(0xFF000001), Color(0xFF000002), Color(0xFF000001), Color(0xFF000003), Color(0xFF000004)]);
+      expect(r.value, [const Color(0xFF000002), const Color(0xFF000001), const Color(0xFF000003)]);
+    });
   });
 
   group('DovoColorPicker swatch rows', () {
