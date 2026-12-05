@@ -775,7 +775,7 @@ enum ImageTiffCompression {
   /// LZW.
   lzw,
 
-  /// Deflate (zlib).
+  /// Deflate.
   deflate,
 }
 
