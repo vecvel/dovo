@@ -48,6 +48,9 @@ abstract final class QuickToolKeys {
   /// A format chip.
   static ValueKey<String> formatChip(QuickOutputFormat f) => ValueKey('quick-tool-format-${f.name}');
 
+  /// The "Original" chip: each photo keeps its own format.
+  static const keepFormat = ValueKey('quick-tool-format-original');
+
   /// A details chip.
   static ValueKey<String> detailsChip(QuickDetails d) => ValueKey('quick-tool-details-${d.name}');
 
@@ -544,7 +547,11 @@ class QuickOutputPanelView extends StatelessWidget {
     required this.onChanged,
     this.hasLocation = false,
     this.estimate,
+    this.current,
   });
+
+  /// The format the photo on screen saves in (its own with "Original"), or null when not known.
+  final QuickOutputFormat? current;
 
   /// Which parts show.
   final QuickOutputPanel panel;
@@ -568,6 +575,7 @@ class QuickOutputPanelView extends StatelessWidget {
   Widget build(BuildContext context) {
     final change = onChanged;
     final estimate = this.estimate;
+    final keep = panel.keep && settings.keepFormat;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -576,20 +584,27 @@ class QuickOutputPanelView extends StatelessWidget {
           DovoExportOptionRow(
             key: QuickToolKeys.format,
             label: 'Format',
-            caption: _formatCaption(settings.format),
+            caption: keep ? 'Each photo keeps its own format.' : _formatCaption(settings.format),
             child: DovoExportChoices(
               choices: [
+                if (panel.keep)
+                  DovoExportChoice(
+                    key: QuickToolKeys.keepFormat,
+                    label: 'Original',
+                    selected: keep,
+                    onTap: change == null ? () {} : () => change(settings.copyWith(keepFormat: true)),
+                  ),
                 for (final f in formats)
                   DovoExportChoice(
                     key: QuickToolKeys.formatChip(f),
                     label: f.label,
-                    selected: f == settings.format,
-                    onTap: change == null ? () {} : () => change(settings.copyWith(format: f)),
+                    selected: !keep && f == settings.format,
+                    onTap: change == null ? () {} : () => change(settings.copyWith(format: f, keepFormat: false)),
                   ),
               ],
             ),
           ),
-        if (panel.quality && settings.format.lossy)
+        if (panel.quality && (current ?? settings.format).lossy)
           QuickSliderRow(
             key: QuickToolKeys.quality,
             label: 'Quality',
