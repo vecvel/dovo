@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../image_engine.dart';
 import '../../photo_flags.dart';
 import '../convert/convert_photo.dart';
+import '../make_gif/make_gif.dart';
 import '../remove_background/remove_background.dart';
 import 'quick_tool.dart';
 
@@ -45,7 +46,7 @@ QuickToolDefinition? quickToolOf(QuickToolId id) => switch (id) {
 
       QuickToolId.colours => null,
 
-      QuickToolId.makeGif => null,
+      QuickToolId.makeGif => makeGifTool,
 
       QuickToolId.gifToPhotos => null,
 
