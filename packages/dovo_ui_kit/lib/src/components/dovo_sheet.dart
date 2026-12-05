@@ -379,9 +379,12 @@ class _DovoSheetState extends State<_DovoSheet> with SingleTickerProviderStateMi
               shadows: DovoShadows.card,
             ),
             position: DecorationPosition.background,
+            // The hairline runs over the top and down the sides only: the sheet's bottom always
+            // meets the screen edge or the keyboard, where a line would show across it.
             child: DecoratedBox(
+              key: const ValueKey('dovo-sheet-edge'),
               position: DecorationPosition.foreground,
-              decoration: ShapeDecoration(shape: DovoDepth.border(borderRadius: DovoRadius.sheetTop)),
+              decoration: DovoOpenBottomDecoration(ShapeDecoration(shape: DovoDepth.border(borderRadius: DovoRadius.sheetTop))),
               child: ClipRSuperellipse(
                 borderRadius: DovoRadius.sheetTop,
                 child: MediaQuery(

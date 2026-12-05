@@ -66,7 +66,6 @@ import 'package:flutter_riverpod/misc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'documents_wiring.dart';
-import 'pdf_tools_wiring.dart' show photoMakePdfHandler;
 
 /// The selection bar's file group with "Merge into PDF" (S4; one instance, so the provider's list
 /// compares equal across rebuilds).
@@ -327,8 +326,6 @@ Future<FilesHomeRuntime> filesHomeOverrides({
       final port = ref.watch(fileOutPortProvider);
       return PhotoViewerHooks(
         share: port != null && port.capabilities.canShare ? (context, entry) => sharePhoto(context, port, entry) : null,
-        // Make PDF: the PDF tools' merge with one photo (pdf_tools_wiring.dart).
-        makePdf: photoMakePdfHandler(ref),
       );
     }),
     // S3: viewers, linked documents, the Share Extension inbox (iOS). Test runs (no lifecycle)

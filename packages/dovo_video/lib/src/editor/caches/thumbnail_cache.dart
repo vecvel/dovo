@@ -7,9 +7,12 @@
 //   (48 MB on `lowMemoryDevice`, 96 MB otherwise; 25% after memory pressure).
 // * Keys: `(media fingerprint, interval, height bucket, tile index, proxy)`. The height is the
 //   clip's pixel height bucketed to 48/64/96; the interval comes from the zoom through the ladder
-//   0.5, 1, 2, 5, 10, 30, 60 s so one cell is about one clip-height wide. A cell shows the frame
-//   nearest to the time at its centre, mapped through the clip's speed and reverse
-//   (`ClipTimeMap`), so thumbnails follow ramps and reversed clips.
+//   0.5, 1, 2, 5, 10, 30, 60 s: the longest one that is not longer than the source time a cell
+//   (about one clip-height wide) spans, so every cell has a frame of its own within half a cell
+//   of its centre. A cell shows the frame nearest to the time at its centre, mapped through the
+//   clip's speed and reverse (`ClipTimeMap`), so thumbnails follow ramps and reversed clips. (A
+//   sparser grid let the first cell round down to the clip's very first frame, the black
+//   fade-in of most films, so the clip looked as if it started a cell late.)
 // * Priorities: visible tiles > overscan prefetch. At most [maxInFlight] engine requests run; a
 //   waiting visible request pre-empts a running prefetch one. Every paint pass (`beginPaint` ..
 //   `endPaint`) marks the tiles it touched; requests it did not touch are cancelled through
@@ -241,19 +244,16 @@ class ThumbnailCache with TimelineThumbnailHook {
     return heightBuckets.last;
   }
 
-  /// The ladder interval (ms) nearest, on a log scale, to the source time one cell of
-  /// [cellWidthPx] spans: `cellWidthPx · avgSpeed / pxPerSecond` seconds.
+  /// The longest ladder interval (ms) that is not longer than the source time one cell of
+  /// [cellWidthPx] spans (`cellWidthPx · avgSpeed / pxPerSecond` seconds); the shortest when even
+  /// that is longer. Every cell then shows a frame from its own span.
   static int intervalFor({required double cellWidthPx, required double pxPerSecond, double avgSpeed = 1}) {
     if (!(pxPerSecond > 0) || !(cellWidthPx > 0)) return intervalLadderMs.first;
-    final needed = cellWidthPx * (avgSpeed > 0 ? avgSpeed : 1) / pxPerSecond * 1000;
+    final span = cellWidthPx * (avgSpeed > 0 ? avgSpeed : 1) / pxPerSecond * 1000;
     var best = intervalLadderMs.first;
-    var bestDistance = double.infinity;
     for (final ms in intervalLadderMs) {
-      final d = (math.log(ms) - math.log(needed)).abs();
-      if (d < bestDistance) {
-        bestDistance = d;
-        best = ms;
-      }
+      // A hair of tolerance so a span of exactly one interval (in floating point) keeps it.
+      if (ms <= span * 1.0001) best = ms;
     }
     return best;
   }
