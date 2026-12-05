@@ -279,6 +279,10 @@ final class ResizePhotoSpec extends QuickToolSpec<ResizeSettings> {
   @override
   QuickOutputPanel? get outputPanel => const QuickOutputPanel(keep: true);
 
+  /// Every photo's size is needed to leave out the ones already that size.
+  @override
+  bool get readsAllPhotos => true;
+
   @override
   String actionLabel(int photos) => photos == 1 ? 'Resize photo' : 'Resize ${quickPhotoCount(photos)}';
 
@@ -444,23 +448,45 @@ final class ResizePhotoSpec extends QuickToolSpec<ResizeSettings> {
     );
   }
 
+  /// A photo already that size is left out when saving would only copy it; with none left the
+  /// run button is off.
   @override
   List<QuickToolJob> jobs(QuickToolContext context, ResizeSettings settings, QuickOutputSettings output) => [
         for (var i = 0; i < context.photos.length; i++)
-          QuickToolJob.single(
-            i,
-            name: resizeOutputName(context.photos[i].name),
-            chain: (info) {
-              final (w, h) = (info.displayWidth, info.displayHeight);
-              return output.chainFor(info, ops: resizePlanFor(w, h, settings).ops(w, h));
-            },
-          ),
+          if (!_stays(context.infoOf(i), settings, output))
+            QuickToolJob.single(
+              i,
+              name: resizeOutputName(context.photos[i].name),
+              chain: (info) {
+                final (w, h) = (info.displayWidth, info.displayHeight);
+                return output.chainFor(info, ops: resizePlanFor(w, h, settings).ops(w, h));
+              },
+            ),
       ];
+
+  /// A line of the result sheet for the photos left out because they were already that size.
+  @override
+  Future<QuickRunNote?> afterRun(BuildContext context, QuickToolContext tool, ResizeSettings settings, QuickToolRunResult result) async {
+    final left = tool.photos.length - result.outputs.length - result.failures.length;
+    if (result.cancelled || left <= 0) return null;
+    return QuickRunNote(left == 1 ? '1 photo was already that size and is left as it is.' : '$left photos were already that size and are left as they are.');
+  }
 }
 
-/// "4032 × 3024 → 1920 × 1440", or "Stays 800 × 600" when nothing changes.
+/// Whether the photo described by [info] already is the size [settings] make and saving it with
+/// [output] would only copy it (unknown: no).
+bool _stays(ImageFileInfo? info, ResizeSettings settings, QuickOutputSettings output) {
+  if (info == null) return false;
+  final (w, h) = (info.displayWidth, info.displayHeight);
+  return _unchanged(w, h, resizePlanFor(w, h, settings)) && output.keepsAsIs(info);
+}
+
+bool _unchanged(int w, int h, ResizePlan plan) => plan.width == w && plan.height == h && plan.crop == null;
+
+/// "4032 × 3024 → 1920 × 1440", or when nothing changes "Stays 800 × 600" and that it is saved
+/// only for another format or fewer details.
 String resizeResultLine(int w, int h, ResizePlan plan) =>
-    plan.width == w && plan.height == h && plan.crop == null ? 'Stays $w × $h' : '$w × $h → ${plan.width} × ${plan.height}';
+    _unchanged(w, h, plan) ? 'Stays $w × $h: saved only for another format or fewer details' : '$w × $h → ${plan.width} × ${plan.height}';
 
 /// The new file's name without its extension ("beach resized").
 String resizeOutputName(String source) {
