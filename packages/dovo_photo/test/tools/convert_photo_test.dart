@@ -211,7 +211,7 @@ void main() {
     test('lists the built tools only with DOVO_PHOTO_TOOLS and the image engine', () {
       expect(container(flag: false, engine: FakeImageEngine()).read(quickToolsProvider), isEmpty);
       expect(container(flag: true).read(quickToolsProvider), isEmpty);
-      expect(container(flag: true, engine: FakeImageEngine()).read(quickToolsProvider), [convertPhotoTool]);
+      expect(container(flag: true, engine: FakeImageEngine()).read(quickToolsProvider), contains(convertPhotoTool));
     });
 
     test('every id has its place: one group per photo tool, PDF to photos under Document', () {

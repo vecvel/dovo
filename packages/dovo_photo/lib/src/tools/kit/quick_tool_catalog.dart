@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../image_engine.dart';
 import '../../photo_flags.dart';
+import '../compress/compress_photo.dart';
 import '../convert/convert_photo.dart';
 import 'quick_tool.dart';
 
@@ -18,7 +19,7 @@ QuickToolDefinition? quickToolOf(QuickToolId id) => switch (id) {
 
       QuickToolId.convert => convertPhotoTool,
 
-      QuickToolId.compress => null,
+      QuickToolId.compress => compressPhotoTool,
 
       QuickToolId.resize => null,
 
