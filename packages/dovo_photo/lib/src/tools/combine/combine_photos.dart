@@ -94,6 +94,9 @@ enum CombineBackground {
   /// Mid grey.
   grey('Grey', ImageColour(0.5, 0.5, 0.5)),
 
+  /// A colour of the user's ([CombineSettings.backgroundColour]).
+  custom('Colour', ImageColour.white),
+
   /// Nothing (white in a JPEG).
   clear('Clear', ImageColour.transparent);
 
@@ -144,6 +147,7 @@ final class CombineSettings {
     this.margin = 0,
     this.radius = 0,
     this.background = CombineBackground.white,
+    this.backgroundColour = const Color(0xFF1C1C1E),
     this.size = CombineSize.full,
     this.framings = const {},
   });
@@ -175,6 +179,14 @@ final class CombineSettings {
   /// The background.
   final CombineBackground background;
 
+  /// The colour behind, for [CombineBackground.colour].
+  final Color backgroundColour;
+
+  /// The colour behind, as the engine paints it.
+  ImageColour get backgroundImageColour => background == CombineBackground.custom
+      ? ImageColour(backgroundColour.r, backgroundColour.g, backgroundColour.b)
+      : background.colour;
+
   /// The size.
   final CombineSize size;
 
@@ -198,6 +210,7 @@ final class CombineSettings {
     double? margin,
     double? radius,
     CombineBackground? background,
+    Color? backgroundColour,
     CombineSize? size,
     Map<QuickToolInput, QuickFraming>? framings,
   }) =>
@@ -211,6 +224,7 @@ final class CombineSettings {
         margin: margin ?? this.margin,
         radius: radius ?? this.radius,
         background: background ?? this.background,
+        backgroundColour: backgroundColour ?? this.backgroundColour,
         size: size ?? this.size,
         framings: framings ?? this.framings,
       );
@@ -237,6 +251,9 @@ abstract final class CombineKeys {
 
   /// A background chip.
   static ValueKey<String> background(CombineBackground b) => ValueKey('combine-background-${b.name}');
+
+  /// The background colour row.
+  static const backgroundColour = ValueKey('combine-background-colour');
 
   /// A size chip.
   static ValueKey<String> size(CombineSize s) => ValueKey('combine-size-${s.name}');
@@ -317,7 +334,7 @@ CombineLayout? combineLayout(List<(int, ImageFileInfo, QuickCellFit)> photos, Co
   final layout = QuickLayout(
     width: width,
     height: height,
-    background: s.background.colour,
+    background: s.backgroundImageColour,
     radius: s.radius * shortest,
     placements: [
       for (var i = 0; i < n; i++)
@@ -488,6 +505,15 @@ final class CombinePhotosSpec extends QuickToolSpec<CombineSettings> {
             ],
           ),
         ),
+        if (s.background == CombineBackground.custom)
+          QuickSettingsGroup(children: [
+            QuickColorTile(
+              key: CombineKeys.backgroundColour,
+              label: 'Background colour',
+              color: s.backgroundColour,
+              onChanged: (c) => update(s.copyWith(backgroundColour: c)),
+            ),
+          ]),
         DovoExportOptionRow(
           label: 'Size',
           caption: size == null ? null : '${size.$1} × ${size.$2} pixels',
@@ -519,6 +545,7 @@ final class CombinePhotosSpec extends QuickToolSpec<CombineSettings> {
               value: settings.framingOf(tool.photos[p.input]),
               move: (f, g) => f.moved(p.info.displayWidth, p.info.displayHeight, p.cell.w / p.cell.h, dx: g.dx, dy: g.dy, zoomBy: g.zoomBy, focal: g.focal),
               centred: QuickFraming.centred,
+              lerp: QuickFraming.lerp,
               onChanged: (f) => update(settings.copyWith(framings: {...settings.framings, tool.photos[p.input]: f})),
             ),
       ],

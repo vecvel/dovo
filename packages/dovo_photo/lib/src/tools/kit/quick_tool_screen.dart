@@ -9,21 +9,32 @@
 // sources are closed before a run, so a preview never holds memory while a full-size job runs.
 // Cancel stops the job running and keeps nothing. Originals are never written; the files a run
 // makes live in a temporary folder that is removed once the result sheet closes.
+//
+// The screen is the tool's controls' [QuickToolLink]: while a finger moves something the settings
+// shown change with no engine call, the preview drawing the tool's chain itself over the photos'
+// copies (quick_tool_live.dart), and one render follows when the finger lifts. A colour row's
+// eyedropper scrolls the preview into view and picks on it: from the picture shown, or from the
+// photo itself for a tool that replaces what the photo shows ([QuickToolSpec.picksFromPhoto]).
 
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:dovo_platform/dovo_platform.dart' show DovoLibraryFrame;
 import 'package:dovo_render/image.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' show Scaffold;
 
 import '../../image_engine.dart';
+import '../colours/colours_in_photo.dart' show extractPalette;
 import 'quick_tool.dart';
 import 'quick_tool_input.dart';
+import 'quick_tool_link.dart';
+import 'quick_tool_live.dart';
 import 'quick_tool_output.dart';
 import 'quick_tool_port.dart';
 import 'quick_tool_preview.dart';
@@ -53,7 +64,7 @@ class QuickToolScreen<S> extends ConsumerStatefulWidget {
   ConsumerState<QuickToolScreen<S>> createState() => _QuickToolScreenState<S>();
 }
 
-class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
+class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> implements QuickToolLink {
   late List<QuickToolInput> _photos = List.of(widget.inputs);
   int _current = 0;
   ImageFileInfo? _info;
@@ -76,6 +87,22 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
   QuickPreview? _preview;
   bool _previewBusy = false;
   String? _previewError;
+
+  /// Gestures moving something now; whether the render after the last one is still coming; the
+  /// settings and output the preview was last asked for.
+  int _liveCount = 0;
+  bool _pendingCommit = false;
+  final ValueNotifier<bool> _live = ValueNotifier(false);
+  (S, QuickOutputSettings)? _requested;
+
+  /// The photos' screen-size copies, drawn by the live layer, and what each says about itself.
+  final Map<QuickToolInput, (ui.Image, ImageFileInfo)> _copies = {};
+
+  /// A colour pick running, and the photo's own colours (found for [_coloursOf]).
+  QuickPickView? _pick;
+  final ValueNotifier<List<DovoSwatchGroup>> _photoColours = ValueNotifier(const []);
+  QuickToolInput? _coloursOf;
+  final ScrollController _scroll = ScrollController();
 
   _Phase _phase = _Phase.editing;
   QuickToolRun? _run;
@@ -110,11 +137,18 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
           setState(() {
             _preview = p;
             _previewError = null;
+            _pendingCommit = false;
           });
         },
         onError: (code) {
-          if (mounted) setState(() => _previewError = quickToolFailureReason(code));
+          if (mounted) {
+            setState(() {
+              _previewError = quickToolFailureReason(code);
+              _pendingCommit = false;
+            });
+          }
         },
+        onCopy: _onCopy,
         onBusy: (busy) {
           if (mounted && busy != _previewBusy) setState(() => _previewBusy = busy);
         },
@@ -127,7 +161,130 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
   void dispose() {
     _run?.cancel();
     unawaited(_scheduler?.dispose());
+    _pick?.onDone(null);
+    for (final (image, _) in _copies.values) {
+      image.dispose();
+    }
+    // The scheduler's release closes its copies after this; they are gone already.
+    _copies.clear();
+    _live.dispose();
+    _photoColours.dispose();
+    _scroll.dispose();
     super.dispose();
+  }
+
+  /// Keeps each photo's copy as a picture the live layer draws.
+  void _onCopy(QuickToolInput input, ImagePixels? pixels, ImageFileInfo? info) {
+    if (pixels == null || info == null) {
+      _copies.remove(input)?.$1.dispose();
+      return;
+    }
+    unawaited(decodeQuickPixels(pixels).then((image) {
+      if (!mounted) {
+        image.dispose();
+        return;
+      }
+      _copies.remove(input)?.$1.dispose();
+      _copies[input] = (image, info);
+    }));
+  }
+
+  // ---- QuickToolLink ----------------------------------------------------------------------------
+
+  @override
+  ValueListenable<bool> get live => _live;
+
+  @override
+  void beginLive() {
+    if (_liveCount++ == 0) {
+      _live.value = true;
+      setState(() {});
+    }
+  }
+
+  @override
+  void endLive() {
+    if (_liveCount == 0 || --_liveCount > 0) return;
+    _live.value = false;
+    final (S, QuickOutputSettings)? asked = _requested;
+    final changed = asked == null || asked.$1 != _settings || asked.$2 != _output;
+    // The engine renders the settings now shown, once; the live layer fades into its picture.
+    setState(() => _pendingCommit = changed && _requestPreview());
+  }
+
+  @override
+  ValueListenable<List<DovoSwatchGroup>> get photoColours {
+    final info = _info;
+    final photo = _photos.isEmpty ? null : _photos[_current];
+    if (photo != null && info != null && _coloursOf != photo) {
+      _coloursOf = photo;
+      scheduleMicrotask(() => _findColours(photo, info));
+    }
+    return _photoColours;
+  }
+
+  Future<void> _findColours(QuickToolInput photo, ImageFileInfo info) async {
+    final engine = _engine;
+    if (engine == null) return;
+    try {
+      final palette = await extractPalette(engine, photo.path, info, quickPhotoColourCount);
+      if (!mounted || _coloursOf != photo) return;
+      _photoColours.value = [
+        DovoSwatchGroup(quickPhotoColoursLabel, [for (final c in palette) Color(0xFF000000 | c.rgb)]),
+      ];
+    } on Object {
+      // No colours of the photo to offer; the picker has its own.
+    }
+  }
+
+  @override
+  Future<Color?> pickColour() async {
+    final scheduler = _scheduler;
+    if (scheduler == null || _pick != null || _photos.isEmpty || _phase != _Phase.editing) return null;
+    ImagePixels? pixels;
+    if (widget.spec.picksFromPhoto) {
+      try {
+        pixels = await scheduler.photoPixels(_photos[_current]);
+      } on Object {
+        pixels = null;
+      }
+    } else {
+      pixels = _preview?.pixels;
+    }
+    if (pixels == null || !mounted) return null;
+    // The preview heads the page: in view for the pick.
+    if (_scroll.hasClients && _scroll.offset > 0) {
+      await _scroll.animateTo(0, duration: const Duration(milliseconds: 220), curve: Curves.easeOutCubic);
+    }
+    if (!mounted) return null;
+    final done = Completer<Color?>();
+    setState(() => _pick = (
+          pixels: pixels!,
+          onDone: (c) {
+            if (mounted) setState(() => _pick = null);
+            if (!done.isCompleted) done.complete(c);
+          },
+        ));
+    return done.future;
+  }
+
+  /// What the live layer draws now: the tool's preview chain over the copies, while a gesture
+  /// moves something or its render is coming; null when there is none to draw.
+  QuickLiveView? _liveView() {
+    if (_liveCount == 0 && !_pendingCommit) return null;
+    final request = widget.spec.preview(_context, _settings, _output);
+    final build = request?.build;
+    if (request == null || build == null) return null;
+    final images = <ui.Image>[];
+    final infos = <ImageFileInfo>[];
+    for (final input in request.inputs) {
+      final copy = _copies[input];
+      if (copy == null) return null;
+      images.add(copy.$1);
+      infos.add(copy.$2);
+    }
+    final scene = QuickLiveScene.of(build(infos), [for (final i in images) Size(i.width.toDouble(), i.height.toDouble())]);
+    return scene == null ? null : (scene: scene, images: images);
   }
 
   /// Opens the photo on screen, then previews it.
@@ -141,6 +298,10 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
       _preview = null;
       _previewError = null;
     });
+    if (_coloursOf != photo) {
+      _coloursOf = null;
+      _photoColours.value = const [];
+    }
     try {
       final info = await (widget.spec.inspect(photo) ?? scheduler.info(photo));
       if (!mounted || _photos.isEmpty || _photos[_current] != photo) return;
@@ -184,11 +345,15 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
     }
   }
 
-  void _requestPreview() {
+  /// Asks for the preview of the settings shown; false when none is asked for.
+  bool _requestPreview() {
     final scheduler = _scheduler;
-    if (scheduler == null || _info == null || _phase != _Phase.editing) return;
+    if (scheduler == null || _info == null || _phase != _Phase.editing) return false;
     final request = widget.spec.preview(_context, _settings, _output);
-    if (request != null) scheduler.request(request);
+    _requested = (_settings, _output);
+    if (request == null) return false;
+    scheduler.request(request);
+    return true;
   }
 
   void _setSettings(S settings) {
@@ -196,7 +361,8 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
       _settings = settings;
       _touched = true;
     });
-    _requestPreview();
+    // While a finger moves something the live layer draws it; the engine renders when it lifts.
+    if (_liveCount == 0) _requestPreview();
   }
 
   void _setOutput(QuickOutputSettings output) {
@@ -367,7 +533,7 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
             subtitle: tool.description,
             onBack: editing ? () => Navigator.of(context).maybePop() : null,
           ),
-          body: _engine == null ? _unavailable(context) : _body(context, port, editing),
+          body: _engine == null ? _unavailable(context) : QuickToolScope(link: this, child: _body(context, port, editing)),
         ),
       ),
     );
@@ -395,7 +561,14 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
     final ctx = _context;
     final options = spec.options(context, ctx, _settings, _setSettings);
     final previewHeight = (MediaQuery.sizeOf(context).height * 0.38).clamp(200.0, 440.0);
-    final card = QuickPreviewView(preview: _preview, busy: _previewBusy, error: _previewError, height: previewHeight);
+    final card = QuickPreviewView(
+      preview: _preview,
+      busy: _previewBusy,
+      error: _previewError,
+      height: previewHeight,
+      live: _liveView(),
+      pick: _pick,
+    );
     final preview = spec.previewView(context, ctx, _settings, _setSettings, card) ?? card;
     final media = MediaQuery.of(context);
     return Column(
@@ -411,6 +584,7 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
                 child: DovoStripBleed(
                   padding: insets.left,
                   child: DovoFrameScrollView(
+                    controller: _scroll,
                     padding: const EdgeInsets.only(bottom: DovoSpacing.lg),
                     children: [
                       // Edge to edge right under the title bar; the settings keep the page insets.

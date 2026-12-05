@@ -1,8 +1,10 @@
 // Device frame (ENGINE_TODO §3D) through the shared screen on the fake engine: the device Auto
-// picks from a photo's shape, the screen's shape (the photo's own within the device's range, or
-// one chosen), the chain (shadow, body, the photo as a layer, the screen's corners, the marks, the
-// background), the size cap, the preview on a copy, names and formats, a run per target, a
-// failing file, and the surface matrix with the owner's UI rules.
+// picks from a photo's shape on each system, the screen's shape (a phone's or tablet's model, a
+// laptop's or window's own within its range or one chosen), the phones and tablet drawn from their
+// published sizes (screen corners, border, Dynamic Island, punch hole, camera, buttons, upright and
+// on the side), the chain (shadow, body, the photo as a layer, the screen's corners, the marks, the
+// background), the size cap, the preview on a copy, names and formats, a run per target, a failing
+// file, and the surface matrix with the owner's UI rules.
 
 import 'dart:typed_data';
 
@@ -32,39 +34,68 @@ List<ImageChain> _files(QuickToolHarness h) => [
 
 ImageLayer _layer(ImageChain c) => c.ops.whereType<ImageLayer>().single;
 
+/// The colour put under the whole picture (the background, or a JPEG's white); null when none.
+ImageShape? _behind(ImageChain c) => c.ops.whereType<ImageShape>().where((s) {
+      final (verb, v) = s.path.commands.first;
+      return s.paint.operator == ImageOperator.destinationOver && verb == 6 && v[0] == 0 && v[1] == 0;
+    }).firstOrNull;
+
 void main() {
   group('Device frame shapes and chain', () {
-    test('Auto: tall and very wide photos in a phone, the rest in a laptop', () {
-      expect(deviceKindFor(1179, 2556, DeviceKind.auto), DeviceKind.phone);
-      expect(deviceKindFor(2556, 1179, DeviceKind.auto), DeviceKind.phone);
-      expect(deviceKindFor(2880, 1800, DeviceKind.auto), DeviceKind.laptop);
-      expect(deviceKindFor(1000, 1000, DeviceKind.auto), DeviceKind.laptop);
+    test('Auto: an iPhone or an iPad on Apple’s systems, an Android phone on Android, else a laptop', () {
+      const ios = TargetPlatform.iOS;
+      expect(deviceKindFor(1179, 2556, DeviceKind.auto, platform: ios), DeviceKind.iphone);
+      expect(deviceKindFor(2556, 1179, DeviceKind.auto, platform: ios), DeviceKind.iphone);
+      expect(deviceKindFor(2064, 2752, DeviceKind.auto, platform: ios), DeviceKind.ipad);
+      expect(deviceKindFor(2752, 2064, DeviceKind.auto, platform: TargetPlatform.macOS), DeviceKind.ipad);
+      expect(deviceKindFor(2880, 1800, DeviceKind.auto, platform: ios), DeviceKind.laptop);
+      expect(deviceKindFor(1000, 1000, DeviceKind.auto, platform: ios), DeviceKind.laptop);
+      expect(deviceKindFor(1080, 2400, DeviceKind.auto, platform: TargetPlatform.android), DeviceKind.android);
+      expect(deviceKindFor(2064, 2752, DeviceKind.auto, platform: TargetPlatform.android), DeviceKind.android);
+      expect(deviceKindFor(2880, 1800, DeviceKind.auto, platform: TargetPlatform.android), DeviceKind.laptop);
       expect(deviceKindFor(1179, 2556, DeviceKind.browser), DeviceKind.browser);
     });
 
-    test('the screen takes the photo’s shape within the device’s range, or the one chosen', () {
-      expect(deviceScreenRatio(1179, 2556, DeviceKind.phone, null), closeTo(1179 / 2556, 1e-9));
-      expect(deviceScreenRatio(2000, 3000, DeviceKind.phone, null), 0.62, reason: 'a 2:3 photo would make a tablet');
-      expect(deviceScreenRatio(2556, 1179, DeviceKind.phone, null), closeTo(2556 / 1179, 1e-9), reason: 'a phone on its side');
-      expect(deviceScreenRatio(2556, 1179, DeviceKind.phone, deviceAspects[DeviceKind.phone]![1]), closeTo(16 / 9, 1e-9));
-      expect(deviceScreenRatio(1000, 1000, DeviceKind.laptop, null), 1.25);
-      expect(deviceScreenRatio(1000, 1000, DeviceKind.laptop, deviceAspects[DeviceKind.laptop]![1]), 16 / 9);
-      expect(deviceScreenRatio(1000, 3000, DeviceKind.window, null), 0.6);
+    test('a phone’s or tablet’s screen has its model’s shape, standing as asked; the others the photo’s or one chosen', () {
+      const s = DeviceFrameSettings();
+      expect(deviceScreenRatio(1179, 2556, DeviceKind.iphone, s), closeTo(1206 / 2622, 1e-9));
+      expect(deviceScreenRatio(1179, 2556, DeviceKind.iphone, s.copyWith(model: DeviceModel.iphone17ProMax)), closeTo(1320 / 2868, 1e-9));
+      expect(deviceScreenRatio(1179, 2556, DeviceKind.iphone, s.copyWith(model: DeviceModel.iphoneAir)), closeTo(1260 / 2736, 1e-9));
+      expect(deviceScreenRatio(2556, 1179, DeviceKind.iphone, s), closeTo(2622 / 1206, 1e-9), reason: 'on its side, as the photo is');
+      expect(deviceScreenRatio(2556, 1179, DeviceKind.iphone, s.copyWith(turn: DeviceTurn.upright)), closeTo(1206 / 2622, 1e-9));
+      expect(deviceScreenRatio(1179, 2556, DeviceKind.ipad, s.copyWith(turn: DeviceTurn.side)), closeTo(2752 / 2064, 1e-9));
+      expect(deviceScreenRatio(1179, 2556, DeviceKind.android, s), closeTo(1080 / 2400, 1e-9));
+      expect(deviceScreenRatio(1000, 1000, DeviceKind.laptop, s), 1.25);
+      expect(deviceScreenRatio(1000, 1000, DeviceKind.laptop, DeviceFrameSettings(aspect: deviceAspects[DeviceKind.laptop]![1])), 16 / 9);
+      expect(deviceScreenRatio(1000, 3000, DeviceKind.window, s), 0.6);
     });
 
-    test('a screenshot in a phone: shadow, body, the screenshot whole, rounded screen, a gradient under', () {
-      final c = deviceFrameChain(_screenshot, const DeviceFrameSettings(), const QuickOutputSettings(format: QuickOutputFormat.png));
+    test('a screenshot in an iPhone 17 Pro: shadow, body, the screenshot filling the screen, rounded screen, a gradient under', () {
+      final c = deviceFrameChain(_screenshot, const DeviceFrameSettings(device: DeviceKind.iphone), const QuickOutputSettings(format: QuickOutputFormat.png));
       expect(c.ops.first, isA<ImageShadow>());
       final layer = _layer(c);
-      expect(layer.ops.whereType<ImageCrop>(), isEmpty, reason: 'the screen is the screenshot’s shape');
+      final crop = layer.ops.whereType<ImageCrop>().single;
+      expect(crop.height, 2556, reason: 'the 17 Pro’s screen is a hair narrower: the screenshot’s whole height, its own pixels');
+      expect(crop.width, closeTo(2556 * 1206 / 2622, 1));
       expect(layer.ops.whereType<ImageResize>(), isEmpty, reason: 'its own pixels');
       final (w, h) = _canvas(c);
       expect(w, greaterThan(1179));
       expect(h, greaterThan(2556));
       final shapes = c.ops.whereType<ImageShape>().toList();
-      final corners = shapes.firstWhere((s) => s.rule == ImageFillRule.evenOdd);
-      expect(c.ops.indexOf(corners), c.ops.indexOf(layer) + 1, reason: 'the corners go over the photo');
-      expect(shapes.where((s) => s.paint.operator == ImageOperator.destinationOver), hasLength(128), reason: 'the gradient’s bands');
+      expect(layer.ops.whereType<ImageShape>(), isEmpty);
+      expect(layer.paint.operator, ImageOperator.sourceAtop, reason: 'drawn through a stencil of the rounded screen');
+      final i = c.ops.indexOf(layer);
+      expect(c.ops[1], isA<ImageShape>().having((s) => s.paint.operator, 'cut', ImageOperator.destinationOut), reason: 'the shadow only around the device');
+      final stencil = c.ops[i - 1] as ImageShape;
+      expect(stencil.paint.operator, ImageOperator.sourceOver);
+      expect(stencil.path.commands.single.$1, 7, reason: 'a rounded rectangle');
+      expect(stencil.path.commands.single.$2.last, closeTo(186 * 1179 / 1206, 2), reason: 'the 17 Pro’s display corner');
+      final back = c.ops[i + 1] as ImageShape;
+      expect((back.rule, back.paint.operator, back.colour), (ImageFillRule.evenOdd, ImageOperator.sourceAtop, ImageColour.black),
+          reason: 'past the body the photo’s corners become shadow again');
+      expect(c.ops.skip(i + 2).take(3).map((s) => (s as ImageShape).paint.operator), everyElement(ImageOperator.destinationOver),
+          reason: 'the glass, band and buttons go in under the photo');
+      expect(shapes.where((s) => s.paint.operator == ImageOperator.destinationOver), hasLength(3 + 128), reason: 'the device, then the gradient’s bands');
       expect(c.output?.format, ImageFileFormat.png);
     });
 
@@ -78,16 +109,17 @@ void main() {
       expect((crop.x, crop.y, crop.width, crop.height), (0, 90, 2880, 1620));
       expect(laptop.ops.whereType<ImageShadow>(), isEmpty);
       final under = laptop.ops.whereType<ImageShape>().where((s) => s.paint.operator == ImageOperator.destinationOver).toList();
-      expect(under, hasLength(2), reason: 'the colour, then a JPEG’s white');
+      expect(under, hasLength(5), reason: 'the base, the bezel and the lid, the colour, then a JPEG’s white');
+      expect(_behind(laptop), under[3]);
 
       final clear = deviceFrameChain(_wide, const DeviceFrameSettings(device: DeviceKind.window, background: DeviceBackground.clear),
           const QuickOutputSettings(format: QuickOutputFormat.png));
-      expect(clear.ops.whereType<ImageShape>().where((s) => s.paint.operator == ImageOperator.destinationOver), isEmpty);
+      expect(_behind(clear), isNull);
 
       ImageColour body(DeviceTone t) => deviceFrameChain(_wide, DeviceFrameSettings(device: DeviceKind.browser, tone: t), const QuickOutputSettings())
           .ops
           .whereType<ImageShape>()
-          .first
+          .firstWhere((s) => s.paint.operator == ImageOperator.destinationOver)
           .colour;
       expect(body(DeviceTone.light).r, greaterThan(body(DeviceTone.dark).r));
     });
@@ -120,12 +152,94 @@ void main() {
     });
   });
 
+  group('Phones and tablets drawn from their sizes', () {
+    test('an iPhone 17 Pro upright: an even border, the display’s corners, the Dynamic Island, the buttons', () {
+      final l = handheldLayout(DeviceModel.iphone17Pro.geometry, 1206, 2622);
+      final (b, sc) = (l.body, l.screen);
+      final e = 0.0396 * 1206;
+      expect(sc.x, closeTo(e, 1e-9));
+      expect(sc.y, closeTo(e, 1e-9));
+      expect((sc.w, sc.h), (1206.0, 2622.0));
+      expect(b.w - sc.x - sc.w, closeTo(e, 1e-9), reason: 'the same border all round');
+      expect(b.h - sc.y - sc.h, closeTo(e, 1e-9));
+      expect(sc.r, closeTo(62 * 3, 1e-9), reason: '62 points at 3 pixels a point');
+      expect(b.r, closeTo(sc.r + e, 1e-9), reason: 'the body follows the display’s curve');
+      expect(l.glass.x, greaterThan(0));
+      expect(l.glass.x, lessThan(sc.x));
+      final i = l.cutout!;
+      expect(i.w, closeTo(375, 1e-9), reason: '125 × 37 points');
+      expect(i.h, closeTo(111, 1e-9));
+      expect(i.y - sc.y, closeTo(33, 1e-9), reason: '11 points below the top');
+      expect(i.x + i.w / 2, closeTo(sc.x + sc.w / 2, 1e-9));
+      expect(i.r, i.h / 2, reason: 'a pill');
+      expect(l.camera, isNull);
+      expect(l.buttons.where((x) => x.x < 0), hasLength(3), reason: 'Action and volume on the left');
+      expect(l.buttons.where((x) => x.x + x.w > b.w), hasLength(2), reason: 'side button and Camera Control on the right');
+    });
+
+    test('on its side the island is on the left and the buttons top and bottom', () {
+      final up = handheldLayout(DeviceModel.iphone17Pro.geometry, 1206, 2622);
+      final l = handheldLayout(DeviceModel.iphone17Pro.geometry, 2622, 1206);
+      expect(l.body.w, closeTo(up.body.h, 1e-9));
+      expect(l.body.h, closeTo(up.body.w, 1e-9));
+      expect((l.screen.w, l.screen.h), (2622.0, 1206.0));
+      final i = l.cutout!;
+      expect(i.h, greaterThan(i.w), reason: 'the island stands up');
+      expect(i.x, lessThan(l.screen.x + 0.1 * l.screen.w));
+      expect(i.y + i.h / 2, closeTo(l.screen.y + l.screen.h / 2, 1e-9));
+      expect(l.buttons.where((x) => x.y < 0), hasLength(2), reason: 'the right side is the top');
+      expect(l.buttons.where((x) => x.y + x.h > l.body.h), hasLength(3));
+    });
+
+    test('every iPhone has the island; the screens are the published ones', () {
+      expect(DeviceModel.iphones, [DeviceModel.iphone17, DeviceModel.iphoneAir, DeviceModel.iphone17Pro, DeviceModel.iphone17ProMax]);
+      expect([for (final m in DeviceModel.iphones) (m.geometry.screenWidth, m.geometry.screenHeight)],
+          [(1206, 2622), (1260, 2736), (1206, 2622), (1320, 2868)]);
+      for (final m in DeviceModel.iphones) {
+        final g = m.geometry;
+        final l = handheldLayout(g, g.screenWidth.toDouble(), g.screenHeight.toDouble());
+        final points = g.screenWidth / 3;
+        expect(l.cutout!.w, closeTo(125 * 3, 1e-6), reason: '${m.label}: the island is the same size on every one');
+        expect(l.screen.r, closeTo(62 / points * g.screenWidth, 1e-6));
+      }
+      expect(DeviceModel.iphone17Pro.finishes, contains(DeviceFinish.orange));
+      expect(DeviceModel.iphone17.finishes, [DeviceFinish.black, DeviceFinish.silver]);
+    });
+
+    test('the iPad has a thin even border and its camera on the long edge; the Android phone a punch hole', () {
+      final pad = handheldLayout(DeviceModel.ipadPro.geometry, 2064, 2752);
+      expect(pad.cutout, isNull);
+      final c = pad.camera!;
+      expect(c.x, greaterThan(pad.screen.x + pad.screen.w), reason: 'in the bezel');
+      expect(c.y + c.h / 2, closeTo(pad.body.h / 2, 1e-9), reason: 'in the middle of the long edge');
+      expect(pad.screen.x / 2064, lessThan(0.05));
+      final side = handheldLayout(DeviceModel.ipadPro.geometry, 2752, 2064);
+      expect(side.camera!.y, lessThan(side.screen.y), reason: 'on its side the camera is on top, as in a keyboard case');
+
+      final droid = handheldLayout(DeviceModel.android.geometry, 1080, 2400);
+      final p = droid.cutout!;
+      expect(p.w, p.h);
+      expect(p.r, p.w / 2, reason: 'round');
+      expect(p.x + p.w / 2, closeTo(droid.screen.x + 540, 1e-9));
+      expect(droid.buttons.every((x) => x.x > droid.screen.x), isTrue, reason: 'buttons on the right');
+    });
+
+    test('a wide screenshot in an iPhone turns it on its side; Upright keeps it standing', () {
+      const wide = ImageFileInfo(format: 'png', width: 2622, height: 1206);
+      final (w, h) = _canvas(deviceFrameChain(wide, const DeviceFrameSettings(device: DeviceKind.iphone), const QuickOutputSettings()));
+      expect(w, greaterThan(h));
+      final (uw, uh) = _canvas(deviceFrameChain(wide, const DeviceFrameSettings(device: DeviceKind.iphone, turn: DeviceTurn.upright), const QuickOutputSettings()));
+      expect(uh, greaterThan(uw));
+    });
+  });
+
   group('Device frame', () {
-    testWidgets('Auto puts a screenshot in a phone, saved as PNG; the preview is drawn on a copy', (tester) async {
+    testWidgets('Auto puts a screenshot in an iPhone on iOS, saved as PNG; the preview is drawn on a copy', (tester) async {
       final h = QuickToolHarness();
       await h.pump(tester, deviceFrameTool, [h.photo('Screenshot.png', format: 'png', width: 1179, height: 2556)]);
       expect(h.fake.calls, contains('openBytes'), reason: 'the copy the preview is drawn on');
-      expect(find.text('A phone for this one, from its shape.'), findsOneWidget);
+      expect(find.text('An iPhone for this one, from its shape.'), findsOneWidget);
+      expect(find.byKey(DeviceFrameKeys.modelChip(DeviceModel.iphone17Pro)), findsOneWidget, reason: 'the model row shows for an iPhone');
       expect(find.byKey(DeviceFrameKeys.aspect), findsNothing, reason: 'Auto shapes the screen itself');
       await h.reveal(tester, find.byKey(QuickToolKeys.formatChip(QuickOutputFormat.png)));
       expect(tester.widget<DovoChoiceChip>(find.byKey(QuickToolKeys.formatChip(QuickOutputFormat.png))).selected, isTrue);
@@ -136,7 +250,7 @@ void main() {
       expect(h.librarySaves.single.$1.name, 'Screenshot framed.png');
       expect(find.text('Saved 1 photo'), findsOneWidget);
       expect(tester.takeException(), isNull);
-    });
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
     testWidgets('a laptop of a chosen shape, a light frame and a colour behind, to Photos', (tester) async {
       final h = QuickToolHarness();
@@ -154,7 +268,7 @@ void main() {
       await h.run(tester);
       final files = _files(h);
       expect([for (final c in files) _layer(c).ops.whereType<ImageCrop>().single.height], [1620, 2250]);
-      final colour = files.first.ops.whereType<ImageShape>().firstWhere((s) => s.paint.operator == ImageOperator.destinationOver).colour;
+      final colour = _behind(files.first)!.colour;
       expect(colour, ImageColour.black);
       expect(h.fileOut.saves.single.$1, ['a framed.png', 'b framed.png']);
     });
@@ -170,7 +284,7 @@ void main() {
       await h.run(tester);
       final c = _files(h).single;
       expect(c.ops.whereType<ImageShadow>(), isEmpty);
-      expect(c.ops.whereType<ImageShape>().where((s) => s.paint.operator == ImageOperator.destinationOver), isEmpty);
+      expect(_behind(c), isNull);
       expect(h.fileOut.saves.single.$1, ['page framed.png']);
       await h.tap(tester, find.byKey(QuickResultKeys.done));
 
@@ -218,7 +332,8 @@ void main() {
             surface: surface);
         expect(tester.takeException(), isNull);
         expectOwnerUiRules(tester);
-        await h.tap(tester, find.byKey(DeviceFrameKeys.deviceChip(DeviceKind.phone)));
+        await h.tap(tester, find.byKey(DeviceFrameKeys.deviceChip(DeviceKind.iphone)));
+        await h.tap(tester, find.byKey(DeviceFrameKeys.finishChip(DeviceFinish.orange)));
         await h.tap(tester, find.byKey(DeviceFrameKeys.backgroundChip(DeviceBackground.colour)));
         expect(tester.takeException(), isNull);
         expectOwnerUiRules(tester);
