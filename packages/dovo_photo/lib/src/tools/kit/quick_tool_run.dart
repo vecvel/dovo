@@ -1,7 +1,8 @@
 // Running a photo tool on full-size pictures: its jobs (one per file it makes) one at a time, so a
 // batch of 48 MP photos never holds more than one job's pictures (the engine itself works in bands
 // and tiles). Each job opens its inputs, runs its chain into a new file in the run's folder and
-// closes them again; a job that fails is recorded with the photos it read and the run goes on;
+// closes them again (a job may first try candidate chains in memory, as Compress does to fit a
+// file size); a job that fails is recorded with the photos it read and the run goes on;
 // cancel stops the job running and the rest. Pure Dart (dart:io for sizes); nothing is logged.
 
 import 'dart:async';
@@ -18,11 +19,21 @@ import 'quick_tool_output.dart';
 final class QuickToolJob {
   /// A job reading the photos at [inputs] (their order is the chain's input order) and saving one
   /// file named [name] (the extension comes from the chain's output).
-  const QuickToolJob({required this.inputs, required this.name, required this.chain});
+  const QuickToolJob({required this.inputs, required this.name, required this.chain, this.refine});
 
   /// A job making one file from the photo at [index].
-  factory QuickToolJob.single(int index, {required String name, required ImageChain Function(ImageFileInfo info) chain}) =>
-      QuickToolJob(inputs: [index], name: name, chain: (infos) => chain(infos.first));
+  factory QuickToolJob.single(
+    int index, {
+    required String name,
+    required ImageChain Function(ImageFileInfo info) chain,
+    Future<ImageChain> Function(ImageFileInfo info, QuickMeasure measure)? refine,
+  }) =>
+      QuickToolJob(
+        inputs: [index],
+        name: name,
+        chain: (infos) => chain(infos.first),
+        refine: refine == null ? null : (infos, measure) => refine(infos.first, measure),
+      );
 
   /// Indexes of the run's photos this job reads, in the chain's input order.
   final List<int> inputs;
@@ -32,7 +43,14 @@ final class QuickToolJob {
 
   /// The chain, given what each input says about itself; its output must be set.
   final ImageChain Function(List<ImageFileInfo> infos) chain;
+
+  /// Picks the chain saved instead of [chain] by trying candidates first (the best quality that
+  /// fits a file size): each one it [QuickMeasure]s is encoded at full size in memory.
+  final Future<ImageChain> Function(List<ImageFileInfo> infos, QuickMeasure measure)? refine;
 }
+
+/// The size in bytes of [candidate]'s file, encoded over the job's inputs.
+typedef QuickMeasure = Future<int> Function(ImageChain candidate);
 
 /// A file a run made.
 @immutable
@@ -174,7 +192,12 @@ final class QuickToolRun {
           if (_cancelled) break;
         }
         if (_cancelled) break;
-        final chain = job.chain([for (final s in sources) s.info]);
+        final infos = [for (final s in sources) s.info];
+        var chain = job.chain(infos);
+        if (job.refine case final refine?) {
+          chain = await refine(infos, (candidate) async => (await engine.encode(candidate, sources, task: task)).length);
+          if (_cancelled) break;
+        }
         final output = chain.output;
         if (output == null) throw const ImageEngineException(ImageErrorCode.chain, 'a job without an output');
         final format = _formatOf(output.format);
