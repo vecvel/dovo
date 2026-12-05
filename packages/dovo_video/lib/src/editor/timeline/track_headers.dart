@@ -207,17 +207,19 @@ typedef TrackCommandSink = EditResult Function(EditCommand command);
 
 /// The track operations of the headers and the menu, each one CORE-17 command.
 final class TrackActions {
-  /// Creates the actions over [apply]. [focusLane], [selectAllOn] and [setLaneHeight] are the
-  /// non-history operations (selection and the global lane height).
+  /// Creates the actions over [apply]. [focusLane], [selectAllOn], [setLaneHeight] and
+  /// [setShowWaveforms] are the non-history operations (selection and the timeline-wide modes).
   TrackActions({
     required TrackCommandSink apply,
     void Function(TrackId lane)? focusLane,
     void Function(TrackId lane)? selectAllOn,
     void Function(LaneHeightPreset height)? setLaneHeight,
+    void Function(bool on)? setShowWaveforms,
   })  : _apply = apply,
         _focusLane = focusLane,
         _selectAllOn = selectAllOn,
-        _setLaneHeight = setLaneHeight;
+        _setLaneHeight = setLaneHeight,
+        _setShowWaveforms = setShowWaveforms;
 
   /// The actions of [controller].
   factory TrackActions.of(EditorController controller) => TrackActions(
@@ -225,12 +227,14 @@ final class TrackActions {
         focusLane: (lane) => controller.selectAt(lane, -1),
         selectAllOn: (lane) => controller.selectAll(lane: lane),
         setLaneHeight: (h) => controller.setModes((m) => m.copyWith(laneHeight: h)),
+        setShowWaveforms: (on) => controller.setModes((m) => m.copyWith(showWaveforms: on)),
       );
 
   final TrackCommandSink _apply;
   final void Function(TrackId lane)? _focusLane;
   final void Function(TrackId lane)? _selectAllOn;
   final void Function(LaneHeightPreset height)? _setLaneHeight;
+  final void Function(bool on)? _setShowWaveforms;
 
   /// Flips [flag] of [lane] (`SetTrackFlags`).
   EditResult toggle(LaneModel lane, TrackFlag flag) => _apply(TrackFlags.toggle(lane, flag));
@@ -261,6 +265,9 @@ final class TrackActions {
 
   /// Sets the height of every lane.
   void setLaneHeight(LaneHeightPreset height) => _setLaneHeight?.call(height);
+
+  /// Shows or hides the waveform band on every lane.
+  void setShowWaveforms(bool on) => _setShowWaveforms?.call(on);
 }
 
 // -------------------------------------------------------------------------------------------------

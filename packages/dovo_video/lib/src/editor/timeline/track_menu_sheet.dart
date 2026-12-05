@@ -4,9 +4,9 @@
 //
 // A track's menu has: its name (rename), switches for Visible, Locked, Muted and Solo (the ones
 // its kind has, ux.md §8.3), the audio role of an audio track, the height of the lanes (Compact,
-// Normal, Large: a timeline-wide mode), Move up and Move down inside the kind's group, Select all
-// on track, the subtitle rows for subtitle tracks, Add track (per kind) and Delete track
-// (confirmed when it is not empty; the main track is protected).
+// Normal, Large) and "Show waveforms" (both timeline-wide modes), Move up and Move down inside the
+// kind's group, Select all on track, the subtitle rows for subtitle tracks, Add track (per kind)
+// and Delete track (confirmed when it is not empty; the main track is protected).
 //
 // Subtitle rows are slots: Style, Import and Export SRT/VTT and Regenerate run the editor's
 // actions (`captions`, `importSubtitles`, `exportSubtitles`, `regenerateCaptions`; UX-31, UX-32 and
@@ -204,6 +204,7 @@ class TrackMenuView extends StatelessWidget {
     super.key,
     required this.model,
     required this.laneHeight,
+    this.showWaveforms = true,
     required this.actions,
     required this.onClose,
     this.slots = const {},
@@ -215,6 +216,9 @@ class TrackMenuView extends StatelessWidget {
 
   /// The current lane height mode.
   final LaneHeightPreset laneHeight;
+
+  /// The current "Show waveforms" mode.
+  final bool showWaveforms;
 
   /// Where commands go.
   final TrackActions actions;
@@ -344,6 +348,12 @@ class TrackMenuView extends StatelessWidget {
               onTap: () => actions.setLaneHeight(h),
             ),
         ],
+      ),
+      DovoSwitchRow(
+        key: const ValueKey('track-waveforms'),
+        title: TrackStrings.showWaveforms,
+        value: showWaveforms,
+        onChanged: actions.setShowWaveforms,
       ),
       const SizedBox(height: 8),
       DovoListTile(
@@ -523,6 +533,7 @@ class TrackMenuSheet extends ConsumerWidget {
               child: TrackMenuView(
             model: model,
             laneHeight: state.modes.laneHeight,
+            showWaveforms: state.modes.showWaveforms,
             actions: actions,
             onClose: close,
             slots: slots,
