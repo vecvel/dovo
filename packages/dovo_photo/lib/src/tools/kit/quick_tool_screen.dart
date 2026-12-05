@@ -426,6 +426,10 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
                             settings: _output,
                             formats: _formats(panel),
                             hasLocation: _info?.hasLocation ?? false,
+                            current: switch (_info) {
+                              final info? => _output.formatFor(info),
+                              null => null,
+                            },
                             estimate: _preview?.estimatedBytes,
                             onChanged: editing ? _setOutput : null,
                           ),

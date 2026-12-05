@@ -15,6 +15,7 @@
 // The root package reaches the library through dovo_features in its fixtures.
 // ignore_for_file: depend_on_referenced_packages, implementation_imports
 
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -504,6 +505,19 @@ void main() {
         expect(find.byKey(QuickToolKeys.run), findsOneWidget);
         expect(find.text('2 photos'), findsOneWidget);
         expect(find.text('Convert 2 photos'), findsOneWidget);
+      });
+
+      testWidgets('Open on the result sheet shows only the saved photos, in the order the tool made them', (tester) async {
+        await setUpLibrary(tester);
+        await lib.add(tester, 'Sunset.png');
+        final container = await pump(tester, overrides: toolOverrides());
+        final port = container.read(editHubQuickToolsPortProvider);
+        final context = tester.element(find.byKey(EditHubKeys.photo));
+        unawaited(port.openSaved!(context, [files['Portrait.heic']!, files['Beach.jpg']!]));
+        await pumpFrames(tester, count: 8);
+        String text(String key) => tester.widget<Text>(find.byKey(ValueKey(key))).data!;
+        expect(text('photo-viewer-position'), '1 of 2', reason: 'not every photo in the library');
+        expect(text('photo-viewer-name'), 'Portrait.heic');
       });
 
       testWidgets('the photo tools are one list without group labels; PDF to photos lists under Document', (tester) async {

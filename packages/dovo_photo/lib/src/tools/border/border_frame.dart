@@ -301,10 +301,12 @@ final class BorderFrameSpec extends QuickToolSpec<BorderSettings> {
   @override
   BorderSettings initialSettings(QuickToolContext context) => const BorderSettings();
 
-  /// The photo's own format, where the engine writes it.
+  /// Each photo in its own format, where the engine writes it.
   @override
-  QuickOutputSettings initialOutput(QuickToolContext context) =>
-      QuickOutputSettings(format: QuickOutputFormat.ofSource(context.info?.format ?? '') ?? QuickOutputFormat.jpeg);
+  QuickOutputSettings initialOutput(QuickToolContext context) => QuickOutputSettings.ownFormat(context.features);
+
+  @override
+  QuickOutputPanel? get outputPanel => const QuickOutputPanel(keep: true);
 
   @override
   String actionLabel(int photos) => photos == 1 ? 'Frame photo' : 'Frame ${quickPhotoCount(photos)}';
