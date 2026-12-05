@@ -359,6 +359,175 @@ fn makes_and_splits_animations() {
     assert!(run1(&Writer::new().input(0, 0).output(1, 90, 0, 1, 0, -1, &[]).frames(&[(0, 0, 50)]).out, &inputs).is_err());
 }
 
+/// Each frame `wanted` names (input, frame) of `inputs` saved through the chain as a PNG of its own,
+/// in one recipe, and the same frames saved one recipe each (the frame as the base).
+/// Resized to 15 × 10 when `small`, else at full size.
+fn frames_both_ways(inputs: &[&[u8]], wanted: &[(u16, u32)], small: bool) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
+    let chain = |w: &mut Writer| {
+        if small {
+            w.u32s(0x11, &[15, 10], &[4, 0]);
+        }
+    };
+    let list: Vec<(u16, u32, u32)> = wanted.iter().map(|&(i, f)| (i, f, 100)).collect();
+    let mut w = Writer::new();
+    w.input(0, 0).output(2, 90, 0, 2, 0, -1, &[]);
+    chain(&mut w);
+    w.frames(&list);
+    let r = parse(&w.out).unwrap();
+    let ins: Vec<Input<'_>> = inputs.iter().enumerate().map(|(i, d)| Input { data: d, id: i as u64 }).collect();
+    let together = run(&r, &ins, &NoPlatform, &(), Job::default()).unwrap();
+    let alone = wanted
+        .iter()
+        .map(|&(i, f)| {
+            let mut w = Writer::new();
+            w.input(i, f).output(2, 90, 0, 0, 0, -1, &[]);
+            chain(&mut w);
+            run(&parse(&w.out).unwrap(), &ins, &NoPlatform, &(), Job::default()).unwrap().remove(0)
+        })
+        .collect();
+    (together, alone)
+}
+
+#[test]
+fn picked_frames_of_an_animation_come_from_one_pass_and_match_each_frame_alone() {
+    // Two animations whose frames differ in part only, so each frame is drawn over the last.
+    let stills: Vec<Vec<u8>> = (0..7)
+        .map(|i| {
+            let data = (0..30 * 20)
+                .flat_map(|k| {
+                    let (x, y) = (k % 30, k / 30);
+                    let square = (2..8).contains(&y) && (3 * i as usize..3 * i as usize + 6).contains(&x);
+                    if square { [255, 40 * i, 0] } else { [(x * 8) as u8, (y * 12) as u8, 90] }
+                })
+                .collect();
+            let p = Picture::from_u8(30, 20, PixelFormat::new(Layout::Rgb, 8), data).unwrap();
+            crate::formats::png::write(&p.view(), &Metadata::default(), &Default::default()).unwrap()
+        })
+        .collect();
+    let refs: Vec<&[u8]> = stills.iter().map(|v| v.as_slice()).collect();
+    let animation = |format: u8| {
+        let mut w = Writer::new();
+        w.input(0, 0).output(format, 90, 0, 1, 0, 0, &[]).frames(&(0..7).map(|i| (i, 0, 50)).collect::<Vec<_>>());
+        run1(&w.out, &refs).unwrap()
+    };
+    let (gif, apng) = (animation(3), animation(2));
+    assert_eq!(detect(&apng), Some(ImageFormat::Apng));
+    for (name, file) in [("gif", &gif), ("apng", &apng)] {
+        for wanted in [
+            vec![(0, 0), (0, 2), (0, 4), (0, 6)],
+            vec![(0, 1), (0, 4)],
+            vec![(0, 2), (0, 3), (0, 4)],
+            (0..7).map(|f| (0, f)).collect(),
+            // Two inputs one after the other, then back to the first (three runs).
+            vec![(0, 1), (0, 5), (1, 0), (1, 6), (0, 3)],
+            // Out of order: a run each.
+            vec![(0, 5), (0, 2), (0, 2)],
+        ] {
+            let (together, alone) = frames_both_ways(&[file, file], &wanted, true);
+            assert_eq!(together.len(), wanted.len(), "{name} {wanted:?}");
+            for (k, (a, b)) in together.iter().zip(&alone).enumerate() {
+                assert!(a == b, "{name} {wanted:?}: frame {k} differs");
+            }
+        }
+        // A frame past the end is refused.
+        let mut w = Writer::new();
+        w.input(0, 0).output(2, 90, 0, 2, 0, -1, &[]).frames(&[(0, 2, 100), (0, 9, 100)]);
+        assert!(run(&parse(&w.out).unwrap(), &[Input { data: file, id: 0 }], &NoPlatform, &(), Job::default()).is_err(), "{name}");
+    }
+}
+
+/// The animated GIFs, APNGs and WebPs of the test media: every other frame, every third and the
+/// middle third, each from one pass, match each frame saved alone, at full size.
+///
+///     DOVO_TEST_MEDIA=~/Desktop/vecvel/dovo-test-media cargo test --release -p dovo_image -- --ignored picked_frames_of_real
+#[test]
+#[ignore = "needs DOVO_TEST_MEDIA"]
+fn picked_frames_of_real_animations_match_each_frame_alone() {
+    let suites = std::path::PathBuf::from(std::env::var_os("DOVO_TEST_MEDIA").expect("DOVO_TEST_MEDIA")).join("image/suites");
+    let mut checked = Vec::new();
+    for dir in ["gif", "apng", "webp-gen", "webp-testdata"] {
+        let Ok(entries) = std::fs::read_dir(suites.join(dir)) else { continue };
+        let mut paths: Vec<_> = entries.filter_map(|e| e.ok().map(|e| e.path())).collect();
+        paths.sort();
+        for path in paths {
+            let Ok(data) = std::fs::read(&path) else { continue };
+            let Ok(p) = crate::formats::probe::probe(&data) else { continue };
+            if !p.animated || p.frames < 3 {
+                continue;
+            }
+            // A damaged or refused file is the readers' concern, not this one's.
+            if crate::formats::read(&data, &Limits::DEFAULT).is_err() {
+                continue;
+            }
+            // The probe counts the frames the reader gives.
+            let Ok(held) = animation_frames(&data, 0, usize::MAX, 1, Job::default()) else { continue };
+            assert_eq!(held.len(), p.frames as usize, "{}: frames", path.display());
+            let n = p.frames.min(60);
+            for wanted in [(0..n).step_by(2).collect::<Vec<_>>(), (1..n).step_by(3).collect(), (n / 3..2 * n / 3).collect()] {
+                let wanted: Vec<(u16, u32)> = wanted.into_iter().map(|f| (0, f)).collect();
+                let (together, alone) = frames_both_ways(&[&data], &wanted, false);
+                for (k, (a, b)) in together.iter().zip(&alone).enumerate() {
+                    assert!(a == b, "{}: frame {:?} differs", path.display(), wanted[k]);
+                }
+            }
+            checked.push(p.format);
+        }
+    }
+    for format in [ImageFormat::Gif, ImageFormat::Apng, ImageFormat::WebP] {
+        let count = checked.iter().filter(|&&f| f == format).count();
+        eprintln!("{format:?}: {count} animations checked");
+        assert!(count > 0, "no {format:?} animations in {}", suites.display());
+    }
+}
+
+/// Every other frame of a long animation (300 frames of 480 × 270 made here, or `DOVO_LONG_GIF`):
+/// one pass against decoding from the start for each frame (how picked frames were read before).
+///
+///     cargo test --release -p dovo_image -- --ignored picked_frames_speed --nocapture
+#[test]
+#[ignore = "a timing"]
+fn picked_frames_speed() {
+    let (data, path) = match std::env::var_os("DOVO_LONG_GIF") {
+        Some(path) => (std::fs::read(&path).unwrap(), path.to_string_lossy().into_owned()),
+        None => {
+            let (w, h) = (480, 270);
+            let mut g = crate::formats::gif::Writer::new(w, h, crate::formats::gif::Options { colours: 256, loops: Some(0), ..Default::default() }, &Limits::DEFAULT).unwrap();
+            for t in 0..300 {
+                let d = (0..w * h).flat_map(|k| {
+                    let (x, y) = (k % w, k / w);
+                    let square = (x + 1000 - 3 * t) % 160 < 40 && (y + t) % 90 < 30;
+                    if square { [250, 200, 30, 255] } else { [(x / 2) as u8, (y * 255 / h) as u8, 120, 255] }
+                });
+                g.add(&Picture::from_u8(w, h, PixelFormat::new(Layout::Rgba, 8), d.collect()).unwrap().view(), 4).unwrap();
+            }
+            (g.finish().unwrap(), "300 frames made here".to_string())
+        }
+    };
+    let p = crate::formats::probe::probe(&data).unwrap();
+    let wanted: Vec<(u16, u32)> = (0..p.frames).step_by(2).map(|f| (0, f)).collect();
+    let t = std::time::Instant::now();
+    let (together, alone) = frames_both_ways(&[&data], &wanted, true);
+    let both = t.elapsed();
+    assert_eq!(together, alone);
+    let list: Vec<(u16, u32, u32)> = wanted.iter().map(|&(i, f)| (i, f, 100)).collect();
+    let mut w = Writer::new();
+    w.input(0, 0).output(2, 90, 0, 2, 0, -1, &[]).u32s(0x11, &[15, 10], &[4, 0]).frames(&list);
+    let r = parse(&w.out).unwrap();
+    let t = std::time::Instant::now();
+    run(&r, &[Input { data: &data, id: 0 }], &NoPlatform, &(), Job::default()).unwrap();
+    let one_pass = t.elapsed();
+    eprintln!(
+        "{}: {} frames, {}x{}, every other frame ({}): one pass {:.1} ms, each from the start {:.1} ms",
+        path,
+        p.frames,
+        p.width,
+        p.height,
+        wanted.len(),
+        one_pass.as_secs_f64() * 1e3,
+        (both.saturating_sub(one_pass)).as_secs_f64() * 1e3
+    );
+}
+
 #[test]
 fn heif_goes_through_the_platform_both_ways() {
     // A 32 × 24 HEIF turned a quarter anticlockwise and mirrored; the platform says its pixels
