@@ -132,7 +132,7 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
       _previewError = null;
     });
     try {
-      final info = await scheduler.info(photo);
+      final info = await (widget.spec.inspect(photo) ?? scheduler.info(photo));
       if (!mounted || _photos.isEmpty || _photos[_current] != photo) return;
       setState(() {
         _info = info;
@@ -188,7 +188,10 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
     final single = !widget.tool.inputs.multiple;
     final picked = await pick(
       context,
-      title: single ? 'Choose a photo' : 'Add photos',
+      title: switch (widget.tool.accepts) {
+        QuickToolAccepts.photos => single ? 'Choose a photo' : 'Add photos',
+        QuickToolAccepts.pdfs => single ? 'Choose a PDF' : 'Add PDFs',
+      },
       multiple: !single,
       accepts: widget.tool.accepts,
     );

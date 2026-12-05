@@ -4,6 +4,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dovo_data/domain.dart' show unitSpace;
 import 'package:dovo_library/core.dart';
@@ -322,6 +323,17 @@ void main() {
     expect(noPhotos.librarySaves, hasLength(1), reason: 'Dovo, the first place, where Photos is not offered');
   });
 
+  testWidgets('a tool that reads its inputs itself: no photo opened, its own picker title', (tester) async {
+    final h = QuickToolHarness();
+    await h.pump(tester, _pdfTool, [h.photo('report.pdf', format: 'pdf')]);
+    expect(h.fake.calls, isNot(contains('open')), reason: 'the tool said what the file is');
+    expect(h.fake.calls, contains('openBytes'), reason: 'its preview is a picture it made');
+    expect(find.byKey(QuickToolKeys.run), findsOneWidget);
+    h.nextPick = [h.photo('other.pdf', format: 'pdf')];
+    await h.tap(tester, find.byKey(QuickToolKeys.add));
+    expect(h.picks.last, ('Choose a PDF', false));
+  });
+
   test('the fake engine is the one the harness wraps', () {
     expect(QuickToolHarness(engine: FakeImageEngine(features: ImageFeatures.none)).engine.features.writeHeic, isFalse);
   });
@@ -367,4 +379,40 @@ final class _OverlaySpec extends QuickToolSpec<int> {
   @override
   List<QuickToolJob> jobs(QuickToolContext context, int settings, QuickOutputSettings output) =>
       [QuickToolJob.single(0, name: 'a.jpg', chain: (info) => ImageChain.input().savedAs(const ImageOutput(ImageFileFormat.jpeg)))];
+}
+
+const _pdfTool = QuickToolDefinition(
+  id: QuickToolId.pdfToPhotos,
+  title: 'Pages',
+  description: 'Pages as photos',
+  icon: DovoIcons.photo,
+  inputs: QuickToolInputs.single,
+  accepts: QuickToolAccepts.pdfs,
+  builder: _pdfScreen,
+);
+
+Widget _pdfScreen(BuildContext context, QuickToolDefinition tool, List<QuickToolInput> inputs) =>
+    QuickToolScreen<int>(tool: tool, spec: const _PdfSpec(), inputs: inputs);
+
+final class _PdfSpec extends QuickToolSpec<int> {
+  const _PdfSpec();
+
+  @override
+  int initialSettings(QuickToolContext context) => 0;
+
+  @override
+  String actionLabel(int photos) => 'Run';
+
+  @override
+  String get runningLabel => 'Running';
+
+  @override
+  Future<ImageFileInfo>? inspect(QuickToolInput input) async => const ImageFileInfo(format: 'pdf', width: 612, height: 792, frames: 3);
+
+  @override
+  QuickPreviewRequest? preview(QuickToolContext context, int settings, QuickOutputSettings output) =>
+      QuickPreviewRequest.built((c) async => QuickBuiltChain(ImageChain.input(), [await c.openBytes(Uint8List(8))]));
+
+  @override
+  List<QuickToolJob> jobs(QuickToolContext context, int settings, QuickOutputSettings output) => const [];
 }

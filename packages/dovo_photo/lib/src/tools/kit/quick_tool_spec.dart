@@ -97,6 +97,10 @@ abstract class QuickToolSpec<S> {
   /// first place offered, Dovo).
   QuickSaveTarget? get preferredTarget => null;
 
+  /// What the screen knows of an input that isn't a photo (a PDF: its first page's size, its pages
+  /// as frames), in place of the image engine opening it; null: the engine opens it.
+  Future<ImageFileInfo>? inspect(QuickToolInput input) => null;
+
   /// The preview of the photo on screen; null shows no preview.
   QuickPreviewRequest? preview(QuickToolContext context, S settings, QuickOutputSettings output);
 

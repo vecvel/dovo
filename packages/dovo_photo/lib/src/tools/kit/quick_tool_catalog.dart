@@ -15,6 +15,7 @@ import '../make_gif/make_gif.dart';
 import '../remove_background/remove_background.dart';
 import '../wallpaper/wallpaper.dart';
 import 'quick_tool.dart';
+import 'quick_tool_port.dart';
 
 /// The definition of [id], or null while it isn't built.
 QuickToolDefinition? quickToolOf(QuickToolId id) => switch (id) {
@@ -86,17 +87,22 @@ const photosToPdfTool = QuickToolDefinition(
 );
 
 /// The tools with their own screen that this build, platform and engine run, in hub order: none
-/// without `DOVO_PHOTO_TOOLS` or the image engine. The tools the app shell runs (Rotate photo,
+/// without `DOVO_PHOTO_TOOLS` or the image engine, and those taking PDFs only where the app
+/// supplies PDF pages ([quickPdfPagesProvider]). The tools the app shell runs (Rotate photo,
 /// Photos to PDF, Edit photo) are not in it; the hub adds them by its own rules.
 final quickToolsProvider = Provider<List<QuickToolDefinition>>((ref) {
   if (!PhotoFlags.toolsEnabled) return const [];
   final engine = ref.watch(imageEngineProvider);
   if (engine == null) return const [];
   final platform = defaultTargetPlatform;
+  final pdfPages = ref.watch(quickPdfPagesProvider);
   return [
     for (final id in QuickToolId.values)
       if (quickToolOf(id) case final tool?
-          when tool.builder != null && tool.platforms.contains(platform) && (tool.needs?.call(engine.features) ?? true))
+          when tool.builder != null &&
+              tool.platforms.contains(platform) &&
+              (tool.needs?.call(engine.features) ?? true) &&
+              (tool.accepts != QuickToolAccepts.pdfs || pdfPages != null))
         tool,
   ];
 }, name: 'quickToolsProvider');
