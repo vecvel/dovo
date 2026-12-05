@@ -7,6 +7,7 @@ import '../theme/dovo_depth.dart';
 import '../theme/dovo_theme.dart';
 import '../theme/dovo_tokens.dart';
 import 'dovo_bar_edge.dart';
+import 'dovo_bottom_chrome.dart';
 import 'dovo_icon_button.dart';
 import 'dovo_keyboard_skirt.dart';
 import 'dovo_row_layout.dart';
@@ -620,7 +621,8 @@ class DovoSheetBody extends StatelessWidget {
         children: [
           if (top case final top?) top,
           Flexible(child: body),
-          if (buttons != null) Padding(padding: EdgeInsets.only(bottom: inset), child: buttons),
+          // Pinned to the sheet's bottom edge, so toasts show above the buttons.
+          if (buttons != null) DovoBottomChrome(child: Padding(padding: EdgeInsets.only(bottom: inset), child: buttons)),
         ],
       );
     });

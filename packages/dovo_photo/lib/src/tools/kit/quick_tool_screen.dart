@@ -532,14 +532,17 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
           ],
         ),
     };
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: DovoColors.background,
-        border: Border(top: BorderSide(color: DovoColors.barSeparator, width: DovoBorders.width)),
-      ),
-      child: Padding(
-        padding: insets.copyWith(top: DovoSpacing.md, bottom: math.max(bottom, DovoSpacing.md)),
-        child: child,
+    // A bar on the screen's bottom edge: toasts show above it.
+    return DovoBottomChrome(
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+          color: DovoColors.background,
+          border: Border(top: BorderSide(color: DovoColors.barSeparator, width: DovoBorders.width)),
+        ),
+        child: Padding(
+          padding: insets.copyWith(top: DovoSpacing.md, bottom: math.max(bottom, DovoSpacing.md)),
+          child: child,
+        ),
       ),
     );
   }
