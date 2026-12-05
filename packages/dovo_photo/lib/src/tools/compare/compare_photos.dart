@@ -246,13 +246,15 @@ final class ComparePhotosSpec extends QuickToolSpec<CompareSettings> {
           const SizedBox(height: DovoSpacing.md),
         ],
         if (tool.features.text)
-          DovoSwitchRow(
-            key: CompareKeys.labels,
-            title: 'Label the saved picture',
-            subtitle: '“Before” and “After” in its corners',
-            value: settings.labels,
-            onChanged: (v) => update(settings.copyWith(labels: v)),
-          ),
+          DovoGroupedList(children: [
+            DovoSwitchRow(
+              key: CompareKeys.labels,
+              title: 'Label the saved picture',
+              subtitle: '“Before” and “After” in its corners',
+              value: settings.labels,
+              onChanged: (v) => update(settings.copyWith(labels: v)),
+            ),
+          ]),
         const SizedBox(height: DovoSpacing.sm),
       ],
     );
