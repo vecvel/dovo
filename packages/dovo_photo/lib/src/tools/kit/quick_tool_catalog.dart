@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../image_engine.dart';
 import '../../photo_flags.dart';
+import '../border/border_frame.dart';
 import '../compress/compress_photo.dart';
 import '../convert/convert_photo.dart';
 import '../resize/resize_photo.dart';
@@ -28,7 +29,7 @@ QuickToolDefinition? quickToolOf(QuickToolId id) => switch (id) {
 
       QuickToolId.photosToPdf => photosToPdfTool,
 
-      QuickToolId.border => null,
+      QuickToolId.border => borderFrameTool,
 
       QuickToolId.deviceFrame => null,
 
