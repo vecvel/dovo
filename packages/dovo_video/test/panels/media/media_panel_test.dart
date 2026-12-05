@@ -75,6 +75,11 @@ List<String> _cardOrder(WidgetTester tester) => [
 
 /// Scrolls the bin until [f] can be hit, then taps it.
 Future<void> _tap(WidgetTester tester, Finder f) async {
+  // A chip in the sideways filter row comes into view by scrolling that row.
+  if (f.evaluate().isNotEmpty) {
+    await tester.ensureVisible(f);
+    await tester.pumpAndSettle();
+  }
   for (var i = 0; i < 20 && f.hitTestable().evaluate().isEmpty; i++) {
     await tester.drag(find.byType(Scrollable).first, const Offset(0, -150));
     await tester.pump();
