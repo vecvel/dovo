@@ -157,9 +157,8 @@ class EmotionEditorSheet extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
+          DovoChipGroup(
             spacing: DovoSpacing.xs,
-            runSpacing: DovoSpacing.xs,
             children: [
               for (final label in EmotionLabel.values)
                 DovoChoiceChip(

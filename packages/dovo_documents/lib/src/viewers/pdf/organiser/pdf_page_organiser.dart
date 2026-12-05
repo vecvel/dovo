@@ -358,7 +358,7 @@ class _PdfPageOrganiserState extends State<PdfPageOrganiser> {
             load: (page, w, h) => _env.documents.thumbnail(doc.handle, page, maxWidth: w, maxHeight: h),
           ),
         ),
-        ListenableBuilder(listenable: model, builder: (context, _) => _toolbar(context, model)),
+        ListenableBuilder(listenable: model, builder: (context, _) => DovoBottomChrome(child: _toolbar(context, model))),
       ],
     );
   }

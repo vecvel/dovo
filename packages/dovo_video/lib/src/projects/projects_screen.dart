@@ -159,7 +159,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
         : null;
     return Scaffold(
       backgroundColor: DovoColors.background,
-      bottomNavigationBar: footer,
+      bottomNavigationBar: footer == null ? null : DovoBottomChrome(child: footer),
       body: Stack(
         children: [
           Positioned.fill(

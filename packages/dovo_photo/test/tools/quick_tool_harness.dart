@@ -11,6 +11,7 @@
 // The engine is the fake (dovo_render/testing.dart); saves write [QuickToolHarness.savedBytes]
 // bytes so sizes and the result sheet are real. Nothing here waits on real asynchronous I/O.
 
+import 'dart:math' as math;
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
@@ -106,7 +107,12 @@ final class QuickToolHarness {
       frames: animated ? 12 : 1,
       animated: animated,
     );
-    return QuickToolInput(path: path, name: name, entryId: EntryId.parse('fe_${name.hashCode.abs()}'), folderId: folder == null ? null : FolderId.parse('fd_$folder'), bytes: bytes);
+    return QuickToolInput(
+        path: path,
+        name: name,
+        entryId: EntryId.parse('fe_${name.hashCode.abs()}'),
+        folderId: folder == null ? null : FolderId.parse('fd_$folder'),
+        bytes: bytes);
   }
 
   /// Pumps [tool]'s screen on [inputs] (DOVO_PHOTO_TOOLS on) on [surface], pushed over a blank
@@ -147,10 +153,15 @@ final class QuickToolHarness {
     }
   }
 
-  /// Scrolls the tool's page until [finder] is built and on screen (the page builds lazily).
+  /// Scrolls the tool's page until [finder] is built and on screen (the page builds lazily). It
+  /// moves the page itself: a drag on the preview would move a tool's photo instead.
   Future<void> reveal(WidgetTester tester, Finder finder) async {
     if (finder.evaluate().isEmpty) {
-      await tester.scrollUntilVisible(finder, 200, scrollable: find.byType(Scrollable).first);
+      final position = tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+      while (finder.evaluate().isEmpty && position.pixels < position.maxScrollExtent) {
+        position.jumpTo(math.min(position.pixels + 200, position.maxScrollExtent));
+        await tester.pump();
+      }
     }
     await tester.ensureVisible(finder);
     await tester.pump();
@@ -286,7 +297,11 @@ final class _WritingEngine implements ImageEngine {
     await h.holdSaves?.future;
     await _f.save(chain, inputs, path, task: task);
     // One file per frame, numbered as the engine numbers them.
-    final count = chain.output?.frames != ImageFrames.each ? 1 : chain.frames.isNotEmpty ? chain.frames.length : inputs.first.info.frames;
+    final count = chain.output?.frames != ImageFrames.each
+        ? 1
+        : chain.frames.isNotEmpty
+            ? chain.frames.length
+            : inputs.first.info.frames;
     if (count < 2 || !path.contains('{n}')) {
       File(path).writeAsBytesSync(Uint8List(h.savedBytes));
       return;

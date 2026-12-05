@@ -5,7 +5,10 @@ import 'package:flutter/widgets.dart';
 /// other overlays never cover it. It reports its laid-out height while its
 /// route is the current one and it is on stage; [DovoBottomChrome.visibleHeight] is the tallest.
 class DovoBottomChrome extends StatefulWidget {
-  const DovoBottomChrome({super.key, required this.child});
+  const DovoBottomChrome({super.key, this.shown = true, required this.child});
+
+  /// False while the bar is hidden (faded out with the rest of the chrome): it counts 0 then.
+  final bool shown;
 
   final Widget child;
 
@@ -16,7 +19,7 @@ class DovoBottomChrome extends StatefulWidget {
   static double visibleHeight() {
     var height = 0.0;
     for (final chrome in _shown) {
-      if (!chrome.mounted) continue;
+      if (!chrome.mounted || !chrome.widget.shown) continue;
       final context = chrome.context;
       if (!(ModalRoute.of(context)?.isCurrent ?? true)) continue;
       if (!TickerMode.valuesOf(context).enabled) continue;

@@ -407,35 +407,39 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
               _fitPreview(constraints.maxWidth * previewHeight * media.devicePixelRatio * media.devicePixelRatio);
               return AbsorbPointer(
                 absorbing: !editing,
-                child: DovoFrameScrollView(
-                  padding: const EdgeInsets.only(bottom: DovoSpacing.lg),
-                  children: [
-                    // Edge to edge right under the title bar; the settings keep the page insets.
-                    preview,
-                    const SizedBox(height: DovoSpacing.md),
-                    // Each setting is its own lazily built item, in the page insets.
-                    for (final setting in <Widget>[
-                      ..._photoRows(port),
-                      if (options != null) ...[options, const SizedBox(height: DovoSpacing.xs)],
-                      if (panel != null)
-                        QuickOutputPanelView(
-                          panel: panel,
-                          settings: _output,
-                          formats: _formats(panel),
-                          hasLocation: _info?.hasLocation ?? false,
-                          estimate: _preview?.estimatedBytes,
-                          onChanged: editing ? _setOutput : null,
-                        ),
-                      if (target != null)
-                        QuickSaveTargetRow(
-                          targets: targets,
-                          selected: target,
-                          port: port,
-                          onChanged: editing ? (t) => setState(() => _target = t) : null,
-                        ),
-                    ])
-                      Padding(padding: EdgeInsets.only(left: insets.left, right: insets.right), child: setting),
-                  ],
+                // Chip rows scroll over the page insets to the screen's edges.
+                child: DovoStripBleed(
+                  padding: insets.left,
+                  child: DovoFrameScrollView(
+                    padding: const EdgeInsets.only(bottom: DovoSpacing.lg),
+                    children: [
+                      // Edge to edge right under the title bar; the settings keep the page insets.
+                      preview,
+                      const SizedBox(height: DovoSpacing.md),
+                      // Each setting is its own lazily built item, in the page insets.
+                      for (final setting in <Widget>[
+                        ..._photoRows(port),
+                        if (options != null) ...[options, const SizedBox(height: DovoSpacing.xs)],
+                        if (panel != null)
+                          QuickOutputPanelView(
+                            panel: panel,
+                            settings: _output,
+                            formats: _formats(panel),
+                            hasLocation: _info?.hasLocation ?? false,
+                            estimate: _preview?.estimatedBytes,
+                            onChanged: editing ? _setOutput : null,
+                          ),
+                        if (target != null)
+                          QuickSaveTargetRow(
+                            targets: targets,
+                            selected: target,
+                            port: port,
+                            onChanged: editing ? (t) => setState(() => _target = t) : null,
+                          ),
+                      ])
+                        Padding(padding: EdgeInsets.only(left: insets.left, right: insets.right), child: setting),
+                    ],
+                  ),
                 ),
               );
             },
@@ -532,14 +536,17 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
           ],
         ),
     };
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: DovoColors.background,
-        border: Border(top: BorderSide(color: DovoColors.barSeparator, width: DovoBorders.width)),
-      ),
-      child: Padding(
-        padding: insets.copyWith(top: DovoSpacing.md, bottom: math.max(bottom, DovoSpacing.md)),
-        child: child,
+    // A bar on the screen's bottom edge: toasts show above it.
+    return DovoBottomChrome(
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+          color: DovoColors.background,
+          border: Border(top: BorderSide(color: DovoColors.barSeparator, width: DovoBorders.width)),
+        ),
+        child: Padding(
+          padding: insets.copyWith(top: DovoSpacing.md, bottom: math.max(bottom, DovoSpacing.md)),
+          child: child,
+        ),
       ),
     );
   }

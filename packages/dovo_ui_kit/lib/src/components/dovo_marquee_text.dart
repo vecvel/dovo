@@ -2,8 +2,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../theme/dovo_theme.dart';
 import '../theme/dovo_tokens.dart';
+import 'dovo_edge_fade.dart';
 
 /// Single-line text that smoothly pans horizontally with transparent 16-step edge fades when
 /// wider than its container, staying static when it fits or reduced motion is enabled.
@@ -45,10 +45,8 @@ class _DovoMarqueeTextState extends State<DovoMarqueeText> with SingleTickerProv
   static const Duration _resetFade = DovoMotion.normal;
   static const int _minScrollMs = 1200;
   static const int _maxScrollMs = 14000;
-  static const int _fadeSteps = 16;
   static const double _overflowSlop = 1.0;
   static const double _syncEpsilon = 0.5;
-  static const double _minFadeStopSpan = 0.001;
   static const double _maxEdgeFraction = 0.35;
   static const double _maxBleed = DovoSpacing.xl + DovoSpacing.lg;
 
@@ -128,31 +126,6 @@ class _DovoMarqueeTextState extends State<DovoMarqueeText> with SingleTickerProv
     return _MarqueeFrame(offset: 0, opacity: frac);
   }
 
-  static double _smoothTail(double t) => t * t * (3 - 2 * t);
-
-  static void _appendEdgeStops({
-    required List<double> stops,
-    required List<Color> colors,
-    required double startStop,
-    required double endStop,
-    required double progress,
-    required double opacity,
-    required bool fadeFromStart,
-  }) {
-    if (progress <= 0 || endStop - startStop <= _minFadeStopSpan) {
-      stops.add(fadeFromStart ? startStop : endStop);
-      colors.add(DovoColors.maskOpaque.withValues(alpha: opacity));
-      return;
-    }
-    for (var i = 0; i <= _fadeSteps; i++) {
-      final t = i / _fadeSteps;
-      final curveT = _smoothTail(fadeFromStart ? t : 1.0 - t);
-      final alpha = 1.0 - progress * (1.0 - curveT);
-      stops.add(startStop + (endStop - startStop) * t);
-      colors.add(DovoColors.maskOpaque.withValues(alpha: opacity * alpha));
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final style = DefaultTextStyle.of(context).style.merge(widget.style);
@@ -225,7 +198,7 @@ class _DovoMarqueeTextState extends State<DovoMarqueeText> with SingleTickerProv
 
                       final stops = <double>[];
                       final colors = <Color>[];
-                      _appendEdgeStops(
+                      appendDovoEdgeFadeStops(
                         stops: stops,
                         colors: colors,
                         startStop: 0.0,
@@ -234,7 +207,7 @@ class _DovoMarqueeTextState extends State<DovoMarqueeText> with SingleTickerProv
                         opacity: frame.opacity,
                         fadeFromStart: true,
                       );
-                      _appendEdgeStops(
+                      appendDovoEdgeFadeStops(
                         stops: stops,
                         colors: colors,
                         startStop: rightStop,

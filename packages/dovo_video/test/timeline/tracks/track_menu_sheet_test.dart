@@ -136,6 +136,9 @@ void main() {
       await tester.tap(find.text(TrackStrings.roleName(AudioRole.voice)));
       await tester.pumpAndSettle();
       expect(rig.track('tr_music').audioRole, AudioRole.voice);
+      // The chips scroll sideways; the last one waits past the edge.
+      await tester.ensureVisible(find.text(TrackStrings.roleName(AudioRole.effects)));
+      await tester.pumpAndSettle();
       await tester.tap(find.text(TrackStrings.roleName(AudioRole.effects)));
       await tester.pumpAndSettle();
       expect(rig.track('tr_music').audioRole, AudioRole.effects);

@@ -1,12 +1,16 @@
+import 'dart:math' as math;
+
+import 'package:flutter/rendering.dart' show FlexParentData, RenderFlex;
 import 'package:material_ui/material_ui.dart';
 
 import '../foundation/dovo_internal.dart';
 import '../theme/dovo_depth.dart';
 import '../theme/dovo_theme.dart';
 import '../theme/dovo_tokens.dart';
+import 'dovo_edge_fade.dart';
 import 'dovo_menu.dart';
 import 'dovo_pressable.dart';
-import 'dovo_row_layout.dart' show DovoTopInset;
+import 'dovo_row_layout.dart' show DovoStripBleed, DovoTopInset;
 import '../icons/dovo_icon.dart';
 
 /// The §8 pill look shared by [DovoChoiceChip] and [DovoTabPill]: a capsule; selected is
@@ -149,31 +153,85 @@ class DovoTabPill extends StatelessWidget {
   }
 }
 
-class DovoChipGroup extends StatelessWidget {
-  const DovoChipGroup({
-    super.key,
-    required this.children,
-    this.spacing = 8,
-    this.runSpacing,
-    this.alignment = WrapAlignment.start,
-  });
+/// A row of choice chips: one line that scrolls sideways when the chips don't
+/// fit, never wrapping. It runs over the content's side padding to the panel's edges
+/// ([DovoStripBleed]) with the first chip on the content's edge, fades softly where more chips wait
+/// past an edge, and scrolls the selected chip into view (itself only, never the page).
+class DovoChipGroup extends StatefulWidget {
+  const DovoChipGroup({super.key, required this.children, this.spacing = 8});
 
   final List<Widget> children;
   final double spacing;
 
-  /// Defaults to 8 on desktop and 0 on touch, where chips already carry a 44pt hit area.
-  final double? runSpacing;
-  final WrapAlignment alignment;
+  @override
+  State<DovoChipGroup> createState() => _DovoChipGroupState();
+}
+
+class _DovoChipGroupState extends State<DovoChipGroup> {
+  final _scroll = ScrollController();
+  final _row = GlobalKey();
+  int _revealed = -1;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  int get _selected => widget.children.indexWhere((c) => switch (c) {
+        DovoChoiceChip(:final selected) || DovoTabPill(:final selected) => selected,
+        _ => false,
+      });
+
+  /// Scrolls just far enough that chip [index] sits inside the content's edges ([bleed] in from
+  /// the row's ends); nothing moves when it shows already.
+  void _reveal(int index, double bleed) {
+    if (index == _revealed) return;
+    _revealed = index;
+    if (index < 0) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      var chip = (_row.currentContext?.findRenderObject() as RenderFlex?)?.firstChild;
+      for (var i = 0; i < index && chip != null; i++) {
+        chip = (chip.parentData! as FlexParentData).nextSibling;
+      }
+      if (chip == null) return;
+      final position = _scroll.position;
+      final start = bleed + (chip.parentData! as FlexParentData).offset.dx, end = start + chip.size.width;
+      final view = position.viewportDimension, offset = position.pixels;
+      final target = start - bleed < offset ? start - bleed : (end + bleed > offset + view ? end + bleed - view : offset);
+      if (target != offset) _scroll.jumpTo(target.clamp(position.minScrollExtent, position.maxScrollExtent));
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: spacing,
-      runSpacing: runSpacing ?? (context.isTouchPlatform ? 0 : 8),
-      alignment: alignment,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: children,
-    );
+    final bleed = DovoStripBleed.of(context);
+    _reveal(_selected, bleed);
+    return LayoutBuilder(builder: (context, constraints) {
+      // No chip is wider than the content: a long label still shortens with an ellipsis.
+      final widest = constraints.maxWidth;
+      return DovoStripBleed.wrap(
+        context,
+        DovoScrollEdgeFade(
+          width: math.max(bleed, DovoSpacing.xl),
+          child: SingleChildScrollView(
+            controller: _scroll,
+            scrollDirection: Axis.horizontal,
+            padding: EdgeInsets.symmetric(horizontal: bleed),
+            child: Row(
+              key: _row,
+              spacing: widget.spacing,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final chip in widget.children)
+                  widest.isFinite ? ConstrainedBox(constraints: BoxConstraints(maxWidth: widest), child: chip) : chip,
+              ],
+            ),
+          ),
+        ),
+      );
+    });
   }
 }
 

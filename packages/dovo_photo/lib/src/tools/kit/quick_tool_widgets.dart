@@ -19,6 +19,7 @@ import 'quick_tool_port.dart';
 import 'quick_tool_preview.dart';
 import 'quick_tool_save.dart';
 import 'quick_tool_spec.dart';
+import 'quick_tool_zoom.dart';
 
 /// The keys of the shared screen (tests).
 abstract final class QuickToolKeys {
@@ -59,6 +60,7 @@ abstract final class QuickToolKeys {
 
 /// The preview: a full-width band under the title bar with [preview]'s picture fitted edge to edge
 /// inside it, a small spinner while a newer one is coming, [error] when the photo can't be shown.
+/// Pinching it looks closer ([QuickZoomView]); a tool's [overlay] zooms with the picture.
 class QuickPreviewView extends StatefulWidget {
   /// The preview band.
   const QuickPreviewView({super.key, required this.preview, required this.busy, this.error, this.height = 280, this.overlay});
@@ -82,8 +84,7 @@ class QuickPreviewView extends StatefulWidget {
   final double height;
 
   /// This band with [overlay] over it (null: none).
-  QuickPreviewView withOverlay(Widget? overlay) =>
-      QuickPreviewView(key: key, preview: preview, busy: busy, error: error, height: height, overlay: overlay);
+  QuickPreviewView withOverlay(Widget? overlay) => QuickPreviewView(key: key, preview: preview, busy: busy, error: error, height: height, overlay: overlay);
 
   @override
   State<QuickPreviewView> createState() => _QuickPreviewViewState();
@@ -199,15 +200,27 @@ class _QuickPreviewViewState extends State<QuickPreviewView> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (image != null)
-              Center(
-                child: AspectRatio(
-                  aspectRatio: image.width / image.height,
-                  child: CustomPaint(
-                    painter: _alpha ? const QuickCheckerPainter() : null,
-                    child: RawImage(image: image, fit: BoxFit.contain, filterQuality: FilterQuality.medium),
-                  ),
-                ),
+            if (error == null && (image != null || widget.overlay != null))
+              QuickZoomView(
+                resetKey: image == null ? null : (image.width / image.height * 1000).round(),
+                maxScale: image == null ? 1 : quickZoomLimit(Size(image.width.toDouble(), image.height.toDouble()), widget.height),
+                builder: (context, scale) => Stack(fit: StackFit.expand, children: [
+                  if (image != null)
+                    Center(
+                      child: AspectRatio(
+                        aspectRatio: image.width / image.height,
+                        child: CustomPaint(
+                          painter: _alpha ? const QuickCheckerPainter() : null,
+                          child: RawImage(
+                            image: image,
+                            fit: BoxFit.contain,
+                            filterQuality: quickZoomFilter(context, image.width, widget.height * image.width / image.height, scale),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (widget.overlay case final overlay?) Positioned.fill(child: overlay),
+                ]),
               ),
             if (error != null)
               Center(
@@ -224,8 +237,8 @@ class _QuickPreviewViewState extends State<QuickPreviewView> {
                 ),
               )
             else if (image == null)
-              const Center(child: DovoSpinner(size: 24, semanticLabel: 'Making the preview')),
-            if (widget.overlay case final overlay? when error == null) Positioned.fill(child: overlay),
+              // Under a tool's layer, which works before the picture shows.
+              const IgnorePointer(child: Center(child: DovoSpinner(size: 24, semanticLabel: 'Making the preview'))),
             if (widget.busy && image != null)
               const Positioned(right: DovoSpacing.md, top: DovoSpacing.md, child: DovoSpinner(size: 16, semanticLabel: 'Updating the preview')),
           ],

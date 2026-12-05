@@ -206,6 +206,31 @@ class DovoRowBleed extends InheritedWidget {
   bool updateShouldNotify(DovoRowBleed oldWidget) => oldWidget.padding != padding;
 }
 
+/// The side padding a sideways strip (a row of chips) scrolls over, so it runs to the panel's
+/// edges while its first item lines up with the content. A sheet's [DovoRowBleed] gives it; a page
+/// with its own side padding provides this.
+class DovoStripBleed extends InheritedWidget {
+  const DovoStripBleed({super.key, required this.padding, required super.child});
+
+  /// The content's side padding.
+  final double padding;
+
+  /// How far a strip at [context] may reach over the padding on each side.
+  static double of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<DovoStripBleed>()?.padding ??
+      context.dependOnInheritedWidgetOfExactType<DovoRowBleed>()?.padding ??
+      0;
+
+  /// [child] widened by [of] on both sides.
+  static Widget wrap(BuildContext context, Widget child) {
+    final bleed = of(context);
+    return bleed <= 0 ? child : _RowBleedBox(bleed: bleed, child: child);
+  }
+
+  @override
+  bool updateShouldNotify(DovoStripBleed oldWidget) => oldWidget.padding != padding;
+}
+
 class _RowBleedBox extends SingleChildRenderObjectWidget {
   const _RowBleedBox({required this.bleed, required super.child});
 

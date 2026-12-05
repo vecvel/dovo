@@ -28,6 +28,7 @@ import '../kit/quick_tool_run.dart';
 import '../kit/quick_tool_screen.dart';
 import '../kit/quick_tool_spec.dart';
 import '../kit/quick_tool_widgets.dart';
+import '../kit/quick_tool_zoom.dart';
 
 /// Compare two photos, for the catalog.
 const comparePhotosTool = QuickToolDefinition(
@@ -100,7 +101,8 @@ abstract final class CompareKeys {
 
 /// The two photos side by side: each in a cell the size of the first, [gap] between them, at most
 /// 50 MP.
-({QuickLayout layout, double scale}) compareLayout(ImageFileInfo before, ImageFileInfo after, {double gap = 0, ImageColour background = ImageColour.transparent}) {
+({QuickLayout layout, double scale}) compareLayout(ImageFileInfo before, ImageFileInfo after,
+    {double gap = 0, ImageColour background = ImageColour.transparent}) {
   final (cw, ch) = (before.displayWidth.toDouble(), before.displayHeight.toDouble());
   final layout = QuickLayout(
     width: cw * 2 + gap,
@@ -119,7 +121,9 @@ ImageChain compareSliderChain(ImageFileInfo before, ImageFileInfo after, double 
   final (:layout, :scale) = compareLayout(before, after);
   final (w, h) = (math.max(1, (before.displayWidth * scale).round()), math.max(1, (before.displayHeight * scale).round()));
   final a = quickCellDrawing(layout.placements[0], scale)!;
-  final b = quickCellDrawing(QuickPlacement(input: 1, info: after, cell: (x: 0, y: 0, w: before.displayWidth.toDouble(), h: before.displayHeight.toDouble()), fit: QuickCellFit.fit), scale)!;
+  final b = quickCellDrawing(
+      QuickPlacement(input: 1, info: after, cell: (x: 0, y: 0, w: before.displayWidth.toDouble(), h: before.displayHeight.toDouble()), fit: QuickCellFit.fit),
+      scale)!;
   final x = (position.clamp(0.0, 1.0) * w).round();
   final shown = (x - a.x).clamp(0, a.w);
   final line = math.max(2.0, w / 400);
@@ -174,7 +178,10 @@ List<CompareRow> compareRows(ImageFileInfo a, ImageFileInfo b, {DateTime? aModif
 
 /// One line on how the two differ ("After is 34% smaller, 1000 × 750 instead of 4032 × 3024").
 String compareSummary(ImageFileInfo a, ImageFileInfo b, List<CompareRow> rows) {
-  final differing = [for (final r in rows) if (r.differs) r.label.toLowerCase()];
+  final differing = [
+    for (final r in rows)
+      if (r.differs) r.label.toLowerCase()
+  ];
   if (differing.isEmpty) return 'The same size, format and details.';
   final parts = <String>[];
   if (a.bytes > 0 && b.bytes > 0 && a.bytes != b.bytes) {
@@ -409,23 +416,28 @@ class _CompareViewerState extends State<CompareViewer> {
         width: double.infinity,
         clipBehavior: Clip.hardEdge,
         decoration: QuickPreviewView.decoration,
-        child: LayoutBuilder(builder: (context, constraints) {
-          final size = constraints.biggest;
-          final half = image.width / 2;
-          final aspect = half / image.height;
-          return switch (view) {
-            CompareView.sideBySide => CustomPaint(size: size, painter: _ComparePainter(image, aspect, view, 0, false)),
-            CompareView.blink => GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => setState(() => _after = !_after),
-                child: Stack(fit: StackFit.expand, children: [
-                  CustomPaint(painter: _ComparePainter(image, aspect, view, 0, _after)),
-                  Positioned(left: DovoSpacing.sm, top: DovoSpacing.sm, child: _Tag(_after ? 'After' : 'Before')),
-                ]),
-              ),
-            CompareView.slider => _slider(image, aspect, size),
-          };
-        }),
+        // Pinching looks closer; the divider and taps land on the same spot at any zoom.
+        child: QuickZoomView(
+          resetKey: view,
+          maxScale: quickZoomLimit(Size(image.width / 2, image.height.toDouble()), card.height),
+          builder: (context, scale) => LayoutBuilder(builder: (context, constraints) {
+            final size = constraints.biggest;
+            final half = image.width / 2;
+            final aspect = half / image.height;
+            return switch (view) {
+              CompareView.sideBySide => CustomPaint(size: size, painter: _ComparePainter(image, aspect, view, 0, false)),
+              CompareView.blink => GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() => _after = !_after),
+                  child: Stack(fit: StackFit.expand, children: [
+                    CustomPaint(painter: _ComparePainter(image, aspect, view, 0, _after)),
+                    Positioned(left: DovoSpacing.sm, top: DovoSpacing.sm, child: _Tag(_after ? 'After' : 'Before')),
+                  ]),
+                ),
+              CompareView.slider => _slider(image, aspect, size),
+            };
+          }),
+        ),
       ),
     );
   }
@@ -499,8 +511,7 @@ class _ComparePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_ComparePainter old) =>
-      old.image != image || old.view != view || old.position != position || old.after != after || old.aspect != aspect;
+  bool shouldRepaint(_ComparePainter old) => old.image != image || old.view != view || old.position != position || old.after != after || old.aspect != aspect;
 }
 
 /// A small label over the photo.

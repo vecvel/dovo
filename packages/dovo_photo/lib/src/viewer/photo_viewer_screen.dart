@@ -854,14 +854,17 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
                 left: 0,
                 right: 0,
                 bottom: 0,
-                child: _Bar(
-                  visible: _chrome,
-                  top: false,
-                  child: _Toolbar(
-                    actions: actions,
-                    favourite: favourite,
-                    onLiveText: canLiveText ? startLiveText : null,
-                    onInvoke: (a) => unawaited(_invoke(a, entry)),
+                child: DovoBottomChrome(
+                  shown: _chrome,
+                  child: _Bar(
+                    visible: _chrome,
+                    top: false,
+                    child: _Toolbar(
+                      actions: actions,
+                      favourite: favourite,
+                      onLiveText: canLiveText ? startLiveText : null,
+                      onInvoke: (a) => unawaited(_invoke(a, entry)),
+                    ),
                   ),
                 ),
               ),

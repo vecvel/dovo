@@ -12,6 +12,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 
 import '../kit/quick_tool.dart';
+import '../kit/quick_tool_framing.dart';
 import '../kit/quick_tool_input.dart';
 import '../kit/quick_tool_output.dart';
 import '../kit/quick_tool_preview.dart';
@@ -354,7 +355,8 @@ final class WallpaperSpec extends QuickToolSpec<WallpaperSettings> {
             child: DovoExportChoices(
               choices: [
                 for (final b in WallpaperBackdrop.values)
-                  DovoExportChoice(key: WallpaperKeys.backdrop(b), label: b.label, selected: b == settings.backdrop, onTap: () => update(settings.copyWith(backdrop: b))),
+                  DovoExportChoice(
+                      key: WallpaperKeys.backdrop(b), label: b.label, selected: b == settings.backdrop, onTap: () => update(settings.copyWith(backdrop: b))),
               ],
             ),
           ),
@@ -404,12 +406,24 @@ final class WallpaperSpec extends QuickToolSpec<WallpaperSettings> {
   }
 
   @override
-  Widget? previewView(
-      BuildContext context, QuickToolContext tool, WallpaperSettings settings, ValueChanged<WallpaperSettings> update, QuickPreviewView card) {
+  Widget? previewView(BuildContext context, QuickToolContext tool, WallpaperSettings settings, ValueChanged<WallpaperSettings> update, QuickPreviewView card) {
     final info = tool.info;
     if (info == null) return null;
-    return card.withOverlay(
-        _WallpaperStage(key: WallpaperKeys.stage, width: info.displayWidth, height: info.displayHeight, settings: settings, update: update));
+    final (w, h) = settings.size;
+    return card.withOverlay(QuickFramingStage(
+      aspect: w / h,
+      label: 'Wallpaper preview. Drag to move the photo, pinch to zoom, double-tap to centre.',
+      slots: [
+        QuickFrameSlot<WallpaperSettings>(
+          key: WallpaperKeys.stage,
+          rect: const Rect.fromLTWH(0, 0, 1, 1),
+          value: settings,
+          move: (s, g) => s.placed(info.displayWidth, info.displayHeight, dx: g.dx, dy: g.dy, zoomBy: g.zoomBy),
+          centred: settings.centred,
+          onChanged: update,
+        ),
+      ],
+    ));
   }
 
   @override
@@ -510,55 +524,3 @@ List<ImageOp> _blur(int w, int h, int k) => [
       ImageResize(math.max(1, w ~/ k), math.max(1, h ~/ k), filter: ImageResizeFilter.area),
       ImageResize(w, h, filter: ImageResizeFilter.mitchell),
     ];
-
-/// The layer over the preview: dragging moves the photo, pinching zooms it, a double tap centres
-/// it. Moves are in screen widths and heights, so they match the picture drawn in the card.
-class _WallpaperStage extends StatefulWidget {
-  const _WallpaperStage({super.key, required this.width, required this.height, required this.settings, required this.update});
-
-  final int width, height;
-  final WallpaperSettings settings;
-  final ValueChanged<WallpaperSettings> update;
-
-  @override
-  State<_WallpaperStage> createState() => _WallpaperStageState();
-}
-
-class _WallpaperStageState extends State<_WallpaperStage> {
-  double _lastScale = 1;
-
-  /// The settings while a drag is going (moves can come faster than the screen rebuilds).
-  WallpaperSettings? _live;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        // The picture shows contained in the card.
-        final (w, h) = widget.settings.size;
-        final room = Size(math.max(1, box.maxWidth), math.max(1, box.maxHeight));
-        final fit = math.min(room.width / w, room.height / h);
-        final shown = Size(w * fit, h * fit);
-        return Semantics(
-          label: 'Wallpaper preview. Drag to move the photo, pinch to zoom, double-tap to centre.',
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onDoubleTap: () => widget.update(widget.settings.centred),
-            onScaleStart: (_) {
-              _lastScale = 1;
-              _live = widget.settings;
-            },
-            onScaleEnd: (_) => _live = null,
-            onScaleUpdate: (d) {
-              final zoomBy = d.scale / _lastScale;
-              _lastScale = d.scale;
-              widget.update(_live = (_live ?? widget.settings).placed(
-                widget.width,
-                widget.height,
-                dx: d.focalPointDelta.dx / shown.width,
-                dy: d.focalPointDelta.dy / shown.height,
-                zoomBy: zoomBy,
-              ));
-            },
-          ),
-        );
-      });
-}
