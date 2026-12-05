@@ -5,7 +5,10 @@ import 'package:dovo_data/data.dart';
 import 'package:dovo_data/domain.dart';
 import 'package:dovo_playback/dovo_playback.dart';
 import 'package:dovo_platform/dovo_platform.dart';
+import '../library/file_actions/library_entry_media_item.dart' show resolveFileEntryForMedia;
+import '../library/files/library_store_providers.dart' show libraryStoreProvider;
 import '../library/library_providers.dart' show libraryControllerProvider;
+import '../library/organise/organise_providers.dart' show recordLibraryOpenProvider;
 import '../player/player_system_port.dart' show playerSystemPortProvider;
 import '../player/resume_frames.dart' show resumeFrameStoreProvider;
 import '../player/subtitle_default.dart';
@@ -399,11 +402,27 @@ class PlayerController extends Notifier<PlayerState> {
 
     // Sidecar subtitles (file.srt, Subs/file.en.srt) are loaded by mpv's sub-auto.
 
+    // Recents lists a library file however it was opened (its row, Continue watching, a video
+    // playlist, the queue).
+    unawaited(_recordRecentOpen(media));
+
     if (stored.recordHistory) {
       await _libraryRepo.recordPlayed(stored);
       if (token != _openToken) return;
       _awaitingHistoryDuration = true;
       _syncHistoryDuration();
+    }
+  }
+
+  /// Marks [media] opened in Recents when it is a Dovo library file; a failed write is ignored.
+  Future<void> _recordRecentOpen(MediaRef media) async {
+    if (!ref.mounted) return;
+    final entry = resolveFileEntryForMedia(ref.read(libraryStoreProvider), _libraryRepo, media);
+    if (entry == null || entry.isTrashed) return;
+    try {
+      await ref.read(recordLibraryOpenProvider)(entry.id);
+    } on Object {
+      // Recents is a convenience: playback goes on without it.
     }
   }
 
