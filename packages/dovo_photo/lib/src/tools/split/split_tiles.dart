@@ -221,8 +221,7 @@ final class SplitTilesSpec extends QuickToolSpec<SplitSettings> {
             divisions: 9,
             onChanged: (v) => update(s.copyWith(columns: v.round())),
           ),
-          const SizedBox(height: DovoSpacing.xs),
-          DovoGroupedList(children: [
+          QuickSettingsGroup(children: [
             DovoSwitchRow(
               key: SplitKeys.square,
               title: 'Square tiles',
@@ -231,7 +230,6 @@ final class SplitTilesSpec extends QuickToolSpec<SplitSettings> {
               onChanged: (v) => update(s.copyWith(square: v)),
             ),
           ]),
-          const SizedBox(height: DovoSpacing.md),
         ] else ...[
           QuickSliderRow(
             key: SplitKeys.slices,

@@ -565,68 +565,18 @@ class _MarkerEditViewState extends State<MarkerEditView> {
     final edit = widget.canEdit;
     final left = maxMarkerNoteLength - _note.text.characters.length;
     final leftText = MarkerStrings.noteLeft(left);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        DovoSheetHeader(
-          title: MarkerStrings.editTitle,
-          leading: DovoIconButton(
-            key: const ValueKey('marker-back'),
-            icon: DovoIcons.back,
-            tooltip: MarkerStrings.allMarkers,
-            onPressed: widget.onBack,
-          ),
+    // The header stays on top and Delete and Done stay pinned under the fields (DovoSheetBody).
+    return DovoSheetBody(
+      top: DovoSheetHeader(
+        title: MarkerStrings.editTitle,
+        leading: DovoIconButton(
+          key: const ValueKey('marker-back'),
+          icon: DovoIcons.back,
+          tooltip: MarkerStrings.allMarkers,
+          onPressed: widget.onBack,
         ),
-        // 12 pt under the header line, measured to what the row draws.
-        DovoSheetTopGap(
-          child: DovoListTile(
-          key: const ValueKey('marker-go-to'),
-          title: MarkerStrings.goTo,
-          subtitle: Timecode.format(widget.marker.time, widget.frameRate),
-          leading: MarkerFlag(colorIndex: _color),
-          onTap: widget.onJump,
-        ),
-        ),
-        const DovoSectionHeader(MarkerStrings.nameLabel),
-        DovoTextField(
-          key: const ValueKey('marker-name'),
-          controller: _name,
-          hint: MarkerStrings.nameHint,
-          semanticLabel: MarkerStrings.nameLabel,
-          enabled: edit,
-          textInputAction: TextInputAction.done,
-          textCapitalization: TextCapitalization.sentences,
-          inputFormatters: [LengthLimitingTextInputFormatter(maxMarkerNameLength)],
-        ),
-        const DovoSectionHeader(MarkerStrings.colorSection),
-        Wrap(
-          key: const ValueKey('marker-colors'),
-          spacing: 4,
-          runSpacing: 4,
-          children: [
-            for (var i = 0; i < markerPaletteSize; i++) _Swatch(index: i, selected: _color == i, onTap: edit ? () => _pick(i) : null),
-          ],
-        ),
-        const DovoSectionHeader(MarkerStrings.noteLabel),
-        DovoTextField(
-          key: const ValueKey('marker-note'),
-          controller: _note,
-          hint: MarkerStrings.noteHint,
-          semanticLabel: MarkerStrings.noteLabel,
-          enabled: edit,
-          minLines: 2,
-          maxLines: 5,
-          keyboardType: TextInputType.multiline,
-          textCapitalization: TextCapitalization.sentences,
-          inputFormatters: [LengthLimitingTextInputFormatter(maxMarkerNoteLength)],
-        ),
-        if (leftText != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(leftText, style: _font(DovoTextStyles.caption)),
-          ),
-        const SizedBox(height: 16),
+      ),
+      actions: [
         Wrap(
           alignment: WrapAlignment.end,
           spacing: 8,
@@ -643,6 +593,60 @@ class _MarkerEditViewState extends State<MarkerEditView> {
           ],
         ),
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // 12 pt under the header line, measured to what the row draws.
+          DovoSheetTopGap(
+            child: DovoListTile(
+              key: const ValueKey('marker-go-to'),
+              title: MarkerStrings.goTo,
+              subtitle: Timecode.format(widget.marker.time, widget.frameRate),
+              leading: MarkerFlag(colorIndex: _color),
+              onTap: widget.onJump,
+            ),
+          ),
+          const DovoSectionHeader(MarkerStrings.nameLabel),
+          DovoTextField(
+            key: const ValueKey('marker-name'),
+            controller: _name,
+            hint: MarkerStrings.nameHint,
+            semanticLabel: MarkerStrings.nameLabel,
+            enabled: edit,
+            textInputAction: TextInputAction.done,
+            textCapitalization: TextCapitalization.sentences,
+            inputFormatters: [LengthLimitingTextInputFormatter(maxMarkerNameLength)],
+          ),
+          const DovoSectionHeader(MarkerStrings.colorSection),
+          Wrap(
+            key: const ValueKey('marker-colors'),
+            spacing: 4,
+            runSpacing: 4,
+            children: [
+              for (var i = 0; i < markerPaletteSize; i++) _Swatch(index: i, selected: _color == i, onTap: edit ? () => _pick(i) : null),
+            ],
+          ),
+          const DovoSectionHeader(MarkerStrings.noteLabel),
+          DovoTextField(
+            key: const ValueKey('marker-note'),
+            controller: _note,
+            hint: MarkerStrings.noteHint,
+            semanticLabel: MarkerStrings.noteLabel,
+            enabled: edit,
+            minLines: 2,
+            maxLines: 5,
+            keyboardType: TextInputType.multiline,
+            textCapitalization: TextCapitalization.sentences,
+            inputFormatters: [LengthLimitingTextInputFormatter(maxMarkerNoteLength)],
+          ),
+          if (leftText != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(leftText, style: _font(DovoTextStyles.caption)),
+            ),
+        ],
+      ),
     );
   }
 }
@@ -701,7 +705,7 @@ class MarkerSheet extends ConsumerStatefulWidget {
 
   /// Shows the sheet (the list, or the editor of [marker]).
   static Future<void> show(BuildContext context, {required ProjectId projectId, MarkerId? marker}) =>
-      showDovoSheet<void>(context, title: null, builder: (_) => MarkerSheet(projectId: projectId, marker: marker));
+      showDovoSheet<void>(context, title: null, isScrollControlled: false, builder: (_) => MarkerSheet(projectId: projectId, marker: marker));
 
   @override
   ConsumerState<MarkerSheet> createState() => _MarkerSheetState();
@@ -790,21 +794,18 @@ class _MarkerSheetState extends ConsumerState<MarkerSheet> {
         onBack: _back,
       );
     } else {
-      body = Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          DovoSheetHeader(title: MarkerStrings.title, onClose: _close),
-          DovoSheetTopGap(
-            child: MarkerListView(
-              model: MarkerListModel.of(markers, rate, selected: state.selection.marker),
-              canEdit: canEdit,
-              onJump: _jump,
-              onEdit: _edit,
-              onAdd: _add,
-            ),
+      // The header stays on top while the markers scroll.
+      body = DovoSheetBody(
+        top: DovoSheetHeader(title: MarkerStrings.title, onClose: _close),
+        child: DovoSheetTopGap(
+          child: MarkerListView(
+            model: MarkerListModel.of(markers, rate, selected: state.selection.marker),
+            canEdit: canEdit,
+            onJump: _jump,
+            onEdit: _edit,
+            onAdd: _add,
           ),
-        ],
+        ),
       );
     }
     return PopScope(

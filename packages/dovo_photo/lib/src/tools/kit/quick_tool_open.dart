@@ -31,35 +31,30 @@ Future<void> showQuickToolChooser(BuildContext context, List<QuickToolDefinition
   final chosen = await showDovoSheet<QuickToolDefinition>(
     context,
     title: 'Photo tools',
-    builder: (sheetContext) => Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
+    // The line stays over the tools, which scroll under it when they don't fit.
+    builder: (sheetContext) => DovoSheetBody(
+      top: Padding(
+        padding: const EdgeInsets.only(bottom: DovoSpacing.md),
+        child: Text(
           inputs.length == 1 ? 'For this photo' : 'For ${inputs.length} photos',
           style: DovoTextStyles.bodySecondary,
         ),
-        const SizedBox(height: DovoSpacing.md),
-        Flexible(
-          child: SingleChildScrollView(
-            child: DovoGroupedList(
-              children: [
-                for (final tool in offered)
-                  DovoListTile(
-                    key: ValueKey('quick-tool-choose-${tool.id.name}'),
-                    leading: DovoIconTile(tool.icon),
-                    title: tool.title,
-                    subtitle: tool.description,
-                    showChevron: true,
-                    borderRadius: BorderRadius.zero,
-                    semanticLabel: '${tool.title}, ${tool.description}',
-                    onTap: () => Navigator.of(sheetContext).pop(tool),
-                  ),
-              ],
+      ),
+      child: DovoGroupedList(
+        children: [
+          for (final tool in offered)
+            DovoListTile(
+              key: ValueKey('quick-tool-choose-${tool.id.name}'),
+              leading: DovoIconTile(tool.icon),
+              title: tool.title,
+              subtitle: tool.description,
+              showChevron: true,
+              borderRadius: BorderRadius.zero,
+              semanticLabel: '${tool.title}, ${tool.description}',
+              onTap: () => Navigator.of(sheetContext).pop(tool),
             ),
-          ),
-        ),
-      ],
+        ],
+      ),
     ),
   );
   if (chosen == null || !context.mounted) return;

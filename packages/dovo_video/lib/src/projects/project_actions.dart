@@ -139,6 +139,7 @@ void showProjectsFailure(BuildContext context, ProjectsNotice notice) => DovoToa
 Future<String?> showRenameProjectSheet(BuildContext context, {required String initialName}) => showDovoSheet<String>(
       context,
       title: ProjectsStrings.renameTitle,
+      isScrollControlled: false,
       builder: (context) => RenameProjectForm(initialName: initialName),
     );
 
@@ -176,24 +177,9 @@ class _RenameProjectFormState extends State<RenameProjectForm> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        DovoTextField(
-          key: const ValueKey('rename-project-field'),
-          controller: _text,
-          autofocus: true,
-          hint: ProjectsStrings.renameHint,
-          errorText: _error,
-          textInputAction: TextInputAction.done,
-          semanticLabel: ProjectsStrings.renameHint,
-          onChanged: (_) {
-            if (_error != null) setState(() => _error = null);
-          },
-          onSubmitted: (_) => _save(),
-        ),
-        const SizedBox(height: DovoSpacing.lg),
+    // Cancel and Save stay pinned under the field, above the keyboard (DovoSheetBody).
+    return DovoSheetBody(
+      actions: [
         DovoButtonBar(
           children: [
             DovoButton.secondary(label: ProjectsStrings.cancel, onPressed: () => Navigator.of(context).pop()),
@@ -201,6 +187,25 @@ class _RenameProjectFormState extends State<RenameProjectForm> {
           ],
         ),
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DovoTextField(
+            key: const ValueKey('rename-project-field'),
+            controller: _text,
+            autofocus: true,
+            hint: ProjectsStrings.renameHint,
+            errorText: _error,
+            textInputAction: TextInputAction.done,
+            semanticLabel: ProjectsStrings.renameHint,
+            onChanged: (_) {
+              if (_error != null) setState(() => _error = null);
+            },
+            onSubmitted: (_) => _save(),
+          ),
+        ],
+      ),
     );
   }
 }

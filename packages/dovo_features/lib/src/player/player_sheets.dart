@@ -33,7 +33,7 @@ class PlayerSheetHost {
   /// Whether [sheet] is the one showing.
   bool isOpen(PlayerSheet sheet) => open == sheet;
 
-  /// Closes the open sheet, if any, then opens [sheet] from [context]'s navigator.
+  /// Closes the open sheet, if any, then opens [sheet] on the root navigator (where every sheet goes).
   void show(
     BuildContext context,
     PlayerSheet sheet, {
@@ -44,7 +44,7 @@ class PlayerSheetHost {
     Color? barrierColor,
   }) {
     close();
-    final navigator = Navigator.of(context);
+    final navigator = Navigator.of(context, rootNavigator: true);
     final wrap = wrapContent;
     final route = createDovoSheetRoute<void>(
       context,

@@ -69,6 +69,7 @@ Future<bool> showQuickToolResult(
 }) async {
   final done = await showDovoSheet<bool>(
     context,
+    isScrollControlled: false,
     builder: (sheetContext) => _ResultBody(result: result, outcome: outcome, photos: photos, port: port, note: note),
   );
   return done ?? false;
@@ -106,7 +107,24 @@ class _ResultBody extends StatelessWidget {
       QuickSaveTarget.share => 'Sent with another app.',
     };
     final outputs = result.outputs;
-    return SingleChildScrollView(
+    // The rows scroll; Open and Done stay pinned under them (DovoSheetBody).
+    return DovoSheetBody(
+      actions: [
+        if (canOpen) ...[
+          DovoButton.primary(
+            key: QuickResultKeys.open,
+            label: outcome.entries.length == 1 ? 'Open' : 'Open ${quickPhotoCount(outcome.entries.length)}',
+            icon: DovoIcons.photos,
+            expand: true,
+            onPressed: () {
+              Navigator.of(context).pop(false);
+              unawaited(open(context, outcome.entries));
+            },
+          ),
+          DovoButton.secondary(key: QuickResultKeys.done, label: 'Done', expand: true, onPressed: () => Navigator.of(context).pop(true)),
+        ] else
+          DovoButton.primary(key: QuickResultKeys.done, label: 'Done', expand: true, onPressed: () => Navigator.of(context).pop(true)),
+      ],
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -197,22 +215,6 @@ class _ResultBody extends StatelessWidget {
               ],
             ),
           ],
-          const SizedBox(height: DovoSpacing.lg),
-          if (canOpen) ...[
-            DovoButton.primary(
-              key: QuickResultKeys.open,
-              label: outcome.entries.length == 1 ? 'Open' : 'Open ${quickPhotoCount(outcome.entries.length)}',
-              icon: DovoIcons.photos,
-              expand: true,
-              onPressed: () {
-                Navigator.of(context).pop(false);
-                unawaited(open(context, outcome.entries));
-              },
-            ),
-            const SizedBox(height: DovoSpacing.sm),
-            DovoButton.secondary(key: QuickResultKeys.done, label: 'Done', expand: true, onPressed: () => Navigator.of(context).pop(true)),
-          ] else
-            DovoButton.primary(key: QuickResultKeys.done, label: 'Done', expand: true, onPressed: () => Navigator.of(context).pop(true)),
         ],
       ),
     );

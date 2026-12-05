@@ -11,7 +11,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../filters/sort_filter_sheet.dart' show HomeSortFilterSection;
+import '../filters/sort_filter_sheet.dart' show HomeSortFilterActions, HomeSortFilterSection;
 import '../home/home_chrome.dart' show HomeSearchRowButton;
 import '../tabs/all_tab.dart';
 import 'name_search_controller.dart';
@@ -59,6 +59,7 @@ void setLibrarySearchOptions(WidgetRef ref, LibraryAllKey options) {
 /// Opens the open search's Sort and filter sheet.
 Future<void> showLibrarySearchFilterSheet(BuildContext context) => showDovoSheet<void>(
       context,
+      isScrollControlled: false,
       title: SearchSortFilterLabels.title,
       builder: (context) => const LibrarySearchFilterSheet(),
     );
@@ -96,58 +97,40 @@ class LibrarySearchFilterSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final options = ref.watch(libraryAllOptionsProvider);
-    return Column(
+    // The choices scroll; Reset and Done stay pinned under them (DovoSheetBody).
+    return DovoSheetBody(
       key: SearchSortFilterLabels.sheet,
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Flexible(
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                HomeSortFilterSection('Sort by', [
-                  for (final sort in LibraryAllSort.values)
-                    DovoChoiceChip(
-                      key: SearchSortFilterLabels.sort(sort),
-                      label: sort.label,
-                      selected: sort == options.sort,
-                      onTap: () => setLibrarySearchOptions(ref, (sort: sort, type: options.type)),
-                    ),
-                ]),
-                HomeSortFilterSection('Type', [
-                  for (final type in LibraryAllType.values)
-                    DovoChoiceChip(
-                      key: SearchSortFilterLabels.type(type),
-                      label: type.label,
-                      selected: type == options.type,
-                      onTap: () => setLibrarySearchOptions(ref, (sort: options.sort, type: type)),
-                    ),
-                ]),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: DovoSpacing.lg),
-        Row(
-          children: [
-            DovoButton.text(
-              key: SearchSortFilterLabels.reset,
-              label: 'Reset',
-              onPressed: librarySearchOptionsChanged(options)
-                  ? () => setLibrarySearchOptions(ref, libraryAllDefaultOptions)
-                  : null,
-            ),
-            const Spacer(),
-            DovoButton.primary(
-              key: SearchSortFilterLabels.done,
-              label: 'Done',
-              onPressed: () => Navigator.of(context).maybePop(),
-            ),
-          ],
+      actions: [
+        HomeSortFilterActions(
+          resetKey: SearchSortFilterLabels.reset,
+          doneKey: SearchSortFilterLabels.done,
+          onReset: librarySearchOptionsChanged(options) ? () => setLibrarySearchOptions(ref, libraryAllDefaultOptions) : null,
         ),
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          HomeSortFilterSection('Sort by', [
+            for (final sort in LibraryAllSort.values)
+              DovoChoiceChip(
+                key: SearchSortFilterLabels.sort(sort),
+                label: sort.label,
+                selected: sort == options.sort,
+                onTap: () => setLibrarySearchOptions(ref, (sort: sort, type: options.type)),
+              ),
+          ]),
+          HomeSortFilterSection('Type', [
+            for (final type in LibraryAllType.values)
+              DovoChoiceChip(
+                key: SearchSortFilterLabels.type(type),
+                label: type.label,
+                selected: type == options.type,
+                onTap: () => setLibrarySearchOptions(ref, (sort: options.sort, type: type)),
+              ),
+          ]),
+        ],
+      ),
     );
   }
 }

@@ -338,14 +338,15 @@ final class ResizePhotoSpec extends QuickToolSpec<ResizeSettings> {
                   update(settings.keepProportions && aspect != null ? settings.copyWith(width: _side(v / aspect), height: v) : settings.copyWith(height: v));
                 }),
               ]),
-              DovoSwitchRow(
-                key: ResizePhotoKeys.keepProportions,
-                title: 'Keep proportions',
-                subtitle: settings.keepProportions ? 'Each photo gets this width and a height of its own shape.' : null,
-                value: settings.keepProportions,
-                onChanged: (v) => update(settings.copyWith(keepProportions: v, height: aspect == null ? null : _side(settings.width * aspect))),
-              ),
-              const SizedBox(height: DovoSpacing.sm),
+              QuickSettingsGroup(children: [
+                DovoSwitchRow(
+                  key: ResizePhotoKeys.keepProportions,
+                  title: 'Keep proportions',
+                  subtitle: settings.keepProportions ? 'Each photo gets this width and a height of its own shape.' : null,
+                  value: settings.keepProportions,
+                  onChanged: (v) => update(settings.copyWith(keepProportions: v, height: aspect == null ? null : _side(settings.width * aspect))),
+                ),
+              ]),
               if (!settings.keepProportions)
                 DovoExportOptionRow(
                   label: 'Fit',
@@ -379,16 +380,18 @@ final class ResizePhotoSpec extends QuickToolSpec<ResizeSettings> {
               ),
             ],
         },
-        DovoSwitchRow(
-          key: ResizePhotoKeys.enlarge,
-          title: 'Allow enlarging',
-          subtitle: settings.enlarge ? 'Smaller photos are made bigger to reach the size.' : 'Smaller photos keep their size.',
-          value: settings.enlarge,
-          onChanged: (v) => update(settings.copyWith(enlarge: v)),
-        ),
+        QuickSettingsGroup(children: [
+          DovoSwitchRow(
+            key: ResizePhotoKeys.enlarge,
+            title: 'Allow enlarging',
+            subtitle: settings.enlarge ? 'Smaller photos are made bigger to reach the size.' : 'Smaller photos keep their size.',
+            value: settings.enlarge,
+            onChanged: (v) => update(settings.copyWith(enlarge: v)),
+          ),
+        ]),
         if (info != null && plan != null)
           Padding(
-            padding: const EdgeInsets.only(top: DovoSpacing.sm, bottom: DovoSpacing.md),
+            padding: const EdgeInsets.only(bottom: DovoSpacing.md),
             child: Text(
               resizeResultLine(info.displayWidth, info.displayHeight, plan),
               key: ResizePhotoKeys.result,

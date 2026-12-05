@@ -321,7 +321,8 @@ void main() {
       final firstInSheet = find.descendant(of: _sheetScroll, matching: first).first;
       expect(tester.getTopLeft(firstInSheet).dy - line, closeTo(DovoRowMetrics.inset, 0.5), reason: '$name: the gap under the line');
       final title = tester.getTopLeft(find.descendant(of: header, matching: find.byType(Text)).first).dx;
-      final button = find.descendant(of: _sheetScroll, matching: find.byType(DovoButton)).last;
+      // The buttons are pinned under the scrolling content, at the same edge.
+      final button = find.descendant(of: find.byType(DovoSheetBody), matching: find.byType(DovoButton)).last;
       expect(tester.getTopLeft(button).dx, closeTo(title, 0.5), reason: '$name: the content edge');
       expect(tester.takeException(), isNull);
       _closeSheet(tester);
@@ -347,7 +348,7 @@ void main() {
     final status = tester.getRect(find.textContaining('Allow the microphone'));
     expect(status.top - intro.bottom, closeTo(DovoSpacing.xs, 0.5), reason: 'Auto check: the intro and its status');
     final start = tester.getRect(find.widgetWithText(DovoButton, 'Start'));
-    expect(start.top - status.bottom, closeTo(DovoSpacing.lg, 0.5), reason: 'the button gets room');
+    expect(start.top - status.bottom, closeTo(DovoSpacing.md, 0.5), reason: 'the pinned button gets the sheet’s gap above it');
     await _finish(tester);
   });
 

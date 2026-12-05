@@ -232,20 +232,14 @@ final class RemoveBackgroundSpec extends QuickToolSpec<RemoveBackgroundSettings>
           ),
         ),
         if (settings.mode == BackgroundMode.colour)
-          Padding(
-            padding: const EdgeInsets.only(bottom: DovoSpacing.md),
-            child: Row(
-              children: [
-                Expanded(child: Text('Colour', style: DovoFlowText.section)),
-                DovoColorField(
-                  key: RemoveBackgroundKeys.colour,
-                  label: 'Background colour',
-                  color: Color(settings.colour),
-                  onChanged: (c) => update(settings.copyWith(colour: c.toARGB32() | 0xFF000000)),
-                ),
-              ],
+          QuickSettingsGroup(children: [
+            QuickColorTile(
+              key: RemoveBackgroundKeys.colour,
+              label: 'Background colour',
+              color: Color(settings.colour),
+              onChanged: (c) => update(settings.copyWith(colour: c.toARGB32() | 0xFF000000)),
             ),
-          ),
+          ]),
         if (signature)
           DovoExportOptionRow(
             label: 'Ink',
@@ -283,20 +277,15 @@ final class RemoveBackgroundSpec extends QuickToolSpec<RemoveBackgroundSettings>
           onChanged: (v) => update(settings.copyWith(refine: v.round())),
         ),
         if (signature && canAdd)
-          Padding(
-            padding: const EdgeInsets.only(bottom: DovoSpacing.lg),
-            child: DovoGroupedList(
-              children: [
-                DovoSwitchRow(
-                  key: RemoveBackgroundKeys.addToSignatures,
-                  title: 'Add to Saved signatures',
-                  subtitle: 'Ready to place when you sign a PDF.',
-                  value: settings.addToSignatures,
-                  onChanged: (v) => update(settings.copyWith(addToSignatures: v)),
-                ),
-              ],
+          QuickSettingsGroup(children: [
+            DovoSwitchRow(
+              key: RemoveBackgroundKeys.addToSignatures,
+              title: 'Add to Saved signatures',
+              subtitle: 'Ready to place when you sign a PDF.',
+              value: settings.addToSignatures,
+              onChanged: (v) => update(settings.copyWith(addToSignatures: v)),
             ),
-          ),
+          ]),
       ],
     );
   }

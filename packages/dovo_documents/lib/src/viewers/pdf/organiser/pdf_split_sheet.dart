@@ -23,6 +23,7 @@ enum PdfSplitMode {
 Future<List<PdfPageRange>?> showPdfSplitSheet(BuildContext context, {required int pageCount}) => showDovoSheet<List<PdfPageRange>>(
       context,
       title: 'Split',
+      isScrollControlled: false,
       builder: (sheetContext) => PdfSplitForm(pageCount: pageCount, onDone: (ranges) => Navigator.of(sheetContext).pop(ranges)),
     );
 
@@ -79,7 +80,17 @@ class _PdfSplitFormState extends State<PdfSplitForm> {
         : whole
             ? 'That’s the whole file'
             : (count == 1 ? 'Makes 1 new file' : 'Makes $count new files');
-    return SingleChildScrollView(
+    // Split stays pinned under the form, above the keyboard (DovoSheetBody).
+    return DovoSheetBody(
+      actions: [
+        DovoButton.primary(
+          key: const ValueKey('pdf-split-go'),
+          label: 'Split',
+          expand: true,
+          semanticLabel: 'Split',
+          onPressed: count > 0 && !whole ? () => widget.onDone(ranges!) : null,
+        ),
+      ],
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -131,14 +142,6 @@ class _PdfSplitFormState extends State<PdfSplitForm> {
             ),
           const SizedBox(height: DovoSpacing.sm),
           Semantics(liveRegion: true, child: Text(summary, maxLines: 2, overflow: TextOverflow.ellipsis, style: DovoTextStyles.bodySecondary)),
-          const SizedBox(height: DovoSpacing.lg),
-          DovoButton.primary(
-            key: const ValueKey('pdf-split-go'),
-            label: 'Split',
-            expand: true,
-            semanticLabel: 'Split',
-            onPressed: count > 0 && !whole ? () => widget.onDone(ranges!) : null,
-          ),
         ],
       ),
     );
