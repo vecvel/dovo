@@ -1,19 +1,23 @@
-// Device frame (ENGINE_TODO §3D photo tools): one or many screenshots or photos put inside a
-// phone, a laptop, a browser window or a desktop window, over a gradient, a colour or nothing,
-// with a soft shadow. The frames are our own plain vector drawings (rounded bodies, bezels, a
-// camera dot, window bars), built from the engine's shapes and composed through the chain, so the
+// Device frame (ENGINE_TODO §3D photo tools): one or many screenshots or photos put inside an
+// iPhone, an iPad, an Android phone, a laptop, a browser window or a desktop window, over a
+// gradient, a colour or nothing, with a soft shadow. The frames are our own vector drawings: the
+// phones and the tablet from their published sizes (device_models.dart: the display's corners, the
+// border and band, the Dynamic Island or punch hole, the buttons), the others plain rounded bodies
+// and window bars. They are built from the engine's shapes and composed through the chain, so the
 // preview (drawn on a screen-size copy, as the photo goes in as a layer) matches the export.
 //
-// The screen takes the photo's own shape where the device allows it (a tall screenshot gets a
-// tall phone, a wide one a landscape phone or a laptop), or a shape chosen for that device, which
-// the photo then fills from its middle. Auto picks the device from each photo's shape. The screen
-// keeps the photo's pixels, up to a picture of about 24 MP.
+// A phone's or tablet's screen has its model's shape, standing as the photo does (or as chosen); a
+// laptop's or a window's takes the photo's own shape within the device's range, or a shape chosen.
+// The photo fills the screen from its middle and is moved and zoomed on the preview. Auto picks the
+// device from each photo's shape: an iPhone or an iPad on Apple's systems, an Android phone on
+// Android, a laptop for the rest. The screen keeps the photo's pixels, up to a picture of about
+// 24 MP.
 
 import 'dart:math' as math;
 
 import 'package:dovo_render/image.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
-import 'package:flutter/foundation.dart' show mapEquals;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, mapEquals;
 import 'package:flutter/widgets.dart';
 
 import '../kit/quick_tool.dart';
@@ -26,14 +30,17 @@ import '../kit/quick_tool_run.dart';
 import '../kit/quick_tool_screen.dart';
 import '../kit/quick_tool_spec.dart';
 import '../kit/quick_tool_widgets.dart';
+import 'device_models.dart';
+
+export 'device_models.dart';
 
 /// Device frame, for the catalog.
 const deviceFrameTool = QuickToolDefinition(
   id: QuickToolId.deviceFrame,
   title: 'Device frame',
-  description: 'Screenshots in a phone or window',
+  description: 'Screenshots in an iPhone, iPad or window',
   icon: DovoIcons.deviceFrame,
-  keywords: ['device', 'frame', 'mockup', 'screenshot', 'phone', 'laptop', 'browser', 'window', 'desktop', 'present', 'app store'],
+  keywords: ['device', 'frame', 'mockup', 'screenshot', 'phone', 'iphone', 'ipad', 'tablet', 'android', 'laptop', 'browser', 'window', 'desktop', 'present', 'app store'],
   builder: _screen,
 );
 
@@ -45,8 +52,14 @@ enum DeviceKind {
   /// Picked from each photo's shape.
   auto('Auto'),
 
-  /// A phone, upright or on its side.
-  phone('Phone'),
+  /// An iPhone, upright or on its side.
+  iphone('iPhone'),
+
+  /// An iPad, upright or on its side.
+  ipad('iPad'),
+
+  /// An Android phone, upright or on its side.
+  android('Android'),
 
   /// A laptop.
   laptop('Laptop'),
@@ -58,6 +71,26 @@ enum DeviceKind {
   window('Window');
 
   const DeviceKind(this.label);
+
+  /// The chip label.
+  final String label;
+
+  /// Whether it is a phone or tablet drawn from a model (its screen has the model's shape).
+  bool get handheld => this == iphone || this == ipad || this == android;
+}
+
+/// How a phone or tablet stands.
+enum DeviceTurn {
+  /// As the photo does: on its side for a wide photo.
+  auto('Like the photo'),
+
+  /// Upright.
+  upright('Upright'),
+
+  /// On its side.
+  side('On its side');
+
+  const DeviceTurn(this.label);
 
   /// The chip label.
   final String label;
@@ -83,9 +116,8 @@ final class DeviceAspect {
   int get hashCode => Object.hash(label, ratio);
 }
 
-/// The screen shapes each device offers besides the photo's own.
+/// The screen shapes a laptop or window offers besides the photo's own.
 const Map<DeviceKind, List<DeviceAspect>> deviceAspects = {
-  DeviceKind.phone: [DeviceAspect('19.5:9', 9 / 19.5), DeviceAspect('16:9', 9 / 16)],
   DeviceKind.laptop: [DeviceAspect('16:10', 16 / 10), DeviceAspect('16:9', 16 / 9), DeviceAspect('3:2', 3 / 2)],
   DeviceKind.browser: [DeviceAspect('16:10', 16 / 10), DeviceAspect('4:3', 4 / 3), DeviceAspect('1:1', 1)],
   DeviceKind.window: [DeviceAspect('16:10', 16 / 10), DeviceAspect('4:3', 4 / 3), DeviceAspect('1:1', 1)],
@@ -134,7 +166,7 @@ const List<DeviceGradient> deviceGradients = [
   DeviceGradient('Night', Color(0xFF434343), Color(0xFF0B0B0C)),
 ];
 
-/// The frame's colours.
+/// The colours of a laptop's or window's frame.
 enum DeviceTone {
   /// A dark body and bars.
   dark('Dark'),
@@ -159,6 +191,9 @@ final class DeviceFrameSettings {
     this.gradient = 0,
     this.colour = const Color(0xFFF2F2F4),
     this.tone = DeviceTone.dark,
+    this.model = DeviceModel.iphone17Pro,
+    this.finish = DeviceFinish.black,
+    this.turn = DeviceTurn.auto,
     this.shadow = true,
     this.framings = const {},
   });
@@ -178,8 +213,20 @@ final class DeviceFrameSettings {
   /// The background colour, for [DeviceBackground.colour].
   final Color colour;
 
-  /// The frame's colours.
+  /// A laptop's or window's colours.
   final DeviceTone tone;
+
+  /// The iPhone.
+  final DeviceModel model;
+
+  /// A phone's or tablet's finish (the model's first where it doesn't come in this one).
+  final DeviceFinish finish;
+
+  /// How a phone or tablet stands.
+  final DeviceTurn turn;
+
+  /// [model]'s finish: [finish] where it comes in it.
+  DeviceFinish finishOf(DeviceModel model) => model.finishes.contains(finish) ? finish : model.finishes.first;
 
   /// Whether the device casts a shadow.
   final bool shadow;
@@ -199,6 +246,9 @@ final class DeviceFrameSettings {
     int? gradient,
     Color? colour,
     DeviceTone? tone,
+    DeviceModel? model,
+    DeviceFinish? finish,
+    DeviceTurn? turn,
     bool? shadow,
     Map<QuickToolInput, QuickFraming>? framings,
   }) =>
@@ -209,6 +259,9 @@ final class DeviceFrameSettings {
         gradient: gradient ?? this.gradient,
         colour: colour ?? this.colour,
         tone: tone ?? this.tone,
+        model: model ?? this.model,
+        finish: finish ?? this.finish,
+        turn: turn ?? this.turn,
         shadow: shadow ?? this.shadow,
         framings: framings ?? this.framings,
       );
@@ -222,12 +275,15 @@ final class DeviceFrameSettings {
       other.gradient == gradient &&
       other.colour == colour &&
       other.tone == tone &&
+      other.model == model &&
+      other.finish == finish &&
+      other.turn == turn &&
       other.shadow == shadow &&
       mapEquals(other.framings, framings);
 
   @override
-  int get hashCode => Object.hash(
-      device, aspect, background, gradient, colour, tone, shadow, Object.hashAllUnordered(framings.entries.map((e) => Object.hash(e.key, e.value))));
+  int get hashCode => Object.hash(device, aspect, background, gradient, colour, tone, model, finish, turn, shadow,
+      Object.hashAllUnordered(framings.entries.map((e) => Object.hash(e.key, e.value))));
 }
 
 /// Keys of Device frame's own parts (tests).
@@ -242,6 +298,11 @@ abstract final class DeviceFrameKeys {
 
   /// A tone chip.
   static ValueKey<String> toneChip(DeviceTone t) => ValueKey('device-frame-tone-${t.name}');
+
+  /// A model chip, a finish chip and a turn chip.
+  static ValueKey<String> modelChip(DeviceModel m) => ValueKey('device-frame-model-${m.name}');
+  static ValueKey<String> finishChip(DeviceFinish f) => ValueKey('device-frame-finish-${f.name}');
+  static ValueKey<String> turnChip(DeviceTurn t) => ValueKey('device-frame-turn-${t.name}');
 
   /// A background chip.
   static ValueKey<String> backgroundChip(DeviceBackground b) => ValueKey('device-frame-background-${b.name}');
@@ -259,24 +320,43 @@ abstract final class DeviceFrameKeys {
   static const screen = ValueKey('device-frame-screen');
 }
 
-/// The device for a photo of [w] × [h] under [kind]: Auto puts tall and very wide photos in a
-/// phone and the rest in a laptop.
-DeviceKind deviceKindFor(int w, int h, DeviceKind kind) {
+/// The device for a photo of [w] × [h] under [kind] on [platform]: Auto puts a photo shaped like a
+/// phone's screen (tall, or very wide) in an iPhone, one shaped like a tablet's (3:4 or 4:3) in an
+/// iPad, and the rest in a laptop; on Android the phone is an Android phone and there is no tablet.
+DeviceKind deviceKindFor(int w, int h, DeviceKind kind, {TargetPlatform? platform}) {
   if (kind != DeviceKind.auto) return kind;
   final r = w / h;
-  return r <= 0.8 || r >= 1.95 ? DeviceKind.phone : DeviceKind.laptop;
+  if ((platform ?? defaultTargetPlatform) == TargetPlatform.android) return r <= 0.8 || r >= 1.95 ? DeviceKind.android : DeviceKind.laptop;
+  if (r <= 0.62 || r >= 1.95) return DeviceKind.iphone;
+  if ((r > 0.62 && r <= 0.85) || (r >= 1.2 && r <= 1.45)) return DeviceKind.ipad;
+  return DeviceKind.laptop;
 }
 
-/// The screen's width over height for a photo of [w] × [h] in [kind] ([aspect] null: the photo's
-/// own, brought into the range the device has). A phone stands the way the photo does.
-double deviceScreenRatio(int w, int h, DeviceKind kind, DeviceAspect? aspect) {
+/// The phone or tablet [kind] draws under [s] (null for a laptop or window).
+DeviceModel? deviceModelFor(DeviceKind kind, DeviceFrameSettings s) => switch (kind) {
+      DeviceKind.iphone => s.model,
+      DeviceKind.ipad => DeviceModel.ipadPro,
+      DeviceKind.android => DeviceModel.android,
+      _ => null,
+    };
+
+/// Whether a phone or tablet stands on its side for a photo of [w] × [h] turned as [turn] says.
+bool deviceOnItsSide(int w, int h, DeviceTurn turn) => switch (turn) {
+      DeviceTurn.auto => w > h,
+      DeviceTurn.upright => false,
+      DeviceTurn.side => true,
+    };
+
+/// The screen's width over height for a photo of [w] × [h] in [kind] under [s]: a phone's or
+/// tablet's model's shape, standing as [DeviceFrameSettings.turn] says; for the others the shape
+/// chosen ([DeviceFrameSettings.aspect]) or the photo's own, brought into the device's range.
+double deviceScreenRatio(int w, int h, DeviceKind kind, DeviceFrameSettings s) {
   final r = w / h;
-  if (kind == DeviceKind.phone) {
-    final upright = r <= 1;
-    final tall = aspect?.ratio ?? (upright ? r : 1 / r).clamp(0.42, 0.62);
-    return upright ? tall : 1 / tall;
+  if (deviceModelFor(kind, s) case final model?) {
+    final upright = model.geometry.ratio;
+    return deviceOnItsSide(w, h, s.turn) ? 1 / upright : upright;
   }
-  if (aspect case final a?) return a.ratio;
+  if (s.aspect case final a?) return a.ratio;
   return switch (kind) {
     DeviceKind.laptop => r.clamp(1.25, 1.8),
     _ => r.clamp(0.6, 2.4),
@@ -396,39 +476,28 @@ DeviceRect _union(Iterable<DeviceRect> rects) {
   return (x: x0, y: y0, w: x1 - x0, h: y1 - y0);
 }
 
-/// A phone around a [sw] × [sh] screen: a rounded body with a thin rim and its highlight, a black
-/// bezel, a camera dot, and buttons on the long sides.
-_Drawing _phone(double sw, double sh, _Tone tone) {
-  final upright = sw <= sh;
-  final short = math.min(sw, sh), long = math.max(sw, sh);
-  final t = 0.045 * short; // bezel
-  final rim = 0.014 * short;
-  final inset = t + rim;
-  final bw = sw + 2 * inset, bh = sh + 2 * inset;
-  final r = 0.15 * (short + 2 * inset);
-  final body = _Box(0, 0, bw, bh, r);
-  // Buttons stand out of the long sides, under the body.
-  final bt = 0.012 * short, out = 0.008 * short;
-  final buttons = [
-    for (final (right, at, len) in [(true, 0.22, 0.1), (false, 0.18, 0.06), (false, 0.27, 0.1)])
-      upright ? _Box(right ? bw - bt + out : -out, at * long, bt, len * long, bt / 2) : _Box(at * long, right ? -out : bh - bt + out, len * long, bt, bt / 2),
-  ];
+/// A phone or tablet of [model] in [finish] around a [sw] × [sh] screen: the band (with its
+/// highlight) and buttons in the finish's colours, the black glass, and the camera cut-out over the
+/// screen or the camera dot in the bezel (handheldLayout).
+_Drawing _handheld(DeviceModel model, DeviceFinish finish, double sw, double sh) {
+  final l = handheldLayout(model.geometry, sw, sh);
+  _Box box(DeviceBox b) => _Box(b.x, b.y, b.w, b.h, b.r);
+  final body = box(l.body);
+  final buttons = [for (final b in l.buttons) box(b)];
   final d = _Drawing(
-    screenAt: (inset, inset),
-    screenRadius: math.max(0, r - inset),
+    screenAt: (l.screen.x, l.screen.y),
+    screenRadius: l.screen.r,
     outline: [body],
     bounds: _union([body.rect, for (final b in buttons) b.rect]),
   );
-  final hl = 0.003 * short;
-  // The camera: a dot in the screen's top as the phone stands.
-  final (cx, cy) = upright ? (bw / 2, inset + 0.03 * short) : (inset + 0.03 * short, bh / 2);
+  final hl = l.highlight;
   d.under
-    ..add(_fill(tone.body, buttons))
-    ..add(_fill(tone.body, [body]))
-    ..add(_fill(_bezel, [_Box(rim, rim, bw - 2 * rim, bh - 2 * rim, r - rim)]));
-  d.over
-    ..add((parts: [_Box(hl / 2, hl / 2, bw - hl, bh - hl, r - hl / 2)], colour: tone.edge, stroke: hl))
-    ..add(_fill(_bezel, [_Dot(cx, cy, 0.016 * short)]));
+    ..add(_fill(finish.button, buttons))
+    ..add(_fill(finish.band, [body]))
+    ..add(_fill(_bezel, [box(l.glass)]));
+  d.over.add((parts: [_Box(hl / 2, hl / 2, l.body.w - hl, l.body.h - hl, l.body.r - hl / 2)], colour: finish.highlight, stroke: hl));
+  if (l.cutout case final c?) d.over.add(_fill(_bezel, [box(c)]));
+  if (l.camera case final c?) d.over.add(_fill(const ImageColour(0.09, 0.09, 0.1), [box(c)]));
   return d;
 }
 
@@ -493,12 +562,13 @@ typedef _Layout = ({_Drawing d, double ox, double oy, int width, int height, int
 /// The layout for a [w] × [h] photo under [s].
 _Layout _layout(int w, int h, DeviceFrameSettings s) {
   final kind = deviceKindFor(w, h, s.device);
-  final ratio = deviceScreenRatio(w, h, kind, s.aspect);
+  final ratio = deviceScreenRatio(w, h, kind, s);
+  final model = deviceModelFor(kind, s);
   // The largest part of the photo of the screen's shape: all of it when the shapes agree.
   final (cw, ch) = w / h > ratio ? ((h * ratio).round().clamp(1, w), h) : (w, (w / ratio).round().clamp(1, h));
   final tone = s.tone == DeviceTone.dark ? _Tone.dark : _Tone.light;
   _Drawing draw(double sw, double sh) => switch (kind) {
-        DeviceKind.phone => _phone(sw, sh, tone),
+        _ when model != null => _handheld(model, s.finishOf(model), sw, sh),
         DeviceKind.laptop => _laptop(sw, sh, tone),
         DeviceKind.browser => _window(sw, sh, tone, browser: true),
         _ => _window(sw, sh, tone, browser: false),
@@ -622,14 +692,23 @@ final class DeviceFrameSpec extends QuickToolSpec<DeviceFrameSettings> {
   Widget? options(BuildContext context, QuickToolContext tool, DeviceFrameSettings settings, ValueChanged<DeviceFrameSettings> update) {
     final info = tool.info;
     final shown = info == null ? null : deviceKindFor(info.displayWidth, info.displayHeight, settings.device);
+    final kind = shown ?? settings.device;
     final aspects = deviceAspects[settings.device] ?? const <DeviceAspect>[];
+    final model = deviceModelFor(kind, settings);
+    final autoCaption = switch (shown) {
+      DeviceKind.iphone => 'An iPhone for this one, from its shape.',
+      DeviceKind.ipad => 'An iPad for this one, from its shape.',
+      DeviceKind.android => 'An Android phone for this one, from its shape.',
+      DeviceKind.laptop => 'A laptop for this one, from its shape.',
+      _ => null,
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
         DovoExportOptionRow(
           label: 'Device',
-          caption: settings.device == DeviceKind.auto && shown != null ? 'A ${shown.label.toLowerCase()} for this one, from its shape.' : null,
+          caption: settings.device == DeviceKind.auto ? autoCaption : null,
           child: DovoExportChoices(choices: [
             for (final d in DeviceKind.values)
               DovoExportChoice(
@@ -641,6 +720,23 @@ final class DeviceFrameSpec extends QuickToolSpec<DeviceFrameSettings> {
               ),
           ]),
         ),
+        if (kind == DeviceKind.iphone)
+          DovoExportOptionRow(
+            label: 'Model',
+            child: DovoExportChoices(choices: [
+              for (final m in DeviceModel.iphones)
+                DovoExportChoice(key: DeviceFrameKeys.modelChip(m), label: m.label, selected: m == settings.model, onTap: () => update(settings.copyWith(model: m))),
+            ]),
+          ),
+        if (model != null)
+          DovoExportOptionRow(
+            label: 'Turn',
+            caption: 'Drag the photo on the screen above to move it, pinch to zoom, double-tap to centre.',
+            child: DovoExportChoices(choices: [
+              for (final t in DeviceTurn.values)
+                DovoExportChoice(key: DeviceFrameKeys.turnChip(t), label: t.label, selected: t == settings.turn, onTap: () => update(settings.copyWith(turn: t))),
+            ]),
+          ),
         if (aspects.isNotEmpty)
           DovoExportOptionRow(
             key: DeviceFrameKeys.aspect,
@@ -667,8 +763,17 @@ final class DeviceFrameSpec extends QuickToolSpec<DeviceFrameSettings> {
         DovoExportOptionRow(
           label: 'Frame',
           child: DovoExportChoices(choices: [
-            for (final t in DeviceTone.values)
-              DovoExportChoice(key: DeviceFrameKeys.toneChip(t), label: t.label, selected: t == settings.tone, onTap: () => update(settings.copyWith(tone: t))),
+            if (model != null)
+              for (final f in model.finishes)
+                DovoExportChoice(
+                  key: DeviceFrameKeys.finishChip(f),
+                  label: f.label,
+                  selected: f == settings.finishOf(model),
+                  onTap: () => update(settings.copyWith(finish: f)),
+                )
+            else
+              for (final t in DeviceTone.values)
+                DovoExportChoice(key: DeviceFrameKeys.toneChip(t), label: t.label, selected: t == settings.tone, onTap: () => update(settings.copyWith(tone: t))),
           ]),
         ),
         DovoExportOptionRow(
@@ -743,6 +848,7 @@ final class DeviceFrameSpec extends QuickToolSpec<DeviceFrameSettings> {
           value: settings.framingOf(photo),
           move: (f, g) => f.moved(w, h, ratio, dx: g.dx, dy: g.dy, zoomBy: g.zoomBy, focal: g.focal),
           centred: QuickFraming.centred,
+          lerp: QuickFraming.lerp,
           onChanged: (f) => update(settings.copyWith(framings: {...settings.framings, photo: f})),
         ),
       ],

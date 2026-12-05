@@ -1,0 +1,228 @@
+// Live moves and colour picks on a tool's preview: where a band point lands on the photo's pixels
+// (the picture fitted in the band, the pixel under a point, see-through pixels skipped), the live
+// scene a preview chain draws in Flutter (the photo's part and place match the export's), a drag
+// or a slider drawn live with no engine call and rendered once when it ends (none when nothing
+// changed, a double-tap gliding the same way), the saved file matching the last preview, and a
+// colour row's eyedropper picking from the preview.
+
+import 'dart:typed_data';
+
+import 'package:dovo_photo/tools.dart';
+import 'package:dovo_render/image.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'quick_tool_harness.dart';
+
+ImageLayer _layer(ImageChain c) => c.ops.whereType<ImageLayer>().single;
+
+/// The part of the photo a device frame chain puts on its screen, as shares of the photo.
+Rect _part(ImageChain c, int w, int h) {
+  final crop = _layer(c).ops.whereType<ImageCrop>().firstOrNull;
+  if (crop == null) return const Rect.fromLTWH(0, 0, 1, 1);
+  return Rect.fromLTWH(crop.x / w, crop.y / h, crop.width / w, crop.height / h);
+}
+
+void _closeTo(Rect a, Rect b, double tolerance, {String? reason}) {
+  for (final (x, y) in [(a.left, b.left), (a.top, b.top), (a.width, b.width), (a.height, b.height)]) {
+    expect(x, closeTo(y, tolerance), reason: reason);
+  }
+}
+
+void main() {
+  group('picking a pixel', () {
+    test('the picture is fitted in the band, centred', () {
+      expect(quickPictureRect(const Size(400, 300), 2), const Rect.fromLTWH(0, 50, 400, 200));
+      expect(quickPictureRect(const Size(400, 300), 0.5), const Rect.fromLTWH(125, 0, 150, 300));
+    });
+
+    test('a band point maps to the pixel under it; off the picture is nothing', () {
+      const picture = Rect.fromLTWH(0, 50, 400, 200);
+      expect(quickPixelAt(const Offset(0, 50), picture, 800, 400), (x: 0, y: 0));
+      expect(quickPixelAt(const Offset(200, 150), picture, 800, 400), (x: 400, y: 200));
+      expect(quickPixelAt(const Offset(399.9, 249.9), picture, 800, 400), (x: 799, y: 399));
+      expect(quickPixelAt(const Offset(200, 49), picture, 800, 400), isNull);
+      expect(quickPixelAt(const Offset(400, 100), picture, 800, 400), isNull);
+    });
+
+    test('the colour is the pixel’s, opaque; a see-through pixel gives none', () {
+      final rgba = ImagePixels(2, 1, 4, Uint8List.fromList([10, 20, 30, 255, 40, 50, 60, 100]));
+      expect(quickColourAt(rgba, 0, 0), const Color(0xFF0A141E));
+      expect(quickColourAt(rgba, 1, 0), isNull);
+      expect(quickColourAt(rgba, 2, 0), isNull);
+      final rgb = ImagePixels(1, 1, 3, Uint8List.fromList([1, 2, 3]));
+      expect(quickColourAt(rgb, 0, 0), const Color(0xFF010203));
+      final grey = ImagePixels(1, 1, 1, Uint8List.fromList([7]));
+      expect(quickColourAt(grey, 0, 0), const Color(0xFF070707));
+    });
+  });
+
+  group('the live scene matches the export', () {
+    test('a device frame on a copy: the photo’s part and the screen’s place are the export’s', () {
+      final s = DeviceFrameSettings(device: DeviceKind.laptop, aspect: deviceAspects[DeviceKind.laptop]![1]);
+      const framing = QuickFraming(zoom: 1.7, x: 0.4, y: -0.6);
+      const full = ImageFileInfo(format: 'png', width: 2880, height: 1800);
+      const copy = ImageFileInfo(format: 'png', width: 1024, height: 640);
+      final export = deviceFrameChain(full, s, const QuickOutputSettings(), framing: framing);
+      final preview = deviceFrameChain(copy, s, const QuickOutputSettings(), framing: framing);
+      _closeTo(_part(preview, 1024, 640), _part(export, 2880, 1800), 2 / 640, reason: 'the same part of the photo, to a pixel of the copy');
+
+      final scene = QuickLiveScene.of(preview, const [Size(1024, 640)])!;
+      final canvas = export.canvas!;
+      expect(scene.aspect, closeTo(canvas.width / canvas.height, 0.01));
+      final image = scene.steps.whereType<QuickLiveImage>().single;
+      final layer = _layer(export);
+      final screen = layer.ops.whereType<ImageResize>().single;
+      _closeTo(
+        Rect.fromLTWH(image.dst.left / scene.width, image.dst.top / scene.height, image.dst.width / scene.width, image.dst.height / scene.height),
+        Rect.fromLTWH(layer.x / canvas.width, layer.y / canvas.height, screen.width / canvas.width, screen.height / canvas.height),
+        0.002,
+        reason: 'the screen is in the same place',
+      );
+      _closeTo(
+        Rect.fromLTWH(image.src.left / 1024, image.src.top / 640, image.src.width / 1024, image.src.height / 640),
+        _part(export, 2880, 1800),
+        2 / 640,
+        reason: 'the live layer draws the part the file gets',
+      );
+    });
+
+    test('each device and turn has a live scene', () {
+      const copy = ImageFileInfo(format: 'png', width: 600, height: 1300);
+      for (final d in DeviceKind.values) {
+        for (final t in DeviceTurn.values) {
+          final chain = deviceFrameChain(copy, DeviceFrameSettings(device: d, turn: t), const QuickOutputSettings());
+          expect(QuickLiveScene.of(chain, const [Size(600, 1300)]), isNotNull, reason: '$d $t');
+        }
+      }
+    });
+
+    test('a framing glides in a straight line', () {
+      const a = QuickFraming(zoom: 1, x: -1, y: 0.5);
+      const b = QuickFraming(zoom: 3, x: 1, y: -0.5);
+      expect(QuickFraming.lerp(a, b, 0), a);
+      expect(QuickFraming.lerp(a, b, 1), b);
+      expect(QuickFraming.lerp(a, b, 0.5), const QuickFraming(zoom: 2, x: 0, y: 0));
+    });
+  });
+
+  group('drawn live, rendered once', () {
+    Future<QuickToolHarness> pumpWindow(WidgetTester tester) async {
+      final h = QuickToolHarness();
+      await h.pump(tester, deviceFrameTool, [h.photo('a.png', format: 'png', width: 2880, height: 1800)]);
+      await h.tap(tester, find.byKey(DeviceFrameKeys.deviceChip(DeviceKind.window)));
+      await h.tap(tester, find.byKey(DeviceFrameKeys.aspectChip(deviceAspects[DeviceKind.window]![2])));
+      tester.state<ScrollableState>(find.byType(Scrollable).first).position.jumpTo(0);
+      await h.settle(tester);
+      return h;
+    }
+
+    testWidgets('a drag on the screen calls the engine once, when the finger lifts; the file matches that preview', (tester) async {
+      final h = await pumpWindow(tester);
+      final before = h.previewed.length;
+      final g = await tester.startGesture(tester.getCenter(find.byKey(DeviceFrameKeys.screen)));
+      for (var i = 0; i < 12; i++) {
+        await g.moveBy(const Offset(6, 1));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(h.previewed.length, before, reason: 'no engine call while the finger is down');
+      expect(h.fake.calls.where((c) => c == 'preview'), hasLength(before));
+      await g.up();
+      await h.settle(tester);
+      expect(h.previewed.length, before + 1, reason: 'one render when it ends');
+      final shown = _layer(h.previewed.last).ops.whereType<ImageCrop>().single;
+      await h.run(tester);
+      final saved = _layer([for (final s in h.fake.saved) if (s.$2 != null) s.$1].single).ops.whereType<ImageCrop>().single;
+      // A square part of a 16:10 photo: its full height, so the copy's height is the crop's.
+      final copyWidth = shown.height * 2880 / 1800;
+      expect(shown.width, lessThan(1800), reason: 'the preview is drawn on a smaller copy');
+      expect(saved.x, lessThan((2880 - 1800) ~/ 2), reason: 'the drag moved the photo');
+      expect(saved.x / 2880, closeTo(shown.x / copyWidth, 1 / copyWidth), reason: 'the file gets the part the last preview showed');
+    });
+
+    testWidgets('a drag that ends where it started renders nothing more', (tester) async {
+      final h = await pumpWindow(tester);
+      final before = h.previewed.length;
+      final g = await tester.startGesture(tester.getCenter(find.byKey(DeviceFrameKeys.screen)));
+      await g.moveBy(const Offset(0, 30));
+      await tester.pump(const Duration(milliseconds: 50));
+      await g.moveBy(const Offset(0, -30));
+      await tester.pump(const Duration(milliseconds: 50));
+      await g.up();
+      await h.settle(tester);
+      expect(h.previewed.length, before, reason: 'a square part of a wide photo has no room up or down: the framing never changed');
+    });
+
+    testWidgets('a double-tap glides back to the centre and renders once at the end', (tester) async {
+      final h = await pumpWindow(tester);
+      await tester.drag(find.byKey(DeviceFrameKeys.screen), const Offset(60, 0));
+      await h.settle(tester);
+      final before = h.previewed.length;
+      final centre = tester.getCenter(find.byKey(DeviceFrameKeys.screen));
+      await tester.tapAt(centre);
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.tapAt(centre);
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(h.previewed.length, before, reason: 'no engine call while it glides');
+      await h.settle(tester);
+      expect(h.previewed.length, before + 1);
+      await h.run(tester);
+      final saved = [for (final s in h.fake.saved) if (s.$2 != null) s.$1].single;
+      final part = _layer(saved).ops.whereType<ImageCrop>().single;
+      expect(part.x, (2880 - part.width) ~/ 2, reason: 'centred again');
+    });
+
+    testWidgets('a slider is drawn live and rendered once when it is let go', (tester) async {
+      final h = QuickToolHarness();
+      await h.pump(tester, borderFrameTool, [h.photo('a.jpg')]);
+      await h.reveal(tester, find.byKey(BorderFrameKeys.width));
+      final slider = find.descendant(of: find.byKey(BorderFrameKeys.width), matching: find.byType(DovoSlider));
+      final before = h.previewed.length;
+      final g = await tester.startGesture(tester.getCenter(slider));
+      for (var i = 0; i < 8; i++) {
+        await g.moveBy(const Offset(8, 0));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(h.previewed.length, before, reason: 'no engine call while dragging');
+      await g.up();
+      await h.settle(tester);
+      expect(h.previewed.length, before + 1);
+    });
+  });
+
+  group('a colour row’s eyedropper', () {
+    testWidgets('closes the sheet, picks from the preview, and the sheet comes back with the colour', (tester) async {
+      final h = QuickToolHarness();
+      await h.pump(tester, deviceFrameTool, [h.photo('a.png', format: 'png', width: 1600, height: 1200)]);
+      await h.tap(tester, find.byKey(DeviceFrameKeys.deviceChip(DeviceKind.laptop)));
+      await h.tap(tester, find.byKey(DeviceFrameKeys.backgroundChip(DeviceBackground.colour)));
+      await h.reveal(tester, find.byKey(DeviceFrameKeys.colour));
+      await tester.tap(find.descendant(of: find.byKey(DeviceFrameKeys.colour), matching: find.byType(DovoColorField)));
+      await h.settle(tester);
+      expect(find.byType(DovoColorPicker), findsOneWidget);
+      final eyedropper = find.byKey(const ValueKey<String>('dovo-color-picker-eyedropper'));
+      expect(eyedropper, findsOneWidget);
+      await tester.tap(eyedropper);
+      await h.settle(tester);
+      expect(find.byType(DovoColorPicker), findsNothing, reason: 'the preview is in view');
+      final layer = find.byKey(QuickToolKeys.eyedropper);
+      expect(layer, findsOneWidget);
+      final g = await tester.startGesture(tester.getCenter(layer));
+      await g.moveBy(const Offset(10, 5));
+      await tester.pump();
+      await g.up();
+      await h.settle(tester);
+      expect(layer, findsNothing);
+      expect(find.byType(DovoColorPicker), findsOneWidget, reason: 'the sheet comes back');
+      expect(find.text(DovoColorFieldStrings.recent), findsNothing, reason: 'a colour joins the recents when the sheet closes');
+      Navigator.of(tester.element(find.byType(DovoColorPicker))).pop();
+      await h.settle(tester);
+      expect(DovoRecentColors.shared.value.first, const Color(0xFF808080), reason: 'the fake preview is mid grey');
+      await h.run(tester);
+      final saved = [for (final s in h.fake.saved) if (s.$2 != null) s.$1].single;
+      final behind = saved.ops.whereType<ImageShape>().firstWhere((s) => s.paint.operator == ImageOperator.destinationOver).colour;
+      expect(behind.r, closeTo(128 / 255, 1e-3));
+    });
+  });
+}
