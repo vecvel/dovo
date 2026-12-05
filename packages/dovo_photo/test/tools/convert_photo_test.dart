@@ -211,7 +211,10 @@ void main() {
     test('lists the built tools only with DOVO_PHOTO_TOOLS and the image engine', () {
       expect(container(flag: false, engine: FakeImageEngine()).read(quickToolsProvider), isEmpty);
       expect(container(flag: true).read(quickToolsProvider), isEmpty);
-      expect(container(flag: true, engine: FakeImageEngine()).read(quickToolsProvider), [convertPhotoTool]);
+      // Every tool with its own screen, in hub order (the lanes add theirs).
+      final built = [for (final id in QuickToolId.values) if (quickToolOf(id) case final tool? when tool.builder != null) tool];
+      expect(built, contains(convertPhotoTool));
+      expect(container(flag: true, engine: FakeImageEngine()).read(quickToolsProvider), built);
     });
 
     test('every id has its place: one group per photo tool, PDF to photos under Document', () {

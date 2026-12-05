@@ -485,7 +485,8 @@ void main() {
 
       testWidgets('Convert photo lists under Photo, picks photos, then opens its screen on them', (tester) async {
         await setUpLibrary(tester);
-        await pump(tester, overrides: toolOverrides());
+        // Convert alone among the built tools: its group is the only one.
+        await pump(tester, overrides: [...toolOverrides(), quickToolsProvider.overrideWithValue(const [convertPhotoTool])]);
         final convert = find.byKey(editHubPhotoToolKey(QuickToolId.convert));
         expect(convert, findsOneWidget);
         expect(find.descendant(of: find.byKey(EditHubKeys.photo), matching: convert), findsOneWidget);

@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../image_engine.dart';
 import '../../photo_flags.dart';
+import '../combine/combine_photos.dart';
 import '../convert/convert_photo.dart';
 import 'quick_tool.dart';
 
@@ -30,7 +31,7 @@ QuickToolDefinition? quickToolOf(QuickToolId id) => switch (id) {
 
       QuickToolId.deviceFrame => null,
 
-      QuickToolId.combine => null,
+      QuickToolId.combine => combinePhotosTool,
 
       QuickToolId.contactSheet => null,
 

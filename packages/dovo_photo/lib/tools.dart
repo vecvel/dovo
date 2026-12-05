@@ -9,6 +9,8 @@ library;
 
 export 'src/image_engine.dart';
 export 'src/photo_flags.dart' show PhotoFlags;
+export 'src/tools/combine/combine_photos.dart';
+export 'src/tools/combine/photo_layout.dart';
 export 'src/tools/convert/convert_photo.dart';
 export 'src/tools/kit/quick_tool.dart';
 export 'src/tools/kit/quick_tool_catalog.dart';

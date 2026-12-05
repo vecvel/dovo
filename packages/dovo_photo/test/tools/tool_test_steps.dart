@@ -1,0 +1,40 @@
+// Steps the layout and viewing tools' tests share: reading a canvas chain's size, a chip's state
+// and moving a slider row.
+
+import 'dart:typed_data';
+
+import 'package:dovo_render/image.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'quick_tool_harness.dart';
+
+/// The canvas size a chain starts from (its recipe's first record).
+(int, int) canvasOf(ImageChain chain) {
+  final d = ByteData.sublistView(chain.encode());
+  expect(d.getUint8(8), 0x01);
+  expect(d.getUint8(13), 1, reason: 'a canvas');
+  return (d.getUint32(14, Endian.little), d.getUint32(18, Endian.little));
+}
+
+/// The canvas colour a chain starts from (red, green, blue, alpha).
+List<double> canvasColourOf(ImageChain chain) {
+  final d = ByteData.sublistView(chain.encode());
+  return [for (var i = 0; i < 4; i++) d.getFloat32(22 + i * 4, Endian.little)];
+}
+
+/// Whether the chip [key] is chosen.
+Future<bool> chipSelected(WidgetTester tester, QuickToolHarness h, Key key) async {
+  await h.reveal(tester, find.byKey(key));
+  return tester.widget<DovoChoiceChip>(find.byKey(key)).selected;
+}
+
+/// Taps the slider of the row [key] at [fraction] of its track.
+Future<void> slideTo(WidgetTester tester, QuickToolHarness h, Key key, double fraction) async {
+  final slider = find.descendant(of: find.byKey(key), matching: find.byType(DovoSlider));
+  await h.reveal(tester, slider);
+  final box = tester.getRect(slider);
+  await tester.tapAt(Offset(box.left + box.width * fraction, box.center.dy));
+  await h.settle(tester);
+}
