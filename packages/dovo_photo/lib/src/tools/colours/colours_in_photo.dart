@@ -444,11 +444,11 @@ class _PaletteState extends ConsumerState<_Palette> {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: DovoSpacing.sm),
             child: _failed == _paletteKey(widget.photo, s.count)
-                ? Text('The colours couldn’t be found in this photo.', style: DovoTextStyles.bodySecondary)
+                ? Text('The colours couldn’t be found in this photo.', style: DovoFlowText.caption)
                 : Row(children: [
                     const DovoSpinner(size: 16, semanticLabel: 'Finding the colours'),
                     const SizedBox(width: DovoSpacing.sm),
-                    Expanded(child: Text('Finding the colours…', style: DovoTextStyles.bodySecondary)),
+                    Expanded(child: Text('Finding the colours…', style: DovoFlowText.caption)),
                   ]),
           ),
         const SizedBox(height: DovoSpacing.xs),

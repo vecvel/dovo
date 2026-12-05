@@ -259,7 +259,7 @@ final class SplitTilesSpec extends QuickToolSpec<SplitSettings> {
             child: Text(
               '${s.count == 1 ? '1 tile' : '${s.count} tiles'} of about ${first.w} × ${first.h} from each photo',
               key: SplitKeys.summary,
-              style: DovoTextStyles.bodySecondary.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+              style: DovoFlowText.caption.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
             ),
           ),
       ],
