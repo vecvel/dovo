@@ -18,6 +18,17 @@ const F1_961: i64 = 16069;
 const F2_053: i64 = 16819;
 const F2_562: i64 = 20995;
 const F3_072: i64 = 25172;
+// The reduced transforms' odd-part constants, 2^13 times their value.
+const R0_211: i64 = 1730;
+const R0_509: i64 = 4176;
+const R0_601: i64 = 4926;
+const R0_720: i64 = 5906;
+const R0_850: i64 = 6967;
+const R1_061: i64 = 8697;
+const R1_272: i64 = 10426;
+const R1_451: i64 = 11893;
+const R2_172: i64 = 17799;
+const R3_624: i64 = 29692;
 
 /// `x / 2^n` rounded half up.
 #[inline(always)]
@@ -176,6 +187,76 @@ pub fn idct_scalar<S: Sample>(coef: &[i16; 64], quant: &[i32; 64], range: &Range
     }
 }
 
+/// The reduced inverse transforms the reference decoder uses for scaled output: `size` × `size`
+/// samples (4, 2 or 1) from the block's low frequencies, as an 8-point transform keeping only
+/// the outputs it needs would give them. The 4-point form reads every coefficient but those of
+/// row and column 4, the 2-point form only rows and columns 0, 1, 3, 5 and 7, and the 1-point
+/// form the DC alone; the constants are √2 times sums of the cosines the 8-point odd part uses.
+pub fn idct_scaled<S: Sample>(size: usize, coef: &[i16; 64], quant: &Multipliers, range: &RangeLimit<S>, out: &mut [S], stride: usize) {
+    if size == 4
+        && let Some(bytes) = S::bytes_mut(out)
+        && crate::kernels::jpeg_idct4(coef, &quant.narrow, bytes, stride)
+    {
+        return;
+    }
+    idct_scaled_scalar(size, coef, quant, range, out, stride)
+}
+
+/// [`idct_scaled`] without the SIMD kernel.
+pub fn idct_scaled_scalar<S: Sample>(size: usize, coef: &[i16; 64], quant: &Multipliers, range: &RangeLimit<S>, out: &mut [S], stride: usize) {
+    let pass1: u32 = if S::BITS == 8 { 2 } else { 1 };
+    let q = |i: usize| coef[i] as i64 * quant.wide[i] as i64;
+    match size {
+        4 => {
+            // Even part from inputs 0, 2 and 6; odd part from 1, 3, 5 and 7 (columns, then rows).
+            let four = |i0: i64, i1: i64, i2: i64, i3: i64, i5: i64, i6: i64, i7: i64| {
+                let t0 = i0 << (CONST_BITS + 1);
+                let t2 = i2 * F1_847 - i6 * F0_765;
+                let (t10, t12) = (t0 + t2, t0 - t2);
+                let o0 = -i7 * R0_211 + i5 * R1_451 - i3 * R2_172 + i1 * R1_061;
+                let o2 = -i7 * R0_509 - i5 * R0_601 + i3 * F0_899 + i1 * F2_562;
+                [t10 + o2, t12 + o0, t12 - o0, t10 - o2]
+            };
+            let mut ws = [0i32; 32];
+            for col in [0, 1, 2, 3, 5, 6, 7] {
+                let v = four(q(col), q(8 + col), q(16 + col), q(24 + col), q(40 + col), q(48 + col), q(56 + col));
+                for (r, v) in v.into_iter().enumerate() {
+                    ws[r * 8 + col] = descale(v, CONST_BITS - pass1 + 1) as i32;
+                }
+            }
+            for r in 0..4 {
+                let w = |i: usize| ws[r * 8 + i] as i64;
+                let v = four(w(0), w(1), w(2), w(3), w(5), w(6), w(7));
+                for (d, v) in out[r * stride..r * stride + 4].iter_mut().zip(v) {
+                    *d = range.get(descale(v, CONST_BITS + pass1 + 4));
+                }
+            }
+        }
+        2 => {
+            let two = |i0: i64, i1: i64, i3: i64, i5: i64, i7: i64| {
+                let t10 = i0 << (CONST_BITS + 2);
+                let o = -i7 * R0_720 + i5 * R0_850 - i3 * R1_272 + i1 * R3_624;
+                [t10 + o, t10 - o]
+            };
+            let mut ws = [0i32; 16];
+            for col in [0, 1, 3, 5, 7] {
+                let v = two(q(col), q(8 + col), q(24 + col), q(40 + col), q(56 + col));
+                for (r, v) in v.into_iter().enumerate() {
+                    ws[r * 8 + col] = descale(v, CONST_BITS - pass1 + 2) as i32;
+                }
+            }
+            for r in 0..2 {
+                let w = |i: usize| ws[r * 8 + i] as i64;
+                let v = two(w(0), w(1), w(3), w(5), w(7));
+                for (d, v) in out[r * stride..r * stride + 2].iter_mut().zip(v) {
+                    *d = range.get(descale(v, CONST_BITS + pass1 + 5));
+                }
+            }
+        }
+        _ => out[0] = range.get(descale(q(0), 3)),
+    }
+}
+
 /// One 8-point inverse transform, outputs scaled by 2^13 (before descaling).
 #[inline(always)]
 #[allow(clippy::too_many_arguments)]
@@ -240,5 +321,34 @@ mod tests {
         c[0] = 8;
         idct_block(&c, &Multipliers::new::<u16>(&[1; 64]), &r12, &mut o12, 8);
         assert!(o12.iter().all(|&v| v == 2049));
+    }
+
+    #[test]
+    fn reduced_transforms_agree_on_flat_and_smooth_blocks() {
+        let range = RangeLimit::<u8>::new();
+        let quant = Multipliers::new::<u8>(&[1; 64]);
+        // Flat blocks: every size gives the full transform's value.
+        for dc in [0i16, -1024, 1016, -80, 333] {
+            let mut c = [0i16; 64];
+            c[0] = dc;
+            let mut full = [0u8; 64];
+            idct_block(&c, &quant, &range, &mut full, 8);
+            for size in [4, 2, 1] {
+                let mut out = [0u8; 16];
+                idct_scaled(size, &c, &quant, &range, &mut out, 4);
+                assert!((0..size).all(|r| out[r * 4..r * 4 + size].iter().all(|&v| v == full[0])), "dc {dc} size {size}");
+            }
+        }
+        // A horizontal ramp: the 4-point output follows the 8-point one averaged in pairs.
+        let mut c = [0i16; 64];
+        c[1] = 200;
+        let mut full = [0u8; 64];
+        idct_block(&c, &quant, &range, &mut full, 8);
+        let mut out = [0u8; 16];
+        idct_scaled(4, &c, &quant, &range, &mut out, 4);
+        for x in 0..4 {
+            let pair = (full[2 * x] as i32 + full[2 * x + 1] as i32) / 2;
+            assert!((out[x] as i32 - pair).abs() <= 2, "{x}: {} against {pair}", out[x]);
+        }
     }
 }

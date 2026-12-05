@@ -3,7 +3,7 @@
 //! the standard ones), and an optional perceptual tuning that spends fewer bits where the eye
 //! won't miss them.
 
-use dovo_base::pixels::{Layout, PictureRef};
+use dovo_base::pixels::{Format, Layout, PictureRef};
 
 use super::tables::{CHROMA_QUANT, HuffmanSpec, LUMA_QUANT, ZIGZAG, standard};
 use super::trellis::{self, Rates};
@@ -84,6 +84,22 @@ impl Comp {
     }
 }
 
+/// Rows `y0 ..` of a picture `height` rows tall, `stride` bytes apart; rows past the bottom read
+/// as the last.
+struct Rows<'a> {
+    data: &'a [u8],
+    stride: usize,
+    y0: usize,
+    height: usize,
+}
+
+impl Rows<'_> {
+    #[inline]
+    fn row(&self, y: usize) -> &[u8] {
+        &self.data[(y.min(self.height - 1) - self.y0) * self.stride..][..self.stride]
+    }
+}
+
 /// Converts the picture to component samples, transforms and quantises its blocks, some MCU rows
 /// at a time, reusing its buffers.
 struct Stage {
@@ -112,21 +128,19 @@ impl Stage {
         }
     }
 
-    /// MCU rows `rows` into the components' blocks (block rows counted from their `first`),
-    /// each coefficient rounded, or chosen with `rates` (perceptual tuning).
-    fn run(&mut self, p: &PictureRef<'_>, comps: &mut [Comp], rates: Option<&[Rates; 2]>, rows: std::ops::Range<usize>) {
-        let (w, h) = (p.width, p.height);
-        let layout = p.format.layout;
-        let plane = p.plane_u8(0).expect("8-bit picture");
+    /// MCU rows `mcu_rows` of a `w` pixels wide picture in `layout` into the components'
+    /// blocks (block rows counted from their `first`), each coefficient rounded, or chosen with
+    /// `rates` (perceptual tuning).
+    fn run(&mut self, src: &Rows<'_>, w: usize, layout: Layout, comps: &mut [Comp], rates: Option<&[Rates; 2]>, mcu_rows: std::ops::Range<usize>) {
         let ch = layout.channels();
         let (hmax, vmax) = (self.hmax, self.vmax);
         let full_w = self.mcus_x * hmax * 8;
         let bgr = matches!(layout, Layout::Bgr | Layout::Bgra);
         let (full, sub) = (&mut self.full, &mut self.sub);
         let mut block = [0i32; 64];
-        for my in rows {
+        for my in mcu_rows {
             for r in 0..vmax * 8 {
-                let src = plane.row((my * vmax * 8 + r).min(h - 1));
+                let src = src.row(my * vmax * 8 + r);
                 let at = r * full_w;
                 if comps.len() == 1 {
                     let y = &mut full[0][at..at + full_w];
@@ -788,132 +802,405 @@ fn metadata_segments(out: &mut Vec<u8>, meta: &Metadata) {
 
 /// The picture as a JPEG file. Layouts: gray, and RGB or BGR (alpha, if any, is dropped), 8-bit.
 pub fn write(picture: &PictureRef<'_>, metadata: &Metadata, options: &Options) -> Result<Vec<u8>, Error> {
-    let f = picture.format;
-    let gray = match f.layout {
-        Layout::Gray => true,
-        Layout::Rgb | Layout::Rgba | Layout::Bgr | Layout::Bgra => false,
-        _ => return Err(Error::Unsupported("layout")),
-    };
-    if f.bits != 8 || picture.plane_u8(0).is_none() {
-        return Err(Error::Unsupported("sample depth"));
-    }
-    let (w, h) = (picture.width, picture.height);
-    if w == 0 || h == 0 || w > 65_535 || h > 65_535 {
-        return Err(Error::Invalid("size"));
-    }
-    let (hmax, vmax) = match (gray, options.subsampling) {
-        (true, _) | (false, Subsampling::S444) => (1, 1),
-        (false, Subsampling::S422) => (2, 1),
-        (false, Subsampling::S420) => (2, 2),
-    };
-    let (mcus_x, mcus_y) = (w.div_ceil(8 * hmax), h.div_ceil(8 * vmax));
-    let layout: &[(u8, usize, usize, usize)] = if gray { &[(1, 1, 1, 0)] } else { &[(1, hmax, vmax, 0), (2, 1, 1, 1), (3, 1, 1, 1)] };
-    let streamed = !options.progressive && !options.optimize && options.tuning == Tuning::Standard;
-    let mut comps: Vec<Comp> = layout
-        .iter()
-        .map(|&(id, ch, cv, slot)| {
-            let (bw, bh) = (mcus_x * ch, mcus_y * cv);
-            let wb = (w * ch).div_ceil(hmax).div_ceil(8);
-            let hb = (h * cv).div_ceil(vmax).div_ceil(8);
-            // Standard tables and plain rounding need no look at the whole picture first: the
-            // file is written one MCU row at a time.
-            let held = if streamed { cv } else { bh };
-            Comp { id, h: ch, v: cv, slot, bw, bh, wb, hb, blocks: vec![[0; 64]; bw * held], first: 0 }
-        })
-        .collect();
-    let quant = [scaled_table(&LUMA_QUANT, options.quality), scaled_table(&CHROMA_QUANT, options.quality)];
-    let mut stage = Stage::new(&comps, quant, hmax, vmax);
-    if !streamed {
-        stage.run(picture, &mut comps, None, 0..mcus_y);
-    }
-    if options.tuning == Tuning::Perceptual {
-        // Bit costs from the picture's own statistics, then the coefficients chosen again.
-        let mut counter = Counter([[0; 256]; 4]);
-        sequential_scan(&mut counter, &comps, &mut [0; 3], 0..mcus_y);
-        let rates = [2, 3].map(|t| Rates::from_lengths(code_lengths(&optimal_table(&counter.0[t]))));
-        stage.run(picture, &mut comps, Some(&rates), 0..mcus_y);
-    }
+    let mut e = Encoder::new(picture.width, picture.height, picture.format, metadata, options)?;
+    e.push(picture)?;
+    e.finish()
+}
 
-    let mut out = vec![0xFF, 0xD8];
-    segment(&mut out, 0xE0, b"JFIF\0\x01\x01\0\0\x01\0\x01\0\0");
-    metadata_segments(&mut out, &metadata.kept(options.keep));
-    let slots = if gray { 1 } else { 2 };
-    let mut dqt = Vec::new();
-    for (s, q) in quant.iter().enumerate().take(slots) {
-        dqt.push(s as u8);
-        dqt.extend(ZIGZAG[..64].iter().map(|&p| q[p] as u8));
-    }
-    segment(&mut out, 0xDB, &dqt);
-    let mut sof = vec![8];
-    sof.extend_from_slice(&(h as u16).to_be_bytes());
-    sof.extend_from_slice(&(w as u16).to_be_bytes());
-    sof.push(comps.len() as u8);
-    for c in &comps {
-        sof.extend_from_slice(&[c.id, (c.h << 4 | c.v) as u8, c.slot as u8]);
-    }
-    segment(&mut out, if options.progressive { 0xC2 } else { 0xC0 }, &sof);
+/// What an [`Encoder`] keeps until the file can be finished.
+enum Hold {
+    /// Standard tables: each MCU row coded as soon as its rows are in.
+    Coded { bw: BitWriter, pred: [i32; 3] },
+    /// Tables built for the picture: each MCU row's symbols recorded as they come (every symbol
+    /// eight bits, then its extra bits) and counted; coded once the counts are complete. About a
+    /// fifth of the picture's bytes for a photo.
+    Symbols { rec: Recorder, pred: [i32; 3] },
+    /// Progressive: every block's coefficients, as the scans each go over the whole picture.
+    Blocks,
+    /// Perceptual tuning: the rows themselves, quantised twice once all are in.
+    Rows(Vec<u8>),
+}
 
-    let sos = |out: &mut Vec<u8>, ids: &[usize], ss: usize, se: usize, ah: u32, al: u32| {
-        let mut d = vec![ids.len() as u8];
-        for &i in ids {
-            let c = &comps[i];
-            d.extend_from_slice(&[c.id, (c.slot << 4 | c.slot) as u8]);
-        }
-        d.extend_from_slice(&[ss as u8, se as u8, (ah << 4 | al) as u8]);
-        segment(out, 0xDA, &d);
-    };
-    let all: Vec<usize> = (0..comps.len()).collect();
-    if !options.progressive {
-        let specs: Vec<HuffmanSpec> = if options.optimize {
-            let mut counter = Counter([[0; 256]; 4]);
-            sequential_scan(&mut counter, &comps, &mut [0; 3], 0..mcus_y);
-            counter.0.iter().map(optimal_table).collect()
-        } else {
-            (0..4).map(|t| standard(t >= 2, t % 2 == 1)).collect()
+/// A JPEG file written from rows given top to bottom in bands ([`Encoder::push`]): baseline
+/// files hold one MCU row of samples and the coded data (with optimised tables, the recorded
+/// symbols); progressive files every block's coefficients; perceptual tuning the picture.
+pub struct Encoder {
+    width: usize,
+    height: usize,
+    format: Format,
+    options: Options,
+    comps: Vec<Comp>,
+    stage: Stage,
+    mcus_y: usize,
+    /// The file so far.
+    out: Vec<u8>,
+    /// Rows of the MCU row being gathered (packed, `width * channels` each), and how many.
+    rows: Vec<u8>,
+    have: usize,
+    next_y: usize,
+    hold: Hold,
+}
+
+impl Encoder {
+    pub fn new(width: usize, height: usize, format: Format, metadata: &Metadata, options: &Options) -> Result<Encoder, Error> {
+        let gray = match format.layout {
+            Layout::Gray => true,
+            Layout::Rgb | Layout::Rgba | Layout::Bgr | Layout::Bgra => false,
+            _ => return Err(Error::Unsupported("layout")),
         };
-        let used: Vec<(usize, &HuffmanSpec)> = (0..4).filter(|t| t % 2 < slots).map(|t| (t, &specs[t])).collect();
-        dht(&mut out, &used);
-        sos(&mut out, &all, 0, 63, 0, 0);
-        let mut bw = BitWriter::new(out);
-        for (t, spec) in used {
-            bw.set_table(t, spec);
+        if format.bits != 8 || format.wide() {
+            return Err(Error::Unsupported("sample depth"));
         }
-        let mut pred = [0; 3];
-        if streamed {
-            for my in 0..mcus_y {
-                for c in comps.iter_mut() {
-                    c.first = my * c.v;
-                }
-                stage.run(picture, &mut comps, None, my..my + 1);
-                sequential_scan(&mut bw, &comps, &mut pred, my..my + 1);
-            }
+        let (w, h) = (width, height);
+        if w == 0 || h == 0 || w > 65_535 || h > 65_535 {
+            return Err(Error::Invalid("size"));
+        }
+        let (hmax, vmax) = match (gray, options.subsampling) {
+            (true, _) | (false, Subsampling::S444) => (1, 1),
+            (false, Subsampling::S422) => (2, 1),
+            (false, Subsampling::S420) => (2, 2),
+        };
+        let (mcus_x, mcus_y) = (w.div_ceil(8 * hmax), h.div_ceil(8 * vmax));
+        let layout: &[(u8, usize, usize, usize)] = if gray { &[(1, 1, 1, 0)] } else { &[(1, hmax, vmax, 0), (2, 1, 1, 1), (3, 1, 1, 1)] };
+        let perceptual = options.tuning == Tuning::Perceptual;
+        let whole = options.progressive || perceptual;
+        let comps: Vec<Comp> = layout
+            .iter()
+            .map(|&(id, ch, cv, slot)| {
+                let (bw, bh) = (mcus_x * ch, mcus_y * cv);
+                let wb = (w * ch).div_ceil(hmax).div_ceil(8);
+                let hb = (h * cv).div_ceil(vmax).div_ceil(8);
+                let held = if whole { bh } else { cv };
+                Comp { id, h: ch, v: cv, slot, bw, bh, wb, hb, blocks: vec![[0; 64]; bw * held], first: 0 }
+            })
+            .collect();
+        let quant = [scaled_table(&LUMA_QUANT, options.quality), scaled_table(&CHROMA_QUANT, options.quality)];
+        let stage = Stage::new(&comps, quant, hmax, vmax);
+
+        let mut out = vec![0xFF, 0xD8];
+        segment(&mut out, 0xE0, b"JFIF\0\x01\x01\0\0\x01\0\x01\0\0");
+        metadata_segments(&mut out, &metadata.kept(options.keep));
+        let slots = if gray { 1 } else { 2 };
+        let mut dqt = Vec::new();
+        for (s, q) in quant.iter().enumerate().take(slots) {
+            dqt.push(s as u8);
+            dqt.extend(ZIGZAG[..64].iter().map(|&p| q[p] as u8));
+        }
+        segment(&mut out, 0xDB, &dqt);
+        let mut sof = vec![8];
+        sof.extend_from_slice(&(h as u16).to_be_bytes());
+        sof.extend_from_slice(&(w as u16).to_be_bytes());
+        sof.push(comps.len() as u8);
+        for c in &comps {
+            sof.extend_from_slice(&[c.id, (c.h << 4 | c.v) as u8, c.slot as u8]);
+        }
+        segment(&mut out, if options.progressive { 0xC2 } else { 0xC0 }, &sof);
+
+        let hold = if perceptual {
+            Hold::Rows(Vec::new())
+        } else if options.progressive {
+            Hold::Blocks
+        } else if options.optimize {
+            Hold::Symbols { rec: Recorder::new(), pred: [0; 3] }
         } else {
-            sequential_scan(&mut bw, &comps, &mut pred, 0..mcus_y);
+            let specs: Vec<HuffmanSpec> = (0..4).map(|t| standard(t >= 2, t % 2 == 1)).collect();
+            let used: Vec<(usize, &HuffmanSpec)> = (0..4).filter(|t| t % 2 < slots).map(|t| (t, &specs[t])).collect();
+            dht(&mut out, &used);
+            sos(&mut out, &comps, &(0..comps.len()).collect::<Vec<_>>(), 0, 63, 0, 0);
+            let mut bw = BitWriter::new(Vec::new());
+            for (t, spec) in used {
+                bw.set_table(t, spec);
+            }
+            Hold::Coded { bw, pred: [0; 3] }
+        };
+        let ch = format.layout.channels();
+        let rows = if perceptual { Vec::new() } else { vec![0; w * ch * vmax * 8] };
+        Ok(Encoder { width, height, format, options: *options, comps, stage, mcus_y, out, rows, have: 0, next_y: 0, hold })
+    }
+
+    /// Rows per MCU row.
+    fn mcu_rows(&self) -> usize {
+        self.stage.vmax * 8
+    }
+
+    /// Takes the next rows of the picture (the band must continue the rows given so far).
+    pub fn push(&mut self, band: &PictureRef<'_>) -> Result<(), Error> {
+        if band.width != self.width || band.format != self.format || self.next_y + band.height > self.height {
+            return Err(Error::Invalid("rows that don't continue the picture"));
         }
-        bw.finish_scan();
-        out = bw.out;
-    } else {
-        let script: &[ScanSpec] = if gray { &PROGRESSION_GRAY } else { &PROGRESSION_COLOUR };
-        for scan in script {
-            // DC refinement codes no symbols; every other scan gets tables of its own.
-            let mut counter = Counter([[0; 256]; 4]);
-            progressive_scan(&mut counter, &comps, scan);
-            let specs: Vec<(usize, HuffmanSpec)> = (0..4).filter(|&t| counter.0[t].iter().any(|&n| n > 0)).map(|t| (t, optimal_table(&counter.0[t]))).collect();
-            if !specs.is_empty() {
-                dht(&mut out, &specs.iter().map(|(t, s)| (*t, s)).collect::<Vec<_>>());
+        let plane = band.plane_u8(0).ok_or(Error::Unsupported("sample depth"))?;
+        let row_len = self.width * self.format.layout.channels();
+        for row in plane.rows() {
+            if let Hold::Rows(all) = &mut self.hold {
+                all.extend_from_slice(&row[..row_len]);
+                self.next_y += 1;
+                continue;
             }
-            sos(&mut out, scan.comps, scan.ss, scan.se, scan.ah, scan.al);
-            let mut bw = BitWriter::new(out);
-            for (t, spec) in &specs {
-                bw.set_table(*t, spec);
+            self.rows[self.have * row_len..][..row_len].copy_from_slice(&row[..row_len]);
+            self.have += 1;
+            self.next_y += 1;
+            if self.have == self.mcu_rows() || self.next_y == self.height {
+                self.mcu_row();
             }
-            progressive_scan(&mut bw, &comps, scan);
-            bw.finish_scan();
-            out = bw.out;
+        }
+        Ok(())
+    }
+
+    /// Transforms, quantises and codes (or records) the MCU row gathered.
+    fn mcu_row(&mut self) {
+        let my = (self.next_y - 1) / self.mcu_rows();
+        let rows = Rows { data: &self.rows, stride: self.width * self.format.layout.channels(), y0: my * self.mcu_rows(), height: self.height };
+        let whole = matches!(self.hold, Hold::Blocks);
+        if !whole {
+            for c in self.comps.iter_mut() {
+                c.first = my * c.v;
+            }
+        }
+        self.stage.run(&rows, self.width, self.format.layout, &mut self.comps, None, my..my + 1);
+        match &mut self.hold {
+            Hold::Coded { bw, pred } => sequential_scan(bw, &self.comps, pred, my..my + 1),
+            Hold::Symbols { rec, pred } => sequential_scan(rec, &self.comps, pred, my..my + 1),
+            Hold::Blocks | Hold::Rows(_) => {}
+        }
+        self.have = 0;
+    }
+
+    /// The file. Rows not given are an error.
+    pub fn finish(mut self) -> Result<Vec<u8>, Error> {
+        if self.next_y != self.height {
+            return Err(Error::Truncated);
+        }
+        let mut out = std::mem::take(&mut self.out);
+        let comps = &mut self.comps;
+        let all: Vec<usize> = (0..comps.len()).collect();
+        let slots = if comps.len() == 1 { 1 } else { 2 };
+        match std::mem::replace(&mut self.hold, Hold::Blocks) {
+            Hold::Coded { mut bw, .. } => {
+                bw.finish_scan();
+                out.extend_from_slice(&bw.out);
+            }
+            Hold::Symbols { rec, .. } => {
+                let specs: Vec<HuffmanSpec> = rec.counts.iter().map(optimal_table).collect();
+                let used: Vec<(usize, &HuffmanSpec)> = (0..4).filter(|t| t % 2 < slots).map(|t| (t, &specs[t])).collect();
+                dht(&mut out, &used);
+                sos(&mut out, comps, &all, 0, 63, 0, 0);
+                let mut bw = BitWriter::new(out);
+                for (t, spec) in used {
+                    bw.set_table(t, spec);
+                }
+                rec.replay(comps, self.mcus_y, &mut bw);
+                bw.finish_scan();
+                out = bw.out;
+            }
+            hold => {
+                if let Hold::Rows(all_rows) = &hold {
+                    // Bit costs from the picture's own statistics, then the coefficients chosen
+                    // again with them.
+                    let rows = Rows { data: all_rows, stride: self.width * self.format.layout.channels(), y0: 0, height: self.height };
+                    self.stage.run(&rows, self.width, self.format.layout, comps, None, 0..self.mcus_y);
+                    let mut counter = Counter([[0; 256]; 4]);
+                    sequential_scan(&mut counter, comps, &mut [0; 3], 0..self.mcus_y);
+                    let rates = [2, 3].map(|t| Rates::from_lengths(code_lengths(&optimal_table(&counter.0[t]))));
+                    self.stage.run(&rows, self.width, self.format.layout, comps, Some(&rates), 0..self.mcus_y);
+                }
+                if self.options.progressive {
+                    let script: &[ScanSpec] = if comps.len() == 1 { &PROGRESSION_GRAY } else { &PROGRESSION_COLOUR };
+                    for scan in script {
+                        // DC refinement codes no symbols; every other scan gets tables of its own.
+                        let mut counter = Counter([[0; 256]; 4]);
+                        progressive_scan(&mut counter, comps, scan);
+                        let specs: Vec<(usize, HuffmanSpec)> =
+                            (0..4).filter(|&t| counter.0[t].iter().any(|&n| n > 0)).map(|t| (t, optimal_table(&counter.0[t]))).collect();
+                        if !specs.is_empty() {
+                            dht(&mut out, &specs.iter().map(|(t, s)| (*t, s)).collect::<Vec<_>>());
+                        }
+                        sos(&mut out, comps, scan.comps, scan.ss, scan.se, scan.ah, scan.al);
+                        let mut bw = BitWriter::new(out);
+                        for (t, spec) in &specs {
+                            bw.set_table(*t, spec);
+                        }
+                        progressive_scan(&mut bw, comps, scan);
+                        bw.finish_scan();
+                        out = bw.out;
+                    }
+                } else {
+                    let specs: Vec<HuffmanSpec> = if self.options.optimize {
+                        let mut counter = Counter([[0; 256]; 4]);
+                        sequential_scan(&mut counter, comps, &mut [0; 3], 0..self.mcus_y);
+                        counter.0.iter().map(optimal_table).collect()
+                    } else {
+                        (0..4).map(|t| standard(t >= 2, t % 2 == 1)).collect()
+                    };
+                    let used: Vec<(usize, &HuffmanSpec)> = (0..4).filter(|t| t % 2 < slots).map(|t| (t, &specs[t])).collect();
+                    dht(&mut out, &used);
+                    sos(&mut out, comps, &all, 0, 63, 0, 0);
+                    let mut bw = BitWriter::new(out);
+                    for (t, spec) in used {
+                        bw.set_table(t, spec);
+                    }
+                    sequential_scan(&mut bw, comps, &mut [0; 3], 0..self.mcus_y);
+                    bw.finish_scan();
+                    out = bw.out;
+                }
+            }
+        }
+        out.extend_from_slice(&[0xFF, 0xD9]);
+        Ok(out)
+    }
+}
+
+/// A start-of-scan segment for components `ids`.
+fn sos(out: &mut Vec<u8>, comps: &[Comp], ids: &[usize], ss: usize, se: usize, ah: u32, al: u32) {
+    let mut d = vec![ids.len() as u8];
+    for &i in ids {
+        let c = &comps[i];
+        d.extend_from_slice(&[c.id, (c.slot << 4 | c.slot) as u8]);
+    }
+    d.extend_from_slice(&[ss as u8, se as u8, (ah << 4 | al) as u8]);
+    segment(out, 0xDA, &d);
+}
+
+/// Symbols of a sequential scan recorded for later coding: each symbol as eight bits, then its
+/// extra bits, packed into pieces given back as they are coded; and how often each symbol of
+/// each table came.
+struct Recorder {
+    pieces: Vec<Vec<u8>>,
+    piece: Vec<u8>,
+    acc: u64,
+    n: u32,
+    counts: [[u32; 256]; 4],
+}
+
+/// Bytes of one piece of a recording (a whole number of 32-bit words).
+const PIECE: usize = 1 << 20;
+
+impl Recorder {
+    fn new() -> Recorder {
+        Recorder { pieces: Vec::new(), piece: Vec::with_capacity(PIECE), acc: 0, n: 0, counts: [[0; 256]; 4] }
+    }
+
+    #[inline(always)]
+    fn put(&mut self, v: u32, n: u32) {
+        self.acc = (self.acc << n) | (v as u64 & ((1u64 << n) - 1));
+        self.n += n;
+        if self.n >= 32 {
+            self.n -= 32;
+            self.piece.extend_from_slice(&((self.acc >> self.n) as u32).to_be_bytes());
+            if self.piece.len() == PIECE {
+                self.pieces.push(std::mem::replace(&mut self.piece, Vec::with_capacity(PIECE)));
+            }
         }
     }
-    out.extend_from_slice(&[0xFF, 0xD9]);
-    Ok(out)
+
+    /// Codes the recorded symbols with `bw`'s tables, walking the blocks as the scan did.
+    fn replay(mut self, comps: &[Comp], mcus_y: usize, bw: &mut BitWriter) {
+        // The bits held, padded out to whole bytes, and eight spare for the reader.
+        let pad = (8 - self.n % 8) % 8;
+        self.acc <<= pad;
+        self.n += pad;
+        while self.n > 0 {
+            self.n -= 8;
+            self.piece.push((self.acc >> self.n) as u8);
+        }
+        self.piece.extend_from_slice(&[0; 8]);
+        self.pieces.push(std::mem::take(&mut self.piece));
+        let mut r = Replay { pieces: std::mem::take(&mut self.pieces).into_iter(), piece: Vec::new(), at: 0, acc: 0, n: 0 };
+        if comps.len() == 1 {
+            let c = &comps[0];
+            for _ in 0..c.hb {
+                for _ in 0..c.wb {
+                    bw.run(|s| r.block(s, c.slot));
+                }
+            }
+            return;
+        }
+        let mcus_x = comps[0].bw / comps[0].h;
+        for _ in 0..mcus_y * mcus_x {
+            bw.run(|s| {
+                for c in comps {
+                    for _ in 0..c.v * c.h {
+                        r.block(s, c.slot);
+                    }
+                }
+            });
+        }
+    }
+}
+
+impl Sink for Recorder {
+    type Run<'r> = Recorder;
+    #[inline(always)]
+    fn run(&mut self, f: impl FnOnce(&mut Recorder)) {
+        f(self)
+    }
+    #[inline(always)]
+    fn symbol(&mut self, table: usize, s: u8) {
+        self.counts[table][s as usize] += 1;
+        self.put(s as u32, 8);
+    }
+    #[inline(always)]
+    fn bits(&mut self, v: u32, n: u32) {
+        self.put(v, n);
+    }
+    #[inline(always)]
+    fn symbol_bits(&mut self, table: usize, s: u8, v: u32, n: u32) {
+        self.counts[table][s as usize] += 1;
+        self.put((s as u32) << n | (v & ((1 << n) - 1)), 8 + n);
+    }
+}
+
+/// Reads recorded symbols back, dropping each piece once read.
+struct Replay {
+    pieces: std::vec::IntoIter<Vec<u8>>,
+    piece: Vec<u8>,
+    at: usize,
+    acc: u64,
+    n: u32,
+}
+
+impl Replay {
+    #[inline(always)]
+    fn take(&mut self, n: u32) -> u32 {
+        if self.n < n {
+            // Four more bytes: whole pieces hold whole words, and the last ends in eight spare
+            // bytes.
+            if self.at >= self.piece.len() {
+                self.piece = self.pieces.next().unwrap_or_default();
+                self.at = 0;
+            }
+            let w = self.piece.get(self.at..self.at + 4).map_or(0, |b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
+            self.acc = (self.acc << 32) | w as u64;
+            self.at += 4;
+            self.n += 32;
+        }
+        self.n -= n;
+        ((self.acc >> self.n) & ((1u64 << n) - 1)) as u32
+    }
+
+    /// One block of the scan, as [`sequential_block`] recorded it.
+    #[inline(always)]
+    fn block(&mut self, sink: &mut impl Sink, slot: usize) {
+        let n = self.take(8);
+        let v = self.take(n);
+        sink.symbol_bits(slot, n as u8, v, n);
+        let mut k = 1;
+        while k < 64 {
+            let s = self.take(8);
+            if s == 0 {
+                sink.symbol(2 + slot, 0);
+                break;
+            }
+            if s == 0xF0 {
+                sink.symbol(2 + slot, 0xF0);
+                k += 16;
+                continue;
+            }
+            let n = s & 15;
+            let v = self.take(n);
+            sink.symbol_bits(2 + slot, s as u8, v, n);
+            k += (s >> 4) as usize + 1;
+        }
+    }
 }
 
 #[cfg(test)]
@@ -996,5 +1283,47 @@ mod tests {
         let small = write(&p.view(), &Metadata::default(), &Options { quality: 30, ..Options::default() }).unwrap();
         let large = write(&p.view(), &Metadata::default(), &Options { quality: 95, ..Options::default() }).unwrap();
         assert!(small.len() < large.len());
+    }
+
+    #[test]
+    fn bands_write_the_same_file_as_the_whole() {
+        let p = picture(Layout::Rgb, 61, 37);
+        for (progressive, optimize, tuning) in
+            [(false, false, Tuning::Standard), (false, true, Tuning::Standard), (true, true, Tuning::Standard), (false, true, Tuning::Perceptual)]
+        {
+            let o = Options { progressive, optimize, tuning, ..Options::default() };
+            let whole = write(&p.view(), &Metadata::default(), &o).unwrap();
+            for band in [1, 5, 16, 36] {
+                let mut e = Encoder::new(61, 37, p.format, &Metadata::default(), &o).unwrap();
+                for y in (0..37).step_by(band) {
+                    e.push(&p.tile(0, y, 61, band.min(37 - y)).unwrap()).unwrap();
+                }
+                assert_eq!(e.finish().unwrap(), whole, "{o:?} bands of {band}");
+            }
+        }
+        let mut e = Encoder::new(61, 37, p.format, &Metadata::default(), &Options::default()).unwrap();
+        e.push(&p.tile(0, 0, 61, 20).unwrap()).unwrap();
+        assert!(e.push(&p.tile(0, 0, 61, 20).unwrap()).is_err());
+        assert_eq!(e.finish(), Err(Error::Truncated));
+    }
+
+    #[test]
+    fn long_recordings_code_the_same_coefficients() {
+        // Noise at full quality records several pieces of symbols.
+        let mut x = 7u32;
+        let data = (0..1000 * 800 * 3)
+            .map(|_| {
+                x ^= x << 13;
+                x ^= x >> 17;
+                x ^= x << 5;
+                x as u8
+            })
+            .collect();
+        let p = Picture::from_u8(1000, 800, Format::new(Layout::Rgb, 8), data).unwrap();
+        let o = Options { quality: 100, subsampling: Subsampling::S444, ..Options::default() };
+        let optimised = write(&p.view(), &Metadata::default(), &o).unwrap();
+        let standard = write(&p.view(), &Metadata::default(), &Options { optimize: false, ..o }).unwrap();
+        assert!(optimised.len() > 2 * PIECE && optimised.len() < standard.len());
+        assert_eq!(read(&optimised, &Limits::DEFAULT).unwrap().picture, read(&standard, &Limits::DEFAULT).unwrap().picture);
     }
 }

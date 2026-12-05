@@ -73,6 +73,22 @@ mod tests {
     }
 
     #[test]
+    fn bool_decoder_runs_out_where_its_window_passes_the_data() {
+        // Zeros decode as 0 bools at probability 128: the first read shifts by 0 bits, the others
+        // by 1, so read k (from 2) starts k - 2 bits in. The window of 8 bits passes 16 bits of
+        // data at the read that starts 9 bits in, the eleventh.
+        let mut r = BoolDecoder::new(&[0, 0]);
+        for _ in 0..10 {
+            assert!(!r.read(128));
+        }
+        assert!(!r.ran_out());
+        r.read(128);
+        assert!(r.ran_out());
+        assert!(BoolDecoder::new(&[]).ran_out());
+        assert!(!BoolDecoder::new(&[0]).ran_out());
+    }
+
+    #[test]
     fn superframe_splitting() {
         let plain = [1u8, 2, 3, 4];
         assert_eq!(Vp9Decoder::superframe_frames(&plain), vec![(0, 4)]);

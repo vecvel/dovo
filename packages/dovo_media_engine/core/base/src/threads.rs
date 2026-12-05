@@ -50,42 +50,99 @@ where
 }
 
 /// Monotonic progress counters (blocks done per row and stage) that jobs publish and wait on.
+///
+/// Counters are atomics, so publishing is a store and a wait whose counter is already far enough
+/// is a load. A waiter spins briefly (the block it needs is usually microseconds away), then
+/// sleeps after noting the smallest value a sleeper on that counter needs; a publisher takes the
+/// lock and wakes sleepers only when it reaches that value, so a busy stage doesn't pay for a
+/// wake-up on every block.
 pub struct VpxProgress {
-    values: Mutex<Vec<usize>>,
+    values: Box<[AtomicUsize]>,
+    /// Per counter, the smallest value a sleeper waits for (`usize::MAX`: none).
+    wanted: Box<[AtomicUsize]>,
+    lock: Mutex<()>,
     cond: Condvar,
+}
+
+/// Spins before a waiter sleeps.
+const SPINS: u32 = 512;
+
+fn counters(count: usize, value: usize) -> Box<[AtomicUsize]> {
+    (0..count).map(|_| AtomicUsize::new(value)).collect()
 }
 
 impl VpxProgress {
     pub fn new(count: usize) -> Self {
+        let count = count.max(1);
         Self {
-            values: Mutex::new(vec![0; count.max(1)]),
+            values: counters(count, 0),
+            wanted: counters(count, usize::MAX),
+            lock: Mutex::new(()),
             cond: Condvar::new(),
         }
     }
 
-    /// Resets `count` counters to zero. Call only while no job runs.
-    pub fn reset(&self, count: usize) {
-        let mut guard = self.values.lock().unwrap();
-        if guard.len() < count {
-            guard.resize(count, 0);
+    /// Resets `count` counters to zero.
+    pub fn reset(&mut self, count: usize) {
+        if self.values.len() < count {
+            self.values = counters(count, 0);
+            self.wanted = counters(count, usize::MAX);
         }
-        guard[..count].fill(0);
+        for (v, w) in self.values[..count]
+            .iter_mut()
+            .zip(&mut self.wanted[..count])
+        {
+            *v.get_mut() = 0;
+            *w.get_mut() = usize::MAX;
+        }
     }
 
     /// Blocks until counter `index` reaches at least `value`.
     #[inline]
     pub fn wait(&self, index: usize, at_least: usize) {
-        let mut guard = self.values.lock().unwrap();
-        while guard[index] < at_least {
-            guard = self.cond.wait(guard).unwrap();
+        let value = &self.values[index];
+        if value.load(Ordering::Acquire) >= at_least {
+            return;
+        }
+        self.wait_slow(index, at_least);
+    }
+
+    #[cold]
+    fn wait_slow(&self, index: usize, at_least: usize) {
+        let value = &self.values[index];
+        for _ in 0..SPINS {
+            std::hint::spin_loop();
+            if value.load(Ordering::Acquire) >= at_least {
+                return;
+            }
+        }
+        // Noting the need before checking pairs with `publish` storing before it reads the
+        // need: either the publisher sees it and wakes this sleeper, or this check sees the value.
+        let mut guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        loop {
+            self.wanted[index].fetch_min(at_least, Ordering::SeqCst);
+            if value.load(Ordering::SeqCst) >= at_least {
+                return;
+            }
+            guard = self.cond.wait(guard).unwrap_or_else(|e| e.into_inner());
         }
     }
 
-    /// Sets counter `index` to `value` and wakes any waiters.
+    /// Sets counter `index` to `value` and wakes the sleepers it satisfies.
     #[inline]
     pub fn publish(&self, index: usize, value: usize) {
-        let mut guard = self.values.lock().unwrap();
-        guard[index] = value;
+        self.values[index].store(value, Ordering::SeqCst);
+        if self.wanted[index].load(Ordering::SeqCst) <= value {
+            self.wake(index);
+        }
+    }
+
+    #[cold]
+    fn wake(&self, index: usize) {
+        // Sleepers on this counter that need more note it again when they wake.
+        let guard = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+        self.wanted[index].store(usize::MAX, Ordering::SeqCst);
+        drop(guard);
         self.cond.notify_all();
     }
 }

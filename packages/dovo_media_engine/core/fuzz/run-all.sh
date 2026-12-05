@@ -62,9 +62,12 @@ run_one() {
   local dirs=("corpus/$t")
   [ -d "seeds/$t" ] && dirs+=("seeds/$t")
   # Memory: 2 GB resident, 512 MB per allocation. Time: 30 s per input (sanitized build).
+  # Inputs up to 1 MB; JPEG files up to 64 KB (every byte is decoded three ways and written back).
+  local max_len=1048576
+  [ "$t" = image_jpeg ] && max_len=65536
   "$bin_dir/$t" "${dirs[@]}" \
     -max_total_time="$secs" -rss_limit_mb=2048 -malloc_limit_mb=512 -timeout=30 \
-    -max_len=1048576 -detect_leaks=0 -artifact_prefix="artifacts/$t/" -print_final_stats=1 \
+    -max_len=$max_len -detect_leaks=0 -artifact_prefix="artifacts/$t/" -print_final_stats=1 \
     > "logs/$t.log" 2>&1
   local status=$?
   if [ $status -eq 0 ]; then
