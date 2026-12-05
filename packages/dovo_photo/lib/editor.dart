@@ -28,4 +28,5 @@ export 'src/editor/tools/masks_panel.dart';
 export 'src/editor/tools/stickers_tool.dart';
 export 'src/editor/tools/text_tool.dart';
 export 'src/editor/tools/tone_panel.dart';
+export 'src/image_engine.dart';
 export 'src/photo_flags.dart';

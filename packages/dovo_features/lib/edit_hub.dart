@@ -4,10 +4,13 @@
 /// The app wires what lives outside dovo_features (the PDF engine's tools, the document viewer,
 /// the device pickers, the editor's projects) by overriding [editHubDocumentToolsProvider],
 /// [editHubSignatureStoreProvider] and [editHubActionsProvider], and through the screen's
-/// callbacks.
+/// callbacks. The photo tools (dovo_photo) pick, save and open through
+/// [editHubQuickToolsPortProvider], and the selection bar offers them with
+/// [photoToolsSelectionGroup].
 library;
 
 export 'src/edit_hub/edit_hub_model.dart';
+export 'src/edit_hub/edit_hub_photo_tools.dart' show editHubQuickToolsPortProvider, photoToolsSelectionGroup;
 export 'src/edit_hub/edit_hub_providers.dart';
 export 'src/edit_hub/edit_hub_screen.dart'
     show

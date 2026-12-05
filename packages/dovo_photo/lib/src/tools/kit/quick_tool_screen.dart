@@ -1,0 +1,475 @@
+// The shared screen of every photo tool, a pushed page in the library's chrome:
+// Back, the tool's title and its one line; the live preview of the photo on screen; the photos
+// (a strip with Add and Remove, or Change for a one-photo tool); the tool's own options; the shared
+// output panel (format, quality, details); where to save; and the run button pinned at the bottom.
+//
+// Running replaces the button with "Converting 2 of 5…", the bar and Cancel, and locks the page:
+// the tool's jobs run one at a time on full-size pictures (quick_tool_run.dart), then the files go
+// where the user chose (quick_tool_save.dart) and the result sheet says what happened. The preview
+// sources are closed before a run, so a preview never holds memory while a full-size job runs.
+// Cancel stops the job running and keeps nothing. Originals are never written; the files a run
+// makes live in a temporary folder that is removed once the result sheet closes.
+
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:dovo_platform/dovo_platform.dart' show DovoLibraryFrame;
+import 'package:dovo_render/image.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart' show Scaffold;
+
+import '../../image_engine.dart';
+import 'quick_tool.dart';
+import 'quick_tool_input.dart';
+import 'quick_tool_output.dart';
+import 'quick_tool_port.dart';
+import 'quick_tool_preview.dart';
+import 'quick_tool_result.dart';
+import 'quick_tool_run.dart';
+import 'quick_tool_save.dart';
+import 'quick_tool_spec.dart';
+import 'quick_tool_widgets.dart';
+
+enum _Phase { editing, running, saving }
+
+/// A photo tool's screen: [spec] over [inputs].
+class QuickToolScreen<S> extends ConsumerStatefulWidget {
+  /// The screen of [tool].
+  const QuickToolScreen({super.key, required this.tool, required this.spec, required this.inputs});
+
+  /// The tool (title, line, how many photos).
+  final QuickToolDefinition tool;
+
+  /// What it does.
+  final QuickToolSpec<S> spec;
+
+  /// The photos it opens with (never empty).
+  final List<QuickToolInput> inputs;
+
+  @override
+  ConsumerState<QuickToolScreen<S>> createState() => _QuickToolScreenState<S>();
+}
+
+class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
+  late List<QuickToolInput> _photos = List.of(widget.inputs);
+  int _current = 0;
+  ImageFileInfo? _info;
+  bool _infoFailed = false;
+
+  late S _settings;
+  late QuickOutputSettings _output;
+  QuickSaveTarget? _target;
+
+  /// Whether the user changed a setting (then the first photo's facts no longer reset them).
+  bool _touched = false;
+  bool _seeded = false;
+
+  QuickPreviewScheduler? _scheduler;
+  QuickPreview? _preview;
+  bool _previewBusy = false;
+  String? _previewError;
+
+  _Phase _phase = _Phase.editing;
+  QuickToolRun? _run;
+  QuickToolProgress _progress = const QuickToolProgress(0, 0);
+  bool _cancelling = false;
+
+  ImageEngine? get _engine => ref.read(imageEngineProvider);
+
+  QuickToolContext get _context => QuickToolContext(
+        photos: _photos,
+        current: _current,
+        info: _info,
+        features: _engine?.features ?? ImageFeatures.none,
+      );
+
+  @override
+  void initState() {
+    super.initState();
+    _settings = widget.spec.initialSettings(_context);
+    _output = widget.spec.initialOutput(_context);
+    final engine = _engine;
+    if (engine != null) {
+      _scheduler = QuickPreviewScheduler(
+        engine: engine,
+        onPreview: (p) {
+          if (!mounted) return;
+          setState(() {
+            _preview = p;
+            _previewError = null;
+          });
+        },
+        onError: (code) {
+          if (mounted) setState(() => _previewError = quickToolFailureReason(code));
+        },
+        onBusy: (busy) {
+          if (mounted && busy != _previewBusy) setState(() => _previewBusy = busy);
+        },
+      );
+      unawaited(_loadCurrent());
+    }
+  }
+
+  @override
+  void dispose() {
+    _run?.cancel();
+    unawaited(_scheduler?.dispose());
+    super.dispose();
+  }
+
+  /// Opens the photo on screen, then previews it.
+  Future<void> _loadCurrent() async {
+    final scheduler = _scheduler;
+    if (scheduler == null || _photos.isEmpty) return;
+    final photo = _photos[_current];
+    setState(() {
+      _info = null;
+      _infoFailed = false;
+      _preview = null;
+      _previewError = null;
+    });
+    try {
+      final info = await scheduler.info(photo);
+      if (!mounted || _photos.isEmpty || _photos[_current] != photo) return;
+      setState(() {
+        _info = info;
+        // The first photo's facts pick the starting settings (Convert: a JPEG starts as PNG).
+        if (!_seeded && !_touched) {
+          _settings = widget.spec.initialSettings(_context);
+          _output = widget.spec.initialOutput(_context);
+        }
+        _seeded = true;
+      });
+      _requestPreview();
+    } on Object catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _infoFailed = true;
+        _previewError = quickToolFailureReason(e is ImageEngineException ? e.code : ImageErrorCode.invalid);
+      });
+    }
+  }
+
+  void _requestPreview() {
+    final scheduler = _scheduler;
+    if (scheduler == null || _info == null || _phase != _Phase.editing) return;
+    final request = widget.spec.preview(_context, _settings, _output);
+    if (request != null) scheduler.request(request);
+  }
+
+  void _setSettings(S settings) {
+    setState(() {
+      _settings = settings;
+      _touched = true;
+    });
+    _requestPreview();
+  }
+
+  void _setOutput(QuickOutputSettings output) {
+    setState(() {
+      _output = output;
+      _touched = true;
+    });
+    _requestPreview();
+  }
+
+  void _select(int index) {
+    if (index == _current || _phase != _Phase.editing) return;
+    setState(() => _current = index);
+    unawaited(_loadCurrent());
+  }
+
+  Future<void> _add() async {
+    final pick = ref.read(quickToolsPortProvider).pick;
+    if (pick == null) return;
+    final single = !widget.tool.inputs.multiple;
+    final picked = await pick(
+      context,
+      title: single ? 'Choose a photo' : 'Add photos',
+      multiple: !single,
+      accepts: widget.tool.accepts,
+    );
+    if (!mounted || picked.isEmpty) return;
+    if (single) {
+      setState(() {
+        _photos = [picked.first];
+        _current = 0;
+      });
+    } else {
+      final known = _photos.toSet();
+      final max = widget.tool.inputs.max;
+      final added = [for (final p in picked) if (known.add(p)) p];
+      setState(() {
+        _photos = [..._photos, ...added];
+        if (max != null && _photos.length > max) _photos = _photos.sublist(_photos.length - max);
+        _current = math.min(_current, _photos.length - 1);
+      });
+    }
+    unawaited(_loadCurrent());
+  }
+
+  void _remove() {
+    if (_photos.length <= widget.tool.inputs.min) return;
+    final removed = _photos[_current];
+    setState(() {
+      _photos = [..._photos]..removeAt(_current);
+      _current = math.min(_current, _photos.length - 1);
+    });
+    unawaited(_scheduler?.release(keep: [_photos[_current]]));
+    if (removed != _photos[_current]) unawaited(_loadCurrent());
+  }
+
+  Future<void> _start() async {
+    final engine = _engine;
+    final scheduler = _scheduler;
+    final target = _target ?? _targets.firstOrNull;
+    if (engine == null || scheduler == null || target == null || _phase != _Phase.editing) return;
+    final port = ref.read(quickToolsPortProvider);
+    final photos = List.of(_photos);
+    final jobs = widget.spec.jobs(_context, _settings, _output);
+    if (jobs.isEmpty) return;
+    setState(() {
+      _phase = _Phase.running;
+      _cancelling = false;
+      _progress = QuickToolProgress(0, jobs.length);
+    });
+    // Previews hold their sources open: close them before full-size work.
+    await scheduler.release();
+    Directory? dir;
+    try {
+      // Synchronous, like the runner's file steps (widget tests run inside a fake clock).
+      dir = Directory.systemTemp.createTempSync('dovo_photo_tool_');
+      final run = _run = QuickToolRun(engine: engine, photos: photos, jobs: jobs, directory: dir.path);
+      final result = await run.run(onProgress: (p) {
+        if (mounted) setState(() => _progress = p);
+      });
+      _run = null;
+      if (!mounted || result.cancelled) return;
+      setState(() => _phase = _Phase.saving);
+      final outcome = await saveQuickToolOutputs(port, result.outputs, photos, target);
+      if (!mounted) return;
+      setState(() => _phase = _Phase.editing);
+      final done = await showQuickToolResult(context, result: result, outcome: outcome, photos: photos, port: port);
+      if (done && mounted) {
+        Navigator.of(context).maybePop();
+        return;
+      }
+    } on Object {
+      if (mounted) DovoToast.show(context, 'The photos couldn’t be processed. Try again.', kind: DovoToastKind.error);
+    } finally {
+      _run = null;
+      if (dir != null) _deleteFolder(dir);
+      if (mounted) {
+        if (_phase != _Phase.editing) setState(() => _phase = _Phase.editing);
+        _requestPreview();
+      }
+    }
+  }
+
+  void _cancel() {
+    final run = _run;
+    if (run == null || _cancelling) return;
+    setState(() => _cancelling = true);
+    run.cancel();
+  }
+
+  List<QuickSaveTarget> get _targets => quickSaveTargets(ref.read(quickToolsPortProvider));
+
+  List<QuickOutputFormat> _formats(QuickOutputPanel panel) {
+    final allowed = panel.allowed;
+    return [
+      for (final f in QuickOutputFormat.available(_engine?.features ?? ImageFeatures.none))
+        if (allowed == null || allowed.contains(f)) f,
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final port = ref.watch(quickToolsPortProvider);
+    final tool = widget.tool;
+    final editing = _phase == _Phase.editing;
+    return PopScope(
+      canPop: editing,
+      child: Scaffold(
+        backgroundColor: DovoColors.background,
+        body: DovoLibraryFrame(
+          topBar: DovoLibraryTopBar(
+            title: tool.title,
+            subtitle: tool.description,
+            onBack: editing ? () => Navigator.of(context).maybePop() : null,
+          ),
+          body: _engine == null ? _unavailable(context) : _body(context, port, editing),
+        ),
+      ),
+    );
+  }
+
+  Widget _unavailable(BuildContext context) => SafeArea(
+        top: false,
+        child: Center(
+          child: Padding(
+            padding: DovoSpacing.pageInsets(MediaQuery.sizeOf(context).width),
+            child: const DovoEmptyState(
+              icon: DovoIcons.photoOff,
+              title: 'Not available here',
+              message: 'Photo tools need Dovo’s image engine, which this device doesn’t have.',
+            ),
+          ),
+        ),
+      );
+
+  Widget _body(BuildContext context, QuickToolsPort port, bool editing) {
+    final spec = widget.spec;
+    final panel = spec.outputPanel;
+    final targets = quickSaveTargets(port);
+    final target = _target != null && targets.contains(_target) ? _target! : targets.firstOrNull;
+    final ctx = _context;
+    final options = spec.options(context, ctx, _settings, _setSettings);
+    final media = MediaQuery.of(context);
+    final previewHeight = (media.size.height * 0.38).clamp(200.0, 440.0);
+    return Column(
+      children: [
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final insets = DovoSpacing.pageInsets(constraints.maxWidth);
+              _fitPreview((constraints.maxWidth - insets.horizontal) * previewHeight * media.devicePixelRatio * media.devicePixelRatio);
+              return AbsorbPointer(
+                absorbing: !editing,
+                child: DovoFrameScrollView(
+                  padding: insets.copyWith(top: dovoInnerTopInset, bottom: DovoSpacing.lg),
+                  children: [
+                    QuickPreviewView(preview: _preview, busy: _previewBusy, error: _previewError, height: previewHeight),
+                    const SizedBox(height: DovoSpacing.md),
+                    ..._photoRows(port),
+                    if (options != null) ...[options, const SizedBox(height: DovoSpacing.xs)],
+                    if (panel != null)
+                      QuickOutputPanelView(
+                        panel: panel,
+                        settings: _output,
+                        formats: _formats(panel),
+                        hasLocation: _info?.hasLocation ?? false,
+                        estimate: _preview?.estimatedBytes,
+                        onChanged: editing ? _setOutput : null,
+                      ),
+                    if (target != null)
+                      QuickSaveTargetRow(
+                        targets: targets,
+                        selected: target,
+                        port: port,
+                        onChanged: editing ? (t) => setState(() => _target = t) : null,
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+        _bottomBar(context, target),
+      ],
+    );
+  }
+
+  /// Sizes previews to the card: at most its pixels, at most [quickPreviewMaxPixels].
+  void _fitPreview(double pixels) {
+    final scheduler = _scheduler;
+    if (scheduler == null || !pixels.isFinite) return;
+    final fitted = pixels.round().clamp(1 << 18, quickPreviewMaxPixels);
+    if ((fitted - scheduler.maxPixels).abs() < scheduler.maxPixels ~/ 8) return;
+    scheduler.maxPixels = fitted;
+    // A different card size (rotation, a split view): the next frame asks again at that size.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _requestPreview();
+    });
+  }
+
+  List<Widget> _photoRows(QuickToolsPort port) {
+    final tool = widget.tool;
+    final multiple = tool.inputs.multiple;
+    final count = _photos.length;
+    final canRemove = multiple && count > tool.inputs.min;
+    final canAdd = port.pick != null && (tool.inputs.max == null || count < tool.inputs.max! || !multiple);
+    return [
+      // As tall as its link, whether the link shows or not, so the strip never jumps.
+      ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: DovoControlSizes.compact),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                multiple ? quickPhotoCount(count) : (_photos.firstOrNull?.name ?? 'Photo'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: DovoFlowText.section,
+              ),
+            ),
+            if (canRemove) DovoButton.text(key: QuickToolKeys.remove, label: 'Remove', size: DovoButtonSize.sm, onPressed: _remove),
+            if (!multiple && canAdd) DovoButton.text(key: QuickToolKeys.add, label: 'Change', size: DovoButtonSize.sm, onPressed: () => unawaited(_add())),
+          ],
+        ),
+      ),
+      if (multiple) ...[
+        QuickPhotoStrip(
+          photos: _photos,
+          current: _current,
+          onSelect: _select,
+          thumbnail: port.thumbnail,
+          onAdd: canAdd ? () => unawaited(_add()) : null,
+        ),
+        const SizedBox(height: DovoSpacing.sm),
+      ] else
+        const SizedBox(height: DovoSpacing.xs),
+    ];
+  }
+
+  Widget _bottomBar(BuildContext context, QuickSaveTarget? target) {
+    final insets = DovoSpacing.pageInsets(MediaQuery.sizeOf(context).width);
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    final ready = _info != null || _infoFailed;
+    final Widget child = switch (_phase) {
+      _Phase.editing => DovoButton.primary(
+          key: QuickToolKeys.run,
+          label: widget.spec.actionLabel(_photos.length),
+          expand: true,
+          onPressed: ready && target != null && _photos.isNotEmpty ? () => unawaited(_start()) : null,
+        ),
+      _Phase.running => QuickRunProgress(
+          label: _cancelling
+              ? 'Cancelling…'
+              : _progress.total <= 1
+                  ? '${widget.spec.runningLabel}…'
+                  : '${widget.spec.runningLabel} ${math.min(_progress.done + 1, _progress.total)} of ${_progress.total}…',
+          fraction: _progress.fraction,
+          onCancel: _cancelling ? null : _cancel,
+        ),
+      _Phase.saving => Row(
+          children: [
+            const DovoSpinner(size: 20, semanticLabel: 'Saving'),
+            const SizedBox(width: DovoSpacing.sm),
+            Text('Saving…', style: DovoTextStyles.bodySecondary),
+          ],
+        ),
+    };
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        color: DovoColors.background,
+        border: Border(top: BorderSide(color: DovoColors.barSeparator, width: DovoBorders.width)),
+      ),
+      child: Padding(
+        padding: insets.copyWith(top: DovoSpacing.md, bottom: math.max(bottom, DovoSpacing.md)),
+        child: child,
+      ),
+    );
+  }
+}
+
+void _deleteFolder(Directory dir) {
+  try {
+    dir.deleteSync(recursive: true);
+  } on FileSystemException {
+    // Already gone.
+  }
+}

@@ -2,10 +2,12 @@
 // one place to start any edit. iOS grouped sections, each under a large section header:
 //
 // * Video (DOVO_EDITOR): the "New project" primary card.
-// * Photo and Document: wrapping grids of quick action tiles (a neutral icon
-//   tile and the label; two per row on phones, more on wider screens, never width-capped), only the
-//   tools this build and platform offer (edit_hub_providers.dart, which the app's
-//   lib/wiring/edit_hub_wiring.dart overrides).
+// * Photo and Document: the tools as grouped lists (a neutral icon tile, the name and what it does;
+//   owner 2026-11-27), only the tools this build and platform offer (edit_hub_providers.dart, which
+//   the app's lib/wiring/edit_hub_wiring.dart overrides). Photo tools come from dovo_photo's catalog
+//   in its order; once two of its groups (Convert and size, Frames and layouts, …) have tools, each
+//   group gets a small label, and on wide screens the groups sit side by side. PDF to photos lists
+//   under Document, after the PDF tools.
 // * Recent: the newest video projects and PDF tool outputs, mixed, as one grouped list; its
 //   "See all" opens the Projects screen.
 //
@@ -22,6 +24,7 @@
 import 'dart:async';
 
 import 'package:dovo_documents/viewers.dart' show SignatureStore;
+import 'package:dovo_photo/tools.dart' show QuickToolDefinition, QuickToolGroup, QuickToolSection;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -182,8 +185,8 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
     // The filter tabs, like Library's strip: All plus each kind the hub has.
     final tabs = editHubTabs(
       showVideo: showVideo,
-      photoTools: photoTools.isNotEmpty,
-      documentTools: documentTools.isNotEmpty || signatures != null,
+      photoTools: photoTools.any((t) => t.id.section == QuickToolSection.photo),
+      documentTools: documentTools.isNotEmpty || signatures != null || photoTools.any((t) => t.id.section == QuickToolSection.document),
     );
     final tab = tabs.contains(_tab) ? _tab : HomeTab.home;
     final showTabs = tabs.length > 2;
@@ -316,7 +319,7 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
   List<Widget> _hubSections(
     BuildContext context, {
     required List<HomeProject> projects,
-    required List<EditHubPhotoTool> photoTools,
+    required List<QuickToolDefinition> photoTools,
     required List<EditHubDocumentTool> documentTools,
     required SignatureStore? signatures,
     required List<EditHubRecent> recent,
@@ -324,6 +327,8 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
     HomeTab tab = HomeTab.home,
   }) {
     bool shows(HomeTab kind) => tab == HomeTab.home || tab == kind;
+    final photoOnly = [for (final t in photoTools) if (t.id.section == QuickToolSection.photo) t];
+    final pdfPhotoTools = [for (final t in photoTools) if (t.id.section == QuickToolSection.document) t];
     // The kind tabs (Video, Photo, Document) already say what the page holds, so their own section
     // shows no title; only All labels its sections, like Library's tabs.
     final titled = tab == HomeTab.home;
@@ -343,17 +348,17 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
             if (widget.onNewProject case final create?) _NewProjectCard(onTap: create),
           ],
         ),
-      if (photoTools.isNotEmpty && shows(HomeTab.photos))
+      if (photoOnly.isNotEmpty && shows(HomeTab.photos))
         _Section(
           key: EditHubKeys.photo,
           header: titled ? DovoSectionHeader.large('Photo', padding: _headerPadding(takeFirst())) : _untitled(takeFirst()),
-          children: [_toolGrid(context, photoTools: photoTools)],
+          children: [_photoToolGroups(context, photoOnly)],
         ),
-      if (documentTools.isNotEmpty && shows(HomeTab.documents))
+      if ((documentTools.isNotEmpty || pdfPhotoTools.isNotEmpty) && shows(HomeTab.documents))
         _Section(
           key: EditHubKeys.document,
           header: titled ? DovoSectionHeader.large('Document', padding: _headerPadding(takeFirst())) : _untitled(takeFirst()),
-          children: [_toolGrid(context, documentTools: documentTools)],
+          children: [_toolGrid(context, photoTools: pdfPhotoTools, documentTools: documentTools)],
         ),
       // Saved signatures are stored data, not a tool: their own small list under
       // the Document tab's tools, never on All.
@@ -454,21 +459,70 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
     ];
   }
 
-  /// The tools as one grouped list, like the hub's Recent: [photoTools], then
-  /// [documentTools], each row its icon, name and what it does.
+  /// The tools as one grouped list, like the hub's Recent: the photo tools of
+  /// [photoTools], then [documentTools], then the photo catalog's PDF tools (PDF to photos), each
+  /// row its icon, name and what it does.
   Widget _toolGrid(
     BuildContext context, {
-    List<EditHubPhotoTool> photoTools = const [],
+    List<QuickToolDefinition> photoTools = const [],
     List<EditHubDocumentTool> documentTools = const [],
   }) =>
       DovoGroupedList(
         key: EditHubKeys.tools,
         children: [
           for (final tool in photoTools)
-            _toolRow(tool.key, tool.icon, tool.label, tool.subtitle, () => unawaited(runEditHubPhotoTool(context, ref, tool))),
+            if (tool.id.section == QuickToolSection.photo) _photoToolRow(context, tool),
           for (final tool in documentTools)
             _toolRow(tool.key, tool.icon, tool.label, tool.subtitle, () => unawaited(runEditHubDocumentTool(context, ref, tool))),
+          for (final tool in photoTools)
+            if (tool.id.section == QuickToolSection.document) _photoToolRow(context, tool),
         ],
+      );
+
+  /// The Photo section: one list while the tools fill at most one of the catalog's groups;
+  /// otherwise a small label and a list per group, side by side once the page is wide.
+  Widget _photoToolGroups(BuildContext context, List<QuickToolDefinition> tools) {
+    final groups = <QuickToolGroup?, List<QuickToolDefinition>>{};
+    for (final tool in tools) {
+      groups.putIfAbsent(tool.id.group, () => []).add(tool);
+    }
+    if (groups.keys.whereType<QuickToolGroup>().length < 2) return _toolGrid(context, photoTools: tools);
+    final blocks = [
+      for (final MapEntry(key: group, value: members) in groups.entries)
+        Column(
+          key: ValueKey('edit-hub-photo-group-${group?.name ?? 'top'}'),
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (group != null) DovoSectionHeader(group.title, padding: const EdgeInsets.fromLTRB(4, DovoSpacing.sm, 0, DovoSpacing.xs)),
+            DovoGroupedList(children: [for (final tool in members) _photoToolRow(context, tool)]),
+          ],
+        ),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Two columns once each still fits a full row (a tablet, a wide window).
+        const gap = DovoSpacing.md;
+        final columns = constraints.maxWidth >= 2 * _photoGroupMinWidth + gap ? 2 : 1;
+        final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
+        return Wrap(
+          spacing: gap,
+          runSpacing: DovoSpacing.xs,
+          children: [for (final block in blocks) SizedBox(width: width, child: block)],
+        );
+      },
+    );
+  }
+
+  /// The narrowest a Photo group's column gets.
+  static const double _photoGroupMinWidth = 340;
+
+  Widget _photoToolRow(BuildContext context, QuickToolDefinition tool) => _toolRow(
+        editHubPhotoToolKey(tool.id),
+        tool.icon,
+        tool.title,
+        tool.description,
+        () => unawaited(runEditHubPhotoTool(context, ref, tool)),
       );
 
   Widget _toolRow(Key key, IconData icon, String label, String subtitle, VoidCallback onTap) => DovoListTile(

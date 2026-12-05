@@ -1,11 +1,12 @@
 // What the Edit hub's quick actions run. Every one runs a tool that already exists elsewhere in
 // the app:
 //
-// * Photo: "Rotate and save a copy" (the photo viewer's Save rotated copy, photo_rotation.dart) and
-//   "Merge photos into a PDF" (HOM-28's images-as-pages merge). Each first picks photos through
-//   HOM-28's picker sheet: from the library, or from the device's photo library or Files (imported
-//   into the library first, through the app's device picks). "Edit photo" waits for the photo
-//   editor (S8) behind `editHubPhotoEditorEnabled`.
+// * Photo: the photo tools of dovo_photo's catalog open their own screen (Convert photo and the
+//   rest, quick_tool_screen.dart); "Rotate photo" (the photo viewer's Save rotated copy,
+//   photo_rotation.dart) and "Photos to PDF" (HOM-28's images-as-pages merge) run here. Each first
+//   picks photos through HOM-28's picker sheet: from the library, or from the device's photo
+//   library or Files (imported into the library first, through the app's device picks). "Edit
+//   photo" waits for the photo editor (S8) behind `editHubPhotoEditorEnabled`.
 // * Document: Merge PDFs, Organise pages, Annotate, Sign and Compress (HOM-28…HOM-31); each first
 //   picks PDFs from the library or Files (Merge two or more), then runs the app's action
 //   ([EditHubActions]) or, for Compress, the file menu's handler.
@@ -19,7 +20,8 @@ import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:dovo_photo/tools.dart' show RotatedCopyOutcome, saveRotatedCopyOf;
+import 'package:dovo_photo/tools.dart'
+    show QuickToolAccepts, QuickToolDefinition, QuickToolId, QuickToolInput, RotatedCopyOutcome, openQuickTool, saveRotatedCopyOf;
 import 'package:dovo_photo/viewer.dart' show resolvePhotoViewerEntry;
 
 import '../library/file_actions/file_action_providers.dart' show compressPdfHandlerProvider;
@@ -52,7 +54,16 @@ List<PdfMergeItem> _candidates(LibraryStore store, bool Function(FileEntry e) ke
   ];
 }
 
-Future<List<PdfMergeItem>> _pickPdfs(BuildContext context, EditHubActions? actions, LibraryStore store, {required String title, bool many = false}) {
+/// Picks library PDFs (or from Files): one, or with [many] at least [min] confirmed with [confirm].
+Future<List<PdfMergeItem>> _pickPdfs(
+  BuildContext context,
+  EditHubActions? actions,
+  LibraryStore store, {
+  required String title,
+  bool many = false,
+  int min = 2,
+  String confirm = 'Merge',
+}) {
   final device = actions?.devicePicks?.call(context, DevicePickKind.pdfs);
   return showPdfMergePicker(
     context,
@@ -61,14 +72,24 @@ Future<List<PdfMergeItem>> _pickPdfs(BuildContext context, EditHubActions? actio
     searchHint: 'Search PDFs',
     emptyTitle: 'No PDFs in Dovo yet',
     emptyIcon: DovoIcons.pdf,
-    confirmLabel: many ? 'Merge' : 'Choose',
-    minPicks: many ? 2 : 1,
+    confirmLabel: many ? confirm : 'Choose',
+    minPicks: many ? min : 1,
     single: !many,
     pickFromFiles: device?.files,
   );
 }
 
-Future<List<PdfMergeItem>> _pickPhotos(BuildContext context, EditHubActions? actions, LibraryStore store, {required String title, bool many = false}) {
+/// Picks library photos (or from Photos or Files): one, or with [many] at least [min] confirmed
+/// with [confirm].
+Future<List<PdfMergeItem>> _pickPhotos(
+  BuildContext context,
+  EditHubActions? actions,
+  LibraryStore store, {
+  required String title,
+  bool many = false,
+  int min = 2,
+  String confirm = 'Merge',
+}) {
   final device = actions?.devicePicks?.call(context, DevicePickKind.photos);
   return showPdfMergePicker(
     context,
@@ -77,8 +98,8 @@ Future<List<PdfMergeItem>> _pickPhotos(BuildContext context, EditHubActions? act
     searchHint: 'Search photos',
     emptyTitle: 'No photos in Dovo yet',
     emptyIcon: DovoIcons.photos,
-    confirmLabel: many ? 'Merge' : 'Choose',
-    minPicks: many ? 2 : 1,
+    confirmLabel: many ? confirm : 'Choose',
+    minPicks: many ? min : 1,
     single: !many,
     pickFromPhotos: device?.photos,
     pickFromFiles: device?.files,
@@ -107,6 +128,29 @@ FileEntry? _entryOf(LibraryStore store, PdfMergeItem item) {
   final id = item.entryId;
   final entry = id == null ? null : store.reader.entry(id);
   return entry == null || entry.isTrashed ? null : entry;
+}
+
+/// Picks the photos (or PDFs) of a photo tool with the hub's pickers: the photo tools' picker
+/// ([QuickToolsPort.pick], lib/wiring/photo_wiring.dart) and the hub's own start of a tool.
+Future<List<QuickToolInput>> pickEditHubQuickToolInputs(
+  BuildContext context,
+  EditHubActions? actions,
+  LibraryStore store, {
+  required String title,
+  required bool multiple,
+  int min = 1,
+  QuickToolAccepts accepts = QuickToolAccepts.photos,
+}) async {
+  final picked = accepts == QuickToolAccepts.pdfs
+      ? await _pickPdfs(context, actions, store, title: title, many: multiple, min: min, confirm: 'Choose')
+      : await _pickPhotos(context, actions, store, title: title, many: multiple, min: min, confirm: 'Choose');
+  return [
+    for (final item in picked)
+      if (_entryOf(store, item) case final entry?)
+        QuickToolInput.ofEntry(entry, item.path)
+      else
+        QuickToolInput(path: item.path, name: item.displayName),
+  ];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -146,30 +190,49 @@ Future<void> runEditHubDocumentTool(BuildContext context, WidgetRef ref, EditHub
   }
 }
 
-/// Runs [tool]: picks library photos, then runs the tool on them.
-Future<void> runEditHubPhotoTool(BuildContext context, WidgetRef ref, EditHubPhotoTool tool) async {
+/// Runs [tool]: picks library photos (PDFs for PDF to photos), then runs the tool on them: its
+/// own screen for the catalog's tools, the hub's flows for Rotate photo, Photos to PDF and Edit
+/// photo.
+Future<void> runEditHubPhotoTool(BuildContext context, WidgetRef ref, QuickToolDefinition tool) async {
   final store = ref.read(libraryStoreProvider);
   if (store == null) return;
   final actions = ref.read(editHubActionsProvider);
-  switch (tool) {
-    case EditHubPhotoTool.mergeIntoPdf:
+  if (tool.builder != null) {
+    final multiple = tool.inputs.multiple;
+    final inputs = await pickEditHubQuickToolInputs(
+      context,
+      actions,
+      store,
+      title: multiple ? 'Choose photos' : 'Choose a photo',
+      multiple: multiple,
+      min: tool.inputs.min,
+      accepts: tool.accepts,
+    );
+    if (!tool.inputs.accepts(inputs.length) || !context.mounted) return;
+    await openQuickTool(context, tool, inputs);
+    return;
+  }
+  switch (tool.id) {
+    case QuickToolId.photosToPdf:
       final merge = actions?.mergePdfs;
       if (merge == null) return;
-      final picked = await _pickPhotos(context, actions, store, title: tool.label, many: true);
+      final picked = await _pickPhotos(context, actions, store, title: tool.title, many: true);
       if (picked.length < 2 || !context.mounted) return;
       await merge(context, picked);
-    case EditHubPhotoTool.rotateCopy:
+    case QuickToolId.rotate:
       final picked = await _pickPhotos(context, actions, store, title: 'Choose a photo');
       final entry = picked.isEmpty ? null : _entryOf(store, picked.first);
       if (entry == null || !context.mounted) return;
       await _rotateAndSaveCopy(context, ref, entry);
-    case EditHubPhotoTool.editPhoto:
+    case QuickToolId.editPhoto:
       final edit = ref.read(editHubEditPhotoHandlerProvider);
       if (edit == null) return;
       final picked = await _pickPhotos(context, actions, store, title: 'Choose a photo');
       final entry = picked.isEmpty ? null : _entryOf(store, picked.first);
       if (entry == null || !context.mounted) return;
       await edit(context, entry);
+    default:
+      return;
   }
 }
 
