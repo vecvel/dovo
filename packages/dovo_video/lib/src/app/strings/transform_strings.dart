@@ -1,6 +1,6 @@
 // OWNER: UX-23
 //
-// Copy of the Transform, Crop and Mask panels, the crop, mask and eyedropper preview modes and the
+// Copy of the Transform, Crop and Mask panels, the crop and mask preview modes and the
 // transform actions (ux.md §7.5, §10.2, §10.10): plain and specific, with a next step where one
 // exists (ARCH §19). History labels name what changed. No ids or paths appear in the text.
 
@@ -152,20 +152,6 @@ abstract final class TransformStrings {
 
   /// Shown on the preview when the clip is not at the playhead.
   static const String maskNotAtPlayhead = 'Move the playhead over this clip to see the mask handles';
-
-  // ---- Eyedropper --------------------------------------------------------------------------------
-
-  /// Banner shown while picking.
-  static const String eyedropperHint = 'Drag over the picture to pick a colour';
-
-  /// Cancel button of the banner.
-  static const String eyedropperCancel = 'Cancel';
-
-  /// Semantics label of the picking area.
-  static const String eyedropperArea = 'Colour picker on the preview';
-
-  /// Semantics value of the sampled colour ("#00B140").
-  static String eyedropperValue(int rgb) => '#${(rgb & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
 
   // ---- History labels ----------------------------------------------------------------------------
 

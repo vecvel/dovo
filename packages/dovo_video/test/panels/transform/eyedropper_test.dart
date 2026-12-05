@@ -1,13 +1,13 @@
 // OWNER: UX-23
 //
-// The eyedropper (ux.md §7.5): source-point mapping through the clip box and crop, the 15 Hz
-// throttle of `EyedropperSampler`, and the overlay driven by `PreviewToolController.pickColor` with
+// The eyedropper (ux.md §7.5): source-point mapping through the clip box and crop, and the overlay driven by `PreviewToolController.pickColor` with
 // the fake engine (sampleColor calls throttled while dragging, the release colour returned to the
 // caller, cancel returns null, the previous tool comes back), plus the matrix.
 
 import 'dart:async';
 
 import 'package:flutter/semantics.dart' show SemanticsAction;
+import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoEyedropperLayer, DovoEyedropperLayerState;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_video/src/editor/contracts/inspector_routes.dart';
@@ -23,49 +23,6 @@ import 'transform_rig.dart';
 Offset clipCentre(TransformRig rig) => rig.geometry.viewRect.center;
 
 void main() {
-  group('EyedropperSampler', () {
-    testWidgets('samples at most 15 times a second while dragging and once more on release', (tester) async {
-      var asked = 0;
-      final colors = <Color>[];
-      final sampler = EyedropperSampler(
-        sample: (p) async {
-          asked++;
-          return Color(0xFF000000 | (asked & 0xFF));
-        },
-        onColor: colors.add,
-      );
-      // 60 moves, one every 16 ms (about 1 s of dragging).
-      for (var i = 0; i < 60; i++) {
-        sampler.move(Offset(i / 60, 0.5));
-        await tester.pump(const Duration(milliseconds: 16));
-      }
-      expect(asked, inInclusiveRange(14, 16));
-      expect(sampler.requests, asked);
-      Color? result;
-      unawaited(sampler.release(const Offset(0.9, 0.5)).then((c) => result = c));
-      await tester.pump(const Duration(milliseconds: 200));
-      expect(asked, inInclusiveRange(15, 17), reason: 'release samples once and drops pending samples');
-      expect(result, colors.last);
-      sampler.dispose();
-    });
-
-    testWidgets('the latest point wins inside a window; points outside the clip are skipped', (tester) async {
-      final points = <Offset>[];
-      final sampler = EyedropperSampler(sample: (p) async {
-        points.add(p);
-        return const Color(0xFF112233);
-      }, onColor: (_) {});
-      sampler.move(const Offset(0.1, 0.1));
-      sampler.move(const Offset(0.2, 0.2));
-      sampler.move(null);
-      sampler.move(const Offset(0.3, 0.3));
-      await tester.pump(const Duration(milliseconds: 70));
-      expect(points, [const Offset(0.1, 0.1), const Offset(0.3, 0.3)]);
-      sampler.dispose();
-      await tester.pump(const Duration(milliseconds: 200));
-    });
-  });
-
   group('source mapping', () {
     testWidgets('the view point maps through the clip box and its crop', (tester) async {
       final rig = await TransformRig.pump(tester, project: (repo) => transformProject(repo, visuals: {Ids.a: const VisualProps(crop: CropRect(left: 0.2, top: 0.1, right: 0.6, bottom: 0.9))}));
@@ -101,7 +58,7 @@ void main() {
       final during = rig.calls('preview.sampleColor');
       expect(during, inInclusiveRange(14, 17));
       expect(live, isNotEmpty);
-      final state = tester.state<EyedropperOverlayState>(find.byType(EyedropperOverlay));
+      final state = tester.state<DovoEyedropperLayerState>(find.byType(DovoEyedropperLayer));
       expect(state.color, const Color(0xFF00B140));
       await g.up();
       await tester.pump();
