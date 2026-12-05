@@ -8,7 +8,7 @@ const String dovoIconFontFamily = 'DovoIcons';
 
 /// How a [DovoIconPath] is painted.
 enum DovoIconPathKind {
-  /// Stroked with round caps and joins, [DovoIconPath.strokeWidth] wide.
+  /// Stroked with round caps and joins, [DovoIconPath.width] wide ([DovoIconPath.strokeWidth] by default).
   stroke,
 
   /// Filled, even-odd, so inner subpaths are holes.
@@ -22,9 +22,8 @@ enum DovoIconPathKind {
 /// One path of a [DovoIconDrawing]: SVG path data on the 24-unit grid, and how to paint it.
 @immutable
 class DovoIconPath {
-  const DovoIconPath.stroke(this.data)
-      : kind = DovoIconPathKind.stroke,
-        width = strokeWidth;
+  /// [width] other than [strokeWidth] only for fine detail inside an icon, such as small letters.
+  const DovoIconPath.stroke(this.data, {this.width = strokeWidth}) : kind = DovoIconPathKind.stroke;
 
   const DovoIconPath.fill(this.data)
       : kind = DovoIconPathKind.fill,

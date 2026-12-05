@@ -2,7 +2,7 @@ import 'dovo_icon_data.dart';
 
 /// [drawing] as a standalone SVG document: 24 × 24, drawn in `currentColor`.
 ///
-/// Strokes use the icons' 1.8 rounded stroke and fills are even-odd. An erase becomes a mask over
+/// Strokes use the icons' 1.8 rounded stroke (or their own width) and fills are even-odd. An erase becomes a mask over
 /// everything drawn before it, so the file looks the way [DovoIcon] paints the icon.
 String dovoIconSvg(DovoIconDrawing drawing) {
   final defs = StringBuffer();
@@ -11,7 +11,9 @@ String dovoIconSvg(DovoIconDrawing drawing) {
   for (final p in drawing.paths) {
     switch (p.kind) {
       case DovoIconPathKind.stroke:
-        body.add('<path d="${p.data}"/>');
+        body.add(p.width == DovoIconPath.strokeWidth
+            ? '<path d="${p.data}"/>'
+            : '<path d="${p.data}" stroke-width="${_number(p.width)}"/>');
       case DovoIconPathKind.fill:
         body.add('<path d="${p.data}" fill="currentColor" fill-rule="evenodd" stroke="none"/>');
       case DovoIconPathKind.erase:
