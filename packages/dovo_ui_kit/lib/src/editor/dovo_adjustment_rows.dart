@@ -450,14 +450,18 @@ class DovoColorRow extends StatelessWidget {
       child: Row(
         children: [
           Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: _labelStyle)),
+          // The value sits against the swatch, not halfway along the row.
           Flexible(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.sm),
-              child: Text(
-                DovoColorFieldStrings.value(color, alpha: showOpacity),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: _valueStyle,
+            child: Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.sm),
+                child: Text(
+                  DovoColorFieldStrings.value(color, alpha: showOpacity),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _valueStyle,
+                ),
               ),
             ),
           ),
