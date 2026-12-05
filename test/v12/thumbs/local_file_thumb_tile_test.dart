@@ -1,7 +1,7 @@
 // LocalFileThumbTile (the Share on Wi-Fi sheet's shared files, the Home's Now playing card): a
 // Dovo library file shows its entry's thumbnail, another local file one under the Recents rows' id,
-// over the icon tile while it loads; a link or a missing file shows only the icon tile and asks for
-// nothing.
+// over the icon tile while it loads; a file saved again is keyed anew once the tile is shown again;
+// a link or a missing file shows only the icon tile and asks for nothing.
 // ignore_for_file: depend_on_referenced_packages
 
 import 'dart:io';
@@ -73,6 +73,47 @@ void main() {
     await tester.pumpWidget(_host(LocalFileThumbTile(pathOrUri: video.path, icon: DovoIcons.video, size: 40), svc));
     await tester.pump();
     expect(gen.started, [video.path], reason: 'the frame the Recents row loaded is reused, not made again');
+  });
+
+  testWidgets('a file saved again gets a new key when the tile is shown again, not on every rebuild', (tester) async {
+    final navKey = GlobalKey<NavigatorState>();
+    Widget host() => ProviderScope(
+          overrides: [thumbnailServiceProvider.overrideWithValue(svc)],
+          child: MaterialApp(
+            navigatorKey: navKey,
+            home: Align(
+              alignment: Alignment.topLeft,
+              child: LocalFileThumbTile(pathOrUri: video.path, icon: DovoIcons.video, size: 40),
+            ),
+          ),
+        );
+    DateTime keyed() => tester.widget<LibraryThumbnail>(find.byType(LibraryThumbnail)).modifiedAt;
+    final first = DateTime(2026, 12, 6, 10);
+    final saved = DateTime(2026, 12, 6, 11);
+    video.setLastModifiedSync(first);
+    await tester.pumpWidget(host());
+    await tester.pump();
+    expect(keyed(), first);
+
+    // Saved again in place while the tile is on screen: a rebuild alone doesn't read the file.
+    video.setLastModifiedSync(saved);
+    await tester.pumpWidget(host());
+    expect(keyed(), first);
+
+    // Another screen covers it and closes: shown again, the new time keys a new thumbnail.
+    navKey.currentState!.push(PageRouteBuilder<void>(pageBuilder: (_, __, ___) => const SizedBox()));
+    await tester.pumpAndSettle();
+    navKey.currentState!.pop();
+    await tester.pumpAndSettle();
+    expect(keyed(), saved);
+
+    // Back in front from another app reads it again too.
+    final later = DateTime(2026, 12, 6, 12);
+    video.setLastModifiedSync(later);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(keyed(), later);
   });
 
   testWidgets('a Dovo library file shows the thumbnail its Videos row has, under the entry id', (tester) async {
