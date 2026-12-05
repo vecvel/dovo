@@ -13,6 +13,7 @@ import 'dart:math' as math;
 import 'package:dovo_render/image.dart';
 import 'package:meta/meta.dart';
 
+import '../kit/quick_tool_framing.dart';
 import '../kit/quick_tool_output.dart';
 
 /// How a photo sits in its cell.
@@ -35,8 +36,9 @@ typedef QuickBox = ({double x, double y, double w, double h});
 /// One photo of a layout: chain input [input], described by [info], in [cell].
 @immutable
 final class QuickPlacement {
-  /// The photo at chain input [input] in [cell], filling or fitting it.
-  const QuickPlacement({required this.input, required this.info, required this.cell, this.fit = QuickCellFit.fill});
+  /// The photo at chain input [input] in [cell], filling or fitting it; a fill shows the part
+  /// [framing] says.
+  const QuickPlacement({required this.input, required this.info, required this.cell, this.fit = QuickCellFit.fill, this.framing = QuickFraming.centred});
 
   /// Its input in the chain.
   final int input;
@@ -49,6 +51,12 @@ final class QuickPlacement {
 
   /// Fill or fit.
   final QuickCellFit fit;
+
+  /// The part of the photo a fill shows.
+  final QuickFraming framing;
+
+  /// This placement as chain input [input].
+  QuickPlacement asInput(int input) => QuickPlacement(input: input, info: info, cell: cell, fit: fit, framing: framing);
 }
 
 /// Photos on a canvas: its size, colour and the photos in their cells, all in full-size pixels.
@@ -80,12 +88,13 @@ final class QuickLayout {
   double scaleFor(int pixels) => math.min(1.0, math.sqrt(pixels / (width * height)));
 
   /// The chain painting the layout at [scale], then [extra] (captions, a divider; in pixels at that
-  /// scale). With [copies] the inputs are the preview's copies: already upright and in sRGB.
-  ImageChain chainAt(double scale, {bool copies = false, List<ImageOp> extra = const []}) {
+  /// scale). With [copies] the inputs are the preview's copies, described by [inputs] in input
+  /// order: already upright and in sRGB.
+  ImageChain chainAt(double scale, {bool copies = false, List<ImageFileInfo>? inputs, List<ImageOp> extra = const []}) {
     final (w, h) = sizeAt(scale);
     final ops = <ImageOp>[];
     for (final p in placements) {
-      final drawn = quickCellDrawing(p, scale, copies: copies);
+      final drawn = quickCellDrawing(p, scale, copies: copies, source: inputs == null || p.input >= inputs.length ? null : inputs[p.input]);
       if (drawn == null) continue;
       ops.add(ImageLayer(p.input, x: drawn.x, y: drawn.y, ops: drawn.ops));
       final r = radius * scale;
@@ -104,12 +113,15 @@ final class QuickLayout {
     return ImageChain.canvas(w, h, colour: background, alpha: background.a < 1, ops: [...ops, ...extra]);
   }
 
-  /// The most pixels one photo is drawn at, at [scale] (before a fill's crop): the size of the
-  /// preview's copies.
+  /// The most pixels one photo is drawn at, at [scale] (before a fill's crop, zoomed as far as its
+  /// framing says): the size of the preview's copies.
   int largestPhotoAt(double scale) {
     var most = 0;
     for (final p in placements) {
-      final s = quickCellScale(p, scale);
+      // A zoomed-in fill shows a part of its photo larger: its copy is larger too, in steps of
+      // two so a pinch doesn't make a new copy at every step (the preview caps it at its size).
+      final zoom = p.fit == QuickCellFit.fill && p.framing.zoom > 1 ? math.pow(2, (math.log(p.framing.zoom) / math.ln2).ceil()).toDouble() : 1.0;
+      final s = quickCellScale(p, scale) * zoom;
       most = math.max(most, (p.info.displayWidth * s * p.info.displayHeight * s).ceil());
     }
     return most;
@@ -125,8 +137,9 @@ double quickCellScale(QuickPlacement p, double scale) {
 }
 
 /// Where [p]'s photo is drawn at [scale] (its top left and size in whole pixels) and the steps
-/// that make it; null when it has no size.
-({int x, int y, int w, int h, List<ImageOp> ops})? quickCellDrawing(QuickPlacement p, double scale, {bool copies = false}) {
+/// that make it from its input, described by [source] when that is a copy of another size; null
+/// when it has no size. A fill cuts its part first, so a zoomed photo is never made larger whole.
+({int x, int y, int w, int h, List<ImageOp> ops})? quickCellDrawing(QuickPlacement p, double scale, {bool copies = false, ImageFileInfo? source}) {
   final s = quickCellScale(p, scale);
   if (s <= 0) return null;
   final cx = (p.cell.x * scale).round();
@@ -141,13 +154,17 @@ double quickCellScale(QuickPlacement p, double scale) {
     if (!copies && quickNeedsSrgb(info)) const ImageConvert(ImageColourSpace.srgb),
   ];
   if (p.fit == QuickCellFit.fill) {
-    final (w, h) = (math.max(rw, cw), math.max(rh, ch));
+    final input = source ?? info;
+    final (iw, ih) = (input.displayWidth, input.displayHeight);
+    final part = p.framing.windowOf(iw, ih, p.cell.w / p.cell.h);
+    final px = part.left.round().clamp(0, iw - 1), py = part.top.round().clamp(0, ih - 1);
+    final pw = part.width.round().clamp(1, iw - px), ph = part.height.round().clamp(1, ih - py);
     return (
       x: cx,
       y: cy,
       w: cw,
       h: ch,
-      ops: [...base, ImageResize(w, h), if (w != cw || h != ch) ImageCrop((w - cw) ~/ 2, (h - ch) ~/ 2, cw, ch)],
+      ops: [...base, if (pw != iw || ph != ih) ImageCrop(px, py, pw, ph), ImageResize(cw, ch)],
     );
   }
   final (w, h) = (math.min(rw, cw), math.min(rh, ch));

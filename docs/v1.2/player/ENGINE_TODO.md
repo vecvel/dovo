@@ -720,6 +720,12 @@ Steps, in order (each verified before the next starts):
         offered where the app draws PDF pages). Signature mode adds to the sign tool's Saved
         signatures; a PDF's file menu has "Save pages as photos". Engine follow-up: a sparse frame
         list (every Nth frame) decodes from the start for each frame in `chain_frames`.
+  - [x] **Look closer and move the photo** (2026-12-05, branch `claude/photo-placement`): every
+        tool's preview pinches to zoom (`QuickZoomView`; a tool's layer zooms with the picture, so
+        its taps land on the same spot), and Device frame, Combine photos and Wallpaper maker move
+        and zoom the photo inside the slot that crops it (`QuickFraming`, `QuickFramingStage`),
+        stored per photo and used by the saved file's chain. A gesture on a slot moves its photo;
+        anywhere else it zooms the view; zoomed in, a double tap goes back to fit.
 - [ ] **Image engine, part 2**: WebP write (lossy on our VP8 code, lossless), better JPEG
       encoding, `filters`, the rest of `color` (tone, curves, HSL, white balance, LUTs) for the
       photo editor (S8) and the video editor's looks.
