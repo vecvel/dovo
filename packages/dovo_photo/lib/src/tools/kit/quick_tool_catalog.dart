@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../image_engine.dart';
 import '../../photo_flags.dart';
 import '../convert/convert_photo.dart';
+import '../remove_background/remove_background.dart';
 import 'quick_tool.dart';
 
 /// The definition of [id], or null while it isn't built.
@@ -38,7 +39,7 @@ QuickToolDefinition? quickToolOf(QuickToolId id) => switch (id) {
 
       QuickToolId.wallpaper => null,
 
-      QuickToolId.removeBackground => null,
+      QuickToolId.removeBackground => removeBackgroundTool,
 
       QuickToolId.compare => null,
 

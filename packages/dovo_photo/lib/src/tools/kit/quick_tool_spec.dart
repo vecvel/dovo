@@ -94,6 +94,8 @@ abstract class QuickToolSpec<S> {
   List<QuickToolJob> jobs(QuickToolContext context, S settings, QuickOutputSettings output);
 
   /// Called with a finished run's files before they are saved and removed ([context] is the
-  /// screen's), for a tool that also keeps a result elsewhere (a signature for signing PDFs).
-  Future<void> afterRun(BuildContext context, QuickToolContext tool, S settings, QuickToolRunResult result) async {}
+  /// screen's), for a tool that also keeps a result elsewhere (a signature for signing PDFs); what
+  /// it says ("Added to Saved signatures.") is a line of the result sheet. It reports its own
+  /// failures in that line.
+  Future<QuickRunNote?> afterRun(BuildContext context, QuickToolContext tool, S settings, QuickToolRunResult result) async => null;
 }

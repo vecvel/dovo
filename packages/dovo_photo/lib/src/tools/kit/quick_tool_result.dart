@@ -29,6 +29,9 @@ abstract final class QuickResultKeys {
 
   /// The failures.
   static const failures = ValueKey('quick-result-failures');
+
+  /// The tool's own line ([QuickRunNote]).
+  static const note = ValueKey('quick-result-note');
 }
 
 /// "1 photo", "3 photos".
@@ -60,18 +63,20 @@ Future<bool> showQuickToolResult(
   required QuickSaveOutcome outcome,
   required List<QuickToolInput> photos,
   required QuickToolsPort port,
+  QuickRunNote? note,
 }) async {
   final done = await showDovoSheet<bool>(
     context,
-    builder: (sheetContext) => _ResultBody(result: result, outcome: outcome, photos: photos, port: port),
+    builder: (sheetContext) => _ResultBody(result: result, outcome: outcome, photos: photos, port: port, note: note),
   );
   return done ?? false;
 }
 
 class _ResultBody extends StatelessWidget {
-  const _ResultBody({required this.result, required this.outcome, required this.photos, required this.port});
+  const _ResultBody({required this.result, required this.outcome, required this.photos, required this.port, this.note});
 
   final QuickToolRunResult result;
+  final QuickRunNote? note;
   final QuickSaveOutcome outcome;
   final List<QuickToolInput> photos;
   final QuickToolsPort port;
@@ -133,6 +138,15 @@ class _ResultBody extends StatelessWidget {
                 if (outputs.length > _rowLimit)
                   DovoListTile(title: 'And ${outputs.length - _rowLimit} more', borderRadius: BorderRadius.zero),
               ],
+            ),
+          ],
+          if (note case final note?) ...[
+            const SizedBox(height: DovoSpacing.md),
+            _Status(
+              key: QuickResultKeys.note,
+              icon: note.failed ? DovoIcons.error : DovoIcons.checkCircle,
+              color: note.failed ? DovoColors.error : DovoColors.success,
+              text: note.text,
             ),
           ],
           if (outcome.denied) ...[

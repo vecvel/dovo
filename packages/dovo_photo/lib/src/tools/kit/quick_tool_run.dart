@@ -152,6 +152,19 @@ final class QuickToolRunResult {
   int get outputBytes => outputs.fold(0, (sum, o) => sum + o.bytes);
 }
 
+/// A line the result sheet adds about a run (something a tool did besides saving).
+@immutable
+final class QuickRunNote {
+  /// [text], a failure when [failed].
+  const QuickRunNote(this.text, {this.failed = false});
+
+  /// What happened.
+  final String text;
+
+  /// Whether it is a failure.
+  final bool failed;
+}
+
 /// How far a run is.
 @immutable
 final class QuickToolProgress {

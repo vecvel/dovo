@@ -22,6 +22,7 @@ import 'package:dovo_render/testing.dart';
 import 'package:dovo_test_support/dovo_test_support.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
 /// A tool's screen on fakes.
@@ -107,13 +108,14 @@ final class QuickToolHarness {
 
   /// Pumps [tool]'s screen on [inputs] (DOVO_PHOTO_TOOLS on) on [surface], pushed over a blank
   /// page as the hub, the viewer and the selection bar push it ([openQuickTool]); [noEngine]
-  /// leaves the device without the image engine.
+  /// leaves the device without the image engine; [overrides] fill a tool's own providers.
   Future<void> pump(
     WidgetTester tester,
     QuickToolDefinition tool,
     List<QuickToolInput> inputs, {
     EditorSurface surface = SurfaceMatrix.phone,
     bool noEngine = false,
+    List<Override> overrides = const [],
   }) async {
     PhotoFlags.debugToolsOverride = true;
     addTearDown(PhotoFlags.debugReset);
@@ -124,6 +126,7 @@ final class QuickToolHarness {
       overrides: [
         imageEngineProvider.overrideWithValue(noEngine ? null : engine),
         quickToolsPortProvider.overrideWithValue(port),
+        ...overrides,
       ],
       child: surfaceApp(surface, _Launcher(open: (context) => openQuickTool(context, tool, inputs))),
     ));

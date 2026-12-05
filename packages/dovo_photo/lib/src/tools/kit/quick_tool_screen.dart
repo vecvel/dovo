@@ -249,12 +249,12 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
       _run = null;
       if (!mounted || result.cancelled) return;
       setState(() => _phase = _Phase.saving);
-      if (result.outputs.isNotEmpty) await widget.spec.afterRun(context, _context, _settings, result);
+      final note = result.outputs.isEmpty ? null : await widget.spec.afterRun(context, _context, _settings, result);
       if (!mounted) return;
       final outcome = await saveQuickToolOutputs(port, result.outputs, photos, target);
       if (!mounted) return;
       setState(() => _phase = _Phase.editing);
-      final done = await showQuickToolResult(context, result: result, outcome: outcome, photos: photos, port: port);
+      final done = await showQuickToolResult(context, result: result, outcome: outcome, photos: photos, port: port, note: note);
       if (done && mounted) {
         Navigator.of(context).maybePop();
         return;
