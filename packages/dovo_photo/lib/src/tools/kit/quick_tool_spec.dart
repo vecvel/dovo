@@ -75,6 +75,9 @@ abstract class QuickToolSpec<S> {
   /// The shared output panel; null hides it (the tool decides how files are saved).
   QuickOutputPanel? get outputPanel => const QuickOutputPanel();
 
+  /// The output panel with [settings] (a mode that saves only PNG hides the format chips).
+  QuickOutputPanel? outputPanelFor(S settings) => outputPanel;
+
   /// The run button for [photos] photos ("Convert 3 photos").
   String actionLabel(int photos);
 
@@ -89,4 +92,8 @@ abstract class QuickToolSpec<S> {
 
   /// The files a run makes from [QuickToolContext.photos].
   List<QuickToolJob> jobs(QuickToolContext context, S settings, QuickOutputSettings output);
+
+  /// Called with a finished run's files before they are saved and removed ([context] is the
+  /// screen's), for a tool that also keeps a result elsewhere (a signature for signing PDFs).
+  Future<void> afterRun(BuildContext context, QuickToolContext tool, S settings, QuickToolRunResult result) async {}
 }

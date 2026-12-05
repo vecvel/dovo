@@ -249,6 +249,8 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
       _run = null;
       if (!mounted || result.cancelled) return;
       setState(() => _phase = _Phase.saving);
+      if (result.outputs.isNotEmpty) await widget.spec.afterRun(context, _context, _settings, result);
+      if (!mounted) return;
       final outcome = await saveQuickToolOutputs(port, result.outputs, photos, target);
       if (!mounted) return;
       setState(() => _phase = _Phase.editing);
@@ -323,7 +325,7 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
 
   Widget _body(BuildContext context, QuickToolsPort port, bool editing) {
     final spec = widget.spec;
-    final panel = spec.outputPanel;
+    final panel = spec.outputPanelFor(_settings);
     final targets = quickSaveTargets(port);
     final target = _target != null && targets.contains(_target) ? _target! : targets.firstOrNull;
     final ctx = _context;
