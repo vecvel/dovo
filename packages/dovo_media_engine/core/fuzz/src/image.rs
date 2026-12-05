@@ -20,6 +20,7 @@
 //!   location must leave none and keep the orientation.
 //! - `image_ops`, `image_pipeline`, `image_icc`, `image_animation`: operations, chains, profiles
 //!   and the animation writers on structured inputs (see [`crate::ops`]).
+//! - `image_recipe`: recipes read, previewed and run (see [`crate::recipe`]).
 //! - `compress_inflate`: the first byte picks the framing and the output limit; the rest is the
 //!   compressed stream. Read in pieces, it must give what the one-call decoder gives.
 //! - `compress_deflate`: the first byte picks the level and how the input is split; the rest is
@@ -46,6 +47,7 @@ pub const IMAGE_TARGETS: &[&str] = &[
     "image_pipeline",
     "image_icc",
     "image_animation",
+    "image_recipe",
     "compress_inflate",
     "compress_deflate",
 ];
@@ -76,6 +78,7 @@ pub fn fuzz_image(name: &str, data: &[u8]) {
         "image_pipeline" => crate::ops::fuzz_pipeline(data),
         "image_icc" => crate::ops::fuzz_icc(data),
         "image_animation" => crate::ops::fuzz_animation(data),
+        "image_recipe" => crate::recipe::fuzz_recipe(data),
         "compress_inflate" => fuzz_inflate(data),
         "compress_deflate" => fuzz_deflate(data),
         _ => panic!("unknown image target {name}"),
