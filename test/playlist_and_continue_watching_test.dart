@@ -10,6 +10,7 @@ import 'package:dovo_features/flags.dart';
 import 'package:dovo_features/share.dart';
 import 'package:dovo_features/src/library/files/library_store_providers.dart';
 import 'package:dovo_features/src/library/library_widgets.dart' show DovoMediaMoreButton;
+import 'package:dovo_features/src/library/thumbs/library_thumbnail.dart';
 import 'package:dovo_features/src/library/video_library_picker.dart';
 import 'package:dovo_library/core.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
@@ -460,6 +461,36 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
     await wifiPort.dispose();
+    await _closeStore(tester, seeded.root, seeded.store);
+    await env.dispose();
+  });
+
+  testWidgets('a Dovo video\'s Continue watching card shows its library thumbnail, not a second one of its own',
+      (tester) async {
+    useSurface(tester, const TestSurface(Size(402, 874), 1.0, padding: EdgeInsets.only(top: 47, bottom: 34)));
+    final env = await LibraryTestEnv.create();
+    final seeded = await _seedStoreVideos(tester, 1);
+    final entry = seeded.entries.single;
+    await env.library.recordPlayed(LibraryRepository.mediaRefForFile(seeded.paths.single));
+
+    await tester.pumpWidget(
+      libraryTestApp(
+        env,
+        DovoHomeScreen(onOpenPlayer: () {}, onOpenFolder: (_) {}, onOpenVideoPlaylist: (_) {}),
+        overrides: [libraryStoreProvider.overrideWithValue(seeded.store)],
+      ),
+    );
+    await pumpFrames(tester);
+
+    final thumb = tester.widget<LibraryThumbnail>(find.descendant(
+      of: find.byKey(const ValueKey('home-continue-watching')),
+      matching: find.byType(LibraryThumbnail),
+    ));
+    expect(thumb.itemId, entry.id.value, reason: 'the Videos tab\'s cached thumbnail, made when the file was added');
+    expect(thumb.source, seeded.paths.single);
+    expect(thumb.modifiedAt, entry.modifiedAt);
+
+    await tester.pumpWidget(const SizedBox());
     await _closeStore(tester, seeded.root, seeded.store);
     await env.dispose();
   });

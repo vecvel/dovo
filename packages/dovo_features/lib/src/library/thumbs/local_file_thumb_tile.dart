@@ -1,20 +1,23 @@
-// A row's leading tile showing a local file's library thumbnail (a video's frame, a photo): the
-// same thumbnail, and the same cache entry, as the file's Recents row. Until it is ready, and when
-// there is none (not a local file, gone, no frame), the row's usual type icon tile shows. The
-// file's modification time is read once per path, not on every rebuild. Decorative: the row
-// labels itself.
+// A row's leading tile showing a local file's library thumbnail (a video's frame, a photo): for a
+// Dovo library file the same thumbnail, and the same cache entry, as its Videos and Recents rows;
+// for another local file one of its own. Until it is ready, and when there is none (not a local
+// file, gone, no frame), the row's usual type icon tile shows. The file's modification time is
+// read once per path, not on every rebuild. Decorative: the row labels itself.
 
 import 'dart:io';
 
 import 'package:dovo_library/core.dart' show incomingLocalPath;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../files/library_store_providers.dart' show libraryRevisionProvider, libraryStoreProvider;
+import '../media_links.dart' show libraryEntryIdOfPath;
 import 'library_thumbnail.dart';
 
 /// The thumbnail of the local file at [pathOrUri] in a square tile, over a [DovoIconTile] of
 /// [icon] in [iconColor].
-class LocalFileThumbTile extends StatefulWidget {
+class LocalFileThumbTile extends ConsumerStatefulWidget {
   /// The tile of [pathOrUri] (an absolute path or a `file://` URI; anything else shows the icon).
   const LocalFileThumbTile({
     super.key,
@@ -37,10 +40,10 @@ class LocalFileThumbTile extends StatefulWidget {
   final double? size;
 
   @override
-  State<LocalFileThumbTile> createState() => _LocalFileThumbTileState();
+  ConsumerState<LocalFileThumbTile> createState() => _LocalFileThumbTileState();
 }
 
-class _LocalFileThumbTileState extends State<LocalFileThumbTile> {
+class _LocalFileThumbTileState extends ConsumerState<LocalFileThumbTile> {
   String? _resolvedFor;
   String? _path;
   DateTime? _modified;
@@ -66,14 +69,24 @@ class _LocalFileThumbTileState extends State<LocalFileThumbTile> {
     final tile = DovoIconTile(widget.icon, size: size, color: widget.iconColor);
     final path = _path, modified = _modified;
     if (path == null || modified == null) return tile;
+    final store = ref.watch(libraryStoreProvider);
+    if (store != null) ref.watch(libraryRevisionProvider);
+    final entryId = libraryEntryIdOfPath(path);
+    final entry = store == null || entryId == null ? null : store.reader.entry(entryId);
+    final library = entry != null && !entry.isTrashed;
     return SizedBox.square(
       dimension: size,
       child: ClipRRect(
         // The icon tile's corner, scaled with the side.
         borderRadius: BorderRadius.circular(DovoRadius.tile * size / 28),
-        // 'recent:' ids are the ones the Recents rows use (homeLocalMediaThumbnail), so a file
-        // shown there is not thumbnailed twice.
-        child: LibraryThumbnail(itemId: 'recent:$path', source: path, modifiedAt: modified, placeholder: tile),
+        // A library file's own id; other files the 'recent:' ids Continue watching uses
+        // (homeLocalMediaThumbnail), so no file is thumbnailed twice.
+        child: LibraryThumbnail(
+          itemId: library ? entry.id.value : 'recent:$path',
+          source: path,
+          modifiedAt: library ? entry.modifiedAt : modified,
+          placeholder: tile,
+        ),
       ),
     );
   }
