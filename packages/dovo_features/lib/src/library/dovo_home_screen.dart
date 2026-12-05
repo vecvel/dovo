@@ -71,6 +71,7 @@ import 'library_widgets.dart';
 import 'media_picker.dart';
 import 'open_link_dialog.dart';
 import 'search/home_search_state.dart';
+import 'thumbs/local_file_thumb_tile.dart';
 import 'tabs/videos_tab.dart';
 
 export 'home/home_callbacks.dart' show HomeCallbacks, HomeCallbacksScope;
@@ -1114,8 +1115,9 @@ class _RenderSizeReporter extends RenderProxyBox {
   }
 }
 
-/// The Now Playing card: a `surface` card with the current media, its play/pause (the view's one
-/// filled red control), Retry on errors and Clear; a tap returns to the player.
+/// The Now Playing card: a `surface` card with the current media (a frame of a local video), its
+/// play/pause (the view's one filled red control), Retry on errors and Clear; a tap returns to the
+/// player.
 class _NowPlayingCard extends ConsumerWidget {
   const _NowPlayingCard({required this.onOpen});
 
@@ -1156,13 +1158,15 @@ class _NowPlayingCard extends ConsumerWidget {
             children: [
               Row(
                 children: [
-                  DovoIconTile(
-                    isError
-                        ? DovoIcons.error
-                        : (playing ? DovoIcons.equalizer : mediaIcon(media)),
-                    color: isError ? DovoColors.error : DovoColors.textPrimary,
-                    size: DovoControlSizes.tap,
-                  ),
+                  if (isError)
+                    const DovoIconTile(DovoIcons.error, color: DovoColors.error, size: DovoControlSizes.tap)
+                  else
+                    // A frame of a local video (as on its Recents row); links show their icon.
+                    LocalFileThumbTile(
+                      pathOrUri: media.pathOrUri,
+                      icon: playing ? DovoIcons.equalizer : mediaIcon(media),
+                      size: DovoControlSizes.tap,
+                    ),
                   const SizedBox(width: DovoSpacing.md),
                   Expanded(
                     child: Column(
