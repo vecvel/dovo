@@ -17,13 +17,16 @@ import 'view_types.dart';
 ///
 /// The surface takes no touches: the player's controls lie above it. Removing it keeps the player
 /// alive (Picture in Picture goes on playing). A new [playerId] creates a new native view; a new
-/// [gravity] is applied to the existing one.
+/// [gravity] is applied to the existing one. While the controls cover [controlsInset] points of the
+/// screen's bottom, the native engine's subtitles sit above them.
 class AvPlayerSurface extends StatefulWidget {
   /// The surface of [playerId] (from `AvPlayerHostApi.create`).
   const AvPlayerSurface({
     super.key,
     required this.playerId,
     this.gravity = 'aspect',
+    this.controlsInset = 0,
+    this.controlsInsetAnimation = Duration.zero,
     this.api,
     this.platform,
   });
@@ -34,7 +37,13 @@ class AvPlayerSurface extends StatefulWidget {
   /// `aspect` (fit), `fill` (stretch) or `cover` (crop); anything else is `aspect`.
   final String gravity;
 
-  /// The host API gravity changes go through (tests inject one; default the real one).
+  /// How many points of the screen's bottom the player's controls cover (0 while hidden).
+  final double controlsInset;
+
+  /// How long the subtitles take to move when [controlsInset] changes (the controls' fade).
+  final Duration controlsInsetAnimation;
+
+  /// The host API gravity and inset changes go through (tests inject one; default the real one).
   final AvPlayerHostApi? api;
 
   /// The platform to build for (tests); default [defaultTargetPlatform].
@@ -52,14 +61,34 @@ class _AvPlayerSurfaceState extends State<AvPlayerSurface> {
 
   AvPlayerHostApi get _host => widget.api ?? (_api ??= AvPlayerHostApi());
 
+  bool get _onIos => (widget.platform ?? defaultTargetPlatform) == TargetPlatform.iOS;
+
+  @override
+  void initState() {
+    super.initState();
+    // Also a 0: the player may still hold the inset of a player screen that closed under the
+    // controls (Picture in Picture kept it playing).
+    _sendInset(animate: false);
+  }
+
   @override
   void didUpdateWidget(AvPlayerSurface oldWidget) {
     super.didUpdateWidget(oldWidget);
     final gravity = _gravity(widget.gravity);
-    if (oldWidget.playerId == widget.playerId && _gravity(oldWidget.gravity) != gravity) {
+    final samePlayer = oldWidget.playerId == widget.playerId;
+    if (samePlayer && _gravity(oldWidget.gravity) != gravity) {
       // The creation params only apply once: later changes go to the live layer.
       unawaited(_host.setGravity(widget.playerId, gravity).catchError((Object _) {}));
     }
+    if (!samePlayer || oldWidget.controlsInset != widget.controlsInset) _sendInset(animate: samePlayer);
+  }
+
+  /// Tells the native player how much of the screen's bottom the controls cover (the player keeps
+  /// it for a view created later).
+  void _sendInset({required bool animate}) {
+    if (!_onIos) return;
+    final ms = animate ? widget.controlsInsetAnimation.inMilliseconds : 0;
+    unawaited(_host.setControlsInset(widget.playerId, widget.controlsInset, ms).catchError((Object _) {}));
   }
 
   @override

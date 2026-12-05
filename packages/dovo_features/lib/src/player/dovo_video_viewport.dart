@@ -5,6 +5,7 @@ import 'package:dovo_playback/dovo_playback.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import '../controllers/providers.dart';
 import 'dovo_player_actions.dart';
+import 'player_controls_inset.dart';
 import 'player_native_state.dart';
 import 'player_picture.dart';
 import 'player_view_transform.dart';
@@ -52,10 +53,16 @@ class DovoVideoViewport extends ConsumerWidget {
     final fit = ratio != null ? BoxFit.fill : _boxFit(transform.aspectOverride);
     Widget video = switch (videoCtrl) {
       // AVPlayer (iOS): iOS composes the player's own layer; the aspect override is its gravity.
-      final AvVideoHandle handle => AvPlayerSurface(
-          key: const ValueKey('player-av-surface'),
-          playerId: handle.playerId,
-          gravity: avGravityFor(transform),
+      // The native engine's subtitles move above the controls while they show (only the surface
+      // rebuilds for that).
+      final AvVideoHandle handle => Builder(
+          builder: (context) => AvPlayerSurface(
+            key: const ValueKey('player-av-surface'),
+            playerId: handle.playerId,
+            gravity: avGravityFor(transform),
+            controlsInset: PlayerControlsInset.of(context),
+            controlsInsetAnimation: DovoMotion.slow,
+          ),
         ),
       final Object controller => ref.watch(playerMpvVideoRendererProvider)?.call(
             context,

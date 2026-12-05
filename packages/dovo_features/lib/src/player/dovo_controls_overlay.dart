@@ -18,6 +18,7 @@ import '../share/wifi_share_sheets.dart';
 import 'dovo_player_actions.dart';
 import 'link_save.dart' show playerLinkSaveTiles;
 import 'player_airplay_button.dart';
+import 'player_controls_inset.dart';
 import 'player_gesture_surface.dart';
 import 'player_native_state.dart';
 import 'player_options.dart';
@@ -292,10 +293,16 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
     });
     final state = ref.watch(playerControllerProvider);
     final queue = ref.watch(queueControllerProvider);
+    final padding = MediaQuery.paddingOf(context);
+    // The subtitles move up out from under the bottom bar while it shows and drop back as it fades.
+    final inset = PlayerControlsInset.notifierOf(context);
+    if (inset != null) {
+      final shown = _isVisible && !widget.isLocked && playerHasMedia(state);
+      _publishAfterFrame(inset, shown ? playerControlsReserve(context) + padding.bottom : 0.0);
+    }
 
     if (widget.isLocked) return _buildLocked(context);
 
-    final padding = MediaQuery.paddingOf(context);
     final topBar = _buildTopBar(state, padding);
     if (!playerHasMedia(state)) {
       return Stack(children: [Positioned(top: 0, left: 0, right: 0, child: topBar)]);

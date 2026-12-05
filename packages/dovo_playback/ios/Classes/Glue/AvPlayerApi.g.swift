@@ -1121,6 +1121,9 @@ protocol AvPlayerHostApi {
   func setMuted(playerId: Int64, muted: Bool) throws
   /// `aspect` (fit), `fill` (stretch) or `cover` (crop).
   func setGravity(playerId: Int64, gravity: String) throws
+  /// The player's controls cover the bottom [bottom] points of the screen (0: hidden). The native
+  /// engine's subtitles move up out from under them over [animationMs], the controls' fade.
+  func setControlsInset(playerId: Int64, bottom: Double, animationMs: Int64) throws
   /// [kind] `audio` or `subtitle`; a null [trackId] turns subtitles off (audio ignores null).
   func selectTrack(playerId: Int64, kind: String, trackId: String?) throws
   /// Steps [count] frames (negative backwards) while paused.
@@ -1336,6 +1339,25 @@ class AvPlayerHostApiSetup {
       }
     } else {
       setGravityChannel.setMessageHandler(nil)
+    }
+    /// The player's controls cover the bottom [bottom] points of the screen (0: hidden). The native
+    /// engine's subtitles move up out from under them over [animationMs], the controls' fade.
+    let setControlsInsetChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.dovo_playback.AvPlayerHostApi.setControlsInset\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      setControlsInsetChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let playerIdArg = args[0] as! Int64
+        let bottomArg = args[1] as! Double
+        let animationMsArg = args[2] as! Int64
+        do {
+          try api.setControlsInset(playerId: playerIdArg, bottom: bottomArg, animationMs: animationMsArg)
+          reply(wrapResult(nil))
+        } catch {
+          reply(wrapError(error))
+        }
+      }
+    } else {
+      setControlsInsetChannel.setMessageHandler(nil)
     }
     /// [kind] `audio` or `subtitle`; a null [trackId] turns subtitles off (audio ignores null).
     let selectTrackChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.dovo_playback.AvPlayerHostApi.selectTrack\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)

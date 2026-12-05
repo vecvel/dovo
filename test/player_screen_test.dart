@@ -48,11 +48,11 @@ class _Harness {
   final List<int> backCalls;
 }
 
-Future<_Harness> _pumpPlayer(WidgetTester tester, _Surface surface, double textScale) async {
+Future<_Harness> _pumpPlayer(WidgetTester tester, _Surface surface, double textScale, {FakePlaybackEngine? engine}) async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
   final libraryRepo = LibraryRepository(prefs);
-  final engine = FakePlaybackEngine();
+  engine ??= FakePlaybackEngine();
   await engine.initialize();
   final backCalls = <int>[];
 
@@ -633,6 +633,46 @@ void main() {
       });
     }
   }
+
+  testWidgets('landscape: the native subtitles sit above the controls while they show, then drop back', (tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform_views, (call) async => null);
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform_views, null));
+    const channel = 'dev.flutter.pigeon.dovo_playback.AvPlayerHostApi.setControlsInset';
+    final insets = <(int, double, int)>[];
+    messenger.setMockMessageHandler(channel, (message) async {
+      final args = const StandardMessageCodec().decodeMessage(message) as List<Object?>;
+      insets.add((args[0]! as int, args[1]! as double, args[2]! as int));
+      return const StandardMessageCodec().encodeMessage(<Object?>[]);
+    });
+    addTearDown(() => messenger.setMockMessageHandler(channel, null));
+
+    final surface = _touchSurfaces[4];
+    final harness = await _pumpPlayer(tester, surface, 1.0, engine: _AvPlayerFake());
+    harness.engine.open(MediaSource.file('/videos/a.mkv', title: 'a.mkv'));
+    await _settle(tester);
+    expect(find.byType(AvPlayerSurface), findsOneWidget);
+    // Shown: the inset reaches past the top of the bar, so a line at the picture's bottom clears it.
+    final barTop = tester.getRect(find.byType(DovoSeekBar)).top;
+    expect(insets.last.$1, 5);
+    expect(insets.last.$2, greaterThanOrEqualTo(surface.size.height - barTop));
+    expect(insets.last.$2, lessThan(surface.size.height / 2));
+    final shown = insets.last.$2;
+
+    // A tap hides the controls: the subtitles drop back with the fade.
+    await tester.tapAt(Offset(surface.size.width / 2, 120));
+    await _settle(tester);
+    expect(insets.last, (5, 0.0, DovoMotion.slow.inMilliseconds));
+    await tester.tapAt(Offset(surface.size.width / 2, 120));
+    await _settle(tester);
+    expect(insets.last, (5, shown, DovoMotion.slow.inMilliseconds));
+
+    // Locked: only the unlock button shows, so nothing covers the subtitles.
+    await tester.tap(find.tooltip('Lock controls'));
+    await _settle(tester);
+    expect(insets.last.$2, 0.0);
+    await harness.engine.dispose();
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   testWidgets('an unclassified error mid-playback is not shown as a playback failure', (tester) async {
     final harness = await _pumpPlayer(tester, _touchSurfaces[3], 1.0);
@@ -1271,4 +1311,10 @@ void main() {
       await engine.dispose();
     });
   });
+}
+
+/// The fake engine as AVPlayer / the native engine on iOS: the viewport shows player 5's surface.
+class _AvPlayerFake extends FakePlaybackEngine {
+  @override
+  dynamic get videoController => const AvVideoHandle(5);
 }

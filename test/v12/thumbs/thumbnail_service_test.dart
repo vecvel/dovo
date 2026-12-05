@@ -1,7 +1,8 @@
 // ThumbnailService over fake tiers: memory, disk and
 // platform hits; coalescing of requests for one key; cancellation of queued jobs (they never
 // reach the platform) and of running ones (the native request is cancelled); newest-first
-// scheduling; failures remembered for the session; documents without a thumbnail; a damaged cache
+// scheduling; failures remembered for the session, missed fallback frame grabs retried after a
+// backoff and every failure asked again on the next app start; documents without a thumbnail; a damaged cache
 // file regenerated; the JPEG fallback for a HEIC the engine cannot decode; the prefetch window for ph: assets only; and the acceptance test: memory never
 // exceeds 64 MB under a 10,000-cell fling with a fake decoder. A second group runs the service
 // over the real dart:io disk tier: the cache survives a restart (no platform call) and is
@@ -177,10 +178,17 @@ void main() {
 
   group('video frame fallback (files the platform cannot read, e.g. MKV)', () {
     late _FakeFrames frames;
+    late DateTime now;
     setUp(() {
       frames = _FakeFrames(disk);
+      now = DateTime.utc(2026, 12, 5, 12);
       svc = ThumbnailService(
-          disk: disk, generator: gen, decoder: decoder, format: NativeThumbnailFormat.jpeg, videoFallback: frames);
+          disk: disk,
+          generator: gen,
+          decoder: decoder,
+          format: NativeThumbnailFormat.jpeg,
+          videoFallback: frames,
+          clock: () => now);
     });
 
     test('a video the platform fails on gets its frame from the fallback, not a failure', () async {
@@ -211,7 +219,73 @@ void main() {
       expect([photo, asset, miss].every(svc.hasFailed), isTrue);
       expect(svc.hasFailed(busy), isFalse);
       expect(disk.parts, isEmpty);
+      // Only the missed grab is retried later; the platform's own failures stay for the session.
+      expect(svc.retryIn(miss), ThumbnailService.fallbackRetryDelays.first);
+      expect(svc.retryIn(photo), isNull);
+      expect(svc.retryIn(asset), isNull);
     });
+
+    test('a missed frame grab (engine busy) is retried after a backoff, then stays failed', () async {
+      final r = req(6, source: '/lib/movie.mkv');
+      gen.failures[r.source] = LibraryNativeErrorCode.ioError;
+      frames.fail.add(r.source);
+      Future<void> miss() async => expect(await svc.load(r).result, isNull);
+
+      await miss();
+      for (final delay in ThumbnailService.fallbackRetryDelays) {
+        expect(svc.hasFailed(r), isTrue);
+        expect(svc.retryIn(r), delay);
+        // Within the backoff nothing is asked: no tight loop.
+        final asked = frames.asked.length;
+        now = now.add(delay - const Duration(seconds: 1));
+        expect(await svc.load(r).result, isNull);
+        expect(frames.asked, hasLength(asked));
+        expect(svc.retryIn(r), const Duration(seconds: 1));
+        now = now.add(const Duration(seconds: 1));
+        expect(svc.hasFailed(r), isFalse, reason: 'the backoff ended');
+        await miss();
+        expect(frames.asked, hasLength(asked + 1));
+      }
+      // One miss more than there are delays: failed for the rest of the session.
+      expect(svc.hasFailed(r), isTrue);
+      expect(svc.retryIn(r), isNull);
+      now = now.add(const Duration(days: 1));
+      expect(await svc.load(r).result, isNull);
+      expect(frames.asked, hasLength(ThumbnailService.fallbackRetryDelays.length + 1));
+      expect(disk.parts, isEmpty);
+    });
+
+    test('a retry that gets the frame shows it and starts the backoff over', () async {
+      final r = req(7, source: '/lib/movie.mkv');
+      gen.failures[r.source] = LibraryNativeErrorCode.ioError;
+      frames.fail.add(r.source);
+      expect(await svc.load(r).result, isNull);
+      // The engine is free again.
+      frames.fail.remove(r.source);
+      now = now.add(ThumbnailService.fallbackRetryDelays.first);
+      final t = await svc.load(r).result;
+      expect(t, isNotNull);
+      t!.dispose();
+      expect(svc.hasFailed(r), isFalse);
+      // The cached thumbnail goes and the next grab misses: the first delay again, not the second.
+      svc.trimMemory();
+      await disk.evict(r.key);
+      frames.fail.add(r.source);
+      expect(await svc.load(r).result, isNull);
+      expect(svc.retryIn(r), ThumbnailService.fallbackRetryDelays.first);
+    });
+  });
+
+  test('the next app start asks again for what failed in the last session', () async {
+    gen.failures['/lib/item1.jpg'] = LibraryNativeErrorCode.ioError;
+    expect(await svc.load(req(1)).result, isNull);
+    expect(svc.hasFailed(req(1)), isTrue);
+    // A new service over the same disk tier: failures are never written down.
+    gen.failures.remove('/lib/item1.jpg');
+    final next = make();
+    expect(next.hasFailed(req(1)), isFalse);
+    (await next.load(req(1)).result)!.dispose();
+    expect(gen.started, ['/lib/item1.jpg', '/lib/item1.jpg']);
   });
 
   test('documents go to documentThumbnail; none means the type icon', () async {

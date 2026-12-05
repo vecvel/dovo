@@ -1,12 +1,16 @@
 // While the viewport tints libmpv's picture (iOS software output), the subtitles are drawn by the
 // player above the color filter, in the user's style, and libmpv stops burning them into the
-// picture; at neutral colors libmpv draws them again. The video surface is never remounted.
+// picture; at neutral colors libmpv draws them again. The video surface is never remounted. While
+// the player's controls cover the frame's bottom, the line moves above them and drops back as they
+// hide, as the native engine's subtitles do on iOS.
 
 import 'dart:async';
 
 import 'package:dovo_data/domain.dart';
 import 'package:dovo_playback/dovo_playback.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoMotion;
 import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/src/player/player_controls_inset.dart';
 import 'package:dovo_features/src/player/player_subtitle_layer.dart';
 import 'package:flutter/rendering.dart' show ColorFilterLayer;
 import 'package:flutter/widgets.dart';
@@ -50,28 +54,28 @@ void main() {
     videoRect.dispose();
   });
 
-  Widget picture(VideoAdjust adjust, {Key? key}) => ProviderScope(
-        overrides: [playbackEngineProvider.overrideWithValue(engine)],
-        child: Directionality(
-          textDirection: TextDirection.ltr,
-          child: Center(
-            child: SizedBox.fromSize(
-              size: _box,
-              child: PlayerMpvPicture(
-                key: key,
-                adjust: adjust,
-                drawsSubtitles: _drawsOver(adjust),
-                subtitleStyle: _style,
-                fit: BoxFit.contain,
-                subtitles: subtitles.stream,
-                initialSubtitles: const ['Hello there', ''],
-                videoRect: videoRect,
-                child: const _Picture(),
-              ),
-            ),
-          ),
-        ),
-      );
+  /// The picture in a [box]; under a player screen's controls [inset] when given.
+  Widget picture(VideoAdjust adjust, {Key? key, ValueNotifier<double>? inset, Size box = _box}) {
+    Widget child = PlayerMpvPicture(
+      key: key,
+      adjust: adjust,
+      drawsSubtitles: _drawsOver(adjust),
+      subtitleStyle: _style,
+      fit: BoxFit.contain,
+      subtitles: subtitles.stream,
+      initialSubtitles: const ['Hello there', ''],
+      videoRect: videoRect,
+      child: const _Picture(),
+    );
+    if (inset != null) child = PlayerControlsInset(notifier: inset, child: child);
+    return ProviderScope(
+      overrides: [playbackEngineProvider.overrideWithValue(engine)],
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(child: SizedBox.fromSize(size: box, child: child)),
+      ),
+    );
+  }
 
   /// The subtitle's text fill (the copy screen readers get; outline and shadow are paint only).
   Finder fill(String text) => find.byWidgetPredicate(
@@ -144,6 +148,63 @@ void main() {
     subtitles.add(['Bottom', 'Top']);
     await tester.pump();
     expect(tester.getTopLeft(fill('Top')).dy, lessThan(tester.getTopLeft(fill('Bottom')).dy));
+  });
+
+  group('above the controls', () {
+    const tint = VideoAdjust(contrast: 25);
+    late ValueNotifier<double> inset;
+    setUp(() => inset = ValueNotifier<double>(0));
+    tearDown(() => inset.dispose());
+
+    double bottomOf(WidgetTester tester, String text) => tester.getBottomLeft(fill(text)).dy;
+
+    testWidgets('the line moves above the controls while they cover the frame, then drops back', (tester) async {
+      await tester.pumpWidget(picture(tint, inset: inset));
+      subtitles.add(['Bottom', 'Top']);
+      await tester.pump();
+      final resting = bottomOf(tester, 'Bottom');
+      final top = tester.getTopLeft(fill('Top')).dy;
+      final size = tester.widget<Text>(fill('Bottom')).style!.fontSize;
+
+      // The frame fills the box (a landscape screen): the controls cover its bottom 100 points.
+      inset.value = 100;
+      await tester.pump();
+      await tester.pump(DovoMotion.slow ~/ 2);
+      final midway = bottomOf(tester, 'Bottom');
+      expect(midway, inExclusiveRange(resting - 100, resting), reason: 'it moves with the controls');
+      await tester.pump(DovoMotion.slow);
+      expect(bottomOf(tester, 'Bottom'), closeTo(resting - 100, 0.01));
+      expect(tester.getTopLeft(fill('Top')).dy, top, reason: 'the secondary line at the top stays');
+      expect(tester.widget<Text>(fill('Bottom')).style!.fontSize, size, reason: 'only the place changes');
+
+      // A new line while they show starts above them.
+      subtitles.add(['Next', 'Top']);
+      await tester.pump();
+      expect(bottomOf(tester, 'Next'), closeTo(resting - 100, 0.01));
+
+      inset.value = 0;
+      await tester.pump();
+      await tester.pump(DovoMotion.slow);
+      expect(bottomOf(tester, 'Next'), closeTo(resting, 0.01));
+    });
+
+    testWidgets('a frame that ends above the controls (portrait) keeps its line in place', (tester) async {
+      // A 2:1 video in a 360 × 720 box: the frame ends at 450, the controls start at 560.
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(picture(tint, inset: inset, box: const Size(360, 720)));
+      final resting = bottomOf(tester, 'Hello there');
+      inset.value = 160;
+      await tester.pump();
+      await tester.pump(DovoMotion.slow);
+      expect(bottomOf(tester, 'Hello there'), resting);
+      // Controls tall enough to reach the frame lift it by only what they cover of it.
+      inset.value = 300;
+      await tester.pump();
+      await tester.pump(DovoMotion.slow);
+      expect(bottomOf(tester, 'Hello there'), closeTo(resting - 30, 0.01));
+    });
   });
 
   testWidgets('leaving the player while it draws the subtitles gives them back to libmpv', (tester) async {
