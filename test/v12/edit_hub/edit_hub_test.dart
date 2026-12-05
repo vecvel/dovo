@@ -31,6 +31,7 @@ import 'package:dovo_render/testing.dart' show FakeImageEngine;
 import 'package:dovo_features/src/library/home/home_tab_strip.dart' show homeTabKey;
 import 'package:dovo_features/src/library/file_actions/file_actions.dart' show compressPdfHandlerProvider;
 import 'package:dovo_features/src/library/files/library_store_providers.dart' show libraryStoreProvider;
+import 'package:dovo_features/src/library/filters/entry_widgets.dart' show LibraryEntryLeading;
 import 'package:dovo_features/src/library/home/home_projects.dart' show homeProjectsClockProvider;
 import 'package:dovo_features/src/library/import/device_import.dart' show DevicePickKind, DevicePickResult;
 import 'package:dovo_features/src/library/import/import_pickers.dart';
@@ -826,6 +827,9 @@ void main() {
       expect(find.byKey(const ValueKey('edit-hub-recent-file-')), findsNothing);
       expect(find.descendant(of: recent, matching: find.text('Report.pdf')), findsNothing, reason: 'originals are not edits');
 
+      // PDF outputs lead with the file's own thumbnail tile, like Library's rows.
+      expect(find.descendant(of: find.byKey(rows[1]), matching: find.byType(LibraryEntryLeading)), findsOneWidget);
+
       await tester.tap(find.byKey(rows.first));
       await pumpFrames(tester, count: 2);
       expect(opened, ['newest']);
@@ -833,6 +837,31 @@ void main() {
       await tester.tap(find.byKey(rows[1]));
       await pumpFrames(tester, count: 6);
       expect(routes.pushed, contains('document-viewer'));
+    });
+
+    testWidgets('REGRESSION: a Recent project row shows its poster; the icon tile only without one', (tester) async {
+      // Every project row led with the project icon, even when the project had a poster.
+      await setUpLibrary(tester);
+      final poster = '${staging.path}/poster.jpg';
+      await pump(
+        tester,
+        overrides: pdfOverrides(),
+        projects: [
+          HomeProject(id: 'shot', name: 'Trip', updatedAt: lib.now.subtract(const Duration(minutes: 5)), thumbnailPath: poster),
+          HomeProject(id: 'new', name: 'Empty', updatedAt: lib.now.subtract(const Duration(hours: 1))),
+        ],
+      );
+      final list = find.descendant(of: find.byKey(const PageStorageKey('edit-hub-list-home')), matching: find.byType(Scrollable)).first;
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('edit-hub-recent-project-new')), 200, scrollable: list);
+      await pumpFrames(tester, count: 2);
+      final shot = find.byKey(const ValueKey('edit-hub-recent-project-shot'));
+      final image = tester.widget<Image>(find.descendant(of: shot, matching: find.byType(Image)));
+      final file = (image.image as ResizeImage).imageProvider as FileImage;
+      expect(file.file.path, poster);
+      expect(find.descendant(of: shot, matching: find.byType(DovoIconTile)), findsNothing);
+      final empty = find.byKey(const ValueKey('edit-hub-recent-project-new'));
+      expect(find.descendant(of: empty, matching: find.byType(DovoIconTile)), findsOneWidget);
+      expect(find.descendant(of: empty, matching: find.byType(Image)), findsNothing);
     });
   });
 }
