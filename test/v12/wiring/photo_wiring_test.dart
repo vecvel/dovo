@@ -2,6 +2,8 @@
 // photo intents to Still Photo Mode in dovo_photo, and feeds the photo tray the engine's support.
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:dovo/wiring/photo_wiring.dart';
 import 'package:dovo_video/editor.dart' show EditorMediaRef, editorCapabilitiesProvider, photoEditorOpenerProvider;
@@ -65,5 +67,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(PhotoEditorScreen), findsNothing);
     expect(closed, isTrue);
+  });
+
+  test('the colours picked last survive a restart: newest first, once each, at most 8', () async {
+    final dir = await Directory.systemTemp.createTemp('recent_colours');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/recent_colours.json');
+
+    final first = DovoRecentColors();
+    await keepRecentColours(first, file);
+    expect(first.value, isEmpty, reason: 'no file yet');
+    for (var i = 1; i <= 10; i++) {
+      first.add(Color(0xFF000000 | i));
+    }
+    first.add(const Color(0xFF000005));
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    final saved = [10, 9, 8, 7, 6, 4, 3, 2].map((i) => 0xFF000000 | i).toList();
+    expect(jsonDecode(await file.readAsString()), [0xFF000005, ...saved.take(7)]);
+
+    // The next run: the file comes back into a fresh store.
+    final next = DovoRecentColors();
+    await keepRecentColours(next, file);
+    expect([for (final c in next.value) c.toARGB32()], [0xFF000005, ...saved.take(7)]);
+
+    // A broken file starts empty and is written over on the next pick.
+    await file.writeAsString('not json');
+    final broken = DovoRecentColors();
+    await keepRecentColours(broken, file);
+    expect(broken.value, isEmpty);
+    broken.add(const Color(0xFF123456));
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(jsonDecode(await file.readAsString()), [0xFF123456]);
   });
 }

@@ -44,7 +44,7 @@ class DovoRecentColors extends ValueNotifier<List<Color>> {
   /// An empty store keeping at most [limit] colours.
   DovoRecentColors({this.limit = 8}) : super(const []);
 
-  /// The store the app's colour fields share for the session.
+  /// The store the app's colour fields share (the app keeps it between runs).
   static final DovoRecentColors shared = DovoRecentColors();
 
   /// The most colours kept.
@@ -54,6 +54,13 @@ class DovoRecentColors extends ValueNotifier<List<Color>> {
   void add(Color color) {
     final argb = color.toARGB32();
     value = List.unmodifiable([color, ...value.where((c) => c.toARGB32() != argb)].take(limit));
+  }
+
+  /// Puts colours kept from an earlier run ([kept], newest first) after any picked since, each
+  /// once, up to [limit].
+  void restore(Iterable<Color> kept) {
+    final seen = <int>{};
+    value = List.unmodifiable([...value, ...kept].where((c) => seen.add(c.toARGB32())).take(limit));
   }
 }
 
