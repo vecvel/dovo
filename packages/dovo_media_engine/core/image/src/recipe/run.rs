@@ -539,33 +539,55 @@ fn frame_list(ctx: &Ctx<'_>, recipe: &Recipe) -> Result<(Vec<FrameRef>, Option<u
     Ok((frames, p.loops))
 }
 
-/// Runs the chain on every frame of the list, in order, handing each result to `f`. Frames of
-/// one animated input are decoded in one pass.
+/// Runs the chain on every frame of the list, in order, handing each result to `f`. Each run of
+/// frames from one animated input, every frame later than the one before (the whole animation,
+/// every other frame, a range), comes from one pass through its reader.
 fn chain_frames(ctx: &Ctx<'_>, recipe: &Recipe, frames: &[FrameRef], mut f: impl FnMut(usize, &FrameRef, Picture, &Metadata) -> Result<(), Error>) -> Result<(), Error> {
     let n = frames.len();
+    if n == 0 {
+        return Err(Error::Recipe("an animation without frames"));
+    }
     let run_one = |r: &Resolved<'_>, k: u64| -> Result<Picture, Error> {
         let ops = ctx.ops(&recipe.steps, r, k)?;
         let mut c = Collect::new(ctx.job.limits);
         Pipeline::new(ops).run(r.start.source(), &ctx.options(), &mut c)?;
         c.picture.ok_or(Error::Op(OpError::Invalid("an empty picture")))
     };
-    // Whole animations of one input go frame by frame through its reader.
-    let one_input = frames.iter().all(|fr| fr.input == frames[0].input) && frames.iter().enumerate().all(|(i, fr)| fr.frame == i);
-    let first = ctx.input(frames.first().ok_or(Error::Recipe("an animation without frames"))?.input)?;
-    let p = probe(first.data)?;
-    if one_input && frame_reader(p.format).is_some() {
-        let mut failed = None;
-        let mut i = 0;
-        for_frames(first.data, p.format, &ctx.job.limits, |index, canvas, _| {
-            if index >= n {
-                return Flow::Stop;
+    let mut i = 0;
+    while i < n {
+        ctx.check()?;
+        let input = ctx.input(frames[i].input)?;
+        let p = probe(input.data)?;
+        let mut end = i + 1;
+        while end < n && frames[end].input == frames[i].input && frames[end].frame > frames[end - 1].frame {
+            end += 1;
+        }
+        if !(p.animated && frame_reader(p.format).is_some()) {
+            // A still (or a format read whole): each frame on its own.
+            for (j, fr) in frames.iter().enumerate().take(end).skip(i) {
+                ctx.check()?;
+                let r = ctx.resolve(fr.input, fr.frame)?;
+                let pic = run_one(&r, key(&(input.id, fr.frame)))?;
+                f(j, fr, pic, &r.metadata)?;
+                part_progress(&ctx.job, j + 1, n);
+            }
+            i = end;
+            continue;
+        }
+        let run = &frames[i..end];
+        let (mut next, mut failed) = (0, None);
+        for_frames(input.data, p.format, &ctx.job.limits, |index, canvas, _| {
+            // Frames before the next wanted one only build up the canvas.
+            if index < run[next].frame {
+                return Flow::Continue;
             }
             let r = Resolved { start: Start::View(canvas), metadata: p.metadata.clone(), layout: Some(Layout::Rgba) };
-            let result = ctx.check().and_then(|()| run_one(&r, key(&(first.id, index)))).and_then(|pic| f(index, &frames[index], pic, &p.metadata));
-            part_progress(&ctx.job, index + 1, n);
-            i = index + 1;
+            let result = ctx.check().and_then(|()| run_one(&r, key(&(input.id, index)))).and_then(|pic| f(i + next, &run[next], pic, &p.metadata));
+            next += 1;
+            part_progress(&ctx.job, i + next, n);
             match result {
-                Ok(()) => Flow::Continue,
+                Ok(()) if next < run.len() => Flow::Continue,
+                Ok(()) => Flow::Stop,
                 Err(e) => {
                     failed = Some(e);
                     Flow::Stop
@@ -575,17 +597,10 @@ fn chain_frames(ctx: &Ctx<'_>, recipe: &Recipe, frames: &[FrameRef], mut f: impl
         if let Some(e) = failed {
             return Err(e);
         }
-        if i < n {
+        if next < run.len() {
             return Err(Error::Recipe("a frame the input doesn't have"));
         }
-        return Ok(());
-    }
-    for (i, fr) in frames.iter().enumerate() {
-        ctx.check()?;
-        let r = ctx.resolve(fr.input, fr.frame)?;
-        let pic = run_one(&r, key(&(ctx.input(fr.input)?.id, fr.frame)))?;
-        f(i, fr, pic, &r.metadata)?;
-        part_progress(&ctx.job, i + 1, n);
+        i = end;
     }
     Ok(())
 }

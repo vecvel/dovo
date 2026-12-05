@@ -110,6 +110,12 @@ fn conformance_apng_suite() {
             35 => all(&c, &|p| p[0] == p[1] && p[1] == p[2] && p[0] > 0x1000 && p[0] < 0xF000),
             25..=28 => !frames.is_empty() && frames.iter().enumerate().all(|(i, f)| f.0 == [500, 1000][i % 2]),
             29 => frames.first().map(|f| f.0) == Some(0),
+            // acTL's frame count disagrees with the fcTL chunks: not an animation, the default
+            // image (green) as a still, in the probe too.
+            47..=49 => {
+                let p = crate::formats::probe::probe(&data).unwrap();
+                frames.is_empty() && (p.frames, p.animated) == (1, false) && all(&c, &|p| p == green)
+            }
             _ => true,
         };
         assert!(ok, "{n:03}: last canvas or delays wrong ({frames:?})");

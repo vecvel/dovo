@@ -97,6 +97,17 @@ Future<List<PhotoGridItem>> _seed(WidgetTester tester, ViewerLib lib) async {
   return dovoItems(lib.store);
 }
 
+/// A fast swipe to the left the way a quick finger reports it: few moves, 8 ms apart, the first
+/// already past both the drag slop and the pan slop.
+Future<void> _flick(WidgetTester tester, Offset from) async {
+  final gesture = await tester.createGesture();
+  await gesture.down(from, timeStamp: Duration.zero);
+  for (var i = 1; i <= 4; i++) {
+    await gesture.moveBy(const Offset(-60, 0), timeStamp: Duration(milliseconds: 8 * i));
+  }
+  await gesture.up(timeStamp: const Duration(milliseconds: 40));
+}
+
 void main() {
   testWidgets('opens at the tapped photo; swipe, arrow keys, chrome toggle, Escape and Close', (tester) async {
     useSurface(tester, librarySurfaces[2]);
@@ -159,6 +170,35 @@ void main() {
     // Every photo shown was recorded in Recents once.
     final recents = lib.store.reader.recents().map((e) => e.displayName).toSet();
     expect(recents, {'one.jpg', 'two.heic', 'three.dng'});
+
+    await tester.pumpWidget(const SizedBox());
+    await lib.close(tester);
+    await env.dispose();
+  });
+
+  testWidgets('a quick flick turns the page even when its first move passes both slops at once',
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS), (tester) async {
+    useSurface(tester, librarySurfaces[2]);
+    final env = await LibraryTestEnv.create();
+    final lib = await ViewerLib.open(tester);
+    final photos = await _seed(tester, lib);
+    await tester.pumpWidget(_app(env, _launcher(photos), store: lib.store));
+    await _open(tester, 0);
+    final centre = tester.getCenter(find.byKey(const ValueKey('photo-viewer-pages')));
+    // A fast finger reports few moves: the first one is already past the pan slop, where the
+    // photo's zoom gestures used to win the arena at fit and swallow the swipe.
+    await _flick(tester, centre + const Offset(120, 0));
+    await tester.pumpAndSettle();
+    expect(_position(tester), '2 of 3');
+
+    // Zoomed in, the same flick still pans the photo instead of turning the page.
+    _zoom(tester).toggleZoom(centre);
+    await tester.pumpAndSettle();
+    final before = _zoom(tester).transformation.value.getTranslation().x;
+    await _flick(tester, centre);
+    await tester.pumpAndSettle();
+    expect(_position(tester), '2 of 3');
+    expect(_zoom(tester).transformation.value.getTranslation().x, lessThan(before));
 
     await tester.pumpWidget(const SizedBox());
     await lib.close(tester);
@@ -259,13 +299,15 @@ void main() {
     await env.dispose();
   });
 
-  testWidgets('Favourite stars in library.db; Delete moves to Recently deleted and closes after the last', (tester) async {
+  testWidgets('Favourite stars in library.db; Delete moves to Recently deleted and closes after the last',
+      (tester) async {
     useSurface(tester, librarySurfaces[2]);
     final env = await LibraryTestEnv.create();
     final lib = await ViewerLib.open(tester);
     final photos = await _seed(tester, lib);
     // A project uses the second photo (the V2-08 warning).
-    await lib.run(tester, (s) => s.write((w, _) => w.addRef(EntryId.parse(photos[1].id.value), RefHolder.project('p1'))));
+    await lib.run(
+        tester, (s) => s.write((w, _) => w.addRef(EntryId.parse(photos[1].id.value), RefHolder.project('p1'))));
     await tester.pumpWidget(_app(env, _launcher(photos), store: lib.store));
     await _open(tester, 0);
 
@@ -418,22 +460,31 @@ void main() {
     }
   });
 
-  testWidgets('layout matrix: no overflow at 280–1280 px and text scale 0.85–1.35; 44 px targets; labels', (tester) async {
+  testWidgets('layout matrix: no overflow at 280–1280 px and text scale 0.85–1.35; 44 px targets; labels',
+      (tester) async {
     final env = await LibraryTestEnv.create();
     final lib = await ViewerLib.open(tester);
-    await lib.addPhoto(tester, '${'A very long photo name that keeps going ' * 3}.heic', DateTime(2026, 10, 2, 9), flags: EntryMeta.flagLive);
+    await lib.addPhoto(tester, '${'A very long photo name that keeps going ' * 3}.heic', DateTime(2026, 10, 2, 9),
+        flags: EntryMeta.flagLive);
     await lib.addPhoto(tester, 'b.jpg', DateTime(2026, 10, 1, 9));
     final photos = dovoItems(lib.store);
     final callbacks = HomeCallbacks(onEditPhoto: (_) {});
     final hooks = PhotoViewerHooks(share: (_, __) async {});
     final handle = tester.ensureSemantics();
-    final sizes = [const Size(280, 560), const Size(320, 568), const Size(402, 874), const Size(874, 402), const Size(1280, 800)];
+    final sizes = [
+      const Size(280, 560),
+      const Size(320, 568),
+      const Size(402, 874),
+      const Size(874, 402),
+      const Size(1280, 800)
+    ];
     for (final size in sizes) {
       for (final scale in const [0.85, 1.0, 1.35]) {
         final surface = TestSurface(size, scale, padding: const EdgeInsets.only(top: 20, bottom: 20));
         useSurface(tester, surface);
         await tester.pumpWidget(const SizedBox());
-        await tester.pumpWidget(_app(env, _launcher(photos, callbacks: callbacks), store: lib.store, hooks: hooks, textScale: scale));
+        await tester.pumpWidget(
+            _app(env, _launcher(photos, callbacks: callbacks), store: lib.store, hooks: hooks, textScale: scale));
         await _open(tester, 0);
         expect(tester.takeException(), isNull, reason: '$surface');
         for (final key in ['close', 'share', 'favourite', 'info', 'rotate', 'delete', 'slideshow', 'more']) {
@@ -445,7 +496,16 @@ void main() {
           final rect = tester.getRect(f);
           expect(rect.left >= 0 && rect.right <= size.width + 0.5, isTrue, reason: '$key on screen $surface');
         }
-        for (final label in ['Close', 'Share', 'Add to Favourites', 'File info', 'Rotate', 'Delete', 'Live Photo', 'Slideshow']) {
+        for (final label in [
+          'Close',
+          'Share',
+          'Add to Favourites',
+          'File info',
+          'Rotate',
+          'Delete',
+          'Live Photo',
+          'Slideshow'
+        ]) {
           expect(find.bySemanticsLabel(label), findsOneWidget, reason: '$label $surface');
         }
         expect(find.bySemanticsLabel(RegExp(r'^Photo A very long photo name.*, 1 of 2$')), findsOneWidget);

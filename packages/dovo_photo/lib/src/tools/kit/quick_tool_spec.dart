@@ -53,10 +53,13 @@ final class QuickToolContext {
 @immutable
 final class QuickOutputPanel {
   /// The panel; [allowed] limits the format chips (null: every format the device saves).
-  const QuickOutputPanel({this.formats = true, this.quality = true, this.details = true, this.allowed});
+  const QuickOutputPanel({this.formats = true, this.quality = true, this.details = true, this.allowed, this.keep = false});
 
   /// The format chips.
   final bool formats;
+
+  /// An "Original" chip first: each photo keeps its own format.
+  final bool keep;
 
   /// The quality slider (only for JPEG and HEIC).
   final bool quality;

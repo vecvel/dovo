@@ -317,24 +317,31 @@ class PhotoZoomViewState extends State<PhotoZoomView> with SingleTickerProviderS
           onPointerMove: _touchPinch ? _onPointerMove : null,
           onPointerUp: _touchPinch ? _onPointerEnd : null,
           onPointerCancel: _touchPinch ? _onPointerEnd : null,
-          child: InteractiveViewer(
-            transformationController: _transform,
-            minScale: 0.8,
-            maxScale: photoViewerMaxScale * 1.15,
-            // Touch pinches are read from the pointers above; trackpads and mice keep the built-in zoom.
-            scaleEnabled: !_touchPinch,
-            panEnabled: _zoomed && !_pinching,
-            clipBehavior: Clip.none,
-            child: SizedBox(
-              width: constraints.maxWidth,
-              height: constraints.maxHeight,
-              child: RotatedBox(
-                key: const ValueKey('photo-viewer-rotation'),
-                quarterTurns: widget.quarterTurns,
-                child: Stack(fit: StackFit.expand, children: [
-                  base,
-                  if (fullLayer != null) fullLayer,
-                ]),
+          // At fit on a touch screen the viewer has nothing to pan or scale, but its scale
+          // recogniser would still join the arena and, sitting deeper than the page swipe, win a
+          // quick flick whose first move passes the pan slop: the swipe was lost. It takes no
+          // pointers until the photo is zoomed in.
+          child: IgnorePointer(
+            ignoring: _touchPinch && !_zoomed,
+            child: InteractiveViewer(
+              transformationController: _transform,
+              minScale: 0.8,
+              maxScale: photoViewerMaxScale * 1.15,
+              // Touch pinches are read from the pointers above; trackpads and mice keep the built-in zoom.
+              scaleEnabled: !_touchPinch,
+              panEnabled: _zoomed && !_pinching,
+              clipBehavior: Clip.none,
+              child: SizedBox(
+                width: constraints.maxWidth,
+                height: constraints.maxHeight,
+                child: RotatedBox(
+                  key: const ValueKey('photo-viewer-rotation'),
+                  quarterTurns: widget.quarterTurns,
+                  child: Stack(fit: StackFit.expand, children: [
+                    base,
+                    if (fullLayer != null) fullLayer,
+                  ]),
+                ),
               ),
             ),
           ),

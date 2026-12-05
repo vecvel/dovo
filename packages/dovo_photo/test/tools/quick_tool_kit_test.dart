@@ -71,6 +71,17 @@ void main() {
       expect(const QuickOutputSettings().imageOutput(_jpeg).subsampling, ImageSubsampling.s420);
       expect(const QuickOutputSettings().details.engine, ImageMetadataKeep.noLocation);
     });
+
+    test('"Original" saves each photo in its own format, or the fallback where the device can\'t', () {
+      const heic = ImageFileInfo(format: 'heif', width: 10, height: 10);
+      const webp = ImageFileInfo(format: 'webp', width: 10, height: 10);
+      final own = QuickOutputSettings.ownFormat(const ImageFeatures(writeHeic: true), fallback: QuickOutputFormat.png);
+      expect([for (final i in [_jpeg, _gif, heic, webp]) own.formatFor(i)], [QuickOutputFormat.jpeg, QuickOutputFormat.gif, QuickOutputFormat.heic, QuickOutputFormat.png]);
+      expect(own.imageOutput(heic).format, ImageFileFormat.heic);
+      expect(QuickOutputSettings.ownFormat(ImageFeatures.none).formatFor(heic), QuickOutputFormat.jpeg, reason: 'no HEIC writer');
+      expect(own.copyWith(keepFormat: false).formatFor(heic), QuickOutputFormat.png);
+      expect(own.copyWith(format: QuickOutputFormat.jpeg).keepFormat, isTrue, reason: 'only the chips turn it off');
+    });
   });
 
   group('run', () {

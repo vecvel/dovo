@@ -246,6 +246,10 @@ fn parse(data: &[u8]) -> Result<Parsed<'_>, Error> {
     let mut seen_idat = false;
     let mut idat_done = false;
     let mut seen_iend = false;
+    // Every fcTL, past MAX_FRAMES too, to check acTL's count against (one may come before acTL),
+    // and whether one was unreadable.
+    let mut controls = 0u64;
+    let mut bad_control = false;
     for item in it {
         let (c, crc_ok) = match item {
             Ok(c) => c,
@@ -317,14 +321,16 @@ fn parse(data: &[u8]) -> Result<Parsed<'_>, Error> {
                     p.animation = Some(AnimationInfo { frames, plays });
                 }
             }
-            b"fcTL" if p.animation.is_some() && p.frames.len() < MAX_FRAMES => match FrameControl::parse(c.data) {
+            b"fcTL" if p.frames.len() >= MAX_FRAMES => controls += 1,
+            b"fcTL" => match FrameControl::parse(c.data) {
                 Some(fc) => {
+                    controls += 1;
                     if !seen_idat && p.frames.is_empty() {
                         p.default_is_frame = true;
                     }
                     p.frames.push((fc, Vec::new()));
                 }
-                None => p.animation = None,
+                None => bad_control = true,
             },
             b"fdAT" => {
                 if let Some((_, pieces)) = p.frames.last_mut()
@@ -377,8 +383,16 @@ fn parse(data: &[u8]) -> Result<Parsed<'_>, Error> {
         }
         _ => {}
     }
-    if p.animation.is_some() && p.frames.is_empty() {
+    // acTL's frame count must equal the number of fcTL chunks, or the animation is an error and
+    // the file shows its default image, which is whole, as a still. A file cut short keeps the
+    // frames it holds.
+    if bad_control || p.animation.is_some_and(|a| seen_iend && u64::from(a.frames) != controls) {
         p.animation = None;
+    }
+    if p.animation.is_none() || p.frames.is_empty() {
+        p.animation = None;
+        p.frames.clear();
+        p.default_is_frame = false;
     }
     Ok(p)
 }
