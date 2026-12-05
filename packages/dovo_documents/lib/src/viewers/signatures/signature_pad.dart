@@ -100,13 +100,10 @@ class SignaturePad extends StatelessWidget {
                   },
                 ),
             },
-            child: DecoratedBox(
-              decoration: const ShapeDecoration(
-                color: signaturePaperColor,
-                shape: RoundedSuperellipseBorder(borderRadius: DovoRadius.controlAll, side: DovoBorders.hairline),
-              ),
-              child: ClipRRect(
-                borderRadius: DovoRadius.controlAll,
+            // A plain band of paper, no card, line or inset (owner 2026-12-05).
+            child: ColoredBox(
+              color: signaturePaperColor,
+              child: ClipRect(
                 child: CustomPaint(
                   painter: _PadPainter(controller.strokes, color),
                   child: Stack(

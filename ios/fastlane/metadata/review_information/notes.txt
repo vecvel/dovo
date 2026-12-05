@@ -1,1 +1,11 @@
-Dovo is a local and network media player. No account or login credentials are required to review the app. You can test video playback by tapping 'Open link' on the home screen and entering a sample video stream or by selecting any local video file.
+Dovo needs no account or login. Everything below works offline unless noted.
+
+Player: on Home, tap Import (or the + button) and pick any video from Photos or Files, then tap it to play. To test streaming, use Open link on Home with any public video address (for example an HLS .m3u8 test stream).
+
+Photo tools: open the Editor tab; its Photo section lists the tools. Pick one such as Convert, Remove background or Make GIF, choose one or more photos, and tap the button at the bottom. Results are saved as new files; originals are not changed.
+
+PDF tools: import a PDF into Dovo, open it, and use the tools in the viewer (Organise pages, Merge, Annotate, Sign, Compress).
+
+Video editor: in the Editor tab, tap New project and add videos or photos. Auto captions (Captions in the editor) asks for consent before downloading an on-device speech model from huggingface.co (about 31 to 181 MB); this needs a network connection once.
+
+Network use: the app connects only when the user asks (playing a link, the speed test in More > Tools, font downloads for titles, the speech model). There is no analytics, advertising or tracking. Share on Wi-Fi (player Options) uses the local network only.

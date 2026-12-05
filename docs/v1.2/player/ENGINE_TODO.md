@@ -718,8 +718,10 @@ Steps, in order (each verified before the next starts):
         frame (`ImageFrames.each`), `previewView` with `QuickPreviewView.withOverlay` (drag and
         pinch on the preview), `preferredTarget` (where it saves first), `inspect` and `QuickPdfPages` (tools taking PDFs,
         offered where the app draws PDF pages). Signature mode adds to the sign tool's Saved
-        signatures; a PDF's file menu has "Save pages as photos". Engine follow-up: a sparse frame
-        list (every Nth frame) decodes from the start for each frame in `chain_frames`.
+        signatures; a PDF's file menu has "Save pages as photos". A sparse frame list (every Nth
+        frame, a range, several animations in turn) now comes from one pass per run of increasing
+        frames in `chain_frames` (2026-12-05, branch `claude/gif-single-pass`): every other frame of
+        300 at 480 × 270 in 0.49 s instead of 5.2 s on the Mac.
   - [x] **Look closer and move the photo** (2026-12-05, branch `claude/photo-placement`): every
         tool's preview pinches to zoom (`QuickZoomView`; a tool's layer zooms with the picture, so
         its taps land on the same spot), and Device frame, Combine photos and Wallpaper maker move
