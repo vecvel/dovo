@@ -209,9 +209,11 @@ impl Path {
         p
     }
 
-    /// A rectangle with corners rounded by `r` (clamped to half the shorter side).
+    /// A rectangle with corners rounded by `r` (clamped to half the shorter side). A negative
+    /// width or height runs left or up from (`x`, `y`).
     pub fn rounded_rect(x: f64, y: f64, w: f64, h: f64, r: f64) -> Path {
-        let r = r.clamp(0.0, w.abs().min(h.abs()) / 2.0);
+        let (x, y, w, h) = upright(x, y, w, h);
+        let r = r.clamp(0.0, w.min(h) / 2.0);
         if r == 0.0 {
             return Path::rect(x, y, w, h);
         }
@@ -233,6 +235,7 @@ impl Path {
 
     /// A border `width` wide inside the (rounded) rectangle's edge; fill it with the nonzero rule.
     pub fn border(x: f64, y: f64, w: f64, h: f64, radius: f64, width: f64) -> Path {
+        let (x, y, w, h) = upright(x, y, w, h);
         let width = width.clamp(0.0, w.min(h) / 2.0);
         let mut p = Path::rounded_rect(x, y, w, h, radius);
         let inner = Path::rounded_rect(x + width, y + width, w - 2.0 * width, h - 2.0 * width, (radius - width).max(0.0));
@@ -416,6 +419,13 @@ impl Accumulator {
     }
 }
 
+/// The rectangle with a negative width or height turned into its positive twin.
+fn upright(x: f64, y: f64, w: f64, h: f64) -> (f64, f64, f64, f64) {
+    let (x, w) = if w < 0.0 { (x + w, -w) } else { (x, w) };
+    let (y, h) = if h < 0.0 { (y + h, -h) } else { (y, h) };
+    (x, y, w, h)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -517,6 +527,14 @@ mod tests {
         assert!((total(&s) - area).abs() < 0.5, "{} against {area}", total(&s));
         assert_eq!(s.at(20, 5), 255);
         assert_eq!(s.at(20, 9), 0);
+        // A negative size (the fuzzer's -1e-317) is an empty border, not a panic.
+        let n = Path::border(0.0, 0.0, -1e-317, 30.0, 8.0, 3.0).fill(FillRule::NonZero, 64, 64, &Limits::DEFAULT).unwrap();
+        assert_eq!(total(&n), 0.0);
+        // A negative width runs left: from x 12 to 2, the corners included.
+        for rr in [0.0, 2.0] {
+            let r = Path::rounded_rect(12.0, 0.0, -10.0, 5.0, rr).fill(FillRule::NonZero, 64, 64, &Limits::DEFAULT).unwrap();
+            assert_eq!((r.at(0, 2), r.at(7, 2), r.at(13, 2)), (0, 255, 0), "radius {rr}");
+        }
     }
 
     #[test]
