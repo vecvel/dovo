@@ -38,3 +38,9 @@ Future<void> slideTo(WidgetTester tester, QuickToolHarness h, Key key, double fr
   await tester.tapAt(Offset(box.left + box.width * fraction.clamp(0.002, 0.998), box.center.dy));
   await h.settle(tester);
 }
+
+/// Scrolls the tool's page back to its top (the preview).
+Future<void> scrollToTop(WidgetTester tester, QuickToolHarness h) async {
+  await tester.drag(find.byType(Scrollable).first, const Offset(0, 4000));
+  await h.settle(tester);
+}

@@ -11,6 +11,7 @@ export 'src/image_engine.dart';
 export 'src/photo_flags.dart' show PhotoFlags;
 export 'src/tools/combine/combine_photos.dart';
 export 'src/tools/combine/photo_layout.dart';
+export 'src/tools/compare/compare_photos.dart';
 export 'src/tools/contact_sheet/contact_sheet.dart';
 export 'src/tools/convert/convert_photo.dart';
 export 'src/tools/kit/quick_tool.dart';
