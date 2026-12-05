@@ -185,7 +185,9 @@ ImageChain paletteCardChain(ImageFileInfo info, List<PaletteColour> palette, {re
   final w = math.max(1, (info.displayWidth * scale).round());
   final h = math.max(1, (info.displayHeight * scale).round());
   final strip = math.max(24, (math.max(w, h) * 0.16).round());
-  final font = strip * 0.22;
+  final block = w / palette.length;
+  // A label ("#6B8645", about 4.2 em wide) keeps a margin inside its block, however many colours.
+  final font = math.min(strip * 0.22, block / 5);
   final label = text ? (font * 2).round() : 0;
   final photo = QuickLayout(
     width: w.toDouble(),
@@ -193,7 +195,6 @@ ImageChain paletteCardChain(ImageFileInfo info, List<PaletteColour> palette, {re
     background: ImageColour.white,
     placements: [QuickPlacement(input: 0, info: info, cell: (x: 0, y: 0, w: w.toDouble(), h: h.toDouble()))],
   );
-  final block = w / palette.length;
   ImageColour colourOf(int rgb) => ImageColour((rgb >> 16 & 0xFF) / 255, (rgb >> 8 & 0xFF) / 255, (rgb & 0xFF) / 255);
   return photo.chainAt(1, extra: [
     for (var i = 0; i < palette.length; i++) ImageShape(ImagePath()..rect(i * block, h.toDouble(), block + 0.5, strip.toDouble()), colourOf(palette[i].rgb)),

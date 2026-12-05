@@ -83,6 +83,10 @@ void main() {
       expect(chain.ops.whereType<ImageLayer>(), hasLength(1));
       expect(chain.ops.whereType<ImageShape>(), hasLength(1), reason: 'one colour, one block');
       expect(chain.ops.whereType<ImageText>().single.text, '#808080');
+      final twelve = paletteCardChain(const ImageFileInfo(format: 'png', width: 2400, height: 1800), [for (var i = 0; i < 12; i++) (rgb: i, share: 1 / 12)], text: true);
+      for (final t in twelve.ops.whereType<ImageText>()) {
+        expect(t.size * 4.2, lessThan(t.maxWidth), reason: 'twelve labels each fit their block');
+      }
       expect((h.librarySaves.single.$1.name, h.librarySaves.single.$1.folder?.value), ('beach colours.png', 'fd_trip'));
     });
 
