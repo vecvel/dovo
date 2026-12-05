@@ -9,7 +9,7 @@ import 'dart:ui' as ui;
 
 import 'package:dovo_data/domain.dart' show formatDataSize;
 import 'package:dovo_library/core.dart' show SaveOutTarget;
-import 'package:dovo_render/image.dart' show ImagePixels;
+import 'package:dovo_render/image.dart' show ImageFrame, ImagePixels;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 
@@ -61,7 +61,13 @@ abstract final class QuickToolKeys {
 /// coming, [error] when the photo can't be shown.
 class QuickPreviewView extends StatefulWidget {
   /// The card.
-  const QuickPreviewView({super.key, required this.preview, required this.busy, this.error, this.height = 280});
+  const QuickPreviewView({super.key, required this.preview, required this.busy, this.error, this.height = 280, this.overlay});
+
+  /// The space between the card's edge and the picture.
+  static const double inset = DovoSpacing.sm;
+
+  /// A tool's layer over the card (gestures that place the photo).
+  final Widget? overlay;
 
   /// The newest preview.
   final QuickPreview? preview;
@@ -75,6 +81,10 @@ class QuickPreviewView extends StatefulWidget {
   /// The card's height.
   final double height;
 
+  /// This card with [overlay] over it (null: none).
+  QuickPreviewView withOverlay(Widget? overlay) =>
+      QuickPreviewView(key: key, preview: preview, busy: busy, error: error, height: height, overlay: overlay);
+
   @override
   State<QuickPreviewView> createState() => _QuickPreviewViewState();
 }
@@ -83,6 +93,11 @@ class _QuickPreviewViewState extends State<QuickPreviewView> {
   ui.Image? _image;
   bool _alpha = false;
   int _decoding = 0;
+
+  /// An animation's frames once all are decoded, the one showing, and its timer.
+  List<(ui.Image, Duration)> _frames = const [];
+  int _frame = 0;
+  Timer? _timer;
 
   @override
   void initState() {
@@ -99,12 +114,22 @@ class _QuickPreviewViewState extends State<QuickPreviewView> {
   @override
   void dispose() {
     _decoding++;
+    _timer?.cancel();
     _image?.dispose();
+    _disposeFrames();
     super.dispose();
   }
 
+  void _disposeFrames() {
+    for (final (image, _) in _frames) {
+      image.dispose();
+    }
+    _frames = const [];
+  }
+
   void _decode() {
-    final pixels = widget.preview?.pixels;
+    final preview = widget.preview;
+    final pixels = preview?.pixels;
     final ticket = ++_decoding;
     if (pixels == null || pixels.width <= 0 || pixels.height <= 0) return;
     final alpha = quickPixelsHaveAlpha(pixels);
@@ -113,17 +138,54 @@ class _QuickPreviewViewState extends State<QuickPreviewView> {
         image.dispose();
         return;
       }
+      _timer?.cancel();
       setState(() {
         _image?.dispose();
         _image = image;
         _alpha = alpha;
+        _disposeFrames();
+        _frame = 0;
       });
+      final frames = preview!.frames;
+      if (frames.length > 1) _decodeFrames(frames, ticket);
+    });
+  }
+
+  /// Decodes every frame, then plays them in a loop at their own delays.
+  void _decodeFrames(List<ImageFrame> frames, int ticket) {
+    final decoded = List<ui.Image?>.filled(frames.length, null);
+    var left = frames.length;
+    for (var i = 0; i < frames.length; i++) {
+      unawaited(decodeQuickPixels(frames[i].pixels).then((image) {
+        if (!mounted || ticket != _decoding) {
+          image.dispose();
+          return;
+        }
+        decoded[i] = image;
+        if (--left > 0) return;
+        setState(() {
+          _frames = [for (var k = 0; k < frames.length; k++) (decoded[k]!, frames[k].delay)];
+          _frame = 0;
+        });
+        _schedule();
+      }));
+    }
+  }
+
+  void _schedule() {
+    if (_frames.isEmpty) return;
+    // As browsers do, a delay under 20 ms plays at 100 ms.
+    final delay = _frames[_frame].$2;
+    _timer = Timer(delay.inMilliseconds < 20 ? const Duration(milliseconds: 100) : delay, () {
+      if (!mounted || _frames.isEmpty) return;
+      setState(() => _frame = (_frame + 1) % _frames.length);
+      _schedule();
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final image = _image;
+    final image = _frames.isEmpty ? _image : _frames[_frame].$1;
     final error = widget.error;
     return Semantics(
       label: error ?? 'Preview',
@@ -138,7 +200,7 @@ class _QuickPreviewViewState extends State<QuickPreviewView> {
           children: [
             if (image != null)
               Padding(
-                padding: const EdgeInsets.all(DovoSpacing.sm),
+                padding: const EdgeInsets.all(QuickPreviewView.inset),
                 child: Center(
                   child: AspectRatio(
                     aspectRatio: image.width / image.height,
@@ -165,6 +227,7 @@ class _QuickPreviewViewState extends State<QuickPreviewView> {
               )
             else if (image == null)
               const Center(child: DovoSpinner(size: 24, semanticLabel: 'Making the preview')),
+            if (widget.overlay case final overlay? when error == null) Positioned.fill(child: overlay),
             if (widget.busy && image != null)
               const Positioned(right: DovoSpacing.md, top: DovoSpacing.md, child: DovoSpinner(size: 16, semanticLabel: 'Updating the preview')),
           ],

@@ -710,6 +710,16 @@ Steps, in order (each verified before the next starts):
        `expectOwnerUiRules`. Then `flutter analyze`, `flutter test -j 2` in `packages/dovo_photo`,
        and `test/architecture`; one check on the iPhone 17 Pro simulator that a real file comes
        out right (open the result again).
+  - [x] **Remove background, Make GIF, GIF to photos, Wallpaper maker, PDF to photos** (2026-12-05,
+        branch `claude/photo-tools-c`). Kit hooks they added, for any tool: `QuickToolJob.built`
+        and `QuickPreviewRequest.built` (a chain made with the engine first: a matte, a measured
+        crop, frames fitted one by one), `outputPanelFor` (the panel per setting), `afterRun` (keeps
+        a result elsewhere and adds a line to the result sheet), animated previews, one file per
+        frame (`ImageFrames.each`), `previewView` with `QuickPreviewView.withOverlay` (drag and
+        pinch on the preview), `preferredTarget` (where it saves first), `inspect` and `QuickPdfPages` (tools taking PDFs,
+        offered where the app draws PDF pages). Signature mode adds to the sign tool's Saved
+        signatures; a PDF's file menu has "Save pages as photos". Engine follow-up: a sparse frame
+        list (every Nth frame) decodes from the start for each frame in `chain_frames`.
 - [ ] **Image engine, part 2**: WebP write (lossy on our VP8 code, lossless), better JPEG
       encoding, `filters`, the rest of `color` (tone, curves, HSL, white balance, LUTs) for the
       photo editor (S8) and the video editor's looks.

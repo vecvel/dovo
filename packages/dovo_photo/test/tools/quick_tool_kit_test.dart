@@ -11,6 +11,8 @@ import 'package:dovo_library/core.dart';
 import 'package:dovo_photo/tools.dart';
 import 'package:dovo_render/image.dart';
 import 'package:dovo_render/testing.dart';
+import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'quick_tool_harness.dart';
@@ -42,6 +44,7 @@ void main() {
       expect(plain(quickSizeChange(12400000, 4100000)), '12.4 MB → 4.1 MB · 67% smaller');
       expect(plain(quickSizeChange(1000, 1500)), '1 KB → 1.5 KB · 50% larger');
       expect(plain(quickSizeChange(1000, 1001)), '1 KB → 1 KB', reason: 'under half a percent says nothing');
+      expect(plain(quickSizeChange(0, 1500)), '1.5 KB', reason: 'nothing to compare with');
     });
 
     test('the chain: upright first, sRGB for formats without a profile, white behind a JPEG', () {
@@ -107,6 +110,62 @@ void main() {
       expect(h.fake.openSources, 0);
     });
 
+    test('a built job opens what it reads, makes a picture for its chain, and every source is closed', () async {
+      final photos = [h.photo('a.jpg', bytes: 5000), h.photo('b.jpg', bytes: 3000)];
+      final job = QuickToolJob.built(
+        inputs: const [0, 1],
+        name: 'joined',
+        builder: (c) async {
+          final a = await c.open(photos[0]);
+          final b = await c.open(photos[1]);
+          final matte = await c.openBytes(await c.engine.encode(ImageChain.input().savedAs(const ImageOutput(ImageFileFormat.png)), [a], task: c.task));
+          return QuickBuiltChain(ImageChain.input(ops: const [ImageMatte(2)]).savedAs(const ImageOutput(ImageFileFormat.png)), [a, b, matte]);
+        },
+      );
+      final result = await QuickToolRun(engine: h.engine, photos: photos, jobs: [job], directory: dir.path).run();
+      expect(result.outputs.single.name, 'joined.png');
+      expect(result.outputs.single.inputs, [0, 1]);
+      expect(result.inputBytes, 8000, reason: 'each photo counted once, from what the engine read');
+      expect(h.fake.openSources, 0);
+      expect(h.fake.calls.where((c) => c != 'close'), ['open', 'open', 'encode', 'openBytes', 'save']);
+    });
+
+    test('a built job that fails is reported with its photos and closes what it opened', () async {
+      final photos = [h.photo('a.jpg')];
+      final job = QuickToolJob.built(
+        inputs: const [0],
+        name: 'a',
+        builder: (c) async {
+          await c.open(photos[0]);
+          throw const ImageEngineException(ImageErrorCode.platform, 'no subject');
+        },
+      );
+      final result = await QuickToolRun(engine: h.engine, photos: photos, jobs: [job], directory: dir.path).run();
+      expect(result.failures.single.code, ImageErrorCode.platform);
+      expect(h.fake.openSources, 0);
+    });
+
+    test('a chain saving each frame makes one output per frame, numbered in order', () async {
+      final photos = [h.photo('spin.gif', format: 'gif', animated: true, bytes: 900), h.photo('one.gif', format: 'gif', animated: true)];
+      final each = [
+        for (var i = 0; i < 2; i++)
+          QuickToolJob.single(
+            i,
+            name: 'spin',
+            chain: (info) => ImageChain.input(frames: [
+              for (var f = 0; f < (i == 0 ? 12 : 1); f++) ImageFrameRef(0, f, Duration.zero),
+            ]).savedAs(const ImageOutput(ImageFileFormat.png, frames: ImageFrames.each)),
+          ),
+      ];
+      final result = await QuickToolRun(engine: h.engine, photos: photos, jobs: each, directory: dir.path).run();
+      final names = [for (final o in result.outputs) o.name];
+      expect(names.take(3), ['spin 01.png', 'spin 02.png', 'spin 03.png']);
+      expect(names.length, 13);
+      expect(names.last, 'spin (2) 1.png', reason: "one frame keeps the pattern's number; the second job's name is its own");
+      expect(result.outputs.every((o) => File(o.path).existsSync()), isTrue);
+      expect(result.inputBytes, 900 + 4000, reason: 'each photo counted once');
+    });
+
     test('a job may measure candidates in memory, then saves the one it picks', () async {
       final photos = [h.photo('a.jpg')];
       final measured = <int>[];
@@ -165,6 +224,47 @@ void main() {
       expect(h.fake.openSources, 1, reason: 'the photo stays open for the next preview');
       await scheduler.release();
       expect(h.fake.openSources, 0);
+      await scheduler.dispose();
+    });
+
+    test('a built preview keeps its photo open for the next one and closes the pictures it made', () async {
+      final h = QuickToolHarness();
+      final photo = h.photo('a.jpg');
+      final shown = <QuickPreview>[];
+      final scheduler = QuickPreviewScheduler(engine: h.engine, onPreview: shown.add, debounce: Duration.zero);
+      Future<QuickBuiltChain> build(QuickChainContext c) async {
+        final source = await c.open(photo);
+        final matte = await c.openBytes(await c.engine.encode(ImageChain.input().savedAs(const ImageOutput(ImageFileFormat.png)), [source], task: c.task));
+        return QuickBuiltChain(ImageChain.input(ops: const [ImageMatte(1)]), [source, matte]);
+      }
+
+      for (var i = 0; i < 2; i++) {
+        scheduler.request(QuickPreviewRequest.built(build));
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(shown, hasLength(2));
+      expect(h.fake.calls.where((c) => c == 'open'), hasLength(1), reason: 'the photo is opened once');
+      expect(h.fake.openSources, 1, reason: 'only the photo stays open');
+      await scheduler.dispose();
+      expect(h.fake.openSources, 0);
+    });
+
+    test('an animation saved as one plays: every frame as saved comes with the preview', () async {
+      final h = QuickToolHarness();
+      final photos = [h.photo('a.jpg'), h.photo('b.jpg'), h.photo('c.jpg')];
+      final shown = Completer<QuickPreview>();
+      final scheduler = QuickPreviewScheduler(engine: h.engine, onPreview: shown.complete, debounce: Duration.zero);
+      final sources = [for (final p in photos) await scheduler.info(p)];
+      expect(sources, hasLength(3));
+      scheduler.request(QuickPreviewRequest(
+        inputs: photos,
+        chain: ImageChain.input(frames: [for (var i = 0; i < 3; i++) ImageFrameRef(i, 0, const Duration(milliseconds: 200))]),
+        saveAs: const ImageOutput(ImageFileFormat.gif, frames: ImageFrames.animation),
+      ));
+      final p = await shown.future;
+      expect(p.frames, hasLength(3));
+      expect(h.fake.calls, contains('frames'));
+      expect(h.fake.openSources, 3, reason: 'the saved animation is closed again');
       await scheduler.dispose();
     });
 
@@ -313,7 +413,120 @@ void main() {
     });
   });
 
+  testWidgets('a layer over the preview changes the settings, and the preview with them', (tester) async {
+    final h = QuickToolHarness();
+    await h.pump(tester, _overlayTool, [h.photo('a.jpg')]);
+    expect(find.byKey(_OverlaySpec.layer), findsOneWidget);
+    expect(h.previewed.last.ops.whereType<ImageCrop>().single.x, 0);
+    await tester.tap(find.byKey(_OverlaySpec.layer));
+    await h.settle(tester);
+    expect(h.previewed.last.ops.whereType<ImageCrop>().single.x, 1, reason: 'the tapped setting is in the newest preview');
+  });
+
+  testWidgets("a tool's preferred place to save is chosen first where the device offers it", (tester) async {
+    final h = QuickToolHarness();
+    await h.pump(tester, _overlayTool, [h.photo('a.jpg')]);
+    await h.run(tester);
+    expect(h.fileOut.saves.single.$2, SaveOutTarget.photos);
+    expect(h.librarySaves, isEmpty);
+    await h.tap(tester, find.byKey(QuickResultKeys.done));
+
+    final noPhotos = QuickToolHarness(targets: const {SaveOutTarget.files});
+    await noPhotos.pump(tester, _overlayTool, [noPhotos.photo('a.jpg')]);
+    await noPhotos.run(tester);
+    expect(noPhotos.librarySaves, hasLength(1), reason: 'Dovo, the first place, where Photos is not offered');
+  });
+
+  testWidgets('a tool that reads its inputs itself: no photo opened, its own picker title', (tester) async {
+    final h = QuickToolHarness();
+    await h.pump(tester, _pdfTool, [h.photo('report.pdf', format: 'pdf')]);
+    expect(h.fake.calls, isNot(contains('open')), reason: 'the tool said what the file is');
+    expect(h.fake.calls, contains('openBytes'), reason: 'its preview is a picture it made');
+    expect(find.byKey(QuickToolKeys.run), findsOneWidget);
+    h.nextPick = [h.photo('other.pdf', format: 'pdf')];
+    await h.tap(tester, find.byKey(QuickToolKeys.add));
+    expect(h.picks.last, ('Choose a PDF', false));
+  });
+
   test('the fake engine is the one the harness wraps', () {
     expect(QuickToolHarness(engine: FakeImageEngine(features: ImageFeatures.none)).engine.features.writeHeic, isFalse);
   });
+}
+
+const _overlayTool = QuickToolDefinition(
+  id: QuickToolId.convert,
+  title: 'Overlay',
+  description: 'A layer over the preview',
+  icon: DovoIcons.photo,
+  keywords: [],
+  builder: _overlayScreen,
+);
+
+Widget _overlayScreen(BuildContext context, QuickToolDefinition tool, List<QuickToolInput> inputs) =>
+    QuickToolScreen<int>(tool: tool, spec: const _OverlaySpec(), inputs: inputs);
+
+final class _OverlaySpec extends QuickToolSpec<int> {
+  const _OverlaySpec();
+
+  static const layer = ValueKey('overlay-layer');
+
+  @override
+  int initialSettings(QuickToolContext context) => 0;
+
+  @override
+  String actionLabel(int photos) => 'Run';
+
+  @override
+  String get runningLabel => 'Running';
+
+  @override
+  Widget? previewView(BuildContext context, QuickToolContext tool, int settings, ValueChanged<int> update, QuickPreviewView card) =>
+      card.withOverlay(GestureDetector(key: layer, behavior: HitTestBehavior.opaque, onTap: () => update(settings + 1)));
+
+  @override
+  QuickPreviewRequest? preview(QuickToolContext context, int settings, QuickOutputSettings output) =>
+      QuickPreviewRequest(inputs: [context.photo], chain: ImageChain.input(ops: [ImageCrop(settings, 0, 100, 100)]));
+
+  @override
+  QuickSaveTarget? get preferredTarget => QuickSaveTarget.photos;
+
+  @override
+  List<QuickToolJob> jobs(QuickToolContext context, int settings, QuickOutputSettings output) =>
+      [QuickToolJob.single(0, name: 'a.jpg', chain: (info) => ImageChain.input().savedAs(const ImageOutput(ImageFileFormat.jpeg)))];
+}
+
+const _pdfTool = QuickToolDefinition(
+  id: QuickToolId.pdfToPhotos,
+  title: 'Pages',
+  description: 'Pages as photos',
+  icon: DovoIcons.photo,
+  inputs: QuickToolInputs.single,
+  accepts: QuickToolAccepts.pdfs,
+  builder: _pdfScreen,
+);
+
+Widget _pdfScreen(BuildContext context, QuickToolDefinition tool, List<QuickToolInput> inputs) =>
+    QuickToolScreen<int>(tool: tool, spec: const _PdfSpec(), inputs: inputs);
+
+final class _PdfSpec extends QuickToolSpec<int> {
+  const _PdfSpec();
+
+  @override
+  int initialSettings(QuickToolContext context) => 0;
+
+  @override
+  String actionLabel(int photos) => 'Run';
+
+  @override
+  String get runningLabel => 'Running';
+
+  @override
+  Future<ImageFileInfo>? inspect(QuickToolInput input) async => const ImageFileInfo(format: 'pdf', width: 612, height: 792, frames: 3);
+
+  @override
+  QuickPreviewRequest? preview(QuickToolContext context, int settings, QuickOutputSettings output) =>
+      QuickPreviewRequest.built((c) async => QuickBuiltChain(ImageChain.input(), [await c.openBytes(Uint8List(8))]));
+
+  @override
+  List<QuickToolJob> jobs(QuickToolContext context, int settings, QuickOutputSettings output) => const [];
 }

@@ -142,7 +142,7 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
       _previewError = null;
     });
     try {
-      final info = await scheduler.info(photo);
+      final info = await (widget.spec.inspect(photo) ?? scheduler.info(photo));
       if (!mounted || _photos.isEmpty || _photos[_current] != photo) return;
       setState(() {
         _info = info;
@@ -173,7 +173,7 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
     for (final photo in List.of(_photos)) {
       if (_infos.containsKey(photo) || _unreadable.contains(photo)) continue;
       try {
-        final info = await scheduler.describe(photo);
+        final info = await (widget.spec.inspect(photo) ?? scheduler.describe(photo));
         if (!mounted) return;
         setState(() => _infos[photo] = info);
       } on Object {
@@ -242,7 +242,10 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
     final single = !widget.tool.inputs.multiple;
     final picked = await pick(
       context,
-      title: single ? 'Choose a photo' : 'Add photos',
+      title: switch (widget.tool.accepts) {
+        QuickToolAccepts.photos => single ? 'Choose a photo' : 'Add photos',
+        QuickToolAccepts.pdfs => single ? 'Choose a PDF' : 'Add PDFs',
+      },
       multiple: !single,
       accepts: widget.tool.accepts,
     );
@@ -279,7 +282,7 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
   Future<void> _start() async {
     final engine = _engine;
     final scheduler = _scheduler;
-    final target = _target ?? _targets.firstOrNull;
+    final target = _targetIn(_targets);
     if (engine == null || scheduler == null || target == null || _phase != _Phase.editing) return;
     final port = ref.read(quickToolsPortProvider);
     final photos = List.of(_photos);
@@ -303,10 +306,12 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
       _run = null;
       if (!mounted || result.cancelled) return;
       setState(() => _phase = _Phase.saving);
+      final note = result.outputs.isEmpty ? null : await widget.spec.afterRun(context, _context, _settings, result);
+      if (!mounted) return;
       final outcome = await saveQuickToolOutputs(port, result.outputs, photos, target);
       if (!mounted) return;
       setState(() => _phase = _Phase.editing);
-      final done = await showQuickToolResult(context, result: result, outcome: outcome, photos: photos, port: port);
+      final done = await showQuickToolResult(context, result: result, outcome: outcome, photos: photos, port: port, note: note);
       if (done && mounted) {
         Navigator.of(context).maybePop();
         return;
@@ -331,6 +336,13 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
   }
 
   List<QuickSaveTarget> get _targets => quickSaveTargets(ref.read(quickToolsPortProvider));
+
+  /// The place picked, else the tool's preferred one, else the first of [targets].
+  QuickSaveTarget? _targetIn(List<QuickSaveTarget> targets) {
+    if (_target case final t? when targets.contains(t)) return t;
+    if (widget.spec.preferredTarget case final t? when targets.contains(t)) return t;
+    return targets.firstOrNull;
+  }
 
   List<QuickOutputFormat> _formats(QuickOutputPanel panel) {
     final allowed = panel.allowed;
@@ -377,9 +389,9 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
 
   Widget _body(BuildContext context, QuickToolsPort port, bool editing) {
     final spec = widget.spec;
-    final panel = spec.outputPanel;
+    final panel = spec.outputPanelFor(_settings);
     final targets = quickSaveTargets(port);
-    final target = _target != null && targets.contains(_target) ? _target! : targets.firstOrNull;
+    final target = _targetIn(targets);
     final ctx = _context;
     final options = spec.options(context, ctx, _settings, _setSettings);
     final previewHeight = (MediaQuery.sizeOf(context).height * 0.38).clamp(200.0, 440.0);
