@@ -26,7 +26,8 @@ abstract final class DovoIcons {
   /// A photo: a frame with a hill and the sun.
   static const DovoIconData photo = DovoIconData(IconData(0xE002, fontFamily: _f));
 
-  /// Photos as a collection (the Photos tab, an album, the photo library): stacked frames.
+  /// Photos as a collection (the Photos tab, an album, the photo library): a photo with the outer
+  /// edges of a tilted one behind it.
   static const DovoIconData photos = DovoIconData(IconData(0xE003, fontFamily: _f));
 
   /// A Live Photo: a dot in a ring inside a dotted ring.
@@ -311,7 +312,7 @@ abstract final class DovoIcons {
   /// Compress a file (make it smaller): a page with two corner arrows pointing into its middle.
   static const DovoIconData compress = DovoIconData(IconData(0xE13E, fontFamily: _f));
 
-  /// Copy (to the clipboard or to another folder): two sheets.
+  /// Copy (to the clipboard or to another folder): a page with a large folded corner and lines.
   static const DovoIconData copy = DovoIconData(IconData(0xE13F, fontFamily: _f));
 
   /// Duplicate or extract a copy: two sheets with a plus.
@@ -892,7 +893,7 @@ abstract final class DovoIcons {
 
   // Photo tools.
 
-  /// Convert to another format: two arrows passing each other, one each way.
+  /// Convert to another format: two arrows, one each way, each with a head on one side only.
   static const DovoIconData convert = DovoIconData(IconData(0xE500, fontFamily: _f));
 
   /// Resize (new pixel size): a small picture in a corner and an arrow out to the far corner of a bigger one.
@@ -933,6 +934,10 @@ abstract final class DovoIcons {
 
   /// The photo tools as a set: a photo with a sparkle at its corner.
   static const DovoIconData photoTools = DovoIconData(IconData(0xE50D, fontFamily: _f));
+
+  /// Photos made into a PDF: a page with a folded corner holding a hill and the sun, no frame.
+  static const DovoIconData photosToPdf = DovoIconData(IconData(0xE50E, fontFamily: _f));
+
   static const List<DovoIconData> values = [
     video,
     videos,
@@ -1228,6 +1233,7 @@ abstract final class DovoIcons {
     wallpaper,
     pdfToPhotos,
     photoTools,
+    photosToPdf,
   ];
 
   /// The drawing of each icon, by code point.
@@ -1249,10 +1255,10 @@ abstract final class DovoIcons {
       DovoIconPath.fill('M13.9 8.6a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z'),
     ]),
     0xE003: DovoIconDrawing('photos', [
-      DovoIconPath.stroke('M6.5 3.5h11.5a2.5 2.5 0 0 1 2.5 2.5v11'),
-      DovoIconPath.stroke('M5.5 7h9.5a2.5 2.5 0 0 1 2.5 2.5v8.5a2.5 2.5 0 0 1 -2.5 2.5h-9.5a2.5 2.5 0 0 1 -2.5 -2.5v-8.5a2.5 2.5 0 0 1 2.5 -2.5z'),
-      DovoIconPath.stroke('M3 17.3l3.6-3.6a1.4 1.4 0 0 1 2 0l5.4 5.4M11.5 16.2l1.2-1.2a1.4 1.4 0 0 1 2 0l2.8 2.8'),
-      DovoIconPath.fill('M11.7 10.8a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0z'),
+      DovoIconPath.stroke('M4.6 13.2L3.4 9.9a2 2 0 0 1 1.2 -2.6l6.6 -2.4a2 2 0 0 1 2.6 1.2'),
+      DovoIconPath.stroke('M9.5 8.5h9a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-9a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2z'),
+      DovoIconPath.stroke('M7.8 17.8l3.1 -3.1a1.3 1.3 0 0 1 1.8 0l5.3 5.3M15.6 17l.9 -.9a1.3 1.3 0 0 1 1.8 0l2 2'),
+      DovoIconPath.fill('M15.3 12.1a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0z'),
     ]),
     0xE004: DovoIconDrawing('livePhoto', [
       DovoIconPath.fill('M10.3 12a1.7 1.7 0 1 0 3.4 0a1.7 1.7 0 1 0 -3.4 0z'),
@@ -1632,8 +1638,10 @@ abstract final class DovoIcons {
       DovoIconPath.stroke('M8.5 10.5l2.6 2.6M11.1 10.6v2.5H8.6M15.5 18l-2.6-2.6M12.9 17.9v-2.5h2.5'),
     ]),
     0xE13F: DovoIconDrawing('copy', [
-      DovoIconPath.stroke('M11 8.5h7a2.5 2.5 0 0 1 2.5 2.5v7a2.5 2.5 0 0 1 -2.5 2.5h-7a2.5 2.5 0 0 1 -2.5 -2.5v-7a2.5 2.5 0 0 1 2.5 -2.5z'),
-      DovoIconPath.stroke('M15.5 8.5V6A2.5 2.5 0 0 0 13 3.5H6A2.5 2.5 0 0 0 3.5 6v7A2.5 2.5 0 0 0 6 15.5h2.5'),
+      DovoIconPath.stroke('M12.5 4h-6A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5 -2.5v-6L12.5 4z'),
+      DovoIconPath.fill('M12.5 4v5a2.5 2.5 0 0 0 2.5 2.5h5z'),
+      DovoIconPath.stroke('M12.5 4v5a2.5 2.5 0 0 0 2.5 2.5h5z'),
+      DovoIconPath.stroke('M8 15h8M8 11.5h1.5'),
     ]),
     0xE140: DovoIconDrawing('duplicate', [
       DovoIconPath.stroke('M11 8.5h7a2.5 2.5 0 0 1 2.5 2.5v7a2.5 2.5 0 0 1 -2.5 2.5h-7a2.5 2.5 0 0 1 -2.5 -2.5v-7a2.5 2.5 0 0 1 2.5 -2.5z'),
@@ -2452,8 +2460,8 @@ abstract final class DovoIcons {
       DovoIconPath.stroke('M7.5 8.8h9M7.5 12h9M7.5 15.2h5.5'),
     ]),
     0xE500: DovoIconDrawing('convert', [
-      DovoIconPath.stroke('M4 8h12.5M13.5 5l3 3-3 3'),
-      DovoIconPath.stroke('M20 16H7.5M10.5 13l-3 3 3 3'),
+      DovoIconPath.stroke('M4 9h16l-4.5 -4.5'),
+      DovoIconPath.stroke('M20 15H4l4.5 4.5'),
     ]),
     0xE501: DovoIconDrawing('resize', [
       DovoIconPath.stroke('M5.5 13.5h4a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-4a2 2 0 0 1 -2 -2v-4a2 2 0 0 1 2 -2z'),
@@ -2519,6 +2527,12 @@ abstract final class DovoIcons {
       DovoIconPath.stroke('M20 13.5V17a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h6'),
       DovoIconPath.stroke('M4 16.5l3.8-3.8a1.5 1.5 0 0 1 2.1 0l6.2 6.2M14 15.8l.9-.9a1.5 1.5 0 0 1 2.1 0l3 3'),
       DovoIconPath.fill('M18.5 1.8Q18.5 5.5 22.2 5.5Q18.5 5.5 18.5 9.2Q18.5 5.5 14.8 5.5Q18.5 5.5 18.5 1.8z'),
+    ]),
+    0xE50E: DovoIconDrawing('photosToPdf', [
+      DovoIconPath.stroke('M14 3.5H7.5a2 2 0 0 0 -2 2V19a2 2 0 0 0 2 2h9a2 2 0 0 0 2 -2V8M14 3.5l4.5 4.5'),
+      DovoIconPath.fill('M14 3.5v3.5a1 1 0 0 0 1 1h3.5z'),
+      DovoIconPath.stroke('M8.5 17.5l2.2 -2.2a1.1 1.1 0 0 1 1.5 0l3.3 3.3'),
+      DovoIconPath.fill('M8.9 11.8a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0z'),
     ]),
   };
 }

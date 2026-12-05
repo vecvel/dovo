@@ -449,7 +449,7 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
       if (makePdf != null)
         DovoMenuItem(
           label: 'Make PDF',
-          icon: DovoIcons.pdf,
+          icon: DovoIcons.photosToPdf,
           subtitle: 'A PDF of this photo, saved beside it',
           onTap: () => unawaited(makePdf(context, entry)),
         ),
