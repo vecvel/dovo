@@ -5,7 +5,9 @@
 // At a quality level the preview shows the photo as it will be saved, with about the size it will
 // take. For a file size each photo is tried in memory at full size: the best quality that fits is
 // kept, and a photo that doesn't fit even at the lowest quality (or a lossless one) is also made
-// smaller, a few steps at most. The result sheet shows every file's size before and after.
+// smaller, a few steps at most. Either way a lossy file never comes out larger than its original:
+// the quality steps down until it is smaller. The result sheet shows every file's size before and
+// after.
 
 import 'dart:math' as math;
 
@@ -162,43 +164,53 @@ ImageChain compressChain(ImageFileInfo info, QuickOutputFormat format, {required
   ));
 }
 
-/// The chain whose file fits [maxBytes]: the best quality that fits, found by halving the range
-/// with sizes [measure]d in memory; when even the lowest quality is too large (or the format is
-/// lossless) the photo is made smaller too, at most three times. Returns the smallest tried when
-/// nothing fits.
+/// The chain to save: the best quality up to [top] whose file fits [maxBytes] (when given) and,
+/// for a lossy format, comes out smaller than the original (its size from [info], when known), so
+/// Compress never makes a file larger. The range is halved with sizes [measure]d in memory; when
+/// even the lowest quality misses [maxBytes] (or the format is lossless) the photo is made smaller
+/// too, at most three times. Returns the smallest tried when nothing fits.
 Future<ImageChain> compressToFit(
   ImageFileInfo info,
   QuickOutputFormat format, {
-  required int maxBytes,
+  int? maxBytes,
+  int top = compressMaxQuality,
   required QuickDetails details,
   required QuickMeasure measure,
 }) async {
   ImageChain chain(int quality, double scale) => compressChain(info, format, quality: quality, details: details, scale: scale);
+  final original = format.lossy && info.bytes > 0 ? info.bytes - 1 : null;
+  final limit = switch ((maxBytes, original)) {
+    (final m?, final o?) => math.min(m, o),
+    (final m, final o) => m ?? o,
+  };
+  if (limit == null) return chain(top, 1);
   var scale = 1.0;
   var smallest = chain(compressMinQuality, scale);
   for (var round = 0; round < 4; round++) {
     if (!format.lossy) {
-      final c = chain(compressMaxQuality, scale);
+      final c = chain(top, scale);
       final size = await measure(c);
-      if (size <= maxBytes) return c;
+      if (size <= limit) return c;
       smallest = c;
-      scale *= math.sqrt(maxBytes / size) * 0.95;
+      scale *= math.sqrt(limit / size) * 0.95;
       continue;
     }
-    final best = chain(compressMaxQuality, scale);
-    if (await measure(best) <= maxBytes) return best;
+    final best = chain(top, scale);
+    if (await measure(best) <= limit) return best;
     final worst = chain(compressMinQuality, scale);
     final worstSize = await measure(worst);
     smallest = worst;
-    if (worstSize > maxBytes) {
+    if (maxBytes != null && worstSize > maxBytes) {
       scale *= math.sqrt(maxBytes / worstSize) * 0.95;
       continue;
     }
-    // compressMinQuality fits and compressMaxQuality doesn't: halve the range down to 5 steps.
-    var (lo, hi) = (compressMinQuality, compressMaxQuality);
+    // It fits the size asked for but no quality beats the original: the smallest is the closest.
+    if (worstSize > limit) return worst;
+    // compressMinQuality fits and top doesn't: halve the range down to 5 steps.
+    var (lo, hi) = (compressMinQuality, top);
     while (hi - lo > 5) {
       final mid = (lo + hi) ~/ 2;
-      if (await measure(chain(mid, scale)) <= maxBytes) {
+      if (await measure(chain(mid, scale)) <= limit) {
         lo = mid;
       } else {
         hi = mid;
@@ -262,6 +274,8 @@ final class CompressPhotoSpec extends QuickToolSpec<CompressSettings> {
             max: compressMaxQuality.toDouble(),
             divisions: compressMaxQuality - compressMinQuality,
             caption: switch ((info, estimate, own?.lossy)) {
+              (final i?, final e?, true) when i.bytes > 0 && e >= i.bytes =>
+                'Now ${formatDataSize(i.bytes)}, already smaller than this quality makes it: the quality steps down until it is smaller.',
               (final i?, final e?, true) => 'About ${formatDataSize(e)} for this photo, now ${formatDataSize(i.bytes)}',
               (_, _, false) => '${own!.label} stays lossless: it is compressed harder, not changed.',
               _ => null,
@@ -330,15 +344,14 @@ final class CompressPhotoSpec extends QuickToolSpec<CompressSettings> {
             name: compressOutputName(context.photos[i].name),
             chain: (info) =>
                 compressChain(info, compressFormatOf(info, settings.format, context.features), quality: settings.quality, details: output.details),
-            refine: settings.target == CompressTarget.size
-                ? (info, measure) => compressToFit(
-                      info,
-                      compressFormatOf(info, settings.format, context.features),
-                      maxBytes: settings.maxBytes,
-                      details: output.details,
-                      measure: measure,
-                    )
-                : null,
+            refine: (info, measure) => compressToFit(
+              info,
+              compressFormatOf(info, settings.format, context.features),
+              maxBytes: settings.target == CompressTarget.size ? settings.maxBytes : null,
+              top: settings.target == CompressTarget.size ? compressMaxQuality : settings.quality,
+              details: output.details,
+              measure: measure,
+            ),
           ),
       ];
 }

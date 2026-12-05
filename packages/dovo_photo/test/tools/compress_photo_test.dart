@@ -86,6 +86,24 @@ void main() {
       expect(small.output!.quality, compressMaxQuality);
     });
 
+    test('a lossy file never comes out larger than its original', () async {
+      // 12 MP at 0.1 bytes a pixel at quality 100: 1.2 MB at 100; the original is 600 KB.
+      const small = ImageFileInfo(format: 'jpeg', width: 4000, height: 3000, bytes: 600000);
+      final measure = _model(small, perPixel: 0.1);
+      final fits = await compressToFit(small, QuickOutputFormat.jpeg, maxBytes: 2000000, details: QuickDetails.all, measure: measure);
+      expect(await measure(fits), lessThan(600000), reason: 'under the size asked for, and under the original');
+      expect(fits.ops.whereType<ImageResize>(), isEmpty, reason: 'only the quality steps down');
+      final log = <(int, double)>[];
+      final chosen = await compressToFit(small, QuickOutputFormat.jpeg, top: 40, details: QuickDetails.all, measure: _model(small, perPixel: 0.1, log: log));
+      expect((chosen.output!.quality, log.length), (40, 1), reason: 'the quality chosen is already smaller: one try');
+      final stepped = await compressToFit(small, QuickOutputFormat.jpeg, top: 90, details: QuickDetails.all, measure: measure);
+      expect(stepped.output!.quality, lessThan(50));
+      expect(await measure(stepped), lessThan(600000));
+      const unknown = ImageFileInfo(format: 'jpeg', width: 4000, height: 3000);
+      expect((await compressToFit(unknown, QuickOutputFormat.jpeg, top: 90, details: QuickDetails.all, measure: measure)).output!.quality, 90,
+          reason: 'no size to beat: the quality chosen');
+    });
+
     testWidgets('starts at quality 75 keeping the format; the estimate shows under the slider', (tester) async {
       final h = QuickToolHarness();
       await h.pump(tester, compressPhotoTool, [h.photo('IMG_1.HEIC', format: 'heif', bytes: 3000000)]);
@@ -100,6 +118,16 @@ void main() {
       expect(h.librarySaves.single.$1.name, 'IMG_1 compressed.heic');
       expect(find.text('Saved 1 photo'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a photo already smaller than the quality makes it says so and steps down', (tester) async {
+      final h = QuickToolHarness();
+      // The fake engine's files are 4 bytes: this 3-byte photo beats every quality.
+      await h.pump(tester, compressPhotoTool, [h.photo('tiny.jpg', bytes: 3)]);
+      expect(tester.widget<QuickSliderRow>(find.byKey(CompressPhotoKeys.quality)).caption, startsWith('Now '));
+      await h.run(tester);
+      expect(_out(h).quality, compressMinQuality, reason: 'the smallest it can be');
+      expect(find.text('Saved 1 photo'), findsOneWidget);
     });
 
     testWidgets('the quality and the format change the chain; HEIC only where the system writes it', (tester) async {
