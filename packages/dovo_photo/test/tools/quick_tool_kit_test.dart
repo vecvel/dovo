@@ -308,6 +308,20 @@ void main() {
     expect(h.previewed.last.ops.whereType<ImageCrop>().single.x, 1, reason: 'the tapped setting is in the newest preview');
   });
 
+  testWidgets("a tool's preferred place to save is chosen first where the device offers it", (tester) async {
+    final h = QuickToolHarness();
+    await h.pump(tester, _overlayTool, [h.photo('a.jpg')]);
+    await h.run(tester);
+    expect(h.fileOut.saves.single.$2, SaveOutTarget.photos);
+    expect(h.librarySaves, isEmpty);
+    await h.tap(tester, find.byKey(QuickResultKeys.done));
+
+    final noPhotos = QuickToolHarness(targets: const {SaveOutTarget.files});
+    await noPhotos.pump(tester, _overlayTool, [noPhotos.photo('a.jpg')]);
+    await noPhotos.run(tester);
+    expect(noPhotos.librarySaves, hasLength(1), reason: 'Dovo, the first place, where Photos is not offered');
+  });
+
   test('the fake engine is the one the harness wraps', () {
     expect(QuickToolHarness(engine: FakeImageEngine(features: ImageFeatures.none)).engine.features.writeHeic, isFalse);
   });
@@ -348,5 +362,9 @@ final class _OverlaySpec extends QuickToolSpec<int> {
       QuickPreviewRequest(inputs: [context.photo], chain: ImageChain.input(ops: [ImageCrop(settings, 0, 100, 100)]));
 
   @override
-  List<QuickToolJob> jobs(QuickToolContext context, int settings, QuickOutputSettings output) => const [];
+  QuickSaveTarget? get preferredTarget => QuickSaveTarget.photos;
+
+  @override
+  List<QuickToolJob> jobs(QuickToolContext context, int settings, QuickOutputSettings output) =>
+      [QuickToolJob.single(0, name: 'a.jpg', chain: (info) => ImageChain.input().savedAs(const ImageOutput(ImageFileFormat.jpeg)))];
 }

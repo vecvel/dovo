@@ -225,7 +225,7 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
   Future<void> _start() async {
     final engine = _engine;
     final scheduler = _scheduler;
-    final target = _target ?? _targets.firstOrNull;
+    final target = _targetIn(_targets);
     if (engine == null || scheduler == null || target == null || _phase != _Phase.editing) return;
     final port = ref.read(quickToolsPortProvider);
     final photos = List.of(_photos);
@@ -280,6 +280,13 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
 
   List<QuickSaveTarget> get _targets => quickSaveTargets(ref.read(quickToolsPortProvider));
 
+  /// The place picked, else the tool's preferred one, else the first of [targets].
+  QuickSaveTarget? _targetIn(List<QuickSaveTarget> targets) {
+    if (_target case final t? when targets.contains(t)) return t;
+    if (widget.spec.preferredTarget case final t? when targets.contains(t)) return t;
+    return targets.firstOrNull;
+  }
+
   List<QuickOutputFormat> _formats(QuickOutputPanel panel) {
     final allowed = panel.allowed;
     return [
@@ -327,7 +334,7 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
     final spec = widget.spec;
     final panel = spec.outputPanelFor(_settings);
     final targets = quickSaveTargets(port);
-    final target = _target != null && targets.contains(_target) ? _target! : targets.firstOrNull;
+    final target = _targetIn(targets);
     final ctx = _context;
     final options = spec.options(context, ctx, _settings, _setSettings);
     final media = MediaQuery.of(context);

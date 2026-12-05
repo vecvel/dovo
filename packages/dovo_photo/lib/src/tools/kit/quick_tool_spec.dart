@@ -11,6 +11,7 @@ import 'quick_tool_input.dart';
 import 'quick_tool_output.dart';
 import 'quick_tool_preview.dart';
 import 'quick_tool_run.dart';
+import 'quick_tool_save.dart';
 
 /// What a tool knows while its screen is open.
 @immutable
@@ -91,6 +92,10 @@ abstract class QuickToolSpec<S> {
   /// photo moved and zoomed in a frame); null: none. The picture shows centred in the card, inside
   /// [QuickPreviewView.inset].
   Widget? previewOverlay(BuildContext context, QuickToolContext tool, S settings, ValueChanged<S> update) => null;
+
+  /// Where the screen saves until the person picks a place, when the device offers it (null: the
+  /// first place offered, Dovo).
+  QuickSaveTarget? get preferredTarget => null;
 
   /// The preview of the photo on screen; null shows no preview.
   QuickPreviewRequest? preview(QuickToolContext context, S settings, QuickOutputSettings output);
