@@ -304,7 +304,7 @@ final class MakeGifSpec extends QuickToolSpec<MakeGifSettings> {
       QuickToolJob.built(
         inputs: [for (final f in frames) context.photos.indexOf(f)],
         name: _outputName(frames.first.name),
-        build: (c) => _animation(c, frames, settings, preview: false),
+        builder: (c) => _animation(c, frames, settings, preview: false),
       ),
     ];
   }

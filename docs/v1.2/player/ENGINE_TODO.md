@@ -674,15 +674,15 @@ Steps, in order (each verified before the next starts):
       Photo info is already in Media info. Every tool takes one photo or many.
   - [x] **Shared parts** (2026-12-05, branch `claude/photo-tools`): flag `DOVO_PHOTO_TOOLS`
         (`PhotoFlags.tools`, in `scripts/release_defines.txt`); the catalog and the Edit hub's Photo
-        section (tools in catalog order, a small label per group once two groups have tools, PDF
-        to photos under Document); the tool kit in `packages/dovo_photo/lib/src/tools/kit/`
+        section (tools in catalog order as one list, no group labels (owner 2026-12-05), PDF to
+        photos under Document); the tool kit in `packages/dovo_photo/lib/src/tools/kit/`
         (screen, live preview, runner, output panel, save targets, result sheet); "Photo tools"
         in the photo viewer's ⋯ menu and the library's selection bar; the reference tool
         **Convert photo** (`tools/convert/convert_photo.dart`); the test harness
         `packages/dovo_photo/test/tools/quick_tool_harness.dart`.
   - **Adding a tool** (one lane per tool; touch only your own lines):
     1. Write `packages/dovo_photo/lib/src/tools/<tool>/<tool>.dart` like Convert: a `const`
-       `QuickToolDefinition` (its `QuickToolId` already gives the place and group; title, one
+       `QuickToolDefinition` (its `QuickToolId` already gives the place; title, one
        line, icon from the `// Photo tools.` group of `DovoIcons`, search keywords, `inputs`
        (`single`, `many`, `pair`, `several`), `accepts`, `needs` for an engine feature such as
        `subject`, `platforms`) whose `builder` returns `QuickToolScreen` with your

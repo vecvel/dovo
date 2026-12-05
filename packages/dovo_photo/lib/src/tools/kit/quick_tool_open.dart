@@ -1,6 +1,6 @@
 // Opening a photo tool on photos already chosen: from the viewer's ⋯ menu (the photo on screen) or
 // the library's selection bar (the selected photos). [showQuickToolChooser] lists the tools that
-// take that many photos, grouped as in the hub; [openQuickTool] pushes a tool's screen.
+// take that many photos, in hub order; [openQuickTool] pushes a tool's screen.
 
 import 'dart:async';
 

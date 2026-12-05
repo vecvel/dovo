@@ -319,7 +319,7 @@ final class RemoveBackgroundSpec extends QuickToolSpec<RemoveBackgroundSettings>
         QuickToolJob.built(
           inputs: [context.current],
           name: _outputName(photo.name, signature: true),
-          build: (c) => _signature(c, photo, settings),
+          builder: (c) => _signature(c, photo, settings),
         ),
       ];
     }
@@ -329,7 +329,7 @@ final class RemoveBackgroundSpec extends QuickToolSpec<RemoveBackgroundSettings>
           QuickToolJob.built(
             inputs: [i],
             name: _outputName(context.photos[i].name),
-            build: (c) => _refinedSubject(c, context.photos[i], settings, output),
+            builder: (c) => _refinedSubject(c, context.photos[i], settings, output),
           )
         else
           QuickToolJob.single(

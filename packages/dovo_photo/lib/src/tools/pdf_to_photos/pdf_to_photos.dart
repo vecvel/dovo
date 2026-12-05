@@ -337,7 +337,7 @@ final class PdfToPhotosSpec extends QuickToolSpec<PdfToPhotosSettings> {
         jobs.add(QuickToolJob.built(
           inputs: [i],
           name: pdfToPhotosOutputName(pdf.name, page, digits),
-          build: (c) async {
+          builder: (c) async {
             final doc = await pages.open(pdf.path);
             final (int, int) size;
             try {

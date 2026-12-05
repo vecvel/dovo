@@ -3,7 +3,7 @@
 // how many photos it takes and the screen it opens. In code they are "quick tools", apart from the
 // photo editor's tray tools (`PhotoToolId`).
 //
-// [QuickToolId] fixes every tool's place and group in the hub (the owner's list, ENGINE_TODO §3D);
+// [QuickToolId] fixes every tool's place in the hub (the owner's list, ENGINE_TODO §3D);
 // a tool shows once its definition is in the catalog (quick_tool_catalog.dart) and it runs here.
 
 import 'package:dovo_render/image.dart' show ImageFeatures;
@@ -11,26 +11,6 @@ import 'package:flutter/widgets.dart';
 
 import 'quick_tool_input.dart';
 import 'quick_tool_port.dart';
-
-/// The groups of the hub's Photo section, in order.
-enum QuickToolGroup {
-  /// Format, size and pages.
-  convert('Convert and size'),
-
-  /// Frames, layouts and wallpapers.
-  layout('Frames and layouts'),
-
-  /// Backgrounds, colours and comparing.
-  cutOut('Cut out and compare'),
-
-  /// GIFs.
-  animation('Animation');
-
-  const QuickToolGroup(this.title);
-
-  /// The group's heading.
-  final String title;
-}
 
 /// Where the hub lists a tool.
 enum QuickToolSection {
@@ -41,66 +21,63 @@ enum QuickToolSection {
   document,
 }
 
-/// Every photo tool, in hub order. Built or not; the catalog says which are.
+/// Every photo tool, in hub order (one list, no group labels). Built or not; the catalog says which are.
 enum QuickToolId {
   /// The photo editor (S8, Still Photo Mode): the app shell opens it.
-  editPhoto(null),
+  editPhoto,
 
   /// Convert photo: another format, keeping or removing details.
-  convert(QuickToolGroup.convert),
+  convert,
 
   /// Compress: smaller files.
-  compress(QuickToolGroup.convert),
+  compress,
 
   /// Resize: new pixel sizes.
-  resize(QuickToolGroup.convert),
+  resize,
 
   /// Rotate photo (the viewer's Save rotated copy): the app shell runs it.
-  rotate(QuickToolGroup.convert),
+  rotate,
 
   /// Photos to PDF (the PDF tools' merge): the app shell runs it.
-  photosToPdf(QuickToolGroup.convert),
+  photosToPdf,
 
   /// Border and frame.
-  border(QuickToolGroup.layout),
+  border,
 
   /// Device frame: phone, laptop, browser, window.
-  deviceFrame(QuickToolGroup.layout),
+  deviceFrame,
 
   /// Combine photos into one.
-  combine(QuickToolGroup.layout),
+  combine,
 
   /// Contact sheet.
-  contactSheet(QuickToolGroup.layout),
+  contactSheet,
 
   /// Split into tiles.
-  splitTiles(QuickToolGroup.layout),
+  splitTiles,
 
   /// Wallpaper maker.
-  wallpaper(QuickToolGroup.layout),
+  wallpaper,
 
   /// Remove background (solid, white, green screen, signature).
-  removeBackground(QuickToolGroup.cutOut),
+  removeBackground,
 
   /// Compare two photos.
-  compare(QuickToolGroup.cutOut),
+  compare,
 
   /// Colours in photo.
-  colours(QuickToolGroup.cutOut),
+  colours,
 
   /// Make GIF.
-  makeGif(QuickToolGroup.animation),
+  makeGif,
 
   /// GIF to photos.
-  gifToPhotos(QuickToolGroup.animation),
+  gifToPhotos,
 
   /// PDF to photos (listed under Documents).
-  pdfToPhotos(null, QuickToolSection.document);
+  pdfToPhotos(QuickToolSection.document);
 
-  const QuickToolId(this.group, [this.section = QuickToolSection.photo]);
-
-  /// Its group in the Photo section (null: before the groups, or another section).
-  final QuickToolGroup? group;
+  const QuickToolId([this.section = QuickToolSection.photo]);
 
   /// Where the hub lists it.
   final QuickToolSection section;
@@ -160,7 +137,7 @@ final class QuickToolDefinition {
     this.builder,
   });
 
-  /// Its id: place and group in the hub.
+  /// Its id: place in the hub.
   final QuickToolId id;
 
   /// The row's title ("Convert photo").
