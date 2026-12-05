@@ -10,7 +10,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../image_engine.dart';
 import '../../photo_flags.dart';
 import '../border/border_frame.dart';
+import '../colours/colours_in_photo.dart';
+import '../combine/combine_photos.dart';
+import '../compare/compare_photos.dart';
 import '../compress/compress_photo.dart';
+import '../contact_sheet/contact_sheet.dart';
 import '../convert/convert_photo.dart';
 import '../device_frame/device_frame.dart';
 import '../gif_to_photos/gif_to_photos.dart';
@@ -18,6 +22,7 @@ import '../make_gif/make_gif.dart';
 import '../pdf_to_photos/pdf_to_photos.dart';
 import '../remove_background/remove_background.dart';
 import '../resize/resize_photo.dart';
+import '../split/split_tiles.dart';
 import '../wallpaper/wallpaper.dart';
 import 'quick_tool.dart';
 import 'quick_tool_port.dart';
@@ -40,19 +45,19 @@ QuickToolDefinition? quickToolOf(QuickToolId id) => switch (id) {
 
       QuickToolId.deviceFrame => deviceFrameTool,
 
-      QuickToolId.combine => null,
+      QuickToolId.combine => combinePhotosTool,
 
-      QuickToolId.contactSheet => null,
+      QuickToolId.contactSheet => contactSheetTool,
 
-      QuickToolId.splitTiles => null,
+      QuickToolId.splitTiles => splitTilesTool,
 
       QuickToolId.wallpaper => wallpaperTool,
 
       QuickToolId.removeBackground => removeBackgroundTool,
 
-      QuickToolId.compare => null,
+      QuickToolId.compare => comparePhotosTool,
 
-      QuickToolId.colours => null,
+      QuickToolId.colours => coloursInPhotoTool,
 
       QuickToolId.makeGif => makeGifTool,
 

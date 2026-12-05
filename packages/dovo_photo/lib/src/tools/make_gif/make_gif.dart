@@ -1,5 +1,6 @@
 // Make GIF: several photos made into one animated GIF, or an
-// animated PNG. The frames' order is dragged in a strip; each shows for the same delay or its own;
+// animated PNG. The frames go in the photos' order (dragged in the photo strip); each shows for the
+// same delay or its own (the photo on screen's);
 // the animation loops forever, once or a few times, and may play back and forth (boomerang). Its
 // size is the longest side; photos of another shape are fitted on black or fill the frame. For a
 // GIF the colours trade quality for size (256 dithered down to 48 with a pattern).
@@ -16,12 +17,10 @@ import 'dart:typed_data';
 import 'package:dovo_render/image.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../kit/quick_tool.dart';
 import '../kit/quick_tool_input.dart';
 import '../kit/quick_tool_output.dart';
-import '../kit/quick_tool_port.dart';
 import '../kit/quick_tool_preview.dart';
 import '../kit/quick_tool_run.dart';
 import '../kit/quick_tool_screen.dart';
@@ -127,7 +126,6 @@ const int gifPreviewSide = 480;
 final class MakeGifSettings {
   /// The settings; [delay] in milliseconds.
   const MakeGifSettings({
-    this.order = const [],
     this.delay = 500,
     this.perFrame = false,
     this.delays = const {},
@@ -138,9 +136,6 @@ final class MakeGifSettings {
     this.colours = GifColours.best,
     this.boomerang = false,
   });
-
-  /// The frames' order as dragged (empty: as picked); photos added later come after.
-  final List<QuickToolInput> order;
 
   /// Every frame's delay, or the delay of frames without their own (milliseconds).
   final int delay;
@@ -169,20 +164,11 @@ final class MakeGifSettings {
   /// Whether it plays forwards then backwards.
   final bool boomerang;
 
-  /// [photos] in the dragged order.
-  List<QuickToolInput> ordered(List<QuickToolInput> photos) {
-    final present = photos.toSet();
-    final first = [for (final p in order) if (present.contains(p)) p];
-    final placed = first.toSet();
-    return [...first, for (final p in photos) if (!placed.contains(p)) p];
-  }
-
   /// The delay of [photo] (milliseconds).
   int delayOf(QuickToolInput photo) => perFrame ? delays[photo] ?? delay : delay;
 
   /// A copy with the fields given.
   MakeGifSettings copyWith({
-    List<QuickToolInput>? order,
     int? delay,
     bool? perFrame,
     Map<QuickToolInput, int>? delays,
@@ -194,7 +180,6 @@ final class MakeGifSettings {
     bool? boomerang,
   }) =>
       MakeGifSettings(
-        order: order ?? this.order,
         delay: delay ?? this.delay,
         perFrame: perFrame ?? this.perFrame,
         delays: delays ?? this.delays,
@@ -219,7 +204,6 @@ final class MakeGifSettings {
   @override
   bool operator ==(Object other) =>
       other is MakeGifSettings &&
-      _sameList(other.order, order) &&
       other.delay == delay &&
       other.perFrame == perFrame &&
       _sameMap(other.delays, delays) &&
@@ -231,25 +215,13 @@ final class MakeGifSettings {
       other.boomerang == boomerang;
 
   @override
-  int get hashCode => Object.hash(Object.hashAll(order), delay, perFrame, delays.length, loop, size, fit, format, colours, boomerang);
-}
-
-bool _sameList<T>(List<T> a, List<T> b) {
-  if (a.length != b.length) return false;
-  for (var i = 0; i < a.length; i++) {
-    if (a[i] != b[i]) return false;
-  }
-  return true;
+  int get hashCode => Object.hash(delay, perFrame, delays.length, loop, size, fit, format, colours, boomerang);
 }
 
 bool _sameMap<K, V>(Map<K, V> a, Map<K, V> b) => a.length == b.length && a.entries.every((e) => b[e.key] == e.value);
 
 /// Keys of Make GIF's parts (tests).
 abstract final class MakeGifKeys {
-  /// The frame strip and a frame of it.
-  static const frames = ValueKey('make-gif-frames');
-  static ValueKey<String> frame(int index) => ValueKey('make-gif-frame-$index');
-
   /// Same delay for all, or per frame.
   static const sameDelay = ValueKey('make-gif-same-delay');
   static const perFrame = ValueKey('make-gif-per-frame');
@@ -280,6 +252,10 @@ final class MakeGifSpec extends QuickToolSpec<MakeGifSettings> {
   @override
   QuickOutputPanel? get outputPanel => null;
 
+  // The frames play in the photos' order, dragged in the strip.
+  @override
+  bool get reorderable => true;
+
   @override
   String actionLabel(int photos) => 'Make GIF';
 
@@ -288,21 +264,21 @@ final class MakeGifSpec extends QuickToolSpec<MakeGifSettings> {
 
   @override
   Widget? options(BuildContext context, QuickToolContext tool, MakeGifSettings settings, ValueChanged<MakeGifSettings> update) =>
-      _MakeGifOptions(photos: tool.photos, settings: settings, update: update);
+      _MakeGifOptions(photos: tool.photos, current: tool.current, settings: settings, update: update);
 
   @override
   QuickPreviewRequest? preview(QuickToolContext context, MakeGifSettings settings, QuickOutputSettings output) {
     if (context.info == null) return null;
-    final frames = settings.ordered(context.photos);
+    final frames = context.photos;
     return QuickPreviewRequest.built((c) => _animation(c, frames, settings, preview: true), saveAs: settings.output);
   }
 
   @override
   List<QuickToolJob> jobs(QuickToolContext context, MakeGifSettings settings, QuickOutputSettings output) {
-    final frames = settings.ordered(context.photos);
+    final frames = context.photos;
     return [
       QuickToolJob.built(
-        inputs: [for (final f in frames) context.photos.indexOf(f)],
+        inputs: [for (var i = 0; i < frames.length; i++) i],
         name: _outputName(frames.first.name),
         builder: (c) => _animation(c, frames, settings, preview: false),
       ),
@@ -397,59 +373,28 @@ Future<QuickBuiltChain> _animation(QuickChainContext c, List<QuickToolInput> pho
 
 String _seconds(int ms) => ms % 1000 == 0 ? '${ms ~/ 1000} s' : '${(ms / 1000).toStringAsFixed(ms % 100 == 0 ? 1 : 2)} s';
 
-/// Make GIF's options: the frame strip, the delay, then loop, size, fit, format, colours and
-/// boomerang.
-class _MakeGifOptions extends ConsumerStatefulWidget {
-  const _MakeGifOptions({required this.photos, required this.settings, required this.update});
+/// Make GIF's options: the delay (the photo on screen's, per frame), then loop, size, fit, format,
+/// colours and boomerang. The frames' order is the photo strip's.
+class _MakeGifOptions extends StatelessWidget {
+  const _MakeGifOptions({required this.photos, required this.current, required this.settings, required this.update});
 
   final List<QuickToolInput> photos;
+  final int current;
   final MakeGifSettings settings;
   final ValueChanged<MakeGifSettings> update;
 
   @override
-  ConsumerState<_MakeGifOptions> createState() => _MakeGifOptionsState();
-}
-
-class _MakeGifOptionsState extends ConsumerState<_MakeGifOptions> {
-  /// The frame whose own delay the slider sets.
-  int _selected = 0;
-
-  @override
   Widget build(BuildContext context) {
-    final s = widget.settings;
-    final update = widget.update;
-    final frames = s.ordered(widget.photos);
-    final selected = _selected.clamp(0, frames.length - 1);
-    final thumbnail = ref.watch(quickToolsPortProvider).thumbnail;
-    final delay = s.perFrame ? s.delayOf(frames[selected]) : s.delay;
+    final s = settings;
+    final selected = current.clamp(0, photos.length - 1);
+    final delay = s.perFrame ? s.delayOf(photos[selected]) : s.delay;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text('Frames', style: DovoFlowText.section),
-        const SizedBox(height: DovoSpacing.xs),
-        _FrameStrip(
-          frames: frames,
-          selected: s.perFrame ? selected : null,
-          thumbnail: thumbnail,
-          onSelect: (i) => setState(() => _selected = i),
-          onReorder: (from, to) {
-            final next = [...frames];
-            final moved = next.removeAt(from);
-            next.insert(to, moved);
-            setState(() => _selected = next.indexOf(frames[selected]));
-            update(s.copyWith(order: next));
-          },
-        ),
-        Padding(
-          padding: const EdgeInsets.only(top: DovoSpacing.xxs, bottom: DovoSpacing.md),
-          child: Text(
-            s.perFrame ? 'Hold and drag to change the order. Tap a frame to set its own delay.' : 'Hold and drag to change the order.',
-            style: DovoFlowText.caption,
-          ),
-        ),
         DovoExportOptionRow(
           label: 'Delay',
+          caption: s.perFrame ? 'Tap a photo above to set its own delay; hold and drag one to change the order.' : 'Hold and drag a photo above to change the order.',
           child: DovoExportChoices(
             choices: [
               DovoExportChoice(key: MakeGifKeys.sameDelay, label: 'Same for all', selected: !s.perFrame, onTap: () => update(s.copyWith(perFrame: false))),
@@ -467,7 +412,7 @@ class _MakeGifOptionsState extends ConsumerState<_MakeGifOptions> {
           valueText: _seconds(delay),
           onChanged: (v) {
             final ms = (v / 50).round() * 50;
-            update(s.perFrame ? s.copyWith(delays: {...s.delays, frames[selected]: ms}) : s.copyWith(delay: ms));
+            update(s.perFrame ? s.copyWith(delays: {...s.delays, photos[selected]: ms}) : s.copyWith(delay: ms));
           },
         ),
         _chips('Plays', [
@@ -516,80 +461,3 @@ String _coloursCaption(GifColours c) => switch (c) {
       GifColours.balanced => '128 colours: smaller, nearly as smooth.',
       GifColours.smallest => '48 colours in a fine pattern: the smallest file.',
     };
-
-/// The frames in order: hold and drag to move one, tap to choose it (ringed while delays are per
-/// frame). Each shows its number.
-class _FrameStrip extends StatelessWidget {
-  const _FrameStrip({required this.frames, required this.selected, required this.thumbnail, required this.onSelect, required this.onReorder});
-
-  final List<QuickToolInput> frames;
-  final int? selected;
-  final QuickToolThumbnail? thumbnail;
-  final ValueChanged<int> onSelect;
-  final ReorderCallback onReorder;
-
-  static const double _size = 56;
-  static const double _ring = 2;
-  static const double _pad = 4;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-        key: MakeGifKeys.frames,
-        height: _size + _pad * 2,
-        child: ReorderableList(
-          scrollDirection: Axis.horizontal,
-          clipBehavior: Clip.none,
-          itemCount: frames.length,
-          onReorderItem: onReorder,
-          itemBuilder: (context, i) => ReorderableDelayedDragStartListener(
-            key: ValueKey(frames[i]),
-            index: i,
-            child: Padding(
-              padding: const EdgeInsets.only(right: DovoSpacing.sm - _pad),
-              child: DovoPressable(
-                key: MakeGifKeys.frame(i),
-                onTap: () => onSelect(i),
-                selected: selected == i,
-                semanticLabel: 'Frame ${i + 1} of ${frames.length}',
-                child: Container(
-                  padding: const EdgeInsets.all(_pad),
-                  // The ring sits outside the thumbnail's clip, so it is never cut.
-                  decoration: selected == i
-                      ? ShapeDecoration(
-                          shape: RoundedSuperellipseBorder(
-                            borderRadius: BorderRadius.circular(DovoRadius.thumb + _pad),
-                            side: const BorderSide(color: DovoColors.primaryLight, width: _ring),
-                          ),
-                        )
-                      : null,
-                  child: SizedBox.square(
-                    dimension: _size,
-                    child: DovoDepth.clip(
-                      borderRadius: DovoRadius.thumbAll,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          thumbnail?.call(frames[i], size: _size) ?? const DovoIconTile(DovoIcons.photo, size: _size),
-                          Positioned(
-                            left: 4,
-                            bottom: 3,
-                            child: Text(
-                              '${i + 1}',
-                              style: DovoFlowText.caption.copyWith(
-                                color: DovoColors.textPrimary,
-                                fontFeatures: const [FontFeature.tabularFigures()],
-                                shadows: const [Shadow(blurRadius: 3)],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-}

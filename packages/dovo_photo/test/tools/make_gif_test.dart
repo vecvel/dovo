@@ -1,7 +1,7 @@
 // Make GIF through the shared screen on the fake engine: each photo fitted to a
 // frame first, then joined in order with its delay; the options in the chain (format, loop, size,
-// fit, colours, boomerang, per-frame delays, a dragged order); the animated preview; the name; a
-// failing run; and the surface matrix with the owner's UI rules.
+// fit, colours, boomerang, per-frame delays, the photo strip's dragged order); the animated
+// preview; the name; a failing run; and the surface matrix with the owner's UI rules.
 
 import 'package:dovo_photo/tools.dart';
 import 'package:dovo_render/image.dart';
@@ -11,6 +11,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'quick_tool_harness.dart';
+import 'tool_test_steps.dart';
 
 ImageChain _saved(QuickToolHarness h) => h.fake.saved.lastWhere((s) => s.$2 != null).$1;
 
@@ -78,16 +79,18 @@ void main() {
       final photos = [h.photo('a.jpg'), h.photo('b.jpg'), h.photo('c.jpg')];
       await h.pump(tester, makeGifTool, photos);
       await h.tap(tester, find.byKey(MakeGifKeys.perFrame));
-      await h.tap(tester, find.byKey(MakeGifKeys.frame(1)));
+      // The photo on screen is the frame whose delay the slider sets.
+      await h.tap(tester, find.byKey(QuickToolKeys.photo(1)));
       expect(find.text('Frame 2'), findsOneWidget);
       await _slide(tester, h, MakeGifKeys.delay, 2000);
-      await h.run(tester);
-      expect([for (final f in _saved(h).frames) f.delay.inMilliseconds], [500, 2000, 500]);
 
-      const settings = MakeGifSettings();
-      final moved = settings.copyWith(order: [photos[2], photos[0]]);
-      expect(moved.ordered(photos), [photos[2], photos[0], photos[1]], reason: 'photos not dragged keep their place after');
-      expect(moved.ordered([photos[0], photos[1]]), [photos[0], photos[1]], reason: 'a removed photo leaves the order');
+      // Dragging b to the front in the photo strip plays it first, with its own delay.
+      await scrollToTop(tester, h);
+      await dragPhoto(tester, 1, 0);
+      await h.settle(tester);
+      await h.run(tester);
+      final saved = _saved(h);
+      expect([for (final f in saved.frames) f.delay.inMilliseconds], [2000, 500, 500]);
       expect(gifSequence(2, boomerang: true), [0, 1]);
     });
 

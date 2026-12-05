@@ -410,10 +410,12 @@ final class WallpaperSpec extends QuickToolSpec<WallpaperSettings> {
   }
 
   @override
-  Widget? previewOverlay(BuildContext context, QuickToolContext tool, WallpaperSettings settings, ValueChanged<WallpaperSettings> update) {
+  Widget? previewView(
+      BuildContext context, QuickToolContext tool, WallpaperSettings settings, ValueChanged<WallpaperSettings> update, QuickPreviewView card) {
     final info = tool.info;
     if (info == null) return null;
-    return _WallpaperStage(key: WallpaperKeys.stage, width: info.displayWidth, height: info.displayHeight, settings: settings, update: update);
+    return card.withOverlay(
+        _WallpaperStage(key: WallpaperKeys.stage, width: info.displayWidth, height: info.displayHeight, settings: settings, update: update));
   }
 
   @override

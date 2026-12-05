@@ -49,8 +49,9 @@ final editHubQuickToolsPortProvider = Provider<QuickToolsPort>((ref) {
     saveToLibrary: imports == null ? null : (items) => importQuickToolOutputs(imports, items),
     fileOut: ref.watch(fileOutPortProvider),
     openSaved: (context, entries) {
-      final ids = {for (final e in entries) e.id.value};
-      final photos = [for (final p in readDovoPhotos(store)) if (ids.contains(p.id.value)) p];
+      // In the order the tool made them (tile 1 first), not the library's newest-first order.
+      final byId = {for (final p in readDovoPhotos(store)) p.id.value: p};
+      final photos = [for (final e in entries) if (byId[e.id.value] case final p?) p];
       return openPhotoViewer(context, photos, 0);
     },
     thumbnail: _thumbnail,
