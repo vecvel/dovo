@@ -421,11 +421,12 @@ final class WallpaperSpec extends QuickToolSpec<WallpaperSettings> {
     final info = context.info;
     if (info == null) return null;
     final (w, h) = settings.size;
-    // Drawn at screen size: the preview never makes the full picture.
+    // Drawn at screen size from a screen-size copy: the preview never decodes or makes the full
+    // picture.
     final scale = math.min(1.0, math.sqrt(quickPreviewMaxPixels / (w * h)));
-    return QuickPreviewRequest(
+    return QuickPreviewRequest.onCopies(
       inputs: [context.photo],
-      chain: _wallpaperChain(info, settings, scale: scale),
+      build: (infos) => _wallpaperChain(infos.single, settings, scale: scale),
       saveAs: output.imageOutput(info, still: true),
       size: settings.size,
     );

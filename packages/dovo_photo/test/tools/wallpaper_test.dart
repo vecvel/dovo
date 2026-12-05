@@ -98,14 +98,17 @@ void main() {
       // The preview's picture, encoded in the chosen format to show its look.
       ImageCrop cut() => h.fake.saved.lastWhere((s) => s.$2 == null).$1.ops.whereType<ImageLayer>().last.ops.whereType<ImageCrop>().first;
       int cutX() => cut().x;
+      expect(h.fake.calls, contains('openBytes'), reason: 'the preview is drawn on a screen-size copy');
       final centred = cutX();
+      // Centred, the cut leaves as much of the copy on each side.
+      final copyWidth = 2 * centred + cut().width;
+      expect(copyWidth, lessThan(4000), reason: 'never the full-size photo');
       await tester.drag(find.byKey(WallpaperKeys.stage), const Offset(60, 0));
       await h.settle(tester);
       expect(cutX(), lessThan(centred), reason: 'moved right: more of its left shows');
       await tester.drag(find.byKey(WallpaperKeys.stage), const Offset(-2000, 0));
       await h.settle(tester);
-      expect(cutX() + cut().width, 4000,
-          reason: 'never past its right edge');
+      expect(cutX() + cut().width, closeTo(copyWidth, 1), reason: 'never past its right edge');
 
       await tester.tap(find.byKey(WallpaperKeys.stage));
       await tester.pump(const Duration(milliseconds: 60));
