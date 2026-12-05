@@ -21,6 +21,7 @@ export 'src/editor/dovo_tool_tray.dart';
 export 'src/components/dovo_button.dart';
 export 'src/components/dovo_button_bar.dart';
 export 'src/components/dovo_chips.dart';
+export 'src/components/dovo_edge_fade.dart' show DovoScrollEdgeFade;
 export 'src/components/dovo_keyboard_skirt.dart';
 export 'src/components/dovo_leading_space_trim.dart';
 export 'src/components/dovo_tabs.dart';

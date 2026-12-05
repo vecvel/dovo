@@ -74,6 +74,9 @@ void main() {
     await tapKey(tester, EmotionChipKeys.chip);
     await tester.pumpAndSettle();
     _check(tester);
+    // The labels scroll sideways in one row: the last one comes fully on screen when scrolled to.
+    await tester.ensureVisible(find.byKey(EmotionChipKeys.label(EmotionLabel.excitement)));
+    await tester.pumpAndSettle();
     _insideWidth(tester, find.byKey(EmotionChipKeys.label(EmotionLabel.excitement)), surface);
   });
 

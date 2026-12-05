@@ -1,5 +1,7 @@
 // Toasts never cover a bottom bar on screen (owner 2026-11-23): above the tab bar while it shows,
-// back at the bottom once a pushed page covers it.
+// back at the bottom once a pushed page covers it; above a sheet's pinned buttons too.
+import 'dart:async';
+
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -36,6 +38,33 @@ void main() {
     DovoToast.show(tester.element(find.byType(Scaffold).last), 'Copied');
     await tester.pump(const Duration(milliseconds: 400));
     expect(tester.getRect(find.text('Copied')).bottom, greaterThan(bar.top), reason: 'back at the bottom');
+    DovoToast.dismiss();
+    await tester.pumpAndSettle();
+  });
+  testWidgets('a toast sits above a sheet\'s pinned buttons, and a hidden bar counts 0', (tester) async {
+    tester.view.physicalSize = const Size(402, 874);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      theme: DovoTheme.darkTheme,
+      home: const Scaffold(
+        body: SizedBox.expand(),
+        bottomNavigationBar: DovoBottomChrome(shown: false, child: SizedBox(height: 60)),
+      ),
+    ));
+    expect(DovoBottomChrome.visibleHeight(), 0, reason: 'a hidden bar');
+    unawaited(showDovoSheet<void>(
+      tester.element(find.byType(Scaffold)),
+      builder: (context) => DovoSheetBody(
+        child: const SizedBox(height: 300),
+        actions: [DovoButton.primary(key: const ValueKey('save'), label: 'Save palette', expand: true, onPressed: () {})],
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final button = tester.getRect(find.byKey(const ValueKey('save')));
+    DovoToast.show(tester.element(find.byKey(const ValueKey('save'))), 'Copied #ACB3B6');
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.getRect(find.text('Copied #ACB3B6')).bottom, lessThanOrEqualTo(button.top), reason: 'above the button, never over it');
     DovoToast.dismiss();
     await tester.pumpAndSettle();
   });

@@ -180,10 +180,15 @@ impl Path {
         self
     }
 
-    /// Closes the current contour (contours are always filled closed; this starts a new one).
+    /// Closes the current contour with a line back to its first point, so a stroke draws that
+    /// side too, and starts the next contour there (a fill closes every contour anyway).
     pub fn close(&mut self) -> &mut Path {
-        let p = self.current();
-        self.contours.push(vec![p]);
+        let contour = self.last();
+        let Some(&first) = contour.first().filter(|_| contour.len() > 1) else { return self };
+        if contour.last() != Some(&first) {
+            contour.push(first);
+        }
+        self.contours.push(vec![first]);
         self
     }
 
@@ -256,7 +261,8 @@ impl Path {
         if hw == 0.0 {
             return out;
         }
-        for c in &self.contours {
+        // A lone point (a contour only moved to) draws nothing.
+        for c in self.contours.iter().filter(|c| c.len() > 1) {
             for (i, p) in c.iter().enumerate() {
                 // A disc at every point gives the joins and caps.
                 let mut disc = Path::ellipse(p[0], p[1], hw, hw);
@@ -527,6 +533,15 @@ mod tests {
         assert!((total(&s) - area).abs() < 0.5, "{} against {area}", total(&s));
         assert_eq!(s.at(20, 5), 255);
         assert_eq!(s.at(20, 9), 0);
+        // A closed square strokes all four sides, the one closing it included.
+        let mut sq = Path::rect(10.0, 10.0, 20.0, 20.0).stroke(2.0).fill(FillRule::NonZero, 64, 64, &Limits::DEFAULT).unwrap();
+        for (x, y) in [(20, 10), (29, 20), (20, 29), (10, 20)] {
+            assert_eq!(sq.at(x, y), 255, "side through ({x}, {y})");
+        }
+        assert_eq!(sq.at(20, 20), 0);
+        sq = Path::rounded_rect(10.0, 10.0, 20.0, 20.0, 4.0).stroke(2.0).fill(FillRule::NonZero, 64, 64, &Limits::DEFAULT).unwrap();
+        // The top side closes this one (arcs sit a hair outside the curve, hence not quite 255).
+        assert!(sq.at(20, 10) > 240 && sq.at(10, 20) > 240, "{} {}", sq.at(20, 10), sq.at(10, 20));
         // A negative size (the fuzzer's -1e-317) is an empty border, not a panic.
         let n = Path::border(0.0, 0.0, -1e-317, 30.0, 8.0, 3.0).fill(FillRule::NonZero, 64, 64, &Limits::DEFAULT).unwrap();
         assert_eq!(total(&n), 0.0);

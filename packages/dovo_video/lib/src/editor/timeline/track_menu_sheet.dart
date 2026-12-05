@@ -315,10 +315,8 @@ class TrackMenuView extends StatelessWidget {
         ),
       if (model.showsRole) ...[
         const DovoSectionHeader(TrackStrings.roleSection),
-        Wrap(
+        DovoChipGroup(
           key: const ValueKey('track-roles'),
-          spacing: 8,
-          runSpacing: 8,
           children: [
             for (final role in AudioRole.values)
               DovoChoiceChip(
