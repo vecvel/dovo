@@ -104,11 +104,27 @@ enum QuickDetails {
 @immutable
 final class QuickOutputSettings {
   /// The settings; [quality] 1 (smallest) to 100 (best) applies to JPEG and HEIC.
-  const QuickOutputSettings({this.format = QuickOutputFormat.jpeg, this.quality = 90, this.details = QuickDetails.noLocation})
-      : assert(quality >= 1 && quality <= 100);
+  const QuickOutputSettings({
+    this.format = QuickOutputFormat.jpeg,
+    this.quality = 90,
+    this.details = QuickDetails.noLocation,
+    this.keepFormat = false,
+    this.writable = _everyFormat,
+  }) : assert(quality >= 1 && quality <= 100);
 
-  /// The file format.
+  /// Each photo saved in its own format, where the engine on a device with [features] writes it,
+  /// otherwise in [fallback] (a mixed batch keeps its JPEGs, PNGs and HEICs as they are).
+  QuickOutputSettings.ownFormat(ImageFeatures features, {QuickOutputFormat fallback = QuickOutputFormat.jpeg, QuickDetails details = QuickDetails.noLocation})
+      : this(format: fallback, details: details, keepFormat: true, writable: QuickOutputFormat.available(features).toSet());
+
+  /// The file format, or with [keepFormat] the one for photos whose own format isn't [writable].
   final QuickOutputFormat format;
+
+  /// Each photo keeps its own format ([formatFor]).
+  final bool keepFormat;
+
+  /// The formats a photo may keep (those the device writes).
+  final Set<QuickOutputFormat> writable;
 
   /// 1 to 100, for lossy formats.
   final int quality;
@@ -117,12 +133,25 @@ final class QuickOutputSettings {
   final QuickDetails details;
 
   /// A copy with the fields given.
-  QuickOutputSettings copyWith({QuickOutputFormat? format, int? quality, QuickDetails? details}) =>
-      QuickOutputSettings(format: format ?? this.format, quality: quality ?? this.quality, details: details ?? this.details);
+  QuickOutputSettings copyWith({QuickOutputFormat? format, int? quality, QuickDetails? details, bool? keepFormat}) => QuickOutputSettings(
+        format: format ?? this.format,
+        quality: quality ?? this.quality,
+        details: details ?? this.details,
+        keepFormat: keepFormat ?? this.keepFormat,
+        writable: writable,
+      );
+
+  /// The format a picture described by [info] is saved in: [format], or its own with [keepFormat].
+  QuickOutputFormat formatFor(ImageFileInfo info) {
+    final own = keepFormat ? QuickOutputFormat.ofSource(info.format) : null;
+    return own != null && writable.contains(own) ? own : format;
+  }
 
   /// The engine's output for a picture described by [info]: an animation stays one where the
   /// format holds it, unless [still].
-  ImageOutput imageOutput(ImageFileInfo info, {bool still = false}) => ImageOutput(
+  ImageOutput imageOutput(ImageFileInfo info, {bool still = false}) {
+    final format = formatFor(info);
+    return ImageOutput(
         format.engine,
         quality: quality,
         keep: details.engine,
@@ -130,11 +159,14 @@ final class QuickOutputSettings {
         // Full colour detail once the quality asks for it: small text and red edges stay crisp.
         subsampling: quality >= 95 ? ImageSubsampling.s444 : ImageSubsampling.s420,
       );
+  }
 
   /// The steps a picture described by [info] needs before it is saved in [format]: formats without
   /// a colour profile get sRGB, so their colours look as they did, and a JPEG (which has no
   /// transparency) gets white behind clear parts, which would otherwise turn black.
-  List<ImageOp> formatOps(ImageFileInfo info) => [
+  List<ImageOp> formatOps(ImageFileInfo info) {
+    final format = formatFor(info);
+    return [
         if (!format.keepsProfile && info.hasProfile && !_isSrgb(info.profile)) const ImageConvert(ImageColourSpace.srgb),
         if (!format.keepsAlpha)
           ImageShape(
@@ -143,6 +175,7 @@ final class QuickOutputSettings {
             paint: const ImagePaint(operator: ImageOperator.destinationOver),
           ),
       ];
+  }
 
   /// The usual chain of a tool that makes one picture from one photo: upright, [ops], what the
   /// format needs, saved with these settings.
@@ -153,11 +186,26 @@ final class QuickOutputSettings {
 
   @override
   bool operator ==(Object other) =>
-      other is QuickOutputSettings && other.format == format && other.quality == quality && other.details == details;
+      other is QuickOutputSettings &&
+      other.format == format &&
+      other.quality == quality &&
+      other.details == details &&
+      other.keepFormat == keepFormat &&
+      other.writable.length == writable.length &&
+      other.writable.containsAll(writable);
 
   @override
-  int get hashCode => Object.hash(format, quality, details);
+  int get hashCode => Object.hash(format, quality, details, keepFormat, writable.length);
 }
+
+const Set<QuickOutputFormat> _everyFormat = {
+  QuickOutputFormat.jpeg,
+  QuickOutputFormat.png,
+  QuickOutputFormat.heic,
+  QuickOutputFormat.gif,
+  QuickOutputFormat.tiff,
+  QuickOutputFormat.bmp,
+};
 
 /// A rectangle covering any picture (at most 65 535 pixels a side).
 const double _wholePicture = 65536;

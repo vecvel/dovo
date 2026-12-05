@@ -272,10 +272,12 @@ final class ResizePhotoSpec extends QuickToolSpec<ResizeSettings> {
     return ResizeSettings(height: _side(1920 * info.displayHeight / info.displayWidth));
   }
 
-  /// The photo's own format, where the engine writes it.
+  /// Each photo in its own format, where the engine writes it.
   @override
-  QuickOutputSettings initialOutput(QuickToolContext context) =>
-      QuickOutputSettings(format: QuickOutputFormat.ofSource(context.info?.format ?? '') ?? QuickOutputFormat.jpeg);
+  QuickOutputSettings initialOutput(QuickToolContext context) => QuickOutputSettings.ownFormat(context.features);
+
+  @override
+  QuickOutputPanel? get outputPanel => const QuickOutputPanel(keep: true);
 
   @override
   String actionLabel(int photos) => photos == 1 ? 'Resize photo' : 'Resize ${quickPhotoCount(photos)}';

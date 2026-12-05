@@ -1,1 +1,1 @@
-video player,media player,hd player,hdr,mkv,mp4,equalizer,hls,stream,vecvel,dovo
+player,mkv,pdf,gif,video editor,photo,compress,resize,convert,subtitles,captions,files,zip,frame

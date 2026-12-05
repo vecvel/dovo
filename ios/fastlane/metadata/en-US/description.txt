@@ -1,37 +1,43 @@
-Dovo is the modern, ultra-high performance HDR media player designed for iPhone and iPad. Engineered with a hardware-accelerated playback engine, Dovo effortlessly handles virtually any video format, container, subtitle, and audio codec with silky-smooth frame pacing and zero battery drain.
+Dovo is one app for the files on your iPhone and iPad: videos, music, photos and documents. It has a player, a video editor, photo tools and PDF tools built in, and everything runs on your device. There are no accounts, no ads and no tracking.
 
-Whether playing high-bitrate HEVC and AV1 movies from your local storage, streaming live HLS and DASH broadcasts, or opening media directly from the Files app, Dovo delivers an uncompromising cinematic experience.
+FILES AND MEDIA HOME
+• Keep photos, videos, documents and other files in Dovo folders, imported from Photos, Files or other apps. An import is a copy, so your originals stay as they are.
+• Tabs for videos, photos, documents and folders, with search, sorting, favourites and your recent files.
+• Open a file with Dovo, or share files to Dovo from any app.
+• Recently deleted keeps removed files for 30 days.
+• Open ZIP archives and extract them.
 
-KEY FEATURES:
+PLAYER
+• Plays MKV, MP4, MOV, WebM, AVI, TS and many more formats, including HDR video.
+• Subtitles and multiple audio tracks, with subtitle and audio delay.
+• Play links and streams (HTTP, HLS, DASH, RTSP, RTMP and more), and check a link before you play it.
+• Picture in Picture, AirPlay, playback speed, A-B repeat and a 10-band equalizer.
+• Swipe for brightness, volume and seeking; double tap to skip.
+• Pick up where you left off, and keep Video Playlists.
+• Share on Wi-Fi: play a video to people on the same network, in a browser or on another Dovo device, and watch together.
 
-UNIVERSAL HIGH-DEFINITION & HDR PLAYBACK
-• Native hardware-accelerated video decoding for HEVC/H.265, AV1, H.264/AVC, VP9, and ProRes.
-• Flawless support for MKV, MP4, MOV, WebM, AVI, TS, and FLV containers.
-• True HDR10, HLG, and Dolby Vision playback with accurate color reproduction.
+VIDEO EDITOR
+• Trim, split, crop, speed and speed curves, transitions, text and titles, filters, adjustments, keyframes, masks, green screen, overlays, voiceover and music.
+• Auto captions are made on your device after a one-time speech model download, with styled captions, word timing and karaoke. Import and export caption files.
+• Export in any shape, frame rate and resolution up to 4K, with presets for common sizes.
+• Your original videos and photos are never changed.
 
-STUDIO-GRADE AUDIO ENGINE
-• 10-band parametric equalizer with custom presets (Rock, Pop, Classical, Flat, and Custom).
-• Real-time Bass Boost and dynamic audio normalization for crystal-clear dialogue and punchy bass.
-• Multi-track audio selection with support for AAC, AC3, E-AC3, TrueHD, FLAC, and Opus.
+PHOTO TOOLS
+Convert, Compress, Resize, Rotate, Remove background, Border and frame, Device frame, Combine photos, Contact sheet, Split into tiles, Wallpaper maker, Compare two photos, Colours in photo, Make GIF, GIF to photos, Photos to PDF and PDF to photos.
+• Many tools work on several photos at once.
+• Each tool saves a new file and leaves the original as it is.
+• Save to Dovo, Photos or Files, or share the result.
 
-REAL-TIME STREAM DIAGNOSTICS
-• Integrated network speed test and ping latency analyzer.
-• Live playback telemetry: dropped frames, buffer health, current bitrate, and decoder status.
-• Fast link validation for direct HTTP, HTTPS, and HLS/DASH media streams.
+DOCUMENTS AND PDF
+• Read PDFs, text files and spreadsheets in Dovo, and preview Office files.
+• Organise pages, merge PDFs, annotate, sign and compress, all on your device.
+• Saved signatures stay on this device only.
 
-REAL-TIME COLOR GRADING & VIDEO FILTERS
-• Fine-tune brightness, contrast, saturation, and gamma during live playback.
-• A-B loop repeat for studying scenes, choreography, or language learning.
-• Flexible aspect ratio scaling: fit, stretch, crop, and 16:9 / 21:9 zoom.
+TOOLS
+• Media info: the details of any video, audio file, photo or document.
+• Speed test for download, upload and ping, and data usage estimates for streaming.
+• Speaker care: clean and test your speakers and microphone.
+• Storage: see what Dovo uses and clear what you don't need.
 
-INTUITIVE GESTURE CONTROLS
-• Swipe vertically on the left to adjust brightness; swipe on the right to control volume.
-• Horizontal swipes for precision seek with visual thumbnails and configurable seek steps.
-• Double-tap to pause or resume; one-tap screen lock prevents accidental touches.
-
-NATIVE FILES APP & PRIVACY FIRST
-• Full iOS Files app integration: Open with Dovo directly from Files, iCloud Drive, or USB drives.
-• Zero telemetry, zero tracking, and no external tracking scripts. All your data stays strictly on your device.
-• Background audio playback with full lock screen and Control Center media integration.
-
-Experience the future of mobile video playback. Download Dovo today.
+PRIVACY
+Dovo has no accounts, analytics, ads or tracking. Your files are processed on your device and are never uploaded. Dovo goes online only when you ask it to: to play a link, run a speed test, download a font for titles and captions, or download the speech model for Auto captions.
