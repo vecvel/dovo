@@ -194,26 +194,21 @@ Future<void> showKaraokeSheet(BuildContext context, {required ProjectId projectI
       context,
       title: KaraokeStrings.title,
       maxHeightFactor: 0.75,
-      builder: (sheetContext) => EditorScope(
-        projectId: projectId,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            KaraokeSection(projectId: projectId, track: track),
-            const SizedBox(height: DovoSpacing.md),
-            DovoButtonBar(
-              fill: false,
-              children: [
-                DovoButton.secondary(
-                  key: KaraokeSectionKeys.done,
-                  label: KaraokeStrings.close,
-                  onPressed: () => Navigator.of(sheetContext).maybePop(),
-                ),
-              ],
-            ),
-          ],
-        ),
+      // Close stays pinned under the section (DovoSheetBody).
+      builder: (sheetContext) => DovoSheetBody(
+        actions: [
+          DovoButtonBar(
+            fill: false,
+            children: [
+              DovoButton.secondary(
+                key: KaraokeSectionKeys.done,
+                label: KaraokeStrings.close,
+                onPressed: () => Navigator.of(sheetContext).maybePop(),
+              ),
+            ],
+          ),
+        ],
+        child: EditorScope(projectId: projectId, child: KaraokeSection(projectId: projectId, track: track)),
       ),
     );
 

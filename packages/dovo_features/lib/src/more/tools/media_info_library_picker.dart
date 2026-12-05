@@ -54,6 +54,7 @@ Future<String?> showMediaInfoLibraryPicker(BuildContext context, List<MediaInfoL
     showDovoSheet<String>(
       context,
       title: 'Choose from Dovo',
+      isScrollControlled: false,
       builder: (sheetContext) => _LibraryPickerBody(files: files, onPick: (path) => Navigator.of(sheetContext).pop(path)),
     );
 
@@ -73,48 +74,53 @@ class _LibraryPickerBodyState extends State<_LibraryPickerBody> {
   @override
   Widget build(BuildContext context) {
     if (widget.files.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: DovoSpacing.lg),
-        child: DovoInlineEmpty(
-          icon: DovoIcons.library,
-          title: 'No files yet',
-          message: 'Import videos, photos or documents into Dovo first.',
+      return const DovoSheetBody(
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: DovoSpacing.lg),
+          child: DovoInlineEmpty(
+            icon: DovoIcons.library,
+            title: 'No files yet',
+            message: 'Import videos, photos or documents into Dovo first.',
+          ),
         ),
       );
     }
     final query = _query.trim().toLowerCase();
     final shown = query.isEmpty ? widget.files : widget.files.where((f) => f.name.toLowerCase().contains(query)).toList();
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        DovoSearchField(
-          hint: 'Search the library',
-          debounce: Duration.zero,
-          onChanged: (value) => setState(() => _query = value),
+    // The search stays on top while the files scroll (a long library builds lazily).
+    final top = Padding(
+      padding: const EdgeInsets.only(bottom: DovoSpacing.sm),
+      child: DovoSearchField(
+        hint: 'Search the library',
+        debounce: Duration.zero,
+        onChanged: (value) => setState(() => _query = value),
+      ),
+    );
+    if (shown.isEmpty) {
+      return DovoSheetBody(
+        top: top,
+        child: const Padding(
+          padding: EdgeInsets.symmetric(vertical: DovoSpacing.lg),
+          child: Text('No files match.', textAlign: TextAlign.center, style: DovoTextStyles.bodySecondary),
         ),
-        const SizedBox(height: DovoSpacing.sm),
-        Flexible(
-          child: shown.isEmpty
-              ? const Padding(
-                  padding: EdgeInsets.symmetric(vertical: DovoSpacing.lg),
-                  child: Text('No files match.', textAlign: TextAlign.center, style: DovoTextStyles.bodySecondary),
-                )
-              : ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: shown.length,
-                  itemBuilder: (context, i) {
-                    final file = shown[i];
-                    return DovoListTile(
-                      leading: DovoIconTile(_iconOf(file.kind)),
-                      title: file.name,
-                      subtitle: '${_kindLabel(file.kind)} · ${formatDataSize(file.sizeBytes)}',
-                      onTap: () => widget.onPick(file.path),
-                    );
-                  },
-                ),
-        ),
-      ],
+      );
+    }
+    return DovoSheetBody.list(
+      top: top,
+      builder: (context, shrinkWrap) => ListView.builder(
+        shrinkWrap: shrinkWrap,
+        padding: EdgeInsets.only(bottom: dovoSheetBottomInset(context)),
+        itemCount: shown.length,
+        itemBuilder: (context, i) {
+          final file = shown[i];
+          return DovoListTile(
+            leading: DovoIconTile(_iconOf(file.kind)),
+            title: file.name,
+            subtitle: '${_kindLabel(file.kind)} · ${formatDataSize(file.sizeBytes)}',
+            onTap: () => widget.onPick(file.path),
+          );
+        },
+      ),
     );
   }
 }

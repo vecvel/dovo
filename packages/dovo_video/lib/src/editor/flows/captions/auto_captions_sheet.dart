@@ -55,6 +55,8 @@ class AutoCaptionsSheet extends ConsumerStatefulWidget {
       await showDovoSheet<void>(
         context,
         title: CaptionsStrings.title,
+        // Every step is a DovoSheetBody: its buttons stay pinned under it.
+        isScrollControlled: false,
         builder: (_) => AutoCaptionsSheet(projectId: projectId),
       );
     } finally {
@@ -108,23 +110,25 @@ class _AutoCaptionsSheetState extends ConsumerState<AutoCaptionsSheet> {
     });
     final controller = _controller;
     final Widget body = switch (state.stage) {
-      AutoCaptionsStage.checking || AutoCaptionsStage.done => const _Checking(),
+      AutoCaptionsStage.checking || AutoCaptionsStage.done => const DovoSheetBody(child: _Checking()),
       AutoCaptionsStage.unsupported => _Message(
           key: const ValueKey('captions-unsupported'),
           icon: DovoIcons.subtitlesOff,
           copy: CaptionsStrings.unsupported,
           actions: [DovoButton.secondary(label: CaptionsStrings.close, onPressed: _close)],
         ),
-      AutoCaptionsStage.configure when _picking => LanguagePicker(
-          languages: controller.languages,
-          selected: state.draft.language,
-          recent: controller.recentLanguages,
-          deviceLanguage: controller.deviceLanguage,
-          onBack: () => setState(() => _picking = false),
-          onSelected: (language) {
-            controller.update((d) => d.copyWith(language: language));
-            setState(() => _picking = false);
-          },
+      AutoCaptionsStage.configure when _picking => DovoSheetBody(
+          child: LanguagePicker(
+            languages: controller.languages,
+            selected: state.draft.language,
+            recent: controller.recentLanguages,
+            deviceLanguage: controller.deviceLanguage,
+            onBack: () => setState(() => _picking = false),
+            onSelected: (language) {
+              controller.update((d) => d.copyWith(language: language));
+              setState(() => _picking = false);
+            },
+          ),
         ),
       AutoCaptionsStage.configure => _ConfigureView(
           state: state,
@@ -156,16 +160,18 @@ class _AutoCaptionsSheetState extends ConsumerState<AutoCaptionsSheet> {
           onCancel: () => unawaited(_cancelJob()),
           onHide: _close,
         ),
-      AutoCaptionsStage.needsLanguage when _picking => LanguagePicker(
-          languages: controller.languages,
-          selected: _chosen == null ? null : FixedLanguage(_chosen!),
-          recent: controller.recentLanguages,
-          deviceLanguage: controller.deviceLanguage,
-          allowAuto: false,
-          onBack: () => setState(() => _picking = false),
-          onSelected: (language) {
-            if (language is FixedLanguage) controller.provideLanguage(language.code);
-          },
+      AutoCaptionsStage.needsLanguage when _picking => DovoSheetBody(
+          child: LanguagePicker(
+            languages: controller.languages,
+            selected: _chosen == null ? null : FixedLanguage(_chosen!),
+            recent: controller.recentLanguages,
+            deviceLanguage: controller.deviceLanguage,
+            allowAuto: false,
+            onBack: () => setState(() => _picking = false),
+            onSelected: (language) {
+              if (language is FixedLanguage) controller.provideLanguage(language.code);
+            },
+          ),
         ),
       AutoCaptionsStage.needsLanguage => _NeedsLanguageView(
           candidates: state.progress?.languageCandidates ?? const [],
@@ -216,18 +222,21 @@ class _Message extends StatelessWidget {
   final List<Widget> actions;
 
   @override
-  Widget build(BuildContext context) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Align(alignment: AlignmentDirectional.centerStart, child: DovoIconTile(icon, size: 40, color: iconColor)),
-          const SizedBox(height: DovoSpacing.sm),
-          Semantics(header: true, child: Text(copy.title, key: const ValueKey('captions-message-title'), style: DovoFlowText.headline)),
-          const SizedBox(height: DovoSpacing.xs),
-          Text(copy.message, key: const ValueKey('captions-message-body'), style: DovoFlowText.body),
-          const SizedBox(height: DovoSpacing.lg),
+  Widget build(BuildContext context) => DovoSheetBody(
+        actions: [
           DovoButtonBar(children: actions),
         ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Align(alignment: AlignmentDirectional.centerStart, child: DovoIconTile(icon, size: 40, color: iconColor)),
+            const SizedBox(height: DovoSpacing.sm),
+            Semantics(header: true, child: Text(copy.title, key: const ValueKey('captions-message-title'), style: DovoFlowText.headline)),
+            const SizedBox(height: DovoSpacing.xs),
+            Text(copy.message, key: const ValueKey('captions-message-body'), style: DovoFlowText.body),
+          ],
+        ),
       );
 }
 
@@ -317,37 +326,9 @@ class _NeedsLanguageView extends StatelessWidget {
   final VoidCallback onCancel;
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) => DovoSheetBody(
         key: const ValueKey('captions-needs-language'),
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(header: true, child: Text(CaptionsStrings.whichLanguage, style: DovoFlowText.headline)),
-          const SizedBox(height: DovoSpacing.xs),
-          Text(CaptionsStrings.notSure, style: DovoFlowText.secondary),
-          const SizedBox(height: DovoSpacing.md),
-          DovoChipGroup(
-            children: [
-              for (final c in candidates.take(3))
-                DovoChoiceChip(
-                  key: ValueKey('captions-candidate-${c.code}'),
-                  label: CaptionsStrings.candidate(c),
-                  selected: chosen == c.code,
-                  onTap: () => onChoose(c.code),
-                ),
-            ],
-          ),
-          const SizedBox(height: DovoSpacing.sm),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: DovoButton.ghost(
-              key: const ValueKey('captions-other-language'),
-              label: CaptionsStrings.otherLanguage,
-              icon: DovoIcons.translate,
-              onPressed: onOther,
-            ),
-          ),
-          const SizedBox(height: DovoSpacing.lg),
+        actions: [
           DovoButtonBar(
             children: [
               DovoButton.secondary(key: const ValueKey('captions-cancel'), label: CaptionsStrings.cancel, onPressed: onCancel),
@@ -355,6 +336,37 @@ class _NeedsLanguageView extends StatelessWidget {
             ],
           ),
         ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(header: true, child: Text(CaptionsStrings.whichLanguage, style: DovoFlowText.headline)),
+            const SizedBox(height: DovoSpacing.xs),
+            Text(CaptionsStrings.notSure, style: DovoFlowText.secondary),
+            const SizedBox(height: DovoSpacing.md),
+            DovoChipGroup(
+              children: [
+                for (final c in candidates.take(3))
+                  DovoChoiceChip(
+                    key: ValueKey('captions-candidate-${c.code}'),
+                    label: CaptionsStrings.candidate(c),
+                    selected: chosen == c.code,
+                    onTap: () => onChoose(c.code),
+                  ),
+              ],
+            ),
+            const SizedBox(height: DovoSpacing.sm),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: DovoButton.ghost(
+                key: const ValueKey('captions-other-language'),
+                label: CaptionsStrings.otherLanguage,
+                icon: DovoIcons.translate,
+                onPressed: onOther,
+              ),
+            ),
+          ],
+        ),
       );
 }
 
@@ -387,94 +399,10 @@ class _ConfigureView extends StatelessWidget {
       AutoLanguage() => null,
     };
     final preset = draft.segmentation.preset;
-    return Column(
+    // The settings scroll; Cancel and Create stay pinned under them (DovoSheetBody).
+    return DovoSheetBody(
       key: const ValueKey('captions-configure'),
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const DovoStepIndicator(step: 1, count: 2, semanticLabel: CaptionsStrings.stepConfigure),
-        _Label(CaptionsStrings.spokenLanguage),
-        DovoListTile(
-          key: const ValueKey('captions-language'),
-          title: language?.englishName ?? CaptionsStrings.detectAutomatically,
-          subtitle:
-              language == null ? CaptionsStrings.detectHint : (language.nativeName == language.englishName ? null : language.nativeName),
-          subtitleMaxLines: 2,
-          leading: const DovoIcon(DovoIcons.translate, size: 20, color: DovoColors.textSecondary),
-          showChevron: true,
-          onTap: onPickLanguage,
-        ),
-        _Label(CaptionsStrings.quality),
-        DovoChipGroup(
-          key: const ValueKey('captions-tiers'),
-          children: [
-            for (final o in state.offers)
-              MergeSemantics(
-                key: ValueKey('captions-tier-${o.spec.tier.name}-semantics'),
-                child: Semantics(
-                  hint: o.available ? null : (o.unavailableReason ?? CaptionsStrings.unsupported.title),
-                  child: DovoChoiceChip(
-                    key: ValueKey('captions-tier-${o.spec.tier.name}'),
-                    label: CaptionsStrings.tierLabel(o.spec, ready: state.readyModels.contains(o.spec.id)),
-                    selected: draft.tier == o.spec.tier,
-                    enabled: o.available,
-                    onTap: o.available ? () => controller.update((d) => d.copyWith(tier: o.spec.tier)) : null,
-                  ),
-                ),
-              ),
-          ],
-        ),
-        if (state.selection.isNotEmpty) ...[
-          _Label(CaptionsStrings.captionsFrom),
-          DovoSegmentedControl<CaptionsScopeKind>(
-            key: const ValueKey('captions-scope'),
-            value: draft.scope,
-            options: [
-              DovoOption(value: CaptionsScopeKind.selection, label: CaptionsStrings.selectionScope(state.selection.length)),
-              const DovoOption(value: CaptionsScopeKind.wholeVideo, label: CaptionsStrings.wholeVideo),
-            ],
-            onChanged: (v) => controller.update((d) => d.copyWith(scope: v)),
-          ),
-        ],
-        _Label(CaptionsStrings.layout),
-        DovoSegmentedControl<SegmentationPreset>(
-          key: const ValueKey('captions-layout'),
-          value: preset,
-          options: [
-            for (final p in SegmentationPreset.values) DovoOption(value: p, label: CaptionsStrings.presetName(p)),
-          ],
-          onChanged: (p) => controller.update((d) => d.copyWith(segmentation: d.segmentation.copyWith(preset: p))),
-        ),
-        if (state.generatedTrack != null) ...[
-          const SizedBox(height: DovoSpacing.sm),
-          DovoSwitchRow(
-            key: const ValueKey('captions-replace'),
-            title: CaptionsStrings.replacePrevious,
-            subtitle: CaptionsStrings.replacePreviousHint,
-            value: draft.replaceGenerated,
-            onChanged: (v) => controller.update((d) => d.copyWith(replaceGenerated: v)),
-          ),
-        ],
-        const SizedBox(height: DovoSpacing.sm),
-        DovoListTile(
-          key: const ValueKey('captions-advanced'),
-          title: CaptionsStrings.advanced,
-          dense: true,
-          toggled: advanced,
-          trailing: DovoIcon(advanced ? DovoIcons.chevronUp : DovoIcons.chevronDown, size: 20, color: DovoColors.textSecondary),
-          onTap: onToggleAdvanced,
-        ),
-        if (advanced) _Advanced(state: state, controller: controller),
-        const SizedBox(height: DovoSpacing.md),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const DovoIcon(DovoIcons.lock, size: 16, color: DovoColors.textSecondary),
-            const SizedBox(width: DovoSpacing.sm),
-            Expanded(child: Text(CaptionsStrings.onDeviceNote, key: const ValueKey('captions-note'), style: DovoFlowText.caption)),
-          ],
-        ),
-        const SizedBox(height: DovoSpacing.lg),
+      actions: [
         DovoButtonBar(
           children: [
             DovoButton.secondary(key: const ValueKey('captions-cancel'), label: CaptionsStrings.cancel, onPressed: onCancel),
@@ -487,6 +415,94 @@ class _ConfigureView extends StatelessWidget {
           ],
         ),
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const DovoStepIndicator(step: 1, count: 2, semanticLabel: CaptionsStrings.stepConfigure),
+          _Label(CaptionsStrings.spokenLanguage),
+          DovoListTile(
+            key: const ValueKey('captions-language'),
+            title: language?.englishName ?? CaptionsStrings.detectAutomatically,
+            subtitle:
+                language == null ? CaptionsStrings.detectHint : (language.nativeName == language.englishName ? null : language.nativeName),
+            subtitleMaxLines: 2,
+            leading: const DovoIcon(DovoIcons.translate, size: 20, color: DovoColors.textSecondary),
+            showChevron: true,
+            onTap: onPickLanguage,
+          ),
+          _Label(CaptionsStrings.quality),
+          DovoChipGroup(
+            key: const ValueKey('captions-tiers'),
+            children: [
+              for (final o in state.offers)
+                MergeSemantics(
+                  key: ValueKey('captions-tier-${o.spec.tier.name}-semantics'),
+                  child: Semantics(
+                    hint: o.available ? null : (o.unavailableReason ?? CaptionsStrings.unsupported.title),
+                    child: DovoChoiceChip(
+                      key: ValueKey('captions-tier-${o.spec.tier.name}'),
+                      label: CaptionsStrings.tierLabel(o.spec, ready: state.readyModels.contains(o.spec.id)),
+                      selected: draft.tier == o.spec.tier,
+                      enabled: o.available,
+                      onTap: o.available ? () => controller.update((d) => d.copyWith(tier: o.spec.tier)) : null,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          if (state.selection.isNotEmpty) ...[
+            _Label(CaptionsStrings.captionsFrom),
+            DovoSegmentedControl<CaptionsScopeKind>(
+              key: const ValueKey('captions-scope'),
+              value: draft.scope,
+              options: [
+                DovoOption(value: CaptionsScopeKind.selection, label: CaptionsStrings.selectionScope(state.selection.length)),
+                const DovoOption(value: CaptionsScopeKind.wholeVideo, label: CaptionsStrings.wholeVideo),
+              ],
+              onChanged: (v) => controller.update((d) => d.copyWith(scope: v)),
+            ),
+          ],
+          _Label(CaptionsStrings.layout),
+          DovoSegmentedControl<SegmentationPreset>(
+            key: const ValueKey('captions-layout'),
+            value: preset,
+            options: [
+              for (final p in SegmentationPreset.values) DovoOption(value: p, label: CaptionsStrings.presetName(p)),
+            ],
+            onChanged: (p) => controller.update((d) => d.copyWith(segmentation: d.segmentation.copyWith(preset: p))),
+          ),
+          if (state.generatedTrack != null) ...[
+            const SizedBox(height: DovoSpacing.sm),
+            DovoSwitchRow(
+              key: const ValueKey('captions-replace'),
+              title: CaptionsStrings.replacePrevious,
+              subtitle: CaptionsStrings.replacePreviousHint,
+              value: draft.replaceGenerated,
+              onChanged: (v) => controller.update((d) => d.copyWith(replaceGenerated: v)),
+            ),
+          ],
+          const SizedBox(height: DovoSpacing.sm),
+          DovoListTile(
+            key: const ValueKey('captions-advanced'),
+            title: CaptionsStrings.advanced,
+            dense: true,
+            toggled: advanced,
+            trailing: DovoIcon(advanced ? DovoIcons.chevronUp : DovoIcons.chevronDown, size: 20, color: DovoColors.textSecondary),
+            onTap: onToggleAdvanced,
+          ),
+          if (advanced) _Advanced(state: state, controller: controller),
+          const SizedBox(height: DovoSpacing.md),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const DovoIcon(DovoIcons.lock, size: 16, color: DovoColors.textSecondary),
+              const SizedBox(width: DovoSpacing.sm),
+              Expanded(child: Text(CaptionsStrings.onDeviceNote, key: const ValueKey('captions-note'), style: DovoFlowText.caption)),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

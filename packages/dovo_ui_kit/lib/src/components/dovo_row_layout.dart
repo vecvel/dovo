@@ -367,6 +367,18 @@ class _RenderSheetTopGap extends RenderProxyBox {
       if (paints && !background) return (top: topOf(node), headerOnly: false);
       ({double top, bool headerOnly})? found;
       node.visitChildren((c) => found ??= visit(c, depth + 1));
+      // Content in a scroll view (a sheet that scrolls under pinned buttons) is measured where it
+      // rests, not where it has scrolled to, or the gap would follow the scroll.
+      if (found case (:final top, :final headerOnly) when node is RenderAbstractViewport) {
+        double scrolled = 0;
+        if (node is RenderViewportBase) {
+          if (node.axis == Axis.vertical) scrolled = node.axisDirection == AxisDirection.down ? node.offset.pixels : -node.offset.pixels;
+        } else {
+          // A single-child scroll view: its child's top sits the scrolled distance above its own.
+          node.visitChildren((c) => scrolled = topOf(node) - topOf(c));
+        }
+        return (top: top + scrolled, headerOnly: headerOnly);
+      }
       return found;
     }
 

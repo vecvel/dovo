@@ -57,16 +57,21 @@ abstract final class QuickToolKeys {
   static ValueKey<String> photo(int index) => ValueKey('quick-tool-photo-$index');
 }
 
-/// The preview card: [preview]'s picture fitted inside, a small spinner while a newer one is
-/// coming, [error] when the photo can't be shown.
+/// The preview: a full-width band under the title bar with [preview]'s picture fitted inside and
+/// the shared bar line along its bottom edge, a small spinner while a newer one is coming, [error]
+/// when the photo can't be shown.
 class QuickPreviewView extends StatefulWidget {
-  /// The card.
+  /// The preview band.
   const QuickPreviewView({super.key, required this.preview, required this.busy, this.error, this.height = 280, this.overlay});
 
-  /// The space between the card's edge and the picture.
+  /// The band's fill and the shared bar line along its bottom edge, edge to edge (the title bar
+  /// above draws no line of its own); a tool's own preview draws the same.
+  static const BoxDecoration decoration = BoxDecoration(color: DovoColors.surface, border: Border(bottom: DovoBorders.bar));
+
+  /// The space between the band's edge and the picture.
   static const double inset = DovoSpacing.sm;
 
-  /// A tool's layer over the card (gestures that place the photo).
+  /// A tool's layer over the band (gestures that place the photo).
   final Widget? overlay;
 
   /// The newest preview.
@@ -78,10 +83,10 @@ class QuickPreviewView extends StatefulWidget {
   /// Why there is no preview.
   final String? error;
 
-  /// The card's height.
+  /// The band's height.
   final double height;
 
-  /// This card with [overlay] over it (null: none).
+  /// This band with [overlay] over it (null: none).
   QuickPreviewView withOverlay(Widget? overlay) =>
       QuickPreviewView(key: key, preview: preview, busy: busy, error: error, height: height, overlay: overlay);
 
@@ -193,8 +198,9 @@ class _QuickPreviewViewState extends State<QuickPreviewView> {
       child: Container(
         key: QuickToolKeys.preview,
         height: widget.height,
-        clipBehavior: Clip.antiAlias,
-        decoration: ShapeDecoration(color: DovoColors.surface, shape: DovoDepth.shape(DovoRadius.cardAll)),
+        width: double.infinity,
+        clipBehavior: Clip.hardEdge,
+        decoration: QuickPreviewView.decoration,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -480,6 +486,46 @@ class QuickSliderRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A card of on/off and colour settings ([DovoSwitchRow], [QuickColorTile]) in the kit's grouped
+/// rows, so a tool's toggles and colours line up with each other and with the card's edge under the
+/// section labels, in one type scale.
+class QuickSettingsGroup extends StatelessWidget {
+  /// The card of [children].
+  const QuickSettingsGroup({super.key, required this.children});
+
+  /// The rows.
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: DovoSpacing.md),
+        child: DovoGroupedList(children: children),
+      );
+}
+
+/// A colour setting as a grouped row: [label], the colour's value and its swatch, which opens the
+/// picker. For a [QuickSettingsGroup].
+class QuickColorTile extends StatelessWidget {
+  /// The row.
+  const QuickColorTile({super.key, required this.label, required this.color, required this.onChanged});
+
+  /// The label.
+  final String label;
+
+  /// The colour.
+  final Color color;
+
+  /// Edits.
+  final ValueChanged<Color> onChanged;
+
+  @override
+  Widget build(BuildContext context) => DovoListTile(
+        title: label,
+        value: DovoColorFieldStrings.value(color),
+        trailing: DovoColorField(color: color, label: label, size: 28, onChanged: onChanged),
+      );
 }
 
 /// The shared output panel: format, quality (JPEG, HEIC) and details.

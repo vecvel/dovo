@@ -124,7 +124,7 @@ void main() {
       await h.tap(tester, find.byKey(DeviceFrameKeys.toneChip(DeviceTone.light)));
       await h.tap(tester, find.byKey(DeviceFrameKeys.backgroundChip(DeviceBackground.colour)));
       await h.reveal(tester, find.byKey(DeviceFrameKeys.colour));
-      tester.widget<DovoColorRow>(find.byKey(DeviceFrameKeys.colour)).onChanged(const Color(0xFF000000));
+      tester.widget<QuickColorTile>(find.byKey(DeviceFrameKeys.colour)).onChanged(const Color(0xFF000000));
       await h.settle(tester);
       await h.saveTo(tester, QuickSaveTarget.photos);
       await h.run(tester);

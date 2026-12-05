@@ -247,7 +247,7 @@ final class ComparePhotosSpec extends QuickToolSpec<CompareSettings> {
           const SizedBox(height: DovoSpacing.md),
         ],
         if (tool.features.text)
-          DovoGroupedList(children: [
+          QuickSettingsGroup(children: [
             DovoSwitchRow(
               key: CompareKeys.labels,
               title: 'Label the saved picture',
@@ -256,7 +256,6 @@ final class ComparePhotosSpec extends QuickToolSpec<CompareSettings> {
               onChanged: (v) => update(settings.copyWith(labels: v)),
             ),
           ]),
-        const SizedBox(height: DovoSpacing.sm),
       ],
     );
   }
@@ -407,9 +406,10 @@ class _CompareViewerState extends State<CompareViewer> {
       child: Container(
         key: QuickToolKeys.preview,
         height: card.height,
-        clipBehavior: Clip.antiAlias,
-        decoration: ShapeDecoration(color: DovoColors.surface, shape: DovoDepth.shape(DovoRadius.cardAll)),
-        padding: const EdgeInsets.all(DovoSpacing.sm),
+        width: double.infinity,
+        clipBehavior: Clip.hardEdge,
+        decoration: QuickPreviewView.decoration,
+        padding: const EdgeInsets.all(QuickPreviewView.inset),
         child: LayoutBuilder(builder: (context, constraints) {
           final size = constraints.biggest;
           final half = image.width / 2;

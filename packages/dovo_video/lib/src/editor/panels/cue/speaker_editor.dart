@@ -229,6 +229,7 @@ class SpeakerRow extends ConsumerWidget {
 Future<void> showSpeakerEditor(BuildContext context, {required ProjectId projectId, required TrackId track}) => showDovoSheet<void>(
       context,
       title: RichTextStrings.speakers,
+      isScrollControlled: false,
       builder: (_) => EditorScope(projectId: projectId, child: SpeakerEditorSheet(track: track)),
     );
 
@@ -313,45 +314,10 @@ class SpeakerEditorSheetState extends ConsumerState<SpeakerEditorSheet> {
       if (i is SubtitleCue && i.speaker != null) counts[i.speaker!] = (counts[i.speaker!] ?? 0) + 1;
     }
     final problem = _tried ? draft.problem : null;
-    return Column(
+    // The speakers scroll; Cancel and Save stay pinned under them (DovoSheetBody).
+    return DovoSheetBody(
       key: SpeakerEditorKeys.editor,
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Flexible(
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (entries.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: DovoSpacing.sm),
-                    child: Text(RichTextStrings.noSpeakers, style: cueValueStyle),
-                  ),
-                for (var i = 0; i < entries.length; i++) _row(i, entries, counts),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: DovoSpacing.xs),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: DovoButton.ghost(
-            key: SpeakerEditorKeys.add,
-            label: RichTextStrings.addSpeaker,
-            icon: DovoIcons.add,
-            size: DovoButtonSize.sm,
-            onPressed: entries.length < maxSpeakersPerTrack ? () => _edit((d) => d.add()) : null,
-          ),
-        ),
-        if (problem != null)
-          Padding(
-            key: SpeakerEditorKeys.problem,
-            padding: const EdgeInsets.only(top: DovoSpacing.xs),
-            child: Text(problem, maxLines: 3, overflow: TextOverflow.ellipsis, style: cueValueStyle.copyWith(color: DovoColors.errorLight)),
-          ),
-        const SizedBox(height: DovoSpacing.sm),
+      actions: [
         Row(
           children: [
             Expanded(
@@ -369,6 +335,35 @@ class SpeakerEditorSheetState extends ConsumerState<SpeakerEditorSheet> {
           ],
         ),
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (entries.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: DovoSpacing.sm),
+              child: Text(RichTextStrings.noSpeakers, style: cueValueStyle),
+            ),
+          for (var i = 0; i < entries.length; i++) _row(i, entries, counts),
+          const SizedBox(height: DovoSpacing.xs),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: DovoButton.ghost(
+              key: SpeakerEditorKeys.add,
+              label: RichTextStrings.addSpeaker,
+              icon: DovoIcons.add,
+              size: DovoButtonSize.sm,
+              onPressed: entries.length < maxSpeakersPerTrack ? () => _edit((d) => d.add()) : null,
+            ),
+          ),
+          if (problem != null)
+            Padding(
+              key: SpeakerEditorKeys.problem,
+              padding: const EdgeInsets.only(top: DovoSpacing.xs),
+              child: Text(problem, maxLines: 3, overflow: TextOverflow.ellipsis, style: cueValueStyle.copyWith(color: DovoColors.errorLight)),
+            ),
+        ],
+      ),
     );
   }
 
