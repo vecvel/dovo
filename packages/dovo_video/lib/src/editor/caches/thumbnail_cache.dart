@@ -20,7 +20,10 @@
 //   meanwhile, so zooming does not flash). On arrival the canvas repaints through `changes`.
 // * Proxy vs original: a ready proxy (same timestamps) is used for video strips when the host
 //   resolves one; stills always use the original (decoded once at lane height, repeated).
-// * A failed tile is not retried for [retryDelay] (a repaint never loops on a broken file).
+// * A failed tile is not retried for [retryDelay], doubled after each further failure up to
+//   [maxRetryDelay] (a repaint, or playback scrolling the timeline, never loops on a broken file).
+// * A clip whose media the session cannot resolve yet (before its first plan compile, or right
+//   after a relink) paints flat cells; the next media-resolve pass ([onMediaResolved]) repaints.
 // * `onMemoryPressure` trims to 25% and cancels non-visible requests.
 
 import 'dart:async';
@@ -176,6 +179,7 @@ class ThumbnailCache with TimelineThumbnailHook {
     ThumbnailImageDecoder? decoder,
     DateTime Function()? now,
     this.retryDelay = const Duration(seconds: 5),
+    this.maxRetryDelay = const Duration(minutes: 5),
   })  : assert(maxInFlight > 0),
         _source = source,
         _resolve = resolve,
@@ -192,6 +196,13 @@ class ThumbnailCache with TimelineThumbnailHook {
 
   /// The interval ladder in ms (ux.md §17.3).
   static const List<int> intervalLadderMs = [500, 1000, 2000, 5000, 10000, 30000, 60000];
+
+  /// Per ladder interval, the other intervals nearest first (log scale): where a miss looks for a
+  /// cached strip to show meanwhile. Built once, not per cell and frame.
+  static final Map<int, List<int>> _fallbackOrder = {
+    for (final ms in intervalLadderMs)
+      ms: [...intervalLadderMs]..sort((a, b) => (math.log(a) - math.log(ms)).abs().compareTo((math.log(b) - math.log(ms)).abs())),
+  };
 
   /// The strip heights in px.
   static const List<int> heightBuckets = [48, 64, 96];
@@ -268,7 +279,7 @@ class ThumbnailCache with TimelineThumbnailHook {
   final _Notifier _changes = _Notifier();
   final LinkedHashMap<ThumbnailKey, _Strip> _strips = LinkedHashMap();
   final Map<ThumbnailKey, _Job> _jobs = {};
-  final Map<ThumbnailKey, DateTime> _failed = {};
+  final Map<ThumbnailKey, ({int count, DateTime retryAt})> _failed = {};
   final Expando<ClipTimeMap> _maps = Expando<ClipTimeMap>('thumbnail time maps');
   final Paint _paint = Paint()
     ..filterQuality = FilterQuality.low
@@ -277,8 +288,11 @@ class ThumbnailCache with TimelineThumbnailHook {
   /// Most engine requests running at once.
   final int maxInFlight;
 
-  /// How long a failed tile is left alone.
+  /// How long a failed tile is left alone after its first failure.
   final Duration retryDelay;
+
+  /// The longest a tile that keeps failing is left alone.
+  final Duration maxRetryDelay;
 
   /// Memory budget of the decoded strips in bytes.
   final int budgetBytes;
@@ -288,6 +302,9 @@ class ThumbnailCache with TimelineThumbnailHook {
   int _sequence = 0;
   int _bytes = 0;
   bool _disposed = false;
+
+  /// A paint since the last media-resolve pass met a clip whose media did not resolve.
+  bool _unresolvedPainted = false;
 
   /// Strips requested from the engine since creation.
   int requestedCount = 0;
@@ -445,8 +462,18 @@ class ThumbnailCache with TimelineThumbnailHook {
     _pump();
   }
 
+  /// The session finished a media-resolve pass (a plan compile): clips painted as flat cells
+  /// because their media did not resolve yet are painted again. Nothing happens when every
+  /// painted clip resolved, so ordinary edits cost no extra repaint.
+  void onMediaResolved() {
+    if (_disposed || !_unresolvedPainted) return;
+    _unresolvedPainted = false;
+    _changes.notify();
+  }
+
   /// Drops every strip and request (the project was replaced).
   void clear() {
+    if (_disposed) return;
     for (final job in _jobs.values.toList()) {
       if (job.state != _JobState.decoding) _drop(job);
     }
@@ -457,6 +484,7 @@ class ThumbnailCache with TimelineThumbnailHook {
 
   /// Drops the strips of the media with [fingerprint] (relinked, replaced or its proxy changed).
   void evictMedia(String fingerprint) {
+    if (_disposed) return;
     for (final job in _jobs.values.toList()) {
       if (job.key.fingerprint == fingerprint && job.state != _JobState.decoding) _drop(job);
     }
@@ -505,7 +533,10 @@ class ThumbnailCache with TimelineThumbnailHook {
       proxy = media != null;
     }
     media ??= _resolve(id, proxy: false);
-    if (media == null) return null;
+    if (media == null) {
+      _unresolvedPainted = true;
+      return null;
+    }
     return _Plan(
       media: media,
       proxy: proxy,
@@ -546,8 +577,7 @@ class ThumbnailCache with TimelineThumbnailHook {
   /// A cached strip of a neighbouring interval (or the other proxy flag) that has the frame for
   /// [sourceUs], nearest interval first.
   (_Strip, int)? _fallback(_Plan plan, double sourceUs) {
-    final candidates = [...intervalLadderMs]..sort((a, b) => (math.log(a) - math.log(plan.intervalMs)).abs().compareTo((math.log(b) - math.log(plan.intervalMs)).abs()));
-    for (final ms in candidates) {
+    for (final ms in _fallbackOrder[plan.intervalMs] ?? intervalLadderMs) {
       for (final proxy in [plan.proxy, !plan.proxy]) {
         if (ms == plan.intervalMs && proxy == plan.proxy) continue;
         final frame = _frameOf(sourceUs, ms * 1000);
@@ -627,11 +657,8 @@ class ThumbnailCache with TimelineThumbnailHook {
       if (existing.state == _JobState.waiting) _pump();
       return;
     }
-    final failedAt = _failed[key];
-    if (failedAt != null) {
-      if (_now().difference(failedAt) < retryDelay) return;
-      _failed.remove(key);
-    }
+    final failure = _failed[key];
+    if (failure != null && _now().isBefore(failure.retryAt)) return;
     if (deferred) {
       deferredCount++;
       return;
@@ -709,6 +736,7 @@ class ThumbnailCache with TimelineThumbnailHook {
       return;
     }
     _jobs.remove(job.key);
+    _failed.remove(job.key);
     _insert(job.key, _Strip(image, math.max(1, tile.frames)));
     _changes.notify();
     _pump();
@@ -723,7 +751,10 @@ class ThumbnailCache with TimelineThumbnailHook {
 
   void _fail(ThumbnailKey key) {
     failedCount++;
-    _failed[key] = _now();
+    final count = (_failed[key]?.count ?? 0) + 1;
+    final us = retryDelay.inMicroseconds * (1 << math.min(count - 1, 20));
+    final wait = us >= maxRetryDelay.inMicroseconds ? maxRetryDelay : Duration(microseconds: us);
+    _failed[key] = (count: count, retryAt: _now().add(wait));
   }
 
   /// Cancels and forgets [job] (it was not touched in the last paint pass, or memory pressure).
@@ -787,10 +818,8 @@ ThumbnailMediaResolver sessionThumbnailResolver(EditorSession session) => (id, {
 
 /// The thumbnail cache of an open project (ux.md §17.3): over `engine.thumbnails`, 48 MB on
 /// `lowMemoryDevice` and 96 MB otherwise, trimmed on the engine's memory warning and on the
-/// system's. Disposed with the project (pending requests are cancelled).
-///
-/// Wire it into the timeline with `timelineContentHooksProvider` (UX-12):
-/// `TimelineContentHooks(thumbnails: ref.watch(thumbnailCacheProvider(id)), ...)`.
+/// system's, repainted after the session's media-resolve passes. Disposed with the project
+/// (pending requests are cancelled). The timeline paints through it (`timelineContentHooksProvider`).
 final thumbnailCacheProvider = Provider.autoDispose.family<ThumbnailCache, ProjectId>(
   (ref, id) {
     final engine = ref.watch(renderEngineProvider);
@@ -802,7 +831,9 @@ final thumbnailCacheProvider = Provider.autoDispose.family<ThumbnailCache, Proje
     });
     final observer = _MemoryPressureObserver(cache.onMemoryPressure);
     WidgetsBinding.instance.addObserver(observer);
+    session.mediaResolves.addListener(cache.onMediaResolved);
     ref.onDispose(() {
+      session.mediaResolves.removeListener(cache.onMediaResolved);
       WidgetsBinding.instance.removeObserver(observer);
       unawaited(signals.cancel());
       cache.dispose();
