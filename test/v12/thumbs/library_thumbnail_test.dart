@@ -164,6 +164,24 @@ void main() {
     await tester.pump();
   });
 
+  testWidgets('a file saved again (a newer modification time) is thumbnailed again', (tester) async {
+    Widget cell(DateTime modified) => _host(
+          SizedBox(width: 120, height: 120, child: LibraryThumbnail(itemId: 'fe_000001', source: '/lib/item1.jpg', modifiedAt: modified)),
+          service: svc,
+          dpr: 2,
+        );
+    await tester.pumpWidget(cell(_t0));
+    await tester.pump();
+    await tester.pump();
+    await tester.pumpWidget(cell(_t0));
+    await tester.pump();
+    expect(gen.started, ['/lib/item1.jpg'], reason: 'the same file comes from the cache');
+    await tester.pumpWidget(cell(_t0.add(const Duration(minutes: 1))));
+    await tester.pump();
+    await tester.pump();
+    expect(gen.started, ['/lib/item1.jpg', '/lib/item1.jpg'], reason: 'the saved file is read again');
+  });
+
   testWidgets('a missed video frame grab is asked again by the cell on screen when its backoff ends', (tester) async {
     var now = DateTime.utc(2026, 12, 5, 12);
     final frames = _BusyFrames(disk);

@@ -25,7 +25,6 @@ HomeProject homeProjectOf(ProjectSummary summary) => HomeProject(
       updatedAt: summary.updatedAt,
       thumbnailPath: summary.thumbnailPath,
       details: '${ProjectsStrings.clock(summary.duration)} · ${ProjectsStrings.aspect(summary.aspect)}',
-      aspectRatio: summary.aspect.value,
     );
 
 /// The Home's projects from [summaries]: every project that opens (a damaged one is left to the
