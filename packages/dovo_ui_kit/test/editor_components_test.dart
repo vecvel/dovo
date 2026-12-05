@@ -537,6 +537,20 @@ void main() {
     });
   });
 
+  group('DovoColorRow', () {
+    testWidgets('the value sits against the swatch at the end of the row', (tester) async {
+      await pumpKit(
+        tester,
+        _desktop,
+        Padding(padding: const EdgeInsets.all(16), child: DovoColorRow(label: 'Border colour', color: const Color(0xFFFFFFFF), onChanged: (_) {})),
+      );
+      final value = tester.getRect(find.text('#FFFFFF'));
+      final swatch = tester.getRect(find.byType(DovoColorField));
+      expect(swatch.right, closeTo(1000 - 16, 0.5));
+      expect(swatch.left - value.right, lessThanOrEqualTo(DovoSpacing.sm + 0.5), reason: 'no gap between the value and its swatch');
+    });
+  });
+
   group('DovoColorPicker', () {
     Future<List<Color>> pumpPicker(
       WidgetTester tester, {

@@ -485,7 +485,10 @@ void main() {
 
       testWidgets('Convert photo lists under Photo, picks photos, then opens its screen on them', (tester) async {
         await setUpLibrary(tester);
-        await pump(tester, overrides: toolOverrides());
+        await pump(tester, overrides: [
+          ...toolOverrides(),
+          editHubPhotoToolsProvider.overrideWithValue(const [convertPhotoTool, rotatePhotoTool]),
+        ]);
         final convert = find.byKey(editHubPhotoToolKey(QuickToolId.convert));
         expect(convert, findsOneWidget);
         expect(find.descendant(of: find.byKey(EditHubKeys.photo), matching: convert), findsOneWidget);
@@ -503,7 +506,7 @@ void main() {
         expect(find.text('Convert 2 photos'), findsOneWidget);
       });
 
-      testWidgets('groups get labels once two have tools; PDF to photos lists under Document', (tester) async {
+      testWidgets('the photo tools are one list without group labels; PDF to photos lists under Document', (tester) async {
         await setUpLibrary(tester);
         const border = QuickToolDefinition(id: QuickToolId.border, title: 'Border', description: 'A frame around photos', icon: DovoIcons.border, builder: _toolScreen);
         const pdfToPhotos = QuickToolDefinition(
@@ -518,10 +521,9 @@ void main() {
           ...toolOverrides(),
           editHubPhotoToolsProvider.overrideWithValue(const [convertPhotoTool, rotatePhotoTool, border, pdfToPhotos]),
         ]);
-        expect(find.byKey(const ValueKey('edit-hub-photo-group-convert')), findsOneWidget);
-        expect(find.byKey(const ValueKey('edit-hub-photo-group-layout')), findsOneWidget);
-        expect(find.text('Convert and size'), findsOneWidget);
-        expect(find.text('Frames and layouts'), findsOneWidget);
+        expect(find.descendant(of: find.byKey(EditHubKeys.photo), matching: find.byType(DovoGroupedList)), findsOneWidget);
+        expect(find.text('Convert and size'), findsNothing);
+        expect(find.text('Frames and layouts'), findsNothing);
         expect(find.descendant(of: find.byKey(EditHubKeys.photo), matching: find.byKey(editHubPhotoToolKey(QuickToolId.pdfToPhotos))), findsNothing);
         expect(find.descendant(of: find.byKey(EditHubKeys.document), matching: find.byKey(editHubPhotoToolKey(QuickToolId.pdfToPhotos))), findsOneWidget);
         expect(tester.takeException(), isNull);

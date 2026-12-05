@@ -893,7 +893,7 @@ abstract final class DovoIcons {
 
   // Photo tools.
 
-  /// Convert to another format: two arrows, one each way, each with a head on one side only.
+  /// Convert to another format: a photo, and a square with an arrow out to its corner.
   static const DovoIconData convert = DovoIconData(IconData(0xE500, fontFamily: _f));
 
   /// Resize (new pixel size): a small picture in a corner and an arrow out to the far corner of a bigger one.
@@ -2460,8 +2460,11 @@ abstract final class DovoIcons {
       DovoIconPath.stroke('M7.5 8.8h9M7.5 12h9M7.5 15.2h5.5'),
     ]),
     0xE500: DovoIconDrawing('convert', [
-      DovoIconPath.stroke('M4 9h16l-4.5 -4.5'),
-      DovoIconPath.stroke('M20 15H4l4.5 4.5'),
+      DovoIconPath.stroke('M5 2.5h6.5A2.5 2.5 0 0 1 14 5v6.5A2.5 2.5 0 0 1 11.5 14H5a2.5 2.5 0 0 1 -2.5 -2.5V5A2.5 2.5 0 0 1 5 2.5z'),
+      DovoIconPath.stroke('M2.5 11.4l1.9 -1.9a1.2 1.2 0 0 1 1.7 0l4.5 4.5'),
+      DovoIconPath.fill('M8.8 6.4a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0z'),
+      DovoIconPath.stroke('M17 10h1.5a3 3 0 0 1 3 3v5.5a3 3 0 0 1 -3 3H13a3 3 0 0 1 -3 -3V17'),
+      DovoIconPath.stroke('M14 14l4 4M18 14.6V18h-3.4'),
     ]),
     0xE501: DovoIconDrawing('resize', [
       DovoIconPath.stroke('M5.5 13.5h4a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-4a2 2 0 0 1 -2 -2v-4a2 2 0 0 1 2 -2z'),
