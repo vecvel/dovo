@@ -5,20 +5,20 @@
   <img src="assets/branding/wordmark/dovo_lockup_stacked_light.svg" alt="Dovo" width="240">
 </picture>
 
-**Play anything. Edit photos and videos. Capture with your own camera. All on your device.**
+**One place for media & docs.**
 
-*A private, all-in-one media app for iPhone, iPad, Android, macOS, Windows and Linux, built with Flutter, native GPU engines and on-device AI.*
+*Play, edit and organise videos, music, photos and documents in one app. A player, a video editor, photo tools and PDF tools, all on your device, with no accounts, ads or tracking.*
 
 [![Flutter](https://img.shields.io/badge/Flutter-3.50-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
-[![Player](https://img.shields.io/badge/Player-libmpv-5C2D91)](https://mpv.io)
-[![On-device AI](https://img.shields.io/badge/AI-whisper.cpp%20on%20device-FF6F00)](https://github.com/ggml-org/whisper.cpp)
-[![Platforms](https://img.shields.io/badge/Platforms-iOS%20%7C%20Android%20%7C%20macOS%20%7C%20Windows%20%7C%20Linux-22c55e)](#-platforms)
+[![Engine](https://img.shields.io/badge/Engine-Rust%20%2B%20Swift%20%2B%20Metal-B20710)](#-the-media-engine)
+[![On-device AI](https://img.shields.io/badge/Captions-on%20device-FF6F00)](#-video-editor)
+[![Platforms](https://img.shields.io/badge/Platforms-iOS%20%7C%20iPadOS%20%7C%20Android%20%7C%20macOS%20%7C%20Windows%20%7C%20Linux-22c55e)](#-platforms)
 [![License: Proprietary](https://img.shields.io/badge/License-Proprietary-red.svg)](LICENSE)
 [![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-ea4aaa?logo=githubsponsors&logoColor=white)](#-sponsor--support)
 
-[Features](#-at-a-glance) · [Roadmap](#%EF%B8%8F-roadmap) · [Player](#-player-available-now) · [Editor](#%EF%B8%8F-video-editor-v11-in-development) · [Platforms](#-platforms) · [Privacy](#-privacy) · [Build](#-getting-started)
+[At a glance](#-at-a-glance) · [Release](#-release-100) · [Roadmap](#%EF%B8%8F-roadmap) · [Engine](#-the-media-engine) · [Features](#-features) · [Platforms](#-platforms) · [Privacy](#-privacy) · [Build](#-getting-started)
 
-<img src="assets/branding/store/feature_graphic.svg?v=2" alt="Dovo feature graphic: view and play, edit and create, private by default" width="100%">
+<img src="assets/branding/store/feature_graphic.svg?v=2" alt="Dovo: view and play, edit and create, private by default" width="100%">
 
 </div>
 
@@ -28,309 +28,192 @@
 
 | | What it does | Status |
 |---|---|---|
-| 🎥 **Player** | Plays almost any video file or network stream, with a 10-band equalizer, 300% volume boost, subtitles, playlists, a queue, diagnostics and built-in network and media tools | ✅ **Available** (v1.0) |
-| ✂️ **Video editor** | Multi-track timeline, transitions, keyframes, chroma key, text, LUTs, speed ramps, hardware export and **on-device AI subtitles** on iPhone, iPad and Android | 🚧 **In development** (v1.1) |
-| 🗂️ **Files & Media Home** | Your photos, videos and documents in one place, in your own Dovo folders. Open PDFs, Office files and text right in the app, merge, sign or shrink PDFs, and still edit or make a montage in one tap | 🗓️ Planned (v1.2) |
-| 🤖 **AI Studio & rich subtitles** | Styled and karaoke captions on device, each speaker on their own caption line even when people talk over each other, and search that finds what's inside your photos and files. Optional bring-your-own-key AI for clean-up, emotion, emojis, translation and smarter search | 🗓️ Planned (v1.2) |
-| 🎨 **Photo editing & beauty** | The same editor edits photos (16-bit pipeline, HSL, curves, masks, keystone, batch export) and brings an 8-category beauty suite to photos and moving video | 🗓️ Planned (v1.2) |
-| 🖥️ **Desktop editor** | The full photo and video editor on macOS, Windows and Linux, with pro desktop tools | 🗓️ Planned (v1.3) |
-| 📷 **Dovo Camera** | A native camera with every control under your thumb, live beauty, pro modes and dual front+back capture. It also scans documents into searchable PDFs and reads QR codes and barcodes, showing you what a code does before anything opens | 🗓️ Planned (v1.3) |
+| 🗂️ **Files & Media Home** | Videos, photos, documents and other files in your own Dovo folders, with tabs, search, sorting, favourites, recents, Recently deleted and ZIP extraction | ✅ **In 1.0** |
+| 🎥 **Player** | MKV, MP4, MOV, WebM, AVI, TS and many more, HDR, subtitles, audio tracks, links and streams, Picture in Picture, AirPlay, a 10-band equalizer and A-B repeat, on Dovo's own engine | ✅ **In 1.0** |
+| ✂️ **Video editor** | Multi-track timeline, transitions, text, filters, keyframes, masks, green screen, voiceover and music, export up to 4K | ✅ **In 1.0** |
+| 💬 **Auto captions** | Captions made on your device, styled, with word timing and karaoke; import and export SRT/VTT | ✅ **In 1.0** |
+| 🖼️ **Photo tools** | 17 tools, from Convert and Remove background to Make GIF and Photos to PDF, many on several photos at once | ✅ **In 1.0** |
+| 📄 **Documents & PDF** | Read PDFs, text and spreadsheets, preview Office files; organise pages, merge, annotate, sign and compress | ✅ **In 1.0** |
+| 📡 **Share on Wi-Fi** | Play a video to people on the same network, in a browser or on another Dovo device, and watch together | ✅ **In 1.0** (iOS) |
+| 🧰 **Tools** | Media info, speed test, data usage, Speaker care and storage | ✅ **In 1.0** |
+| 🤖 **AI Studio, speakers & search** | Each speaker on their own caption line, search inside photos, scans and videos, and optional bring-your-own-key AI | 🚧 In development |
+| 🎨 **Photo editor & beauty** | A full photo editor and a beauty suite for photos and moving video | 🚧 In development |
+| 🎵 **Audio** | An Audio tab with songs, albums and artists, a full audio player, lyrics and audio editing | 🗓️ Planned |
+| 🖥️ **Desktop editor** and 📷 **Dovo Camera** | The editor on macOS, Windows and Linux; a native camera with document and QR scanning | 🗓️ Planned (1.3) |
 
-**Legend:** ✅ available · 🚧 in development · 🗓️ planned
+**Legend:** ✅ shipped · 🚧 in development · 🗓️ planned
+
+---
+
+## 🚀 Release 1.0.0
+
+Dovo's first store release is **1.0.0** for **iPhone and iPad**. The milestones below (1.1, 1.2, 1.3) are development stages, not store versions: the app version stays `1.0.0+1` until the release.
+
+| Step | State |
+|---|---|
+| Features for 1.0: Home, player, editor, captions, photo tools, PDF tools, Share on Wi-Fi, tools | ✅ Done, on `main` |
+| App Store Connect record: "Dovo: Media, Docs & Editor", subtitle "One place for media & docs", Photo & Video / Productivity | ✅ Created |
+| Store text: description, keywords, promotional text, release notes, review notes | ✅ Written (`ios/fastlane/metadata`) |
+| Privacy: "Data Not Collected", privacy policy and support page text | ✅ Written; pages go up on the website |
+| Store art: iPhone 6.9" and iPad 13" screenshots, header, search and universal images | 🚧 Final captures from `main` |
+| App preview: vertical film, 886x1920, 25 s | ✅ Done |
+| Age rating, content rights and App Privacy declarations | ⏳ Owner, in App Store Connect |
+| Upload and submit for review | ⏳ After the owner's go |
+
+**Google Play** follows as a later release with every feature on Android (see the roadmap).
 
 ---
 
 ## 🗺️ Roadmap
 
-| Release | Theme | What ships | Plans |
-|---|---|---|---|
-| **1.0** ✅ | Player | Cross-platform player on libmpv, library, playlists, queue, tools | – |
-| **1.1** 🚧 | Video editor | Multi-track video editor with on-device AI subtitles on iOS, iPadOS and Android | [Architecture](docs/v1.1/editor/ARCHITECTURE.md) · [Build plan](docs/v1.1/editor/BUILD_PLAN.md) |
-| **1.2** 🗓️ | Photos and files join videos | Files & Media Home for photos, videos and documents with PDF tools; AI Studio, rich subtitles, speaker lanes and search; photo editing and the beauty suite (iOS, Android; the Home on desktop too) | [Roadmap](docs/v1.2/V1_2_ROADMAP.md) · [Files & Media Home](docs/v1.2/files-media-home/FILES_MEDIA_HOME_PLAN.md) · [AI Studio](docs/v1.2/ai-studio/AI_STUDIO_PLAN.md) · [Photo & video editor](docs/v1.2/video-editor-update/VIDEO_EDITOR_UPDATE_PLAN.md) |
-| **1.3** 🗓️ | Everywhere and at capture | The editor on macOS, Windows and Linux; Dovo Camera with document and QR scanning (mobile first, then desktop webcams) | [Roadmap](docs/v1.3/V1_3_ROADMAP.md) · [Desktop editor](docs/v1.3/editor-desktop/DESKTOP_EDITOR_PLAN.md) · [Camera](docs/v1.3/camera-photo-video/NATIVE_CAMERA_PLAN.md) |
+### Done
+
+| Milestone | What was built |
+|---|---|
+| **1.0 Player** | Cross-platform player, library, playlists, queue, Stats for Nerds, speed test, stream check, media info |
+| **1.1 Video editor** | Multi-track editor on iPhone, iPad and Android with on-device auto captions ([architecture](docs/v1.1/editor/ARCHITECTURE.md) · [build plan](docs/v1.1/editor/BUILD_PLAN.md)) |
+| **1.2 S1–S5** | Foundations and speed test, the Files & Media Home, documents and share-in, PDF tools, rich subtitles ([roadmap](docs/v1.2/V1_2_ROADMAP.md) · [build plan](docs/v1.2/BUILD_PLAN.md) · [Files & Media Home](docs/v1.2/files-media-home/FILES_MEDIA_HOME_PLAN.md)) |
+| **1.2 S11** | Share on Wi-Fi: nearby Dovo devices, a browser link or QR code, and Watch together |
+| **Native engine on iOS** | Dovo's own readers, decoders, subtitle renderer and streaming; no libmpv or FFmpeg in the iOS app ([plan](docs/v1.2/player/NATIVE_ENGINE.md) · [to-do](docs/v1.2/player/ENGINE_TODO.md)) |
+| **Rust core** | The engine's portable core in Rust (`base`, `av`, `ffi`, `image`) with C/NEON kernels, fuzz targets and a test harness |
+| **Image engine and photo tools** | Formats, geometry, colour, compositing, animation and a tiled pipeline in Rust, HEIC and subject masks on Apple; the 17 photo tools in the Editor hub |
+| **Editor hub** | One Editor tab for video, photo and document editing |
+| **Size** | Release build cut from 63.8 MB to about 45 MB (obfuscated Dart, stripped symbols, fonts and models downloaded on first use) |
+| **Design** | Cinema theme (black and deep red), Dovo's own icon set, pill tabs, the D+v logo |
+
+### Now
+
+- **1.0.0 on the App Store:** final store art from `main`, then upload and review.
+- **S6 AI Studio and speakers:** on-device speaker separation with each speaker on their own caption line, overlapping speech handled, bring-your-own-key AI for clean-up, translation and Ask AI ([AI Studio plan](docs/v1.2/ai-studio/AI_STUDIO_PLAN.md)). Starts with the speaker models on Core ML to keep the app small.
+- **S8 Still Photo Mode:** the photo editor: tone, HSL, curves, crop and keystone, masks, text and stickers, presets and batch export ([plan](docs/v1.2/video-editor-update/VIDEO_EDITOR_UPDATE_PLAN.md)).
+
+### Next
+
+| | What |
+|---|---|
+| **Android with every feature** | The Rust core on Android with a Kotlin layer (MediaCodec, AAudio), the 1.2 features' Android halves, then Google Play |
+| **S10 Audio** | An Audio tab (songs, albums, artists from the files' own tags), a full and a mini audio player with lock-screen and AirPlay controls, playlists, lyrics, and audio tools (trim, join, normalise, convert, ringtone, extract audio) |
+| **S7 Search** | An on-device index: find a photo by what's in it, a scan by its words, a video by what was said, audio by its tags |
+| **S9 Beauty & retouching** | Face tracking and eight beauty categories on photos and moving video |
+| **Direct editing of every format** | Edit MKV, WebM, AVI, TS, MXF, ProRes and every other format the engine reads, without converting first |
+| **Best-in-class engine** | Recovery for damaged files, more subtitle formats, streaming and every remaining format, each measured on the iPhone |
+| **1.3 Desktop editor** | The full editor on macOS, Windows and Linux on the same engine ([plan](docs/v1.3/editor-desktop/DESKTOP_EDITOR_PLAN.md)) |
+| **1.3 Dovo Camera** | A native camera with pro controls, live beauty, dual capture, document scanning to searchable PDFs and safe QR and barcode scanning ([plan](docs/v1.3/camera-photo-video/NATIVE_CAMERA_PLAN.md) · [roadmap](docs/v1.3/V1_3_ROADMAP.md)) |
 
 ---
 
-## 🎥 Player (available now)
+## ⚙️ The media engine
+
+Dovo plays and edits with its own engine, `packages/dovo_media_engine`:
+
+- **`core/`** is portable Rust: container readers (Matroska/WebM, MP4/MOV, AVI, MPEG-TS and PS, Ogg, ASF/WMV, FLV, MXF, RealMedia, DV, raw streams, Blu-ray and DVD), audio and video decoders, subtitles and the image engine, behind one C interface (`ffi`). Every reader and decoder is written from its specification and checked bit-exact against conformance streams or the reference decoder, with a fuzz target each.
+- **`kernels/`** holds C and NEON hot loops.
+- **`apple/`** is the Swift layer: VideoToolbox and AudioToolbox hardware paths, Metal rendering, AirPlay, Picture in Picture, Now Playing, HEIC and subject masks.
+- **`android/`** is the Kotlin + JNI layer, in progress.
+- **`tool/`** is the harness that runs the core against reference output.
+
+On iOS the app has no libmpv or FFmpeg; dav1d covers AV1 on phones without AV1 hardware until Dovo's own AV1 decoder lands. Android, macOS, Windows and Linux still play through libmpv (`dovo_player_mpv`) and move to the engine format by format.
+
+---
+
+## 📋 Features
 
 <details open>
-<summary><b>Everything the player does</b></summary>
+<summary><b>🗂️ Files & Media Home</b></summary>
 
-### Playback & controls
-- Plays local files and network streams through libmpv, with hardware decoding (Auto-safe, Auto or Software).
-- Opens mkv, mp4, m4v, mov, avi, webm, ts, m2ts, mts, flv, wmv, ogv, 3gp, mpg and mpeg files.
-- Controls fade out after 3 seconds and come back on tap or mouse hover. There's a big Play/Replay button and a loading spinner.
-- **Touch gestures:**
-  - Tap to show or hide the controls.
-  - Double-tap the left or right side to seek back or forward. The step is 5, 10, 15 or 30 seconds (your choice), and repeated taps keep adding to the seek.
-  - Double-tap the middle to play or pause.
-- **Mouse:** click to play or pause, double-click for fullscreen.
-- **Control lock:** hides every control and blocks touches and shortcuts. The unlock button fades away and reappears when you tap.
-- **Seek bar:** tap or drag to seek, with a time tooltip, the buffered range and the A-B loop range shown on it.
-- **Time display:** tap to switch between elapsed/total and remaining time.
-- **Speed:** 0.25× to 3×, with the audio pitch kept natural. The speed is remembered between launches.
-- **A-B loop:** set A, set B, clear.
-- **Picture:** aspect ratio (Auto, 16:9, 4:3, 2.35:1), zoom from 50% to 300%, and color adjustments (brightness, contrast, saturation, gamma, hue), which are saved per video.
-- **Orientation:** a "Rotate screen" button on phones. On iPhone the player follows how the phone is held, and phones keep the library in portrait.
-- **Resume where you left off:** the position is saved automatically for every video.
-- **Previous / Next:** Previous restarts the current video if it has played for more than 5 seconds.
-- The screen stays awake while a video plays.
-- **Clear error messages:** missing file, unsupported format, network, permission or audio device. Press Play to retry.
-- **Adaptive toolbar:** buttons that don't fit move into a "More options" sheet.
-
-### Audio
-- Volume from 0% to 300%, with a highlighted boost zone above 100%, plus mute.
-- **10-band graphic equalizer** (31 Hz – 16 kHz, ±12 dB per band).
-- **Equalizer presets:** Flat, Rock, Pop, Bass Boost, Vocal / Dialogue, Classical, Cinema. "Custom" appears when you change bands yourself.
-- **Night mode** (quiets loud parts and lifts quiet ones), and **loudness normalization** to -16 LUFS.
-- **Audio delay:** ±2000 ms, saved per video.
-- **Audio track switching.** Matching external audio files load automatically.
-
-### Subtitles
-- Subtitle files next to the video, or in a `Subs` / `Subtitles` folder, load automatically.
-- Pick a subtitle track or turn subtitles off.
-- **Subtitle delay:** ±5000 ms, saved per video.
-- Font size (24–96 pt) and outline (0–8 px).
-- Subtitles use the app's Figtree font.
-
-### Library, playlists & queue
-- **Home:**
-  - "Now Playing" card.
-  - Quick actions: Open file, Open folder, Open link.
-  - **Continue watching:** progress bars, remove from history, clear all.
-  - Playlists and folders.
-- **Folders:** breadcrumbs, video counts, natural sorting (Episode 2 comes before Episode 10), season/episode badges (S01E02), Play all, Shuffle, Play next, Add to queue.
-- **Playlists:** create, rename, delete, play, shuffle, add videos or links, drag to reorder, play from here.
-- **Queue:** jump to any item, remove, drag to reorder, shuffle (restores the original order when turned off), repeat Off / All / One, and auto-play of the next video.
-- **Open link:** plays http, https, rtsp, rtmp, srt, udp, rtp, mms and file URLs, with a paste button and address checking.
-- **Open with Dovo:**
-  - Android: open videos from other apps and links.
-  - iOS: open from Files and from other apps.
-  - macOS: open from Finder.
-  - All platforms: `dovo://` links.
-- **Drag and drop** of files and folders onto the player (desktop).
-
-### Diagnostics
-- **Stats for Nerds:** resolution, FPS, codecs, hardware decoding, dropped and delayed frames, A/V sync, bitrate, audio channels and color space. Copy the report with one tap.
-
-### Settings, tools & account
-- **Player settings panel:** Video, Color, Audio & Equalizer, Subtitles, Playback and a Keyboard Shortcuts list.
-- **App Settings:**
-  - Profile.
-  - Tools.
-  - Double-tap seek step.
-  - About, Privacy Policy, Terms of Use.
-- **Tools (built in, no third-party services):**
-  - 📶 **Speed test:** ping, download, upload and jitter, with a live dial. Tells you what your connection can handle (4K/1080p/720p streaming, video calls, going live).
-  - 🔎 **Stream check:** tells you whether a link will play. Detects HLS/DASH, quality levels, live vs on-demand, seeking support and DRM.
-  - 🎞️ **Media info:** container, duration, size, bitrate and every track (codec, profile, language, HDR, rotation).
-  - 📊 **Data usage calculator:** data needed for a watch time, or watch time for a data allowance, by quality.
-  - 🗄️ **Storage & history:** app video and cache size, clear watch history, resume points or cache. Your videos are never deleted.
-- **Profile:** name, email, phone and date of birth, stored on the device only.
-- **About:** version and contact support.
-
-### Desktop
-- Custom title bar showing the video title, always-on-top pin and fullscreen. Windows and Linux get window buttons.
-- On macOS the window reopens from the Dock, and there's a Main Window menu item.
-- Keyboard shortcuts (see below).
+- Tabs for Home, Videos, Photos, Documents and folders; Continue watching, recents and favourites on Home.
+- Dovo folders: make, rename, move and nest folders and mix any kind of file in them. They live inside Dovo and come along in the phone's backups.
+- Import from Photos, Files or another app ("Open with Dovo" and the Share Extension). An import is a copy: originals stay as they are.
+- Save to Files or Photos, or share; select many files at once for share, move, delete, merge into PDF or the photo tools.
+- Search and sorting by name, date, size or type; Recently deleted keeps removed files for 30 days.
+- Open ZIP archives and extract them.
 
 </details>
-
----
-
-## ✂️ Video editor (v1.1, in development)
-
-Built natively for **iPhone, iPad and Android** (iOS 15+, Android 10+). The iOS engine uses AVFoundation, Core Image and Metal; the Android engine uses Media3 and OpenGL ES. Both render the same project the same way, checked by frame-by-frame parity tests. On desktop the editor arrives in 1.3.
 
 <details>
-<summary><b>Full v1.1 feature list</b></summary>
+<summary><b>🎥 Player</b></summary>
 
-**Opening the editor**- Edit button on the Home screen, next to Settings.
-- **Edit** while a video is playing, starting at the current position.
-
-**Projects & timeline**
-- Create, save, rename, duplicate, reopen and delete projects. Autosave, crash recovery and project format upgrades.
-- **Non-destructive:** your original media is never modified, moved, renamed or deleted.
-- **Multi-track timeline:** multiple video, audio, text, subtitle and image/overlay tracks.
-- **Timeline view:** zoom and scroll, playhead and time ruler, snapping to clips, markers and the playhead.
-- Single and multi-select, track lock, visibility, mute and solo.
-- Clip thumbnails, audio waveforms, clip duration and details.
-- Full undo/redo history.
-- Detects missing media and lets you relink it. Media management.
-
-**Basic editing**
-- Import video, audio and images.
-- Cut, trim, split, delete, duplicate, copy/paste and move.
-- Ripple delete, ripple insert and replace media.
-- Freeze frame, reverse video, frame-accurate seeking and markers.
-
-**Transform**
-- Position, scale, rotation, horizontal and vertical flip, crop, opacity and aspect ratio.
-- Drag directly in the preview to adjust, and reset the transform in one tap.
-
-**Speed**
-- 0.25×, 0.5×, 0.75×, 1×, 1.25×, 1.5×, 2×, 3× and 4×, or a custom speed.
-- Speed ramping.
-- The audio pitch stays natural and audio stays in sync.
-
-**Text**
-- Text overlays with font, size, bold/italic, alignment, color, opacity, letter and line spacing, background, outline and shadow.
-- Position, rotation, scale and duration.
-- Animations: Fade, Slide, Scale and Typewriter.
-
-**Subtitles**
-- Create, edit, retime, move, split, merge and delete subtitles.
-- Style them and position them on a subtitle track.
-- Import and export SRT and VTT.
-- Burn subtitles into the exported video.
-
-**AI subtitles (on-device)**
-- Generate subtitles straight from a video or audio clip in the language you choose.
-- Processing:
-  - Extracts the audio.
-  - Turns speech into text with timestamps.
-  - Splits the text into subtitles automatically.
-- The generated subtitles are added to the timeline and are fully editable.
-- Regenerate them, export them as SRT/VTT, or burn them into the exported video.
-- **Private:**
-  - Runs entirely on your device with whisper.cpp.
-  - The speech model downloads once, only after you agree.
-  - After that it works offline.
-- Captions are the only AI feature in v1.
-
-**Audio**
-- Multiple audio tracks.
-- Import audio, or extract it from video.
-- Trim, split, move, duplicate and delete.
-- Volume, fade in/out, mute and waveforms.
-- Background music, voice recording where supported, and audio sync.
-
-**Effects & color**
-- Brightness, contrast, saturation, exposure, highlights, shadows, temperature and tint.
-- Sharpness, blur, vignette and opacity.
-- Color presets.
-- `.cube` LUT import with an intensity control.
-
-**Transitions**
-- Fade, cross dissolve, dip to black, dip to white, slide, wipe and zoom.
-- Adjustable duration and direction, with a preview.
-
-**Picture-in-picture & compositing**
-- Video over video and image over video, with multiple overlays.
-- Resize, move, rotate, crop, opacity and independent timing.
-- **Chroma key:**
-  - Green screen or a custom key color.
-  - Similarity, smoothness and spill reduction.
-  - Live preview.
-- **Masks:** rectangle and circle, with position, size, feather and opacity.
-
-**Keyframes**
-- Animate position, scale, rotation, opacity, volume and basic effects.
-- Add, remove, move and edit keyframes, with linear interpolation.
-
-**Preview**
-- Real-time timeline preview with play/pause and frame/time seeking.
-- Fullscreen preview.
-- Preview quality options.
-- Current time and duration display.
-
-**Export**
-- Real video rendering, hardware-accelerated where supported.
-- **Formats:**
-  - MP4, and MOV where supported.
-  - H.264, and H.265 where supported.
-- Choose the resolution, FPS, video bitrate and audio bitrate.
-- **Presets:** quality presets, YouTube, YouTube Shorts, Instagram and TikTok, or custom settings.
-- Export progress and cancel.
-- Background rendering where supported.
-
-**Performance**
-- Thumbnail and waveform caches and proxy media.
-- Lazy timeline drawing and background workers.
-- Large-project support.
-
-**Touch & keyboard**
-- **Touch:**
-  - Drag clips, trim handles and split controls.
-  - Pinch to zoom the timeline, long-press menus and touch preview controls.
-  - A bottom editing toolbar with tool tabs and bottom sheets.
-- **Keyboard (iPad and Android tablets):**
-  - Editor shortcuts (see below).
-  - Mouse and trackpad timeline control.
-  - Drag and drop of media.
+- Plays MKV, MP4, M4V, MOV, WebM, AVI, TS, M2TS, FLV, WMV, OGV, 3GP, MPEG and more, including HDR video and rare audio (DTS, TrueHD, AC-3/E-AC-3, Opus, Vorbis, FLAC, WMA).
+- Links and streams: HTTP, HLS, DASH, RTSP, RTMP and more, with a stream check before you play.
+- Subtitles from the file or next to it (SRT, ASS/SSA, VTT, PGS and more), drawn by Dovo and lifted above the controls; subtitle and audio delay; audio track switching.
+- Picture in Picture, AirPlay, speed 0.25× to 3× with natural pitch, A-B repeat, aspect and zoom, picture adjustments saved per video.
+- Volume up to 300% with a limiter, a 10-band equalizer with presets, night mode and loudness levelling.
+- Gestures: swipe for brightness, volume and seeking, double-tap to skip (5, 10, 15 or 30 s), control lock.
+- Resume where you left off, Video Playlists, the queue with repeat and shuffle, natural sorting and season/episode badges.
+- Stats for Nerds: resolution, frame rate, codecs, hardware decoding, dropped frames, A/V sync, bitrate and colour space.
 
 </details>
 
----
+<details>
+<summary><b>✂️ Video editor</b></summary>
 
-## 🔭 Coming next
+- Projects with autosave, crash recovery and undo/redo; your original media is never changed.
+- Multi-track timeline with video, audio, text, caption and overlay tracks, thumbnails and waveforms, snapping and markers.
+- Trim, split, crop, speed and speed curves, freeze frame, reverse, transitions, text and titles, filters and adjustments, `.cube` LUTs, keyframes, masks, green screen, overlays, voiceover and music.
+- **Auto captions** on the device after a one-time speech model download (whisper.cpp): styled captions, word timing, karaoke, a transcript view and timing tools; import and export SRT and VTT, or burn them in.
+- Export in any shape, frame rate and resolution up to 4K, H.264 or HEVC, with presets for common sizes and platforms.
+- Touch-first on iPhone and iPad, with keyboard shortcuts when a keyboard is attached.
 
-### 🗂️ Files & Media Home (v1.2)
-- One home for **photos, videos and documents**: filter by All, Videos, Photos or Documents, and narrow documents down to PDF, Word, Excel, PowerPoint or text/CSV. The classic Home stays exactly as it is: Now Playing, Continue Watching, playlists, folders, queue and stream links all keep working.
-- **Your own Dovo folders:** make, rename, move and nest folders and mix any kind of file in them. They live inside Dovo and come along in your phone's backups. Favourites, recents, search and sorting by name, date, size or type.
-- **Bring files in, get them out:** import from Photos or your Gallery, from Files, or "Open with Dovo" from another app. Your originals are never touched. Send things out with Save to Files (iPhone), Save to Downloads (Android) or the share sheet.
-- **Open things right here:** photos and videos as before, PDFs in a proper PDF viewer, and Word, Excel, PowerPoint and text files in a quick preview on iPhone, iPad and Mac. On Android, text and CSV open in the app and Office files hand off to the app you already use. Viewing only, no Office editing.
-- **PDF tools:** merge, split, reorder, rotate and delete pages, highlight and add notes, sign, and shrink big PDFs.
-- Albums and device folders, a fast grid for libraries of 50,000+ items, a full-screen photo viewer, and **Make Video Montage** from any mix of photos and videos.
+</details>
 
-### 🤖 AI Studio & rich subtitles (v1.2)
-- **On device:** style any word of a caption, place lines anywhere, word-by-word karaoke from the AI subtitle timings, a transcript view, timing tools, font import (`.ttf`/`.otf`), style presets, and support for Indic, Arabic, Hebrew and Thai scripts.
-- **Who said what:** Dovo can work out who is speaking, right on your phone, and give each person their own caption line with their own look. When two people talk at once, both get their own captions at the right time instead of one jumbled line. Rename speakers to real names in a tap.
-- **Search that looks inside:** find a photo by what's in it, a scan by the words on it, or a video by what was said. The search index stays on your device.
-- **AI Studio, off by default:** bring your own key for Google Gemini, OpenAI, Anthropic Claude, OpenRouter or xAI Grok to clean up transcripts, detect emotion and tone, add emojis, label speakers and translate subtitle tracks. It can also turn a plain question like "receipts from last March" into a search (only your question is sent), and, if you choose a folder, describe its photos and files so you can search them by meaning.
-- **Nothing is sent without your Send.** Every request shows exactly what goes where; every AI result is a suggestion you accept or reject, and accepting can be undone. Keys stay in the iOS Keychain or Android Keystore.
+<details>
+<summary><b>🖼️ Photo tools</b></summary>
 
-### 🎨 Photo editing & beauty suite (v1.2)
-- Open a photo and the editor switches to **photo mode**: 16-bit processing, exposure, contrast, highlights, shadows, whites, blacks, clarity, dehaze, an 8-channel HSL mixer, RGB curves, gradient and brush masks, crop and perspective keystone, text and stickers, copy/paste looks, batch export (JPEG, PNG, WebP, HEIC), and **Add to Video Project** with Ken Burns motion.
-- **8-category beauty suite** for photos and video clips: face shape, eyes and brows, nose and lips, skin, makeup, body, filters and presets, with face tracking that stays steady on moving video, up to 4 faces, and keyframes.
-- Originals are never changed: photo edits are saved as `.dvphoto` recipes, video as `.dnproj` projects.
+Convert, Compress, Resize, Rotate, Remove background, Border and frame, Device frame, Combine photos, Contact sheet, Split into tiles, Wallpaper maker, Compare two photos, Colours in photo, Make GIF, GIF to photos, Photos to PDF and PDF to photos.
 
-### 🖥️ Desktop editor (v1.3)
-- **Every phone editing feature** on macOS, Windows and Linux: video, photo mode, beauty, AI subtitles and AI Studio.
-- **Engines:** macOS shares the tested iOS engine; Windows and Linux share one engine written in Rust with GPU rendering (Direct3D 12 / Vulkan) and hardware decode and encode (Media Foundation, GStreamer).
-- **Crash-safe by design:** memory-safe Rust, a crash fence on every native call, and unusual formats (MKV, WebM, AVI, ProRes) opened by an isolated helper process that converts them on import.
-- **Desktop extras:** 4K preview without proxies, GPU-accelerated AI subtitles, batch export queue, ProRes export (macOS), colour scopes, a 3-pane workspace, Select/Razor/Slip/Ripple tools, J-K-L shuttle and native menus.
+- Open them from the Editor tab, a photo's ⋯ menu or a selection of photos.
+- Many tools work on several photos at once; each saves a new file and leaves the original as it is.
+- Save to Dovo, Photos or Files, or share the result.
 
-### 📷 Dovo Camera (v1.3)
-- **Every control under your thumb:** a haptic dial for zoom, exposure, ISO, shutter, focus, white balance and beauty strength; a quick bar you arrange yourself; saved **My Modes**; a left-handed layout.
-- **Fast to reach and to shoot:** volume buttons and the iPhone Camera Control as shutter, launch from the lock screen, Control Center or Android Quick Settings, viewfinder in about half a second, zero shutter lag where the phone supports it.
-- **Native pro features:** ProRAW, Apple Log and ProRes on supporting iPhones; RAW and 10-bit HLG on supporting Android phones; the phone's own Night, HDR and portrait modes where available; manual ISO, shutter, focus with peaking, zebra stripes and a histogram.
-- **Live beauty, filters, LUTs and overlays** with the same look as the editor; **dual front+back capture** with picture-in-picture shapes; audio routing (mic, device audio where the platform allows, or both on separate tracks).
-- **Keep editable:** save the clean original plus a recipe so the editor can change the beauty, filter or overlays later.
-- **Scan documents:** point at a page and it finds the edges, snaps it straight and cleans it up in colour, greyscale or black and white. Text is read on your phone, so the PDF is searchable and you can copy from it. Turn photos into a PDF too, then share it or save it to your Dovo folders, Files or Downloads.
-- **QR codes and barcodes:** scan live, in a dedicated mode, or from a screenshot. You always see what a code will do before anything happens: the real web address with a warning if it looks fishy, Wi-Fi to join, a contact or event to add, a product number to look up.
-- **Pay with your own UPI app:** payment QR codes show who you're paying and how much, then open GPay, PhonePe, Paytm, BHIM or whichever app you use. Dovo never touches your money or your payment details.
-- **Save codes for later:** keep a bill's QR with a name, a note and a reminder ("pay the electricity bill"), show it full screen for someone else to scan, or tap Pay when it's due.
-- iPhone and Android first, then macOS (webcams and iPhone as a webcam), then Windows and Linux webcams.
+</details>
+
+<details>
+<summary><b>📄 Documents & PDF</b></summary>
+
+- Read PDFs, text files and spreadsheets in Dovo, and preview Word, Excel and PowerPoint files.
+- Organise pages (reorder, rotate, delete, split), merge PDFs and photos, annotate, sign and compress, all on the device.
+- Saved signatures stay on this device only.
+
+</details>
+
+<details>
+<summary><b>📡 Share on Wi-Fi & 🧰 Tools</b></summary>
+
+- **Share on Wi-Fi:** nearby Dovo devices find what you share and play it; anyone else opens a link or QR code in a browser; Watch together keeps everyone in sync.
+- **Media info:** the details of any video, audio file, photo or document.
+- **Speed test and data usage:** download, upload, ping and jitter, and how much data streaming takes.
+- **Speaker care:** clean and test the speakers and microphone.
+- **Storage:** what Dovo uses, and clearing caches, history or resume points without touching your files.
+
+</details>
 
 ---
 
 ## 💻 Platforms
 
-| Platform | Player | Video editor | Photo editing & beauty | AI Studio | Camera |
+| Platform | Player | Home, documents & PDF | Video editor & captions | Photo tools | Share on Wi-Fi |
 |---|---|---|---|---|---|
-| **iOS / iPadOS** | ✅ | 🚧 v1.1 (iOS 15+) | 🗓️ v1.2 | 🗓️ v1.2 | 🗓️ v1.3 |
-| **Android** | ✅ | 🚧 v1.1 (Android 10+) | 🗓️ v1.2 | 🗓️ v1.2 | 🗓️ v1.3 |
-| **macOS** | ✅ | 🗓️ v1.3 | 🗓️ v1.3 | 🗓️ v1.3 | 🗓️ v1.3 (webcams, iPhone as webcam) |
-| **Windows** | ✅ | 🗓️ v1.3 | 🗓️ v1.3 | 🗓️ v1.3 | 🗓️ v1.3 or 1.3.x (webcams) |
-| **Linux** | ✅ | 🗓️ v1.3 (supported with diagnostics) | 🗓️ v1.3 | 🗓️ v1.3 | 🗓️ v1.3 or 1.3.x (webcams) |
+| **iOS / iPadOS** | ✅ own engine | ✅ | ✅ | ✅ | ✅ |
+| **Android** | ✅ libmpv, engine in progress | ✅ (PDF tools partly) | ✅ | 🗓️ | 🗓️ |
+| **macOS** | ✅ libmpv | ✅ | 🗓️ 1.3 | 🗓️ | 🗓️ |
+| **Windows / Linux** | ✅ libmpv | Home ✅, PDF 🗓️ 1.3 | 🗓️ 1.3 | 🗓️ | 🗓️ |
 
-Features a device can't support (for example dual cameras, depth, manual shutter on basic webcams, or a hardware encoder) are **hidden, not greyed out**.
+Order of work: iOS first, then macOS, then Android. Features a device can't support are hidden, not greyed out.
 
 ---
 
 ## 🔒 Privacy
 
-- **On device by default.** Playback, editing, AI subtitles, photo editing, beauty and the camera run on your device and work offline.
-- **The only downloads** are the speech model for AI subtitles, after you agree, and (planned, Linux only) a one-time encoder download on machines without a hardware encoder.
-- **AI Studio is optional and off by default.** When you turn it on, requests go only to the provider you choose, with your own key, after you press Send.
-- **Your originals are never changed,** moved or deleted by the editor. No telemetry, no accounts, no ads.
+- **No accounts, analytics, ads or tracking.** The App Store label is "Data Not Collected".
+- **Everything runs on the device:** playback, editing, captions, photo tools and PDF tools work offline, and files are never uploaded.
+- **Dovo goes online only when you ask:** to play a link, run a speed test, share on Wi-Fi, download a font for titles and captions, or download the speech model for Auto captions (after you agree).
+- **AI Studio (in development) is optional and off by default:** requests go only to the provider you pick, with your own key, after you press Send.
 
 ---
 
 ## ⌨️ Keyboard shortcuts
 
-**Player** ✅
+**Player**
 
 | Shortcut | Action |
 |---|---|
@@ -350,7 +233,7 @@ Features a device can't support (for example dual cameras, depth, manual shutter
 | <kbd>#</kbd> | Next audio track |
 | <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>,</kbd> | Player settings |
 
-**Editor** 🚧 (v1.1 on iPad and Android tablets with a keyboard; desktop tools arrive in v1.3)
+**Editor** (iPad and Android tablets with a keyboard)
 
 | Shortcut | Action |
 |---|---|
@@ -362,47 +245,47 @@ Features a device can't support (for example dual cameras, depth, manual shutter
 | <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd> | Redo |
 | <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>C</kbd> / <kbd>V</kbd> | Copy / paste |
 | <kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>D</kbd> | Duplicate |
-| <kbd>J</kbd> / <kbd>L</kbd> | Shuttle reverse / forward, 1× to 8× (v1.3 desktop) |
-| <kbd>I</kbd> / <kbd>O</kbd> | Mark in / out (v1.3 desktop) |
-| <kbd>V</kbd> · <kbd>C</kbd> · <kbd>Y</kbd> · <kbd>B</kbd> | Select · Razor · Slip · Ripple tools (v1.3 desktop) |
 
 ---
 
 ## 🏗️ Project structure
 
-Dovo is a Flutter and Dart monorepo with strict package boundaries.
+A Flutter and Dart monorepo with strict package boundaries.
 
 ```
 dovo/
-├── lib/                              App root, composition root, router
+├── lib/                       App root, composition root, router, wiring
 ├── packages/
-│   ├── dovo_playback/              libmpv / media_kit playback engine
-│   ├── dovo_data/                Models, storage, natural sort, sessions, tools, SQLite
-│   ├── dovo_ui_kit/              Design system: Figtree, custom components
-│   ├── dovo_platform/            Window, orientation and wakelock bridges
-│   ├── dovo_features/            Player, library, queue and settings screens
-│   ├── dovo_documents/           Document viewers, PDF tools and the PDFKit / PdfRenderer plugin
-│   ├── dovo_video/               Video editor: projects, timeline, preview, panels, export, captions; pure Dart core
-│   ├── dovo_render/              Render API: engine contract, fake engine, reference renderer, fonts, native bridge
-│   ├── dovo_media_engine/        Media engine: Rust core, Swift + Metal (iOS) and Kotlin + Media3 (Android) layers
-│   ├── dovo_library/             Files & Media Home: library, native bridges, link downloads, search
-│   └── dovo_ai/                  AI layer: providers, AI Studio, captions, on-device speech, faces
-├── docs/
-│   ├── v1.1/editor/                  Video editor architecture, build plan, designs, spikes
-│   ├── v1.2/                         Files & Media Home, AI Studio, photo & video editor update
-│   └── v1.3/                         Desktop editor, Dovo Camera
-├── scripts/ci/editor/                Dovo CI scripts (core, Flutter packages, iOS, Android, whisper)
-└── test/                             App-level tests
+│   ├── dovo_media_engine/     Media engine: Rust core, C/NEON kernels, Swift (Apple) and Kotlin (Android) layers, harness
+│   ├── dovo_playback/         Playback controller and the iOS player plugin over the engine
+│   ├── dovo_player_mpv/       libmpv player for Android, macOS, Windows and Linux (leaves format by format)
+│   ├── dovo_render/           Render and image API: engine contract, reference renderer, fonts, native bridge
+│   ├── dovo_video/            Video editor: projects, timeline, preview, panels, export, captions
+│   ├── dovo_photo/            Photo viewer and the photo tools
+│   ├── dovo_documents/        Document viewers and PDF tools
+│   ├── dovo_library/          Files & Media Home: library, imports, native bridges, links, search
+│   ├── dovo_features/         Player, Home, Editor hub, settings and tools screens
+│   ├── dovo_ai/               AI layer: on-device speech (whisper.cpp), providers, AI Studio
+│   ├── dovo_diarization/      On-device speaker separation
+│   ├── dovo_data/             Models, storage, natural sort, sessions, SQLite
+│   ├── dovo_secure_keys/      Keychain and Keystore for AI keys
+│   ├── dovo_platform/         Window, orientation and wakelock bridges
+│   ├── dovo_ui_kit/           Design system: Figtree, Dovo icons, components
+│   └── dovo_test_support/     Shared test helpers
+├── docs/                      Plans: v1.1 editor, v1.2 (Home, AI Studio, engine), v1.3 (desktop, camera)
+├── scripts/                   Phone build, release defines, release snapshot, icons, engine benchmarks, CI
+└── test/                      App-level tests
 ```
 
 ---
 
-## 🚀 Getting started
+## 🛠️ Getting started
 
 ### Prerequisites
 - [Flutter SDK](https://docs.flutter.dev/get-started/install) 3.50 (stable)
+- [Rust](https://rustup.rs) with the Apple targets (`aarch64-apple-ios`, `aarch64-apple-ios-sim`, `aarch64-apple-darwin`) and, for Android, the Android targets and `cargo-ndk`
 - Xcode 26 for iOS and macOS
-- Android Studio with the Android SDK, NDK and CMake 3.22.1 for Android and the AI subtitle engine
+- Android Studio with the Android SDK, NDK and CMake 3.22.1 for Android
 - Visual Studio with C++ build tools for Windows
 
 ### Run
@@ -412,18 +295,20 @@ cd dovo
 flutter pub get
 ```
 
+Features still in development stay behind `--dart-define` switches (default off). The release build turns on the ones listed in `scripts/release_defines.txt`:
+
+```bash
+flutter run -d ios $(grep -v '^#' scripts/release_defines.txt | sed 's/^/--dart-define=/')
+```
+
 ```bash
 flutter run -d macos
 ```
 
-The editor is in development and switched off by default. To try it on a phone or simulator:
+A release build for a connected iPhone, with symbols kept for crash reports:
 
 ```bash
-flutter run -d ios --dart-define=DOVO_EDITOR=true
-```
-
-```bash
-flutter run -d android --dart-define=DOVO_EDITOR=true --dart-define=DOVO_AUTO_CAPTIONS=true
+scripts/build_phone.sh
 ```
 
 ### Test
@@ -432,7 +317,7 @@ flutter test
 ```
 
 ```bash
-./scripts/ci/editor/core.sh
+cd packages/dovo_media_engine/core && cargo test --release
 ```
 
 ---
