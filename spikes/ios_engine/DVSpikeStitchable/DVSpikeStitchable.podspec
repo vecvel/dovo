@@ -7,7 +7,7 @@ Pod::Spec.new do |s|
   s.summary          = 'IOS-01 spike: [[stitchable]] Metal CI kernels without -fcikernel.'
   s.description      = 'Throwaway spike pod (not shipped).'
   s.homepage         = 'https://vecvel.com'
-  s.license          = { :type => 'Proprietary', :text => 'Copyright Vecvel' }
+  s.license          = { :type => 'Proprietary', :text => 'Copyright Dovo' }
   s.author           = { 'Vecvel' => 'support@vecvel.com' }
   s.source           = { :path => '.' }
   s.platform         = :ios, '15.0'

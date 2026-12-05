@@ -450,5 +450,5 @@ If Dovo is useful to you, sponsoring helps keep it moving:
 
 ## 📄 License & conduct
 
-- **License:** Proprietary. Copyright © 2026 vecvel. All rights reserved. See [`LICENSE`](LICENSE).
+- **License:** Proprietary. Copyright © 2026 Dovo. All rights reserved. See [`LICENSE`](LICENSE).
 - **Code of conduct:** see [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).

@@ -14,7 +14,7 @@ Pod::Spec.new do |s|
   s.summary          = 'Dovo documents plugin (PDFKit viewer, text and page tools).'
   s.description      = 'Dovo documents plugin (PDFKit viewer, text and page tools).'
   s.homepage         = 'https://vecvel.com'
-  s.license          = { :type => 'Proprietary', :text => 'Copyright Vecvel' }
+  s.license          = { :type => 'Proprietary', :text => 'Copyright Dovo' }
   s.author           = { 'Vecvel' => 'support@vecvel.com' }
   s.source           = { :path => '.' }
   s.source_files     = 'Classes/**/*.swift'

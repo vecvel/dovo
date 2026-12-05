@@ -11,7 +11,7 @@ Pod::Spec.new do |s|
   s.summary          = 'Dovo secure keys plugin (AI provider keys in the Keychain).'
   s.description      = 'Dovo secure keys plugin: AI provider keys in the iOS Keychain (WhenUnlockedThisDeviceOnly, never synchronised).'
   s.homepage         = 'https://vecvel.com'
-  s.license          = { :type => 'Proprietary', :text => 'Copyright Vecvel' }
+  s.license          = { :type => 'Proprietary', :text => 'Copyright Dovo' }
   s.author           = { 'Vecvel' => 'support@vecvel.com' }
   s.source           = { :path => '.' }
   s.source_files     = 'Classes/**/*.swift'
