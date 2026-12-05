@@ -12,7 +12,10 @@
 //   of its centre. A cell shows the frame nearest to the time at its centre, mapped through the
 //   clip's speed and reverse (`ClipTimeMap`), so thumbnails follow ramps and reversed clips. (A
 //   sparser grid let the first cell round down to the clip's very first frame, the black
-//   fade-in of most films, so the clip looked as if it started a cell late.)
+//   fade-in of most films, so the clip looked as if it started a cell late.) Grid frames at or
+//   past the media's end don't exist (the engine fails a tile that starts there), so the last
+//   cell of a clip that runs to the end of its media shows the last frame before the end instead
+//   of staying grey.
 // * Priorities: visible tiles > overscan prefetch. At most [maxInFlight] engine requests run; a
 //   waiting visible request pre-empts a running prefetch one. Every paint pass (`beginPaint` ..
 //   `endPaint`) marks the tiles it touched; requests it did not touch are cancelled through
@@ -138,6 +141,7 @@ final class _Plan {
     required this.cellWidth,
     required this.map,
     required this.item,
+    required this.endUs,
   });
 
   final ResolvedMedia media;
@@ -148,6 +152,10 @@ final class _Plan {
   final double cellWidth;
   final ClipTimeMap? map;
   final ItemModel item;
+
+  /// Where the media's frames end (µs, exclusive): its duration, or just past the last source
+  /// time the clip shows when the duration is unknown.
+  final double endUs;
 
   int get framesPerTile => still ? 1 : ThumbnailCache.framesPerTile;
 
@@ -160,11 +168,15 @@ final class _Plan {
       );
 
   /// The source time (µs) shown at timeline time [t].
-  double sourceAt(TimeUs t) {
-    final m = map;
-    if (m != null) return m.sourceAt(t);
-    return item.sourceIn + (t - item.start) * item.avgSpeed;
-  }
+  double sourceAt(TimeUs t) => sourceTimeOf(item, map, t);
+
+  /// The frame on the [intervalUs] grid that shows source time [sourceUs] (see
+  /// [ThumbnailCache.frameFor]).
+  int frameAt(double sourceUs, int intervalUs) => ThumbnailCache.frameFor(sourceUs, intervalUs, endUs: endUs);
+
+  /// The source time (µs) [item] shows at timeline time [t], through [map] when there is one.
+  static double sourceTimeOf(ItemModel item, ClipTimeMap? map, TimeUs t) =>
+      map != null ? map.sourceAt(t) : item.sourceIn + (t - item.start) * item.avgSpeed;
 }
 
 /// The thumbnail strips of the timeline canvas (ux.md §17.3). See the file comment.
@@ -256,6 +268,15 @@ class ThumbnailCache with TimelineThumbnailHook {
       if (ms <= span * 1.0001) best = ms;
     }
     return best;
+  }
+
+  /// The frame (index on the [intervalUs] grid) a cell showing source time [sourceUs] draws: the
+  /// nearest grid frame the media has, whose frames end at [endUs] (exclusive). A cell whose
+  /// nearest grid frame lies at or past the end (the last cell of a clip that runs to the end of
+  /// its media) gets the last frame before the end.
+  static int frameFor(double sourceUs, int intervalUs, {required double endUs}) {
+    final last = math.max(0, (endUs / intervalUs).ceil() - 1);
+    return math.min(math.max(0, (sourceUs / intervalUs).round()), last);
   }
 
   /// Decodes a JPEG strip with the engine's codec.
@@ -386,7 +407,7 @@ class ThumbnailCache with TimelineThumbnailHook {
     for (var k = first; k < last; k++) {
       final rect = Rect.fromLTWH(body.left + k * cell, body.top, cell, body.height);
       final t = _clampTime(clip.timeAt(rect.center.dx), item);
-      final frame = plan.still ? 0 : _frameOf(plan.sourceAt(t), intervalUs);
+      final frame = plan.still ? 0 : plan.frameAt(plan.sourceAt(t), intervalUs);
       final tile = plan.still ? 0 : frame ~/ framesPerTile;
       lowTile = lowTile == null ? tile : math.min(lowTile, tile);
       highTile = highTile == null ? tile : math.max(highTile, tile);
@@ -434,8 +455,8 @@ class ThumbnailCache with TimelineThumbnailHook {
     final to = math.min(item.end - 1, _window.end);
     if (to < from) return;
     final intervalUs = plan.intervalMs * 1000;
-    final a = _frameOf(plan.sourceAt(_clampTime(from, item)), intervalUs);
-    final b = _frameOf(plan.sourceAt(_clampTime(to, item)), intervalUs);
+    final a = plan.frameAt(plan.sourceAt(_clampTime(from, item)), intervalUs);
+    final b = plan.frameAt(plan.sourceAt(_clampTime(to, item)), intervalUs);
     final lo = math.min(a, b) ~/ framesPerTile;
     final hi = math.max(a, b) ~/ framesPerTile;
     final tiles = math.min(hi - lo + 1, maxPrefetchTilesPerClip);
@@ -526,6 +547,8 @@ class ThumbnailCache with TimelineThumbnailHook {
     final cell = math.max(8.0, bodyHeight * aspect);
     final height = heightBucket(bodyHeight, clip.devicePixelRatio);
     final still = item.kind == ItemVisualKind.image || item.kind == ItemVisualKind.freeze;
+    final map = still ? null : _mapOf(item);
+    final duration = visual?.duration ?? 0;
     ResolvedMedia? media;
     var proxy = false;
     if (!still && (visual?.proxyReady ?? false)) {
@@ -544,8 +567,11 @@ class ThumbnailCache with TimelineThumbnailHook {
       heightPx: height,
       intervalMs: still ? stillIntervalMs : intervalFor(cellWidthPx: cell, pxPerSecond: clip.pxPerSecond, avgSpeed: item.avgSpeed),
       cellWidth: cell,
-      map: still ? null : _mapOf(item),
+      map: map,
       item: item,
+      endUs: duration > 0
+          ? duration.toDouble()
+          : math.max(_Plan.sourceTimeOf(item, map, item.start), _Plan.sourceTimeOf(item, map, item.end - 1)) + 1,
     );
   }
 
@@ -572,15 +598,13 @@ class ThumbnailCache with TimelineThumbnailHook {
 
   static TimeUs _clampTime(TimeUs t, ItemModel item) => t < item.start ? item.start : (t >= item.end ? item.end - 1 : t);
 
-  static int _frameOf(double sourceUs, int intervalUs) => math.max(0, (sourceUs / intervalUs).round());
-
   /// A cached strip of a neighbouring interval (or the other proxy flag) that has the frame for
   /// [sourceUs], nearest interval first.
   (_Strip, int)? _fallback(_Plan plan, double sourceUs) {
     for (final ms in _fallbackOrder[plan.intervalMs] ?? intervalLadderMs) {
       for (final proxy in [plan.proxy, !plan.proxy]) {
         if (ms == plan.intervalMs && proxy == plan.proxy) continue;
-        final frame = _frameOf(sourceUs, ms * 1000);
+        final frame = plan.frameAt(sourceUs, ms * 1000);
         final strip = _touch(plan.key(frame ~/ framesPerTile, interval: ms, useProxy: proxy));
         if (strip != null) return (strip, frame % framesPerTile);
       }
@@ -641,8 +665,8 @@ class ThumbnailCache with TimelineThumbnailHook {
   int _lastTile(_Plan plan) {
     final item = plan.item;
     final intervalUs = plan.intervalMs * 1000;
-    final a = _frameOf(plan.sourceAt(item.start), intervalUs);
-    final b = _frameOf(plan.sourceAt(item.end - 1), intervalUs);
+    final a = plan.frameAt(plan.sourceAt(item.start), intervalUs);
+    final b = plan.frameAt(plan.sourceAt(item.end - 1), intervalUs);
     return math.max(a, b) ~/ framesPerTile;
   }
 

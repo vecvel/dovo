@@ -220,6 +220,10 @@ final class ImagePath {
   /// The commands so far.
   int get length => _commands.length;
 
+  /// The commands in order: a verb (0 move, 1 line, 2 quadratic, 3 cubic, 4 close, 5 arc, 6 rect,
+  /// 7 rounded rect, 8 ellipse, 9 border) and its numbers, as the methods below take them.
+  Iterable<(int, List<double>)> get commands => _commands;
+
   /// Starts an outline at (x, y).
   ImagePath moveTo(double x, double y) => _add(0, [x, y]);
 
@@ -899,6 +903,13 @@ final class ImageChain {
   ImageChain._(this._base, this.ops, this.output, this.frames);
 
   final Object _base;
+
+  /// The canvas the chain starts from (its size, colour and whether it keeps alpha); null when it
+  /// starts from an input.
+  ({int width, int height, ImageColour colour, bool alpha})? get canvas => switch (_base) {
+        _CanvasBase(:final width, :final height, :final colour, :final alpha) => (width: width, height: height, colour: colour, alpha: alpha),
+        _ => null,
+      };
 
   /// The operations, in order.
   final List<ImageOp> ops;

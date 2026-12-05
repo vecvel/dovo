@@ -52,6 +52,9 @@ final class FakePdfAnnotateEngine implements PdfAnnotateEngine {
   /// The next setMode fails with this.
   PdfException? failMode;
 
+  /// While set, entering a mode waits for it (the native view still getting ready).
+  Completer<void>? modeGate;
+
   final StreamController<PdfAnnotateEvent> _events = StreamController<PdfAnnotateEvent>.broadcast();
   final List<(Completer<PdfToolResult>, String)> _held = [];
   int _jobs = 0;
@@ -82,6 +85,7 @@ final class FakePdfAnnotateEngine implements PdfAnnotateEngine {
       failMode = null;
       throw e;
     }
+    if (modeGate case final gate? when mode != null) await gate.future;
     modes.add((viewId, mode));
   }
 

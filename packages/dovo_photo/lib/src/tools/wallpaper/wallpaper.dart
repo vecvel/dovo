@@ -420,6 +420,7 @@ final class WallpaperSpec extends QuickToolSpec<WallpaperSettings> {
           value: settings,
           move: (s, g) => s.placed(info.displayWidth, info.displayHeight, dx: g.dx, dy: g.dy, zoomBy: g.zoomBy),
           centred: settings.centred,
+          lerp: (a, b, t) => a.copyWith(zoom: a.zoom + (b.zoom - a.zoom) * t, x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t),
           onChanged: update,
         ),
       ],

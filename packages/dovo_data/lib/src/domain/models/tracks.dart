@@ -118,6 +118,34 @@ class MediaTrack {
   int get hashCode => id.hashCode ^ type.hashCode;
 }
 
+/// The subtitle a person chose for one video (kept per video): Off, or a track by its id and
+/// language, so the choice is found again when the file reopens on another engine whose ids differ.
+@immutable
+class SubtitleChoice {
+  /// Track [id] in [language].
+  const SubtitleChoice.track(String this.id, {this.language});
+
+  /// Subtitles off.
+  const SubtitleChoice.off()
+      : id = null,
+        language = null;
+
+  /// The track id; null for Off.
+  final String? id;
+
+  /// The track's language code, if it had one.
+  final String? language;
+
+  /// Whether this is Off.
+  bool get isOff => id == null;
+
+  @override
+  bool operator ==(Object other) => other is SubtitleChoice && other.id == id && other.language == language;
+
+  @override
+  int get hashCode => Object.hash(id, language);
+}
+
 @immutable
 class TrackSelection {
   final List<MediaTrack> videoTracks;

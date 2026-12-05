@@ -8,7 +8,8 @@
 // text boxes, eraser) and the text selection's markup become marks with undo / redo; Save writes
 // "<name> (annotated).pdf" as a new file (Replace only for Dovo folder files, which reopens the
 // file) with the unlock password; Cancel and errors leave the session as it was; leaving with
-// unsaved marks asks first (the bar's close, the viewer's back, the system back); and the mode
+// unsaved marks asks first (the bar's close, the viewer's back, the system back) and returns to the
+// pages; and the mode
 // fits 280/375/1280 px at text scale 0.85 and 1.35 with 44 px labelled targets.
 
 
@@ -165,14 +166,17 @@ void main() {
     expect(engine.mode?.input, PdfAnnotateInput.erase);
     expect(find.text('Tap a mark to remove it'), findsOneWidget);
 
-    // Leaving without marks asks nothing, ends the mode and closes the viewer.
+    // Leaving without marks asks nothing and ends the mode; the viewer stays, and the next Back
+    // closes it.
     await tester.tap(find.bySemanticsLabel('Back'));
     await tester.pumpAndSettle();
     expect(find.text('Discard annotations?'), findsNothing);
-    expect(find.byKey(const ValueKey('pdf-annotate-toolbar')), findsNothing);
     expect(engine.mode, isNull);
     expect(_key('pdf-annotate-toolbar'), findsNothing);
     expect(_key('pdf-viewer-annotate'), findsOneWidget);
+    expect(closed, 0);
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.pumpAndSettle();
     expect(closed, 1);
   });
 
@@ -421,11 +425,11 @@ void main() {
     expect(find.text('Discard annotations?'), findsOneWidget);
     await tester.tap(find.text('Discard'));
     await tester.pumpAndSettle();
-    expect(closed, 1, reason: 'the viewer closes after discarding');
+    expect(_key('pdf-annotate-toolbar'), findsNothing);
     expect(engine.mode, isNull);
+    expect(closed, 0, reason: 'discarding returns to the pages, not past the viewer');
 
-    // The bar's back with marks, discarded: ends the mode and closes the viewer.
-    await open(tester, KeyedSubtree(key: UniqueKey(), child: viewer(_linked, annotate: engine)));
+    // The bar's back with marks, discarded: ends the mode and stays in the viewer.
     await enter(tester);
     await tap(tester, 'pdf-annotate-tool-pen');
     await emit(tester, stroke);
@@ -435,7 +439,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(_key('pdf-annotate-toolbar'), findsNothing);
     expect(engine.mode, isNull);
-    expect(closed, 2);
+    expect(closed, 0);
   });
 
   testWidgets('discarding via Navigator.maybePop exits cleanly without PopScope loop', (tester) async {
@@ -496,9 +500,13 @@ void main() {
     expect(find.text('Discard annotations?'), findsOneWidget);
     await tester.tap(find.text('Discard'));
     await tester.pumpAndSettle();
+    expect(find.byType(PdfViewer), findsOneWidget, reason: 'back on the pages');
+    expect(engine.mode, isNull);
+
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.pumpAndSettle();
     expect(find.byType(PdfViewer), findsNothing);
     expect(find.text('Open PDF'), findsOneWidget);
-    expect(engine.mode, isNull);
   });
 
   testWidgets('a viewer that refuses annotate mode leaves it with a calm message', (tester) async {

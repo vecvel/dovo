@@ -121,6 +121,17 @@ const _languageNames = {
   'ko': 'Korean', 'kor': 'Korean',
 };
 
+/// Whether language codes [a] and [b] name the same language, whatever their form (`en`, `eng`,
+/// `en-US`; `de`, `ger`, `deu`).
+bool sameLanguage(String a, String b) {
+  String key(String code) {
+    final primary = code.split(RegExp('[-_]')).first.toLowerCase();
+    return _languageNames[primary] ?? primary;
+  }
+
+  return key(a) == key(b);
+}
+
 /// `Japanese`, `Portuguese (pt-BR)`; unknown codes are shown as written.
 String formatLanguage(String code) {
   final parts = code.split(RegExp('[-_]'));

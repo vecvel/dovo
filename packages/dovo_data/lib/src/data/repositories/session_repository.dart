@@ -10,6 +10,7 @@ class SessionRepository {
   static const _kResumePrefix = 'dovo_resume_';
   static const _kResumeDurationPrefix = 'dovo_duration_';
   static const _kSubtitleDelayPrefix = 'dovo_sub_delay_';
+  static const _kSubtitleChoicePrefix = 'dovo_sub_choice_';
   static const _kAudioDelayPrefix = 'dovo_audio_delay_';
   static const _kVideoAdjustPrefix = 'dovo_video_adjust_';
   static const _kVideoTransformPrefix = 'dovo_video_transform_';
@@ -25,6 +26,7 @@ class SessionRepository {
     _kResumePrefix,
     _kResumeDurationPrefix,
     _kSubtitleDelayPrefix,
+    _kSubtitleChoicePrefix,
     _kAudioDelayPrefix,
     _kVideoAdjustPrefix,
     _kVideoTransformPrefix,
@@ -56,7 +58,7 @@ class SessionRepository {
     return moved;
   }
 
-  /// Moves every per-file value (resume point, its duration, delays, colours, aspect ratio and zoom) of
+  /// Moves every per-file value (resume point, its duration, delays, subtitle, colours, aspect ratio and zoom) of
   /// [fromId] to [toId], replacing what [toId] had (LNK-02: a saved link's resume point follows it
   /// to the Dovo copy). Returns how many values moved.
   Future<int> moveMediaValues(String fromId, String toId) async {
@@ -76,7 +78,7 @@ class SessionRepository {
     return moved;
   }
 
-  /// Removes every per-file value (resume point, delays, colours, aspect ratio and zoom) of the
+  /// Removes every per-file value (resume point, delays, subtitle, colours, aspect ratio and zoom) of the
   /// media ids [forget] matches (their files were deleted). Returns how many values went.
   Future<int> forgetMediaWhere(bool Function(String mediaId) forget) async {
     var removed = 0;
@@ -157,6 +159,31 @@ class SessionRepository {
   Duration getSubtitleDelay(String mediaId) {
     final ms = _prefs.getInt('$_kSubtitleDelayPrefix$mediaId');
     return ms != null ? Duration(milliseconds: ms) : Duration.zero;
+  }
+
+  /// The subtitle chosen for a media (Off or a track), restored when it opens again.
+  Future<void> saveSubtitleChoice(String mediaId, SubtitleChoice choice) async {
+    await _prefs.setString(
+      '$_kSubtitleChoicePrefix$mediaId',
+      jsonEncode(choice.isOff ? const {'off': true} : {'id': choice.id, if (choice.language != null) 'lang': choice.language}),
+    );
+  }
+
+  /// The subtitle chosen for [mediaId], or null when none was (the file's and the device's
+  /// defaults apply).
+  SubtitleChoice? getSubtitleChoice(String mediaId) {
+    final raw = _prefs.getString('$_kSubtitleChoicePrefix$mediaId');
+    if (raw == null) return null;
+    try {
+      final json = jsonDecode(raw);
+      if (json is! Map) return null;
+      if (json['off'] == true) return const SubtitleChoice.off();
+      final id = json['id'];
+      final lang = json['lang'];
+      return id is String ? SubtitleChoice.track(id, language: lang is String ? lang : null) : null;
+    } on FormatException {
+      return null;
+    }
   }
 
   /// Audio delay sync per media
