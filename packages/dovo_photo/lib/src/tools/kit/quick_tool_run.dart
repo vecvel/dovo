@@ -59,7 +59,8 @@ final class QuickBuiltChain {
   final List<ImageSource> sources;
 }
 
-/// One file a run makes: a chain over some of the run's photos.
+/// One file a run makes (or one per frame, when its chain saves [ImageFrames.each]): a chain over
+/// some of the run's photos.
 @immutable
 final class QuickToolJob {
   /// A job reading the photos at [inputs] (their order is the chain's input order) and saving one
@@ -265,24 +266,49 @@ final class QuickToolRun {
         final output = chain.output;
         if (output == null) throw const ImageEngineException(ImageErrorCode.chain, 'a job without an output');
         final format = _formatOf(output.format);
-        final name = quickToolUniqueNames([...taken, '${job.name}.${format?.extension ?? output.format.name}']).last;
+        final extension = format?.extension ?? output.format.name;
+        final name = quickToolUniqueNames([...taken, '${job.name}.$extension']).last;
         taken.add(name.toLowerCase());
-        final path = '$directory${Platform.pathSeparator}$name';
-        await engine.save(chain, inputs, path, task: task);
         var inputBytes = 0;
         for (var k = 0; k < job.inputs.length; k++) {
           if (!counted.add(job.inputs[k])) continue;
           final photo = photos[job.inputs[k]];
           inputBytes += job.build == null ? sources[k].info.bytes : opened[photo]?.info.bytes ?? photo.bytes ?? _sizeOf(photo.path);
         }
-        outputs.add(QuickToolOutput(
-          path: path,
-          name: name,
-          format: output.format,
-          bytes: _sizeOf(path),
-          inputs: job.inputs,
-          inputBytes: inputBytes,
-        ));
+        final files = <(String, String)>[];
+        if (output.frames == ImageFrames.each) {
+          // One file per frame, numbered from 1 by the engine ("spinner 01.png"), in a folder of
+          // their own so they are told apart from the run's other files.
+          final base = name.substring(0, name.length - extension.length - 1);
+          final folder = Directory('$directory${Platform.pathSeparator}${i + 1}')..createSync();
+          final pattern = '${folder.path}${Platform.pathSeparator}$base {n}.$extension';
+          await engine.save(chain, inputs, pattern, task: task);
+          final single = File(pattern);
+          // One frame keeps the pattern's name.
+          if (single.existsSync()) single.renameSync(pattern.replaceFirst('{n}', '1'));
+          final made = folder.listSync().whereType<File>().where((f) => !f.path.endsWith('.part')).map((f) => f.path).toList()..sort();
+          for (final path in made) {
+            final fileName = path.substring(folder.path.length + 1);
+            taken.add(fileName.toLowerCase());
+            files.add((path, fileName));
+          }
+        } else {
+          final path = '$directory${Platform.pathSeparator}$name';
+          await engine.save(chain, inputs, path, task: task);
+          files.add((path, name));
+        }
+        for (var f = 0; f < files.length; f++) {
+          final (path, fileName) = files[f];
+          outputs.add(QuickToolOutput(
+            path: path,
+            name: fileName,
+            format: output.format,
+            bytes: _sizeOf(path),
+            inputs: job.inputs,
+            // The photos' size counts once, with the first file.
+            inputBytes: f == 0 ? inputBytes : 0,
+          ));
+        }
       } on ImageEngineException catch (e) {
         if (e.code == ImageErrorCode.cancelled || _cancelled) break;
         failures.add(QuickToolFailure(inputs: job.inputs, code: e.code));

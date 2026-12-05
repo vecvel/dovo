@@ -280,7 +280,16 @@ final class _WritingEngine implements ImageEngine {
   Future<void> save(ImageChain chain, List<ImageSource> inputs, String path, {ImageTask? task}) async {
     await h.holdSaves?.future;
     await _f.save(chain, inputs, path, task: task);
-    File(path).writeAsBytesSync(Uint8List(h.savedBytes));
+    // One file per frame, numbered as the engine numbers them.
+    final count = chain.output?.frames != ImageFrames.each ? 1 : chain.frames.isNotEmpty ? chain.frames.length : inputs.first.info.frames;
+    if (count < 2 || !path.contains('{n}')) {
+      File(path).writeAsBytesSync(Uint8List(h.savedBytes));
+      return;
+    }
+    final digits = '$count'.length;
+    for (var i = 1; i <= count; i++) {
+      File(path.replaceFirst('{n}', '$i'.padLeft(digits, '0'))).writeAsBytesSync(Uint8List(h.savedBytes));
+    }
   }
 
   @override

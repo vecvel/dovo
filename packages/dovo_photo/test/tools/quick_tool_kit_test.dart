@@ -141,6 +141,27 @@ void main() {
       expect(h.fake.openSources, 0);
     });
 
+    test('a chain saving each frame makes one output per frame, numbered in order', () async {
+      final photos = [h.photo('spin.gif', format: 'gif', animated: true, bytes: 900), h.photo('one.gif', format: 'gif', animated: true)];
+      final each = [
+        for (var i = 0; i < 2; i++)
+          QuickToolJob.single(
+            i,
+            name: 'spin',
+            chain: (info) => ImageChain.input(frames: [
+              for (var f = 0; f < (i == 0 ? 12 : 1); f++) ImageFrameRef(0, f, Duration.zero),
+            ]).savedAs(const ImageOutput(ImageFileFormat.png, frames: ImageFrames.each)),
+          ),
+      ];
+      final result = await QuickToolRun(engine: h.engine, photos: photos, jobs: each, directory: dir.path).run();
+      final names = [for (final o in result.outputs) o.name];
+      expect(names.take(3), ['spin 01.png', 'spin 02.png', 'spin 03.png']);
+      expect(names.length, 13);
+      expect(names.last, 'spin (2) 1.png', reason: "one frame keeps the pattern's number; the second job's name is its own");
+      expect(result.outputs.every((o) => File(o.path).existsSync()), isTrue);
+      expect(result.inputBytes, 900 + 4000, reason: 'each photo counted once');
+    });
+
     test('cancel stops the run and keeps nothing', () async {
       final photos = [h.photo('a.jpg'), h.photo('b.jpg'), h.photo('c.jpg')];
       final run = QuickToolRun(engine: h.engine, photos: photos, jobs: jobs(3), directory: dir.path);
