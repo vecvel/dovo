@@ -17,6 +17,12 @@ import 'quick_tool_harness.dart';
 
 ImageLayer _layer(ImageChain c) => c.ops.whereType<ImageLayer>().single;
 
+/// The colour put under the whole picture (the background, or a JPEG's white); null when none.
+ImageShape? _behind(ImageChain c) => c.ops.whereType<ImageShape>().where((s) {
+      final (verb, v) = s.path.commands.first;
+      return s.paint.operator == ImageOperator.destinationOver && verb == 6 && v[0] == 0 && v[1] == 0;
+    }).firstOrNull;
+
 /// The part of the photo a device frame chain puts on its screen, as shares of the photo.
 Rect _part(ImageChain c, int w, int h) {
   final crop = _layer(c).ops.whereType<ImageCrop>().firstOrNull;
@@ -192,13 +198,15 @@ void main() {
   });
 
   group('a colour row’s eyedropper', () {
-    testWidgets('closes the sheet, picks from the preview, and the sheet comes back with the colour', (tester) async {
+    testWidgets('opens from the row, closes the sheet, picks from the preview, and the sheet comes back with the colour', (tester) async {
       final h = QuickToolHarness();
       await h.pump(tester, deviceFrameTool, [h.photo('a.png', format: 'png', width: 1600, height: 1200)]);
       await h.tap(tester, find.byKey(DeviceFrameKeys.deviceChip(DeviceKind.laptop)));
       await h.tap(tester, find.byKey(DeviceFrameKeys.backgroundChip(DeviceBackground.colour)));
       await h.reveal(tester, find.byKey(DeviceFrameKeys.colour));
-      await tester.tap(find.descendant(of: find.byKey(DeviceFrameKeys.colour), matching: find.byType(DovoColorField)));
+      // The row's label opens the picker as the swatch does.
+      final row = tester.getRect(find.byKey(DeviceFrameKeys.colour));
+      await tester.tapAt(row.centerLeft + const Offset(24, 0));
       await h.settle(tester);
       expect(find.byType(DovoColorPicker), findsOneWidget);
       final eyedropper = find.byKey(const ValueKey<String>('dovo-color-picker-eyedropper'));
@@ -221,7 +229,7 @@ void main() {
       expect(DovoRecentColors.shared.value.first, const Color(0xFF808080), reason: 'the fake preview is mid grey');
       await h.run(tester);
       final saved = [for (final s in h.fake.saved) if (s.$2 != null) s.$1].single;
-      final behind = saved.ops.whereType<ImageShape>().firstWhere((s) => s.paint.operator == ImageOperator.destinationOver).colour;
+      final behind = _behind(saved)!.colour;
       expect(behind.r, closeTo(128 / 255, 1e-3));
     });
   });

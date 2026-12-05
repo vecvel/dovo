@@ -393,6 +393,9 @@ final class _Tone {
 /// The black around a screen.
 const ImageColour _bezel = ImageColour(0.035, 0.035, 0.04);
 
+/// The device's shadow: black, so drawing black over it where it was lost gives it back.
+const ImageColour _shadow = ImageColour(0, 0, 0, 0.38);
+
 /// A rectangle in pixels.
 typedef DeviceRect = ({double x, double y, double w, double h});
 
@@ -452,14 +455,13 @@ ImagePath _path(List<_Part> parts, double dx, double dy) {
 }
 
 /// A device drawn around a screen: its shapes in the device's own pixels (under the screen and
-/// over it), where the screen's top left is, its corner radius and what surrounds it, the outline
-/// casting the shadow, and the bounds of everything drawn.
+/// over it), where the screen's top left is, its corner radius, the outline casting the shadow,
+/// and the bounds of everything drawn.
 final class _Drawing {
-  _Drawing({required this.screenAt, required this.screenRadius, required this.outline, required this.bounds, this.around = _bezel});
+  _Drawing({required this.screenAt, required this.screenRadius, required this.outline, required this.bounds});
 
   final (double, double) screenAt;
   final double screenRadius;
-  final ImageColour around;
   final List<_Part> outline;
   final DeviceRect bounds;
   final List<_Shape> under = [], over = [];
@@ -531,7 +533,7 @@ _Drawing _window(double sw, double sh, _Tone tone, {required bool browser}) {
   final ww = sw + 2 * b, wh = sh + bar + b;
   final r = 0.016 * u;
   final body = _Box(0, 0, ww, wh, r);
-  final d = _Drawing(screenAt: (b, bar), screenRadius: math.max(0, r - b), outline: [body], bounds: body.rect, around: tone.bar);
+  final d = _Drawing(screenAt: (b, bar), screenRadius: math.max(0, r - b), outline: [body], bounds: body.rect);
   d.under.add(_fill(tone.bar, [body]));
   final mid = bar / 2;
   if (browser) {
@@ -611,24 +613,36 @@ ImageChain deviceFrameChain(ImageFileInfo info, DeviceFrameSettings s, QuickOutp
   final big = math.max(d.bounds.w, d.bounds.h);
   ImageShape shape(_Shape s) => ImageShape(_path(s.parts, ox, oy), s.colour, strokeWidth: s.stroke);
   const under = ImagePaint(operator: ImageOperator.destinationOver);
+  const atop = ImagePaint(operator: ImageOperator.sourceAtop);
+  final (x, y, cw, ch) = (sx.toDouble(), sy.toDouble(), sw.toDouble(), sh.toDouble());
+  // The photo is drawn through a stencil of the rounded screen before the device goes in under
+  // it: a photo has no alpha of its own to cut its corners from, and a phone's display corner
+  // reaches past its body's square corner.
   final ops = <ImageOp>[
-    if (s.shadow) ImageShadow(_path(d.outline, ox, oy), dy: 0.025 * big, sigma: 0.035 * big, colour: const ImageColour(0, 0, 0, 0.38)),
-    for (final part in d.under) shape(part),
-    ImageLayer(0, x: sx, y: sy, ops: [
-      const ImageOrient.upright(),
-      const ImageConvert(ImageColourSpace.srgb),
-      if (pw != w || ph != h) ImageCrop(px, py, pw, ph),
-      if (sw != pw || sh != ph) ImageResize(sw, sh),
-    ]),
-    // The screen's corners: what surrounds the screen, drawn over the photo's square corners.
-    if (d.screenRadius > 0)
-      ImageShape(
-        ImagePath()
-          ..rect(sx.toDouble(), sy.toDouble(), sw.toDouble(), sh.toDouble())
-          ..roundedRect(sx.toDouble(), sy.toDouble(), sw.toDouble(), sh.toDouble(), d.screenRadius),
-        d.around,
-        rule: ImageFillRule.evenOdd,
-      ),
+    if (s.shadow) ...[
+      ImageShadow(_path(d.outline, ox, oy), dy: 0.025 * big, sigma: 0.035 * big, colour: _shadow),
+      // The shadow is only seen around the device.
+      ImageShape(_path([for (final part in d.under) ...part.parts], ox, oy), ImageColour.white, paint: const ImagePaint(operator: ImageOperator.destinationOut)),
+    ],
+    ImageShape(ImagePath()..roundedRect(x, y, cw, ch, d.screenRadius), ImageColour.white),
+    ImageLayer(
+      0,
+      x: sx,
+      y: sy,
+      ops: [
+        const ImageOrient.upright(),
+        const ImageConvert(ImageColourSpace.srgb),
+        if (pw != w || ph != h) ImageCrop(px, py, pw, ph),
+        if (sw != pw || sh != ph) ImageResize(sw, sh),
+      ],
+      paint: atop,
+    ),
+    // Beyond the body the stencil let the photo's corners through at the shadow's strength: there
+    // they become shadow again.
+    if (s.shadow && d.screenRadius > 0)
+      ImageShape(ImagePath()..rect(x, y, cw, ch)..roundedRect(x, y, cw, ch, d.screenRadius), ImageColour.black, rule: ImageFillRule.evenOdd, paint: atop),
+    // The device under the photo, its top part first.
+    for (final part in d.under.reversed) ImageShape(_path(part.parts, ox, oy), part.colour, paint: under),
     for (final part in d.over) shape(part),
     ...switch (s.background) {
       DeviceBackground.colour => [ImageShape(ImagePath()..rect(0, 0, width.toDouble(), height.toDouble()), _colourOf(s.colour), paint: under)],

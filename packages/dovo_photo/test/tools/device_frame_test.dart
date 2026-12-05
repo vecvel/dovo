@@ -34,6 +34,12 @@ List<ImageChain> _files(QuickToolHarness h) => [
 
 ImageLayer _layer(ImageChain c) => c.ops.whereType<ImageLayer>().single;
 
+/// The colour put under the whole picture (the background, or a JPEG's white); null when none.
+ImageShape? _behind(ImageChain c) => c.ops.whereType<ImageShape>().where((s) {
+      final (verb, v) = s.path.commands.first;
+      return s.paint.operator == ImageOperator.destinationOver && verb == 6 && v[0] == 0 && v[1] == 0;
+    }).firstOrNull;
+
 void main() {
   group('Device frame shapes and chain', () {
     test('Auto: an iPhone or an iPad on Apple’s systems, an Android phone on Android, else a laptop', () {
@@ -76,9 +82,20 @@ void main() {
       expect(w, greaterThan(1179));
       expect(h, greaterThan(2556));
       final shapes = c.ops.whereType<ImageShape>().toList();
-      final corners = shapes.firstWhere((s) => s.rule == ImageFillRule.evenOdd);
-      expect(c.ops.indexOf(corners), c.ops.indexOf(layer) + 1, reason: 'the corners go over the photo');
-      expect(shapes.where((s) => s.paint.operator == ImageOperator.destinationOver), hasLength(128), reason: 'the gradient’s bands');
+      expect(layer.ops.whereType<ImageShape>(), isEmpty);
+      expect(layer.paint.operator, ImageOperator.sourceAtop, reason: 'drawn through a stencil of the rounded screen');
+      final i = c.ops.indexOf(layer);
+      expect(c.ops[1], isA<ImageShape>().having((s) => s.paint.operator, 'cut', ImageOperator.destinationOut), reason: 'the shadow only around the device');
+      final stencil = c.ops[i - 1] as ImageShape;
+      expect(stencil.paint.operator, ImageOperator.sourceOver);
+      expect(stencil.path.commands.single.$1, 7, reason: 'a rounded rectangle');
+      expect(stencil.path.commands.single.$2.last, closeTo(186 * 1179 / 1206, 2), reason: 'the 17 Pro’s display corner');
+      final back = c.ops[i + 1] as ImageShape;
+      expect((back.rule, back.paint.operator, back.colour), (ImageFillRule.evenOdd, ImageOperator.sourceAtop, ImageColour.black),
+          reason: 'past the body the photo’s corners become shadow again');
+      expect(c.ops.skip(i + 2).take(3).map((s) => (s as ImageShape).paint.operator), everyElement(ImageOperator.destinationOver),
+          reason: 'the glass, band and buttons go in under the photo');
+      expect(shapes.where((s) => s.paint.operator == ImageOperator.destinationOver), hasLength(3 + 128), reason: 'the device, then the gradient’s bands');
       expect(c.output?.format, ImageFileFormat.png);
     });
 
@@ -92,16 +109,17 @@ void main() {
       expect((crop.x, crop.y, crop.width, crop.height), (0, 90, 2880, 1620));
       expect(laptop.ops.whereType<ImageShadow>(), isEmpty);
       final under = laptop.ops.whereType<ImageShape>().where((s) => s.paint.operator == ImageOperator.destinationOver).toList();
-      expect(under, hasLength(2), reason: 'the colour, then a JPEG’s white');
+      expect(under, hasLength(5), reason: 'the base, the bezel and the lid, the colour, then a JPEG’s white');
+      expect(_behind(laptop), under[3]);
 
       final clear = deviceFrameChain(_wide, const DeviceFrameSettings(device: DeviceKind.window, background: DeviceBackground.clear),
           const QuickOutputSettings(format: QuickOutputFormat.png));
-      expect(clear.ops.whereType<ImageShape>().where((s) => s.paint.operator == ImageOperator.destinationOver), isEmpty);
+      expect(_behind(clear), isNull);
 
       ImageColour body(DeviceTone t) => deviceFrameChain(_wide, DeviceFrameSettings(device: DeviceKind.browser, tone: t), const QuickOutputSettings())
           .ops
           .whereType<ImageShape>()
-          .first
+          .firstWhere((s) => s.paint.operator == ImageOperator.destinationOver)
           .colour;
       expect(body(DeviceTone.light).r, greaterThan(body(DeviceTone.dark).r));
     });
@@ -250,7 +268,7 @@ void main() {
       await h.run(tester);
       final files = _files(h);
       expect([for (final c in files) _layer(c).ops.whereType<ImageCrop>().single.height], [1620, 2250]);
-      final colour = files.first.ops.whereType<ImageShape>().firstWhere((s) => s.paint.operator == ImageOperator.destinationOver).colour;
+      final colour = _behind(files.first)!.colour;
       expect(colour, ImageColour.black);
       expect(h.fileOut.saves.single.$1, ['a framed.png', 'b framed.png']);
     });
@@ -266,7 +284,7 @@ void main() {
       await h.run(tester);
       final c = _files(h).single;
       expect(c.ops.whereType<ImageShadow>(), isEmpty);
-      expect(c.ops.whereType<ImageShape>().where((s) => s.paint.operator == ImageOperator.destinationOver), isEmpty);
+      expect(_behind(c), isNull);
       expect(h.fileOut.saves.single.$1, ['page framed.png']);
       await h.tap(tester, find.byKey(QuickResultKeys.done));
 

@@ -656,10 +656,10 @@ class QuickSettingsGroup extends StatelessWidget {
       );
 }
 
-/// A colour setting as a grouped row: [label], the colour's value and its swatch, which opens the
-/// kit's picker with, inside a tool's screen, an eyedropper on the preview, the photo's main colours
-/// and the colours picked last in any tool; dragging in the picker is drawn live. For a
-/// [QuickSettingsGroup].
+/// A colour setting as a grouped row: [label], the colour's value and its swatch; a tap on the row
+/// opens the kit's picker with, inside a tool's screen, an eyedropper on the preview, the photo's
+/// main colours and the colours picked last in any tool; dragging in the picker is drawn live. For
+/// a [QuickSettingsGroup].
 class QuickColorTile extends StatelessWidget {
   /// The row.
   const QuickColorTile({super.key, required this.label, required this.color, required this.onChanged});
@@ -676,22 +676,20 @@ class QuickColorTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final link = QuickToolScope.of(context);
-    return DovoListTile(
-      title: label,
-      value: DovoColorFieldStrings.value(color),
-      trailing: DovoColorField(
-        color: color,
-        label: label,
-        size: 28,
-        onChanged: onChanged,
-        onChangeStart: link == null ? null : (_) => link.beginLive(),
-        onChangeEnd: link == null ? null : (_) => link.endLive(),
-        onEyedropper: link?.pickColour,
-        eyedropperHidesSheet: true,
-        swatchGroups: link?.photoColours,
-        recentColors: DovoRecentColors.shared,
-      ),
+    final field = DovoColorField(
+      color: color,
+      label: label,
+      size: 28,
+      onChanged: onChanged,
+      onChangeStart: link == null ? null : (_) => link.beginLive(),
+      onChangeEnd: link == null ? null : (_) => link.endLive(),
+      onEyedropper: link?.pickColour,
+      eyedropperHidesSheet: true,
+      swatchGroups: link?.photoColours,
+      recentColors: DovoRecentColors.shared,
     );
+    // The whole row opens the picker, as its swatch does.
+    return DovoListTile(title: label, value: DovoColorFieldStrings.value(color), trailing: field, onTap: () => field.open(context));
   }
 }
 

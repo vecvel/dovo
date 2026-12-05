@@ -59,11 +59,10 @@ final class QuickLiveShadow extends QuickLiveStep {
   final Color colour;
 }
 
-/// The part [src] of input [input] drawn into [dst], blurred by [blur] (destination pixels), then
-/// the [shapes] its layer paints over it (in the layer's pixels, from [dst]'s top left).
+/// The part [src] of input [input] drawn into [dst], blurred by [blur] (destination pixels).
 final class QuickLiveImage extends QuickLiveStep {
   /// The layer.
-  const QuickLiveImage(this.input, this.src, this.dst, {this.mode = BlendMode.srcOver, this.opacity = 1, this.blur = 0, this.shapes = const []});
+  const QuickLiveImage(this.input, this.src, this.dst, {this.mode = BlendMode.srcOver, this.opacity = 1, this.blur = 0});
 
   /// The input.
   final int input;
@@ -82,9 +81,6 @@ final class QuickLiveImage extends QuickLiveStep {
 
   /// How blurred it is.
   final double blur;
-
-  /// What its layer paints over it.
-  final List<QuickLiveShape> shapes;
 }
 
 /// [text] set at [at], [size] pixels high, lines broken at [maxWidth] (0: never).
@@ -206,22 +202,17 @@ final class QuickLiveScene {
     var size = input;
     // The smallest the photo was made on the way, as a share of the part it shows.
     var least = 1.0;
-    final shapes = <QuickLiveShape>[];
     for (final op in l.ops) {
       switch (op) {
         case ImageOrient(orientation: 0) || ImageConvert() || ImageProfile():
           break;
-        case ImageCrop(:final x, :final y, :final width, :final height) when shapes.isEmpty:
+        case ImageCrop(:final x, :final y, :final width, :final height):
           final (kx, ky) = (src.width / size.width, src.height / size.height);
           src = Rect.fromLTWH(src.left + x * kx, src.top + y * ky, width * kx, height * ky);
           size = Size(width.toDouble(), height.toDouble());
-        case ImageResize(:final width, :final height) when shapes.isEmpty:
+        case ImageResize(:final width, :final height):
           size = Size(width.toDouble(), height.toDouble());
           least = math.min(least, size.width / src.width);
-        case ImageShape():
-          final shape = _shape(op);
-          if (shape == null) return null;
-          shapes.add(shape);
         default:
           return null;
       }
@@ -236,7 +227,6 @@ final class QuickLiveScene {
       mode: mode,
       opacity: l.paint.opacity,
       blur: blur,
-      shapes: shapes,
     );
   }
 }
@@ -387,23 +377,7 @@ class QuickLivePainter extends CustomPainter {
           ..filterQuality = FilterQuality.medium
           ..color = Color.from(alpha: step.opacity.clamp(0.0, 1.0), red: 0, green: 0, blue: 0);
         if (step.blur > 0) paint.imageFilter = ui.ImageFilter.blur(sigmaX: step.blur, sigmaY: step.blur, tileMode: TileMode.clamp);
-        if (step.shapes.isEmpty) {
-          c.drawImageRect(images[step.input], step.src, step.dst, paint..blendMode = step.mode);
-          return;
-        }
-        // The layer's own shapes go over its photo before the layer meets the picture.
-        c
-          ..saveLayer(step.dst, Paint()..blendMode = step.mode)
-          ..drawImageRect(images[step.input], step.src, step.dst, paint)
-          ..save()
-          ..clipRect(step.dst)
-          ..translate(step.dst.left, step.dst.top);
-        for (final shape in step.shapes) {
-          _shape(c, shape);
-        }
-        c
-          ..restore()
-          ..restore();
+        c.drawImageRect(images[step.input], step.src, step.dst, paint..blendMode = step.mode);
       case QuickLiveText():
         final painter = TextPainter(
           text: TextSpan(text: step.text, style: TextStyle(fontSize: step.size, color: step.colour, height: 1.2)),
