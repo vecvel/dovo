@@ -48,12 +48,12 @@ final class _Pixels {
   }
 }
 
-/// A decoded fake: no ui.Image, shared pixels.
+/// A decoded fake: shared pixels, and a ui.Image to paint only when a test gives one.
 final class FakeBitmap implements ThumbBitmap {
-  FakeBitmap._(this._pixels, this.width, this.height, this.tag);
+  FakeBitmap._(this._pixels, this.width, this.height, this.tag, this.image);
 
-  factory FakeBitmap.alloc(PixelTracker t, int width, int height, String tag) =>
-      FakeBitmap._(_Pixels(t, width * height * 4), width, height, tag);
+  factory FakeBitmap.alloc(PixelTracker t, int width, int height, String tag, {ui.Image? image}) =>
+      FakeBitmap._(_Pixels(t, width * height * 4), width, height, tag, image);
 
   final _Pixels _pixels;
   final String tag;
@@ -69,13 +69,13 @@ final class FakeBitmap implements ThumbBitmap {
   int get byteSize => width * height * 4;
 
   @override
-  ui.Image? get image => null;
+  final ui.Image? image;
 
   @override
   ThumbBitmap clone() {
     assert(!disposed, 'clone of a disposed bitmap');
     _pixels.refs++;
-    return FakeBitmap._(_pixels, width, height, tag);
+    return FakeBitmap._(_pixels, width, height, tag, image);
   }
 
   @override
@@ -143,6 +143,9 @@ final class FakeDecoder implements ThumbDecoder {
   final MemoryThumbDisk? disk;
   final Set<String> corrupt = {};
 
+  /// What every decoded bitmap paints (null: nothing, so a cell keeps its placeholder).
+  ui.Image? image;
+
   /// Formats this "engine" has no codec for (the generator tags non-JPEG files with their format).
   final Set<NativeThumbnailFormat> undecodable = {};
   int decodes = 0;
@@ -158,7 +161,7 @@ final class FakeDecoder implements ThumbDecoder {
     final cls = ThumbSizeClass.values.firstWhere((c) => path.contains('/${c.name}/'), orElse: () => ThumbSizeClass.m);
     final side = cls.pixels;
     final h = cls == ThumbSizeClass.l ? side * 3 ~/ 4 : side;
-    return FakeBitmap.alloc(tracker, side, h, path);
+    return FakeBitmap.alloc(tracker, side, h, path, image: image);
   }
 }
 
