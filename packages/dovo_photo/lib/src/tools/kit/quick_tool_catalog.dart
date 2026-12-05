@@ -82,7 +82,7 @@ const photosToPdfTool = QuickToolDefinition(
   id: QuickToolId.photosToPdf,
   title: 'Photos to PDF',
   description: 'Make one PDF from photos',
-  icon: DovoIcons.pdf,
+  icon: DovoIcons.photosToPdf,
   keywords: ['pdf', 'photos', 'images', 'pictures', 'convert', 'combine', 'merge', 'scan'],
   inputs: QuickToolInputs.several,
 );
