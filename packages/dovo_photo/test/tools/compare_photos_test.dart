@@ -37,7 +37,7 @@ void main() {
       expect(find.text('Save comparison'), findsOneWidget);
       expect(find.byKey(CompareKeys.row('Format')), findsOneWidget);
       expect(find.text('HEIC'), findsOneWidget);
-      expect(find.text('2000 × 1500 · 3.0 MP'), findsOneWidget);
+      expect(find.text('2000\u00A0×\u00A01500 · 3.0\u00A0MP'), findsOneWidget);
       final summary = tester.widget<Text>(find.byKey(CompareKeys.summary)).data!;
       expect(summary, 'After is 50% smaller, fewer pixels, differs in format.');
       expect(find.byKey(QuickToolKeys.change), findsOneWidget, reason: 'two photos: Change, not Add');

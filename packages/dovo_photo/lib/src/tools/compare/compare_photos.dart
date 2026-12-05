@@ -154,7 +154,8 @@ typedef CompareRow = ({String label, String before, String after, bool differs})
 
 /// What the two say about themselves, row by row.
 List<CompareRow> compareRows(ImageFileInfo a, ImageFileInfo b, {DateTime? aModified, DateTime? bModified}) {
-  String pixels(ImageFileInfo i) => '${i.displayWidth} × ${i.displayHeight} · ${(i.displayWidth * i.displayHeight / 1e6).toStringAsFixed(1)} MP';
+  // Non-breaking spaces keep the size and the megapixels whole when a narrow column wraps.
+  String pixels(ImageFileInfo i) => '${i.displayWidth}\u00A0×\u00A0${i.displayHeight} · ${(i.displayWidth * i.displayHeight / 1e6).toStringAsFixed(1)}\u00A0MP';
   String camera(ImageFileInfo i) => [i.make, i.model].whereType<String>().where((s) => s.trim().isNotEmpty).join(' ').trim();
   String yesNo(bool? v) => v == null ? '–' : (v ? 'Yes' : 'No');
   CompareRow row(String label, String x, String y) => (label: label, before: x.isEmpty ? '–' : x, after: y.isEmpty ? '–' : y, differs: x != y);
