@@ -99,6 +99,10 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
 
   bool _isVisible = true;
 
+  /// Set once the controls have faded out fully. Until then they are still on screen, so a tap
+  /// on the seek bar or a button acts on it instead of falling through to the video.
+  bool _faded = false;
+
   /// Whether playback has run since the overlay appeared: the centre Play / frame-step cluster
   /// only stands for a real pause (owner 2026-11-25: no flash of it while a video opens).
   bool _hasPlayed = false;
@@ -152,6 +156,7 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
     if (oldWidget.isLocked == widget.isLocked) return;
     _hideTimer?.cancel();
     _isVisible = true;
+    _faded = false;
     if (widget.isLocked) {
       _lockVisible = true;
       _scheduleLockHide();
@@ -190,14 +195,24 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
   void _scheduleHide() {
     _hideTimer?.cancel();
     _hideTimer = Timer(_hideDelay, () {
-      if (mounted && ref.read(playerControllerProvider).isPlaying) {
-        setState(() => _isVisible = false);
+      if (!mounted || !ref.read(playerControllerProvider).isPlaying) return;
+      // The bar's menus (Audio & Subtitles, Speed) hang from their buttons: the bars stay while
+      // one is open and fade the usual delay after it closes, like the system player.
+      if (DovoMenuAnchor.anyOpen) {
+        _scheduleHide();
+        return;
       }
+      setState(() => _isVisible = false);
     });
   }
 
   void _reveal() {
-    if (!_isVisible) setState(() => _isVisible = true);
+    if (!_isVisible) {
+      setState(() {
+        _isVisible = true;
+        _faded = false;
+      });
+    }
     _scheduleHide();
   }
 
@@ -330,11 +345,14 @@ class _DovoControlsOverlayState extends ConsumerState<DovoControlsOverlay> {
           ),
           Positioned.fill(
             child: IgnorePointer(
-              ignoring: !_isVisible,
+              ignoring: !_isVisible && _faded,
               child: AnimatedOpacity(
                 opacity: _isVisible ? 1.0 : 0.0,
                 duration: DovoMotion.slow,
                 curve: DovoMotion.curve,
+                onEnd: () {
+                  if (!_isVisible && !_faded) setState(() => _faded = true);
+                },
                 child: Listener(
                   onPointerDown: (_) => _reveal(),
                   child: Stack(

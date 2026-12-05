@@ -31,7 +31,6 @@ class HomeProject {
     required this.updatedAt,
     this.thumbnailPath,
     this.details,
-    this.aspectRatio,
   });
 
   /// The editor's project id (the router opens `/editor/<id>`).
@@ -50,9 +49,6 @@ class HomeProject {
   /// "Edited …", or null.
   final String? details;
 
-  /// The canvas aspect (width / height) the poster is letterboxed to, or null (16:9).
-  final double? aspectRatio;
-
   @override
   bool operator ==(Object other) =>
       other is HomeProject &&
@@ -60,11 +56,10 @@ class HomeProject {
       other.name == name &&
       other.updatedAt == updatedAt &&
       other.thumbnailPath == thumbnailPath &&
-      other.details == details &&
-      other.aspectRatio == aspectRatio;
+      other.details == details;
 
   @override
-  int get hashCode => Object.hash(id, name, updatedAt, thumbnailPath, details, aspectRatio);
+  int get hashCode => Object.hash(id, name, updatedAt, thumbnailPath, details);
 }
 
 /// The editor's projects, most recently edited first. Empty unless the app root overrides it
@@ -138,7 +133,7 @@ class HomeProjectCard extends StatelessWidget {
         showPlay: false,
         semanticLabel: 'Project ${project.name}, $meta',
         onTap: onOpen,
-        thumbnail: _ProjectPoster(path: project.thumbnailPath, aspectRatio: project.aspectRatio ?? 16 / 9),
+        thumbnail: _ProjectPoster(path: project.thumbnailPath, version: project.updatedAt),
       ),
     );
   }
@@ -216,10 +211,13 @@ class _ProjectCardShell extends StatelessWidget {
 /// A poster covering the 16:9 area (cropped), or the placeholder tile
 /// (the Projects screen's `ProjectPoster`).
 class _ProjectPoster extends StatelessWidget {
-  const _ProjectPoster({required this.path, required this.aspectRatio, this.icon = DovoIcons.project});
+  const _ProjectPoster({required this.path, this.version, this.icon = DovoIcons.project});
 
   final String? path;
-  final double aspectRatio;
+
+  /// The project's last edit: the editor rewrites the poster in place on each save, so a newer
+  /// edit reads the file again instead of showing the decoded old poster.
+  final DateTime? version;
   final IconData icon;
 
   @override
@@ -236,10 +234,9 @@ class _ProjectPoster extends StatelessWidget {
                   builder: (context, constraints) {
                     final dpr = MediaQuery.devicePixelRatioOf(context);
                     final width = constraints.hasBoundedWidth ? constraints.maxWidth : 320.0;
-                    return Image.file(
-                      File(poster),
+                    return Image(
+                      image: ResizeImage(HomePosterImage(File(poster), version), width: math.max(1, (width * dpr).round())),
                       fit: BoxFit.cover,
-                      cacheWidth: math.max(1, (width * dpr).round()),
                       gaplessPlayback: true,
                       excludeFromSemantics: true,
                       errorBuilder: (context, error, stack) => placeholder,
@@ -249,6 +246,32 @@ class _ProjectPoster extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A poster file keyed by its path and [version] (the project's last edit), so a poster saved
+/// again over the same path is decoded again instead of read from the image cache.
+@immutable
+class HomePosterImage extends FileImage {
+  /// The poster at [file] as of [version].
+  const HomePosterImage(super.file, this.version);
+
+  /// The project's last edit; null keys by the path alone.
+  final DateTime? version;
+
+  @override
+  bool operator ==(Object other) =>
+      other.runtimeType == runtimeType &&
+      other is HomePosterImage &&
+      other.file.path == file.path &&
+      other.version == version &&
+      other.scale == scale;
+
+  @override
+  int get hashCode => Object.hash(file.path, version, scale);
+
+  // Never prints the path (rule 30).
+  @override
+  String toString() => 'HomePosterImage(${version?.millisecondsSinceEpoch})';
 }
 
 class _PosterPlaceholder extends StatelessWidget {
@@ -558,7 +581,7 @@ class HomeProjectsRow extends ConsumerWidget {
                   title: 'New project',
                   meta: 'Edit videos and photos',
                   semanticLabel: 'New project',
-                  poster: const _ProjectPoster(path: null, aspectRatio: 16 / 9, icon: DovoIcons.add),
+                  poster: const _ProjectPoster(path: null, icon: DovoIcons.add),
                   onTap: create,
                 ),
               ),

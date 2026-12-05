@@ -2,13 +2,13 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
-import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/dovo_theme.dart';
 import '../theme/dovo_tokens.dart';
+import 'dovo_eager_drag.dart';
 import 'dovo_icon_button.dart';
 import 'dovo_pressable.dart';
 import 'dovo_text_field.dart';
@@ -34,9 +34,11 @@ class DovoColorPicker extends StatefulWidget {
     this.onChangeEnd,
     this.showOpacity = true,
     this.swatches = defaultSwatches,
+    this.swatchGroups = const [],
     this.onEyedropper,
     this.areaHeight = 160,
     this.semanticLabel = 'Color picker',
+    this.eyedropperLabel = 'Pick color from screen',
   });
 
   final Color color;
@@ -48,11 +50,19 @@ class DovoColorPicker extends StatefulWidget {
   final bool showOpacity;
   final List<Color> swatches;
 
+  /// Labelled rows of colours above [swatches] ("Colours in this photo", "Recent"); an empty group
+  /// is left out.
+  final List<DovoSwatchGroup> swatchGroups;
+
   /// Shows an eyedropper button. The callback lets the user pick a color from the screen and
-  /// returns it (or null when cancelled); the picker applies the result.
+  /// returns it (or null when cancelled); the picker applies the result. The button's tooltip is
+  /// [eyedropperLabel].
   final FutureOr<Color?> Function()? onEyedropper;
   final double areaHeight;
   final String semanticLabel;
+
+  /// The eyedropper button's tooltip.
+  final String eyedropperLabel;
 
   static const List<Color> defaultSwatches = <Color>[
     Color(0xFFFFFFFF),
@@ -202,6 +212,19 @@ class _DovoColorPickerState extends State<DovoColorPicker> {
     _commit(_fromColor(picked, previous: _hsv));
   }
 
+  Widget _swatchRow(List<Color> swatches, Color color, double cell, String? group) => Wrap(
+        children: [
+          for (var i = 0; i < swatches.length; i++)
+            _Swatch(
+              key: group == null ? null : ValueKey<String>('dovo-swatch-$group-$i'),
+              color: swatches[i],
+              cell: cell,
+              selected: (swatches[i].toARGB32() & 0xFFFFFF) == (color.toARGB32() & 0xFFFFFF),
+              onTap: () => _pickSwatch(swatches[i]),
+            ),
+        ],
+      );
+
   void _pickSwatch(Color swatch) {
     final opaque = swatch.withValues(alpha: _hsv.alpha);
     _commit(_fromColor(widget.showOpacity ? opaque : swatch, previous: _hsv));
@@ -292,25 +315,22 @@ class _DovoColorPickerState extends State<DovoColorPicker> {
                   variant: DovoIconButtonVariant.filled,
                   size: 40,
                   iconSize: 20,
-                  tooltip: 'Pick color from screen',
+                  key: const ValueKey<String>('dovo-color-picker-eyedropper'),
+                  tooltip: widget.eyedropperLabel,
                   onPressed: _eyedrop,
                 ),
               ],
             ],
           ),
+          for (final group in widget.swatchGroups)
+            if (group.colors.isNotEmpty) ...[
+              const SizedBox(height: DovoSpacing.sm),
+              Text(group.label, style: DovoTextStyles.caption),
+              _swatchRow(group.colors, color, swatchCell, group.label),
+            ],
           if (widget.swatches.isNotEmpty) ...[
             const SizedBox(height: DovoSpacing.sm),
-            Wrap(
-              children: [
-                for (final swatch in widget.swatches)
-                  _Swatch(
-                    color: swatch,
-                    cell: swatchCell,
-                    selected: (swatch.toARGB32() & 0xFFFFFF) == (color.toARGB32() & 0xFFFFFF),
-                    onTap: () => _pickSwatch(swatch),
-                  ),
-              ],
-            ),
+            _swatchRow(widget.swatches, color, swatchCell, null),
           ],
         ],
       ),
@@ -319,6 +339,19 @@ class _DovoColorPickerState extends State<DovoColorPicker> {
 }
 
 // ---- small parts -------------------------------------------------------------
+
+/// A labelled row of colours offered in [DovoColorPicker] besides its own swatches.
+@immutable
+class DovoSwatchGroup {
+  /// The row [label] of [colors].
+  const DovoSwatchGroup(this.label, this.colors);
+
+  /// What the colours are ("Colours in this photo").
+  final String label;
+
+  /// The colours.
+  final List<Color> colors;
+}
 
 void _paintChecker(Canvas canvas, Rect rect, {double cell = 6}) {
   canvas.save();
@@ -379,7 +412,7 @@ class _Preview extends StatelessWidget {
 }
 
 class _Swatch extends StatelessWidget {
-  const _Swatch({required this.color, required this.cell, required this.selected, required this.onTap});
+  const _Swatch({super.key, required this.color, required this.cell, required this.selected, required this.onTap});
 
   final Color color;
   final double cell;
@@ -425,45 +458,6 @@ class _Swatch extends StatelessWidget {
 }
 
 // ---- interactive surfaces ------------------------------------------------------
-
-/// Claims the pointer on contact, so dragging a thumb never loses to a scrolling ancestor.
-class _EagerDragRecognizer extends OneSequenceGestureRecognizer {
-  void Function(Offset local)? onStart;
-  void Function(Offset local)? onUpdate;
-  VoidCallback? onEnd;
-  int? _pointer;
-
-  @override
-  void addAllowedPointer(PointerDownEvent event) {
-    if (_pointer != null) return;
-    startTrackingPointer(event.pointer, event.transform);
-    _pointer = event.pointer;
-    resolve(GestureDisposition.accepted);
-    onStart?.call(event.localPosition);
-  }
-
-  @override
-  void handleEvent(PointerEvent event) {
-    if (event.pointer != _pointer) return;
-    if (event is PointerMoveEvent) {
-      onUpdate?.call(event.localPosition);
-    } else if (event is PointerUpEvent || event is PointerCancelEvent) {
-      if (event is PointerUpEvent) onUpdate?.call(event.localPosition);
-      final pointer = _pointer;
-      _pointer = null;
-      onEnd?.call();
-      if (pointer != null) stopTrackingPointer(pointer);
-    }
-  }
-
-  @override
-  void didStopTrackingLastPointer(int pointer) {
-    _pointer = null;
-  }
-
-  @override
-  String get debugDescription => 'eager drag';
-}
 
 typedef _KeyHandler = bool Function(LogicalKeyboardKey key, bool shift);
 
@@ -514,8 +508,8 @@ class _PickerSurfaceState extends State<_PickerSurface> {
           behavior: HitTestBehavior.opaque,
           excludeFromSemantics: true,
           gestures: <Type, GestureRecognizerFactory>{
-            _EagerDragRecognizer: GestureRecognizerFactoryWithHandlers<_EagerDragRecognizer>(
-              _EagerDragRecognizer.new,
+            DovoEagerDragRecognizer: GestureRecognizerFactoryWithHandlers<DovoEagerDragRecognizer>(
+              DovoEagerDragRecognizer.new,
               (recognizer) {
                 recognizer
                   ..onStart = (local) {

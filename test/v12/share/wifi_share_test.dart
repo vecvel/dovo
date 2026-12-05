@@ -98,6 +98,18 @@ class _FakePort implements WifiSharePort {
   @override
   Future<void> stop() async => calls.add('stop');
 
+  /// The notification prompt: open until [askAnswer] completes; [askFails] makes it throw.
+  int asks = 0;
+  Completer<void>? askAnswer;
+  bool askFails = false;
+
+  @override
+  Future<void> askForNotes() async {
+    asks++;
+    await askAnswer?.future;
+    if (askFails) throw StateError('no prompt');
+  }
+
   @override
   Future<void> updatePlayback({required bool playing, required Duration position, required double rate}) async =>
       calls.add('playback $playing ${position.inSeconds} $rate');
@@ -305,6 +317,22 @@ void main() {
       await controller.stop();
       expect(container.read(wifiShareProvider).active, isFalse);
       expect(port.calls, contains('stop'));
+    });
+
+    test('the notification prompt is answered before the share starts; any answer starts it', () async {
+      final controller = container.read(wifiShareProvider.notifier);
+      port.askAnswer = Completer<void>();
+      final started = controller.start(localRef('/v/a.mkv'));
+      await _flush();
+      expect(port.asks, 1);
+      expect(port.calls, isEmpty, reason: 'nothing starts while the prompt is open');
+      expect(container.read(wifiShareProvider).active, isFalse);
+      port
+        ..askFails = true
+        ..askAnswer!.complete();
+      expect(await started, isTrue);
+      expect(port.calls.first, startsWith('start /v/a.mkv'));
+      expect(container.read(wifiShareProvider).active, isTrue);
     });
 
     test('reuses an active file share for identical items or source keys without restarting', () async {
@@ -749,6 +777,34 @@ void main() {
   });
 
   group('share sheet & top-bar Wi-Fi button', () {
+    testWidgets('the sheet opens after the notification prompt, and one tap on Stop sharing stops', (tester) async {
+      final navKey = GlobalKey<NavigatorState>();
+      late WidgetRef capturedRef;
+      await tester.pumpWidget(ProviderScope(
+        overrides: [...env.overrides, wifiSharePortProvider.overrideWithValue(port)],
+        child: MaterialApp(
+          navigatorKey: navKey,
+          theme: DovoTheme.darkTheme,
+          home: Consumer(builder: (context, ref, _) {
+            capturedRef = ref;
+            return const Scaffold();
+          }),
+        ),
+      ));
+      port.askAnswer = Completer<void>();
+      unawaited(showWifiShareSheet(navKey.currentContext!, capturedRef, localRef('/v/a.mkv')));
+      await pumpFrames(tester);
+      expect(port.asks, 1);
+      expect(find.byType(WifiShareSheet), findsNothing, reason: 'the prompt is up: no sheet under it');
+      port.askAnswer!.complete();
+      await pumpFrames(tester);
+      expect(find.byType(WifiShareSheet), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('wifi-share-stop')));
+      await pumpFrames(tester);
+      expect(find.byType(WifiShareSheet), findsNothing);
+      expect(capturedRef.read(wifiShareProvider).active, isFalse);
+    });
+
     testWidgets('the sheet\'s notes line up with its cards and section titles', (tester) async {
       final navKey = GlobalKey<NavigatorState>();
       late WidgetRef capturedRef;

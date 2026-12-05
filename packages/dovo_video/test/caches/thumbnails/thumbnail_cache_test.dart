@@ -4,6 +4,7 @@
 // tile, proxy), priority order and pre-emption, cancel when scrolled away, fling deferral, the
 // byte budget, memory pressure, speed/reverse mapping, stills, failures and fallbacks.
 
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -88,6 +89,37 @@ void main() {
           final frameTime = (centre / interval).round() * interval;
           expect(frameTime, inInclusiveRange(cell * spanMs, (cell + 1) * spanMs), reason: 'cell $cell of a $spanMs ms span');
           if (cell == 0) expect(frameTime, greaterThan(0), reason: 'the first cell is not the t = 0 frame');
+        }
+      }
+    });
+
+    test('frameFor: the nearest grid frame the media has', () {
+      const iv = 2 * s;
+      // A 32 s film: its grid frames are 0, 2, .. 30 s; there is none at 32 s.
+      const film = 32.0 * s;
+      expect(ThumbnailCache.frameFor(10.9 * s, iv, endUs: film), 5, reason: 'nearest: 10 s');
+      expect(ThumbnailCache.frameFor(11.1 * s, iv, endUs: film), 6, reason: 'nearest: 12 s');
+      expect(ThumbnailCache.frameFor(31.2 * s, iv, endUs: film), 15, reason: '32 s is the end: 30 s');
+      expect(ThumbnailCache.frameFor(film - 1, iv, endUs: film), 15, reason: 'the last instant');
+      expect(ThumbnailCache.frameFor(31.2 * s, iv, endUs: 32.5 * s), 16, reason: 'a film of 32.5 s has a frame at 32 s');
+      expect(ThumbnailCache.frameFor(11.8 * s, iv, endUs: 60.0 * s), 6, reason: 'a trimmed clip may show a frame past its own out point');
+      expect(ThumbnailCache.frameFor(0.3 * s, iv, endUs: 0.5 * s), 0, reason: 'a film shorter than the grid: its first frame');
+      expect(ThumbnailCache.frameFor(-1, iv, endUs: film), 0, reason: 'never negative');
+    });
+
+    test('REGRESSION: no cell asks for a frame at or past the media end', () {
+      // Every zoom, every cell of a 32 s clip of a 32 s film: the frame drawn exists, and it is the
+      // nearest one that does (the engine fails a tile that starts at or past the end).
+      for (final pps in [8.0, 13.0, 20.0, 26.0, 33.0, 34.0, 41.0, 60.0, 120.0]) {
+        const cell = 106.7;
+        final iv = ThumbnailCache.intervalFor(cellWidthPx: cell, pxPerSecond: pps) * 1000;
+        final cells = (32 * pps / cell).ceil();
+        for (var k = 0; k < cells; k++) {
+          final centre = math.min((k + 0.5) * cell / pps * s, 32.0 * s - 1);
+          final frame = ThumbnailCache.frameFor(centre, iv, endUs: 32.0 * s);
+          expect(frame * iv, lessThan(32 * s), reason: '$pps px/s, cell $k');
+          final nearest = [for (var f = 0; f * iv < 32 * s; f++) f]..sort((a, b) => (a * iv - centre).abs().compareTo((b * iv - centre).abs()));
+          expect(frame, nearest.first, reason: 'nearest decodable: $pps px/s, cell $k');
         }
       }
     });
@@ -332,6 +364,35 @@ void main() {
       expect(pixel(data, 360, 60, 30), scriptedColor(15, 1000));
       final flat = Color.alphaBlend(TimelineStyle.standard.videoFill, const Color(0xFF000000));
       expect(pixel(data, 360, 170, 30), flat, reason: 'tile 2 has not arrived: a flat cell');
+    });
+
+    test('REGRESSION: the last cell of a clip that ends on the media end fills (iPad, 32 s clip)', () async {
+      final cache = make();
+      // The iPad's Auto captions timeline: a 32 s clip of a 32 s film, cells of 3.1 s (2 s grid).
+      // The last cell's centre (31.2 s) used to round to the 32 s frame: tile 2 (32 .. 46 s) lies
+      // past the media end, the engine failed it, and the cell stayed grey.
+      final snap = snapshotOf([clip('it_1', 'm_a', 0, 32 * s)], assets: [asset('m_a', duration: 32 * s)]);
+      final ctx = paintContext(snap, pxPerSecond: 34, scrollTimeSec: 22);
+      cache.beginPaint(const TimeRange(12 * s, 32 * s));
+      await render(360, 60, (c) => cache.paintThumbnails(c, ctx));
+      expect(source.requests.map((r) => r.intervalMs).toSet(), {2000});
+      for (final h in source.handles.toList()) {
+        // As the engine does: a tile that starts at or past the media end fails.
+        if (h.request.tileIndex * h.request.framesPerTile * h.request.intervalMs >= 32000) {
+          h.fail();
+        } else {
+          h.complete();
+        }
+      }
+      await settle();
+      expect(cache.failedCount, 0, reason: 'nothing is asked past the end');
+      late bool painted;
+      final data = await render(360, 60, (c) => painted = cache.paintThumbnails(c, ctx));
+      expect(painted, isTrue);
+      // Cell 10 spans timeline 31.4 .. 32 s (x 320 .. 340 at 34 px/s from 22 s): the 30 s frame.
+      expect(pixel(data, 360, 330, 30), scriptedColor(15, 2000));
+      // Cell 9 (28.2 .. 31.4 s, centre 29.8 s): the 30 s frame too, the nearest one.
+      expect(pixel(data, 360, 250, 30), scriptedColor(15, 2000));
     });
 
     test('reversed clips read their source backwards', () async {

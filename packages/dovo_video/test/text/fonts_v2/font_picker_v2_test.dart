@@ -240,6 +240,9 @@ void main() {
   testWidgets('fonts v2 off: the v1 picker (no tabs, no stars, no import)', (tester) async {
     await pumpPicker(tester);
     expect(find.byKey(FontPicker.tabsKey), findsOneWidget);
+    // The tabs are a row of pills like every other segmented choice, not underline tabs.
+    expect(find.descendant(of: find.byKey(FontPicker.tabsKey), matching: find.byType(DovoChoiceChip)), findsNWidgets(FontPickerTab.values.length));
+    expect(find.byType(DovoTabs<FontPickerTab>), findsNothing);
     EditorFlags.debugAutoCaptionsOverride = false;
     await tester.pumpWidget(const SizedBox());
     await pumpPicker(tester);

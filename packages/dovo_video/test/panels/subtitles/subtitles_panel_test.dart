@@ -469,6 +469,9 @@ void main() {
 
     testSubtitles('the section switcher opens Style and Position', (tester) async {
       final rig = await SubtitlesRig.pump(tester);
+      // The sections are a row of pills like every other segmented choice, not underline tabs.
+      expect(find.descendant(of: key(SubtitlesPanelKeys.sections), matching: find.byType(DovoChoiceChip)), findsNWidgets(SubtitlesPanelSection.v11.length));
+      expect(find.byType(DovoTabs<SubtitlesPanelSection>), findsNothing);
       await tapSegment(tester, SubtitlesPanelKeys.sections, SubtitleStrings.section(SubtitlesPanelSection.style));
       expect(rig.state.inspector, const SubtitlesInspector(track: Subs.a, section: SubtitlesPanelSection.style));
       expect(key(SubtitlesPanelKeys.style('size')), findsOneWidget);

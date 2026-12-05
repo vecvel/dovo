@@ -29,7 +29,6 @@ final class ShareStatusBridge: NSObject {
   private var awake = false
   private var inBackground = false
   private var paused = false
-  private var askedForNotes = false
   private var bgTask: UIBackgroundTaskIdentifier = .invalid
   private var pauseWork: DispatchWorkItem?
   private var activityId: String?
@@ -37,8 +36,13 @@ final class ShareStatusBridge: NSObject {
   func attach(messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(name: "dovo/share_status", binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self] call, result in
-      self?.handle(call)
-      result(nil)
+      guard let self else { return result(nil) }
+      if call.method == "askForNotes" {
+        self.askForNotes { result(nil) }
+      } else {
+        self.handle(call)
+        result(nil)
+      }
     }
     self.channel = channel
     let center = NotificationCenter.default
@@ -84,7 +88,6 @@ final class ShareStatusBridge: NSObject {
     self.viewers = viewers
     self.awake = awake
     if starting {
-      askForNotes()
       startActivity()
     } else {
       updateActivity()
@@ -174,10 +177,12 @@ final class ShareStatusBridge: NSObject {
 
   // MARK: The note
 
-  private func askForNotes() {
-    guard !askedForNotes else { return }
-    askedForNotes = true
-    UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+  /// Asked before a share starts, so the prompt never covers the share sheet; [done] runs on the
+  /// main queue once the person has answered (at once when they answered before), whatever the answer.
+  private func askForNotes(_ done: @escaping () -> Void) {
+    UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in
+      DispatchQueue.main.async(execute: done)
+    }
   }
 
   private func postPausedNote() {

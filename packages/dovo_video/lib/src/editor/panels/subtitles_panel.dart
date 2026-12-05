@@ -728,17 +728,20 @@ class _SubtitlesPanelState extends ConsumerState<SubtitlesPanel> {
         ],
         if (!transcript && !cueSection) ...[
           const SizedBox(height: DovoSpacing.sm),
-          DovoTabs<SubtitlesPanelSection>(
-            key: SubtitlesPanelKeys.sections,
-            semanticLabel: SubtitleStrings.sections,
-            value: _shownSection(route.section),
-            options: [
-              for (final s in SubtitlesPanelSection.v11) DovoOption<SubtitlesPanelSection>(value: s, label: SubtitleStrings.section(s)),
-            ],
-            onChanged: (s) {
-              if (s == route.section) return;
-              _openRoute(SubtitlesInspector(track: track.id, cue: route.cue, section: s));
-            },
+          Semantics(
+            container: true,
+            label: SubtitleStrings.sections,
+            child: DovoSegmentedControl<SubtitlesPanelSection>(
+              key: SubtitlesPanelKeys.sections,
+              value: _shownSection(route.section),
+              options: [
+                for (final s in SubtitlesPanelSection.v11) DovoOption<SubtitlesPanelSection>(value: s, label: SubtitleStrings.section(s)),
+              ],
+              onChanged: (s) {
+                if (s == route.section) return;
+                _openRoute(SubtitlesInspector(track: track.id, cue: route.cue, section: s));
+              },
+            ),
           ),
         ],
       ],

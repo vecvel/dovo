@@ -21,6 +21,8 @@
 // keyboard focus ring).
 
 import 'dart:async';
+import 'dart:io' show File;
+import 'dart:math' as math;
 
 import 'package:dovo_documents/viewers.dart' show SignatureStore;
 import 'package:dovo_photo/tools.dart' show QuickToolDefinition, QuickToolSection;
@@ -30,7 +32,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:dovo_platform/dovo_platform.dart';
 
 import '../library/home/home_chrome.dart' show HomeSearchCloseButton, HomeSearchRow;
-import '../library/home/home_projects.dart' show HomeProject, homeProjectEditedLabel, homeProjectsClockProvider, homeProjectsProvider;
+import '../library/filters/entry_widgets.dart' show LibraryEntryLeading;
+import '../library/home/home_projects.dart' show HomePosterImage, HomeProject, homeProjectEditedLabel, homeProjectsClockProvider, homeProjectsProvider;
 import '../library/home/home_tab_strip.dart' show HomeTabStrip;
 import '../library/home/home_tabs.dart' show HomeTab;
 import '../library/import/import_providers.dart' show importServiceProvider;
@@ -501,7 +504,7 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
   Widget _recentRow(BuildContext context, EditHubRecent item, DateTime now, {Key? key}) => switch (item) {
         EditHubRecentProject(:final project) => DovoListTile(
             key: key ?? item.key,
-            leading: const DovoIconTile(DovoIcons.project),
+            leading: _ProjectThumb(project: project),
             title: project.name,
             subtitle: 'Video project · ${homeProjectEditedLabel(project.updatedAt, now)}',
             showChevron: true,
@@ -511,7 +514,7 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
           ),
         EditHubRecentFile(:final entry, :final kind) => DovoListTile(
             key: key ?? item.key,
-            leading: const DovoIconTile(DovoIcons.pdf),
+            leading: LibraryEntryLeading(entry: entry),
             title: entry.displayName,
             subtitle: '$kind · ${homeProjectEditedLabel(entry.addedAt, now).replaceFirst('Edited', 'Saved')}',
             showChevron: true,
@@ -520,6 +523,39 @@ class _EditHubScreenState extends ConsumerState<EditHubScreen> {
             onTap: () => unawaited(openEditHubRecentFile(context, ref, entry)),
           ),
       };
+}
+
+/// A Recent project row's leading: the project's poster cropped to the row's square, or the
+/// project icon tile while it has none (or it can't be read).
+class _ProjectThumb extends StatelessWidget {
+  /// The thumbnail of [project].
+  const _ProjectThumb({required this.project});
+
+  /// The project.
+  final HomeProject project;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = DovoRowLeadingScope.sizeOf(context) ?? 40;
+    final tile = DovoIconTile(DovoIcons.project, size: size);
+    final path = project.thumbnailPath;
+    if (path == null) return tile;
+    final px = math.max(1, (size * MediaQuery.devicePixelRatioOf(context)).round());
+    return SizedBox.square(
+      dimension: size,
+      child: ClipRRect(
+        borderRadius: DovoRadius.smAll,
+        child: Image(
+          // The poster is rewritten in place on each save: its edit time keys the decoded image.
+          image: ResizeImage(HomePosterImage(File(path), project.updatedAt), width: px),
+          fit: BoxFit.cover,
+          gaplessPlayback: true,
+          excludeFromSemantics: true,
+          errorBuilder: (context, error, stack) => tile,
+        ),
+      ),
+    );
+  }
 }
 
 /// The Signatures section's one row: "Saved signatures" with how many are saved, opening the page

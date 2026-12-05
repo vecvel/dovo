@@ -20,6 +20,7 @@ import '../../image_engine.dart';
 import '../combine/photo_layout.dart';
 import '../kit/quick_tool.dart';
 import '../kit/quick_tool_input.dart';
+import '../kit/quick_tool_link.dart';
 import '../kit/quick_tool_output.dart';
 import '../kit/quick_tool_preview.dart';
 import '../kit/quick_tool_run.dart';
@@ -280,23 +281,18 @@ class _Picker extends StatelessWidget {
     if (pixels == null || pixels.width == 0 || pixels.height == 0) return card;
     return card.withOverlay(LayoutBuilder(builder: (context, constraints) {
       // The band draws the picture fitted in its middle, edge to edge.
-      final aspect = pixels.width / pixels.height;
-      final w = math.min(constraints.maxWidth, constraints.maxHeight * aspect);
-      final drawn = Rect.fromCenter(center: constraints.biggest.center(Offset.zero), width: w, height: w / aspect);
+      final drawn = quickPictureRect(constraints.biggest, pixels.width / pixels.height);
       final at = settings.pickedAt;
       final zoom = QuickZoomScope.of(context);
       return GestureDetector(
         key: ColoursKeys.picker,
         behavior: HitTestBehavior.opaque,
         onTapUp: (d) {
-          final fx = ((d.localPosition.dx - drawn.left) / drawn.width);
-          final fy = ((d.localPosition.dy - drawn.top) / drawn.height);
-          if (fx < 0 || fx >= 1 || fy < 0 || fy >= 1) return;
-          final x = (fx * pixels.width).floor().clamp(0, pixels.width - 1);
-          final y = (fy * pixels.height).floor().clamp(0, pixels.height - 1);
-          final rgba = quickRgba(pixels);
-          final i = (y * pixels.width + x) * 4;
-          onChanged(settings.copyWith(picked: rgba[i] << 16 | rgba[i + 1] << 8 | rgba[i + 2], pickedAt: Offset(fx, fy)));
+          final px = quickPixelAt(d.localPosition, drawn, pixels.width, pixels.height);
+          final colour = px == null ? null : quickColourAt(pixels, px.x, px.y);
+          if (colour == null) return;
+          final at = Offset((d.localPosition.dx - drawn.left) / drawn.width, (d.localPosition.dy - drawn.top) / drawn.height);
+          onChanged(settings.copyWith(picked: colour.toARGB32() & 0xFFFFFF, pickedAt: at));
         },
         child: Stack(clipBehavior: Clip.none, children: [
           if (at != null && settings.picked != null)
@@ -362,9 +358,29 @@ class _PaletteState extends ConsumerState<_Palette> {
     _find();
   }
 
+  QuickToolLink? _link;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final link = QuickToolScope.of(context);
+    if (identical(link, _link)) return;
+    _link?.live.removeListener(_find);
+    _link = link?..live.addListener(_find);
+  }
+
+  @override
+  void dispose() {
+    _link?.live.removeListener(_find);
+    super.dispose();
+  }
+
   void _find() {
+    if (!mounted) return;
     final key = _paletteKey(widget.photo, widget.settings.count);
     if (widget.settings.paletteOf == key || _finding == key || _failed == key) return;
+    // A count being dragged is found once, where the finger lifts.
+    if (_link?.live.value ?? false) return;
     final engine = ref.read(imageEngineProvider);
     if (engine == null) return;
     _finding = key;

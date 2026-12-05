@@ -22,6 +22,8 @@ export 'src/tools/kit/quick_tool.dart';
 export 'src/tools/kit/quick_tool_catalog.dart';
 export 'src/tools/kit/quick_tool_framing.dart';
 export 'src/tools/kit/quick_tool_input.dart';
+export 'src/tools/kit/quick_tool_link.dart';
+export 'src/tools/kit/quick_tool_live.dart';
 export 'src/tools/kit/quick_tool_open.dart';
 export 'src/tools/kit/quick_tool_output.dart';
 export 'src/tools/kit/quick_tool_port.dart';

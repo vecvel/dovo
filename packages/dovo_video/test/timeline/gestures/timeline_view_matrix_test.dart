@@ -2,7 +2,8 @@
 //
 // The timeline view inside the real editor screen (EditorTestHarness, a project with clips): it
 // composes headers, ruler, canvas, interaction and playhead layers, links the viewport, and fits
-// the PR surface matrix (no overflow, owner UI rules), multi-select banner included.
+// the PR surface matrix (no overflow, owner UI rules), multi-select banner included; the
+// "Show waveforms" mode reaches the canvas.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dovo_video/src/app/editor_providers.dart';
@@ -56,5 +57,18 @@ void main() {
     expect(find.text('1 selected'), findsOneWidget);
     expectNoOverflow(tester);
     expectOwnerUiRules(tester);
+  });
+
+  testWidgets('REGRESSION: the Show waveforms mode reaches the canvas', (tester) async {
+    // The canvas could hide waveforms, but the view never passed the mode, so they always showed.
+    final t = await pumpTimeline(tester);
+    expect(t.state.modes.showWaveforms, isTrue);
+    expect(t.canvas(tester).showWaveforms, isTrue);
+    t.rig.controller.setModes((m) => m.copyWith(showWaveforms: false));
+    await tester.pump();
+    expect(t.canvas(tester).showWaveforms, isFalse);
+    t.rig.controller.setModes((m) => m.copyWith(showWaveforms: true));
+    await tester.pump();
+    expect(t.canvas(tester).showWaveforms, isTrue);
   });
 }
