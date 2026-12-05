@@ -409,7 +409,6 @@ class _CompareViewerState extends State<CompareViewer> {
         width: double.infinity,
         clipBehavior: Clip.hardEdge,
         decoration: QuickPreviewView.decoration,
-        padding: const EdgeInsets.all(QuickPreviewView.inset),
         child: LayoutBuilder(builder: (context, constraints) {
           final size = constraints.biggest;
           final half = image.width / 2;

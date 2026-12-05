@@ -532,9 +532,9 @@ class _WallpaperStageState extends State<_WallpaperStage> {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        // The picture shows contained in the card, inside its inset.
+        // The picture shows contained in the card.
         final (w, h) = widget.settings.size;
-        final room = Size(math.max(1, box.maxWidth - 2 * QuickPreviewView.inset), math.max(1, box.maxHeight - 2 * QuickPreviewView.inset));
+        final room = Size(math.max(1, box.maxWidth), math.max(1, box.maxHeight));
         final fit = math.min(room.width / w, room.height / h);
         final shown = Size(w * fit, h * fit);
         return Semantics(

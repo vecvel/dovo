@@ -57,19 +57,14 @@ abstract final class QuickToolKeys {
   static ValueKey<String> photo(int index) => ValueKey('quick-tool-photo-$index');
 }
 
-/// The preview: a full-width band under the title bar with [preview]'s picture fitted inside and
-/// the shared bar line along its bottom edge, a small spinner while a newer one is coming, [error]
-/// when the photo can't be shown.
+/// The preview: a full-width band under the title bar with [preview]'s picture fitted edge to edge
+/// inside it, a small spinner while a newer one is coming, [error] when the photo can't be shown.
 class QuickPreviewView extends StatefulWidget {
   /// The preview band.
   const QuickPreviewView({super.key, required this.preview, required this.busy, this.error, this.height = 280, this.overlay});
 
-  /// The band's fill and the shared bar line along its bottom edge, edge to edge (the title bar
-  /// above draws no line of its own); a tool's own preview draws the same.
-  static const BoxDecoration decoration = BoxDecoration(color: DovoColors.surface, border: Border(bottom: DovoBorders.bar));
-
-  /// The space between the band's edge and the picture.
-  static const double inset = DovoSpacing.sm;
+  /// The band's fill, no line and no inset; a tool's own preview draws the same.
+  static const BoxDecoration decoration = BoxDecoration(color: DovoColors.surface);
 
   /// A tool's layer over the band (gestures that place the photo).
   final Widget? overlay;
@@ -205,15 +200,12 @@ class _QuickPreviewViewState extends State<QuickPreviewView> {
           fit: StackFit.expand,
           children: [
             if (image != null)
-              Padding(
-                padding: const EdgeInsets.all(QuickPreviewView.inset),
-                child: Center(
-                  child: AspectRatio(
-                    aspectRatio: image.width / image.height,
-                    child: CustomPaint(
-                      painter: _alpha ? const QuickCheckerPainter() : null,
-                      child: RawImage(image: image, fit: BoxFit.contain, filterQuality: FilterQuality.medium),
-                    ),
+              Center(
+                child: AspectRatio(
+                  aspectRatio: image.width / image.height,
+                  child: CustomPaint(
+                    painter: _alpha ? const QuickCheckerPainter() : null,
+                    child: RawImage(image: image, fit: BoxFit.contain, filterQuality: FilterQuality.medium),
                   ),
                 ),
               ),
