@@ -536,7 +536,7 @@ def build_brand_sheet(tmp):
 # ---------------------------------------------------------------- store
 FEATURE_COPY = {
     "eyebrow": "VECVEL PRESENTS",
-    "tagline": ("Your photos, videos and docs.", "View, edit and create. All in one place."),
+    "tagline": ("One place for media &amp; docs.", "Play, edit and organise, all on your device."),
     "pills": ("VIEW &amp; PLAY", "EDIT &amp; CREATE", "PRIVATE BY DEFAULT"),
 }
 
