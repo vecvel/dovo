@@ -18,6 +18,7 @@ import '../share/wifi_share.dart' show WifiShareController, wifiShareProvider;
 import 'dovo_controls_overlay.dart';
 import 'dovo_player_actions.dart';
 import 'dovo_video_viewport.dart';
+import 'player_controls_inset.dart';
 import 'player_gesture_surface.dart';
 import 'player_native_state.dart';
 import 'player_options.dart';
@@ -144,6 +145,9 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
   late final PlayerSheetHost _sheets = PlayerSheetHost(wrapContent: _wrapSheet);
   bool _isDraggingFile = false;
   bool _isLocked = false;
+
+  /// What the controls cover of the screen's bottom, for the subtitles (the overlay sets it).
+  final ValueNotifier<double> _controlsInset = ValueNotifier<double>(0);
   late final VoidCallback _stopFullscreenSync;
   late final AppLifecycleListener _lifecycle;
   late final PlayerSystemPort _system;
@@ -218,6 +222,7 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     // the pause below; a capture from Back is not repeated).
     _captureFrame(_latest);
     _sheets.dispose();
+    _controlsInset.dispose();
     _pipWatch?.cancel();
     _lifecycle.dispose();
     _stopFullscreenSync();
@@ -413,6 +418,7 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
     // Every control hides at once (owner 2026-11-25): the pause below must not flash the centre
     // Play / frame-step cluster while the player fades out.
     setState(() => _leaving = true);
+    _controlsInset.value = 0;
     // Continue watching shows the new frame the moment Home appears (owner 2026-11-25): the
     // capture finishes and decodes before the player leaves, bounded so Back never feels slow.
     await _captureAndPrecache(ref.read(playerControllerProvider)).timeout(
@@ -628,37 +634,40 @@ class _DovoPlayerScreenState extends ConsumerState<DovoPlayerScreen> {
             autofocus: true,
             child: Scaffold(
               backgroundColor: Colors.black,
-              body: Stack(
-                children: [
-                  const Positioned.fill(child: DovoVideoViewport()),
-                  Positioned.fill(
-                    child: _leaving
-                        ? const SizedBox.shrink()
-                        : DovoControlsOverlay(
-                      onOpenSettings: _toggleSettings,
-                      onOpenQueue: _toggleQueue,
-                      onToggleDiagnostics: _toggleDiagnostics,
-                      sheets: _sheets,
-                      isLocked: _isLocked,
-                      onToggleLock: _toggleLock,
-                      onBack: widget.onBack == null ? null : () => unawaited(_handleBack()),
-                      onEditVideo: canEdit && !_isLocked ? _editVideo : null,
-                      topInset: topInset,
-                    ),
-                  ),
-                  if (titleBarVisible)
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      child: DovoTitleBar(
-                        title: _isLocked ? null : state.currentMediaRef?.title,
-                        isAlwaysOnTop: state.isAlwaysOnTop,
-                        onToggleAlwaysOnTop: _isLocked ? null : _playerCtrl.toggleAlwaysOnTop,
+              body: PlayerControlsInset(
+                notifier: _controlsInset,
+                child: Stack(
+                  children: [
+                    const Positioned.fill(child: DovoVideoViewport()),
+                    Positioned.fill(
+                      child: _leaving
+                          ? const SizedBox.shrink()
+                          : DovoControlsOverlay(
+                        onOpenSettings: _toggleSettings,
+                        onOpenQueue: _toggleQueue,
+                        onToggleDiagnostics: _toggleDiagnostics,
+                        sheets: _sheets,
+                        isLocked: _isLocked,
+                        onToggleLock: _toggleLock,
+                        onBack: widget.onBack == null ? null : () => unawaited(_handleBack()),
+                        onEditVideo: canEdit && !_isLocked ? _editVideo : null,
+                        topInset: topInset,
                       ),
                     ),
-                  if (_isDraggingFile) const Positioned.fill(child: _DropHighlight()),
-                ],
+                    if (titleBarVisible)
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        child: DovoTitleBar(
+                          title: _isLocked ? null : state.currentMediaRef?.title,
+                          isAlwaysOnTop: state.isAlwaysOnTop,
+                          onToggleAlwaysOnTop: _isLocked ? null : _playerCtrl.toggleAlwaysOnTop,
+                        ),
+                      ),
+                    if (_isDraggingFile) const Positioned.fill(child: _DropHighlight()),
+                  ],
+                ),
               ),
             ),
           ),

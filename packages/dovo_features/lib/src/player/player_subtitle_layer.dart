@@ -3,15 +3,17 @@
 // libass would burn them into the picture, so they would be tinted along with it.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:dovo_data/domain.dart';
 import 'package:dovo_playback/dovo_playback.dart';
-import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoFonts;
+import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoFonts, DovoMotion;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../controllers/providers.dart';
+import 'player_controls_inset.dart';
 import 'player_picture.dart';
 
 /// ffmpeg's names for picture subtitles (Blu-ray, DVD, DVB): libmpv reports no text for them, so
@@ -183,6 +185,7 @@ class _PlayerMpvPictureState extends ConsumerState<PlayerMpvPicture> {
                 style: widget.subtitleStyle,
                 fit: widget.fit,
                 videoRect: widget.videoRect,
+                controlsInset: PlayerControlsInset.of(context),
               ),
             ),
           ),
@@ -194,6 +197,10 @@ class _PlayerMpvPictureState extends ConsumerState<PlayerMpvPicture> {
 /// pixels of a 720-pixel-high frame, the primary line at the bottom margin moved up by the
 /// position, the secondary one at the top, centered, with outline, shadow and the optional box.
 /// The frame is where [fit] puts the video in the box. Empty without [lines].
+///
+/// While the player's controls cover the bottom [controlsInset] points of the box (the screen), the
+/// primary line moves up by as much as they cover of the frame, as the native engine's subtitles
+/// do on iOS, and drops back as they fade; a frame that ends above them (portrait) stays put.
 class PlayerSubtitleLayer extends StatelessWidget {
   const PlayerSubtitleLayer({
     super.key,
@@ -201,12 +208,14 @@ class PlayerSubtitleLayer extends StatelessWidget {
     required this.style,
     required this.fit,
     this.videoRect,
+    this.controlsInset = 0,
   });
 
   final List<String> lines;
   final SubtitleStyle style;
   final BoxFit fit;
   final ValueListenable<Rect?>? videoRect;
+  final double controlsInset;
 
   /// libass sizes a font by its ascent plus descent, Flutter by its em: Figtree's are 1201 and
   /// 1000 units.
@@ -237,14 +246,15 @@ class PlayerSubtitleLayer extends StatelessWidget {
         final frame = size == null
             ? Offset.zero & box
             : Alignment.center.inscribe(applyBoxFit(fit, size, box).destination, Offset.zero & box);
+        final lift = math.max(0.0, frame.bottom - (box.height - controlsInset));
         return Stack(
           children: [
-            Positioned.fromRect(rect: frame, child: _text(frame.size)),
+            Positioned.fromRect(rect: frame, child: _text(frame.size, lift)),
           ],
         );
       });
 
-  Widget _text(Size frame) {
+  Widget _text(Size frame, double lift) {
     final k = frame.height / referenceHeight;
     final scale = style.scale <= 0 ? 1.0 : style.scale;
     final fontSize = style.fontSize * scale * k * emPerFontSize;
@@ -314,10 +324,16 @@ class PlayerSubtitleLayer extends StatelessWidget {
               child: line(secondary),
             ),
           if (primary.isNotEmpty)
-            Align(
-              key: const ValueKey('player-subtitle-primary'),
-              alignment: Alignment(0, y),
-              child: line(primary),
+            TweenAnimationBuilder<double>(
+              tween: Tween(end: lift),
+              duration: DovoMotion.slow,
+              curve: DovoMotion.curve,
+              builder: (context, up, child) => Transform.translate(offset: Offset(0, -up), child: child),
+              child: Align(
+                key: const ValueKey('player-subtitle-primary'),
+                alignment: Alignment(0, y),
+                child: line(primary),
+              ),
             ),
         ],
       ),

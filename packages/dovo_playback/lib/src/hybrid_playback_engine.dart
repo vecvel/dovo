@@ -250,7 +250,7 @@ class HybridPlaybackEngine implements PlaybackEngine {
       (_hwdec != null && hwdecNeedsMpv(_hwdec!)) ||
       !avPlayerCanPlayRate(_speed);
 
-  /// Whether the subtitle style differs from what AVPlayer draws (iOS draws its own captions):
+  /// Whether the subtitle style differs from AVPlayer's (its captions keep iOS's caption style):
   /// a styled subtitle the user turned on moves the file to libmpv, which draws the style. A style
   /// alone (e.g. restored at launch) never routes a file to libmpv.
   bool get _styledSubtitles => _subtitleStyle != null && !isDefaultSubtitleStyle(_subtitleStyle!);
@@ -646,8 +646,8 @@ class HybridPlaybackEngine implements PlaybackEngine {
     await (await _settled())?.setSecondarySubtitleTrack(id);
   }
 
-  /// libmpv's only (AVPlayer's captions are iOS's). Sent to libmpv whether or not it plays now,
-  /// and again by [_sync] to a libmpv created later; it never moves the file.
+  /// libmpv's only (AVPlayer's captions come from its own legible output). Sent to libmpv whether
+  /// or not it plays now, and again by [_sync] to a libmpv created later; it never moves the file.
   @override
   Future<void> setEngineDrawsSubtitles(bool draws) async {
     _engineDrawsSubtitles = draws;
@@ -769,7 +769,7 @@ bool avPlayerCanPlayRate(double speed) => speed >= 0.25 - 1e-9 && speed <= 4.0 +
 /// Whether decoding [mode] needs libmpv: AVPlayer decodes in hardware, so only software decoding.
 bool hwdecNeedsMpv(HwdecMode mode) => mode == HwdecMode.no;
 
-/// Whether [style] is the default one (iOS draws AVPlayer's subtitles in its own style; any other
+/// Whether [style] is the default one (AVPlayer's subtitles keep iOS's caption style; any other
 /// style needs libmpv).
 bool isDefaultSubtitleStyle(SubtitleStyle style) {
   const d = SubtitleStyle.normal;

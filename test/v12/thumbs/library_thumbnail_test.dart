@@ -3,7 +3,8 @@
 // LibraryThumbnail (BUILD_PLAN HOM-04; ARCH v1.2 V2-28, V2-104, §1.4): without a service (flag
 // off) it shows the dark kit placeholder and asks for nothing; the size class follows the laid-out
 // size and the device pixel ratio (a document cell also asks at that ratio); a memory hit paints in the first frame; leaving the tree
-// cancels the request; a fling over a 10,000-cell grid keeps the memory tier within 64 MB and
+// cancels the request; a video frame the engine was too busy to grab is asked again by the cell
+// still on screen once its backoff ends; a fling over a 10,000-cell grid keeps the memory tier within 64 MB and
 // sends most flung-past cells nowhere; semantics (decorative unless labelled); and no overflow
 // across 280–1280 px × text scale 0.85–1.35.
 // ignore_for_file: depend_on_referenced_packages
@@ -114,6 +115,60 @@ void main() {
     expect(tracker.liveBytes, ThumbSizeClass.m.maxDecodedBytes, reason: 'only the cache copy of cell 1 remains');
   });
 
+  testWidgets('a missed video frame grab is asked again by the cell on screen when its backoff ends', (tester) async {
+    var now = DateTime.utc(2026, 12, 5, 12);
+    final frames = _BusyFrames(disk);
+    svc = ThumbnailService(
+      disk: disk,
+      generator: gen,
+      decoder: FakeDecoder(tracker, disk: disk),
+      format: NativeThumbnailFormat.jpeg,
+      videoFallback: frames,
+      clock: () => now,
+    );
+    const source = '/lib/movie.mkv';
+    gen.failures[source] = LibraryNativeErrorCode.ioError;
+    final request = ThumbRequest(itemId: 'fe_000001', source: source, modifiedAt: _t0, sizeClass: ThumbSizeClass.m);
+    Future<void> settle() async {
+      for (var i = 0; i < 20; i++) {
+        await tester.pump();
+      }
+    }
+
+    await tester.pumpWidget(_host(
+      SizedBox(
+        width: 120,
+        height: 120,
+        child: LibraryThumbnail(
+          itemId: 'fe_000001',
+          source: source,
+          modifiedAt: _t0,
+          sizeClass: ThumbSizeClass.m,
+          placeholder: const Text('MKV'),
+        ),
+      ),
+      service: svc,
+    ));
+    await settle();
+    expect(frames.asked, 1);
+    expect(svc.hasFailed(request), isTrue);
+    expect(find.text('MKV'), findsOneWidget);
+
+    // The import finished; nothing is asked before the backoff ends.
+    frames.busy = false;
+    final delay = ThumbnailService.fallbackRetryDelays.first;
+    await tester.pump(delay - const Duration(seconds: 1));
+    expect(frames.asked, 1);
+    now = now.add(delay);
+    await tester.pump(const Duration(seconds: 1));
+    await settle();
+    expect(frames.asked, 2);
+    expect(svc.hasFailed(request), isFalse);
+    final shown = svc.peek(request);
+    expect(shown, isNotNull, reason: 'the retried frame is in the cache the cell paints from');
+    shown!.dispose();
+  });
+
   testWidgets('ACCEPTANCE: a 10,000-cell fling stays within 64 MB and skips flung-past cells', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -186,4 +241,21 @@ void main() {
     }
     await tester.binding.setSurfaceSize(null);
   });
+}
+
+/// A [VideoFrameFallback] whose engine is busy (every grab misses) until [busy] is cleared.
+final class _BusyFrames implements VideoFrameFallback {
+  _BusyFrames(this.disk);
+
+  final MemoryThumbDisk disk;
+  bool busy = true;
+  int asked = 0;
+
+  @override
+  Future<bool> grab({required String path, required int maxPixels, required String outputPath}) async {
+    asked++;
+    if (busy) return false;
+    disk.files[outputPath] = 'generated';
+    return true;
+  }
 }
