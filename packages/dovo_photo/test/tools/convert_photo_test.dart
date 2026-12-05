@@ -255,5 +255,63 @@ void main() {
       expect(h.screenOpen, isTrue);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('the chooser lists the app shell\'s Rotate photo and Photos to PDF for the photos they take, and runs them there',
+        (tester) async {
+      final h = QuickToolHarness();
+      final one = h.photo('beach.jpg'), two = h.photo('dunes.jpg');
+      final runs = <String>[];
+      var inputs = [one];
+      Future<void> pump(QuickToolsPort port) async {
+        applySurface(tester, SurfaceMatrix.phone);
+        await tester.pumpWidget(ProviderScope(
+          overrides: [quickToolsPortProvider.overrideWithValue(port)],
+          child: surfaceApp(
+            SurfaceMatrix.phone,
+            Builder(
+              builder: (context) => DovoButton.primary(
+                key: const ValueKey('open-chooser'),
+                label: 'Tools',
+                onPressed: () => showQuickToolChooser(context, const [convertPhotoTool], inputs),
+              ),
+            ),
+          ),
+        ));
+      }
+
+      final port = QuickToolsPort(
+        shellTools: const [photosToPdfTool, rotatePhotoTool],
+        runShellTool: (context, tool, inputs) async => runs.add('${tool.id.name}: ${[for (final i in inputs) i.name].join(', ')}'),
+      );
+      Finder row(QuickToolId id) => find.byKey(ValueKey('quick-tool-choose-${id.name}'));
+
+      // Without a runner the app shell's tools aren't offered.
+      await pump(const QuickToolsPort(shellTools: [photosToPdfTool, rotatePhotoTool]));
+      expect(quickToolsFor(const [convertPhotoTool], 1, port: const QuickToolsPort(shellTools: [rotatePhotoTool])), [convertPhotoTool]);
+
+      // One photo: both, in catalog order (Rotate photo before Photos to PDF), no line over them.
+      await pump(port);
+      await h.tap(tester, find.byKey(const ValueKey('open-chooser')));
+      expect(find.text('For this photo'), findsNothing);
+      expect(row(QuickToolId.rotate), findsOneWidget);
+      expect(row(QuickToolId.photosToPdf), findsOneWidget);
+      expect(tester.getRect(row(QuickToolId.convert)).top, lessThan(tester.getRect(row(QuickToolId.rotate)).top));
+      expect(tester.getRect(row(QuickToolId.rotate)).top, lessThan(tester.getRect(row(QuickToolId.photosToPdf)).top));
+      await h.tap(tester, row(QuickToolId.rotate));
+      expect(runs, ['rotate: beach.jpg']);
+      await h.tap(tester, find.byKey(const ValueKey('open-chooser')));
+      await h.tap(tester, row(QuickToolId.photosToPdf));
+      expect(runs.last, 'photosToPdf: beach.jpg');
+
+      // Several: "For 2 photos"; Photos to PDF (one PDF of both), not Rotate photo (one photo only).
+      inputs = [one, two];
+      await pump(port);
+      await h.tap(tester, find.byKey(const ValueKey('open-chooser')));
+      expect(find.text('For 2 photos'), findsOneWidget);
+      expect(row(QuickToolId.rotate), findsNothing);
+      await h.tap(tester, row(QuickToolId.photosToPdf));
+      expect(runs.last, 'photosToPdf: beach.jpg, dunes.jpg');
+      expect(tester.takeException(), isNull);
+    });
   });
 }

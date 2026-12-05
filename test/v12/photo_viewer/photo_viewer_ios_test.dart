@@ -1,7 +1,8 @@
-// The iOS-style photo viewer additions: Rotate (view only, per photo) and "Save rotated copy" (a
-// new file, the EXIF orientation of a JPEG; the original untouched), swipe down to dismiss with
+// The iOS-style photo viewer additions: Rotate (view only, per photo), swipe down to dismiss with
 // spring-back, the slideshow (3 s, crossfade, wraps, tap to stop), Space to zoom, and the ⋯ menu's
-// Copy to… / Save to Photos for Dovo photos.
+// Copy to… / Save to Photos / Photo tools for Dovo photos. Photo tools lists Rotate photo (a new
+// file, the EXIF orientation of a JPEG; the original untouched) and Photos to PDF, run by the
+// Edit hub's flows.
 
 // The root package reaches dovo_library(_native) through dovo_features.
 // ignore_for_file: depend_on_referenced_packages
@@ -10,6 +11,8 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:dovo_documents/viewers.dart' show PdfMergeItem;
+import 'package:dovo_features/edit_hub.dart' show EditHubActions, editHubActionsProvider, editHubQuickToolsPortProvider;
 import 'package:dovo_features/src/library/file_actions/file_action_providers.dart';
 import 'package:dovo_features/src/library/files/library_store_providers.dart';
 import 'package:dovo_photo/tools.dart';
@@ -20,6 +23,7 @@ import 'package:dovo_photo/viewer.dart';
 import 'package:dovo_library/core.dart';
 import 'package:dovo_features/src/library/sources/system_photos_source.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -59,7 +63,8 @@ Widget _launcher(List<PhotoGridItem> photos) => Builder(
       ),
     );
 
-Widget _app(LibraryTestEnv env, Widget home, {LibraryStore? store, FileOutPort? fileOut, PhotoViewerHooks hooks = PhotoViewerHooks.none, ImageEngine? engine}) =>
+Widget _app(LibraryTestEnv env, Widget home,
+        {LibraryStore? store, FileOutPort? fileOut, ImageEngine? engine, List<Override> extra = const []}) =>
     libraryTestApp(
       env,
       home,
@@ -67,10 +72,21 @@ Widget _app(LibraryTestEnv env, Widget home, {LibraryStore? store, FileOutPort? 
         if (store != null) libraryStoreProvider.overrideWithValue(store),
         if (engine != null) imageEngineProvider.overrideWithValue(engine),
         systemPhotoLibraryProvider.overrideWithValue(null),
-        photoViewerHooksProvider.overrideWithValue(hooks),
+        photoViewerHooksProvider.overrideWithValue(PhotoViewerHooks.none),
         if (fileOut != null) fileOutPortProvider.overrideWithValue(fileOut),
+        ...extra,
       ],
     );
+
+/// The app shell's photo tools: the Edit hub's port (Rotate photo runs on the import queue) and a
+/// Photos to PDF that records the photos it gets.
+List<Override> _shellTools(List<List<String>> pdfs) => [
+      quickToolsPortProvider.overrideWith((ref) => ref.watch(editHubQuickToolsPortProvider)),
+      mergeIntoPdfHandlerProvider.overrideWithValue((context, items) async {}),
+      editHubActionsProvider.overrideWithValue(EditHubActions(
+        photosToPdf: (context, List<PdfMergeItem> photos) async => pdfs.add([for (final p in photos) p.displayName]),
+      )),
+    ];
 
 PhotoViewerScreenState _viewer(WidgetTester tester) => tester.state<PhotoViewerScreenState>(find.byType(PhotoViewerScreen));
 
@@ -227,27 +243,35 @@ void main() {
     await env.dispose();
   });
 
-  testWidgets('Make PDF is in the ⋯ menu of a Dovo photo when the PDF tools are there, and runs on that photo', (tester) async {
+  testWidgets('the ⋯ menu holds only the photo\'s own items; Photo tools lists Rotate photo and Photos to PDF', (tester) async {
     useSurface(tester, librarySurfaces[2]);
     final env = await LibraryTestEnv.create();
     final lib = await ViewerLib.open(tester);
     final photos = await _seed(tester, lib);
-    final made = <String>[];
-    await tester.pumpWidget(_app(env, _launcher(photos), store: lib.store));
+    final pdfs = <List<String>>[];
+    await tester.pumpWidget(_app(env, _launcher(photos), store: lib.store, extra: _shellTools(pdfs)));
     await _open(tester, 0);
+    // Turned on screen: the old "Save rotated copy" offer would show now.
+    await tester.tap(find.byKey(const ValueKey('photo-viewer-rotate')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('photo-viewer-more')));
     await tester.pumpAndSettle();
-    expect(find.text('Make PDF'), findsNothing, reason: 'hidden without the PDF tools');
-    await tester.tapAt(const Offset(4, 400));
+    expect(find.text('Make PDF'), findsNothing);
+    expect(find.text('Save rotated copy'), findsNothing);
+    await tester.tap(find.text('Photo tools'));
     await tester.pumpAndSettle();
+    expect(find.text('For this photo'), findsNothing, reason: 'one photo: no line');
+    final rotate = find.byKey(const ValueKey('quick-tool-choose-rotate'));
+    final pdf = find.byKey(const ValueKey('quick-tool-choose-photosToPdf'));
+    expect(rotate, findsOneWidget);
+    expect(pdf, findsOneWidget);
+    expect(tester.getRect(rotate).top, lessThan(tester.getRect(pdf).top), reason: 'catalog order');
 
-    await tester.pumpWidget(_app(env, _launcher(photos), store: lib.store, hooks: PhotoViewerHooks(makePdf: (context, entry) async => made.add(entry.id.value))));
+    await tester.tap(pdf);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('photo-viewer-more')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Make PDF'));
-    await tester.pumpAndSettle();
-    expect(made, [photos[0].id.value]);
+    expect(pdfs, [
+      ['one.jpg'],
+    ], reason: 'Photos to PDF ran on the photo on screen');
 
     await _drain(tester);
     await tester.pumpWidget(const SizedBox());
@@ -277,27 +301,23 @@ void main() {
     await env.dispose();
   });
 
-  testWidgets('Save rotated copy adds a new file next to the original with the turn in its EXIF', (tester) async {
+  testWidgets('Photo tools › Rotate photo adds a new file next to the original with the turn in its EXIF', (tester) async {
     useSurface(tester, librarySurfaces[2]);
     final env = await LibraryTestEnv.create();
     final lib = await ViewerLib.open(tester);
     final photos = await _seed(tester, lib);
     final original = File(photos[0].thumbSource).readAsBytesSync();
-    await tester.pumpWidget(_app(env, _launcher(photos), store: lib.store));
+    await tester.pumpWidget(_app(env, _launcher(photos), store: lib.store, extra: _shellTools([])));
     await _open(tester, 0);
 
-    // Not offered before the photo is turned.
     await tester.tap(find.byKey(const ValueKey('photo-viewer-more')));
     await tester.pumpAndSettle();
-    expect(find.text('Save rotated copy'), findsNothing);
-    await tester.tapAt(const Offset(4, 400));
+    await tester.tap(find.text('Photo tools'));
     await tester.pumpAndSettle();
-
-    await tester.tap(find.byKey(const ValueKey('photo-viewer-rotate')));
+    await tester.tap(find.byKey(const ValueKey('quick-tool-choose-rotate')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('photo-viewer-more')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Save rotated copy'));
+    // The Edit hub's flow: which way, then the copy.
+    await tester.tap(find.byKey(const ValueKey('edit-hub-rotate-1')));
     await tester.pump();
     FileEntry? copy;
     for (var i = 0; i < 60 && copy == null; i++) {
