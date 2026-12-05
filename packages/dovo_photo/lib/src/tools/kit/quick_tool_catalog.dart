@@ -11,6 +11,7 @@ import '../../image_engine.dart';
 import '../../photo_flags.dart';
 import '../compress/compress_photo.dart';
 import '../convert/convert_photo.dart';
+import '../resize/resize_photo.dart';
 import 'quick_tool.dart';
 
 /// The definition of [id], or null while it isn't built.
@@ -21,7 +22,7 @@ QuickToolDefinition? quickToolOf(QuickToolId id) => switch (id) {
 
       QuickToolId.compress => compressPhotoTool,
 
-      QuickToolId.resize => null,
+      QuickToolId.resize => resizePhotoTool,
 
       QuickToolId.rotate => rotatePhotoTool,
 
