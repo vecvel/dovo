@@ -205,8 +205,10 @@ String _caption(ContactPhoto p, ContactCaption caption, {required int maxChars})
 String contactShortName(String name, int max) {
   if (name.length <= max) return name;
   if (max < 6) return name.substring(0, math.max(1, max));
+  // The end of the name stays with its extension ("(2).jpg"), where names in a folder differ.
   final dot = name.lastIndexOf('.');
-  final tail = dot < 0 ? 4 : math.min(5, name.length - dot);
+  final ext = dot < 0 || name.length - dot > 6 ? 0 : name.length - dot;
+  final tail = math.min(ext + 3, max - 4);
   final head = max - tail - 1;
   return '${name.substring(0, head)}…${name.substring(name.length - tail)}';
 }

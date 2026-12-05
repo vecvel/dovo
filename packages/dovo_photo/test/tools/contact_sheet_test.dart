@@ -118,7 +118,8 @@ void main() {
     });
 
     test('short names keep their extension; dates as people write them', () {
-      expect(contactShortName('Beach at dusk with friends.jpeg', 16), 'Beach at d….jpeg');
+      expect(contactShortName('Beach at dusk with friends.jpeg', 16), 'Beach a…nds.jpeg');
+      expect(contactShortName('Parrots compressed (2).jpg', 20), 'Parrots comp…(2).jpg');
       expect(contactShortName('Beach at dusk with friends.jpeg', 16).length, 16);
       expect(contactShortName('a.jpg', 16), 'a.jpg');
       expect(contactDate('2026:01:09 08:00:00', null), '9 Jan 2026');
