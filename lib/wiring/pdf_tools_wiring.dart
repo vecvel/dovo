@@ -1,3 +1,6 @@
+// ([quickPdfPagesProvider]) and a PDF's file menu gets "Save pages as photos"
+// ([pdfToPhotosHandlerProvider]) where the tool is offered.
+//
 // S4 wiring of the PDF page tools, composed at the
 // app root. On a platform whose PDF plugin reports the tools (PDFKit on iOS and macOS, HOM-28;
 // PdfBox-Android once HOM-28A lands; nothing on Windows and Linux until 1.3.0):
@@ -25,7 +28,10 @@ import 'package:dovo_library/core.dart';
 import 'package:dovo_library/native.dart'
     show LibraryNativeErrorCode, LibraryNativeException, NativeBackupFlags, NativePickers, PhotoPickFilter, PickedItem;
 import 'package:dovo_documents/pdf.dart';
+import 'package:dovo_photo/tools.dart'
+    show QuickPdfDocument, QuickPdfPages, QuickToolInput, openQuickTool, pdfToPhotosTool, quickPdfPagesProvider, quickToolsProvider, savedSignatureAdderProvider;
 import 'package:dovo_photo/viewer.dart' show PhotoViewerEntry;
+import 'package:dovo_render/image.dart' show ImageEngineException, ImageErrorCode;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoToast, DovoToastKind;
 import 'package:dovo_video/editor.dart' show contentFontReadyIdsProvider, contentFontStoreProvider;
 import 'package:flutter/widgets.dart';
@@ -253,6 +259,22 @@ Future<void> runPdfSign(BuildContext context, ProviderRead read, MediaItem item)
   await openDocumentViewer(context, read, file, startWith: PdfViewerStartTool.sign);
 }
 
+/// Opens PDF to photos on [item], a Dovo PDF (its photos saved beside it) or a linked one.
+Future<void> runPdfToPhotos(BuildContext context, ProviderRead read, MediaItem item) async {
+  final store = read(libraryStoreProvider);
+  final id = EntryId.tryParse(item.id.value);
+  final entry = id == null || store == null ? null : store.reader.entry(id);
+  final QuickToolInput? input;
+  if (entry != null && !entry.isTrashed) {
+    input = QuickToolInput.ofEntry(entry, store!.paths.entryFile(entry.id, entry.displayName));
+  } else {
+    final path = FileActionTarget.of(item).localPath;
+    input = path == null ? null : QuickToolInput(path: path, name: item.name);
+  }
+  if (input == null || !context.mounted) return;
+  await openQuickTool(context, pdfToPhotosTool, [input]);
+}
+
 /// Wraps a document viewer with the page tools' scope when they are wired here (the PDF viewer
 /// then shows "Organise pages" and "Merge with…"); [startWith] opens it in a tool at once (the file
 /// menu's "Sign…", HOM-30).
@@ -260,6 +282,50 @@ Widget withPdfTools(ProviderRead read, Widget viewer, {PdfViewerStartTool? start
   final environment = read(pdfToolsEnvironmentProvider);
   if (environment == null) return viewer;
   return PdfToolsScope(environment: environment, startWith: startWith, child: viewer);
+}
+
+/// PDF to photos' pages drawn by [documents]; its failures read as the image tools' reasons.
+final class PdfPagesOfDocuments implements QuickPdfPages {
+  /// Pages of [documents].
+  const PdfPagesOfDocuments(this.documents);
+
+  /// The platform's documents.
+  final PdfDocuments documents;
+
+  @override
+  Future<QuickPdfDocument> open(String path) => _guard(() async {
+        final info = await documents.open(path);
+        return QuickPdfDocument(
+          handle: info.handle,
+          pageSizes: [for (final s in info.pageSizes) (s.displayWidth, s.displayHeight)],
+          locked: info.locked,
+        );
+      });
+
+  @override
+  Future<Uint8List> render(int handle, int page, {required int maxWidth, required int maxHeight}) =>
+      _guard(() async => (await documents.thumbnail(handle, page, maxWidth: maxWidth, maxHeight: maxHeight)).png);
+
+  @override
+  Future<void> close(int handle) => _guard(() => documents.close(handle));
+
+  static Future<T> _guard<T>(Future<T> Function() call) async {
+    try {
+      return await call();
+    } on PdfException catch (e) {
+      throw ImageEngineException(
+        switch (e.code) {
+          PdfErrorCode.damaged || PdfErrorCode.notFound => ImageErrorCode.invalid,
+          PdfErrorCode.passwordRequired || PdfErrorCode.unsupported || PdfErrorCode.notSupportedOnDevice => ImageErrorCode.unsupported,
+          PdfErrorCode.ioError || PdfErrorCode.noSpace => ImageErrorCode.io,
+          PdfErrorCode.cancelled => ImageErrorCode.cancelled,
+          PdfErrorCode.invalidArgument => ImageErrorCode.tooLarge,
+          PdfErrorCode.internal => ImageErrorCode.platform,
+        },
+        'pdf ${e.code.name}',
+      );
+    }
+  }
 }
 
 /// The S4 overrides of the app root: the engine of [platform] (iOS, macOS and Android have
@@ -283,6 +349,14 @@ List<Override> pdfToolsOverrides({required TargetPlatform platform, PdfToolsEngi
     if (chosen != null) pdfToolsEngineProvider.overrideWithValue(chosen),
     if (store != null) signatureStoreProvider.overrideWithValue(store),
     if (native && support != null) pdfColorMemoryProvider.overrideWithValue(PdfColorMemory(file: File('$support/pdf_colors.json'))),
+    // PDF to photos draws pages with the same documents the viewer shows.
+    if (chosen != null) quickPdfPagesProvider.overrideWithValue(PdfPagesOfDocuments(chosen.documents)),
+    // Remove background's signature mode adds to the same Saved signatures the sign tool places.
+    savedSignatureAdderProvider.overrideWith((ref) {
+      final tools = ref.watch(pdfToolsSupportedProvider).value ?? const {};
+      final saved = tools.contains(PdfTool.sign) ? ref.watch(signatureStoreProvider) : null;
+      return saved == null ? null : (png) => saved.add(png, kind: SignatureKind.imported).then((_) {});
+    }),
     // Settings › Storage lists the saved signatures where the sign tool is available.
     storageSignatureStoreProvider.overrideWith((ref) {
       final tools = ref.watch(pdfToolsSupportedProvider).value ?? const {};
@@ -306,6 +380,11 @@ List<Override> pdfToolsOverrides({required TargetPlatform platform, PdfToolsEngi
       final environment = ref.watch(pdfToolsEnvironmentProvider);
       if (environment == null || environment.annotate == null || environment.signatures == null || !tools.contains(PdfTool.sign)) return null;
       return (context, item) => runPdfSign(context, ProviderScope.containerOf(context, listen: false).read, item);
+    }),
+    // A PDF's file menu "Save pages as photos" opens PDF to photos where the photo tool is offered.
+    pdfToPhotosHandlerProvider.overrideWith((ref) {
+      if (!ref.watch(quickToolsProvider).contains(pdfToPhotosTool)) return null;
+      return (context, item) => runPdfToPhotos(context, ProviderScope.containerOf(context, listen: false).read, item);
     }),
     mergeIntoPdfHandlerProvider.overrideWith((ref) {
       final tools = ref.watch(pdfToolsSupportedProvider).value ?? const {};

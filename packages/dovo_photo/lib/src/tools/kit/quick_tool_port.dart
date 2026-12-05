@@ -4,6 +4,8 @@
 // (Save to Photos, Save to Files, share), opening saved photos and the library's thumbnails.
 // Without a port the tools pick nothing and save nowhere (widget tests fill a fake one).
 
+import 'dart:typed_data';
+
 import 'package:dovo_library/core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -88,3 +90,39 @@ Future<List<FileEntry?>> importQuickToolOutputs(ImportService imports, List<Quic
           ),
   ];
 }
+
+/// A PDF opened for a tool that makes photos of its pages: a handle for the other calls and each
+/// page's size in points as shown (rotation applied).
+@immutable
+final class QuickPdfDocument {
+  /// A document; [locked] when a password is needed (it then has no pages).
+  const QuickPdfDocument({required this.handle, required this.pageSizes, this.locked = false});
+
+  /// The handle, valid until [QuickPdfPages.close].
+  final int handle;
+
+  /// Each page's width and height in points, as shown.
+  final List<(double, double)> pageSizes;
+
+  /// A password is needed.
+  final bool locked;
+
+  /// Its pages.
+  int get pageCount => pageSizes.length;
+}
+
+/// The pages of PDFs drawn as pictures, from the system's PDF engine; the app shell supplies it.
+/// Every call throws an [Exception] when the file can't be read.
+abstract interface class QuickPdfPages {
+  /// Opens [path] read-only.
+  Future<QuickPdfDocument> open(String path);
+
+  /// Page [page] (from 0) of [handle] drawn into at most [maxWidth] x [maxHeight] pixels, as PNG.
+  Future<Uint8List> render(int handle, int page, {required int maxWidth, required int maxHeight});
+
+  /// Releases [handle].
+  Future<void> close(int handle);
+}
+
+/// The PDF pages of this device, or null (tools that take PDFs are not offered).
+final quickPdfPagesProvider = Provider<QuickPdfPages?>((ref) => null, name: 'quickPdfPagesProvider');

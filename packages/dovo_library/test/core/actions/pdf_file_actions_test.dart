@@ -16,7 +16,7 @@ DocumentItem _doc(String id, DocumentKind kind, {String uri = '/lib/d.pdf'}) => 
       docKind: kind,
     );
 
-List<FileAction> _menu(MediaItem item, {bool tools = true, bool sign = false}) => fileActionsFor(
+List<FileAction> _menu(MediaItem item, {bool tools = true, bool sign = false, bool photos = false}) => fileActionsFor(
       FileActionTarget.of(item),
       canShare: true,
       canOpenIn: true,
@@ -24,6 +24,7 @@ List<FileAction> _menu(MediaItem item, {bool tools = true, bool sign = false}) =
       canSaveToPhotos: true,
       canPdfTools: tools,
       canSign: sign,
+      canPdfToPhotos: photos,
     );
 
 void main() {
@@ -52,5 +53,14 @@ void main() {
     expect(_menu(_doc('fe_abc', DocumentKind.pdf)), isNot(contains(FileAction.signPdf)), reason: 'no handler');
     expect(_menu(_doc('fe_abc', DocumentKind.word), sign: true), isNot(contains(FileAction.signPdf)));
     expect(_menu(_doc('ph:1', DocumentKind.pdf, uri: 'ph://asset'), sign: true), isNot(contains(FileAction.signPdf)));
+  });
+
+  test('Save pages as photos follows Sign… for a readable PDF where the photo tool is offered', () {
+    final library = _menu(_doc('fe_abc', DocumentKind.pdf), sign: true, photos: true);
+    expect(library[library.indexOf(FileAction.signPdf) + 1], FileAction.pdfToPhotos);
+    expect(_menu(_doc('lk:r1/a.pdf', DocumentKind.pdf), tools: false, photos: true), contains(FileAction.pdfToPhotos));
+    expect(_menu(_doc('fe_abc', DocumentKind.pdf)), isNot(contains(FileAction.pdfToPhotos)), reason: 'not offered');
+    expect(_menu(_doc('fe_abc', DocumentKind.word), photos: true), isNot(contains(FileAction.pdfToPhotos)));
+    expect(_menu(_doc('ph:1', DocumentKind.pdf, uri: 'ph://asset'), photos: true), isNot(contains(FileAction.pdfToPhotos)));
   });
 }

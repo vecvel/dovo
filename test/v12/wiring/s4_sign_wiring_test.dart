@@ -24,6 +24,7 @@ import 'package:dovo_features/dovo_features.dart' show SettingsSections;
 import 'package:dovo_features/src/library/file_actions/file_actions.dart' show SignPdfHandler, signPdfHandlerProvider;
 import 'package:dovo_features/src/library/import/import_providers.dart' show importStagingDirectoryProvider;
 import 'package:dovo_library/core.dart';
+import 'package:dovo_photo/tools.dart' show savedSignatureAdderProvider;
 import 'package:dovo_documents/pdf.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
@@ -130,8 +131,14 @@ final class _Store extends SignatureStore {
   @override
   Future<List<SavedSignature>> list() async => List.of(items);
 
+  /// What [add] was given.
+  final List<SignatureKind> added = [];
+
   @override
-  Future<SavedSignature> add(Uint8List png, {required SignatureKind kind}) => throw UnimplementedError();
+  Future<SavedSignature> add(Uint8List png, {required SignatureKind kind}) async {
+    added.add(kind);
+    return SavedSignature(id: 'sig-2-${kind.name}', path: '/support/signatures/sig-2.png', kind: kind, createdAt: DateTime.utc(2026, 12, 5), width: 1, height: 1);
+  }
 
   @override
   Future<void> delete(String id) async {
@@ -183,6 +190,25 @@ void main() {
     expect(without.read(signatureStoreProvider), isNull, reason: 'no support folder, no store');
     expect(pdfSignatureFonts.map((f) => f.family), ['Caveat', 'Pacifico', 'Playfair Display'], reason: 'OFL fonts of the content-font catalog');
     expect(pdfSignatureFonts.every((f) => f.package == 'dovo_render'), isTrue);
+  });
+
+  test('Remove background adds to Saved signatures only where the platform reports the sign tool', () async {
+    for (final (tools, wired) in [(const {PdfTool.sign}, true), (const <PdfTool>{}, false)]) {
+      final store = _Store();
+      final container = ProviderContainer(
+        overrides: pdfToolsOverrides(
+          platform: TargetPlatform.iOS,
+          engine: PdfToolsEngine(documents: _Docs(tools), tools: _Tools(tools), annotate: _Engine()),
+          signatures: store,
+        ),
+      );
+      addTearDown(container.dispose);
+      await container.read(pdfToolsSupportedProvider.future);
+      final add = container.read(savedSignatureAdderProvider);
+      expect(add != null, wired, reason: '$tools');
+      await add?.call(Uint8List(8));
+      expect(store.added, wired ? [SignatureKind.imported] : isEmpty, reason: 'a photo of a signature is an imported one');
+    }
   });
 
   group('wired', () {

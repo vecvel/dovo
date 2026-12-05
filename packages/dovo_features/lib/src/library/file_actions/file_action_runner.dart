@@ -149,6 +149,11 @@ Future<bool> runFileAction(BuildContext context, WidgetRef ref, FileAction actio
         if (sign == null) return false;
         await sign(context, items.first);
         return true;
+      case FileAction.pdfToPhotos:
+        final pdfToPhotos = ref.read(pdfToPhotosHandlerProvider);
+        if (pdfToPhotos == null) return false;
+        await pdfToPhotos(context, items.first);
+        return true;
       case FileAction.rename || FileAction.copyTo || FileAction.moveTo || FileAction.favourite || FileAction.delete:
         final ids = _entryIds(items);
         if (actions == null || ids.isEmpty) {

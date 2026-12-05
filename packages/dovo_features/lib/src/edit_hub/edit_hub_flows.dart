@@ -203,7 +203,10 @@ Future<void> runEditHubPhotoTool(BuildContext context, WidgetRef ref, QuickToolD
       context,
       actions,
       store,
-      title: multiple ? 'Choose photos' : 'Choose a photo',
+      title: switch (tool.accepts) {
+        QuickToolAccepts.photos => multiple ? 'Choose photos' : 'Choose a photo',
+        QuickToolAccepts.pdfs => multiple ? 'Choose PDFs' : 'Choose a PDF',
+      },
       multiple: multiple,
       min: tool.inputs.min,
       accepts: tool.accepts,

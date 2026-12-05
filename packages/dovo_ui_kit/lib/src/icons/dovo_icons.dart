@@ -905,7 +905,7 @@ abstract final class DovoIcons {
   /// A picture in a device or window frame: a window with its title bar and dots, a hill inside.
   static const DovoIconData deviceFrame = DovoIconData(IconData(0xE503, fontFamily: _f));
 
-  /// Combine photos into one: a collage of a tall tile beside two stacked ones.
+  /// Combine photos into one: two photos side by side in one frame.
   static const DovoIconData collage = DovoIconData(IconData(0xE504, fontFamily: _f));
 
   /// A contact sheet: a page of small filled thumbnails, three by three.
@@ -917,7 +917,7 @@ abstract final class DovoIcons {
   /// Remove the background: a filled person inside four selection corners.
   static const DovoIconData removeBackground = DovoIconData(IconData(0xE507, fontFamily: _f));
 
-  /// The colours in a photo: a photo above three filled colour swatches.
+  /// The colours in a photo: a photo whose bottom band is split into three swatches.
   static const DovoIconData photoColours = DovoIconData(IconData(0xE508, fontFamily: _f));
 
   /// An animated GIF: stacked frames, the front one holding a loop.
@@ -2482,8 +2482,10 @@ abstract final class DovoIcons {
       DovoIconPath.stroke('M6.5 17l3.3 -3.3a1.3 1.3 0 0 1 1.8 0l3.4 3.4M14.2 15.3l.8 -.8a1.3 1.3 0 0 1 1.8 0l1.6 1.6'),
     ]),
     0xE504: DovoIconDrawing('collage', [
-      DovoIconPath.stroke('M5.5 3.5h3a2 2 0 0 1 2 2v13a2 2 0 0 1 -2 2h-3a2 2 0 0 1 -2 -2v-13a2 2 0 0 1 2 -2z'),
-      DovoIconPath.stroke('M15.5 3.5h3a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-3a2 2 0 0 1 -2 -2v-3a2 2 0 0 1 2 -2zM15.5 13.5h3a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-3a2 2 0 0 1 -2 -2v-3a2 2 0 0 1 2 -2z'),
+      DovoIconPath.stroke('M6.5 4h11a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1 -2.5 2.5h-11a2.5 2.5 0 0 1 -2.5 -2.5v-11a2.5 2.5 0 0 1 2.5 -2.5z'),
+      DovoIconPath.stroke('M12 4v16'),
+      DovoIconPath.stroke('M4.4 15.4l2.4 -2.4a1.2 1.2 0 0 1 1.7 0l3.5 3.5M12 14.6l2.2 -2.2a1.2 1.2 0 0 1 1.7 0l3.7 3.7'),
+      DovoIconPath.fill('M7.2 8.4a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0z'),
     ]),
     0xE505: DovoIconDrawing('contactSheet', [
       DovoIconPath.stroke('M6 3h12a2.5 2.5 0 0 1 2.5 2.5v13a2.5 2.5 0 0 1 -2.5 2.5h-12a2.5 2.5 0 0 1 -2.5 -2.5v-13a2.5 2.5 0 0 1 2.5 -2.5z'),
@@ -2500,9 +2502,11 @@ abstract final class DovoIcons {
       DovoIconPath.fill('M7.2 18a4.8 4.8 0 0 1 9.6 0z'),
     ]),
     0xE508: DovoIconDrawing('photoColours', [
-      DovoIconPath.stroke('M6 3.5h12a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1 -2.5 2.5h-12a2.5 2.5 0 0 1 -2.5 -2.5v-5a2.5 2.5 0 0 1 2.5 -2.5z'),
-      DovoIconPath.stroke('M3.8 11.3l3.3 -3.3a1.4 1.4 0 0 1 2 0l4.4 4.4M12.9 11.1l1.1 -1.1a1.4 1.4 0 0 1 2 0l2.3 2.3'),
-      DovoIconPath.fill('M4.8 16h2.9a1.3 1.3 0 0 1 1.3 1.3v2.4a1.3 1.3 0 0 1 -1.3 1.3h-2.9a1.3 1.3 0 0 1 -1.3 -1.3v-2.4a1.3 1.3 0 0 1 1.3 -1.3zM10.55 16h2.9a1.3 1.3 0 0 1 1.3 1.3v2.4a1.3 1.3 0 0 1 -1.3 1.3h-2.9a1.3 1.3 0 0 1 -1.3 -1.3v-2.4a1.3 1.3 0 0 1 1.3 -1.3zM16.3 16h2.9a1.3 1.3 0 0 1 1.3 1.3v2.4a1.3 1.3 0 0 1 -1.3 1.3h-2.9a1.3 1.3 0 0 1 -1.3 -1.3v-2.4a1.3 1.3 0 0 1 1.3 -1.3z'),
+      DovoIconPath.stroke('M6.5 4h11a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1 -2.5 2.5h-11a2.5 2.5 0 0 1 -2.5 -2.5v-11a2.5 2.5 0 0 1 2.5 -2.5z'),
+      DovoIconPath.stroke('M4.4 13.4l3.4 -3.4a1.4 1.4 0 0 1 2 0l3.4 3.4'),
+      DovoIconPath.fill('M13.8 8.6a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0 -2.8 0z'),
+      DovoIconPath.fill('M4 16h16v1.5a2.5 2.5 0 0 1 -2.5 2.5h-11a2.5 2.5 0 0 1 -2.5 -2.5z'),
+      DovoIconPath.erase('M9.3 16v4M14.7 16v4', width: 1.4),
     ]),
     0xE509: DovoIconDrawing('gif', [
       DovoIconPath.stroke('M7.5 3.5h11a2.5 2.5 0 0 1 2.5 2.5v9'),
