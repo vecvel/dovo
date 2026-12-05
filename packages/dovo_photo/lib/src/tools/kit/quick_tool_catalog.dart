@@ -1,6 +1,6 @@
 // The photo tools that are built: one arm per tool in [quickToolOf] (null until its lane lands it),
 // and [quickToolsProvider], the ones this build, platform and engine run. Adding a tool is one arm
-// here; its place and group come from QuickToolId. Each arm stands apart so lanes don't touch each
+// here; its place comes from QuickToolId. Each arm stands apart so lanes don't touch each
 // other's lines.
 
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoIcons;
