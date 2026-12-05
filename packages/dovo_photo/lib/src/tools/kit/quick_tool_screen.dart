@@ -84,6 +84,7 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
         current: _current,
         info: _info,
         features: _engine?.features ?? ImageFeatures.none,
+        estimate: _preview?.estimatedBytes,
       );
 
   @override

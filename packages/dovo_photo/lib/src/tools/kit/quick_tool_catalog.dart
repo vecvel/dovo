@@ -1,6 +1,6 @@
 // The photo tools that are built: one arm per tool in [quickToolOf] (null until its lane lands it),
 // and [quickToolsProvider], the ones this build, platform and engine run. Adding a tool is one arm
-// here; its place and group come from QuickToolId. Each arm stands apart so lanes don't touch each
+// here; its place comes from QuickToolId. Each arm stands apart so lanes don't touch each
 // other's lines.
 
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoIcons;
@@ -9,7 +9,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../image_engine.dart';
 import '../../photo_flags.dart';
+import '../border/border_frame.dart';
+import '../compress/compress_photo.dart';
 import '../convert/convert_photo.dart';
+import '../device_frame/device_frame.dart';
+import '../resize/resize_photo.dart';
 import 'quick_tool.dart';
 
 /// The definition of [id], or null while it isn't built.
@@ -18,17 +22,17 @@ QuickToolDefinition? quickToolOf(QuickToolId id) => switch (id) {
 
       QuickToolId.convert => convertPhotoTool,
 
-      QuickToolId.compress => null,
+      QuickToolId.compress => compressPhotoTool,
 
-      QuickToolId.resize => null,
+      QuickToolId.resize => resizePhotoTool,
 
       QuickToolId.rotate => rotatePhotoTool,
 
       QuickToolId.photosToPdf => photosToPdfTool,
 
-      QuickToolId.border => null,
+      QuickToolId.border => borderFrameTool,
 
-      QuickToolId.deviceFrame => null,
+      QuickToolId.deviceFrame => deviceFrameTool,
 
       QuickToolId.combine => null,
 

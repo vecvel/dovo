@@ -211,16 +211,16 @@ void main() {
     test('lists the built tools only with DOVO_PHOTO_TOOLS and the image engine', () {
       expect(container(flag: false, engine: FakeImageEngine()).read(quickToolsProvider), isEmpty);
       expect(container(flag: true).read(quickToolsProvider), isEmpty);
-      expect(container(flag: true, engine: FakeImageEngine()).read(quickToolsProvider), [convertPhotoTool]);
+      expect(container(flag: true, engine: FakeImageEngine()).read(quickToolsProvider), contains(convertPhotoTool));
     });
 
-    test('every id has its place: one group per photo tool, PDF to photos under Document', () {
+    test('every id has its place: PDF to photos under Document, the rest under Photo', () {
       for (final id in QuickToolId.values) {
         final tool = quickToolOf(id);
         if (tool != null) expect(tool.id, id, reason: id.name);
       }
       expect(QuickToolId.pdfToPhotos.section, QuickToolSection.document);
-      expect([for (final id in QuickToolId.values) if (id.section == QuickToolSection.photo && id.group == null) id], [QuickToolId.editPhoto]);
+      expect([for (final id in QuickToolId.values) if (id.section == QuickToolSection.document) id], [QuickToolId.pdfToPhotos]);
     });
 
     testWidgets('the chooser offers the tools that take that many photos, then opens one', (tester) async {

@@ -17,7 +17,7 @@ import 'quick_tool_run.dart';
 final class QuickToolContext {
   /// The photos, the one on screen ([current]) and what it says about itself ([info], null while
   /// it opens or when it can't be read), on a device whose engine has [features].
-  const QuickToolContext({required this.photos, required this.current, required this.features, this.info});
+  const QuickToolContext({required this.photos, required this.current, required this.features, this.info, this.estimate});
 
   /// The photos the tool works on.
   final List<QuickToolInput> photos;
@@ -30,6 +30,9 @@ final class QuickToolContext {
 
   /// What the engine adds on this device (HEIC, subjects, text).
   final ImageFeatures features;
+
+  /// A rough size of the photo on screen as saved, from a preview that shows the saved look.
+  final int? estimate;
 
   /// The photo on screen.
   QuickToolInput get photo => photos[current];
