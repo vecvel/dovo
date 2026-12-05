@@ -15,6 +15,7 @@ import 'package:dovo_render/image.dart';
 import 'package:meta/meta.dart';
 
 import 'quick_tool_input.dart';
+import 'quick_tool_run.dart';
 
 /// The largest preview, in pixels: about a phone screen at full resolution.
 const int quickPreviewMaxPixels = 2 << 20;
@@ -25,13 +26,22 @@ final class QuickPreviewRequest {
   /// [chain] (its output is ignored) over [inputs]. With [saveAs] the picture is shown as that
   /// format saves it; [size] is the chain's full-size result (width, height), so the copy saved
   /// for that is screen-size too.
-  const QuickPreviewRequest({required this.inputs, required this.chain, this.saveAs, this.size});
+  const QuickPreviewRequest({required this.inputs, required ImageChain this.chain, this.saveAs, this.size}) : build = null;
 
-  /// The photos the chain reads, in its input order.
+  /// A preview whose chain [build] makes with the engine (a matte, a measured crop); the photos it
+  /// opens stay open for the next request, the pictures it makes are closed after this one.
+  const QuickPreviewRequest.built(QuickChainBuilder this.build, {this.saveAs, this.size})
+      : inputs = const [],
+        chain = null;
+
+  /// The photos the chain reads, in its input order (empty with [build]).
   final List<QuickToolInput> inputs;
 
-  /// What to show.
-  final ImageChain chain;
+  /// What to show (null: [build] makes it).
+  final ImageChain? chain;
+
+  /// Makes the chain (null: [chain]).
+  final QuickChainBuilder? build;
 
   /// Shows the picture as saved this way (null: as the chain makes it).
   final ImageOutput? saveAs;
@@ -132,18 +142,44 @@ final class QuickPreviewScheduler {
   Future<void> _run(int generation, QuickPreviewRequest request) async {
     bool stale() => _disposed || generation != _generation;
     final task = _task = ImageTask();
+    // Pictures a built request made: closed once its preview is done.
+    final made = <ImageSource>[];
     try {
-      final sources = [for (final input in request.inputs) await _open(input)];
-      if (stale()) return;
-      // Sources no request reads any more are closed.
-      await _closeAllBut(request.inputs);
+      final ImageChain built;
+      final List<ImageSource> sources;
+      if (request.build case final build?) {
+        final used = <QuickToolInput>{};
+        final result = await build(QuickChainContext(
+          engine: engine,
+          task: task,
+          open: (photo) {
+            used.add(photo);
+            return _open(photo);
+          },
+          openBytes: (bytes) async {
+            final source = await engine.openBytes(bytes);
+            made.add(source);
+            return source;
+          },
+        ));
+        if (stale()) return;
+        await _closeAllBut(used);
+        built = result.chain;
+        sources = result.sources;
+      } else {
+        sources = [for (final input in request.inputs) await _open(input)];
+        if (stale()) return;
+        // Sources no request reads any more are closed.
+        await _closeAllBut(request.inputs);
+        built = request.chain!;
+      }
       final saveAs = request.saveAs;
       if (saveAs == null) {
-        final pixels = await engine.preview(request.chain, sources, maxPixels: maxPixels, task: task);
+        final pixels = await engine.preview(built, sources, maxPixels: maxPixels, task: task);
         if (!stale()) onPreview(QuickPreview(pixels));
         return;
       }
-      var chain = request.chain;
+      var chain = built;
       var scale = 1.0;
       if (request.size case (final w, final h) when w * h > maxPixels) {
         scale = math.sqrt(maxPixels / (w * h));
@@ -165,6 +201,9 @@ final class QuickPreviewScheduler {
       if (!stale()) onError?.call(ImageErrorCode.fault);
     } finally {
       task.detach();
+      for (final source in made) {
+        engine.close(source);
+      }
       if (!stale()) onBusy?.call(false);
     }
   }

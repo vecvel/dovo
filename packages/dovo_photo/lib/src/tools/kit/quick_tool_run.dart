@@ -6,6 +6,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dovo_render/image.dart';
 import 'package:meta/meta.dart';
@@ -13,12 +14,60 @@ import 'package:meta/meta.dart';
 import 'quick_tool_input.dart';
 import 'quick_tool_output.dart';
 
+/// What a [QuickChainBuilder] works with: the engine, the task to pass its calls (so Cancel stops
+/// them), and ways to open pictures that whoever runs the chain closes again, also on failure.
+final class QuickChainContext {
+  /// A context over [engine]; [open] opens a photo, [openBytes] a picture the builder made.
+  QuickChainContext({
+    required this.engine,
+    required this.task,
+    required Future<ImageSource> Function(QuickToolInput photo) open,
+    required Future<ImageSource> Function(Uint8List bytes) openBytes,
+  })  : _open = open,
+        _openBytes = openBytes;
+
+  /// The engine (previews to measure, encodes to make pictures).
+  final ImageEngine engine;
+
+  /// The running work's task.
+  final ImageTask task;
+
+  final Future<ImageSource> Function(QuickToolInput photo) _open;
+  final Future<ImageSource> Function(Uint8List bytes) _openBytes;
+
+  /// Opens [photo]'s file; closed by whoever runs the chain.
+  Future<ImageSource> open(QuickToolInput photo) => _open(photo);
+
+  /// Opens a picture file's [bytes] (a matte encoded by the builder); closed by whoever runs it.
+  Future<ImageSource> openBytes(Uint8List bytes) => _openBytes(bytes);
+}
+
+/// Makes a chain that needs the engine first: a matte made from a photo and handed back as an
+/// input, a crop measured on a preview, pictures fitted one by one before they are joined.
+typedef QuickChainBuilder = Future<QuickBuiltChain> Function(QuickChainContext context);
+
+/// A chain over pictures a [QuickChainBuilder] opened.
+@immutable
+final class QuickBuiltChain {
+  /// [chain] over [sources], in its input order.
+  const QuickBuiltChain(this.chain, this.sources);
+
+  /// The chain.
+  final ImageChain chain;
+
+  /// Its inputs, each opened through the builder's context.
+  final List<ImageSource> sources;
+}
+
 /// One file a run makes: a chain over some of the run's photos.
 @immutable
 final class QuickToolJob {
   /// A job reading the photos at [inputs] (their order is the chain's input order) and saving one
   /// file named [name] (the extension comes from the chain's output).
-  const QuickToolJob({required this.inputs, required this.name, required this.chain});
+  const QuickToolJob({required this.inputs, required this.name, required ImageChain Function(List<ImageFileInfo> infos) this.chain}) : build = null;
+
+  /// A job whose chain is made by [build] (which opens what it reads) from the photos at [inputs].
+  const QuickToolJob.built({required this.inputs, required this.name, required QuickChainBuilder this.build}) : chain = null;
 
   /// A job making one file from the photo at [index].
   factory QuickToolJob.single(int index, {required String name, required ImageChain Function(ImageFileInfo info) chain}) =>
@@ -30,8 +79,11 @@ final class QuickToolJob {
   /// The new file's name without its extension ("beach", "beach resized").
   final String name;
 
-  /// The chain, given what each input says about itself; its output must be set.
-  final ImageChain Function(List<ImageFileInfo> infos) chain;
+  /// The chain, given what each input says about itself; its output must be set (null: [build]).
+  final ImageChain Function(List<ImageFileInfo> infos)? chain;
+
+  /// Makes the chain with the engine (null: [chain]).
+  final QuickChainBuilder? build;
 }
 
 /// A file a run made.
@@ -166,25 +218,49 @@ final class QuickToolRun {
     for (var i = 0; i < jobs.length && !_cancelled; i++) {
       final job = jobs[i];
       final sources = <ImageSource>[];
+      final opened = <QuickToolInput, ImageSource>{};
       final task = _task = ImageTask();
       final listening = task.progress.listen((p) => onProgress?.call(QuickToolProgress(i, jobs.length, p)));
+      Future<ImageSource> keep(Future<ImageSource> open) async {
+        final source = await open;
+        sources.add(source);
+        return source;
+      }
+
       try {
-        for (final index in job.inputs) {
-          sources.add(await engine.open(photos[index].path));
+        final ImageChain chain;
+        final List<ImageSource> inputs;
+        if (job.build case final build?) {
+          final built = await build(QuickChainContext(
+            engine: engine,
+            task: task,
+            open: (photo) async => opened[photo] = await keep(engine.open(photo.path)),
+            openBytes: (bytes) => keep(engine.openBytes(bytes)),
+          ));
           if (_cancelled) break;
+          chain = built.chain;
+          inputs = built.sources;
+        } else {
+          for (final index in job.inputs) {
+            await keep(engine.open(photos[index].path));
+            if (_cancelled) break;
+          }
+          if (_cancelled) break;
+          inputs = sources;
+          chain = job.chain!([for (final s in sources) s.info]);
         }
-        if (_cancelled) break;
-        final chain = job.chain([for (final s in sources) s.info]);
         final output = chain.output;
         if (output == null) throw const ImageEngineException(ImageErrorCode.chain, 'a job without an output');
         final format = _formatOf(output.format);
         final name = quickToolUniqueNames([...taken, '${job.name}.${format?.extension ?? output.format.name}']).last;
         taken.add(name.toLowerCase());
         final path = '$directory${Platform.pathSeparator}$name';
-        await engine.save(chain, sources, path, task: task);
+        await engine.save(chain, inputs, path, task: task);
         var inputBytes = 0;
         for (var k = 0; k < job.inputs.length; k++) {
-          if (counted.add(job.inputs[k])) inputBytes += sources[k].info.bytes;
+          if (!counted.add(job.inputs[k])) continue;
+          final photo = photos[job.inputs[k]];
+          inputBytes += job.build == null ? sources[k].info.bytes : opened[photo]?.info.bytes ?? photo.bytes ?? _sizeOf(photo.path);
         }
         outputs.add(QuickToolOutput(
           path: path,

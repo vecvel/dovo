@@ -106,6 +106,41 @@ void main() {
       expect(h.fake.openSources, 0);
     });
 
+    test('a built job opens what it reads, makes a picture for its chain, and every source is closed', () async {
+      final photos = [h.photo('a.jpg', bytes: 5000), h.photo('b.jpg', bytes: 3000)];
+      final job = QuickToolJob.built(
+        inputs: const [0, 1],
+        name: 'joined',
+        build: (c) async {
+          final a = await c.open(photos[0]);
+          final b = await c.open(photos[1]);
+          final matte = await c.openBytes(await c.engine.encode(ImageChain.input().savedAs(const ImageOutput(ImageFileFormat.png)), [a], task: c.task));
+          return QuickBuiltChain(ImageChain.input(ops: const [ImageMatte(2)]).savedAs(const ImageOutput(ImageFileFormat.png)), [a, b, matte]);
+        },
+      );
+      final result = await QuickToolRun(engine: h.engine, photos: photos, jobs: [job], directory: dir.path).run();
+      expect(result.outputs.single.name, 'joined.png');
+      expect(result.outputs.single.inputs, [0, 1]);
+      expect(result.inputBytes, 8000, reason: 'each photo counted once, from what the engine read');
+      expect(h.fake.openSources, 0);
+      expect(h.fake.calls.where((c) => c != 'close'), ['open', 'open', 'encode', 'openBytes', 'save']);
+    });
+
+    test('a built job that fails is reported with its photos and closes what it opened', () async {
+      final photos = [h.photo('a.jpg')];
+      final job = QuickToolJob.built(
+        inputs: const [0],
+        name: 'a',
+        build: (c) async {
+          await c.open(photos[0]);
+          throw const ImageEngineException(ImageErrorCode.platform, 'no subject');
+        },
+      );
+      final result = await QuickToolRun(engine: h.engine, photos: photos, jobs: [job], directory: dir.path).run();
+      expect(result.failures.single.code, ImageErrorCode.platform);
+      expect(h.fake.openSources, 0);
+    });
+
     test('cancel stops the run and keeps nothing', () async {
       final photos = [h.photo('a.jpg'), h.photo('b.jpg'), h.photo('c.jpg')];
       final run = QuickToolRun(engine: h.engine, photos: photos, jobs: jobs(3), directory: dir.path);
@@ -143,6 +178,28 @@ void main() {
       await scheduler.release();
       expect(h.fake.openSources, 0);
       await scheduler.dispose();
+    });
+
+    test('a built preview keeps its photo open for the next one and closes the pictures it made', () async {
+      final h = QuickToolHarness();
+      final photo = h.photo('a.jpg');
+      final shown = <QuickPreview>[];
+      final scheduler = QuickPreviewScheduler(engine: h.engine, onPreview: shown.add, debounce: Duration.zero);
+      Future<QuickBuiltChain> build(QuickChainContext c) async {
+        final source = await c.open(photo);
+        final matte = await c.openBytes(await c.engine.encode(ImageChain.input().savedAs(const ImageOutput(ImageFileFormat.png)), [source], task: c.task));
+        return QuickBuiltChain(ImageChain.input(ops: const [ImageMatte(1)]), [source, matte]);
+      }
+
+      for (var i = 0; i < 2; i++) {
+        scheduler.request(QuickPreviewRequest.built(build));
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(shown, hasLength(2));
+      expect(h.fake.calls.where((c) => c == 'open'), hasLength(1), reason: 'the photo is opened once');
+      expect(h.fake.openSources, 1, reason: 'only the photo stays open');
+      await scheduler.dispose();
+      expect(h.fake.openSources, 0);
     });
 
     test('a preview never decodes more than its pixel budget', () async {
