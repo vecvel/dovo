@@ -90,6 +90,7 @@ Future<List<PdfMergeItem>> _pickPhotos(
   bool many = false,
   int min = 2,
   String confirm = 'Merge',
+  String Function(int picked)? confirmFor,
 }) {
   final device = actions?.devicePicks?.call(context, DevicePickKind.photos);
   return showPdfMergePicker(
@@ -100,6 +101,7 @@ Future<List<PdfMergeItem>> _pickPhotos(
     emptyTitle: 'No photos in Dovo yet',
     emptyIcon: DovoIcons.photos,
     confirmLabel: many ? confirm : 'Choose',
+    confirmLabelFor: many ? confirmFor : null,
     minPicks: many ? min : 1,
     single: !many,
     pickFromPhotos: device?.photos,
@@ -219,7 +221,9 @@ Future<void> runEditHubPhotoTool(BuildContext context, WidgetRef ref, QuickToolD
   switch (tool.id) {
     case QuickToolId.photosToPdf:
       if (actions?.photosToPdf == null) return;
-      final picked = await _pickPhotos(context, actions, store, title: tool.title, many: true, min: tool.inputs.min);
+      final picked = await _pickPhotos(context, actions, store, title: tool.title, many: true, min: tool.inputs.min,
+          // One photo makes a PDF beside it; several open the merge screen.
+          confirmFor: (n) => n <= 1 ? 'Make PDF' : 'Merge $n');
       final photos = [for (final item in picked) if (_entryOf(store, item) case final entry?) entry];
       if (photos.isEmpty || !context.mounted) return;
       await runEditHubShellPhotoTool(context, tool, photos);

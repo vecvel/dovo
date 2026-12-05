@@ -485,6 +485,7 @@ void main() {
       await pump(tester, overrides: pdfOverrides());
       await tapTile(tester, editHubPhotoToolKey(QuickToolId.photosToPdf));
       await pick(tester, 'Beach.jpg');
+      expect(find.text('Make PDF'), findsOneWidget, reason: 'one photo reads as making a PDF, not "Merge 1"');
       await tester.tap(find.byKey(const ValueKey('pdf-merge-picker-add')));
       for (var i = 0; i < 200 && _Tools.merges.isEmpty; i++) {
         await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
