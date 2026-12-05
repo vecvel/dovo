@@ -252,8 +252,18 @@ final class _WritingEngine implements ImageEngine {
   @override
   Future<ImageSource> open(String path) => _f.open(path);
 
+  /// The frames of the animation encoded last (0: a still), so reading it back finds them.
+  int _encodedFrames = 0;
+
   @override
-  Future<ImageSource> openBytes(Uint8List bytes) => _f.openBytes(bytes);
+  Future<ImageSource> openBytes(Uint8List bytes) async {
+    final source = await _f.openBytes(bytes);
+    final frames = _encodedFrames;
+    _encodedFrames = 0;
+    if (frames < 2) return source;
+    final i = source.info;
+    return ImageSource(source.handle, ImageFileInfo(format: 'gif', width: i.width, height: i.height, bytes: i.bytes, frames: frames, animated: true));
+  }
 
   @override
   void close(ImageSource source) => _f.close(source);
@@ -274,7 +284,11 @@ final class _WritingEngine implements ImageEngine {
   }
 
   @override
-  Future<Uint8List> encode(ImageChain chain, List<ImageSource> inputs, {ImageTask? task}) => _f.encode(chain, inputs, task: task);
+  Future<Uint8List> encode(ImageChain chain, List<ImageSource> inputs, {ImageTask? task}) async {
+    final bytes = await _f.encode(chain, inputs, task: task);
+    _encodedFrames = chain.output?.frames == ImageFrames.animation ? chain.frames.length : 0;
+    return bytes;
+  }
 
   @override
   void setCacheLimit(int bytes) => _f.setCacheLimit(bytes);

@@ -20,6 +20,12 @@ import 'quick_tool_run.dart';
 /// The largest preview, in pixels: about a phone screen at full resolution.
 const int quickPreviewMaxPixels = 2 << 20;
 
+/// The most frames an animated preview plays.
+const int quickPreviewMaxFrames = 120;
+
+/// The pixels of an animated preview's frames together (about 24 MB of RGBA).
+const int quickPreviewFramePixels = 6 << 20;
+
 /// One preview to show.
 @immutable
 final class QuickPreviewRequest {
@@ -53,11 +59,15 @@ final class QuickPreviewRequest {
 /// A preview to draw.
 @immutable
 final class QuickPreview {
-  /// [pixels], and with a saved look a rough size of the full picture saved that way.
-  const QuickPreview(this.pixels, {this.estimatedBytes});
+  /// [pixels], and with a saved look a rough size of the full picture saved that way; an
+  /// animation saved as one also has its [frames], which the preview plays.
+  const QuickPreview(this.pixels, {this.estimatedBytes, this.frames = const []});
 
-  /// The picture.
+  /// The picture (an animation's first frame).
   final ImagePixels pixels;
+
+  /// An animation's frames as saved, screen-size (empty: a still).
+  final List<ImageFrame> frames;
 
 
   /// A rough size of the full picture in that format (scaled by the pixel count).
@@ -189,9 +199,19 @@ final class QuickPreviewScheduler {
       if (stale()) return;
       final saved = await engine.openBytes(bytes);
       try {
+        final estimate = (bytes.length / (scale * scale)).round();
+        if (saveAs.frames == ImageFrames.animation && saved.info.frames > 1) {
+          // Every frame as saved (a GIF's palette included), small enough to hold them all.
+          final count = math.min(saved.info.frames, quickPreviewMaxFrames);
+          final each = math.max(1 << 14, math.min(maxPixels, quickPreviewFramePixels ~/ count));
+          final frames = await engine.frames(saved, count: count, maxPixels: each, task: task);
+          if (stale() || frames.isEmpty) return;
+          onPreview(QuickPreview(frames.first.pixels, estimatedBytes: estimate, frames: frames));
+          return;
+        }
         final pixels = await engine.preview(ImageChain.input(), [saved], maxPixels: maxPixels, task: task);
         if (stale()) return;
-        onPreview(QuickPreview(pixels, estimatedBytes: (bytes.length / (scale * scale)).round()));
+        onPreview(QuickPreview(pixels, estimatedBytes: estimate));
       } finally {
         engine.close(saved);
       }

@@ -202,6 +202,25 @@ void main() {
       expect(h.fake.openSources, 0);
     });
 
+    test('an animation saved as one plays: every frame as saved comes with the preview', () async {
+      final h = QuickToolHarness();
+      final photos = [h.photo('a.jpg'), h.photo('b.jpg'), h.photo('c.jpg')];
+      final shown = Completer<QuickPreview>();
+      final scheduler = QuickPreviewScheduler(engine: h.engine, onPreview: shown.complete, debounce: Duration.zero);
+      final sources = [for (final p in photos) await scheduler.info(p)];
+      expect(sources, hasLength(3));
+      scheduler.request(QuickPreviewRequest(
+        inputs: photos,
+        chain: ImageChain.input(frames: [for (var i = 0; i < 3; i++) ImageFrameRef(i, 0, const Duration(milliseconds: 200))]),
+        saveAs: const ImageOutput(ImageFileFormat.gif, frames: ImageFrames.animation),
+      ));
+      final p = await shown.future;
+      expect(p.frames, hasLength(3));
+      expect(h.fake.calls, contains('frames'));
+      expect(h.fake.openSources, 3, reason: 'the saved animation is closed again');
+      await scheduler.dispose();
+    });
+
     test('a preview never decodes more than its pixel budget', () async {
       final h = QuickToolHarness();
       final photo = h.photo('big.jpg', width: 8000, height: 6000);

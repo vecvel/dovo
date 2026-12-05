@@ -4,11 +4,13 @@
 // their panel (a labelled slider; the kit's choice chips and switch rows otherwise). No outlines but
 // the selection ring, which sits outside its thumbnail so it is never clipped.
 
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:dovo_data/domain.dart' show formatDataSize;
 import 'package:dovo_library/core.dart' show SaveOutTarget;
+import 'package:dovo_render/image.dart' show ImageFrame;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 
@@ -80,6 +82,11 @@ class _QuickPreviewViewState extends State<QuickPreviewView> {
   bool _alpha = false;
   int _decoding = 0;
 
+  /// An animation's frames once all are decoded, the one showing, and its timer.
+  List<(ui.Image, Duration)> _frames = const [];
+  int _frame = 0;
+  Timer? _timer;
+
   @override
   void initState() {
     super.initState();
@@ -95,12 +102,22 @@ class _QuickPreviewViewState extends State<QuickPreviewView> {
   @override
   void dispose() {
     _decoding++;
+    _timer?.cancel();
     _image?.dispose();
+    _disposeFrames();
     super.dispose();
   }
 
+  void _disposeFrames() {
+    for (final (image, _) in _frames) {
+      image.dispose();
+    }
+    _frames = const [];
+  }
+
   void _decode() {
-    final pixels = widget.preview?.pixels;
+    final preview = widget.preview;
+    final pixels = preview?.pixels;
     final ticket = ++_decoding;
     if (pixels == null || pixels.width <= 0 || pixels.height <= 0) return;
     final rgba = _rgbaOf(pixels.bytes, pixels.channels, pixels.width * pixels.height);
@@ -110,17 +127,55 @@ class _QuickPreviewViewState extends State<QuickPreviewView> {
         image.dispose();
         return;
       }
+      _timer?.cancel();
       setState(() {
         _image?.dispose();
         _image = image;
         _alpha = alpha;
+        _disposeFrames();
+        _frame = 0;
       });
+      final frames = preview!.frames;
+      if (frames.length > 1) _decodeFrames(frames, ticket);
+    });
+  }
+
+  /// Decodes every frame, then plays them in a loop at their own delays.
+  void _decodeFrames(List<ImageFrame> frames, int ticket) {
+    final decoded = List<ui.Image?>.filled(frames.length, null);
+    var left = frames.length;
+    for (var i = 0; i < frames.length; i++) {
+      final p = frames[i].pixels;
+      ui.decodeImageFromPixels(_rgbaOf(p.bytes, p.channels, p.width * p.height), p.width, p.height, ui.PixelFormat.rgba8888, (image) {
+        if (!mounted || ticket != _decoding) {
+          image.dispose();
+          return;
+        }
+        decoded[i] = image;
+        if (--left > 0) return;
+        setState(() {
+          _frames = [for (var k = 0; k < frames.length; k++) (decoded[k]!, frames[k].delay)];
+          _frame = 0;
+        });
+        _schedule();
+      });
+    }
+  }
+
+  void _schedule() {
+    if (_frames.isEmpty) return;
+    // As browsers do, a delay under 20 ms plays at 100 ms.
+    final delay = _frames[_frame].$2;
+    _timer = Timer(delay.inMilliseconds < 20 ? const Duration(milliseconds: 100) : delay, () {
+      if (!mounted || _frames.isEmpty) return;
+      setState(() => _frame = (_frame + 1) % _frames.length);
+      _schedule();
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final image = _image;
+    final image = _frames.isEmpty ? _image : _frames[_frame].$1;
     final error = widget.error;
     return Semantics(
       label: error ?? 'Preview',
