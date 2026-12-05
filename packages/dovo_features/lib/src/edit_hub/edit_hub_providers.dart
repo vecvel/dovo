@@ -103,14 +103,15 @@ final editHubPdfOutputsProvider = Provider<List<FileEntry>>((ref) {
 typedef EditHubDevicePicks = ({PdfDevicePick? photos, PdfDevicePick? files});
 
 /// What the app wires into the hub's actions: the tools themselves live outside dovo_features.
-/// A null action leaves its tool doing nothing once its file is picked (Merge and Photos to PDF
-/// don't open their picker at all).
+/// A null action leaves its tool doing nothing once its file is picked (Merge doesn't open its
+/// picker at all).
 @immutable
 final class EditHubActions {
   /// The app's actions.
   const EditHubActions({
     this.devicePicks,
     this.mergePdfs,
+    this.photosToPdf,
     this.organisePdf,
     this.openDocument,
     this.mediaOf,
@@ -119,8 +120,12 @@ final class EditHubActions {
   /// "From Photos" and "From Files" of a picker of [DevicePickKind]; null offers neither.
   final EditHubDevicePicks Function(BuildContext context, DevicePickKind kind)? devicePicks;
 
-  /// Opens the merge screen on the picked PDFs or photos (Merge PDFs, Photos to PDF).
+  /// Opens the merge screen on the picked PDFs (Merge PDFs).
   final Future<void> Function(BuildContext context, List<PdfMergeItem> items)? mergePdfs;
+
+  /// Photos to PDF on library photos, a page each: one photo becomes a PDF beside it at once,
+  /// several open the merge screen.
+  final Future<void> Function(BuildContext context, List<PdfMergeItem> photos)? photosToPdf;
 
   /// Opens a PDF ([entry], its file at `path`) in the page organiser (Organise pages).
   final Future<void> Function(BuildContext context, FileEntry entry, String path)? organisePdf;

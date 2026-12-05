@@ -43,6 +43,7 @@ Future<List<PdfMergeItem>> showPdfMergePicker(
   String? emptyMessage,
   IconData emptyIcon = DovoIcons.file,
   String confirmLabel = 'Add',
+  String Function(int picked)? confirmLabelFor,
   int minPicks = 1,
   bool single = false,
   Widget Function(PdfMergeItem item)? leadingBuilder,
@@ -62,6 +63,7 @@ Future<List<PdfMergeItem>> showPdfMergePicker(
       emptyMessage: emptyMessage,
       emptyIcon: emptyIcon,
       confirmLabel: confirmLabel,
+      confirmLabelFor: confirmLabelFor,
       minPicks: minPicks,
       single: single,
       leadingBuilder: leadingBuilder,
@@ -86,6 +88,7 @@ class PdfMergePickerBody extends StatefulWidget {
     this.emptyMessage,
     this.emptyIcon = DovoIcons.file,
     this.confirmLabel = 'Add',
+    this.confirmLabelFor,
     this.minPicks = 1,
     this.single = false,
     this.leadingBuilder,
@@ -117,6 +120,9 @@ class PdfMergePickerBody extends StatefulWidget {
 
   /// The button's label; "Add 2" once two are checked.
   final String confirmLabel;
+
+  /// The button's label for a number of checked rows, in place of [confirmLabel] and its count.
+  final String Function(int picked)? confirmLabelFor;
 
   /// The button stays disabled until this many rows are checked.
   final int minPicks;
@@ -269,9 +275,9 @@ class _PdfMergePickerBodyState extends State<PdfMergePickerBody> {
       if (!widget.single && !none)
         DovoButton.primary(
           key: const ValueKey('pdf-merge-picker-add'),
-          label: _picked.isEmpty ? widget.confirmLabel : '${widget.confirmLabel} ${_picked.length}',
+          label: widget.confirmLabelFor?.call(_picked.length) ?? (_picked.isEmpty ? widget.confirmLabel : '${widget.confirmLabel} ${_picked.length}'),
           expand: true,
-          semanticLabel: widget.confirmLabel,
+          semanticLabel: widget.confirmLabelFor?.call(_picked.length) ?? widget.confirmLabel,
           onPressed: _picked.isEmpty || _picked.length < widget.minPicks ? null : () => widget.onDone(List.of(_picked)),
         ),
     ];

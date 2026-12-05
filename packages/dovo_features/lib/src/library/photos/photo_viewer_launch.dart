@@ -18,7 +18,6 @@ import '../file_actions/file_action_providers.dart';
 import '../file_actions/file_action_runner.dart';
 import '../files/library_store_providers.dart';
 import '../home/home_callbacks.dart';
-import '../import/import_providers.dart';
 import '../organise/organise_providers.dart';
 import '../sources/system_photos_source.dart';
 import '../thumbs/library_thumbnail.dart';
@@ -29,7 +28,6 @@ final PhotoLibraryPort filesHomePhotoLibrary = PhotoLibraryPort(
   store: libraryStoreProvider,
   revision: libraryRevisionProvider,
   systemPhotos: systemPhotoLibraryProvider,
-  imports: importServiceProvider,
   organiser: libraryOrganiserProvider,
   isFavourite: isFavouriteProvider.call,
   recordOpen: recordLibraryOpenProvider,

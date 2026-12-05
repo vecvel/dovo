@@ -62,17 +62,34 @@ void main() {
       expect(ThumbnailCache.heightBucket(16, 1), 48);
     });
 
-    test('interval ladder follows the zoom (cell about one clip height wide)', () {
-      // cell 107 px: 1 px = 1/60 s, so a cell spans 1.8 s -> 2 s
-      expect(ThumbnailCache.intervalFor(cellWidthPx: 106.7, pxPerSecond: 60), 2000);
-      expect(ThumbnailCache.intervalFor(cellWidthPx: 106.7, pxPerSecond: 6), 30000, reason: '17.8 s is nearer 30 s than 10 s on a log scale');
-      expect(ThumbnailCache.intervalFor(cellWidthPx: 106.7, pxPerSecond: 12), 10000, reason: '8.9 s -> 10 s');
+    test('interval ladder follows the zoom: the longest interval not longer than a cell', () {
+      // cell 107 px: 1 px = 1/60 s, so a cell spans 1.8 s -> 1 s (2 s would leave cells without a frame)
+      expect(ThumbnailCache.intervalFor(cellWidthPx: 106.7, pxPerSecond: 60), 1000);
+      expect(ThumbnailCache.intervalFor(cellWidthPx: 120, pxPerSecond: 60), 2000, reason: 'a cell of exactly 2 s keeps 2 s');
+      expect(ThumbnailCache.intervalFor(cellWidthPx: 106.7, pxPerSecond: 6), 10000, reason: '17.8 s -> 10 s, never 30 s');
+      expect(ThumbnailCache.intervalFor(cellWidthPx: 106.7, pxPerSecond: 12), 5000, reason: '8.9 s -> 5 s');
       expect(ThumbnailCache.intervalFor(cellWidthPx: 106.7, pxPerSecond: 0.5), 60000, reason: 'capped');
       expect(ThumbnailCache.intervalFor(cellWidthPx: 106.7, pxPerSecond: 600), 500, reason: 'floor');
       // At 2x speed a cell spans twice the source time.
-      expect(ThumbnailCache.intervalFor(cellWidthPx: 106.7, pxPerSecond: 60, avgSpeed: 2), 5000, reason: '3.6 s per cell');
-      expect(ThumbnailCache.intervalFor(cellWidthPx: 106.7, pxPerSecond: 60, avgSpeed: 5), 10000);
+      expect(ThumbnailCache.intervalFor(cellWidthPx: 106.7, pxPerSecond: 60, avgSpeed: 2), 2000, reason: '3.6 s per cell');
+      expect(ThumbnailCache.intervalFor(cellWidthPx: 106.7, pxPerSecond: 60, avgSpeed: 5), 5000, reason: '8.9 s per cell');
       expect(ThumbnailCache.intervalFor(cellWidthPx: 0, pxPerSecond: 60), 500);
+    });
+
+    test('REGRESSION: the first cell of a film never shows its first frame when the grid is coarse', () {
+      // A cell spanning 20 s (the editor's default zoom on a 146 s film) used to pick 30 s; the
+      // first cell's centre (10 s) then rounded to frame 0, the black fade-in at t = 0, and the
+      // clip looked as if it started a cell late. Every cell now has a frame within its own span.
+      for (final spanMs in [600, 1500, 3000, 7000, 12000, 20000, 25000, 45000, 90000]) {
+        final interval = ThumbnailCache.intervalFor(cellWidthPx: spanMs / 10, pxPerSecond: 100);
+        expect(interval, lessThanOrEqualTo(spanMs), reason: 'span $spanMs ms');
+        for (var cell = 0; cell < 6; cell++) {
+          final centre = (cell + 0.5) * spanMs;
+          final frameTime = (centre / interval).round() * interval;
+          expect(frameTime, inInclusiveRange(cell * spanMs, (cell + 1) * spanMs), reason: 'cell $cell of a $spanMs ms span');
+          if (cell == 0) expect(frameTime, greaterThan(0), reason: 'the first cell is not the t = 0 frame');
+        }
+      }
     });
 
     test('budgets: 48 MB on low-memory devices, 96 MB otherwise', () {
@@ -96,7 +113,7 @@ void main() {
       expect(source.requests, hasLength(2));
       final visible = source.handles.firstWhere((h) => h.priority == ThumbPriority.visible);
       expect(visible.request.tileIndex, 0);
-      expect(visible.request.intervalMs, 2000);
+      expect(visible.request.intervalMs, 1000);
       expect(visible.request.heightPx, 64);
       expect(visible.request.framesPerTile, 8);
       expect(visible.request.proxy, isFalse);
@@ -290,29 +307,31 @@ void main() {
       late bool painted;
       final data = await render(360, 60, (c) => painted = cache.paintThumbnails(c, ctx));
       expect(painted, isTrue);
-      // Cells are 106.67 px wide; their centres are at 0.89, 2.67, 4.44 and 6.22 s -> frames 0..3.
-      for (final (x, n) in [(53, 0), (160, 1), (267, 2), (350, 3)]) {
-        expect(pixel(data, 360, x, 30), scriptedColor(n, 2000), reason: 'cell at x=$x shows frame $n');
+      // Cells are 106.67 px wide (1.78 s, so 1 s frames); their centres are at 0.89, 2.67, 4.44
+      // and 6.22 s -> frames 1, 3, 4 and 6: each cell shows a frame from inside its own span.
+      for (final (x, n) in [(53, 1), (160, 3), (267, 4), (350, 6)]) {
+        expect(pixel(data, 360, x, 30), scriptedColor(n, 1000), reason: 'cell at x=$x shows frame $n');
       }
     });
 
     test('cells that are still missing are flat placeholder cells, the rest is painted', () async {
       final cache = make();
       final snap = longClip();
-      // View 14..20 s at 60 px/s (2 s interval, 16 s per tile): cell 0 (frame 7) is in tile 0, cell 1 (frame 8) in tile 1.
+      // View 14..20 s at 60 px/s (1 s interval, 8 s per tile).
       final ctx = paintContext(snap, scrollTimeSec: 14);
       cache.beginPaint(const TimeRange(14 * s, 34 * s));
       await render(360, 60, (c) => cache.paintThumbnails(c, ctx));
-      // Deliver only tile 0; at 5 s per frame the visible cells use frames 0..2 of tile 0.
-      source.handles.firstWhere((h) => h.request.tileIndex == 0).complete();
+      // Deliver only tile 1 (frames 8..15).
+      source.handles.firstWhere((h) => h.request.tileIndex == 1).complete();
       await settle();
       late bool painted;
       final data = await render(360, 60, (c) => painted = cache.paintThumbnails(c, ctx));
       expect(painted, isTrue);
-      // Cells hang on the clip start: cell 7 spans x -93..13 (frame 7, tile 0), cell 8 spans 13..120 (frame 8, tile 1).
-      expect(pixel(data, 360, 5, 30), scriptedColor(7, 2000));
+      // Cells hang on the clip start: cell 8 spans x 13..120 (centre 15.1 s: frame 15, tile 1),
+      // cell 9 spans 120..227 (centre 16.9 s: frame 17, tile 2).
+      expect(pixel(data, 360, 60, 30), scriptedColor(15, 1000));
       final flat = Color.alphaBlend(TimelineStyle.standard.videoFill, const Color(0xFF000000));
-      expect(pixel(data, 360, 60, 30), flat, reason: 'tile 1 has not arrived: a flat cell');
+      expect(pixel(data, 360, 170, 30), flat, reason: 'tile 2 has not arrived: a flat cell');
     });
 
     test('reversed clips read their source backwards', () async {
@@ -322,14 +341,14 @@ void main() {
       final ctx = paintContext(snap, pxPerSecond: 60);
       cache.beginPaint(const TimeRange(0, 12 * s));
       await render(360, 60, (c) => cache.paintThumbnails(c, ctx));
-      // Source time at timeline 0.89 s is 12 - 0.89 = 11.1 s -> frame round(11.1 / 2) = 6; cell 1: 9.33 -> 5, cell 2: 7.56 -> 4, cell 3: 5.78 -> 3.
+      // Source time at timeline 0.89 s is 12 - 0.89 = 11.1 s -> frame round(11.1 / 1) = 11; cell 1: 9.33 -> 9, cell 2: 7.56 -> 8, cell 3: 5.78 -> 6.
       for (final h in source.handles) {
         h.complete();
       }
       await settle();
       final data = await render(360, 60, (c) => cache.paintThumbnails(c, ctx));
-      for (final (x, n) in [(53, 6), (160, 5), (267, 4), (350, 3)]) {
-        expect(pixel(data, 360, x, 30), scriptedColor(n, 2000), reason: 'reversed cell at x=$x shows frame $n');
+      for (final (x, n) in [(53, 11), (160, 9), (267, 8), (350, 6)]) {
+        expect(pixel(data, 360, x, 30), scriptedColor(n, 1000), reason: 'reversed cell at x=$x shows frame $n');
       }
     });
 
@@ -339,14 +358,14 @@ void main() {
       final ctx = paintContext(snap, pxPerSecond: 60);
       cache.beginPaint(const TimeRange(0, 6 * s));
       await render(360, 60, (c) => cache.paintThumbnails(c, ctx));
-      // A 107 px cell spans 1.78 timeline s = 7.1 source s -> 10 s on the ladder (log scale).
-      expect(source.requests.first.intervalMs, 10000);
+      // A 107 px cell spans 1.78 timeline s = 7.1 source s -> 5 s on the ladder.
+      expect(source.requests.first.intervalMs, 5000);
       source.completeAll();
       await settle();
       final data = await render(360, 60, (c) => cache.paintThumbnails(c, ctx));
-      // Cell centres 0.89, 2.67, 4.44 timeline s -> source 3.56, 10.7, 17.8 s -> /10 s -> frames 0, 1, 2.
-      for (final (x, n) in [(53, 0), (160, 1), (267, 2)]) {
-        expect(pixel(data, 360, x, 30), scriptedColor(n, 10000), reason: 'cell at x=$x shows frame $n');
+      // Cell centres 0.89, 2.67, 4.44 timeline s -> source 3.56, 10.7, 17.8 s -> /5 s -> frames 1, 2, 4.
+      for (final (x, n) in [(53, 1), (160, 2), (267, 4)]) {
+        expect(pixel(data, 360, x, 30), scriptedColor(n, 5000), reason: 'cell at x=$x shows frame $n');
       }
     });
 
@@ -504,8 +523,8 @@ void main() {
       engine.failNext['thumbnails.request'] = const EngineError(EngineErrorCode.io);
       final cache = ThumbnailCache(source: engine.thumbnails, resolve: resolverOf().call, decoder: decodeScripted);
       addTearDown(cache.dispose);
-      cache.beginPaint(const TimeRange(0, 10 * s));
-      await render(360, 60, (c) => cache.paintThumbnails(c, paintContext(longClip(seconds: 10))));
+      cache.beginPaint(const TimeRange(0, 6 * s));
+      await render(360, 60, (c) => cache.paintThumbnails(c, paintContext(longClip(seconds: 6))));
       await settle();
       expect(cache.failedCount, 1);
     });
@@ -557,9 +576,9 @@ void main() {
   group('failures', () {
     test('a failed tile is not retried before the delay, then is', () async {
       final cache = make();
-      final snap = longClip(seconds: 10);
+      final snap = longClip(seconds: 6);
       final ctx = paintContext(snap);
-      cache.beginPaint(const TimeRange(0, 10 * s));
+      cache.beginPaint(const TimeRange(0, 6 * s));
       await render(360, 60, (c) => cache.paintThumbnails(c, ctx));
       for (final h in source.handles.toList()) {
         h.fail();
@@ -578,10 +597,10 @@ void main() {
 
     test('a tile that keeps failing waits twice as long each time, up to 5 min', () async {
       final cache = make();
-      final ctx = paintContext(longClip(seconds: 10));
+      final ctx = paintContext(longClip(seconds: 6));
       Future<bool> paintRequests() async {
         final before = source.requests.length;
-        cache.beginPaint(const TimeRange(0, 10 * s));
+        cache.beginPaint(const TimeRange(0, 6 * s));
         await render(360, 60, (c) => cache.paintThumbnails(c, ctx));
         return source.requests.length > before;
       }
@@ -621,8 +640,8 @@ void main() {
         now: () => clock,
       );
       addTearDown(cache.dispose);
-      cache.beginPaint(const TimeRange(0, 10 * s));
-      await render(360, 60, (c) => cache.paintThumbnails(c, paintContext(longClip(seconds: 10))));
+      cache.beginPaint(const TimeRange(0, 6 * s));
+      await render(360, 60, (c) => cache.paintThumbnails(c, paintContext(longClip(seconds: 6))));
       source.completeAll();
       await settle();
       expect(cache.failedCount, 1);

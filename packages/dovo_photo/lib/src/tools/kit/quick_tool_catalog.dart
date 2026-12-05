@@ -76,7 +76,7 @@ const editPhotoTool = QuickToolDefinition(
   inputs: QuickToolInputs.single,
 );
 
-/// The viewer's Save rotated copy (photo_rotation.dart): the app shell runs it.
+/// A turned copy of a photo (photo_rotation.dart): the app shell runs it.
 const rotatePhotoTool = QuickToolDefinition(
   id: QuickToolId.rotate,
   title: 'Rotate photo',
@@ -86,14 +86,14 @@ const rotatePhotoTool = QuickToolDefinition(
   inputs: QuickToolInputs.single,
 );
 
-/// The PDF tools' merge of photos as pages: the app shell runs it.
+/// The PDF tools' merge of photos as pages, a page each (one photo makes a one-page PDF): the app
+/// shell runs it.
 const photosToPdfTool = QuickToolDefinition(
   id: QuickToolId.photosToPdf,
   title: 'Photos to PDF',
   description: 'Make one PDF from photos',
   icon: DovoIcons.photosToPdf,
   keywords: ['pdf', 'photos', 'images', 'pictures', 'convert', 'combine', 'merge', 'scan'],
-  inputs: QuickToolInputs.several,
 );
 
 /// The tools with their own screen that this build, platform and engine run, in hub order: none
