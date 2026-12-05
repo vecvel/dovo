@@ -54,7 +54,7 @@ use crate::geometry::resize::{Filter, Options as ResizeOptions};
 use crate::geometry::warp::{Edge, Homography, Sampling};
 use crate::metadata::{Keep, Orientation};
 
-pub use run::{Cache, Error, Input, Job, NoPlatform, Platform, TextAlign, preview, run};
+pub use run::{Cache, Error, Input, Job, NoPlatform, Platform, TextAlign, animation_frames, preview, rgba8, run};
 
 pub const MAGIC: &[u8; 4] = b"DVIR";
 pub const VERSION: u16 = 1;
@@ -356,6 +356,13 @@ impl<'a> Reader<'a> {
         *points += p.points();
         Ok(p)
     }
+}
+
+/// Reads a path written as in a SHAPE record (count u32, then the commands): the outlines a
+/// platform layer hands back for text.
+pub fn parse_path(data: &[u8]) -> Result<Path, RecipeError> {
+    let mut r = Reader { d: data, at: 0 };
+    r.path(&mut 0, &mut 0)
 }
 
 /// Reads a recipe.

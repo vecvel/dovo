@@ -227,7 +227,8 @@ impl<'a> Ctx<'a> {
         let decoded = self.platform.decode(input.data, hint)?;
         let mut metadata = p.metadata;
         metadata.orientation = decoded.metadata.orientation;
-        if metadata.icc.is_none() {
+        // The platform says which space it decoded into; the file's own profile otherwise.
+        if decoded.metadata.icc.is_some() {
             metadata.icc = decoded.metadata.icc;
         }
         let full = (p.width as usize, p.height as usize);
@@ -403,6 +404,59 @@ fn for_frames(data: &[u8], format: ImageFormat, limits: &Limits, mut f: impl FnM
         _ => return Err(Error::Recipe("frames of a file that isn't an animation")),
     }
     Ok(())
+}
+
+/// Frames `first ..` (at most `count`) of an animation as 8-bit RGBA, each fitted into
+/// `max_pixels` (0: full size), with their delays in milliseconds.
+pub fn animation_frames(data: &[u8], first: usize, count: usize, max_pixels: usize, job: Job<'_>) -> Result<Vec<(Picture, u32)>, Error> {
+    let format = probe(data)?.format;
+    frame_reader(format).ok_or(Error::Recipe("frames of a file that isn't an animation"))?;
+    let mut out = Vec::new();
+    let mut failed = None;
+    for_frames(data, format, &job.limits, |index, canvas, delay| {
+        if job.cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+            failed = Some(Error::Op(OpError::Cancelled));
+            return Flow::Stop;
+        }
+        if index < first {
+            return Flow::Continue;
+        }
+        let (w, h) = scaled_to(canvas.width, canvas.height, max_pixels);
+        let frame = if (w, h) == (canvas.width, canvas.height) {
+            rgba8(&canvas)
+        } else {
+            crate::geometry::resize(&canvas, w, h, ResizeOptions { filter: Filter::Area, linear_light: false }, &job.limits).map_err(Error::from).and_then(|p| rgba8(&p.view()))
+        };
+        match frame {
+            Ok(p) => out.push((p, delay)),
+            Err(e) => {
+                failed = Some(e);
+                return Flow::Stop;
+            }
+        }
+        part_progress(&job, out.len(), count);
+        if out.len() >= count { Flow::Stop } else { Flow::Continue }
+    })?;
+    match failed {
+        Some(e) => Err(e),
+        None if out.is_empty() && count > 0 => Err(Error::Recipe("a frame the input doesn't have")),
+        None => Ok(out),
+    }
+}
+
+/// A `width` × `height` picture's size scaled down to at most `max_pixels` (0: as it is).
+fn scaled_to(width: usize, height: usize, max_pixels: usize) -> (usize, usize) {
+    let area = width as f64 * height as f64;
+    if max_pixels == 0 || area <= max_pixels as f64 {
+        return (width, height);
+    }
+    let s = (max_pixels as f64 / area).sqrt();
+    (((width as f64 * s).floor() as usize).max(1), ((height as f64 * s).floor() as usize).max(1))
+}
+
+/// `p` as 8-bit RGBA with straight alpha (CMYK turned to RGB without a profile).
+pub fn rgba8(p: &PictureRef<'_>) -> Result<Picture, Error> {
+    convert(p, PixelFormat::new(Layout::Rgba, 8))
 }
 
 /// The recipe's result at most `max_pixels` large, as the export would be (the output settings
