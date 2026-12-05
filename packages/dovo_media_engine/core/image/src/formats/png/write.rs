@@ -947,6 +947,47 @@ mod tests {
     }
 
     #[test]
+    fn an_animation_whose_frame_count_is_wrong_is_its_default_image() {
+        let frames: Vec<Picture> = (0..4).map(|t| picture(Layout::Rgba, 8, 8, 6, |x, y, c| if c == 3 { 255 } else { ((x + y * 3 + c + t * 50) * 29 % 256) as u16 })).collect();
+        let mut wr = AnimationWriter::new(8, 6, 0, &Metadata::default(), &Options::default(), &Limits::DEFAULT).unwrap();
+        for f in &frames {
+            wr.add(&f.view(), 40).unwrap();
+        }
+        let file = wr.finish().unwrap();
+        let at = file.windows(4).position(|k| k == b"acTL").unwrap() + 4;
+        let with_count = |n: u32| {
+            let mut f = file.clone();
+            f[at..at + 4].copy_from_slice(&n.to_be_bytes());
+            let crc = crc32(0, &f[at - 4..at + 8]);
+            f[at + 8..at + 12].copy_from_slice(&crc.to_be_bytes());
+            f
+        };
+        let probe = |f: &[u8]| {
+            let p = crate::formats::probe::probe(f).unwrap();
+            (p.frames, p.animated)
+        };
+        assert_eq!(probe(&with_count(4)), (4, true));
+        // One too few and one too many (as the APNG test suite's 47 and 48): not an animation; the
+        // default image, whole, as a still.
+        for n in [3, 5] {
+            let f = with_count(n);
+            assert_eq!(probe(&f), (1, false), "{n}");
+            assert!(super::super::read::read_frames(&f, &Limits::DEFAULT, |_| crate::formats::Flow::Continue).is_err(), "{n}");
+            let d = read(&f, &Limits::DEFAULT).unwrap();
+            assert_eq!((d.picture.planes[0].data == frames[0].planes[0].data, d.damage), (true, None), "{n}");
+        }
+        // Cut short before its end, it keeps the frames it holds.
+        let cut = &with_count(4)[..file.len() - 12];
+        let mut held = 0;
+        let (_, damage) = super::super::read::read_frames(cut, &Limits::DEFAULT, |_| {
+            held += 1;
+            crate::formats::Flow::Continue
+        })
+        .unwrap();
+        assert_eq!((held, damage), (4, Some(Error::Truncated)));
+    }
+
+    #[test]
     fn bands_write_the_same_file_as_the_whole() {
         // Many colours, alpha not all opaque: nothing for the whole-picture writer to reduce.
         let rgba = picture(Layout::Rgba, 8, 300, 220, |x, y, c| ((x * (c + 3) + y * (7 - c) + x * y / 5) % 256) as u16);

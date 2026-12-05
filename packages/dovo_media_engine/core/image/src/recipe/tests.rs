@@ -459,12 +459,10 @@ fn picked_frames_of_real_animations_match_each_frame_alone() {
             if crate::formats::read(&data, &Limits::DEFAULT).is_err() {
                 continue;
             }
-            // The frames the reader gives (a file may declare more than it holds).
-            let Ok(held) = animation_frames(&data, 0, 60, 1, Job::default()) else { continue };
-            let n = held.len() as u32;
-            if n < 3 {
-                continue;
-            }
+            // The probe counts the frames the reader gives.
+            let Ok(held) = animation_frames(&data, 0, usize::MAX, 1, Job::default()) else { continue };
+            assert_eq!(held.len(), p.frames as usize, "{}: frames", path.display());
+            let n = p.frames.min(60);
             for wanted in [(0..n).step_by(2).collect::<Vec<_>>(), (1..n).step_by(3).collect(), (n / 3..2 * n / 3).collect()] {
                 let wanted: Vec<(u16, u32)> = wanted.into_iter().map(|f| (0, f)).collect();
                 let (together, alone) = frames_both_ways(&[&data], &wanted, false);
