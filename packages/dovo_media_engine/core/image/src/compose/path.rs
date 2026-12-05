@@ -193,6 +193,11 @@ impl Path {
         self
     }
 
+    /// Points the path's contours hold (curves already flattened).
+    pub fn points(&self) -> usize {
+        self.contours.iter().map(Vec::len).sum()
+    }
+
     /// The path moved by an affine map: (x, y) to (a x + b y + c, d x + e y + f).
     pub fn transformed(&self, [a, b, c, d, e, f]: [f64; 6]) -> Path {
         Path { contours: self.contours.iter().map(|k| k.iter().map(|&[x, y]| [a * x + b * y + c, d * x + e * y + f]).collect()).collect() }

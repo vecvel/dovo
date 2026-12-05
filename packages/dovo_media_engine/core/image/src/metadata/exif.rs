@@ -362,6 +362,34 @@ pub(crate) fn into_tiff(exif: &[u8], base: u32) -> Option<(bool, Vec<TiffTag>, V
     Some((be, tags, w.out))
 }
 
+/// What a block says about where a picture came from, for showing.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Summary {
+    pub make: Option<String>,
+    pub model: Option<String>,
+    /// When it was taken (DateTimeOriginal, else DateTime), as stored: `YYYY:MM:DD HH:MM:SS`.
+    pub taken: Option<String>,
+    pub location: bool,
+}
+
+/// The camera, time and whether a place is recorded; empty when the block can't be read.
+pub fn summary(exif: &[u8]) -> Summary {
+    let Some(block) = parse(exif) else { return Summary::default() };
+    let text = |ifd: &Ifd, tag: u16| {
+        let e = ifd.entries.iter().find(|e| e.tag == tag && e.kind == 2)?;
+        let end = e.data.iter().position(|&b| b == 0).unwrap_or(e.data.len());
+        let t = String::from_utf8_lossy(&e.data[..end]).trim().to_string();
+        (!t.is_empty()).then_some(t)
+    };
+    let exif_ifd = block.main.entries.iter().find(|e| e.tag == EXIF_IFD).and_then(|e| e.sub.as_deref());
+    Summary {
+        make: text(&block.main, 271),
+        model: text(&block.main, 272),
+        taken: exif_ifd.and_then(|i| text(i, 36867)).or_else(|| text(&block.main, 306)),
+        location: block.main.entries.iter().any(|e| e.tag == GPS_IFD),
+    }
+}
+
 /// Whether the block holds a GPS directory.
 pub fn has_location(exif: &[u8]) -> bool {
     parse(exif).is_some_and(|b| b.main.entries.iter().any(|e| e.tag == GPS_IFD))
@@ -389,6 +417,16 @@ mod tests {
         };
         let thumb = Ifd { entries: vec![e(THUMB_OFFSET, 4, 1, &[0; 4]), e(THUMB_LENGTH, 4, 1, &[0; 4])] };
         write(&Block { big_endian: be, main, thumbnail: Some((thumb, vec![0xFF, 0xD8, 0xFF, 0xD9])) })
+    }
+
+    #[test]
+    fn summarises_the_camera_time_and_place() {
+        for be in [false, true] {
+            let s = summary(&sample(be));
+            assert_eq!(s, Summary { make: Some("Camera!".into()), model: None, taken: Some("2026:12:04 10:00:00".into()), location: true });
+            assert!(!summary(&without_location(&sample(be)).unwrap()).location);
+        }
+        assert_eq!(summary(b"not a block"), Summary::default());
     }
 
     #[test]

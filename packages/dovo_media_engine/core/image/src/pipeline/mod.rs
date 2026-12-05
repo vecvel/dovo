@@ -91,6 +91,20 @@ pub enum Op {
         y: isize,
         paint: Paint,
     },
+    /// The shadow of a filled path: its coverage blurred by a Gaussian of `sigma` pixels, moved
+    /// by `(dx, dy)`, painted in `colour` (draw the shape itself after it).
+    Shadow {
+        path: Shape,
+        rule: FillRule,
+        dx: f64,
+        dy: f64,
+        sigma: f32,
+        colour: Colour,
+    },
+    /// Every pixel's alpha times a matte's coverage: an 8-bit gray picture of any size stretched
+    /// (bilinear) over the whole picture, `invert` taking 255 minus it. Pictures without alpha
+    /// get an alpha channel (gray and RGB layouts only).
+    Matte { matte: Arc<Picture>, invert: bool },
 }
 
 /// Why a chain couldn't run.
@@ -122,6 +136,11 @@ pub enum Source<'a> {
     /// A picture file in any format the engine reads (its first frame or main page).
     File(&'a [u8]),
     Picture(PictureRef<'a>),
+    /// A smaller copy of a `width` × `height` picture (decoded small by another reader, for a
+    /// preview): the chain's sizes and coordinates stay those of the full picture.
+    Reduced { picture: PictureRef<'a>, width: usize, height: usize },
+    /// A `width` × `height` picture of one colour (straight RGBA, 0..1), made a band at a time.
+    Canvas { width: usize, height: usize, format: Format, colour: Colour },
 }
 
 /// How a chain runs.
@@ -223,7 +242,7 @@ impl Pipeline {
     }
 
     fn execute(&self, source: Source<'_>, preview: Option<usize>, options: &Options<'_>, sink: &mut dyn Sink) -> Result<Report, Error> {
-        let input = Input::open(source, &options.limits)?;
+        let mut input = Input::open(source, &options.limits)?;
         let (w, h) = input.size();
         let (ew, eh) = self.size(w, h)?;
         let s = preview.map_or(1.0, |max| (max as f64 / (ew as f64 * eh as f64)).sqrt().min(1.0));
@@ -234,9 +253,19 @@ impl Pipeline {
             Input::Jpeg(..) if s < 1.0 => formats::jpeg::Scale::at_least(w, h, (w as f64 * s).ceil() as usize, (h as f64 * s).ceil() as usize),
             _ => formats::jpeg::Scale::Full,
         };
-        let k = scale.eighths();
-        let decoded = (scale.len(w), scale.len(h));
-        let mut plan = plan(&self.ops, (w, h), decoded, k as f64 / 8.0, s, &options.limits)?;
+        // A canvas for a preview is made at the size the preview's chain runs at.
+        if let Input::Canvas { made, .. } = &mut input {
+            *made = (((w as f64 * s).ceil() as usize).clamp(1, w), ((h as f64 * s).ceil() as usize).clamp(1, h));
+        }
+        let (decoded, f) = match &input {
+            Input::Reduced(p, _) => ((p.width, p.height), (p.width as f64 / w as f64, p.height as f64 / h as f64)),
+            Input::Canvas { made, .. } => (*made, (made.0 as f64 / w as f64, made.1 as f64 / h as f64)),
+            _ => {
+                let k = scale.eighths() as f64 / 8.0;
+                ((scale.len(w), scale.len(h)), (k, k))
+            }
+        };
+        let mut plan = plan(&self.ops, (w, h), decoded, f, s, &options.limits)?;
         if preview.is_some() && plan.size != shown {
             let (aw, ah) = plan.size;
             plan.steps.push(Step::Window {
@@ -301,6 +330,11 @@ enum Input<'a> {
     /// A file decoded whole, and what was wrong with it.
     Whole(Picture, Option<formats::Error>),
     Picture(PictureRef<'a>),
+    /// A smaller copy and the full size.
+    Reduced(PictureRef<'a>, (usize, usize)),
+    /// A canvas: its format, colour, full size and the size it is made at (smaller for a
+    /// preview).
+    Canvas { format: Format, colour: Colour, full: (usize, usize), made: (usize, usize) },
 }
 
 impl<'a> Input<'a> {
@@ -308,6 +342,19 @@ impl<'a> Input<'a> {
         use formats::detect::ImageFormat as F;
         let data = match source {
             Source::Picture(p) => return Ok(Input::Picture(p)),
+            Source::Reduced { picture, width, height } => {
+                if width == 0 || height == 0 || picture.width == 0 || picture.height == 0 {
+                    return Err(Error::Op(OpError::Invalid("an empty picture")));
+                }
+                return Ok(Input::Reduced(picture, (width, height)));
+            }
+            Source::Canvas { width, height, format, colour } => {
+                if width == 0 || height == 0 {
+                    return Err(Error::Op(OpError::Invalid("an empty picture")));
+                }
+                limits.check(width, height, format).map_err(|e| Error::Op(OpError::TooLarge(e)))?;
+                return Ok(Input::Canvas { format, colour, full: (width, height), made: (width, height) });
+            }
             Source::File(d) => d,
         };
         let size = |w: u32, h: u32| (w as usize, h as usize);
@@ -341,6 +388,7 @@ impl<'a> Input<'a> {
             Input::Jpeg(_, s) | Input::Bands(_, _, s) => *s,
             Input::Whole(p, _) => (p.width, p.height),
             Input::Picture(p) => (p.width, p.height),
+            Input::Reduced(_, s) | Input::Canvas { full: s, .. } => *s,
         }
     }
 
@@ -364,8 +412,21 @@ impl<'a> Input<'a> {
                 whole(&p.view(), f);
                 *damage
             }
-            Input::Picture(p) => {
+            Input::Picture(p) | Input::Reduced(p, _) => {
                 whole(p, f);
+                None
+            }
+            &Input::Canvas { format, colour, made: (w, h), .. } => {
+                let band = canvas_band(w, h.min(SOURCE_ROWS), format, colour, limits).map_err(|e| match e {
+                    Error::File(e) => e,
+                    Error::Op(e) => e.into(),
+                    Error::Scratch(_) => formats::Error::Invalid("canvas"),
+                })?;
+                for y in (0..h).step_by(SOURCE_ROWS) {
+                    if f(Band { y, picture: band.tile(0, 0, band.width, SOURCE_ROWS.min(h - y)).expect("inside") }) == Flow::Stop {
+                        break;
+                    }
+                }
                 None
             }
         })
@@ -432,6 +493,18 @@ enum Step {
         y: isize,
         paint: Paint,
     },
+    Shadow {
+        path: Shape,
+        rule: FillRule,
+        dx: f64,
+        dy: f64,
+        sigma: f32,
+        colour: Colour,
+    },
+    Matte {
+        matte: Arc<Picture>,
+        invert: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -450,14 +523,14 @@ struct Plan {
 }
 
 /// The steps for `ops` on a `full` source decoded at `decoded` (`f` decoded pixels per source
-/// pixel), every size scaled by `s` (1: full size; then every step is exact).
-fn plan(ops: &[Op], full: (usize, usize), decoded: (usize, usize), f: f64, s: f64, limits: &Limits) -> Result<Plan, Error> {
+/// pixel, across and down), every size scaled by `s` (1: full size; then every step is exact).
+fn plan(ops: &[Op], full: (usize, usize), decoded: (usize, usize), f: (f64, f64), s: f64, limits: &Limits) -> Result<Plan, Error> {
     let target = |d: (usize, usize)| if s >= 1.0 { d } else { (((d.0 as f64 * s).round() as usize).max(1), ((d.1 as f64 * s).round() as usize).max(1)) };
     let area = ResizeOptions { filter: Filter::Area, linear_light: false };
     let mut steps = Vec::new();
     let mut full = full;
     let mut act = decoded;
-    let mut fx = (f, f);
+    let mut fx = f;
     let mut work = decoded.1 as u64;
     let mut i = 0;
     // A crop at the start (and a resize after it) is one window.
@@ -568,6 +641,16 @@ fn plan(ops: &[Op], full: (usize, usize), decoded: (usize, usize), f: f64, s: f6
                 }
                 i += 1;
             }
+            Op::Shadow { path, rule, dx, dy, sigma, colour } => {
+                let path = if fx == (1.0, 1.0) { path.clone() } else { path.transformed([fx.0, 0.0, 0.0, 0.0, fx.1, 0.0]) };
+                let sigma = (*sigma as f64 * (fx.0 * fx.1).sqrt()) as f32;
+                steps.push(Step::Shadow { path, rule: *rule, dx: dx * fx.0, dy: dy * fx.1, sigma, colour: *colour });
+                i += 1;
+            }
+            Op::Matte { matte, invert } => {
+                steps.push(Step::Matte { matte: matte.clone(), invert: *invert });
+                i += 1;
+            }
         }
         full = next_full;
         act = next_act;
@@ -648,6 +731,16 @@ fn build(plan: &Plan, format: Format, options: &Options<'_>) -> Result<(Vec<Box<
                 Box::new(ShapeStage { bounds: path.bounds(), path: path.clone(), rule: *rule, colour: *colour, paint: *paint, width: w, limits })
             }
             Step::Overlay { picture, x, y, paint } => Box::new(OverlayStage { picture: picture.clone(), x: *x, y: *y, paint: *paint }),
+            Step::Shadow { path, rule, dx, dy, sigma, colour } => {
+                let shape = path.fill(*rule, w, h, &limits)?;
+                let mask = shape.blur(*sigma, &limits)?.offset(dx.round() as isize, dy.round() as isize);
+                Box::new(ShadowStage { mask, colour: *colour })
+            }
+            Step::Matte { matte, invert } => {
+                let stage = MatteStage::new(matte.clone(), *invert, format, (w, h))?;
+                format = stage.output;
+                Box::new(stage)
+            }
         };
         stages.push(stage);
     }
@@ -841,6 +934,148 @@ impl Stage for RemapStage {
         Ok(())
     }
 }
+/// Paints a blurred shape's coverage, a band at a time.
+struct ShadowStage {
+    mask: crate::compose::Mask,
+    colour: Colour,
+}
+
+impl Stage for ShadowStage {
+    fn push(&mut self, band: Band<'_>, next: &mut dyn FnMut(Band<'_>) -> Result<(), Error>) -> Result<(), Error> {
+        let m = &self.mask;
+        let (y0, y1) = (band.y as isize, (band.y + band.picture.height) as isize);
+        let (a, b) = (m.y.max(y0), (m.y + m.height as isize).min(y1));
+        if a >= b || m.width == 0 {
+            return next(band);
+        }
+        let rows = &m.data[(a - m.y) as usize * m.width..(b - m.y) as usize * m.width];
+        let slice = crate::compose::Mask::new(m.x, a - y0, m.width, (b - a) as usize, rows.to_vec()).ok_or(OpError::Invalid("shadow"))?;
+        let mut p = band.picture.to_picture();
+        crate::compose::fill_mask(&mut p, &slice, self.colour, Paint::default())?;
+        next(Band { y: band.y, picture: p.view() })
+    }
+}
+
+/// Multiplies alpha by a stretched matte, adding an alpha channel where there is none.
+struct MatteStage {
+    matte: Arc<Picture>,
+    invert: bool,
+    /// The picture's size at this step.
+    size: (usize, usize),
+    input: Format,
+    output: Format,
+    /// Per output column: the matte columns sampled and the weight of the second.
+    columns: Vec<(usize, usize, f32)>,
+}
+
+impl MatteStage {
+    fn new(matte: Arc<Picture>, invert: bool, input: Format, size: (usize, usize)) -> Result<MatteStage, OpError> {
+        if matte.format.layout != dovo_base::pixels::Layout::Gray || matte.format.wide() || matte.width == 0 || matte.height == 0 {
+            return Err(OpError::Layout("an 8-bit gray matte"));
+        }
+        use dovo_base::pixels::Layout as L;
+        let layout = match input.layout {
+            L::Gray | L::GrayAlpha => L::GrayAlpha,
+            L::Rgb | L::Rgba => L::Rgba,
+            L::Bgr | L::Bgra => L::Bgra,
+            _ => return Err(OpError::Layout("gray or RGB pictures")),
+        };
+        let columns = (0..size.0).map(|x| sample_at(x, size.0, matte.width)).collect();
+        Ok(MatteStage { matte, invert, size, input, output: Format { layout, ..input }, columns })
+    }
+
+    /// The matte's coverage (0..1) along row `y` of the picture.
+    fn row(&self, y: usize, out: &mut [f32]) {
+        let (r0, r1, t) = sample_at(y, self.size.1, self.matte.height);
+        let plane = self.matte.plane_u8(0).expect("an 8-bit matte");
+        let (a, b) = (plane.row(r0), plane.row(r1));
+        for (o, &(c0, c1, u)) in out.iter_mut().zip(&self.columns) {
+            let top = a[c0] as f32 + (a[c1] as f32 - a[c0] as f32) * u;
+            let bottom = b[c0] as f32 + (b[c1] as f32 - b[c0] as f32) * u;
+            let v = (top + (bottom - top) * t) / 255.0;
+            *o = if self.invert { 1.0 - v } else { v };
+        }
+    }
+}
+
+/// Where output sample `i` of `n` falls in `m` source samples: the two neighbours and the weight
+/// of the second (pixel centres aligned).
+fn sample_at(i: usize, n: usize, m: usize) -> (usize, usize, f32) {
+    let p = ((i as f64 + 0.5) * m as f64 / n as f64 - 0.5).clamp(0.0, (m - 1) as f64);
+    let a = p.floor() as usize;
+    (a, (a + 1).min(m - 1), (p - a as f64) as f32)
+}
+
+impl Stage for MatteStage {
+    fn push(&mut self, band: Band<'_>, next: &mut dyn FnMut(Band<'_>) -> Result<(), Error>) -> Result<(), Error> {
+        let src = &band.picture;
+        let (w, h) = (src.width, src.height);
+        let (ci, co) = (self.input.layout.channels(), self.output.layout.channels());
+        let has_alpha = ci == co;
+        let premultiplied = self.input.alpha == dovo_base::pixels::Alpha::Premultiplied;
+        let max = self.input.max_value() as f32;
+        let mut out = Picture::new(w, h, self.output, &Limits::DEFAULT).map_err(OpError::from)?;
+        let mut cover = vec![0f32; w];
+        macro_rules! run {
+            ($s:expr, $d:expr) => {{
+                let (s, mut d) = ($s, $d);
+                for y in 0..h {
+                    self.row(band.y + y, &mut cover);
+                    let (srow, drow) = (s.row(y), d.row_mut(y));
+                    for ((sp, dp), &m) in srow.chunks_exact(ci).zip(drow.chunks_exact_mut(co)).zip(&cover) {
+                        let colours = co - 1;
+                        if has_alpha {
+                            let k = if premultiplied { m } else { 1.0 };
+                            for c in 0..colours {
+                                dp[c] = crate::raster::Sample::from_f32(crate::raster::Sample::to_f32(sp[c]) * k, max);
+                            }
+                            dp[colours] = crate::raster::Sample::from_f32(crate::raster::Sample::to_f32(sp[colours]) * m, max);
+                        } else {
+                            dp[..colours].copy_from_slice(&sp[..colours]);
+                            dp[colours] = crate::raster::Sample::from_f32(max * m, max);
+                        }
+                    }
+                }
+            }};
+        }
+        if self.input.wide() {
+            run!(src.plane_u16(0).ok_or(OpError::Layout("a picture without samples"))?, out.plane_u16_mut(0).expect("made wide"));
+        } else {
+            run!(src.plane_u8(0).ok_or(OpError::Layout("a picture without samples"))?, out.plane_u8_mut(0).expect("made 8-bit"));
+        }
+        next(Band { y: band.y, picture: out.view() })
+    }
+}
+
+/// A `width` × `rows` picture of `colour`.
+fn canvas_band(width: usize, rows: usize, format: Format, colour: Colour, limits: &Limits) -> Result<Picture, Error> {
+    use dovo_base::pixels::Layout as L;
+    let mut p = new_like(width, rows.max(1), format, limits)?;
+    let c = colour.map(|v| v.clamp(0.0, 1.0));
+    let gray = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    let px: Vec<f32> = match format.layout {
+        L::Gray => vec![gray],
+        L::GrayAlpha => vec![gray, c[3]],
+        L::Rgb => vec![c[0], c[1], c[2]],
+        L::Rgba => vec![c[0], c[1], c[2], c[3]],
+        L::Bgr => vec![c[2], c[1], c[0]],
+        L::Bgra => vec![c[2], c[1], c[0], c[3]],
+        _ => return Err(Error::Op(OpError::Layout("gray or RGB canvases"))),
+    };
+    let max = format.max_value() as f32;
+    match crate::raster::packed_mut(&mut p)? {
+        crate::raster::PackedMut::U8(mut plane) => {
+            let v: Vec<u8> = px.iter().map(|&s| crate::raster::Sample::from_f32(s * max, max)).collect();
+            plane.rows_mut().for_each(|r| r.chunks_exact_mut(v.len()).for_each(|o| o.copy_from_slice(&v)));
+        }
+        crate::raster::PackedMut::U16(mut plane) => {
+            let v: Vec<u16> = px.iter().map(|&s| crate::raster::Sample::from_f32(s * max, max)).collect();
+            plane.rows_mut().for_each(|r| r.chunks_exact_mut(v.len()).for_each(|o| o.copy_from_slice(&v)));
+        }
+    }
+    Ok(p)
+}
+
 fn op_size(op: &Op, (w, h): (usize, usize)) -> Result<(usize, usize), OpError> {
     let size = match *op {
         Op::Crop { x, y, width, height } => {
@@ -864,7 +1099,7 @@ fn op_size(op: &Op, (w, h): (usize, usize)) -> Result<(usize, usize), OpError> {
             let (w, h, _) = rotation_map(w, h, degrees, expand);
             (w, h)
         }
-        Op::Transform(_) | Op::Lut(_) | Op::Shape { .. } | Op::Overlay { .. } => (w, h),
+        Op::Transform(_) | Op::Lut(_) | Op::Shape { .. } | Op::Overlay { .. } | Op::Shadow { .. } | Op::Matte { .. } => (w, h),
     };
     if size.0 == 0 || size.1 == 0 {
         return Err(OpError::Invalid("an empty picture"));
@@ -1026,6 +1261,66 @@ mod tests {
             let (whole, _) = pipeline.preview(source, usize::MAX, &Options::default()).unwrap();
             assert_eq!(whole, export);
         }
+    }
+
+    #[test]
+    fn canvases_shadows_and_mattes_are_the_operations_on_whole_pictures() {
+        let l = Limits::DEFAULT;
+        let rgba = Format::new(Layout::Rgba, 8);
+        let colour = [0.2, 0.4, 0.6, 1.0];
+        let disc = Shape::ellipse(70.0, 60.0, 40.0, 30.0);
+        let matte = Picture::from_u8(5, 4, Format::new(Layout::Gray, 8), (0..20).map(|i| (i * 13) as u8).collect()).unwrap();
+        let ops = vec![
+            Op::Shadow { path: disc.clone(), rule: FillRule::NonZero, dx: 6.0, dy: 4.0, sigma: 3.0, colour: [0.0, 0.0, 0.0, 0.5] },
+            Op::Shape { path: disc.clone(), rule: FillRule::NonZero, colour: [1.0, 1.0, 1.0, 1.0], paint: Paint::default() },
+            Op::Matte { matte: Arc::new(matte.clone()), invert: true },
+        ];
+        // By hand on a whole canvas.
+        let mut want = canvas_band(160, 130, rgba, colour, &l).unwrap();
+        let shape = disc.fill(FillRule::NonZero, 160, 130, &l).unwrap();
+        crate::compose::drop_shadow(&mut want, &shape, 6, 4, 3.0, [0.0, 0.0, 0.0, 0.5], &l).unwrap();
+        crate::compose::fill_mask(&mut want, &shape, [1.0, 1.0, 1.0, 1.0], Paint::default()).unwrap();
+        let mut stage = MatteStage::new(Arc::new(matte), true, rgba, (160, 130)).unwrap();
+        let mut matted = None;
+        stage.push(Band { y: 0, picture: want.view() }, &mut |b| {
+            matted = Some(b.picture.to_picture());
+            Ok(())
+        }).unwrap();
+        let want = matted.unwrap();
+        let mut c = Collect::new(l);
+        let canvas = Source::Canvas { width: 160, height: 130, format: rgba, colour };
+        Pipeline::new(ops.clone()).run(canvas.clone(), &Options::default(), &mut c).unwrap();
+        assert_eq!(c.picture.unwrap(), want);
+        // The matte gives an RGB picture alpha; full coverage where the matte is white.
+        let rgb = photo(40, 30);
+        let white = Picture::from_u8(1, 1, Format::new(Layout::Gray, 8), vec![255]).unwrap();
+        let mut c = Collect::new(l);
+        Pipeline::new(vec![Op::Matte { matte: Arc::new(white), invert: false }]).run(Source::Picture(rgb.view()), &Options::default(), &mut c).unwrap();
+        let out = c.picture.unwrap();
+        assert_eq!(out.format.layout, Layout::Rgba);
+        let (a, b) = (rgb.plane_u8(0).unwrap(), out.plane_u8(0).unwrap());
+        assert!((0..30).all(|y| a.row(y).as_chunks::<3>().0.iter().zip(b.row(y).as_chunks::<4>().0).all(|(p, q)| p[..] == q[..3] && q[3] == 255)));
+        // A canvas previews as the export, smaller.
+        let mut c = Collect::new(l);
+        Pipeline::new(ops.clone()).run(canvas.clone(), &Options::default(), &mut c).unwrap();
+        let (p, _) = Pipeline::new(ops).preview(canvas, 2_000, &Options::default()).unwrap();
+        let reduced = resize(&c.picture.unwrap().view(), p.width, p.height, ResizeOptions { filter: Filter::Area, linear_light: false }, &l).unwrap();
+        assert!(psnr(&p, &reduced) > 30.0);
+    }
+
+    #[test]
+    fn a_reduced_source_runs_the_chain_in_full_size_coordinates() {
+        let l = Limits::DEFAULT;
+        let src = photo(400, 300);
+        let small = resize(&src.view(), 100, 75, ResizeOptions { filter: Filter::Area, linear_light: false }, &l).unwrap();
+        let pipeline = Pipeline::new(vec![Op::Crop { x: 40, y: 20, width: 200, height: 160 }, Op::Orient(Orientation::Rotate90)]);
+        let mut c = Collect::new(l);
+        pipeline.run(Source::Picture(src.view()), &Options::default(), &mut c).unwrap();
+        let export = c.picture.unwrap();
+        let (p, r) = pipeline.preview(Source::Reduced { picture: small.view(), width: 400, height: 300 }, 4_000, &Options::default()).unwrap();
+        assert_eq!((r.width, r.height), (p.width, p.height));
+        let reduced = resize(&export.view(), p.width, p.height, ResizeOptions { filter: Filter::Area, linear_light: false }, &l).unwrap();
+        assert!(psnr(&p, &reduced) > 30.0, "{:.1}", psnr(&p, &reduced));
     }
 
     #[test]

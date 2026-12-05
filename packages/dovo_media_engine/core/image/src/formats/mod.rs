@@ -14,9 +14,11 @@ pub mod bmp;
 pub mod detect;
 mod fax;
 pub mod gif;
+pub mod heif;
 pub mod ico;
 pub mod jpeg;
 pub mod png;
+pub mod probe;
 pub mod tiff;
 pub mod webp;
 
