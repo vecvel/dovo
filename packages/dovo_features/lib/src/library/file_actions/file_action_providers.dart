@@ -75,6 +75,12 @@ typedef SignPdfHandler = Future<void> Function(BuildContext context, MediaItem i
 /// The "Sign…" handler, or null (the action is hidden).
 final signPdfHandlerProvider = Provider<SignPdfHandler?>((ref) => null);
 
+/// Opens PDF to photos on one PDF (wired by the app root where the photo tool is offered).
+typedef PdfToPhotosHandler = Future<void> Function(BuildContext context, MediaItem item);
+
+/// The "Save pages as photos" handler, or null (the action is hidden).
+final pdfToPhotosHandlerProvider = Provider<PdfToPhotosHandler?>((ref) => null);
+
 /// The label of [action]; [capabilities] names the save action, [favourite] says whether the
 /// single item is starred already, [group] picks the short multi-select labels.
 String fileActionLabel(FileAction action, {FileOutCapabilities? capabilities, bool favourite = false, bool group = false}) =>
@@ -94,6 +100,7 @@ String fileActionLabel(FileAction action, {FileOutCapabilities? capabilities, bo
       FileAction.mergeWith => 'Merge with…',
       FileAction.compressPdf => 'Compress…',
       FileAction.signPdf => 'Sign…',
+      FileAction.pdfToPhotos => 'Save pages as photos',
       FileAction.delete => 'Delete',
     };
 
@@ -114,6 +121,7 @@ IconData fileActionIcon(FileAction action, {bool favourite = false}) => switch (
       FileAction.mergeWith => DovoIcons.merge,
       FileAction.compressPdf => DovoIcons.compress,
       FileAction.signPdf => DovoIcons.sign,
+      FileAction.pdfToPhotos => DovoIcons.pdfToPhotos,
       FileAction.delete => DovoIcons.delete,
     };
 
@@ -134,5 +142,6 @@ String fileActionId(FileAction action) => switch (action) {
       FileAction.mergeWith => 'file-merge-with',
       FileAction.compressPdf => 'file-compress-pdf',
       FileAction.signPdf => 'file-sign-pdf',
+      FileAction.pdfToPhotos => 'file-pdf-to-photos',
       FileAction.delete => 'file-delete',
     };
