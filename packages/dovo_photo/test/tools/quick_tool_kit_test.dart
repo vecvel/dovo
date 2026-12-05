@@ -5,6 +5,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:dovo_data/domain.dart' show unitSpace;
 import 'package:dovo_library/core.dart';
 import 'package:dovo_photo/tools.dart';
 import 'package:dovo_render/image.dart';
@@ -33,6 +34,13 @@ void main() {
       expect(quickToolOutputName('.hidden', extension: 'png'), '.hidden.png');
       expect(quickToolOutputName('  ', extension: 'png'), 'Photo.png');
       expect(quickToolUniqueNames(['a.jpg', 'A.jpg', 'a.jpg', 'b.jpg']), ['a.jpg', 'A (2).jpg', 'a (3).jpg', 'b.jpg']);
+    });
+
+    test('size change: both sizes, then how much smaller or larger', () {
+      String plain(String s) => s.replaceAll(unitSpace, ' ');
+      expect(plain(quickSizeChange(12400000, 4100000)), '12.4 MB → 4.1 MB · 67% smaller');
+      expect(plain(quickSizeChange(1000, 1500)), '1 KB → 1.5 KB · 50% larger');
+      expect(plain(quickSizeChange(1000, 1001)), '1 KB → 1 KB', reason: 'under half a percent says nothing');
     });
 
     test('the chain: upright first, sRGB for formats without a profile, white behind a JPEG', () {

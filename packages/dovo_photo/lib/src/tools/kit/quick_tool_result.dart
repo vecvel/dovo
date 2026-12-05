@@ -43,13 +43,13 @@ String quickResultTitle(QuickSaveOutcome outcome, {required int made}) {
   return 'Nothing was saved';
 }
 
-/// "12.4 MB → 4.1 MB · 67 % smaller".
+/// "12.4 MB → 4.1 MB · 67% smaller".
 String quickSizeChange(int before, int after) {
   final sizes = '${formatDataSize(before)} → ${formatDataSize(after)}';
   if (before <= 0 || after == before) return sizes;
   final percent = ((after - before).abs() * 100 / before).round();
   if (percent == 0) return sizes;
-  return '$sizes · $percent % ${after < before ? 'smaller' : 'larger'}';
+  return '$sizes · $percent% ${after < before ? 'smaller' : 'larger'}';
 }
 
 /// Shows the result sheet; true when Done was tapped (the tool closes), false when it was only
@@ -86,7 +86,7 @@ class _ResultBody extends StatelessWidget {
     final open = port.openSaved;
     final canOpen = outcome.entries.isNotEmpty && open != null;
     final where = switch (outcome.target) {
-      QuickSaveTarget.dovo => 'In Dovo, next to the originals.',
+      QuickSaveTarget.dovo => photos.length == 1 ? 'In Dovo, next to the original.' : 'In Dovo, next to the originals.',
       QuickSaveTarget.photos => 'In your photo library.',
       QuickSaveTarget.files => port.fileOut?.capabilities.primarySaveTarget == SaveOutTarget.downloads ? 'In Downloads.' : 'In the folder you chose.',
       QuickSaveTarget.share => 'Sent with another app.',

@@ -393,21 +393,23 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
     final canRemove = multiple && count > tool.inputs.min;
     final canAdd = port.pick != null && (tool.inputs.max == null || count < tool.inputs.max! || !multiple);
     return [
-      Row(
-        children: [
-          Expanded(
-            child: Text(
-              multiple ? quickPhotoCount(count) : (_photos.firstOrNull?.name ?? 'Photo'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: DovoFlowText.section,
+      // As tall as its link, whether the link shows or not, so the strip never jumps.
+      ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: DovoControlSizes.compact),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                multiple ? quickPhotoCount(count) : (_photos.firstOrNull?.name ?? 'Photo'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: DovoFlowText.section,
+              ),
             ),
-          ),
-          if (canRemove)
-            DovoButton.text(key: QuickToolKeys.remove, label: 'Remove', size: DovoButtonSize.sm, onPressed: _remove),
-          if (!multiple && canAdd)
-            DovoButton.text(key: QuickToolKeys.add, label: 'Change', size: DovoButtonSize.sm, onPressed: () => unawaited(_add())),
-        ],
+            if (canRemove) DovoButton.text(key: QuickToolKeys.remove, label: 'Remove', size: DovoButtonSize.sm, onPressed: _remove),
+            if (!multiple && canAdd) DovoButton.text(key: QuickToolKeys.add, label: 'Change', size: DovoButtonSize.sm, onPressed: () => unawaited(_add())),
+          ],
+        ),
       ),
       if (multiple) ...[
         QuickPhotoStrip(

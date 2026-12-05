@@ -253,7 +253,8 @@ class QuickPhotoStrip extends StatelessWidget {
               child: _Thumb(
                 key: QuickToolKeys.photo(i),
                 photo: photos[i],
-                selected: i == current,
+                // The ring says which photo the preview shows; one photo needs none.
+                selected: photos.length > 1 && i == current,
                 thumbnail: thumbnail,
                 size: _size,
                 pad: pad,
@@ -305,8 +306,7 @@ class _Thumb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final image = thumbnail?.call(photo, size: size) ??
-        const DovoIconTile(DovoIcons.photo, size: QuickPhotoStrip._size);
+    final image = thumbnail?.call(photo, size: size) ?? const DovoIconTile(DovoIcons.photo, size: QuickPhotoStrip._size);
     return DovoPressable(
       onTap: onTap,
       semanticLabel: label,

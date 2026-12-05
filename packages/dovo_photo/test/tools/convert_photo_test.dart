@@ -64,6 +64,7 @@ void main() {
       expect(h.fake.openSources, 0, reason: 'nothing stays open after a run');
 
       expect(find.text('Saved 1 photo'), findsOneWidget);
+      expect(find.text('In Dovo, next to the original.'), findsOneWidget);
       expect(tester.widget<Text>(find.byKey(QuickResultKeys.totals)).data, quickSizeChange(4000, 1000));
       expect(find.byKey(QuickResultKeys.open), findsOneWidget);
       await h.tap(tester, find.byKey(QuickResultKeys.done));
