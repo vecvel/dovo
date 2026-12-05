@@ -2,13 +2,16 @@
 //
 // A thumbnail cell image for the Files & Media Home (ARCH v1.2 V2-28, §1.4): picks the size class
 // from its laid-out size and the device pixel ratio, paints from the memory tier in its first
-// frame when it can, otherwise loads through the thumbnail service and paints when ready.
-// Leaving the tree (a grid cell scrolled out of the viewport) cancels the request, so a fling
-// never queues work for cells that are gone. Until a thumbnail exists — or when there is none
-// (no service, unsupported type, corrupt file) — it shows the dark kit surface
-// with the caller's [placeholder] (a type icon); a failure the service retries later (a video frame
-// the native engine was too busy to grab) is asked again when its backoff ends. It fills whatever box its parent gives it, so it
-// never overflows; it is decorative unless given a [semanticLabel].
+// frame when it can, otherwise loads through the thumbnail service and paints when ready. When the
+// box changes size class (a rotation, a resized window) the picture on screen stays until the new
+// size is ready, and a cell built anew shows the item at another size from memory meanwhile, so a
+// layout change never flashes the placeholder. Leaving the tree (a grid cell scrolled out of the
+// viewport) cancels the request, so a fling never queues work for cells that are gone. Until a
+// thumbnail exists — or when there is none (no service, unsupported type, corrupt file) — it shows
+// the dark kit surface with the caller's [placeholder] (a type icon); a failure the service
+// retries later (a video frame the native engine was too busy to grab) is asked again when its
+// backoff ends. It fills whatever box its parent gives it, so it never overflows; it is decorative
+// unless given a [semanticLabel].
 
 import 'dart:async';
 
@@ -79,25 +82,44 @@ class _LibraryThumbnailState extends ConsumerState<LibraryThumbnail> {
   }
 
   void _release() {
+    _cancelPending();
+    _show(null);
+  }
+
+  void _cancelPending() {
     _retry?.cancel();
     _retry = null;
     _handle?.cancel();
     _handle = null;
-    _bitmap?.dispose();
-    _bitmap = null;
   }
+
+  void _show(ThumbBitmap? bitmap) {
+    if (identical(bitmap, _bitmap)) return;
+    _bitmap?.dispose();
+    _bitmap = bitmap;
+  }
+
+  /// Whether [a] and [b] ask for the same picture of the same item (at any size).
+  static bool _samePicture(ThumbRequest? a, ThumbRequest b) =>
+      a != null && a.itemId == b.itemId && a.source == b.source && a.modifiedAt == b.modifiedAt && a.kind == b.kind;
 
   void _ensure(ThumbnailService? service, ThumbRequest request) {
     if (identical(service, _service) && request == _request) return;
-    _release();
+    // A new size of the same picture (the box grew or shrank, as in a rotation) keeps the one on
+    // screen until the new size is ready, instead of flashing the placeholder.
+    final keep = identical(service, _service) && _samePicture(_request, request);
+    _cancelPending();
+    if (!keep) _show(null);
     _service = service;
     _request = request;
     if (service == null) return;
     final hit = service.peek(request);
     if (hit != null) {
-      _bitmap = hit;
+      _show(hit);
       return;
     }
+    // A cell built anew shows the item at another size from memory while this size loads.
+    if (_bitmap == null) _show(service.peekOtherSize(request));
     if (service.hasFailed(request)) {
       _retryLater(service, request);
       return;
@@ -114,7 +136,7 @@ class _LibraryThumbnailState extends ConsumerState<LibraryThumbnail> {
         if (!handle.isCancelled) _retryLater(service, request);
         return;
       }
-      setState(() => _bitmap = b);
+      setState(() => _show(b));
     });
   }
 

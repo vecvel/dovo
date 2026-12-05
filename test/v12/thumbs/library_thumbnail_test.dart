@@ -115,6 +115,55 @@ void main() {
     expect(tracker.liveBytes, ThumbSizeClass.m.maxDecodedBytes, reason: 'only the cache copy of cell 1 remains');
   });
 
+  /// A service whose decoded bitmaps paint a real image, so the cell shows a RawImage.
+  Future<void> painting(WidgetTester tester) async {
+    final decoder = FakeDecoder(tracker, disk: disk)..image = await tester.runAsync(() => createTestImage(width: 4, height: 4));
+    svc = ThumbnailService(disk: disk, generator: gen, decoder: decoder, format: NativeThumbnailFormat.jpeg);
+  }
+
+  testWidgets('a box that changes size class keeps its picture until the new size is ready (rotation)', (tester) async {
+    await painting(tester);
+    Widget cell(double side) => _host(SizedBox(width: side, height: side, child: _cell(1, placeholder: const Text('ICON'))), service: svc, dpr: 2);
+    await tester.pumpWidget(cell(120));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(RawImage), findsOneWidget);
+    expect(svc.memory.contains(req(1).key), isTrue, reason: '120 lp @2x is the m class');
+
+    gen.gated = true;
+    await tester.pumpWidget(cell(300));
+    await tester.pump();
+    expect(gen.pending, 1, reason: 'the l size is being made');
+    expect(find.text('ICON'), findsNothing, reason: 'no placeholder flash while the layout changes');
+    expect(find.byType(RawImage), findsOneWidget, reason: 'the m picture stays until the l one is ready');
+
+    gen.releaseAll();
+    await tester.pump();
+    await tester.pump();
+    expect(svc.memory.contains(req(1, c: ThumbSizeClass.l).key), isTrue);
+    expect(find.byType(RawImage), findsOneWidget);
+    await tester.pumpWidget(_host(const SizedBox(), service: svc));
+    expect(tracker.liveBytes, svc.memory.bytes, reason: 'only the cache copies (m and l) remain; the cell released both');
+  });
+
+  testWidgets('a cell built anew at another size shows the item from memory while its size loads', (tester) async {
+    await painting(tester);
+    (await svc.load(req(1)).result)!.dispose();
+    gen.gated = true;
+    // A new layout (a rotation that rebuilds the row as a grid): another element, the l class.
+    await tester.pumpWidget(_host(
+      SizedBox(width: 300, height: 300, child: KeyedSubtree(key: const ValueKey('rotated'), child: _cell(1, placeholder: const Text('ICON')))),
+      service: svc,
+      dpr: 2,
+    ));
+    await tester.pump();
+    expect(gen.pending, 1);
+    expect(find.text('ICON'), findsNothing);
+    expect(find.byType(RawImage), findsOneWidget);
+    gen.releaseAll();
+    await tester.pump();
+  });
+
   testWidgets('a missed video frame grab is asked again by the cell on screen when its backoff ends', (tester) async {
     var now = DateTime.utc(2026, 12, 5, 12);
     final frames = _BusyFrames(disk);

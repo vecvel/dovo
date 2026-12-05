@@ -1,3 +1,5 @@
+import 'dart:ui' show PlatformDispatcher;
+
 import 'package:flutter/foundation.dart' show VoidCallback;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_data/data.dart';
@@ -21,6 +23,10 @@ final sessionRepositoryProvider = Provider<SessionRepository>((ref) {
 final libraryRepositoryProvider = Provider<LibraryRepository>((ref) {
   throw UnimplementedError('libraryRepositoryProvider must be initialized');
 });
+
+/// The device's language code (`en`), which picks a video's subtitle when its audio is in another
+/// language.
+final deviceLanguageProvider = Provider<String?>((ref) => PlatformDispatcher.instance.locale.languageCode);
 
 final playerControllerProvider = NotifierProvider<PlayerController, PlayerState>(
   PlayerController.new,
