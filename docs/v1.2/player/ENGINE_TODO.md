@@ -718,8 +718,10 @@ Steps, in order (each verified before the next starts):
         frame (`ImageFrames.each`), `previewView` with `QuickPreviewView.withOverlay` (drag and
         pinch on the preview), `preferredTarget` (where it saves first), `inspect` and `QuickPdfPages` (tools taking PDFs,
         offered where the app draws PDF pages). Signature mode adds to the sign tool's Saved
-        signatures; a PDF's file menu has "Save pages as photos". Engine follow-up: a sparse frame
-        list (every Nth frame) decodes from the start for each frame in `chain_frames`.
+        signatures; a PDF's file menu has "Save pages as photos". A sparse frame list (every Nth
+        frame, a range, several animations in turn) now comes from one pass per run of increasing
+        frames in `chain_frames` (2026-12-05, branch `claude/gif-single-pass`): every other frame of
+        300 at 480 × 270 in 0.49 s instead of 5.2 s on the Mac.
 - [ ] **Image engine, part 2**: WebP write (lossy on our VP8 code, lossless), better JPEG
       encoding, `filters`, the rest of `color` (tone, curves, HSL, white balance, LUTs) for the
       photo editor (S8) and the video editor's looks.
