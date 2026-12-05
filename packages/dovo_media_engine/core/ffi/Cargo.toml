@@ -12,3 +12,4 @@ crate-type = ["staticlib"]
 [dependencies]
 dovo_av = { path = "../av" }
 dovo_base = { path = "../base" }
+dovo_image = { path = "../image" }

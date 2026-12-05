@@ -42,7 +42,7 @@ pub struct DovoBuffer {
 }
 
 impl DovoBuffer {
-    fn from_vec(v: Vec<u8>) -> DovoBuffer {
+    pub(crate) fn from_vec(v: Vec<u8>) -> DovoBuffer {
         let mut v = std::mem::ManuallyDrop::new(v);
         DovoBuffer { ptr: v.as_mut_ptr(), len: v.len(), cap: v.capacity() }
     }

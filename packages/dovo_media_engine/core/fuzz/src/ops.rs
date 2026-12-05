@@ -26,7 +26,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use dovo_base::pixels::{Alpha, Format, Layout, Picture};
+use dovo_base::pixels::{Alpha, Format, Layout, Limits, Picture};
 use dovo_image::color::profile::Curve;
 use dovo_image::color::quantize::{self, Dither};
 use dovo_image::color::{Cube, Intent, Profile, Space, Transform};
@@ -45,6 +45,10 @@ use crate::kernels::Input;
 
 const LAYOUTS: [Layout; 7] = [Layout::Gray, Layout::GrayAlpha, Layout::Rgb, Layout::Rgba, Layout::Bgr, Layout::Bgra, Layout::Cmyk];
 const FILTERS: [Filter; 6] = [Filter::Nearest, Filter::Bilinear, Filter::CatmullRom, Filter::Mitchell, Filter::Lanczos3, Filter::Area];
+/// Warps, perspective and turns make pictures of at most 64 K pixels: a perspective's size comes
+/// from its corners and a turn grows the picture, and at the run's limits a few of them in one
+/// input took longer than the fuzzer's timeout under the sanitizers.
+const WARP_LIMITS: Limits = Limits { max_pixels: 1 << 16, ..LIMITS };
 const SAMPLINGS: [Sampling; 3] = [Sampling::Nearest, Sampling::Bilinear, Sampling::Bicubic];
 const INTENTS: [Intent; 4] = [Intent::Perceptual, Intent::RelativeColorimetric, Intent::Saturation, Intent::AbsoluteColorimetric];
 const SPACES: [Space; 6] = [Space::Srgb, Space::DisplayP3, Space::Rec2020, Space::LinearSrgb, Space::GraySrgb, Space::LinearGray];
@@ -243,14 +247,14 @@ fn op(input: &mut Input, p: &Picture) -> Option<Picture> {
             match input.u8() % 3 {
                 0 => {
                     let map = Homography::from_points([(0.0, 0.0), (nw as f64, 0.0), (nw as f64, nh as f64), (0.0, nh as f64)], corners)?;
-                    let r = warp(&v, nw, nh, &map, sampling, edge, &LIMITS).ok()?;
+                    let r = warp(&v, nw, nh, &map, sampling, edge, &WARP_LIMITS).ok()?;
                     assert_eq!((r.width, r.height, r.format), (nw, nh, p.format), "warp size");
                     Some(r)
                 }
-                1 => perspective(&v, corners, input.bool().then_some((nw, nh)), sampling, &LIMITS).ok(),
+                1 => perspective(&v, corners, input.bool().then_some((nw, nh)), sampling, &WARP_LIMITS).ok(),
                 _ => {
                     let degrees = input.edgy(-7200, 7200) as f64 / 10.0;
-                    let r = rotate_by(&v, degrees, input.bool(), sampling, edge, &LIMITS).ok()?;
+                    let r = rotate_by(&v, degrees, input.bool(), sampling, edge, &WARP_LIMITS).ok()?;
                     assert_eq!(r.format, p.format, "turn format");
                     Some(r)
                 }

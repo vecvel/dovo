@@ -44,18 +44,22 @@ let package = Package(
             // by construction (debug builds keep the checks).
             swiftSettings: [.unsafeFlags(["-enforce-exclusivity=unchecked"], .when(configuration: .release))],
             linkerSettings: [
+                .linkedFramework("Accelerate"),
                 .linkedFramework("AVFoundation"),
                 .linkedFramework("AVKit"),
                 .linkedFramework("AudioToolbox"),
                 .linkedFramework("BackgroundTasks"),
                 .linkedFramework("CoreImage"),
                 .linkedFramework("CoreMedia"),
+                .linkedFramework("CoreText"),
                 .linkedFramework("CoreVideo"),
+                .linkedFramework("ImageIO"),
                 .linkedFramework("MediaToolbox"),
                 .linkedFramework("Metal"),
                 .linkedFramework("Network"),
                 .linkedFramework("UIKit"),
                 .linkedFramework("VideoToolbox"),
+                .linkedFramework("Vision"),
             ]
         ),
         .binaryTarget(name: "DovoCore", path: "Frameworks/DovoCore.xcframework"),

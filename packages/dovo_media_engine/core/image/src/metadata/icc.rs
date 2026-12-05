@@ -86,3 +86,43 @@ mod tests {
         assert_eq!(header(&[0; 64]), None);
     }
 }
+
+/// The profile's description (its `desc` tag, ICC v2 text or v4 localised text), for showing.
+pub fn description(icc: &[u8]) -> Option<String> {
+    let be32 = |at: usize| icc.get(at..at + 4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize);
+    let count = be32(128)?.min(256);
+    let (offset, size) = (0..count).find_map(|i| {
+        let at = 132 + 12 * i;
+        (icc.get(at..at + 4)? == b"desc").then(|| Some((be32(at + 4)?, be32(at + 8)?)))?
+    })?;
+    let tag = icc.get(offset..offset.checked_add(size)?)?;
+    let text = match tag.get(..4)? {
+        b"desc" => {
+            let n = u32::from_be_bytes(tag.get(8..12)?.try_into().ok()?) as usize;
+            let ascii = tag.get(12..12usize.checked_add(n)?)?;
+            String::from_utf8_lossy(ascii.split(|&b| b == 0).next()?).into_owned()
+        }
+        b"mluc" => {
+            // The first record: UTF-16BE text.
+            let len = u32::from_be_bytes(tag.get(20..24)?.try_into().ok()?) as usize;
+            let off = u32::from_be_bytes(tag.get(24..28)?.try_into().ok()?) as usize;
+            let units: Vec<u16> = tag.get(off..off.checked_add(len)?)?.as_chunks::<2>().0.iter().map(|&c| u16::from_be_bytes(c)).collect();
+            String::from_utf16_lossy(&units)
+        }
+        _ => return None,
+    };
+    let text = text.trim_matches(char::from(0)).trim().to_string();
+    (!text.is_empty()).then_some(text)
+}
+
+#[cfg(test)]
+mod description_tests {
+    #[test]
+    fn reads_the_description_of_our_own_profiles() {
+        use crate::color::Space;
+        for s in [Space::Srgb, Space::DisplayP3, Space::GraySrgb] {
+            assert_eq!(super::description(&s.icc()).as_deref(), Some(s.name()));
+        }
+        assert_eq!(super::description(b"short"), None);
+    }
+}

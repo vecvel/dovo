@@ -5,7 +5,8 @@
 // Material LicensePage) listing
 // * the explicit notices of what the app bundles outside Dart packages ([dovoBundledNotices]):
 //   mpv/FFmpeg and the libraries built with them (LGPL and permissive), whisper.cpp/ggml (MIT), the
-//   OpenAI Whisper and Silero VAD models (MIT), AndroidX Media3 (Apache-2.0), SQLite (public domain);
+//   OpenAI Whisper and Silero VAD models (MIT), AndroidX Media3 (Apache-2.0), SQLite (public domain),
+//   and the reference tables of Dovo's own decoders (audio and video, Opus, the image formats);
 // * every [LicenseRegistry] entry: Flutter's own NOTICES (Dart packages, engine), the Figtree app
 //   font ([registerDovoLicenses]) and the editor's content fonts (registered by the app router
 //   through `registerContentFontLicenses`), all OFL-1.1.
@@ -211,6 +212,57 @@ const List<BundledLicenseNotice> dovoBundledNotices = [
         'HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING '
         'NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE '
         'POSSIBILITY OF SUCH DAMAGE.',
+  ),
+  BundledLicenseNotice(
+    name: 'Image format references (JPEG, TIFF fax, WebP, colour)',
+    licence: 'IJG, BSD-3-Clause, libtiff, MIT',
+    usedFor: 'Dovo\'s own image engine: reference number and code tables (JPEG transform constants, progressive '
+        'smoothing, fax codes, WebP lossless distances and colour conversion, chromatic adaptation)',
+    platforms: {TargetPlatform.iOS},
+    text: 'This software is based in part on the work of the Independent JPEG Group: Dovo\'s JPEG decoder uses '
+        'the integer DCT constants of the full-size and reduced-size inverse transforms (also in its NEON '
+        'kernels) and the progressive block smoothing tables as libjpeg and libjpeg-turbo '
+        '(https://libjpeg-turbo.org) define them. Dovo\'s TIFF reader decodes CCITT T.4 and T.6 fax with the code '
+        'tables of LibTIFF (https://libtiff.gitlab.io/libtiff). Dovo\'s WebP decoder uses libwebp\'s lossless '
+        'distance map and its fixed-point Y\'CbCr-to-RGB constants (https://developers.google.com/speed/webp). '
+        'Dovo\'s colour management adapts white points with the Bradford matrix as the ICC specification and '
+        'Little CMS (https://www.littlecms.com) give it. The decoders are Dovo\'s own code.\n\n'
+        'libjpeg-turbo: Copyright (C) 2009-2026 D. R. Commander. The libjpeg software is copyright (C) 1991-2020, '
+        'Thomas G. Lane, Guido Vollbeding (the Independent JPEG Group). Redistribution and use in source and binary '
+        'forms, with or without modification, are permitted provided that the following conditions are met: '
+        'redistributions of source code must retain the above copyright notice, this list of conditions and the '
+        'following disclaimer; redistributions in binary form must reproduce the above copyright notice, this list of '
+        'conditions and the following disclaimer in the documentation and/or other materials provided with the '
+        'distribution; neither the name of the libjpeg-turbo Project nor the names of its contributors may be used to '
+        'endorse or promote products derived from this software without specific prior written permission.\n\n'
+        'libwebp: Copyright (c) 2010, Google Inc. All rights reserved. Redistribution and use in source and binary '
+        'forms, with or without modification, are permitted provided that the following conditions are met: '
+        'redistributions of source code must retain the above copyright notice, this list of conditions and the '
+        'following disclaimer; redistributions in binary form must reproduce the above copyright notice, this '
+        'list of conditions and the following disclaimer in the documentation and/or other materials provided '
+        'with the distribution; neither the name of Google nor the names of its contributors may be used to '
+        'endorse or promote products derived from this software without specific prior written permission.\n\n'
+        'THE SOFTWARE ABOVE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR '
+        'IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS '
+        'FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE '
+        'FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT '
+        'LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS '
+        'INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR '
+        'TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF '
+        'ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n\n'
+        'LibTIFF: Copyright © 1988-1997 Sam Leffler. Copyright © 1991-1997 Silicon Graphics, Inc. Permission to '
+        'use, copy, modify, distribute, and sell this software and its documentation for any purpose is hereby '
+        'granted without fee, provided that (i) the above copyright notices and this permission notice appear in '
+        'all copies of the software and related documentation, and (ii) the names of Sam Leffler and Silicon '
+        'Graphics may not be used in any advertising or publicity relating to the software without the specific, '
+        'prior written permission of Sam Leffler and Silicon Graphics. THE SOFTWARE IS PROVIDED "AS-IS" AND '
+        'WITHOUT WARRANTY OF ANY KIND, EXPRESS, IMPLIED OR OTHERWISE, INCLUDING WITHOUT LIMITATION, ANY WARRANTY OF '
+        'MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE. IN NO EVENT SHALL SAM LEFFLER OR SILICON GRAPHICS BE '
+        'LIABLE FOR ANY SPECIAL, INCIDENTAL, INDIRECT OR CONSEQUENTIAL DAMAGES OF ANY KIND, OR ANY DAMAGES '
+        'WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER OR NOT ADVISED OF THE POSSIBILITY OF '
+        'DAMAGE, AND ON ANY THEORY OF LIABILITY, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF '
+        'THIS SOFTWARE.\n\n'
+        'Little CMS: Copyright (c) 2023 Marti Maria Saguer.\n\n$_mitPermission',
   ),
   BundledLicenseNotice(
     name: 'FreeType',
