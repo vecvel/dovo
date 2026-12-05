@@ -11,6 +11,7 @@ import 'quick_tool_input.dart';
 import 'quick_tool_output.dart';
 import 'quick_tool_preview.dart';
 import 'quick_tool_run.dart';
+import 'quick_tool_save.dart';
 
 /// What a tool knows while its screen is open.
 @immutable
@@ -78,6 +79,9 @@ abstract class QuickToolSpec<S> {
   /// The shared output panel; null hides it (the tool decides how files are saved).
   QuickOutputPanel? get outputPanel => const QuickOutputPanel();
 
+  /// The output panel with [settings] (a mode that saves only PNG hides the format chips).
+  QuickOutputPanel? outputPanelFor(S settings) => outputPanel;
+
   /// The run button for [photos] photos ("Convert 3 photos").
   String actionLabel(int photos);
 
@@ -87,9 +91,28 @@ abstract class QuickToolSpec<S> {
   /// The tool's own options under the preview; null: none. Call [update] with new settings.
   Widget? options(BuildContext context, QuickToolContext tool, S settings, ValueChanged<S> update) => null;
 
+  /// A layer over the preview card (as large as the card) for a tool placed by dragging on it (a
+  /// photo moved and zoomed in a frame); null: none. The picture shows centred in the card, inside
+  /// [QuickPreviewView.inset].
+  Widget? previewOverlay(BuildContext context, QuickToolContext tool, S settings, ValueChanged<S> update) => null;
+
+  /// Where the screen saves until the person picks a place, when the device offers it (null: the
+  /// first place offered, Dovo).
+  QuickSaveTarget? get preferredTarget => null;
+
+  /// What the screen knows of an input that isn't a photo (a PDF: its first page's size, its pages
+  /// as frames), in place of the image engine opening it; null: the engine opens it.
+  Future<ImageFileInfo>? inspect(QuickToolInput input) => null;
+
   /// The preview of the photo on screen; null shows no preview.
   QuickPreviewRequest? preview(QuickToolContext context, S settings, QuickOutputSettings output);
 
   /// The files a run makes from [QuickToolContext.photos].
   List<QuickToolJob> jobs(QuickToolContext context, S settings, QuickOutputSettings output);
+
+  /// Called with a finished run's files before they are saved and removed ([context] is the
+  /// screen's), for a tool that also keeps a result elsewhere (a signature for signing PDFs); what
+  /// it says ("Added to Saved signatures.") is a line of the result sheet. It reports its own
+  /// failures in that line.
+  Future<QuickRunNote?> afterRun(BuildContext context, QuickToolContext tool, S settings, QuickToolRunResult result) async => null;
 }

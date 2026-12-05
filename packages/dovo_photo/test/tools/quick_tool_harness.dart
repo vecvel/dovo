@@ -22,6 +22,7 @@ import 'package:dovo_render/testing.dart';
 import 'package:dovo_test_support/dovo_test_support.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
 /// A tool's screen on fakes.
@@ -36,6 +37,9 @@ final class QuickToolHarness {
 
   /// The engine the screen uses: [fake], whose saves also write a file of [savedBytes] bytes.
   late final ImageEngine engine = _WritingEngine(this);
+
+  /// Every chain the preview drew on screen, oldest first.
+  final List<ImageChain> previewed = [];
 
   /// What a saved file weighs.
   int savedBytes = 1000;
@@ -107,13 +111,14 @@ final class QuickToolHarness {
 
   /// Pumps [tool]'s screen on [inputs] (DOVO_PHOTO_TOOLS on) on [surface], pushed over a blank
   /// page as the hub, the viewer and the selection bar push it ([openQuickTool]); [noEngine]
-  /// leaves the device without the image engine.
+  /// leaves the device without the image engine; [overrides] fill a tool's own providers.
   Future<void> pump(
     WidgetTester tester,
     QuickToolDefinition tool,
     List<QuickToolInput> inputs, {
     EditorSurface surface = SurfaceMatrix.phone,
     bool noEngine = false,
+    List<Override> overrides = const [],
   }) async {
     PhotoFlags.debugToolsOverride = true;
     addTearDown(PhotoFlags.debugReset);
@@ -124,6 +129,7 @@ final class QuickToolHarness {
       overrides: [
         imageEngineProvider.overrideWithValue(noEngine ? null : engine),
         quickToolsPortProvider.overrideWithValue(port),
+        ...overrides,
       ],
       child: surfaceApp(surface, _Launcher(open: (context) => openQuickTool(context, tool, inputs))),
     ));
@@ -249,15 +255,27 @@ final class _WritingEngine implements ImageEngine {
   @override
   Future<ImageSource> open(String path) => _f.open(path);
 
+  /// The frames of the animation encoded last (0: a still), so reading it back finds them.
+  int _encodedFrames = 0;
+
   @override
-  Future<ImageSource> openBytes(Uint8List bytes) => _f.openBytes(bytes);
+  Future<ImageSource> openBytes(Uint8List bytes) async {
+    final source = await _f.openBytes(bytes);
+    final frames = _encodedFrames;
+    _encodedFrames = 0;
+    if (frames < 2) return source;
+    final i = source.info;
+    return ImageSource(source.handle, ImageFileInfo(format: 'gif', width: i.width, height: i.height, bytes: i.bytes, frames: frames, animated: true));
+  }
 
   @override
   void close(ImageSource source) => _f.close(source);
 
   @override
-  Future<ImagePixels> preview(ImageChain chain, List<ImageSource> inputs, {int maxPixels = 1 << 20, ImageTask? task}) =>
-      _f.preview(chain, inputs, maxPixels: maxPixels, task: task);
+  Future<ImagePixels> preview(ImageChain chain, List<ImageSource> inputs, {int maxPixels = 1 << 20, ImageTask? task}) {
+    h.previewed.add(chain);
+    return _f.preview(chain, inputs, maxPixels: maxPixels, task: task);
+  }
 
   @override
   Future<List<ImageFrame>> frames(ImageSource source, {int first = 0, int count = 1, int maxPixels = 0, ImageTask? task}) =>
@@ -267,11 +285,24 @@ final class _WritingEngine implements ImageEngine {
   Future<void> save(ImageChain chain, List<ImageSource> inputs, String path, {ImageTask? task}) async {
     await h.holdSaves?.future;
     await _f.save(chain, inputs, path, task: task);
-    File(path).writeAsBytesSync(Uint8List(h.savedBytes));
+    // One file per frame, numbered as the engine numbers them.
+    final count = chain.output?.frames != ImageFrames.each ? 1 : chain.frames.isNotEmpty ? chain.frames.length : inputs.first.info.frames;
+    if (count < 2 || !path.contains('{n}')) {
+      File(path).writeAsBytesSync(Uint8List(h.savedBytes));
+      return;
+    }
+    final digits = '$count'.length;
+    for (var i = 1; i <= count; i++) {
+      File(path.replaceFirst('{n}', '$i'.padLeft(digits, '0'))).writeAsBytesSync(Uint8List(h.savedBytes));
+    }
   }
 
   @override
-  Future<Uint8List> encode(ImageChain chain, List<ImageSource> inputs, {ImageTask? task}) => _f.encode(chain, inputs, task: task);
+  Future<Uint8List> encode(ImageChain chain, List<ImageSource> inputs, {ImageTask? task}) async {
+    final bytes = await _f.encode(chain, inputs, task: task);
+    _encodedFrames = chain.output?.frames == ImageFrames.animation ? chain.frames.length : 0;
+    return bytes;
+  }
 
   @override
   void setCacheLimit(int bytes) => _f.setCacheLimit(bytes);
