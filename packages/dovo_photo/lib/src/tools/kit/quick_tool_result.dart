@@ -46,10 +46,12 @@ String quickResultTitle(QuickSaveOutcome outcome, {required int made}) {
   return 'Nothing was saved';
 }
 
-/// "12.4 MB → 4.1 MB · 67% smaller".
+/// "12.4 MB → 4.1 MB · 67% smaller"; only "4.1 MB" when nothing is known to compare with (a
+/// frame after the first of one animation, whose size counts with the first).
 String quickSizeChange(int before, int after) {
+  if (before <= 0) return formatDataSize(after);
   final sizes = '${formatDataSize(before)} → ${formatDataSize(after)}';
-  if (before <= 0 || after == before) return sizes;
+  if (after == before) return sizes;
   final percent = ((after - before).abs() * 100 / before).round();
   if (percent == 0) return sizes;
   return '$sizes · $percent% ${after < before ? 'smaller' : 'larger'}';

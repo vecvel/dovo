@@ -44,6 +44,7 @@ void main() {
       expect(plain(quickSizeChange(12400000, 4100000)), '12.4 MB → 4.1 MB · 67% smaller');
       expect(plain(quickSizeChange(1000, 1500)), '1 KB → 1.5 KB · 50% larger');
       expect(plain(quickSizeChange(1000, 1001)), '1 KB → 1 KB', reason: 'under half a percent says nothing');
+      expect(plain(quickSizeChange(0, 1500)), '1.5 KB', reason: 'nothing to compare with');
     });
 
     test('the chain: upright first, sRGB for formats without a profile, white behind a JPEG', () {

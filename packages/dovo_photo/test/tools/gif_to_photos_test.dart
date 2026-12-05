@@ -37,6 +37,8 @@ void main() {
       expect(names, [for (var i = 1; i <= 12; i++) 'spinner frame ${'$i'.padLeft(2, '0')}.png']);
       expect(h.librarySaves.every((s) => s.$1.folder?.value == 'fd_fun'), isTrue, reason: 'next to the animation');
       expect(find.text('Saved 12 photos'), findsOneWidget);
+      // The animation's size is compared once, on the first frame; the others show their own size.
+      expect(find.textContaining('0 bytes'), findsNothing);
     });
 
     testWidgets('every few frames, or a range, as JPEG', (tester) async {
