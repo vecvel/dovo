@@ -13,6 +13,10 @@ pub struct BoolDecoder<'a> {
     pos: usize,
     /// Stream bits still in the window when the data ran out.
     spare: i32,
+    /// Zero bits put in the window after the data, a byte at a time, before `ran_out`.
+    padded: i32,
+    /// A read started with fewer than 8 stream bits left (or there was no data at all).
+    ran_out: bool,
 }
 
 impl<'a> BoolDecoder<'a> {
@@ -26,6 +30,8 @@ impl<'a> BoolDecoder<'a> {
             data,
             pos: 0,
             spare: 0,
+            padded: 0,
+            ran_out: false,
         };
         r.refill();
         r
@@ -44,6 +50,12 @@ impl<'a> BoolDecoder<'a> {
         } else {
             Some(reader)
         }
+    }
+
+    /// Whether the reader was given no data.
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.data.is_empty()
     }
 
     /// An empty reader yielding only zero bits.
@@ -67,9 +79,16 @@ impl<'a> BoolDecoder<'a> {
                     self.value |= (self.data[self.pos] as u64) << ((56 - self.bits) as u32);
                     self.pos += 1;
                     self.bits += 8;
+                } else if self.bits - self.padded >= 8 {
+                    // Past the end, but the next read has the 8 stream bits it looks at: pad one
+                    // zero byte, so the read that first lacks them comes back here.
+                    self.bits += 8;
+                    self.padded += 8;
+                    return;
                 } else {
-                    // Past the end: only zero bits follow, so never refill again.
-                    self.spare = self.bits;
+                    // A read needs bits past the end: only zero bits follow, never refill again.
+                    self.ran_out = true;
+                    self.spare = self.bits - self.padded;
                     self.bits = 1 << 30;
                     return;
                 }
@@ -91,6 +110,13 @@ impl<'a> BoolDecoder<'a> {
     #[inline]
     pub fn overran(&self) -> bool {
         self.overrun_bits() > 64
+    }
+
+    /// Whether a read started with fewer than 8 bits of data left, the window a bool is decoded
+    /// from (or the data was empty): the reader went past the end of its partition.
+    #[inline]
+    pub fn ran_out(&self) -> bool {
+        self.ran_out
     }
 
     /// `read_bool(p)`: one bool whose probability of being 0 is `prob / 256`.

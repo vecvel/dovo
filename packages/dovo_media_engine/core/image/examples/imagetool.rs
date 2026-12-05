@@ -14,6 +14,8 @@
 //!                                                size and best-of-3 milliseconds
 //!     imagetool jpeg-encode <in.pam> <out.jpg> <quality> 444|422|420 base|base-std|prog std|perc
 //!                                                size and best-of-3 milliseconds
+//!     imagetool tiff-encode <in.pam> <out.tif> none|lzw|lzw-pred|deflate|deflate-pred
+//!                                                size and best-of-3 milliseconds
 //!     imagetool ssim <a.pam> <b.pam>            SSIM (11x11 Gaussian window) of Y', Cb and Cr
 //!                                                (BT.601), weighted 6:1:1
 use std::time::Instant;
@@ -21,16 +23,11 @@ use std::time::Instant;
 use dovo_base::compress::{deflate, inflate};
 use dovo_base::pixels::{Format, Layout, Limits, Picture, PictureRef};
 use dovo_image::formats::detect::{ImageFormat, detect};
-use dovo_image::formats::{Decoded, Error, Flow, gif, jpeg, png};
+use dovo_image::formats::{Decoded, Error, Flow, gif, jpeg, png, tiff};
 use dovo_image::metadata::Metadata;
 
 fn decode(data: &[u8]) -> Result<Decoded, Error> {
-    match detect(data) {
-        Some(ImageFormat::Png | ImageFormat::Apng) => png::read(data, &Limits::DEFAULT),
-        Some(ImageFormat::Gif) => gif::read(data, &Limits::DEFAULT),
-        Some(ImageFormat::Jpeg) => jpeg::read(data, &Limits::DEFAULT),
-        _ => Err(Error::Unsupported("format")),
-    }
+    dovo_image::formats::read(data, &Limits::DEFAULT)
 }
 
 fn write_pam(path: &str, p: &PictureRef<'_>) {
@@ -198,6 +195,21 @@ fn main() {
             let (file, ms) = best_of(runs, || png::write(&p.view(), &Metadata::default(), &options).expect("writable"));
             std::fs::write(arg(2), &file).expect("write output");
             println!("{} {ms:.3}", file.len());
+        }
+        "tiff-encode" => {
+            let p = read_pam(arg(1));
+            let (compression, predictor) = match arg(3) {
+                "none" => (tiff::Compression::None, false),
+                "lzw" => (tiff::Compression::Lzw, false),
+                "lzw-pred" => (tiff::Compression::Lzw, true),
+                "deflate" => (tiff::Compression::Deflate, false),
+                "deflate-pred" => (tiff::Compression::Deflate, true),
+                _ => usage(),
+            };
+            let options = tiff::Options { compression, predictor, ..tiff::Options::default() };
+            let (out, ms) = best_of(3, || tiff::write(&[p.view()], &Metadata::default(), &options).expect("encode"));
+            std::fs::write(arg(2), &out).expect("write output");
+            println!("{} {:.3}", out.len(), ms);
         }
         "jpeg-encode" => {
             let p = read_pam(arg(1));

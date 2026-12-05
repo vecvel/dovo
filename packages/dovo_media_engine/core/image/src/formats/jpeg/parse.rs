@@ -2,6 +2,8 @@
 //! segments that carry metadata. The walk stops at each scan so the decoder can read its data,
 //! then goes on from wherever the scan's data ended.
 
+use super::arith::Conditioning;
+use super::colour::Convert;
 use super::huffman::next_marker;
 use super::tables::{HuffmanSpec, ZIGZAG};
 use crate::formats::Error;
@@ -35,7 +37,8 @@ pub struct Component {
 /// The frame header (SOF).
 #[derive(Clone, Debug)]
 pub struct Frame {
-    /// The SOF marker: 0xC0 baseline, 0xC1 extended, 0xC2 progressive.
+    /// The SOF marker: 0xC0 baseline, 0xC1 extended, 0xC2 progressive; 0xC9 extended and 0xCA
+    /// progressive with arithmetic coding.
     pub marker: u8,
     pub precision: u8,
     pub width: usize,
@@ -50,7 +53,11 @@ pub struct Frame {
 
 impl Frame {
     pub fn progressive(&self) -> bool {
-        self.marker == 0xC2
+        matches!(self.marker, 0xC2 | 0xCA)
+    }
+
+    pub fn arithmetic(&self) -> bool {
+        matches!(self.marker, 0xC9 | 0xCA)
     }
 
     /// Bytes the coefficients of the whole picture take.
@@ -92,10 +99,15 @@ pub struct Parser<'a> {
     pub dc: [Option<HuffmanSpec>; 4],
     pub ac: [Option<HuffmanSpec>; 4],
     pub restart_interval: u16,
+    /// Arithmetic coding conditioning (DAC segments).
+    pub conditioning: Conditioning,
     pub frame: Option<Frame>,
     pub jfif: bool,
     /// The Adobe segment's colour transform.
     pub adobe: Option<u8>,
+    /// The colour conversion a container gives (a TIFF's photometric interpretation), used
+    /// instead of guessing from the markers.
+    pub given: Option<Convert>,
     pub exif: Option<&'a [u8]>,
     pub xmp: Option<&'a [u8]>,
     /// ICC profile pieces: sequence number, count, bytes.
@@ -119,9 +131,11 @@ impl<'a> Parser<'a> {
             dc: Default::default(),
             ac: Default::default(),
             restart_interval: 0,
+            conditioning: Conditioning::default(),
             frame: None,
             jfif: false,
             adobe: None,
+            given: None,
             exif: None,
             xmp: None,
             icc: Vec::new(),
@@ -144,11 +158,11 @@ impl<'a> Parser<'a> {
             }
             let seg = self.segment()?;
             match marker {
-                0xC0..=0xC2 => self.frame(marker, seg)?,
+                0xC0..=0xC2 | 0xC9 | 0xCA => self.frame(marker, seg)?,
                 0xC3 | 0xC5..=0xC7 | 0xCB | 0xCD..=0xCF => {
                     return Err(Error::Unsupported("lossless or hierarchical JPEG"));
                 }
-                0xC9 | 0xCA => return Err(Error::Unsupported("arithmetic-coded JPEG")),
+                0xCC => self.conditioning(seg)?,
                 0xC4 => self.huffman(seg)?,
                 0xDB => self.quantisation(seg)?,
                 0xDD => {
@@ -159,8 +173,8 @@ impl<'a> Parser<'a> {
                 }
                 0xDA => return Ok(Event::Scan(self.scan(seg)?)),
                 0xE0..=0xEF => self.application(marker, seg),
-                // Comments, arithmetic conditioning and line counts don't change the decoding.
-                0xFE | 0xCC | 0xDC => {}
+                // Comments and line counts don't change the decoding.
+                0xFE | 0xDC => {}
                 _ => return Err(Error::Invalid("unknown marker")),
             }
         }
@@ -238,6 +252,34 @@ impl<'a> Parser<'a> {
             c.bh = mcus_y * c.v;
         }
         self.frame = Some(Frame { marker, precision, width, height, comps, hmax, vmax, mcus_x, mcus_y });
+        Ok(())
+    }
+
+    /// A DAC segment: per table, the DC bounds (L in the low nibble, U in the high one, L <= U)
+    /// or the AC split (1..=63).
+    fn conditioning(&mut self, d: &[u8]) -> Result<(), Error> {
+        if !d.len().is_multiple_of(2) {
+            return Err(Error::Invalid("conditioning length"));
+        }
+        for e in d.as_chunks::<2>().0 {
+            let (class, slot, v) = (e[0] >> 4, (e[0] & 15) as usize, e[1]);
+            if class > 1 || slot > 3 {
+                return Err(Error::Invalid("conditioning table"));
+            }
+            let c = &mut self.conditioning;
+            if class == 0 {
+                let (l, u) = (v & 15, v >> 4);
+                if l > u {
+                    return Err(Error::Invalid("conditioning bounds"));
+                }
+                (c.dc_l[slot], c.dc_u[slot]) = (l, u);
+            } else {
+                if !(1..=63).contains(&v) {
+                    return Err(Error::Invalid("conditioning split"));
+                }
+                c.ac_k[slot] = v;
+            }
+        }
         Ok(())
     }
 

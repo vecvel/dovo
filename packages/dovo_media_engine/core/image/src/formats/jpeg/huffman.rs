@@ -148,7 +148,7 @@ impl<'a> Bits<'a> {
     }
 
     /// The next data byte, or a padding zero (false) at a marker.
-    fn next_byte(&mut self) -> (u8, bool) {
+    pub fn next_byte(&mut self) -> (u8, bool) {
         if self.at_marker || self.pos >= self.data.len() {
             self.at_marker = true;
             return (0, false);

@@ -10,7 +10,7 @@ mod read;
 mod write;
 
 pub use read::{AnimationInfo, Blend, ColourInfo, Dispose, Frame, FrameControl, Info, info, read, read_bands, read_frames};
-pub use write::{Effort, Options, write};
+pub use write::{AnimationWriter, Effort, Encoder, Options, write};
 
 /// The 8 bytes every PNG file starts with.
 pub const SIGNATURE: &[u8; 8] = b"\x89PNG\r\n\x1a\n";

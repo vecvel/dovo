@@ -980,7 +980,7 @@ impl Vp9Decoder {
             &mut self.counts,
             &mut self.parsers,
             &self.loop_filter,
-            &self.progress,
+            &mut self.progress,
             data,
             h,
             threads,
@@ -1009,7 +1009,7 @@ impl Vp9Decoder {
         counts: &mut [u32; count::SIZE],
         parsers: &mut Vec<Vp9TileParserState>,
         loop_filter: &Vp9LoopFilter,
-        progress: &VpxProgress,
+        progress: &mut VpxProgress,
         data: &[u8],
         h: &Header,
         threads: usize,
@@ -1142,6 +1142,7 @@ impl Vp9Decoder {
         let built = sb_rows * tile_cols;
         let filtered = built + sb_rows;
         progress.reset(filtered + sb_rows);
+        let progress = &*progress;
         let do_filter = h.filter_level > 0;
 
         let filter_row = |r: usize| {
