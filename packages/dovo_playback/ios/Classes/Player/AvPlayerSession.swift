@@ -25,7 +25,8 @@ protocol AvStateSink: AnyObject {
   func restorePip(playerId: Int64, onFailure: @escaping () -> Void)
 }
 
-/// Host view for the session's persistent AVPlayerLayer or NativePlayer's display layer.
+/// Host view for the session's persistent AVPlayerLayer or NativePlayer's display layer, and the
+/// subtitles of either (AVPlayer's captions drawn by AvCaptionRenderer, the native engine's images).
 final class AvPlayerLayerView: UIView, NativeVideoSurface {
   /// The session's persistent AVPlayerLayer while attached to this host view.
   private var avLayer: AVPlayerLayer?
@@ -53,6 +54,8 @@ final class AvPlayerLayerView: UIView, NativeVideoSurface {
       layer.frame = bounds
       self.layer.insertSublayer(layer, at: 0)
     }
+    // AVPlayer's captions, above its picture.
+    if subtitleLayer.superlayer !== self.layer { self.layer.addSublayer(subtitleLayer) }
     CATransaction.commit()
     setNeedsLayout()
   }
@@ -61,6 +64,26 @@ final class AvPlayerLayerView: UIView, NativeVideoSurface {
     guard avLayer === layer else { return }
     layer.removeFromSuperlayer()
     avLayer = nil
+    setCaptions([])
+  }
+
+  // MARK: AVPlayer's captions
+
+  /// The caption cues showing now (AVPlayerItemLegibleOutput's strings), kept to draw them again
+  /// at a new size.
+  private var captions: [NSAttributedString] = []
+  private var captionPixels: CGSize = .zero
+
+  /// Shows [cues] over AVPlayer's picture (none: clears them).
+  func setCaptions(_ cues: [NSAttributedString]) {
+    guard !(cues.isEmpty && captions.isEmpty) else { return }
+    captions = cues
+    drawCaptions()
+  }
+
+  private func drawCaptions() {
+    captionPixels = nativeSubtitlePixelSize
+    setNativeSubtitle(AvCaptionRenderer.image(captions, pixels: captionPixels), force: true)
   }
 
   // MARK: Native engine (docs/v1.2/player/NATIVE_ENGINE.md)
@@ -83,7 +106,7 @@ final class AvPlayerLayerView: UIView, NativeVideoSurface {
     didSet { if nativeGravity != oldValue { setNeedsLayout() } }
   }
 
-  /// Where the picture is drawn in the view (the subtitles' canvas).
+  /// Where the native engine draws the picture in the view.
   var nativeVideoRect: CGRect {
     guard nativePictureSize.width > 0, nativePictureSize.height > 0 else { return bounds }
     switch nativeGravity {
@@ -96,9 +119,16 @@ final class AvPlayerLayerView: UIView, NativeVideoSurface {
     }
   }
 
+  /// Where the picture is drawn in the view (the subtitles' canvas): the native engine's, else
+  /// AVPlayer's once it knows the picture's size.
+  private var pictureRect: CGRect {
+    if nativeLayer == nil, let rect = avLayer?.videoRect, !rect.isEmpty { return rect }
+    return nativeVideoRect
+  }
+
   /// The subtitle canvas in pixels.
   var nativeSubtitlePixelSize: CGSize {
-    let rect = nativeVideoRect
+    let rect = pictureRect
     let scale = window?.screen.scale ?? UIScreen.main.scale
     return CGSize(width: (rect.width * scale).rounded(), height: (rect.height * scale).rounded())
   }
@@ -121,7 +151,7 @@ final class AvPlayerLayerView: UIView, NativeVideoSurface {
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     secondarySubtitleLayer.contents = image
-    secondarySubtitleLayer.frame = nativeVideoRect
+    secondarySubtitleLayer.frame = pictureRect
     CATransaction.commit()
   }
 
@@ -150,7 +180,7 @@ final class AvPlayerLayerView: UIView, NativeVideoSurface {
   /// the controls (portrait) keeps its subtitles in place. Only the canvas moves; the subtitles keep
   /// their size and style. The secondary subtitle, at the top, stays.
   private var subtitleFrame: CGRect {
-    let rect = nativeVideoRect
+    let rect = pictureRect
     guard controlsInset > 0, let window else { return rect }
     // Measured in the window, so a picture boxed to a ratio, zoomed or turned on screen lifts by
     // what the controls really cover, and moves up on screen.
@@ -203,6 +233,7 @@ final class AvPlayerLayerView: UIView, NativeVideoSurface {
     layer.removeFromSuperlayer()
     nativeLayer = nil
     subtitleLayer.contents = nil
+    shownSubtitle = nil
     subtitleLayer.removeFromSuperlayer()
     secondarySubtitleLayer.contents = nil
     secondarySubtitleLayer.removeFromSuperlayer()
@@ -216,8 +247,10 @@ final class AvPlayerLayerView: UIView, NativeVideoSurface {
     avLayer?.frame = bounds
     nativeLayer?.frame = bounds
     subtitleLayer.frame = subtitleFrame
-    secondarySubtitleLayer.frame = nativeVideoRect
+    secondarySubtitleLayer.frame = pictureRect
     CATransaction.commit()
+    // Captions are drawn for the picture's size: again when it changes (rotation, gravity).
+    if !captions.isEmpty, nativeSubtitlePixelSize != captionPixels { drawCaptions() }
   }
 }
 
@@ -260,6 +293,9 @@ final class AvPlayerSession: NSObject {
   private weak var surface: AvPlayerLayerView?
   /// What the controls cover of the window's bottom, kept for a surface attached later.
   private var controlsInset: CGFloat = 0
+  /// AVPlayer's captions taken over from iOS (see updateCaptionOutput), and the cues showing now.
+  private var captionOutput: AVPlayerItemLegibleOutput?
+  private var captions: [NSAttributedString] = []
   private var pipController: AVPictureInPictureController?
   private var pipObservation: NSKeyValueObservation?
   private var pipActive = false
@@ -382,6 +418,7 @@ final class AvPlayerSession: NSObject {
     self.item = item
     pendingOpen = false
     observeItem(item)
+    updateCaptionOutput()
     player.replaceCurrentItem(with: item)
     pushNow()
   }
@@ -488,6 +525,7 @@ final class AvPlayerSession: NSObject {
     for t in itemTokens { NotificationCenter.default.removeObserver(t) }
     itemTokens = []
     removeTimeObserver()
+    dropCaptionOutput()
     if item != nil { player.replaceCurrentItem(with: nil) }
     item = nil
     readyHandled = false
@@ -526,6 +564,7 @@ final class AvPlayerSession: NSObject {
       player.observe(\.isExternalPlaybackActive, options: [.new]) { [weak self] _, _ in
         nativeOnMain {
           self?.rebuildTracks()
+          self?.updateCaptionOutput()
           self?.scheduleState()
         }
       },
@@ -549,7 +588,11 @@ final class AvPlayerSession: NSObject {
         }
       },
       item.observe(\.presentationSize, options: [.new]) { [weak self] _, _ in
-        nativeOnMain { self?.scheduleState() }
+        nativeOnMain {
+          // The picture's rect (the captions' canvas) is known now.
+          self?.surface?.setNeedsLayout()
+          self?.scheduleState()
+        }
       },
       item.observe(\.loadedTimeRanges, options: [.new]) { [weak self] _, _ in
         // While playing the 250 ms tick carries the buffer; paused, report it as it grows.
@@ -994,6 +1037,8 @@ final class AvPlayerSession: NSObject {
       } else {
         return
       }
+      // The old track's cue goes at once; the new one's arrive from the output (none when Off).
+      if kind == "subtitle" { showCaptions([]) }
     } else if kind == "audio", let trackId, let index = Int(trackId) {
       let audioTracks = item.tracks.filter { $0.assetTrack?.mediaType == .audio }
       guard audioTracks.indices.contains(index) else { return }
@@ -1093,6 +1138,7 @@ final class AvPlayerSession: NSObject {
     gravity = Self.gravity(gravityName)
     surface = view
     view.setControlsInset(controlsInset, animation: 0)
+    view.setCaptions(captions)
     view.onWindowChange = { [weak self, weak view] in
       guard let self, let view else { return }
       self.surfaceWindowChanged(view)
@@ -1198,6 +1244,42 @@ final class AvPlayerSession: NSObject {
     CATransaction.setDisableActions(true)
     playerLayer.videoGravity = gravity
     CATransaction.commit()
+    // AVPlayer's picture rect, and so its captions' canvas, follows the gravity.
+    surface?.setNeedsLayout()
+  }
+
+  // MARK: - Captions
+
+  /// While the picture shows in the app, Dovo draws AVPlayer's captions (AvCaptionRenderer, in the
+  /// surface's subtitle layer, so they move above the controls) from a legible output that keeps
+  /// iOS from drawing them. The output follows the item's media selection, so the track chosen,
+  /// Off and the forced subtitles iOS picks are what it delivers, styled as iOS would draw them
+  /// (the user's caption style included). In Picture in Picture and on AirPlay or a cable the PiP
+  /// window and the external screen show the player's own rendering, so iOS draws them there.
+  private func updateCaptionOutput() {
+    let ours = native == nil && cast == nil && !(pipActive || pipStarting) && !player.isExternalPlaybackActive
+    guard ours else { return dropCaptionOutput() }
+    guard captionOutput == nil, let item else { return }
+    let output = AVPlayerItemLegibleOutput()
+    output.suppressesPlayerRendering = true
+    output.setDelegate(self, queue: .main)
+    item.add(output)
+    captionOutput = output
+  }
+
+  /// Hands the captions back to iOS (or drops them with the item).
+  private func dropCaptionOutput() {
+    if let output = captionOutput {
+      output.setDelegate(nil, queue: nil)
+      item?.remove(output)
+      captionOutput = nil
+    }
+    showCaptions([])
+  }
+
+  private func showCaptions(_ cues: [NSAttributedString]) {
+    captions = cues
+    surface?.setCaptions(cues)
   }
 
   /// The player's controls cover the bottom [inset] points of the window (0: hidden); the native
@@ -1531,6 +1613,7 @@ final class AvPlayerSession: NSObject {
 extension AvPlayerSession: AVPictureInPictureControllerDelegate {
   func pictureInPictureControllerWillStartPictureInPicture(_ controller: AVPictureInPictureController) {
     pipStarting = true
+    updateCaptionOutput()
     pushNow()
   }
 
@@ -1544,6 +1627,7 @@ extension AvPlayerSession: AVPictureInPictureControllerDelegate {
                                   failedToStartPictureInPictureWithError error: Error) {
     pipStarting = false
     pipActive = false
+    updateCaptionOutput()
     pushNow()
     // Another app may have held PiP: claim the session and try again, twice at most.
     guard pipStartRetries < 2 else { pipStartRetries = 0; return }
@@ -1559,6 +1643,7 @@ extension AvPlayerSession: AVPictureInPictureControllerDelegate {
   func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
     pipStarting = false
     pipActive = false
+    updateCaptionOutput()
     let wasRestoring = restoringFromPip
     restoringFromPip = false
     if surface == nil {
@@ -1592,6 +1677,19 @@ extension AvPlayerSession: AVPictureInPictureControllerDelegate {
     pipRestoreCompletion = completionHandler
     sink?.restorePip(playerId: playerId) { [weak self] in
       self?.finishPipRestore(false)
+    }
+  }
+}
+
+// MARK: - AVPlayerItemLegibleOutputPushDelegate
+
+extension AvPlayerSession: AVPlayerItemLegibleOutputPushDelegate {
+  /// The cues showing from [itemTime] on (none: the last one ended).
+  func legibleOutput(_ output: AVPlayerItemLegibleOutput, didOutputAttributedStrings strings: [NSAttributedString],
+                     nativeSampleBuffers nativeSamples: [Any], forItemTime itemTime: CMTime) {
+    nativeOnMain { [weak self, weak output] in
+      guard let self, let output, output === self.captionOutput else { return }
+      self.showCaptions(strings)
     }
   }
 }

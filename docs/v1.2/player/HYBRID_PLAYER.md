@@ -61,6 +61,13 @@ dependencies: AVFoundation, AVKit and MediaPlayer only.
     engine's subtitles move up by as much as the controls cover of the picture, over the
     controls' fade, and drop back when they hide (the picture in portrait ends above them, so
     nothing moves there);
+  - captions: an `AVPlayerItemLegibleOutput` with `suppressesPlayerRendering` takes them over from
+    iOS while the picture shows in the app, and `AvCaptionRenderer` draws its attributed strings
+    (styled as AVPlayerLayer would, the user's caption style included) into the surface's
+    subtitle layer, so they lift with the controls like the native engine's. The output follows
+    the item's media selection (the chosen track, Off, forced subtitles). In Picture in Picture
+    and on AirPlay or a cable the output is removed and iOS draws them, since the PiP window and
+    the external screen show the player's own rendering;
   - `allowsExternalPlayback` set to true by default.
 - **`canPlay`:** `AVURLAsset` loads `isPlayable`, `hasProtectedContent` and its tracks with
   `loadValuesAsynchronously`. It is playable only if playable, not protected, and with at least
@@ -342,7 +349,7 @@ Engine and controller lane (PKL-A, 2026-11-23):
 - **Captions iOS turns on by itself stay on AVPlayer.** `HybridPlaybackEngine` hands a styled
   file to libmpv only for a subtitle the user turned on in Dovo (`setSubtitleTrack` with a track
   id; cleared by Off and by every `open`). A subtitle AVFoundation selects itself (forced-only
-  subtitles, the system's captions/SDH setting, the file's default) is drawn by iOS in its own
+  subtitles, the system's captions/SDH setting, the file's default) keeps iOS's caption
   style, and the video keeps Picture in Picture and AirPlay. A restored style never routes a
   file to libmpv at open. A saved non-flat equalizer still plays every file on libmpv, as it did
   within a session before.
