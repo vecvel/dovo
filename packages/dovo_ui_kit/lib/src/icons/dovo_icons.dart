@@ -889,6 +889,50 @@ abstract final class DovoIcons {
   /// Recognise and select text in a photo (Live Text): four rounded corner brackets framing
   /// three horizontal text lines.
   static const DovoIconData liveText = DovoIconData(IconData(0xE465, fontFamily: _f));
+
+  // Photo tools.
+
+  /// Convert to another format: two arrows passing each other, one each way.
+  static const DovoIconData convert = DovoIconData(IconData(0xE500, fontFamily: _f));
+
+  /// Resize (new pixel size): a small picture in a corner and an arrow out to the far corner of a bigger one.
+  static const DovoIconData resize = DovoIconData(IconData(0xE501, fontFamily: _f));
+
+  /// A border or frame around a picture: a rounded square holding a filled one.
+  static const DovoIconData border = DovoIconData(IconData(0xE502, fontFamily: _f));
+
+  /// A picture in a device or window frame: a window with its title bar and dots, a hill inside.
+  static const DovoIconData deviceFrame = DovoIconData(IconData(0xE503, fontFamily: _f));
+
+  /// Combine photos into one: a collage of a tall tile beside two stacked ones.
+  static const DovoIconData collage = DovoIconData(IconData(0xE504, fontFamily: _f));
+
+  /// A contact sheet: a page of small filled thumbnails, three by three.
+  static const DovoIconData contactSheet = DovoIconData(IconData(0xE505, fontFamily: _f));
+
+  /// Split a photo into tiles: a photo cut into four by a cross-shaped gap.
+  static const DovoIconData splitTiles = DovoIconData(IconData(0xE506, fontFamily: _f));
+
+  /// Remove the background: a filled person inside four selection corners.
+  static const DovoIconData removeBackground = DovoIconData(IconData(0xE507, fontFamily: _f));
+
+  /// The colours in a photo: a photo above three filled colour swatches.
+  static const DovoIconData photoColours = DovoIconData(IconData(0xE508, fontFamily: _f));
+
+  /// An animated GIF: stacked frames, the front one holding a loop.
+  static const DovoIconData gif = DovoIconData(IconData(0xE509, fontFamily: _f));
+
+  /// Frames taken out of an animation: three separate frames in a row under a loop arrow.
+  static const DovoIconData gifFrames = DovoIconData(IconData(0xE50A, fontFamily: _f));
+
+  /// A wallpaper: a phone whose screen is filled by a hill, the clock line at its top.
+  static const DovoIconData wallpaper = DovoIconData(IconData(0xE50B, fontFamily: _f));
+
+  /// The pages of a PDF as photos: a page with a folded corner holding a hill and the sun.
+  static const DovoIconData pdfToPhotos = DovoIconData(IconData(0xE50C, fontFamily: _f));
+
+  /// The photo tools as a set: a photo with a sparkle at its corner.
+  static const DovoIconData photoTools = DovoIconData(IconData(0xE50D, fontFamily: _f));
   static const List<DovoIconData> values = [
     video,
     videos,
@@ -1170,6 +1214,20 @@ abstract final class DovoIcons {
     flag,
     ripple,
     liveText,
+    convert,
+    resize,
+    border,
+    deviceFrame,
+    collage,
+    contactSheet,
+    splitTiles,
+    removeBackground,
+    photoColours,
+    gif,
+    gifFrames,
+    wallpaper,
+    pdfToPhotos,
+    photoTools,
   ];
 
   /// The drawing of each icon, by code point.
@@ -2392,6 +2450,75 @@ abstract final class DovoIcons {
     0xE465: DovoIconDrawing('liveText', [
       DovoIconPath.stroke('M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M4 15.5V18a2 2 0 0 0 2 2h2.5M15.5 20H18a2 2 0 0 0 2-2v-2.5'),
       DovoIconPath.stroke('M7.5 8.8h9M7.5 12h9M7.5 15.2h5.5'),
+    ]),
+    0xE500: DovoIconDrawing('convert', [
+      DovoIconPath.stroke('M4 8h12.5M13.5 5l3 3-3 3'),
+      DovoIconPath.stroke('M20 16H7.5M10.5 13l-3 3 3 3'),
+    ]),
+    0xE501: DovoIconDrawing('resize', [
+      DovoIconPath.stroke('M5.5 13.5h4a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-4a2 2 0 0 1 -2 -2v-4a2 2 0 0 1 2 -2z'),
+      DovoIconPath.stroke('M3.5 9.5v-3a3 3 0 0 1 3 -3h3M14.5 20.5h3a3 3 0 0 0 3 -3v-3'),
+      DovoIconPath.stroke('M14 10l6 -6M15 3.5h5.5V9'),
+    ]),
+    0xE502: DovoIconDrawing('border', [
+      DovoIconPath.stroke('M6.5 3.5h11a3 3 0 0 1 3 3v11a3 3 0 0 1 -3 3h-11a3 3 0 0 1 -3 -3v-11a3 3 0 0 1 3 -3z'),
+      DovoIconPath.fill('M9 8h6a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-6a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1z'),
+    ]),
+    0xE503: DovoIconDrawing('deviceFrame', [
+      DovoIconPath.stroke('M5.5 4h13a3 3 0 0 1 3 3v10a3 3 0 0 1 -3 3h-13a3 3 0 0 1 -3 -3v-10a3 3 0 0 1 3 -3z'),
+      DovoIconPath.stroke('M2.5 8.5h19'),
+      DovoIconPath.fill('M5.2 6.25a.85 .85 0 1 0 1.7 0a.85 .85 0 1 0 -1.7 0zM7.9 6.25a.85 .85 0 1 0 1.7 0a.85 .85 0 1 0 -1.7 0z'),
+      DovoIconPath.stroke('M6.5 17l3.3 -3.3a1.3 1.3 0 0 1 1.8 0l3.4 3.4M14.2 15.3l.8 -.8a1.3 1.3 0 0 1 1.8 0l1.6 1.6'),
+    ]),
+    0xE504: DovoIconDrawing('collage', [
+      DovoIconPath.stroke('M5.5 3.5h3a2 2 0 0 1 2 2v13a2 2 0 0 1 -2 2h-3a2 2 0 0 1 -2 -2v-13a2 2 0 0 1 2 -2z'),
+      DovoIconPath.stroke('M15.5 3.5h3a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-3a2 2 0 0 1 -2 -2v-3a2 2 0 0 1 2 -2zM15.5 13.5h3a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h-3a2 2 0 0 1 -2 -2v-3a2 2 0 0 1 2 -2z'),
+    ]),
+    0xE505: DovoIconDrawing('contactSheet', [
+      DovoIconPath.stroke('M6 3h12a2.5 2.5 0 0 1 2.5 2.5v13a2.5 2.5 0 0 1 -2.5 2.5h-12a2.5 2.5 0 0 1 -2.5 -2.5v-13a2.5 2.5 0 0 1 2.5 -2.5z'),
+      DovoIconPath.fill('M7.3 6.5h1.9a.6 .6 0 0 1 .6 .6v1.9a.6 .6 0 0 1 -.6 .6h-1.9a.6 .6 0 0 1 -.6 -.6v-1.9a.6 .6 0 0 1 .6 -.6zM11.05 6.5h1.9a.6 .6 0 0 1 .6 .6v1.9a.6 .6 0 0 1 -.6 .6h-1.9a.6 .6 0 0 1 -.6 -.6v-1.9a.6 .6 0 0 1 .6 -.6zM14.8 6.5h1.9a.6 .6 0 0 1 .6 .6v1.9a.6 .6 0 0 1 -.6 .6h-1.9a.6 .6 0 0 1 -.6 -.6v-1.9a.6 .6 0 0 1 .6 -.6zM7.3 10.55h1.9a.6 .6 0 0 1 .6 .6v1.9a.6 .6 0 0 1 -.6 .6h-1.9a.6 .6 0 0 1 -.6 -.6v-1.9a.6 .6 0 0 1 .6 -.6zM11.05 10.55h1.9a.6 .6 0 0 1 .6 .6v1.9a.6 .6 0 0 1 -.6 .6h-1.9a.6 .6 0 0 1 -.6 -.6v-1.9a.6 .6 0 0 1 .6 -.6zM14.8 10.55h1.9a.6 .6 0 0 1 .6 .6v1.9a.6 .6 0 0 1 -.6 .6h-1.9a.6 .6 0 0 1 -.6 -.6v-1.9a.6 .6 0 0 1 .6 -.6zM7.3 14.6h1.9a.6 .6 0 0 1 .6 .6v1.9a.6 .6 0 0 1 -.6 .6h-1.9a.6 .6 0 0 1 -.6 -.6v-1.9a.6 .6 0 0 1 .6 -.6zM11.05 14.6h1.9a.6 .6 0 0 1 .6 .6v1.9a.6 .6 0 0 1 -.6 .6h-1.9a.6 .6 0 0 1 -.6 -.6v-1.9a.6 .6 0 0 1 .6 -.6zM14.8 14.6h1.9a.6 .6 0 0 1 .6 .6v1.9a.6 .6 0 0 1 -.6 .6h-1.9a.6 .6 0 0 1 -.6 -.6v-1.9a.6 .6 0 0 1 .6 -.6z'),
+    ]),
+    0xE506: DovoIconDrawing('splitTiles', [
+      DovoIconPath.stroke('M5.5 3.5h3.2a2 2 0 0 1 2 2v3.2a2 2 0 0 1 -2 2h-3.2a2 2 0 0 1 -2 -2v-3.2a2 2 0 0 1 2 -2zM15.3 3.5h3.2a2 2 0 0 1 2 2v3.2a2 2 0 0 1 -2 2h-3.2a2 2 0 0 1 -2 -2v-3.2a2 2 0 0 1 2 -2zM5.5 13.3h3.2a2 2 0 0 1 2 2v3.2a2 2 0 0 1 -2 2h-3.2a2 2 0 0 1 -2 -2v-3.2a2 2 0 0 1 2 -2zM15.3 13.3h3.2a2 2 0 0 1 2 2v3.2a2 2 0 0 1 -2 2h-3.2a2 2 0 0 1 -2 -2v-3.2a2 2 0 0 1 2 -2z'),
+      DovoIconPath.fill('M15.6 7.1a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0 -2.6 0z'),
+      DovoIconPath.stroke('M4.2 19.3l2.3-2.3a1 1 0 0 1 1.4 0l2.5 2.5M14 19.3l2.3-2.3a1 1 0 0 1 1.4 0l2.5 2.5'),
+    ]),
+    0xE507: DovoIconDrawing('removeBackground', [
+      DovoIconPath.stroke('M3.5 8V6a2.5 2.5 0 0 1 2.5 -2.5h2M16 3.5h2a2.5 2.5 0 0 1 2.5 2.5v2M3.5 16v2a2.5 2.5 0 0 0 2.5 2.5h2M16 20.5h2a2.5 2.5 0 0 0 2.5 -2.5v-2'),
+      DovoIconPath.fill('M9.4 9.3a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0z'),
+      DovoIconPath.fill('M7.2 18a4.8 4.8 0 0 1 9.6 0z'),
+    ]),
+    0xE508: DovoIconDrawing('photoColours', [
+      DovoIconPath.stroke('M6 3.5h12a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1 -2.5 2.5h-12a2.5 2.5 0 0 1 -2.5 -2.5v-5a2.5 2.5 0 0 1 2.5 -2.5z'),
+      DovoIconPath.stroke('M3.8 11.3l3.3 -3.3a1.4 1.4 0 0 1 2 0l4.4 4.4M12.9 11.1l1.1 -1.1a1.4 1.4 0 0 1 2 0l2.3 2.3'),
+      DovoIconPath.fill('M4.8 16h2.9a1.3 1.3 0 0 1 1.3 1.3v2.4a1.3 1.3 0 0 1 -1.3 1.3h-2.9a1.3 1.3 0 0 1 -1.3 -1.3v-2.4a1.3 1.3 0 0 1 1.3 -1.3zM10.55 16h2.9a1.3 1.3 0 0 1 1.3 1.3v2.4a1.3 1.3 0 0 1 -1.3 1.3h-2.9a1.3 1.3 0 0 1 -1.3 -1.3v-2.4a1.3 1.3 0 0 1 1.3 -1.3zM16.3 16h2.9a1.3 1.3 0 0 1 1.3 1.3v2.4a1.3 1.3 0 0 1 -1.3 1.3h-2.9a1.3 1.3 0 0 1 -1.3 -1.3v-2.4a1.3 1.3 0 0 1 1.3 -1.3z'),
+    ]),
+    0xE509: DovoIconDrawing('gif', [
+      DovoIconPath.stroke('M7.5 3.5h11a2.5 2.5 0 0 1 2.5 2.5v9'),
+      DovoIconPath.stroke('M5.5 7h10a2.5 2.5 0 0 1 2.5 2.5v8.5a2.5 2.5 0 0 1 -2.5 2.5h-10a2.5 2.5 0 0 1 -2.5 -2.5v-8.5a2.5 2.5 0 0 1 2.5 -2.5z'),
+      DovoIconPath.stroke('M11.95 11.29A2.9 2.9 0 1 1 9.05 11.29'),
+      DovoIconPath.stroke('M8.54 12.7L9.05 11.29 7.57 11.03'),
+    ]),
+    0xE50A: DovoIconDrawing('gifFrames', [
+      DovoIconPath.stroke('M5 6.5a7.5 4 0 0 1 14 0'),
+      DovoIconPath.fill('M20.6 4.6l-1.1 3.6-3-2.1z'),
+      DovoIconPath.stroke('M4 11.5h1.8a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1 -1.5 1.5h-1.8a1.5 1.5 0 0 1 -1.5 -1.5v-5a1.5 1.5 0 0 1 1.5 -1.5zM11.1 11.5h1.8a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1 -1.5 1.5h-1.8a1.5 1.5 0 0 1 -1.5 -1.5v-5a1.5 1.5 0 0 1 1.5 -1.5zM18.2 11.5h1.8a1.5 1.5 0 0 1 1.5 1.5v5a1.5 1.5 0 0 1 -1.5 1.5h-1.8a1.5 1.5 0 0 1 -1.5 -1.5v-5a1.5 1.5 0 0 1 1.5 -1.5z'),
+    ]),
+    0xE50B: DovoIconDrawing('wallpaper', [
+      DovoIconPath.stroke('M8.5 2.5h7a2.5 2.5 0 0 1 2.5 2.5v14a2.5 2.5 0 0 1 -2.5 2.5h-7a2.5 2.5 0 0 1 -2.5 -2.5v-14a2.5 2.5 0 0 1 2.5 -2.5z'),
+      DovoIconPath.stroke('M10.5 6.5h3'),
+      DovoIconPath.fill('M6.9 15.6l2.3 -2.3a1.2 1.2 0 0 1 1.7 0l2.3 2.3 1.3 -1.3a1.2 1.2 0 0 1 1.7 0l.9 .9v3.8a1.6 1.6 0 0 1 -1.6 1.6h-7a1.6 1.6 0 0 1 -1.6 -1.6z'),
+    ]),
+    0xE50C: DovoIconDrawing('pdfToPhotos', [
+      DovoIconPath.stroke('M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8M14 3l5 5'),
+      DovoIconPath.fill('M14 3v4a1 1 0 0 0 1 1h4z'),
+      DovoIconPath.stroke('M5.5 17.8l3.1 -3.1a1.3 1.3 0 0 1 1.8 0l4 4M13.1 16.4l.6 -.6a1.3 1.3 0 0 1 1.8 0l3 3'),
+      DovoIconPath.fill('M8.6 10.6a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0 -2.8 0z'),
+    ]),
+    0xE50D: DovoIconDrawing('photoTools', [
+      DovoIconPath.stroke('M20 13.5V17a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h6'),
+      DovoIconPath.stroke('M4 16.5l3.8-3.8a1.5 1.5 0 0 1 2.1 0l6.2 6.2M14 15.8l.9-.9a1.5 1.5 0 0 1 2.1 0l3 3'),
+      DovoIconPath.fill('M18.5 1.8Q18.5 5.5 22.2 5.5Q18.5 5.5 18.5 9.2Q18.5 5.5 14.8 5.5Q18.5 5.5 18.5 1.8z'),
     ]),
   };
 }

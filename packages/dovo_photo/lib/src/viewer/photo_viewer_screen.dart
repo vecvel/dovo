@@ -9,8 +9,9 @@
 // * a single tap hides and shows the chrome; swiping down shrinks the photo and lets go of the
 //   viewer past a short distance (or a flick), springing back otherwise; Escape or Close leaves;
 // * the top bar names the photo, its position ("3 of 20"), shows the Live Photo indicator, starts
-//   the slideshow (3 s per photo, crossfading) and opens the ⋯ menu: Copy to…, Save to Photos and
-//   Save rotated copy for Dovo photos, and Share on Wi-Fi (this photo or all open here, S11);
+//   the slideshow (3 s per photo, crossfading) and opens the ⋯ menu: Copy to…, Save to Photos,
+//   Photo tools (quick_tool_open.dart) and Save rotated copy for Dovo photos, and Share on Wi-Fi
+//   (this photo or all open here, S11);
 // * the bottom toolbar holds Share, Favourite, File info, Rotate and Delete
 //   (photo_viewer_actions.dart decides which are shown: hidden, not disabled). Rotate turns the
 //   photo on screen only; "Save rotated copy" writes a new file next to it (photo_rotation.dart);
@@ -32,6 +33,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../tools/kit/quick_tool_catalog.dart';
+import '../tools/kit/quick_tool_input.dart';
+import '../tools/kit/quick_tool_open.dart';
 import '../tools/photo_rotation.dart';
 import 'photo_info_sheet.dart';
 import 'photo_library_port.dart';
@@ -439,6 +443,8 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
     final dovo = entry.entryId != null && ref.read(_library.fileActionsReady);
     final canRotatedCopy = quarterTurnsOf(entry.id) != 0 && entry.filePath != null && ref.read(_library.imports) != null;
     final makePdf = dovo && entry.filePath != null ? ref.read(photoViewerHooksProvider).makePdf : null;
+    final tools = ref.read(quickToolsProvider);
+    final photoTools = dovo && quickToolsFor(tools, 1).isNotEmpty ? _toolInput(entry) : null;
     // Selecting and copying text live on the toolbar's text button (its mode has Copy all).
     return [
       if (dovo) ..._library.fileMenu(context, ref, () => entry.toPhotoMediaItem(store: ref.read(_library.store))),
@@ -448,6 +454,13 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
           icon: DovoIcons.pdf,
           subtitle: 'A PDF of this photo, saved beside it',
           onTap: () => unawaited(makePdf(context, entry)),
+        ),
+      if (photoTools != null)
+        DovoMenuItem(
+          label: 'Photo tools',
+          icon: DovoIcons.photoTools,
+          subtitle: 'Convert, resize and more; the original stays as it is',
+          onTap: () => unawaited(showQuickToolChooser(context, tools, [photoTools])),
         ),
       if (canRotatedCopy)
         DovoMenuItem(
@@ -469,6 +482,15 @@ class PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> with Singl
       ),
       ...?widget.extraMenu?.call(context, entry),
     ];
+  }
+
+  /// The photo on screen for a photo tool: a Dovo file with a readable path, else null.
+  QuickToolInput? _toolInput(PhotoViewerEntry entry) {
+    final path = entry.filePath;
+    final id = entry.entryId;
+    if (path == null || id == null) return null;
+    final file = ref.read(_library.store)?.reader.entry(id);
+    return file == null ? QuickToolInput(path: path, name: entry.item.name, entryId: id) : QuickToolInput.ofEntry(file, path);
   }
 
   // ---- slideshow

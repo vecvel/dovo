@@ -50,10 +50,12 @@ import 'package:dovo_data/domain.dart' show MediaRef;
 import 'package:dovo_playback/dovo_playback.dart' show PigeonAvPlayerHost;
 import 'package:dovo_player_mpv/dovo_player_mpv.dart' show MpvFrameGrabber, MpvFrameGrabberSurface;
 import 'package:dovo_features/dovo_features.dart';
+import 'package:dovo_features/edit_hub.dart' show editHubQuickToolsPortProvider, photoToolsSelectionGroup;
 import 'package:dovo_features/files_home.dart';
 import 'package:dovo_features/share.dart' show WifiShareLabels, shareOnWifi, wifiShareOffered, wifiSharePortProvider, wifiShareSelectionGroup;
 import 'package:dovo_library/core.dart';
 import 'package:dovo_library/native.dart' show NativeBackupFlags, NativeThumbnails;
+import 'package:dovo_photo/tools.dart' show quickToolsPortProvider, quickToolsProvider;
 import 'package:dovo_photo/viewer.dart' show PhotoViewerEntry, PhotoViewerHooks, photoViewerHooksProvider;
 import 'package:dovo_platform/dovo_platform.dart' show PlatformBridge;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
@@ -316,7 +318,11 @@ Future<FilesHomeRuntime> filesHomeOverrides({
           // S11: the whole selection as one Share on Wi-Fi (DOVO_WIFI_SHARE, where the server exists).
           if (ref.watch(wifiSharePortProvider) != null) wifiShareSelectionGroup,
           if (ref.watch(mergeIntoPdfHandlerProvider) != null) fileSelectionGroupMerging else fileSelectionGroup,
+          // Photo tools (DOVO_PHOTO_TOOLS, where the image engine runs): Convert and the rest.
+          if (ref.watch(quickToolsProvider).isNotEmpty) photoToolsSelectionGroup,
         ]),
+    // The photo tools pick, save and open through the library and the file-out port.
+    quickToolsPortProvider.overrideWith((ref) => ref.watch(editHubQuickToolsPortProvider)),
     photoViewerHooksProvider.overrideWith((ref) {
       final port = ref.watch(fileOutPortProvider);
       return PhotoViewerHooks(

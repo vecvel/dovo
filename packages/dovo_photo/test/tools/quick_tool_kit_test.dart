@@ -1,0 +1,205 @@
+// The photo tools' shared logic without widgets (ENGINE_TODO §3D): output formats and names, the
+// chain a format needs, the runner (one job at a time, sizes, per-file failures, cancel), the
+// preview scheduler (newest only, sources closed) and saving to each target.
+
+import 'dart:async';
+import 'dart:io';
+
+import 'package:dovo_data/domain.dart' show unitSpace;
+import 'package:dovo_library/core.dart';
+import 'package:dovo_photo/tools.dart';
+import 'package:dovo_render/image.dart';
+import 'package:dovo_render/testing.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'quick_tool_harness.dart';
+
+const _jpeg = ImageFileInfo(format: 'jpeg', width: 4000, height: 3000);
+const _p3 = ImageFileInfo(format: 'heif', width: 4032, height: 3024, hasProfile: true, profile: 'Display P3');
+const _gif = ImageFileInfo(format: 'gif', width: 400, height: 300, frames: 12, animated: true);
+
+void main() {
+  group('output', () {
+    test('formats: HEIC only where the system writes it, in chip order', () {
+      expect(QuickOutputFormat.available(const ImageFeatures(writeHeic: true)), QuickOutputFormat.values);
+      expect(QuickOutputFormat.available(ImageFeatures.none), isNot(contains(QuickOutputFormat.heic)));
+      expect(QuickOutputFormat.ofSource('heif'), QuickOutputFormat.heic);
+      expect(QuickOutputFormat.ofSource('apng'), QuickOutputFormat.png);
+      expect(QuickOutputFormat.ofSource('avif'), isNull);
+    });
+
+    test('names: the original name, a word for what the tool did, the new extension', () {
+      expect(quickToolOutputName('beach.heic', extension: 'jpg'), 'beach.jpg');
+      expect(quickToolOutputName('beach.heic', suffix: 'resized', extension: 'jpg'), 'beach resized.jpg');
+      expect(quickToolOutputName('.hidden', extension: 'png'), '.hidden.png');
+      expect(quickToolOutputName('  ', extension: 'png'), 'Photo.png');
+      expect(quickToolUniqueNames(['a.jpg', 'A.jpg', 'a.jpg', 'b.jpg']), ['a.jpg', 'A (2).jpg', 'a (3).jpg', 'b.jpg']);
+    });
+
+    test('size change: both sizes, then how much smaller or larger', () {
+      String plain(String s) => s.replaceAll(unitSpace, ' ');
+      expect(plain(quickSizeChange(12400000, 4100000)), '12.4 MB → 4.1 MB · 67% smaller');
+      expect(plain(quickSizeChange(1000, 1500)), '1 KB → 1.5 KB · 50% larger');
+      expect(plain(quickSizeChange(1000, 1001)), '1 KB → 1 KB', reason: 'under half a percent says nothing');
+    });
+
+    test('the chain: upright first, sRGB for formats without a profile, white behind a JPEG', () {
+      const gif = QuickOutputSettings(format: QuickOutputFormat.gif);
+      final gifOps = gif.chainFor(_p3).ops;
+      expect(gifOps.first, isA<ImageOrient>());
+      expect(gifOps.whereType<ImageConvert>(), hasLength(1));
+      expect(gif.chainFor(_jpeg).ops.whereType<ImageConvert>(), isEmpty, reason: 'no profile, nothing to convert');
+      expect(const QuickOutputSettings(format: QuickOutputFormat.png).chainFor(_p3).ops.whereType<ImageConvert>(), isEmpty);
+
+      final jpeg = const QuickOutputSettings().chainFor(_p3, ops: [const ImageResize(100, 100)]).ops;
+      expect(jpeg[1], isA<ImageResize>(), reason: "the tool's steps come after upright");
+      expect(jpeg.last, isA<ImageShape>());
+      expect(const QuickOutputSettings(format: QuickOutputFormat.png).chainFor(_p3).ops.whereType<ImageShape>(), isEmpty);
+    });
+
+    test('the output: quality, details, an animation kept where the format holds it', () {
+      const s = QuickOutputSettings(format: QuickOutputFormat.gif, quality: 70, details: QuickDetails.none);
+      final out = s.imageOutput(_gif);
+      expect((out.format, out.quality, out.keep, out.frames), (ImageFileFormat.gif, 70, ImageMetadataKeep.colourOnly, ImageFrames.animation));
+      expect(s.imageOutput(_gif, still: true).frames, ImageFrames.still);
+      expect(const QuickOutputSettings().imageOutput(_gif).frames, ImageFrames.still, reason: 'a JPEG holds one frame');
+      expect(const QuickOutputSettings(quality: 95).imageOutput(_jpeg).subsampling, ImageSubsampling.s444);
+      expect(const QuickOutputSettings().imageOutput(_jpeg).subsampling, ImageSubsampling.s420);
+      expect(const QuickOutputSettings().details.engine, ImageMetadataKeep.noLocation);
+    });
+  });
+
+  group('run', () {
+    late Directory dir;
+    late QuickToolHarness h;
+    setUp(() {
+      dir = Directory.systemTemp.createTempSync('quick_tool_run_test_');
+      h = QuickToolHarness();
+    });
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    List<QuickToolJob> jobs(int n, {String name = 'beach'}) => [
+          for (var i = 0; i < n; i++) QuickToolJob.single(i, name: name, chain: const QuickOutputSettings().chainFor),
+        ];
+
+    test('one job at a time: unique names, sizes, every source closed', () async {
+      final photos = [h.photo('a.jpg', bytes: 5000), h.photo('b.jpg', bytes: 3000)];
+      final progress = <double>[];
+      final run = QuickToolRun(engine: h.engine, photos: photos, jobs: jobs(2), directory: dir.path);
+      final result = await run.run(onProgress: (p) => progress.add(p.fraction));
+      expect([for (final o in result.outputs) o.name], ['beach.jpg', 'beach (2).jpg']);
+      expect([for (final o in result.outputs) File(o.path).existsSync()], [true, true]);
+      expect((result.inputBytes, result.outputBytes), (8000, 2000));
+      expect(h.fake.openSources, 0);
+      expect(h.fake.calls.where((c) => c == 'open' || c == 'save'), ['open', 'save', 'open', 'save'], reason: 'one full-size job at a time');
+      expect(progress.first, 0);
+      expect(progress.last, 1);
+    });
+
+    test('a failing photo is reported and the rest still run', () async {
+      final photos = [h.photo('a.jpg'), h.photo('b.jpg'), h.photo('c.jpg')];
+      h.fake.failNext['save'] = const ImageEngineException(ImageErrorCode.tooLarge, 'too large');
+      final result = await QuickToolRun(engine: h.engine, photos: photos, jobs: jobs(3), directory: dir.path).run();
+      expect(result.outputs, hasLength(2));
+      expect(result.failures.single.inputs, [0]);
+      expect(result.failures.single.reason, 'The photo is too large.');
+      expect(h.fake.openSources, 0);
+    });
+
+    test('cancel stops the run and keeps nothing', () async {
+      final photos = [h.photo('a.jpg'), h.photo('b.jpg'), h.photo('c.jpg')];
+      final run = QuickToolRun(engine: h.engine, photos: photos, jobs: jobs(3), directory: dir.path);
+      final result = await run.run(onProgress: (p) {
+        if (p.done == 2) run.cancel();
+      });
+      expect(result.cancelled, isTrue);
+      expect(result.outputs, isEmpty);
+      expect(dir.listSync(), isEmpty, reason: 'the files made before cancel are deleted');
+      expect(h.fake.openSources, 0);
+    });
+  });
+
+  group('preview scheduler', () {
+    test('only the newest request is shown, and released sources are closed', () async {
+      final h = QuickToolHarness();
+      final photo = h.photo('a.jpg');
+      final shown = <QuickPreview>[];
+      final scheduler = QuickPreviewScheduler(engine: h.engine, onPreview: shown.add, debounce: const Duration(milliseconds: 5));
+      final info = await scheduler.info(photo);
+      for (final quality in [10, 50, 90]) {
+        scheduler.request(QuickPreviewRequest(
+          inputs: [photo],
+          chain: QuickOutputSettings(quality: quality).chainFor(info),
+          saveAs: QuickOutputSettings(quality: quality).imageOutput(info, still: true),
+          size: (info.displayWidth, info.displayHeight),
+        ));
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(shown, hasLength(1));
+      expect(shown.single.estimatedBytes, greaterThan(0), reason: 'a saved look gives a size estimate');
+      expect(h.fake.calls.where((c) => c == 'open'), hasLength(1), reason: 'the photo is opened once');
+      expect(h.fake.calls.where((c) => c == 'openBytes'), hasLength(1), reason: 'the saved look is read back once');
+      expect(h.fake.openSources, 1, reason: 'the photo stays open for the next preview');
+      await scheduler.release();
+      expect(h.fake.openSources, 0);
+      await scheduler.dispose();
+    });
+
+    test('a preview never decodes more than its pixel budget', () async {
+      final h = QuickToolHarness();
+      final photo = h.photo('big.jpg', width: 8000, height: 6000);
+      final shown = Completer<QuickPreview>();
+      final scheduler = QuickPreviewScheduler(engine: h.engine, onPreview: shown.complete, debounce: Duration.zero, maxPixels: 1 << 20);
+      final info = await scheduler.info(photo);
+      scheduler.request(QuickPreviewRequest(inputs: [photo], chain: const QuickOutputSettings().chainFor(info)));
+      final p = await shown.future;
+      expect(p.pixels.width * p.pixels.height, lessThanOrEqualTo(1 << 20));
+      await scheduler.dispose();
+    });
+  });
+
+  group('save', () {
+    late QuickToolHarness h;
+    late List<QuickToolInput> photos;
+    late List<QuickToolOutput> outputs;
+    setUp(() {
+      h = QuickToolHarness();
+      photos = [h.photo('a.jpg', folder: 'trip'), h.photo('b.jpg')];
+      outputs = [
+        for (var i = 0; i < 2; i++)
+          QuickToolOutput(path: '/tmp/out$i.png', name: 'out$i.png', format: ImageFileFormat.png, bytes: 10, inputs: [i], inputBytes: 20),
+      ];
+    });
+
+    test('targets: Dovo, Photos, Files and Share where the port offers them', () {
+      expect(quickSaveTargets(h.port), QuickSaveTarget.values);
+      expect(quickSaveTargets(const QuickToolsPort()), isEmpty);
+      expect(quickSaveTargetLabel(QuickSaveTarget.files, QuickToolHarness(targets: const {SaveOutTarget.downloads}).port), 'Downloads');
+    });
+
+    test('Dovo: next to each original', () async {
+      final outcome = await saveQuickToolOutputs(h.port, outputs, photos, QuickSaveTarget.dovo);
+      expect((outcome.saved, outcome.failed, outcome.entries.length), (2, 0, 2));
+      expect([for (final (item, _) in h.librarySaves) item.folder?.value], ['fd_trip', null]);
+      expect([for (final (item, _) in h.librarySaves) item.mime], ['image/png', 'image/png']);
+    });
+
+    test('Photos and Files go through the file-out port; a refusal says so', () async {
+      expect((await saveQuickToolOutputs(h.port, outputs, photos, QuickSaveTarget.photos)).saved, 2);
+      expect(h.fileOut.saves.single.$2, SaveOutTarget.photos);
+      expect((await saveQuickToolOutputs(h.port, outputs, photos, QuickSaveTarget.files)).saved, 2);
+      expect(h.fileOut.saves.last.$2, SaveOutTarget.files);
+      h.fileOut.failNext = const FileOutException(FileOutError.denied);
+      final denied = await saveQuickToolOutputs(h.port, outputs, photos, QuickSaveTarget.photos);
+      expect((denied.saved, denied.denied), (0, true));
+      h.fileOut.cancelNext = true;
+      expect((await saveQuickToolOutputs(h.port, outputs, photos, QuickSaveTarget.files)).cancelled, isTrue);
+      expect((await saveQuickToolOutputs(h.port, outputs, photos, QuickSaveTarget.share)).saved, 2);
+      expect(h.fileOut.shares.single, ['out0.png', 'out1.png']);
+    });
+  });
+
+  test('the fake engine is the one the harness wraps', () {
+    expect(QuickToolHarness(engine: FakeImageEngine(features: ImageFeatures.none)).engine.features.writeHeic, isFalse);
+  });
+}

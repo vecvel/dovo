@@ -12,6 +12,7 @@ import 'dart:io';
 
 import 'package:dovo_features/dovo_features.dart' show HomeProject, homeProjectsProvider;
 import 'package:dovo_features/edit_hub.dart';
+import 'package:dovo_photo/tools.dart' show QuickToolId, convertPhotoTool, editPhotoTool, photosToPdfTool, rotatePhotoTool;
 import 'package:dovo_features/src/library/files/library_store_providers.dart' show libraryStoreProvider;
 import 'package:dovo_features/src/library/home/home_chrome.dart' show homeSearchFieldHeight, homeTopBarRowHeight;
 import 'package:dovo_features/src/library/home/home_projects.dart' show homeProjectsClockProvider;
@@ -33,12 +34,12 @@ void main() {
       HomeProject(id: 'trip', name: 'Summer Trip', updatedAt: base),
       HomeProject(id: 'party', name: 'Birthday party', updatedAt: base),
     ];
-    String photo(EditHubSearchResults r) => [for (final t in r.photoTools) t.name].join(',');
+    String photo(EditHubSearchResults r) => [for (final t in r.photoTools) t.id.name].join(',');
     String doc(EditHubSearchResults r) => [for (final t in r.documentTools) t.name].join(',');
     EditHubSearchResults search(String q, {bool signatures = false}) => searchEditHub(
           q,
           projects: projects,
-          photoTools: EditHubPhotoTool.values,
+          photoTools: const [convertPhotoTool, rotatePhotoTool, photosToPdfTool, editPhotoTool],
           documentTools: EditHubDocumentTool.values,
           signatures: signatures,
         );
@@ -56,10 +57,11 @@ void main() {
 
     test('tools by label and keyword', () {
       expect(doc(search('merge')), 'merge');
-      expect(photo(search('merge')), 'mergeIntoPdf');
-      expect(photo(search('pdf')), 'mergeIntoPdf');
+      expect(photo(search('merge')), 'photosToPdf');
+      expect(photo(search('pdf')), 'photosToPdf');
       expect(doc(search('pdf')), 'merge,organise,annotate,sign,compress');
-      expect(photo(search('rotate')), 'rotateCopy');
+      expect(photo(search('rotate')), 'rotate');
+      expect(photo(search('heic')), 'convert');
       expect(doc(search('rotate')), 'organise');
       expect(doc(search('signature')), 'sign');
       expect(doc(search('shrink')), 'compress');
@@ -112,7 +114,7 @@ void main() {
           HomeProject(id: 'party', name: 'Birthday party', updatedAt: lib.now),
         ]),
         homeProjectsClockProvider.overrideWithValue(() => lib.now),
-        editHubPhotoToolsProvider.overrideWithValue(const [EditHubPhotoTool.rotateCopy, EditHubPhotoTool.mergeIntoPdf]),
+        editHubPhotoToolsProvider.overrideWithValue(const [rotatePhotoTool, photosToPdfTool]),
         editHubDocumentToolsProvider.overrideWithValue(EditHubDocumentTool.values),
       ]);
       addTearDown(container.dispose);
@@ -187,8 +189,8 @@ void main() {
       await setUpLibrary(tester);
       await pump(tester);
       await type(tester, 'Rotate photo');
-      expect(find.byKey(EditHubPhotoTool.rotateCopy.key), findsOneWidget);
-      expect(find.byKey(EditHubPhotoTool.mergeIntoPdf.key), findsNothing);
+      expect(find.byKey(editHubPhotoToolKey(QuickToolId.rotate)), findsOneWidget);
+      expect(find.byKey(editHubPhotoToolKey(QuickToolId.photosToPdf)), findsNothing);
       expect(find.byKey(EditHubDocumentTool.organise.key), findsNothing);
 
       await type(tester, 'shrink');
@@ -201,7 +203,7 @@ void main() {
       expect(find.byKey(EditHubDocumentTool.compress.key), findsNothing);
 
       await type(tester, 'merge');
-      expect(find.byKey(EditHubPhotoTool.mergeIntoPdf.key), findsOneWidget);
+      expect(find.byKey(editHubPhotoToolKey(QuickToolId.photosToPdf)), findsOneWidget);
       expect(find.byKey(EditHubDocumentTool.merge.key), findsOneWidget);
       expect(find.byKey(EditHubDocumentTool.sign.key), findsNothing);
       expect(tester.takeException(), isNull);

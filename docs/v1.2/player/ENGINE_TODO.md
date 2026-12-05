@@ -672,6 +672,44 @@ Steps, in order (each verified before the next starts):
       Documents: PDF to photos. Left to the photo editor (S8) because it covers them: crop,
       effects and filters, text, watermark, blur and redact, removing location and details.
       Photo info is already in Media info. Every tool takes one photo or many.
+  - [x] **Shared parts** (2026-12-05, branch `claude/photo-tools`): flag `DOVO_PHOTO_TOOLS`
+        (`PhotoFlags.tools`, in `scripts/release_defines.txt`); the catalog and the Edit hub's Photo
+        section (tools in catalog order, a small label per group once two groups have tools, PDF
+        to photos under Document); the tool kit in `packages/dovo_photo/lib/src/tools/kit/`
+        (screen, live preview, runner, output panel, save targets, result sheet); "Photo tools"
+        in the photo viewer's ⋯ menu and the library's selection bar; the reference tool
+        **Convert photo** (`tools/convert/convert_photo.dart`); the test harness
+        `packages/dovo_photo/test/tools/quick_tool_harness.dart`.
+  - **Adding a tool** (one lane per tool; touch only your own lines):
+    1. Write `packages/dovo_photo/lib/src/tools/<tool>/<tool>.dart` like Convert: a `const`
+       `QuickToolDefinition` (its `QuickToolId` already gives the place and group; title, one
+       line, icon from the `// Photo tools.` group of `DovoIcons`, search keywords, `inputs`
+       (`single`, `many`, `pair`, `several`), `accepts`, `needs` for an engine feature such as
+       `subject`, `platforms`) whose `builder` returns `QuickToolScreen` with your
+       `QuickToolSpec<S>`. The spec gives the settings (an immutable value, or `QuickNoSettings`),
+       the starting output (`initialOutput`; `outputPanel` null when the tool decides the format),
+       `options` (Dovo kit widgets only: `QuickSliderRow`, `DovoExportOptionRow` with
+       `DovoExportChoices`, `DovoSwitchRow`, `DovoSegmentedControl`), `preview` (a
+       `QuickPreviewRequest`: the chain on the photo on screen; `saveAs` shows the saved look and
+       gives a size estimate) and `jobs` (one `QuickToolJob` per file made: its inputs, its name
+       without the extension from `quickToolOutputName`, its chain, usually
+       `output.chainFor(info, ops: [...])`, which adds upright first and what the format needs).
+    2. Replace your `null` arm in `quickToolOf` (`tools/kit/quick_tool_catalog.dart`) with the
+       definition and export the file from `lib/tools.dart`. Nothing else: the hub, the viewer
+       menu, the selection bar and the chooser list it once the flag is on and the engine runs.
+    3. The screen does the rest: photos in (picker, Add, Remove, Change), the debounced preview
+       on a screen-size copy (newest only, never a full-size decode while editing), one
+       full-size job at a time with progress and Cancel, per-file failures, the output panel
+       (format, quality, details), Save to Dovo next to the original, Photos, Files or Downloads,
+       or Share, file names without clashes, the result sheet with sizes, and temporary files
+       removed. Originals are never written; nothing logs a name or a path.
+    4. Tests in `packages/dovo_photo/test/tools/<tool>_test.dart` with `QuickToolHarness`
+       (`photo()`, `pump()`, `tap()`, `saveTo()`, `run()`; the fake engine's `saved` chains and
+       `calls`, `librarySaves`, `fileOut.saves`), as `convert_photo_test.dart` does: the options
+       change the chain, a run per target, names, a failing file, and the surface matrix with
+       `expectOwnerUiRules`. Then `flutter analyze`, `flutter test -j 2` in `packages/dovo_photo`,
+       and `test/architecture`; one check on the iPhone 17 Pro simulator that a real file comes
+       out right (open the result again).
 - [ ] **Image engine, part 2**: WebP write (lossy on our VP8 code, lossless), better JPEG
       encoding, `filters`, the rest of `color` (tone, curves, HSL, white balance, LUTs) for the
       photo editor (S8) and the video editor's looks.
