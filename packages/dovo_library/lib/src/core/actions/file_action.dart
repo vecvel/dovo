@@ -72,6 +72,9 @@ enum FileAction {
   /// Sign one PDF: the viewer opens in sign mode; the result is a new signed file (HOM-30).
   signPdf,
 
+  /// Save the pages of one PDF as photos (PDF to photos, a photo tool).
+  pdfToPhotos,
+
   /// Move to Recently deleted (with the "Used in N projects" warning).
   delete,
 }
@@ -154,6 +157,7 @@ String? localPathOf(String uri, {bool? windows}) {
 /// [canOpenIn], [canSaveOut] and [canSaveToPhotos]; [canPdfTools] (the page tools are wired, HOM-28)
 /// adds "Organise pages" and "Merge with…" for a readable PDF; [canCompress] (a compress handler
 /// exists, HOM-31) adds "Compress…"; [canSign] (a sign handler exists, HOM-30) adds "Sign…";
+/// [canPdfToPhotos] (the photo tool is offered) adds "Save pages as photos" for a readable PDF;
 /// [canRewrap] (the native rewrap writer exists) adds "Save as MP4" for a library video in a
 /// container it rewraps ([FileActionTarget.isRewrappableVideo]).
 List<FileAction> fileActionsFor(
@@ -165,6 +169,7 @@ List<FileAction> fileActionsFor(
   bool canPdfTools = false,
   bool canCompress = false,
   bool canSign = false,
+  bool canPdfToPhotos = false,
   bool canRewrap = false,
 }) {
   final out = target.canLeave;
@@ -179,6 +184,7 @@ List<FileAction> fileActionsFor(
     if (out && canPdfTools && target.isPdf) FileAction.organisePages,
     if (out && canPdfTools && target.isPdf) FileAction.mergeWith,
     if (canSign && out && target.isPdf) FileAction.signPdf,
+    if (canPdfToPhotos && out && target.isPdf) FileAction.pdfToPhotos,
     if (lib) FileAction.favourite,
     if (out && canSaveOut) FileAction.saveOut,
     if (out && canSaveToPhotos && target.isMedia) FileAction.saveToPhotos,

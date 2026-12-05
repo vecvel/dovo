@@ -29,6 +29,9 @@ abstract final class QuickResultKeys {
 
   /// The failures.
   static const failures = ValueKey('quick-result-failures');
+
+  /// The tool's own line ([QuickRunNote]).
+  static const note = ValueKey('quick-result-note');
 }
 
 /// "1 photo", "3 photos".
@@ -43,10 +46,12 @@ String quickResultTitle(QuickSaveOutcome outcome, {required int made}) {
   return 'Nothing was saved';
 }
 
-/// "12.4 MB → 4.1 MB · 67% smaller".
+/// "12.4 MB → 4.1 MB · 67% smaller"; only "4.1 MB" when nothing is known to compare with (a
+/// frame after the first of one animation, whose size counts with the first).
 String quickSizeChange(int before, int after) {
+  if (before <= 0) return formatDataSize(after);
   final sizes = '${formatDataSize(before)} → ${formatDataSize(after)}';
-  if (before <= 0 || after == before) return sizes;
+  if (after == before) return sizes;
   final percent = ((after - before).abs() * 100 / before).round();
   if (percent == 0) return sizes;
   return '$sizes · $percent% ${after < before ? 'smaller' : 'larger'}';
@@ -60,19 +65,21 @@ Future<bool> showQuickToolResult(
   required QuickSaveOutcome outcome,
   required List<QuickToolInput> photos,
   required QuickToolsPort port,
+  QuickRunNote? note,
 }) async {
   final done = await showDovoSheet<bool>(
     context,
     isScrollControlled: false,
-    builder: (sheetContext) => _ResultBody(result: result, outcome: outcome, photos: photos, port: port),
+    builder: (sheetContext) => _ResultBody(result: result, outcome: outcome, photos: photos, port: port, note: note),
   );
   return done ?? false;
 }
 
 class _ResultBody extends StatelessWidget {
-  const _ResultBody({required this.result, required this.outcome, required this.photos, required this.port});
+  const _ResultBody({required this.result, required this.outcome, required this.photos, required this.port, this.note});
 
   final QuickToolRunResult result;
+  final QuickRunNote? note;
   final QuickSaveOutcome outcome;
   final List<QuickToolInput> photos;
   final QuickToolsPort port;
@@ -80,6 +87,13 @@ class _ResultBody extends StatelessWidget {
   static const int _rowLimit = 30;
 
   String _namesOf(List<int> inputs) => inputs.map((i) => photos[i].name).join(', ');
+
+  // A file is set against its photos only when it is the one file made from them: the tiles of
+  // a photo show their own sizes, and the totals above set them against the photo.
+  String _sizeOf(QuickToolOutput o) {
+    final shared = o.inputs.any((i) => result.outputs.where((other) => other.inputs.contains(i)).length > 1);
+    return shared ? formatDataSize(o.bytes) : quickSizeChange(o.inputBytes, o.bytes);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -144,13 +158,22 @@ class _ResultBody extends StatelessWidget {
                   DovoListTile(
                     leading: const DovoIconTile(DovoIcons.photo),
                     title: o.name,
-                    subtitle: quickSizeChange(o.inputBytes, o.bytes),
+                    subtitle: _sizeOf(o),
                     borderRadius: BorderRadius.zero,
-                    semanticLabel: '${o.name}, ${quickSizeChange(o.inputBytes, o.bytes)}',
+                    semanticLabel: '${o.name}, ${_sizeOf(o)}',
                   ),
                 if (outputs.length > _rowLimit)
                   DovoListTile(title: 'And ${outputs.length - _rowLimit} more', borderRadius: BorderRadius.zero),
               ],
+            ),
+          ],
+          if (note case final note?) ...[
+            const SizedBox(height: DovoSpacing.md),
+            _Status(
+              key: QuickResultKeys.note,
+              icon: note.failed ? DovoIcons.error : DovoIcons.checkCircle,
+              color: note.failed ? DovoColors.error : DovoColors.success,
+              text: note.text,
             ),
           ],
           if (outcome.denied) ...[

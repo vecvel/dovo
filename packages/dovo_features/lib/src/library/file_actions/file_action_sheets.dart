@@ -26,9 +26,9 @@ import 'file_action_runner.dart';
 
 /// The single-file actions [item] gets with [port] (null: nothing can leave the app);
 /// [pdfTools] adds "Organise pages" and "Merge with…" for a PDF (HOM-28), [canCompress]
-/// "Compress…" (HOM-31), [canSign] "Sign…" (HOM-30).
+/// "Compress…" (HOM-31), [canSign] "Sign…" (HOM-30), [canPdfToPhotos] "Save pages as photos".
 List<FileAction> fileMenuActions(MediaItem item, FileOutPort? port,
-    {bool pdfTools = false, bool canCompress = false, bool canSign = false, bool canRewrap = false}) {
+    {bool pdfTools = false, bool canCompress = false, bool canSign = false, bool canPdfToPhotos = false, bool canRewrap = false}) {
   final caps = port?.capabilities ?? FileOutCapabilities.none;
   return fileActionsFor(
     FileActionTarget.of(item),
@@ -39,6 +39,7 @@ List<FileAction> fileMenuActions(MediaItem item, FileOutPort? port,
     canPdfTools: pdfTools,
     canCompress: canCompress,
     canSign: canSign,
+    canPdfToPhotos: canPdfToPhotos,
     canRewrap: canRewrap,
   );
 }
@@ -58,6 +59,7 @@ Future<void> showFileActionsMenu(BuildContext context, WidgetRef ref, MediaItem 
         pdfTools: ref.watch(pdfPageToolsHandlerProvider) != null,
         canCompress: ref.watch(compressPdfHandlerProvider) != null,
         canSign: ref.watch(signPdfHandlerProvider) != null,
+        canPdfToPhotos: ref.watch(pdfToPhotosHandlerProvider) != null,
         canRewrap: ref.watch(mediaRewrapPortProvider) != null,
       );
       final favourite = ref.watch(libraryFileActionsProvider)?.liveEntry(item.id)?.isFavourite ?? false;
@@ -127,6 +129,7 @@ const _actionGroups = [
     FileAction.mergeWith,
     FileAction.signPdf,
     FileAction.compressPdf,
+    FileAction.pdfToPhotos,
     FileAction.saveToPhotos,
     FileAction.saveAsMp4
   ],

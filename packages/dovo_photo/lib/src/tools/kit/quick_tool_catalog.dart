@@ -10,11 +10,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../image_engine.dart';
 import '../../photo_flags.dart';
 import '../border/border_frame.dart';
+import '../colours/colours_in_photo.dart';
+import '../combine/combine_photos.dart';
+import '../compare/compare_photos.dart';
 import '../compress/compress_photo.dart';
+import '../contact_sheet/contact_sheet.dart';
 import '../convert/convert_photo.dart';
 import '../device_frame/device_frame.dart';
+import '../gif_to_photos/gif_to_photos.dart';
+import '../make_gif/make_gif.dart';
+import '../pdf_to_photos/pdf_to_photos.dart';
+import '../remove_background/remove_background.dart';
 import '../resize/resize_photo.dart';
+import '../split/split_tiles.dart';
+import '../wallpaper/wallpaper.dart';
 import 'quick_tool.dart';
+import 'quick_tool_port.dart';
 
 /// The definition of [id], or null while it isn't built.
 QuickToolDefinition? quickToolOf(QuickToolId id) => switch (id) {
@@ -34,25 +45,25 @@ QuickToolDefinition? quickToolOf(QuickToolId id) => switch (id) {
 
       QuickToolId.deviceFrame => deviceFrameTool,
 
-      QuickToolId.combine => null,
+      QuickToolId.combine => combinePhotosTool,
 
-      QuickToolId.contactSheet => null,
+      QuickToolId.contactSheet => contactSheetTool,
 
-      QuickToolId.splitTiles => null,
+      QuickToolId.splitTiles => splitTilesTool,
 
-      QuickToolId.wallpaper => null,
+      QuickToolId.wallpaper => wallpaperTool,
 
-      QuickToolId.removeBackground => null,
+      QuickToolId.removeBackground => removeBackgroundTool,
 
-      QuickToolId.compare => null,
+      QuickToolId.compare => comparePhotosTool,
 
-      QuickToolId.colours => null,
+      QuickToolId.colours => coloursInPhotoTool,
 
-      QuickToolId.makeGif => null,
+      QuickToolId.makeGif => makeGifTool,
 
-      QuickToolId.gifToPhotos => null,
+      QuickToolId.gifToPhotos => gifToPhotosTool,
 
-      QuickToolId.pdfToPhotos => null,
+      QuickToolId.pdfToPhotos => pdfToPhotosTool,
     };
 
 /// The photo editor (S8): the app shell opens it, behind its own flag.
@@ -86,17 +97,22 @@ const photosToPdfTool = QuickToolDefinition(
 );
 
 /// The tools with their own screen that this build, platform and engine run, in hub order: none
-/// without `DOVO_PHOTO_TOOLS` or the image engine. The tools the app shell runs (Rotate photo,
+/// without `DOVO_PHOTO_TOOLS` or the image engine, and those taking PDFs only where the app
+/// supplies PDF pages ([quickPdfPagesProvider]). The tools the app shell runs (Rotate photo,
 /// Photos to PDF, Edit photo) are not in it; the hub adds them by its own rules.
 final quickToolsProvider = Provider<List<QuickToolDefinition>>((ref) {
   if (!PhotoFlags.toolsEnabled) return const [];
   final engine = ref.watch(imageEngineProvider);
   if (engine == null) return const [];
   final platform = defaultTargetPlatform;
+  final pdfPages = ref.watch(quickPdfPagesProvider);
   return [
     for (final id in QuickToolId.values)
       if (quickToolOf(id) case final tool?
-          when tool.builder != null && tool.platforms.contains(platform) && (tool.needs?.call(engine.features) ?? true))
+          when tool.builder != null &&
+              tool.platforms.contains(platform) &&
+              (tool.needs?.call(engine.features) ?? true) &&
+              (tool.accepts != QuickToolAccepts.pdfs || pdfPages != null))
         tool,
   ];
 }, name: 'quickToolsProvider');

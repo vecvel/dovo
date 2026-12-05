@@ -9,8 +9,11 @@
 // for its preview on screen-size copies instead ([QuickPreviewRequest.onCopies]): each photo is
 // previewed upright in sRGB once, wrapped as a bitmap and opened from memory, and the tool's chain
 // is built over the copies, so a chain made from sizes relative to the photo looks as the export.
+// A layout of many photos asks for smaller copies ([QuickPreviewRequest.copyPixels]); once a photo's
+// copy exists the photo itself is closed, so only the copies stay in memory.
 //
 // The sources a preview reads stay open between requests and are closed once no request uses them.
+// A request for the same picture as the one last shown gets it again without engine work.
 // Pure Dart; nothing is logged.
 
 import 'dart:async';
@@ -21,9 +24,16 @@ import 'package:dovo_render/image.dart';
 import 'package:meta/meta.dart';
 
 import 'quick_tool_input.dart';
+import 'quick_tool_run.dart';
 
 /// The largest preview, in pixels: about a phone screen at full resolution.
 const int quickPreviewMaxPixels = 2 << 20;
+
+/// The most frames an animated preview plays.
+const int quickPreviewMaxFrames = 120;
+
+/// The pixels of an animated preview's frames together (about 24 MB of RGBA).
+const int quickPreviewFramePixels = 6 << 20;
 
 /// One preview to show.
 @immutable
@@ -31,16 +41,33 @@ final class QuickPreviewRequest {
   /// [chain] (its output is ignored) over [inputs]. With [saveAs] the picture is shown as that
   /// format saves it; [size] is the chain's full-size result (width, height), so the copy saved
   /// for that is screen-size too.
-  const QuickPreviewRequest({required ImageChain this.chain, required this.inputs, this.saveAs, this.size}) : build = null;
+  const QuickPreviewRequest({required ImageChain this.chain, required this.inputs, this.saveAs, this.size})
+      : build = null,
+        builder = null,
+        copyPixels = null;
 
   /// The chain [build] makes over screen-size copies of [inputs] (upright, in sRGB, no larger than
   /// the preview), given what each copy says about itself: for chains that put a photo in as a
   /// layer, which the engine would otherwise decode at full size. [size] stays the full-size
-  /// result's.
-  const QuickPreviewRequest.onCopies({required ImageChain Function(List<ImageFileInfo> infos) this.build, required this.inputs, this.saveAs, this.size})
-      : chain = null;
+  /// result's. [copyPixels] caps each copy below the preview's size (a contact sheet's cells).
+  const QuickPreviewRequest.onCopies({
+    required ImageChain Function(List<ImageFileInfo> infos) this.build,
+    required this.inputs,
+    this.saveAs,
+    this.size,
+    this.copyPixels,
+  })  : chain = null,
+        builder = null;
 
-  /// The photos the chain reads, in its input order.
+  /// A preview whose chain [builder] makes with the engine (a matte, a measured crop); the photos
+  /// it opens stay open for the next request, the pictures it makes are closed after this one.
+  const QuickPreviewRequest.built(QuickChainBuilder this.builder, {this.saveAs, this.size})
+      : inputs = const [],
+        chain = null,
+        build = null,
+        copyPixels = null;
+
+  /// The photos the chain reads, in its input order (empty with [builder]).
   final List<QuickToolInput> inputs;
 
   /// What to show, over the photos themselves.
@@ -49,22 +76,34 @@ final class QuickPreviewRequest {
   /// What to show, over copies of the photos.
   final ImageChain Function(List<ImageFileInfo> infos)? build;
 
+  /// Makes the chain with the engine, over the photos it opens.
+  final QuickChainBuilder? builder;
+
   /// Shows the picture as saved this way (null: as the chain makes it).
   final ImageOutput? saveAs;
 
   /// The chain's full-size result, when known.
   final (int, int)? size;
+
+  /// The largest copy of each photo [build] reads, in pixels (null: the preview's size).
+  final int? copyPixels;
 }
+
+/// The smallest copy of a photo a preview makes.
+const int _minCopyPixels = 1 << 16;
 
 /// A preview to draw.
 @immutable
 final class QuickPreview {
-  /// [pixels], and with a saved look a rough size of the full picture saved that way.
-  const QuickPreview(this.pixels, {this.estimatedBytes});
+  /// [pixels], and with a saved look a rough size of the full picture saved that way; an
+  /// animation saved as one also has its [frames], which the preview plays.
+  const QuickPreview(this.pixels, {this.estimatedBytes, this.frames = const []});
 
-  /// The picture.
+  /// The picture (an animation's first frame).
   final ImagePixels pixels;
 
+  /// An animation's frames as saved, screen-size (empty: a still).
+  final List<ImageFrame> frames;
 
   /// A rough size of the full picture in that format (scaled by the pixel count).
   final int? estimatedBytes;
@@ -102,7 +141,9 @@ final class QuickPreviewScheduler {
   int maxPixels;
 
   final Map<QuickToolInput, Future<ImageSource>> _sources = {};
-  final Map<QuickToolInput, Future<ImageSource>> _copies = {};
+  final Map<QuickToolInput, ({int pixels, Future<ImageSource> source})> _copies = {};
+  List<Object?>? _shownSignature;
+  QuickPreview? _shown;
   Timer? _timer;
   ImageTask? _task;
   int _generation = 0;
@@ -110,6 +151,15 @@ final class QuickPreviewScheduler {
 
   /// What [input] says about itself (opens it, and keeps it open for the previews).
   Future<ImageFileInfo> info(QuickToolInput input) async => (await _open(input)).info;
+
+  /// What [input] says about itself, without keeping it open (a tool that reads every photo's
+  /// size: only one file is in memory at a time).
+  Future<ImageFileInfo> describe(QuickToolInput input) async {
+    if (_sources[input] case final open?) return (await open).info;
+    final source = await engine.open(input.path);
+    engine.close(source);
+    return source.info;
+  }
 
   /// Asks for [request]'s preview, replacing any earlier request.
   void request(QuickPreviewRequest request) {
@@ -146,22 +196,33 @@ final class QuickPreviewScheduler {
     return open;
   }
 
-  /// A screen-size copy of [input]: its preview, upright in sRGB, as a bitmap opened from memory.
-  /// Made once and shared by the requests after it, so no request's cancel stops it.
-  Future<ImageSource> _copy(QuickToolInput input) {
-    if (_copies[input] case final open?) return open;
-    final open = _copies[input] = () async {
+  /// A copy of [input] at most [pixels] large (the preview's size when null): its preview, upright
+  /// in sRGB, as a bitmap opened from memory; the photo itself is closed once the copy exists. Made
+  /// once and shared by the requests after it (a larger one replaces it), so no request's cancel
+  /// stops it.
+  Future<ImageSource> _copy(QuickToolInput input, int? pixels) {
+    final wanted = math.min(maxPixels, math.max(_minCopyPixels, pixels ?? maxPixels));
+    final known = _copies[input];
+    if (known != null && known.pixels >= wanted) return known.source;
+    final open = () async {
       final source = await _open(input);
       final pixels = await engine.preview(
         ImageChain.input(ops: const [ImageOrient.upright(), ImageConvert(ImageColourSpace.srgb)]),
         [source],
-        maxPixels: maxPixels,
+        maxPixels: wanted,
       );
       final copy = await engine.openBytes(quickBitmapOf(pixels));
+      // The copy stands in for the photo from now on.
+      if (_sources.remove(input) case final original?) await _closeQuietly(original);
       return ImageSource(copy.handle, _copyInfo(source.info, pixels));
     }();
-    open.then((_) {}, onError: (Object _) {
-      if (identical(_copies[input], open)) _copies.remove(input);
+    _copies[input] = (pixels: wanted, source: open);
+    // A failed copy is forgotten, so a later request tries again; a smaller one it replaced is
+    // closed once the new one exists.
+    open.then((_) {
+      if (known != null) unawaited(_closeQuietly(known.source));
+    }, onError: (Object _) {
+      if (identical(_copies[input]?.source, open)) _copies.remove(input);
     });
     return open;
   }
@@ -169,32 +230,91 @@ final class QuickPreviewScheduler {
   Future<void> _run(int generation, QuickPreviewRequest request) async {
     bool stale() => _disposed || generation != _generation;
     final task = _task = ImageTask();
+    // Pictures a built request made: closed once its preview is done.
+    final made = <ImageSource>[];
     try {
-      final build = request.build;
-      final sources = [for (final input in request.inputs) build == null ? await _open(input) : await _copy(input)];
-      if (stale()) return;
-      // Sources no request reads any more are closed.
-      await _closeAllBut(request.inputs);
-      final chain = build == null ? request.chain! : build([for (final s in sources) s.info]);
+      final ImageChain chain;
+      final List<ImageSource> sources;
+      if (request.builder case final builder?) {
+        final used = <QuickToolInput>{};
+        final result = await builder(QuickChainContext(
+          engine: engine,
+          task: task,
+          open: (photo) {
+            used.add(photo);
+            return _open(photo);
+          },
+          openBytes: (bytes) async {
+            final source = await engine.openBytes(bytes);
+            made.add(source);
+            return source;
+          },
+        ));
+        if (stale()) return;
+        await _closeAllBut(used);
+        chain = result.chain;
+        sources = result.sources;
+      } else {
+        final build = request.build;
+        sources = [
+          for (final input in request.inputs)
+            build == null ? await _open(input) : await _copy(input, request.copyPixels)
+        ];
+        if (stale()) return;
+        // Sources no request reads any more are closed.
+        await _closeAllBut(request.inputs);
+        chain = build == null ? request.chain! : build([for (final s in sources) s.info]);
+      }
       final saveAs = request.saveAs;
+      // A built request makes new pictures each time, so it never reuses the last one.
+      final signature = request.builder != null
+          ? null
+          : [
+              ...request.inputs,
+              request.build == null ? null : request.copyPixels,
+              request.size,
+              maxPixels,
+              Object.hashAll((saveAs == null ? chain : chain.savedAs(saveAs)).encode()),
+            ];
+      if (_shown case final shown? when signature != null && _listEquals(signature, _shownSignature)) {
+        onPreview(shown);
+        return;
+      }
+      void show(QuickPreview preview) {
+        _shown = preview;
+        _shownSignature = signature;
+        onPreview(preview);
+      }
+
       if (saveAs == null) {
         final pixels = await engine.preview(chain, sources, maxPixels: maxPixels, task: task);
-        if (!stale()) onPreview(QuickPreview(pixels));
+        if (!stale()) show(QuickPreview(pixels));
         return;
       }
       var encoded = chain;
       var scale = 1.0;
       if (request.size case (final w, final h) when w * h > maxPixels) {
         scale = math.sqrt(maxPixels / (w * h));
-        encoded = encoded.then(ImageResize(math.max(1, (w * scale).round()), math.max(1, (h * scale).round()), filter: ImageResizeFilter.area));
+        encoded = encoded.then(ImageResize(math.max(1, (w * scale).round()), math.max(1, (h * scale).round()),
+            filter: ImageResizeFilter.area));
       }
       final bytes = await engine.encode(encoded.savedAs(saveAs), sources, task: task);
       if (stale()) return;
       final saved = await engine.openBytes(bytes);
       try {
+        final estimate = (bytes.length / (scale * scale)).round();
+        if (saveAs.frames == ImageFrames.animation && saved.info.frames > 1) {
+          // Every frame as saved (a GIF's palette included), small enough to hold them all.
+          final count = math.min(saved.info.frames, quickPreviewMaxFrames);
+          final each = math.max(1 << 14, math.min(maxPixels, quickPreviewFramePixels ~/ count));
+          final frames = await engine.frames(saved, count: count, maxPixels: each, task: task);
+          if (stale() || frames.isEmpty) return;
+          show(QuickPreview(frames.first.pixels, estimatedBytes: estimate, frames: frames));
+          return;
+        }
         final pixels = await engine.preview(ImageChain.input(), [saved], maxPixels: maxPixels, task: task);
         if (stale()) return;
-        onPreview(QuickPreview(pixels, estimatedBytes: (bytes.length / (scale * scale)).round()));
+        show(QuickPreview(pixels, estimatedBytes: estimate));
       } finally {
         engine.close(saved);
       }
@@ -204,23 +324,53 @@ final class QuickPreviewScheduler {
       if (!stale()) onError?.call(ImageErrorCode.fault);
     } finally {
       task.detach();
+      for (final source in made) {
+        engine.close(source);
+      }
       if (!stale()) onBusy?.call(false);
     }
   }
 
   Future<void> _closeAllBut(Iterable<QuickToolInput> keep) async {
     final kept = keep.toSet();
-    for (final open in [_copies, _sources]) {
-      for (final input in open.keys.where((k) => !kept.contains(k)).toList()) {
-        final source = open.remove(input)!;
-        try {
-          engine.close(await source);
-        } on Object {
-          // It never opened.
-        }
-      }
+    for (final input in _copies.keys.where((k) => !kept.contains(k)).toList()) {
+      await _closeQuietly(_copies.remove(input)!.source);
+    }
+    for (final input in _sources.keys.where((k) => !kept.contains(k)).toList()) {
+      await _closeQuietly(_sources.remove(input)!);
     }
   }
+
+  Future<void> _closeQuietly(Future<ImageSource> source) async {
+    try {
+      engine.close(await source);
+    } on Object {
+      // It never opened.
+    }
+  }
+}
+
+bool _listEquals(List<Object?> a, List<Object?>? b) {
+  if (b == null || a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
+/// [pixels] as RGBA (gray pictures get their value in each colour and opaque alpha).
+Uint8List quickRgba(ImagePixels pixels) {
+  final count = pixels.width * pixels.height;
+  if (pixels.channels == 4) return pixels.bytes;
+  final out = Uint8List(count * 4);
+  for (var i = 0, o = 0; i < count; i++, o += 4) {
+    final v = pixels.bytes[i];
+    out[o] = v;
+    out[o + 1] = v;
+    out[o + 2] = v;
+    out[o + 3] = 255;
+  }
+  return out;
 }
 
 /// What a screen-size copy of a photo described by [info] says about itself: the copy's size,
@@ -234,8 +384,7 @@ ImageFileInfo _copyInfo(ImageFileInfo info, ImagePixels pixels) => ImageFileInfo
     );
 
 /// [pixels] as a BMP file: 24-bit when every pixel is opaque (as a photo without alpha reads), else
-/// 32-bit with an alpha mask, rows top down.
-@visibleForTesting
+/// 32-bit with an alpha mask, rows top down (a picture the engine opens again from memory).
 Uint8List quickBitmapOf(ImagePixels pixels) {
   final w = pixels.width, h = pixels.height, n = w * h;
   final src = pixels.bytes;
