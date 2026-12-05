@@ -5,6 +5,7 @@
 
 import 'package:dovo_documents/viewers.dart' show PdfDevicePick, PdfMergeItem, PdfViewerStartTool, SignatureStore;
 import 'package:dovo_library/core.dart';
+import 'package:dovo_photo/tools.dart' show QuickToolDefinition, QuickToolId, quickToolOf, quickToolsProvider;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -22,13 +23,23 @@ const bool editHubPhotoEditorEnabled = false;
 /// Opens the photo editor on a picked photo (S8 overrides it); null hides "Edit photo".
 final editHubEditPhotoHandlerProvider = Provider<Future<void> Function(BuildContext context, FileEntry photo)?>((ref) => null);
 
-/// The photo tools this build offers, in tile order (empty without a library).
-final editHubPhotoToolsProvider = Provider<List<EditHubPhotoTool>>((ref) {
+/// The tools of dovo_photo's catalog this build offers, in hub order (empty without a library):
+/// those with their own screen that this build, platform and engine run ([quickToolsProvider]),
+/// and the ones the hub runs itself where their handler is wired: Rotate photo (the import queue),
+/// Photos to PDF (the merge) and Edit photo (S8). The Photo section lists the photo ones; PDF to
+/// photos lists under Document.
+final editHubPhotoToolsProvider = Provider<List<QuickToolDefinition>>((ref) {
   if (ref.watch(libraryStoreProvider) == null) return const [];
+  final built = {for (final tool in ref.watch(quickToolsProvider)) tool.id: tool};
+  bool runsHere(QuickToolId id) => switch (id) {
+        QuickToolId.rotate => ref.watch(importServiceProvider) != null,
+        QuickToolId.photosToPdf => ref.watch(mergeIntoPdfHandlerProvider) != null,
+        QuickToolId.editPhoto => editHubPhotoEditorEnabled && ref.watch(editHubEditPhotoHandlerProvider) != null,
+        _ => false,
+      };
   return [
-    if (ref.watch(importServiceProvider) != null) EditHubPhotoTool.rotateCopy,
-    if (ref.watch(mergeIntoPdfHandlerProvider) != null) EditHubPhotoTool.mergeIntoPdf,
-    if (editHubPhotoEditorEnabled && ref.watch(editHubEditPhotoHandlerProvider) != null) EditHubPhotoTool.editPhoto,
+    for (final id in QuickToolId.values)
+      if (built[id] ?? (runsHere(id) ? quickToolOf(id) : null) case final tool?) tool,
   ];
 });
 
