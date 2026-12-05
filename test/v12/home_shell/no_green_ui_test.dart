@@ -19,6 +19,9 @@ const _contentColourFiles = {
   'packages/dovo_render/lib/src/fake/fake_render_engine.dart',
   // Timeline lane-type colours (audio teal, subtitle sage): a category code, not a state.
   'packages/dovo_video/lib/src/editor/timeline/timeline_style.dart',
+  // Photo tools' picture colours: the Mint backdrop gradient and the green-screen background.
+  'packages/dovo_photo/lib/src/tools/device_frame/device_frame.dart',
+  'packages/dovo_photo/lib/src/tools/remove_background/remove_background.dart',
 };
 
 bool _isGreen(int argb) {

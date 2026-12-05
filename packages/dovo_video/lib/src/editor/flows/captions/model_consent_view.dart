@@ -52,52 +52,9 @@ class ModelConsentView extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = disclosure;
     final space = missingSpaceBytes;
-    return Column(
+    return DovoSheetBody(
       key: const ValueKey('captions-consent'),
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const DovoStepIndicator(step: 2, count: 2, semanticLabel: CaptionsStrings.stepConsent),
-        const SizedBox(height: DovoSpacing.md),
-        const Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: DovoIconTile(DovoIcons.download, size: 40),
-        ),
-        const SizedBox(height: DovoSpacing.sm),
-        Semantics(
-          header: true,
-          child: Text(corrupt ? CaptionsStrings.consentTitleCorrupt : CaptionsStrings.consentTitle, style: DovoFlowText.headline),
-        ),
-        const SizedBox(height: DovoSpacing.sm),
-        Text(CaptionsStrings.consentBody(d), style: DovoFlowText.body),
-        const SizedBox(height: DovoSpacing.md),
-        _Details(disclosure: d),
-        if (space != null) ...[
-          const SizedBox(height: DovoSpacing.md),
-          Row(
-            key: const ValueKey('captions-consent-space'),
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const DovoIcon(DovoIcons.warning, size: 18, color: DovoColors.warning),
-              const SizedBox(width: DovoSpacing.sm),
-              Expanded(child: Text(CaptionsStrings.notEnoughSpace(space), style: DovoFlowText.body)),
-            ],
-          ),
-        ],
-        if (onOpenPrivacyPolicy != null) ...[
-          const SizedBox(height: DovoSpacing.sm),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: DovoButton.ghost(
-              key: const ValueKey('captions-consent-privacy'),
-              label: CaptionsStrings.privacyPolicy,
-              icon: DovoIcons.privacy,
-              size: DovoButtonSize.sm,
-              onPressed: onOpenPrivacyPolicy,
-            ),
-          ),
-        ],
-        const SizedBox(height: DovoSpacing.lg),
+      actions: [
         DovoButtonBar(
           children: [
             DovoButton.secondary(key: const ValueKey('captions-consent-decline'), label: CaptionsStrings.notNow, onPressed: onDecline),
@@ -110,6 +67,52 @@ class ModelConsentView extends StatelessWidget {
           ],
         ),
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const DovoStepIndicator(step: 2, count: 2, semanticLabel: CaptionsStrings.stepConsent),
+          const SizedBox(height: DovoSpacing.md),
+          const Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: DovoIconTile(DovoIcons.download, size: 40),
+          ),
+          const SizedBox(height: DovoSpacing.sm),
+          Semantics(
+            header: true,
+            child: Text(corrupt ? CaptionsStrings.consentTitleCorrupt : CaptionsStrings.consentTitle, style: DovoFlowText.headline),
+          ),
+          const SizedBox(height: DovoSpacing.sm),
+          Text(CaptionsStrings.consentBody(d), style: DovoFlowText.body),
+          const SizedBox(height: DovoSpacing.md),
+          _Details(disclosure: d),
+          if (space != null) ...[
+            const SizedBox(height: DovoSpacing.md),
+            Row(
+              key: const ValueKey('captions-consent-space'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const DovoIcon(DovoIcons.warning, size: 18, color: DovoColors.warning),
+                const SizedBox(width: DovoSpacing.sm),
+                Expanded(child: Text(CaptionsStrings.notEnoughSpace(space), style: DovoFlowText.body)),
+              ],
+            ),
+          ],
+          if (onOpenPrivacyPolicy != null) ...[
+            const SizedBox(height: DovoSpacing.sm),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: DovoButton.ghost(
+                key: const ValueKey('captions-consent-privacy'),
+                label: CaptionsStrings.privacyPolicy,
+                icon: DovoIcons.privacy,
+                size: DovoButtonSize.sm,
+                onPressed: onOpenPrivacyPolicy,
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

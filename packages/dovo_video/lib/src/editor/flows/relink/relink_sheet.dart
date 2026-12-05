@@ -33,6 +33,7 @@ import 'relink_controller.dart';
 Future<void> showRelinkSheet(BuildContext context, {required ProjectId projectId}) => showDovoSheet<void>(
       context,
       title: RelinkStrings.sheetTitle,
+      isScrollControlled: false,
       builder: (context) => RelinkSheet(projectId: projectId),
     );
 
@@ -51,8 +52,8 @@ class RelinkSheet extends ConsumerWidget {
     final state = ref.watch(provider);
     final controller = ref.read(provider.notifier);
     return switch (state.stage) {
-      RelinkStage.matching => const _Working(label: RelinkStrings.matching),
-      RelinkStage.applying => const _Working(label: RelinkStrings.relinking),
+      RelinkStage.matching => const DovoSheetBody(child: _Working(label: RelinkStrings.matching)),
+      RelinkStage.applying => const DovoSheetBody(child: _Working(label: RelinkStrings.relinking)),
       RelinkStage.confirm => _ConfirmView(state: state, controller: controller),
       RelinkStage.list => _ListView(state: state, controller: controller),
     };
@@ -100,34 +101,10 @@ class _ListView extends StatelessWidget {
     final ready = state.readyCount;
     final failure = state.failure;
     final note = state.note;
-    return Column(
+    // The clips scroll; the buttons stay pinned under them (DovoSheetBody).
+    return DovoSheetBody(
       key: const ValueKey('relink-sheet'),
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (!state.checked)
-          const _Working(label: RelinkStrings.checking)
-        else if (rows.isEmpty)
-          const _AllGood()
-        else ...[
-          Text(RelinkStrings.sheetIntro, style: DovoTextStyles.bodySecondary),
-          const SizedBox(height: DovoSpacing.md),
-          if (failure != null) ...[
-            _Message(message: failure, color: DovoColors.errorLight, icon: DovoIcons.error, onDismiss: controller.dismissFailure),
-            const SizedBox(height: DovoSpacing.sm),
-          ],
-          if (note != null) ...[
-            _Line(text: note, color: DovoColors.textSecondary, icon: DovoIcons.info),
-            const SizedBox(height: DovoSpacing.sm),
-          ],
-          for (final row in rows) ...[
-            RelinkRowTile(key: ValueKey('relink-row-${row.asset.id.value}'), row: row, controller: controller, platform: platform, busy: state.busy),
-            const SizedBox(height: DovoSpacing.sm),
-          ],
-          const SizedBox(height: DovoSpacing.xs),
-          _SeveralCard(controller: controller, platform: platform, busy: state.busy),
-        ],
-        const SizedBox(height: DovoSpacing.lg),
+      actions: [
         DovoButtonBar(
           children: [
             DovoButton.secondary(
@@ -145,6 +122,34 @@ class _ListView extends StatelessWidget {
           ],
         ),
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!state.checked)
+            const _Working(label: RelinkStrings.checking)
+          else if (rows.isEmpty)
+            const _AllGood()
+          else ...[
+            Text(RelinkStrings.sheetIntro, style: DovoTextStyles.bodySecondary),
+            const SizedBox(height: DovoSpacing.md),
+            if (failure != null) ...[
+              _Message(message: failure, color: DovoColors.errorLight, icon: DovoIcons.error, onDismiss: controller.dismissFailure),
+              const SizedBox(height: DovoSpacing.sm),
+            ],
+            if (note != null) ...[
+              _Line(text: note, color: DovoColors.textSecondary, icon: DovoIcons.info),
+              const SizedBox(height: DovoSpacing.sm),
+            ],
+            for (final row in rows) ...[
+              RelinkRowTile(key: ValueKey('relink-row-${row.asset.id.value}'), row: row, controller: controller, platform: platform, busy: state.busy),
+              const SizedBox(height: DovoSpacing.sm),
+            ],
+            const SizedBox(height: DovoSpacing.xs),
+            _SeveralCard(controller: controller, platform: platform, busy: state.busy),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -586,79 +591,10 @@ class _ConfirmView extends StatelessWidget {
     final kept = plan.relinkCount;
     final keptIds = {for (final m in plan.matches) if (m.included) m.asset.id};
     final located = [for (final r in state.rows) if (plan.alreadyStaged.contains(r.asset.id) && !keptIds.contains(r.asset.id)) r];
-    return Column(
+    // The matches scroll; the buttons stay pinned under them (DovoSheetBody).
+    return DovoSheetBody(
       key: const ValueKey('relink-confirm'),
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Semantics(
-          header: true,
-          liveRegion: true,
-          child: Text(RelinkStrings.confirmTitle, style: DovoTextStyles.headline.copyWith(fontWeight: FontWeight.w600)),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          plan.matches.isEmpty ? RelinkStrings.nothingMatched : RelinkStrings.matched(plan.matches.length, plan.picked),
-          key: const ValueKey('relink-confirm-summary'),
-          style: DovoTextStyles.caption.copyWith(color: DovoColors.textSecondary, height: 1.35),
-        ),
-        if (plan.matches.isNotEmpty) ...[
-          const DovoSectionHeader(RelinkStrings.matchedHeader),
-          DovoSurface(
-            color: DovoColors.surface,
-            padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.md, vertical: DovoSpacing.xs),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final (i, m) in plan.matches.indexed)
-                  _MatchRow(key: ValueKey('relink-match-$i'), entry: m, onChanged: (v) => controller.setMatchIncluded(i, v)),
-              ],
-            ),
-          ),
-        ],
-        if (plan.unmatchedPicks.isNotEmpty) ...[
-          const DovoSectionHeader(RelinkStrings.unassignedPicksHeader),
-          DovoSurface(
-            key: const ValueKey('relink-unmatched'),
-            color: DovoColors.surface,
-            padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.md, vertical: DovoSpacing.xs),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [for (final p in plan.unmatchedPicks) _UnmatchedRow(pick: p.pick, check: p.check)],
-            ),
-          ),
-        ],
-        if (located.isNotEmpty) ...[
-          const DovoSectionHeader(RelinkStrings.alreadyLocatedHeader),
-          DovoSurface(
-            key: const ValueKey('relink-already-located'),
-            color: DovoColors.surface,
-            padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.md, vertical: DovoSpacing.xs),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final r in located)
-                  _NameRow(icon: relinkKindIcon(r.asset.kind), color: DovoColors.success, title: r.asset.displayName, subtitle: RelinkStrings.alreadyLocated),
-              ],
-            ),
-          ),
-        ],
-        if (plan.stillMissing.isNotEmpty) ...[
-          const DovoSectionHeader(RelinkStrings.stillMissingHeader),
-          DovoSurface(
-            key: const ValueKey('relink-still-missing'),
-            color: DovoColors.surface,
-            padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.md, vertical: DovoSpacing.xs),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final a in plan.stillMissing)
-                  _NameRow(icon: relinkKindIcon(a.kind), color: DovoColors.warning, title: a.displayName, subtitle: RelinkStrings.statusMissing),
-              ],
-            ),
-          ),
-        ],
-        const SizedBox(height: DovoSpacing.lg),
+      actions: [
         DovoButtonBar(
           children: [
             DovoButton.secondary(key: const ValueKey('relink-confirm-back'), label: RelinkStrings.back, onPressed: controller.cancelSeveral),
@@ -672,6 +608,79 @@ class _ConfirmView extends StatelessWidget {
           ],
         ),
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            header: true,
+            liveRegion: true,
+            child: Text(RelinkStrings.confirmTitle, style: DovoTextStyles.headline.copyWith(fontWeight: FontWeight.w600)),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            plan.matches.isEmpty ? RelinkStrings.nothingMatched : RelinkStrings.matched(plan.matches.length, plan.picked),
+            key: const ValueKey('relink-confirm-summary'),
+            style: DovoTextStyles.caption.copyWith(color: DovoColors.textSecondary, height: 1.35),
+          ),
+          if (plan.matches.isNotEmpty) ...[
+            const DovoSectionHeader(RelinkStrings.matchedHeader),
+            DovoSurface(
+              color: DovoColors.surface,
+              padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.md, vertical: DovoSpacing.xs),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (i, m) in plan.matches.indexed)
+                    _MatchRow(key: ValueKey('relink-match-$i'), entry: m, onChanged: (v) => controller.setMatchIncluded(i, v)),
+                ],
+              ),
+            ),
+          ],
+          if (plan.unmatchedPicks.isNotEmpty) ...[
+            const DovoSectionHeader(RelinkStrings.unassignedPicksHeader),
+            DovoSurface(
+              key: const ValueKey('relink-unmatched'),
+              color: DovoColors.surface,
+              padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.md, vertical: DovoSpacing.xs),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [for (final p in plan.unmatchedPicks) _UnmatchedRow(pick: p.pick, check: p.check)],
+              ),
+            ),
+          ],
+          if (located.isNotEmpty) ...[
+            const DovoSectionHeader(RelinkStrings.alreadyLocatedHeader),
+            DovoSurface(
+              key: const ValueKey('relink-already-located'),
+              color: DovoColors.surface,
+              padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.md, vertical: DovoSpacing.xs),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final r in located)
+                    _NameRow(icon: relinkKindIcon(r.asset.kind), color: DovoColors.success, title: r.asset.displayName, subtitle: RelinkStrings.alreadyLocated),
+                ],
+              ),
+            ),
+          ],
+          if (plan.stillMissing.isNotEmpty) ...[
+            const DovoSectionHeader(RelinkStrings.stillMissingHeader),
+            DovoSurface(
+              key: const ValueKey('relink-still-missing'),
+              color: DovoColors.surface,
+              padding: const EdgeInsets.symmetric(horizontal: DovoSpacing.md, vertical: DovoSpacing.xs),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final a in plan.stillMissing)
+                    _NameRow(icon: relinkKindIcon(a.kind), color: DovoColors.warning, title: a.displayName, subtitle: RelinkStrings.statusMissing),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

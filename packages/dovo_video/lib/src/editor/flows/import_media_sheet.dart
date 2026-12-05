@@ -474,6 +474,7 @@ Future<ImportSheetResult?> showImportMediaSheet(
     showDovoSheet<ImportSheetResult>(
       context,
       title: title,
+      isScrollControlled: false,
       builder: (context) => ImportMediaSheet(
         picks: picks,
         job: job,
@@ -682,41 +683,45 @@ class _ImportMediaSheetState extends ConsumerState<ImportMediaSheet> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && _stage == _Stage.running) _cancel();
       },
-      child: Column(
+      child: DovoSheetBody(
         key: const ValueKey('import-media-sheet'),
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _header(),
-          if (_showsPhotosHint(context)) ...[
-            const SizedBox(height: DovoSpacing.sm),
-            const ImportPhotosHint(),
-          ],
-          if (_stage != _Stage.refused) ...[
-            const SizedBox(height: DovoSpacing.md),
-            DovoSurface(
-              color: DovoColors.surface,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final (i, picked) in widget.picks.indexed)
-                    ImportItemTile(
-                      key: ValueKey('import-item-$i'),
-                      picked: picked,
-                      kind: _items[i].asset?.kind,
-                      status: _statusOf(_items[i]),
-                      statusColor: _colorOf(_items[i]),
-                      progress: _progressOf(_items[i]),
-                      trailing: _trailingOf(_items[i]),
-                    ),
-                ],
-              ),
-            ),
-          ],
-          const SizedBox(height: DovoSpacing.lg),
-          _buttons(),
+        // The items scroll; the stage's buttons stay pinned under them.
+        actions: [
+          if (_stage != _Stage.preflight) _buttons(),
         ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _header(),
+            if (_showsPhotosHint(context)) ...[
+              const SizedBox(height: DovoSpacing.sm),
+              const ImportPhotosHint(),
+            ],
+            if (_stage != _Stage.refused) ...[
+              const SizedBox(height: DovoSpacing.md),
+              DovoSurface(
+                color: DovoColors.surface,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final (i, picked) in widget.picks.indexed)
+                      ImportItemTile(
+                        key: ValueKey('import-item-$i'),
+                        picked: picked,
+                        kind: _items[i].asset?.kind,
+                        status: _statusOf(_items[i]),
+                        statusColor: _colorOf(_items[i]),
+                        progress: _progressOf(_items[i]),
+                        trailing: _trailingOf(_items[i]),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -816,9 +821,7 @@ class _ImportMediaSheetState extends ConsumerState<ImportMediaSheet> {
   Widget _buttons() {
     final backLabel = widget.onBack != null ? ImportStrings.back : ImportStrings.close;
     switch (_stage) {
-      case _Stage.preflight:
-        return const SizedBox.shrink();
-      case _Stage.running:
+      case _Stage.preflight || _Stage.running:
         final cancelling = _cancellation?.isCancelled ?? false;
         return DovoButtonBar(
           children: [

@@ -217,7 +217,7 @@ void main() {
     expect(tester.getTopLeft(sheetBox).dy, closeTo(62 + DovoSpacing.sm, 1.0));
   });
 
-  testWidgets('sheet in nested navigator above bottom bar stays below status bar on any viewport height', (tester) async {
+  testWidgets('a sheet kept on a nested navigator above a bottom bar stays below the status bar', (tester) async {
     tester.view.physicalSize = const Size(402, 874);
     tester.view.devicePixelRatio = 1;
     tester.view.padding = const FakeViewPadding(top: 62, bottom: _indicator);
@@ -243,6 +243,7 @@ void main() {
     showDovoSheet<void>(
       innerContext,
       title: 'Actions',
+      useRootNavigator: false,
       maxHeightFactor: 1.0,
       builder: (_) => ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 1200),

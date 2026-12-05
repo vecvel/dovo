@@ -12,6 +12,7 @@ import '../components/dovo_button.dart';
 import '../components/dovo_button_bar.dart';
 import '../components/dovo_chips.dart';
 import '../components/dovo_menu.dart';
+import '../components/dovo_sheet.dart';
 import '../components/dovo_surface.dart';
 import '../components/dovo_switch.dart';
 import '../icons/dovo_icon.dart';
@@ -396,41 +397,9 @@ class DovoExportLayout<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(presetsLabel, style: DovoFlowText.section),
-        const SizedBox(height: DovoSpacing.sm),
-        DovoExportChoices(choices: presets),
-        const SizedBox(height: DovoSpacing.md),
-        summary,
-        for (final notice in notices) ...[
-          const SizedBox(height: DovoSpacing.sm),
-          notice,
-        ],
-        for (final section in sections) ...[
-          const SizedBox(height: DovoSpacing.lg),
-          section,
-        ],
-        const SizedBox(height: DovoSpacing.lg),
-        Text(destinationLabel, style: DovoFlowText.section),
-        const SizedBox(height: DovoSpacing.sm),
-        DovoSegmentedControl<T>(
-          key: destinationKey,
-          value: destination,
-          options: destinations,
-          onChanged: onDestination,
-        ),
-        for (final t in toggles) ...[
-          const SizedBox(height: DovoSpacing.xs),
-          DovoSwitchRow(key: t.key, title: t.title, subtitle: t.subtitle, value: t.value, onChanged: t.onChanged),
-        ],
-        if (issue != null) ...[
-          const SizedBox(height: DovoSpacing.md),
-          issue!,
-        ],
-        const SizedBox(height: DovoSpacing.lg),
+    // The settings scroll; the action stays pinned under them (DovoSheetBody).
+    return DovoSheetBody(
+      actions: [
         DovoButton.primary(
           key: actionKey,
           label: actionLabel,
@@ -439,6 +408,42 @@ class DovoExportLayout<T> extends StatelessWidget {
           onPressed: onAction,
         ),
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(presetsLabel, style: DovoFlowText.section),
+          const SizedBox(height: DovoSpacing.sm),
+          DovoExportChoices(choices: presets),
+          const SizedBox(height: DovoSpacing.md),
+          summary,
+          for (final notice in notices) ...[
+            const SizedBox(height: DovoSpacing.sm),
+            notice,
+          ],
+          for (final section in sections) ...[
+            const SizedBox(height: DovoSpacing.lg),
+            section,
+          ],
+          const SizedBox(height: DovoSpacing.lg),
+          Text(destinationLabel, style: DovoFlowText.section),
+          const SizedBox(height: DovoSpacing.sm),
+          DovoSegmentedControl<T>(
+            key: destinationKey,
+            value: destination,
+            options: destinations,
+            onChanged: onDestination,
+          ),
+          for (final t in toggles) ...[
+            const SizedBox(height: DovoSpacing.xs),
+            DovoSwitchRow(key: t.key, title: t.title, subtitle: t.subtitle, value: t.value, onChanged: t.onChanged),
+          ],
+          if (issue != null) ...[
+            const SizedBox(height: DovoSpacing.md),
+            issue!,
+          ],
+        ],
+      ),
     );
   }
 }

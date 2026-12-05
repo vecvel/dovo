@@ -419,6 +419,8 @@ class RegenerateSheet extends ConsumerStatefulWidget {
     await showDovoSheet<void>(
       context,
       title: RegenerateStrings.title,
+      // The sheet pins its buttons under its choices (DovoSheetBody).
+      isScrollControlled: false,
       builder: (_) => RegenerateSheet(projectId: projectId, track: track, onFollowup: (f) => next = f as _Followup),
     );
     final f = next;
@@ -533,15 +535,12 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
     final controller = ref.read(editorControllerProvider(id).notifier);
     final target = editorState.project == null ? null : _regenerator().targetOf(widget.track);
     if (target == null) {
-      return Column(
+      return DovoSheetBody(
         key: const ValueKey('regenerate-sheet'),
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(RegenerateStrings.notGenerated, key: const ValueKey('regenerate-not-generated'), style: DovoFlowText.body),
-          const SizedBox(height: DovoSpacing.lg),
+        actions: [
           DovoButtonBar(children: [DovoButton.secondary(key: const ValueKey('regenerate-cancel'), label: RegenerateStrings.close, onPressed: _close)]),
         ],
+        child: Text(RegenerateStrings.notGenerated, key: const ValueKey('regenerate-not-generated'), style: DovoFlowText.body),
       );
     }
     final preset = _preset ?? target.provenance.segmentation.preset;
@@ -550,58 +549,9 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
     return Semantics(
       container: true,
       label: RegenerateStrings.title,
-      child: Column(
+      child: DovoSheetBody(
         key: const ValueKey('regenerate-sheet'),
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(target.trackName, key: const ValueKey('regenerate-track'), maxLines: 1, overflow: TextOverflow.ellipsis, style: DovoFlowText.headline),
-          const SizedBox(height: 2),
-          Text(RegenerateStrings.summary(target.provenance), key: const ValueKey('regenerate-summary'), style: DovoFlowText.caption),
-          const SizedBox(height: DovoSpacing.md),
-          _ModeTile(
-            key: const ValueKey('regenerate-mode-resplit'),
-            icon: DovoIcons.split,
-            title: RegenerateStrings.resplit,
-            subtitle: RegenerateStrings.resplitHint,
-            selected: resplit,
-            onTap: _working ? null : () => setState(() => _mode = RegenerateMode.resplit),
-          ),
-          const SizedBox(height: DovoSpacing.xs),
-          _ModeTile(
-            key: const ValueKey('regenerate-mode-transcribe'),
-            icon: DovoIcons.listen,
-            title: RegenerateStrings.transcribe,
-            subtitle: RegenerateStrings.transcribeHint,
-            selected: !resplit,
-            onTap: _working ? null : () => setState(() => _mode = RegenerateMode.transcribe),
-          ),
-          if (resplit) ...[
-            const SizedBox(height: DovoSpacing.md),
-            Text(RegenerateStrings.layout, style: DovoFlowText.section),
-            const SizedBox(height: DovoSpacing.xs),
-            KeyedSubtree(
-              key: const ValueKey('regenerate-layout'),
-              child: DovoSegmentedControl<SegmentationPreset>(
-                value: preset,
-                enabled: !_working,
-                options: [
-                  for (final p in SegmentationPreset.values) DovoOption(value: p, label: CaptionsStrings.presetName(p)),
-                ],
-                onChanged: (p) => setState(() => _preset = p),
-              ),
-            ),
-          ],
-          const SizedBox(height: DovoSpacing.md),
-          Text(RegenerateStrings.scope(target.range), key: const ValueKey('regenerate-scope'), style: DovoFlowText.caption),
-          if (_error case final error?) ...[
-            const SizedBox(height: DovoSpacing.sm),
-            Semantics(
-              liveRegion: true,
-              child: Text(error, key: const ValueKey('regenerate-error'), style: DovoFlowText.caption.copyWith(color: DovoColors.errorLight)),
-            ),
-          ],
-          const SizedBox(height: DovoSpacing.lg),
+        actions: [
           DovoButtonBar(
             children: [
               DovoButton.secondary(key: const ValueKey('regenerate-cancel'), label: RegenerateStrings.cancel, onPressed: _working ? null : _close),
@@ -613,6 +563,58 @@ class _RegenerateSheetState extends ConsumerState<RegenerateSheet> {
             ],
           ),
         ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(target.trackName, key: const ValueKey('regenerate-track'), maxLines: 1, overflow: TextOverflow.ellipsis, style: DovoFlowText.headline),
+            const SizedBox(height: 2),
+            Text(RegenerateStrings.summary(target.provenance), key: const ValueKey('regenerate-summary'), style: DovoFlowText.caption),
+            const SizedBox(height: DovoSpacing.md),
+            _ModeTile(
+              key: const ValueKey('regenerate-mode-resplit'),
+              icon: DovoIcons.split,
+              title: RegenerateStrings.resplit,
+              subtitle: RegenerateStrings.resplitHint,
+              selected: resplit,
+              onTap: _working ? null : () => setState(() => _mode = RegenerateMode.resplit),
+            ),
+            const SizedBox(height: DovoSpacing.xs),
+            _ModeTile(
+              key: const ValueKey('regenerate-mode-transcribe'),
+              icon: DovoIcons.listen,
+              title: RegenerateStrings.transcribe,
+              subtitle: RegenerateStrings.transcribeHint,
+              selected: !resplit,
+              onTap: _working ? null : () => setState(() => _mode = RegenerateMode.transcribe),
+            ),
+            if (resplit) ...[
+              const SizedBox(height: DovoSpacing.md),
+              Text(RegenerateStrings.layout, style: DovoFlowText.section),
+              const SizedBox(height: DovoSpacing.xs),
+              KeyedSubtree(
+                key: const ValueKey('regenerate-layout'),
+                child: DovoSegmentedControl<SegmentationPreset>(
+                  value: preset,
+                  enabled: !_working,
+                  options: [
+                    for (final p in SegmentationPreset.values) DovoOption(value: p, label: CaptionsStrings.presetName(p)),
+                  ],
+                  onChanged: (p) => setState(() => _preset = p),
+                ),
+              ),
+            ],
+            const SizedBox(height: DovoSpacing.md),
+            Text(RegenerateStrings.scope(target.range), key: const ValueKey('regenerate-scope'), style: DovoFlowText.caption),
+            if (_error case final error?) ...[
+              const SizedBox(height: DovoSpacing.sm),
+              Semantics(
+                liveRegion: true,
+                child: Text(error, key: const ValueKey('regenerate-error'), style: DovoFlowText.caption.copyWith(color: DovoColors.errorLight)),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

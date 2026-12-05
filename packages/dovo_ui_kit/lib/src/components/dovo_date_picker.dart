@@ -46,6 +46,7 @@ Future<DateTime?> showDovoDatePicker(
   return showDovoSheet<DateTime>(
     context,
     title: title ?? 'Choose a date',
+    isScrollControlled: false,
     builder: (context) => _DovoDatePickerSheet(initialDate: initial, firstDate: first, lastDate: last),
   );
 }
@@ -67,29 +68,9 @@ class _DovoDatePickerSheetState extends State<_DovoDatePickerSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Semantics(
-          liveRegion: true,
-          child: Text(
-            dovoFormatDate(_value, weekday: true),
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: DovoTextStyles.bodySecondary,
-          ),
-        ),
-        const SizedBox(height: DovoSpacing.md),
-        DovoDateWheels(
-          key: _wheels,
-          initialDate: widget.initialDate,
-          firstDate: widget.firstDate,
-          lastDate: widget.lastDate,
-          onChanged: (date) => setState(() => _value = date),
-        ),
-        const SizedBox(height: DovoSpacing.lg),
+    // Cancel and Done stay pinned under the wheels (DovoSheetBody).
+    return DovoSheetBody(
+      actions: [
         DovoButtonBar(
           children: [
             DovoButton.secondary(label: 'Cancel', onPressed: () => Navigator.of(context).pop()),
@@ -101,6 +82,30 @@ class _DovoDatePickerSheetState extends State<_DovoDatePickerSheet> {
           ],
         ),
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              dovoFormatDate(_value, weekday: true),
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: DovoTextStyles.bodySecondary,
+            ),
+          ),
+          const SizedBox(height: DovoSpacing.md),
+          DovoDateWheels(
+            key: _wheels,
+            initialDate: widget.initialDate,
+            firstDate: widget.firstDate,
+            lastDate: widget.lastDate,
+            onChanged: (date) => setState(() => _value = date),
+          ),
+        ],
+      ),
     );
   }
 }

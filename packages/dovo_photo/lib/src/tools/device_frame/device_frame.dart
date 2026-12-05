@@ -23,6 +23,7 @@ import '../kit/quick_tool_result.dart';
 import '../kit/quick_tool_run.dart';
 import '../kit/quick_tool_screen.dart';
 import '../kit/quick_tool_spec.dart';
+import '../kit/quick_tool_widgets.dart';
 
 /// Device frame, for the catalog.
 const deviceFrameTool = QuickToolDefinition(
@@ -650,23 +651,21 @@ final class DeviceFrameSpec extends QuickToolSpec<DeviceFrameSettings> {
                 ),
             ]),
           ),
-        if (settings.background == DeviceBackground.colour)
-          Padding(
-            padding: const EdgeInsets.only(bottom: DovoSpacing.sm),
-            child: DovoColorRow(
+        QuickSettingsGroup(children: [
+          if (settings.background == DeviceBackground.colour)
+            QuickColorTile(
               key: DeviceFrameKeys.colour,
               label: 'Background colour',
               color: settings.colour,
               onChanged: (c) => update(settings.copyWith(colour: c)),
             ),
+          DovoSwitchRow(
+            key: DeviceFrameKeys.shadow,
+            title: 'Shadow',
+            value: settings.shadow,
+            onChanged: (v) => update(settings.copyWith(shadow: v)),
           ),
-        DovoSwitchRow(
-          key: DeviceFrameKeys.shadow,
-          title: 'Shadow',
-          value: settings.shadow,
-          onChanged: (v) => update(settings.copyWith(shadow: v)),
-        ),
-        const SizedBox(height: DovoSpacing.sm),
+        ]),
       ],
     );
   }

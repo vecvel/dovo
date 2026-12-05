@@ -51,7 +51,7 @@ Future<void> openActiveWifiShareSheet(BuildContext context) async {
   if (_wifiShareSheetOpening || _wifiShareSheetOpen || !context.mounted) return;
   _wifiShareSheetOpening = true;
   try {
-    await showDovoSheet<void>(context, title: WifiShareLabels.share, builder: (_) => const WifiShareSheet());
+    await showDovoSheet<void>(context, title: WifiShareLabels.share, isScrollControlled: false, builder: (_) => const WifiShareSheet());
   } finally {
     _wifiShareSheetOpening = false;
   }
@@ -133,16 +133,31 @@ class _WifiShareSheetState extends ConsumerState<WifiShareSheet> {
     final controller = ref.read(wifiShareProvider.notifier);
     final link = share.link;
     if (link == null) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: DovoSpacing.xl),
-        child: Center(child: Text(WifiShareLabels.noNetwork, style: DovoTextStyles.bodySecondary)),
+      return const DovoSheetBody(
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: DovoSpacing.xl),
+          child: Center(child: Text(WifiShareLabels.noNetwork, style: DovoTextStyles.bodySecondary)),
+        ),
       );
     }
     if (_qrFor != link) {
       _qrFor = link;
       _qr = ref.read(wifiSharePortProvider)?.qrPng(link);
     }
-    return SingleChildScrollView(
+    // The share scrolls; Stop sharing stays pinned under it (DovoSheetBody).
+    return DovoSheetBody(
+      actions: [
+        DovoButton.destructive(
+          key: const ValueKey('wifi-share-stop'),
+          label: WifiShareLabels.stop,
+          icon: DovoIcons.stop,
+          expand: true,
+          onPressed: () {
+            unawaited(controller.stop());
+            Navigator.of(context).maybePop();
+          },
+        ),
+      ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -257,17 +272,6 @@ class _WifiShareSheetState extends ConsumerState<WifiShareSheet> {
                   ),
               ],
             ),
-          const SizedBox(height: DovoSpacing.lg),
-          DovoButton.destructive(
-            key: const ValueKey('wifi-share-stop'),
-            label: WifiShareLabels.stop,
-            icon: DovoIcons.stop,
-            expand: true,
-            onPressed: () {
-              unawaited(controller.stop());
-              Navigator.of(context).maybePop();
-            },
-          ),
         ],
       ),
     );

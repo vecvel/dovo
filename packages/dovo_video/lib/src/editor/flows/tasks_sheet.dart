@@ -191,6 +191,7 @@ class FreezeFrameSheet extends StatefulWidget {
   static Future<TimeUs?> show(BuildContext context) => showDovoSheet<TimeUs?>(
         context,
         title: ClipStrings.freezeTitle,
+        isScrollControlled: false,
         builder: (sheet) => FreezeFrameSheet(onDone: (d) => Navigator.of(sheet).pop(d)),
       );
 
@@ -202,26 +203,10 @@ class _FreezeFrameSheetState extends State<FreezeFrameSheet> {
   late double _seconds = widget.initial;
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) => DovoSheetBody(
         key: const ValueKey<String>('freeze.sheet'),
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(ClipStrings.freezeBody, style: _caption),
-          const SizedBox(height: DovoSpacing.md),
-          DovoNumberField(
-            key: const ValueKey<String>('freeze.duration'),
-            label: ClipStrings.freezeDuration,
-            semanticLabel: ClipStrings.freezeDuration,
-            value: _seconds,
-            min: FreezeFrameSheet.minSeconds,
-            max: FreezeFrameSheet.maxSeconds,
-            step: 0.5,
-            fractionDigits: 1,
-            unit: ClipStrings.secondsUnit,
-            onChanged: (v) => setState(() => _seconds = v),
-          ),
-          const SizedBox(height: DovoSpacing.lg),
+        // Cancel and Freeze stay pinned under the field, above the keyboard.
+        actions: [
           Wrap(
             alignment: WrapAlignment.end,
             spacing: 8,
@@ -242,5 +227,25 @@ class _FreezeFrameSheetState extends State<FreezeFrameSheet> {
             ],
           ),
         ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(ClipStrings.freezeBody, style: _caption),
+            const SizedBox(height: DovoSpacing.md),
+            DovoNumberField(
+              key: const ValueKey<String>('freeze.duration'),
+              label: ClipStrings.freezeDuration,
+              semanticLabel: ClipStrings.freezeDuration,
+              value: _seconds,
+              min: FreezeFrameSheet.minSeconds,
+              max: FreezeFrameSheet.maxSeconds,
+              step: 0.5,
+              fractionDigits: 1,
+              unit: ClipStrings.secondsUnit,
+              onChanged: (v) => setState(() => _seconds = v),
+            ),
+          ],
+        ),
       );
 }

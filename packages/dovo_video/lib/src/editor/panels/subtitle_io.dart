@@ -676,6 +676,7 @@ Future<SubtitleImportChoice?> showSubtitleImportSheet(
     showDovoSheet<SubtitleImportChoice>(
       context,
       title: SubtitleIoStrings.importTitle,
+      isScrollControlled: false,
       builder: (context) => SubtitleImportSheet(
         preview: preview,
         project: project,
@@ -724,83 +725,10 @@ class _SubtitleImportSheetState extends State<SubtitleImportSheet> {
     final issues = result.issues;
     final tracks = SubtitlesPanelModel.subtitleTracks(widget.project);
     final canReplace = _target != null;
-    return Column(
+    // The choices scroll; the buttons stay pinned under them (DovoSheetBody).
+    return DovoSheetBody(
       key: const ValueKey<String>('subtitleIo.import'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          preview.canImport ? SubtitleIoStrings.found(n, preview.fileName) : SubtitleIoStrings.nothingFound(preview.fileName),
-          key: const ValueKey<String>('subtitleIo.headline'),
-          style: _style(DovoTextStyles.headline),
-        ),
-        const SizedBox(height: DovoSpacing.xxs),
-        Text(
-          result.format == SubtitleFormat.vtt ? SubtitleIoStrings.formatVtt : SubtitleIoStrings.formatSrt,
-          style: _style(DovoTextStyles.caption, DovoColors.textSecondary),
-        ),
-        const SizedBox(height: DovoSpacing.sm),
-        if (!preview.canImport) _Note(SubtitleIoStrings.nothingNextStep, icon: DovoIcons.info),
-        if (encoding != null)
-          _Note(
-            encoding,
-            key: const ValueKey<String>('subtitleIo.encoding'),
-            icon: SubtitleIoStrings.isFallback(result.detectedEncoding) ? DovoIcons.warning : DovoIcons.info,
-            color: SubtitleIoStrings.isFallback(result.detectedEncoding) ? DovoColors.warning : DovoColors.textSecondary,
-          ),
-        if (result.strippedTags > 0)
-          _Note(SubtitleIoStrings.strippedTags(result.strippedTags), key: const ValueKey<String>('subtitleIo.stripped'), icon: DovoIcons.formatClear),
-        if (result.ignoredSettings > 0)
-          _Note(SubtitleIoStrings.ignoredSettings(result.ignoredSettings), key: const ValueKey<String>('subtitleIo.ignored'), icon: DovoIcons.info),
-        ..._mappingNotes(preview.mapping),
-        if (issues.isNotEmpty) _Issues(issues),
-        if (preview.canImport) ...[
-          DovoSectionHeader(SubtitleIoStrings.destination, padding: const EdgeInsets.fromLTRB(0, DovoSpacing.md, 0, DovoSpacing.sm)),
-          DovoSegmentedControl<SubtitleImportMode>(
-            key: const ValueKey<String>('subtitleIo.mode'),
-            value: _mode,
-            options: [
-              const DovoOption(value: SubtitleImportMode.newTrack, label: SubtitleIoStrings.newTrack, icon: DovoIcons.add),
-              DovoOption(value: SubtitleImportMode.replace, label: SubtitleIoStrings.replaceTrack, icon: DovoIcons.fileReplace, enabled: canReplace),
-            ],
-            onChanged: (m) => setState(() => _mode = m),
-          ),
-          const SizedBox(height: DovoSpacing.sm),
-          if (_mode == SubtitleImportMode.newTrack)
-            _Note(
-              SubtitleIoStrings.newTrackNote(
-                preview.trackName.isEmpty ? SubtitleStrings.laneName(tracks.length + 1) : preview.trackName,
-                preview.language,
-              ),
-              icon: DovoIcons.subtitles,
-              color: DovoColors.textSecondary,
-            )
-          else ...[
-            for (final t in tracks)
-              DovoListTile(
-                key: ValueKey<String>('subtitleIo.track.${t.id.value}'),
-                title: SubtitlesPanelModel.nameOf(widget.project, t),
-                subtitle: t.locked ? '${SubtitleIoStrings.cueCount(t.items.length)} · ${SubtitleIoStrings.locked}' : SubtitleIoStrings.cueCount(t.items.length),
-                leading: DovoIcon(t.locked ? DovoIcons.lock : DovoIcons.subtitles, size: 20, color: DovoColors.textSecondary),
-                trailing: t.id == _target ? const DovoIcon(DovoIcons.check, size: 20, color: DovoColors.primaryLight) : null,
-                selected: t.id == _target,
-                enabled: !t.locked,
-                dense: true,
-                onTap: () => setState(() => _target = t.id),
-              ),
-            if (_targetTrack(tracks) case final Track t)
-              Padding(
-                padding: const EdgeInsets.only(top: DovoSpacing.xs),
-                child: _Note(
-                  SubtitleIoStrings.replaceNote(t.items.length, SubtitlesPanelModel.nameOf(widget.project, t)),
-                  icon: DovoIcons.info,
-                  color: DovoColors.textSecondary,
-                ),
-              ),
-          ],
-          if (!canReplace) _Note(SubtitleIoStrings.noReplaceTarget, icon: DovoIcons.info, color: DovoColors.textMuted),
-        ],
-        const SizedBox(height: DovoSpacing.lg),
+      actions: [
         if (preview.canImport)
           DovoButtonBar(
             children: [
@@ -821,6 +749,83 @@ class _SubtitleImportSheetState extends State<SubtitleImportSheet> {
             onPressed: () => widget.onDone(null),
           ),
       ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            preview.canImport ? SubtitleIoStrings.found(n, preview.fileName) : SubtitleIoStrings.nothingFound(preview.fileName),
+            key: const ValueKey<String>('subtitleIo.headline'),
+            style: _style(DovoTextStyles.headline),
+          ),
+          const SizedBox(height: DovoSpacing.xxs),
+          Text(
+            result.format == SubtitleFormat.vtt ? SubtitleIoStrings.formatVtt : SubtitleIoStrings.formatSrt,
+            style: _style(DovoTextStyles.caption, DovoColors.textSecondary),
+          ),
+          const SizedBox(height: DovoSpacing.sm),
+          if (!preview.canImport) _Note(SubtitleIoStrings.nothingNextStep, icon: DovoIcons.info),
+          if (encoding != null)
+            _Note(
+              encoding,
+              key: const ValueKey<String>('subtitleIo.encoding'),
+              icon: SubtitleIoStrings.isFallback(result.detectedEncoding) ? DovoIcons.warning : DovoIcons.info,
+              color: SubtitleIoStrings.isFallback(result.detectedEncoding) ? DovoColors.warning : DovoColors.textSecondary,
+            ),
+          if (result.strippedTags > 0)
+            _Note(SubtitleIoStrings.strippedTags(result.strippedTags), key: const ValueKey<String>('subtitleIo.stripped'), icon: DovoIcons.formatClear),
+          if (result.ignoredSettings > 0)
+            _Note(SubtitleIoStrings.ignoredSettings(result.ignoredSettings), key: const ValueKey<String>('subtitleIo.ignored'), icon: DovoIcons.info),
+          ..._mappingNotes(preview.mapping),
+          if (issues.isNotEmpty) _Issues(issues),
+          if (preview.canImport) ...[
+            DovoSectionHeader(SubtitleIoStrings.destination, padding: const EdgeInsets.fromLTRB(0, DovoSpacing.md, 0, DovoSpacing.sm)),
+            DovoSegmentedControl<SubtitleImportMode>(
+              key: const ValueKey<String>('subtitleIo.mode'),
+              value: _mode,
+              options: [
+                const DovoOption(value: SubtitleImportMode.newTrack, label: SubtitleIoStrings.newTrack, icon: DovoIcons.add),
+                DovoOption(value: SubtitleImportMode.replace, label: SubtitleIoStrings.replaceTrack, icon: DovoIcons.fileReplace, enabled: canReplace),
+              ],
+              onChanged: (m) => setState(() => _mode = m),
+            ),
+            const SizedBox(height: DovoSpacing.sm),
+            if (_mode == SubtitleImportMode.newTrack)
+              _Note(
+                SubtitleIoStrings.newTrackNote(
+                  preview.trackName.isEmpty ? SubtitleStrings.laneName(tracks.length + 1) : preview.trackName,
+                  preview.language,
+                ),
+                icon: DovoIcons.subtitles,
+                color: DovoColors.textSecondary,
+              )
+            else ...[
+              for (final t in tracks)
+                DovoListTile(
+                  key: ValueKey<String>('subtitleIo.track.${t.id.value}'),
+                  title: SubtitlesPanelModel.nameOf(widget.project, t),
+                  subtitle: t.locked ? '${SubtitleIoStrings.cueCount(t.items.length)} · ${SubtitleIoStrings.locked}' : SubtitleIoStrings.cueCount(t.items.length),
+                  leading: DovoIcon(t.locked ? DovoIcons.lock : DovoIcons.subtitles, size: 20, color: DovoColors.textSecondary),
+                  trailing: t.id == _target ? const DovoIcon(DovoIcons.check, size: 20, color: DovoColors.primaryLight) : null,
+                  selected: t.id == _target,
+                  enabled: !t.locked,
+                  dense: true,
+                  onTap: () => setState(() => _target = t.id),
+                ),
+              if (_targetTrack(tracks) case final Track t)
+                Padding(
+                  padding: const EdgeInsets.only(top: DovoSpacing.xs),
+                  child: _Note(
+                    SubtitleIoStrings.replaceNote(t.items.length, SubtitlesPanelModel.nameOf(widget.project, t)),
+                    icon: DovoIcons.info,
+                    color: DovoColors.textSecondary,
+                  ),
+                ),
+            ],
+            if (!canReplace) _Note(SubtitleIoStrings.noReplaceTarget, icon: DovoIcons.info, color: DovoColors.textMuted),
+          ],
+        ],
+      ),
     );
   }
 
@@ -1057,6 +1062,7 @@ Future<SubtitleExportChoice?> showSubtitleExportSheet(BuildContext context, {req
     showDovoSheet<SubtitleExportChoice>(
       context,
       title: SubtitleIoStrings.exportTitle,
+      isScrollControlled: false,
       builder: (context) => SubtitleExportSheet(
         project: project,
         initialTrack: initialTrack,
@@ -1105,60 +1111,10 @@ class _SubtitleExportSheetState extends State<SubtitleExportSheet> {
     }
     final name = track == null ? null : SubtitleIo.exportFileName(project, track, _format);
     final resolved = track == null ? null : SubtitleIo.optionsFor(track, _options);
-    return Column(
+    // The options scroll; Share and Save stay pinned under them (DovoSheetBody).
+    return DovoSheetBody(
       key: const ValueKey<String>('subtitleIo.export'),
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (tracks.length > 1) ...[
-          DovoSectionHeader(SubtitleIoStrings.exportTrack, padding: const EdgeInsets.fromLTRB(0, 0, 0, DovoSpacing.sm)),
-          for (final t in tracks)
-            DovoListTile(
-              key: ValueKey<String>('subtitleIo.exportTrack.${t.id.value}'),
-              title: SubtitleIo.exportLabelOf(project, t),
-              subtitle: SubtitleIo.isGenerated(t)
-                  ? '${SubtitleIoStrings.cueCount(SubtitleIo.cuesOf(t).length)} · ${SubtitleIoStrings.generated}'
-                  : SubtitleIoStrings.cueCount(SubtitleIo.cuesOf(t).length),
-              leading: DovoIcon(
-                SubtitleIo.isTranslated(t) ? DovoIcons.translate : (SubtitleIo.isGenerated(t) ? DovoIcons.ai : DovoIcons.subtitles),
-                size: 20,
-                color: DovoColors.textSecondary,
-              ),
-              trailing: t.id == _track ? const DovoIcon(DovoIcons.check, size: 20, color: DovoColors.primaryLight) : null,
-              selected: t.id == _track,
-              dense: true,
-              onTap: () => setState(() => _track = t.id),
-            ),
-        ],
-        DovoSectionHeader(SubtitleIoStrings.exportFormat, padding: const EdgeInsets.fromLTRB(0, DovoSpacing.sm, 0, DovoSpacing.sm)),
-        DovoSegmentedControl<SubtitleFormat>(
-          key: const ValueKey<String>('subtitleIo.format'),
-          value: _format,
-          options: const [
-            DovoOption(value: SubtitleFormat.srt, label: SubtitleIoStrings.srt),
-            DovoOption(value: SubtitleFormat.vtt, label: SubtitleIoStrings.vtt),
-          ],
-          onChanged: (f) => setState(() => _format = f),
-        ),
-        const SizedBox(height: DovoSpacing.sm),
-        Text(
-          _format == SubtitleFormat.srt ? SubtitleIoStrings.srtHint : SubtitleIoStrings.vttHint,
-          style: _style(DovoTextStyles.caption, DovoColors.textSecondary),
-        ),
-        if (resolved != null && EditorFlags.autoCaptionsEnabled) // EXTENDED: S5-W
-          SubtitleFileOptionsView(
-            options: _options,
-            speakersOn: resolved.speakerNames ?? false,
-            rtlOn: resolved.rtlMarks ?? false,
-            srt: _format == SubtitleFormat.srt,
-            vtt: _format == SubtitleFormat.vtt,
-            onChanged: (o) => setState(() => _options = o),
-          ),
-        if (name != null) ...[
-          DovoSectionHeader(SubtitleIoStrings.fileName, padding: const EdgeInsets.fromLTRB(0, DovoSpacing.md, 0, DovoSpacing.xs)),
-          Text(name, key: const ValueKey<String>('subtitleIo.fileName'), style: _style(DovoTextStyles.body)),
-        ],
-        const SizedBox(height: DovoSpacing.lg),
+      actions: [
         DovoButtonBar(
           children: [
             DovoButton.secondary(
@@ -1176,6 +1132,60 @@ class _SubtitleExportSheetState extends State<SubtitleExportSheet> {
           ],
         ),
       ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (tracks.length > 1) ...[
+            DovoSectionHeader(SubtitleIoStrings.exportTrack, padding: const EdgeInsets.fromLTRB(0, 0, 0, DovoSpacing.sm)),
+            for (final t in tracks)
+              DovoListTile(
+                key: ValueKey<String>('subtitleIo.exportTrack.${t.id.value}'),
+                title: SubtitleIo.exportLabelOf(project, t),
+                subtitle: SubtitleIo.isGenerated(t)
+                    ? '${SubtitleIoStrings.cueCount(SubtitleIo.cuesOf(t).length)} · ${SubtitleIoStrings.generated}'
+                    : SubtitleIoStrings.cueCount(SubtitleIo.cuesOf(t).length),
+                leading: DovoIcon(
+                  SubtitleIo.isTranslated(t) ? DovoIcons.translate : (SubtitleIo.isGenerated(t) ? DovoIcons.ai : DovoIcons.subtitles),
+                  size: 20,
+                  color: DovoColors.textSecondary,
+                ),
+                trailing: t.id == _track ? const DovoIcon(DovoIcons.check, size: 20, color: DovoColors.primaryLight) : null,
+                selected: t.id == _track,
+                dense: true,
+                onTap: () => setState(() => _track = t.id),
+              ),
+          ],
+          DovoSectionHeader(SubtitleIoStrings.exportFormat, padding: const EdgeInsets.fromLTRB(0, DovoSpacing.sm, 0, DovoSpacing.sm)),
+          DovoSegmentedControl<SubtitleFormat>(
+            key: const ValueKey<String>('subtitleIo.format'),
+            value: _format,
+            options: const [
+              DovoOption(value: SubtitleFormat.srt, label: SubtitleIoStrings.srt),
+              DovoOption(value: SubtitleFormat.vtt, label: SubtitleIoStrings.vtt),
+            ],
+            onChanged: (f) => setState(() => _format = f),
+          ),
+          const SizedBox(height: DovoSpacing.sm),
+          Text(
+            _format == SubtitleFormat.srt ? SubtitleIoStrings.srtHint : SubtitleIoStrings.vttHint,
+            style: _style(DovoTextStyles.caption, DovoColors.textSecondary),
+          ),
+          if (resolved != null && EditorFlags.autoCaptionsEnabled) // EXTENDED: S5-W
+            SubtitleFileOptionsView(
+              options: _options,
+              speakersOn: resolved.speakerNames ?? false,
+              rtlOn: resolved.rtlMarks ?? false,
+              srt: _format == SubtitleFormat.srt,
+              vtt: _format == SubtitleFormat.vtt,
+              onChanged: (o) => setState(() => _options = o),
+            ),
+          if (name != null) ...[
+            DovoSectionHeader(SubtitleIoStrings.fileName, padding: const EdgeInsets.fromLTRB(0, DovoSpacing.md, 0, DovoSpacing.xs)),
+            Text(name, key: const ValueKey<String>('subtitleIo.fileName'), style: _style(DovoTextStyles.body)),
+          ],
+        ],
+      ),
     );
   }
 

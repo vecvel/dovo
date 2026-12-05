@@ -57,13 +57,9 @@ class CaptionsProgressPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    return DovoSheetBody(
       key: ValueKey(_isDownload ? 'captions-download' : 'captions-running'),
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (_isDownload) ..._downloadRows() else ..._jobRows(),
-        const SizedBox(height: DovoSpacing.lg),
+      actions: [
         DovoButtonBar(
           children: [
             DovoButton.secondary(key: const ValueKey('captions-cancel'), label: CaptionsStrings.cancel, onPressed: onCancel),
@@ -71,6 +67,13 @@ class CaptionsProgressPanel extends StatelessWidget {
           ],
         ),
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_isDownload) ..._downloadRows() else ..._jobRows(),
+        ],
+      ),
     );
   }
 

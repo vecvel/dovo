@@ -43,6 +43,7 @@ Future<void> showPdfCompressSheet(
     showDovoSheet<void>(
       context,
       title: 'Compress PDF',
+      isScrollControlled: false,
       builder: (sheetContext) => PdfCompressPanel(
         controller: () => PdfCompressController(
           engine: engine,
@@ -102,7 +103,9 @@ class _PdfCompressPanelState extends State<PdfCompressPanel> {
   Widget build(BuildContext context) {
     final running = _c.phase == PdfCompressPhase.running;
     final before = _c.beforeBytes;
-    return SingleChildScrollView(
+    // The presets scroll; the outcome and its button stay pinned under them (DovoSheetBody).
+    return DovoSheetBody(
+      actions: [Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: _footer())],
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -133,8 +136,6 @@ class _PdfCompressPanelState extends State<PdfCompressPanel> {
                 ),
             ],
           ),
-          const SizedBox(height: DovoSpacing.lg),
-          ..._footer(),
         ],
       ),
     );

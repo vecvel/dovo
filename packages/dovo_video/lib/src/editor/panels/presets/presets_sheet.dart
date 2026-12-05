@@ -48,6 +48,7 @@ const double presetTileGap = DovoSpacing.sm;
 Future<void> showPresetsSheet(BuildContext context, {required ProjectId projectId, required TrackId track}) => showDovoSheet<void>(
       context,
       title: PresetsStrings.title,
+      isScrollControlled: false,
       builder: (_) => EditorScope(projectId: projectId, child: PresetsSheet(track: track)),
     );
 
@@ -235,40 +236,23 @@ class PresetsSheetState extends ConsumerState<PresetsSheet> {
       mine = grid(PresetsKeys.userGrid, presets.presets);
     }
 
-    return Column(
+    // The lock note stays on top and Save current stays pinned under the presets (DovoSheetBody).
+    return DovoSheetBody(
       key: PresetsKeys.sheet,
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (lane != null && lane.locked)
-          Padding(
-            key: PresetsKeys.locked,
-            padding: const EdgeInsets.only(bottom: DovoSpacing.xs),
-            child: Row(
-              children: [
-                const DovoIcon(DovoIcons.lock, size: 16, color: DovoColors.textSecondary),
-                const SizedBox(width: DovoSpacing.xs),
-                Expanded(child: Text(PresetsStrings.locked, maxLines: 3, overflow: TextOverflow.ellipsis, style: DovoTextStyles.bodySecondary)),
-              ],
-            ),
-          ),
-        Flexible(
-          child: ClipRect(
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+      top: lane != null && lane.locked
+          ? Padding(
+              key: PresetsKeys.locked,
+              padding: const EdgeInsets.only(bottom: DovoSpacing.xs),
+              child: Row(
                 children: [
-                  heading(PresetsStrings.builtInHeading),
-                  grid(PresetsKeys.builtInGrid, BuiltInSubtitlePresets.all),
-                  heading(PresetsStrings.myPresetsHeading),
-                  mine,
+                  const DovoIcon(DovoIcons.lock, size: 16, color: DovoColors.textSecondary),
+                  const SizedBox(width: DovoSpacing.xs),
+                  Expanded(child: Text(PresetsStrings.locked, maxLines: 3, overflow: TextOverflow.ellipsis, style: DovoTextStyles.bodySecondary)),
                 ],
               ),
-            ),
-          ),
-        ),
-        const SizedBox(height: DovoSpacing.sm),
+            )
+          : null,
+      actions: [
         DovoButton.secondary(
           key: PresetsKeys.save,
           label: PresetsStrings.saveCurrent,
@@ -277,6 +261,16 @@ class PresetsSheetState extends ConsumerState<PresetsSheet> {
           onPressed: lane != null && canManage ? () => unawaited(saveCurrent()) : null,
         ),
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          heading(PresetsStrings.builtInHeading),
+          grid(PresetsKeys.builtInGrid, BuiltInSubtitlePresets.all),
+          heading(PresetsStrings.myPresetsHeading),
+          mine,
+        ],
+      ),
     );
   }
 }

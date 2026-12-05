@@ -359,20 +359,14 @@ final class WallpaperSpec extends QuickToolSpec<WallpaperSettings> {
             ),
           ),
           if (settings.backdrop == WallpaperBackdrop.colour)
-            Padding(
-              padding: const EdgeInsets.only(bottom: DovoSpacing.md),
-              child: Row(
-                children: [
-                  Expanded(child: Text('Colour', style: DovoFlowText.section)),
-                  DovoColorField(
-                    key: WallpaperKeys.colour,
-                    label: 'Background colour',
-                    color: Color(settings.colour),
-                    onChanged: (c) => update(settings.copyWith(colour: c.toARGB32() | 0xFF000000)),
-                  ),
-                ],
+            QuickSettingsGroup(children: [
+              QuickColorTile(
+                key: WallpaperKeys.colour,
+                label: 'Background colour',
+                color: Color(settings.colour),
+                onChanged: (c) => update(settings.copyWith(colour: c.toARGB32() | 0xFF000000)),
               ),
-            ),
+            ]),
         ],
         QuickSliderRow(
           key: WallpaperKeys.zoom,

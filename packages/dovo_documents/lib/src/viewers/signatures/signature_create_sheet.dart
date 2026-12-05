@@ -110,6 +110,7 @@ Future<SavedSignature?> showSignatureCreateSheet(
     showDovoSheet<SavedSignature>(
       context,
       title: 'New signature',
+      isScrollControlled: false,
       builder: (sheetContext) => SignatureCreatePanel(
         store: store,
         fonts: fonts,
@@ -270,7 +271,29 @@ class _SignatureCreatePanelState extends State<SignatureCreatePanel> {
       if (widget.pickPhoto != null || widget.pickFile != null) const DovoOption(value: SignatureCreateMode.import, label: 'Import', icon: DovoIcons.photo),
     ];
     final message = _message;
-    return SingleChildScrollView(
+    // Cancel and Save stay pinned under the pad and the fields (DovoSheetBody).
+    return DovoSheetBody(
+      actions: [
+        Wrap(
+          alignment: WrapAlignment.end,
+          spacing: DovoSpacing.sm,
+          runSpacing: DovoSpacing.xs,
+          children: [
+            DovoButton.secondary(
+              key: const ValueKey('signature-create-cancel'),
+              label: 'Cancel',
+              semanticLabel: 'Cancel',
+              onPressed: _working ? null : () => widget.onDone(null),
+            ),
+            DovoButton.primary(
+              key: const ValueKey('signature-create-save'),
+              label: 'Save signature',
+              semanticLabel: 'Save signature',
+              onPressed: _ready && !_working ? () => unawaited(_save()) : null,
+            ),
+          ],
+        ),
+      ],
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -291,26 +314,6 @@ class _SignatureCreatePanelState extends State<SignatureCreatePanel> {
             const SizedBox(height: DovoSpacing.sm),
             Text(message, key: const ValueKey('signature-create-message'), style: DovoTextStyles.footnote.copyWith(color: DovoColors.textSecondary)),
           ],
-          const SizedBox(height: DovoSpacing.lg),
-          Wrap(
-            alignment: WrapAlignment.end,
-            spacing: DovoSpacing.sm,
-            runSpacing: DovoSpacing.xs,
-            children: [
-              DovoButton.secondary(
-                key: const ValueKey('signature-create-cancel'),
-                label: 'Cancel',
-                semanticLabel: 'Cancel',
-                onPressed: _working ? null : () => widget.onDone(null),
-              ),
-              DovoButton.primary(
-                key: const ValueKey('signature-create-save'),
-                label: 'Save signature',
-                semanticLabel: 'Save signature',
-                onPressed: _ready && !_working ? () => unawaited(_save()) : null,
-              ),
-            ],
-          ),
         ],
       ),
     );

@@ -137,6 +137,8 @@ Future<void> showRemoveEmojisSheet(BuildContext context, {required ProjectId pro
     showDovoSheet<void>(
       context,
       title: EmojiStrings.removeTitle,
+      // The sheet pins its buttons under its choices (DovoSheetBody).
+      isScrollControlled: false,
       builder: (_) => RemoveEmojisSheet(projectId: projectId, track: track, cues: cues),
     );
 
@@ -199,16 +201,14 @@ class _RemoveEmojisSheetState extends ConsumerState<RemoveEmojisSheet> {
     final lane = at == null ? null : project!.tracks[at];
     final counts = lane == null ? EmojiCounts.zero : EmojiCounts.of(lane, cues: widget.cues);
     if (counts.isEmpty) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const DovoEmptyState(key: RemoveEmojisKeys.empty, icon: DovoIcons.emoji, title: EmojiStrings.none),
+      return DovoSheetBody(
+        actions: [
           DovoButtonBar(
             fill: false,
             children: [DovoButton.secondary(key: RemoveEmojisKeys.cancel, label: EmojiStrings.done, onPressed: _close)],
           ),
         ],
+        child: const DovoEmptyState(key: RemoveEmojisKeys.empty, icon: DovoIcons.emoji, title: EmojiStrings.none),
       );
     }
     final ready = isReady && controller.canEdit && !controller.readOnly && !(lane?.locked ?? true);
@@ -218,54 +218,8 @@ class _RemoveEmojisSheetState extends ConsumerState<RemoveEmojisSheet> {
     return Semantics(
       container: true,
       label: EmojiStrings.removeTitle,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (lane?.locked ?? false) ...[
-            Text(EmojiStrings.locked, key: RemoveEmojisKeys.locked, style: _captionStyle),
-            const SizedBox(height: DovoSpacing.sm),
-          ],
-          Semantics(header: true, child: Text(EmojiStrings.whichEmojis, style: _captionStyle)),
-          const SizedBox(height: DovoSpacing.xs),
-          _ChoiceTile(
-            key: RemoveEmojisKeys.onlyAi,
-            icon: DovoIcons.ai,
-            title: EmojiStrings.onlyAi(counts.aiAdded),
-            subtitle: counts.aiAdded == 0 ? EmojiStrings.noAiEmojis : null,
-            selected: onlyAi,
-            onTap: counts.aiAdded > 0 ? () => setState(() => _onlyAi = true) : null,
-          ),
-          const SizedBox(height: DovoSpacing.xs),
-          _ChoiceTile(
-            key: RemoveEmojisKeys.all,
-            icon: DovoIcons.emoji,
-            title: EmojiStrings.all(counts.all),
-            subtitle: EmojiStrings.allHint,
-            selected: !onlyAi,
-            onTap: () => setState(() => _onlyAi = false),
-          ),
-          const SizedBox(height: DovoSpacing.sm),
-          if (emptied > 0) ...[
-            Semantics(
-              liveRegion: true,
-              child: Row(
-                key: RemoveEmojisKeys.emptied,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Padding(
-                    padding: EdgeInsets.only(top: 1),
-                    child: DovoIcon(DovoIcons.info, size: 18, color: DovoColors.textSecondary),
-                  ),
-                  const SizedBox(width: DovoSpacing.xs),
-                  Expanded(child: Text(EmojiStrings.emptiedNote(emptied), style: _bodyStyle)),
-                ],
-              ),
-            ),
-            const SizedBox(height: DovoSpacing.xs),
-          ],
-          Text(EmojiStrings.undoHint, style: _captionStyle),
-          const SizedBox(height: DovoSpacing.md),
+      child: DovoSheetBody(
+        actions: [
           DovoButtonBar(
             children: [
               DovoButton.secondary(key: RemoveEmojisKeys.cancel, label: EmojiStrings.cancel, onPressed: _close),
@@ -277,6 +231,55 @@ class _RemoveEmojisSheetState extends ConsumerState<RemoveEmojisSheet> {
             ],
           ),
         ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (lane?.locked ?? false) ...[
+              Text(EmojiStrings.locked, key: RemoveEmojisKeys.locked, style: _captionStyle),
+              const SizedBox(height: DovoSpacing.sm),
+            ],
+            Semantics(header: true, child: Text(EmojiStrings.whichEmojis, style: _captionStyle)),
+            const SizedBox(height: DovoSpacing.xs),
+            _ChoiceTile(
+              key: RemoveEmojisKeys.onlyAi,
+              icon: DovoIcons.ai,
+              title: EmojiStrings.onlyAi(counts.aiAdded),
+              subtitle: counts.aiAdded == 0 ? EmojiStrings.noAiEmojis : null,
+              selected: onlyAi,
+              onTap: counts.aiAdded > 0 ? () => setState(() => _onlyAi = true) : null,
+            ),
+            const SizedBox(height: DovoSpacing.xs),
+            _ChoiceTile(
+              key: RemoveEmojisKeys.all,
+              icon: DovoIcons.emoji,
+              title: EmojiStrings.all(counts.all),
+              subtitle: EmojiStrings.allHint,
+              selected: !onlyAi,
+              onTap: () => setState(() => _onlyAi = false),
+            ),
+            const SizedBox(height: DovoSpacing.sm),
+            if (emptied > 0) ...[
+              Semantics(
+                liveRegion: true,
+                child: Row(
+                  key: RemoveEmojisKeys.emptied,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.only(top: 1),
+                      child: DovoIcon(DovoIcons.info, size: 18, color: DovoColors.textSecondary),
+                    ),
+                    const SizedBox(width: DovoSpacing.xs),
+                    Expanded(child: Text(EmojiStrings.emptiedNote(emptied), style: _bodyStyle)),
+                  ],
+                ),
+              ),
+              const SizedBox(height: DovoSpacing.xs),
+            ],
+            Text(EmojiStrings.undoHint, style: _captionStyle),
+          ],
+        ),
       ),
     );
   }

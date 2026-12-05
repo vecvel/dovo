@@ -166,6 +166,8 @@ void arrangeNewProject(EditSession session, List<MediaAsset> assets, {required N
 Future<ProjectId?> showNewProjectSheet(BuildContext context) => showDovoSheet<ProjectId>(
       context,
       title: NewProjectStrings.title,
+      // Both steps (compose, then the import) pin their buttons (DovoSheetBody).
+      isScrollControlled: false,
       builder: (context) => const NewProjectSheet(),
     );
 
@@ -337,92 +339,10 @@ class _NewProjectSheetState extends ConsumerState<NewProjectSheet> {
   Widget _compose(BuildContext context) {
     final platform = Theme.of(context).platform;
     final photosHint = platform == TargetPlatform.iOS && _picks.any((p) => p.origin == MediaOrigin.photos);
-    return Column(
+    // The choices scroll; Start empty and Create stay pinned under them (DovoSheetBody).
+    return DovoSheetBody(
       key: const ValueKey('new-project-sheet'),
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const _SectionLabel(NewProjectStrings.mediaSection),
-        DovoButtonBar(
-          children: [
-            DovoButton.secondary(
-              key: const ValueKey('new-project-photos'),
-              label: NewProjectStrings.photosButton(platform),
-              icon: DovoIcons.photos,
-              onPressed: _busy ? null : () => _pick(MediaPickSource.photos),
-            ),
-            DovoButton.secondary(
-              key: const ValueKey('new-project-files'),
-              label: NewProjectStrings.filesButton,
-              icon: DovoIcons.folderOpen,
-              onPressed: _busy ? null : () => _pick(MediaPickSource.files),
-            ),
-          ],
-        ),
-        if (_notice case final notice?) ...[
-          const SizedBox(height: DovoSpacing.sm),
-          _Notice(notice),
-        ],
-        const SizedBox(height: DovoSpacing.sm),
-        if (_picks.isEmpty)
-          Text(NewProjectStrings.mediaHint, style: DovoTextStyles.caption.copyWith(color: DovoColors.textSecondary, height: 1.35))
-        else
-          DovoSurface(
-            key: const ValueKey('new-project-picks'),
-            color: DovoColors.surface,
-            padding: const EdgeInsets.only(left: DovoSpacing.md, right: DovoSpacing.xs),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final p in _picks)
-                  ImportItemTile(
-                    key: ValueKey('new-project-pick-${p.uri}'),
-                    picked: p,
-                    status: _errors.containsKey(p.uri) ? ImportStrings.itemError(_errors[p.uri]!) : _describe(p),
-                    statusColor: _errors.containsKey(p.uri) ? DovoColors.errorLight : DovoColors.textSecondary,
-                    trailing: DovoIconButton(
-                      icon: DovoIcons.close,
-                      size: 32,
-                      iconSize: 18,
-                      color: DovoColors.textSecondary,
-                      tooltip: NewProjectStrings.removeItem(p.displayName),
-                      semanticLabel: NewProjectStrings.removeItem(p.displayName),
-                      onPressed: () => _remove(p),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        if (photosHint) ...[
-          const SizedBox(height: DovoSpacing.sm),
-          const ImportPhotosHint(),
-        ],
-        const _SectionLabel(NewProjectStrings.formatSection),
-        DovoSegmentedControl<NewProjectFormat>(
-          key: const ValueKey('new-project-format'),
-          value: _format,
-          options: [for (final f in NewProjectFormat.values) DovoOption(value: f, label: f.label)],
-          onChanged: (f) => setState(() => _format = f),
-        ),
-        if (_format == NewProjectFormat.auto) ...[
-          const SizedBox(height: DovoSpacing.xs + 2),
-          Text(NewProjectStrings.formatAutoHint, style: DovoTextStyles.caption.copyWith(color: DovoColors.textSecondary, height: 1.35)),
-        ],
-        const _SectionLabel(NewProjectStrings.nameSection),
-        DovoTextField(
-          key: const ValueKey('new-project-name'),
-          controller: _name,
-          hint: NewProjectStrings.untitled,
-          errorText: _nameError,
-          semanticLabel: NewProjectStrings.nameSection,
-          textInputAction: TextInputAction.done,
-          inputFormatters: [LengthLimitingTextInputFormatter(120)],
-          onChanged: (_) {
-            if (_nameError != null) setState(() => _nameError = null);
-          },
-        ),
-        const SizedBox(height: DovoSpacing.lg),
+      actions: [
         DovoButtonBar(
           children: [
             DovoButton.secondary(
@@ -439,6 +359,92 @@ class _NewProjectSheetState extends ConsumerState<NewProjectSheet> {
           ],
         ),
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const _SectionLabel(NewProjectStrings.mediaSection),
+          DovoButtonBar(
+            children: [
+              DovoButton.secondary(
+                key: const ValueKey('new-project-photos'),
+                label: NewProjectStrings.photosButton(platform),
+                icon: DovoIcons.photos,
+                onPressed: _busy ? null : () => _pick(MediaPickSource.photos),
+              ),
+              DovoButton.secondary(
+                key: const ValueKey('new-project-files'),
+                label: NewProjectStrings.filesButton,
+                icon: DovoIcons.folderOpen,
+                onPressed: _busy ? null : () => _pick(MediaPickSource.files),
+              ),
+            ],
+          ),
+          if (_notice case final notice?) ...[
+            const SizedBox(height: DovoSpacing.sm),
+            _Notice(notice),
+          ],
+          const SizedBox(height: DovoSpacing.sm),
+          if (_picks.isEmpty)
+            Text(NewProjectStrings.mediaHint, style: DovoTextStyles.caption.copyWith(color: DovoColors.textSecondary, height: 1.35))
+          else
+            DovoSurface(
+              key: const ValueKey('new-project-picks'),
+              color: DovoColors.surface,
+              padding: const EdgeInsets.only(left: DovoSpacing.md, right: DovoSpacing.xs),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final p in _picks)
+                    ImportItemTile(
+                      key: ValueKey('new-project-pick-${p.uri}'),
+                      picked: p,
+                      status: _errors.containsKey(p.uri) ? ImportStrings.itemError(_errors[p.uri]!) : _describe(p),
+                      statusColor: _errors.containsKey(p.uri) ? DovoColors.errorLight : DovoColors.textSecondary,
+                      trailing: DovoIconButton(
+                        icon: DovoIcons.close,
+                        size: 32,
+                        iconSize: 18,
+                        color: DovoColors.textSecondary,
+                        tooltip: NewProjectStrings.removeItem(p.displayName),
+                        semanticLabel: NewProjectStrings.removeItem(p.displayName),
+                        onPressed: () => _remove(p),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          if (photosHint) ...[
+            const SizedBox(height: DovoSpacing.sm),
+            const ImportPhotosHint(),
+          ],
+          const _SectionLabel(NewProjectStrings.formatSection),
+          DovoSegmentedControl<NewProjectFormat>(
+            key: const ValueKey('new-project-format'),
+            value: _format,
+            options: [for (final f in NewProjectFormat.values) DovoOption(value: f, label: f.label)],
+            onChanged: (f) => setState(() => _format = f),
+          ),
+          if (_format == NewProjectFormat.auto) ...[
+            const SizedBox(height: DovoSpacing.xs + 2),
+            Text(NewProjectStrings.formatAutoHint, style: DovoTextStyles.caption.copyWith(color: DovoColors.textSecondary, height: 1.35)),
+          ],
+          const _SectionLabel(NewProjectStrings.nameSection),
+          DovoTextField(
+            key: const ValueKey('new-project-name'),
+            controller: _name,
+            hint: NewProjectStrings.untitled,
+            errorText: _nameError,
+            semanticLabel: NewProjectStrings.nameSection,
+            textInputAction: TextInputAction.done,
+            inputFormatters: [LengthLimitingTextInputFormatter(120)],
+            onChanged: (_) {
+              if (_nameError != null) setState(() => _nameError = null);
+            },
+          ),
+        ],
+      ),
     );
   }
 

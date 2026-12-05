@@ -329,20 +329,9 @@ class PdfColorAddButton extends StatelessWidget implements DovoEdgeBleed {
     final picked = await showDovoSheet<Color>(
       context,
       title: 'Custom colour',
-      builder: (context) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ValueListenableBuilder<Color>(
-            valueListenable: current,
-            builder: (context, value, _) => DovoColorPicker(
-              color: value,
-              showOpacity: false,
-              semanticLabel: 'Custom colour',
-              onChanged: (c) => current.value = c,
-            ),
-          ),
-          const SizedBox(height: DovoSpacing.md),
+      // Use colour stays pinned under the picker, above the keyboard of its hex field.
+      builder: (context) => DovoSheetBody(
+        actions: [
           DovoButton.primary(
             key: const ValueKey('pdf-color-use'),
             label: 'Use colour',
@@ -350,6 +339,15 @@ class PdfColorAddButton extends StatelessWidget implements DovoEdgeBleed {
             onPressed: () => Navigator.of(context).pop(current.value),
           ),
         ],
+        child: ValueListenableBuilder<Color>(
+          valueListenable: current,
+          builder: (context, value, _) => DovoColorPicker(
+            color: value,
+            showOpacity: false,
+            semanticLabel: 'Custom colour',
+            onChanged: (c) => current.value = c,
+          ),
+        ),
       ),
     );
     current.dispose();

@@ -327,16 +327,6 @@ final class BorderFrameSpec extends QuickToolSpec<BorderSettings> {
             valueText: settings.width == 0 ? 'None' : '${settings.width}%',
             onChanged: (v) => update(settings.copyWith(width: v.round())),
           ),
-          if (settings.width > 0)
-            Padding(
-              padding: const EdgeInsets.only(bottom: DovoSpacing.sm),
-              child: DovoColorRow(
-                key: BorderFrameKeys.colour,
-                label: 'Border colour',
-                color: settings.colour,
-                onChanged: (c) => update(settings.copyWith(colour: c)),
-              ),
-            ),
           QuickSliderRow(
             key: BorderFrameKeys.corners,
             label: 'Rounded corners',
@@ -355,14 +345,23 @@ final class BorderFrameSpec extends QuickToolSpec<BorderSettings> {
                 DovoExportChoice(key: BorderFrameKeys.shapeChip(s), label: s.label, selected: s == settings.shape, onTap: () => update(settings.copyWith(shape: s))),
             ]),
           ),
-          DovoSwitchRow(
-            key: BorderFrameKeys.shadow,
-            title: 'Shadow',
-            value: settings.shadow,
-            onChanged: (v) => update(settings.copyWith(shadow: v)),
-          ),
-          const SizedBox(height: DovoSpacing.sm),
-          if (settings.hasRoom) ...[
+          // Above Background: the shadow adds room, and with it the background choices, under it.
+          QuickSettingsGroup(children: [
+            if (settings.width > 0)
+              QuickColorTile(
+                key: BorderFrameKeys.colour,
+                label: 'Border colour',
+                color: settings.colour,
+                onChanged: (c) => update(settings.copyWith(colour: c)),
+              ),
+            DovoSwitchRow(
+              key: BorderFrameKeys.shadow,
+              title: 'Shadow',
+              value: settings.shadow,
+              onChanged: (v) => update(settings.copyWith(shadow: v)),
+            ),
+          ]),
+          if (settings.hasRoom)
             DovoExportOptionRow(
               label: 'Background',
               caption: settings.background == BorderBackground.clear ? 'Clear needs PNG, HEIC or TIFF; a JPEG gets white.' : null,
@@ -376,17 +375,15 @@ final class BorderFrameSpec extends QuickToolSpec<BorderSettings> {
                   ),
               ]),
             ),
-            if (settings.background == BorderBackground.colour)
-              Padding(
-                padding: const EdgeInsets.only(bottom: DovoSpacing.sm),
-                child: DovoColorRow(
-                  key: BorderFrameKeys.backgroundColour,
-                  label: 'Background colour',
-                  color: settings.backgroundColour,
-                  onChanged: (c) => update(settings.copyWith(backgroundColour: c)),
-                ),
+          if (settings.hasRoom && settings.background == BorderBackground.colour)
+            QuickSettingsGroup(children: [
+              QuickColorTile(
+                key: BorderFrameKeys.backgroundColour,
+                label: 'Background colour',
+                color: settings.backgroundColour,
+                onChanged: (c) => update(settings.copyWith(backgroundColour: c)),
               ),
-          ],
+            ]),
         ],
       );
 
