@@ -551,7 +551,7 @@ void main() {
       await _tapVisible(tester, find.text('Privacy Policy'));
       await _tapVisible(tester, find.text('Terms of Use'));
       expect(opened, ['privacy', 'terms']);
-      await tester.scrollUntilVisible(find.text('Copyright © 2026 vecvel. All rights reserved.'), 200);
+      await tester.scrollUntilVisible(find.text('© 2026 Dovo'), 200);
       expect(tester.takeException(), isNull);
       await _finish(tester, env);
     });
@@ -568,7 +568,7 @@ void main() {
       final about = DovoAboutScreen(onBack: () {}, onOpenPrivacy: () {}, onOpenTerms: () {});
       await tester.pumpWidget(libraryTestApp(env, about, overrides: [supportEmailProvider.overrideWithValue(null)]));
       await pumpFrames(tester);
-      await tester.scrollUntilVisible(find.text('Copyright © 2026 vecvel. All rights reserved.'), 200);
+      await tester.scrollUntilVisible(find.text('© 2026 Dovo'), 200);
       expect(find.text('Contact support'), findsNothing);
 
       await tester.pumpWidget(const SizedBox());
