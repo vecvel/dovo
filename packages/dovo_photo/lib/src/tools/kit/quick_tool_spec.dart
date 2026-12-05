@@ -103,6 +103,10 @@ abstract class QuickToolSpec<S> {
   /// matters to the result).
   bool get reorderable => false;
 
+  /// Whether a colour row's eyedropper picks from the photo itself rather than from the picture
+  /// the preview shows (a tool that replaces what the photo shows, as Remove background does).
+  bool get picksFromPhoto => false;
+
   /// The run button for [photos] photos ("Convert 3 photos").
   String actionLabel(int photos);
 
