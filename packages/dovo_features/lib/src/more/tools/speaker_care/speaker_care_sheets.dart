@@ -64,7 +64,7 @@ Widget _pair(Widget first, Widget second) => Row(
 // The running sheet.
 
 Future<void> showCareRunSheet(BuildContext context, CareProgram program) =>
-    showDovoSheet<void>(context, title: program.title, builder: (_) => CareRunSheet(program: program));
+    showDovoSheet<void>(context, title: program.title, isScrollControlled: false, builder: (_) => CareRunSheet(program: program));
 
 class CareRunSheet extends ConsumerStatefulWidget {
   const CareRunSheet({super.key, required this.program});
@@ -131,26 +131,9 @@ class _CareRunSheetState extends ConsumerState<CareRunSheet> {
   @override
   Widget build(BuildContext context) {
     final runner = _runner;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (_program.highTones) ...[_note(careHearingNote), _gap],
-        Center(
-          child: CareProgressRing(
-            progress: runner.progress,
-            child: _TimeLeft(runner.remaining),
-          ),
-        ),
-        _gap,
-        _line(runner.line),
-        if (careRunNote(_program) case final note?) ...[const SizedBox(height: DovoSpacing.xs), _note(note)],
-        // A test sets its own volume: the row is a control, so it gets room.
-        if (!_program.cleans) ...[
-          const SizedBox(height: DovoSpacing.lg),
-          const CareVolumeRow(),
-        ],
-        const SizedBox(height: DovoSpacing.lg),
+    // The controls stay pinned under the run (DovoSheetBody).
+    return DovoSheetBody(
+      actions: [
         switch (runner.phase) {
           CareRunPhase.running => DovoButton.destructive(label: 'Stop', expand: true, onPressed: runner.stop),
           CareRunPhase.paused => _pair(
@@ -162,6 +145,27 @@ class _CareRunSheetState extends ConsumerState<CareRunSheet> {
             DovoButton.primary(label: 'Done', expand: true, onPressed: _close),
         },
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_program.highTones) ...[_note(careHearingNote), _gap],
+          Center(
+            child: CareProgressRing(
+              progress: runner.progress,
+              child: _TimeLeft(runner.remaining),
+            ),
+          ),
+          _gap,
+          _line(runner.line),
+          if (careRunNote(_program) case final note?) ...[const SizedBox(height: DovoSpacing.xs), _note(note)],
+          // A test sets its own volume: the row is a control, so it gets room.
+          if (!_program.cleans) ...[
+            const SizedBox(height: DovoSpacing.lg),
+            const CareVolumeRow(),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -308,7 +312,7 @@ class _CareVolumeRowState extends ConsumerState<CareVolumeRow> {
 // The microphone test.
 
 Future<void> showMicTestSheet(BuildContext context) =>
-    showDovoSheet<void>(context, title: 'Microphone test', builder: (_) => const MicTestSheet());
+    showDovoSheet<void>(context, title: 'Microphone test', isScrollControlled: false, builder: (_) => const MicTestSheet());
 
 enum _MicPhase { ready, recording, playing, denied }
 
@@ -394,26 +398,9 @@ class _MicTestSheetState extends ConsumerState<MicTestSheet> {
       _MicPhase.playing => 'Playing back',
       _MicPhase.denied => _micDenied,
     };
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (_mics.length > 1) ...[
-          DovoSegmentedControl<String>(
-            value: _mic,
-            enabled: !busy,
-            options: [for (final mic in _mics) DovoOption(value: mic, label: _labels[mic] ?? mic)],
-            onChanged: (mic) => setState(() {
-              _mic = mic;
-              _path = null;
-            }),
-          ),
-          const SizedBox(height: DovoSpacing.lg),
-        ],
-        DovoProgressBar(value: _phase == _MicPhase.recording ? _level : 0, height: 8, semanticLabel: 'Mic level'),
-        _gap,
-        _line(line),
-        const SizedBox(height: DovoSpacing.lg),
+    // The controls stay pinned under the test (DovoSheetBody).
+    return DovoSheetBody(
+      actions: [
         if (busy)
           DovoButton.destructive(label: 'Stop', expand: true, onPressed: _stop)
         else if (_path == null)
@@ -424,6 +411,27 @@ class _MicTestSheetState extends ConsumerState<MicTestSheet> {
             DovoButton.secondary(label: 'Play back', icon: DovoIcons.play, expand: true, onPressed: _playBack),
           ),
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_mics.length > 1) ...[
+            DovoSegmentedControl<String>(
+              value: _mic,
+              enabled: !busy,
+              options: [for (final mic in _mics) DovoOption(value: mic, label: _labels[mic] ?? mic)],
+              onChanged: (mic) => setState(() {
+                _mic = mic;
+                _path = null;
+              }),
+            ),
+            const SizedBox(height: DovoSpacing.lg),
+          ],
+          DovoProgressBar(value: _phase == _MicPhase.recording ? _level : 0, height: 8, semanticLabel: 'Mic level'),
+          _gap,
+          _line(line),
+        ],
+      ),
     );
   }
 }
@@ -431,7 +439,7 @@ class _MicTestSheetState extends ConsumerState<MicTestSheet> {
 // Auto check.
 
 Future<void> showAutoCheckSheet(BuildContext context) =>
-    showDovoSheet<void>(context, title: 'Auto check', builder: (_) => const AutoCheckSheet());
+    showDovoSheet<void>(context, title: 'Auto check', isScrollControlled: false, builder: (_) => const AutoCheckSheet());
 
 enum _CheckPhase { ready, measuring, result, denied, failed }
 
@@ -526,48 +534,53 @@ class _AutoCheckSheetState extends ConsumerState<AutoCheckSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: switch (_phase) {
-        _CheckPhase.ready || _CheckPhase.denied || _CheckPhase.failed => [
-            _note('Plays a short sweep while the mic listens, then scores how clearly it came through. '
-                'Run it before and after a clean to compare.'),
-            if (_phase != _CheckPhase.ready) ...[
-              const SizedBox(height: DovoSpacing.xs),
-              _line(_phase == _CheckPhase.denied ? _micDenied : "Couldn't measure the speaker. Try again"),
-            ],
-            const SizedBox(height: DovoSpacing.lg),
+    // The phase's button stays pinned under it (DovoSheetBody).
+    return DovoSheetBody(
+      actions: [
+        switch (_phase) {
+          _CheckPhase.ready || _CheckPhase.denied || _CheckPhase.failed =>
             DovoButton.primary(label: 'Start', expand: true, onPressed: _start),
-          ],
-        _CheckPhase.measuring => [
-            Center(
-              child: CareProgressRing(
-                progress: _elapsed.inMilliseconds / _length.inMilliseconds,
-                child: _TimeLeft(_length - _elapsed),
-              ),
-            ),
-            _gap,
-            _line('Listening · keep the room quiet'),
-            const SizedBox(height: DovoSpacing.lg),
-            DovoButton.destructive(label: 'Stop', expand: true, onPressed: _stop),
-          ],
-        _CheckPhase.result => [
-            Center(
-              child: Text('${_score!}', key: SpeakerCareSheetKeys.score, style: DovoTextStyles.largeTitle.copyWith(fontSize: 48)),
-            ),
-            _note(_before == null ? 'Auto check score out of 100' : _compare(_before!, _score!)),
-            _gap,
-            SizedBox(height: 120, child: CareResponseGraph(_measurement!)),
-            const SizedBox(height: DovoSpacing.xs),
-            _note('Low to high · height is how far above the room the mic heard it'),
-            const SizedBox(height: DovoSpacing.lg),
-            _pair(
+          _CheckPhase.measuring => DovoButton.destructive(label: 'Stop', expand: true, onPressed: _stop),
+          _CheckPhase.result => _pair(
               DovoButton.secondary(label: 'Check again', expand: true, onPressed: _start),
               DovoButton.primary(label: 'Done', expand: true, onPressed: _close),
             ),
-          ],
-      },
+        },
+      ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: switch (_phase) {
+          _CheckPhase.ready || _CheckPhase.denied || _CheckPhase.failed => [
+              _note('Plays a short sweep while the mic listens, then scores how clearly it came through. '
+                  'Run it before and after a clean to compare.'),
+              if (_phase != _CheckPhase.ready) ...[
+                const SizedBox(height: DovoSpacing.xs),
+                _line(_phase == _CheckPhase.denied ? _micDenied : "Couldn't measure the speaker. Try again"),
+              ],
+            ],
+          _CheckPhase.measuring => [
+              Center(
+                child: CareProgressRing(
+                  progress: _elapsed.inMilliseconds / _length.inMilliseconds,
+                  child: _TimeLeft(_length - _elapsed),
+                ),
+              ),
+              _gap,
+              _line('Listening · keep the room quiet'),
+            ],
+          _CheckPhase.result => [
+              Center(
+                child: Text('${_score!}', key: SpeakerCareSheetKeys.score, style: DovoTextStyles.largeTitle.copyWith(fontSize: 48)),
+              ),
+              _note(_before == null ? 'Auto check score out of 100' : _compare(_before!, _score!)),
+              _gap,
+              SizedBox(height: 120, child: CareResponseGraph(_measurement!)),
+              const SizedBox(height: DovoSpacing.xs),
+              _note('Low to high · height is how far above the room the mic heard it'),
+            ],
+        },
+      ),
     );
   }
 }
@@ -636,7 +649,7 @@ class _GraphPainter extends CustomPainter {
 // The tone generator.
 
 Future<void> showToneSheet(BuildContext context) =>
-    showDovoSheet<void>(context, title: 'Tone generator', builder: (_) => const ToneSheet());
+    showDovoSheet<void>(context, title: 'Tone generator', isScrollControlled: false, builder: (_) => const ToneSheet());
 
 /// The slider's position (0–1) for [hz], evenly in octaves from 20 Hz to 20 kHz, and back.
 double tonePosition(double hz) => math.log(hz / 20) / math.log(1000);
@@ -708,40 +721,44 @@ class _ToneSheetState extends ConsumerState<ToneSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Center(
-          child: Text(
-            formatToneHz(_hz),
-            key: SpeakerCareSheetKeys.frequency,
-            style: DovoTextStyles.largeTitle.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
-          ),
-        ),
-        const SizedBox(height: DovoSpacing.sm),
-        DovoSlider(
-          value: tonePosition(_hz),
-          semanticLabel: 'Frequency',
-          semanticFormatter: (v) => formatToneHz(toneHz(v)),
-          onChanged: (position) => _tune(toneHz(position)),
-        ),
-        const SizedBox(height: DovoSpacing.sm),
-        DovoSegmentedControl<double>(
-          // No tab is chosen while the slider is between the presets.
-          value: ToneSheet.presets.firstWhere((preset) => (_hz - preset).abs() < 0.5, orElse: () => -1),
-          options: [for (final preset in ToneSheet.presets) DovoOption(value: preset, label: formatToneHz(preset))],
-          onChanged: _tune,
-        ),
-        const SizedBox(height: DovoSpacing.lg),
-        const CareVolumeRow(),
-        _gap,
-        _note(_hz > CareLimits.highToneHz ? careHearingNote : 'Plays through the speaker and stops by itself after a minute'),
-        const SizedBox(height: DovoSpacing.lg),
+    // Play or Stop stays pinned under the controls (DovoSheetBody).
+    return DovoSheetBody(
+      actions: [
         _playing
             ? DovoButton.destructive(label: 'Stop', icon: DovoIcons.stop, expand: true, onPressed: _stop)
             : DovoButton.primary(label: 'Play', icon: DovoIcons.play, expand: true, onPressed: _play),
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Text(
+              formatToneHz(_hz),
+              key: SpeakerCareSheetKeys.frequency,
+              style: DovoTextStyles.largeTitle.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+            ),
+          ),
+          const SizedBox(height: DovoSpacing.sm),
+          DovoSlider(
+            value: tonePosition(_hz),
+            semanticLabel: 'Frequency',
+            semanticFormatter: (v) => formatToneHz(toneHz(v)),
+            onChanged: (position) => _tune(toneHz(position)),
+          ),
+          const SizedBox(height: DovoSpacing.sm),
+          DovoSegmentedControl<double>(
+            // No tab is chosen while the slider is between the presets.
+            value: ToneSheet.presets.firstWhere((preset) => (_hz - preset).abs() < 0.5, orElse: () => -1),
+            options: [for (final preset in ToneSheet.presets) DovoOption(value: preset, label: formatToneHz(preset))],
+            onChanged: _tune,
+          ),
+          const SizedBox(height: DovoSpacing.lg),
+          const CareVolumeRow(),
+          _gap,
+          _note(_hz > CareLimits.highToneHz ? careHearingNote : 'Plays through the speaker and stops by itself after a minute'),
+        ],
+      ),
     );
   }
 }

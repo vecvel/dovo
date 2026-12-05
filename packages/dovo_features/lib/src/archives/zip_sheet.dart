@@ -57,6 +57,8 @@ Future<bool> openArchiveInspector(
   final retained = await showDovoSheet<bool>(
     context,
     title: resolvedName,
+    // Every state is a DovoSheetBody: the actions stay pinned under the archive's contents.
+    isScrollControlled: false,
     builder: (sheetCtx) => _ArchiveInspectorSheet(
       localFile: localFile,
       remoteUri: remoteUri,
@@ -477,19 +479,21 @@ class _ArchiveInspectorSheetState extends ConsumerState<_ArchiveInspectorSheet> 
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 28),
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DovoSpinner(size: 28),
-              SizedBox(height: 12),
-              Text(
-                'Inspecting archive contents…',
-                style: DovoTextStyles.caption,
-              ),
-            ],
+      return const DovoSheetBody(
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: 28),
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DovoSpinner(size: 28),
+                SizedBox(height: 12),
+                Text(
+                  'Inspecting archive contents…',
+                  style: DovoTextStyles.caption,
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -497,21 +501,8 @@ class _ArchiveInspectorSheetState extends ConsumerState<_ArchiveInspectorSheet> 
 
     if (_busy && _progress != null) {
       final pInfo = _progress!;
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          DovoProgressBar(value: pInfo.fraction),
-          const SizedBox(height: 10),
-          Text(
-            pInfo.currentFileName.isEmpty
-                ? 'Finishing…'
-                : '${pInfo.currentFileName} (${pInfo.completedFiles}/${pInfo.totalFiles})',
-            style: DovoTextStyles.bodySecondary,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: 16),
+      return DovoSheetBody(
+        actions: [
           DovoButton.secondary(
             label: 'Cancel',
             onPressed: () {
@@ -520,6 +511,22 @@ class _ArchiveInspectorSheetState extends ConsumerState<_ArchiveInspectorSheet> 
             },
           ),
         ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DovoProgressBar(value: pInfo.fraction),
+            const SizedBox(height: 10),
+            Text(
+              pInfo.currentFileName.isEmpty
+                  ? 'Finishing…'
+                  : '${pInfo.currentFileName} (${pInfo.completedFiles}/${pInfo.totalFiles})',
+              style: DovoTextStyles.bodySecondary,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
+        ),
       );
     }
 
@@ -529,12 +536,8 @@ class _ArchiveInspectorSheetState extends ConsumerState<_ArchiveInspectorSheet> 
       final message = _error is ZipInspectException
           ? (_error as ZipInspectException).message
           : 'Could not read this archive.';
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(message, style: DovoTextStyles.bodySecondary),
-          const SizedBox(height: 16),
+      return DovoSheetBody(
+        actions: [
           if (rangeUnsupported && widget.onDownloadRemoteArchive != null)
             DovoButton.primary(
               label: 'Download archive',
@@ -549,14 +552,17 @@ class _ArchiveInspectorSheetState extends ConsumerState<_ArchiveInspectorSheet> 
               onPressed: _openInAnotherApp,
             ),
         ],
+        child: Text(message, style: DovoTextStyles.bodySecondary),
       );
     }
 
     final info = _inspection!;
     if (info.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 16),
-        child: Text('This archive has no supported files.', style: DovoTextStyles.bodySecondary),
+      return const DovoSheetBody(
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: 16),
+          child: Text('This archive has no supported files.', style: DovoTextStyles.bodySecondary),
+        ),
       );
     }
 
@@ -565,110 +571,40 @@ class _ArchiveInspectorSheetState extends ConsumerState<_ArchiveInspectorSheet> 
     final canPlayUnextracted = info.hasVideos && info.allVideosStored;
     final countsSummary = _countsLine(info);
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          '$countsSummary • ${formatFileSize(info.totalUncompressedBytes)}',
-          style: DovoTextStyles.bodySecondary,
-        ),
-        if (widget.targetVideoPlaylist != null && !info.hasVideos) ...[
-          const SizedBox(height: DovoSpacing.xs),
-          const Text(
-            'This archive has no playable videos. Video Playlists only play videos, not documents or photos.',
-            style: DovoTextStyles.bodySecondary,
-          ),
-        ] else if (info.hasEncrypted) ...[
-          const SizedBox(height: DovoSpacing.xs),
-          const Text(
-            'Password-protected archives cannot be extracted inside Dovo yet.',
-            style: DovoTextStyles.caption,
-          ),
-          const SizedBox(height: 12),
-          if (widget.localFile != null && ref.read(fileOutPortProvider) != null)
+    final noPlayable = widget.targetVideoPlaylist != null && !info.hasVideos;
+    final locked = !noPlayable && info.hasEncrypted;
+    final openElsewhere = widget.localFile != null && ref.read(fileOutPortProvider) != null;
+    // The contents scroll; what to do with the archive stays pinned under them (DovoSheetBody).
+    return DovoSheetBody(
+      actions: [
+        if (locked) ...[
+          if (openElsewhere)
             DovoButton.primary(
               label: 'Open in another app',
               onPressed: _openInAnotherApp,
             ),
-        ] else ...[
-          const SizedBox(height: DovoSpacing.md),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 180),
-            child: ListView.separated(
-              shrinkWrap: true,
-              itemCount: info.entries.length > 30 ? 31 : info.entries.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 4),
-              itemBuilder: (_, idx) {
-                if (idx == 30) {
-                  return Text(
-                    '+ ${info.entries.length - 30} more files',
-                    style: DovoTextStyles.caption,
-                  );
-                }
-                final e = info.entries[idx];
-                return Row(
-                  children: [
-                    DovoIcon(_iconForKind(e.kind), size: 16, color: DovoColors.textSecondary),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        e.fileName,
-                        style: DovoTextStyles.caption,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      formatFileSize(e.uncompressedSize),
-                      style: DovoTextStyles.caption,
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
-          if (_canDeleteLocalArchive) ...[
-            const SizedBox(height: 10),
-            DovoSwitchRow(
-              title: 'Delete archive after extracting',
-              value: _deleteArchiveAfter,
-              onChanged: (v) => setState(() => _deleteArchiveAfter = v),
-            ),
-          ],
-          const SizedBox(height: 14),
-          if (canPlayUnextracted) ...[
+        ] else if (!noPlayable) ...[
+          if (canPlayUnextracted)
             DovoButton.primary(
-              label: info.videos.length > 1
-                  ? 'Play merged without extracting'
-                  : 'Play without extracting',
+              label: info.videos.length > 1 ? 'Play merged without extracting' : 'Play without extracting',
               onPressed: _playWithoutExtracting,
             ),
-            const SizedBox(height: 8),
-          ],
-          if (info.hasVideos && info.videos.length > 1 && importsAvailable && mergeAvailable) ...[
+          if (info.hasVideos && info.videos.length > 1 && importsAvailable && mergeAvailable)
             DovoButton.secondary(
-              label: widget.targetVideoPlaylist != null
-                  ? 'Merge & add to "${widget.targetVideoPlaylist}"'
-                  : 'Merge into 1 MP4 video',
+              label: widget.targetVideoPlaylist != null ? 'Merge & add to "${widget.targetVideoPlaylist}"' : 'Merge into 1 MP4 video',
               onPressed: _mergeIntoOneVideo,
             ),
-            const SizedBox(height: 8),
-          ],
           if (widget.targetVideoPlaylist != null) ...[
-            if (importsAvailable && info.hasVideos) ...[
+            if (importsAvailable && info.hasVideos)
               DovoButton.secondary(
                 label: 'Extract & add to "${widget.targetVideoPlaylist}"',
                 onPressed: () => _extractToLibrary(makeVideoPlaylist: true),
               ),
-            ],
           ] else if (info.onlyVideos && importsAvailable) ...[
             DovoButton.secondary(
               label: 'Make Video Playlist from ${info.videos.length} videos',
               onPressed: () => _extractToLibrary(makeVideoPlaylist: true),
             ),
-            const SizedBox(height: 8),
             DovoButton.secondary(
               label: 'Extract videos to Dovo Library',
               onPressed: () => _extractToLibrary(makeVideoPlaylist: false),
@@ -678,16 +614,13 @@ class _ArchiveInspectorSheetState extends ConsumerState<_ArchiveInspectorSheet> 
               label: 'Extract & organize in Dovo Library',
               onPressed: () => _extractToLibrary(makeVideoPlaylist: false),
             ),
-            if (info.hasVideos) ...[
-              const SizedBox(height: 8),
+            if (info.hasVideos)
               DovoButton.secondary(
                 label: 'Extract & make Video Playlist (${info.videos.length} videos)',
                 onPressed: () => _extractToLibrary(makeVideoPlaylist: true),
               ),
-            ],
           ],
-          if (widget.localFile == null && widget.onDownloadRemoteArchive != null) ...[
-            const SizedBox(height: 8),
+          if (widget.localFile == null && widget.onDownloadRemoteArchive != null)
             DovoButton.secondary(
               label: 'Download archive to Dovo',
               onPressed: () {
@@ -695,9 +628,70 @@ class _ArchiveInspectorSheetState extends ConsumerState<_ArchiveInspectorSheet> 
                 widget.onDownloadRemoteArchive?.call();
               },
             ),
-          ],
         ],
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '$countsSummary • ${formatFileSize(info.totalUncompressedBytes)}',
+            style: DovoTextStyles.bodySecondary,
+          ),
+          if (noPlayable) ...[
+            const SizedBox(height: DovoSpacing.xs),
+            const Text(
+              'This archive has no playable videos. Video Playlists only play videos, not documents or photos.',
+              style: DovoTextStyles.bodySecondary,
+            ),
+          ] else if (locked) ...[
+            const SizedBox(height: DovoSpacing.xs),
+            const Text(
+              'Password-protected archives cannot be extracted inside Dovo yet.',
+              style: DovoTextStyles.caption,
+            ),
+          ] else ...[
+            const SizedBox(height: DovoSpacing.md),
+            for (final (idx, e) in info.entries.take(30).indexed) ...[
+              if (idx > 0) const SizedBox(height: 4),
+              Row(
+                children: [
+                  DovoIcon(_iconForKind(e.kind), size: 16, color: DovoColors.textSecondary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      e.fileName,
+                      style: DovoTextStyles.caption,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    formatFileSize(e.uncompressedSize),
+                    style: DovoTextStyles.caption,
+                  ),
+                ],
+              ),
+            ],
+            if (info.entries.length > 30) ...[
+              const SizedBox(height: 4),
+              Text(
+                '+ ${info.entries.length - 30} more files',
+                style: DovoTextStyles.caption,
+              ),
+            ],
+            if (_canDeleteLocalArchive) ...[
+              const SizedBox(height: 10),
+              DovoSwitchRow(
+                title: 'Delete archive after extracting',
+                value: _deleteArchiveAfter,
+                onChanged: (v) => setState(() => _deleteArchiveAfter = v),
+              ),
+            ],
+          ],
+        ],
+      ),
     );
   }
 

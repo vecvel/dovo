@@ -28,6 +28,7 @@ enum SpeedConsentSheetResult { run, notNow }
 Future<SpeedConsentSheetResult?> showSpeedConsentSheet(BuildContext context) {
   return showDovoSheet<SpeedConsentSheetResult>(
     context,
+    isScrollControlled: false,
     builder: (context) => const SpeedConsentSheet(),
   );
 }
@@ -38,23 +39,9 @@ class SpeedConsentSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const SizedBox(height: DovoSpacing.sm),
-        DovoIconHeading(
-          leading: const ExcludeSemantics(child: DovoIconTile(DovoIcons.web, size: 44)),
-          title: Semantics(
-            header: true,
-            child: const Text(SpeedConsentCopy.title, style: DovoTextStyles.headline),
-          ),
-        ),
-        const SizedBox(height: DovoSpacing.md),
-        const Text(SpeedConsentCopy.body, style: DovoTextStyles.bodySecondary),
-        const SizedBox(height: DovoSpacing.xs),
-        const Text(SpeedConsentCopy.remembered, style: DovoTextStyles.caption),
-        const SizedBox(height: DovoSpacing.lg),
+    // The two choices stay pinned under the text (DovoSheetBody).
+    return DovoSheetBody(
+      actions: [
         DovoButton.primary(
           label: SpeedConsentCopy.accept,
           icon: DovoIcons.web,
@@ -62,7 +49,6 @@ class SpeedConsentSheet extends StatelessWidget {
           expand: true,
           onPressed: () => Navigator.of(context).pop(SpeedConsentSheetResult.run),
         ),
-        const SizedBox(height: DovoSpacing.sm),
         DovoButton.secondary(
           label: SpeedConsentCopy.decline,
           size: DovoButtonSize.lg,
@@ -70,6 +56,24 @@ class SpeedConsentSheet extends StatelessWidget {
           onPressed: () => Navigator.of(context).pop(SpeedConsentSheetResult.notNow),
         ),
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: DovoSpacing.sm),
+          DovoIconHeading(
+            leading: const ExcludeSemantics(child: DovoIconTile(DovoIcons.web, size: 44)),
+            title: Semantics(
+              header: true,
+              child: const Text(SpeedConsentCopy.title, style: DovoTextStyles.headline),
+            ),
+          ),
+          const SizedBox(height: DovoSpacing.md),
+          const Text(SpeedConsentCopy.body, style: DovoTextStyles.bodySecondary),
+          const SizedBox(height: DovoSpacing.xs),
+          const Text(SpeedConsentCopy.remembered, style: DovoTextStyles.caption),
+        ],
+      ),
     );
   }
 }

@@ -5,9 +5,10 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:dovo_platform/dovo_platform.dart';
 
-/// Opens Edit › Document › Saved signatures on [store] (add, rename, delete).
+/// Opens Edit › Document › Saved signatures on [store] (add, rename, delete), above the tab bar
+/// like every screen opened from a tab.
 Future<void> openEditHubSavedSignatures(BuildContext context, SignatureStore store) =>
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _SavedSignaturesPage(store: store)));
+    Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<void>(builder: (_) => _SavedSignaturesPage(store: store)));
 
 class _SavedSignaturesPage extends StatelessWidget {
   const _SavedSignaturesPage({required this.store});

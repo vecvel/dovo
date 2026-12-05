@@ -17,7 +17,14 @@ import '../icons/dovo_icons.dart';
 ///
 /// With [isScrollControlled] the sheet scrolls [builder]'s content itself; without it the content
 /// gets the bounded height left under the handle and brings its own single scroll view (a pinned
-/// [DovoSheetHeader] over a list, for example). [barrierColor] defaults to [DovoColors.scrim].
+/// [DovoSheetHeader] over a list, for example). A [builder] that returns a [DovoSheetBody] gets its
+/// action buttons pinned under the scrolling content either way. [barrierColor] defaults to
+/// [DovoColors.scrim].
+///
+/// The sheet goes on the root navigator, so it covers the phone tab bar like every modal sheet on
+/// iOS: on a tab's own navigator the bar stayed on top of the sheet's lower part. Close it from
+/// inside (the builder's context, or the content's own); [useRootNavigator] false keeps it on the
+/// nearest navigator, for a host that is itself a nested navigator's whole screen.
 Future<T?> showDovoSheet<T>(
   BuildContext context, {
   required WidgetBuilder builder,
@@ -25,7 +32,7 @@ Future<T?> showDovoSheet<T>(
   bool isScrollControlled = true,
   bool isDismissible = true,
   bool showDragHandle = true,
-  bool useRootNavigator = false,
+  bool useRootNavigator = true,
   double maxHeightFactor = 0.85,
   EdgeInsetsGeometry padding = const EdgeInsets.fromLTRB(16, 4, 16, 16),
   Color? barrierColor,
@@ -48,8 +55,9 @@ Future<T?> showDovoSheet<T>(
 }
 
 /// The route [showDovoSheet] pushes, for callers that keep a handle on the open sheet (to close
-/// exactly that sheet later, or to know whether it is still up). Push it on the navigator of
-/// [context] (the root one with [useRootNavigator]).
+/// exactly that sheet later, or to know whether it is still up). Push it on the root navigator
+/// (the navigator of [context] with [useRootNavigator] false), and close it through the route's
+/// own `navigator`.
 ModalRoute<T> createDovoSheetRoute<T>(
   BuildContext context, {
   required WidgetBuilder builder,
@@ -57,7 +65,7 @@ ModalRoute<T> createDovoSheetRoute<T>(
   bool isScrollControlled = true,
   bool isDismissible = true,
   bool showDragHandle = true,
-  bool useRootNavigator = false,
+  bool useRootNavigator = true,
   double maxHeightFactor = 0.85,
   EdgeInsetsGeometry padding = const EdgeInsets.fromLTRB(16, 4, 16, 16),
   Color? barrierColor,
@@ -409,38 +417,12 @@ class _DovoSheetState extends State<_DovoSheet> with SingleTickerProviderStateMi
                           const SizedBox(height: 8),
                         if (widget.title case final title?) DovoSheetHeader(title: title),
                         Flexible(
-                          child: Builder(
-                            builder: (context) {
-                              // The gap under the last row: the padding's bottom or the home
-                              // indicator's space, whichever is larger (not their sum).
-                              final padding = widget.padding.resolve(Directionality.of(context));
-                              final bottom = math.max(padding.bottom, bottomInset);
-                              // Under a header line the content starts 12 pt down, measured to what it
-                              // draws first (DovoSheetTopGap); without a header the padding's top stays.
-                              final titled = widget.title != null;
-                              Widget content(Widget child) => titled ? DovoSheetTopGap(child: child) : child;
-                              if (widget.isScrollControlled) {
-                                return SingleChildScrollView(
-                                  padding: padding.copyWith(bottom: bottom, top: titled ? 0 : padding.top),
-                                  // Rows outside a card line up with the sheet's other content.
-                                  child: content(DovoRowBleed(
-                                      padding: math.min(padding.left, padding.right),
-                                      child: Builder(builder: widget.builder))),
-                                );
-                              }
-                              // The content scrolls itself and keeps `bottom` in its own scroll
-                              // padding (dovoSheetBottomInset), so nothing is fixed under it.
-                              final inner = MediaQuery.of(context);
-                              return Padding(
-                                padding: padding.copyWith(bottom: 0, top: titled ? 0 : padding.top),
-                                child: MediaQuery(
-                                  data: inner.copyWith(padding: inner.padding.copyWith(bottom: bottom)),
-                                  child: content(DovoRowBleed(
-                                      padding: math.min(padding.left, padding.right),
-                                      child: Builder(builder: widget.builder))),
-                                ),
-                              );
-                            },
+                          child: _DovoSheetContent(
+                            builder: widget.builder,
+                            isScrollControlled: widget.isScrollControlled,
+                            titled: widget.title != null,
+                            padding: widget.padding,
+                            bottomInset: bottomInset,
                           ),
                         ),
                       ],
@@ -481,5 +463,141 @@ class _DovoSheetState extends State<_DovoSheet> with SingleTickerProviderStateMi
         );
       },
     );
+  }
+}
+
+/// The part of the sheet under the handle and the title: [builder]'s content, scrolled by the sheet
+/// ([isScrollControlled]) or bringing its own scroll view, or a [DovoSheetBody] with its actions
+/// pinned under its scrolling content.
+class _DovoSheetContent extends StatelessWidget {
+  const _DovoSheetContent({
+    required this.builder,
+    required this.isScrollControlled,
+    required this.titled,
+    required this.padding,
+    required this.bottomInset,
+  });
+
+  final WidgetBuilder builder;
+  final bool isScrollControlled;
+  final bool titled;
+  final EdgeInsetsGeometry padding;
+  final double bottomInset;
+
+  @override
+  Widget build(BuildContext context) {
+    final padding = this.padding.resolve(Directionality.of(context));
+    // The gap under the last row: the padding's bottom or the home indicator's space, whichever is
+    // larger (not their sum).
+    final bottom = math.max(padding.bottom, bottomInset);
+    // Under a header line the content starts 12 pt down, measured to what it draws first
+    // (DovoSheetTopGap); without a header the padding's top stays.
+    Widget content(Widget child) => DovoRowBleed(
+          padding: math.min(padding.left, padding.right),
+          child: titled ? DovoSheetTopGap(child: child) : child,
+        );
+    // The content gets the bounded height left under the header and keeps `bottom` in its own
+    // scroll padding (dovoSheetBottomInset), or under its pinned actions, so nothing is fixed under it.
+    Widget bounded(Widget child) {
+      final inner = MediaQuery.of(context);
+      return Padding(
+        padding: padding.copyWith(bottom: 0, top: titled ? 0 : padding.top),
+        child: MediaQuery(
+          data: inner.copyWith(padding: inner.padding.copyWith(bottom: bottom)),
+          child: content(child),
+        ),
+      );
+    }
+
+    if (!isScrollControlled) return bounded(Builder(builder: builder));
+    // The builder only closes the sheet with its context, so it is built here, above the scroll view,
+    // to see whether it pins actions.
+    final child = builder(context);
+    if (child is DovoSheetBody) return bounded(child);
+    return SingleChildScrollView(
+      padding: padding.copyWith(bottom: bottom, top: titled ? 0 : padding.top),
+      // Rows outside a card line up with the sheet's other content.
+      child: content(child),
+    );
+  }
+}
+
+/// A sheet's content with its [actions] pinned under it: the content scrolls between the optional
+/// pinned [top] (a search field) and the buttons, which always stay in view, with the home
+/// indicator's space under them once (with no actions it scrolls with the content, as on every
+/// sheet). Short content hugs: the sheet is as tall as what it shows and doesn't scroll.
+///
+/// Return it from [showDovoSheet]'s builder itself (either `isScrollControlled`). [actions] stack
+/// full width, the primary first; buttons side by side go in one [DovoButtonBar].
+class DovoSheetBody extends StatelessWidget {
+  /// [child] scrolls in the body's own scroll view.
+  const DovoSheetBody({super.key, this.top, required Widget this.child, this.actions = const <Widget>[], this.controller})
+      : list = null;
+
+  /// [list] scrolls itself: a shrink-wrapping scroll view (so a short one hugs and a long one builds
+  /// lazily), possibly in a card around it. Without [actions] it keeps [dovoSheetBottomInset] under
+  /// its last row itself (its scroll padding, or under the card).
+  const DovoSheetBody.list({super.key, this.top, required Widget this.list, this.actions = const <Widget>[]})
+      : child = null,
+        controller = null;
+
+  /// Pinned over the scrolling content.
+  final Widget? top;
+
+  /// The scrolling content.
+  final Widget? child;
+
+  /// The scrolling content when it scrolls itself.
+  final Widget? list;
+
+  /// Pinned under the content: full-width buttons, the primary first.
+  final List<Widget> actions;
+
+  /// The scroll view's controller (the default constructor).
+  final ScrollController? controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final inset = dovoSheetBottomInset(context);
+    final pinned = actions.isNotEmpty;
+    return LayoutBuilder(builder: (context, constraints) {
+      assert(
+        constraints.hasBoundedHeight,
+        'DovoSheetBody must be what the sheet builder returns, or the content of a sheet with '
+        'isScrollControlled false; inside another scroll view its actions cannot stay pinned.',
+      );
+      final bounded = constraints.hasBoundedHeight;
+      final body = list ??
+          SingleChildScrollView(
+            controller: controller,
+            primary: controller == null ? false : null,
+            // Without actions the indicator's space scrolls with the content (dovoSheetBottomInset).
+            padding: EdgeInsets.only(bottom: pinned ? 0 : inset),
+            child: child,
+          );
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (top case final top?) top,
+          if (bounded) Flexible(child: body) else body,
+          if (pinned)
+            Padding(
+              key: const ValueKey('dovo-sheet-actions'),
+              padding: EdgeInsets.only(top: DovoSpacing.md, bottom: inset),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (i, action) in actions.indexed) ...[
+                    if (i > 0) const SizedBox(height: DovoSpacing.sm),
+                    action,
+                  ],
+                ],
+              ),
+            ),
+        ],
+      );
+    });
   }
 }

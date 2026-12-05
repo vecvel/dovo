@@ -59,6 +59,7 @@ void setLibrarySearchOptions(WidgetRef ref, LibraryAllKey options) {
 /// Opens the open search's Sort and filter sheet.
 Future<void> showLibrarySearchFilterSheet(BuildContext context) => showDovoSheet<void>(
       context,
+      isScrollControlled: false,
       title: SearchSortFilterLabels.title,
       builder: (context) => const LibrarySearchFilterSheet(),
     );
@@ -96,40 +97,10 @@ class LibrarySearchFilterSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final options = ref.watch(libraryAllOptionsProvider);
-    return Column(
+    // The choices scroll; Reset and Done stay pinned under them (DovoSheetBody).
+    return DovoSheetBody(
       key: SearchSortFilterLabels.sheet,
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Flexible(
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                HomeSortFilterSection('Sort by', [
-                  for (final sort in LibraryAllSort.values)
-                    DovoChoiceChip(
-                      key: SearchSortFilterLabels.sort(sort),
-                      label: sort.label,
-                      selected: sort == options.sort,
-                      onTap: () => setLibrarySearchOptions(ref, (sort: sort, type: options.type)),
-                    ),
-                ]),
-                HomeSortFilterSection('Type', [
-                  for (final type in LibraryAllType.values)
-                    DovoChoiceChip(
-                      key: SearchSortFilterLabels.type(type),
-                      label: type.label,
-                      selected: type == options.type,
-                      onTap: () => setLibrarySearchOptions(ref, (sort: options.sort, type: type)),
-                    ),
-                ]),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: DovoSpacing.lg),
+      actions: [
         Row(
           children: [
             DovoButton.text(
@@ -148,6 +119,30 @@ class LibrarySearchFilterSheet extends ConsumerWidget {
           ],
         ),
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          HomeSortFilterSection('Sort by', [
+            for (final sort in LibraryAllSort.values)
+              DovoChoiceChip(
+                key: SearchSortFilterLabels.sort(sort),
+                label: sort.label,
+                selected: sort == options.sort,
+                onTap: () => setLibrarySearchOptions(ref, (sort: sort, type: options.type)),
+              ),
+          ]),
+          HomeSortFilterSection('Type', [
+            for (final type in LibraryAllType.values)
+              DovoChoiceChip(
+                key: SearchSortFilterLabels.type(type),
+                label: type.label,
+                selected: type == options.type,
+                onTap: () => setLibrarySearchOptions(ref, (sort: options.sort, type: type)),
+              ),
+          ]),
+        ],
+      ),
     );
   }
 }

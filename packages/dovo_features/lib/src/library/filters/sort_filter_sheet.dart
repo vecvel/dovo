@@ -90,6 +90,7 @@ String? _albumLabel(WidgetRef ref) {
 /// Opens the Sort and filter sheet of [tab].
 Future<void> showHomeSortFilterSheet(BuildContext context, HomeTab tab) => showDovoSheet<void>(
       context,
+      isScrollControlled: false,
       title: HomeSortFilterLabels.title,
       builder: (context) => HomeSortFilterSheet(tab: tab),
     );
@@ -189,37 +190,10 @@ class HomeSortFilterSheet extends ConsumerWidget {
     final options = ref.watch(homeTabOptionsProvider(tab));
     void set(HomeTabOptions next) => ref.read(homeTabOptionsProvider(tab).notifier).set(next);
     final filtered = homeTabFilterLabels(ref, tab).isNotEmpty;
-    return Column(
+    // The choices scroll; Reset and Done stay pinned under them (DovoSheetBody).
+    return DovoSheetBody(
       key: HomeSortFilterLabels.sheet,
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Flexible(
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                HomeSortFilterSection('Sort by', [
-                  for (final sort in LibraryAllSort.values)
-                    DovoChoiceChip(
-                      key: HomeSortFilterLabels.sort(sort),
-                      label: sort.label,
-                      selected: sort == options.sort,
-                      onTap: () => set(options.copyWith(sort: sort)),
-                    ),
-                ]),
-                ...switch (tab) {
-                  HomeTab.videos => _videoFilters(options, set),
-                  HomeTab.photos => _photoFilters(ref, options, set),
-                  HomeTab.documents => _documentFilters(options, set),
-                  HomeTab.home => const <Widget>[],
-                },
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: DovoSpacing.lg),
+      actions: [
         Row(
           children: [
             DovoButton.text(
@@ -241,6 +215,27 @@ class HomeSortFilterSheet extends ConsumerWidget {
           ],
         ),
       ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          HomeSortFilterSection('Sort by', [
+            for (final sort in LibraryAllSort.values)
+              DovoChoiceChip(
+                key: HomeSortFilterLabels.sort(sort),
+                label: sort.label,
+                selected: sort == options.sort,
+                onTap: () => set(options.copyWith(sort: sort)),
+              ),
+          ]),
+          ...switch (tab) {
+            HomeTab.videos => _videoFilters(options, set),
+            HomeTab.photos => _photoFilters(ref, options, set),
+            HomeTab.documents => _documentFilters(options, set),
+            HomeTab.home => const <Widget>[],
+          },
+        ],
+      ),
     );
   }
 

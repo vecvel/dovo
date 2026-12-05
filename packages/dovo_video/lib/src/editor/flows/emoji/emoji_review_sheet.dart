@@ -135,6 +135,8 @@ Future<void> showEmojiReviewSheet(BuildContext context, {required ProjectId proj
       title: EmojiStrings.reviewTitle,
       // Leaves the preview above the sheet in view while it seeks.
       maxHeightFactor: 0.6,
+      // Each step pins its buttons under it (DovoSheetBody).
+      isScrollControlled: false,
       builder: (_) => EmojiReviewSheet(projectId: projectId, track: track),
     );
 
@@ -238,25 +240,20 @@ class EmojiReviewSheetState extends ConsumerState<EmojiReviewSheet> {
     final occ = lane == null ? const <EmojiOccurrence>[] : emojiOccurrencesOf(lane);
     if (occ.isNotEmpty) _seen = true;
     if (occ.isEmpty && !_seen) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const DovoEmptyState(key: EmojiReviewKeys.empty, icon: DovoIcons.emoji, title: EmojiStrings.none),
+      return DovoSheetBody(
+        actions: [
           DovoButtonBar(fill: false, children: [DovoButton.secondary(key: EmojiReviewKeys.done, label: EmojiStrings.done, onPressed: _close)]),
         ],
+        child: const DovoEmptyState(key: EmojiReviewKeys.empty, icon: DovoIcons.emoji, title: EmojiStrings.none),
       );
     }
     if (_index >= occ.length) {
       return Semantics(
         container: true,
         liveRegion: true,
-        child: Column(
+        child: DovoSheetBody(
           key: EmojiReviewKeys.reviewed,
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            DovoEmptyState(icon: DovoIcons.checkCircle, title: occ.isEmpty ? EmojiStrings.none : EmojiStrings.reviewed),
+          actions: [
             DovoButtonBar(
               children: [
                 if (occ.isNotEmpty)
@@ -268,6 +265,7 @@ class EmojiReviewSheetState extends ConsumerState<EmojiReviewSheet> {
               ],
             ),
           ],
+          child: DovoEmptyState(icon: DovoIcons.checkCircle, title: occ.isEmpty ? EmojiStrings.none : EmojiStrings.reviewed),
         ),
       );
     }
@@ -282,97 +280,8 @@ class EmojiReviewSheetState extends ConsumerState<EmojiReviewSheet> {
     return Semantics(
       container: true,
       label: EmojiStrings.reviewTitle,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              DovoIconButton(
-                key: EmojiReviewKeys.previous,
-                icon: DovoIcons.chevronLeft,
-                size: 44,
-                tooltip: EmojiStrings.previous,
-                semanticLabel: EmojiStrings.previous,
-                onPressed: _index > 0 ? () => _go(_index - 1) : null,
-              ),
-              Expanded(
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    EmojiStrings.position(_index + 1, occ.length),
-                    key: EmojiReviewKeys.position,
-                    textAlign: TextAlign.center,
-                    style: _positionStyle,
-                  ),
-                ),
-              ),
-              DovoIconButton(
-                key: EmojiReviewKeys.next,
-                icon: DovoIcons.chevronRight,
-                size: 44,
-                tooltip: EmojiStrings.next,
-                semanticLabel: EmojiStrings.next,
-                onPressed: () => _go(_index + 1),
-              ),
-            ],
-          ),
-          const SizedBox(height: DovoSpacing.sm),
-          Semantics(
-            key: EmojiReviewKeys.caption,
-            container: true,
-            label: EmojiStrings.reviewLabel(timestamp, _index + 1, occ.length),
-            child: DecoratedBox(
-              decoration: ShapeDecoration(
-                color: DovoColors.surfaceElevated,
-                shape: DovoDepth.shape(DovoRadius.controlAll),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(DovoSpacing.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Wrap(
-                      spacing: DovoSpacing.sm,
-                      runSpacing: DovoSpacing.xs,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(timestamp, style: _captionStyle.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
-                        if (o.aiAdded)
-                          const DovoBadge(EmojiStrings.addedByAi, key: EmojiReviewKeys.ai, icon: DovoIcons.ai, color: DovoColors.textSecondary),
-                      ],
-                    ),
-                    const SizedBox(height: DovoSpacing.xs),
-                    EditorContentTextRegion(
-                      child: Text.rich(
-                        TextSpan(
-                          style: _cueStyle,
-                          children: [
-                            TextSpan(text: before),
-                            TextSpan(
-                              text: emoji,
-                              style: _cueStyle.copyWith(
-                                fontSize: (_cueStyle.fontSize ?? 15) * 1.3,
-                                backgroundColor: DovoColors.primary.withValues(alpha: 0.35),
-                              ),
-                            ),
-                            TextSpan(text: after),
-                          ],
-                        ),
-                        maxLines: 6,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          if (_status case final status?) ...[
-            const SizedBox(height: DovoSpacing.xs),
-            Text(status, key: EmojiReviewKeys.status, style: _captionStyle),
-          ],
-          const SizedBox(height: DovoSpacing.md),
+      child: DovoSheetBody(
+        actions: [
           DovoButtonBar(
             children: [
               DovoButton.secondary(key: EmojiReviewKeys.keep, label: EmojiStrings.keep, onPressed: () => _go(_index + 1)),
@@ -385,6 +294,98 @@ class EmojiReviewSheetState extends ConsumerState<EmojiReviewSheet> {
             ],
           ),
         ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                DovoIconButton(
+                  key: EmojiReviewKeys.previous,
+                  icon: DovoIcons.chevronLeft,
+                  size: 44,
+                  tooltip: EmojiStrings.previous,
+                  semanticLabel: EmojiStrings.previous,
+                  onPressed: _index > 0 ? () => _go(_index - 1) : null,
+                ),
+                Expanded(
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      EmojiStrings.position(_index + 1, occ.length),
+                      key: EmojiReviewKeys.position,
+                      textAlign: TextAlign.center,
+                      style: _positionStyle,
+                    ),
+                  ),
+                ),
+                DovoIconButton(
+                  key: EmojiReviewKeys.next,
+                  icon: DovoIcons.chevronRight,
+                  size: 44,
+                  tooltip: EmojiStrings.next,
+                  semanticLabel: EmojiStrings.next,
+                  onPressed: () => _go(_index + 1),
+                ),
+              ],
+            ),
+            const SizedBox(height: DovoSpacing.sm),
+            Semantics(
+              key: EmojiReviewKeys.caption,
+              container: true,
+              label: EmojiStrings.reviewLabel(timestamp, _index + 1, occ.length),
+              child: DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: DovoColors.surfaceElevated,
+                  shape: DovoDepth.shape(DovoRadius.controlAll),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(DovoSpacing.md),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Wrap(
+                        spacing: DovoSpacing.sm,
+                        runSpacing: DovoSpacing.xs,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(timestamp, style: _captionStyle.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+                          if (o.aiAdded)
+                            const DovoBadge(EmojiStrings.addedByAi, key: EmojiReviewKeys.ai, icon: DovoIcons.ai, color: DovoColors.textSecondary),
+                        ],
+                      ),
+                      const SizedBox(height: DovoSpacing.xs),
+                      EditorContentTextRegion(
+                        child: Text.rich(
+                          TextSpan(
+                            style: _cueStyle,
+                            children: [
+                              TextSpan(text: before),
+                              TextSpan(
+                                text: emoji,
+                                style: _cueStyle.copyWith(
+                                  fontSize: (_cueStyle.fontSize ?? 15) * 1.3,
+                                  backgroundColor: DovoColors.primary.withValues(alpha: 0.35),
+                                ),
+                              ),
+                              TextSpan(text: after),
+                            ],
+                          ),
+                          maxLines: 6,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (_status case final status?) ...[
+              const SizedBox(height: DovoSpacing.xs),
+              Text(status, key: EmojiReviewKeys.status, style: _captionStyle),
+            ],
+          ],
+        ),
       ),
     );
   }

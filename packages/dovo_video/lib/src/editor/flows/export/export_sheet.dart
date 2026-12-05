@@ -98,6 +98,7 @@ class ExportSheet extends ConsumerStatefulWidget {
       context,
       isDismissible: false,
       showDragHandle: false,
+      isScrollControlled: false,
       builder: (_) => ExportSheet(projectId: projectId),
     );
     if (exit == null || exit == ExportSheetExit.closed || !context.mounted) return;
@@ -162,6 +163,7 @@ class _ExportSheetState extends ConsumerState<ExportSheet> {
       child: Semantics(
         container: true,
         label: ExportStrings.sheetLabel,
+        // The header stays on top; every step is a DovoSheetBody whose buttons stay pinned under it.
         child: Column(
           key: const ValueKey('export-sheet'),
           mainAxisSize: MainAxisSize.min,
@@ -173,9 +175,10 @@ class _ExportSheetState extends ConsumerState<ExportSheet> {
               closeKey: const ValueKey('export-close'),
               onClose: _pop,
             ),
-            DovoSheetTopGap(
+            Flexible(
+              child: DovoSheetTopGap(
               child: switch (state) {
-              ExportUiIdle() => const ExportCheckingView(),
+              ExportUiIdle() => const DovoSheetBody(child: ExportCheckingView()),
               ExportUiNeedsRelink(:final count) => ExportRelinkView(
                   count: count,
                   onRelink: () => _pop(ExportSheetExit.relink),
@@ -192,8 +195,7 @@ class _ExportSheetState extends ConsumerState<ExportSheet> {
               ExportUiWarnings() => ExportWarningsView(state: state, controller: controller),
               ExportUiPreparing() => ExportPreparingView(state: state, controller: controller),
               ExportUiRunning() => ExportRunningView(state: state, onCancel: _confirmCancel),
-              ExportUiCancelling() => const ExportCancellingView(),
-              ExportUiCancelled() => const ExportCancellingView(),
+              ExportUiCancelling() || ExportUiCancelled() => const DovoSheetBody(child: ExportCancellingView()),
               ExportUiInterrupted() => ExportInterruptedView(state: state, controller: controller, onClose: _pop),
               ExportUiCompleted() => ExportCompletedView(
                   state: state,
@@ -215,6 +217,7 @@ class _ExportSheetState extends ConsumerState<ExportSheet> {
                   },
                 ),
             },
+              ),
             ),
           ],
         ),
