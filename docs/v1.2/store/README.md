@@ -8,5 +8,9 @@
 - App Privacy answer: Data Not Collected. Nothing leaves the device except connections the user starts
   (links, speed test, fonts, the speech model), none of which send personal data to vecvel.
 
+- Owner's answers (2026-12-05): App Privacy stays Data Not Collected (the M-Lab speed-test fallback
+  included); the terms keep "personal and evaluation use"; copyright "2026 Dovo"; age rating answers no
+  to unrestricted web access.
+
 The Play listing (`android/fastlane/metadata`) is not updated yet; it follows when the Android release
-is prepared.
+is prepared, with every feature that exists on Android switched on.
