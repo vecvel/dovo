@@ -14,7 +14,7 @@ Pod::Spec.new do |s|
   s.summary          = 'IOS-01 spike: -fcikernel Metal CI kernels in a CocoaPods library target.'
   s.description      = 'Throwaway spike pod (not shipped). Mirrors the planned dovo_render podspec settings.'
   s.homepage         = 'https://vecvel.com'
-  s.license          = { :type => 'Proprietary', :text => 'Copyright Vecvel' }
+  s.license          = { :type => 'Proprietary', :text => 'Copyright Dovo' }
   s.author           = { 'Vecvel' => 'support@vecvel.com' }
   s.source           = { :path => '.' }
   s.platform         = :ios, '15.0'
