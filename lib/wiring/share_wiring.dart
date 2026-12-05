@@ -123,6 +123,9 @@ class ChannelWifiSharePort implements WifiSharePort {
   }
 
   @override
+  Future<void> askForNotes() => _invokeStatus('askForNotes');
+
+  @override
   Future<void> showStatus({required String title, required int viewers, required bool awake}) =>
       _invokeStatus('show', {'title': title, 'viewers': viewers, 'awake': awake});
 

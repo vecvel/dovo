@@ -62,6 +62,9 @@ class _FakeWifiPort implements WifiSharePort {
   Future<void> stop() async {}
 
   @override
+  Future<void> askForNotes() async {}
+
+  @override
   Future<void> setWatchTogether(bool active) async {}
 
   @override
