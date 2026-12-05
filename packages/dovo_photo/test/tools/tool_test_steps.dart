@@ -35,6 +35,6 @@ Future<void> slideTo(WidgetTester tester, QuickToolHarness h, Key key, double fr
   final slider = find.descendant(of: find.byKey(key), matching: find.byType(DovoSlider));
   await h.reveal(tester, slider);
   final box = tester.getRect(slider);
-  await tester.tapAt(Offset(box.left + box.width * fraction, box.center.dy));
+  await tester.tapAt(Offset(box.left + box.width * fraction.clamp(0.002, 0.998), box.center.dy));
   await h.settle(tester);
 }
