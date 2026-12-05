@@ -12,6 +12,7 @@ export 'src/photo_flags.dart' show PhotoFlags;
 export 'src/tools/border/border_frame.dart';
 export 'src/tools/compress/compress_photo.dart';
 export 'src/tools/convert/convert_photo.dart';
+export 'src/tools/device_frame/device_frame.dart';
 export 'src/tools/kit/quick_tool.dart';
 export 'src/tools/kit/quick_tool_catalog.dart';
 export 'src/tools/kit/quick_tool_input.dart';

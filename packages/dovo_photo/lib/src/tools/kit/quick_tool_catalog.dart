@@ -12,6 +12,7 @@ import '../../photo_flags.dart';
 import '../border/border_frame.dart';
 import '../compress/compress_photo.dart';
 import '../convert/convert_photo.dart';
+import '../device_frame/device_frame.dart';
 import '../resize/resize_photo.dart';
 import 'quick_tool.dart';
 
@@ -31,7 +32,7 @@ QuickToolDefinition? quickToolOf(QuickToolId id) => switch (id) {
 
       QuickToolId.border => borderFrameTool,
 
-      QuickToolId.deviceFrame => null,
+      QuickToolId.deviceFrame => deviceFrameTool,
 
       QuickToolId.combine => null,
 
