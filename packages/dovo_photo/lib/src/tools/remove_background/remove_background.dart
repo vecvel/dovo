@@ -314,7 +314,7 @@ final class RemoveBackgroundSpec extends QuickToolSpec<RemoveBackgroundSettings>
       return [
         QuickToolJob.built(
           inputs: [context.current],
-          name: removeBackgroundOutputName(photo.name, signature: true),
+          name: _outputName(photo.name, signature: true),
           build: (c) => _signature(c, photo, settings),
         ),
       ];
@@ -324,13 +324,13 @@ final class RemoveBackgroundSpec extends QuickToolSpec<RemoveBackgroundSettings>
         if (_refined(settings))
           QuickToolJob.built(
             inputs: [i],
-            name: removeBackgroundOutputName(context.photos[i].name),
+            name: _outputName(context.photos[i].name),
             build: (c) => _refinedSubject(c, context.photos[i], settings, output),
           )
         else
           QuickToolJob.single(
             i,
-            name: removeBackgroundOutputName(context.photos[i].name),
+            name: _outputName(context.photos[i].name),
             chain: (info) => output.chainFor(info, ops: [const ImageSubject(), ..._behind(settings)]),
           ),
     ];
@@ -352,7 +352,7 @@ final class RemoveBackgroundSpec extends QuickToolSpec<RemoveBackgroundSettings>
 }
 
 /// The new file's name without its extension: "beach cutout", "note signature".
-String removeBackgroundOutputName(String source, {bool signature = false}) {
+String _outputName(String source, {bool signature = false}) {
   final name = quickToolOutputName(source, suffix: signature ? 'signature' : 'cutout', extension: 'x');
   return name.substring(0, name.length - 2);
 }

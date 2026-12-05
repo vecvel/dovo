@@ -219,14 +219,14 @@ final class GifToPhotosSpec extends QuickToolSpec<GifToPhotosSettings> {
         for (var i = 0; i < context.photos.length; i++)
           QuickToolJob.single(
             i,
-            name: gifToPhotosOutputName(context.photos[i].name),
-            chain: (info) => gifFramesChain(info, settings.framesOf(info.frames), output),
+            name: _outputName(context.photos[i].name),
+            chain: (info) => _framesChain(info, settings.framesOf(info.frames), output),
           ),
       ];
 }
 
 /// The chain saving [frames] of the animation described by [info], one file each.
-ImageChain gifFramesChain(ImageFileInfo info, List<int> frames, QuickOutputSettings output) {
+ImageChain _framesChain(ImageFileInfo info, List<int> frames, QuickOutputSettings output) {
   final saved = output.imageOutput(info, still: true);
   return ImageChain.input(
     ops: [const ImageOrient.upright(), ...output.formatOps(info)],
@@ -235,7 +235,7 @@ ImageChain gifFramesChain(ImageFileInfo info, List<int> frames, QuickOutputSetti
 }
 
 /// The frames' name without the number and the extension: "spinner frame".
-String gifToPhotosOutputName(String source) {
+String _outputName(String source) {
   final name = quickToolOutputName(source, suffix: 'frame', extension: 'x');
   return name.substring(0, name.length - 2);
 }

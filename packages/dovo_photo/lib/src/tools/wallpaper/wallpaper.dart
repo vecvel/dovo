@@ -113,7 +113,7 @@ const double wallpaperMaxZoom = 5;
 const double wallpaperMaxDim = 0.6;
 
 /// This device's screen, upright, in pixels (a phone's size where none is known).
-WallpaperSize wallpaperThisDevice() {
+WallpaperSize _thisDevice() {
   final views = WidgetsBinding.instance.platformDispatcher.views;
   final size = views.isEmpty ? Size.zero : views.first.physicalSize;
   if (size.isEmpty) return wallpaperPhoneSizes[4];
@@ -268,7 +268,7 @@ final class WallpaperSpec extends QuickToolSpec<WallpaperSettings> {
   const WallpaperSpec();
 
   @override
-  WallpaperSettings initialSettings(QuickToolContext context) => WallpaperSettings(size: wallpaperThisDevice());
+  WallpaperSettings initialSettings(QuickToolContext context) => WallpaperSettings(size: _thisDevice());
 
   @override
   QuickOutputSettings initialOutput(QuickToolContext context) => const QuickOutputSettings(details: QuickDetails.none);
@@ -313,7 +313,7 @@ final class WallpaperSpec extends QuickToolSpec<WallpaperSettings> {
                   onTap: () {
                     if (d == settings.device) return;
                     final size = switch (d) {
-                      WallpaperDevice.thisDevice => wallpaperThisDevice(),
+                      WallpaperDevice.thisDevice => _thisDevice(),
                       WallpaperDevice.phone => wallpaperPhoneSizes.contains(settings.size) ? settings.size : wallpaperPhoneSizes[4],
                       WallpaperDevice.tablet => wallpaperTabletSizes.contains(settings.size) ? settings.size : wallpaperTabletSizes[2],
                     };
@@ -425,7 +425,7 @@ final class WallpaperSpec extends QuickToolSpec<WallpaperSettings> {
     final scale = math.min(1.0, math.sqrt(quickPreviewMaxPixels / (w * h)));
     return QuickPreviewRequest(
       inputs: [context.photo],
-      chain: wallpaperChain(info, settings, scale: scale),
+      chain: _wallpaperChain(info, settings, scale: scale),
       saveAs: output.imageOutput(info, still: true),
       size: settings.size,
     );
@@ -437,7 +437,7 @@ final class WallpaperSpec extends QuickToolSpec<WallpaperSettings> {
           QuickToolJob.single(
             i,
             name: wallpaperOutputName(context.photos[i].name, settings.size),
-            chain: (info) => wallpaperChain(info, settings).savedAs(output.imageOutput(info, still: true)),
+            chain: (info) => _wallpaperChain(info, settings).savedAs(output.imageOutput(info, still: true)),
           ),
       ];
 }
@@ -450,7 +450,7 @@ String wallpaperOutputName(String source, WallpaperSize size) {
 
 /// The chain making the wallpaper of [s] from the photo described by [info] (input 0), [scale]
 /// times its full size (a preview).
-ImageChain wallpaperChain(ImageFileInfo info, WallpaperSettings s, {double scale = 1}) {
+ImageChain _wallpaperChain(ImageFileInfo info, WallpaperSettings s, {double scale = 1}) {
   final (fw, fh) = s.size;
   final w = math.max(1, (fw * scale).round()), h = math.max(1, (fh * scale).round());
   final sw = info.displayWidth, sh = info.displayHeight;

@@ -303,7 +303,7 @@ final class MakeGifSpec extends QuickToolSpec<MakeGifSettings> {
     return [
       QuickToolJob.built(
         inputs: [for (final f in frames) context.photos.indexOf(f)],
-        name: makeGifOutputName(frames.first.name),
+        name: _outputName(frames.first.name),
         build: (c) => _animation(c, frames, settings, preview: false),
       ),
     ];
@@ -311,7 +311,7 @@ final class MakeGifSpec extends QuickToolSpec<MakeGifSettings> {
 }
 
 /// The animation's name without its extension: "beach animation".
-String makeGifOutputName(String first) {
+String _outputName(String first) {
   final name = quickToolOutputName(first, suffix: 'animation', extension: 'x');
   return name.substring(0, name.length - 2);
 }
@@ -329,7 +329,7 @@ List<int> gifSequence(int count, {required bool boomerang}) => [
 }
 
 /// The chain putting a [width] x [height] photo (input 0) into a [cw] x [ch] frame by [fit].
-ImageChain gifFrameChain(int width, int height, int cw, int ch, GifFit fit) {
+ImageChain _gifFrameChain(int width, int height, int cw, int ch, GifFit fit) {
   final scale = fit == GifFit.fit ? math.min(cw / width, ch / height) : math.max(cw / width, ch / height);
   final w = math.max(1, (width * scale).round()), h = math.max(1, (height * scale).round());
   final layer = fit == GifFit.fit
@@ -380,7 +380,7 @@ Future<QuickBuiltChain> _animation(QuickChainContext c, List<QuickToolInput> pho
         final info = source.info;
         frame = canvas ??= gifCanvas(info.displayWidth, info.displayHeight, preview ? math.min(s.size, gifPreviewSide) : s.size);
         bytes = preview ? _cached(keyOf(frame)) : null;
-        bytes ??= await c.engine.encode(gifFrameChain(info.displayWidth, info.displayHeight, frame.$1, frame.$2, s.fit), [source], task: c.task);
+        bytes ??= await c.engine.encode(_gifFrameChain(info.displayWidth, info.displayHeight, frame.$1, frame.$2, s.fit), [source], task: c.task);
       } finally {
         c.engine.close(source);
       }
