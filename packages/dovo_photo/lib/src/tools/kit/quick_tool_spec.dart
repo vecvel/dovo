@@ -111,7 +111,7 @@ abstract class QuickToolSpec<S> {
   /// The preview card; null shows the shared [card]. A tool whose preview people work on builds
   /// its own from the card's preview, busy flag, error and height (drag a divider, tap a colour),
   /// or puts a layer over it with [QuickPreviewView.withOverlay] (a photo moved and zoomed in a
-  /// frame; the picture shows centred in the band, inside [QuickPreviewView.inset]).
+  /// frame; the picture shows centred in the band, edge to edge).
   Widget? previewView(BuildContext context, QuickToolContext tool, S settings, ValueChanged<S> update, QuickPreviewView card) => null;
 
   /// Where the screen saves until the person picks a place, when the device offers it (null: the
