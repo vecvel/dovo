@@ -6,6 +6,7 @@
 import 'package:dovo_photo/tools.dart';
 import 'package:dovo_render/image.dart';
 import 'package:dovo_test_support/dovo_test_support.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'quick_tool_harness.dart';
@@ -46,7 +47,9 @@ void main() {
 
     testWidgets('four photos start as a 2 × 2 grid; columns, cells, fill and fit change it', (tester) async {
       final h = QuickToolHarness();
-      final photos = [for (final n in ['a', 'b', 'c', 'd', 'e']) h.photo('$n.jpg', width: 3000, height: 2000)];
+      final photos = [
+        for (final n in ['a', 'b', 'c', 'd', 'e']) h.photo('$n.jpg', width: 3000, height: 2000)
+      ];
       await h.pump(tester, combinePhotosTool, photos.take(4).toList());
       expect(await chipSelected(tester, h, CombineKeys.arrangement(CombineArrangement.grid)), isTrue);
       await h.run(tester);
@@ -114,6 +117,20 @@ void main() {
           reason: 'PNG keeps the clear background');
     });
 
+    testWidgets('dragging a filled photo in the preview moves it in its cell; the other stays', (tester) async {
+      final h = QuickToolHarness();
+      await h.pump(tester, combinePhotosTool, [h.photo('a.jpg', width: 4000, height: 3000), h.photo('b.jpg', width: 4000, height: 3000)]);
+      await h.tap(tester, find.byKey(CombineKeys.shape(CombineShape.square)));
+      tester.state<ScrollableState>(find.byType(Scrollable).first).position.jumpTo(0);
+      await tester.pump();
+      await tester.drag(find.byKey(CombineKeys.cell(0)), const Offset(30, 0));
+      await h.settle(tester);
+      await h.run(tester);
+      final cuts = [for (final l in _layers(_saved(h))) l.ops.whereType<ImageCrop>().single.x];
+      expect(cuts[0], lessThan(500), reason: 'moved right: more of its left shows');
+      expect(cuts[1], 500, reason: 'the other in the middle');
+    });
+
     testWidgets('dragging a photo in the strip puts it first', (tester) async {
       final h = QuickToolHarness();
       await h.pump(tester, combinePhotosTool, [h.photo('a.jpg'), h.photo('b.jpg'), h.photo('c.jpg')]);
@@ -143,6 +160,24 @@ void main() {
       expect(find.text('The photo is too large.'), findsOneWidget);
     });
 
+    test('a filled photo moved and zoomed in its cell: its part is cut first, then sized to the cell', () {
+      const photo = ImageFileInfo(format: 'jpeg', width: 4000, height: 3000);
+      final photos = [for (var i = 0; i < 2; i++) (i, photo, QuickCellFit.fill)];
+      final c = combineLayout(photos, const CombineSettings(shape: CombineShape.square, spacing: 0),
+          framings: {0: const QuickFraming(x: -1), 1: const QuickFraming(zoom: 2, x: 1, y: 1)})!;
+      final layers = _layers(c.layout.chainAt(c.scale));
+      final cuts = [for (final l in layers) l.ops.whereType<ImageCrop>().single];
+      expect([for (final k in cuts) (k.x, k.y, k.width, k.height)], [(0, 0, 3000, 3000), (2500, 1500, 1500, 1500)]);
+      for (final l in layers) {
+        expect(l.ops.last, isA<ImageResize>(), reason: 'sized after the cut, never the whole photo zoomed');
+      }
+      // The preview's copies: the same parts of a smaller picture.
+      const copy = ImageFileInfo(format: 'png', width: 400, height: 300);
+      final preview = _layers(c.layout.chainAt(0.1, copies: true, inputs: const [copy, copy]));
+      final small = preview[1].ops.whereType<ImageCrop>().single;
+      expect((small.x, small.y, small.width, small.height), (250, 150, 150, 150));
+    });
+
     test('the size: at most 50 MP, and the long side of Large, Medium and Small', () {
       const big = ImageFileInfo(format: 'jpeg', width: 8000, height: 6000);
       final photos = [for (var i = 0; i < 4; i++) (i, big, QuickCellFit.fill)];
@@ -162,7 +197,13 @@ void main() {
     for (final surface in [SurfaceMatrix.narrowest, ...SurfaceMatrix.pr.skip(1)]) {
       testWidgets('no overflow and the owner UI rules on ${surface.size} @${surface.textScale}x', (tester) async {
         final h = QuickToolHarness();
-        await h.pump(tester, combinePhotosTool, [for (final n in ['A long name for a photo of the sea.jpg', 'b.jpg', 'c.jpg', 'd.jpg']) h.photo(n)], surface: surface);
+        await h.pump(
+            tester,
+            combinePhotosTool,
+            [
+              for (final n in ['A long name for a photo of the sea.jpg', 'b.jpg', 'c.jpg', 'd.jpg']) h.photo(n)
+            ],
+            surface: surface);
         expect(tester.takeException(), isNull);
         expectOwnerUiRules(tester);
       });

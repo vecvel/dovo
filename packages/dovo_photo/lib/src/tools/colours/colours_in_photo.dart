@@ -26,6 +26,7 @@ import '../kit/quick_tool_run.dart';
 import '../kit/quick_tool_screen.dart';
 import '../kit/quick_tool_spec.dart';
 import '../kit/quick_tool_widgets.dart';
+import '../kit/quick_tool_zoom.dart';
 
 /// Colours in photo, for the catalog.
 const coloursInPhotoTool = QuickToolDefinition(
@@ -264,7 +265,8 @@ final class ColoursInPhotoSpec extends QuickToolSpec<ColoursSettings> {
   }
 }
 
-/// The preview card that picks the colour under a tap, a ring where it was picked.
+/// The layer over the preview that picks the colour under a tap, a ring where it was picked; it
+/// zooms with the picture, the ring staying its own size.
 class _Picker extends StatelessWidget {
   const _Picker({required this.card, required this.settings, required this.onChanged});
 
@@ -272,21 +274,17 @@ class _Picker extends StatelessWidget {
   final ColoursSettings settings;
   final ValueChanged<ColoursSettings> onChanged;
 
-  /// Where the card draws a [pw] x [ph] picture inside [size] (its padding, then fitted).
-  static Rect _drawn(Size size, int pw, int ph) {
-    final inner = Rect.fromLTWH(DovoSpacing.sm, DovoSpacing.sm, math.max(0, size.width - DovoSpacing.sm * 2), math.max(0, size.height - DovoSpacing.sm * 2));
-    final aspect = pw / ph;
-    final w = math.min(inner.width, inner.height * aspect);
-    return Rect.fromCenter(center: inner.center, width: w, height: w / aspect);
-  }
-
   @override
   Widget build(BuildContext context) {
     final pixels = card.preview?.pixels;
     if (pixels == null || pixels.width == 0 || pixels.height == 0) return card;
-    return LayoutBuilder(builder: (context, constraints) {
-      final drawn = _drawn(Size(constraints.maxWidth, card.height), pixels.width, pixels.height);
+    return card.withOverlay(LayoutBuilder(builder: (context, constraints) {
+      // The band draws the picture fitted in its middle, edge to edge.
+      final aspect = pixels.width / pixels.height;
+      final w = math.min(constraints.maxWidth, constraints.maxHeight * aspect);
+      final drawn = Rect.fromCenter(center: constraints.biggest.center(Offset.zero), width: w, height: w / aspect);
       final at = settings.pickedAt;
+      final zoom = QuickZoomScope.of(context);
       return GestureDetector(
         key: ColoursKeys.picker,
         behavior: HitTestBehavior.opaque,
@@ -301,16 +299,15 @@ class _Picker extends StatelessWidget {
           onChanged(settings.copyWith(picked: rgba[i] << 16 | rgba[i + 1] << 8 | rgba[i + 2], pickedAt: Offset(fx, fy)));
         },
         child: Stack(clipBehavior: Clip.none, children: [
-          card,
           if (at != null && settings.picked != null)
             Positioned(
               left: drawn.left + at.dx * drawn.width - 14,
               top: drawn.top + at.dy * drawn.height - 14,
-              child: IgnorePointer(child: _Ring(colour: Color(0xFF000000 | settings.picked!))),
+              child: IgnorePointer(child: Transform.scale(scale: 1 / zoom, child: _Ring(colour: Color(0xFF000000 | settings.picked!)))),
             ),
         ]),
       );
-    });
+    }));
   }
 }
 
@@ -412,7 +409,12 @@ class _PaletteState extends ConsumerState<_Palette> {
         if (picked != null) ...[
           Text('Picked', style: DovoFlowText.section),
           const SizedBox(height: DovoSpacing.xs),
-          _Swatch(key: ColoursKeys.picked, rgb: picked, line: s.code == ColourCode.hex ? colourRgb(picked) : colourHex(picked), code: s.code, onTap: () => _copy(picked)),
+          _Swatch(
+              key: ColoursKeys.picked,
+              rgb: picked,
+              line: s.code == ColourCode.hex ? colourRgb(picked) : colourHex(picked),
+              code: s.code,
+              onTap: () => _copy(picked)),
           const SizedBox(height: DovoSpacing.md),
         ],
         Text('Palette', style: DovoFlowText.section),
@@ -501,8 +503,10 @@ class _Swatch extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: DovoTextStyles.body.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
-                Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: DovoTextStyles.caption.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+                Text(value,
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: DovoTextStyles.body.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+                Text(line,
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: DovoTextStyles.caption.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
               ],
             ),
           ),
