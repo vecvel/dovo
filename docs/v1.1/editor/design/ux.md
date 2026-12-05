@@ -1096,7 +1096,7 @@ class RenderTimelineCanvas extends RenderBox {
 1. **Body:** `RRect` with radius 6 (`DovoRadius.xs`), filled with the kind color.
 2. **Content:**
    * video/image/freeze: a thumbnail strip (§17.3) drawn with `drawImageRect` per visible frame cell. A missing cell is a flat `surfaceElevatedHigher` rectangle (no shimmer animation).
-   * audio, and video with audio when the lane is "Large": waveform lines from the mip level closest to the current px/s (§17.4), drawn in one `drawRawPoints(PointMode.lines)` call.
+   * audio, and video with audio on Normal and Large lanes (a darkened band along the bottom 40% of the thumbnail strip; Compact lanes show the thumbnails only): waveform lines from the mip level closest to the current px/s (§17.4), drawn in one `drawRawPoints(PointMode.lines)` call.
    * text/cue: single-line text excerpt.
 3. **Label chip** at the top-left (only when the clip is at least 72 px wide): name, plus duration when at least 120 px wide; `overlayDark` background.
 4. **Badges** at the top-right (only when at least 48 px wide): speed `2x` or ramp glyph, reversed, muted, `fx`, LUT, chroma, mask, keyframes. Each badge is a 14 px glyph; when they don't fit they collapse to a count.

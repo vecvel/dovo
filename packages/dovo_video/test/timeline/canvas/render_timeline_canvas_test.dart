@@ -65,6 +65,7 @@ class _Thumbs with TimelineThumbnailHook {
 class _Waves with TimelineWaveformHook {
   final ValueNotifier<int> notifier = ValueNotifier(0);
   final List<ItemId> painted = [];
+  final Map<ItemId, (Rect, Rect)> areas = {};
 
   @override
   Listenable get changes => notifier;
@@ -72,6 +73,7 @@ class _Waves with TimelineWaveformHook {
   @override
   bool paintWaveform(Canvas canvas, TimelineClipPaint clip, Rect area, Color color) {
     painted.add(clip.item.id);
+    areas[clip.item.id] = (clip.body, area);
     expect(area.height, greaterThan(0));
     return true;
   }
@@ -260,6 +262,26 @@ void main() {
       waves.notifier.value++;
       await tester.pump();
       expect(canvas.debugPaintCount, before + 2);
+    });
+
+    testWidgets('REGRESSION: video clips with sound show their waveform under the thumbnails on the default lanes', (tester) async {
+      // Video clips drew their waveform on Large lanes only, and lanes are Normal unless the user
+      // changes them, so no video clip ever showed one.
+      for (final (height, shown) in [(LaneHeightPreset.normal, true), (LaneHeightPreset.large, true), (LaneHeightPreset.compact, false)]) {
+        final snap = TimelineSnapshotBuilder().build(richProject(), laneHeight: height);
+        final viewport = _viewport(snap, width: 1800, height: 420);
+        addTearDown(viewport.dispose);
+        final thumbs = _Thumbs(), waves = _Waves();
+        await _pump(tester, snapshot: snap, viewport: viewport, width: 1800, height: 420, thumbnails: thumbs, waveforms: waves);
+        expect(thumbs.painted, contains(const ItemId('it_v1')), reason: '$height');
+        expect(waves.painted.contains(const ItemId('it_v1')), shown, reason: '$height: beach.mp4 has sound');
+        expect(waves.painted, isNot(contains(const ItemId('it_v2'))), reason: '$height: a photo has no sound');
+        if (shown) {
+          final (body, area) = waves.areas[const ItemId('it_v1')]!;
+          expect(area.bottom, body.bottom, reason: 'along the bottom edge');
+          expect(area.height, closeTo(body.height * TimelineCanvasPainter.videoWaveformShare, 0.01));
+        }
+      }
     });
   });
 
