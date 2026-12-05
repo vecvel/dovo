@@ -240,7 +240,7 @@ final class ComparePhotosSpec extends QuickToolSpec<CompareSettings> {
           ),
         ),
         if (a != null && b != null) ...[
-          Text(compareSummary(a, b, rows), key: CompareKeys.summary, style: DovoTextStyles.body),
+          Text(compareSummary(a, b, rows), key: CompareKeys.summary, style: DovoFlowText.section.copyWith(color: DovoColors.textPrimary)),
           const SizedBox(height: DovoSpacing.sm),
           _CompareTable(rows: rows),
           const SizedBox(height: DovoSpacing.md),
@@ -310,14 +310,16 @@ class _CompareTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final head = DovoTextStyles.bodySecondary.copyWith(fontWeight: FontWeight.w600);
+    // The section labels' size, so the table sits with the options around it.
+    final plain = DovoFlowText.section;
+    final head = plain.copyWith(fontWeight: FontWeight.w600);
     TableRow line(String label, String a, String b, {Key? key, required bool differs, bool header = false}) {
-      final value = header ? head : (differs ? DovoTextStyles.body.copyWith(fontWeight: FontWeight.w600) : DovoTextStyles.bodySecondary);
+      final value = header ? head : (differs ? plain.copyWith(color: DovoColors.textPrimary, fontWeight: FontWeight.w600) : plain);
       Widget cell(String text, TextStyle style, {Key? key}) => Padding(
             padding: const EdgeInsets.only(right: DovoSpacing.sm, bottom: DovoSpacing.xs),
             child: Text(text, key: key, style: style.copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
           );
-      return TableRow(children: [cell(label, header ? head : DovoTextStyles.bodySecondary, key: key), cell(a, value), cell(b, value)]);
+      return TableRow(children: [cell(label, header ? head : plain, key: key), cell(a, value), cell(b, value)]);
     }
 
     return Table(

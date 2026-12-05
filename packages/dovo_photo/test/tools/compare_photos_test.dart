@@ -95,7 +95,7 @@ void main() {
       h.nextPick = [other];
       await h.tap(tester, find.byKey(QuickToolKeys.change));
       expect(h.picks.single, ('Choose a photo', false));
-      expect(find.text('PNG'), findsOneWidget);
+      expect(find.descendant(of: find.byType(Table), matching: find.text('PNG')), findsOneWidget, reason: 'the new photo in the table');
 
       final from = tester.getCenter(find.byKey(QuickToolKeys.photo(1)));
       final to = tester.getCenter(find.byKey(QuickToolKeys.photo(0)));
