@@ -284,13 +284,17 @@ final class RemoveBackgroundSpec extends QuickToolSpec<RemoveBackgroundSettings>
         ),
         if (signature && canAdd)
           Padding(
-            padding: const EdgeInsets.only(bottom: DovoSpacing.sm),
-            child: DovoSwitchRow(
-              key: RemoveBackgroundKeys.addToSignatures,
-              title: 'Add to Saved signatures',
-              subtitle: 'Ready to place when you sign a PDF.',
-              value: settings.addToSignatures,
-              onChanged: (v) => update(settings.copyWith(addToSignatures: v)),
+            padding: const EdgeInsets.only(bottom: DovoSpacing.lg),
+            child: DovoGroupedList(
+              children: [
+                DovoSwitchRow(
+                  key: RemoveBackgroundKeys.addToSignatures,
+                  title: 'Add to Saved signatures',
+                  subtitle: 'Ready to place when you sign a PDF.',
+                  value: settings.addToSignatures,
+                  onChanged: (v) => update(settings.copyWith(addToSignatures: v)),
+                ),
+              ],
             ),
           ),
       ],

@@ -490,13 +490,17 @@ class _MakeGifOptionsState extends ConsumerState<_MakeGifOptions> {
               DovoExportChoice(key: MakeGifKeys.colours(c), label: c.label, selected: c == s.colours, onTap: () => update(s.copyWith(colours: c))),
           ]),
         Padding(
-          padding: const EdgeInsets.only(bottom: DovoSpacing.sm),
-          child: DovoSwitchRow(
-            key: MakeGifKeys.boomerang,
-            title: 'Boomerang',
-            subtitle: 'Plays forwards, then backwards.',
-            value: s.boomerang,
-            onChanged: (v) => update(s.copyWith(boomerang: v)),
+          padding: const EdgeInsets.only(bottom: DovoSpacing.lg),
+          child: DovoGroupedList(
+            children: [
+              DovoSwitchRow(
+                key: MakeGifKeys.boomerang,
+                title: 'Boomerang',
+                subtitle: 'Plays forwards, then backwards.',
+                value: s.boomerang,
+                onChanged: (v) => update(s.copyWith(boomerang: v)),
+              ),
+            ],
           ),
         ),
       ],
