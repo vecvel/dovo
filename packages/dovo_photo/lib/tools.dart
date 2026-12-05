@@ -27,3 +27,4 @@ export 'src/tools/gif_to_photos/gif_to_photos.dart';
 export 'src/tools/make_gif/make_gif.dart';
 export 'src/tools/photo_rotation.dart';
 export 'src/tools/remove_background/remove_background.dart';
+export 'src/tools/wallpaper/wallpaper.dart';

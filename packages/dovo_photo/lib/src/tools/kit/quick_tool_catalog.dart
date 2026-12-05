@@ -13,6 +13,7 @@ import '../convert/convert_photo.dart';
 import '../gif_to_photos/gif_to_photos.dart';
 import '../make_gif/make_gif.dart';
 import '../remove_background/remove_background.dart';
+import '../wallpaper/wallpaper.dart';
 import 'quick_tool.dart';
 
 /// The definition of [id], or null while it isn't built.
@@ -39,7 +40,7 @@ QuickToolDefinition? quickToolOf(QuickToolId id) => switch (id) {
 
       QuickToolId.splitTiles => null,
 
-      QuickToolId.wallpaper => null,
+      QuickToolId.wallpaper => wallpaperTool,
 
       QuickToolId.removeBackground => removeBackgroundTool,
 
