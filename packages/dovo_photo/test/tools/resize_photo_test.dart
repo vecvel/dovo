@@ -173,6 +173,9 @@ void main() {
         await h.tap(tester, find.byKey(ResizePhotoKeys.keepProportions));
         expect(tester.takeException(), isNull);
         expectOwnerUiRules(tester);
+        final (width, height) = (find.byKey(ResizePhotoKeys.width), find.byKey(ResizePhotoKeys.height));
+        expect((tester.getTopLeft(width).dx, tester.getSize(width).width), (tester.getTopLeft(height).dx, tester.getSize(height).width),
+            reason: 'the width and height fields line up');
       });
     }
   });

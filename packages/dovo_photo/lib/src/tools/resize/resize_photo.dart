@@ -303,7 +303,7 @@ final class ResizePhotoSpec extends QuickToolSpec<ResizeSettings> {
         ),
         ...switch (settings.by) {
           ResizeBy.longEdge => [
-              _field(ResizePhotoKeys.longEdge, 'Long edge', settings.longEdge, (v) => update(settings.copyWith(longEdge: v))),
+              _fields([_field(ResizePhotoKeys.longEdge, 'Long edge', settings.longEdge, (v) => update(settings.copyWith(longEdge: v)))]),
               Padding(
                 padding: const EdgeInsets.only(bottom: DovoSpacing.md),
                 child: DovoExportChoices(choices: [
@@ -330,12 +330,14 @@ final class ResizePhotoSpec extends QuickToolSpec<ResizeSettings> {
               ),
             ],
           ResizeBy.exact => [
-              _field(ResizePhotoKeys.width, 'Width', settings.width, (v) {
-                update(settings.copyWith(width: v, height: settings.keepProportions && aspect != null ? _side(v * aspect) : null));
-              }),
-              _field(ResizePhotoKeys.height, 'Height', settings.keepProportions && aspect != null ? _side(settings.width * aspect) : settings.height, (v) {
-                update(settings.keepProportions && aspect != null ? settings.copyWith(width: _side(v / aspect), height: v) : settings.copyWith(height: v));
-              }),
+              _fields([
+                _field(ResizePhotoKeys.width, 'Width', settings.width, (v) {
+                  update(settings.copyWith(width: v, height: settings.keepProportions && aspect != null ? _side(v * aspect) : null));
+                }),
+                _field(ResizePhotoKeys.height, 'Height', settings.keepProportions && aspect != null ? _side(settings.width * aspect) : settings.height, (v) {
+                  update(settings.keepProportions && aspect != null ? settings.copyWith(width: _side(v / aspect), height: v) : settings.copyWith(height: v));
+                }),
+              ]),
               DovoSwitchRow(
                 key: ResizePhotoKeys.keepProportions,
                 title: 'Keep proportions',
@@ -397,18 +399,31 @@ final class ResizePhotoSpec extends QuickToolSpec<ResizeSettings> {
     );
   }
 
-  Widget _field(Key key, String label, int value, ValueChanged<int> onChanged) => Padding(
-        padding: const EdgeInsets.only(bottom: DovoSpacing.sm),
-        child: DovoNumberField(
-          key: key,
-          label: label,
-          value: value.toDouble(),
-          min: 1,
-          max: resizeMaxSide.toDouble(),
-          unit: 'px',
-          onChanged: (v) => onChanged(v.round()),
-        ),
+  /// Number fields under one label column as wide as the widest label, so the fields line up.
+  Widget _fields(List<TableRow> rows) => Table(
+        columnWidths: const {0: IntrinsicColumnWidth(), 1: FlexColumnWidth()},
+        defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+        children: rows,
       );
+
+  TableRow _field(Key key, String label, int value, ValueChanged<int> onChanged) => TableRow(children: [
+        Padding(
+          padding: const EdgeInsets.only(right: DovoSpacing.sm, bottom: DovoSpacing.sm),
+          child: ExcludeSemantics(child: Text(label, style: DovoTextStyles.label.copyWith(color: DovoColors.textSecondary))),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: DovoSpacing.sm),
+          child: DovoNumberField(
+            key: key,
+            semanticLabel: label,
+            value: value.toDouble(),
+            min: 1,
+            max: resizeMaxSide.toDouble(),
+            unit: 'px',
+            onChanged: (v) => onChanged(v.round()),
+          ),
+        ),
+      ]);
 
   @override
   QuickPreviewRequest? preview(QuickToolContext context, ResizeSettings settings, QuickOutputSettings output) {
