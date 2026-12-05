@@ -1,7 +1,8 @@
 // The Edit hub's data: its tools, its Recent rows and its search.
 //
-// * Tools: the photo tools ("Rotate photo", "Photos to PDF", "Edit photo" once S8 lands) and the
-//   S4 PDF tools (Merge PDFs, Organise pages, Annotate, Sign, Compress).
+// * Tools: the photo tools of dovo_photo's catalog (Convert photo and the rest as their lanes land
+//   them, "Rotate photo", "Photos to PDF", "Edit photo" once S8 lands; PDF to photos lists under
+//   Document) and the S4 PDF tools (Merge PDFs, Organise pages, Annotate, Sign, Compress).
 // * Recent: the newest video projects and PDF tool outputs mixed. The tools record no source for
 //   their outputs, so an output is a live library PDF whose name carries the tool's suffix
 //   ("(edited)", "(merged)", "(annotated)", "(signed)", "(compressed)", with or without a name
@@ -12,6 +13,7 @@
 // Nothing here logs a name or a path (ARCH v1.2 rule 30).
 
 import 'package:dovo_library/core.dart';
+import 'package:dovo_photo/tools.dart' show QuickToolDefinition, QuickToolId;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 
@@ -20,31 +22,9 @@ import '../library/home/home_projects.dart' show HomeProject;
 /// How many items the Recent section lists at most.
 const int editHubRecentLimit = 10;
 
-/// A photo tool of the hub.
-enum EditHubPhotoTool {
-  /// The photo viewer's Save rotated copy.
-  rotateCopy('Rotate photo', 'Save a turned copy', DovoIcons.rotateRight),
-
-  /// HOM-28's merge of photos as pages.
-  mergeIntoPdf('Photos to PDF', 'Make one PDF from photos', DovoIcons.pdf),
-
-  /// The photo editor (S8; hidden until `editHubPhotoEditorEnabled`).
-  editPhoto('Edit photo', 'Crop, adjust and filter', DovoIcons.editPhoto);
-
-  const EditHubPhotoTool(this.label, this.subtitle, this.icon);
-
-  /// The row's title.
-  final String label;
-
-  /// The row's line under the title: what the tool does.
-  final String subtitle;
-
-  /// The row's glyph.
-  final IconData icon;
-
-  /// The row's key.
-  ValueKey<String> get key => ValueKey('edit-hub-photo-$name');
-}
+/// The row key of the hub's photo tool [id] ("edit-hub-photo-convert"): the tools themselves are
+/// dovo_photo's catalog (quick_tool_catalog.dart).
+ValueKey<String> editHubPhotoToolKey(QuickToolId id) => ValueKey('edit-hub-photo-${id.name}');
 
 /// A PDF tool of the hub (S4).
 enum EditHubDocumentTool {
@@ -185,13 +165,6 @@ List<EditHubRecent> editHubRecentEdits({
 /// The words a hub search finds the saved signatures by, besides "Saved signatures".
 const List<String> editHubSavedSignaturesKeywords = ['signature', 'signatures', 'autograph', 'sign', 'manage'];
 
-/// The words a hub search matches a photo tool by, besides its label.
-List<String> editHubPhotoToolKeywords(EditHubPhotoTool tool) => switch (tool) {
-      EditHubPhotoTool.rotateCopy => const ['rotate', 'turn', 'orientation', 'photo', 'image', 'picture', 'copy'],
-      EditHubPhotoTool.mergeIntoPdf => const ['pdf', 'photos', 'images', 'pictures', 'convert', 'combine', 'merge', 'scan'],
-      EditHubPhotoTool.editPhoto => const ['edit', 'adjust', 'crop', 'filter', 'photo', 'image', 'picture'],
-    };
-
 /// The words a hub search matches a PDF tool by, besides its label.
 List<String> editHubDocumentToolKeywords(EditHubDocumentTool tool) => switch (tool) {
       EditHubDocumentTool.merge => const ['pdf', 'merge', 'combine', 'join', 'document'],
@@ -226,8 +199,8 @@ final class EditHubSearchResults {
   /// The matching video projects.
   final List<HomeProject> projects;
 
-  /// The matching photo tools.
-  final List<EditHubPhotoTool> photoTools;
+  /// The matching tools of the photo catalog (PDF to photos among them).
+  final List<QuickToolDefinition> photoTools;
 
   /// The matching PDF tools.
   final List<EditHubDocumentTool> documentTools;
@@ -250,7 +223,7 @@ final class EditHubSearchResults {
 EditHubSearchResults searchEditHub(
   String query, {
   List<HomeProject> projects = const [],
-  List<EditHubPhotoTool> photoTools = const [],
+  List<QuickToolDefinition> photoTools = const [],
   List<EditHubDocumentTool> documentTools = const [],
   List<FileEntry> files = const [],
   bool signatures = false,
@@ -261,7 +234,7 @@ EditHubSearchResults searchEditHub(
     projects: [for (final p in projects) if (_matches(terms, p.name)) p],
     photoTools: [
       for (final t in photoTools)
-        if (_matches(terms, [t.label, ...editHubPhotoToolKeywords(t)].join(' '))) t,
+        if (_matches(terms, [t.title, ...t.keywords].join(' '))) t,
     ],
     documentTools: [
       for (final t in documentTools)

@@ -25,6 +25,8 @@ import 'package:dovo/wiring/pdf_tools_wiring.dart';
 import 'package:dovo_documents/viewers.dart';
 import 'package:dovo_features/dovo_features.dart' show HomeProject, HomeProjectCard, HomeTab, homeProjectsProvider;
 import 'package:dovo_features/edit_hub.dart';
+import 'package:dovo_photo/tools.dart';
+import 'package:dovo_render/testing.dart' show FakeImageEngine;
 import 'package:dovo_features/src/library/home/home_tab_strip.dart' show homeTabKey;
 import 'package:dovo_features/src/library/file_actions/file_actions.dart' show compressPdfHandlerProvider;
 import 'package:dovo_features/src/library/files/library_store_providers.dart' show libraryStoreProvider;
@@ -367,9 +369,11 @@ void main() {
       expect(find.byKey(EditHubKeys.video), findsNothing);
       expect(find.byKey(EditHubKeys.photo), findsOneWidget);
       expect(find.byKey(EditHubKeys.document), findsOneWidget);
-      for (final tool in EditHubPhotoTool.values) {
-        expect(find.byKey(tool.key), tool == EditHubPhotoTool.editPhoto ? findsNothing : findsOneWidget, reason: tool.name);
-      }
+      // The hub's own photo tools; the photo editor waits for S8 and Convert for DOVO_PHOTO_TOOLS.
+      expect(find.byKey(editHubPhotoToolKey(QuickToolId.rotate)), findsOneWidget);
+      expect(find.byKey(editHubPhotoToolKey(QuickToolId.photosToPdf)), findsOneWidget);
+      expect(find.byKey(editHubPhotoToolKey(QuickToolId.editPhoto)), findsNothing);
+      expect(find.byKey(editHubPhotoToolKey(QuickToolId.convert)), findsNothing);
       for (final tool in EditHubDocumentTool.values) {
         expect(find.byKey(tool.key), findsOneWidget, reason: tool.name);
       }
@@ -388,7 +392,7 @@ void main() {
         final row = tester.widget<DovoListTile>(find.byKey(tool.key));
         expect((row.title, row.subtitle, row.showChevron), (tool.label, tool.subtitle, true), reason: tool.name);
       }
-      final rotate = tester.widget<DovoListTile>(find.byKey(EditHubPhotoTool.rotateCopy.key));
+      final rotate = tester.widget<DovoListTile>(find.byKey(editHubPhotoToolKey(QuickToolId.rotate)));
       expect((rotate.title, rotate.subtitle), ('Rotate photo', 'Save a turned copy'));
       expect(tester.takeException(), isNull);
     });
@@ -405,8 +409,8 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await pump(tester, showVideo: false);
       expect(find.byKey(EditHubKeys.document), findsNothing);
-      expect(find.byKey(EditHubPhotoTool.rotateCopy.key), findsOneWidget);
-      expect(find.byKey(EditHubPhotoTool.mergeIntoPdf.key), findsNothing, reason: 'no merge without the PDF tools');
+      expect(find.byKey(editHubPhotoToolKey(QuickToolId.rotate)), findsOneWidget);
+      expect(find.byKey(editHubPhotoToolKey(QuickToolId.photosToPdf)), findsNothing, reason: 'no merge without the PDF tools');
     });
 
     testWidgets('Merge PDFs picks two or more PDFs, then opens the merge screen', (tester) async {
@@ -458,7 +462,7 @@ void main() {
     testWidgets('Photos to PDF picks photos, then opens the merge screen', (tester) async {
       await setUpLibrary(tester);
       await pump(tester, overrides: pdfOverrides());
-      await tapTile(tester, EditHubPhotoTool.mergeIntoPdf.key);
+      await tapTile(tester, editHubPhotoToolKey(QuickToolId.photosToPdf));
       expect(find.text('Report.pdf'), findsNothing, reason: 'photos only');
       await pick(tester, 'Beach.jpg');
       await pick(tester, 'Portrait.heic');
@@ -468,10 +472,66 @@ void main() {
       expect(find.text('2 files'), findsOneWidget);
     });
 
+    group('photo tools (DOVO_PHOTO_TOOLS)', () {
+      List<Override> toolOverrides() {
+        PhotoFlags.debugToolsOverride = true;
+        addTearDown(PhotoFlags.debugReset);
+        return [
+          ...pdfOverrides(),
+          imageEngineProvider.overrideWithValue(FakeImageEngine()),
+          quickToolsPortProvider.overrideWith((ref) => ref.watch(editHubQuickToolsPortProvider)),
+        ];
+      }
+
+      testWidgets('Convert photo lists under Photo, picks photos, then opens its screen on them', (tester) async {
+        await setUpLibrary(tester);
+        await pump(tester, overrides: toolOverrides());
+        final convert = find.byKey(editHubPhotoToolKey(QuickToolId.convert));
+        expect(convert, findsOneWidget);
+        expect(find.descendant(of: find.byKey(EditHubKeys.photo), matching: convert), findsOneWidget);
+        expect(tester.getRect(convert).bottom, lessThanOrEqualTo(tester.getRect(find.byKey(editHubPhotoToolKey(QuickToolId.rotate))).top),
+            reason: 'catalog order: Convert before Rotate');
+        expect(find.byKey(const ValueKey('edit-hub-photo-group-convert')), findsNothing, reason: 'one group: no group labels');
+        await tapTile(tester, editHubPhotoToolKey(QuickToolId.convert));
+        expect(find.text('Choose photos'), findsOneWidget);
+        await pick(tester, 'Beach.jpg');
+        await pick(tester, 'Portrait.heic');
+        await tester.tap(find.byKey(const ValueKey('pdf-merge-picker-add')));
+        await pumpFrames(tester, count: 8);
+        expect(find.byKey(QuickToolKeys.run), findsOneWidget);
+        expect(find.text('2 photos'), findsOneWidget);
+        expect(find.text('Convert 2 photos'), findsOneWidget);
+      });
+
+      testWidgets('groups get labels once two have tools; PDF to photos lists under Document', (tester) async {
+        await setUpLibrary(tester);
+        const border = QuickToolDefinition(id: QuickToolId.border, title: 'Border', description: 'A frame around photos', icon: DovoIcons.border, builder: _toolScreen);
+        const pdfToPhotos = QuickToolDefinition(
+          id: QuickToolId.pdfToPhotos,
+          title: 'PDF to photos',
+          description: 'Each page as a photo',
+          icon: DovoIcons.pdfToPhotos,
+          accepts: QuickToolAccepts.pdfs,
+          builder: _toolScreen,
+        );
+        await pump(tester, overrides: [
+          ...toolOverrides(),
+          editHubPhotoToolsProvider.overrideWithValue(const [convertPhotoTool, rotatePhotoTool, border, pdfToPhotos]),
+        ]);
+        expect(find.byKey(const ValueKey('edit-hub-photo-group-convert')), findsOneWidget);
+        expect(find.byKey(const ValueKey('edit-hub-photo-group-layout')), findsOneWidget);
+        expect(find.text('Convert and size'), findsOneWidget);
+        expect(find.text('Frames and layouts'), findsOneWidget);
+        expect(find.descendant(of: find.byKey(EditHubKeys.photo), matching: find.byKey(editHubPhotoToolKey(QuickToolId.pdfToPhotos))), findsNothing);
+        expect(find.descendant(of: find.byKey(EditHubKeys.document), matching: find.byKey(editHubPhotoToolKey(QuickToolId.pdfToPhotos))), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+    });
+
     testWidgets('Rotate photo picks a photo, asks the turn and runs the save', (tester) async {
       await setUpLibrary(tester);
       await pump(tester, overrides: pdfOverrides());
-      await tapTile(tester, EditHubPhotoTool.rotateCopy.key);
+      await tapTile(tester, editHubPhotoToolKey(QuickToolId.rotate));
       expect(find.text('Choose a photo'), findsOneWidget);
       await pick(tester, 'Beach.jpg');
       expect(find.text('Rotate right'), findsOneWidget);
@@ -510,7 +570,7 @@ void main() {
       testWidgets('Rotate photo: From Photos imports one photo and runs the tool on it', (tester) async {
         await setUpLibrary(tester);
         await pump(tester, overrides: deviceOverrides());
-        await tapTile(tester, EditHubPhotoTool.rotateCopy.key);
+        await tapTile(tester, editHubPhotoToolKey(QuickToolId.rotate));
         expect(find.text('Choose a photo'), findsOneWidget);
         expect(find.text('From Photos'), findsOneWidget);
         expect(find.text('From Files'), findsOneWidget);
@@ -526,7 +586,7 @@ void main() {
       testWidgets('Photos to PDF: several device photos are checked; a repeated pick reuses its library copy', (tester) async {
         await setUpLibrary(tester);
         await pump(tester, overrides: deviceOverrides());
-        await tapTile(tester, EditHubPhotoTool.mergeIntoPdf.key);
+        await tapTile(tester, editHubPhotoToolKey(QuickToolId.photosToPdf));
         device.picks = [('IMG_0002.jpg', List.generate(80, (i) => i)), ('IMG_0003.png', List.generate(90, (i) => 255 - i))];
         await tester.tap(find.byKey(const ValueKey('pdf-merge-picker-from-photos')));
         await until(tester, () => find.text('Merge 2').evaluate().isNotEmpty);
@@ -710,3 +770,6 @@ void main() {
     });
   });
 }
+
+/// A stand-in tool screen (the hub only lists the tool).
+Widget _toolScreen(BuildContext context, QuickToolDefinition tool, List<QuickToolInput> inputs) => const SizedBox();

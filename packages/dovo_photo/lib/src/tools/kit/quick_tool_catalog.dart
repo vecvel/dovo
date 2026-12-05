@@ -1,0 +1,98 @@
+// The photo tools that are built: one arm per tool in [quickToolOf] (null until its lane lands it),
+// and [quickToolsProvider], the ones this build, platform and engine run. Adding a tool is one arm
+// here; its place and group come from QuickToolId. Each arm stands apart so lanes don't touch each
+// other's lines.
+
+import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoIcons;
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../image_engine.dart';
+import '../../photo_flags.dart';
+import '../convert/convert_photo.dart';
+import 'quick_tool.dart';
+
+/// The definition of [id], or null while it isn't built.
+QuickToolDefinition? quickToolOf(QuickToolId id) => switch (id) {
+      QuickToolId.editPhoto => editPhotoTool,
+
+      QuickToolId.convert => convertPhotoTool,
+
+      QuickToolId.compress => null,
+
+      QuickToolId.resize => null,
+
+      QuickToolId.rotate => rotatePhotoTool,
+
+      QuickToolId.photosToPdf => photosToPdfTool,
+
+      QuickToolId.border => null,
+
+      QuickToolId.deviceFrame => null,
+
+      QuickToolId.combine => null,
+
+      QuickToolId.contactSheet => null,
+
+      QuickToolId.splitTiles => null,
+
+      QuickToolId.wallpaper => null,
+
+      QuickToolId.removeBackground => null,
+
+      QuickToolId.compare => null,
+
+      QuickToolId.colours => null,
+
+      QuickToolId.makeGif => null,
+
+      QuickToolId.gifToPhotos => null,
+
+      QuickToolId.pdfToPhotos => null,
+    };
+
+/// The photo editor (S8): the app shell opens it, behind its own flag.
+const editPhotoTool = QuickToolDefinition(
+  id: QuickToolId.editPhoto,
+  title: 'Edit photo',
+  description: 'Crop, adjust and filter',
+  icon: DovoIcons.editPhoto,
+  keywords: ['edit', 'adjust', 'crop', 'filter', 'photo', 'image', 'picture'],
+  inputs: QuickToolInputs.single,
+);
+
+/// The viewer's Save rotated copy (photo_rotation.dart): the app shell runs it.
+const rotatePhotoTool = QuickToolDefinition(
+  id: QuickToolId.rotate,
+  title: 'Rotate photo',
+  description: 'Save a turned copy',
+  icon: DovoIcons.rotateRight,
+  keywords: ['rotate', 'turn', 'orientation', 'photo', 'image', 'picture', 'copy'],
+  inputs: QuickToolInputs.single,
+);
+
+/// The PDF tools' merge of photos as pages: the app shell runs it.
+const photosToPdfTool = QuickToolDefinition(
+  id: QuickToolId.photosToPdf,
+  title: 'Photos to PDF',
+  description: 'Make one PDF from photos',
+  icon: DovoIcons.pdf,
+  keywords: ['pdf', 'photos', 'images', 'pictures', 'convert', 'combine', 'merge', 'scan'],
+  inputs: QuickToolInputs.several,
+);
+
+/// The tools with their own screen that this build, platform and engine run, in hub order: none
+/// without `DOVO_PHOTO_TOOLS` or the image engine. The tools the app shell runs (Rotate photo,
+/// Photos to PDF, Edit photo) are not in it; the hub adds them by its own rules.
+final quickToolsProvider = Provider<List<QuickToolDefinition>>((ref) {
+  if (!PhotoFlags.toolsEnabled) return const [];
+  final engine = ref.watch(imageEngineProvider);
+  if (engine == null) return const [];
+  final platform = defaultTargetPlatform;
+  return [
+    for (final id in QuickToolId.values)
+      if (quickToolOf(id) case final tool?
+          when tool.builder != null && tool.platforms.contains(platform) && (tool.needs?.call(engine.features) ?? true))
+        tool,
+  ];
+}, name: 'quickToolsProvider');

@@ -13,6 +13,8 @@ import 'dart:ui' as ui;
 import 'package:dovo_features/src/library/file_actions/file_action_providers.dart';
 import 'package:dovo_features/src/library/files/library_store_providers.dart';
 import 'package:dovo_photo/tools.dart';
+import 'package:dovo_render/image.dart' show ImageEngine;
+import 'package:dovo_render/testing.dart' show FakeImageEngine;
 import 'package:dovo_features/files_home.dart' show openPhotoViewer;
 import 'package:dovo_photo/viewer.dart';
 import 'package:dovo_library/core.dart';
@@ -57,11 +59,13 @@ Widget _launcher(List<PhotoGridItem> photos) => Builder(
       ),
     );
 
-Widget _app(LibraryTestEnv env, Widget home, {LibraryStore? store, FileOutPort? fileOut, PhotoViewerHooks hooks = PhotoViewerHooks.none}) => libraryTestApp(
+Widget _app(LibraryTestEnv env, Widget home, {LibraryStore? store, FileOutPort? fileOut, PhotoViewerHooks hooks = PhotoViewerHooks.none, ImageEngine? engine}) =>
+    libraryTestApp(
       env,
       home,
       overrides: [
         if (store != null) libraryStoreProvider.overrideWithValue(store),
+        if (engine != null) imageEngineProvider.overrideWithValue(engine),
         systemPhotoLibraryProvider.overrideWithValue(null),
         photoViewerHooksProvider.overrideWithValue(hooks),
         if (fileOut != null) fileOutPortProvider.overrideWithValue(fileOut),
@@ -246,6 +250,28 @@ void main() {
     expect(made, [photos[0].id.value]);
 
     await _drain(tester);
+    await tester.pumpWidget(const SizedBox());
+    await lib.close(tester);
+    await env.dispose();
+  });
+
+  testWidgets('Photo tools is in the ⋯ menu of a Dovo photo while a tool is built, and opens the chosen tool on it', (tester) async {
+    useSurface(tester, librarySurfaces[2]);
+    PhotoFlags.debugToolsOverride = true;
+    addTearDown(PhotoFlags.debugReset);
+    final env = await LibraryTestEnv.create();
+    final lib = await ViewerLib.open(tester);
+    final photos = await _seed(tester, lib);
+    await tester.pumpWidget(_app(env, _launcher(photos), store: lib.store, engine: FakeImageEngine()));
+    await _open(tester, 0);
+    await tester.tap(find.byKey(const ValueKey('photo-viewer-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Photo tools'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('quick-tool-choose-convert')));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Convert photo'), findsWidgets);
+
     await tester.pumpWidget(const SizedBox());
     await lib.close(tester);
     await env.dispose();

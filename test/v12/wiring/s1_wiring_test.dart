@@ -98,6 +98,8 @@ void main() {
         'DOVO_WIFI_SHARE',
         // More › Tools › Speaker Care.
         'DOVO_SPEAKER_CARE',
+        // Editor › Photo: the photo tools (ENGINE_TODO §3D).
+        'DOVO_PHOTO_TOOLS',
         // Development only: the player engine's on-device log (off in every build the app ships).
         'DOVO_MPV_DIAG',
       };

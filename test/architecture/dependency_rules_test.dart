@@ -1156,7 +1156,7 @@ const v12SpeedTestFiles = <String>[
 const openNetworkConsentSite = 'packages/dovo_features/lib/src/more/tools/speed_consent_sheet.dart';
 
 /// The 1.2.0 build flags (V2-04) and the one file per package that reads them (rule F).
-const v12Flags = <String>{'DOVO_PHOTO_EDITOR', 'DOVO_BEAUTY', 'DOVO_AI_STUDIO', 'DOVO_NATIVE_ENGINE'};
+const v12Flags = <String>{'DOVO_PHOTO_EDITOR', 'DOVO_BEAUTY', 'DOVO_AI_STUDIO', 'DOVO_NATIVE_ENGINE', 'DOVO_PHOTO_TOOLS'};
 
 /// File -> the 1.2.0 flags it may read. `editor_availability.dart` keeps AIS-01's
 /// `DOVO_AI_STUDIO` read; `flags_v12.dart` re-exposes it instead of reading it again.
@@ -1164,7 +1164,7 @@ const v12FlagFiles = <String, Set<String>>{
   'packages/dovo_features/lib/src/flags.dart': v12Flags,
   'packages/dovo_video/lib/src/app/flags_v12.dart': {'DOVO_PHOTO_EDITOR', 'DOVO_BEAUTY'},
   'packages/dovo_video/lib/src/app/editor_availability.dart': {'DOVO_AI_STUDIO'},
-  'packages/dovo_photo/lib/src/photo_flags.dart': {'DOVO_BEAUTY'},
+  'packages/dovo_photo/lib/src/photo_flags.dart': {'DOVO_BEAUTY', 'DOVO_PHOTO_TOOLS'},
 };
 
 /// Native and Dart log-call arguments rule 30 accepts although they are not plain literals (exact
