@@ -237,8 +237,40 @@ doc = false
 bench = false
 
 [[bin]]
+name = "image_animation"
+path = "fuzz_targets/image_animation.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "image_bmp"
+path = "fuzz_targets/image_bmp.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "image_gif"
 path = "fuzz_targets/image_gif.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "image_icc"
+path = "fuzz_targets/image_icc.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "image_ico"
+path = "fuzz_targets/image_ico.rs"
 required-features = ["libfuzzer-sys"]
 test = false
 doc = false
@@ -261,6 +293,22 @@ doc = false
 bench = false
 
 [[bin]]
+name = "image_ops"
+path = "fuzz_targets/image_ops.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "image_pipeline"
+path = "fuzz_targets/image_pipeline.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "image_png"
 path = "fuzz_targets/image_png.rs"
 required-features = ["libfuzzer-sys"]
@@ -269,8 +317,32 @@ doc = false
 bench = false
 
 [[bin]]
+name = "image_tiff"
+path = "fuzz_targets/image_tiff.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "image_webp"
+path = "fuzz_targets/image_webp.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "kernel_audio"
 path = "fuzz_targets/kernel_audio.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "kernel_compose"
+path = "fuzz_targets/kernel_compose.rs"
 required-features = ["libfuzzer-sys"]
 test = false
 doc = false

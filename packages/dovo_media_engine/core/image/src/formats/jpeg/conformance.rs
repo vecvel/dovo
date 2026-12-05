@@ -92,3 +92,80 @@ fn conformance_jpeg_orientation() {
         assert_eq!(i.metadata.orientation, want, "{stem}");
     }
 }
+
+/// Scaled decoding (1/2, 1/4, 1/8) of every readable file of the generated suite and the Kodak
+/// set (as baseline 4:2:0 files written by our encoder) against the reference decoder's `-scale`
+/// output, whole and in bands; and its speed on a 48 MP file against full-size decoding.
+#[test]
+#[ignore]
+fn conformance_jpeg_scaled() {
+    use std::process::Command;
+
+    use super::{Scale, read_bands_scaled, read_scaled};
+
+    let env = env();
+    let reference = |tool: &str, path: &std::path::Path, eighths: usize| -> Option<Vec<u8>> {
+        let out = std::env::temp_dir().join(format!("dovo-scaled-{}-{}.pam", std::process::id(), path.file_name()?.to_str()?));
+        let ok = Command::new(env.oracles.join(tool)).arg(path).arg(&out).args(["-scale", &eighths.to_string()]).status().unwrap().success();
+        let pam = ok.then(|| std::fs::read(&out).unwrap());
+        let _ = std::fs::remove_file(&out);
+        pam
+    };
+    let paths = files(&env.suites.join("jpeg-gen"), &["jpg"]);
+    let (mut identical, mut plain_path, mut failures) = (0, 0, Vec::new());
+    for path in &paths {
+        let data = std::fs::read(path).unwrap();
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        if read(&data, &Limits::DEFAULT).is_err() {
+            continue;
+        }
+        for scale in [Scale::Half, Scale::Quarter, Scale::Eighth] {
+            let Some(want) = reference("jpeg_dump", path, scale.eighths()) else { continue };
+            let got = match read_scaled(&data, scale, &Limits::DEFAULT) {
+                Ok(d) => pam(&d.picture.view()),
+                Err(e) => {
+                    failures.push(format!("{name} {scale:?}: {e:?}"));
+                    continue;
+                }
+            };
+            if got != want {
+                if reference("jpeg_dump_nosimd", path, scale.eighths()).as_ref() == Some(&got) {
+                    plain_path += 1;
+                    continue;
+                }
+                failures.push(format!("{name} {scale:?}: {}", first_difference(&got, &want)));
+                continue;
+            }
+            let d = read_scaled(&data, scale, &Limits::DEFAULT).unwrap();
+            let joined = joined_bands(d.picture.width, d.picture.height, |f| {
+                read_bands_scaled(&data, scale, &Limits::DEFAULT, 5, f).unwrap();
+            })
+            .unwrap();
+            if pam(&joined.view()) != want {
+                failures.push(format!("{name} {scale:?}: bands differ from the whole picture"));
+                continue;
+            }
+            identical += 1;
+        }
+    }
+    eprintln!("JPEG scaled: {identical} identical, {plain_path} identical to the reference's plain C path, {} files", paths.len());
+    // Speed on the 48 MP files: best of 3, against the reference's.
+    for file in ["tiles48mp-s2v2-base.jpg", "tiles48mp-s1v1-base.jpg", "tiles48mp-s2v2-prog.jpg"] {
+        let path = env.suites.parent().unwrap().join("large").join(file);
+        let data = std::fs::read(&path).unwrap();
+        for scale in [Scale::Full, Scale::Half, Scale::Quarter, Scale::Eighth] {
+            let mut best = f64::INFINITY;
+            let mut size = (0, 0);
+            for _ in 0..3 {
+                let t = std::time::Instant::now();
+                let d = read_scaled(&data, scale, &Limits::DEFAULT).unwrap();
+                best = best.min(t.elapsed().as_secs_f64() * 1e3);
+                size = (d.picture.width, d.picture.height);
+            }
+            let o =
+                Command::new(env.oracles.join("jpeg_dump")).arg(&path).arg("-").args(["-time", "3", "-scale", &scale.eighths().to_string()]).output().unwrap();
+            eprintln!("speed {file} {scale:?} -> {}x{}: ours {best:.0} ms, reference {} ms", size.0, size.1, String::from_utf8_lossy(&o.stdout).trim());
+        }
+    }
+    assert!(failures.is_empty(), "{} failures: {:#?}", failures.len(), &failures[..failures.len().min(40)]);
+}

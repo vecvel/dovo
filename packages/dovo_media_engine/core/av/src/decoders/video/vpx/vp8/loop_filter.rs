@@ -151,28 +151,29 @@ impl EdgeLanes {
         e
     }
 
+    /// The 16 row starts of a vertical edge: 16 rows of one plane, or 8 of each of two.
+    #[inline(always)]
+    fn lane_rows(q: *mut u8, second: Option<*mut u8>, stride: isize) -> [*mut u8; 16] {
+        std::array::from_fn(|lane| match second {
+            Some(s2) if lane >= 8 => s2.wrapping_offset((lane - 8) as isize * stride),
+            _ => q.wrapping_offset(lane as isize * stride),
+        })
+    }
+
     #[inline(always)]
     unsafe fn from_columns(q: *mut u8, second: Option<*mut u8>, stride: isize) -> Self {
         let mut e = Self::default();
         unsafe {
-            for lane in 0..16 {
-                let row_start = if let Some(s2) = second {
-                    if lane < 8 {
-                        q.offset(lane as isize * stride)
-                    } else {
-                        s2.offset((lane - 8) as isize * stride)
-                    }
-                } else {
-                    q.offset(lane as isize * stride)
-                };
-                e.p3[lane] = *row_start.offset(-4) as i16;
-                e.p2[lane] = *row_start.offset(-3) as i16;
-                e.p1[lane] = *row_start.offset(-2) as i16;
-                e.p0[lane] = *row_start.offset(-1) as i16;
-                e.q0[lane] = *row_start.offset(0) as i16;
-                e.q1[lane] = *row_start.offset(1) as i16;
-                e.q2[lane] = *row_start.offset(2) as i16;
-                e.q3[lane] = *row_start.offset(3) as i16;
+            for (lane, row) in Self::lane_rows(q, second, stride).into_iter().enumerate() {
+                let px = std::ptr::read_unaligned(row.offset(-4) as *const [u8; 8]);
+                e.p3[lane] = px[0] as i16;
+                e.p2[lane] = px[1] as i16;
+                e.p1[lane] = px[2] as i16;
+                e.p0[lane] = px[3] as i16;
+                e.q0[lane] = px[4] as i16;
+                e.q1[lane] = px[5] as i16;
+                e.q2[lane] = px[6] as i16;
+                e.q3[lane] = px[7] as i16;
             }
         }
         e
@@ -210,24 +211,15 @@ impl EdgeLanes {
     #[inline(always)]
     unsafe fn store_columns(&self, q: *mut u8, second: Option<*mut u8>, stride: isize, reach: usize) {
         unsafe {
-            for lane in 0..16 {
-                let s = if let Some(s2) = second {
-                    if lane < 8 {
-                        q.offset(lane as isize * stride)
-                    } else {
-                        s2.offset((lane - 8) as isize * stride)
-                    }
-                } else {
-                    q.offset(lane as isize * stride)
-                };
+            for (lane, row) in Self::lane_rows(q, second, stride).into_iter().enumerate() {
                 if reach == 3 {
-                    *s.offset(-3) = self.p2[lane] as u8;
-                    *s.offset(2) = self.q2[lane] as u8;
+                    *row.offset(-3) = self.p2[lane] as u8;
+                    *row.offset(2) = self.q2[lane] as u8;
                 }
-                *s.offset(-2) = self.p1[lane] as u8;
-                *s.offset(-1) = self.p0[lane] as u8;
-                *s.offset(0) = self.q0[lane] as u8;
-                *s.offset(1) = self.q1[lane] as u8;
+                *row.offset(-2) = self.p1[lane] as u8;
+                *row.offset(-1) = self.p0[lane] as u8;
+                *row = self.q0[lane] as u8;
+                *row.offset(1) = self.q1[lane] as u8;
             }
         }
     }
@@ -243,22 +235,30 @@ fn u8c(v: i16) -> i16 {
     v.clamp(0, 255)
 }
 
+// The edge filters work on all 16 lanes and keep a lane's old values where its masks say so,
+// without branches, so the lanes go through the vector unit together.
+
 #[inline(always)]
 fn normal_mask_lane(e: &EdgeLanes, i: usize, limit: i16, interior: i16) -> bool {
     let d0 = (e.p0[i] - e.q0[i]).abs();
     let d1 = (e.p1[i] - e.q1[i]).abs();
-    (d0 * 2 + (d1 >> 1)) <= limit
-        && (e.p3[i] - e.p2[i]).abs() <= interior
-        && (e.p2[i] - e.p1[i]).abs() <= interior
-        && (e.p1[i] - e.p0[i]).abs() <= interior
-        && (e.q3[i] - e.q2[i]).abs() <= interior
-        && (e.q2[i] - e.q1[i]).abs() <= interior
-        && (e.q1[i] - e.q0[i]).abs() <= interior
+    ((d0 * 2 + (d1 >> 1)) <= limit)
+        & ((e.p3[i] - e.p2[i]).abs() <= interior)
+        & ((e.p2[i] - e.p1[i]).abs() <= interior)
+        & ((e.p1[i] - e.p0[i]).abs() <= interior)
+        & ((e.q3[i] - e.q2[i]).abs() <= interior)
+        & ((e.q2[i] - e.q1[i]).abs() <= interior)
+        & ((e.q1[i] - e.q0[i]).abs() <= interior)
 }
 
 #[inline(always)]
 fn hev_lane(e: &EdgeLanes, i: usize, threshold: i16) -> bool {
-    (e.p1[i] - e.p0[i]).abs() > threshold || (e.q1[i] - e.q0[i]).abs() > threshold
+    ((e.p1[i] - e.p0[i]).abs() > threshold) | ((e.q1[i] - e.q0[i]).abs() > threshold)
+}
+
+#[inline(always)]
+fn pick(keep: bool, old: i16, new: i16) -> i16 {
+    if keep { old } else { new }
 }
 
 #[inline(always)]
@@ -267,27 +267,24 @@ fn macroblock_edge(e: &mut EdgeLanes, limit: i32, p: Vp8EdgeParams) {
     let interior = p.interior as i16;
     let thresh = p.hev_threshold as i16;
     for i in 0..16 {
-        if !normal_mask_lane(e, i, limit, interior) {
-            continue;
-        }
+        let skip = !normal_mask_lane(e, i, limit, interior);
         let hev = hev_lane(e, i, thresh);
         let w = s8(s8(e.p1[i] - e.q1[i]) + 3 * (e.q0[i] - e.p0[i]));
-        if hev {
-            let f1 = (w + 4).min(127) >> 3;
-            let f2 = (w + 3).min(127) >> 3;
-            e.p0[i] = u8c(e.p0[i] + f2);
-            e.q0[i] = u8c(e.q0[i] - f1);
-        } else {
-            let a27 = (27 * w + 63) >> 7;
-            let a18 = (18 * w + 63) >> 7;
-            let a9 = (9 * w + 63) >> 7;
-            e.p0[i] = u8c(e.p0[i] + a27);
-            e.q0[i] = u8c(e.q0[i] - a27);
-            e.p1[i] = u8c(e.p1[i] + a18);
-            e.q1[i] = u8c(e.q1[i] - a18);
-            e.p2[i] = u8c(e.p2[i] + a9);
-            e.q2[i] = u8c(e.q2[i] - a9);
-        }
+        // High edge variance: only p0 and q0 move, by the common adjustment.
+        let f1 = (w + 4).min(127) >> 3;
+        let f2 = (w + 3).min(127) >> 3;
+        // Otherwise three pixels a side move by 27, 18 and 9 / 128 of the step.
+        let a27 = (27 * w + 63) >> 7;
+        let a18 = (18 * w + 63) >> 7;
+        let a9 = (9 * w + 63) >> 7;
+        let (p0, q0) = (e.p0[i], e.q0[i]);
+        e.p0[i] = pick(skip, p0, u8c(p0 + if hev { f2 } else { a27 }));
+        e.q0[i] = pick(skip, q0, u8c(q0 - if hev { f1 } else { a27 }));
+        let wide = skip | hev;
+        e.p1[i] = pick(wide, e.p1[i], u8c(e.p1[i] + a18));
+        e.q1[i] = pick(wide, e.q1[i], u8c(e.q1[i] - a18));
+        e.p2[i] = pick(wide, e.p2[i], u8c(e.p2[i] + a9));
+        e.q2[i] = pick(wide, e.q2[i], u8c(e.q2[i] - a9));
     }
 }
 
@@ -297,21 +294,18 @@ fn subblock_edge(e: &mut EdgeLanes, limit: i32, p: Vp8EdgeParams) {
     let interior = p.interior as i16;
     let thresh = p.hev_threshold as i16;
     for i in 0..16 {
-        if !normal_mask_lane(e, i, limit, interior) {
-            continue;
-        }
+        let skip = !normal_mask_lane(e, i, limit, interior);
         let hev = hev_lane(e, i, thresh);
         let outer = if hev { s8(e.p1[i] - e.q1[i]) } else { 0 };
         let a = s8(3 * (e.q0[i] - e.p0[i]) + outer);
         let f1 = (a + 4).min(127) >> 3;
         let f2 = (a + 3).min(127) >> 3;
-        e.p0[i] = u8c(e.p0[i] + f2);
-        e.q0[i] = u8c(e.q0[i] - f1);
-        if !hev {
-            let b = (f1 + 1) >> 1;
-            e.p1[i] = u8c(e.p1[i] + b);
-            e.q1[i] = u8c(e.q1[i] - b);
-        }
+        e.p0[i] = pick(skip, e.p0[i], u8c(e.p0[i] + f2));
+        e.q0[i] = pick(skip, e.q0[i], u8c(e.q0[i] - f1));
+        let b = (f1 + 1) >> 1;
+        let wide = skip | hev;
+        e.p1[i] = pick(wide, e.p1[i], u8c(e.p1[i] + b));
+        e.q1[i] = pick(wide, e.q1[i], u8c(e.q1[i] - b));
     }
 }
 
@@ -321,14 +315,12 @@ fn simple_edge(e: &mut EdgeLanes, limit: i32) {
     for i in 0..16 {
         let d0 = (e.p0[i] - e.q0[i]).abs();
         let d1 = (e.p1[i] - e.q1[i]).abs();
-        if (d0 * 2 + (d1 >> 1)) > limit {
-            continue;
-        }
+        let skip = (d0 * 2 + (d1 >> 1)) > limit;
         let a = s8(s8(e.p1[i] - e.q1[i]) + 3 * (e.q0[i] - e.p0[i]));
         let f1 = (a + 4).min(127) >> 3;
         let f2 = (a + 3).min(127) >> 3;
-        e.p0[i] = u8c(e.p0[i] + f2);
-        e.q0[i] = u8c(e.q0[i] - f1);
+        e.p0[i] = pick(skip, e.p0[i], u8c(e.p0[i] + f2));
+        e.q0[i] = pick(skip, e.q0[i], u8c(e.q0[i] - f1));
     }
 }
 

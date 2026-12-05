@@ -1,4 +1,5 @@
-//! GIF reading: every frame, drawn on the canvas the way browsers show it.
+//! GIF: reading every frame, drawn on the canvas the way browsers show it, and writing
+//! ([`Writer`]).
 //!
 //! The canvas starts transparent; each frame's pixels (but its transparent index) are drawn into
 //! its rectangle, clipped to the canvas, with the local palette or else the global one. After a
@@ -11,6 +12,12 @@ use dovo_base::pixels::{Format, Layout, Limits, Picture, PictureRef};
 
 use crate::formats::{Decoded, Error, Flow};
 use crate::metadata::Metadata;
+
+#[cfg(test)]
+mod conformance;
+mod write;
+
+pub use write::{Options, Writer, write};
 
 /// Frames read at most.
 const MAX_FRAMES: usize = 1 << 16;
@@ -450,55 +457,6 @@ pub fn read_frames(data: &[u8], limits: &Limits, f: impl FnMut(Frame<'_>) -> Flo
 mod tests {
     use super::*;
 
-    /// A minimal LZW encoder (clear code first, no table reuse beyond growing) for tests.
-    fn encode(min: u8, pixels: &[u8]) -> Vec<u8> {
-        let clear = 1u32 << min;
-        let mut out = Vec::new();
-        let (mut acc, mut nbits) = (0u64, 0u32);
-        let mut put = |code: u32, size: u32, out: &mut Vec<u8>| {
-            acc |= (code as u64) << nbits;
-            nbits += size;
-            while nbits >= 8 {
-                out.push(acc as u8);
-                acc >>= 8;
-                nbits -= 8;
-            }
-        };
-        let mut dict: std::collections::HashMap<(u32, u8), u32> = std::collections::HashMap::new();
-        let mut size = min as u32 + 1;
-        let mut next = clear + 2;
-        put(clear, size, &mut out);
-        let mut cur: Option<u32> = None;
-        for &p in pixels {
-            match cur {
-                None => cur = Some(p as u32),
-                Some(c) => {
-                    if let Some(&code) = dict.get(&(c, p)) {
-                        cur = Some(code);
-                    } else {
-                        put(c, size, &mut out);
-                        if next < 4096 {
-                            dict.insert((c, p), next);
-                            next += 1;
-                            if next > (1 << size) && size < 12 {
-                                size += 1;
-                            }
-                        }
-                        cur = Some(p as u32);
-                    }
-                }
-            }
-        }
-        if let Some(c) = cur {
-            put(c, size, &mut out);
-        }
-        put(clear + 1, size, &mut out);
-        if nbits > 0 {
-            out.push(acc as u8);
-        }
-        out
-    }
-
     fn blocks(data: &[u8]) -> Vec<u8> {
         let mut v = Vec::new();
         for c in data.chunks(255) {
@@ -510,26 +468,13 @@ mod tests {
     }
 
     #[test]
-    fn lzw_round_trips() {
-        let mut seed = 1u32;
-        for (min, n) in [(2u8, 10usize), (2, 5000), (8, 70_000), (4, 30_000), (1, 999)] {
-            let pixels: Vec<u8> = (0..n)
-                .map(|i| {
-                    seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
-                    let v = if i % 7 < 4 { (i / 13) as u32 } else { seed >> 16 };
-                    (v % (1 << min)) as u8
-                })
-                .collect();
-            let z = encode(min, &pixels);
-            let mut out = vec![0u8; n];
-            let pieces: Vec<&[u8]> = z.chunks(255).collect();
-            assert_eq!(lzw(min, pieces, &mut out), (n, None), "min {min} n {n}");
-            assert_eq!(out, pixels);
-            // Cut short: the pixels before the cut, and damage.
-            let cut: Vec<&[u8]> = vec![&z[..z.len() / 2]];
-            let (got, damage) = lzw(min, cut, &mut out);
-            assert!(got < n && damage == Some(Error::Truncated));
-        }
+    fn damaged_lzw_gives_the_pixels_before() {
+        let pixels: Vec<u8> = (0..5000u32).map(|i| (i * 7 / 13 % 4) as u8).collect();
+        let z = write::lzw(2, &pixels);
+        let mut out = vec![0u8; pixels.len()];
+        let (got, damage) = lzw(2, vec![&z[..z.len() / 2]], &mut out);
+        assert!(got < pixels.len() && damage == Some(Error::Truncated));
+        assert_eq!(out[..got], pixels[..got]);
     }
 
     /// A GIF of `frames`: (x, y, w, h, dispose, transparent, interlaced, indices).
@@ -561,7 +506,7 @@ mod tests {
                 }
                 stored = order.iter().flat_map(|&r| px[r * fw..(r + 1) * fw].to_vec()).collect();
             }
-            v.extend_from_slice(&blocks(&encode(2, &stored)));
+            v.extend_from_slice(&blocks(&write::lzw(2, &stored)));
         }
         v.push(0x3B);
         v

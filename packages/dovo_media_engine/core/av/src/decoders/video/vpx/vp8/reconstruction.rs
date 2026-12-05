@@ -414,6 +414,23 @@ fn decode_tokens(
     }
 }
 
+/// One block type's token probabilities: band, context (the neighbours' and the previous
+/// token's), tree node.
+type BlockProbs = [[[u8; 11]; 3]; 8];
+
+/// Each coefficient position's band, and a 17th entry for the position after the last.
+const BANDS: [usize; 17] = {
+    let mut b = [0usize; 17];
+    let mut c = 0;
+    while c < 16 {
+        b[c] = tables::COEF_BANDS[c] as usize;
+        c += 1;
+    }
+    b
+};
+
+/// Decodes one block's tokens from coefficient `first` into `coeffs` (dequantized, in raster
+/// order) and returns the position after the last token (`first` when the block is empty).
 #[inline(always)]
 fn decode_block(
     bool: &mut BoolDecoder<'_>,
@@ -424,61 +441,61 @@ fn decode_block(
     dc: i32,
     ac: i32,
 ) -> usize {
+    let (by_context, _) = probs.as_chunks::<11>();
+    let (by_band, _) = by_context.as_chunks::<3>();
+    let probs: &BlockProbs = by_band[..8].try_into().expect("8 bands");
+    let coeffs: &mut [i16; 16] = (&mut coeffs[..16]).try_into().expect("16 coefficients");
+    // A copy of the reader, so its state stays in registers for the block.
+    let mut r = bool.clone();
     let mut c = first;
-    let mut ctx = start_ctx;
-    let mut check_eob = true;
+    let mut p = &probs[BANDS[c]][start_ctx];
     while c < 16 {
-        let base = (tables::COEF_BANDS[c] as usize * 3 + ctx) * 11;
-        let p = &probs[base..base + 11];
-        if check_eob && !bool.read(p[0]) {
-            break;
+        if !r.read(p[0]) {
+            break; // end of block
         }
-        if !bool.read(p[1]) {
-            ctx = 0;
-            check_eob = false;
+        // Zeros, after which no end of block comes before a non-zero token.
+        while !r.read(p[1]) {
             c += 1;
-            continue;
-        }
-        let mut v: i32;
-        if !bool.read(p[2]) {
-            v = 1;
-            ctx = 1;
-        } else {
-            ctx = 2;
-            if !bool.read(p[3]) {
-                v = if !bool.read(p[4]) {
-                    2
-                } else if bool.read(p[5]) {
-                    4
-                } else {
-                    3
-                };
-            } else if !bool.read(p[6]) {
-                v = if !bool.read(p[7]) {
-                    5 + if bool.read(159) { 1 } else { 0 }
-                } else {
-                    7 + if bool.read(165) { 2 } else { 0 } + if bool.read(145) { 1 } else { 0 }
-                };
-            } else if !bool.read(p[8]) {
-                v = if !bool.read(p[9]) {
-                    11 + extra(bool, &tables::CAT3_PROBS)
-                } else {
-                    19 + extra(bool, &tables::CAT4_PROBS)
-                };
-            } else if !bool.read(p[10]) {
-                v = 35 + extra(bool, &tables::CAT5_PROBS);
-            } else {
-                v = 67 + extra(bool, &tables::CAT6_PROBS);
+            if c == 16 {
+                *bool = r;
+                return 16;
             }
+            p = &probs[BANDS[c]][0];
         }
-        if bool.read(128) {
-            v = -v;
-        }
-        let q = if c == 0 { dc } else { ac };
-        coeffs[tables::ZIGZAG[c] as usize] = (v * q) as i16;
-        check_eob = true;
+        let (v, ctx) = if !r.read(p[2]) {
+            (1, 1)
+        } else {
+            let v = if !r.read(p[3]) {
+                if !r.read(p[4]) {
+                    2
+                } else {
+                    3 + r.read(p[5]) as i32
+                }
+            } else if !r.read(p[6]) {
+                if !r.read(p[7]) {
+                    5 + r.read(159) as i32
+                } else {
+                    7 + 2 * r.read(165) as i32 + r.read(145) as i32
+                }
+            } else if !r.read(p[8]) {
+                if !r.read(p[9]) {
+                    11 + extra(&mut r, &tables::CAT3_PROBS)
+                } else {
+                    19 + extra(&mut r, &tables::CAT4_PROBS)
+                }
+            } else if !r.read(p[10]) {
+                35 + extra(&mut r, &tables::CAT5_PROBS)
+            } else {
+                67 + extra(&mut r, &tables::CAT6_PROBS)
+            };
+            (v, 2)
+        };
+        let v = if r.read(128) { -v } else { v };
+        coeffs[tables::ZIGZAG[c] as usize & 15] = (v * if c == 0 { dc } else { ac }) as i16;
         c += 1;
+        p = &probs[BANDS[c]][ctx];
     }
+    *bool = r;
     c
 }
 

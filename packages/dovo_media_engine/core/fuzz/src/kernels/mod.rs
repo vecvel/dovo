@@ -10,6 +10,7 @@
 //! inside those ranges every value, including the extremes, is fair game.
 
 mod audio;
+mod compose;
 mod crc;
 mod edge;
 mod jpeg;
@@ -30,12 +31,13 @@ pub const KERNEL_TARGETS: &[(&str, Check)] = &[
     ("kernel_audio", audio::check),
     ("kernel_crc32", crc::check),
     ("kernel_jpeg", jpeg::check),
+    ("kernel_compose", compose::check),
 ];
 
 /// Runs one input of kernel target `name`: a series of kernel calls until the input runs out.
 pub fn fuzz_kernel(name: &str, data: &[u8]) {
     let (_, check) = KERNEL_TARGETS.iter().find(|(n, _)| *n == name).expect("kernel target listed");
-    let mut input = Input { data, pos: 0 };
+    let mut input = Input::new(data);
     for _ in 0..64 {
         if input.done() {
             break;
@@ -50,7 +52,10 @@ pub struct Input<'a> {
     pos: usize,
 }
 
-impl Input<'_> {
+impl<'a> Input<'a> {
+    pub fn new(data: &'a [u8]) -> Input<'a> {
+        Input { data, pos: 0 }
+    }
     pub fn done(&self) -> bool {
         self.pos >= self.data.len()
     }

@@ -119,3 +119,71 @@ fn conformance_apng_suite() {
     assert_eq!(plays, [0, 1, 2]);
     eprintln!("APNG: {checked} files checked");
 }
+
+/// The APNG writer on the shared test animations: our reader and the first reference's APNG
+/// reader must show exactly the source frames; size and time against the first reference's
+/// writer (which also cuts frames to what changed).
+#[test]
+#[ignore = "needs DOVO_TEST_MEDIA and the first reference (python3 with the imaging library)"]
+fn conformance_apng_write() {
+    use std::process::Command;
+    use std::time::Instant;
+
+    use crate::conformance::animations;
+    use crate::metadata::Metadata;
+
+    let env = env();
+    let mut failures = Vec::new();
+    for (name, frames) in animations(&env) {
+        let t = Instant::now();
+        let mut w =
+            super::AnimationWriter::new(frames[0].width, frames[0].height, 0, &Metadata::default(), &super::Options::default(), &Limits::DEFAULT).unwrap();
+        for f in &frames {
+            w.add(&f.view(), 70).unwrap();
+        }
+        let file = w.finish().unwrap();
+        let ms = t.elapsed().as_secs_f64() * 1e3;
+        let mut ours = Vec::new();
+        read_frames(&file, &Limits::DEFAULT, |f| {
+            ours.push(f.canvas.to_picture());
+            Flow::Continue
+        })
+        .unwrap();
+        if ours.len() != frames.len() || ours.iter().zip(&frames).any(|(a, b)| a.planes[0].data != b.planes[0].data) {
+            failures.push(format!("{name}: our reader shows other frames"));
+        }
+        let path = std::env::temp_dir().join(format!("dovo-{}-{name}.png", std::process::id()));
+        std::fs::write(&path, &file).unwrap();
+        let raw = path.with_extension("rgba");
+        // The source frames as raw RGBA, one after another.
+        let want: Vec<u8> = frames.iter().flat_map(|f| f.plane_u8(0).unwrap().rows().flatten().copied().collect::<Vec<_>>()).collect();
+        let input = path.with_extension("in.rgba");
+        std::fs::write(&input, &want).unwrap();
+        let theirs_file = path.with_extension("ref.png");
+        let script = "import sys,time\nfrom PIL import Image\nim=Image.open(sys.argv[1])\nwith open(sys.argv[2],'wb') as o:\n  for i in range(im.n_frames):\n    im.seek(i); o.write(im.convert('RGBA').tobytes())\nw,h,n=int(sys.argv[5]),int(sys.argv[6]),int(sys.argv[7])\nd=open(sys.argv[4],'rb').read()\nfr=[Image.frombytes('RGBA',(w,h),d[i*w*h*4:(i+1)*w*h*4]) for i in range(n)]\nt=time.perf_counter()\nfr[0].save(sys.argv[3],save_all=True,append_images=fr[1:],duration=70,loop=0)\nprint((time.perf_counter()-t)*1e3)\n";
+        let o = Command::new("python3")
+            .args(["-P", "-E", "-c", script])
+            .arg(&path)
+            .arg(&raw)
+            .arg(&theirs_file)
+            .arg(&input)
+            .args([frames[0].width.to_string(), frames[0].height.to_string(), frames.len().to_string()])
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        let decoded = std::fs::read(&raw).unwrap();
+        if decoded != want {
+            failures.push(format!("{name}: the reference reader shows other frames ({} bytes against {})", decoded.len(), want.len()));
+        }
+        let their_size = std::fs::metadata(&theirs_file).map(|m| m.len()).unwrap_or(0);
+        println!(
+            "{name}: {} bytes in {ms:.0} ms; the first reference's writer {their_size} bytes in {} ms",
+            file.len(),
+            String::from_utf8_lossy(&o.stdout).trim()
+        );
+        for p in [&path, &raw, &theirs_file, &input] {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}

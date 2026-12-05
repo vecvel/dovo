@@ -10,7 +10,7 @@ use std::collections::HashMap;
 
 use dovo_base::compress::checksum::crc32;
 use dovo_base::compress::deflate::Deflater;
-use dovo_base::pixels::{Layout, PictureRef, PlaneRef};
+use dovo_base::pixels::{Format, Layout, PictureRef, PlaneRef};
 
 use super::filter::{self, filter};
 use super::read::ColourInfo;
@@ -373,12 +373,10 @@ fn zlib(data: &[u8], level: u8) -> Vec<u8> {
     dovo_base::compress::deflate::deflate_zlib(data, level)
 }
 
-/// The picture as a PNG file. Layouts: gray, RGB and BGR, with or without alpha, at any depth up
-/// to 16 bits (depths other than 8 and 16 are stored at 16 bits with an sBIT chunk). Straight
-/// alpha only.
-pub fn write(picture: &PictureRef<'_>, metadata: &Metadata, options: &Options) -> Result<Vec<u8>, Error> {
-    let f = picture.format;
-    let (channels, has_alpha, swap) = match f.layout {
+/// Channels, whether there is alpha and whether colour is in BGR order, for a picture of
+/// `format`, or why it can't be written.
+fn shape(format: Format, width: usize, height: usize) -> Result<(usize, bool, bool), Error> {
+    let shape = match format.layout {
         Layout::Gray => (1, false, false),
         Layout::GrayAlpha => (2, true, false),
         Layout::Rgb => (3, false, false),
@@ -387,12 +385,21 @@ pub fn write(picture: &PictureRef<'_>, metadata: &Metadata, options: &Options) -
         Layout::Bgra => (4, true, true),
         _ => return Err(Error::Unsupported("layout")),
     };
-    if f.alpha == dovo_base::pixels::Alpha::Premultiplied && has_alpha {
+    if format.alpha == dovo_base::pixels::Alpha::Premultiplied && shape.1 {
         return Err(Error::Unsupported("premultiplied alpha"));
     }
-    if picture.width == 0 || picture.height == 0 || picture.width > i32::MAX as usize || picture.height > i32::MAX as usize {
+    if width == 0 || height == 0 || width > i32::MAX as usize || height > i32::MAX as usize {
         return Err(Error::Invalid("size"));
     }
+    if !format.wide() && format.bits != 8 {
+        return Err(Error::Unsupported("sample depth"));
+    }
+    Ok(shape)
+}
+
+/// The samples of `picture` (of a format [`shape`] took).
+fn source<'a>(picture: &PictureRef<'a>, (channels, has_alpha, swap): (usize, bool, bool)) -> Result<Source<'a>, Error> {
+    let f = picture.format;
     let src = Source {
         width: picture.width,
         height: picture.height,
@@ -406,35 +413,19 @@ pub fn write(picture: &PictureRef<'_>, metadata: &Metadata, options: &Options) -
     if src.rows8.is_none() && src.rows16.is_none() {
         return Err(Error::Invalid("picture planes"));
     }
-    if !f.wide() && f.bits != 8 {
-        return Err(Error::Unsupported("sample depth"));
-    }
-    let plan = plan(&src, options.effort);
+    Ok(src)
+}
 
+/// The signature and every chunk before the pixels.
+fn head(width: usize, height: usize, plan: &Plan, metadata: &Metadata, options: &Options) -> Vec<u8> {
     let mut file = SIGNATURE.to_vec();
     let mut ihdr = Vec::with_capacity(13);
-    ihdr.extend_from_slice(&(src.width as u32).to_be_bytes());
-    ihdr.extend_from_slice(&(src.height as u32).to_be_bytes());
+    ihdr.extend_from_slice(&(width as u32).to_be_bytes());
+    ihdr.extend_from_slice(&(height as u32).to_be_bytes());
     ihdr.extend_from_slice(&[plan.depth, plan.colour as u8, 0, 0, options.interlaced as u8]);
     chunk(&mut file, b"IHDR", &ihdr);
 
-    let meta = metadata.kept(options.keep);
-    let c = &options.colour;
-    if let Some(icc) = &meta.icc {
-        let mut d = c.icc_name.clone().filter(|n| !n.is_empty() && n.len() < 80 && !n.contains(&0)).unwrap_or_else(|| b"ICC profile".to_vec());
-        d.extend_from_slice(&[0, 0]);
-        d.extend_from_slice(&zlib(icc, 9));
-        chunk(&mut file, b"iCCP", &d);
-    } else if let Some(intent) = c.srgb_intent {
-        chunk(&mut file, b"sRGB", &[intent]);
-    }
-    if let Some(g) = c.gamma {
-        chunk(&mut file, b"gAMA", &g.to_be_bytes());
-    }
-    if let Some(ch) = c.chromaticities {
-        let d: Vec<u8> = ch.iter().flat_map(|v| v.to_be_bytes()).collect();
-        chunk(&mut file, b"cHRM", &d);
-    }
+    metadata_chunks(&mut file, metadata, options);
     if let Some(bits) = plan.sbit {
         let n = match plan.colour {
             ColourType::Gray => 1,
@@ -443,14 +434,6 @@ pub fn write(picture: &PictureRef<'_>, metadata: &Metadata, options: &Options) -
             _ => 4,
         };
         chunk(&mut file, b"sBIT", &vec![bits; n]);
-    }
-    if let Some(exif) = &meta.exif {
-        chunk(&mut file, b"eXIf", exif);
-    }
-    if let Some(xmp) = &meta.xmp {
-        let mut d = b"XML:com.adobe.xmp\0\0\0\0\0".to_vec();
-        d.extend_from_slice(xmp);
-        chunk(&mut file, b"iTXt", &d);
     }
     if plan.colour == ColourType::Indexed {
         let rgb: Vec<u8> = plan.palette.iter().flat_map(|e| [e[0], e[1], e[2]]).collect();
@@ -461,13 +444,137 @@ pub fn write(picture: &PictureRef<'_>, metadata: &Metadata, options: &Options) -
             chunk(&mut file, b"tRNS", &t);
         }
     }
+    file
+}
 
-    let (choice, level) = match options.effort {
+/// The picture as a PNG file. Layouts: gray, RGB and BGR, with or without alpha, at any depth up
+/// to 16 bits (depths other than 8 and 16 are stored at 16 bits with an sBIT chunk). Straight
+/// alpha only.
+pub fn write(picture: &PictureRef<'_>, metadata: &Metadata, options: &Options) -> Result<Vec<u8>, Error> {
+    let src = source(picture, shape(picture.format, picture.width, picture.height)?)?;
+    let plan = plan(&src, options.effort);
+    let mut file = head(src.width, src.height, &plan, metadata, options);
+    compressed(&src, &plan, options.effort, options.interlaced, &mut |piece| chunk(&mut file, b"IDAT", piece));
+    chunk(&mut file, b"IEND", &[]);
+    Ok(file)
+}
+
+/// A PNG file written from rows given top to bottom in bands ([`Encoder::push`]), holding only
+/// the row above and the compressed data. Without the whole picture there are no reductions
+/// and no interlacing (as [`write`] with [`Effort::Fast`]); the effort sets the compression
+/// level.
+pub struct Encoder {
+    width: usize,
+    height: usize,
+    format: Format,
+    shape: (usize, bool, bool),
+    plan: Plan,
+    file: Vec<u8>,
+    deflater: Deflater,
+    z: Vec<u8>,
+    rows: [Vec<u8>; 4],
+    next_y: usize,
+}
+
+impl Encoder {
+    pub fn new(width: usize, height: usize, format: Format, metadata: &Metadata, options: &Options) -> Result<Encoder, Error> {
+        let shape = shape(format, width, height)?;
+        let plan = Plan {
+            colour: match (shape.0 <= 2, shape.1) {
+                (true, false) => ColourType::Gray,
+                (true, true) => ColourType::GrayAlpha,
+                (false, false) => ColourType::Rgb,
+                (false, true) => ColourType::Rgba,
+            },
+            depth: if format.wide() { 16 } else { 8 },
+            palette: Vec::new(),
+            index: HashMap::new(),
+            sbit: (format.wide() && format.bits < 16).then_some(format.bits),
+        };
+        let file = head(width, height, &plan, metadata, &Options { interlaced: false, ..options.clone() });
+        let level = match options.effort {
+            Effort::Fast => 2,
+            Effort::Default => 6,
+            Effort::Best => 9,
+        };
+        let row_bytes = width * shape.0 * if format.wide() { 2 } else { 1 };
+        let rows = [Vec::new(), vec![0; row_bytes], Vec::new(), vec![0; row_bytes]];
+        Ok(Encoder { width, height, format, shape, plan, file, deflater: Deflater::zlib(level), z: Vec::new(), rows, next_y: 0 })
+    }
+
+    /// Takes the next rows of the picture (the band must continue the rows given so far).
+    pub fn push(&mut self, band: &PictureRef<'_>) -> Result<(), Error> {
+        if band.width != self.width || band.format != self.format || self.next_y + band.height > self.height {
+            return Err(Error::Invalid("rows that don't continue the picture"));
+        }
+        let src = source(band, self.shape)?;
+        let bpp = (self.plan.colour.channels() * self.plan.depth as usize / 8).max(1);
+        let [cur, prev, out, scratch] = &mut self.rows;
+        for y in 0..band.height {
+            raw_row(&src, &self.plan, y, 0, 1, cur);
+            filter_row(Filters::Adaptive, bpp, cur, prev, out, scratch);
+            self.deflater.write(out, &mut self.z);
+            if self.z.len() >= IDAT_SIZE {
+                chunk(&mut self.file, b"IDAT", &self.z);
+                self.z.clear();
+            }
+            std::mem::swap(cur, prev);
+        }
+        self.next_y += band.height;
+        Ok(())
+    }
+
+    /// The file. Rows not given are an error.
+    pub fn finish(mut self) -> Result<Vec<u8>, Error> {
+        if self.next_y != self.height {
+            return Err(Error::Truncated);
+        }
+        self.deflater.finish(&mut self.z);
+        for piece in self.z.chunks(IDAT_SIZE) {
+            chunk(&mut self.file, b"IDAT", piece);
+        }
+        chunk(&mut self.file, b"IEND", &[]);
+        Ok(self.file)
+    }
+}
+
+/// The colour and metadata chunks the options keep.
+fn metadata_chunks(file: &mut Vec<u8>, metadata: &Metadata, options: &Options) {
+    let meta = metadata.kept(options.keep);
+    let c = &options.colour;
+    if let Some(icc) = &meta.icc {
+        let mut d = c.icc_name.clone().filter(|n| !n.is_empty() && n.len() < 80 && !n.contains(&0)).unwrap_or_else(|| b"ICC profile".to_vec());
+        d.extend_from_slice(&[0, 0]);
+        d.extend_from_slice(&zlib(icc, 9));
+        chunk(file, b"iCCP", &d);
+    } else if let Some(intent) = c.srgb_intent {
+        chunk(file, b"sRGB", &[intent]);
+    }
+    if let Some(g) = c.gamma {
+        chunk(file, b"gAMA", &g.to_be_bytes());
+    }
+    if let Some(ch) = c.chromaticities {
+        let d: Vec<u8> = ch.iter().flat_map(|v| v.to_be_bytes()).collect();
+        chunk(file, b"cHRM", &d);
+    }
+    if let Some(exif) = &meta.exif {
+        chunk(file, b"eXIf", exif);
+    }
+    if let Some(xmp) = &meta.xmp {
+        let mut d = b"XML:com.adobe.xmp\0\0\0\0\0".to_vec();
+        d.extend_from_slice(xmp);
+        chunk(file, b"iTXt", &d);
+    }
+}
+
+/// The zlib stream of the planned rows, to `emit` in pieces of about `IDAT_SIZE` bytes.
+fn compressed(src: &Source<'_>, plan: &Plan, effort: Effort, interlaced: bool, emit: &mut dyn FnMut(&[u8])) {
+    let (choice, level) = match effort {
         Effort::Fast => (Filters::Adaptive, 2),
         Effort::Default => (Filters::Adaptive, 6),
-        Effort::Best => (best_filters(&src, &plan, options.interlaced), 0),
+        Effort::Best => (best_filters(src, plan, interlaced), 0),
     };
-    let level = if options.effort == Effort::Best {
+    let level = if effort == Effort::Best {
         let row_bytes = (src.width * plan.depth as usize * channel_count(plan.colour)).div_ceil(8) + 1;
         if row_bytes * src.height <= OPTIMAL_LIMIT { dovo_base::compress::deflate::BEST } else { 9 }
     } else {
@@ -475,19 +582,15 @@ pub fn write(picture: &PictureRef<'_>, metadata: &Metadata, options: &Options) -
     };
     let mut deflater = Deflater::zlib(level);
     let mut z = Vec::new();
-    filtered_rows(&src, &plan, options.interlaced, choice, None, &mut |row| {
+    filtered_rows(src, plan, interlaced, choice, None, &mut |row| {
         deflater.write(row, &mut z);
         if z.len() >= IDAT_SIZE {
-            chunk(&mut file, b"IDAT", &z);
+            emit(&z);
             z.clear();
         }
     });
     deflater.finish(&mut z);
-    for piece in z.chunks(IDAT_SIZE) {
-        chunk(&mut file, b"IDAT", piece);
-    }
-    chunk(&mut file, b"IEND", &[]);
-    Ok(file)
+    z.chunks(IDAT_SIZE).for_each(emit);
 }
 
 fn channel_count(c: ColourType) -> usize {
@@ -519,6 +622,166 @@ fn best_filters(src: &Source<'_>, plan: &Plan, interlaced: bool) -> Filters {
         }
     }
     best.1
+}
+
+/// A frame placed and held back until the next is known.
+struct PendingFrame {
+    x: usize,
+    y: usize,
+    width: usize,
+    height: usize,
+    /// RGBA samples of the rectangle.
+    pixels: Vec<u8>,
+    blend: super::Blend,
+    delay_ms: u32,
+}
+
+/// An animated PNG being written (8-bit RGBA): add frames, then finish.
+///
+/// Each frame after the first is cut to the rectangle of pixels that changed. When every changed
+/// pixel is opaque the frame is composited over what is shown and its unchanged pixels are
+/// written transparent (they compress to nearly nothing); otherwise it replaces its rectangle.
+/// A frame that changes nothing lengthens the one before.
+pub struct AnimationWriter {
+    file: Vec<u8>,
+    width: usize,
+    height: usize,
+    effort: Effort,
+    /// Where acTL's data starts (its frame count is filled in at the end).
+    actl: usize,
+    sequence: u32,
+    frames: u32,
+    shown: Vec<[u8; 4]>,
+    pending: Option<PendingFrame>,
+}
+
+impl AnimationWriter {
+    /// A writer for a `width × height` animation played `plays` times (0: forever), with the
+    /// colour chunks and metadata of `options` and `metadata`.
+    pub fn new(
+        width: usize,
+        height: usize,
+        plays: u32,
+        metadata: &Metadata,
+        options: &Options,
+        limits: &dovo_base::pixels::Limits,
+    ) -> Result<AnimationWriter, Error> {
+        if width == 0 || height == 0 || width > i32::MAX as usize || height > i32::MAX as usize {
+            return Err(Error::Invalid("size"));
+        }
+        limits.check(width, height, dovo_base::pixels::Format::new(Layout::Rgba, 16))?;
+        let mut file = SIGNATURE.to_vec();
+        let mut ihdr = Vec::with_capacity(13);
+        ihdr.extend_from_slice(&(width as u32).to_be_bytes());
+        ihdr.extend_from_slice(&(height as u32).to_be_bytes());
+        ihdr.extend_from_slice(&[8, ColourType::Rgba as u8, 0, 0, 0]);
+        chunk(&mut file, b"IHDR", &ihdr);
+        let actl = file.len() + 8;
+        let mut d = 0u32.to_be_bytes().to_vec();
+        d.extend_from_slice(&plays.to_be_bytes());
+        chunk(&mut file, b"acTL", &d);
+        metadata_chunks(&mut file, metadata, options);
+        Ok(AnimationWriter { file, width, height, effort: options.effort, actl, sequence: 0, frames: 0, shown: vec![[0; 4]; width * height], pending: None })
+    }
+
+    /// Adds a frame the size of the canvas (gray or RGB, any depth, rounded to 8 bits), shown
+    /// for `delay_ms` milliseconds.
+    pub fn add(&mut self, picture: &PictureRef<'_>, delay_ms: u32) -> Result<(), Error> {
+        if (picture.width, picture.height) != (self.width, self.height) {
+            return Err(Error::Invalid("frame size"));
+        }
+        if self.frames == u32::MAX {
+            return Err(Error::Unsupported("frame count"));
+        }
+        let target = crate::raster::rgba8(picture)?;
+        let w = self.width;
+        let first = self.pending.is_none() && self.frames == 0;
+        let (x0, y0, x1, y1) = if first {
+            (0, 0, w, self.height)
+        } else {
+            let mut b: Option<(usize, usize, usize, usize)> = None;
+            for y in 0..self.height {
+                let row = y * w;
+                let Some(l) = (0..w).find(|&x| target[row + x] != self.shown[row + x]) else { continue };
+                let r = (l..w).rev().find(|&x| target[row + x] != self.shown[row + x]).unwrap_or(l);
+                b = Some(b.map_or((l, y, r + 1, y + 1), |b| (b.0.min(l), b.1, b.2.max(r + 1), y + 1)));
+            }
+            match b {
+                Some(b) => b,
+                None => {
+                    if let Some(p) = &mut self.pending {
+                        p.delay_ms = p.delay_ms.saturating_add(delay_ms);
+                    }
+                    return Ok(());
+                }
+            }
+        };
+        let changed = |i: usize| target[i] != self.shown[i];
+        let over = !first && (y0..y1).all(|y| (x0..x1).all(|x| !changed(y * w + x) || target[y * w + x][3] == 255));
+        let mut pixels = Vec::with_capacity((x1 - x0) * (y1 - y0) * 4);
+        for y in y0..y1 {
+            let start = y * w + x0;
+            for (k, px) in target[start..y * w + x1].iter().enumerate() {
+                pixels.extend_from_slice(&if over && !changed(start + k) { [0; 4] } else { *px });
+            }
+        }
+        self.flush();
+        let blend = if over { super::Blend::Over } else { super::Blend::Source };
+        self.pending = Some(PendingFrame { x: x0, y: y0, width: x1 - x0, height: y1 - y0, pixels, blend, delay_ms });
+        self.shown = target;
+        self.frames += 1;
+        Ok(())
+    }
+
+    fn flush(&mut self) {
+        let Some(p) = self.pending.take() else { return };
+        let mut fc = self.sequence.to_be_bytes().to_vec();
+        self.sequence += 1;
+        for v in [p.width, p.height, p.x, p.y] {
+            fc.extend_from_slice(&(v as u32).to_be_bytes());
+        }
+        let (num, den) = if p.delay_ms <= u16::MAX as u32 { (p.delay_ms as u16, 1000u16) } else { (p.delay_ms.div_ceil(10).min(u16::MAX as u32) as u16, 100) };
+        fc.extend_from_slice(&num.to_be_bytes());
+        fc.extend_from_slice(&den.to_be_bytes());
+        fc.extend_from_slice(&[0, (p.blend == super::Blend::Over) as u8]);
+        chunk(&mut self.file, b"fcTL", &fc);
+        let src = Source {
+            width: p.width,
+            height: p.height,
+            channels: 4,
+            has_alpha: true,
+            swap: false,
+            rows8: PlaneRef::new(&p.pixels, p.width * 4, p.width * 4, p.height),
+            rows16: None,
+            bits: 8,
+        };
+        let plan = Plan { colour: ColourType::Rgba, depth: 8, palette: Vec::new(), index: HashMap::new(), sbit: None };
+        let default_image = self.sequence == 1;
+        let (file, sequence) = (&mut self.file, &mut self.sequence);
+        compressed(&src, &plan, self.effort, false, &mut |piece| {
+            if default_image {
+                chunk(file, b"IDAT", piece);
+            } else {
+                let mut d = sequence.to_be_bytes().to_vec();
+                *sequence += 1;
+                d.extend_from_slice(piece);
+                chunk(file, b"fdAT", &d);
+            }
+        });
+    }
+
+    /// The finished file.
+    pub fn finish(mut self) -> Result<Vec<u8>, Error> {
+        if self.frames == 0 {
+            return Err(Error::Invalid("no frames"));
+        }
+        self.flush();
+        self.file[self.actl..self.actl + 4].copy_from_slice(&self.frames.to_be_bytes());
+        let crc = crc32(0, &self.file[self.actl - 4..self.actl + 8]);
+        self.file[self.actl + 8..self.actl + 12].copy_from_slice(&crc.to_be_bytes());
+        chunk(&mut self.file, b"IEND", &[]);
+        Ok(self.file)
+    }
 }
 
 #[cfg(test)]
@@ -638,5 +901,70 @@ mod tests {
                 bits: p.format.bits,
             }
         }
+    }
+
+    #[test]
+    fn animations_round_trip_with_cropping() {
+        let (w, h) = (20, 12);
+        let frame = |t: usize| {
+            picture(Layout::Rgba, 8, w, h, |x, y, c| {
+                let hole = (x + t).is_multiple_of(7) && y > 5;
+                match c {
+                    3 => {
+                        if hole {
+                            0
+                        } else if x == t {
+                            128
+                        } else {
+                            255
+                        }
+                    }
+                    _ if hole => 0,
+                    _ => ((x / 3 + y + c + if x > 10 { t } else { 0 }) * 37 % 256) as u16,
+                }
+            })
+        };
+        let frames: Vec<Picture> = [0, 1, 1, 2, 3, 4].iter().map(|&t| frame(t)).collect();
+        let mut wr = AnimationWriter::new(w, h, 3, &Metadata::default(), &Options::default(), &Limits::DEFAULT).unwrap();
+        for f in &frames {
+            wr.add(&f.view(), 40).unwrap();
+        }
+        let file = wr.finish().unwrap();
+        let mut got = Vec::new();
+        let (anim, damage) = super::super::read::read_frames(&file, &Limits::DEFAULT, |f| {
+            got.push((f.control.delay_ms(), f.canvas.to_picture()));
+            crate::formats::Flow::Continue
+        })
+        .unwrap();
+        assert_eq!((anim.frames, anim.plays, damage), (5, 3, None));
+        let want = [0, 1, 3, 4, 5];
+        for (k, (delay, p)) in got.iter().enumerate() {
+            assert_eq!(*delay, if k == 1 { 80 } else { 40 });
+            assert_eq!(p.planes[0].data, frames[want[k]].planes[0].data, "frame {k}");
+        }
+        // The first frame is the still picture readers without animation show.
+        assert_eq!(read(&file, &Limits::DEFAULT).unwrap().picture.planes[0].data, frames[0].planes[0].data);
+    }
+
+    #[test]
+    fn bands_write_the_same_file_as_the_whole() {
+        // Many colours, alpha not all opaque: nothing for the whole-picture writer to reduce.
+        let rgba = picture(Layout::Rgba, 8, 300, 220, |x, y, c| ((x * (c + 3) + y * (7 - c) + x * y / 5) % 256) as u16);
+        let wide = picture(Layout::Bgr, 16, 90, 31, |x, y, c| ((x * 977 + y * 131 + c * 4099) % 65536) as u16);
+        for p in [&rgba, &wide] {
+            for effort in [Effort::Fast, Effort::Default] {
+                let o = Options { effort, ..Options::default() };
+                let whole = write(&p.view(), &Metadata::default(), &o).unwrap();
+                for band in [1, 7, 64] {
+                    let mut e = Encoder::new(p.width, p.height, p.format, &Metadata::default(), &o).unwrap();
+                    for y in (0..p.height).step_by(band) {
+                        e.push(&p.tile(0, y, p.width, band.min(p.height - y)).unwrap()).unwrap();
+                    }
+                    assert_eq!(e.finish().unwrap(), whole, "{:?} {effort:?} bands of {band}", p.format);
+                }
+            }
+        }
+        let e = Encoder::new(300, 220, rgba.format, &Metadata::default(), &Options::default()).unwrap();
+        assert_eq!(e.finish(), Err(Error::Truncated));
     }
 }

@@ -7,6 +7,7 @@ description = "Dovo media engine core, still pictures: format detection, readers
 license = "LicenseRef-Proprietary"
 
 [dependencies]
+dovo_av = { path = "../av" }
 dovo_base = { path = "../base" }
 
 [build-dependencies]
