@@ -38,6 +38,7 @@ import 'package:dovo_library/core.dart';
 import 'package:dovo_library/native.dart'
     show LibraryNativeErrorCode, LibraryNativeException, NativeBackupFlags, NativePickers, PhotoPickFilter, PickedItem;
 import 'package:dovo_documents/pdf.dart';
+import 'package:dovo_photo/tools.dart' show savedSignatureAdderProvider;
 import 'package:dovo_photo/viewer.dart' show PhotoViewerEntry;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart' show DovoToast, DovoToastKind;
 import 'package:dovo_video/editor.dart' show contentFontReadyIdsProvider, contentFontStoreProvider;
@@ -296,6 +297,12 @@ List<Override> pdfToolsOverrides({required TargetPlatform platform, PdfToolsEngi
     if (chosen != null) pdfToolsEngineProvider.overrideWithValue(chosen),
     if (store != null) signatureStoreProvider.overrideWithValue(store),
     if (native && support != null) pdfColorMemoryProvider.overrideWithValue(PdfColorMemory(file: File('$support/pdf_colors.json'))),
+    // Remove background's signature mode adds to the same Saved signatures the sign tool places.
+    savedSignatureAdderProvider.overrideWith((ref) {
+      final tools = ref.watch(pdfToolsSupportedProvider).value ?? const {};
+      final saved = tools.contains(PdfTool.sign) ? ref.watch(signatureStoreProvider) : null;
+      return saved == null ? null : (png) => saved.add(png, kind: SignatureKind.imported).then((_) {});
+    }),
     // Settings › Storage lists the saved signatures where the sign tool is available.
     storageSignatureStoreProvider.overrideWith((ref) {
       final tools = ref.watch(pdfToolsSupportedProvider).value ?? const {};
