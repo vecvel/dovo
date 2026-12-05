@@ -490,15 +490,29 @@ packages/dovo_media_engine/
 │   │   └── src/
 │   │       ├── lib.rs               guard: a trap ends one job, not the app ← src/ffi.rs
 │   │       ├── av.rs                readers, decoders, subtitles, packaging ← src/ffi.rs
-│   │       └── image.rs             NEW: open, run a pipeline, save
+│   │       └── image.rs             dovo_img_*: sources (open, describe), jobs (limits,
+│   │                                    scratch, progress, cancel), preview, frames, run a
+│   │                                    recipe into a file or memory, the platform table
+│   │
+│   ├── image/src/recipe/            the recipe: one binary description of a whole job
+│   │                                (mod.rs the format and reader, run.rs the runner)
 │   │
 │   └── fuzz/fuzz_targets/           av_*.rs (today's), image_*.rs (every format, ops,
-│                                    pipeline, icc, animation), compress_*.rs,
+│                                    pipeline, icc, animation, recipe), compress_*.rs,
 │                                    kernel_jpeg.rs, kernel_compose.rs
 │
-├── apple/Image/                     NEW: CGImage bridge, HEIC via ImageIO, Vision subject
-│                                    masks, text layout
+├── apple/Image/ImagePlatform.swift  the platform table on iOS: HEIC read and write through
+│                                    ImageIO, Vision subject mattes, Core Text outlines,
+│                                    the CGImage bridge
+├── apple/Bench/ImageBench.swift     the image benchmark (scripts/engine_bench/run.sh --image)
 └── android/Image/                   the same on Android (Android lane)
+
+packages/dovo_render/lib/
+├── image.dart                       the pure API: ImageChain (recipes), ImageEngine,
+│                                    ImageTask (progress, cancel), ImageFileInfo
+├── src/bridge/image/                FfiImageEngine: dart:ffi on the core, work on a
+│                                    background isolate
+└── src/fake/fake_image_engine.dart  for widget tests
 ```
 
 Dependencies only point one way: `base ← av ← image ← ffi ← Swift / Kotlin / Dart`.
@@ -528,9 +542,9 @@ Steps, in order (each verified before the next starts):
       (the phone was locked). `kernels.rs` went to `av` (it binds only av kernels); the fault
       catch went to `base/faults.rs`, since av's background scans use it; `pixels` and PCM buffers
       come with part 1.
-- [ ] **Image engine, part 1**: `base/pixels` shared with the video decoders, `base/compress`
-      deflate, `image/formats` (detect, JPEG, PNG, GIF, BMP, TIFF, ICO read and write; WebP
-      read), `geometry`, `color` (spaces, profiles, quantize and dither), `compose`, `animation`,
+- [x] **Image engine, part 1** (done 2026-12-05, branch `claude/image-engine`): `base/pixels`
+      shared with the video decoders, `base/compress` deflate, `image/formats` (detect, JPEG,
+      PNG, GIF, BMP, TIFF, ICO read and write; WebP read), `geometry`, `color` (spaces, profiles, quantize and dither), `compose`, `animation`,
       `pipeline`, `ffi/image.rs`, the Dart binding, `apple/Image` (HEIC, subject masks). Each
       format checked against reference decoders and the format's test images, round-trips exact
       where lossless, fuzzed; speed and memory measured on the iPhone like the engine benchmark.
@@ -608,6 +622,48 @@ Steps, in order (each verified before the next starts):
       reference-derived tables: the JPEG DCT constants (full and reduced, also in
       `dovo_simd_jpeg*.c`), the CCITT T.4/T.6 code tables, the WebP lossless distance map and
       its Y'CbCr-to-RGB constants, and the Bradford adaptation matrix.
+      Progress, 2026-12-05 (piece 2d, same branch, not merged yet): the engine is in the app.
+      `ffi/image.rs` gives the C interface `dovo_img_*` (sources opened from a path or memory and
+      described as JSON without decoding; jobs with limits, a scratch folder, progress and
+      cancel; previews, animation frames, and a recipe run into a file, written beside it and
+      moved into place, or into memory), every entry behind the fault guard and kept through
+      dead-stripping by a table the header is checked against (33 `dovo_img_*` in the
+      xcframework). A recipe (`image/src/recipe/`) is one bounded binary description of a whole
+      job, chosen over JSON for exact numbers, no text parser in the core and a fuzzable reader;
+      Dart writes it and a fixture written by Dart is read back by the core's tests. The system's
+      part is one table of C functions the platform registers (`apple/Image/ImagePlatform.swift`
+      on iOS: HEIC/HEIF read and HEIC write through ImageIO with the metadata carried over,
+      subject mattes from Vision (foreground instances from iOS 17, people on 15-16; a Vision
+      failure fails the step instead of cutting everything away), text outlines from Core Text,
+      the CGImage bridge), so there is one binding. Dart (`dovo_render`): `image.dart` (pure:
+      `ImageChain`, `ImageEngine`, `ImageTask`, `ImageFileInfo`), `FfiImageEngine` (work on a
+      background isolate, progress polled, cancel through the job), `FakeImageEngine`, unit tests,
+      a Mac test through the real core, an iOS integration test
+      (`integration_test/v12/image_engine/`, simulator: 5/5), and `imageEngineProvider` for the
+      photo tools. Android: `build-android.sh` links `libdovo_core.so` exporting only `dovo_*`.
+      iPhone 17 (release, `scripts/engine_bench/run.sh --image`; first / median, memory growth):
+      48 MP JPEG full 289/264 ms (+472 MB for the 194 MB result), as a 2 MP preview 156/142 ms
+      (+13 MB); 12 MP JPEG 76 ms, as a preview 82 ms; 12 MP PNG 106 ms, LZW TIFF 111 ms; 24 MP
+      lossy WebP 446 ms, 4 MP lossless 110 ms; 1.4 MP GIF 8 ms; HEIC 12 MP 54 ms, 48 MP as a
+      preview 154 ms; 48 MP open, upright, resize to 12 MP and save as JPEG 310 ms (+11 MB), the
+      48 MP saved again as JPEG 379 ms (+36 MB: the band pipeline); 12 MP JPEG encode 111 ms,
+      PNG 626 ms, HEIC 184 ms; subject of a 0.4 MP photo 154 ms the first time (Vision loading
+      its model), then 25 ms. Previews now hand their pixels over instead of copying them (the
+      full-size 48 MP preview went from +660 to +472 MB). The NEON PNG unfilter lost to the scalar
+      filters on the iPhone too (0.16-0.58x) and is gone. Licences: one entry for the image
+      formats' reference tables. Checks: workspace and fuzz crate `cargo test` and clippy clean;
+      `regress.sh` 19/19; the reader dumps of all 11 570 parity files identical to the 6afabecb
+      build; `image_recipe` 90 s clean (it found a border of negative size panicking, fixed, now
+      a seed), all 107 targets 10 s clean. Runner.app (release, obfuscated, `build_phone.sh`
+      flags) 45.91 MB against 44.55 MB before 2d (+1.36 MB: the image crate, its C interface
+      and the iOS platform layer), well inside the 85 MB budget; all 21 `dovo_img_*` functions of
+      the header are exported by the release Runner, and the benchmark isn't in it.
+      Android lane follow-ups: package `libdovo_core.so` into the app's jniLibs (arm64-v8a,
+      armeabi-v7a, and add x86_64 for the emulator) and load it from `FfiImageEngine`; register
+      an Android platform table from Kotlin (`android/Image/`): HEIC through the platform's
+      decoder and `HeifWriter`, ML Kit subject segmentation for subject mattes, text outlines
+      from the platform's text layout (glyph paths), and the Bitmap bridge; then the integration
+      test on the emulator and a device.
 - [ ] **Photo tools** (Editor → Photo, built on part 1; the owner's list, 2026-12-03): Convert
       photo, Compress, Resize, Border and frame, Device frame (phone, laptop, browser, window),
       Combine photos, Contact sheet, Split into tiles, Compare two photos, Remove background
