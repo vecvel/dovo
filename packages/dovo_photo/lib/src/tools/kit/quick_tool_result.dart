@@ -80,6 +80,10 @@ class _ResultBody extends StatelessWidget {
 
   String _namesOf(List<int> inputs) => inputs.map((i) => photos[i].name).join(', ');
 
+  // A file made from photos an earlier file already counted (the second tile of a photo) shows
+  // only its own size.
+  static String _sizeOf(QuickToolOutput o) => o.inputBytes > 0 ? quickSizeChange(o.inputBytes, o.bytes) : formatDataSize(o.bytes);
+
   @override
   Widget build(BuildContext context) {
     final saved = outcome.saved > 0;
@@ -126,9 +130,9 @@ class _ResultBody extends StatelessWidget {
                   DovoListTile(
                     leading: const DovoIconTile(DovoIcons.photo),
                     title: o.name,
-                    subtitle: quickSizeChange(o.inputBytes, o.bytes),
+                    subtitle: _sizeOf(o),
                     borderRadius: BorderRadius.zero,
-                    semanticLabel: '${o.name}, ${quickSizeChange(o.inputBytes, o.bytes)}',
+                    semanticLabel: '${o.name}, ${_sizeOf(o)}',
                   ),
                 if (outputs.length > _rowLimit)
                   DovoListTile(title: 'And ${outputs.length - _rowLimit} more', borderRadius: BorderRadius.zero),

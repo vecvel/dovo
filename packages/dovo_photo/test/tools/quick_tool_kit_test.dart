@@ -4,6 +4,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dovo_data/domain.dart' show unitSpace;
 import 'package:dovo_library/core.dart';
@@ -155,6 +156,54 @@ void main() {
       final p = await shown.future;
       expect(p.pixels.width * p.pixels.height, lessThanOrEqualTo(1 << 20));
       await scheduler.dispose();
+    });
+
+    test('a layout reads screen-size copies: each made once, the photos closed, a larger one when asked', () async {
+      final h = QuickToolHarness();
+      final a = h.photo('a.jpg', width: 8000, height: 6000);
+      final b = h.photo('b.heic', format: 'heif');
+      final shown = <QuickPreview>[];
+      final scheduler = QuickPreviewScheduler(engine: h.engine, onPreview: shown.add, debounce: Duration.zero);
+      Future<void> ask(int proxy) async {
+        scheduler.request(QuickPreviewRequest(inputs: [a, b], chain: ImageChain.canvas(400, 200, ops: [const ImageLayer(1, x: 200)]), proxyPixels: proxy));
+        await pumpEventQueue();
+      }
+
+      await ask(1 << 18);
+      expect(shown, hasLength(1));
+      // Two copies (preview, then opened as a file), then the layout's preview.
+      expect(h.fake.calls.where((c) => c == 'openBytes'), hasLength(2));
+      expect(h.fake.calls.where((c) => c == 'preview'), hasLength(3));
+      expect(h.fake.openSources, 2, reason: 'only the copies stay open, not the photos');
+      final layout = h.fake.calls.length;
+      await ask(1 << 18);
+      expect(h.fake.calls.length, layout, reason: 'the same picture again needs no engine work');
+      expect(shown, hasLength(2));
+      expect(identical(shown[0], shown[1]), isTrue);
+      await ask(1 << 20);
+      expect(h.fake.calls.where((c) => c == 'openBytes'), hasLength(4), reason: 'larger copies for larger cells');
+      expect(h.fake.openSources, 2, reason: 'the smaller copies are closed');
+      await scheduler.dispose();
+      expect(h.fake.openSources, 0);
+    });
+
+    test('describe reads a photo without keeping it open', () async {
+      final h = QuickToolHarness();
+      final photo = h.photo('a.jpg', width: 640, height: 480);
+      final scheduler = QuickPreviewScheduler(engine: h.engine, onPreview: (_) {});
+      expect((await scheduler.describe(photo)).width, 640);
+      expect(h.fake.openSources, 0);
+      await scheduler.dispose();
+    });
+
+    test('a copy is a top-down 32-bit bitmap whose bytes are the pixels as they were', () {
+      final file = quickPixelsFile(ImagePixels(2, 1, 4, Uint8List.fromList([1, 2, 3, 4, 5, 6, 7, 8])));
+      final d = ByteData.sublistView(file);
+      expect(file.sublist(0, 2), 'BM'.codeUnits);
+      expect((d.getUint32(2, Endian.little), d.getUint32(10, Endian.little)), (file.length, 122));
+      expect((d.getInt32(18, Endian.little), d.getInt32(22, Endian.little), d.getUint16(28, Endian.little)), (2, -1, 32));
+      expect(file.sublist(122), [1, 2, 3, 4, 5, 6, 7, 8]);
+      expect(quickPixelsFile(ImagePixels(1, 1, 1, Uint8List.fromList([9]))).sublist(122), [9, 9, 9, 255], reason: 'gray becomes RGBA');
     });
   });
 

@@ -59,6 +59,11 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
   ImageFileInfo? _info;
   bool _infoFailed = false;
 
+  /// What every photo says about itself, for a tool that reads them all; the ones that can't be
+  /// read are in [_unreadable].
+  final Map<QuickToolInput, ImageFileInfo> _infos = {};
+  final Set<QuickToolInput> _unreadable = {};
+
   late S _settings;
   late QuickOutputSettings _output;
   QuickSaveTarget? _target;
@@ -84,7 +89,11 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
         current: _current,
         info: _info,
         features: _engine?.features ?? ImageFeatures.none,
+        infos: widget.spec.readsAllPhotos ? [for (final p in _photos) _infos[p]] : const [],
       );
+
+  /// Whether every photo a tool that reads them all has been opened (or found unreadable).
+  bool get _allRead => !widget.spec.readsAllPhotos || _photos.every((p) => _infos.containsKey(p) || _unreadable.contains(p));
 
   @override
   void initState() {
@@ -136,6 +145,7 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
       if (!mounted || _photos.isEmpty || _photos[_current] != photo) return;
       setState(() {
         _info = info;
+        if (widget.spec.readsAllPhotos) _infos[photo] = info;
         // The first photo's facts pick the starting settings (Convert: a JPEG starts as PNG).
         if (!_seeded && !_touched) {
           _settings = widget.spec.initialSettings(_context);
@@ -148,8 +158,28 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
       if (!mounted) return;
       setState(() {
         _infoFailed = true;
+        if (widget.spec.readsAllPhotos) _unreadable.add(photo);
         _previewError = quickToolFailureReason(e is ImageEngineException ? e.code : ImageErrorCode.invalid);
       });
+    }
+    unawaited(_readAll());
+  }
+
+  /// Reads what every photo says about itself, one file at a time (a tool that reads them all).
+  Future<void> _readAll() async {
+    final scheduler = _scheduler;
+    if (scheduler == null || !widget.spec.readsAllPhotos) return;
+    for (final photo in List.of(_photos)) {
+      if (_infos.containsKey(photo) || _unreadable.contains(photo)) continue;
+      try {
+        final info = await scheduler.describe(photo);
+        if (!mounted) return;
+        setState(() => _infos[photo] = info);
+      } on Object {
+        if (!mounted) return;
+        setState(() => _unreadable.add(photo));
+      }
+      _requestPreview();
     }
   }
 
@@ -174,6 +204,29 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
       _touched = true;
     });
     _requestPreview();
+  }
+
+  /// Moves the photo at [from] to [to] (its index once moved).
+  void _reorder(int from, int to) {
+    if (from == to || _phase != _Phase.editing) return;
+    final current = _photos[_current];
+    setState(() {
+      _photos = [..._photos];
+      _photos.insert(to, _photos.removeAt(from));
+      _current = _photos.indexOf(current);
+      _touched = true;
+    });
+    _requestPreview();
+  }
+
+  /// Replaces the photo on screen (a tool that already has as many photos as it takes).
+  Future<void> _change() async {
+    final pick = ref.read(quickToolsPortProvider).pick;
+    if (pick == null) return;
+    final picked = await pick(context, title: 'Choose a photo', multiple: false, accepts: widget.tool.accepts);
+    if (!mounted || picked.isEmpty || _photos.contains(picked.first)) return;
+    setState(() => _photos = [..._photos]..[_current] = picked.first);
+    unawaited(_loadCurrent());
   }
 
   void _select(int index) {
@@ -218,7 +271,7 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
       _photos = [..._photos]..removeAt(_current);
       _current = math.min(_current, _photos.length - 1);
     });
-    unawaited(_scheduler?.release(keep: [_photos[_current]]));
+    unawaited(_scheduler?.release(keep: widget.spec.readsAllPhotos ? _photos : [_photos[_current]]));
     if (removed != _photos[_current]) unawaited(_loadCurrent());
   }
 
@@ -328,8 +381,10 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
     final target = _target != null && targets.contains(_target) ? _target! : targets.firstOrNull;
     final ctx = _context;
     final options = spec.options(context, ctx, _settings, _setSettings);
+    final previewHeight = (MediaQuery.sizeOf(context).height * 0.38).clamp(200.0, 440.0);
+    final card = QuickPreviewView(preview: _preview, busy: _previewBusy, error: _previewError, height: previewHeight);
+    final preview = spec.previewView(context, ctx, _settings, _setSettings, card) ?? card;
     final media = MediaQuery.of(context);
-    final previewHeight = (media.size.height * 0.38).clamp(200.0, 440.0);
     return Column(
       children: [
         Expanded(
@@ -342,7 +397,7 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
                 child: DovoFrameScrollView(
                   padding: insets.copyWith(top: dovoInnerTopInset, bottom: DovoSpacing.lg),
                   children: [
-                    QuickPreviewView(preview: _preview, busy: _previewBusy, error: _previewError, height: previewHeight),
+                    preview,
                     const SizedBox(height: DovoSpacing.md),
                     ..._photoRows(port),
                     if (options != null) ...[options, const SizedBox(height: DovoSpacing.xs)],
@@ -391,7 +446,10 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
     final multiple = tool.inputs.multiple;
     final count = _photos.length;
     final canRemove = multiple && count > tool.inputs.min;
-    final canAdd = port.pick != null && (tool.inputs.max == null || count < tool.inputs.max! || !multiple);
+    final full = tool.inputs.max != null && count >= tool.inputs.max!;
+    final canAdd = port.pick != null && (!full || !multiple);
+    // A tool that holds as many photos as it takes (Compare's two) changes the one on screen.
+    final canChange = port.pick != null && multiple && full;
     return [
       // As tall as its link, whether the link shows or not, so the strip never jumps.
       ConstrainedBox(
@@ -408,6 +466,7 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
             ),
             if (canRemove) DovoButton.text(key: QuickToolKeys.remove, label: 'Remove', size: DovoButtonSize.sm, onPressed: _remove),
             if (!multiple && canAdd) DovoButton.text(key: QuickToolKeys.add, label: 'Change', size: DovoButtonSize.sm, onPressed: () => unawaited(_add())),
+            if (canChange) DovoButton.text(key: QuickToolKeys.change, label: 'Change', size: DovoButtonSize.sm, onPressed: () => unawaited(_change())),
           ],
         ),
       ),
@@ -418,6 +477,7 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
           onSelect: _select,
           thumbnail: port.thumbnail,
           onAdd: canAdd ? () => unawaited(_add()) : null,
+          onReorder: widget.spec.reorderable && count > 1 ? _reorder : null,
         ),
         const SizedBox(height: DovoSpacing.sm),
       ] else
@@ -428,7 +488,7 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
   Widget _bottomBar(BuildContext context, QuickSaveTarget? target) {
     final insets = DovoSpacing.pageInsets(MediaQuery.sizeOf(context).width);
     final bottom = MediaQuery.paddingOf(context).bottom;
-    final ready = _info != null || _infoFailed;
+    final ready = (_info != null || _infoFailed) && _allRead;
     final Widget child = switch (_phase) {
       _Phase.editing => DovoButton.primary(
           key: QuickToolKeys.run,

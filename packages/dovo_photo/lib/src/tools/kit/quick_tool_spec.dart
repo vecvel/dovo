@@ -11,13 +11,15 @@ import 'quick_tool_input.dart';
 import 'quick_tool_output.dart';
 import 'quick_tool_preview.dart';
 import 'quick_tool_run.dart';
+import 'quick_tool_widgets.dart' show QuickPreviewView;
 
 /// What a tool knows while its screen is open.
 @immutable
 final class QuickToolContext {
   /// The photos, the one on screen ([current]) and what it says about itself ([info], null while
-  /// it opens or when it can't be read), on a device whose engine has [features].
-  const QuickToolContext({required this.photos, required this.current, required this.features, this.info});
+  /// it opens or when it can't be read), on a device whose engine has [features]. A tool that
+  /// [QuickToolSpec.readsAllPhotos] also gets every photo's in [infos].
+  const QuickToolContext({required this.photos, required this.current, required this.features, this.info, this.infos = const []});
 
   /// The photos the tool works on.
   final List<QuickToolInput> photos;
@@ -30,6 +32,13 @@ final class QuickToolContext {
 
   /// What the engine adds on this device (HEIC, subjects, text).
   final ImageFeatures features;
+
+  /// What each photo says about itself, in [photos] order (null while it opens or when it can't
+  /// be read); empty unless the tool [QuickToolSpec.readsAllPhotos].
+  final List<ImageFileInfo?> infos;
+
+  /// What the photo at [index] says about itself, when known.
+  ImageFileInfo? infoOf(int index) => index == current && info != null ? info : (index < infos.length ? infos[index] : null);
 
   /// The photo on screen.
   QuickToolInput get photo => photos[current];
@@ -75,6 +84,14 @@ abstract class QuickToolSpec<S> {
   /// The shared output panel; null hides it (the tool decides how files are saved).
   QuickOutputPanel? get outputPanel => const QuickOutputPanel();
 
+  /// Whether the tool needs what every photo says about itself ([QuickToolContext.infos]), not only
+  /// the one on screen (a layout of all the photos).
+  bool get readsAllPhotos => false;
+
+  /// Whether the photos can be put in another order by dragging them in the strip (the order
+  /// matters to the result).
+  bool get reorderable => false;
+
   /// The run button for [photos] photos ("Convert 3 photos").
   String actionLabel(int photos);
 
@@ -83,6 +100,10 @@ abstract class QuickToolSpec<S> {
 
   /// The tool's own options under the preview; null: none. Call [update] with new settings.
   Widget? options(BuildContext context, QuickToolContext tool, S settings, ValueChanged<S> update) => null;
+
+  /// The preview card; null shows the shared [card]. A tool whose preview people work on (drag a
+  /// divider, tap a colour) builds its own from the card's preview, busy flag, error and height.
+  Widget? previewView(BuildContext context, QuickToolContext tool, S settings, ValueChanged<S> update, QuickPreviewView card) => null;
 
   /// The preview of the photo on screen; null shows no preview.
   QuickPreviewRequest? preview(QuickToolContext context, S settings, QuickOutputSettings output);
