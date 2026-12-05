@@ -460,46 +460,81 @@ pub fn write(picture: &PictureRef<'_>, metadata: &Metadata, options: &Options) -
 }
 
 /// A PNG file written from rows given top to bottom in bands ([`Encoder::push`]), holding only
-/// the row above and the compressed data. Without the whole picture there are no reductions
-/// and no interlacing (as [`write`] with [`Effort::Fast`]); the effort sets the compression
-/// level.
+/// the row above and the compressed data. Without the whole picture there are no palette or depth
+/// reductions and no interlacing (as [`write`] with [`Effort::Fast`]); the effort sets the
+/// compression level. An alpha channel is left out while every row so far is opaque: the file
+/// keeps its compressed rows back until the end, and the first row that isn't opaque rewrites
+/// them with alpha once (an opaque picture, a rendered page say, costs no alpha bytes).
 pub struct Encoder {
     width: usize,
     height: usize,
     format: Format,
     shape: (usize, bool, bool),
     plan: Plan,
+    level: u8,
     file: Vec<u8>,
     deflater: Deflater,
     z: Vec<u8>,
     rows: [Vec<u8>; 4],
     next_y: usize,
+    /// While alpha is left out: the plan with alpha and the file's head for it.
+    with_alpha: Option<(Plan, Vec<u8>)>,
+}
+
+/// The plan of a banded file: the source's channels at its depth, with or without alpha.
+fn banded_plan(gray: bool, alpha: bool, format: Format) -> Plan {
+    Plan {
+        colour: match (gray, alpha) {
+            (true, false) => ColourType::Gray,
+            (true, true) => ColourType::GrayAlpha,
+            (false, false) => ColourType::Rgb,
+            (false, true) => ColourType::Rgba,
+        },
+        depth: if format.wide() { 16 } else { 8 },
+        palette: Vec::new(),
+        index: HashMap::new(),
+        sbit: (format.wide() && format.bits < 16).then_some(format.bits),
+    }
+}
+
+/// Bytes of one unfiltered row of `width` pixels under `plan`, and bytes per pixel.
+fn row_size(width: usize, plan: &Plan) -> (usize, usize) {
+    let bpp = plan.colour.channels() * plan.depth as usize / 8;
+    (width * bpp, bpp.max(1))
+}
+
+/// Whether every pixel of row `y` is fully opaque.
+fn opaque_row(src: &Source<'_>, y: usize) -> bool {
+    let c = src.channels;
+    if let Some(r) = &src.rows8 {
+        r.row(y)[..src.width * c].iter().skip(c - 1).step_by(c).all(|&a| a == u8::MAX)
+    } else if let Some(r) = &src.rows16 {
+        r.row(y)[..src.width * c].iter().skip(c - 1).step_by(c).all(|&a| scale_to_16(a, src.bits) == u16::MAX)
+    } else {
+        false
+    }
 }
 
 impl Encoder {
     pub fn new(width: usize, height: usize, format: Format, metadata: &Metadata, options: &Options) -> Result<Encoder, Error> {
         let shape = shape(format, width, height)?;
-        let plan = Plan {
-            colour: match (shape.0 <= 2, shape.1) {
-                (true, false) => ColourType::Gray,
-                (true, true) => ColourType::GrayAlpha,
-                (false, false) => ColourType::Rgb,
-                (false, true) => ColourType::Rgba,
-            },
-            depth: if format.wide() { 16 } else { 8 },
-            palette: Vec::new(),
-            index: HashMap::new(),
-            sbit: (format.wide() && format.bits < 16).then_some(format.bits),
-        };
-        let file = head(width, height, &plan, metadata, &Options { interlaced: false, ..options.clone() });
+        let gray = shape.0 <= 2;
+        let options = Options { interlaced: false, ..options.clone() };
+        let plan = banded_plan(gray, false, format);
+        let with_alpha = shape.1.then(|| {
+            let alpha = banded_plan(gray, true, format);
+            let head = head(width, height, &alpha, metadata, &options);
+            (alpha, head)
+        });
+        let file = head(width, height, &plan, metadata, &options);
         let level = match options.effort {
             Effort::Fast => 2,
             Effort::Default => 6,
             Effort::Best => 9,
         };
         let row_bytes = width * shape.0 * if format.wide() { 2 } else { 1 };
-        let rows = [Vec::new(), vec![0; row_bytes], Vec::new(), vec![0; row_bytes]];
-        Ok(Encoder { width, height, format, shape, plan, file, deflater: Deflater::zlib(level), z: Vec::new(), rows, next_y: 0 })
+        let rows = [Vec::new(), vec![0; row_size(width, &plan).0], Vec::new(), vec![0; row_bytes]];
+        Ok(Encoder { width, height, format, shape, plan, level, file, deflater: Deflater::zlib(level), z: Vec::new(), rows, next_y: 0, with_alpha })
     }
 
     /// Takes the next rows of the picture (the band must continue the rows given so far).
@@ -508,19 +543,59 @@ impl Encoder {
             return Err(Error::Invalid("rows that don't continue the picture"));
         }
         let src = source(band, self.shape)?;
-        let bpp = (self.plan.colour.channels() * self.plan.depth as usize / 8).max(1);
-        let [cur, prev, out, scratch] = &mut self.rows;
         for y in 0..band.height {
+            if self.with_alpha.is_some() && !opaque_row(&src, y) {
+                self.add_alpha(self.next_y + y)?;
+            }
+            let bpp = row_size(self.width, &self.plan).1;
+            let [cur, prev, out, scratch] = &mut self.rows;
             raw_row(&src, &self.plan, y, 0, 1, cur);
             filter_row(Filters::Adaptive, bpp, cur, prev, out, scratch);
             self.deflater.write(out, &mut self.z);
-            if self.z.len() >= IDAT_SIZE {
+            if self.with_alpha.is_none() && self.z.len() >= IDAT_SIZE {
                 chunk(&mut self.file, b"IDAT", &self.z);
                 self.z.clear();
             }
             std::mem::swap(cur, prev);
         }
         self.next_y += band.height;
+        Ok(())
+    }
+
+    /// Switches the file to alpha: the `rows` written so far (all opaque) are read back from the
+    /// compressed data and written again with opaque alpha.
+    fn add_alpha(&mut self, rows: usize) -> Result<(), Error> {
+        let Some((plan, head)) = self.with_alpha.take() else { return Ok(()) };
+        let (old_row, old_bpp) = row_size(self.width, &self.plan);
+        let (new_row, new_bpp) = row_size(self.width, &plan);
+        let sample = plan.depth as usize / 8;
+        let channels = self.plan.colour.channels();
+        std::mem::replace(&mut self.deflater, Deflater::zlib(self.level)).finish(&mut self.z);
+        let raw = dovo_base::compress::inflate::inflate_zlib(&self.z, rows * (old_row + 1)).ok_or(Error::Invalid("the rows written so far"))?;
+        if raw.len() != rows * (old_row + 1) {
+            return Err(Error::Invalid("the rows written so far"));
+        }
+        self.z.clear();
+        self.file = head;
+        let (mut prev_old, mut row) = (vec![0u8; old_row], vec![0u8; old_row]);
+        let (mut prev, mut cur, mut out, mut scratch) = (vec![0u8; new_row], Vec::with_capacity(new_row), Vec::new(), vec![0u8; new_row]);
+        for line in raw.chunks_exact(old_row + 1) {
+            row.copy_from_slice(&line[1..]);
+            if !filter::unfilter(line[0], old_bpp, &mut row, &prev_old) {
+                return Err(Error::Invalid("the rows written so far"));
+            }
+            cur.clear();
+            for px in row.chunks_exact(channels * sample) {
+                cur.extend_from_slice(px);
+                cur.extend(std::iter::repeat_n(u8::MAX, sample));
+            }
+            filter_row(Filters::Adaptive, new_bpp, &cur, &prev, &mut out, &mut scratch);
+            self.deflater.write(&out, &mut self.z);
+            std::mem::swap(&mut row, &mut prev_old);
+            std::mem::swap(&mut cur, &mut prev);
+        }
+        self.plan = plan;
+        self.rows = [cur, prev, out, scratch];
         Ok(())
     }
 
@@ -966,5 +1041,40 @@ mod tests {
         }
         let e = Encoder::new(300, 220, rgba.format, &Metadata::default(), &Options::default()).unwrap();
         assert_eq!(e.finish(), Err(Error::Truncated));
+    }
+
+    #[test]
+    fn bands_leave_out_opaque_alpha_and_add_it_back_at_the_first_clear_row() {
+        let banded = |p: &Picture, band: usize| {
+            let mut e = Encoder::new(p.width, p.height, p.format, &Metadata::default(), &Options::default()).unwrap();
+            for y in (0..p.height).step_by(band) {
+                e.push(&p.tile(0, y, p.width, band.min(p.height - y)).unwrap()).unwrap();
+            }
+            let file = e.finish().unwrap();
+            (info(&file).unwrap().header.colour, read(&file, &Limits::DEFAULT).unwrap().picture)
+        };
+        let colour = |x: usize, y: usize, c: usize| ((x * (c + 3) + y * (7 - c) + x * y / 5) % 256) as u16;
+        // All opaque (a rendered page): RGB, the same colours.
+        let opaque = picture(Layout::Rgba, 8, 120, 90, |x, y, c| if c == 3 { 255 } else { colour(x, y, c) });
+        let rgb = picture(Layout::Rgb, 8, 120, 90, colour);
+        let wide = picture(Layout::Rgba, 16, 40, 30, |x, y, c| if c == 3 { 65535 } else { colour(x, y, c) * 257 });
+        for band in [1, 7, 90] {
+            let (kind, got) = banded(&opaque, band);
+            assert_eq!(kind, ColourType::Rgb, "bands of {band}");
+            assert_eq!(got.planes[0].data, rgb.planes[0].data, "bands of {band}");
+        }
+        assert_eq!(banded(&wide, 8).0, ColourType::Rgb);
+        // Clear from row 50 on: RGBA, every pixel as given, the opaque rows before it included.
+        for (layout, bits) in [(Layout::Rgba, 8), (Layout::GrayAlpha, 8), (Layout::Bgra, 16)] {
+            let max = if bits > 8 { 65535 } else { 255 };
+            let ch = layout.channels();
+            let p = picture(layout, bits, 120, 90, |x, y, c| if c == ch - 1 { if y < 50 { max } else { (x * 2) as u16 } } else { colour(x, y, c) * if bits > 8 { 257 } else { 1 } });
+            for band in [1, 7, 64] {
+                let (kind, got) = banded(&p, band);
+                assert_eq!(kind, if ch == 2 { ColourType::GrayAlpha } else { ColourType::Rgba }, "{layout:?} bands of {band}");
+                let whole = read(&write(&p.view(), &Metadata::default(), &Options::default()).unwrap(), &Limits::DEFAULT).unwrap().picture;
+                assert_eq!(got.planes[0].data, whole.planes[0].data, "{layout:?} bands of {band}");
+            }
+        }
     }
 }
