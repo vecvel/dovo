@@ -25,7 +25,8 @@ protocol AvStateSink: AnyObject {
   func restorePip(playerId: Int64, onFailure: @escaping () -> Void)
 }
 
-/// Host view for the session's persistent AVPlayerLayer or NativePlayer's display layer.
+/// Host view for the session's persistent AVPlayerLayer or NativePlayer's display layer, and the
+/// subtitles of either (AVPlayer's captions drawn by AvCaptionRenderer, the native engine's images).
 final class AvPlayerLayerView: UIView, NativeVideoSurface {
   /// The session's persistent AVPlayerLayer while attached to this host view.
   private var avLayer: AVPlayerLayer?
@@ -36,6 +37,8 @@ final class AvPlayerLayerView: UIView, NativeVideoSurface {
 
   override func didMoveToWindow() {
     super.didMoveToWindow()
+    // The subtitles' lift above the controls is measured in the window.
+    setNeedsLayout()
     onWindowChange?()
   }
 
@@ -51,6 +54,8 @@ final class AvPlayerLayerView: UIView, NativeVideoSurface {
       layer.frame = bounds
       self.layer.insertSublayer(layer, at: 0)
     }
+    // AVPlayer's captions, above its picture.
+    if subtitleLayer.superlayer !== self.layer { self.layer.addSublayer(subtitleLayer) }
     CATransaction.commit()
     setNeedsLayout()
   }
@@ -59,6 +64,26 @@ final class AvPlayerLayerView: UIView, NativeVideoSurface {
     guard avLayer === layer else { return }
     layer.removeFromSuperlayer()
     avLayer = nil
+    setCaptions([])
+  }
+
+  // MARK: AVPlayer's captions
+
+  /// The caption cues showing now (AVPlayerItemLegibleOutput's strings), kept to draw them again
+  /// at a new size.
+  private var captions: [NSAttributedString] = []
+  private var captionPixels: CGSize = .zero
+
+  /// Shows [cues] over AVPlayer's picture (none: clears them).
+  func setCaptions(_ cues: [NSAttributedString]) {
+    guard !(cues.isEmpty && captions.isEmpty) else { return }
+    captions = cues
+    drawCaptions()
+  }
+
+  private func drawCaptions() {
+    captionPixels = nativeSubtitlePixelSize
+    setNativeSubtitle(AvCaptionRenderer.image(captions, pixels: captionPixels), force: true)
   }
 
   // MARK: Native engine (docs/v1.2/player/NATIVE_ENGINE.md)
@@ -81,7 +106,7 @@ final class AvPlayerLayerView: UIView, NativeVideoSurface {
     didSet { if nativeGravity != oldValue { setNeedsLayout() } }
   }
 
-  /// Where the picture is drawn in the view (the subtitles' canvas).
+  /// Where the native engine draws the picture in the view.
   var nativeVideoRect: CGRect {
     guard nativePictureSize.width > 0, nativePictureSize.height > 0 else { return bounds }
     switch nativeGravity {
@@ -94,9 +119,16 @@ final class AvPlayerLayerView: UIView, NativeVideoSurface {
     }
   }
 
+  /// Where the picture is drawn in the view (the subtitles' canvas): the native engine's, else
+  /// AVPlayer's once it knows the picture's size.
+  private var pictureRect: CGRect {
+    if nativeLayer == nil, let rect = avLayer?.videoRect, !rect.isEmpty { return rect }
+    return nativeVideoRect
+  }
+
   /// The subtitle canvas in pixels.
   var nativeSubtitlePixelSize: CGSize {
-    let rect = nativeVideoRect
+    let rect = pictureRect
     let scale = window?.screen.scale ?? UIScreen.main.scale
     return CGSize(width: (rect.width * scale).rounded(), height: (rect.height * scale).rounded())
   }
@@ -119,7 +151,7 @@ final class AvPlayerLayerView: UIView, NativeVideoSurface {
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     secondarySubtitleLayer.contents = image
-    secondarySubtitleLayer.frame = nativeVideoRect
+    secondarySubtitleLayer.frame = pictureRect
     CATransaction.commit()
   }
 
@@ -130,8 +162,53 @@ final class AvPlayerLayerView: UIView, NativeVideoSurface {
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     subtitleLayer.contents = image
-    subtitleLayer.frame = nativeVideoRect
+    subtitleLayer.frame = subtitleFrame
     CATransaction.commit()
+  }
+
+  // MARK: Subtitles above the controls
+
+  /// The bottom of the window, in points, that the player's controls cover while they show (0
+  /// while they are hidden).
+  private var controlsInset: CGFloat = 0
+
+  /// The controls' fade curve (ease-out cubic), which the subtitles move with.
+  private static let liftTiming = CAMediaTimingFunction(controlPoints: 0.215, 0.61, 0.355, 1)
+
+  /// The primary subtitles' canvas: the picture, moved up by as much as the controls cover of its
+  /// bottom, so a line at the bottom of the picture sits just above them. A picture that ends above
+  /// the controls (portrait) keeps its subtitles in place. Only the canvas moves; the subtitles keep
+  /// their size and style. The secondary subtitle, at the top, stays.
+  private var subtitleFrame: CGRect {
+    let rect = pictureRect
+    guard controlsInset > 0, let window else { return rect }
+    // Measured in the window, so a picture boxed to a ratio, zoomed or turned on screen lifts by
+    // what the controls really cover, and moves up on screen.
+    let covered = convert(rect, to: nil).maxY - (window.bounds.height - controlsInset)
+    guard covered > 0 else { return rect }
+    let origin = convert(CGPoint.zero, from: nil)
+    let up = convert(CGPoint(x: 0, y: -covered), from: nil)
+    return rect.offsetBy(dx: up.x - origin.x, dy: up.y - origin.y)
+  }
+
+  /// The controls now cover [inset] points of the window's bottom: the subtitles move above them
+  /// (or back down) over [animation] seconds.
+  func setControlsInset(_ inset: CGFloat, animation: TimeInterval) {
+    guard inset != controlsInset else { return }
+    controlsInset = inset
+    let from = subtitleLayer.presentation()?.position ?? subtitleLayer.position
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    subtitleLayer.frame = subtitleFrame
+    CATransaction.commit()
+    let to = subtitleLayer.position
+    guard animation > 0, from != to, subtitleLayer.superlayer != nil else { return }
+    let move = CABasicAnimation(keyPath: "position")
+    move.fromValue = NSValue(cgPoint: from)
+    move.toValue = NSValue(cgPoint: to)
+    move.duration = animation
+    move.timingFunction = Self.liftTiming
+    subtitleLayer.add(move, forKey: "lift")
   }
 
   func showNative(_ layer: CALayer) {
@@ -156,6 +233,7 @@ final class AvPlayerLayerView: UIView, NativeVideoSurface {
     layer.removeFromSuperlayer()
     nativeLayer = nil
     subtitleLayer.contents = nil
+    shownSubtitle = nil
     subtitleLayer.removeFromSuperlayer()
     secondarySubtitleLayer.contents = nil
     secondarySubtitleLayer.removeFromSuperlayer()
@@ -168,9 +246,11 @@ final class AvPlayerLayerView: UIView, NativeVideoSurface {
     CATransaction.setDisableActions(true)
     avLayer?.frame = bounds
     nativeLayer?.frame = bounds
-    subtitleLayer.frame = nativeVideoRect
-    secondarySubtitleLayer.frame = nativeVideoRect
+    subtitleLayer.frame = subtitleFrame
+    secondarySubtitleLayer.frame = pictureRect
     CATransaction.commit()
+    // Captions are drawn for the picture's size: again when it changes (rotation, gravity).
+    if !captions.isEmpty, nativeSubtitlePixelSize != captionPixels { drawCaptions() }
   }
 }
 
@@ -211,6 +291,11 @@ final class AvPlayerSession: NSObject {
 
   // Surface and Picture in Picture.
   private weak var surface: AvPlayerLayerView?
+  /// What the controls cover of the window's bottom, kept for a surface attached later.
+  private var controlsInset: CGFloat = 0
+  /// AVPlayer's captions taken over from iOS (see updateCaptionOutput), and the cues showing now.
+  private var captionOutput: AVPlayerItemLegibleOutput?
+  private var captions: [NSAttributedString] = []
   private var pipController: AVPictureInPictureController?
   private var pipObservation: NSKeyValueObservation?
   private var pipActive = false
@@ -333,6 +418,7 @@ final class AvPlayerSession: NSObject {
     self.item = item
     pendingOpen = false
     observeItem(item)
+    updateCaptionOutput()
     player.replaceCurrentItem(with: item)
     pushNow()
   }
@@ -439,6 +525,7 @@ final class AvPlayerSession: NSObject {
     for t in itemTokens { NotificationCenter.default.removeObserver(t) }
     itemTokens = []
     removeTimeObserver()
+    dropCaptionOutput()
     if item != nil { player.replaceCurrentItem(with: nil) }
     item = nil
     readyHandled = false
@@ -477,6 +564,7 @@ final class AvPlayerSession: NSObject {
       player.observe(\.isExternalPlaybackActive, options: [.new]) { [weak self] _, _ in
         nativeOnMain {
           self?.rebuildTracks()
+          self?.updateCaptionOutput()
           self?.scheduleState()
         }
       },
@@ -500,7 +588,11 @@ final class AvPlayerSession: NSObject {
         }
       },
       item.observe(\.presentationSize, options: [.new]) { [weak self] _, _ in
-        nativeOnMain { self?.scheduleState() }
+        nativeOnMain {
+          // The picture's rect (the captions' canvas) is known now.
+          self?.surface?.setNeedsLayout()
+          self?.scheduleState()
+        }
       },
       item.observe(\.loadedTimeRanges, options: [.new]) { [weak self] _, _ in
         // While playing the 250 ms tick carries the buffer; paused, report it as it grows.
@@ -945,6 +1037,8 @@ final class AvPlayerSession: NSObject {
       } else {
         return
       }
+      // The old track's cue goes at once; the new one's arrive from the output (none when Off).
+      if kind == "subtitle" { showCaptions([]) }
     } else if kind == "audio", let trackId, let index = Int(trackId) {
       let audioTracks = item.tracks.filter { $0.assetTrack?.mediaType == .audio }
       guard audioTracks.indices.contains(index) else { return }
@@ -1043,6 +1137,8 @@ final class AvPlayerSession: NSObject {
   func attach(_ view: AvPlayerLayerView, gravityName: String) {
     gravity = Self.gravity(gravityName)
     surface = view
+    view.setControlsInset(controlsInset, animation: 0)
+    view.setCaptions(captions)
     view.onWindowChange = { [weak self, weak view] in
       guard let self, let view else { return }
       self.surfaceWindowChanged(view)
@@ -1148,6 +1244,49 @@ final class AvPlayerSession: NSObject {
     CATransaction.setDisableActions(true)
     playerLayer.videoGravity = gravity
     CATransaction.commit()
+    // AVPlayer's picture rect, and so its captions' canvas, follows the gravity.
+    surface?.setNeedsLayout()
+  }
+
+  // MARK: - Captions
+
+  /// While the picture shows in the app, Dovo draws AVPlayer's captions (AvCaptionRenderer, in the
+  /// surface's subtitle layer, so they move above the controls) from a legible output that keeps
+  /// iOS from drawing them. The output follows the item's media selection, so the track chosen,
+  /// Off and the forced subtitles iOS picks are what it delivers, styled as iOS would draw them
+  /// (the user's caption style included). In Picture in Picture and on AirPlay or a cable the PiP
+  /// window and the external screen show the player's own rendering, so iOS draws them there.
+  private func updateCaptionOutput() {
+    let ours = native == nil && cast == nil && !(pipActive || pipStarting) && !player.isExternalPlaybackActive
+    guard ours else { return dropCaptionOutput() }
+    guard captionOutput == nil, let item else { return }
+    let output = AVPlayerItemLegibleOutput()
+    output.suppressesPlayerRendering = true
+    output.setDelegate(self, queue: .main)
+    item.add(output)
+    captionOutput = output
+  }
+
+  /// Hands the captions back to iOS (or drops them with the item).
+  private func dropCaptionOutput() {
+    if let output = captionOutput {
+      output.setDelegate(nil, queue: nil)
+      item?.remove(output)
+      captionOutput = nil
+    }
+    showCaptions([])
+  }
+
+  private func showCaptions(_ cues: [NSAttributedString]) {
+    captions = cues
+    surface?.setCaptions(cues)
+  }
+
+  /// The player's controls cover the bottom [inset] points of the window (0: hidden); the native
+  /// engine's subtitles move above them over [animation] seconds.
+  func setControlsInset(_ inset: CGFloat, animation: TimeInterval) {
+    controlsInset = inset
+    surface?.setControlsInset(inset, animation: animation)
   }
 
   static func gravity(_ name: String) -> AVLayerVideoGravity {
@@ -1474,6 +1613,7 @@ final class AvPlayerSession: NSObject {
 extension AvPlayerSession: AVPictureInPictureControllerDelegate {
   func pictureInPictureControllerWillStartPictureInPicture(_ controller: AVPictureInPictureController) {
     pipStarting = true
+    updateCaptionOutput()
     pushNow()
   }
 
@@ -1487,6 +1627,7 @@ extension AvPlayerSession: AVPictureInPictureControllerDelegate {
                                   failedToStartPictureInPictureWithError error: Error) {
     pipStarting = false
     pipActive = false
+    updateCaptionOutput()
     pushNow()
     // Another app may have held PiP: claim the session and try again, twice at most.
     guard pipStartRetries < 2 else { pipStartRetries = 0; return }
@@ -1502,6 +1643,7 @@ extension AvPlayerSession: AVPictureInPictureControllerDelegate {
   func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
     pipStarting = false
     pipActive = false
+    updateCaptionOutput()
     let wasRestoring = restoringFromPip
     restoringFromPip = false
     if surface == nil {
@@ -1535,6 +1677,19 @@ extension AvPlayerSession: AVPictureInPictureControllerDelegate {
     pipRestoreCompletion = completionHandler
     sink?.restorePip(playerId: playerId) { [weak self] in
       self?.finishPipRestore(false)
+    }
+  }
+}
+
+// MARK: - AVPlayerItemLegibleOutputPushDelegate
+
+extension AvPlayerSession: AVPlayerItemLegibleOutputPushDelegate {
+  /// The cues showing from [itemTime] on (none: the last one ended).
+  func legibleOutput(_ output: AVPlayerItemLegibleOutput, didOutputAttributedStrings strings: [NSAttributedString],
+                     nativeSampleBuffers nativeSamples: [Any], forItemTime itemTime: CMTime) {
+    nativeOnMain { [weak self, weak output] in
+      guard let self, let output, output === self.captionOutput else { return }
+      self.showCaptions(strings)
     }
   }
 }
