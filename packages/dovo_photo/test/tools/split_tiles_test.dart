@@ -26,6 +26,7 @@ void main() {
       expect(crops.last.y + crops.last.height, 2001, reason: 'the tiles cover the whole photo');
       expect(h.fake.saved.first.$1.ops.first, isA<ImageOrient>(), reason: 'upright first');
       expect(find.text('Saved 9 photos'), findsOneWidget);
+      expect(find.textContaining('→'), findsOneWidget, reason: 'the totals set the tiles against the photo, not the first tile');
     });
 
     testWidgets('rows, columns and square tiles; ten or more tiles get two-digit numbers', (tester) async {

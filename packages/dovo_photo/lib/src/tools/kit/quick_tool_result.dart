@@ -80,9 +80,12 @@ class _ResultBody extends StatelessWidget {
 
   String _namesOf(List<int> inputs) => inputs.map((i) => photos[i].name).join(', ');
 
-  // A file made from photos an earlier file already counted (the second tile of a photo) shows
-  // only its own size.
-  static String _sizeOf(QuickToolOutput o) => o.inputBytes > 0 ? quickSizeChange(o.inputBytes, o.bytes) : formatDataSize(o.bytes);
+  // A file is set against its photos only when it is the one file made from them: the tiles of
+  // a photo show their own sizes, and the totals above set them against the photo.
+  String _sizeOf(QuickToolOutput o) {
+    final shared = o.inputs.any((i) => result.outputs.where((other) => other.inputs.contains(i)).length > 1);
+    return o.inputBytes > 0 && !shared ? quickSizeChange(o.inputBytes, o.bytes) : formatDataSize(o.bytes);
+  }
 
   @override
   Widget build(BuildContext context) {
