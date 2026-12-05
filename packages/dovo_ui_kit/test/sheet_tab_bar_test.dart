@@ -64,6 +64,8 @@ Widget _actions() => DovoButton.primary(key: _choose, label: 'Choose 1', expand:
 
 List<Widget> _rows(int n) => [for (var i = 0; i < n; i++) SizedBox(height: 44, child: Text('row $i'))];
 
+Finder _scrollable() => find.descendant(of: find.byType(DovoSheetBody), matching: find.byType(Scrollable)).first;
+
 ScrollPosition _position(WidgetTester tester) =>
     tester.state<ScrollableState>(find.descendant(of: find.byType(DovoSheetBody), matching: find.byType(Scrollable)).first).position;
 
@@ -112,7 +114,7 @@ void main() {
       page,
       title: 'Choose photos',
       builder: (_) => DovoSheetBody.list(
-        list: ListView(shrinkWrap: true, padding: EdgeInsets.zero, children: _rows(200)),
+        builder: (_, shrinkWrap) => ListView(shrinkWrap: shrinkWrap, padding: EdgeInsets.zero, children: _rows(200)),
         actions: [_actions(), DovoButton.secondary(key: _cancel, label: 'Cancel', expand: true, onPressed: () {})],
       ),
     );
@@ -126,6 +128,40 @@ void main() {
     await tester.drag(find.text('row 3'), const Offset(0, -400));
     await tester.pumpAndSettle();
     expect(tester.getRect(find.byKey(_cancel)), cancel, reason: 'the buttons do not move with the content');
+    final list = tester.widget<ListView>(find.byType(ListView));
+    expect(list.shrinkWrap, isFalse, reason: 'a list that outgrows the sheet fills it; scrolling relays out only the list');
+  });
+
+  testWidgets('on a short screen the buttons scroll with the content, without overflow', (tester) async {
+    tester.view.physicalSize = const Size(568, 320);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    late BuildContext page;
+    await tester.pumpWidget(MaterialApp(
+      theme: DovoTheme.darkTheme,
+      home: Builder(builder: (context) {
+        page = context;
+        return const SizedBox.expand();
+      }),
+    ));
+    showDovoSheet<void>(
+      page,
+      title: 'Export',
+      builder: (_) => DovoSheetBody(top: const SizedBox(height: 44), actions: [_actions()], child: Column(children: _rows(6))),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.scrollUntilVisible(find.byKey(_choose), 100, scrollable: _scrollable());
+    expect(tester.getRect(find.byKey(_choose)).bottom, lessThanOrEqualTo(320));
+  });
+
+  testWidgets('inside another scroll view the body lays out whole', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      theme: DovoTheme.darkTheme,
+      home: SingleChildScrollView(child: DovoSheetBody(actions: [_actions()], child: Column(children: _rows(3)))),
+    ));
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(_choose), findsOneWidget);
   });
 
   testWidgets('with the keyboard up the buttons sit on it, with the sheet padding under them', (tester) async {

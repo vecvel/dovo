@@ -107,8 +107,8 @@ class _LibraryPickerBodyState extends State<_LibraryPickerBody> {
     }
     return DovoSheetBody.list(
       top: top,
-      list: ListView.builder(
-        shrinkWrap: true,
+      builder: (context, shrinkWrap) => ListView.builder(
+        shrinkWrap: shrinkWrap,
         padding: EdgeInsets.only(bottom: dovoSheetBottomInset(context)),
         itemCount: shown.length,
         itemBuilder: (context, i) {

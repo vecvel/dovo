@@ -194,25 +194,15 @@ class HomeSortFilterSheet extends ConsumerWidget {
     return DovoSheetBody(
       key: HomeSortFilterLabels.sheet,
       actions: [
-        Row(
-          children: [
-            DovoButton.text(
-              key: HomeSortFilterLabels.reset,
-              label: 'Reset',
-              onPressed: filtered || options.sort != LibraryAllSort.newest
-                  ? () {
-                      clearHomeTabFilters(ref, tab);
-                      set(const HomeTabOptions());
-                    }
-                  : null,
-            ),
-            const Spacer(),
-            DovoButton.primary(
-              key: HomeSortFilterLabels.done,
-              label: 'Done',
-              onPressed: () => Navigator.of(context).maybePop(),
-            ),
-          ],
+        HomeSortFilterActions(
+          resetKey: HomeSortFilterLabels.reset,
+          doneKey: HomeSortFilterLabels.done,
+          onReset: filtered || options.sort != LibraryAllSort.newest
+              ? () {
+                  clearHomeTabFilters(ref, tab);
+                  set(const HomeTabOptions());
+                }
+              : null,
         ),
       ],
       child: Column(
@@ -305,6 +295,25 @@ class HomeSortFilterSheet extends ConsumerWidget {
                     kind == null ? options.copyWith(clearDocumentKind: true) : options.copyWith(documentKind: kind))),
         ]),
       ];
+}
+
+/// The pinned footer of a sort-and-filter sheet: Reset ([onReset] null when nothing is changed)
+/// and Done, which closes the sheet.
+class HomeSortFilterActions extends StatelessWidget {
+  const HomeSortFilterActions({super.key, required this.resetKey, required this.doneKey, required this.onReset});
+
+  final Key resetKey;
+  final Key doneKey;
+  final VoidCallback? onReset;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          DovoButton.text(key: resetKey, label: 'Reset', onPressed: onReset),
+          const Spacer(),
+          DovoButton.primary(key: doneKey, label: 'Done', onPressed: () => Navigator.of(context).maybePop()),
+        ],
+      );
 }
 
 /// A sheet section: a header over its capsule chips (every sort-and-filter sheet uses it).

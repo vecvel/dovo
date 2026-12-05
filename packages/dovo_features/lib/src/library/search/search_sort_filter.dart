@@ -11,7 +11,7 @@ import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../filters/sort_filter_sheet.dart' show HomeSortFilterSection;
+import '../filters/sort_filter_sheet.dart' show HomeSortFilterActions, HomeSortFilterSection;
 import '../home/home_chrome.dart' show HomeSearchRowButton;
 import '../tabs/all_tab.dart';
 import 'name_search_controller.dart';
@@ -101,22 +101,10 @@ class LibrarySearchFilterSheet extends ConsumerWidget {
     return DovoSheetBody(
       key: SearchSortFilterLabels.sheet,
       actions: [
-        Row(
-          children: [
-            DovoButton.text(
-              key: SearchSortFilterLabels.reset,
-              label: 'Reset',
-              onPressed: librarySearchOptionsChanged(options)
-                  ? () => setLibrarySearchOptions(ref, libraryAllDefaultOptions)
-                  : null,
-            ),
-            const Spacer(),
-            DovoButton.primary(
-              key: SearchSortFilterLabels.done,
-              label: 'Done',
-              onPressed: () => Navigator.of(context).maybePop(),
-            ),
-          ],
+        HomeSortFilterActions(
+          resetKey: SearchSortFilterLabels.reset,
+          doneKey: SearchSortFilterLabels.done,
+          onReset: librarySearchOptionsChanged(options) ? () => setLibrarySearchOptions(ref, libraryAllDefaultOptions) : null,
         ),
       ],
       child: Column(

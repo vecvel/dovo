@@ -155,7 +155,7 @@ class _VideoLibraryPickerBodyState extends ConsumerState<_VideoLibraryPickerBody
                 onChanged: (v) => setState(() => _query = v),
               ),
             ),
-      list: visible.isEmpty
+      builder: (context, shrinkWrap) => visible.isEmpty
           ? Padding(
               padding: const EdgeInsets.symmetric(vertical: DovoSpacing.lg),
               child: DovoInlineEmpty(
@@ -176,7 +176,7 @@ class _VideoLibraryPickerBodyState extends ConsumerState<_VideoLibraryPickerBody
             )
           : ListView.separated(
               key: const ValueKey('video-library-picker-list'),
-              shrinkWrap: true,
+              shrinkWrap: shrinkWrap,
               padding: EdgeInsets.zero,
               itemCount: visible.length,
               separatorBuilder: (_, __) => const SizedBox(height: DovoSpacing.xs),

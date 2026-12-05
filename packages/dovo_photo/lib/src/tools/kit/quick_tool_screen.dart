@@ -337,32 +337,41 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final insets = DovoSpacing.pageInsets(constraints.maxWidth);
-              _fitPreview((constraints.maxWidth - insets.horizontal) * previewHeight * media.devicePixelRatio * media.devicePixelRatio);
+              _fitPreview(constraints.maxWidth * previewHeight * media.devicePixelRatio * media.devicePixelRatio);
               return AbsorbPointer(
                 absorbing: !editing,
                 child: DovoFrameScrollView(
-                  padding: insets.copyWith(top: dovoInnerTopInset, bottom: DovoSpacing.lg),
+                  padding: const EdgeInsets.only(bottom: DovoSpacing.lg),
                   children: [
+                    // Edge to edge right under the title bar; the settings keep the page insets.
                     QuickPreviewView(preview: _preview, busy: _previewBusy, error: _previewError, height: previewHeight),
                     const SizedBox(height: DovoSpacing.md),
-                    ..._photoRows(port),
-                    if (options != null) ...[options, const SizedBox(height: DovoSpacing.xs)],
-                    if (panel != null)
-                      QuickOutputPanelView(
-                        panel: panel,
-                        settings: _output,
-                        formats: _formats(panel),
-                        hasLocation: _info?.hasLocation ?? false,
-                        estimate: _preview?.estimatedBytes,
-                        onChanged: editing ? _setOutput : null,
+                    Padding(
+                      padding: EdgeInsets.only(left: insets.left, right: insets.right),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ..._photoRows(port),
+                          if (options != null) ...[options, const SizedBox(height: DovoSpacing.xs)],
+                          if (panel != null)
+                            QuickOutputPanelView(
+                              panel: panel,
+                              settings: _output,
+                              formats: _formats(panel),
+                              hasLocation: _info?.hasLocation ?? false,
+                              estimate: _preview?.estimatedBytes,
+                              onChanged: editing ? _setOutput : null,
+                            ),
+                          if (target != null)
+                            QuickSaveTargetRow(
+                              targets: targets,
+                              selected: target,
+                              port: port,
+                              onChanged: editing ? (t) => setState(() => _target = t) : null,
+                            ),
+                        ],
                       ),
-                    if (target != null)
-                      QuickSaveTargetRow(
-                        targets: targets,
-                        selected: target,
-                        port: port,
-                        onChanged: editing ? (t) => setState(() => _target = t) : null,
-                      ),
+                    ),
                   ],
                 ),
               );
@@ -374,14 +383,14 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> {
     );
   }
 
-  /// Sizes previews to the card: at most its pixels, at most [quickPreviewMaxPixels].
+  /// Sizes previews to the band: at most its pixels, at most [quickPreviewMaxPixels].
   void _fitPreview(double pixels) {
     final scheduler = _scheduler;
     if (scheduler == null || !pixels.isFinite) return;
     final fitted = pixels.round().clamp(1 << 18, quickPreviewMaxPixels);
     if ((fitted - scheduler.maxPixels).abs() < scheduler.maxPixels ~/ 8) return;
     scheduler.maxPixels = fitted;
-    // A different card size (rotation, a split view): the next frame asks again at that size.
+    // A different band size (rotation, a split view): the next frame asks again at that size.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _requestPreview();
     });

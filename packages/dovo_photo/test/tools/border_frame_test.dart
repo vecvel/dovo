@@ -9,7 +9,6 @@ import 'dart:typed_data';
 import 'package:dovo_photo/tools.dart';
 import 'package:dovo_render/image.dart';
 import 'package:dovo_test_support/dovo_test_support.dart';
-import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -102,7 +101,7 @@ void main() {
       tester.widget<QuickSliderRow>(find.byKey(BorderFrameKeys.width)).onChanged!(10);
       await h.settle(tester);
       await h.reveal(tester, find.byKey(BorderFrameKeys.colour));
-      tester.widget<DovoColorRow>(find.byKey(BorderFrameKeys.colour)).onChanged(const Color(0xFF000000));
+      tester.widget<QuickColorTile>(find.byKey(BorderFrameKeys.colour)).onChanged(const Color(0xFF000000));
       await h.settle(tester);
       tester.widget<QuickSliderRow>(find.byKey(BorderFrameKeys.corners)).onChanged!(15);
       await h.settle(tester);

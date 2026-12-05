@@ -304,14 +304,14 @@ class _PdfMergePickerBodyState extends State<PdfMergePickerBody> {
       top: top,
       actions: actions,
       // A single pick has no button: the indicator's space goes under the card.
-      list: Padding(
+      builder: (context, shrinkWrap) => Padding(
         padding: EdgeInsets.only(bottom: actions.isEmpty ? dovoSheetBottomInset(context) : 0),
         child: DovoSurface(
           color: DovoColors.surface,
           borderRadius: DovoRadius.controlAll,
           child: ListView.separated(
             key: const ValueKey('pdf-merge-picker-list'),
-            shrinkWrap: true,
+            shrinkWrap: shrinkWrap,
             padding: EdgeInsets.zero,
             itemCount: shown.length,
             separatorBuilder: (context, i) => const Padding(

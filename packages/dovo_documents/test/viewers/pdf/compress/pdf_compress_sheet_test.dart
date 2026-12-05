@@ -263,7 +263,8 @@ void main() {
           final surface = DocSurface(size, scale);
           applyDocSurface(tester, surface);
           final h = _Harness(engine(), docTempDir());
-          await tester.pumpWidget(docApp(SingleChildScrollView(child: h.panel()), textScale: scale));
+          // The panel scrolls its options itself, under the pinned Compress button.
+          await tester.pumpWidget(docApp(h.panel(), textScale: scale));
           await tester.pump();
           await drive(h);
           expectNoLayoutErrors(tester, '$state $surface');
