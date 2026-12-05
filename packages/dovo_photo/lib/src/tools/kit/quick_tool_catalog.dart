@@ -12,6 +12,7 @@ import '../../photo_flags.dart';
 import '../convert/convert_photo.dart';
 import '../gif_to_photos/gif_to_photos.dart';
 import '../make_gif/make_gif.dart';
+import '../pdf_to_photos/pdf_to_photos.dart';
 import '../remove_background/remove_background.dart';
 import '../wallpaper/wallpaper.dart';
 import 'quick_tool.dart';
@@ -53,7 +54,7 @@ QuickToolDefinition? quickToolOf(QuickToolId id) => switch (id) {
 
       QuickToolId.gifToPhotos => gifToPhotosTool,
 
-      QuickToolId.pdfToPhotos => null,
+      QuickToolId.pdfToPhotos => pdfToPhotosTool,
     };
 
 /// The photo editor (S8): the app shell opens it, behind its own flag.
