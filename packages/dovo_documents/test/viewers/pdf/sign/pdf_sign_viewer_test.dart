@@ -6,9 +6,12 @@
 // page), a tap on one selects it, the viewer's drag / resize replaces it, Delete removes it, undo /
 // redo; Save burns the stamps in ("<name> (signed).pdf" as a new file with the password; Replace only
 // for Dovo folder files, which reopens the file); Cancel and errors keep the session; leaving
-// with placed signatures asks first (the bar, the viewer back, the system back); a scope opening the
-// viewer in sign mode (the file menu's "Sign…") starts it at once; and the mode fits 280 / 375 /
+// with placed signatures asks first (the bar, the viewer back, the system back) and returns to the
+// pages; a scope opening the viewer in sign mode (the file menu's "Sign…") starts it at once and
+// leaving the mode then closes the viewer; and the mode fits 280 / 375 /
 // 1280 px at text scale 0.85 and 1.35 with 44 px labelled targets.
+
+import 'dart:async';
 
 import 'package:dovo_documents/viewers.dart';
 import 'package:dovo_library/core.dart';
@@ -73,6 +76,7 @@ void main() {
     PdfViewerStartTool? startWith,
     Future<PdfSaveMode?> Function(BuildContext, String)? choose,
     PdfPasswordPrompt? prompt,
+    PdfColorMemory? colors,
   }) {
     final env = PdfToolsEnvironment(
       documents: docs,
@@ -80,6 +84,7 @@ void main() {
       sink: sink,
       annotate: withEngine ? engine : null,
       signatures: withStore ? store : null,
+      colors: colors,
     );
     FakePdfViewController? current;
     return PdfToolsScope(
@@ -153,12 +158,17 @@ void main() {
     expect(_enabled(tester, _key('pdf-sign-save')), isFalse);
     expect(_enabled(tester, _key('pdf-sign-undo')), isFalse);
 
-    // Leaving without placing asks nothing, ends the mode and closes the viewer.
+    // Leaving without placing asks nothing and ends the mode; the viewer stays, and the next Back
+    // closes it.
     await tester.tap(find.bySemanticsLabel('Back'));
     await tester.pumpAndSettle();
     expect(find.text('Discard signatures?'), findsNothing);
     expect(_key('pdf-sign-toolbar'), findsNothing);
+    expect(_key('pdf-viewer-sign'), findsOneWidget, reason: 'back on the pages');
     expect(engine.mode, isNull);
+    expect(closed, 0);
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.pumpAndSettle();
     expect(closed, 1);
   });
 
@@ -215,6 +225,32 @@ void main() {
     await tap(tester, 'sign-signature-${list[1].id}');
     await emit(tester, tapAt(0, 300, 400));
     expect(engine.preview.single.stamp!.imagePath, list[1].path);
+  });
+
+  testWidgets('the ink chosen last time is chosen again', (tester) async {
+    final colors = PdfColorMemory();
+    await open(tester, viewer(_linked, colors: colors));
+    await enter(tester);
+    final key = 'pdf-sign-ink-${signatureInkColors[1].toRadixString(16)}';
+    await tap(tester, key);
+    expect(colors.signInk, signatureInkColors[1]);
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.pumpAndSettle();
+
+    await enter(tester);
+    expect(tester.widget<PdfAnnotateSwatch>(_key(key)).selected, isTrue);
+  });
+
+  testWidgets('a signature chosen while the viewer gets ready stays chosen: one tap is enough', (tester) async {
+    await open(tester, viewer(_linked));
+    engine.modeGate = Completer<void>();
+    await enter(tester);
+    final list = await store.list();
+    await tap(tester, 'sign-signature-${list[1].id}');
+    engine.modeGate!.complete();
+    await tester.pumpAndSettle();
+    await emit(tester, tapAt(0, 300, 400));
+    expect(engine.preview.single.stamp!.imagePath, list[1].path, reason: 'not replaced by the newest one');
   });
 
   testWidgets('without a saved signature "New signature" opens; a drawn one is then placed', (tester) async {
@@ -339,11 +375,11 @@ void main() {
     expect(find.text('Discard signatures?'), findsOneWidget);
     await tester.tap(find.text('Discard'));
     await tester.pumpAndSettle();
-    expect(closed, 1, reason: 'the viewer closes after discarding');
+    expect(_key('pdf-sign-toolbar'), findsNothing);
     expect(engine.mode, isNull);
+    expect(closed, 0, reason: 'discarding returns to the pages, not past the viewer');
 
-    // The bar's back with placed signatures, discarded: ends the mode and closes the viewer.
-    await open(tester, KeyedSubtree(key: UniqueKey(), child: viewer(_linked)));
+    // The bar's back with placed signatures, discarded: ends the mode and stays in the viewer.
     await enter(tester);
     await emit(tester, tapAt(0, 300, 400));
     await tester.tap(find.bySemanticsLabel('Back'));
@@ -353,13 +389,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(_key('pdf-sign-toolbar'), findsNothing);
     expect(engine.mode, isNull);
-    expect(closed, 2);
+    expect(closed, 0);
+
+    // A signature placed and deleted again leaves nothing to discard: back still only ends the mode.
+    await enter(tester);
+    await emit(tester, tapAt(0, 300, 400));
+    await tap(tester, 'pdf-sign-delete');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Discard signatures?'), findsNothing);
+    expect(_key('pdf-sign-toolbar'), findsNothing);
+    expect(closed, 0);
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.pumpAndSettle();
+    expect(closed, 1);
   });
 
   testWidgets('the file menu’s "Sign…" opens the viewer in sign mode at once', (tester) async {
     await open(tester, viewer(_linked, startWith: PdfViewerStartTool.sign));
     expect(_key('pdf-sign-toolbar'), findsOneWidget);
     expect(engine.mode?.input, PdfAnnotateInput.place);
+
+    // Opened for signing, leaving the mode closes the viewer too.
+    await tester.tap(find.bySemanticsLabel('Back'));
+    await tester.pumpAndSettle();
+    expect(engine.mode, isNull);
+    expect(closed, 1);
   });
 
   testWidgets('a signature placed on the PDF can’t be deleted from the saved list', (tester) async {

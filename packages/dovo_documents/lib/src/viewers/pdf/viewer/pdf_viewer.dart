@@ -187,6 +187,9 @@ class _PdfViewerState extends State<PdfViewer> {
   PdfSignSession? _signSession;
   bool _signBusy = false;
   bool _startToolDone = false;
+
+  /// The viewer opened in annotate or sign mode (a scope's `startWith`): leaving it closes the viewer.
+  bool _openedInTool = false;
   bool _closing = false;
   bool _menuOpen = false;
 
@@ -493,7 +496,9 @@ class _PdfViewerState extends State<PdfViewer> {
     );
   }
 
-  /// The viewer's back button and the system back: unsaved annotations ask first.
+  /// The viewer's back button and the system back: unsaved annotations or signatures ask first.
+  /// Leaving annotate or sign mode returns to the pages it was opened from; a mode the viewer opened
+  /// in (the file menu's "Sign…", the Edit hub) closes the viewer with it.
   Future<void> _close() async {
     if (_closing) return;
     _closing = true;
@@ -502,11 +507,13 @@ class _PdfViewerState extends State<PdfViewer> {
       if (_annotating) {
         if (_annotateBusy || !await _confirmDiscardAnnotations() || !mounted) return;
         _endAnnotate();
+        if (!_openedInTool) return;
         waitForRebuild = true;
       }
       if (_signing) {
         if (_signBusy || !await _confirmDiscardSignatures() || !mounted) return;
         _endSign();
+        if (!_openedInTool) return;
         waitForRebuild = true;
       }
     } finally {
@@ -649,9 +656,15 @@ class _PdfViewerState extends State<PdfViewer> {
       final tools = PdfToolsScope.maybeOf(context);
       switch (start) {
         case PdfViewerStartTool.annotate:
-          if (tools != null && _canAnnotate(tools)) unawaited(_startAnnotate(tools));
+          if (tools != null && _canAnnotate(tools)) {
+            _openedInTool = true;
+            unawaited(_startAnnotate(tools));
+          }
         case PdfViewerStartTool.sign:
-          if (tools != null && _canSign(tools)) unawaited(_startSign(tools));
+          if (tools != null && _canSign(tools)) {
+            _openedInTool = true;
+            unawaited(_startSign(tools));
+          }
       }
     });
   }
@@ -662,8 +675,12 @@ class _PdfViewerState extends State<PdfViewer> {
     final view = _view;
     final doc = _doc;
     if (engine == null || store == null || view == null || doc == null || doc.locked || _signing || _annotating) return;
+    // The ink chosen last time comes back.
+    final colors = tools.colors;
+    await colors?.load();
+    if (!mounted || _signing || _annotating || _view != view) return;
     if (_panel != _Panel.none) _togglePanel(_panel);
-    final model = PdfSignModel();
+    final model = PdfSignModel()..ink = colors?.signInk;
     final session = PdfSignSession(
       engine: engine,
       viewId: view.viewId,
@@ -684,9 +701,10 @@ class _PdfViewerState extends State<PdfViewer> {
       _toast('Signing isn’t available for this PDF.', error: true);
       return;
     }
-    // The newest saved signature is ready to place; without one, "New signature" opens.
+    // The newest saved signature is ready to place; without one, "New signature" opens. A
+    // signature chosen in the strip while the viewer was getting ready stays chosen.
     final saved = await store.list().catchError((Object _) => <SavedSignature>[]);
-    if (!mounted || _signModel != model) return;
+    if (!mounted || _signModel != model || model.signature != null) return;
     if (saved.isNotEmpty) {
       model.signature = saved.first;
     } else {
@@ -697,7 +715,10 @@ class _PdfViewerState extends State<PdfViewer> {
   void _onSignChanged() {
     if (mounted) setState(() {});
     final model = _signModel;
-    if (model != null) _inkSignatures(model);
+    if (model == null) return;
+    _inkSignatures(model);
+    // The chosen ink is kept for next time.
+    if (mounted) PdfToolsScope.maybeOf(context)?.colors?.signInk = model.ink;
   }
 
   /// Recoloured signature images being made, so each is made once.
@@ -989,7 +1010,9 @@ class _PdfViewerState extends State<PdfViewer> {
       topBar = _viewerTopBar(tools, ready: ready, organise: organise);
     }
     return PopScope(
-      canPop: !(annotate?.isDirty ?? false) && !_annotateBusy && !(sign?.isDirty ?? false) && !_signBusy,
+      // In annotate or sign mode back goes through [_close]: it leaves the mode (asking first when
+      // something is unsaved) before the viewer closes.
+      canPop: annotate == null && sign == null,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) unawaited(_close());
       },

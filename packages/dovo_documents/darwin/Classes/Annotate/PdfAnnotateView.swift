@@ -153,6 +153,10 @@ final class PdfAnnotateSession: NSObject {
       for annotation in item.annotations {
         if let page = annotation.page {
           touchedPages.insert(page)
+          // PDFKit on iOS keeps drawing an image stamp that is only removed (undo left the signature
+          // on the page): hidden and redrawn first, it goes from the screen too.
+          annotation.shouldDisplay = false
+          pdfView.annotationsChanged(on: page)
           page.removeAnnotation(annotation)
         }
       }

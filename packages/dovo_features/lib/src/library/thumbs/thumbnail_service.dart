@@ -239,6 +239,17 @@ final class ThumbnailService {
   /// null. Lets a cell paint in its first frame.
   ThumbBitmap? peek(ThumbRequest request) => memory.get(request.key)?.clone();
 
+  /// The cached thumbnail of [request]'s item at another size class, the largest first (a clone
+  /// the caller disposes), or null: a stand-in while [request] loads.
+  ThumbBitmap? peekOtherSize(ThumbRequest request) {
+    for (final c in ThumbSizeClass.values.reversed) {
+      if (c == request.sizeClass) continue;
+      final hit = memory.get(request.at(c).key);
+      if (hit != null) return hit.clone();
+    }
+    return null;
+  }
+
   /// True when [request] failed earlier in this session and is not due for a retry (show the type
   /// icon).
   bool hasFailed(ThumbRequest request) => _isFailed(request.key);

@@ -440,6 +440,13 @@ class TimelineCanvasPainter {
     );
   }
 
+  /// The share of a video clip's height its waveform band takes (along the bottom edge).
+  static const double videoWaveformShare = 0.4;
+
+  /// Whether video clips with sound on lanes of [height] show their waveform under the
+  /// thumbnails: on Normal (the default) and Large lanes; Compact lanes keep the thumbnails only.
+  static bool showsVideoWaveform(LaneHeightPreset height) => height != LaneHeightPreset.compact;
+
   static double _clampX(double x, double w) => x.clamp(-2 * TimelineMetrics.clipRadius, w + 2 * TimelineMetrics.clipRadius);
 
   TimelineClipPaint _clipPaint(TimelineCanvasGeometry g, LaneModel lane, int li, ItemModel item, Rect body, Rect visible, double dpr,
@@ -497,8 +504,10 @@ class TimelineCanvasPainter {
         placeholder = true;
         _placeholderCells(canvas, body, visible, item.visual?.aspect ?? 16 / 9);
       }
-      if (waveforms != null && item.hasAudio && lane.height == LaneHeightPreset.large) {
-        final area = Rect.fromLTRB(body.left, body.bottom - body.height * 0.4, body.right, body.bottom);
+      if (waveforms != null && item.hasAudio && showsVideoWaveform(lane.height)) {
+        // A band along the bottom of the strip, darkened so the lines read over any frame.
+        final area = Rect.fromLTRB(body.left, body.bottom - body.height * videoWaveformShare, body.right, body.bottom);
+        canvas.drawRect(Rect.fromLTRB(visible.left, area.top, visible.right, area.bottom), Paint()..color = style.laneBackground.withAlpha(0x99));
         if (!waveforms.paintWaveform(canvas, ctx, area, style.audioWave)) {
           waveFallback = true;
           _centreLine(canvas, area, visible);

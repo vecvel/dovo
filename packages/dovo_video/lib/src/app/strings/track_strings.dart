@@ -132,6 +132,9 @@ abstract final class TrackStrings {
   /// Height: large.
   static const String heightLarge = 'Large';
 
+  /// Switch: the waveform band of clips with sound, on every track.
+  static const String showWaveforms = 'Show waveforms';
+
   /// Section: audio role.
   static const String roleSection = 'Audio role';
 

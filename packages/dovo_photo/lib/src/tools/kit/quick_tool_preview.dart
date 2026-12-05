@@ -13,7 +13,10 @@
 // copy exists the photo itself is closed, so only the copies stay in memory.
 //
 // The sources a preview reads stay open between requests and are closed once no request uses them.
-// A request for the same picture as the one last shown gets it again without engine work.
+// A request for the same picture as the one last shown gets it again without engine work. The
+// screen hears of each copy ([QuickPreviewScheduler.onCopy]) to draw the live layer from it while a
+// finger moves something (quick_tool_live.dart), and can ask for a photo's own pixels, upright in
+// sRGB and screen-size, to pick a colour from ([QuickPreviewScheduler.photoPixels]).
 // Pure Dart; nothing is logged.
 
 import 'dart:async';
@@ -118,6 +121,7 @@ final class QuickPreviewScheduler {
     required this.onPreview,
     this.onError,
     this.onBusy,
+    this.onCopy,
     this.debounce = const Duration(milliseconds: 120),
     this.maxPixels = quickPreviewMaxPixels,
   });
@@ -134,6 +138,10 @@ final class QuickPreviewScheduler {
   /// Hears when a preview starts (true) and when the newest ends (false).
   final void Function(bool busy)? onBusy;
 
+  /// Hears of each copy of a photo made for [QuickPreviewRequest.onCopies] (its pixels and what it
+  /// says about itself, as the chain's build gets it) and of each copy closed (nulls).
+  final void Function(QuickToolInput input, ImagePixels? pixels, ImageFileInfo? info)? onCopy;
+
   /// The wait after the last request.
   final Duration debounce;
 
@@ -142,6 +150,7 @@ final class QuickPreviewScheduler {
 
   final Map<QuickToolInput, Future<ImageSource>> _sources = {};
   final Map<QuickToolInput, ({int pixels, Future<ImageSource> source})> _copies = {};
+  final Map<QuickToolInput, Future<ImagePixels>> _pixels = {};
   List<Object?>? _shownSignature;
   QuickPreview? _shown;
   Timer? _timer;
@@ -159,6 +168,24 @@ final class QuickPreviewScheduler {
     final source = await engine.open(input.path);
     engine.close(source);
     return source.info;
+  }
+
+  /// [input]'s own pixels, upright in sRGB and at most the preview's size: its copy's, or made once
+  /// and kept while the photo is open.
+  Future<ImagePixels> photoPixels(QuickToolInput input) {
+    if (_pixels[input] case final known?) return known;
+    final made = _pixels[input] = () async {
+      final source = await _open(input);
+      return engine.preview(
+        ImageChain.input(ops: const [ImageOrient.upright(), ImageConvert(ImageColourSpace.srgb)]),
+        [source],
+        maxPixels: maxPixels,
+      );
+    }();
+    made.then((_) {}, onError: (Object _) {
+      if (identical(_pixels[input], made)) _pixels.remove(input);
+    });
+    return made;
   }
 
   /// Asks for [request]'s preview, replacing any earlier request.
@@ -204,7 +231,8 @@ final class QuickPreviewScheduler {
     final wanted = math.min(maxPixels, math.max(_minCopyPixels, pixels ?? maxPixels));
     final known = _copies[input];
     if (known != null && known.pixels >= wanted) return known.source;
-    final open = () async {
+    late final Future<ImageSource> open;
+    open = () async {
       final source = await _open(input);
       final pixels = await engine.preview(
         ImageChain.input(ops: const [ImageOrient.upright(), ImageConvert(ImageColourSpace.srgb)]),
@@ -212,9 +240,14 @@ final class QuickPreviewScheduler {
         maxPixels: wanted,
       );
       final copy = await engine.openBytes(quickBitmapOf(pixels));
+      final info = _copyInfo(source.info, pixels);
+      if (identical(_copies[input]?.source, open)) {
+        _pixels[input] = Future.value(pixels);
+        onCopy?.call(input, pixels, info);
+      }
       // The copy stands in for the photo from now on.
       if (_sources.remove(input) case final original?) await _closeQuietly(original);
-      return ImageSource(copy.handle, _copyInfo(source.info, pixels));
+      return ImageSource(copy.handle, info);
     }();
     _copies[input] = (pixels: wanted, source: open);
     // A failed copy is forgotten, so a later request tries again; a smaller one it replaced is
@@ -333,7 +366,9 @@ final class QuickPreviewScheduler {
 
   Future<void> _closeAllBut(Iterable<QuickToolInput> keep) async {
     final kept = keep.toSet();
+    _pixels.removeWhere((k, _) => !kept.contains(k));
     for (final input in _copies.keys.where((k) => !kept.contains(k)).toList()) {
+      onCopy?.call(input, null, null);
       await _closeQuietly(_copies.remove(input)!.source);
     }
     for (final input in _sources.keys.where((k) => !kept.contains(k)).toList()) {

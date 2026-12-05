@@ -31,16 +31,15 @@ void main() {
     final newer = DateTime.utc(2026, 10, 28);
     final projects = homeProjectsOf([_summary('a', older), _summary('b', newer, poster: '/p/b.jpg')]);
     expect(projects, [
-      HomeProject(id: 'b', name: 'Project b', updatedAt: newer, thumbnailPath: '/p/b.jpg', details: '0:00 · 16:9', aspectRatio: 16 / 9),
-      HomeProject(id: 'a', name: 'Project a', updatedAt: older, details: '0:00 · 16:9', aspectRatio: 16 / 9),
+      HomeProject(id: 'b', name: 'Project b', updatedAt: newer, thumbnailPath: '/p/b.jpg', details: '0:00 · 16:9'),
+      HomeProject(id: 'a', name: 'Project a', updatedAt: older, details: '0:00 · 16:9'),
     ]);
   });
 
-  test("the length and aspect the Projects screen card shows, and the poster's aspect", () {
+  test('the length and aspect the Projects screen card shows', () {
     final at = DateTime.utc(2026, 10, 28);
     final project = homeProjectOf(_summary('v', at, duration: 84 * 1000000, aspect: plan.AspectRatio.portrait9x16));
     expect(project.details, '1:24 · 9:16');
-    expect(project.aspectRatio, 9 / 16);
   });
 
   test('damaged projects stay on the Projects screen, which explains them', () {

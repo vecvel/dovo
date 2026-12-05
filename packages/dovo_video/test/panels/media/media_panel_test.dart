@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meta/meta.dart' show isTestGroup;
+import 'package:dovo_video/src/app/editor_providers.dart' show editorSessionProvider;
 import 'package:dovo_video/src/app/strings/media_strings.dart';
 import 'package:dovo_video/src/editor/actions/bindings/media_bindings.dart';
 import 'package:dovo_video/src/editor/actions/editor_action_registry.dart';
@@ -194,7 +195,62 @@ void main() {
       );
       final requests = rig.engine.thumbnails.requests;
       expect(requests.map((r) => r.media.uri), unorderedEquals(['file:///fake/vid_a', 'file:///fake/img_a']));
-      expect(requests.every((r) => r.framesPerTile == 1 && r.tileIndex == 0), isTrue);
+      expect(requests.every((r) => r.framesPerTile == 1 && r.intervalMs == MediaBin.posterIntervalMs), isTrue);
+    });
+
+    test('posterTile: a tenth of the way in, at most 30 s, before the end; photos and unknown lengths at 0', () {
+      expect(MediaBin.posterTile(binAsset('v', duration: 32 * s)), 3);
+      expect(MediaBin.posterTile(binAsset('v', duration: 10 * s)), 1);
+      expect(MediaBin.posterTile(binAsset('v', duration: 6 * s)), 0, reason: 'a short clip: its first second');
+      expect(MediaBin.posterTile(binAsset('v', duration: 10 * 60 * s)), 30, reason: 'capped at 30 s');
+      expect(MediaBin.posterTile(binAsset('v', duration: 0)), 0, reason: 'length unknown');
+      expect(MediaBin.posterTile(binAsset('i', kind: MediaKind.image)), 0);
+      for (final d in [1 * s, 9 * s + 999999, 10 * s, 61 * s, 299 * s + 1, 301 * s, 2 * 3600 * s]) {
+        expect(MediaBin.posterTile(binAsset('v', duration: d)) * MediaBin.posterIntervalMs * 1000, lessThan(d), reason: 'a frame the media has ($d)');
+      }
+    });
+
+    _test('REGRESSION: a video card shows a frame a little way in, not the first one', (tester) async {
+      // The card asked for the frame at 0 s, black for films that fade in.
+      final rig = await _pump(
+        tester,
+        project: (repo) => _project(repo, assets: [
+          ..._assets(),
+          binAsset('vid_long', name: 'film.mkv', duration: 10 * 60 * s, addedAt: DateTime.utc(2026, 10, 5)),
+        ]),
+        overrides: [planCompilerPortProvider.overrideWithValue(ResolvingPlanCompilerPort((_, p) => _resolver(p)))],
+      );
+      final at = {for (final r in rig.engine.thumbnails.requests) r.media.uri: r.tileIndex * r.intervalMs};
+      expect(at['file:///fake/vid_a'], 1000, reason: '10 s: 1 s in');
+      expect(at['file:///fake/vid_long'], 30000, reason: '10 min: capped at 30 s');
+      expect(at['file:///fake/img_a'], 0, reason: 'a photo has one frame');
+    });
+  });
+
+  group('thumbnails after resolve', () {
+    _test('REGRESSION: a card whose media did not resolve yet asks again after the next resolve pass', (tester) async {
+      // The compiler's snapshot has a media only after a plan compile that saw it. A card built
+      // before (a just-opened project, a just-imported file) kept its placeholder icon for good.
+      var warm = false;
+      final rig = await _pump(
+        tester,
+        overrides: [
+          planCompilerPortProvider.overrideWithValue(ResolvingPlanCompilerPort((_, p) => warm ? _resolver(p) : MapPlanAssetResolver.empty)),
+        ],
+      );
+      expect(rig.engine.thumbnails.requests, isEmpty, reason: 'nothing resolves yet');
+      final session = rig.container.read(editorSessionProvider(rig.id));
+      session.markMediaResolved(session.compiler!);
+      await tester.pump();
+      expect(rig.engine.thumbnails.requests, isEmpty, reason: 'a pass that still has no media asks nothing');
+      warm = true;
+      session.markMediaResolved(session.compiler!);
+      await tester.pump();
+      expect(rig.engine.thumbnails.requests.map((r) => r.media.uri), unorderedEquals(['file:///fake/vid_a', 'file:///fake/vid_b', 'file:///fake/img_a']));
+      final before = rig.engine.thumbnails.requests.length;
+      session.markMediaResolved(session.compiler!);
+      await tester.pump();
+      expect(rig.engine.thumbnails.requests, hasLength(before), reason: 'resolved cards do not ask again');
     });
   });
 

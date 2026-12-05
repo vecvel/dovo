@@ -3,6 +3,11 @@
 // Add, the output panel (format, quality, details), where to save, and the option rows tools put in
 // their panel (a labelled slider; the kit's choice chips and switch rows otherwise). No outlines but
 // the selection ring, which sits outside its thumbnail so it is never clipped.
+//
+// While a finger moves something the preview shows the tool's live layer over the picture
+// (quick_tool_live.dart); once the engine's picture for the final settings is decoded the layer
+// fades into it, with no spinner in between. Picking a colour covers the band with the kit's
+// eyedropper, its loupe showing the picture the colour is picked from.
 
 import 'dart:async';
 import 'dart:ui' as ui;
@@ -12,6 +17,9 @@ import 'package:dovo_library/core.dart' show SaveOutTarget;
 import 'package:dovo_render/image.dart' show ImageFrame, ImagePixels;
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/widgets.dart';
+
+import 'quick_tool_link.dart';
+import 'quick_tool_live.dart';
 
 import 'quick_tool_input.dart';
 import 'quick_tool_output.dart';
@@ -40,6 +48,10 @@ abstract final class QuickToolKeys {
   static const details = ValueKey('quick-tool-details');
   static const saveTo = ValueKey('quick-tool-save-to');
 
+  /// The live layer over the preview, and the colour pick on it.
+  static const live = ValueKey('quick-tool-live');
+  static const eyedropper = ValueKey('quick-tool-eyedropper');
+
   /// The run button, the progress and Cancel.
   static const run = ValueKey('quick-tool-run');
   static const progress = ValueKey('quick-tool-progress');
@@ -61,12 +73,26 @@ abstract final class QuickToolKeys {
   static ValueKey<String> photo(int index) => ValueKey('quick-tool-photo-$index');
 }
 
+/// What the live layer draws: [scene] over [images], the chain's inputs in order.
+typedef QuickLiveView = ({QuickLiveScene scene, List<ui.Image> images});
+
+/// A colour pick on the preview: the colour comes from [pixels] (the picture shown, or the photo
+/// itself in the picture's place), handed to [onDone] (null: cancelled).
+typedef QuickPickView = ({ImagePixels pixels, ValueChanged<Color?> onDone});
+
 /// The preview: a full-width band under the title bar with [preview]'s picture fitted edge to edge
 /// inside it, a small spinner while a newer one is coming, [error] when the photo can't be shown.
-/// Pinching it looks closer ([QuickZoomView]); a tool's [overlay] zooms with the picture.
+/// Pinching it looks closer ([QuickZoomView]); a tool's [overlay] zooms with the picture. [live]
+/// draws the settings a finger is moving over the picture; [pick] picks a colour on it.
 class QuickPreviewView extends StatefulWidget {
   /// The preview band.
-  const QuickPreviewView({super.key, required this.preview, required this.busy, this.error, this.height = 280, this.overlay});
+  const QuickPreviewView({super.key, required this.preview, required this.busy, this.error, this.height = 280, this.overlay, this.live, this.pick});
+
+  /// The live layer (null: none, or fading into the picture).
+  final QuickLiveView? live;
+
+  /// A colour pick running (null: none).
+  final QuickPickView? pick;
 
   /// The band's fill, no line and no inset; a tool's own preview draws the same.
   static const BoxDecoration decoration = BoxDecoration(color: DovoColors.surface);
@@ -87,16 +113,32 @@ class QuickPreviewView extends StatefulWidget {
   final double height;
 
   /// This band with [overlay] over it (null: none).
-  QuickPreviewView withOverlay(Widget? overlay) => QuickPreviewView(key: key, preview: preview, busy: busy, error: error, height: height, overlay: overlay);
+  QuickPreviewView withOverlay(Widget? overlay) =>
+      QuickPreviewView(key: key, preview: preview, busy: busy, error: error, height: height, overlay: overlay, live: live, pick: pick);
 
   @override
   State<QuickPreviewView> createState() => _QuickPreviewViewState();
 }
 
-class _QuickPreviewViewState extends State<QuickPreviewView> {
+class _QuickPreviewViewState extends State<QuickPreviewView> with SingleTickerProviderStateMixin {
   ui.Image? _image;
   bool _alpha = false;
   int _decoding = 0;
+
+  /// Whether a decode of a newer preview is under way.
+  bool _pending = false;
+
+  /// The live layer shown (kept while it fades), and its fade.
+  QuickLiveView? _live;
+  bool _fadeWhenDecoded = false;
+  late final AnimationController _fade = AnimationController(vsync: this, duration: const Duration(milliseconds: 180), value: 1)
+    ..addStatusListener((status) {
+      if (status == AnimationStatus.dismissed && mounted && widget.live == null) setState(() => _live = null);
+    });
+
+  /// The picture a pick's loupe shows, when it isn't the preview's.
+  ui.Image? _pickImage;
+  ImagePixels? _pickImageOf;
 
   /// An animation's frames once all are decoded, the one showing, and its timer.
   List<(ui.Image, Duration)> _frames = const [];
@@ -107,21 +149,55 @@ class _QuickPreviewViewState extends State<QuickPreviewView> {
   void initState() {
     super.initState();
     _decode();
+    _live = widget.live;
+    _decodePick();
   }
 
   @override
   void didUpdateWidget(QuickPreviewView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.preview, widget.preview)) _decode();
+    if (widget.live case final live?) {
+      _live = live;
+      _fadeWhenDecoded = false;
+      _fade.value = 1;
+    } else if (oldWidget.live != null && _live != null) {
+      // The engine's picture is on its way: fade once it is drawn.
+      if (_pending) {
+        _fadeWhenDecoded = true;
+      } else {
+        _fade.reverse();
+      }
+    }
+    if (!identical(oldWidget.pick?.pixels, widget.pick?.pixels)) _decodePick();
   }
 
   @override
   void dispose() {
     _decoding++;
     _timer?.cancel();
+    _fade.dispose();
     _image?.dispose();
+    _pickImage?.dispose();
     _disposeFrames();
     super.dispose();
+  }
+
+  /// The loupe's picture for a pick from pixels other than the preview's.
+  void _decodePick() {
+    final pixels = widget.pick?.pixels;
+    if (pixels == null || identical(pixels, widget.preview?.pixels) || identical(pixels, _pickImageOf)) return;
+    _pickImageOf = pixels;
+    decodeQuickPixels(pixels).then((image) {
+      if (!mounted || !identical(_pickImageOf, pixels)) {
+        image.dispose();
+        return;
+      }
+      setState(() {
+        _pickImage?.dispose();
+        _pickImage = image;
+      });
+    });
   }
 
   void _disposeFrames() {
@@ -135,12 +211,21 @@ class _QuickPreviewViewState extends State<QuickPreviewView> {
     final preview = widget.preview;
     final pixels = preview?.pixels;
     final ticket = ++_decoding;
-    if (pixels == null || pixels.width <= 0 || pixels.height <= 0) return;
+    if (pixels == null || pixels.width <= 0 || pixels.height <= 0) {
+      _pending = false;
+      return;
+    }
+    _pending = true;
     final alpha = quickPixelsHaveAlpha(pixels);
     decodeQuickPixels(pixels).then((image) {
       if (!mounted || ticket != _decoding) {
         image.dispose();
         return;
+      }
+      _pending = false;
+      if (_fadeWhenDecoded) {
+        _fadeWhenDecoded = false;
+        _fade.reverse();
       }
       _timer?.cancel();
       setState(() {
@@ -187,10 +272,40 @@ class _QuickPreviewViewState extends State<QuickPreviewView> {
     });
   }
 
+  /// The pick layer over the band: the pixel under the finger of [pick]'s pixels, mapped through
+  /// the picture as the band fits it.
+  Widget _pickLayer(QuickPickView pick, ui.Image? shown) {
+    final pixels = pick.pixels;
+    final loupe = identical(pixels, widget.preview?.pixels) ? shown : _pickImage;
+    final aspect = shown == null ? pixels.width / pixels.height : shown.width / shown.height;
+    return LayoutBuilder(builder: (context, box) {
+      final picture = quickPictureRect(box.biggest, aspect);
+      ({int x, int y})? at(Offset p) => quickPixelAt(p, picture, pixels.width, pixels.height);
+      return DovoEyedropperLayer(
+        key: QuickToolKeys.eyedropper,
+        interval: Duration.zero,
+        sample: (p) async => switch (at(p)) {
+          final px? => quickColourAt(pixels, px.x, px.y),
+          null => null,
+        },
+        loupe: loupe == null
+            ? null
+            : (p) => switch (at(p)) {
+                  final px? => DovoLoupe(loupe, Offset(px.x * loupe.width / pixels.width, px.y * loupe.height / pixels.height)),
+                  null => null,
+                },
+        centre: (_) => picture.center,
+        onDone: pick.onDone,
+      );
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final image = _frames.isEmpty ? _image : _frames[_frame].$1;
     final error = widget.error;
+    final live = _live;
+    final pick = widget.pick;
     return Semantics(
       label: error ?? 'Preview',
       image: true,
@@ -203,9 +318,10 @@ class _QuickPreviewViewState extends State<QuickPreviewView> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (error == null && (image != null || widget.overlay != null))
+            if (error == null && (image != null || widget.overlay != null || live != null))
               QuickZoomView(
-                resetKey: image == null ? null : (image.width / image.height * 1000).round(),
+                // A pick looks at the picture fitted, so the loupe's point is where the finger is.
+                resetKey: (image == null ? null : (image.width / image.height * 1000).round(), pick != null),
                 maxScale: image == null ? 1 : quickZoomLimit(Size(image.width.toDouble(), image.height.toDouble()), widget.height),
                 builder: (context, scale) => Stack(fit: StackFit.expand, children: [
                   if (image != null)
@@ -218,6 +334,27 @@ class _QuickPreviewViewState extends State<QuickPreviewView> {
                             image: image,
                             fit: BoxFit.contain,
                             filterQuality: quickZoomFilter(context, image.width, widget.height * image.width / image.height, scale),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (live != null)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: FadeTransition(
+                          opacity: _fade,
+                          child: ColoredBox(
+                            color: DovoColors.surface,
+                            child: Center(
+                              child: AspectRatio(
+                                aspectRatio: live.scene.aspect,
+                                child: CustomPaint(
+                                  key: QuickToolKeys.live,
+                                  painter: live.scene.background.a < 1 ? const QuickCheckerPainter() : null,
+                                  foregroundPainter: QuickLivePainter(live.scene, live.images),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -239,11 +376,13 @@ class _QuickPreviewViewState extends State<QuickPreviewView> {
                   ),
                 ),
               )
-            else if (image == null)
+            else if (image == null && live == null)
               // Under a tool's layer, which works before the picture shows.
               const IgnorePointer(child: Center(child: DovoSpinner(size: 24, semanticLabel: 'Making the preview'))),
-            if (widget.busy && image != null)
+            // The live layer stands in for the picture coming: no spinner over it.
+            if (widget.busy && image != null && live == null && pick == null)
               const Positioned(right: DovoSpacing.md, top: DovoSpacing.md, child: DovoSpinner(size: 16, semanticLabel: 'Updating the preview')),
+            if (pick != null && error == null) Positioned.fill(child: _pickLayer(pick, image)),
           ],
         ),
       ),
@@ -468,6 +607,7 @@ class QuickSliderRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = valueText ?? value.round().toString();
+    final link = QuickToolScope.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: DovoSpacing.md),
       child: Column(
@@ -486,6 +626,9 @@ class QuickSliderRow extends StatelessWidget {
             max: max,
             divisions: divisions,
             onChanged: onChanged,
+            // A drag is drawn live and rendered once, when it ends.
+            onChangeStart: link == null ? null : (_) => link.beginLive(),
+            onChangeEnd: link == null ? null : (_) => link.endLive(),
             semanticLabel: label,
             semanticFormatter: (_) => text,
           ),
@@ -513,8 +656,10 @@ class QuickSettingsGroup extends StatelessWidget {
       );
 }
 
-/// A colour setting as a grouped row: [label], the colour's value and its swatch, which opens the
-/// picker. For a [QuickSettingsGroup].
+/// A colour setting as a grouped row: [label], the colour's value and its swatch; a tap on the row
+/// opens the kit's picker with, inside a tool's screen, an eyedropper on the preview, the photo's
+/// main colours and the colours picked last in any tool; dragging in the picker is drawn live. For
+/// a [QuickSettingsGroup].
 class QuickColorTile extends StatelessWidget {
   /// The row.
   const QuickColorTile({super.key, required this.label, required this.color, required this.onChanged});
@@ -529,11 +674,23 @@ class QuickColorTile extends StatelessWidget {
   final ValueChanged<Color> onChanged;
 
   @override
-  Widget build(BuildContext context) => DovoListTile(
-        title: label,
-        value: DovoColorFieldStrings.value(color),
-        trailing: DovoColorField(color: color, label: label, size: 28, onChanged: onChanged),
-      );
+  Widget build(BuildContext context) {
+    final link = QuickToolScope.of(context);
+    final field = DovoColorField(
+      color: color,
+      label: label,
+      size: 28,
+      onChanged: onChanged,
+      onChangeStart: link == null ? null : (_) => link.beginLive(),
+      onChangeEnd: link == null ? null : (_) => link.endLive(),
+      onEyedropper: link?.pickColour,
+      eyedropperHidesSheet: true,
+      swatchGroups: link?.photoColours,
+      recentColors: DovoRecentColors.shared,
+    );
+    // The whole row opens the picker, as its swatch does.
+    return DovoListTile(title: label, value: DovoColorFieldStrings.value(color), trailing: field, onTap: () => field.open(context));
+  }
 }
 
 /// The shared output panel: format, quality (JPEG, HEIC) and details.

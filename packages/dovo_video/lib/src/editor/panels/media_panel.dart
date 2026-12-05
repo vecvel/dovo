@@ -5,10 +5,10 @@
 //   through UX-06's ImportMediaSheet (free-space preflight, progress, cancel). With "Add to
 //   timeline" on (the default while the timeline is empty) the new media is also placed at the
 //   playhead, like the card's "+".
-// * Bin: a grid of cards (thumbnail, type, duration, "Used ×N", badges Missing / Processing /
-//   Optimizing / Proxy ready). Filters All, Video, Photos, Audio (and LUT when the project has
-//   one); search shows when the bin has more than 12 items. Reversed renditions are made by the
-//   engine for a clip and are not listed.
+// * Bin: a grid of cards (a poster a tenth of the way in, as in the Library; type, duration,
+//   "Used ×N", badges Missing / Processing / Optimizing / Proxy ready). Filters All, Video,
+//   Photos, Audio (and LUT when the project has one); search shows when the bin has more than 12
+//   items. Reversed renditions are made by the engine for a clip and are not listed.
 // * Card: tap previews it in place (a strip with a large poster, its facts and every action; no
 //   timeline change); "+" adds at the playhead (a ripple insert on the main lane while ripple is
 //   on, else a new lane); the menu has Add as overlay, Replace selected clip, Relink…, Info and
@@ -18,8 +18,10 @@
 //   decides what to offer and why something is unavailable.
 
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart' show Theme;
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/services.dart' show HapticFeedback;
@@ -122,6 +124,19 @@ abstract final class MediaBin {
         for (final f in MediaBinFilter.values)
           if (f != MediaBinFilter.lut || bin.any((a) => a.kind == MediaKind.lut)) f,
       ];
+
+  /// The card's poster frame interval: one frame every second, so [posterTile] is the second.
+  static const int posterIntervalMs = 1000;
+
+  /// The second of [asset] its card shows: a tenth of the way in, at most 30 s (the Library's
+  /// video poster), so a film that fades in from black shows a picture. Always a whole second
+  /// before the end (the engine has no frame at or past it); 0 for photos and unknown lengths.
+  static int posterTile(MediaAsset asset) {
+    final duration = asset.kind == MediaKind.video ? asset.probe.duration : 0;
+    if (duration <= 0) return 0;
+    final at = math.min(duration ~/ 10, 30 * 1000 * 1000);
+    return at ~/ (posterIntervalMs * 1000);
+  }
 
   /// "0:12" for media with a length, else null (photos, LUTs).
   static String? durationLabel(MediaAsset asset) =>
@@ -653,7 +668,9 @@ final class _ThumbStore {
 }
 
 /// A poster of [asset] from the engine's thumbnail source, or [fallback] while it loads, when it
-/// can't be made (offline, audio, a LUT) or when the engine returns nothing.
+/// can't be made (offline, audio, a LUT) or when the engine returns nothing. A card whose media
+/// doesn't resolve yet (built before the plan compile that sees it) asks again after the session's
+/// next media-resolve pass.
 class _MediaThumb extends ConsumerStatefulWidget {
   const _MediaThumb({required this.projectId, required this.asset, required this.heightPx, required this.store, required this.fallback});
 
@@ -670,6 +687,9 @@ class _MediaThumb extends ConsumerStatefulWidget {
 class _MediaThumbState extends ConsumerState<_MediaThumb> {
   Uint8List? _bytes;
   ThumbnailHandle? _handle;
+
+  /// The session's resolve passes, listened to while the media didn't resolve.
+  ValueListenable<int>? _resolves;
 
   @override
   void initState() {
@@ -698,6 +718,14 @@ class _MediaThumbState extends ConsumerState<_MediaThumb> {
   void _cancel() {
     _handle?.cancel();
     _handle = null;
+    _resolves?.removeListener(_onResolved);
+    _resolves = null;
+  }
+
+  void _onResolved() {
+    _resolves?.removeListener(_onResolved);
+    _resolves = null;
+    if (mounted && _bytes == null && _handle == null) _load();
   }
 
   void _load() {
@@ -713,9 +741,21 @@ class _MediaThumbState extends ConsumerState<_MediaThumb> {
       final session = ref.read(editorSessionProvider(widget.projectId));
       final project = session.committedProject;
       final media = project == null ? null : session.compiler?.resolve(project, asset.id);
-      if (media == null) return;
+      if (media == null) {
+        // The compiler's snapshot has the media only after a plan compile that saw it (none yet
+        // when the project just opened, or the media was just imported): ask again after the next
+        // one. That is a map lookup, so media that stays offline costs nothing.
+        _resolves = session.mediaResolves..addListener(_onResolved);
+        return;
+      }
       final handle = ref.read(renderEngineProvider).thumbnails.request(
-            ThumbnailRequest(media: media, intervalMs: 1000, tileIndex: 0, heightPx: widget.heightPx, framesPerTile: 1),
+            ThumbnailRequest(
+              media: media,
+              intervalMs: MediaBin.posterIntervalMs,
+              tileIndex: MediaBin.posterTile(asset),
+              heightPx: widget.heightPx,
+              framesPerTile: 1,
+            ),
             priority: ThumbPriority.visible,
           );
       _handle = handle;

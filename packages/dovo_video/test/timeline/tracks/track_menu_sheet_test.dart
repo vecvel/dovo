@@ -156,6 +156,20 @@ void main() {
       expect(rig.state.history.position, before);
     });
 
+    testWidgets('REGRESSION: the Show waveforms switch turns the waveforms of every lane off and on (default on)', (tester) async {
+      // The timeline could hide waveforms but nothing set it: the option did nothing.
+      final rig = await openMenu(tester, 'tr_main');
+      final before = rig.state.history.position;
+      expect(rig.state.modes.showWaveforms, isTrue, reason: 'on by default');
+      expect(tester.widget<DovoSwitchRow>(row('track-waveforms')).value, isTrue);
+      await tapRow(tester, 'track-waveforms');
+      expect(rig.state.modes.showWaveforms, isFalse);
+      expect(tester.widget<DovoSwitchRow>(row('track-waveforms')).value, isFalse);
+      await tapRow(tester, 'track-waveforms');
+      expect(rig.state.modes.showWaveforms, isTrue);
+      expect(rig.state.history.position, before, reason: 'a view mode, not an edit');
+    });
+
     testWidgets('Move up and Move down reorder inside the kind group', (tester) async {
       final rig = await openMenu(tester, 'tr_voice');
       expect(rig.order, ['tr_main', 'tr_video2', 'tr_overlay', 'tr_text', 'tr_subs', 'tr_music', 'tr_voice']);

@@ -108,9 +108,22 @@ class ContinueWatchingCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final media = item.media;
+    // A Dovo library file shows its library thumbnail (the Videos tab's and Recents' one, already
+    // cached), not a second one made from the file for this card.
+    final store = ref.watch(libraryStoreProvider);
+    if (store != null) ref.watch(libraryRevisionProvider);
+    final entry = resolveFileEntryForMedia(store, ref.watch(libraryRepositoryProvider), media);
+    final liveEntry = entry != null && !entry.isTrashed && store != null ? entry : null;
     final thumbnail = homeRecentPicture(
       frame: frames?.lookup(media.pathOrUri),
-      library: homeLocalMediaThumbnail(media, idPrefix: 'recent'),
+      library: liveEntry == null
+          ? homeLocalMediaThumbnail(media, idPrefix: 'recent')
+          : homeLocalMediaThumbnail(
+              LibraryRepository.mediaRefForFile(store!.paths.entryFile(liveEntry.id, liveEntry.displayName)),
+              idPrefix: 'recent',
+              entryId: liveEntry.id.value,
+              modifiedAt: liveEntry.modifiedAt,
+            ),
       icon: mediaIcon(media),
     );
     final resume = watchMediaResume(ref, media, stored: item.resume);

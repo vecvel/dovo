@@ -8,8 +8,8 @@
 // v2 (AIS-25, U16), shown when fonts v2 is on (`DOVO_AUTO_CAPTIONS`, slice S5) and the picker
 // sits under the editor's ProviderScope; otherwise the v1 picker above is unchanged:
 //
-// * Search; tabs All / Favourites / Recent / Imported (a segmented control that turns into chips
-//   when narrow); script chips (Latin, Arabic, Hebrew, Devanagari, …, CJK (system)) in one row
+// * Search; tabs All / Favourites / Recent / Imported (a segmented control: a row of pills that
+//   scrolls sideways when narrow); script chips (Latin, Arabic, Hebrew, Devanagari, …, CJK (system)) in one row
 //   that scrolls sideways, clipped to the picker. Search, tab and script combine.
 // * Rows draw a live preview of [FontPicker.previewText] (the selection's text, or the cue text)
 //   in their font, with the catalog's fallback chain like the engine, or the family name when the
@@ -417,13 +417,16 @@ class _FontPickerState extends State<FontPicker> {
             ],
           ],
           const SizedBox(height: DovoSpacing.sm),
-          DovoTabs<FontPickerTab>(
-            key: FontPicker.tabsKey,
-            semanticLabel: FontsStrings.tabs,
-            value: _tab,
-            enabled: widget.enabled,
-            options: [for (final t in FontPickerTab.values) DovoOption(value: t, label: FontsStrings.tab(t))],
-            onChanged: (t) => setState(() => _tab = t),
+          Semantics(
+            container: true,
+            label: FontsStrings.tabs,
+            child: DovoSegmentedControl<FontPickerTab>(
+              key: FontPicker.tabsKey,
+              value: _tab,
+              enabled: widget.enabled,
+              options: [for (final t in FontPickerTab.values) DovoOption(value: t, label: FontsStrings.tab(t))],
+              onChanged: (t) => setState(() => _tab = t),
+            ),
           ),
           const SizedBox(height: DovoSpacing.xs),
           Semantics(

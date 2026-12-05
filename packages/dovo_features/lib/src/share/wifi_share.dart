@@ -49,6 +49,10 @@ abstract class WifiSharePort {
   /// Stops the share.
   Future<void> stop();
 
+  /// Asks for permission to post the "Sharing paused" note; completes once the person has answered
+  /// (at once when they already have).
+  Future<void> askForNotes();
+
   /// Shows the running share outside the app (the Live Activity, and the note when it pauses):
   /// [viewers] connected; [awake] when something keeps Dovo running after it leaves the screen
   /// (sound playing), so the share doesn't pause.
@@ -410,6 +414,10 @@ class WifiShareController extends Notifier<WifiShareState> {
   }) async {
     final port = _port;
     if (port == null || items.isEmpty) return false;
+    // iOS's notification prompt comes before the share sheet opens, never over it (a tap on Stop
+    // sharing under it was lost). Whatever the answer, the share starts.
+    await port.askForNotes().catchError((Object _) {});
+    if (!ref.mounted) return false;
     if (state.active) await stop();
     state = WifiShareState(
       starting: true,

@@ -5,9 +5,13 @@ import 'package:dovo_data/data.dart';
 import 'package:dovo_data/domain.dart';
 import 'package:dovo_playback/dovo_playback.dart';
 import 'package:dovo_platform/dovo_platform.dart';
+import '../library/file_actions/library_entry_media_item.dart' show resolveFileEntryForMedia;
+import '../library/files/library_store_providers.dart' show libraryStoreProvider;
 import '../library/library_providers.dart' show libraryControllerProvider;
+import '../library/organise/organise_providers.dart' show recordLibraryOpenProvider;
 import '../player/player_system_port.dart' show playerSystemPortProvider;
 import '../player/resume_frames.dart' show resumeFrameStoreProvider;
+import '../player/subtitle_default.dart';
 import 'providers.dart';
 
 class PlayerController extends Notifier<PlayerState> {
@@ -47,6 +51,9 @@ class PlayerController extends Notifier<PlayerState> {
 
   /// Whether position and duration describe [PlayerState.currentMediaRef] yet.
   bool _mediaLoaded = false;
+
+  /// Whether the open video's subtitle was set: restored, defaulted or picked ([_settleSubtitle]).
+  bool _subtitleSettled = false;
 
   /// FIX M-23: the position held across an unexplained reset to 0 while paused.
   ///
@@ -183,12 +190,28 @@ class PlayerController extends Notifier<PlayerState> {
       stats: s.stats,
     );
     _syncHistoryDuration();
+    _settleSubtitle(s.tracks);
 
     // Position updates keep arriving at EOF; record completion and advance the queue once.
     if (s.status == PlaybackStatus.ended && !wasEnded) {
       unawaited(_handlePlaybackEnded());
       ref.read(queueControllerProvider.notifier).onPlaybackEnded();
     }
+  }
+
+  /// Once the open video's tracks are known, shows the subtitle chosen for it last time, else the
+  /// one its flags and the device's language call for ([initialSubtitleTrack]).
+  void _settleSubtitle(TrackSelection tracks) {
+    if (_subtitleSettled || !_mediaLoaded || (tracks.videoTracks.isEmpty && tracks.audioTracks.isEmpty)) return;
+    final media = _storedMedia;
+    if (media == null) return;
+    _subtitleSettled = true;
+    final target = initialSubtitleTrack(
+      tracks,
+      saved: _sessionRepo.getSubtitleChoice(media.id),
+      deviceLanguage: ref.read(deviceLanguageProvider),
+    );
+    if (target != null) unawaited(_engine.setSubtitleTrack(target));
   }
 
   /// FIX M-23: see [_heldPosition].
@@ -335,6 +358,7 @@ class PlayerController extends Notifier<PlayerState> {
     _playedSinceOpen = false;
     _sawLoadSinceOpen = false;
     _mediaLoaded = false;
+    _subtitleSettled = false;
     _awaitingHistoryDuration = false;
     _lastMediaRef = media;
     _lastPosition = Duration.zero;
@@ -378,11 +402,27 @@ class PlayerController extends Notifier<PlayerState> {
 
     // Sidecar subtitles (file.srt, Subs/file.en.srt) are loaded by mpv's sub-auto.
 
+    // Recents lists a library file however it was opened (its row, Continue watching, a video
+    // playlist, the queue).
+    unawaited(_recordRecentOpen(media));
+
     if (stored.recordHistory) {
       await _libraryRepo.recordPlayed(stored);
       if (token != _openToken) return;
       _awaitingHistoryDuration = true;
       _syncHistoryDuration();
+    }
+  }
+
+  /// Marks [media] opened in Recents when it is a Dovo library file; a failed write is ignored.
+  Future<void> _recordRecentOpen(MediaRef media) async {
+    if (!ref.mounted) return;
+    final entry = resolveFileEntryForMedia(ref.read(libraryStoreProvider), _libraryRepo, media);
+    if (entry == null || entry.isTrashed) return;
+    try {
+      await ref.read(recordLibraryOpenProvider)(entry.id);
+    } on Object {
+      // Recents is a convenience: playback goes on without it.
     }
   }
 
@@ -510,7 +550,18 @@ class PlayerController extends Notifier<PlayerState> {
 
   Future<void> setAudioTrack(String? id) => _engine.setAudioTrack(id);
   Future<void> setVideoTrack(String? id) => _engine.setVideoTrack(id);
-  Future<void> setSubtitleTrack(String? id) => _engine.setSubtitleTrack(id);
+  /// Shows subtitle [id] ('no' for Off) and keeps the choice for this video.
+  Future<void> setSubtitleTrack(String? id) async {
+    // A pick made before the tracks settled wins over the restore.
+    _subtitleSettled = true;
+    final media = _storedMedia;
+    if (media != null && id != null && id != 'auto') {
+      final track = state.tracks.subtitleTracks.where((t) => t.id == id).firstOrNull;
+      final choice = id == 'no' ? const SubtitleChoice.off() : SubtitleChoice.track(id, language: track?.validLanguage);
+      unawaited(_sessionRepo.saveSubtitleChoice(media.id, choice));
+    }
+    await _engine.setSubtitleTrack(id);
+  }
   Future<void> setSecondarySubtitleTrack(String? id) =>
       _engine.setSecondarySubtitleTrack(id);
 

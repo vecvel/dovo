@@ -6,9 +6,11 @@
 // All of it fits 280 / 375 / 1280 px at text scale 0.85 and 1.35 with 44 px labelled targets.
 
 import 'dart:typed_data';
+import 'dart:ui' show Tristate;
 
 import 'package:dovo_documents/viewers.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:flutter/semantics.dart' show SemanticsAction;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -104,6 +106,31 @@ void main() {
     final saved = done.single!;
     expect(saved.kind, SignatureKind.drawn);
     expect((await store.list()).single, saved);
+  });
+
+  testWidgets('Draw, Type and Import are the app\'s pills, each read out with its name and state', (tester) async {
+    final handle = tester.ensureSemantics();
+    await tester.pumpWidget(panel());
+    await tester.pumpAndSettle();
+    final mode = _key('signature-create-mode');
+    expect(tester.widget(mode), isA<DovoSegmentedControl<SignatureCreateMode>>());
+    expect(find.byType(DovoTabs<SignatureCreateMode>), findsNothing);
+    expect(find.descendant(of: mode, matching: find.byType(DovoChoiceChip)), findsNWidgets(3));
+    // Each pill reads its name once, with whether it is chosen, and can be tapped.
+    void expectChosen(String chosen) {
+      for (final label in ['Draw', 'Type', 'Import']) {
+        final data = find.semantics.byLabel(label).evaluate().single.getSemanticsData();
+        expect(data.label, label);
+        expect(data.hasAction(SemanticsAction.tap), isTrue, reason: label);
+        expect(data.flagsCollection.isSelected == Tristate.isTrue, label == chosen, reason: label);
+      }
+    }
+
+    expectChosen('Draw');
+    await tester.tap(find.text('Type'));
+    await tester.pumpAndSettle();
+    expectChosen('Type');
+    handle.dispose();
   });
 
   testWidgets('Type: the name in each script font, the chosen one and ink are used', (tester) async {
@@ -292,6 +319,9 @@ void main() {
           await tester.pumpAndSettle();
           expectNoLayoutErrors(tester, '$surface type');
           await expectTargetsAndLabels(tester);
+          // At 280 px the pill row scrolls sideways to reach Import.
+          await tester.ensureVisible(find.text('Import'));
+          await tester.pumpAndSettle();
           await tester.tap(find.text('Import'));
           await tester.pumpAndSettle();
           await tester.tap(_key('signature-import-pick'));

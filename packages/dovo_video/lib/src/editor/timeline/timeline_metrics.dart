@@ -22,7 +22,7 @@ enum LaneHeightPreset {
   /// Normal lanes (the default).
   normal,
 
-  /// Large lanes (waveforms on video lanes, bigger thumbnails).
+  /// Large lanes (bigger thumbnails and waveforms).
   large,
 }
 

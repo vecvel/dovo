@@ -450,7 +450,7 @@ MediaRef _fileRef(String path) => LibraryRepository.mediaRefForFile(path);
 
 /// Opens a Dovo library [entry]: a photo in the photo viewer among the library's photos, a
 /// video or audio file in the player, anything else through the viewer router (HOM-23, S3: PDF,
-/// Quick Look, text and CSV, or the file card). Records the open in Recents.
+/// Quick Look, text and CSV, or the file card). Each viewer records the open in Recents.
 Future<void> openLibraryEntry(BuildContext context, WidgetRef ref, FileEntry entry, {required VoidCallback onOpenPlayer}) =>
     openLibraryEntryWith(context, ref.read, entry, onOpenPlayer: onOpenPlayer);
 
@@ -467,7 +467,7 @@ Future<void> openLibraryEntryWith(BuildContext context, ProviderRead read, FileE
       if (index < 0) return;
       await openPhotoViewer(context, photos, index);
     case FileKind.video || FileKind.audio:
-      unawaited(read(recordLibraryOpenProvider)(entry.id).catchError((Object _) {}));
+      // The player records the open (Recents), wherever a video is played from.
       await read(queueControllerProvider.notifier).playFrom([_fileRef(path)]);
       onOpenPlayer();
     case FileKind.document || FileKind.other:

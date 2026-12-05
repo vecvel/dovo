@@ -2,11 +2,17 @@
 // wallpaper's screen): drag it in the preview to choose what shows, pinch to zoom, double tap to
 // centre. [QuickFraming] says which part of the photo fills the slot, in numbers that hold at any
 // size, so the preview (drawn from a small copy) and the saved file cut the same part.
+//
+// A drag or pinch is one live gesture (quick_tool_link.dart): while the finger is down each step
+// changes the settings shown and the preview draws them itself, at the screen's rate, with no
+// engine call; the engine renders once when the finger lifts, if the photo moved. A double tap
+// glides the photo back to the middle the same way.
 
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import 'quick_tool_link.dart';
 import 'quick_tool_zoom.dart';
 
 /// A rectangle of a photo in its pixels.
@@ -58,6 +64,10 @@ final class QuickFraming {
     return QuickFraming(zoom: z, x: along(left, width - w), y: along(top, height - h));
   }
 
+  /// The framing [t] of the way from [a] to [b] (a double tap's glide).
+  static QuickFraming lerp(QuickFraming a, QuickFraming b, double t) =>
+      QuickFraming(zoom: a.zoom + (b.zoom - a.zoom) * t, x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t);
+
   @override
   bool operator ==(Object other) => other is QuickFraming && other.zoom == zoom && other.x == x && other.y == y;
 
@@ -71,12 +81,15 @@ typedef QuickSlotGesture = ({double dx, double dy, double zoomBy, Offset focal})
 
 /// A slot of the preview's picture whose photo is moved: where it is ([rect], fractions of the
 /// picture), the [value] that places its photo, how a step of a gesture changes it ([move]) and
-/// what a double tap sets ([centred]). Steps build on each other within a gesture, even when they
-/// come faster than the screen rebuilds.
+/// what a double tap sets ([centred]), gliding there through [lerp] when given. Steps build on each
+/// other within a gesture, even when they come faster than the screen rebuilds.
 @immutable
 final class QuickFrameSlot<T> {
   /// The slot at [rect].
-  const QuickFrameSlot({required this.rect, required this.value, required this.move, required this.centred, required this.onChanged, this.key});
+  const QuickFrameSlot({required this.rect, required this.value, required this.move, required this.centred, required this.onChanged, this.lerp, this.key});
+
+  /// The value [t] of the way between two (null: a double tap jumps).
+  final T Function(T a, T b, double t)? lerp;
 
   /// Where it is in the picture: 0 to 1 across and down.
   final Rect rect;
@@ -120,9 +133,7 @@ class QuickFramingStage extends StatelessWidget {
   Widget build(BuildContext context) {
     final zoomed = QuickZoomScope.of(context) > 1.001;
     return LayoutBuilder(builder: (context, box) {
-      final room = Size(math.max(1, box.maxWidth), math.max(1, box.maxHeight));
-      final w = math.min(room.width, room.height * aspect);
-      final picture = Rect.fromCenter(center: room.center(Offset.zero), width: w, height: w / aspect);
+      final picture = quickPictureRect(Size(math.max(1, box.maxWidth), math.max(1, box.maxHeight)), aspect);
       return Semantics(
         label: label,
         child: Stack(children: [
@@ -152,11 +163,70 @@ class _SlotArea<T> extends StatefulWidget {
   State<_SlotArea<T>> createState() => _SlotAreaState<T>();
 }
 
-class _SlotAreaState<T> extends State<_SlotArea<T>> {
+class _SlotAreaState<T> extends State<_SlotArea<T>> with SingleTickerProviderStateMixin {
   double _lastScale = 1;
 
   /// The value while a gesture goes on.
   T? _live;
+
+  /// The screen whose live layer a gesture runs on, while one does.
+  QuickToolLink? _gesture;
+
+  late final AnimationController _glide = AnimationController(vsync: this, duration: const Duration(milliseconds: 220));
+  int _glideRun = 0;
+
+  @override
+  void dispose() {
+    _glide.dispose();
+    _end();
+    super.dispose();
+  }
+
+  void _begin() {
+    if (_gesture != null) return;
+    _gesture = QuickToolScope.of(context);
+    _gesture?.beginLive();
+  }
+
+  void _end() {
+    final link = _gesture;
+    _gesture = null;
+    link?.endLive();
+  }
+
+  /// Glides the photo to the middle, live, then renders once.
+  void _centre() {
+    final slot = widget.slot;
+    final lerp = slot.lerp;
+    if (lerp == null) {
+      slot.onChanged(slot.centred);
+      return;
+    }
+    _abandonGlide();
+    _begin();
+    final run = _glideRun;
+    final from = slot.value, to = slot.centred;
+    void step() {
+      if (run == _glideRun) widget.slot.onChanged(lerp(from, to, Curves.easeOutCubic.transform(_glide.value)));
+    }
+
+    _glide
+      ..value = 0
+      ..addListener(step);
+    _glide.forward().whenCompleteOrCancel(() {
+      _glide.removeListener(step);
+      // A newer glide or a drag took over; it ends the live gesture itself.
+      if (run != _glideRun) return;
+      if (mounted) widget.slot.onChanged(to);
+      _end();
+    });
+  }
+
+  /// Stops a glide where it is; the gesture taking over keeps its live gesture.
+  void _abandonGlide() {
+    _glideRun++;
+    _glide.stop();
+  }
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
@@ -164,12 +234,17 @@ class _SlotAreaState<T> extends State<_SlotArea<T>> {
         final slot = widget.slot;
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onDoubleTap: widget.centres ? () => slot.onChanged(slot.centred) : null,
+          onDoubleTap: widget.centres ? _centre : null,
           onScaleStart: (_) {
+            _abandonGlide();
             _lastScale = 1;
             _live = slot.value;
+            _begin();
           },
-          onScaleEnd: (_) => _live = null,
+          onScaleEnd: (_) {
+            _live = null;
+            _end();
+          },
           onScaleUpdate: (d) {
             final zoomBy = d.scale / _lastScale;
             _lastScale = d.scale;

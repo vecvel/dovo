@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show File;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -30,7 +31,7 @@ import 'wiring/documents_wiring.dart' show contextInsideOverlay, installIncoming
 import 'wiring/files_home_wiring.dart' show filesHomeOverrides, openLibraryEntryWith;
 import 'wiring/link_save_wiring.dart' show linkSaveOverrides;
 import 'wiring/media_rewrap_wiring.dart';
-import 'wiring/photo_wiring.dart' show photoEditorOverrides;
+import 'wiring/photo_wiring.dart' show keepRecentColours, photoEditorOverrides;
 import 'wiring/player_wiring.dart' show createPlaybackEngine, playerOverrides;
 import 'wiring/projects_wiring.dart' show homeProjectsOverrides;
 import 'wiring/share_wiring.dart' show wifiShareOverrides;
@@ -64,6 +65,8 @@ Future<void> main([List<String> args = const []]) async {
   final editorOverrides = await _editorOverrides();
   // Files & Media Home (S2): the library, thumbnails and import.
   final filesHome = await filesHomeOverrides(prefs: prefs);
+  // The colours picked last in the photo tools, kept between runs.
+  unawaited(keepRecentColours(DovoRecentColors.shared, File('${AppStorage.appDataDirectory.path}/recent_colours.json')));
   // Save to Dovo for direct link videos: the background download plugin on iOS.
   final linkSave = await linkSaveOverrides();
   // Open with Dovo (S3): photos and documents are imported and shown in their viewer; videos,

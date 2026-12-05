@@ -39,6 +39,7 @@ final class MediaVisual {
     this.proxyReady = false,
     this.aspect = 16 / 9,
     this.still = false,
+    this.duration = 0,
   });
 
   /// A referenced asset that is not in the pool (drawn as missing).
@@ -60,6 +61,7 @@ final class MediaVisual {
       proxyReady: asset.proxy == ProxyState.ready,
       aspect: aspect,
       still: asset.derived is StillSpec,
+      duration: p.duration,
     );
   }
 
@@ -90,6 +92,9 @@ final class MediaVisual {
   /// Whether the asset is a freeze-frame still.
   final bool still;
 
+  /// Length of the media (0 when unknown): its frames end there.
+  final TimeUs duration;
+
   @override
   bool operator ==(Object other) =>
       other is MediaVisual &&
@@ -101,10 +106,11 @@ final class MediaVisual {
       other.pending == pending &&
       other.proxyReady == proxyReady &&
       other.aspect == aspect &&
-      other.still == still;
+      other.still == still &&
+      other.duration == duration;
 
   @override
-  int get hashCode => Object.hash(kind, displayName, hasVideo, hasAudio, offline, pending, proxyReady, aspect, still);
+  int get hashCode => Object.hash(kind, displayName, hasVideo, hasAudio, offline, pending, proxyReady, aspect, still, duration);
 }
 
 // -------------------------------------------------------------------------------------------------

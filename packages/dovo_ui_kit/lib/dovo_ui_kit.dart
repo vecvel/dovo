@@ -26,6 +26,7 @@ export 'src/components/dovo_keyboard_skirt.dart';
 export 'src/components/dovo_leading_space_trim.dart';
 export 'src/components/dovo_tabs.dart';
 export 'src/components/dovo_color_picker.dart';
+export 'src/components/dovo_eyedropper.dart';
 export 'src/components/dovo_date_picker.dart';
 export 'src/components/dovo_dialog.dart';
 export 'src/components/dovo_docked_panel.dart';

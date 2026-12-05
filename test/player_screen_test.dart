@@ -861,6 +861,69 @@ void main() {
     await engine.dispose();
   });
 
+  testWidgets('the controls stay while the Audio & Subtitles menu is open and fade after it closes', (tester) async {
+    final harness = await _pumpPlayer(tester, _touchSurfaces[4], 1.0);
+    final container = _container(tester);
+    container.read(playerControllerProvider.notifier).toggleFullscreen();
+    harness.engine.open(MediaSource.file('/videos/a.mkv', title: 'a.mkv'));
+    await _settle(tester);
+    harness.engine.emitMockSnapshot(const PlayerSnapshot(
+      status: PlaybackStatus.playing,
+      duration: Duration(minutes: 3),
+      tracks: TrackSelection(
+        subtitleTracks: [MediaTrack(id: '1', type: TrackType.subtitle, title: 'English')],
+        selectedSubtitleTrackId: 'no',
+      ),
+    ));
+    await _settle(tester);
+    await tester.tap(find.tooltip('Audio & Subtitles'));
+    await _settle(tester, frames: 3);
+    expect(find.text('Load subtitle file…'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 4));
+    await _settle(tester);
+    expect(find.text('Load subtitle file…'), findsOneWidget, reason: 'the menu is still open');
+    expect(_effectiveOpacity(tester, find.byType(DovoSeekBar)), 1.0, reason: 'so the bar it hangs from stays');
+
+    await tester.tap(find.text('English'));
+    await _settle(tester);
+    expect(find.text('Load subtitle file…'), findsNothing);
+    await tester.pump(const Duration(seconds: 3));
+    await _settle(tester);
+    expect(_effectiveOpacity(tester, find.byType(DovoSeekBar)), 0.0, reason: 'the usual delay after it closes');
+    await harness.engine.dispose();
+  });
+
+  testWidgets('a tap on the seek bar while the controls fade out still seeks', (tester) async {
+    final harness = await _pumpPlayer(tester, _touchSurfaces[3], 1.0);
+    final engine = harness.engine;
+    engine.open(MediaSource.file('/videos/a.mkv', title: 'a.mkv'));
+    await _settle(tester);
+    engine.emitMockSnapshot(const PlayerSnapshot(status: PlaybackStatus.playing, duration: Duration(minutes: 10)));
+    await _settle(tester);
+    final bar = tester.getRect(find.byType(DovoSeekBar));
+
+    // The hide timer fires; 100 ms into the 250 ms fade the bar is still on screen.
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(_effectiveOpacity(tester, find.byType(DovoSeekBar)), inExclusiveRange(0.0, 1.0));
+    await tester.tapAt(Offset(bar.left + bar.width * 0.75, bar.center.dy));
+    await tester.pump();
+    expect(engine.currentSnapshot.position.inSeconds, closeTo(450, 10), reason: 'the tap seeks');
+    await _settle(tester);
+    expect(_effectiveOpacity(tester, find.byType(DovoSeekBar)), 1.0, reason: 'and brings the controls back');
+
+    // Once they have faded out fully, a tap there only brings them back.
+    await tester.pump(const Duration(seconds: 3));
+    await _settle(tester);
+    expect(_effectiveOpacity(tester, find.byType(DovoSeekBar)), 0.0);
+    await tester.tapAt(Offset(bar.left + bar.width * 0.25, bar.center.dy));
+    await _settle(tester);
+    expect(engine.currentSnapshot.position.inSeconds, closeTo(450, 10));
+    expect(_effectiveOpacity(tester, find.byType(DovoSeekBar)), 1.0);
+    await engine.dispose();
+  });
+
   testWidgets('the double-tap seek step is chosen on the Settings page and remembered', (tester) async {
     final harness = await _pumpPlayer(tester, _touchSurfaces[3], 1.0);
     harness.engine.open(MediaSource.file('/videos/a.mkv', title: 'a.mkv'));

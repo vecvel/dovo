@@ -191,6 +191,10 @@ final class RemoveBackgroundSpec extends QuickToolSpec<RemoveBackgroundSettings>
   @override
   RemoveBackgroundSettings initialSettings(QuickToolContext context) => const RemoveBackgroundSettings();
 
+  /// The background colour is picked from the photo as taken, not from the cut-out.
+  @override
+  bool get picksFromPhoto => true;
+
   @override
   QuickOutputSettings initialOutput(QuickToolContext context) => const QuickOutputSettings(format: QuickOutputFormat.png);
 

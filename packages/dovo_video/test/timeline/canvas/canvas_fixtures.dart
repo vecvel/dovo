@@ -21,6 +21,7 @@ MediaAsset asset(
   DerivedSpec? derived,
   int width = 1920,
   int height = 1080,
+  TimeUs duration = 60 * s,
 }) =>
     MediaAsset(
       id: MediaId(id),
@@ -31,7 +32,7 @@ MediaAsset asset(
       fingerprint: MediaFingerprint(sizeBytes: 1000, quickHash: id.padRight(40, '0')),
       probe: MediaProbe(
         kind: kind,
-        duration: 60 * s,
+        duration: duration,
         hasVideo: kind != MediaKind.audio,
         hasAudio: hasAudio,
         width: kind == MediaKind.audio ? null : width,
