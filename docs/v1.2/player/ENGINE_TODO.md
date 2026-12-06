@@ -422,7 +422,8 @@ packages/dovo_engine/
 │   │                                no kernel because Rust already wins: PNG
 │   │                                filters, resize, warps, colour transforms
 │   ├── draw/                        dovo_simd_compose: source-over (built 2026-12-05,
-│   │                                moved from image/ 2026-12-06)
+│   │                                moved from image/ 2026-12-06); dovo_simd_canvas:
+│   │                                the canvas's solid fills and 8-bit conversion
 │   └── swiftpm/module.modulemap
 │
 ├── core/                            Rust workspace: members base, av, draw, image, ffi
@@ -517,7 +518,7 @@ packages/dovo_engine/
 │   └── fuzz/fuzz_targets/           av_*.rs (today's), image_*.rs (every format, ops,
 │                                    pipeline, icc, animation, recipe), compress_*.rs,
 │                                    draw_path.rs, draw_canvas.rs, kernel_jpeg.rs,
-│                                    kernel_compose.rs
+│                                    kernel_compose.rs, kernel_canvas.rs
 │
 ├── apple/Image/ImagePlatform.swift  the platform table on iOS: HEIC read and write through
 │                                    ImageIO, Vision subject mattes, Core Text outlines,
@@ -967,6 +968,22 @@ Per phase:
       13/255); a busy A4 page at 150 dpi (4 000 fills, 3 000 strokes, 200 clips) 37 ms whole,
       43 ms in 64-row bands (CoreGraphics 23 ms: follow-up); photo-tool fills on a 12 MP photo
       0.5–1.2 ms (were 3.5–12.6 ms).
+      Speed round (2026-12-06, branch `draw-speed`): fills hand rows over as runs of equal
+      coverage (no dense coverage buffer); solid paint goes straight to NEON kernels
+      (`dovo_simd_canvas`, bit-identical to the Rust twins, fuzz target `kernel_canvas`); the
+      band keeps rows in 8-pixel chunks that are pixels or one colour, so clears and covered
+      chunks cost one value; only drawn pixels are cleared and converted; the strip sweep keeps
+      its order between strips (insertion sort) and reuses edge positions; `render_rgba8` draws
+      a page in bands on all cores (same bytes for any band height and thread count). Fixed on
+      the way: a band's coverage could differ from the whole page's in the last bits (spans
+      were worked out relative to the fill's window, which a band's dash culling moves); spans
+      are now in page columns. Same 40/40 oracle results; scene renders unchanged. Busy page
+      (Mac, other sessions loading it; CoreGraphics measured alongside): 34.9 ms whole, 14.0 ms
+      in 64-row bands on 4 threads, CoreGraphics 27.5 ms; iOS simulator 46.6 / 14.8 ms,
+      CoreGraphics 36.1 ms. The 40 small oracle scenes together: 2.5× CoreGraphics (was 4.0×),
+      2 of them faster. Follow-up: the per-row cost of exact area (thin strokes and hairlines
+      4–5×, other strokes ~3× on 100 px scenes) and the f32 band's memory traffic; on the
+      iPhone itself, unmeasured (no installs this round).
 - [x] **Foundations: font** (2026-12-06, branch `font-crate`): `core/font` (`dovo_font`, no FFI
       yet). Reads TrueType and OpenType (glyf, CFF, CFF2, collections), WOFF and WOFF 2.0 (Brotli
       and SHA-256 now in `base`), bare CFF (FontFile3) and Type 1 (PFA, PFB, eexec, seac); every

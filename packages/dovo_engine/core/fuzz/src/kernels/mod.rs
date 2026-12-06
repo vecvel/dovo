@@ -10,6 +10,7 @@
 //! inside those ranges every value, including the extremes, is fair game.
 
 mod audio;
+mod canvas;
 mod compose;
 mod crc;
 mod edge;
@@ -32,6 +33,7 @@ pub const KERNEL_TARGETS: &[(&str, Check)] = &[
     ("kernel_crc32", crc::check),
     ("kernel_jpeg", jpeg::check),
     ("kernel_compose", compose::check),
+    ("kernel_canvas", canvas::check),
 ];
 
 /// Runs one input of kernel target `name`: a series of kernel calls until the input runs out.

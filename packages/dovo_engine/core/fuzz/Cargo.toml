@@ -423,6 +423,14 @@ doc = false
 bench = false
 
 [[bin]]
+name = "kernel_canvas"
+path = "fuzz_targets/kernel_canvas.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "kernel_compose"
 path = "fuzz_targets/kernel_compose.rs"
 required-features = ["libfuzzer-sys"]
