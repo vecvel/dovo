@@ -7,6 +7,8 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 /// A colour, each component 0 to 1, in the picture's own space.
+///
+/// See ARCH §12.8.
 final class ImageColour {
   /// Red, green, blue and alpha (opaque when left out).
   const ImageColour(this.r, this.g, this.b, [this.a = 1]);
@@ -40,6 +42,8 @@ final class ImageColour {
 }
 
 /// Separable blend modes, in the core's order.
+///
+/// See ARCH §12.8.
 enum ImageBlend {
   /// The colour painted.
   normal,
@@ -76,6 +80,8 @@ enum ImageBlend {
 }
 
 /// Compositing operators, in the core's order.
+///
+/// See ARCH §12.8.
 enum ImageOperator {
   /// Nothing left.
   clear,
@@ -106,6 +112,8 @@ enum ImageOperator {
 }
 
 /// How something is painted over the picture.
+///
+/// See ARCH §12.8.
 final class ImagePaint {
   /// Normal colours, source over, opaque by default.
   const ImagePaint({this.blend = ImageBlend.normal, this.operator = ImageOperator.sourceOver, this.opacity = 1});
@@ -121,6 +129,8 @@ final class ImagePaint {
 }
 
 /// Which areas of a path with crossing or nested outlines are inside.
+///
+/// See ARCH §12.8.
 enum ImageFillRule {
   /// Inside where the outlines wind around a point other than zero times.
   nonZero,
@@ -130,6 +140,8 @@ enum ImageFillRule {
 }
 
 /// How pixels between samples are read when a picture is turned or warped.
+///
+/// See ARCH §12.8.
 enum ImageSampling {
   /// The nearest pixel.
   nearest,
@@ -142,6 +154,8 @@ enum ImageSampling {
 }
 
 /// What fills the area a turn or warp brings in from outside the picture.
+///
+/// See ARCH §12.8.
 final class ImageEdge {
   /// The nearest pixel of the picture, repeated.
   const ImageEdge.nearest()
@@ -157,6 +171,8 @@ final class ImageEdge {
 }
 
 /// How a picture is resampled to a new size.
+///
+/// See ARCH §12.8.
 enum ImageResizeFilter {
   /// The nearest pixel: hard edges, pixel art.
   nearest,
@@ -178,6 +194,8 @@ enum ImageResizeFilter {
 }
 
 /// Standard colour spaces a picture converts into.
+///
+/// See ARCH §12.8.
 enum ImageColourSpace {
   /// sRGB: the web's and most screens'.
   srgb,
@@ -199,6 +217,8 @@ enum ImageColourSpace {
 }
 
 /// How colours outside the target space are brought in.
+///
+/// See ARCH §12.8.
 enum ImageIntent {
   /// Everything compressed together: smooth, for photos.
   perceptual,
@@ -214,6 +234,8 @@ enum ImageIntent {
 }
 
 /// An outline: moves, lines, curves, arcs and whole shapes (y down).
+///
+/// See ARCH §12.8.
 final class ImagePath {
   final List<(int, List<double>)> _commands = [];
 
@@ -268,6 +290,8 @@ final class ImagePath {
 }
 
 /// One operation of a chain.
+///
+/// See ARCH §12.8.
 sealed class ImageOp {
   /// An operation.
   const ImageOp();
@@ -276,6 +300,8 @@ sealed class ImageOp {
 }
 
 /// The rectangle at ([x], [y]) of [width] x [height].
+///
+/// See ARCH §12.8.
 final class ImageCrop extends ImageOp {
   /// Crops to the rectangle.
   const ImageCrop(this.x, this.y, this.width, this.height);
@@ -297,6 +323,8 @@ final class ImageCrop extends ImageOp {
 }
 
 /// The picture at [width] x [height].
+///
+/// See ARCH §12.8.
 final class ImageResize extends ImageOp {
   /// Resizes with [filter], in linear light when [linearLight] (truer for bright detail, slower).
   const ImageResize(this.width, this.height, {this.filter = ImageResizeFilter.lanczos3, this.linearLight = false});
@@ -325,6 +353,8 @@ final class ImageResize extends ImageOp {
 
 /// Turns or mirrors as an EXIF orientation (1-8) does; [ImageOrient.upright] applies the input's
 /// own, so the picture is shown as the camera meant.
+///
+/// See ARCH §12.8.
 final class ImageOrient extends ImageOp {
   /// The turn or mirror EXIF [orientation] says.
   const ImageOrient(this.orientation) : assert(orientation >= 1 && orientation <= 8);
@@ -355,6 +385,8 @@ final class ImageOrient extends ImageOp {
 }
 
 /// A turn by any angle (clockwise); [expand] grows the picture to hold the whole turned picture.
+///
+/// See ARCH §12.8.
 final class ImageRotate extends ImageOp {
   /// Turns by [degrees].
   const ImageRotate(this.degrees, {this.expand = true, this.sampling = ImageSampling.bicubic, this.edge = const ImageEdge.colour(ImageColour.transparent)});
@@ -383,6 +415,8 @@ final class ImageRotate extends ImageOp {
 
 /// The quadrilateral [corners] (top left, top right, bottom right, bottom left) made a rectangle
 /// of [width] x [height] (null: from the corners).
+///
+/// See ARCH §12.8.
 final class ImagePerspective extends ImageOp {
   /// Straightens the quadrilateral.
   const ImagePerspective(this.corners, {this.width, this.height, this.sampling = ImageSampling.bicubic});
@@ -411,6 +445,8 @@ final class ImagePerspective extends ImageOp {
 
 /// A [width] x [height] picture whose pixel (x, y) is read from the input at [map] times (x, y, 1)
 /// (a 3x3 homography, row by row).
+///
+/// See ARCH §12.8.
 final class ImageWarp extends ImageOp {
   /// Warps through [map].
   const ImageWarp(this.width, this.height, this.map, {this.sampling = ImageSampling.bicubic, this.edge = const ImageEdge.colour(ImageColour.transparent)});
@@ -443,6 +479,8 @@ final class ImageWarp extends ImageOp {
 }
 
 /// Converts into a standard space (from the picture's profile, or sRGB without one).
+///
+/// See ARCH §12.8.
 final class ImageConvert extends ImageOp {
   /// Converts into [space].
   const ImageConvert(this.space, {this.intent = ImageIntent.perceptual});
@@ -460,6 +498,8 @@ final class ImageConvert extends ImageOp {
 }
 
 /// Converts into the space an ICC profile describes (a printer's, a display's).
+///
+/// See ARCH §12.8.
 final class ImageProfile extends ImageOp {
   /// Converts into the space [icc] describes.
   const ImageProfile(this.icc, {this.intent = ImageIntent.perceptual});
@@ -477,6 +517,8 @@ final class ImageProfile extends ImageOp {
 }
 
 /// A look from a `.cube` file's text.
+///
+/// See ARCH §12.8.
 final class ImageLut extends ImageOp {
   /// Applies the look.
   const ImageLut(this.cube);
@@ -489,6 +531,8 @@ final class ImageLut extends ImageOp {
 }
 
 /// A filled (or, with [strokeWidth] > 0, outlined) shape.
+///
+/// See ARCH §12.8.
 final class ImageShape extends ImageOp {
   /// Paints [path] in [colour].
   const ImageShape(this.path, this.colour, {this.rule = ImageFillRule.nonZero, this.strokeWidth = 0, this.paint = const ImagePaint()});
@@ -520,6 +564,8 @@ final class ImageShape extends ImageOp {
 }
 
 /// The shadow a shape casts, offset and blurred ([sigma] pixels), drawn under what follows.
+///
+/// See ARCH §12.8.
 final class ImageShadow extends ImageOp {
   /// The shadow of [path].
   const ImageShadow(this.path, {this.dx = 0, this.dy = 0, this.sigma = 8, this.colour = const ImageColour(0, 0, 0, 0.5), this.rule = ImageFillRule.nonZero});
@@ -555,6 +601,8 @@ final class ImageShadow extends ImageOp {
 }
 
 /// Another input (its [frame]), worked on by its own [ops], painted at ([x], [y]).
+///
+/// See ARCH §12.8.
 final class ImageLayer extends ImageOp {
   /// Paints input [input] at ([x], [y]).
   const ImageLayer(this.input, {this.frame = 0, this.x = 0, this.y = 0, this.ops = const [], this.paint = const ImagePaint()});
@@ -592,6 +640,8 @@ final class ImageLayer extends ImageOp {
 }
 
 /// What of a matte's picture says where to keep.
+///
+/// See ARCH §12.8.
 enum ImageMatteSource {
   /// Its opacity.
   alpha,
@@ -601,6 +651,8 @@ enum ImageMatteSource {
 }
 
 /// Keeps the picture where another input (stretched to the picture's size) is opaque or light.
+///
+/// See ARCH §12.8.
 final class ImageMatte extends ImageOp {
   /// Keeps what input [input] says.
   const ImageMatte(this.input, {this.source = ImageMatteSource.alpha, this.invert = false});
@@ -623,6 +675,8 @@ final class ImageMatte extends ImageOp {
 
 /// Keeps the picture's subject (people, animals, things in front), or with [invert] the rest
 /// (ImageFeatures.subject). The subject's edge follows the picture's own (hair, fur).
+///
+/// See ARCH §12.8.
 final class ImageSubject extends ImageOp {
   /// Keeps the subject, or the rest.
   const ImageSubject({this.invert = false, this.keepText = false});
@@ -639,6 +693,8 @@ final class ImageSubject extends ImageOp {
 }
 
 /// How a text block's lines line up.
+///
+/// See ARCH §12.8.
 enum ImageTextAlign {
   /// At the start (left in left-to-right scripts).
   start,
@@ -653,6 +709,8 @@ enum ImageTextAlign {
 /// Text set by the platform (ImageFeatures.text): its first line's top left at ([x], [y]), lines
 /// broken at [maxWidth] (0: only at line breaks). [font] is a font file's path or a font's name
 /// (empty: the system font).
+///
+/// See ARCH §12.8.
 final class ImageText extends ImageOp {
   /// Sets [text].
   const ImageText(this.text,
@@ -704,6 +762,8 @@ final class ImageText extends ImageOp {
 }
 
 /// The formats the engine saves.
+///
+/// See ARCH §12.8.
 enum ImageFileFormat {
   /// JPEG (baseline or progressive).
   jpeg,
@@ -728,6 +788,8 @@ enum ImageFileFormat {
 }
 
 /// What a saved file keeps of the input's metadata.
+///
+/// See ARCH §12.8.
 enum ImageMetadataKeep {
   /// Everything the input has.
   all,
@@ -740,6 +802,8 @@ enum ImageMetadataKeep {
 }
 
 /// What of the input is saved: one picture, an animation, or one file per frame.
+///
+/// See ARCH §12.8.
 enum ImageFrames {
   /// One picture (an animation's first frame).
   still,
@@ -752,6 +816,8 @@ enum ImageFrames {
 }
 
 /// How much of a JPEG's colour detail is kept.
+///
+/// See ARCH §12.8.
 enum ImageSubsampling {
   /// A quarter: the smallest files.
   s420,
@@ -764,6 +830,8 @@ enum ImageSubsampling {
 }
 
 /// How hard a PNG is compressed.
+///
+/// See ARCH §12.8.
 enum ImagePngEffort {
   /// Quickly.
   fast,
@@ -776,6 +844,8 @@ enum ImagePngEffort {
 }
 
 /// How a TIFF's samples are compressed.
+///
+/// See ARCH §12.8.
 enum ImageTiffCompression {
   /// Not compressed.
   none,
@@ -788,6 +858,8 @@ enum ImageTiffCompression {
 }
 
 /// A bitmap's bits per pixel.
+///
+/// See ARCH §12.8.
 enum ImageBmpDepth {
   /// The smallest that keeps the picture.
   auto,
@@ -803,6 +875,8 @@ enum ImageBmpDepth {
 }
 
 /// How a palette's missing colours are approximated.
+///
+/// See ARCH §12.8.
 enum ImageDither {
   /// The nearest colour.
   none,
@@ -815,6 +889,8 @@ enum ImageDither {
 }
 
 /// How a chain's result is saved.
+///
+/// See ARCH §12.8.
 final class ImageOutput {
   /// Saved as [format]; the other settings apply where the format has them.
   const ImageOutput(
@@ -877,6 +953,8 @@ final class ImageOutput {
 }
 
 /// A frame of an animation the chain makes: an input's frame shown for [delay].
+///
+/// See ARCH §12.8.
 final class ImageFrameRef {
   /// Input [input]'s frame [frame], for [delay].
   const ImageFrameRef(this.input, this.frame, this.delay);
@@ -892,6 +970,8 @@ final class ImageFrameRef {
 }
 
 /// What a chain starts from, its operations in order and how it is saved.
+///
+/// See ARCH §12.8.
 final class ImageChain {
   /// Starts from input [input]'s frame [frame] (the inputs are handed in with the chain).
   ImageChain.input({int input = 0, int frame = 0, List<ImageOp> ops = const [], this.output, this.frames = const []})
