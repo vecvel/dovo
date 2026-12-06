@@ -348,6 +348,61 @@ fn text_inside_the_subjects_box_but_away_from_it_stays_out() {
     assert!(m[50 * W + 70] < 50);
 }
 
+/// Letters 14 x 20 at x = 20 + 20k, y = 40..60: a dark ring 2 thick (an "o"), and inside the
+/// last one another ring around a hole (its counter).
+fn rings(x: usize, y: usize, letters: usize, solid: bool) -> [u8; 3] {
+    let ring = |x0: usize, y0: usize, ww: usize, hh: usize| {
+        (x0..x0 + ww).contains(&x) && (y0..y0 + hh).contains(&y) && (x < x0 + 2 || x >= x0 + ww - 2 || y < y0 + 2 || y >= y0 + hh - 2)
+    };
+    let dark = [20, 20, 30];
+    for k in 0..letters {
+        let x0 = 20 + 20 * k;
+        if (x0..x0 + 14).contains(&x) && (40..60).contains(&y) {
+            if solid && k > 0 {
+                return dark;
+            }
+            if ring(x0, 40, 14, 20) || (k == letters - 1 && ring(x0 + 4, 46, 6, 8)) {
+                return dark;
+            }
+        }
+    }
+    [245, 243, 240]
+}
+
+#[test]
+fn outlined_letters_keep_their_fill_and_their_holes() {
+    let line = mask(|x, y| if (16..140).contains(&x) && (36..64).contains(&y) { 255 } else { 0 });
+    let platform = Given { subject: vec![0; W * H], things: None, text: Some(line) };
+    // Six outlined letters: the fill inside each outline is kept, the last one's counter isn't.
+    let m = bytes(&matte(&platform, &rings_picture(6, false), true).unwrap());
+    assert!(m[45 * W + 27] > 200, "{}", m[45 * W + 27]);
+    assert!(m[42 * W + 25 + 20 * 5] > 200);
+    assert!(m[50 * W + 27 + 20 * 5] < 50, "{}", m[50 * W + 27 + 20 * 5]);
+    // Plain text with one "o": the "o" keeps its hole.
+    let m = bytes(&matte(&platform, &rings_picture(6, true), true).unwrap());
+    assert!(m[50 * W + 27] < 50);
+    assert!(m[50 * W + 47] > 200);
+}
+
+#[test]
+fn a_small_hole_of_the_subjects_colour_fills_and_a_real_gap_stays() {
+    // A red subject on blue; at (60, 50) a gap showing the blue behind, at (100, 50) red.
+    let gap = |x: usize, y: usize| (58..62).contains(&x) && (48..52).contains(&y);
+    let picture = rgba(|x, y| if (30..150).contains(&x) && (20..80).contains(&y) && !gap(x, y) { [200, 40, 30] } else { [30, 60, 200] });
+    let hole = |x: usize, y: usize| gap(x, y) || ((98..102).contains(&x) && (48..52).contains(&y));
+    let subject = mask(|x, y| if (30..150).contains(&x) && (20..80).contains(&y) && !hole(x, y) { 255 } else { 0 });
+    let platform = Given { subject: subject.clone(), things: Some(vec![subject]), text: None };
+    let m = bytes(&matte(&platform, &picture, false).unwrap());
+    assert_eq!(m[50 * W + 100], 255);
+    assert_eq!(m[50 * W + 60], 0);
+    let t: Vec<Vec<u8>> = things(&platform, &picture, false).unwrap().iter().map(bytes).collect();
+    assert_eq!(t[1][50 * W + 100], 255);
+}
+
+fn rings_picture(letters: usize, solid: bool) -> Picture {
+    rgba(|x, y| rings(x, y, letters, solid))
+}
+
 fn bytes_rgba(p: &Picture) -> Vec<u8> {
     (0..p.height).flat_map(|y| p.plane_u8(0).unwrap().row(y)[..p.width * 4].to_vec()).collect()
 }
