@@ -9,9 +9,12 @@
 //! 2. `pause`, after the GSUB stages it ended with `FeatureSet::pause`;
 //! 3. `ZeroMarks`: when mark advances are zeroed.
 
-use super::buffer::Buffer;
+use super::buffer::{Buffer, GlyphInfo};
+use super::chars;
 use super::gdef::Gdef;
-use super::plan::{FeatureSet, MaskPlan};
+use super::indic::Indic;
+use super::layout::LayoutTable;
+use super::plan::{FeaturePlan, FeatureSet, MaskPlan};
 use super::script::Script;
 use crate::font::Font;
 use crate::parse::Tag;
@@ -25,6 +28,8 @@ pub(super) struct Context<'x, 'a> {
     pub rtl: bool,
     /// The GSUB script tag the font's lookups come from (`None` without GSUB or a script).
     pub gsub_script: Option<Tag>,
+    pub gsub: Option<&'x LayoutTable<'a>>,
+    pub plan: &'x FeaturePlan,
 }
 
 /// When mark advances are zeroed.
@@ -41,13 +46,26 @@ pub(super) enum Shaper {
     /// The standard model: no reordering or contextual analysis (Latin, Greek, Cyrillic, Armenian,
     /// Georgian, CJK and every other script without its own model).
     Standard,
+    /// Devanagari, Bengali, Gurmukhi, Gujarati, Oriya, Tamil, Telugu, Kannada, Malayalam.
+    Indic(Indic),
 }
 
 impl Shaper {
     /// The model for a run's script; `gsub_script` is the tag the font's GSUB has the script
     /// under, which picks between a script's old and new models.
-    pub fn for_script(_script: Option<&Script>, _gsub_script: Option<Tag>) -> Shaper {
-        Shaper::Standard
+    pub fn for_script(script: Option<&Script>, gsub_script: Option<Tag>) -> Shaper {
+        match script.and_then(|s| Indic::new(s.iso, gsub_script)) {
+            Some(m) => Shaper::Indic(m),
+            None => Shaper::Standard,
+        }
+    }
+
+    /// Characters to nominal glyphs, with the model's normalization.
+    pub fn map_chars(self, font: &Font, text: &str, rtl: bool) -> Vec<GlyphInfo> {
+        match self {
+            Shaper::Indic(m) => m.map_chars(font, text),
+            Shaper::Standard => chars::map(font, text, rtl),
+        }
     }
 
     /// The features the model turns on by default, in the order its specification lists them.
@@ -63,16 +81,28 @@ impl Shaper {
                     set.enable(Tag(*t));
                 }
             }
+            Shaper::Indic(m) => m.collect_features(set),
         }
     }
 
     /// Before GSUB: categories, syllables, reordering and per-glyph feature masks.
-    pub fn setup(self, _buf: &mut Buffer, _cx: &Context) {}
+    pub fn setup(self, buf: &mut Buffer, _cx: &Context) {
+        if let Shaper::Indic(m) = self {
+            m.setup(buf);
+        }
+    }
 
     /// At a pause the model asked for.
-    pub fn pause(self, _id: u8, _buf: &mut Buffer, _cx: &Context) {}
+    pub fn pause(self, id: u8, buf: &mut Buffer, cx: &Context) {
+        if let Shaper::Indic(m) = self {
+            m.pause(id, buf, cx);
+        }
+    }
 
     pub fn zero_marks(self) -> ZeroMarks {
-        ZeroMarks::ByGdefLate
+        match self {
+            Shaper::Indic(_) => ZeroMarks::None,
+            Shaper::Standard => ZeroMarks::ByGdefLate,
+        }
     }
 }

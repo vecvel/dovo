@@ -33,8 +33,8 @@ impl<'p, 'a> Applier<'p, 'a> {
                 self.adjust(pos, v);
                 Some(pos + 1)
             }
-            2 => self.pair(lookup, d, ci, pos),
-            3 => self.cursive(lookup, d, ci, pos),
+            2 => self.pair(lookup, e, d, ci, pos),
+            3 => self.cursive(lookup, e, d, ci, pos),
             4 | 5 => self.mark_to_base(d, ci, pos, sub.kind == 5),
             6 => self.mark_to_mark(lookup, d, ci, pos),
             7 => self.context(lookup, e, sub, ci as u16, pos, depth),
@@ -85,10 +85,10 @@ impl<'p, 'a> Applier<'p, 'a> {
         Some((x, y))
     }
 
-    fn pair(&mut self, lookup: &Lookup, d: &[u8], ci: usize, pos: usize) -> Option<usize> {
+    fn pair(&mut self, lookup: &Lookup, e: &LookupEntry, d: &[u8], ci: usize, pos: usize) -> Option<usize> {
         let (f1, f2) = (u16_(d, 4)?, u16_(d, 6)?);
         let (s1, s2) = (value_size(f1), value_size(f2));
-        let j = self.next_glyph(lookup, pos)?;
+        let j = self.next_glyph(lookup, e, pos)?;
         let second = self.buf.info[j].glyph;
         let (v1, v2) = match u16_(d, 0)? {
             1 => {
@@ -133,7 +133,7 @@ impl<'p, 'a> Applier<'p, 'a> {
         Some(if f2 == 0 { j } else { j + 1 })
     }
 
-    fn cursive(&mut self, lookup: &Lookup, d: &[u8], ci: usize, pos: usize) -> Option<usize> {
+    fn cursive(&mut self, lookup: &Lookup, e: &LookupEntry, d: &[u8], ci: usize, pos: usize) -> Option<usize> {
         if u16_(d, 0)? != 1 {
             return None;
         }
@@ -142,7 +142,7 @@ impl<'p, 'a> Applier<'p, 'a> {
             return None;
         }
         let exit = self.anchor(offset16(d, 6 + ci * 4 + 2)?)?;
-        let j = self.next_glyph(lookup, pos)?;
+        let j = self.next_glyph(lookup, e, pos)?;
         let cj = Coverage::at(d, 2)?.get(self.buf.info[j].glyph)? as usize;
         if cj >= n {
             return None;

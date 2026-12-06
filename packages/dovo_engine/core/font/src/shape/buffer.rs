@@ -11,6 +11,13 @@ pub(super) mod flag {
     pub const NON_JOINER: u8 = 2;
     /// From a nonspacing mark character: the mark class when GDEF has no glyph classes.
     pub const UNICODE_MARK: u8 = 4;
+    // 8 is chars::NEEDS_RTLM.
+    /// A GSUB substitution replaced the glyph.
+    pub const SUBSTITUTED: u8 = 16;
+    /// A ligature substitution of several glyphs made the glyph (multiple substitutions keep it).
+    pub const LIGATED: u8 = 32;
+    /// A multiple substitution made the glyph (since its last ligation).
+    pub const MULTIPLIED: u8 = 64;
 }
 
 #[derive(Clone, Copy, Debug, Default)]
