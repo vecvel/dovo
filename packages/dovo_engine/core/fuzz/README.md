@@ -79,6 +79,10 @@ and the Brotli decoder. This is its own cargo workspace: the core's stable `carg
   PFB or hex): names, encodings and up to 256 outlines and widths; a CFF subset must read back.
 - `font_shape`: a 16-bit length, a font of that length, an options byte (script, direction,
   features) and UTF-8 text; every cluster must be a character boundary and every advance finite.
+- `font_aat`: an options byte (as `font_shape`), a table count, that many Apple tables (a kind byte
+  picking `morx`, `kerx`, `kern`, `trak`, `ankr` or `feat`, a 16-bit length, the table) added to a
+  small TrueType font with a `STAT` table, then UTF-8 text, shaped at 12 points with the checks of
+  `font_shape`.
 - `font_catalog`: a font catalog's text; one that reads must write back to the same catalog, and
   every name in it is matched against it.
 - `kernel_*`: the C SIMD kernels (`../../kernels/av`, `../../kernels/image` for `jpeg`,
@@ -158,7 +162,9 @@ here replays those seeds (without sanitizers), and every fuzz run starts from th
   encoder; we have no Brotli encoder of our own).
 - `seeds/font_*` (committed): our own synthesized fonts (TrueType, variable TrueType, WOFF, WOFF 2.0
   with null transforms, collections, bare CFF, Type 1 as PFA and PFB), shaping inputs and catalogs,
-  written by `make_seeds synth`.
+  and for `font_aat` synthesized tables: every `morx` subtable type, `kerx` formats 0, 1, 2, 4
+  (coordinates and `ankr` anchors) and 6, cross-stream pairs, Apple `kern` formats 0 to 3, `trak`
+  and `feat`; written by `make_seeds synth`.
 - `seeds/kernel_*` (committed): inputs of fixed kernel findings.
 - `corpus/` (local, ignored): derived from third-party test media by `seed-corpus.sh`; never
   commit it.

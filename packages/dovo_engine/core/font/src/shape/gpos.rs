@@ -1,13 +1,12 @@
 //! GPOS: single, pair, cursive, mark-to-base, mark-to-ligature, mark-to-mark, context and
 //! chained context positioning; value records and anchors with their variation deltas; then the
-//! old `kern` table fallback and the resolution of attachments into final offsets.
+//! resolution of attachments into final offsets.
 
 use super::apply::{Applier, ignores};
 use super::buffer::{Attach, Buffer, GlyphPos, flag};
 use super::gdef::class;
 use super::layout::{ClassDef, Coverage, Lookup, Subtable, device_delta, i16_, lookup_flag, offset16, u16_};
 use super::plan::LookupEntry;
-use crate::font::Font;
 
 /// A value record's adjustments: x and y placement, x and y advance.
 type Value = [f32; 4];
@@ -286,27 +285,6 @@ fn mark_record(marks: &[u8], index: usize) -> Option<(usize, &[u8])> {
     }
     let at = 2 + index * 4;
     Some((u16_(marks, at)? as usize, offset16(marks, at + 2)?))
-}
-
-/// Pair kerning from the old `kern` table, between neighbouring glyphs that aren't marks, where
-/// both carry the 'kern' feature bits. The table's pairs are in visual order (left, right).
-pub(super) fn kern_table(font: &Font, buf: &mut Buffer, mask: u32, rtl: bool) {
-    let mut prev: Option<usize> = None;
-    for i in 0..buf.len() {
-        let g = &buf.info[i];
-        if g.class == class::MARK || g.flags & flag::IGNORABLE != 0 {
-            continue;
-        }
-        if let Some(p) = prev
-            && buf.info[p].mask & mask != 0
-            && g.mask & mask != 0
-        {
-            let (left, right) = if rtl { (i, p) } else { (p, i) };
-            let k = font.kern_pair(buf.info[left].glyph, buf.info[right].glyph);
-            buf.pos[left].x_advance += k as f32;
-        }
-        prev = Some(i);
-    }
 }
 
 /// GDEF marks take no room along the line; with `hang`, a mark's offset moves back by the

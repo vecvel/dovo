@@ -11,7 +11,8 @@
 //! 4. `finish`, after positioning.
 //!
 //! A model may also change normalization (`normalization`), use GPOS only under its own script
-//! tag (`gpos_script`), and decline the old `kern` table (`fallback_position`).
+//! tag (`gpos_script`), and decline the old `kern` table and fallback mark positioning
+//! (`fallback_position`).
 
 use super::buffer::Buffer;
 use super::chars::Normalization;
@@ -131,7 +132,8 @@ impl Shaper {
         (self == Shaper::Hebrew).then_some(Tag(*b"hebr"))
     }
 
-    /// Whether the model positions with the old `kern` table when GPOS doesn't kern.
+    /// Whether the model positions with the old `kern` table when GPOS doesn't kern, and
+    /// places marks from glyph extents when nothing else positions them (`fallback`).
     pub fn fallback_position(self) -> bool {
         !matches!(self, Shaper::Thai { .. } | Shaper::Joining { .. } | Shaper::Indic(_))
     }

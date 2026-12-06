@@ -12,18 +12,24 @@
 //! 4. positioning: advances from `hmtx`/`HVAR`, GPOS (`gpos`) or the old `kern` table when GPOS
 //!    has no 'kern' feature for the script, mark advances zeroed, attachments resolved;
 //! 5. output in visual order: right-to-left runs come out reversed; default ignorables show as
-//!    the font's space glyph with no advance (they keep their place in the glyph run), or are
-//!    removed when the font has no space.
+//!    the font's space glyph with no advance (they keep their place in the glyph run, and follow
+//!    the glyph they are attached to), or are removed when the font has no space.
+//!
+//! Fonts with Apple's `morx` substitute with it instead of GSUB and may position with `kerx`
+//! (`aat`), which also holds the old `kern` table and `trak` tracking. In fonts where nothing
+//! positions marks, they are placed from the glyphs' extents (`fallback`).
 //!
 //! Plans cache the table parsing and feature resolution: a caller shaping many runs with one
 //! font, script and feature set builds a [`ShapePlan`] once.
 
+mod aat;
 mod apply;
 mod arabic;
 mod arabic_data;
 mod buffer;
 mod char_data;
 mod chars;
+mod fallback;
 mod gdef;
 mod memo;
 mod gpos;
@@ -32,6 +38,7 @@ mod hebrew;
 mod indic;
 mod indic_data;
 mod layout;
+mod mark_data;
 mod plan;
 mod script;
 mod script_data;
@@ -82,6 +89,8 @@ pub struct ShapeOptions<'a> {
     /// `None` takes the script's direction.
     pub direction: Option<Direction>,
     pub features: &'a [Feature],
+    /// The size the text is set at, in points, for the font's `trak` tracking; `None` adds none.
+    pub point_size: Option<f32>,
 }
 
 /// A positioned glyph in font units. Glyphs come in visual order (left to right); `cluster` is
@@ -122,7 +131,13 @@ pub struct ShapePlan<'p, 'a> {
     gsub: Option<LayoutTable<'a>>,
     gpos: Option<LayoutTable<'a>>,
     plan: FeaturePlan,
-    kern_table: bool,
+    aat: aat::Aat<'a>,
+    /// The model zeroes mark advances (unless the font's own positioning rules that out).
+    zero_marks: bool,
+    /// Zeroed marks move back by their advance (nothing positions them, left to right).
+    hang: bool,
+    /// Marks are placed from glyph extents (`fallback`).
+    fallback_marks: bool,
     shaper: Shaper,
     normalization: Normalization,
     /// Memoized glyphs of common characters (`chars::CharMap`).
@@ -150,7 +165,11 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
         let gsub = font.table(tag::GSUB).and_then(|t| LayoutTable::parse(t, EXTENSION_GSUB, &gdef.mark_sets));
         let mut gpos = font.table(tag::GPOS).and_then(|t| LayoutTable::parse(t, EXTENSION_GPOS, &gdef.mark_sets));
         let gsub_script = gsub.as_ref().and_then(|t| t.script_and_tag(&script_tags)).map(|s| s.1);
-        let shaper = Shaper::for_script(script, gsub_script);
+        let script_shaper = Shaper::for_script(script, gsub_script);
+        // With `morx` the font shapes the script itself: the standard model stands in for the
+        // script's own, keeping only its choices about marks and the `kern` table.
+        let morx = aat::Aat::substitution(font, options.features);
+        let shaper = if morx.is_some() { Shaper::Standard } else { script_shaper };
 
         let mut set = FeatureSet::default();
         set.enable(Tag(*b"rvrn"));
@@ -174,9 +193,37 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
             gpos = None;
             plan.gpos = Default::default();
         }
-        let kern_table = plan.masks.kern != 0 && !plan.gpos.has_kern && font.has_kern_table() && shaper.fallback_position();
+        let mut aat = morx.unwrap_or_default();
+        let positioning = aat.position(
+            font,
+            gsub.is_some(),
+            gpos.is_some(),
+            plan.gpos.has_kern,
+            script_shaper.fallback_position(),
+            options.point_size,
+        );
+        if !positioning.gpos {
+            gpos = None;
+        }
+        // The standard model standing in for a script's own under `morx` zeroes no marks.
+        let zero_marks = positioning.zero_marks && shaper == script_shaper;
         let normalization = shaper.normalization(gpos.is_some() && plan.gpos.has_mark);
-        ShapePlan { font, coords: coords.to_vec(), rtl, gdef, gsub, gpos, plan, kern_table, shaper, normalization, char_memo: CharMap::memo() }
+        ShapePlan {
+            font,
+            coords: coords.to_vec(),
+            rtl,
+            gdef,
+            gsub,
+            gpos,
+            plan,
+            aat,
+            zero_marks,
+            hang: positioning.hang && !rtl,
+            fallback_marks: positioning.fallback_marks,
+            shaper,
+            normalization,
+            char_memo: CharMap::memo(),
+        }
     }
 
     pub fn shape(&self, text: &str) -> Vec<ShapedGlyph> {
@@ -189,6 +236,7 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
         for g in info.iter_mut() {
             Buffer::classify(g, &self.gdef, None);
         }
+        self.aat.prepare(&mut info);
         let mut buf = Buffer::new(info);
         let mut budget = budget_for(buf.len());
         let coords = &self.coords[..];
@@ -207,10 +255,14 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
 
         // The pauses run without GSUB too.
         let mut pauses = self.plan.pauses.iter().peekable();
+        if self.aat.substitutes() {
+            self.aat.substitute(self.font, &mut buf, &self.gdef, self.rtl);
+        }
         let stages = self.plan.gsub.stages.len().max(self.plan.pauses.last().map_or(0, |p| p.0 as usize + 1));
         for i in 0..stages {
             if let Some(table) = &self.gsub
                 && let Some(stage) = self.plan.gsub.stages.get(i)
+                && !self.aat.substitutes()
             {
                 let mut a = Applier { table, gdef: &self.gdef, coords, buf: &mut buf, budget: &mut budget, gsub: true, rtl: self.rtl };
                 a.run_stage(stage);
@@ -225,10 +277,8 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
             .iter()
             .map(|g| GlyphPos { x_advance: self.font.advance(g.glyph, coords).unwrap_or(0.0), ..GlyphPos::default() })
             .collect();
-        // Without GPOS, a left-to-right mark keeps hanging over the glyph before it.
-        let hang = self.gpos.is_none() && !self.rtl;
-        if self.shaper.zero_marks() == ZeroMarks::ByGdefEarly {
-            gpos::zero_mark_advances(&mut buf, hang);
+        if self.zero_marks && self.shaper.zero_marks() == ZeroMarks::ByGdefEarly {
+            gpos::zero_mark_advances(&mut buf, self.hang);
         }
         if let Some(table) = &self.gpos {
             let mut a = Applier { table, gdef: &self.gdef, coords, buf: &mut buf, budget: &mut budget, gsub: false, rtl: self.rtl };
@@ -236,11 +286,9 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
                 a.run_stage(stage);
             }
         }
-        if self.kern_table {
-            gpos::kern_table(self.font, &mut buf, self.plan.masks.kern, self.rtl);
-        }
-        if self.shaper.zero_marks() == ZeroMarks::ByGdefLate {
-            gpos::zero_mark_advances(&mut buf, hang);
+        self.aat.kern(self.font, coords, &mut buf, self.plan.masks.kern, self.rtl);
+        if self.zero_marks && self.shaper.zero_marks() == ZeroMarks::ByGdefLate {
+            gpos::zero_mark_advances(&mut buf, self.hang);
         }
         for (g, p) in buf.info.iter().zip(buf.pos.iter_mut()) {
             if g.flags & flag::IGNORABLE != 0 {
@@ -248,6 +296,10 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
             }
         }
         gpos::resolve_attachments(&mut buf.pos, self.rtl);
+        if self.fallback_marks {
+            fallback::position_marks(self.font, coords, &mut buf, self.rtl, self.hang);
+        }
+        self.aat.finish(&mut buf);
         self.shaper.finish(&mut buf, &cx);
 
         let space = self.font.glyph(' ');
@@ -256,11 +308,10 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
             .iter()
             .zip(&buf.pos)
             .filter_map(|(g, p)| {
-                if g.flags & flag::IGNORABLE != 0 {
-                    return space.map(|glyph| ShapedGlyph { glyph, cluster: g.cluster, ..ShapedGlyph::default() });
-                }
+                // Default ignorables lost their advance and offset along the line before attachments.
+                let glyph = if g.flags & flag::IGNORABLE != 0 { space? } else { g.glyph };
                 Some(ShapedGlyph {
-                    glyph: g.glyph,
+                    glyph,
                     cluster: g.cluster,
                     x_advance: p.x_advance,
                     y_advance: p.y_advance,
