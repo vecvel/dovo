@@ -943,6 +943,14 @@ then 7.3 (the biggest felt speed-ups), then 7.4.
 
 ### 7.2 Structure
 
+- [ ] **Rename the engine to `dovo_engine` (owner 2026-12-06)**: `packages/dovo_media_engine` →
+      `packages/dovo_engine`, the iOS module `DovoMediaEngine` → `DovoEngine`, in one change right
+      before the first document crate (`font`, `layout`, `pdf`) lands. PDF, Office, sheets and
+      markup go into the same Rust workspace and the one library (`dovo_pdf_*`, `dovo_doc_*` next to
+      `dovo_av_*`, `dovo_img_*`), never a separate document engine: a second Rust library would carry
+      its own standard library and copies of `base` and `image`, and its symbols would clash with the
+      first. The change updates imports, build scripts, `Package.swift`, Gradle and docs; the
+      analyzer, every test and a phone build pass. Until then the name stays `dovo_media_engine`.
 - [x] **Move the Edit hub into `dovo_features`** (done on branch `edit-hub-move`):
       `lib/edit_hub/edit_hub_screen.dart` and the UI in `lib/wiring/edit_hub_wiring.dart` →
       `dovo_features/lib/src/edit_hub/`, public through `package:dovo_features/edit_hub.dart`.
