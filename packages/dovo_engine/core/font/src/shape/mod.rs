@@ -88,9 +88,15 @@ pub struct ShapedGlyph {
 pub fn shape(font: &Font, coords: &[i16], text: &str, options: &ShapeOptions) -> Vec<ShapedGlyph> {
     let mut o = *options;
     if o.script.is_none() {
-        o.script = script::of_text(text).map(|s| s.tags[0]);
+        o.script = script_of_text(text);
     }
     ShapePlan::new(font, coords, &o).shape(text)
+}
+
+/// The OpenType script tag (newest shaping model) of the text's first character that has a
+/// script: what [`shape`] uses when the options name none.
+pub fn script_of_text(text: &str) -> Option<Tag> {
+    script::of_text(text).map(|s| s.tags[0])
 }
 
 /// The parsed tables and resolved features for one font, instance, script, language, direction
