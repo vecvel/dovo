@@ -115,7 +115,7 @@ static inline __attribute__((always_inline)) void run(const uint8_t *src, uint8_
 }
 #endif
 
-void dovo_img_over8(const uint8_t *src, int src_pre, uint8_t *dst, int dst_channels, int dst_pre, size_t n, float opacity) {
+void dovo_draw_over8(const uint8_t *src, int src_pre, uint8_t *dst, int dst_channels, int dst_pre, size_t n, float opacity) {
   // Each case its own loop, the flags constant inside it.
   int spre = src_pre != 0;
   if (dst_channels == 3) {

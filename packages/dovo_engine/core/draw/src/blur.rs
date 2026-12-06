@@ -1,13 +1,12 @@
-//! Blurred masks and drop shadows. The blur is the W3C Filter Effects' Gaussian blur: from a
-//! standard deviation of 2 up, three box blurs of `d = ⌊σ·3·√(2π)/4 + 0.5⌋` (for even `d`, two
-//! boxes of `d` offset half a pixel either way and one of `d + 1`), within 3 % of a true
-//! Gaussian; below 2, the Gaussian itself (3σ either side).
+//! Blurred masks, for shadows ([`crate::picture::drop_shadow`]). The blur is the W3C Filter
+//! Effects' Gaussian blur: from a standard deviation of 2 up, three box blurs of
+//! `d = ⌊σ·3·√(2π)/4 + 0.5⌋` (for even `d`, two boxes of `d` offset half a pixel either way and
+//! one of `d + 1`), within 3 % of a true Gaussian; below 2, the Gaussian itself (3σ either side).
 
-use dovo_base::pixels::{Format, Layout, Limits, Picture};
+use dovo_base::pixels::{Format, Layout, Limits};
 
-use super::path::Mask;
-use super::{Colour, Paint, fill_mask};
-use crate::raster::OpError;
+use crate::Error;
+use crate::raster::Mask;
 
 /// Windows `(left, right)` of the passes along one direction, or a Gaussian kernel.
 enum Passes {
@@ -73,9 +72,9 @@ impl Passes {
 impl Mask {
     /// The mask blurred by a Gaussian of standard deviation `sigma` pixels (0 to 500), grown by
     /// the blur's reach on every side.
-    pub fn blur(&self, sigma: f32, limits: &Limits) -> Result<Mask, OpError> {
+    pub fn blur(&self, sigma: f32, limits: &Limits) -> Result<Mask, Error> {
         if !(0.0..=500.0).contains(&sigma) {
-            return Err(OpError::Invalid("blur radius"));
+            return Err(Error::Invalid("blur radius"));
         }
         if sigma == 0.0 || self.width == 0 || self.height == 0 {
             return Ok(self.clone());
@@ -102,13 +101,6 @@ impl Mask {
         let data = buf.iter().map(|&v| (v + 0.5).clamp(0.0, 255.0) as u8).collect();
         Ok(Mask { x: self.x - m as isize, y: self.y - m as isize, width: w, height: h, data })
     }
-}
-
-/// Paints the shadow of `shape`: blurred by `sigma`, moved by `(dx, dy)`, in `colour`. Draw the
-/// shape itself afterwards.
-pub fn drop_shadow(dst: &mut Picture, shape: &Mask, dx: isize, dy: isize, sigma: f32, colour: Colour, limits: &Limits) -> Result<(), OpError> {
-    let shadow = shape.blur(sigma, limits)?.offset(dx, dy);
-    fill_mask(dst, &shadow, colour, Paint::default())
 }
 
 #[cfg(test)]
@@ -161,8 +153,10 @@ mod tests {
 
     #[test]
     fn shadows_paint_under_the_shape() {
+        use crate::picture::drop_shadow;
+        use dovo_base::pixels::Picture;
         let mut p = Picture::from_u8(40, 40, Format::new(Layout::Rgb, 8), vec![255; 40 * 40 * 3]).unwrap();
-        let shape = crate::compose::Path::rect(10.0, 10.0, 15.0, 15.0).fill(crate::compose::FillRule::NonZero, 40, 40, &Limits::DEFAULT).unwrap();
+        let shape = crate::path::Path::rect(10.0, 10.0, 15.0, 15.0).fill(crate::raster::FillRule::NonZero, 40, 40, &Limits::DEFAULT).unwrap();
         drop_shadow(&mut p, &shape, 4, 4, 3.0, [0.0, 0.0, 0.0, 0.5], &Limits::DEFAULT).unwrap();
         let px = |x: usize, y: usize| p.plane_u8(0).unwrap().row(y)[x * 3];
         assert!(px(20, 20) < 140 && px(20, 20) > 120, "{}", px(20, 20));

@@ -8,7 +8,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::AtomicBool;
 
 use dovo_base::pixels::{Format, Layout, Limits, Picture, PictureRef};
-use dovo_image::compose::Path;
+use dovo_draw::Path;
 use dovo_image::formats::{self, Decoded, gif, jpeg, png};
 use dovo_image::metadata::{Metadata, Orientation, exif};
 use dovo_image::raster::OpError;
