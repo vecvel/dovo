@@ -10,10 +10,8 @@
 //!
 //! Neither script positions marks by fallback, nor uses the old `kern` table.
 
+use super::chars::Text;
 use crate::font::Font;
-
-/// A character of the text and its byte offset.
-pub(super) type Text = Vec<(u32, u32)>;
 
 /// A mark above the consonant, in Thai or (0x80 higher) Lao.
 fn is_above(c: u32) -> bool {

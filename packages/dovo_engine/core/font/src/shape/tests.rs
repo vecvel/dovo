@@ -166,7 +166,7 @@ impl Fixture {
             hmtx = hmtx.u16(if gl == ACUTE || gl == GRAVE { 300 } else { 500 }).i16(0);
         }
         let groups: &[(u32, u32, u32)] =
-            &[(0x28, 0x28, 42), (0x29, 0x29, 43), ('a' as u32, 'z' as u32, 1), (0xE9, 0xE9, 46), (0x300, 0x300, 41), (0x301, 0x301, 40), (0x200D, 0x200D, 44)];
+            &[(0x28, 0x28, 42), (0x29, 0x29, 43), ('a' as u32, 'z' as u32, 1), (0xE9, 0xE9, 46), (0x300, 0x300, 41), (0x301, 0x301, 40), (0x628, 0x628, 60), (0x200D, 0x200D, 44)];
         let mut f12 = T::new().u16(12).u16(0).u32(16 + 12 * groups.len() as u32).u32(0).u32(groups.len() as u32);
         for &(s, e, gl) in groups {
             f12 = f12.u32(s).u32(e).u32(gl);
@@ -273,6 +273,29 @@ fn ligature_substitution() {
     // ZWNJ breaks it; ZWJ (ignorable, mapped) doesn't and leaves no glyph.
     assert_eq!(glyphs(&data, "f\u{200C}i", &[]), [g('f'), g('i')]);
     assert_eq!(glyphs(&data, "f\u{200D}i", &[]), [50]);
+}
+
+#[test]
+fn arabic_forms_and_stretching() {
+    // beh (60): init 53, medi 54, fina 55, isol 56; 'stch' turns 'a' into b c b, c repeating.
+    let seq = T::new().u16(3).u16s(&[g('b'), g('c'), g('b')]).done();
+    let stch = T::new().u16(1).off(coverage(&[g('a')])).u16(1).off(seq).done();
+    let form = |to: u16| T::new().u16(1).off(coverage(&[60])).i16(to as i16 - 60).done();
+    let data = gsub_font(
+        &[(b"init", &[0]), (b"medi", &[1]), (b"fina", &[2]), (b"isol", &[3]), (b"stch", &[4])],
+        &[lookup(1, vec![form(53)]), lookup(1, vec![form(54)]), lookup(1, vec![form(55)]), lookup(1, vec![form(56)]), lookup(2, vec![stch])],
+    );
+    let font = Font::parse(&data, 0).unwrap();
+    let arabic = ShapeOptions { script: Some(Tag(*b"arab")), ..ShapeOptions::default() };
+    let run = |text: &str| shape(&font, &[], text, &arabic);
+    // Visual order: the run's first letter on the right.
+    assert_eq!(run("\u{628}\u{628}\u{628}").iter().map(|x| x.glyph).collect::<Vec<_>>(), [55, 54, 53]);
+    assert_eq!(run("\u{628} \u{628}").iter().map(|x| x.glyph).collect::<Vec<_>>(), [56, 0, 56]);
+    // Four letters (2,000 units) after the stretch: b c b (1,000 fixed) and one more c fill it.
+    let out = run("a\u{628}\u{628}\u{628}\u{628}");
+    let pieces: Vec<(u16, f32, f32)> = out[4..].iter().rev().map(|x| (x.glyph, x.x_advance, x.x_offset)).collect();
+    assert_eq!(pieces, [(g('b'), 0.0, -500.0), (g('c'), 0.0, -1000.0), (g('c'), 0.0, -1500.0), (g('b'), 0.0, -2000.0)]);
+    assert_eq!(out[..4].iter().map(|x| x.glyph).collect::<Vec<_>>(), [55, 54, 54, 53]);
 }
 
 #[test]

@@ -11,7 +11,9 @@
 //! 3. substitution (`gsub`), in lookup list order within each stage;
 //! 4. positioning: advances from `hmtx`/`HVAR`, GPOS (`gpos`) or the old `kern` table when GPOS
 //!    has no 'kern' feature for the script, mark advances zeroed, attachments resolved;
-//! 5. output in visual order: right-to-left runs come out reversed, default ignorables removed.
+//! 5. output in visual order: right-to-left runs come out reversed; default ignorables show as
+//!    the font's space glyph with no advance (they keep their place in the glyph run), or are
+//!    removed when the font has no space.
 //!
 //! Plans cache the table parsing and feature resolution: a caller shaping many runs with one
 //! font, script and feature set builds a [`ShapePlan`] once.
@@ -225,18 +227,23 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
         gpos::resolve_attachments(&mut buf.pos, self.rtl);
         self.shaper.finish(&mut buf, &cx);
 
+        let space = self.font.glyph(' ');
         let mut out: Vec<ShapedGlyph> = buf
             .info
             .iter()
             .zip(&buf.pos)
-            .filter(|(g, _)| g.flags & flag::IGNORABLE == 0)
-            .map(|(g, p)| ShapedGlyph {
-                glyph: g.glyph,
-                cluster: g.cluster,
-                x_advance: p.x_advance,
-                y_advance: p.y_advance,
-                x_offset: p.x_offset,
-                y_offset: p.y_offset,
+            .filter_map(|(g, p)| {
+                if g.flags & flag::IGNORABLE != 0 {
+                    return space.map(|glyph| ShapedGlyph { glyph, cluster: g.cluster, ..ShapedGlyph::default() });
+                }
+                Some(ShapedGlyph {
+                    glyph: g.glyph,
+                    cluster: g.cluster,
+                    x_advance: p.x_advance,
+                    y_advance: p.y_advance,
+                    x_offset: p.x_offset,
+                    y_offset: p.y_offset,
+                })
             })
             .collect();
         if self.rtl {

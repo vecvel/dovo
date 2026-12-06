@@ -76,11 +76,14 @@ pub(super) fn mark_order(c: u32) -> u8 {
 /// Runs of more marks than this keep their order (sorting them would cost too much).
 const MAX_MARK_RUN: usize = 32;
 
+/// Characters of a text with their byte offsets.
+pub(super) type Text = Vec<(u32, u32)>;
+
 /// What a script's shaping model changes in normalization.
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Normalization {
     /// Rewrites the text's characters (with their byte offsets) before anything else.
-    pub prepare: Option<fn(&Font, &mut Vec<(u32, u32)>)>,
+    pub prepare: Option<fn(&Font, &mut Text)>,
     /// Reorders a run of marks after they are sorted by [`mark_order`]; a mark it moves may get a
     /// new `order` so the run stays sorted.
     pub reorder: Option<fn(&mut [Char])>,
@@ -202,7 +205,7 @@ fn normalize(font: &Font, text: &str, model: Normalization) -> Vec<Char> {
     let plain = text.char_indices().map(|(at, ch)| (ch as u32, at as u32));
     match model.prepare {
         Some(prepare) => {
-            let mut input: Vec<(u32, u32)> = plain.collect();
+            let mut input: Text = plain.collect();
             prepare(font, &mut input);
             read(font, input.into_iter(), &mut chars);
         }
