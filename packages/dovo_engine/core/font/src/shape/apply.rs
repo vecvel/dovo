@@ -13,6 +13,7 @@ use super::layout::{ClassDef, Coverage, LayoutTable, Lookup, Subtable, lookup_fl
 use super::plan::LookupEntry;
 
 pub(super) const MAX_NESTING: u8 = 8;
+const ZWJ: u32 = 0x200D;
 pub(super) const MAX_CONTEXT: usize = 64;
 
 /// The units of work a call may spend: generous for real fonts (a few hundred per glyph is
@@ -29,6 +30,8 @@ pub(super) struct Applier<'p, 'a> {
     pub budget: &'p mut u64,
     pub gsub: bool,
     pub rtl: bool,
+    /// The running lookup's feature handles joiners itself (`LookupEntry::manual_zwj`).
+    pub manual_zwj: bool,
 }
 
 /// A sequence of glyph conditions in a context rule.
@@ -107,21 +110,30 @@ impl<'p, 'a> Applier<'p, 'a> {
         true
     }
 
-    fn skip(&self, i: usize, lookup: &Lookup) -> Skip {
+    /// What matching does with the glyph at `i`; `context` for backtrack and lookahead.
+    fn skip(&self, i: usize, lookup: &Lookup, context: bool) -> Skip {
         let g = &self.buf.info[i];
         if ignores(g, lookup.flag, lookup.filter) {
-            Skip::Yes
-        } else if g.flags & flag::IGNORABLE != 0 && g.flags & flag::NON_JOINER == 0 {
-            Skip::Maybe
-        } else {
-            Skip::No
+            return Skip::Yes;
         }
+        if g.flags & flag::IGNORABLE == 0 {
+            return Skip::No;
+        }
+        // A non-joiner breaks substitution input, a joiner the input of a feature that handles
+        // joiners itself; both are passed over in context and in positioning.
+        let kept = if g.flags & flag::NON_JOINER != 0 {
+            self.gsub && !context
+        } else {
+            g.cp == ZWJ && self.manual_zwj && !context
+        };
+        if kept { Skip::No } else { Skip::Maybe }
     }
 
     /// Runs the lookups of one stage over the buffer.
     pub fn run_stage(&mut self, entries: &[LookupEntry]) {
         for e in entries {
             let Some(lookup) = self.table.lookups.get(e.index as usize) else { continue };
+            self.manual_zwj = e.manual_zwj;
             if !lookup.digest.may_meet(&self.buf.digest) {
                 continue;
             }
@@ -201,7 +213,7 @@ impl<'p, 'a> Applier<'p, 'a> {
             if !self.spend(1) {
                 return None;
             }
-            if self.skip(j, lookup) == Skip::No {
+            if self.skip(j, lookup, false) == Skip::No {
                 return Some(j);
             }
             j += 1;
@@ -211,8 +223,8 @@ impl<'p, 'a> Applier<'p, 'a> {
 
     /// Matches `input` (the glyphs after the first) forward from `pos`, filling `out` with the
     /// positions of the first glyph and each matched one; returns the matched count.
-    /// With `mask`, every matched glyph must carry the lookup's feature bits.
-    pub fn match_input(&mut self, lookup: &Lookup, pos: usize, input: Seq, mask: Option<u32>, out: &mut [usize; MAX_CONTEXT]) -> Option<usize> {
+    /// Every matched glyph must carry some of `mask` (the lookup's feature bits).
+    pub fn match_input(&mut self, lookup: &Lookup, pos: usize, input: Seq, mask: u32, out: &mut [usize; MAX_CONTEXT]) -> Option<usize> {
         let n = input.len() + 1;
         if n > MAX_CONTEXT {
             return None;
@@ -225,12 +237,12 @@ impl<'p, 'a> Applier<'p, 'a> {
                 if j >= self.buf.len() || !self.spend(1) {
                     return None;
                 }
-                let skip = self.skip(j, lookup);
+                let skip = self.skip(j, lookup, false);
                 if skip == Skip::Yes {
                     continue;
                 }
                 let g = &self.buf.info[j];
-                if input.matches(k - 1, g.glyph) && mask.is_none_or(|m| g.mask & m != 0) {
+                if input.matches(k - 1, g.glyph) && g.mask & mask != 0 {
                     break;
                 }
                 if skip == Skip::Maybe {
@@ -252,7 +264,7 @@ impl<'p, 'a> Applier<'p, 'a> {
                     return false;
                 }
                 j -= 1;
-                let skip = self.skip(j, lookup);
+                let skip = self.skip(j, lookup, true);
                 if skip == Skip::Yes {
                     continue;
                 }
@@ -277,7 +289,7 @@ impl<'p, 'a> Applier<'p, 'a> {
                 if j >= self.buf.len() || !self.spend(1) {
                     return false;
                 }
-                let skip = self.skip(j, lookup);
+                let skip = self.skip(j, lookup, true);
                 if skip == Skip::Yes {
                     continue;
                 }
@@ -408,7 +420,7 @@ impl<'p, 'a> Applier<'p, 'a> {
         records: &[u8],
     ) -> Option<usize> {
         let mut at = [0usize; MAX_CONTEXT];
-        let mut n = self.match_input(lookup, pos, input, None, &mut at)?;
+        let mut n = self.match_input(lookup, pos, input, e.mask, &mut at)?;
         if let Some(b) = backtrack
             && !self.match_backtrack(lookup, pos, b)
         {

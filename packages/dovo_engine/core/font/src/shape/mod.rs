@@ -17,22 +17,27 @@
 //! font, script and feature set builds a [`ShapePlan`] once.
 
 mod apply;
+mod arabic;
+mod arabic_data;
 mod buffer;
 mod char_data;
 mod chars;
 mod gdef;
 mod gpos;
 mod gsub;
+mod hebrew;
 mod layout;
 mod plan;
 mod script;
 mod script_data;
 mod shaper;
+mod thai;
 
 use crate::font::{Font, tag};
 use crate::parse::Tag;
 use apply::{Applier, budget_for};
 use buffer::{Buffer, GlyphPos, flag};
+use chars::Normalization;
 use gdef::Gdef;
 use layout::{EXTENSION_GPOS, EXTENSION_GSUB, LayoutTable};
 use plan::{FeaturePlan, FeatureSet};
@@ -112,6 +117,7 @@ pub struct ShapePlan<'p, 'a> {
     plan: FeaturePlan,
     kern_table: bool,
     shaper: Shaper,
+    normalization: Normalization,
 }
 
 impl<'p, 'a> ShapePlan<'p, 'a> {
@@ -132,7 +138,7 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
         let mut gdef = font.table(tag::GDEF).map(Gdef::parse).unwrap_or_default();
         gdef.check_classes(font);
         let gsub = font.table(tag::GSUB).and_then(|t| LayoutTable::parse(t, EXTENSION_GSUB, &gdef.mark_sets));
-        let gpos = font.table(tag::GPOS).and_then(|t| LayoutTable::parse(t, EXTENSION_GPOS, &gdef.mark_sets));
+        let mut gpos = font.table(tag::GPOS).and_then(|t| LayoutTable::parse(t, EXTENSION_GPOS, &gdef.mark_sets));
         let gsub_script = gsub.as_ref().and_then(|t| t.script_and_tag(&script_tags)).map(|s| s.1);
         let shaper = Shaper::for_script(script, gsub_script);
 
@@ -151,13 +157,20 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
             set.user(f);
         }
 
-        let plan = FeaturePlan::new(&set, gsub.as_ref(), gpos.as_ref(), &script_tags, options.language, coords);
-        let kern_table = plan.masks.kern != 0 && !plan.gpos.has_kern && font.has_kern_table();
-        ShapePlan { font, coords: coords.to_vec(), rtl, gdef, gsub, gpos, plan, kern_table, shaper }
+        let mut plan = FeaturePlan::new(&set, gsub.as_ref(), gpos.as_ref(), &script_tags, options.language, coords);
+        if let Some(own) = shaper.gpos_script()
+            && plan.gpos.script != Some(own)
+        {
+            gpos = None;
+            plan.gpos = Default::default();
+        }
+        let kern_table = plan.masks.kern != 0 && !plan.gpos.has_kern && font.has_kern_table() && shaper.fallback_position();
+        let normalization = shaper.normalization(gpos.is_some() && plan.gpos.has_mark);
+        ShapePlan { font, coords: coords.to_vec(), rtl, gdef, gsub, gpos, plan, kern_table, shaper, normalization }
     }
 
     pub fn shape(&self, text: &str) -> Vec<ShapedGlyph> {
-        let mut info = chars::map(self.font, text, self.rtl);
+        let mut info = chars::map(self.font, text, self.rtl, self.normalization);
         self.plan.masks.apply(&mut info);
         for g in info.iter_mut() {
             Buffer::classify(g, &self.gdef, None);
@@ -174,11 +187,12 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
             gsub_script: self.plan.gsub.script,
         };
         self.shaper.setup(&mut buf, &cx);
+        self.plan.masks.apply_ranges(&mut buf.info);
 
         let mut pauses = self.plan.pauses.iter().peekable();
         for (i, stage) in self.plan.gsub.stages.iter().enumerate() {
             if let Some(table) = &self.gsub {
-                let mut a = Applier { table, gdef: &self.gdef, coords, buf: &mut buf, budget: &mut budget, gsub: true, rtl: self.rtl };
+                let mut a = Applier { table, gdef: &self.gdef, coords, buf: &mut buf, budget: &mut budget, gsub: true, rtl: self.rtl, manual_zwj: false };
                 a.run_stage(stage);
             }
             while let Some(&(_, id)) = pauses.next_if(|p| p.0 as usize == i) {
@@ -191,8 +205,13 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
             .iter()
             .map(|g| GlyphPos { x_advance: self.font.advance(g.glyph, coords).unwrap_or(0.0), ..GlyphPos::default() })
             .collect();
+        // Without GPOS, a left-to-right mark keeps hanging over the glyph before it.
+        let hang = self.gpos.is_none() && !self.rtl;
+        if self.shaper.zero_marks() == ZeroMarks::ByGdefEarly {
+            gpos::zero_mark_advances(&mut buf, hang);
+        }
         if let Some(table) = &self.gpos {
-            let mut a = Applier { table, gdef: &self.gdef, coords, buf: &mut buf, budget: &mut budget, gsub: false, rtl: self.rtl };
+            let mut a = Applier { table, gdef: &self.gdef, coords, buf: &mut buf, budget: &mut budget, gsub: false, rtl: self.rtl, manual_zwj: false };
             for stage in &self.plan.gpos.stages {
                 a.run_stage(stage);
             }
@@ -201,9 +220,10 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
             gpos::kern_table(self.font, &mut buf, self.plan.masks.kern, self.rtl);
         }
         if self.shaper.zero_marks() == ZeroMarks::ByGdefLate {
-            gpos::zero_mark_advances(&mut buf);
+            gpos::zero_mark_advances(&mut buf, hang);
         }
         gpos::resolve_attachments(&mut buf.pos, self.rtl);
+        self.shaper.finish(&mut buf, &cx);
 
         let mut out: Vec<ShapedGlyph> = buf
             .info

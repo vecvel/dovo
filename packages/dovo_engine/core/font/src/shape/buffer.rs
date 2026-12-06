@@ -11,6 +11,8 @@ pub(super) mod flag {
     pub const NON_JOINER: u8 = 2;
     /// From a nonspacing mark character: the mark class when GDEF has no glyph classes.
     pub const UNICODE_MARK: u8 = 4;
+    /// One of the glyphs a multiple substitution made (its `lig_comp` counts them from 0).
+    pub const MULTIPLIED: u8 = 16;
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -33,7 +35,7 @@ pub(super) struct GlyphInfo {
     /// The character the glyph came from (a ligature keeps its first character's, a multiple
     /// substitution's glyphs their source's).
     pub cp: u32,
-    /// The character's canonical combining class.
+    /// The order class of the character among marks (`chars::mark_order`, 0 for none).
     pub ccc: u8,
     /// Free for the script's shaping model: a character category, a position, a syllable.
     pub cat: u8,

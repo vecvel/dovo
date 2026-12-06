@@ -3,7 +3,8 @@
 //! character properties later stages need (default ignorables, nonspacing marks).
 //!
 //! Normalization follows the Unicode canonical algorithms, with the font deciding: a character
-//! the font lacks is decomposed when the font has every part; marks are put in canonical order;
+//! the font lacks is decomposed when the font has every part; marks are put in canonical order
+//! (with some scripts' classes renumbered, [`mark_order`], and the script model's reordering);
 //! then a base with all its marks becomes one character when they all compose and the font has
 //! the result, else the cluster stays decomposed for the font's mark positioning, so one
 //! cluster never mixes a partial composite with marks the font positions around another base.
@@ -30,8 +31,10 @@ fn is_ignorable(c: u32) -> bool {
     find_range(&IGNORABLES, &IGNORABLES_END, c, 0).is_some()
 }
 
+/// Variation selectors that pick a glyph through the cmap. The Mongolian free variation selectors
+/// stay characters of their own: Mongolian fonts select forms with them in GSUB contexts.
 fn is_variation_selector(c: u32) -> bool {
-    matches!(c, 0xFE00..=0xFE0F | 0xE0100..=0xE01EF | 0x180B..=0x180D | 0x180F)
+    matches!(c, 0xFE00..=0xFE0F | 0xE0100..=0xE01EF)
 }
 
 /// For a Bidi_Mirrored character: its mirror, or 0 when it has none.
@@ -44,6 +47,49 @@ pub(super) fn combining_class(c: u32) -> u8 {
         return 0;
     }
     find_range(&COMBINING_CLASSES, &COMBINING_CLASSES_END, c, 8).map_or(0, |i| (COMBINING_CLASSES[i] & 0xFF) as u8)
+}
+
+/// The class marks are put in order by: the canonical combining class, with the fixed-position
+/// classes of some scripts renumbered into the order their fonts are built for (as shaping engines
+/// order them). Hebrew: the consonant modifiers (shin and sin dots, dagesh, rafe) and holam come
+/// before the vowels, meteg after them. Arabic: shadda before the other harakat. Telugu: the length
+/// marks before everything. Thai: sara u and uu before phinthu. Tibetan: sign u before sign i.
+/// A few single marks move to the end of their run (Tai Tham sakot, Tibetan padma) or before the
+/// vowel signs (Tibetan tsa-phru). Zero stays zero, so the runs of marks are the canonical ones.
+pub(super) fn mark_order(c: u32) -> u8 {
+    match c {
+        0x1A60 | 0x0FC6 => return 254,
+        0x0F39 => return 127,
+        _ => {}
+    }
+    match combining_class(c) {
+        // sheva, hataf segol, hataf patah, hataf qamats, hiriq, tsere, segol, patah, qamats,
+        // holam, qubuts, dagesh, meteg, rafe, shin dot, sin dot (point varika keeps 26).
+        cc @ 10..=25 => [22, 15, 16, 17, 23, 18, 19, 20, 21, 14, 24, 12, 25, 13, 10, 11][cc as usize - 10],
+        33 => 27,
+        cc @ 27..=32 => cc + 1,
+        84 => 4,
+        91 => 5,
+        103 => 3,
+        130 => 132,
+        132 => 131,
+        cc => cc,
+    }
+}
+
+/// Runs of more marks than this keep their order (sorting them would cost too much).
+const MAX_MARK_RUN: usize = 32;
+
+/// What a script's shaping model changes in normalization.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Normalization {
+    /// Rewrites the text's characters (with their byte offsets) before anything else.
+    pub prepare: Option<fn(&Font, &mut Vec<(u32, u32)>)>,
+    /// Reorders a run of marks after they are sorted by [`mark_order`]; a mark it moves may get a
+    /// new `order` so the run stays sorted.
+    pub reorder: Option<fn(&mut [Char])>,
+    /// Composes pairs Unicode doesn't (presentation forms for fonts without mark positioning).
+    pub compose: Option<fn(u32, u32) -> Option<u32>>,
 }
 
 // Hangul syllables (Unicode chapter 3.12).
@@ -88,13 +134,22 @@ fn composition(a: u32, b: u32) -> Option<u32> {
 pub(super) const NEEDS_RTLM: u8 = 8;
 
 #[derive(Clone, Copy)]
-struct Char {
-    c: u32,
+pub(super) struct Char {
+    pub c: u32,
+    /// [`mark_order`] of `c`, or what the model's reordering set.
+    pub order: u8,
     cluster: u32,
     /// A variation selector following the character, or 0.
     selector: u32,
     /// The font's nominal glyph for `c` (0 when it has none).
     glyph: u16,
+}
+
+impl Char {
+    #[cfg(test)]
+    pub fn new(c: u32) -> Char {
+        Char { c, order: mark_order(c), cluster: 0, selector: 0, glyph: 0 }
+    }
 }
 
 fn glyph_of(font: &Font, c: u32) -> Option<u16> {
@@ -105,7 +160,7 @@ fn glyph_of(font: &Font, c: u32) -> Option<u16> {
 /// most four levels deep).
 fn decompose(font: &Font, c: u32, cluster: u32, out: &mut Vec<Char>, depth: u8) -> bool {
     if let Some(glyph) = glyph_of(font, c) {
-        out.push(Char { c, cluster, selector: 0, glyph });
+        out.push(Char { c, order: mark_order(c), cluster, selector: 0, glyph });
         return true;
     }
     let Some((a, b)) = decomposition(c).filter(|_| depth < 8) else { return false };
@@ -118,35 +173,47 @@ fn decompose(font: &Font, c: u32, cluster: u32, out: &mut Vec<Char>, depth: u8) 
 }
 
 /// The characters of `text`, normalized against the font.
-fn normalize(font: &Font, text: &str) -> Vec<Char> {
+fn normalize(font: &Font, text: &str, model: Normalization) -> Vec<Char> {
     let mut chars: Vec<Char> = Vec::with_capacity(text.len());
-    for (at, ch) in text.char_indices() {
-        let c = ch as u32;
+    let mut add = |c: u32, at: u32| {
         if is_variation_selector(c)
             && let Some(last) = chars.last_mut().filter(|l| l.selector == 0)
         {
             last.selector = c;
-            continue;
+            return;
         }
-        if !decompose(font, c, at as u32, &mut chars, 0) {
-            chars.push(Char { c, cluster: at as u32, selector: 0, glyph: 0 });
+        if !decompose(font, c, at, &mut chars, 0) {
+            chars.push(Char { c, order: mark_order(c), cluster: at, selector: 0, glyph: 0 });
         }
+    };
+    match model.prepare {
+        Some(prepare) => {
+            let mut input: Vec<(u32, u32)> = text.char_indices().map(|(at, ch)| (ch as u32, at as u32)).collect();
+            prepare(font, &mut input);
+            input.into_iter().for_each(|(c, at)| add(c, at));
+        }
+        None => text.char_indices().for_each(|(at, ch)| add(ch as u32, at as u32)),
     }
-    // Canonical order: each run of marks sorted by combining class, stably.
+    // Canonical order: each run of marks sorted by `mark_order`, stably, then the model's reordering.
     let mut i = 0;
     while i < chars.len() {
-        if combining_class(chars[i].c) == 0 {
+        if chars[i].order == 0 {
             i += 1;
             continue;
         }
         let start = i;
-        while i < chars.len() && combining_class(chars[i].c) != 0 {
+        while i < chars.len() && chars[i].order != 0 {
             i += 1;
         }
-        if i - start > 1 {
-            chars[start..i].sort_by_key(|x| combining_class(x.c));
+        let run = &mut chars[start..i];
+        if run.len() > 1 && run.len() <= MAX_MARK_RUN {
+            run.sort_by_key(|x| x.order);
+            if let Some(reorder) = model.reorder {
+                reorder(run);
+            }
         }
     }
+    let compose = |a: u32, b: u32| composition(a, b).or_else(|| model.compose.and_then(|f| f(a, b)));
     // Canonical composition, all or nothing per cluster: a starter with the marks after it (and
     // the starters that compose with it, as Hangul jamo do) becomes one character when every
     // part composes and the font has the result; otherwise the cluster stays as it is. A
@@ -155,9 +222,9 @@ fn normalize(font: &Font, text: &str) -> Vec<Char> {
     let mut i = 0;
     while i < chars.len() {
         let start = i;
-        let mut composite = (chars[i].selector == 0 && combining_class(chars[i].c) == 0).then_some(chars[i].c);
+        let mut composite = (chars[i].selector == 0 && chars[i].order == 0).then_some(chars[i].c);
         i += 1;
-        while i < chars.len() && combining_class(chars[i].c) == 0 {
+        while i < chars.len() && chars[i].order == 0 {
             match composite.and_then(|c| composition(c, chars[i].c)).filter(|_| chars[i].selector == 0) {
                 Some(p) => {
                     composite = Some(p);
@@ -166,13 +233,15 @@ fn normalize(font: &Font, text: &str) -> Vec<Char> {
                 None => break,
             }
         }
-        while i < chars.len() && combining_class(chars[i].c) != 0 {
-            composite = composite.and_then(|c| composition(c, chars[i].c)).filter(|_| chars[i].selector == 0);
+        while i < chars.len() && chars[i].order != 0 {
+            composite = composite.and_then(|c| compose(c, chars[i].c)).filter(|_| chars[i].selector == 0);
             i += 1;
         }
         let part = &chars[start..i];
         match composite.filter(|_| part.len() > 1).and_then(|c| Some((c, glyph_of(font, c)?))) {
-            Some((c, glyph)) => out.push(Char { c, cluster: part.iter().map(|x| x.cluster).min().unwrap_or(0), selector: 0, glyph }),
+            Some((c, glyph)) => {
+                out.push(Char { c, order: mark_order(c), cluster: part.iter().map(|x| x.cluster).min().unwrap_or(0), selector: 0, glyph })
+            }
             None => out.extend_from_slice(part),
         }
     }
@@ -181,8 +250,8 @@ fn normalize(font: &Font, text: &str) -> Vec<Char> {
 
 /// The nominal glyph of every character of `text`, in logical order. A variation selector the
 /// font supports with its base selects the base's glyph; selectors are dropped.
-pub(super) fn map(font: &Font, text: &str, rtl: bool) -> Vec<GlyphInfo> {
-    normalize(font, text)
+pub(super) fn map(font: &Font, text: &str, rtl: bool, model: Normalization) -> Vec<GlyphInfo> {
+    normalize(font, text, model)
         .into_iter()
         .map(|ch| {
             let (mut c, mut glyph) = (ch.c, ch.glyph);
@@ -208,7 +277,7 @@ pub(super) fn map(font: &Font, text: &str, rtl: bool) -> Vec<GlyphInfo> {
             {
                 glyph = g;
             }
-            GlyphInfo { glyph, cluster: ch.cluster, flags, cp: c, ccc: combining_class(ch.c), ..GlyphInfo::default() }
+            GlyphInfo { glyph, cluster: ch.cluster, flags, cp: c, ccc: ch.order, ..GlyphInfo::default() }
         })
         .collect()
 }
