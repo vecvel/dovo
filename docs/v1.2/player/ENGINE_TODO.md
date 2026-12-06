@@ -401,6 +401,15 @@ hop). Rust does everything portable; the OS does only what it does better: HEIC 
 encode/decode), finding the subject for background removal (Vision on iOS, ML Kit on Android,
 no model in the app), text shaping, and GPU work only where a measured block can't keep up.
 
+**Rule for the photo editor (owner 2026-12-06).** Every pixel operation the photo editor (S8)
+adds goes into `core/image` as a recipe step, written once in Rust, never in `dovo_photo` or in
+Swift/Kotlin: tone, white balance, HSL, curves, grain, vignette, sharpen and other filters,
+masks (brush, gradient, luminance, subject), layers, text and stickers. `dovo_photo` only builds
+`ImageChain`s and draws the panels. The quick tools, the photo editor's preview and export,
+Android, and the video editor's looks (`dovo_video`) then share each operation and its tests. A
+GPU path is added only for a step measured too slow for live preview, and must match the Rust
+step's output.
+
 ```
 packages/dovo_media_engine/
 ├── kernels/                         C + NEON/SSE, built into the one library
@@ -730,7 +739,8 @@ Steps, in order (each verified before the next starts):
         anywhere else it zooms the view; zoomed in, a double tap goes back to fit.
 - [ ] **Image engine, part 2**: WebP write (lossy on our VP8 code, lossless), better JPEG
       encoding, `filters`, the rest of `color` (tone, curves, HSL, white balance, LUTs) for the
-      photo editor (S8) and the video editor's looks.
+      photo editor (S8) and the video editor's looks. Masks (brush, gradient, luminance) as recipe steps too;
+      see the photo editor rule at the top of this section.
 - [ ] **Subtitles and packaging into `av/`** from Swift (about 8 600 lines: PGS, DVB, VobSub,
       SRT, ASS, TTML; HLS packager, fMP4 writer, rewrap), each bit-exact against the Swift it
       replaces, then the Swift removed; Android uses them from the start.
