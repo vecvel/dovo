@@ -11,6 +11,7 @@ import 'package:dovo_render/image.dart';
 import 'package:dovo_render/testing.dart';
 import 'package:dovo_test_support/dovo_test_support.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -143,6 +144,104 @@ void main() {
       expect(find.text('Saved 1 photo'), findsOneWidget);
       expect(find.text('cat.jpg'), findsOneWidget);
       expect(find.text('The system couldn’t process it.'), findsOneWidget);
+    });
+
+    group('touch-ups', () {
+      setUp(CutoutStore.shared.clear);
+      tearDown(CutoutStore.shared.clear);
+
+      /// Chooses [tool] and lets the photo's copy and its things load and decode.
+      Future<QuickToolHarness> touchUp(WidgetTester tester, CutoutTool tool) async {
+        final h = QuickToolHarness();
+        await h.pump(tester, removeBackgroundTool, [h.photo('beach.jpg', width: 400, height: 300)]);
+        await h.tap(tester, find.byKey(RemoveBackgroundKeys.touchUp(tool)));
+        // Back up to the preview (the page builds lazily), and let the copy and its things decode.
+        tester.state<ScrollableState>(find.byType(Scrollable).first).position.jumpTo(0);
+        for (var i = 0; i < 3; i++) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+          await h.settle(tester);
+        }
+        expect(find.byKey(CutoutKeys.layer), findsOneWidget);
+        expect(h.fake.calls.where((c) => c == 'subjectThings'), hasLength(1), reason: 'things are found once per photo');
+        return h;
+      }
+
+      Rect picture(WidgetTester tester) {
+        final layer = tester.getRect(find.byKey(CutoutKeys.layer));
+        return quickPictureRect(layer.size, 4 / 3).shift(layer.topLeft);
+      }
+
+      testWidgets('a brush stroke is drawn live with no engine call, then is one step: undone, redone, and saved as the mask', (tester) async {
+        final h = await touchUp(tester, CutoutTool.erase);
+        final previews = h.fake.calls.where((c) => c == 'preview').length;
+        final r = picture(tester);
+        final g = await tester.startGesture(r.center - Offset(r.width / 4, 0));
+        for (var i = 0; i < 8; i++) {
+          await g.moveBy(Offset(r.width / 16, 0));
+          await tester.pump(const Duration(milliseconds: 40));
+        }
+        expect(find.byKey(CutoutKeys.loupe), findsOneWidget);
+        final loupe = tester.getRect(find.byKey(CutoutKeys.loupe));
+        expect(loupe.contains(r.center + Offset(r.width / 4, 0)), isFalse, reason: 'never under the finger');
+        expect(h.fake.calls.where((c) => c == 'preview'), hasLength(previews), reason: 'painted in Flutter while the finger is down');
+        await g.up();
+        await h.settle(tester);
+        expect(find.byKey(CutoutKeys.loupe), findsNothing);
+
+        Future<ImageChain> save() async {
+          await h.run(tester);
+          final chain = _saved(h);
+          await h.tap(tester, find.byKey(QuickResultKeys.open));
+          return chain;
+        }
+
+        var chain = await save();
+        expect(chain.ops.whereType<ImageMatte>().single.source, ImageMatteSource.luminance, reason: 'the stroke’s mask is input 1');
+        expect(chain.ops.whereType<ImageSubject>(), isEmpty);
+        expect(chain.output!.format, ImageFileFormat.png, reason: 'clear stays see-through');
+
+        await h.tap(tester, find.byKey(RemoveBackgroundKeys.undo));
+        chain = await save();
+        expect(chain.ops.whereType<ImageSubject>(), hasLength(1), reason: 'undone: the automatic cut-out');
+        await h.tap(tester, find.byKey(RemoveBackgroundKeys.redo));
+        chain = await save();
+        expect(chain.ops.whereType<ImageMatte>(), hasLength(1), reason: 'redone');
+        await h.tap(tester, find.byKey(RemoveBackgroundKeys.startOver));
+        chain = await save();
+        expect(chain.ops.whereType<ImageSubject>(), hasLength(1), reason: 'started over');
+      });
+
+      testWidgets('two fingers zoom the view and paint nothing', (tester) async {
+        final h = await touchUp(tester, CutoutTool.erase);
+        final r = picture(tester);
+        final a = await tester.startGesture(r.center - const Offset(30, 0), pointer: 91);
+        final b = await tester.startGesture(r.center + const Offset(30, 0), pointer: 92);
+        for (var i = 0; i < 6; i++) {
+          await a.moveBy(const Offset(-10, 0));
+          await b.moveBy(const Offset(10, 0));
+          await tester.pump(const Duration(milliseconds: 40));
+        }
+        await a.up();
+        await b.up();
+        await h.settle(tester);
+        expect(QuickZoomScope.of(tester.element(find.byKey(CutoutKeys.layer))), greaterThan(1.5));
+        await h.run(tester);
+        expect(_saved(h).ops.whereType<ImageSubject>(), hasLength(1), reason: 'no stroke was added');
+      });
+
+      testWidgets('magic cutout keeps the thing tapped; a tap on nothing says so', (tester) async {
+        final h = await touchUp(tester, CutoutTool.magic);
+        final r = picture(tester);
+        // The fake finds one thing: the photo's left half.
+        await tester.tapAt(r.centerRight - Offset(r.width / 8, 0));
+        await h.settle(tester);
+        expect(find.textContaining('Nothing to keep there'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 4));
+        await tester.tapAt(r.centerLeft + Offset(r.width / 8, 0));
+        await h.settle(tester);
+        await h.run(tester);
+        expect(_saved(h).ops.whereType<ImageMatte>(), hasLength(1), reason: 'the kept thing’s matte is the mask');
+      });
     });
 
     test('listed only where the engine finds subjects', () {

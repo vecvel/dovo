@@ -95,6 +95,12 @@ final class FfiImageEngine implements ImageEngine {
     return _work(task, (job) => Isolate.run(() => _encode(library, job, recipe, sources)));
   }
 
+  @override
+  Future<List<ImagePixels>> subjectThings(ImagePixels picture, {ImageTask? task}) {
+    final library = _library;
+    return _work(task, (job) => Isolate.run(() => _things(library, job, picture)));
+  }
+
   /// Runs [body] under a new job: its limits set, its progress reported to [task], cancelled by it.
   Future<T> _work<T>(ImageTask? task, Future<T> Function(int job) body) async {
     final job = _b.jobNew();
@@ -186,6 +192,31 @@ List<ImageFrame> _frames(String? library, int job, int source, int first, int co
   });
 }
 
+List<ImagePixels> _things(String? library, int job, ImagePixels picture) {
+  final b = _Core(_openCore(library));
+  if (picture.channels != 4) throw const ImageEngineException(ImageErrorCode.argument, 'an RGBA picture');
+  return b.withBytes(picture.bytes, (bytes) {
+    return b.scratch(2 * sizeOf<_Pixels>(), (o) {
+      final input = o.cast<_Pixels>();
+      final out = Pointer<_Pixels>.fromAddress(o.address + sizeOf<_Pixels>());
+      input.ref
+        ..ptr = bytes
+        ..len = picture.bytes.length
+        ..cap = 0
+        ..width = picture.width
+        ..height = picture.height
+        ..channels = 4
+        ..frames = 1;
+      _check(b, job, b.subjectThings(Pointer.fromAddress(job), input, out));
+      try {
+        return [for (var i = 0; i < out.ref.frames; i++) _pixels(b, out, i)];
+      } finally {
+        b.pixelsFree(out.ref);
+      }
+    });
+  });
+}
+
 void _save(String? library, int job, Uint8List recipe, List<int> sources, String path) {
   final b = _Core(_openCore(library));
   _withInputs(b, recipe, sources, (r, s) {
@@ -272,7 +303,9 @@ final class _Core {
         preview = l.lookupFunction<_Preview, _PreviewDart>('dovo_img_preview'),
         frames = l.lookupFunction<_Frames, _FramesDart>('dovo_img_frames'),
         run = l.lookupFunction<_Run, _RunDart>('dovo_img_run'),
-        runToBuffer = l.lookupFunction<_RunBuffer, _RunBufferDart>('dovo_img_run_to_buffer');
+        runToBuffer = l.lookupFunction<_RunBuffer, _RunBufferDart>('dovo_img_run_to_buffer'),
+        subjectThings = l.lookupFunction<Int32 Function(Pointer<Void>, Pointer<_Pixels>, Pointer<_Pixels>), int Function(Pointer<Void>, Pointer<_Pixels>, Pointer<_Pixels>)>(
+            'dovo_img_subject_instances');
 
   /// Whether [l] holds the image engine.
   static bool available(DynamicLibrary l) => l.providesSymbol('dovo_img_features');
@@ -297,6 +330,7 @@ final class _Core {
   final _FramesDart frames;
   final _RunDart run;
   final _RunBufferDart runToBuffer;
+  final int Function(Pointer<Void>, Pointer<_Pixels>, Pointer<_Pixels>) subjectThings;
 
   /// Runs [f] with [n] zeroed bytes from the core's allocator, released afterwards.
   T scratch<T>(int n, T Function(Pointer<Uint8> p) f) {

@@ -133,6 +133,20 @@ void main() {
     });
   });
 
+  testWidgets('a soft edge keeps its ink colour in the PNG', (tester) async {
+    await tester.runAsync(() async {
+      final b = SignatureBitmap(2, 1, Uint8List.fromList([0x1A, 0x2F, 0x8A, 255, 0x1A, 0x2F, 0x8A, 64]));
+      final codec = await ui.instantiateImageCodec(await encodeSignaturePng(b));
+      final round = await bitmapOf((await codec.getNextFrame()).image);
+      expect(round.rgba.sublist(0, 4), [0x1A, 0x2F, 0x8A, 255]);
+      // Straight ink read as premultiplied came back as (80, 159, 255): far brighter than the ink.
+      for (var c = 0; c < 3; c++) {
+        expect(round.rgba[4 + c], closeTo(b.rgba[4 + c], 4));
+      }
+      expect(round.rgba[7], 64);
+    });
+  });
+
   test('ink colours every pixel and keeps the alpha, so soft edges stay soft', () {
     final b = SignatureBitmap(2, 1, Uint8List.fromList([17, 17, 17, 255, 17, 17, 17, 96]));
     final out = inkSignature(b, 0xFF1E6FE5);

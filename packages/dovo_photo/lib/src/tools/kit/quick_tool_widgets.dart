@@ -323,9 +323,12 @@ class _QuickPreviewViewState extends State<QuickPreviewView> with SingleTickerPr
                 // A pick looks at the picture fitted, so the loupe's point is where the finger is.
                 resetKey: (image == null ? null : (image.width / image.height * 1000).round(), pick != null),
                 maxScale: image == null ? 1 : quickZoomLimit(Size(image.width.toDouble(), image.height.toDouble()), widget.height),
+                // Keyed: the live layer coming and going must not move the tool's layer to a new
+                // place in the stack, which would build it afresh and drop the gesture under way.
                 builder: (context, scale) => Stack(fit: StackFit.expand, children: [
                   if (image != null)
                     Center(
+                      key: const ValueKey('picture'),
                       child: AspectRatio(
                         aspectRatio: image.width / image.height,
                         child: CustomPaint(
@@ -340,6 +343,7 @@ class _QuickPreviewViewState extends State<QuickPreviewView> with SingleTickerPr
                     ),
                   if (live != null)
                     Positioned.fill(
+                      key: const ValueKey('live'),
                       child: IgnorePointer(
                         child: FadeTransition(
                           opacity: _fade,
@@ -351,7 +355,11 @@ class _QuickPreviewViewState extends State<QuickPreviewView> with SingleTickerPr
                                 child: CustomPaint(
                                   key: QuickToolKeys.live,
                                   painter: live.scene.background.a < 1 ? const QuickCheckerPainter() : null,
-                                  foregroundPainter: QuickLivePainter(live.scene, live.images),
+                                  foregroundPainter: QuickLivePainter(
+                                    live.scene,
+                                    live.images,
+                                    filterQuality: quickZoomFilter(context, live.scene.width, widget.height * live.scene.aspect, scale),
+                                  ),
                                 ),
                               ),
                             ),
@@ -359,7 +367,7 @@ class _QuickPreviewViewState extends State<QuickPreviewView> with SingleTickerPr
                         ),
                       ),
                     ),
-                  if (widget.overlay case final overlay?) Positioned.fill(child: overlay),
+                  if (widget.overlay case final overlay?) Positioned.fill(key: const ValueKey('overlay'), child: overlay),
                 ]),
               ),
             if (error != null)
@@ -393,7 +401,7 @@ class _QuickPreviewViewState extends State<QuickPreviewView> with SingleTickerPr
 /// [pixels] (a preview's) as an image to draw.
 Future<ui.Image> decodeQuickPixels(ImagePixels pixels) {
   final done = Completer<ui.Image>();
-  ui.decodeImageFromPixels(quickRgba(pixels), pixels.width, pixels.height, ui.PixelFormat.rgba8888, done.complete);
+  ui.decodeImageFromPixels(quickPremultipliedRgba(pixels), pixels.width, pixels.height, ui.PixelFormat.rgba8888, done.complete);
   return done.future;
 }
 
@@ -416,11 +424,13 @@ class QuickCheckerPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     const cell = 8.0;
-    canvas.drawRect(Offset.zero & size, Paint()..color = DovoColors.surfaceElevated);
+    final box = Offset.zero & size;
+    canvas.drawRect(box, Paint()..color = DovoColors.surfaceElevated);
     final dark = Paint()..color = DovoColors.surfaceElevatedHigher;
+    // The last row and column are cut at the box: nothing is drawn past it.
     for (var y = 0.0, row = 0; y < size.height; y += cell, row++) {
       for (var x = (row.isOdd ? cell : 0.0); x < size.width; x += cell * 2) {
-        canvas.drawRect(Rect.fromLTWH(x, y, cell, cell), dark);
+        canvas.drawRect(Rect.fromLTWH(x, y, cell, cell).intersect(box), dark);
       }
     }
   }

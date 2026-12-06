@@ -7,15 +7,18 @@
 //
 // [QuickLiveScene.of] reads a chain that starts from a canvas into steps Flutter draws: filled and
 // outlined shapes (with the chain's compositing operators), shadows, layers of a photo (their crops
-// and resizes become one source and destination rectangle; shrinking a photo and growing it back
-// becomes a blur), text, and the whole picture made small and grown back (a blur). A chain with an
-// operation it can't draw (a look table, a matte, a turn) has no live scene; that tool's preview
-// simply renders when the finger lifts.
+// and resize become one source and destination rectangle), text, and blurs: a photo, or the whole
+// picture, made small and grown back. A blur is the engine's own: each of its resizes runs on the
+// GPU with the engine's filter, weights and edge rule (shaders/quick_resample.frag), so a blurred
+// backdrop looks the same live as rendered. A chain with an operation it can't draw (a look table,
+// a matte, a turn, a resize in linear light) has no live scene; that tool's preview simply renders
+// when the finger lifts.
 
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:dovo_render/image.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 /// One step of a live scene.
@@ -59,15 +62,41 @@ final class QuickLiveShadow extends QuickLiveStep {
   final Color colour;
 }
 
-/// The part [src] of input [input] drawn into [dst], blurred by [blur] (destination pixels).
+/// One resize of the engine's, run on the GPU: the part [window] of a picture made [width] x
+/// [height] with [filter].
+@immutable
+final class QuickLiveResize {
+  /// The resize.
+  const QuickLiveResize(this.window, this.width, this.height, this.filter);
+
+  /// The part resized, in the picture's pixels.
+  final Rect window;
+
+  /// The new size.
+  final int width, height;
+
+  /// How it is resampled.
+  final ImageResizeFilter filter;
+
+  @override
+  bool operator ==(Object other) =>
+      other is QuickLiveResize && other.window == window && other.width == width && other.height == height && other.filter == filter;
+
+  @override
+  int get hashCode => Object.hash(window, width, height, filter);
+}
+
+/// The part [src] of input [input] drawn into [dst]; with [resizes], the input is first resized by
+/// each in turn as the engine does (a photo made small and grown back: a blur), and [src] is the
+/// part of the last one's result, drawn pixel for pixel.
 final class QuickLiveImage extends QuickLiveStep {
   /// The layer.
-  const QuickLiveImage(this.input, this.src, this.dst, {this.mode = BlendMode.srcOver, this.opacity = 1, this.blur = 0});
+  const QuickLiveImage(this.input, this.src, this.dst, {this.mode = BlendMode.srcOver, this.opacity = 1, this.resizes = const []});
 
   /// The input.
   final int input;
 
-  /// The part of the input, in its pixels.
+  /// The part drawn: of the input, or of the last resize's result.
   final Rect src;
 
   /// Where it goes, in the picture's pixels.
@@ -79,8 +108,8 @@ final class QuickLiveImage extends QuickLiveStep {
   /// Its opacity.
   final double opacity;
 
-  /// How blurred it is.
-  final double blur;
+  /// The resizes made before it is drawn.
+  final List<QuickLiveResize> resizes;
 }
 
 /// [text] set at [at], [size] pixels high, lines broken at [maxWidth] (0: never).
@@ -107,13 +136,20 @@ final class QuickLiveText extends QuickLiveStep {
   final Color colour;
 }
 
-/// Everything drawn so far, blurred by [sigma].
-final class QuickLiveBlur extends QuickLiveStep {
+/// Everything drawn so far made [width] x [height] with [down] and grown back with [up]: the
+/// engine's blur of the whole picture.
+final class QuickLiveShrink extends QuickLiveStep {
   /// The blur.
-  const QuickLiveBlur(this.sigma);
+  const QuickLiveShrink(this.width, this.height, this.down, this.up);
 
-  /// How much.
-  final double sigma;
+  /// The size it is made.
+  final int width, height;
+
+  /// How it is made small.
+  final ImageResizeFilter down;
+
+  /// How it is grown back.
+  final ImageResizeFilter up;
 }
 
 /// A chain's picture as steps Flutter draws: [width] x [height] pixels on [background].
@@ -133,13 +169,16 @@ final class QuickLiveScene {
   /// Width over height.
   double get aspect => width / height;
 
+  /// Whether it resizes on the GPU, which needs [loadQuickLiveResizer] done first.
+  bool get resizes => steps.any((s) => s is QuickLiveShrink || (s is QuickLiveImage && s.resizes.isNotEmpty));
+
   /// The scene of [chain] over inputs of [inputs] sizes (upright copies); null when the chain
   /// doesn't start from a canvas or does something a live scene can't draw.
   static QuickLiveScene? of(ImageChain chain, List<Size> inputs) {
     final canvas = chain.canvas;
     if (canvas == null || canvas.width <= 0 || canvas.height <= 0) return null;
     final steps = <QuickLiveStep>[];
-    (int, int)? shrunk;
+    ImageResize? shrunk;
     for (final op in chain.ops) {
       switch (op) {
         case ImageOrient(orientation: 0) || ImageConvert() || ImageProfile():
@@ -169,12 +208,12 @@ final class QuickLiveScene {
             },
             _colour(op.colour),
           ));
-        case ImageResize(:final width, :final height):
+        case ImageResize(:final width, :final height, :final filter, linearLight: false):
           // The whole picture made small and grown back: a blur.
           if (shrunk == null && width < canvas.width && height < canvas.height) {
-            shrunk = (width, height);
+            shrunk = op;
           } else if (shrunk != null && width == canvas.width && height == canvas.height) {
-            steps.add(QuickLiveBlur(0.5 * canvas.width / math.max(1, shrunk.$1)));
+            steps.add(QuickLiveShrink(shrunk.width, shrunk.height, shrunk.filter, filter));
             shrunk = null;
           } else {
             return null;
@@ -194,14 +233,17 @@ final class QuickLiveScene {
     return QuickLiveShape(_path(s.path, s.rule), c.withValues(alpha: c.a * s.paint.opacity), stroke: s.strokeWidth, mode: mode);
   }
 
-  /// A layer as one rectangle of its input drawn into one of the picture.
+  /// A layer as one rectangle of its input drawn into one of the picture: sampled by the GPU when
+  /// it is resized once (moved, zoomed), resized as the engine does when more than once (a blur).
   static QuickLiveImage? _layer(ImageLayer l, Size input) {
     final mode = _mode(l.paint);
     if (mode == null || input.isEmpty) return null;
+    // The part shown, in the input's pixels; the same in the latest resize's result.
     var src = Offset.zero & input;
+    var part = src;
     var size = input;
-    // The smallest the photo was made on the way, as a share of the part it shows.
-    var least = 1.0;
+    final resizes = <QuickLiveResize>[];
+    var linear = false;
     for (final op in l.ops) {
       switch (op) {
         case ImageOrient(orientation: 0) || ImageConvert() || ImageProfile():
@@ -209,26 +251,55 @@ final class QuickLiveScene {
         case ImageCrop(:final x, :final y, :final width, :final height):
           final (kx, ky) = (src.width / size.width, src.height / size.height);
           src = Rect.fromLTWH(src.left + x * kx, src.top + y * ky, width * kx, height * ky);
+          part = Rect.fromLTWH(part.left + x, part.top + y, width.toDouble(), height.toDouble());
           size = Size(width.toDouble(), height.toDouble());
-        case ImageResize(:final width, :final height):
-          size = Size(width.toDouble(), height.toDouble());
-          least = math.min(least, size.width / src.width);
+        case ImageResize(:final width, :final height, :final filter):
+          resizes.add(QuickLiveResize(part, width, height, filter));
+          linear |= op.linearLight;
+          part = Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble());
+          size = part.size;
         default:
           return null;
       }
     }
-    final scale = size.width / src.width;
-    // A pixel of the smallest copy covers scale / least of the result's: blurred about that much.
-    final blur = least < scale * 0.5 ? 0.5 * scale / least : 0.0;
-    return QuickLiveImage(
-      l.input,
-      src,
-      Rect.fromLTWH(l.x.toDouble(), l.y.toDouble(), size.width, size.height),
-      mode: mode,
-      opacity: l.paint.opacity,
-      blur: blur,
-    );
+    final dst = Rect.fromLTWH(l.x.toDouble(), l.y.toDouble(), size.width, size.height);
+    if (resizes.length < 2) return QuickLiveImage(l.input, src, dst, mode: mode, opacity: l.paint.opacity);
+    if (linear) return null;
+    return QuickLiveImage(l.input, part, dst, mode: mode, opacity: l.paint.opacity, resizes: List.unmodifiable(resizes));
   }
+}
+
+/// The GPU program the live layer resizes with, once [loadQuickLiveResizer] has loaded it.
+ui.FragmentProgram? _resizer;
+
+/// Loads the GPU program the live layer's resizes run (a scene that [QuickLiveScene.resizes] is
+/// drawn once it is done) from [asset] (this package's own tests name it without the package).
+Future<void> loadQuickLiveResizer({String asset = 'packages/dovo_photo/shaders/quick_resample.frag'}) async =>
+    _resizer ??= await ui.FragmentProgram.fromAsset(asset);
+
+/// Whether [loadQuickLiveResizer] is done.
+bool get quickLiveResizerLoaded => _resizer != null;
+
+/// [r] of [image], made by the GPU as the engine makes it.
+ui.Image _resize(ui.Image image, QuickLiveResize r) {
+  final shader = _resizer!.fragmentShader()
+    ..setFloat(0, image.width.toDouble())
+    ..setFloat(1, image.height.toDouble())
+    ..setFloat(2, r.window.left)
+    ..setFloat(3, r.window.top)
+    ..setFloat(4, r.window.right)
+    ..setFloat(5, r.window.bottom)
+    ..setFloat(6, r.width.toDouble())
+    ..setFloat(7, r.height.toDouble())
+    ..setFloat(8, r.filter.index.toDouble())
+    ..setImageSampler(0, image);
+  final recorder = ui.PictureRecorder();
+  Canvas(recorder).drawRect(Rect.fromLTWH(0, 0, r.width.toDouble(), r.height.toDouble()), Paint()..shader = shader);
+  final picture = recorder.endRecording();
+  final out = picture.toImageSync(r.width, r.height);
+  picture.dispose();
+  shader.dispose();
+  return out;
 }
 
 Color _colour(ImageColour c) => Color.from(alpha: c.a.clamp(0.0, 1.0), red: c.r.clamp(0.0, 1.0), green: c.g.clamp(0.0, 1.0), blue: c.b.clamp(0.0, 1.0));
@@ -315,7 +386,7 @@ Path _path(ImagePath p, ImageFillRule rule) {
 /// Draws [scene] fitted to its box, each input from [images] (the same order as the chain's).
 class QuickLivePainter extends CustomPainter {
   /// The painter.
-  const QuickLivePainter(this.scene, this.images);
+  const QuickLivePainter(this.scene, this.images, {this.filterQuality = FilterQuality.medium});
 
   /// What to draw.
   final QuickLiveScene scene;
@@ -323,41 +394,46 @@ class QuickLivePainter extends CustomPainter {
   /// The inputs.
   final List<ui.Image> images;
 
+  /// How the picture is sampled into its box: the rendered preview's.
+  final FilterQuality filterQuality;
+
   @override
   void paint(Canvas canvas, Size size) {
     final bounds = Rect.fromLTWH(0, 0, scene.width.toDouble(), scene.height.toDouble());
-    ui.Picture? done;
-    var blur = 0.0;
-    var from = 0;
-    // Each blur of the whole picture closes a part; the next part starts from it, blurred.
-    for (var i = 0; i <= scene.steps.length; i++) {
-      final end = i == scene.steps.length;
-      if (!end && scene.steps[i] is! QuickLiveBlur) continue;
-      final recorder = ui.PictureRecorder();
-      final c = Canvas(recorder, bounds)..saveLayer(bounds, Paint());
-      if (done == null) {
-        c.drawRect(bounds, Paint()..color = scene.background);
-      } else {
-        c
-          ..saveLayer(bounds, Paint()..imageFilter = ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur, tileMode: TileMode.clamp))
-          ..drawPicture(done)
-          ..restore();
-        done.dispose();
-      }
-      for (final step in scene.steps.sublist(from, i)) {
+    var recorder = ui.PictureRecorder();
+    // Each part in a layer of its own, so a clearing operator never reaches past the picture.
+    var c = Canvas(recorder, bounds)
+      ..saveLayer(bounds, Paint())
+      ..drawRect(bounds, Paint()..color = scene.background);
+    for (final step in scene.steps) {
+      if (step is! QuickLiveShrink) {
         _draw(c, step);
+        continue;
       }
+      // The whole picture so far, made small and grown back as the engine does; the next part
+      // starts from it.
       c.restore();
-      done = recorder.endRecording();
-      if (!end) blur = (scene.steps[i] as QuickLiveBlur).sigma;
-      from = i + 1;
+      final picture = recorder.endRecording();
+      final whole = picture.toImageSync(scene.width, scene.height);
+      picture.dispose();
+      final small = _resize(whole, QuickLiveResize(bounds, step.width, step.height, step.down));
+      whole.dispose();
+      final back = _resize(small, QuickLiveResize(Rect.fromLTWH(0, 0, step.width.toDouble(), step.height.toDouble()), scene.width, scene.height, step.up));
+      small.dispose();
+      recorder = ui.PictureRecorder();
+      c = Canvas(recorder, bounds)
+        ..saveLayer(bounds, Paint())
+        ..drawImage(back, Offset.zero, Paint());
+      back.dispose();
     }
-    canvas
-      ..save()
-      ..scale(size.width / scene.width, size.height / scene.height)
-      ..drawPicture(done!)
-      ..restore();
+    c.restore();
+    // Made at the picture's size and drawn into the box as the rendered preview is, so the two
+    // differ only where their pixels do.
+    final done = recorder.endRecording();
+    final picture = done.toImageSync(scene.width, scene.height);
     done.dispose();
+    canvas.drawImageRect(picture, bounds, Offset.zero & size, Paint()..filterQuality = filterQuality);
+    picture.dispose();
   }
 
   void _draw(Canvas c, QuickLiveStep step) {
@@ -375,9 +451,9 @@ class QuickLivePainter extends CustomPainter {
         if (step.input >= images.length) return;
         final paint = Paint()
           ..filterQuality = FilterQuality.medium
-          ..color = Color.from(alpha: step.opacity.clamp(0.0, 1.0), red: 0, green: 0, blue: 0);
-        if (step.blur > 0) paint.imageFilter = ui.ImageFilter.blur(sigmaX: step.blur, sigmaY: step.blur, tileMode: TileMode.clamp);
-        c.drawImageRect(images[step.input], step.src, step.dst, paint..blendMode = step.mode);
+          ..color = Color.from(alpha: step.opacity.clamp(0.0, 1.0), red: 0, green: 0, blue: 0)
+          ..blendMode = step.mode;
+        c.drawImageRect(step.resizes.isEmpty ? images[step.input] : _resized(images[step.input], step.resizes), step.src, step.dst, paint);
       case QuickLiveText():
         final painter = TextPainter(
           text: TextSpan(text: step.text, style: TextStyle(fontSize: step.size, color: step.colour, height: 1.2)),
@@ -392,10 +468,28 @@ class QuickLivePainter extends CustomPainter {
         painter
           ..paint(c, step.at)
           ..dispose();
-      case QuickLiveBlur():
+      case QuickLiveShrink():
         break;
     }
   }
+
+  /// [image] resized by each of [resizes] in turn. A layer's resizes don't change while a finger
+  /// moves it, so the last result of each input is kept.
+  static ui.Image _resized(ui.Image image, List<QuickLiveResize> resizes) {
+    final kept = _kept[image];
+    if (kept != null && listEquals(kept.resizes, resizes)) return kept.image;
+    var out = image;
+    for (final r in resizes) {
+      final next = _resize(out, r);
+      if (!identical(out, image)) out.dispose();
+      out = next;
+    }
+    kept?.image.dispose();
+    _kept[image] = (resizes: resizes, image: out);
+    return out;
+  }
+
+  static final _kept = Expando<({List<QuickLiveResize> resizes, ui.Image image})>();
 
   void _shape(Canvas c, QuickLiveShape s) => c.drawPath(
         s.path,
@@ -407,7 +501,7 @@ class QuickLivePainter extends CustomPainter {
       );
 
   @override
-  bool shouldRepaint(QuickLivePainter old) => !identical(old.scene, scene) || !_same(old.images, images);
+  bool shouldRepaint(QuickLivePainter old) => !identical(old.scene, scene) || !_same(old.images, images) || old.filterQuality != filterQuality;
 
   static bool _same(List<ui.Image> a, List<ui.Image> b) {
     if (a.length != b.length) return false;
