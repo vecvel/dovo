@@ -18,7 +18,7 @@
 
 [At a glance](#-at-a-glance) · [Release](#-release-100) · [Roadmap](#%EF%B8%8F-roadmap) · [Engine](#-the-media-engine) · [Features](#-features) · [Platforms](#-platforms) · [Privacy](#-privacy) · [Build](#-getting-started)
 
-<img src="assets/branding/store/feature_graphic.svg?v=3" alt="Dovo: one place for media and docs" width="100%">
+<img src="postdev/app-store/images/appstore-header-3840x1646.png" alt="Dovo: videos, photos and files, in one place" width="100%">
 
 </div>
 
@@ -55,10 +55,12 @@ Dovo's first store release is **1.0.0** for **iPhone and iPad**. The milestones 
 | App Store Connect record: "Dovo: Media, Docs & Editor", subtitle "One place for media & docs", Photo & Video / Productivity | ✅ Created |
 | Store text: description, keywords, promotional text, release notes, review notes | ✅ Written (`ios/fastlane/metadata`) |
 | Privacy: "Data Not Collected", privacy policy and support page text | ✅ Written; pages go up on the website |
-| Store art: iPhone 6.9" and iPad 13" screenshots, header, search and universal images | 🚧 Final captures from `main` |
+| Store art: iPhone 6.9" and iPad 13" screenshots, header and search images | ✅ Done (`postdev/app-store`) |
 | App preview: vertical film, 886x1920, 25 s | ✅ Done |
 | Age rating, content rights and App Privacy declarations | ⏳ Owner, in App Store Connect |
 | Upload and submit for review | ⏳ After the owner's go |
+
+<p align="center"><img src="postdev/app-store/images/appstore-search-3840x2560.png" alt="Dovo on iPad and iPhone" width="70%"></p>
 
 **Google Play** follows as a later release with every feature on Android (see the roadmap).
 
