@@ -1030,6 +1030,33 @@ Per phase:
         on Times Roman (Apple tables, 4.96 / 0.72 / 4.18), Thonburi (Apple tables, 28.8 / 9.03 /
         18.6) and Arial Hebrew (9.73 / 1.59 / 8.04), and above the reference on most rows. Both
         gaps are the work of `SHAPING_PLAN.md`, starting with its stage table (S0).
+- [x] **Shaping speed S0: the stage table** (2026-12-06, branch `font-speed`). `dovo_font`'s
+      `stage-times` feature (off in every shipped build) times each stage on the CPU counter;
+      `fontcheck shape-batch --time --stages` adds the time per stage, allocations per run and the
+      memory plans hold, and every tool reports `first_ms` (font file opened to first line
+      shaped, so plan building counts). The bench runs ours, the reference and CoreText in turn,
+      five rounds, medians (`compare.py bench`). Baseline, sum over each script's fonts, ms:
+
+      | Script | Fonts | Ours | Reference | CoreText | Ours / ref | Where our time goes |
+      |---|---|---|---|---|---|---|
+      | Latin | 14 | 32.1 | 17.5 | 102.6 | 1.83 | chars 41 %, pair kerning 16 %, `morx` 12 %, ligatures 9 % |
+      | Arabic | 12 | 81.8 | 50.7 | 185.3 | 1.62 | chained 22 %, context 19 %, `morx` 16 %, chars 12 % |
+      | Hebrew | 6 | 21.3 | 6.2 | 69.1 | 3.42 | `morx` 38 %, `kerx` 26 %, chars 20 % |
+      | Devanagari | 7 | 73.1 | 36.1 | 117.9 | 2.02 | `morx` 36 %, Indic model 24 %, chars 12 %, ligatures 11 % |
+      | Bengali | 5 | 32.1 | 15.3 | 52.8 | 2.11 | `morx` 39 %, Indic model 20 %, chained 14 % |
+      | Tamil | 4 | 23.0 | 10.9 | 42.7 | 2.10 | Indic model 44 %, chars 22 %, ligatures 10 % |
+      | Thai | 6 | 39.7 | 15.1 | 53.7 | 2.63 | `morx` 77 %, chars 13 % |
+      | CJK | 6 | 3.3 | 2.2 | 39.8 | 1.53 | chars 73 %, finish 12 % |
+      | Emoji | 2 | 2.3 | 0.8 | 3.7 | 3.07 | `morx` 60 %, ligatures 19 % |
+
+      Above CoreText: Times Roman, Arial Hebrew and Thonburi, all three in Apple's tables (`morx`
+      29.6 ms on Thonburi, `kerx` 5.7 ms on Arial Hebrew). Above the reference: every row.
+      Allocations per warm run 7 to 23 (Indic 80 to 109). Plan memory 7 KB to 1.3 MB (Noto Sans SC
+      over the 1 MB budget: coverage bit sets of high glyph ids). First line: at or near the
+      reference on every font. Not in `SHAPING_PLAN.md`: `morx`/`kerx` (the largest gap on every
+      script that has Apple-table fonts) and the Indic model's own time; both join the compiled
+      plan (S1: state tables, class lookups and kerning compiled to native arrays) and S4 (the
+      Indic syllable machine as a table-driven automaton without allocations).
 - [x] **Foundations: PDF object layer** (2026-12-06, branch `pdf-objects`): `core/pdf`
       (`dovo_pdf`, no FFI yet), from ISO 32000-2. Lexer and parser; cross-reference tables and
       streams, hybrid files, `/Prev` chains, object streams; repair by scan (at open, or late
