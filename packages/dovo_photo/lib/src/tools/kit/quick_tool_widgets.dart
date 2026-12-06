@@ -355,7 +355,11 @@ class _QuickPreviewViewState extends State<QuickPreviewView> with SingleTickerPr
                                 child: CustomPaint(
                                   key: QuickToolKeys.live,
                                   painter: live.scene.background.a < 1 ? const QuickCheckerPainter() : null,
-                                  foregroundPainter: QuickLivePainter(live.scene, live.images),
+                                  foregroundPainter: QuickLivePainter(
+                                    live.scene,
+                                    live.images,
+                                    filterQuality: quickZoomFilter(context, live.scene.width, widget.height * live.scene.aspect, scale),
+                                  ),
                                 ),
                               ),
                             ),
