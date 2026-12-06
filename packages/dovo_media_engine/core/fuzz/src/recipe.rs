@@ -1,7 +1,7 @@
 //! `image_recipe`: the recipe reader and runner (`../image/src/recipe`), as the C interface uses
 //! them. The input is a recipe's records (the header is added). A recipe that reads is previewed
 //! and, with an output, run and saved, over three small inputs (a turned camera JPEG, a GIF of
-//! three frames, an RGBA PNG) and a platform that finds subjects and sets text. Saved files must
+//! three frames, an RGBA PNG) and a platform that finds subjects and text and sets text. Saved files must
 //! read back; a preview must keep to its size; a cancelled run must stop.
 
 use std::sync::OnceLock;
@@ -33,6 +33,13 @@ impl Platform for Fake {
     fn subject_matte(&self, picture: &PictureRef<'_>) -> Result<Picture, Error> {
         let (w, h) = (picture.width, picture.height);
         Ok(Picture::from_u8(w, h, Format::new(Layout::Gray, 8), (0..w * h).map(|i| ((i % w) * 255 / w) as u8).collect()).expect("matte"))
+    }
+
+    fn text_regions(&self, picture: &PictureRef<'_>) -> Result<Picture, Error> {
+        // A line across the middle third.
+        let (w, h) = (picture.width, picture.height);
+        let line = |i: usize| (h / 3..h - h / 3).contains(&(i / w)) && (w / 6..w - w / 6).contains(&(i % w));
+        Ok(Picture::from_u8(w, h, Format::new(Layout::Gray, 8), (0..w * h).map(|i| if line(i) { 255 } else { 0 }).collect()).expect("regions"))
     }
 
     fn text_path(&self, text: &str, _: &str, size: f64, _: f64, _: TextAlign) -> Result<Path, Error> {

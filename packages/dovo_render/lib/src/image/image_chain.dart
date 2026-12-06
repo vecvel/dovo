@@ -622,16 +622,20 @@ final class ImageMatte extends ImageOp {
 }
 
 /// Keeps the picture's subject (people, animals, things in front), or with [invert] the rest
-/// (ImageFeatures.subject).
+/// (ImageFeatures.subject). The subject's edge follows the picture's own (hair, fur).
 final class ImageSubject extends ImageOp {
   /// Keeps the subject, or the rest.
-  const ImageSubject({this.invert = false});
+  const ImageSubject({this.invert = false, this.keepText = false});
 
   /// Keeps the rest instead.
   final bool invert;
 
+  /// Keeps the text near the subject with it (a caption, a sign held up, print on a poster), which
+  /// subject models leave out; all text when there is no subject (ImageFeatures.findText).
+  final bool keepText;
+
   @override
-  void _write(_Writer w) => w.record(0x24, (b) => b.flag(invert));
+  void _write(_Writer w) => w.record(0x24, (b) => b.u8((invert ? 1 : 0) | (keepText ? 2 : 0)));
 }
 
 /// How a text block's lines line up.

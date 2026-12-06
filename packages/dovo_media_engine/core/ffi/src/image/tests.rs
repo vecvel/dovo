@@ -108,7 +108,7 @@ fn layouts_match_the_header() {
     let word = size_of::<usize>();
     assert_eq!(size_of::<DovoImgPixels>(), 3 * word + 16);
     assert_eq!(offset_of!(DovoImgPixels, frames), 3 * word + 12);
-    assert_eq!(size_of::<DovoImgPlatform>(), 5 * word);
+    assert_eq!(size_of::<DovoImgPlatform>(), 6 * word);
 }
 
 /// Every dovo_img_ function the header declares is in the keep table, and only those.
@@ -279,11 +279,12 @@ unsafe extern "C" fn torn(picture: *const DovoImgPixels, out: *mut DovoImgPixels
     0
 }
 
+/// The things of a `w` x `h` picture, dark on the left half and light on the right.
 fn instances(job: *mut DovoImgJob, w: u32, h: u32) -> (i32, DovoImgPixels) {
-    let mut rgba = vec![9u8; (w * h * 4) as usize];
+    let mut rgba: Vec<u8> = (0..w * h).flat_map(|i| if i % w < w / 2 { [20, 20, 20, 255] } else { [230, 230, 230, 255] }).collect();
     let picture = DovoImgPixels { ptr: rgba.as_mut_ptr(), len: rgba.len(), cap: 0, width: w, height: h, channels: 4, frames: 1 };
     let mut out = DovoImgPixels::EMPTY;
-    let r = unsafe { dovo_img_subject_instances(job, &picture, &mut out) };
+    let r = unsafe { dovo_img_subject_instances(job, &picture, 0, &mut out) };
     (r, out)
 }
 
@@ -317,9 +318,13 @@ unsafe extern "C" fn heic(picture: *const DovoImgPixels, _icc: *const u8, _icc_l
 
 #[test]
 fn the_platform_table_supplies_heic_subjects_and_text() {
-    let table = DovoImgPlatform { decode: None, encode_heic: Some(heic), subject_matte: Some(left_half), text_path: Some(boxes), subject_instances: Some(halves) };
+    let table = DovoImgPlatform { decode: None, encode_heic: Some(heic), subject_matte: Some(left_half), text_path: Some(boxes), subject_instances: Some(halves), text_regions: None };
     unsafe { dovo_img_set_platform(&table) };
     assert_eq!(dovo_img_features(), FEATURE_HEIC | FEATURE_SUBJECT | FEATURE_TEXT | FEATURE_INSTANCES);
+    let finds_text = DovoImgPlatform { text_regions: Some(left_half), ..table };
+    unsafe { dovo_img_set_platform(&finds_text) };
+    assert_eq!(dovo_img_features() & FEATURE_FIND_TEXT, FEATURE_FIND_TEXT);
+    unsafe { dovo_img_set_platform(&table) };
 
     let jpeg = camera_jpeg();
     let s = source(&jpeg);
@@ -350,7 +355,7 @@ fn the_platform_table_supplies_heic_subjects_and_text() {
     unsafe { dovo_img_pixels_free(m) };
     // A picture that isn't what it says, or mattes that aren't a whole stack, are refused.
     let mut bad = DovoImgPixels::EMPTY;
-    assert_eq!(unsafe { dovo_img_subject_instances(job, ptr::null(), &mut bad) }, ARGUMENT);
+    assert_eq!(unsafe { dovo_img_subject_instances(job, ptr::null(), 0, &mut bad) }, ARGUMENT);
     let torn_table = DovoImgPlatform { subject_instances: Some(torn), ..table };
     unsafe { dovo_img_set_platform(&torn_table) };
     let (r, m) = instances(job, 6, 4);

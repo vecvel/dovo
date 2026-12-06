@@ -511,6 +511,8 @@ typedef struct DovoImgPlatform {
   /// all of it first, then each thing found in front (a person, an animal, an object) on its own;
   /// the first alone when nothing is found.
   int32_t (*subject_instances)(const DovoImgPixels *picture, DovoImgPixels *out);
+  /// Where the RGBA picture has text: a gray matte of its size, 255 over each line found.
+  int32_t (*text_regions)(const DovoImgPixels *picture, DovoImgPixels *out);
 } DovoImgPlatform;
 
 /// Sets the platform's table (copied); NULL removes it.
@@ -521,6 +523,7 @@ void dovo_img_set_platform(const DovoImgPlatform *table);
 #define DOVO_IMG_FEATURE_SUBJECT 4
 #define DOVO_IMG_FEATURE_TEXT 8
 #define DOVO_IMG_FEATURE_INSTANCES 16
+#define DOVO_IMG_FEATURE_FIND_TEXT 32
 
 /// What the platform does: DOVO_IMG_FEATURE_* bits.
 uint32_t dovo_img_features(void);
@@ -568,10 +571,12 @@ int32_t dovo_img_preview(const DovoImgJob *job, const uint8_t *recipe, size_t re
                          const DovoImgSource *const *sources, size_t count, uint64_t max_pixels,
                          DovoImgPixels *out);
 /// The subject of an 8-bit RGBA picture as gray mattes stacked in `out`, each the picture's size,
-/// `out.frames` of them: all of it first, then each thing found in front on its own
-/// (DOVO_IMG_FEATURE_INSTANCES): the result code.
+/// `out.frames` of them: all of it first (its edge fitted to the picture, and with `flags` bit 0
+/// the text near it kept), then each thing found in front on its own, then (bit 0) each block of
+/// text on its own (DOVO_IMG_FEATURE_INSTANCES, text with DOVO_IMG_FEATURE_FIND_TEXT): the
+/// result code.
 int32_t dovo_img_subject_instances(const DovoImgJob *job, const DovoImgPixels *picture,
-                                   DovoImgPixels *out);
+                                   uint32_t flags, DovoImgPixels *out);
 /// Frames `first ..` (at most `count`) of an animated GIF, PNG or WebP, each fitted into
 /// `max_pixels` (0: full size), as RGBA stacked in `out`, and their delays in `delays_ms`
 /// (`count` entries; NULL: not wanted).

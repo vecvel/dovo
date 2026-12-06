@@ -243,6 +243,7 @@ fn reads_the_dart_layers_chain_of_every_operation() {
         s => panic!("{s:?}"),
     }
     assert!(matches!(r.steps[13], Step::Matte { input: 1, invert: true, .. }));
+    assert_eq!(r.steps[14], Step::Subject { invert: true, text: true });
     match &r.steps[15] {
         Step::Text { text, font, size, x, y, max_width, align, .. } => {
             assert_eq!((text.as_str(), font.as_str(), *size, *x, *y, *max_width, *align), ("Dovo ÄÖ", "Figtree", 20.0, 4.0, 5.0, 100.0, TextAlign::Centre));
