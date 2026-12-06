@@ -1,6 +1,6 @@
 // A whole job on pictures for the image engine: what it starts from, the operations in order and
 // how the result is saved. [ImageChain.encode] writes it in the core's recipe format, version 1
-// (packages/dovo_media_engine/core/image/src/recipe/mod.rs), in one buffer: no call into the
+// (packages/dovo_engine/core/image/src/recipe/mod.rs), in one buffer: no call into the
 // engine per operation. Coordinates are pixels of the picture at that point in the chain.
 
 import 'dart:convert';

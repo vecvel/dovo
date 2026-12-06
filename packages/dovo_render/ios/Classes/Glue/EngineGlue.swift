@@ -5,7 +5,7 @@
 // EngineEventStream) and the engine's system signal observers. `uninstall` clears every handler (plugin detach). INT-07 adds the
 // recording bridge (`recordingChanged` events and the preview mute while recording).
 
-import DovoMediaEngine
+import DovoEngine
 import Flutter
 import Foundation
 

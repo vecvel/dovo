@@ -16,7 +16,7 @@ import AVFoundation
 import ImageIO
 import XCTest
 
-@testable import DovoMediaEngine
+@testable import DovoEngine
 @testable import dovo_render
 
 final class FreezeFrameTests: XCTestCase {

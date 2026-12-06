@@ -37,7 +37,7 @@ jobs:
           flutter analyze --no-fatal-infos lib test $packages
       - run: flutter test
       - name: Engine core tests
-        working-directory: packages/dovo_media_engine/core
+        working-directory: packages/dovo_engine/core
         run: cargo test --release
 
   ios:

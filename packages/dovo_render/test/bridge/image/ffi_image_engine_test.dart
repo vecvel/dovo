@@ -1,5 +1,5 @@
 // The device engine's binding against the core built for the Mac: the core's static library
-// (cargo build -p dovo_core --release in packages/dovo_media_engine/core) is linked into a
+// (cargo build -p dovo_core --release in packages/dovo_engine/core) is linked into a
 // dynamic library here, and the engine runs through it as on the phone, without the platform's
 // HEIC, subject and text functions. Skipped when the library hasn't been built.
 @TestOn('mac-os')
@@ -12,7 +12,7 @@ import 'package:dovo_render/bridge.dart';
 import 'package:dovo_render/image.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-final _static = File('../dovo_media_engine/core/target/release/libdovo_core.a');
+final _static = File('../dovo_engine/core/target/release/libdovo_core.a');
 
 void main() {
   late Directory dir;

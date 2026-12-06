@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Plugin manifest of the render adapter. Its permissions, services and the FileProvider live in
-     the dovo_media_engine library's manifest, which the merge pulls in through the dependency. -->
+     the dovo_engine library's manifest, which the merge pulls in through the dependency. -->
 <manifest />

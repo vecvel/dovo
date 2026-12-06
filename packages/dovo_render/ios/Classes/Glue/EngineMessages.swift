@@ -1,7 +1,7 @@
 // Converts between the render API's Pigeon messages and the media engine's own values
-// (DovoMediaEngine's EngineValues.swift): requests on the way in, replies and events on the way out.
+// (DovoEngine's EngineValues.swift): requests on the way in, replies and events on the way out.
 
-import DovoMediaEngine
+import DovoEngine
 import Flutter
 
 extension BackgroundExportKindMsg {

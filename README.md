@@ -106,7 +106,7 @@ Dovo's first store release is **1.0.0** for **iPhone and iPad**. The milestones 
 
 ## ⚙️ The media engine
 
-Dovo plays and edits with its own engine, `packages/dovo_media_engine`:
+Dovo plays and edits with its own engine, `packages/dovo_engine`:
 
 - **`core/`** is portable Rust: container readers (Matroska/WebM, MP4/MOV, AVI, MPEG-TS and PS, Ogg, ASF/WMV, FLV, MXF, RealMedia, DV, raw streams, Blu-ray and DVD), audio and video decoders, subtitles and the image engine, behind one C interface (`ffi`). Every reader and decoder is written from its specification and checked bit-exact against conformance streams or the reference decoder, with a fuzz target each.
 - **`kernels/`** holds C and NEON hot loops.
@@ -258,7 +258,7 @@ A Flutter and Dart monorepo with strict package boundaries.
 dovo/
 ├── lib/                       App root, composition root, router, wiring
 ├── packages/
-│   ├── dovo_media_engine/     Media engine: Rust core, C/NEON kernels, Swift (Apple) and Kotlin (Android) layers, harness
+│   ├── dovo_engine/           Engine: Rust core, C/NEON kernels, Swift (Apple) and Kotlin (Android) layers, harness
 │   ├── dovo_playback/         Playback controller and the iOS player plugin over the engine
 │   ├── dovo_player_mpv/       libmpv player for Android, macOS, Windows and Linux (leaves format by format)
 │   ├── dovo_render/           Render and image API: engine contract, reference renderer, fonts, native bridge
@@ -319,7 +319,7 @@ flutter test
 ```
 
 ```bash
-cd packages/dovo_media_engine/core && cargo test --release
+cd packages/dovo_engine/core && cargo test --release
 ```
 
 ---

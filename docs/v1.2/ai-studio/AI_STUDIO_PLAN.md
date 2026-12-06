@@ -1610,10 +1610,10 @@ Any prefix of this list has all its dependencies satisfied. v1 dependencies are 
   - `packages/dovo_render/lib/src/fake/fake_render_engine.dart` (extends API-01)
   - `packages/dovo_render/pigeons/engine_api.dart` and the generated files (extends ENG-01/ENG-06)
   - `packages/dovo_render/lib/src/bridge/mobile_platform_services.dart` (extends ENG-03)
-  - `packages/dovo_media_engine/apple/Render/Platform/MediaPicker.swift` (extends IOS-15)
-  - `packages/dovo_media_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/platform/MediaPicker.kt` (extends AND-14)
+  - `packages/dovo_engine/apple/Render/Platform/MediaPicker.swift` (extends IOS-15)
+  - `packages/dovo_engine/android/src/main/kotlin/com/vecvel/dovo/engine/render/platform/MediaPicker.kt` (extends AND-14)
   - `packages/dovo_render/example/ios/RunnerTests/FontPick/`
-  - `packages/dovo_media_engine/android/src/test/kotlin/com/vecvel/dovo/engine/render/fontpick/`
+  - `packages/dovo_engine/android/src/test/kotlin/com/vecvel/dovo/engine/render/fontpick/`
 - **Spec:**
   - A new enum value through the frozen Pigeon surface: a lead-approved [INTEGRATION] change per BP §2.
   - **iOS:** `UIDocumentPickerViewController` with `public.truetype-ttf-font`, `public.opentype-font`, `public.font` [VERIFY UTType ids], copy into `work/picks/` as for LUTs.
