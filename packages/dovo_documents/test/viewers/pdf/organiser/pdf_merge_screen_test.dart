@@ -4,7 +4,7 @@
 // against fakes: inputs merge in list order (reordered with the screen-reader actions, removed,
 // added with the picker), photos become image inputs, an encrypted PDF asks for its password
 // first, the result is a new file next to the first Dovo folder input, Merge needs two inputs;
-// the viewer shows "Organise pages" and "Merge with…" only under a PdfToolsScope with the tools
+// the viewer's PDF tools list Organise pages and Merge only under a PdfToolsScope with the tools
 // landed, and a Replace from the organiser reopens the file; and the merge screen fits 280/375/
 // 1280 px at text scale 0.85 and 1.35 with 44 px labelled targets.
 
@@ -19,6 +19,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../card/doc_harness.dart';
 import '../viewer/pdf_fakes.dart';
 import 'organiser_fakes.dart';
+import '../viewer/pdf_tools_sheet.dart';
 
 final _a = PdfMergeItem(path: '/l/a.pdf', displayName: 'A.pdf', entryId: EntryId.parse('fe_a'));
 const _b = PdfMergeItem(path: '/d/b.pdf', displayName: 'B.pdf');
@@ -197,21 +198,20 @@ void main() {
       return scoped ? PdfToolsScope(environment: env(pick: (context, current) async => const []), child: v) : v;
     }
 
-    testWidgets('no scope or no tools: no tool buttons', (tester) async {
+    testWidgets('no scope or no tools: no PDF tools', (tester) async {
       await tester.pumpWidget(docApp(viewer(scoped: false)));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('pdf-viewer-organise')), findsNothing);
+      expect(await pdfToolsOffered(tester), isEmpty);
       await tester.pumpWidget(docApp(viewer(scoped: true, c: appleCaps)));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('pdf-viewer-organise')), findsNothing);
+      expect(await pdfToolsOffered(tester), isEmpty);
     });
 
     testWidgets('"Organise pages" opens the organiser; a Replace reopens the file', (tester) async {
       await tester.pumpWidget(docApp(viewer(scoped: true)));
       await tester.pumpAndSettle();
       expect(docs.calls.where((c) => c == 'open'), hasLength(1));
-      await tester.tap(find.byKey(const ValueKey('pdf-viewer-organise')));
-      await tester.pumpAndSettle();
+      await tapPdfTool(tester, 'organise');
       expect(find.text('Organise pages'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('pdf-organiser-page-0')));
       await tester.pump();
@@ -225,13 +225,10 @@ void main() {
       expect(docs.calls.where((c) => c == 'open'), hasLength(2), reason: 'the organiser opened its own handle');
     });
 
-    testWidgets('"Merge with…" in the options menu starts a merge with this file', (tester) async {
+    testWidgets('Merge in the PDF tools starts a merge with this file', (tester) async {
       await tester.pumpWidget(docApp(viewer(scoped: true)));
       await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('View options').first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Merge with…'));
-      await tester.pumpAndSettle();
+      await tapPdfTool(tester, 'merge');
       expect(find.text('Merge into PDF'), findsOneWidget);
       expect(find.text('Report.pdf'), findsOneWidget);
     });

@@ -18,7 +18,7 @@
 //      Cancel during a 200-page save leaves no file;
 //   3. Replace: only for a Dovo folder file (same entry, new bytes); a file from outside the
 //      library is never offered Replace and its result goes to the Library root;
-//   4. Merge with… (viewer menu) a PDF, the partner and a photo; Cancel during a merge;
+//   4. Merge (the viewer's PDF tools) a PDF, the partner and a photo; Cancel during a merge;
 //   5. the multi-select bar's Merge into PDF across tabs and types (a long press on the form's
 //      Documents row, then two photos from the Photos tab);
 //   6. Compress… every preset on the scan (sizes and times), the report and the 200-page file;
@@ -379,13 +379,6 @@ Future<void> _tab(WidgetTester tester, HomeTab tab) async {
   await tester.pump(const Duration(milliseconds: 300));
 }
 
-/// The viewer's tools: (top-bar key, View options label).
-const List<(String, String)> _viewerTools = [
-  ('pdf-viewer-organise', 'Organise pages'),
-  ('pdf-viewer-annotate', 'Annotate'),
-  ('pdf-viewer-sign', 'Sign…'),
-];
-
 Future<void> _tapKey(WidgetTester tester, String key, {String? what}) async {
   await E2eApp.pumpUntil(tester, () => _key(key).evaluate().isNotEmpty, what: what ?? key);
   if (_key(key).hitTestable().evaluate().isEmpty) {
@@ -694,12 +687,11 @@ void main() {
       await _tapText(tester, label);
     }
 
-    /// A viewer tool: its top-bar button, or its View options item where the bar has no room
-    /// (FIX-S4Q-1).
+    /// A viewer tool: its row in the PDF tools sheet, opened from View options (owner 2026-12-06).
     Future<void> viewerTool(String key) async {
       await E2eApp.pumpUntil(tester, () => find.tooltip('View options').evaluate().isNotEmpty, what: 'the viewer top bar');
-      if (_key(key).evaluate().isNotEmpty) return _tapKey(tester, key);
-      await viewerMenu(_viewerTools.firstWhere((t) => t.$1 == key).$2);
+      await viewerMenu('PDF tools');
+      await _tapKey(tester, key);
     }
 
     Future<void> chooseSave(String key) async {
@@ -715,8 +707,9 @@ void main() {
     // EXTENDED: S4-Q2 — the top bar on a PDF with a table of contents (FIX-S4Q-1 on the device):
     // at the device's own width and at 375 pt (the view emulated narrower), nothing overflows,
     // every bar button is fully on screen, View options and the file menu stay in the bar, and
-    // each of the six tools is in the bar or in View options exactly once.
-    const barTools = ['Search in PDF', 'Pages', 'Contents', 'Organise pages', 'Annotate', 'Sign'];
+    // each of the three reading actions is in the bar or in View options exactly once (the tools
+    // are in the PDF tools sheet, owner 2026-12-06).
+    const barTools = ['Search in PDF', 'Pages', 'Contents'];
     Future<void> checkTopBar(String at) async {
       await _settle(tester, 600);
       final err = tester.takeException();
@@ -740,8 +733,9 @@ void main() {
       await _settle(tester);
       final inMenu = [
         for (final t in barTools)
-          if (find.text(t == 'Sign' ? 'Sign…' : t).evaluate().isNotEmpty) t,
+          if (find.text(t).evaluate().isNotEmpty) t,
       ];
+      if (find.text('PDF tools').evaluate().isEmpty) finding('Viewer top bar at $at: no PDF tools in View options');
       await tester.tapAt(const Offset(2, 2));
       await _settle(tester);
       for (final t in barTools) {
@@ -758,21 +752,16 @@ void main() {
     await checkTopBar('375 pt');
     tester.view.resetPhysicalSize();
     await _settle(tester, 600);
-    // Each tool is in the top bar or, where the bar has no room (FIX-S4Q-1), in View options.
-    final inMenu = [
-      for (final (key, label) in _viewerTools)
-        if (_key(key).evaluate().isEmpty) label,
-    ];
     await E2eApp.screenshot(tester, 's4-02-viewer');
-    if (inMenu.isNotEmpty) {
-      await _tapTooltip(tester, 'View options');
-      for (final label in inMenu) {
-        expect(find.text(label), findsOneWidget, reason: '$label in View options');
-      }
-      // The menu's barrier closes it on any touch outside.
-      await tester.tapAt(const Offset(2, 2));
-      await _settle(tester);
+    // Every tool is a row of the PDF tools sheet.
+    await viewerMenu('PDF tools');
+    for (final id in ['organise', 'annotate', 'sign', 'merge', 'compress']) {
+      await E2eApp.pumpUntil(tester, () => _key('pdf-viewer-$id').evaluate().isNotEmpty, what: '$id in PDF tools');
     }
+    await E2eApp.screenshot(tester, 's4-02-pdf-tools');
+    // The sheet's barrier closes it on any touch outside.
+    await tester.tapAt(const Offset(2, 2));
+    await _settle(tester);
     await viewerTool('pdf-viewer-organise');
     await E2eApp.pumpUntil(tester, () => _key('pdf-organiser-page-5').evaluate().isNotEmpty, what: 'the organiser grid');
     await _settle(tester, 1000);
@@ -984,9 +973,9 @@ void main() {
     await _settle(tester, 800);
     await viewerBack();
 
-    // ---- 4. Merge with… ----
+    // ---- 4. Merge ----
     await openPdf(lib[_report]!);
-    await viewerMenu('Merge with…');
+    await viewerTool('pdf-viewer-merge');
     await E2eApp.pumpUntil(tester, () => _key('pdf-merge-picker-list').evaluate().isNotEmpty, what: 'the merge picker');
     await E2eApp.screenshot(tester, 's4-09-merge-picker');
     // Scrolls the picker's list to [name] and checks it (the list holds every PDF and photo).
@@ -1020,7 +1009,7 @@ void main() {
     _keep('merge', _pathOf(store, merged), {'pages': 10, 'tokens': [..._tokens[_report]!, ..._tokens[_partner]!]});
     await _settle(tester, 800);
     // Cancel a long merge: 200 + 200 + the scan.
-    await viewerMenu('Merge with…');
+    await viewerTool('pdf-viewer-merge');
     await E2eApp.pumpUntil(tester, () => _key('pdf-merge-picker-list').evaluate().isNotEmpty, what: 'the merge picker');
     await pick(lib[_long]!.displayName);
     await pick(lib[_scan]!.displayName);
@@ -1168,7 +1157,7 @@ void main() {
     await openPdf(lib[_scan]!);
     final compressSizes = <String, String>{};
     for (final preset in PdfCompressPreset.values) {
-      await viewerMenu('Compress…');
+      await viewerTool('pdf-viewer-compress');
       await E2eApp.pumpUntil(tester, () => _key('compress-run').hitTestable().evaluate().isNotEmpty, what: 'the compress sheet');
       await _tapKey(tester, 'compress-preset-${preset.name}');
       await _settle(tester, 1500);
@@ -1200,7 +1189,7 @@ void main() {
       }
     }
     // Cancel.
-    await viewerMenu('Compress…');
+    await viewerTool('pdf-viewer-compress');
     await E2eApp.pumpUntil(tester, () => _key('compress-run').hitTestable().evaluate().isNotEmpty, what: 'the compress sheet');
     await _tapKey(tester, 'compress-preset-small');
     before = _ids(store);
@@ -1233,7 +1222,7 @@ void main() {
     // The report (picture + text), the 200-page file and the tiny partner ("not smaller").
     for (final n in [_report, _long, _partner]) {
       await openPdf(n == _partner ? store.reader.entry(lib[_partner]!.id)! : lib[n]!);
-      await viewerMenu('Compress…');
+      await viewerTool('pdf-viewer-compress');
       await E2eApp.pumpUntil(tester, () => _key('compress-run').hitTestable().evaluate().isNotEmpty, what: 'the compress sheet');
       await _tapKey(tester, 'compress-preset-medium');
       await _settle(tester, 1000);
@@ -1504,7 +1493,7 @@ void main() {
     _say('password PDF: organise output encrypted (locked without the password, opens with it, text kept)');
     await _settle(tester, 800);
     // Compress the unlocked PDF.
-    await viewerMenu('Compress…');
+    await viewerTool('pdf-viewer-compress');
     await E2eApp.pumpUntil(tester, () => _key('compress-run').hitTestable().evaluate().isNotEmpty, what: 'the compress sheet');
     await _tapKey(tester, 'compress-preset-small');
     before = _ids(store);
@@ -1527,7 +1516,7 @@ void main() {
       await _settle(tester, 600);
     }
     // Merge the unlocked PDF with the partner: the first encrypted input's password.
-    await viewerMenu('Merge with…');
+    await viewerTool('pdf-viewer-merge');
     await E2eApp.pumpUntil(tester, () => _key('pdf-merge-picker-list').evaluate().isNotEmpty, what: 'the merge picker');
     await pick(store.reader.entry(lib[_partner]!.id)!.displayName);
     await E2eApp.hideKeyboard(tester);
