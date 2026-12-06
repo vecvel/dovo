@@ -27,7 +27,7 @@ JSON
 
 if [[ "${5:-}" == "--upload-pictures" ]]; then
   mkdir "$stage/pictures"
-  (cd "$work" && zip -q -r -0 "$stage/pictures/$set.zip" index.json rough ./*.jpg ./*.alpha.png)
+  (cd "$work" && zip -q -r -0 "$stage/pictures/$set.zip" . -x pictures.txt)
   publish "$stage/pictures" "dovo-edge-$set" "dovo edge $set"
 fi
 
