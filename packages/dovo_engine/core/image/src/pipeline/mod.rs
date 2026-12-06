@@ -26,10 +26,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use dovo_base::pixels::{Format, Limits, Picture, PictureRef};
+use dovo_draw::{Colour, FillRule, Paint, Path as Shape, Transform as Affine};
 
 use crate::color::lut::Cube;
 use crate::color::transform::Transform;
-use crate::compose::{Colour, FillRule, Paint, Path as Shape};
 use crate::formats::{self, Band, Flow};
 use crate::geometry::orient::{self, source_of};
 use crate::geometry::resize::{Filter, Options as ResizeOptions, Resizer};
@@ -121,6 +121,12 @@ pub enum Error {
 impl From<OpError> for Error {
     fn from(e: OpError) -> Error {
         Error::Op(e)
+    }
+}
+
+impl From<dovo_draw::Error> for Error {
+    fn from(e: dovo_draw::Error) -> Error {
+        Error::Op(e.into())
     }
 }
 
@@ -624,7 +630,7 @@ fn plan(ops: &[Op], full: (usize, usize), decoded: (usize, usize), f: (f64, f64)
                 i += 1;
             }
             Op::Shape { path, rule, colour, paint } => {
-                let path = if fx == (1.0, 1.0) { path.clone() } else { path.transformed([fx.0, 0.0, 0.0, 0.0, fx.1, 0.0]) };
+                let path = if fx == (1.0, 1.0) { path.clone() } else { path.transformed(&Affine::scale(fx.0, fx.1)) };
                 steps.push(Step::Shape { path, rule: *rule, colour: *colour, paint: *paint });
                 i += 1;
             }
@@ -642,7 +648,7 @@ fn plan(ops: &[Op], full: (usize, usize), decoded: (usize, usize), f: (f64, f64)
                 i += 1;
             }
             Op::Shadow { path, rule, dx, dy, sigma, colour } => {
-                let path = if fx == (1.0, 1.0) { path.clone() } else { path.transformed([fx.0, 0.0, 0.0, 0.0, fx.1, 0.0]) };
+                let path = if fx == (1.0, 1.0) { path.clone() } else { path.transformed(&Affine::scale(fx.0, fx.1)) };
                 let sigma = (*sigma as f64 * (fx.0 * fx.1).sqrt()) as f32;
                 steps.push(Step::Shadow { path, rule: *rule, dx: dx * fx.0, dy: dy * fx.1, sigma, colour: *colour });
                 i += 1;
@@ -837,9 +843,9 @@ impl Stage for ShapeStage {
         if self.bounds.is_none_or(|b| b[3] <= y0 || b[1] >= y1) {
             return next(band);
         }
-        let mask = self.path.transformed([1.0, 0.0, 0.0, 0.0, 1.0, -y0]).fill(self.rule, self.width, band.picture.height, &self.limits)?;
+        let mask = self.path.transformed(&Affine::translate(0.0, -y0)).fill(self.rule, self.width, band.picture.height, &self.limits)?;
         let mut p = band.picture.to_picture();
-        crate::compose::fill_mask(&mut p, &mask, self.colour, self.paint)?;
+        dovo_draw::fill_mask(&mut p, &mask, self.colour, self.paint)?;
         next(Band { y: band.y, picture: p.view() })
     }
 }
@@ -858,7 +864,7 @@ impl Stage for OverlayStage {
             return next(band);
         }
         let mut p = band.picture.to_picture();
-        crate::compose::composite(&mut p, &self.picture.view(), self.x, self.y - y0, None, self.paint)?;
+        dovo_draw::composite(&mut p, &self.picture.view(), self.x, self.y - y0, None, self.paint)?;
         next(Band { y: band.y, picture: p.view() })
     }
 }
@@ -936,7 +942,7 @@ impl Stage for RemapStage {
 }
 /// Paints a blurred shape's coverage, a band at a time.
 struct ShadowStage {
-    mask: crate::compose::Mask,
+    mask: dovo_draw::Mask,
     colour: Colour,
 }
 
@@ -949,9 +955,9 @@ impl Stage for ShadowStage {
             return next(band);
         }
         let rows = &m.data[(a - m.y) as usize * m.width..(b - m.y) as usize * m.width];
-        let slice = crate::compose::Mask::new(m.x, a - y0, m.width, (b - a) as usize, rows.to_vec()).ok_or(OpError::Invalid("shadow"))?;
+        let slice = dovo_draw::Mask::new(m.x, a - y0, m.width, (b - a) as usize, rows.to_vec()).ok_or(OpError::Invalid("shadow"))?;
         let mut p = band.picture.to_picture();
-        crate::compose::fill_mask(&mut p, &slice, self.colour, Paint::default())?;
+        dovo_draw::fill_mask(&mut p, &slice, self.colour, Paint::default())?;
         next(Band { y: band.y, picture: p.view() })
     }
 }
@@ -1027,12 +1033,12 @@ impl Stage for MatteStage {
                         if has_alpha {
                             let k = if premultiplied { m } else { 1.0 };
                             for c in 0..colours {
-                                dp[c] = crate::raster::Sample::from_f32(crate::raster::Sample::to_f32(sp[c]) * k, max);
+                                dp[c] = dovo_base::pixels::Sample::from_f32(dovo_base::pixels::Sample::to_f32(sp[c]) * k, max);
                             }
-                            dp[colours] = crate::raster::Sample::from_f32(crate::raster::Sample::to_f32(sp[colours]) * m, max);
+                            dp[colours] = dovo_base::pixels::Sample::from_f32(dovo_base::pixels::Sample::to_f32(sp[colours]) * m, max);
                         } else {
                             dp[..colours].copy_from_slice(&sp[..colours]);
-                            dp[colours] = crate::raster::Sample::from_f32(max * m, max);
+                            dp[colours] = dovo_base::pixels::Sample::from_f32(max * m, max);
                         }
                     }
                 }
@@ -1065,11 +1071,11 @@ fn canvas_band(width: usize, rows: usize, format: Format, colour: Colour, limits
     let max = format.max_value() as f32;
     match crate::raster::packed_mut(&mut p)? {
         crate::raster::PackedMut::U8(mut plane) => {
-            let v: Vec<u8> = px.iter().map(|&s| crate::raster::Sample::from_f32(s * max, max)).collect();
+            let v: Vec<u8> = px.iter().map(|&s| dovo_base::pixels::Sample::from_f32(s * max, max)).collect();
             plane.rows_mut().for_each(|r| r.chunks_exact_mut(v.len()).for_each(|o| o.copy_from_slice(&v)));
         }
         crate::raster::PackedMut::U16(mut plane) => {
-            let v: Vec<u16> = px.iter().map(|&s| crate::raster::Sample::from_f32(s * max, max)).collect();
+            let v: Vec<u16> = px.iter().map(|&s| dovo_base::pixels::Sample::from_f32(s * max, max)).collect();
             plane.rows_mut().for_each(|r| r.chunks_exact_mut(v.len()).for_each(|o| o.copy_from_slice(&v)));
         }
     }
@@ -1110,7 +1116,7 @@ fn op_size(op: &Op, (w, h): (usize, usize)) -> Result<(usize, usize), OpError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::compose::Blend;
+    use dovo_draw::Blend;
     use crate::geometry::{crop, resize::resize};
     use dovo_base::pixels::Layout;
 
@@ -1166,8 +1172,8 @@ mod tests {
         p = cube().apply(&p.view(), &l).unwrap();
         p = crate::geometry::rotate_by(&p.view(), 7.5, true, Sampling::Bicubic, Edge::Colour([0.1, 0.2, 0.3, 1.0]), &l).unwrap();
         let mask = Shape::ellipse(60.0, 50.0, 30.0, 20.0).fill(FillRule::NonZero, p.width, p.height, &l).unwrap();
-        crate::compose::fill_mask(&mut p, &mask, [0.9, 0.1, 0.1, 0.7], Paint { blend: Blend::Multiply, ..Paint::default() }).unwrap();
-        crate::compose::composite(&mut p, &overlay().view(), -5, 120, None, Paint::default()).unwrap();
+        dovo_draw::fill_mask(&mut p, &mask, [0.9, 0.1, 0.1, 0.7], Paint { blend: Blend::Multiply, ..Paint::default() }).unwrap();
+        dovo_draw::composite(&mut p, &overlay().view(), -5, 120, None, Paint::default()).unwrap();
         p = orient::orient(&p.view(), Orientation::FlipHorizontal, &l).unwrap();
         p = resize(&p.view(), 150, 170, ResizeOptions::default(), &l).unwrap();
         orient::orient(&p.view(), Orientation::Transverse, &l).unwrap()
@@ -1278,8 +1284,8 @@ mod tests {
         // By hand on a whole canvas.
         let mut want = canvas_band(160, 130, rgba, colour, &l).unwrap();
         let shape = disc.fill(FillRule::NonZero, 160, 130, &l).unwrap();
-        crate::compose::drop_shadow(&mut want, &shape, 6, 4, 3.0, [0.0, 0.0, 0.0, 0.5], &l).unwrap();
-        crate::compose::fill_mask(&mut want, &shape, [1.0, 1.0, 1.0, 1.0], Paint::default()).unwrap();
+        dovo_draw::drop_shadow(&mut want, &shape, 6, 4, 3.0, [0.0, 0.0, 0.0, 0.5], &l).unwrap();
+        dovo_draw::fill_mask(&mut want, &shape, [1.0, 1.0, 1.0, 1.0], Paint::default()).unwrap();
         let mut stage = MatteStage::new(Arc::new(matte), true, rgba, (160, 130)).unwrap();
         let mut matted = None;
         stage.push(Band { y: 0, picture: want.view() }, &mut |b| {

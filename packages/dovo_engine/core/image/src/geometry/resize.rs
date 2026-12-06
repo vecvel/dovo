@@ -12,10 +12,11 @@
 //! A [`Resizer`] takes source rows in bands and gives output rows as soon as they are complete,
 //! holding only the rows under the kernel, so a large picture is never held whole.
 
-use dovo_base::pixels::{Format, Layout, Limits, Picture, PictureRef};
+use dovo_base::pixels::{Format, Layout, Limits, Picture, PictureRef, Sample, alpha_index};
+use dovo_base::threads::threads_for;
 
 use crate::formats::{Band, Flow};
-use crate::raster::{OpError, Packed, Sample, alpha_index, new_like, packed, threads_for};
+use crate::raster::{OpError, Packed, new_like, packed};
 
 use crate::color::transfer;
 
@@ -369,7 +370,7 @@ impl Resizer {
 }
 
 fn fill_rows<T: Sample>(data: &mut [T], stride: usize, rows: usize, pixels: usize, f: impl Fn(usize, &mut [T]) + Sync) {
-    crate::raster::rows_mut(&mut data[..stride * rows], stride, rows, pixels, f);
+    dovo_base::threads::rows_mut(&mut data[..stride * rows], stride, rows, pixels, f);
 }
 
 /// One source row to floats in 0..1 (light, when `linear`), colour premultiplied when the

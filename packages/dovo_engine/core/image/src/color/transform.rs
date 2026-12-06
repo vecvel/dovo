@@ -8,12 +8,13 @@
 //! a grid of exact results (33 points a side for three inputs, 17 for four) interpolated
 //! tetrahedrally.
 
-use dovo_base::pixels::{Format, Layout, Limits, Picture, PictureRef, PlaneMut, PlaneRef};
+use dovo_base::pixels::{Format, Layout, Limits, Picture, PictureRef, PlaneMut, PlaneRef, Sample, alpha_index};
+use dovo_base::threads::rows_mut;
 
 use super::lut::Grid;
 use super::profile::{Curve, D50, Intent, Pcs, Profile, invert3, lab_to_xyz, mul3, xyz_to_lab};
 use crate::metadata::icc::ColourSpace;
-use crate::raster::{OpError, Packed, PackedMut, Sample, alpha_index, new_like, packed, packed_mut, rows_mut};
+use crate::raster::{OpError, Packed, PackedMut, new_like, packed, packed_mut};
 
 /// A conversion from one profile to another.
 pub struct Transform {

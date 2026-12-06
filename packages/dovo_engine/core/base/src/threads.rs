@@ -1,4 +1,5 @@
-//! Ordered pipeline execution and monotonic progress counters for VP8/VP9 row wavefronts.
+//! Worker threads: ordered pipeline execution, rows of a picture on all cores, and monotonic
+//! progress counters for VP8/VP9 row wavefronts.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex};
@@ -45,6 +46,42 @@ where
                 break;
             }
             body_ref(job, 0);
+        }
+    });
+}
+
+/// Pictures from this many pixels on are worked on all cores.
+pub const PARALLEL_PIXELS: usize = 1 << 18;
+
+/// Threads for a job over `pixels` pixels in `rows` rows.
+pub fn threads_for(pixels: usize, rows: usize) -> usize {
+    if pixels < PARALLEL_PIXELS { 1 } else { cores().min(rows).max(1) }
+}
+
+/// Calls `f(y, row)` for each `stride`-sample row of `out` (the last may be shorter but holds
+/// `width` samples), on all cores in bands when there are `pixels` or more.
+pub fn rows_mut<T: Send>(out: &mut [T], stride: usize, height: usize, pixels: usize, f: impl Fn(usize, &mut [T]) + Sync) {
+    if stride == 0 || height == 0 {
+        return;
+    }
+    let threads = threads_for(pixels, height);
+    let band = height.div_ceil(threads);
+    if threads <= 1 {
+        for (y, row) in out.chunks_mut(stride).take(height).enumerate() {
+            f(y, row);
+        }
+        return;
+    }
+    std::thread::scope(|scope| {
+        for (i, rows) in out.chunks_mut(band * stride).enumerate() {
+            let f = &f;
+            scope.spawn(move || {
+                for (y, row) in rows.chunks_mut(stride).enumerate() {
+                    if i * band + y < height {
+                        f(i * band + y, row);
+                    }
+                }
+            });
         }
     });
 }

@@ -1,130 +1,20 @@
-//! Compositing: one picture or a solid colour onto another through a blend mode and a
-//! Porter-Duff operator, optionally through a coverage mask (shapes, glyphs, shadows).
+//! Drawing onto pictures: one picture or a solid colour onto another through a blend mode and
+//! a Porter-Duff operator ([`crate::blend`]), optionally through a coverage mask (shapes, glyphs,
+//! shadows).
 //!
-//! The arithmetic is the W3C's Compositing and Blending Level 1: with premultiplied source `s`
-//! (alpha `αs`) and backdrop `b` (alpha `αb`), the source colour is first mixed with the blend
-//! result, `Cs' = (1 - αb)·Cs + αb·B(Cb, Cs)`, then the operator's fractions give
-//! `co = αs·Fa·Cs' + αb·Fb·Cb` and `αo = αs·Fa + αb·Fb`. Samples are worked on as f32 in 0..1,
-//! straight or premultiplied as the picture's format says, 8 or 16 bits.
-//!
-//! The operator works within the source's rectangle (and mask); the destination outside it is
-//! left as it is. A mask clips: each pixel moves from the destination toward the composited
-//! result by its coverage. Opacity scales the source's alpha. A destination without alpha keeps
-//! the colour as if composited over black; a gray destination keeps the result's luma (BT.709).
+//! Samples are worked on as f32 in 0..1, straight or premultiplied as the picture's format says,
+//! 8 or 16 bits. The operator works within the source's rectangle (and mask); the destination
+//! outside it is left as it is. A mask clips: each pixel moves from the destination toward the
+//! composited result by its coverage. Opacity scales the source's alpha. A destination without
+//! alpha keeps the colour as if composited over black; a gray destination keeps the result's
+//! luma (BT.709). 8-bit source-over without a mask runs in a C kernel (NEON on arm64).
 
-pub mod blur;
-pub mod path;
+use dovo_base::pixels::{Alpha, Layout, Limits, Picture, PictureRef, PlaneRef, Sample, alpha_index};
+use dovo_base::threads::rows_mut;
 
-pub use blur::drop_shadow;
-pub use path::{FillRule, Mask, Path};
-
-#[cfg(test)]
-mod conformance;
-
-use dovo_base::pixels::{Alpha, Layout, Picture, PictureRef};
-
-use crate::raster::{OpError, Sample, alpha_index, rows_mut};
-
-/// How source and backdrop colours mix where both are present.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum Blend {
-    #[default]
-    Normal,
-    Multiply,
-    Screen,
-    Overlay,
-    Darken,
-    Lighten,
-    ColorDodge,
-    ColorBurn,
-    HardLight,
-    SoftLight,
-    Difference,
-    Exclusion,
-    Hue,
-    Saturation,
-    Color,
-    Luminosity,
-}
-
-impl Blend {
-    pub const ALL: [Blend; 16] = [
-        Blend::Normal,
-        Blend::Multiply,
-        Blend::Screen,
-        Blend::Overlay,
-        Blend::Darken,
-        Blend::Lighten,
-        Blend::ColorDodge,
-        Blend::ColorBurn,
-        Blend::HardLight,
-        Blend::SoftLight,
-        Blend::Difference,
-        Blend::Exclusion,
-        Blend::Hue,
-        Blend::Saturation,
-        Blend::Color,
-        Blend::Luminosity,
-    ];
-}
-
-/// Which of source and backdrop show where they overlap and where each is alone.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum Operator {
-    Clear,
-    Copy,
-    Destination,
-    #[default]
-    SourceOver,
-    DestinationOver,
-    SourceIn,
-    DestinationIn,
-    SourceOut,
-    DestinationOut,
-    SourceAtop,
-    DestinationAtop,
-    Xor,
-    /// Sum, clamped (plus-lighter).
-    Lighter,
-}
-
-impl Operator {
-    pub const ALL: [Operator; 13] = [
-        Operator::Clear,
-        Operator::Copy,
-        Operator::Destination,
-        Operator::SourceOver,
-        Operator::DestinationOver,
-        Operator::SourceIn,
-        Operator::DestinationIn,
-        Operator::SourceOut,
-        Operator::DestinationOut,
-        Operator::SourceAtop,
-        Operator::DestinationAtop,
-        Operator::Xor,
-        Operator::Lighter,
-    ];
-
-    /// The fractions `(Fa, Fb)` of source and backdrop kept.
-    #[inline(always)]
-    fn fractions(self, a_s: f32, a_b: f32) -> (f32, f32) {
-        match self {
-            Operator::Clear => (0.0, 0.0),
-            Operator::Copy => (1.0, 0.0),
-            Operator::Destination => (0.0, 1.0),
-            Operator::SourceOver => (1.0, 1.0 - a_s),
-            Operator::DestinationOver => (1.0 - a_b, 1.0),
-            Operator::SourceIn => (a_b, 0.0),
-            Operator::DestinationIn => (0.0, a_s),
-            Operator::SourceOut => (1.0 - a_b, 0.0),
-            Operator::DestinationOut => (0.0, 1.0 - a_s),
-            Operator::SourceAtop => (a_b, 1.0 - a_s),
-            Operator::DestinationAtop => (1.0 - a_b, a_s),
-            Operator::Xor => (1.0 - a_b, 1.0 - a_s),
-            Operator::Lighter => (1.0, 1.0),
-        }
-    }
-}
+use crate::Error;
+use crate::blend::{Blend, Operator, compose};
+use crate::raster::Mask;
 
 /// How a source is put down.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -144,132 +34,6 @@ impl Default for Paint {
 /// A colour: straight RGBA in 0..1.
 pub type Colour = [f32; 4];
 
-#[inline(always)]
-fn lum(c: [f32; 3]) -> f32 {
-    0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]
-}
-
-#[inline(always)]
-fn clip_colour(c: [f32; 3]) -> [f32; 3] {
-    let l = lum(c);
-    let n = c[0].min(c[1]).min(c[2]);
-    let x = c[0].max(c[1]).max(c[2]);
-    let mut c = c;
-    if n < 0.0 {
-        c = c.map(|v| l + (v - l) * l / (l - n));
-    }
-    if x > 1.0 {
-        c = c.map(|v| l + (v - l) * (1.0 - l) / (x - l));
-    }
-    c
-}
-
-#[inline(always)]
-fn set_lum(c: [f32; 3], l: f32) -> [f32; 3] {
-    let d = l - lum(c);
-    clip_colour(c.map(|v| v + d))
-}
-
-#[inline(always)]
-fn sat(c: [f32; 3]) -> f32 {
-    c[0].max(c[1]).max(c[2]) - c[0].min(c[1]).min(c[2])
-}
-
-#[inline(always)]
-fn set_sat(c: [f32; 3], s: f32) -> [f32; 3] {
-    // Indices of the largest, middle and smallest channel.
-    let (mut hi, mut mid, mut lo) = (0, 1, 2);
-    if c[hi] < c[mid] {
-        std::mem::swap(&mut hi, &mut mid);
-    }
-    if c[mid] < c[lo] {
-        std::mem::swap(&mut mid, &mut lo);
-    }
-    if c[hi] < c[mid] {
-        std::mem::swap(&mut hi, &mut mid);
-    }
-    let mut out = [0.0; 3];
-    if c[hi] > c[lo] {
-        out[mid] = (c[mid] - c[lo]) * s / (c[hi] - c[lo]);
-        out[hi] = s;
-    }
-    out
-}
-
-#[inline(always)]
-fn separable(blend: Blend, b: f32, s: f32) -> f32 {
-    match blend {
-        Blend::Multiply => b * s,
-        Blend::Screen => b + s - b * s,
-        Blend::Overlay => hard_light(s, b),
-        Blend::Darken => b.min(s),
-        Blend::Lighten => b.max(s),
-        Blend::ColorDodge => {
-            if b == 0.0 {
-                0.0
-            } else if s >= 1.0 {
-                1.0
-            } else {
-                (b / (1.0 - s)).min(1.0)
-            }
-        }
-        Blend::ColorBurn => {
-            if b >= 1.0 {
-                1.0
-            } else if s <= 0.0 {
-                0.0
-            } else {
-                1.0 - ((1.0 - b) / s).min(1.0)
-            }
-        }
-        Blend::HardLight => hard_light(b, s),
-        Blend::SoftLight => {
-            if s <= 0.5 {
-                b - (1.0 - 2.0 * s) * b * (1.0 - b)
-            } else {
-                let d = if b <= 0.25 { ((16.0 * b - 12.0) * b + 4.0) * b } else { b.sqrt() };
-                b + (2.0 * s - 1.0) * (d - b)
-            }
-        }
-        Blend::Difference => (b - s).abs(),
-        Blend::Exclusion => b + s - 2.0 * b * s,
-        _ => s,
-    }
-}
-
-#[inline(always)]
-fn hard_light(b: f32, s: f32) -> f32 {
-    if s <= 0.5 { b * 2.0 * s } else { separable(Blend::Screen, b, 2.0 * s - 1.0) }
-}
-
-/// The blend result `B(Cb, Cs)` of straight colours.
-#[inline(always)]
-fn blend_colour(blend: Blend, b: [f32; 3], s: [f32; 3]) -> [f32; 3] {
-    match blend {
-        Blend::Normal => s,
-        Blend::Hue => set_lum(set_sat(s, sat(b)), lum(b)),
-        Blend::Saturation => set_lum(set_sat(b, sat(s)), lum(b)),
-        Blend::Color => set_lum(s, lum(b)),
-        Blend::Luminosity => set_lum(b, lum(s)),
-        _ => [separable(blend, b[0], s[0]), separable(blend, b[1], s[1]), separable(blend, b[2], s[2])],
-    }
-}
-
-/// Source `s` over backdrop `b`, both premultiplied.
-#[inline(always)]
-pub(crate) fn compose(s: [f32; 4], b: [f32; 4], blend: Blend, op: Operator) -> [f32; 4] {
-    let (a_s, a_b) = (s[3], b[3]);
-    let mut sc = [s[0], s[1], s[2]];
-    if blend != Blend::Normal && a_s > 0.0 && a_b > 0.0 {
-        let cs = sc.map(|v| (v / a_s).min(1.0));
-        let cb = [b[0], b[1], b[2]].map(|v| (v / a_b).min(1.0));
-        let m = blend_colour(blend, cb, cs);
-        sc = [0, 1, 2].map(|i| (1.0 - a_b) * sc[i] + a_s * a_b * m[i]);
-    }
-    let (fa, fb) = op.fractions(a_s, a_b);
-    let o = [sc[0] * fa + b[0] * fb, sc[1] * fa + b[1] * fb, sc[2] * fa + b[2] * fb, a_s * fa + a_b * fb];
-    if op == Operator::Lighter { o.map(|v| v.min(1.0)) } else { o }
-}
 
 /// Where a picture's samples are and how to read them as premultiplied RGBA.
 #[derive(Clone, Copy)]
@@ -282,13 +46,13 @@ struct Io {
 }
 
 impl Io {
-    fn of(p: &PictureRef<'_>) -> Result<Io, OpError> {
+    fn of(p: &PictureRef<'_>) -> Result<Io, Error> {
         let f = p.format;
         let order = match f.layout {
             Layout::Gray | Layout::GrayAlpha => [0, 0, 0],
             Layout::Rgb | Layout::Rgba => [0, 1, 2],
             Layout::Bgr | Layout::Bgra => [2, 1, 0],
-            _ => return Err(OpError::Layout("gray or RGB pictures")),
+            _ => return Err(Error::Layout("gray or RGB pictures")),
         };
         Ok(Io { channels: f.layout.channels(), order, alpha: alpha_index(f.layout), premultiplied: f.alpha == Alpha::Premultiplied, max: f.max_value() as f32 })
     }
@@ -334,17 +98,20 @@ fn overlap(dst_w: usize, dst_h: usize, x: isize, y: isize, w: usize, h: usize) -
 
 /// Runs `f(y, row)` on each destination row, rows in parallel; `row` holds every sample of the
 /// row.
-fn each_row(dst: &mut Picture, rows: (usize, usize), f: impl Fn(usize, RowMut<'_>) + Sync) -> Result<(), OpError> {
+fn each_row(dst: &mut Picture, rows: (usize, usize), f: impl Fn(usize, RowMut<'_>) + Sync) -> Result<(), Error> {
     let pixels = dst.width * (rows.1 - rows.0);
-    match crate::raster::packed_mut(dst)? {
-        crate::raster::PackedMut::U8(p) => {
-            let stride = p.stride;
-            rows_mut(&mut p.data[rows.0 * stride..], stride, rows.1 - rows.0, pixels, |y, row| f(rows.0 + y, RowMut::U8(row)));
-        }
-        crate::raster::PackedMut::U16(p) => {
-            let stride = p.stride;
-            rows_mut(&mut p.data[rows.0 * stride..], stride, rows.1 - rows.0, pixels, |y, row| f(rows.0 + y, RowMut::U16(row)));
-        }
+    if dst.format.layout.is_yuv() {
+        return Err(Error::Layout("Y'CbCr pictures (convert to RGB first)"));
+    }
+    let none = Error::Layout("a picture without samples");
+    if dst.format.wide() {
+        let p = dst.plane_u16_mut(0).ok_or(none)?;
+        let stride = p.stride;
+        rows_mut(&mut p.data[rows.0 * stride..], stride, rows.1 - rows.0, pixels, |y, row| f(rows.0 + y, RowMut::U16(row)));
+    } else {
+        let p = dst.plane_u8_mut(0).ok_or(none)?;
+        let stride = p.stride;
+        rows_mut(&mut p.data[rows.0 * stride..], stride, rows.1 - rows.0, pixels, |y, row| f(rows.0 + y, RowMut::U8(row)));
     }
     Ok(())
 }
@@ -356,13 +123,13 @@ enum RowMut<'a> {
 
 /// Composites `src` onto `dst` with its top left at `(x, y)`, through `mask` (in destination
 /// coordinates) when given.
-pub fn composite(dst: &mut Picture, src: &PictureRef<'_>, x: isize, y: isize, mask: Option<&Mask>, paint: Paint) -> Result<(), OpError> {
+pub fn composite(dst: &mut Picture, src: &PictureRef<'_>, x: isize, y: isize, mask: Option<&Mask>, paint: Paint) -> Result<(), Error> {
     let (di, si) = (Io::of(&dst.view())?, Io::of(src)?);
     let Some((x0, y0, x1, y1)) = overlap(dst.width, dst.height, x, y, src.width, src.height) else { return Ok(()) };
-    let src_plane = crate::raster::packed(src)?;
+    let src_plane = Plane::of(src)?;
     let opacity = paint.opacity.clamp(0.0, 1.0);
     let sx0 = (x0 as isize - x) as usize;
-    if let (Some(kernel), crate::raster::Packed::U8(p)) = (Over8::of(&si, &di, mask, paint), src_plane) {
+    if let (Some(kernel), Plane::U8(p)) = (Over8::of(&si, &di, mask, paint), src_plane) {
         return each_row(dst, (y0, y1), |yy, row| {
             let RowMut::U8(row) = row else { return };
             let s = &p.row((yy as isize - y) as usize)[sx0 * 4..][..(x1 - x0) * 4];
@@ -373,8 +140,8 @@ pub fn composite(dst: &mut Picture, src: &PictureRef<'_>, x: isize, y: isize, ma
         let sy = (yy as isize - y) as usize;
         let mut s = vec![[0f32; 4]; x1 - x0];
         match src_plane {
-            crate::raster::Packed::U8(p) => load_row(&si, &p.row(sy)[sx0 * si.channels..], &mut s),
-            crate::raster::Packed::U16(p) => load_row(&si, &p.row(sy)[sx0 * si.channels..], &mut s),
+            Plane::U8(p) => load_row(&si, &p.row(sy)[sx0 * si.channels..], &mut s),
+            Plane::U16(p) => load_row(&si, &p.row(sy)[sx0 * si.channels..], &mut s),
         }
         if opacity < 1.0 {
             s.iter_mut().for_each(|v| *v = v.map(|c| c * opacity));
@@ -400,7 +167,7 @@ impl Over8 {
 }
 
 /// Paints `colour` through `mask`'s coverage onto `dst`.
-pub fn fill_mask(dst: &mut Picture, mask: &Mask, colour: Colour, paint: Paint) -> Result<(), OpError> {
+pub fn fill_mask(dst: &mut Picture, mask: &Mask, colour: Colour, paint: Paint) -> Result<(), Error> {
     let di = Io::of(&dst.view())?;
     let Some((x0, y0, x1, y1)) = overlap(dst.width, dst.height, mask.x, mask.y, mask.width, mask.height) else { return Ok(()) };
     let a = colour[3].clamp(0.0, 1.0) * paint.opacity.clamp(0.0, 1.0);
@@ -473,15 +240,40 @@ fn put_row_n<T: Sample, const N: usize>(io: &Io, row: &mut [T], x0: usize, src: 
     }
 }
 
+/// The one plane of a packed (not Y'CbCr) picture, by sample type.
+#[derive(Clone, Copy)]
+enum Plane<'a> {
+    U8(PlaneRef<'a, u8>),
+    U16(PlaneRef<'a, u16>),
+}
+
+impl<'a> Plane<'a> {
+    fn of(p: &PictureRef<'a>) -> Result<Plane<'a>, Error> {
+        if p.format.layout.is_yuv() {
+            return Err(Error::Layout("Y'CbCr pictures (convert to RGB first)"));
+        }
+        p.plane_u8(0).map(Plane::U8).or_else(|| p.plane_u16(0).map(Plane::U16)).ok_or(Error::Layout("a picture without samples"))
+    }
+}
+
+/// Paints the shadow of `shape`: blurred by `sigma`, moved by `(dx, dy)`, in `colour`. Draw the
+/// shape itself afterwards.
+pub fn drop_shadow(dst: &mut Picture, shape: &Mask, dx: isize, dy: isize, sigma: f32, colour: Colour, limits: &Limits) -> Result<(), Error> {
+    let shadow = shape.blur(sigma, limits)?.offset(dx, dy);
+    fill_mask(dst, &shadow, colour, Paint::default())
+}
+
 #[cfg(test)]
 mod tests {
     use dovo_base::pixels::{Format, Limits};
 
     use super::*;
+    use crate::path::Path;
+    use crate::raster::FillRule;
 
     /// The specification's formulas in f64 on straight colours, written out separately.
     mod model {
-        use super::super::{Blend, Operator};
+        use crate::blend::{Blend, Operator};
 
         fn lum(c: [f64; 3]) -> f64 {
             0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]

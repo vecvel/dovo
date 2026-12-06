@@ -1,4 +1,4 @@
-//! Compositing checked against the second reference (`magick … -compose <mode> -composite`,
+//! Compositing (the draw crate's, on pictures) checked against the second reference (`magick … -compose <mode> -composite`,
 //! 16-bit HDRI float): every blend mode and operator on random straight-alpha pictures and on
 //! opaque ones, and a timing of 12 MP source-over against the first reference's
 //! `alpha_composite` (see `crate::conformance` and the media folder's README).
@@ -14,7 +14,7 @@ use std::time::Instant;
 
 use dovo_base::pixels::{Format, Layout, Picture};
 
-use super::{Blend, Operator, Paint, composite};
+use dovo_draw::{Blend, Operator, Paint, composite};
 use crate::conformance::{compare, env, read_pam, temp_pam};
 
 fn noise(w: usize, h: usize, ch: usize, seed: u32) -> Picture {

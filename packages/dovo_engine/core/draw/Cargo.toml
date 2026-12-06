@@ -1,0 +1,13 @@
+[package]
+name = "dovo_draw"
+version = "1.2.0"
+edition = "2024"
+publish = false
+description = "Dovo media engine core, 2D drawing: paths, strokes, clipping, paints, blending and groups, rasterised a band at a time."
+license = "LicenseRef-Proprietary"
+
+[dependencies]
+dovo_base = { path = "../base" }
+
+[build-dependencies]
+cc = "1"
