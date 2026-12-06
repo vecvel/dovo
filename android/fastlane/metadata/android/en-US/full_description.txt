@@ -1,36 +1,37 @@
-Dovo is the modern, ultra-high performance HDR media player built for speed, fidelity, and versatility. Powered by an advanced hardware-accelerated playback engine, Dovo plays virtually any video format, audio stream, and subtitle file with silky-smooth frame rates and zero battery waste.
+Dovo is one app for the files on your Android phone and tablet: videos, music, photos and documents. It has a player, a video editor and PDF tools built in, and everything runs on your device. There are no accounts, no ads and no tracking.
 
-Whether you're playing high-bitrate HEVC and AV1 movies from your local storage, streaming live HLS/DASH broadcasts, or opening videos directly from your file manager, Dovo delivers an uncompromising cinematic experience.
+FILES AND MEDIA HOME
+• Keep photos, videos, documents and other files in Dovo folders, imported from your gallery, your files or other apps. An import is a copy, so your originals stay as they are.
+• Tabs for videos, photos, documents and folders, with search, sorting, favourites and your recent files.
+• Open a file with Dovo, or share files to Dovo from any app.
+• Recently deleted keeps removed files for 30 days.
+• Open ZIP archives and extract them.
 
-KEY HIGHLIGHTS:
+PLAYER
+• Plays MKV, MP4, MOV, WebM, AVI, TS and many more formats.
+• Subtitles and multiple audio tracks, with subtitle and audio delay.
+• Play links and streams (HTTP, HLS, DASH, RTSP, RTMP and more), and check a link before you play it.
+• Playback speed, A-B repeat, a 10-band equalizer and volume up to 300%.
+• Swipe for volume and seeking; double tap to skip.
+• Pick up where you left off, and keep Video Playlists.
+• Stats for nerds: resolution, frame rate, codecs, dropped frames and bitrate.
 
-UNIVERSAL HIGH-DEFINITION VIDEO ENGINE
-• Hardware-accelerated decoding for HEVC/H.265, AV1, H.264/AVC, VP9, and ProRes.
-• Wide container support: MKV, MP4, WebM, AVI, MOV, TS, and FLV.
-• True HDR10, HLG, and wide color gamut rendering.
+VIDEO EDITOR
+• Trim, split, crop, speed and speed curves, transitions, text and titles, filters, adjustments, keyframes, masks, green screen, overlays, voiceover and music.
+• Auto captions are made on your device after a one-time speech model download, with styled captions, word timing and karaoke. Import and export caption files.
+• Export in any shape and frame rate, up to 4K where your phone supports it, with presets for common sizes.
+• Your original videos and photos are never changed.
 
-STUDIO-GRADE AUDIO CONTROLS
-• 10-band parametric equalizer with studio presets (Rock, Pop, Classical, Flat, and Custom).
-• Real-time Bass Boost and dynamic volume normalization for clear dialogue.
-• Multi-track audio selection supporting AAC, AC3, E-AC3, TrueHD, FLAC, and Opus.
+DOCUMENTS AND PDF
+• Read PDFs and text files in Dovo.
+• Organise pages, merge PDFs, annotate, sign and compress, all on your device.
+• Turn photos into a PDF.
+• Saved signatures stay on this device only.
 
-REAL-TIME STREAM DIAGNOSTICS
-• Built-in network speed test and ping analyzer for stream readiness.
-• Live diagnostics overlay: dropped frames, buffer health, current bitrate, and decoder status.
-• Fast link validation for direct HTTP, HTTPS, and HLS/DASH network streams.
+TOOLS
+• Media info: the details of any video, audio file, photo or document.
+• Speed test for download, upload and ping, and data usage estimates for streaming.
+• Storage: see what Dovo uses and clear what you don't need.
 
-REAL-TIME COLOR GRADING & FILTERS
-• Fine-tune brightness, contrast, saturation, and gamma during live playback.
-• A-B loop repeat for studying scenes, lectures, or music videos.
-• Aspect ratio options: fit, stretch, crop, and cinematic widescreen zoom.
-
-INTUITIVE GESTURE CONTROLS
-• Swipe vertically on the left for brightness; swipe on the right for volume.
-• Horizontal swipes for precision seek with visual thumbnails and configurable seek steps.
-• Screen lock prevents accidental touches during playback.
-
-PRIVACY FIRST & ON-DEVICE
-• 100% on-device sandbox. No telemetry, no tracking scripts, no ads.
-• Background audio playback with notification and media control support.
-
-Download Dovo and experience high-performance mobile video playback.
+PRIVACY
+Dovo has no accounts, analytics, ads or tracking. Your files are processed on your device and are never uploaded. Dovo goes online only when you ask it to: to play a link, run a speed test, download a font for titles and captions, or download the speech model for Auto captions.
