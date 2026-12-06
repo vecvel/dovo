@@ -111,6 +111,11 @@ class HybridPlaybackEngine implements PlaybackEngine {
   /// [open] is still routing: no handoff then (that open picks the engine itself).
   int _activeGen = 0;
 
+  /// An [open] is under way and the active engine hasn't reported the new file yet: what it sends
+  /// until its own loading snapshot (queued before the file reached it) is the previous file's
+  /// (its tracks, its position) and stays out of the stream.
+  bool _routing = false;
+
   // A handoff to libmpv in progress, and what it carries until libmpv has loaded the file.
   Future<void>? _handoff;
   _Carry? _carry;
@@ -301,12 +306,22 @@ class HybridPlaybackEngine implements PlaybackEngine {
     _openStartAt = startAt ?? source.startAt;
     _userSubtitle = false;
     _clearCarry();
-    // Loading right away: routing may wait for AVFoundation.
+    _routing = true;
+    try {
+      await _route(gen, source, startAt);
+    } finally {
+      if (gen == _openGen) _routing = false;
+    }
+  }
+
+  Future<void> _route(int gen, MediaSource source, Duration? startAt) async {
+    // Loading right away: routing may wait for AVFoundation. Nothing of the previous file stays.
     _emit(_current.copyWith(
       status: PlaybackStatus.loading,
       position: Duration.zero,
       duration: Duration.zero,
       cacheEnd: Duration.zero,
+      tracks: const TrackSelection.empty(),
       abLoop: null,
       error: null,
     ));
@@ -416,6 +431,10 @@ class HybridPlaybackEngine implements PlaybackEngine {
   void _onSnapshot(PlaybackEngine from, PlayerSnapshot s) {
     _lastOf[from] = s;
     if (!identical(from, _active)) return;
+    if (_routing) {
+      if (_activeGen != _openGen || s.status != PlaybackStatus.loading) return;
+      _routing = false;
+    }
     // A subtitle the user turned on, showing on AVPlayer while a style is set: iOS would draw it
     // in its own style, so libmpv takes the file and draws the chosen one. One AVFoundation turned
     // on by itself stays on AVPlayer (see [_userSubtitle]).
@@ -489,6 +508,7 @@ class HybridPlaybackEngine implements PlaybackEngine {
   @override
   Future<void> stop() async {
     _openGen++;
+    _routing = false;
     _playIntent = false;
     _clearCarry();
     await _av?.stop();
