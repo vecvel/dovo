@@ -744,6 +744,17 @@ Steps, in order (each verified before the next starts):
         near the subject join it, and every block is a thing a magic-cutout tap can keep. Things
         also come from the pieces of the subject's matte where the platform has no instances
         (iOS 15/16).
+  - [x] **Cut-outs on plain backdrops** (2026-12-06, branch `bg-plain-backdrop`): Vision takes
+        flat objects in product shots and adverts for graphics (a card held up to a phone came
+        back as a black blob). When most of the picture's edge ring has one colour, the core
+        floods the backdrop from the edge (following smooth shading, so shadows, glow and floor
+        reflections count as backdrop), and every piece that stands out from it and that the
+        platform's matte covers at least a tenth of is taken in whole. Near the backdrop the fill
+        fades by colour distance. The fill only adds to the platform's matte, never cuts it, and
+        with Keep text off it leaves out text lying on the backdrop. Things that come to share
+        a piece merge into one. Text lines now join into a block only at similar
+        sizes (a headline no longer pulls in the logo beside it), and "near the subject" is
+        measured to the subject's pixels, not its box.
   - [x] **Look closer and move the photo** (2026-12-05, branch `claude/photo-placement`): every
         tool's preview pinches to zoom (`QuickZoomView`; a tool's layer zooms with the picture, so
         its taps land on the same spot), and Device frame, Combine photos and Wallpaper maker move

@@ -256,6 +256,102 @@ fn without_the_platforms_things_the_pieces_of_the_subject_are_things() {
     assert_eq!(things(&one, &picture, false).unwrap().len(), 1);
 }
 
+/// A dark card over x = 40..140, y = 20..80 and a small dark block at x = 160..190, y = 40..50,
+/// on `backdrop`.
+fn card(backdrop: impl Fn(usize, usize) -> [u8; 3]) -> Picture {
+    rgba(|x, y| if ((40..140).contains(&x) && (20..80).contains(&y)) || ((160..190).contains(&x) && (40..50).contains(&y)) { [20, 20, 30] } else { backdrop(x, y) })
+}
+
+fn columns(x0: usize, x1: usize) -> Vec<u8> {
+    mask(|x, y| if (x0..x1).contains(&x) && (20..80).contains(&y) { 255 } else { 0 })
+}
+
+#[test]
+fn on_a_plain_backdrop_the_subject_grows_to_the_whole_of_what_it_covers_part_of() {
+    let picture = card(|_, _| [250, 250, 250]);
+    // The platform found the card's left part only.
+    let platform = Given { subject: columns(40, 80), things: None, text: None };
+    let m = bytes(&matte(&platform, &picture, false).unwrap());
+    assert_eq!(m[50 * W + 120], 255);
+    assert_eq!(m[50 * W + 139], 255);
+    // The block it doesn't touch, and the backdrop, stay out.
+    assert_eq!(m[45 * W + 175], 0);
+    assert_eq!(m[50 * W + 150], 0);
+    assert_eq!(m[10 * W + 10], 0);
+}
+
+#[test]
+fn things_that_come_to_share_a_piece_become_one() {
+    let picture = card(|_, _| [250, 250, 250]);
+    let (left, right) = (columns(40, 60), columns(100, 120));
+    let subject: Vec<u8> = left.iter().zip(&right).map(|(a, b)| *a.max(b)).collect();
+    let platform = Given { subject, things: Some(vec![left, right]), text: None };
+    let t: Vec<Vec<u8>> = things(&platform, &picture, false).unwrap().iter().map(bytes).collect();
+    assert_eq!(t.len(), 2);
+    assert!([50, 80, 130].iter().all(|&x| t[1][50 * W + x] == 255));
+}
+
+#[test]
+fn a_soft_shadow_on_the_backdrop_stays_out() {
+    // Right of the card, a shadow that lightens smoothly from dark grey to the backdrop.
+    let picture = card(|x, y| if (140..170).contains(&x) && (20..80).contains(&y) { [(60 + (x - 140) * 13 / 2) as u8; 3] } else { [250, 250, 250] });
+    let platform = Given { subject: columns(40, 80), things: None, text: None };
+    let m = bytes(&matte(&platform, &picture, false).unwrap());
+    assert_eq!(m[50 * W + 120], 255);
+    assert_eq!(m[50 * W + 150], 0);
+    assert_eq!(m[50 * W + 160], 0);
+}
+
+#[test]
+fn a_caption_touching_the_subject_on_the_backdrop_comes_in_only_with_its_text() {
+    // Strokes on the backdrop just under the card, touching it.
+    let words = (50, 90, 80, 92);
+    let picture = rgba(|x, y| if (40..140).contains(&x) && (20..80).contains(&y) { [20, 20, 30] } else { strokes(x, y, &[words]) });
+    let text = mask(|x, y| if (48..92).contains(&x) && (80..94).contains(&y) { 255 } else { 0 });
+    let platform = Given { subject: columns(40, 80), things: None, text: Some(text) };
+    let without = bytes(&matte(&platform, &picture, false).unwrap());
+    assert_eq!(without[50 * W + 120], 255);
+    assert_eq!(without[86 * W + 50], 0);
+    let with = bytes(&matte(&platform, &picture, true).unwrap());
+    assert!(with[86 * W + 50] > 200);
+}
+
+#[test]
+fn on_a_busy_backdrop_the_subject_stays_as_found() {
+    let picture = card(|x, y| [(x * 37 % 256) as u8, (y * 53 % 256) as u8, ((x + y) * 29 % 256) as u8]);
+    let platform = Given { subject: columns(40, 80), things: None, text: None };
+    let m = bytes(&matte(&platform, &picture, false).unwrap());
+    assert_eq!(m[50 * W + 120], 0);
+}
+
+#[test]
+fn a_headline_and_the_small_print_beside_it_stay_apart() {
+    // Strokes 20 high, then 3 below them two lines of small print 6 high, 2 apart.
+    let big = (20, 120, 10, 30);
+    let (small, small2) = ((20, 120, 33, 39), (20, 120, 41, 47));
+    let picture = rgba(|x, y| strokes(x, y, &[big, small, small2]));
+    let px = bytes_rgba(&picture);
+    let lines = mask(|x, y| if (19..121).contains(&x) && [big, small, small2].iter().any(|&(_, _, y0, y1)| (y0..y1).contains(&y)) { 255 } else { 0 });
+    let blocks = text_blocks(&px, W, H, &lines);
+    assert_eq!(blocks.len(), 2);
+    assert!(blocks.iter().any(|b| b.lines.y0 == 10 && b.lines.y1 == 29));
+    assert!(blocks.iter().any(|b| b.lines.y0 == 33 && b.lines.y1 == 46));
+}
+
+#[test]
+fn text_inside_the_subjects_box_but_away_from_it_stays_out() {
+    let picture = rgba(|x, y| strokes(x, y, &[NEAR]));
+    // Two blobs far apart; the text sits in the box around both, far from each.
+    let subject = mask(|x, y| if ((10..30).contains(&x) && (75..95).contains(&y)) || ((150..190).contains(&x) && (5..25).contains(&y)) { 255 } else { 0 });
+    let platform = Given { subject, things: None, text: Some(regions()) };
+    let m = bytes(&matte(&platform, &picture, true).unwrap());
+    assert!(m[50 * W + 70] < 50);
+}
+
+fn bytes_rgba(p: &Picture) -> Vec<u8> {
+    (0..p.height).flat_map(|y| p.plane_u8(0).unwrap().row(y)[..p.width * 4].to_vec()).collect()
+}
+
 #[test]
 fn mattes_of_the_wrong_size_are_refused() {
     struct Small;
