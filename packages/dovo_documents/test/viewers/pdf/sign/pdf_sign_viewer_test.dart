@@ -28,7 +28,7 @@ import '../../signatures/signature_fakes.dart';
 import '../annotate/annotate_fakes.dart';
 import '../organiser/organiser_fakes.dart';
 import '../viewer/pdf_fakes.dart';
-import '../../tooltip_finder.dart';
+import '../viewer/pdf_tools_sheet.dart';
 
 const _linked = ViewerFile(path: '/docs/Contract.pdf', displayName: 'Contract.pdf', kind: FileKind.document, docKind: DocumentKind.pdf);
 final _entry = ViewerFile(
@@ -114,14 +114,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// "Sign" in the top bar, or "Sign…" in View options when the bar is too narrow (FIX-S4Q-1).
-  Future<void> enter(WidgetTester tester) async {
-    if (_key('pdf-viewer-sign').evaluate().isNotEmpty) return tap(tester, 'pdf-viewer-sign');
-    await tester.tap(find.tooltip('View options'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Sign…'));
-    await tester.pumpAndSettle();
-  }
+  /// Sign in the PDF tools sheet.
+  Future<void> enter(WidgetTester tester) => tapPdfTool(tester, 'sign');
 
   Future<void> emit(WidgetTester tester, PdfAnnotateEvent e) async {
     engine.emit(e);
@@ -132,19 +126,18 @@ void main() {
 
   (double, double, double, double) r(PdfRect rect) => (rect.x, rect.y, rect.width, rect.height);
 
-  testWidgets('"Sign" shows only with an engine, a store and the reported tool', (tester) async {
+  testWidgets('Sign is offered only with an engine, a store and the reported tool', (tester) async {
     await open(tester, viewer(_linked));
-    expect(_key('pdf-viewer-sign'), findsOneWidget);
-    expect(_key('pdf-viewer-annotate'), findsOneWidget, reason: 'next to Annotate');
+    expect(await pdfToolsOffered(tester), containsAllInOrder(['annotate', 'sign']), reason: 'after Annotate');
 
     await open(tester, KeyedSubtree(key: UniqueKey(), child: viewer(_linked, withStore: false)));
-    expect(_key('pdf-viewer-sign'), findsNothing, reason: 'no signature store');
+    expect(await pdfToolsOffered(tester), isNot(contains('sign')), reason: 'no signature store');
     await open(tester, KeyedSubtree(key: UniqueKey(), child: viewer(_linked, withEngine: false)));
-    expect(_key('pdf-viewer-sign'), findsNothing, reason: 'no engine');
+    expect(await pdfToolsOffered(tester), isNot(contains('sign')), reason: 'no engine');
 
     docs = FakePdfDocuments(pages: 4, caps: const PdfCapabilities(platformView: true, search: true, selection: true, tools: {PdfTool.annotate}));
     await open(tester, KeyedSubtree(key: UniqueKey(), child: viewer(_linked)));
-    expect(_key('pdf-viewer-sign'), findsNothing, reason: 'the platform does not report sign (Android before HOM-30A)');
+    expect(await pdfToolsOffered(tester), isNot(contains('sign')), reason: 'the platform does not report sign (Android before HOM-30A)');
   });
 
   testWidgets('the mode swaps the bar, keeps the native view, uses the place input and the newest signature', (tester) async {
@@ -167,7 +160,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Discard signatures?'), findsNothing);
     expect(_key('pdf-sign-toolbar'), findsNothing);
-    expect(_key('pdf-viewer-sign'), findsOneWidget, reason: 'back on the pages');
+    expect(find.byType(ViewerOptionsButton), findsOneWidget, reason: 'back on the pages');
     expect(engine.mode, isNull);
     expect(closed, 0);
     await tester.tap(find.bySemanticsLabel('Back'));

@@ -29,6 +29,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../library_test_utils.dart';
 import '../filters/filters_support.dart';
+import '../../../packages/dovo_documents/test/viewers/pdf/viewer/pdf_tools_sheet.dart';
 
 final class _Docs implements PdfDocuments {
   _Docs(this.tools);
@@ -185,15 +186,15 @@ void main() {
       await pumpFrames(tester, count: 8);
     }
 
-    testWidgets('"Annotate" shows only where the platform reports the tool', (tester) async {
+    testWidgets('Annotate is offered only where the platform reports the tool', (tester) async {
       await setUpLibrary(tester);
       final entry = files['Report.pdf']!;
       final file = viewerFileOfEntry(entry, lib.store.paths.entryFile(entry.id, entry.displayName));
       await pumpViewer(tester, tools: const {PdfTool.annotate}, annotate: _Annotate(), file: file);
-      expect(find.byKey(const ValueKey('pdf-viewer-annotate')), findsOneWidget);
+      expect(await pdfToolsOffered(tester, settle: pumpFrames), contains('annotate'));
       await tester.pumpWidget(const SizedBox());
       await pumpViewer(tester, tools: const {}, annotate: _Annotate(), file: file);
-      expect(find.byKey(const ValueKey('pdf-viewer-annotate')), findsNothing, reason: 'Android before HOM-29A reports no annotate');
+      expect(await pdfToolsOffered(tester, settle: pumpFrames), isNot(contains('annotate')), reason: 'Android before HOM-29A reports no annotate');
     });
 
     testWidgets('an annotated Dovo folder PDF is saved as a new file next to the original', (tester) async {
@@ -203,8 +204,7 @@ void main() {
       final before = File(path).readAsBytesSync();
       final annotate = _Annotate();
       await pumpViewer(tester, tools: const {PdfTool.annotate}, annotate: annotate, file: viewerFileOfEntry(entry, path));
-      await tester.tap(find.byKey(const ValueKey('pdf-viewer-annotate')));
-      await pumpFrames(tester);
+      await tapPdfTool(tester, 'annotate', settle: pumpFrames);
       expect(find.byKey(const ValueKey('pdf-annotate-toolbar')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('pdf-annotate-tool-pen')));
       await pumpFrames(tester);

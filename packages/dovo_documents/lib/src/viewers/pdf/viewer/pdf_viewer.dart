@@ -16,12 +16,16 @@
 // bar's width can't fit them next to a readable name; View options always stays in the bar. The
 // annotate and sign modes' bars leave out the host's file actions.)
 //
+// EXTENDED: owner 2026-12-06 (the tools left the top bar and the menu for one "PDF tools" sheet,
+// opened from View options like the photo viewer's Photo tools: Organise pages, Annotate, Sign,
+// Merge and Compress. The bar keeps what reads the file: Search in PDF, Pages and Contents.)
+//
 // The PDF viewer screen (HOM plan §8.4, V2-120; ARCH §10.1 "PDF open ≤ 500 ms"): opens the file
 // read-only through the PDF plugin (rule 27), asks for the password of an encrypted file in a kit
 // sheet, then shows the native view (PDFKit on Apple, the PdfRenderer texture on Android) under the
 // documents top bar with search (result list), page thumbnails (wrapping grid), the outline, copy
-// of the selected text, "Compress…" (HOM-31, when the app passes [PdfViewer.onCompress]) and
-// "Open in another app". Panels dock on the right on wide windows and
+// of the selected text, the PDF tools sheet (Compress in it when the app passes
+// [PdfViewer.onCompress], HOM-31) and "Open in another app". Panels dock on the right on wide windows and
 // below the pages on narrow ones. A file the platform can't open calls [PdfViewer.onUnavailable]
 // so the router falls back (Quick Look, then the file card). Nothing here logs a name, a path, a
 // query, a password or document text (rule 30).
@@ -82,17 +86,12 @@ const double _barButtonWidth = 44;
 /// One action of the viewer's top bar: a 44 pt button while the bar has room, otherwise an item of
 /// View options (FIX-S4Q-1).
 final class _BarAction {
-  const _BarAction({this.key, required this.icon, required this.label, String? menuLabel, required this.onPressed, this.selected = false})
-      : menuLabel = menuLabel ?? label;
+  const _BarAction({required this.icon, required this.label, required this.onPressed, this.selected = false});
 
-  final Key? key;
   final IconData icon;
 
-  /// The button's label and tooltip.
+  /// The button's label and tooltip, and the menu item's label.
   final String label;
-
-  /// The menu item's label.
-  final String menuLabel;
 
   /// Null disables it.
   final VoidCallback? onPressed;
@@ -101,7 +100,6 @@ final class _BarAction {
   final bool selected;
 
   Widget button() => DovoIconButton(
-        key: key,
         icon: icon,
         size: _barButtonWidth,
         selected: selected,
@@ -110,7 +108,21 @@ final class _BarAction {
         onPressed: onPressed,
       );
 
-  DovoMenuItem menuItem() => DovoMenuItem(label: menuLabel, icon: icon, selected: selected, enabled: onPressed != null, onTap: onPressed);
+  DovoMenuItem menuItem() => DovoMenuItem(label: label, icon: icon, selected: selected, enabled: onPressed != null, onTap: onPressed);
+}
+
+/// One tool of the PDF tools sheet.
+final class _SheetTool {
+  const _SheetTool(this.id, this.icon, this.title, this.description, this.run);
+
+  /// Names its row: `pdf-viewer-<id>`.
+  final String id;
+  final IconData icon;
+  final String title;
+  final String description;
+
+  /// Null disables it.
+  final VoidCallback? run;
 }
 
 /// The PDF viewer of [file].
@@ -155,7 +167,7 @@ class PdfViewer extends StatefulWidget {
   /// The password prompt (default [showPdfPasswordSheet]).
   final PdfPasswordPrompt? passwordPrompt;
 
-  /// Opens the compress sheet (HOM-31); null hides "Compress…" in the menu.
+  /// Opens the compress sheet (HOM-31); null leaves Compress out of the PDF tools.
   final PdfCompressLauncher? onCompress;
 
   /// Asks for a text box's text while annotating (default a kit prompt; tests replace it).
@@ -919,36 +931,65 @@ class _PdfViewerState extends State<PdfViewer> {
   }
 
   /// The top bar's actions in bar order; the last ones move into View options first.
-  List<_BarAction> _barActions(PdfToolsEnvironment? tools, {required bool ready, required bool organise}) {
+  List<_BarAction> _barActions({required bool ready}) {
     VoidCallback? panel(_Panel p) => ready ? () => _togglePanel(p) : null;
     return [
       if (_caps.search) _BarAction(icon: DovoIcons.search, label: 'Search in PDF', selected: _panel == _Panel.search, onPressed: panel(_Panel.search)),
       _BarAction(icon: DovoIcons.grid, label: 'Pages', selected: _panel == _Panel.pages, onPressed: panel(_Panel.pages)),
       if (_caps.outline && (_outline?.isNotEmpty ?? false))
         _BarAction(icon: DovoIcons.contents, label: 'Contents', selected: _panel == _Panel.outline, onPressed: panel(_Panel.outline)),
-      if (organise)
-        _BarAction(
-          key: const ValueKey('pdf-viewer-organise'),
-          icon: DovoIcons.organise,
-          label: 'Organise pages',
-          onPressed: ready ? () => unawaited(_organise(tools!)) : null,
-        ),
+    ];
+  }
+
+  /// The tools this file can take here, in sheet order.
+  List<_SheetTool> _sheetTools(PdfToolsEnvironment? tools) {
+    final doc = _doc;
+    final unlocked = doc != null && !doc.locked;
+    final viewing = unlocked && _view != null;
+    return [
+      if (tools != null && canOrganise(_caps.tools))
+        _SheetTool('organise', DovoIcons.organise, 'Organise pages', 'Reorder, rotate and remove pages', unlocked ? () => unawaited(_organise(tools)) : null),
       if (_canAnnotate(tools))
-        _BarAction(
-          key: const ValueKey('pdf-viewer-annotate'),
-          icon: DovoIcons.annotate,
-          label: 'Annotate',
-          onPressed: ready && _view != null ? () => unawaited(_startAnnotate(tools!)) : null,
-        ),
-      if (_canSign(tools))
-        _BarAction(
-          key: const ValueKey('pdf-viewer-sign'),
-          icon: DovoIcons.sign,
-          label: 'Sign',
-          menuLabel: 'Sign…',
-          onPressed: ready && _view != null ? () => unawaited(_startSign(tools!)) : null,
+        _SheetTool('annotate', DovoIcons.annotate, 'Annotate', 'Highlight, draw and add notes', viewing ? () => unawaited(_startAnnotate(tools!)) : null),
+      if (_canSign(tools)) _SheetTool('sign', DovoIcons.sign, 'Sign', 'Add your signature', viewing ? () => unawaited(_startSign(tools!)) : null),
+      if (tools != null && tools.pickMergeInputs != null && _caps.tools.contains(PdfTool.merge))
+        _SheetTool('merge', DovoIcons.merge, 'Merge', 'Join this PDF with other files', unlocked ? () => unawaited(_mergeWith(tools)) : null),
+      if (widget.onCompress case final compress? when _caps.tools.contains(PdfTool.compress))
+        _SheetTool(
+          'compress',
+          DovoIcons.compress,
+          'Compress',
+          'Make the file smaller',
+          unlocked ? () => unawaited(compress(_menuKey.currentContext ?? context, widget.file, password: _password)) : null,
         ),
     ];
+  }
+
+  /// Asks which of [offered] to run, then runs it.
+  Future<void> _chooseTool(List<_SheetTool> offered) async {
+    final chosen = await showDovoSheet<_SheetTool>(
+      context,
+      title: 'PDF tools',
+      builder: (sheetContext) => DovoSheetBody(
+        child: DovoGroupedList(
+          children: [
+            for (final tool in offered)
+              DovoListTile(
+                key: ValueKey('pdf-viewer-${tool.id}'),
+                leading: DovoIconTile(tool.icon),
+                title: tool.title,
+                subtitle: tool.description,
+                showChevron: true,
+                enabled: tool.run != null,
+                borderRadius: BorderRadius.zero,
+                semanticLabel: '${tool.title}, ${tool.description}',
+                onTap: () => Navigator.of(sheetContext).pop(tool),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (mounted) chosen?.run?.call();
   }
 
   List<DovoMenuEntry> _menu(PdfToolsEnvironment? tools, {List<_BarAction> moved = const []}) {
@@ -956,18 +997,19 @@ class _PdfViewerState extends State<PdfViewer> {
     final port = widget.fileOut;
     final open = doc != null && !doc.locked && _view != null;
     final mode = _state?.displayMode ?? PdfDisplayMode.continuous;
-    final canMerge = tools != null && tools.pickMergeInputs != null && _caps.tools.contains(PdfTool.merge);
+    final sheetTools = _sheetTools(tools);
     return [
       if (moved.isNotEmpty) ...[
         for (final a in moved) a.menuItem(),
         const DovoMenuDivider(),
       ],
-      if (canMerge) ...[
+      if (sheetTools.isNotEmpty) ...[
         DovoMenuItem(
-          label: 'Merge with…',
-          icon: DovoIcons.merge,
-          enabled: doc != null && !doc.locked,
-          onTap: () => unawaited(_mergeWith(tools)),
+          label: 'PDF tools',
+          icon: DovoIcons.pdf,
+          subtitle: 'Organise, annotate, sign and more',
+          enabled: sheetTools.any((t) => t.run != null),
+          onTap: () => unawaited(_chooseTool(sheetTools)),
         ),
         const DovoMenuDivider(),
       ],
@@ -988,15 +1030,6 @@ class _PdfViewerState extends State<PdfViewer> {
         ])
           DovoMenuItem(label: label, selected: mode == m, enabled: open, onTap: () => pdfIgnore(_view!.setDisplayMode(m))),
       ],
-      if (widget.onCompress case final compress? when _caps.tools.contains(PdfTool.compress)) ...[
-        const DovoMenuDivider(),
-        DovoMenuItem(
-          label: 'Compress…',
-          icon: DovoIcons.compress,
-          enabled: doc != null && !doc.locked,
-          onTap: () => unawaited(compress(_menuKey.currentContext ?? context, widget.file, password: _password)),
-        ),
-      ],
       if (port != null && port.capabilities.canOpenIn) ...[
         const DovoMenuDivider(),
         DovoMenuItem(
@@ -1013,7 +1046,6 @@ class _PdfViewerState extends State<PdfViewer> {
     final doc = _doc;
     final ready = doc != null && !doc.locked;
     final tools = PdfToolsScope.maybeOf(context);
-    final organise = tools != null && canOrganise(_caps.tools);
     final annotate = _annotateModel;
     final sign = _signModel;
     final Widget topBar;
@@ -1025,7 +1057,7 @@ class _PdfViewerState extends State<PdfViewer> {
     } else if (sign != null && tools != null) {
       topBar = DocumentHostActions(actions: const [], child: _signTopBar(tools, sign));
     } else {
-      topBar = _viewerTopBar(tools, ready: ready, organise: organise);
+      topBar = _viewerTopBar(tools, ready: ready);
     }
     return PopScope(
       // In annotate or sign mode back goes through [_close]: it leaves the mode (asking first when
@@ -1046,8 +1078,8 @@ class _PdfViewerState extends State<PdfViewer> {
     );
   }
 
-  Widget _viewerTopBar(PdfToolsEnvironment? tools, {required bool ready, required bool organise}) {
-    final actions = _barActions(tools, ready: ready, organise: organise);
+  Widget _viewerTopBar(PdfToolsEnvironment? tools, {required bool ready}) {
+    final actions = _barActions(ready: ready);
     return LayoutBuilder(
       builder: (context, constraints) {
         final fit = math.min(actions.length, _barSlots(context, constraints.maxWidth));
