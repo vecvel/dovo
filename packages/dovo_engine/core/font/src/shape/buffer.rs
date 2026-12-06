@@ -16,7 +16,8 @@ pub(super) mod flag {
     pub const SUBSTITUTED: u8 = 16;
     /// A ligature substitution of several glyphs made the glyph (multiple substitutions keep it).
     pub const LIGATED: u8 = 32;
-    /// A multiple substitution made the glyph (since its last ligation).
+    /// One of the glyphs a multiple substitution made, since its last ligation (its `lig_comp`
+    /// counts them from 0).
     pub const MULTIPLIED: u8 = 64;
 }
 
@@ -40,7 +41,7 @@ pub(super) struct GlyphInfo {
     /// The character the glyph came from (a ligature keeps its first character's, a multiple
     /// substitution's glyphs their source's).
     pub cp: u32,
-    /// The character's canonical combining class.
+    /// The order class of the character among marks (`chars::mark_order`, 0 for none).
     pub ccc: u8,
     /// Free for the script's shaping model: a character category, a position, a syllable.
     pub cat: u8,

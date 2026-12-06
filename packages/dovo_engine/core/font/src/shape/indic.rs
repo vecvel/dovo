@@ -28,7 +28,7 @@
 use std::sync::OnceLock;
 
 use super::buffer::{Buffer, GlyphInfo, flag};
-use super::chars::{self, Char, combining_class, composition, decomposition, glyph_of, is_ignorable, is_mark};
+use super::chars::{self, Char, composition, decomposition, glyph_of, is_ignorable, is_mark};
 use super::gsub::would_substitute;
 use super::indic_data::{INDIC, INDIC_END, INDIC_PROPERTIES, NOT_WORD, NOT_WORD_END, SPACING_MARKS, SPACING_MARKS_END};
 use super::plan::{FeatureSet, LookupEntry, mode};
@@ -310,7 +310,7 @@ impl Indic {
                 last.selector = c;
                 continue;
             }
-            list.push(Char { c, cluster: at as u32, selector: 0, glyph: 0 });
+            list.push(Char::at(c, at as u32, 0));
         }
         let list = self.vowel_constraints(list);
         let mut out: Vec<Char> = Vec::with_capacity(list.len() + 8);
@@ -388,7 +388,7 @@ impl Indic {
             }
             next(&mut i, &mut out);
             if matched && i < n {
-                out.push(Char { c: 0x25CC, cluster: list[i].cluster, selector: 0, glyph: 0 });
+                out.push(Char::at(0x25CC, list[i].cluster, 0));
                 next(&mut i, &mut out);
             }
         }
@@ -448,37 +448,28 @@ fn decompose(font: &Font, c: u32, cluster: u32, out: &mut Vec<Char>, depth: u8) 
     };
     if !decompose(font, a, cluster, out, depth + 1) {
         let Some(ga) = glyph_of(font, a) else { return false };
-        out.push(Char { c: a, cluster, selector: 0, glyph: ga });
+        out.push(Char::at(a, cluster, ga));
     }
     if b != 0 {
-        out.push(Char { c: b, cluster, selector: 0, glyph: gb });
+        out.push(Char::at(b, cluster, gb));
     }
     true
-}
-
-/// The combining class marks are ordered by: Telugu length marks go before nukta and virama.
-fn mark_class(c: u32) -> u8 {
-    match combining_class(c) {
-        84 => 4,
-        91 => 5,
-        x => x,
-    }
 }
 
 /// Puts each run of marks (up to 32 long) in canonical order.
 fn reorder_marks(list: &mut [Char]) {
     let mut i = 0;
     while i < list.len() {
-        if mark_class(list[i].c) == 0 {
+        if list[i].order == 0 {
             i += 1;
             continue;
         }
         let start = i;
-        while i < list.len() && mark_class(list[i].c) != 0 {
+        while i < list.len() && list[i].order != 0 {
             i += 1;
         }
         if i - start > 1 && i - start <= 32 {
-            list[start..i].sort_by_key(|x| mark_class(x.c));
+            list[start..i].sort_by_key(|x| x.order);
         }
     }
 }
@@ -497,7 +488,7 @@ fn compose(font: &Font, list: Vec<Char>) -> Vec<Char> {
     for ch in list {
         if let Some(prev) = out.last()
             && is_unicode_mark(ch.c)
-            && (starter == out.len() - 1 || mark_class(prev.c) < mark_class(ch.c))
+            && (starter == out.len() - 1 || prev.order < ch.order)
         {
             let base = out[starter];
             let composite = if base.selector != 0 || ch.selector != 0 || is_unicode_mark(base.c) {
@@ -510,12 +501,12 @@ fn compose(font: &Font, list: Vec<Char>) -> Vec<Char> {
             if let Some(p) = composite
                 && let Some(glyph) = glyph_of(font, p)
             {
-                out[starter] = Char { c: p, cluster: base.cluster.min(ch.cluster), selector: 0, glyph };
+                out[starter] = Char::at(p, base.cluster.min(ch.cluster), glyph);
                 continue;
             }
         }
         out.push(ch);
-        if mark_class(ch.c) == 0 {
+        if ch.order == 0 {
             starter = out.len() - 1;
         }
     }
@@ -1385,17 +1376,19 @@ mod tests {
         for _ in 0..80 {
             cps.extend([0x094D, 0x0915]);
         }
-        let k = kinds(&cps);
-        assert_eq!(k.iter().map(|k| k.0).collect::<Vec<_>>(), vec![161]);
         let mut info: Vec<GlyphInfo> = cps.iter().map(|&c| GlyphInfo { cp: c, cat: properties(c).0, ..GlyphInfo::default() }).collect();
         find_syllables(&mut info);
+        // One syllable for the machine.
+        assert!(info.iter().all(|g| g.syllable == info[0].syllable));
         cut_long_syllables(&mut info);
+        // Neighbouring pieces have serials of their own.
+        assert!(info[63].syllable != info[64].syllable && info[127].syllable != info[128].syllable);
         assert_eq!(syllables(&info).iter().map(|s| s.1 - s.0).collect::<Vec<_>>(), vec![64, 64, 33]);
     }
 
     #[test]
     fn split_matras_and_nuktas() {
-        let chars = |v: &[u32]| v.iter().map(|&c| Char { c, cluster: 0, selector: 0, glyph: 0 }).collect::<Vec<_>>();
+        let chars = |v: &[u32]| v.iter().map(|&c| Char::at(c, 0, 0)).collect::<Vec<_>>();
         let mut list = chars(&[0x0915, 0x094D, 0x093C]);
         reorder_marks(&mut list);
         assert_eq!(list.iter().map(|c| c.c).collect::<Vec<_>>(), vec![0x0915, 0x093C, 0x094D]);
@@ -1405,7 +1398,7 @@ mod tests {
     #[test]
     fn vowel_sequences_get_a_dotted_circle() {
         let m = Indic { script: IndicScript::Devanagari, old_spec: false };
-        let chars = |v: &[u32]| v.iter().enumerate().map(|(i, &c)| Char { c, cluster: i as u32, selector: 0, glyph: 0 }).collect::<Vec<_>>();
+        let chars = |v: &[u32]| v.iter().enumerate().map(|(i, &c)| Char::at(c, i as u32, 0)).collect::<Vec<_>>();
         let out = |v: Vec<Char>| v.iter().map(|c| c.c).collect::<Vec<_>>();
         assert_eq!(out(m.vowel_constraints(chars(&[0x0905, 0x093E]))), vec![0x0905, 0x25CC, 0x093E]);
         assert_eq!(out(m.vowel_constraints(chars(&[0x0930, 0x094D, 0x0907]))), vec![0x0930, 0x094D, 0x25CC, 0x0907]);

@@ -93,6 +93,12 @@ impl FeatureSet {
         self.request(tag).mode |= bits;
     }
 
+    /// Makes a requested feature's lookups treat U+200D ZERO WIDTH JOINER as a glyph of the input
+    /// rather than pass over it, as scripts whose joining the model decides want.
+    pub fn manual_zwj(&mut self, tag: Tag) {
+        self.set_mode(tag, mode::MANUAL_ZWJ);
+    }
+
     /// A feature on only for the characters the character stage flags.
     pub fn enable_per_char(&mut self, tag: Tag) {
         self.request(tag).per_char = true;
@@ -141,6 +147,8 @@ pub(super) struct TablePlan {
     pub has_kern: bool,
     /// The features the language system has.
     pub found: Vec<Tag>,
+    /// Whether the language system has a 'mark' feature that is on.
+    pub has_mark: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -182,6 +190,11 @@ impl MaskPlan {
                 g.mask |= self.per_char;
             }
         }
+        self.apply_ranges(info);
+    }
+
+    /// The caller's settings on byte ranges, over what the script's model set.
+    pub fn apply_ranges(&self, info: &mut [GlyphInfo]) {
         for &(start, end, mask, bits) in &self.ranges {
             for g in info.iter_mut() {
                 let c = g.cluster as usize;
@@ -261,9 +274,8 @@ fn table_plan(
         let Some(&index) = indexes.iter().find(|&&i| table.feature_tag(i) == Some(r.tag)) else { continue };
         plan.found.push(r.tag);
         let Some(a) = a else { continue };
-        if r.tag == Tag(*b"kern") {
-            plan.has_kern = true;
-        }
+        plan.has_kern |= r.tag == Tag(*b"kern");
+        plan.has_mark |= r.tag == Tag(*b"mark");
         for l in table.feature_lookups(index, substitutions) {
             entries.push((r.stage, l, a.mask, a.shift, r.mode));
         }

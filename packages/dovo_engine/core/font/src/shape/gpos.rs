@@ -309,10 +309,15 @@ pub(super) fn kern_table(font: &Font, buf: &mut Buffer, mask: u32, rtl: bool) {
     }
 }
 
-/// GDEF marks take no room along the line.
-pub(super) fn zero_mark_advances(buf: &mut Buffer) {
+/// GDEF marks take no room along the line; with `hang`, a mark's offset moves back by the
+/// advance it loses, so it stays where it was drawn.
+pub(super) fn zero_mark_advances(buf: &mut Buffer, hang: bool) {
     for (g, p) in buf.info.iter().zip(buf.pos.iter_mut()) {
         if g.class == class::MARK {
+            if hang {
+                p.x_offset -= p.x_advance;
+                p.y_offset -= p.y_advance;
+            }
             p.x_advance = 0.0;
             p.y_advance = 0.0;
         }

@@ -123,9 +123,12 @@ impl<'p, 'a> Applier<'p, 'a> {
         }
         let src = self.buf.info[pos];
         let digest = &mut self.buf.digest;
-        let new = glyphs.as_chunks::<2>().0.iter().map(|&c| {
+        let new = glyphs.as_chunks::<2>().0.iter().enumerate().map(|(i, &c)| {
             let mut g = GlyphInfo { glyph: u16::from_be_bytes(c), ..src };
             g.flags |= flag::SUBSTITUTED | flag::MULTIPLIED;
+            if src.lig_id == 0 {
+                g.lig_comp = i as u8;
+            }
             digest.add(g.glyph);
             Buffer::classify(&mut g, self.gdef, Some(src.class));
             g
