@@ -1002,6 +1002,43 @@ Per phase:
       1 unit) and one SF Italic glyph (1 unit); subsets read back with the same outlines; shaping
       1652 of 1830 oracle runs exact. Six fuzz targets (`font_*`). Source Han Sans JP (4.5 MB,
       17 944 glyphs) parses in 0.22 ms, all outlines in 52 ms, 6.9 MB resident on the Mac.
+- [x] **Foundations: PDF object layer** (2026-12-06, branch `pdf-objects`): `core/pdf`
+      (`dovo_pdf`, no FFI yet), from ISO 32000-2. Lexer and parser; cross-reference tables and
+      streams, hybrid files, `/Prev` chains, object streams; repair by scan (at open, or late
+      and once when a table proves wrong; rows that still hold stay, so nothing already read
+      changes). Filters: Flate and LZW with predictors, ASCII85, ASCIIHex, RunLength (DCT, JPX,
+      JBIG2 and CCITT data go to `image`). Standard security handler R2–R6 for reading (RC4,
+      AES-128, AES-256; a damaged key length falls back to every other), AES-256 R6 for
+      writing; RC4, AES, MD5 and SHA-384/512 are new in `base`. Document model with an edit
+      overlay; page tree with inheritance, damaged trees (loops, a page listed twice, pages
+      written whole in `/Kids`, missing types) and page operations (insert, remove, move,
+      duplicate, rotate, boxes; a page object listed twice is split before a change to one
+      place); name and number trees; info, XMP, outline, embedded files; page import that
+      keeps shared resources shared. Writers: incremental (the original's bytes kept as a
+      prefix) and deterministic full saves (object and cross-reference streams, compression,
+      AES-256), both writing a damaged page tree out corrected. Proof: 73 unit tests;
+      `examples/pdfcheck` and `tool/pdf/oracle.py` against PDFKit and a reference PDF library;
+      five fuzz targets (`pdf_parser`, `pdf_xref`, `pdf_filters`, `pdf_crypt`, `pdf_write`, 600 s
+      and 300 s rounds clean on the final code; every finding fixed with a test). Corpus of
+      2851 files: we open 2744, PDFKit 2593, the reference 2682. The 8 PDFKit opens and we don't
+      are copies of three files: two whose password check fails (PDFKit counts their pages while
+      locked) and one with a destroyed `/Encrypt`; the 5 the reference opens are copies of a
+      page tree that is its own kid and of fuzz junk. Damaged corpus (814 copies of good files cut,
+      shifted, without tables or `endobj`, with wrong lengths or flipped bytes, in
+      `dovo-test-media/pdf/made-damaged`): we open 758, PDFKit 507, the reference 681 (3 of
+      them we don't: a page flipped to null, and a destroyed `/Encrypt` twice). Written
+      files (incremental with page 1 turned, full, full AES-256) of every file we open: PDFKit
+      shows the same pages for 8232 and 2311, other pages for 15 and 9 (PDFKit cutting pages at
+      a wrong `/Count`, an empty crop box, PDFKit's own reading of the originals' bytes an
+      incremental save keeps), and opens none of 222 and 110 (no pages, or incremental saves of
+      unrepaired damage). Mac, one process a run (inner time / peak memory): the 5364-page
+      manual opens with page 1 in 15 ms / 14 MB (PDFKit 63 ms / 28 MB), all page boxes 92 ms /
+      39 MB (PDFKit 698 ms / 212 MB; the reference counts the pages in 70 ms / 29 MB: follow-up),
+      every object 503 ms / 80 MB (PDFKit 1.9 s / 657 MB), a full save 731 ms / 142 MB (the
+      reference 1.34 s / 467 MB). The 1310-page reference: page 1 in 38 ms / 21 MB (PDFKit
+      71 ms / 28 MB), every object 576 ms / 60 MB (PDFKit 1.12 s / 507 MB), a full save
+      721 ms / 134 MB (the reference 1.81 s / 476 MB). Small files take under 4 ms for every
+      stage. An R6 file with a 127-character password opens in 16 ms (the reference 31 ms).
 
 ## 4. Step 6: iOS without libmpv/FFmpeg (branch `step6`, code done 2026-11-25, compile-checked)
 

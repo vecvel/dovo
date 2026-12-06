@@ -2,8 +2,8 @@
 
 libFuzzer targets (cargo-fuzz) for every container reader and every audio and video decoder in the
 core (`../av`, with `../base`), the still-picture readers and writers (`../image`), the vector drawing
-engine (`../draw`), the font readers, shaper, subsetter and catalog (`../font`), and the deflate codec
-and the Brotli decoder. This is its own cargo workspace: the core's stable `cargo build` /
+engine (`../draw`), the font readers, shaper, subsetter and catalog (`../font`), the PDF object layer
+(`../pdf`), and the deflate codec and the Brotli decoder. This is its own cargo workspace: the core's stable `cargo build` /
 `cargo test` never build it. Running needs the nightly toolchain and cargo-fuzz:
 
     rustup toolchain install nightly
@@ -81,6 +81,23 @@ and the Brotli decoder. This is its own cargo workspace: the core's stable `carg
   features) and UTF-8 text; every cluster must be a character boundary and every advance finite.
 - `font_catalog`: a font catalog's text; one that reads must write back to the same catalog, and
   every name in it is matched against it.
+- `pdf_parser` (`src/pdf.rs`): PDF syntax. Every token is lexed (each must move forward) and
+  objects are parsed one after another; each written out must parse back and write the same
+  bytes. Indirect objects are read at up to 64 `obj` keywords, with the stream length repair.
+- `pdf_xref`: a file, opened as the platform layers do (cross-reference read, or rebuilt by the
+  repair scan): every page, object and stream (16 MB a stream), the information, outline,
+  embedded files and XMP; the repair scan also runs on its own.
+- `pdf_filters`: the first byte picks a filter or a chain of two (Flate, LZW, ASCIIHex, ASCII85,
+  RunLength, a picture coding passed through), the next three a predictor, colours, depth and
+  columns; the rest decodes within a 1 MB limit it may not pass. Flate also encodes the rest,
+  which must decode back unchanged.
+- `pdf_crypt`: the first byte's low bit picks a file, opened with no password, `user` and
+  `owner` and read whole, or a structured AES-256 handler (two passwords, permissions, a seed)
+  that must open with either password, refuse a wrong one and decrypt what it encrypts.
+- `pdf_write`: a file and an operations byte: a page edit, then an incremental save (the original
+  must be its prefix and it must reopen) and a full save with the options the byte picks (object
+  and cross-reference streams, compression, AES-256), which must reopen without repair and show
+  the same pages.
 - `kernel_*`: the C SIMD kernels (`../../kernels/av`, `../../kernels/image` for `jpeg`,
   `../../kernels/draw` for `compose` and `canvas`, and `../../kernels/base` for `crc32`), one target per family: `transform` (MPEG IDCT, VC-1, WMV and X8 transforms, residual writers),
   `edge_filter` (VC-1 overlap and deblocking, WMV and X8 loop filters), `mc` (VC-1, MPEG-4, MPEG-1/2
@@ -110,7 +127,8 @@ paths (`-U__aarch64__`, into `target/plain-c`), the code other CPUs run.
 
 Adding a reader or decoder: add it to `READER_TARGETS` or `DECODER_TARGETS` in `src/lib.rs` (a
 still-picture format: `IMAGE_TARGETS` in `src/image.rs`; a drawing check: `DRAW_TARGETS` in
-`src/draw.rs`; a font parser: `FONT_TARGETS` in `src/font.rs`; a kernel: `KERNEL_TARGETS` in
+`src/draw.rs`; a font parser: `FONT_TARGETS` in `src/font.rs`; a PDF part: `PDF_TARGETS` in
+`src/pdf.rs`; a kernel: `KERNEL_TARGETS` in
 `src/kernels/mod.rs` with its twin), then run `./gen-targets.sh` to
 write its `fuzz_targets/` file and `Cargo.toml` entry.
 
@@ -159,6 +177,9 @@ here replays those seeds (without sanitizers), and every fuzz run starts from th
 - `seeds/font_*` (committed): our own synthesized fonts (TrueType, variable TrueType, WOFF, WOFF 2.0
   with null transforms, collections, bare CFF, Type 1 as PFA and PFB), shaping inputs and catalogs,
   written by `make_seeds synth`.
+- `seeds/pdf_*` (committed): documents from our own PDF writer (a classic table; object and
+  cross-reference streams; AES-256 with and without a user password; an incremental update), their
+  streams for `pdf_filters` and a structured `pdf_crypt` input, written by `make_seeds synth`.
 - `seeds/kernel_*` (committed): inputs of fixed kernel findings.
 - `corpus/` (local, ignored): derived from third-party test media by `seed-corpus.sh`; never
   commit it.
