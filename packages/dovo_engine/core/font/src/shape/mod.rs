@@ -31,9 +31,12 @@ mod char_data;
 mod chars;
 mod fallback;
 mod gdef;
+mod memo;
 mod gpos;
 mod gsub;
 mod hebrew;
+mod indic;
+mod indic_data;
 mod layout;
 mod mark_data;
 mod plan;
@@ -47,7 +50,9 @@ use crate::parse::Tag;
 use apply::{Applier, budget_for};
 use buffer::{Buffer, GlyphPos, flag};
 use chars::Normalization;
+use chars::CharMap;
 use gdef::Gdef;
+use memo::Memo;
 use layout::{EXTENSION_GPOS, EXTENSION_GSUB, LayoutTable};
 use plan::{FeaturePlan, FeatureSet};
 use shaper::{Context, Shaper, ZeroMarks};
@@ -135,6 +140,8 @@ pub struct ShapePlan<'p, 'a> {
     fallback_marks: bool,
     shaper: Shaper,
     normalization: Normalization,
+    /// Memoized glyphs of common characters (`chars::CharMap`).
+    char_memo: Memo,
 }
 
 impl<'p, 'a> ShapePlan<'p, 'a> {
@@ -154,6 +161,7 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
         };
         let mut gdef = font.table(tag::GDEF).map(Gdef::parse).unwrap_or_default();
         gdef.check_classes(font);
+        gdef.memoize(font.num_glyphs());
         let gsub = font.table(tag::GSUB).and_then(|t| LayoutTable::parse(t, EXTENSION_GSUB, &gdef.mark_sets));
         let mut gpos = font.table(tag::GPOS).and_then(|t| LayoutTable::parse(t, EXTENSION_GPOS, &gdef.mark_sets));
         let gsub_script = gsub.as_ref().and_then(|t| t.script_and_tag(&script_tags)).map(|s| s.1);
@@ -214,11 +222,16 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
             fallback_marks: positioning.fallback_marks,
             shaper,
             normalization,
+            char_memo: CharMap::memo(),
         }
     }
 
     pub fn shape(&self, text: &str) -> Vec<ShapedGlyph> {
-        let mut info = chars::map(self.font, text, self.rtl, self.normalization);
+        let chars = CharMap::new(self.font, &self.char_memo);
+        let mut info = match self.shaper {
+            Shaper::Indic(m) => m.map_chars(&chars, text),
+            _ => chars::map(&chars, text, self.rtl, self.normalization),
+        };
         self.plan.masks.apply(&mut info);
         for g in info.iter_mut() {
             Buffer::classify(g, &self.gdef, None);
@@ -234,17 +247,24 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
             masks: &self.plan.masks,
             rtl: self.rtl,
             gsub_script: self.plan.gsub.script,
+            gsub: self.gsub.as_ref(),
+            plan: &self.plan,
         };
         self.shaper.setup(&mut buf, &cx);
         self.plan.masks.apply_ranges(&mut buf.info);
 
+        // The pauses run without GSUB too.
         let mut pauses = self.plan.pauses.iter().peekable();
         if self.aat.substitutes() {
             self.aat.substitute(self.font, &mut buf, &self.gdef, self.rtl);
         }
-        for (i, stage) in self.plan.gsub.stages.iter().enumerate().filter(|_| !self.aat.substitutes()) {
-            if let Some(table) = &self.gsub {
-                let mut a = Applier { table, gdef: &self.gdef, coords, buf: &mut buf, budget: &mut budget, gsub: true, rtl: self.rtl, manual_zwj: false };
+        let stages = self.plan.gsub.stages.len().max(self.plan.pauses.last().map_or(0, |p| p.0 as usize + 1));
+        for i in 0..stages {
+            if let Some(table) = &self.gsub
+                && let Some(stage) = self.plan.gsub.stages.get(i)
+                && !self.aat.substitutes()
+            {
+                let mut a = Applier { table, gdef: &self.gdef, coords, buf: &mut buf, budget: &mut budget, gsub: true, rtl: self.rtl };
                 a.run_stage(stage);
             }
             while let Some(&(_, id)) = pauses.next_if(|p| p.0 as usize == i) {
@@ -261,7 +281,7 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
             gpos::zero_mark_advances(&mut buf, self.hang);
         }
         if let Some(table) = &self.gpos {
-            let mut a = Applier { table, gdef: &self.gdef, coords, buf: &mut buf, budget: &mut budget, gsub: false, rtl: self.rtl, manual_zwj: false };
+            let mut a = Applier { table, gdef: &self.gdef, coords, buf: &mut buf, budget: &mut budget, gsub: false, rtl: self.rtl };
             for stage in &self.plan.gpos.stages {
                 a.run_stage(stage);
             }
@@ -272,7 +292,7 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
         }
         for (g, p) in buf.info.iter().zip(buf.pos.iter_mut()) {
             if g.flags & flag::IGNORABLE != 0 {
-                *p = GlyphPos { attach: p.attach, ..GlyphPos::default() };
+                (p.x_advance, p.y_advance, p.x_offset) = (0.0, 0.0, 0.0);
             }
         }
         gpos::resolve_attachments(&mut buf.pos, self.rtl);
@@ -288,7 +308,7 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
             .iter()
             .zip(&buf.pos)
             .filter_map(|(g, p)| {
-                // Default ignorables lost their advance and offsets before attachments.
+                // Default ignorables lost their advance and offset along the line before attachments.
                 let glyph = if g.flags & flag::IGNORABLE != 0 { space? } else { g.glyph };
                 Some(ShapedGlyph {
                     glyph,

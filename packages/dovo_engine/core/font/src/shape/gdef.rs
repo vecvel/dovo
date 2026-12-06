@@ -2,6 +2,7 @@
 //! that device tables in GPOS point into.
 
 use super::layout::{ClassDef, Coverage, offset16, offset32, u16_};
+use super::memo::Memo;
 use crate::font::Font;
 use crate::var::store::ItemVariationStore;
 
@@ -20,7 +21,12 @@ pub(super) struct Gdef<'a> {
     mark_attach: ClassDef<'a>,
     pub mark_sets: Vec<Coverage<'a>>,
     pub store: Option<ItemVariationStore<'a>>,
+    /// Per glyph: its class (low 3 bits, 7 for any class above 6) and mark attachment class.
+    props: Memo,
 }
+
+/// Mark attachment classes up to this are memoized (with the class, below `u16::MAX`).
+const MEMO_ATTACH: u16 = 0x1FFE;
 
 impl<'a> Gdef<'a> {
     /// A damaged GDEF loses only the parts that are damaged.
@@ -62,12 +68,30 @@ impl<'a> Gdef<'a> {
         self.glyph_classes.is_some()
     }
 
-    /// The glyph's class (0 when GDEF doesn't classify it).
+    /// Memoizes the glyph classes of a font with `num_glyphs` glyphs (after `check_classes`).
+    pub fn memoize(&mut self, num_glyphs: u16) {
+        self.props = Memo::new(num_glyphs as usize);
+    }
+
+    fn props(&self, glyph: u16) -> (u8, u16) {
+        let raw = || {
+            let class = self.glyph_classes.map_or(0, |c| c.get(glyph).min(7));
+            let attach = self.mark_attach.get(glyph);
+            if attach > MEMO_ATTACH { u16::MAX } else { class | attach << 3 }
+        };
+        match self.props.get(glyph as usize, raw) {
+            u16::MAX => (self.glyph_classes.map_or(0, |c| c.get(glyph).min(7)) as u8, self.mark_attach.get(glyph)),
+            v => ((v & 7) as u8, v >> 3),
+        }
+    }
+
+    /// The glyph's class (0 when GDEF doesn't classify it; 7 stands for any class above 6, which
+    /// all mean nothing).
     pub fn glyph_class(&self, glyph: u16) -> u8 {
-        self.glyph_classes.map_or(0, |c| c.get(glyph).min(255) as u8)
+        self.props(glyph).0
     }
 
     pub fn mark_attach_class(&self, glyph: u16) -> u8 {
-        self.mark_attach.get(glyph).min(255) as u8
+        self.props(glyph).1.min(255) as u8
     }
 }

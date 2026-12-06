@@ -16,13 +16,13 @@
 //!         with the original's.
 //!     fontcheck time <font file>
 //!         Parse time, memory touched, and the time to draw every glyph.
-//!     fontcheck shape-batch <font file> <face index> <corpus> [--script TAG] [--lang TAG] [--dir ltr|rtl] [--time]
+//!     fontcheck shape-batch <font file> <face index> <corpus> [--script TAG] [--lang TAG] [--dir ltr|rtl] [--time [--passes N]]
 //!         Shapes every non-empty line of the corpus as one run (default features, default
 //!         instance, one plan per script and direction, script from the line's first character
 //!         that has one unless given) and prints `<line>\t<glyph>@<x>,<y>+<advance> …\t<total
 //!         advance>`: glyphs in visual order, x,y the glyph origin (pen plus offset), font units
 //!         rounded to 1/64; the format of the oracle drivers it is compared with. `--time`
-//!         prints instead the best of 3 times (after a warm pass) to shape the corpus and to
+//!         prints instead the best of N (default 3) times, after a warm pass, to shape the corpus and to
 //!         draw every glyph's outline once.
 
 use dovo_base::outline::OutlineSink;
@@ -651,13 +651,14 @@ impl OutlineSink for Count {
 
 fn shape_batch(args: &[String]) -> ExitCode {
     use dovo_font::shape::{Direction, ShapeOptions, ShapePlan, ShapedGlyph, script_of_text};
-    let (mut script, mut language, mut direction, mut timing) = (None, None, None, false);
+    let (mut script, mut language, mut direction, mut timing, mut passes) = (None, None, None, false, 3usize);
     let mut i = 3;
     while i < args.len() {
         match (args[i].as_str(), args.get(i + 1)) {
             ("--time", _) => timing = true,
             ("--script", Some(t)) => script = Some(Tag::from_str_lossy(t)),
             ("--lang", Some(t)) => language = Some(Tag::from_str_lossy(t)),
+            ("--passes", Some(n)) => passes = n.parse().unwrap_or(3).max(1),
             ("--dir", Some(d)) => direction = Some(if d == "rtl" { Direction::RightToLeft } else { Direction::LeftToRight }),
             _ => {
                 eprintln!("shape-batch: unknown argument {}", args[i]);
@@ -685,7 +686,7 @@ fn shape_batch(args: &[String]) -> ExitCode {
     };
     if timing {
         let mut best = f64::INFINITY;
-        for pass in 0..4 {
+        for pass in 0..=passes {
             let t = std::time::Instant::now();
             for l in lines.iter().filter(|l| !l.is_empty()) {
                 std::hint::black_box(shape(l));
@@ -696,7 +697,7 @@ fn shape_batch(args: &[String]) -> ExitCode {
         }
         let mut best_outline = f64::INFINITY;
         let mut sink = Count::default();
-        for _ in 0..3 {
+        for _ in 0..passes {
             sink.0 = 0;
             let t = std::time::Instant::now();
             for g in 0..font.num_glyphs() {
@@ -735,7 +736,7 @@ fn main() -> ExitCode {
         Some("shape-batch") if args.len() >= 5 => shape_batch(&args[2..]),
         _ => {
             eprintln!(
-                "usage: fontcheck compare <font> <dump> [strings] | subset <font> [index] | outline <font> <glyph> [index] | time <font> | shape-batch <font> <index> <corpus> [--script TAG] [--lang TAG] [--dir ltr|rtl] [--time]"
+                "usage: fontcheck compare <font> <dump> [strings] | subset <font> [index] | outline <font> <glyph> [index] | time <font> | shape-batch <font> <index> <corpus> [--script TAG] [--lang TAG] [--dir ltr|rtl] [--time [--passes N]]"
             );
             ExitCode::FAILURE
         }
