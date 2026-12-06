@@ -218,42 +218,48 @@ fn is_hangul_jamo(a: u32, b: u32) -> bool {
 }
 
 /// The nominal glyph of every character of `text`, in logical order. A variation selector the
-/// font supports with its base selects the base's glyph; selectors are dropped.
+/// font supports with its base selects the base's glyph and goes; one it doesn't support stays
+/// as a glyph of its own (a default ignorable).
 pub(super) fn map(font: &Font, text: &str, rtl: bool) -> Vec<GlyphInfo> {
     infos(font, normalize(font, text), rtl)
 }
 
 /// Glyph infos for normalized characters.
 pub(super) fn infos(font: &Font, chars: Vec<Char>, rtl: bool) -> Vec<GlyphInfo> {
-    chars
-        .into_iter()
-        .map(|ch| {
-            let (mut c, mut glyph) = (ch.c, ch.glyph);
-            let mut flags = 0u8;
-            if rtl && let Some(m) = mirror(c) {
-                match glyph_of(font, m).filter(|_| m != 0) {
-                    Some(g) => (c, glyph) = (m, g),
-                    None => flags |= NEEDS_RTLM,
-                }
+    let mut out = Vec::with_capacity(chars.len());
+    for ch in chars {
+        let (mut c, mut glyph) = (ch.c, ch.glyph);
+        let mut flags = 0u8;
+        if rtl && let Some(m) = mirror(c) {
+            match glyph_of(font, m).filter(|_| m != 0) {
+                Some(g) => (c, glyph) = (m, g),
+                None => flags |= NEEDS_RTLM,
             }
-            if is_ignorable(c) {
-                flags |= flag::IGNORABLE;
+        }
+        if is_ignorable(c) {
+            flags |= flag::IGNORABLE;
+        }
+        if c == 0x200C {
+            flags |= flag::NON_JOINER;
+        }
+        if is_mark(c) {
+            flags |= flag::UNICODE_MARK;
+        }
+        let mut selector = ch.selector;
+        if selector != 0 {
+            match font.cmap().variant(c, selector) {
+                Some(Variant::Glyph(g)) if g < font.num_glyphs() => (glyph, selector) = (g, 0),
+                Some(Variant::Default) if glyph != 0 => selector = 0,
+                _ => {}
             }
-            if c == 0x200C {
-                flags |= flag::NON_JOINER;
-            }
-            if is_mark(c) {
-                flags |= flag::UNICODE_MARK;
-            }
-            if ch.selector != 0
-                && let Some(Variant::Glyph(g)) = font.cmap().variant(c, ch.selector)
-                && g < font.num_glyphs()
-            {
-                glyph = g;
-            }
-            GlyphInfo { glyph, cluster: ch.cluster, flags, cp: c, ccc: combining_class(ch.c), ..GlyphInfo::default() }
-        })
-        .collect()
+        }
+        out.push(GlyphInfo { glyph, cluster: ch.cluster, flags, cp: c, ccc: combining_class(ch.c), ..GlyphInfo::default() });
+        if selector != 0 {
+            let glyph = glyph_of(font, selector).unwrap_or(0);
+            out.push(GlyphInfo { glyph, cluster: ch.cluster, flags: flag::IGNORABLE, cp: selector, ..GlyphInfo::default() });
+        }
+    }
+    out
 }
 
 #[cfg(test)]
