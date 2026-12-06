@@ -781,6 +781,151 @@ Steps, in order (each verified before the next starts):
       replaces, then the Swift removed; Android uses them from the start.
 - [ ] **Later**: AV1 decoder in `av/` (removes dav1d), AVIF read and write, JPEG XL read.
 
+## 3E. Documents engine: PDF tools and the PDF editor (owner 2026-12-06)
+
+The next goal after the photo tools: every PDF tool, and later a PDF editor, on our own engine.
+Later Word, sheets, HTML and Markdown follow on the same parts. Documents go into `dovo_engine`'s
+Rust workspace and its one library (§7.2), next to `av` and `image`, never a separate engine.
+
+### Rules
+
+1. **Rust or native.** Rust does everything that reads or writes a format (PDF, fonts, later
+   DOCX/XLSX/PPTX, HTML, Markdown), lays out and draws, encrypts, and compares, so it is written
+   once and gives the same result on every device. Swift and Kotlin do only what the OS does
+   better:
+   - text recognition on scanned pages (Vision, ML Kit);
+   - signing with a certificate from the device keychain;
+   - printing, file pickers, sharing, Quick Look;
+   - the GPU, only for a step measured too slow.
+   All UI is Flutter (`dovo_documents`); Dart reaches the engine through `dovo_render`
+   (`document.dart`, beside `image.dart`).
+2. **Save on top of the original.** A save appends only the changed objects and a new
+   cross-reference section to the file (an incremental update), so every untouched page, font,
+   image and byte stays as it was; a test checks that the original bytes are an unchanged prefix
+   of the output. A full rewrite happens only where the old content must not survive:
+   - Redact, Remove metadata and Protect/Unlock (an incremental save would keep the removed text
+     or the old encryption recoverable in the earlier revision);
+   - Compress and page tools that build a new document (Merge, Split, N-up, Booklet), which write
+     only the objects the result uses.
+3. **Fonts: one store, nothing bundled.**
+   - A catalog (data shipped in the app, not fonts) maps a font name to its download URL,
+     checksum, licence class and metrics. It covers open fonts (Google Fonts and other open
+     families) and metric-compatible substitutes for common commercial fonts.
+   - Downloads ask first and are stored once, keyed by checksum. The PDF editor, later Word and
+     sheets, the photo text tool and captions share each file.
+   - A PDF's font is matched by its name without the subset prefix (`ABCDEF+Roboto-Bold` →
+     `Roboto-Bold`), then by its metrics.
+   - Text that keeps its letters is re-encoded with the embedded subset. New letters need the
+     full font: an open font gives an exact match; a commercial font gets the metric-compatible
+     substitute, and only the edited line can differ.
+4. **One edit model.** Like the image recipe: a document is its source file plus a list of
+   operations. Undo drops operations, and the preview renders them. Each quick tool is one
+   operation with a preset, so a tool and the editor share one implementation (Watermark, Page
+   numbers, Header & footer, Date and Bates numbering are one stamp operation).
+5. **Replace, then delete.** Today's PDF features run on PDFKit (Apple) and PdfRenderer plus a
+   PdfBox port (Android) in `dovo_documents`. Each moves to Rust once its Rust version passes the
+   same tests on both platforms; then the Swift, the Kotlin and finally the PdfBox dependency are
+   deleted in that change (cleanup rule).
+6. **Correctness.** Written from ISO 32000-2 (PDF 2.0, which also covers 1.x) and the font
+   specifications (OpenType, CFF, Type 1). References, in order: the specification's examples,
+   conformance suites and public test corpora; then the platform engines as oracles.
+   - Readers: sizes and ranges validated once at parse time, bounded allocations, no panics.
+     A damaged file falls back to rebuilding its cross-reference table by scanning for objects.
+   - Every parser gets a fuzz target.
+   - The renderer is compared against PDFKit page by page (≥ 40 dB PSNR at 150 dpi on the corpus,
+     text positions to 0.5 pt).
+   - Speed and memory measured on the iPhone for a 500-page file.
+
+### Parts
+
+```
+packages/dovo_engine/core/
+├─ font/    read TrueType, OpenType, CFF, Type 1; cmap, metrics, glyph outlines; shaping; subset
+│           and embed; the catalog and the matcher (P1 read, P3 subset/embed, P6 shaping)
+├─ layout/  lines and paragraphs from positioned glyphs (reading order), and line breaking and
+│           bidi for new text (P1 reading order, P6 breaking)
+├─ pdf/     objects, cross-reference (tables, streams, repair), filters (Flate, LZW, ASCII85,
+│           RunLength; DCT, JPX, JBIG2, CCITT through `image`), encryption (RC4, AES-128/256),
+│           content interpreter, text extraction, annotations, forms, writer (incremental and
+│           full), renderer
+└─ office/ sheet/ markup/   later
+ffi: dovo_pdf_* (open, describe, text, render, run operations into a file); dovo_render
+`document.dart`; UI in `dovo_documents`.
+```
+
+The renderer draws through `image`'s compose and path code, its colour (ICC, CMYK) and its
+decoders. The fax reader (`formats/fax.rs`) already decodes CCITT.
+
+### Tools by phase
+
+The 54 tools on the owner's list merge into 37: formats of one export are one tool, and presets of
+one operation are one tool. Photos to PDF (ours already) is listed too, and Crop appears twice
+(manual in P2, automatic in P5). "Now" says where it runs today.
+
+| Phase | Tool | Engine parts | Now |
+|---|---|---|---|
+| **P1 Reader** | PDF to Text | pdf read, font read (ToUnicode), layout reading order | native, inside search |
+| | PDF to HTML (text layer as simple HTML) | P1 + headings and lists from font sizes | — |
+| | Word counter (words, characters, reading time, per page) | P1 | — |
+| | Structure inspector (version, encryption, tagging, fast web view, pages, sizes and paper names, rotation and boxes, colour spaces, annotation types) | pdf read | — |
+| | Font inspector (used, embedded, subset, substituted) | pdf read, font read | — |
+| | Size analyser (bytes by images, fonts, pages, other) | pdf read | — |
+| | Extract images | pdf read, image formats | — |
+| | Extract attachments | pdf read | — |
+| | Metadata view | pdf read (Info, XMP via `image/metadata`) | — |
+| **P2 Writer** | Merge (any order; front and back scans interleaved) | pdf write | native |
+| | Split (ranges, every page, every N, odd or even, extract pages) | pdf write | native (ranges) |
+| | Delete pages (pick or ranges) | pdf write, incremental | native |
+| | Reorder (drag, reverse, duplicate) | pdf write, incremental | native |
+| | Rotate (some or all pages) | pdf write, incremental | native |
+| | Page organizer (the visual grid over the five above) | UI over P2 | native |
+| | Security (protect AES-256, unlock, change password, restrict permissions) | pdf encryption, full rewrite | — |
+| | Metadata edit and Remove metadata | pdf write (remove: full rewrite) | — |
+| | Compress | pdf write, image re-encode | native |
+| | Resize pages (A4, Letter, A3, A5, Legal) | pdf write (page boxes, transform) | — |
+| | Add margins | pdf write | — |
+| | Crop (manual; automatic white-space after P5) | pdf write (crop box) | — |
+| | N-up (2, 4, 6, 9, 16 per sheet) | pdf write (pages as form objects) | — |
+| | Booklet | pdf write (imposition) | — |
+| | Photos to PDF | pdf write, image formats | native |
+| **P3 Stamps** | Stamp: watermark, page numbers, header and footer, date, Bates numbering | font subset/embed, content writing | — |
+| | Flatten form | pdf forms, content writing | — |
+| **P4 Annotations** | Annotator (highlight, underline, strike-out, draw, shapes, comments, links) | pdf annotations, appearance streams | native |
+| | Sign (draw, type or image; place, resize, rotate) | annotations or stamped content | native |
+| **P5 Renderer** | Viewer (zoom, search, outline, thumbnails) | renderer, P1 text | native |
+| | Presentation mode | renderer | — |
+| | PDF to images (PNG, JPEG, WebP, any dpi) | renderer, image formats | native (PDF to photos) |
+| | Screenshot of a region | renderer | — |
+| | Compare (side by side, overlay, blink, difference, per-page change scores) | renderer, P1 text diff | — |
+| | Crop with automatic white-space detection | renderer | — |
+| **P6 Editor** | Add text and insert images | font shaping, layout breaking, content writing | — |
+| | Move, resize and replace images and objects | content interpreter and writer | — |
+| | Edit existing text | layout (lines and paragraphs back from glyphs), font matching, re-encoding | — |
+| | Redact (search or draw, removes the text and image data, full rewrite) | P6 content rewriting | — |
+| | PDF Studio (one workspace: organize, annotate, sign, stamp, edit) | all of the above | — |
+
+After P1–P6: text recognition for scanned pages (native, P6+), then `markup` (HTML, Markdown),
+`office` (DOCX, PPTX, XLSX; zip and XML through `base`) and `sheet` (cells and formulas), on the
+same font, layout and operation model.
+
+### Order and proof per phase
+
+Each phase lands on its own and ships tools:
+1. P1 Reader: `font` and `pdf` read, the inspectors and text tools.
+2. P2 Writer: incremental save first, then the page tools. Today's native page tools are replaced
+   on both platforms, and PdfBox's page code is removed.
+3. P3 Stamps.
+4. P4 Annotations (replaces native annotate and sign).
+5. P5 Renderer (replaces PDFKit and PdfRenderer for viewing, then removes the last native PDF code).
+6. P6 Editor.
+
+Per phase:
+- conformance and corpus tests, and fuzz targets for every new parser;
+- the incremental-save prefix check;
+- for P5, the PDFKit comparison;
+- an iOS check on the simulator with real gestures, and Android once its lane resumes;
+- the app size line against the 85 MB budget (§7.5).
+
 ## 4. Step 6: iOS without libmpv/FFmpeg (branch `step6`, code done 2026-11-25, compile-checked)
 
 - [x] The hybrid player's fallback on iOS is the native engine (`AvPlayerEngine.forceNative`):
