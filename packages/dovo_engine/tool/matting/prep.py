@@ -15,6 +15,7 @@ photo and its matte where the collection has none), so training can lay it on ot
 Each training subject is also laid COMPOSITES times on a new backdrop here (a plain studio
 backdrop with shading and a soft shadow, or a backdrop photo). Then the platform's rough matte of
 every picture (rough_masks) goes to <work>/rough/<id>.png, and the list to <work>/index.json.
+Pictures already written are kept, so a run can be repeated as collections arrive.
 
 Usage: python prep.py <collections.json> <work dir> <rough_masks binary> [processes, default 1]
 """
@@ -22,6 +23,7 @@ Usage: python prep.py <collections.json> <work dir> <rough_masks binary> [proces
 import json
 import subprocess
 import sys
+import zlib
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -96,6 +98,9 @@ def place(fg, alpha, w, h, rng):
 
 def one(job):
     sid, photo, matte, fg, train, work, backdrops, seed = job
+    ids = [sid] + ([f"{sid}-on{k}" for k in range(COMPOSITES)] if train else [])
+    if all((work / f"{i}.alpha.png").exists() for i in ids):
+        return ids
     rng = np.random.default_rng(seed)
     out = []
     picture = fit(Image.open(photo).convert("RGB"))
@@ -152,7 +157,7 @@ def main():
         for i, name in enumerate(names):
             sid = f"{c['name']}-{name}"
             train = c["role"] == "train"
-            jobs.append((sid, photos[name], mattes[name], fgs.get(name) if train else None, train, work, backdrops, len(jobs)))
+            jobs.append((sid, photos[name], mattes[name], fgs.get(name) if train else None, train, work, backdrops, zlib.crc32(sid.encode())))
             roles[sid] = (c["role"], c["name"])
     index = []
     with ProcessPoolExecutor(processes) as pool:
