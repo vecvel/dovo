@@ -75,4 +75,9 @@ impl Shaper {
     pub fn zero_marks(self) -> ZeroMarks {
         ZeroMarks::ByGdefLate
     }
+
+    /// Whether the model positions with the old `kern` table when GPOS doesn't kern.
+    pub fn fallback_position(self) -> bool {
+        true
+    }
 }

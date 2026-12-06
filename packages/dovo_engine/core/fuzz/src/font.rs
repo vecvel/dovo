@@ -2,7 +2,7 @@
 //!
 //! - `font_sfnt`, `font_woff2`: each input is a font file (TrueType, OpenType, a collection,
 //!   WOFF or WOFF 2.0; the two targets differ in their seeds). Up to 4 faces are read: metrics,
-//!   names, cmap lookups, kerning, and the outline, advance and side bearing of up to 256 glyphs,
+//!   names, cmap lookups, and the outline, advance and side bearing of up to 256 glyphs,
 //!   at the default instance and, for a variable face, at every axis's end. Every coordinate must
 //!   be finite. The first glyphs are subset (TrueType: ids kept; CFF: subroutines kept); a subset
 //!   that's written must read back with the same outlines, and its PDF width arrays and ToUnicode
@@ -129,7 +129,6 @@ fn check_face(font: &Font) {
     for g in 0..n.min(GLYPHS) {
         let _ = font.side_bearing(g);
         let _ = font.glyph_name(g);
-        let _ = font.kern_pair(g, g.wrapping_add(1));
     }
     check_subset(font);
 }
@@ -263,7 +262,7 @@ fn fuzz_shape(data: &[u8]) {
             f
         })
         .collect();
-    let options = ShapeOptions { script, language: None, direction, features: &features };
+    let options = ShapeOptions { script, language: None, direction, features: &features, point_size: Some(12.0) };
     let coords = font.axes().first().map(|a| font.coords(&[(a.tag, a.max)])).unwrap_or_default();
     for c in [&[][..], &coords[..]] {
         for g in shape::shape(&font, c, &text, &options) {

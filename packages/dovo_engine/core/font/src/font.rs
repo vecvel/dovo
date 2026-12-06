@@ -8,7 +8,6 @@ use crate::sfnt::Directory;
 use crate::tables::cmap::Cmap;
 use crate::tables::head::{Head, LineMetrics, num_glyphs};
 use crate::tables::hmtx::Metrics;
-use crate::tables::kern::Kern;
 use crate::tables::name::Name;
 use crate::tables::os2::Os2;
 use crate::tables::post::Post;
@@ -32,7 +31,6 @@ pub mod tag {
     pub const HHEA: Tag = Tag(*b"hhea");
     pub const HMTX: Tag = Tag(*b"hmtx");
     pub const HVAR: Tag = Tag(*b"HVAR");
-    pub const KERN: Tag = Tag(*b"kern");
     pub const LOCA: Tag = Tag(*b"loca");
     pub const MAXP: Tag = Tag(*b"maxp");
     pub const MVAR: Tag = Tag(*b"MVAR");
@@ -67,7 +65,6 @@ pub struct Font<'a> {
     pub post: Option<Post<'a>>,
     cmap: Cmap<'a>,
     names: Name<'a>,
-    kern: Option<Kern<'a>>,
     outlines: Outlines<'a>,
     fvar: Option<Fvar>,
     avar: Option<Avar<'a>>,
@@ -103,7 +100,6 @@ impl<'a> Font<'a> {
         let post = dir.table(tag::POST).and_then(|t| Post::parse(t).ok());
         let cmap = dir.table(tag::CMAP).and_then(|t| Cmap::parse(t).ok()).unwrap_or_default();
         let names = dir.table(tag::NAME).and_then(|t| Name::parse(t).ok()).unwrap_or_default();
-        let kern = dir.table(tag::KERN).and_then(|t| Kern::parse(t).ok()).filter(|k| !k.is_empty());
 
         let fvar = dir.table(tag::FVAR).and_then(|t| Fvar::parse(t).ok()).filter(|f| !f.axes.is_empty());
         let axes = fvar.as_ref().map_or(0, |f| f.axes.len());
@@ -140,7 +136,6 @@ impl<'a> Font<'a> {
             post,
             cmap,
             names,
-            kern,
             outlines,
             fvar,
             avar,
@@ -199,15 +194,6 @@ impl<'a> Font<'a> {
             Outlines::Cff(c) => c.glyph_name(glyph).map(str::to_string),
             _ => None,
         }
-    }
-
-    /// The old `kern` table's pair value (GPOS kerning is in [`crate::shape`]).
-    pub fn kern_pair(&self, left: u16, right: u16) -> i32 {
-        self.kern.as_ref().map_or(0, |k| k.pair(left, right))
-    }
-
-    pub fn has_kern_table(&self) -> bool {
-        self.kern.is_some()
     }
 
     // Variations.
@@ -334,6 +320,17 @@ impl<'a> Font<'a> {
             }
         };
         PhantomMetrics { advance, side_bearing, vertical_advance, top_bearing }
+    }
+
+    /// Point `index` of a `glyf` glyph (components and variations applied), in font units: the
+    /// control points AAT positioning names. `None` for other outlines or a point the glyph lacks.
+    pub(crate) fn contour_point(&self, glyph: u16, index: u16, coords: &[i16]) -> Option<(f32, f32)> {
+        let Outlines::Glyf(g) = &self.outlines else { return None };
+        if glyph >= self.num_glyphs {
+            return None;
+        }
+        let points = g.points(glyph, coords, self.gvar.as_ref(), &|g| self.phantom_metrics(g)).ok()?;
+        points.points.get(index as usize).copied()
     }
 
     /// Draws the glyph's outline into `sink` in font units (y up, origin at the glyph origin).

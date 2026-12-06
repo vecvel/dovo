@@ -677,7 +677,7 @@ fn shape_batch(args: &[String]) -> ExitCode {
         let k = match plans.iter().position(|p| p.0 == s) {
             Some(k) => k,
             None => {
-                plans.push((s, ShapePlan::new(&font, &[], &ShapeOptions { script: s, language, direction, features: &[] })));
+                plans.push((s, ShapePlan::new(&font, &[], &ShapeOptions { script: s, language, direction, features: &[], point_size: None })));
                 plans.len() - 1
             }
         };
