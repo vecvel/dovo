@@ -1,7 +1,8 @@
 """Scores cut-out mattes against the true ones.
 
-For each case in <cases>/cases.json, compares the platform's matte (<out>/<case>.subject.pam) and
-the cut-out's (<out>/<case>.cutout.pam) with the truth (<cases>/<case>.alpha.png):
+For each case in <cases>/cases.json, compares mattes with the truth (<cases>/<case>.alpha.png): the
+platform's (<out>/<case>.subject.pam), the cut-out's (<out>/<case>.cutout.pam) and any others
+named as <suffix>=<label> (<out>/<case>.<suffix>.pam):
 
   SAD     sum of absolute differences, in thousands of whole pixels
   MSE     mean squared difference, x1000
@@ -16,7 +17,7 @@ the cut-out's (<out>/<case>.cutout.pam) with the truth (<cases>/<case>.alpha.png
 Prints a table per kind of case (mean over its cases) and the cases the cut-out does worst on.
 Writes every number to <out>/scores.csv.
 
-Usage: python3 score.py <cases dir> <out dir>
+Usage: python3 score.py <cases dir> <out dir> [<suffix>=<label>...]
 """
 
 import csv
@@ -88,6 +89,8 @@ def score(matte, truth, picture, fg):
 
 def main():
     cases_dir, out = Path(sys.argv[1]), Path(sys.argv[2])
+    sources = [("platform", "subject"), ("cut-out", "cutout")]
+    sources += [tuple(reversed(a.split("=", 1))) for a in sys.argv[3:]]
     cases = json.loads((cases_dir / "cases.json").read_text())
     rows = []
     for c in cases:
@@ -95,7 +98,7 @@ def main():
         truth = np.asarray(Image.open(cases_dir / f"{name}.alpha.png").convert("L"))
         picture = np.asarray(Image.open(cases_dir / f"{name}.png").convert("RGB"), np.float32)
         fg = np.asarray(Image.open(cases_dir / f"{name}.fg.png").convert("RGB"), np.float32)
-        for source, suffix in (("platform", "subject"), ("cut-out", "cutout")):
+        for source, suffix in sources:
             matte = read_pam(out / f"{name}.{suffix}.pam")[..., 0]
             rows.append({"case": name, "kind": c["kind"], "matte": source, **score(matte, truth, picture, fg)})
     with open(out / "scores.csv", "w", newline="") as f:
@@ -103,12 +106,12 @@ def main():
         writer.writeheader()
         writer.writerows(rows)
     kinds = list(dict.fromkeys(c["kind"] for c in cases))
-    print(f"{'kind':<10} {'matte':<9} {'cases':>5} " + " ".join(f"{m:>7}" for m in METRICS))
+    print(f"{'kind':<10} {'matte':<12} {'cases':>5} " + " ".join(f"{m:>7}" for m in METRICS))
     for kind in kinds + ["all"]:
-        for source in ("platform", "cut-out"):
+        for source, _ in sources:
             pick = [r for r in rows if (kind == "all" or r["kind"] == kind) and r["matte"] == source]
             means = [np.mean([r[m] for r in pick]) for m in METRICS]
-            print(f"{kind:<10} {source:<9} {len(pick):>5} " + " ".join(f"{v:>7.2f}" for v in means))
+            print(f"{kind:<10} {source:<12} {len(pick):>5} " + " ".join(f"{v:>7.2f}" for v in means))
     print("\nworst cut-outs by SAD:")
     worst = sorted((r for r in rows if r["matte"] == "cut-out"), key=lambda r: -r["SAD"])[:8]
     for r in worst:
