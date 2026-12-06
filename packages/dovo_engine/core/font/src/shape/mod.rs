@@ -198,9 +198,13 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
         self.shaper.setup(&mut buf, &cx);
         self.plan.masks.apply_ranges(&mut buf.info);
 
+        // The pauses run without GSUB too.
         let mut pauses = self.plan.pauses.iter().peekable();
-        for (i, stage) in self.plan.gsub.stages.iter().enumerate() {
-            if let Some(table) = &self.gsub {
+        let stages = self.plan.gsub.stages.len().max(self.plan.pauses.last().map_or(0, |p| p.0 as usize + 1));
+        for i in 0..stages {
+            if let Some(table) = &self.gsub
+                && let Some(stage) = self.plan.gsub.stages.get(i)
+            {
                 let mut a = Applier { table, gdef: &self.gdef, coords, buf: &mut buf, budget: &mut budget, gsub: true, rtl: self.rtl };
                 a.run_stage(stage);
             }
