@@ -50,6 +50,7 @@ dependencies = [
  "dovo_draw",
  "dovo_font",
  "dovo_image",
+ "dovo_pdf",
  "libfuzzer-sys",
 ]
 
@@ -76,6 +77,13 @@ dependencies = [
  "dovo_av",
  "dovo_base",
  "dovo_draw",
+]
+
+[[package]]
+name = "dovo_pdf"
+version = "1.2.0"
+dependencies = [
+ "dovo_base",
 ]
 
 [[package]]

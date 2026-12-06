@@ -18,6 +18,8 @@ test/architecture/fixtures/** -text
 *.srt -text
 *.vtt -text
 *.cube -text
+# Fuzz seeds are inputs compared byte for byte (PDF files hold CRLF in their offsets).
+packages/dovo_engine/core/fuzz/seeds/** -text
 
 # Binary assets.
 *.png binary
