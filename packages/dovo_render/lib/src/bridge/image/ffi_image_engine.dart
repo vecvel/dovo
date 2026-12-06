@@ -237,7 +237,7 @@ Uint8List _encode(String? library, int job, Uint8List recipe, List<int> sources)
 
 // MARK: - The C interface
 //
-// The core's dovo_img_* functions (packages/dovo_media_engine/core/include/dovo_core.h), looked up
+// The core's dovo_img_* functions (packages/dovo_engine/core/include/dovo_core.h), looked up
 // by name. Memory handed to the core comes from its own allocator (dovo_img_buffer_new).
 
 final class _Buffer extends Struct {

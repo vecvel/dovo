@@ -11,7 +11,7 @@
 import AVFoundation
 import XCTest
 
-@testable import DovoMediaEngine
+@testable import DovoEngine
 @testable import dovo_render
 
 /// A job body that blocks until released or stopped.

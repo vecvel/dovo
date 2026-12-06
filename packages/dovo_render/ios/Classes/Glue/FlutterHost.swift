@@ -11,7 +11,7 @@
 // - channel errors: an `EngineError` answers Dart as an `EnginePigeonError`; that error and a
 //   `FlutterError` map back to the same `EngineError`.
 
-import DovoMediaEngine
+import DovoEngine
 import Flutter
 import UIKit
 

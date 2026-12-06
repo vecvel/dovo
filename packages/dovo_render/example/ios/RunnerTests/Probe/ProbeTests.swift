@@ -14,7 +14,7 @@
 import AVFoundation
 import XCTest
 
-@testable import DovoMediaEngine
+@testable import DovoEngine
 @testable import dovo_render
 
 /// manifest.json of the ENG-05 fixtures.

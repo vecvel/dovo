@@ -14,7 +14,7 @@ views and edits photos and documents, and edits video, all on the device.
 
 ```sh
 flutter pub get
-packages/dovo_media_engine/core/build-apple.sh          # the media engine core
+packages/dovo_engine/core/build-apple.sh          # the media engine core
 packages/dovo_ai/tool/speech/build_ios_xcframework.sh     # on-device speech recognition
 ```
 
@@ -24,7 +24,7 @@ packages/dovo_ai/tool/speech/build_ios_xcframework.sh     # on-device speech rec
 flutter run
 flutter analyze
 flutter test
-(cd packages/dovo_media_engine/core && cargo test --release)
+(cd packages/dovo_engine/core && cargo test --release)
 ```
 
 Each package under `packages/` has its own tests; run `flutter test` inside it.

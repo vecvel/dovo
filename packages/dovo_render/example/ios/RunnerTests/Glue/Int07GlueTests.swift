@@ -8,7 +8,7 @@
 import Flutter
 import XCTest
 
-@testable import DovoMediaEngine
+@testable import DovoEngine
 @testable import dovo_render
 
 /// A preview manager that records the mute state it is given (every other call is unused here).

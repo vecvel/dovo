@@ -5,7 +5,7 @@
 // here; the rest delegates to the IOS-02/IOS-03 services. The localized export notification texts
 // of `initialize` (INT-07) are validated and ignored: iOS shows no export notification.
 
-import DovoMediaEngine
+import DovoEngine
 import Foundation
 
 final class EngineHostApiImpl: EngineHostApi {

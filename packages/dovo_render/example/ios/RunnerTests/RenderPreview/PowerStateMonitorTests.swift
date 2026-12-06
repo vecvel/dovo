@@ -7,7 +7,7 @@
 import UIKit
 import XCTest
 
-@testable import DovoMediaEngine
+@testable import DovoEngine
 @testable import dovo_render
 
 private final class ScriptedPowerSource: PowerStateSource {

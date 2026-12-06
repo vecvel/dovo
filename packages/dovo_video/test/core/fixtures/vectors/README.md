@@ -49,7 +49,7 @@ asserts these points:
 ### Android (deferred to the Windows lane: FIX-AND-18-1)
 
 The file is ready to write as
-`packages/dovo_media_engine/android/src/test/kotlin/com/vecvel/dovo/engine/render/render/RangeTouchVectorTest.kt`.
+`packages/dovo_engine/android/src/test/kotlin/com/vecvel/dovo/engine/render/render/RangeTouchVectorTest.kt`.
 It is a JVM unit test with header `// OWNER: AND-18`. A new file keeps `RangeTouchTest.kt`
 unchanged. The tests can also go into that file. Write it like this:
 

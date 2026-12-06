@@ -11,15 +11,15 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "FlutterFramework", path: "../FlutterFramework"),
-        .package(name: "DovoMediaEngine", path: "DovoMediaEngine"),
+        .package(name: "DovoEngine", path: "DovoEngine"),
     ],
     targets: [
-        // The Flutter glue of the render API; the render layer is DovoMediaEngine code.
+        // The Flutter glue of the render API; the render layer is DovoEngine code.
         .target(
             name: "dovo_render",
             dependencies: [
                 .product(name: "FlutterFramework", package: "FlutterFramework"),
-                .product(name: "DovoMediaEngine", package: "DovoMediaEngine"),
+                .product(name: "DovoEngine", package: "DovoEngine"),
             ],
             resources: [
                 .process("Resources/PrivacyInfo.xcprivacy")

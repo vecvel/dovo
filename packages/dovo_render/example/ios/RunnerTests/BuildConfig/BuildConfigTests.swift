@@ -1,10 +1,10 @@
 // OWNER: ENG-06
 //
 // Regression tests for the iOS build configuration of the render layer (the Package.swift of
-// DovoMediaEngine and of dovo_render), ported from the IOS-01 spike's linkage and kernel checks
+// DovoEngine and of dovo_render), ported from the IOS-01 spike's linkage and kernel checks
 // (docs/editor/spikes/IOS-01.md §2.1, §3; V-N9):
 //
-// - the prebuilt Core Image kernels ship with the engine (the DovoMediaEngine module bundle's
+// - the prebuilt Core Image kernels ship with the engine (the DovoEngine module bundle's
 //   Prebuilt/), and only them;
 // - every ARCH §13.2 kernel loads with CIKernel(functionName:fromMetalLibraryData:);
 // - the engine's privacy manifest declares the render layer's required-reason APIs, and the plugin
@@ -19,7 +19,7 @@ import MediaToolbox
 import VideoToolbox
 import XCTest
 
-@testable import DovoMediaEngine
+@testable import DovoEngine
 @testable import dovo_render
 
 final class BuildConfigTests: XCTestCase {
@@ -55,7 +55,7 @@ final class BuildConfigTests: XCTestCase {
     func testPrivacyManifestsShip() throws {
         let manifests = resourceBundles().compactMap { Bundle(url: $0)?.url(forResource: "PrivacyInfo", withExtension: "xcprivacy") }
         let engine = try XCTUnwrap(
-            manifests.first { $0.path.contains("DovoMediaEngine") || $0.path.contains("dovo_media_engine") },
+            manifests.first { $0.path.contains("DovoEngine") || $0.path.contains("dovo_engine") },
             "the engine's privacy manifest is missing")
         let plist = try XCTUnwrap(NSDictionary(contentsOf: engine))
         let types = (plist["NSPrivacyAccessedAPITypes"] as? [[String: Any]] ?? []).compactMap { $0["NSPrivacyAccessedAPIType"] as? String }

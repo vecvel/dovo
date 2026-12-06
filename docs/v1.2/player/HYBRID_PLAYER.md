@@ -11,7 +11,7 @@ dependencies: AVFoundation, AVKit and MediaPlayer only.
 ## Contract (fixed, already generated)
 
 - Package `packages/dovo_playback` (Dovo's player for audio and video; its iOS side is a plugin,
-  `pluginClass: DovoPlaybackPlugin`, over the `DovoMediaEngine` Swift package).
+  `pluginClass: DovoPlaybackPlugin`, over the `DovoEngine` Swift package).
 - Pigeon surface: `pigeons/avplayer_api.dart` → `lib/src/platform/pigeon/avplayer_api.g.dart` and
   `ios/Classes/Glue/AvPlayerApi.g.swift`. Read the conventions at the top of the Pigeon file.
   Change the contract only together with both sides, and regenerate with

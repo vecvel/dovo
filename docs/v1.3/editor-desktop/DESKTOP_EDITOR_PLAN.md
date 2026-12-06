@@ -69,8 +69,8 @@ The Dart side does not change: the core, RenderPlan, commands, history, autosave
 | ID | Decision | Status |
 |---|---|---|
 | **D-71** | **Two engines.** macOS = shared Darwin Swift engine; Windows + Linux = one Rust engine. Both implement `dovo_render` and pass the same contract kit and parity suite | owner 2026-10-15 |
-| **D-72** | **macOS reuses iOS** by building the media engine's `apple/` layer (`packages/dovo_media_engine/apple/Render`) for macOS too, with `#if os(iOS)` / `#if os(macOS)` only where UIKit, PhotoKit-only or background-task code differs | – |
-| **D-73** | **Rust for Windows/Linux** (in `packages/dovo_media_engine`, crate `dv_engine`), stable toolchain pinned in `rust-toolchain.toml`, built by cargokit through Flutter's normal build, Dart bindings by `flutter_rust_bridge` | owner 2026-10-15 |
+| **D-72** | **macOS reuses iOS** by building the media engine's `apple/` layer (`packages/dovo_engine/apple/Render`) for macOS too, with `#if os(iOS)` / `#if os(macOS)` only where UIKit, PhotoKit-only or background-task code differs | – |
+| **D-73** | **Rust for Windows/Linux** (in `packages/dovo_engine`, crate `dv_engine`), stable toolchain pinned in `rust-toolchain.toml`, built by cargokit through Flutter's normal build, Dart bindings by `flutter_rust_bridge` | owner 2026-10-15 |
 | **D-74** | **Rendering with `wgpu`**: one WGSL shader set implementing the D-08 effect order, the `.vlut` tiled LUT (D-07), `.vsprite` (D-06), masks and blending, plus VED's RGBA16F photo pipeline and beauty passes. Backends: Direct3D 12 on Windows, Vulkan on Linux, OpenGL ES as Linux fallback. Checked against API-03 vectors and the CPU reference renderer | – |
 | **D-75** | **Flutter hand-off.** Windows: GPU surface texture with a DXGI shared handle (zero-copy) when DSK-02 proves it, otherwise a pixel-buffer texture at preview size. Linux: pixel-buffer texture at preview size (one copy), `FlTextureGL` only if DSK-03 proves a safe path. macOS: the iOS `FlutterTexture` path. **[VERIFY: DSK-02, DSK-03]** | – |
 | **D-76** | **Crash fences.** Every Rust entry point runs inside `catch_unwind` and returns a typed `EngineError`; a panic becomes `EngineFailure.internal` in Dart and never aborts the app. The engine keeps no state that a failed call can corrupt (job and session objects are rebuilt from the plan). Swift entry points already follow the ENG-07 error mapper | owner 2026-10-15 |
@@ -325,7 +325,7 @@ Lane split: MAC 8 tickets (DSK-01, 04–09, 40), WIN 16 (most of the Rust engine
 
 ### 9.3 Ticket specs
 
-Each spec lists **Owns**, **Spec** and **Acceptance**. Paths are relative to the repo root; `ENG` = `packages/dovo_render` (since ENGINE_TODO §7.2 step 7 its native layers and the Rust engine live in `packages/dovo_media_engine`; read the native paths below there).
+Each spec lists **Owns**, **Spec** and **Acceptance**. Paths are relative to the repo root; `ENG` = `packages/dovo_render` (since ENGINE_TODO §7.2 step 7 its native layers and the Rust engine live in `packages/dovo_engine`; read the native paths below there).
 
 #### DSK-01 · [INTEGRATION] Desktop foundations
 - **Owns:** `ENG/pubspec.yaml` (platform entries), `ENG/rust/` (workspace, `rust-toolchain.toml`, `deny.toml`, crate skeletons with placeholders), `ENG/windows/`, `ENG/linux/`, `ENG/lib/src/desktop/` (placeholders), `scripts/ci/editor/desktop_*.sh`, `.github/workflows/editor-desktop.yml`, `docs/v1.3/editor-desktop/PARITY.md`.

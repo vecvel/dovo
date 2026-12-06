@@ -1,12 +1,12 @@
 // OWNER: ENG-07 (frozen by ENG-06)
 //
 // iOS entry point of the dovo_render plugin (ARCH §4.4, §12.6). Registration builds the media
-// engine's render context for this Flutter engine (DovoMediaEngine's EngineContext: queues, EventHub,
+// engine's render context for this Flutter engine (DovoEngine's EngineContext: queues, EventHub,
 // Dart-supplied roots, with Flutter's texture registry, view controller and view behind the engine's
 // seams, FlutterHost.swift), the engine's services (EngineServices.make) and installs the glue: the
 // six Pigeon host APIs and the multiplexed `EngineEventsApi.engineEvents` stream.
 
-import DovoMediaEngine
+import DovoEngine
 import Flutter
 import UIKit
 
