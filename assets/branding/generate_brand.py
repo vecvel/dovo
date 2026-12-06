@@ -316,9 +316,10 @@ def build_icons(tmp, br):
     render(gly, os.path.join(ROOT, br, "dovo_glyph.png"), 1024)
     render(bgp, os.path.join(ROOT, br, "dovo_background.png"), 1024, opaque=True)
     render(rounded, os.path.join(ROOT, br, "linux", "dovo_256.png"), 256)
-    # store listing icons: full square, the stores round the corners themselves
+    # store listing icons: full square, the stores round the corners themselves; Play gets no hairline edge
     render(icon, os.path.join(ROOT, "ios/fastlane/metadata/app_icon.png"), 1024, opaque=True)
-    render(icon, os.path.join(ROOT, "android/fastlane/metadata/android/en-US/images/icon.png"), 512, opaque=True)
+    play = tmp_svg(tmp, "play_icon.svg", svg(icon_body("p", edge_kind=None)))
+    render(play, os.path.join(ROOT, "android/fastlane/metadata/android/en-US/images/icon.png"), 512, opaque=True)
     for key, name, col in PRODUCTS:
         write(f"{br}/products/{key}.svg", svg(icon_body("p" + key, flap=col)))
 
