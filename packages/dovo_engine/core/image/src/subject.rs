@@ -51,6 +51,8 @@ const SNAP: f32 = 0.04;
 const NEAR_SHARE: usize = 16;
 /// Text whose ink differs from its paper by less than this (0..255) isn't kept.
 const MIN_CONTRAST: u8 = 28;
+/// Share (percent) of a line's letters that hold paper inside them for the line to be outlined.
+const OUTLINED_PERCENT: usize = 70;
 
 /// The subject's matte of an 8-bit RGBA picture, its size, 255 on the subject: its edge refined,
 /// and the text near it (all text when there is no subject) kept with it when `keep_text`.
@@ -135,8 +137,11 @@ fn find(platform: &dyn Platform, picture: &Picture, keep_text: bool, want_things
         let captions: Vec<&Block> = if keep_text { Vec::new() } else { blocks.iter().filter(|c| colour_distance(c.paper, b.paper) <= BACKDROP_FAR).collect() };
         fill_on_backdrop(&rgba, w, h, b, &captions, &mut whole, &mut things);
     }
+    let filled = fill_holes(&rgba, w, h, &mut whole, None);
     refine(&rgba, w, h, &mut whole);
     for t in &mut things {
+        // Within one thing, a hole may be another thing in front: only the subject's holes fill.
+        fill_holes(&rgba, w, h, t, Some(&filled));
         refine(&rgba, w, h, t);
     }
 
@@ -355,6 +360,62 @@ fn box_mean(src: &[f32], w: usize, h: usize, r: usize, scratch: &mut [f32], out:
     }
 }
 
+// MARK: - Holes
+
+/// Holes larger than this share (1/n) of the picture are left as they are.
+const HOLE_SHARE: usize = 400;
+/// A hole whose mean colour is this close (0..255) to the subject around it is the subject.
+const HOLE_SAME: u32 = 24;
+
+/// Fills the small holes the platform's model leaves inside a subject (a highlight on a veil):
+/// pieces of `matte` that aren't sure subject, that the subject encloses, and whose colour is
+/// the subject's around them. Real gaps (between fingers, inside a handle) show what is behind,
+/// another colour, and stay. Only pixels in `only` fill, when given; returns those filled.
+fn fill_holes(rgba: &[u8], w: usize, h: usize, matte: &mut [u8], only: Option<&[bool]>) -> Vec<bool> {
+    let mut filled = vec![false; w * h];
+    let open: Vec<u8> = matte.iter().map(|&v| if v < SURE_IN { 255 } else { 0 }).collect();
+    let (labels, stats) = label(&open, w, h, 127);
+    let r = (w.max(h) / RADIUS_SHARE).max(2);
+    let px = rgba.as_chunks::<4>().0;
+    let mean = |sum: [u64; 3], n: u64| [(sum[0] / n) as i32, (sum[1] / n) as i32, (sum[2] / n) as i32];
+    for (k, (b, n)) in stats.iter().enumerate() {
+        if *n * HOLE_SHARE > w * h || b.x0 == 0 || b.y0 == 0 || b.x1 + 1 == w || b.y1 + 1 == h {
+            continue;
+        }
+        let around = b.grown(r, w, h);
+        let (mut hole, mut ring, mut nh, mut nr) = ([0u64; 3], [0u64; 3], 0u64, 0u64);
+        for y in around.y0..=around.y1 {
+            for x in around.x0..=around.x1 {
+                let i = y * w + x;
+                let (sum, count) = if labels[i] == k as u32 + 1 {
+                    (&mut hole, &mut nh)
+                } else if matte[i] >= SURE_IN {
+                    (&mut ring, &mut nr)
+                } else {
+                    continue;
+                };
+                for c in 0..3 {
+                    sum[c] += px[i][c] as u64;
+                }
+                *count += 1;
+            }
+        }
+        if nh == 0 || nr == 0 || colour_distance(mean(hole, nh), mean(ring, nr)) > HOLE_SAME {
+            continue;
+        }
+        for y in b.y0..=b.y1 {
+            for x in b.x0..=b.x1 {
+                let i = y * w + x;
+                if labels[i] == k as u32 + 1 && only.is_none_or(|o| o[i]) {
+                    matte[i] = 255;
+                    filled[i] = true;
+                }
+            }
+        }
+    }
+    filled
+}
+
 // MARK: - Backdrop
 
 /// The width of the ring along the picture's edge the backdrop is read from: a share of the
@@ -434,8 +495,9 @@ impl Backdrop {
 /// each piece that stands out from the backdrop and that the subject's matte covers a fair share
 /// of: subject models judge such pictures as graphics and miss parts of what is in front (a card
 /// held up to a phone). Things grow the same way, and things that come to share a piece become
-/// one. Pieces the matte leaves alone (a headline, a logo) stay out, and so does what lies in
-/// `captions` (text on the backdrop that touches the subject).
+/// one. Pieces the matte leaves alone (a headline, a logo) stay out, and so do gaps the matte
+/// cuts inside its subject that show the backdrop, and what lies in `captions` (text on the
+/// backdrop that touches the subject).
 fn fill_on_backdrop(rgba: &[u8], w: usize, h: usize, backdrop: &Backdrop, captions: &[&Block], whole: &mut [u8], things: &mut Vec<Vec<u8>>) {
     let dist = &backdrop.dist;
     let px = rgba.as_chunks::<4>().0;
@@ -494,7 +556,11 @@ fn fill_on_backdrop(rgba: &[u8], w: usize, h: usize, backdrop: &Backdrop, captio
     let mut by_backdrop = vec![0f32; w * h];
     let mut scratch = vec![0f32; w * h];
     box_mean(&by, w, h, (w.max(h) / RADIUS_SHARE).max(RIM), &mut scratch, &mut by_backdrop);
-    let mut outside = vec![false; w * h];
+    // Gaps the platform cut inside its subject that show the backdrop (through a handle) stay.
+    let open: Vec<u8> = whole.iter().map(|&v| if v <= 127 { 255 } else { 0 }).collect();
+    let (gaps, gap_stats) = label(&open, w, h, 127);
+    let enclosed: Vec<bool> = gap_stats.iter().map(|(b, _)| b.x0 > 0 && b.y0 > 0 && b.x1 + 1 < w && b.y1 + 1 < h).collect();
+    let mut outside: Vec<bool> = gaps.iter().zip(dist).map(|(&g, &d)| g > 0 && enclosed[g as usize - 1] && d as u32 <= BACKDROP_FAR).collect();
     for c in captions {
         for y in c.bounds.y0..=c.bounds.y1 {
             outside[y * w + c.bounds.x0..=y * w + c.bounds.x1].fill(true);
@@ -860,8 +926,97 @@ fn line_ink(rgba: &[u8], w: usize, h: usize, found: &Bounds, labels: &[u32], lin
     }
     let ramp = (t as i32 / 6).max(6);
     let (lo, hi) = (t as i32 - ramp, t as i32 + ramp);
-    let ink = diff.iter().zip(&grown).map(|(&d, &g)| if g > 0.0 { (((d as i32 - lo) * 255) / (hi - lo)).clamp(0, 255) as u8 } else { 0 }).collect();
+    let mut ink: Vec<u8> = diff.iter().zip(&grown).map(|(&d, &g)| if g > 0.0 { (((d as i32 - lo) * 255) / (hi - lo)).clamp(0, 255) as u8 } else { 0 }).collect();
+    fill_outlined(&mut ink, bw, bh, size);
     Some(Block { bounds: inner, ink, lines: *found, size, paper })
+}
+
+/// Outlined letters whose fill has the paper's colour (white letters with a black edge on white)
+/// show only their outlines as ink. When most letters of a line hold paper inside them, the paper
+/// each outline encloses directly is the letter's fill and becomes ink; what lies one level deeper
+/// (inside an outlined "o") stays paper. In plain text only some letters (o, e, a) hold paper, and
+/// it is left as it is. `ink` is `w` x `h`; letters smaller than `size` pixels are specks.
+fn fill_outlined(ink: &mut [u8], w: usize, h: usize, size: usize) {
+    // Regions: pieces of ink (8-connected) and of paper (4-connected).
+    let mut region = vec![u32::MAX; w * h];
+    let (mut inky, mut area): (Vec<bool>, Vec<usize>) = (Vec::new(), Vec::new());
+    let mut todo: Vec<usize> = Vec::new();
+    for start in 0..w * h {
+        if region[start] != u32::MAX {
+            continue;
+        }
+        let id = inky.len() as u32;
+        let is_ink = ink[start] > 127;
+        inky.push(is_ink);
+        area.push(0);
+        region[start] = id;
+        todo.push(start);
+        while let Some(i) = todo.pop() {
+            area[id as usize] += 1;
+            let (x, y) = ((i % w) as isize, (i / w) as isize);
+            for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1)] {
+                if !is_ink && dx != 0 && dy != 0 {
+                    continue;
+                }
+                let (nx, ny) = (x + dx, y + dy);
+                if nx < 0 || ny < 0 || nx >= w as isize || ny >= h as isize {
+                    continue;
+                }
+                let j = ny as usize * w + nx as usize;
+                if region[j] == u32::MAX && (ink[j] > 127) == is_ink {
+                    region[j] = id;
+                    todo.push(j);
+                }
+            }
+        }
+    }
+    let mut edges: Vec<(u32, u32)> = Vec::new();
+    for y in 0..h {
+        for x in 0..w {
+            let a = region[y * w + x];
+            for j in [(x + 1 < w).then(|| y * w + x + 1), (y + 1 < h).then(|| (y + 1) * w + x)].into_iter().flatten() {
+                let b = region[j];
+                if a != b {
+                    edges.push((a.min(b), a.max(b)));
+                }
+            }
+        }
+    }
+    edges.sort_unstable();
+    edges.dedup();
+    let mut next: Vec<Vec<u32>> = vec![Vec::new(); inky.len()];
+    for &(a, b) in &edges {
+        next[a as usize].push(b);
+        next[b as usize].push(a);
+    }
+    // Depth from the paper around the line: outlines 1, their fill 2, inner outlines 3, ...
+    let mut depth = vec![u32::MAX; inky.len()];
+    let mut queue = std::collections::VecDeque::new();
+    for (i, &r) in region.iter().enumerate() {
+        let (x, y) = (i % w, i / w);
+        if (x == 0 || y == 0 || x + 1 == w || y + 1 == h) && !inky[r as usize] && depth[r as usize] == u32::MAX {
+            depth[r as usize] = 0;
+            queue.push_back(r);
+        }
+    }
+    while let Some(r) = queue.pop_front() {
+        for &n in &next[r as usize] {
+            if depth[n as usize] == u32::MAX {
+                depth[n as usize] = depth[r as usize] + 1;
+                queue.push_back(n);
+            }
+        }
+    }
+    let letters: Vec<usize> = (0..inky.len()).filter(|&r| inky[r] && depth[r] == 1 && area[r] >= size.max(4)).collect();
+    let holding = letters.iter().filter(|&&r| next[r].iter().any(|&n| depth[n as usize] == 2)).count();
+    if letters.is_empty() || holding * 100 < letters.len() * OUTLINED_PERCENT {
+        return;
+    }
+    for (v, &r) in ink.iter_mut().zip(&region) {
+        if !inky[r as usize] && depth[r as usize] % 4 == 2 {
+            *v = 255;
+        }
+    }
 }
 
 /// The level that best splits a histogram in two (the most variance between the two classes); the

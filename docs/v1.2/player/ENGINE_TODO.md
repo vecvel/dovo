@@ -755,6 +755,17 @@ Steps, in order (each verified before the next starts):
         a piece merge into one. Text lines now join into a block only at similar
         sizes (a headline no longer pulls in the logo beside it), and "near the subject" is
         measured to the subject's pixels, not its box.
+  - [x] **Outlined text and small holes in cut-outs** (2026-12-06, branch `bg-outlined-holes`):
+        outlined letters whose fill has the paper's colour (white letters with a black edge on
+        white) showed only their outlines. When most letters of a line hold paper inside them,
+        the paper each outline encloses directly becomes ink, and what lies a level deeper (the
+        inside of an outlined "o") stays clear; plain text is untouched. Small holes the
+        platform leaves inside a subject (under 1/400 of the picture, enclosed, and the colour
+        of the subject around them, like a highlight on a veil) are filled before the edge is
+        refined; gaps that show another colour stay, and within one thing only the subject's
+        own holes fill, so another thing in front isn't painted over.
+        On a plain backdrop, gaps the platform cut inside the subject that show the backdrop
+        (the space through a handle) now stay open instead of being filled with the subject.
   - [x] **Look closer and move the photo** (2026-12-05, branch `claude/photo-placement`): every
         tool's preview pinches to zoom (`QuickZoomView`; a tool's layer zooms with the picture, so
         its taps land on the same spot), and Device frame, Combine photos and Wallpaper maker move
