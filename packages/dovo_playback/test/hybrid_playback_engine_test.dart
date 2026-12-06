@@ -320,6 +320,33 @@ void main() {
       await opening;
     });
 
+    test("the previous file's snapshots stay out while the next file routes", () async {
+      await openOnAv(tracks: [avTrack('0', 'audio', selected: true), avTrack('0', 'subtitle', selected: true)]);
+      expect(snaps.last.tracks.selectedSubtitleTrackId, isNotNull);
+      host.canPlayGate = Completer<void>();
+      final from = snaps.length;
+      final opening = engine.open(MediaSource.file('/m/b.mp4'));
+      // AVPlayer still has the first file: it pauses it and reports it with its tracks.
+      await host.push(status: 'paused', positionMs: 50000, tracks: [
+        avTrack('0', 'audio', selected: true),
+        avTrack('0', 'subtitle', selected: true),
+      ]);
+      host.canPlayGate!.complete();
+      await opening;
+      await pumpEvents();
+      final since = snaps.sublist(from);
+      expect(since, isNotEmpty);
+      for (final s in since) {
+        expect(s.status, PlaybackStatus.loading);
+        expect(s.tracks.subtitleTracks, isEmpty);
+        expect(s.duration, Duration.zero);
+      }
+      // The second file's own state comes through.
+      await host.push(tracks: [avTrack('0', 'audio', selected: true)]);
+      expect(snaps.last.status, PlaybackStatus.playing);
+      expect(snaps.last.tracks.audioTracks, hasLength(1));
+    });
+
     test('settings asked for before the first file reach the engine that plays it', () async {
       await engine.setVolume(80);
       await engine.setSpeed(1.5);

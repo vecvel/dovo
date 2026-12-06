@@ -16,6 +16,9 @@ final class NativeShareChannel: NSObject, FlutterStreamHandler {
   private let events: FlutterEventChannel
   private var sink: FlutterEventSink?
   private var server: NativeShareServer?
+  /// The answer a `startShare` still waits for; a stop or a newer start answers it with nil, so
+  /// no start is left waiting in Dart.
+  private var pendingStart: FlutterResult?
   private let browser = NativeShareBrowser()
   private var foreground: NSObjectProtocol?
   private var background: NSObjectProtocol?
@@ -81,6 +84,7 @@ final class NativeShareChannel: NSObject, FlutterStreamHandler {
     server?.stop()
     server = nil
     sharing = false
+    answerPendingStart(nil)
     browser.stop()
     methods.setMethodCallHandler(nil)
     events.setStreamHandler(nil)
@@ -98,6 +102,12 @@ final class NativeShareChannel: NSObject, FlutterStreamHandler {
 
   private func send(_ event: [String: Any]) { sink?(event) }
 
+  private func answerPendingStart(_ answer: Any?) {
+    let pending = pendingStart
+    pendingStart = nil
+    pending?(answer)
+  }
+
   private func handle(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
     let args = call.arguments as? [String: Any] ?? [:]
     switch call.method {
@@ -110,6 +120,8 @@ final class NativeShareChannel: NSObject, FlutterStreamHandler {
       }
       guard !items.isEmpty else { return result(FlutterError(code: "args", message: nil, details: nil)) }
       server?.stop()
+      answerPendingStart(nil)
+      pendingStart = result
       let watchTogether = args["watchTogether"] as? Bool ?? false
       let content = NativeShareServer.Content(title: args["title"] as? String ?? "", items: items, watchTogether: watchTogether)
       let made = NativeShareServer(content: content, hostName: args["hostName"] as? String ?? UIDevice.current.name)
@@ -123,15 +135,16 @@ final class NativeShareChannel: NSObject, FlutterStreamHandler {
           made.stop()
           self.server = nil
           self.browser.ownShareId = nil
-          return result(nil)
+          return self.answerPendingStart(nil)
         }
         self.sharing = true
-        result(["link": link.absoluteString, "shareId": made.shareId])
+        self.answerPendingStart(["link": link.absoluteString, "shareId": made.shareId])
       }
     case "stopShare":
       server?.stop()
       server = nil
       sharing = false
+      answerPendingStart(nil)
       endBackgroundTask()
       browser.ownShareId = nil
       result(nil)
