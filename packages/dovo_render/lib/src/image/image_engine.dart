@@ -38,6 +38,11 @@ abstract interface class ImageEngine {
   /// Runs a chain that saves one file and gives the file's bytes.
   Future<Uint8List> encode(ImageChain chain, List<ImageSource> inputs, {ImageTask? task});
 
+  /// The subject of [picture] (RGBA, straight alpha) as gray mattes of its size: all of the
+  /// subject first, then each thing in front of the photo (a person, an animal, an object) on its
+  /// own, so a tap can keep some of them ([ImageFeatures.things]).
+  Future<List<ImagePixels>> subjectThings(ImagePixels picture, {ImageTask? task});
+
   /// The bytes the engine may keep of pictures reused while a chain is edited (layers, subject
   /// mattes); 0 empties it.
   void setCacheLimit(int bytes);
@@ -46,11 +51,11 @@ abstract interface class ImageEngine {
 /// What the platform adds to the core.
 final class ImageFeatures {
   /// The features named.
-  const ImageFeatures({this.readHeif = false, this.writeHeic = false, this.subject = false, this.text = false});
+  const ImageFeatures({this.readHeif = false, this.writeHeic = false, this.subject = false, this.text = false, this.things = false});
 
   /// From the core's feature bits.
-  factory ImageFeatures.fromBits(int bits) =>
-      ImageFeatures(readHeif: bits & 1 != 0, writeHeic: bits & 2 != 0, subject: bits & 4 != 0, text: bits & 8 != 0);
+  factory ImageFeatures.fromBits(int bits) => ImageFeatures(
+      readHeif: bits & 1 != 0, writeHeic: bits & 2 != 0, subject: bits & 4 != 0, text: bits & 8 != 0, things: bits & 16 != 0);
 
   /// The core alone.
   static const none = ImageFeatures();
@@ -66,6 +71,9 @@ final class ImageFeatures {
 
   /// [ImageText].
   final bool text;
+
+  /// [ImageEngine.subjectThings].
+  final bool things;
 }
 
 /// An open picture file.

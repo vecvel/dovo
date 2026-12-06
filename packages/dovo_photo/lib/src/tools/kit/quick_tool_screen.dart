@@ -126,6 +126,7 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> impleme
   @override
   void initState() {
     super.initState();
+    if (!quickLiveResizerLoaded) unawaited(loadQuickLiveResizer());
     _settings = widget.spec.initialSettings(_context);
     _output = widget.spec.initialOutput(_context);
     final engine = _engine;
@@ -284,7 +285,8 @@ class _QuickToolScreenState<S> extends ConsumerState<QuickToolScreen<S>> impleme
       infos.add(copy.$2);
     }
     final scene = QuickLiveScene.of(build(infos), [for (final i in images) Size(i.width.toDouble(), i.height.toDouble())]);
-    return scene == null ? null : (scene: scene, images: images);
+    if (scene == null || (scene.resizes && !quickLiveResizerLoaded)) return null;
+    return (scene: scene, images: images);
   }
 
   /// Opens the photo on screen, then previews it.

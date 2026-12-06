@@ -132,6 +132,26 @@ void main() {
       expect(wallpaperOutputName('a.heic', (1206, 2622)), 'a wallpaper 1206x2622');
     });
 
+    test('a pinch keeps the photo’s point under the fingers, not the screen’s middle', () {
+      const s = WallpaperSettings(size: (1000, 2000));
+      // The share of the photo under a point of the screen (0 to 1 across and down).
+      Offset under(WallpaperSettings s, Offset at) {
+        final p = wallpaperPlacement(3000, 2000, s);
+        return Offset((at.dx * 1000 - p.left) / p.width, (at.dy * 2000 - p.top) / p.height);
+      }
+
+      const focal = Offset(0.25, 0.6);
+      final before = under(s, focal);
+      final zoomed = s.placed(3000, 2000, zoomBy: 1.5, focal: focal);
+      expect(zoomed.zoom, 1.5);
+      final after = under(zoomed, focal);
+      expect(after.dx, closeTo(before.dx, 1e-9));
+      expect(after.dy, closeTo(before.dy, 1e-9));
+      // Moved and pinched in one step: the point follows the fingers to where they went.
+      final moved = s.placed(3000, 2000, dx: 0.05, zoomBy: 1.2, focal: focal + const Offset(0.05, 0));
+      expect(under(moved, focal + const Offset(0.05, 0)).dx, closeTo(before.dx, 1e-9));
+    });
+
     testWidgets('a run that fails says so and saves nothing', (tester) async {
       final h = QuickToolHarness();
       await h.pump(tester, wallpaperTool, [h.photo('a.jpg')]);

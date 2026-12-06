@@ -197,14 +197,20 @@ final class WallpaperSettings {
         blur: blur ?? this.blur,
       );
 
-  /// The photo moved by [dx] and [dy] (screen widths and heights) and zoomed by [zoomBy], kept
-  /// where it still covers the screen (fill) or stays on it (fit), for a [width] x [height] photo.
-  WallpaperSettings placed(int width, int height, {double dx = 0, double dy = 0, double zoomBy = 1}) {
+  /// The photo moved by [dx] and [dy] (screen widths and heights) and zoomed by [zoomBy] around
+  /// [focal] (a point of the screen, 0 to 1 across and down): the point of the photo that was under
+  /// the fingers is under them again. Kept where it still covers the screen (fill) or stays on it
+  /// (fit), for a [width] x [height] photo.
+  WallpaperSettings placed(int width, int height, {double dx = 0, double dy = 0, double zoomBy = 1, Offset focal = const Offset(0.5, 0.5)}) {
     final z = (zoom * zoomBy).clamp(1.0, wallpaperMaxZoom);
+    final k = z / zoom;
     final p = wallpaperPlacement(width, height, copyWith(zoom: z, x: 0, y: 0));
     final (w, h) = size;
     final limitX = (p.width - w).abs() / (2 * w), limitY = (p.height - h).abs() / (2 * h);
-    return copyWith(zoom: z, x: (x + dx).clamp(-limitX, limitX), y: (y + dy).clamp(-limitY, limitY));
+    // The photo's middle, from the screen's left and top (screen widths and heights), scaled about
+    // where the fingers were and moved with them.
+    final cx = focal.dx + (0.5 + x - (focal.dx - dx)) * k, cy = focal.dy + (0.5 + y - (focal.dy - dy)) * k;
+    return copyWith(zoom: z, x: (cx - 0.5).clamp(-limitX, limitX), y: (cy - 0.5).clamp(-limitY, limitY));
   }
 
   /// The photo back in the middle, not zoomed.
@@ -418,7 +424,7 @@ final class WallpaperSpec extends QuickToolSpec<WallpaperSettings> {
           key: WallpaperKeys.stage,
           rect: const Rect.fromLTWH(0, 0, 1, 1),
           value: settings,
-          move: (s, g) => s.placed(info.displayWidth, info.displayHeight, dx: g.dx, dy: g.dy, zoomBy: g.zoomBy),
+          move: (s, g) => s.placed(info.displayWidth, info.displayHeight, dx: g.dx, dy: g.dy, zoomBy: g.zoomBy, focal: g.focal),
           centred: settings.centred,
           lerp: (a, b, t) => a.copyWith(zoom: a.zoom + (b.zoom - a.zoom) * t, x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t),
           onChanged: update,

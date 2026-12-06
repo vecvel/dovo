@@ -182,7 +182,9 @@ Future<void> _open(WidgetTester tester, _Harness h, {PlayerSnapshot snapshot = _
 Future<void> _hideControls(WidgetTester tester) async {
   // Above the centre Play cluster, in the middle third (a tap there toggles the controls).
   await tester.tapAt(const Offset(437, 110));
-  await _settle(tester, frames: 4);
+  // The tap lands after the double-tap window, and the controls keep taking touches until their
+  // fade ends, so wait for both before the next gesture.
+  await _settle(tester, frames: 8);
 }
 
 Future<void> _pinch(WidgetTester tester, {required double spreadTo, Duration over = const Duration(milliseconds: 100)}) async {

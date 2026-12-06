@@ -320,5 +320,8 @@ final class _WritingEngine implements ImageEngine {
   }
 
   @override
+  Future<List<ImagePixels>> subjectThings(ImagePixels picture, {ImageTask? task}) => _f.subjectThings(picture, task: task);
+
+  @override
   void setCacheLimit(int bytes) => _f.setCacheLimit(bytes);
 }

@@ -87,9 +87,9 @@ const List<DeviceButton> _iphoneButtons = [
 /// A phone or tablet Device frame draws. The Dynamic Island is 125 × 37 points, 11 below the
 /// screen's top.
 enum DeviceModel {
-  /// iPhone 17: 6.3-inch 1206 × 2622 display (402 points), 71.5 mm wide body.
-  iphone17(
-    'iPhone 17',
+  /// iPhone: 6.3-inch 1206 × 2622 display (402 points), 71.5 mm wide body.
+  iphone(
+    'iPhone',
     DeviceGeometry(
       screenWidth: 1206,
       screenHeight: 2622,
@@ -115,9 +115,9 @@ enum DeviceModel {
     ),
   ),
 
-  /// iPhone 17 Pro: 6.3-inch 1206 × 2622 display (402 points), 71.9 mm wide body.
-  iphone17Pro(
-    'iPhone 17 Pro',
+  /// iPhone Pro: 6.3-inch 1206 × 2622 display (402 points), 71.9 mm wide body.
+  iphonePro(
+    'iPhone Pro',
     DeviceGeometry(
       screenWidth: 1206,
       screenHeight: 2622,
@@ -129,9 +129,9 @@ enum DeviceModel {
     ),
   ),
 
-  /// iPhone 17 Pro Max: 6.9-inch 1320 × 2868 display (440 points), 78.0 mm wide body.
-  iphone17ProMax(
-    'iPhone 17 Pro Max',
+  /// iPhone Pro Max: 6.9-inch 1320 × 2868 display (440 points), 78.0 mm wide body.
+  iphoneProMax(
+    'iPhone Pro Max',
     DeviceGeometry(
       screenWidth: 1320,
       screenHeight: 2868,
@@ -143,7 +143,7 @@ enum DeviceModel {
     ),
   ),
 
-  /// iPad Pro 13-inch: 2064 × 2752 display, a thin even border (215.5 mm wide body), the front
+  /// iPad Pro, the larger size: 2064 × 2752 display, a thin even border (215.5 mm wide body), the front
   /// camera on the long edge.
   ipadPro(
     'iPad Pro',
@@ -164,7 +164,7 @@ enum DeviceModel {
 
   /// An Android phone: a 20:9 1080 × 2400 display with a punch-hole camera.
   android(
-    'Android',
+    'Android phone',
     DeviceGeometry(
       screenWidth: 1080,
       screenHeight: 2400,
@@ -188,11 +188,11 @@ enum DeviceModel {
   final DeviceGeometry geometry;
 
   /// The iPhones, in the model row's order.
-  static const List<DeviceModel> iphones = [iphone17, iphoneAir, iphone17Pro, iphone17ProMax];
+  static const List<DeviceModel> iphones = [iphone, iphoneAir, iphonePro, iphoneProMax];
 
   /// The finishes it comes in.
   List<DeviceFinish> get finishes => switch (this) {
-        iphone17Pro || iphone17ProMax => DeviceFinish.values,
+        iphonePro || iphoneProMax => DeviceFinish.values,
         _ => const [DeviceFinish.black, DeviceFinish.silver],
       };
 }

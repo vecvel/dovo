@@ -35,3 +35,8 @@ dev_dependencies:
   dovo_test_support:
     path: ../dovo_test_support
   flutter_lints: ^6.0.0
+
+flutter:
+  # The live preview's GPU resize, the engine's filters (lib/src/tools/kit/quick_tool_live.dart).
+  shaders:
+    - shaders/quick_resample.frag

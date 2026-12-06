@@ -180,7 +180,17 @@ Future<SignatureBitmap> bitmapOf(ui.Image image) async {
 
 /// [b] as PNG bytes.
 Future<Uint8List> encodeSignaturePng(SignatureBitmap b) async {
-  final buffer = await ui.ImmutableBuffer.fromUint8List(b.rgba);
+  // Raw pixels are read premultiplied: the straight ink of a soft edge is premultiplied first, or the
+  // PNG would brighten it towards white.
+  final premultiplied = Uint8List.fromList(b.rgba);
+  for (var o = 0; o < premultiplied.length; o += 4) {
+    final a = premultiplied[o + 3];
+    if (a == 255) continue;
+    premultiplied[o] = (premultiplied[o] * a + 127) ~/ 255;
+    premultiplied[o + 1] = (premultiplied[o + 1] * a + 127) ~/ 255;
+    premultiplied[o + 2] = (premultiplied[o + 2] * a + 127) ~/ 255;
+  }
+  final buffer = await ui.ImmutableBuffer.fromUint8List(premultiplied);
   final descriptor = ui.ImageDescriptor.raw(buffer, width: b.width, height: b.height, pixelFormat: ui.PixelFormat.rgba8888);
   final codec = await descriptor.instantiateCodec();
   try {

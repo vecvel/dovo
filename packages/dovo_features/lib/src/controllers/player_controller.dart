@@ -151,7 +151,11 @@ class PlayerController extends Notifier<PlayerState> {
       if (s.status != PlaybackStatus.loading) return;
       _sawLoadSinceOpen = true;
     }
-    if (!_mediaLoaded && s.status != PlaybackStatus.loading && s.duration > Duration.zero) {
+    // Idle is no file open: an engine that lists a file it hasn't opened yet ignores commands on it.
+    if (!_mediaLoaded &&
+        s.status != PlaybackStatus.loading &&
+        s.status != PlaybackStatus.idle &&
+        s.duration > Duration.zero) {
       _mediaLoaded = true;
     }
     if (s.status == PlaybackStatus.playing) _playedSinceOpen = true;

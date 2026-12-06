@@ -9,11 +9,18 @@
 // evened out and levelled at a threshold measured on a small copy (background_mattes.dart): engine
 // operations, not the subject finder, which knows nothing of ink. Signature mode works on the
 // photo on screen; the other modes on every photo.
+//
+// The cut-out of each photo can be touched up on the preview (cutout_editor.dart): an erase and a
+// restore brush, and magic cutout, which keeps only the things tapped among those the system found
+// in front. A photo touched up is cut by its own mask (cutout_mask.dart, cutout_store.dart): the
+// things kept, with the edge the sliders give, the strokes laid over it, handed to the chain as an
+// input as a soft edge's matte is.
 
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dovo_render/image.dart';
@@ -27,6 +34,13 @@ import '../kit/quick_tool_screen.dart';
 import '../kit/quick_tool_spec.dart';
 import '../kit/quick_tool_widgets.dart';
 import 'background_mattes.dart';
+import 'cutout_editor.dart';
+import 'cutout_mask.dart';
+import 'cutout_store.dart';
+
+export 'cutout_editor.dart' show CutoutKeys, CutoutTool, CutoutView;
+export 'cutout_mask.dart';
+export 'cutout_store.dart' show CutoutStore;
 
 /// Remove background, for the catalog: where the engine finds subjects.
 const removeBackgroundTool = QuickToolDefinition(
@@ -107,6 +121,11 @@ final class RemoveBackgroundSettings {
     this.refine = 0,
     this.ink = SignatureInkColour.original,
     this.addToSignatures = true,
+    this.touchUp,
+    this.brushSize = 36,
+    this.brushSoftness = 0.5,
+    this.view = CutoutView.tinted,
+    this.edits = const {},
   });
 
   /// What goes behind.
@@ -127,8 +146,40 @@ final class RemoveBackgroundSettings {
   /// Whether a signature is also added to Saved signatures.
   final bool addToSignatures;
 
-  /// A copy with the fields given.
-  RemoveBackgroundSettings copyWith({BackgroundMode? mode, int? colour, int? softness, int? refine, SignatureInkColour? ink, bool? addToSignatures}) =>
+  /// The touch-up chosen on the preview (null: none; the preview shows the cut-out).
+  final CutoutTool? touchUp;
+
+  /// The brush's width on screen in points, and how soft its edge is (0 to 1).
+  final double brushSize;
+  final double brushSoftness;
+
+  /// How the parts removed show while touching up.
+  final CutoutView view;
+
+  /// Each photo's touch-ups.
+  final Map<QuickToolInput, CutoutEdits> edits;
+
+  /// [photo]'s touch-ups.
+  CutoutEdits editsOf(QuickToolInput photo) => edits[photo] ?? CutoutEdits.none;
+
+  /// What [photo]'s mask starts from.
+  CutoutBase baseOf(QuickToolInput photo) => (kept: editsOf(photo).kept, softness: softness, refine: refine);
+
+  /// A copy with the fields given; [touchUp] is set with [setTouchUp] (null is a value).
+  RemoveBackgroundSettings copyWith({
+    BackgroundMode? mode,
+    int? colour,
+    int? softness,
+    int? refine,
+    SignatureInkColour? ink,
+    bool? addToSignatures,
+    bool setTouchUp = false,
+    CutoutTool? touchUp,
+    double? brushSize,
+    double? brushSoftness,
+    CutoutView? view,
+    Map<QuickToolInput, CutoutEdits>? edits,
+  }) =>
       RemoveBackgroundSettings(
         mode: mode ?? this.mode,
         colour: colour ?? this.colour,
@@ -136,7 +187,15 @@ final class RemoveBackgroundSettings {
         refine: refine ?? this.refine,
         ink: ink ?? this.ink,
         addToSignatures: addToSignatures ?? this.addToSignatures,
+        touchUp: setTouchUp ? touchUp : this.touchUp,
+        brushSize: brushSize ?? this.brushSize,
+        brushSoftness: brushSoftness ?? this.brushSoftness,
+        view: view ?? this.view,
+        edits: edits ?? this.edits,
       );
+
+  /// A copy with [photo]'s touch-ups [e].
+  RemoveBackgroundSettings withEdits(QuickToolInput photo, CutoutEdits e) => copyWith(edits: {...edits, photo: e});
 
   /// The colour behind the subject, or null for clear (and signatures).
   int? get behind => switch (mode) {
@@ -154,10 +213,16 @@ final class RemoveBackgroundSettings {
       other.softness == softness &&
       other.refine == refine &&
       other.ink == ink &&
-      other.addToSignatures == addToSignatures;
+      other.addToSignatures == addToSignatures &&
+      other.touchUp == touchUp &&
+      other.brushSize == brushSize &&
+      other.brushSoftness == brushSoftness &&
+      other.view == view &&
+      mapEquals(other.edits, edits);
 
   @override
-  int get hashCode => Object.hash(mode, colour, softness, refine, ink, addToSignatures);
+  int get hashCode => Object.hash(mode, colour, softness, refine, ink, addToSignatures, touchUp, brushSize, brushSoftness, view,
+      Object.hashAllUnordered(edits.entries.map((e) => Object.hash(e.key, e.value))));
 }
 
 /// Keys of Remove background's parts (tests).
@@ -177,6 +242,19 @@ abstract final class RemoveBackgroundKeys {
 
   /// "Add to Saved signatures".
   static const addToSignatures = ValueKey('remove-background-add-to-signatures');
+
+  /// A touch-up chip.
+  static ValueKey<String> touchUp(CutoutTool t) => ValueKey('remove-background-touch-up-${t.name}');
+
+  /// The brush's sliders, and a chip of how the parts removed show.
+  static const brushSize = ValueKey('remove-background-brush-size');
+  static const brushSoftness = ValueKey('remove-background-brush-softness');
+  static ValueKey<String> view(CutoutView v) => ValueKey('remove-background-view-${v.name}');
+
+  /// Undo, redo and start over.
+  static const undo = ValueKey('remove-background-undo');
+  static const redo = ValueKey('remove-background-redo');
+  static const startOver = ValueKey('remove-background-start-over');
 }
 
 ImageColour _colour(int argb) => ImageColour(((argb >> 16) & 0xFF) / 255, ((argb >> 8) & 0xFF) / 255, (argb & 0xFF) / 255);
@@ -280,6 +358,7 @@ final class RemoveBackgroundSpec extends QuickToolSpec<RemoveBackgroundSettings>
           caption: signature ? 'Right keeps fainter strokes; left clears more of the paper.' : 'Left trims the edge in; right takes in more around it.',
           onChanged: (v) => update(settings.copyWith(refine: v.round())),
         ),
+        if (!signature) ..._touchUps(tool, settings, update),
         if (signature && canAdd)
           QuickSettingsGroup(children: [
             DovoSwitchRow(
@@ -294,12 +373,120 @@ final class RemoveBackgroundSpec extends QuickToolSpec<RemoveBackgroundSettings>
     );
   }
 
+  /// The touch-ups' rows: the tools, the brush's options, undo, redo and start over.
+  List<Widget> _touchUps(QuickToolContext tool, RemoveBackgroundSettings settings, ValueChanged<RemoveBackgroundSettings> update) {
+    final photo = tool.photo;
+    final edits = settings.editsOf(photo);
+    final chosen = settings.touchUp;
+    return [
+      DovoExportOptionRow(
+        label: 'Touch up',
+        caption: switch (chosen) {
+          CutoutTool.erase => 'Paint over the preview to remove parts. Two fingers move and zoom.',
+          CutoutTool.restore => 'Paint over the preview to bring back what was removed. Two fingers move and zoom.',
+          CutoutTool.magic => 'Tap a person, an animal or a thing to keep only it; tap others to add them, tap again to drop one.',
+          null => tool.photos.length > 1 ? 'Touch-ups apply to the photo on screen.' : null,
+        },
+        child: DovoExportChoices(
+          choices: [
+            for (final t in CutoutTool.values)
+              if (t != CutoutTool.magic || tool.features.things)
+                DovoExportChoice(
+                  key: RemoveBackgroundKeys.touchUp(t),
+                  label: t.label,
+                  selected: t == chosen,
+                  // Tapping the tool chosen puts it away and shows the cut-out.
+                  onTap: () => update(settings.copyWith(setTouchUp: true, touchUp: t == chosen ? null : t)),
+                ),
+          ],
+        ),
+      ),
+      if (chosen != null && chosen.brush) ...[
+        QuickSliderRow(
+          key: RemoveBackgroundKeys.brushSize,
+          label: 'Brush size',
+          value: settings.brushSize,
+          min: 8,
+          max: 120,
+          valueText: '${settings.brushSize.round()} pt',
+          onChanged: (v) => update(settings.copyWith(brushSize: v.roundToDouble())),
+        ),
+        QuickSliderRow(
+          key: RemoveBackgroundKeys.brushSoftness,
+          label: 'Brush edge',
+          value: settings.brushSoftness,
+          min: 0,
+          max: 1,
+          divisions: 10,
+          valueText: settings.brushSoftness == 0 ? 'Hard' : '${(settings.brushSoftness * 100).round()}% soft',
+          onChanged: (v) => update(settings.copyWith(brushSoftness: v)),
+        ),
+      ],
+      if (chosen != null)
+        DovoExportOptionRow(
+          label: 'Removed parts',
+          child: DovoExportChoices(
+            choices: [
+              for (final v in CutoutView.values)
+                DovoExportChoice(key: RemoveBackgroundKeys.view(v), label: v.label, selected: v == settings.view, onTap: () => update(settings.copyWith(view: v))),
+            ],
+          ),
+        ),
+      if (edits.actions.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: DovoSpacing.sm),
+          child: Wrap(spacing: DovoSpacing.sm, children: [
+            DovoButton.text(
+              key: RemoveBackgroundKeys.undo,
+              label: 'Undo',
+              size: DovoButtonSize.sm,
+              onPressed: edits.canUndo ? () => update(settings.withEdits(photo, edits.undo())) : null,
+            ),
+            DovoButton.text(
+              key: RemoveBackgroundKeys.redo,
+              label: 'Redo',
+              size: DovoButtonSize.sm,
+              onPressed: edits.canRedo ? () => update(settings.withEdits(photo, edits.redo())) : null,
+            ),
+            DovoButton.text(
+              key: RemoveBackgroundKeys.startOver,
+              label: 'Start over',
+              size: DovoButtonSize.sm,
+              onPressed: edits.isAutomatic ? null : () => update(settings.withEdits(photo, edits.add(const CutoutStartOver()))),
+            ),
+          ]),
+        ),
+    ];
+  }
+
+  @override
+  Widget? previewView(BuildContext context, QuickToolContext tool, RemoveBackgroundSettings settings, ValueChanged<RemoveBackgroundSettings> update, QuickPreviewView card) {
+    final info = tool.info;
+    final touchUp = settings.touchUp;
+    if (info == null || touchUp == null || settings.mode == BackgroundMode.signature) return null;
+    final photo = tool.photo;
+    return card.withOverlay(CutoutLayer(
+      key: ValueKey(photo),
+      photo: photo,
+      aspect: info.displayWidth / info.displayHeight,
+      tool: touchUp,
+      edits: settings.editsOf(photo),
+      base: settings.baseOf(photo),
+      behind: settings.behind,
+      view: settings.view,
+      brushSize: settings.brushSize,
+      brushSoftness: settings.brushSoftness,
+      onEdits: (e) => update(settings.withEdits(photo, e)),
+    ));
+  }
+
   @override
   QuickPreviewRequest? preview(QuickToolContext context, RemoveBackgroundSettings settings, QuickOutputSettings output) {
     final info = context.info;
     if (info == null) return null;
     final photo = context.photo;
     if (settings.mode == BackgroundMode.signature) return QuickPreviewRequest.built((c) => _signature(c, photo, settings));
+    if (!settings.editsOf(photo).isAutomatic) return QuickPreviewRequest.built((c) => _touchedUp(c, photo, settings, output));
     if (_refined(settings)) return QuickPreviewRequest.built((c) => _refinedSubject(c, photo, settings, output));
     return QuickPreviewRequest(inputs: [photo], chain: output.chainFor(info, ops: [const ImageSubject(), ..._behind(settings)]));
   }
@@ -318,7 +505,13 @@ final class RemoveBackgroundSpec extends QuickToolSpec<RemoveBackgroundSettings>
     }
     return [
       for (var i = 0; i < context.photos.length; i++)
-        if (_refined(settings))
+        if (!settings.editsOf(context.photos[i]).isAutomatic)
+          QuickToolJob.built(
+            inputs: [i],
+            name: _outputName(context.photos[i].name),
+            builder: (c) => _touchedUp(c, context.photos[i], settings, output),
+          )
+        else if (_refined(settings))
           QuickToolJob.built(
             inputs: [i],
             name: _outputName(context.photos[i].name),
@@ -389,6 +582,18 @@ Future<QuickBuiltChain> _refinedSubject(QuickChainContext c, QuickToolInput phot
   ]).savedAs(const ImageOutput(ImageFileFormat.png, effort: ImagePngEffort.fast, keep: ImageMetadataKeep.colourOnly));
   final made = await c.openBytes(await c.engine.encode(matte, [source], task: c.task));
   final chain = output.chainFor(info, ops: [const ImageMatte(1, source: ImageMatteSource.luminance), ..._behind(settings)]);
+  return QuickBuiltChain(chain, [source, made]);
+}
+
+/// A photo touched up: its mask (the things kept, the sliders' edge, the strokes) handed back as
+/// input 1, at the size things are found at.
+Future<QuickBuiltChain> _touchedUp(QuickChainContext c, QuickToolInput photo, RemoveBackgroundSettings settings, QuickOutputSettings output) async {
+  final source = await c.open(photo);
+  final store = CutoutStore.shared;
+  final p = await store.photo(c.engine, photo, source: source, task: c.task);
+  final mask = await store.mask(c.engine, photo, p, settings.baseOf(photo), settings.editsOf(photo).strokes, task: c.task);
+  final made = await c.openBytes(quickBitmapOf(ImagePixels(p.width, p.height, 1, mask)));
+  final chain = output.chainFor(source.info, ops: [const ImageMatte(1, source: ImageMatteSource.luminance), ..._behind(settings)]);
   return QuickBuiltChain(chain, [source, made]);
 }
 

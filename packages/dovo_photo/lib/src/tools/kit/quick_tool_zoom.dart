@@ -12,19 +12,35 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart' show DeviceGestureSettings;
 import 'package:flutter/widgets.dart';
 
+/// Zooms and pans a preview for a tool's layer that keeps the fingers itself (a brush paints with
+/// one finger and hands two to the view): the fingers' middle in the screen's points.
+abstract interface class QuickZoomControl {
+  /// Two fingers are down (again) with their middle at [global].
+  void pinchStart(Offset global);
+
+  /// They moved to [global] and spread by [scaleBy].
+  void pinchUpdate(Offset global, double scaleBy);
+}
+
 /// The zoom a preview is shown at, for a tool's layer over the picture (1: fitted).
 class QuickZoomScope extends InheritedWidget {
   /// The [scale] the picture under [child] is shown at.
-  const QuickZoomScope({super.key, required this.scale, required super.child});
+  const QuickZoomScope({super.key, required this.scale, this.control, required super.child});
 
   /// How far the view is zoomed in (1: fitted).
   final double scale;
 
+  /// The view, for a layer that pans and zooms it itself.
+  final QuickZoomControl? control;
+
   /// The zoom of the preview around [context] (1 outside one).
   static double of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<QuickZoomScope>()?.scale ?? 1;
 
+  /// The view around [context], if any.
+  static QuickZoomControl? controlOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<QuickZoomScope>()?.control;
+
   @override
-  bool updateShouldNotify(QuickZoomScope oldWidget) => oldWidget.scale != scale;
+  bool updateShouldNotify(QuickZoomScope oldWidget) => oldWidget.scale != scale || !identical(oldWidget.control, control);
 }
 
 /// A drag this short starts a tool's or a zoomed band's gesture (the page's scroll needs more).
@@ -49,7 +65,7 @@ class QuickZoomView extends StatefulWidget {
   State<QuickZoomView> createState() => _QuickZoomViewState();
 }
 
-class _QuickZoomViewState extends State<QuickZoomView> with SingleTickerProviderStateMixin {
+class _QuickZoomViewState extends State<QuickZoomView> with SingleTickerProviderStateMixin implements QuickZoomControl {
   double _scale = 1;
   Offset _offset = Offset.zero;
   Size _size = Size.zero;
@@ -103,6 +119,27 @@ class _QuickZoomViewState extends State<QuickZoomView> with SingleTickerProvider
     setState(() => _set(s, d.localFocalPoint - _anchor * s));
   }
 
+  double _pinch = 1;
+
+  @override
+  void pinchStart(Offset global) {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    _back.stop();
+    _startScale = _scale;
+    _pinch = 1;
+    _anchor = (box.globalToLocal(global) - _offset) / _scale;
+  }
+
+  @override
+  void pinchUpdate(Offset global, double scaleBy) {
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    _pinch *= scaleBy;
+    final s = (_startScale * _pinch).clamp(1.0, _limit);
+    setState(() => _set(s, box.globalToLocal(global) - _anchor * s));
+  }
+
   void _toFit() {
     _fromScale = _scale;
     _fromOffset = _offset;
@@ -127,6 +164,7 @@ class _QuickZoomViewState extends State<QuickZoomView> with SingleTickerProvider
         data: media.copyWith(gestureSettings: _eager),
         child: QuickZoomScope(
           scale: _scale,
+          control: this,
           child: Transform(
             transform: Matrix4.identity()
               ..translateByDouble(_offset.dx, _offset.dy, 0, 1)
