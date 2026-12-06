@@ -43,6 +43,7 @@ mod plan;
 mod script;
 mod script_data;
 mod shaper;
+mod stages;
 mod thai;
 
 use crate::font::{Font, tag};
@@ -56,6 +57,8 @@ use memo::Memo;
 use layout::{EXTENSION_GPOS, EXTENSION_GSUB, LayoutTable};
 use plan::{FeaturePlan, FeatureSet};
 use shaper::{Context, Shaper, ZeroMarks};
+#[cfg(feature = "stage-times")]
+pub use stages::take_stage_times;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
@@ -227,6 +230,7 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
     }
 
     pub fn shape(&self, text: &str) -> Vec<ShapedGlyph> {
+        let t = stages::start();
         let chars = CharMap::new(self.font, &self.char_memo);
         let mut info = match self.shaper {
             Shaper::Indic(m) => m.map_chars(&chars, text),
@@ -238,6 +242,8 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
         }
         self.aat.prepare(&mut info);
         let mut buf = Buffer::new(info);
+        stages::stop(stages::CHARS, t);
+        let t = stages::start();
         let mut budget = budget_for(buf.len());
         let coords = &self.coords[..];
         let cx = Context {
@@ -250,11 +256,14 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
         };
         self.shaper.setup(&mut buf, &cx);
         self.plan.masks.apply_ranges(&mut buf.info);
+        stages::stop(stages::MODEL, t);
 
         // The pauses run without GSUB too.
         let mut pauses = self.plan.pauses.iter().peekable();
         if self.aat.substitutes() {
+            let t = stages::start();
             self.aat.substitute(self.font, &mut buf, &self.gdef, self.rtl);
+            stages::stop(stages::MORX, t);
         }
         let stages = self.plan.gsub.stages.len().max(self.plan.pauses.last().map_or(0, |p| p.0 as usize + 1));
         for i in 0..stages {
@@ -266,9 +275,13 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
                 a.run_stage(stage);
             }
             while let Some(&(_, id)) = pauses.next_if(|p| p.0 as usize == i) {
+                let t = stages::start();
                 self.shaper.pause(id, &mut buf, &cx);
+                stages::stop(stages::MODEL, t);
             }
         }
+
+        let t = stages::start();
 
         buf.pos = buf
             .info
@@ -278,13 +291,17 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
         if self.zero_marks && self.shaper.zero_marks() == ZeroMarks::ByGdefEarly {
             gpos::zero_mark_advances(&mut buf, self.hang);
         }
+        stages::stop(stages::ADVANCES, t);
         if let Some(table) = &self.gpos {
             let mut a = Applier { table, gdef: &self.gdef, coords, buf: &mut buf, budget: &mut budget, gsub: false, rtl: self.rtl };
             for stage in &self.plan.gpos.stages {
                 a.run_stage(stage);
             }
         }
+        let t = stages::start();
         self.aat.kern(self.font, coords, &mut buf, self.plan.masks.kern, self.rtl);
+        stages::stop(stages::AAT_KERN, t);
+        let t = stages::start();
         if self.zero_marks && self.shaper.zero_marks() == ZeroMarks::ByGdefLate {
             gpos::zero_mark_advances(&mut buf, self.hang);
         }
@@ -321,6 +338,7 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
         if self.rtl {
             out.reverse();
         }
+        stages::stop(stages::FINISH, t);
         out
     }
 }
