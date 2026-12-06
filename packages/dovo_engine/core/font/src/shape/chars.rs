@@ -39,7 +39,7 @@ fn mirror(c: u32) -> Option<u32> {
     MIRRORS.binary_search_by_key(&c, |m| m.0).ok().map(|i| MIRRORS[i].1)
 }
 
-fn combining_class(c: u32) -> u8 {
+pub(super) fn combining_class(c: u32) -> u8 {
     if c < FIRST_COMBINING {
         return 0;
     }
@@ -208,7 +208,7 @@ pub(super) fn map(font: &Font, text: &str, rtl: bool) -> Vec<GlyphInfo> {
             {
                 glyph = g;
             }
-            GlyphInfo { glyph, cluster: ch.cluster, flags, ..GlyphInfo::default() }
+            GlyphInfo { glyph, cluster: ch.cluster, flags, cp: c, ccc: combining_class(ch.c), ..GlyphInfo::default() }
         })
         .collect()
 }

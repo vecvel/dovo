@@ -302,14 +302,15 @@ impl<'a> LayoutTable<'a> {
         Some(LayoutTable { scripts, features, lookups, variations })
     }
 
-    /// The script table for the first of `tags` the font has, else its default script.
-    pub fn script(&self, tags: &[Tag]) -> Option<&'a [u8]> {
+    /// The script table for the first of `tags` the font has, else its default script, with the
+    /// tag it was found under.
+    pub fn script_and_tag(&self, tags: &[Tag]) -> Option<(&'a [u8], Tag)> {
         let n = u16_(self.scripts, 0)? as usize;
         let find = |want: Tag| {
             (0..n).find_map(|i| {
                 let at = 2 + i * 6;
                 let tag = Tag(self.scripts.get(at..at + 4)?.try_into().ok()?);
-                if tag == want { offset16(self.scripts, at + 4) } else { None }
+                if tag == want { offset16(self.scripts, at + 4).map(|s| (s, tag)) } else { None }
             })
         };
         tags.iter()

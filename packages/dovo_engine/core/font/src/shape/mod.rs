@@ -36,7 +36,7 @@ use buffer::{Buffer, GlyphPos, flag};
 use gdef::Gdef;
 use layout::{EXTENSION_GPOS, EXTENSION_GSUB, LayoutTable};
 use plan::{FeaturePlan, FeatureSet};
-use shaper::Shaper;
+use shaper::{Context, Shaper, ZeroMarks};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
@@ -105,6 +105,7 @@ pub struct ShapePlan<'p, 'a> {
     gpos: Option<LayoutTable<'a>>,
     plan: FeaturePlan,
     kern_table: bool,
+    shaper: Shaper,
 }
 
 impl<'p, 'a> ShapePlan<'p, 'a> {
@@ -122,7 +123,12 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
             Some(d) => d == Direction::RightToLeft,
             None => script.is_some_and(|s| s.rtl),
         };
-        let shaper = Shaper::for_script(script);
+        let mut gdef = font.table(tag::GDEF).map(Gdef::parse).unwrap_or_default();
+        gdef.check_classes(font);
+        let gsub = font.table(tag::GSUB).and_then(|t| LayoutTable::parse(t, EXTENSION_GSUB, &gdef.mark_sets));
+        let gpos = font.table(tag::GPOS).and_then(|t| LayoutTable::parse(t, EXTENSION_GPOS, &gdef.mark_sets));
+        let gsub_script = gsub.as_ref().and_then(|t| t.script_and_tag(&script_tags)).map(|s| s.1);
+        let shaper = Shaper::for_script(script, gsub_script);
 
         let mut set = FeatureSet::default();
         set.enable(Tag(*b"rvrn"));
@@ -139,13 +145,9 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
             set.user(f);
         }
 
-        let mut gdef = font.table(tag::GDEF).map(Gdef::parse).unwrap_or_default();
-        gdef.check_classes(font);
-        let gsub = font.table(tag::GSUB).and_then(|t| LayoutTable::parse(t, EXTENSION_GSUB, &gdef.mark_sets));
-        let gpos = font.table(tag::GPOS).and_then(|t| LayoutTable::parse(t, EXTENSION_GPOS, &gdef.mark_sets));
         let plan = FeaturePlan::new(&set, gsub.as_ref(), gpos.as_ref(), &script_tags, options.language, coords);
         let kern_table = plan.masks.kern != 0 && !plan.gpos.has_kern && font.has_kern_table();
-        ShapePlan { font, coords: coords.to_vec(), rtl, gdef, gsub, gpos, plan, kern_table }
+        ShapePlan { font, coords: coords.to_vec(), rtl, gdef, gsub, gpos, plan, kern_table, shaper }
     }
 
     pub fn shape(&self, text: &str) -> Vec<ShapedGlyph> {
@@ -157,11 +159,24 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
         let mut buf = Buffer::new(info);
         let mut budget = budget_for(buf.len());
         let coords = &self.coords[..];
+        let cx = Context {
+            font: self.font,
+            coords,
+            gdef: &self.gdef,
+            masks: &self.plan.masks,
+            rtl: self.rtl,
+            gsub_script: self.plan.gsub.script,
+        };
+        self.shaper.setup(&mut buf, &cx);
 
-        if let Some(table) = &self.gsub {
-            let mut a = Applier { table, gdef: &self.gdef, coords, buf: &mut buf, budget: &mut budget, gsub: true, rtl: self.rtl };
-            for stage in &self.plan.gsub.stages {
+        let mut pauses = self.plan.pauses.iter().peekable();
+        for (i, stage) in self.plan.gsub.stages.iter().enumerate() {
+            if let Some(table) = &self.gsub {
+                let mut a = Applier { table, gdef: &self.gdef, coords, buf: &mut buf, budget: &mut budget, gsub: true, rtl: self.rtl };
                 a.run_stage(stage);
+            }
+            while let Some(&(_, id)) = pauses.next_if(|p| p.0 as usize == i) {
+                self.shaper.pause(id, &mut buf, &cx);
             }
         }
 
@@ -179,7 +194,9 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
         if self.kern_table {
             gpos::kern_table(self.font, &mut buf, self.plan.masks.kern, self.rtl);
         }
-        gpos::zero_mark_advances(&mut buf);
+        if self.shaper.zero_marks() == ZeroMarks::ByGdefLate {
+            gpos::zero_mark_advances(&mut buf);
+        }
         gpos::resolve_attachments(&mut buf.pos, self.rtl);
 
         let mut out: Vec<ShapedGlyph> = buf

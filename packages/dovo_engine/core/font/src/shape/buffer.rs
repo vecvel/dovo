@@ -30,6 +30,15 @@ pub(super) struct GlyphInfo {
     pub lig_comp: u8,
     /// On a ligature: its component count.
     pub lig_count: u8,
+    /// The character the glyph came from (a ligature keeps its first character's, a multiple
+    /// substitution's glyphs their source's).
+    pub cp: u32,
+    /// The character's canonical combining class.
+    pub ccc: u8,
+    /// Free for the script's shaping model: a character category, a position, a syllable.
+    pub cat: u8,
+    pub pos: u8,
+    pub syllable: u8,
 }
 
 impl GlyphInfo {

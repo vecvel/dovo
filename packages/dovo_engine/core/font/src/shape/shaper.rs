@@ -1,12 +1,40 @@
 //! Per-script shaping models. Each script maps to the model its OpenType script development
 //! specification defines; the model chooses the features the plan turns on and the stages they
-//! run in (the features of one stage run together, lookup by lookup in lookup list order).
-//! Scripts with contextual joining (Arabic and its relatives) and with syllable reordering (Indic,
-//! the universal model) add their models here as further variants.
+//! run in (the features of one stage run together, lookup by lookup in lookup list order), and
+//! works on the buffer at fixed points:
+//!
+//! 1. `setup`, after the character stage and before any GSUB lookup: character categories,
+//!    syllables, reordering, and the masks of features it applies to some glyphs only
+//!    (`FeatureSet::enable_manual`, `MaskPlan::mask`);
+//! 2. `pause`, after the GSUB stages it ended with `FeatureSet::pause`;
+//! 3. `ZeroMarks`: when mark advances are zeroed.
 
-use super::plan::FeatureSet;
+use super::buffer::Buffer;
+use super::gdef::Gdef;
+use super::plan::{FeatureSet, MaskPlan};
 use super::script::Script;
+use crate::font::Font;
 use crate::parse::Tag;
+
+/// What a model sees of the run besides the buffer.
+pub(super) struct Context<'x, 'a> {
+    pub font: &'x Font<'a>,
+    pub coords: &'x [i16],
+    pub gdef: &'x Gdef<'a>,
+    pub masks: &'x MaskPlan,
+    pub rtl: bool,
+    /// The GSUB script tag the font's lookups come from (`None` without GSUB or a script).
+    pub gsub_script: Option<Tag>,
+}
+
+/// When mark advances are zeroed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ZeroMarks {
+    /// Never: the font's positioning decides.
+    None,
+    /// GDEF marks, after GPOS.
+    ByGdefLate,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Shaper {
@@ -16,7 +44,9 @@ pub(super) enum Shaper {
 }
 
 impl Shaper {
-    pub fn for_script(_script: Option<&Script>) -> Shaper {
+    /// The model for a run's script; `gsub_script` is the tag the font's GSUB has the script
+    /// under, which picks between a script's old and new models.
+    pub fn for_script(_script: Option<&Script>, _gsub_script: Option<Tag>) -> Shaper {
         Shaper::Standard
     }
 
@@ -34,5 +64,15 @@ impl Shaper {
                 }
             }
         }
+    }
+
+    /// Before GSUB: categories, syllables, reordering and per-glyph feature masks.
+    pub fn setup(self, _buf: &mut Buffer, _cx: &Context) {}
+
+    /// At a pause the model asked for.
+    pub fn pause(self, _id: u8, _buf: &mut Buffer, _cx: &Context) {}
+
+    pub fn zero_marks(self) -> ZeroMarks {
+        ZeroMarks::ByGdefLate
     }
 }
