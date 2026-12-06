@@ -29,6 +29,8 @@ mod memo;
 mod gpos;
 mod gsub;
 mod hebrew;
+mod indic;
+mod indic_data;
 mod layout;
 mod plan;
 mod script;
@@ -178,7 +180,11 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
     }
 
     pub fn shape(&self, text: &str) -> Vec<ShapedGlyph> {
-        let mut info = chars::map(&CharMap::new(self.font, &self.char_memo), text, self.rtl, self.normalization);
+        let chars = CharMap::new(self.font, &self.char_memo);
+        let mut info = match self.shaper {
+            Shaper::Indic(m) => m.map_chars(&chars, text),
+            _ => chars::map(&chars, text, self.rtl, self.normalization),
+        };
         self.plan.masks.apply(&mut info);
         for g in info.iter_mut() {
             Buffer::classify(g, &self.gdef, None);
@@ -193,14 +199,20 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
             masks: &self.plan.masks,
             rtl: self.rtl,
             gsub_script: self.plan.gsub.script,
+            gsub: self.gsub.as_ref(),
+            plan: &self.plan,
         };
         self.shaper.setup(&mut buf, &cx);
         self.plan.masks.apply_ranges(&mut buf.info);
 
+        // The pauses run without GSUB too.
         let mut pauses = self.plan.pauses.iter().peekable();
-        for (i, stage) in self.plan.gsub.stages.iter().enumerate() {
-            if let Some(table) = &self.gsub {
-                let mut a = Applier { table, gdef: &self.gdef, coords, buf: &mut buf, budget: &mut budget, gsub: true, rtl: self.rtl, manual_zwj: false };
+        let stages = self.plan.gsub.stages.len().max(self.plan.pauses.last().map_or(0, |p| p.0 as usize + 1));
+        for i in 0..stages {
+            if let Some(table) = &self.gsub
+                && let Some(stage) = self.plan.gsub.stages.get(i)
+            {
+                let mut a = Applier { table, gdef: &self.gdef, coords, buf: &mut buf, budget: &mut budget, gsub: true, rtl: self.rtl };
                 a.run_stage(stage);
             }
             while let Some(&(_, id)) = pauses.next_if(|p| p.0 as usize == i) {
@@ -219,7 +231,7 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
             gpos::zero_mark_advances(&mut buf, hang);
         }
         if let Some(table) = &self.gpos {
-            let mut a = Applier { table, gdef: &self.gdef, coords, buf: &mut buf, budget: &mut budget, gsub: false, rtl: self.rtl, manual_zwj: false };
+            let mut a = Applier { table, gdef: &self.gdef, coords, buf: &mut buf, budget: &mut budget, gsub: false, rtl: self.rtl };
             for stage in &self.plan.gpos.stages {
                 a.run_stage(stage);
             }
@@ -229,6 +241,11 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
         }
         if self.shaper.zero_marks() == ZeroMarks::ByGdefLate {
             gpos::zero_mark_advances(&mut buf, hang);
+        }
+        for (g, p) in buf.info.iter().zip(buf.pos.iter_mut()) {
+            if g.flags & flag::IGNORABLE != 0 {
+                (p.x_advance, p.y_advance, p.x_offset) = (0.0, 0.0, 0.0);
+            }
         }
         gpos::resolve_attachments(&mut buf.pos, self.rtl);
         self.shaper.finish(&mut buf, &cx);

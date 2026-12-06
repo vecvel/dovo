@@ -16,7 +16,9 @@
 use super::buffer::Buffer;
 use super::chars::Normalization;
 use super::gdef::Gdef;
-use super::plan::{FeatureSet, MaskPlan};
+use super::indic::Indic;
+use super::layout::LayoutTable;
+use super::plan::{FeaturePlan, FeatureSet, MaskPlan};
 use super::script::Script;
 use super::{arabic, hebrew, thai};
 use crate::font::Font;
@@ -31,11 +33,15 @@ pub(super) struct Context<'x, 'a> {
     pub rtl: bool,
     /// The GSUB script tag the font's lookups come from (`None` without GSUB or a script).
     pub gsub_script: Option<Tag>,
+    pub gsub: Option<&'x LayoutTable<'a>>,
+    pub plan: &'x FeaturePlan,
 }
 
 /// When mark advances are zeroed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ZeroMarks {
+    /// Never: the font's positioning decides.
+    None,
     /// GDEF marks, before GPOS (so GPOS may give them an advance).
     ByGdefEarly,
     /// GDEF marks, after GPOS.
@@ -47,6 +53,9 @@ pub(super) enum Shaper {
     /// The standard model: no reordering or contextual analysis (Latin, Greek, Cyrillic, Armenian,
     /// Georgian, CJK and every other script without its own model).
     Standard,
+    /// Devanagari, Bengali, Gurmukhi, Gujarati, Oriya, Tamil, Telugu, Kannada, Malayalam
+    /// (`indic`), which map their characters themselves (`Indic::map_chars`).
+    Indic(Indic),
     /// Arabic and Syriac (`arabic`).
     Arabic,
     /// The other joining scripts: their joining forms (`arabic`); Mongolian also gives its free
@@ -63,6 +72,9 @@ impl Shaper {
     /// under, which picks between a script's old and new models.
     pub fn for_script(script: Option<&Script>, gsub_script: Option<Tag>) -> Shaper {
         let Some(script) = script else { return Shaper::Standard };
+        if let Some(m) = Indic::new(script.iso, gsub_script) {
+            return Shaper::Indic(m);
+        }
         match &script.iso {
             b"Arab" => Shaper::Arabic,
             // A Syriac font made for the default script is shaped as one.
@@ -81,6 +93,7 @@ impl Shaper {
     /// The features the model turns on by default, in the order its specification lists them.
     pub fn collect_features(self, set: &mut FeatureSet) {
         match self {
+            Shaper::Indic(m) => return m.collect_features(set),
             Shaper::Arabic => arabic::collect_features(set),
             Shaper::Joining { .. } => arabic::collect_joining_features(set),
             Shaper::Standard | Shaper::Hebrew | Shaper::Thai { .. } => {}
@@ -109,7 +122,7 @@ impl Shaper {
                 prepare: Some(if private_use { thai::prepare_private_use } else { thai::prepare }),
                 ..Normalization::default()
             },
-            Shaper::Standard | Shaper::Joining { .. } => Normalization::default(),
+            Shaper::Standard | Shaper::Joining { .. } | Shaper::Indic(_) => Normalization::default(),
         }
     }
 
@@ -120,12 +133,13 @@ impl Shaper {
 
     /// Whether the model positions with the old `kern` table when GPOS doesn't kern.
     pub fn fallback_position(self) -> bool {
-        !matches!(self, Shaper::Thai { .. } | Shaper::Joining { .. })
+        !matches!(self, Shaper::Thai { .. } | Shaper::Joining { .. } | Shaper::Indic(_))
     }
 
     /// Before GSUB: categories, syllables, reordering and per-glyph feature masks.
     pub fn setup(self, buf: &mut Buffer, cx: &Context) {
         match self {
+            Shaper::Indic(m) => m.setup(buf),
             Shaper::Arabic => arabic::setup(buf, cx, false),
             Shaper::Joining { mongolian } => arabic::setup(buf, cx, mongolian),
             Shaper::Standard | Shaper::Hebrew | Shaper::Thai { .. } => {}
@@ -133,14 +147,17 @@ impl Shaper {
     }
 
     /// At a pause the model asked for.
-    pub fn pause(self, id: u8, buf: &mut Buffer, _cx: &Context) {
-        if self == Shaper::Arabic && id == arabic::PAUSE_STRETCH {
-            arabic::record_stretch(buf);
+    pub fn pause(self, id: u8, buf: &mut Buffer, cx: &Context) {
+        match self {
+            Shaper::Indic(m) => m.pause(id, buf, cx),
+            Shaper::Arabic if id == arabic::PAUSE_STRETCH => arabic::record_stretch(buf),
+            _ => {}
         }
     }
 
     pub fn zero_marks(self) -> ZeroMarks {
         match self {
+            Shaper::Indic(_) => ZeroMarks::None,
             Shaper::Joining { .. } => ZeroMarks::ByGdefEarly,
             _ => ZeroMarks::ByGdefLate,
         }
