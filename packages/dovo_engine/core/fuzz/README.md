@@ -82,12 +82,12 @@ and the Brotli decoder. This is its own cargo workspace: the core's stable `carg
 - `font_catalog`: a font catalog's text; one that reads must write back to the same catalog, and
   every name in it is matched against it.
 - `kernel_*`: the C SIMD kernels (`../../kernels/av`, `../../kernels/image` for `jpeg`,
-  `../../kernels/draw` for `compose`, and `../../kernels/base` for `crc32`), one target per family: `transform` (MPEG IDCT, VC-1, WMV and X8 transforms, residual writers),
+  `../../kernels/draw` for `compose` and `canvas`, and `../../kernels/base` for `crc32`), one target per family: `transform` (MPEG IDCT, VC-1, WMV and X8 transforms, residual writers),
   `edge_filter` (VC-1 overlap and deblocking, WMV and X8 loop filters), `mc` (VC-1, MPEG-4, MPEG-1/2
   and WMV motion compensation), `vp9_itx`, `vp9_filter` (loop filter, sub-pixel and scaled
   prediction, averaging), `audio` (DTS synthesis and LFE, TrueHD filters), `jpeg` (inverse and
   forward DCT, the reduced inverse DCT, quantising, nonzero masks, colour conversion both ways,
-  2:1 upsampling), `compose` (source-over of 8-bit pixels) and `crc32`. Each input is
+  2:1 upsampling), `compose` (source-over of 8-bit pixels), `canvas` (the canvas's single-precision solid fills and its 8-bit conversion) and `crc32`. Each input is
   a series of kernel calls; every call runs the kernel and its plain Rust twin (`src/kernels/`,
   written from the specifications) on the same arguments and buffers, and any difference in what
   they write fails. Arguments stay in the ranges the decoders pass; each buffer is its own

@@ -23,13 +23,13 @@
 //!
 //! The canvas composites in RGB; colours in other spaces are converted before they are drawn.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::blend::{Blend, Operator, compose, lum};
 use crate::geom::{Point, Transform};
 use crate::paint::Shader;
 use crate::path::{Flat, Path, TOLERANCE};
-use crate::raster::{FillRule, Rasterizer, Window};
+use crate::raster::{FillRule, Rasterizer, Run, Window};
 use crate::stroke::Stroke;
 
 /// How an element is put down.
@@ -109,6 +109,21 @@ struct Layer {
     set_aside: Option<Vec<Option<Arc<Clip>>>>,
 }
 
+/// Columns of a row in one chunk of the band (see [`Chunk`]).
+const CHUNK: usize = 8;
+
+/// What a chunk of a band's row holds: its pixels, or one colour all along (so that clearing
+/// and covering it whole cost one value, not a pixel's worth each).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Chunk {
+    /// The pixels are in `base`.
+    Pixels,
+    /// Every pixel is this colour; `base` there holds nothing meaningful.
+    Solid([f32; 4]),
+}
+
+const CLEAR: Chunk = Chunk::Solid([0.0; 4]);
+
 /// One band of a page being drawn.
 pub struct Canvas {
     width: usize,
@@ -116,11 +131,16 @@ pub struct Canvas {
     rows: usize,
     tolerance: f64,
     base: Vec<[f32; 4]>,
+    /// The chunks of `base`, `width / CHUNK` (rounded up) a row.
+    chunks: Vec<Chunk>,
+    /// Where `base` may hold anything but transparent black (band rows from 0).
+    dirty: Window,
     layers: Vec<Layer>,
     clips: Vec<Option<Arc<Clip>>>,
     raster: Rasterizer,
     flat: Flat,
     cover: Vec<f32>,
+    runs: Vec<Run>,
     shaded: Vec<[f32; 4]>,
     row_cover: Vec<f32>,
     alphas: Vec<f32>,
@@ -135,11 +155,14 @@ impl Canvas {
             rows,
             tolerance: TOLERANCE,
             base: Vec::new(),
+            chunks: Vec::new(),
+            dirty: Window::default(),
             layers: Vec::new(),
             clips: Vec::new(),
             raster: Rasterizer::default(),
             flat: Flat::default(),
             cover: Vec::new(),
+            runs: Vec::new(),
             shaded: Vec::new(),
             row_cover: Vec::new(),
             alphas: Vec::new(),
@@ -153,8 +176,20 @@ impl Canvas {
     pub fn reset(&mut self, top: usize, rows: usize) {
         self.top = top;
         self.rows = rows;
-        self.base.clear();
-        self.base.resize(self.width * rows, [0.0; 4]);
+        let per = self.width.div_ceil(CHUNK);
+        if self.base.len() == self.width * rows && self.chunks.len() == per * rows {
+            // Only what was drawn needs clearing, a chunk at a time.
+            let d = self.dirty;
+            for row in d.y0..d.y1 {
+                self.chunks[row * per + d.x0 / CHUNK..row * per + d.x1.div_ceil(CHUNK)].fill(CLEAR);
+            }
+        } else {
+            self.base.clear();
+            self.base.resize(self.width * rows, [0.0; 4]);
+            self.chunks.clear();
+            self.chunks.resize(per * rows, CLEAR);
+        }
+        self.dirty = Window::default();
         self.layers.clear();
         self.clips.clear();
     }
@@ -180,22 +215,82 @@ impl Canvas {
     }
 
     /// The band's pixels, premultiplied RGBA, row after row (what is drawn outside any group).
-    pub fn pixels(&self) -> &[[f32; 4]] {
+    pub fn pixels(&mut self) -> &[[f32; 4]] {
+        self.unpack_all();
         &self.base
+    }
+
+    fn unpack_all(&mut self) {
+        for row in 0..self.rows {
+            self.unpack(row, 0, self.width);
+        }
+    }
+
+    /// Makes the chunks holding columns `a .. b` of band row `row` hold their pixels.
+    fn unpack(&mut self, row: usize, a: usize, b: usize) {
+        let (w, per) = (self.width, self.width.div_ceil(CHUNK));
+        for k in a / CHUNK..b.div_ceil(CHUNK) {
+            if let Chunk::Solid(c) = self.chunks[row * per + k] {
+                self.base[row * w + k * CHUNK..row * w + ((k + 1) * CHUNK).min(w)].fill(c);
+                self.chunks[row * per + k] = Chunk::Pixels;
+            }
+        }
     }
 
     /// The band as 8-bit premultiplied RGBA, `width × rows × 4` bytes.
     pub fn to_rgba8(&self, out: &mut [u8]) {
-        for (px, o) in self.base.iter().zip(out.as_chunks_mut::<4>().0) {
-            for c in 0..4 {
-                o[c] = (px[c] * 255.0 + 0.5).clamp(0.0, 255.0) as u8;
+        let (w, per, d) = (self.width, self.width.div_ceil(CHUNK), self.dirty);
+        let n = (self.base.len() * 4).min(out.len());
+        for (r, o) in out[..n].chunks_mut((w * 4).max(1)).enumerate() {
+            // Outside what was drawn every byte is 0.
+            if r < d.y0 || r >= d.y1 {
+                o.fill(0);
+                continue;
+            }
+            let (px, chunks) = (&self.base[r * w..(r + 1) * w], &self.chunks[r * per..(r + 1) * per]);
+            let mut k = 0;
+            while k < per && k * CHUNK * 4 < o.len() {
+                // A stretch of chunks alike: pixels, or the same colour.
+                let mut e = k + 1;
+                while e < per && chunks[e] == chunks[k] {
+                    e += 1;
+                }
+                let (a, b) = (k * CHUNK * 4, (e * CHUNK * 4).min(o.len()));
+                match chunks[k] {
+                    Chunk::Pixels => crate::kernels::to8(&px.as_flattened()[a..b], &mut o[a..b]),
+                    Chunk::Solid(c) if c == [0.0; 4] => o[a..b].fill(0),
+                    Chunk::Solid(c) => {
+                        let mut bytes = [0u8; 4];
+                        crate::kernels::to8(&c, &mut bytes);
+                        let (px, rest) = o[a..b].as_chunks_mut::<4>();
+                        px.fill(bytes);
+                        rest.copy_from_slice(&bytes[..rest.len()]);
+                    }
+                }
+                k = e;
             }
         }
     }
 
     /// Fills the current group with a premultiplied colour, ignoring clips (a page's background).
     pub fn clear(&mut self, colour: [f32; 4]) {
-        self.target().fill(colour);
+        if self.layers.is_empty() {
+            self.dirty = Window::new(0, 0, self.width, self.rows);
+            self.chunks.fill(Chunk::Solid(colour));
+        } else {
+            self.target().fill(colour);
+        }
+    }
+
+    /// Notes that `base` row `row` (of the band) may now hold something in columns `x0 .. x1`.
+    #[inline]
+    fn touch(&mut self, row: usize, x0: usize, x1: usize) {
+        let d = &mut self.dirty;
+        if d.is_empty() {
+            *d = Window::new(x0, row, x1, row + 1);
+        } else {
+            *d = Window::new(d.x0.min(x0), d.y0.min(row), d.x1.max(x1), d.y1.max(row + 1));
+        }
     }
 
     fn target(&mut self) -> &mut Vec<[f32; 4]> {
@@ -235,10 +330,8 @@ impl Canvas {
         let mut data = std::mem::take(&mut self.cover);
         data.truncate(win.width() * win.height());
         if let Some(Some(outer)) = self.clips.last() {
-            for y in win.y0..win.y1 {
-                for x in win.x0..win.x1 {
-                    data[(y - win.y0) * win.width() + x - win.x0] *= clip_at(outer, x, y);
-                }
+            for (y, row) in (win.y0..win.y1).zip(data.chunks_exact_mut(win.width().max(1))) {
+                clip_row(outer, y, win.x0, row);
             }
         }
         self.clips.push(Some(Arc::new(Clip { win, data })));
@@ -258,11 +351,17 @@ impl Canvas {
             return;
         }
         path.flatten_into(t, self.tolerance, &mut self.flat);
-        let mut cover = std::mem::take(&mut self.cover);
-        if let Ok(Some(win)) = self.raster.fill(&self.flat, rule, reach, None, &mut cover) {
-            self.paint(win, &cover, paint, style);
-        }
-        self.cover = cover;
+        let (mut raster, flat, mut runs) = (std::mem::take(&mut self.raster), std::mem::take(&mut self.flat), std::mem::take(&mut self.runs));
+        let clip = self.clips.last().cloned().flatten();
+        let opacity = style.opacity.clamp(0.0, 1.0);
+        let mask = style.soft_mask.as_ref().filter(|m| m.top == self.top && m.width == self.width && m.values.len() == self.width * self.rows);
+        // A solid colour put down normally, without a soft mask: straight from the runs.
+        let solid = paint.solid().filter(|_| style.blend == Blend::Normal && mask.is_none() && !self.layers.last().is_some_and(|l| l.group.knockout));
+        raster.runs(&flat, rule, reach, &mut runs, |y, row| match solid {
+            Some(colour) => self.solid_row(y, row, colour, opacity, clip.as_deref()),
+            None => self.paint_row(y, row, clip.as_deref(), paint, style),
+        });
+        (self.raster, self.flat, self.runs) = (raster, flat, runs);
     }
 
     /// Strokes `path` (in user space, mapped to the device by `t`) with `paint`.
@@ -294,45 +393,118 @@ impl Canvas {
         hi.y + m < reach.y0 as f64 || lo.y - m > reach.y1 as f64 || hi.x + m < reach.x0 as f64 || lo.x - m > reach.x1 as f64
     }
 
-    /// Composites `paint` through coverage `cover` (over `win`) onto the current group.
-    fn paint(&mut self, win: Window, cover: &[f32], paint: &dyn Shader, style: &Style) {
-        let (w, width, top) = (win.width(), self.width, self.top);
-        let clip = self.clips.last().cloned().flatten();
-        let solid = paint.solid();
+    /// Composites a solid premultiplied `colour` (times `opacity`) normally onto the current
+    /// group through a row's coverage `runs` and the clip.
+    fn solid_row(&mut self, y: usize, runs: &[Run], colour: [f32; 4], opacity: f32, clip: Option<&Clip>) {
+        let at = (y - self.top) * self.width;
+        for r in runs {
+            let (mut a, mut b) = (r.x0, r.x1);
+            let clip = match clip {
+                Some(c) => {
+                    if y < c.win.y0 || y >= c.win.y1 {
+                        return;
+                    }
+                    (a, b) = (a.max(c.win.x0), b.min(c.win.x1));
+                    if a >= b {
+                        continue;
+                    }
+                    Some(&c.data[(y - c.win.y0) * c.win.width() + a - c.win.x0..][..b - a])
+                }
+                None => None,
+            };
+            let span = at + a..at + b;
+            match self.layers.last_mut() {
+                Some(l) => solid_span(&mut l.data[span.clone()], l.alpha.as_mut().map(|v| &mut v[span.clone()]), Some(&mut l.shape[span]), r.cover, clip, colour, opacity),
+                None if clip.is_none() => {
+                    let k = opacity * r.cover;
+                    self.solid_chunks(y - self.top, a, b, colour.map(|c| c * k));
+                    self.touch(y - self.top, a, b);
+                }
+                None => {
+                    self.unpack(y - self.top, a, b);
+                    solid_span(&mut self.base[span], None, None, r.cover, clip, colour, opacity);
+                    self.touch(y - self.top, a, b);
+                }
+            }
+        }
+    }
+
+    /// Puts the premultiplied colour `s` over columns `a .. b` of band row `row` of `base`
+    /// (`d = s + d * (1 - s[3])`, or `s` where it is opaque): chunks covered whole and of one
+    /// colour stay one colour, worked out once.
+    fn solid_chunks(&mut self, row: usize, a: usize, b: usize, s: [f32; 4]) {
+        let (w, per) = (self.width, self.width.div_ceil(CHUNK));
+        let opaque = s[3] == 1.0;
+        let keep = 1.0 - s[3];
+        let line = &mut self.base[row * w..(row + 1) * w];
+        let chunks = &mut self.chunks[row * per..(row + 1) * per];
+        let mut x = a;
+        while x < b {
+            let k = x / CHUNK;
+            let (c0, c1) = (k * CHUNK, ((k + 1) * CHUNK).min(w));
+            let mut end = c1.min(b);
+            if x == c0 && end == c1 {
+                // Opaque: what was there is gone (`b * 0` adds nothing to a finite colour).
+                if opaque {
+                    chunks[k] = Chunk::Solid(s);
+                    x = end;
+                    continue;
+                }
+                if let Chunk::Solid(c) = &mut chunks[k] {
+                    *c = [s[0] + c[0] * keep, s[1] + c[1] * keep, s[2] + c[2] * keep, s[3] + c[3] * keep];
+                    x = end;
+                    continue;
+                }
+            } else if let Chunk::Solid(c) = chunks[k] {
+                line[c0..c1].fill(c);
+                chunks[k] = Chunk::Pixels;
+            }
+            // Pixels: on through the chunks after that hold pixels too (an opaque colour makes
+            // those it covers whole one colour instead).
+            while end < b && chunks[end / CHUNK] == Chunk::Pixels && !(opaque && (end + CHUNK).min(w) <= b) {
+                end = (end + CHUNK).min(w).min(b);
+            }
+            if opaque {
+                line[x..end].fill(s);
+            } else {
+                crate::kernels::solid(&mut line[x..end], s);
+            }
+            x = end;
+        }
+    }
+
+    /// Composites `paint` onto the current group through a row's coverage `runs` and the clip.
+    fn paint_row(&mut self, y: usize, runs: &[Run], clip: Option<&Clip>, paint: &dyn Shader, style: &Style) {
+        let (Some(first), Some(last)) = (runs.first(), runs.last()) else { return };
+        let (x0, width, top) = (first.x0, self.width, self.top);
         let opacity = style.opacity.clamp(0.0, 1.0);
         let mask = style.soft_mask.as_ref().filter(|m| m.top == top && m.width == width && m.values.len() == width * self.rows);
         let mut shaded = std::mem::take(&mut self.shaded);
         let mut row_cover = std::mem::take(&mut self.row_cover);
         let mut alphas = std::mem::take(&mut self.alphas);
-        row_cover.resize(w, 0.0);
-        for y in win.y0..win.y1 {
-            let src = &cover[(y - win.y0) * w..][..w];
-            row_cover.copy_from_slice(src);
-            if let Some(c) = &clip {
-                for (i, v) in row_cover.iter_mut().enumerate() {
-                    *v *= clip_at(c, win.x0 + i, y);
+        row_cover.clear();
+        row_cover.resize(last.x1 - x0, 0.0);
+        for r in runs {
+            row_cover[r.x0 - x0..r.x1 - x0].fill(r.cover);
+        }
+        if let Some(c) = clip {
+            clip_row(c, y, x0, &mut row_cover);
+        }
+        // Only the run between the first and last covered pixels.
+        if let Some(a) = row_cover.iter().position(|&v| v > 0.0) {
+            let b = row_cover.iter().rposition(|&v| v > 0.0).expect("one is covered") + 1;
+            shaded.clear();
+            match paint.solid() {
+                Some(c) => shaded.resize(b - a, c),
+                None => {
+                    shaded.resize(b - a, [0.0; 4]);
+                    paint.shade(x0 + a, y, &mut shaded);
                 }
             }
-            // Only the run between the first and last covered pixels.
-            let Some(a) = row_cover.iter().position(|&v| v > 0.0) else { continue };
-            let b = row_cover.iter().rposition(|&v| v > 0.0).expect("one is covered") + 1;
-            let colours: &[[f32; 4]] = match solid {
-                Some(c) => {
-                    shaded.clear();
-                    shaded.resize(b - a, c);
-                    &shaded
-                }
-                None => {
-                    shaded.clear();
-                    shaded.resize(b - a, [0.0; 4]);
-                    paint.shade(win.x0 + a, y, &mut shaded);
-                    &shaded
-                }
-            };
-            let at = (y - top) * width + win.x0 + a;
+            let at = (y - top) * width + x0 + a;
             alphas.clear();
             alphas.extend((0..b - a).map(|i| opacity * mask.map_or(1.0, |m| m.at(at + i))));
-            self.composite_run(at, &row_cover[a..b], colours, &alphas, style.blend);
+            self.composite_run(at, &row_cover[a..b], &shaded, &alphas, style.blend);
         }
         self.shaded = shaded;
         self.row_cover = row_cover;
@@ -343,7 +515,16 @@ impl Canvas {
     /// current group from band pixel `at`.
     fn composite_run(&mut self, at: usize, shapes: &[f32], colours: &[[f32; 4]], alphas: &[f32], blend: Blend) {
         let Some(layer) = self.layers.last_mut() else {
-            put_run(&mut self.base[at..at + shapes.len()], None, shapes, colours, alphas, blend);
+            let w = self.width.max(1);
+            let (row, x) = (at / w, at % w);
+            let end = at + shapes.len();
+            for r in row..end.div_ceil(w) {
+                // A run within one row (paint) or whole rows (a group).
+                let (a, b) = (if r == row { x } else { 0 }, (end - r * w).min(w));
+                self.unpack(r, a, b);
+                self.touch(r, a, b);
+            }
+            put_run(&mut self.base[at..end], None, shapes, colours, alphas, blend);
             return;
         };
         let n = shapes.len();
@@ -382,6 +563,9 @@ impl Canvas {
 
     fn push_layer(&mut self, group: Group, set_aside: Option<Vec<Option<Arc<Clip>>>>) {
         let n = self.width * self.rows;
+        if self.layers.is_empty() && !group.isolated {
+            self.unpack_all();
+        }
         // The backdrop: the parent's own initial backdrop inside a knockout parent (its elements
         // all composite with that), else what the parent holds so far.
         let (data, backdrop, alpha) = if group.isolated {
@@ -474,15 +658,91 @@ impl Canvas {
     }
 }
 
-/// A clip's coverage at device pixel `(x, y)`.
-#[inline(always)]
-fn clip_at(c: &Clip, x: usize, y: usize) -> f32 {
-    if x < c.win.x0 || x >= c.win.x1 || y < c.win.y0 || y >= c.win.y1 { 0.0 } else { c.data[(y - c.win.y0) * c.win.width() + x - c.win.x0] }
+/// Draws a page `width × height` into `out` as 8-bit premultiplied RGBA (`width × height × 4`
+/// bytes; as many rows as it holds): a band of `rows` rows at a time, `draw` replaying the
+/// page's drawing onto each band, the bands spread over up to `threads` threads. A band holds
+/// exactly what the whole page holds there, so the page is the same whatever the bands and
+/// threads.
+pub fn render_rgba8(width: usize, height: usize, rows: usize, threads: usize, draw: impl Fn(&mut Canvas) + Sync, out: &mut [u8]) {
+    if width == 0 || height == 0 {
+        return;
+    }
+    let rows = rows.clamp(1, height);
+    let n = (width * height * 4).min(out.len());
+    let bands: Vec<Mutex<&mut [u8]>> = out[..n].chunks_mut(width * rows * 4).map(Mutex::new).collect();
+    // A canvas a thread, its buffers kept from band to band.
+    let canvases: Vec<Mutex<Option<Canvas>>> = (0..threads.clamp(1, bands.len())).map(|_| Mutex::new(None)).collect();
+    dovo_base::threads::pipeline(bands.len(), canvases.len(), |band, thread| {
+        let (top, mut c) = (band * rows, canvases[thread].lock().unwrap_or_else(PoisonError::into_inner));
+        let c = c.get_or_insert_with(|| Canvas::new(width, top, 0));
+        c.reset(top, rows.min(height - top));
+        draw(c);
+        c.to_rgba8(&mut bands[band].lock().unwrap_or_else(PoisonError::into_inner));
+    });
+}
+
+/// Values for row `y` from column `x0` on, times the clip's coverage there (0 outside it).
+fn clip_row(c: &Clip, y: usize, x0: usize, row: &mut [f32]) {
+    let (a, b) = (x0.max(c.win.x0), (x0 + row.len()).min(c.win.x1));
+    if y < c.win.y0 || y >= c.win.y1 || a >= b {
+        row.fill(0.0);
+        return;
+    }
+    row[..a - x0].fill(0.0);
+    row[b - x0..].fill(0.0);
+    let cover = &c.data[(y - c.win.y0) * c.win.width() + a - c.win.x0..][..b - a];
+    for (v, &k) in row[a - x0..b - x0].iter_mut().zip(cover) {
+        *v *= k;
+    }
 }
 
 #[inline(always)]
 fn lerp4(a: [f32; 4], b: [f32; 4], t: f32) -> [f32; 4] {
     [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t]
+}
+
+/// Composites a solid premultiplied `colour` normally onto `data`: covered `cover` times `clip`
+/// (when there is one), its alpha times `opacity`. `alpha` is a group's own alpha to keep up,
+/// `shape` its shape. The same arithmetic as [`put_run`] with the colour, alpha and coverage
+/// spread out.
+#[inline]
+fn solid_span(data: &mut [[f32; 4]], alpha: Option<&mut [f32]>, shape: Option<&mut [f32]>, cover: f32, clip: Option<&[f32]>, colour: [f32; 4], opacity: f32) {
+    let put = |d: &mut [f32; 4], m: f32| {
+        let k = opacity * m;
+        let s = colour.map(|c| c * k);
+        let keep = 1.0 - s[3];
+        *d = [s[0] + d[0] * keep, s[1] + d[1] * keep, s[2] + d[2] * keep, s[3] + d[3] * keep];
+        s[3]
+    };
+    match (clip, alpha, shape) {
+        (None, None, None) => {
+            let k = opacity * cover;
+            let s = colour.map(|c| c * k);
+            if s[3] == 1.0 {
+                // Opaque: what was there is gone (`b * 0` adds nothing to a finite colour).
+                data.fill(s);
+            } else {
+                crate::kernels::solid(data, s);
+            }
+        }
+        (Some(clip), None, None) => crate::kernels::solid_masked(data, clip, cover, opacity, colour),
+        (clip, mut alpha, mut shape) => {
+            for i in 0..data.len() {
+                let m = clip.map_or(cover, |c| cover * c[i]);
+                // Nothing where it isn't covered (NaN included).
+                if m.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
+                    continue;
+                }
+                let sa = put(&mut data[i], m);
+                if let Some(a) = alpha.as_deref_mut() {
+                    a[i] += sa * (1.0 - a[i]);
+                }
+                if let Some(f) = shape.as_deref_mut() {
+                    f[i] += (1.0 - f[i]) * m;
+                }
+            }
+        }
+    }
 }
 
 /// Composites `colours` (scaled by `alphas`) onto `data` with `shapes`; `alpha` is a group's own

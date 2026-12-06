@@ -14,9 +14,14 @@ and a busy page's time.
         CoreGraphics is from exact; the notes say why it differs. Writes a failing scene's
         renderings to --out and exits non-zero when any scene fails.
 
+    oracle.py time --tool <drawtool> --cg <cg_oracle>
+        Times every scene with both (drawn onto a cleared page and made 8-bit RGBA, best of 5
+        rounds of 2 000) and how many times as long ours takes.
+
     oracle.py bench --tool <drawtool> --cg <cg_oracle>
-        Times the same busy page (4 000 fills, 3 000 strokes, 200 clips on an A4 page at 150 dpi)
-        with both, and ours in bands.
+        Times the same busy page (4 000 fills, 3 000 strokes, 200 clips on an A4 page at 150 dpi,
+        made 8-bit) with both: ours whole, in bands, and in bands on every core (each must give
+        the whole page's bytes).
 
 `drawtool` is core/draw/examples/drawtool.rs (cargo build --release -p dovo_draw --example
 drawtool); `cg_oracle` is cg_oracle.swift here (swiftc -O cg_oracle.swift -o <out>). Needs numpy.
@@ -166,20 +171,39 @@ def compare(args):
     return 1 if failed else 0
 
 
+def timing(args):
+    slower = 0
+    with tempfile.TemporaryDirectory() as tmp:
+        print(f"{'scene':24} {'ours µs':>9} {'CG µs':>9} {'ours/CG':>8}")
+        total = [0.0, 0.0]
+        for name, body, *_ in SCENES:
+            scene = os.path.join(tmp, name + ".txt")
+            open(scene, "w").write(body)
+            ours, cg = (float(subprocess.run([tool, "time", scene], check=True, capture_output=True, text=True).stdout) for tool in (args.tool, args.cg))
+            total[0] += ours
+            total[1] += cg
+            slower += ours > cg
+            print(f"{name:24} {ours:9.2f} {cg:9.2f} {ours / cg:8.2f}{'  slower' if ours > cg else ''}")
+        print(f"{'all':24} {total[0]:9.2f} {total[1]:9.2f} {total[0] / total[1]:8.2f}")
+    print(f"{slower} scene(s) slower than CoreGraphics")
+    return 0
+
+
 def bench(args):
-    for cmd in ([args.tool, "bench"], [args.tool, "bench", "64"], [args.tool, "bench", "256"], [args.cg, "bench"]):
+    cores = str(os.cpu_count() or 1)
+    for cmd in ([args.tool, "bench"], [args.tool, "bench", "64"], [args.tool, "bench", "64", "5", cores], [args.cg, "bench"]):
         print(subprocess.run(cmd, check=True, capture_output=True, text=True).stdout.strip())
     return 0
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("mode", choices=["compare", "bench"])
+    p.add_argument("mode", choices=["compare", "time", "bench"])
     p.add_argument("--tool", required=True)
     p.add_argument("--cg", required=True)
     p.add_argument("--out")
     args = p.parse_args()
-    sys.exit(compare(args) if args.mode == "compare" else bench(args))
+    sys.exit({"compare": compare, "time": timing, "bench": bench}[args.mode](args))
 
 
 if __name__ == "__main__":

@@ -134,6 +134,7 @@ pub struct Rasterizer {
     pieces: Vec<Piece>,
     cuts: Vec<f64>,
     order: Vec<(f64, usize)>,
+    starts: Vec<usize>,
     found: Vec<(usize, f64, f64, f64)>,
 }
 
@@ -171,16 +172,22 @@ impl Edge {
     }
 }
 
-/// The part of an edge within one row: from `ya` down to `yb`, its x extent; then, from the
-/// strips it crosses, how many and in how many it bounds the inside with `sign` (+1 inside to
-/// its right, -1 to its left; NaN when that changes).
+/// The part of an edge within one row: from `ya` down to `yb`, x there (`xa`, `xb`) and its x
+/// extent; then, from the strips it crosses, how many and in how many it bounds the inside with
+/// `sign` (+1 inside to its right, -1 to its left; NaN when that changes).
 #[derive(Clone, Copy, Debug)]
 struct Piece {
     edge: usize,
     ya: f64,
     yb: f64,
+    xa: f64,
+    xb: f64,
     lo: f64,
     hi: f64,
+    /// x at the top and bottom of the last strip it was in, which ended at `cut` (the next
+    /// strip starts there).
+    cut: f64,
+    strip_x: (f64, f64),
     strips: u32,
     bounds: u32,
     sign: f64,
@@ -196,9 +203,7 @@ impl Piece {
 /// in `touched` (sorted) hold anything, so the running sum is level between them.
 #[inline(always)]
 fn coverage<T: Copy>(cells: &[f64], touched: &[usize], out: &mut [T], value: impl Fn(f32) -> T) {
-    // What rounding leaves past a shape's end is no coverage: a band whose window ends sooner
-    // gives those pixels none at all.
-    let level = |sum: f64| value(if sum.abs() < RESIDUE { 0.0 } else { sum.clamp(0.0, 1.0) as f32 });
+    let level = |sum: f64| value(level(sum));
     let (mut sum, mut at) = (0f64, 0);
     for &i in touched {
         if i >= out.len() {
@@ -210,6 +215,21 @@ fn coverage<T: Copy>(cells: &[f64], touched: &[usize], out: &mut [T], value: imp
         at = i + 1;
     }
     out[at..].fill(level(sum));
+}
+
+/// A pixel's coverage, 0 to 1, from its row's running sum. What rounding leaves past a shape's
+/// end is no coverage: a band whose window ends sooner gives those pixels none at all.
+#[inline(always)]
+fn level(sum: f64) -> f32 {
+    if sum.abs() < RESIDUE { 0.0 } else { sum.clamp(0.0, 1.0) as f32 }
+}
+
+/// Pixels `x0 .. x1` of a row (page columns), each covered `cover` (0 to 1).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Run {
+    pub x0: usize,
+    pub x1: usize,
+    pub cover: f32,
 }
 
 /// Coverage below this is rounding left over in a row's running sum (far below what 16 bits
@@ -227,6 +247,40 @@ impl Rasterizer {
             cover.resize(w * win.height(), 0.0);
             coverage(cells, touched, &mut cover[(row - win.y0) * w..][..w], |v| v);
         })
+    }
+
+    /// Fills like [`Rasterizer::fill`], handing over each row's coverage (top down) as runs of
+    /// pixels covered alike, left to right, without the uncovered ones: `row(y, runs)`. The
+    /// runs are the values [`Rasterizer::fill`] gives, pixel for pixel.
+    pub(crate) fn runs(&mut self, flat: &Flat, rule: FillRule, window: Window, runs: &mut Vec<Run>, mut row: impl FnMut(usize, &[Run])) -> Option<Window> {
+        self.rows(flat, rule, window, None, |win, y, cells, touched| {
+            runs.clear();
+            let (w, x0) = (win.width(), win.x0);
+            let mut push = |a: usize, b: usize, sum: f64| {
+                let cover = level(sum);
+                if a >= b || cover <= 0.0 || cover.is_nan() {
+                    return;
+                }
+                match runs.last_mut() {
+                    Some(r) if r.x1 == x0 + a && r.cover == cover => r.x1 = x0 + b,
+                    _ => runs.push(Run { x0: x0 + a, x1: x0 + b, cover }),
+                }
+            };
+            let (mut sum, mut at) = (0f64, 0);
+            for &i in touched {
+                if i >= w {
+                    break;
+                }
+                push(at, i, sum);
+                sum += cells[i];
+                push(i, i + 1, sum);
+                at = i + 1;
+            }
+            push(at, w, sum);
+            row(y, runs);
+        })
+        .ok()
+        .flatten()
     }
 
     /// Fills like [`Rasterizer::fill`], handing over each row of the window in turn (top
@@ -268,7 +322,7 @@ impl Rasterizer {
             FillRule::NonZero => winding != 0.0,
             FillRule::EvenOdd => winding.rem_euclid(2.0) == 1.0,
         };
-        let Rasterizer { cells, touched, edges, active, pieces, cuts, order, found } = self;
+        let Rasterizer { cells, touched, edges, active, pieces, cuts, order, starts, found } = self;
         let x0 = win.x0 as f64;
         let mut next = 0;
         active.clear();
@@ -291,7 +345,7 @@ impl Rasterizer {
                     continue;
                 }
                 let (xa, xb) = (e.x_at(ya), e.x_at(yb));
-                pieces.push(Piece { edge: i, ya, yb, lo: xa.min(xb), hi: xa.max(xb), strips: 0, bounds: 0, sign: 0.0 });
+                pieces.push(Piece { edge: i, ya, yb, xa, xb, lo: xa.min(xb), hi: xa.max(xb), cut: f64::NAN, strip_x: (0.0, 0.0), strips: 0, bounds: 0, sign: 0.0 });
                 if ya > y0 {
                     cuts.push(ya);
                 }
@@ -299,11 +353,11 @@ impl Rasterizer {
                     cuts.push(yb);
                 }
             }
-            let mut acc = Accumulator { stride, width: w as f64, cells: &mut cells[..], touched: &mut *touched };
+            let mut acc = Accumulator { stride, origin: x0, end: x0 + w as f64, cells: &mut cells[..], touched: &mut *touched };
             if !pieces.is_empty() {
                 pieces.sort_unstable_by(|a, b| a.lo.total_cmp(&b.lo).then(a.edge.cmp(&b.edge)));
-                if !simple(&mut acc, edges, pieces, x0) {
-                    strips(&mut acc, edges, pieces, cuts, order, found, &inside, x0);
+                if !simple(&mut acc, edges, pieces) {
+                    strips(&mut acc, edges, pieces, cuts, order, starts, found, &inside);
                 }
             }
             touched.sort_unstable();
@@ -323,12 +377,11 @@ impl Rasterizer {
 /// make boundaries that don't meet left to right, all the same height, each going the other way
 /// from the one before. Then at every height inside and outside alternate across them whatever
 /// the rule, and each piece is a boundary all along. False, drawing nothing, otherwise.
-fn simple(acc: &mut Accumulator, edges: &[Edge], pieces: &[Piece], x0: f64) -> bool {
-    let end = |p: &Piece, y: f64| (edges[p.edge].x_at(y), y);
+fn simple(acc: &mut Accumulator, edges: &[Edge], pieces: &[Piece]) -> bool {
     // Whether piece `n` continues the one before it: the same way, from or to its end.
     let continues = |n: usize| {
         let (p, q) = (&pieces[n], &pieces[n - 1]);
-        edges[p.edge].dir == edges[q.edge].dir && (end(q, q.yb) == end(p, p.ya) || end(p, p.yb) == end(q, q.ya))
+        edges[p.edge].dir == edges[q.edge].dir && (((q.xb, q.yb) == (p.xa, p.ya)) || ((p.xb, p.yb) == (q.xa, q.ya)))
     };
     let mut height: Option<(f64, f64)> = None;
     let (mut hi, mut ya, mut yb) = (f64::NEG_INFINITY, 0.0f64, 0.0f64);
@@ -353,8 +406,7 @@ fn simple(acc: &mut Accumulator, edges: &[Edge], pieces: &[Piece], x0: f64) -> b
             group += 1;
         }
         let sign = if group % 2 == 0 { 1.0 } else { -1.0 };
-        let e = &edges[p.edge];
-        acc.span(0, e.x_at(p.ya) - x0, e.x_at(p.yb) - x0, (p.yb - p.ya) * sign);
+        acc.span(0, p.xa, p.xb, (p.yb - p.ya) * sign);
     }
     true
 }
@@ -362,7 +414,17 @@ fn simple(acc: &mut Accumulator, edges: &[Edge], pieces: &[Piece], x0: f64) -> b
 /// One row's edge pieces into cells: the row cut where edges end or cross, each strip's edges
 /// in order, and the boundaries between inside and outside the rule finds among them.
 #[allow(clippy::too_many_arguments)]
-fn strips(acc: &mut Accumulator, edges: &[Edge], pieces: &mut [Piece], cuts: &mut Vec<f64>, order: &mut Vec<(f64, usize)>, found: &mut Vec<(usize, f64, f64, f64)>, inside: &dyn Fn(f64) -> bool, x0: f64) {
+fn strips(acc: &mut Accumulator, edges: &[Edge], pieces: &mut [Piece], cuts: &mut Vec<f64>, order: &mut Vec<(f64, usize)>, starts: &mut Vec<usize>, found: &mut Vec<(usize, f64, f64, f64)>, inside: &dyn Fn(f64) -> bool) {
+    // x along a piece's edge, its ends as `rows` found them.
+    let x_at = |p: &Piece, y: f64| {
+        if y == p.ya {
+            p.xa
+        } else if y == p.yb {
+            p.xb
+        } else {
+            edges[p.edge].x_at(y)
+        }
+    };
     // The row's top: the first cut, as `rows` puts it.
     let top = cuts[0];
     // Strips cost a sweep of the row's pieces each; past the budget the row is sampled.
@@ -377,14 +439,13 @@ fn strips(acc: &mut Accumulator, edges: &[Edge], pieces: &mut [Piece], cuts: &mu
             }
             tried += 1;
             if tried > 4 * STRIP_BUDGET || cuts.len() > most {
-                return sampled(acc, edges, pieces, order, inside, x0, top);
+                return sampled(acc, edges, pieces, order, inside, top);
             }
             let (lo, hi) = (p.ya.max(q.ya), p.yb.min(q.yb));
             if lo >= hi {
                 continue;
             }
-            let (ep, eq) = (&edges[p.edge], &edges[q.edge]);
-            let (f0, f1) = (ep.x_at(lo) - eq.x_at(lo), ep.x_at(hi) - eq.x_at(hi));
+            let (f0, f1) = (x_at(p, lo) - x_at(q, lo), x_at(p, hi) - x_at(q, hi));
             if (f0 < 0.0 && f1 > 0.0) || (f0 > 0.0 && f1 < 0.0) {
                 let y = lo + f0 / (f0 - f1) * (hi - lo);
                 if y > lo && y < hi {
@@ -394,24 +455,40 @@ fn strips(acc: &mut Accumulator, edges: &[Edge], pieces: &mut [Piece], cuts: &mu
         }
     }
     if cuts.len() > most {
-        return sampled(acc, edges, pieces, order, inside, x0, top);
+        return sampled(acc, edges, pieces, order, inside, top);
     }
     cuts.sort_unstable_by(f64::total_cmp);
     cuts.dedup();
     found.clear();
+    // The pieces by where they start; a strip's pieces are those started and not ended (every
+    // end is a cut), kept in their left-to-right order from strip to strip.
+    starts.clear();
+    starts.extend(0..pieces.len());
+    starts.sort_unstable_by(|&a, &b| pieces[a].ya.total_cmp(&pieces[b].ya).then(a.cmp(&b)));
+    let mut next = 0;
+    order.clear();
     for k in 1..cuts.len() {
         let (ya, yb) = (cuts[k - 1], cuts[k]);
-        order.clear();
-        for (n, p) in pieces.iter_mut().enumerate().filter(|(_, p)| p.ya <= ya && p.yb >= yb) {
-            let e = &edges[p.edge];
-            order.push((e.x_at(ya) + e.x_at(yb), n));
+        order.retain(|&(_, n)| pieces[n].yb >= yb);
+        while next < starts.len() && pieces[starts[next]].ya <= ya {
+            let n = starts[next];
+            if pieces[n].yb >= yb {
+                order.push((0.0, n));
+            }
+            next += 1;
+        }
+        for (key, n) in order.iter_mut() {
+            let p = &mut pieces[*n];
+            // Where the strip before ended, this one starts.
+            let xa = if p.cut == ya { p.strip_x.1 } else { x_at(p, ya) };
+            let xb = x_at(p, yb);
+            (p.cut, p.strip_x) = (yb, (xa, xb));
+            *key = xa + xb;
             p.strips += 1;
         }
-        // Neighbouring strips mostly keep the order: check before sorting.
-        let by = |a: &(f64, usize), b: &(f64, usize)| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1));
-        if !order.is_sorted_by(|a, b| by(a, b).is_le()) {
-            order.sort_unstable_by(by);
-        }
+        // Neighbouring strips mostly keep the order: an insertion sort moves the few that
+        // crossed (a total order, so the same order whatever the sort).
+        insertion_sort(order);
         let mut winding = 0.0;
         for &(_, n) in order.iter() {
             let p = &mut pieces[n];
@@ -422,21 +499,39 @@ fn strips(acc: &mut Accumulator, edges: &[Edge], pieces: &mut [Piece], cuts: &mu
                 let sign = if is { 1.0 } else { -1.0 };
                 p.sign = if p.bounds == 0 || p.sign == sign { sign } else { f64::NAN };
                 p.bounds += 1;
-                found.push((n, ya, yb, sign));
+                found.push((n, p.strip_x.0, p.strip_x.1, (yb - ya) * sign));
             }
         }
     }
     // A piece bounding the inside the same way all along is one span; the others, a span a
     // strip where they bound it.
     for p in pieces.iter().filter(|p| p.uniform()) {
-        let e = &edges[p.edge];
-        acc.span(0, e.x_at(p.ya) - x0, e.x_at(p.yb) - x0, (p.yb - p.ya) * p.sign);
+        acc.span(0, p.xa, p.xb, (p.yb - p.ya) * p.sign);
     }
-    for &(n, ya, yb, sign) in found.iter() {
-        let p = &pieces[n];
-        if !p.uniform() {
-            let e = &edges[p.edge];
-            acc.span(0, e.x_at(ya) - x0, e.x_at(yb) - x0, (yb - ya) * sign);
+    for &(n, xa, xb, d) in found.iter() {
+        if !pieces[n].uniform() {
+            acc.span(0, xa, xb, d);
+        }
+    }
+}
+
+/// Sorts by key, then index: by insertion while few move (neighbouring strips mostly keep their
+/// order), else in full.
+fn insertion_sort(v: &mut [(f64, usize)]) {
+    let by = |a: &(f64, usize), b: &(f64, usize)| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1));
+    let mut moves = 0;
+    for i in 1..v.len() {
+        let x = v[i];
+        let mut j = i;
+        while j > 0 && by(&x, &v[j - 1]).is_lt() {
+            v[j] = v[j - 1];
+            j -= 1;
+        }
+        v[j] = x;
+        moves += i - j;
+        if moves > 8 * v.len() + 64 {
+            v.sort_unstable_by(by);
+            return;
         }
     }
 }
@@ -451,7 +546,7 @@ const SAMPLES: usize = 32;
 /// A row whose edges cross too often for strips, from the row's top `y0`: inside spans found
 /// exactly along `SAMPLES` lines across it, each covering its share of the row (bounded work,
 /// within 1/32 of a pixel's area at each edge).
-fn sampled(acc: &mut Accumulator, edges: &[Edge], pieces: &[Piece], order: &mut Vec<(f64, usize)>, inside: &dyn Fn(f64) -> bool, x0: f64, y0: f64) {
+fn sampled(acc: &mut Accumulator, edges: &[Edge], pieces: &[Piece], order: &mut Vec<(f64, usize)>, inside: &dyn Fn(f64) -> bool, y0: f64) {
     let d = 1.0 / SAMPLES as f64;
     for k in 0..SAMPLES {
         let y = y0 + (k as f64 + 0.5) * d;
@@ -463,35 +558,41 @@ fn sampled(acc: &mut Accumulator, edges: &[Edge], pieces: &[Piece], order: &mut 
             let was = inside(winding);
             winding += edges[pieces[n].edge].dir;
             if inside(winding) != was {
-                acc.span(0, x - x0, x - x0, if was { -d } else { d });
+                acc.span(0, x, x, if was { -d } else { d });
             }
         }
     }
 }
 
-/// Signed area cells: a pixel's coverage is the sum of its row's cells up to it.
+/// Signed area cells: a pixel's coverage is the sum of its row's cells up to it. Spans arrive
+/// in page columns and are worked out there, the window only saying which cell is which: a
+/// pixel's coverage is the same whatever window its fill has (a band's fill of a stroke leaves
+/// out the dashes far from it, and so starts at another column).
 struct Accumulator<'a> {
     stride: usize,
-    width: f64,
+    /// The window's first and end columns.
+    origin: f64,
+    end: f64,
     cells: &'a mut [f64],
     /// The cells written since the last were cleared (in any order, some twice).
     touched: &'a mut Vec<usize>,
 }
 
 impl Accumulator<'_> {
-    /// Adds a piece of edge within one row, from `xa` to `xb` covering `d` of the row's height
-    /// (signed by direction).
+    /// Adds a piece of edge within one row, from column `xa` to `xb` (page columns) covering
+    /// `d` of the row's height (signed by direction).
     fn span(&mut self, row: usize, xa: f64, xb: f64, d: f64) {
         let base = row * self.stride;
         let (x0, x1) = if xa < xb { (xa, xb) } else { (xb, xa) };
         let total = x1 - x0;
-        let w = self.width;
+        let (o, w) = (self.origin, self.end);
         let cells = &mut self.cells[base..base + self.stride];
         let touched = &mut *self.touched;
-        let mut add = |cell: usize, d: f64, mid: f64| {
-            // `d` of height whose edge crosses `cell` at mean `mid`: the cell keeps the part to
-            // the edge's right, every cell after it all of it.
-            let f = (cell as f64 + 1.0 - mid).clamp(0.0, 1.0);
+        let mut add = |column: f64, d: f64, mid: f64| {
+            // `d` of height whose edge crosses `column` at mean `mid`: its cell keeps the part
+            // to the edge's right, every cell after it all of it.
+            let f = (column + 1.0 - mid).clamp(0.0, 1.0);
+            let cell = (column - o) as usize;
             for (c, v) in [(cell, d * f), (cell + 1, d * (1.0 - f))] {
                 if cells[c] == 0.0 {
                     touched.push(base + c);
@@ -499,24 +600,23 @@ impl Accumulator<'_> {
                 cells[c] += v;
             }
         };
-        let last = self.stride - 2;
         if total < 1e-9 {
-            let x = x0.clamp(0.0, w);
-            add((x.floor() as usize).min(last), d, x);
+            let x = x0.clamp(o, w);
+            add(x.floor().min(w), d, x);
             return;
         }
         // Left of the window: all of it counts for every pixel.
-        let left = (x1.min(0.0) - x0).max(0.0);
+        let left = (x1.min(o) - x0).max(0.0);
         if left > 0.0 {
-            add(0, d * left / total, 0.0);
+            add(o, d * left / total, o);
         }
         // Within: one piece a column.
-        let (s, e) = (x0.max(0.0), x1.min(w));
+        let (s, e) = (x0.max(o), x1.min(w));
         let mut c = s;
         while c < e {
-            let cell = (c.floor() as usize).min(last);
-            let next = ((cell + 1) as f64).min(e);
-            add(cell, d * (next - c) / total, (c + next) / 2.0);
+            let column = c.floor().min(w);
+            let next = (column + 1.0).min(e);
+            add(column, d * (next - c) / total, (c + next) / 2.0);
             c = next;
         }
         // Right of the window: nothing visible.
@@ -531,7 +631,7 @@ pub(crate) fn accumulated(flat: &Flat, width: usize, height: usize) -> Vec<f32> 
     let stride = width + 2;
     let mut cells = vec![0f64; stride * height];
     let mut touched = Vec::new();
-    let mut acc = Accumulator { stride, width: width as f64, cells: &mut cells, touched: &mut touched };
+    let mut acc = Accumulator { stride, origin: 0.0, end: width as f64, cells: &mut cells, touched: &mut touched };
     for (c, _) in flat.polylines().filter(|(c, _)| c.len() > 1) {
         for (i, &p) in c.iter().enumerate() {
             let q = c[(i + 1) % c.len()];
