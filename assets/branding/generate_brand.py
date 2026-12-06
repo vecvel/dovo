@@ -4,7 +4,7 @@
 Everything is hand-written geometry on a 1024 grid; no fonts or downloads.
 Run from anywhere:  python3 assets/branding/generate_brand.py [part ...]
 Parts: icons (masters, products, platform icons, preview sheet), wordmark, sheet
-(brand_sheet.png), store (Play feature graphic). No part means all of them.
+(brand_sheet.png). No part means all of them.
 Needs /opt/homebrew/bin/rsvg-convert and magick. Text is outlined from the bundled
 Figtree TTFs (packages/dovo_ui_kit/fonts) by ttf_outline.py, so no SVG here
 depends on an installed font.
@@ -296,8 +296,6 @@ def main(parts):
         build_wordmarks(br)
     if "sheet" in parts:
         build_brand_sheet(tmp)
-    if "store" in parts:
-        build_feature_graphic(tmp)
     shutil.rmtree(tmp)
 
 
@@ -533,67 +531,7 @@ def build_brand_sheet(tmp):
     subprocess.run([RSVG, "-o", os.path.join(ROOT, "assets/branding/brand_sheet.png"), p], check=True)
 
 
-# ---------------------------------------------------------------- store
-FEATURE_COPY = {
-    "eyebrow": "VECVEL PRESENTS",
-    "tagline": ("One place for media &amp; docs.", "Play, edit and organise, all on your device."),
-    "pills": ("VIEW &amp; PLAY", "EDIT &amp; CREATE", "PRIVATE BY DEFAULT"),
-}
-
-
-def feature_graphic_svg():
-    """Google Play feature graphic, 1024 x 500. Everything important stays at least 64 px from
-    the edges and out of the centre-bottom (x 352 to 672, y 380 and below)."""
-    W, H = 1024, 500
-    X = 80                                   # left text column
-    P = ['<defs>'
-         '<radialGradient id="fgGlow" gradientUnits="userSpaceOnUse" cx="800" cy="250" r="420">'
-         '<stop offset="0" stop-color="#B20710" stop-opacity="0.30"/><stop offset="0.45" stop-color="#B20710" stop-opacity="0.10"/>'
-         '<stop offset="1" stop-color="#B20710" stop-opacity="0"/></radialGradient>'
-         '<radialGradient id="fgGlow2" gradientUnits="userSpaceOnUse" cx="120" cy="40" r="520">'
-         '<stop offset="0" stop-color="#FFFFFF" stop-opacity="0.04"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient>'
-         '<filter id="fgShadow" x="-30%" y="-30%" width="160%" height="160%" color-interpolation-filters="sRGB">'
-         '<feGaussianBlur in="SourceAlpha" stdDeviation="18"/><feOffset dy="14" result="b"/>'
-         '<feFlood flood-color="#000" flood-opacity="0.45"/><feComposite in2="b" operator="in"/></filter>'
-         '<clipPath id="fgTile"><rect width="1024" height="1024" rx="229"/></clipPath>'
-         '</defs>',
-         f'<rect width="{W}" height="{H}" fill="#000000"/>',
-         f'<rect width="{W}" height="{H}" fill="url(#fgGlow)"/><rect width="{W}" height="{H}" fill="url(#fgGlow2)"/>']
-    # icon on the right: 232 tile centred on (800, 250)
-    side = 232
-    k = side / 1024
-    ix, iy = 800 - side / 2, 250 - side / 2
-    P.append(f'<rect x="{f(ix)}" y="{f(iy)}" width="{side}" height="{side}" rx="{f(229 * k)}" fill="#000" filter="url(#fgShadow)"/>')
-    P.append(f'<g transform="translate({f(ix)} {f(iy)}) scale({f(k)})"><g clip-path="url(#fgTile)">{icon_body("fg", edge_kind="rrect")}</g></g>')
-    # left column
-    P.append(text_path(FEATURE_COPY["eyebrow"], X, 132, 15, "#F2444D", 600, tracking=0.2))
-    run = figtree(700).layout("Dovo", 92, WM_TRACK)
-    P.append(f'<path d="{run.path(X, 222, ink_left=True)}" fill="#FFFFFF"/>')
-    l1, l2 = FEATURE_COPY["tagline"]
-    P.append(text_path(l1, X, 274, 24, "#C3C6D6", 500))
-    P.append(text_path(l2, X, 306, 24, "#C3C6D6", 500))
-    # pills
-    px, top, ph, pad, gap, size = X, 336, 34, 16, 10, 12.5
-    for label in FEATURE_COPY["pills"]:
-        r = figtree(600).layout(label.replace("&amp;", "&"), size, 0.1)
-        w = r.ink_width + 2 * pad
-        P.append(f'<rect x="{f(px)}" y="{top}" width="{f(w)}" height="{ph}" rx="{ph / 2}" fill="#FFFFFF" fill-opacity="0.08"/>')
-        cap = 0.7 * size
-        P.append(f'<path d="{r.path(px + pad, top + ph / 2 + cap / 2, ink_left=True)}" fill="#E6E6E6"/>')
-        px += w + gap
-    return svg("".join(P), W, H)
-
-
-def build_feature_graphic(tmp):
-    src = write("assets/branding/store/feature_graphic.svg", feature_graphic_svg())
-    out = os.path.join(ROOT, "android/fastlane/metadata/android/en-US/images/featureGraphic.png")
-    raw = os.path.join(tmp, "fg.png")
-    subprocess.run([RSVG, "-w", "1024", "-h", "500", "-o", raw, src], check=True)
-    subprocess.run([MAGICK, raw, "-background", "#000000", "-alpha", "remove", "-alpha", "off",
-                    "-strip", "-define", "png:color-type=2", f"PNG24:{out}"], check=True)
-
-
-PARTS = ("icons", "wordmark", "sheet", "store")
+PARTS = ("icons", "wordmark", "sheet")
 
 if __name__ == "__main__":
     asked = sys.argv[1:] or list(PARTS)
