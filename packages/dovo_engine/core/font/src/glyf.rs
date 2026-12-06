@@ -230,13 +230,14 @@ impl<'a> Glyf<'a> {
             let transformed = c.flags & (HAVE_SCALE | HAVE_XY_SCALE | HAVE_2X2) != 0;
             if transformed {
                 // A variable font's composites are assembled in whole font units (see
-                // `whole_units`).
+                // `whole_units`), each product of the transform rounded on its own.
                 let integral = gvar.is_some();
                 for p in &mut out.points[start..] {
-                    *p = (xx * p.0 + yx * p.1, xy * p.0 + yy * p.1);
-                    if integral {
-                        *p = (whole(p.0), whole(p.1));
-                    }
+                    *p = if integral {
+                        (whole_product(xx, p.0) + whole_product(yx, p.1), whole_product(xy, p.0) + whole_product(yy, p.1))
+                    } else {
+                        (xx * p.0 + yx * p.1, xy * p.0 + yy * p.1)
+                    };
                 }
             }
             let (mut dx, mut dy);
@@ -244,7 +245,7 @@ impl<'a> Glyf<'a> {
                 dx = c.arg1 as f32;
                 dy = c.arg2 as f32;
                 if transformed && c.flags & SCALED_OFFSET != 0 && c.flags & UNSCALED_OFFSET == 0 {
-                    (dx, dy) = (whole(xx * dx + yx * dy), whole(xy * dx + yy * dy));
+                    (dx, dy) = (whole_product(xx, dx) + whole_product(yx, dy), whole_product(xy, dx) + whole_product(yy, dy));
                 }
             } else {
                 // Point matching: the component's point arg2 lands on the parent's point arg1.
@@ -298,9 +299,16 @@ fn whole_units(points: &mut [(f32, f32)], depth: usize, variable: bool) {
     }
 }
 
-/// Rounds to a whole font unit, halves up, as fixed-point rasterizers do.
+/// Rounds to a whole font unit, halves away from zero, as fixed-point rasterizers do.
 fn whole(v: f32) -> f32 {
     v.round()
+}
+
+/// A transform coefficient times a coordinate, rounded to a whole unit, halves up, as the
+/// platform's fixed-point multiply does (in f64: an F2Dot14 times a 16-bit coordinate needs more
+/// than f32's 24 bits).
+fn whole_product(k: f32, v: f32) -> f32 {
+    (k as f64 * v as f64 + 0.5).floor() as f32
 }
 
 fn read_simple(d: &[u8], contours: usize, out: &mut Points) -> Result<()> {
@@ -458,4 +466,20 @@ fn emit_contour(pts: &[(f32, f32)], on: &[bool], sink: &mut dyn OutlineSink) {
         None => sink.line_to(first.0, first.1),
     }
     sink.close();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn transform_products_round_on_their_own_halves_up() {
+        // A sheared component point (-8, 1024) with xx = 15237/16384, yx = -104/16384: the
+        // products are -7.44 and exactly -6.5, which round to -7 and -6 (the sum, -13.94, would
+        // round to -14).
+        let (xx, yx) = (15237.0 / 16384.0, -104.0 / 16384.0);
+        assert_eq!(whole_product(xx, -8.0) + whole_product(yx, 1024.0), -13.0);
+        assert_eq!(whole_product(0.5, -3.0), -1.0);
+        assert_eq!(whole_product(0.5, 3.0), 2.0);
+    }
 }
