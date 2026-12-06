@@ -396,7 +396,7 @@ mod tests {
     #[test]
     fn modifier_marks_move_first() {
         let run = |cs: &[u32]| {
-            let mut v: Vec<Char> = cs.iter().map(|&c| Char::new(c)).collect();
+            let mut v: Vec<Char> = cs.iter().map(|&c| Char::at(c, 0, 0)).collect();
             v.sort_by_key(|x| x.order);
             reorder_marks(&mut v);
             v.iter().map(|x| (x.c, x.order)).collect::<Vec<_>>()

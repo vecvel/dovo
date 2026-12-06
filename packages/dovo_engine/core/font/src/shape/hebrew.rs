@@ -62,7 +62,7 @@ mod tests {
     #[test]
     fn meteg_moves_next_to_its_vowel() {
         let order = |cs: &[u32]| {
-            let mut v: Vec<Char> = cs.iter().map(|&c| Char::new(c)).collect();
+            let mut v: Vec<Char> = cs.iter().map(|&c| Char::at(c, 0, 0)).collect();
             v.sort_by_key(|x| x.order);
             reorder_marks(&mut v);
             v.iter().map(|x| x.c).collect::<Vec<_>>()

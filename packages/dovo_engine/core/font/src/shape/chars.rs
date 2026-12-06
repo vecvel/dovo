@@ -2,14 +2,10 @@
 //! with Unicode variation sequences (cmap format 14), mirroring in right-to-left runs, and the
 //! character properties later stages need (default ignorables, nonspacing marks).
 //!
-//! Normalization follows the Unicode canonical algorithms, with the font deciding: a character
-//! the font lacks is decomposed when the font has every part; marks are put in canonical order
-//! (with some scripts' classes renumbered, [`mark_order`], and the script model's reordering);
-//! then a base with all its marks becomes one character when they all compose and the font has
-//! the result, else the cluster stays decomposed for the font's mark positioning, so one
-//! cluster never mixes a partial composite with marks the font positions around another base.
-//! So "e" + U+0302 + U+0301 shows the font's "ế", a font without "ỡ" gets "o" with both marks
-//! rather than "õ" with a horn, and "ǻ" falls back to "å" + U+0301 in a font without it.
+//! Normalization follows the Unicode canonical algorithms with the font deciding (see
+//! `normalize`), with some scripts' mark classes renumbered ([`mark_order`]) and the steps the
+//! script's shaping model adds ([`Normalization`]): "e" + U+0302 + U+0301 shows the font's "ế", "â" + U+0323 its "ậ", and a font
+//! without "ỡ" gets "ơ" + U+0303.
 
 use super::buffer::{GlyphInfo, flag};
 use super::char_data::{
@@ -146,9 +142,8 @@ pub(super) struct Char {
 }
 
 impl Char {
-    #[cfg(test)]
-    pub fn new(c: u32) -> Char {
-        Char { c, order: mark_order(c), cluster: 0, selector: 0, glyph: 0 }
+    pub fn at(c: u32, cluster: u32, glyph: u16) -> Char {
+        Char { c, order: mark_order(c), cluster, selector: 0, glyph }
     }
 }
 
@@ -156,45 +151,63 @@ fn glyph_of(font: &Font, c: u32) -> Option<u16> {
     char::from_u32(c).and_then(|c| font.glyph(c))
 }
 
-/// Decomposes `c` into characters the font has, all or nothing (canonical decompositions are at
-/// most four levels deep).
+/// Decomposes `c` as far as its canonical decomposition goes with characters the font has: each
+/// step needs the font to have the step's second character, and the first is decomposed further
+/// or kept when the font has it. False when the font has neither `c` nor such a decomposition.
 fn decompose(font: &Font, c: u32, cluster: u32, out: &mut Vec<Char>, depth: u8) -> bool {
-    if let Some(glyph) = glyph_of(font, c) {
-        out.push(Char { c, order: mark_order(c), cluster, selector: 0, glyph });
-        return true;
+    if let Some((a, b)) = decomposition(c).filter(|_| depth < 8) {
+        let second = if b == 0 { Some(0) } else { glyph_of(font, b) };
+        if let Some(gb) = second {
+            let mark = out.len();
+            let first = decompose(font, a, cluster, out, depth + 1)
+                || glyph_of(font, a).map(|ga| out.push(Char::at(a, cluster, ga))).is_some();
+            if first {
+                if b != 0 {
+                    out.push(Char::at(b, cluster, gb));
+                }
+                return true;
+            }
+            out.truncate(mark);
+        }
     }
-    let Some((a, b)) = decomposition(c).filter(|_| depth < 8) else { return false };
-    let mark = out.len();
-    if decompose(font, a, cluster, out, depth + 1) && (b == 0 || decompose(font, b, cluster, out, depth + 1)) {
-        return true;
+    match glyph_of(font, c) {
+        Some(glyph) => {
+            out.push(Char::at(c, cluster, glyph));
+            true
+        }
+        None => false,
     }
-    out.truncate(mark);
-    false
 }
 
-/// The characters of `text`, normalized against the font.
+/// Whether a character is a combining mark for normalization: nonspacing or with a combining
+/// class.
+fn combines(c: u32) -> bool {
+    combining_class(c) != 0 || is_mark(c)
+}
+
+/// The characters of `text`, normalized against the font (the Unicode canonical algorithms,
+/// with the font deciding).
+///
+/// 1. A character followed by a combining mark is decomposed as far as the font allows (so its
+///    marks can recompose with its base in canonical order); any other character only when the
+///    font lacks it.
+/// 2. Each run of marks is put in canonical order (stable sort by [`mark_order`]), then the model
+///    reorders it.
+/// 3. Each mark composes with the starter before it when the pair has a primary composite the
+///    font has and no mark between them blocks it (one of equal or higher class that stayed);
+///    Hangul jamo compose into syllables the font has. A character with a variation selector
+///    never composes.
 fn normalize(font: &Font, text: &str, model: Normalization) -> Vec<Char> {
     let mut chars: Vec<Char> = Vec::with_capacity(text.len());
-    let mut add = |c: u32, at: u32| {
-        if is_variation_selector(c)
-            && let Some(last) = chars.last_mut().filter(|l| l.selector == 0)
-        {
-            last.selector = c;
-            return;
-        }
-        if !decompose(font, c, at, &mut chars, 0) {
-            chars.push(Char { c, order: mark_order(c), cluster: at, selector: 0, glyph: 0 });
-        }
-    };
+    let plain = text.char_indices().map(|(at, ch)| (ch as u32, at as u32));
     match model.prepare {
         Some(prepare) => {
-            let mut input: Vec<(u32, u32)> = text.char_indices().map(|(at, ch)| (ch as u32, at as u32)).collect();
+            let mut input: Vec<(u32, u32)> = plain.collect();
             prepare(font, &mut input);
-            input.into_iter().for_each(|(c, at)| add(c, at));
+            read(font, input.into_iter(), &mut chars);
         }
-        None => text.char_indices().for_each(|(at, ch)| add(ch as u32, at as u32)),
+        None => read(font, plain, &mut chars),
     }
-    // Canonical order: each run of marks sorted by `mark_order`, stably, then the model's reordering.
     let mut i = 0;
     while i < chars.len() {
         if chars[i].order == 0 {
@@ -214,38 +227,66 @@ fn normalize(font: &Font, text: &str, model: Normalization) -> Vec<Char> {
         }
     }
     let compose = |a: u32, b: u32| composition(a, b).or_else(|| model.compose.and_then(|f| f(a, b)));
-    // Canonical composition, all or nothing per cluster: a starter with the marks after it (and
-    // the starters that compose with it, as Hangul jamo do) becomes one character when every
-    // part composes and the font has the result; otherwise the cluster stays as it is. A
-    // character with a variation selector never composes.
     let mut out: Vec<Char> = Vec::with_capacity(chars.len());
-    let mut i = 0;
-    while i < chars.len() {
-        let start = i;
-        let mut composite = (chars[i].selector == 0 && chars[i].order == 0).then_some(chars[i].c);
-        i += 1;
-        while i < chars.len() && chars[i].order == 0 {
-            match composite.and_then(|c| composition(c, chars[i].c)).filter(|_| chars[i].selector == 0) {
-                Some(p) => {
-                    composite = Some(p);
-                    i += 1;
-                }
-                None => break,
+    // The index in `out` of the current starter, and the class of the last mark kept after it.
+    let mut starter: Option<usize> = None;
+    let mut last_class = 0u8;
+    for ch in chars {
+        let class = ch.order;
+        if let Some(s) = starter {
+            let blocked = out.len() > s + 1 && last_class >= class.max(1);
+            let base = out[s];
+            let joins = (class != 0 || is_hangul_jamo(base.c, ch.c)) && !blocked;
+            if joins
+                && base.selector == 0
+                && ch.selector == 0
+                && let Some(p) = compose(base.c, ch.c)
+                && let Some(glyph) = glyph_of(font, p)
+            {
+                out[s] = Char::at(p, base.cluster.min(ch.cluster), glyph);
+                continue;
             }
         }
-        while i < chars.len() && chars[i].order != 0 {
-            composite = composite.and_then(|c| compose(c, chars[i].c)).filter(|_| chars[i].selector == 0);
-            i += 1;
+        if class == 0 {
+            starter = Some(out.len());
+            last_class = 0;
+        } else {
+            last_class = class;
         }
-        let part = &chars[start..i];
-        match composite.filter(|_| part.len() > 1).and_then(|c| Some((c, glyph_of(font, c)?))) {
-            Some((c, glyph)) => {
-                out.push(Char { c, order: mark_order(c), cluster: part.iter().map(|x| x.cluster).min().unwrap_or(0), selector: 0, glyph })
-            }
-            None => out.extend_from_slice(part),
-        }
+        out.push(ch);
     }
     out
+}
+
+/// Step 1 of `normalize`: the characters, decomposed, with their variation selectors.
+fn read(font: &Font, input: impl Iterator<Item = (u32, u32)>, chars: &mut Vec<Char>) {
+    let mut iter = input.peekable();
+    while let Some((c, at)) = iter.next() {
+        if is_variation_selector(c)
+            && let Some(last) = chars.last_mut().filter(|l| l.selector == 0)
+        {
+            last.selector = c;
+            continue;
+        }
+        let marked = iter.peek().is_some_and(|&(n, _)| combines(n));
+        let done = if marked || glyph_of(font, c).is_none() {
+            decompose(font, c, at, chars, 0)
+        } else {
+            let glyph = glyph_of(font, c).unwrap_or(0);
+            chars.push(Char::at(c, at, glyph));
+            true
+        };
+        if !done {
+            chars.push(Char::at(c, at, 0));
+        }
+    }
+}
+
+/// Whether `b` composes with `a` as Hangul jamo (a leading consonant with a vowel, or an LV
+/// syllable with a trailing consonant).
+fn is_hangul_jamo(a: u32, b: u32) -> bool {
+    ((L_BASE..L_BASE + 19).contains(&a) && (V_BASE..V_BASE + V_COUNT).contains(&b))
+        || ((S_BASE..S_BASE + S_COUNT).contains(&a) && (a - S_BASE).is_multiple_of(T_COUNT) && (T_BASE + 1..T_BASE + T_COUNT).contains(&b))
 }
 
 /// The nominal glyph of every character of `text`, in logical order. A variation selector the
