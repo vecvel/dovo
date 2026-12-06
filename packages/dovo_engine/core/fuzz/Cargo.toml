@@ -15,6 +15,7 @@ members = ["."]
 [dependencies]
 dovo_av = { path = "../av" }
 dovo_base = { path = "../base" }
+dovo_font = { path = "../font" }
 dovo_image = { path = "../image" }
 libfuzzer-sys = { version = "0.4", optional = true }
 
@@ -221,6 +222,14 @@ doc = false
 bench = false
 
 [[bin]]
+name = "compress_brotli"
+path = "fuzz_targets/compress_brotli.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "compress_deflate"
 path = "fuzz_targets/compress_deflate.rs"
 required-features = ["libfuzzer-sys"]
@@ -231,6 +240,54 @@ bench = false
 [[bin]]
 name = "compress_inflate"
 path = "fuzz_targets/compress_inflate.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "font_catalog"
+path = "fuzz_targets/font_catalog.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "font_cff"
+path = "fuzz_targets/font_cff.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "font_sfnt"
+path = "fuzz_targets/font_sfnt.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "font_shape"
+path = "fuzz_targets/font_shape.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "font_type1"
+path = "fuzz_targets/font_type1.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "font_woff2"
+path = "fuzz_targets/font_woff2.rs"
 required-features = ["libfuzzer-sys"]
 test = false
 doc = false
