@@ -13,6 +13,7 @@
 // simply renders when the finger lifts.
 
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:dovo_render/image.dart';
@@ -218,8 +219,10 @@ final class QuickLiveScene {
       }
     }
     final scale = size.width / src.width;
-    // A pixel of the smallest copy covers scale / least of the result's: blurred about that much.
-    final blur = least < scale * 0.5 ? 0.5 * scale / least : 0.0;
+    // A photo made smaller and grown back: a pixel of its smallest size covers scale / least of the
+    // result's, so it is blurred about that much. A photo only grown (zoomed in) is just resampled,
+    // as the engine does: a blur would also fade its edges and let what is under them show.
+    final blur = least < 1 && least < scale * 0.5 ? 0.5 * scale / least : 0.0;
     return QuickLiveImage(
       l.input,
       src,
@@ -375,9 +378,13 @@ class QuickLivePainter extends CustomPainter {
         if (step.input >= images.length) return;
         final paint = Paint()
           ..filterQuality = FilterQuality.medium
-          ..color = Color.from(alpha: step.opacity.clamp(0.0, 1.0), red: 0, green: 0, blue: 0);
-        if (step.blur > 0) paint.imageFilter = ui.ImageFilter.blur(sigmaX: step.blur, sigmaY: step.blur, tileMode: TileMode.clamp);
-        c.drawImageRect(images[step.input], step.src, step.dst, paint..blendMode = step.mode);
+          ..color = Color.from(alpha: step.opacity.clamp(0.0, 1.0), red: 0, green: 0, blue: 0)
+          ..blendMode = step.mode;
+        if (step.blur <= 0) {
+          c.drawImageRect(images[step.input], step.src, step.dst, paint);
+          return;
+        }
+        _blurred(c, images[step.input], step.src, step.dst, step.blur, paint);
       case QuickLiveText():
         final painter = TextPainter(
           text: TextSpan(text: step.text, style: TextStyle(fontSize: step.size, color: step.colour, height: 1.2)),
@@ -395,6 +402,23 @@ class QuickLivePainter extends CustomPainter {
       case QuickLiveBlur():
         break;
     }
+  }
+
+  /// [src] of [image] drawn into [dst] blurred by [sigma], its edges carried on past [dst] so the
+  /// blur never fades into what is outside it (as the engine's resizes clamp at the picture's edge).
+  static void _blurred(Canvas c, ui.Image image, Rect src, Rect dst, double sigma, Paint paint) {
+    final (kx, ky) = (dst.width / src.width, dst.height / src.height);
+    final place = Float64List.fromList([kx, 0, 0, 0, 0, ky, 0, 0, 0, 0, 1, 0, dst.left - src.left * kx, dst.top - src.top * ky, 0, 1]);
+    c
+      ..save()
+      ..clipRect(dst)
+      ..drawRect(
+        dst.inflate(3 * sigma),
+        paint
+          ..shader = ImageShader(image, TileMode.clamp, TileMode.clamp, place, filterQuality: FilterQuality.medium)
+          ..imageFilter = ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: TileMode.clamp),
+      )
+      ..restore();
   }
 
   void _shape(Canvas c, QuickLiveShape s) => c.drawPath(

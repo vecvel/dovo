@@ -3,9 +3,11 @@
 // scene a preview chain draws in Flutter (the photo's part and place match the export's), a drag
 // or a slider drawn live with no engine call and rendered once when it ends (none when nothing
 // changed, a double-tap gliding the same way), the saved file matching the last preview, and a
-// colour row's eyedropper picking from the preview.
+// colour row's eyedropper picking from the preview, and a tool's layer kept while the live layer
+// comes and goes (its gesture goes on).
 
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:dovo_photo/tools.dart';
 import 'package:dovo_render/image.dart';
@@ -92,6 +94,20 @@ void main() {
         2 / 640,
         reason: 'the live layer draws the part the file gets',
       );
+    });
+
+    test('a photo zoomed in on a screen is resampled, not blurred; one made small and grown back is blurred', () {
+      const copy = ImageFileInfo(format: 'png', width: 1311, height: 603);
+      final zoomed = deviceFrameChain(copy, const DeviceFrameSettings(device: DeviceKind.iphone, turn: DeviceTurn.upright), const QuickOutputSettings(),
+          framing: const QuickFraming(zoom: 3));
+      final image = QuickLiveScene.of(zoomed, const [Size(1311, 603)])!.steps.whereType<QuickLiveImage>().single;
+      expect(image.dst.width / image.src.width, greaterThan(2), reason: 'grown more than twice');
+      expect(image.blur, 0, reason: 'a blur would fade the edges and let the white stencil show at the screen’s sides');
+
+      final shrunk = ImageChain.canvas(400, 400, ops: const [
+        ImageLayer(0, ops: [ImageResize(40, 40), ImageResize(400, 400)]),
+      ]);
+      expect(QuickLiveScene.of(shrunk, const [Size(400, 400)])!.steps.whereType<QuickLiveImage>().single.blur, greaterThan(0));
     });
 
     test('each device and turn has a live scene', () {
@@ -197,6 +213,71 @@ void main() {
     });
   });
 
+  test('the checker under a clear picture stays inside its box', () async {
+    // A box whose sides fall partway through a square: its last row and column are cut at the box,
+    // so nothing shows beside the picture while the live layer is up.
+    const box = Size(194.5, 100.5);
+    final recorder = ui.PictureRecorder();
+    const QuickCheckerPainter().paint(Canvas(recorder), box);
+    final image = await recorder.endRecording().toImage(220, 120);
+    final rgba = (await image.toByteData())!;
+    int alpha(int x, int y) => rgba.getUint8((y * 220 + x) * 4 + 3);
+    expect(alpha(194, 50), greaterThan(0), reason: 'the box is covered to its edge');
+    expect(alpha(196, 50), 0, reason: 'nothing right of the box');
+    expect(alpha(100, 102), 0, reason: 'nothing below the box');
+    image.dispose();
+  });
+
+  test('a see-through preview pixel is drawn over what is under it, not added to it', () async {
+    // The engine hands out straight alpha; raw pixels are drawn premultiplied. Left straight, a clear
+    // pixel that kept its colour (a removed background) added it to the checker under it.
+    final pixels = ImagePixels(3, 1, 4, Uint8List.fromList([200, 100, 50, 0, 200, 100, 50, 128, 200, 100, 50, 255]));
+    expect(quickPremultipliedRgba(pixels), [0, 0, 0, 0, 100, 50, 25, 128, 200, 100, 50, 255]);
+    expect(pixels.bytes[4], 200, reason: 'the preview itself is untouched');
+    final opaque = ImagePixels(1, 1, 4, Uint8List.fromList([1, 2, 3, 255]));
+    expect(identical(quickPremultipliedRgba(opaque), opaque.bytes), isTrue, reason: 'an opaque preview is not copied');
+
+    final image = await decodeQuickPixels(pixels);
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder)
+      ..drawRect(const Rect.fromLTWH(0, 0, 3, 1), Paint()..color = const Color(0xFF0000FF))
+      ..drawImage(image, Offset.zero, Paint());
+    final out = await recorder.endRecording().toImage(3, 1);
+    final rgba = (await out.toByteData())!.buffer.asUint8List();
+    expect(rgba.sublist(0, 4), [0, 0, 255, 255], reason: 'a clear pixel shows what is under it');
+    expect(rgba[4], closeTo(100, 2));
+    expect(rgba[6], closeTo(25 + 127, 2));
+    expect(rgba.sublist(8, 12), [200, 100, 50, 255]);
+    image.dispose();
+    out.dispose();
+  });
+
+  testWidgets('the live layer coming and going keeps the tool’s layer and the gesture on it', (tester) async {
+    var built = 0;
+    final layer = _Counted(onInit: () => built++);
+    final photo = (await tester.runAsync(() async {
+      final r = ui.PictureRecorder();
+      Canvas(r).drawRect(const Rect.fromLTWH(0, 0, 8, 8), Paint()..color = const Color(0xFF3366CC));
+      return r.endRecording().toImage(8, 8);
+    }))!;
+    addTearDown(photo.dispose);
+    final scene = QuickLiveScene.of(
+      ImageChain.canvas(8, 8, ops: [const ImageLayer(0, x: 0, y: 0, ops: [])]),
+      const [Size(8, 8)],
+    )!;
+    Widget band(QuickLiveView? live) => Directionality(
+          textDirection: TextDirection.ltr,
+          child: QuickPreviewView(preview: null, busy: false, overlay: layer, live: live),
+        );
+    await tester.pumpWidget(band(null));
+    expect(built, 1);
+    await tester.pumpWidget(band((scene: scene, images: [photo])));
+    expect(find.byKey(QuickToolKeys.live), findsOneWidget);
+    await tester.pumpWidget(band(null));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(built, 1, reason: 'one layer from start to end: a gesture on it is never dropped');
+  });
+
   group('a colour row’s eyedropper', () {
     testWidgets('opens from the row, closes the sheet, picks from the preview, and the sheet comes back with the colour', (tester) async {
       final h = QuickToolHarness();
@@ -233,4 +314,25 @@ void main() {
       expect(behind.r, closeTo(128 / 255, 1e-3));
     });
   });
+}
+
+/// A layer that counts how often it is built afresh.
+class _Counted extends StatefulWidget {
+  const _Counted({required this.onInit});
+
+  final VoidCallback onInit;
+
+  @override
+  State<_Counted> createState() => _CountedState();
+}
+
+class _CountedState extends State<_Counted> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onInit();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.expand();
 }

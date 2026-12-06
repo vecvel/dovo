@@ -149,15 +149,6 @@ class _CutoutLayerState extends ConsumerState<CutoutLayer> {
 
   final OverlayPortalController _loupe = OverlayPortalController();
 
-  late final QuickBandGestureRecognizer _recognizer = QuickBandGestureRecognizer(
-    claims: (p) => widget.tool.brush && _photo != null && _picture.contains(p),
-    eager: true,
-    debugOwner: this,
-  )
-    ..onStart = _start
-    ..onUpdate = _update
-    ..onEnd = (_) => _finish();
-
   @override
   void initState() {
     super.initState();
@@ -179,7 +170,6 @@ class _CutoutLayerState extends ConsumerState<CutoutLayer> {
 
   @override
   void dispose() {
-    _recognizer.dispose();
     _image?.dispose();
     _mask?.dispose();
     _wash?.dispose();
@@ -261,10 +251,7 @@ class _CutoutLayerState extends ConsumerState<CutoutLayer> {
   }
 
   static Future<ui.Image> _alphaImage(Uint8List alpha, int w, int h, int most) {
-    final rgba = Uint8List(w * h * 4)..fillRange(0, w * h * 4, 255);
-    for (var i = 0, o = 3; i < alpha.length; i++, o += 4) {
-      rgba[o] = most == 255 ? alpha[i] : alpha[i] * most ~/ 255;
-    }
+    final rgba = cutoutWhite(alpha, most: most);
     final done = Completer<ui.Image>();
     ui.decodeImageFromPixels(rgba, w, h, ui.PixelFormat.rgba8888, done.complete);
     return done.future;
@@ -397,7 +384,14 @@ class _CutoutLayerState extends ConsumerState<CutoutLayer> {
             behavior: HitTestBehavior.opaque,
             gestures: {
               if (widget.tool.brush)
-                QuickBandGestureRecognizer: GestureRecognizerFactoryWithHandlers<QuickBandGestureRecognizer>(() => _recognizer, (r) => r.eager = true),
+                // The detector owns its recognisers: it makes this one and disposes of it.
+                QuickBandGestureRecognizer: GestureRecognizerFactoryWithHandlers<QuickBandGestureRecognizer>(
+                  () => QuickBandGestureRecognizer(claims: (p) => widget.tool.brush && _photo != null && _picture.contains(p), eager: true, debugOwner: this),
+                  (r) => r
+                    ..onStart = _start
+                    ..onUpdate = _update
+                    ..onEnd = (_) => _finish(),
+                ),
               if (widget.tool == CutoutTool.magic)
                 TapGestureRecognizer: GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
                   () => TapGestureRecognizer(debugOwner: this),

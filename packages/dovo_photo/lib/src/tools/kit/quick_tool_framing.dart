@@ -158,15 +158,9 @@ class _QuickFramingStageState extends State<QuickFramingStage> with SingleTicker
   int _glideRun = 0;
   Offset? _doubleTapAt;
 
-  late final QuickBandGestureRecognizer _recognizer = QuickBandGestureRecognizer(claims: (p) => _slotAt(p) != null, debugOwner: this)
-    ..onStart = _start
-    ..onUpdate = _update
-    ..onEnd = (_) => _finish();
-
   @override
   void dispose() {
     _glide.dispose();
-    _recognizer.dispose();
     _end();
     super.dispose();
   }
@@ -278,7 +272,14 @@ class _QuickFramingStageState extends State<QuickFramingStage> with SingleTicker
         child: RawGestureDetector(
           behavior: HitTestBehavior.translucent,
           gestures: {
-            QuickBandGestureRecognizer: GestureRecognizerFactoryWithHandlers<QuickBandGestureRecognizer>(() => _recognizer, (_) {}),
+            // The detector owns its recognisers: it makes this one and disposes of it.
+            QuickBandGestureRecognizer: GestureRecognizerFactoryWithHandlers<QuickBandGestureRecognizer>(
+              () => QuickBandGestureRecognizer(claims: (p) => _slotAt(p) != null, debugOwner: this),
+              (r) => r
+                ..onStart = _start
+                ..onUpdate = _update
+                ..onEnd = (_) => _finish(),
+            ),
             if (centres)
               DoubleTapGestureRecognizer: GestureRecognizerFactoryWithHandlers<DoubleTapGestureRecognizer>(
                 () => DoubleTapGestureRecognizer(debugOwner: this),

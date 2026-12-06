@@ -277,3 +277,18 @@ void applyCutoutStroke(Uint8List mask, int width, int height, CutoutStroke strok
     }
   }
 }
+
+/// [matte] as white seen through as much as it says, at most [most], in the premultiplied RGBA raw
+/// pixels are drawn from: the mask and the wash the editor lays over the photo. White left at full
+/// strength where the matte is clear would turn everything under it white.
+Uint8List cutoutWhite(Uint8List matte, {int most = 255}) {
+  final rgba = Uint8List(matte.length * 4);
+  for (var i = 0, o = 0; i < matte.length; i++, o += 4) {
+    final a = most == 255 ? matte[i] : matte[i] * most ~/ 255;
+    rgba[o] = a;
+    rgba[o + 1] = a;
+    rgba[o + 2] = a;
+    rgba[o + 3] = a;
+  }
+  return rgba;
+}

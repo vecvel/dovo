@@ -23,10 +23,10 @@ class QuickBandGestureRecognizer extends OneSequenceGestureRecognizer {
   QuickBandGestureRecognizer({required this.claims, this.eager = false, this.slop = 4, super.debugOwner});
 
   /// Whether a first finger landing at a point of the layer starts a gesture.
-  bool Function(Offset local) claims;
+  final bool Function(Offset local) claims;
 
   /// Whether the gesture starts on contact.
-  bool eager;
+  final bool eager;
 
   /// How far the first finger moves before the gesture starts.
   final double slop;

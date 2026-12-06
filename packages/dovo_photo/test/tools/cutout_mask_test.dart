@@ -164,4 +164,10 @@ void main() {
       expect(things.matteOf({9}), Uint8List(_w * _h), reason: 'a thing that isn’t there');
     });
   });
+
+  test('the editor\'s white overlay is premultiplied: clear where the matte is, faint where it is weak', () {
+    final matte = Uint8List.fromList([0, 128, 255]);
+    expect(cutoutWhite(matte), [0, 0, 0, 0, 128, 128, 128, 128, 255, 255, 255, 255]);
+    expect(cutoutWhite(matte, most: 90), [0, 0, 0, 0, 45, 45, 45, 45, 90, 90, 90, 90]);
+  });
 }
