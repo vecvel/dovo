@@ -103,7 +103,10 @@ def one(job):
         return ids
     rng = np.random.default_rng(seed)
     out = []
-    picture = fit(Image.open(photo).convert("RGB"))
+    picture = Image.open(photo)
+    # JPEGs decode straight at a smaller scale, which keeps big photos from filling memory.
+    picture.draft("RGB", (LONG, LONG))
+    picture = fit(picture.convert("RGB"))
     alpha = Image.open(matte).convert("L").resize(picture.size, Image.LANCZOS)
     picture.save(work / f"{sid}.jpg", quality=94)
     alpha.save(work / f"{sid}.alpha.png")
