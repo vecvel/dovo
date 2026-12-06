@@ -263,6 +263,14 @@ doc = false
 bench = false
 
 [[bin]]
+name = "font_aat"
+path = "fuzz_targets/font_aat.rs"
+required-features = ["libfuzzer-sys"]
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "font_catalog"
 path = "fuzz_targets/font_catalog.rs"
 required-features = ["libfuzzer-sys"]
