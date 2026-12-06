@@ -40,8 +40,10 @@ abstract interface class ImageEngine {
 
   /// The subject of [picture] (RGBA, straight alpha) as gray mattes of its size: all of the
   /// subject first, then each thing in front of the photo (a person, an animal, an object) on its
-  /// own, so a tap can keep some of them ([ImageFeatures.things]).
-  Future<List<ImagePixels>> subjectThings(ImagePixels picture, {ImageTask? task});
+  /// own, so a tap can keep some of them ([ImageFeatures.things]). With [keepText] the text near
+  /// the subject is part of all of it, and each block of text follows as a thing of its own
+  /// ([ImageFeatures.findText]).
+  Future<List<ImagePixels>> subjectThings(ImagePixels picture, {bool keepText = false, ImageTask? task});
 
   /// The bytes the engine may keep of pictures reused while a chain is edited (layers, subject
   /// mattes); 0 empties it.
@@ -51,11 +53,23 @@ abstract interface class ImageEngine {
 /// What the platform adds to the core.
 final class ImageFeatures {
   /// The features named.
-  const ImageFeatures({this.readHeif = false, this.writeHeic = false, this.subject = false, this.text = false, this.things = false});
+  const ImageFeatures({
+    this.readHeif = false,
+    this.writeHeic = false,
+    this.subject = false,
+    this.text = false,
+    this.things = false,
+    this.findText = false,
+  });
 
   /// From the core's feature bits.
   factory ImageFeatures.fromBits(int bits) => ImageFeatures(
-      readHeif: bits & 1 != 0, writeHeic: bits & 2 != 0, subject: bits & 4 != 0, text: bits & 8 != 0, things: bits & 16 != 0);
+      readHeif: bits & 1 != 0,
+      writeHeic: bits & 2 != 0,
+      subject: bits & 4 != 0,
+      text: bits & 8 != 0,
+      things: bits & 16 != 0,
+      findText: bits & 32 != 0);
 
   /// The core alone.
   static const none = ImageFeatures();
@@ -74,6 +88,9 @@ final class ImageFeatures {
 
   /// [ImageEngine.subjectThings].
   final bool things;
+
+  /// [ImageSubject.keepText] and `keepText` of [ImageEngine.subjectThings].
+  final bool findText;
 }
 
 /// An open picture file.

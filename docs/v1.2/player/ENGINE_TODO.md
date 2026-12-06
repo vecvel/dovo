@@ -731,6 +731,19 @@ Steps, in order (each verified before the next starts):
         frame, a range, several animations in turn) now comes from one pass per run of increasing
         frames in `chain_frames` (2026-12-05, branch `claude/gif-single-pass`): every other frame of
         300 at 480 × 270 in 0.49 s instead of 5.2 s on the Mac.
+  - [x] **Cut-outs keep text and fit the edge** (2026-12-06, branch `bg-keep-text-edges`):
+        `image/src/subject.rs` refines every platform matte in the core. Near the edge it samples
+        the subject's and background's colours from the pixels the matte is sure about; an unsure
+        pixel's alpha is where its colour lies between the two. That is trusted only where the
+        colours are apart, little textured, and the pixel sits on the line between them; elsewhere
+        the matte is kept. Strands of hair and fur come through, white on white is left alone,
+        and it takes about 40 ms at 2 MP on the Mac. With Keep text (`ImageSubject.keepText`,
+        recipe flags byte bit 1; `dovo_img_subject_instances` flags bit 0) the platform's text
+        lines (`text_regions`: Vision's recognised-text quads on iOS) are cut to their ink
+        (difference from the paper around each line, Otsu threshold, minimum contrast). Blocks
+        near the subject join it, and every block is a thing a magic-cutout tap can keep. Things
+        also come from the pieces of the subject's matte where the platform has no instances
+        (iOS 15/16).
   - [x] **Look closer and move the photo** (2026-12-05, branch `claude/photo-placement`): every
         tool's preview pinches to zoom (`QuickZoomView`; a tool's layer zooms with the picture, so
         its taps land on the same spot), and Device frame, Combine photos and Wallpaper maker move

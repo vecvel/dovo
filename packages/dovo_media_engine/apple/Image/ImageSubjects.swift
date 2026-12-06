@@ -1,7 +1,8 @@
 // The subject of a picture for the image engine (the core's subject_matte and subject_instances):
 // Vision's mask of everything in front (people, animals, objects) and, from iOS 17, each of those
 // things on its own, so a tap can keep some and drop the rest. Each matte is the picture's size,
-// 255 on the subject.
+// 255 on the subject. Also where the picture has text (text_regions), which the core keeps with the
+// subject: subject models leave flat print out.
 //
 // The simulator can't run Vision's models (it has no Neural Engine for them): there the subject is
 // what stands out from the colours along the picture's edge, split into the pieces that don't
@@ -36,6 +37,43 @@ enum ImageSubjects {
   /// The subject's matte, then each thing's, stacked top to bottom into `out`: 0 on success.
   static func things(_ picture: UnsafePointer<DovoImgPixels>?, _ out: UnsafeMutablePointer<DovoImgPixels>?) -> Int32 {
     stack(picture, out, things: true)
+  }
+
+  /// Where the picture has text into `out`: a gray matte of its size, 255 over each line Vision
+  /// reads (its quadrilateral, so tilted print is covered tightly); 0 on success.
+  static func text(_ picture: UnsafePointer<DovoImgPixels>?, _ out: UnsafeMutablePointer<DovoImgPixels>?) -> Int32 {
+    guard let picture, let out else { return 1 }
+    let p = picture.pointee
+    let (width, height) = (Int(p.width), Int(p.height))
+    guard width > 0, height > 0, let image = ImageBridge.image(of: p, in: nil) else { return 1 }
+    let request = VNRecognizeTextRequest()
+    request.recognitionLevel = .accurate
+    request.usesLanguageCorrection = false
+    do {
+      try VNImageRequestHandler(cgImage: image, orientation: .up).perform([request])
+    } catch {
+      return 1
+    }
+    let made = dovo_img_pixels_new(UInt32(width), UInt32(height), 1)
+    guard let target = made.ptr,
+      let context = CGContext(
+        data: target, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width,
+        space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)
+    else {
+      dovo_img_pixels_free(made)
+      return 1
+    }
+    // Vision's points are 0..1 from the bottom left, as the context's are; its first memory row is
+    // the picture's top, so no flip.
+    context.setFillColor(gray: 1, alpha: 1)
+    for line in request.results ?? [] {
+      let corners = [line.topLeft, line.topRight, line.bottomRight, line.bottomLeft]
+      context.addLines(between: corners.map { CGPoint(x: $0.x * Double(width), y: $0.y * Double(height)) })
+      context.closePath()
+    }
+    context.fillPath()
+    out.pointee = made
+    return 0
   }
 
   private static func stack(_ picture: UnsafePointer<DovoImgPixels>?, _ out: UnsafeMutablePointer<DovoImgPixels>?, things: Bool) -> Int32 {
