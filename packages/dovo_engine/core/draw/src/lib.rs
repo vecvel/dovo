@@ -10,7 +10,11 @@
 //! - [`blend`]: the 16 blend modes and the Porter-Duff operators;
 //! - [`canvas`]: one band of a page in premultiplied RGBA f32, with clips, groups (isolated and
 //!   knockout) and soft masks; whole pages drawn in bands on all cores ([`render_rgba8`]);
-//! - [`picture`]: drawing onto the shared picture type (the photo tools' compositing).
+//! - [`scene`]: a page recorded once (transformed, flattened, stroked, its edges in fixed
+//!   point), then drawn in bands on all cores, each band reading only what reaches it;
+//! - [`picture`]: drawing onto the shared picture type (the photo tools' compositing);
+//! - [`stages`]: time per drawing stage for the speed bench (`stage-times` feature);
+//!   `script` (feature `script`): scenes as text for the oracle and the bench (`tool/draw`).
 //!
 //! Glyph outlines arrive through [`dovo_base::outline::OutlineSink`], which [`Path`] implements.
 
@@ -23,6 +27,10 @@ pub mod paint;
 pub mod path;
 pub mod picture;
 pub mod raster;
+pub mod scene;
+#[cfg(feature = "script")]
+pub mod script;
+pub mod stages;
 pub mod stroke;
 
 pub use blend::{Blend, Operator};
@@ -32,6 +40,7 @@ pub use paint::{ColorRamp, ImageShader, LinearGradient, RadialGradient, Sampler,
 pub use path::Path;
 pub use picture::{Colour, Paint, composite, drop_shadow, fill_mask};
 pub use raster::{FillRule, Mask};
+pub use scene::{Look, MaskId, Scene};
 pub use stroke::{Cap, Dash, Join, Stroke};
 
 use dovo_base::pixels::PictureError;

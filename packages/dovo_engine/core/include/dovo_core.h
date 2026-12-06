@@ -593,6 +593,18 @@ int32_t dovo_img_run_to_buffer(const DovoImgJob *job, const uint8_t *recipe, siz
                                const DovoImgSource *const *sources, size_t count,
                                DovoBuffer *out);
 
+// MARK: - Drawing bench
+
+/// The drawing bench (apple/Bench/DrawBench.swift): only in a core built with the draw-bench
+/// feature (scripts/engine_bench/run.sh --draw), never in the app.
+typedef struct DovoDrawBench DovoDrawBench;
+/// Opens a scene file (UTF-8 path; fonts beside it). NULL when it can't be read.
+DovoDrawBench *dovo_draw_bench_open(const char *path);
+/// Draws the scene `repeats` times into an 8-bit page, whole (`threads` 0) or in bands on
+/// `threads` threads: milliseconds per drawing, -1 on failure; the page's hash in `hash`.
+double dovo_draw_bench_run(DovoDrawBench *bench, uint32_t threads, uint32_t repeats, uint64_t *hash);
+void dovo_draw_bench_free(DovoDrawBench *bench);
+
 #ifdef __cplusplus
 }
 #endif

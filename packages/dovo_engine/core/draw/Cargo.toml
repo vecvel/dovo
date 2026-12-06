@@ -6,8 +6,22 @@ publish = false
 description = "Dovo media engine core, 2D drawing: paths, strokes, clipping, paints, blending and groups, rasterised a band at a time."
 license = "LicenseRef-Proprietary"
 
+[features]
+# Scenes as text (`script`) for the oracle and the speed bench; never in the app.
+script = []
+# Time per drawing stage (`stages::take`) for the speed bench.
+stage-times = []
+
 [dependencies]
 dovo_base = { path = "../base" }
 
 [build-dependencies]
 cc = "1"
+
+[dev-dependencies]
+# The bench pages' glyph outlines (examples/drawtool.rs).
+dovo_font = { path = "../font" }
+
+[[example]]
+name = "drawtool"
+required-features = ["script"]

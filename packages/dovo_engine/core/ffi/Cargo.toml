@@ -13,4 +13,9 @@ crate-type = ["staticlib"]
 dovo_av = { path = "../av" }
 dovo_base = { path = "../base" }
 dovo_draw = { path = "../draw" }
+dovo_font = { path = "../font", optional = true }
 dovo_image = { path = "../image" }
+
+[features]
+# The drawing bench on the device (scripts/engine_bench/run.sh --draw); never in the app.
+draw-bench = ["dovo_draw/script", "dep:dovo_font"]

@@ -1,9 +1,8 @@
 // The canvas's hot loops (see the header). Every step is a separate single precision multiply,
-// add or subtract in the scalar path's order: nothing may be fused.
+// add or subtract in the scalar path's order: nothing may be fused (the build turns contraction
+// off for every kernel).
 
 #include "dovo_simd_canvas.h"
-
-#pragma STDC FP_CONTRACT OFF
 
 static inline uint8_t byte(float v) {
   v = v * 255.0f;

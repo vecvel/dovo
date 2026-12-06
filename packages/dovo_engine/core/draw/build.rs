@@ -6,7 +6,7 @@ use std::path::PathBuf;
 fn main() {
     let kernels = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").expect("run by cargo")).join("../../kernels/draw");
     let mut build = cc::Build::new();
-    build.include(&kernels).opt_level(3).flag("-std=c11").warnings(true).warnings_into_errors(true);
+    build.include(&kernels).opt_level(3).flag("-std=c11").flag("-ffp-contract=off").warnings(true).warnings_into_errors(true);
     let target = std::env::var("TARGET").unwrap_or_default();
     if target.starts_with("armv7") {
         build.flag("-mfpu=neon");

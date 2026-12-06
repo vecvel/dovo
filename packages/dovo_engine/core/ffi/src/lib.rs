@@ -9,6 +9,8 @@ use std::sync::Once;
 use dovo_base::faults;
 
 pub mod av;
+#[cfg(feature = "draw-bench")]
+pub mod draw_bench;
 pub mod image;
 
 // MARK: - Faults

@@ -15,19 +15,29 @@ and a busy page's time.
         renderings to --out and exits non-zero when any scene fails.
 
     oracle.py time --tool <drawtool> --cg <cg_oracle>
-        Times every scene with both (drawn onto a cleared page and made 8-bit RGBA, best of 5
-        rounds of 2 000) and how many times as long ours takes.
+        Times every scene with both (drawn onto a cleared page and made 8-bit RGBA), the two
+        interleaved over 5 rounds, and how many times as long ours takes (medians).
 
-    oracle.py bench --tool <drawtool> --cg <cg_oracle>
-        Times the same busy page (4 000 fills, 3 000 strokes, 200 clips on an A4 page at 150 dpi,
-        made 8-bit) with both: ours whole, in bands, and in bands on every core (each must give
-        the whole page's bytes).
+    oracle.py bench --tool <drawtool> --cg <cg_oracle> [--cores N] [--stages <drawtool>] [--json <file>]
+                    [--simulator <udid>]
+        The bench pages (drawtool page: busy, text, lines, paint, transparency; A4 at 150 dpi),
+        ours whole on one thread, in bands of 64 rows on one thread and on every core, and
+        CoreGraphics, interleaved over 5 rounds: median and spread, the first drawing (cold), and
+        ours' allocations and heap in a warm drawing. Bands must give the whole page's bytes. The
+        text page is set in --font (default the test media's Lato Regular).
+        Then the small scenes as `time` does. --stages names a drawtool built with the
+        `stage-times` feature, for where the time goes; --json keeps every number. --simulator runs
+        both in that booted iOS simulator (xcrun simctl spawn; tools built for it).
+
+    oracle.py scenes <dir>
+        Writes the small scenes into dir (the device bench's, scripts/engine_bench/run.sh --draw).
 
 `drawtool` is core/draw/examples/drawtool.rs (cargo build --release -p dovo_draw --example
-drawtool); `cg_oracle` is cg_oracle.swift here (swiftc -O cg_oracle.swift -o <out>). Needs numpy.
+drawtool --features script); `cg_oracle` is cg_oracle.swift here (see its first lines). Needs numpy.
 The oracle is only ever run, never part of the app.
 """
 import argparse
+import json
 import math
 import os
 import subprocess
@@ -171,39 +181,129 @@ def compare(args):
     return 1 if failed else 0
 
 
-def timing(args):
-    slower = 0
+ROUNDS = 5
+
+
+SPAWN = []
+
+
+def run(cmd):
+    return subprocess.run(SPAWN + cmd, check=True, capture_output=True, text=True).stdout
+
+
+def spread(v):
+    """The median and how far the runs spread around it, in per cent."""
+    m = sorted(v)[len(v) // 2]
+    return m, 100 * (max(v) - min(v)) / m if m else 0
+
+
+def machine():
+    swap = subprocess.run(["sysctl", "-n", "vm.swapusage"], capture_output=True, text=True).stdout.split("used = ")[1].split()[0]
+    return f"load {os.getloadavg()[0]:.1f}, swap used {swap}"
+
+
+def small(args):
+    """The small scenes, ours and CoreGraphics interleaved: {name: (ours µs, CG µs)}."""
     with tempfile.TemporaryDirectory() as tmp:
-        print(f"{'scene':24} {'ours µs':>9} {'CG µs':>9} {'ours/CG':>8}")
-        total = [0.0, 0.0]
+        files = []
         for name, body, *_ in SCENES:
-            scene = os.path.join(tmp, name + ".txt")
-            open(scene, "w").write(body)
-            ours, cg = (float(subprocess.run([tool, "time", scene], check=True, capture_output=True, text=True).stdout) for tool in (args.tool, args.cg))
-            total[0] += ours
-            total[1] += cg
-            slower += ours > cg
-            print(f"{name:24} {ours:9.2f} {cg:9.2f} {ours / cg:8.2f}{'  slower' if ours > cg else ''}")
-        print(f"{'all':24} {total[0]:9.2f} {total[1]:9.2f} {total[0] / total[1]:8.2f}")
-    print(f"{slower} scene(s) slower than CoreGraphics")
+            files.append((name, os.path.join(tmp, name + ".txt")))
+            open(files[-1][1], "w").write(body)
+        times = {name: ([], []) for name, _ in files}
+        for _ in range(ROUNDS):
+            for name, scene in files:
+                times[name][0].append(float(run([args.tool, "time", scene, "400"])))
+                times[name][1].append(float(run([args.cg, "time", scene, "400"])))
+    return {name: (spread(o)[0], spread(c)[0]) for name, (o, c) in times.items()}
+
+
+def print_small(times):
+    print(f"{'scene':24} {'ours µs':>9} {'CG µs':>9} {'ours/CG':>8}")
+    total = [0.0, 0.0]
+    for name, (ours, cg) in times.items():
+        total[0] += ours
+        total[1] += cg
+        print(f"{name:24} {ours:9.2f} {cg:9.2f} {ours / cg:8.2f}{'  slower' if ours > cg else ''}")
+    print(f"{'all':24} {total[0]:9.2f} {total[1]:9.2f} {total[0] / total[1]:8.2f}")
+    print(f"{sum(o <= c for o, c in times.values())} of {len(times)} scene(s) at or under CoreGraphics")
+
+
+def timing(args):
+    print(machine())
+    print_small(small(args))
     return 0
 
 
+PAGES = ["busy", "text", "lines", "paint", "transparency"]
+
+
 def bench(args):
-    cores = str(os.cpu_count() or 1)
-    for cmd in ([args.tool, "bench"], [args.tool, "bench", "64"], [args.tool, "bench", "64", "5", cores], [args.cg, "bench"]):
-        print(subprocess.run(cmd, check=True, capture_output=True, text=True).stdout.strip())
+    cores = args.cores or os.cpu_count() or 1
+    runs = [("whole", [args.tool, "bench", None, "0"]), ("bands", [args.tool, "bench", None, "1"]),
+            (f"{cores} threads", [args.tool, "bench", None, str(cores)]), ("CG", [args.cg, "bench", None])]
+    out = {"machine_start": machine(), "pages": {}}
+    print(out["machine_start"])
+    with tempfile.TemporaryDirectory() as tmp:
+        run([args.tool, "page", "all", tmp, args.font])
+        results = {page: {how: [] for how, _ in runs} for page in PAGES}
+        for _ in range(ROUNDS):
+            for page in PAGES:
+                for how, cmd in runs:
+                    results[page][how].append(json.loads(run([w or os.path.join(tmp, page + ".txt") for w in cmd])))
+        stages = {page: json.loads(run([args.stages, "bench", os.path.join(tmp, page + ".txt"), "0", "1"])).get("stages_ms", {})
+                  for page in PAGES} if args.stages else {}
+    print(f"\n{'page':13} " + " ".join(f"{how + ' ms':>16}" for how, _ in runs) + f" {'whole/CG':>8} {'cold':>15} {'alloc':>6} {'heap MB':>8}  bands")
+    for page in PAGES:
+        r = results[page]
+        row = {how: spread([x["ms"] for x in r[how]]) for how, _ in runs}
+        cold = {how: spread([x["cold_ms"] for x in r[how]])[0] for how in ("whole", "CG")}
+        same = all(x["hash"] == r["whole"][0]["hash"] for how in ("whole", "bands", f"{cores} threads") for x in r[how])
+        whole = r["whole"][-1]
+        cells = " ".join(f"{m:9.2f} ±{s:4.1f}%" for m, s in row.values())
+        print(f"{page:13} {cells} {row['whole'][0] / row['CG'][0]:8.2f} {cold['whole']:7.1f}/{cold['CG']:<7.1f} "
+              f"{whole['allocations']:6} {whole['heap_mb']:8.2f}  {'same' if same else 'DIFFER'}")
+        out["pages"][page] = {"runs": r, "median_ms": {how: m for how, (m, _) in row.items()}, "cold_ms": cold, "bands_equal": same,
+                              "stages_ms": stages.get(page, {})}
+    if stages:
+        names = list(next(iter(stages.values())).keys())
+        print(f"\n{'stages ms':13} " + " ".join(f"{n:>9}" for n in names))
+        for page in PAGES:
+            print(f"{page:13} " + " ".join(f"{stages[page].get(n, 0):9.2f}" for n in names))
+    print()
+    out["small"] = small(args)
+    print_small(out["small"])
+    out["machine_end"] = machine()
+    print(out["machine_end"])
+    if args.json:
+        json.dump(out, open(args.json, "w"), indent=1)
+    return 0 if all(p["bands_equal"] for p in out["pages"].values()) else 1
+
+
+def scenes(args):
+    os.makedirs(args.dir, exist_ok=True)
+    for name, body, *_ in SCENES:
+        open(os.path.join(args.dir, name + ".txt"), "w").write(body)
     return 0
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("mode", choices=["compare", "time", "bench"])
-    p.add_argument("--tool", required=True)
-    p.add_argument("--cg", required=True)
+    p.add_argument("mode", choices=["compare", "time", "bench", "scenes"])
+    p.add_argument("dir", nargs="?")
+    p.add_argument("--tool")
+    p.add_argument("--cg")
     p.add_argument("--out")
+    p.add_argument("--cores", type=int)
+    p.add_argument("--stages")
+    p.add_argument("--json")
+    p.add_argument("--simulator")
+    p.add_argument("--font", default=os.path.expanduser("~/Desktop/vecvel/dovo-test-media/fonts/google/Lato-Regular.ttf"))
     args = p.parse_args()
-    sys.exit({"compare": compare, "time": timing, "bench": bench}[args.mode](args))
+    if (args.mode == "scenes") != bool(args.dir) or (args.mode != "scenes" and not (args.tool and args.cg)):
+        p.error("scenes takes a folder; the others --tool and --cg")
+    if args.simulator:
+        SPAWN[:] = ["xcrun", "simctl", "spawn", args.simulator]
+    sys.exit({"compare": compare, "time": timing, "bench": bench, "scenes": scenes}[args.mode](args))
 
 
 if __name__ == "__main__":

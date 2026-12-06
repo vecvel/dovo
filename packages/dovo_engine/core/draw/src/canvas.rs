@@ -29,7 +29,8 @@ use crate::blend::{Blend, Operator, compose, lum};
 use crate::geom::{Point, Transform};
 use crate::paint::Shader;
 use crate::path::{Flat, Path, TOLERANCE};
-use crate::raster::{FillRule, Rasterizer, Run, Window};
+use crate::raster::{Edges, FillRule, Rasterizer, Run, Source, Window};
+use crate::stages;
 use crate::stroke::Stroke;
 
 /// How an element is put down.
@@ -239,6 +240,7 @@ impl Canvas {
 
     /// The band as 8-bit premultiplied RGBA, `width × rows × 4` bytes.
     pub fn to_rgba8(&self, out: &mut [u8]) {
+        let _t = stages::start(stages::CONVERT);
         let (w, per, d) = (self.width, self.width.div_ceil(CHUNK), self.dirty);
         let n = (self.base.len() * 4).min(out.len());
         for (r, o) in out[..n].chunks_mut((w * 4).max(1)).enumerate() {
@@ -318,14 +320,29 @@ impl Canvas {
     /// (mapped by `t`) under `rule`, within the clip already in force.
     pub fn push_clip(&mut self, path: &Path, t: &Transform, rule: FillRule) {
         let reach = self.reach();
-        let win = if self.misses(path, t, 0.0, &reach) {
-            Window::default()
-        } else {
-            path.flatten_into(t, self.tolerance, &mut self.flat);
-            match self.raster.fill(&self.flat, rule, reach, None, &mut self.cover) {
-                Ok(Some(w)) => w,
-                _ => Window::default(),
-            }
+        let mut flat = std::mem::take(&mut self.flat);
+        let hit = !self.misses(path, t, 0.0, &reach);
+        if hit {
+            let _t = stages::start(stages::FLATTEN);
+            path.flatten_into(t, self.tolerance, &mut flat);
+        }
+        self.clip_with(hit.then_some(Source::Flat(&flat)), rule, reach);
+        self.flat = flat;
+    }
+
+    /// [`Canvas::push_clip`] with a recorded shape's edges.
+    pub(crate) fn push_clip_edges(&mut self, edges: Edges, rule: FillRule) {
+        let reach = self.reach();
+        let hit = !misses(edges.bounds, 0.0, &reach);
+        self.clip_with(hit.then_some(Source::Edges(edges)), rule, reach);
+    }
+
+    /// Pushes the clip of `source` (None: nothing) within `reach`.
+    fn clip_with(&mut self, source: Option<Source>, rule: FillRule, reach: Window) {
+        let _t = stages::start(stages::CLIP);
+        let win = match source.map(|s| self.raster.fill_from(s, rule, reach, None, &mut self.cover)) {
+            Some(Ok(Some(w))) => w,
+            _ => Window::default(),
         };
         let mut data = std::mem::take(&mut self.cover);
         data.truncate(win.width() * win.height());
@@ -350,18 +367,39 @@ impl Canvas {
         if self.misses(path, t, 0.0, &reach) {
             return;
         }
-        path.flatten_into(t, self.tolerance, &mut self.flat);
-        let (mut raster, flat, mut runs) = (std::mem::take(&mut self.raster), std::mem::take(&mut self.flat), std::mem::take(&mut self.runs));
+        let mut flat = std::mem::take(&mut self.flat);
+        {
+            let _t = stages::start(stages::FLATTEN);
+            path.flatten_into(t, self.tolerance, &mut flat);
+        }
+        self.fill_with(Source::Flat(&flat), rule, reach, paint, style);
+        self.flat = flat;
+    }
+
+    /// [`Canvas::fill`] with a recorded shape's edges.
+    pub(crate) fn fill_edges(&mut self, edges: Edges, rule: FillRule, paint: &dyn Shader, style: &Style) {
+        let reach = self.reach();
+        if !misses(edges.bounds, 0.0, &reach) {
+            self.fill_with(Source::Edges(edges), rule, reach, paint, style);
+        }
+    }
+
+    fn fill_with(&mut self, source: Source, rule: FillRule, reach: Window, paint: &dyn Shader, style: &Style) {
+        let _t = stages::start(stages::COVERAGE);
+        let (mut raster, mut runs) = (std::mem::take(&mut self.raster), std::mem::take(&mut self.runs));
         let clip = self.clips.last().cloned().flatten();
         let opacity = style.opacity.clamp(0.0, 1.0);
         let mask = style.soft_mask.as_ref().filter(|m| m.top == self.top && m.width == self.width && m.values.len() == self.width * self.rows);
         // A solid colour put down normally, without a soft mask: straight from the runs.
         let solid = paint.solid().filter(|_| style.blend == Blend::Normal && mask.is_none() && !self.layers.last().is_some_and(|l| l.group.knockout));
-        raster.runs(&flat, rule, reach, &mut runs, |y, row| match solid {
-            Some(colour) => self.solid_row(y, row, colour, opacity, clip.as_deref()),
-            None => self.paint_row(y, row, clip.as_deref(), paint, style),
+        raster.runs(source, rule, reach, &mut runs, |y, row| {
+            let _t = stages::start(stages::COMPOSE);
+            match solid {
+                Some(colour) => self.solid_row(y, row, colour, opacity, clip.as_deref()),
+                None => self.paint_row(y, row, clip.as_deref(), paint, style),
+            }
         });
-        (self.raster, self.flat, self.runs) = (raster, flat, runs);
+        (self.raster, self.runs) = (raster, runs);
     }
 
     /// Strokes `path` (in user space, mapped to the device by `t`) with `paint`.
@@ -371,7 +409,10 @@ impl Canvas {
             return;
         }
         let view = [reach.x0 as f64, reach.y0 as f64, reach.x1 as f64, reach.y1 as f64];
-        let outline = stroke.outline_within(path, t, self.tolerance, Some(view));
+        let outline = {
+            let _t = stages::start(stages::STROKE);
+            stroke.outline_within(path, t, self.tolerance, Some(view))
+        };
         self.fill(&outline, &Transform::IDENTITY, FillRule::NonZero, paint, style);
     }
 
@@ -387,10 +428,7 @@ impl Canvas {
         for p in &corners[1..] {
             (lo.x, lo.y, hi.x, hi.y) = (lo.x.min(p.x), lo.y.min(p.y), hi.x.max(p.x), hi.y.max(p.y));
         }
-        // One pixel more than the margin for rounding; a non-finite box never misses here (the
-        // rasterizer refuses it).
-        let m = margin + 1.0;
-        hi.y + m < reach.y0 as f64 || lo.y - m > reach.y1 as f64 || hi.x + m < reach.x0 as f64 || lo.x - m > reach.x1 as f64
+        misses([lo.x, lo.y, hi.x, hi.y], margin, reach)
     }
 
     /// Composites a solid premultiplied `colour` (times `opacity`) normally onto the current
@@ -562,6 +600,7 @@ impl Canvas {
     }
 
     fn push_layer(&mut self, group: Group, set_aside: Option<Vec<Option<Arc<Clip>>>>) {
+        let _t = stages::start(stages::GROUP);
         let n = self.width * self.rows;
         if self.layers.is_empty() && !group.isolated {
             self.unpack_all();
@@ -583,6 +622,7 @@ impl Canvas {
 
     /// Ends the last group and composites it onto the one it is in.
     pub fn pop_group(&mut self) {
+        let _t = stages::start(stages::GROUP);
         let Some(layer) = self.layers.pop() else { return };
         if let Some(clips) = layer.set_aside {
             // A soft mask's group ended without making the mask: it draws nothing.
@@ -632,6 +672,7 @@ impl Canvas {
     /// Ends the soft mask's group and makes the mask: `kind` of the group, through `transfer`
     /// (identity without one), clamped to 0..1. Without a soft mask begun, a mask of all 1.
     pub fn end_soft_mask(&mut self, kind: MaskKind, transfer: Option<&dyn Fn(f32) -> f32>) -> SoftMask {
+        let _t = stages::start(stages::GROUP);
         let n = self.width * self.rows;
         let values: Vec<f32> = match self.layers.last() {
             Some(l) if l.set_aside.is_some() => {
@@ -664,6 +705,11 @@ impl Canvas {
 /// exactly what the whole page holds there, so the page is the same whatever the bands and
 /// threads.
 pub fn render_rgba8(width: usize, height: usize, rows: usize, threads: usize, draw: impl Fn(&mut Canvas) + Sync, out: &mut [u8]) {
+    render_bands(width, height, rows, threads, out, |c, _| draw(c));
+}
+
+/// [`render_rgba8`] with each band's number handed to `draw` (`rows` at least 1).
+pub(crate) fn render_bands(width: usize, height: usize, rows: usize, threads: usize, out: &mut [u8], draw: impl Fn(&mut Canvas, usize) + Sync) {
     if width == 0 || height == 0 {
         return;
     }
@@ -676,9 +722,16 @@ pub fn render_rgba8(width: usize, height: usize, rows: usize, threads: usize, dr
         let (top, mut c) = (band * rows, canvases[thread].lock().unwrap_or_else(PoisonError::into_inner));
         let c = c.get_or_insert_with(|| Canvas::new(width, top, 0));
         c.reset(top, rows.min(height - top));
-        draw(c);
+        draw(c, band);
         c.to_rgba8(&mut bands[band].lock().unwrap_or_else(PoisonError::into_inner));
     });
+}
+
+/// Whether device bounds `b`, grown by `margin` pixels, surely miss `reach`. One pixel more than
+/// the margin for rounding; non-finite bounds never miss here (the rasterizer refuses them).
+fn misses(b: [f64; 4], margin: f64, reach: &Window) -> bool {
+    let m = margin + 1.0;
+    reach.is_empty() || b[3] + m < reach.y0 as f64 || b[1] - m > reach.y1 as f64 || b[2] + m < reach.x0 as f64 || b[0] - m > reach.x1 as f64
 }
 
 /// Values for row `y` from column `x0` on, times the clip's coverage there (0 outside it).

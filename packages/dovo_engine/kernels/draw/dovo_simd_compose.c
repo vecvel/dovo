@@ -1,9 +1,8 @@
 // Source-over compositing of 8-bit pixels (see the header). Every step is a separate single
-// precision multiply or add in the scalar path's order: nothing may be fused.
+// precision multiply or add in the scalar path's order: nothing may be fused (the build turns
+// contraction off for every kernel).
 
 #include "dovo_simd_compose.h"
-
-#pragma STDC FP_CONTRACT OFF
 
 #define K (1.0f / 255.0f)
 

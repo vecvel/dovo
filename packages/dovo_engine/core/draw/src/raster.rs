@@ -114,7 +114,7 @@ impl Path {
         }
         let flat = self.flatten(&Transform::IDENTITY, TOLERANCE);
         let mut data = Vec::new();
-        let filled = Rasterizer::default().rows(&flat, rule, Window::new(0, 0, width, height), Some(limits), |win, row, cells, touched| {
+        let filled = Rasterizer::default().rows(Source::Flat(&flat), rule, Window::new(0, 0, width, height), Some(limits), |win, row, cells, touched| {
             let w = win.width();
             data.resize(w * win.height(), 0);
             coverage(cells, touched, &mut data[(row - win.y0) * w..][..w], |v| (v * 255.0 + 0.5) as u8);
@@ -123,6 +123,31 @@ impl Path {
         Ok(Mask { x: w.x0 as isize, y: w.y0 as isize, width: w.width(), height: w.height(), data })
     }
 }
+
+/// Where a fill's edges come from.
+#[derive(Clone, Copy)]
+pub(crate) enum Source<'a> {
+    /// Flattened polylines, each closed.
+    Flat(&'a Flat),
+    /// A recorded shape's edges ([`crate::scene`]).
+    Edges(Edges<'a>),
+}
+
+/// A recorded shape's edges: device space in fixed point ([`ONE`] a pixel), each from its top
+/// end to its bottom end, sorted by [`Edge::order`], and their bounds.
+#[derive(Clone, Copy)]
+pub(crate) struct Edges<'a> {
+    pub x0: &'a [i32],
+    pub y0: &'a [i32],
+    pub x1: &'a [i32],
+    pub y1: &'a [i32],
+    /// +1 where the path runs down the edge.
+    pub dir: &'a [i8],
+    pub bounds: [f64; 4],
+}
+
+/// A pixel in fixed point: recorded edges are kept to 1/256 of a pixel.
+pub(crate) const ONE: f64 = 256.0;
 
 /// Fills flattened paths; keeps its buffers between fills.
 #[derive(Default)]
@@ -241,8 +266,13 @@ impl Rasterizer {
     /// window of pixels they touch, and in `cover` its coverage, 0 to 1, row after row. None
     /// when they touch nothing; an error when `limits` refuse the area.
     pub fn fill(&mut self, flat: &Flat, rule: FillRule, window: Window, limits: Option<&Limits>, cover: &mut Vec<f32>) -> Result<Option<Window>, Error> {
+        self.fill_from(Source::Flat(flat), rule, window, limits, cover)
+    }
+
+    /// [`Rasterizer::fill`] from either source.
+    pub(crate) fn fill_from(&mut self, source: Source, rule: FillRule, window: Window, limits: Option<&Limits>, cover: &mut Vec<f32>) -> Result<Option<Window>, Error> {
         cover.clear();
-        self.rows(flat, rule, window, limits, |win, row, cells, touched| {
+        self.rows(source, rule, window, limits, |win, row, cells, touched| {
             let w = win.width();
             cover.resize(w * win.height(), 0.0);
             coverage(cells, touched, &mut cover[(row - win.y0) * w..][..w], |v| v);
@@ -252,8 +282,8 @@ impl Rasterizer {
     /// Fills like [`Rasterizer::fill`], handing over each row's coverage (top down) as runs of
     /// pixels covered alike, left to right, without the uncovered ones: `row(y, runs)`. The
     /// runs are the values [`Rasterizer::fill`] gives, pixel for pixel.
-    pub(crate) fn runs(&mut self, flat: &Flat, rule: FillRule, window: Window, runs: &mut Vec<Run>, mut row: impl FnMut(usize, &[Run])) -> Option<Window> {
-        self.rows(flat, rule, window, None, |win, y, cells, touched| {
+    pub(crate) fn runs(&mut self, source: Source, rule: FillRule, window: Window, runs: &mut Vec<Run>, mut row: impl FnMut(usize, &[Run])) -> Option<Window> {
+        self.rows(source, rule, window, None, |win, y, cells, touched| {
             runs.clear();
             let (w, x0) = (win.width(), win.x0);
             let mut push = |a: usize, b: usize, sum: f64| {
@@ -286,8 +316,12 @@ impl Rasterizer {
     /// Fills like [`Rasterizer::fill`], handing over each row of the window in turn (top
     /// down) as cells: `row(window, row, cells, touched)`, the row's coverage being the running
     /// sum, and only the cells listed in `touched` (sorted) holding anything.
-    fn rows(&mut self, flat: &Flat, rule: FillRule, window: Window, limits: Option<&Limits>, mut row_done: impl FnMut(Window, usize, &[f64], &[usize])) -> Result<Option<Window>, Error> {
-        let Some(b) = flat.bounds() else { return Ok(None) };
+    fn rows(&mut self, source: Source, rule: FillRule, window: Window, limits: Option<&Limits>, mut row_done: impl FnMut(Window, usize, &[f64], &[usize])) -> Result<Option<Window>, Error> {
+        let bounds = match source {
+            Source::Flat(flat) => flat.bounds(),
+            Source::Edges(e) => (!e.dir.is_empty()).then_some(e.bounds),
+        };
+        let Some(b) = bounds else { return Ok(None) };
         let win = window.around(b);
         if win.is_empty() {
             return Ok(None);
@@ -298,22 +332,39 @@ impl Rasterizer {
         }
         let (first, end) = (win.y0 as f64, win.y1 as f64);
         self.edges.clear();
-        for (c, _) in flat.polylines() {
-            if c.len() < 2 {
-                continue;
-            }
-            for (i, &p) in c.iter().enumerate() {
-                let q = c[(i + 1) % c.len()];
-                if p.y == q.y || !(p.is_finite() && q.is_finite()) {
-                    continue;
+        match source {
+            Source::Flat(flat) => {
+                for (c, _) in flat.polylines() {
+                    if c.len() < 2 {
+                        continue;
+                    }
+                    for (i, &p) in c.iter().enumerate() {
+                        let q = c[(i + 1) % c.len()];
+                        if p.y == q.y || !(p.is_finite() && q.is_finite()) {
+                            continue;
+                        }
+                        let (top, bot, dir) = if p.y < q.y { (p, q, 1.0) } else { (q, p, -1.0) };
+                        if bot.y > first && top.y < end {
+                            self.edges.push(Edge { top, bot, dir });
+                        }
+                    }
                 }
-                let (top, bot, dir) = if p.y < q.y { (p, q, 1.0) } else { (q, p, -1.0) };
-                if bot.y > first && top.y < end {
-                    self.edges.push(Edge { top, bot, dir });
+                self.edges.sort_unstable_by(Edge::order);
+            }
+            Source::Edges(e) => {
+                // Already in order: those reaching the window's rows, until one starts below it.
+                let at = |v: i32| v as f64 / ONE;
+                for i in 0..e.dir.len() {
+                    let (top, bot) = (at(e.y0[i]), at(e.y1[i]));
+                    if top >= end {
+                        break;
+                    }
+                    if bot > first {
+                        self.edges.push(Edge { top: Point::new(at(e.x0[i]), top), bot: Point::new(at(e.x1[i]), bot), dir: e.dir[i] as f64 });
+                    }
                 }
             }
         }
-        self.edges.sort_unstable_by(Edge::order);
         let stride = w + 2;
         self.cells.clear();
         self.cells.resize(stride, 0.0);
