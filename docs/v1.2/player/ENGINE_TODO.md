@@ -1002,6 +1002,34 @@ Per phase:
       1 unit) and one SF Italic glyph (1 unit); subsets read back with the same outlines; shaping
       1652 of 1830 oracle runs exact. Six fuzz targets (`font_*`). Source Han Sans JP (4.5 MB,
       17 944 glyphs) parses in 0.22 ms, all outlines in 52 ms, 6.9 MB resident on the Mac.
+- [x] **Foundations: font, shaping round** (2026-12-06, branch `font-shaping-2`): every script
+      model and Apple's tables, checked run by run against the reference shaper and CoreText.
+      - Models: Arabic and the other joining scripts (joining forms, mark reordering, `stch`),
+        Hebrew, Thai and Lao, Indic for the nine scripts (syllables, dotted circles, reph and
+        base, initial and final reordering, per-syllable features, vowel constraints; tables
+        from UCD 17 by `tool/font/gen_indic_data.py`), fallback mark positioning
+        (`tool/font/gen_mark_data.py`). Normalization composes pair by pair as the reference
+        does; unsupported variation selectors stay as ignorable glyphs.
+      - Apple tables: `morx` (all five subtable types), `kerx` 0/1/2/4/6, `kern` (both headers,
+        formats 0 to 3), `trak`; the old OpenType `kern` reader is gone (one path).
+      - Outlines: composites in variable fonts round each transform product on its own, halves
+        up, which made New York Italic and SF Italic exact; all 391 fonts equal to CoreText.
+      - Proof: 20 519 runs over Latin, Arabic, Hebrew, Devanagari, Bengali, Tamil, Thai, CJK and
+        emoji, 62 fonts (OpenType and Apple): glyph ids and positions **100 % equal to the
+        reference shaper** on every script. Against CoreText (ids / positions): Latin 98.5 / 97.0,
+        Arabic 93.9 / 81.4, Hebrew 96.2 / 72.0, Devanagari 100 / 100, Bengali 100 / 100,
+        Tamil 100 / 99.8, Thai 94.6 / 80.6, CJK 100 / 100, emoji 100 / 100. Every CoreText
+        difference is one where CoreText and the reference disagree: CoreText fills runs from
+        other fonts (up to 257 runs a font), doesn't place marks by fallback, and positions Silom,
+        Ayuthaya and the Thai UI face its own way. Fuzz: `font_shape` (one script choice per
+        model) and the new `font_aat`, clean.
+      - Speed on the Mac (bench text per script, plan warm, ms; ours / reference / CoreText):
+        outlines load faster than both on every font (CJK: Hiragino Sans 18.9 / 37.3 / 55.8).
+        Shaping is under CoreText on 58 of 61 rows (SF 2.39 / 1.70 / 33.8, Inter 3.80 / 2.68 /
+        8.88, Noto Nastaliq 20.2 / 13.8 / 34.4, Noto Sans Devanagari 10.4 / 6.54 / 18.1); above it
+        on Times Roman (Apple tables, 4.96 / 0.72 / 4.18), Thonburi (Apple tables, 28.8 / 9.03 /
+        18.6) and Arial Hebrew (9.73 / 1.59 / 8.04), and above the reference on most rows. Both
+        gaps are the work of `SHAPING_PLAN.md`, starting with its stage table (S0).
 - [x] **Foundations: PDF object layer** (2026-12-06, branch `pdf-objects`): `core/pdf`
       (`dovo_pdf`, no FFI yet), from ISO 32000-2. Lexer and parser; cross-reference tables and
       streams, hybrid files, `/Prev` chains, object streams; repair by scan (at open, or late

@@ -1,13 +1,12 @@
 //! GPOS: single, pair, cursive, mark-to-base, mark-to-ligature, mark-to-mark, context and
 //! chained context positioning; value records and anchors with their variation deltas; then the
-//! old `kern` table fallback and the resolution of attachments into final offsets.
+//! resolution of attachments into final offsets.
 
 use super::apply::{Applier, ignores};
 use super::buffer::{Attach, Buffer, GlyphPos, flag};
 use super::gdef::class;
 use super::layout::{ClassDef, Coverage, Lookup, Subtable, device_delta, i16_, lookup_flag, offset16, u16_};
 use super::plan::LookupEntry;
-use crate::font::Font;
 
 /// A value record's adjustments: x and y placement, x and y advance.
 type Value = [f32; 4];
@@ -33,8 +32,8 @@ impl<'p, 'a> Applier<'p, 'a> {
                 self.adjust(pos, v);
                 Some(pos + 1)
             }
-            2 => self.pair(lookup, d, ci, pos),
-            3 => self.cursive(lookup, d, ci, pos),
+            2 => self.pair(lookup, e, sub, ci, pos),
+            3 => self.cursive(lookup, e, d, ci, pos),
             4 | 5 => self.mark_to_base(d, ci, pos, sub.kind == 5),
             6 => self.mark_to_mark(lookup, d, ci, pos),
             7 => self.context(lookup, e, sub, ci as u16, pos, depth),
@@ -85,10 +84,11 @@ impl<'p, 'a> Applier<'p, 'a> {
         Some((x, y))
     }
 
-    fn pair(&mut self, lookup: &Lookup, d: &[u8], ci: usize, pos: usize) -> Option<usize> {
+    fn pair(&mut self, lookup: &Lookup<'a>, e: &LookupEntry, sub: &Subtable<'a>, ci: usize, pos: usize) -> Option<usize> {
+        let d = sub.data;
         let (f1, f2) = (u16_(d, 4)?, u16_(d, 6)?);
         let (s1, s2) = (value_size(f1), value_size(f2));
-        let j = self.next_glyph(lookup, pos)?;
+        let j = self.next_glyph(lookup, e, pos)?;
         let second = self.buf.info[j].glyph;
         let (v1, v2) = match u16_(d, 0)? {
             1 => {
@@ -116,8 +116,9 @@ impl<'p, 'a> Applier<'p, 'a> {
                 (self.value(set, found, f1)?, self.value(set, found + s1, f2)?)
             }
             2 => {
-                let c1 = ClassDef::at(d, 8).get(self.buf.info[pos].glyph) as usize;
-                let c2 = ClassDef::at(d, 10).get(second) as usize;
+                let first = self.buf.info[pos].glyph;
+                let c1 = lookup.pair_class(sub, 0, first).unwrap_or_else(|| ClassDef::at(d, 8).get(first)) as usize;
+                let c2 = lookup.pair_class(sub, 1, second).unwrap_or_else(|| ClassDef::at(d, 10).get(second)) as usize;
                 let (n1, n2) = (u16_(d, 12)? as usize, u16_(d, 14)? as usize);
                 if c1 >= n1 || c2 >= n2 {
                     return None;
@@ -133,7 +134,7 @@ impl<'p, 'a> Applier<'p, 'a> {
         Some(if f2 == 0 { j } else { j + 1 })
     }
 
-    fn cursive(&mut self, lookup: &Lookup, d: &[u8], ci: usize, pos: usize) -> Option<usize> {
+    fn cursive(&mut self, lookup: &Lookup, e: &LookupEntry, d: &[u8], ci: usize, pos: usize) -> Option<usize> {
         if u16_(d, 0)? != 1 {
             return None;
         }
@@ -142,7 +143,7 @@ impl<'p, 'a> Applier<'p, 'a> {
             return None;
         }
         let exit = self.anchor(offset16(d, 6 + ci * 4 + 2)?)?;
-        let j = self.next_glyph(lookup, pos)?;
+        let j = self.next_glyph(lookup, e, pos)?;
         let cj = Coverage::at(d, 2)?.get(self.buf.info[j].glyph)? as usize;
         if cj >= n {
             return None;
@@ -288,31 +289,15 @@ fn mark_record(marks: &[u8], index: usize) -> Option<(usize, &[u8])> {
     Some((u16_(marks, at)? as usize, offset16(marks, at + 2)?))
 }
 
-/// Pair kerning from the old `kern` table, between neighbouring glyphs that aren't marks, where
-/// both carry the 'kern' feature bits. The table's pairs are in visual order (left, right).
-pub(super) fn kern_table(font: &Font, buf: &mut Buffer, mask: u32, rtl: bool) {
-    let mut prev: Option<usize> = None;
-    for i in 0..buf.len() {
-        let g = &buf.info[i];
-        if g.class == class::MARK || g.flags & flag::IGNORABLE != 0 {
-            continue;
-        }
-        if let Some(p) = prev
-            && buf.info[p].mask & mask != 0
-            && g.mask & mask != 0
-        {
-            let (left, right) = if rtl { (i, p) } else { (p, i) };
-            let k = font.kern_pair(buf.info[left].glyph, buf.info[right].glyph);
-            buf.pos[left].x_advance += k as f32;
-        }
-        prev = Some(i);
-    }
-}
-
-/// GDEF marks take no room along the line.
-pub(super) fn zero_mark_advances(buf: &mut Buffer) {
+/// GDEF marks take no room along the line; with `hang`, a mark's offset moves back by the
+/// advance it loses, so it stays where it was drawn.
+pub(super) fn zero_mark_advances(buf: &mut Buffer, hang: bool) {
     for (g, p) in buf.info.iter().zip(buf.pos.iter_mut()) {
         if g.class == class::MARK {
+            if hang {
+                p.x_offset -= p.x_advance;
+                p.y_offset -= p.y_advance;
+            }
             p.x_advance = 0.0;
             p.y_advance = 0.0;
         }
