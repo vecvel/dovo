@@ -237,8 +237,8 @@ fn fuzz_type1(data: &[u8]) {
 
 /// Feature tags the shaping target can turn on or off.
 const FEATURES: [&[u8; 4]; 8] = [b"liga", b"kern", b"smcp", b"dlig", b"salt", b"onum", b"frac", b"ss01"];
-/// Scripts the shaping target can ask for (index 0: from the text).
-const SCRIPTS: [&[u8; 4]; 6] = [b"DFLT", b"latn", b"grek", b"cyrl", b"arab", b"dev2"];
+/// Scripts the shaping target can ask for, one per shaping model (index 0: from the text).
+const SCRIPTS: [&[u8; 4]; 8] = [b"DFLT", b"latn", b"arab", b"hebr", b"thai", b"dev2", b"bng2", b"tml2"];
 
 fn fuzz_shape(data: &[u8]) {
     if data.len() < 3 {
@@ -344,7 +344,19 @@ pub fn synth_seeds() -> Vec<(&'static str, Vec<u8>)> {
         ("font_type1", type1_pfb()),
         ("font_catalog", include_bytes!("../../font/data/google_fonts.catalog").to_vec()),
     ];
-    for (font, text, opts) in [(&ttf, "ABC AB BA", 0u8), (&var, "ABBA CAB", 0x29), (&ttf, "AÉB Ωβ", 0x41)] {
+    let shaped = [
+        (&ttf, "ABC AB BA", 0u8),
+        (&var, "ABBA CAB", 0x29),
+        (&ttf, "AÉB Ωβ", 0x41),
+        // The other models, on glyphs the font lacks: joining, marks, syllables, reordering.
+        (&ttf, "مرحبا بالعالم ـلا", 0x12),
+        (&ttf, "שָׁלוֹם", 0x13),
+        (&ttf, "กำ ป่า ลำ", 0x04),
+        (&ttf, "कि र्क क्षि ि", 0x05),
+        (&ttf, "কি র্ক কো", 0x06),
+        (&ttf, "கொ ஸ்ரீ கை", 0x07),
+    ];
+    for (font, text, opts) in shaped {
         let mut input = (font.len() as u16).to_be_bytes().to_vec();
         input.extend_from_slice(font);
         input.push(opts);
