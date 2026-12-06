@@ -178,8 +178,8 @@ fn position_around(font: &Font, coords: &[i16], buf: &mut Buffer, base: usize, e
     let mut stack = base_box;
     for i in base + 1..end {
         let g = buf.info[i];
-        let class = placement(&g);
-        if class == 0 {
+        let place_class = placement(&g);
+        if place_class == 0 {
             let p = &buf.pos[i];
             let sign = if rtl { 1 } else { -1 };
             dx += sign * int(p.x_advance);
@@ -200,12 +200,12 @@ fn position_around(font: &Font, coords: &[i16], buf: &mut Buffer, base: usize, e
                 component_box.width /= components;
             }
         }
-        if class != last_class {
-            last_class = class;
+        if place_class != last_class {
+            last_class = place_class;
             stack = component_box;
         }
         let p = &mut buf.pos[i];
-        if let Some((x, y)) = extents(font, g.glyph, coords).map(|m| place(&mut stack, &m, class, rtl, font.units_per_em() as i64 / 16)) {
+        if let Some((x, y)) = extents(font, g.glyph, coords).map(|m| place(&mut stack, &m, place_class, rtl, font.units_per_em() as i64 / 16)) {
             p.x_offset = x as f32;
             p.y_offset = y as f32;
         }

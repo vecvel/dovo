@@ -8,10 +8,10 @@ UnicodeData.txt and emoji/emoji-data.txt (kept as emoji-data.txt in the folder),
 SHA-256s below. One file comes out, under font/src/shape/ in the core (the second argument,
 default: this repository's core):
 
-    mark_data.rs  spacing marks (general category Mc) and enclosing marks (Me), which with the
-                  nonspacing marks of char_data.rs (Mn and Me) make the marks, and the
-                  Extended_Pictographic characters, which a ZERO WIDTH JOINER before them joins
-                  to the grapheme before (UAX #29).
+    mark_data.rs  spacing marks (general category Mc), which with the marks of char_data.rs
+                  (Mn and Me) make every mark; enclosing marks (Me), which tell those two apart;
+                  and the Extended_Pictographic characters, which a ZERO WIDTH JOINER before them
+                  joins to the grapheme before (UAX #29).
 
 Ranges are written as start arrays beside end arrays, so a lookup is one bisection.
 """
