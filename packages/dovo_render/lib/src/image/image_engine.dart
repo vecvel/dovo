@@ -9,6 +9,8 @@ import 'dart:typed_data';
 import 'image_chain.dart';
 
 /// Opens, describes, previews and saves pictures.
+///
+/// See ARCH §12.8.
 abstract interface class ImageEngine {
   /// What the platform adds to the core on this device.
   ImageFeatures get features;
@@ -51,6 +53,8 @@ abstract interface class ImageEngine {
 }
 
 /// What the platform adds to the core.
+///
+/// See ARCH §12.8.
 final class ImageFeatures {
   /// The features named.
   const ImageFeatures({
@@ -94,6 +98,8 @@ final class ImageFeatures {
 }
 
 /// An open picture file.
+///
+/// See ARCH §12.8.
 final class ImageSource {
   /// The engine's [handle] of a file it describes as [info].
   ImageSource(this.handle, this.info);
@@ -106,6 +112,8 @@ final class ImageSource {
 }
 
 /// What a picture file says about itself.
+///
+/// See ARCH §12.8.
 final class ImageFileInfo {
   /// A description.
   const ImageFileInfo({
@@ -218,6 +226,8 @@ final class ImageFileInfo {
 }
 
 /// Packed 8-bit samples: [channels] 1 (gray) or 4 (RGBA, straight alpha).
+///
+/// See ARCH §12.8.
 final class ImagePixels {
   /// [bytes] of a [width] x [height] picture.
   const ImagePixels(this.width, this.height, this.channels, this.bytes);
@@ -236,6 +246,8 @@ final class ImagePixels {
 }
 
 /// A frame of an animation, and how long it shows.
+///
+/// See ARCH §12.8.
 final class ImageFrame {
   /// [pixels] shown for [delay].
   const ImageFrame(this.pixels, this.delay);
@@ -248,6 +260,8 @@ final class ImageFrame {
 }
 
 /// Follows a piece of work: its progress, and a way to stop it.
+///
+/// See ARCH §12.8.
 final class ImageTask {
   final _progress = StreamController<double>.broadcast(sync: true);
   void Function()? _stop;
@@ -288,6 +302,8 @@ final class ImageTask {
 }
 
 /// Why the engine failed (the core's result codes, in order).
+///
+/// See ARCH §12.8.
 enum ImageErrorCode {
   /// No failure.
   ok,
@@ -324,6 +340,8 @@ enum ImageErrorCode {
 }
 
 /// A failure of the image engine.
+///
+/// See ARCH §12.8.
 final class ImageEngineException implements Exception {
   /// A failure of kind [code].
   const ImageEngineException(this.code, this.message);

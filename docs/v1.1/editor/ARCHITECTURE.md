@@ -963,6 +963,22 @@ Rules: host handlers run on the platform main thread, validate, post to an engin
 
 iOS: `FlutterTexture.copyPixelBuffer` returns the latest BGRA IOSurface-backed `CVPixelBuffer` (zero-copy into Impeller), driven by a `CADisplayLink` at the project fps; registration and `textureFrameAvailable` on the platform thread. **Preview A/V latency:** Flutter composites a texture 1–2 vsyncs after it is marked available while audio is not delayed, so iOS asks for `itemTime(forHostTime: displayLink.targetTimestamp + measuredTextureLatency)` (latency measured once per session from Flutter frame timings) and Android measures the SurfaceProducer → raster latency and, if Media3's audio sink allows a presentation delay, delays audio to match (V-N23). Preview A/V tolerance: ≤ 1 frame and ≤ 40 ms after compensation; export keeps ≤ 1 frame and ≤ 20 ms (§11.5). **Measured (V-N23; simulator and emulator, device numbers deferred to QA-03, recorded by ENG-06 2026-10-11):** iOS (IOS-01 §2.8, Flutter 3.44.2 Impeller, 60 Hz, 30 fps content): the Flutter texture adds **exactly one vsync** (16.67 ms p50 and p95); compensated with `targetTimestamp + 16.67 ms` the A/V offset is 10–14 ms mean (the 30 fps / 60 Hz phase), 148/148 and 146/147 frames within ≤ 1 frame and ≤ 40 ms. `FrameTiming` timestamps are `CLOCK_MONOTONIC_RAW` while `CADisplayLink`/`CACurrentMediaTime` are `mach_absolute_time`, so the latency measurement converts with a natively sampled offset (`clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW) − CACurrentMediaTime()`); texture-only frames produce no `FrameTiming`, so it runs while the playhead painter rebuilds every vsync. The first ticks after `play()` may deliver one stale frame: hold the paused frame until the first new one. Android (AND-01): video release vs audible audio −6.6 to −9.5 ms; the `ImageReader` stand-in for the `SurfaceProducer` receives each frame 43–45 ms before its release time; **Media3's audio sink can shift audio**: a `ForwardingAudioSink` reporting position + 40 ms moved video 34–36 ms relative to audio, so AND-16 applies one signed offset to its audio slots (or to its frame clock). The end-to-end Android number including Flutter's raster delay is QA-03's. Android: `TextureRegistry.createSurfaceProducer(SurfaceLifecycle.resetInBackground)`; `onSurfaceCleanup` detaches the player surface (main thread waits ≤ 500 ms on a latch; the preview thread never waits on main); `onSurfaceAvailable` reattaches and redraws the last frame. One texture id may back two `Texture` widgets (editor and fullscreen; P2 verified in UX-18, fallback: move the single widget).
 
+### 12.8 Image engine (photo tools; ENGINE_TODO §3D)
+
+`lib/src/image/` is the still-picture contract the photo tools use; the core's image crate does the work
+through FFI (device engine in `lib/src/bridge/image/`, fake in `lib/src/fake/`).
+
+- `image_engine.dart`: `ImageEngine` opens picture files without decoding them (`ImageSource`,
+  `ImageFileInfo`), previews a chain as RGBA (`ImagePixels`), reads animation frames (`ImageFrame`),
+  saves or encodes a chain, and reports what the platform adds (`ImageFeatures`). Work runs off the UI
+  isolate; an `ImageTask` follows and stops it; failures are `ImageEngineException` with an
+  `ImageErrorCode`.
+- `image_chain.dart`: an `ImageChain` is a list of `ImageOp`s (crop, resize, orient, rotate,
+  perspective, warp, colour conversion, profile, look, shapes, shadows, layers, mattes, subject, text)
+  and an `ImageOutput`, serialized to the core's recipe bytes. The value types (`ImageColour`,
+  `ImagePaint`, `ImagePath`, `ImageBlend`, `ImageOperator`, fill rules, sampling, edges, resize
+  filters, colour spaces and intents) are the drawing engine's (`core/draw`) and the image crate's.
+
 ---
 ## 13. Preview pipeline
 

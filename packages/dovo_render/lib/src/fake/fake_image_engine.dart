@@ -9,7 +9,7 @@ import 'dart:typed_data';
 import '../image/image_chain.dart';
 import '../image/image_engine.dart';
 
-/// The fake image engine.
+/// The fake image engine for widget tests (ARCH §12.8).
 final class FakeImageEngine implements ImageEngine {
   /// Every feature by default.
   FakeImageEngine({this.features = const ImageFeatures(readHeif: true, writeHeic: true, subject: true, text: true, things: true, findText: true)});
