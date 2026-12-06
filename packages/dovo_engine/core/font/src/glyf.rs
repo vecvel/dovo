@@ -38,6 +38,8 @@ pub struct Points {
     /// The four phantom points after variations: horizontal origin and advance, vertical origin
     /// and advance.
     pub phantom: [(f32, f32); 4],
+    /// Scratch for the flags of the simple glyph being read.
+    flags: Vec<u8>,
 }
 
 const ARG_WORDS: u16 = 0x0001;
@@ -119,14 +121,23 @@ impl<'a> Glyf<'a> {
     /// is at x = 0, where TrueType rasterizers put it.
     pub fn points(&self, glyph: u16, coords: &[i16], gvar: Option<&Gvar>, metrics: &dyn Fn(u16) -> PhantomMetrics) -> Result<Points> {
         let mut out = Points::default();
-        self.load(glyph, coords, gvar, metrics, 0, &mut out)?;
+        self.points_into(glyph, coords, gvar, metrics, &mut out)?;
+        Ok(out)
+    }
+
+    /// `points` into `out` (cleared first), reusing its buffers.
+    fn points_into(&self, glyph: u16, coords: &[i16], gvar: Option<&Gvar>, metrics: &dyn Fn(u16) -> PhantomMetrics, out: &mut Points) -> Result<()> {
+        out.points.clear();
+        out.on_curve.clear();
+        out.ends.clear();
+        self.load(glyph, coords, gvar, metrics, 0, out)?;
         let origin = out.phantom[0].0;
         if origin != 0.0 {
             for p in out.points.iter_mut().chain(out.phantom.iter_mut()) {
                 p.0 -= origin;
             }
         }
-        Ok(out)
+        Ok(())
     }
 
     fn load(
@@ -220,11 +231,18 @@ impl<'a> Glyf<'a> {
         let first = out.points.len();
         for c in &comps {
             let start = out.points.len();
-            let mut sub = Points { points: std::mem::take(&mut out.points), on_curve: std::mem::take(&mut out.on_curve), ends: std::mem::take(&mut out.ends), phantom: [(0.0, 0.0); 4] };
+            let mut sub = Points {
+                points: std::mem::take(&mut out.points),
+                on_curve: std::mem::take(&mut out.on_curve),
+                ends: std::mem::take(&mut out.ends),
+                phantom: [(0.0, 0.0); 4],
+                flags: std::mem::take(&mut out.flags),
+            };
             let r = self.load(c.glyph, coords, gvar, metrics, depth + 1, &mut sub);
             out.points = sub.points;
             out.on_curve = sub.on_curve;
             out.ends = sub.ends;
+            out.flags = sub.flags;
             r?;
             let [xx, xy, yx, yy] = c.matrix;
             let transformed = c.flags & (HAVE_SCALE | HAVE_XY_SCALE | HAVE_2X2) != 0;
@@ -281,9 +299,17 @@ impl<'a> Glyf<'a> {
         metrics: &dyn Fn(u16) -> PhantomMetrics,
         sink: &mut dyn OutlineSink,
     ) -> Result<[(f32, f32); 4]> {
-        let p = self.points(glyph, coords, gvar, metrics)?;
-        emit(&p, sink);
-        Ok(p.phantom)
+        // The buffers of the thread's last glyph are reused (a sink that draws another glyph
+        // meanwhile gets fresh ones).
+        thread_local!(static SCRATCH: std::cell::Cell<Points> = std::cell::Cell::new(Points::default()));
+        let mut p = SCRATCH.with(|s| s.take());
+        let r = self.points_into(glyph, coords, gvar, metrics, &mut p);
+        if r.is_ok() {
+            emit(&p, sink);
+        }
+        let phantom = p.phantom;
+        SCRATCH.with(|s| s.set(p));
+        r.map(|_| phantom)
     }
 }
 
@@ -315,7 +341,6 @@ fn read_simple(d: &[u8], contours: usize, out: &mut Points) -> Result<()> {
     let mut r = Reader::at(d, 10)?;
     let base = out.points.len();
     let mut last_end: Option<usize> = None;
-    let mut ends = Vec::with_capacity(contours);
     for _ in 0..contours {
         let e = r.u16()? as usize;
         // Ends must not decrease; a repeated end is an empty contour.
@@ -323,7 +348,7 @@ fn read_simple(d: &[u8], contours: usize, out: &mut Points) -> Result<()> {
             return Err(Error::Malformed("contour end points"));
         }
         last_end = Some(e);
-        ends.push(e);
+        out.ends.push(base + e);
     }
     let n = last_end.map_or(0, |e| e + 1);
     if base + n > MAX_POINTS {
@@ -331,41 +356,40 @@ fn read_simple(d: &[u8], contours: usize, out: &mut Points) -> Result<()> {
     }
     let instructions = r.u16()? as usize;
     r.skip(instructions)?;
-    let mut flags = Vec::with_capacity(n);
-    while flags.len() < n {
+    // The flags go into `flags` (kept with the points' buffers), then x into the points and y
+    // onto them.
+    out.flags.clear();
+    while out.flags.len() < n {
         let f = r.u8()?;
-        flags.push(f);
+        out.flags.push(f);
         if f & 0x08 != 0 {
             let repeat = r.u8()? as usize;
-            for _ in 0..repeat.min(n - flags.len()) {
-                flags.push(f);
-            }
+            let k = repeat.min(n - out.flags.len());
+            out.flags.extend(std::iter::repeat_n(f, k));
         }
     }
-    let mut xs = Vec::with_capacity(n);
+    out.points.reserve(n);
+    out.on_curve.reserve(n);
     let mut v = 0i32;
-    for &f in &flags {
+    for &f in &out.flags {
         if f & 0x02 != 0 {
             let b = r.u8()? as i32;
             v += if f & 0x10 != 0 { b } else { -b };
         } else if f & 0x10 == 0 {
             v += r.i16()? as i32;
         }
-        xs.push(v);
+        out.points.push((v as f32, 0.0));
+        out.on_curve.push(f & 1 != 0);
     }
     v = 0;
-    for (i, &f) in flags.iter().enumerate() {
+    for (p, &f) in out.points[base..].iter_mut().zip(&out.flags) {
         if f & 0x04 != 0 {
             let b = r.u8()? as i32;
             v += if f & 0x20 != 0 { b } else { -b };
         } else if f & 0x20 == 0 {
             v += r.i16()? as i32;
         }
-        out.points.push((xs[i] as f32, v as f32));
-        out.on_curve.push(f & 1 != 0);
-    }
-    for e in ends {
-        out.ends.push(base + e);
+        p.1 = v as f32;
     }
     Ok(())
 }
