@@ -16,6 +16,14 @@
 //!         with the original's.
 //!     fontcheck time <font file>
 //!         Parse time, memory touched, and the time to draw every glyph.
+//!     fontcheck shape-batch <font file> <face index> <corpus> [--script TAG] [--lang TAG] [--dir ltr|rtl] [--time [--passes N]]
+//!         Shapes every non-empty line of the corpus as one run (default features, default
+//!         instance, one plan per script and direction, script from the line's first character
+//!         that has one unless given) and prints `<line>\t<glyph>@<x>,<y>+<advance> …\t<total
+//!         advance>`: glyphs in visual order, x,y the glyph origin (pen plus offset), font units
+//!         rounded to 1/64; the format of the oracle drivers it is compared with. `--time`
+//!         prints instead the best of N (default 3) times, after a warm pass, to shape the corpus and to
+//!         draw every glyph's outline once.
 
 use dovo_base::outline::OutlineSink;
 use dovo_font::{Font, Tag, container, sfnt};
@@ -613,6 +621,111 @@ fn subset(font_path: &str, index: Option<&String>) -> ExitCode {
     if ok { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }
 
+/// A value in font units rounded to 1/64, shortest decimal form.
+fn units(v: f64) -> String {
+    let r = (v * 64.0).round() / 64.0;
+    let s = format!("{:.6}", if r == 0.0 { 0.0 } else { r });
+    s.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+#[derive(Default)]
+struct Count(usize);
+
+impl OutlineSink for Count {
+    fn move_to(&mut self, _: f32, _: f32) {
+        self.0 += 1;
+    }
+    fn line_to(&mut self, _: f32, _: f32) {
+        self.0 += 1;
+    }
+    fn quad_to(&mut self, _: f32, _: f32, _: f32, _: f32) {
+        self.0 += 1;
+    }
+    fn cubic_to(&mut self, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32) {
+        self.0 += 1;
+    }
+    fn close(&mut self) {
+        self.0 += 1;
+    }
+}
+
+fn shape_batch(args: &[String]) -> ExitCode {
+    use dovo_font::shape::{Direction, ShapeOptions, ShapePlan, ShapedGlyph, script_of_text};
+    let (mut script, mut language, mut direction, mut timing, mut passes) = (None, None, None, false, 3usize);
+    let mut i = 3;
+    while i < args.len() {
+        match (args[i].as_str(), args.get(i + 1)) {
+            ("--time", _) => timing = true,
+            ("--script", Some(t)) => script = Some(Tag::from_str_lossy(t)),
+            ("--lang", Some(t)) => language = Some(Tag::from_str_lossy(t)),
+            ("--passes", Some(n)) => passes = n.parse().unwrap_or(3).max(1),
+            ("--dir", Some(d)) => direction = Some(if d == "rtl" { Direction::RightToLeft } else { Direction::LeftToRight }),
+            _ => {
+                eprintln!("shape-batch: unknown argument {}", args[i]);
+                return ExitCode::FAILURE;
+            }
+        }
+        i += if args[i] == "--time" { 1 } else { 2 };
+    }
+    let raw = std::fs::read(&args[0]).expect("font file");
+    let data = container::decode(&raw).expect("font container");
+    let font = Font::parse(&data, args[1].parse().expect("face index")).expect("font");
+    let corpus = std::fs::read_to_string(&args[2]).expect("corpus");
+    let lines: Vec<&str> = corpus.split('\n').collect();
+    let mut plans: Vec<(Option<Tag>, ShapePlan)> = Vec::new();
+    let mut shape = |text: &str| -> Vec<ShapedGlyph> {
+        let s = script.or_else(|| script_of_text(text));
+        let k = match plans.iter().position(|p| p.0 == s) {
+            Some(k) => k,
+            None => {
+                plans.push((s, ShapePlan::new(&font, &[], &ShapeOptions { script: s, language, direction, features: &[], point_size: None })));
+                plans.len() - 1
+            }
+        };
+        plans[k].1.shape(text)
+    };
+    if timing {
+        let mut best = f64::INFINITY;
+        for pass in 0..=passes {
+            let t = std::time::Instant::now();
+            for l in lines.iter().filter(|l| !l.is_empty()) {
+                std::hint::black_box(shape(l));
+            }
+            if pass > 0 {
+                best = best.min(t.elapsed().as_secs_f64() * 1e3);
+            }
+        }
+        let mut best_outline = f64::INFINITY;
+        let mut sink = Count::default();
+        for _ in 0..passes {
+            sink.0 = 0;
+            let t = std::time::Instant::now();
+            for g in 0..font.num_glyphs() {
+                let _ = font.outline(g, &[], &mut sink);
+            }
+            best_outline = best_outline.min(t.elapsed().as_secs_f64() * 1e3);
+        }
+        println!("shape_ms\t{best:.3}\noutline_ms\t{best_outline:.3}\nglyphs\t{}\nsegments\t{}", font.num_glyphs(), sink.0);
+        return ExitCode::SUCCESS;
+    }
+    let mut out = String::new();
+    for (n, l) in lines.iter().enumerate().filter(|(_, l)| !l.is_empty()) {
+        let (mut x, mut y) = (0f64, 0f64);
+        let glyphs: Vec<String> = shape(l)
+            .iter()
+            .map(|g| {
+                let s = format!("{}@{},{}+{}", g.glyph, units(x + g.x_offset as f64), units(y + g.y_offset as f64), units(g.x_advance as f64));
+                x += g.x_advance as f64;
+                y += g.y_advance as f64;
+                s
+            })
+            .collect();
+        out.push_str(&format!("{}\t{}\t{}\n", n + 1, glyphs.join(" "), units(x)));
+    }
+    print!("{out}");
+    ExitCode::SUCCESS
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
@@ -620,8 +733,11 @@ fn main() -> ExitCode {
         Some("time") if args.len() == 3 => time(&args[2]),
         Some("subset") if args.len() >= 3 => subset(&args[2], args.get(3)),
         Some("outline") if args.len() >= 4 => outline(&args[2], &args[3], args.get(4), args.get(5)),
+        Some("shape-batch") if args.len() >= 5 => shape_batch(&args[2..]),
         _ => {
-            eprintln!("usage: fontcheck compare <font> <dump> [strings] | subset <font> [index] | outline <font> <glyph> [index] | time <font>");
+            eprintln!(
+                "usage: fontcheck compare <font> <dump> [strings] | subset <font> [index] | outline <font> <glyph> [index] | time <font> | shape-batch <font> <index> <corpus> [--script TAG] [--lang TAG] [--dir ltr|rtl] [--time [--passes N]]"
+            );
             ExitCode::FAILURE
         }
     }

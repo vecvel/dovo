@@ -57,6 +57,14 @@ impl<'a> Coverage<'a> {
 
     pub const EMPTY: Coverage<'static> = Coverage::Glyphs(&[]);
 
+    /// The table's last glyph: the highest covered when it is sorted as the format requires.
+    pub fn last(&self) -> Option<u16> {
+        match *self {
+            Coverage::Glyphs(a) => a.as_chunks::<2>().0.last().map(|&c| u16::from_be_bytes(c)),
+            Coverage::Ranges(a) => a.as_chunks::<6>().0.last().map(|r| u16::from_be_bytes([r[2], r[3]])),
+        }
+    }
+
     /// The glyph's coverage index.
     pub fn get(&self, glyph: u16) -> Option<u16> {
         match *self {
@@ -91,6 +99,25 @@ impl<'a> Coverage<'a> {
                 }
                 None
             }
+        }
+    }
+
+    /// Sets the bits of the covered glyphs in `set` (glyph `g` is bit `g % 64` of word `g / 64`);
+    /// false, leaving `set` partly filled, when a glyph lies past it.
+    pub fn add_to_set(&self, set: &mut [u64]) -> bool {
+        let mut add = |g: u16| match set.get_mut(g as usize / 64) {
+            Some(w) => {
+                *w |= 1 << (g % 64);
+                true
+            }
+            None => false,
+        };
+        match *self {
+            Coverage::Glyphs(a) => a.as_chunks::<2>().0.iter().all(|&c| add(u16::from_be_bytes(c))),
+            Coverage::Ranges(a) => a.as_chunks::<6>().0.iter().all(|r| {
+                let (start, end) = (u16::from_be_bytes([r[0], r[1]]), u16::from_be_bytes([r[2], r[3]]));
+                (start..=end).all(&mut add)
+            }),
         }
     }
 
@@ -147,6 +174,32 @@ impl Digest {
 
     pub fn may_meet(&self, other: &Digest) -> bool {
         self.0.iter().zip(&other.0).all(|(a, b)| a & b != 0)
+    }
+}
+
+/// The glyphs a buffer has held: exactly, as a bit set, and as a digest for lookups without an
+/// exact start set.
+#[derive(Clone, Debug, Default)]
+pub(super) struct GlyphSet {
+    digest: Digest,
+    bits: Vec<u64>,
+}
+
+impl GlyphSet {
+    pub fn of(glyphs: impl Iterator<Item = u16>) -> GlyphSet {
+        let mut set = GlyphSet::default();
+        glyphs.for_each(|g| set.add(g));
+        set
+    }
+
+    #[inline]
+    pub fn add(&mut self, glyph: u16) {
+        self.digest.add(glyph);
+        let w = glyph as usize / 64;
+        if w >= self.bits.len() {
+            self.bits.resize(w + 1, 0);
+        }
+        self.bits[w] |= 1 << (glyph % 64);
     }
 }
 
@@ -244,6 +297,29 @@ pub(super) struct Subtable<'a> {
     pub coverage: Coverage<'a>,
     /// The glyphs of `coverage`, to skip its search for most glyphs.
     pub digest: Digest,
+    /// Where the same glyphs lie exactly in the lookup's `bits` (start and length in words);
+    /// no words when the table's allowance was spent.
+    bits: (u32, u32),
+    /// Whether applying the subtable needs the glyph's coverage index (all but format 2 and 3
+    /// contexts and class pairs, which only need to know the glyph is covered).
+    indexed: bool,
+    /// A class pair's first and second class definitions as arrays in the lookup's `dense`.
+    classes: [Dense; 2],
+}
+
+/// A class definition by ranges laid out as an array: glyphs `first..first + len` at `at`.
+#[derive(Clone, Copy, Debug, Default)]
+struct Dense {
+    at: u32,
+    first: u16,
+    len: u16,
+}
+
+/// What a GSUB or GPOS table may spend on lookup accelerators: words of coverage bit sets and
+/// entries of class arrays.
+struct Allowance {
+    bits: usize,
+    classes: usize,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -255,12 +331,120 @@ pub(super) struct Lookup<'a> {
     pub subtables: Vec<Subtable<'a>>,
     /// The glyphs any subtable starts at, to reject glyphs without searching each coverage.
     pub digest: Digest,
+    /// The same glyphs exactly, as a bit set, when they all lie below `EXACT_GLYPHS`.
+    pub exact: Option<Box<[u64]>>,
+    /// The subtables' coverages as bit sets (`Subtable::bits`).
+    bits: Vec<u64>,
+    /// Class pairs' class definitions as arrays (`Subtable::classes`).
+    dense: Vec<u16>,
 }
 
-impl Lookup<'_> {
+/// Lookups whose start glyphs all lie below this keep them as an exact bit set (at most 2 KB).
+const EXACT_GLYPHS: usize = 0x4000;
+
+/// The words of subtable bit sets one GSUB or GPOS table may keep (256 KB); later subtables
+/// search their coverage after the digest.
+const SUBTABLE_BITS: usize = 32768;
+/// The class array entries one table may keep (256 KB); later class pairs search their ranges.
+const DENSE_CLASSES: usize = 131072;
+
+impl<'a> Lookup<'a> {
+    /// Whether the lookup may start at a glyph of `set`.
+    #[inline]
+    pub fn may_meet(&self, set: &GlyphSet) -> bool {
+        match &self.exact {
+            Some(exact) => exact.iter().zip(&set.bits).any(|(a, b)| a & b != 0),
+            None => self.digest.may_meet(&set.digest),
+        }
+    }
+
+    /// The glyph's coverage index in `sub`, or 0 when the subtable doesn't use it; `None` when
+    /// the glyph isn't covered.
+    #[inline]
+    pub fn coverage_index(&self, sub: &Subtable<'a>, glyph: u16) -> Option<u16> {
+        let (start, words) = (sub.bits.0 as usize, sub.bits.1 as usize);
+        if words > 0 {
+            let w = glyph as usize / 64;
+            if w >= words || self.bits.get(start + w).is_none_or(|b| b >> (glyph % 64) & 1 == 0) {
+                return None;
+            }
+            if !sub.indexed {
+                return Some(0);
+            }
+        } else if !sub.digest.may_have(glyph) {
+            return None;
+        }
+        sub.coverage.get(glyph)
+    }
+
+    /// Class `k` (0 first, 1 second) of `glyph` in a class pair, when the subtable keeps it as
+    /// an array.
+    #[inline]
+    pub fn pair_class(&self, sub: &Subtable<'a>, k: usize, glyph: u16) -> Option<u16> {
+        let d = sub.classes[k];
+        if d.len == 0 {
+            return None;
+        }
+        let i = glyph.wrapping_sub(d.first) as usize;
+        Some(if i < d.len as usize { self.dense.get(d.at as usize + i).copied().unwrap_or(0) } else { 0 })
+    }
+
+    /// Lays out a class definition by ranges as an array while `allowance` lasts; only sorted,
+    /// disjoint ranges (which searching reads the same way).
+    fn add_dense(&mut self, def: ClassDef, allowance: &mut usize) -> Dense {
+        let ClassDef::Ranges(a) = def else { return Dense::default() };
+        let ranges: Vec<(u16, u16, u16)> =
+            a.as_chunks::<6>().0.iter().map(|r| (u16::from_be_bytes([r[0], r[1]]), u16::from_be_bytes([r[2], r[3]]), u16::from_be_bytes([r[4], r[5]]))).collect();
+        let (Some(first), Some(last)) = (ranges.first(), ranges.last()) else { return Dense::default() };
+        let sorted = ranges.iter().all(|r| r.0 <= r.1) && ranges.windows(2).all(|w| w[0].1 < w[1].0);
+        let len = (last.1 - first.0) as usize + 1;
+        if !sorted || len > u16::MAX as usize || len > *allowance {
+            return Dense::default();
+        }
+        *allowance -= len;
+        let at = self.dense.len();
+        self.dense.resize(at + len, 0);
+        for &(start, end, class) in &ranges {
+            let from = at + (start - first.0) as usize;
+            self.dense[from..=from + (end - start) as usize].fill(class);
+        }
+        Dense { at: at as u32, first: first.0, len: len as u16 }
+    }
+
+    /// Adds the exact set of `coverage` to `bits` while `allowance` lasts.
+    fn add_bits(&mut self, coverage: Coverage, allowance: &mut usize) -> (u32, u32) {
+        let Some(last) = coverage.last() else { return (0, 0) };
+        let words = last as usize / 64 + 1;
+        if words > *allowance {
+            return (0, 0);
+        }
+        let start = self.bits.len();
+        self.bits.resize(start + words, 0);
+        // Unsorted coverage tables reach past their last entry: they keep the search.
+        if !coverage.add_to_set(&mut self.bits[start..]) {
+            self.bits.truncate(start);
+            return (0, 0);
+        }
+        *allowance -= words;
+        (start as u32, words as u32)
+    }
+
     #[inline]
     pub fn may_start(&self, glyph: u16) -> bool {
-        self.digest.may_have(glyph)
+        match &self.exact {
+            Some(set) => set.get(glyph as usize / 64).is_some_and(|w| w >> (glyph % 64) & 1 != 0),
+            None => self.digest.may_have(glyph),
+        }
+    }
+
+    /// Builds `exact` from the subtables' coverages.
+    fn make_exact(&mut self) {
+        let mut set = vec![0u64; EXACT_GLYPHS / 64];
+        if self.subtables.iter().all(|s| s.coverage.add_to_set(&mut set)) {
+            let used = set.iter().rposition(|&w| w != 0).map_or(0, |i| i + 1);
+            set.truncate(used);
+            self.exact = Some(set.into_boxed_slice());
+        }
     }
 }
 
@@ -294,22 +478,23 @@ impl<'a> LayoutTable<'a> {
         let variations = if minor >= 1 { offset32(data, 10) } else { None };
         let count = (u16_(lookup_list, 0).unwrap_or(0) as usize).min(MAX_LOOKUPS);
         let mut lookups = Vec::with_capacity(count);
-        let mut budget = MAX_SUBTABLES;
+        let (mut budget, mut allowance) = (MAX_SUBTABLES, Allowance { bits: SUBTABLE_BITS, classes: DENSE_CLASSES });
         for i in 0..count {
-            let l = offset16(lookup_list, 2 + i * 2).and_then(|t| parse_lookup(t, extension, mark_sets, &mut budget));
+            let l = offset16(lookup_list, 2 + i * 2).and_then(|t| parse_lookup(t, extension, mark_sets, &mut budget, &mut allowance));
             lookups.push(l.unwrap_or_default());
         }
         Some(LayoutTable { scripts, features, lookups, variations })
     }
 
-    /// The script table for the first of `tags` the font has, else its default script.
-    pub fn script(&self, tags: &[Tag]) -> Option<&'a [u8]> {
+    /// The script table for the first of `tags` the font has, else its default script, with the
+    /// tag it was found under.
+    pub fn script_and_tag(&self, tags: &[Tag]) -> Option<(&'a [u8], Tag)> {
         let n = u16_(self.scripts, 0)? as usize;
         let find = |want: Tag| {
             (0..n).find_map(|i| {
                 let at = 2 + i * 6;
                 let tag = Tag(self.scripts.get(at..at + 4)?.try_into().ok()?);
-                if tag == want { offset16(self.scripts, at + 4) } else { None }
+                if tag == want { offset16(self.scripts, at + 4).map(|s| (s, tag)) } else { None }
             })
         };
         tags.iter()
@@ -425,7 +610,7 @@ fn substitute_feature(subst: &[u8], index: u16) -> Option<&[u8]> {
     None
 }
 
-fn parse_lookup<'a>(t: &'a [u8], extension: u16, mark_sets: &[Coverage<'a>], budget: &mut usize) -> Option<Lookup<'a>> {
+fn parse_lookup<'a>(t: &'a [u8], extension: u16, mark_sets: &[Coverage<'a>], budget: &mut usize, allowance: &mut Allowance) -> Option<Lookup<'a>> {
     let kind = u16_(t, 0)?;
     let flag = u16_(t, 2)?;
     let n = u16_(t, 4)? as usize;
@@ -435,7 +620,7 @@ fn parse_lookup<'a>(t: &'a [u8], extension: u16, mark_sets: &[Coverage<'a>], bud
     } else {
         None
     };
-    let mut lookup = Lookup { flag, filter, subtables: Vec::with_capacity(n.min(*budget)), digest: Digest::default() };
+    let mut lookup = Lookup { flag, filter, subtables: Vec::with_capacity(n.min(*budget)), digest: Digest::default(), exact: None, bits: Vec::new(), dense: Vec::new() };
     for i in 0..n {
         if *budget == 0 {
             break;
@@ -459,8 +644,20 @@ fn parse_lookup<'a>(t: &'a [u8], extension: u16, mark_sets: &[Coverage<'a>], bud
         let mut digest = Digest::default();
         coverage.add_to_digest(&mut digest);
         lookup.digest.merge(&digest);
-        lookup.subtables.push(Subtable { kind: sub_kind, data, coverage, digest });
+        let context = if extension == EXTENSION_GSUB { matches!(sub_kind, 5 | 6) } else { matches!(sub_kind, 7 | 8) };
+        let class_pair = extension == EXTENSION_GPOS && sub_kind == 2 && u16_(data, 0) == Some(2);
+        let indexed = !(class_pair || context && matches!(u16_(data, 0), Some(2 | 3)));
+        let sub_bits = lookup.add_bits(coverage, &mut allowance.bits);
+        let classes = if class_pair {
+            [ClassDef::at(data, 8), ClassDef::at(data, 10)].map(|def| lookup.add_dense(def, &mut allowance.classes))
+        } else {
+            [Dense::default(); 2]
+        };
+        lookup.subtables.push(Subtable { kind: sub_kind, data, coverage, digest, bits: sub_bits, indexed, classes });
     }
+    lookup.bits.shrink_to_fit();
+    lookup.dense.shrink_to_fit();
+    lookup.make_exact();
     Some(lookup)
 }
 

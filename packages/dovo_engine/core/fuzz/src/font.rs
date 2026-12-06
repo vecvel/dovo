@@ -2,7 +2,7 @@
 //!
 //! - `font_sfnt`, `font_woff2`: each input is a font file (TrueType, OpenType, a collection,
 //!   WOFF or WOFF 2.0; the two targets differ in their seeds). Up to 4 faces are read: metrics,
-//!   names, cmap lookups, kerning, and the outline, advance and side bearing of up to 256 glyphs,
+//!   names, cmap lookups, and the outline, advance and side bearing of up to 256 glyphs,
 //!   at the default instance and, for a variable face, at every axis's end. Every coordinate must
 //!   be finite. The first glyphs are subset (TrueType: ids kept; CFF: subroutines kept); a subset
 //!   that's written must read back with the same outlines, and its PDF width arrays and ToUnicode
@@ -15,6 +15,10 @@
 //! - `font_shape`: a big-endian 16-bit length, a font file of that length, an options byte
 //!   (script, direction, up to three features) and UTF-8 text (up to 256 characters); every
 //!   shaped glyph's cluster must be a character boundary of the text and every advance finite.
+//! - `font_aat`: an options byte (as `font_shape`), a count of tables, that many tables (a kind
+//!   byte picking `morx`, `kerx`, `kern`, `trak`, `ankr` or `feat`, a big-endian 16-bit length and
+//!   the table) added to a small TrueType font with a `STAT` table, then UTF-8 text; shaped at
+//!   12 points with the same checks as `font_shape`.
 //! - `font_catalog`: a font catalog's text; one that reads must write back to text that reads to
 //!   the same catalog, and every name in it is matched against it.
 
@@ -35,6 +39,7 @@ pub const FONT_TARGETS: &[&str] = &[
     "font_cff",
     "font_type1",
     "font_shape",
+    "font_aat",
     "font_catalog",
 ];
 
@@ -50,6 +55,7 @@ pub fn fuzz_font(name: &str, data: &[u8]) {
         "font_cff" => fuzz_cff(data),
         "font_type1" => fuzz_type1(data),
         "font_shape" => fuzz_shape(data),
+        "font_aat" => fuzz_aat(data),
         "font_catalog" => fuzz_catalog(data),
         _ => panic!("unknown font target {name}"),
     }
@@ -129,7 +135,6 @@ fn check_face(font: &Font) {
     for g in 0..n.min(GLYPHS) {
         let _ = font.side_bearing(g);
         let _ = font.glyph_name(g);
-        let _ = font.kern_pair(g, g.wrapping_add(1));
     }
     check_subset(font);
 }
@@ -232,8 +237,8 @@ fn fuzz_type1(data: &[u8]) {
 
 /// Feature tags the shaping target can turn on or off.
 const FEATURES: [&[u8; 4]; 8] = [b"liga", b"kern", b"smcp", b"dlig", b"salt", b"onum", b"frac", b"ss01"];
-/// Scripts the shaping target can ask for (index 0: from the text).
-const SCRIPTS: [&[u8; 4]; 6] = [b"DFLT", b"latn", b"grek", b"cyrl", b"arab", b"dev2"];
+/// Scripts the shaping target can ask for, one per shaping model (index 0: from the text).
+const SCRIPTS: [&[u8; 4]; 8] = [b"DFLT", b"latn", b"arab", b"hebr", b"thai", b"dev2", b"bng2", b"tml2"];
 
 fn fuzz_shape(data: &[u8]) {
     if data.len() < 3 {
@@ -245,6 +250,40 @@ fn fuzz_shape(data: &[u8]) {
     let Some((&opts, text)) = rest.split_first() else { return };
     let Ok(decoded) = container::decode(font_data) else { return };
     let Ok(font) = Font::parse(&decoded, 0) else { return };
+    shape_checked(&font, opts, text);
+}
+
+/// Tables `font_aat` inputs add, by kind byte (modulo their count).
+const AAT_TABLES: [&[u8; 4]; 6] = [b"morx", b"kerx", b"kern", b"trak", b"ankr", b"feat"];
+
+fn fuzz_aat(data: &[u8]) {
+    static BASE: std::sync::OnceLock<Vec<([u8; 4], Vec<u8>)>> = std::sync::OnceLock::new();
+    let base = BASE.get_or_init(|| tables(&truetype_font(false)));
+    let [opts, count, rest @ ..] = data else { return };
+    let mut rest = rest;
+    let mut added: Vec<([u8; 4], &[u8])> = Vec::new();
+    for _ in 0..*count % 8 {
+        let [kind, hi, lo, after @ ..] = rest else { return };
+        let len = u16::from_be_bytes([*hi, *lo]) as usize;
+        let Some(table) = after.get(..len) else { return };
+        let tag = *AAT_TABLES[*kind as usize % AAT_TABLES.len()];
+        added.retain(|t| t.0 != tag);
+        added.push((tag, table));
+        rest = &after[len..];
+    }
+    let stat = [0u8, 1, 0, 2, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 20, 0, 0, 0, 0];
+    let mut refs: Vec<(Tag, &[u8])> = base.iter().filter(|t| !added.iter().any(|a| a.0 == t.0)).map(|(t, d)| (Tag(*t), d.as_slice())).collect();
+    refs.extend(added.iter().map(|(t, d)| (Tag(*t), *d)));
+    refs.push((Tag(*b"STAT"), &stat));
+    let file = sfnt::write(sfnt::TRUETYPE, &refs);
+    let Ok(font) = Font::parse(&file, 0) else { return };
+    shape_checked(&font, *opts, rest);
+}
+
+/// Shapes `text` (UTF-8, up to 256 characters) with the options `opts` encodes, at the default
+/// instance and at the first axis's end: every cluster must be a character boundary and every
+/// advance and offset finite.
+fn shape_checked(font: &Font, opts: u8, text: &[u8]) {
     let text: String = String::from_utf8_lossy(text).chars().take(256).collect();
     let script = match (opts & 7) as usize {
         0 => None,
@@ -263,10 +302,10 @@ fn fuzz_shape(data: &[u8]) {
             f
         })
         .collect();
-    let options = ShapeOptions { script, language: None, direction, features: &features };
+    let options = ShapeOptions { script, language: None, direction, features: &features, point_size: Some(12.0) };
     let coords = font.axes().first().map(|a| font.coords(&[(a.tag, a.max)])).unwrap_or_default();
     for c in [&[][..], &coords[..]] {
-        for g in shape::shape(&font, c, &text, &options) {
+        for g in shape::shape(font, c, &text, &options) {
             assert!(text.is_char_boundary(g.cluster as usize), "cluster {} inside a character", g.cluster);
             assert!(g.x_advance.is_finite() && g.y_advance.is_finite() && g.x_offset.is_finite() && g.y_offset.is_finite());
         }
@@ -305,14 +344,226 @@ pub fn synth_seeds() -> Vec<(&'static str, Vec<u8>)> {
         ("font_type1", type1_pfb()),
         ("font_catalog", include_bytes!("../../font/data/google_fonts.catalog").to_vec()),
     ];
-    for (font, text, opts) in [(&ttf, "ABC AB BA", 0u8), (&var, "ABBA CAB", 0x29), (&ttf, "AÉB Ωβ", 0x41)] {
+    let shaped = [
+        (&ttf, "ABC AB BA", 0u8),
+        (&var, "ABBA CAB", 0x29),
+        (&ttf, "AÉB Ωβ", 0x41),
+        // The other models, on glyphs the font lacks: joining, marks, syllables, reordering.
+        (&ttf, "مرحبا بالعالم ـلا", 0x12),
+        (&ttf, "שָׁלוֹם", 0x13),
+        (&ttf, "กำ ป่า ลำ", 0x04),
+        (&ttf, "कि र्क क्षि ि", 0x05),
+        (&ttf, "কি র্ক কো", 0x06),
+        (&ttf, "கொ ஸ்ரீ கை", 0x07),
+    ];
+    for (font, text, opts) in shaped {
         let mut input = (font.len() as u16).to_be_bytes().to_vec();
         input.extend_from_slice(font);
         input.push(opts);
         input.extend_from_slice(text.as_bytes());
         out.push(("font_shape", input));
     }
+    for (opts, tables) in aat_seed_tables() {
+        let mut input = vec![opts, tables.len() as u8];
+        for (kind, table) in tables {
+            input.push(kind);
+            input.extend_from_slice(&(table.len() as u16).to_be_bytes());
+            input.extend_from_slice(&table);
+        }
+        input.extend_from_slice("ABCAB BA CBA".as_bytes());
+        out.push(("font_aat", input));
+    }
     out
+}
+
+/// Big-endian 16-bit values.
+fn words(v: &[u16]) -> Vec<u8> {
+    v.iter().flat_map(|x| x.to_be_bytes()).collect()
+}
+
+/// AAT lookup format 8: values for `first` onwards.
+fn aat_lookup(first: u16, values: &[u16]) -> Vec<u8> {
+    words(&[&[8, first, values.len() as u16][..], values].concat())
+}
+
+/// An extended state table over glyphs A (class 4), B (5) and C (6), from rows of entry indices
+/// and entries of 16-bit fields, followed by `parts`: each gets a 32-bit offset after the header,
+/// or-ed with its high bits.
+fn aat_states(rows: &[[u16; 7]], entries: &[&[u16]], parts: &[(u32, Vec<u8>)]) -> Vec<u8> {
+    let classes = aat_lookup(1, &[4, 5, 6]);
+    let rows: Vec<u8> = rows.iter().flat_map(|r| words(r)).collect();
+    let entries: Vec<u8> = entries.iter().flat_map(|e| words(e)).collect();
+    let mut at = 16 + 4 * parts.len();
+    let mut out = Vec::new();
+    be32(&mut out, 7);
+    let pieces: Vec<&[u8]> = [&classes[..], &rows, &entries].into_iter().chain(parts.iter().map(|p| &p.1[..])).collect();
+    for (k, piece) in pieces.iter().enumerate() {
+        be32(&mut out, at as u32 | if k >= 3 { parts[k - 3].0 } else { 0 });
+        at += piece.len();
+    }
+    pieces.iter().for_each(|p| out.extend_from_slice(p));
+    out
+}
+
+/// The AAT tables of the `font_aat` seeds, by options byte: kind (index in `AAT_TABLES`) and
+/// table. Glyphs: A 1, B 2, C 3.
+fn aat_seed_tables() -> Vec<(u8, Vec<(u8, Vec<u8>)>)> {
+    // Machines: A starts (state 1), B in state 1 acts; kerning machines run on B then A (GSUB
+    // ligates A B first).
+    let rows = [[0, 0, 0, 0, 1, 0, 0], [0, 0, 0, 0, 1, 2, 0]];
+    let rows_ba = [[0, 0, 0, 0, 0, 1, 0], [0, 0, 0, 0, 2, 1, 0]];
+    let morx = |subtables: Vec<(u32, Vec<u8>)>| {
+        let mut body = Vec::new();
+        for (kind, sub) in &subtables {
+            be32(&mut body, 12 + sub.len() as u32);
+            be32(&mut body, *kind);
+            be32(&mut body, 1);
+            body.extend_from_slice(sub);
+        }
+        let mut t = words(&[2, 0]);
+        for v in [1, 1, 16 + body.len() as u32, 0, subtables.len() as u32] {
+            be32(&mut t, v);
+        }
+        t.extend(body);
+        t
+    };
+    let rearrangement = aat_states(&rows, &[&[0, 0], &[1, 0x8000], &[0, 0x2000 | 3]], &[]);
+    let contextual = {
+        let mut subs = Vec::new();
+        be32(&mut subs, 4);
+        subs.extend(aat_lookup(2, &[3]));
+        aat_states(&rows, &[&[0, 0, 0xFFFF, 0xFFFF], &[1, 0x8000, 0xFFFF, 0xFFFF], &[0, 0, 0xFFFF, 0]], &[(0, subs)])
+    };
+    // A B → C: the components' values (A 1, B 0) index the ligature list.
+    let ligature = {
+        let mut actions = Vec::new();
+        be32(&mut actions, 0);
+        be32(&mut actions, 0x8000_0000);
+        aat_states(&rows, &[&[0, 0, 0], &[1, 0x8000, 0], &[0, 0xA000, 0]], &[(0, actions), (0, words(&[0, 1, 0, 0])), (0, words(&[0, 3]))])
+    };
+    let insertion = aat_states(&rows, &[&[0, 0, 0xFFFF, 0xFFFF], &[1, 0x8000 | (1 << 5), 0, 0xFFFF], &[0, 0x0800 | 2, 0xFFFF, 0]], &[(0, words(&[3, 3]))]);
+    let noncontextual = aat_lookup(1, &[2, 1]);
+    let kerx = |coverage: u32, body: Vec<u8>| {
+        let mut t = words(&[2, 0]);
+        be32(&mut t, 1);
+        be32(&mut t, 12 + body.len() as u32);
+        be32(&mut t, coverage);
+        be32(&mut t, 0);
+        t.extend(body);
+        t
+    };
+    let mut pairs = Vec::new();
+    for v in [2u32, 6, 0, 0] {
+        be32(&mut pairs, v);
+    }
+    pairs.extend(words(&[1, 2, (-80i16) as u16, 2, 1, 40]));
+    let kerx1 = aat_states(&rows_ba, &[&[0, 0, 0xFFFF], &[1, 0x8000, 0xFFFF], &[0, 0x8000, 0]], &[(0, words(&[(-50i16) as u16, 20, 0xFFFF]))]);
+    let classes2 = {
+        let (l, r) = (aat_lookup(1, &[0, 2]), aat_lookup(1, &[0, 4]));
+        let head = 12 + 16;
+        let mut t = Vec::new();
+        for v in [3u32, head, head + l.len() as u32, head + (l.len() + r.len()) as u32] {
+            be32(&mut t, v);
+        }
+        t.extend(l);
+        t.extend(r);
+        t.extend(words(&[0, (-30i16) as u16, 0, 0, 15, 0]));
+        t
+    };
+    let anchors = aat_states(&rows_ba, &[&[0, 0, 0xFFFF], &[1, 0x8000, 0xFFFF], &[0, 0, 0]], &[(2 << 30, words(&[200, 600, 10, 20]))]);
+    let anchor_points = aat_states(&rows_ba, &[&[0, 0, 0xFFFF], &[1, 0x8000, 0xFFFF], &[0, 0, 0]], &[(1 << 30, words(&[0, 1]))]);
+    // ankr: glyph B has two anchors, A one.
+    let ankr = {
+        let lookup = aat_lookup(1, &[0, 8]);
+        let mut t = words(&[0, 0]);
+        be32(&mut t, 12);
+        be32(&mut t, 12 + lookup.len() as u32);
+        t.extend(lookup);
+        let mut anchors = Vec::new();
+        be32(&mut anchors, 1);
+        anchors.extend(words(&[100, 500]));
+        be32(&mut anchors, 2);
+        anchors.extend(words(&[50, 300, 150, 400]));
+        t.extend(anchors);
+        t
+    };
+    let table6 = {
+        let (rows, cols) = (aat_lookup(1, &[0, 2]), aat_lookup(1, &[0, 1]));
+        let head = 12 + 24;
+        let mut t = Vec::new();
+        be32(&mut t, 0);
+        t.extend(words(&[2, 2]));
+        for v in [head, head + rows.len() as u32, head + (rows.len() + cols.len()) as u32, 0] {
+            be32(&mut t, v);
+        }
+        t.extend(rows);
+        t.extend(cols);
+        t.extend(words(&[0, (-25i16) as u16, 10, 0]));
+        t
+    };
+    // Apple `kern` 1.0, one subtable.
+    let kern = |format: u8, body: Vec<u8>| {
+        let mut t = Vec::new();
+        be32(&mut t, 0x0001_0000);
+        be32(&mut t, 1);
+        be32(&mut t, 8 + body.len() as u32);
+        t.extend([0, format, 0, 0]);
+        t.extend(body);
+        t
+    };
+    let kern0 = [words(&[1, 6, 0, 0]), words(&[1, 2, (-60i16) as u16])].concat();
+    let kern1 = {
+        // Classes A..C as 4, 5, 6; values list at the end (an odd value ends it).
+        let classes = [words(&[1, 3]), vec![4, 5, 6, 0]].concat();
+        let rows: Vec<u8> = vec![0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 2, 1, 0];
+        let (class_at, rows_at) = (10u16, 10 + classes.len() as u16);
+        let entries_at = rows_at + rows.len() as u16;
+        let values_at = entries_at + 12;
+        let entries = words(&[rows_at, 0, rows_at + 7, 0x8000, rows_at, 0x8000 | values_at]);
+        [words(&[7, class_at, rows_at, entries_at, values_at]), classes, rows, entries, words(&[(-41i16) as u16, 0])].concat()
+    };
+    let kern2 = {
+        // Old class tables: left classes are row offsets, right classes column offsets, both
+        // from the subtable's start.
+        let left = words(&[1, 2, 14 + 10 + 8, 14 + 10 + 8]);
+        let right = words(&[1, 2, 0, 2]);
+        [words(&[4, 8 + 8, 8 + 8 + left.len() as u16, 8 + 8]), left, right, words(&[(-20i16) as u16, 30])].concat()
+    };
+    // Format 3: B (left class 1) before A (right class 1) takes the second value.
+    let kern3 = [words(&[4]), vec![2, 2, 2, 0], words(&[0, (-35i16) as u16]), vec![0, 0, 1, 0], vec![0, 1, 0, 0], vec![0, 0, 0, 1]].concat();
+    let trak = {
+        let mut t = Vec::new();
+        be32(&mut t, 0x0001_0000);
+        t.extend(words(&[0, 12, 0, 0, 1, 2]));
+        be32(&mut t, 28);
+        be32(&mut t, 0);
+        t.extend(words(&[256, 36]));
+        be32(&mut t, 9 << 16);
+        be32(&mut t, 18 << 16);
+        t.extend(words(&[10, (-10i16) as u16]));
+        t
+    };
+    // feat: ligatures (type 1), settings 2 and 3.
+    let feat = {
+        let mut t = Vec::new();
+        be32(&mut t, 0x0001_0000);
+        t.extend(words(&[1, 0, 0, 0, 1, 2, 0, 24, 0, 256, 2, 257, 3, 258]));
+        t
+    };
+    vec![
+        (0, vec![(0, morx(vec![(0, rearrangement), (4, noncontextual)]))]),
+        (0x08, vec![(0, morx(vec![(1, contextual), (2, ligature.clone())])), (5, feat)]),
+        (0x31, vec![(0, morx(vec![(5, insertion), (2, ligature)])), (3, trak)]),
+        (0x10, vec![(1, kerx(0, pairs.clone())), (1, kerx(0x4000_0000, pairs))]),
+        (0, vec![(1, kerx(1, kerx1)), (2, kern(0, kern0))]),
+        (0, vec![(1, kerx(2, classes2))]),
+        (0, vec![(1, kerx(4, anchors))]),
+        (0, vec![(1, kerx(4, anchor_points)), (4, ankr)]),
+        (0, vec![(1, kerx(6, table6))]),
+        (0x10, vec![(2, kern(1, kern1))]),
+        (0, vec![(2, kern(2, kern2))]),
+        (0, vec![(2, kern(3, kern3))]),
+    ]
 }
 
 fn be16(v: &mut Vec<u8>, x: u16) {
@@ -406,7 +657,7 @@ fn truetype_font(variable: bool) -> Vec<u8> {
     }
     let mut hhea = Vec::new();
     be32(&mut hhea, 0x0001_0000);
-    for v in [800i16, -200, 0, 900, 0, 0, 900, 1, 0, 0, 0, 0, 0, 0, 0, 0] {
+    for v in [800i16, -200, 0, 900, 0, 0, 900, 1, 0, 0, 0, 0, 0, 0, 0] {
         be16(&mut hhea, v as u16);
     }
     be16(&mut hhea, 4);
@@ -856,6 +1107,32 @@ mod tests {
         for (target, input) in synth_seeds() {
             fuzz_font(target, &input);
         }
+    }
+
+    #[test]
+    fn aat_seeds_change_the_shaping() {
+        let base = tables(&truetype_font(false));
+        let shaped = |extra: &[([u8; 4], Vec<u8>)]| {
+            let mut refs: Vec<(Tag, &[u8])> = base.iter().filter(|t| !extra.iter().any(|e| e.0 == t.0)).map(|(t, d)| (Tag(*t), d.as_slice())).collect();
+            refs.extend(extra.iter().map(|(t, d)| (Tag(*t), d.as_slice())));
+            let stat = [0u8; 20];
+            refs.push((Tag(*b"STAT"), &stat));
+            let file = sfnt::write(sfnt::TRUETYPE, &refs);
+            let font = Font::parse(&file, 0).unwrap();
+            let options = ShapeOptions { point_size: Some(12.0), ..ShapeOptions::default() };
+            shape::shape(&font, &[], "ABCAB BA CBA", &options)
+        };
+        let plain = shaped(&[]);
+        let idle: Vec<usize> = aat_seed_tables()
+            .into_iter()
+            .enumerate()
+            .filter(|(_, (_, tables))| {
+                let extra: Vec<([u8; 4], Vec<u8>)> = tables.iter().map(|(kind, t)| (*AAT_TABLES[*kind as usize], t.clone())).collect();
+                shaped(&extra) == plain
+            })
+            .map(|(k, _)| k)
+            .collect();
+        assert!(idle.is_empty(), "seeds that change nothing: {idle:?}");
     }
 
     #[test]

@@ -7,23 +7,23 @@ use crate::sfnt;
 /// A table under construction: big-endian fields, with offsets to child tables filled in when
 /// the children are appended after it.
 #[derive(Default)]
-struct T {
+pub(super) struct T {
     b: Vec<u8>,
     kids: Vec<(usize, Vec<u8>, bool)>,
 }
 
 impl T {
-    fn new() -> T {
+    pub(super) fn new() -> T {
         T::default()
     }
-    fn u16(mut self, v: u16) -> T {
+    pub(super) fn u16(mut self, v: u16) -> T {
         self.b.extend_from_slice(&v.to_be_bytes());
         self
     }
-    fn i16(self, v: i16) -> T {
+    pub(super) fn i16(self, v: i16) -> T {
         self.u16(v as u16)
     }
-    fn u32(mut self, v: u32) -> T {
+    pub(super) fn u32(mut self, v: u32) -> T {
         self.b.extend_from_slice(&v.to_be_bytes());
         self
     }
@@ -31,7 +31,7 @@ impl T {
         self.b.extend_from_slice(t);
         self
     }
-    fn u16s(self, v: &[u16]) -> T {
+    pub(super) fn u16s(self, v: &[u16]) -> T {
         v.iter().fold(self, |t, &x| t.u16(x))
     }
     /// A 16-bit offset to `child`.
@@ -43,7 +43,7 @@ impl T {
         self.kids.push((self.b.len(), child, true));
         self.u32(0)
     }
-    fn done(self) -> Vec<u8> {
+    pub(super) fn done(self) -> Vec<u8> {
         let mut out = self.b;
         for (field, child, wide) in self.kids {
             let at = out.len();
@@ -67,19 +67,19 @@ fn class_def(ranges: &[(u16, u16, u16)]) -> Vec<u8> {
     ranges.iter().fold(T::new().u16(2).u16(ranges.len() as u16), |t, r| t.u16(r.0).u16(r.1).u16(r.2)).done()
 }
 
-struct Lookup {
+pub(super) struct Lookup {
     kind: u16,
     flag: u16,
     subtables: Vec<Vec<u8>>,
     filter: Option<u16>,
 }
 
-fn lookup(kind: u16, subtables: Vec<Vec<u8>>) -> Lookup {
+pub(super) fn lookup(kind: u16, subtables: Vec<Vec<u8>>) -> Lookup {
     Lookup { kind, flag: 0, subtables, filter: None }
 }
 
 /// A GSUB or GPOS with one script ('DFLT', default language system holding every feature).
-fn layout(features: &[(&[u8; 4], &[u16])], lookups: &[Lookup], variations: Option<Vec<u8>>) -> Vec<u8> {
+pub(super) fn layout(features: &[(&[u8; 4], &[u16])], lookups: &[Lookup], variations: Option<Vec<u8>>) -> Vec<u8> {
     let lang_sys = T::new().u16(0).u16(0xFFFF).u16(features.len() as u16).u16s(&(0..features.len() as u16).collect::<Vec<_>>()).done();
     let script = T::new().off(lang_sys).u16(0).done();
     let scripts = T::new().u16(1).tag(b"DFLT").off(script).done();
@@ -134,25 +134,27 @@ fn store(deltas: &[i8]) -> Vec<u8> {
 
 // Glyphs: 0 .notdef, 'a'..'z' 1..26, 'é' 46, U+0301 40, U+0300 41, '(' 42, ')' 43, U+200D 44; 45..63 are
 // only reachable by substitution. Advances: 500, marks 300 (zeroed after positioning).
-const ACUTE: u16 = 40;
+pub(super) const ACUTE: u16 = 40;
 const GRAVE: u16 = 41;
-const NUM_GLYPHS: u16 = 64;
+pub(super) const NUM_GLYPHS: u16 = 64;
 
-fn g(c: char) -> u16 {
+pub(super) fn g(c: char) -> u16 {
     c as u16 - 'a' as u16 + 1
 }
 
 #[derive(Default)]
-struct Fixture {
-    gsub: Option<Vec<u8>>,
-    gpos: Option<Vec<u8>>,
-    gdef: Option<Vec<u8>>,
-    kern: Option<Vec<u8>>,
-    variations: Option<Vec<u8>>,
+pub(super) struct Fixture {
+    pub gsub: Option<Vec<u8>>,
+    pub gpos: Option<Vec<u8>>,
+    pub gdef: Option<Vec<u8>>,
+    pub kern: Option<Vec<u8>>,
+    pub variations: Option<Vec<u8>>,
+    /// More tables, by tag.
+    pub extra: Vec<([u8; 4], Vec<u8>)>,
 }
 
 impl Fixture {
-    fn build(&self) -> Vec<u8> {
+    pub(super) fn build(&self) -> Vec<u8> {
         let mut head = vec![0u8; 54];
         head[0..2].copy_from_slice(&1u16.to_be_bytes());
         head[12..16].copy_from_slice(&0x5F0F_3CF5u32.to_be_bytes());
@@ -166,7 +168,7 @@ impl Fixture {
             hmtx = hmtx.u16(if gl == ACUTE || gl == GRAVE { 300 } else { 500 }).i16(0);
         }
         let groups: &[(u32, u32, u32)] =
-            &[(0x28, 0x28, 42), (0x29, 0x29, 43), ('a' as u32, 'z' as u32, 1), (0xE9, 0xE9, 46), (0x300, 0x300, 41), (0x301, 0x301, 40), (0x200D, 0x200D, 44)];
+            &[(0x28, 0x28, 42), (0x29, 0x29, 43), ('a' as u32, 'z' as u32, 1), (0xE9, 0xE9, 46), (0x300, 0x300, 41), (0x301, 0x301, 40), (0x628, 0x628, 60), (0x200D, 0x200D, 44)];
         let mut f12 = T::new().u16(12).u16(0).u32(16 + 12 * groups.len() as u32).u32(0).u32(groups.len() as u32);
         for &(s, e, gl) in groups {
             f12 = f12.u32(s).u32(e).u32(gl);
@@ -196,11 +198,14 @@ impl Fixture {
                 tables.push((Tag(*tag), t));
             }
         }
+        for (tag, t) in &self.extra {
+            tables.push((Tag(*tag), t));
+        }
         sfnt::write(0x0001_0000, &tables)
     }
 }
 
-fn shape_with(data: &[u8], text: &str, features: &[Feature], coords: &[i16]) -> Vec<ShapedGlyph> {
+pub(super) fn shape_with(data: &[u8], text: &str, features: &[Feature], coords: &[i16]) -> Vec<ShapedGlyph> {
     let font = Font::parse(data, 0).unwrap();
     shape(&font, coords, text, &ShapeOptions { script: Some(Tag(*b"latn")), features, ..ShapeOptions::default() })
 }
@@ -217,7 +222,7 @@ fn default_gdef() -> Vec<u8> {
     gdef(&[(1, 26, 1), (40, 41, 3), (50, 50, 2)], &[], &[], None)
 }
 
-fn single2(from: &[u16], to: &[u16]) -> Vec<u8> {
+pub(super) fn single2(from: &[u16], to: &[u16]) -> Vec<u8> {
     T::new().u16(2).off(coverage(from)).u16(to.len() as u16).u16s(to).done()
 }
 
@@ -273,6 +278,29 @@ fn ligature_substitution() {
     // ZWNJ breaks it; ZWJ (ignorable, mapped) doesn't and leaves no glyph.
     assert_eq!(glyphs(&data, "f\u{200C}i", &[]), [g('f'), g('i')]);
     assert_eq!(glyphs(&data, "f\u{200D}i", &[]), [50]);
+}
+
+#[test]
+fn arabic_forms_and_stretching() {
+    // beh (60): init 53, medi 54, fina 55, isol 56; 'stch' turns 'a' into b c b, c repeating.
+    let seq = T::new().u16(3).u16s(&[g('b'), g('c'), g('b')]).done();
+    let stch = T::new().u16(1).off(coverage(&[g('a')])).u16(1).off(seq).done();
+    let form = |to: u16| T::new().u16(1).off(coverage(&[60])).i16(to as i16 - 60).done();
+    let data = gsub_font(
+        &[(b"init", &[0]), (b"medi", &[1]), (b"fina", &[2]), (b"isol", &[3]), (b"stch", &[4])],
+        &[lookup(1, vec![form(53)]), lookup(1, vec![form(54)]), lookup(1, vec![form(55)]), lookup(1, vec![form(56)]), lookup(2, vec![stch])],
+    );
+    let font = Font::parse(&data, 0).unwrap();
+    let arabic = ShapeOptions { script: Some(Tag(*b"arab")), ..ShapeOptions::default() };
+    let run = |text: &str| shape(&font, &[], text, &arabic);
+    // Visual order: the run's first letter on the right.
+    assert_eq!(run("\u{628}\u{628}\u{628}").iter().map(|x| x.glyph).collect::<Vec<_>>(), [55, 54, 53]);
+    assert_eq!(run("\u{628} \u{628}").iter().map(|x| x.glyph).collect::<Vec<_>>(), [56, 0, 56]);
+    // Four letters (2,000 units) after the stretch: b c b (1,000 fixed) and one more c fill it.
+    let out = run("a\u{628}\u{628}\u{628}\u{628}");
+    let pieces: Vec<(u16, f32, f32)> = out[4..].iter().rev().map(|x| (x.glyph, x.x_advance, x.x_offset)).collect();
+    assert_eq!(pieces, [(g('b'), 0.0, -500.0), (g('c'), 0.0, -1000.0), (g('c'), 0.0, -1500.0), (g('b'), 0.0, -2000.0)]);
+    assert_eq!(out[..4].iter().map(|x| x.glyph).collect::<Vec<_>>(), [55, 54, 54, 53]);
 }
 
 #[test]
@@ -543,11 +571,11 @@ fn variation_deltas_in_value_records_and_anchors() {
 
 #[test]
 fn kern_table_fallback() {
-    // kern version 0, one format 0 subtable: (a, v) -50.
+    // kern version 0, one format 0 subtable: (a, v) -50, split between the two glyphs.
     let sub = T::new().u16(0).u16(14 + 6).u16(0x0001).u16(1).u16(6).u16(0).u16(0).u16(g('a')).u16(g('v')).i16(-50).done();
     let kern = T::new().u16(0).u16(1).done().into_iter().chain(sub).collect::<Vec<_>>();
     let data = Fixture { kern: Some(kern.clone()), ..Fixture::default() }.build();
-    assert_eq!(positions(&data, "av", &[])[0].1, 450.0);
+    assert_eq!(positions(&data, "av", &[]), [(g('a'), 475.0, 0.0, 0.0), (g('v'), 475.0, -25.0, 0.0)]);
     assert_eq!(shape_with(&data, "av", &[Feature::new(Tag(*b"kern"), 0)], &[])[0].x_advance, 500.0);
     // A GPOS with a 'kern' feature for the script replaces it.
     let empty_pair = T::new().u16(1).off(coverage(&[g('a')])).u16(0x4).u16(0).u16(0).done();
@@ -578,9 +606,10 @@ fn normalization_against_the_font() {
     // Composes when the font has the composite, decomposes when it lacks the character.
     assert_eq!(glyphs(&data, "e\u{301}", &[]), [46]);
     assert_eq!(glyphs(&data, "\u{E0}", &[]), [g('a'), GRAVE]);
-    // All or nothing: e + grave + acute has no single composite, so even é isn't used.
+    // Pair by pair: the font has no è, and the grave left over blocks the acute (same class);
+    // with the acute first, é forms and the grave stays.
     assert_eq!(glyphs(&data, "e\u{300}\u{301}", &[]), [g('e'), GRAVE, ACUTE]);
-    assert_eq!(glyphs(&data, "e\u{301}\u{300}", &[]), [g('e'), ACUTE, GRAVE]);
+    assert_eq!(glyphs(&data, "e\u{301}\u{300}", &[]), [46, GRAVE]);
     let out = shape_with(&data, "xe\u{301}y", &[], &[]);
     assert_eq!(out.iter().map(|x| (x.glyph, x.cluster)).collect::<Vec<_>>(), [(g('x'), 0), (46, 1), (g('y'), 4)]);
 }

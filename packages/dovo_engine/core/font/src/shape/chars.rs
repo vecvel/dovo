@@ -2,19 +2,17 @@
 //! with Unicode variation sequences (cmap format 14), mirroring in right-to-left runs, and the
 //! character properties later stages need (default ignorables, nonspacing marks).
 //!
-//! Normalization follows the Unicode canonical algorithms, with the font deciding: a character
-//! the font lacks is decomposed when the font has every part; marks are put in canonical order;
-//! then a base with all its marks becomes one character when they all compose and the font has
-//! the result, else the cluster stays decomposed for the font's mark positioning, so one
-//! cluster never mixes a partial composite with marks the font positions around another base.
-//! So "e" + U+0302 + U+0301 shows the font's "ế", a font without "ỡ" gets "o" with both marks
-//! rather than "õ" with a horn, and "ǻ" falls back to "å" + U+0301 in a font without it.
+//! Normalization follows the Unicode canonical algorithms with the font deciding (see
+//! `normalize`), with some scripts' mark classes renumbered ([`mark_order`]) and the steps the
+//! script's shaping model adds ([`Normalization`]): "e" + U+0302 + U+0301 shows the font's "ế", "â" + U+0323 its "ậ", and a font
+//! without "ỡ" gets "ơ" + U+0303.
 
 use super::buffer::{GlyphInfo, flag};
 use super::char_data::{
     COMBINING_CLASSES, COMBINING_CLASSES_END, COMPOSITIONS, DECOMPOSITIONS, IGNORABLES, IGNORABLES_END, MARKS, MARKS_END, MIRRORS,
 };
 use super::script::find_range;
+use super::memo::Memo;
 use crate::font::Font;
 use crate::tables::cmap::Variant;
 
@@ -22,16 +20,18 @@ use crate::tables::cmap::Variant;
 /// composite, so Latin text skips the table searches.
 const FIRST_COMBINING: u32 = 0x300;
 
-fn is_mark(c: u32) -> bool {
+pub(super) fn is_mark(c: u32) -> bool {
     c >= FIRST_COMBINING && find_range(&MARKS, &MARKS_END, c, 0).is_some()
 }
 
-fn is_ignorable(c: u32) -> bool {
+pub(super) fn is_ignorable(c: u32) -> bool {
     find_range(&IGNORABLES, &IGNORABLES_END, c, 0).is_some()
 }
 
-fn is_variation_selector(c: u32) -> bool {
-    matches!(c, 0xFE00..=0xFE0F | 0xE0100..=0xE01EF | 0x180B..=0x180D | 0x180F)
+/// Variation selectors that pick a glyph through the cmap. The Mongolian free variation selectors
+/// stay characters of their own: Mongolian fonts select forms with them in GSUB contexts.
+pub(super) fn is_variation_selector(c: u32) -> bool {
+    matches!(c, 0xFE00..=0xFE0F | 0xE0100..=0xE01EF)
 }
 
 /// For a Bidi_Mirrored character: its mirror, or 0 when it has none.
@@ -39,11 +39,57 @@ fn mirror(c: u32) -> Option<u32> {
     MIRRORS.binary_search_by_key(&c, |m| m.0).ok().map(|i| MIRRORS[i].1)
 }
 
-fn combining_class(c: u32) -> u8 {
+pub(super) fn combining_class(c: u32) -> u8 {
     if c < FIRST_COMBINING {
         return 0;
     }
     find_range(&COMBINING_CLASSES, &COMBINING_CLASSES_END, c, 8).map_or(0, |i| (COMBINING_CLASSES[i] & 0xFF) as u8)
+}
+
+/// The class marks are put in order by: the canonical combining class, with the fixed-position
+/// classes of some scripts renumbered into the order their fonts are built for (as shaping engines
+/// order them). Hebrew: the consonant modifiers (shin and sin dots, dagesh, rafe) and holam come
+/// before the vowels, meteg after them. Arabic: shadda before the other harakat. Telugu: the length
+/// marks before everything. Thai: sara u and uu before phinthu. Tibetan: sign u before sign i.
+/// A few single marks move to the end of their run (Tai Tham sakot, Tibetan padma) or before the
+/// vowel signs (Tibetan tsa-phru). Zero stays zero, so the runs of marks are the canonical ones.
+pub(super) fn mark_order(c: u32) -> u8 {
+    match c {
+        0x1A60 | 0x0FC6 => return 254,
+        0x0F39 => return 127,
+        _ => {}
+    }
+    match combining_class(c) {
+        // sheva, hataf segol, hataf patah, hataf qamats, hiriq, tsere, segol, patah, qamats,
+        // holam, qubuts, dagesh, meteg, rafe, shin dot, sin dot (point varika keeps 26).
+        cc @ 10..=25 => [22, 15, 16, 17, 23, 18, 19, 20, 21, 14, 24, 12, 25, 13, 10, 11][cc as usize - 10],
+        33 => 27,
+        cc @ 27..=32 => cc + 1,
+        84 => 4,
+        91 => 5,
+        103 => 3,
+        130 => 132,
+        132 => 131,
+        cc => cc,
+    }
+}
+
+/// Runs of more marks than this keep their order (sorting them would cost too much).
+const MAX_MARK_RUN: usize = 32;
+
+/// Characters of a text with their byte offsets.
+pub(super) type Text = Vec<(u32, u32)>;
+
+/// What a script's shaping model changes in normalization.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Normalization {
+    /// Rewrites the text's characters (with their byte offsets) before anything else.
+    pub prepare: Option<fn(&Font, &mut Text)>,
+    /// Reorders a run of marks after they are sorted by [`mark_order`]; a mark it moves may get a
+    /// new `order` so the run stays sorted.
+    pub reorder: Option<fn(&mut [Char])>,
+    /// Composes pairs Unicode doesn't (presentation forms for fonts without mark positioning).
+    pub compose: Option<fn(u32, u32) -> Option<u32>>,
 }
 
 // Hangul syllables (Unicode chapter 3.12).
@@ -57,7 +103,7 @@ const N_COUNT: u32 = V_COUNT * T_COUNT;
 const S_COUNT: u32 = 19 * N_COUNT;
 
 /// One step of canonical decomposition: (first, second or 0).
-fn decomposition(c: u32) -> Option<(u32, u32)> {
+pub(super) fn decomposition(c: u32) -> Option<(u32, u32)> {
     if (S_BASE..S_BASE + S_COUNT).contains(&c) {
         let s = c - S_BASE;
         return Some(if s.is_multiple_of(T_COUNT) {
@@ -70,7 +116,7 @@ fn decomposition(c: u32) -> Option<(u32, u32)> {
 }
 
 /// The primary composite of a pair.
-fn composition(a: u32, b: u32) -> Option<u32> {
+pub(super) fn composition(a: u32, b: u32) -> Option<u32> {
     if b < FIRST_COMBINING {
         return None;
     }
@@ -88,129 +134,240 @@ fn composition(a: u32, b: u32) -> Option<u32> {
 pub(super) const NEEDS_RTLM: u8 = 8;
 
 #[derive(Clone, Copy)]
-struct Char {
-    c: u32,
-    cluster: u32,
+pub(super) struct Char {
+    pub c: u32,
+    /// [`mark_order`] of `c`, or what the model's reordering set.
+    pub order: u8,
+    pub cluster: u32,
     /// A variation selector following the character, or 0.
-    selector: u32,
+    pub selector: u32,
     /// The font's nominal glyph for `c` (0 when it has none).
-    glyph: u16,
+    pub glyph: u16,
 }
 
-fn glyph_of(font: &Font, c: u32) -> Option<u16> {
-    char::from_u32(c).and_then(|c| font.glyph(c))
-}
-
-/// Decomposes `c` into characters the font has, all or nothing (canonical decompositions are at
-/// most four levels deep).
-fn decompose(font: &Font, c: u32, cluster: u32, out: &mut Vec<Char>, depth: u8) -> bool {
-    if let Some(glyph) = glyph_of(font, c) {
-        out.push(Char { c, cluster, selector: 0, glyph });
-        return true;
+impl Char {
+    pub fn at(c: u32, cluster: u32, glyph: u16) -> Char {
+        Char { c, order: mark_order(c), cluster, selector: 0, glyph }
     }
-    let Some((a, b)) = decomposition(c).filter(|_| depth < 8) else { return false };
-    let mark = out.len();
-    if decompose(font, a, cluster, out, depth + 1) && (b == 0 || decompose(font, b, cluster, out, depth + 1)) {
-        return true;
-    }
-    out.truncate(mark);
-    false
 }
 
-/// The characters of `text`, normalized against the font.
-fn normalize(font: &Font, text: &str) -> Vec<Char> {
+/// Characters below this have their glyphs memoized per plan: the Latin, Greek and Cyrillic
+/// blocks, where text spends most of its lookups.
+const MEMO_CHARS: usize = 0x530;
+
+/// The font's cmap as shaping reads it, with the glyphs of the commonest characters memoized.
+pub(super) struct CharMap<'x, 'a> {
+    pub font: &'x Font<'a>,
+    memo: &'x Memo,
+}
+
+impl<'x, 'a> CharMap<'x, 'a> {
+    pub fn new(font: &'x Font<'a>, memo: &'x Memo) -> CharMap<'x, 'a> {
+        CharMap { font, memo }
+    }
+
+    /// The memo a plan keeps for `new`.
+    pub fn memo() -> Memo {
+        Memo::new(MEMO_CHARS)
+    }
+}
+
+impl<'a> std::ops::Deref for CharMap<'_, 'a> {
+    type Target = Font<'a>;
+    fn deref(&self) -> &Font<'a> {
+        self.font
+    }
+}
+
+pub(super) fn glyph_of(font: &CharMap, c: u32) -> Option<u16> {
+    let lookup = || char::from_u32(c).and_then(|c| font.font.glyph(c)).unwrap_or(0);
+    match font.memo.get(c as usize, lookup) {
+        0 => None,
+        g => Some(g),
+    }
+}
+
+/// Decomposes `c` as far as its canonical decomposition goes with characters the font has: each
+/// step needs the font to have the step's second character, and the first is decomposed further
+/// or kept when the font has it. False when the font has neither `c` nor such a decomposition.
+fn decompose(font: &CharMap, c: u32, cluster: u32, out: &mut Vec<Char>, depth: u8) -> bool {
+    if let Some((a, b)) = decomposition(c).filter(|_| depth < 8) {
+        let second = if b == 0 { Some(0) } else { glyph_of(font, b) };
+        if let Some(gb) = second {
+            let mark = out.len();
+            let first = decompose(font, a, cluster, out, depth + 1)
+                || glyph_of(font, a).map(|ga| out.push(Char::at(a, cluster, ga))).is_some();
+            if first {
+                if b != 0 {
+                    out.push(Char::at(b, cluster, gb));
+                }
+                return true;
+            }
+            out.truncate(mark);
+        }
+    }
+    match glyph_of(font, c) {
+        Some(glyph) => {
+            out.push(Char::at(c, cluster, glyph));
+            true
+        }
+        None => false,
+    }
+}
+
+/// Whether a character is a combining mark for normalization: nonspacing or with a combining
+/// class.
+fn combines(c: u32) -> bool {
+    combining_class(c) != 0 || is_mark(c)
+}
+
+/// The characters of `text`, normalized against the font (the Unicode canonical algorithms,
+/// with the font deciding).
+///
+/// 1. A character followed by a combining mark is decomposed as far as the font allows (so its
+///    marks can recompose with its base in canonical order); any other character only when the
+///    font lacks it.
+/// 2. Each run of marks is put in canonical order (stable sort by [`mark_order`]), then the model
+///    reorders it.
+/// 3. Each mark composes with the starter before it when the pair has a primary composite the
+///    font has and no mark between them blocks it (one of equal or higher class that stayed);
+///    Hangul jamo compose into syllables the font has. A character with a variation selector
+///    never composes.
+fn normalize(font: &CharMap, text: &str, model: Normalization) -> Vec<Char> {
     let mut chars: Vec<Char> = Vec::with_capacity(text.len());
-    for (at, ch) in text.char_indices() {
-        let c = ch as u32;
+    let plain = text.char_indices().map(|(at, ch)| (ch as u32, at as u32));
+    match model.prepare {
+        Some(prepare) => {
+            let mut input: Text = plain.collect();
+            prepare(font, &mut input);
+            read(font, input.into_iter(), &mut chars);
+        }
+        None => read(font, plain, &mut chars),
+    }
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i].order == 0 {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < chars.len() && chars[i].order != 0 {
+            i += 1;
+        }
+        let run = &mut chars[start..i];
+        if run.len() > 1 && run.len() <= MAX_MARK_RUN {
+            run.sort_by_key(|x| x.order);
+            if let Some(reorder) = model.reorder {
+                reorder(run);
+            }
+        }
+    }
+    let compose = |a: u32, b: u32| composition(a, b).or_else(|| model.compose.and_then(|f| f(a, b)));
+    let mut out: Vec<Char> = Vec::with_capacity(chars.len());
+    // The index in `out` of the current starter, and the class of the last mark kept after it.
+    let mut starter: Option<usize> = None;
+    let mut last_class = 0u8;
+    for ch in chars {
+        let class = ch.order;
+        if let Some(s) = starter {
+            let blocked = out.len() > s + 1 && last_class >= class.max(1);
+            let base = out[s];
+            let joins = (class != 0 || is_hangul_jamo(base.c, ch.c)) && !blocked;
+            if joins
+                && base.selector == 0
+                && ch.selector == 0
+                && let Some(p) = compose(base.c, ch.c)
+                && let Some(glyph) = glyph_of(font, p)
+            {
+                out[s] = Char::at(p, base.cluster.min(ch.cluster), glyph);
+                continue;
+            }
+        }
+        if class == 0 {
+            starter = Some(out.len());
+            last_class = 0;
+        } else {
+            last_class = class;
+        }
+        out.push(ch);
+    }
+    out
+}
+
+/// Step 1 of `normalize`: the characters, decomposed, with their variation selectors.
+fn read(font: &CharMap, input: impl Iterator<Item = (u32, u32)>, chars: &mut Vec<Char>) {
+    let mut iter = input.peekable();
+    while let Some((c, at)) = iter.next() {
         if is_variation_selector(c)
             && let Some(last) = chars.last_mut().filter(|l| l.selector == 0)
         {
             last.selector = c;
             continue;
         }
-        if !decompose(font, c, at as u32, &mut chars, 0) {
-            chars.push(Char { c, cluster: at as u32, selector: 0, glyph: 0 });
-        }
-    }
-    // Canonical order: each run of marks sorted by combining class, stably.
-    let mut i = 0;
-    while i < chars.len() {
-        if combining_class(chars[i].c) == 0 {
-            i += 1;
-            continue;
-        }
-        let start = i;
-        while i < chars.len() && combining_class(chars[i].c) != 0 {
-            i += 1;
-        }
-        if i - start > 1 {
-            chars[start..i].sort_by_key(|x| combining_class(x.c));
-        }
-    }
-    // Canonical composition, all or nothing per cluster: a starter with the marks after it (and
-    // the starters that compose with it, as Hangul jamo do) becomes one character when every
-    // part composes and the font has the result; otherwise the cluster stays as it is. A
-    // character with a variation selector never composes.
-    let mut out: Vec<Char> = Vec::with_capacity(chars.len());
-    let mut i = 0;
-    while i < chars.len() {
-        let start = i;
-        let mut composite = (chars[i].selector == 0 && combining_class(chars[i].c) == 0).then_some(chars[i].c);
-        i += 1;
-        while i < chars.len() && combining_class(chars[i].c) == 0 {
-            match composite.and_then(|c| composition(c, chars[i].c)).filter(|_| chars[i].selector == 0) {
-                Some(p) => {
-                    composite = Some(p);
-                    i += 1;
-                }
-                None => break,
+        let marked = iter.peek().is_some_and(|&(n, _)| combines(n));
+        let done = match glyph_of(font, c).filter(|_| !marked) {
+            Some(glyph) => {
+                chars.push(Char::at(c, at, glyph));
+                true
             }
-        }
-        while i < chars.len() && combining_class(chars[i].c) != 0 {
-            composite = composite.and_then(|c| composition(c, chars[i].c)).filter(|_| chars[i].selector == 0);
-            i += 1;
-        }
-        let part = &chars[start..i];
-        match composite.filter(|_| part.len() > 1).and_then(|c| Some((c, glyph_of(font, c)?))) {
-            Some((c, glyph)) => out.push(Char { c, cluster: part.iter().map(|x| x.cluster).min().unwrap_or(0), selector: 0, glyph }),
-            None => out.extend_from_slice(part),
+            None => decompose(font, c, at, chars, 0),
+        };
+        if !done {
+            chars.push(Char::at(c, at, 0));
         }
     }
-    out
+}
+
+/// Whether `b` composes with `a` as Hangul jamo (a leading consonant with a vowel, or an LV
+/// syllable with a trailing consonant).
+fn is_hangul_jamo(a: u32, b: u32) -> bool {
+    ((L_BASE..L_BASE + 19).contains(&a) && (V_BASE..V_BASE + V_COUNT).contains(&b))
+        || ((S_BASE..S_BASE + S_COUNT).contains(&a) && (a - S_BASE).is_multiple_of(T_COUNT) && (T_BASE + 1..T_BASE + T_COUNT).contains(&b))
 }
 
 /// The nominal glyph of every character of `text`, in logical order. A variation selector the
-/// font supports with its base selects the base's glyph; selectors are dropped.
-pub(super) fn map(font: &Font, text: &str, rtl: bool) -> Vec<GlyphInfo> {
-    normalize(font, text)
-        .into_iter()
-        .map(|ch| {
-            let (mut c, mut glyph) = (ch.c, ch.glyph);
-            let mut flags = 0u8;
-            if rtl && let Some(m) = mirror(c) {
-                match glyph_of(font, m).filter(|_| m != 0) {
-                    Some(g) => (c, glyph) = (m, g),
-                    None => flags |= NEEDS_RTLM,
-                }
+/// font supports with its base selects the base's glyph and goes; one it doesn't support stays
+/// as a glyph of its own (a default ignorable).
+pub(super) fn map(font: &CharMap, text: &str, rtl: bool, model: Normalization) -> Vec<GlyphInfo> {
+    infos(font, normalize(font, text, model), rtl)
+}
+
+/// Glyph infos for normalized characters.
+pub(super) fn infos(font: &CharMap, chars: Vec<Char>, rtl: bool) -> Vec<GlyphInfo> {
+    let mut out = Vec::with_capacity(chars.len());
+    for ch in chars {
+        let (mut c, mut glyph) = (ch.c, ch.glyph);
+        let mut flags = 0u8;
+        if rtl && let Some(m) = mirror(c) {
+            match glyph_of(font, m).filter(|_| m != 0) {
+                Some(g) => (c, glyph) = (m, g),
+                None => flags |= NEEDS_RTLM,
             }
-            if is_ignorable(c) {
-                flags |= flag::IGNORABLE;
+        }
+        if is_ignorable(c) {
+            flags |= flag::IGNORABLE;
+        }
+        if c == 0x200C {
+            flags |= flag::NON_JOINER;
+        }
+        if is_mark(c) {
+            flags |= flag::UNICODE_MARK;
+        }
+        let mut selector = ch.selector;
+        if selector != 0 {
+            match font.cmap().variant(c, selector) {
+                Some(Variant::Glyph(g)) if g < font.num_glyphs() => (glyph, selector) = (g, 0),
+                Some(Variant::Default) if glyph != 0 => selector = 0,
+                _ => {}
             }
-            if c == 0x200C {
-                flags |= flag::NON_JOINER;
-            }
-            if is_mark(c) {
-                flags |= flag::UNICODE_MARK;
-            }
-            if ch.selector != 0
-                && let Some(Variant::Glyph(g)) = font.cmap().variant(c, ch.selector)
-                && g < font.num_glyphs()
-            {
-                glyph = g;
-            }
-            GlyphInfo { glyph, cluster: ch.cluster, flags, ..GlyphInfo::default() }
-        })
-        .collect()
+        }
+        out.push(GlyphInfo { glyph, cluster: ch.cluster, flags, cp: c, ccc: ch.order, ..GlyphInfo::default() });
+        if selector != 0 {
+            let glyph = glyph_of(font, selector).unwrap_or(0);
+            out.push(GlyphInfo { glyph, cluster: ch.cluster, flags: flag::IGNORABLE, cp: selector, ..GlyphInfo::default() });
+        }
+    }
+    out
 }
 
 #[cfg(test)]
