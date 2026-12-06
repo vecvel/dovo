@@ -44,8 +44,10 @@ cat > "$stage/kernel/kernel-metadata.json" <<JSON
  "enable_internet": false, "dataset_sources": ["$user/dovo-edge-$set", "$user/dovo-edge-code"],
  "competition_sources": [], "kernel_sources": ["$user/dovo-edge-backdrops"]}
 JSON
-# A new dataset version takes a moment to be ready for a notebook.
-sleep 60
+# A new dataset version is processed before a notebook can mount it; a big one takes minutes.
+for slug in "dovo-edge-$set" dovo-edge-code; do
+  until kaggle datasets status "$user/$slug" 2>&1 | grep -qi '^ready'; do sleep 30; done
+done
 kaggle kernels push -p "$stage/kernel" --accelerator NvidiaTeslaT4
 while :; do
   sleep 120
