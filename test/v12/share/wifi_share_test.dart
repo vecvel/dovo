@@ -16,6 +16,7 @@ import 'package:dovo_features/src/library/files/library_store_providers.dart';
 import 'package:dovo_features/src/library/import/import_providers.dart';
 import 'package:dovo_features/src/library/selection/selection_bar.dart';
 import 'package:dovo_library/core.dart';
+import 'package:dovo_playback/dovo_playback.dart';
 import 'package:dovo_ui_kit/dovo_ui_kit.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,6 +24,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../library_test_utils.dart';
+import '../../tooltip_finder.dart';
 
 class _FakePort implements WifiSharePort {
   final List<({String title, int viewers, bool awake})?> statuses = [];
@@ -72,8 +74,12 @@ class _FakePort implements WifiSharePort {
     sharedTitle = title;
     lastWatchTogether = watchTogether;
     calls.add('start ${items.map((i) => i.path).join(',')} $hostName watch=$watchTogether');
+    if (startGates.isNotEmpty) await startGates.removeAt(0).future;
     return link;
   }
+
+  /// Each start waits for the next of these while any are left (the server still getting ready).
+  final startGates = <Completer<void>>[];
 
   @override
   Future<void> setWatchTogether(bool active) async => calls.add('setWatchTogether $active');
@@ -910,6 +916,68 @@ void main() {
       expect(capturedRef.read(wifiShareProvider).active, isFalse);
       expect(find.byType(WifiShareSheet), findsNothing);
       expect(find.byKey(const ValueKey('home-wifi-share')), findsNothing);
+    });
+
+    testWidgets('Stop sharing in the sheet the player opened stays stopped while a second start was on its way',
+        (tester) async {
+      FeatureFlags.debugWifiShareOverride = true;
+      addTearDown(() => FeatureFlags.debugWifiShareOverride = null);
+      final engine = FakePlaybackEngine();
+      await engine.initialize();
+      addTearDown(engine.dispose);
+      await tester.pumpWidget(ProviderScope(
+        overrides: mergeTestOverrides([
+          ...env.overrides,
+          wifiSharePortProvider.overrideWithValue(port),
+          playbackEngineProvider.overrideWithValue(engine),
+        ]),
+        child: MaterialApp(theme: DovoTheme.darkTheme, home: const DovoPlayerScreen()),
+      ));
+      final container = ProviderScope.containerOf(tester.element(find.byType(DovoPlayerScreen)));
+      unawaited(container.read(queueControllerProvider.notifier).playFrom([localRef('/v/Sintel.mkv')]));
+      await pumpFrames(tester);
+      engine.emitMockSnapshot(const PlayerSnapshot(status: PlaybackStatus.playing, duration: Duration(minutes: 15)));
+      await pumpFrames(tester);
+
+      Future<void> shareFromOptions() async {
+        await tester.tap(find.tooltip('More options').first);
+        await pumpFrames(tester);
+        final row = find.byKey(const ValueKey('player-sheet-wifi-share'));
+        await tester.ensureVisible(row);
+        await pumpFrames(tester);
+        await tester.tap(row);
+        await pumpFrames(tester);
+      }
+
+      // The first share takes a while to get going and nothing shows meanwhile, so the person
+      // asks again; the first one comes up with its sheet while the second is still on its way.
+      final first = Completer<void>(), second = Completer<void>();
+      port.startGates.addAll([first, second]);
+      await shareFromOptions();
+      expect(find.byType(WifiShareSheet), findsNothing);
+      await shareFromOptions();
+      first.complete();
+      await pumpFrames(tester);
+      expect(port.calls.where((c) => c.startsWith('start ')), hasLength(2));
+
+      if (find.byType(WifiShareSheet).evaluate().isEmpty) {
+        // The second start already took over: its sheet opens once it is ready.
+        second.complete();
+        await pumpFrames(tester);
+      }
+      expect(find.byType(WifiShareSheet), findsOneWidget);
+      expect(container.read(wifiShareProvider).active, isTrue);
+
+      final stop = find.byKey(const ValueKey('wifi-share-stop'));
+      await tester.ensureVisible(stop);
+      await pumpFrames(tester);
+      await tester.tap(stop);
+      await pumpFrames(tester);
+      if (!second.isCompleted) second.complete();
+      await pumpFrames(tester);
+      expect(find.byType(WifiShareSheet), findsNothing);
+      expect(container.read(wifiShareProvider).active, isFalse, reason: 'Stop sharing outlasts the start in flight');
+      expect(port.calls.last, 'stop');
     });
   });
 }
