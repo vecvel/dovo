@@ -6,5 +6,9 @@ publish = false
 description = "Dovo engine core, fonts: TrueType, OpenType (CFF, CFF2, variable), WOFF, bare CFF and Type 1; cmap, metrics, outlines, shaping, subsetting and the font catalog and matcher."
 license = "LicenseRef-Proprietary"
 
+[features]
+# Per-stage shaping times for the speed bench (`shape::take_stage_times`).
+stage-times = []
+
 [dependencies]
 dovo_base = { path = "../base" }

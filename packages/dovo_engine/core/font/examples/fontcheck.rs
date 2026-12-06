@@ -16,19 +16,56 @@
 //!         with the original's.
 //!     fontcheck time <font file>
 //!         Parse time, memory touched, and the time to draw every glyph.
-//!     fontcheck shape-batch <font file> <face index> <corpus> [--script TAG] [--lang TAG] [--dir ltr|rtl] [--time [--passes N]]
+//!     fontcheck shape-batch <font file> <face index> <corpus> [--script TAG] [--lang TAG] [--dir ltr|rtl] [--time [--passes N] [--stages]]
 //!         Shapes every non-empty line of the corpus as one run (default features, default
 //!         instance, one plan per script and direction, script from the line's first character
 //!         that has one unless given) and prints `<line>\t<glyph>@<x>,<y>+<advance> …\t<total
 //!         advance>`: glyphs in visual order, x,y the glyph origin (pen plus offset), font units
 //!         rounded to 1/64; the format of the oracle drivers it is compared with. `--time`
 //!         prints instead the best of N (default 3) times, after a warm pass, to shape the corpus and to
-//!         draw every glyph's outline once.
+//!         draw every glyph's outline once, and `first_ms`: from reading the font file to the first
+//!         line shaped (so plan building counts). `--stages` (built with the `stage-times`
+//!         feature) adds the time per stage of one pass, `allocs_per_run` in a warm pass and
+//!         `plan_bytes`, the memory the plans and their caches hold.
 
 use dovo_base::outline::OutlineSink;
 use dovo_font::{Font, Tag, container, sfnt};
 use std::collections::HashMap;
 use std::process::ExitCode;
+
+/// Counts allocations and live bytes for `shape-batch --stages`.
+#[cfg(feature = "stage-times")]
+mod counting {
+    use std::alloc::{GlobalAlloc, Layout, System};
+    use std::sync::atomic::{AtomicIsize, AtomicUsize, Ordering::Relaxed};
+
+    pub static ALLOCS: AtomicUsize = AtomicUsize::new(0);
+    pub static LIVE: AtomicIsize = AtomicIsize::new(0);
+
+    pub struct Counting;
+
+    // SAFETY: forwards every call to the system allocator unchanged.
+    unsafe impl GlobalAlloc for Counting {
+        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+            ALLOCS.fetch_add(1, Relaxed);
+            LIVE.fetch_add(layout.size() as isize, Relaxed);
+            unsafe { System.alloc(layout) }
+        }
+        unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+            LIVE.fetch_sub(layout.size() as isize, Relaxed);
+            unsafe { System.dealloc(ptr, layout) }
+        }
+        unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+            ALLOCS.fetch_add(1, Relaxed);
+            LIVE.fetch_add(new_size as isize - layout.size() as isize, Relaxed);
+            unsafe { System.realloc(ptr, layout, new_size) }
+        }
+    }
+}
+
+#[cfg(feature = "stage-times")]
+#[global_allocator]
+static ALLOCATOR: counting::Counting = counting::Counting;
 
 #[derive(Default)]
 struct Path(Vec<(char, Vec<f32>)>);
@@ -651,11 +688,12 @@ impl OutlineSink for Count {
 
 fn shape_batch(args: &[String]) -> ExitCode {
     use dovo_font::shape::{Direction, ShapeOptions, ShapePlan, ShapedGlyph, script_of_text};
-    let (mut script, mut language, mut direction, mut timing, mut passes) = (None, None, None, false, 3usize);
+    let (mut script, mut language, mut direction, mut timing, mut passes, mut stages) = (None, None, None, false, 3usize, false);
     let mut i = 3;
     while i < args.len() {
         match (args[i].as_str(), args.get(i + 1)) {
             ("--time", _) => timing = true,
+            ("--stages", _) => stages = true,
             ("--script", Some(t)) => script = Some(Tag::from_str_lossy(t)),
             ("--lang", Some(t)) => language = Some(Tag::from_str_lossy(t)),
             ("--passes", Some(n)) => passes = n.parse().unwrap_or(3).max(1),
@@ -665,12 +703,13 @@ fn shape_batch(args: &[String]) -> ExitCode {
                 return ExitCode::FAILURE;
             }
         }
-        i += if args[i] == "--time" { 1 } else { 2 };
+        i += if matches!(args[i].as_str(), "--time" | "--stages") { 1 } else { 2 };
     }
+    let corpus = std::fs::read_to_string(&args[2]).expect("corpus");
+    let opened = std::time::Instant::now();
     let raw = std::fs::read(&args[0]).expect("font file");
     let data = container::decode(&raw).expect("font container");
     let font = Font::parse(&data, args[1].parse().expect("face index")).expect("font");
-    let corpus = std::fs::read_to_string(&args[2]).expect("corpus");
     let lines: Vec<&str> = corpus.split('\n').collect();
     let mut plans: Vec<(Option<Tag>, ShapePlan)> = Vec::new();
     let mut shape = |text: &str| -> Vec<ShapedGlyph> {
@@ -685,6 +724,12 @@ fn shape_batch(args: &[String]) -> ExitCode {
         plans[k].1.shape(text)
     };
     if timing {
+        #[cfg(feature = "stage-times")]
+        let live_before = counting::LIVE.load(std::sync::atomic::Ordering::Relaxed);
+        if let Some(first) = lines.iter().find(|l| !l.is_empty()) {
+            std::hint::black_box(shape(first));
+        }
+        let first_ms = opened.elapsed().as_secs_f64() * 1e3;
         let mut best = f64::INFINITY;
         for pass in 0..=passes {
             let t = std::time::Instant::now();
@@ -695,6 +740,8 @@ fn shape_batch(args: &[String]) -> ExitCode {
                 best = best.min(t.elapsed().as_secs_f64() * 1e3);
             }
         }
+        #[cfg(feature = "stage-times")]
+        let plan_bytes = counting::LIVE.load(std::sync::atomic::Ordering::Relaxed) - live_before;
         let mut best_outline = f64::INFINITY;
         let mut sink = Count::default();
         for _ in 0..passes {
@@ -706,6 +753,29 @@ fn shape_batch(args: &[String]) -> ExitCode {
             best_outline = best_outline.min(t.elapsed().as_secs_f64() * 1e3);
         }
         println!("shape_ms\t{best:.3}\noutline_ms\t{best_outline:.3}\nglyphs\t{}\nsegments\t{}", font.num_glyphs(), sink.0);
+        println!("first_ms\t{first_ms:.3}");
+        if stages {
+            #[cfg(feature = "stage-times")]
+            {
+                use std::sync::atomic::Ordering::Relaxed;
+                let runs = lines.iter().filter(|l| !l.is_empty()).count().max(1);
+                let _ = dovo_font::shape::take_stage_times();
+                let allocs = counting::ALLOCS.load(Relaxed);
+                for l in lines.iter().filter(|l| !l.is_empty()) {
+                    std::hint::black_box(shape(l));
+                }
+                let allocs = counting::ALLOCS.load(Relaxed) - allocs;
+                let mut total = 0.0;
+                for (name, ms) in dovo_font::shape::take_stage_times() {
+                    println!("stage\t{name}\t{ms:.4}");
+                    total += ms;
+                }
+                println!("stage_total_ms\t{total:.3}\nallocs_per_run\t{:.2}", allocs as f64 / runs as f64);
+                println!("plan_bytes\t{plan_bytes}");
+            }
+            #[cfg(not(feature = "stage-times"))]
+            eprintln!("shape-batch: --stages needs the stage-times feature");
+        }
         return ExitCode::SUCCESS;
     }
     let mut out = String::new();

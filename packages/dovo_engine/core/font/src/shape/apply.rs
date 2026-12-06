@@ -10,6 +10,7 @@
 use std::cell::Cell;
 
 use super::buffer::{Buffer, GlyphInfo, flag};
+use super::stages;
 use super::gdef::{Gdef, class};
 use super::layout::{ClassDef, Coverage, LayoutTable, Lookup, Subtable, lookup_flag, offset16, u16_};
 use super::plan::{LookupEntry, mode};
@@ -215,7 +216,9 @@ impl<'p, 'a> Applier<'p, 'a> {
     pub fn run_stage(&mut self, entries: &[LookupEntry]) {
         for e in entries {
             let Some(lookup) = self.table.lookups.get(e.index as usize) else { continue };
+            let t = stages::start();
             if !lookup.may_meet(&self.buf.glyphs) {
+                stages::stop(stages::SKIPPED, t);
                 continue;
             }
             if self.gsub && lookup.subtables.iter().all(|s| s.kind == 8) {
@@ -223,6 +226,7 @@ impl<'p, 'a> Applier<'p, 'a> {
             } else {
                 self.run_forward(lookup, e);
             }
+            stages::stop(stages::lookup_stage(self.gsub, lookup.subtables.first().map(|s| s.kind)), t);
             if *self.budget == 0 {
                 return;
             }
