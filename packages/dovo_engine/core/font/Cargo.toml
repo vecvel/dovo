@@ -1,0 +1,10 @@
+[package]
+name = "dovo_font"
+version = "1.2.0"
+edition = "2024"
+publish = false
+description = "Dovo engine core, fonts: TrueType, OpenType (CFF, CFF2, variable), WOFF, bare CFF and Type 1; cmap, metrics, outlines, shaping, subsetting and the font catalog and matcher."
+license = "LicenseRef-Proprietary"
+
+[dependencies]
+dovo_base = { path = "../base" }

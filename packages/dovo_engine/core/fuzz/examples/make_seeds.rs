@@ -19,7 +19,7 @@ use dovo_av::types::{Packet, Track};
 use dovo_base::compress::deflate;
 use dovo_base::pixels::{Format, Layout, Picture};
 use dovo_core_fuzz::{
-    DECODER_TARGETS, ELEMENTARY_EXTS, IMAGE_TARGETS, OP_DTS, OP_KEYFRAME, READER_TARGETS, encode_header, encode_packet, open_reader, takes_ext, variant_of,
+    DECODER_TARGETS, ELEMENTARY_EXTS, FONT_TARGETS, IMAGE_TARGETS, OP_DTS, OP_KEYFRAME, READER_TARGETS, encode_header, encode_packet, open_reader, takes_ext, variant_of,
 };
 use dovo_image::color::Space;
 use dovo_image::formats::detect::{self, ImageFormat};
@@ -69,7 +69,13 @@ fn main() {
     for (target, n) in counts {
         println!("{n:5}  {target}");
     }
-    let all: Vec<&str> = READER_TARGETS.iter().copied().chain(DECODER_TARGETS.iter().map(|t| t.name)).chain(IMAGE_TARGETS.iter().copied()).collect();
+    let all: Vec<&str> = READER_TARGETS
+        .iter()
+        .copied()
+        .chain(DECODER_TARGETS.iter().map(|t| t.name))
+        .chain(IMAGE_TARGETS.iter().copied())
+        .chain(FONT_TARGETS.iter().copied())
+        .collect();
     let missing: Vec<&str> = all.into_iter().filter(|t| !out.counts.contains_key(*t)).collect();
     if !missing.is_empty() {
         println!("no seeds: {}", missing.join(" "));
@@ -114,6 +120,7 @@ impl Seeds {
     /// tracks to the decoder targets.
     fn add_file(&mut self, bytes: &[u8], ext: &str, name: &str) {
         let head = &bytes[..bytes.len().min(READER_SEED_MAX)];
+        self.add_font(bytes);
         self.add_image(bytes);
         let ext_byte = ELEMENTARY_EXTS.iter().position(|e| *e == ext).unwrap_or(0) as u8;
         let mut decoded = false;
@@ -143,6 +150,21 @@ impl Seeds {
                 Ok(None) => {}
                 Err(_) => eprintln!("{target} panicked reading {name}"),
             }
+        }
+    }
+
+    /// A font file (whole, up to the reader seed size) to the font target of its kind.
+    fn add_font(&mut self, bytes: &[u8]) {
+        use dovo_font::container::{Kind, detect};
+        if bytes.len() > READER_SEED_MAX {
+            return;
+        }
+        match detect(bytes) {
+            Some(Kind::TrueType | Kind::OpenTypeCff | Kind::Collection | Kind::Woff) => self.write("font_sfnt", bytes),
+            Some(Kind::Woff2) => self.write("font_woff2", bytes),
+            Some(Kind::Cff) => self.write("font_cff", &[&[0u8][..], bytes].concat()),
+            Some(Kind::Type1) => self.write("font_type1", bytes),
+            None => {}
         }
     }
 
@@ -269,6 +291,9 @@ fn synth(out: &mut Seeds) {
     out.add_file(&tta(), "tta", "synth tta");
     out.add_file(&wavpack(), "wv", "synth wv");
     synth_images(out);
+    for (target, input) in dovo_core_fuzz::font::synth_seeds() {
+        out.write(target, &input);
+    }
 
     // Decoders whose configuration lives only in the track: RealAudio headers and DTS-UHD.
     let real = |four_cc: &str, interleaver: &str, rate: u16, channels: u16, frame: u16, sub: u16, config: &[u8]| Track {

@@ -262,6 +262,80 @@ const List<BundledLicenseNotice> dovoBundledNotices = [
         'Little CMS: Copyright (c) 2023 Marti Maria Saguer.\n\n$_mitPermission',
   ),
   BundledLicenseNotice(
+    name: 'Adobe font data (CFF, AFM, glyph list)',
+    licence: 'BSD-3-Clause, APAFML',
+    usedFor: 'Dovo\'s own font engine: the predefined CFF strings, encodings and charsets, the metrics of the '
+        'standard 14 PDF fonts, and glyph names for text in PDFs and fonts',
+    platforms: {TargetPlatform.iOS},
+    text: 'Dovo\'s font engine uses data from Adobe: the standard strings, predefined encodings and predefined '
+        'charsets of Adobe Technical Note #5176, The Compact Font Format Specification (Copyright 1996, 1998, '
+        '2000, 2003 Adobe Systems Incorporated); the Adobe Glyph List, the Adobe Glyph List For New Fonts and the '
+        'ITC Zapf Dingbats Glyph List (https://github.com/adobe-type-tools/agl-aglfn); and the Core 14 AFM files. '
+        'The engine is Dovo\'s own code.\n\n'
+        'Adobe Glyph List, Adobe Glyph List For New Fonts and ITC Zapf Dingbats Glyph List: Copyright 2002-2019 '
+        'Adobe (http://www.adobe.com/).\n\n'
+        'Redistribution and use in source and binary forms, with or without modification, are permitted provided '
+        'that the following conditions are met:\n\n'
+        'Redistributions of source code must retain the above copyright notice, this list of conditions and the '
+        'following disclaimer.\n\n'
+        'Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the '
+        'following disclaimer in the documentation and/or other materials provided with the distribution.\n\n'
+        'Neither the name of Adobe nor the names of its contributors may be used to endorse or promote products '
+        'derived from this software without specific prior written permission.\n\n'
+        'THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED '
+        'WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A '
+        'PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY '
+        'DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, '
+        'PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) '
+        'HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING '
+        'NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE '
+        'POSSIBILITY OF SUCH DAMAGE.\n\n'
+        'Core 14 AFM files: Copyright (c) 1985, 1987, 1988, 1989, 1990, 1991, 1992, 1993, 1997 Adobe Systems '
+        'Incorporated. All Rights Reserved. Helvetica and Times are trademarks of Linotype-Hell AG and/or its '
+        'subsidiaries. ITC Zapf Dingbats is a registered trademark of International Typeface Corporation.\n\n'
+        'This file and the 14 PostScript(R) AFM files it accompanies may be used, copied, and distributed for any '
+        'purpose and without charge, with or without modification, provided that all copyright notices are '
+        'retained; that the AFM files are not distributed without this file; that all modifications to this file '
+        'or any of the AFM files are prominently noted in the modified file(s); and that this paragraph is not '
+        'modified. Adobe Systems has no responsibility or obligation to support the use of the AFM files.\n\n'
+        'Modification: Dovo does not include the AFM files themselves. It includes the metrics read from them '
+        '(global font metrics, glyph widths and bounding boxes, built-in encodings and kerning pairs), converted '
+        'to Dovo\'s own compact tables.',
+  ),
+  BundledLicenseNotice(
+    name: 'Unicode Character Database',
+    licence: 'Unicode-3.0',
+    usedFor: 'Dovo\'s own text shaping: the script, combining class, mirroring and composition of each '
+        'character',
+    platforms: {TargetPlatform.iOS},
+    text: 'Dovo\'s font engine includes tables derived from the Unicode Character Database 17.0.0 '
+        '(https://www.unicode.org/Public/17.0.0/ucd/). The engine is Dovo\'s own code.\n\n'
+        'UNICODE LICENSE V3\n\n'
+        'COPYRIGHT AND PERMISSION NOTICE\n\n'
+        'Copyright © 1991-2026 Unicode, Inc.\n\n'
+        'NOTICE TO USER: Carefully read the following legal agreement. BY DOWNLOADING, INSTALLING, COPYING OR '
+        'OTHERWISE USING DATA FILES, AND/OR SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF '
+        'THE TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT DOWNLOAD, INSTALL, COPY, '
+        'DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.\n\n'
+        'Permission is hereby granted, free of charge, to any person obtaining a copy of data files and any '
+        'associated documentation (the "Data Files") or software and any associated documentation (the '
+        '"Software") to deal in the Data Files or Software without restriction, including without limitation the '
+        'rights to use, copy, modify, merge, publish, distribute, and/or sell copies of the Data Files or '
+        'Software, and to permit persons to whom the Data Files or Software are furnished to do so, provided that '
+        'either (a) this copyright and permission notice appear with all copies of the Data Files or Software, '
+        'or (b) this copyright and permission notice appear in associated Documentation.\n\n'
+        'THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, '
+        'INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND '
+        'NONINFRINGEMENT OF THIRD PARTY RIGHTS.\n\n'
+        'IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE BE LIABLE FOR ANY CLAIM, OR '
+        'ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES, OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA '
+        'OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN '
+        'CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA FILES OR SOFTWARE.\n\n'
+        'Except as contained in this notice, the name of a copyright holder shall not be used in advertising or '
+        'otherwise to promote the sale, use or other dealings in these Data Files or Software without prior '
+        'written authorization of the copyright holder.',
+  ),
+  BundledLicenseNotice(
     name: 'FreeType',
     licence: 'FTL',
     usedFor: '$_playerLibraries: subtitle fonts',

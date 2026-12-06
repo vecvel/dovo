@@ -1,4 +1,5 @@
-//! Still-picture readers and writers (`../image`) and the deflate codec (`../base`).
+//! Still-picture readers and writers (`../image`), the deflate codec and the Brotli decoder
+//! (`../base`).
 //!
 //! - `image_png`, `image_gif`, `image_jpeg`: each input is a file. The driver reads it whole, in
 //!   bands and (PNG, GIF) frame by frame, within small limits; the bands of an undamaged file must
@@ -25,7 +26,10 @@
 //!   compressed stream. Read in pieces, it must give what the one-call decoder gives.
 //! - `compress_deflate`: the first byte picks the level and how the input is split; the rest is
 //!   compressed (raw and zlib, in one call and in pieces) and must inflate back unchanged.
+//! - `compress_brotli`: each input is a Brotli stream, decoded with a 1 MB limit; a stream that
+//!   decodes must stay within it and decode the same again.
 
+use dovo_base::compress::brotli;
 use dovo_base::compress::deflate::{self, Deflater};
 use dovo_base::compress::inflate::{self, Framing, Inflater};
 use dovo_base::pixels::{Layout, Limits, Picture, PictureRef};
@@ -50,6 +54,7 @@ pub const IMAGE_TARGETS: &[&str] = &[
     "image_recipe",
     "compress_inflate",
     "compress_deflate",
+    "compress_brotli",
 ];
 
 /// Small enough that a run stays quick and every allocation stays far below the fuzzer's limit;
@@ -81,6 +86,7 @@ pub fn fuzz_image(name: &str, data: &[u8]) {
         "image_recipe" => crate::recipe::fuzz_recipe(data),
         "compress_inflate" => fuzz_inflate(data),
         "compress_deflate" => fuzz_deflate(data),
+        "compress_brotli" => fuzz_brotli(data),
         _ => panic!("unknown image target {name}"),
     }
 }
@@ -450,6 +456,14 @@ fn fuzz_deflate(data: &[u8]) {
     }
     d.finish(&mut out);
     assert_eq!(read_all(&out, framing, input.len()), Some(input.to_vec()), "pieces round trip at level {level}");
+}
+
+fn fuzz_brotli(data: &[u8]) {
+    const LIMIT: usize = 1 << 20;
+    if let Ok(out) = brotli::decompress(data, LIMIT) {
+        assert!(out.len() <= LIMIT, "{} bytes past a limit of {LIMIT}", out.len());
+        assert_eq!(brotli::decompress(data, LIMIT).as_deref(), Ok(&out[..]), "a second decode differs");
+    }
 }
 
 /// Everything a stream gives, checked to the end (zlib trailer too), or None on an error.
