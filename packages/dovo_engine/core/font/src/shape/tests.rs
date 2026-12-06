@@ -578,9 +578,10 @@ fn normalization_against_the_font() {
     // Composes when the font has the composite, decomposes when it lacks the character.
     assert_eq!(glyphs(&data, "e\u{301}", &[]), [46]);
     assert_eq!(glyphs(&data, "\u{E0}", &[]), [g('a'), GRAVE]);
-    // All or nothing: e + grave + acute has no single composite, so even é isn't used.
+    // Pair by pair: the font has no è, and the grave left over blocks the acute (same class);
+    // with the acute first, é forms and the grave stays.
     assert_eq!(glyphs(&data, "e\u{300}\u{301}", &[]), [g('e'), GRAVE, ACUTE]);
-    assert_eq!(glyphs(&data, "e\u{301}\u{300}", &[]), [g('e'), ACUTE, GRAVE]);
+    assert_eq!(glyphs(&data, "e\u{301}\u{300}", &[]), [46, GRAVE]);
     let out = shape_with(&data, "xe\u{301}y", &[], &[]);
     assert_eq!(out.iter().map(|x| (x.glyph, x.cluster)).collect::<Vec<_>>(), [(g('x'), 0), (46, 1), (g('y'), 4)]);
 }
