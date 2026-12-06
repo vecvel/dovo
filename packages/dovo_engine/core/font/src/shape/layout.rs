@@ -94,6 +94,25 @@ impl<'a> Coverage<'a> {
         }
     }
 
+    /// Sets the bits of the covered glyphs in `set` (glyph `g` is bit `g % 64` of word `g / 64`);
+    /// false, leaving `set` partly filled, when a glyph lies past it.
+    pub fn add_to_set(&self, set: &mut [u64]) -> bool {
+        let mut add = |g: u16| match set.get_mut(g as usize / 64) {
+            Some(w) => {
+                *w |= 1 << (g % 64);
+                true
+            }
+            None => false,
+        };
+        match *self {
+            Coverage::Glyphs(a) => a.as_chunks::<2>().0.iter().all(|&c| add(u16::from_be_bytes(c))),
+            Coverage::Ranges(a) => a.as_chunks::<6>().0.iter().all(|r| {
+                let (start, end) = (u16::from_be_bytes([r[0], r[1]]), u16::from_be_bytes([r[2], r[3]]));
+                (start..=end).all(&mut add)
+            }),
+        }
+    }
+
     pub fn add_to_digest(&self, digest: &mut Digest) {
         match *self {
             Coverage::Glyphs(a) => a.as_chunks::<2>().0.iter().for_each(|&c| digest.add(u16::from_be_bytes(c))),
@@ -255,12 +274,30 @@ pub(super) struct Lookup<'a> {
     pub subtables: Vec<Subtable<'a>>,
     /// The glyphs any subtable starts at, to reject glyphs without searching each coverage.
     pub digest: Digest,
+    /// The same glyphs exactly, as a bit set, when they all lie below `EXACT_GLYPHS`.
+    pub exact: Option<Box<[u64]>>,
 }
+
+/// Lookups whose start glyphs all lie below this keep them as an exact bit set (at most 2 KB).
+const EXACT_GLYPHS: usize = 0x4000;
 
 impl Lookup<'_> {
     #[inline]
     pub fn may_start(&self, glyph: u16) -> bool {
-        self.digest.may_have(glyph)
+        match &self.exact {
+            Some(set) => set.get(glyph as usize / 64).is_some_and(|w| w >> (glyph % 64) & 1 != 0),
+            None => self.digest.may_have(glyph),
+        }
+    }
+
+    /// Builds `exact` from the subtables' coverages.
+    fn make_exact(&mut self) {
+        let mut set = vec![0u64; EXACT_GLYPHS / 64];
+        if self.subtables.iter().all(|s| s.coverage.add_to_set(&mut set)) {
+            let used = set.iter().rposition(|&w| w != 0).map_or(0, |i| i + 1);
+            set.truncate(used);
+            self.exact = Some(set.into_boxed_slice());
+        }
     }
 }
 
@@ -436,7 +473,7 @@ fn parse_lookup<'a>(t: &'a [u8], extension: u16, mark_sets: &[Coverage<'a>], bud
     } else {
         None
     };
-    let mut lookup = Lookup { flag, filter, subtables: Vec::with_capacity(n.min(*budget)), digest: Digest::default() };
+    let mut lookup = Lookup { flag, filter, subtables: Vec::with_capacity(n.min(*budget)), digest: Digest::default(), exact: None };
     for i in 0..n {
         if *budget == 0 {
             break;
@@ -462,6 +499,7 @@ fn parse_lookup<'a>(t: &'a [u8], extension: u16, mark_sets: &[Coverage<'a>], bud
         lookup.digest.merge(&digest);
         lookup.subtables.push(Subtable { kind: sub_kind, data, coverage, digest });
     }
+    lookup.make_exact();
     Some(lookup)
 }
 

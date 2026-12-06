@@ -25,6 +25,7 @@ mod buffer;
 mod char_data;
 mod chars;
 mod gdef;
+mod memo;
 mod gpos;
 mod gsub;
 mod hebrew;
@@ -40,7 +41,9 @@ use crate::parse::Tag;
 use apply::{Applier, budget_for};
 use buffer::{Buffer, GlyphPos, flag};
 use chars::Normalization;
+use chars::CharMap;
 use gdef::Gdef;
+use memo::Memo;
 use layout::{EXTENSION_GPOS, EXTENSION_GSUB, LayoutTable};
 use plan::{FeaturePlan, FeatureSet};
 use shaper::{Context, Shaper, ZeroMarks};
@@ -120,6 +123,8 @@ pub struct ShapePlan<'p, 'a> {
     kern_table: bool,
     shaper: Shaper,
     normalization: Normalization,
+    /// Memoized glyphs of common characters (`chars::CharMap`).
+    char_memo: Memo,
 }
 
 impl<'p, 'a> ShapePlan<'p, 'a> {
@@ -139,6 +144,7 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
         };
         let mut gdef = font.table(tag::GDEF).map(Gdef::parse).unwrap_or_default();
         gdef.check_classes(font);
+        gdef.memoize(font.num_glyphs());
         let gsub = font.table(tag::GSUB).and_then(|t| LayoutTable::parse(t, EXTENSION_GSUB, &gdef.mark_sets));
         let mut gpos = font.table(tag::GPOS).and_then(|t| LayoutTable::parse(t, EXTENSION_GPOS, &gdef.mark_sets));
         let gsub_script = gsub.as_ref().and_then(|t| t.script_and_tag(&script_tags)).map(|s| s.1);
@@ -168,11 +174,11 @@ impl<'p, 'a> ShapePlan<'p, 'a> {
         }
         let kern_table = plan.masks.kern != 0 && !plan.gpos.has_kern && font.has_kern_table() && shaper.fallback_position();
         let normalization = shaper.normalization(gpos.is_some() && plan.gpos.has_mark);
-        ShapePlan { font, coords: coords.to_vec(), rtl, gdef, gsub, gpos, plan, kern_table, shaper, normalization }
+        ShapePlan { font, coords: coords.to_vec(), rtl, gdef, gsub, gpos, plan, kern_table, shaper, normalization, char_memo: CharMap::memo() }
     }
 
     pub fn shape(&self, text: &str) -> Vec<ShapedGlyph> {
-        let mut info = chars::map(self.font, text, self.rtl, self.normalization);
+        let mut info = chars::map(&CharMap::new(self.font, &self.char_memo), text, self.rtl, self.normalization);
         self.plan.masks.apply(&mut info);
         for g in info.iter_mut() {
             Buffer::classify(g, &self.gdef, None);

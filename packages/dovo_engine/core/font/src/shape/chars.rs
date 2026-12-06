@@ -12,6 +12,7 @@ use super::char_data::{
     COMBINING_CLASSES, COMBINING_CLASSES_END, COMPOSITIONS, DECOMPOSITIONS, IGNORABLES, IGNORABLES_END, MARKS, MARKS_END, MIRRORS,
 };
 use super::script::find_range;
+use super::memo::Memo;
 use crate::font::Font;
 use crate::tables::cmap::Variant;
 
@@ -150,14 +151,46 @@ impl Char {
     }
 }
 
-fn glyph_of(font: &Font, c: u32) -> Option<u16> {
-    char::from_u32(c).and_then(|c| font.glyph(c))
+/// Characters below this have their glyphs memoized per plan: the Latin, Greek and Cyrillic
+/// blocks, where text spends most of its lookups.
+const MEMO_CHARS: usize = 0x530;
+
+/// The font's cmap as shaping reads it, with the glyphs of the commonest characters memoized.
+pub(super) struct CharMap<'x, 'a> {
+    pub font: &'x Font<'a>,
+    memo: &'x Memo,
+}
+
+impl<'x, 'a> CharMap<'x, 'a> {
+    pub fn new(font: &'x Font<'a>, memo: &'x Memo) -> CharMap<'x, 'a> {
+        CharMap { font, memo }
+    }
+
+    /// The memo a plan keeps for `new`.
+    pub fn memo() -> Memo {
+        Memo::new(MEMO_CHARS)
+    }
+}
+
+impl<'a> std::ops::Deref for CharMap<'_, 'a> {
+    type Target = Font<'a>;
+    fn deref(&self) -> &Font<'a> {
+        self.font
+    }
+}
+
+fn glyph_of(font: &CharMap, c: u32) -> Option<u16> {
+    let lookup = || char::from_u32(c).and_then(|c| font.font.glyph(c)).unwrap_or(0);
+    match font.memo.get(c as usize, lookup) {
+        0 => None,
+        g => Some(g),
+    }
 }
 
 /// Decomposes `c` as far as its canonical decomposition goes with characters the font has: each
 /// step needs the font to have the step's second character, and the first is decomposed further
 /// or kept when the font has it. False when the font has neither `c` nor such a decomposition.
-fn decompose(font: &Font, c: u32, cluster: u32, out: &mut Vec<Char>, depth: u8) -> bool {
+fn decompose(font: &CharMap, c: u32, cluster: u32, out: &mut Vec<Char>, depth: u8) -> bool {
     if let Some((a, b)) = decomposition(c).filter(|_| depth < 8) {
         let second = if b == 0 { Some(0) } else { glyph_of(font, b) };
         if let Some(gb) = second {
@@ -200,7 +233,7 @@ fn combines(c: u32) -> bool {
 ///    font has and no mark between them blocks it (one of equal or higher class that stayed);
 ///    Hangul jamo compose into syllables the font has. A character with a variation selector
 ///    never composes.
-fn normalize(font: &Font, text: &str, model: Normalization) -> Vec<Char> {
+fn normalize(font: &CharMap, text: &str, model: Normalization) -> Vec<Char> {
     let mut chars: Vec<Char> = Vec::with_capacity(text.len());
     let plain = text.char_indices().map(|(at, ch)| (ch as u32, at as u32));
     match model.prepare {
@@ -262,7 +295,7 @@ fn normalize(font: &Font, text: &str, model: Normalization) -> Vec<Char> {
 }
 
 /// Step 1 of `normalize`: the characters, decomposed, with their variation selectors.
-fn read(font: &Font, input: impl Iterator<Item = (u32, u32)>, chars: &mut Vec<Char>) {
+fn read(font: &CharMap, input: impl Iterator<Item = (u32, u32)>, chars: &mut Vec<Char>) {
     let mut iter = input.peekable();
     while let Some((c, at)) = iter.next() {
         if is_variation_selector(c)
@@ -272,12 +305,12 @@ fn read(font: &Font, input: impl Iterator<Item = (u32, u32)>, chars: &mut Vec<Ch
             continue;
         }
         let marked = iter.peek().is_some_and(|&(n, _)| combines(n));
-        let done = if marked || glyph_of(font, c).is_none() {
-            decompose(font, c, at, chars, 0)
-        } else {
-            let glyph = glyph_of(font, c).unwrap_or(0);
-            chars.push(Char::at(c, at, glyph));
-            true
+        let done = match glyph_of(font, c).filter(|_| !marked) {
+            Some(glyph) => {
+                chars.push(Char::at(c, at, glyph));
+                true
+            }
+            None => decompose(font, c, at, chars, 0),
         };
         if !done {
             chars.push(Char::at(c, at, 0));
@@ -294,7 +327,7 @@ fn is_hangul_jamo(a: u32, b: u32) -> bool {
 
 /// The nominal glyph of every character of `text`, in logical order. A variation selector the
 /// font supports with its base selects the base's glyph; selectors are dropped.
-pub(super) fn map(font: &Font, text: &str, rtl: bool, model: Normalization) -> Vec<GlyphInfo> {
+pub(super) fn map(font: &CharMap, text: &str, rtl: bool, model: Normalization) -> Vec<GlyphInfo> {
     normalize(font, text, model)
         .into_iter()
         .map(|ch| {
