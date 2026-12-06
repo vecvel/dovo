@@ -1,7 +1,7 @@
 //! The glyph buffer the shaping stages work on, in logical order.
 
 use super::gdef::{Gdef, class};
-use super::layout::Digest;
+use super::layout::GlyphSet;
 
 /// Per-glyph flags.
 pub(super) mod flag {
@@ -11,6 +11,14 @@ pub(super) mod flag {
     pub const NON_JOINER: u8 = 2;
     /// From a nonspacing mark character: the mark class when GDEF has no glyph classes.
     pub const UNICODE_MARK: u8 = 4;
+    // 8 is chars::NEEDS_RTLM.
+    /// A GSUB substitution replaced the glyph.
+    pub const SUBSTITUTED: u8 = 16;
+    /// A ligature substitution of several glyphs made the glyph (multiple substitutions keep it).
+    pub const LIGATED: u8 = 32;
+    /// One of the glyphs a multiple substitution made, since its last ligation (its `lig_comp`
+    /// counts them from 0).
+    pub const MULTIPLIED: u8 = 64;
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -30,6 +38,15 @@ pub(super) struct GlyphInfo {
     pub lig_comp: u8,
     /// On a ligature: its component count.
     pub lig_count: u8,
+    /// The character the glyph came from (a ligature keeps its first character's, a multiple
+    /// substitution's glyphs their source's).
+    pub cp: u32,
+    /// The order class of the character among marks (`chars::mark_order`, 0 for none).
+    pub ccc: u8,
+    /// Free for the script's shaping model: a character category, a position, a syllable.
+    pub cat: u8,
+    pub pos: u8,
+    pub syllable: u8,
 }
 
 impl GlyphInfo {
@@ -66,16 +83,15 @@ pub(super) struct Buffer {
     /// The longest the buffer may grow (multiple substitutions stop there).
     pub max_len: usize,
     /// Every glyph the buffer has held, so lookups that start at none of them are skipped.
-    pub digest: Digest,
+    pub glyphs: GlyphSet,
     next_lig_id: u8,
 }
 
 impl Buffer {
     pub fn new(info: Vec<GlyphInfo>) -> Buffer {
         let max_len = info.len().saturating_mul(16).max(1024);
-        let mut digest = Digest::default();
-        info.iter().for_each(|g| digest.add(g.glyph));
-        Buffer { info, pos: Vec::new(), max_len, digest, next_lig_id: 0 }
+        let glyphs = GlyphSet::of(info.iter().map(|g| g.glyph));
+        Buffer { info, pos: Vec::new(), max_len, glyphs, next_lig_id: 0 }
     }
 
     pub fn len(&self) -> usize {

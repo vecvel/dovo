@@ -7,10 +7,12 @@
 //! rules longer than `MAX_CONTEXT` never match. When the budget runs out the remaining lookups
 //! are skipped; the result depends only on the font and the text.
 
+use std::cell::Cell;
+
 use super::buffer::{Buffer, GlyphInfo, flag};
 use super::gdef::{Gdef, class};
 use super::layout::{ClassDef, Coverage, LayoutTable, Lookup, Subtable, lookup_flag, offset16, u16_};
-use super::plan::LookupEntry;
+use super::plan::{LookupEntry, mode};
 
 pub(super) const MAX_NESTING: u8 = 8;
 pub(super) const MAX_CONTEXT: usize = 64;
@@ -38,6 +40,8 @@ pub(super) enum Seq<'a> {
     Glyphs(&'a [u8]),
     /// Class values under a class definition.
     Classes(ClassDef<'a>, &'a [u8]),
+    /// Class values, with the classes of the glyphs near the rule set's first glyph kept.
+    Cached(&'a ClassCache<'a>, &'a [u8]),
     /// 16-bit coverage offsets from `base`.
     Coverages(&'a [u8], &'a [u8]),
 }
@@ -45,18 +49,61 @@ pub(super) enum Seq<'a> {
 impl<'a> Seq<'a> {
     pub fn len(&self) -> usize {
         match self {
-            Seq::Glyphs(a) | Seq::Classes(_, a) | Seq::Coverages(_, a) => a.len() / 2,
+            Seq::Glyphs(a) | Seq::Classes(_, a) | Seq::Cached(_, a) | Seq::Coverages(_, a) => a.len() / 2,
         }
     }
 
-    fn matches(&self, k: usize, glyph: u16) -> bool {
+    /// Whether `glyph` meets condition `k`.
+    pub fn matches(&self, k: usize, glyph: u16) -> bool {
+        match *self {
+            Seq::Cached(c, a) => u16_(a, k * 2) == Some(c.def.get(glyph)),
+            _ => self.matches_at(k, 0, glyph),
+        }
+    }
+
+    /// Whether `glyph`, at buffer position `j`, meets condition `k`.
+    #[inline]
+    fn matches_at(&self, k: usize, j: usize, glyph: u16) -> bool {
         let at = k * 2;
         match *self {
             Seq::Glyphs(a) => u16_(a, at) == Some(glyph),
             Seq::Classes(c, a) => u16_(a, at) == Some(c.get(glyph)),
+            Seq::Cached(c, a) => u16_(a, at) == Some(c.get(j, glyph)),
             Seq::Coverages(base, a) => {
                 u16_(a, at).and_then(|o| base.get(o as usize..)).and_then(Coverage::parse).is_some_and(|c| c.get(glyph).is_some())
             }
+        }
+    }
+}
+
+/// How many glyphs on each side of a rule set's first glyph `ClassCache` keeps.
+const CACHED_CLASSES: usize = 32;
+
+/// The classes, under one class definition, of the glyphs before or after the glyph a rule set
+/// is tried at: its rules look at the same glyphs, so each glyph's class is searched for once.
+/// Valid while the buffer is unchanged, which holds until a rule matches and the set is left.
+pub(super) struct ClassCache<'a> {
+    def: ClassDef<'a>,
+    origin: usize,
+    classes: [Cell<u16>; CACHED_CLASSES],
+}
+
+impl<'a> ClassCache<'a> {
+    pub fn new(def: ClassDef<'a>, origin: usize) -> ClassCache<'a> {
+        ClassCache { def, origin, classes: [const { Cell::new(u16::MAX) }; CACHED_CLASSES] }
+    }
+
+    /// The class of `glyph` at position `j`; one cache serves positions on one side of `origin`.
+    #[inline]
+    fn get(&self, j: usize, glyph: u16) -> u16 {
+        let Some(slot) = self.classes.get(j.abs_diff(self.origin).wrapping_sub(1)) else { return self.def.get(glyph) };
+        match slot.get() {
+            u16::MAX => {
+                let class = self.def.get(glyph);
+                slot.set(class);
+                class
+            }
+            class => class,
         }
     }
 }
@@ -67,7 +114,6 @@ pub(super) fn array(data: &[u8], at: usize, count: usize) -> Option<&[u8]> {
 }
 
 /// Whether a lookup with `flag` and mark filtering set `filter` ignores the glyph.
-#[inline]
 pub(super) fn ignores(g: &GlyphInfo, flag: u16, filter: Option<Coverage>) -> bool {
     match g.class {
         class::BASE => flag & lookup_flag::IGNORE_BASE != 0,
@@ -84,6 +130,41 @@ pub(super) fn ignores(g: &GlyphInfo, flag: u16, filter: Option<Coverage>) -> boo
             kind != 0 && g.mark_class as u16 != kind
         }
         _ => false,
+    }
+}
+
+/// The glyph after the one a set of rules is tried at, found once for all of them: most rules
+/// of a set differ in the glyph they name next, and are rejected by it without being matched.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Follower {
+    /// No glyph follows (or the budget ran out): rules that name one fail.
+    End,
+    /// The next glyph the lookup doesn't skip, at `j`. It is no default ignorable, so a rule
+    /// must name it next; `input`: it may be part of the input (feature mask and syllable allow
+    /// it); `context`: it may be lookahead.
+    At { j: usize, glyph: u16, input: bool, context: bool },
+    /// A default ignorable comes first, which a rule may name or pass over: match rules in full.
+    Any,
+}
+
+impl Follower {
+    /// Whether a rule whose input after its first glyph is `input` (and lookahead `ahead`)
+    /// cannot match.
+    pub fn rejects(&self, input: Seq, ahead: Option<Seq>) -> bool {
+        let ahead = ahead.filter(|a| a.len() > 0);
+        match *self {
+            Follower::Any => false,
+            Follower::End => input.len() > 0 || ahead.is_some(),
+            Follower::At { j, glyph, input: in_input, context } => {
+                if input.len() > 0 {
+                    !in_input || !input.matches_at(0, j, glyph)
+                } else if let Some(a) = ahead {
+                    !context || !a.matches_at(0, j, glyph)
+                } else {
+                    false
+                }
+            }
+        }
     }
 }
 
@@ -107,22 +188,34 @@ impl<'p, 'a> Applier<'p, 'a> {
         true
     }
 
-    fn skip(&self, i: usize, lookup: &Lookup) -> Skip {
+    /// What matching does with glyph `i`. `context` is for backtrack and lookahead, where default
+    /// ignorables are skipped unless the lookup's mode keeps ZWNJ; in the input sequence ZWNJ is
+    /// never skipped by GSUB and ZWJ is skipped unless the mode keeps it. GPOS skips both.
+    fn skip(&self, i: usize, lookup: &Lookup, e: &LookupEntry, context: bool) -> Skip {
         let g = &self.buf.info[i];
         if ignores(g, lookup.flag, lookup.filter) {
-            Skip::Yes
-        } else if g.flags & flag::IGNORABLE != 0 && g.flags & flag::NON_JOINER == 0 {
-            Skip::Maybe
-        } else {
-            Skip::No
+            return Skip::Yes;
         }
+        if g.flags & flag::IGNORABLE == 0 {
+            return Skip::No;
+        }
+        let zwnj = g.flags & flag::NON_JOINER != 0 && self.gsub && !(context && e.mode & mode::MANUAL_ZWNJ == 0);
+        let zwj = g.cp == 0x200D && !context && e.mode & mode::MANUAL_ZWJ != 0;
+        if zwnj || zwj { Skip::No } else { Skip::Maybe }
+    }
+
+    /// Whether glyph `j` may match for a lookup applied at a glyph of `syllable`: lookups that
+    /// stay in the syllable match only its glyphs.
+    #[inline]
+    fn in_syllable(&self, e: &LookupEntry, syllable: u8, j: usize) -> bool {
+        !self.gsub || e.mode & mode::PER_SYLLABLE == 0 || syllable == 0 || self.buf.info[j].syllable == syllable
     }
 
     /// Runs the lookups of one stage over the buffer.
     pub fn run_stage(&mut self, entries: &[LookupEntry]) {
         for e in entries {
             let Some(lookup) = self.table.lookups.get(e.index as usize) else { continue };
-            if !lookup.digest.may_meet(&self.buf.digest) {
+            if !lookup.may_meet(&self.buf.glyphs) {
                 continue;
             }
             if self.gsub && lookup.subtables.iter().all(|s| s.kind == 8) {
@@ -178,10 +271,7 @@ impl<'p, 'a> Applier<'p, 'a> {
                 return None;
             }
             let glyph = self.buf.info.get(pos)?.glyph;
-            if !sub.digest.may_have(glyph) {
-                continue;
-            }
-            let Some(ci) = sub.coverage.get(glyph) else { continue };
+            let Some(ci) = lookup.coverage_index(sub, glyph) else { continue };
             let next = if self.gsub {
                 self.substitute(lookup, e, sub, ci, pos, depth)
             } else {
@@ -194,15 +284,16 @@ impl<'p, 'a> Applier<'p, 'a> {
         None
     }
 
-    /// The next glyph after `pos` the lookup doesn't skip.
-    pub fn next_glyph(&mut self, lookup: &Lookup, pos: usize) -> Option<usize> {
+    /// The next glyph after `pos` the lookup doesn't skip, when it carries the lookup's feature.
+    pub fn next_glyph(&mut self, lookup: &Lookup, e: &LookupEntry, pos: usize) -> Option<usize> {
         let mut j = pos + 1;
         while j < self.buf.len() {
             if !self.spend(1) {
                 return None;
             }
-            if self.skip(j, lookup) == Skip::No {
-                return Some(j);
+            let skip = self.skip(j, lookup, e, false);
+            if skip == Skip::No {
+                return (self.buf.info[j].mask & e.mask != 0).then_some(j);
             }
             j += 1;
         }
@@ -210,27 +301,28 @@ impl<'p, 'a> Applier<'p, 'a> {
     }
 
     /// Matches `input` (the glyphs after the first) forward from `pos`, filling `out` with the
-    /// positions of the first glyph and each matched one; returns the matched count.
-    /// With `mask`, every matched glyph must carry the lookup's feature bits.
-    pub fn match_input(&mut self, lookup: &Lookup, pos: usize, input: Seq, mask: Option<u32>, out: &mut [usize; MAX_CONTEXT]) -> Option<usize> {
+    /// positions of the first glyph and each matched one; returns the matched count. Every
+    /// matched glyph must carry the lookup's feature bits.
+    pub fn match_input(&mut self, lookup: &Lookup, e: &LookupEntry, pos: usize, input: Seq, out: &mut [usize; MAX_CONTEXT]) -> Option<usize> {
         let n = input.len() + 1;
         if n > MAX_CONTEXT {
             return None;
         }
         out[0] = pos;
+        let syllable = self.buf.info[pos].syllable;
         let mut j = pos;
-        for (k, slot) in out.iter_mut().enumerate().take(n).skip(1) {
+        for (i, slot) in out[1..n].iter_mut().enumerate() {
             loop {
                 j += 1;
                 if j >= self.buf.len() || !self.spend(1) {
                     return None;
                 }
-                let skip = self.skip(j, lookup);
+                let skip = self.skip(j, lookup, e, false);
                 if skip == Skip::Yes {
                     continue;
                 }
                 let g = &self.buf.info[j];
-                if input.matches(k - 1, g.glyph) && mask.is_none_or(|m| g.mask & m != 0) {
+                if input.matches_at(i, j, g.glyph) && g.mask & e.mask != 0 && self.in_syllable(e, syllable, j) {
                     break;
                 }
                 if skip == Skip::Maybe {
@@ -243,8 +335,29 @@ impl<'p, 'a> Applier<'p, 'a> {
         Some(n)
     }
 
+    /// The glyph rules tried at `pos` must name next (see `Follower`).
+    pub fn follower(&mut self, lookup: &Lookup, e: &LookupEntry, pos: usize) -> Follower {
+        let syllable = self.buf.info[pos].syllable;
+        for j in pos + 1..self.buf.len() {
+            if !self.spend(1) {
+                return Follower::End;
+            }
+            let g = &self.buf.info[j];
+            if ignores(g, lookup.flag, lookup.filter) {
+                continue;
+            }
+            if g.flags & flag::IGNORABLE != 0 {
+                return Follower::Any;
+            }
+            let context = self.in_syllable(e, syllable, j);
+            return Follower::At { j, glyph: g.glyph, input: context && g.mask & e.mask != 0, context };
+        }
+        Follower::End
+    }
+
     /// Matches `backtrack` backward from before `pos`.
-    pub fn match_backtrack(&mut self, lookup: &Lookup, pos: usize, backtrack: Seq) -> bool {
+    pub fn match_backtrack(&mut self, lookup: &Lookup, e: &LookupEntry, pos: usize, backtrack: Seq) -> bool {
+        let syllable = self.buf.info[pos].syllable;
         let mut j = pos;
         for k in 0..backtrack.len() {
             loop {
@@ -252,11 +365,11 @@ impl<'p, 'a> Applier<'p, 'a> {
                     return false;
                 }
                 j -= 1;
-                let skip = self.skip(j, lookup);
+                let skip = self.skip(j, lookup, e, true);
                 if skip == Skip::Yes {
                     continue;
                 }
-                if backtrack.matches(k, self.buf.info[j].glyph) {
+                if backtrack.matches_at(k, j, self.buf.info[j].glyph) && self.in_syllable(e, syllable, j) {
                     break;
                 }
                 if skip == Skip::Maybe {
@@ -268,8 +381,9 @@ impl<'p, 'a> Applier<'p, 'a> {
         true
     }
 
-    /// Matches `lookahead` forward from after `last`.
-    pub fn match_lookahead(&mut self, lookup: &Lookup, last: usize, lookahead: Seq) -> bool {
+    /// Matches `lookahead` forward from after `last`, for a lookup applied at `pos`.
+    pub fn match_lookahead(&mut self, lookup: &Lookup, e: &LookupEntry, pos: usize, last: usize, lookahead: Seq) -> bool {
+        let syllable = self.buf.info[pos].syllable;
         let mut j = last;
         for k in 0..lookahead.len() {
             loop {
@@ -277,11 +391,11 @@ impl<'p, 'a> Applier<'p, 'a> {
                 if j >= self.buf.len() || !self.spend(1) {
                     return false;
                 }
-                let skip = self.skip(j, lookup);
+                let skip = self.skip(j, lookup, e, true);
                 if skip == Skip::Yes {
                     continue;
                 }
-                if lookahead.matches(k, self.buf.info[j].glyph) {
+                if lookahead.matches_at(k, j, self.buf.info[j].glyph) && self.in_syllable(e, syllable, j) {
                     break;
                 }
                 if skip == Skip::Maybe {
@@ -305,6 +419,8 @@ impl<'p, 'a> Applier<'p, 'a> {
                     return None;
                 }
                 let set = offset16(d, sets_at + set_index * 2)?;
+                let cache = ClassCache::new(classes, pos);
+                let follower = self.follower(lookup, e, pos);
                 for r in 0..u16_(set, 0)? as usize {
                     let Some(rule) = offset16(set, 2 + r * 2) else { continue };
                     let (Some(count), Some(records)) = (u16_(rule, 0), u16_(rule, 2)) else { continue };
@@ -312,7 +428,10 @@ impl<'p, 'a> Applier<'p, 'a> {
                     if count == 0 {
                         continue;
                     }
-                    let input = if format2 { Seq::Classes(classes, input) } else { Seq::Glyphs(input) };
+                    let input = if format2 { Seq::Cached(&cache, input) } else { Seq::Glyphs(input) };
+                    if follower.rejects(input, None) {
+                        continue;
+                    }
                     let records_at = 4 + input.len() * 2;
                     let Some(records) = rule.get(records_at..records_at + records as usize * 4) else { continue };
                     if let Some(next) = self.apply_rule(lookup, e, pos, depth, None, input, None, records) {
@@ -352,11 +471,17 @@ impl<'p, 'a> Applier<'p, 'a> {
                     return None;
                 }
                 let set = offset16(d, sets_at + set_index * 2)?;
+                // Input and lookahead lie after `pos`, backtrack before it.
+                let caches = [ClassCache::new(back, pos), ClassCache::new(input_classes, pos), ClassCache::new(ahead, pos)];
+                let follower = self.follower(lookup, e, pos);
                 for r in 0..u16_(set, 0)? as usize {
                     let Some(rule) = offset16(set, 2 + r * 2) else { continue };
                     let Some(r) = chained_rule_parts(rule) else { continue };
-                    let seq = |c: ClassDef<'a>, a: &'a [u8]| if format2 { Seq::Classes(c, a) } else { Seq::Glyphs(a) };
-                    let (back, input, ahead) = (seq(back, r.backtrack), seq(input_classes, r.input), seq(ahead, r.lookahead));
+                    let seq = |c, a| if format2 { Seq::Cached(c, a) } else { Seq::Glyphs(a) };
+                    let (back, input, ahead) = (seq(&caches[0], r.backtrack), seq(&caches[1], r.input), seq(&caches[2], r.lookahead));
+                    if follower.rejects(input, Some(ahead)) {
+                        continue;
+                    }
                     let next = self.apply_rule(lookup, e, pos, depth, Some(back), input, Some(ahead), r.records);
                     if next.is_some() {
                         return next;
@@ -408,14 +533,14 @@ impl<'p, 'a> Applier<'p, 'a> {
         records: &[u8],
     ) -> Option<usize> {
         let mut at = [0usize; MAX_CONTEXT];
-        let mut n = self.match_input(lookup, pos, input, None, &mut at)?;
+        let mut n = self.match_input(lookup, e, pos, input, &mut at)?;
         if let Some(b) = backtrack
-            && !self.match_backtrack(lookup, pos, b)
+            && !self.match_backtrack(lookup, e, pos, b)
         {
             return None;
         }
         if let Some(a) = lookahead
-            && !self.match_lookahead(lookup, at[n - 1], a)
+            && !self.match_lookahead(lookup, e, pos, at[n - 1], a)
         {
             return None;
         }
@@ -474,14 +599,14 @@ impl<'p, 'a> Applier<'p, 'a> {
 }
 
 /// The backtrack, input (after the first glyph), lookahead and records of a chained rule.
-struct ChainedRule<'a> {
-    backtrack: &'a [u8],
-    input: &'a [u8],
-    lookahead: &'a [u8],
-    records: &'a [u8],
+pub(super) struct ChainedRule<'a> {
+    pub backtrack: &'a [u8],
+    pub input: &'a [u8],
+    pub lookahead: &'a [u8],
+    pub records: &'a [u8],
 }
 
-fn chained_rule_parts(rule: &[u8]) -> Option<ChainedRule<'_>> {
+pub(super) fn chained_rule_parts(rule: &[u8]) -> Option<ChainedRule<'_>> {
     let nb = u16_(rule, 0)? as usize;
     let backtrack = array(rule, 2, nb)?;
     let at = 2 + nb * 2;

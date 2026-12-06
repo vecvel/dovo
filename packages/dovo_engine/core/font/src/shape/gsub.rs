@@ -1,10 +1,10 @@
 //! GSUB: single, multiple, alternate, ligature, context, chained context and reverse chaining
 //! single substitution (extension subtables are resolved when the table is parsed).
 
-use super::apply::{Applier, MAX_CONTEXT, Seq, array};
+use super::apply::{Applier, MAX_CONTEXT, Seq, array, chained_rule_parts};
 use super::buffer::{Buffer, GlyphInfo, flag};
 use super::gdef::class;
-use super::layout::{Lookup, Subtable, offset16, u16_};
+use super::layout::{ClassDef, LayoutTable, Lookup, Subtable, offset16, u16_};
 use super::plan::LookupEntry;
 
 impl<'p, 'a> Applier<'p, 'a> {
@@ -55,6 +55,7 @@ impl<'p, 'a> Applier<'p, 'a> {
                     return None;
                 }
                 let set = offset16(d, 6 + ci * 2)?;
+                let follower = self.follower(lookup, e, pos);
                 for l in 0..u16_(set, 0)? as usize {
                     let Some(lig) = offset16(set, 2 + l * 2) else { continue };
                     let (Some(glyph), Some(count)) = (u16_(lig, 0), u16_(lig, 2)) else { continue };
@@ -62,8 +63,11 @@ impl<'p, 'a> Applier<'p, 'a> {
                     if count == 0 {
                         continue;
                     }
+                    if follower.rejects(Seq::Glyphs(components), None) {
+                        continue;
+                    }
                     let mut at = [0usize; MAX_CONTEXT];
-                    let Some(n) = self.match_input(lookup, pos, Seq::Glyphs(components), Some(e.mask), &mut at) else { continue };
+                    let Some(n) = self.match_input(lookup, e, pos, Seq::Glyphs(components), &mut at) else { continue };
                     self.ligate(glyph, &at[..n]);
                     return Some(pos + 1);
                 }
@@ -86,7 +90,7 @@ impl<'p, 'a> Applier<'p, 'a> {
                     return None;
                 }
                 let glyph = u16_(d, at + 2 + ci * 2)?;
-                if !self.match_backtrack(lookup, pos, Seq::Coverages(d, backtrack)) || !self.match_lookahead(lookup, pos, Seq::Coverages(d, lookahead)) {
+                if !self.match_backtrack(lookup, e, pos, Seq::Coverages(d, backtrack)) || !self.match_lookahead(lookup, e, pos, pos, Seq::Coverages(d, lookahead)) {
                     return None;
                 }
                 self.replace(pos, glyph);
@@ -97,9 +101,10 @@ impl<'p, 'a> Applier<'p, 'a> {
     }
 
     fn replace(&mut self, pos: usize, glyph: u16) {
-        self.buf.digest.add(glyph);
+        self.buf.glyphs.add(glyph);
         let g = &mut self.buf.info[pos];
         g.glyph = glyph;
+        g.flags |= flag::SUBSTITUTED;
         Buffer::classify(g, self.gdef, None);
     }
 
@@ -121,10 +126,14 @@ impl<'p, 'a> Applier<'p, 'a> {
             return None;
         }
         let src = self.buf.info[pos];
-        let digest = &mut self.buf.digest;
-        let new = glyphs.as_chunks::<2>().0.iter().map(|&c| {
+        let set = &mut self.buf.glyphs;
+        let new = glyphs.as_chunks::<2>().0.iter().enumerate().map(|(i, &c)| {
             let mut g = GlyphInfo { glyph: u16::from_be_bytes(c), ..src };
-            digest.add(g.glyph);
+            g.flags |= flag::SUBSTITUTED | flag::MULTIPLIED;
+            if src.lig_id == 0 {
+                g.lig_comp = i as u8;
+            }
+            set.add(g.glyph);
             Buffer::classify(&mut g, self.gdef, Some(src.class));
             g
         });
@@ -159,14 +168,95 @@ impl<'p, 'a> Applier<'p, 'a> {
         for &i in at[1..].iter().rev() {
             self.buf.info.remove(i);
         }
-        self.buf.digest.add(glyph);
+        self.buf.glyphs.add(glyph);
         let g = &mut self.buf.info[first];
         g.glyph = glyph;
         g.cluster = cluster;
         g.lig_id = id;
         g.lig_comp = 0;
         g.lig_count = at.len().min(255) as u8;
-        g.flags &= !(flag::IGNORABLE | flag::NON_JOINER);
+        g.flags &= !(flag::IGNORABLE | flag::NON_JOINER | flag::MULTIPLIED);
+        g.flags |= flag::SUBSTITUTED | flag::LIGATED;
         Buffer::classify(g, self.gdef, Some(class::LIGATURE));
+    }
+}
+
+/// Whether GSUB lookup `index` would substitute the glyph sequence `glyphs` on its own: a
+/// subtable takes the whole sequence as its input. With `zero_context`, chained rules that need
+/// glyphs before or after don't count. Shaping models use this to ask what forms a font has.
+pub(super) fn would_substitute(table: &LayoutTable, index: u16, glyphs: &[u16], zero_context: bool) -> bool {
+    let Some(lookup) = table.lookups.get(index as usize) else { return false };
+    let Some(&first) = glyphs.first() else { return false };
+    if glyphs.len() > MAX_CONTEXT || !lookup.may_start(first) {
+        return false;
+    }
+    lookup.subtables.iter().any(|sub| would_apply(sub, glyphs, zero_context).unwrap_or(false))
+}
+
+fn would_apply(sub: &Subtable, glyphs: &[u16], zero_context: bool) -> Option<bool> {
+    let d = sub.data;
+    let first = glyphs[0];
+    let rest = &glyphs[1..];
+    let input_is = |input: Seq| input.len() == rest.len() && rest.iter().enumerate().all(|(k, &g)| input.matches(k, g));
+    let format = u16_(d, 0)?;
+    match sub.kind {
+        1..=3 | 8 => Some(glyphs.len() == 1 && sub.coverage.get(first).is_some()),
+        4 => {
+            let ci = sub.coverage.get(first)? as usize;
+            if format != 1 || ci >= u16_(d, 4)? as usize {
+                return Some(false);
+            }
+            let set = offset16(d, 6 + ci * 2)?;
+            Some((0..u16_(set, 0)? as usize).any(|l| {
+                let Some(lig) = offset16(set, 2 + l * 2) else { return false };
+                let count = u16_(lig, 2).unwrap_or(0) as usize;
+                count == glyphs.len() && array(lig, 4, count - 1).is_some_and(|c| input_is(Seq::Glyphs(c)))
+            }))
+        }
+        5 | 6 if format == 3 => {
+            if sub.kind == 5 {
+                let count = u16_(d, 2)? as usize;
+                return Some(count == glyphs.len() && input_is(Seq::Coverages(d, array(d, 8, count.saturating_sub(1))?)));
+            }
+            let nb = u16_(d, 2)? as usize;
+            let ni = u16_(d, 4 + nb * 2)? as usize;
+            let na = u16_(d, 6 + nb * 2 + ni * 2)? as usize;
+            let context_ok = !zero_context || (nb == 0 && na == 0);
+            Some(context_ok && ni == glyphs.len() && input_is(Seq::Coverages(d, array(d, 6 + nb * 2 + 2, ni.saturating_sub(1))?)))
+        }
+        5 | 6 => {
+            let chained = sub.kind == 6;
+            // Format 1 picks the rule set by coverage, format 2 by class (without coverage).
+            let (classes, sets_at) = match (format, chained) {
+                (1, _) => (None, 6),
+                (2, false) => (Some(ClassDef::at(d, 4)), 8),
+                (2, true) => (Some(ClassDef::at(d, 6)), 12),
+                _ => return Some(false),
+            };
+            let set_index = match classes {
+                Some(c) => c.get(first) as usize,
+                None => sub.coverage.get(first)? as usize,
+            };
+            if set_index >= u16_(d, sets_at - 2)? as usize {
+                return Some(false);
+            }
+            let set = offset16(d, sets_at + set_index * 2)?;
+            let seq = |a| match classes {
+                Some(c) => Seq::Classes(c, a),
+                None => Seq::Glyphs(a),
+            };
+            Some((0..u16_(set, 0)? as usize).any(|r| {
+                let Some(rule) = offset16(set, 2 + r * 2) else { return false };
+                if chained {
+                    let Some(parts) = chained_rule_parts(rule) else { return false };
+                    let context_ok = !zero_context || (parts.backtrack.is_empty() && parts.lookahead.is_empty());
+                    context_ok && input_is(seq(parts.input))
+                } else {
+                    let count = u16_(rule, 0).unwrap_or(0) as usize;
+                    count > 0 && array(rule, 4, count - 1).is_some_and(|a| input_is(seq(a)))
+                }
+            }))
+        }
+        _ => Some(false),
     }
 }
