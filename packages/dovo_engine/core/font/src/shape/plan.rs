@@ -28,6 +28,8 @@ struct Request {
     /// Bits of its own, off everywhere until the script's model sets them on glyphs
     /// (`MaskPlan::mask`), as Arabic does for its positional forms.
     manual: bool,
+    /// Its lookups don't pass over U+200D ZERO WIDTH JOINER in their input.
+    manual_zwj: bool,
 }
 
 /// The features a run asks for, collected stage by stage.
@@ -45,7 +47,7 @@ impl FeatureSet {
             Some(i) => i,
             None => {
                 let stage = self.stage;
-                self.requests.push(Request { tag, stage, global: 0, ranges: Vec::new(), per_char: false, manual: false });
+                self.requests.push(Request { tag, stage, global: 0, ranges: Vec::new(), per_char: false, manual: false, manual_zwj: false });
                 self.requests.len() - 1
             }
         };
@@ -65,6 +67,12 @@ impl FeatureSet {
     /// A feature with bits of its own that the script's model sets on the glyphs it applies to.
     pub fn enable_manual(&mut self, tag: Tag) {
         self.request(tag).manual = true;
+    }
+
+    /// Makes a requested feature's lookups treat U+200D ZERO WIDTH JOINER as a glyph of the input
+    /// rather than pass over it, as scripts whose joining the model decides want.
+    pub fn manual_zwj(&mut self, tag: Tag) {
+        self.request(tag).manual_zwj = true;
     }
 
     /// Ends the current stage with a pause: the model's `pause(id)` runs on the buffer after the
@@ -98,6 +106,8 @@ pub(super) struct LookupEntry {
     pub mask: u32,
     /// Where the feature's value sits in the mask (alternate substitution picks by value).
     pub shift: u8,
+    /// See `FeatureSet::manual_zwj`.
+    pub manual_zwj: bool,
 }
 
 impl LookupEntry {
@@ -118,6 +128,8 @@ pub(super) struct TablePlan {
     pub script: Option<Tag>,
     /// Whether the language system has a 'kern' feature that is on.
     pub has_kern: bool,
+    /// Whether the language system has a 'mark' feature that is on.
+    pub has_mark: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -159,6 +171,11 @@ impl MaskPlan {
                 g.mask |= self.per_char;
             }
         }
+        self.apply_ranges(info);
+    }
+
+    /// The caller's settings on byte ranges, over what the script's model set.
+    pub fn apply_ranges(&self, info: &mut [GlyphInfo]) {
         for &(start, end, mask, bits) in &self.ranges {
             for g in info.iter_mut() {
                 let c = g.cluster as usize;
@@ -226,34 +243,37 @@ fn table_plan(
     let (required, indexes) = LayoutTable::lang_sys_features(lang_sys);
     let indexes: Vec<u16> = indexes.collect();
     let last_stage = set.stage;
-    // (stage, lookup, mask, shift)
-    let mut entries: Vec<(u8, u16, u32, u8)> = Vec::new();
+    // (stage, lookup, mask, shift, manual_zwj)
+    let mut entries: Vec<(u8, u16, u32, u8, bool)> = Vec::new();
     if let Some(req) = required {
         for l in table.feature_lookups(req, substitutions) {
-            entries.push((last_stage, l, GLOBAL_BIT, 0));
+            entries.push((last_stage, l, GLOBAL_BIT, 0, false));
         }
     }
     for (r, a) in set.requests.iter().zip(allocated) {
         let Some(a) = a else { continue };
         // The first feature of the language system with the tag.
         let Some(&index) = indexes.iter().find(|&&i| table.feature_tag(i) == Some(r.tag)) else { continue };
-        if r.tag == Tag(*b"kern") {
-            plan.has_kern = true;
-        }
+        plan.has_kern |= r.tag == Tag(*b"kern");
+        plan.has_mark |= r.tag == Tag(*b"mark");
         for l in table.feature_lookups(index, substitutions) {
-            entries.push((r.stage, l, a.mask, a.shift));
+            entries.push((r.stage, l, a.mask, a.shift, r.manual_zwj));
         }
     }
     entries.sort_by_key(|e| (e.0, e.1));
-    for (stage, index, mask, shift) in entries {
+    for (stage, index, mask, shift, manual_zwj) in entries {
         while plan.stages.len() <= stage as usize {
             plan.stages.push(Vec::new());
         }
         let s = &mut plan.stages[stage as usize];
-        // A lookup two features share runs once, on the glyphs of either.
+        // A lookup two features share runs once, on the glyphs of either, minding joiners if
+        // either does.
         match s.last_mut() {
-            Some(last) if last.index == index => last.mask |= mask,
-            _ => s.push(LookupEntry { index, mask, shift }),
+            Some(last) if last.index == index => {
+                last.mask |= mask;
+                last.manual_zwj |= manual_zwj;
+            }
+            _ => s.push(LookupEntry { index, mask, shift, manual_zwj }),
         }
     }
     plan
@@ -309,7 +329,7 @@ mod tests {
         assert_eq!((salt.shift, salt.mask), (2, 0b1100));
         let mut info: Vec<GlyphInfo> = (0..5).map(|i| GlyphInfo { cluster: i, ..Default::default() }).collect();
         masks.apply(&mut info);
-        let e = LookupEntry { index: 0, mask: salt.mask, shift: salt.shift };
+        let e = LookupEntry { index: 0, mask: salt.mask, shift: salt.shift, manual_zwj: false };
         assert_eq!(e.value(info[0].mask), 3);
         assert_eq!(info[0].mask & liga.mask, liga.mask);
         assert_eq!(info[2].mask & liga.mask, 0);

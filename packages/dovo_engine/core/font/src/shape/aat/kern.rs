@@ -209,6 +209,10 @@ impl<'a> Kerning<'a> {
         self.subtables.iter().any(|s| matches!(s.format, Format::Contextual { .. }))
     }
 
+    pub fn has_cross_stream(&self) -> bool {
+        self.subtables.iter().any(|s| s.cross)
+    }
+
     /// Kerns the run (logical order, positions set). With GPOS applied too, only the in-line
     /// pair subtables run.
     #[allow(clippy::too_many_arguments)]
@@ -226,9 +230,11 @@ impl<'a> Kerning<'a> {
             }
             if sub.cross && !chained {
                 chained = true;
+                // Links run in logical order, whichever way the buffer is turned now.
                 let n = buf.len();
                 for (i, p) in buf.pos.iter_mut().enumerate() {
-                    let parent = if rtl { i + 1 } else { i.wrapping_sub(1) };
+                    let at = if reversed { n - 1 - i } else { i };
+                    let parent = if rtl { at + 1 } else { at.wrapping_sub(1) };
                     p.attach = Attach::Cursive(if parent < n { parent as u32 } else { NO_GLYPH });
                 }
             }
@@ -363,7 +369,6 @@ impl Cx<'_, '_> {
             _ => 0,
         }
     }
-
 }
 
 impl Subtable<'_> {
@@ -373,7 +378,7 @@ impl Subtable<'_> {
         let d = self.data;
         match self.format {
             Format::Pairs(pairs) => {
-                let mut left: Vec<u16> = pairs.chunks_exact(6).map(|p| u16::from_be_bytes([p[0], p[1]])).collect();
+                let mut left: Vec<u16> = pairs.as_chunks::<6>().0.iter().map(|p| u16::from_be_bytes([p[0], p[1]])).collect();
                 left.sort_unstable();
                 glyphs().any(|g| left.binary_search(&g).is_ok())
             }
@@ -590,7 +595,8 @@ impl Anchors<'_, '_, '_> {
                     if !run.spend(512) {
                         return false;
                     }
-                    let (Some(m), Some(c)) = (self.cx.font.contour_point(mark_glyph, a, self.cx.coords), self.cx.font.contour_point(glyph, b, self.cx.coords)) else {
+                    let point = |g: u16, i: u16| self.cx.font.glyf_points(g, self.cx.coords)?.points.get(i as usize).copied();
+                    let (Some(m), Some(c)) = (point(mark_glyph, a), point(glyph, b)) else {
                         return false;
                     };
                     (m.0.round() - c.0.round(), m.1.round() - c.1.round())

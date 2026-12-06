@@ -2,7 +2,7 @@
 //! once, then glyph lookup, metrics, outlines and variations on demand.
 
 use crate::error::{Error, Result};
-use crate::glyf::{Glyf, PhantomMetrics};
+use crate::glyf::{Glyf, PhantomMetrics, Points};
 use crate::parse::Tag;
 use crate::sfnt::Directory;
 use crate::tables::cmap::Cmap;
@@ -322,15 +322,14 @@ impl<'a> Font<'a> {
         PhantomMetrics { advance, side_bearing, vertical_advance, top_bearing }
     }
 
-    /// Point `index` of a `glyf` glyph (components and variations applied), in font units: the
-    /// control points AAT positioning names. `None` for other outlines or a point the glyph lacks.
-    pub(crate) fn contour_point(&self, glyph: u16, index: u16, coords: &[i16]) -> Option<(f32, f32)> {
+    /// The points of a `glyf` glyph with components and variations at `coords` applied, in font
+    /// units; `None` for other outlines.
+    pub(crate) fn glyf_points(&self, glyph: u16, coords: &[i16]) -> Option<Points> {
         let Outlines::Glyf(g) = &self.outlines else { return None };
         if glyph >= self.num_glyphs {
             return None;
         }
-        let points = g.points(glyph, coords, self.gvar.as_ref(), &|g| self.phantom_metrics(g)).ok()?;
-        points.points.get(index as usize).copied()
+        g.points(glyph, coords, self.gvar.as_ref(), &|g| self.phantom_metrics(g)).ok()
     }
 
     /// Draws the glyph's outline into `sink` in font units (y up, origin at the glyph origin).

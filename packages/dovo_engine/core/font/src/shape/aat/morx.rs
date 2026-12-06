@@ -207,7 +207,7 @@ impl<'a> Morx<'a> {
 impl Chain<'_> {
     fn flags(&self, settings: &[(u16, u16)]) -> u32 {
         let mut flags = self.default_flags;
-        for e in self.features.chunks_exact(12) {
+        for e in self.features.as_chunks::<12>().0 {
             let ty = u16::from_be_bytes([e[0], e[1]]);
             let setting = u16::from_be_bytes([e[2], e[3]]);
             let enable = u32::from_be_bytes([e[4], e[5], e[6], e[7]]);

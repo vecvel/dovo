@@ -20,6 +20,9 @@ mod morx;
 mod state;
 mod trak;
 
+#[cfg(test)]
+mod tests;
+
 use super::Feature;
 use super::buffer::{Buffer, GlyphInfo};
 use super::gdef::Gdef;
@@ -51,11 +54,16 @@ pub(in crate::shape) struct Aat<'a> {
     with_gpos: bool,
 }
 
-/// The positioning choices for a plan with AAT tables.
+/// The positioning choices for a plan.
 pub(in crate::shape) struct Positioning {
     pub gpos: bool,
-    /// The script's model zeroes mark advances as it would without AAT tables.
+    /// The script's model zeroes mark advances as it would without these tables.
     pub zero_marks: bool,
+    /// Nothing positions marks: a mark whose advance is zeroed moves back by it (in
+    /// left-to-right runs), so it stays where it was drawn.
+    pub hang: bool,
+    /// Nothing positions marks and the script's model places them from glyph extents.
+    pub fallback_marks: bool,
 }
 
 impl<'a> Aat<'a> {
@@ -69,19 +77,9 @@ impl<'a> Aat<'a> {
 
     /// Decides who positions, as the reference shaper does: `gsub` and `gpos` say whether the
     /// font has those tables (GSUB counts only when it substitutes), `gpos_kerns` whether GPOS
-    /// has a 'kern' feature for the script; `kern_table` whether the script's model positions
-    /// with the old `kern` table, `script_zero_marks` whether it zeroes mark advances.
-    #[allow(clippy::too_many_arguments)]
-    pub fn position(
-        &mut self,
-        font: &Font<'a>,
-        gsub: bool,
-        gpos: bool,
-        gpos_kerns: bool,
-        kern_table: bool,
-        script_zero_marks: bool,
-        point_size: Option<f32>,
-    ) -> Positioning {
+    /// has a 'kern' feature for the script; `fallback` whether the script's model positions with
+    /// the old `kern` table and places marks from glyph extents.
+    pub fn position(&mut self, font: &Font<'a>, gsub: bool, gpos: bool, gpos_kerns: bool, fallback: bool, point_size: Option<f32>) -> Positioning {
         let kerx = font.table(Tag(*b"kerx")).and_then(|t| Kerning::kerx(t, font.table(Tag(*b"ankr")), font.num_glyphs()));
         let has_gsub = self.morx.is_none() && gsub;
         let mut apply_gpos = gpos;
@@ -94,8 +92,9 @@ impl<'a> Aat<'a> {
         if needs_kerning && kerx.is_some() {
             apply_kerx = true;
         }
-        let kern = if needs_kerning && !apply_kerx && kern_table { font.table(Tag(*b"kern")).and_then(Kerning::kern) } else { None };
-        let zero_marks = script_zero_marks && (!apply_kerx || apply_gpos) && !kern.as_ref().is_some_and(|k| k.has_state_machine());
+        let kern = if needs_kerning && !apply_kerx && fallback { font.table(Tag(*b"kern")).and_then(Kerning::kern) } else { None };
+        let zero_marks = (!apply_kerx || apply_gpos) && !kern.as_ref().is_some_and(|k| k.has_state_machine());
+        let marks_free = !apply_gpos && !apply_kerx && !kern.as_ref().is_some_and(|k| k.has_cross_stream());
         self.kerx = kerx.filter(|_| apply_kerx);
         self.kern = kern;
         self.with_gpos = apply_gpos;
@@ -103,7 +102,8 @@ impl<'a> Aat<'a> {
             (Some(size), true, Some(t)) => t.tracking(size),
             _ => 0.0,
         };
-        Positioning { gpos: apply_gpos, zero_marks }
+        // Apple's emoji sequences expect marks not to move back.
+        Positioning { gpos: apply_gpos, zero_marks, hang: marks_free && self.morx.is_none(), fallback_marks: marks_free && fallback }
     }
 
     /// Whether `morx` substitutes (instead of GSUB).
