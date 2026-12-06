@@ -56,16 +56,20 @@ def foreground(photo, alpha):
     """The subject's own colours: the colour of the subject nearby, weighted by the matte, then
     corrected so that the subject over the backdrop's nearby colour gives the photo back. Done
     coarse, then fine."""
-    a = alpha[..., None].astype(np.float64)
-    f = photo.astype(np.float64)
-    b = photo.astype(np.float64)
-    for r in (90, 6):
-        f_mean = box_mean(a * f, r) / np.maximum(box_mean(a, r), 1e-6)
-        b_mean = box_mean((1 - a) * b, r) / np.maximum(box_mean(1 - a, r), 1e-6)
-        rest = photo - a * f_mean - (1 - a) * b_mean
-        f = np.clip(f_mean + a * rest, 0, 255)
-        b = np.clip(b_mean + (1 - a) * rest, 0, 255)
-    return f.astype(np.float32)
+    a = alpha.astype(np.float64)
+    out = np.empty(photo.shape, np.float32)
+    # A channel at a time: the same result in a third of the memory.
+    for c in range(photo.shape[2]):
+        f = photo[..., c].astype(np.float64)
+        b = f.copy()
+        for r in (90, 6):
+            f_mean = box_mean(a * f, r) / np.maximum(box_mean(a, r), 1e-6)
+            b_mean = box_mean((1 - a) * b, r) / np.maximum(box_mean(1 - a, r), 1e-6)
+            rest = photo[..., c] - a * f_mean - (1 - a) * b_mean
+            f = np.clip(f_mean + a * rest, 0, 255)
+            b = np.clip(b_mean + (1 - a) * rest, 0, 255)
+        out[..., c] = f
+    return out
 
 
 def backdrop(w, h, colour, alpha, rng):

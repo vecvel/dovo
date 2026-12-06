@@ -16,7 +16,7 @@ Each training subject is also laid COMPOSITES times on a new backdrop here (a pl
 backdrop with shading and a soft shadow, or a backdrop photo). Then the platform's rough matte of
 every picture (rough_masks) goes to <work>/rough/<id>.png, and the list to <work>/index.json.
 
-Usage: python prep.py <collections.json> <work dir> <rough_masks binary>
+Usage: python prep.py <collections.json> <work dir> <rough_masks binary> [processes, default 1]
 """
 
 import json
@@ -139,6 +139,7 @@ def one(job):
 def main():
     collections = json.loads(Path(sys.argv[1]).read_text())
     work, rough_masks = Path(sys.argv[2]), sys.argv[3]
+    processes = int(sys.argv[4]) if len(sys.argv) > 4 else 1
     work.mkdir(parents=True, exist_ok=True)
     backdrops = [str(p) for c in collections if c["role"] == "backdrops" for p in stems(c["photos"]).values()]
     jobs, roles = [], {}
@@ -154,7 +155,7 @@ def main():
             jobs.append((sid, photos[name], mattes[name], fgs.get(name) if train else None, train, work, backdrops, len(jobs)))
             roles[sid] = (c["role"], c["name"])
     index = []
-    with ProcessPoolExecutor(4) as pool:
+    with ProcessPoolExecutor(processes) as pool:
         for n, ids in enumerate(pool.map(one, jobs, chunksize=8)):
             role, name = roles[ids[0]]
             index += [{"id": i, "role": role, "collection": name, "laid": i != ids[0]} for i in ids]
