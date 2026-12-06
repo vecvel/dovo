@@ -244,5 +244,20 @@ void main() {
       await continueWatching(showing: 's4');
       expect(subtitleRequests(), ['track:subtitle:s4']);
     });
+
+    test('a cold launch restores the choice once the native player has opened the file', () async {
+      await env.session.saveSubtitleChoice(sintel.id, const SubtitleChoice.track('s4', language: 'eng'));
+      await boot(language: 'en');
+      await play();
+
+      // Probed but not open yet: the native player lists the file's tracks and ignores a selection.
+      await report(status: 'idle');
+      await pumpEvents();
+      expect(subtitleRequests(), isEmpty, reason: 'a request now would be dropped, leaving Off');
+
+      await report(status: 'buffering');
+      await pumpEvents();
+      expect(subtitleRequests(), ['track:subtitle:s4']);
+    });
   });
 }
