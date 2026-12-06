@@ -766,6 +766,18 @@ Steps, in order (each verified before the next starts):
         own holes fill, so another thing in front isn't painted over.
         On a plain backdrop, gaps the platform cut inside the subject that show the backdrop
         (the space through a handle) now stay open instead of being filled with the subject.
+  - [x] **Cut-out bench** (2026-12-06, branch `cutout-bench`): `scripts/cutout_bench/run.sh` scores
+        background removal on the Mac against 27 photos with true mattes (in the test media,
+        `image/matting`), each also laid on a plain backdrop, with a headline and an outlined
+        caption (keep text on and off): 108 cases. It saves the platform's subject matte and text
+        lines as the app gets them on iOS, runs the engine's cut-out on them (`imagetool cutout`)
+        and prints SAD, MSE, the error at the edge, gradient error, the share of the subject
+        missed or added, and the colour error on a new backdrop. Baseline, mean over all cases,
+        platform matte -> cut-out: SAD 47.0 -> 35.7, edge MSE 73.4 -> 45.1, missed 1.5% -> 0.7%,
+        added 3.1% -> 2.5%, colour error 32.2 -> 26.8 (with keep text: SAD 62.8 -> 31.3). About
+        85% of what is left lies within 8 px of the subject's soft edge (fine hair, twigs, see-
+        through cloth), not in whole parts missed or added; with the true matte, keeping the
+        photo's colours alone would still leave a colour error of 6-12 at those edges.
   - [x] **Look closer and move the photo** (2026-12-05, branch `claude/photo-placement`): every
         tool's preview pinches to zoom (`QuickZoomView`; a tool's layer zooms with the picture, so
         its taps land on the same spot), and Device frame, Combine photos and Wallpaper maker move
